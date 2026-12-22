@@ -1,7 +1,8 @@
 // Every library material: where it comes from and what is done to it.
 //
-// name: [source folder, tile in metres, average colour it is brought to, extra words to find it by, options]
-// Options: bump relief strength · flat how much of the large blotches is taken away (0..1) · paint how painterly (0..1) · ao, edge
+// name: [source folder, or '*' and a shape from built.mjs, tile in metres, average colour it is brought to, extra words to find it by, options]
+// Options: repaint another colour altogether, keeping this much of the variety · slide for brickwork twice as wide as high: how far the second copy is moved
+// bump relief strength · flat how much of the large blotches is taken away (0..1) · paint how painterly (0..1) · ao, edge
 // shading baked into hollows and rims · sat, con spread of colour and lightness · rough [darkest, lightest] · n size of the normal map
 // · m size of the orm map · metal the source's metal mask is used · cut see-through holes · glow light it gives off · crop [x0, y0, x1, y1]
 
@@ -18,6 +19,8 @@ export const GROUPS = {
   metal: { tags: 'metal steel industrial', flat: 0.8, paint: 0.25, ao: 0, edge: 0, rough: [0.08, 1], n: 512, m: 512, metal: true },
   tech: { tags: 'scifi technology space station spaceship lab', flat: 0.6, paint: 0.15, ao: 0.5, edge: 0.5, rough: [0.15, 1], n: 1024, m: 512, metal: true },
   facade: { tags: 'building city skyscraper windows facade house town', flat: 0, paint: 0, ao: 0.4, edge: 0, rough: [0.08, 1], n: 512, m: 512, metal: true },
+  toy: { style: 'toy', tags: 'toy cartoon stylised stylized chunky simple casual low poly', flat: 0, paint: 0, ao: 0.45, edge: 0.5, rough: [0.2, 1], n: 512, m: 512, soft: 1 },
+  pattern: { tags: 'pattern two tone tint any colour', flat: 0, paint: 0, ao: 0, edge: 0, rough: [0.3, 1], n: 512, m: 512 },
   misc: { tags: '', flat: 0.8, paint: 0.2, ao: 0.4, edge: 0.5, rough: [0.2, 1], n: 512, m: 512 },
 }
 
@@ -25,8 +28,8 @@ export const MATERIALS = {
   ground: {
     grass_meadow: ['grass004', 3, '#728c3e', 'grass meadow field green lush summer park'],
     grass_lawn: ['grass005', 3, '#6f9443', 'grass lawn green short golf football soccer pitch stadium garden bright'],
-    grass_lush: ['grass001', 3, '#527c38', 'grass deep dark green dense jungle garden'],
-    grass_dry: ['grass004', 3, '#a8935a', 'grass dry straw savanna steppe prairie yellow summer hay'],
+    grass_lush: ['grass001', 3, '#5b7d35', 'grass deep dark green dense jungle garden'],
+    grass_dry: ['grass004', 3, '#b69d66', 'grass dry straw savanna steppe prairie yellow summer hay', { repaint: 0.55 }],
     grass_mossy: ['ground037', 3.5, '#868c4c', 'grass moss forest woodland damp twigs'],
     grass_rocky: ['rocky_terrain_02', 7, '#6d7a3a', 'grass stones hill mountain pasture highland', { sat: 0.9 }],
     grass_patchy: ['brown_mud_leaves_01', 3, '#74683d', 'grass soil clover weeds plants garden overgrown'],
@@ -38,7 +41,7 @@ export const MATERIALS = {
     dirt: ['dirt', 3, '#755d43', 'dirt soil earth brown path trail'],
     dirt_dry: ['dirt_floor', 3, '#a98560', 'dirt dry dust earth clay tan western path trail'],
     dirt_red: ['red_laterite_soil_stones', 3, '#8d5a40', 'dirt red soil outback mars africa clay'],
-    mud: ['brown_mud_03', 2.6, '#5c4b3a', 'mud wet swamp soil earth trench', { rough: [0.35, 0.95], n: 1024 }],
+    mud: ['brown_mud_03', 2.6, '#6b5540', 'mud wet swamp soil earth trench', { rough: [0.35, 0.95], n: 1024, bump: 0.85 }],
     mud_cracked: ['mud_cracked_dry_03', 3, '#b39069', 'mud cracked dry drought desert lakebed clay'],
     soil_plowed: ['farm_furrows', 2.6, '#6e543b', 'soil field farm furrows garden bed crops', { crop: [0.2, 0, 0.8, 1], flat: 0.4 }],
     sand_beach: ['ground054', 4, '#c4aa7c', 'sand beach coast shore island', { bump: 0.75 }],
@@ -51,7 +54,7 @@ export const MATERIALS = {
     moon_dust: ['moon_meteor_02', 6, '#8b8883', 'moon lunar regolith dust space planet asteroid ash grey'],
     snow: ['snow010a', 4, '#e1e9f1', 'snow winter white cold arctic', { paint: 0.3 }],
     snow_patchy: ['snow015', 3.5, '#a4a89b', 'snow melting grass spring thaw winter', { con: 0.9 }],
-    ice: ['ice003', 4, '#86abbf', 'ice frozen lake winter cold blue slippery', { rough: [0.06, 0.5], con: 0.75, flat: 0.8, ao: 0 }],
+    ice: ['ice003', 4, '#94b6c8', 'ice frozen lake winter cold blue slippery', { rough: [0.06, 0.5], con: 0.75, flat: 0.8, ao: 0 }],
     ice_green: ['ice002', 3.5, '#86bcb0', 'ice glacier crystal frozen cold turquoise', { rough: [0.06, 0.5], con: 0.8, flat: 0.8, ao: 0 }],
     lava_crust: ['lava001', 4, '#40312f', 'lava crust volcano magma basalt hot fire hell', { glow: 2.2, flat: 0.5 }],
     lava: ['lava004', 5, '#a8431f', 'lava molten magma volcano hot fire hell liquid', { glow: 2.6, flat: 0.5, ao: 0 }],
@@ -63,7 +66,7 @@ export const MATERIALS = {
     rock_dark: ['rock031', 4, '#4d4c4b', 'black basalt volcanic volcano coal cave'],
     rock_slate: ['dark_rock_02', 4, '#59534c', 'slate dark layered cave mine'],
     rock_blue: ['rock058', 4, '#68727e', 'blue grey cracked cold cave fantasy'],
-    rock_red: ['rock029', 4, '#935c3c', 'red orange desert mars canyon'],
+    rock_red: ['rock029', 4, '#94634a', 'red orange desert mars canyon', { sat: 0.8 }],
     rock_pale: ['rock_boulder_dry', 4, '#b1a695', 'pale white beige boulder limestone dry'],
     rock_limestone: ['marble_cliff_05', 6, '#b4ab9d', 'white marble chalk coast greece'],
     rock_mossy: ['mossy_rock', 4, '#737a57', 'moss mossy lichen green forest swamp ruins'],
@@ -86,9 +89,9 @@ export const MATERIALS = {
     road_yellow: ['road009a', 7.5, '#5b5a55', 'road street markings yellow line highway america two lane', { flat: 0.3, n: 512, paint: 0.2 }],
   },
   wall: {
-    brick_red: ['bricks097', 2.4, '#97664c', 'brick bricks red weathered factory england house town'],
-    brick_old: ['brick_wall_001', 1.9, '#7a4c3b', 'brick bricks dark red old rough alley industrial new york'],
-    brick_clean: ['bricks104', 1.9, '#ad6a52', 'brick bricks red clean new white mortar modern', { sat: 0.9 }],
+    brick_red: ['brick_wall_001', 2, '#8c5a47', 'brick bricks red dark weathered alley industrial new york factory house', { sat: 0.82, con: 0.88 }],
+    brick_old: ['bricks097', 2.4, '#97684f', 'brick bricks old weathered crumbling england town ruin', { slide: 0.4 }],
+    brick_clean: ['bricks104', 1.9, '#ad6a52', 'brick bricks red clean new white mortar modern', { sat: 0.85, slide: 0.35 }],
     brick_white: ['bricks060', 1.6, '#d2ccc5', 'brick bricks white painted loft kitchen'],
     brick_black: ['bricks058', 1.6, '#5d5b5a', 'brick bricks black dark modern loft'],
     cinder_block: ['bricks066', 2.4, '#959490', 'concrete blocks grey garage prison warehouse'],
@@ -96,22 +99,20 @@ export const MATERIALS = {
     stone_blocks: ['japanese_stone_wall', 3, '#86847e', 'stone blocks grey castle fortress temple japan'],
     stone_stacked: ['stacked_stone_wall', 2.6, '#7f5d46', 'stone stacked layered brown cabin fireplace'],
     stone_mossy: ['bricks076c', 2.6, '#6e6d54', 'stone blocks moss mossy dungeon castle crypt ruins sewer jungle temple'],
-    stone_rubble: ['coral_fort_wall_01', 2.6, '#a39f94', 'stone rubble plaster fort ruins coast pirate'],
     sandstone_blocks: ['bricks111a', 3, '#ab977b', 'sandstone blocks egypt pyramid temple desert tomb'],
     plaster_white: ['plaster001', 3, '#dad6cd', 'plaster white clean interior mediterranean room', { bump: 0.5, n: 512 }],
     plaster_yellow: ['yellow_plaster', 3, '#bfa474', 'plaster yellow ochre old italy mexico worn', { n: 512 }],
     plaster_clay: ['clay_plaster', 3, '#9a7854', 'plaster clay adobe mud hut desert africa brown', { n: 512 }],
     plaster_peeling: ['paintedplaster013', 3, '#ae7253', 'plaster paint peeling old orange brick ruined slum'],
-    stucco: ['white_stucco_02', 2.5, '#c1beb6', 'stucco plaster light grey rough exterior', { bump: 0.7, n: 512 }],
-    concrete: ['concrete034', 3, '#adaca8', 'concrete cement smooth clean modern bunker', { bump: 0.45, n: 512, edge: 0.5 }],
-    concrete_worn: ['concrete036', 3, '#9a968c', 'concrete cement old dirty stained bunker industrial', { paint: 0, soft: 1, n: 512 }],
+    stucco: ['white_stucco_02', 2.5, '#c1beb6', 'stucco plaster light grey rough exterior', { bump: 0.6, n: 512, ao: 0.2, edge: 0.4, con: 0.6 }],
+    concrete: ['*concrete', 3, '#a9a7a2', 'concrete cement smooth clean modern bunker', { ao: 0.2, edge: 0.3 }],
+    concrete_worn: ['garage_floor', 3, '#96918a', 'concrete cement old dirty stained cracked floor garage workshop basement bunker industrial'],
     concrete_panels: ['concrete008', 4, '#a2a19e', 'concrete panels cast modern brutalist bunker parking'],
     concrete_rusty: ['concrete042b', 4, '#7a746d', 'concrete damaged rust rebar bunker wasteland apocalypse'],
-    concrete_floor: ['garage_floor', 3, '#8d8171', 'concrete floor garage workshop basement worn brown'],
   },
   roof: {
     roof_red: ['roofingtiles012b', 3, '#a55d43', 'tiles clay red terracotta europe village'],
-    roof_clay: ['clay_roof_tiles_02', 3, '#a4643f', 'tiles clay orange mediterranean italy spain'],
+    roof_clay: ['clay_roof_tiles_02', 3, '#a4643f', 'tiles clay orange mediterranean italy spain', { sat: 0.8, con: 0.85 }],
     roof_dark: ['roofingtiles013a', 3, '#4d4c55', 'tiles black dark modern'],
     roof_slate: ['roofingtiles002', 2.2, '#5d615f', 'slate scales fish round castle fairytale'],
     thatch: ['thatchedroof001a', 2.5, '#9f8963', 'thatch thatched straw reed hut cottage tropical medieval'],
@@ -120,11 +121,12 @@ export const MATERIALS = {
   wood: {
     planks_old: ['wood_planks_grey', 2, '#706a61', 'planks boards old grey weathered dock pier barn ship', { rough: [0.55, 1] }],
     planks_pine: ['planks021', 2, '#c5a37a', 'planks boards new light pine yellow cabin sauna'],
+    planks_oak: ['planks021', 2.2, '#a07d57', 'planks boards oak brown floor wall crate table furniture', { repaint: 0.7 }],
     planks_dark: ['planks012', 2.6, '#664f3b', 'planks boards dark brown floor tavern saloon ship deck'],
-    planks_worn: ['planks037a', 2.6, '#73563d', 'planks boards worn floor nails tavern house'],
+    planks_worn: ['planks037a', 2.6, '#785a3e', 'planks boards worn floor nails tavern house'],
     planks_blue: ['blue_painted_planks', 1.8, '#688089', 'planks boards painted blue peeling beach shed'],
     planks_nailed: ['medieval_wood', 2, '#80705b', 'planks boards nails studs medieval gate door castle fort'],
-    log_wall: ['woodsiding006', 2.4, '#725645', 'logs log cabin wall frontier fort lodge'],
+    log_wall: ['woodsiding006', 2.4, '#775c43', 'logs log cabin wall frontier fort lodge'],
     parquet_oak: ['woodfloor051', 2.4, '#ab845a', 'parquet floor oak indoor living room apartment', { rough: [0.25, 0.9], ao: 0.3 }],
     parquet_chevron: ['woodfloor057', 3, '#9d7958', 'parquet floor chevron herringbone indoor palace elegant', { rough: [0.25, 0.9], ao: 0.3 }],
     wood_oak: ['wood049', 1.6, '#a07f5a', 'oak furniture table grain light brown'],
@@ -141,6 +143,9 @@ export const MATERIALS = {
     marble_onyx: ['onyx006', 3, '#8a8883', 'onyx agate marble swirl blue brown gem magic luxury', { rough: [0.08, 0.5] }],
     granite: ['granite002a', 1.6, '#aeaaa5', 'granite stone speckled counter kitchen lobby', { rough: [0.15, 0.7], flat: 1 }],
     terrazzo: ['terrazzo013', 2, '#d0c9bf', 'terrazzo speckled colourful modern retro lobby school', { rough: [0.15, 0.7] }],
+    tiles_marble: ['marble012', 2.4, '#d0cfcd', 'tiles marble white floor palace temple museum hall bank', { rough: [0.08, 0.6], flat: 0, tiles: { across: 3, joint: 0.012, color: '#8f8c86', tone: 0.05 }, n: 1024 }],
+    tiles_terracotta: ['clay_plaster', 1.8, '#b0694a', 'tiles terracotta clay red floor mediterranean mexico italy patio kitchen', { repaint: 1.6, rough: [0.35, 0.95], flat: 0, tiles: { across: 6, joint: 0.05, color: '#a89a86', tone: 0.12 }, n: 1024 }],
+    tiles_slate: ['garage_floor', 2.4, '#5b636b', 'tiles slate dark stone floor bathroom temple modern hall', { repaint: 0.5, rough: [0.3, 0.9], flat: 0, bump: 0.7, tiles: { across: 4, joint: 0.022, color: '#35393d', tone: 0.12 }, n: 1024 }],
     tiles_bathroom: ['tiles133a', 1.8, '#d5dcdc', 'tiles white bathroom kitchen hospital lab clean', { rough: [0.08, 0.8], n: 1024 }],
     tiles_pool: ['tiles132a', 1.8, '#55b4cc', 'tiles blue turquoise pool swimming water mosaic', { rough: [0.08, 0.8], n: 1024 }],
     tiles_checker: ['tiles074', 2.4, '#7a7068', 'tiles checker checkerboard chess black white marble palace diner', { flat: 0, rough: [0.08, 0.7] }],
@@ -153,7 +158,7 @@ export const MATERIALS = {
   fabric: {
     velvet_red: ['velour_velvet', 1, '#a02f44', 'velvet red theatre curtain royal throne', { rough: [0.6, 1] }],
     fabric_canvas: ['fabric062', 1, '#cbc3b4', 'canvas linen sail tent white cream'],
-    fabric_wool: ['fabric030', 0.9, '#747476', 'wool felt grey sofa suit'],
+    fabric_wool: ['fabric030', 0.9, '#747476', 'wool felt grey sofa suit', { paint: 0.7, stroke: 3 }],
     fabric_tartan: ['fabric054', 1, '#8c2524', 'tartan plaid checked red blanket scottish', { flat: 0 }],
     fabric_striped: ['fabric076', 1, '#b6b5b3', 'striped stripes blue white awning beach sailor', { flat: 0 }],
     burlap: ['hessian_230', 0.8, '#a18965', 'burlap sack jute hessian rough brown'],
@@ -166,7 +171,7 @@ export const MATERIALS = {
   metal: {
     metal_brushed: ['metal009', 1.6, '#b9bbbd', 'brushed aluminium clean machine', { flat: 1 }],
     chrome: ['metal049a', 2, '#e6e6e3', 'chrome mirror polished shiny silver', { paint: 0 }],
-    metal_gold: ['metal048a', 2, '#f7ce7c', 'gold golden treasure shiny', { paint: 0 }],
+    metal_gold: ['metal048a', 2, '#ffc46a', 'gold golden treasure shiny', { paint: 0 }],
     metal_copper: ['metal035', 2, '#dc9470', 'copper bronze pipe', { paint: 0 }],
     metal_silver: ['metal050c', 2, '#dedfdf', 'silver aluminium scratched worn', { paint: 0 }],
     metal_galvanized: ['metal039', 2, '#a4a8a9', 'galvanized zinc grey bucket duct'],
@@ -174,18 +179,23 @@ export const MATERIALS = {
     rust: ['rust009', 2.4, '#93573a', 'rust rusted iron corroded wreck orange', { rough: [0.5, 1] }],
     metal_painted: ['paintedmetal002', 2.4, '#c9c8c4', 'painted paint scratched worn white machine container', { grey: 1, m: 1024 }],
     metal_painted_rusty: ['paintedmetal006', 2.4, '#4f7a60', 'painted paint green rust peeling container wreck', { m: 1024 }],
-    metal_hazard: ['paintedmetal016', 2, '#85601a', 'hazard warning stripes yellow black rust danger industrial', { flat: 0, m: 1024 }],
+    metal_hazard: ['paintedmetal016', 2, '#845f13', 'hazard warning stripes yellow black rust danger industrial', { flat: 0, m: 1024 }],
     metal_patina: ['metal058c', 2.6, '#8fbcae', 'patina verdigris copper green bronze oxidised statue'],
     metal_diamond: ['diamondplate008c', 1.6, '#a0a2a5', 'diamond plate tread floor truck', { ao: 0.5, edge: 0.6 }],
     metal_corrugated: ['corrugatedsteel005', 2.6, '#a6a9ab', 'corrugated sheet shed warehouse roof container', { ao: 0.6 }],
     metal_corrugated_rusty: ['corrugatedsteel007b', 2.6, '#7f8584', 'corrugated sheet blue painted rust shed slum container', { ao: 0.6, m: 1024 }],
     metal_riveted: ['metalplates002', 3, '#a1a5aa', 'riveted rivets plates ship hull submarine tank steampunk', { ao: 0.5, edge: 0.5, n: 1024 }],
     metal_grate: ['metalwalkway006', 1, '#8d8d92', 'grate grating walkway catwalk grid holes see-through', { cut: 0.5, n: 1024 }],
+    fence_chainlink: ['*fence', 0.6, null, 'chain link fence wire mesh see-through prison court', { cut: 0.3, n: 512 }],
     metal_perforated: ['sheetmetal002', 0.7, '#c4c4c4', 'perforated holes sheet speaker see-through', { cut: 0.5 }],
     chainmail: ['chainmail004', 0.4, '#8a8b8e', 'chain mail armour knight medieval rings', { cutless: true, ao: 0.5, n: 1024 }],
     foil: ['foil001', 1.2, '#d6d6d6', 'foil aluminium crumpled tin wrapper space blanket', { paint: 0 }],
   },
   tech: {
+    scifi_wall: ['*scifi_wall', 3, null, 'panel plates clean interior corridor light'],
+    scifi_floor: ['*scifi_floor', 2, null, 'floor plates tread dots corridor grip'],
+    scifi_lights: ['*scifi_lights', 3, null, 'panel light strips lamps glowing corridor interior neon', { glow: 3 }],
+    scifi_hull: ['*scifi_hull', 6, null, 'hull plates exterior spacecraft starship capital greeble'],
     scifi_panel: ['metalplates008', 3, '#9499a0', 'panel plates hull greeble wall'],
     scifi_hex: ['metalplates017a', 2, '#7f8184', 'hexagon hex panel floor grid', { cutless: true, metal: false }],
     scifi_circuit: ['chip001', 3, '#5d5d57', 'circuit chip computer motherboard cyber robot green', { glow: 1.8, lamp: '#c6ff1a' }],
@@ -198,7 +208,18 @@ export const MATERIALS = {
     facade_brick_night: ['facade018b', 18, '#6f6663', 'apartment brick flats lit windows night', { glow: 1.6 }],
     facade_tower_night: ['facade024b', 38, '#474a4f', 'tower office lit windows night dark cyberpunk', { glow: 2 }],
   },
+  toy: Object.fromEntries([['grass', 4, 'grass meadow lawn ground green'], ['dirt', 4, 'dirt soil earth ground path'], ['sand', 4, 'sand beach desert ground'], ['snow', 5, 'snow winter ground white'], ['stone', 3, 'stone cobble floor castle grey'], ['path', 4, 'path stepping stones village garden road'], ['bricks', 2, 'brick bricks wall red'], ['blocks', 3, 'stone blocks castle wall dungeon'], ['planks', 2, 'planks wood floor boards deck'], ['tiles', 2, 'tiles floor kitchen bathroom clean'], ['rock', 4, 'rock cliff mountain facets'], ['roof', 2.4, 'roof shingles tiles house red'], ['lava', 4, 'lava hot fire volcano glow', { glow: 2 }]].map(([k, tile, tags, o]) => [`toy_${k}`, [`*toy_${k}`, tile, null, tags, o]])),
+  pattern: {
+    checker: ['*checker', 2, null, 'checker checkerboard squares floor white grey chess party'],
+    grid: ['*grid', 4, null, 'grid prototype blockout lines one metre squares test grey tactics', { rough: [0.5, 1] }],
+    stripes: ['*stripes', 2, null, 'stripes diagonal candy circus white grey'],
+    dots: ['*dots', 2, null, 'dots polka spots candy party white grey'],
+  },
   misc: {
+    hedge: ['scatteredleaves008', 2, '#55752f', 'hedge leaves ivy bush green garden maze topiary jungle wall', { repaint: 0.45, con: 0.95, bump: 1.4, ao: 0.6, edge: 1 }],
+    flesh_red: ['*flesh', 2, null, 'flesh meat organic alien creature horror inside body hive wall red', { flat: 0, paint: 0, rough: [0.15, 1] }],
+    slime_green: ['*slime', 2, null, 'slime goo ooze toxic alien green bubbles wet sewer', { flat: 0, paint: 0, rough: [0.05, 1] }],
+    crystal_white: ['*crystal', 2.4, null, 'crystal gem facets glass cave magic fantasy white tint any colour', { rough: [0.05, 1], ao: 0.2, edge: 0.6 }],
     rubber: ['rubber004', 1.2, '#3a3c41', 'rubber black gym mat tyre playground floor', { rough: [0.6, 1] }],
     plastic: ['plastic012a', 2, '#c8c7c4', 'plastic smooth toy white tint any colour', { grey: 1, rough: [0.25, 0.7] }],
     cardboard: ['cardboard004', 1.6, '#b38f5f', 'cardboard box carton brown package', { rough: [0.7, 1] }],
@@ -206,4 +227,4 @@ export const MATERIALS = {
     rope: ['rope001', 0.5, '#a48e67', 'rope string twisted ship', { rough: [0.7, 1] }],
   },
 }
-export const all = () => Object.entries(MATERIALS).flatMap(([use, list]) => Object.entries(list).map(([name, [src, tile, to, tags, o]]) => ({ name, use, src, tile, to, words: tags, ...GROUPS[use], ...o, tags: `${tags} ${GROUPS[use].tags}`.trim() })))
+export const all = () => Object.entries(MATERIALS).flatMap(([use, list]) => Object.entries(list).map(([name, [src, tile, to, words, o]]) => ({ name, use, ...(src[0] === '*' ? { build: src.slice(1) } : { src }), tile, to, ...GROUPS[use], ...(src[0] === '*' ? { flat: 0, paint: 0 } : {}), ...o, tags: `${words} ${GROUPS[use].tags}`.trim() })))

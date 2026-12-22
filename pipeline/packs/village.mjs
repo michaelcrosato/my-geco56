@@ -82,8 +82,8 @@ Prop_Vine5 vine_4 mount=wall
 Prop_Vine6 vine_5 mount=wall
 Prop_Vine9 vine_6 mount=wall
 Prop_Wagon cart
-Prop_WoodenFence_Extension1 fence_wood_more_1 role=fence
-Prop_WoodenFence_Extension2 fence_wood_more_2 role=fence
+Prop_WoodenFence_Extension1 fence_wood_2 role=fence
+Prop_WoodenFence_Extension2 fence_wood_3 role=fence
 Prop_WoodenFence_Single fence_wood role=fence
 Roof_2x4_RoundTile roof_tile_2x4 role=roof
 Roof_Dormer_RoundTile roof_dormer role=roof
@@ -179,9 +179,10 @@ Window_Wide_Flat1 window_wood role=glazing
 Window_Wide_Round1 window_wood_round role=glazing
 `), DIR = 'quaternius/medieval-village-megakit/Medieval Village MegaKit?Standard?/', NORMALS = new URL('../../.cache/src/quaternius/medieval-village-megakit/Medieval Village MegaKit[Standard]/Textures/Normals Godot-Unity/', import.meta.url)
 export default {
-  family: 'hero', credit: 'medieval-village-megakit', files: DIR + 'glTF/*.gltf', tags: 'medieval village house fantasy town', kit: { name: 'village', grid: [2, 3, 2] }, colors: false, max: 3200, origin: 'keep',
+  family: 'hero', credit: 'medieval-village-megakit', files: DIR + 'glTF/*.gltf', tags: 'medieval village house fantasy town', kit: { name: 'village', grid: [2, 3, 2], scheme: 'edge-out' }, colors: false, max: 3200, origin: 'keep',
   rename: (b) => ({ t_wood_trim: 'wood', t_uneven_brick: 'cobble', t_brick: 'brick', t_red_brick: 'brick_red', t_rock_trim: 'stone', t_round_tiles: 'roof_tiles', t_plaster: 'plaster', t_metal_ornaments: 'iron', t_vine_leaf: 'vine_leaf' })[b] ?? b,
-  texture(b) { const own = { wood: 'T_WoodTrim_Normal.png', cobble: 'T_UnevenBrick_Normal.png', brick: 'T_Brick_Normal.png', brick_red: 'T_Brick_Normal.png', stone: 'T_RockTrim_Normal.png', plaster: 'T_Plaster_Normal.png' }[b]; return { size: 1024, normalSize: 1024, ormSize: 512, ...(own ? { normal: decodeURIComponent(new URL(own, NORMALS).pathname) } : {}) } },
+  texture(b) { const own = { wood: 'T_WoodTrim_Normal.png', cobble: 'T_UnevenBrick_Normal.png', brick: 'T_Brick_Normal.png', brick_red: 'T_Brick_Normal.png', stone: 'T_RockTrim_Normal.png', plaster: 'T_Plaster_Normal.png' }[b]; return { size: 1024, normalSize: 1024, ormSize: 512, ...(b === 'wood' ? { orm: decodeURIComponent(new URL('../T_WoodTrim_ORM.png', NORMALS).pathname) } : {}), ...(own ? { normal: decodeURIComponent(new URL(own, NORMALS).pathname) } : {}) } },
+  uvSet: (name, file) => /8x14/.test(file) && /Wood/.test(name) ? 0 : undefined,
   model(src) {
     const t = T.get(src); if (!t) { console.log('   ? village', src); return null }
     const o = { ...t, role: t.role ?? null, kit: t.role ? undefined : false, origin: t.role || t.mount ? 'keep' : 'drop' }, r = t.role

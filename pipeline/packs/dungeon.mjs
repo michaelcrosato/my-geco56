@@ -9,7 +9,7 @@ const NAMES = [
 ]
 const ROLE = [[/^wall_corner/, 'corner'], [/^wall_doorway_tee|^wall_tee/, 'tee'], [/^wall_cross$/, 'cross'], [/^wall_(.*endcap|sloped)/, 'end'], [/^wall_doorway/, 'door'], [/^wall_(window|gated)/, 'window'], [/^wall_swords/, null], [/^wall/, 'wall'], [/^foundation/, 'foundation'], [/^floor/, 'floor'], [/^ceiling/, 'ceiling'], [/^stairs/, 'stairs'], [/^pillar/, 'pillar'], [/^railing/, 'railing']]
 export default {
-  family: 'toy', credit: 'dungeon', files: 'kaykit/dungeon/**/Assets/gltf/*.gltf', tags: 'dungeon castle crypt medieval fantasy', kit: { name: 'dungeon', grid: [4, 4, 4] },
+  family: 'toy', credit: 'dungeon', files: 'kaykit/dungeon/**/Assets/gltf/*.gltf', tags: 'dungeon castle crypt medieval fantasy', kit: { name: 'dungeon', grid: [4, 4, 4], scheme: 'cell' },
   rename: () => 'dungeon', texture: () => ({ exact: true, size: 512, rough: 0.55 }),
   part: (node, src) => node === src ? null : /_lid$/.test(node) ? 'lid' : /_door$/.test(node) ? 'door' : node === 'spikes' ? 'spikes' : null,
   model(src) {

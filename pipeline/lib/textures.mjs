@@ -26,10 +26,10 @@ export function bleed({ data, w, h }) {
 
 export class Textures {
   /** family is the first part of every name, such as 'village'. */
-  constructor(family) { this.family = family; this.assets = {}; this.known = new Map() }
+  constructor(family) { this.family = family; this.assets = {}; this.known = new Map(); this.byKey = new Map() }
   async put(name, key, meta, make) {
     const full = `${this.family}/${name}`, had = this.known.get(full); if (had && had !== key) throw new Error(`Two different images want the name ${full}.`)
-    if (had) return full; this.known.set(full, key)
+    if (had) return full; this.known.set(full, key); const same = this.byKey.get(key); if (same) return same; this.byKey.set(key, full)
     const cached = path.join(CACHE, key + '.webp'), out = path.join(ROOT, 'assets', 'textures', this.family, name + '.webp'); fs.mkdirSync(CACHE, { recursive: true }); fs.mkdirSync(path.dirname(out), { recursive: true })
     if (!fs.existsSync(cached)) fs.writeFileSync(cached, await make())
     fs.copyFileSync(cached, out)
@@ -37,8 +37,8 @@ export class Textures {
     return full
   }
   /** Colours. alpha: keeps transparency. exact: flat palettes, stored without loss. tint: multiplies by a colour. white: keeps only the shape. */
-  async color(name, file, { size = 1024, quality = 82, alpha = false, exact = false, crop, tint, white = false, grade } = {}) {
-    const src = Buffer.isBuffer(file) ? file : fs.readFileSync(file), key = sha(String(VERSION), src, { size, quality, alpha, exact, crop, tint, white, grade: String(grade) }, 'color')
+  async color(name, file, { size = 1024, quality = 82, alpha = false, exact = false, crop, tint, white = false, grade, alphaQuality = 90 } = {}) {
+    const src = Buffer.isBuffer(file) ? file : fs.readFileSync(file), key = sha(String(VERSION), src, { size, quality, alpha, exact, crop, tint, white, grade: String(grade), ...(alphaQuality === 90 ? {} : { alphaQuality }) }, 'color')
     return this.put(name, key, {}, async () => {
       let s = sharp(src, { limitInputPixels: false }); if (crop) s = s.extract(crop)
       const m = await s.metadata(), side = Math.min(size, Math.max(m.width, m.height)), im = await raw(await s.png().toBuffer(), alpha ? 4 : 3)
@@ -49,7 +49,7 @@ export class Textures {
         const box = { width: side, height: side, fit: 'inside' }, rgb = await o.clone().removeAlpha().resize(box).raw().toBuffer({ resolveWithObject: true }), a = await o.clone().extractChannel(3).resize(box).raw().toBuffer()
         o = sharp(rgb.data, { raw: { width: rgb.info.width, height: rgb.info.height, channels: 3 } }).joinChannel(a, { raw: { width: rgb.info.width, height: rgb.info.height, channels: 1 } })
       } else o = o.resize({ width: side, height: side, fit: 'inside', kernel: exact ? 'nearest' : 'lanczos3' })
-      return o.webp(exact ? { lossless: true, effort: 6, exact: true } : { quality, alphaQuality: 90, effort: 6, smartSubsample: true, exact: true }).toBuffer()
+      return o.webp(exact ? { lossless: true, effort: 6, exact: true } : { quality, alphaQuality, effort: 6, smartSubsample: true, exact: true }).toBuffer()
     })
   }
   /** Bumps. flip: the source has green pointing down (DirectX). */
@@ -62,11 +62,11 @@ export class Textures {
     })
   }
   /** Occlusion, roughness and metal in one image. Give orm (already packed) or any of occ, rough, metal (grey images). */
-  async orm(name, { orm, occ, rough, metal, size = 512, quality = 78, metalness, roughness } = {}) {
-    const files = { orm, occ, rough, metal }, key = sha(String(VERSION), ...Object.entries(files).flatMap(([k, f]) => f ? [k, fs.readFileSync(f)] : []), { size, quality, metalness, roughness: String(roughness) }, 'orm')
+  async orm(name, { orm, occ, rough, metal, size = 512, quality = 78, metalness, roughness, metalScale = 1 } = {}) {
+    const files = { orm, occ, rough, metal }, key = sha(String(VERSION), ...Object.entries(files).flatMap(([k, f]) => f ? [k, fs.readFileSync(f)] : []), { size, quality, metalness, roughness: String(roughness), ...(metalScale === 1 ? {} : { metalScale }) }, 'orm')
     return this.put(name, key, { linear: true }, async () => {
       const box = { width: size, height: size, fit: 'inside', withoutEnlargement: true }, get = async (f) => f && raw(await sharp(f, { limitInputPixels: false }).resize(box).png().toBuffer(), 3), [a, o, r, m] = await Promise.all([orm, occ, rough, metal].map(get)), any = a ?? r ?? o ?? m, d = Buffer.alloc(any.w * any.h * 3)
-      for (let i = 0; i < d.length; i += 3) { d[i] = a ? a.data[i] : o ? o.data[i] : 255; d[i + 1] = roughness ? Math.max(0, Math.min(255, roughness(a ? a.data[i + 1] : r ? r.data[i] : 200))) : a ? a.data[i + 1] : r ? r.data[i] : 200; d[i + 2] = metalness !== undefined ? metalness * 255 : a ? a.data[i + 2] : m ? m.data[i] : 0 }
+      for (let i = 0; i < d.length; i += 3) { d[i] = a ? a.data[i] : o ? o.data[i] : 255; d[i + 1] = roughness ? Math.max(0, Math.min(255, roughness(a ? a.data[i + 1] : r ? r.data[i] : 200))) : a ? a.data[i + 1] : r ? r.data[i] : 200; d[i + 2] = metalness !== undefined ? metalness * 255 : (a ? a.data[i + 2] : m ? m.data[i] : 0) * metalScale }
       return sharp(d, { raw: { width: any.w, height: any.h, channels: 3 } }).webp({ quality, effort: 6, smartSubsample: true }).toBuffer()
     })
   }

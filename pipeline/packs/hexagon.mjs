@@ -1,7 +1,7 @@
 // KayKit Medieval Hexagon Pack. Its tiles are 2 m across, for maps seen from above; everything on them comes twice:
 // as toy_mini_… in the scale of the map, and the buildings also as toy_… in life size (8 times larger).
 import { lower, numbered, rules } from '../lib/names.mjs'
-const LIFE = 8, KIT = { name: 'hexagon', grid: [2, 1, 1.732] }
+const LIFE = 8, KIT = { name: 'hexagon', grid: [2, 1, 1.732], scheme: 'hex' }
 const EDGES = { a: 'e w', b: 'w ne', c: 'w nw', d: 'se w ne', e: 'e w ne', f: 'e se w', g: 'sw w nw', h: 'e sw w nw', i: 'se sw nw ne', j: 'e se sw w', k: 'se sw w nw ne', l: 'e se sw w nw ne', m: 'w' }, WATER = { a: 'se', b: 'se sw', c: 'e se sw', d: 'ne e se sw', e: '' }
 const NAMES = [[/^building_/, ''], [/^home_/, 'house_'], [/^destroyed$/, 'house_ruin'], [/^archeryrange/, 'archery_range'], [/^tower_base/, 'tower_open'], [/^scaffolding$/, 'construction_scaffold'], [/^stage_/, 'construction_'], [/^dirt$/, 'field_dirt'], [/^grain$/, 'field_grain'], [/^projectile_catapult$/, 'catapult_ball'], [/^tree_single/, 'tree'], [/^rock_single/, 'rock'], [/^hill_single/, 'hill'], [/^resource_/, 'pile_'], [/^weaponrack$/, 'weapon_rack'], [/^waterplant/, 'water_plant'], [/^waterlily/, 'water_lily'], [/_big$/, '_large'], [/^wall_corner_A_(inside|outside|gate)/, 'wall_corner_wide_$1'], [/^wall_corner_B_/, 'wall_corner_sharp_'], [/_straight/, ''], [/_big_/, '_large_']]
 const PART = [[/_saw_/, 'saw'], [/catapult_arm/, 'arm'], [/catapult_turret/, 'turret'], [/_wheel_/, 'wheel'], [/top_fan/, 'blades'], [/windmill_top/, 'top'], [/door_left/, 'door_left'], [/door_right/, 'door_right'], [/_door$/, 'door']]

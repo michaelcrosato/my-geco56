@@ -95,17 +95,18 @@ export function setWeights(g, i, sum) { const l = [...sum].sort((a, b) => b[1] -
  * levels: [{ name, prims: [{ mat, geo, parts? }] }]   mats: { key: { name, extras, rough, metal, color, emissive, double, alphaTest } }
  * bones: rig bones at rest (own positions). sockets: extra nodes [{ name, bone, p, q }].
  */
-export async function writeCharacter(file, { rig, scale = 1, levels, mats, sockets = [], clips = [], name, regions, rootName }) {
+export async function writeCharacter(file, { rig, scale = 1, levels, mats, sockets = [], clips = [], alias = {}, joints = [], name, regions, rootName }) {
   const doc = new Document(), root = doc.getRoot(), buffer = doc.createBuffer(), scene = doc.createScene(name)
   doc.createExtension(KHRMeshQuantization).setRequired(true); const mo = doc.createExtension(EXTMeshoptCompression).setRequired(true); mo.setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER })
   // skeleton: the first bone carries the scale, so shared moves fit every height
   const nodes = rig.bones.map((b) => doc.createNode(b.name))
-  rig.bones.forEach((b, i) => { const s = b.pi < 0 ? 1 : 1 / scale; nodes[i].setTranslation(b.p.clone().multiplyScalar(s).toArray().map(r5)).setRotation(b.q.toArray()); if (b.pi < 0) { if (scale !== 1) nodes[i].setScale([scale, scale, scale]); scene.addChild(nodes[i]) } else nodes[b.pi].addChild(nodes[i]) })
+  rig.bones.forEach((b, i) => { const s = b.pi < 0 ? 1 : 1 / scale; nodes[i].setTranslation(b.p.clone().multiplyScalar(s).toArray().map(r5)).setRotation(b.q.toArray().map(r6)); if (b.pi < 0) { if (scale !== 1) nodes[i].setScale([scale, scale, scale]); scene.addChild(nodes[i]) } else nodes[b.pi].addChild(nodes[i]) })
   for (const s of sockets) { const n = doc.createNode(s.name).setTranslation(new Vector3().fromArray(s.p ?? [0, 0, 0]).multiplyScalar(1 / scale).toArray().map(r5)).setRotation(s.q ?? [0, 0, 0, 1]); nodes[rig.index.get(s.bone)].addChild(n) }
   // one box for all levels, so the shared inverse bind matrices can undo the quantisation
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const l of levels) for (const p of l.prims) { const b = p.geo.bounds(); for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], b.lo[c]); hi[c] = Math.max(hi[c], b.hi[c]) } }
   const mid = lo.map((v, c) => (v + hi[c]) / 2), half = Math.max(...lo.map((v, c) => (hi[c] - v) / 2)) || 1, deq = new Matrix4().makeTranslation(...mid).multiply(new Matrix4().makeScale(half, half, half))
   const used = new Set(); for (const l of levels) for (const p of l.prims) for (let i = 0; i < p.geo.n * 4; i++) if (p.geo.wgt[i] > 0) used.add(p.geo.jnt[i])
+  for (const n of joints) used.add(rig.index.get(n)) // bones that must exist in every body of a family
   const skinBones = rig.bones.map((_, i) => i).filter((i) => used.has(i)), slot = new Map(skinBones.map((b, i) => [b, i])), ibm = new Float32Array(skinBones.length * 16), one = new Vector3(1, 1, 1)
   skinBones.forEach((bi, i) => { const b = rig.bones[bi]; new Matrix4().compose(b.wp, b.wq, one.setScalar(scale)).invert().multiply(deq).toArray(ibm, i * 16) })
   const skin = skinBones.length ? doc.createSkin(name).setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(ibm).setBuffer(buffer)).setSkeleton(nodes[0]) : null; if (skin) for (const b of skinBones) skin.addJoint(nodes[b])
@@ -137,8 +138,10 @@ export async function writeCharacter(file, { rig, scale = 1, levels, mats, socke
     const node = doc.createNode(l.name).setMesh(mesh); if (skin) node.setSkin(skin); else node.setTranslation(mid).setScale([half, half, half]); scene.addChild(node); tris.push(count)
   }
   for (const c of clips) addClip(doc, buffer, c.take, new Map(rig.bones.map((b, i) => [b.name, nodes[i]])), c.options)
+  // other names for the same move share its data
+  for (const [n, of] of Object.entries(alias)) { const a = root.listAnimations().find((x) => x.getName() === of); if (!a) throw new Error(`${name}: no clip ${of} for ${n}`); const an = doc.createAnimation(n); for (const c of a.listChannels()) { const s = c.getSampler(), t = doc.createAnimationSampler().setInput(s.getInput()).setOutput(s.getOutput()).setInterpolation(s.getInterpolation()); an.addSampler(t).addChannel(doc.createAnimationChannel().setTargetNode(c.getTargetNode()).setTargetPath(c.getTargetPath()).setSampler(t)) } }
   root.setDefaultScene(scene); root.getAsset().generator = 'geco'
   fs.mkdirSync(path.dirname(file), { recursive: true }); await io.write(file, doc); return { bytes: fs.statSync(file).size, tris, size: lo.map((v, c) => +(hi[c] - v).toFixed(2)), lo, hi }
 }
-const r5 = (v) => Math.round(v * 1e5) / 1e5
+const r5 = (v) => Math.round(v * 1e5) / 1e5, r6 = (v) => Math.round(v * 1e6) / 1e6
 import { addClip } from './rig.mjs'

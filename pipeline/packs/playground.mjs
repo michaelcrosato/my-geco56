@@ -67,15 +67,15 @@ Tree tree_leafy
 Tree_Fruit tree_apple
 `)
 export default {
-  family: 'toy', credit: 'platformer-game-kit', files: 'quaternius/platformer-game-kit/**/*.gltf', tags: 'platformer jump cartoon', kit: { name: 'playground', grid: [2, 2, 2] },
+  family: 'toy', credit: 'platformer-game-kit', files: 'quaternius/platformer-game-kit/**/*.gltf', tags: 'platformer jump cartoon', kit: { name: 'playground', grid: [2, 2, 2], scheme: 'tile' },
   finish: (n) => /metal|gold|gem|heart|red$|pipe|black/i.test(n) ? 'satin' : 'matte',
   model(src, file) {
-    if (/^(Character|Bee|Crab|Enemy|Skull)/.test(src) || /(2D|3D)\//.test(file) || /Single Height\/.*_Single/.test(file)) return null
+    if (/^(Character|Bee|Crab|Enemy|Skull)/.test(src) || /(2D|3D)\//.test(file) || /Single Cube\/.*_Single/.test(file)) return null
     let o; const num = /^Numbers_(\d)/.exec(src); if (num) return { name: `number_${num[1]}`, tags: 'digit score', col: 'none' }
-    if (/^Cube_(Bricks|Crate|Default|Exclamation|Question|Spikes)/.test(src)) return { name: lower(rules(src, [[/Default/, 'Metal']])), origin: 'keep', role: 'block', col: 'box', tags: 'block box' }
-    const m = /^Cube_(Grass|Dirt)_(.+)$/.exec(src); if (m) { return { name: lower(`cube_${m[1]}_${m[2]}`).replace('_single', '').replace('1x1_center', 'row').replace('1x1_end', 'row_end').replace('1x1center', 'row').replace('1x1end', 'row_end'), origin: 'keep', role: /Corner/.test(m[2]) ? 'corner' : 'floor', col: 'box', tags: 'terrain ground block', double: false } }
+    if (/^Cube_(Bricks|Crate|Default|Exclamation|Question|Spikes)/.test(src)) return { name: lower(rules(src, [[/Default/, 'Metal']])), origin: 'keep', shift: [0, 1, 0], role: 'block', col: 'box', tags: 'block box' }
+    const m = /^Cube_(Grass|Dirt)_(.+)$/.exec(src); if (m) { return { name: lower(`cube_${m[1]}_${m[2]}`).replace('_single', '').replace('1x1_center', 'row').replace('1x1_end', 'row_end').replace('1x1center', 'row').replace('1x1end', 'row_end'), origin: 'keep', shift: [0, 1, 0], role: /Corner/.test(m[2]) ? 'corner' : 'floor', col: 'box', tags: 'terrain ground block', double: false } }
     const t = T.get(src); if (!t) { console.log('   ? playground', src); return null }
-    o = { ...t, role: t.role ?? null, kit: t.role ? undefined : false, origin: t.role ? 'keep' : 'drop' }
+    o = { ...t, role: t.role ?? null, kit: t.role ? undefined : false, origin: t.role ? 'keep' : 'drop' }; if (t.role === 'pipe') o.shift = [0, 1, 0]
     if (/^(tree)/.test(t.name)) Object.assign(o, { col: 'trunk', trunk: [0.45, 3.2] }); if (/^(coin|gem|heart|star|lightning|apple|key)/.test(t.name)) o.col = 'none'; if (/^bush|^grass|^plant|^cloud/.test(t.name)) o.col = 'none'; if (/^rock_platform|^bridge|^stairs|^tower/.test(t.name)) o.col = 'mesh'
     return o
   },

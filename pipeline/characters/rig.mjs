@@ -1,5 +1,5 @@
 // Skeletons and moves as plain numbers: reading, sampling, measuring, retargeting and writing them.
-import { Document, NodeIO } from '@gltf-transform/core'
+import { Document, Logger, NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { MeshoptEncoder } from 'meshoptimizer/encoder'
@@ -8,9 +8,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 await MeshoptDecoder.ready; await MeshoptEncoder.ready
-export const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
+export const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder }).setLogger(new Logger(Logger.Verbosity.ERROR))
+/** Some exporters forget that the parts of a GLB start at multiples of four. */
+function align(b) { const jl = b.readUInt32LE(12); if (jl % 4 === 0) return new Uint8Array(b); const json = Buffer.concat([b.subarray(20, 20 + jl), Buffer.alloc(4 - jl % 4, 0x20)]), at = 20 + jl, bl = b.readUInt32LE(at), bin = Buffer.concat([b.subarray(at + 8, at + 8 + bl), Buffer.alloc((4 - bl % 4) % 4)]), h = Buffer.alloc(20), h2 = Buffer.alloc(8); b.copy(h, 0, 0, 8); h.writeUInt32LE(28 + json.length + bin.length, 8); h.writeUInt32LE(json.length, 12); h.writeUInt32LE(0x4e4f534a, 16); h2.writeUInt32LE(bin.length, 0); h2.writeUInt32LE(0x004e4942, 4); return new Uint8Array(Buffer.concat([h, json, h2, bin])) }
 const docs = new Map()
-export const readDoc = async (f) => { if (!docs.has(f)) docs.set(f, io.read(f)); return docs.get(f) }
+export const readDoc = async (f) => { if (!docs.has(f)) docs.set(f, /\.vrm$/.test(f) ? io.readBinary(align(fs.readFileSync(f))) : io.read(f)); return docs.get(f) }
+export const forgetDocs = () => docs.clear()
 
 /** A skeleton at rest: bones in parent-first order with local and world rest transforms. */
 export class Rig {
@@ -32,8 +35,8 @@ export class Rig {
   }
 }
 /** Reads the skeleton of a file. drop removes bones by pattern; rename changes names. Scale on armature nodes is folded into positions. */
-export async function readRig(file, name, { drop, rename = (n) => n, root } = {}) {
-  const doc = await readDoc(file), skin = doc.getRoot().listSkins()[0], joints = new Set(skin.listJoints()), bones = [], m = new Matrix4()
+export async function readRig(file, name, { drop, rename = (n) => n, root, all = false } = {}) {
+  const doc = await readDoc(file), joints = new Set(all ? doc.getRoot().listNodes() : doc.getRoot().listSkins().flatMap((s) => s.listJoints())), bones = [], m = new Matrix4()
   const walk = (node, parent, pw) => {
     const w = new Matrix4().fromArray(node.getWorldMatrix()), nm = rename(node.getName())
     let next = parent, npw = pw
@@ -98,7 +101,7 @@ export async function readTake(file, clip, rig, { fps = 30, rename = (n) => n, l
   const list = []; const visit = (nd, pi) => { const i = list.length; list.push({ nd, pi, s: tr.get(nd), T: nd.getTranslation(), R: nd.getRotation(), S: nd.getScale() }); for (const c of nd.listChildren()) visit(c, i) }
   for (const s of doc.getRoot().listScenes()) for (const nd of s.listChildren()) visit(nd, -1)
   const world = list.map(() => new Matrix4()), P = new Vector3(), Q = new Quaternion(), S = new Vector3(), buf = [0, 0, 0, 0]
-  const by = new Map(list.map((l, i) => [rename(l.nd.getName()), i])), rots = rig.bones.map(() => new Float32Array(n * 4)), poss = rig.bones.map(() => new Float32Array(n * 3))
+  const joints = new Set(doc.getRoot().listSkins().flatMap((k) => k.listJoints())), by = new Map(list.map((l, i) => [l, i]).sort(([a], [b]) => joints.has(a.nd) - joints.has(b.nd)).map(([l, i]) => [rename(l.nd.getName()), i])), rots = rig.bones.map(() => new Float32Array(n * 4)), poss = rig.bones.map(() => new Float32Array(n * 3))
   const wq = rig.bones.map(() => new Quaternion()), wp = rig.bones.map(() => new Vector3()), inv = new Quaternion()
   for (let f = 0; f < n; f++) {
     const time = Math.min(end, f / (n - 1) * end)
@@ -118,6 +121,8 @@ export async function readTake(file, clip, rig, { fps = 30, rename = (n) => n, l
   rig.bones.forEach((b, i) => { smoothSigns(rots[i]); t.addRot(b.name, rots[i]); let far = 0; for (let f = 0; f < n; f++) far = Math.max(far, Math.hypot(poss[i][f * 3] - b.p.x, poss[i][f * 3 + 1] - b.p.y, poss[i][f * 3 + 2] - b.p.z)); if (travel ? travel.includes(b.name) : far > 0.002) t.addPos(b.name, poss[i]) })
   return t
 }
+/** Softens single-frame flips of a bone, which come from recordings that lost count of a turn. */
+export function despike(t, limit = 115, span = 2) { const a = new Quaternion(), b = new Quaternion(), q = new Quaternion(); for (const d of t.rot) for (let f = 0; f < t.n - 1; f++) { a.fromArray(d, f * 4); b.fromArray(d, f * 4 + 4); if (2 * Math.acos(Math.min(1, Math.abs(a.dot(b)))) * 57.3 < limit) continue; const x = Math.max(0, f - span), y = Math.min(t.n - 1, f + 1 + span); a.fromArray(d, x * 4); b.fromArray(d, y * 4); for (let i = x + 1; i < y; i++) { const k = (i - x) / (y - x); q.copy(a).slerp(b, k * k * (3 - 2 * k)).toArray(d, i * 4) } smoothSigns(d); f = y } return t }
 /** Neighbouring quaternions on the same side, so blending never takes the long way round. */
 export function smoothSigns(d) { for (let i = 4; i < d.length; i += 4) if (d[i] * d[i - 4] + d[i + 1] * d[i - 3] + d[i + 2] * d[i - 2] + d[i + 3] * d[i - 1] < 0) for (let c = 0; c < 4; c++) d[i + c] = -d[i + c]; return d }
 
@@ -159,20 +164,23 @@ export function thinRot(d, n, tol) { const q = new Quaternion(), r = new Quatern
 export function thinPos(d, n, tol) { return thin(n, (a, b) => { for (let i = a + 1; i < b; i++) { const k = (i - a) / (b - a); let e = 0; for (let c = 0; c < 3; c++) e += (d[a * 3 + c] * (1 - k) + d[b * 3 + c] * k - d[i * 3 + c]) ** 2; if (e > tol * tol) return true } return false }) }
 
 /** Adds a take to a document as an animation, with only the keys that matter. nodes: bone name → node. scale divides travel (the root bone multiplies it again). */
-export function addClip(doc, buffer, take, nodes, { rotTol = 0.0035, posTol = 0.0015, fine = {} } = {}) {
+export function addClip(doc, buffer, take, nodes, { rotTol = 0.0035, posTol = 0.0015, fine = {}, rest } = {}) {
   const an = doc.createAnimation(take.name), times = new Map(); let keys = 0
   const input = (keep) => { const key = keep.join(','); let a = times.get(key); if (!a) times.set(key, a = doc.createAccessor().setType('SCALAR').setArray(Float32Array.from(keep, (f) => f / take.fps)).setBuffer(buffer)); return a }
   const put = (node, path, keep, type, arr, norm) => { keys += keep.length; const s = doc.createAnimationSampler().setInput(input(keep)).setOutput(doc.createAccessor().setType(type).setNormalized(norm).setArray(arr).setBuffer(buffer)).setInterpolation('LINEAR'); an.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath(path).setSampler(s)) }
-  const names = new Set([...take.col.keys(), ...take.tcol.keys()])
+  const names = new Set([...take.col.keys(), ...take.tcol.keys()]), clock = [...nodes.keys()].find((b) => take.col.has(b)) // one bone tells how long the move lasts, even if nothing moves
   for (const [name, node] of nodes) {
     if (!names.has(name)) continue
     const ri = take.col.get(name), pi = take.tcol.get(name), last = take.n - 1
     if (ri !== undefined) {
       const d = take.rot[ri], tol = fine[name] ?? rotTol; let keep = thinRot(d, take.n, tol); if (keep.length === 2 && angle(d, last * 4, new Quaternion().fromArray(d)) < tol) keep = [0]
-      const arr = new Int16Array(keep.length * 4); keep.forEach((f, i) => { for (let c = 0; c < 4; c++) arr[i * 4 + c] = Math.round(Math.max(-1, Math.min(1, d[f * 4 + c])) * 32767) }); put(node, 'rotation', keep, 'VEC4', arr, true)
+      if (name === clock && keep[keep.length - 1] !== last) keep = [...keep, last]
+      else if (rest && keep.length === 1 && angle(d, 0, rest.bone(name).q) < tol) keep = null // it never leaves its place of rest
+      if (keep) { const arr = new Int16Array(keep.length * 4); keep.forEach((f, i) => { for (let c = 0; c < 4; c++) arr[i * 4 + c] = Math.round(Math.max(-1, Math.min(1, d[f * 4 + c])) * 32767) }); put(node, 'rotation', keep, 'VEC4', arr, true) }
     }
     if (pi !== undefined) {
       const d = take.pos[pi]; let keep = thinPos(d, take.n, posTol); if (keep.length === 2 && Math.hypot(d[0] - d[last * 3], d[1] - d[last * 3 + 1], d[2] - d[last * 3 + 2]) < posTol) keep = [0]
+      const r = rest?.bone(name).p; if (r && keep.length === 1 && Math.hypot(d[0] - r.x, d[1] - r.y, d[2] - r.z) < posTol) continue
       put(node, 'translation', keep, 'VEC3', Float32Array.from({ length: keep.length * 3 }, (_, i) => Math.round(d[keep[(i / 3) | 0] * 3 + i % 3] * 1e4) / 1e4), false)
     }
   }

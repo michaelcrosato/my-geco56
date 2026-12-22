@@ -101,6 +101,14 @@ export function smoothNormals(g, angle = 40) {
   return weld(out)
 }
 
+/** The part of a surface where a value that is given per vertex lies between lo and hi. */
+export function between(g, value, lo, hi) {
+  const out = { ...g, pos: [], nor: [], uv: [], col: null, sway: null, idx: [] }, n = count(g), v = Array.from({ length: n }, (_, i) => value(i)), at = (i) => [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2], g.nor[i * 3], g.nor[i * 3 + 1], g.nor[i * 3 + 2], g.uv[i * 2], g.uv[i * 2 + 1], v[i]]
+  const cut = (poly, side, limit) => { const r = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], x = side * (a[8] - limit), y = side * (b[8] - limit); if (x >= 0) r.push(a); if ((x >= 0) !== (y >= 0)) { const t = x / (x - y); r.push(a.map((p, k) => p + (b[k] - p) * t)) } } return r }
+  for (let t = 0; t < g.idx.length; t += 3) { let p = [at(g.idx[t]), at(g.idx[t + 1]), at(g.idx[t + 2])]; p = cut(p, 1, lo); if (p.length > 2) p = cut(p, -1, hi); if (p.length < 3) continue; const o = out.pos.length / 3; for (const q of p) { out.pos.push(q[0], q[1], q[2]); out.nor.push(q[3], q[4], q[5]); out.uv.push(q[6], q[7]) } for (let k = 2; k < p.length; k++) out.idx.push(o, o + k - 1, o + k) }
+  return weld({ ...out, pos: F.from(out.pos), nor: F.from(out.nor), uv: F.from(out.uv), idx: Uint32Array.from(out.idx) })
+}
+
 // ---- simpler versions ----
 /** Vertices that must not move: where pieces of a kit meet, on the sides of its box. */
 function locks(g, planes) {
@@ -108,24 +116,46 @@ function locks(g, planes) {
   return lock
 }
 /** A new index list with about target triangles over the same vertices, or as close as the error allows. error is a share of the model's size. */
-export function simplify(g, target, error, { planes, size, border = true, hard = false } = {}) {
+export function simplify(g, target, error, { planes, size, border = true, hard = false, prune = true } = {}) {
   const n = count(g), at = new F(n * 9), w = g.uv ? 0.6 : 0
   for (let i = 0; i < n; i++) { at.set([g.nor[i * 3], g.nor[i * 3 + 1], g.nor[i * 3 + 2], (g.uv?.[i * 2] ?? 0), (g.uv?.[i * 2 + 1] ?? 0), g.col?.[i * 3] ?? 1, g.col?.[i * 3 + 1] ?? 1, g.col?.[i * 3 + 2] ?? 1, g.sway?.[i] ?? 0], i * 9) }
-  const weights = [0.25, 0.25, 0.25, w, w, 0.5, 0.5, 0.5, 0.2], lock = locks(g, planes), abs = error * size
-  const flags = ['ErrorAbsolute', 'Prune', ...(border ? ['LockBorder'] : [])]
-  let [best] = MeshoptSimplifier.simplifyWithAttributes(g.idx.slice(), g.pos, 3, at, 9, weights, lock, Math.max(3, Math.round(target) * 3), abs, flags)
-  if (hard && best.length / 3 > target * 1.25) { const [x] = MeshoptSimplifier.simplifyWithAttributes(g.idx.slice(), g.pos, 3, at, 9, weights.map((v) => v * 0.5), lock, Math.max(3, Math.round(target) * 3), abs, ['ErrorAbsolute', 'Prune', 'Permissive']); if (x.length < best.length) best = x }
+  // a texture shift of 0.08 counts as much as the largest allowed error: trim sheets and palettes must not smear
+  const lock = locks(g, planes), abs = error * size, u = w && Math.max(w, abs / 0.08), weights = [0.25, 0.25, 0.25, u, u, 0.5, 0.5, 0.5, 0.2]
+  const flags = ['ErrorAbsolute', ...(prune ? ['Prune'] : []), ...(border ? ['LockBorder'] : [])], run = (k, f) => MeshoptSimplifier.simplifyWithAttributes(g.idx.slice(), g.pos, 3, at, 9, weights.map((v, i) => i === 3 || i === 4 ? v : v * k), lock, Math.max(3, Math.round(target) * 3), abs, f)
+  let [best] = run(1, flags)
+  if (hard && best.length / 3 > target * 1.25) { const [x] = run(0.5, ['ErrorAbsolute', ...(prune ? ['Prune'] : []), 'Permissive']); if (x.length < best.length) best = x }
   return best
+}
+/** How far a simpler version is from the original, in metres: 98 of 100 points of the original are closer than this. */
+export function gap(g, idx, samples = 500) {
+  const used = [...new Set(g.idx)], step = Math.max(1, used.length / samples), T = g.pos, off = []
+  for (let s = 0; s < used.length; s += step) {
+    const v = used[Math.floor(s)] * 3, px = T[v], py = T[v + 1], pz = T[v + 2]; let best = Infinity
+    for (let i = 0; i < idx.length && best > 0; i += 3) {
+      const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3; if (a === v || b === v || c === v) { best = 0; break }
+      const ax = T[a], ay = T[a + 1], az = T[a + 2], ex = T[b] - ax, ey = T[b + 1] - ay, ez = T[b + 2] - az, fx = T[c] - ax, fy = T[c + 1] - ay, fz = T[c + 2] - az, dx = px - ax, dy = py - ay, dz = pz - az
+      const e2 = ex * ex + ey * ey + ez * ez, f2 = fx * fx + fy * fy + fz * fz, ef = ex * fx + ey * fy + ez * fz, de = dx * ex + dy * ey + dz * ez, df = dx * fx + dy * fy + dz * fz, det = e2 * f2 - ef * ef; let u = det > 1e-16 ? (f2 * de - ef * df) / det : 0, w = det > 1e-16 ? (e2 * df - ef * de) / det : 0
+      if (u < 0 || w < 0 || u + w > 1) { // the nearest point is on an edge
+        const t1 = Math.max(0, Math.min(1, de / (e2 || 1))), t2 = Math.max(0, Math.min(1, df / (f2 || 1))), gx = fx - ex, gy = fy - ey, gz = fz - ez, g2 = gx * gx + gy * gy + gz * gz || 1, t3 = Math.max(0, Math.min(1, ((dx - ex) * gx + (dy - ey) * gy + (dz - ez) * gz) / g2))
+        for (const [p, q] of [[t1, 0], [0, t2], [1 - t3, t3]]) { const x = dx - ex * p - fx * q, y = dy - ey * p - fy * q, z = dz - ez * p - fz * q, d = x * x + y * y + z * z; if (d < best) best = d }
+        continue
+      }
+      const x = dx - ex * u - fx * w, y = dy - ey * u - fy * w, z = dz - ez * u - fz * w, d = x * x + y * y + z * z; if (d < best) best = d
+    }
+    off.push(Math.sqrt(best))
+  }
+  off.sort((x, y) => x - y); return off[Math.floor(off.length * 0.98)] ?? 0
 }
 /** Orders triangles for the vertex cache without renaming vertices. */
 export function cacheOrder(idx) {
   const work = idx.slice(), [map] = MeshoptEncoder.reorderMesh(work, true, true), back = new Uint32Array(map.length); map.forEach((to, from) => { if (to !== 0xffffffff) back[to] = from })
   return work.map((v) => back[v])
 }
-/** Orders vertices and triangles for size and speed. extra index lists over the same vertices are renamed too. */
+/** Orders vertices and triangles for size and speed. extra index lists over the same vertices are renamed too; vertices that only they use come last. */
 export function reorder(g, extra = []) {
-  const idx = g.idx.slice(), [map, unique] = MeshoptEncoder.reorderMesh(idx, true, true), order = new Array(unique); map.forEach((to, from) => { if (to !== 0xffffffff) order[to] = from })
-  return { geo: pick(g, order, idx), extra: extra.map((x) => x.map((v) => map[v])) }
+  const idx = g.idx.slice(), [map, unique] = MeshoptEncoder.reorderMesh(idx, true, true), to = new Uint32Array(count(g)).fill(0xffffffff), order = new Array(unique); map.forEach((t, from) => { to[from] = t; if (t !== 0xffffffff) order[t] = from })
+  for (const x of extra) for (const v of x) if (to[v] === 0xffffffff) { to[v] = order.length; order.push(v) }
+  return { geo: pick(g, order, idx), extra: extra.map((x) => x.map((v) => to[v])) }
 }
 
 // ---- rays: which faces can be seen, how much sky a point sees ----

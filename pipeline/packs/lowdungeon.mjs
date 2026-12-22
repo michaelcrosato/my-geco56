@@ -30,7 +30,7 @@ Floor_BricksSeparate2 floor_bricks_loose_2
 Floor_Modular floor_stone role=floor
 Pedestal pedestal_1
 Pedestal2 pedestal_2
-Skull skull scale=0.45
+Skull skull_human scale=0.45
 Spikes spikes trap
 Stairs_Modular stairs_stone role=stairs col=mesh
 Stairs_SideCover stairs_stone_side role=stairs
@@ -50,7 +50,7 @@ Wall_Modular wall_stone role=wall
 Woodfire campfire
 `)
 export default {
-  family: 'low', credit: 'modular-dungeons', fbx: 'quaternius/modular-dungeons/**/*.fbx', files: '../models/fbx/lowdungeon/*.glb', tags: 'dungeon castle medieval fantasy', tone: (c) => c.map((x) => 0.012 + x * 1.25), kit: { name: 'lowdungeon', grid: [2, 2, 2] },
+  family: 'low', credit: 'modular-dungeons', fbx: 'quaternius/modular-dungeons/**/*.fbx', files: '../models/fbx/lowdungeon/*.glb', tags: 'dungeon castle medieval fantasy', tone: (c) => c.map((x) => 0.012 + x * 1.25), kit: { name: 'lowdungeon', grid: [2, 2, 2], scheme: 'edge-in' },
   finish: (n, c) => /fire|flame/i.test(n) ? 'glow' : /gold|metal|iron|steel/i.test(n) ? 'metal' : 'matte',
-  model(src) { const t = T.get(src); if (!t) return null; return { ...t, role: t.role ?? null, kit: t.role ? undefined : false, origin: t.role || t.mount ? 'keep' : 'drop', col: t.col ?? (/cobweb/.test(t.name) ? 'none' : undefined), light: t.name === 'torch' ? [0, 0.75, 0] : t.name === 'campfire' ? [0, 0.5, 0] : undefined } },
+  model(src) { const t = T.get(src); if (!t) return null; return { ...t, role: t.role ?? null, kit: t.role ? undefined : false, origin: t.mount || t.role === 'floor' ? 'keep' : 'drop', col: t.col ?? (/cobweb/.test(t.name) ? 'none' : undefined), light: t.name === 'torch' ? [0, 0.75, 0] : t.name === 'campfire' ? [0, 0.5, 0] : undefined } },
 }

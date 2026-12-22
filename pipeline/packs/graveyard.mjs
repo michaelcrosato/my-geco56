@@ -2,7 +2,7 @@
 import { lower, numbered, rules } from '../lib/names.mjs'
 const NAMES = [[/^arch_gate$/, 'gate_graveyard'], [/^arch$/, 'arch_stone'], [/^bench/, 'bench_plank'], [/^coffin_decorated$/, 'coffin_open'], [/^fence_seperate/, 'fence_iron'], [/^fence/, 'fence_graveyard'], [/^floor_dirt/, 'ground_dirt'], [/^ground_dirt_grave/, 'ground_grave'], [/^grave_A_destroyed/, 'grave_broken'], [/^gravemarker/, 'grave_cross'], [/^path_/, 'path_slabs_'], [/^pillar$/, 'pillar_graveyard'], [/^plaque/, 'plinth_stone'], [/^post$/, 'post_hook'], [/^pumpkin_(orange|yellow)_jackolantern/, 'jackolantern_$1'], [/^tree_dead_large_decorated/, 'tree_dead_lanterns'], [/^tree_pine_(orange|yellow)/, 'tree_pine_$1'], [/^lantern_/, 'lantern_iron_']]
 export default {
-  family: 'toy', credit: 'halloween-bits', files: 'kaykit/halloween-bits/**/Assets/gltf/*.gltf', tags: 'graveyard cemetery halloween spooky horror', kit: { name: 'graveyard', grid: [4, 2, 4] },
+  family: 'toy', credit: 'halloween-bits', files: 'kaykit/halloween-bits/**/Assets/gltf/*.gltf', tags: 'graveyard cemetery halloween spooky horror', kit: { name: 'graveyard', grid: [4, 2, 4], scheme: 'edge-in' },
   rename: () => 'graveyard', texture: () => ({ exact: true, size: 512, rough: 0.65 }),
   part: (node, src) => node === src ? null : /_left$/.test(node) ? 'door_left' : /_right$/.test(node) ? 'door_right' : /_lid$/.test(node) ? 'lid' : /_lantern_lantern$/.test(node) ? 'lantern' : /_skull$/.test(node) ? 'skull' : null,
   model(src) {

@@ -2,11 +2,11 @@
 import { held } from '../lib/held.mjs'
 import { table } from '../lib/names.mjs'
 const T = table(`
-Gun_Pistol pistol_scifi
-Gun_Revolver revolver_scifi
-Gun_Rifle rifle_scifi
+Gun_Pistol pistol_scifi_1
+Gun_Revolver revolver_scifi_1
+Gun_Rifle rifle_scifi_1
 Gun_SMG_Ammo magazine_rifle
-Gun_Sniper sniper_scifi
+Gun_Sniper sniper_scifi_1
 Gun_Sniper_Ammo magazine_sniper
 Prop_Ammo ammo_box
 Prop_Ammo_Closed ammo_box_closed
@@ -40,7 +40,7 @@ Prop_Syringe syringe health medical
 export default {
   family: 'hero', credit: 'scifi-essentials-kit', files: BASE + 'glTF/*.gltf', tags: 'scifi futuristic space station', max: 3600,
   rename: (b) => b.replace(/^t_/, '').replace('props_batch1', 'machines').replace('props_batch2', 'supplies').replace('props_crates', 'crates').replace(/^trim_0(\d)$/, 'trim_$1').replace(/_batch(\d)$/, '_$1'),
-  texture(b) { const glow = { guns_1: 'Guns_Batch1', guns_2: 'Guns_Batch2', supplies: 'Props_Batch2' }[b]; return { size: 1024, normalSize: b === 'crates' || /^guns/.test(b) ? 1024 : 768, ormSize: 512, flip: true, ...(glow ? { glow: new URL(`../../.cache/src/${BASE}Textures/T_${glow}_Emissive.png`, import.meta.url).pathname, glowSize: 512, glowPower: 3 } : {}) } },
+  texture(b) { const glow = { guns_1: 'Guns_Batch1', guns_2: 'Guns_Batch2', supplies: 'Props_Batch2' }[b]; return { size: 1024, normalSize: b === 'crates' || /^guns/.test(b) ? 1024 : 768, ormSize: 512, flip: true, metalScale: 0.55, tint: [1.2, 1.2, 1.2], ...(glow ? { glow: new URL(`../../.cache/src/${BASE}Textures/T_${glow}_Emissive.png`, import.meta.url).pathname, glowSize: 512, glowPower: 3 } : {}) } },
   part: (n) => /Chest_?(Top|Lid|Up)/i.test(n) ? 'lid' : null,
   model(src) {
     const t = T.get(src); if (!t) return null; const o = { ...t }

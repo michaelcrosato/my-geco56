@@ -116,7 +116,7 @@ export default {
     await plain(pack, { ...pack.def, files: dir('legacy-dungeon'), model(src) {
       if (D.has(src)) { const t = D.get(src), o = { ...t }; if (/^torch/.test(t.name)) Object.assign(o, { origin: 'keep', light: [0, 0.8, 0.4] }); if (/^door/.test(t.name)) o.tags = 'entrance'; if (/^pit|bookcase|weapon_rack/.test(t.name)) o.col = /^pit/.test(t.name) ? 'mesh' : 'box'; if (/^book_/.test(t.name)) o.col = 'none'; return o }
       let m = /^potion(Large|Medium|Small)_(\w+)/.exec(src); if (m) return { name: `potion_${m[1].toLowerCase()}_${m[2]}`, tags: 'pickup alchemy', col: 'none' }
-      m = /^scaffold_(.+)/.exec(src); if (m) return { name: 'scaffold_wood_' + lower(m[1]).replace('corner_both', 'corner').replace('small_', 'narrow_'), role: /stairs/.test(src) ? 'stairs' : 'floor', kit: { name: 'scaffold', grid: [4, 2, 4] }, origin: 'keep', col: 'mesh', tags: 'mine platform walkway' }
+      m = /^scaffold_(.+)/.exec(src); if (m) return { name: 'scaffold_wood_' + lower(m[1]).replace('corner_both', 'corner').replace('small_', 'narrow_'), role: /stairs/.test(src) ? 'stairs' : 'floor', kit: { name: 'scaffold', grid: [4, 2, 4], scheme: 'tile' }, origin: 'keep', col: 'mesh', tags: 'mine platform walkway' }
       m = /^(axe|axeDouble|dagger|hammer|sword|staff|shield|crossbow)_(common|uncommon|rare)$/.exec(src); if (m) { const n = `${{ axeDouble: 'axe_twin', sword: 'sword_loot', dagger: 'dagger_loot', shield: 'shield_loot', hammer: 'hammer_loot', axe: 'axe_loot', crossbow: 'crossbow_loot' }[m[1]] ?? m[1]}_${RARE[m[2]]}${m[1] === 'staff' ? '_gem' : ''}`.replace('staff_iron_gem', 'staff_twig').replace('staff_steel_gem', 'staff_amethyst').replace('staff_gold_gem', 'staff_ruby'); return { name: n, ...held(n, m[1] === 'crossbow' || m[1] === 'shield' ? '' : 'x'), tags: `loot ${m[2]} rarity rpg` } }
       return null
     } })
@@ -130,8 +130,8 @@ export default {
     pack.def = { ...this, credit: 'legacy-mini-game-variety', tags: 'party minigame platformer obstacle' }
     await plain(pack, { ...pack.def, files: dir('legacy-mini-game-variety'), model(src) {
       if (/^chara/.test(src)) return null; if (G.has(src)) { const t = G.get(src); return { ...t, col: /^tree/.test(t.name) ? 'trunk' : /detail|plant/.test(t.name) ? 'none' : /grate|frame/.test(t.name) ? 'mesh' : undefined, trunk: /^tree/.test(t.name) ? [0.3, 1.2] : undefined } }
-      let m = /^tile(High|Large|Low|Medium|Small)_(\w+)/.exec(src); if (m) { const c = COLOUR[m[2]] ?? { desert: 'desert', forest: 'grass' }[m[2]]; return { name: `ground_${c}_${m[1].toLowerCase()}`, role: 'floor', kit: { name: 'ground', grid: [2, 0.5, 2] }, origin: 'keep', col: 'box', tags: 'terrain tile block' } }
-      m = /^tileSlope(Low|Medium)(High|Medium)[._]+(\w+)/.exec(src); if (m) { const c = COLOUR[m[3]] ?? { desert: 'desert', forest: 'grass' }[m[3]]; return { name: `ground_${c}_slope_${m[1].toLowerCase()}_${m[2].toLowerCase()}`, role: 'slope', kit: { name: 'ground', grid: [2, 0.5, 2] }, origin: 'keep', col: 'mesh', tags: 'terrain tile ramp' } }
+      let m = /^tile(High|Large|Low|Medium|Small)_(\w+)/.exec(src); if (m) { const c = COLOUR[m[2]] ?? { desert: 'desert', forest: 'grass' }[m[2]]; return { name: `ground_${c}_${m[1].toLowerCase()}`, role: 'floor', kit: { name: 'ground', grid: [2, 0.5, 2], scheme: 'tile' }, origin: 'keep', col: 'box', tags: 'terrain tile block' } }
+      m = /^tileSlope(Low|Medium)(High|Medium)[._]+(\w+)/.exec(src); if (m) { const c = COLOUR[m[3]] ?? { desert: 'desert', forest: 'grass' }[m[3]]; return { name: `ground_${c}_slope_${m[1].toLowerCase()}_${m[2].toLowerCase()}`, turn: [['y', -90]], role: 'slope', kit: { name: 'ground', grid: [2, 0.5, 2], scheme: 'tile' }, origin: 'keep', col: 'mesh', tags: 'terrain tile ramp' } }
       m = /^(blaster|slingshot|swiper|swiperDouble|swiperLong|powerupBlock)_(team\w+)/.exec(src); if (m) { const n = `${{ blaster: 'blaster_round', swiper: 'swiper', swiperDouble: 'swiper_double', swiperLong: 'swiper_long', powerupBlock: 'mystery_box', slingshot: 'slingshot' }[m[1]]}_${COLOUR[m[2]]}`, o = { name: n }; if (m[1] === 'blaster') Object.assign(o, held(n, '')); if (/swiper/i.test(m[1])) Object.assign(o, { tags: 'spinning bar obstacle hazard', part: undefined }); if (m[1] === 'slingshot') Object.assign(o, held(n, ''), { tip: undefined, tags: 'catapult weapon' }); return o }
       return null
     } })
@@ -139,7 +139,7 @@ export default {
     pack.def = { ...this, credit: 'legacy-spooktober', tags: 'halloween spooky' }
     await plain(pack, { ...pack.def, files: dir('legacy-spooktober'), model(src) {
       if (H.has(src)) { const t = H.get(src), o = { ...t }; if (/^tree/.test(t.name)) Object.assign(o, { col: 'trunk', trunk: [0.25, 1.6], tags: 'dead swamp' }); if (/^lamp_post/.test(t.name)) o.light = [0, 2.6, 0]; if (/candle/.test(t.name)) o.light = [0, 0.9, 0]; return o }
-      const m = /^tile(High|Low|Medium|Small)_graveyard/.exec(src); if (m) return { name: `ground_grave_${m[1].toLowerCase()}`, role: 'floor', kit: { name: 'ground', grid: [2, 0.5, 2] }, origin: 'keep', col: 'box', tags: 'terrain tile block' }
+      const m = /^tile(High|Low|Medium|Small)_graveyard/.exec(src); if (m) return { name: `ground_grave_${m[1].toLowerCase()}`, role: 'floor', kit: { name: 'ground', grid: [2, 0.5, 2], scheme: 'tile' }, origin: 'keep', col: 'box', tags: 'terrain tile block' }
       return null
     } })
     // --- square and hexagon map tiles

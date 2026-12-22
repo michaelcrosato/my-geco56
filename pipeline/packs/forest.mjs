@@ -1,6 +1,6 @@
 // KayKit Forest Nature Pack: round, smooth trees, bushes, stones and grass.
 import { rules } from '../lib/names.mjs'
-const TREE = { 1: 'round', 2: 'cube', 3: 'flat', 4: 'pine' }, BUSH = { 1: 'round', 2: 'cube', 3: 'flat', 4: 'cone' }, ROCK = { 1: 'column', 2: 'block', 3: 'round' }, num = (k) => k.charCodeAt(0) - 64
+const TREE = { 1: '', 2: 'cube', 3: 'flat', 4: 'pine' }, BUSH = { 1: 'round', 2: 'cube', 3: 'flat', 4: 'cone' }, ROCK = { 1: 'column', 2: 'block', 3: 'round' }, num = (k) => k.charCodeAt(0) - 64
 export default {
   family: 'toy', credit: 'forest-nature', files: 'kaykit/forest-nature/**/Assets/gltf/*.gltf', tags: 'nature forest outdoor',
   rename: () => 'forest', texture: () => ({ exact: true, size: 512, rough: 0.75 }), origin: 'keep',

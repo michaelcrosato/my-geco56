@@ -76,10 +76,15 @@ Skeleton_Shield_Large_B shield_bone undead
 Skeleton_Shield_Small_A shield_bone_small undead
 Skeleton_Shield_Small_B shield_bone_arrows undead
 Skeleton_Staff staff_skull necromancer undead
+# from Mesh2Motion, half as large
+sword_F greatsword_bronze
+Sickle sickle farm druid
+odache nodachi katana samurai long
 `)
 export default {
   family: 'toy', credit: 'fantasy-weapons-bits', tags: 'weapon fantasy medieval rpg equipment', files: ['kaykit/fantasy-weapons-bits/**/Assets/gltf/*.gltf', 'kaykit/adventurers/**/Assets/gltf/*.gltf', 'kaykit/skeletons/**/*.gltf'],
   texture: () => ({ exact: true, size: 512, rough: 0.42 }), rename: (b) => b.replace(/_bits$|_texture$/, ''),
+  async build(pack, plain) { await plain(pack, this); await plain(pack, { ...this, credit: 'mesh2motion', scale: 2, files: ['misc/mesh2motion/props/sword_F.glb', 'misc/mesh2motion/props/Sickle.glb', 'misc/mesh2motion/props/odache.glb'] }) },
   model(src, file) {
     const t = T.get(src); if (!t) return null; const n = t.name, o = { ...t, ...held(n, 'x') }
     if (/^arrow|^bolt/.test(n)) Object.assign(o, { hold: 'one', turn: /bone|broken/.test(n) ? [['x', -90]] : /bundle/.test(n) ? [['x', -90]] : [], tip: undefined, type: 'prop', col: 'none' })

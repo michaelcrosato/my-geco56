@@ -7,7 +7,7 @@ export default {
   part: (node, src) => node === src ? null : /_clapper$/.test(node) ? 'clapper' : /_part$/.test(node) ? 'switch' : null,
   model(src) {
     const n = lower(numbered(rules(src, NAMES))), o = { name: n, origin: /^train_track/.test(n) ? 'keep' : 'drop' }
-    if (/^train_track/.test(n)) Object.assign(o, { kit: { name: 'toytrain', grid: [1, 1, 1] }, role: 'floor', col: 'none', tags: 'railway rails' })
+    if (/^train_track/.test(n)) Object.assign(o, { kit: { name: 'toytrain', grid: [1, 1, 1], scheme: 'tile' }, role: 'floor', col: 'none', tags: 'railway rails' })
     if (/^lamp_post(_snow)?$/.test(n)) o.light = [0, 3.2, 0]; if (/ball$/.test(n)) o.col = 'ball'
     if (/^mistletoe|^wreath|^bell/.test(n)) { o.col = 'none'; if (/^wreath/.test(n)) o.mount = 'wall' }
     if (/^christmas_tree/.test(n)) { o.max = 6000; o.col = 'cylinder' } if (/^gingerbread_house/.test(n)) o.col = 'box'

@@ -35,7 +35,7 @@ Sniper_2 sniper_round_2 long=1.15
 `)
 const LONG = { AssaultRifle: 0.17, AssaultRifle2: 0.172, Bullpup: 0.15, SniperRifle: 0.162, SubmachineGun: 0.15, Shotgun: 0.178, Pistol: 0.115, Revolver: 0.128 }
 export default {
-  family: 'low', credit: 'ultimate-guns', tags: 'modern military shooter fps', colors: false, fbx: 'quaternius/ultimate-guns/FBX/**/*.fbx', max: 2400,
+  family: 'hero', credit: 'ultimate-guns', tags: 'modern military shooter fps', colors: false, fbx: 'quaternius/ultimate-guns/FBX/**/*.fbx', max: 2400,
   tone: (c, n) => /wood|skin|red|green/i.test(n) ? c.map((x) => x * 1.25) : c.map((x) => 0.02 + x * 1.9),
   finish: (n) => /wood|skin|leather/i.test(n) ? 'matte' : /metal|grey|gray|black|steel|light/i.test(n) ? 'metal' : 'satin',
   async build(pack, plain) {

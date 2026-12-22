@@ -38,7 +38,10 @@ export async function loadPieces() {
   add('m.brows', await src(F.bodyM, 'Eyebrows'), 'hair1', 'hair', 0.22); add('f.brows', await src(F.bodyF, 'Eyebrows'), 'hair2', 'hair', 0.22)
   for (const [k, n, t] of [['m.hair_parted', 'Hair_SimpleParted', 'hair1'], ['m.hair_buzzed', 'Hair_Buzzed', 'hair1'], ['m.beard', 'Hair_Beard', 'hair1'], ['f.hair_buzzed', 'Hair_BuzzedFemale', 'hair1'], ['f.hair_long', 'Hair_Long', 'hair2'], ['f.hair_buns', 'Hair_Buns', 'hair2']]) add(k, await src(F.hair(n)), t, 'hair', 0.24)
   add('m.hands', await src(F.outfit('Male_Peasant'), 'Male_Peasant_Arms', 'MI_Regular_Male'), 'regM', 'skin', 0.27); add('m.fingers', await src(F.outfit('Male_Ranger'), 'Male_Ranger_Arms', 'MI_Regular_Male'), 'regM', 'skin', 0.27)
-  add('f.hands', keep(bf, HAND, 0.5), 'bodyF', 'skin', 0.24); add('f.fingers', await src(F.outfit('Female_Ranger'), 'Female_Ranger_Arms', 'MI_Regular_Female'), 'regF', 'skin', 0.24)
+  add('f.fingers', await src(F.outfit('Female_Ranger'), 'Female_Ranger_Arms', 'MI_Regular_Female'), 'regF', 'skin', 0.24)
+  const LIMB = (re) => boneSet(re), arms = LIMB(/^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)/), shins = LIMB(/^(thigh|calf|foot|ball)/)
+  add('m.arms', keep(bm, arms, 0.5), 'bodyM', 'skin', 0.24); add('f.arms', keep(bf, arms, 0.5), 'bodyF', 'skin', 0.24); add('m.shins', keep(bm, shins, 0.5), 'bodyM', 'skin', 0.13); add('f.shins', keep(bf, shins, 0.5), 'bodyF', 'skin', 0.13)
+  const chest = (g, y) => g.filter((t, a, b, c) => [a, b, c].every((v) => g.pos[v * 3 + 1] > y && Math.abs(g.pos[v * 3]) < 0.235 && g.weight(v, HEAD) < 0.9)); add('m.chest', chest(bm, 1.3), 'bodyM', 'skin', 0.15); add('f.chest', chest(bf, 1.3), 'bodyF', 'skin', 0.15)
   add('m.body', bm.clone(), 'bodyM', 'skin', 1, 'body_m'); add('f.body', bf.clone(), 'bodyF', 'skin', 1, 'body_f')
   for (const [g, G] of [['m', 'Male'], ['f', 'Female']]) {
     const r = F.outfit(G + '_Ranger'), p = F.outfit(G + '_Peasant'), o = async (k, file, node, mat, set) => add(`${g}.${k}`, await src(file, `${G}_${node}`, mat), set, 'top', 1, set)
@@ -85,7 +88,8 @@ async function bakeAtlas(P, set, size, { eyes = [], over = 2 } = {}) {
       const known = byPic.get(p.pic) ?? byPic.set(p.pic, []).get(p.pic); let i = known.find((k) => b[0] >= k.b[0] - 0.004 && b[1] >= k.b[1] - 0.004 && b[2] <= k.b[2] + 0.004 && b[3] <= k.b[3] + 0.004); if (!i) { i = { b, pic: p.pic, px: w * p.density, region: p.region, key: p.key }; known.push(i); isl.push(i) } return i }) }
   // back and neck of the head need less than the face
   for (const i of isl) if (/head/.test(i.key) && i.b[0] > 0.2) i.px *= i.b[1] < 0.3 && i.b[0] > 0.6 ? 0.5 : 0.62
-  const copies = []; for (const i of isl.filter((x) => x.pic === 'eye')) for (let k = 1; k < eyes.length; k++) copies.push({ ...i, eye: k, of: i }); isl.push(...copies); for (const i of isl) if (i.pic === 'eye') i.eye ??= 0
+  const copies = []; for (const i of isl.filter((x) => x.pic === 'eye' && x.b[0] < 0.42 && x.b[2] > 0.58)) // only the ones with an iris
+    for (let k = 1; k < eyes.length; k++) copies.push({ ...i, eye: k, of: i }); isl.push(...copies); for (const i of isl) if (i.pic === 'eye') i.eye ??= 0
   const pad = 3; let lo = 0.3, hi = 2.2; const tryPack = (k) => { const r = isl.map((i) => ({ i, w: Math.ceil((i.b[2] - i.b[0]) * i.px * k) + pad * 2, h: Math.ceil((i.b[3] - i.b[1]) * i.px * k) + pad * 2 })); r.push({ flat: true, w: 24, h: 24 }); return pack(r, size) && r }
   let done; for (let n = 0; n < 14; n++) { const k = (lo + hi) / 2, r = tryPack(k); if (r) { lo = k; done = { r, k } } else hi = k } if (!done) throw new Error('atlas too small')
   const flat = done.r.find((x) => x.flat); for (const x of done.r) if (x.i) { x.i.x = x.x + pad; x.i.y = x.y + pad; x.i.k = x.i.px * done.k }
@@ -94,16 +98,16 @@ async function bakeAtlas(P, set, size, { eyes = [], over = 2 } = {}) {
   for (const p of list) for (const e of p.pic === 'eye' ? eyes.map((_, k) => k) : [0]) {
     const g = p.geo, pics = { color: await get(p.pic, 'color', p.place[0].k), normal: await get(p.pic, 'normal', p.place[0].k), rough: await get(p.pic, 'rough', p.place[0].k) }
     for (let t = 0; t < g.tris; t++) {
-      let i = p.place[p.gr.of[t]]; if (e) i = copies.find((c) => c.of === i && c.eye === e); const q = [0, 1, 2].map((c) => { const v = g.idx[t * 3 + c]; return [g.uv[v * 2], g.uv[v * 2 + 1]] }), m = q.map(([u, v]) => [((u - i.b[0]) * i.k + i.x) * over, ((v - i.b[1]) * i.k + i.y) * over])
+      let i = p.place[p.gr.of[t]]; if (e) { i = copies.find((c) => c.of === i && c.eye === e); if (!i) continue } const q = [0, 1, 2].map((c) => { const v = g.idx[t * 3 + c]; return [g.uv[v * 2], g.uv[v * 2 + 1]] }), m = q.map(([u, v]) => [((u - i.b[0]) * i.k + i.x) * over, ((v - i.b[1]) * i.k + i.y) * over])
       eachPixel(...m[0], ...m[1], ...m[2], S, S, (x, y, a, b, c, inside) => {
         const j = y * S + x; if (out.color.on[j] === 2 || (out.color.on[j] && !inside)) return; const u = q[0][0] * a + q[1][0] * b + q[2][0] * c, v = q[0][1] * a + q[1][1] * b + q[2][1] * c
-        pics.color.at(u, v, o); if (p.pic === 'eye') eyes[e](o, Math.hypot(u - 0.5, v - 0.5)); out.color.d.set(o, j * 3); if (pics.normal) { pics.normal.at(u, v, o); out.normal.d.set(o, j * 3) } else out.normal.d.set([0.5, 0.5, 1], j * 3)
+        pics.color.at(u, v, o); if (/chest|arms|shins/.test(p.key) && o[0] < 0.2 && Math.abs(o[0] - o[2]) < 0.05) { o[0] = 0.4; o[1] = 0.19; o[2] = 0.09 } if (p.pic === 'eye') eyes[e](o, Math.hypot(u - 0.5, v - 0.5)); out.color.d.set(o, j * 3); if (pics.normal) { pics.normal.at(u, v, o); out.normal.d.set(o, j * 3) } else out.normal.d.set([0.5, 0.5, 1], j * 3)
         let rough = p.region === 'hair' ? 0.52 : 0.6; if (pics.rough) { pics.rough.at(u, v, o); rough = o[0] } if (p.pic === 'eye') rough = 0.12; out.orm.d.set([1, rough, 0], j * 3); label[j] = R[p.region]; for (const k of ['color', 'normal', 'orm']) out[k].on[j] = inside ? 2 : 1
       }, 1.5)
     }
   }
   // move the texture coordinates
-  for (const p of list) { const g = p.geo, uv = new Float32Array(g.uv.length), seen = new Uint8Array(g.n); for (let t = 0; t < g.idx.length; t++) { const v = g.idx[t]; if (seen[v]) continue; seen[v] = 1; const i = p.place[p.gr.of[(t / 3) | 0]]; uv[v * 2] = ((g.uv[v * 2] - i.b[0]) * i.k + i.x) / size; uv[v * 2 + 1] = ((g.uv[v * 2 + 1] - i.b[1]) * i.k + i.y) / size } g.uv = uv; if (p.pic === 'eye') p.eyeShift = [0, ...eyes.slice(1).map((_, k) => k + 1)].map((k) => p.place.map((i) => { const c = k ? copies.find((z) => z.of === i && z.eye === k) : i; return [(c.x - i.x) / size, (c.y - i.y) / size] })) }
+  for (const p of list) { const g = p.geo, uv = new Float32Array(g.uv.length), seen = new Uint8Array(g.n); for (let t = 0; t < g.idx.length; t++) { const v = g.idx[t]; if (seen[v]) continue; seen[v] = 1; const i = p.place[p.gr.of[(t / 3) | 0]]; uv[v * 2] = ((g.uv[v * 2] - i.b[0]) * i.k + i.x) / size; uv[v * 2 + 1] = ((g.uv[v * 2 + 1] - i.b[1]) * i.k + i.y) / size } g.uv = uv; if (p.pic === 'eye') p.eyeShift = [0, ...eyes.slice(1).map((_, k) => k + 1)].map((k) => p.place.map((i) => { const c = (k && copies.find((z) => z.of === i && z.eye === k)) || i; return [(c.x - i.x) / size, (c.y - i.y) / size] })) }
   const fl = [(flat.x + 12) / size, (flat.y + 12) / size]; for (let y = flat.y * over; y < (flat.y + 24) * over; y++) for (let x = flat.x * over; x < (flat.x + 24) * over; x++) { const j = y * S + x; out.color.d.set([MID, MID, MID], j * 3); out.normal.d.set([0.5, 0.5, 1], j * 3); out.orm.d.set([1, 0.75, 0], j * 3); for (const k of ['color', 'normal', 'orm']) out[k].on[j] = 2 }
   return { out, label, S, over, flat: fl, k: done.k }
 }
@@ -138,5 +142,6 @@ export async function buildPeople(log = console.log) {
     // the same skin average as the dressed people, so heads and hands match
     const m = neutral(color, label, { skin: 1 }); means[set] = m; color.bleed(16); await save(set, 'color', color.half(2), { quality: 82 }); await save(set, 'normal', (await Pic.load(PICS[pic].normal, 512, true)).unit(), { linear: true, quality: 80 }); const rough = await Pic.load(PICS[pic].rough, 256, true); for (let i = 0; i < rough.d.length; i += 3) { rough.d[i + 1] = rough.d[i]; rough.d[i] = 1; rough.d[i + 2] = 0 } await save(set, 'orm', rough, { linear: true, quality: 76 })
   }
+  { const w = await (await import('./wear.mjs')).buildWear(); await save('wear', 'color', w.color, { quality: 82 }); await save('wear', 'normal', w.normal, { linear: true, quality: 82 }); await save('wear', 'orm', w.orm.half(2), { linear: true, quality: 80 }) }
   void fs; void LIN; void dir; return { P, tex, means }
 }

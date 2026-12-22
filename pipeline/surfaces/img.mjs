@@ -23,10 +23,10 @@ export async function load(file, { size, w = size, h = size, light = false, chan
   for (let j = 0; j < Math.min(c, channels ?? c); j++) { const p = plane(n); for (let i = 0; i < n; i++) { const v = px[i * c + j]; p[i] = light ? deep ? lin(v * k) : LIN8[v] : v * k } out.push(p) }
   return { w: info.width, h: info.height, p: out }
 }
-/** Puts copies of a picture beside or below each other until it is square. */
-export function square(im) {
+/** Puts copies of a picture beside or below each other until it is square. For brickwork, course is the row of a joint (0..1) and slide how far the second copy is moved along it, so that it does not stand under the first. */
+export function square(im, course = 0, slide = 0) {
   const { w, h } = im; if (w === h) return im
-  const n = Math.max(w, h), p = im.p.map((s) => { const d = plane(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) d[y * n + x] = s[(y % h) * w + x % w]; return d })
+  const n = Math.max(w, h), c = Math.round(course * h), p = im.p.map((s) => { const d = plane(n * n); for (let y = 0; y < n; y++) { const k = Math.floor(y / h), o = ((y + c) % h) * w, m = Math.round(k * slide * w); for (let x = 0; x < n; x++) d[y * n + x] = s[o + (x + m) % w] } return d })
   return { w: n, h: n, p }
 }
 

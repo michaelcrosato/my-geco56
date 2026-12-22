@@ -19,7 +19,7 @@ const [cmd = 'all', ...names] = process.argv.slice(2)
 const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch { return {} } }
 
 async function make(part, only) {
-  const P = PARTS[part], every = await P.jobs(), jobs = every.filter((j) => !only.length || only.includes(j.name)), file = `${DONE}/${part}.json`; fs.mkdirSync(DONE, { recursive: true }); fs.mkdirSync(P.out, { recursive: true })
+  const P = PARTS[part], every = await P.jobs(), asked = every.filter((j) => !only.length || only.includes(j.name)), jobs = asked.filter((j) => !j.sim), file = `${DONE}/${part}.json`; fs.mkdirSync(DONE, { recursive: true }); fs.mkdirSync(P.out, { recursive: true })
   for (const n of only) if (!every.some((j) => j.name === n)) throw new Error(`There is no ${part} called "${n}".`)
   const got = {}, bad = [], t0 = performance.now(); let next = 0
   await Promise.all(Array.from({ length: Math.min(jobs.length, Number(process.env.JOBS) || Math.max(2, Math.min(8, os.cpus().length >> 1))) }, async () => {
@@ -27,20 +27,21 @@ async function make(part, only) {
     while (next < jobs.length) { const job = jobs[next++], r = await new Promise((ok) => { done = ok; w.postMessage({ part, job, src: P.src, out: P.out }) }); if (r.error) { bad.push(r.error); console.error(r.error) } else got[r.ok.name] = r.ok }
     await w.terminate()
   }))
-  const keep = only.length ? read(file) : {}, merged = { ...keep, ...got }, order = Object.fromEntries(every.filter((j) => merged[j.name]).map((j) => [j.name, merged[j.name]]))
-  fs.writeFileSync(file, JSON.stringify(order, null, 1))
-  if (!only.length) for (const d of fs.readdirSync(P.out)) if (!Object.values(order).some((r) => (r.files ?? [r.name]).includes(d))) fs.rmSync(path.join(P.out, d), { recursive: true }) // things no recipe makes any more
+  // Simulations share one browser page, one after the other.
+  const sims = asked.filter((j) => j.sim); if (sims.length) try { const { makeFluids } = await import('./surfaces/flipbook.mjs'); for (const r of await makeFluids(sims, P.out)) got[r.name] = r } catch (e) { bad.push(e.stack); console.error(e.stack) }
+  const before = read(file), merged = { ...(only.length ? before : {}), ...got }, order = Object.fromEntries(every.filter((j) => merged[j.name]).map((j) => [j.name, merged[j.name]])), files = (l) => Object.values(l).flatMap((r) => r.files ?? [r.name]), now = new Set(files(order))
+  fs.writeFileSync(file, JSON.stringify(order, null, 1)); for (const f of files(before)) if (!now.has(f)) fs.rmSync(path.join(P.out, f), { recursive: true, force: true }) // what no recipe makes any more
   console.log(`${part}: ${Object.keys(got).length} made in ${((performance.now() - t0) / 1000).toFixed(0)} s${bad.length ? `, ${bad.length} failed` : ''}`); if (bad.length) process.exitCode = 1
 }
 
 /** assets/catalog/materials.json from what has been made. */
 function catalog() {
   const assets = {}, size = (f) => fs.statSync(path.join(A, f)).size, clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
-  const from = (src) => /^(asphalt|tiles|.*\d{3}[a-z]?s?$)/.test(src) && !/_/.test(src) ? 'ambientcg' : 'polyhaven'
+  const from = (src) => src === 'built' ? 'geco_surfaces' : /^(asphalt|tiles|.*\d{3}[a-z]?s?$)/.test(src) && !/_/.test(src) ? 'ambientcg' : 'polyhaven'
   for (const r of Object.values(read(`${DONE}/materials.json`))) {
     const needs = []
     for (const k of Object.keys(r.sizes)) { const f = `textures/materials/${r.name}/${k}.webp`; assets[`texture:${r.name}/${k}`] = clean({ f, t: 'webp', b: size(f), src: from(r.src), linear: k === 'normal' || k === 'orm' ? true : undefined, aniso: 8 }); needs.push(`texture:${r.name}/${k}`) }
-    assets[`material:${r.name}`] = clean({ use: r.use, tags: r.tags, src: from(r.src), needs, ...r.meta })
+    assets[`material:${r.name}`] = clean({ use: r.use, style: r.style, tags: r.tags, src: from(r.src), needs, ...r.meta })
   }
   for (const part of ['hdris', 'flipbooks', 'textures']) for (const r of Object.values(read(`${DONE}/${part}.json`))) for (const [key, m] of Object.entries(r.assets)) assets[key] = clean({ ...m, b: size(m.f) })
   const sources = {
@@ -65,6 +66,14 @@ async function sheets(what) {
   if (!what.length || what[0] === 'hdris') {
     const only = what.slice(1), list = Object.values(read(`${DONE}/hdris.json`)).filter((r) => !only.length || only.includes(r.name)).map((r) => { const m = r.assets[`hdri:${r.name}`], b = r.assets[`hdri:${r.name}/backdrop`]; return { name: r.name, ...m, url: `/assets/${m.f}`, back: b && `/assets/${b.f}`, backHdr: b?.hdr, kb: Math.round(r.files.reduce((a, f) => a + fs.statSync(path.join(A, 'hdris', f)).size, 0) / 1024) } })
     for (const f of await S.lightSheets(list, dir, { name: only.length ? 'lights-some' : 'lights' })) console.log(f)
+  }
+  if (!what.length || what[0] === 'flipbooks') {
+    const only = what.slice(1), list = Object.values(read(`${DONE}/flipbooks.json`)).filter((r) => !only.length || only.includes(r.name)).map((r) => ({ name: r.name, ...r.assets[`flipbook:${r.name}`], kb: Math.round(fs.statSync(path.join(A, 'flipbooks', r.files[0])).size / 1024) }))
+    for (const f of await S.flipbookSheets(list, dir, { name: only.length ? 'flipbooks-some' : 'flipbooks' })) console.log(f)
+  }
+  if (!what.length || what[0] === 'textures') {
+    const only = what.slice(1), all = read(`${DONE}/textures.json`), list = Object.values(all).filter((r) => !only.length || only.includes(r.name)).map((r) => { const m = Object.values(r.assets)[0]; return { name: r.name, f: m.f, planet: /equirect/.test(m.tags), normal: r.files.some((f) => /_normal/.test(f)), glow: r.files.some((f) => /_glow/.test(f)), kb: Math.round(fs.statSync(path.join(A, m.f)).size / 1024) } })
+    for (const f of await S.textureSheets(list, dir, { name: only.length ? 'textures-some' : 'textures' })) console.log(f)
   }
 }
 

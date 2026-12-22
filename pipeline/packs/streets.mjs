@@ -26,7 +26,9 @@ Streetlight_Triple streetlight_triple
 TrafficLight traffic_light
 TrafficLight_2 traffic_light_arm
 `)
+/** The sides by which a road leaves its tile: n is -Z, e is +X, s is +Z, w is -X. Ramps rise towards the last one. */
+const EDGES = { road_straight: 'e w', road_curve: 'e s', road_end: 'w', road_tee: 'n s w', road_tee_plain: 'n s w', road_cross: 'n e s w', road_cross_plain: 'n e s w', road_raised: 'e w', road_raised_ramp: 'n s', road_bridge: 'n s', road_bridge_water: 'n s', road_bridge_underpass: 'n s', road_bridge_ramp: 'e w', road_bridge_water_ramp: 's n' }
 export default {
-  family: 'low', credit: 'modular-streets', fbx: 'quaternius/modular-streets/FBX/*.fbx', files: '../models/fbx/streets/*.glb', tags: 'city street urban traffic', scale: 5, kit: { name: 'streets', grid: [10, 2.5, 10] },
-  model(src) { const t = T.get(src); return t && { ...t, role: t.role ?? null, kit: t.role ? undefined : false, origin: t.role ? 'keep' : 'drop', shift: t.role ? [0, -0.5, 0] : undefined, col: t.role ? (/bridge|raised|canal/.test(t.name) ? 'mesh' : 'box') : 'box', light: /^streetlight/.test(t.name) ? [0, 5, 0] : undefined } },
+  family: 'low', credit: 'modular-streets', fbx: 'quaternius/modular-streets/FBX/*.fbx', files: '../models/fbx/streets/*.glb', tags: 'city street urban traffic', scale: 5, kit: { name: 'streets', grid: [10, 2.5, 10], scheme: 'tile' },
+  model(src) { const t = T.get(src); return t && { ...t, role: t.role ?? null, kit: t.role ? undefined : false, origin: t.role ? 'keep' : 'drop', shift: t.role ? [0, -0.48, 0] : undefined, col: t.role && t.name !== 'pavement' ? 'mesh' : 'box', edges: EDGES[t.name], light: /^streetlight/.test(t.name) ? [0, 5, 0] : undefined } },
 }

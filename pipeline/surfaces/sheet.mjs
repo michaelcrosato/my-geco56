@@ -3,7 +3,7 @@ import { build } from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
 import { browser, closeBrowser } from '../../tools/browser.mjs'
-import { sharp } from './img.mjs'
+import { lin, sharp, srgb } from './img.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const MIME = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', js: 'text/javascript', html: 'text/html', hdr: 'application/octet-stream' }
@@ -42,6 +42,35 @@ export async function lightSheets(list, dir, { W = 480, H = 270, name = 'lights'
     await page.evaluate((o) => window.S.init(o), { W, H, ground }); const cells = []
     for (const m of list) { const two = await page.evaluate((x) => window.S.show(x), m); const pair = two.map((u) => Buffer.from(u.slice(u.indexOf(',') + 1), 'base64')); cells.push([`${m.name}  ·  ${m.kb} KB  ·  sun ${m.sunPower}`, await sharp({ create: { width: W * 2, height: H, channels: 3, background: '#000' } }).composite([{ input: pair[0], left: 0, top: 0 }, { input: pair[1], left: W, top: 0 }]).png().toBuffer()]) }
     for (let i = 0; i * 12 < cells.length; i++) out.push(await grid(path.join(dir, `${name}-${i + 1}.jpg`), cells.slice(i * 12, i * 12 + 12), W * 2, H, 2))
+  })
+  return out
+}
+
+/** Every flipbook as a game would blend it, over a dark and a light ground. */
+export async function flipbookSheets(list, dir, { W = 640, H = 480, name = 'flipbooks' } = {}) {
+  const cells = [], film = (x) => { const v = x * 0.95 * 1.1; return Math.min(1, Math.max(0, (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081)) * 1.02) }
+  for (const m of list) {
+    const { data, info } = await sharp(path.join(ROOT, 'assets', m.f)).raw().toBuffer({ resolveWithObject: true }), c = info.channels, k = Math.min(W / info.width, H / info.height), w = Math.floor(info.width * k), h = Math.floor(info.height * k), out = Buffer.alloc(info.width * info.height * 3)
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+      const i = y * info.width + x, back = x < info.width / 2 ? [0.02, 0.025, 0.035] : [0.24, 0.32, 0.4], q = [0, 1, 2].map((j) => lin(data[i * c + j] / 255)), a = c > 3 ? data[i * c + 3] / 255 : 0, tint = [1, 0.52, 0.16]
+      for (let j = 0; j < 3; j++) { const v = m.heat ? Math.pow(q[j], 4.5 - 3.5 * tint[j]) * (m.peak ?? 1) : q[j] * (m.peak ?? 1); out[i * 3 + j] = srgb(film(v + back[j] * (1 - a))) * 255 }
+    }
+    cells.push([`${m.name}  ·  ${m.cols}×${m.rows}  ${m.frames} frames  ${m.fps} fps  ${m.blend}${m.grey ? ' grey' : ''}${m.heat ? ' heat' : ''}${m.loop ? ' loop' : ''}  ·  ${m.kb} KB`, await sharp(await sharp(out, { raw: { width: info.width, height: info.height, channels: 3 } }).resize(w, h).png().toBuffer()).extend({ right: W - w, bottom: H - h, background: '#1b1d20' }).png().toBuffer()])
+  }
+  const out = []; for (let i = 0; i * 9 < cells.length; i++) out.push(await grid(path.join(dir, `${name}-${i + 1}.jpg`), cells.slice(i * 9, i * 9 + 9), W, H, 3)); return out
+}
+
+/** The small textures as they are, tiled twice, and the planets on balls. */
+export async function textureSheets(list, dir, { name = 'textures' } = {}) {
+  const W = 480, H = 360, cells = [], out = []
+  for (const m of list.filter((x) => !x.planet)) {
+    const i = sharp(path.join(ROOT, 'assets', m.f)), s = await i.metadata(), k = Math.min(W / s.width, H / s.height), small = await i.flip(!!m.v).resize(Math.floor(s.width * k), Math.floor(s.height * k), { fit: 'fill', kernel: s.width < 200 ? 'nearest' : 'lanczos3' }).flatten({ background: '#203040' }).toColourspace('srgb').png().toBuffer()
+    cells.push([`${m.name}  ·  ${s.width}×${s.height}  ·  ${m.kb} KB`, await sharp({ create: { width: W, height: H, channels: 3, background: '#1b1d20' } }).composite([{ input: small, left: 0, top: 0 }]).png().toBuffer()])
+  }
+  if (cells.length) out.push(await grid(path.join(dir, `${name}.jpg`), cells, W, H, 4))
+  const balls = list.filter((x) => x.planet); if (balls.length) await withPage('page-planets.ts', { width: W, height: H }, async (page) => {
+    await page.evaluate((o) => window.S.init(o), { W, H }); const c = []; for (const m of balls) { const u = await page.evaluate((x) => window.S.show(x), m); c.push([`${m.name}  ·  ${m.kb} KB`, Buffer.from(u.slice(u.indexOf(',') + 1), 'base64')]) }
+    out.push(await grid(path.join(dir, `${name}-planets.jpg`), c, W, H, 4))
   })
   return out
 }

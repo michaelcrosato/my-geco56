@@ -26,3 +26,6 @@ export function sockets(rig, poses, { headTop = 1.8, back = -0.13, chest = 0.13,
   const py = rig.bone('pelvis').wp.y + 0.06; add('at_hip_l', 'pelvis', V(hip, py, 0.01), basis(V(0, -1, -0.35), V(0, -0.35, 1))); add('at_hip_r', 'pelvis', V(-hip, py, 0.01), basis(V(0, -1, -0.35), V(0, -0.35, 1))); add('at_hips', 'pelvis', V(0, py, back), basis(up, V(0, 0, -1)))
   return out
 }
+const NAMES = { hold_right: 'right', hold_left: 'left', hold_gun: 'gun', hold_long: 'long', hold_bow: 'bow', hold_shield: 'shield', at_head: 'head', at_face: 'face', at_back: 'back', at_chest: 'chest', at_hips: 'hips', at_hip_l: 'hip_l', at_hip_r: 'hip_r' }, short = (l, n) => l.map((v) => +v.toFixed(n))
+/** The same places as the catalogue tells them: { right: { bone, pos, rot } }, in the bone's own axes and units. */
+export const socketMeta = (list, scale = 1) => Object.fromEntries(list.map((s) => [NAMES[s.name] ?? s.name, { bone: s.bone, pos: short(s.p.map((v) => v / scale), 4), rot: short(s.q, 4) }]))

@@ -1,0 +1,14 @@
+// node sheet.mjs people out.jpg [names|all] [idle:0] [views 0.5,2.6] [head] [cols]    contact sheets of finished characters, from the catalogue
+import fs from 'node:fs'
+import path from 'node:path'
+import { openLook } from './look.mjs'
+import { strips } from './strips.mjs'
+import { OUT, ROOT } from './src.mjs'
+export function textures() { const t = {}; for (const f of fs.readdirSync(OUT + '/catalog')) for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(`${OUT}/catalog/${f}`)).assets ?? {})) if (k.startsWith('texture:') && v.f) t[k.slice(8)] = { path: `${OUT}/${v.f}`, linear: v.linear }; return t }
+export const catalog = () => JSON.parse(fs.readFileSync(OUT + '/catalog/characters.json'))
+if (process.argv[1] === import.meta.filename) {
+  const [kind, out, which = 'all', clip = 'idle:0', views = '0.5', zoom = '', cols] = process.argv.slice(2), full = catalog(), cat = full.assets, rigs = full.rigs, all = Object.entries(cat).filter(([k, v]) => k.startsWith('model:')), re = which.startsWith('/') ? new RegExp(which.slice(1)) : null, list = all.filter(([k, v]) => which === 'all' || (re ? re.test(k) || re.test(v.rig ?? '') : which.split(',').includes(k.slice(6)))), l = await openLook(), file = path.isAbsolute(out) ? out : path.join(ROOT, '.cache/sheets', out)
+  if (kind === 'people') { const [cn, ct = '0'] = clip.split(':'); await l.sheet({ cols: +(cols ?? 10), cell: zoom === 'head' ? [220, 240] : [200, 330], textures: textures(), cells: list.flatMap(([k, v]) => views.split(',').map((view, i) => { const n0 = v.instead?.[cn] ?? cn, n = rigs[v.rig]?.moves[n0] ?? n0, own = v.clips?.includes(cn), h = zoom === 'head' ? v.tall * 0.27 : v.tall * 1.12; return { model: `${OUT}/${v.f}`, label: i ? undefined : k.slice(6), view: +view, clip: own ? cn : cn === 'none' ? undefined : 0, clipFile: own ? undefined : `${OUT}/clips/${v.rig}/${n}.glb`, t: +ct, h, at: [0, zoom === 'head' ? v.eye : v.tall * 0.52, 0.02], ...(own || v.type === 'creature' ? { fit: true } : {}) } })) }, file) }
+  if (kind === 'moves') { const [who, ...m] = which.split(','), v = cat['model:' + who], names = m.length ? m : Object.keys(cat).filter((k) => k.startsWith(`clip:${v.rig}/`) && !/face_/.test(k)).map((k) => k.split('/')[1]), per = +(cols ?? 45); for (let i = 0; i * per < names.length; i++) await l.sheet({ ...strips(names.slice(i * per, i * per + per).map((n) => { const c = cat[`clip:${v.rig}/${n}`] ?? {}; return { model: `${OUT}/${v.f}`, clip: v.clips?.includes(n) ? n : 0, clipFile: v.clips?.includes(n) ? undefined : `${OUT}/clips/${v.rig}/${n}.glb`, label: `${n} ${c.dur ?? ''}${c.hit !== undefined ? ' hit ' + c.hit : ''}${c.speed ? ' ' + c.speed + ' m/s' : ''}`, loop: c.loop } }), { view: +views.split(',')[0], h: v.tall * 1.3, ...(v.type === 'creature' ? { fit: 1.25 } : {}) }), textures: textures() }, i ? file.replace('.jpg', `_${i}.jpg`) : file) }
+  await l.close()
+}

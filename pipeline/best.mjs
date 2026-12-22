@@ -1,0 +1,14 @@
+// The names to know first: marked best in the catalogue, so that searches show them before their relatives.
+export const BEST = `
+tree_oak_1 tree_oak_autumn_1 tree_birch_1 tree_beech_1 tree_maple_1 tree_cherry_1 tree_pine_1 tree_pine_snow_1 tree_dead_1 bush_1 bush_flowers fern_1 grass_tall flower_red_group flower_yellow_group mushroom_group rock_1 rock_large_1 rock_cliff_1
+house_small_1 house_1 house_2 house_3 house_4 tavern smithy chapel windmill tower_watch
+barrel crate_wood chest sack cart market_stall table_large chair bench bed_1 bookcase cauldron weapon_rack lantern_wall torch_wall potion_red coin key_gold fence_wood
+sword_long shield_round axe_battle bow_wood spear dagger
+building_shop_1 building_shop_2 building_corner building_flats_2 building_office_2 building_bank street_4_lanes street_crossing road_mark_crosswalk
+floor_scifi wall_scifi wall_scifi_window door_frame_scifi terminal_scifi crate_scifi barrel_scifi locker_scifi health_pack key_card grenade
+rifle_1 rifle_scifi_1 pistol_1 shotgun_1 sniper_1 smg_1 rocket_launcher
+chess_board chess_knight_white poker_chip_red card_spades_ace
+toy_tree_1 toy_tree_pine_1 toy_house_1_red toy_castle_red toy_windmill_red toy_chest toy_barrel_large toy_crate_large toy_coin toy_star toy_heart toy_gem_blue toy_bomb toy_platform_4x4x1_blue toy_platform_slope_4x4x4_blue toy_pipe_green toy_spring_pad_red toy_button_red toy_block_grass toy_hex_grass toy_wall toy_floor_stone_large toy_stairs toy_sword_steel toy_shield_round toy_building_1 toy_road_straight toy_car_taxi toy_track_straight toy_base_module_1 toy_rover toy_burger toy_dice_d6_white toy_meeple_red toy_card_fireball toy_christmas_tree toy_snowman_1
+low_tree_oak_1 low_tree_pine_1 low_tree_palm_1 low_cactus_1 low_wheat low_barn_big low_silo low_car_sports_red low_car_police low_car_taxi low_spaceship_1_red low_road_straight low_traffic_light
+real_rock_mossy_1 real_cliff_1 real_boulder_sandstone_1 real_fern_1 real_bush_1 real_barrel_oak real_barrel_explosive real_chest_sea real_ammo_crate real_street_lamp real_armchair real_cannon real_ship_sail real_wall_fort_1 real_statue_queen
+`.trim().split(/\s+/)
