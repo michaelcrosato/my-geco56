@@ -119,3 +119,15 @@ test('evening light leaves grey things grey: no magenta ground seen from above, 
   const room = await play(`g.sky({ indoor: '#2a2a30' }); g.plane({ size: 30, mat: '#8a8a8a' }); g.light({ pos: [0, 3, 0], color: '#ff9b4a', power: 2 }); g.camera.look([0, 9, -6], [0, 0, 0])`, { config: `look: 'storybook'`, tool: { quality: 'medium' } }); await room.run(1.5)
   const [r, , b] = await mean(room); assert.ok(b > 0.36 * r, `a storybook room by lamplight: ${await mean(room)}`); await room.close()
 })
+
+test('space has skies of its own, keeps the colours it is given, and takes a panorama of the game', async () => {
+  const W = 512, svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${W / 2}"><rect width="${W}" height="${W / 2}" fill="#203a80"/><rect y="${W / 4}" width="${W}" height="${W / 4}" fill="#101010"/><circle cx="${W * 0.5}" cy="${W * 0.18}" r="14" fill="#fff"/><rect x="${W * 0.62}" width="${W * 0.1}" height="${W / 4}" fill="#e02020"/></svg>`
+  const s = await play(SCENE + `; g.camera.look([0, 90, 0], [0, 94, 10], 60)`, { page: small, tool: { quality: 'low' }, files: { 'assets/my_sky.png': await sharp(Buffer.from(svg)).png().toBuffer() } })
+  // Hues of what is bright: red gas stays red, wherever one looks.
+  const hue = async (o) => { await sky(s, o); const p = await shoot(s); let r = 0, g = 0, b = 0; for (let y = 4; y < p.h; y += 6) for (let x = 4; x < p.w; x += 6) { const c = p.at(x, y); if (Math.max(...c) - Math.min(...c) > 0.12) { r += c[0]; g += c[1]; b += c[2] } } return [r, g, b] }
+  const red = await hue({ space: { gas: '#ff3018', density: 0.9 } }), green = await hue({ space: { gas: ['#10c040', '#20ff60'], density: 0.9 } }), blue = await hue({ space: { gas: '#2050ff', density: 0.9 } })
+  assert.ok(red[0] > red[1] * 1.6 && red[0] > red[2] * 1.6, `red gas gave ${red}`); assert.ok(green[1] > green[0] * 1.5 && green[1] > green[2] * 1.3, `green gas gave ${green}`); assert.ok(blue[2] > blue[0] * 1.6, `blue gas gave ${blue}`)
+  for (const name of ['ember', 'lagoon', 'orchid', 'abyss', 'aurora', 'forge', 'frost', 'dusk']) assert.equal(await sky(s, { space: { name, star: true, hole: true, belt: true } }), 0, name)
+  assert.equal(await sky(s, { picture: 'my_sky' }), 0); const p = await shoot(s), at = (x) => p.at(p.w * x, p.h * 0.3), mid = at(0.42); assert.ok(mid[2] > mid[0] * 1.3, `ahead is the middle of the picture: ${mid}`); const right = p.at(p.w * 0.95, p.h * 0.3); assert.ok(right[0] > right[2] * 1.5, `its right half is to the right: ${right}`)
+  const sun = await s.eval((g) => g.render.sun.position.toArray()); assert.ok(sun[2] > 0.5 && Math.abs(sun[0]) < 0.25 && sun[1] > 0.2, `light comes from the bright spot: ${sun}`); assert.deepEqual(await s.errors(true), []); await s.close()
+})

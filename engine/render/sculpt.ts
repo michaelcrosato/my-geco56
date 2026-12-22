@@ -5,6 +5,7 @@ import { check, fail, suggest } from '../core/errors'
 import { clamp, fbm, noise3, Rng, toColor, type Tint } from '../core/math'
 import { boxGeometry, Prop, type PropOptions } from '../world/props'
 import { partsOf } from './batch'
+import { loft } from '../kit/garage/bodyshop'
 
 export interface SculptOptions {
   /** Softly darkens creases and undersides, 0..1. Default 0.8. */
@@ -17,11 +18,41 @@ export interface SculptOptions {
   wobble?: number
   /** Changes the random details. */
   seed?: number
+  /** Metres between the seams of 'hull' and 'windows'. Default from the size of the model. */
+  plates?: number
+  /** How worn 'hull' looks, 0 fresh from the yard to 1. Default 0.5. */
+  wear?: number
   /** How it is solid when placed: 'box', 'hull', 'mesh', 'cylinder' or 'none'. Default 'hull'. */
   shape?: 'box' | 'hull' | 'mesh' | 'cylinder' | 'ball' | 'none'
 }
-/** Surfaces by name: roughness, metal, glow. */
-const SURFACES: Record<string, { rough: number; metal: number; glow?: number; color?: string }> = {
+/** How m.loft skins its slices. Turns run from 0, the left side, over the top (0.25) round to 1. */
+export interface LoftOptions {
+  /** How square its slices are: 2 is round, 6 a box with soft corners. Default 2.4. */
+  square?: number
+  /** The same for the half below its middle, for keels and flat bellies. */
+  belly?: number
+  /** Metres its rounded ends stick out: one number, or [back, front]. Default 0, flat. */
+  cap?: number | [number, number]
+  /** Skins only this stretch, 0 (back) to 1 (front): canopies, bands, engine rings. */
+  part?: [number, number]
+  /** Skins only this way round, in turns: [0.1, 0.4] is the top. */
+  arc?: [number, number]
+  /** Lifts the skin off the body, in metres, so that a stripe or a canopy lies on the same slices. */
+  grow?: number
+  /** Corners all the way round. Default 24. */
+  sides?: number
+}
+export interface WingOptions {
+  /** Metres the tip lies further back than the root. Default 0. */
+  sweep?: number
+  /** Metres the tip lies higher. Default 0. */
+  rise?: number
+  /** Metres thick at the root. Default a tenth of the root. */
+  thick?: number
+}
+/** Surfaces by name: roughness, metal, glow. Hull and windows get their seams, wear and lights from the shader. */
+const SURFACES: Record<string, { rough: number; metal: number; glow?: number; color?: string; plated?: number }> = {
+  hull: { rough: 0.52, metal: 0.25, color: '#a9adb3', plated: 1 }, windows: { rough: 0.5, metal: 0.25, color: '#6f757e', plated: 2 },
   matte: { rough: 0.92, metal: 0 }, wood: { rough: 0.82, metal: 0, color: '#9a6a3c' }, stone: { rough: 0.95, metal: 0, color: '#9a9890' }, paint: { rough: 0.45, metal: 0 }, gloss: { rough: 0.18, metal: 0 }, plastic: { rough: 0.38, metal: 0 }, rubber: { rough: 0.95, metal: 0, color: '#26272b' }, cloth: { rough: 1, metal: 0 }, clay: { rough: 0.75, metal: 0 },
   metal: { rough: 0.36, metal: 1, color: '#b9bec6' }, iron: { rough: 0.6, metal: 0.85, color: '#5b5f66' }, gold: { rough: 0.24, metal: 1, color: '#ffc64a' }, copper: { rough: 0.32, metal: 1, color: '#d98452' }, chrome: { rough: 0.06, metal: 1, color: '#eef2f6' }, glow: { rough: 0.6, metal: 0, glow: 1 }, neon: { rough: 0.6, metal: 0, glow: 2.6 }, lamp: { rough: 0.6, metal: 0, glow: 1.6, color: '#ffd98a' },
 }
@@ -56,19 +87,19 @@ export class Piece {
   /** Flat facets, as if cut with a knife. */
   facets() { for (const g of this.geos) g.flat = true; return this }
 }
-interface Raw { pos: Float32Array; idx: Uint32Array | number[]; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; flat: boolean; moved: boolean; part: string; crease: number }
-const surfaceOf = (name: string, r: Raw) => { const s = SURFACES[name]; if (!s) fail(`There is no surface called "${name}".`, suggest(name, Object.keys(SURFACES))); r.rough = s.rough; r.metal = s.metal; r.glow = s.glow ?? 0 }
+interface Raw { pos: Float32Array; idx: Uint32Array | number[]; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; plated?: number; flat: boolean; moved: boolean; part: string; crease: number }
+const surfaceOf = (name: string, r: Raw) => { const s = SURFACES[name]; if (!s) fail(`There is no surface called "${name}".`, suggest(name, Object.keys(SURFACES))); r.rough = s.rough; r.metal = s.metal; r.glow = s.glow ?? 0; r.plated = s.plated ?? 0 }
 
 /** Hands you pieces to build with. Sizes are metres; new pieces are centred on the origin, so move them with .at(x, y, z). */
 export class Maker {
-  /** @internal */ raws: Raw[] = []; private cur = { color: [0.8, 0.8, 0.8] as V3, rough: 0.85, metal: 0, glow: 0 }; private stack: Raw[][] = []; private partName = ''; /** @internal */ pivots = new Map<string, Vector3>()
+  /** @internal */ raws: Raw[] = []; private cur = { color: [0.8, 0.8, 0.8] as V3, rough: 0.85, metal: 0, glow: 0, plated: 0 }; private stack: Raw[][] = []; private partName = ''; /** @internal */ pivots = new Map<string, Vector3>()
   /** Random numbers for this model; always the same for the same seed. */
   readonly rng: Rng
   constructor(seed: number) { this.rng = new Rng(seed) }
   /** Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both. */
-  paint(c: Tint, surface?: string) { const s = typeof c === 'string' ? SURFACES[c] : undefined; if (s) { if (s.color) { toColor(s.color, _c); this.cur.color = [_c.r, _c.g, _c.b] } Object.assign(this.cur, { rough: s.rough, metal: s.metal, glow: s.glow ?? 0 }) } else { toColor(c, _c); this.cur.color = [_c.r, _c.g, _c.b]; if (surface) { const x: any = {}; surfaceOf(surface, x); Object.assign(this.cur, x) } else if (this.cur.glow || this.cur.metal) Object.assign(this.cur, { rough: 0.85, metal: 0, glow: 0 }) } return this }
+  paint(c: Tint, surface?: string) { const s = typeof c === 'string' ? SURFACES[c] : undefined; if (s) { if (s.color) { toColor(s.color, _c); this.cur.color = [_c.r, _c.g, _c.b] } Object.assign(this.cur, { rough: s.rough, metal: s.metal, glow: s.glow ?? 0, plated: s.plated ?? 0 }) } else { toColor(c, _c); this.cur.color = [_c.r, _c.g, _c.b]; if (surface) { const x: any = {}; surfaceOf(surface, x); Object.assign(this.cur, x) } else if ((this.cur.glow || this.cur.metal) && !this.cur.plated) Object.assign(this.cur, { rough: 0.85, metal: 0, glow: 0 }) } return this }
   private add(g: BufferGeometry, crease = 0.7): Piece {
-    const n = g.index ? g : g, p = n.attributes.position, idx = n.index ? Array.from(n.index.array) : Array.from({ length: p.count }, (_, i) => i), raw: Raw = { pos: new Float32Array(p.count * 3), idx, color: [...this.cur.color], rough: this.cur.rough, metal: this.cur.metal, glow: this.cur.glow, flat: false, moved: true, part: this.partName, crease }
+    const n = g.index ? g : g, p = n.attributes.position, idx = n.index ? Array.from(n.index.array) : Array.from({ length: p.count }, (_, i) => i), raw: Raw = { pos: new Float32Array(p.count * 3), idx, color: [...this.cur.color], rough: this.cur.rough, metal: this.cur.metal, glow: this.cur.glow, plated: this.cur.plated, flat: false, moved: true, part: this.partName, crease }
     for (let i = 0; i < p.count; i++) { raw.pos[i * 3] = p.getX(i); raw.pos[i * 3 + 1] = p.getY(i); raw.pos[i * 3 + 2] = p.getZ(i) }
     g.dispose(); this.raws.push(raw); for (const s of this.stack) s.push(raw); return new Piece([raw])
   }
@@ -97,6 +128,36 @@ export class Maker {
     for (let i = 0; i < n; i++) for (let j = 0; j < sides; j++) { const a = i * sides + j, b = i * sides + (j + 1) % sides; idx.push(a, b, a + sides, b, b + sides, a + sides) }
     for (const [k, dir] of [[0, 1], [n, -1]] as const) { const p = c.getPointAt(k / n), v = pos.length / 3; pos.push(p.x, p.y, p.z); for (let j = 0; j < sides; j++) { const a = k * sides + j, b = k * sides + (j + 1) % sides; dir > 0 ? idx.push(v, b, a) : idx.push(v, a, b) } }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); return this.add(g, 1.1)
+  }
+  /** A straight pipe with bends of radius bend: exhausts, rails, hoses, frames. For soft curves use tube. */
+  pipe(points: V3[], r: number, bend = r * 2.5, sides = 10) {
+    if (!(points?.length > 1)) fail(`m.pipe() needs at least two points, it got ${points?.length ?? 0}.`, 'Example: m.pipe([[0, 0, 0], [0, 1, 0], [0, 1, 2]], 0.05).')
+    const at: Vector3[] = [], P = points.map((p) => new Vector3(...p))
+    P.forEach((p, i) => { if (!i || i === P.length - 1) { at.push(p); return } const a = P[i - 1].clone().sub(p), b = P[i + 1].clone().sub(p), k = Math.min(bend, a.length() * 0.49, b.length() * 0.49); a.setLength(k).add(p); b.setLength(k).add(p); for (let j = 0; j <= 4; j++) { const t = j / 4; at.push(a.clone().multiplyScalar((1 - t) ** 2).addScaledVector(p, 2 * t * (1 - t)).addScaledVector(b, t * t)) } })
+    const way = at.map((_, i) => at[Math.min(at.length - 1, i + 1)].clone().sub(at[Math.max(0, i - 1)]).normalize()), n = new Vector3(0, 1, 0), pos: number[] = [], idx: number[] = []; if (Math.abs(way[0].y) > 0.9) n.set(1, 0, 0)
+    at.forEach((p, i) => { const d = way[i]; n.addScaledVector(d, -n.dot(d)).normalize(); const b = new Vector3().crossVectors(d, n); for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, x = Math.cos(a) * r, y = Math.sin(a) * r; pos.push(p.x + n.x * x + b.x * y, p.y + n.y * x + b.y * y, p.z + n.z * x + b.z * y) } })
+    for (let i = 0; i < at.length - 1; i++) for (let j = 0; j < sides; j++) { const a = i * sides + j, b = i * sides + (j + 1) % sides; idx.push(a, b, a + sides, b, b + sides, a + sides) }
+    for (const [k, front] of [[0, false], [at.length - 1, true]] as const) { const c = pos.length / 3; pos.push(at[k].x, at[k].y, at[k].z); for (let j = 0; j < sides; j++) { const a = k * sides + j, b = k * sides + (j + 1) % sides; front ? idx.push(c, a, b) : idx.push(c, b, a) } }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); return this.add(g, 1.1)
+  }
+  /**
+   * A smooth body through slices from back to front: [[z, width, height, y], …]. Hulls of ships, boats and cars, fish, handles, helmets.
+   * m.loft([[-3, 1, 0.8], [0, 1.4, 1], [3, 0.2, 0.2, -0.2]], { square: 3 }).
+   */
+  loft(slices: number[][], o: LoftOptions = {}) {
+    check(o, 'LoftOptions', 'm.loft'); if (!(slices?.length > 1)) fail(`m.loft() needs at least two slices, it got ${slices?.length ?? 0}.`, 'Each is [z, width, height] or [z, width, height, y]: m.loft([[-2, 1, 0.8], [0, 1.4, 1], [2, 0.2, 0.2]]).')
+    for (const s of slices) if (!(s?.length > 2) || s.some((v) => typeof v !== 'number' || Number.isNaN(v))) fail(`m.loft(): ${JSON.stringify(s)} is not a slice.`, 'A slice is [z, width, height] or [z, width, height, y], in metres.')
+    const [back, front] = Array.isArray(o.cap) ? o.cap : [o.cap ?? 0, o.cap ?? 0], open = o.arc || o.part, n = o.square ?? 2.4
+    const geo = loft(slices.map(([z, w, h, y = 0]) => ({ z, w: w / 2, h: h / 2, y, n, m: o.belly ?? n })), { ring: o.sides ?? 24, steps: 5, arc: o.arc, part: o.part, grow: o.grow, cap: open && o.cap === undefined ? [null, null] : [front, back] })
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(geo.p), 3)); g.setIndex(new BufferAttribute(new Uint32Array(geo.i), 1)); return this.add(g, 0.9)
+  }
+  /** One wing from its root at x = 0 to its tip at x = span; root and tip are metres from its front edge to its back edge. Put it in m.both(…) for a pair, turn it by z = π/2 for a fin. */
+  wing(span: number, root: number, tip = root * 0.5, o: WingOptions = {}) {
+    check(o, 'WingOptions', 'm.wing'); const T = o.thick ?? root * 0.1, ts = [0, 0.35, 0.7, 0.93, 1], ring = 14, pos: number[] = [], idx: number[] = []
+    ts.forEach((t, i) => { const c = (root + (tip - root) * t) * (i === 4 ? 0.82 : 1), th = T * (1 - 0.62 * t) * (i === 4 ? 0.3 : 1), z0 = -(o.sweep ?? 0) * t; for (let j = 0; j < ring; j++) { const a = j / ring * Math.PI * 2, x = Math.cos(a), nose = 0.5 + 0.5 * x; pos.push(t * span, (o.rise ?? 0) * t + Math.sin(a) * th * 0.5 * (0.35 + 0.65 * Math.sqrt(Math.max(0, nose))) * 1.15, z0 + x * c / 2) } })
+    for (let i = 0; i < ts.length - 1; i++) for (let j = 0; j < ring; j++) { const a = i * ring + j, b = i * ring + (j + 1) % ring; idx.push(a, a + ring, b, b, a + ring, b + ring) }
+    for (const [k, out] of [[0, false], [ts.length - 1, true]] as const) { const v = pos.length / 3; let y = 0, z = 0; for (let j = 0; j < ring; j++) { y += pos[(k * ring + j) * 3 + 1] / ring; z += pos[(k * ring + j) * 3 + 2] / ring } pos.push(ts[k] * span, y, z); for (let j = 0; j < ring; j++) { const a = k * ring + j, b = k * ring + (j + 1) % ring; out ? idx.push(v, b, a) : idx.push(v, a, b) } }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); return this.add(g, 0.8)
   }
   /** A stone: rough, faceted, never the same twice. */
   rock(w: number, h = w * 0.7, d = w, detail = 2) { const g = new IcosahedronGeometry(0.5, detail), p = g.attributes.position, s = this.rng.range(0, 99); for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p as any, i); const k = 1 + fbm(_v.x * 1.7 + s, _v.y * 1.7 + _v.z * 1.9, 3) * 0.55; _v.multiplyScalar(k); _v.y = Math.max(_v.y, -0.32); p.setXYZ(i, _v.x * w, (_v.y + 0.32) * h * 1.2, _v.z * d) } return this.add(g).facets() }
@@ -143,14 +204,14 @@ const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [
 /** Finds out quickly whether a short line meets any triangle. */
 class Rays {
   private cells = new Map<number, number[]>(); private size: number
-  constructor(private t: Float32Array, radius: number) {
+  constructor(private t: Float32Array, radius: number, private floor: number) {
     const n = t.length / 9; this.size = Math.max(radius / 10, 1e-3)
     for (let i = 0; i < n; i++) { const o = i * 9, s = this.size, a = [0, 1, 2].map((k) => Math.floor(Math.min(t[o + k], t[o + 3 + k], t[o + 6 + k]) / s)), b = [0, 1, 2].map((k) => Math.floor(Math.max(t[o + k], t[o + 3 + k], t[o + 6 + k]) / s)); if ((b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > 4000) continue; for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) { const k = this.key(x, y, z), l = this.cells.get(k); l ? l.push(i) : this.cells.set(k, [i]) } }
   }
   private key(x: number, y: number, z: number) { return (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512) }
   /** Distance to the first hit within max, or max. */
   cast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number) {
-    const s = this.size; let best = max; if (dy < -1e-6) { const g = -oy / dy; if (g > 0 && g < best) best = g }
+    const s = this.size; let best = max; if (dy < -1e-6) { const g = (this.floor - oy) / dy; if (g > 0 && g < best) best = g }
     let x = Math.floor(ox / s), y = Math.floor(oy / s), z = Math.floor(oz / s); const sx = Math.sign(dx) || 1, sy = Math.sign(dy) || 1, sz = Math.sign(dz) || 1, ix = Math.abs(s / (dx || 1e-9)), iy = Math.abs(s / (dy || 1e-9)), iz = Math.abs(s / (dz || 1e-9))
     let tx = ((sx > 0 ? x + 1 : x) * s - ox) / (dx || 1e-9 * sx), ty = ((sy > 0 ? y + 1 : y) * s - oy) / (dy || 1e-9 * sy), tz = ((sz > 0 ? z + 1 : z) * s - oz) / (dz || 1e-9 * sz), t0 = 0
     for (let i = 0; i < 40 && t0 < best; i++) {
@@ -170,7 +231,7 @@ class Rays {
  */
 class Pour {
   private levels: { n: [number, number, number]; v: Float32Array }[] = []; private lo: V3; private s: number
-  constructor(t: Float32Array) {
+  constructor(t: Float32Array, private floor: number) {
     const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < t.length; i++) { const k = i % 3; if (t[i] < lo[k]) lo[k] = t[i]; if (t[i] > hi[k]) hi[k] = t[i] }
     const s = this.s = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-3) / 60; this.lo = lo.map((v) => v - s * 4) as V3; const n = lo.map((_, k) => (Math.ceil((hi[k] - lo[k]) / s / 8) + 2) * 8) as V3, v = new Float32Array(n[0] * n[1] * n[2])
     for (let i = 0; i < t.length; i += 9) {
@@ -180,7 +241,7 @@ class Pour {
     this.levels.push({ n, v }); for (let l = 0; l < 3; l++) { const A = this.levels[l], m = A.n.map((x) => x >> 1) as V3, w = new Float32Array(m[0] * m[1] * m[2]); for (let z = 0; z < m[2]; z++) for (let y = 0; y < m[1]; y++) for (let x = 0; x < m[0]; x++) { let c = 0; for (let i = 0; i < 8; i++) c += A.v[(((z << 1) + (i >> 2)) * A.n[1] + (y << 1) + (i >> 1 & 1)) * A.n[0] + (x << 1) + (i & 1)]; w[(z * m[1] + y) * m[0] + x] = Math.min(1, c / 8 * 1.5) } this.levels.push({ n: m, v: w }) }
   }
   private at(l: number, x: number, y: number, z: number) {
-    const { n, v } = this.levels[l], s = this.s * (1 << l), ground = y < 0 ? Math.min(1, -y / s) : 0; x = (x - this.lo[0]) / s - 0.5; y = (y - this.lo[1]) / s - 0.5; z = (z - this.lo[2]) / s - 0.5; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); if (i < 0 || j < 0 || k < 0 || i >= n[0] - 1 || j >= n[1] - 1 || k >= n[2] - 1) return ground
+    const { n, v } = this.levels[l], s = this.s * (1 << l), ground = y < this.floor ? Math.min(1, (this.floor - y) / s) : 0; x = (x - this.lo[0]) / s - 0.5; y = (y - this.lo[1]) / s - 0.5; z = (z - this.lo[2]) / s - 0.5; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); if (i < 0 || j < 0 || k < 0 || i >= n[0] - 1 || j >= n[1] - 1 || k >= n[2] - 1) return ground
     const a = x - i, b = y - j, c = z - k, o = (k * n[1] + j) * n[0] + i, p = n[0], q = n[0] * n[1], f = (o: number) => (v[o] * (1 - a) + v[o + 1] * a) * (1 - b) + (v[o + p] * (1 - a) + v[o + p + 1] * a) * b; return Math.max(ground, f(o) * (1 - c) + f(o + q) * c)
   }
   /** 1 in the open, towards 0 in a corner. */
@@ -193,6 +254,21 @@ class Pour {
 const CONES: [number, number, number, number][] = [[0, 0, 1, 0.28], [0.82, 0, 0.57, 0.18], [-0.82, 0, 0.57, 0.18], [0, 0.82, 0.57, 0.18], [0, -0.82, 0.57, 0.18]]
 const DIRS: V3[] = Array.from({ length: 28 }, (_, i) => { const z = 1 - (i + 0.5) / 28, r = Math.sqrt(1 - z * z), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r, z] })
 
+/** Plates, seams, stains and chipped edges in the model's own space, worked out per pixel: no pictures, no triangles. Gives changes of roughness and metal, light from windows and its hue. */
+const HULL = /* glsl */`
+float gH( vec2 p ) { p = fract( p * vec2( 0.3183099, 0.3678794 ) + 0.1 ); p += dot( p, p.yx + 19.19 ); return fract( ( p.x + p.y ) * p.x * 17.0 ); }
+float gN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( gH( i ), gH( i + vec2( 1, 0 ) ), f.x ), mix( gH( i + vec2( 0, 1 ) ), gH( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+vec4 gecoHull( inout vec3 col, vec3 p, vec3 n, float s, float wear ) {
+  float lights = step( 1000.0, s ); s -= lights * 1000.0; vec3 a = abs( n ); float side = 0.0; vec2 q = a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? ( side = 7.0, p.yz ) : ( side = 13.0, p.xy );
+  vec2 m = q / s, w = fwidth( q ) + 1e-5; float px = max( w.x, w.y ); m.y *= 0.46; float col0 = floor( m.x ); m.y += gH( vec2( col0, side ) ) * 5.0; vec2 id = vec2( col0, floor( m.y ) + side * 31.0 ), f = fract( m ), size = vec2( s, s / 0.46 );
+  float kind = gH( id * 1.7 + 3.0 ); vec2 cut = kind > 0.62 ? vec2( 2.0, 1.0 ) : kind > 0.36 ? vec2( 1.0, 3.0 ) : kind > 0.2 ? vec2( 2.0, 2.0 ) : vec2( 1.0 ), g = f * cut, sub = floor( g ); g = fract( g ); vec2 e = min( f, 1.0 - f ) * size, e2 = min( g, 1.0 - g ) * size / cut;
+  float d = min( e.x, e.y ), d2 = min( e2.x, e2.y ), lw = s * 0.012, seen = clamp( lw * 2.2 / px, 0.0, 1.0 ), seam = max( ( 1.0 - smoothstep( lw * 0.6, lw * 0.6 + px * 1.4 + lw, d ) ) * 0.62, ( 1.0 - smoothstep( lw * 0.25, lw * 0.25 + px * 1.4 + lw * 0.5, d2 ) ) * 0.36 ) * seen;
+  float tone = gH( id * 2.3 + sub * 5.1 ), big = gN( q / s * 0.33 + side ), fine = gN( q / s * 9.0 ), run = gN( vec2( q.x / s * 7.0, q.y / s * 0.7 ) + side ); vec3 base = col; float grey = dot( col, vec3( 0.3, 0.55, 0.15 ) );
+  col *= mix( 1.0, 0.76 + 0.36 * tone, 0.55 + 0.45 * seen ); if ( tone > 0.9 ) col *= 0.55; if ( tone < 0.05 ) col = mix( col, vec3( grey ) * vec3( 0.5, 0.52, 0.56 ), 0.8 ); col *= 1.0 - wear * ( 0.42 * smoothstep( 0.42, 0.8, big * 0.6 + run * 0.4 ) + 0.16 * smoothstep( 0.5, 0.9, run ) );
+  float chip = wear * smoothstep( 0.66 - wear * 0.18, 0.74 - wear * 0.18, fine * 0.62 + run * 0.38 ) * smoothstep( s * 0.16, 0.0, d2 ) * clamp( s * 0.12 / px, 0.0, 1.0 ); col = mix( col, vec3( 0.42, 0.42, 0.43 ) * ( 0.5 + grey ), chip * 0.8 ); col *= 1.0 - seam;
+  vec4 o = vec4( ( tone - 0.5 ) * 0.2 + big * 0.1 * wear + seam * 0.3 - chip * 0.12, chip * 0.6, 0.0, 0.0 );
+  if ( lights > 0.5 && side > 1.0 ) { vec2 c = vec2( side < 8.0 ? q.y : q.x, side < 8.0 ? q.x : q.y ) / s * vec2( 5.0, 4.0 ), r = floor( c ), t = fract( c ) - 0.5; float room = gH( vec2( floor( r.x / 5.0 ), r.y ) * 1.3 + side ), on = step( 0.45, room ) * step( 0.25, gH( r * 1.9 + side ) ), far = clamp( s * 0.09 / px, 0.0, 1.0 ); vec2 b = smoothstep( vec2( 0.34, 0.2 ), vec2( 0.24, 0.1 ), abs( t ) ); o.z = on * mix( 0.12, b.x * b.y, far ) * ( 1.2 + 2.6 * gH( r * 3.1 ) ); o.w = step( 0.8, gH( vec2( floor( r.x / 5.0 ), r.y ) * 2.9 ) ); col *= 1.0 - 0.6 * b.x * b.y * far; }
+  return o; }`
 let shared: MeshStandardMaterial | undefined
 /** One material for every sculpted model: colour, roughness, metal and glow are painted into the mesh. */
 export function sculptMaterial(): MeshStandardMaterial {
@@ -200,8 +276,8 @@ export function sculptMaterial(): MeshStandardMaterial {
   const m = shared = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); m.name = 'sculpt'; const base = m.onBeforeCompile
   m.onBeforeCompile = function (this: any, s: any, r: any) {
     base.call(this, s, r)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gMat; varying vec3 vGMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGMat = gMat;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGMat;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vGMat.x;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vGMat.y;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGMat.z * 2.2;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gMat; varying vec3 vGMat, vGP, vGN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGMat = gMat; vGP = position; vGN = normal;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGMat, vGP, vGN; vec4 gHull = vec4( 0.0 ); ${HULL}`).replace('#include <color_fragment>', '#include <color_fragment>\nif ( vGMat.z < 0.0 ) gHull = gecoHull( diffuseColor.rgb, vGP, vGN, -vGMat.z, floor( vGMat.y * 0.5 + 0.001 ) * 0.1 );').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= clamp( vGMat.x + gHull.x, 0.08, 1.0 );').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= clamp( mod( vGMat.y + 0.001, 2.0 ) + gHull.y, 0.0, 1.0 );').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGMat.z < 0.0 ? mix( vec3( 1.0, 0.72, 0.38 ), vec3( 0.7, 0.88, 1.0 ), gHull.w ) * gHull.z : diffuseColor.rgb * vGMat.z * 2.2;')
   }
   m.customProgramCacheKey = () => 'geco-sculpt'; return m
 }
@@ -216,7 +292,7 @@ export function finishSculpt(m: Maker, o: SculptOptions, rays: number): Object3D
     for (let i = 0; i < r.idx.length; i++) { const k = r.idx[i] * 3; tri.push(r.pos[k], r.pos[k + 1], r.pos[k + 2]) }
     const l = parts.get(r.part); l ? l.push(r) : parts.set(r.part, [r])
   }
-  const T = new Float32Array(tri), many = T.length / 9 > 1800, pour = shade > 0 && many ? new Pour(T) : null, caster = shade > 0 && !many ? new Rays(T, rad) : null, reach = rad * 0.55, seen = new Map<string, number>(), H = hi - lo || 1
+  const floor = lo < -0.15 * (hi - lo) ? -1e9 : 0, plates = o.plates ?? Math.max(0.1, rad / 10), T = new Float32Array(tri), many = T.length / 9 > 1800, pour = shade > 0 && many ? new Pour(T, floor) : null, caster = shade > 0 && !many ? new Rays(T, rad, floor) : null, reach = rad * 0.55, seen = new Map<string, number>(), H = hi - lo || 1
   const open = (x: number, y: number, z: number, n: Vector3) => {
     if (pour) return pour.open(x, y, z, n); if (!caster) return 1; const key = `${(x * 200) | 0},${(y * 200) | 0},${(z * 200) | 0},${(n.x * 4) | 0},${(n.y * 4) | 0},${(n.z * 4) | 0}`, old = seen.get(key); if (old !== undefined) return old
     _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0; const e = reach * 0.012; for (let i = 0; i < rays; i++) { const d = DIRS[(i * 28 / rays) | 0]; _v.set(d[0], d[1], d[2]).applyQuaternion(_q); const h = caster.cast(x + n.x * e, y + n.y * e, z + n.z * e, _v.x, _v.y, _v.z, reach); sum += h / reach } const a = Math.pow(sum / rays, 0.85); seen.set(key, a); return a
@@ -228,7 +304,7 @@ export function finishSculpt(m: Maker, o: SculptOptions, rays: number): Object3D
       for (let i = 0; i < c.pos.length; i += 3) {
         const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2], n = new Vector3(c.nor[i], c.nor[i + 1], c.nor[i + 2]), up = (y - a) / (b - a || 1), ao = r.glow ? 1 : 1 - (1 - open(x, y, z, n)) * shade, g = r.glow ? 1 : 1 + fade * ((y - lo) / H - 0.55) * 0.9
         const k = tint * g, t = r.top; for (let j = 0; j < 3; j++) { const base = t ? r.color[j] + (t[j] - r.color[j]) * up : r.color[j]; col.push(clamp(base * k * (ao + (1 - ao) * [0.12, 0.07, 0.16][j]), 0, 1.5)) }
-        pos.push(x - pivot.x, y - pivot.y, z - pivot.z); nor.push(n.x, n.y, n.z); mat.push(r.rough, r.metal, r.glow)
+        pos.push(x - pivot.x, y - pivot.y, z - pivot.z); nor.push(n.x, n.y, n.z); mat.push(r.rough, r.metal + (r.plated ? 2 * Math.round(clamp(o.wear ?? 0.5) * 10) : 0), r.plated ? -(plates + (r.plated > 1 ? 1000 : 0)) : r.glow)
       }
       for (const i of c.idx) idx.push(i + base)
     }

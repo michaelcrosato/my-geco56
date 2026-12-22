@@ -114,7 +114,7 @@ export class Assets {
     const blob = new Blob([bytes as any], { type: m.t === 'png' ? 'image/png' : m.t === 'jpg' ? 'image/jpeg' : 'image/webp' })
     let bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
     // Weak devices have little graphics memory: a surface of 1024 pixels takes 13 MB there, one of 512 a quarter.
-    const q = this.g.tool.quality ?? this.g.save?.$quality ?? machine().name, cap = kind !== 'texture' ? Infinity : q === 'low' ? 512 : q === 'medium' ? 1024 : Infinity, big = Math.max(bmp.width, bmp.height)
+    const q = this.g.tool.quality ?? this.g.save?.$quality ?? machine().name, cap = (kind !== 'texture' ? Infinity : q === 'low' ? 512 : q === 'medium' ? 1024 : Infinity) * (bmp.width === bmp.height * 2 && bmp.width >= 2048 ? 4 : 1) /* a panorama of the sky fills the whole view */, big = Math.max(bmp.width, bmp.height)
     if (big > cap) try { const k = cap / big, small = await createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); bmp.close(); bmp = small } catch { /* this browser cannot: keep the big one */ }
     const t = new Texture(bmp as any); t.name = name; t.flipY = false
     t.colorSpace = m.linear ? LinearSRGBColorSpace : SRGBColorSpace

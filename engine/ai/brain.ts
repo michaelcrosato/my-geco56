@@ -25,9 +25,9 @@ export interface BossPhaseOptions {
   /** Runs when the phase begins. */
   enter?: (b: Brain) => void
 }
-export type BrainKind = 'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee'
+export type BrainKind = 'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee' | 'fighter' | 'bomber' | 'drone' | 'wingman' | 'escort' | 'cruiser'
 export interface BrainOptions {
-  /** The ready-made behaviour to start from. */
+  /** The ready-made behaviour to start from. Vehicles that fly take fighter, bomber, sniper, drone, wingman, escort and cruiser. */
   kind?: BrainKind
   /** How far it sees, in metres. */
   sight?: number

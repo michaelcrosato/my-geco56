@@ -3,6 +3,7 @@ import {
   BufferGeometry, Float32BufferAttribute, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix3, Mesh, NoBlending, OrthographicCamera, RepeatWrapping,
   RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGL3DRenderTarget, WebGLCubeRenderTarget, WebGLRenderTarget, type Data3DTexture, type WebGLRenderer,
 } from 'three'
+import { GAS_FRAG, type SpaceLook } from './space'
 import { CLOUDS_GLSL, MARCH_FRAG, NOISE_FRAG, SHADE_FRAG, SKY_GLSL, SKY_PARS, SMOOTH_FRAG, SPACE_FRAG } from './glsl'
 
 const VERT = /* glsl */`out vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`
@@ -126,9 +127,10 @@ void main() { vec3 n = normalize( uFace * vec3( vUv * 2.0 - 1.0, 1.0 ) ); if ( u
     const t = this.shadeMap ??= new WebGLRenderTarget(256, 256, { type: UnsignedByteType, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 4 })
     const m = this.shadeMat; m.uniforms.tNoise.value = this.needNoise().texture; m.uniforms.uCover.value = cover; this.paint.run(m, t); return t.texture
   }
-  space(seed: Vector3, gas: [Vector3, Vector3, Vector3], dense: number) {
+  /** What lies behind the air: the thin veils of a clear night, or the thick gas of deep space when it is given a look. */
+  space(seed: Vector3, gas: [Vector3, Vector3, Vector3], deep?: SpaceLook, star = new Vector3(0, 1, 0)) {
     const t = this.spaceMap ??= new WebGLCubeRenderTarget(this.size.space, { type: HalfFloatType, colorSpace: LinearSRGBColorSpace, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false })
-    const m = passMaterial('space', SPACE_FRAG, { tNoise: u<any>(this.needNoise().texture), uFace: u(FACES[0]), uSeed: u(seed), uGas1: u(gas[0]), uGas2: u(gas[1]), uGas3: u(gas[2]), uDense: u(dense) }, { STEPS: this.size.gas })
+    const m = passMaterial('space', deep ? GAS_FRAG : SPACE_FRAG, { tNoise: u<any>(this.needNoise().texture), uFace: u(FACES[0]), uSeed: u(seed), uGas1: u(gas[0]), uGas2: u(gas[1]), uGas3: u(gas[2]), uDense: u(0), uStar: u(star), uLook: u(new Vector4(deep?.density, deep?.dust, deep?.glow, 0)) }, { STEPS: this.size.gas })
     for (let f = 0; f < 6; f++) { t.texture.mipmapsAutoUpdate = f === 5; m.uniforms.uFace.value = FACES[f]; this.paint.run(m, t, f) } m.dispose(); return t.texture
   }
   paintAir() { this.paint.run(this.airMat, this.air) }

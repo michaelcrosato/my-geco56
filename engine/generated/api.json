@@ -127,6 +127,67 @@
     }
    ]
   },
+  "Arms": {
+   "file": "engine/kit/flight/arms.ts",
+   "doc": "One weapon of a vehicle.",
+   "members": [
+    {
+     "name": "charged",
+     "sig": "charged: number",
+     "doc": "How far the trigger has charged it, 0..1."
+    },
+    {
+     "name": "fire",
+     "sig": "fire(at?: Entity, dir?: Vector3): boolean",
+     "doc": "Fires if it can: at a target (guns lead it, missiles follow it), or the way the nose points. dir sets another way."
+    },
+    {
+     "name": "give",
+     "sig": "give(n: number)",
+     "doc": "Adds rounds."
+    },
+    {
+     "name": "hot",
+     "sig": "hot: number",
+     "doc": "0 cool, 1 overheated."
+    },
+    {
+     "name": "jammed",
+     "sig": "jammed: boolean",
+     "doc": "Too hot to fire."
+    },
+    {
+     "name": "loaded",
+     "sig": "loaded: number",
+     "doc": "Rounds left."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: Required<Omit<ArmsOptions, 'model' | 'hit' | 'barrels' | 'name'>> & ArmsOptions",
+     "doc": ""
+    },
+    {
+     "name": "ready",
+     "sig": "ready: boolean",
+     "doc": "Could it fire now?"
+    },
+    {
+     "name": "seeks",
+     "sig": "seeks: boolean",
+     "doc": "Follows a target it has locked on to."
+    },
+    {
+     "name": "v",
+     "sig": "v: Vehicle",
+     "doc": ""
+    }
+   ]
+  },
   "AssetMeta": {
    "file": "engine/core/assets.ts",
    "doc": "What the catalogue says about an asset. Fields that do not apply are left out.",
@@ -736,6 +797,11 @@
      "name": "on",
      "sig": "on: boolean",
      "doc": ""
+    },
+    {
+     "name": "order",
+     "sig": "order(what: 'attack' | 'cover' | 'form' | 'free', target?: Entity)",
+     "doc": "Tells a wingman what to do: 'attack' (a target, else its leader's), 'cover' its leader, 'form' up and hold fire, 'free'."
     },
     {
      "name": "play",
@@ -2421,6 +2487,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "asteroids",
+     "sig": "asteroids(o?: AsteroidOptions): { rocks: [number, number, number, number][]; remove(): void }",
+     "doc": "A field of solid rocks to fly between: g.asteroids({ count: 150, size: [500, 120, 500] }). Computer pilots steer round them. Returns { rocks: [x, y, z, r][], remove }.",
+     "file": "engine/kit/flight/rocks.ts"
+    },
+    {
      "name": "audio",
      "sig": "audio: Audio",
      "doc": "Rooms, engines, voices, ducking, and the log of what was played.",
@@ -2815,6 +2887,12 @@
      "sig": "model(make: (m: Maker) => void, o?: SculptOptions): Sculpture",
      "doc": "Makes your own model from painted, bevelled pieces: const lamp = g.model((m) => { m.paint('iron'); m.cylinder(0.1, 3).at(0, 1.5) }); lamp.put({ pos: [2, 3] }). See: ./geco docs models",
      "file": "engine/render/sculpt.ts"
+    },
+    {
+     "name": "mount",
+     "sig": "mount(hull: Entity, o?: MountOptions): Mount",
+     "doc": "Puts a turret or a weak spot on a hull: g.mount(cruiser, { at: [0, 6, 20] }), g.mount(cruiser, { kind: 'weak', at: [0, 0, -40], hp: 150 }). It can be shot off by itself; the hull sends 'lost'.",
+     "file": "engine/kit/flight/mounts.ts"
     },
     {
      "name": "music",
@@ -3250,7 +3328,7 @@
     },
     {
      "name": "vehicle",
-     "sig": "vehicle(model?: VehicleKind | string | VehicleModelOptions | Object3D, o?: VehicleOptions): Vehicle",
+     "sig": "vehicle(model?: VehicleKind | string | VehicleModelOptions | Object3D | Sculpture, o?: VehicleOptions): Vehicle",
      "doc": "Something to drive: g.vehicle('kart', { control: true }), or a library model with { kind: 'truck' }. It drives well at once; v.tune holds its numbers.",
      "file": "engine/kit/vehicle.ts"
     },
@@ -4667,6 +4745,11 @@
      "doc": "Spins an outline around the y axis: [[radius, height], …] from bottom to top. Vases, domes, bells, wheels."
     },
     {
+     "name": "loft",
+     "sig": "loft(slices: number[][], o?: LoftOptions): Piece",
+     "doc": "A smooth body through slices from back to front: [[z, width, height, y], …]. Hulls of ships, boats and cars, fish, handles, helmets. m.loft([[-3, 1, 0.8], [0, 1.4, 1], [3, 0.2, 0.2, -0.2]], { square: 3 })."
+    },
+    {
      "name": "paint",
      "sig": "paint(c: Tint, surface?: string): this",
      "doc": "Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both."
@@ -4675,6 +4758,11 @@
      "name": "part",
      "sig": "part(name: string, pivot: V3, fn: () => void): Piece",
      "doc": "A named part that can turn and move by itself later: entity.part('door'). pivot is its hinge."
+    },
+    {
+     "name": "pipe",
+     "sig": "pipe(points: V3[], r: number, bend?: number, sides?: number): Piece",
+     "doc": "A straight pipe with bends of radius bend: exhausts, rails, hoses, frames. For soft curves use tube."
     },
     {
      "name": "plate",
@@ -4705,6 +4793,11 @@
      "name": "tube",
      "sig": "tube(points: V3[], r: number | ((t: number) => number), sides?: number): Piece",
      "doc": "A pipe, rope, branch or tentacle through points. r may be a function of 0..1 along it."
+    },
+    {
+     "name": "wing",
+     "sig": "wing(span: number, root: number, tip?: number, o?: WingOptions): Piece",
+     "doc": "One wing from its root at x = 0 to its tip at x = span; root and tip are metres from its front edge to its back edge. Put it in m.both(…) for a pair, turn it by z = π/2 for a fin."
     }
    ]
   },
@@ -4794,6 +4887,38 @@
      "doc": ""
     }
    ]
+  },
+  "Mount": {
+   "file": "engine/kit/flight/mounts.ts",
+   "doc": "A turret or a weak spot on a hull.",
+   "members": [
+    {
+     "name": "hull",
+     "sig": "hull: Entity",
+     "doc": "What it sits on."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: 'turret' | 'weak'",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "spot",
+     "sig": "spot: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "target",
+     "sig": "target: Entity",
+     "doc": "Whom it shoots at."
+    }
+   ],
+   "up": "Entity"
   },
   "MusicPlayer": {
    "file": "engine/audio/music.ts",
@@ -6484,6 +6609,11 @@
      "doc": ""
     },
     {
+     "name": "object",
+     "sig": "object: Object3D<Object3DEventMap>",
+     "doc": "The object that flies. A streak of light has none until you ask for it."
+    },
+    {
      "name": "spin",
      "sig": "spin: number",
      "doc": ""
@@ -7505,6 +7635,16 @@
      "doc": "Seconds since it left the ground."
     },
     {
+     "name": "arm",
+     "sig": "arm(o?: ArmsKind | ArmsOptions): Arms",
+     "doc": "Gives it a weapon: v.arm('pulse'), v.arm({ kind: 'missile', ammo: 6 }). A player's fire, missile and next actions then work by themselves; code calls v.fire()."
+    },
+    {
+     "name": "arms",
+     "sig": "arms: Arms[]",
+     "doc": "Its weapons, and the gun in use. Missiles have a button of their own when the game has the missile action."
+    },
+    {
      "name": "auto",
      "sig": "auto: boolean | 'touch'",
      "doc": ""
@@ -7515,6 +7655,11 @@
      "doc": "Does it hold the accelerator by itself just now?"
     },
     {
+     "name": "big",
+     "sig": "big: boolean",
+     "doc": "Too large to be pushed about: its model is solid where its surface is."
+    },
+    {
      "name": "boost",
      "sig": "boost(seconds?: number, power?: number): this",
      "doc": "A burst of speed: seconds long, power is the extra speed (0.3 is 30 % more)."
@@ -7523,6 +7668,11 @@
      "name": "boosting",
      "sig": "boosting: number",
      "doc": "Seconds of boost left."
+    },
+    {
+     "name": "center",
+     "sig": "center: Vector3",
+     "doc": "The middle of its hull."
     },
     {
      "name": "charge",
@@ -7536,8 +7686,18 @@
     },
     {
      "name": "controls",
-     "sig": "controls: { gas: number; brake: number; steer: number; drift: boolean; boost: boolean; pitch: number; lift: number; }",
+     "sig": "controls: { gas: number; brake: number; steer: number; drift: boolean; boost: boolean; pitch: number; lift: number; roll: number; }",
      "doc": "What it was last told to do. Set it with drive()."
+    },
+    {
+     "name": "cruise",
+     "sig": "cruise: number",
+     "doc": "Share of top speed a ship keeps with hands off."
+    },
+    {
+     "name": "dodge",
+     "sig": "dodge(side?: number): boolean",
+     "doc": "Rolls out of the line of fire: 1 to the right, -1 to the left. For half a second shots miss it, and missiles lose it. Returns whether it could."
     },
     {
      "name": "draft",
@@ -7560,9 +7720,24 @@
      "doc": "Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody."
     },
     {
+     "name": "fire",
+     "sig": "fire(arms?: Arms | ArmsKind, at?: Entity): boolean",
+     "doc": "Fires the gun in use, or the weapon you name: v.fire('missile', target)."
+    },
+    {
+     "name": "flies",
+     "sig": "flies: boolean",
+     "doc": "Plane, helicopter or ship."
+    },
+    {
      "name": "grounded",
      "sig": "grounded: boolean",
      "doc": "On the ground (or water) now."
+    },
+    {
+     "name": "gun",
+     "sig": "gun: Arms",
+     "doc": ""
     },
     {
      "name": "held",
@@ -7590,6 +7765,11 @@
      "doc": ""
     },
     {
+     "name": "leadOf",
+     "sig": "leadOf(e: Entity, speed?: number, out?: Vector3): Vector3",
+     "doc": "Where to aim so that a shot of that speed meets a moving thing."
+    },
+    {
      "name": "leave",
      "sig": "leave(): Entity",
      "doc": "Lets them out beside it, back under their player's control. Returns who it was."
@@ -7600,6 +7780,11 @@
      "doc": ""
     },
     {
+     "name": "lock",
+     "sig": "lock: number",
+     "doc": "How far missiles have locked on to the target, 0..1."
+    },
+    {
      "name": "look",
      "sig": "look: { style?: string; color?: string; accent?: string; driver?: string | false; number?: string }",
      "doc": "How a built model looks: style, colours, driver, number."
@@ -7608,6 +7793,16 @@
      "name": "lookBack",
      "sig": "lookBack: boolean",
      "doc": "The camera looks backwards while this is true."
+    },
+    {
+     "name": "maxShield",
+     "sig": "maxShield: number",
+     "doc": ""
+    },
+    {
+     "name": "mid",
+     "sig": "mid: Vector3",
+     "doc": "Metres from pos to the middle of the hull."
     },
     {
      "name": "muzzle",
@@ -7623,6 +7818,11 @@
      "name": "nitro",
      "sig": "nitro: number",
      "doc": "Fuel for the boost button, 0..1."
+    },
+    {
+     "name": "off",
+     "sig": "off(at: Vector3): number",
+     "doc": "Radians between its nose and a place."
     },
     {
      "name": "pace",
@@ -7660,14 +7860,34 @@
      "doc": "Wheels, seat, exhausts and other parts of the model."
     },
     {
+     "name": "rollDir",
+     "sig": "rollDir: number",
+     "doc": ""
+    },
+    {
+     "name": "rolling",
+     "sig": "rolling: number",
+     "doc": "Seconds a roll still lasts, and the way it goes: 1 right, -1 left."
+    },
+    {
      "name": "setModel",
      "sig": "setModel(model: Object3D): this",
      "doc": "Swaps the model, keeping everything else."
     },
     {
+     "name": "shield",
+     "sig": "shield: number",
+     "doc": "What the shield still takes, and when it is full."
+    },
+    {
      "name": "shrink",
      "sig": "shrink(seconds?: number): boolean",
      "doc": "Makes it small and slow for some seconds."
+    },
+    {
+     "name": "sliding",
+     "sig": "sliding: number",
+     "doc": "Seconds it has been sliding sideways through a drift in the air; 0 when it flies straight."
     },
     {
      "name": "slip",
@@ -7708,6 +7928,11 @@
      "name": "surface",
      "sig": "surface: string",
      "doc": "What it drives on: a key of SURFACES."
+    },
+    {
+     "name": "target",
+     "sig": "target: Entity",
+     "doc": "Whom it means: brackets, lead mark, missiles. Chosen by the nose, changed by the target action, or set by you."
     },
     {
      "name": "track",
@@ -8293,6 +8518,116 @@
     }
    }
   },
+  "ArmsOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "ArmsKind",
+     "optional": true,
+     "doc": "Sets every number and the look to start from. Default 'pulse'."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown on the display."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Per shot."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shots per second."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. 0 hits at once, like a beam."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it reaches."
+    },
+    "spread": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radians of scatter."
+    },
+    "blast": {
+     "type": "number",
+     "optional": true,
+     "doc": "Explodes with this radius."
+    },
+    "ammo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rounds it holds. Infinity for no limit."
+    },
+    "refill": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until one spent round is back. 0: only what you give it."
+    },
+    "heat": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of overheating per shot; at 1 it has to cool down. 0 never gets hot."
+    },
+    "charge": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the trigger is held before it fires."
+    },
+    "lock": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to lock on to a target. 0 does not lock."
+    },
+    "homing": {
+     "type": "number",
+     "optional": true,
+     "doc": "How sharply it follows its target, in radians per second."
+    },
+    "assist": {
+     "type": "number",
+     "optional": true,
+     "doc": "Helps a player whose nose points this many radians past the lead mark. Default 0.045."
+    },
+    "barrels": {
+     "type": "[number, number, number][]",
+     "optional": true,
+     "doc": "Where shots leave, as [x, y, z] from the middle of the hull; they take turns. Default suits the hull."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library model that flies."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its thickness in metres."
+    },
+    "sfx": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "hit": {
+     "type": "(target: any, point: Vector3) => void",
+     "optional": true,
+     "doc": "Runs for everything it hits."
+    }
+   }
+  },
   "AskOptions": {
    "doc": "",
    "props": {
@@ -8315,6 +8650,46 @@
      "type": "Player",
      "optional": true,
      "doc": "Only this player answers."
+    }
+   }
+  },
+  "AsteroidOptions": {
+   "doc": "",
+   "props": {
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle of the field. Default the origin."
+    },
+    "size": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "Half its size: one number for a ball, or [x, y, z]. Default [400, 90, 400]."
+    },
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many rocks. Default 120."
+    },
+    "r": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Smallest and largest radius in metres. Default [3, 22]."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "clear": {
+     "type": "[number, number, number, number][]",
+     "optional": true,
+     "doc": "Places to leave free, with a radius in metres: [[x, y, z, r], …]."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -8629,7 +9004,7 @@
     "kind": {
      "type": "BrainKind",
      "optional": true,
-     "doc": "The ready-made behaviour to start from."
+     "doc": "The ready-made behaviour to start from. Vehicles that fly take fighter, bomber, sniper, drone, wingman, escort and cruiser."
     },
     "sight": {
      "type": "number",
@@ -10472,7 +10847,7 @@
     "drift": {
      "type": "boolean",
      "optional": true,
-     "doc": "Holding it hops into a drift; letting go releases the charge."
+     "doc": "Holding it hops into a drift; letting go releases the charge. A ship or plane keeps its course while its nose turns freely."
     },
     "boost": {
      "type": "boolean",
@@ -10488,6 +10863,11 @@
      "type": "number",
      "optional": true,
      "doc": "Climb (1) or sink (-1): heli and ship."
+    },
+    "roll": {
+     "type": "number",
+     "optional": true,
+     "doc": "Ship, plane: 1 rolls aside to the right, -1 to the left. Shots miss it while it rolls, and missiles lose it."
     }
    }
   },
@@ -11896,6 +12276,36 @@
     }
    }
   },
+  "HoleOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide its shadow looks, in radians. Default 0.16; the glowing disc is five times as wide."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the disc of hot gas."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it stands, in radians: 0 is along +Z."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "How high, in radians."
+    },
+    "tilt": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far its disc is tipped, in radians. Default 0.2: seen almost from the edge."
+    }
+   }
+  },
   "HudBarOptions": {
    "doc": "",
    "props": {
@@ -12806,6 +13216,46 @@
     }
    }
   },
+  "LoftOptions": {
+   "doc": "How m.loft skins its slices. Turns run from 0, the left side, over the top (0.25) round to 1.",
+   "props": {
+    "square": {
+     "type": "number",
+     "optional": true,
+     "doc": "How square its slices are: 2 is round, 6 a box with soft corners. Default 2.4."
+    },
+    "belly": {
+     "type": "number",
+     "optional": true,
+     "doc": "The same for the half below its middle, for keels and flat bellies."
+    },
+    "cap": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Metres its rounded ends stick out: one number, or [back, front]. Default 0, flat."
+    },
+    "part": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Skins only this stretch, 0 (back) to 1 (front): canopies, bands, engine rings."
+    },
+    "arc": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Skins only this way round, in turns: [0.1, 0.4] is the top."
+    },
+    "grow": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lifts the skin off the body, in metres, so that a stripe or a canopy lies on the same slices."
+    },
+    "sides": {
+     "type": "number",
+     "optional": true,
+     "doc": "Corners all the way round. Default 24."
+    }
+   }
+  },
   "LootOptions": {
    "doc": "",
    "props": {
@@ -13138,6 +13588,76 @@
      "type": "number | false | (string | LevelOptions)[]",
      "optional": true,
      "doc": "Levels of this mode only, or false for a mode without levels. Default: menu.levels."
+    }
+   }
+  },
+  "MountOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "'turret' | 'weak'",
+     "optional": true,
+     "doc": "'turret' turns and shoots by itself, 'weak' is a spot that hurts the whole hull when it goes. Default 'turret'."
+    },
+    "at": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Where on the hull, as [x, y, z] in the hull's own space. Below its middle it hangs upside down."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size: radius in metres. Default 1.6 for a turret, 3 for a weak spot."
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 40 for a turret, 100 for a weak spot."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown on its bracket."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it shoots. Default 420."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Per shot. Default 3."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shots per second in a burst. Default 5."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default 260: slow enough to fly around."
+    },
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "How well it aims, 0 to 1. Default from the difficulty."
+    },
+    "color": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    },
+    "pays": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of the hull's full health that is lost with it. Default 0.05 for a turret, 0.3 for a weak spot."
+    },
+    "model": {
+     "type": "Sculpture | Object3D",
+     "optional": true,
+     "doc": "Your own model; a part called 'gun' turns towards the target, its barrel along +Z."
     }
    }
   },
@@ -15103,6 +15623,16 @@
      "optional": true,
      "doc": "Changes the random details."
     },
+    "plates": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres between the seams of 'hull' and 'windows'. Default from the size of the model."
+    },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "How worn 'hull' looks, 0 fresh from the yard to 1. Default 0.5."
+    },
     "shape": {
      "type": "'none' | 'box' | 'ball' | 'cylinder' | 'hull' | 'mesh'",
      "optional": true,
@@ -15534,6 +16064,11 @@
      "optional": true,
      "doc": "Metres per second. Default 28. 0 or Infinity hits at once, like a bullet."
     },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that a shot which hits at once reaches. Default 150."
+    },
     "damage": {
      "type": "number",
      "optional": true,
@@ -15614,6 +16149,11 @@
      "optional": true,
      "doc": "Sound when fired."
     },
+    "kind": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name for your own rules, passed on to hurt handlers as info.kind. Default 'shot'."
+    },
     "hit": {
      "type": "(target: any, point: Vector3, shot: any) => void",
      "optional": true,
@@ -15628,6 +16168,11 @@
      "type": "Leaves",
      "optional": true,
      "doc": "What it leaves behind: 'burn', 'poison', 'slow', 'freeze', 'stun', or ['burn', { seconds: 5 }]."
+    },
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres its streak of light is long. Default from its speed."
     }
    }
   },
@@ -15750,9 +16295,14 @@
      "doc": "Other worlds in the sky."
     },
     "space": {
-     "type": "boolean",
+     "type": "boolean | SpaceOptions | SpaceName",
      "optional": true,
-     "doc": "Outer space: stars, nebulae and a hard sun. tint colours the nebulae."
+     "doc": "Outer space instead of air: true, a ready-made sky by name, or { gas, density, dust, star, hole, belt … }."
+    },
+    "picture": {
+     "type": "string",
+     "optional": true,
+     "doc": "A panorama of your own, twice as wide as high, from the game's assets folder: sky, light and haze come from it. Its middle is along +Z. With space: true it is a sky without air."
     },
     "indoor": {
      "type": "boolean | Tint",
@@ -15793,6 +16343,61 @@
      "type": "boolean",
      "optional": true,
      "doc": "Shown faded."
+    }
+   }
+  },
+  "SpaceOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "SpaceName",
+     "optional": true,
+     "doc": "A ready-made sky to start from. Without one, the seed picks one for you."
+    },
+    "gas": {
+     "type": "Tint | Tint[]",
+     "optional": true,
+     "doc": "One to three colours of the gas: the wide clouds, their other half, and the hot folds."
+    },
+    "density": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much of the sky the gas fills, 0 to 1. Default 0.5."
+    },
+    "dust": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dark lanes of dust in front of it, 0 to 1. Default 0.5."
+    },
+    "glow": {
+     "type": "number",
+     "optional": true,
+     "doc": "Brightness of the gas; 1 is normal."
+    },
+    "star": {
+     "type": "boolean | StarOptions",
+     "optional": true,
+     "doc": "A star so near that it shows a disc and flares. It becomes the sun of the scene."
+    },
+    "hole": {
+     "type": "boolean | HoleOptions",
+     "optional": true,
+     "doc": "A black hole that bends the sky around it."
+    },
+    "belt": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A belt of far rocks across the sky. Rocks to fly between: g.asteroids."
+    },
+    "specks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Specks that rush past and show how fast you fly: 1 is normal, 0 none."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Another number, other clouds. Default the seed of the game."
     }
    }
   },
@@ -16026,6 +16631,31 @@
      "type": "boolean",
      "optional": true,
      "doc": "Handrails. Default false."
+    }
+   }
+  },
+  "StarOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it looks, in radians. Default 0.22; the real sun is 0.01."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it stands, in radians: 0 is along +Z. All light comes from there."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "How high, in radians."
     }
    }
   },
@@ -16733,7 +17363,7 @@
      "doc": "Tag of what it shoots at. Default 'enemy'."
     },
     "pick": {
-     "type": "'first' | 'near' | 'strong' | 'weak'",
+     "type": "'first' | 'near' | 'weak' | 'strong'",
      "optional": true,
      "doc": "Which one: the furthest along its route, the nearest, the strongest, or the weakest. Default 'first'."
     },
@@ -16950,17 +17580,47 @@
     "steerBy": {
      "type": "'stick' | 'look'",
      "optional": true,
-     "doc": "Ship: 'look' flies where the player looks and strafes with the stick, 'stick' steers with the stick."
+     "doc": "Ship and plane: 'look' flies where the player looks (mouse, right stick, thumb), 'stick' steers with the stick. Default 'look' for a ship and for a plane once it is armed."
+    },
+    "cruise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Ship: share of its top speed it keeps with hands off the stick, 0 to 1. Default 0, and 0.6 once it is armed."
+    },
+    "shield": {
+     "type": "number",
+     "optional": true,
+     "doc": "Takes hits before its health does, and fills up again by itself after four quiet seconds."
     },
     "invert": {
      "type": "boolean",
      "optional": true,
      "doc": "Plane and ship: pulling the stick back climbs, as in a real cockpit."
     },
+    "jets": {
+     "type": "[number, number, number][]",
+     "optional": true,
+     "doc": "Where the engines of your own model burn, as [x, y, z] in its own space."
+    },
     "effects": {
      "type": "boolean",
      "optional": true,
      "doc": "Skid marks, smoke, sparks and flames. Default true."
+    },
+    "arms": {
+     "type": "ArmsKind | ArmsOptions | (ArmsKind | ArmsOptions)[]",
+     "optional": true,
+     "doc": "Weapons it carries: 'pulse', { kind: 'cannon', damage: 8 }, or a list. The same as v.arm()."
+    },
+    "autofire": {
+     "type": "boolean | 'touch'",
+     "optional": true,
+     "doc": "Fires its guns by itself when the nose is on a target. Default 'touch': for players on a touch screen or with a TV remote."
+    },
+    "hud": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The display of an armed craft: brackets, lead mark, arrows, radar, gauges. Default true."
     },
     "pos": {
      "type": "Place",
@@ -17458,6 +18118,26 @@
     }
    }
   },
+  "WingOptions": {
+   "doc": "",
+   "props": {
+    "sweep": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres the tip lies further back than the root. Default 0."
+    },
+    "rise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres the tip lies higher. Default 0."
+    },
+    "thick": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres thick at the root. Default a tenth of the root."
+    }
+   }
+  },
   "WorldOptions": {
    "doc": "",
    "props": {
@@ -17624,6 +18304,10 @@
    "is": "'calm' | 'suspicious' | 'alert' | 'lost'",
    "doc": "calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches)."
   },
+  "ArmsKind": {
+   "is": "'pulse' | 'rocket' | 'cannon' | 'beam' | 'missile' | 'bomb'",
+   "doc": ""
+  },
   "AssetKind": {
    "is": "'sfx' | 'voice' | 'ambience' | 'music' | 'model' | 'clip' | 'texture' | 'material' | 'hdri' | 'font' | 'icon' | 'flipbook' | 'data'",
    "doc": "Kinds of library assets. Names are unique within a kind."
@@ -17665,7 +18349,7 @@
    "doc": ""
   },
   "BrainKind": {
-   "is": "'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee'",
+   "is": "'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee' | 'fighter' | 'bomber' | 'drone' | 'wingman' | 'escort' | 'cruiser'",
    "doc": ""
   },
   "BrainState": {
@@ -17833,7 +18517,11 @@
    "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks."
   },
   "SkyTime": {
-   "is": "'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'dusk' | 'night' | 'midnight'",
+   "is": "'dusk' | 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'night' | 'midnight'",
+   "doc": ""
+  },
+  "SpaceName": {
+   "is": "'frost' | 'ember' | 'lagoon' | 'orchid' | 'abyss' | 'aurora' | 'forge' | 'dusk'",
    "doc": ""
   },
   "SpriteName": {
@@ -17989,6 +18677,14 @@
   "fbm": {
    "sig": "fbm(x: number, y: number, octaves?: number, seed?: number, gain?: number, lacunarity?: number): number",
    "doc": "Layered noise, about -1..1."
+  },
+  "flame": {
+   "sig": "flame(size: number): Object3D",
+   "doc": ""
+  },
+  "flightControls": {
+   "sig": "flightControls(kind?: 'ship' | 'plane', more?: Record<string, any>): Record<string, any>",
+   "doc": "Everything a fight in the air needs: game({ controls: flightControls('ship') }). Mouse, right stick or thumb point the nose; fire, missile, next weapon, target, drift, roll, boost. flightControls('ship', { order: true }) adds the button for wingmen."
   },
   "forgetTrack": {
    "sig": "forgetTrack(g: Game): void",

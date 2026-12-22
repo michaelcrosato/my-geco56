@@ -1,5 +1,5 @@
 # Vehicles
-> `g.vehicle('kart', { control: true })` with `controls: vehicleControls('kart')` is ready to drive: model, driver, handling, camera, skids, sparks and engine sound. Races and tracks: `./geco docs racing`.
+> `g.vehicle('kart', { control: true })` with `controls: vehicleControls('kart')` is ready to drive: model, driver, handling, camera, skids, sparks and engine sound. Races and tracks: `./geco docs racing`. Guns, dogfights, space battles: `./geco docs flying`.
 
 | kind | drives like | shapes (`style`) |
 |---|---|---|
