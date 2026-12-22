@@ -1,21 +1,289 @@
+// Who plays with what: shares the devices of this machine out among the people at it, and fills in their part of every step.
+import { Vector3 } from 'three'
 import type { Game } from '../game'
-import { wrapAngle } from '../core/math'
-import type { Inputs, Player } from './input'
-/** Reads keyboard, mouse, gamepads and touch, and turns them into input frames. */
+import type { Entity } from '../core/entity'
+import type { Device, Inputs, Player } from './input'
+import { fail, guard } from '../core/errors'
+import { clamp, wrapAngle } from '../core/math'
+import { byThumb, HALF, WALK, type Action, type PadButton } from './actions'
+import { Keyboard } from './keyboard'
+import { PAD, Pads, type Pad } from './gamepad'
+import { Touch } from './touch'
+import { View } from './view'
+import { Point } from './pointer'
+import { Menus, type MenuKey } from './menu'
+import { isTv, REMOTE_MENU, wantRemoteKeys } from './remote'
+import { refresh } from './glyphs'
+import { STYLE } from './style'
+
+export const KINDS: Device[] = ['keyboard', 'gamepad', 'touch', 'remote', 'bot', 'online']
+/** What the devices of one player say on one step. */
+export class Mix {
+  /** 0..1 for each action. */ readonly v = new Float32Array(32)
+  x = 0; y = 0
+  clear() { this.v.fill(0); this.x = this.y = 0; return this }
+  press(action: number, value = 1) { if (value > this.v[action]) this.v[action] = value }
+  /** Several devices may steer at once: the strongest wins. */
+  steer(x: number, y: number) { if (x * x + y * y > this.x * this.x + this.y * this.y) { this.x = x; this.y = y } }
+}
+/** Something one person can play with: a controller, the keyboard or half of it, the touch screen, a TV remote. */
+export interface Controller { /** 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'remote'. */ id: string; kind: Device; /** For the lobby: 'Controller 2', 'Keyboard, arrow keys'. */ name: string; toString(): string }
+/** Everything the engine keeps for one person at this machine. */
+export class Seat {
+  keys: 'keys' | 'left' | 'right' | '' = 'keys'; pads: Pad[] = []; touch = true; mouse = true; kind: Device; claim?: Controller
+  readonly point = new Point(); readonly rect = { x: 0, y: 0, w: 1, h: 1 }
+  /** Looking, aiming, zooming and sliding that has not been used yet. */
+  lookX = 0; lookY = 0; aimX = 0; aimY = 0; aimUntil = 0; zoomLeft = 0; zoomX = 0.5; zoomY = 0.5; readonly spin = { x: 0, y: 0 }; hand: [number, number, number, number] | null = null
+  readonly fling = new Vector3(); flungAt = 0; slideX = 0; slideY = 0; pushX = 0; pushY = 0; ramp = 0; slow = 1
+  /** The cursor of a controller in games made for pointing: its picture, whether this press became a drag, the page's button it pressed and the one it is on. */
+  cursor?: HTMLElement; cursorFar = false; cursorHtml: HTMLElement | null = null; under: HTMLElement | null = null; overThing = false
+  /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
+  constructor(kind: Device) { this.kind = kind }
+}
+const KEY_MENU: Record<string, MenuKey> = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back', PageUp: 'prev', KeyQ: 'prev', PageDown: 'next', KeyE: 'next', Tab: 'next', KeyP: 'start', KeyX: 'alt',
+}
+const PAD_MENU: Record<string, MenuKey> = { a: 'ok', b: 'back', x: 'alt', lb: 'prev', rb: 'next', start: 'start' }
+const WAYS: MenuKey[] = ['up', 'down', 'left', 'right']
+/** Keys of the right half of a keyboard two people share; all the others are on the left. */
+const onRight = (code: string) => WALK.right.includes(code) || HALF.right.slice(0, 5).includes(code) || /^Numpad|Right$/.test(code)
+/** Volume keys and the like: pressing them says nothing about what someone plays with. */
+const NOT_PLAYING = /^(Audio|Media|Browser|Launch|Power|Print|Caps|NumLock|Alt|Control|F\d)/
+/** Keys that let someone into a lobby. The arrows do not: they are for choosing. */
+const LETS_IN = { left: HALF.left, right: ['Enter', 'ShiftRight', 'Numpad0', 'NumpadEnter'] }
+
+/** Reads keyboard, mouse, controllers, touch and remotes, and turns them into input frames. */
 export class Devices {
-  private keys = new Set<string>(); private look = { x: 0, y: 0 }
+  readonly canvas: HTMLElement; readonly tv = isTv(); readonly keys: Keyboard; readonly pads: Pads; readonly touch: Touch; readonly view: View; readonly menus: Menus
+  /** Where the game is on the page. */ box = { left: 0, top: 0, width: 1, height: 1 }
+  /** The actions, in the order of the touch buttons. */ order: Action[] = []
+  /** Forward and back are gas and brake. */ drives = false
+  /** An action uses the direction pad. */ padWays = false
+  private mix = new Mix(); private list = new Map<Player, Seat>(); private bound = new Set<string>()
+  private joiners: ((c: Controller) => void)[] = []; private waiting: { slot: 'key' | 'pad'; done: (b: string | null) => void } | null = null
+  private polled = false; private was = false; private sum = -1; private first: Device; private fresh = true; private lamp: any = null; private boxAge = 99; private trapped = false
+  private held = new Map<Pad, { dir: MenuKey | '' | 'stale'; at: number }>()
   constructor(readonly g: Game, readonly inputs: Inputs) {
-    addEventListener('keydown', (e) => { this.keys.add(e.code) }); addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.keys.clear())
-    addEventListener('mousedown', (e) => this.keys.add('mouse' + e.button)); addEventListener('mouseup', (e) => this.keys.delete('mouse' + e.button)); addEventListener('mousemove', (e) => { if (document.pointerLockElement) { this.look.x += e.movementX; this.look.y += e.movementY } })
+    const style = document.createElement('style'); style.textContent = STYLE; g.root.append(style)
+    this.canvas = (g.render as any)?.canvas ?? g.root
+    const coarse = matchMedia('(pointer: coarse)').matches, phone = navigator.maxTouchPoints > 0 && (coarse || /android|iphone|ipad|mobile/i.test(navigator.userAgent))
+    this.first = this.tv ? 'remote' : phone ? 'touch' : 'keyboard'
+    this.view = new View(this); this.menus = new Menus(this); this.pads = new Pads(this); this.touch = new Touch(this); this.keys = new Keyboard(this)
+    if (this.tv) wantRemoteKeys()
+    const size = () => { this.measure(); this.touch.place() }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250))
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.on.release(); this.touch.release() } this.lamp = null })
+    // Phones and TVs leave the page when the player goes back. While a game is on, one step of history in between opens the pause menu instead.
+    addEventListener('popstate', () => {
+      const had = this.trapped; this.trapped = false; if (!had || g.sceneName === 'title') return
+      if (this.playing()) this.wantPause(); else if (this.menus.open) this.menus.send('back', g.player, this.controller(this.tv ? 'remote' : 'touch')); else return
+      this.trap()
+    })
+  }
+  private trap() { if ((this.first === 'touch' || this.tv) && !Object.keys(this.g.tool).length) try { history.pushState({ geco: 1 }, ''); this.trapped = true } catch { /* not in this frame */ } }
+  private measure() {
+    const r = this.g.root.getBoundingClientRect(); this.box = { left: r.left, top: r.top, width: r.width || innerWidth, height: r.height || innerHeight }; this.boxAge = 0
+  }
+  /** Takes in the list of actions. Called again after the player changes a button. */
+  bind() {
+    const acts = this.inputs.actions; this.order = byThumb(acts); this.drives = acts.some((a) => a.name === 'gas'); this.padWays = acts.some((a) => a.pads.some((b) => PAD[b] >= PAD.up))
+    // Keys the page would otherwise scroll, search or leave with are ours too.
+    this.bound = new Set([...acts.flatMap((a) => [...a.keys, ...a.left, ...a.right, ...(this.tv ? a.remote : [])]), ...WALK.left, ...WALK.right, 'Space', 'Tab', 'Slash', 'Quote', 'Backspace', 'mouse1', 'mouse3', 'mouse4', 'ok', 'back'])
+    this.keys.bind(); this.measure(); this.touch.build(); this.relabel()
+  }
+
+  // ---- who has what ----
+  seat(p: Player): Seat { let s = this.list.get(p); if (!s) this.list.set(p, s = new Seat(this.first)); return s }
+  kind(p?: Player): Device { return p ? this.seat(p).kind : this.first }
+  /** Has the keyboard and mouse. */ mousePlayer?: Player
+  /** Has the touch screen. */ touchPlayer?: Player
+  private people() { return this.g.players.filter((p) => p.local && !p.bot) }
+  /** Shares the devices out again when somebody or something came or went. */
+  private deal() {
+    let sum = this.pads.version * 64 + this.g.players.length; for (const p of this.g.players) sum = (sum * 4 + (p.local ? 1 : 0) + (p.bot ? 2 : 0)) % 1e9
+    if (sum === this.sum) return
+    this.sum = sum
+    for (const [p, s] of [...this.list]) if (!this.g.players.includes(p)) { s.cursor?.remove(); this.list.delete(p) }
+    const people = this.people(), pads = this.pads.connected
+    if (people.length > 1) this.divide(people, pads)
+    else { const p = this.mousePlayer = this.touchPlayer = people[0]; if (p) { const s = this.seat(p); s.keys = 'keys'; s.pads = pads; s.touch = s.mouse = true } }
+    this.relabel()
+  }
+  /** Several people: what they claimed in the lobby first, then controllers, then the halves of the keyboard. */
+  private divide(people: Player[], pads: Pad[]) {
+    const seats = people.map((p) => this.seat(p))
+    for (const s of seats) {
+      const c = s.claim?.id; s.keys = c === 'keys:left' ? 'left' : c === 'keys:right' ? 'right' : c === 'keys' ? 'keys' : ''
+      s.touch = c === 'touch'; s.mouse = false; s.pads = pads.filter((x) => c === `pad:${x.index}`)
+    }
+    let rest = seats.filter((s) => !s.claim); const spare = pads.filter((x) => !seats.some((s) => s.pads.includes(x)))
+    if (this.first === 'touch' && !seats.some((s) => s.touch) && rest.length) rest.shift()!.touch = true
+    // Whoever is left without a controller shares the keyboard, the first of them on W A S D.
+    const halves = (['left', 'right'] as const).filter((h) => !seats.some((s) => s.keys === h || s.keys === 'keys')), typing = rest.slice(0, Math.min(halves.length, Math.max(0, rest.length - spare.length)))
+    typing.forEach((s, i) => { s.keys = halves[i] }); rest = rest.filter((s) => !typing.includes(s)); rest.forEach((s, i) => { if (spare[i]) s.pads = [spare[i]] })
+    // Alone at the keyboard, someone has all of it.
+    const keyed = seats.filter((s) => s.keys); if (keyed.length < 2) (keyed[0] ?? seats[0]).keys = 'keys'
+    const mouse = seats.findIndex((s) => s.keys === 'keys' || s.keys === 'left'), touch = seats.findIndex((s) => s.touch)
+    this.mousePlayer = people[Math.max(0, mouse)]; this.seat(this.mousePlayer).mouse = true; this.touchPlayer = people[Math.max(0, touch)]
+    seats.forEach((s, i) => { this.heard(people[i], s.claim?.kind ?? (s.pads.length && !s.keys ? 'gamepad' : s.kind === 'gamepad' && !s.pads.length ? 'keyboard' : s.kind)) })
+  }
+  /** Someone used a device: prompts and touch buttons follow. */
+  heard(p: Player | undefined, kind: Device) {
+    if (!p) return
+    const s = this.seat(p); if (s.kind === kind) return
+    s.kind = kind; if (!this.inputs.source && !p.bot) p.device = kind
+    this.relabel(); this.g.emit('device', p)
+  }
+  relabel() { if (this.g.player) refresh(this) }
+  /** Keys in the hand of someone who has not used the mouse for a while: show them the key, not the mouse button. */
+  get mouseIdle() { return this.keys.started && performance.now() - this.keys.movedAt > 60000 }
+  /** The controller a player used last. */
+  padOf(p: Player): Pad | undefined { let best: Pad | undefined; for (const x of this.seat(p).pads) if (!best || x.usedAt > best.usedAt) best = x; return best ?? (this.people().length <= 1 ? this.pads.connected[0] : undefined) }
+  private ownerOf(pad: Pad) { return this.people().find((p) => this.seat(p).pads.includes(pad)) }
+  /** Is no action on this controller button? */
+  freePad(b: PadButton) { return !this.inputs.actions.some((a) => a.pads.includes(b)) }
+  controller(id: string): Controller {
+    const n = +id.slice(4), name = id === 'keys' ? 'Keyboard' : id === 'keys:left' ? 'Keyboard, W A S D' : id === 'keys:right' ? 'Keyboard, arrow keys' : id === 'touch' ? 'Touch' : id === 'remote' ? 'TV remote' : `Controller ${n + 1}`
+    return { id, name, kind: id.startsWith('keys') ? 'keyboard' : id.startsWith('pad') ? 'gamepad' : id as Device, toString: () => name }
+  }
+  /** Gives a device to a player: the one named, or the first person without one of their own, or a computer player's place, or a new one. */
+  join(c: Controller, p?: Player): Player | undefined {
+    const g = this.g, taken = this.people().find((x) => this.seat(x).claim?.id === c.id); if (taken && (!p || p === taken)) return taken
+    if (taken) this.seat(taken).claim = undefined
+    p ??= this.people().find((x) => !this.seat(x).claim) ?? g.players.find((x) => x.local && x.bot)
+    if (!p) { if (g.players.length >= this.inputs.most) return; this.inputs.setPlayers(g.players.length + 1); p = g.players[g.players.length - 1] }
+    p.bot = false; p.think = undefined; p.device = c.kind; this.seat(p).claim = c; this.sum = -1; this.deal(); this.heard(p, c.kind); return p
+  }
+  leave(p: Player) {
+    const n = this.g.players.length; this.seat(p).claim = undefined; this.sum = -1
+    if (this.inputs.fills && this.people().length > this.inputs.least) { p.bot = true; p.device = 'bot' } else if (p.index === n - 1 && n > this.inputs.least) this.inputs.setPlayers(n - 1)
+    this.deal()
+  }
+  joining(fn: (c: Controller) => void) { this.joiners.push(fn); return () => { const i = this.joiners.indexOf(fn); if (i >= 0) this.joiners.splice(i, 1) } }
+  private offer(id: string) {
+    if (!this.joiners.length || this.people().some((p) => this.seat(p).claim?.id === id)) return false
+    const c = this.controller(id); for (const f of [...this.joiners]) guard('g.inputs.joining()', () => f(c)); return true
+  }
+
+  // ---- is it being played? ----
+  /** True while the game itself gets this player's input: not in a menu, on the title or paused. */
+  playing(p?: Player) {
+    const g = this.g; if (g.paused || (g as any).demo || !g.sceneName || this.waiting || this.menus.holds(p)) return false
+    return g.sceneName !== 'title' || !!g.config.scenes?.title
+  }
+  wantPause() { if (this.playing() && !this.g.over) guard('g.pause()', () => (this.g as any).pause?.()) }
+  /** Should the browser hold the mouse, because moving it looks around? */
+  wantsMouse() { const p = this.mousePlayer; return !!p && !this.tv && !this.inputs.usesPointer && !this.g.over && this.playing(p) && this.view.turns(p) && this.seat(p).kind === 'keyboard' }
+  /** When play begins or goes on: forget what was pressed in the menu, and hold the mouse again. */
+  private watch() {
+    const now = this.playing(); if (now === this.was) return
+    this.was = now; if (!now) return
+    this.settle(); this.fresh = true; if (!this.trapped) this.trap()
+  }
+  /** Menus and lobbies end with their scene. */
+  clear() { this.menus.clear(); this.joiners.length = 0; this.touch.reset() }
+  settle() { this.keys.on.settle(); this.pads.settle(); this.touch.on.settle(); for (const s of this.list.values()) s.point.clear() }
+
+  // ---- what devices report ----
+  /** A key, mouse button or remote button changed. 'taken' means nothing else on the page should see it, true that the game uses it. */
+  key(code: string, down: boolean, repeat: boolean, kind: Device, shift: boolean): 'taken' | boolean {
+    const mouse = code.startsWith('mouse') || code.startsWith('wheel'), remote = kind === 'remote'
+    if (!repeat) this.keys.on.set(code, down)
+    if (!down) return this.playing() && this.bound.has(code)
+    if (this.waiting) { if (!repeat && (this.waiting.slot === 'key' || code === 'Escape')) this.caught(code === 'Escape' || code === 'back' ? null : code); return 'taken' }
+    const people = this.people(), half = onRight(code) ? 'right' : 'left', p = (people.length > 1 && !mouse && people.find((x) => this.seat(x).keys === half)) || this.mousePlayer || people[0]
+    if (!repeat && !mouse && (remote ? code === 'ok' : LETS_IN[half].includes(code)) && !people.some((x) => this.seat(x).claim?.id === 'keys') && this.offer(remote ? 'remote' : `keys:${half}`)) return 'taken'
+    if (!repeat && !mouse && (remote || !NOT_PLAYING.test(code))) this.heard(p, kind)
+    if (this.menus.holds(p)) {
+      const say = remote ? REMOTE_MENU[code] : code === 'Tab' && shift ? 'prev' : KEY_MENU[code]; if (mouse || !say) return false
+      if (!repeat || WAYS.includes(say)) this.menus.send(say, p, this.controller(remote ? 'remote' : `keys:${half}`))
+      return 'taken'
+    }
+    if (!this.playing(p)) { if (!remote || code !== 'back' || repeat) return false; this.menus.fake('back'); return 'taken' }
+    if (!repeat && (code === 'Escape' || code === 'back' || (code === 'KeyP' && !this.bound.has(code)))) { this.wantPause(); return 'taken' }
+    if (remote && this.inputs.usesPointer) {
+      const s = this.seat(p), closer = code === 'chup' ? 1 : code === 'chdown' ? -1 : 0
+      if (code === 'ok' && !repeat && !this.inputs.stepping) this.view.cursorPress(p, true); if (closer) this.view.zoom(p, closer, s.rect.x + s.point.x * s.rect.w, s.rect.y + s.point.y * s.rect.h)
+    }
+    return this.bound.has(code)
+  }
+  keyUp(code: string) { if (code === 'ok' && this.inputs.usesPointer && this.g.player) this.view.cursorPress(this.g.player, false) }
+  /** A controller button changed. */
+  pad(pad: Pad, name: PadButton | 'start', down: boolean) {
+    if (down) pad.usedAt = performance.now()
+    if (this.waiting) { if (down && (this.waiting.slot === 'pad' || name === 'start')) this.caught(name === 'start' ? null : name); return }
+    this.deal(); const p = this.ownerOf(pad), dir = PAD[name] >= PAD.up
+    if (down && !dir && !(p && this.seat(p).claim) && this.offer(`pad:${pad.index}`)) return
+    // On Nintendo controllers the button marked A is on the right, and that is the one people choose with.
+    const nav = PAD_MENU[pad.family === 'nintendo' && (name === 'a' || name === 'b') ? (name === 'a' ? 'b' : 'a') : name]
+    if (!p) { if (down && nav && this.menus.open) this.menus.send(nav, p, this.controller(`pad:${pad.index}`)); return }
+    if (down) this.heard(p, 'gamepad')
+    if (!this.playing(p)) { if (down && nav) this.menus.send(nav, p, this.controller(`pad:${pad.index}`)); return }
+    if (name === 'start') { if (down) this.wantPause() }
+    else if (this.inputs.usesPointer) { if (name === 'a' && !(down && this.inputs.stepping)) this.view.cursorPress(p, down); else if (name === 'b' && down && this.freePad('b')) this.seat(p).point.alt() }
+  }
+  padMoved(pad: Pad) { pad.usedAt = performance.now(); const p = this.ownerOf(pad); if (p) this.heard(p, 'gamepad') }
+  padCame(_pad: Pad) { this.g.emit('controller', true) }
+  padGone(pad: Pad) { const p = this.people().find((x) => this.seat(x).pads.includes(pad)); this.g.emit('controller', false, p); if (p && this.seat(p).kind === 'gamepad') this.wantPause() }
+  /** Moves through menus with a stick or direction pad: once at a push, then again and again while it is held. */
+  private padMenus(now: number) {
+    for (const pad of this.pads.connected) {
+      const p = this.ownerOf(pad); let h = this.held.get(pad); if (!h) this.held.set(pad, h = { dir: '', at: 0 })
+      // A stick still pushed from the game does not move the menu that just opened.
+      if (p ? this.playing(p) : !this.menus.open) { h.dir = 'stale'; continue }
+      const v = pad.v, x = v[PAD.right] - v[PAD.left] || pad.left.x, y = v[PAD.up] - v[PAD.down] || pad.left.y, push = Math.max(Math.abs(x), Math.abs(y))
+      const dir = push < (h.dir ? 0.35 : 0.55) ? '' : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : 'down'
+      if (h.dir === 'stale' && dir) continue
+      if (dir !== h.dir) { h.dir = dir; h.at = now + 380 } else if (!dir || now < h.at) continue; else h.at = now + 110
+      if (dir) this.menus.send(dir, p, this.controller(`pad:${pad.index}`))
+    }
+  }
+
+  // ---- changing buttons ----
+  /** Waits for the next key or button. Null when it was cancelled. */
+  listen(slot: 'key' | 'pad'): Promise<string | null> {
+    if (slot !== 'key' && slot !== 'pad') fail(`g.inputs.rebind(…, '${slot}'): there is no such slot.`, "Use 'key' or 'pad'.")
+    this.waiting?.done(null); return new Promise((done) => { this.waiting = { slot, done } })
+  }
+  private caught(b: string | null) { const w = this.waiting; this.waiting = null; this.settle(); w?.done(b) }
+
+  // ---- every step ----
+  /** @internal once per step, before anyone's frame is filled */
+  begin() {
+    this.deal(); if (!this.polled) { this.polled = true; this.pads.poll() }
+    this.watch(); this.keys.on.step(); this.touch.on.step(); this.view.flush()
   }
   /** @internal fills one player's frame for this step */
   sample(p: Player, v: DataView) {
-    let bits = 0; const k = this.keys, cam = p.camera
-    this.inputs.actions.forEach((a, i) => { if (a.keys.some((x) => k.has(x))) bits |= 1 << i })
-    v.setUint32(0, bits >>> 0, true)
-    if (this.inputs.usesMove) { const x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), y = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), l = Math.hypot(x, y) || 1; v.setInt8(8, Math.round(x / l * 127)); v.setInt8(9, Math.round(y / l * 127)) }
-    v.setUint16(10, Math.round((wrapAngle(cam.yaw) / Math.PI * 0.5 + 0.5) * 65535), true); v.setInt16(12, Math.round(cam.pitch * 10000), true)
+    const s = this.seat(p), m = this.mix.clear(), acts = this.inputs.actions, cam = p.camera
+    if (this.playing(p)) { if (s.keys) this.keys.read(m, s.keys, s.kind); for (const pad of s.pads) this.pads.step(m, pad); if (s.touch) this.touch.read(m) }
+    let bits = 0, n = 0
+    for (let i = 0; i < acts.length; i++) { const x = m.v[i], a = acts[i]; if (x > (a.analog ? 0.08 : 0.5)) bits |= 1 << i; if (a.analog && n < 4) v.setUint8(4 + n++, Math.round(clamp(x) * 255)) }
+    v.setUint32(0, bits >>> 0, true); v.setInt8(8, Math.round(clamp(m.x, -1, 1) * 127)); v.setInt8(9, Math.round(clamp(m.y, -1, 1) * 127))
+    v.setUint16(10, Math.round((wrapAngle(cam.yaw) / Math.PI * 0.5 + 0.5) * 65535), true); v.setInt16(12, Math.round(clamp(cam.pitch, -3.2, 3.2) * 10000), true)
+    v.setUint8(14, KINDS.indexOf(s.kind) + 1 << 5); this.view.sample(p, s, v)
   }
-  /** @internal */ frame(_dt: number) { const s = 0.0022; if (this.look.x || this.look.y) { this.g.player.camera.turn(this.look.x * s, this.look.y * s); this.look.x = this.look.y = 0 } }
-  rumble(_p: Player, _strength: number, _seconds: number) {}
+  /** @internal once per drawn frame */
+  frame(dt: number) {
+    const now = performance.now(); if (++this.boxAge > 90) this.measure()
+    this.deal(); if (!this.polled) this.pads.poll(); this.polled = false
+    this.watch(); this.padMenus(now); this.view.frame(dt); this.touch.frame(); this.keys.frame(dt)
+    if (this.fresh && this.was) { this.fresh = false; if (this.wantsMouse() && (navigator as any).userActivation?.isActive) this.keys.lock() }
+    this.stayAwake()
+  }
+  rectOf(p: Player): [number, number, number, number] { const r = this.g.render.rects(); return r[Math.min(p.view, r.length - 1)] }
+  /** Screens go dark when nobody touches the computer; playing with a controller does not count as touching it. */
+  private stayAwake() {
+    const p = this.g.player, on = this.was && !!p && (this.kind(p) === 'gamepad' || this.kind(p) === 'remote'); if (on === !!this.lamp || Object.keys(this.g.tool).length) return
+    if (!on) { this.lamp?.release?.(); this.lamp = null; return }
+    this.lamp = {}; (navigator as any).wakeLock?.request('screen').then((l: any) => { this.lamp = l }).catch(() => { /* not allowed: nothing lost */ })
+  }
+  /** Shakes the controller or the phone of a player at this machine. */
+  rumble(p: Player, strength: number, seconds: number) {
+    if (!p.local || p.bot || !this.inputs.settings.rumble || strength <= 0) return
+    const kind = this.kind(p), pad = this.padOf(p)
+    if (kind === 'gamepad' && pad) this.pads.rumble(pad, clamp(strength), seconds)
+    // Phones cannot shake softly, only briefly.
+    else if (kind === 'touch') try { navigator.vibrate?.(Math.round(clamp(seconds * 1000 * (0.35 + strength * 0.65), 8, 400))) } catch { /* not allowed yet */ }
+  }
 }

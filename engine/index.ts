@@ -20,7 +20,7 @@ export type { LookName, LightOptions } from './render/renderer'
 export type { CameraMode, CameraOptions } from './render/camera'
 export { CameraRig } from './render/camera'
 export { Player, Input } from './input/input'
-export type { ControlsOptions, PlayersOptions, ActionOptions } from './input/input'
+export type { ControlsOptions, PlayersOptions, ActionOptions, InputSetOptions, MenuKey, Controller, HelpRow, TouchButtonOptions } from './input/input'
 // Each module's own exports: classes, option types and helpers a game may need.
 export * from './world/sky'
 export * from './world/world'

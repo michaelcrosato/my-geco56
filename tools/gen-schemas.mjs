@@ -48,13 +48,14 @@ function collect(type, name) {
     api.options[name].props[p.name] = { type: ck.typeToString(t, d, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope).replace(/ \| undefined/g, '').replace(/import\("[^"]+"\)\./g, ''), optional: !!o.o, doc: text }
   }
 }
-const seenM = new Set()
+const seenM = new Set(), owner = new Map(), twice = []
 for (const sf of program.getSourceFiles()) {
   if (!files.includes(path.resolve(sf.fileName))) continue
   const visit = (n) => {
+    if (ts.isInterfaceDeclaration(n) && isWanted(n.name.text) && n.parent === sf) { const at = path.relative(ROOT, sf.fileName), was = owner.get(n.name.text); if (was && was !== at) twice.push(`${n.name.text} is declared in ${was} and in ${at}`); owner.set(n.name.text, at) }
     if (ts.isInterfaceDeclaration(n) && isWanted(n.name.text)) { const sym = ck.getSymbolAtLocation(n.name); collect(ck.getDeclaredTypeOfSymbol(sym), n.name.text) }
     if (ts.isModuleDeclaration(n) && n.body) ts.forEachChild(n.body, visit)
-    if ((ts.isInterfaceDeclaration(n) || ts.isClassDeclaration(n)) && n.name && ['Game', 'Entity', 'Character', 'Creature', 'Vehicle', 'Player', 'Input', 'CameraRig', 'Hud', 'Prop'].includes(n.name.text)) {
+    if ((ts.isInterfaceDeclaration(n) || ts.isClassDeclaration(n)) && n.name && ['Game', 'Entity', 'Character', 'Creature', 'Vehicle', 'Player', 'Input', 'Inputs', 'CameraRig', 'Hud', 'Prop'].includes(n.name.text)) {
       for (const m of n.members) {
         if (!m.name || ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Private) continue
         const nm = m.name.getText(sf); if (nm.startsWith('_') || nm.startsWith('#')) continue
@@ -67,6 +68,7 @@ for (const sf of program.getSourceFiles()) {
   }
   ts.forEachChild(sf, visit)
 }
+if (twice.length) { console.error(`Two parts of the engine use the same option name, so one would be checked with the other's rules:\n  ${twice.join('\n  ')}\n  Fix: rename one of each pair.`); process.exit(1) }
 const sorted = Object.fromEntries(Object.entries(schemas).sort(([a], [b]) => a < b ? -1 : 1))
 const text = `// Written by tools/gen-schemas.mjs from the option interfaces. Do not edit: run npm run gen.\nexport const SCHEMAS: Record<string, any> = ${JSON.stringify(sorted)}\n`
 const out = path.join(ROOT, 'engine/generated/schemas.ts'), apiOut = path.join(ROOT, 'engine/generated/api.json'), apiText = JSON.stringify({ options: Object.fromEntries(Object.entries(api.options).sort(([a], [b]) => a < b ? -1 : 1)), methods: api.methods.sort((a, b) => a.on === b.on ? (a.name < b.name ? -1 : 1) : a.on < b.on ? -1 : 1) }, null, 1)

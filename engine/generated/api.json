@@ -4,14 +4,14 @@
    "doc": "",
    "props": {
     "pad": {
-     "type": "PadButton",
+     "type": "PadButton | PadButton[]",
      "optional": true,
-     "doc": "Controller button."
+     "doc": "Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list."
     },
     "key": {
      "type": "string | string[]",
      "optional": true,
-     "doc": "Keyboard key or mouse button by its code: 'Space', 'KeyE', 'mouse0' (left), 'mouse2' (right), or a list."
+     "doc": "Key or mouse button: 'E', 'Space', 'ShiftLeft', 'ArrowUp', 'mouse0' (left), 'mouse2' (right), 'mouse1' (middle), 'wheelup', 'wheeldown'. One, or a list."
     },
     "label": {
      "type": "string",
@@ -24,14 +24,24 @@
      "doc": "Icon for the touch button."
     },
     "touch": {
-     "type": "false | \"big\" | \"small\"",
+     "type": "false | \"big\" | \"small\" | \"stick\"",
      "optional": true,
-     "doc": "'big' for the main thumb button, false for no touch button."
+     "doc": "On touch: 'big' for a main thumb button, 'small' for the others, 'stick' to do it with the move stick (drive, sprint), false for no button."
     },
     "analog": {
      "type": "boolean",
      "optional": true,
-     "doc": "Can be pressed part way, as triggers can."
+     "doc": "Can be pressed part way, as triggers can: read it with input.value(). Up to 4 actions."
+    },
+    "aim": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "On touch, dragging off the button aims. Default true for fire, shoot, throw, cast and aim."
+    },
+    "toggle": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "On touch, a tap switches it on and the next tap off, and so does clicking a stick. For things held a long time. Default true for aim and crouch."
     }
    }
   },
@@ -356,17 +366,17 @@
     "move": {
      "type": "boolean",
      "optional": true,
-     "doc": "Set false if the game has no moving about."
+     "doc": "Set false if the game has no moving about: no stick on touch, and W A S D are free."
     },
     "look": {
      "type": "boolean",
      "optional": true,
-     "doc": "Set false if the player does not turn the view."
+     "doc": "Set false if the player neither turns the view nor aims."
     },
     "pointer": {
      "type": "boolean",
      "optional": true,
-     "doc": "Point, tap, drag and pinch at things instead of steering: strategy, puzzles, menus."
+     "doc": "Point, tap, drag and pinch at things instead of steering: strategy, puzzles, board games."
     }
    }
   },
@@ -817,6 +827,71 @@
      "type": "boolean",
      "optional": true,
      "doc": "Hurt it even while it is protected or on the same team."
+    }
+   }
+  },
+  "InputMenuOptions": {
+   "doc": "",
+   "props": {
+    "inside": {
+     "type": "HTMLElement",
+     "optional": true,
+     "doc": "Arrows, sticks and remotes choose among the buttons in this element, and OK presses the one that is lit."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only this player is in the menu; the others play on."
+    }
+   }
+  },
+  "InputSetOptions": {
+   "doc": "",
+   "props": {
+    "move": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "The stick: x to the right, y forward, each -1..1."
+    },
+    "dir": {
+     "type": "{ x: number; z: number; } | null",
+     "optional": true,
+     "doc": "Direction to walk in the world, whatever the camera does. null stands still."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where to look, in radians. 0 looks along +Z."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Up or down, in radians: + looks down."
+    },
+    "hold": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Actions held down until you set hold again: ['sprint', 'fire']."
+    },
+    "press": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Actions pressed for one step: ['jump']."
+    },
+    "point": {
+     "type": "Place",
+     "optional": true,
+     "doc": "What the pointer is on: an entity or a place."
+    },
+    "tap": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Taps there: pressed on this step, let go on the next."
+    },
+    "down": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Holds the pointer down, for dragging."
     }
    }
   },
@@ -2000,6 +2075,41 @@
     }
    }
   },
+  "TouchButtonOptions": {
+   "doc": "How the touch button of an action looks just now.",
+   "props": {
+    "show": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False hides it, for something that cannot be done here."
+    },
+    "ready": {
+     "type": "number",
+     "optional": true,
+     "doc": "0..1: how far it has recovered. Below 1 it is dimmed under a clock."
+    },
+    "count": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "A small number on it: shots, potions. '' takes it away."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Another picture for now. undefined goes back to its own."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Another word for now: 'Open', 'Talk'. undefined goes back to its own."
+    },
+    "glow": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Lights up its rim: use me now."
+    }
+   }
+  },
   "TurretOptions": {
    "doc": "",
    "props": {
@@ -2283,6 +2393,13 @@
    "name": "look",
    "sig": "look(from: Place, at: Place, fov?)",
    "doc": "Stands somewhere and looks at something. It stays there until you follow or look again.",
+   "file": "engine/render/camera.ts"
+  },
+  {
+   "on": "CameraRig",
+   "name": "pan",
+   "sig": "pan(dx: number, dz: number)",
+   "doc": "Slides a view that looks at a place (not at an entity) across the ground, in metres. The input system does this when pan is on.",
    "file": "engine/render/camera.ts"
   },
   {
@@ -2882,6 +2999,13 @@
   },
   {
    "on": "Game",
+   "name": "glyph",
+   "sig": "glyph(action: string, player?: Player): string",
+   "doc": "A small picture of the key, button or gesture for an action, as HTML, for the device in the player's hands: `${g.glyph('jump')} to jump`. It changes by itself when they pick up another device. Also: 'move', 'look', 'pause', 'ok', 'back', 'tap', 'zoom'.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Game",
    "name": "go",
    "sig": "go(name: string, params?: any, fade?)",
    "doc": "Changes to another scene, with a short fade. Pass values the scene can read as its second argument.",
@@ -2905,7 +3029,7 @@
    "on": "Game",
    "name": "inputs",
    "sig": "inputs: Inputs",
-   "doc": "The input system: actions, devices, recording.",
+   "doc": "The input system: actions, devices, menus, settings, help.",
    "file": "engine/input/input.ts"
   },
   {
@@ -3253,16 +3377,23 @@
   },
   {
    "on": "Input",
+   "name": "look",
+   "sig": "look",
+   "doc": "How far the view turned on this step, in radians: x right, y down. For cameras of your own; the engine's cameras turn by themselves.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
    "name": "move",
-   "sig": "move",
-   "doc": "The move stick: x to the right, y forward, each -1..1.",
+   "sig": "move: { x: number; y: number }",
+   "doc": "The move stick: x to the right, y forward, each -1..1. In a pointer game, reading it says that your code steps through things with it: stick, arrows and remote then move no cursor.",
    "file": "engine/input/input.ts"
   },
   {
    "on": "Input",
    "name": "pointer",
    "sig": "pointer",
-   "doc": "Mouse, finger or remote pointer. x and y are 0..1 across the screen, ground is where it meets the world.",
+   "doc": "Mouse, finger, or a controller's cursor. x and y are 0..1 across the screen, ground is where it meets the world, over is the entity there. tap is true on the step of a click or short touch, alt on a right click or long touch; dragX and dragY are this step's drag as part of the screen, zoom is in wheel steps (+ is closer), turn is two fingers turning, in radians. In third and first person it is the centre of the screen. Seen from above it is where the player aims, and active says whether they do. Set taken to true while your game uses a drag itself, so that the camera stays still.",
    "file": "engine/input/input.ts"
   },
   {
@@ -3289,8 +3420,8 @@
   {
    "on": "Input",
    "name": "set",
-   "sig": "set(o: { move?: [number, number]; dir?: { x: number; z: number } | null; yaw?: number; pitch?: number; hold?: string[]; press?: string[] })",
-   "doc": "Plays the part of the player: for bots and tests. Values stay until you set them again; press lasts one step.",
+   "sig": "set(o: InputSetOptions)",
+   "doc": "Plays the part of the player: for bots and tests. Values stay until you set them again; press and tap last one step.",
    "file": "engine/input/input.ts"
   },
   {
@@ -3305,6 +3436,139 @@
    "name": "yaw",
    "sig": "yaw",
    "doc": "Where this player's camera looks, in radians.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "aimed",
+   "sig": "aimed: boolean",
+   "doc": "The game has something to aim: fire, shoot, throw …",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "apply",
+   "sig": "apply(p: Player, bytes: Uint8Array)",
+   "doc": "Plays a player's bytes for this step.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "bindings",
+   "sig": "bindings()",
+   "doc": "Every action and what it is on now, for a screen to change it: [{ action, label, key, pad }]. key and pad are HTML.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "button",
+   "sig": "button(action: string, o: TouchButtonOptions)",
+   "doc": "Changes how the touch button of an action looks: g.inputs.button('interact', { show: near, label: 'Open' }), g.inputs.button('skill1', { ready: 0.4, count: 3 }).",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "help",
+   "sig": "help(player?: Player): HelpRow[]",
+   "doc": "Every control of the game for the device in use, for a How to play screen: [{ action, label, glyph, how }]. glyph is HTML.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "join",
+   "sig": "join(device: Controller, player?: Player): Player | undefined",
+   "doc": "Gives a device to a player: the one you name, or the first without one of their own, or a new one. Undefined when everyone has a place already.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "joining",
+   "sig": "joining(fn: (device: Controller) => void)",
+   "doc": "For a lobby: calls fn when someone presses a button on a device nobody has claimed, with { id, kind, name }. Give them a place with join(device). Returns a function that stops it.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "least",
+   "sig": "least",
+   "doc": "Fewest and most players, and whether computer players fill the empty places.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "leave",
+   "sig": "leave(player: Player)",
+   "doc": "Takes a player's device back, so that someone else can have it.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "menu",
+   "sig": "menu(fn: MenuFn | null, o?: InputMenuOptions): () => void",
+   "doc": "Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys, controllers and remotes, with the player and the device. Mouse and touch use the page as usual. With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "options",
+   "sig": "options(player?: Player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number }[]",
+   "doc": "The settings worth showing for the device in use: sliders have min, max and step. Read and write g.inputs.settings[id].",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "rebind",
+   "sig": "rebind(action: string, slot?: 'key' | 'pad'): Promise<boolean>",
+   "doc": "Waits for the next key ('key', mouse buttons too) or controller button ('pad') and gives it to an action. An action that had it gets the old one in return. Resolves to false when cancelled with Escape or Start.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "resetBindings",
+   "sig": "resetBindings()",
+   "doc": "Puts every key and button back as the game made them.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "sample",
+   "sig": "sample(p: Player, into?: Uint8Array): Uint8Array",
+   "doc": "What a player at this machine does on this step, as bytes.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "setPlayers",
+   "sig": "setPlayers(n: number)",
+   "doc": "Changes who plays. Usually the lobby does this.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "settings",
+   "sig": "settings",
+   "doc": "Read and write these on a settings screen. They take effect at once and are saved.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "source",
+   "sig": "source: (local: Uint8Array[]) => Uint8Array[]",
+   "doc": "Set by the online module: gives the bytes for each player for this step.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "stepping",
+   "sig": "stepping",
+   "doc": "A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers and remotes get a cursor.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Inputs",
+   "name": "touchRects",
+   "sig": "touchRects()",
+   "doc": "Where the touch controls are, in page pixels, so that nothing important is drawn under them: [{ x, y, w, h }]. Empty while there are none. g.on('controls', fn) tells when they change.",
    "file": "engine/input/input.ts"
   },
   {
@@ -3326,6 +3590,13 @@
    "name": "data",
    "sig": "data: Record<string, any>",
    "doc": "Your own values. Kept from scene to scene.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Player",
+   "name": "device",
+   "sig": "device: Device",
+   "doc": "What they play with just now.",
    "file": "engine/input/input.ts"
   },
   {
