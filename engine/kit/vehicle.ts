@@ -1,7 +1,7 @@
 // Arcade vehicles. The handling is ours: rays find the ground, the numbers in VEHICLES say how it drives, and a slippery
 // rounded box lets the physics engine sort out walls, traffic and crates, so glancing blows glance and weight counts.
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Box3, Group, Object3D, Quaternion, Vector3 } from 'three'
+import { Box3, Group, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions } from '../core/entity'
 import { check, closest, fail, guard, pickNamed } from '../core/errors'
@@ -217,14 +217,16 @@ export class Vehicle extends Entity {
     this.power = o.power ?? 1; this.auto = o.auto ?? 'touch'; this.steerBy = o.steerBy ?? 'look'; this.invert = !!o.invert; this._fx = o.effects !== false
     this.setModel(model)
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
-    const list = vehiclesOf(g); list.push(this); this.on('remove', () => { const i = list.indexOf(this); if (i >= 0) list.splice(i, 1) })
+    const list = vehiclesOf(g); list.push(this); this.on('remove', () => { const i = list.indexOf(this); if (i >= 0) list.splice(i, 1); this._free() })
     this.on('impact', (i: any) => { this.hit = i.other }); if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
     if (kind !== 'plane' && kind !== 'heli' && kind !== 'ship') this.track = trackOf(g)
     if (kind === 'plane' && this.pos.y > g.groundAt(this.pos.x, this.pos.z) + 8) { this.grounded = false; axes(this.quat); this.vel.copy(F).multiplyScalar(this.tune.speed * 0.6) }
     if (kind === 'ship' || kind === 'heli') this.grounded = false
   }
+  /** @internal gives back what only this vehicle used on the graphics card */ _free() { const m = this.rig.mesh; if (m && this.rig.paint) { m.skeleton.dispose(); (m.material as Material).dispose() } }
   /** Swaps the model, keeping everything else. */
   setModel(model: Object3D) {
+    if (this.rig) this._free()
     this._ob.clear(); this._ob.add(model)
     const rig = this.rig = model.userData.rig ?? rigOf(model, this.kind), s = rig.size; this.look = model.userData.look ?? {}
     this._chassis = rig.chassis; const paint = rig.paint, size = Math.max(s.x, s.z) / 2
@@ -666,7 +668,8 @@ export const vehiclePlugin: Plugin = {
       return v
     }
   },
-  sceneStart(g) { vehiclesOf(g).length = 0; (g as any)._wheelFx = new WheelFx(g) },
+  sceneStart(g) { (g as any)._wheelFx = new WheelFx(g) },
+  sceneEnd(g) { for (const v of vehiclesOf(g)) v._free(); vehiclesOf(g).length = 0; (g as any)._wheelFx.dispose() },
   tick(g, dt) {
     // Slipstream: sit close behind someone for a second and it flings you past.
     const list = vehiclesOf(g)

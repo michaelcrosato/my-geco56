@@ -118,7 +118,7 @@ export class Race {
     // Cameras and screens for the people here.
     const local = this.racers.filter((r) => r.player?.local), n = Math.max(1, Math.min(4, local.length)); if (n > 1 || g.render.rigs.length > 1) g.render.split(n); local.forEach((r, i) => { r.player!.view = i; r.vehicle.view() }); if (o.hud !== false && !demo) for (const r of local) this.huds.push(new RaceHud(this, r.player!, r))
     if (!local.length) this.watch(); if (o.ghost) this.ghost = new Ghost(this, o.ghost); T.signal(0); if (o.countdown === false || demo) { this.time = 0; this.start() } else this.state = 'count'
-    g.onEnd(() => { this.root.clear() })
+    g.onEnd(() => this.items._free())
   }
 
   // ---- questions ----

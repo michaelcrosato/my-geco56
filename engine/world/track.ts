@@ -5,7 +5,7 @@ import type { Game } from '../game'
 import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, lerp, Rng, smooth, toVec, yawOf, type Place } from '../core/math'
 import { skyline, towers, toys, type Site } from './track/scenery'
-import { beamMaterial, Furniture, padMaterial, strip, type Spot } from './track/furniture'
+import { beamMaterial, Furniture, scrap, padMaterial, strip, type Spot } from './track/furniture'
 import { inventPoints, lineBend, makeLine, racingLine, type GenerateOptions, type Line } from './track/line'
 import { roadMaterial } from './track/road'
 import { STYLES, type Barrier, type StyleDef, type TrackStyle } from './track/style'
@@ -137,7 +137,7 @@ export class Track {
     const pads = typeof o.pads === 'number' || o.pads === undefined ? straights(o.pads ?? 3, 8, [0, ...this.ramps.map((r) => r.s)], 45).map((t, i) => ({ t, side: (i % 2 ? 1 : -1) * width * 0.2 })) : o.pads.map((r) => typeof r === 'number' ? { t: r } : check(r, 'PadOptions', 'g.track → pads')); for (const p of pads) this.pad(p)
     const rows = typeof o.boxes === 'number' || o.boxes === undefined ? straights(o.boxes ?? 4, 4, [0, ...this.ramps.map((r) => r.s), ...this.pads.map((r) => r.s)], 30) : o.boxes; for (const t of rows) { const c = Math.max(2, Math.round((width - 2) / 2.2)); for (let k = 0; k < c; k++) { const side = (k - (c - 1) / 2) * (width - 3.4) / Math.max(1, c - 1); this.boxes.push({ t, side, pos: this.at(t, side).pos.addScaledVector(this.at(t).up, 0.9) }) } }
     if ((o.scenery ?? 1) > 0) this.decorate(o.scenery ?? 1, base, air)
-    this.root.add(this.furniture.root); g.scene.add(this.root); g.onEnd(() => this.root.traverse((x: any) => { if (x.isMesh) { x.geometry.dispose(); x.dispose?.() } }))
+    this.root.add(this.furniture.root); g.scene.add(this.root); g.onEnd(() => scrap(this.root))
   }
 
   // ---- questions ----

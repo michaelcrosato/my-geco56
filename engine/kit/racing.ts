@@ -4,7 +4,7 @@ import type { Game, Plugin } from '../game'
 import { check, fail } from '../core/errors'
 import { Rng, yawOf } from '../core/math'
 import { forgetTrack, installTrack } from '../world/track'
-import { Furniture } from '../world/track/furniture'
+import { Furniture, scrap } from '../world/track/furniture'
 import { STYLES } from '../world/track/style'
 import { plate, rbox } from './garage/bodyshop'
 import { Cup, Race, type CupOptions, type RaceOptions, type Standing } from './race/race'
@@ -46,7 +46,7 @@ export const racingPlugin: Plugin = {
 
 /** Three steps, three karts, a crowd and confetti. */
 function podium(g: Game, p: { standings: Standing[]; name: string; again: string; params: any }) {
-  const G = g as any, list = p.standings ?? [], F = new Furniture(g, { ...STYLES.asphalt, trim: ['#7a2fb0', '#f6ecd6', '#ffc23d'] }), rng = new Rng('podium'); g.scene.add(F.root)
+  const G = g as any, list = p.standings ?? [], F = new Furniture(g, { ...STYLES.asphalt, trim: ['#7a2fb0', '#f6ecd6', '#ffc23d'] }), rng = new Rng('podium'); g.scene.add(F.root); g.onEnd(() => scrap(F.root))
   try { G.sky?.({ time: 'golden' }) } catch { G.sky?.({ time: 17.2 }) } g.cylinder({ r: 60, h: 1, pos: [0, -0.5, 0], mat: '#7fae58' }); g.cylinder({ r: 11, h: 0.24, pos: [0, 0.12, 0], mat: { color: '#d8cfe2', rough: 0.7 } })
   const steps: [number, number, string][] = [[0, 1.5, '#ffc83d'], [3.5, 1.0, '#cfd6e2'], [-3.5, 0.65, '#d98b52']], entries = list.slice(0, 3).map((s, i) => {
     const [x, h, c] = steps[i], R = g.physics.R; g.physics.addWorld(R.ColliderDesc.cuboid(1.55, h / 2, 1.7).setTranslation(x, 0.24 + h / 2, 0)); F.one(F.shape((s2) => { s2.put(rbox(3.1, h, 3.4, 0.12, 2), { c, r: 0.35, m: i === 0 ? 0.4 : 0.2, k: 0.6 }, { at: [0, h / 2, 0] }); const d = [[[-0.12, 0.3], [0.08, 0.45], [0.08, -0.45], [-0.08, -0.45], [-0.08, 0.2], [-0.16, 0.16]], [[-0.26, 0.24], [-0.1, 0.45], [0.16, 0.42], [0.27, 0.2], [0.0, -0.28], [0.28, -0.28], [0.28, -0.45], [-0.28, -0.45], [-0.28, -0.32], [0.08, 0.16], [0.02, 0.28], [-0.1, 0.22]], [[-0.24, 0.45], [0.26, 0.45], [0.26, 0.32], [0.06, 0.08], [0.28, -0.1], [0.2, -0.4], [-0.1, -0.46], [-0.27, -0.28], [-0.12, -0.2], [0.08, -0.28], [0.1, -0.1], [-0.1, -0.02], [0.04, 0.3], [-0.24, 0.3]]][i] as [number, number][]; s2.put(plate(d.map(([a, b]) => [a * h * 0.9, b * h * 0.9]), 0.08, 0.02), 'white', { at: [0, h / 2, 1.72] }) }, 1), { x, y: 0.24, z: 0, yaw: 0 })

@@ -1,5 +1,5 @@
 // Items for races: boxes to drive through, a draw that favours those behind, and ten things to use on each other.
-import { Color, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, ShaderMaterial, SphereGeometry, Vector3, type BufferGeometry } from 'three'
+import { Color, InstancedMesh, type Material, Matrix4, Mesh, Object3D, Quaternion, ShaderMaterial, SphereGeometry, Vector3, type BufferGeometry } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { check, fail, pickNamed, suggest } from '../../core/errors'
@@ -127,6 +127,8 @@ export class Items {
     const g = this.race.g as any; if (g.fx) { g.fx('explosion', e.pos.clone(), { scale: 1 }); g.shake?.(0.5, e.pos) } else { this.race.burst('sparks', e, '#ff9a3c', 26); this.race.burst('dust', e, '#6a6258', 14) } this.race.sound('explosion', e)
     for (const o of this.race.racers) { const d = o.vehicle.pos.distanceTo(e.pos); if (d < r && !o.done && o !== by) this.race.strike(o, { by, kind: 'bomb', toss: lerp(7, 3.5, d / r) }) }
   }
+
+  /** @internal gives back what this race used on the graphics card */ _free() { for (const m of this.mats.values()) m.dispose(); if (this.mesh) { this.mesh.dispose(); (this.mesh.material as Material).dispose() } }
 
   // ---- every step ----
   tick(dt: number) {

@@ -1,5 +1,5 @@
 // What wheels, keels and engines throw up: skid marks, smoke, dust, spray, drift sparks. All vehicles share two draw calls.
-import { BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3, type Material } from 'three'
 import type { Game } from '../../game'
 import { clamp, fxRng, lerp, smooth, toColor } from '../../core/math'
 import { GLOBALS, GLOBAL_PARS, globalUniforms } from '../../render/chunks'
@@ -80,6 +80,7 @@ interface Strip { l: Vector3; r: Vector3; s: number; on: boolean }
 export class WheelFx {
   specks?: Specks; private marks?: Marks; private strips = new WeakMap<Vehicle, Strip[]>(); private due = new WeakMap<Vehicle, number>()
   constructor(readonly g: Game) {}
+  dispose() { for (const x of [this.specks, this.marks]) if (x) { x.mesh.removeFromParent(); x.mesh.geometry.dispose(); (x.mesh.material as Material).dispose() } }
   private ready() {
     const low = this.g.render.quality.name === 'low', mid = this.g.render.quality.name === 'medium'; this.specks ??= new Specks(low ? 260 : mid ? 520 : 900); this.marks ??= new Marks(low ? 500 : 1500)
     if (!this.specks.mesh.parent) this.g.render.pipeline.late.add(this.specks.mesh); if (!this.marks.mesh.parent) this.g.scene.add(this.marks.mesh)

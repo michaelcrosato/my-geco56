@@ -85,6 +85,8 @@ export function padMaterial(color: string, color2: string) {
       vec3 c = mix( c1 * 0.35, mix( c1, c2, vQ.y ) * 2.6, on ); c = mix( c, c2 * 2.8, edge ); vec4 air = gecoAir( vW, cameraPosition ); gl_FragColor = vec4( mix( c, air.rgb, air.a ), fade * 0.94 ); }` })
 }
 export const beamMaterial = (color: string) => new ShaderMaterial({ name: 'lightwall', ...LIGHT, side: 2, uniforms: { ...globalUniforms(), c: { value: new Color(color) } }, vertexShader: 'varying vec2 vQ; varying vec3 vW; void main() { vQ = uv; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: `${GLOBAL_PARS} varying vec2 vQ; varying vec3 vW; uniform vec3 c; void main() { float t = vQ.y, l = 0.5 + 0.5 * sin( vQ.x * 0.6 - gTime * 5.0 ), rail = exp( - pow( ( t - 0.97 ) / 0.035, 2.0 ) ) * 3.2 + exp( - pow( ( t - 0.02 ) / 0.03, 2.0 ) ) * 1.6; float a = ( 1.0 - t ) * 0.1 + rail + step( 0.94, fract( vQ.x / 3.0 ) ) * 0.22; vec4 air = gecoAir( vW, cameraPosition ); gl_FragColor = vec4( c * a * ( 0.75 + 0.25 * l ) * ( 1.0 - air.a ), 1.0 ); }` })
+/** Gives back everything under an object to the graphics card. */
+export const scrap = (o: Object3D) => o.traverse((x: any) => { if (x.isMesh) { x.geometry.dispose(); for (const m of [x.material].flat()) m.dispose(); x.dispose?.() } })
 /** A band of quads from rows of points. */
 export function strip(rows: P3[][], uvs?: [number, number][][]): BufferGeometry {
   const C = rows[0].length, p = new Float32Array(rows.length * C * 3), t = new Float32Array(rows.length * C * 2), i: number[] = []; rows.forEach((r, a) => r.forEach((q, b) => { p.set(q, (a * C + b) * 3); if (uvs) t.set(uvs[a][b], (a * C + b) * 2) }))
