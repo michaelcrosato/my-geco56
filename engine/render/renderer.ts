@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Box3, Color, DirectionalLight, FogExp2, HemisphereLight, Light, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
+import { Box3, Color, FogExp2, HemisphereLight, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
@@ -8,6 +8,7 @@ import { GLOBALS, patchShaders, setColor } from './chunks'
 import { LOOKS, type LookDef } from './looks'
 import { Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type View } from './pipeline'
 import { CameraRig } from './camera'
+import { Halos } from './halos'
 
 export type LookName = 'natural' | 'storybook' | 'cinematic' | 'toon' | 'candy' | 'diorama' | 'neon' | 'horror' | 'noir' | 'dusty' | 'frost' | 'scifi' | 'dream' | 'clay' | 'retro' | 'blueprint'
 export interface LightOptions {
@@ -34,7 +35,7 @@ export interface LightOptions {
 }
 /** A light you can change while it shines. */
 export class Lamp {
-  pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; on?: Entity; alive = true; enabled = true
+  pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; on?: Entity; alive = true; enabled = true
   /** @internal */ _w = new Vector3(); _level = 0; _f = 1
   remove() { this.alive = false }
 }
@@ -53,11 +54,13 @@ export class Render {
   width = 1; height = 1
   /** How many screens share the display. */
   views: View[] = []
+  /** True when there is no graphics card and the processor draws. */
+  software = false
   /** Average frames per second. */
   fps = 60
   /** Sun strength and sky light as the sky set them, before the look changes them. */
   sunPower = 3; ambient = 1
-  private points: PointLight[] = []; private spots: SpotLight[] = []; private pmrem: PMREMGenerator; private env?: WebGLRenderTarget
+  private halos!: Halos; private points: PointLight[] = []; private spots: SpotLight[] = []; private pmrem: PMREMGenerator; private env?: WebGLRenderTarget
   private slow = 0; private scale = 1; private _v = new Vector3()
   constructor(readonly g: Game) {
     patchShaders()
@@ -66,16 +69,15 @@ export class Render {
     try { gl = new WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!g.tool.hold }) }
     catch { fail('This browser cannot draw 3D graphics (WebGL2 is missing or switched off).', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.') }
     this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false
-    this.pipeline = new Pipeline(gl!); this.pmrem = new PMREMGenerator(gl!)
-    this.setQuality(g.tool.quality ?? g.save.$quality ?? this.guess())
+    this.pipeline = new Pipeline(gl!); this.pipeline.sun = this.sun; this.halos = new Halos(this.pipeline); this.pmrem = new PMREMGenerator(gl!)
+    const best = this.guess(); this.setQuality(g.tool.quality ?? g.save.$quality ?? best)
     addEventListener('resize', () => this.resize()); this.resize()
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); warn('The graphics context was lost.', 'Usually too much memory: use fewer or smaller textures.') })
-    void ACESFilmicToneMapping
   }
   private guess(): string {
     const ua = navigator.userAgent, tv = /smart-?tv|tizen|web0s|webos|bravia|aft|googletv|crkey|hbbtv/i.test(ua), phone = /android|iphone|ipad|mobile/i.test(ua) || (navigator.maxTouchPoints > 2 && /mac/i.test(ua))
     const ext = this.gl.getContext().getExtension('WEBGL_debug_renderer_info'), name = ext ? String(this.gl.getContext().getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
-    if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return 'low'
+    if (/swiftshader|llvmpipe|software|basic render/i.test(name)) { this.software = true; return 'low' }
     if (tv) return 'low'
     if (phone) return /apple|adreno \(tm\) [78]|mali-g[67]1[05]|mali-g[79]|immortalis|xclipse/i.test(name) ? 'medium' : 'low'
     if (/intel/i.test(name) && !/arc/i.test(name)) return 'medium'
@@ -86,7 +88,7 @@ export class Render {
   setQuality(name: string) {
     const q = this.pipeline.quality = pickNamed(QUALITIES, name, 'quality', 'setQuality')
     this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null
-    this.setLamps(q.lights); this.scale = 1; this.resize()
+    GLOBALS.gSoft.value.x = q.taps; this.setLamps(q.lights); this.scale = 1; this.resize()
   }
   /** The art direction. Pass a name, and changes on top if you like. */
   setLook(name: LookName, post: Partial<PostSettings> = {}) {
@@ -109,8 +111,8 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
-    this.lamps.length = 0; this.pipeline.late.clear(); this.pipeline.needsCopy = 0; this.pipeline.cut()
-    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.hemi.intensity = 0; this.sunPower = 0; this.ambient = 1
+    this.lamps.length = 0; this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = 0; this.pipeline.cut()
+    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun, this.hemi, ...this.points)
     for (const sp of this.spots) { sp.intensity = 0; s.add(sp, sp.target) }
     this.pipeline.post.flash = [0, 0, 0, 0]; this.pipeline.post.rush = 0
@@ -139,21 +141,22 @@ export class Render {
     const l = new Lamp(); if (o.on) l.on = o.on
     if (o.pos) toVec(o.pos, l.pos, o.on ? undefined : (x, z) => this.g.groundAt(x, z) + 2, 'light pos'); else if (o.on) l.pos.set(0, 1.5, 0)
     if (o.color !== undefined) toColor(o.color, l.color)
-    l.power = o.power ?? 1; l.range = o.range ?? 9; l.flicker = o.flicker ?? 0
+    l.power = o.power ?? 1; l.range = o.range ?? 9; l.flicker = o.flicker ?? 0; l.glow = o.glow ?? false
     if (o.toward) { l.cone = o.cone ?? 0.9; toVec(o.toward as Place, l.dir).sub(o.on ? this._v.set(0, 0, 0) : l.pos).normalize(); l.shadow = o.shadow ?? false }
     this.lamps.push(l); return l
   }
   private updateLamps(dt: number) {
     const eye = this.rigs[0].three.position, list = this.lamps
     for (let i = list.length - 1; i >= 0; i--) if (!list[i].alive || (list[i].on && !list[i].on!.alive)) list.splice(i, 1)
-    const scored: [number, Lamp][] = [], cones: Lamp[] = []
+    const scored: [number, Lamp][] = [], cones: Lamp[] = []; this.halos.begin()
     for (const l of list) {
       if (l.on) l._w.copy(l.pos).applyQuaternion(l.on._ob.quaternion).add(l.on._ob.position); else l._w.copy(l.pos)
       if (l.flicker) l._f += (1 - l.flicker * 0.5 * fxRng.next() - l._f) * Math.min(1, dt * 14)
       if (!l.enabled || l.power <= 0) continue
+      if (l.glow) this.halos.add(l._w, l.color, Math.min(4, 1.3 * l.power * l._f), 0.35 + l.range * 0.11)
       if (l.cone) cones.push(l); else scored.push([l._w.distanceTo(eye) - l.range * 1.5 - (l._level > 0 ? 3 : 0), l])
     }
-    scored.sort((a, b) => a[0] - b[0]); const on = scored.slice(0, this.points.length).map((x) => x[1])
+    this.halos.end(); scored.sort((a, b) => a[0] - b[0]); const on = scored.slice(0, this.points.length).map((x) => x[1])
     for (const l of list) l._level = clamp(l._level + (on.includes(l) ? dt * 5 : -1))
     this.points.forEach((p, i) => { const l = on[i]; if (!l) { p.intensity = 0; p.position.set(0, -500, 0); return } p.position.copy(l._w); p.color.copy(l.color); p.distance = l.range; p.intensity = l.power * 14 * l._f * l._level })
     while (this.spots.length < Math.min(4, cones.length)) { const s = new SpotLight(0xffffff, 0, 20, 0.5, 0.6, 1.6); s.shadow.mapSize.set(1024, 1024); s.shadow.normalBias = 0.04; s.shadow.bias = -0.0008; s.shadow.camera.near = 0.15; s.castShadow = this.spots.length < 2; this.spots.push(s); this.g.scene.add(s, s.target) }
@@ -163,14 +166,17 @@ export class Render {
       s.color.copy(l.color); s.distance = l.range; s.angle = Math.min(1.5, l.cone / 2); s.intensity = l.power * 60 * l._f
     })
   }
+  /** How big the scene is: 1 for people, 0.2 for things on a table. Shadows and contact darkening follow it. The sky sets it indoors. */
+  size = 1
   /** @internal */ frame(dt: number) {
-    GLOBALS.gTime.value += dt
+    GLOBALS.gTime.value += dt; const q = this.pipeline.quality; this.sun.shadow.camera.far = this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); this.g.scene.environmentIntensity = this.ambient * (l.ambient ?? 1)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity)
     this.updateLamps(dt)
     this.rigs.forEach((r) => r.update(dt))
   }
   /** @internal */ draw(dt: number) {
+    this.measure(dt) // before drawing: changing the size empties the canvas
     const { gl, pipeline } = this
     gl.info.reset(); const post = pipeline.post
     this.rects().forEach(([x, y, w, h], i) => {
@@ -180,7 +186,6 @@ export class Render {
       if (post.dof > 0) post.focus = rig.focus
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0)
     })
-    this.measure(dt)
   }
   private measure(dt: number) {
     if (dt <= 0 || this.g.tool.hold) return
@@ -198,7 +203,6 @@ export class Render {
   /** Size of a three.js object in metres. */
   measureObject(o: any) { return new Box3().setFromObject(o).getSize(new Vector3()) }
 }
-void Light; void DirectionalLight
 
 declare module '../game' {
   interface GameConfig {

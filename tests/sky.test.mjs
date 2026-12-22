@@ -1,0 +1,109 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import sharp from 'sharp'
+import { play } from './harness.mjs'
+
+const HOURS = [0, 3, 4.7, 5.9, 8.5, 12.3, 15, 17.6, 18.5, 19.4, 19.8, 22], WEATHERS = ['clear', 'fair', 'cloudy', 'overcast', 'fog', 'rain', 'storm', 'snow', 'blizzard', 'dust', 'ash']
+const LOOKS = ['natural', 'storybook', 'cinematic', 'toon', 'candy', 'diorama', 'neon', 'horror', 'noir', 'dusty', 'frost', 'scifi', 'dream', 'clay', 'retro', 'blueprint']
+// A plain, grey and white things, and a black wall all around where the air closes.
+const SCENE = `
+  g.plane({ size: [900, 0, 900], mat: '#7f8f5a' }); for (let i = 0; i < 6; i++) g.ball({ pos: [i * 2.4 - 6, 1, 4], r: 1, mat: [{ color: '#fff', metal: 1, rough: 0.05 }, '#f2f2f2', '#808080', { color: '#c33', rough: 0.2, coat: 1 }, '#222', 'gold'][i] })
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(1155, 1155, 80, 64, 1, true), new THREE.MeshStandardMaterial({ color: '#000', side: THREE.BackSide })); wall.position.y = -20; g.scene.add(wall)
+  g.camera.look([0, 2, -8], [0, 1.6, 4], 58)
+  const w = window as any; w.look = (yaw: number, pitch = 0) => { g.camera.look([0, 2, 0], [Math.sin(yaw) * 10, 2 + Math.tan(pitch) * 10, Math.cos(yaw) * 10], 40) }
+  // Counts numbers that are no numbers in the picture before it is graded.
+  w.broken = () => { const t = [...(g.render.pipeline as any).sets.values()].pop().scene, b = new Uint16Array(t.width * t.height * 4); g.render.gl.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); let n = 0; for (let i = 0; i < b.length; i++) if (i % 4 < 3 && ((b[i] & 0x7c00) === 0x7c00 || b[i] & 0x8000 && b[i] & 0x7fff)) n++; return n }`
+const shoot = async (s) => { const { data, info } = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return { w: info.width, h: info.height, at: (x, y) => { const i = (Math.round(y) * info.width + Math.round(x)) * 3; return [data[i] / 255, data[i + 1] / 255, data[i + 2] / 255] }, mean() { let t = 0; for (const v of data) t += v; return t / data.length / 255 } } }
+const sky = (s, o, look) => s.page.evaluate(async ([o, look]) => { const g = __geco.g; if (look) g.look(look); g.sky(o); g.render.pipeline.cut(); await __geco.run(0.2); return window.broken() }, [o, look])
+const small = { width: 480, height: 270 }
+
+for (const quality of ['low', 'high']) test(`every hour and weather gives a sound picture of a sensible brightness (${quality})`, async () => {
+  const s = await play(SCENE, { page: small, tool: { quality } }), bad = []
+  const list = quality === 'low' ? [...HOURS.map((time) => ({ time })), ...WEATHERS.map((weather) => ({ weather, time: 14 })), ...WEATHERS.map((weather) => ({ weather, time: 22 })), { indoor: true }, { indoor: '#1c1822' }, { space: true }, { time: 10, tint: '#ff70a0' }] : [{ time: 6 }, { time: 12 }, { time: 18.5 }, { time: 22 }, { weather: 'storm' }, { weather: 'snow' }, { space: true }]
+  for (const o of list) { const broken = await sky(s, o), m = (await shoot(s)).mean(), [lo, hi] = o.space ? [0.03, 0.6] : o.indoor === '#1c1822' ? [0.03, 0.4] : o.time > 19 || o.time < 5 ? [0.07, 0.6] : [0.2, 0.86]; if (broken || m < lo || m > hi) bad.push({ ...o, broken, m: +m.toFixed(3) }) }
+  assert.deepEqual(bad, []); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('closed skies have no holes, fair ones leave room for the blue', async () => {
+  const s = await play(SCENE, { page: small, tool: { quality: 'low' } })
+  const open = await s.page.evaluate(async (weathers) => { const g = __geco.g, out = {}
+    for (const weather of weathers) for (const seed of [1, 7, 42]) { g.seed = seed; const k = g.sky({ weather }); await __geco.run(0.05); const t = k.bakery.clouds[k.slot], n = t.width, b = new Uint16Array(n * n * 4); g.render.gl.readRenderTargetPixels(t, 0, 0, n, n, b)
+      let holes = 0, all = 0; for (let y = 0; y < n; y += 6) for (let x = 0; x < n; x += 6) if (Math.hypot(x / n - 0.5, y / n - 0.5) < 0.4) { all++; if (b[(y * n + x) * 4 + 3] < 0x3666) holes++ } out[weather] = Math.max(out[weather] ?? 0, holes / all) } // 0x3666 is 0.4
+    return out }, ['overcast', 'fog', 'rain', 'storm', 'snow', 'blizzard', 'ash', 'fair', 'clear'])
+  for (const [w, k] of Object.entries(open)) if (w === 'fair' || w === 'clear') assert.ok(k > 0.35, `${w} is ${(k * 100).toFixed()}% open`); else assert.ok(k < 0.08, `${w} has holes: ${(k * 100).toFixed()}%`)
+  await s.close()
+})
+test('a stormy night is dark, but never too dark to play in', async () => {
+  const s = await play(SCENE, { page: small }), bad = [], land = (p) => { let n = 0; for (let y = 0.72; y < 0.96; y += 0.06) for (let x = 0.05; x < 1; x += 0.1) n += p.at(p.w * x, p.h * y).reduce((a, b) => a + b) / 3 / 40; return n }
+  for (const time of [19.8, 20.3, 21, 22, 0, 3.5]) { const seen = {}; for (const weather of ['fair', 'overcast', 'rain', 'storm']) { await sky(s, { time, weather }); seen[weather] = land(await shoot(s)) } for (const w of ['overcast', 'rain', 'storm']) { const k = seen[w] / seen.fair; if (k < 0.7 || k > 1.5) bad.push(`${w} at ${time}: ${k.toFixed(2)}`) } }
+  assert.deepEqual(bad, []); await s.close()
+})
+test('every look keeps the picture readable by day and by night', async () => {
+  const s = await play(SCENE, { page: small }), bad = []
+  for (const look of LOOKS) for (const time of [14, 22]) { const broken = await sky(s, { time }, look), m = (await shoot(s)).mean(), lo = time === 22 ? (look === 'horror' ? 0.02 : 0.05) : look === 'horror' ? 0.1 : 0.22; if (broken || m < lo || m > 0.88) bad.push({ look, time, broken, m: +m.toFixed(3) }) }
+  assert.deepEqual(bad, []); await s.close()
+})
+test('the sun lights the day, the moon the night, and lamps the rooms', async () => {
+  const s = await play(SCENE, { page: small }), get = (o) => s.page.evaluate(async (o) => { const g = __geco.g; g.sky(o); await __geco.run(0.1); return [g.render.sun.intensity, g.render.sun.position.y, g.scene.environment ? g.scene.environmentIntensity : 0] }, o)
+  for (const [o, least, most] of [[{ time: 12 }, 3, 6], [{ time: 17.6 }, 3, 8], [{ time: 18.5 }, 2, 7], [{ time: 22 }, 0.8, 3], [{ time: 12, weather: 'overcast' }, 0.4, 2], [{ indoor: true }, 1.5, 4], [{ indoor: '#1c1822' }, 0.1, 1], [{ space: true }, 3, 7]]) { const [sun, y, sky] = await get(o); assert.ok(sun >= least && sun <= most && y > 0.1 && sky > 0.2, `${JSON.stringify(o)}: sun ${sun}, height ${y}, sky ${sky}`) }
+  await s.close()
+})
+test('far land melts into the sky behind it, in every direction', async () => {
+  const s = await play(SCENE, { page: small }), bad = []
+  for (const o of [{ time: 12 }, { time: 18.5 }, { time: 22 }, { time: 6 }, { weather: 'overcast' }, { weather: 'storm' }, { weather: 'fog' }, { weather: 'dust' }, { time: 16, tint: '#60ffb0' }]) {
+    await sky(s, o)
+    for (let i = 0; i < 6; i++) {
+      await s.page.evaluate((y) => { window.look(y, 0.02); __geco.draw() }, i * 1.047); const p = await shoot(s), level = p.h / 2 + 1.146 / 40 * p.h, x = p.w * 0.5, above = p.at(x, level - 1.15 / 40 * p.h), below = p.at(x, level - 0.6 / 40 * p.h), d = Math.max(...above.map((v, k) => Math.abs(v - below[k]))); if (d > 0.12) bad.push({ ...o, side: i, d: +d.toFixed(3), above: above.map((v) => +v.toFixed(2)), below: below.map((v) => +v.toFixed(2)) })
+    }
+  }
+  assert.deepEqual(bad, []); await s.close()
+})
+test('low mist stays low, also when seen from high above', async () => {
+  const s = await play(SCENE, { page: small }); await s.page.evaluate(async () => { const g = __geco.g; g.sky({ time: 12, clouds: 0 }); g.camera.look([0, 160, -60], [0, 0, 4], 40); await __geco.run(0.1) })
+  const p = await shoot(s), [r, gr, b] = p.at(p.w * 0.3, p.h * 0.5); assert.ok(gr > r && gr > b + 0.1, `the meadow is still green from above: ${[r, gr, b].map((v) => v.toFixed(2))}`); await s.close()
+})
+test('the day, the weather and lightning are the same for everyone, however often the picture is drawn', async () => {
+  const run = async (draws) => {
+    const s = await play(`g.sky({ time: 17, cycle: 2 }); const log: any[] = (g.state.log = []); g.on('lightning', (p: any) => log.push([+g.time.toFixed(3), p.x, p.z])); g.after(1, () => g.sky.set({ weather: 'storm' }, 3)); g.every(1, () => log.push({ ...g.sky.now }))`)
+    await s.page.evaluate(async (draws) => { for (let i = 0; i < 60 * 24; i++) { await __geco.g._tick(); if (draws && i % draws === 0) __geco.draw(0.03) } }, draws); const log = await s.eval((g) => g.state.log); await s.close(); return log
+  }
+  const [a, b] = [await run(0), await run(7)]; assert.deepEqual(a, b); assert.ok(a.filter(Array.isArray).length >= 1, 'a storm brings lightning'); const last = a.filter((x) => !Array.isArray(x)).pop()
+  assert.ok(last.rain > 0.9 && last.wet > 0.9 && last.wind > 2 && last.weather === 'storm'); assert.ok(Math.abs(last.hour - (17 + 24 / 60 / 2 * 24)) < 0.05, `hour ${last.hour}`)
+})
+test('changes are smooth: no jump in brightness from one frame to the next', async () => {
+  const s = await play(SCENE, { page: { width: 160, height: 90 } })
+  const jumps = await s.page.evaluate(async () => {
+    const g = __geco.g, gl = g.render.gl.getContext(), px = new Uint8Array(160 * 90 * 4), out = []; g.tool.hold = false; g.sky({ time: 14 }); g.camera.look([0, 2, -8], [0, 4, 4], 58); let last = -1
+    const see = () => { gl.readPixels(0, 0, 160, 90, gl.RGBA, gl.UNSIGNED_BYTE, px); let t = 0; for (let i = 0; i < px.length; i++) if (i % 4 < 3) t += px[i]; return t / (160 * 90 * 3 * 255) }
+    for (const [o, sec] of [[{ weather: 'overcast' }, 3], [{ weather: 'clear', time: 21 }, 4], [{ indoor: true }, 2], [{ time: 8 }, 3]]) { g.sky.set(o, sec); for (let i = 0; i < (sec + 1) * 30; i++) { await g._tick(); await g._tick(); __geco.draw(1 / 30); const v = see(); if (last >= 0 && Math.abs(v - last) > 0.035) out.push([o, i, +last.toFixed(3), +v.toFixed(3)]); last = v } }
+    return out
+  })
+  assert.deepEqual(jumps, []); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('roofs keep the ground dry and the height map knows how high they are', async () => {
+  const s = await play(`g.sky({ weather: 'rain' }); g.plane({ size: 60 }); g.box({ pos: [0, 4, 6], size: [6, 0.4, 6] }); g.camera.look([0, 2, -4], [0, 1, 6])`); await s.run(1)
+  const [open, roof] = await s.page.evaluate(() => { const g = __geco.g, m = g.scene.getObjectByName('sky').material.uniforms, G = m.gRoofBox.value, size = 256, b = new Uint16Array(4), at = (x, z) => { const u = Math.floor(((x - G.x) * G.z + 0.5) * size), v = Math.floor(((G.y - z) * G.z + 0.5) * size), props = g.render.gl.properties.get(m.gRoof.value); g.render.gl.readRenderTargetPixels(props.__renderTarget, u, v, 1, 1, b); const e = (b[2] >> 10) & 31, f = b[2] & 1023, h = (b[2] & 0x8000 ? -1 : 1) * 2 ** (e - 15) * (1 + f / 1024); return h + G.w }; return [at(8, 6), at(0, 6)] })
+  assert.ok(Math.abs(open) < 0.3, `open ground at ${open}`); assert.ok(Math.abs(roof - 4.2) < 0.3, `roof at ${roof}`)
+  assert.ok(await s.eval((g) => g.sky.now.wet) > 0.8); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('snow settles on every lit material, and stays off where a material says so', async () => {
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [60, 1, 60], mat: '#a02020' }); const own: any = new THREE.MeshLambertMaterial({ color: '#a02020' }); own.defines = { GECO_NO_COVER: 1 }
+    const kinds = [new THREE.MeshStandardMaterial({ color: '#a02020' }), new THREE.MeshLambertMaterial({ color: '#a02020' }), new THREE.MeshPhongMaterial({ color: '#a02020' }), new THREE.MeshToonMaterial({ color: '#a02020' }), own]
+    kinds.forEach((m, i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1, 1.6), m); b.position.set((i - 2) * 2, 0.5, 0); g.scene.add(b) }); g.camera.look([0, 11, -0.1], [0, 0, 0], 55)`, { page: small })
+  const reds = async () => { const p = await shoot(s); return [2, 1, 0, -1, -2].map((i) => { const [r, , b] = p.at(p.w * (0.5 + i * 0.105), p.h * 0.5); return r - b }) }
+  await s.page.evaluate(async () => { __geco.g.sky({ time: 12, weather: 'overcast' }); await __geco.run(0.2) }); const before = await reds(); assert.ok(before.every((d) => d > 0.2), `red without snow: ${before.map((d) => d.toFixed(2))}`)
+  await s.page.evaluate(async () => { __geco.g.sky({ time: 12, weather: 'snow' }); await __geco.run(0.2) }); const after = await reds()
+  assert.ok(after.slice(0, 4).every((d) => d < 0.05), `white under snow: ${after.map((d) => d.toFixed(2))}`); assert.ok(after[4] > 0.15, `this one stays red: ${after[4].toFixed(2)}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('scenes come and go without leaving anything on the graphics card', async () => {
+  const s = await play(`const n = (g.session.n = (g.session.n ?? 0) + 1); g.sky({ weather: (['rain', 'snow', 'fair'] as const)[n % 3], motes: 'pollen', planets: [{ kind: 'ice' }] }); g.light({ pos: [0, 2, 2], glow: true })`)
+  const count = async () => { for (let i = 0; i < 3; i++) await s.page.evaluate(async () => { __geco.g.restart(0); await __geco.run(0.6) }); return s.eval((g) => ({ ...g.render.gl.info.memory, late: g.render.pipeline.late.children.length })) }
+  const a = await count(); await count(); const b = await count(); assert.deepEqual(b, a); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('mistakes say how to fix them', async () => {
+  const s = await play(`const t = (f: () => void) => { try { f(); return 'no error' } catch (e: any) { return e.message } }
+    g.state.m = [t(() => g.sky({ time: 'evening' } as any)), t(() => g.sky({ weather: 'rainy' } as any)), t(() => g.sky({ cloud: 1 } as any)), t(() => g.sky.set({ weather: 'rain' }, '5' as any)), t(() => g.sky({ hdri: 'nowhere' })), t(() => g.sky({ planets: [{ kind: 'mars' }] } as any)), t(() => g.sky({ motes: 'firefly' } as any))]`)
+  const m = await s.eval((g) => g.state.m); assert.match(m[0], /time/); assert.match(m[1], /rain/); assert.match(m[2], /clouds/); assert.match(m[3], /seconds/); assert.match(m[4], /hdri/); assert.match(m[5], /kind|planets/); assert.match(m[6], /fireflies/); for (const x of m) assert.match(x, /Fix:/); await s.close()
+})
+test('a scene that never mentions the sky still has light', async () => {
+  const s = await play(`g.box({ pos: [0, 1, 0] }); g.camera.look([0, 3, -8], [0, 1, 0])`, { page: small }); await s.run(0.2); assert.ok((await shoot(s)).mean() > 0.25); assert.equal(await s.eval((g) => g.sky.now.hour), 15); await s.close()
+})

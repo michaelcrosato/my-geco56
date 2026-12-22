@@ -1,9 +1,10 @@
 // From the scene to the picture: HDR scene → ambient occlusion → water and effects → glow, light shafts, focus → grade.
 import {
-  BufferGeometry, Camera, CustomBlending, DataTexture, DepthTexture, DstColorFactor, Float32BufferAttribute, HalfFloatType, LinearFilter, Mesh, MultiplyBlending, NearestFilter, NoBlending,
-  OrthographicCamera, PerspectiveCamera, RedFormat, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, ZeroFactor, Matrix4, GLSL3,
+  AlwaysDepth, BufferGeometry, DataTexture, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
+  UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three'
-import { AIR_GLSL, GLOBALS } from './chunks'
+import { AIR_GLSL, AIR_PARS, GLOBALS } from './chunks'
+import { solidTexture } from '../core/assets'
 
 /** Every knob of the final picture. Looks set these; games may change any of them at any time through g.look.post. */
 export interface PostSettings {
@@ -27,16 +28,16 @@ export interface PostSettings {
   /** Colour laid over the picture, and how much. */ flash: [number, number, number, number]
 }
 export const POST_DEFAULTS: PostSettings = {
-  exposure: 1, auto: 0.5, tone: 'film', contrast: 1.04, saturation: 1.06, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
-  bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.22, grain: 0.02, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
+  exposure: 1, auto: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
+  bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
-export interface Quality { name: string; scale: number; maxPixels: number; msaa: number; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; lights: number; grass: number; view: number; anisotropy: number }
+export interface Quality { name: string; scale: number; maxPixels: number; msaa: number; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** Samples for the edge of a sun shadow; above 6 they soften with distance. */ taps: number; lights: number; grass: number; view: number; anisotropy: number }
 export const QUALITIES: Record<string, Quality> = {
-  low: { name: 'low', scale: 0.8, maxPixels: 9e5, msaa: 0, ao: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 45, lights: 3, grass: 0.25, view: 0.6, anisotropy: 1 },
-  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 2, ao: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 65, lights: 5, grass: 0.5, view: 0.8, anisotropy: 4 },
-  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, ao: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 95, lights: 8, grass: 1, view: 1, anisotropy: 8 },
-  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, ao: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 130, lights: 12, grass: 1.4, view: 1.3, anisotropy: 16 },
+  low: { name: 'low', scale: 0.8, maxPixels: 9e5, msaa: 0, ao: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 45, taps: 4, lights: 3, grass: 0.25, view: 0.6, anisotropy: 1 },
+  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 2, ao: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 65, taps: 6, lights: 5, grass: 0.5, view: 0.8, anisotropy: 4 },
+  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, ao: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 110, taps: 24, lights: 8, grass: 1, view: 1, anisotropy: 8 },
+  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, ao: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 150, taps: 32, lights: 12, grass: 1.4, view: 1.3, anisotropy: 16 },
 }
 
 const VERT = /* glsl */`out vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`
@@ -45,6 +46,13 @@ const DEPTH = /* glsl */`
 uniform sampler2D tDepth; uniform vec4 uProj; uniform vec2 uNearFar;
 float viewZ( float d ) { return ( uNearFar.x * uNearFar.y ) / ( ( uNearFar.y - uNearFar.x ) * d - uNearFar.y ); }
 vec3 viewPos( vec2 uv, float d ) { float z = viewZ( d ); return vec3( ( uv * 2.0 - 1.0 + uProj.zw ) / uProj.xy * -z, z ); }
+`
+// How sharply the depth bends at a place, as a share of its distance: 0 on flat ground, large at the rim of a thing.
+const BEND = /* glsl */`
+float bend( vec2 q, vec2 t ) {
+  float z = -viewZ( texture( tDepth, q ).r ); vec4 d = -vec4( viewZ( texture( tDepth, q + vec2( t.x, 0 ) ).r ), viewZ( texture( tDepth, q - vec2( t.x, 0 ) ).r ), viewZ( texture( tDepth, q + vec2( 0, t.y ) ).r ), viewZ( texture( tDepth, q - vec2( 0, t.y ) ).r ) );
+  return min( z, min( min( d.x, d.y ), min( d.z, d.w ) ) ) < uNearFar.y * 0.98 ? ( abs( d.x + d.y - 2.0 * z ) + abs( d.z + d.w - 2.0 * z ) ) / z : 0.0;
+}
 `
 const mat = (name: string, frag: string, uniforms: Record<string, any>, defines: Record<string, any> = {}) => new ShaderMaterial({ name, glslVersion: GLSL3, vertexShader: VERT, fragmentShader: HEAD + frag, uniforms, defines, depthTest: false, depthWrite: false, blending: NoBlending })
 const u = <T>(value: T) => ({ value })
@@ -60,11 +68,13 @@ export class Pipeline {
   readonly lateUniforms = { tScene: u<Texture | null>(null), tDepth: u<Texture | null>(null), uRes: u(new Vector2()), uNearFar: u(new Vector2(0.1, 1000)) }
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
+  /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
+  sun?: Object3D; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1
   private quad: Mesh; private cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1); private holder = new Scene()
   private sets = new Map<string, Targets>()
   private m: Record<string, ShaderMaterial> = {}
   private lum: WebGLRenderTarget[] = []; private lumIndex = 0; private lumFresh = true
-  private frame = 0
+  private frame = 0; private white = solidTexture(255, 255, 255)
   constructor(readonly gl: WebGLRenderer) {
     const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); geo.setAttribute('uv', new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2))
     this.quad = new Mesh(geo); this.quad.frustumCulled = false; this.holder.add(this.quad)
@@ -86,7 +96,7 @@ vec3 normalAt( vec2 uv, vec3 p, float d ) {
 void main() {
   float d = texture( tDepth, vUv ).r; if ( d >= 0.99999 ) { o = vec4( 1.0, 0.0, 0.0, 1.0 ); return; }
   vec3 p = viewPos( vUv, d ), n = normalAt( vUv, p, d ), v = normalize( -p );
-  float noise = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), noise2 = fract( noise * 7.31 + 0.37 );
+  ivec2 px4 = ivec2( gl_FragCoord.xy ) & 3; float noise = float( ( ( px4.x + px4.y ) & 3 ) * 4 + px4.x ) / 16.0 + 0.03, noise2 = float( ( px4.y - px4.x ) & 3 ) * 0.25 + 0.125;
   float rad = uRadius * ( 1.0 + min( 2.0, -p.z * 0.02 ) ); vec2 sr = 0.5 * rad * uProj.xy / -p.z; float px = sr.y / uTexel.y; if ( px < 1.5 ) { o = vec4( 1.0, -p.z, 0.0, 1.0 ); return; }
   sr *= min( 1.0, 90.0 / px ); float vis = 0.0;
   for ( int s = 0; s < SLICES; s ++ ) {
@@ -106,42 +116,52 @@ void main() {
   o = vec4( clamp( vis / float( SLICES ), 0.0, 1.0 ), -p.z, 0.0, 1.0 );
 }`, { ...depth(), uTexel: u(new Vector2()), uRadius: u(1), uFrame: u(0) })
     m.aoBlur = mat('aoBlur', /* glsl */`uniform sampler2D tMap; uniform vec2 uDir;
-void main() { vec4 c = texture( tMap, vUv ); float s = c.r, w = 1.0; for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec4 t = texture( tMap, vUv + uDir * float( i ) ); float k = exp( -abs( t.g - c.g ) / ( 0.03 * c.g + 0.02 ) ) * ( 1.0 - abs( float( i ) ) * 0.2 ); s += t.r * k; w += k; } o = vec4( s / w, c.g, 0.0, 1.0 ); }`, { tMap: u(null), uDir: u(new Vector2()) })
-    m.aoMix = mat('aoMix', /* glsl */`${DEPTH} uniform sampler2D tMap; uniform float uAmount; uniform mat4 uCamWorld; uniform vec4 gFog; uniform vec3 gFogColor; uniform vec3 gFogSun; uniform vec4 gFogMix; uniform vec3 gSunDir; uniform vec2 uTexel;
+void main() { vec4 c = texture( tMap, vUv ); float s = c.r, w = 1.0; vec2 l = texture( tMap, vUv - uDir ).rg, r = texture( tMap, vUv + uDir ).rg; float g = abs( l.g - c.g ) < abs( r.g - c.g ) ? c.g - l.g : r.g - c.g; // follow the slope of the surface
+  for ( int i = -2; i <= 2; i ++ ) { if ( i == 0 ) continue; vec4 t = texture( tMap, vUv + uDir * float( i ) ); float k = exp( -abs( t.g - c.g - g * float( i ) ) / ( 0.012 * c.g + 0.01 ) ) * ( abs( i ) == 2 ? 0.5 : 1.0 ); s += t.r * k; w += k; } o = vec4( s / w, c.g, 0.0, 1.0 ); }`, { tMap: u(null), uDir: u(new Vector2()) })
+    m.aoMix = mat('aoMix', /* glsl */`${DEPTH} uniform sampler2D tMap; uniform sampler2D tLit; uniform float uAmount; uniform mat4 uCamWorld; uniform vec2 uTexel; ${AIR_PARS}
 ${AIR_GLSL}
 void main() { float d = texture( tDepth, vUv ).r; if ( d >= 0.99999 ) { o = vec4( 1.0 ); return; } vec3 p = viewPos( vUv, d );
   float s = 0.0, w = 0.0; for ( int x = 0; x < 2; x ++ ) for ( int y = 0; y < 2; y ++ ) { vec4 t = texture( tMap, vUv + ( vec2( x, y ) - 0.5 ) * uTexel ); float k = 1e-3 + exp( -abs( t.g + p.z ) / ( 0.03 * -p.z + 0.02 ) ); s += t.r * k; w += k; }
-  float a = s / w; vec3 cam = uCamWorld[ 3 ].xyz, wp = ( uCamWorld * vec4( p, 1.0 ) ).xyz; float air = gecoAir( wp, cam ).a;
-  a = mix( 1.0, pow( a, uAmount ), 1.0 - air ); o = vec4( mix( vec3( a ), pow( vec3( a ), vec3( 0.86, 0.96, 0.92 ) ), 0.7 ), 1.0 ); }`,
-      { ...depth(), tMap: u(null), uAmount: u(1), uCamWorld: u(new Matrix4()), uTexel: u(new Vector2()), gFog: GLOBALS.gFog, gFogColor: GLOBALS.gFogColor, gFogSun: GLOBALS.gFogSun, gFogMix: GLOBALS.gFogMix, gSunDir: GLOBALS.gSunDir })
+  float a = s / w; vec3 cam = uCamWorld[ 3 ].xyz, wp = ( uCamWorld * vec4( p, 1.0 ) ).xyz; float air = gecoAirAmount( wp, cam );
+  a = mix( 1.0, pow( a, uAmount ), ( 1.0 - air ) * texture( tLit, vUv ).a ); o = vec4( mix( vec3( a ), pow( vec3( a ), vec3( 0.86, 0.96, 0.92 ) ), 0.7 ), 1.0 ); }`,
+      { ...depth(), tMap: u(null), tLit: u(null), uAmount: u(1), uCamWorld: u(new Matrix4()), uTexel: u(new Vector2()) })
     m.aoMix.blending = MultiplyBlending; m.aoMix.premultipliedAlpha = true
+    m.depth = mat('depth', /* glsl */`uniform sampler2D tDepth; void main() { gl_FragDepth = texture( tDepth, vUv ).r; o = vec4( 0.0 ); }`, { tDepth: u(null) }); m.depth.depthTest = m.depth.depthWrite = true; m.depth.depthFunc = AlwaysDepth
     m.copy = mat('copy', /* glsl */`uniform sampler2D tMap; void main() { o = texture( tMap, vUv ); }`, { tMap: u(null) })
     m.down = mat('down', /* glsl */`uniform sampler2D tMap; uniform vec2 uTexel; uniform float uFirst; uniform float uFrom;
 vec3 s( vec2 f ) { return min( texture( tMap, vUv + f * uTexel ).rgb, vec3( 60.0 ) ); } float k( vec3 c ) { return 1.0 / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); }
 void main() { vec3 a = s( vec2( -2, 2 ) ), b = s( vec2( 0, 2 ) ), c = s( vec2( 2, 2 ) ), d = s( vec2( -2, 0 ) ), e = s( vec2( 0 ) ), f = s( vec2( 2, 0 ) ), g = s( vec2( -2, -2 ) ), h = s( vec2( 0, -2 ) ), i = s( vec2( 2, -2 ) ), j = s( vec2( -1, 1 ) ), l = s( vec2( 1, 1 ) ), m = s( vec2( -1, -1 ) ), n = s( vec2( 1, -1 ) );
-  vec3 r; if ( uFirst > 0.5 ) { vec3 q0 = ( j + l + m + n ) * 0.25, q1 = ( a + b + d + e ) * 0.25, q2 = ( b + c + e + f ) * 0.25, q3 = ( d + e + g + h ) * 0.25, q4 = ( e + f + h + i ) * 0.25; vec4 w = vec4( k( q1 ), k( q2 ), k( q3 ), k( q4 ) ) * 0.125; float w0 = k( q0 ) * 0.5; r = ( q0 * w0 + q1 * w.x + q2 * w.y + q3 * w.z + q4 * w.w ) / ( w0 + dot( w, vec4( 1.0 ) ) );
-    float br = max( r.r, max( r.g, r.b ) ); r *= smoothstep( uFrom * 0.6, uFrom * 1.6, br ) * 0.92 + 0.08; }
-  else r = e * 0.125 + ( a + c + g + i ) * 0.03125 + ( b + d + f + h ) * 0.0625 + ( j + l + m + n ) * 0.125;
-  o = vec4( max( r, vec3( 0.0 ) ), 1.0 ); }`, { tMap: u(null), uTexel: u(new Vector2()), uFirst: u(0), uFrom: u(1) })
+  vec3 r; float mean; /* alpha carries the logarithm of the brightness down to the light meter */
+  if ( uFirst > 0.5 ) { vec3 q0 = ( j + l + m + n ) * 0.25, q1 = ( a + b + d + e ) * 0.25, q2 = ( b + c + e + f ) * 0.25, q3 = ( d + e + g + h ) * 0.25, q4 = ( e + f + h + i ) * 0.25; vec4 w = vec4( k( q1 ), k( q2 ), k( q3 ), k( q4 ) ) * 0.125; float w0 = k( q0 ) * 0.5; r = ( q0 * w0 + q1 * w.x + q2 * w.y + q3 * w.z + q4 * w.w ) / ( w0 + dot( w, vec4( 1.0 ) ) );
+    mean = log( dot( q0, vec3( 0.25, 0.65, 0.1 ) ) + 0.002 ); float br = max( r.r, max( r.g, r.b ) ); r *= smoothstep( uFrom * 0.6, uFrom * 1.6, br ) * 0.92 + 0.08; }
+  else { r = e * 0.125 + ( a + c + g + i ) * 0.03125 + ( b + d + f + h ) * 0.0625 + ( j + l + m + n ) * 0.125; mean = 0.25 * ( texture( tMap, vUv + uTexel ).a + texture( tMap, vUv - uTexel ).a + texture( tMap, vUv + vec2( uTexel.x, -uTexel.y ) ).a + texture( tMap, vUv + vec2( -uTexel.x, uTexel.y ) ).a ); }
+  o = vec4( max( r, vec3( 0.0 ) ), mean ); }`, { tMap: u(null), uTexel: u(new Vector2()), uFirst: u(0), uFrom: u(1) })
     m.up = mat('up', /* glsl */`uniform sampler2D tMap; uniform sampler2D tBase; uniform vec2 uTexel; uniform float uMix;
 void main() { vec3 r = vec3( 0.0 ); for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ ) r += texture( tMap, vUv + vec2( x, y ) * uTexel ).rgb * float( ( 2 - abs( x ) ) * ( 2 - abs( y ) ) ) / 16.0; o = vec4( texture( tBase, vUv ).rgb + r * uMix, 1.0 ); }`, { tMap: u(null), tBase: u(null), uTexel: u(new Vector2()), uMix: u(1) })
     m.rayMask = mat('rayMask', /* glsl */`uniform sampler2D tMap; uniform sampler2D tDepth; uniform vec2 uSun; uniform float uAspect;
 void main() { float d = texture( tDepth, vUv ).r; vec2 q = ( vUv - uSun ) * vec2( uAspect, 1.0 ); float g = exp( -dot( q, q ) * 5.0 ); vec3 c = min( texture( tMap, vUv ).rgb, vec3( 6.0 ) ); o = vec4( d >= 0.99999 ? c * g : vec3( 0.0 ), 1.0 ); }`, { tMap: u(null), tDepth: u(null), uSun: u(new Vector2()), uAspect: u(1) })
     m.rayBlur = mat('rayBlur', /* glsl */`uniform sampler2D tMap; uniform vec2 uSun; uniform float uStep;
 void main() { vec2 dir = ( uSun - vUv ) * uStep; float n = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); vec3 r = vec3( 0.0 ); float w = 0.0; for ( int i = 0; i < 12; i ++ ) { float k = 1.0 - float( i ) / 14.0; r += texture( tMap, vUv + dir * ( float( i ) + n ) ).rgb * k; w += k; } o = vec4( r / w, 1.0 ); }`, { tMap: u(null), uSun: u(new Vector2()), uStep: u(0.02) })
+    // Beams of sunlight: walks from the eye into the picture and asks the shadow map, step by step, whether the air there is lit.
+    m.beams = mat('beams', /* glsl */`${DEPTH} uniform highp sampler2DShadow tSun; uniform mat4 uSunM[ 2 ]; uniform vec4 uSunC[ 2 ]; uniform vec3 gSunDir; uniform mat4 uCamWorld; uniform vec2 uDust; ${AIR_PARS}
+void main() { float d = texture( tDepth, vUv ).r; vec3 p = viewPos( vUv, min( d, 0.99999 ) ); float len = length( p ), far = min( len, uSunC[ 1 ].y * 1.1 ), perZ = -p.z / len, sum = 0.0, last = 0.0, T = 1.0; vec3 dir = ( uCamWorld * vec4( p / len, 0.0 ) ).xyz, cam = uCamWorld[ 3 ].xyz;
+  ivec2 q = ivec2( gl_FragCoord.xy ) & 3; float j = ( float( ( ( q.x + q.y ) & 3 ) * 4 + q.x ) + 0.5 ) / 16.0;
+  for ( int i = 0; i < 16; i ++ ) { float t = ( float( i ) + j ) / 16.0; t = far * t * ( 0.35 + 0.65 * t ); vec3 w = cam + dir * t; float z = t * perZ, up = w.y - gFog.z; int k = z < uSunC[ 0 ].y ? 0 : 1; vec3 s = k == 0 ? ( uSunM[ 0 ] * vec4( w, 1.0 ) ).xyz : ( uSunM[ 1 ] * vec4( w, 1.0 ) ).xyz;
+    float lit = z > uSunC[ 1 ].y || s.z > 1.0 ? 1.0 : textureLod( tSun, s, 0.0 ), dens = uDust.x + gFog.x * exp( clamp( -up * gFog.y, -10.0, 1.0 ) ) + gFogMix.z * exp( clamp( -up * gFogMix.w, -10.0, 1.0 ) ), dt = t - last; last = t; sum += lit * dens * dt * T; T *= exp( -dens * dt ); }
+  float c = max( dot( dir, gSunDir ), 0.0 ); o = vec4( sum * ( 0.12 + 0.35 * c * c + 0.9 * pow( c, 9.0 ) ) * ( d >= 0.99999 ? 0.4 : 1.0 ), -p.z, 0.0, 1.0 ); }`, { ...depth(), tSun: u(null), uSunM: u([new Matrix4(), new Matrix4()]), uSunC: u([new Vector4(), new Vector4()]), uCamWorld: u(new Matrix4()), uDust: u(new Vector2()) })
     m.lum = mat('lum', /* glsl */`uniform sampler2D tMap; uniform sampler2D tPrev; uniform float uK;
-void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 5; x ++ ) for ( int y = 0; y < 5; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 5.0; float k = 1.2 - length( q - 0.5 ); vec3 c = texture( tMap, q ).rgb; s += log( dot( c, vec3( 0.25, 0.65, 0.1 ) ) + 0.002 ) * k; w += k; } float l = clamp( exp( s / w ), 0.004, 20.0 ); o = vec4( mix( texture( tPrev, vec2( 0.5 ) ).r, l, uK ), 0.0, 0.0, 1.0 ); }`, { tMap: u(null), tPrev: u(null), uK: u(1) })
+void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 5; x ++ ) for ( int y = 0; y < 5; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 5.0; float k = 1.2 - length( q - vec2( 0.5, 0.42 ) ); s += texture( tMap, q ).a * k; w += k; } float l = clamp( exp( s / w ), 0.004, 20.0 ); o = vec4( exp( mix( log( max( texture( tPrev, vec2( 0.5 ) ).r, 1e-4 ) ), log( l ), uK ) ), 0.0, 0.0, 1.0 ); }`, { tMap: u(null), tPrev: u(null), uK: u(1) })
     m.dof = mat('dof', /* glsl */`${DEPTH} uniform sampler2D tMap; uniform vec2 uTexel; uniform vec3 uFocus; uniform float uAspect;
 float coc( float d ) { float z = -viewZ( d ); return clamp( ( abs( z - uFocus.x ) - uFocus.y * 0.35 ) / ( uFocus.y + z * 0.35 ), 0.0, 1.0 ) * uFocus.z; }
 void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap, vUv ).rgb; float w = 1.0; float a = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.28;
-  for ( int i = 1; i < 28; i ++ ) { float t = float( i ), rr = sqrt( t / 28.0 ); a += 2.39996; vec2 q = vUv + vec2( cos( a ), sin( a ) * uAspect ) * rr * 0.014; float c = coc( texture( tDepth, q ).r ); float k = smoothstep( rr - 0.15, rr + 0.05, max( c, min( c0, c + 0.35 ) ) ) + 1e-4; r += min( texture( tMap, q ).rgb, vec3( 24.0 ) ) * k; w += k; }
+  for ( int i = 1; i < 40; i ++ ) { float t = float( i ), rr = sqrt( t / 40.0 ); a += 2.39996; vec2 q = vUv + vec2( cos( a ), sin( a ) * uAspect ) * rr * 0.014; float c = coc( texture( tDepth, q ).r ); float k = smoothstep( rr - 0.15, rr + 0.05, max( c, min( c0, c + 0.35 ) ) ) + 1e-4; r += min( texture( tMap, q ).rgb, vec3( 24.0 ) ) * k; w += k; }
   o = vec4( r / w, c0 ); }`, { ...depth(), tMap: u(null), uTexel: u(new Vector2()), uFocus: u(new Vector3(10, 6, 1)), uAspect: u(1) })
+    // Where ink lines would be. Its smaller copies tell how crowded they are, so ink does not clot in leaves and far detail.
+    m.ink = mat('ink', /* glsl */`${DEPTH}${BEND} uniform vec2 uTexel; void main() { o = vec4( smoothstep( 0.012, 0.05, bend( vUv, uTexel ) ), 0.0, 0.0, 1.0 ); }`, { ...depth(), uTexel: u(new Vector2()) })
     m.final = mat('final', FINAL, {
-      ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), uRes: u(new Vector2()), uTime: u(0),
+      ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tInk: u(null), tBeams: u(null), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
       uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
-      gFog: GLOBALS.gFog, gFogColor: GLOBALS.gFogColor, gFogSun: GLOBALS.gFogSun, gFogMix: GLOBALS.gFogMix, gSunDir: GLOBALS.gSunDir,
     })
-    void CustomBlending; void DstColorFactor; void ZeroFactor
   }
   private targets(w: number, h: number): Targets {
     const key = `${w}x${h}x${this.quality.msaa}`; let t = this.sets.get(key)
@@ -161,27 +181,29 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     gl.setRenderTarget(T.scene); gl.autoClear = true; gl.render(scene, cam); gl.autoClear = false
     // 2. contact shadows
     if (Q.ao && P.ao > 0 && persp) {
-      setDepth(m.ao); m.ao.uniforms.uTexel.value.set(1 / T.ao[0].width, 1 / T.ao[0].height); m.ao.uniforms.uRadius.value = P.aoRadius; this.pass(m.ao, T.ao[0])
+      setDepth(m.ao); m.ao.uniforms.uTexel.value.set(1 / T.ao[0].width, 1 / T.ao[0].height); m.ao.uniforms.uRadius.value = P.aoRadius * Math.max(0.12, this.size); this.pass(m.ao, T.ao[0])
       m.aoBlur.uniforms.tMap.value = T.ao[0].texture; m.aoBlur.uniforms.uDir.value.set(1 / T.ao[0].width, 0); this.pass(m.aoBlur, T.ao[1])
       m.aoBlur.uniforms.tMap.value = T.ao[1].texture; m.aoBlur.uniforms.uDir.value.set(0, 1 / T.ao[0].height); this.pass(m.aoBlur, T.ao[0])
-      setDepth(m.aoMix); m.aoMix.uniforms.tMap.value = T.ao[0].texture; m.aoMix.uniforms.uTexel.value.set(1 / T.ao[0].width, 1 / T.ao[0].height); m.aoMix.uniforms.uAmount.value = P.ao * 1.4; m.aoMix.uniforms.uCamWorld.value.copy(cam.matrixWorld)
+      setDepth(m.aoMix); m.aoMix.uniforms.tMap.value = T.ao[0].texture; m.aoMix.uniforms.uTexel.value.set(1 / T.ao[0].width, 1 / T.ao[0].height); m.aoMix.uniforms.tLit.value = Q.msaa > 0 ? T.scene.texture : this.white; m.aoMix.uniforms.uAmount.value = P.ao * 1.4; m.aoMix.uniforms.uCamWorld.value.copy(cam.matrixWorld)
       this.pass(m.aoMix, T.scene)
     }
     // 3. water, glass, particles
     if (this.late.children.length) {
       const L = this.lateUniforms
       if (this.needsCopy > 0) { m.copy.uniforms.tMap.value = T.scene.texture; this.pass(m.copy, T.copy) }
-      L.tScene.value = T.copy.texture; L.tDepth.value = T.scene.depthTexture; L.uRes.value.set(w, h); L.uNearFar.value.set(cam.near, cam.far)
+      // Without multisampling the depth being drawn into cannot be read at the same time, so it is copied first.
+      if (!Q.msaa) { m.depth.uniforms.tDepth.value = T.scene.depthTexture; this.pass(m.depth, T.needDepth()) }
+      L.tScene.value = T.copy.texture; L.tDepth.value = Q.msaa ? T.scene.depthTexture : T.needDepth().depthTexture; L.uRes.value.set(w, h); L.uNearFar.value.set(cam.near, cam.far)
       gl.setRenderTarget(T.scene); gl.render(this.late, cam)
     }
     const src = T.scene.texture, F = m.final.uniforms
     // 4. glow
-    if (Q.bloom && P.bloom > 0) {
+    if (Q.bloom && (P.bloom > 0 || P.auto > 0)) {
       let from: Texture = src, fw = w, fh = h
       T.bloom.forEach((b, i) => { const x = m.down.uniforms; x.tMap.value = from; x.uTexel.value.set(1 / fw, 1 / fh); x.uFirst.value = i ? 0 : 1; x.uFrom.value = P.bloomFrom; this.pass(m.down, b); from = b.texture; fw = b.width; fh = b.height })
-      for (let i = T.bloom.length - 2; i >= 0; i--) { const a = i === T.bloom.length - 2 ? T.bloom[i + 1] : T.bloomUp[i + 1], x = m.up.uniforms; x.tMap.value = a.texture; x.tBase.value = T.bloom[i].texture; x.uTexel.value.set(1 / a.width, 1 / a.height); x.uMix.value = 0.85; this.pass(m.up, T.bloomUp[i]) }
+      if (P.bloom > 0) for (let i = T.bloom.length - 2; i >= 0; i--) { const a = i === T.bloom.length - 2 ? T.bloom[i + 1] : T.bloomUp[i + 1], x = m.up.uniforms; x.tMap.value = a.texture; x.tBase.value = T.bloom[i].texture; x.uTexel.value.set(1 / a.width, 1 / a.height); x.uMix.value = 0.85; this.pass(m.up, T.bloomUp[i]) }
       F.tBloom.value = T.bloomUp[0].texture
-      const x = m.lum.uniforms, prev = this.lum[this.lumIndex], next = this.lum[this.lumIndex ^= 1]; x.tMap.value = T.bloom[Math.min(3, T.bloom.length - 1)].texture; x.tPrev.value = prev.texture; x.uK.value = this.lumFresh ? 1 : 1 - Math.exp(-dt * 1.6); this.lumFresh = false; this.pass(m.lum, next); F.tLum.value = next.texture
+      const x = m.lum.uniforms, prev = this.lum[this.lumIndex], next = this.lum[this.lumIndex ^= 1]; x.tMap.value = T.bloom[Math.min(3, T.bloom.length - 1)].texture; x.tPrev.value = prev.texture; x.uK.value = this.lumFresh ? 1 : 1 - Math.exp(-dt * 2.2); this.lumFresh = false; this.pass(m.lum, next); F.tLum.value = next.texture
     }
     // 5. shafts of light
     let rays = 0
@@ -194,18 +216,27 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
         const b = m.rayBlur.uniforms; b.uSun.value.set(sx, sy); b.tMap.value = T.rays[0].texture; b.uStep.value = 0.008; this.pass(m.rayBlur, T.rays[1]); b.tMap.value = T.rays[1].texture; b.uStep.value = 0.055; this.pass(m.rayBlur, T.rays[0]); F.tRays.value = T.rays[0].texture
       }
     }
+    // Beams through the air, wherever something casts a shadow
+    const map = (this.sun as any)?.shadow?.map?.depthTexture; let beams = 0
+    if (Q.rays && P.rays > 0 && sunVisible > 0 && persp && map && this.dust >= 0) {
+      const x = m.beams.uniforms, sh = (this.sun as any).shadow; setDepth(m.beams); x.tSun.value = map; x.uSunM.value = sh._matrices; x.uSunC.value = sh._cascadeData; x.uCamWorld.value.copy(cam.matrixWorld); x.uDust.value.x = this.dust; this.pass(m.beams, T.beams[0])
+      m.aoBlur.uniforms.tMap.value = T.beams[0].texture; m.aoBlur.uniforms.uDir.value.set(1 / T.beams[0].width, 0); this.pass(m.aoBlur, T.beams[1]); m.aoBlur.uniforms.tMap.value = T.beams[1].texture; m.aoBlur.uniforms.uDir.value.set(0, 1 / T.beams[0].height); this.pass(m.aoBlur, T.beams[0])
+      F.tBeams.value = T.beams[0].texture; F.uBeams.value.set(1 / T.beams[0].width, 1 / T.beams[0].height); beams = P.rays
+    }
+    F.uSunlight.value.copy(GLOBALS.gSunColor.value).multiplyScalar(beams * 0.36)
     // 6. focus
     const dof = Q.dof && P.dof > 0 && persp
     if (dof) { setDepth(m.dof); m.dof.uniforms.tMap.value = src; m.dof.uniforms.uTexel.value.set(1 / w, 1 / h); m.dof.uniforms.uFocus.value.set(P.focus, P.focusRange, P.dof); m.dof.uniforms.uAspect.value = w / h; this.pass(m.dof, T.dof); F.tDof.value = T.dof.texture }
-    // 7. the grade
+    // 7. ink
+    const ink = persp ? P.ink * Math.max(1, h / 1080) : 0
+    if (ink > 0) { const t = T.needInk(); setDepth(m.ink); m.ink.uniforms.uTexel.value.set(ink / w, ink / h); this.pass(m.ink, t); F.tInk.value = t.texture }
+    // 8. the grade
     setDepth(m.final); F.tMap.value = src; F.uRes.value.set(w, h); F.uTime.value = GLOBALS.gTime.value % 100
     F.uA.value.set(P.exposure, P.auto * (F.tLum.value ? 1 : 0), P.contrast, P.saturation); F.uB.value.set(P.warmth, P.tintShift, P.split, P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
-    F.uShadows.value.fromArray(P.shadows); F.uHighlights.value.fromArray(P.highlights); F.uInk.value.set(...P.inkColor, P.ink * Math.max(1, h / 1080)); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, persp ? 1 : 0, 0, 0); F.uCamWorld.value.copy(cam.matrixWorld)
+    F.uShadows.value.fromArray(P.shadows); F.uHighlights.value.fromArray(P.highlights); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, persp ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
     this.quad.material = m.final; gl.setRenderTarget(out)
     if (!out) { gl.setViewport(view.x, view.y, view.w, view.h); gl.setScissor(view.x, view.y, view.w, view.h); gl.setScissorTest(true) }
-    if (px > 1) T.scene.texture.magFilter = NearestFilter
     gl.render(this.holder, this.cam)
-    if (px > 1) T.scene.texture.magFilter = LinearFilter
     if (!out) gl.setScissorTest(false)
     gl.autoClear = true
   }
@@ -215,54 +246,57 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
 const _v = new Vector3(), _v2 = new Vector3(), _v3 = new Vector3()
 
 class Targets {
-  scene: WebGLRenderTarget; copy: WebGLRenderTarget; ao: WebGLRenderTarget[]; bloom: WebGLRenderTarget[] = []; bloomUp: WebGLRenderTarget[] = []; rays: WebGLRenderTarget[]; dof: WebGLRenderTarget
+  scene: WebGLRenderTarget; copy: WebGLRenderTarget; ao: WebGLRenderTarget[]; beams: WebGLRenderTarget[]; bloom: WebGLRenderTarget[] = []; bloomUp: WebGLRenderTarget[] = []; rays: WebGLRenderTarget[]; dof: WebGLRenderTarget
   constructor(w: number, h: number, q: Quality) {
     const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (a: number, b: number) => new WebGLRenderTarget(a, b, { type: HalfFloatType, depthBuffer: false })
     this.scene = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: q.msaa, depthBuffer: true, stencilBuffer: false })
     const d = this.scene.depthTexture = new DepthTexture(w, h, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter
-    this.copy = hdr(half(w, 2), half(h, 2)); this.ao = [0, 1].map(() => hdr(half(w, 2), half(h, 2)))
+    this.copy = hdr(half(w, 2), half(h, 2)); this.ao = [0, 1].map(() => hdr(half(w, 2), half(h, 2))); this.beams = [0, 1].map(() => q.rays ? hdr(half(w, 2), half(h, 2)) : hdr(1, 1))
     for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr(a, b)); this.bloomUp.push(hdr(a, b)) }
     this.rays = [0, 1].map(() => hdr(half(w, 4), half(h, 4))); this.dof = hdr(half(w, 2), half(h, 2))
   }
-  dispose() { for (const t of [this.scene, this.copy, this.dof, ...this.ao, ...this.bloom, ...this.bloomUp, ...this.rays]) t.dispose(); this.scene.depthTexture?.dispose() }
+  private depth?: WebGLRenderTarget; private ink?: WebGLRenderTarget
+  needDepth() { if (!this.depth) { const { width: w, height: h } = this.scene; this.depth = new WebGLRenderTarget(w, h); const d = this.depth.depthTexture = new DepthTexture(w, h, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter } return this.depth }
+  needInk() { return this.ink ??= new WebGLRenderTarget(this.copy.width, this.copy.height, { format: RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }) }
+  dispose() { this.ink?.dispose(); this.depth?.depthTexture?.dispose(); this.depth?.dispose(); for (const t of [this.scene, this.copy, this.dof, ...this.ao, ...this.beams, ...this.bloom, ...this.bloomUp, ...this.rays]) t.dispose(); this.scene.depthTexture?.dispose() }
 }
 
-const FINAL = /* glsl */`${DEPTH}
-uniform sampler2D tMap, tBloom, tRays, tLum, tDof; uniform vec2 uRes; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
-uniform vec4 gFog; uniform vec3 gFogColor; uniform vec3 gFogSun; uniform vec4 gFogMix; uniform vec3 gSunDir;
+const FINAL = /* glsl */`${DEPTH}${BEND}
+uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams; uniform vec2 uRes, uBeams; uniform vec3 uSunlight; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
+${AIR_PARS}
 ${AIR_GLSL}
 float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
-vec3 film( vec3 x ) { // ACES fit by Stephen Hill, a little gentler
-  const mat3 A = mat3( 0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777 ), B = mat3( 1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602 );
-  vec3 v = A * ( x * 0.95 ); v = ( v * ( v + 0.0245786 ) - 0.000090537 ) / ( v * ( 0.983729 * v + 0.4329510 ) + 0.238081 ); return clamp( B * v, 0.0, 1.0 ); }
+// Leaves the middle as it was painted, rounds off the darks a little and rolls bright light off to white, keeping most of its hue.
+vec3 roll( vec3 x ) { const float M = 0.22, S = 0.53; vec3 toe = M * pow( x / M, vec3( 1.28 ) ), top = 1.0 - ( 1.0 - S ) * exp( ( S - x ) / ( 1.0 - S ) ); return mix( mix( toe, x, smoothstep( 0.0, M, x ) ), top, step( S, x ) ); }
+vec3 film( vec3 x ) { x = max( x, vec3( 1e-5 ) ); float m = max( x.r, max( x.g, x.b ) ); vec3 t = roll( vec3( m ) ), keep = mix( x * ( t.x / m ), t, smoothstep( 1.2, 14.0, m ) * 0.85 ); return clamp( mix( keep, roll( x ), 0.5 ), 0.0, 1.0 ); }
 vec3 agx( vec3 c ) { const mat3 I = mat3( 0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104 ), O = mat3( 1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116 );
   c = I * max( c, vec3( 1e-10 ) ); c = clamp( ( log2( c ) + 12.47393 ) / 16.5, 0.0, 1.0 ); vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
-  float l = lum( c ); c = l + 1.25 * ( pow( max( c, vec3( 0.0 ) ), vec3( 1.12 ) ) - l ); c = O * c; return pow( max( c, vec3( 0.0 ) ), vec3( 2.2 ) ); }
+  float l = lum( c ); c = l + 1.35 * ( pow( max( c, vec3( 0.0 ) ), vec3( 1.2 ) ) - l ); c = O * c; return pow( max( c, vec3( 0.0 ) ), vec3( 2.2 ) ); }
 vec3 neutral( vec3 c ) { float x = min( c.r, min( c.g, c.b ) ), off = x < 0.08 ? x - 6.25 * x * x : 0.04; c -= off; float p = max( c.r, max( c.g, c.b ) ); if ( p < 0.76 ) return c; float d = 0.24, n = 1.0 - d * d / ( p + d - 0.76 ); c *= n / p; float g = 1.0 - 1.0 / ( 0.15 * ( p - n ) + 1.0 ); return mix( c, vec3( n ), g ); }
-vec3 punch( vec3 x ) { x *= 1.05; float l = lum( x ); vec3 t = x * ( 1.0 + x / 9.0 ) / ( 1.0 + x ), tl = x * ( 1.0 + l / 9.0 ) / ( 1.0 + l ); return clamp( mix( tl, t, t ) * 1.12, 0.0, 1.0 ); }
-vec3 scene( vec2 q ) { vec3 c = texture( tMap, q ).rgb; if ( uOn.x > 0.5 ) { vec4 d = texture( tDof, q ); c = mix( c, d.rgb, smoothstep( 0.04, 0.3, d.a ) ); } return c; }
+vec3 punch( vec3 x ) { x *= 1.12; float l = lum( x ); return film( max( l + ( x - l ) * mix( 1.18, 1.0, smoothstep( 0.5, 3.0, l ) ), vec3( 0.0 ) ) ); }
+vec3 scene( vec2 q ) { vec3 c = texture( tMap, q ).rgb; if ( uOn.x > 0.5 ) { vec2 e = 1.6 / uRes; vec4 d = 0.25 * ( texture( tDof, q + e * vec2( 0.4, 1.0 ) ) + texture( tDof, q + e * vec2( -1.0, 0.4 ) ) + texture( tDof, q + e * vec2( -0.4, -1.0 ) ) + texture( tDof, q + e * vec2( 1.0, -0.4 ) ) ); c = mix( c, d.rgb, smoothstep( 0.04, 0.3, d.a ) ); } return c; }
 void main() {
-  vec2 q = vUv, c = q - 0.5; float asp = uRes.x / uRes.y, r2 = dot( c, c ); vec3 col;
+  vec2 q = uOn.z > 0.5 ? ( floor( vUv * uRes ) + 0.5 ) / uRes : vUv, c = q - 0.5; // whole pixels for the old-console look
+  float asp = uRes.x / uRes.y, r2 = dot( c, c ); vec3 col;
   if ( uD.z > 0.0 ) { col = vec3( 0.0 ); float n = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); float k = uD.z * 0.09 * smoothstep( 0.02, 0.4, r2 ); for ( int i = 0; i < 9; i ++ ) col += scene( q - c * k * ( float( i ) + n ) / 9.0 ); col /= 9.0; }
   else if ( uD.x > 0.0 ) { vec2 e = c * r2 * uD.x * 0.05; col = vec3( scene( q + e ).r, scene( q ).g, scene( q - e ).b ); }
   else col = scene( q );
   if ( uD.y > 0.0 ) { vec2 t = 1.0 / uRes; vec3 a = texture( tMap, q + vec2( t.x, 0 ) ).rgb, b = texture( tMap, q - vec2( t.x, 0 ) ).rgb, d = texture( tMap, q + vec2( 0, t.y ) ).rgb, e = texture( tMap, q - vec2( 0, t.y ) ).rgb; vec3 av = ( a + b + d + e ) * 0.25; vec3 lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); col = clamp( col + ( col - av ) * uD.y, min( lo, col ), max( hi, col ) ); }
-  if ( uInk.w > 0.0 && uOn.y > 0.5 ) {
-    vec2 t = uInk.w / uRes; float d0 = texture( tDepth, q ).r; float z = -viewZ( d0 ); vec4 dz; dz.x = -viewZ( texture( tDepth, q + vec2( t.x, 0 ) ).r ); dz.y = -viewZ( texture( tDepth, q - vec2( t.x, 0 ) ).r ); dz.z = -viewZ( texture( tDepth, q + vec2( 0, t.y ) ).r ); dz.w = -viewZ( texture( tDepth, q - vec2( 0, t.y ) ).r );
-    float e1 = abs( dz.x + dz.y - 2.0 * z ) + abs( dz.z + dz.w - 2.0 * z ); float edge = smoothstep( 0.012, 0.05, e1 / z ) * ( min( z, min( min( dz.x, dz.y ), min( dz.z, dz.w ) ) ) < uNearFar.y * 0.98 ? 1.0 : 0.0 );
-    vec3 p = viewPos( q, min( d0, 0.9999 ) ); float air = gecoAir( ( uCamWorld * vec4( p, 1.0 ) ).xyz, uCamWorld[ 3 ].xyz ).a; col = mix( col, uInk.rgb, edge * ( 1.0 - air ) * 0.92 );
+  if ( uInk.w > 0.0 ) {
+    float d0 = texture( tDepth, q ).r, k = bend( q, uInk.w / uRes ), crowd = textureLod( tInk, q, uOn.w ).r, edge = smoothstep( 0.012, 0.05, k ) * max( smoothstep( 0.42, 0.2, crowd ), smoothstep( 0.35, 0.9, k ) );
+    vec3 p = viewPos( q, min( d0, 0.9999 ) ); float air = gecoAirAmount( ( uCamWorld * vec4( p, 1.0 ) ).xyz, uCamWorld[ 3 ].xyz ); col = mix( col, uInk.rgb, edge * ( 1.0 - air ) * 0.92 );
   }
+  if ( uSunlight.r > 0.0 ) { float z = -viewZ( texture( tDepth, q ).r ), s = 0.0, w = 0.0; for ( int x = 0; x < 2; x ++ ) for ( int y = 0; y < 2; y ++ ) { vec2 t = texture( tBeams, q + ( vec2( x, y ) - 0.5 ) * uBeams ).rg; float k = 1e-3 + exp( -abs( t.g - z ) / ( 0.05 * z + 0.05 ) ); s += t.r * k; w += k; } col += uSunlight * s / w; }
   if ( uC.x > 0.0 ) { vec3 b = texture( tBloom, q ).rgb; col += b * uC.x * 0.22; }
   if ( uC.y > 0.0 ) col += texture( tRays, q ).rgb * uC.y * 0.55;
-  float ex = uA.x; if ( uA.y > 0.0 ) { float l = texture( tLum, vec2( 0.5 ) ).r; ex *= mix( 1.0, clamp( 0.24 / l, 0.35, 3.2 ), uA.y ); }
-  col *= ex;
+  float ex = uA.x; if ( uA.y > 0.0 ) { float l = texture( tLum, vec2( 0.5 ) ).r; ex *= pow( clamp( 0.36 / l, 0.3, 14.0 ), uA.y ); }
+  float vg = smoothstep( 1.02, 0.2, length( c * vec2( mix( 1.0, asp, 0.35 ), 1.0 ) ) * 1.15 ); col *= ex * ( 1.0 - min( uC.z * 1.3, 0.96 ) * ( 1.0 - vg * vg ) );
   col *= vec3( 1.0 + uB.x * 0.12, 1.0 - abs( uB.x ) * 0.01 - uB.y * 0.07, 1.0 - uB.x * 0.14 );
   if ( uTone < 0.5 ) col = film( col ); else if ( uTone < 1.5 ) col = agx( col ); else if ( uTone < 2.5 ) col = neutral( col ); else if ( uTone < 3.5 ) col = punch( col );
   col = pow( clamp( col, 0.0, 1.0 ), vec3( 1.0 / 2.2 ) );
   float l = lum( col ); col = mix( vec3( l ), col, uA.w ); col = ( col - 0.5 ) * uA.z + 0.5;
   vec3 st = mix( uShadows, uHighlights, smoothstep( 0.1, 0.85, l ) ); vec3 soft = mix( 2.0 * col * st + col * col * ( 1.0 - 2.0 * st ), sqrt( max( col, vec3( 0.0 ) ) ) * ( 2.0 * st - 1.0 ) + 2.0 * col * ( 1.0 - st ), step( 0.5, st ) ); col = mix( col, soft, uB.z * 2.0 );
   col = col * ( 1.0 - uB.w ) + uB.w * 0.35;
-  float vg = smoothstep( 0.9, 0.25, length( c * vec2( mix( 1.0, asp, 0.35 ), 1.0 ) ) * 1.15 ); col *= mix( 1.0, vg, uC.z * 1.6 );
   col = mix( col, uFlash.rgb, uFlash.a * mix( 1.0, smoothstep( 0.0, 0.5, length( c ) ), 0.55 ) );
   float gn = fract( sin( dot( gl_FragCoord.xy + uTime * 61.7, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5; col += gn * uC.w * ( 1.0 - 0.6 * l );
   if ( uD.w > 1.0 ) { float bay = fract( 52.9829189 * fract( dot( floor( q * uRes ), vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5; col = floor( col * uD.w + 0.5 + bay * 0.7 ) / uD.w; }
@@ -271,4 +305,3 @@ void main() {
 }`
 /** A small tiling random texture, for shaders. */
 export function noiseTexture(size = 64) { const d = new Uint8Array(size * size); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 255; const t = new DataTexture(d, size, size, RedFormat, UnsignedByteType); t.wrapS = t.wrapT = RepeatWrapping; t.needsUpdate = true; return t }
-void RGBAFormat; void Camera
