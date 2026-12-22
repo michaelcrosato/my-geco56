@@ -65,7 +65,11 @@ const SUN_SHADOW = /* glsl */`
     if ( smoothstep( c0.z, c0.y, depth ) > fract( noise * 7.0 ) ) k ++;
     mat4 M = sunShadowMatrix[ k ]; vec3 X = vec3( M[ 0 ][ 0 ], M[ 1 ][ 0 ], M[ 2 ][ 0 ] ), Y = vec3( M[ 0 ][ 1 ], M[ 1 ][ 1 ], M[ 2 ][ 1 ] ), Z = vec3( M[ 0 ][ 2 ], M[ 1 ][ 2 ], M[ 2 ][ 2 ] );
     vec3 per = vec3( length( X ), length( Y ), length( Z ) ); X /= per.x; Y /= per.y; Z /= per.z; // shadow map units per metre, and the light's own axes
-    float texel = 1.0 / ( per.y * float( textureSize( shadowMap, 0 ).y ) ), len = length( vSunShadowWorldNormal ); vec3 N = len > 0.0 ? vSunShadowWorldNormal / len : -Z; if ( dot( N, Z ) > 0.0 && ! gl_FrontFacing ) N = -N;
+    float texel = 1.0 / ( per.y * float( textureSize( shadowMap, 0 ).y ) ), len = length( vSunShadowWorldNormal ); vec3 N = len > 0.0 ? vSunShadowWorldNormal / len : -Z; 
+    #ifdef DOUBLE_SIDED
+      if ( dot( N, Z ) > 0.0 ) N = -N;
+    #endif
+   
     float nl = saturate( -dot( N, Z ) ), sn = sqrt( 1.0 - nl * nl ); G = dot( G, N ) < 0.0 ? -G : G; G /= max( length( G ), 1e-9 ); // the true slope of the surface, for a filter that lies flat on it
     vec2 slope = clamp( vec2( dot( G, X ), dot( G, Y ) ) / max( -dot( G, Z ), 0.08 ), -8.0, 8.0 );
     vec3 p = ( M * vec4( vSunShadowWorldPosition.xyz + N * texel * ( 0.4 + 1.6 * sn ), 1.0 ) ).xyz; if ( p.z > 1.0 ) return 1.0; p.z -= texel * 0.35 * per.z;
@@ -145,6 +149,13 @@ uniform vec4 gTint;
 `
   C.lights_fragment_begin = C.lights_fragment_begin.replace(sun, sun + add)
     .replace(/getDirectionalLightInfo\( directionalLight, directLight \);/, (s) => s + add)
+  // Leaves let the sun shine through.
+  const loop = C.lights_fragment_begin.indexOf(sun), call = C.lights_fragment_begin.indexOf('RE_Direct(', loop), end = C.lights_fragment_begin.indexOf(';', call) + 1
+  C.lights_fragment_begin = C.lights_fragment_begin.slice(0, end) + /* glsl */`
+		#if defined( STANDARD ) && defined( DOUBLE_SIDED ) && ( defined( USE_ALPHATEST ) || defined( ALPHA_TO_COVERAGE ) )
+			reflectedLight.directDiffuse += directLight.color * BRDF_Lambert( material.diffuseColor * vec3( 1.15, 1.05, 0.55 ) ) * saturate( 0.12 - dot( geometryNormal, directLight.direction ) ) * ( 0.45 + 0.75 * pow2( saturate( -dot( geometryViewDir, directLight.direction ) ) ) );
+		#endif
+` + C.lights_fragment_begin.slice(end)
   // Light from the sky fades under trees and roofs.
   C.lights_fragment_maps = C.lights_fragment_maps + /* glsl */`
 #if defined( USE_FOG ) && defined( RE_IndirectDiffuse ) && ! defined( GECO_NO_COVER )

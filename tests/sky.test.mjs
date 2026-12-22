@@ -28,6 +28,11 @@ test('every look keeps the picture readable by day and by night', async () => {
   for (const look of LOOKS) for (const time of [14, 22]) { const broken = await sky(s, { time }, look), m = (await shoot(s)).mean(), lo = time === 22 ? (look === 'horror' ? 0.02 : 0.05) : look === 'horror' ? 0.1 : 0.22; if (broken || m < lo || m > 0.88) bad.push({ look, time, broken, m: +m.toFixed(3) }) }
   assert.deepEqual(bad, []); await s.close()
 })
+test('the sun lights the day, the moon the night, and lamps the rooms', async () => {
+  const s = await play(SCENE, { page: small }), get = (o) => s.page.evaluate(async (o) => { const g = __geco.g; g.sky(o); await __geco.run(0.1); return [g.render.sun.intensity, g.render.sun.position.y, g.scene.environment ? g.scene.environmentIntensity : 0] }, o)
+  for (const [o, least, most] of [[{ time: 12 }, 3, 6], [{ time: 17.6 }, 3, 8], [{ time: 18.5 }, 2, 7], [{ time: 22 }, 0.8, 3], [{ time: 12, weather: 'overcast' }, 0.4, 2], [{ indoor: true }, 1.5, 4], [{ indoor: '#1c1822' }, 0.1, 1], [{ space: true }, 3, 7]]) { const [sun, y, sky] = await get(o); assert.ok(sun >= least && sun <= most && y > 0.1 && sky > 0.2, `${JSON.stringify(o)}: sun ${sun}, height ${y}, sky ${sky}`) }
+  await s.close()
+})
 test('far land melts into the sky behind it, in every direction', async () => {
   const s = await play(SCENE, { page: small }), bad = []
   for (const o of [{ time: 12 }, { time: 18.5 }, { time: 22 }, { time: 6 }, { weather: 'overcast' }, { weather: 'storm' }, { weather: 'fog' }, { weather: 'dust' }, { time: 16, tint: '#60ffb0' }]) {

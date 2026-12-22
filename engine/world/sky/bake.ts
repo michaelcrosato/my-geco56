@@ -42,6 +42,8 @@ export class Painter {
 export interface CloudLook { cover: number; thick: number; tall: number; high: number; sun: Vector3; shift: Vector3 }
 export interface BakeSize { noise: number; clouds: number; steps: number; light: number; /** Edge of the square painted at a time, in pixels. */ tile: number; env: number; samples: number; space: number; gas: number }
 export const BAKES: Record<string, BakeSize> = {
+  /** Where there is no graphics card, as on test machines. */
+  sketch: { noise: 32, clouds: 384, steps: 36, light: 3, tile: 64, env: 32, samples: 12, space: 128, gas: 6 },
   low: { noise: 64, clouds: 768, steps: 64, light: 4, tile: 64, env: 64, samples: 24, space: 320, gas: 10 },
   medium: { noise: 96, clouds: 1280, steps: 96, light: 5, tile: 80, env: 128, samples: 32, space: 512, gas: 14 },
   high: { noise: 128, clouds: 2048, steps: 180, light: 8, tile: 128, env: 256, samples: 64, space: 896, gas: 24 },
@@ -131,8 +133,8 @@ void main() { vec3 n = normalize( uFace * vec3( vUv * 2.0 - 1.0, 1.0 ) ); if ( u
   }
   paintAir() { this.paint.run(this.airMat, this.air) }
   /** Works out the light the surroundings give, all at once or a part at a time. Returns the finished picture when it is done. */
-  light(all: boolean) {
-    if (this.envStep < 0) { for (let f = 0; f < 6; f++) { this.src.texture.mipmapsAutoUpdate = f === 5; this.srcMat.uniforms.uFace.value = FACES[f]; this.paint.run(this.srcMat, this.src, f) } this.envStep = 0; if (!all) return null }
+  light(all: boolean, again = false) {
+    if (this.envStep < 0 || again) { for (let f = 0; f < 6; f++) { this.src.texture.mipmapsAutoUpdate = f === 5; this.srcMat.uniforms.uFace.value = FACES[f]; this.paint.run(this.srcMat, this.src, f) } this.envStep = 0; if (!all) return null }
     const to = this.env[this.envAt ^ 1], total = this.levels * 6
     for (let n = all ? total : 3; n > 0 && this.envStep < total; n--, this.envStep++) { const l = Math.floor(this.envStep / 6), x = this.envMat.uniforms, k = l / (this.levels - 1); x.uRough.value = 1 - Math.sqrt(1 - k); x.uFace.value = FACES[this.envStep % 6]; this.paint.run(this.envMat, to, this.envStep % 6, l) }
     if (this.envStep < total) return null
