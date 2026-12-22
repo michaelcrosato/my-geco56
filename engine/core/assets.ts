@@ -40,7 +40,8 @@ function unbase64(s: string): Uint8Array {
   const bin = atob(s), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out
 }
 async function inflate(b: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream === 'function') return new Uint8Array(await new Response(new Blob([b as any]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  // Hundreds of small files: opening a stream for each costs more than unpacking it here.
+  if (b.length > 48e3 && typeof DecompressionStream === 'function') return new Uint8Array(await new Response(new Blob([b as any]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   const { gunzipSync } = await import('fflate'); return gunzipSync(b)
 }
 
@@ -60,7 +61,7 @@ export class Assets {
   private models = new Map<string, ModelData>()
   private textures = new Map<string, Texture>()
   private clips = new Map<string, AnimationClip>()
-  private raw = new Map<string, Promise<Uint8Array>>()
+  private raw = new Map<string, Promise<Uint8Array>>(); private packed?: Map<string, HTMLElement>
   /** Called with 0..1 while loading. */
   onProgress: (p: number) => void = (p) => loading.unpacked(p)
   constructor(readonly g: Game) {
@@ -76,7 +77,7 @@ export class Assets {
     const key = `${kind}:${name}`
     let p = this.raw.get(key)
     if (!p) {
-      const el = document.querySelector(`script[data-asset="${CSS.escape(key)}"]`)
+      const el = (this.packed ??= new Map([...document.querySelectorAll<HTMLElement>('script[data-asset]')].map((x) => [x.dataset.asset!, x]))).get(key)
       if (!el) return Promise.reject(this.missing(kind, name))
       const b = unbase64(el.textContent!.trim()); p = el.hasAttribute('data-z') ? inflate(b) : Promise.resolve(b)
       this.raw.set(key, p)
