@@ -78,3 +78,13 @@ test('everything the guide names exists, in both styles', async () => {
     await s.run(0.3); const r = await s.eval((g) => ({ n: g.state.n, marks: g.state.w.landmarks.length, map: g.worldMap.canvas.width })); assert.deepEqual(r.n.filter((n) => n !== 1), []); assert.equal(r.marks, sights.length); assert.equal(r.map, 512); assert.deepEqual(await s.errors(), [], style); await s.close()
   }
 })
+
+test('plants keep their size from one level of detail to the next, in both styles', async () => {
+  const s = await play(`import { game, THREE } from 'geco'
+import { SPECIES } from 'geco/world/species'
+import { Shape } from 'geco/world/flora'
+game({ title: 'Sizes', play(g) { const bad: string[] = [], v = new THREE.Vector3(); let n = 0
+  for (const toy of [false, true]) for (const [name, sp] of Object.entries(SPECIES)) for (let k = 0; k < (sp.variants ?? 1); k++) { Shape.toy = toy; const size = [0, 1, 2].map((l) => { const o = sp.make(k, l); n++; if ([...o.attributes.position.array].some((x) => !(Math.abs(x) < 200))) bad.push(name + ' has wild points'); return o.boundingBox!.getSize(v).toArray() }); for (const l of [1, 2]) for (const a of [0, 1, 2]) { const q = (size[l][a] + 0.25) / (size[0][a] + 0.25); if (q > 1.6 || q < 0.38) bad.push(name + '/' + k + (toy ? ' toy' : '') + ' level ' + l + ' axis ' + a + ': ' + size[0][a].toFixed(1) + ' to ' + size[l][a].toFixed(1)) } }
+  Shape.toy = false; g.state.bad = bad; g.state.n = n } })`)
+  const r = await s.eval((g) => [g.state.n, g.state.bad]); assert.ok(r[0] > 300, `only ${r[0]}`); assert.deepEqual(r[1], []); await s.close()
+})

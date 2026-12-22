@@ -18,7 +18,7 @@ export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook):
   for (let r = 0, k = 0; r <= R; r++) {
     const d = r0 * (FAR / r0) ** (r / R), cell = Math.max(d * 6.283 / A, 6)
     for (let a = 0; a < A; a++, k++) {
-      const v = (a + (r & 1) * 0.5) / A * 6.283, x = Math.sin(v) * d, z = Math.cos(v) * d, inside = t.reach - Math.max(Math.abs(x), Math.abs(z)), end = smooth(FAR * 0.8, FAR, d); let h = sky(x, z, cell); if (d < t.reach * 1.9) h = land.valley(x, z, h)
+      const v = (a + (r & 1) * 0.5) / A * 6.283, x = Math.sin(v) * d, z = Math.cos(v) * d, inside = t.reach - Math.max(Math.abs(x), Math.abs(z)), end = smooth(FAR * 0.8, FAR, d); let h = sky(x, z, cell); if (d < t.reach * 1.9) { const v = land.valley(x, z, h); if (h - v > 0.5) W[k] = 1; h = v }
       // Under the ground's own edge it dips out of sight; at the very end it sinks below the skyline.
       if (inside > 0) h -= 2 + smooth(0, 26, inside) * 14; h -= end * end * 40; H[k] = h; P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z
     }
@@ -26,7 +26,7 @@ export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook):
   for (let r = 0, k = 0; r <= R; r++) for (let a = 0; a < A; a++, k++) {
     const l = r * A + (a + A - 1) % A, q = r * A + (a + 1) % A, i = Math.max(0, r - 1) * A + a, o = Math.min(R, r + 1) * A + a, ax = P[q * 3] - P[l * 3], ay = P[q * 3 + 1] - P[l * 3 + 1], az = P[q * 3 + 2] - P[l * 3 + 2], bx = P[o * 3] - P[i * 3], by = P[o * 3 + 1] - P[i * 3 + 1], bz = P[o * 3 + 2] - P[i * 3 + 2]
     let nx = by * az - bz * ay, ny = bz * ax - bx * az, nz = bx * ay - by * ax; const s = (ny < 0 ? -1 : 1) / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); nx *= s; ny *= s; nz *= s; N[k * 3] = nx; N[k * 3 + 1] = ny; N[k * 3 + 2] = nz
-    const x = P[k * 3], z = P[k * 3 + 2], steep = Math.sqrt(Math.max(0, 1 - ny * ny)) / Math.max(ny, 0.05), dry = land.o.level === null || H[k] > land.o.level + 2, c = wood * (1 - smooth(0.55, 1, steep)) * smooth(-0.55, -0.1, land.tools.n(x, z, 110, 3, 14)) * (dry ? 1 : 0); W[k] = c
+    const x = P[k * 3], z = P[k * 3 + 2], steep = Math.sqrt(Math.max(0, 1 - ny * ny)) / Math.max(ny, 0.05), dry = land.o.level === null || H[k] > land.o.level + 2, bank = W[k], c = wood * (1 - smooth(0.55 + bank, 1 + bank, steep)) * Math.max(bank, smooth(-0.55, -0.1, land.tools.n(x, z, 110, 3, 14))) * (dry ? 1 : 0); W[k] = c
     if (c > 0 && Math.max(Math.abs(x), Math.abs(z)) > t.reach) P[k * 3 + 1] += c * (5 + 4 * land.tools.n(x, z, 26, 2, 15))
   }
   let q = 0; for (let r = 0; r < R; r++) for (let a = 0; a < A; a++) { const i = r * A + a, j = r * A + (a + 1) % A, k = i + A, l = j + A; if (r & 1) { idx[q++] = i; idx[q++] = l; idx[q++] = j; idx[q++] = i; idx[q++] = k; idx[q++] = l } else { idx[q++] = i; idx[q++] = k; idx[q++] = j; idx[q++] = j; idx[q++] = k; idx[q++] = l } }
