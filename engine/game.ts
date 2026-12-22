@@ -5,6 +5,7 @@ import { check, fail, guard, report, reports, setReportClock, suggest, warn } fr
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
+import type { CameraRig } from './render/camera'
 import type { BodyOptions } from './physics/physics'
 
 /**
@@ -29,6 +30,8 @@ export interface Plugin {
   frame?(g: Game, dt: number, alpha: number): void
   /** Draws the frame. The renderer does this; other parts rarely need it. */
   draw?(g: Game, dt: number): void
+  /** Before the view of each camera is drawn, several times a frame on a split screen: show or hide what only one player may see. */
+  view?(g: Game, rig: CameraRig): void
   /** When a scene ends: clean up everything that belonged to it. */
   sceneEnd?(g: Game): void
 }
@@ -189,7 +192,7 @@ export class Game {
   /** @internal Set while playing online: runs the steps that are due, in time with the other machines, and returns how far the picture is between the last two (0..1). */ pace?: (real: number) => Promise<number>
 
   private byOrder?: Plugin[]
-  private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
+  /** @internal */ hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
     if (this.sceneName) this._leave()
     resetIds()
