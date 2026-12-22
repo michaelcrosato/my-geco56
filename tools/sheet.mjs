@@ -4,9 +4,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
 /** shots: [{ png, label }]. Returns the file written. */
-export async function sheet(shots, file, { width = 1536, columns } = {}) {
+// A picture costs its reader about a token for every 330 pixels, so sheets are no larger than they need to be. --large gives more.
+const LARGE = process.argv.includes('--large')
+export async function sheet(shots, file, { width = LARGE ? 1536 : shots.length <= 2 ? 1000 : shots.length <= 6 ? 1160 : 1320, columns } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  if (shots.length === 1) { const m = await sharp(shots[0].png).metadata(), k = Math.min(1, 1280 / m.width); await sharp(shots[0].png).resize(Math.round(m.width * k)).jpeg({ quality: 88 }).toFile(file); return file }
+  if (shots.length === 1) { const m = await sharp(shots[0].png).metadata(), k = Math.min(1, (LARGE ? 1280 : 900) / m.width, (LARGE ? 1280 : 800) / m.height); await sharp(shots[0].png).resize(Math.round(m.width * k)).jpeg({ quality: 88 }).toFile(file); return file }
   const metas = await Promise.all(shots.map((s) => sharp(s.png).metadata())), items = shots.map((s, i) => ({ ...s, a: metas[i].width / metas[i].height })), rows = [], comp = []; let y = 0
   // Rows of equal height that fill the width, so wide and tall screens sit side by side.
   if (columns) for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns))
