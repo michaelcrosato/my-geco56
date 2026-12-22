@@ -334,7 +334,8 @@ export const KINDS: Record<string, KindDef> = {
   },
   boss: {
     about: 'Attacks in patterns you can learn: combo, slam, charge, leap, spin, volley, fan, summon, rest. New ones as its health falls.', set: { speed: 4.4, sight: 60, fov: TAU, notice: 0.1, memory: 999, range: 2.2, damage: 16, push: 8, windup: 0.6, cooldown: 0.4, calls: 0 },
-    init(b) { if (b.o.attacks && !b.o.phases) b.o.phases = [{ below: 1, pattern: [...b.o.attacks as any[], 'rest'] }, { below: 0.5, pace: 1.25, pattern: [...b.o.attacks as any[], 'rest'] }]; b.mem.phase = 0; b.mem.step = 0; b.mem.pace = 1 },
+    init(b) { if (b.o.attacks && !b.o.phases) b.o.phases = [{ below: 1, pattern: [...b.o.attacks as any[], 'rest'] }, { below: 0.5, pace: 1.25, pattern: [...b.o.attacks as any[], 'rest'] }]; b.mem.phase = 0; b.mem.step = 0; b.mem.pace = 1
+      for (const p of b.o.phases ?? []) for (const a of p.pattern) if (typeof a !== 'string' || !(a in BOSS)) attackOf(a as Attack, `The pattern of ${b.e.label}`, Object.keys(BOSS)) },
     states: {
       fight(b) {
         const l = b.o.phases ?? PHASES, p = phaseOf(b); if (p !== b.mem.phase || !b.mem.begun) return 'phase'; if (!b.target) { b.e.legs.stop(); return b.level === 'calm' ? 'idle' : undefined }

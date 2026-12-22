@@ -85,6 +85,7 @@ function countsOf(e: string | Record<string, number>, n: number): Record<string,
   if (typeof e !== 'string') { for (const [k, v] of Object.entries(e)) if (typeof v !== 'number' || !(v >= 0)) fail(`g.waves wave ${n}: enemies.${k} should be a number.`, `Example: enemies: { ${k}: 4 }, or enemies: '4 ${k}'.`); return e }
   const out: Record<string, number> = {}; for (const part of e.split(',')) { const m = /^\s*(\d+)?\s*[x×]?\s*([\w-]+)\s*$/.exec(part); if (!m) fail(`g.waves wave ${n}: cannot read "${part.trim()}" in enemies.`, "Write a number and a name, with commas between: '4 bandit_m, 2 hunter_m'."); out[m[2]] = (out[m[2]] ?? 0) + (m[1] ? +m[1] : 1) } return out
 }
+const gone = (ai: Ai, w: object) => { const i = ai.coming.indexOf(w); if (i >= 0) ai.coming.splice(i, 1) }
 /** A list of waves being played out. */
 export class Waves {
   /** The wave that is on, counting from 1. */ n = 0
@@ -94,13 +95,13 @@ export class Waves {
   constructor(readonly ai: Ai, readonly list: WaveOptions[], readonly o: WavesOptions) {
     if (!Array.isArray(list) || !list.length) fail('g.waves() needs a list of waves.', "Example: g.waves([{ enemies: '4 bandit_m' }, { enemies: '6 bandit_m, 1 orc' }], { spawn: (name, at) => … }).")
     list.forEach((w, i) => { check(w, 'WaveOptions', `g.waves wave ${i + 1}`); countsOf(w.enemies, i + 1) })
-    this.doors = new Doors(ai, o); this.wait = list[0].delay ?? 1.5; this.off = ai.g.update((dt) => this.tick(dt))
+    this.doors = new Doors(ai, o); this.wait = list[0].delay ?? 1.5; this.off = ai.g.update((dt) => this.tick(dt)); ai.coming.push(this)
   }
   /** Waves in all. Infinity for endless ones. */ get total() { return this.o.endless ? Infinity : this.list.length }
   /** Enemies of this wave that are alive or still to come. */ get left() { return this.alive.length + this.todo.length }
   /** Seconds until the next wave, while it is calm. */ get calm() { return this.phase === 'calm' ? Math.max(0, this.wait) : 0 }
   /** Sends the next wave at once. */ next() { if (this.phase === 'calm') this.wait = 0; else if (this.phase === 'coming') this.begin() }
-  /** Ends it. Those who are there stay. */ stop() { this.phase = 'stop'; this.off() }
+  /** Ends it. Those who are there stay. */ stop() { this.phase = 'stop'; this.off(); gone(this.ai, this) }
   private begin() {
     const w = this.list[this.n % this.list.length]; this.round = Math.floor(this.n / this.list.length); this.n++; this.phase = 'coming'; this.cleared = false
     const more = this.o.endless ? (this.o.endless === true ? 1.3 : this.o.endless) ** this.round : 1, bag: string[] = []; for (const [name, count] of Object.entries(countsOf(w.enemies, this.n))) for (let i = 0; i < Math.round(count * more); i++) bag.push(name)
@@ -126,9 +127,10 @@ export class Waves {
 /** Makes one after another, never more at once than allowed. */
 export class Spawner {
   made = 0; alive: Entity[] = []; on = true; private wait = 0; private doors: Doors; private off: () => void
-  constructor(readonly ai: Ai, readonly o: SpawnerOptions) { this.doors = new Doors(ai, o); this.off = ai.g.update((dt) => this.tick(dt)) }
+  constructor(readonly ai: Ai, readonly o: SpawnerOptions) { this.doors = new Doors(ai, o); this.off = ai.g.update((dt) => this.tick(dt)); ai.coming.push(this) }
+  get total() { return this.o.total ?? Infinity }
   /** Pauses and goes on. */ pause(v = true) { this.on = !v }
-  stop() { this.off() }
+  stop() { this.off(); gone(this.ai, this) }
   private tick(dt: number) {
     const o = this.o, g = this.ai.g; if (this.alive.some((e) => !e.alive)) this.alive = this.alive.filter((e) => e.alive)
     if (o.total !== undefined && this.made >= o.total) { if (!this.alive.length) { this.stop(); o.onDone?.() } return }

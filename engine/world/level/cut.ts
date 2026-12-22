@@ -56,6 +56,13 @@ export class Cutaway {
       if (!live(f)) { const b = ahead(i, j, -1, wall); if (b >= 0 && live(b)) continue }
       cut[q] = low
     }
+    // The corners nearest to the camera go with the wall between them: beside them is no floor, only that wall.
+    const posts: number[] = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const q = j * nx + i; if (plan[q] !== -1 || cut[q] === low) continue; let floor = false, by = false, d = 1
+      for (; d <= wall * k; d += 0.9) { const x = Math.round(i - dx * d), z = Math.round(j - dz * d); if (x < 0 || z < 0 || x >= nx || z >= ny || plan[z * nx + x] === -2) break } if (d > wall * k) continue
+      for (const s of [1, -1]) for (let d = 1; d <= wall * k && !floor; d += 0.9) { const x = Math.round(i + dz * d * s), z = Math.round(j - dx * d * s); if (x < 0 || z < 0 || x >= nx || z >= ny) break; const v = plan[z * nx + x]; if (v >= 0) floor = true; else if (v === -1 && cut[z * nx + x] === low) by = true }
+      if (by && !floor) posts.push(q)
+    } for (const q of posts) cut[q] = low
     // A little beyond the wall itself: mouldings, frames, lamps and pictures go with it. Furniture stays whole.
     const K = l.skin, w = Math.max(1, Math.ceil((K.panels || K.pieces || l.style.rock ? 0.62 : Math.max(K.door.frame?.out ?? 0, ...K.moldings.flatMap((m) => m.pts.map((p) => p[0]))) + 0.14) * k)), wide = grow(grow(cut, nx, ny, w, 1), nx, ny, w, nx); for (let q = 0; q < n; q++) { if (tall[q] === 2) wide[q] = Math.min(wide[q], stump) }
     const thin = Math.max(1, Math.round((K.panels || K.pieces ? 0.35 : 0.15) * k)), face = grow(grow(cut, nx, ny, thin, 1), nx, ny, thin, nx), near = grow(grow(cut, nx, ny, Math.round(0.95 * k), 1), nx, ny, Math.round(0.95 * k), nx); for (let q = 0; q < n; q++) if (tall[q] === 3 && near[q] < 255) wide[q] = low; else if (tall[q] === 4 && near[q] < 255) wide[q] = Math.min(wide[q], hung); else if (tall[q] === 1 && face[q] === 255) wide[q] = 255

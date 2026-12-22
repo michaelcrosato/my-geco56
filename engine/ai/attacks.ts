@@ -1,7 +1,7 @@
 // Attacks that show on the ground where they will land, so that players can step out of them. Anybody with a mind can have them; whatever stuns the attacker calls them off.
 import { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
-import { fail, suggest } from '../core/errors'
+import { check, fail, suggest } from '../core/errors'
 import { clamp, type Tint } from '../core/math'
 import type { Telegraph, TelegraphOptions } from '../fx/decals'
 import { leave, type Leaves } from '../kit/status'
@@ -129,10 +129,11 @@ const MOVES: Record<AttackKind, Move> = {
     const at = flat(e, { x: 0, z: 0 }, 0); boom(b, a, at, 'explosion', a.r / 3.4, 'explosion', 0.55); land(b, a, t); e.die({ amount: e.hp, kind: 'burst' })
   },
 }
+const full = new WeakSet<object>()
 /** Fills in what the game left out. */
-export function attackOf(what: Attack, where: string): (AttackOptions & Def) | Exclude<BossAttack, string> {
-  if (typeof what === 'function') return what; const o = typeof what === 'string' ? { kind: what as AttackKind } : what, D = DEFS[o?.kind]; if (!D) fail(`${where}: there is no attack called "${o?.kind ?? what}".`, `${suggest(String(o?.kind ?? what), ATTACKS)} Or write your own: async (b) => { const t = b.mark({ shape: 'circle', at: b.target, size: 3 }); await t; b.hit(t, { damage: 20 }) }.`)
-  const far = o.r && !o.far ? D.far * (D.shots ? 1 : o.r / D.r) : D.far; return { ...D, ...o, far: o.far ?? far, damage: o.damage ?? -D.damage }
+export function attackOf(what: Attack, where: string, more: string[] = []): (AttackOptions & Def) | Exclude<BossAttack, string> {
+  if (typeof what === 'function') return what; if (full.has(what as object)) return what as AttackOptions & Def; const o = typeof what === 'string' ? { kind: what as AttackKind } : what, D = DEFS[o?.kind]; if (!D) fail(`${where}: there is no attack called "${o?.kind ?? what}".`, `${suggest(String(o?.kind ?? what), [...ATTACKS, ...more])} Or write your own: async (b) => { const t = b.mark({ shape: 'circle', at: b.target, size: 3 }); await t; b.hit(t, { damage: 20 }) }.`)
+  check(o, 'AttackOptions', `${where} → ${o.kind}`); const far = o.r && !o.far ? D.far * (D.shots ? 1 : o.r / D.r) : D.far; const out = { ...D, ...o, far: o.far ?? far, damage: o.damage ?? -D.damage }; full.add(out); return out
 }
 /** Runs one attack from the first warning to the end of its recovery. pace makes it quicker. */
 export async function perform(b: Brain, what: AttackOptions & Def, windup = 1, pace = 1) {

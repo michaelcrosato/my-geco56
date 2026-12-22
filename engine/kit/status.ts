@@ -48,10 +48,11 @@ export function installStatus(g: Game) {
   const live: Entity[] = [], P = Entity.prototype
   const pace = (e: Entity) => { let k = 1; if (e._ill) for (const s of e._ill.values()) k = Math.min(k, s.pace); e._slow = k; e._ice = !!e._ill?.has('freeze') }
   const end = (e: Entity, k: StatusName) => { const s = e._ill?.get(k); if (!s) return; s.fx?.stop(); e._ill!.delete(k); pace(e); if (e.alive) { dye(e); if (KINDS[k].end) g.sfx?.(KINDS[k].end!, { at: e, volume: 0.4 }); e.emit('cure', k) } }
-  P.afflicted = function (what) { return !!this._ill && (what ? this._ill.has(what) : this._ill.size > 0) }
-  P.cure = function (what) { if (!this._ill) return; if (what) end(this, what); else for (const k of [...this._ill.keys()]) end(this, k) }
+  const known = (e: Entity, what: string, where: string) => pickNamed(KINDS, what, 'status', `${e.label}.${where}`)
+  P.afflicted = function (what) { if (what) known(this, what, 'afflicted'); return !!this._ill && (what ? this._ill.has(what) : this._ill.size > 0) }
+  P.cure = function (what) { if (what) known(this, what, 'cure'); if (!this._ill) return; if (what) end(this, what); else for (const k of [...this._ill.keys()]) end(this, k) }
   P.afflict = function (what, o = {}) {
-    const K = pickNamed(KINDS, what, 'status', `${this.label}.afflict`), now = g.time; check(o, 'AfflictOptions', `${this.label}.afflict`)
+    const K = known(this, what, 'afflict'), now = g.time; for (const k of this.immune ?? []) known(this, k, 'immune'); check(o, 'AfflictOptions', `${this.label}.afflict`)
     if (!this.alive || this.maxHp <= 0 || this.safe > 0 || this.immune?.includes(what) || (o.from?.team && o.from.team === this.team)) return false
     const held = what === 'freeze' || what === 'stun', boss = held && this.brain?.kind === 'boss'; if (boss && (this.data.$held ?? 0) > now) return false
     const seconds = (o.seconds ?? K.seconds) * (boss ? 1 / 3 : 1); if (!(seconds > 0)) fail(`${this.label}.afflict('${what}'): seconds is ${o.seconds}.`, "Give a time above 0, or end it with e.cure('" + what + "')."); if (boss) this.data.$held = now + seconds + 4

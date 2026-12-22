@@ -47,9 +47,17 @@ test('not more than g.ai.most attack at once, and an own attack uses the same ma
   const s = await play(FLOOR + ARENA + `g.ai.most = 1; let most = 0; for (let i = 0; i < 5; i++) foe([async (b: any) => { const t = b.mark({ shape: 'circle', at: b.target, size: 1.5, seconds: 0.6 }); await t; g.state.hits = (g.state.hits ?? 0) + b.hit(t, { damage: 5 }) }], { pos: [i * 2 - 4, 5] }); g.update(() => { most = Math.max(most, g.ai.dangers.filter((t: any) => !t.done).length); g.state.most = most })`)
   await s.run(8); const r = await s.eval((g) => [g.state.most, g.state.hits, g.state.hero.hp]); assert.equal(r[0], 1); assert.ok(r[1] >= 2); assert.equal(r[2], 1000 - r[1] * 5); assert.deepEqual(await s.errors(), []); await s.close()
 })
-test('a wrong attack or status is answered with the right names', async () => {
-  const s = await play(FLOOR + `const e = g.box({ pos: [0, 1], hp: 5 }); try { g.brain(e, { kind: 'melee', attacks: ['slamm' as any] }) } catch (x: any) { g.state.a = x.message } try { e.afflict('burning' as any) } catch (x: any) { g.state.b = x.message }`)
-  const [a, b] = await s.eval((g) => [g.state.a, g.state.b]); assert.match(a, /"slamm"[\s\S]*slam/); assert.match(b, /burning[\s\S]*burn/); await s.close()
+test('a wrong attack, option or status is answered with the right names', async () => {
+  const s = await play(FLOOR + `const e = g.box({ pos: [0, 1], hp: 5 }), say = g.state.say = [] as string[], wrong = (fn: () => void) => { try { fn(); say.push('') } catch (x: any) { say.push(x.message) } }
+    wrong(() => g.brain(e, { kind: 'melee', attacks: ['slamm' as any] })); wrong(() => g.brain(e, { kind: 'melee', attacks: [{ kind: 'ring', radius: 4 } as any] })); wrong(() => g.brain(e, 'boss', { phases: [{ below: 1, pattern: ['combo', 'spni' as any] }] }))
+    wrong(() => e.afflict('burning' as any)); wrong(() => e.cure('poisn' as any)); wrong(() => { e.immune = ['ice'] as any; e.afflict('burn') })`)
+  const say = await s.eval((g) => g.state.say); [/"slamm"[\s\S]*slam/, /ring[\s\S]*"radius"[\s\S]*"r"/, /"spni"[\s\S]*spin/, /burning[\s\S]*burn/, /cure[\s\S]*poison/, /immune[\s\S]*"ice"/].forEach((r, i) => assert.match(say[i], r)); await s.close()
+  const t = await play(FLOOR + `g.box({ pos: [0, 1] })`); assert.match(await pilot(t, async (t) => { try { await t.explore({ secnds: 5 }) } catch (e) { return e.message } }), /secnds.*seconds/); await t.close()
+})
+test('a mark does not hurt through a wall', async () => {
+  const s = await play(`const l = g.level(['#######', '#..#..#', '#..#..#', '#######'], { style: 'dungeon', dress: 0 }), w = l.at(3, 1), z = w.z + 1.5, hero = g.character('knight_m', { pos: [w.x + 1.3, 0, z], control: true, hp: 100 }), orc = g.character('orc', { pos: [w.x - 1.6, 0, z], hp: 300, tag: 'enemy' }), b = g.brain(orc, { kind: 'melee', attacks: [async () => {}] }); g.state.hero = hero
+    const blow = async () => { const t = g.telegraph({ from: orc, at: orc, size: 5, seconds: 0.4 }); await t; return [t.has(hero), b.hit(t, { damage: 30 })] }; void (async () => { await g.wait(0.3); g.state.wall = await blow(); hero.pos.set(w.x - 3, 0, z); await g.wait(0.2); g.state.open = await blow() })()`, { config: `controls: ['jump']` })
+  await s.run(2); assert.deepEqual(await s.eval((g) => [g.state.wall, g.state.open]), [[true, 0], [true, 1]]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
 const LOCKED = `const l = g.level(['#########', '#...#...#', '#...G...#', '#...#...#', '#########'], { style: 'dungeon', dress: 0, legend: { G: { door: 'gold' } } }); g.state.l = l; const hero = g.character('knight_m', { pos: l.at(1, 2), control: true, hp: 300, fight: true, hold: { right: 'sword_long', left: 'shield_round' } }); g.state.hero = hero\n`

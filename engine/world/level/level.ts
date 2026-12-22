@@ -79,8 +79,8 @@ export interface LevelMapOptions {
 export interface LevelHoldOptions {
   /** Who has to be beaten: a tag. Default 'enemy'. */
   tag?: string
-  /** The doors have just shut: the moment to let enemies appear. */
-  enter?: (room: LevelRoom) => void
+  /** The doors have just shut: the moment to let enemies appear, also with g.waves or after some words (async): the room stays shut until all of that has come and is beaten. */
+  enter?: (room: LevelRoom) => unknown
   /** Everybody is beaten and the doors open again. */
   clear?: (room: LevelRoom) => void
   /** What closes archways without a door. Default 'bars'. */
@@ -154,14 +154,14 @@ export class Level {
   /** Shuts the doors of a room as soon as every player is in it, and opens them when nobody with the tag is left there. Give enter to begin the fight, and clear for the reward. */
   hold(room: LevelRoom, o: LevelHoldOptions = {}): LevelHold { check(o, 'LevelHoldOptions', 'level.hold'); if (!this.rooms.includes(room)) fail('level.hold() needs one of the rooms of this level.', "Example: l.hold(l.roomAt(boss), { enter: () => g.music.mood(1), clear: () => g.loot(chest, { coin: 20 }, take) })."); const h = new LevelHold(this, room, o); this.holds.push(h); return h }
   private holds: LevelHold[] = []; private last = new Map<Entity, Vector3>()
-  /** Whoever a leap, a throw or a mistake has put behind the walls comes back to where they last stood. Those who leave by a door may go. */
+  /** Whoever a leap, a throw or a mistake has put behind the walls comes back to where they last stood. Those who leave by a door, or could walk back in, may go. */
   private fetch() {
     if (this.outdoors || this.style.town) return; const T = this.g.clock.tick
     for (const e of this.g.entities as any[]) {
       if ((T + e.id) % 6 || !e.alive || !(e.mover || e._legs) || e.parent) continue; const at = this.last.get(e)
       if (this.inside(e.pos)) { if (e.grounded !== false && !e._legs?.floating) at ? at.copy(e.pos) : this.last.set(e, e.pos.clone()); continue }
       if (!at) continue; const c = this.under(e.pos), was = this.under(at); if (!c || was?.kind === 'door' || was?.kind === 'arch' || e.pos.y > this.origin.y + this.size.h + 2) { this.last.delete(e); continue }
-      if ((e.data.$out = (e.data.$out ?? 0) + 1) < 3 || e.grounded === false && e.pos.y > at.y - 3) continue; e.data.$out = 0; e.pos.copy(at); e.vel.set(0, 0, 0); e._snap()
+      if ((e.data.$out = (e.data.$out ?? 0) + 1) < 3 || e.grounded === false && e.pos.y > at.y - 3) continue; e.data.$out = 0; if ((this.g as any).nav?.reachable(e.pos, at, { r: (e.radius ?? 0.4) * 0.7 })) { this.last.delete(e); continue } e.pos.copy(at); e.vel.set(0, 0, 0); e._snap()
     }
     if (T % 600 === 0) for (const e of this.last.keys()) if (!e.alive) this.last.delete(e)
   }

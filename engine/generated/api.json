@@ -4337,9 +4337,9 @@
      "doc": "Who has to be beaten: a tag. Default 'enemy'."
     },
     "enter": {
-     "type": "((room: LevelRoom) => void)",
+     "type": "((room: LevelRoom) => unknown)",
      "optional": true,
-     "doc": "The doors have just shut: the moment to let enemies appear."
+     "doc": "The doors have just shut: the moment to let enemies appear, also with g.waves or after some words (async): the room stays shut until all of that has come and is beaten."
     },
     "clear": {
      "type": "((room: LevelRoom) => void)",
@@ -10044,7 +10044,7 @@
    "on": "Brain",
    "name": "hit",
    "sig": "hit(t: Telegraph, o?: { damage?: number; push?: number; lift?: number; afflict?: Leaves; each?: (target: any, b: Brain) => void }): number",
-   "doc": "Hurts every foe that stands in a mark. Returns how many.",
+   "doc": "Hurts every foe that stands in a mark, but not through walls. Returns how many.",
    "file": "engine/ai/brain.ts"
   },
   {

@@ -182,10 +182,10 @@ export class Brain {
   shoot(o: Record<string, any> = {}): boolean { return this.ready && !!this.target && (this.arts.length && !this.run ? this.art() : this.ai.shoot(this, this.target, o)) }
   /** Marks the ground for an attack of your own; it vanishes when the attacker is stunned or dies, and code waiting for it never goes on: const t = b.mark({ shape: 'circle', at: b.target, size: 3, seconds: 1 }); await t; b.hit(t, { damage: 20 }) */
   mark(o: TelegraphOptions): Telegraph { const t = this.g.telegraph({ from: this.e, ...o }); this.run?.marks.push(t); return t }
-  /** Hurts every foe that stands in a mark. Returns how many. */
+  /** Hurts every foe that stands in a mark, but not through walls. Returns how many. */
   hit(t: Telegraph, o: { damage?: number; push?: number; lift?: number; afflict?: Leaves; each?: (target: any, b: Brain) => void } = {}): number {
-    let n = 0; const y = t._on ? t._on.pos.y : t.pos.y
-    for (const x of new Set<any>([this.target, ...this.ai.foesOf(this)])) { if (!x?.alive || Math.abs(x.pos.y - y) > 2.2 || !t.has(x, 0.12) || x.safe > 0) continue; n++; const did = x.hurt(o.damage ?? this.o.damage, { from: this.e, push: knock(x, o.push ?? this.o.push), lift: o.lift, kind: 'strike' }); if (did > 0) this.e.emit('attack', x); o.each?.(x, this); if (!x.blocking) leave(x, o.afflict, this.e) }
+    let n = 0; const c = t._on ? t._on.pos : t.pos, y = c.y, own = this.e, open = (x: any) => this.g.physics.clear([c.x, y + 1, c.z], [x.pos.x, x.pos.y + 1, x.pos.z], [own, x, ...(t._on ? [t._on] : [])])
+    for (const x of new Set<any>([this.target, ...this.ai.foesOf(this)])) { if (!x?.alive || Math.abs(x.pos.y - y) > 2.2 || !t.has(x, 0.12) || x.safe > 0 || !open(x)) continue; n++; const did = x.hurt(o.damage ?? this.o.damage, { from: this.e, push: knock(x, o.push ?? this.o.push), lift: o.lift, kind: 'strike' }); if (did > 0) this.e.emit('attack', x); o.each?.(x, this); if (!x.blocking) leave(x, o.afflict, this.e) }
     return n
   }
   /** Steps forward by some speed for a moment. */

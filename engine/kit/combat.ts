@@ -386,8 +386,8 @@ export const combatPlugin: Plugin = {
   },
   sceneStart(g) {
     (this as any).usable.length = 0; (this as any).status.reset()
-    // Being hit is felt: a held breath, a jolt, the edge of the picture turns red.
-    g.on('hurt', (e: any, i: Hurt) => { const p = e.player; if (!p || p.bot || i.soft || !(i.amount > 0) || i.kind === 'fall') return; const k = clamp(i.amount / Math.max(1, e.maxHp)); if (i.blocked) { p.camera.shake(0.18); return } p.camera.shake(0.25 + Math.min(0.45, k * 1.6)); p.input.rumble(0.5 + k, 0.18); if (p.local) (g as any).flash?.('#c8140a', 0.12 + Math.min(0.25, k), 0.35); if (g.players.filter((q) => !q.bot).length === 1) (g as any).hitstop?.(0.05) })
+    // Being hit is felt: a held breath, a jolt, a red flash (not in split screen, where it would cover the others too).
+    g.on('hurt', (e: any, i: Hurt) => { const p = e.player; if (!p || p.bot || i.soft || !(i.amount > 0) || i.kind === 'fall') return; const k = clamp(i.amount / Math.max(1, e.maxHp)); if (i.blocked) { p.camera.shake(0.18); return } p.camera.shake(0.25 + Math.min(0.45, k * 1.6)); p.input.rumble(0.5 + k, 0.18); if (p.local && g.render.rigs.length === 1) (g as any).flash?.('#c8140a', 0.12 + Math.min(0.25, k), 0.35); if (g.players.filter((q) => !q.bot).length === 1) (g as any).hitstop?.(0.05) })
   },
   tick(g, dt) {
     (this as any).status.tick()

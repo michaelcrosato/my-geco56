@@ -37,13 +37,13 @@ const l = g.level(`
 
 **Options**: `dress` 0 to 2 (furniture), `light`, `lamps: '#f88'`, `night`, `wall`, `floor`, `roof` (materials), `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
 
-**You get** `l.at(col, row, floor)`, `l.find('E')` (places), `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)` (not behind walls), `l.nearest(p)` (place to stand), `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power` (dims all: `g.tween(l, { power: 0.1 }, 2)`), `l.size`, `l.remove()`.
+**You get** `l.at(col, row, floor)`, `l.find('E')` (places), `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)` (not behind walls), `l.nearest(p)` (place to stand), `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power` (all: `g.tween(l, { power: 0.1 }, 2)`), `l.size`, `l.remove()`.
 
-Light is done; use `g.light` only for what moves. **From above** (`'top'`, `'iso'`) ceilings vanish, walls that hide the floor are cut low, other rooms are quieter (`cut: false`: not). Whoever lands behind a wall comes back.
+Light is done. **From above** (`'top'`, `'iso'`) ceilings vanish, walls that hide the floor are cut low, other rooms are quieter (`cut: false`: not). Whoever lands behind a wall comes back.
 
-**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until no `enemy` is left there. Whole dungeon: `g.dungeon({ hold: true })`.
+**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until no `enemy` is left there and the `g.waves` that `enter` began are over. Whole dungeon: `g.dungeon({ hold: true })`.
 
-**Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })` stands anywhere: `.open() .close() .lock() .unlock()`, `on('open')`. They let people of 2.5 m through, modern ones 2.1 m.
+**Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })` stands anywhere: `.open() .close() .lock() .unlock()`, `on('open')`. People up to 2.5 m fit, in modern ones 2.1.
 
 **Drawn for you** (`at: [x, z]` levels the ground of a `g.world`):
 ```ts

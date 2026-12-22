@@ -33,6 +33,7 @@
      * Gives { end: 'won' | 'lost' | 'stuck' | 'time' | until, seconds, killedBy, stuckAt, foes: { kind: { met, beaten, seconds, dealt, taken } } }.
      */
     async explore(o = {}) {
+      const odd = Object.keys(o).find((k) => k !== 'until' && k !== 'seconds'); if (odd) throw new Error(`explore() has no option "${odd}". It takes until (a scene, an event, a tag or a test) and seconds.`)
       const { until, seconds: most = 300 } = o, STEP = 0.2, foes = {}, met = new Set(), menus = new Map(); let spent = 0, first = true, heard = false, lastHit, dead = 0, goal = null, seen, tries, dull = 0, idle = 0, round = 0, news = 0
       const kind = (e) => e.name || e.data?.kind || e.modelName || [...e.tags].find((x) => x !== 'enemy') || [...e.tags][0] || 'something', row = (e) => { const r = foes[kind(e)] ??= { met: 0, beaten: 0, seconds: 0, dealt: 0, taken: 0 }; if (!met.has(e)) { met.add(e); r.met++ } return r }
       const mine = (e) => e && G().players.some((p) => p.entity === e), rival = (e) => e.alive && e.maxHp > 0 && !mine(e) && (e.is('enemy') || (e.team && e.team !== (this.hero.team ?? 'heroes') && !e.is('neutral')))

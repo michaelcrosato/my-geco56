@@ -35,7 +35,7 @@ export class Ai {
   readonly nav: Nav; readonly crowd: Crowd
   readonly brains: Brain[] = []
   private cones: Cones; private signs: Signs; readonly show: Show; private bots: { tick(dt: number): void; reset(): void }
-  /** @internal every mark on the ground that has not landed yet */ readonly dangers: Telegraph[] = []
+  /** @internal every mark on the ground that has not landed yet */ readonly dangers: Telegraph[] = []; /** @internal waves and spawners at work */ readonly coming: object[] = []
   private rings = new Map<Entity, Ring>(); private lists = new Map<string, { at: number; list: Entity[] }>(); private level?: number
   constructor(readonly g: Game) { this.nav = new Nav(g); this.crowd = new Crowd(g, this.nav); giveLegs((e) => this.legs(e)); this.cones = new Cones(this); this.signs = new Signs(this); this.show = new Show(this); this.nav.show = (v = true) => this.show.set(v); installWaves(g, this); this.bots = installBots(g, this) }
   legs(e: Entity): Legs { return e._legs ?? new Legs(this.g, this.nav, this.crowd, e) }
@@ -104,7 +104,7 @@ export class Ai {
     this.crowd.sort(); const n = this.crowd.lazy = L.length > 240 ? 3 : L.length > 120 ? 2 : 1
     for (let i = 0; i < L.length; i++) { const l = L[i]; if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
   }
-  reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset() }
+  reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset() }
 }
 const BASE: Partial<BrainOptions> = { sight: 16, fov: 2.3, hearing: 1, range: 1.5, cooldown: 1.6, damage: 10, push: 5, aggression: 0.5, windup: 0.5, notice: 0.35, memory: 5, calls: 12, roam: 0 }
 
