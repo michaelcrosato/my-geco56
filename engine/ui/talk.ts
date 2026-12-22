@@ -75,7 +75,7 @@ export class Talk {
     for (const x of [...this.loose]) if ((x.left -= dt) <= 0) x.end()
     if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true }
   }
-  clear() { this.stage.clear(); this.now?.shot?.stop(); this.now = undefined; this.ui.el.classList.remove('talking'); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
+  clear() { this.stage.clear(); this.now?.shot?.stop(); this.now = undefined; this.hush(false); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
   /** Lets a voice from nowhere speak when the one before it has finished. */
   private turn(go: () => void, drop: () => void) { if (this.air <= 0) return go(); if (this.turns.length > 5) this.turns.shift()!.drop(); this.turns.push({ go, drop }) }
   /** How somebody sounds who has no recorded voice. */
@@ -117,7 +117,9 @@ export class Talk {
   }
   /** Takes away what is being said, as if it had been read. Questions stay. */
   skip() { const l = this.now; if (!l || l.box.classList.contains('asks')) return; this.finish(l); l.read(true) }
-  private next() { this.now = undefined; this.queue.shift()?.(); if (!this.now) { this.ui.el.classList.remove('talking'); this.stage.end() } }
+  private next() { this.now = undefined; this.queue.shift()?.(); if (!this.now) { this.hush(false); this.stage.end() } }
+  /** While somebody talks, signs and lessons are away: on the whole screen, or in the part of whoever listens. */
+  private hush(on: boolean, p?: Player) { const { ui } = this, one = p && ui.g.render.rigs.length > 1; for (const h of ui.huds) h.el.classList.toggle('talking', on && (!one || !h.player || h.player === p)) }
 
   private show(who: Entity | string, text: string, o: SayOptions, after: () => void, asks = false): Line {
     // Whoever speaks moves their mouth and hands, and turns to the one they speak to.
@@ -133,7 +135,7 @@ export class Talk {
     // In a cutscene the buttons stay with the game, which skips the scene when one is held.
     const v = o.voice === false ? undefined : voiced(g, who, o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken ?? text, rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
     const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, end: () => { l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove() } }
-    if (o.seconds === undefined) { ui.nav.open(l.layer); ui.el.classList.add('talking') } else { const stop = l.end; l.end = () => { stop(); after() } }
+    if (o.seconds === undefined) { ui.nav.open(l.layer); this.hush(true, o.player) } else { const stop = l.end; l.end = () => { stop(); after() } }
     if (plain && o.seconds !== undefined) { l.done = true } else this.split(l)
     if (rec) this.follow(l, aloud === text ? wordTimes(rec.w) : undefined)
     if (v?.voice) l.voice = this.utter(who, aloud, v, { near: o.seconds === undefined, seconds: Math.max(0.4, l.wait.reduce((a, b) => a + b, 0) || Math.min(o.seconds ?? 3, text.length / 24)) }, asks ? 'g.ask' : 'g.say'); else by?.talk?.(Math.min(7, 0.6 + text.length * 0.045))
@@ -141,8 +143,10 @@ export class Talk {
   }
   /** Puts every letter in an element of its own, so the text never jumps while it types. */
   private split(l: Line) {
-    const box = l.box.querySelector('.words')!, walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), texts: Text[] = []; while (walk.nextNode()) texts.push(walk.currentNode as Text)
-    for (const t of texts) { const chip = t.parentElement!.closest<HTMLElement>('.g-glyph,.ui-key,.ic'); if (chip) { if (!l.letters.includes(chip)) { l.letters.push(chip); l.wait.push(0.06) } continue } const f = document.createDocumentFragment(); for (const c of t.data) { const s = document.createElement('s'); s.textContent = c; f.appendChild(s); l.letters.push(s); l.wait.push(/[.!?…]/.test(c) ? 0.24 : /[,;:]/.test(c) ? 0.12 : 0.021) } t.replaceWith(f) }
+    const box = l.box.querySelector('.words')!, walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), parts: (Text | HTMLElement)[] = []
+    // Buttons and icons come as a whole, also those that are only a drawing.
+    while (walk.nextNode()) { const n = walk.currentNode as Text | HTMLElement, chip = (n instanceof Element ? n : n.parentElement!).closest('.g-glyph,.ui-key,.ic'); if (n === chip || !chip && n instanceof Text) parts.push(n) }
+    for (const t of parts) { if (t instanceof HTMLElement) { l.letters.push(t); l.wait.push(0.06); continue } const f = document.createDocumentFragment(); for (const c of t.data) { const s = document.createElement('s'); s.textContent = c; f.appendChild(s); l.letters.push(s); l.wait.push(/[.!?…]/.test(c) ? 0.24 : /[,;:]/.test(c) ? 0.12 : 0.021) } t.replaceWith(f) }
     if (!l.letters.length) this.finish(l)
   }
   /** Lets the letters appear as their words are spoken. times: when each word begins, one for every space in the text. */

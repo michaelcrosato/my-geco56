@@ -4,7 +4,7 @@ import type { From, Layer, Move } from './nav'
 import { entries, type Pick } from './shell'
 import type { Ui } from './ui'
 import type { Shot } from './studio'
-import { fail, guard, warn } from '../core/errors'
+import { closest, fail, guard, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import { div, esc } from './ui'
 import { legible } from './tint'
@@ -91,20 +91,21 @@ export class MenuBox {
     return new Promise((done) => { this.show({ ...o, items: this.ui.shell.ready(items) }, (id) => { this.due.push(() => done(id)) }) })
   }
   /** g.shop */
-  shop(o: ShopOptions): Promise<string> {
+  shop(o: ShopOptions, at: Record<string, any> = this.ui.g.save): Promise<string> {
     const { ui } = this, { g } = ui, S = ui.shell, all = entries<MenuItemOptions>(o.items ?? [], 'MenuItemOptions', 'g.shop() → items')
     if (typeof o.keep !== 'string' || !o.keep) fail('g.shop() needs keep: the name in g.save for what is in use.', "Example: g.shop({ keep: 'coat', title: 'Wardrobe', items: [{ id: 'red', model: 'fox' }] }), then read g.save.coat.")
     if (!all.length) fail('g.shop() has no items.', "Example: g.shop({ keep: 'coat', items: [{ id: 'red', model: 'fox' }] }).")
     if (!o.money && all.some((i) => i.cost)) fail('g.shop() has prices, but not what they are paid with.', "Say which value in g.save is the money: g.shop({ money: 'gems', … }).")
     if (g.demo && !S.acting) return new Promise(() => { /* the backdrop of the title buys nothing */ })
-    const purse = () => o.money ? +(g.save[o.money] ?? 0) || 0 : undefined, own = (id: string) => (g.save.$own?.[o.keep] ?? []).includes(id), first = () => S.ready(all as Item[]).find((i) => !i.cost && !i.locked)
-    const items = (): LevelItem[] => { const free = S.ready(all as Item[]); return free.map((i) => { const mine = !i.locked && (!i.cost || own(i.id)), on = g.save[o.keep] === i.id; return { ...i, locked: own(i.id) ? undefined : i.locked, cost: mine ? undefined : i.cost, note: on ? S.word('using') : mine && i.cost ? S.word('yours') : i.note } }) }
-    if (!all.some((i) => i.id === g.save[o.keep])) { const f = first(); if (f) g.save[o.keep] = f.id }
+    if (o.money && at[o.money] === undefined) { const near = closest(o.money, Object.keys(at).filter((k) => typeof at[k] === 'number')); if (near.length) warn(`g.shop() is paid with g.save.${o.money}, which is not there.`, `Did you mean "${near[0]}"?`) }
+    const purse = () => o.money ? +(at[o.money] ?? 0) || 0 : undefined, own = (id: string) => (at.$own?.[o.keep] ?? []).includes(id), first = () => S.ready(all as Item[]).find((i) => !i.cost && !i.locked)
+    const items = (): LevelItem[] => { const free = S.ready(all as Item[]); return free.map((i) => { const mine = !i.locked && (!i.cost || own(i.id)), on = at[o.keep] === i.id; return { ...i, locked: own(i.id) ? undefined : i.locked, cost: mine ? undefined : i.cost, note: on ? S.word('using') : mine && i.cost ? S.word('yours') : i.note } }) }
+    if (!all.some((i) => i.id === at[o.keep])) { const f = first(); if (f) at[o.keep] = f.id }
     return new Promise((done) => {
-      this.show({ title: o.title, text: o.text, columns: o.columns, coin: o.coin, money: purse(), purse, items: items(), again: items, at: g.save[o.keep], stay: (id) => {
-        const it = items().find((i) => i.id === id)!; if (it.cost) { g.save[o.money!] = purse()! - it.cost; g.save.$own = { ...g.save.$own, [o.keep]: [...g.save.$own?.[o.keep] ?? [], id] }; ui.sound('coin') }
-        if (g.save[o.keep] !== id) { g.save[o.keep] = id; if (o.change) guard('g.shop() change', () => o.change!(id)) } return true
-      } }, () => { this.due.push(() => done(g.save[o.keep])) })
+      this.show({ title: o.title, text: o.text, columns: o.columns, coin: o.coin, money: purse(), purse, items: items(), again: items, at: at[o.keep], stay: (id) => {
+        const it = items().find((i) => i.id === id)!; if (it.cost) { at[o.money!] = purse()! - it.cost; at.$own = { ...at.$own, [o.keep]: [...at.$own?.[o.keep] ?? [], id] }; ui.sound('coin') }
+        if (at[o.keep] !== id) { at[o.keep] = id; if (o.change) guard('g.shop() change', () => o.change!(id)) } return true
+      } }, () => { this.due.push(() => done(at[o.keep])) })
     })
   }
   /** Puts a screen over one player's part of a divided display. Gives that part. */
@@ -125,8 +126,8 @@ export class MenuBox {
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
     const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level && !o.stay, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.level && !o.items.some((i) => i.label) ? 'grid' : ''} ${o.items.length > 4 ? 'many' : ''} ${o.items.some((i) => i.facts?.length) ? 'told' : ''}`), shots: Shot[] = []
     el.dataset.layer = box.dataset.off = ''; if (o.columns && !plain) box.style.width = `calc(var(--u)*${o.columns * 190 + 24})`
-    const old = g.paused, stop = !o.live && !o.player && !S.online && !g.demo; let open = true
-    const close = (id: string | null) => { if (!open) return; open = false; unfit?.(); for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); if (stop) g.paused = old; el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
+    const go = !o.live && !o.player && !S.online && !g.demo ? ui.hold() : undefined; let open = true
+    const close = (id: string | null) => { if (!open) return; open = false; unfit?.(); for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
     o.items.forEach((it: LevelItem, i) => {
       const dear = o.money !== undefined && (it.cost ?? 0) > o.money, off = !!it.locked || dear
       const b = plain ? S.button(it.label, undefined, () => {}, i ? '' : 'lead') : this.card(it, o, dear, shots); b.dataset.f = ''; b.dataset.id = it.id; b.style.setProperty('--i', String(Math.min(i, 12))); b.classList.toggle('off', off); b.addEventListener('pick', () => { if (o.stay?.(it.id)) redo(); else close(it.id) }); box.appendChild(b)
@@ -135,7 +136,7 @@ export class MenuBox {
     const redo = () => { const now = o.again!(), money = o.purse?.(), coins = el.querySelector('.ui-purse>span:last-child'); if (coins && money !== undefined) coins.textContent = money.toLocaleString('en'); [...box.children].forEach((b, i) => { const it = now[i], dear = money !== undefined && (it.cost ?? 0) > money, tmp = this.words(it, { ...o, money }, dear); b.querySelector('.ui-say')!.replaceWith(tmp); b.classList.toggle('off', !!it.locked || dear); b.classList.toggle('worn', it.note === S.word('using')) }) }
     if (plain) { const p = div('ui-panel ui-slim'); p.appendChild(box); el.appendChild(p) } else el.appendChild(box)
     const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'sub ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
-    ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); ui.flow(el); under?.classList.add('under'); if (stop) g.paused = true
+    ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); ui.flow(el); under?.classList.add('under')
     // Too many for the room there is: first the cards get smaller, then they scroll, and fade where they go on.
     const over = () => box.scrollHeight > box.clientHeight + 4, unfit = plain ? undefined : ui.onFit(() => { box.classList.remove('tight', 'over'); if (over() && !ui.short) box.classList.add('tight'); box.classList.toggle('over', over()) })
     const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined }, want = o.start ?? o.at

@@ -131,7 +131,7 @@ export class Effects {
   /** The same effect at the same place while the last one still runs would only pile up: that one goes on instead. A few short ones, such as blows, may overlap. */
   private twin(e: Effect): Effect | undefined {
     let last: Effect | undefined, n = 0; const r = 0.35 * Math.max(0.6, e.scale)
-    for (const x of this.live) if (x.name === e.name && !x._loop && !x._stopped && x.scale === e.scale && x._o.color === e._o.color && x._from === e._from && !x._o.dir && !x._o.to && !x._o.on && (e._from || x._start.distanceToSquared(e.pos) < r * r)) { n++; last = x }
+    for (const x of this.live) if (x.name === e.name && !x._loop && !x._stopped && x.scale === e.scale && x.amount === e.amount && x._o.seconds === e._o.seconds && x._o.color === e._o.color && x._from === e._from && !x._o.dir && !x._o.to && !x._o.on && (e._from || x._start.distanceToSquared(e.pos) < r * r)) { n++; last = x }
     e._start.copy(e.pos); if (!last) return; const life = last._until + (last._tail || 0.5); if (life > 1.2 ? last._t > life * 0.5 : n < 3) return
     if (++last._calls === 15) warn(`g.fx('${e.name}') was started ${last._calls} times at the same place while it was still running.`, 'Call it on the change, not on every step. One that should last: const fire = g.fx(name, at, { loop: true }), later fire.stop().'); return last
   }

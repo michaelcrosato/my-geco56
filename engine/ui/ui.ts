@@ -162,6 +162,9 @@ export class Ui {
   has(name: string) { return hasIcon(this.g, name) }
   /** Plays an interface sound: ui_move, ui_ok, ui_back, ui_error. */
   sound(name: string, o?: any) { const sfx = (this.g as any).sfx; if (sfx) try { sfx.call(this.g, name, o) } catch { /* the sound is not in this game */ } }
+  /** Stops the game until what it returns is called. Several may do so at once and end in any order: it goes on after the last. */
+  hold(): () => void { const { g, holds } = this, me = {}; if (!holds.size) this.stood = g.paused; holds.add(me); g.paused = true; return () => { if (holds.delete(me) && !holds.size) g.paused = this.stood } }
+  /** @internal who stops the game just now */ readonly holds = new Set<object>(); private stood = false
   /** Runs fn some real seconds from now, also while the game is paused. */
   later(seconds: number, fn: () => void) { const j = { t: seconds, fn }; this.due.push(j); return () => { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1) } }
   /** Turns *stars* into emphasis, [jump] into the button for that action, and :coin: into an icon. Everything else is shown as it is written. */
@@ -182,7 +185,7 @@ export class Ui {
   // ---- who gets the buttons ----
   /** True while a screen or a conversation takes the players' buttons. */
   get busy() { return this.g.demo || this.nav.layers.some((l) => !l.loose) }
-  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, still = this.nav.layers.some((l) => l.el.matches('.ui-screen:not(.part,.live)')); this.g.root.classList.toggle('ui-open', b); this.el.classList.toggle('film', film); this.el.classList.toggle('covered', this.shell.covers && !this.g.demo); for (const h of this.huds) h.el.classList.toggle('away', this.g.demo || this.shell.covers || film || still) }
+  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, still = this.nav.layers.some((l) => l.el.matches('.ui-screen:not(.part,.live)')), part = (p: Player | null) => !!p && this.nav.layers.some((l) => l.player === p && l.el.matches('.ui-screen.part:not(.live)')); this.g.root.classList.toggle('ui-open', b); this.el.classList.toggle('film', film); this.el.classList.toggle('covered', this.shell.covers && !this.g.demo); for (const h of this.huds) h.el.classList.toggle('away', this.g.demo || this.shell.covers || film || still || part(h.player)) }
   /** Shows a panel of your own HTML over the game, which waits. Anything in it with data-f can be chosen with every device and sends a 'pick' event. */
   panel(html: string, o: { title?: string; wide?: boolean; back?: () => void } = {}): { el: HTMLElement; close(): void } {
     const s = this.shell.sheet(o.title ?? '', html, { back: o.back, wide: o.wide }); return { el: s.body, close: s.close }
@@ -199,7 +202,7 @@ export class Ui {
   }
   /** With the command-line tools time stands still between steps, so motion made with CSS is moved on by hand. */
   private step(dt: number) { for (const a of document.getAnimations?.() ?? []) { const end = Number(a.effect?.getComputedTiming().endTime ?? 0), t = Number(a.currentTime ?? 0) + (a.playState === 'paused' ? dt * 1000 : 0); try { if (t >= end) a.finish(); else { a.pause(); a.currentTime = t } } catch { /* it ended by itself */ } } }
-  /** @internal */ start() { for (const h of this.huds) h.dispose(); this.huds = []; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
+  /** @internal */ start() { this.holds.clear(); for (const h of this.huds) h.dispose(); this.huds = []; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
   /** @internal lines between the parts of a divided screen, and something for the part nobody has */
   divide() {
     for (const h of this.huds) h.dirty = true; this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
@@ -226,8 +229,8 @@ export const uiPlugin: Plugin = {
     g.say = (who, text, o) => ui.talk.say(who, text, check(o, 'SayOptions', 'g.say') ?? {})
     g.speak = (who, text, o) => ui.talk.speak(who, text, check(o, 'SpeakOptions', 'g.speak') ?? {})
     g.ask = (q, a, o) => ui.talk.ask(q, a, check(o, 'AskOptions', 'g.ask') ?? {})
-    g.shop = (o) => ui.boxes.shop(check(o, 'ShopOptions', 'g.shop'))
-    g.report = (o) => { check(o, 'ReportOptions', 'g.report'); return g.demo ? new Promise(() => { /* nobody reads it */ }) : new Promise((done) => { ui.boxes.shut = report(ui, o, () => ui.boxes.answer(done)) }) }
+    g.shop = (o, at?: Record<string, any>) => ui.boxes.shop(check(o, 'ShopOptions', 'g.shop'), at)
+    g.report = (o) => { check(o, 'ReportOptions', 'g.report'); return g.demo && !s.acting ? new Promise(() => { /* nobody reads it */ }) : new Promise((done) => { ui.boxes.shut = report(ui, o, () => ui.boxes.answer(done)) }) }
     if (g.config.menu !== false) g.builtin.title = s.titleScene as SceneFn
     // Behind the title no film is shown: the scene stays as it was before its first cutscene.
     const film = (g as any).cutscene; if (film) (g as any).cutscene = (f: any, o: any) => g.demo ? new Promise(() => {}) : film(f, o)

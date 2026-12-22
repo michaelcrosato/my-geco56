@@ -14,7 +14,7 @@ interface Model { root: Object3D; mixer?: AnimationMixer }
 interface Live extends Shot { canvas: HTMLCanvasElement; make?: () => Model | null; model?: Model; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
 /** The bone, and in its own space the box around all that moves with it. */
 interface Head { bone: Object3D; box: Box3 }
-const _vp = new Vector4(), _at = new Vector3(), _box = new Box3(), _turn = new Euler(0, 0, 0, 'ZYX'), _m = new Matrix4()
+const _vp = new Vector4(), _at = new Vector3(), _way = new Vector3(), _box = new Box3(), _turn = new Euler(0, 0, 0, 'ZYX'), _m = new Matrix4()
 
 export class Studio {
   private scene = new Scene(); private cam = new PerspectiveCamera(28, 1, 0.05, 200); private holder = new Object3D(); private shots = new Set<Live>(); private shadow: Mesh; private key = new DirectionalLight('#fff1dc', 1.7); private rim = new DirectionalLight('#cfe2ff', 1.3); private turn = 0
@@ -95,9 +95,9 @@ export class Studio {
     s.wait = 0; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); gl.setViewport(0, 0, w / pr, h / pr); gl.setScissor(0, 0, w / pr, h / pr); gl.setScissorTest(true); gl.render(this.scene, cam); gl.setScissorTest(false); if (body) body.visible = seen
     const x = s.canvas.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(gl.domElement, 0, gl.domElement.height - h, w, h, 0, 0, W, H); s.drawn++; return true
   }
-  /** Puts the camera before a face, a little to one side. */
+  /** Puts the camera before a face, a little to one side: as they stand now, not as the game drew them last. */
   private aimFace(s: Live, slope: number) {
-    const e = s.face!, { cam } = this, f = e.forward, head = s.head === undefined ? s.head = findHead(e._ob) : s.head; let size: number
+    const e = s.face!; e._ob.updateMatrixWorld(true); const { cam } = this, f = _way.setFromMatrixColumn(e._ob.matrixWorld, 2).normalize(), head = s.head === undefined ? s.head = findHead(e._ob) : s.head; let size: number
     if (head) {
       // A tall hat may be cut off, a chin may not.
       const z = head.box.getSize(_at).toArray().sort((a, b) => a - b), scale = Math.cbrt(Math.abs(head.bone.matrixWorld.determinant())); size = Math.min(z[2], z[1] * 1.35) * scale; _box.copy(head.box).applyMatrix4(head.bone.matrixWorld).getCenter(_at).y = _box.min.y + size * 0.44

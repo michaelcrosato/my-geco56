@@ -66,15 +66,16 @@ export class Tally {
 
 /** g.report */
 export function report(ui: Ui, o: ReportOptions, then: () => void): () => void {
-  if (!Array.isArray(o?.rows) || !o.rows.length) fail('g.report() has no rows.', "Example: await g.report({ title: 'Spring 3', rows: [{ icon: 'carrot', label: 'Carrots sold', value: 12 }, { icon: 'coin', label: 'Earned', value: 140, kind: 'total' }], next: 'Good morning' }).")
+  const odd = Array.isArray(o?.rows) ? o.rows.findIndex((r) => !r || typeof r !== 'object' || Array.isArray(r)) : -2
+  if (odd > -1 || odd < -1) fail(odd < 0 ? 'g.report() has no rows.' : `g.report() → rows[${odd}] is ${JSON.stringify(o.rows[odd])}, not a row.`, "Example: await g.report({ title: 'Spring 3', rows: [{ icon: 'carrot', label: 'Carrots sold', value: 12 }, { icon: 'coin', label: 'Earned', value: 140, kind: 'total' }], next: 'Good morning' }).")
   const { g } = ui, S = ui.shell, el = div(`ui-screen ui-reportscreen ${o.live ? 'live' : ''}`), veil = div('ui-veil'), head = div('ui-headline'), body = div('ui-panel ui-report'), list = div('body'), tally = new Tally(ui); let open = true
   veil.style.setProperty('--v', String(clamp(o.veil ?? 0.3))); el.dataset.layer = ''; const part = ui.boxes.part(el, o.player)
   for (const r of o.rows) { const row = div(`ui-line ${r.kind ?? ''}`, `${ui.icon(r.icon) || '<span class="ic"></span>'}<span>${ui.rich(r.label, o.player)}</span><b></b>`); list.appendChild(row); tally.add(row, row.lastElementChild as HTMLElement, r.value, r.kind) }
   if (!o.rows.some((r) => r.icon)) list.classList.add('bare')
   const next = S.button(o.next ?? S.word('goon'), 'next', () => { if (tally.done) close(); else tally.finish() }, 'lead'); if (o.text) body.appendChild(div('txt', ui.rich(o.text, o.player), 'p')); body.append(list); el.append(veil, head, body, next)
   const undo = ui.onFit(() => { const w = part ? part[2] : ui.w, h = part ? part[3] : ui.h; head.innerHTML = ''; head.appendChild(S.letters(o.title, Math.min(w * 0.8, 620 * ui.u), Math.min(h * (ui.short ? 0.15 : 0.18), 96 * ui.u), { rows: 1, align: 'center' }).el) })
-  const held = g.paused, stop = !o.live && !o.player && !S.online; if (stop) g.paused = true
-  const close = () => { if (!open) return; open = false; undo(); ui.boxes.reports.delete(run); ui.nav.close(layer); if (stop) g.paused = held; el.classList.add('out'); ui.later(0.16, () => el.remove()); then() }
+  const go = !o.live && !o.player && !S.online ? ui.hold() : undefined
+  const close = () => { if (!open) return; open = false; undo(); ui.boxes.reports.delete(run); ui.nav.close(layer); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()); then() }
   // Any press that is not on the button hurries the counting along, or goes on.
   const layer: Layer = { el, at: null, player: o.player, picks: true, back: () => { if (tally.done) close(); else tally.finish() }, press: (m) => { if ((m === 'up' || m === 'down') && list.scrollHeight > list.clientHeight + 4) { list.scrollBy({ top: m === 'up' ? -90 : 90, behavior: 'smooth' }); return true } if (m === 'other') { layer.back!(); return true } } }
   const run = (dt: number) => { const was = tally.done; tally.frame(g.tool.hold && g.paused ? dt * 5 : dt); if (!was) list.scrollTop = 1e5 * +(list.querySelectorAll('.wait').length < o.rows.length - 5); if (!was && tally.done) next.classList.add('ready') }

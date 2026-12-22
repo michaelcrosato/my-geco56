@@ -99,7 +99,7 @@ export interface TitleItemOptions {
   order?: number
   /** Return true to leave it out. Gets g.save. */
   hidden?: (save: any) => boolean
-  /** Runs when it is chosen. g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene. Game time stands still: no g.wait. */
+  /** Runs when it is chosen. g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene. */
   run: (g: Game) => any
 }
 export interface ShellOptions {
@@ -227,21 +227,21 @@ export class Shell {
   }
   /** The scene behind the title plays with copies: nothing it does is kept, and it cannot lead away from the title. */
   private shield() {
-    const g = this.g as any, { save, session, go, sfx, music } = g, own = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(save))).filter(([k]) => k[0] !== '$')), at = (k: string | symbol, t: any) => typeof k === 'string' && k[0] === '$' ? save : t
+    const g = this.g as any, { save, session, go, sfx, music, wait } = g, own = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(save))).filter(([k]) => k[0] !== '$')), at = (k: string | symbol, t: any) => typeof k === 'string' && k[0] === '$' ? save : t
     g.save = new Proxy(own, { get: (t, k) => at(k, t)[k as any], set: (t, k, v) => { at(k, t)[k as any] = v; return true }, deleteProperty: (t, k) => { delete at(k, t)[k as any]; return true } }) as Record<string, any>
-    this.behind = { save, session, go, sfx, music }; this.saved = save; g.session = { ...session }; g.go = (...a: any[]) => { if (this.leaving || !this.stepping) go.apply(g, a) }
+    this.behind = { save, session, go, sfx, music, wait }; this.saved = save; g.session = { ...session }; g.go = (...a: any[]) => { if (this.leaving || !this.stepping) go.apply(g, a) }
     // Nobody plays, so only the menu makes sounds. The title's own music, if it has any, stays.
     if (sfx) g.sfx = (n: any, o: any) => sfx.call(g, n, /^ui_/.test(n) ? o : { ...o, volume: 0 })
     const m = g.config.music; if (music && m && (typeof m === 'string' || m.style || 'title' in m)) g.music = new Proxy(music, { apply: (f, self, a) => this.stepping ? undefined : f.apply(self, a) })
-    this.unshield = () => { Object.assign(g, { save, session, go, sfx, music }); this.saved = this.unshield = this.behind = undefined }
+    this.unshield = () => { Object.assign(g, this.behind); this.saved = this.unshield = this.behind = undefined }
   }
   private unshield?: () => void
   private saved?: Record<string, any>
   /** What is really saved, also behind the title. */ private get kept() { return this.saved ?? this.g.save }
   /** @internal a title button of the game's own is at work: menus and the save are real, and the scene behind waits */ acting = false
   private async act(it: { id: string; label: string; run: (g: Game) => any }) {
-    if (this.acting) return; const { g } = this, G = g as any, copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music }, real = this.behind, scene = g.sceneName, held = g.paused; if (!real) return
-    this.acting = true; Object.assign(G, real, { go: (name: string, params?: any) => this.go(name, params) }); g.paused = true
+    if (this.acting) return; const { g } = this, G = g as any, copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music, wait: G.wait }, real = this.behind, scene = g.sceneName, held = g.paused; if (!real) return
+    this.acting = true; Object.assign(G, real, { go: (name: string, params?: any) => this.go(name, params), wait: (s: number) => new Promise<void>((r) => { this.ui.later(s, r) }) }); g.paused = true
     try { await it.run(g) } catch (e) { report(e, `menu.items '${it.id}'`) }
     this.acting = false; if (this.leaving || !g.demo || g.sceneName !== scene || this.behind !== real) return
     Object.assign(G, copy); g.paused = held
@@ -368,8 +368,8 @@ export class Shell {
     const ui = this.ui, under = ui.nav.top, el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
     el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*760)'
     p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.el.insertBefore(el, this.wiper)
-    const body = p.querySelector<HTMLElement>('.body')!, had = under?.el.closest<HTMLElement>('.ui-screen'); had?.classList.add('under'); const held = this.g.paused; if (!this.g.demo && !this.online) this.g.paused = true
-    let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); this.g.paused = held; el.classList.add('out'); ui.later(0.16, () => el.remove()) }
+    const body = p.querySelector<HTMLElement>('.body')!, had = under?.el.closest<HTMLElement>('.ui-screen'); had?.classList.add('under'); const go = !this.g.demo && !this.online ? ui.hold() : undefined
+    let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
     const layer: Layer = { el, at: null, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
     p.querySelector('.ui-x')!.addEventListener('pick', () => layer.back!())
     ui.nav.open(layer, ui.nav.items(layer)[1]); this.hints(); return { el, body, layer, close }
@@ -440,7 +440,7 @@ export class Shell {
   // ---- pause ----
   pause(reason = '') {
     const { g, ui } = this; if (this.paused || g.demo || g.over || this.leaving || g.config.menu === false) return
-    if (!this.online) g.paused = true
+    if (!this.online) this.free = ui.hold()
     const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'); el.dataset.layer = ''; ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
     const stack = div('ui-stack'), close = () => this.resume(), title = div('ui-headline'); el.append(title, stack); if (reason) el.insertBefore(div('txt', esc(reason), 'p'), stack)
     const undo = ui.onFit(() => { title.innerHTML = ''; title.appendChild(this.letters(this.word('paused'), Math.min(ui.w * 0.7, 460 * ui.u), Math.min(ui.h * 0.2, 96 * ui.u), { rows: 1, align: 'center', arc: 0 }).el) })
@@ -453,11 +453,11 @@ export class Shell {
   /** Asks before a round that has gone on for a while is thrown away, and says what is lost. */
   private sure(what: 'restart' | 'quit', go: () => void) {
     const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (played < 30 || g.over) { go(); return }
-    const n = Math.round(played / 60), text = n < 2 ? this.word('lose1') : this.word('lose').replace('{n}', String(n)), s = this.sheet(`${this.word(what)}?`, `<p>${ui.rich(text)}${this.goods !== this.stock ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
+    const n = Math.round(played / 60), own = this.o.words, text = n < 2 && (own?.lose1 || !own?.lose) ? this.word('lose1') : this.word('lose').replace('{n}', String(Math.max(1, n))), s = this.sheet(`${this.word(what)}?`, `<p>${ui.rich(text)}${this.goods !== this.stock ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
     const stay = this.button(this.word('keep'), 'play', () => { s.close(); this.resume() }, 'lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
   }
-  /** The pause menu is open. */ get halted() { return !!this.paused }
-  resume() { const p = this.paused; if (!p) return; this.paused = undefined; (p.layer as any).undo?.(); this.ui.nav.close(p.layer); p.el.classList.add('out'); this.ui.later(0.16, () => p.el.remove()); this.g.paused = false; this.g.emit('pause', false) }
+  private free?: () => void
+  resume() { const p = this.paused; if (!p) return; this.paused = undefined; (p.layer as any).undo?.(); this.ui.nav.close(p.layer); p.el.classList.add('out'); this.ui.later(0.16, () => p.el.remove()); this.free?.(); this.free = undefined; if (!this.ui.holds.size) this.g.paused = false; this.g.emit('pause', false) }
   /** Leaves the round for the title. */
   quit() { this.g.emit('quit'); this.go(this.hasTitle ? 'title' : 'play') }
   private get hasTitle() { return !!this.g.sceneTable().title }

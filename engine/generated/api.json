@@ -4010,7 +4010,7 @@
     {
      "name": "hint",
      "sig": "hint(text: string | null, o?: HudHintOptions): Promise<void>",
-     "doc": "Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so. A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done. null takes all away."
+     "doc": "Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so. A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done, or when another took its place. null takes all away."
     },
     {
      "name": "hit",
@@ -8153,6 +8153,11 @@
      "name": "has",
      "sig": "has(name: string): boolean",
      "doc": ""
+    },
+    {
+     "name": "hold",
+     "sig": "hold(): () => void",
+     "doc": "Stops the game until what it returns is called. Several may do so at once and end in any order: it goes on after the last."
     },
     {
      "name": "hudOf",
@@ -18512,7 +18517,7 @@
     "run": {
      "type": "(g: Game) => any",
      "optional": false,
-     "doc": "Runs when it is chosen. g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene. Game time stands still: no g.wait."
+     "doc": "Runs when it is chosen. g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene."
     }
    }
   },

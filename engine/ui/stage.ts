@@ -23,8 +23,8 @@ export class Stage {
     this.rest = 0; const { g } = this.ui, p = player ?? g.player, hero = p?.entity; if (!who || !hero || who === hero || !hero.alive || (g as any).filming || !who.alive) return
     const by: any = who, far = who.dist(hero); if (!(by.actor || typeof by.play === 'function') || by.player || far > 9 || far < 0.3) return
     // Spoken to again while turning back: what counts is how they stood at first.
-    const stood = (e: Entity): Stand => { const i = this.homes.findIndex((h) => h.e === e), yaw = i < 0 ? e.yaw : this.homes.splice(i, 1)[0].yaw; return { e, yaw, last: e.yaw } }; if (!this.mine) this.mine = stood(hero)
-    if (by !== this.by) { this.back(); if (!this.ui.shell.online && !by.parent && !by.legs?.moving && (by.vel?.lengthSq() ?? 0) < 0.04) this.turned = stood(who) } this.by = who; this.hero = hero
+    const stood = (e: Entity): Stand => { const i = this.homes.findIndex((h) => h.e === e), yaw = i < 0 ? e.yaw : this.homes.splice(i, 1)[0].yaw; return { e, yaw, last: e.yaw } }; const online = this.ui.shell.online; if (!this.mine && !online) this.mine = stood(hero)
+    if (by !== this.by) { this.back(); if (!online && !by.parent && !by.legs?.moving && (by.vel?.lengthSq() ?? 0) < 0.04) this.turned = stood(who) } this.by = who; this.hero = hero
     if (by.actor && !by.watching) { by.look?.(hero); this.away = true }
     const rigs = g.render.rigs, rig = rigs[Math.min(p.view, rigs.length - 1)]
     if (!camera || !this.camera || hero.parent || !['third', 'iso', 'top', 'side'].includes(rig.mode) || rigs.length === 1 && g.players.filter((x) => x.local && !x.bot).length > 1 || this.danger()) { this.on = false; return }
@@ -35,7 +35,7 @@ export class Stage {
   /** Finds a view from which both are seen, near the way the camera looks already. */
   private place(rig: CameraRig, a: Entity, b: Entity) {
     const { g } = this.ui, cam = rig.three, tall = Math.max(tallOf(a), tallOf(b)), gap = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z), see = Math.max(tall * 2.1, (gap * 0.82 + tall) * 1.2 / Math.max(0.4, cam.aspect)), slope = 2 * Math.tan(cam.fov * Math.PI / 360)
-    cam.getWorldDirection(_dir); const yaw = Math.atan2(_dir.x, _dir.z), pitch = -Math.asin(clamp(_dir.y, -1, 1)), dist = Math.min(see / slope, Math.max(1.5, rig.focus) * 0.92), low = Math.min(a.pos.y, b.pos.y)
+    cam.getWorldDirection(_dir); const yaw = Math.atan2(_dir.x, _dir.z), pitch = -Math.asin(clamp(_dir.y, -1, 1)), dist = Math.min(see / slope, Math.max(1.5, rig.focus) * (cam.aspect < 0.8 ? 1.3 : 0.92)), low = Math.min(a.pos.y, b.pos.y)
     this.mid.set((a.pos.x + b.pos.x) / 2, low + tall * 0.55 - dist * slope * 0.13, (a.pos.z + b.pos.z) / 2); this.dist = dist; this.yaw = yaw; this.pitch = Math.min(pitch, 0.42)
     if (rig.mode === 'side') { this.pitch = pitch; this.on = true; return }
     const to = yawOf(a.pos.x - b.pos.x, a.pos.z - b.pos.z), free = (e: Vector3, d: Vector3, max: number) => (g.physics.sweep(e, d, 0.2, { max, ignore: [a, b], tag: '\u0000none' })?.dist ?? max) / max; let best = 1e9

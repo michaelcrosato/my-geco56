@@ -10,7 +10,7 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 ```
 `g.character(…, { control: true })` and vehicles do this for you.
 
-**Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms such as dodge, use, run, sneak, shield, push and bomb work too. Each brings a key, controller button, touch button with icon, and label. Clashes sort themselves out.
+**Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms such as dodge, use, run and sneak work too. Each brings a key, controller button, touch button with icon, and label. Clashes sort themselves out.
 
 **Your own, or a change:** `controls: { fireball: { label: 'Fireball', icon: 'fireball', key: 'Q', pad: 'y' }, attack: { label: 'Bite' } }`. All fields: `./geco docs ActionOptions`. Escape and Start always pause.
 

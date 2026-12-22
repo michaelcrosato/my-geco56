@@ -148,3 +148,53 @@ test('messages and big lettering find a place beside a display that takes the mi
   const radio = await rect(s, '.h-html'); for (const q of ['.ui-toast', '.ui-toast+.ui-toast']) assert.ok(apart(await rect(s, q), radio), q); assert.ok((await rect(s, '.ui-toast')).r <= 844); await fine(s)
   const t = await play(BOX, { device: 'tv' }); await t.run(0.2); await t.eval((g) => { g.menu({ title: 'Coats', text: 'Pick one', items: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, text: 'A coat', cost: i })), money: 9 }) }); await t.run(0.6); assert.deepEqual(await t.eval(() => { const b = document.querySelector('.ui-cards'); return [b.classList.contains('tight'), b.scrollHeight <= b.clientHeight + 4] }), [true, true]); await fine(t)
 })
+
+test('buttons and icons in a conversation can be seen on every device, also those that are only a drawing', async () => {
+  for (const device of [undefined, 'phone']) {
+    const s = await play(BOX, { device, config: `controls: ['jump']` }); await s.run(0.3); await s.eval((g) => { g.say('Old man', 'Press [jump] and pay a :coin: now') }); await s.run(0.1); const seen = () => s.eval(() => [...document.querySelectorAll('.words .g-glyph,.words .ic')].map((e) => +getComputedStyle(e).opacity))
+    assert.deepEqual(await seen(), [0, 0], 'they come in their turn'); await s.run(3); assert.deepEqual(await seen(), [1, 1], String(device)); await fine(s)
+  }
+})
+
+test('banners, menus and results that stop the game at once may end in any order', async () => {
+  const s = await play(BOX), wait = async (n) => { for (let i = 0; i < n; i++) await s.run(0.5) }, state = () => s.eval((g) => [g.paused, +g.time.toFixed(1)]); await s.run(0.3)
+  await s.eval((g) => { g.hud.banner('Boss', '', { hold: true }); g.menu({ title: 'Shop', items: ['a', 'b'] }) }); await wait(10); assert.deepEqual(await state(), [true, 0.3], 'the menu is still open'); await s.eval(() => document.querySelector('.ui-pickscreen [data-f]').click()); await wait(2); assert.equal((await state())[0], false, 'and then it goes on')
+  await s.eval((g) => { g.report({ title: 'Day 1', rows: [] }); g.hud.banner('Boss', '', { hold: true }); g.restart() }); await wait(12); assert.equal(await s.eval((g) => g.paused), true); await s.eval((g) => { g.ui.nav.press('ok', { hand: 'keyboard', id: 'keys' }) }); await wait(3); assert.deepEqual(await s.eval((g) => [g.paused, g.time > 0.5]), [false, true]); await fine(s)
+})
+
+test('whoever waits for a lesson goes on when another takes its place, and a button that does not exist is named', async () => {
+  const s = await play(BOX, { config: `controls: ['jump']` }); await s.run(0.2); await s.eval((g) => { const log = g.state.log = []; g.hud.hint('Collect coins').then(() => log.push('coins')); g.hud.hint('Then [jump]').then(() => log.push('jump')) }); await s.run(0.1); assert.deepEqual(await s.eval((g) => g.state.log), ['coins'])
+  await s.eval((g) => { g.hud.hint(null) }); await s.run(0.1); assert.deepEqual(await s.eval((g) => g.state.log), ['coins', 'jump']); assert.deepEqual(await s.errors(true), []); await s.eval((g) => { g.hud.hint('Use [jupm]') }); assert.match((await s.errors(true)).join(), /no button called "jupm"[^]*"jump"/); await s.close()
+})
+
+test('a goal may change what it is about, be written anew on every step, and says when nothing has its tag', async () => {
+  const s = await play(BOX + `for (const x of [-3, 3]) g.box({ pos: [x, 1, 2], tag: 'key' }); g.state.seen = new Set(); g.frame(() => { for (const e of document.querySelectorAll('.w-mark')) g.state.seen.add(e) })`), see = () => s.eval((g) => [document.querySelector('.h-goal:not(.done) b').textContent, document.querySelectorAll('.w-mark').length, g.state.seen.size])
+  await s.eval((g) => { g.hud.goal('Go') }); await s.run(0.3); await s.eval((g) => { g.hud.goal('Go', { of: 'key' }) }); await s.run(0.3); assert.deepEqual(await see(), ['0 / 2', 2, 2]); await s.eval((g) => { g.hud.goal('Go', () => 'soon') }); await s.run(0.3); assert.deepEqual(await see(), ['soon', 0, 2])
+  await s.eval((g) => { g.state.seen.clear(); g.state.stop = g.update(() => { g.hud.goal('Go', { of: [[4, 4], [-4, 4]] }) }) }); await s.run(2); assert.deepEqual(await see(), ['0 / 2', 2, 2], 'the same two signs all the time'); await s.eval((g) => { g.state.stop(); g.hud.goal('There', { of: [[4, 4]] }) }); await s.run(0.5); assert.equal((await see())[0], '', 'one thing is not counted')
+  assert.deepEqual(await s.errors(true), []); await s.eval((g) => { g.hud.goal('Keys', { of: 'kye' }) }); await s.run(7); assert.match((await s.errors(true)).join(), /"kye"[^]*Did you mean "key"/); await s.close()
+})
+
+test('title buttons may report, talk and wait, and one that fails leaves the title as it was', async () => {
+  const s = await play(BOX, { config: `menu: { items: [{ id: 'r', label: 'Diary', run: async (g) => { await g.report({ title: 'Diary', rows: [{ label: 'Days', value: 3 }] }); await g.wait(0.5); g.save.read = 1 } }, { id: 'e', label: 'Broken', run: () => { throw new Error('boom') } }] }`, tool: { scene: 'title' } }); await s.run(0.5)
+  const click = (id) => s.eval((_g, id) => { document.querySelector(`[data-id=${id}]`).click() }, id), now = () => s.eval((g) => [g.ui.shell.acting, g.paused, g.ui.shell.saved.read ?? 0]); await click('r'); for (let i = 0; i < 6; i++) await s.run(0.5); assert.ok(await rect(s, '.ui-report')); await s.eval((g) => { g.ui.nav.press('ok', { hand: 'keyboard', id: 'keys' }) }); await s.run(1); await s.run(1); await s.run(1); assert.deepEqual(await now(), [false, false, 1])
+  assert.deepEqual(await s.errors(true), []); await click('e'); await s.run(0.3); assert.deepEqual(await now(), [false, false, 1]); assert.match((await s.errors()).join(), /menu\.items 'e'[^]*boom/); await s.eval((g) => { g.ui.shell.start() }); await s.run(2); assert.equal(await s.eval((g) => g.time > 0.3), true); await s.close()
+})
+
+test('wrong rows, a misspelt purse, and words of your own for a short round', async () => {
+  const s = await play(BOX, { config: `save: { gems: 5 }, menu: { words: { lose: 'Der Tag ist verloren.' } }` }); await s.run(0.2); assert.match(await s.eval((g) => g.report({ title: 'x', rows: [['Carrots', 12]] }).catch((e) => e.message)), /rows\[0\] is \["Carrots",12\], not a row[^]*label:/)
+  await s.eval((g) => { g.shop({ keep: 'hat', money: 'gmes', items: [{ id: 'a' }, { id: 'b', cost: 3 }] }) }); await s.run(0.3); assert.match((await s.errors(true)).join(), /g\.save\.gmes[^]*"gems"/); await s.eval(() => document.querySelector('.ui-backbtn').click()); await s.run(45); await s.eval((g) => g.pause()); await s.run(0.3)
+  await s.eval(() => [...document.querySelectorAll('.ui-pausescreen [data-f]')].find((e) => e.textContent.includes('Restart')).click()); await s.run(0.3); assert.match(await s.eval(() => document.querySelector('.ui-sure').textContent), /Der Tag ist verloren/); await s.close()
+})
+
+test('big lettering stands there at once while somebody plays, and no sign shines through it', async () => {
+  const s = await play(BOX + `for (let x = -9; x <= 9; x += 3) for (let z = 2; z < 24; z += 4) g.hud.marker([x, 2, z], { icon: 'star' })`, { config: `theme: 'horror'` }); await s.run(0.4); await s.eval((g) => { g.hud.banner('The long night') }); await s.run(0.5)
+  const b = await rect(s, '.ui-banner .tl'), marks = await s.eval(() => [...document.querySelectorAll('.w-mark')].filter((e) => !e.matches('.lost') && e.style.visibility !== 'hidden').map((e) => { const r = e.querySelector('.dot').getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } }))
+  assert.equal(await s.eval(() => document.querySelector('.ui-banner .tl').classList.contains('in')), false); assert.ok(await s.eval(() => document.querySelectorAll('.w-mark.lost').length) > 0); for (const m of marks) assert.ok(apart(m, b)); await s.run(1.5); assert.equal(await s.eval(() => document.querySelectorAll('.w-mark.lost').length), 0); await fine(s)
+})
+
+test('in a divided display what one player reads leaves the other their signs, and shared things stay clear of both', async () => {
+  const s = await play(`g.plane({ size: 40, mat: 'olive' }); for (const p of g.players) { p.entity = g.box({ pos: [p.index * 3, 1, 0], body: 'none' }); p.camera.follow(p.entity, 'third') } g.hud.timer('t'); g.hud.goal('Go', { of: [[2, 5], [-2, 5]] })`, { config: `controls: ['jump'], players: { min: 2, max: 2, split: true }` }); await s.run(0.5)
+  await s.eval((g) => { g.players[0].hud.toast('Key found', { seconds: 30 }); g.hud.toast('Night falls over the whole valley', { seconds: 30 }) }); await s.run(0.5); const [a, b] = await s.eval(() => [...document.querySelectorAll('.ui-toast')].map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } })); assert.ok(apart(a, b))
+  await s.eval((g) => { g.say('Old man', 'Hello', { player: g.players[1] }) }); await s.run(0.5); assert.deepEqual(await s.eval((g) => g.players.map((p) => getComputedStyle(p.hud.el.querySelector('.ui-world')).visibility)), ['visible', 'hidden']); await s.eval((g) => { g.ui.talk.skip(); g.report({ title: 'Round 1', player: g.players[0], rows: [{ label: 'Coins', value: 3 }] }) }); await s.run(0.6)
+  assert.deepEqual(await s.eval((g) => g.players.map((p) => p.hud.el.classList.contains('away'))), [true, false]); await fine(s)
+})

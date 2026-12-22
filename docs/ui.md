@@ -50,7 +50,7 @@ const id = await g.menu({ title: 'Blacksmith', money: coins, items: [
   { id: 'sword', label: 'Bronze sword', model: 'sword_bronze', cost: 40, stats: { Power: 0.8 } },
   { id: 'tonic', label: 'Red tonic', icon: 'potion', cost: 15 } ] })
 if (id === 'tonic') { coins -= 15; hero.heal(40) }                  // null: they went back
-await g.shop({ keep: 'coat', money: 'gems', items: [{ id: 'red', model: 'fox' }, { id: 'gold', model: () => fox('gold'), cost: 20 }] })   // bought once, worn: g.save.coat
+await g.shop({ keep: 'coat', money: 'gems', items: [{ id: 'red', model: 'fox' }, { id: 'gold', model: () => fox('gold'), cost: 20 }] })   // bought once, worn: g.save.coat ?? 'red'
 await g.report({ title: 'Spring 3', next: 'Good morning', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }, { label: 'Earned', value: 140, kind: 'total' }] })   // counts up row by row
 ```
 The game waits meanwhile (`live: true`: it goes on). `veil: 0` leaves the scene clear. `items: ['North', 'South']` will do. In all texts `*word*` stands out, `[jump]` and `[move]` are the buttons, `:coin:` an icon.

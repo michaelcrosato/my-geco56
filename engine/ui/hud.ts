@@ -180,7 +180,7 @@ export interface HudCrosshairOptions {
 }
 interface Item { el: HTMLElement; /** Decides on the plate once it is drawn. */ plate?: boolean; html?: boolean; /** Its own box is empty, but things are drawn from it: where they are. */ odd?: string; at?: HudAnchor; update?: (dt: number) => void; hidden?: boolean; gone?: () => void }
 interface Pop { el: HTMLElement; span: HTMLElement; t: number; life: number; at: Vector3; dx: number; dy: number; size: number; crit: boolean; live: boolean; key: string; on: Entity | null; n: number; first: number }
-interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; to: Entity | Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number }
+interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; to: Entity | Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number; /** Behind big lettering. */ lost?: boolean }
 interface Lesson { text: string; o: HudHintOptions; acts: string[]; used: Set<string>; went: number; t: number; end: () => void; told: Promise<void> }
 interface Box { l: number; t: number; r: number; b: number }
 interface Life { el: HTMLElement; bar: HTMLElement; trail: HTMLElement; e: Entity; o: HudHealthOptions; h: number; was: number; now: number; late: number; hold: number; show: number; on: boolean; a: string; b: string }
@@ -195,7 +195,7 @@ export class Hud {
   readonly el = div('ui-hud')
   /** @internal its size or contents changed */ dirty = true
   private world = div('ui-world'); private stacks = new Map<HudAnchor, HTMLElement>(); private items = new Map<string, Item>(); private toasts = div('ui-toasts'); private marks: Mark[] = []; private lives = new Map<Entity, Life>(); private pops: Pop[] = []; private banners: (() => void)[] = []; private banned = false; private lessons: Lesson[] = []; private asked = new Map<string, number>()
-  /** Where the display and the thumbs are: messages and signs keep clear of it. */ private solid: Box[] = []; /** Where the messages are. */ private said: Box = { l: 0, t: -1e5, r: 0, b: -1e4 }; private busyTill = 0; private now = 0; private check = 0
+  /** Where the display and the thumbs are: messages and signs keep clear of it. */ private solid: Box[] = []; /** Where the messages are. */ private said: Box = { l: 0, t: -1e5, r: 0, b: -1e4 }; /** Where big lettering stands. */ private big: Box = { l: 0, t: -1e5, r: 0, b: -1e4 }; private busyTill = 0; private now = 0; private check = 0
   /** Height taken at the bottom, so that subtitles stay above it. */ private floor = 0
   private pv = new Matrix4(); private rect = [0, 0, 1, 1]; private aimEl?: HTMLElement; private watch: ResizeObserver; private wait = 0; private spare: Life[] = []
   constructor(readonly ui: Ui, readonly player: Player | null) {
@@ -267,7 +267,7 @@ export class Hud {
   /** What the player should do now, with progress if you like: g.hud.goal('Relight the beacons', () => `${n} / 3`). Or tell it what it is about, and it marks what is left, points there and counts: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }). Pass null when there is nothing to do. */
   goal(text: string | null, value?: (() => string | number) | HudGoalOptions): void {
     if (value && typeof value !== 'function') { check(value, 'HudGoalOptions', 'g.hud.goal'); if (typeof value.of !== 'string' && !Array.isArray(value.of)) fail('g.hud.goal() was not told what it is about.', "Give a tag or a list: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }).") }
-    const old = this.items.get('goal'), left = (o: HudGoalOptions) => this.leftOf(o); if (old && (old as any).say === text) { if (typeof value === 'function' || !value) (old as any).more = value; else (old as any).hunt.o = value; return }
+    const old = this.items.get('goal'), left = (o: HudGoalOptions) => this.leftOf(o); if (old && (old as any).say === text) { const it = old as any, about = value && typeof value !== 'function' ? value : undefined; it.more = about ? undefined : value; if (about && it.hunt) it.hunt.o = about; else { it.hunt?.stop(); it.hunt = about && left(about) } return }
     if (old) { old.el.classList.add('done'); old.el.querySelector('.ic')!.innerHTML = this.ui.icon('check'); this.items.delete('goal'); old.gone?.(); this.ui.later(1.1, () => { old.el.remove(); this.dirty = true }) }
     if (!text) return
     const el = div('h-it h-goal', `${this.ui.icon('flag')}<span>${this.ui.rich(text, this.player ?? undefined)}<b></b></span>`), b = el.querySelector('b')!; let s = ''
@@ -278,30 +278,33 @@ export class Hud {
   /** Follows the things a goal is about: who is left, their signs, and how many are done. */
   private leftOf(o: HudGoalOptions) {
     const { g } = this, known: (Entity | Place)[] = [], signs = new Map<Entity | Place, { sign: { remove(): void }; o: HudMarkerOptions }>(), at = new Vector3(); let wait = 0, said = '', had = -1
-    const far = (x: Entity | Place) => { const me = (this.player ?? g.player)?.entity?._ob.position ?? g.render.rigs[this.view].three.position; if (x instanceof Entity) at.copy(x._ob.position); else toVec(x, at, (a, b) => g.groundAt(a, b), 'g.hud.goal of'); return at.distanceToSquared(me) }
+    const far = (x: Entity | Place) => { const eye = g.render.rigs[this.view].three.position; let least = Infinity; if (x instanceof Entity) at.copy(x._ob.position); else toVec(x, at, (a, b) => g.groundAt(a, b), 'g.hud.goal of'); for (const p of this.player ? [this.player] : g.players) if (p === g.player || p.local && !p.bot) least = Math.min(least, at.distanceToSquared(p.entity?._ob.position ?? eye)); return least }
+    // Lists are often written anew on every step: the same place is still the same one.
+    const same = (a: any, b: any) => a === b || (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => v === b[i]) : !!a?.isVector3 && !!b?.isVector3 && a.equals(b)); let tag: unknown, none = 0
     const hunt = { o, stop: () => { for (const s of signs.values()) s.sign.remove(); signs.clear() }, look: (dt: number) => {
       if ((wait -= dt) > 0) return said; wait = 0.12; const { of, done, icon = 'arrow_down', color } = hunt.o
-      if (typeof of === 'string') { for (const e of g.all(of)) if (!known.includes(e)) known.push(e) } else { known.length = 0; known.push(...of) }
+      if (typeof of === 'string') { if (tag !== of) { tag = of; known.length = none = 0 } if (!known.length && none >= 0 && (none += 0.12) > 5) { none = -1; warn(`g.hud.goal() is about "${of}", but nothing with that tag has been there for 5 seconds.`, suggest(of, [...(g as any).byTag.keys()]) || `Give the things tag: '${of}', or a list: { of: [door, [4, 12]] }.`) } for (const e of g.all(of)) if (!known.includes(e)) known.push(e) } else { const now = of.map((x) => known.find((k) => same(k, x)) ?? x); known.length = 0; known.push(...now) }
       const open = known.filter((x) => !(done ? this.read('goal', () => done(x)) : x instanceof Entity && !x.alive) && !(x instanceof Entity && !x.alive)), near = open.map((x) => ({ x, d: far(x) })).sort((a, b) => a.d - b.d).slice(0, 6)
       for (const [x, s] of signs) if (!near.some((n) => n.x === x)) { s.sign.remove(); signs.delete(x); if (!open.includes(x) && x instanceof Entity && x.alive) this.popup(x, '', { icon: 'check', color: this.ui.current.good, size: 1.5 }) }
       near.forEach(({ x }, i) => { let s = signs.get(x); if (!s) { const so: HudMarkerOptions = { icon, color }; signs.set(x, s = { o: so, sign: this.marker(x as Entity, so) }) } s.o.edge = !i })
-      if (had >= 0 && open.length < had) this.ui.sound('ui_ok'); had = open.length; return said = known.length ? `${known.length - open.length} / ${known.length}` : ''
+      if (had >= 0 && open.length < had) this.ui.sound('ui_ok'); had = open.length; return said = known.length > 1 ? `${known.length - open.length} / ${known.length}` : ''
     } }; return hunt
   }
 
   // ---- messages ----
   /**
    * Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so.
-   * A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done. null takes all away.
+   * A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done, or when another took its place. null takes all away.
    */
   hint(text: string | null, o: HudHintOptions = {}): Promise<void> {
     check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ })
-    if (!text) { this.lessons = []; this.teach(); return Promise.resolve() }
+    if (!text) { for (const l of this.lessons.splice(0)) l.end(); this.teach(); return Promise.resolve() }
     // Called on every step while a player stands somewhere: what they have learned does not come back until they return.
     const last = this.asked.get(text), old = this.lessons.find((l) => l.text === text); this.asked.set(text, g.time); if (old) { old.o = o; return old.told } if (last !== undefined && g.time - last < 0.5) return Promise.resolve()
-    const acts = [...text.matchAll(/\[(\w+)\]/g)].map((m) => m[1]).filter((n) => n === 'move' || n === 'look' || g.inputs.index.has(n)); let end!: () => void; const told = new Promise<void>((r) => { end = r })
-    // One without an end of its own only stays until the next.
-    this.lessons = this.lessons.filter((l) => l.o.done || l.acts.length).slice(-3); this.lessons.push({ text, o, acts, used: new Set(), went: 0, t: 0, end, told }); this.teach(); return told
+    const acts = [...text.matchAll(/\[(\w+)\]/g)].map((m) => m[1]).filter((n) => n === 'move' || n === 'look' || g.inputs.index.has(n)); let end!: () => void; const told = new Promise<void>((r) => { end = () => { g.clock.woke = true; r() } })
+    for (const [, n] of text.matchAll(/\[(\w+)\]/g)) if (!acts.includes(n)) warn(`g.hud.hint(${JSON.stringify(text)}): the game has no button called "${n}".`, suggest(n, ['move', 'look', ...g.inputs.index.keys()]))
+    // One without an end of its own only stays until the next. Whoever waits for it goes on.
+    const keep = this.lessons.filter((l) => l.o.done || l.acts.length).slice(-3); for (const l of this.lessons) if (!keep.includes(l)) l.end(); this.lessons = keep; keep.push({ text, o, acts, used: new Set(), went: 0, t: 0, end, told }); this.teach(); return told
   }
   private teach() {
     const l = this.lessons[this.lessons.length - 1], old = this.items.get('$hint') as any; if (old?.lesson === l) return; if (!l) { if (old) { old.lesson = null; old.el.classList.add('out'); this.later(0.25, () => { if (this.items.get('$hint') === old) this.remove('$hint') }) } return }
@@ -312,7 +315,7 @@ export class Hud {
     const l = this.lessons[this.lessons.length - 1]; if (!l || (this.ui.talk.busy && !this.ui.shell.online)) return; l.t += dt
     for (const n of l.acts) if (!l.used.has(n)) for (const p of this.player ? [this.player] : this.g.players) { if (p.bot) continue; const i = p.input; if (n === 'move' ? i.dir.lengthSq() > 0.1 && (l.went += dt) > 0.35 : n === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 && (l.went += dt) > 0.35 : i.down(n)) l.used.add(n) }
     const { done, seconds } = l.o, over = l.t > 0.7 && (done ? !!guard('g.hud.hint done', done) : l.acts.length ? l.t > 1.6 && l.used.size === new Set(l.acts).size : l.t > (seconds ?? 2.4 + l.text.length / 15)); if (!over && !(seconds && l.t > seconds)) return
-    this.lessons.pop(); this.g.clock.woke = true; l.end(); const it = this.items.get('$hint') as any; if (it?.lesson === l) { it.lesson = null; if (over && (done || l.acts.length)) { it.el.classList.add('done'); this.ui.sound('ui_ok') } this.later(over ? 0.55 : 0, () => { if (this.items.get('$hint') === it) this.teach() }) }
+    this.lessons.pop(); l.end(); const it = this.items.get('$hint') as any; if (it?.lesson === l) { it.lesson = null; if (over && (done || l.acts.length)) { it.el.classList.add('done'); this.ui.sound('ui_ok') } this.later(over ? 0.55 : 0, () => { if (this.items.get('$hint') === it) this.teach() }) }
   }
   /** A short message at the top that goes away by itself. */
   toast(text: string, o: HudToastOptions = {}): void {
@@ -328,11 +331,12 @@ export class Hud {
     const read = stop ? new Promise<void>((r) => { told = r }) : g.wait((this.busyTill = Math.max(g.time, this.busyTill) + seconds) - g.time)
     if (hold && !stop) for (const p of g.players) { const e: any = p.entity; if (!e || e.steers === false) continue; e.steers = false; e.move?.({ x: 0, z: 0 }); e.safe = Math.max(e.safe ?? 0, seconds); g.after(seconds, () => { e.steers = true }) }
     const show = () => {
-      const free = !hold && !(g as any).filming, big = free ? Math.min(seconds, text ? 1.15 : 0.95) : seconds, later = stop ? (s: number, fn: () => void) => void ui.later(s, fn) : (s: number, fn: () => void) => this.later(s, fn); if (stop) g.paused = true
-      this.banned = true; const el = div('ui-banner'), [, , w, h] = this.rect, W = w * this.ui.w, H = h * this.ui.h; const letters = (wide: number) => this.ui.shell.letters(title, Math.min(wide, 720 * this.u), Math.min(H * 0.2, 104 * this.u), { rows: 2, align: 'center', arc: 0 }).el; el.appendChild(letters(W * 0.78)); if (text) el.appendChild(div('', this.ui.rich(text, this.player ?? undefined), 'p')); this.el.appendChild(el)
+      const free = !hold && !(g as any).filming, big = free ? Math.min(seconds, text ? 1.15 : 0.95) : seconds, later = stop ? (s: number, fn: () => void) => void ui.later(s, fn) : (s: number, fn: () => void) => this.later(s, fn), go = stop ? ui.hold() : undefined
+      this.banned = true; const el = div('ui-banner'), [, , w, h] = this.rect, W = w * this.ui.w, H = h * this.ui.h; const letters = (wide: number) => this.ui.shell.letters(title, Math.min(wide, 720 * this.u), Math.min(H * 0.2, 104 * this.u), { rows: 2, align: 'center', arc: 0 }, !free).el; el.appendChild(letters(W * 0.78)); if (text) el.appendChild(div('', this.ui.rich(text, this.player ?? undefined), 'p')); this.el.appendChild(el)
+      // One that is soon a strip stands there at once: many themes take longer than that to write it.
       // Where so much stands on a small screen that it fits nowhere, it goes between the corners.
       if (!this.under()) { el.firstElementChild!.replaceWith(letters(Math.max(W * 0.32, parseFloat(this.el.style.getPropertyValue('--mid')) || 0))); this.under() }
-      const next = () => { this.banned = false; this.banners.shift()?.() }, leave = () => { el.classList.add('out'); later(0.24, () => { el.remove(); if (stop) { if (!ui.shell.halted) g.paused = false; ui.boxes.answer(told) } next() }) }
+      const next = () => { this.banned = false; this.banners.shift()?.() }, leave = () => { el.classList.add('out'); this.under(); later(0.24, () => { el.remove(); if (go) { go(); ui.boxes.answer(told) } next() }) }
       later(big, () => { if (seconds - big < 0.3 || (g as any).filming) leave(); else { this.strip(el, title, text, Math.max(1.4, seconds - big)); next() } })
     }
     if (this.banned) this.banners.push(show); else show(); return read
@@ -348,10 +352,14 @@ export class Hud {
     const words = el.querySelector(':scope>span:last-child'); if (!words) return; el.style.width = ''; const s = document.createRange(); s.selectNodeContents(words); const r = words.getBoundingClientRect(); let l = Infinity, e = -Infinity; for (const q of s.getClientRects()) { l = Math.min(l, q.left); e = Math.max(e, q.right) }
     const spare = r.width - (e - l); if (spare > 6 && l < e) el.style.width = `${Math.ceil(el.offsetWidth - spare + 1)}px`
   }
+  /** Messages and lettering of the other displays that lie over the same picture. */
+  private others(): Box[] {
+    const { ui, rect } = this, out: Box[] = []; for (const h of ui.huds) if (h !== this) { const x = (h.rect[0] - rect[0]) * ui.w, y = (h.rect[1] - rect[1]) * ui.h; for (const b of [h.said, h.big]) if (b.b > 0) out.push({ l: b.l + x, t: b.t + y, r: b.r + x, b: b.b + y }) } return out
+  }
   /** The highest free place for something this wide in the middle, from a height on down. */
   private room(from: number, w: number, h: number, more?: Box, mid = this.W / 2) {
-    const gap = 8 * this.u, l = mid - w / 2 - gap, r = mid + w / 2 + gap; let y = from
-    for (let i = 0; i < 12; i++) { let hit: Box | undefined; for (const s of more ? [...this.solid, more] : this.solid) if (s.l < r && s.r > l && s.t < y + h + gap && s.b > y - gap) { hit = s; break } if (!hit) return y; y = hit.b + gap + 1 }
+    const all = [...this.solid, ...this.others()]; if (more) all.push(more); const gap = 8 * this.u, l = mid - w / 2 - gap, r = mid + w / 2 + gap; let y = from
+    for (let i = 0; i < 12; i++) { let hit: Box | undefined; for (const s of all) if (s.l < r && s.r > l && s.t < y + h + gap && s.b > y - gap) { hit = s; break } if (!hit) return y; y = hit.b + gap + 1 }
     return -1
   }
   /** Messages stand under what is at the top, big lettering below the messages and off the hero. */
@@ -362,10 +370,11 @@ export class Hud {
       const wide = () => { let w = 0; for (const c of toasts.children) w = Math.max(w, (c as HTMLElement).offsetWidth); return w }, S = toasts.style; S.left = S.right = ''; let w = wide(), h = toasts.offsetHeight, mid = this.W / 2, y = this.room(base, w, h)
       // Where the middle is taken, beside it: from the display on one side to the display on the other.
       if (y < 0 || y > H * 0.4) { let a = 0, b = this.W; for (const s of this.solid) if (s.t < base + 70 * u) { if (s.l + s.r < this.W * 1.1) a = Math.max(a, s.r); else b = Math.min(b, s.l) } a += 10 * u; b -= 10 * u; if (b - a > 180 * u) { S.left = `${a.toFixed(0)}px`; S.right = `${(this.W - b).toFixed(0)}px`; w = wide(); h = toasts.offsetHeight; const z = this.room(base, w, Math.min(h, 80 * u), undefined, (a + b) / 2); if (z >= 0 && (y < 0 || z < y)) { y = z; mid = (a + b) / 2 } else S.left = S.right = '' } }
-      low = y < 0 || y > H * 0.62 ? base : y; S.top = `${low.toFixed(0)}px`; this.said.l = mid - w / 2; this.said.r = mid + w / 2; this.said.t = low; this.said.b = low + h; low += h + 12 * u } else this.said.b = -1e4
-    const b = this.el.querySelector<HTMLElement>(':scope>.ui-banner:not(.out)'); if (!b) return true
+      // Where nothing is free at all, at least not on what stands in the middle.
+      low = y; if (y < 0 || y > H * 0.62) { low = base; for (const s of this.solid) if (s.l < mid + 20 * u && s.r > mid - 20 * u && s.t < low + 20 * u && s.b < H * 0.5) low = Math.max(low, s.b + 8 * u) } S.top = `${low.toFixed(0)}px`; this.said.l = mid - w / 2; this.said.r = mid + w / 2; this.said.t = low; this.said.b = low + h; low += h + 12 * u } else this.said.b = -1e4
+    this.big.b = -1e4; const b = this.el.querySelector<HTMLElement>(':scope>.ui-banner:not(.out)'); if (!b) return true
     let w = 0; for (const c of b.children) w = Math.max(w, (c as HTMLElement).offsetWidth); const h = b.offsetHeight, from = Math.max(low, H * (this.ui.short ? 0.16 : 0.24)), hero = this.heroBox(), clear = (y: number) => y >= 0 && y + h < H * 0.86
-    const y = [this.room(from, w, h, hero), this.room(low, w, h, hero), this.room(low, w, h)].filter(clear).sort((a, c) => Math.abs(a - from) - Math.abs(c - from))[0]; b.style.top = `${(y ?? from).toFixed(0)}px`; return y !== undefined
+    const y = [this.room(from, w, h, hero), this.room(low, w, h, hero), this.room(low, w, h)].filter(clear).sort((a, c) => Math.abs(a - from) - Math.abs(c - from))[0]; b.style.top = `${(y ?? from).toFixed(0)}px`; this.big.t = y ?? from; this.big.b = this.big.t + h; this.big.l = (this.W - w) / 2; this.big.r = (this.W + w) / 2; return y !== undefined
   }
   /** Where the hero is on the screen. */
   private heroBox(): Box | undefined {
@@ -489,9 +498,10 @@ export class Hud {
   // ---- every frame ----
   /** @internal */ frame(dt: number) {
     this.now += dt; if ((this.check -= dt) < 0) { this.check = 0.2; for (const i of this.items.values()) if (i.odd !== undefined && this.oddly(i) !== i.odd) { this.dirty = true; break } }
+    // First what they say, then where they stand.
+    for (const i of this.items.values()) if (!i.hidden) i.update?.(dt)
     if (this.dirty) { this.dirty = false; this.layout() } else if ((this.wait -= dt) < 0) { this.wait = 0.5; if (this.ui.touch) this.dirty = true }
     const run = this.g.paused ? 0 : dt; for (const t of [...this.timed]) if ((t.t -= run) <= 0) { this.timed.splice(this.timed.indexOf(t), 1); t.fn() }
-    for (const i of this.items.values()) if (!i.hidden) i.update?.(dt)
     if (this.marks.length || this.lives.size || this.pops.some((p) => p.live)) this.follow(dt)
   }
   private oddly(i: Item) { const b = this.drawn(i.el); return b ? `${b.l | 0},${b.t | 0},${b.r | 0},${b.b | 0}` : '' }
@@ -506,7 +516,7 @@ export class Hud {
     cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.pv.multiplyMatrices(cam.projectionMatrix, _m.copy(cam.matrixWorld).invert()); return cam
   }
   private follow(dt: number) {
-    const { g } = this, cam = this.aimView(), u = this.u; const eye = cam.position, zoom = this.H / (2 * Math.tan(cam.fov * Math.PI / 360))
+    const { g } = this, cam = this.aimView(), u = this.u; const eye = cam.position, zoom = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)), sign = this.big.b > 0 || !this.player ? this : this.ui.huds[0], big = sign.big, bx = (sign.rect[0] - this.rect[0]) * this.ui.w, by = (sign.rect[1] - this.rect[1]) * this.ui.h
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i], e = m.to instanceof Entity ? m.to : null; if (!m.alive || (e && !e.alive)) { m.el.remove(); this.marks.splice(i, 1); continue }
       const q = e ? e._ob.position : m.to as Vector3, p = this.project(q.x, q.y + m.h, q.z), pad = 46 * u, me = (this.player ?? g.player)?.entity, d = me ? Math.hypot(q.x - me._ob.position.x, q.z - me._ob.position.z) : Math.hypot(q.x - eye.x, q.z - eye.z); let { x, y } = p, out = p.w < 0 || x < pad || x > this.W - pad || y < pad || y > this.H - pad
@@ -517,8 +527,9 @@ export class Hud {
       const tx = x, ty = y, behind = p.w < 0; if (out) { let dx = x - this.W / 2, dy = y - this.H / 2; if (behind) { dy = Math.abs(dy) + this.H * 0.2; dx = dx || 1 } const k = Math.min((this.W / 2 - pad) / Math.max(1, Math.abs(dx)), (this.H / 2 - pad) / Math.max(1, Math.abs(dy))); x = this.W / 2 + dx * k; y = this.H / 2 + dy * k }
       // Beside the display and other signs at the edge, never on them.
       const R = 24 * u; let moved = false
-      for (let n = 0; n < 2; n++) for (let z = -1; z < this.solid.length; z++) { const s = z < 0 ? this.said : this.solid[z]; if (x > s.l - R && x < s.r + R && y > s.t - R && y < s.b + R) { const a = x - s.l + R, b = s.r + R - x, c = y - s.t + R, e = s.b + R - y, can = [s.l - R > R, s.r + R < this.W - R, s.t - R > R, s.b + R < this.H - R], least = Math.min(can[0] ? a : 1e9, can[1] ? b : 1e9, can[2] ? c : 1e9, can[3] ? e : 1e9); if (least === a) x -= a; else if (least === b) x += b; else if (least === c) y -= c; else if (least === e) y += e; moved = true } }
+      for (let n = 0; n < 2; n++) for (let z = -1; z < this.solid.length; z++) { const s = z < 0 ? this.said : this.solid[z]; if (x > s.l - R && x < s.r + R && y > s.t - R && y < s.b + R) { const a = x - s.l + R, b = s.r + R - x, c = y - s.t + R, e = s.b + R - y, least = Math.min(s.l - R > R ? a : 1e9, s.r + R < this.W - R ? b : 1e9, s.t - R > R ? c : 1e9, s.b + R < this.H - R ? e : 1e9); if (least === a) x -= a; else if (least === b) x += b; else if (least === c) y -= c; else if (least === e) y += e; moved = true } }
       if (out || moved) for (let j = this.marks.length - 1; j > i; j--) { const n = this.marks[j]; if (!n.shown || !n.edge || Math.abs(n.x - x) > 42 * u || Math.abs(n.y - y) > 42 * u) continue; if (x < R * 2.4 || x > this.W - R * 2.4) y = n.y + (y > n.y || n.y < this.H * 0.2 ? 43 : -43) * u; else x = n.x + (x > n.x ? 43 : -43) * u }
+      const lost = big.b > 0 && x > big.l + bx - R && x < big.r + bx + R && y > big.t + by - R && y < big.b + by + R; if (lost !== !!m.lost) m.el.classList.toggle('lost', m.lost = lost)
       m.x = x; m.y = y; if (moved && !out && (tx - x) ** 2 + (ty - y) ** 2 > 900 * u * u) out = true
       if (out) { const a = behind ? Math.atan2(y - this.H / 2, x - this.W / 2) : Math.atan2(ty - y, tx - x); if (Math.abs(a - m.turn) > 0.02) m.ptr.style.transform = `rotate(${(m.turn = a).toFixed(2)}rad)` }
       if (out !== m.edge) m.el.classList.toggle('edge', m.edge = out)
