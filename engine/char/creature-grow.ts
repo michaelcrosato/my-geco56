@@ -139,13 +139,15 @@ export function grow(s: Look): Plant {
     else if (s.nose === 'red') m.piece((l) => [orb(hard(SLOT.accent, GLOSS), head, add(p, [0, 0, 0.012]), [0.036 * k, 0.036 * k, 0.036 * k], undefined, seg(l, 16))])
     else m.piece((l) => [snub(hard(SLOT.dark, GLOSS), head, add(p, n, -0.004), n, 0.04 * k, 0.029 * k, 0.026 * k, seg(l, 18))])
   }
+  const nose = noseAt[1] > -5 && s.nose !== 'none' ? face(0, noseAt[1]) : null
   if (mouthAt[1] > -5 && s.mouth !== 'none') rig.face.mouth = [mouthAt[1], C[2], mouthW * (s.mouth === 'jagged' ? 2 : s.mouth === 'o' ? 0.5 : s.mouth === 'cat' ? 0.92 : 1) * (noHead ? 1.35 : 1), { smile: 1, cat: 2, jagged: 3, o: 4 }[s.mouth] ?? 1]
 
   // ---- eyes ----
   const er = 0.05 * fs * S('eyes') * (noHead ? 1.12 : 1), ey = C[1] + hh * s.eyeUp, gap = hw * s.eyeGap, tall = s.eyes === 'bead' || s.eyes === 'kirby' ? 1.2 : s.eyes === 'led' ? 1.05 : 1.06; rig.eye = ey
-  const at: [number, number, number, number][] = [] // x, y, size, side
+  const at: [number, number, number, number][] = [], bald: [V3, number][] = [] // x, y, size, side
   if (s.eyeCount === 1) at.push([0, ey + hh * 0.05, 2.1, 0]); else if (s.eyeCount === 2) at.push([gap, ey, 1, 0], [-gap, ey, 1, 1]); else if (s.eyeCount === 3) at.push([gap, ey, 0.95, 0], [-gap, ey, 0.95, 1], [0, ey + er * 2.1, 1.05, 0]); else { const n = Math.min(8, s.eyeCount); for (let i = 0; i < n; i++) { const k = i >> 1, sgn = i & 1 ? -1 : 1; at.push([sgn * gap * [0.62, 1.32, 0.42, 1.0][k], ey + hh * [0, 0.12, 0.36, 0.5][k], [1.1, 0.72, 0.66, 0.5][k], i & 1]) } }
   let visor = 0
+  if (nose) bald.push([nose, 0.03 * fs]); if (rig.face.mouth[3]) bald.push([face(0, rig.face.mouth[0]), rig.face.mouth[2] * 0.75]); if (rig.jaw >= 0) bald.push([m.at[rig.jaw], 0.05 * fs])
   if (s.extra.includes('visor')) { const z = visor = face(0, ey)[2] - 0.004; m.box(head, [0, ey - 0.012, z + 0.02], [hw * 0.8, hh * 0.62, 0.034], { round: 0.02, k: 0.008, carve: true }); m.piece((l) => [slab(hard(SLOT.pupil, SCREEN), head, [0, ey - 0.012, z - 0.013], [hw * 0.79, hh * 0.61, 0.014], undefined, 0.012, l ? 1 : 3)]) }
   if (s.eyes === 'stalk') { for (const e of at) if (e[0] > 0) { const p = march(front, [e[0], 3, C[2] + hd * 0.35], [0, -1, 0], 4) ?? [e[0], C[1] + hh, C[2]]; e[1] = p[1] + 0.13; at[1][1] = e[1]; rig.top = e[1] + er * 1.2; m.both(() => { m.limb(head, add(p, [0, -0.03, 0]), [e[0] * 1.06, e[1] - 0.02, p[2]], [0.03, 0.026], { k: 0.03 }); m.ball(head, [e[0] * 1.06, e[1], p[2]], [er * 1.22, er * 1.22, er * 1.22], { k: 0.02 }) }) } }
   else if (s.bulge > 0.35 && s.eyeCount === 2) { const z = s.eyeUp > 0.5 ? C[2] + hd * 0.3 : face(gap, ey)[2] - er * 0.7; m.both(() => m.ball(head, [gap, ey + er * 0.06, z], [er * 1.34, er * 1.38, er * 1.3], { k: 0.05 })) }
@@ -154,7 +156,7 @@ export function grow(s: Look): Plant {
     const ex = stalk ? x * 1.06 : x, p: V3 = visor ? [ex, y, visor] : face(ex, y), n0: V3 = visor ? [0, 0, 1] : slope(front, p), n = norm(add(n0, [0, 0, 1], stalk ? 0.3 : 0.55)), rx = er * k / Math.sqrt(tall), ry = er * k * Math.sqrt(tall), rz = er * k * (s.eyes === 'led' ? 0.02 : 0.36 + 0.64 * s.bulge), X = norm(cross([0, 1, 0], n)), Y = cross(n, X), roll = -Math.sign(x) * s.eyeTilt, c = Math.cos(roll), q = Math.sin(roll), X1: V3 = [X[0] * c + Y[0] * q, X[1] * c + Y[1] * q, X[2] * c + Y[2] * q], Y1 = cross(n, X1)
     const rim = (a: number, d: number): V3 => add(add(add(p, X1, rx * Math.cos(a)), Y1, ry * Math.sin(a)), n, d); let sink = s.eyes === 'led' ? -0.012 : 0.002 // deep enough that no edge shows
     if (s.eyes !== 'led') { const all = Array.from({ length: front.n }, (_, i) => i); for (let t = 0; t < 14; t++) { let out = -1; for (let a = 0; a < 12; a++) { const r = rim(a / 12 * 6.283, rz * 0.15 - sink); out = Math.max(out, front.at(r[0], r[1], r[2], all)) } if (out < -0.0015) break; sink += Math.max(0.002, out * 0.8) } sink = Math.min(sink, rz * 0.62 + 0.004) }
-    m.piece((l) => [dome([EYE, 0, sd], head, add(p, n, -sink), X1, Y1, n, rx, ry, rz, seg(l, 24), l > 1 ? 2 : l ? 3 : 6)])
+    if (x >= 0) bald.push([p, Math.max(rx, ry) * 1.02]); m.piece((l) => [dome([EYE, 0, sd], head, add(p, n, -sink), X1, Y1, n, rx, ry, rz, seg(l, 24), l > 1 ? 2 : l ? 3 : 6)])
   }
   if (s.extra.includes('brows')) { const [bL, bR] = m.pair('brow', head, [gap, ey + er * 1.75, face(gap, ey + er * 1.7)[2]]); rig.brows = [bL, bR]; const a = face(gap - er * 0.85, ey + er * 1.5), b = face(gap, ey + er * 1.86), c = face(gap + er * 0.95, ey + er * 1.62), o: V3 = [0, 0, 0.006]; m.twin((l) => l > 1 ? [] : [tube(hard(SLOT.dark), bL, [add(a, o), add(b, o), add(c, o)], [er * 0.13, er * 0.2, er * 0.09], seg(l, 7), { flat: 0.6 })]) }
   if (s.extra.includes('lashes')) m.twin((l) => l ? [] : [0, 1, 2].map((i) => { const a = 0.35 + i * 0.42, p = face(gap + er * 0.92 * Math.cos(a), ey + er * 1.08 * Math.sin(a)); return tube(hard(SLOT.dark), head, [add(p, [0, 0, 0.006]), add(p, [er * 0.42 * Math.cos(a), er * 0.34 * Math.sin(a) + 0.006, 0.014]), add(p, [er * 0.62 * Math.cos(a), er * 0.72 * Math.sin(a), 0.01])], [er * 0.09, er * 0.07, er * 0.02], 5) }))
@@ -169,7 +171,7 @@ export function grow(s: Look): Plant {
   crown(m, rig, s, { by, bh, bw, bd, hips, chest, four, bug, fish, noHead, robot, S, C, hw, hh, hd, head, fs, gap, ey, er, low, top, face, front })
   const pattern = patterns(m, s, { by, bh, bw, bd, C, hw, hh, hd, gap, ey, er, top, four, noHead, face })
   const lidAt = face(gap + er * 0.2, ey - er * 0.6), over = (l: number) => { const f = new Field(m.paint[l]); return f.n > 0 && f.at(lidAt[0], lidAt[1], lidAt[2], Array.from({ length: f.n }, (_, i) => i)) < 0 }; rig.face.under = over(SECOND) ? 'second' : over(BELLY) ? 'belly' : 'main'
-  return { rig, shape: { blobs: m.blobs, paint: m.paint, pattern, inlay: s.extra.includes('cap'), pieces: (l) => m.parts.flatMap((f) => f(l)), mirror: m.mirror } }
+  return { rig, shape: { blobs: m.blobs, paint: m.paint, pattern, inlay: s.extra.includes('cap'), bald, pieces: (l) => m.parts.flatMap((f) => f(l)), mirror: m.mirror } }
 }
 
 /** A smooth closed line through a few points. */
@@ -293,11 +295,11 @@ function crown(m: Maker, rig: Rig, s: Look, c: Top) {
     } else if (s.ears === 'cat' || s.ears === 'fox' || s.ears === 'horse' || s.ears === 'pig') {
       const f = s.ears === 'fox', ho = s.ears === 'horse', pig = s.ears === 'pig', a = ho ? 0.5 : pig ? 0.72 : 0.66, len = (f ? 0.17 : ho ? 0.13 : pig ? 0.125 : 0.125) * e, r0 = (f ? 0.082 : ho ? 0.045 : pig ? 0.07 : 0.08) * e, p = spot(a, -0.05, -0.03), d = norm([Math.sin(a) * 0.72, 0.9, pig ? 0.35 : 0.02]), tip = add(p, d, len + 0.03), b = one(p)
       if (pig) { const mid = add(p, d, len * 0.62), end = add(mid, norm([0.35, -0.1, 1]), len * 0.62); m.limb(b[0], p, mid, [r0 * 1.05, r0 * 0.9], { flat: 0.5, k: 0.03 }); m.limb(b[0], mid, end, [r0 * 0.9, 0.018], { flat: 0.5, k: 0.05 }); m.tone(ACCENT, 'limb', add(p, [0, 0.02, 0.035]), [r0 * 0.5, r0 * 0.5], { to: add(mid, [0, 0, 0.03]) }) }
-      else { m.limb(b[0], p, tip, [r0, 0.02], { flat: 0.5, k: 0.025 }); const o: V3 = [0, 0.01, r0 * 0.5]; m.limb(b[0], add(p, o), add(tip, [0, -0.035, r0 * 0.28]), [r0 * 0.56, 0.006], { flat: 0.55, k: 0.014, carve: true, fine: true }); m.tone(ACCENT, 'limb', add(p, o), [r0 * 0.6, 0.008], { to: add(tip, [0, -0.034, r0 * 0.3]), flat: 0.8 }); if (f) m.tone(SECOND, 'ball', add(tip, [0, 0.01, 0]), [0.1 * e, 0.082 * e, 0.1]) }
+      else { m.limb(b[0], p, tip, [r0, 0.012], { flat: 0.5, k: 0.025 }); m.limb(b[0], p, add(p, add(tip, p, -1), 0.72), [r0 * 0.94, r0 * 0.44], { flat: 0.5, k: 0.02 }); const o: V3 = [0, 0.01, r0 * 0.5]; m.limb(b[0], add(p, o), add(tip, [0, -0.035, r0 * 0.28]), [r0 * 0.56, 0.006], { flat: 0.55, k: 0.014, carve: true, fine: true }); m.tone(ACCENT, 'limb', add(p, o), [r0 * 0.6, 0.008], { to: add(tip, [0, -0.034, r0 * 0.3]), flat: 0.8 }); if (f) m.tone(SECOND, 'ball', add(tip, [0, 0.01, 0]), [0.1 * e, 0.082 * e, 0.1]) }
       const t = pig ? add(p, d, len) : tip; rig.chains.push({ bones: [b[0]], side: 1, tip: t, soft: 0.3, heavy: 0, what: 'ear' }, { bones: [b[1]], side: -1, tip: flip(t), soft: 0.3, heavy: 0, what: 'ear' })
     } else if (s.ears === 'long') {
-      const a = 0.3, p = spot(a, -0.05, -0.02), d = norm([0.2, 1, -0.06]), mid = add(p, d, 0.15 * e), end = add(mid, norm([0.26, 1, -0.02]), 0.14 * e), b = one(p), t = m.pair('eartip', b[0], mid), r = 0.056 * e
-      m.limb(b[0], p, mid, [r * 0.82, r * 1.08], { flat: 0.52, k: 0.03 }); m.limb(t[0], mid, end, [r * 1.08, r * 0.62], { flat: 0.52, k: 0.05 }); m.limb(b[0], add(p, [0, 0.05, r * 0.62]), add(end, [0, -0.02, r * 0.6]), [r * 0.46, r * 0.3], { carve: true, fine: true, flat: 0.6, k: 0.02, bone2: t[0], from: p, till: end }); m.tone(ACCENT, 'limb', add(p, [0, 0.045, r * 0.55]), [r * 0.62, r * 0.42], { to: add(end, [0, -0.012, r * 0.55]), flat: 0.7 })
+      const a = 0.38, p = spot(a, -0.05, -0.02), d = norm([0.24, 1, -0.06]), mid = add(p, d, 0.15 * e), end = add(mid, norm([0.2, 1, -0.02]), 0.145 * e), b = one(p), t = m.pair('eartip', b[0], mid), r = 0.056 * e
+      m.limb(b[0], p, mid, [r * 0.8, r * 1.06], { flat: 0.64, k: 0.022 }); m.limb(t[0], mid, end, [r * 1.06, r * 0.66], { flat: 0.64, k: 0.05 }); m.limb(b[0], add(p, [0, 0.05, r * 0.74]), add(end, [0, -0.02, r * 0.72]), [r * 0.46, r * 0.3], { carve: true, fine: true, flat: 0.6, k: 0.02, bone2: t[0], from: p, till: end }); m.tone(ACCENT, 'limb', add(p, [0, 0.045, r * 0.68]), [r * 0.62, r * 0.42], { to: add(end, [0, -0.012, r * 0.68]), flat: 0.7 })
       rig.chains.push({ bones: [b[0], t[0]], side: 1, tip: end, soft: 0.75, heavy: 0.12, what: 'ear' }, { bones: [b[1], t[1]], side: -1, tip: flip(end), soft: 0.75, heavy: 0.12, what: 'ear' })
     } else if (s.ears === 'floppy') {
       const p = spot(0.86, -0.08, -0.02), mid = add(p, [0.068 * e, 0.012 * e, 0]), end = add(mid, [0.135 * e, -0.045 * e, 0.01]), b = one(p), t = m.pair('eartip', b[0], mid), hang = [-0.42, -0.78]

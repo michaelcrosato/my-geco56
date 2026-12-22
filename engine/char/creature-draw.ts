@@ -4,9 +4,11 @@ import { BatchedMesh, BufferGeometry, Color, DataTexture, FloatType, Material, M
 import type { Game } from '../game'
 
 /** Texels before the bones, most bones, texels per row. */
-export const PARAMS = 24, MAX_BONES = 48, WIDTH = PARAMS + MAX_BONES * 3
+export const PARAMS = 25, MAX_BONES = 48, WIDTH = PARAMS + MAX_BONES * 3
 /** Where things are in a row. Colours 0 to 11 double as the palette for hard pieces. */
-export const SLOT = { main: 0, second: 1, belly: 2, accent: 3, dark: 4, horn: 5, iris: 6, white: 7, pupil: 8, hat: 9, hat2: 10, glow: 11, tint: 12, look: 13, lids: 14, mouth: 15, jaw: 16, cheek: 17, cheekColor: 18, skin: 19, lid: 20, size: 21, inner: 22, lash: 23 } as const
+export const SLOT = { main: 0, second: 1, belly: 2, accent: 3, dark: 4, horn: 5, iris: 6, white: 7, pupil: 8, hat: 9, hat2: 10, glow: 11, tint: 12, look: 13, lids: 14, mouth: 15, jaw: 16, cheek: 17, cheekColor: 18, skin: 19, lid: 20, size: 21, inner: 22, lash: 23, extra: 24 } as const
+/** Creatures that may have real fur at one time, and its layers. */
+const FURRY = 6, SHELLS = 12
 /** Kinds of vertices: soft skin, an eye, a hard piece. */
 export const SKIN = 0, EYE = 1, HARD = 2
 /** Flavours of hard pieces. */
@@ -19,18 +21,28 @@ uniform highp sampler2D tHerd;
 flat varying int vRow; flat varying vec3 vPart; varying vec4 vPaint; varying vec3 vRest; varying vec3 vUvAo; varying vec3 vLook;
 #endif
 vec3 herdPos, herdNor;
+#ifdef HERD_FUR
+uniform int uRows[ ${FURRY} ]; varying float vShell; float herdShell;
+#endif
 void herdSkin( int row, mat4 im ) {
   vec4 a = vec4( 0.0 ), b = vec4( 0.0 ), c = vec4( 0.0 );
   for ( int i = 0; i < 4; i ++ ) { float w = aWeight[ i ]; if ( w <= 0.0 ) continue; int x = ${PARAMS} + int( aBone[ i ] ) * 3; a += texelFetch( tHerd, ivec2( x, row ), 0 ) * w; b += texelFetch( tHerd, ivec2( x + 1, row ), 0 ) * w; c += texelFetch( tHerd, ivec2( x + 2, row ), 0 ) * w; }
   vec4 p = vec4( position, 1.0 ); herdPos = vec3( dot( a, p ), dot( b, p ), dot( c, p ) );
 #ifndef HERD_DEPTH
   herdNor = normalize( vec3( dot( cross( b.xyz, c.xyz ), normal ), dot( cross( c.xyz, a.xyz ), normal ), dot( cross( a.xyz, b.xyz ), normal ) ) );
+#ifdef HERD_FUR
+  // Shells: the same skin again and again, a little further out each time; bare round the eyes, nose and mouth.
+  float len = aPart.x > 0.5 ? 0.0 : texelFetch( tHerd, ivec2( ${SLOT.extra}, row ), 0 ).x * ( 1.0 - aUv.x * 2.0 ); vShell = len > 0.0 ? herdShell : -1.0; herdPos += herdNor * len * herdShell - vec3( 0.0, 0.3 * len * herdShell * herdShell, 0.0 ); if ( len <= 0.0 ) herdPos = vec3( 0.0 );
+#endif
   vRow = row; vPart = aPart.xyz; vPaint = aPaint; vRest = position; vUvAo = vec3( aUv * 2.0, aPart.w / 255.0 );
   vec3 cam = cameraPosition - im[ 3 ].xyz, eye = vec3( dot( im[ 0 ].xyz, cam ) / dot( im[ 0 ].xyz, im[ 0 ].xyz ), dot( im[ 1 ].xyz, cam ) / dot( im[ 1 ].xyz, im[ 1 ].xyz ), dot( im[ 2 ].xyz, cam ) / dot( im[ 2 ].xyz, im[ 2 ].xyz ) ) - herdPos; vLook = vec3( dot( vec3( a.x, b.x, c.x ), eye ), dot( vec3( a.y, b.y, c.y ), eye ), dot( vec3( a.z, b.z, c.z ), eye ) );
 #endif
 }
 `
 const FRAG_PARS = /* glsl */`
+#ifdef HERD_FUR
+varying float vShell;
+#endif
 flat varying int vRow; flat varying vec3 vPart; varying vec4 vPaint; varying vec3 vRest; varying vec3 vUvAo; varying vec3 vLook;
 uniform highp sampler2D tHerd;
 vec4 row( int i ) { return texelFetch( tHerd, ivec2( i, vRow ), 0 ); }
@@ -126,6 +138,10 @@ const MAP = /* glsl */`
   hAo = vUvAo.z; hMetal = 0.0; hSheen = 0.0; hInner = 0.0; hGlow = vec3( 0.0 ); hSpec = 1.0;
   if ( vPart.x < 0.5 ) diffuseColor.rgb = paintSkin(); else if ( vPart.x < 1.5 ) diffuseColor.rgb = paintEye( vUvAo.xy, vPart.z ); else diffuseColor.rgb = paintHard( int( vPart.y ), vPart.z );
   totalEmissiveRadiance += hGlow;
+  #ifdef HERD_FUR
+    if ( vShell < 0.0 || vPaint.z > 0.0 ) discard; float strand = noise3( vRest * 105.0 ) * 0.62 + noise3( vRest * 231.0 ) * 0.38, bar = mix( 0.33, 0.78, vShell ), sharp = fwidth( strand ) * 0.8 + 0.02;
+    diffuseColor.a = smoothstep( bar - sharp, bar + sharp, strand ); if ( diffuseColor.a < 0.05 ) discard; diffuseColor.rgb *= mix( 0.8, 1.14, vShell ); hAo *= mix( 0.75, 1.0, vShell );
+  #endif
 `
 // Light that belongs to the body: a soft edge for velvet and fur, sun shining through ears and jelly, a glowing heart.
 const LIGHT = /* glsl */`
@@ -155,12 +171,12 @@ const LIGHT = /* glsl */`
 const base = () => (Material.prototype as any).onBeforeCompile
 
 /** The one material of all creatures. */
-function skinMaterial(tex: { value: DataTexture }) {
-  const m = new MeshStandardMaterial({ roughness: 0.7 }); m.name = 'creature'; m.defines = { ...m.defines, GECO_NO_COVER: '' }
+function skinMaterial(tex: { value: DataTexture }, rows?: { value: Int32Array }) {
+  const m = new MeshStandardMaterial({ roughness: 0.7, alphaToCoverage: !!rows }), id = rows ? `int id = int( getIndirectIndex( gl_DrawID ) ); herdShell = float( id % ${SHELLS} + 1 ) / ${SHELLS}.0; herdSkin( uRows[ id / ${SHELLS} ], batchingMatrix );` : 'herdSkin( int( getIndirectIndex( gl_DrawID ) ), batchingMatrix );'; m.name = 'creature'; m.defines = { ...m.defines, GECO_NO_COVER: '', ...(rows ? { HERD_FUR: '' } : {}) }
   m.onBeforeCompile = function (s) {
-    base().call(this, s); s.uniforms.tHerd = tex
+    base().call(this, s); s.uniforms.tHerd = tex; if (rows) s.uniforms.uRows = rows
     s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\n' + VERT_PARS)
-      .replace('#include <beginnormal_vertex>', 'herdSkin( int( getIndirectIndex( gl_DrawID ) ), batchingMatrix );\nvec3 objectNormal = herdNor;')
+      .replace('#include <beginnormal_vertex>', id + '\nvec3 objectNormal = herdNor;')
       .replace('#include <begin_vertex>', 'vec3 transformed = herdPos;')
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FRAG_PARS)
       .replace('#include <map_fragment>', MAP)
@@ -168,7 +184,7 @@ function skinMaterial(tex: { value: DataTexture }) {
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix( diffuseColor.rgb * 0.35 + 0.1, vec3( 1.0 ), hAo ) * mix( 0.75, 1.0, hAo ); reflectedLight.directDiffuse *= mix( 0.72, 1.0, hAo ); reflectedLight.indirectSpecular *= hAo * hAo * hSpec; reflectedLight.directSpecular *= hAo;')
       .replace('#include <opaque_fragment>', LIGHT + '\n#include <opaque_fragment>')
   }
-  m.customProgramCacheKey = () => 'geco-creature'; return m
+  m.customProgramCacheKey = () => rows ? 'geco-creature-fur' : 'geco-creature'; return m
 }
 function depthMaterial(tex: { value: DataTexture }) {
   const m = new MeshDepthMaterial(); m.defines = { HERD_DEPTH: '' }
@@ -188,12 +204,25 @@ class Batch extends BatchedMesh {
     super.onBeforeShadow(r, o, cam, sun, geo, mat as any, undefined as any); info.forEach((x, i) => { x.geometryIndex = keep[i] })
   }
 }
+/** Shells over creatures that are near: another batch over the same geometry. */
+class Fur extends BatchedMesh {
+  readonly rows: { value: Int32Array }; used = 0; readonly most = FURRY
+  constructor(readonly skin: Batch, tex: { value: DataTexture }) {
+    const rows = { value: new Int32Array(FURRY) }; super(FURRY * SHELLS, 1, 1, skinMaterial(tex, rows)); this.rows = rows; this.name = 'fur'; this.frustumCulled = this.perObjectFrustumCulled = this.sortObjects = false; this.receiveShadow = true; this.userData.noCollide = true; this.matrixAutoUpdate = false
+    const me = this as any; me._instanceInfo = Array.from({ length: FURRY * SHELLS }, () => ({ visible: false, active: true, geometryIndex: 0 })); this.share()
+  }
+  /** Takes over the herd's geometry, which moves when it grows. */
+  share() { const me = this as any, h = this.skin as any; this.geometry = h.geometry; me._geometryInfo = h._geometryInfo; me._geometryCount = h._geometryCount; me._geometryInitialized = true }
+  begin() { this.used = 0 }
+  wrap(row: number, geometry: number, m: Matrix4) { if (this.used >= FURRY) return; const k = this.used++; this.rows.value[k] = row; for (let i = 0; i < SHELLS; i++) { const id = k * SHELLS + i, x = (this as any)._instanceInfo[id]; x.visible = true; x.geometryIndex = geometry; this.setMatrixAt(id, m) } }
+  end() { for (let i = this.used * SHELLS; i < FURRY * SHELLS; i++) (this as any)._instanceInfo[i].visible = false; (this as any)._visibilityChanged = true; this.visible = this.used > 0 }
+}
 export class Herd {
-  readonly mesh: Batch; data = new Float32Array(0)
+  readonly mesh: Batch; readonly fur: Fur; data = new Float32Array(0)
   private tex = { value: null as unknown as DataTexture }; private rows = 0; private grown = new Map<string, Grown>(); private verts = 24000; private inds = 140000
   constructor(readonly g: Game) {
     this.resize(32); this.mesh = new Batch(32, this.verts, this.inds, skinMaterial(this.tex)); this.mesh.name = 'creatures'; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.userData.noCollide = true
-    this.mesh.customDepthMaterial = depthMaterial(this.tex); this.mesh.matrixAutoUpdate = false
+    this.mesh.customDepthMaterial = depthMaterial(this.tex); this.mesh.matrixAutoUpdate = false; this.fur = new Fur(this.mesh, this.tex)
   }
   private resize(rows: number) {
     const d = new Float32Array(rows * WIDTH * 4); d.set(this.data.subarray(0, Math.min(d.length, this.data.length))); this.data = d; this.rows = rows; this.tex.value?.dispose()
@@ -206,7 +235,7 @@ export class Herd {
       const geos = make(), m = this.mesh, v = geos.reduce((s, g) => s + g.attributes.position.count, 0), n = geos.reduce((s, g) => s + g.index!.count, 0)
       if (m.unusedVertexCount < v || m.unusedIndexCount < n) { for (const [k, x] of [...this.grown]) if (!x.users) { for (const id of x.ids) m.deleteGeometry(id); this.grown.delete(k) } m.optimize() }
       if (m.unusedVertexCount < v || m.unusedIndexCount < n) { this.verts = Math.ceil((this.verts + v) * 1.6); this.inds = Math.ceil((this.inds + n) * 1.6); m.setGeometrySize(this.verts, this.inds) }
-      this.grown.set(key, f = { ids: geos.map((g) => m.addGeometry(g)), users: 0, tris: geos[0].index!.count / 3 })
+      this.grown.set(key, f = { ids: geos.map((g) => m.addGeometry(g)), users: 0, tris: geos[0].index!.count / 3 }); this.fur.share()
     }
     return f
   }

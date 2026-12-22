@@ -4,7 +4,7 @@ import { Color, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Spher
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
-import { angleTo, clamp, dampAngle, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
+import { angleTo, clamp, dampAngle, smooth, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { Player } from '../input/input'
@@ -119,13 +119,14 @@ export class Creature extends Entity {
     const old = this._pose; this._pose = new Pose(p.rig, m.look); if (old) { this._pose.face = old.face; this._pose.faceName = old.faceName; this._pose.plays.push(...old.plays) } const l = m.look; this._pose.waddle = ['web', 'bird'].includes(l.feet) || l.head === 'none' ? 1.9 : 1 + ((l.sizes.width ?? 1) - 1) * 1.5; this._pose.wag = l.snout === 'short' && l.tail === 'stub' ? 0.55 : l.tail === 'cat' || l.tail === 'thin' ? 0.12 : 0.2
     this.dress(); for (const n of this.sockets.keys()) this.sockets.get(n)!.userData.at = undefined
   }
-  private tall?: number; private rosy = 0
+  private tall?: number; private rosy = 0; /** @internal pixels it is tall, if it wants fur */ furry = 0; private coat = 0
+  /** @internal */ _fur(herd: Herd, share: number) { herd.put(this._row, SLOT.extra, this.coat * share, 0, 0, 0); herd.mesh.getMatrixAt(this._row, _m); herd.fur.wrap(this._row, this.grown.ids[this.furry > 330 ? 0 : 1], _m) }
   private dress() {
     const h = this.g.herd, r = this._row, c = this.made.colors, l = this.made.look, f = this.plant.rig.face, [rough, sheen, fuzz] = MATERIALS[l.material] ?? MATERIALS.soft, eye = l.eyes, style = eye === 'big' || eye === 'slit' ? 1 : eye === 'glow' ? 2 : eye === 'led' ? 3 : 0, marked = !['plain', 'socks', 'eyes'].includes(l.pattern), soft = l.material === 'fuzzy' ? 0.05 : 0
     h.color(r, SLOT.main, c.main, soft); h.color(r, SLOT.second, c.second, marked && !l.extra.includes('cap') ? SLOT.second : SLOT.main); h.color(r, SLOT.belly, c.belly, 0.8); h.color(r, SLOT.accent, c.accent, sheen); h.color(r, SLOT.dark, c.dark, rough); h.color(r, SLOT.horn, c.horn, l.material === 'metal' ? 0.35 : 0)
     h.color(r, SLOT.iris, c.iris, [0.8, 0.62, 0.8, 0.34][style]); h.color(r, SLOT.white, c.white, 0.34); h.color(r, SLOT.pupil, c.pupil, eye === 'slit' ? 0.34 : 1); h.color(r, SLOT.hat, c.hat, style); h.color(r, SLOT.hat2, c.hat2, 1); h.color(r, SLOT.glow, c.glow, 1.4); const skin = c[f.under], dim = skin.r * 0.3 + skin.g * 0.6 + skin.b * 0.1 < 0.06; h.color(r, SLOT.lid, _c.copy(skin).multiplyScalar(0.93), 1); h.color(r, SLOT.lash, dim ? _c.copy(skin).lerp(c.main, 0.8) : c.pupil)
     h.color(r, SLOT.inner, l.snout === 'jaws' ? _c.set('#c8323c') : c.accent, 0); h.put(r, SLOT.tint, 0, 0, 0, 0); h.put(r, SLOT.mouth, ...f.mouth); h.put(r, SLOT.jaw, 0, 1, { none: 0, flat: 1, fangs: 2, sharp: 3 }[l.teeth] ?? 0, 0); h.put(r, SLOT.cheek, ...f.cheek); const [rosy, much] = blush(c[f.under]); this.rosy = l.cheeks * 1.1 * much; h.color(r, SLOT.cheekColor, rosy, Math.min(0.9, this.rosy))
-    h.put(r, SLOT.skin, 0, l.material === 'slimy' ? 1 : l.material === 'glow' ? 0.45 : 0, 0, fuzz); h.put(r, SLOT.size, this.plant.rig.top, 0, 0, this.height)
+    h.put(r, SLOT.skin, 0, l.material === 'slimy' ? 1 : l.material === 'glow' ? 0.45 : 0, 0, fuzz); h.put(r, SLOT.size, this.plant.rig.top, 0, 0, this.height); this.coat = fuzz * 0.0185 * (l.sizes.fur ?? 1)
   }
 
   // ---- getting about ----
@@ -262,7 +263,7 @@ export class Creature extends Entity {
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
     const fl = this.flash > 0 ? 0.75 : 0; if (fl) herd.put(this._row, SLOT.tint, 1.4, 1.4, 1.4, fl); else herd.put(this._row, SLOT.tint, this.paint.r, this.paint.g, this.paint.b, this.paintBy); if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.data[(this._row * WIDTH + SLOT.cheekColor) * 4 + 3] = Math.min(0.9, this.rosy + P.paint.blush)
-    const k = this.g.render.quality.view, lv = px > 120 / k ? 0 : px > 42 / k ? 1 : 2; if (lv !== this.level && Math.abs(px - (lv < this.level ? 126 : 114) / k) > 0) { this.level = lv } herd.level(this._row, this.grown, this.level); this.put(herd, P, true)
+    const k = this.g.render.quality.view, lv = px > 120 / k ? 0 : px > 42 / k ? 1 : 2; if (lv !== this.level && Math.abs(px - (lv < this.level ? 126 : 114) / k) > 0) { this.level = lv } herd.level(this._row, this.grown, this.level); this.put(herd, P, true); this.furry = inView && this.made.look.material === 'fuzzy' ? px : 0
   }
   private put(herd: Herd, P: Pose, all: boolean) {
     const o = P.root, u = this.unit; if (all) P.send(herd.data, this._row); _r.compose(_p.set(o.x * u, o.y * u, o.z * u), _q.set(o.qx, o.qy, o.qz, o.qw), _s.set(o.sx * u, o.sy * u, o.sz * u)); herd.place(this._row, _m.multiply(_r), true)
@@ -296,7 +297,7 @@ declare module '../game' {
 export const creaturePlugin: Plugin = {
   name: 'creature', order: 6,
   install(g) { g.herd = new Herd(g); g.creature = (spec, o = {}) => { check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); if (spec && typeof spec === 'object') check(spec, 'CreatureLookOptions', 'g.creature'); else if (typeof spec !== 'string') fail('g.creature() needs a kind or a description first.', "Example: g.creature('panda', { pos: [0, 3] }).") ; return new Creature(g, spec, o) } },
-  sceneStart(g) { g.scene.add(g.herd.mesh) },
+  sceneStart(g) { g.scene.add(g.herd.mesh, g.herd.fur) },
   /** Creatures give way to each other. */
   postTick(g) {
     const l: Creature[] = []; for (const e of g.entities) if (e instanceof Creature && e.alive && e.walker && !e.walker.o.ball) l.push(e)
@@ -304,8 +305,10 @@ export const creaturePlugin: Plugin = {
   },
   frame(g, dt, alpha) {
     const rigs = g.render.rigs; frusta.length = rigs.length; rigs.forEach((r, i) => { r.three.updateMatrixWorld(); (frusta[i] ??= new Frustum()).setFromProjectionMatrix(_m.multiplyMatrices(r.three.projectionMatrix, r.three.matrixWorldInverse)) })
-    const turn = ++count; let any = false; for (const e of g.entities) if (e instanceof Creature) { e._show(g.paused ? 0 : dt, alpha, turn); any = true } g.herd.mesh.visible = any; if (any) g.herd.upload()
+    const turn = ++count; let any = false; for (const e of g.entities) if (e instanceof Creature) { e.furry = 0; e._show(g.paused ? 0 : dt, alpha, turn); any = true; if (e.furry > 105) coats.push(e) } g.herd.mesh.visible = any; if (any) g.herd.upload()
+    // Real fur for the nearest few, where the device can afford it.
+    const f = g.herd.fur, post = g.render.pipeline.post; f.begin(); if (g.render.quality.msaa >= 4 && !post.ink && !post.pixel) { coats.sort((a, b) => b.furry - a.furry); const from = Math.max(105, coats[f.most]?.furry ?? 0); for (const e of coats) if (e.furry > from) e._fur(g.herd, smooth(from, from * 1.4, e.furry)) } f.end(); coats.length = 0
   },
 }
-let count = 0
+let count = 0; const coats: Creature[] = []
 void warn; void NOTHING

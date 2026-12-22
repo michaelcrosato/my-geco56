@@ -28,6 +28,7 @@ export interface Shape {
   /** The pattern is let into the second colour instead of lying on the main one. */ inlay?: boolean
   /** Extra colour distances (stripes, spots, patches): positive inside. Called per vertex for the pattern layer. */ pattern?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number
   pieces: (level: number) => Piece[]
+  /** Places without fur: centre and radius. */ bald?: [V3, number][]
   /** Index of the bone on the other side, per bone. */ mirror: number[]
 }
 
@@ -43,7 +44,7 @@ export class Field {
       const r = b.r.map((x) => Math.max(x, thin))
       if (b.form === 'limb') {
         const t = b.to!, x = t[0] - b.at[0], y = t[1] - b.at[1], z = t[2] - b.at[2], l = Math.hypot(x, y, z) || 1e-6
-        m = frameAlong([x / l, y / l, z / l], b.rot?.[1] ?? 0); d[o + 13] = r[0]; d[o + 14] = r[1] ?? r[0]; d[o + 15] = l; d[o + 18] = b.carve ? b.flat ?? 1 : Math.min(1, Math.max(b.flat ?? 1, thin / Math.max(r[0], r[1] ?? r[0])))
+        m = frameAlong([x / l, y / l, z / l], b.rot?.[1] ?? 0); d[o + 13] = r[0]; d[o + 14] = r[1] ?? r[0]; d[o + 15] = l; d[o + 18] = b.flat ?? 1; d[o + 27] = b.carve ? 0 : thin * 0.9
         this.reach[i] = l + Math.max(r[0], r[1] ?? r[0])
       } else {
         m = eulerRows(b.rot); if (b.form === 'ring') { d[o + 13] = b.r[0]; d[o + 14] = r[1]; this.reach[i] = b.r[0] + r[1] }
@@ -67,8 +68,8 @@ export class Field {
       v = k1 < 1e-9 ? d[o + 17] : k0 * (k0 - 1) / k1; if (v < d[o + 17]) v = d[o + 17]
       if (d[o + 20] > 0) { const h = Math.sqrt(u * u + q * q), t = Math.atan2(c, a) * d[o + 20] * 0.5; const g = 1 - Math.sqrt(Math.sin(t) ** 2 + 0.012); v += d[o + 21] * g * g * Math.min(1, h * 1.6) }
     } else if (form === 1) {
-      const l = d[o + 15], f = d[o + 18]; let t = b / l; t = t < 0 ? 0 : t > 1 ? 1 : t; b -= t * l; if (f !== 1) c /= f
-      v = (Math.sqrt(a * a + b * b + c * c) - (d[o + 13] + (d[o + 14] - d[o + 13]) * t * t * (3 - 2 * t))) * (f < 1 ? f : 1)
+      const l = d[o + 15]; let t = b / l, f = d[o + 18]; t = t < 0 ? 0 : t > 1 ? 1 : t; b -= t * l; const r = d[o + 13] + (d[o + 14] - d[o + 13]) * t * t * (3 - 2 * t); if (f < 1) { f = Math.max(f, Math.min(1, d[o + 27] / r)); c /= f }
+      v = (Math.sqrt(a * a + b * b + c * c) - r) * f
     } else if (form === 2) {
       a = Math.abs(a) - d[o + 13]; b = Math.abs(b) - d[o + 14]; c = Math.abs(c) - d[o + 15]
       const m = Math.max(a, b, c), a0 = a > 0 ? a : 0, b0 = b > 0 ? b : 0, c0 = c > 0 ? c : 0
@@ -99,7 +100,7 @@ export class Field {
       let w = this.one(i, x, y, z), a = T[0], b = T[1], c = T[2]; const form = D[o]
       if (T[3] > 0.5) { a = 0; b = -1; c = 0 }
       else if (form === 0) { a *= D[o + 13] * D[o + 13]; b *= D[o + 14] * D[o + 14]; c *= D[o + 15] * D[o + 15] }
-      else if (form === 1) { const l = D[o + 15], u = b / l, t = u < 0 ? 0 : u > 1 ? 1 : u, f = D[o + 18]; b -= t * l; c /= f; const r = Math.sqrt(a * a + b * b + c * c) || 1e-9; a /= r; b = b / r - (D[o + 14] - D[o + 13]) * 6 * t * (1 - t) / l; c /= r * f }
+      else if (form === 1) { const l = D[o + 15], u = b / l, t = u < 0 ? 0 : u > 1 ? 1 : u, f = Math.max(D[o + 18], Math.min(1, D[o + 27] / (D[o + 13] + (D[o + 14] - D[o + 13]) * t * t * (3 - 2 * t)))); b -= t * l; c /= f; const r = Math.sqrt(a * a + b * b + c * c) || 1e-9; a /= r; b = b / r - (D[o + 14] - D[o + 13]) * 6 * t * (1 - t) / l; c /= r * f }
       else if (form === 2) { const p = Math.abs(a) - D[o + 13], s = Math.abs(b) - D[o + 14], t = Math.abs(c) - D[o + 15], m = Math.max(p, s, t); if (m <= 0) { a = p === m ? Math.sign(a) : 0; b = p !== m && s === m ? Math.sign(b) : 0; c = p !== m && s !== m ? Math.sign(c) : 0 } else { a = p > 0 ? p * Math.sign(a) : 0; b = s > 0 ? s * Math.sign(b) : 0; c = t > 0 ? t * Math.sign(c) : 0 } }
       else { const h = Math.sqrt(a * a + c * c) || 1e-9, f = (h - D[o + 13]) / h; a *= f; c *= f }
       const r = 1 / (Math.sqrt(a * a + b * b + c * c) || 1e-9); a *= r; b *= r; c *= r
@@ -248,6 +249,7 @@ export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
     let ao = 0; for (let i = 0; i < SKY.length; i += 2) { const r = SKY[i]; ao += SKY[i + 1] * Math.max(0, r - f.at(x + a * r, y + b * r, z + c * r, i < 2 ? l : all)) / r }
     const shade = Math.round(Math.max(0, Math.min(1, 1 - ao * 0.92)) * 255)
     put(v, x, y, z, a, b, c); colour(v, x, y, z, a, b, c); par[v * 4 + 3] = shade
+    let bare = 0; if (shape.bald) for (const [p, r] of shape.bald) { const d = 1.9 - Math.hypot(x - Math.abs(p[0]), y - p[1], z - p[2]) / r * 0.9; if (d > bare) bare = d } uv[v * 2] = Math.round(Math.min(1, bare) * 16383); if (w !== v) uv[w * 2] = uv[v * 2]
     if (w !== v) { put(w, -x, y, z, -a, b, c); colour(w, -x, y, z, -a, b, c); par[w * 4 + 3] = shade; for (let i = 0; i < 4; i++) { bone[w * 4 + i] = shape.mirror[bone[v * 4 + i]]; wei[w * 4 + i] = wei[v * 4 + i] } }
   }
   let t = 0

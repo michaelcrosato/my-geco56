@@ -823,6 +823,11 @@
      "optional": true,
      "doc": ""
     },
+    "fur": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
     "armWidth": {
      "type": "number",
      "optional": true,
