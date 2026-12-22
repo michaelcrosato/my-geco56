@@ -65,6 +65,8 @@ export const STYLE = `
   position: absolute; z-index: 1; left: -.4em; right: -.4em; bottom: 15%; text-align: center; font-size: max(10.5px,1.05em); font-weight: 700; line-height: 1; white-space: nowrap;
   text-shadow: 0 0 .3em rgba(0,0,0,.7),0 .1em .2em rgba(0,0,0,.6); opacity: .92; transition: opacity .3s
 }
+.g-btn > span.two { white-space: pre; line-height: 1.02; bottom: 11% }
+.g-btn:not(.known) > svg:has(+ span.two) { transform: translateY(-27%) scale(.76) }
 .g-btn.main > span { font-size: max(11px,1.15em); bottom: 16% }
 .g-btn.quiet > svg { transform: translateY(-22%) scale(.76) }
 .g-btn.quiet > span { bottom: 12% }

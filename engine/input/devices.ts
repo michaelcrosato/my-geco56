@@ -262,6 +262,8 @@ export class Devices {
     v.setUint32(0, bits >>> 0, true); v.setInt8(8, Math.round(clamp(m.x, -1, 1) * 127)); v.setInt8(9, Math.round(clamp(m.y, -1, 1) * 127))
     v.setUint16(10, Math.round((wrapAngle(cam.yaw) / Math.PI * 0.5 + 0.5) * 65535), true); v.setInt16(12, Math.round(clamp(cam.pitch, -3.2, 3.2) * 10000), true)
     v.setUint8(14, KINDS.indexOf(s.kind) + 1 << 5); this.view.sample(p, s, v)
+    // In a film any key, click or controller button counts, also one the game has no use for: held, it skips.
+    if ((this.g as any).filming && this.playing(p) && ((p === this.mousePlayer && this.keys.on.any) || s.pads.some((x) => x.v.some((k, i) => k > 0.5 && !x.mute[i])))) v.setUint8(14, v.getUint8(14) | 2)
   }
   /** @internal once per drawn frame */
   frame(dt: number) {

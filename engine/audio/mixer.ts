@@ -21,7 +21,7 @@ export interface SfxOptions {
   vary?: number
   /** Goes on until you call stop() on what this returns, or the entity or scene is gone. Only sounds of places (river, rain) and names ending in _loop do so by themselves. */
   loop?: boolean
-  /** Metres at which it can no longer be heard. Default 45; explosions carry further, footsteps less. */
+  /** Metres at which it can no longer be heard. Default 45; explosions carry further, footsteps less. It is loud up to about a twelfth of it, so far away things need a large one: a gun heard over 900 m has 3000. */
   range?: number
   /** Seconds to wait before it starts. */
   delay?: number
@@ -88,7 +88,7 @@ export class Graph {
 
 // ---- samples ----
 export interface Take { key: string; buffer?: AudioBuffer; /** Seconds of silence to skip. */ from: number; loop?: [number, number]; lib: boolean; make?: () => Generator<void, Float32Array[]>; busy?: Promise<void>; bad?: boolean; folded?: AudioBuffer }
-export interface Def extends Traits { name: string; takes: Take[]; gain: number; loops: boolean; last: number; at: number; skipped: number; seen: number }
+export interface Def extends Traits { name: string; takes: Take[]; gain: number; loops: boolean; last: number; at: number; /** The step it was last asked for, and on how many in a row. */ tick?: number; run?: number }
 
 /** Finds, decodes and synthesises samples, and keeps them. */
 export class Bank {
@@ -103,7 +103,7 @@ export class Bank {
     if (loop && !name.endsWith('_loop')) { const n = name + '_loop'; let r = this.defs.get(n); if (!r && !Object.hasOwn(this.custom, name) && (r = this.find(n, 0, true))) this.defs.set(n, r); if (r) return r }
     let d = this.defs.get(name); if (d) return d
     d = this.find(name, 0); if (d) { d.name = name; this.defs.set(name, d); return d }
-    this.unknown(name, where); this.defs.set(name, d = { name, takes: [], gain: 1, loops: false, last: -1, at: -9, skipped: 0, seen: 0 }); return d
+    this.unknown(name, where); this.defs.set(name, d = { name, takes: [], gain: 1, loops: false, last: -1, at: -9 }); return d
   }
   private set = ''
   /** Interface sounds come in sets that suit the look of a game: '', 'retro', 'tech', 'wood', 'soft', 'dark'. */
@@ -112,7 +112,7 @@ export class Bank {
     if (deep > 6) return
     if (Object.hasOwn(this.custom, name)) {
       const c = this.custom[name]
-      if (c === null) return { name, takes: [], gain: 0, loops: false, last: -1, at: -9, skipped: 0, seen: 0 }
+      if (c === null) return { name, takes: [], gain: 0, loops: false, last: -1, at: -9 }
       if (typeof c === 'string') { if (c !== name) { const d = this.find(c, deep + 1); if (d) return { ...d, ...traitsOf(name), name }; this.unknown(c, `sounds.${name}`) } }
       else if (Array.isArray(c)) { const all = c.map((x) => this.find(x, deep + 1) ?? (this.unknown(x, `sounds.${name}`), undefined)).filter((x): x is Def => !!x); if (all.length) return { ...all[0], ...traitsOf(name), name, takes: all.flatMap((d) => d.takes) } }
       else return { ...this.recipe(name, c, 3), ...traitsOf(name) }
@@ -135,11 +135,11 @@ export class Bank {
   family(name: string) { const p = name + '_'; return this.g.assets.names('sfx').filter((n) => n.startsWith(p) && /^\d+$/.test(n.slice(p.length))) }
   private library(name: string, kind: 'sfx' | 'ambience' | 'music', list: string[]): Def {
     const metas = list.map((n) => this.g.assets.meta(kind, n)!)
-    return { name, gain: 1, loops: !!metas[0].loop, last: -1, at: -9, skipped: 0, seen: 0, ...traitsOf(name), takes: list.map((n, i) => ({ key: `${kind}:${n}`, from: 0, lib: true, loop: metas[i].loopEnd ? [metas[i].loopStart ?? 0, metas[i].loopEnd] : undefined })) }
+    return { name, gain: 1, loops: !!metas[0].loop, last: -1, at: -9, ...traitsOf(name), takes: list.map((n, i) => ({ key: `${kind}:${n}`, from: 0, lib: true, loop: metas[i].loopEnd ? [metas[i].loopStart ?? 0, metas[i].loopEnd] : undefined })) }
   }
   private recipe(name: string, r: RecipeOptions, takes = /^footstep/.test(name) ? 4 : /^(hit|impact|swing|block|land|splat|break|shot|explosion|growl|chirp)/.test(name) ? 3 : 1): Def {
     const full = resolve(r), level = -10 + 20 * Math.log10(clamp(full.volume ?? 0.35, 0.001, 1.6)), sr = this.ctx.sampleRate
-    return { name, gain: 1, loops: !!full.loop, last: -1, at: -9, skipped: 0, seen: 0, ...traitsOf(name), takes: Array.from({ length: takes }, (_, i) => ({ key: `synth:${name}${i ? '#' + i : ''}`, from: 0, lib: false, loop: full.loop ? [0, 0] : undefined, make: function* () { const s = yield* cook(full, sr, (full.seed ?? 1) + i * 101); yield; return polish(s, sr, level, full.loop) } } as Take)) }
+    return { name, gain: 1, loops: !!full.loop, last: -1, at: -9, ...traitsOf(name), takes: Array.from({ length: takes }, (_, i) => ({ key: `synth:${name}${i ? '#' + i : ''}`, from: 0, lib: false, loop: full.loop ? [0, 0] : undefined, make: function* () { const s = yield* cook(full, sr, (full.seed ?? 1) + i * 101); yield; return polish(s, sr, level, full.loop) } } as Take)) }
   }
   private unknown(name: string, where: string) {
     const lib: string[] = this.g.tool.catalog?.sfx ?? [], inside = lib.includes(name) || lib.some((n) => n.startsWith(name + '_') && /_\d+$/.test(n))
@@ -229,12 +229,12 @@ export class Emitter {
   move(at: Place | Entity) { if (at instanceof Entity) { this.on = at; this.pos.copy(at.pos) } else { this.on = undefined; toVec(at, this.pos, (x, z) => this.m.g.groundAt(x, z), 'g.sfx at') } }
   get gone() { return !!this.on && !this.on.alive && !this.on.tags.has('corpse') }
   /** How loud a place is, before it is set up: 0 when out of earshot. */
-  static loudness(m: Mixer, p: Vector3, range: number) { const [d, near] = m.ear(p); return fall(d, near, range) }
+  static loudness(m: Mixer, p: Vector3, range: number) { const [d, near] = m.ear(p); return fall(d, Math.max(near, range / 12), range) }
   update(dt: number) {
     if (!this.att) return
     const m = this.m, c = m.ctx, now = c.currentTime
     if (this.on?.alive) { const o = this.on._ob; if (this.on.parent) o.getWorldPosition(this.pos); else this.pos.copy(o.position); if (this.set0 && !this.on.parent) this.pos.copy(this.on.pos) }
-    const [d, near, side, back] = m.ear(this.pos, _d), g = fall(d, near, this.range); this.dist = d
+    const [d, near, side, back] = m.ear(this.pos, _d), g = fall(d, Math.max(near, this.range / 12), this.range); this.dist = d
     if (dt > 0) { this.wall = damp(this.wall, this.walls, 7, dt); const v = this.lastDist < 0 ? 0 : (d - this.lastDist) / dt; if (Math.abs(v) < 160) this.doppler = damp(this.doppler, clamp(343 / (343 + v * 1.3), 0.75, 1.3), 9, dt); this.lastDist = d }
     this.heard = g * (1 - 0.5 * this.wall); const t = this.set0 ? 0 : 0.03, to = (p: AudioParam, v: number, i: number) => { if (!t) p.value = v; else if (Math.abs(v - this.sent[i]) > Math.max(0.002, Math.abs(v) * 0.012)) p.setTargetAtTime(v, now, t); else return; this.sent[i] = v }
     to(this.att.gain, this.heard, 0); if (this.pan) to(this.pan.pan, side, 1)
@@ -332,8 +332,8 @@ export class Mixer {
     if (Number.isNaN(s._gain + s._rate)) { warn(`${where}('${d.name}') was given NaN as volume or pitch.`, 'Check the numbers that feed it.'); return lost('off') }
     if (!s._loop && !near) return lost('far')
     // The same sound again within a moment only gets louder, it does not pile up.
-    const gap = d.gap ?? 0.045; if (this.time - d.at < gap && !s._loop) { if (++d.skipped > 90 && !this.noted.has(d.name)) { this.noted.add(d.name); warn(`${where}('${d.name}') is called on every step, so most of the calls are not heard.`, 'Call it at the moment something happens, or start it once with { loop: true } and stop() it later.') } return lost('busy') }
-    if (this.time - d.at > 0.5) d.skipped = 0
+    const tick = this.g.clock.tick, since = tick - (d.tick ?? -9); if (since) { d.run = since > 0 && since < 3 ? (d.run ?? 0) + since : 0; d.tick = tick }
+    const gap = d.gap ?? 0.045; if (this.time - d.at < gap && !s._loop) { if (d.run! > 90 && !this.noted.has(d.name)) { this.noted.add(d.name); warn(`${where}('${d.name}') is called on every step, so most of the calls are not heard.`, 'Call it at the moment something happens, or start it once with { loop: true } and stop() it later.') } return lost('busy') }
     d.at = this.time
     const same = [...this.sounds].filter((x) => x.def === d && !x._over), limit = d.limit ?? 5
     if (s._loop && same.length >= 24 && !this.noted.has(d.name)) { this.noted.add(d.name); warn(`${where}('${d.name}', { loop: true }) is playing ${same.length} times at once.`, 'Start a loop once, keep what g.sfx returns, and call stop() on it.') }

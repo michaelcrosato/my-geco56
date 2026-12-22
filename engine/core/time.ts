@@ -20,6 +20,10 @@ export interface TweenOptions {
   yoyo?: boolean
   /** Called on each step with progress 0..1. */
   step?: (t: number) => void
+  /** The same as step. */
+  update?: (t: number) => void
+  /** The same as step. */
+  onUpdate?: (t: number) => void
   /** Called once at the end. */
   done?: () => void
 }
@@ -72,7 +76,7 @@ export class Clock {
       else fail(`g.tween(): the object has no number, vector or colour called "${key}".`, `It has: ${Object.keys(obj).slice(0, 12).join(', ')}.`)
     }
     const tw: Tween = { t: -(o.delay ?? 0), dur: Math.max(1e-6, seconds), ease: pickNamed(EASES, o.ease ?? 'inOut', 'ease', 'g.tween()'), tracks, o, dead: false, dir: 1 }
-    this.tweens.push(tw)
+    o.step ??= o.update ?? o.onUpdate; this.tweens.push(tw)
     const self = this, promise = () => new Promise<void>((r) => { if (tw.dead) r(); else tw.resolve = () => { self.woke = true; r() } })
     return { cancel() { tw.dead = true }, get done() { return tw.dead }, then: (a: any, b: any) => promise().then(a, b) }
   }

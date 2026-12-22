@@ -69,7 +69,7 @@ const ALSO: Record<string, string> = { ice: 'frost', freeze_burst: 'frost', elec
 export class Effects {
   readonly recipes = new Map<string, FxRecipeOptions>(); readonly live: Effect[] = []
   readonly particles: Particles; readonly bits: Bits; decals!: Decals; bends!: Bends; ribbons!: Ribbons
-  private ready = new Map<string, { layers: Layer[]; color: Color }>(); private slots: boolean[] = []; private shapes = new WeakMap<object, Shape>(); private last = 0; private owe = 0; private edition = 0; readonly books = new Map<string, BookInfo>()
+  /** Effects the game defined, until their length was checked. */ private mine = new Set<string>(); private ready = new Map<string, { layers: Layer[]; color: Color }>(); private slots: boolean[] = []; private shapes = new WeakMap<object, Shape>(); private last = 0; private owe = 0; private edition = 0; readonly books = new Map<string, BookInfo>()
   constructor(readonly g: Game, shared: Record<string, any>, cap: number) {
     this.particles = new Particles(cap, shared)
     this.bits = new Bits(g, (...a) => this.scatter(...a))
@@ -83,6 +83,7 @@ export class Effects {
   define(name: string, r: FxRecipeOptions, own = false) {
     if (typeof name !== 'string' || !name) fail('g.fx.define() needs a name first.', "Example: g.fx.define('goo', { layers: [{ sprite: 'puff', count: 10, speed: 3, color: 'lime' }] }).")
     if (!own) { check(r, 'FxRecipeOptions', `g.fx.define('${name}')`); if (!Array.isArray(r?.layers) || !r.layers.length) fail(`g.fx.define('${name}') has no layers.`, "Give at least one: { layers: [{ sprite: 'puff', count: 10, size: [0.3, 1], speed: 3 }] }.") }
+    if (own) this.mine.delete(name); else this.mine.add(name)
     this.recipes.set(name, r); for (const k of [...this.ready.keys()]) if (k.startsWith(name + '|')) this.ready.delete(k)
     if (!own) this.make(name, null) // find mistakes now, not when it is first used
   }
@@ -122,6 +123,7 @@ export class Effects {
     if (e._on && (o.on && o.on !== at ? o.dir || usual : usual && !o.dir)) e._local = o.on && o.on !== at && o.dir ? e.dir.clone() : new Vector3().fromArray(usual!).normalize()
     if (o.to) e._to = o.to instanceof Entity ? o.to : toVec(o.to as Place).clone()
     e._last.copy(e.pos); e._until = e._loop ? Infinity : o.seconds ?? r.seconds ?? 0.5
+    if (!e._loop && o.seconds === undefined && r.seconds === undefined && this.mine.has(name) && r.layers.every((l) => l.rate !== undefined)) { this.mine.delete(name); warn(`g.fx('${name}') ends after half a second: all its layers have a rate, and nothing says how long.`, `g.fx.define('${name}', { loop: true, … }) runs until stop(), seconds: 3 that long.`) }
     if (this.live.length > 400) { const old = this.live.find((x) => !x._loop); if (old) this.end(old); else warn('More than 400 lasting effects are running.', 'Keep what g.fx() returns and call stop() on it, or give seconds.') }
     this.live.push(e); return e
   }

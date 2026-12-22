@@ -1882,7 +1882,7 @@
      "doc": "Turns to the nearest one it may hit. Default true."
     },
     "sfx": {
-     "type": "string",
+     "type": "string | false",
      "optional": true,
      "doc": "Sound of the swing."
     },
@@ -3372,7 +3372,7 @@
      "doc": "Colour of the shot and its light."
     },
     "sfx": {
-     "type": "string",
+     "type": "string | false",
      "optional": true,
      "doc": ""
     },
@@ -6599,7 +6599,7 @@
     "range": {
      "type": "number",
      "optional": true,
-     "doc": "Metres at which it can no longer be heard. Default 45; explosions carry further, footsteps less."
+     "doc": "Metres at which it can no longer be heard. Default 45; explosions carry further, footsteps less. It is loud up to about a twelfth of it, so far away things need a large one: a gun heard over 900 m has 3000."
     },
     "delay": {
      "type": "number",
@@ -6817,9 +6817,9 @@
      "doc": "Seconds the pieces lie around. Default 2.5."
     },
     "sfx": {
-     "type": "string",
+     "type": "string | false",
      "optional": true,
-     "doc": "Sound name. Default 'break_wood'."
+     "doc": "Sound name, or false for none. Default 'break_wood'."
     }
    }
   },
@@ -7497,7 +7497,7 @@
      "doc": "A name for your own rules, passed on to hurt handlers."
     },
     "sfx": {
-     "type": "string",
+     "type": "string | false",
      "optional": true,
      "doc": "Sound of the swing."
     },
@@ -8135,6 +8135,16 @@
      "type": "((t: number) => void)",
      "optional": true,
      "doc": "Called on each step with progress 0..1."
+    },
+    "update": {
+     "type": "((t: number) => void)",
+     "optional": true,
+     "doc": "The same as step."
+    },
+    "onUpdate": {
+     "type": "((t: number) => void)",
+     "optional": true,
+     "doc": "The same as step."
     },
     "done": {
      "type": "(() => void)",
@@ -12125,7 +12135,7 @@
    "on": "Game",
    "name": "cutscene",
    "sig": "cutscene(script: () => Promise<void> | void, o?: { skip?: boolean; bars?: boolean }): Promise<void>",
-   "doc": "Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding a button. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }).",
+   "doc": "Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding any button or a finger, or with the Skip button on phones; the scene then runs 14 times faster to its end. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }).",
    "file": "engine/kit/story.ts"
   },
   {
@@ -12677,8 +12687,8 @@
   {
    "on": "Game",
    "name": "sfx",
-   "sig": "sfx(name: string | RecipeOptions, o?: SfxOptions): Sound",
-   "doc": "Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one. Returns { stop(fade?), set({ volume, pitch }) }.",
+   "sig": "sfx(name: string | RecipeOptions | false, o?: SfxOptions): Sound",
+   "doc": "Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one, false plays nothing. Returns { stop(fade?), set({ volume, pitch }) }.",
    "file": "engine/audio/audio.ts"
   },
   {
@@ -18882,6 +18892,13 @@
    "sig": "tile(s: Surf)",
    "doc": "Metres one repeat covers.",
    "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Switches",
+   "name": "any",
+   "sig": "any",
+   "doc": "Is anything held?",
+   "file": "engine/input/keyboard.ts"
   },
   {
    "on": "Switches",

@@ -226,7 +226,7 @@ const BASE = /* css */`
 /* In a cutscene the words stand on the lower black bar. */
 .ui.film .ui-talk{bottom:11%;padding-bottom:10u}
 /* Remarks in passing stay above what stands at the bottom of the display. */
-.ui-talk.pass{padding-bottom:max(var(--g-bottom),var(--by,0px))}
+.ui-talk.pass{padding:0 var(--sr,var(--g-right)) max(var(--g-bottom),var(--by,0px)) var(--sl,var(--g-left))}
 .ui-sub{max-width:44em;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);font:600 20t/1.35 var(--g-font);padding:8u 16u;margin-bottom:12u;border-radius:var(--g-round);background:rgba(var(--g-shade),.42);animation:ui-fade .2s both}
 .ui-sub b{color:var(--em);font-weight:800}
 .short .ui-box{min-height:88u;padding:12u 16u}.short .ui-box .face{width:84u;height:84u}.short .ui-box .words{font-size:16t}
@@ -286,13 +286,13 @@ const BASE = /* css */`
 .h-prompt{padding:7u 14u 7u 9u;border-radius:99u;background:rgba(var(--g-shade),.6);font-size:16t;animation:ui-up .2s var(--spring) both;gap:9u;min-height:42u}
 .ui-toasts{position:absolute;left:0;right:0;top:calc(var(--t) + var(--ty,0px));display:flex;flex-direction:column;align-items:center;gap:6u}
 .ui-toast{display:flex;align-items:center;gap:10u;padding:9u 18u 9u 13u;border-radius:99u;background:var(--g-paper);color:var(--g-ink);font-weight:700;font-size:16t;box-shadow:0 4u 16u rgba(0,0,0,.25);animation:ui-drop .3s var(--spring) both;max-width:86%}
+.ui-toast{--em:var(--g-strong)}
 .ui-toast .ic{font-size:21u;color:var(--k,var(--g-accent))}
 .ui-toast.out{animation:ui-fade .2s reverse both}
 .ui-toast.good{--k:var(--g-good)}.ui-toast.bad{--k:var(--g-bad)}.ui-toast.warn{--k:var(--g-warn)}
-.ui-banner{position:absolute;left:0;right:0;top:24%;display:flex;flex-direction:column;align-items:center;gap:8u;text-align:center;animation:ui-ban .34s var(--spring) both}
+.ui-banner{position:absolute;left:0;right:0;transition:top .2s;display:flex;flex-direction:column;align-items:center;gap:8u;text-align:center;animation:ui-ban .34s var(--spring) both}
 .ui-banner.out{animation:ui-fade .22s reverse both}
 .ui-banner p{font:700 20t/1.2 var(--g-font);text-shadow:var(--g-lift)}
-.short .ui-banner{top:16%}
 .ui-pause{position:absolute;right:var(--g-right);top:var(--g-top);width:44u;height:44u;display:grid;place-items:center;border-radius:50%;pointer-events:auto;background:rgba(var(--g-shade),.45);color:var(--g-hud);font-size:20u}
 .ui-world{position:absolute;inset:0;overflow:hidden}
 .w-it{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
