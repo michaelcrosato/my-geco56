@@ -100,11 +100,11 @@ vec3 rockBands( float y, vec2 xz, Spot s ) { float v = y * 0.42 + ( s.a.r - 0.5 
 const col = (s: string) => { const c = new Color(s); return new Vector3(c.r, c.g, c.b) }
 /** Paints layers of ground into two stacks of pictures: colour with height, and slope with roughness and shade. */
 export function paintLayers(g: Game, L: (Layer | undefined)[], toy = false): { a: Texture; b: Texture } {
-  const q = g.render.quality, size = q.name === 'low' ? 256 : 512, none = L[0]!
+  const q = g.render.quality, low = q.name === 'low', size = 512, none = L[0]!
   const lib = L.map((l) => l?.mat && g.assets.has('texture', `${l.mat}/color`) ? { c: g.assets.texture(`${l.mat}/color`), n: g.assets.has('texture', `${l.mat}/normal`) ? g.assets.texture(`${l.mat}/normal`) : null, o: g.assets.has('texture', `${l.mat}/orm`) ? g.assets.texture(`${l.mat}/orm`) : null } : null)
   const paint = paintGlsl(L.map((l) => (l ?? none).paint))
-  const a = bakeArray(g, {
-    w: size, layers: L.length, repeat: true, mips: true, aniso: q.anisotropy,
+  let a = bakeArray(g, {
+    w: size, layers: L.length, repeat: true, mips: !low, aniso: q.anisotropy,
     uniforms: { uKind: { value: 0 }, c0: { value: new Vector3() }, c1: { value: new Vector3() }, c2: { value: new Vector3() }, c3: { value: new Vector3() }, tMap: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uToy: { value: toy ? 1 : 0 } },
     each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.c0.value.copy(col(l.colors[0])); u.c1.value.copy(col(l.colors[1])); u.c2.value.copy(col(l.colors[2])); u.c3.value.copy(col(l.accent ?? l.colors[2])); u.tMap.value = m?.c ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m ? 1 : 0, l.keep ?? 0.35, m?.o ? 1 : 0, l.raw ? 1 : 0) },
     frag: paint + /* glsl */`uniform int uKind; uniform vec3 c0, c1, c2, c3; uniform sampler2D tMap; uniform sampler2D tO; uniform vec4 uLib; uniform float uToy;
@@ -114,8 +114,13 @@ void main() { Ink i = paintGround( uKind, vUv ); vec3 c = mix( ramp( i.t ), c3 *
   if ( uToy > 0.5 ) { c = mix( c1, c, 0.12 ); h = 0.5; }
   o = vec4( sqrt( c ), h ); }`,
   })
+  // Weak devices draw the ground without its relief, so there light and shade are painted into its colours.
+  if (low) { const flat = a; a = bakeArray(g, { w: size, layers: L.length, repeat: true, mips: true, aniso: 2, uniforms: { tA: { value: flat }, uSize: { value: size }, uBump: { value: 1 } }, each: (i, u) => { const l = L[i] ?? none; u.uBump.value = toy ? 0 : l.bump ?? 1 }, frag: /* glsl */`uniform int uLayer; uniform sampler2DArray tA; uniform float uSize, uBump;
+float H( vec2 q ) { return texture( tA, vec3( q, float( uLayer ) ) ).a; }
+void main() { float e = 1.0 / uSize; vec4 t = texture( tA, vec3( vUv, float( uLayer ) ) ); vec2 d = vec2( H( vUv + vec2( e, 0 ) ) - H( vUv - vec2( e, 0 ) ), H( vUv + vec2( 0, e ) ) - H( vUv - vec2( 0, e ) ) ) * uSize * 0.0275 * uBump; float wide = 0.0; for ( int i = 0; i < 8; i ++ ) { float a = float( i ) * 0.785; wide += H( vUv + vec2( cos( a ), sin( a ) ) * e * 7.0 ) * 0.125; }
+  o = vec4( t.rgb * sqrt( clamp( 1.0 - dot( d, vec2( 0.62, 0.5 ) ) * 0.85, 0.45, 1.6 ) * clamp( 1.0 - ( wide - t.a ) * 1.5 * uBump, 0.5, 1.15 ) ), t.a ); }` }); freeTexture(flat) }
   const b = bakeArray(g, {
-    w: size, layers: L.length, repeat: true, mips: true, aniso: q.anisotropy,
+    w: low ? 256 : size, layers: L.length, repeat: true, mips: true, aniso: q.anisotropy,
     uniforms: { uDry: { value: new Vector2() }, tA: { value: a }, tN: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uSize: { value: size }, uRough: { value: 0 }, uTile: { value: 1 }, uToy: { value: toy ? 1 : 0 } },
     each: (i, u) => { const l = L[i] ?? none, m = lib[i], wet = WET[l.paint]; u.uDry.value.set(...(wet ?? [0.9, 0.9])); u.tN.value = m?.n ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m?.n ? 1 : 0, m?.o ? 1 : 0, l.bump ?? 1, 0); u.uRough.value = l.rough ?? -1; u.uTile.value = l.tile ?? 4 },
     frag: /* glsl */`uniform int uLayer; uniform vec2 uDry; uniform sampler2DArray tA; uniform sampler2D tN, tO; uniform vec4 uLib; uniform float uSize, uRough, uTile, uToy;
@@ -186,12 +191,12 @@ const GROUND_FRAG = GRID_GLSL + /* glsl */`
 precision highp sampler2DArray;
 varying vec2 vIJ; varying vec3 vAt;
 ${RULES_GLSL}
-uniform sampler2DArray tGroundA; uniform sampler2DArray tGroundB; uniform sampler2D tColor; uniform float uTiles[6]; uniform float uGlow[6]; uniform vec3 uAccent[6]; uniform vec4 uGrassFar; uniform vec4 uFade; uniform vec4 uCaustic; uniform float uSeaTime;
+uniform sampler2DArray tGroundA; uniform sampler2DArray tGroundB; uniform sampler2D tColor; uniform float uTiles[6]; uniform float uGlow[6]; uniform vec3 uAccent[6]; uniform vec4 uGrassFar; uniform vec4 uFade; uniform vec4 uCaustic; uniform float uSeaTime; uniform mat4 projectionMatrix;
 struct Surf { vec3 color, n, flatN, glow; float rough, ao; };
 Surf groundSurface() {
   vec2 uv = ( vIJ + 0.5 ) / uGrid.w; vec4 nm = texture( tNormal, uv ); vec3 N = vec3( nm.x, sqrt( max( 0.02, 1.0 - dot( nm.xy, nm.xy ) ) ), nm.y ); vec4 mask = texture( tMask, uv ), far = texture( tColor, uv );
   Spot s = lookAround( vAt.xz ); float w[6]; layerWeights( vAt, sqrt( 1.0 - N.y * N.y ) / max( N.y, 0.05 ), mask, s, w );
-  float dist = distance( vAt, cameraPosition ), fade = smoothstep( uFade.x, uFade.y, dist ); Surf r; r.flatN = N; r.glow = vec3( 0.0 );
+  float dist = distance( vAt, cameraPosition ) * 1.7320508 / projectionMatrix[ 1 ][ 1 ], fade = smoothstep( uFade.x, uFade.y, dist ); Surf r; r.flatN = N; r.glow = vec3( 0.0 );
   vec3 dx = dFdx( vAt ), dy = dFdy( vAt );
   vec4 ca[6], cb[6]; float top = 0.0; vec3 nn[6];
   /* the two walls a cliff is painted on */
@@ -218,9 +223,9 @@ Surf groundSurface() {
       float z = ( tw.x > 0.05 ? tw.x : 0.0 ) + ( tw.y > 0.05 ? tw.y : 0.0 ) + ( tw.z > 0.05 ? tw.z : 0.0 ); ca[ i ] = a / z; cb[ i ] = b / z; nn[ i ] = n / z; ca[ i ].rgb *= sqrt( rockBands( vAt.y, vAt.xz, s ) );
     } else {
       vec2 q = vAt.xz * t; ca[ i ] = textureGrad( tGroundA, vec3( q, L ), dx.xz * t, dy.xz * t );
+      /* a second, larger and turned copy breaks up the repeats */
+      vec2 q2 = vec2( q.x * 0.31 + q.y * 0.21, q.y * 0.31 - q.x * 0.21 ) + 0.5; vec4 a2 = texture( tGroundA, vec3( q2, L ) ); ca[ i ] = mix( ca[ i ], a2, smoothstep( 0.35, 0.65, s.b.r ) * 0.55 );
       #ifndef GROUND_LOW
-        /* a second, larger and turned copy breaks up the repeats */
-        vec2 q2 = vec2( q.x * 0.31 + q.y * 0.21, q.y * 0.31 - q.x * 0.21 ) + 0.5; vec4 a2 = texture( tGroundA, vec3( q2, L ) ); ca[ i ] = mix( ca[ i ], a2, smoothstep( 0.35, 0.65, s.b.r ) * 0.55 );
         cb[ i ] = textureGrad( tGroundB, vec3( q, L ), dx.xz * t, dy.xz * t ); nn[ i ] = vec3( cb[ i ].x * 2.0 - 1.0, 0.0, cb[ i ].y * 2.0 - 1.0 );
       #endif
     }
