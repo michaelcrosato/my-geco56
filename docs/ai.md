@@ -45,7 +45,7 @@ async function meteor(b: Brain) {                              // import { type 
 }
 g.hud.boss(king, 'The Bone King')
 ```
-`rest` is when the player hits back.
+In `rest` the player hits back.
 
 ## Waves
 ```ts
