@@ -71,7 +71,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | adventure, survival, open land | world characters combat ai |
 | dungeon, stealth, horror | levels characters combat ai |
 | shooter | levels combat guns ai |
-| platformer, mascots, party | heroes creatures levels fx |
+| platformer, mascots, party | heroes creatures fx |
 | racing | vehicles racing fx |
 | flying, space | flying sky models |
 | strategy, towers, building | strategy boards world ai |
