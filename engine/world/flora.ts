@@ -25,10 +25,11 @@ const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 /** Collects triangles. leaf marks what lets light through; sway is how far the wind moves it. */
 export class Shape {
+  /** Toy style: smooth plain shapes, no painted leaves. Set while a toy world builds its plants. */ static toy = false
   p: number[] = []; n: number[] = []; c: number[] = []; t: number[] = []; s: number[] = []; i: number[] = []
   constructor(readonly tall = 1, /** How far the top moves in the wind. */ readonly give = 1) {}
   get count() { return this.s.length }
-  v(p: P3, n: P3, c: P3, u: number, v: number, pic: number, leaf = 0, sway = -1) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.c.push(c[0], c[1], c[2]); this.t.push(u, v, pic, leaf); const h = clamp(p[1] / this.tall); this.s.push(sway >= 0 ? sway : h * h * this.give * 0.22 + leaf * 0.05); return this.count - 1 }
+  v(p: P3, n: P3, c: P3, u: number, v: number, pic: number, leaf = 0, sway = -1) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.c.push(c[0], c[1], c[2]); this.t.push(u, v, Shape.toy ? PIC.plain : pic, Shape.toy ? Math.min(leaf, 0.15) + Math.max(0, leaf - 1) : leaf); const h = clamp(p[1] / this.tall); this.s.push(sway >= 0 ? sway : h * h * this.give * 0.22 + leaf * 0.05); return this.count - 1 }
   tri(a: number, b: number, c: number) { this.i.push(a, b, c) }
   quad(a: number, b: number, c: number, d: number) { this.i.push(a, b, c, a, c, d) }
   /** A bent tube through points with a radius at each. */
@@ -43,7 +44,7 @@ export class Shape {
   }
   /** A flat picture standing at a place: x and y are half its width and height. Normals come from bend, so many of them shade like one round thing. */
   card(at: P3, x: P3, y: P3, pic: Pic, col: (p: P3) => P3, bend: (p: P3) => P3, leaf = 1, flip = 0) {
-    const q: number[] = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = add(add(at, x, a), y, b); q.push(this.v(p, bend(p), col(p), (flip & 1 ? -a : a) * 0.5 + 0.5, (flip & 2 ? -b : b) * 0.5 + 0.5, PIC[pic], leaf)) } this.quad(q[0], q[1], q[2], q[3])
+    const q: number[] = []; for (const [a, b] of Shape.toy ? [[0, -1], [0.55, 0], [0, 1], [-0.55, 0]] : [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = add(add(at, x, a), y, b); q.push(this.v(p, bend(p), col(p), (flip & 1 ? -a : a) * 0.5 + 0.5, (flip & 2 ? -b : b) * 0.5 + 0.5, PIC[pic], leaf)) } this.quad(q[0], q[1], q[2], q[3])
   }
   /** A round lump. */
   ball(at: P3, r: P3, detail: number, col: (p: P3, n: P3) => P3, pic: Pic, leaf = 0, wob = 0, seed = 0, uv = 1) {
@@ -86,7 +87,8 @@ function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, 
   const cols = [rgb(leaf.dark), rgb(leaf.mid), rgb(leaf.light)], hue = r.range(-0.12, 0.12), turn = r.range(0, 6)
   const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * 0.36 + up * 0.42 + out * 0.2 + hue)) }
   const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(add(p, crown, -1)), 0.75), [0, 1, 0], 0.32))
-  if (core >= 0) { const dk = mixc(cols[0], [0, 0, 0], 0.25); s.ball(at, [rad * 0.72, rad * 0.72 * squash, rad * 0.72], core, (p) => mixc(dk, shade(p), 0.6), 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
+  if (Shape.toy) { s.ball(at, [rad, rad * squash, rad], core > 0 ? 2 : core + 1, (p) => mixc(shade(p), cols[1], 0.35), 'plain', 0.15, 0.1, r.range(0, 9)); return }
+  if (core >= 0) { const dk = mixc(cols[0], cols[1], 0.18); s.ball(at, [rad * 0.72, rad * 0.72 * squash, rad * 0.72], core, (p) => mixc(dk, shade(p), 0.6), 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
   for (let k = 0; k < n; k++) {
     const d = sphereDir(k, n, turn), c = add(at, [d[0], d[1] * squash, d[2]], rad * r.range(0.6, 0.86)), nrm = norm(add(d, [r.range(-jit, jit), r.range(-jit, jit) + 0.15, r.range(-jit, jit)])), a = r.range(0, 6.283), z = Math.abs(nrm[1]) > 0.9 ? [1, 0, 0] as P3 : [0, 1, 0] as P3, x0 = norm(cross(z, nrm)), y0 = cross(nrm, x0), w = size * r.range(0.8, 1.2)
     const x: P3 = add([x0[0] * Math.cos(a) * w, x0[1] * Math.cos(a) * w, x0[2] * Math.cos(a) * w], y0, Math.sin(a) * w), y: P3 = add([y0[0] * Math.cos(a) * w, y0[1] * Math.cos(a) * w, y0[2] * Math.cos(a) * w], x0, -Math.sin(a) * w); s.card(c, x, y, pic, shade, bend, 1, k)
@@ -123,7 +125,7 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
   if (o.leaf && form !== 'bare') (lod === 2 && heads.length > 5 ? heads.filter((_, k) => k % 2 === 0).map((h) => ({ at: h.at, r: h.r * 1.32 })) : heads).forEach((h) => puff(s, r, h.at, h.r, q, n, h.r * size, o.leaf!, pic, crown, lift, core))
   // Curtains of leaves, for willows and jungle giants.
   const veil = form === 'weep' ? { n: [46, 20, 9][lod], c: o.leaf!, l: H * 0.52, p: 'strand' as Pic } : o.vines && lod < 2 ? { n: lod ? 5 : 12, c: o.vines, l: H * 0.42, p: 'ivy' as Pic } : null
-  if (veil) { const cs = [rgb(veil.c.light), rgb(veil.c.mid), rgb(veil.c.dark)]; for (let k = 0; k < veil.n; k++) { const a = k * 2.39996, rr = o.r * r.range(0.62, 1.02), y = lerp(base, H, 0.55) - rr / o.r * H * 0.1, l = Math.min(veil.l * r.range(0.6, 1.1), y - 0.5), x: P3 = [-Math.sin(a) * 0.62 * [1, 1.6, 2.6][lod], 0, Math.cos(a) * 0.62 * [1, 1.6, 2.6][lod]], at: P3 = [crown[0] + Math.cos(a) * rr, y - l / 2, crown[2] + Math.sin(a) * rr]; s.card(at, x, [0, l / 2, 0], veil.p, (p) => ramp(cs, clamp((y - p[1]) / l)), (p) => norm([p[0] - crown[0], 1.6, p[2] - crown[2]]), 1, k & 1) } }
+  if (veil && !Shape.toy) { const cs = [rgb(veil.c.light), rgb(veil.c.mid), rgb(veil.c.dark)]; for (let k = 0; k < veil.n; k++) { const a = k * 2.39996, rr = o.r * r.range(0.62, 1.02), y = lerp(base, H, 0.55) - rr / o.r * H * 0.1, l = Math.min(veil.l * r.range(0.6, 1.1), y - 0.5), x: P3 = [-Math.sin(a) * 0.62 * [1, 1.6, 2.6][lod], 0, Math.cos(a) * 0.62 * [1, 1.6, 2.6][lod]], at: P3 = [crown[0] + Math.cos(a) * rr, y - l / 2, crown[2] + Math.sin(a) * rr]; s.card(at, x, [0, l / 2, 0], veil.p, (p) => ramp(cs, clamp((y - p[1]) / l)), (p) => norm([p[0] - crown[0], 1.6, p[2] - crown[2]]), 1, k & 1) } }
   return s.build()
 }
 /** A conifer: whorls of drooping branches, thinner to the top. */
@@ -131,6 +133,10 @@ export function pine(seed: number, o: { tall: number; r: number; trunk: number; 
   const r = new Rng(`pine${seed}`), H = o.tall, s = new Shape(H, 0.7), bc = barkCol(BARKS[o.bark ?? 'pine'], r), tilt = r.range(-0.03, 0.03) * H, from = o.from ?? 0.16, droop = o.droop ?? 0.3, cols = [rgb(o.leaf.dark), rgb(o.leaf.mid), rgb(o.leaf.light)], white = rgb('#eef4fb')
   const pts: P3[] = [], rad: number[] = [], seg = [5, 3, 2][lod]; for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push([tilt * t * t, k ? t * H * 0.97 : -0.25, 0]); rad.push(o.trunk * lerp(1.25, 0.12, Math.sqrt(t)) * (k ? 1 : 1.35)) }
   s.tube(pts, rad, [7, 5, 3][lod], (t, a) => bc(t * 0.7, a), 'bark', 2, 1.6, 0.3)
+  if (Shape.toy) { // stacked cones
+    const n = lod === 2 ? 3 : 4; for (let k = 0; k < n; k++) { const u = k / n, y = lerp(from * H, H * 0.8, u), w = o.r * (1 - u * 0.72), h = H * lerp(0.4, 0.27, u), c = mixc(cols[0], cols[1], 0.3 + u * 0.7); s.lathe([tilt * u * u, y, 0], [[w * 0.2, h * 0.1], [w * 0.97, -h * 0.05], [w, 0.02], [w * 0.52, h * 0.5], [0.01, h]], [14, 9, 6][lod], (t) => { const k2 = mixc(c, cols[2], clamp(t * 0.7 - 0.1)); return o.snow ? mixc(k2, white, clamp(o.snow * smooth(0.3, 0.75, t) * 1.2)) : k2 }, 'plain') }
+    return s.build()
+  }
   const tiers = [Math.round(8 + H * 0.5), Math.round(6 + H * 0.3), 6][lod], arms = [8, 6, 5][lod]
   for (let k = 0; k < tiers; k++) {
     const u = k / (tiers - 1), y = lerp(from * H, H * 0.965, u ** 0.8), L = o.r * ((1 - u) ** 0.86 * r.range(0.9, 1.08) + 0.1), a0 = r.range(0, 6.283), n = Math.max(4, Math.round(arms * (1 - u * 0.4)))
@@ -178,7 +184,7 @@ export function rosette(seed: number, o: { r: number; n: number; up: number; wid
   for (let k = 0; k < n; k++) {
     const ring = k % rings, a = k * (rings > 1 ? 2.39996 : 6.283 / n) + r.range(-0.2, 0.2), L = o.r * r.range(0.8, 1.12) * (1 - ring * 0.18), w = o.wide * L * [1, 1.2, 1.5][lod], c = Math.cos(a), d = Math.sin(a), q: number[] = []; let x = 0.02, y = 0.02, th = o.up + ring * 0.3 + r.range(-0.12, 0.12)
     if (o.stalk) { y = o.stalk * r.range(0.6, 1.1) }
-    for (let e = 0; e <= K; e++) { const t = e / K, ww = w * (o.fleshy ? Math.max(0.02, (1 - t) ** 0.7 * (0.75 + t)) : 1), col = ramp(cols, 0.12 + t * 0.62 + r.range(-0.05, 0.05) + ring * 0.12); for (const m of [-1, 0, 1]) { const f = o.fleshy ? -1 : 1, p: P3 = [c * x - d * ww * m, y - (m ? ww * 0.35 * f : 0), d * x + c * ww * m]; q.push(s.v(p, norm([c * 0.25 - d * m * 0.55 * f, 0.95, d * 0.25 + c * m * 0.55 * f]), m || !o.fleshy ? col : mixc(col, cols[0], 0.25), m * 0.5 + 0.5, t, PIC[o.pic], o.fleshy ? 0.25 : 1, 0.02 + t * t * 0.16)) } x += Math.cos(th) * L / K; y += Math.sin(th) * L / K; th -= (o.arch ?? 1.5) / K * (0.6 + 0.8 * t) }
+    for (let e = 0; e <= K; e++) { const t = e / K, ww = w * (o.fleshy || Shape.toy ? Math.max(0.02, (1 - t) ** 0.7 * (0.75 + t)) : 1), col = ramp(cols, 0.12 + t * 0.62 + r.range(-0.05, 0.05) + ring * 0.12); for (const m of [-1, 0, 1]) { const f = o.fleshy ? -1 : 1, p: P3 = [c * x - d * ww * m, y - (m ? ww * 0.35 * f : 0), d * x + c * ww * m]; q.push(s.v(p, norm([c * 0.25 - d * m * 0.55 * f, 0.95, d * 0.25 + c * m * 0.55 * f]), m || !o.fleshy ? col : mixc(col, cols[0], 0.25), m * 0.5 + 0.5, t, PIC[o.pic], o.fleshy ? 0.25 : 1, 0.02 + t * t * 0.16)) } x += Math.cos(th) * L / K; y += Math.sin(th) * L / K; th -= (o.arch ?? 1.5) / K * (0.6 + 0.8 * t) }
     for (let e = 0; e < K; e++) for (let m = 0; m < 2; m++) { const v = e * 3 + m; s.quad(q[v], q[v + 1], q[v + 4], q[v + 3]) }
   }
   if (o.stalk) s.tube([[0, -0.1, 0], [0, o.stalk * 0.6, 0], [0.02, o.stalk, 0]], [o.r * 0.06, o.r * 0.045, o.r * 0.03], 5, () => cols[0], 'plain')
@@ -214,7 +220,7 @@ export function bamboo(seed: number, o: { tall: number; canes: number; r: number
   for (let k = 0; k < Math.round(o.canes * [1, 0.8, 0.5][lod]); k++) {
     const a = k * 2.4, d = o.r * Math.sqrt((k + 0.4) / o.canes), H = o.tall * r.range(0.72, 1.05), x = Math.cos(a) * d, z = Math.sin(a) * d, lx = Math.cos(a) * H * 0.13, lz = Math.sin(a) * H * 0.13, seg = [9, 5, 2][lod], pts: P3[] = [], rad: number[] = []; for (let q = 0; q <= seg; q++) { const t = q / seg; pts.push([x + lx * t * t, q ? H * t : -0.2, z + lz * t * t]); rad.push(0.055 * (1 - t * 0.6) * (q % 2 ? 1.12 : 1) * [1, 1.2, 1.7][lod]) }
     s.tube(pts, rad, [6, 4, 3][lod], (t, q) => mixc(c0, c1, clamp(0.3 + t * 0.4 + 0.3 * Math.cos(q))), 'scale', 1, 0.9)
-    for (let j = 0; j < [7, 4, 2][lod]; j++) { const t = lerp(0.42, 1, j / [6, 3, 1][lod]), p: P3 = [x + lx * t * t, H * t, z + lz * t * t], b = j * 2.4 + k, w = [0.62, 0.85, 1.4][lod] * r.range(0.8, 1.2) * (o.tall / 7), c = Math.cos(b), dd = Math.sin(b); s.card([p[0] + c * w * 0.7, p[1] + 0.1, p[2] + dd * w * 0.7], [c * w, -w * 0.25, dd * w], [-dd * w * 0.35, w * 0.7, c * w * 0.35], 'strand', (v) => ramp(cols, 0.3 + (v[1] / o.tall) * 0.6 + r.range(-0.1, 0.1)), (v) => norm([c * 0.6, 0.8, dd * 0.6]), 1, j) }
+    for (let j = 0; j < (Shape.toy ? 9 : [7, 4, 2][lod]); j++) { const t = lerp(0.42, 1, j / [6, 3, 1][lod]), p: P3 = [x + lx * t * t, H * t, z + lz * t * t], b = j * 2.4 + k, w = [0.62, 0.85, 1.4][lod] * r.range(0.8, 1.2) * (o.tall / 7), c = Math.cos(b), dd = Math.sin(b); s.card([p[0] + c * w * 0.7, p[1] + 0.1, p[2] + dd * w * 0.7], [c * w, -w * 0.25, dd * w], [-dd * w * 0.35, w * 0.7, c * w * 0.35], 'strand', (v) => ramp(cols, 0.3 + (v[1] / o.tall) * 0.6 + r.range(-0.1, 0.1)), (v) => norm([c * 0.6, 0.8, dd * 0.6]), 1, j) }
   }
   return s.build()
 }
@@ -284,6 +290,9 @@ export const leafPictures = (g: Game): Texture => pics ??= bakeArray(g, {
   w: g.render.quality.name === 'low' ? 128 : 256, layers: 18, repeat: true, mips: true, aniso: g.render.quality.anisotropy, frag: NOISE_GLSL + /* glsl */`
 uniform int uLayer; float col = 0.5, a = 0.0;
 void put( float m, float c ) { if ( m > 0.5 ) { col = c; a = 1.0; } else if ( m > 0.0 && a < 0.5 ) { col = c; a = max( a, m ); } }
+float gnoiseV( vec2 x, vec2 p ) { vec2 i = floor( x ), f = x - i, w = f * f * ( 3.0 - 2.0 * f );
+  #define GV( o ) dot( normalize( h2( mod( i + o, p ) + 200.0 ) * 2.0 - 0.9999 ), f - o )
+  return mix( mix( GV( vec2( 0, 0 ) ), GV( vec2( 1, 0 ) ), w.x ), mix( GV( vec2( 0, 1 ) ), GV( vec2( 1, 1 ) ), w.x ), w.y ) * 1.4; }
 mat2 rot( float t ) { float c = cos( t ), s = sin( t ); return mat2( c, - s, s, c ); }
 /* one leaf from its stalk at 0 to its tip at len along +y */
 void leaf( vec2 p, float len, float wid, float tone, float sharp ) { float v = p.y / len; if ( v < 0.0 || v > 1.0 ) return; float w = wid * pow( sin( 3.14159 * pow( v, sharp ) ), 0.8 ), d = abs( p.x ) - w; float m = smoothstep( 0.006, - 0.004, d ); float vein = smoothstep( 0.0, wid * 0.22, abs( p.x ) ); float half_ = p.x > 0.0 ? 0.1 : - 0.04; put( m, tone + half_ + v * 0.12 - 0.1 * ( 1.0 - vein ) - 0.25 * smoothstep( - 0.02, 0.0, d ) ); }
@@ -291,14 +300,14 @@ void main() {
   vec2 u = vUv, p = u * 2.0 - 1.0; float n = gfbm( u * 4.0, 4.0, 4 ), f = gfbm( u * 16.0, 16.0, 3 );
   if ( uLayer == 0 || uLayer == 1 || uLayer == 9 || uLayer == 12 || uLayer == 13 ) {
     int N = uLayer == 0 ? 120 : uLayer == 1 ? 190 : uLayer == 9 ? 90 : uLayer == 12 ? 120 : 70;
-    for ( int i = 0; i < N; i ++ ) { float k = float( i ), t = k / float( N ); vec2 h = h2( vec2( k, float( uLayer ) * 7.0 + 1.0 ) ), g = h2( vec2( k + 90.0, 3.0 ) ); float r = sqrt( 1.0 - t * 0.98 ) * 0.78, an = k * 2.39996; vec2 c = vec2( cos( an ), sin( an ) ) * r * ( 0.85 + 0.2 * h.x );
+    for ( int i = 0; i < N; i ++ ) { float k = float( i ), t = k / float( N ); vec2 h = h2( vec2( k, float( uLayer ) * 7.0 + 1.0 ) ), g = h2( vec2( k + 90.0, 3.0 ) ); float r = sqrt( 1.0 - t ) * 0.8, an = k * 2.39996; vec2 c = vec2( cos( an ), sin( an ) ) * r * ( 0.85 + 0.2 * h.x ) + ( h - 0.5 ) * 0.09;
       if ( uLayer == 13 ) c = vec2( ( h.x - 0.5 ) * 0.9 * ( 1.0 - 0.4 * t ), 1.0 - 2.0 * fract( k * 0.618 ) );
       float a0 = atan( c.x, c.y ) * 0.4 + ( g.x - 0.5 ) * 4.4, tone = 0.34 + 0.5 * t + ( g.y - 0.5 ) * 0.22; vec2 q = rot( - a0 ) * ( p - c );
       if ( uLayer == 0 ) leaf( q + vec2( 0.0, 0.08 ), 0.235 + 0.06 * h.y, 0.07, tone, 0.85 );
       else if ( uLayer == 1 ) leaf( q + vec2( 0.0, 0.05 ), 0.14 + 0.04 * h.y, 0.045, tone, 0.9 );
       else if ( uLayer == 13 ) leaf( rot( 3.14 + ( g.x - 0.5 ) * 2.0 ) * ( p - c ), 0.24, 0.09, tone, 0.7 );
       else if ( uLayer == 9 ) { float rr = length( q ), an2 = atan( q.x, q.y ), lobes = 0.055 + 0.075 * pow( abs( cos( an2 * 2.5 ) ), 1.6 ) * step( abs( an2 ), 2.9 ); put( smoothstep( 0.006, - 0.004, rr - lobes ), tone + 0.12 * cos( an2 * 5.0 ) * step( 0.03, rr ) - 0.1 * step( abs( q.x ), 0.006 ) ); }
-      else { float rr = length( q ), an2 = atan( q.x, q.y ), pet = 0.042 + 0.042 * abs( cos( an2 * 2.5 ) ); put( smoothstep( 0.006, - 0.004, rr - pet ), rr < 0.018 ? 0.42 : 0.62 + 0.36 * t + rr * 1.0 - 0.05 ); }
+      else { float rr = length( q ), an2 = atan( q.x, q.y ), pet = 0.042 + 0.042 * abs( cos( an2 * 2.5 ) ); put( smoothstep( 0.006, - 0.004, rr - pet ), rr < 0.016 ? 0.5 : 0.62 + 0.36 * t + rr * 1.0 - 0.05 ); }
     }
     if ( uLayer == 13 ) put( smoothstep( 0.02, 0.01, abs( p.x + sin( p.y * 5.0 ) * 0.06 ) ) * step( a, 0.5 ), 0.25 );
   } else if ( uLayer == 2 ) { /* a spruce twig: out along +y */
@@ -314,13 +323,13 @@ void main() {
   } else if ( uLayer == 6 ) { /* one big leaf along +y */
     float v = u.y, w = 0.9 * pow( sin( 3.14159 * pow( clamp( v * 0.96 + 0.03, 0.0, 1.0 ), 0.72 ) ), 0.62 ); float rib = abs( fract( ( u.y - abs( p.x ) * 0.32 ) * 9.0 ) - 0.5 ) * 2.0; float cut = smoothstep( 0.72, 0.98, rib ) * smoothstep( 0.5, 0.95, abs( p.x ) / w ) * 0.3; put( smoothstep( 0.012, - 0.008, abs( p.x ) - w * ( 1.0 - cut ) ), 0.48 + ( p.x > 0.0 ? 0.09 : - 0.03 ) + 0.1 * smoothstep( 0.6, 0.95, rib ) + n * 0.16 + 0.12 * abs( p.x ) ); if ( a > 0.5 ) col = mix( col, 0.82, smoothstep( 0.035, 0.015, abs( p.x ) ) * 0.7 );
   } else if ( uLayer == 7 ) { /* bark: long furrows that split and join */
-    a = 1.0; float wx = gfbm( vec2( u.x * 3.0, u.y * 3.0 ) + 2.0, 3.0, 3 ) * 0.55, x = u.x * 7.0 + wx + 0.35 * sin( u.y * 6.2832 * 2.0 + floor( u.x * 7.0 + wx ) * 2.4 ), k = wrap( vec2( floor( x ) ), 7.0 ).x, fx = abs( fract( x ) - 0.5 ) * 2.0; float ridge = 1.0 - smoothstep( 0.45, 0.98, fx ), y = u.y * 3.0 + h1( vec2( k, 4.0 ) ) * 3.0, seg = smoothstep( 0.0, 0.1, fract( y ) ) * smoothstep( 1.0, 0.94, fract( y ) ); col = 0.2 + 0.46 * ridge * mix( 0.62, 1.0, seg ) + 0.16 * ( h1( vec2( k, floor( wrap( vec2( y ), 3.0 ).x ) ) ) - 0.4 ) * ridge + gnoise( vec2( u.x * 40.0, u.y * 8.0 ), 40.0 ) * 0.1 + f * 0.1;
+    a = 1.0; vec2 q = vec2( u.x * 7.0, u.y * 2.0 ) + vec2( gnoiseV( u * vec2( 3.0, 3.0 ), vec2( 3.0, 3.0 ) ) * 0.9, 0.0 ); float r1 = abs( gnoiseV( q, vec2( 7.0, 2.0 ) ) ), r2 = abs( gnoiseV( q * vec2( 2.0, 2.0 ) + 3.7, vec2( 14.0, 4.0 ) ) ), fur = smoothstep( 0.0, 0.3, r1 ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.25, r2 ) ), chip = gnoiseV( vec2( u.x * 10.0, u.y * 9.0 ), vec2( 10.0, 9.0 ) ); col = 0.18 + 0.5 * fur + 0.12 * smoothstep( 0.1, 0.4, chip ) * fur + gnoiseV( vec2( u.x * 44.0, u.y * 8.0 ), vec2( 44.0, 8.0 ) ) * 0.12 + n * 0.1;
   } else if ( uLayer == 8 ) { for ( int i = 0; i < 9; i ++ ) { float k = float( i ); vec2 h = h2( vec2( k, 61.0 ) ); vec2 q = rot( ( h.x - 0.5 ) * 2.2 ) * ( p - vec2( 0.0, - 0.95 + k * 0.14 ) ); float v = q.y / ( 0.55 + 0.6 * h.y ); if ( v > 0.0 && v < 1.0 ) put( smoothstep( 0.02, 0.008, abs( q.x + sin( q.y * 9.0 ) * 0.02 ) - 0.022 * ( 1.0 - v ) ), 0.35 + 0.3 * h.x ); }
   } else if ( uLayer == 10 ) { a = 1.0; vec4 c = cells( u * 7.0 + n * 0.5, 7.0, 0.9 ); col = 0.62 + n * 0.22 + f * 0.1 - 0.12 * smoothstep( 0.35, 0.1, c.x ) * step( 0.7, h1( c.zw ) );
   } else if ( uLayer == 11 ) { a = 1.0; col = 0.86 + n * 0.12 + f * 0.06; for ( int i = 0; i < 26; i ++ ) { float k = float( i ); vec2 h = h2( vec2( k, 71.0 ) ), g = h2( vec2( k, 72.0 ) ); vec2 d = abs( fract( u - h + 0.5 ) - 0.5 ); float l = 0.05 + 0.2 * g.x * g.x; float m = smoothstep( l, l * 0.6, d.x ) * smoothstep( 0.013 + 0.012 * g.y, 0.003, d.y + 0.004 * sin( u.x * 60.0 ) ); col = mix( col, 0.13, m * 0.92 ); }
   } else if ( uLayer == 14 ) { a = 1.0; float y = u.y * 8.0, r = floor( y ), fy = y - r; float x = u.x * 4.0 + mod( r, 2.0 ) * 0.5, fx = abs( fract( x ) - 0.5 ) * 2.0; col = 0.3 + 0.45 * smoothstep( 0.0, 0.3, fy ) * ( 1.0 - 0.5 * smoothstep( 0.6, 1.0, fy ) ) + 0.12 * ( 1.0 - fx ) + f * 0.14 - 0.2 * smoothstep( 0.9, 1.0, fy );
   } else if ( uLayer == 16 ) { /* leaves all over, no gaps */
-    a = 1.0; col = 0.2; float top = 0.0; for ( int l = 0; l < 4; l ++ ) { float sc = 7.0 + float( l ); vec2 x = u * sc + float( l ) * 3.3, i = floor( x ), fr = x - i; for ( int y = - 1; y <= 1; y ++ ) for ( int k = - 1; k <= 1; k ++ ) { vec2 c = wrap( i + vec2( k, y ), sc ), h = h2( c + float( l ) * 17.0 ); vec2 q = rot( h.x * 6.283 ) * ( fr - vec2( k, y ) - 0.5 - ( h2( c + 5.0 ) - 0.5 ) * 0.8 ); float v = q.y / 0.95 + 0.5, w = 0.27 * sqrt( max( 0.0, 1.0 - pow( abs( v * 2.0 - 1.0 ), 2.0 ) ) ); if ( abs( q.x ) < w ) col = 0.3 + 0.12 * float( l ) + 0.2 * h.y + ( q.x > 0.0 ? 0.07 : - 0.03 ) - 0.12 * smoothstep( w * 0.7, w, abs( q.x ) ); } }
+    a = 1.0; col = 0.34; float top = 0.0; for ( int l = 0; l < 4; l ++ ) { float sc = 7.0 + float( l ); vec2 x = u * sc + float( l ) * 3.3, i = floor( x ), fr = x - i; for ( int y = - 1; y <= 1; y ++ ) for ( int k = - 1; k <= 1; k ++ ) { vec2 c = wrap( i + vec2( k, y ), sc ), h = h2( c + float( l ) * 17.0 ); vec2 q = rot( h.x * 6.283 ) * ( fr - vec2( k, y ) - 0.5 - ( h2( c + 5.0 ) - 0.5 ) * 0.8 ); float v = q.y / 0.95 + 0.5, w = 0.27 * sqrt( max( 0.0, 1.0 - pow( abs( v * 2.0 - 1.0 ), 2.0 ) ) ); if ( abs( q.x ) < w ) col = 0.3 + 0.12 * float( l ) + 0.2 * h.y + ( q.x > 0.0 ? 0.07 : - 0.03 ) - 0.12 * smoothstep( w * 0.7, w, abs( q.x ) ); } }
   } else if ( uLayer == 17 ) { /* a broad fan of spruce: several twigs side by side, ragged at the end */
     for ( int b = 0; b < 7; b ++ ) { float s = ( float( b ) - 3.0 ) / 3.0, o1 = mod( float( b ) * 3.0, 7.0 ); vec2 base = vec2( s * 0.16, - 1.0 ); float ang = s * 0.62; vec2 q = rot( ang ) * ( p - base ); float L = 1.94 - abs( s ) * 0.42 - 0.16 * h1( vec2( float( b ), 9.0 ) ), v = q.y / L; if ( v < - 0.02 || v > 1.06 ) continue; put( smoothstep( 0.02, 0.01, abs( q.x ) - 0.01 ) * step( v, 0.95 ), 0.2 );
       for ( int i = 0; i < 44; i ++ ) { float k = float( i ), t = k / 44.0, sd = mod( k, 2.0 ) * 2.0 - 1.0; vec2 h = h2( vec2( k, 41.0 + float( b ) ) ); float len = ( 0.36 - 0.2 * t ) * ( 0.8 + 0.35 * h.x ); vec2 r = rot( - sd * ( 0.95 - 0.45 * t + ( h.y - 0.5 ) * 0.3 ) ) * ( q - vec2( 0.0, t * L * 0.98 ) ); float w = r.y / len; if ( w < 0.0 || w > 1.0 ) continue; put( smoothstep( 0.008, - 0.004, abs( r.x ) - 0.026 * ( 1.0 - w * 0.7 ) ), 0.32 + 0.05 * o1 + w * 0.24 + t * 0.16 + ( h.y - 0.5 ) * 0.16 ); } }
@@ -345,13 +354,13 @@ export function floraMaterial(g: Game, shine = 0): { material: Material; depth: 
   }
   m.customProgramCacheKey = () => 'geco-flora'
   const d = new MeshDepthMaterial(); d.side = DoubleSide; d.defines = { GECO_WIND: '1.0' }
-  d.onBeforeCompile = (s: any) => { Object.assign(s.uniforms, { tPic: uniforms.tPic, gTime: GLOBALS.gTime, gWind: GLOBALS.gWind, gPush: GLOBALS.gPush }); vert(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float gTime; uniform vec4 gWind; uniform vec4 gPush[4]; attribute float gSway;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tPic; varying vec4 vPic;').replace('#include <map_fragment>', 'if ( texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ).a < 0.45 ) discard;') }
+  d.onBeforeCompile = (s: any) => { Object.assign(s.uniforms, { tPic: uniforms.tPic, gTime: GLOBALS.gTime, gWind: GLOBALS.gWind, gPush: GLOBALS.gPush }); vert(s); s.vertexShader = s.vertexShader.replace('vPic = aPic;', 'vPic = aPic; if ( aPic.w < 0.2 ) transformed -= normal * 0.05;').replace('#include <common>', '#include <common>\nuniform float gTime; uniform vec4 gWind; uniform vec4 gPush[4]; attribute float gSway;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tPic; varying vec4 vPic;').replace('#include <map_fragment>', 'if ( texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ).a < 0.45 ) discard;') }
   d.customProgramCacheKey = () => 'geco-flora-depth'
   return { material: m, depth: d }
 }
 /** Stone that belongs to its ground: painted like the cliffs, with moss, sand or snow from the ground on top. */
 export function rockMaterial(ground: { uniforms: Record<string, { value: any }> } | null, o: { color?: string; top?: number; tile?: number } = {}): Material {
-  const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'stone'; if (!ground) { m.color.set(o.color ?? '#8b877d'); return m }
+  const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'stone'; if (!ground) { m.color.set(o.color ?? '#8b877d'); m.flatShading = true; return m }
   const own = { uRock: { value: new Vector4(o.top ?? 0.6, 1 / (o.tile ?? 3.4), 0, 0) }, uRockTint: { value: new Color(o.color ?? '#ffffff') } }
   m.onBeforeCompile = (s: any) => {
     Object.assign(s.uniforms, GLOBALS, ground.uniforms, own); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }

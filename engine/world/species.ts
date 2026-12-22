@@ -3,7 +3,7 @@ import type { BufferGeometry } from 'three'
 import { bamboo, bush, cactus, crystals, log, merge, mushroom, palm, pine, reeds, rock, rosette, strange, tree, type LeafColors } from './flora'
 
 export interface Species {
-  /** Builds one variant at one level of detail (0 is nearest). */ make: (variant: number, lod: number, toy?: boolean) => BufferGeometry
+  /** Builds one variant at one level of detail (0 is nearest). */ make: (variant: number, lod: number) => BufferGeometry
   /** How many different shapes there are. */ variants?: number
   /** Which surface: 'flora', 'stone' (like the cliffs around it) or 'crystal'. */ skin?: 'flora' | 'stone' | 'crystal'
   /** Radius of the part that stops people, 0 for none. */ solid?: number; /** Its height. */ high?: number; /** Solid in its real shape (rocks). */ hull?: boolean
@@ -43,6 +43,7 @@ export const SPECIES: Record<string, Species> = {
   tree_teal: broad({ tall: 8.5, r: 3.4, trunk: 0.34, bark: 'black', leaf: TEAL, pic: 'small', from: 0.45, puffs: 9, puffR: 1.6, squash: 0.6, twist: 3.5, bend: 0.25 }),
   tree_violet: broad({ tall: 7.4, r: 3.6, trunk: 0.3, bark: 'black', leaf: VIOLET, pic: 'blossom', from: 0.42, puffs: 10, puffR: 1.6, squash: 0.62, twist: 3, bend: 0.25 }),
   giant_tree: broad({ tall: 30, r: 14.5, trunk: 2.3, bark: 'oak', leaf: DEEP, from: 0.4, puffs: 24, puffR: 5, card: 0.4, squash: 0.68, roots: 1.1, vines: C('#1f4a1c #3f7c2a #74a840'), twist: 1.6 }, { variants: 1, solid: 2.6, far: 1200, detail: 1.4, room: 7 }),
+  giant_autumn: broad({ tall: 26, r: 12.5, trunk: 2, bark: 'oak', leaf: GOLD, from: 0.4, puffs: 24, puffR: 4.6, card: 0.4, squash: 0.68, roots: 1.1, twist: 1.6 }, { variants: 1, solid: 2.4, far: 1200, detail: 1.4, room: 7 }),
   giant_cherry: broad({ tall: 17, r: 10.5, trunk: 1.25, bark: 'cherry', leaf: PINK, pic: 'blossom', from: 0.36, puffs: 22, puffR: 3.7, card: 0.42, squash: 0.64, roots: 1, twist: 2.4, bend: 0.14 }, { variants: 1, solid: 1.5, far: 1200, detail: 1.4, room: 6 }),
   // conifers and palms
   pine: conifer({ tall: 10, r: 2.5, trunk: 0.23, leaf: PINE }), pine_tall: conifer({ tall: 16, r: 3, trunk: 0.34, leaf: PINE, from: 0.3 }), pine_small: conifer({ tall: 4.2, r: 1.5, trunk: 0.1, leaf: C('#143421 #2f6440 #79a860'), from: 0.08 }, { variants: 2 }),

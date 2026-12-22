@@ -65,6 +65,7 @@ const plant = (what: string, scale: number): Make => (b, x, z, yaw) => { b.plant
 
 export const LANDMARKS: Record<string, { r: number; make: Make; /** Metres it wants to be levelled; 0 leaves the ground alone. */ level?: number }> = {
   giant_tree: { r: 9, level: 3, make: (b, x, z, yaw) => { plant('giant_tree', 1)(b, x, z, yaw); round(b, 9, 4.6, x, z, (px, pz, _a, i) => { b.plants.put(i % 3 ? 'fern' : 'rock_flat', px + b.rng.range(-1, 1), pz + b.rng.range(-1, 1), b.rng, { scale: i % 3 ? 1.1 : 0.7 }) }) } },
+  giant_autumn: { r: 9, level: 3, make: (b, x, z, yaw) => { plant('giant_autumn', 1)(b, x, z, yaw); round(b, 9, 4.6, x, z, (px, pz, _a, i) => { b.plants.put(i % 3 ? 'fern_gold' : 'rock_flat', px + b.rng.range(-1, 1), pz + b.rng.range(-1, 1), b.rng, { scale: i % 3 ? 1.1 : 0.7 }) }) } },
   giant_cherry: { r: 8, level: 3, make: (b, x, z, yaw) => { plant('giant_cherry', 1)(b, x, z, yaw); round(b, 7, 3.6, x, z, (px, pz) => b.plants.put('rock_flat', px, pz, b.rng, { scale: b.rng.range(0.3, 0.6) })) } },
   baobab_lone: { r: 7, level: 3, make: (b, x, z, yaw) => { plant('baobab', 1.35)(b, x, z, yaw); round(b, 5, 5, x, z, (px, pz) => b.plants.put('rock', px, pz, b.rng, { scale: b.rng.range(0.5, 1) })) } },
   stone_circle: { r: 9, level: 7, make: (b, x, z) => {

@@ -7,7 +7,7 @@ import { Rng, clamp, noise2, smooth } from '../core/math'
 import { partsOf, type Part } from '../render/batch'
 import { Prop } from './props'
 import { Crowd, type CrowdItem, type CrowdKind } from './crowd'
-import { crystalMaterial, floraMaterial, rockMaterial } from './flora'
+import { crystalMaterial, floraMaterial, rockMaterial, Shape } from './flora'
 import type { Ground } from './ground'
 import type { Land } from './land'
 import { SPECIES, type Species } from './species'
@@ -35,13 +35,15 @@ export class Plants {
   private grid = new Map<number, Taken[]>(); private mats: Material[] = []
   constructor(readonly g: Game, readonly terrain: Pick<Terrain, 'height' | 'gradient'>, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number; toy?: boolean } = {}) {
     this.toy = !!o.toy; this.plain = g.render.quality.name === 'low'
-    this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.stone = rockMaterial(ground, { top: o.mossy ?? 0.6 }); this.crystal = crystalMaterial(o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff'], 1.6); this.mats.push(this.flora.material, this.flora.depth, this.stone, this.crystal)
+    this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.stone = rockMaterial(o.toy ? null : ground, { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff'], 1.6); this.mats.push(this.flora.material, this.flora.depth, this.stone, this.crystal)
     // Shadows are cast by copies of their own that only the lamps see.
     g.render.sun.shadow.camera.layers.enable(1)
   }
+  /** One plant's geometry, in the style of this world. */
+  shape(sp: Species, variant: number, lod: number) { Shape.toy = this.toy; try { return sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod) } finally { Shape.toy = false } }
   private kind(sp: Species, variant: number): CrowdKind {
     const m = sp.skin === 'stone' ? { material: this.stone } : sp.skin === 'crystal' ? { material: this.crystal } : this.flora
-    const lods = [0, 1, 2].map((l) => [{ geo: sp.make(variant, l, this.toy), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary }
+    const lods = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary }
   }
   /** A library model as a crowd: its nodes flattened, its simpler versions as levels of detail. */
   model(name: string): CrowdKind {
@@ -61,7 +63,7 @@ export class Plants {
     if (sp) {
       const v = rng.int(0, (sp.variants ?? 1) - 1), k = this.kind(sp, v), p = k.lods[0][0], parts = (): Part[] => [{ lods: k.lods.map((l) => l[0].geo), material: p.material, local: new Matrix4(), shadow: sp.shadow !== false }], real = () => { const h = new Object3D(), m = new Mesh(p.geo, p.material); m.castShadow = m.receiveShadow = true; if (p.depth) m.customDepthMaterial = p.depth; h.add(m); return h }
       const e = new Prop(this.g, { pos: [x, this.terrain.height(x, z) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${this.stone.uuid}`, parts, real)
-      if (o.solid !== false && (sp.solid || sp.hull)) { const s = (o.scale ?? 1), h = (sp.high ?? 1.5) * s, body = new Mesh(sp.hull ? sp.make(v, 2, this.toy) : new CylinderGeometry(sp.solid!, sp.solid!, h / s, 8).translate(0, h / s / 2, 0)); const hold = new Object3D(); hold.add(body); this.g.physics.add(e, { body: 'static', shape: sp.hull ? 'hull' : 'cylinder' }, hold) }
+      if (o.solid !== false && (sp.solid || sp.hull)) { const s = (o.scale ?? 1), h = (sp.high ?? 1.5) * s, body = new Mesh(sp.hull ? this.shape(sp, v, 2) : new CylinderGeometry(sp.solid!, sp.solid!, h / s, 8).translate(0, h / s / 2, 0)); const hold = new Object3D(); hold.add(body); this.g.physics.add(e, { body: 'static', shape: sp.hull ? 'hull' : 'cylinder' }, hold) }
       e._batch(); return this.take({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, tree: !!sp.solid })
     }
     const md = this.g.assets.model(name, 'g.scatter'), s = o.scale ?? 1, y = this.terrain.height(x, z), size = md.meta.size ?? [1, 1, 1], col = md.meta.col ?? 'hull', yaw = Math.round(rng.next() * 6283) / 1000, tilt = o.tilt ?? (col === 'trunk' || size[1] > 2.5 ? 0 : 0.5)
@@ -84,7 +86,7 @@ export class Plants {
   private hulls = new Map<string, Float32Array>()
   private collide(sp: Species, name: string, v: number, scale: number, w: number, y: number) {
     const R = this.g.physics.R; let d
-    if (sp.hull) { const k = `${name}/${v}`; let pts = this.hulls.get(k); if (!pts) { const a = sp.make(v, 2, this.toy).attributes.position; this.hulls.set(k, pts = new Float32Array(a.array as any)) } const p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
+    if (sp.hull) { const k = `${name}/${v}`; let pts = this.hulls.get(k); if (!pts) { const a = this.shape(sp, v, 2).attributes.position; this.hulls.set(k, pts = new Float32Array(a.array as any)) } const p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
     else { const h = (sp.high ?? 2) * scale / 2; d = R.ColliderDesc.cylinder(h, sp.solid! * scale).setTranslation(_p.x, y + h - 0.2, _p.z) }
     return this.g.physics.addWorld(d)
   }
@@ -94,6 +96,12 @@ export class Plants {
   /** Brings what stands in a circle back onto the ground after it changed. */
   settle(x: number, z: number, r: number) { for (const t of this.taken) if (t.item && (t.x - x) ** 2 + (t.z - z) ** 2 < r * r) { const y = this.terrain.height(t.x, t.z) - (t.sink ?? 0), was = this.crowd.where(t.item, _p).y; if (Math.abs(was - y) < 0.01) continue; this.crowd.lift(t.item, y); if (t.body) { const p = t.body.translation(); t.body.setTranslation({ x: p.x, y: p.y + y - was, z: p.z }); this.g.physics.dirty = true } } }
 
+  private trodden(x: number, z: number, p: number) { const t = this.terrain as Terrain; return t.read(1, x, z) > 0.12 || (p > 1.5 && (t.read(1, x + p, z) > 0.2 || t.read(1, x - p, z) > 0.2 || t.read(1, x, z + p) > 0.2 || t.read(1, x, z - p) > 0.2)) }
+  /** A few tall ones around the middle, so the first view has something to look past. */
+  frame(names: string[], n: number, land: Land, seed: number) {
+    const rng = new Rng(`frame/${seed}`), t = this.terrain, low = land.o.level ?? -1e9, turn = rng.next() * 6.283
+    for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) { const a = turn + (i + rng.range(-0.35, 0.35)) / n * 6.283, d = rng.range(11, 19 + k * 0.4), x = Math.round(Math.cos(a) * d * 256) / 256, z = Math.round(Math.sin(a) * d * 256) / 256, name = rng.pick(names), sp = SPECIES[name], size = Math.round(rng.range(0.95, 1.3) * 256) / 256; if (t.height(x, z) < low + 0.7 || this.trodden(x, z, 2.2) || !this.free(x, z, (sp.room ?? 1) * size)) continue; this.put(name, x, z, rng, { scale: size }); break }
+  }
   /** Grows a list of rules over the land, in order: later ones find room between earlier ones. */
   grow(rules: PlantRule[], land: Land, seed: number, amount: number) {
     const t = this.terrain as Terrain, half = t.half, low = land.o.level ?? -1e9, dry = low < -1e8, reachOut = t.reach - half - 5, g = { x: 0, z: 0 }
@@ -110,8 +118,8 @@ export class Plants {
         const keep = r.clear ?? 7; if (x * x + z * z < keep * keep) continue
         const y = t.height(x, z); if (!dry && (y - low < up[0] || y - low > up[1])) continue; if (dry && y > up[1]) continue
         t.gradient(x, z, g); const s = Math.sqrt(g.x * g.x + g.z * g.z); if (s < sl[0] || s > sl[1]) continue
-        const p = r.path ?? 1.2; if (p > 0 && out < 4 && (t.read(1, x, z) > 0.12 || (p > 1.5 && (t.read(1, x + p, z) > 0.2 || t.read(1, x - p, z) > 0.2 || t.read(1, x, z + p) > 0.2 || t.read(1, x, z - p) > 0.2)))) continue
         const sp = SPECIES[name]; if (!sp) fail(`There is no plant called "${name}".`, 'Check the biome table.')
+        const p = (r.path ?? 1.2) === 0 ? 0 : Math.max(r.path ?? 1.2, sp.skin === 'stone' ? (sp.room ?? 0) * size * 0.8 : 0); if (p > 0 && out < 4 && this.trodden(x, z, p)) continue
         if (!this.free(x, z, (sp.room ?? 0.4) * size * 0.9)) continue
         this.put(name, x, z, rng, { scale: Math.round(size * 256) / 256, solid: out < 12 })
       }

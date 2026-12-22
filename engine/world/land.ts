@@ -28,7 +28,7 @@ export interface LandSpec {
   /** Points of paths given by the game. */ paths?: XZ[][]
   flat?: { x: number; z: number; r: number; y?: number }[]
   /** The game's own height, given x, z and the natural height. */ height?: (x: number, z: number, natural: number) => number
-  /** How much of the ground grass covers, 0..1, and how patchy it is. */ cover: number; patchy?: number
+  /** How much of the ground grass covers, 0..1, and how patchy it is. */ cover: number; patchy?: number; /** Metres above the water where it begins. */ dry?: number
 }
 
 const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - a, m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m }
@@ -157,7 +157,7 @@ export class Land {
       mask[k * 4] = Math.round(clamp(0.5 + v * 0.9 - 0.08) * 255)
       const wet = o.ice ? 1 - smooth(0.02, 0.1, y - low) : 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0))
       const path = mask[k * 4 + 1] / 255
-      mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.12, 0.45, path)) * smooth(0.12, 0.6, y - low))
+      mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.3, 0.6, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
     }
     void T
   }

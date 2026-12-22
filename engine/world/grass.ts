@@ -31,8 +31,10 @@ export const LEAF_LIGHT = ShaderChunk.lights_lambert_pars_fragment.replace('vec3
 interface Piece { v: number[][]; i: number[] }
 const blade = (seg: number): Piece => { const v: number[][] = [], i: number[] = []; for (let s = 0; s < seg; s++) { const t = s / seg, w = 1 - t * t * 0.75; v.push([-w, t, 0, 0], [w, t, 0, 0]); if (s) { const a = (s - 1) * 2; i.push(a, a + 1, a + 2, a + 2, a + 1, a + 3) } } v.push([0, 1, 0, 0]); const a = (seg - 1) * 2; i.push(a, a + 1, a + 2); return { v, i } }
 const join = (...p: Piece[]): Piece => { const o: Piece = { v: [], i: [] }; for (const q of p) { const b = o.v.length; o.v.push(...q.v); o.i.push(...q.i.map((x) => x + b)) } return o }
-/** A flat head of petals facing up and a little out, at the top of the stem. */
-const petals = (n: number, r: number, cup: number, y = 1): Piece => { const v: number[][] = [[0, y - cup * 0.01, 0, 2]], i: number[] = []; for (let k = 0; k < n; k++) { const a = k / n * 6.283, b = (k + 0.5) / n * 6.283; v.push([Math.cos(a) * r * 0.42, y + cup * 0.03, Math.sin(a) * r * 0.42, 1.6], [Math.cos(b) * r, y + cup * 0.12, Math.sin(b) * r, 1]) } for (let k = 0; k < n; k++) { const a = 1 + k * 2, b = a + 1, c = 1 + (k + 1) % n * 2; i.push(0, a, c, a, b, c) } return { v, i } }
+/** An open flower at the top of the stem: broad petals round a small heart. */
+const petals = (n: number, r: number, cup: number, y = 1, heart = 0.3): Piece => { const v: number[][] = [[0, y - 0.02, 0, 1.3]], i: number[] = [], rise = (q: number) => y + cup * 0.012 * q; for (let k = 0; k < n; k++) for (const [o, q] of [[0, 0.42], [0.28, 0.98], [0.72, 0.98]]) { const a = (k + o) / n * 6.283; v.push([Math.cos(a) * r * q, rise(q * q * 4), Math.sin(a) * r * q, q < 0.5 ? 1.25 : 1]) } for (let k = 0; k < n; k++) { const a = 1 + k * 3, c = 1 + (k + 1) % n * 3; i.push(0, a, a + 1, 0, a + 1, a + 2, 0, a + 2, c) } if (heart) { const b = v.length; v.push([0, y + 0.035, 0, 2]); for (let k = 0; k < 5; k++) v.push([Math.cos(k * 1.257) * r * heart, y + 0.012, Math.sin(k * 1.257) * r * heart, 2]); for (let k = 0; k < 5; k++) i.push(b, b + 1 + k, b + 1 + (k + 1) % 5) } return { v, i } }
+/** Little bells hanging round the stem. */
+const bells = (n: number, r: number, from: number): Piece => { const v: number[][] = [], i: number[] = []; for (let k = 0; k < n; k++) { const a = k * 2.4, y = from + (1 - from) * k / Math.max(1, n - 1), c = Math.cos(a) * r * 0.75, d = Math.sin(a) * r * 0.75, b = v.length; v.push([c, y, d, 1.2]); for (let s = 0; s < 4; s++) v.push([c + Math.cos(s * 1.571) * r * 0.6, y - 0.13, d + Math.sin(s * 1.571) * r * 0.6, 1]); for (let s = 0; s < 4; s++) i.push(b, b + 1 + s, b + 1 + (s + 1) % 4) } return { v, i } }
 const ear = (rings: number, r: number, from: number, sides = 3): Piece => { const v: number[][] = [], i: number[] = []; for (let k = 0; k <= rings; k++) { const t = k / rings, w = r * Math.sin(Math.PI * (0.12 + t * 0.86)); for (let s = 0; s < sides; s++) { const a = s / sides * 6.283 + k * 0.6; v.push([Math.cos(a) * w, from + (1 - from) * t, Math.sin(a) * w, 1]) } } for (let k = 0; k < rings; k++) for (let s = 0; s < sides; s++) { const a = k * sides + s, b = k * sides + (s + 1) % sides; i.push(a, b, a + sides, a + sides, b, b + sides) } return { v, i } }
 const stem = (top = 1): Piece => ({ v: [[-0.35, 0, 0, 0], [0.35, 0, 0, 0], [0, top, 0, 0]], i: [0, 1, 2] })
 const leafAt = (a: number, y: number, l: number, w: number): Piece => { const c = Math.cos(a), s = Math.sin(a); return { v: [[0, y, 0, 0], [c * l * 0.5 - s * w, y + 0.12, s * l * 0.5 + c * w, 0], [c * l * 0.5 + s * w, y + 0.12, s * l * 0.5 - c * w, 0], [c * l, y + 0.1, s * l, 0]], i: [0, 1, 2, 2, 1, 3] } }
@@ -42,8 +44,8 @@ const PLANTS: Record<GrassKind, (lod: number) => Piece> = {
   grass: (l) => blade([4, 2, 1][l]), sprout: (l) => join(blade(l ? 1 : 2), leafAt(0.4, 0.25, 3, 0.8), leafAt(2.6, 0.35, 3, 0.8), leafAt(4.6, 0.3, 3, 0.8)),
   wheat: (l) => l ? join(stem(0.8), { v: [[-0.9, 0.7, 0, 1], [0.9, 0.7, 0, 1], [0, 1, 0, 1]], i: [0, 1, 2] }) : join(stem(0.78), ear(l ? 1 : 2, 1.25, 0.7), leafAt(1, 0.3, 6, 0.7)),
   reed: (l) => l > 1 ? join(blade(1), stem(1)) : join(stem(0.8), ear(2, 1.5, 0.72, 4), blade(3)),
-  flower: (l) => l ? join(stem(), petals(3, 5.6, 1)) : join(stem(), petals(6, 5, 1), leafAt(0.7, 0.3, 4, 0.9)), daisy: (l) => l ? join(stem(), petals(3, 5.2, -0.3)) : join(stem(), petals(8, 4.8, -0.3)), tulip: (l) => l ? join(stem(0.8), dot2(3, 0.7)) : join(stem(0.8), ear(2, 2.6, 0.72, 4), leafAt(1, 0.05, 5, 1.1)),
-  lavender: (l) => l ? join(stem(0.55), dot2(1.9, 0.42)) : join(stem(0.55), ear(3, 1.7, 0.42, 3)), bell: (l) => l ? join(stem(), dot2(3, 0.66)) : join(stem(), petals(5, 3.4, -5, 0.98), petals(5, 2.8, -5, 0.78)), clover: () => join(leafAt(0, 0.8, 5, 1.8), leafAt(2.1, 0.8, 5, 1.8), leafAt(4.2, 0.8, 5, 1.8), stem(0.8)),
+  flower: (l) => l ? join(stem(), petals(l > 1 ? 2 : 4, 4.6, 2, 1, 0)) : join(stem(), petals(5, 4.4, 3), leafAt(0.7, 0.3, 4, 0.9)), daisy: (l) => l ? join(stem(), petals(l > 1 ? 2 : 4, 4.4, 0, 1, 0)) : join(stem(), petals(8, 4.2, 0, 1, 0.34)), tulip: (l) => l ? join(stem(0.8), dot2(3, 0.7)) : join(stem(0.8), ear(2, 2.6, 0.72, 4), leafAt(1, 0.05, 5, 1.1)),
+  lavender: (l) => l ? join(stem(0.55), dot2(1.9, 0.42)) : join(stem(0.55), ear(3, 1.7, 0.42, 3)), bell: (l) => l ? join(stem(), bells(l > 1 ? 1 : 3, 3.4, 0.66)) : join(stem(), bells(6, 2.6, 0.52), leafAt(1.2, 0.1, 6, 0.9)), clover: () => join(leafAt(0, 0.8, 5, 1.8), leafAt(2.1, 0.8, 5, 1.8), leafAt(4.2, 0.8, 5, 1.8), stem(0.8)),
 }
 
 export interface GroundSource { uniforms: Record<string, { value: any }>; height(x: number, z: number): number; /** Half the size of the area it covers, and its middle. */ half: number; x?: number; z?: number }
@@ -142,12 +144,13 @@ void growBlade() {
   float reach = t * t * tall, up = t * tall * ( 1.0 - 0.34 * b * b * t );
   vec3 p = root + vec3( bend.x * reach, up, bend.y * reach );
   p.xz += uRing.w > 0.5 ? side * aPart.x * wide : ( side * aPart.x + dir * aPart.z ) * wide;
+  if ( uRing.w < 0.5 && aPart.w > 0.9 ) { float z = aPart.z * wide * ( 0.75 + 0.5 * r2 ); p.y += z * 0.62; p.xz -= dir * z * 0.24; }
   vec3 gn = groundN( uv ); vec2 face = vec2( side.y, -side.x );
   gBladeN = normalize( gn * 1.0 + vec3( side.x * aPart.x * 0.35 + bend.x * 0.35 * t, 0.25, side.y * aPart.x * 0.35 + bend.y * 0.35 * t ) + vec3( face.x, 0.0, face.y ) * 0.12 );
   gBladeP = p;
   float own = aPart.w; vec3 green = col.rgb * mix( 0.42, 1.32, smoothstep( 0.0, 0.95, t ) ) * ( 0.86 + 0.28 * r2 ); green = mix( green, uTip.rgb * ( 0.5 + dot( col.rgb, vec3( 0.6 ) ) ), uTip.a * t * t ); green *= 1.0 + 0.22 * wave * t * gWind.z;
   green = mix( green, col.rgb, smoothstep( uRing.z * 0.35, uRing.z * 0.9, dist ) * 0.75 );
-  vec3 petal = uPetal[ int( floor( fract( r1 * 3.7 + spots.b ) * 3.999 ) ) ].rgb * ( 0.82 + 0.3 * r2 ); if ( own > 1.5 ) petal = own > 1.8 ? mix( petal, vec3( 1.0, 0.72, 0.12 ), 0.85 ) : petal * 0.8;
-  vInk = vec4( mix( green, petal, step( 0.5, own ) ), step( 0.5, own ) * uLeaf.y );
+  vec3 petal = uPetal[ int( floor( fract( r1 * 3.7 + spots.b ) * 3.999 ) ) ].rgb * ( 0.82 + 0.3 * r2 ); if ( own > 1.01 ) petal = own > 1.8 ? vec3( 1.0, 0.62, 0.08 ) : petal * mix( 1.0, 0.55, ( own - 1.0 ) * 2.5 );
+  vInk = vec4( mix( green, petal, step( 0.5, own ) ), step( 0.5, own ) * ( uLeaf.y + 0.1 ) );
 }
 `
