@@ -1,23 +1,57 @@
-# Reaching under the engine
-> Everything is open: three.js, physics, sound, the page. Extend or replace any part with a plugin.
+# Going your own way
+> Everything is open: three.js, physics, sound, the page. One question, one answer, for games that leave the ready parts.
 
 ```ts
-import { game, THREE, type Plugin } from 'geco'
-const wind: Plugin = {
-  name: 'my-wind',
-  install(g) { (g as any).gust = (n: number) => { /* add your own methods to g */ } },
-  tick(g, dt) { /* every step: rules */ }, frame(g, dt) { /* every picture: looks */ }, sceneStart(g) {}, sceneEnd(g) { /* clean up */ },
-}
-game({ title: 'Kites', plugins: [wind], play(g) {
-  const m = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.3, 120, 16), g.mat('gold'))
-  const e = g.add(m, { pos: [0, 2, 0], body: 'dynamic', shape: 'hull' })   // your object as an entity
-  g.scene.add(new THREE.AxesHelper(2))                                      // or straight into the scene
+import { game, THREE, vec, type Game, type Plugin } from 'geco'
+declare module 'geco' { interface Game { gust(n: number): void } }        // types for what a plugin adds
+const wind: Plugin = { name: 'my-wind',
+  install(g) { g.gust = (n) => { g.camera.shake(n) } }, sceneStart(g) {}, sceneEnd(g) {},
+  tick(g, dt) { /* every step: rules */ }, frame(g, dt) { /* every picture: looks */ } }
+game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, play(g) {
+  g.sky({ time: 'golden' }); g.plane({ size: 400, mat: 'olive' })
+  const at = vec(0, 3, 0)                                                  // your own camera, turned by mouse, stick and thumb
+  g.camera.follow(at, { mode: 'free', turn: true, pitchLimits: [-1.4, 1.4] })
+  g.update((dt) => { at.addScaledVector(g.input.dir, 8 * dt); if (g.input.pressed('fire')) g.gust(0.3) })
+  g.frame(() => { const { three, yaw, pitch } = g.camera; three.position.copy(at); three.rotation.set(-pitch, yaw + Math.PI, 0, 'YXZ') })
+  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.3, 120, 16), g.mat('gold'))
+  g.add(knot, { pos: [0, 4, 12], body: 'dynamic', shape: 'hull' })         // your object as an entity
 } })
 ```
-- **Replace a part**: a plugin with the same name as a built-in one takes its place (`g.plugins.map((p) => p.name)`). The sources are in `engine/`, small and readable: copy one, change it, pass it in.
-- **three.js**: `g.scene`, `g.render.gl` (WebGLRenderer), `g.camera.three`, `e.object`. Your own materials get the engine's air, wind and tint by themselves; a hand-written ShaderMaterial can `...globalUniforms()` and use `GLOBAL_PARS`.
-- **The picture**: `g.render.pipeline.post` holds every number of the final image; change any of them at any time. `g.render.pipeline.late` is drawn after everything solid and may read its colour and depth.
-- **Physics**: `g.physics.world` (Rapier). **Sound**: `g.audio`. **Page**: `g.root` is the element everything lives in; add HTML with `g.hud.html`.
-- **Any npm library** you install in the game's folder can be imported; it is packed into the file. It must not load anything from the network.
-- **Steps and pictures**: rules run at exactly 60 steps a second, whatever the screen does. Random numbers in rules come from the game's seed, `Math.random` included, so a run can be repeated. Keep `Date`, `performance.now` and `setTimeout` out of rules; use `g.time` and `g.after`.
-- **Files**: a game may have as many `.ts` files as you like beside `main.ts`.
+
+## Camera and picture
+- **How far it sees** (view distance): `g.camera.three.far = 14000; g.camera.three.near = 1`. Default 0.1 to 1200. Haze closes shortly before `far`; `g.sky({ haze: 0 })` takes it away.
+- **Moving it yourself**: `g.camera.look(from, at, fov)` in `g.frame` every time, or `mode: 'free'` as above. Rules read `g.input.yaw`, `pitch`, `look` (turn of this step), never `g.camera`: online every machine has its own camera.
+- **Endless turning** (space): `pitchLimits: [-1e6, 1e6]`, and turn your own quaternion by `g.input.look`.
+- **Every number of the final picture** (bloom, contrast, warmth …): `post: { bloom: 0.4 }` in `game()`, or `g.render.pipeline.post` at any time (`./geco docs PostSettings`).
+- **World to screen**: `g.render.toScreen(pos)` → `{ x, y, front, inside }` in page pixels.
+- **What the device affords**: `g.render.quality.name` is low, medium, high or ultra. For looks only.
+
+## Light, materials, shaders
+- **What lights the scene**: sun `g.render.sun`, lamps `g.light`, and the sky as environment map. Your own surroundings: `g.render.setEnvironment(textureOrScene, 1)` after `g.sky()`; a sky that changes (`cycle`, `set`) puts its own back.
+- **three.js materials** get the engine's air, wind, tint and shadows by themselves.
+- **A shader of your own**: `new THREE.ShaderMaterial({ uniforms: { ...globalUniforms(), mine }, fragmentShader: GLOBAL_PARS + '…' })`. It has `gTime`, `gSunDir`, `gSunColor` and `gecoAir(worldPos, cameraPosition)` (haze: rgb, amount in a).
+- **Your material on a `g.model` shape**: `const o = ship.copy(); o.traverse((m) => { if (m instanceof THREE.Mesh) m.material = mine }); g.add(o)`. One mesh per `m.part`. Vertex attributes: `color`, and `gMat` = roughness, metal, glow.
+- **Changing that material**: clone it, in `onBeforeCompile` call the original's first (`old.call(this, shader, gl)`), then replace; give it a `customProgramCacheKey` of its own.
+- **Drawn after everything solid**, reading its colour and depth: add to `g.render.pipeline.late`.
+
+## Files of your own
+- Everything in the game's `assets` folder is packed; no list needed. `g.assets.texture('name')`, `await g.assets.json('data', 'name')`, `await g.assets.bytes(kind, 'name')`. Models `g.prop('name')`, sounds `g.sfx('name')`.
+- **A picture in HTML**: `img.src = URL.createObjectURL(new Blob([await g.assets.bytes('texture', 'name')]))`.
+- **npm libraries** installed in the game's folder can be imported if they load nothing from the network. As many `.ts` files as you like.
+
+## Interface
+- **Own HTML**: `g.hud.html(id, html, { at })` stays, `g.ui.panel(html, { title })` waits; or add to `g.ui.el`.
+- **CSS**: `theme: { css: '.my{font-size:16t;padding:8u}' }`. `u` is the interface unit (1 px on a laptop, grows on TV), `t` a text size that stays readable. In inline styles: `calc(var(--g-u)*8px)`.
+- **Theme values**: `--g-ink --g-paper --g-line --g-accent --g-accent-ink --g-good --g-warn --g-bad --g-font --g-title --g-round`; edges of the safe area `--g-top --g-right --g-bottom --g-left`. Classes: `ui-btn main`, `ui-btn sub`. Icons: `g.ui.icon('heart')` gives HTML.
+- **Buttons for every device**: `data-f` on the element, then `el.addEventListener('pick', fn)` on it (the event does not bubble).
+
+## Rounds and rules
+- **What ends a round**: only `g.win()` and `g.lose()`. They open the panel and set `g.over`; steps go on behind it. Without a panel: `g.go('play', params)`. Again starts the same scene with the same params.
+- **Without entities**: keep your state in plain arrays, step it in `g.update`, draw it in `g.frame` (`THREE.InstancedMesh` in `g.scene`), blend steps with `g.alpha`.
+- **Repeatable**: `g.rng`, `g.range` and `Math.random` in rules come from the seed. No `Date`, `performance.now` or `setTimeout`.
+- **Own events**: `g.emit('wave', 3)`, `g.on('wave', (n) => …)`.
+- **Physics** underneath: `g.physics.world` (Rapier). **Sound**: `g.audio`.
+
+## Changing the engine
+- **Replace a part**: a plugin with the name of a built-in one takes its place (`g.plugins.map((p) => p.name)`). Copy its file from `engine/`, change it, pass it in.
+- **Add to a class**: `Entity.prototype.panic = …` with `declare module 'geco/core/entity' { interface Entity { panic: number } }`.

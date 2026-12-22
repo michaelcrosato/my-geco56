@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
 /** shots: [{ png, label }]. Returns the file written. */
-// A picture costs its reader about a token for every 330 pixels, so sheets are no larger than they need to be. --large gives more.
+// A picture costs its reader width x height / 750 tokens, about 2,000 for a sheet: less than most text output, so do not shrink sheets further. --large gives more.
 const LARGE = process.argv.includes('--large')
 export async function sheet(shots, file, { width = LARGE ? 1536 : shots.length <= 2 ? 1000 : shots.length <= 6 ? 1160 : 1320, columns } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true })

@@ -1,15 +1,15 @@
 # Geco: 3D games in one HTML file
 
-You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, every device (touch, keyboard, mouse, controllers, TV remotes), split screen and online play. This page is enough to start.
+You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, every device (touch, keyboard, mouse, controllers, TV remotes), split screen and online play.
 
-**Do not read `engine/`, `tools/` or `examples/` to learn it.** That is 300,000 tokens of dense code, more than a whole game costs to make. Everything it can do is in `./geco docs`, every option with its meaning in `./geco docs g.sky`, and what you get wrong is answered by the error. Trust the parts: movement, cameras, touch controls, combat, menus and bots are tuned and tested on every device, so do not write your own versions unless your idea needs one.
+**Do not read `engine/`, `tools/` or `examples/` to learn it**: 300,000 tokens of dense code, more than a whole game costs. `./geco docs` answers every question, also in plain words. Trust the parts: movement, cameras, touch controls, combat, menus and bots are tuned on every device; write your own only if your idea needs it.
 
 ## Commands
 ```
 ./geco new my-game                    a small working game to change
 ./geco check my-game                  after every change: types, crashes, problems, random play, your tests; writes ONE picture of computer, phone, TV. Look at it.
 ./geco play my-game '<script>'        play it yourself: t.goTo('chest'); await t.fight('enemy'); await t.shot('boss')
-./geco docs combat ui                 one page per topic, several at once · docs g: everything on g · docs g.character Maker: calls and classes with all options
+./geco docs combat ui                 pages · docs g: every call by topic · docs g.shoot Character: a call with its options, a class · docs view distance: search
 ./geco find old door, lantern, wolf   4,000 models, 370 characters, 190 surfaces, 1,700 sounds, 5,700 icons · ./geco look <names>: pictures of them
 ./geco build my-game --out game.html  the file to ship: everything inside, works offline
 ```
@@ -60,27 +60,37 @@ game({
 })
 ```
 
-## What you need → where to read
-| | |
+## What to read
+One command before you write: `./geco docs models ui` plus the pages of your kind. The rest when a question comes up.
+
+| Kind | Pages |
 |---|---|
-| Landscapes `g.world`, plants, water: **world** · rooms, dungeons, houses, cities, courses `g.level` `g.dungeon`: **levels** · sky, time, weather, light: **sky** | the art direction `look`: **looks** · boxes, props, surfaces, lamps: **shapes** · *your own models* `g.model`: **models** · searching and adding files: **assets** |
-| People and their moves: **characters** · animals, monsters, mascots from words `g.creature`: **creatures** · minds, enemies, bosses, waves: **ai** · walking there, crowds, bots: **nav** | melee, shooting, pickups, using, zones, checkpoints: **combat** · guns, torches: **guns** · routes, towers, building, picking: **strategy** · grids, tactics, puzzles: **boards** |
-| Cars, karts, planes, boats, tanks: **vehicles** · circuits, races, cups: **racing** · bodies, forces, rays: **physics** | talking, choices, cutscenes: **story** · title, HUD, menus, shops, levels, results: **ui** · effects, marks, screen feel: **fx** · sound, music: **audio** |
-| Actions, pointing, several players at one machine: **controls** · **camera** · rooms and play over the internet: **online** | playing and testing by script: **testing** · plugins, three.js underneath, replacing parts: **engine** |
+| adventure, survival, open land | world characters combat ai |
+| dungeon, stealth, horror | levels characters combat ai |
+| shooter | levels characters combat guns ai |
+| platformer, mascots, party | creatures levels fx |
+| racing | vehicles racing fx |
+| flying, space | vehicles sky engine |
+| strategy, towers, building | strategy boards world ai |
+| puzzle, board, cards | boards shapes controls |
+| farm, life, story | world characters story strategy |
+| your own rules and hero | engine controls fx |
+
+More pages: `looks` art direction · `sky` time, weather, light · `shapes` boxes, props, lamps · `assets` searching, own files · `nav` walking there, crowds · `physics` · `audio` · `camera` · `match` rounds of several players · `online` · `testing` scripts and tests · `engine` view distance, own camera, shaders, CSS, plugins.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
 - **Everything is an entity**: `pos` (write to it to move it), `yaw`, `vel`, `hp`, `team`, `data`, `on(event)`, `hurt`, `dist`, `dirTo`, `remove`. Give it a `tag` and find it: `g.all('enemy')`, `g.near(hero, 8, 'enemy')`, `g.on('death', 'enemy', fn)`.
-- **Places**: `[x, z]` rests on the ground, `[x, y, z]` is exact; an entity or vector works too. Metres, seconds, radians. `yaw` 0 looks along +Z, the camera's usual direction.
+- **Places**: `[x, z]` rests on the ground, `[x, y, z]` is exact; an entity or vector works too. Metres, seconds, radians. `yaw` 0 looks along +Z, the camera's usual direction; then **+X is on the LEFT** of the picture, and yaw grows to the left.
 - **Time**: `g.update(dt)` for rules (always 60 a second), `g.frame` for looks. `g.after(2, fn)`, `g.every(1, fn)`, `await g.wait(1)`, `g.tween(door.pos, { y: 3 }, 0.6)`. Never `setTimeout` or `Date.now`.
 - **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Not in variables outside `play`: they survive a restart.
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
 - **Library names pack themselves** when they stand in quotes in your code. Names put together while running go into `assets: ['tree_*']`.
-- **Mistakes** stop with a message that says how to fix them. If you are not sure about an option, guess: the message knows better than you.
-- Any part can be bypassed: `g.scene` and `THREE` are three.js.
+- **More files**: `import { THREE, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never type `g` as `any`: with `Game`, one check names every wrong option in all files at once, with the right ones. So do not look option lists up in advance; guess.
+- Any part can be bypassed: `g.scene` and `THREE` are three.js (page `engine`).
 
 ## What makes it good
-The engine makes any game look decent. That is not enough: a player must want to tell a friend about it.
+Any game looks decent here. That is not enough: a player must want to tell a friend about it.
 1. **Its own idea.** One rule nobody expects, with consequences. Two or three systems that act on each other beat ten that do not.
 2. **Its own face.** Pick a `look`, three colours and an accent for what matters. Build the ten things players look at most with `g.model` and `g.creature` in one style; use the library for the rest. Name places and people.
 3. **Every action answers**: a move, an effect, a sound, a bit of camera. Hits stop time for a moment, pickups fly to you, doors creak.
@@ -90,9 +100,9 @@ The engine makes any game look decent. That is not enough: a player must want to
 7. **Reasons to come back**: levels with stars, difficulty, records, unlocks, a second player.
 
 ## How to work
-**Every call sends your whole conversation again**, so forty calls cost half of eighty, and a picture weighs as much as a page of code. Ask for everything you know you need in one command (several topics, several searches, several plays with `&` and `wait`, each with its own `--out`), write whole files, change many things between two checks, and put six labelled shots on one sheet instead of reading six pictures. A finished game takes 40 to 60 calls.
+**Every call sends your whole conversation again**, so forty calls cost half of eighty, and what you print or read is paid for in every later call. Ask for everything you know you need in one command (several pages, several searches, several plays with `&` and `wait`, each with its own `--out`). Send a command and the Read of its picture in one message: they run in order. Write whole files, change many things between two checks, and put six labelled shots on one sheet: a picture costs width × height / 750 tokens, about 2,000 for a sheet. A finished game takes 40 to 60 calls.
 
-1. Read the topics you need in one go. Decide idea, look, levels and finale before you type.
+1. Read the pages for your kind of game in one go. Decide idea, look, levels and finale before you type.
 2. Write the whole game at once in a few files, with numbers in tables at the top. Then `./geco check`.
 3. Play every stage with `./geco play` and several `t.shot()`, and write tests that win and lose it (`./geco docs testing`).
 4. Look at the pictures as a critic: list the ten weakest things, fix them together, look again. Two or three such rounds make the difference.

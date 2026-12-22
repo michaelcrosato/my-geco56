@@ -21,5 +21,6 @@ g.camera.look([12, 8, 12], [0, 1, 0], 40)                                    // 
 - **Cutscenes**: `await g.camera.shot(from, to, lookFrom, lookTo, seconds)` (docs: story).
 - **Focus**: `g.render.pipeline.post.dof = 0.7` blurs what is nearer or farther than the target.
 - **Split screen**: `players: { max: 2, split: true }`, then `player.camera` for each.
-- **Your own**: after `g.camera.look(…)` the three.js camera is yours: `g.frame(() => { g.camera.three.position.lerp(…) })`.
+- **Left and right**: looking along +Z (yaw 0) +X is on the LEFT of the picture; `side` looks along -Z, there +X is on the right. Yaw grows to the left.
+- **Your own**: call `g.camera.look(from, at, fov)` in `g.frame` every time; the title keeps such a camera too. With steering, and how far it sees: docs engine.
 - **Relative steering** is done for you: `g.input.dir` is the stick turned by the camera.
