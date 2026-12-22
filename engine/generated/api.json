@@ -8834,7 +8834,7 @@
     "flat": {
      "type": "FlatOptions[]",
      "optional": true,
-     "doc": "Places to make level, for buildings and arenas. Nothing grows on them."
+     "doc": "Places to make level, for buildings and arenas. Nothing grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
     },
     "paths": {
      "type": "false | Place[][]",
@@ -16806,8 +16806,8 @@
   {
    "on": "Plants",
    "name": "free",
-   "sig": "free(x: number, z: number, r: number, sites?)",
-   "doc": "Is a circle of ground free? Building sites count as taken unless sites is false.",
+   "sig": "free(x: number, z: number, r: number, sites?, weeds?)",
+   "doc": "Is a circle of ground free? Building sites count as taken unless sites is false, and small wild plants unless weeds is false.",
    "file": "engine/world/plants.ts"
   },
   {
@@ -16871,6 +16871,13 @@
    "name": "toy",
    "sig": "toy: boolean",
    "doc": "Plain rounded shapes instead of leaves.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "weed",
+   "sig": "weed(x: number, z: number, r: number)",
+   "doc": "Takes away the small wild plants in a circle, for something the game itself puts there.",
    "file": "engine/world/plants.ts"
   },
   {

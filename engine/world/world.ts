@@ -57,7 +57,7 @@ export interface WorldOptions {
   grass?: number
   /** How many small things: flowers, ferns, pebbles, logs. */
   details?: number
-  /** Places to make level, for buildings and arenas. Nothing grows on them. */
+  /** Places to make level, for buildings and arenas. Nothing grows on them. They level your own height as well, but keep a pit or mound it makes well inside them. */
   flat?: FlatOptions[]
   /** Your own paths, each a list of points. Without them a few trails lead to the landmarks. false: no paths. */
   paths?: Place[][] | false
