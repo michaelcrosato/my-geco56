@@ -132,7 +132,7 @@ declare module '../char/character' {
     /** @internal */ _fp?: { root: Object3D; sway: { x: number; y: number }; bob: number; kick: number; raise: number; yaw: number; pitch: number }
   }
 }
-export interface Torch { lamp: Lamp; /** Light thrown back by whatever it shines on. */ bounce: Lamp; on: boolean; /** 0..1 */ charge: number; battery: number }
+export interface Torch { /** @internal metres to what it shines on */ near?: number; lamp: Lamp; /** Light thrown back by whatever it shines on. */ bounce: Lamp; on: boolean; /** 0..1 */ charge: number; battery: number }
 const _q = new Quaternion(), _v = new Vector3()
 
 declare module '../game' { interface Game { /** @internal */ torches: Map<Character, Torch> } }
@@ -169,8 +169,8 @@ export const shooterPlugin: Plugin = {
   },
   frame(g, dt) {
     for (const [c, t] of g.torches) { // The beam follows the eyes a little late, as a hand would.
-      const l = t.lamp, f = c.player && !c.player.bot ? c.aim : c.forward, eye = c.eyes; if (c.player) eye.lerp(c.player.camera.three.position, c.player.camera.mode === 'first' ? 1 : 0); l.enabled = t.on && c.alive; l.pos.copy(eye).add(_v.set(-Math.cos(c.yaw) * 0.16, -0.14, Math.sin(c.yaw) * 0.16)).addScaledVector(f, c._fp ? 0.75 : 0.35); l.dir.lerp(f, 1 - Math.exp(-16 * dt)).normalize(); l._f = t.charge < 0.18 ? (fxRng.next() < 0.12 ? 0.35 : 0.85) : 1
-      const b = t.bounce, h = l.enabled ? g.physics.ray(eye, l.dir, { max: 14, ignore: [c] }) : undefined; b.enabled = !!h; if (h) { b.pos.copy(h.point).addScaledVector(h.normal, 0.5); b.power = (l.power / 4) * 0.42 / (1 + h.dist * h.dist * 0.06) }
+      const l = t.lamp, f = c.player && !c.player.bot ? c.aim : c.forward, eye = c.eyes; if (c.player) eye.lerp(c.player.camera.three.position, c.player.camera.mode === 'first' ? 1 : 0); l.enabled = t.on && c.alive; l.pos.copy(eye).add(_v.set(-Math.cos(c.yaw) * 0.16, -0.14, Math.sin(c.yaw) * 0.16)).addScaledVector(f, Math.min(c._fp ? 0.75 : 0.35, (t.near ?? 7) * 0.12)); l.dir.lerp(f, 1 - Math.exp(-16 * dt)).normalize(); const wall = g.physics.ray(eye, f, { max: 7, ignore: [c] })?.dist ?? 7; t.near = t.near === undefined ? wall : t.near + (wall - t.near) * (1 - Math.exp(-7 * dt)); l._f = (t.charge < 0.18 ? (fxRng.next() < 0.12 ? 0.35 : 0.85) : 1) * clamp(t.near / 5.5, 0.09, 1) ** 2
+      const b = t.bounce, h = l.enabled ? g.physics.ray(eye, l.dir, { max: 14, ignore: [c] }) : undefined; b.enabled = !!h; if (h) { const off = clamp(h.dist * 0.6, 0.5, 1.6); b.pos.copy(h.point).addScaledVector(h.normal, off); b.power = (l.power / 4) * 0.42 * off * off * 2 * clamp(h.dist / 5.5, 0.12, 1) / (1 + h.dist * h.dist * 0.06) }
     }
     for (const p of g.players) {
       const c = p.entity as Character | undefined, f = c?._fp; if (!c || !f || !c.gun) continue; const cam = p.camera, eye = cam.three, gun = c.gun, dy = cam.yaw - f.yaw, dp = cam.pitch - f.pitch; f.yaw = cam.yaw; f.pitch = cam.pitch

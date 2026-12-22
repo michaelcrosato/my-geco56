@@ -1,5 +1,6 @@
 import { Box3, Color, FogExp2, HemisphereLight, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
 import { SunLight } from 'three/addons/lights/SunLight.js'
+import { machine } from '../core/device'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
@@ -70,18 +71,9 @@ export class Render {
     catch { fail('This browser cannot draw 3D graphics (WebGL2 is missing or switched off).', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.') }
     this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false
     this.pipeline = new Pipeline(gl!); this.pipeline.sun = this.sun; this.halos = new Halos(this.pipeline); this.pmrem = new PMREMGenerator(gl!)
-    const best = this.guess(); this.setQuality(g.tool.quality ?? g.save.$quality ?? best)
+    const best = machine(); this.software = best.software; this.setQuality(g.tool.quality ?? g.save.$quality ?? best.name)
     addEventListener('resize', () => this.resize()); this.resize()
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); warn('The graphics context was lost.', 'Usually too much memory: use fewer or smaller textures.') })
-  }
-  private guess(): string {
-    const ua = navigator.userAgent, tv = /smart-?tv|tizen|web0s|webos|bravia|aft|googletv|crkey|hbbtv/i.test(ua), phone = /android|iphone|ipad|mobile/i.test(ua) || (navigator.maxTouchPoints > 2 && /mac/i.test(ua))
-    const ext = this.gl.getContext().getExtension('WEBGL_debug_renderer_info'), name = ext ? String(this.gl.getContext().getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
-    if (/swiftshader|llvmpipe|software|basic render/i.test(name)) { this.software = true; return 'low' }
-    if (tv) return 'low'
-    if (phone) return /apple|adreno \(tm\) [78]|mali-g[67]1[05]|mali-g[79]|immortalis|xclipse/i.test(name) ? 'medium' : 'low'
-    if (/intel/i.test(name) && !/arc/i.test(name)) return 'medium'
-    return 'high'
   }
   get quality() { return this.pipeline.quality }
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */

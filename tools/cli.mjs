@@ -3,7 +3,7 @@ import path from 'node:path'
 import http from 'node:http'
 import os from 'node:os'
 import { build as esbuild } from 'esbuild'
-import { buildGame, findGame, listGames, ROOT, UsageError, wordsIn } from './build.mjs'
+import { buildGame, findGame, listGames, ROOT, UsageError } from './build.mjs'
 import { closeBrowser, DEVICES } from './browser.mjs'
 import { openPlay, printProblems } from './session.mjs'
 import { change, light, sheet } from './sheet.mjs'
@@ -100,7 +100,7 @@ async function check() {
   if (pocket.calls > 260) note(`${pocket.calls} draw calls on a phone.`, 'Aim for under 200. Use g.prop and g.scatter for repeated things (they are drawn together), and fewer different people at once.'); if (pocket.tris > 1.2e6) note(`${(pocket.tris / 1e6).toFixed(1)} million triangles on a phone.`, 'Aim for under a million. Use fewer or simpler models, or a smaller world.')
   if (desk.ms > 7) note(`One step of the game takes ${desk.ms.toFixed(1)} ms; it must stay well under 16.`, 'Look for loops over all entities inside loops over all entities; use g.near and g.nearest.')
   if (desk.sounds === 0) note('No sound was played.', "Add g.sfx('…') to the things that happen, and g.music('…'). Search: ./geco find --kind sfx jump"); if (desk.music === '' || desk.music === null && desk.sounds !== null) note('There is no music.', "Add music: { play: '…' } to game({ … }). Search: ./geco find --kind music calm")
-  const src = [...wordsIn([game.entry])].length, code = fs.readdirSync(game.dir).filter((f) => f.endsWith('.ts')).map((f) => fs.readFileSync(path.join(game.dir, f), 'utf8')).join('\n'); void src; if (!/\b(win|lose)\s*\(/.test(code)) note('The game never calls g.win() or g.lose().', 'Give it an ending; the engine shows the result and offers to play again.')
+  const code = fs.readdirSync(game.dir).filter((f) => f.endsWith('.ts')).map((f) => fs.readFileSync(path.join(game.dir, f), 'utf8')).join('\n'); if (!/\b(win|lose)\s*\(/.test(code)) note('The game never calls g.win() or g.lose().', 'Give it an ending; the engine shows the result and offers to play again.')
   const errors = printProblems(all); for (const n of notes) console.log('note: ' + n)
   console.log(`${rel(b.file)}  ${size(b.html.length)}. Biggest: ${b.sizes.filter(([k]) => k !== 'data:rapier').slice(0, 4).map(([k, n]) => `${k} ${size(n)}`).join(', ')}.`); console.log(`Played ${desk.time?.toFixed(0) ?? 0} s: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step. Drawn: ${desk.calls} calls and ${(desk.tris / 1000).toFixed(0)}k triangles, ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k on a phone.`)
   console.log(`${rel(await sheet(shots, shotFile(b, 'check')))}   (look at it)`)

@@ -2,6 +2,7 @@ import { AnimationClip, ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMi
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import type { Game } from '../game'
+import { machine } from './device'
 import { closest, fail } from './errors'
 
 /** Kinds of library assets. Names are unique within a kind. */
@@ -77,7 +78,7 @@ export class Assets {
   missing(kind: AssetKind, name: string, where = ''): Error {
     const at = where ? `${where}: ` : '', all: Record<string, string[]> | undefined = this.g.tool.catalog
     try {
-      if (all?.[kind]?.includes(name)) fail(`${at}${kind} "${name}" is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${name}'], … }).`)
+      if (all?.[kind]?.includes(name)) fail(`${at}${kind} "${name}" is in the library but not in this build: the build did not see that your code uses it. Names put together while running are not seen.`, `Add it to your game: game({ assets: ['${name}'], … }).`)
       const near = closest(name, all?.[kind] ?? this.names(kind), 5)
       fail(`${at}there is no ${kind} called "${name}".`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}Search with: ./geco find ${name.replace(/[_\d]+/g, ' ').trim() || kind}`)
     } catch (e) { return e as Error }
@@ -111,7 +112,10 @@ export class Assets {
   async decodeTexture(kind: AssetKind, name: string): Promise<Texture> {
     const m = this.need(kind, name, 'texture'), bytes = await this.bytes(kind, name)
     const blob = new Blob([bytes as any], { type: m.t === 'png' ? 'image/png' : m.t === 'jpg' ? 'image/jpeg' : 'image/webp' })
-    const bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+    let bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+    // Weak devices have little graphics memory: a surface of 1024 pixels takes 13 MB there, one of 512 a quarter.
+    const q = this.g.tool.quality ?? this.g.save?.$quality ?? machine().name, cap = kind !== 'texture' ? Infinity : q === 'low' ? 512 : q === 'medium' ? 1024 : Infinity, big = Math.max(bmp.width, bmp.height)
+    if (big > cap) try { const k = cap / big, small = await createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); bmp.close(); bmp = small } catch { /* this browser cannot: keep the big one */ }
     const t = new Texture(bmp as any); t.name = name; t.flipY = false
     t.colorSpace = m.linear ? LinearSRGBColorSpace : SRGBColorSpace
     t.wrapS = t.wrapT = m.clamp ? ClampToEdgeWrapping : RepeatWrapping

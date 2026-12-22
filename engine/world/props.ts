@@ -5,6 +5,8 @@ import { check, fail } from '../core/errors'
 import { partsOf, type Part, type Slot } from '../render/batch'
 import type { MaterialLike } from '../render/materials'
 import type { BodyOptions } from '../physics/physics'
+import type { Lamp } from '../render/renderer'
+import type { Tint } from '../core/math'
 
 export interface PropOptions extends EntityOptions, BodyOptions {
   /** Recolours or replaces the surface. */
@@ -13,6 +15,8 @@ export interface PropOptions extends EntityOptions, BodyOptions {
   shadow?: boolean
   /** Makes it this many metres tall, whatever the model's own size. */
   tall?: number
+  /** Lights the lamp, candle or torch: true, or a colour. Its place comes from the model. */
+  lit?: boolean | Tint
 }
 export interface ShapeOptions extends EntityOptions, BodyOptions {
   /** Metres: one number, or [width, height, depth]. */
@@ -32,6 +36,24 @@ const _m = new Matrix4()
 /** A thing drawn in a batch with its copies until you touch its object. */
 export class Prop extends Entity {
   slot: Slot | null = null
+  /** @internal how the model says it moves */ how?: { hinge?: { part?: string; axis: 'x' | 'y' | 'z'; open: number }; slide?: { part?: string; axis: 'x' | 'y' | 'z'; by: number }; press?: { part: string; down: number }; spin?: { part: string; axis: 'x' | 'y' | 'z' } }
+  /** The lamp of a lantern made with lit: true. */ lamp?: Lamp
+  /** Is its lid, door or gate open? */ isOpen = false
+  private rest?: number
+  /** Opens a chest, a door, a gate, or pushes a button down, as the model is made to. close() undoes it. Can be awaited. */
+  open(seconds: number | unknown = 0.55): Promise<unknown> { return this.swing(true, typeof seconds === 'number' ? seconds : 0.55) }
+  /** Shuts it again. */
+  close(seconds = 0.45): Promise<unknown> { return this.swing(false, seconds) }
+  private swing(on: boolean, seconds: number): Promise<unknown> {
+    const h = this.how ?? {}, m = h.hinge ?? h.slide ?? h.press; if (!m) fail(`${this.label} cannot be opened: the model has no lid, door or button that moves.`, "Models that open: ./geco find chest door gate button. For your own model tween a part: g.tween(e.part('lid').rotation, { x: -1.6 }, 0.5).")
+    if (on === this.isOpen) return Promise.resolve(); this.isOpen = on; const name = (m as any).part as string | undefined, ob: any = name ? this.part(name) : null, axis = h.press ? 'y' : (m as any).axis as 'x' | 'y' | 'z', by = h.hinge ? h.hinge.open : h.slide ? h.slide.by : -h.press!.down, o = { ease: on ? 'back' : 'inOut' } as any
+    this.g.sfx?.(h.press ? 'switch' : name === 'lid' ? 'chest' : on ? 'door_open' : 'door_close', { at: this, volume: 0.6 }); this.emit(on ? 'open' : 'close')
+    if (ob) { const to = h.hinge ? ob.rotation : ob.position; this.rest ??= to[axis] as number; return this.g.tween(to, { [axis]: this.rest + (on ? by : 0) }, seconds, o) as any }
+    if (h.hinge) { this.rest ??= this.yaw; return this.g.tween(this, { yaw: this.rest + (on ? by : 0) }, seconds, o) as any }
+    this.rest ??= 0; const from = this.pos.clone(), way = new Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0).applyQuaternion(this.quat).multiplyScalar(on ? by : -by); return this.g.tween(this.pos, { x: from.x + way.x, y: from.y + way.y, z: from.z + way.z }, seconds, o) as any
+  }
+  /** Keeps the blades of a windmill, a fan or a saw turning, in radians per second. 0 stops them. */
+  spin(speed = 1) { const s = this.how?.spin; if (!s) fail(`${this.label} has nothing that spins.`, "Turn a part yourself: g.frame((dt) => { e.part('wheel').rotation.x += dt })."); const ob = this.part(s!.part) as any, was = this._ob.userData.spin; this._ob.userData.spin = speed; if (was === undefined) this.g.frame((dt) => { ob.rotation[s!.axis] += (this._ob.userData.spin ?? 0) * dt }) ; return this }
   constructor(g: Game, o: EntityOptions, private key: string, private parts: () => Part[], private real: () => Object3D, readonly far = 400) { super(g, o, new Object3D()) }
   /** @internal */ _batch() { this._place(1); this._ob.updateMatrix(); this.slot = this.g.batches.add(this.key, this.parts, this._ob.matrix, this.body?.kind === 'dynamic' || this.body?.kind === 'kinematic', this.far) }
   /** Its own three.js object. Reading this takes it out of the batch, so change it freely. */
@@ -122,13 +144,18 @@ export const propsPlugin: Plugin = {
       if (typeof name !== 'string') fail('g.prop() needs a model name first.', "Example: g.prop('barrel', { pos: [2, 3] }). Search names with: ./geco find barrel")
       check(o, 'PropOptions', `g.prop('${name}')`); const md = g.assets.model(name, 'g.prop'), opt = { ...o }
       if (opt.tall && md.meta.size) opt.scale = opt.tall / md.meta.size[1]
-      if (!opt.name) opt.name = name
+      if (!opt.name) opt.name = name; delete opt.lit
       const mat = o.mat !== undefined ? g.materials.get(o.mat, `g.prop('${name}') mat`) : null
       const real = () => { const c = md.root.clone(true); for (const k of [...c.children]) if (/_lod\d$/.test(k.name)) c.remove(k); if (mat) c.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }); return c }
       const e = new Prop(g, opt, `${name}|${mat?.uuid ?? ''}|${o.shadow !== false}`, () => { const p = partsOf(md.root, o.shadow !== false); if (mat) for (const x of p) x.material = mat; return p }, real)
       const col = md.meta.col ?? 'auto'
       if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (col === 'trunk' ? 'cylinder' : o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, col === 'trunk' && !o.shape ? trunkOf(md.meta.trunk) : real())
-      e._batch(); return e
+      e._batch(); e.how = md.meta as any
+      if (o.lit) {
+        const at = md.meta.light ?? [0, (md.meta.size?.[1] ?? 1) * 0.8, 0], fire = /candle|torch|fire|brazier|candelabra|chandelier|lantern/.test(name), k = typeof o.scale === 'number' ? o.scale : opt.scale as number ?? 1, p = new Vector3(at[0], at[1], at[2]).multiplyScalar(k).applyQuaternion(e.quat).add(e.pos)
+        e.lamp = g.light({ pos: [p.x, p.y, p.z], color: o.lit === true ? fire ? '#ffb066' : '#ffe9c4' : o.lit, power: 1, range: /candle\b|candle_/.test(name) ? 5 : 9, flicker: fire ? 0.35 : 0, glow: true })
+      }
+      return e
     }
   },
 }

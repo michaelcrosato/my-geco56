@@ -5,6 +5,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { ASSETS, loadCatalog } from './catalog.mjs'
+import { may, namesIn } from './names.mjs'
 
 export const ROOT = path.resolve(import.meta.dirname, '..')
 const TARGET = ['chrome87', 'safari15', 'firefox100']
@@ -51,14 +52,6 @@ const engine = {
     b.onResolve({ filter: /^(three|three\/.*|@dimforge\/.*|meshoptimizer.*|fflate)$/ }, async (a) => a.pluginData === 'x' ? undefined : b.resolve(a.path, { resolveDir: ROOT, kind: a.kind, pluginData: 'x' }))
   },
 }
-/** Every quoted word in the game's own code: the names of the assets it uses are among them. */
-export function wordsIn(files) {
-  const words = new Set()
-  for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) { words.add(m[2]); for (const w of m[2].split(/[\s,]+/)) if (w && w !== m[2]) words.add(w) }
-  // Getting into a vehicle needs the seated moves, which the engine names, not the game.
-  if (files.some((f) => /\.enter\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['drive', 'ride']) words.add(w)
-  return words
-}
 /** Works out which library assets a game needs. */
 export function chooseAssets(words, catalog, extra = []) {
   const chosen = new Map(), missing = []
@@ -67,8 +60,8 @@ export function chooseAssets(words, catalog, extra = []) {
   for (const k of needs.always) add(k, 'the engine')
   const list = [...words, ...extra]
   for (const w of list) {
-    for (const kind of catalog.kinds) if (catalog.has(kind, w)) add(`${kind}:${w}`, `"${w}"`)
-    if (needs.words[w]) for (const k of needs.words[w]) add(k, `"${w}"`)
+    for (const kind of catalog.kinds) if (catalog.has(kind, w) && may(words, w, kind)) add(`${kind}:${w}`, `"${w}"`)
+    if (needs.words[w] && may(words, w, 'needs')) for (const k of needs.words[w]) add(k, `"${w}"`)
   }
   for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }
   // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
@@ -106,7 +99,7 @@ export async function buildGame(game, { minify = true, write = true } = {}) {
   }
   const js = out.outputFiles.find((f) => f.path.endsWith('.js')).text, map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
   const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules'))
-  const words = wordsIn(files), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
+  const words = namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) warnings.push(`The library has no ${k}, needed by ${why}.`)
   const parts = [], manifest = {}, sizes = []
   const put = (key, buf, meta) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([key, data.length]) }

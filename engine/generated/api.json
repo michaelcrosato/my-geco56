@@ -4688,6 +4688,11 @@
      "optional": true,
      "doc": "Makes it this many metres tall, whatever the model's own size."
     },
+    "lit": {
+     "type": "boolean | Tint",
+     "optional": true,
+     "doc": "Lights the lamp, candle or torch: true, or a colour. Its place comes from the model."
+    },
     "pos": {
      "type": "Place",
      "optional": true,
@@ -9563,9 +9568,44 @@
   },
   {
    "on": "Prop",
+   "name": "close",
+   "sig": "close(seconds?): Promise<unknown>",
+   "doc": "Shuts it again.",
+   "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Prop",
+   "name": "isOpen",
+   "sig": "isOpen",
+   "doc": "Is its lid, door or gate open?",
+   "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Prop",
+   "name": "lamp",
+   "sig": "lamp: Lamp",
+   "doc": "The lamp of a lantern made with lit: true.",
+   "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Prop",
    "name": "object",
    "sig": "object: Object3D",
    "doc": "Its own three.js object. Reading this takes it out of the batch, so change it freely.",
+   "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Prop",
+   "name": "open",
+   "sig": "open(seconds?: number | unknown): Promise<unknown>",
+   "doc": "Opens a chest, a door, a gate, or pushes a button down, as the model is made to. close() undoes it. Can be awaited.",
+   "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Prop",
+   "name": "spin",
+   "sig": "spin(speed?)",
+   "doc": "Keeps the blades of a windmill, a fan or a saw turning, in radians per second. 0 stops them.",
    "file": "engine/world/props.ts"
   },
   {

@@ -1,0 +1,65 @@
+// Finds the library names in a game's code. A name counts where it can mean an asset: the word 'snow' in mat: 'snow' is a surface,
+// in weather: 'snow' it is not, and in a line of dialogue it is only a word.
+import fs from 'node:fs'
+
+/** Every string in a piece of code with the code just before it. Comments are skipped; texts with ${} inside are cut at them. */
+export function stringsIn(code) {
+  const out = []; let i = 0, line = ''; const n = code.length
+  const text = (q) => { let s = ''; for (; i < n && code[i] !== q; i++) { if (code[i] === '\\') { i++; s += code[i] === 'n' ? '\n' : code[i] ?? ''; continue } if (q !== '`' && code[i] === '\n') break; if (q === '`' && code[i] === '$' && code[i + 1] === '{') { if (s) out.push({ s, before: line, cut: true }); s = ''; i += 2; walk('}'); i--; line = '`'; continue } s += code[i] } i++; return s }
+  function walk(end) {
+    let depth = 0
+    for (; i < n; ) {
+      const c = code[i], d = code[i + 1]
+      if (c === '/' && d === '/') { while (i < n && code[i] !== '\n') i++; continue }
+      if (c === '/' && d === '*') { i = code.indexOf('*/', i + 2); if (i < 0) { i = n; return } i += 2; continue }
+      if (c === '"' || c === "'" || c === '`') { i++; const before = line, s = text(c); out.push({ s, before: before.slice(-70), cut: false }); line = (before + '§').slice(-90); continue }
+      if (c === '/' && /[=(,:[!&|?{};\n]\s*$/.test(line)) { // a pattern: its quotes are not strings
+        let k = i + 1, set = false; for (; k < n && code[k] !== '\n'; k++) { if (code[k] === '\\') k++; else if (code[k] === '[') set = true; else if (code[k] === ']') set = false; else if (code[k] === '/' && !set) break }
+        if (code[k] === '/') { i = k + 1; line += 'r'; continue }
+      }
+      if (c === '{') depth++; else if (c === '}') { if (end === '}' && depth === 0) { i++; return } depth-- }
+      line = (line + c).slice(-90); i++
+    }
+  }
+  walk(''); return out
+}
+
+const none = [], S = (...k) => new Set(k), NEEDS = S('needs'), SOUND = S('sfx'), MODEL = S('model'), SURFACE = S('material', 'texture'), EITHER = S('material', 'texture', 'model')
+/** What a word may stand for, by the option it is given to … */
+const KEYS = {
+  weather: NEEDS, biome: S('ambience', 'needs'), kind: S('needs', 'model'), style: NEEDS, look: NEEDS, theme: NEEDS, looks: NEEDS, fly: none, motes: none, surface: none, time: none, shape: none, body: none, driver: none, edge: none, mode: none, camera: none, pick: none, by: none, from: none, foe: none, on: none, use: none,
+  tag: none, tags: none, name: MODEL, title: none, tagline: none, id: MODEL, type: MODEL, label: none, text: none, team: none, ease: none, event: none, action: none, howto: none, state: none, key: none, pad: none, touch: none, at: none, align: none, facing: none, lock: none, credits: none, words: none, description: none, desc: none, hint: none, line: none, say: none, story: none, lore: none, note: none, message: none, msg: none, goal: none, intro: none, ending: none,
+  controls: none, items: S('icon', 'model', 'sfx', 'texture'), modes: none, levels: none, options: none, choices: none, combo: none, phases: none, pattern: none, legend: none, patrol: none, races: NEEDS, only: none,
+  icon: S('icon'), icons: S('icon'), sfx: SOUND, sound: SOUND, music: S('music', 'needs'), track: S('music'), ambience: S('ambience', 'sfx'), mat: SURFACE, base: EITHER, ground: EITHER, path: EITHER, cliff: EITHER, shore: EITHER, road: EITHER, wall: EITHER, floor: EITHER, roof: EITHER, model: MODEL, hold: MODEL, right: MODEL, left: MODEL, back: MODEL, font: S('font'), hdri: S('hdri'), image: S('texture'), portrait: S('texture'),
+}
+/** … or by the function it is passed to. Functions that are not listed may take anything. */
+const CALLS = { play: none, strike: none, popup: none, sfx: SOUND, ambience: S('ambience', 'sfx', 'needs'), music: S('music', 'needs'), stinger: none, prop: MODEL, character: MODEL, vehicle: MODEL, scatter: MODEL, mat: SURFACE, decal: S('texture'), texture: S('texture'), icon: S('icon'), creature: none, portrait: none, fx: NEEDS, recipe: none, define: none, brain: NEEDS, arm: NEEDS, look: NEEDS, track: NEEDS, theme: NEEDS,
+  on: none, once: none, off: none, emit: none, pressed: none, down: none, released: none, held: none, value: none, all: none, find: none, count: none, near: none, nearest: none, is: none, addTag: none, removeTag: none, has: none, go: none, option: none, bar: none, goal: none, timer: none, slots: none, html: none, hide: none, show: none, remove: none, toast: none, banner: none, prompt: none, say: none, ask: none, glyph: none, mark: none, expression: none, emote: none, feel: none, wear: none, crosshair: none, button: none, set: NEEDS, log: none, warn: none, querySelector: none, createElement: none, getContext: none, addEventListener: none, setAttribute: none, part: none, socket: none, beam: none, trail: none, Error: none, fail: none, enemy: none, open: none, unlock: none }
+const WORDY = new Set(['on', 'once', 'off', 'emit', 'all', 'find', 'count', 'near', 'nearest', 'is', 'say', 'ask', 'toast', 'banner', 'popup', 'prompt', 'text', 'log', 'pressed', 'glyph', 'feel', 'expression', 'emote', 'goal', 'play', 'strike', 'noise', 'mark', 'counter', 'title'])
+const ANY = null
+function roleOf(before) {
+  const b = before.replace(/\s+$/, ''); let m
+  if (/[=!]==?$/.test(b) || /\bcase$/.test(b) || /\bin$/.test(b)) return none                                   // compared with, not used
+  if ((m = /([\w$]+)\??\s*:\s*\[(?:\s*§\s*,)*$/.exec(b))) return Object.hasOwn(KEYS, m[1]) ? KEYS[m[1]] : ANY                 // in a list given to an option
+  if ((m = /([\w$]+)\??\.?\((?:[^()]*,)$/.exec(b)) && WORDY.has(m[1])) return none                                // later things passed to a function that only takes words
+  if ((m = /([\w$]+|§)\??\s*:$/.exec(b)) && !/\?[^:]*:$/.test(b.slice(-40))) return Object.hasOwn(KEYS, m[1]) ? KEYS[m[1]] : ANY // an option
+  if ((m = /([\w$]+)\??\.?\($/.exec(b))) return Object.hasOwn(CALLS, m[1]) ? CALLS[m[1]] : ANY                   // the first thing passed to a function
+  return ANY
+}
+/** The words of a game: a set of strings with the kinds each may stand for in .roles (null: any). */
+export function namesIn(files, known = () => false) {
+  const words = new Set(); words.roles = new Map()
+  // bandit_m and rock_1 can only be library names, wherever they stand
+  const add = (w, role) => { if (role !== ANY && /^[a-z]+(_[a-z\d]+)+$/.test(w)) role = ANY; words.add(w); if (role === ANY) words.roles.set(w, ANY); else if (words.roles.get(w) !== ANY) { const r = words.roles.get(w) ?? new Set(); for (const k of role) r.add(k); words.roles.set(w, r) } }
+  for (const f of files) for (const { s, before } of stringsIn(fs.readFileSync(f, 'utf8'))) {
+    if (!s || s.length > 400) continue
+    add(s, roleOf(before))
+    // Lists in one string: '4 bandit_m, 2 orc' and 'oak birch rock'. A sentence is not a list.
+    if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) add(w, ANY) }
+  }
+  // Getting into a vehicle needs the seated moves, which the engine names, not the game.
+  if (files.some((f) => /\.enter\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['drive', 'ride']) add(w, ANY)
+  return words
+}
+/** May this word stand for an asset of this kind? 'needs' asks for what the engine lists under the word. */
+export const may = (words, w, kind) => { const r = words.roles?.get(w); return r === undefined || r === ANY || r.has(kind) }
