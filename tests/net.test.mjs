@@ -145,8 +145,8 @@ test('a game without online play says how to add it', async () => {
   const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-off`); fs.mkdirSync(dir, { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'\ngame({ title: 'Alone', play(g) { const two = g.players.length + 1; g.state.roots = [Math.pow(two, 0.5), two ** 0.5, Math.sin(two)]; g.on('hello', (p, x) => { g.state.got = [p.name, x] }) } })\n`)
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), p = await (await browser()).newPage(); await p.goto(pathToFileURL(built.file).href); await p.waitForFunction(() => window.__geco?.ready)
   assert.equal(await p.evaluate(() => window.__geco.g.net.create().catch((e) => e.message)), 'This game is not set up for online play.\n  Fix: Add it: game({ players: { max: 4, online: true } }).')
-  await p.evaluate(() => window.__geco.g.net.send('hello', [1])); await p.waitForFunction(() => window.__geco.g.state.got); assert.deepEqual(await p.evaluate(() => window.__geco.g.state.got), ['Player 1', [1]]); assert.equal(await p.evaluate(() => String(Math.sin).includes('native')), true); await p.close()
-  assert.deepEqual(await p.evaluate(async () => { const { g } = window.__geco; await g._enter('play', {}); return [...g.state.roots, window.__geco.reports.length] }), [Math.SQRT2, Math.SQRT2, Math.sin(2), 0]) // with the browser's own functions
+  await p.evaluate(() => window.__geco.g.net.send('hello', [1])); await p.waitForFunction(() => window.__geco.g.state.got); assert.deepEqual(await p.evaluate(() => window.__geco.g.state.got), ['Player 1', [1]]); assert.equal(await p.evaluate(() => String(Math.sin).includes('native')), true)
+  assert.deepEqual(await p.evaluate(async () => { const { g } = window.__geco; await g._enter('play', {}); return [...g.state.roots, window.__geco.reports.length] }), [Math.SQRT2, Math.SQRT2, Math.sin(2), 0]); await p.close() // with the browser's own functions
 })
 test('./geco net passes a sound game, and names the variable that outlived a round in one that is not', async () => {
   const run = async (code) => {

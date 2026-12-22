@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
-import { CameraRig } from '../render/camera'
+import type { CameraRig } from '../render/camera'
 import { check, fail, suggest } from '../core/errors'
 import { clamp, wrapAngle } from '../core/math'
 import { resolveActions, type Action, type ActionOptions, type PadButton } from './actions'
@@ -131,7 +131,7 @@ export class Player {
   get camera(): CameraRig {
     const { rigs } = this.g.render, here = (p: Player) => p.local && !p.bot
     if (here(this) || this === this.g.player && !this.g.players.some(here)) return rigs[Math.min(this.view, rigs.length - 1)]
-    if (this.blind?.of !== rigs[0]) this.blind = { of: rigs[0], rig: new CameraRig(this.g) }
+    if (this.blind?.of !== rigs[0]) this.blind = { of: rigs[0], rig: new (rigs[0].constructor as new (g: Game) => CameraRig)(this.g) }
     const { rig } = this.blind!; if (!rig.target) rig.mode = rigs[0].mode
     return rig
   }
