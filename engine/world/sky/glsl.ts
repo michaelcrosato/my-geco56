@@ -69,14 +69,14 @@ float rise( float y, float t ) { float q = t * ( 2.0 * R * y + t ); return q / (
 // How deep a point is inside a cloud, as a share of the layer's height: above 0 is inside.
 float body( vec3 p, float h, float lod, float fine ) {
   vec3 q = p + uShift;
-  float big = textureLod( tNoise, vec3( q.x * 0.0083, 0.31, q.z * 0.0083 ), 0.0 ).r, mid = textureLod( tNoise, vec3( q.z * 0.041, 0.77, q.x * 0.041 ), 0.0 ).r, puff = textureLod( tNoise, vec3( q.x * 0.083, 0.11, q.z * 0.083 ), 0.0 ).g;
-  float c = ( big - 0.5 ) * 0.55 + ( mid - 0.5 ) * 1.35 + ( puff - 0.45 ) * 1.9 * ( 1.0 - uMore.x ) + 0.5;
+  float big = textureLod( tNoise, vec3( q.x * 0.0083, 0.31, q.z * 0.0083 ), 0.0 ).r, mid = textureLod( tNoise, vec3( q.z * 0.041, 0.77, q.x * 0.041 ), 0.0 ).r; vec2 puff = textureLod( tNoise, vec3( q.x * 0.083, 0.02 + p.y * 0.07, q.z * 0.083 ), 0.0 ).ga; // changes with height, so walls bulge
+  float c = ( big - 0.5 ) * 0.55 + ( mid - 0.5 ) * 1.35 + ( puff.x - 0.45 ) * 1.9 * ( 1.0 - uMore.x ) + 0.5;
   c -= 0.27 * smoothstep( 12.0, 0.5, length( p.xz ) ) * smoothstep( 0.8, 0.5, uCloud.x ); // fair weather keeps the sky overhead open
-  float in0 = ( c - 1.06 + uCloud.x * 1.06 ) * 1.5 + max( uCloud.x - 0.85, 0.0 ) * 9.0;
+  float in0 = ( c - 1.06 + uCloud.x * 1.06 ) * 1.5 + max( uCloud.x - 0.85, 0.0 ) * 9.0; in0 += ( 0.04 - clamp( 0.62 - puff.y, 0.0, 0.5 ) * 0.7 ) * smoothstep( 0.4, 0.0, abs( in0 ) ) * ( 1.0 - uMore.x ); // thin rims are torn
   if ( in0 <= 0.0 ) return min( in0 * 0.4, -0.015 );
   float tower = smoothstep( 0.42, 0.7, big ) * smoothstep( 0.35, 0.75, mid ), top = pow( min( in0 * 1.5, 1.0 ), 0.42 ) * mix( mix( 0.13, 0.3, tower ), mix( 0.25, 1.0, tower ), uCloud.z ) - 0.03;
   vec4 n = textureLod( tNoise, q * vec3( 0.17, 0.21, 0.17 ), lod );
-  float grow = 0.3 + 0.7 * smoothstep( 0.0, 0.16, h );
+  float grow = 0.3 + 0.7 * smoothstep( 0.0, clamp( top * 0.4, 0.03, 0.16 ), h ); // flat below, billows above, whatever the size of the cloud
   float m = top - h - ( ( 1.0 - n.g ) * ( 0.1 + 0.26 * top ) + ( 1.0 - n.b ) * 0.13 + ( 1.0 - n.a ) * 0.04 ) * grow;
   if ( fine > 0.0 && m > -0.07 ) { float l2 = log2( 1.0 + length( p.xz ) * 0.17 ); vec4 e = textureLod( tNoise, q * 0.79 + n.gba * 0.1, l2 ); m -= ( ( 1.0 - e.g ) * 0.062 + ( 1.0 - e.b ) * 0.03 ) * fine * grow; if ( l2 < 2.0 ) m -= ( 1.0 - textureLod( tNoise, q * 3.7 + e.gba * 0.07, l2 ).b ) * 0.022 * fine * ( 1.0 - l2 * 0.5 ); }
   float base = ( n.a - 0.5 ) * 0.03 + ( 1.0 - mid ) * 0.04; return min( m, ( h - base ) * 1.6 );
@@ -103,7 +103,7 @@ void main() {
       float a = clamp( 1.0 - smoothstep( -0.08, 0.1, open ), 0.0, 1.0 ) * 0.55 + lift * 0.45;
       float S = ph0 * exp( -tau ) * 0.62 + ph1 * exp( -tau * 0.32 ) * 0.42 + exp( -tau * 0.08 ) * 0.1;
       S *= 1.0 - 0.45 * exp( -dens * 0.16 ) * ( 0.5 - 0.5 * c );
-      float step1 = min( fineStep, 0.3 ), Ts = exp( -dens * step1 ), k = T * ( 1.0 - Ts ); sun += S * k; amb += a * k; dist += t * k; w += k; T *= Ts; last = t; t += step1 * ( 0.9 + 0.2 * noise );
+      float step1 = min( fineStep, 0.3 ) * clamp( m / soft, 0.3, 1.0 ), Ts = exp( -dens * step1 ), k = T * ( 1.0 - Ts ); sun += S * k; amb += a * k; dist += t * k; w += k; T *= Ts; last = t; t += step1 * ( 0.9 + 0.2 * noise );
     } else { inside = false; last = t; t += clamp( -m * SPAN * 0.45, fineStep, ( 0.26 + t * 0.008 ) * LEAP ); }
   }
   float A = 1.0 - T; if ( A > 0.97 ) { A = 1.0; }
@@ -118,7 +118,7 @@ void main() {
 
 /** Softens the picture of the clouds where the march left grain, keeping edges. */
 export const SMOOTH_FRAG = /* glsl */`precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tMap; uniform vec2 uTexel;
-void main() { vec4 c = textureLod( tMap, vUv, 0.0 ), s = c * 1.5; float w = 1.5; for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ ) { if ( x == 0 && y == 0 ) continue; vec4 t = textureLod( tMap, vUv + vec2( x, y ) * uTexel, 0.0 ); float k = ( x == 0 || y == 0 ? 1.0 : 0.6 ) * exp( -abs( t.a - c.a ) * 3.0 - abs( t.r - c.r ) * 1.5 ); s += t * k; w += k; } o = s / w; }`
+void main() { vec4 c = textureLod( tMap, vUv, 0.0 ), s = c * 1.5; float w = 1.5; for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ ) { if ( x == 0 && y == 0 ) continue; vec4 t = textureLod( tMap, vUv + vec2( x, y ) * uTexel, 0.0 ); float k = ( x == 0 || y == 0 ? 1.0 : 0.6 ) * exp( -abs( t.a - c.a ) * 0.8 - abs( t.r - c.r ) * 1.2 ); s += t * k; w += k; } o = s / w; }`
 
 /** A repeating picture of cloud shadows (red) and of patches at two scales (green, blue) for snow and puddles. */
 export const SHADE_FRAG = /* glsl */`precision highp float; precision highp sampler3D; in vec2 vUv; out vec4 o; uniform sampler3D tNoise; uniform float uCover;
