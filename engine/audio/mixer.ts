@@ -1,0 +1,356 @@
+// The sound desk: volume groups, room, limiter, and every sound that is playing.
+import { Vector3 } from 'three'
+import type { Game } from '../game'
+import { Entity } from '../core/entity'
+import { closest, report, warn } from '../core/errors'
+import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
+import { cook, polish, reverberate, seamless, type RecipeOptions } from './dsp'
+import { ALSO, traitsOf, type Traits } from './names'
+import { RECIPES } from './recipes'
+
+export type Bus = 'sfx' | 'ui' | 'voice' | 'ambience' | 'music'
+export type RoomKind = 'auto' | 'none' | 'room' | 'hall' | 'cave' | 'outdoor' | 'cathedral' | 'tunnel'
+export interface SfxOptions {
+  /** Where it sounds: a place, or an entity it then follows. Without it, it is heard the same everywhere. */
+  at?: Place | Entity
+  /** 1 is as loud as that sound should be, 0.5 half, 2 double. */
+  volume?: number
+  /** 2 is an octave higher and twice as quick, 0.5 an octave lower. */
+  pitch?: number
+  /** How much pitch and loudness differ each time, 0..1. Every kind of sound has a fitting default. */
+  vary?: number
+  /** Repeats until you call stop() on what this returns, or the entity or scene is gone. */
+  loop?: boolean
+  /** Metres at which it can no longer be heard. Default 45; explosions carry further, footsteps less. */
+  range?: number
+  /** Seconds to wait before it starts. */
+  delay?: number
+  /** Seconds to fade in. */
+  fade?: number
+  /** Which volume setting it belongs to. Default 'sfx'. */
+  bus?: 'sfx' | 'ui' | 'voice' | 'ambience' | 'music'
+  /** 0..10. When too much is playing, the lowest go first. */
+  priority?: number
+}
+/** One line of g.audio.log. */
+export interface Heard { name: string; /** Seconds since the scene began. */ time: number; /** What the player hears, after distance: 0 is nothing. */ volume: number; at?: [number, number, number]; bus: Bus; from: 'library' | 'synth'; /** Why it was not heard: 'far', 'busy', 'off'. */ lost?: string }
+
+const dB = (v: number) => 10 ** (v / 20), NEVER = 1e9
+/** Gain a compressor adds on its own (Web Audio specification), which is taken out again. */
+const makeup = (threshold: number, ratio: number) => dB(-0.6 * threshold * (1 - 1 / ratio))
+
+// ---- rooms ----
+// seconds of echo, size, loudness, how dull, extra slaps [seconds, loudness]
+const ROOMS: Record<Exclude<RoomKind, 'auto'>, [number, number, number, number, [number, number][]] | null> = {
+  none: null, room: [0.45, 0.6, 0.16, 0.45, []], hall: [1.7, 1.5, 0.24, 0.35, [[0.031, 0.4]]], cathedral: [4.2, 2.4, 0.34, 0.3, [[0.06, 0.4]]], tunnel: [1.5, 1, 0.34, 0.3, [[0.045, 0.6], [0.09, 0.4]]],
+  cave: [2.4, 1.9, 0.34, 0.5, [[0.085, 0.5], [0.19, 0.35], [0.31, 0.2]]], outdoor: [0.9, 2.6, 0.07, 0.6, [[0.13, 0.7], [0.27, 0.4], [0.41, 0.2]]],
+}
+/** The echo of a room, as samples. */
+export function impulse(kind: Exclude<RoomKind, 'auto' | 'none'>, sr: number, longest = 9): Float32Array[] {
+  const [t, size, , damp, slaps] = ROOMS[kind]!, seconds = Math.min(longest, t), x = new Float32Array(Math.round(sr * (0.01 + (slaps.at(-1)?.[0] ?? 0)))); x[0] = 1
+  slaps.forEach(([at, g]) => { const i = Math.round(at * sr); for (let k = 0; k < 24; k++) if (i + k * 7 < x.length) x[i + k * 7] += g * (k & 1 ? -1 : 1) * Math.exp(-k / 7) * 0.5 })
+  const out = reverberate([x, x], sr, seconds, size, 1, damp, 0); let e = 0; for (const c of out) for (let i = 0; i < c.length; i++) e += c[i] * c[i]
+  const g = 1 / Math.sqrt(e / 2 + 1e-9); for (const c of out) { for (let i = 0; i < c.length; i++) c[i] *= g; const f = Math.round(c.length * 0.1); for (let i = 0; i < f; i++) c[c.length - 1 - i] *= i / f } return out
+}
+
+/** The wiring between the sounds and the speaker. Works live and for rendering to a file. */
+export class Graph {
+  readonly bus = {} as Record<Bus, GainNode>
+  /** Sounds of the world pass here: pause and being under water work on it. */ readonly world: BiquadFilterNode; readonly worldGain: GainNode
+  readonly tune: BiquadFilterNode; readonly tuneGain: GainNode; readonly duck: GainNode
+  readonly roomIn: GainNode; readonly roomOut: GainNode; readonly out: GainNode; readonly meter: AnalyserNode
+  room?: ConvolverNode; private rooms = new Map<string, AudioBuffer>()
+  constructor(readonly ctx: BaseAudioContext) {
+    const c = ctx, gain = (v = 1) => { const g = c.createGain(); g.gain.value = v; return g }, low = () => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = -3; return f }
+    for (const b of ['sfx', 'ui', 'voice', 'ambience', 'music'] as Bus[]) this.bus[b] = gain()
+    const mix = gain(), glue = c.createDynamicsCompressor(), fix = gain(1 / makeup(-10, 4)), clip = c.createWaveShaper(), half = gain(0.5)
+    glue.threshold.value = -10; glue.ratio.value = 4; glue.knee.value = 0; glue.attack.value = 0.003; glue.release.value = 0.18
+    const curve = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i - 1024) / 512, a = Math.abs(x); curve[i] = Math.sign(x) * (a < 0.75 ? a : 0.75 + 0.23 * Math.tanh((a - 0.75) / 0.23)) } clip.curve = curve
+    this.world = low(); this.worldGain = gain(); this.tune = low(); this.tuneGain = gain(); this.duck = gain(); this.roomIn = gain(); this.roomOut = gain(0); this.out = gain(); this.meter = c.createAnalyser(); this.meter.fftSize = 2048
+    for (const b of ['sfx', 'voice', 'ambience'] as Bus[]) this.bus[b].connect(this.world)
+    this.roomOut.connect(this.world); this.world.connect(this.worldGain).connect(mix); this.bus.ui.connect(mix)
+    this.bus.music.connect(this.tune).connect(this.tuneGain).connect(this.duck).connect(mix)
+    mix.connect(this.out).connect(glue).connect(fix).connect(half).connect(clip); clip.connect(this.meter)
+  }
+  /** The last thing before the speaker. */
+  get end(): AudioNode { return this.meter }
+  setRoom(kind: Exclude<RoomKind, 'auto'>, longest: number) {
+    const c = this.ctx, now = c.currentTime, r = ROOMS[kind], old = this.room
+    this.roomOut.gain.setTargetAtTime(0, now, 0.08); if (old) { this.room = undefined; setTimeout(() => old.disconnect(), 600) }
+    if (!r || kind === 'none') return
+    let b = this.rooms.get(kind); if (!b) { const s = impulse(kind, c.sampleRate, longest); b = c.createBuffer(2, s[0].length, c.sampleRate); s.forEach((x, i) => b!.copyToChannel(x as any, i)); this.rooms.set(kind, b) }
+    const n = this.room = c.createConvolver(); n.normalize = false; n.buffer = b; this.roomIn.connect(n).connect(this.roomOut); this.roomOut.gain.setTargetAtTime(r[2], now + (old ? 0.25 : 0), 0.1)
+  }
+}
+
+// ---- samples ----
+export interface Take { key: string; buffer?: AudioBuffer; /** Seconds of silence to skip. */ from: number; loop?: [number, number]; lib: boolean; make?: () => Generator<void, Float32Array[]>; busy?: Promise<void>; bad?: boolean }
+export interface Def extends Traits { name: string; takes: Take[]; gain: number; loops: boolean; last: number; at: number; skipped: number; seen: number }
+
+/** Finds, decodes and synthesises samples, and keeps them. */
+export class Bank {
+  private defs = new Map<string, Def>(); private own = new WeakMap<object, Def>()
+  private jobs: { it: Generator<void, Float32Array[]>; done: (s: Float32Array[]) => void }[] = []
+  /** The game's own names for sounds. */ custom: Record<string, string | string[] | RecipeOptions | null> = {}
+  constructor(readonly g: Game, readonly ctx: BaseAudioContext) {}
+
+  /** What a name stands for: the game's own table, then the library, then the synthesiser. */
+  def(name: string | RecipeOptions, where = 'g.sfx'): Def | undefined {
+    if (typeof name !== 'string') { let d = this.own.get(name); if (!d) this.own.set(name, d = this.recipe('your recipe', name, 1)); return d }
+    let d = this.defs.get(name); if (d) return d
+    d = this.find(name, 0); if (d) { d.name = name; this.defs.set(name, d); return d }
+    this.unknown(name, where); this.defs.set(name, d = { name, takes: [], gain: 1, loops: false, last: -1, at: -9, skipped: 0, seen: 0 }); return d
+  }
+  private set = ''
+  /** Interface sounds come in sets that suit the look of a game: '', 'retro', 'tech', 'wood', 'soft', 'dark'. */
+  dress(set: string) { this.set = set; for (const n of [...this.defs.keys()]) if (n.startsWith('ui_')) this.defs.delete(n) }
+  private find(name: string, deep: number): Def | undefined {
+    if (deep > 6) return
+    if (Object.hasOwn(this.custom, name)) {
+      const c = this.custom[name]
+      if (c === null) return { name, takes: [], gain: 0, loops: false, last: -1, at: -9, skipped: 0, seen: 0 }
+      if (typeof c === 'string') { if (c !== name) { const d = this.find(c, deep + 1); if (d) return { ...d, ...traitsOf(name), name }; this.unknown(c, `sounds.${name}`) } }
+      else if (Array.isArray(c)) { const all = c.map((x) => this.find(x, deep + 1) ?? (this.unknown(x, `sounds.${name}`), undefined)).filter((x): x is Def => !!x); if (all.length) return { ...all[0], ...traitsOf(name), name, takes: all.flatMap((d) => d.takes) } }
+      else return { ...this.recipe(name, c, 3), ...traitsOf(name) }
+    }
+    if (name.startsWith('synth:')) { const n = name.slice(6), r = RECIPES[n] ?? RECIPES[ALSO[n]]; return r && this.recipe(n in RECIPES ? n : ALSO[n], r) }
+    const a = this.g.assets, lib = a.has('sfx', name) ? [name] : this.family(name)
+    if (lib.length) return this.library(name, 'sfx', lib)
+    if (this.set && RECIPES[`${name}_${this.set}`]) return this.recipe(name, RECIPES[`${name}_${this.set}`])
+    if (RECIPES[name]) return this.recipe(name, RECIPES[name])
+    const base = name.replace(/_?\d+$/, ''); if (base !== name) { const d = this.find(base, deep + 1); if (d && !this.g.tool.catalog?.sfx?.includes(name)) return d }
+    if (ALSO[name]) return this.find(ALSO[name], deep + 1)
+    if (a.has('ambience', name)) return this.library(name, 'ambience', [name])
+    if (name.startsWith('footstep_')) return this.find('footstep_dirt', deep + 1)
+  }
+  /** sword_hit stands for sword_hit_1, sword_hit_2 … */
+  family(name: string) { const p = name + '_'; return this.g.assets.names('sfx').filter((n) => n.startsWith(p) && /^\d+$/.test(n.slice(p.length))) }
+  private library(name: string, kind: 'sfx' | 'ambience' | 'music', list: string[]): Def {
+    const metas = list.map((n) => this.g.assets.meta(kind, n)!)
+    return { name, gain: 1, loops: !!metas[0].loop, last: -1, at: -9, skipped: 0, seen: 0, ...traitsOf(name), takes: list.map((n, i) => ({ key: `${kind}:${n}`, from: 0, lib: true, loop: metas[i].loopEnd ? [metas[i].loopStart ?? 0, metas[i].loopEnd] : undefined })) }
+  }
+  private recipe(name: string, r: RecipeOptions, takes = /^footstep/.test(name) ? 4 : /^(hit|impact|swing|block|land|splat|break|shot|explosion|growl|chirp)/.test(name) ? 3 : 1): Def {
+    const full = resolve(r), level = -10 + 20 * Math.log10(clamp(full.volume ?? 0.35, 0.001, 1.6)), sr = this.ctx.sampleRate
+    return { name, gain: 1, loops: !!full.loop, last: -1, at: -9, skipped: 0, seen: 0, ...traitsOf(name), takes: Array.from({ length: takes }, (_, i) => ({ key: `synth:${name}${i ? '#' + i : ''}`, from: 0, lib: false, loop: full.loop ? [0, 0] : undefined, make: function* () { const s = yield* cook(full, sr, (full.seed ?? 1) + i * 101); yield; return polish(s, sr, level, full.loop) } } as Take)) }
+  }
+  private unknown(name: string, where: string) {
+    const lib: string[] = this.g.tool.catalog?.sfx ?? [], inside = lib.includes(name) || lib.some((n) => n.startsWith(name + '_') && /_\d+$/.test(n))
+    if (inside) return report(new Error(`${where}: the sound "${name}" is in the library but not in this build, because your code puts its name together while running.\n  Fix: add it to your game: game({ assets: ['${name}${lib.includes(name) ? '' : '_*'}'], … }).`))
+    const all = new Set([...Object.keys(RECIPES), ...Object.keys(ALSO), ...lib.map((n) => n.replace(/_\d+$/, '')), ...this.g.assets.names('sfx')]), near = closest(name, all, 5)
+    report(new Error(`${where}: there is no sound called "${name}".\n  Fix: ${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}Search with ./geco find ${name.replace(/[_\d]+/g, ' ').trim()}, or describe your own: g.sfx({ wave: 'saw', freq: 800, to: 200, seconds: 0.2 }).`))
+  }
+  /** Makes a take ready to play. */
+  load(t: Take, now = false): Promise<void> | undefined {
+    if (t.buffer || t.bad) return
+    if (t.busy) { if (now) this.work(8, t); return t.buffer ? undefined : t.busy }
+    t.busy = new Promise<void>((done) => {
+      if (t.make) {
+        const job = { it: t.make(), done: (s: Float32Array[]) => { const b = t.buffer = this.ctx.createBuffer(s.length, s[0].length, this.ctx.sampleRate); s.forEach((x, i) => b.copyToChannel(x as any, i)); if (t.loop) t.loop = [0, b.duration]; done() } }
+        if (now) { this.jobs.unshift(job); this.work(8, t) } else this.jobs.push(job)
+      } else {
+        const [kind, name] = [t.key.slice(0, t.key.indexOf(':')) as any, t.key.slice(t.key.indexOf(':') + 1)]
+        this.g.assets.bytes(kind, name).then((b) => this.ctx.decodeAudioData(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)).then((b) => { t.buffer = b; if (!t.loop) t.from = quietStart(b); done() })
+          .catch((e) => { t.bad = true; report(new Error(`The sound "${name}" could not be decoded (${e?.message ?? e}).\n  Fix: save it again as an ordinary MP3 or WAV file.`)); done() })
+      }
+    })
+    return t.buffer ? undefined : t.busy
+  }
+  get busy() { return this.jobs.length }
+  /** Synthesises for some milliseconds. */
+  work(ms: number, until?: Take) {
+    const end = performance.now() + ms
+    while (this.jobs.length) { const j = this.jobs[0], r = j.it.next(); if (r.done) { this.jobs.splice(this.jobs.indexOf(j), 1); j.done(r.value); if (until?.buffer) return } if (performance.now() > end) return }
+  }
+  /** Adds other synthesis to the queue, such as the instruments of the music. */
+  queue<T extends Float32Array[]>(it: Generator<void, T>, done: (s: T) => void, first = false) { this.jobs[first ? 'unshift' : 'push']({ it, done: done as any }) }
+  /** A sound that was not made to loop, folded so that it can. */
+  looped(t: Take): AudioBuffer {
+    const b = t.buffer!, out: Float32Array[] = []; for (let c = 0; c < b.numberOfChannels; c++) out.push(seamless(b.getChannelData(c).subarray(Math.floor(t.from * b.sampleRate)) as Float32Array, b.sampleRate))
+    const n = this.ctx.createBuffer(out.length, out[0].length, b.sampleRate); out.forEach((x, i) => n.copyToChannel(x as any, i)); return n
+  }
+}
+/** Fills in like, at every depth. */
+export function resolve(r: RecipeOptions, deep = 0): RecipeOptions {
+  if (deep > 8) return r
+  const { like, ...own } = r; let base: RecipeOptions = {}
+  if (like) { const b = RECIPES[like] ?? RECIPES[ALSO[like]]; if (!b) { report(new Error(`g.sfx({ like: '${like}' }): there is no built-in recipe called "${like}".\n  Fix: ${`Did you mean ${closest(like, Object.keys(RECIPES)).map((n) => `"${n}"`).join(' or ') || '"laser"'}?`}`)) } else base = resolve(b, deep + 1) }
+  // Changing the pitch or length of a layered sound changes all its layers.
+  const out: RecipeOptions = { ...base, ...own }
+  if (like && base.layers && !own.layers) {
+    const k = own.freq !== undefined ? own.freq as number / (firstFreq(base) || 440) : 1, len = own.seconds !== undefined ? own.seconds / longest(base) : 1
+    if (k !== 1 || len !== 1) { delete out.freq; delete out.seconds; out.layers = base.layers.map((l) => stretch(l, k, len)) }
+  }
+  if (out.layers) out.layers = out.layers.map((l) => resolve(l, deep + 1))
+  return out
+}
+const num = (f: any) => typeof f === 'number' ? f : undefined
+const firstFreq = (r: RecipeOptions): number | undefined => num(r.freq) ?? r.layers?.map(firstFreq).find((x) => x)
+const longest = (r: RecipeOptions): number => Math.max(r.seconds ?? 0, ...(r.layers ?? []).map((l) => (l.delay ?? 0) + longest(l)), 0.05)
+const stretch = (r: RecipeOptions, k: number, len: number): RecipeOptions => ({ ...r, ...(num(r.freq) && r.wave !== 'crackle' ? { freq: num(r.freq)! * k } : {}), ...(num(r.to) ? { to: num(r.to)! * k } : {}), ...(r.cutoff ? { cutoff: Math.min(18000, r.cutoff * Math.sqrt(k)) } : {}), ...(r.cutoffTo ? { cutoffTo: Math.min(18000, r.cutoffTo * Math.sqrt(k)) } : {}), ...(r.seconds ? { seconds: r.seconds * len } : {}), ...(r.delay ? { delay: r.delay * len } : {}), ...(r.hold ? { hold: r.hold * len } : {}), ...(r.attack ? { attack: r.attack * len } : {}), ...(r.repeat ? { repeat: { ...r.repeat, every: r.repeat.every * len } } : {}), layers: r.layers?.map((l) => stretch(l, k, len)) })
+/** MP3 files begin with some silence; how much depends on the browser. */
+function quietStart(b: AudioBuffer) { const x = b.getChannelData(0), y = b.numberOfChannels > 1 ? b.getChannelData(1) : x, n = Math.min(x.length, b.sampleRate * 0.12); let i = 0; while (i < n && Math.abs(x[i]) < 0.0012 && Math.abs(y[i]) < 0.0012) i++; return i >= n ? 0 : Math.max(0, i / b.sampleRate - 0.0015) }
+
+// ---- where a sound is ----
+const _p = new Vector3(), _d = new Vector3()
+/** A place in the world that sound comes from: distance, side, walls and room. */
+export class Emitter {
+  readonly in: GainNode; private lp?: BiquadFilterNode; private att?: GainNode; private pan?: StereoPannerNode; private hrtf?: PannerNode; private send?: GainNode
+  readonly pos = new Vector3(); on?: Entity; dist = 0; heard = 1
+  /** Walls between it and the ear, 0..1. */ walls = 0; private wall = 0; rayAt = 0
+  /** Pitch change from flying towards or away from the ear. */ doppler = 1; private lastDist = -1; private set0 = true
+  constructor(readonly m: Mixer, at: Place | Entity | undefined, bus: Bus, public range = 45) {
+    const c = m.ctx; this.in = c.createGain()
+    if (at === undefined) { this.in.connect(m.graph.bus[bus]); return }
+    this.att = c.createGain(); let last: AudioNode = this.in
+    if (m.rich) { this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; this.lp.Q.value = -3; last = last.connect(this.lp) }
+    last.connect(this.att)
+    if (m.hrtf) { const p = this.hrtf = c.createPanner(); p.panningModel = 'HRTF'; p.rolloffFactor = 0; this.att.connect(p).connect(m.graph.bus[bus]) }
+    else { this.pan = c.createStereoPanner(); this.att.connect(this.pan).connect(m.graph.bus[bus]) }
+    if (m.rich) { this.send = c.createGain(); last.connect(this.send).connect(m.graph.roomIn) }
+    this.move(at); this.update(0)
+  }
+  move(at: Place | Entity) { if (at instanceof Entity) { this.on = at; this.pos.copy(at.pos) } else { this.on = undefined; toVec(at, this.pos, (x, z) => this.m.g.groundAt(x, z), 'g.sfx at') } }
+  get gone() { return !!this.on && !this.on.alive && !this.on.tags.has('corpse') }
+  /** How loud a place is, before it is set up: 0 when out of earshot. */
+  static loudness(m: Mixer, p: Vector3, range: number) { const [d, near] = m.ear(p); return fall(d, near, range) }
+  update(dt: number) {
+    if (!this.att) return
+    const m = this.m, c = m.ctx, now = c.currentTime
+    if (this.on?.alive) { const o = this.on._ob; if (this.on.parent) o.getWorldPosition(this.pos); else this.pos.copy(o.position); if (this.set0 && !this.on.parent) this.pos.copy(this.on.pos) }
+    const [d, near, side, back] = m.ear(this.pos, _d), g = fall(d, near, this.range); this.dist = d
+    if (dt > 0) { this.wall = damp(this.wall, this.walls, 7, dt); const v = this.lastDist < 0 ? 0 : (d - this.lastDist) / dt; if (Math.abs(v) < 160) this.doppler = damp(this.doppler, clamp(343 / (343 + v * 1.3), 0.75, 1.3), 9, dt); this.lastDist = d }
+    this.heard = g * (1 - 0.5 * this.wall); const t = this.set0 ? 0 : 0.03, to = (p: AudioParam, v: number) => { if (t) p.setTargetAtTime(v, now, t); else p.value = v }
+    to(this.att.gain, this.heard); if (this.pan) to(this.pan.pan, side)
+    if (this.hrtf) { const p = this.hrtf; if (p.positionX) { to(p.positionX, _d.x); to(p.positionY, _d.y); to(p.positionZ, _d.z) } else (p as any).setPosition(_d.x, _d.y, _d.z) }
+    if (this.lp) to(this.lp.frequency, 20000 * (1 - 0.4 * back) * 0.035 ** this.wall * (1 - 0.55 * clamp(d / this.range)))
+    if (this.send) to(this.send.gain, Math.sqrt(g) * 0.9)
+    this.set0 = false
+  }
+  free() { const nodes = [this.in, this.lp, this.att, this.pan, this.hrtf, this.send]; for (const n of nodes) n?.disconnect() }
+}
+/** Full near the ear, then falling with distance, and nothing at all at the range. */
+const fall = (d: number, near: number, range: number) => { if (d >= range) return 0; const x = d <= near ? 1 : near / (near + (d - near) * 0.85), e = clamp((range - d) / (range * 0.35)); return x * e * (2 - e) }
+
+/** A sound that is playing. Keep it to stop or change it. */
+export class Sound {
+  private src?: AudioBufferSourceNode; private vol?: GainNode; emitter?: Emitter; def?: Def; bus: Bus = 'sfx'
+  /** @internal */ _ends = NEVER; _gain = 1; _rate = 1; _priority = 4; _loop = false; _over = false; _birth = 0
+  /** True until it has ended or was stopped. */ playing = true
+  constructor(private m: Mixer, readonly name: string) {}
+  /** @internal */ _start(t: Take, o: SfxOptions, wait: number) {
+    if (!this.playing) return
+    const m = this.m, c = m.ctx, buffer = this._loop && !t.loop ? m.bank.looped(t) : t.buffer!, s = this.src = c.createBufferSource(), v = this.vol = c.createGain(), at = c.currentTime + wait, fade = o.fade ?? 0
+    s.buffer = buffer; s.playbackRate.value = this._rate * m.slow; if (this._loop) { s.loop = true; if (t.loop) { s.loopStart = t.loop[0]; s.loopEnd = t.loop[1] } }
+    v.gain.value = fade ? 0 : this._gain; if (fade) { v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(this._gain, at + fade) }
+    this.emitter ??= new Emitter(m, o.at as any, this.bus, o.range ?? this.def?.range); s.connect(v).connect(this.emitter.in)
+    s.start(at, this._loop ? (t.loop ? t.loop[0] + (o.at !== undefined ? fxRng.next() * 0.8 * (t.loop[1] - t.loop[0]) : 0) : 0) : t.from)
+    this._ends = this._loop ? NEVER : m.time + wait + (buffer.duration - t.from) / this._rate; s.onended = () => this._end()
+  }
+  /** Ends it, fading over some seconds so that it does not click. */
+  stop(fade = 0.06) {
+    if (this._over) return
+    this._over = true; this.playing = false; const c = this.m.ctx, now = c.currentTime
+    if (!this.src || !this.vol) return this._end()
+    const g = this.vol.gain; if ((g as any).cancelAndHoldAtTime) (g as any).cancelAndHoldAtTime(now); else { g.cancelScheduledValues(now); g.setValueAtTime(this._gain, now) }
+    g.setTargetAtTime(0, now, Math.max(0.004, fade / 4)); try { this.src.stop(now + Math.max(0.02, fade * 1.6)) } catch { /* had not started */ } this._ends = this.m.time + fade * 1.6 + 0.05
+  }
+  /** Changes it while it plays: { volume, pitch, at }. */
+  set(o: { volume?: number; pitch?: number; at?: Place | Entity }) {
+    if (o.volume !== undefined && !Number.isNaN(o.volume)) { this._gain = Math.max(0, o.volume) * (this.def?.gain ?? 1); if (!this._over) this.vol?.gain.setTargetAtTime(this._gain, this.m.ctx.currentTime, 0.03) }
+    if (o.pitch !== undefined && o.pitch > 0) this._rate = clamp(o.pitch, 0.05, 16)
+    if (o.at !== undefined) this.emitter?.move(o.at)
+    return this
+  }
+  /** @internal */ _update(dt: number) {
+    this.emitter?.update(dt)
+    if (this.src) this.src.playbackRate.setTargetAtTime(this._rate * this.m.slow * (this._loop && this.emitter ? this.emitter.doppler : 1), this.m.ctx.currentTime, 0.04)
+    if (this._loop && !this._over && this.emitter?.gone) this.stop(0.25)
+    if (this.m.time > this._ends + 0.4) this._end()
+  }
+  /** @internal */ _end() { this._over = true; this.playing = false; this._ends = -1; if (this.src) { this.src.onended = null; try { this.src.stop() } catch { /* already */ } this.src.disconnect(); this.vol!.disconnect(); this.src = undefined } this.emitter?.free(); this.m.sounds.delete(this) }
+}
+
+const LIMITS: Record<string, number> = { low: 18, medium: 28, high: 44, ultra: 56 }
+/** Everything that is playing, and the ear that hears it. */
+export class Mixer {
+  readonly graph: Graph; readonly bank: Bank; readonly sounds = new Set<Sound>(); readonly engines = new Set<{ _update(dt: number): void; stop(fade?: number): void }>(); readonly talk = new Set<{ _update(dt: number): void; stop(): void }>(); readonly log: Heard[] = []
+  /** Real seconds, or game seconds when the tools run the game. */ time = 0
+  /** Playback speed in slow motion. */ slow = 1
+  rich = true; hrtf = false
+  private ears: { p: Vector3; f: Vector3; r: Vector3; u: Vector3; near: number }[] = []; private noted = new Set<string>()
+  constructor(readonly g: Game, readonly ctx: BaseAudioContext) { this.graph = new Graph(ctx); this.bank = new Bank(g, ctx) }
+
+  /** Distance, near radius, side -1..1 and how far behind 0..1 of a place, for the nearest screen. local gets its direction as seen by the camera. */
+  ear(p: Vector3, local?: Vector3): [number, number, number, number] {
+    let best = this.ears[0], bd = Infinity; for (const e of this.ears) { const d = e.p.distanceToSquared(p); if (d < bd) { bd = d; best = e } }
+    if (!best) return [0, 5, 0, 0]
+    _p.copy(p).sub(best.p); const d = _p.length(), k = d > 1e-3 ? 1 / d : 0, x = _p.dot(best.r) * k, y = _p.dot(best.u) * k, z = _p.dot(best.f) * k; if (local) local.set(x, y, -z).multiplyScalar(k ? 1 : 0); if (local && !k) local.set(0, 0, -1)
+    return [d, best.near, clamp(x * 0.9 * clamp(d / 2.5) * (this.ears.length > 1 ? 0.4 : 1), -1, 1), clamp(-z) * clamp(d / 6)]
+  }
+  /** Where the players listen from: a little in front of the camera, near what it looks at. */
+  listen() {
+    const rigs = this.g.render.rigs; this.ears.length = 0
+    for (const r of rigs) {
+      const cam = r.three, f = new Vector3(), q = cam.quaternion, first = r.mode === 'first'; f.set(0, 0, -1).applyQuaternion(q)
+      const focus = first ? 0 : clamp(Number.isFinite(r.focus) ? r.focus : 8, 0, 60), p = cam.position.clone().addScaledVector(f, focus * 0.75)
+      this.ears.push({ p, f, r: new Vector3(1, 0, 0).applyQuaternion(q), u: new Vector3(0, 1, 0).applyQuaternion(q), near: 3.5 + focus * 0.45 })
+    }
+  }
+  /** @internal */ note(h: Heard) { this.log.push(h); if (this.log.length > 4000) this.log.splice(0, 1000); return h }
+
+  play(name: string | RecipeOptions, o: SfxOptions = {}, where = 'g.sfx'): Sound {
+    const d = this.bank.def(name, where)!, s = new Sound(this, d.name), bus = o.bus ?? d.bus ?? 'sfx'; s.def = d; s.bus = bus; s._loop = o.loop ?? d.loops
+    const ent = o.at instanceof Entity ? o.at : undefined, p = o.at === undefined ? undefined : ent ? ent.pos : toVec(o.at as Place, new Vector3(), (x, z) => this.g.groundAt(x, z), `${where}('${d.name}') at`)
+    const vary = o.vary ?? d.vary ?? (bus === 'sfx' ? 0.35 : 0), range = o.range ?? d.range ?? 45, near = p ? Emitter.loudness(this, p, range) : 1
+    s._gain = Math.max(0, o.volume ?? 1) * d.gain * 10 ** (vary * (fxRng.next() * 2 - 1) * 2 / 20); s._rate = clamp((o.pitch ?? 1) * 2 ** (vary * (fxRng.next() * 2 - 1) * 1.6 / 12), 0.05, 16); s._priority = o.priority ?? d.priority ?? 4; s._birth = this.time
+    const t = this.pickTake(d), log = this.note({ name: d.name, time: +this.g.time.toFixed(3), volume: +(s._gain * near).toFixed(3), at: p ? [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)] : undefined, bus, from: t?.lib ? 'library' : 'synth' })
+    const lost = (why: string) => { log.lost = why; log.volume = 0; s._over = true; s.playing = false; return s }
+    if (!t || t.bad) return lost('off')
+    if (Number.isNaN(s._gain + s._rate)) { warn(`${where}('${d.name}') was given NaN as volume or pitch.`, 'Check the numbers that feed it.'); return lost('off') }
+    if (!s._loop && !near) return lost('far')
+    // The same sound again within a moment only gets louder, it does not pile up.
+    const gap = d.gap ?? 0.045; if (this.time - d.at < gap && !s._loop) { if (++d.skipped > 90 && !this.noted.has(d.name)) { this.noted.add(d.name); warn(`${where}('${d.name}') is called on every step, so most of the calls are not heard.`, 'Call it at the moment something happens, or start it once with { loop: true } and stop() it later.') } return lost('busy') }
+    if (this.time - d.at > 0.5) d.skipped = 0
+    d.at = this.time
+    const same = [...this.sounds].filter((x) => x.def === d && !x._over), limit = d.limit ?? 5
+    if (s._loop && same.length >= 24 && !this.noted.has(d.name)) { this.noted.add(d.name); warn(`${where}('${d.name}', { loop: true }) is playing ${same.length} times at once.`, 'Start a loop once, keep what g.sfx returns, and call stop() on it.') }
+    const weigh = (x: Sound) => x._priority + (x.emitter?.heard ?? 1) * Math.min(1, x._gain) * 3 + (x._loop ? 2 : 0)
+    if (!s._loop && same.length >= limit) same.sort((a, b) => a._birth - b._birth)[0].stop(0.04)
+    if (this.sounds.size >= (LIMITS[this.g.render.quality?.name] ?? 32)) { let low: Sound | undefined, lw = s._priority + near * Math.min(1, s._gain) * 3; for (const x of this.sounds) if (!x._over && weigh(x) < lw) { lw = weigh(x); low = x } if (!low) return lost('busy'); low.stop(0.04) }
+    this.sounds.add(s); if (d.duck && !s._loop) this.duck((t.buffer?.duration ?? 1) * 0.6, d.duck)
+    const wait = Math.max(0, o.delay ?? 0), p0 = this.bank.load(t, true)
+    if (!p0) { if (t.buffer) s._start(t, o, wait); else { this.sounds.delete(s); return lost('off') } }
+    else { const born = this.time; p0.then(() => { if (!s.playing || !t.buffer) return this.sounds.delete(s); const late = this.time - born; if (s._loop || late < wait + 0.25) s._start(t, o, Math.max(0, wait - late)); else { this.sounds.delete(s); s.playing = false } }) }
+    return s
+  }
+  private pickTake(d: Def): Take | undefined {
+    const n = d.takes.length; if (n < 2) return d.takes[0]
+    let i = Math.floor(fxRng.next() * n); if (i === d.last) i = (i + 1) % n
+    if (!d.takes[i].buffer && d.takes.some((t) => t.buffer)) { this.bank.load(d.takes[i]); i = d.takes.findIndex((t, k) => t.buffer && k !== d.last); if (i < 0) i = d.takes.findIndex((t) => t.buffer) }
+    d.last = i; return d.takes[i]
+  }
+  private ducked = 0; private depth = 0
+  /** Turns the music down for a moment, to make room for something. */
+  duck(seconds = 1, amount = 0.6) { this.ducked = Math.max(this.ducked, this.time + seconds); this.depth = Math.max(this.time < this.ducked ? this.depth : 0, clamp(amount)) }
+
+  /** @internal once per frame */
+  update(dt: number) {
+    this.time += dt; this.listen()
+    const slow = this.g.paused ? 1 : this.g.speed < 0.98 ? 0.62 + 0.38 * clamp(this.g.speed) : 1; this.slow = damp(this.slow, slow, 10, dt)
+    const now = this.ctx.currentTime, d = this.time < this.ducked ? 1 - this.depth : 1; if (d === 1) this.depth = 0
+    this.graph.duck.gain.setTargetAtTime(d, now, d < 1 ? 0.05 : 0.35)
+    // Two walls checked per frame at most, each place a few times a second.
+    const phys = this.g.physics, r = this.g.render.rigs[0], walls = this.rich && r && (r.mode === 'third' || r.mode === 'first' || r.mode === 'chase') && this.ears.length === 1 && !phys.dirty
+    let left = walls ? 2 : 0
+    for (const s of this.sounds) {
+      const e = s.emitter
+      if (left && e && s.playing && this.time > e.rayAt && e.heard > 0.02 && (s._loop || s._ends - this.time > 0.25) && e.dist > 2) { left--; e.rayAt = this.time + 0.22 + fxRng.next() * 0.1; const ear = this.ears[0].p, to = _p.copy(e.pos); to.y += 0.6; e.walls = phys.clear(ear, to, e.on ? [e.on] : []) ? 0 : 1 }
+      s._update(dt)
+    }
+    for (const e of this.engines) e._update(dt)
+    for (const t of this.talk) t._update(dt)
+  }
+  /** Where the first player listens from. */
+  get earAt(): Vector3 { return this.ears[0]?.p ?? _d.set(0, 0, 0) }
+  stopWorld(fade = 0.2) { for (const s of [...this.sounds]) if (s.bus !== 'ui') s.stop(fade); for (const e of this.engines) e.stop(fade); for (const t of [...this.talk]) t.stop() }
+}

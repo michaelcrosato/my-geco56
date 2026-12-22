@@ -35,6 +35,51 @@
     }
    }
   },
+  "AmbienceOptions": {
+   "doc": "",
+   "props": {
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to cross-fade. Default 1.5."
+    }
+   }
+  },
+  "BandOptions": {
+   "doc": "",
+   "props": {
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "key": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "bpm": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "shade": {
+     "type": "\"bright\" | \"dark\"",
+     "optional": true,
+     "doc": ""
+    },
+    "mood": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "BodyOptions": {
    "doc": "How something takes part in physics.",
    "props": {
@@ -200,6 +245,31 @@
     }
    }
   },
+  "EngineOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "The vehicle it belongs to, or a place."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which it can no longer be heard. Default 90."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Makes each car of a field sound a little different: 1.1 is a smaller engine, 0.9 a bigger one."
+    }
+   }
+  },
   "EntityOptions": {
    "doc": "What you can say about anything you put in the world.",
    "props": {
@@ -317,6 +387,16 @@
      "type": "string | number",
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
+    },
+    "music": {
+     "type": "string | MusicOptions | Record<string, string | MusicOptions | null>",
+     "optional": true,
+     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
+    },
+    "sounds": {
+     "type": "Record<string, string | string[] | RecipeOptions | null>",
+     "optional": true,
+     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
     },
     "look": {
      "type": "LookName",
@@ -507,6 +587,61 @@
      "type": "boolean",
      "optional": true,
      "doc": "Draw both sides."
+    }
+   }
+  },
+  "MusicOptions": {
+   "doc": "",
+   "props": {
+    "style": {
+     "type": "MusicStyle",
+     "optional": false,
+     "doc": "Kind of music to compose. The list is in the docs."
+    },
+    "intensity": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fierce it starts, 0 calm to 1 all out. Default 0.5. g.music.mood(x) changes it while it plays."
+    },
+    "mood": {
+     "type": "\"bright\" | \"dark\"",
+     "optional": true,
+     "doc": "'bright' or 'dark' turns the harmony to major or minor. Default as the style is."
+    },
+    "key": {
+     "type": "string",
+     "optional": true,
+     "doc": "Keynote, such as 'D' or 'F#'. Each piece has its own."
+    },
+    "tempo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Beats per minute."
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Another piece in the same style: any number. Give each level its own."
+    }
+   }
+  },
+  "PlayOptions": {
+   "doc": "",
+   "props": {
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to cross-fade. Default 1.5."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "Starts this many seconds into a library track."
     }
    }
   },
@@ -702,6 +837,301 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false to look through the level itself."
+    }
+   }
+  },
+  "RecipeOptions": {
+   "doc": "A sound described in words and numbers. Every field is optional; start from a named one with like.",
+   "props": {
+    "like": {
+     "type": "string",
+     "optional": true,
+     "doc": "Starts from a built-in recipe and changes only what you name here."
+    },
+    "wave": {
+     "type": "Wave",
+     "optional": true,
+     "doc": "The raw tone. 'string' is a plucked string, 'metal' a cymbal, 'crackle' random clicks (freq of them per second). Default 'sine'."
+    },
+    "freq": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Pitch at the start: Hz, or a note such as 'C5'. Default 440."
+    },
+    "to": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Pitch at the end. It slides there over the whole length."
+    },
+    "curve": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shape of the slide: 0 is even, 4 does most of it at the start, -4 at the end."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length in seconds, without echo and room. Default 0.3."
+    },
+    "attack": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to swell to full volume. Default 0.001."
+    },
+    "hold": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it stays at full volume before it dies away. Default 0."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "How it dies away: 0 is a straight line, 4 is natural (default), 8 is a very short pluck."
+    },
+    "notes": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "Semitones it steps through, such as [0, 4, 7, 12] for a rising chord."
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds for each of the notes. Default 0.06."
+    },
+    "vibrato": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Wobble of the pitch: [times per second, semitones]."
+    },
+    "tremolo": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Wobble of the volume: [times per second, 0..1]."
+    },
+    "gust": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Slow random swelling, as of wind: [changes per second, 0..1]."
+    },
+    "fm": {
+     "type": "[number, number, number] | [number, number]",
+     "optional": true,
+     "doc": "Rings like a bell or growls: [pitch ratio, amount, amount at the end]. Try [3.5, 4, 0]."
+    },
+    "overtones": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "Loudness of the overtones, for organ-like tones: [1, 0.5, 0.25]."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Pulse width of 'square': 0.5 is hollow, 0.1 is thin and nasal."
+    },
+    "unison": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Detuned copies for a fat sound: [how many, semitones apart]. Try [5, 0.2]."
+    },
+    "noise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Adds hiss, 0..1."
+    },
+    "filter": {
+     "type": "\"low\" | \"high\" | \"band\"",
+     "optional": true,
+     "doc": "Keeps only the lows, the highs or a band around cutoff."
+    },
+    "cutoff": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where the filter works, in Hz."
+    },
+    "cutoffTo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where the filter ends up, in Hz."
+    },
+    "sweep": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shape of the filter's movement, as curve."
+    },
+    "q": {
+     "type": "number",
+     "optional": true,
+     "doc": "Resonance of the filter: 0.7 is plain, 4 whistles, 12 screams."
+    },
+    "body": {
+     "type": "BodyKind",
+     "optional": true,
+     "doc": "Something solid that rings when struck; freq is its lowest tone. Around layers, it rings with whatever they do."
+    },
+    "ring": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long the body or string rings: 1 is natural."
+    },
+    "hit": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the hammer touches: 0.0005 is a hard click, 0.006 a soft mallet."
+    },
+    "vowel": {
+     "type": "string",
+     "optional": true,
+     "doc": "Speaks: vowels from a e i o u it glides through, such as 'oa'. Use with 'saw'."
+    },
+    "throat": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size of the throat for vowel: 1.3 is a child, 0.7 a giant."
+    },
+    "drive": {
+     "type": "number",
+     "optional": true,
+     "doc": "Distortion, 0..1."
+    },
+    "crush": {
+     "type": "number",
+     "optional": true,
+     "doc": "Old-console grit, 0..1."
+    },
+    "repeat": {
+     "type": "RepeatOptions",
+     "optional": true,
+     "doc": "Says it several times: machine guns, falling glass, applause."
+    },
+    "echo": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Echo: [seconds between, 0..1]."
+    },
+    "room": {
+     "type": "number",
+     "optional": true,
+     "doc": "A room around it: 0.1 is a closet, 0.4 a hall, 1 a cathedral."
+    },
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "Stereo width, 0..1. For sounds that are everywhere rather than at one place."
+    },
+    "pan": {
+     "type": "number",
+     "optional": true,
+     "doc": "Left -1 to right 1."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds before it starts, for layers."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "Loudness: 1 is an explosion next to you, 0.3 a footstep. For layers, compared with the others."
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Another take of the same sound."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Loops without a seam."
+    },
+    "layers": {
+     "type": "RecipeOptions[]",
+     "optional": true,
+     "doc": "More sounds mixed into this one. Filter, drive, crush, echo and room of the outer one then work on the whole mix."
+    }
+   }
+  },
+  "RepeatOptions": {
+   "doc": "",
+   "props": {
+    "count": {
+     "type": "number",
+     "optional": false,
+     "doc": "How many times it sounds."
+    },
+    "every": {
+     "type": "number",
+     "optional": false,
+     "doc": "Seconds from one to the next."
+    },
+    "random": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 is a machine, 1 is a handful of thrown gravel. Default 0."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Semitones each one is higher than the last, or with random the range they are spread over."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Loudness of each one compared with the one before. Default 1."
+    }
+   }
+  },
+  "SfxOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where it sounds: a place, or an entity it then follows. Without it, it is heard the same everywhere."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is as loud as that sound should be, 0.5 half, 2 double."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is an octave higher and twice as quick, 0.5 an octave lower."
+    },
+    "vary": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much pitch and loudness differ each time, 0..1. Every kind of sound has a fitting default."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Repeats until you call stop() on what this returns, or the entity or scene is gone."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which it can no longer be heard. Default 45; explosions carry further, footsteps less."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to wait before it starts."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to fade in."
+    },
+    "bus": {
+     "type": "\"sfx\" | \"ui\" | \"voice\" | \"ambience\" | \"music\"",
+     "optional": true,
+     "doc": "Which volume setting it belongs to. Default 'sfx'."
+    },
+    "priority": {
+     "type": "number",
+     "optional": true,
+     "doc": "0..10. When too much is playing, the lowest go first."
     }
    }
   },
@@ -942,6 +1372,41 @@
      "type": "(() => void)",
      "optional": true,
      "doc": "Called once at the end."
+    }
+   }
+  },
+  "VoiceOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "VoiceKind",
+     "optional": true,
+     "doc": "Who is talking. Default 'man'."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "1.2 is a higher voice, 0.8 a deeper one: give each character its own."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is a normal pace, 1.5 hurried."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Makes it last this long instead, to match text that appears letter by letter."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural."
+    },
+    "at": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where the speaker is. Without it, the voice is close to the player."
     }
    }
   }
@@ -1229,6 +1694,20 @@
   },
   {
    "on": "Game",
+   "name": "ambience",
+   "sig": "ambience(name: string | string[] | null, o?: AmbienceOptions): void",
+   "doc": "The background sound of a place: g.ambience('forest'), g.ambience(['rain', 'city']), g.ambience(null).",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Game",
+   "name": "audio",
+   "sig": "audio: Audio",
+   "doc": "Rooms, engines, voices, ducking, and the log of what was played.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Game",
    "name": "ball",
    "sig": "ball(o: ShapeOptions): Prop",
    "doc": "A ball, centred on pos.",
@@ -1345,6 +1824,13 @@
    "sig": "mesh(geometry: BufferGeometry, o?: ShapeOptions): Prop",
    "doc": "Your own geometry, drawn in batches like everything else.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Game",
+   "name": "music",
+   "sig": "music: MusicPlayer",
+   "doc": "Changes the music with a cross-fade: g.music('track'), g.music({ style: 'orchestral' }), g.music(null). g.music.mood(0..1) follows the action.",
+   "file": "engine/audio/audio.ts"
   },
   {
    "on": "Game",
@@ -1506,6 +1992,13 @@
    "sig": "session: Record<string, any>",
    "doc": "Your values for this session. Kept from scene to scene.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "sfx",
+   "sig": "sfx(name: string | RecipeOptions, o?: SfxOptions): Sound",
+   "doc": "Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one. Returns { stop(fade?), set({ volume, pitch }) }.",
+   "file": "engine/audio/audio.ts"
   },
   {
    "on": "Game",

@@ -1,0 +1,210 @@
+{
+ "always": [],
+ "words": {
+  "orchestral": [
+   "data:band_strings",
+   "data:band_cello",
+   "data:band_harp",
+   "data:band_spiccato",
+   "data:band_flute",
+   "data:band_horn",
+   "data:band_trumpet",
+   "data:band_clarinet",
+   "data:band_brass",
+   "data:band_choir",
+   "data:band_timpani",
+   "data:band_taiko",
+   "data:band_march",
+   "data:band_tamb",
+   "data:band_crash",
+   "data:band_swell",
+   "data:band_glock"
+  ],
+  "battle": [
+   "data:band_spiccato",
+   "data:band_cello",
+   "data:band_tremolo",
+   "data:band_strings",
+   "data:band_horn",
+   "data:band_trumpet",
+   "data:band_brass",
+   "data:band_choir",
+   "data:band_taiko",
+   "data:band_taiko_small",
+   "data:band_march",
+   "data:band_anvil",
+   "data:band_crash",
+   "data:band_swell"
+  ],
+  "dungeon": [
+   "data:band_oohs",
+   "data:band_cello",
+   "data:band_celesta",
+   "data:band_clarinet",
+   "data:band_tubular",
+   "data:band_pizzicato",
+   "data:band_frame",
+   "data:band_tremolo",
+   "data:band_taiko",
+   "data:band_spiccato"
+  ],
+  "folk": [
+   "data:band_guitar",
+   "data:band_upright",
+   "data:band_whistle",
+   "data:band_fiddle",
+   "data:band_frame",
+   "data:band_tamb",
+   "data:band_clap",
+   "data:band_banjo"
+  ],
+  "pirate": [
+   "data:band_fiddle",
+   "data:band_oohs",
+   "data:band_steel",
+   "data:band_upright",
+   "data:band_djembe",
+   "data:band_tamb",
+   "data:band_clap",
+   "data:band_march"
+  ],
+  "chiptune": [],
+  "synthwave": [
+   "data:band_tom",
+   "data:band_crash"
+  ],
+  "lofi": [
+   "data:band_rhodes",
+   "data:band_bass",
+   "data:band_vibes",
+   "data:band_felt",
+   "data:band_guitar",
+   "data:band_shaker"
+  ],
+  "techno": [
+   "data:band_crash"
+  ],
+  "horror": [
+   "data:band_piano",
+   "data:band_musicbox",
+   "data:band_oohs",
+   "data:band_tremolo",
+   "data:band_taiko",
+   "data:band_spiccato"
+  ],
+  "jazz": [
+   "data:band_upright",
+   "data:band_ride",
+   "data:band_brush",
+   "data:band_brush_tap",
+   "data:band_piano",
+   "data:band_sax",
+   "data:band_muted",
+   "data:band_vibes",
+   "data:band_strings"
+  ],
+  "western": [
+   "data:band_steel",
+   "data:band_upright",
+   "data:band_twang",
+   "data:band_harmonica",
+   "data:band_march",
+   "data:band_tubular",
+   "data:band_oohs",
+   "data:band_trumpet",
+   "data:band_strings",
+   "data:band_timpani"
+  ],
+  "ambient": [
+   "data:band_celesta",
+   "data:band_vibes",
+   "data:band_felt",
+   "data:band_oohs",
+   "data:band_shaker",
+   "data:band_swell"
+  ],
+  "tribal": [
+   "data:band_djembe",
+   "data:band_conga",
+   "data:band_conga_low",
+   "data:band_slap",
+   "data:band_shaker",
+   "data:band_log",
+   "data:band_kalimba",
+   "data:band_ocarina",
+   "data:band_didgeridoo",
+   "data:band_oohs",
+   "data:band_taiko"
+  ],
+  "puzzle": [
+   "data:band_marimba",
+   "data:band_pizzicato",
+   "data:band_glock",
+   "data:band_clarinet",
+   "data:band_shaker",
+   "data:band_block"
+  ],
+  "metal": [
+   "data:band_chug",
+   "data:band_power",
+   "data:band_bass",
+   "data:band_shred",
+   "data:band_choir",
+   "data:band_spiccato",
+   "data:band_kick_metal",
+   "data:band_snare_metal",
+   "data:band_ride",
+   "data:band_crash",
+   "data:band_tom"
+  ],
+  "calm": [
+   "data:band_felt",
+   "data:band_piano",
+   "data:band_cello",
+   "data:band_flute",
+   "data:band_strings",
+   "data:band_harp",
+   "data:band_horn",
+   "data:band_shaker",
+   "data:band_swell"
+  ],
+  "funk": [
+   "data:band_bass",
+   "data:band_rhodes",
+   "data:band_brass",
+   "data:band_sax",
+   "data:band_trumpet",
+   "data:band_kick",
+   "data:band_snare",
+   "data:band_clap",
+   "data:band_conga",
+   "data:band_crash"
+  ],
+  "eastern": [
+   "data:band_koto",
+   "data:band_bamboo",
+   "data:band_cello",
+   "data:band_taiko",
+   "data:band_taiko_small",
+   "data:band_block",
+   "data:band_gong",
+   "data:band_strings",
+   "data:band_spiccato"
+  ],
+  "winter": [
+   "data:band_celesta",
+   "data:band_flute",
+   "data:band_strings",
+   "data:band_glock",
+   "data:band_pizzicato",
+   "data:band_cello",
+   "data:band_harp",
+   "data:band_bells",
+   "data:band_oohs",
+   "data:band_horn",
+   "data:band_march",
+   "data:band_timpani",
+   "data:band_swell"
+  ]
+ }
+}
