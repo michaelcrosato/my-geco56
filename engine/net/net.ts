@@ -235,7 +235,7 @@ export const netPlugin: Plugin = {
   install(g) {
     const n = g.net = new Net(g); if (isPad()) { runPad(n, n.padSetup); return } if (!n.enabled) { exactMath(false); return }
     // Other parts may rearrange the players when a scene starts; online they sit where the host put them.
-    g.plugins.push({ name: 'net seats', order: 999, sceneStart() { const s = n.session; if (s?.on && (g.players.length !== s.seats.length || g.players.some((p, i) => p.bot !== s.seats[i].bot || p.name !== s.seats[i].name))) { warn('Something changed g.players while an online scene was starting.', 'Online, the lobby decides who plays. Leave g.players and g.inputs.setPlayers alone while g.net.status is not "off".'); s.sit() } } })
+    g.plugins.push({ name: 'net seats', order: 999, sceneStart() { const s = n.session; if (s) s.partsListen = s.listening; if (s?.on && (g.players.length !== s.seats.length || g.players.some((p, i) => p.bot !== s.seats[i].bot || p.name !== s.seats[i].name))) { warn('Something changed g.players while an online scene was starting.', 'Online, the lobby decides who plays. Leave g.players and g.inputs.setPlayers alone while g.net.status is not "off".'); s.sit() } } })
   },
   sceneStart(g) { g.net.session?.sceneStart() },
   sceneReady(g) { if (!isPad()) g.net.lobby.sceneReady(); g.net.pads?.seat() },

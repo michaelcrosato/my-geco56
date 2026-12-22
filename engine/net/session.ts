@@ -182,6 +182,8 @@ export class Session {
     if (!this.on || !this.scene || this.step >= this.scene.at) return []
     return this.leads ? this.others.filter((m) => this.guests.get(m.id)?.ready === false).map((m) => m.name) : this.entering || this.starting ? [] : [this.room.member(this.room.host)?.name ?? '']
   }
+  /** How many wait for g.on('join'), and how many of them are parts of the engine: only a game that waits for it makes characters for newcomers. */
+  get listening(): number { return (this.g as any).listeners.get('join')?.length ?? 0 } partsListen = 0
   private get going() { return this.on && !this.starting }
   /** A scene starts for everyone at once: the host waits a little for slower machines, but not for one that is still catching up. */
   private hold(ms: number) { this.holdUntil = performance.now() + ms; for (const x of this.guests.values()) x.ready = this.step - x.ran > 300 }
@@ -383,7 +385,7 @@ export class Session {
     for (let sub = seated.length + (seated.length ? 0 : asked((o) => o.seat.peer === m.id)); sub < m.seats; sub++) {
       const free = (k: number) => !asked((o) => o.i === k); let i = this.seats.findIndex((x, k) => x.bot && !x.peer && free(k)); if (i < 0) i = this.seats.findIndex((x, k) => !!x.gone && free(k))
       const next = this.seats.length + asked((o) => o.i >= this.seats.length)
-      if (i < 0 && next < this.h.rules.max && (this.g as any).listeners.get('join')?.length) i = next
+      if (i < 0 && next < this.h.rules.max && this.listening > this.partsListen) i = next
       if (i >= 0) places.push(i); this.orders.push(i >= 0 ? { o: 'join', i, seat: this.seatFor(m, sub) } : { o: 'wait', seat: this.seatFor(m, sub) })
     }
     return places

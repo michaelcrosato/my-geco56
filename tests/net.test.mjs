@@ -87,7 +87,9 @@ test('someone who comes late builds the scene for their own character; without a
   assert.deepEqual(await cy.eval((g) => [g.state.mine, g.player.name, g.camera.target === g.players[2].entity]), [2, 'Cy', true]); assert.deepEqual(await s.pages[0].eval((g) => [g.state.mine, g.camera.target === g.players[0].entity]), [0, true]); await s.close()
   const t = await room(2, body(`g.on('join', (p) => { p.entity = g.ball({ pos: [p.index * 2, 1, 0], name: p.name }) })`)), dee = await t.add('Dee'); await dee.eval((g, c) => g.net.join(c), t.code); await t.until((g) => g.players.length === 3 && g.players[2].entity?.name === 'Dee')
   await dee.eval((g) => new Promise((r) => setTimeout(r, 200))); assert.deepEqual(await dee.eval((g) => [g.player.name, g.camera.target === g.players[2].entity]), ['Dee', true]); await t.close()
-  const u = await room(2, body('')), eve = await u.add('Eve'); await eve.eval((g, c) => g.net.join(c), u.code); await u.until((g) => g.net.status === 'playing' && g.net.session.waiting.length === 1); assert.deepEqual(await eve.eval((g) => [g.players.length, g.players.some((p) => p.local)]), [2, false])
+  // A part of the engine that waits for newcomers does not make characters for them.
+  const u = await room(2, body(''), { start: false }); await u.all((g) => { g.plugins.push({ name: 'some part', sceneStart(g) { g.on('join', () => {}) } }); g.byOrder = undefined }); await u.pages[0].eval((g) => g.net.start()); await u.until((g) => g.net.status === 'playing' && g.net.session.step > 30)
+  const eve = await u.add('Eve'); await eve.eval((g, c) => g.net.join(c), u.code); await u.until((g) => g.net.status === 'playing' && g.net.session.waiting.length === 1); assert.deepEqual(await eve.eval((g) => [g.players.length, g.players.some((p) => p.local)]), [2, false])
   await u.pages[1].eval((g) => g.restart(0)); await u.until((g) => g.players.length === 3 && g.players[2].name === 'Eve' && g.time < 9); assert.equal(await eve.eval((g) => g.state.mine), 2); await u.close()
 })
 test('a new host that had received less than others gets the rest from them', async () => {
