@@ -52,6 +52,7 @@ const engine = {
   name: 'geco', setup(b) {
     // a ** b becomes Math.pow, and Math.pow goes through a detour that online play can send to its exact version.
     Object.assign(b.initialOptions, { supported: { 'exponent-operator': false }, banner: { js: 'var __gecoPow=Math.pow;Math.pow=function(a,b){return __gecoPow(a,b)};' } })
+    b.onResolve({ filter: /^geco\/test$/ }, () => ({ path: 'geco/test', namespace: 'test' })); b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const test = (name, fn, o = {}) => { (window.__gecoTests ??= []).push({ name, fn, o }) }' }))
     b.onResolve({ filter: /^geco(\/.*)?$/ }, (a) => ({ path: path.join(ROOT, 'engine', a.path === 'geco' ? 'index.ts' : a.path.slice(5) + '.ts') }))
     b.onResolve({ filter: /^(three|three\/.*|@dimforge\/.*|meshoptimizer.*|fflate)$/ }, async (a) => a.pluginData === 'x' ? undefined : b.resolve(a.path, { resolveDir: ROOT, kind: a.kind, pluginData: 'x' }))
   },
@@ -90,24 +91,27 @@ export function ownAssets(dir) {
   return out
 }
 
+/** file:line of a word that stands in quotes in the game's code. */
+export function whereIs(files, word) { for (const f of files) { const i = fs.readFileSync(f, 'utf8').split('\n').findIndex((l) => ["'", '"', '`'].some((q) => l.includes(q + word + q))); if (i >= 0) return `${path.relative(process.cwd(), f)}:${i + 1}` } return '' }
 /** Writes a file in one go, so that another run that is reading it never sees half of it. */
 const whole = (file, data) => { const own = `${file}.${process.pid}`; fs.writeFileSync(own, data); fs.renameSync(own, file) }
-export async function buildGame(game, { minify = true, write = true } = {}) {
+/** tests: the game's test files, bundled into the same program, so that they can import the game's own files and see the very values the running game uses. */
+export async function buildGame(game, { minify = true, write = true, tests } = {}) {
   const t0 = performance.now(), catalog = loadCatalog(), warnings = []
   let out
   try {
     out = await esbuild({
-      entryPoints: [game.entry], bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', metafile: true, legalComments: 'none', logLevel: 'silent',
+      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', metafile: true, legalComments: 'none', logLevel: 'silent',
       plugins: [engine, rapier, names], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
     })
   } catch (e) {
     const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)
-    throw new UsageError(`The code does not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
+    throw new UsageError(`The ${tests ? 'tests do' : 'code does'} not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
   }
   const js = out.outputFiles.find((f) => f.path.endsWith('.js')).text, map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
-  const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules'))
+  const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules') && !(tests && f.startsWith(path.join(game.dir, 'tests') + path.sep)) && fs.existsSync(f))
   const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
-  for (const [k, why] of missing) warnings.push(`The library has no ${k}, needed by ${why}.`)
+  for (const [k, why] of missing) { const at = whereIs(files, why.replace(/^"|"$/g, '')); warnings.push(`The library has no ${k}, needed by ${why}${at ? ` (${at})` : ''}.`) }
   const voice = await recordGame(files); if (voice) warnings.push(...voice.warnings)
   const parts = [], manifest = {}, sizes = []
   const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([label, data.length]) }
@@ -134,8 +138,8 @@ ${parts.join('\n')}
   const html = head + '\n' + js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '\n</script></body></html>\n'
   const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words, voice }
   if (write) {
-    const dir = path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${game.name}.html`); whole(res.file, html)
-    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}.map`); whole(res.map, map)
+    const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
+    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map)
   }
   return res
 }

@@ -57,34 +57,43 @@ export async function openGame(built, o = {}) { try { return await open(built, o
 async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false } = {}) {
   const b = await browser(), d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const ctx = await b.newContext({ viewport: size ?? { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
-  const page = await ctx.newPage(), log = []
+  const page = await ctx.newPage(), log = [], spy = live ? null : await ctx.newCDPSession(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
   page.on('console', (m) => { if (m.type() === 'log' || m.type() === 'info') log.push(m.text()) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))
   const cat = loadCatalog(), catalog = { ...Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)])), icon: Object.keys(cat.icons) }
   await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' || device === 'tv' ? 'high' : 'medium', catalog, ...tool })
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
-  const state = await page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: 120000 }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return `no start: ${log.join('\n') || e.message}` })
-  const session = { page, ctx, log, state, gpu: b.gpu, async problems() { const r = await page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => []); for (const x of r) x.text = mapStack(built, x); return [...r, ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0], stack: text }), count: 1 }))] }, close: () => ctx.close() }
+  /** Where the game's code is just now: 'main.ts:42  while (true) {'. Empty if it is not in the game's code. stop: ends what is running. */
+  const whereStuck = async (also, stop = true) => {
+    const paused = new Promise((r) => { spy.once('Debugger.paused', r); setTimeout(() => r(null), 4000).unref() }); spy.send('Debugger.pause').catch(() => {}); const at = await paused; if (!at) return ''
+    const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), own = m && at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]).find(([file]) => file.startsWith(built.game.dir))
+    if (stop) spy.send('Runtime.terminateExecution').catch(() => {}); spy.send('Debugger.resume').catch(() => {}); return own ? `${path.relative(process.cwd(), own[0])}:${own[1]}  ${fs.readFileSync(own[0], 'utf8').split('\n')[own[1] - 1]?.trim().slice(0, 140)}` : other ?? ''
+  }
+  const started = page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: b.gpu === 'software' ? 360000 : 120000 }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return '' })
+  // A game that is found in the same line of its own code again and again will never start.
+  let done = false; const loop = async () => { let was = '', same = 0; for (let i = 0; spy && !done; i++) { await new Promise((r) => setTimeout(r, i ? 5000 : 15000).unref()); if (done) break; const at = await whereStuck(undefined, false); same = at && at === was ? same + 1 : 0; was = at; if (same > 1) return `An endless loop: the game does not get past ${await whereStuck() || at}` } return started }
+  const state = await Promise.race([started, loop()]).finally(() => { done = true }) || log.join('\n') || 'The browser did not load the game in time. Is this machine very busy? Run it again; if that does not help, something the game waits for before it starts never happens.'
+  const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r([]), 10000).unref())])
+  const session = { page, ctx, log, state, gpu: b.gpu, whereStuck, async problems() { const r = await soon(page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => [])); for (const x of r) x.text = mapStack(built, x); return [...r, ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, ''), stack: text }), stack: text, count: 1 }))] }, close: () => soon(ctx.close().catch(() => {})) }
   return session
 }
 
 // ---- turning positions in the built file back into lines of the game's own code ----
 const maps = new Map()
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-function decodeMap(file) {
-  if (maps.has(file)) return maps.get(file)
-  const j = JSON.parse(fs.readFileSync(file, 'utf8')), lines = []; let src = 0, sl = 0, sc = 0
+/** Reads a source map: its text, or a file. */
+export function readMap(given, file = false) {
+  if (file && maps.has(given)) return maps.get(given)
+  const j = JSON.parse(file ? fs.readFileSync(given, 'utf8') : given), lines = []; let src = 0, sl = 0, sc = 0
   for (const l of j.mappings.split(';')) { let col = 0; const row = []; for (const seg of l.split(',')) { if (!seg) continue; const v = []; let shift = 0, x = 0; for (const ch of seg) { const d = B64.indexOf(ch); x |= (d & 31) << shift; if (d & 32) shift += 5; else { v.push(x & 1 ? -(x >> 1) : x >> 1); shift = x = 0 } } col += v[0]; if (v.length > 3) { src += v[1]; sl += v[2]; sc += v[3]; row.push([col, src, sl, sc]) } } lines.push(row) }
-  const m = { sources: j.sources, lines }; maps.set(file, m); return m
+  const m = { sources: j.sources, lines }; if (file) maps.set(given, m); return m
 }
+/** [source, line, column] of a place in the generated code; row counts from 0, column from 1. */
+export function findPlace(m, row, column) { let hit; for (const s of m.lines[row] ?? []) { if (s[0] > column - 1) break; hit = s } return hit && [m.sources[hit[1]], hit[2] + 1, hit[3] + 1] }
 /** Adds "main.ts:42:7" to an error that came from the game's code. */
 export function mapStack(built, r) {
   if (!r.stack || !built.map) return r.text
-  const m = decodeMap(built.map), found = []
-  for (const at of r.stack.matchAll(/:(\d+):(\d+)\)?$/gm)) {
-    const row = m.lines[+at[1] - 1 - built.lineOffset]; if (!row) continue
-    let hit; for (const s of row) { if (s[0] > +at[2] - 1) break; hit = s }
-    if (hit) found.push([path.resolve(built.cwd, m.sources[hit[1]]), hit[2] + 1, hit[3] + 1])
-  }
+  const m = readMap(built.map, true), found = []
+  for (const at of r.stack.matchAll(/\.html[^:\s]*:(\d+):(\d+)\)?$/gm)) { const p = findPlace(m, +at[1] - 1 - built.lineOffset, +at[2]); if (p) found.push([path.resolve(built.cwd, p[0]), p[1], p[2]]) }
   const own = found.filter(([f]) => f.startsWith(built.game.dir)), show = own.length ? own.slice(0, 3) : found.slice(0, 2)
   return show.length ? `${r.text}\n  At: ${show.map(([f, l, c]) => `${path.relative(process.cwd(), f)}:${l}:${c}`).join('  <  ')}` : r.text
 }

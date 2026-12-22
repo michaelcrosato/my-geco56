@@ -257,6 +257,15 @@ export class Shell {
     this.run = { mode, level, list }; this.g.save.$last = { mode: mode?.id, level: level?.id }
     this.go(level?.scene ?? mode?.scene ?? 'play', { ...mode?.params, ...level?.params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) })
   }
+  /** @internal A scene started by a script begins as if chosen in the menus, so stars, unlocking and Next work: params.mode and params.level name the entries, and a value for one of menu.options sets that option. Returns what the scene gets. */
+  chosen(scene: string, params: any = {}) {
+    if (this.g.config.menu === false) return params
+    const at = (m?: Mode, l?: Level) => (l?.scene ?? m?.scene ?? 'play') === scene, has = (m?: Mode) => this.levelsOf(m).find((l) => l.id === params.level && at(m, l)), { modes, options } = this.o
+    const mode = modes.find((m) => params.mode !== undefined ? m.id === params.mode && (at(m) || has(m)) : params.level !== undefined && has(m)), level = mode || !modes.length ? has(mode) : undefined
+    for (const [k, v] of Object.entries(params)) if (options[k] && (options[k].choices?.includes(v as string) ?? typeof v === 'boolean')) this.setOption(k, v)
+    this.run = { mode, level, list: level ? this.levelsOf(mode) : [] }; if (mode || level) this.g.save.$last = { mode: mode?.id, level: level?.id }
+    return { ...mode?.params, ...level?.params, ...params, ...(mode ? { mode: mode.id } : {}) }
+  }
   /** Changes scene from a menu: closes it and lets time run so the fade can finish. */
   go(name: string, params: any = {}) {
     if (this.leaving) return

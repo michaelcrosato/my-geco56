@@ -198,18 +198,24 @@ export class Game {
     this.sceneName = name; this.sceneParams = params; this.over = this.won = false; this.speed = 1; this.state = {}
     this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
     this.rng.seed(`${this.seed}/${name}`)
-    this.inTick = true
+    this.inTick = true; let loading: Promise<void> | undefined
     this.hook('sceneStart')
     try {
       const out = this.sceneTable()[name](this, params ?? {})
       if (typeof out === 'function') this.update(out)
-      else if (out && typeof (out as any).then === 'function') (out as Promise<void>).catch((e) => report(e, `scene "${name}"`))
+      else if (out && typeof (out as any).then === 'function') loading = (out as Promise<void>).catch((e) => report(e, `scene "${name}"`))
       else if (out) { const h = out as SceneHooks; if (h.update) this.update(h.update); if (h.frame) this.frame(h.frame); if (h.end) this.onEnd(h.end) }
     } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
     this.inTick = false
-    if (!this.tool.hold) await this.render?.warm()
+    if (!this.tool.hold) await this.render?.warm(); else if (loading) await this.settle(loading)
     if (!first) this.emit('fade', 'in', 0.45) // the loading screen has its own way out
+  }
+  /** Scripts run faster than files load: a scene that fetches or decodes something of its own gets up to a second of real time, unless it waits for game time or for the player. */
+  private async settle(loading: Promise<void>) {
+    let done = false; void loading.then(() => { done = true }); const t = performance.now(), ui = (this as any).ui
+    for (let i = 0; i < 24 && !done; i++) await null
+    while (!done && !this.clock.waiting && !ui?.nav?.top && performance.now() - t < 1000) await new Promise((r) => setTimeout(r, 4))
   }
   private _leave() {
     for (const f of this.ends) guard('g.onEnd()', f)
@@ -317,20 +323,21 @@ async function start(g: Game) {
   await g.assets.load()
   for (const p of g.plugins) await p.install?.(g)
   const api = (window as any).__geco = {
-    g, reports, ready: false, /** Set by the tools to stop a script that does not end. */ halt: '',
+    g, reports, ready: false, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '',
     /** Runs some seconds of game time as fast as possible, then draws once. */
     async run(seconds: number, draw = true) {
       const n = Math.round(seconds * HZ); let t = performance.now()
       for (let i = 1; i <= n; i++) {
-        if (api.halt) throw new Error(api.halt); if (g.paused) break; await g._tick(); if (i % 2 === 0) g._frame(STEP * 2, 1, false)
+        if (api.halt) throw new Error(api.halt); if (g.paused) break; await g._tick(); api.played += STEP; if (i % 2 === 0) g._frame(STEP * 2, 1, false)
         if (performance.now() - t > 200) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); t = performance.now() } // let the tools get a word in
       }
       if (draw) g._frame(STEP, 1)
     },
-    async tick(n = 1) { for (let i = 0; i < n; i++) await g._tick() },
+    async tick(n = 1) { for (let i = 0; i < n; i++) { await g._tick(); api.played += STEP } },
     draw(dt = 1 / 60) { g._frame(dt, 1) },
   }
-  await g._enter(g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), g.tool.params ?? {})
+  const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
+  await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
   g._frame(1 / 60, 1)
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
