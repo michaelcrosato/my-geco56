@@ -1,0 +1,335 @@
+import { Object3D, Scene, Vector3 } from 'three'
+import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
+import { Entity, type EntityEvent, type EntityOptions } from './core/entity'
+import { check, fail, guard, report, reports, setReportClock, suggest, warn } from './core/errors'
+import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
+import { Assets } from './core/assets'
+import { makeSave } from './core/save'
+import type { BodyOptions } from './physics/physics'
+
+/**
+ * A part of the engine, or one of your own. Every feature is one of these:
+ * install() adds methods to g, the hooks run at the right moments.
+ */
+export interface Plugin {
+  name: string
+  /** Once, before the first scene. Add methods to g here. */
+  install?(g: Game): void | Promise<void>
+  /** Before a scene's own function runs. */
+  sceneStart?(g: Game): void
+  /** After a scene's own function has run. */
+  sceneReady?(g: Game): void
+  /** Every step, before entities. */
+  tick?(g: Game, dt: number): void
+  /** Every step, after entities and physics. */
+  postTick?(g: Game, dt: number): void
+  /** Every drawn frame, before drawing. dt is real seconds; alpha is how far we are between two steps. */
+  frame?(g: Game, dt: number, alpha: number): void
+  /** Draws the frame. The renderer does this; other parts rarely need it. */
+  draw?(g: Game, dt: number): void
+  /** When a scene ends: clean up everything that belonged to it. */
+  sceneEnd?(g: Game): void
+}
+export interface SceneHooks { update?: (dt: number) => void; frame?: (dt: number) => void; end?: () => void }
+/** Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. */
+export type SceneFn = (g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void>
+
+/** The game's description. Modules add their own options to it (see docs: game). */
+export interface GameConfig {
+  /** Shown on the title screen and in the browser tab. */
+  title: string
+  /** One line under the title. */
+  tagline?: string
+  /** The scenes by name. 'play' starts when the player presses Play. */
+  scenes?: Record<string, SceneFn>
+  /** Short for scenes: { play }. */
+  play?: SceneFn
+  /** Runs on every step of every scene. */
+  update?: (g: Game, dt: number) => void
+  /** Library assets whose names your code puts together while running, so the build cannot see them. * works: 'tree_*'. */
+  assets?: string[]
+  /** Extra parts, or replacements for built-in parts with the same name. */
+  plugins?: Plugin[]
+  /** Starting values for g.save, which is kept between visits. */
+  save?: Record<string, any>
+  /** Any number or text. The same seed plays out the same way. Default: a new one each time. */
+  seed?: number | string
+}
+
+/** The whole game, passed to every scene as g. */
+export class Game {
+  /** The three.js scene. Add anything you like to it; it is emptied when the scene changes. */
+  readonly scene = new Scene()
+  readonly clock = new Clock()
+  readonly rng = new Rng(1)
+  readonly assets: Assets
+  readonly plugins: Plugin[] = []
+  /** The page element everything lives in. */
+  readonly root: HTMLElement
+  /** Your values for the current scene. Emptied when the scene changes. */
+  state: Record<string, any> = {}
+  /** Your values for this session. Kept from scene to scene. */
+  session: Record<string, any> = {}
+  /** Your values kept between visits. Just write to it: g.save.best = 12. */
+  save: Record<string, any>
+  sceneName = ''
+  sceneParams: any = {}
+  /** 1 is normal speed, 0.3 is slow motion. */
+  speed = 1
+  /** True while the game is stopped by the pause menu. */
+  paused = false
+  /** True once the round has been won or lost, until the next scene. */
+  over = false
+  /** Seconds the drawing is ahead of the last step, 0..1 of a step. */
+  alpha = 1
+  readonly entities: Entity[] = []
+  private byTag = new Map<string, Set<Entity>>()
+  private listeners = new Map<string, { a?: string | Entity; b?: string | Entity; fn: (...x: any[]) => void }[]>()
+  private updates: ((dt: number) => void)[] = []; private frames: ((dt: number) => void)[] = []; private ends: (() => void)[] = []
+  private next: { name: string; params: any; at: number } | null = null
+  private inTick = false
+  /** The seed of the current scene. */
+  seed: number | string = 1
+  readonly tool: ToolOptions = (globalThis as any).__GECO_TOOL ?? {}
+
+  constructor(readonly config: GameConfig, root: HTMLElement) {
+    this.root = root
+    this.assets = new Assets(this)
+    this.save = makeSave(config.title, config.save ?? {})
+    setReportClock(() => this.clock.time)
+  }
+
+  // ---- time ----
+  /** Seconds since the scene started, in game time. */
+  get time() { return this.clock.time }
+  /** Runs fn once, some seconds from now. */
+  after(seconds: number, fn: () => void): Handle { return this.clock.after(seconds, fn) }
+  /** Runs fn again and again, every so many seconds. */
+  every(seconds: number, fn: () => void): Handle { return this.clock.every(seconds, fn) }
+  /** For async code: await g.wait(1). */
+  wait(seconds: number) { return this.clock.wait(seconds) }
+  /** For async code: await g.until(() => door.open). */
+  until<T>(test: () => T) { return this.clock.until(test) }
+  /** Changes numbers, vectors and colours smoothly: g.tween(door.pos, { y: 3 }, 0.5). Can be awaited. */
+  tween(obj: any, to: Record<string, any>, seconds: number, o?: TweenOptions) { return this.clock.tween(obj, to, seconds, check(o, 'TweenOptions', 'g.tween') ?? {}) }
+  /** Runs fn on every step (60 per second) until the scene ends. Game rules go here. */
+  update(fn: (dt: number) => void) { this.updates.push(fn); return () => { const i = this.updates.indexOf(fn); if (i >= 0) this.updates.splice(i, 1) } }
+  /** Runs fn on every drawn frame until the scene ends. Only for looks: never change the game here. */
+  frame(fn: (dt: number) => void) { this.frames.push(fn); return () => { const i = this.frames.indexOf(fn); if (i >= 0) this.frames.splice(i, 1) } }
+  /** Runs fn when the scene ends, to clean up things you made outside the engine. */
+  onEnd(fn: () => void) { this.ends.push(fn) }
+
+  // ---- chance ----
+  /** A random number from a to b. Same seed, same numbers. */
+  range(a: number, b: number) { return this.rng.range(a, b) }
+  /** A random whole number from a to b, both included. */
+  int(a: number, b: number) { return this.rng.int(a, b) }
+  /** True with probability p (0..1). */
+  chance(p: number) { return this.rng.chance(p) }
+  /** One of a list, at random. */
+  pick<T>(list: readonly T[]): T { return this.rng.pick(list) }
+  shuffle<T>(list: T[]): T[] { return this.rng.shuffle(list) }
+
+  // ---- things in the world ----
+  /** Puts your own three.js object in the world as an entity, with a body if you ask for one. */
+  add(object: Object3D, o: EntityOptions & BodyOptions = {}): Entity {
+    if (!object?.isObject3D) fail('g.add() needs a three.js object.', 'Example: g.add(new THREE.Mesh(geometry, material), { pos: [0, 1, 0], body: "dynamic" }).')
+    check(o, 'PropOptions', 'g.add')
+    const e = new Entity(this, o, object)
+    if (o.body && o.body !== 'none') this.physics.add(e, o)
+    return e
+  }
+  /** Every living entity with a tag. */
+  all(tag: string): any[] { const s = this.byTag.get(tag); return s ? [...s].filter((e) => e.alive) : [] }
+  /** The first living entity with a tag. */
+  find(tag: string): any | undefined { const s = this.byTag.get(tag); if (s) for (const e of s) if (e.alive) return e }
+  count(tag: string) { return this.all(tag).length }
+  /** Living entities with a tag within a distance, nearest first. */
+  near(at: Place, radius: number, tag: string, except?: any): any[] {
+    const p = toVec(at, new Vector3()), r2 = radius * radius
+    return this.all(tag).filter((e) => e !== except && e.pos.distanceToSquared(p) <= r2).sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p))
+  }
+  /** The nearest living entity with a tag, within a distance. */
+  nearest(at: Place, tag: string, radius = Infinity, except?: any): any | undefined { return this.near(at, radius, tag, except)[0] }
+
+  /**
+   * Listens to an event on every entity. Give tags or entities to narrow it:
+   * g.on('touch', 'player', 'coin', (player, coin) => …), g.on('death', 'enemy', (enemy) => …).
+   */
+  on(event: EntityEvent, ...rest: any[]): () => void {
+    const fn = rest.pop()
+    if (typeof fn !== 'function') fail(`g.on('${event}', …) was given no function.`, `Example: g.on('touch', 'player', 'coin', (player, coin) => …).`)
+    const l = { a: rest[0], b: rest[1], fn }
+    let list = this.listeners.get(event); if (!list) this.listeners.set(event, list = []); list.push(l)
+    return () => { const i = list!.indexOf(l); if (i >= 0) list!.splice(i, 1) }
+  }
+  /** Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …). */
+  emit(event: string, ...data: any[]) { for (const l of [...this.listeners.get(event) ?? []]) guard(`g.on('${event}')`, () => l.fn(...data)) }
+  /** @internal */ _emit(event: string, e: Entity, a: any) {
+    const list = this.listeners.get(event); if (!list) return
+    const fits = (x: any, w: any) => w === undefined || x === w || (typeof w === 'string' && x instanceof Entity && x.is(w))
+    for (const l of [...list]) if (fits(e, l.a) && fits(a, l.b)) guard(`g.on('${event}')`, () => l.fn(e, a))
+  }
+
+  // ---- scenes ----
+  /** Changes to another scene, with a short fade. Pass values the scene can read as its second argument. */
+  go(name: string, params: any = {}, fade = 0.35) {
+    const scenes = this.sceneTable()
+    if (!scenes[name]) fail(`g.go('${name}'): there is no scene called "${name}".`, suggest(name, Object.keys(scenes)) || 'Add it to scenes in game({ scenes: { … } }).')
+    this.next = { name, params, at: this.clock.time + (this.sceneName ? fade : 0) }
+    if (this.sceneName && fade > 0) this.emit('fade', 'out', fade)
+  }
+  /** Starts the current scene again from the beginning. */
+  restart(fade = 0.35) { this.go(this.sceneName, this.sceneParams, fade) }
+  /** @internal */ sceneTable(): Record<string, SceneFn> { return { ...this.builtin, ...(this.config.play ? { play: this.config.play } : {}), ...this.config.scenes } }
+  /** @internal scenes supplied by plugins, such as the title screen */ builtin: Record<string, SceneFn> = {}
+
+  private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.plugins) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
+  /** @internal */ async _enter(name: string, params: any) {
+    if (this.sceneName) this._leave()
+    this.sceneName = name; this.sceneParams = params; this.over = false; this.speed = 1; this.state = {}
+    this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
+    this.rng.seed(`${this.seed}/${name}`)
+    this.inTick = true
+    this.hook('sceneStart')
+    try {
+      const out = this.sceneTable()[name](this, params ?? {})
+      if (typeof out === 'function') this.update(out)
+      else if (out && typeof (out as any).then === 'function') (out as Promise<void>).catch((e) => report(e, `scene "${name}"`))
+      else if (out) { const h = out as SceneHooks; if (h.update) this.update(h.update); if (h.frame) this.frame(h.frame); if (h.end) this.onEnd(h.end) }
+    } catch (e) { report(e, `scene "${name}"`) }
+    this.hook('sceneReady')
+    this.inTick = false
+    this.emit('fade', 'in', 0.45)
+  }
+  private _leave() {
+    for (const f of this.ends) guard('g.onEnd()', f)
+    for (const e of [...this.entities]) this._remove(e, true)
+    this.hook('sceneEnd')
+    this.clock.clear(); this.listeners.clear(); this.updates = []; this.frames = []; this.ends = []
+    this.byTag.clear(); this.entities.length = 0
+    for (const c of [...this.scene.children]) this.scene.remove(c)
+  }
+
+  // ---- the loop ----
+  /** @internal one step of the game */
+  async _tick() {
+    const dt = STEP
+    this.inTick = true
+    this.hook('tick', dt)
+    this.clock.advance(dt)
+    for (const f of [...this.updates]) guard('g.update()', () => f(dt))
+    if (this.config.update) guard('update', () => this.config.update!(this, dt))
+    for (const e of [...this.entities]) {
+      if (!e.alive && !e.tags.has('corpse')) continue
+      e._keep(); e.age += dt; if (e.safe > 0) e.safe -= dt
+      this._step(e, dt)
+      if (e.update) guard(`${e.label} update`, () => e.update!(dt, e))
+      if (e.age >= e.life) e.remove()
+    }
+    this.physics.step()
+    this.hook('postTick', dt)
+    for (const e of this.entities) if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) { report(new Error(`${e.label} has a NaN position.\n  Fix: something wrote undefined or 0 / 0 into its pos or vel. It was put back where it was.`)); e.pos.copy(e._p0); if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) e.pos.set(0, 5, 0); e.vel.set(0, 0, 0) }
+    this.inTick = false
+    if (this.clock.woke) { this.clock.woke = false; for (let i = 0; i < 24; i++) await null }
+    if (this.next && this.clock.time >= this.next.at) { const n = this.next; this.next = null; await this._enter(n.name, n.params) }
+  }
+  /** @internal movement for entities without their own controller */
+  _step(e: Entity, dt: number) { const x = e as any; if (x._move) guard(`${e.label} move`, () => x._move(dt)); else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
+  /** @internal */ _frame(dt: number, alpha: number, draw = true) {
+    this.alpha = alpha
+    for (const e of this.entities) if (!e.parent) e._place(alpha)
+    for (const f of this.frames) guard('g.frame()', () => f(dt))
+    this.hook('frame', dt, alpha)
+    if (draw) this.hook('draw', dt)
+  }
+
+  // ---- bookkeeping ----
+  /** @internal */ _add(e: Entity) {
+    this.entities.push(e); this._retag(e); this.scene.add(e._ob)
+    if (this.entities.length === 3000) warn('There are 3000 entities.', 'Use g.scatter() for scenery, and e.remove() or life for bullets and debris.')
+  }
+  /** @internal */ _retag(e: Entity) {
+    for (const [t, s] of this.byTag) if (!e.tags.has(t)) s.delete(e)
+    for (const t of e.tags) { let s = this.byTag.get(t); if (!s) this.byTag.set(t, s = new Set()); s.add(e) }
+  }
+  /** @internal */ _remove(e: Entity, quiet = false) {
+    const i = this.entities.indexOf(e); if (i < 0) return
+    this.entities.splice(i, 1); e.alive = false
+    if (!quiet) e.emit('remove')
+    for (const c of [...e.children]) this._remove(c, quiet)
+    if (e.parent) { const k = e.parent.children.indexOf(e); if (k >= 0) e.parent.children.splice(k, 1) }
+    e.body?.remove(); this.physics?._forget(e)
+    for (const s of this.byTag.values()) s.delete(e)
+    e._ob.parent?.remove(e._ob); (e as any)._dispose?.()
+  }
+  /** @internal replaced by the materials plugin */ _tint(_e: Entity, _c: Tint | null, _amount: number) {}
+  /** @internal set while a terrain exists */ terrainHeight?: (x: number, z: number) => number
+  /** @internal */ get _inTick() { return this.inTick }
+  /** Problems found so far, newest last. */
+  get problems() { return reports }
+}
+
+/** What the command-line tools set before the page loads. */
+export interface ToolOptions { hold?: boolean; seed?: number | string; scene?: string; params?: any; quality?: string; mute?: boolean; device?: string; [k: string]: any }
+
+const realRandom = Math.random
+const defaults: Plugin[] = []
+/** @internal the engine's own parts register themselves here, in order */
+export function builtinPlugins(...p: Plugin[]) { defaults.push(...p) }
+
+export let current: Game | undefined
+
+/** Starts your game. Call it once. */
+export function game(config: GameConfig) {
+  const root = document.getElementById('geco') ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'geco' }))
+  const fatal = (e: any) => { report(e); (window as any).__geco = { ...(window as any).__geco, failed: true, reports }; root.dispatchEvent(new CustomEvent('geco-fatal', { detail: String(e?.message ?? e) })) }
+  if (current) { fatal(new Error('game() was called twice.\n  Fix: call it once, and put your levels and menus in scenes.')); return current }
+  try {
+    if (!config || typeof config !== 'object') fail('game() needs a description of your game.', "Example: game({ title: 'My game', play(g) { … } }).")
+    check(config, 'GameConfig', 'game()')
+    if (!config.play && !config.scenes?.play) fail('game() has no play scene.', "Add play(g) { … }, the scene that starts when the player presses Play.")
+  } catch (e) { fatal(e); return undefined as any as Game }
+  const g = current = new Game(config, root)
+  document.title = config.title
+  // Random numbers in game rules come from the seed; in drawing code from a separate source.
+  Math.random = () => g._inTick ? g.rng.next() : fxRng.next()
+  start(g).catch(fatal)
+  return g
+}
+
+async function start(g: Game) {
+  const over = new Map((g.config.plugins ?? []).map((p) => [p.name, p]))
+  for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
+  g.plugins.push(...over.values())
+  await g.assets.load()
+  for (const p of g.plugins) await p.install?.(g)
+  const api = (window as any).__geco = {
+    g, reports, ready: false,
+    /** Runs some seconds of game time as fast as possible, then draws once. */
+    async run(seconds: number, draw = true) { const n = Math.round(seconds * HZ); for (let i = 1; i <= n; i++) { if (g.paused) break; await g._tick(); if (i % 2 === 0) g._frame(STEP * 2, 1, false) } if (draw) g._frame(STEP, 1) },
+    async tick(n = 1) { for (let i = 0; i < n; i++) await g._tick() },
+    draw(dt = 1 / 60) { g._frame(dt, 1) },
+  }
+  await g._enter(g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), g.tool.params ?? {})
+  g._frame(1 / 60, 1)
+  api.ready = true
+  g.root.dispatchEvent(new CustomEvent('geco-ready'))
+  if (g.tool.hold) return
+  let last = performance.now(), acc = 0, busy = false
+  const loop = async (now: number) => {
+    requestAnimationFrame(loop)
+    if (busy) return
+    busy = true
+    const real = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now
+    if (!g.paused) {
+      acc += real * g.speed
+      let n = 0
+      while (acc >= STEP && n < 6) { acc -= STEP; n++; await g._tick() }
+      if (n === 6) acc = 0
+    }
+    g._frame(real, g.paused ? 1 : acc / STEP)
+    busy = false
+  }
+  requestAnimationFrame((t) => { last = t; loop(t) })
+}

@@ -1,0 +1,114 @@
+// Turns a game folder into one self-contained HTML file.
+import { build as esbuild } from 'esbuild'
+import fs from 'node:fs'
+import path from 'node:path'
+import zlib from 'node:zlib'
+import { loadCatalog } from './catalog.mjs'
+
+export const ROOT = path.resolve(import.meta.dirname, '..')
+const TARGET = ['chrome87', 'safari15', 'firefox100']
+const ENTRIES = ['main.ts', 'main.js', 'game.ts', 'game.js', 'index.ts', 'index.js']
+
+/** Finds a game folder from a name or a path. */
+export function findGame(name) {
+  if (!name) throw new UsageError('Say which game.', `Example: ./geco check my-game. Games here: ${listGames().join(', ') || 'none yet, make one with ./geco new my-game'}`)
+  for (const p of [name, path.join(ROOT, 'games', name), path.join(ROOT, 'examples', name)]) {
+    const abs = path.resolve(p); if (!fs.existsSync(abs)) continue
+    const dir = fs.statSync(abs).isDirectory() ? abs : path.dirname(abs), entry = fs.statSync(abs).isFile() ? path.basename(abs) : ENTRIES.find((f) => fs.existsSync(path.join(dir, f)))
+    if (entry) return { dir, entry: path.join(dir, entry), name: path.basename(dir) }
+  }
+  throw new UsageError(`There is no game called "${name}".`, `Games here: ${listGames().join(', ') || 'none yet, make one with ./geco new my-game'}. Or pass the path of a folder with a main.ts.`)
+}
+export const listGames = () => { const d = path.join(ROOT, 'games'); return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => ENTRIES.some((e) => fs.existsSync(path.join(d, f, e)))) : [] }
+export class UsageError extends Error { constructor(what, fix) { super(fix ? `${what}\n  Fix: ${fix}` : what); this.name = 'UsageError' } }
+
+// Rapier ships its WebAssembly as a base64 string inside its code. Take it out, so it can be compressed with the other assets.
+const rapier = {
+  name: 'rapier-wasm', setup(b) {
+    b.onLoad({ filter: /rapier3d-compat[\\/]dist[\\/]rapier\.mjs$/ }, async (a) => {
+      const src = fs.readFileSync(a.path, 'utf8'), m = /[\w$]+\.toByteArray\((["'`])([A-Za-z0-9+/=]{100000,})\1\)/.exec(src)
+      if (!m) throw new Error('The physics library changed: its WebAssembly was not found.')
+      const file = path.join(ROOT, '.cache', 'rapier.wasm'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(m[2], 'base64'))
+      return { contents: src.slice(0, m.index) + 'globalThis.__gecoWasm' + src.slice(m.index + m[0].length), loader: 'js' }
+    })
+  },
+}
+const engine = {
+  name: 'geco', setup(b) {
+    b.onResolve({ filter: /^geco(\/.*)?$/ }, (a) => ({ path: path.join(ROOT, 'engine', a.path === 'geco' ? 'index.ts' : a.path.slice(5) + '.ts') }))
+    b.onResolve({ filter: /^(three|three\/.*|@dimforge\/.*|meshoptimizer.*|fflate)$/ }, async (a) => a.pluginData === 'x' ? undefined : b.resolve(a.path, { resolveDir: ROOT, kind: a.kind, pluginData: 'x' }))
+  },
+}
+/** Every quoted word in the game's own code: the names of the assets it uses are among them. */
+export function wordsIn(files) {
+  const words = new Set()
+  for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) { words.add(m[2]); for (const w of m[2].split(/[\s,]+/)) if (w && w !== m[2]) words.add(w) }
+  return words
+}
+/** Works out which library assets a game needs. */
+export function chooseAssets(words, catalog, extra = []) {
+  const chosen = new Map(), missing = []
+  const add = (key, why) => { if (chosen.has(key)) return; const m = catalog.get(key); if (!m) { missing.push([key, why]); return } chosen.set(key, m); for (const n of m.needs ?? []) add(n, key) }
+  const needs = catalog.needs
+  for (const k of needs.always) add(k, 'the engine')
+  const list = [...words, ...extra]
+  for (const w of list) {
+    for (const kind of catalog.kinds) if (catalog.has(kind, w)) add(`${kind}:${w}`, `"${w}"`)
+    if (needs.words[w]) for (const k of needs.words[w]) add(k, `"${w}"`)
+  }
+  for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }
+  // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
+  for (const m of [...chosen.values()]) if (m.rig && catalog.rigs[m.rig]) { const rig = catalog.rigs[m.rig]; for (const [move, clip] of Object.entries(rig.moves)) if (rig.base.includes(move) || words.has(move)) add(`clip:${m.rig}/${clip}`, move) ; for (const w of words) if (catalog.has('clip', `${m.rig}/${w}`)) add(`clip:${m.rig}/${w}`, w) }
+  return { chosen, missing }
+}
+const TYPES = { glb: 'glb', gltf: 'glb', png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', mp3: 'mp3', ogg: 'ogg', wav: 'wav', m4a: 'm4a', woff2: 'woff2', ttf: 'ttf', json: 'json', svg: 'svg', hdr: 'hdr' }
+const KIND = { glb: 'model', gltf: 'model', png: 'texture', jpg: 'texture', jpeg: 'texture', webp: 'texture', mp3: 'sfx', ogg: 'sfx', wav: 'sfx', m4a: 'sfx', woff2: 'font', ttf: 'font', json: 'data', svg: 'data', hdr: 'hdri' }
+/** Files a game keeps in its own assets folder become assets named after the file. music/ and ambience/ inside it set the kind. */
+export function ownAssets(dir) {
+  const root = path.join(dir, 'assets'), out = new Map(); if (!fs.existsSync(root)) return out
+  for (const f of fs.readdirSync(root, { recursive: true })) { const ext = path.extname(f).slice(1).toLowerCase(), abs = path.join(root, f); if (!TYPES[ext] || !fs.statSync(abs).isFile()) continue; const folder = f.split(path.sep)[0], kind = ['music', 'ambience', 'sfx', 'texture', 'model', 'font', 'data', 'hdri'].includes(folder) ? folder : KIND[ext]; out.set(`${kind}:${path.basename(f, path.extname(f))}`, { t: TYPES[ext], abs, b: fs.statSync(abs).size, src: 'this game', type: kind === 'model' ? 'prop' : undefined }) }
+  return out
+}
+
+export async function buildGame(game, { minify = true, write = true } = {}) {
+  const t0 = performance.now(), catalog = loadCatalog(), warnings = []
+  let out
+  try {
+    out = await esbuild({
+      entryPoints: [game.entry], bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', metafile: true, legalComments: 'none', logLevel: 'silent',
+      plugins: [engine, rapier], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
+    })
+  } catch (e) {
+    const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)
+    throw new UsageError(`The code does not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
+  }
+  const js = out.outputFiles.find((f) => f.path.endsWith('.js')).text, map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
+  const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules'))
+  const words = wordsIn(files), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
+  for (const [k, why] of missing) warnings.push(`The library has no ${k}, needed by ${why}.`)
+  const parts = [], manifest = {}, sizes = []
+  const put = (key, buf, meta) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([key, data.length]) }
+  for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ROOT, 'assets', m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
+  for (const [k, m] of own) put(k, fs.readFileSync(m.abs), m)
+  const icon = catalog.iconsFor(words); if (icon) manifest['data:icons'] = { inline: icon }
+  put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
+  const title = /title:\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(game.entry, 'utf8'))?.[2] ?? game.name
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  const head = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101318">
+<style>html,body{margin:0;height:100%;background:#101318;color:#eef;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}#geco{position:fixed;inset:0;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}.geco-canvas{position:absolute;inset:0;display:block;outline:none}#geco-load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:radial-gradient(circle at 50% 40%,#263042,#101318 70%);transition:opacity .5s;z-index:99;text-align:center;padding:24px}#geco-load h1{margin:0;font-size:clamp(26px,6vmin,58px);font-weight:800;letter-spacing:.01em}#geco-load i{display:block;width:min(260px,50vw);height:5px;border-radius:9px;background:#ffffff22;overflow:hidden}#geco-load b{display:block;height:100%;width:4%;border-radius:9px;background:#fff;transition:width .2s}#geco-load p{max-width:60ch;white-space:pre-wrap;text-align:left;font:14px/1.5 ui-monospace,monospace;color:#ffd0c8}</style></head>
+<body><div id="geco"><div id="geco-load"><h1>${esc(title)}</h1><i><b></b></i></div></div>
+<script type="application/json" id="geco-manifest">${JSON.stringify(manifest).replace(/</g, '\\u003c')}</script>
+${parts.join('\n')}
+<script>(function(){var r=document.getElementById('geco'),l=document.getElementById('geco-load'),done=0;r.addEventListener('geco-ready',function(){done=1;if(window.__GECO_TOOL)return l.remove();l.style.opacity=0;setTimeout(function(){l.remove()},600)});function bad(m){if(done)return;done=1;l.innerHTML='<h1>This game could not start</h1><p></p>';l.lastChild.textContent=m}r.addEventListener('geco-fatal',function(e){bad(e.detail)});addEventListener('error',function(e){if(!window.__geco)bad(String(e.message||e))})})()</script>
+<script>`
+  const html = head + '\n' + js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '\n</script></body></html>\n'
+  const res = { game, html, warnings, sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words }
+  if (write) {
+    const dir = path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${game.name}.html`); fs.writeFileSync(res.file, html)
+    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${game.name}.map`); fs.writeFileSync(res.map, map)
+  }
+  return res
+}

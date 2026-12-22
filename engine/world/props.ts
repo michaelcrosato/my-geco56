@@ -1,0 +1,130 @@
+import { BoxGeometry, BufferGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import type { Game, Plugin } from '../game'
+import { Entity, type EntityOptions } from '../core/entity'
+import { check, fail } from '../core/errors'
+import { partsOf, type Part, type Slot } from '../render/batch'
+import type { MaterialLike } from '../render/materials'
+import type { BodyOptions } from '../physics/physics'
+
+export interface PropOptions extends EntityOptions, BodyOptions {
+  /** Recolours or replaces the surface. */
+  mat?: MaterialLike
+  /** Casts a shadow. Default true. */
+  shadow?: boolean
+  /** Makes it this many metres tall, whatever the model's own size. */
+  tall?: number
+}
+export interface ShapeOptions extends EntityOptions, BodyOptions {
+  /** Metres: one number, or [width, height, depth]. */
+  size?: number | [number, number, number]
+  /** Radius, for round shapes. */
+  r?: number
+  /** Height, for cylinders, cones and capsules. */
+  h?: number
+  /** A colour, a library material name, or options: './geco docs materials'. */
+  mat?: MaterialLike
+  /** Rounds the edges by this many metres. Default a little, which catches the light. */
+  round?: number
+  shadow?: boolean
+}
+const _m = new Matrix4()
+
+/** A thing drawn in a batch with its copies until you touch its object. */
+export class Prop extends Entity {
+  slot: Slot | null = null
+  constructor(g: Game, o: EntityOptions, private key: string, private parts: () => Part[], private real: () => Object3D, readonly far = 400) { super(g, o, new Object3D()) }
+  /** @internal */ _batch() { this._place(1); this._ob.updateMatrix(); this.slot = this.g.batches.add(this.key, this.parts, this._ob.matrix, this.body?.kind === 'dynamic' || this.body?.kind === 'kinematic', this.far) }
+  /** Its own three.js object. Reading this takes it out of the batch, so change it freely. */
+  get object(): Object3D {
+    if (this.slot) { this.g.batches.remove(this.slot); this.slot = null; for (const c of this.real().children.slice()) this._ob.add(c) }
+    return this._ob
+  }
+  _place(alpha: number) { super._place(alpha); if (this.slot) { this._ob.updateMatrix(); if (!this._ob.visible) _m.makeScale(0, 0, 0); this.g.batches.move(this.slot, this._ob.visible ? this._ob.matrix : _m) } }
+  /** @internal */ _dispose() { if (this.slot) { this.g.batches.remove(this.slot); this.slot = null } }
+}
+
+/** A box whose edges are rounded and whose texture keeps its real size. */
+export function boxGeometry(w: number, h: number, d: number, r = 0, tile = 2): BufferGeometry {
+  r = Math.min(r, w / 2.01, h / 2.01, d / 2.01)
+  const seg = r > 0 ? 3 : 1, g = new BoxGeometry(1, 1, 1, seg, seg, seg), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, half = new Vector3(w / 2, h / 2, d / 2), v = new Vector3(), c = new Vector3(), nn = new Vector3()
+  for (let i = 0; i < p.count; i++) {
+    nn.fromBufferAttribute(n as any, i); v.fromBufferAttribute(p as any, i)
+    if (r > 0) { // corners sit on the inner box plus a sphere
+      const snap = (x: number, H: number) => Math.abs(x) > 0.49 ? Math.sign(x) * H : Math.sign(x) * (H - r)
+      v.set(snap(v.x, half.x), snap(v.y, half.y), snap(v.z, half.z)); c.set(Math.max(-half.x + r, Math.min(half.x - r, v.x)), Math.max(-half.y + r, Math.min(half.y - r, v.y)), Math.max(-half.z + r, Math.min(half.z - r, v.z)))
+      const off = v.clone().sub(c); if (off.lengthSq() > 1e-12) { off.normalize(); v.copy(c).addScaledVector(off, r); n.setXYZ(i, off.x, off.y, off.z) }
+    } else v.multiply(half).multiplyScalar(2)
+    p.setXYZ(i, v.x, v.y, v.z)
+    if (Math.abs(nn.x) > 0.5) uv.setXY(i, -v.z * Math.sign(nn.x) / tile, v.y / tile); else if (Math.abs(nn.y) > 0.5) uv.setXY(i, v.x / tile, -v.z / tile); else uv.setXY(i, v.x * Math.sign(nn.z) / tile, v.y / tile)
+  }
+  g.computeBoundingBox(); g.computeBoundingSphere(); return g
+}
+function rampGeometry(w: number, h: number, d: number, tile: number) {
+  const x = w / 2, y = h / 2, z = d / 2, g = new BufferGeometry(), pos: number[] = [], uv: number[] = []
+  const quad = (a: number[], b: number[], c: number[], e: number[], uw: number, uh: number) => { for (const [q, s, t] of [[a, 0, 0], [b, 1, 0], [c, 1, 1], [a, 0, 0], [c, 1, 1], [e, 0, 1]] as any) { pos.push(...q); uv.push(s * uw / tile, t * uh / tile) } }
+  const tri = (a: number[], b: number[], c: number[]) => { for (const q of [a, b, c]) { pos.push(...q); uv.push(q[2] / tile, q[1] / tile) } }
+  quad([-x, -y, -z], [-x, y, z], [x, y, z], [x, -y, -z], Math.hypot(h, d), w); quad([-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z], w, d); quad([x, -y, z], [x, y, z], [-x, y, z], [-x, -y, z], h, w)
+  tri([-x, -y, -z], [-x, -y, z], [-x, y, z]); tri([x, -y, -z], [x, y, z], [x, -y, z])
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g
+}
+function scaleUv(g: BufferGeometry, u: number, v: number) { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g }
+
+const shapes: Record<string, (o: ShapeOptions, tile: number) => { geo: BufferGeometry; key: string; body: BodyOptions['shape']; half: number }> = {
+  box(o, tile) { const s = o.size ?? 1, [w, h, d] = typeof s === 'number' ? [s, s, s] : s, r = o.round ?? Math.min(0.04, Math.min(w, h, d) * 0.12); return { geo: boxGeometry(w, h, d, r, tile), key: `box${w},${h},${d},${r}`, body: 'box', half: h / 2 } },
+  ramp(o, tile) { const s = o.size ?? [2, 1, 3], [w, h, d] = typeof s === 'number' ? [s, s, s] : s; return { geo: rampGeometry(w, h, d, tile), key: `ramp${w},${h},${d}`, body: 'hull', half: h / 2 } },
+  ball(o, tile) { const r = o.r ?? (typeof o.size === 'number' ? o.size / 2 : 0.5); return { geo: scaleUv(new SphereGeometry(r, 32, 20), 6.28 * r / tile, 3.14 * r / tile), key: `ball${r}`, body: 'ball', half: r } },
+  cylinder(o, tile) { const r = o.r ?? 0.5, h = o.h ?? 1; return { geo: scaleUv(new CylinderGeometry(r, r, h, Math.min(64, 20 + Math.round(r * 8))), Math.max(1, Math.round(6.28 * r / tile)), h / tile), key: `cyl${r},${h}`, body: 'cylinder', half: h / 2 } },
+  cone(o, tile) { const r = o.r ?? 0.5, h = o.h ?? 1; return { geo: scaleUv(new ConeGeometry(r, h, 28), 6.28 * r / tile, h / tile), key: `cone${r},${h}`, body: 'cone', half: h / 2 } },
+  capsule(o, tile) { const r = o.r ?? 0.4, h = o.h ?? 1.6; return { geo: scaleUv(new CapsuleGeometry(r, Math.max(0.001, h - 2 * r), 8, 24), 6.28 * r / tile, h / tile), key: `cap${r},${h}`, body: 'capsule', half: h / 2 } },
+  ring(o) { const r = o.r ?? 1, t = o.h ?? 0.15; return { geo: new TorusGeometry(r, t, 14, 48), key: `ring${r},${t}`, body: 'mesh', half: r + t } },
+  plane(o, tile) { const s = o.size ?? 1, [w, , d] = typeof s === 'number' ? [s, s, s] : s; const g = scaleUv(new PlaneGeometry(w, d), w / tile, d / tile); g.rotateX(-Math.PI / 2); return { geo: g, key: `plane${w},${d}`, body: 'box', half: 0 } },
+}
+declare module '../game' {
+  interface Game {
+    /** Places a library model. It stands on pos and is solid unless you say body: 'none'. Search names with ./geco find */
+    prop(name: string, o?: PropOptions): Prop
+    /** A box, centred on pos. */ box(o: ShapeOptions): Prop
+    /** A ball, centred on pos. */ ball(o: ShapeOptions): Prop
+    cylinder(o: ShapeOptions): Prop
+    cone(o: ShapeOptions): Prop
+    capsule(o: ShapeOptions): Prop
+    /** A ring standing upright: r is its radius, h its thickness. */ ring(o: ShapeOptions): Prop
+    /** A slope rising towards +Z. */ ramp(o: ShapeOptions): Prop
+    /** A flat sheet facing up. */ plane(o: ShapeOptions): Prop
+    /** Your own geometry, drawn in batches like everything else. */ mesh(geometry: BufferGeometry, o?: ShapeOptions): Prop
+  }
+}
+export const propsPlugin: Plugin = {
+  name: 'props',
+  install(g) {
+    const make = (kind: string, o: ShapeOptions) => {
+      const opt = check(o ?? {}, 'ShapeOptions', `g.${kind}`), mat = g.materials.get(opt.mat, `g.${kind} mat`), tile = mat.userData.tile ?? 2, s = shapes[kind](opt, tile)
+      return finish(opt, s.geo, `${s.key}|${mat.uuid}|${opt.shadow !== false}`, mat, s.body, s.half, `g.${kind}`)
+    }
+    const finish = (opt: ShapeOptions, geo: BufferGeometry, key: string, mat: any, body: BodyOptions['shape'], half: number, where: string) => {
+      const o = { ...opt }; if (Array.isArray(o.pos) && o.pos.length === 2) o.pos = [o.pos[0], g.groundAt(o.pos[0], o.pos[1]) + half, o.pos[1]]
+      const mesh = () => { const m = new Mesh(geo, mat); m.castShadow = opt.shadow !== false && !mat.transparent; m.receiveShadow = true; const h = new Object3D(); h.add(m); return h }
+      const e = new Prop(g, o, key, () => partsOf(mesh(), opt.shadow !== false), mesh)
+      if (opt.body !== 'none') { const h = mesh(); g.physics.add(e, { shape: body, ...opt }, h) }
+      void where; e._batch(); return e
+    }
+    for (const k of Object.keys(shapes)) (g as any)[k] = (o: ShapeOptions) => make(k, o)
+    g.mesh = (geometry, o = {}) => {
+      if (!(geometry as any)?.isBufferGeometry) fail('g.mesh() needs a three.js geometry first.', 'Example: g.mesh(new THREE.TorusKnotGeometry(1, 0.3), { mat: "gold", pos: [0, 2, 0] }).')
+      check(o, 'ShapeOptions', 'g.mesh'); const mat = g.materials.get(o.mat, 'g.mesh mat'); geometry.computeBoundingBox()
+      return finish(o, geometry, `${geometry.uuid}|${mat.uuid}`, mat, o.shape ?? 'auto', -geometry.boundingBox!.min.y, 'g.mesh')
+    }
+    g.prop = (name, o = {}) => {
+      if (typeof name !== 'string') fail('g.prop() needs a model name first.', "Example: g.prop('barrel', { pos: [2, 3] }). Search names with: ./geco find barrel")
+      check(o, 'PropOptions', `g.prop('${name}')`); const md = g.assets.model(name, 'g.prop'), opt = { ...o }
+      if (opt.tall && md.meta.size) opt.scale = opt.tall / md.meta.size[1]
+      if (!opt.name) opt.name = name
+      const mat = o.mat !== undefined ? g.materials.get(o.mat, `g.prop('${name}') mat`) : null
+      const real = () => { const c = md.root.clone(true); for (const k of [...c.children]) if (/_lod\d$/.test(k.name)) c.remove(k); if (mat) c.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }); return c }
+      const e = new Prop(g, opt, `${name}|${mat?.uuid ?? ''}|${o.shadow !== false}`, () => { const p = partsOf(md.root, o.shadow !== false); if (mat) for (const x of p) x.material = mat; return p }, real)
+      const col = md.meta.col ?? 'auto'
+      if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, real())
+      e._batch(); return e
+    }
+  },
+}

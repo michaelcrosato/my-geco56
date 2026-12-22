@@ -1,0 +1,296 @@
+import RAPIER from '@dimforge/rapier3d-compat'
+import { BufferGeometry, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
+import type { Game, Plugin } from '../game'
+import { Entity } from '../core/entity'
+import { fail, warn } from '../core/errors'
+import { toVec, type Place } from '../core/math'
+
+export type BodyKind = 'static' | 'dynamic' | 'kinematic' | 'sensor' | 'none'
+export type BodyShape = 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'
+/** How something takes part in physics. */
+export interface BodyOptions {
+  /** 'static' never moves, 'dynamic' falls and gets pushed, 'kinematic' is moved by your code and pushes others, 'sensor' only reports touches, 'none' is not there at all. */
+  body?: BodyKind
+  /** The shape used for collisions. 'auto' picks a good one from the model. */
+  shape?: BodyShape
+  /** Kilograms. Default comes from the size. */
+  mass?: number
+  /** 0 is ice, 1 is rubber. Default 0.7. */
+  friction?: number
+  /** 0 does not bounce, 1 keeps all its speed. Default 0.1. */
+  bounce?: number
+  /** Slows movement, like thick air. Default 0.05. */
+  drag?: number
+  /** Slows spinning. Default 0.3. */
+  spinDrag?: number
+  /** Multiplies gravity. 0 floats. */
+  gravity?: number
+  /** Keeps it upright: never tips or spins. */
+  upright?: boolean
+  /** For small quick things that would pass through walls. */
+  fast?: boolean
+  /** Passes through characters. */
+  ghost?: boolean
+}
+export interface RayHit { point: Vector3; normal: Vector3; dist: number; entity?: Entity }
+export interface RayOptions {
+  /** How far to look, in metres. Default 200. */
+  max?: number
+  /** An entity, or a list of them, to look through. */
+  ignore?: Entity | Entity[]
+  /** Only stop at entities with this tag. The bare world still counts unless solid is false. */
+  tag?: string
+  /** Set false to look through the level itself. */
+  solid?: boolean
+}
+
+// membership << 16 | filter
+const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16 }
+const groups = (m: number, f: number) => ((m << 16) | f) >>> 0
+export const GROUPS = {
+  world: groups(L.world, 0xffff), body: groups(L.body, 0xffff), character: groups(L.character, 0xffff & ~L.ghost),
+  sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor),
+  /** For queries: everything solid that holds a character up. */
+  solidQuery: groups(0xffff, L.world | L.body), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost),
+}
+
+const _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()
+const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
+
+/** The physics side of an entity. rb is the Rapier body, for anything not covered here. */
+export class Body {
+  rb!: RAPIER.RigidBody
+  colliders: RAPIER.Collider[] = []
+  kind: BodyKind
+  mass = 0
+  readonly spin = new Vector3()
+  /** @internal */ _pos = new Vector3(); _vel = new Vector3(); _quat = new Quaternion(); _spin = new Vector3()
+  constructor(readonly physics: Physics, readonly e: Entity, o: BodyOptions, shapes: RAPIER.ColliderDesc[]) {
+    const R = RAPIER, kind = this.kind = o.body ?? 'static', w = physics.world
+    const desc = kind === 'dynamic' ? R.RigidBodyDesc.dynamic() : kind === 'static' || kind === 'sensor' ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.kinematicPositionBased()
+    desc.setTranslation(e.pos.x, e.pos.y, e.pos.z).setRotation(e.quat)
+    if (kind === 'dynamic') {
+      desc.setLinearDamping(o.drag ?? 0.05).setAngularDamping(o.spinDrag ?? 0.3).setGravityScale(o.gravity ?? 1).setCcdEnabled(!!o.fast).setLinvel(e.vel.x, e.vel.y, e.vel.z)
+      if (o.upright) desc.lockRotations()
+    }
+    this.rb = w.createRigidBody(desc)
+    for (const s of shapes) {
+      s.setFriction(o.friction ?? 0.7).setRestitution(o.bounce ?? 0.1)
+      s.setCollisionGroups(kind === 'sensor' ? GROUPS.sensor : kind === 'static' ? GROUPS.world : o.ghost ? GROUPS.ghost : GROUPS.body)
+      if (kind === 'sensor') s.setSensor(true)
+      if (kind !== 'static') { s.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS | (kind === 'dynamic' ? R.ActiveEvents.CONTACT_FORCE_EVENTS : 0)); s.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC | (kind === 'sensor' ? R.ActiveCollisionTypes.KINEMATIC_FIXED : 0)) }
+      const c = w.createCollider(s, this.rb); this.colliders.push(c); physics.owners.set(c.handle, e)
+    }
+    if (kind === 'dynamic') {
+      const natural = this.rb.mass(), want = o.mass ?? Math.min(400, Math.max(0.2, natural * 0.25))
+      if (natural > 0) for (const c of this.colliders) c.setMass(c.mass() * want / natural)
+      this.mass = want
+      for (const c of this.colliders) c.setContactForceEventThreshold(want * 90)
+    }
+    this._keep(); physics.bodies.add(this); physics.dirty = true
+  }
+  /** @internal */ _keep() { this._pos.copy(this.e.pos); this._vel.copy(this.e.vel); this._quat.copy(this.e.quat); this._spin.copy(this.spin) }
+  /** Pushes a dynamic body with an instant kick (kg·m/s), at a point if given. */
+  impulse(v: Vector3, at?: Vector3) { this._flush(); at ? this.rb.applyImpulseAtPoint(v, at, true) : this.rb.applyImpulse(v, true); this._read() }
+  /** Pushes steadily for this step (newtons). */
+  force(v: Vector3, at?: Vector3) { this._push.push([v.clone(), at?.clone()]) }
+  /** @internal */ _push: [Vector3, Vector3?][] = []
+  /** Adds spin in radians per second. */
+  twist(x: number, y: number, z: number) { this.spin.x += x; this.spin.y += y; this.spin.z += z }
+  sleep() { this.rb.sleep() }
+  /** @internal writes changes made by game code into the simulation */
+  _flush() {
+    const { e, rb } = this
+    if (this.kind === 'dynamic') {
+      if (!near(e.pos, this._pos)) rb.setTranslation(e.pos, true)
+      if (Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setRotation(e.quat, true); e._yaw = null }
+      if (!near(e.vel, this._vel)) rb.setLinvel(e.vel, true)
+      if (!near(this.spin, this._spin)) rb.setAngvel(this.spin, true)
+    } else if (this.kind === 'kinematic') { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
+    else if (!near(e.pos, this._pos) || Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this.physics.dirty = true }
+    this._keep()
+  }
+  /** @internal reads the simulation back into the entity */
+  _read() {
+    if (this.kind !== 'dynamic') return
+    const { e, rb } = this
+    e.pos.copy(rb.translation() as any); e.quat.copy(rb.rotation() as any); e.vel.copy(rb.linvel() as any); this.spin.copy(rb.angvel() as any); e._yaw = null
+    this._keep()
+  }
+  remove() {
+    for (const c of this.colliders) this.physics.owners.delete(c.handle)
+    this.physics.bodies.delete(this); this.physics.world.removeRigidBody(this.rb); this.physics.dirty = true
+  }
+}
+
+export class Physics {
+  world!: RAPIER.World
+  readonly R = RAPIER
+  events!: RAPIER.EventQueue
+  readonly owners = new Map<number, Entity>()
+  readonly bodies = new Set<Body>()
+  dirty = false
+  private touching = new Map<string, [Entity, Entity]>()
+  private hulls = new WeakMap<BufferGeometry, { points: Float32Array; index: Uint32Array }>()
+  constructor(readonly g: Game) { this.reset() }
+
+  reset() {
+    this.events?.free(); this.world?.free()
+    this.world = new RAPIER.World({ x: 0, y: -this.gravityValue, z: 0 }); this.world.timestep = 1 / 60
+    this.events = new RAPIER.EventQueue(true); this.owners.clear(); this.bodies.clear(); this.touching.clear(); this.dirty = false
+  }
+  private gravityValue = 20
+  /** Metres per second squared, downwards. 20 by default, which feels better in games than the real 9.8. */
+  get gravity() { return this.gravityValue }
+  set gravity(v: number) { this.gravityValue = v; this.world.gravity = { x: 0, y: -v, z: 0 } }
+
+  /** @internal makes new and moved static shapes visible to queries before the next step */
+  flush() {
+    if (!this.dirty) return
+    this.dirty = false
+    const t = this.world.timestep; this.world.timestep = 0; this.world.step(); this.world.timestep = t
+  }
+
+  // ---- shapes ----
+  /** Builds collision shapes for a model as it stands in its own space. */
+  shapesOf(object: Object3D, shape: BodyShape, scale: Vector3, dynamic: boolean): RAPIER.ColliderDesc[] {
+    const R = RAPIER, geos: { geo: BufferGeometry; m: Matrix4 }[] = []
+    object.updateWorldMatrix(true, true); _inv.copy(object.matrixWorld).invert()
+    object.traverse((o) => { const mesh = o as Mesh; if (mesh.isMesh && mesh.geometry?.attributes.position && !mesh.userData.noCollide) geos.push({ geo: mesh.geometry, m: new Matrix4().multiplyMatrices(_inv, mesh.matrixWorld) }) })
+    if (!geos.length) return [R.ColliderDesc.ball(0.5)]
+    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity)
+    for (const { geo, m } of geos) { geo.computeBoundingBox(); const b = geo.boundingBox!.clone().applyMatrix4(m); lo.min(b.min); hi.max(b.max) }
+    lo.multiply(scale); hi.multiply(scale); const a = lo.clone().min(hi), b = lo.clone().max(hi)
+    const size = b.clone().sub(a), c = a.clone().add(b).multiplyScalar(0.5), h = size.clone().multiplyScalar(0.5)
+    const min = 0.01; h.x = Math.max(min, h.x); h.y = Math.max(min, h.y); h.z = Math.max(min, h.z)
+    if (shape === 'auto') shape = dynamic ? (geos.length === 1 && geos[0].geo.attributes.position.count <= 36 ? 'box' : 'hull') : 'mesh'
+    if (shape === 'box') return [R.ColliderDesc.cuboid(h.x, h.y, h.z).setTranslation(c.x, c.y, c.z)]
+    if (shape === 'ball') return [R.ColliderDesc.ball(Math.max(h.x, h.y, h.z)).setTranslation(c.x, c.y, c.z)]
+    const r = Math.max(h.x, h.z)
+    if (shape === 'capsule') return [R.ColliderDesc.capsule(Math.max(min, h.y - r), Math.min(r, h.y)).setTranslation(c.x, c.y, c.z)]
+    if (shape === 'cylinder') return [R.ColliderDesc.cylinder(h.y, r).setTranslation(c.x, c.y, c.z)]
+    if (shape === 'cone') return [R.ColliderDesc.cone(h.y, r).setTranslation(c.x, c.y, c.z)]
+    if (shape === 'mesh' && dynamic) { warn('A dynamic body cannot use shape "mesh"; it was given "hull" instead.', 'Use shape: "hull", "box" or "ball" for things that move.'); shape = 'hull' }
+    const { points, index } = this.soup(geos, scale)
+    if (shape === 'mesh') return [R.ColliderDesc.trimesh(points, index)]
+    const hull = R.ColliderDesc.convexHull(points)
+    return [hull ?? R.ColliderDesc.cuboid(h.x, h.y, h.z).setTranslation(c.x, c.y, c.z)]
+  }
+  private soup(geos: { geo: BufferGeometry; m: Matrix4 }[], scale: Vector3) {
+    let nv = 0, ni = 0
+    for (const { geo } of geos) { nv += geo.attributes.position.count; ni += geo.index ? geo.index.count : geo.attributes.position.count }
+    const points = new Float32Array(nv * 3), index = new Uint32Array(ni); let v = 0, i = 0
+    for (const { geo, m } of geos) {
+      const p = geo.attributes.position, base = v
+      for (let k = 0; k < p.count; k++, v++) { _v.fromBufferAttribute(p as any, k).applyMatrix4(m).multiply(scale); points[v * 3] = _v.x; points[v * 3 + 1] = _v.y; points[v * 3 + 2] = _v.z }
+      if (geo.index) for (let k = 0; k < geo.index.count; k++) index[i++] = geo.index.getX(k) + base
+      else for (let k = 0; k < p.count; k++) index[i++] = k + base
+    }
+    return { points, index }
+  }
+  /** Gives an entity a body. shapeObject is what the shape is measured from (default: its model). */
+  add(e: Entity, o: BodyOptions, shapeObject: Object3D = e.object): Body | undefined {
+    if (o.body === 'none') return
+    const kind = o.body ?? 'static'
+    e.body?.remove()
+    return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
+  }
+  /** Adds level geometry that belongs to no entity. */
+  addWorld(desc: RAPIER.ColliderDesc) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; return this.world.createCollider(desc) }
+
+  // ---- questions ----
+  private filter(o: RayOptions) {
+    const list = o.ignore ? (Array.isArray(o.ignore) ? o.ignore : [o.ignore]) : []
+    if (!list.length && !o.tag && o.solid !== false) return undefined
+    return (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); if (!e) return o.solid !== false; if (list.includes(e)) return false; if (o.tag && !e.is(o.tag)) return o.solid !== false && e.body?.kind === 'static'; return true }
+  }
+  /** The first thing a line from a place in a direction meets. */
+  ray(from: Place, dir: { x: number; y: number; z: number }, o: RayOptions = {}): RayHit | undefined {
+    this.flush(); const p = toVec(from), len = Math.hypot(dir.x, dir.y, dir.z)
+    if (!(len > 1e-9)) fail('g.ray() needs a direction with some length.', 'Pass a vector such as hero.forward, or b.pos.clone().sub(a.pos).')
+    const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }
+    const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any)
+    if (!h) return
+    return { dist: h.timeOfImpact, point: new Vector3(p.x + d.x * h.timeOfImpact, p.y + d.y * h.timeOfImpact, p.z + d.z * h.timeOfImpact), normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
+  }
+  /** Like ray, but as thick as a ball. */
+  sweep(from: Place, dir: { x: number; y: number; z: number }, radius: number, o: RayOptions = {}): RayHit | undefined {
+    this.flush(); const p = toVec(from), len = Math.hypot(dir.x, dir.y, dir.z) || 1, d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }
+    const h = this.world.castShape(p, { x: 0, y: 0, z: 0, w: 1 }, d, new RAPIER.Ball(radius), 0, o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any)
+    if (!h) return
+    const t = h.time_of_impact
+    return { dist: t, point: new Vector3().copy(h.witness1 as any), normal: new Vector3().copy(h.normal1 as any), entity: this.owners.get(h.collider.handle) }
+  }
+  /** Is there nothing solid between two places? */
+  clear(a: Place, b: Place, ignore: Entity[] = []) {
+    const p = toVec(a), d = toVec(b).sub(p), len = d.length()
+    return len < 1e-6 || !this.ray(p, d, { max: len - 0.05, ignore, tag: '\u0000none' })
+  }
+  /** Height of the ground at x, z, looking down from fromY. */
+  ground(x: number, z: number, fromY = 500, ignore?: Entity): { y: number; normal: Vector3; entity?: Entity } | undefined {
+    this.flush()
+    const h = this.world.castRayAndGetNormal(new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }), 2000, true, undefined, GROUPS.solidQuery, undefined, undefined, (c) => { const e = this.owners.get(c.handle); return !e || (e !== ignore && e.body?.kind !== 'dynamic') })
+    if (h) return { y: fromY - h.timeOfImpact, normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
+  }
+  /** Every entity whose body overlaps a ball. */
+  overlap(at: Place, radius: number): Entity[] {
+    this.flush(); const out = new Set<Entity>()
+    this.world.intersectionsWithShape(toVec(at), { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Ball(radius), (c) => { const e = this.owners.get(c.handle); if (e) out.add(e); return true })
+    return [...out]
+  }
+
+  // ---- stepping ----
+  /** @internal */
+  step() {
+    const w = this.world
+    for (const b of this.bodies) {
+      b._flush()
+      if (b._push.length) { for (const [f, at] of b._push) { const i = { x: f.x / 60, y: f.y / 60, z: f.z / 60 }; at ? b.rb.applyImpulseAtPoint(i, at, true) : b.rb.applyImpulse(i, true) } b._push.length = 0 }
+    }
+    w.step(this.events); this.dirty = false
+    for (const b of this.bodies) if (b.kind === 'dynamic' && !b.rb.isSleeping()) b._read()
+    this.events.drainCollisionEvents((h1, h2, started) => {
+      const a = this.owners.get(h1), b = this.owners.get(h2)
+      if (!a && !b) return
+      if (a && b) this._touch(a, b, started); else if (started) (a ?? b)!.emit('touch', undefined)
+    })
+    this.events.drainContactForceEvents((ev) => {
+      const a = this.owners.get(ev.collider1()), b = this.owners.get(ev.collider2()), f = ev.totalForceMagnitude()
+      for (const [x, y] of [[a, b], [b, a]] as const) if (x?.alive && x.body?.kind === 'dynamic') { const speed = f / 60 / Math.max(0.01, x.body.mass); if (speed > 1.5) x.emit('impact', { other: y, speed }) }
+    })
+  }
+  /** @internal */ _touch(a: Entity, b: Entity, started: boolean) {
+    const key = a.id < b.id ? `${a.id}:${b.id}` : `${b.id}:${a.id}`, had = this.touching.has(key)
+    if (started === had) return
+    if (started) this.touching.set(key, [a, b]); else this.touching.delete(key)
+    const ev = started ? 'touch' : 'untouch'
+    if (a.alive && b.alive) { a.emit(ev, b); if (a.alive && b.alive) b.emit(ev, a) }
+  }
+  /** Is a touching b now? */
+  isTouching(a: Entity, b: Entity) { return this.touching.has(a.id < b.id ? `${a.id}:${b.id}` : `${b.id}:${a.id}`) }
+  /** @internal */ _forget(e: Entity) { for (const [k, [a, b]] of this.touching) if (a === e || b === e) this.touching.delete(k) }
+}
+void _q; void _m; void _s
+
+declare module '../game' {
+  interface Game {
+    physics: Physics
+    /** What does a line meet first? Returns { point, normal, dist, entity } or undefined. */
+    ray(from: Place, dir: { x: number; y: number; z: number }, o?: RayOptions): RayHit | undefined
+    /** True when nothing solid stands between two places. */
+    canSee(a: Place, b: Place): boolean
+    /** Height of the ground at x, z. */
+    groundAt(x: number, z: number): number
+  }
+}
+export const physicsPlugin: Plugin = {
+  name: 'physics',
+  install(g) {
+    g.physics = new Physics(g)
+    g.ray = (from, dir, o) => g.physics.ray(from, dir, o)
+    g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }; return g.physics.clear(lift(a), lift(b)) }
+    g.groundAt = (x, z) => g.terrainHeight?.(x, z) ?? g.physics.ground(x, z)?.y ?? 0
+  },
+  sceneEnd(g) { g.physics.reset() },
+}
+export const loadPhysics = () => RAPIER.init()

@@ -1,0 +1,206 @@
+import { Object3D, Quaternion, Vector3, Euler } from 'three'
+import type { Game } from '../game'
+import { clamp, dampAngle, toVec, yawOf, type Place, type Tint } from './math'
+import { fail, guard, warn } from './errors'
+import type { Body } from '../physics/physics'
+
+const UP = new Vector3(0, 1, 0), _e = new Euler(), _v = new Vector3()
+
+/** What you can say about anything you put in the world. */
+export interface EntityOptions {
+  /** [x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. */
+  pos?: Place
+  /** Turn around the up axis in radians, or [x, y, z] in radians. Use deg(90) for degrees. */
+  rot?: number | [number, number, number]
+  /** One number, or [x, y, z]. */
+  scale?: number | [number, number, number]
+  /** Names to find it by: g.all('enemy'). One name or a list. */
+  tag?: string | string[]
+  /** Shown to players, in prompts and boss bars. */
+  name?: string
+  /** Health. Things with health can be hurt and die. */
+  hp?: number
+  /** Things on the same team do not hurt each other. */
+  team?: string
+  /** Your own values, reachable as entity.data. */
+  data?: Record<string, any>
+  /** Runs on every step (60 per second) while it is alive. */
+  update?: (dt: number, self: any) => void
+  /** Another entity began touching this one. */
+  touch?: (other: any, self: any) => void
+  /** It lost health. */
+  hurt?: (info: Hurt, self: any) => void
+  /** Its health ran out. Runs once, just before it is removed or falls. */
+  death?: (info: Hurt, self: any) => void
+  /** Seconds until it removes itself. */
+  life?: number
+}
+
+export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; crit?: boolean; blocked?: boolean }
+export interface HurtOptions {
+  /** Who did it. */
+  from?: any
+  /** Push away from the attacker, in metres per second. */
+  push?: number
+  /** Lift added to the push. */
+  lift?: number
+  /** Where it was hit, for effects. */
+  point?: Vector3
+  /** A name such as 'fire', for your own rules. */
+  kind?: string
+  crit?: boolean
+  /** Hurt it even while it is protected or on the same team. */
+  force?: boolean
+}
+export type EntityEvent = 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
+
+let nextId = 1
+/** Anything in the world. Change pos, yaw, vel or scale at any time and the engine keeps the model and physics in step. */
+export class Entity {
+  readonly id = nextId++
+  name: string
+  readonly tags = new Set<string>()
+  /** Where it is. Write to it to move it: e.pos.x += 1, e.pos.set(0, 0, 5). */
+  readonly pos = new Vector3()
+  readonly quat = new Quaternion()
+  readonly scale = new Vector3(1, 1, 1)
+  /** Metres per second. Moves anything with a body; you may set it. */
+  readonly vel = new Vector3()
+  /** @internal the drawn object; read e.object instead */
+  _ob: Object3D
+  body?: Body
+  hp = 0; maxHp = 0
+  team?: string
+  data: Record<string, any>
+  alive = true
+  /** Seconds during which it cannot be hurt. */
+  safe = 0
+  /** Seconds since it appeared. */
+  age = 0
+  life = Infinity
+  update?: (dt: number, self: any) => void
+  parent?: Entity
+  readonly children: Entity[] = []
+  /** @internal previous step, for smooth drawing between steps */
+  readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
+  private handlers = new Map<string, ((a: any, b: any) => void)[]>()
+
+  constructor(readonly g: Game, o: EntityOptions = {}, object?: Object3D) {
+    this._ob = object ?? new Object3D()
+    this.name = o.name ?? ''
+    this.data = o.data ?? {}
+    if (o.pos !== undefined) toVec(o.pos, this.pos, (x, z) => g.groundAt(x, z), 'pos')
+    if (o.rot !== undefined) this.setRot(o.rot)
+    if (o.scale !== undefined) typeof o.scale === 'number' ? this.scale.setScalar(o.scale) : this.scale.fromArray(o.scale)
+    for (const t of typeof o.tag === 'string' ? [o.tag] : o.tag ?? []) this.tags.add(t)
+    if (o.hp !== undefined) this.hp = this.maxHp = o.hp
+    this.team = o.team; this.update = o.update
+    if (o.life !== undefined) this.life = o.life
+    if (o.touch) this.on('touch', o.touch)
+    if (o.hurt) this.on('hurt', o.hurt)
+    if (o.death) this.on('death', o.death)
+    this._snap()
+    g._add(this)
+  }
+
+  /** The three.js object that shows it. Yours to change: add children, swap materials, anything. */
+  get object(): Object3D { return this._ob }
+
+  // ---- facing ----
+  /** Heading in radians. 0 looks along +Z. */
+  get yaw() { if (this._yaw !== null) return this._yaw; _v.set(0, 0, 1).applyQuaternion(this.quat); return yawOf(_v.x, _v.z) }
+  set yaw(v: number) { if (Number.isNaN(v)) fail(`${this.label}.yaw was set to NaN.`, 'Check the values you pass to Math.atan2, or use e.face(target).'); this._yaw = v; this.quat.setFromAxisAngle(UP, v) }
+  setRot(r: number | [number, number, number]) {
+    const big = typeof r === 'number' ? Math.abs(r) : Math.max(...r.map(Math.abs))
+    if (big > 6.4 * 4) warn(`rot ${JSON.stringify(r)} looks like degrees.`, 'Angles are radians: use deg(90) or Math.PI / 2.')
+    if (typeof r === 'number') this.yaw = r
+    else { this._yaw = null; this.quat.setFromEuler(_e.set(r[0], r[1], r[2], 'YXZ')) }
+    return this
+  }
+  /** The way it looks, as a unit vector. */
+  get forward() { return new Vector3(0, 0, 1).applyQuaternion(this.quat) }
+  get right() { return new Vector3(-1, 0, 0).applyQuaternion(this.quat) }
+  /** Turns to look at a place. With a rate it turns smoothly; call it every step (10 is quick, 3 is slow). */
+  face(target: Place, rate = 0, dt = 1 / 60) {
+    toVec(target, _v); const dx = _v.x - this.pos.x, dz = _v.z - this.pos.z
+    if (dx * dx + dz * dz < 1e-8) return this
+    const want = yawOf(dx, dz); this.yaw = rate ? dampAngle(this.yaw, want, rate, dt) : want
+    return this
+  }
+
+  // ---- distances ----
+  /** Metres to a place, ignoring height unless full is true. */
+  dist(target: Place, full = false) { toVec(target, _v); return full ? _v.distanceTo(this.pos) : Math.hypot(_v.x - this.pos.x, _v.z - this.pos.z) }
+  /** Flat unit vector towards a place. */
+  dirTo(target: Place, full = false) { const d = toVec(target).sub(this.pos); if (!full) d.y = 0; return d.lengthSq() > 1e-10 ? d.normalize() : d.set(0, 0, 0) }
+  /** True when target is within the cone in front (angle is the full width, in radians). */
+  sees(target: Place, range = 12, angle = 2) { return this.dist(target) <= range && this.forward.dot(this.dirTo(target)) >= Math.cos(angle / 2) }
+
+  // ---- events ----
+  /** Runs fn whenever the event happens to this entity. Returns a function that stops it. */
+  on(event: EntityEvent, fn: (a: any, b: any) => void) {
+    if (typeof fn !== 'function') fail(`${this.label}.on('${event}') was given no function.`, `Example: e.on('${event}', (info) => …).`)
+    let l = this.handlers.get(event); if (!l) this.handlers.set(event, l = []); l.push(fn)
+    return () => { const i = l!.indexOf(fn); if (i >= 0) l!.splice(i, 1) }
+  }
+  emit(event: EntityEvent, a?: any) {
+    const l = this.handlers.get(event)
+    if (l) for (const fn of [...l]) guard(`${this.label} on '${event}'`, () => fn(a, this))
+    this.g._emit(event, this, a)
+  }
+  /** @internal */ _has(event: string) { return this.handlers.has(event) }
+
+  // ---- health ----
+  /** Takes health away, with knock-back and effects. Returns the damage done. */
+  hurt(amount: number, o: HurtOptions = {}): number {
+    if (typeof amount !== 'number' || Number.isNaN(amount)) fail(`${this.label}.hurt(${amount}) needs a number.`, 'Example: enemy.hurt(10, { from: hero, push: 6 }).')
+    if (!this.alive || this.maxHp <= 0 && !this._has('hurt')) return 0
+    if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
+    const dir = o.from ? _v.copy(this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
+    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, crit: o.crit }
+    this._beforeHurt(info)
+    if (info.amount <= 0 && !info.blocked) return 0
+    this.hp = Math.max(0, this.hp - info.amount)
+    if (dir && o.push) this.push(dir.multiplyScalar(o.push).setY(o.lift ?? Math.min(3, o.push * 0.3)))
+    this.emit('hurt', info)
+    if (this.hp <= 0 && this.maxHp > 0 && this.alive) this.die(info)
+    return info.amount
+  }
+  /** @internal overridden by characters for blocking */ _beforeHurt(_info: Hurt) {}
+  heal(amount: number) { if (!this.alive) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); this.emit('heal', amount) }
+  /** Ends its life: runs death handlers, then removes it. Characters fall first. */
+  die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.emit('death', info); this._afterDeath() }
+  /** @internal */ _afterDeath() { this.remove() }
+  /** Adds speed, whatever moves it. */
+  push(v: Vector3) { this.vel.add(v) }
+
+  // ---- family ----
+  /** Carries another entity along with this one. */
+  attach(child: Entity, offset: [number, number, number] = [0, 0, 0]) {
+    child.parent = this; this.children.push(child); this.object.add(child.object); child.pos.fromArray(offset); child._snap(); child._ob.position.copy(child.pos); return child
+  }
+  addTag(...t: string[]) { for (const x of t) { this.tags.add(x); this.g._retag(this) } return this }
+  removeTag(...t: string[]) { for (const x of t) { this.tags.delete(x); this.g._retag(this) } return this }
+  is(tag: string) { return this.tags.has(tag) }
+  /** Tints everything it is made of. Pass null to undo. */
+  tint(c: Tint | null, amount = 1) { this.g._tint(this, c, amount); return this }
+  /** Shows or hides it. */
+  get visible() { return this._ob.visible }
+  set visible(v: boolean) { this._ob.visible = v }
+  /** Takes it out of the world at once. */
+  remove() { this.g._remove(this) }
+  /** World position of a point given relative to it. */
+  local(x: number, y: number, z: number) { return new Vector3(x, y, z).applyQuaternion(this.quat).add(this.pos) }
+  get label() { return `${this.constructor.name} "${this.name || [...this.tags][0] || '#' + this.id}"` }
+
+  /** @internal jump to the current place without smoothing */
+  _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
+  /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = false }
+  /** @internal draws between the last two steps */
+  _place(alpha: number) {
+    const ob = this._ob
+    if (this._jump || this._p0.distanceToSquared(this.pos) > 25) ob.position.copy(this.pos), ob.quaternion.copy(this.quat)
+    else ob.position.lerpVectors(this._p0, this.pos, alpha), ob.quaternion.slerpQuaternions(this._q0, this.quat, alpha)
+    ob.scale.copy(this.scale)
+  }
+}

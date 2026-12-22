@@ -1,0 +1,142 @@
+// Every mistake a game can make ends here: say what went wrong, where, and how to fix it.
+import { SCHEMAS } from '../generated/schemas'
+
+/** An error a game author can act on. The message always ends with the fix. */
+export class GecoError extends Error {
+  constructor(what: string, public fix = '') {
+    super(fix ? `${what}\n  Fix: ${fix}` : what)
+    this.name = 'GecoError'
+  }
+}
+
+/** Stops with a clear message. Always say how to fix it. */
+export function fail(what: string, fix: string): never { throw new GecoError(what, fix) }
+
+export type Report = { level: 'error' | 'warn'; text: string; stack?: string; count: number; time: number }
+/** Everything reported so far, for the tools and tests to read. */
+export const reports: Report[] = []
+let clock = () => 0
+export const setReportClock = (f: () => number) => { clock = f }
+
+function push(level: 'error' | 'warn', text: string, stack?: string) {
+  const seen = reports.find((r) => r.level === level && r.text === text)
+  if (seen) { seen.count++; return }
+  if (reports.length < 200) reports.push({ level, text, stack, count: 1, time: clock() })
+  if (level === 'error') console.error(stack && !stack.startsWith('GecoError') ? stack : text)
+  else console.warn(text)
+}
+/** Warns once per message. The tools show warnings to the agent; players never see them. */
+export function warn(what: string, fix = '') { push('warn', fix ? `${what}\n  Fix: ${fix}` : what) }
+/** Records an error without stopping the game. */
+export function report(err: any, where = '') {
+  const e = err instanceof Error ? err : new Error(String(err))
+  push('error', (where ? `${where}: ` : '') + (e.name === 'GecoError' ? e.message : `${e.name}: ${e.message}`), e.stack)
+}
+/** Runs a callback that belongs to the game; an error in it is reported and the game goes on. */
+export function guard<T>(where: string, fn: () => T): T | undefined {
+  try { return fn() } catch (e) { report(e, where) }
+}
+
+/** Edit distance, capped, for "did you mean". */
+function distance(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 4) return 9
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i]
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    prev = row
+  }
+  return prev[b.length]
+}
+/** The closest names to a misspelt one, best first. */
+export function closest(word: string, names: Iterable<string>, max = 3): string[] {
+  const w = String(word).toLowerCase(), parts = w.split(/[^a-z0-9]+/).filter((p) => p.length > 2)
+  const scored: [number, string][] = []
+  for (const n of names) {
+    const l = n.toLowerCase()
+    let s = distance(w, l)
+    if (l.includes(w) || w.includes(l)) s = Math.min(s, 2)
+    const shared = parts.filter((p) => l.includes(p)).length
+    if (shared) s = Math.min(s, 4 - shared)
+    if (s <= Math.max(2, Math.floor(w.length / 3))) scored.push([s, n])
+  }
+  return scored.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).slice(0, max).map((x) => x[1])
+}
+/** `Did you mean "x"?` or the full list when it is short. */
+export function suggest(word: string, names: Iterable<string>): string {
+  const all = [...names], near = closest(word, all)
+  if (near.length) return `Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?`
+  return all.length <= 40 ? `Choose one of: ${all.join(', ')}.` : ''
+}
+/** Looks a name up in a table and fails with a suggestion when it is not there. */
+export function pickNamed<T>(table: Record<string, T>, name: string, kind: string, where: string, more = ''): T {
+  if (Object.prototype.hasOwnProperty.call(table, name)) return table[name]
+  fail(`${where}: there is no ${kind} called "${name}".`, `${suggest(name, Object.keys(table))} ${more}`.trim())
+}
+
+// ---- option checking, driven by the TypeScript interfaces (see tools/gen-schemas.mjs) ----
+
+type TypeSpec = string | { lit: (string | number | boolean)[] } | { any: TypeSpec[] } | { ref: string } | { arr: TypeSpec }
+export type Schema = { props: Record<string, { t: TypeSpec; o?: 1; d?: string }>; open?: 1; doc?: string }
+
+const kindOf = (v: any) => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v
+function matches(v: any, t: TypeSpec): boolean {
+  if (typeof t === 'string') {
+    switch (t) {
+      case 'any': return true
+      case 'number': return typeof v === 'number' && !Number.isNaN(v)
+      case 'object': return typeof v === 'object' && v !== null
+      case 'null': return v === null
+      default: return typeof v === t
+    }
+  }
+  if ('lit' in t) return t.lit.includes(v)
+  if ('arr' in t) return Array.isArray(v)
+  if ('ref' in t) return typeof v === 'object' && v !== null
+  return t.any.some((x) => matches(v, x))
+}
+function describe(t: TypeSpec): string {
+  if (typeof t === 'string') return t
+  if ('lit' in t) return t.lit.map((x) => JSON.stringify(x)).join(' | ')
+  if ('arr' in t) return `array of ${describe(t.arr)}`
+  if ('ref' in t) return `{ ${Object.keys((SCHEMAS as any)[t.ref]?.props ?? {}).slice(0, 8).join(', ')} }`
+  return t.any.map(describe).join(' or ')
+}
+function refIn(t: TypeSpec, v: any): string | undefined {
+  if (typeof t === 'string') return
+  if ('ref' in t) return t.ref
+  if ('any' in t && typeof v === 'object' && v && !Array.isArray(v)) for (const x of t.any) { const r = refIn(x, v); if (r) return r }
+}
+const literals = (t: TypeSpec): any[] => typeof t === 'string' ? [] : 'lit' in t ? t.lit : 'any' in t ? t.any.flatMap(literals) : []
+
+/**
+ * Checks an options object against the interface it is typed with, by name.
+ * Unknown options, wrong types and NaN stop with a message that names the option and the fix.
+ */
+export function check<T>(value: T, type: string, where: string): T {
+  const schema = (SCHEMAS as Record<string, Schema>)[type]
+  if (!schema) return value
+  if (value === undefined || value === null) return value
+  if (typeof value !== 'object' || Array.isArray(value)) fail(`${where} expects an options object, but got ${JSON.stringify(value)}.`, `Pass { ${Object.keys(schema.props).slice(0, 6).join(', ')}, … }.`)
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return value
+  for (const key of Object.keys(value as any)) {
+    const v = (value as any)[key], p = schema.props[key]
+    if (v === undefined) continue
+    if (!p) {
+      if (schema.open) continue
+      fail(`${where}: unknown option "${key}".`, `${suggest(key, Object.keys(schema.props)) || `Options are: ${Object.keys(schema.props).join(', ')}.`}`)
+    }
+    if (!matches(v, p.t)) {
+      if (typeof v === 'number' && Number.isNaN(v)) fail(`${where}: option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.')
+      const lits = literals(p.t).filter((x) => typeof x === 'string') as string[]
+      if (typeof v === 'string' && lits.length) fail(`${where}: "${key}" cannot be "${v}".`, suggest(v, lits) || `Use one of: ${lits.join(', ')}.`)
+      fail(`${where}: option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`)
+    }
+    const ref = refIn(p.t, v)
+    if (ref) check(v, ref, `${where} → ${key}`)
+  }
+  for (const [key, p] of Object.entries(schema.props)) if (!p.o && (value as any)[key] === undefined) fail(`${where}: "${key}" is missing.`, p.d ? `${key}: ${p.d}` : `Add ${key}: ${describe(p.t)}.`)
+  return value
+}
+function short(v: any) { try { const s = JSON.stringify(v); return s && s.length < 60 ? s : '' } catch { return '' } }

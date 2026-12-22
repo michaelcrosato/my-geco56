@@ -1,0 +1,36 @@
+{
+  "name": "geco",
+  "version": "0.1.0",
+  "description": "A 3D game engine for AI agents. Every game ships as one self-contained HTML file.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "bin": {
+    "geco": "./geco"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "meshoptimizer": "1.3.0",
+    "playwright-core": "1.66.1",
+    "sharp": "0.35.6",
+    "three": "0.188.0",
+    "typescript": "7.1.2"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "typescript5": "npm:typescript@5.9.3"
+  },
+  "scripts": {
+    "gen": "node tools/gen-schemas.mjs",
+    "check": "node tools/gen-schemas.mjs --check && tsc -p tsconfig.json",
+    "test": "node tools/test-all.mjs"
+  }
+}
