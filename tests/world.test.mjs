@@ -88,3 +88,9 @@ game({ title: 'Sizes', play(g) { const bad: string[] = [], v = new THREE.Vector3
   Shape.toy = false; g.state.bad = bad; g.state.n = n } })`)
   const r = await s.eval((g) => [g.state.n, g.state.bad]); assert.ok(r[0] > 300, `only ${r[0]}`); assert.deepEqual(r[1], []); await s.close()
 })
+
+test('people swim in deep water, leap out of it and walk ashore', async () => {
+  const s = await play(`g.world({ biome: 'beach', size: 140, seed: 3 }); g.character('casual_m_1', { pos: [0, 0], control: true, tag: 'h' })`, { config: `controls: ['jump']` })
+  const r = await s.eval(async (g) => { const h = g.find('h'), over = () => h.pos.y - g.water.height(h.pos.x, h.pos.z); let z = 0; while (z < 69 && g.water.depth(0, z) < 0.3) z += 1; h.pos.set(0, g.groundAt(0, z - 4), z - 4); h._snap(); g.player.camera.yaw = 0; g.input.set({ dir: { x: 0, z: 1 } }); await __geco.run(7); const out = { swims: h.swimming, high: over() }; g.input.set({ dir: { x: 0, z: 0 } }); await __geco.run(1); g.input.set({ press: ['jump'] }); await __geco.run(0.25); out.leaps = over(); g.input.set({ dir: { x: 0, z: -1 } }); await __geco.run(12); out.ashore = !h.swimming && h.mover.grounded; return out })
+  assert.ok(r.swims, 'swims'); assert.ok(Math.abs(r.high) < 0.5, `floats at the surface: ${r.high}`); assert.ok(r.leaps > 0.15, `leaps out: ${r.leaps}`); assert.ok(r.ashore, 'walks ashore'); assert.deepEqual(await s.errors(), []); await s.close()
+})

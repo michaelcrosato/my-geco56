@@ -253,7 +253,7 @@ export const combatPlugin: Plugin = {
     const C = Character.prototype as Character
     C.strike = function (this: Character, o: StrikeOptions = {}) {
       check(o, 'StrikeOptions', `${this.label}.strike`); const g = this.g, T = this._fightT ??= { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0 }
-      if (!this.alive || g.time < T.next || (o.cost && this.maxStamina && this.stamina < Math.min(o.cost, this.maxStamina * 0.2))) return false
+      if (!this.alive || this.swimming || g.time < T.next || (o.cost && this.maxStamina && this.stamina < Math.min(o.cost, this.maxStamina * 0.2))) return false
       const move = o.move ?? 'attack', t = this.timing(move), speed = o.speed ?? 1.25, lands = o.at ?? t.hit / speed, recover = o.recover ?? Math.min(t.seconds / speed, lands + 0.26), F = this.fight
       if (o.cost) { this.stamina = Math.max(0, this.stamina - o.cost); T.rest = 0.7 }
       T.next = g.time + recover; this.rooted = Math.max(this.rooted, recover); this.blocking = false

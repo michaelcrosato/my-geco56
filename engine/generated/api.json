@@ -7664,6 +7664,13 @@
   },
   {
    "on": "Character",
+   "name": "swimming",
+   "sig": "swimming",
+   "doc": "Is it swimming? Deep water carries it with its head out; pressing jump leaps out of it.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
    "name": "target",
    "sig": "target: Entity",
    "doc": "The enemy it is locked on to.",

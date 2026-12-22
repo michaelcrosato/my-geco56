@@ -59,6 +59,8 @@ export function namesIn(files, known = () => false) {
   }
   // Getting into a vehicle needs the seated moves, which the engine names, not the game.
   if (files.some((f) => /\.enter\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['drive', 'ride']) add(w, ANY)
+  // Where there may be deep water, people swim.
+  if (files.some((f) => /\bg\.(world|water|track|level)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['swim', 'swim_idle']) add(w, none)
   // People move their hands when they speak.
   if (files.some((f) => /\.say\(/.test(fs.readFileSync(f, 'utf8')))) add('talk', none)
   return words

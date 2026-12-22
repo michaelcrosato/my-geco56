@@ -221,15 +221,16 @@ export class Character extends Entity {
     if (this.player && this.steers && this.alive) this.steer(dt)
     if (!this.alive) this.wish.set(0, 0, 0)
     if (this.rooted > 0) this.rooted -= dt
-    const top = (this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace * (this.blocking ? 0.45 : 1), stopped = this.rooted > 0
+    const top = (this.swimming ? (this.sprinting ? this.speed * 0.75 : this.speed * 0.52) : this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace * (this.blocking ? 0.45 : 1), stopped = this.rooted > 0
     if (this.burst) { const b = this.burst; b.t += dt; const k = Math.pow(Math.max(0, 1 - b.t / b.total), 1 / Math.max(0.2, b.drag)) ; v.x = b.v.x * k; v.z = b.v.z * k; if (b.t >= b.total) this.burst = undefined }
     else {
       const wx = stopped ? 0 : this.wish.x * top, wz = stopped ? 0 : this.wish.z * top, want = Math.hypot(wx, wz), now = Math.hypot(v.x, v.z)
-      let a = want > 0.05 ? (now > want * 1.15 ? 26 : 9 * Math.max(5, top)) : 8.5 * Math.max(4, this.speed); if (!m.grounded) a *= want > 0.05 ? this.airControl : 0.12; if (this.slip > 0) { this.slip -= dt; a = Math.min(a, 16) }
+      let a = want > 0.05 ? (now > want * 1.15 ? 26 : 9 * Math.max(5, top)) : 8.5 * Math.max(4, this.speed); if (this.swimming) a = 9; else if (!m.grounded) a *= want > 0.05 ? this.airControl : 0.12; if (this.slip > 0) { this.slip -= dt; a = Math.min(a, 16) }
       const dx = wx - v.x, dz = wz - v.z, d = Math.hypot(dx, dz), s = Math.min(d, a * dt); if (d > 1e-6) { v.x += dx / d * s; v.z += dz / d * s }
     }
-    if (!m.grounded) { v.y -= g * (v.y < 0 ? 1.45 : 1.15) * dt; v.y = Math.max(v.y, -45); if (v.y <= 0) this.rising = false; this.vyMax = Math.min(this.vyMax, v.y) }
     const flew = m.air, before = m.grounded
+    if (this.afloat(dt)) { m.move(dt); m.air = 0; if (!this.strafe && this.wish.lengthSq() > 0.01) this.yaw = dampAngle(this.yaw, yawOf(this.wish.x, this.wish.z), 5, dt); this.vyMax = 0; this.layer(dt); return }
+    if (!m.grounded) { v.y -= g * (v.y < 0 ? 1.45 : 1.15) * dt; v.y = Math.max(v.y, -45); if (v.y <= 0) this.rising = false; this.vyMax = Math.min(this.vyMax, v.y) }
     m.move(dt)
     this.lastGround = m.grounded ? 0 : this.lastGround + dt
     if (m.grounded && !before && flew > 0.12) {
@@ -241,6 +242,23 @@ export class Character extends Entity {
     // Facing
     if (!this.strafe && !this.burst && !stopped && this.wish.lengthSq() > 0.01) this.yaw = dampAngle(this.yaw, yawOf(this.wish.x, this.wish.z), this.turnRate, dt)
     this.layer(dt); this.steps(dt)
+  }
+  /** Is it swimming? Deep water carries it with its head out; pressing jump leaps out of it. */ swimming = false
+  private dive = 0
+  /** One step in deep water: rises to the surface and stays there. */
+  private afloat(dt: number): boolean {
+    const W = (this.g as any).water, p = this.pos, m = this.mover, was = this.swimming; if (this.dive > 0) this.dive -= dt
+    const depth = !W || this.dive > 0 || !this.alive ? 0 : W.depth(p.x, p.z), top = depth > 0 ? W.height(p.x, p.z) : 0, h = this.height
+    this.swimming = depth > h * (was ? 0.55 : 0.7) && p.y < top + 0.4 && p.y > top - h * 2 && (was || p.y < top - h * 0.3)
+    if (!this.swimming) {
+      // Back on its feet where it gets shallow: the body stands at once, the picture follows.
+      if (was && this.alive && depth > 0 && this.dive <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < h) { p.y -= rise; m.lift += rise; this.vel.y = 0 } } return false
+    }
+    if (!was) { this.crouching = this.blocking = false; if (this.vel.y < -6) this.g.fx?.('splash', [p.x, top, p.z], { scale: clamp(-this.vel.y / 14, 0.5, 1.6) }) }
+    // In the water the origin of the moves is the surface.
+    this.vel.y += ((top - 0.06 - p.y) * 34 - this.vel.y * 9) * dt; m.free = Math.max(m.free, 0.04); this.rising = false
+    if (this.player && this.steers && this.g.inputs.index.has('jump') && this.player.input.pressed('jump', 0.1)) { this.dive = 0.45; this.swimming = false; m.grounded = false; this.jumpUp(this.jumpHeight * 0.95); this.g.fx?.('splash', [p.x, top, p.z], { scale: 0.6 }); return false }
+    return true
   }
   /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
     const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, r = (this.radius + o.radius) * 0.94, d2 = dx * dx + dz * dz
@@ -260,7 +278,8 @@ export class Character extends Entity {
   private layer(dt: number) {
     const s = this.pacing, target = new Map<string, number>(), m = this.mover; let cycle = 0
     const move = (name: string) => { const o = this.opts.moves?.[name]; return o ?? name }
-    if (!m.grounded && m.air > 0.09 && dt > 0) this.want(target, this.vel.y > 1 ? 'jump' : 'fall', 1)
+    if (this.swimming) { const k = clamp(s / Math.max(0.5, this.walkSpeed)), c = this.clip('swim'); this.want(target, 'swim_idle', 1 - k); this.want(target, 'swim', k); if (c) cycle = clamp(s / ((c.speed || 2) * this.stride), 0.7, 1.7) / c.dur }
+    else if (!m.grounded && m.air > 0.09 && dt > 0) this.want(target, this.vel.y > 1 ? 'jump' : 'fall', 1)
     else if (s < 0.25) this.want(target, this.crouching ? 'crouch' : this.blocking ? 'block' : this.rest, 1)
     else {
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), ahead = (this.vel.x * fx + this.vel.z * fz) / s, side = (-this.vel.x * fz + this.vel.z * fx) / s
@@ -342,7 +361,7 @@ export class Character extends Entity {
   /** Middle of the body, for aiming and effects. */
   get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.55, this.pos.z) }
   /** Where the eyes are. */
-  get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye * (this.crouching ? 0.65 : 1), this.pos.z) }
+  get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), this.pos.z) }
   /** The way it aims: along the camera for a player, ahead for others. */
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input; return new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)) } return this.forward }
 
