@@ -112,6 +112,6 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 2. Write the whole game at once in a few files, with numbers in tables at the top. `./geco check` until it says "All good".
 3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again. Two or three such rounds make the difference.
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
-5. `./geco build my-game --out game.html` also proves the file: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone, TV.
+5. `./geco build my-game --out game.html` also proves the file, with mouse, keys, finger and controller: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone, TV.
 
 Somebody who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page. With `--job player`, `tester` or `designer` it also tells a helper what to polish.

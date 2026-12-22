@@ -12,15 +12,18 @@ const STATE = `(() => {
   const talk = [...document.querySelectorAll('.ui-talk:not(.pass):not(.out)')].at(-1), open = top && !top.loose ? [...(top.at && !top.at.matches('.off') ? [top.at] : []), ...top.el.querySelectorAll('[data-f]:not(.off):not([data-f=back])')].find(seen) : undefined, h = g.player?.entity, I = g.inputs
   return { scene: g.sceneName, home: !!g.demo || g.sceneName === 'title', leaving: !!g.ui?.shell?.leaving, menu: !!top && !top.loose, talk: !!talk, at: open ? box(open) : talk ? box(talk.querySelector('[role=button]') ?? talk) : undefined, over: g.over, time: g.time, hero: h ? [h.pos.x, h.pos.y, h.pos.z] : null, moves: !!I?.usesMove, stick: I?.touchRects?.()[0], quality: g.render?.quality?.name }
 })()`
+/** A controller that the script can press, there from the start. */
+const PAD = `(() => { const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 }; navigator.getGamepads = () => { pad.timestamp = performance.now(); return [pad, null, null, null] }; window.__pad = { set(i, v) { pad.buttons[i] = { pressed: !!v, touched: !!v, value: v ? 1 : 0 } }, stick(x, y) { pad.axes[0] = x; pad.axes[1] = y } }; addEventListener('load', () => { const e = new Event('gamepadconnected'); e.gamepad = pad; dispatchEvent(e) }) })()`
 async function one(built, file, device) {
   const b = await browser(), d = DEVICES[device], slow = b.gpu === 'software' ? 3 : 1, ctx = await b.newContext({ viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, offline: true }), page = await ctx.newPage(), asked = new Set(), broken = [], shots = [], did = []
   page.on('request', (r) => { if (!/^(file|data|blob|about):/.test(r.url())) asked.add(r.url().slice(0, 100)) }); page.on('pageerror', (e) => broken.push({ level: 'error', text: e.message, stack: e.stack })); page.on('crash', () => broken.push({ level: 'error', text: 'The page crashed.' }))
-  const state = () => page.evaluate(STATE), sleep = (s) => page.waitForTimeout(s * 1000), t0 = Date.now(), finger = d.touch ? await ctx.newCDPSession(page) : undefined, press = ([x, y]) => d.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { delay: 60 })
+  const state = () => page.evaluate(STATE), sleep = (s) => page.waitForTimeout(s * 1000), t0 = Date.now(), finger = d.touch ? await ctx.newCDPSession(page) : undefined, gamepad = device === 'tv', button = async (i) => { await page.evaluate((i) => window.__pad.set(i, 1), i); await sleep(0.12); await page.evaluate((i) => window.__pad.set(i, 0), i) }, press = ([x, y]) => gamepad ? button(0) : d.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { delay: 60 })
+  if (gamepad) await page.addInitScript(PAD)
   try {
     await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' }); const ready = await page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: 60000 * slow }).then(() => true, () => false), start = (Date.now() - t0) / 1000
     if (!ready) broken.push({ level: 'error', text: 'It did not start within a minute.' }); await sleep(1.5); shots.push({ png: await page.screenshot(), label: `${device}: ${start.toFixed(1)} s after opening` }); if (!ready) return { start, broken, asked, shots, did }
     let s = await state(), taps = 0; for (; taps < 10 && s.home; taps++) { if (s.at && !s.leaving) await press(s.at); await sleep(0.9 * slow); s = await state() }
-    if (s.home) did.push(taps ? 'NOT past the title' : ''); else { did.push(`Play ${d.touch ? 'tapped' : 'clicked'}`); await sleep(1); s = await state() }
+    if (s.home) did.push(taps ? 'NOT past the title' : ''); else { did.push(`Play ${gamepad ? 'pressed with the controller' : d.touch ? 'tapped' : 'clicked'}`); await sleep(1); s = await state() }
     let said = 0; for (let i = 0; i < 24 && !s.home && s.menu && !s.over; i++) { if (s.at) await press(s.at); said++; await sleep(0.35 * slow); s = await state() }
     if (said) did.push(s.menu ? 'a dialogue or menu that does not end' : 'the first dialogue continued')
     if (!s.home) {
@@ -28,22 +31,26 @@ async function one(built, file, device) {
       const count = () => page.evaluate(() => new Promise((done) => { let n = 0; const t = performance.now(), f = () => { const p = performance.now() - t; if (p < 3000) { n++; requestAnimationFrame(f) } else done(n / p * 1000) }; requestAnimationFrame(f) })), frames = count(), from = s.hero; let far = 0
       const watch = async (seconds) => { for (let i = 0; i < seconds * 5; i++) { await sleep(0.2); const n = await state(); if (n.hero && from) far = Math.max(far, Math.hypot(n.hero[0] - from[0], n.hero[1] - from[1], n.hero[2] - from[2])); s = n } }
       const c = s.stick, held = s.moves && (!d.touch || c), to = async (type, x, y) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
-      if (!held) await watch(3); else for (const [key, x, y] of [['KeyW', 0, -1], ['KeyD', 1, 0]]) {
-        if (d.touch) { const cx = c.x + c.w / 2, cy = c.y + c.h / 2, r = c.w * 0.45; await to('touchStart', cx, cy); for (let i = 1; i <= 4; i++) await to('touchMove', cx + x * r * i / 4, cy + y * r * i / 4); await watch(1.5); await to('touchEnd') } else { await page.keyboard.down(key); await watch(1.5); await page.keyboard.up(key) }
+      // Many rounds begin with a countdown or a bow: it tries again until something moves, or a quarter of a minute has gone.
+      const names = gamepad ? 'the left stick' : d.touch ? 'the stick' : 'W and D'
+      if (!held) await watch(3); else for (let tries = 0; tries < 5 && (!tries || from && far <= 0.4 && !s.over); tries++) for (const [key, x, y] of [['KeyW', 0, -1], ['KeyD', 1, 0]]) {
+        if (s.menu && s.at) { await press(s.at); await sleep(0.4) }
+        if (gamepad) { await page.evaluate(([x, y]) => window.__pad.stick(x, y), [x, y]); await watch(1.4); await page.evaluate(() => window.__pad.stick(0, 0)) }
+        else if (d.touch) { const cx = c.x + c.w / 2, cy = c.y + c.h / 2, r = c.w * 0.45; await to('touchStart', cx, cy); for (let i = 1; i <= 4; i++) await to('touchMove', cx + x * r * i / 4, cy + y * r * i / 4); await watch(1.4); await to('touchEnd') } else { await page.keyboard.down(key); await watch(1.4); await page.keyboard.up(key) }
       }
-      if (held) did.push(!from ? `${d.touch ? 'the stick' : 'W and D'} held` : far > 0.4 ? `${d.touch ? 'the stick' : 'W and D'} moved the player ${far.toFixed(0) === '0' ? far.toFixed(1) : far.toFixed(0)} m` : `${d.touch ? 'THE STICK' : 'W AND D'} DID NOT MOVE THE PLAYER`)
+      if (held) did.push(!from ? `${names} held` : far > 0.4 ? `${names} moved the player ${far.toFixed(0) === '0' ? far.toFixed(1) : far.toFixed(0)} m` : `${names.toUpperCase()} DID NOT MOVE THE PLAYER within 14 s`)
       let fps = await frames; if (fps < 45) fps = Math.max(fps, await count()) // once more: shaders were still being made, or something else was busy
       shots.push({ png: await page.screenshot(), label: `${device}: in play` }); return { start, fps, broken: [...broken, ...await page.evaluate(() => (window.__geco.reports ?? []).map((x) => ({ ...x })))], asked, shots, did, soft: b.gpu === 'software' }
     }
     shots.push({ png: await page.screenshot(), label: `${device}: where it stayed` }); return { start, broken: [...broken, ...await page.evaluate(() => (window.__geco.reports ?? []).map((x) => ({ ...x })))], asked, shots, did }
   } finally { await ctx.close().catch(() => {}) }
 }
-/** Opens the file on a computer and a phone, one after the other so that the frame rate is honest. Returns whether all is well. */
+/** Opens the file on a computer, a phone and a TV with nothing but a controller, one after the other so that the frame rate is honest. Returns whether all is well. */
 export async function prove(built, file, picture) {
   const shots = [], told = new Set(); let fine = true
-  for (const device of ['desktop', 'phone']) {
+  for (const device of ['desktop', 'phone', 'tv']) {
     const r = await one(built, file, device), errors = [...new Set(r.broken.filter((p) => p.level === 'error').map((p) => mapStack(built, p)))], lost = r.did.some((x) => /NOT|does not end/.test(x)); if (errors.length || r.asked.size || lost) fine = false; shots.push(...r.shots)
-    console.log(`Opened offline (${device === 'desktop' ? 'computer' : device}): title after ${r.start.toFixed(1)} s, ${r.fps ? r.soft ? 'no graphics card here to measure speed, ' : `${r.fps.toFixed(0)} fps${r.fps < 45 && os.loadavg()[0] > os.cpus().length * 0.6 ? ' (this machine is busy with other things)' : ''}, ` : ''}${errors.length ? `${errors.length} error${errors.length > 1 ? 's' : ''}` : 'no errors'}, ${r.asked.size ? `${r.asked.size} request${r.asked.size > 1 ? 's' : ''} to the network: ${[...r.asked].slice(0, 3).join(' ')}` : 'no requests'}. ${r.did.filter(Boolean).join(', ')}.`)
+    console.log(`Opened offline (${{ desktop: 'computer', tv: 'TV' }[device] ?? device}): title after ${r.start.toFixed(1)} s, ${r.fps ? r.soft ? 'no graphics card here to measure speed, ' : `${r.fps.toFixed(0)} fps${r.fps < 45 && os.loadavg()[0] > os.cpus().length * 0.6 ? ' (this machine is busy with other things)' : ''}, ` : ''}${errors.length ? `${errors.length} error${errors.length > 1 ? 's' : ''}` : 'no errors'}, ${r.asked.size ? `${r.asked.size} request${r.asked.size > 1 ? 's' : ''} to the network: ${[...r.asked].slice(0, 3).join(' ')}` : 'no requests'}. ${r.did.filter(Boolean).join(', ')}.`)
     for (const e of errors.slice(0, 4)) { const same = e.replace(/^scene "[^"]*": /, ''); if (!told.has(same)) console.log('ERROR: ' + e); told.add(same) }
   }
   for (const f of await sheets(shots, picture)) console.log(rel(path.resolve(f))); return fine

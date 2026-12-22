@@ -134,8 +134,8 @@ export class Entity {
   private _big = 0
   setRot(r: number | [number, number, number]) {
     const big = typeof r === 'number' ? Math.abs(r) : Math.max(...r.map(Math.abs))
-    // Things that keep turning get there by small steps; degrees come at once.
-    if (big > 6.4 * 4 && Math.abs(big - this._big) > 6.4) warn(`rot ${JSON.stringify(r)} looks like degrees.`, 'Angles are radians: use deg(90) or Math.PI / 2.')
+    // Degrees are round numbers that come at once. Things that keep turning get there by small steps, or by time * speed.
+    if (big > 9 && Math.abs(big - this._big) > 6.4 && (typeof r === 'number' ? [r] : r).every((v) => Math.abs(v - Math.round(v)) < 1e-9)) warn(`rot ${JSON.stringify(r)} looks like degrees.`, 'Angles are radians: use deg(90) or Math.PI / 2.')
     this._big = big; if (typeof r === 'number') this.yaw = r
     else { this._yaw = null; this.quat.setFromEuler(_e.set(r[0], r[1], r[2], 'YXZ')) }
     return this
