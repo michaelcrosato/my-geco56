@@ -10,7 +10,8 @@ const { x: X, y: Y, z: Z, p: P, w: W, r: R, s: S, k: K, bx: BX, by: BY, bz: BZ, 
 /** Arms and feet follow a move instead of adding to it. */
 const TAKES = new Uint8Array(CHANNELS.length); for (const c of [LP, LR, LW, LE, RP, RR, RW, RE]) TAKES[c] = 1; for (const c of [LY, LZ, LPT, RY, RZ, RPT, IY, IZ, JY, JZ]) TAKES[c] = 2
 const MOOD = ['eo', 'es', 'et', 'pu', 'sm', 'm', 'e', 't', 'hp', 'wink', 'blush'] as const
-const TAU = Math.PI * 2, FK = 0, LEG = 1, CHAIN = 2, HELD = 3
+/** Who moves a bone, where it is not its parent alone. */
+const TAU = Math.PI * 2, LEG = 1, CHAIN = 2, HELD = 3
 
 /** What the rules know about a creature on this frame. Speeds are in body lengths per second, in its own directions. */
 export interface Drive { side: number; ahead: number; turn: number; up: number; grounded: boolean; phase: number; run: number; /** Slope of the ground sideways and ahead. */ sx: number; sz: number; /** World turn and place, for the springs. */ yaw: number; px: number; py: number; pz: number; unit: number; jumped: boolean; /** Swimming. */ wet: boolean; /** Where it looks, in its own directions, or nothing. */ gaze: { x: number; y: number; z: number } | null }
@@ -29,7 +30,7 @@ export class Pose {
   private kind: Uint8Array; private lq: Float32Array; private lt: Float32Array; private sc: Float32Array; private rest: Float32Array
   private legAt = new Map<number, number>(); private segs: { chain: Chain; k: number; dir: [number, number, number]; len: number }[] = []; private segAt = new Map<number, number>(); private sp: Float32Array
   private legGeo: { l1: number; l2: number; d1: [number, number, number]; d2: [number, number, number] }[]
-  private sq = 0; private sqv = 0; private air = 0; private lift = 0; private go = 0; private runs = 0; private lean = 0; private tilt = 0; private vx = 0; private vz = 0; private belly = [0, 0, 0, 0]
+  private sq = 0; private sqv = 0; private air = 0; private lift = 0; private go = 0; private runs = 0; private lean = 0; private vx = 0; private vz = 0; private belly = [0, 0, 0, 0]
   private blink = 1; private nextBlink = 1 + fxRng.next() * 3; private look = { x: 0, y: 0, tx: 0, ty: 0, next: 0.5 + fxRng.next() * 2 }; private hy = 0; private hp = 0; private f = { eo: 0, es: 0, et: 0, pu: 0, sm: 0, m: 0, e: 0, t: 0, hp: 0, wink: 0, blush: 0 }; private mouth = 0; private fidget = 4 + fxRng.next() * 6
   private fresh = true; private wet = 0; private middle = 0
   constructor(readonly rig: Rig, readonly look0: Look) {
@@ -73,6 +74,7 @@ export class Pose {
       const max = 0.1 * (L.sizes.legs ?? 1); duty = 0.55; reach = Math.min(max, v * duty / (2 * f)); c[BY] += A * Math.abs(Math.sin(ph)) * 0.012; c[BR] += A * Math.sin(ph) * 0.03; c[BP] += A * 0.03
     } else if (plan === 'fly') {
       c[Y] += Math.sin(t * 2.6) * 0.035; c[BP] += clamp(this.vz * 0.085, -0.3, 0.5); c[HP] -= clamp(this.vz * 0.06, -0.2, 0.35); c[BR] += clamp(-this.vx * 0.08, -0.4, 0.4); c[LZ] -= 0.02; c[RZ] -= 0.02; c[LP] -= 0.2 + this.go * 0.3; c[RP] -= 0.2 + this.go * 0.3; c[WO] = 1; c[T] -= 0.2
+      if (plan === 'fly' && !rig.wings.length) { const f = t * (10 + this.go * 3), up = 1.3 + Math.sin(f) * 0.95, tip = Math.sin(f - 0.9) * 0.45; c[LR] += up; c[RR] += up; c[LE] -= tip; c[RE] -= tip; c[Y] -= Math.sin(f) * 0.014 } // its arms are its wings
     } else if (plan === 'float') {
       c[Y] += Math.sin(t * 1.9) * 0.045; c[P] += clamp(this.vz * 0.075, -0.3, 0.42); c[R] += clamp(-this.vx * 0.07, -0.3, 0.3) + Math.sin(t * 1.1) * 0.03; c[S] += Math.sin(t * 1.9 + 1.2) * 0.02; c[LR] += Math.sin(t * 1.9) * 0.18 + 0.25; c[RR] += Math.sin(t * 1.9 + 0.5) * 0.18 + 0.25; c[LP] -= this.go * 0.9; c[RP] -= this.go * 0.9; c[HP] -= clamp(this.vz * 0.05, -0.2, 0.25)
     } else if (plan === 'swim') {
@@ -182,7 +184,7 @@ export class Pose {
 
   /** Ears, tails and feelers: they want to be where the move puts them, and get there a little late. */
   private loose(i: number, dt: number, d: Drive, wake: boolean) {
-    const at = this.segAt.get(i)!, g = this.segs[at], ch = g.chain, { q, p, lq, sp } = this, c = this.c, rig = this.rig, a = rig.parent[i], t = this.time, sd = ch.side, k = g.k, n = ch.bones.length; let rx = 0, ry = 0, rz = 0
+    const at = this.segAt.get(i)!, g = this.segs[at], ch = g.chain, { q, p, lq, sp } = this, c = this.c, rig = this.rig, a = rig.parent[i], t = this.time, sd = ch.side, k = g.k; let rx = 0, ry = 0, rz = 0
     if (ch.what === 'ear') { const e = clamp(c[E], -1.2, 1.2), droop = !!ch.hang; rz = (ch.hang?.[k] ?? 0) + sd * (droop ? e * 0.5 : e < 0 ? e * 0.55 : e * 0.16); rx = droop ? 0 : e < 0 ? e * 0.5 : e * 0.08; if (this.look0.ears === 'elephant') { rz = 0; rx = 0; ry = sd * (Math.sin(t * 1.7 + k) * 0.16 - e * 0.3) } }
     else if (ch.what === 'tail') { const T0 = clamp(c[T], -1.2, 1.4); rx = T0 * (k ? 0.22 : 0.5) + (ch.curl?.[k] ?? 0); ry = clamp(c[TW], -1, 1) * (0.32 + k * 0.1) + Math.sin(t * 2.2 - k * 0.8) * 0.05 * (1 + k) }
     else if (ch.what === 'fin') ry = Math.sin(t * 4.2 + d.phase * TAU - 0.9 - k * 0.9) * (0.28 + 0.2 * this.go) * (1 + k * 0.4)

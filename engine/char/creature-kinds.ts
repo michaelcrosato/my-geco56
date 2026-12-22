@@ -151,7 +151,19 @@ function harmony(main: Color): Record<ColorName, Color> {
 }
 const HATS: Record<string, [string, string]> = { crown: ['#ffc53a', '#e8405a'], party: ['#4fb7ff', '#ffd23c'], top: ['#2f3340', '#e0483c'], wizard: ['#5a45b8', '#ffd24a'], cap: ['#e8483f', '#c8322c'], beanie: ['#3f9fd8', '#fff4e0'], cowboy: ['#a8683a', '#5a3420'], viking: ['#d8a53a', '#a9b4c2'], halo: ['#ffe27a', '#ffffff'], bow: ['#ff6fa0', '#ffb3cc'], flower: ['#ff9ccb', '#ffd24a'], chef: ['#ffffff', '#ffffff'], helmet: ['#a9b4c2', '#e0483c'], headphones: ['#e8483f', '#2f3340'], none: ['#e8483f', '#ffd24a'] }
 
-export function unknown(kind: string): never { fail(`g.creature('${kind}'): there is no kind of creature called "${kind}".`, `${suggest(kind, Object.keys(KINDS))} Or describe your own: g.creature({ body: 'pear', eyes: 'big', horns: 'ram', color: 'teal' }).`) }
+/** What to take for animals and monsters that are not kinds of their own. */
+const LIKE: Record<string, string> = {
+  'bunny hare': "'rabbit'", 'puppy hound': "'dog'", kitten: "'cat'", 'panther blackcat': "'cat', { color: '#26242c', pattern: 'plain' }", 'lamb goat ram': "'sheep'", 'bull ox calf buffalo': "'cow'", 'pony donkey foal': "'horse'", zebra: "'horse', { pattern: 'stripes', colors: { main: 'white', second: '#2b2b33' } }",
+  'piglet hog': "'pig'", 'boar warthog': "'pig', { color: 'saddlebrown', material: 'fuzzy', tuft: 'mohawk' }", rat: "'mouse'", 'hamster gerbil': "'mouse', { color: 'sandybrown', ears: 'round', tail: 'none' }", 'ape chimp': "'monkey'", gorilla: "'monkey', { color: '#3c3a42', tail: 'none', sizes: { width: 1.35, arms: 1.2 } }", 'leopard cheetah jaguar': "'tiger', { pattern: 'spots' }",
+  'polarbear': "'bear', { color: 'white' }", 'teddy grizzly': "'bear'", 'moose elk reindeer stag': "'deer'", 'chicken hen': "'chick'", 'bird parrot eagle crow raven sparrow pigeon': "'chick', { color: 'skyblue', plan: 'fly', sizes: { arms: 1.8, armWidth: 1.5 } }", 'goose swan': "'duck'", toad: "'frog'", 'dino trex raptor': "'dinosaur'", 'crocodile alligator lizard gecko': "'dinosaur', { plan: 'quadruped', color: 'olivedrab' }", 'wyvern drake': "'dragon'",
+  'whale dolphin orca': "'shark', { color: 'steelblue', mouth: 'smile', teeth: 'none', lids: 0 }", 'squid jellyfish kraken': "'octopus', { material: 'slimy' }", 'bug beetle ant insect': "'ladybug'", 'wasp fly butterfly': "'bee'", 'scorpion lobster': "'crab'", 'blob jelly': "'slime'",
+  'goblin orc gremlin kobold': "'imp', { color: 'yellowgreen', horns: 'none', wings: 'none' }", 'demon devil': "'imp', { tall: 2.5 }", 'beast cyclops': "'monster'", 'troll ogre giant': "'monster', { tall: 3, eyeCount: 2 }", 'yeti bigfoot': "'monster', { color: 'white', material: 'fuzzy', eyeCount: 2 }", 'zombie ghoul mummy skeleton': "'stalker', { color: 'darkseagreen' }", 'spirit phantom': "'ghost'", 'wraith shadow reaper': "'shade'",
+  'android droid mech': "'robot'", 'martian ufo': "'alien'", 'apple tomato berry fruit': "'strawberry'", 'plant tree': "'cactus'", vegetable: "'carrot'",
+}
+export function unknown(kind: string): never {
+  const word = kind.toLowerCase().replace(/[^a-z]/g, ''), like = Object.keys(LIKE).find((w) => w.split(' ').includes(word)), all = Object.keys(KINDS)
+  fail(`g.creature('${kind}'): there is no kind of creature called "${kind}".`, `${like ? `Take g.creature(${LIKE[like]}).` : suggest(kind, all)} The kinds are ${all.join(' ')}. Or describe your own: g.creature({ body: 'pear', eyes: 'big', horns: 'ram', color: 'teal' }).`.trim())
+}
 export interface Resolved { kind: string; look: Look; colors: Record<ColorName, Color>; tall: number; speed: number; attack: string; hover: number; soft: number }
 const LOOKS = ['body', 'plan', 'legs', 'feet', 'arms', 'head', 'neck', 'snout', 'nose', 'ears', 'horns', 'antennae', 'tail', 'wings', 'fins', 'spikes', 'tuft', 'eyes', 'eyeCount', 'lids', 'mouth', 'teeth', 'cheeks', 'belly', 'pattern', 'material', 'hat'] as const
 /** Fills in everything a description leaves open. */
@@ -174,7 +186,7 @@ export function resolve(spec: CreatureKind | CreatureLookOptions, more: Creature
   // Colours: what you name, then the kind's own, then what suits the main colour.
   const own: Palette = { ...K.c, ...(o.seed && K.alt ? r.pick([{}, ...K.alt]) : {}) }, named = o.colors!, base = o.color ?? named.main, main = toColor(base ?? own.main ?? '#7fb8e8', new Color()), colors = harmony(main)
   if (o.seed && !base && o.kind) colors.main = shift(main, r.bell() * 0.02, 1 + r.bell() * 0.1, r.bell() * 0.07)
-  const hat = HATS[look.hat]; Object.assign(colors, base === undefined ? Object.fromEntries(Object.entries(own).filter(([k]) => k !== 'main').map(([k, v]) => [k, new Color(v)])) : follow(own, main))
+  const hat = HATS[look.hat]; Object.assign(colors, base === undefined ? Object.fromEntries(Object.entries(own).filter(([k]) => k !== 'main').map(([k, v]) => [k, new Color(v)])) : follow(own, main, /beak|bill/.test(look.snout)))
   if (hat && !(own.hat && look.hat === K.look.hat) && look.hat !== 'none') { colors.hat = new Color(hat[0]); colors.hat2 = new Color(hat[1]) }
   const names: Record<keyof CreatureColorsOptions, ColorName> = { main: 'main', second: 'second', belly: 'belly', accent: 'accent', eyes: 'iris', horns: 'horn', hat: 'hat', trim: 'hat2' }; for (const [k, v] of Object.entries(named)) if (v !== undefined && !(k === 'main')) colors[names[k as keyof CreatureColorsOptions]] = toColor(v as Tint, new Color())
   return { kind: o.kind ?? 'own', look, colors, tall: K.tall, speed: K.speed ?? 1, attack: K.attack ?? (look.snout === 'jaws' ? 'bite' : look.plan === 'quadruped' ? 'butt' : look.legs === 0 ? 'slam' : 'swipe'), hover: K.hover ?? (look.plan === 'fly' ? 0.9 : look.plan === 'float' ? 0.25 : look.plan === 'swim' ? 0.5 : 0), soft: K.soft ?? 0 }
@@ -183,10 +195,10 @@ export function resolve(spec: CreatureKind | CreatureLookOptions, more: Creature
  * A kind's colours for a new main colour. Shades of the main colour follow it by the same step; colours that are there
  * in their own right (black patches, white bellies, pink noses, orange beaks) stay.
  */
-function follow(c: Palette, main: Color): Partial<Record<ColorName, Color>> {
+function follow(c: Palette, main: Color, beak: boolean): Partial<Record<ColorName, Color>> {
   const out: Partial<Record<ColorName, Color>> = {}; if (!c.main) return out; const [L, C, h] = toLab(new Color(c.main))
   for (const [k, v] of Object.entries(c) as [ColorName, string][]) {
-    if (k === 'main') continue; const own = new Color(v), [l, q, a] = toLab(own), turn = Math.atan2(Math.sin(a - h), Math.cos(a - h))
+    if (k === 'main') continue; const own = new Color(v); if (beak && k === 'accent') { out[k] = own; continue } const [l, q, a] = toLab(own), turn = Math.atan2(Math.sin(a - h), Math.cos(a - h))
     if (['second', 'belly', 'accent', 'iris', 'glow'].includes(k) && !((k === 'accent' || k === 'iris') && Math.abs(l - L) > 0.2 && q > 0.09) && C >= 0.04 && q >= 0.035 && Math.abs(turn) <= 0.75) out[k] = shift(main, l - L, clamp(q / C, 0.4, 1.7), turn)
     else out[k] = k === 'second' && C < 0.04 && q < 0.09 && l > 0.5 ? shift(main, l - L, 1.1) : own
   }

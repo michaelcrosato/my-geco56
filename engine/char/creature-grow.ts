@@ -391,7 +391,7 @@ function crown(m: Maker, rig: Rig, s: Look, c: Top) {
   // fins
   if (s.fins !== 'none') {
     const k = S('fins'), fin = (len: number, tall: number): [number, number][] => { const o: [number, number][] = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; o.push([Math.cos(a) * len * (0.8 + 0.2 * Math.sin(a)) - Math.max(0, Math.sin(a)) * len * 0.35, Math.max(-0.02, Math.sin(a) * tall)]) } return o }
-    if (s.fins === 'fish' || s.fins === 'back') { const p = march(c.front, [0, 3, fish ? -0.02 : -bd * 0.3], [0, -1, 0], 4) ?? [0, by + bh, 0]; m.piece((l) => [sheet(hard(SLOT.second, WING), chest, add(p, [0, -0.02, 0]), fin(0.13 * k, 0.12 * k), [0, Math.PI / 2, 0], 0.014, 0, undefined, 0.14)]); }
+    if (s.fins === 'fish' || s.fins === 'back') { const p = march(c.front, [0, 3, fish ? -0.02 : -bd * 0.3], [0, -1, 0], 4) ?? [0, by + bh, 0]; m.piece(() => [sheet(hard(SLOT.second, WING), chest, add(p, [0, -0.02, 0]), fin(0.13 * k, 0.12 * k), [0, Math.PI / 2, 0], 0.014, 0, undefined, 0.14)]); }
     if (s.fins === 'fish' || s.fins === 'side') { const p: V3 = fish ? [march(c.front, [2, by - 0.05, 0.08], [-1, 0, 0], 3)?.[0] ?? bw, by - 0.05, 0.08] : [hw * 0.95, C[1], C[2] - 0.03], b = m.pair('fin', chest, p); m.twin(() => [sheet(hard(SLOT.second, WING), b[0], add(p, [-0.015, 0, 0]), fin(0.07 * k, 0.14 * k), [-0.5, 0.35, -2.0], 0.012, 0.008, undefined, 0.14)]); for (const i of [0, 1]) rig.wings.push({ bones: [b[i]], side: i ? -1 : 1, kind: 'fin' }) }
   }
   // spikes along the back
@@ -425,7 +425,7 @@ function crown(m: Maker, rig: Rig, s: Look, c: Top) {
   if (s.extra.includes('whiskers')) { const y = c.low + 0.012; m.twin((l) => l ? [] : [0.16, -0.12].map((a) => { const p = c.face(0.075 * c.fs, y + a * 0.09); return tube(hard(SLOT.dark), head, [add(p, [0, 0, -0.004]), add(p, [0.06 * c.fs, a * 0.09, 0.012]), add(p, [0.125 * c.fs, a * 0.11, -0.012])], [0.0032, 0.0026, 0.001], 4) })) }
   // where things are worn
   const crownAt = c.noHead && s.extra.includes('cap') ? ([0, rig.top, 0] as V3) : spot(0, s.horns === 'unicorn' ? -0.45 : -0.02); rig.sockets.hat = { bone: head, at: crownAt }; rig.sockets.back = { bone: chest, at: four ? [0, by + bh, 0] : [0, by + bh * 0.3, -bd] }; rig.sockets.face = { bone: head, at: c.face(0, c.ey) }; rig.sockets.neck = { bone: rig.neck || chest, at: c.noHead ? [0, by - bh * 0.35, 0] : [0, C[1] - hh * 0.86, four ? C[2] - hd * 0.4 : 0] }
-  hats(m, rig, s, c, crownAt)
+  hats(m, s, c, crownAt)
 }
 function leaf(code: V3, bone: number, at: V3, k: number, level: number, sides: number[]): Piece[] {
   const o: [number, number][] = [], n = level ? 8 : 16; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, u = Math.cos(a) * 0.5 + 0.5; o.push([Math.sin(a) * 0.042 * k * (0.4 + 0.9 * Math.sin(Math.min(1, u * 1.15) * Math.PI) ** 0.6), u * 0.15 * k]) }
@@ -446,7 +446,7 @@ function batWing(skin: V3, arm: V3, b0: number, b1: number, p: V3, q: V3, tip: V
   return [out, tube(arm, b0, [p, add(p, [0.09 * w, 0.12 * w, -0.01]), q], [0.026 * w, 0.021 * w, 0.017 * w], seg(level, 8), { steps: 6 }), ...[tip, f2, f3].map((t) => tube(arm, b1, [q, add([(q[0] + t[0]) / 2, (q[1] + t[1]) / 2, (q[2] + t[2]) / 2], [0.012, 0.012, 0]), t], [0.013 * w, 0.01 * w, 0.004], seg(level, 6), { steps: 5 })), tube(hard(SLOT.horn, HORN), b0, [q, add(q, [0.0, 0.05 * w, 0.012])], [0.012 * w, 0.002], 6)]
 }
 /** Hats and other things to wear. They are part of the creature, so they cost nothing extra to draw. */
-function hats(m: Maker, rig: Rig, s: Look, c: Top, at: V3) {
+function hats(m: Maker, s: Look, c: Top, at: V3) {
   if (s.hat === 'none') return
   const { hw, hd, S, head, C } = c, k = Math.min(hw, 0.36) / 0.265 * S('hat'), A = hard(SLOT.hat), B = hard(SLOT.hat2), gold = hard(SLOT.hat, METAL), y = (d: number): V3 => add(at, [0, d * k, 0]), n = (l: number, x = 26) => seg(l, x)
   if (s.hat === 'crown') m.piece((l) => [lathe(gold, head, y(-0.045), [[0.098 * k, 0.095 * k], [0.104 * k, 0.099 * k], [0.108 * k, 0.095 * k], [0.1 * k, 0.012 * k], [0.106 * k, 0.0], [0.104 * k, -0.022 * k]], undefined, n(l, 40), (a, i) => i < 3 ? Math.abs(((a / (Math.PI * 2) * 6) % 1) - 0.5) * 2 * 0.075 * k - 0.03 * k : 0), lathe(gold, head, y(-0.045), [[0.1 * k, -0.02 * k], [0.09 * k, 0.012 * k], [0.099 * k, 0.095 * k]], undefined, n(l, 40), (a, i) => i > 1 ? Math.abs(((a / (Math.PI * 2) * 6) % 1) - 0.5) * 2 * 0.075 * k - 0.03 * k : 0), ...(l > 1 ? [] : Array.from({ length: 6 }, (_, i) => { const a = i / 6 * Math.PI * 2; return orb(gold, head, add(y(-0.045), [Math.cos(a) * 0.106 * k, 0.146 * k, Math.sin(a) * 0.106 * k]), [0.013 * k, 0.013 * k, 0.013 * k], undefined, 8) })), ...(l > 1 ? [] : [0, 1, 2, 3, 4, 5].map((i) => { const a = (i + 0.5) / 6 * Math.PI * 2; return orb(hard(SLOT.hat2, GLOSS), head, add(y(-0.045), [Math.cos(a) * 0.105 * k, 0.03 * k, Math.sin(a) * 0.105 * k]), [0.014 * k, 0.017 * k, 0.014 * k], undefined, 8) }))])
