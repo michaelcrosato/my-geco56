@@ -88,12 +88,12 @@ type BarkName = keyof typeof BARKS
 const barkCol = (b: Bark, r: Rng) => { const d = rgb(b.dark), l = rgb(b.light), k = r.range(0.35, 0.6); return (t: number, a = 0) => mixc(d, l, clamp(k * 0.5 + t * 0.45 + 0.22 * Math.cos(a - 0.8))) }
 
 /** A puff of leaves: pictures of twigs around a dark heart. */
-function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, size: number, leaf: LeafColors, pic: Pic, crown: P3, lift: [number, number], core: number, jit = 0.5, slim = false) {
+function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, size: number, leaf: LeafColors, pic: Pic, crown: P3, lift: [number, number], core: number, jit = 0.5, slim = false, heart = 0.72) {
   const cols = [rgb(leaf.dark), rgb(leaf.mid), rgb(leaf.light)], hue = r.range(-0.12, 0.12), turn = r.range(0, 6)
   const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * (slim ? 0.5 : 0.36) + up * (slim ? 0.2 : 0.42) + out * 0.2 + hue * (slim ? 0.5 : 1))) }
   const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(slim ? [p[0] - crown[0], 0, p[2] - crown[2]] : add(p, crown, -1)), slim ? 1.5 : 0.75), [0, 1, 0], 0.32))
   if (Shape.toy) { s.ball(at, [rad, rad * squash, rad], core > 0 ? 2 : core + 1, (p) => mixc(shade(p), cols[1], 0.35), 'plain', 0.15, 0.1, r.range(0, 9)); return }
-  if (core >= 0) { const dk = mixc(cols[0], cols[1], pic === 'blossom' ? 0.6 : 0.18); s.ball(at, [rad * 0.72, rad * 0.72 * squash, rad * 0.72], core, (p) => mixc(dk, shade(p), 0.6), pic === 'blossom' ? 'plain' : 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
+  if (core >= 0) { const dk = mixc(cols[0], cols[1], pic === 'blossom' ? 0.6 : 0.18); s.ball(at, [rad * heart, rad * heart * squash, rad * heart], core, (p) => mixc(dk, shade(p), heart > 0.8 ? 0.85 : 0.6), pic === 'blossom' ? 'plain' : 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
   for (let k = 0; k < n; k++) {
     const d = sphereDir(k, n, turn), c = add(at, [d[0], d[1] * squash, d[2]], rad * r.range(0.6, 0.86)), nrm = norm(add(d, [r.range(-jit, jit), r.range(-jit, jit) + 0.15, r.range(-jit, jit)])), a = r.range(0, 6.283), z = Math.abs(nrm[1]) > 0.9 ? [1, 0, 0] as P3 : [0, 1, 0] as P3, x0 = norm(cross(z, nrm)), y0 = cross(nrm, x0), w = size * r.range(0.8, 1.2)
     const x: P3 = add([x0[0] * Math.cos(a) * w, x0[1] * Math.cos(a) * w, x0[2] * Math.cos(a) * w], y0, Math.sin(a) * w), y: P3 = add([y0[0] * Math.cos(a) * w, y0[1] * Math.cos(a) * w, y0[2] * Math.cos(a) * w], x0, -Math.sin(a) * w); s.card(c, x, y, pic, shade, bend, 1, k)
@@ -112,12 +112,13 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
   for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push(k ? axis(t) : [0, -0.25, 0]); rad.push(o.trunk * (1 + 0.75 * Math.max(0, 1 - t * 6)) * lerp(1, 0.42, t)) }
   s.tube(pts, rad, sides, (t, a) => bc(t, a), tubePic, Math.max(1, Math.round(o.trunk * 4)), 1.6, o.roots ?? 0.35, form === 'bare')
   const top = pts[pts.length - 1], base = o.from * H, crown: P3 = [top[0], lerp(base, H, 0.42), top[2]], lift: [number, number] = [base - o.puffR * 0.6, H], heads: { at: P3; r: number }[] = []
-  // Where the leaves sit.
+  // Where the leaves sit: slim crowns follow the bend of their trunk.
+  const mid = (y: number): P3 => form === 'tall' ? axis(clamp(y / (H * trunkTop))) : crown
   if (form !== 'bare') {
     heads.push({ at: [top[0] * 1.05, H - o.puffR * q, top[2] * 1.05], r: o.puffR })
     for (let k = 1; k < o.puffs; k++) {
-      const u = (k - 0.5) / (o.puffs - 1), a = k * 2.39996 + lean, h = form === 'flat' ? lerp(0.8, 0.97, r.next()) : form === 'tall' ? lerp(0.03, 0.9, u) + r.range(-0.03, 0.03) : lerp(0.05, 0.72, u * 0.7 + r.next() * 0.3), wide = form === 'flat' ? Math.sqrt(u) : form === 'tall' ? Math.sin(Math.PI * (0.25 + h * 0.62)) : Math.sin(Math.PI * clamp(0.28 + h * 0.62)), rr = (o.r - o.puffR * 0.55) * wide * (form === 'tall' ? r.range(0.25, 0.8) : r.range(0.72, 1.05))
-      heads.push({ at: [crown[0] + Math.cos(a) * rr, lerp(base, H - o.puffR * q, h), crown[2] + Math.sin(a) * rr], r: o.puffR * r.range(0.72, 1.08) * (form === 'tall' ? lerp(1.2, 0.62, h) : 1) })
+      const u = (k - 0.5) / (o.puffs - 1), a = k * 2.39996 + lean, h = form === 'flat' ? lerp(0.8, 0.97, r.next()) : form === 'tall' ? lerp(0.03, 0.9, u) + r.range(-0.03, 0.03) : lerp(0.05, 0.72, u * 0.7 + r.next() * 0.3), wide = form === 'flat' ? Math.sqrt(u) : form === 'tall' ? Math.sin(Math.PI * (0.25 + h * 0.62)) : Math.sin(Math.PI * clamp(0.28 + h * 0.62)), rr = (o.r - o.puffR * 0.55) * wide * (form === 'tall' ? r.range(0.05, 0.6) : r.range(0.72, 1.05))
+      const y = lerp(base, H - o.puffR * q, h), c = mid(y); heads.push({ at: [c[0] + Math.cos(a) * rr, y, c[2] + Math.sin(a) * rr], r: o.puffR * r.range(0.72, 1.08) * (form === 'tall' ? lerp(1.2, 0.62, h) : 1) })
     }
   }
   // Branches reach for them.
@@ -127,7 +128,7 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
       if (lod < 2) for (let j = 0; j < (lod ? 1 : 3); j++) { const u = r.range(0.4, 0.85), g = add(f, add(e, f, -1), u), b = a + (j - 1) * 1.1 + r.range(-0.4, 0.4), ll = l * r.range(0.35, 0.6); g[1] -= l * 0.14 * Math.sin(u * Math.PI); limb(g, [g[0] + Math.cos(b) * ll, g[1] + ll * r.range(0.3, 1), g[2] + Math.sin(b) * ll], o.trunk * 0.13, 2, 3, 0.15) } }
   } else if (lod < 2) heads.slice(1, lod ? 5 : 9).forEach((h) => { const t = clamp((h.at[1] - o.puffR * 0.8) / (H * trunkTop) * 0.82, 0.3, 0.95); limb(axis(t), add(h.at, [0, -h.r * 0.3, 0]), o.trunk * lerp(0.45, 0.24, t), lod ? 2 : 3, lod ? 3 : 5) })
   const n = [16, 6, 3][lod], size = (o.card ?? 0.62) * [1, 1.45, 1.6][lod], core = [1, 0, 0][lod]
-  if (o.leaf && form !== 'bare') (lod === 2 && heads.length > 5 ? heads.filter((_, k) => k % 2 === 0).map((h) => ({ at: form === 'tall' ? [lerp(h.at[0], crown[0], 0.5), h.at[1], lerp(h.at[2], crown[2], 0.5)] as P3 : h.at, r: h.r * 1.22 })) : heads).forEach((h) => puff(s, r, h.at, h.r, form === 'tall' ? q * 1.45 : q, n, h.r * size, o.leaf!, pic, crown, lift, core, 0.5, form === 'tall'))
+  if (o.leaf && form !== 'bare') (lod === 2 && heads.length > 5 ? heads.filter((_, k) => k % 2 === 0).map((h) => { const k = form === 'tall' ? 0.5 : 0.16, c = mid(h.at[1]); return { at: [lerp(h.at[0], c[0], k), form === 'round' ? lerp(h.at[1], c[1], 0.14) : h.at[1], lerp(h.at[2], c[2], k)] as P3, r: h.r * 1.22 } }) : heads).forEach((h) => puff(s, r, h.at, h.r, form === 'tall' ? q * 1.45 : q, n, h.r * size, o.leaf!, pic, crown, lift, core, 0.5, form === 'tall', lod === 2 ? 0.98 : 0.72)) // far off the leaves are too small to draw, so the heart fills the whole puff
   // Curtains of leaves, for willows and jungle giants.
   const veil = form === 'weep' ? { n: [46, 20, 9][lod], c: o.leaf!, l: H * 0.52, p: 'strand' as Pic } : o.vines && lod < 2 && !Shape.toy ? { n: lod ? 5 : 12, c: o.vines, l: H * 0.42, p: 'ivy' as Pic } : null
   if (veil && !Shape.toy) { const cs = [rgb(veil.c.light), rgb(veil.c.mid), rgb(veil.c.dark)]; for (let k = 0; k < veil.n; k++) { const a = k * 2.39996, rr = o.r * r.range(0.62, 1.02), y = lerp(base, H, 0.55) - rr / o.r * H * 0.1, l = Math.min(veil.l * r.range(0.6, 1.1), y - 0.5), x: P3 = [-Math.sin(a) * 0.62 * [1, 1.6, 2.6][lod], 0, Math.cos(a) * 0.62 * [1, 1.6, 2.6][lod]], at: P3 = [crown[0] + Math.cos(a) * rr, y - l / 2, crown[2] + Math.sin(a) * rr]; s.card(at, x, [0, l / 2, 0], veil.p, (p) => ramp(cs, clamp((y - p[1]) / l)), (p) => norm([p[0] - crown[0], 1.6, p[2] - crown[2]]), 1, k & 1) } }

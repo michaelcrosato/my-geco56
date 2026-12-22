@@ -30,7 +30,7 @@ test('a crown between the eye and the player fades as a whole and comes back; tr
 })
 
 test('with an overhead camera the wood keeps off the near side of paths and sites; other views and what a game plants stay as they are', async () => {
-  const count = async (camera) => { const s = await play(`const w = g.state.w = g.world({ biome: 'forest', landmarks: false, flat: [{ at: [18, 20], r: 8 }], seed: 4 }); g.state.n = w.plants.taken.length; g.state.own = g.scatter('oak', { count: 2, from: [18, 9], r: 7 }).count; g.character('knight_m', { control: true, pos: [18, 20], camera: ${camera} })`); const r = await s.eval((g) => ({ gone: g.state.n + g.state.own - g.state.w.plants.taken.length, own: g.state.own })); assert.deepEqual(await s.errors(), []); await s.close(); return r }
+  const count = async (camera) => { const s = await play(`const w = g.state.w = g.world({ biome: 'forest', landmarks: false, flat: [{ at: [18, 20], r: 8 }], seed: 4 }); g.state.own = g.scatter('oak', { count: 2, from: [18, 9], r: 7 }).count; g.state.n = w.plants.taken.length; g.character('knight_m', { control: true, pos: [18, 20], camera: ${camera} })`); const r = await s.eval((g) => ({ gone: g.state.n - g.state.w.plants.taken.length, own: g.state.own })); assert.deepEqual(await s.errors(), []); await s.close(); return r }
   const third = await count(`'third'`), iso = await count(`{ mode: 'iso', yaw: 0 }`); assert.equal(third.gone, 0); assert.ok(iso.gone > 5, `only ${iso.gone} trees made room`); assert.ok(iso.own > 0)
 })
 
