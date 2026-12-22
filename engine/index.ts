@@ -1,4 +1,5 @@
 // Everything a game can import: import { game, vec, THREE } from 'geco'
+import './net/dmath' // first: from here on Math.sin and friends give the same bits in every browser
 import * as THREE from 'three'
 export { THREE }
 export { game, Game } from './game'

@@ -1,0 +1,375 @@
+// Lockstep. Every machine runs the same steps from the same input, so only input travels. The host puts everybody's input in
+// order, one bundle per step. The bundles since the scene began are kept: playing them again is how someone joins late,
+// comes back, or gets back in step.
+import type { Game } from '../game'
+import { HZ, STEP } from '../core/time'
+import { FRAME_BYTES, type Player } from '../input/input'
+import { report, warn } from '../core/errors'
+import { Log, Print, Reader, Writer, getChange, putChange, sameFrame } from './codec'
+import { Feed, Pace, blank, rest } from './pace'
+import type { Member, Room } from './room'
+
+/** One place in g.players and who has it. */
+export interface Seat {
+  /** Whose device; '' for a computer player. */ peer: string
+  /** Which person at that device. */ sub: number
+  name: string; bot: boolean
+  /** The person left during this scene; the computer has the place until it ends. */ gone?: boolean
+  data?: any
+}
+/** All that is needed to build a scene the same way everywhere. at is the number of its first step. */
+export interface SceneStart { name: string; params: any; seed: number | string; at: number; session: any; save: any; shared: Record<string, any>; seats: Seat[] }
+/** Something that happens on the same step on every machine, besides input. */
+type Order = { o: 'join'; i: number; seat: Seat } | { o: 'wait'; seat: Seat } | { o: 'leave'; i: number } | { o: 'tell'; i: number; k: string; d: any } | { o: 'go'; name: string; params: any; fade: number }
+export interface Rules {
+  max: number; bots: boolean
+  /** What becomes of a leaver's character. */ leave: 'bot' | 'remove'
+  /** Values that other parts keep for themselves and that must be the same everywhere. */ shared: Map<string, { get(): any; set(v: any): void }>
+  /** Tools: carry on when machines differ. */ keep?: boolean
+}
+export interface SessionHooks {
+  g: Game; room: Room; rules: Rules
+  /** The player's own saved values. */ own: Record<string, any>
+  /** The game's own g.go. */ go(name: string, params: any, fade: number): void
+  event(kind: 'start' | 'stop' | 'live' | 'join' | 'leave' | 'wait' | 'differ', p?: Player): void
+}
+// Kinds of packets.
+const SCENE = 1, STEPS = 2, INPUT = 3, PRINT = 4, NOTE = 5
+
+const copy = (v: any) => v === undefined ? undefined : JSON.parse(JSON.stringify(v))
+/** A copy that can be sent. What cannot is left out, with a warning that says where it was. */
+export function plain(v: any, where: string, depth = 0): any {
+  if (v === undefined || v === null || typeof v === 'string' || typeof v === 'boolean') return v
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (Array.isArray(v)) return v.map((x, i) => plain(x, `${where}[${i}]`, depth + 1) ?? null)
+  const proto = typeof v === 'object' && Object.getPrototypeOf(v)
+  if (depth < 12 && (proto === Object.prototype || proto === null)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x, `${where}.${k}`, depth + 1)]).filter((e) => e[1] !== undefined))
+  warn(`${where} cannot be sent to the other players: it is ${typeof v === 'function' ? 'a function' : proto ? `a ${v.constructor.name}` : `a ${typeof v}`}.`, 'Online, the parameters of a scene, g.session, g.save and player.data travel to everyone. Keep only numbers, text, true or false, lists and plain objects in them: a position as [x, y, z], an entity by its name.')
+}
+/** Saved values without settings, whose names begin with $. */
+const saved = (o: Record<string, any>) => plain(Object.fromEntries(Object.keys(o).filter((k) => k[0] !== '$').map((k) => [k, o[k]])), 'g.save')
+/** g.save for a guest: the host's values, kept in memory only, and the guest's own settings. */
+function guestSave(own: Record<string, any>, shared: Record<string, any>) {
+  const at = (k: string | symbol) => typeof k === 'string' && k[0] === '$' ? own : shared
+  return new Proxy(shared, { get: (_, k) => at(k)[k as string], set: (_, k, v) => { at(k)[k as string] = v; return true }, deleteProperty: (_, k) => delete at(k)[k as string], has: (_, k) => k in at(k) })
+}
+/** A number that sums up the state of the game. The same on every machine, or they have drifted apart. */
+export function fingerprint(g: Game): number {
+  const p = new Print(); for (const n of g.rng.save()) p.add(n)
+  for (const e of g.entities) { p.add(e.id); p.add(e.pos.x); p.add(e.pos.y); p.add(e.pos.z); p.add(e.vel.x); p.add(e.vel.y); p.add(e.vel.z); p.add(e.quat.y); p.add(e.quat.w); p.add(e.hp) }
+  for (const q of g.players) p.add(q.score)
+  return p.value
+}
+/** What the host knows of one guest's machine. */
+class Guest {
+  feed: Feed; sentAt = 0
+  /** Has built the scene. */ ready = false
+  /** The last step they hold, the last one sent for certain, and the term in which they told us. */
+  constructor(seats: number, public have: number, public term: number, public bulk = have) { this.feed = new Feed(seats) }
+}
+
+export class Session {
+  /** Playing now. */ on = false
+  /** Number of the last step run, counted through all scenes. */ step = 0
+  log = new Log(1); scene!: SceneStart; seats: Seat[] = []
+  readonly pace = new Pace()
+  /** Set while this machine runs through steps it missed. */ catching?: { from: number; to: number }
+  /** Milliseconds from pressing a button to its effect, on a guest's machine. */ delay = 0
+  /** How often a machine was found to differ, where it was first, and how often this one played the scene again. */ differed = 0; differ?: { step: number; peer: string }; mended = 0
+
+  // time
+  private last = performance.now(); private due = 0; private alpha = 1; private busy = false; private rate = 1; private did = 0; private should = 0; private holdUntil = 0
+  private starting?: SceneStart; private entering?: SceneStart
+  // input
+  private now: Uint8Array[] = []; private reader?: Reader; private changed = 0; private today: Order[] = []
+  private seq = 0; private mine: { seq: number; f: Uint8Array }[] = []; private told = 0; private sentAt = 0; private probe?: { seq: number; at: number; step?: number }
+  // the host's side
+  readonly guests = new Map<string, Guest>(); private orders: Order[] = []; private gather = 0; private asked = 0; private termFrom = 1; private lastGo = -1e9
+  // the rest
+  private waiting: Seat[] = []; private prints = new Map<number, number>(); private mendAt = 0; private stale = false; private heardTerm = -1
+  private asks = 0; private open = new Map<number, { who: number; show(): void; done(v: any): void; close?: any }>()
+
+  constructor(readonly h: SessionHooks) {}
+  private get g() { return this.h.g }
+  private get room() { return this.h.room }
+  private get leads() { return this.h.room.leads }
+  private get others() { return this.room.here.filter((m) => m.id !== this.room.me.id && !m.pad) }
+
+  // ---- scenes ----
+  /** Host: starts a scene for everyone in the room. */
+  start(name: string, params: any) {
+    const seats: Seat[] = []
+    for (const m of this.room.here) if (!m.pad) for (let sub = 0; sub < m.seats && seats.length < this.h.rules.max; sub++) seats.push(this.seatFor(m, sub))
+    this.fill(seats); this.guests.clear(); this.orders = []; this.rate = 1; this.gather = 0; this.termFrom = this.step + 1; this.log = new Log(this.step + 1)
+    const s: SceneStart = { name, params: plain(params, 'params') ?? {}, seed: crypto.getRandomValues(new Uint32Array(1))[0], at: this.step + 1, session: plain(this.g.session, 'g.session') ?? {}, save: saved(this.h.own), shared: this.sharedNow(), seats }
+    for (const m of this.others) this.invite(m, s)
+    this.begin(s)
+  }
+  private seatFor(m: Member, sub: number): Seat { return { peer: m.id, sub, name: sub ? `${m.name} ${sub + 1}` : m.name, bot: false } }
+  private fill(seats: Seat[]) { if (this.h.rules.bots) for (let n = 1; seats.length < this.h.rules.max; n++) seats.push({ peer: '', sub: 0, name: `Computer ${n}`, bot: true }) }
+  private sharedNow() { return Object.fromEntries([...this.h.rules.shared].map(([k, x]) => [k, plain(x.get(), k)])) }
+  /** Host: sends one member the scene. What happened in it so far follows. */
+  private invite(m: Member, s: SceneStart) { this.guests.set(m.id, new Guest(m.seats, s.at - 1, this.room.term)); this.room.send(m.id, new Writer().u8(SCENE).num(this.room.term).json(s).done(), true) }
+  private begin(s: SceneStart) { this.on = true; this.starting = s; this.stale = false; this.last = performance.now(); this.h.event('start') }
+  /** Builds the scene from its beginning. */
+  private async enter(s: SceneStart) {
+    const g = this.g; this.room.busy(); this.entering = s; this.step = s.at - 1; this.due = 0; this.pace.reset(); this.mine = []; this.probe = undefined
+    g.session = copy(s.session); for (const [k, v] of Object.entries(s.shared)) this.h.rules.shared.get(k)?.set(copy(v))
+    // Online, everyone reads the host's saved values.
+    g.save = this.leads ? this.h.own : guestSave(this.h.own, copy(s.save))
+    await g._enter(s.name, copy(s.params))
+    this.last = performance.now()
+    if (this.leads) this.hold(12000)
+    else { this.catching = this.log.last - this.step > 90 ? { from: this.step, to: this.log.last } : undefined; this.sendInput(true) }
+  }
+  /** A seed for a scene that was given none: the shared one, or one that follows from it. */
+  seed() { return this.entering ? this.entering.seed : Math.imul(this.step, 0x9e3779b1) ^ Number(this.scene.seed) >>> 0 }
+  /** From the plugin whenever a scene starts, before the game's own function builds it. */
+  sceneStart() {
+    if (!this.on) return
+    const s = this.entering, g = this.g; this.entering = undefined; this.asks = 0; this.open.clear(); this.prints.clear(); this.orders = this.orders.filter((o) => o.o !== 'go' && o.o !== 'tell')
+    if (s) { this.scene = s; this.seats = copy(s.seats); this.waiting = [] }
+    else if (g.sceneName === 'title') { this.stop(); return }
+    else {
+      // The rules changed the scene, on the same step everywhere. Whoever left is no longer in it, whoever waited is.
+      this.room.busy()
+      const seats = this.seats.map((x, i) => ({ ...x, data: plain(g.players[i]?.data, 'player.data') })).filter((x) => x.peer && !x.gone)
+      for (const w of this.waiting) if (seats.length < this.h.rules.max) seats.push(w as any)
+      this.waiting = []; this.fill(seats); this.seats = seats
+      this.scene = { name: g.sceneName, params: plain(g.sceneParams, 'params') ?? {}, seed: g.seed, at: this.step + 1, session: plain(g.session, 'g.session') ?? {}, save: saved(g.save), shared: this.sharedNow(), seats: copy(seats) }
+      if (this.leads) this.hold(8000)
+    }
+    g.inputs.setPlayers(Math.max(1, this.seats.length)); this.now = this.seats.map(blank)
+    this.seats.forEach((x, i) => { this.place(g.players[i], x); g.players[i].data = copy(x.data) ?? {} })
+  }
+  private place(p: Player, s: Seat) {
+    p.bot = s.bot; p.local = !s.bot && s.peer === this.room.me.id; p.name = s.name; p.view = p.local ? s.sub : 0
+    p.device = s.bot ? 'bot' : !p.local ? 'online' : p.device === 'online' || p.device === 'bot' ? 'keyboard' : p.device
+  }
+  /** The game is over and everyone is back in the room, or this device has left. */
+  stop() {
+    if (!this.on) return
+    this.on = false; this.starting = this.catching = undefined; this.guests.clear(); this.orders = []; this.open.clear(); this.g.save = this.h.own; this.h.event('stop')
+  }
+
+  // ---- time ----
+  /** Runs the steps that are due. Takes the place of the game's own way while a session is on. */
+  async advance(): Promise<number> {
+    if (this.busy) return this.alpha
+    this.busy = true; const t = performance.now(), real = Math.min(0.25, (t - this.last) / 1000); this.last = t
+    try {
+      if (this.starting) { const s = this.starting; this.starting = undefined; this.alpha = 1; await this.enter(s) }
+      else if (this.gather) { this.alpha = 1; this.collect(t) }
+      else if (this.leads) await this.leadSteps(real, t)
+      else await this.followSteps(real, t)
+    } catch (e) { report(e, 'online play') }
+    this.busy = false; return this.alpha
+  }
+  private get going() { return this.on && !this.starting }
+  /** A scene starts for everyone at once: the host waits a little for slower machines. */
+  private hold(ms: number) { this.holdUntil = performance.now() + ms; for (const x of this.guests.values()) x.ready = false }
+  private async leadSteps(real: number, t: number) {
+    const g = this.g
+    if (this.holdUntil) { if (t < this.holdUntil && this.others.some((m) => this.guests.get(m.id)?.ready === false)) { this.alpha = 1; this.flush(t); return } this.holdUntil = 0 }
+    // A new host first plays what the old one had sent out.
+    while (this.step < this.log.last && this.going && performance.now() - t < 80) await g._tick()
+    this.due += real * g.speed; this.should += real * g.speed * HZ; let n = 0
+    while (this.due >= STEP && n < 12 && this.going) { this.due -= STEP; n++; await g._tick() }
+    if (n === 12) this.due = 0
+    this.did += n; if (this.should > 30) { this.rate += (Math.max(0.1, Math.min(1.1, this.did / this.should)) - this.rate) * 0.6; this.did = this.should = 0 }
+    this.alpha = this.due / STEP; if (this.on) this.flush(t)
+  }
+  private async followSteps(real: number, t: number) {
+    const g = this.g
+    if (this.catching || this.log.last - this.step > 100) {
+      const c = this.catching ??= { from: this.step, to: 0 }; c.to = this.log.last; this.alpha = 1; this.due = 0
+      while (this.step < this.log.last && this.going && performance.now() - t < 85) await g._tick()
+      if (this.log.last - this.step < 3 && !this.stale) { this.catching = undefined; this.pace.reset(); for (const a of this.open.values()) a.show(); this.h.event('live') }
+    } else {
+      // Between two steps the picture may run up to the next one we hold.
+      this.due += this.pace.move(this.step + this.due / STEP, this.log.last + 0.999, real, HZ * g.speed * this.rate) * STEP
+      while (this.due >= STEP && this.step < this.log.last && this.going) { this.due -= STEP; await g._tick() }
+      this.due = Math.min(this.due, STEP); this.alpha = this.due / STEP
+    }
+    if (this.on) this.sendInput(false)
+  }
+  /** Messages keep the game going while the page is hidden and draws nothing. */
+  private wake() { if (this.on && document.hidden && performance.now() - this.last > 14) this.advance() }
+
+  // ---- one step ----
+  /** From the plugin, at the very start of a step. */
+  tick() {
+    if (!this.on) return
+    if (this.step >= this.scene.at && this.step % HZ === 0) this.compare(this.step, fingerprint(this.g))
+    this.step++
+    if (this.step > this.log.last) { this.reader = undefined; this.today = this.orders.splice(0) }
+    else { const r = this.reader = new Reader(this.log.get(this.step)), h = r.num(); this.changed = h >> 1; this.today = h & 1 ? r.json() : [] }
+    for (const o of this.today) this.obey(o)
+  }
+  /** Takes the input read from this machine's devices, and gives everybody's for this step. */
+  frames(local: Uint8Array[]): Uint8Array[] {
+    const me = this.room.me.id, r = this.reader
+    if (this.g.paused) this.seats.forEach((s, i) => { if (s.peer === me && local[i]) rest(local[i]) })
+    if (r) { for (let i = 0; i < this.seats.length; i++) if (this.changed >> i & 1) getChange(r, this.now[i]); if (!this.leads && !this.catching) this.keep(local) }
+    else {
+      const fresh = new Map([...this.guests].map(([id, x]) => [id, x.feed.next()])), next = this.seats.map((s, i) => {
+        if (s.bot) return this.now[i]
+        if (s.peer === me) return local[i] ?? this.now[i]
+        const f = fresh.get(s.peer), at = s.sub * FRAME_BYTES; return f && f.length > at ? f.subarray(at, at + FRAME_BYTES) : this.now[i]
+      })
+      const w = new Writer(96); let changed = 0; next.forEach((f, i) => { if (!sameFrame(f, this.now[i])) changed |= 1 << i })
+      w.num(changed << 1 | (this.today.length ? 1 : 0)); if (this.today.length) w.json(this.today)
+      next.forEach((f, i) => { if (changed >> i & 1) { putChange(w, this.now[i], f); this.now[i].set(f) } }); this.log.add(w.done())
+    }
+    // Computer players think the same thoughts everywhere, so their input never travels.
+    return this.g.players.map((p, i) => p.bot ? local[i] : this.now[i] ?? local[i])
+  }
+  /** Guest: puts away this step's own input, to be sent. */
+  private keep(local: Uint8Array[]) {
+    const f = new Uint8Array(this.room.me.seats * FRAME_BYTES); let any = false
+    this.seats.forEach((s, i) => { if (s.peer === this.room.me.id && !s.bot) { any = true; f.set(local[i] ?? this.now[i], s.sub * FRAME_BYTES) } }); if (!any) return
+    this.mine.push({ seq: ++this.seq, f }); if (this.mine.length > 120) this.mine.splice(0, 60)
+    const p = this.probe, t = performance.now(); if (!p || t - p.at > 4000) this.probe = { seq: this.seq, at: t }
+    else if (p.step !== undefined && this.step >= p.step) { this.delay = this.delay ? this.delay + (t - p.at - this.delay) * 0.2 : t - p.at; this.probe = undefined }
+  }
+  private obey(o: Order) {
+    const g = this.g
+    if (o.o === 'join') {
+      if (o.i >= g.players.length) g.inputs.setPlayers(o.i + 1)
+      this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); g.emit('join', p); this.h.event('join', p)
+    } else if (o.o === 'wait') { this.waiting.push(copy(o.seat)); this.h.event('wait') }
+    else if (o.o === 'leave') {
+      const s = this.seats[o.i], p = g.players[o.i]; if (!s || s.gone) return
+      s.gone = s.bot = true; this.place(p, s); if (this.h.rules.leave === 'remove' && p.entity) { p.entity.remove(); p.entity = undefined }
+      for (const [id, a] of this.open) if (a.who === o.i) this.answer(id, undefined)
+      g.emit('leave', p); this.h.event('leave', p)
+    } else if (o.o === 'go') this.h.go(o.name, o.params, o.fade)
+    else if (o.k === '$answer') this.answer(o.d.id, o.d.a)
+    else g.emit(o.k, g.players[o.i], o.d)
+  }
+
+  // ---- telling everyone something on the same step ----
+  order(o: Order) {
+    if (!this.leads) { this.room.send(this.room.host, new Writer().u8(NOTE).json(o).done(), true); return }
+    if (o.o === 'go') { if (this.step - this.lastGo < 45) return; this.lastGo = this.step } // two players pressed "again"
+    this.orders.push(o)
+  }
+  private answer(id: number, v: any) { const a = this.open.get(id); if (!a) return; this.open.delete(id); this.g.clock.woke = true; if (typeof a.close === 'function') a.close(); a.done(v) }
+  /** Shows a choice on one device, and gives every machine the answer on the same step. show may return a function that takes it away again. */
+  choose(who: Player | undefined, show: (done: (answer: any) => void) => any): Promise<any> {
+    if (who?.bot) return Promise.resolve(undefined)
+    const id = ++this.asks, i = who?.index ?? -1
+    return new Promise((done) => {
+      let shown = false; const a = { who: i, done, close: undefined as any, show: () => {
+        if (shown || this.catching || (who ? !who.local : !this.leads)) return
+        shown = true; let told = false; a.close = show((v) => { if (!told) { told = true; this.order({ o: 'tell', i: Math.max(0, i), k: '$answer', d: { id, a: plain(v, 'The answer') } }) } })
+      } }
+      this.open.set(id, a); a.show()
+    })
+  }
+
+  // ---- what travels ----
+  /** Host: sends every guest the steps they do not hold yet. Each packet repeats all that is not confirmed, so losing one costs nothing. */
+  private flush(t: number) {
+    for (const [id, x] of this.guests) {
+      const l = this.room.lines.get(id); if (!l || x.term !== this.room.term) continue
+      const from = Math.max(x.have, x.bulk) + 1, head = (w: Writer) => w.u8(STEPS).num(this.room.term).num(this.termFrom).num(x.feed.seq).num(x.feed.used).u8(Math.round(this.rate * 100))
+      if (this.log.last - from > 150) { if (l.kind !== 'none' && l.owed < 200000) { const w = head(new Writer(32768)); x.bulk = this.log.write(w, from, 30000); this.room.send(id, w.done(), true) } continue }
+      if (t - x.sentAt < (l.kind === 'relayed' ? 48 : !x.ready || this.log.last <= x.have ? 90 : this.guests.size > 4 ? 28 : 0)) continue
+      x.sentAt = t; const w = head(new Writer(512)); this.log.write(w, from, 1000); this.room.send(id, w.done(), false)
+    }
+    // Steps from before this scene are kept until everyone is past them.
+    if (this.log.first < this.scene.at && this.step > this.scene.at + 600 && [...this.guests.values()].every((x) => x.have >= this.scene.at)) this.log.drop(this.scene.at)
+  }
+  /** Guest: sends what this machine's players do, and how far it has got. */
+  private sendInput(now: boolean) {
+    const t = performance.now(), l = this.room.lines.get(this.room.host); if (!l) return
+    if (!now && t - this.sentAt < (l.kind === 'relayed' ? 48 : this.seq > this.told ? 0 : 60)) return
+    this.sentAt = t; this.told = this.seq
+    const list = this.mine.slice(-60), size = list[0]?.f.length ?? 0, w = new Writer(512).u8(INPUT).num(this.room.term).num(this.log.last).num(this.step).num(list[0]?.seq ?? 0).num(list.length).num(size / FRAME_BYTES); let was: Uint8Array = new Uint8Array(size)
+    for (const m of list) { for (let i = 0; i < size; i += FRAME_BYTES) putChange(w, was.subarray(i, i + FRAME_BYTES), m.f.subarray(i, i + FRAME_BYTES)); was = m.f }
+    this.room.send(this.room.host, w.done(), false)
+  }
+  /** Bytes from another machine. */
+  data(from: string, d: Uint8Array) {
+    const r = new Reader(d), kind = r.u8()
+    if (kind === STEPS) this.steps(r)
+    else if (kind === INPUT) this.input(from, r)
+    else if (kind === SCENE) { const term = r.num(), s: SceneStart = r.json(); if (term === this.room.term && from === this.room.host) { this.log = new Log(s.at); this.heardTerm = term; this.begin(s) } }
+    else if (kind === PRINT) {
+      const step = r.num(), v = r.u32(), mine = this.prints.get(step); if (!this.leads || mine === undefined || mine === v) return
+      this.differed++; this.differ ??= { step, peer: from }; this.h.event('differ'); this.room.send(from, new Writer().u8(NOTE).json({ o: 'differ', step }).done(), true)
+    } else if (kind === NOTE) {
+      const o = r.json()
+      if (o.o === 'differ') { this.differed++; this.differ ??= { step: o.step, peer: from }; this.h.event('differ'); this.mend() }
+      else if (o.o === 'want') { const w = new Writer(32768).u8(STEPS).num(this.room.term).num(0).num(0).num(0).u8(100); this.log.write(w, o.from, 1e7); this.room.send(from, w.done(), true) }
+      else if (this.leads && this.on && (o.o === 'go' || o.o === 'tell' && (o.k === '$answer' || this.seats[o.i]?.peer === from))) this.order(o)
+    }
+    this.wake()
+  }
+  private steps(r: Reader) {
+    const term = r.num(), termFrom = r.num(), got = r.num(), used = r.num(), rate = r.u8() / 100; if (term !== this.room.term || !this.on || this.leads && !this.gather) return
+    // A new host goes on from the last step it had. Steps we got from the old one after that never happened.
+    if (!this.leads && term !== this.heardTerm) { this.heardTerm = term; if (this.log.last >= termFrom) { this.log.cut(termFrom); if (this.step >= termFrom) this.starting = { ...this.scene } } }
+    this.log.read(r); if (this.leads) return
+    this.rate = rate; while (this.mine.length && this.mine[0].seq <= got) this.mine.shift()
+    if (this.probe && this.probe.step === undefined && used >= this.probe.seq) this.probe.step = this.log.last
+  }
+  private input(from: string, r: Reader) {
+    const term = r.num(), have = r.num(), ran = r.num(), first = r.num(), n = r.num(), seats = r.num(), x = this.guests.get(from); if (!this.leads || !this.on || !x || term !== this.room.term) return
+    const t = performance.now(); if (this.gather && have > this.log.last && t - this.asked > 300) { this.asked = t; this.room.send(from, new Writer().u8(NOTE).json({ o: 'want', from: this.log.last + 1 }).done(), true) }
+    if (x.term !== term) { x.term = term; x.have = x.bulk = Math.min(have, this.log.last) } else x.have = Math.max(x.have, Math.min(have, this.log.last))
+    if (this.scene && ran >= this.scene.at - 1) x.ready = true
+    if (!n) return
+    if (x.feed.seats !== seats || x.feed.seq > first + n + 200) x.feed = new Feed(seats)
+    let was = new Uint8Array(seats * FRAME_BYTES); for (let k = 0; k < n; k++) { const f = was.slice(); for (let i = 0; i < f.length; i += FRAME_BYTES) getChange(r, f.subarray(i, i + FRAME_BYTES)); x.feed.add(first + k, f); was = f }
+  }
+
+  // ---- staying together ----
+  private compare(step: number, v: number) {
+    this.prints.set(step, v); if (this.prints.size > (this.h.rules.keep ? 5000 : 30)) this.prints.delete(this.prints.keys().next().value!)
+    if (!this.leads) this.room.send(this.room.host, new Writer(12).u8(PRINT).num(step).u32(v).done(), true)
+  }
+  /** This machine has drifted: plays the scene again from its beginning. Not more often than it helps. */
+  private mend() {
+    const t = performance.now(); if (this.h.rules.keep || this.starting || this.catching || t < this.mendAt) return
+    this.mendAt = t + 20000 * 2 ** Math.min(5, this.mended++); this.starting = { ...this.scene }
+    warn('This device was out of step with the others, and has played the scene again to get back.', 'Something in the rules differs between machines. Find out what with: ./geco net <game>')
+  }
+
+  // ---- people come and go ----
+  /** Host: someone came in, or came back. */
+  joined(m: Member, hello: any) {
+    if (!this.on || m.pad) return
+    const s = this.starting ?? this.scene, seated = this.seats.map((x, i) => x.peer === m.id ? i : -1).filter((i) => i >= 0)
+    // A short break: they still have the scene, and only miss the last steps.
+    if (!this.starting && hello.at === s.at && hello.term === this.room.term && hello.have >= s.at - 1 && hello.have <= this.log.last) { const x = new Guest(m.seats, hello.have, this.room.term); x.ready = true; this.guests.set(m.id, x) }
+    else this.invite(m, s)
+    for (const i of seated) if (this.seats[i].gone) this.orders.push({ o: 'join', i, seat: { ...this.seats[i], bot: false, gone: undefined } })
+    const asked = (f: (o: any) => boolean) => this.orders.filter((o) => (o.o === 'join' || o.o === 'wait') && f(o)).length
+    for (let sub = seated.length + (seated.length ? 0 : asked((o) => o.seat.peer === m.id)); sub < m.seats; sub++) {
+      const free = (k: number) => !asked((o) => o.i === k); let i = this.seats.findIndex((x, k) => x.bot && !x.peer && free(k)); if (i < 0) i = this.seats.findIndex((x, k) => !!x.gone && free(k))
+      const next = this.seats.length + asked((o) => o.i >= this.seats.length)
+      if (i < 0 && next < this.h.rules.max && (this.g as any).listeners.get('join')?.length) i = next
+      this.orders.push(i >= 0 ? { o: 'join', i, seat: this.seatFor(m, sub) } : { o: 'wait', seat: this.seatFor(m, sub) })
+    }
+  }
+  /** Host: someone left. */
+  left(m: Member) { this.guests.delete(m.id); if (this.on) this.seats.forEach((s, i) => { if (s.peer === m.id && !s.gone) this.orders.push({ o: 'leave', i }) }) }
+  /** Someone else leads now. */
+  led(old: string) {
+    if (!this.on) return
+    this.pace.reset(); this.due = 0
+    if (!this.leads) { this.gather = 0; if (old === this.room.me.id) { this.stale = true; this.catching = { from: this.step, to: this.step }; this.log.cut(this.step + 1) } return }
+    this.orders = []; this.guests.clear(); this.rate = 1; this.catching = undefined; this.gather = performance.now(); this.asked = 0
+    for (const m of this.others) this.guests.set(m.id, new Guest(m.seats, 0, -1))
+    this.seats.forEach((s, i) => { const m = this.room.member(s.peer); if (s.peer && !s.gone && (s.peer === old || !m || m.away)) this.orders.push({ o: 'leave', i }) })
+  }
+  /** A new host asks the others for steps of the old one that it does not have, before it goes on. */
+  private collect(t: number) {
+    if (t - this.gather < 1500 && ([...this.guests.values()].some((x) => x.term !== this.room.term) || t - this.asked < 400)) return
+    this.gather = 0; this.termFrom = this.log.last + 1; for (const a of this.open.values()) a.show()
+  }
+  /** What a returning member says about where it was. */
+  greeting() { return this.on && !this.leads && !this.stale && !this.starting ? { at: this.scene.at, have: this.log.last, term: this.room.term } : {} }
+}

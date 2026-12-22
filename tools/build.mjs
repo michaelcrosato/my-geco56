@@ -33,6 +33,17 @@ const rapier = {
     })
   },
 }
+// three.js takes four random numbers for the id of every object. While a step runs those come from the game's seeded source, so a
+// material kept from an earlier scene would change the dice. Counting is quicker anyway.
+const three = {
+  name: 'three-ids', setup(b) {
+    b.onLoad({ filter: /three[\\/]build[\\/]three\.core\.js$/ }, (a) => {
+      const src = fs.readFileSync(a.path, 'utf8'), m = /function generateUUID\(\) \{[\s\S]*?\n\}/.exec(src)
+      if (!m) throw new Error('three.js changed: generateUUID was not found.')
+      return { contents: src.slice(0, m.index) + "let _ids = 0;\nfunction generateUUID() { return 'id' + ( ++ _ids ); }" + src.slice(m.index + m[0].length), loader: 'js' }
+    })
+  },
+}
 const engine = {
   name: 'geco', setup(b) {
     b.onResolve({ filter: /^geco(\/.*)?$/ }, (a) => ({ path: path.join(ROOT, 'engine', a.path === 'geco' ? 'index.ts' : a.path.slice(5) + '.ts') }))
@@ -76,7 +87,8 @@ export async function buildGame(game, { minify = true, write = true } = {}) {
   try {
     out = await esbuild({
       entryPoints: [game.entry], bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', metafile: true, legalComments: 'none', logLevel: 'silent',
-      plugins: [engine, rapier], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
+      plugins: [engine, rapier, three], supported: { 'exponent-operator': false }, banner: { js: 'var __gecoPow=Math.pow;Math.pow=function(a,b){return __gecoPow(a,b)};' }, // a ** b becomes Math.pow, which online play can swap for an exact one
+      loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
     })
   } catch (e) {
     const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)

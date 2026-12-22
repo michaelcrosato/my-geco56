@@ -81,7 +81,7 @@ export function mapStack(built, r) {
   for (const at of r.stack.matchAll(/:(\d+):(\d+)\)?$/gm)) {
     const row = m.lines[+at[1] - 1 - built.lineOffset]; if (!row) continue
     let hit; for (const s of row) { if (s[0] > +at[2] - 1) break; hit = s }
-    if (hit) found.push([path.resolve(path.join(built.game.dir, 'dist'), m.sources[hit[1]]), hit[2] + 1, hit[3] + 1])
+    if (hit) found.push([path.resolve(m.sources[hit[1]]), hit[2] + 1, hit[3] + 1]) // the build writes them relative to where it was started
   }
   const own = found.filter(([f]) => f.startsWith(built.game.dir)), show = own.length ? own.slice(0, 3) : found.slice(0, 2)
   return show.length ? `${r.text}\n  At: ${show.map(([f, l, c]) => `${path.relative(process.cwd(), f)}:${l}:${c}`).join('  <  ')}` : r.text

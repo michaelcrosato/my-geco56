@@ -1,6 +1,6 @@
 import { Object3D, Scene, Vector3 } from 'three'
 import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
-import { Entity, type EntityEvent, type EntityOptions } from './core/entity'
+import { Entity, resetIds, type EntityEvent, type EntityOptions } from './core/entity'
 import { check, fail, guard, report, reports, setReportClock, suggest, warn } from './core/errors'
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
@@ -186,12 +186,14 @@ export class Game {
   /** @internal */ sceneTable(): Record<string, SceneFn> { return { ...this.builtin, ...(this.config.play ? { play: this.config.play } : {}), ...this.config.scenes } }
   /** @internal scenes supplied by plugins, such as the title screen */ builtin: Record<string, SceneFn> = {}
 
+  /** @internal A seed for a scene that was given none. Online play shares one. */ newSeed = (): number | string => Math.floor(realRandom() * 1e9)
+
   private byOrder?: Plugin[]
   private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
     if (this.sceneName) this._leave()
-    this.sceneName = name; this.sceneParams = params; this.over = false; this.speed = 1; this.state = {}
-    this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
+    this.sceneName = name; this.sceneParams = params; this.over = false; this.speed = 1; this.state = {}; resetIds()
+    this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? this.newSeed()
     this.rng.seed(`${this.seed}/${name}`)
     this.inTick = true
     this.hook('sceneStart')
@@ -215,6 +217,19 @@ export class Game {
   }
 
   // ---- the loop ----
+  private due = 0
+  /**
+   * @internal Runs the steps that are due after some real seconds. Returns how far the picture is between the last two, 0..1.
+   * Online play replaces it, to keep in time with the other machines.
+   */
+  async _advance(real: number): Promise<number> {
+    if (this.paused) return 1
+    this.due += Math.min(0.1, real) * this.speed
+    let n = 0
+    while (this.due >= STEP && n < 6) { this.due -= STEP; n++; await this._tick() }
+    if (n === 6) this.due = 0
+    return this.due / STEP
+  }
   /** @internal one step of the game */
   async _tick() {
     const dt = STEP
@@ -233,8 +248,9 @@ export class Game {
     this.physics.step()
     this.hook('postTick', dt)
     for (const e of this.entities) if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) { report(new Error(`${e.label} has a NaN position.\n  Fix: something wrote undefined or 0 / 0 into its pos or vel. It was put back where it was.`)); e.pos.copy(e._p0); if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) e.pos.set(0, 5, 0); e.vel.set(0, 0, 0) }
-    this.inTick = false
+    // Code after an await belongs to this step too.
     if (this.clock.woke) { this.clock.woke = false; for (let i = 0; i < 24; i++) await null }
+    this.inTick = false
     if (this.next && this.clock.time >= this.next.at) { const n = this.next; this.next = null; await this._enter(n.name, n.params) }
   }
   /** @internal movement for entities without their own controller */
@@ -319,19 +335,13 @@ async function start(g: Game) {
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return
-  let last = performance.now(), acc = 0, busy = false
+  let last = performance.now(), busy = false
   const loop = async (now: number) => {
     requestAnimationFrame(loop)
     if (busy) return
     busy = true
-    const real = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now
-    if (!g.paused) {
-      acc += real * g.speed
-      let n = 0
-      while (acc >= STEP && n < 6) { acc -= STEP; n++; await g._tick() }
-      if (n === 6) acc = 0
-    }
-    g._frame(real, g.paused ? 1 : acc / STEP)
+    const real = Math.max(0, (now - last) / 1000); last = now
+    g._frame(Math.min(0.1, real), await g._advance(real))
     busy = false
   }
   requestAnimationFrame((t) => { last = t; loop(t) })

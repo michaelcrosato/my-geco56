@@ -222,7 +222,7 @@ export const renderPlugin: Plugin = {
   name: 'render', order: 50,
   install(g) {
     const r = g.render = new Render(g)
-    Object.defineProperty(g, 'camera', { get: () => r.rigs[0] })
+    Object.defineProperty(g, 'camera', { get: () => r.rigs[0], configurable: true })
     g.look = (name, post) => r.setLook(name, post)
     g.light = (o) => r.addLamp(check(o, 'LightOptions', 'g.light') ?? {})
     r.setLook(g.config.look ?? 'natural', g.config.post)

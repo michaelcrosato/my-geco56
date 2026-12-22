@@ -537,6 +537,26 @@
      "type": "boolean",
      "optional": true,
      "doc": "Lets people play over the internet in private rooms."
+    },
+    "relay": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Address of your own relay (tools/relay.mjs), or a list, used instead of the free public services. Add 'public' to the list to keep those as well."
+    },
+    "leave": {
+     "type": "\"bot\" | \"remove\"",
+     "optional": true,
+     "doc": "What becomes of the character of someone who leaves an online game: the computer takes over ('bot', the default), or it is taken out of the world."
+    },
+    "late": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false to let nobody in while an online game is running."
+    },
+    "ice": {
+     "type": "object[]",
+     "optional": true,
+     "doc": "TURN servers of your own, for networks that block direct connections: [{ urls, username, credential }]."
     }
    }
   },
@@ -1359,6 +1379,13 @@
    "sig": "nearest(at: Place, tag: string, radius?, except?: any): any | undefined",
    "doc": "The nearest living entity with a tag, within a distance.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "net",
+   "sig": "net: Net",
+   "doc": "Online play: the room, who is in it, and messages that reach every machine on the same step.",
+   "file": "engine/net/net.ts"
   },
   {
    "on": "Game",

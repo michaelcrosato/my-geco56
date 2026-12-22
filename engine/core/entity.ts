@@ -55,6 +55,8 @@ export interface HurtOptions {
 export type EntityEvent = 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
 
 let nextId = 1
+/** @internal Every scene counts from 1, so that the same thing has the same number on every machine. */
+export const resetIds = () => { nextId = 1 }
 /** Anything in the world. Change pos, yaw, vel or scale at any time and the engine keeps the model and physics in step. */
 export class Entity {
   readonly id = nextId++
