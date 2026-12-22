@@ -5,7 +5,7 @@ import type { Entity } from '../core/entity'
 import { GROUPS } from '../physics/physics'
 import { angleTo, clamp } from '../core/math'
 
-export interface MoverShape { /** Half as wide as it is. */ radius: number; /** Feet to top. */ height: number; /** Highest step it walks up. */ step: number; /** Steepest slope it can stand on, in radians. */ slope: number }
+export interface MoverShape { /** Half as wide as it is. */ radius: number; /** Feet to top. Less while it crouches. */ height: number; /** Highest step it walks up. */ step: number; /** Steepest slope it can stand on, in radians. */ slope: number }
 const _d = new Vector3(), _c = new Vector3(), _n = new Vector3(), RING = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const
 
 export class Mover {
@@ -23,24 +23,43 @@ export class Mover {
   strength = 90
   /** Stops it from sticking to the ground for a moment, set when jumping. */
   free = 0
+  /** Moves along one line only, as in side-scrollers. */ plane?: 'x' | 'z'
+  /** Seconds in which it falls through platforms that can be jumped through. */ drop = 0
+  /** Speed of what it stands on or has just jumped off: jumps from a moving platform or a belt keep it. */ readonly carry = new Vector3()
   /** @internal */ ignore?: (e: Entity) => boolean
   private cosSlope: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
   constructor(readonly g: Game, readonly e: Entity, readonly s: MoverShape) { this.cosSlope = Math.cos(s.slope) }
 
+  /** How strong gravity is for it. High jumpers fall harder, or their jumps would feel like the moon. */
+  get heavy() { const j = (this.e as any).jumpHeight ?? 1.5; return 1.15 * clamp(j / (1.85 * Math.max(1, this.s.height / 1.8)), 1, 2.4) }
+  /** Speed that carries it up this many metres. */
+  rise(height: number) { return Math.sqrt(2 * this.g.physics.gravity * this.heavy * height) }
+  /** Gravity for one step. held: the jump is still held, which makes the top of it a little rounder. */
+  fall(dt: number, held = false) { const v = this.e.vel, G = this.g.physics.gravity * this.heavy; v.y = Math.max(this.plane ? -26 : -45, v.y - G * (held && Math.abs(v.y) < 1.7 ? 0.6 : v.y < 0 ? 1.26 : 1) * dt) }
+  /** May it stand on this or bump into it now? */
+  private solid(o: Entity, feet: number) { const t = o.data.through; return t === undefined || (this.drop <= 0 && this.e.vel.y < 6 && feet >= o.pos.y + t - 0.14) }
+
   /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
   move(dt: number) {
     const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, y0 = e.pos.y
-    P.flush(); this.wall = false; if (this.free > 0) this.free -= dt
+    P.flush(); this.wall = false; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt
+    const flat = this.plane, px = e.pos.x, pz = e.pos.z; if (flat) e.vel[flat === 'x' ? 'z' : 'x'] = 0
     _d.copy(e.vel).multiplyScalar(dt)
-    const plat = was ? this.ground : undefined, ride = this.ride
+    const plat = was ? this.ground : undefined, ride = this.ride, x0 = _d.x, z0 = _d.z, y1 = _d.y
     // Carried along by what it stands on, whether that moves by its speed, by a tween or because a game sets its place.
     if (plat?.alive && ride.on === plat) {
       _d.x += plat.pos.x - ride.at.x; _d.z += plat.pos.z - ride.at.z; _d.y += plat.pos.y - ride.at.y
       const turn = angleTo(ride.yaw, plat.yaw)
       if (Math.abs(turn) > 1e-5 && Math.abs(turn) < 0.5) { const x = e.pos.x - plat.pos.x, z = e.pos.z - plat.pos.z, c = Math.cos(turn), k = Math.sin(turn); _d.x += x * c + z * k - x; _d.z += -x * k + z * c - z; e.yaw += turn }
     }
-    const own = e.body?.rb, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10); _d.divideScalar(n)
-    const skip = (c: any) => { const o = P.owners.get(c.handle); return !o || (o !== e && !this.ignore?.(o)) }
+    if (plat) {
+      const b = plat.data.belt as { x: number; z: number } | undefined; if (b) { _d.x += b.x * dt; _d.z += b.z * dt }
+      this.carry.set(_d.x - x0, _d.y - y1, _d.z - z0).divideScalar(dt); if (this.carry.lengthSq() > 400) this.carry.set(0, 0, 0)
+    } else if (was) this.carry.set(0, 0, 0)
+    else { const k = Math.exp(-0.7 * dt); this.carry.x *= k; this.carry.z *= k; _d.x += this.carry.x * dt; _d.z += this.carry.z * dt }
+    if (flat) _d[flat === 'x' ? 'z' : 'x'] = 0
+    const own = e.body?.rb, feet = e.pos.y, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10); _d.divideScalar(n)
+    const skip = (c: any) => { const o = P.owners.get(c.handle); return !o || (o !== e && !this.ignore?.(o) && this.solid(o, feet)) }
     for (let i = 0; i < n; i++) {
       e.pos.add(_d)
       const low = was && this.free <= 0 ? s.step : 0.06, bottom = Math.min(s.height - r, low + r), top = s.height - r, balls = Math.max(1, Math.ceil((top - bottom) / (r * 1.3)) + 1)
@@ -52,6 +71,7 @@ export class Mover {
           _n.set(_c.x - p.point.x, _c.y - p.point.y, _c.z - p.point.z); let dist = _n.length()
           if (!p.isInside && dist >= r - 1e-4) continue
           if (dist < 1e-6) { _n.copy(e.vel).multiplyScalar(-1).setY(0); if (_n.lengthSq() < 1e-6) _n.set(0, 1, 0); _n.normalize(); dist = 0 } else _n.divideScalar(p.isInside ? -dist : dist)
+          if (flat) { _n[flat === 'x' ? 'z' : 'x'] = 0; const l = _n.length(); if (l < 0.2) continue; _n.divideScalar(l) }
           let push = p.isInside ? dist + r : r - dist; hit = true
           const body = p.collider.parent(), loose = body?.isDynamic(), mass = loose ? body!.mass() : Infinity
           if (loose && mass < this.strength) {
@@ -61,16 +81,17 @@ export class Mover {
             push *= clamp(mass / this.strength, 0.15, 1)
           }
           if (_n.y > this.cosSlope) { if (e.vel.y < 0) e.vel.y = 0; e.pos.y += push * _n.y }
-          else if (_n.y < -0.35) { if (e.vel.y > 0) e.vel.y = 0; if (was) { _n.y = 0; if (_n.lengthSq() > 1e-4) e.pos.addScaledVector(_n.normalize(), push) } else e.pos.addScaledVector(_n, push) }
+          else if (_n.y < -0.35) { if (e.vel.y > 0) e.vel.y = was || _n.y < -0.86 ? 0 : e.vel.y * 0.94; if (was) { _n.y = 0; if (_n.lengthSq() > 1e-4) e.pos.addScaledVector(_n.normalize(), push) } else e.pos.addScaledVector(_n, push) }
           else {
             const flat = Math.hypot(_n.x, _n.z); _n.y = 0; _n.divideScalar(flat || 1); push = Math.min(push / Math.max(0.25, flat), r * 1.5); e.pos.addScaledVector(_n, push)
-            if (!loose) { this.wall = true; this.wallNormal.copy(_n) }
+            if (!loose) { this.wall = true; this.wallNormal.copy(_n); if (!was && this.carry.x * _n.x + this.carry.z * _n.z < 0) this.carry.set(0, 0, 0) }
           }
           const vn = e.vel.x * _n.x + e.vel.z * _n.z; if (vn < 0 && (!loose || mass >= this.strength)) { e.vel.x -= _n.x * vn; e.vel.z -= _n.z * vn }
         }
         if (!hit) break
       }
     }
+    if (flat) { if (flat === 'x') e.pos.z = pz; else e.pos.x = px }
     this.stand(was, own, dt, skip); const on = this.ground as Entity | undefined; ride.on = on; if (on) { ride.at.copy(on.pos); ride.yaw = on.yaw }
     this.air = this.grounded ? 0 : this.air + dt
     // A step up or down moves the body at once and the picture smoothly.

@@ -38,6 +38,8 @@ export class Rig {
       else if (prop === 'position') { const data = new Float32Array(frames * 3); let moves = 0; for (let f = 0; f < frames; f++) { const v = it.evaluate(Math.min(clip.duration, f / FPS)); data[f * 3] = v[0]; data[f * 3 + 1] = v[1]; data[f * 3 + 2] = v[2]; moves = Math.max(moves, Math.abs(v[0] - this.restP[bone * 3]) + Math.abs(v[1] - this.restP[bone * 3 + 1]) + Math.abs(v[2] - this.restP[bone * 3 + 2])) } if (moves > 1e-3) p.push({ bone, data }) }
     }
     const b: Baked = { name: clip.name, dur: clip.duration || 1e-3, loop: meta.loop ?? /idle|walk|run|sprint|loop|strafe|back|swim|fall|dance|sit_idle|aim/i.test(clip.name), frames, q, has, p, hit: meta.hit, speed: meta.speed ?? 0, phase: 0, face: meta.face }
+    // Climbing over an edge is recorded with the way up in it; here the body goes there by itself, so the hips stay where they belong.
+    if (/(ledge|climb)_up$/.test(clip.name) || meta.pinned) for (const x of p) if (x.bone === this.bones.hips) for (let f = 0; f < frames; f++) for (let j = 0; j < 3; j++) x.data[f * 3 + j] = this.restP[x.bone * 3 + j] * (j === 1 ? 0.9 : 1)
     this.study(b); this.baked.set(clip.name, b); return b
   }
   /** Finds where in the cycle the left foot is furthest forward, so that walking and running blend in step, and how fast the feet travel. */
@@ -64,6 +66,7 @@ export class Animator {
   /** 0..1 through the walking cycle. */
   phase = 0
   private idleT = 0
+  /** How fast loops run that do not follow the feet. Below 0 they run backwards. */ rate = 1
   readonly actions: Action[] = []
   /** Turns of single bones laid on top, for looking and leaning: bone index → quaternion in the bone's parent space. */
   readonly extra = new Map<number, Quaternion>()
@@ -86,7 +89,7 @@ export class Animator {
   stop(a?: Action, fade = 0.15) { for (const o of this.actions) if (!a || o === a) { o.ending = true; o.fadeOut = fade } }
   /** Moves time on. Runs in the step, because hits depend on it. */
   advance(dt: number, cycle: number) {
-    this.phase = (this.phase + cycle * dt) % 1; if (this.phase < 0) this.phase += 1; this.idleT += dt
+    this.phase = (this.phase + cycle * dt) % 1; if (this.phase < 0) this.phase += 1; this.idleT += dt * this.rate; if (this.idleT < 0) this.idleT += 3600
     for (let i = this.actions.length - 1; i >= 0; i--) {
       const a = this.actions[i], len = a.clip.dur; a.t += dt * a.speed
       for (const m of a.marks) if (!m.hit && a.t >= m.t && !a.ending) { m.hit = true; m.fn() }

@@ -17,7 +17,7 @@ function feel(m: { ground?: Entity; normal: Vector3 }, e: Entity, height: number
 }
 
 export interface WalkSetup { radius: number; height: number; /** Kilograms. */ mass: number; /** Metres above the ground, for those that fly. */ hover: number; ball: boolean; bounce?: number; step?: number }
-interface Legs extends Entity { jumpHeight: number; jumps: number }
+interface Legs extends Entity { jumpHeight: number; jumps: number; player?: unknown }
 /** Turns wishes into speed: where to go, when to jump, how to dash. */
 export class Walker {
   /** Settles what is in the way. */ readonly mover: Mover
@@ -35,23 +35,24 @@ export class Walker {
   /** Jumps now, or as soon as it lands if that is within a moment. In the air it uses up a further jump, if it has one. */
   jump(): boolean {
     this.early = 0.13; if (this.spring()) return true
-    if (this.left <= 0 || this.mover.grounded || this.o.hover > 0) return false; this.left--; this.early = 0; return this.leap(this.e.jumpHeight)
+    if (this.left <= 0 || this.mover.grounded || this.o.hover > 0) return false; this.left--; this.early = 0; return this.leap(this.e.jumpHeight, 'air')
   }
-  private spring() { if (this.o.hover > 0 || this.early <= 0 || !(this.mover.grounded || this.late > 0 || this.swimming)) return false; this.early = this.late = 0; return this.leap(this.e.jumpHeight * (this.swimming ? 0.5 : 1)) }
+  private spring() { if (this.o.hover > 0 || this.early <= 0 || !(this.mover.grounded || this.late > 0 || this.swimming)) return false; this.early = this.late = 0; return this.leap(this.e.jumpHeight * this.boost * (this.swimming ? 0.5 : 1)) }
+  /** Has all its jumps again. */ fresh() { this.left = this.e.jumps - 1; this.late = this.early = 0; this.rising = false; this.burst = undefined }
+  /** Makes the next jump from the ground higher. */ boost = 1; /** Is the jump still held? */ held = false
   /** Leaves the ground at once, to rise this many metres. */
-  leap(height: number) {
-    if (!(height > 0)) return false; const { e, mover: m } = this; e.vel.y = this.kick(height) + Math.max(0, m.ground?.vel.y ?? 0); m.free = 0.12; m.grounded = false; this.rising = true; e.emit('jump'); return true
+  leap(height: number, how = 'ground') {
+    if (!(height > 0)) return false; const { e, mover: m } = this; e.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; this.rising = how !== 'stomp'; e.emit('jump', how); return true
   }
-  private kick(height: number) { return Math.sqrt(2 * this.e.g.physics.gravity * 1.15 * height) }
   /** The jump button was let go: a smaller hop. */
-  ease() { if (this.rising) { this.rising = false; this.e.vel.y = Math.min(this.e.vel.y, this.kick(this.e.jumpHeight) * 0.62) } }
+  ease() { if (this.rising) { this.rising = false; this.e.vel.y = Math.min(this.e.vel.y, this.mover.rise(this.e.jumpHeight) * 0.62) } }
   dash(x: number, z: number, speed: number, seconds: number, drag = 12) { if (this.o.ball) { this.e.vel.x += x * speed; this.e.vel.z += z * speed } else { this.burst = { x: x * speed, z: z * speed, t: 0, total: seconds, drag }; this.e.vel.y = Math.max(0, this.e.vel.y) } }
   /** A blow throws it: it cannot steer until that has worn off. */
   knock(seconds = 0.28) { this.slide = Math.max(this.slide, seconds); this.burst = undefined }
 
   /** One step. Returns how hard it landed in metres per second, or 0. */
   step(dt: number): number {
-    const { e, o, mover: m, want } = this, g = e.g, v = e.vel, was = m.grounded, G = g.physics.gravity, b = this.burst, eager = want.x * want.x + want.z * want.z > 0.01
+    const { e, o, mover: m, want } = this, g = e.g, v = e.vel, was = m.grounded, b = this.burst, eager = want.x * want.x + want.z * want.z > 0.01
     this.early = Math.max(0, this.early - dt); if (was) { this.late = 0.1; this.left = e.jumps - 1 } else this.late = Math.max(0, this.late - dt)
     if (b) { b.t += dt; const k = b.t < b.total ? Math.pow(1 - b.t / b.total, 1 / b.drag) : 0.45; v.x = b.x * k; v.z = b.z * k; if (o.hover <= 0) v.y = Math.max(v.y, -1); if (b.t >= b.total) this.burst = undefined }
     else {
@@ -59,14 +60,14 @@ export class Walker {
       const grip = o.ball ? (eager ? 2.6 : was ? 1.5 : 0) * (was ? 1 : 0.5) : was || o.hover > 0 || this.swimming ? 11 : eager ? 5 : 1.2, dx = want.x - v.x, dz = want.z - v.z, l = Math.hypot(dx, dz)
       if (l > 1e-5) { const k = Math.min(1, grip * (this.slide > 0 ? 0.12 : 1) * this.top * dt / l); v.x += dx * k; v.z += dz * k }
     }
-    this.slide = Math.max(0, this.slide - dt); if (this.early > 0) this.spring(); if (v.y <= 0) this.rising = false
+    this.slide = Math.max(0, this.slide - dt); if (this.early > 0) this.spring(); if (v.y <= -1.7) this.rising = false
     if (o.ball) { m.grounded = feel(m, e, o.height, o.radius * 0.4 + 0.06) && v.y < 2.5; const f = this.fell; this.fell = v.y; return m.grounded && !was ? Math.max(0, -f) : 0 }
     // Whoever sets mover.free flies it: then it falls and is thrown like anybody else.
     if (o.hover > 0 && m.free <= dt * 1.5) { this.fly(dt); return 0 }
     // Deep water carries it with its head above the surface.
     const y = (g as any).water?.height?.(e.pos.x, e.pos.z) as number | undefined, deep = y === undefined ? -Infinity : y - e.pos.y; this.swimming = deep > o.height * (this.swimming ? 0.5 : 0.62)
     if (this.swimming) { v.y += ((deep - o.height * 0.62) * 9 - v.y * 5) * dt; m.free = Math.max(m.free, 0.05) }
-    else if (!m.grounded) v.y = Math.max(-45, v.y - G * (v.y < 0 ? 1.45 : 1.15) * dt); else if (v.y < 0) v.y = 0
+    else if (!m.grounded) m.fall(dt, this.rising && this.held); else if (v.y < 0) v.y = 0
     const f = v.y; m.move(dt); return m.grounded && !was ? Math.max(0, -f) : 0
   }
   private fly(dt: number) {

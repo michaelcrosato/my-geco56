@@ -1,0 +1,41 @@
+# Heroes: your own model, platform moves, ladders, runs against the clock
+> Whatever has `control: true` is played with the game's controls and followed by the camera. `skills: true` gives it every move of a platformer.
+
+```ts
+const hero = g.model((m) => {
+  m.paint('#e0483e', 'cloth'); m.ball(0.35).at(0, 0.6, 0)
+  for (const [n, s] of [['l', 1], ['r', -1]] as const) m.part('leg_' + n, [s * 0.14, 0.3, 0], () => m.box(0.16, 0.3, 0.2).at(s * 0.14, 0.15, 0))
+}).put({ pos: [0, 0], control: true, camera: 'side', jump: 2.2, jumps: 2, skills: ['wall', 'ledge', 'glide'] })
+```
+`g.model().put`, `g.prop`, `g.box` … and `g.add` take `control` and the numbers of a character (`speed walk sprint jump jumps turn radius step hp`); then `pos` is where it stands. `control: false` gives legs that your code steers: `e.move(dir)`, `e.jump()`.
+It squashes, stretches, leans, bobs and flips by itself (`hero.lively = 0` stops that, `hero.bump(-4)` squashes). Parts whose names contain `leg arm wing wheel head eye tail scarf ear antenna` move by themselves; what you set in `g.frame` wins. Go by `hero.doing`: stand walk run crouch jump fall swim dash wall hang pull climb rope rail zip glide pound slide dead.
+
+## Moves of platform games
+The same for characters, creatures and own models. Always there: a jump pressed a little early or late still counts, holding it goes higher, toes find an edge just missed. List `dash` and `crouch` in `controls` for those moves.
+
+| `skills` | |
+|---|---|
+| `wall` | slides down walls, jumps off them |
+| `ledge` | hangs on edges, goes along them, pulls itself up |
+| `glide` | jump again in the air and hold |
+| `pound` | crouch in the air; what it lands on hears `pounded` |
+| `slide` | crouch while running: under low things, or jump for a long leap |
+| `stomp` | treads on enemies, not on those tagged `spiky` |
+
+`skills: true` is all. Learn one later: `hero.skills.glide = true`; numbers limit or arm it: `glide: 1.4` seconds, `pound: 30` damage. `dashes: 2` in the air. Events carry the names: `on('wall')`, `on('glide')`, `on('dash')`, `on('stomp', (foe) => …)`, `on('jump', (how) => …)` with ground air wall ladder rope rail slide stomp.
+**Side-scrollers**: `camera: 'side'` keeps the hero on a line along x (`plane: false` gives depth). Dashes go eight ways, down and jump drops through thin platforms.
+**Jumps reach**: with `speed` 7, `jump` 2.2 a gap of 5 m, a ledge 3.2 m up with `ledge`; two walls 3 m apart can be climbed for ever.
+
+**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact.
+
+## Against the clock
+```ts
+const run = g.run(hero, { name: 'meadow' })      // clock on the screen; starts with the first step; shows the best run as a ghost
+run.split('Bridge')                              // at a checkpoint: how far ahead or behind
+const { time, record, before } = run.finish()    // the best is kept in the save, with its ghost
+```
+
+## Pitfalls
+- A small hero needs smaller steps: gaps and ledges count in metres, not in hero sizes.
+- `pos` of a hero is its feet, also for `g.box`.
+- Ladders stand a little behind the line of a side-scroller: z -0.5, and end level with the floor above.

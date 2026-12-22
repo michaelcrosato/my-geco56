@@ -154,3 +154,7 @@ export function check<T>(value: T, type: string, where: string): T {
   return value
 }
 function short(v: any) { try { const s = JSON.stringify(v); return s && s.length < 60 ? s : '' } catch { return '' } }
+
+const LEGS = ['speed', 'walk', 'sprint', 'jump', 'jumps', 'turn', 'strafe', 'skills', 'plane', 'dashes', 'step', 'camera']
+/** Options for walking, given to something that has no legs. */
+export function legless(o: any, where: string) { if (o.control !== undefined || o.brain) return; const k = LEGS.find((n) => o[n] !== undefined); if (k) warn(`${where}: "${k}" does nothing, because this thing has no legs.`, 'Add control: true and the player steers it, or control: false and your code does, with move(dir) and jump().') }

@@ -1,0 +1,36 @@
+{
+ "moves": {
+  ":skills": [
+   "climb_idle",
+   "ledge_hang",
+   "ledge_up",
+   "climb_up",
+   "glide",
+   "slide_loop",
+   "crouch"
+  ],
+  ".ladder": [
+   "climb",
+   "climb_idle",
+   "climb_up"
+  ],
+  ".rope": [
+   "climb",
+   "climb_idle",
+   "rope_hang",
+   "glide"
+  ],
+  ".rail": [
+   "crouch",
+   "rope_hang",
+   "glide"
+  ],
+  ".carry": [
+   "carry",
+   "throw"
+  ],
+  "dash": [
+   "dodge"
+  ]
+ }
+}

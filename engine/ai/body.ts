@@ -22,7 +22,7 @@ export const floats = (e: any): number => e.walker?.o?.hover ?? 0
 /** Sets that height, for bodies that keep it by themselves. */
 export function float(e: any, h: number): boolean { const o = e.walker?.o; if (!o || o.hover === undefined) return false; o.hover = h; return true }
 /** How many times stronger than normal gravity pulls it on the way up and on the way down. */
-export const heft = (e: any): [number, number] => e.mover ? [1.15, 1.45] : [1, 1]
+export const heft = (e: any): [number, number] => e.mover ? [e.mover.heavy, e.mover.heavy * 1.26] : [1, 1]
 export const jumpOf = (e: any): number | undefined => e.jumpHeight ?? e.walker?.o?.jump
 /** Jumps to a height in metres. */
 export function spring(e: any, h: number) { const o = e.walker?.o; if (e.jumpUp) e.jumpUp(h); else if (o?.jump !== undefined) { const was = o.jump; o.jump = h; e.jump(); o.jump = was } else e.jump?.() }

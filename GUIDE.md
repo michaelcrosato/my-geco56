@@ -70,16 +70,16 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 |---|---|
 | adventure, survival, open land | world characters combat ai |
 | dungeon, stealth, horror | levels characters combat ai |
-| shooter | levels characters combat guns ai |
-| platformer, mascots, party | creatures levels fx |
+| shooter | levels combat guns ai |
+| platformer, mascots, party | heroes creatures levels fx |
 | racing | vehicles racing fx |
-| flying, space | vehicles sky engine |
+| flying, space | flying sky models |
 | strategy, towers, building | strategy boards world ai |
 | puzzle, board, cards | boards shapes controls |
 | farm, life, story | world characters story strategy |
 | your own rules and hero | engine controls fx |
 
-More pages: `looks` art direction · `sky` time, weather, light · `shapes` boxes, props, lamps · `assets` searching, own files · `nav` walking there, crowds · `physics` · `audio` · `camera` · `match` rounds of several players · `online` · `testing` scripts and tests · `engine` view distance, own camera, shaders, CSS, plugins.
+More pages: `heroes` your own model as hero, wall jumps, ladders, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather, light · `shapes` boxes, props, lamps · `assets` searching, own files · `nav` walking there, crowds · `physics` · `audio` · `camera` · `match` rounds of several players · `online` · `testing` scripts and tests · `engine` view distance, own camera, shaders, CSS, plugins.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.

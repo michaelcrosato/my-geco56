@@ -1,0 +1,138 @@
+// Anything can be a hero: a model of one's own, a prop, a box. It gets legs of the same kind as characters and creatures, their moves
+// and their events, and looks alive by itself.
+import { Box3, Mesh, Object3D, Vector3 } from 'three'
+import type { Game, Plugin } from '../game'
+import type { Entity, EntityOptions, Hurt } from '../core/entity'
+import { check, fail } from '../core/errors'
+import { clamp, type Place } from '../core/math'
+import { STEP } from '../core/time'
+import type { CameraMode, CameraOptions } from '../render/camera'
+import type { Player } from '../input/input'
+import { Prop } from '../world/props'
+import { Character } from './character'
+import { Walker } from './creature-walk'
+import { Lively } from './lively'
+import { hiddenTwins } from './merge'
+import { ABOVE, gearOf, Skills, type HeroOptions } from './skills'
+import { loadsOf, makeCarry, makeLadder, makeRail, makeUpdraft, Rope, showGlider, stepLoads, type CarryOptions, type LadderOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
+import { makeRun, runsOf, type Run, type RunOptions } from './run'
+export { Rope } from './gear'
+export { Run, clockText } from './run'
+export { Skills } from './skills'
+export type { CarryOptions, LadderOptions, RailOptions, RopeOptions, UpdraftOptions } from './gear'
+export type { RunOptions, RunResult } from './run'
+export type { Doing, HeroOptions, Skill, SkillsOptions } from './skills'
+
+const _s = new Vector3()
+
+/** A model with legs of its own: what put({ control: true }) gives back. */
+export class Hero extends Prop {
+  override actor = true
+  /** Metres from its feet to its top, and from its middle to its side. */ readonly height: number; readonly radius: number
+  /** Running speed. */ speed: number; walkSpeed: number; sprintSpeed: number
+  /** Metres it jumps, and how often before it must land. */ jumpHeight: number; jumps: number
+  /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
+  /** Seconds it cannot walk. */ rooted = 0
+  strafe: boolean; turnRate: number; crouching = false; sprinting = false
+  /** Who steers it. */ player?: Player
+  /** Set false to stop the engine from steering it by the player's controls. */ steers = true
+  /** Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true. */ readonly skills: Skills
+  /** How hard it is to push aside. A grown person is 1. */ weight: number
+  /** How much it squashes, stretches, leans and bobs by itself: 1 is normal, 0 leaves all of that to you. */ lively = 1
+  /** @internal */ readonly wish = new Vector3(); readonly _reach = 1; readonly walker: Walker; readonly model: Object3D
+  private run = true; private pivot = new Object3D(); private life2: Lively; private drawn = 0; private stepped = 0; private twins?: Mesh[]; private gone = 0
+
+  constructor(g: Game, o: EntityOptions & HeroOptions & { name?: string }, real: () => Object3D, where: string) {
+    const model = real(); super(g, { ...o, tag: o.tag }, 'hero', () => [], () => new Object3D())
+    this.model = model; this.pivot.add(model); this._ob.add(this.pivot); model.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = m.castShadow !== false; m.receiveShadow = true; m.frustumCulled = false } })
+    const box = new Box3().setFromObject(model), size = box.getSize(new Vector3()); if (!(size.y > 0.02)) fail(`${where}: the model is only ${size.y.toFixed(3)} metres tall.`, 'A hero needs a height: make it 0.5 to 2 metres tall.')
+    model.position.y -= box.min.y; this.height = size.y * this.scale.y; this.radius = o.radius ?? clamp(Math.min(size.x, size.z) * 0.42 * this.scale.x, 0.12, Math.max(0.2, this.height * 0.5)); g.materials.own(this._ob)
+    this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
+    const kg = clamp(40 * this.height * this.radius * 4, 4, 900); this.weight = kg / 70; this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: 0, ball: false, mass: Math.max(60, kg), step: o.step ?? Math.min(0.42, this.height * 0.3) })
+    this.skills = new Skills(this, o, where); this.life2 = new Lively(this.pivot, model, this.height / this.scale.y); this.on('hurt', () => this.life2.bump(-4)); this.on('jump', (how) => { if (how === 'air') this.skills.flips++ }); this.on('spring', () => this.life2.bump(4))
+    if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
+  }
+  /** Its own three.js object. */ get object(): Object3D { return this._ob }
+  /** Lets a player steer it, and points their camera at it. */
+  possess(p: Player, camera?: CameraMode | CameraOptions | false) {
+    this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o: CameraOptions = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, (o.mode ?? 'third') === 'third' ? { distance: 2.6 + this.height * 1.7, ...o } : o); if (o.mode === 'first') { this.strafe = true; this.visible = false } } return this
+  }
+  /** What keeps it out of walls and on the ground. */ get mover() { return this.walker.mover }
+  get grounded() { return this.walker.mover.grounded }
+  get swimming() { return this.walker.swimming }
+  /** Flat speed in metres per second. */ get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
+  /** What it is doing: 'stand', 'walk', 'run', 'jump', 'fall', 'dash', 'wall', 'hang', 'climb', 'glide' …. Animate your model by it. */ get doing() { return this.skills.doing }
+  /** Middle of the body, for aiming and effects. */ get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z) }
+  /** Where the eyes are. */ get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye, this.pos.z) }
+  get eye() { return this.height * 0.85 }
+  /** The way it aims: along the camera for a player, ahead for others. */
+  get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input, c = Math.cos(pitch); return new Vector3(Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c) } return this.forward }
+  /** Runs in a direction, or stops with nothing. Call it on every step, or once; length 0..1 sets how fast, false walks. */
+  move(dir?: { x: number; z: number } | null, run = true) { const x = dir?.x ?? 0, z = dir?.z ?? 0; if (Number.isNaN(x + z)) fail(`${this.label}.move() was given NaN.`, 'Pass a direction such as input.dir, or e.dirTo(target).'); this.wish.set(x, 0, z); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.run = run; return this }
+  /** Jumps if it stands, or as soon as it lands within a moment. In the air it uses up a further jump. */
+  jump() { return this.alive && this.walker.jump() }
+  /** Leaps up at once, this many metres high. */
+  jumpUp(height = this.jumpHeight, how = 'ground') { return this.alive && this.walker.leap(height, how) }
+  /** Dashes the way it goes. Returns false while it still recovers. */
+  dash() { return this.skills.dash() }
+  /** @internal */ _fresh() { this.walker.fresh() }
+  push(v: Vector3) { super.push(v); if (v.x * v.x + v.z * v.z > 1) this.walker.knock(); if (v.y > 1) { this.mover.free = Math.max(this.mover.free, 0.1); this.mover.grounded = false } }
+  /** Squashes it (below 0) or stretches it for a moment, like rubber: 3 is a hop, -6 a hard landing. */
+  bump(v: number) { this.life2.bump(v); return this }
+
+  private steer(p: Player) {
+    const i = p.input, has = (n: string) => this.g.inputs.index.has(n), w = this.walker; if (this.strafe) this.yaw = i.yaw; this.wish.copy(i.dir); this.crouching = has('crouch') && i.down('crouch')
+    const own = this.skills.read(p); this.run = this.wish.length() > 0.55; this.sprinting = has('sprint') && i.down('sprint') && this.run && !this.crouching; if (own || this.rooted > 0) return
+    if (has('jump')) { w.held = i.down('jump'); w.boost = this.skills.spring; if (i.pressed('jump', 0.13)) { if (this.jump()) this.sound('jump', 0.45) } else if (w.held === false) w.ease() }
+    if (has('roll') && i.pressed('roll', 0.15) && this.grounded) { this.skills.flips++; const d = this.wish.lengthSq() > 0.05 ? this.wish : this.forward, l = Math.hypot(d.x, d.z) || 1; w.dash(d.x / l, d.z / l, Math.max(7.5, this.speed * 1.45), 0.42, 1.1); this.rooted = 0.42; this.safe = Math.max(this.safe, 0.35); this.sound('whoosh', 0.4); this.emit('dash') }
+  }
+  private sound(name: string, volume: number) { this.g.sfx?.(name, { at: this, volume, pitch: clamp(1.25 / Math.sqrt(this.height), 0.7, 1.6) }) }
+  /** @internal one step of the rules */
+  _move(dt: number) {
+    if (this.parent) return; const w = this.walker, g = this.g; this.rooted = Math.max(0, this.rooted - dt); if (this.player && this.steers && this.alive) this.steer(this.player); if (!this.alive) this.wish.set(0, 0, 0)
+    if ((this as any)._route && this.alive) { w.mover.grounded = true; return }
+    if (this.skills.step(dt)) return
+    const still = this.rooted > 0, top = (this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace; w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top); const wish = this.wish.lengthSq(), hard = w.step(dt)
+    if (hard > 2.2) { this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.15, 0.8)); if (hard > 9) g.fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.5) * this.height }) }
+    if (!this.strafe && !still && wish > 0.01) this.skills.turn(this.wish.x, this.wish.z, dt, this.turnRate)
+    const s = this.pacing; if (this.grounded && s > 1) { this.stepped += s * dt; if (this.stepped > clamp(1 + s * 0.16, 1.1, 2.4) * Math.sqrt(this.height / 1.6)) { this.stepped = 0; const on = (w.mover.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', on); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } } }
+  }
+  /** @internal */ _place(alpha: number) {
+    super._place(alpha); const M = this.walker?.mover; if (!M || !this.life2) return; if (!this.parent) this._ob.position.y += M.lift; const now = this.g.time + alpha * STEP, dt = clamp(now - this.drawn, 0, 0.1); this.drawn = now
+    if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw, grounded: M.grounded, doing: this.doing, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }
+    else if (!this.alive) { this.gone = Math.min(1, this.gone + dt * 5); this.pivot.scale.set(1 + this.gone * 0.5, Math.max(0.04, 1 - this.gone), 1 + this.gone * 0.5) }
+    const p = this.player, above = !!p && !p.bot && ABOVE.has(p.camera.mode); if (above && !this.twins) this.twins = hiddenTwins(this.model, p!.color); if (this.twins) for (const t of this.twins) t.visible = above && this.alive
+  }
+  /** @internal */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
+  /** @internal */ _afterDeath() { this.addTag('corpse'); this.skills.stop(); this.wish.set(0, 0, 0); this.gone = 0; for (const c of this.body?.colliders ?? []) c.setEnabled(false); this.g.fx?.('puff', this.center, { scale: this.height }); this.g.after(4, () => { if (!this.alive) this.remove() }) }
+  /** Brings it back to life. */
+  revive(hp = this.maxHp) { this.removeTag('corpse'); this.alive = true; this.hp = hp; this.rooted = 0; this.gone = 0; this.vel.set(0, 0, 0); this.life2.bump(5); for (const c of this.body?.colliders ?? []) c.setEnabled(true); return this }
+}
+
+declare module '../game' {
+  interface Game {
+    /** A ladder. Whoever is steered by a player climbs it by walking up to it, or with up in a side-scroller. */
+    ladder(o: LadderOptions): Entity
+    /** A rope to swing on: jump at it, push with the swing, jump off. */
+    rope(o: RopeOptions): Rope
+    /** A rail to grind along, or with hang a line to slide down on. Land on it, and jump off at any time. */
+    rail(points: Place[], o?: RailOptions): Entity
+    /** Rising air that lifts gliders. */
+    updraft(o: UpdraftOptions): Entity
+    /** Makes a loose thing one that can be lifted with interact, carried and thrown. */
+    carry(e: Entity, o?: CarryOptions): void
+    /** A clock with split times that keeps the best run and shows its ghost: const run = g.run(hero, { name: 'meadow' }), run.split('Bridge'), run.finish(). */
+    run(who: Entity, o?: RunOptions): Run
+  }
+}
+export const heroPlugin: Plugin = {
+  name: 'hero', order: 6,
+  install(g) {
+    g._hero = (o, real, where) => { const size = o.tall ? new Box3().setFromObject(real()).getSize(new Vector3()).y : 0; return g._make(() => new Hero(g, size ? { ...o, scale: o.tall! / size } : o, real, where)) }
+    g.ladder = (o) => makeLadder(g, check(o, 'LadderOptions', 'g.ladder')); g.rope = (o) => { check(o, 'RopeOptions', 'g.rope'); const h = o.h ?? 5, r = new Rope(g, o, h); gearOf(g).climb.push({ e: r, kind: 'rope', h, out: new Vector3(0, 0, 1), w: 0.2, swing: r.swing, at: (s, out) => r.at(s, out) }); return r }
+    g.rail = (points, o = {}) => makeRail(g, points, check(o, 'RailOptions', 'g.rail')); g.updraft = (o) => makeUpdraft(g, check(o, 'UpdraftOptions', 'g.updraft')); g.carry = (e, o = {}) => makeCarry(g, e, check(o, 'CarryOptions', 'g.carry')); g.run = (who, o = {}) => makeRun(g, who, check(o, 'RunOptions', 'g.run'))
+  },
+  sceneStart(g) { const x = gearOf(g); x.climb.length = x.rails.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
+  postTick(g, dt) { if (loadsOf(g).length) stepLoads(g, dt); for (const r of runsOf(g)) r.tick(dt) },
+  frame(g, dt) { for (const p of g.players) if (p.entity && (p.entity as any).skills?.glide && (p.entity instanceof Character || (p.entity as Hero).skills.glider && p.entity instanceof Hero)) showGlider(g, p.entity, g.paused ? 0 : dt); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
+}

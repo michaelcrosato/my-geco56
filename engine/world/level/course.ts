@@ -1,5 +1,5 @@
 // Pieces of a playground, one call each: platforms that move, islands, springs, traps, bridges, stairs, fences and arenas.
-import { type BufferGeometry, Color, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
+import { BufferGeometry, Color, Float32BufferAttribute, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Entity, type EntityOptions } from '../../core/entity'
 import { fail, pickNamed } from '../../core/errors'
@@ -73,6 +73,10 @@ export interface PlatformOptions {
   falls?: boolean | number
   /** Waits until somebody stands on it before it moves. */
   waits?: boolean
+  /** Can be jumped through from below, and dropped through with down and jump. */
+  through?: boolean
+  /** A conveyor belt: metres per second along x, or [x, z]. */
+  belt?: number | [number, number]
   tag?: string | string[]
 }
 export class Platform extends Drawn {
@@ -105,7 +109,19 @@ export function makePlatform(g: Game, o: PlatformOptions): Platform {
   const look = lookOf(o.style, 'g.platform'), up = (p: Place) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z) + h, 'g.platform'), first = o.at !== undefined ? [up(o.at)] : o.move?.length ? [] : [new Vector3(0, 1, 0)], points = [...first, ...(o.move ?? []).map(up)]; if (o.loop && points.length > 1) points.push(points[0].clone())
   const L = points.reduce((a, p, i) => a + (i ? p.distanceTo(points[i - 1]) : 0), 0), top = o.color !== undefined ? { ...look.top, tint: o.color } : look.top, lip = Math.min(0.24, h * 0.42)
   const draw = () => { const B = new Bits(surfacesOf(g)); B.box(top, w, lip, d, 0, -lip / 2, 0, { round: Math.min(0.07, lip * 0.4) }); if (h > lip + 0.02) B.box(look.side, w - 0.1, h - lip, d - 0.1, 0, -lip - (h - lip) / 2, 0); if (look.trim.glow) B.box(look.trim, w - 0.02, 0.05, d - 0.02, 0, -lip - 0.03, 0, { round: 0.01 }); return B.root() }
-  const e = new Platform(g, o, points, `platform:${o.style ?? 'toy'},${JSON.stringify(o.color ?? '')},${w},${h},${d}`, draw, [w, h, d], L ? L / Math.max(0.2, o.seconds ?? L / 2.5) : 0); e.data.surface = look.sound; return e
+  const e = new Platform(g, o, points, `platform:${o.style ?? 'toy'},${JSON.stringify(o.color ?? '')},${w},${h},${d}`, draw, [w, h, d], L ? L / Math.max(0.2, o.seconds ?? L / 2.5) : 0); e.data.surface = look.sound; if (o.through) e.data.through = 0; if (o.belt) runBelt(g, e, typeof o.belt === 'number' ? [o.belt, 0] : o.belt, w, d); return e
+}
+
+/** A moving surface: arrows that run along it, and a push for loose things that lie on it. People are carried by their own legs' reckoning (Mover). */
+function runBelt(g: Game, e: Platform, [vx, vz]: [number, number], w: number, d: number) {
+  const speed = Math.hypot(vx, vz); if (!(speed > 0)) return; e.data.belt = { x: vx, z: vz }; const ux = vx / speed, uz = vz / speed, len = Math.abs(ux) * w + Math.abs(uz) * d, wide = Math.min(1.1, (Math.abs(uz) * w + Math.abs(ux) * d) * 0.7), n = Math.max(1, Math.round(len / 0.8)), geo = new BufferGeometry(), pos = new Float32Array(n * 18), nor = new Float32Array(n * 18), idx: number[] = []; for (let i = 0; i < n * 6; i++) nor[i * 3 + 1] = 1
+  for (let i = 0; i < n; i++) { const b = i * 6; idx.push(b, b + 1, b + 3, b, b + 3, b + 2, b + 4, b + 1, b + 3, b + 4, b + 3, b + 5) } geo.setIndex(idx); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new Float32BufferAttribute(nor, 3)); const mat = (g.materials.get({ color: '#ffd23f', glow: '#ffb81f', power: 0.5, rough: 0.5 } as any, 'g.platform belt') as any).clone(); mat.side = 2; const m = new Mesh(geo, mat); m.receiveShadow = true; m.frustumCulled = false; g.scene.add(m)
+  g.frame(() => {
+    m.visible = e.alive && e.visible; if (!m.visible) return; m.position.copy(e._ob.position); m.quaternion.copy(e._ob.quaternion); const p = geo.attributes.position.array as Float32Array, sx = uz * wide / 2, sz = -ux * wide / 2, t = (g.time * speed / len) % (1 / n), a = 0.3
+    for (let i = 0; i < n; i++) { const c = (i / n + t - 0.5) * len, k = i * 18, cl = (v: number) => clamp(v, -len / 2 + 0.02, len / 2 - 0.02), put = (o: number, along: number, s: number) => { p[k + o * 3] = ux * cl(along) + sx * s; p[k + o * 3 + 1] = 0.012; p[k + o * 3 + 2] = uz * cl(along) + sz * s }; put(0, c, -1); put(1, c + a, 0); put(2, c + 0.17, -1); put(3, c + a + 0.17, 0); put(4, c, 1); put(5, c + 0.17, 1) }
+    geo.attributes.position.needsUpdate = true
+  })
+  g.update((dt) => { if (!e.alive) return; for (const x of g.entities) if (x.body?.kind === 'dynamic' && g.physics.isTouching(x, e)) { x.vel.x += clamp(vx - x.vel.x, -12 * dt, 12 * dt); x.vel.z += clamp(vz - x.vel.z, -12 * dt, 12 * dt) } })
 }
 
 // ---- islands ----
@@ -164,7 +180,7 @@ export function makeSpring(g: Game, o: SpringOptions): Entity {
   e.update = (dt) => {
     t += dt; cool -= dt; const k = t < 0.06 ? -0.34 * t / 0.06 : Math.exp(-t * 5) * Math.cos((t - 0.06) * 26) * (t < 3 ? 0.42 : 0); top.position.y = 0.5 + k; wire.scale.y = (0.5 + k - 0.05) / 0.45
     for (const p of g.entities as any[]) { if (!p.alive || !p.vel || p === e || (!p.mover && p.body?.kind !== 'dynamic')) continue; const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, r = w * 0.5 + (p.radius ?? 0.3) * 0.5, foot = p.pos.y - e.pos.y - (p.mover ? 0 : p.radius ?? 0.4); if (dx * dx + dz * dz > r * r || foot < 0.3 || foot > 0.85 || p.vel.y > 1 || cool > 0) continue
-      const v = Math.sqrt(2 * g.physics.gravity * (p.mover ? 1.15 : 1) * (o.height ?? 5)); p.vel.y = v; if (o.push) { p.vel.x = o.push[0]; p.vel.z = o.push[1] } if (p.mover) { p.mover.free = 0.2; p.mover.grounded = false; p.jumpsLeft !== undefined && (p.jumpsLeft = p.jumps ?? p.jumpsLeft) } t = 0; cool = 0.15; (g as any).sfx?.('bounce', { at: e }); p.emit?.('spring', e); o.bounce?.(p); e.emit('bounce', p) }
+      const v = Math.sqrt(2 * g.physics.gravity * (p.mover ? p.mover.heavy : 1) * (o.height ?? 5)); p.skills?.stop(); p.vel.y = v; if (o.push) { p.vel.x = o.push[0]; p.vel.z = o.push[1] } if (p.mover) { p.mover.free = 0.2; p.mover.grounded = false; p._fresh?.() } t = 0; cool = 0.15; (g as any).sfx?.('bounce', { at: e }); p.emit?.('spring', e); o.bounce?.(p); e.emit('bounce', p) }
   }; return e
 }
 

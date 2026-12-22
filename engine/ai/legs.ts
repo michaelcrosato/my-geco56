@@ -475,7 +475,7 @@ export class Legs {
     const k = this.flyV > 0 ? 0.35 : 1; this.gone.x += (st.x * k - this.gone.x) * a; this.gone.z += (st.z * k - this.gone.z) * a; this.vy += (up - this.vy) * Math.min(1, dt * 6)
     v.set(this.gone.x + this.shove.x, this.vy + this.shove.y, this.gone.z + this.shove.z); this.set.copy(v); if (x.body?.kind === 'dynamic') x.body.rb.setGravityScale(0, false)
     // Characters bring gravity of their own; hold them up against it.
-    if (x.mover) { x.mover.free = 0.2; v.y += this.g.physics.gravity * (v.y < 0 ? 1.45 : 1.15) * dt; x.move?.(ZERO, false) }
+    if (x.mover) { x.mover.free = 0.2; v.y += this.g.physics.gravity * x.mover.heavy * (v.y < 0 ? 1.26 : 1) * dt; x.move?.(ZERO, false) }
     if (!this.turn(dt, 7) && s > 0.2) e.yaw = dampAngle(e.yaw, yawOf(this.gone.x, this.gone.z), 6, dt)
   }
   private base = 0

@@ -942,6 +942,11 @@
      "doc": ""
     },
     {
+     "name": "hint",
+     "sig": "hint(o: CameraHintOptions): () => void",
+     "doc": "Changes the view while its target is in a part of the level: g.camera.hint({ at: [40, 3, 0], r: 8, look: boss, distance: 20 }). It glides there and back. Gives back a function that takes the hint away."
+    },
+    {
      "name": "inShot",
      "sig": "inShot: boolean",
      "doc": "Is a cutscene shot running?"
@@ -1097,7 +1102,7 @@
   },
   "Character": {
    "file": "engine/char/character.ts",
-   "doc": "",
+   "doc": "Somebody with a skeleton: walks, runs, jumps, fights, talks.",
    "members": [
     {
      "name": "aim",
@@ -1148,6 +1153,11 @@
      "name": "dash",
      "sig": "dash(o?: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number }): boolean",
      "doc": "A quick burst of speed: a dash, or a roll that cannot be hurt."
+    },
+    {
+     "name": "doing",
+     "sig": "doing: Doing",
+     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …."
     },
     {
      "name": "draw",
@@ -1206,8 +1216,8 @@
     },
     {
      "name": "jumpUp",
-     "sig": "jumpUp(height?: number, sound?: boolean): boolean",
-     "doc": "Jumps, if it can. height in metres."
+     "sig": "jumpUp(height?: number, how?: string): boolean",
+     "doc": "Jumps, if it can. height in metres. how is passed on to on('jump'): 'ground', 'air', 'wall' …."
     },
     {
      "name": "jumps",
@@ -1298,6 +1308,11 @@
      "name": "rooted",
      "sig": "rooted: number",
      "doc": "Seconds it cannot walk, during attacks and rolls."
+    },
+    {
+     "name": "skills",
+     "sig": "skills: Skills",
+     "doc": "Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true."
     },
     {
      "name": "speed",
@@ -1561,6 +1576,11 @@
      "doc": "Bursts forward, or along dir. Returns false while it still recovers. safe: 0.3 protects it for that long, move: 'roll' makes it a roll."
     },
     {
+     "name": "doing",
+     "sig": "doing: Doing",
+     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …."
+    },
+    {
      "name": "emote",
      "sig": "emote(name: string, seconds?: number): this",
      "doc": "Shows a feeling with face and body for a moment: 'cheer', 'sad', 'angry', 'love', 'laugh', 'scared', 'surprised' …."
@@ -1612,7 +1632,7 @@
     },
     {
      "name": "jumpUp",
-     "sig": "jumpUp(height?: number): boolean",
+     "sig": "jumpUp(height?: number, how?: string): boolean",
      "doc": "Leaps up at once, this many metres high."
     },
     {
@@ -1726,6 +1746,11 @@
      "doc": "Says something in a speech box with its own voice (docs: ui) and moves its mouth."
     },
     {
+     "name": "skills",
+     "sig": "skills: Skills",
+     "doc": "Its moves of platform games. Switch them on and off while playing: creature.skills.glide = true."
+    },
+    {
      "name": "socket",
      "sig": "socket(name: string): Object3D",
      "doc": "A place on its body that follows every move: 'hat', 'right', 'left', 'back', 'face', 'neck', or a bone such as 'head'. Add three.js objects to it."
@@ -1779,6 +1804,11 @@
      "name": "timing",
      "sig": "timing(move?: string): { seconds: number; hit: number; }",
      "doc": "Seconds a move takes, and the moment it strikes."
+    },
+    {
+     "name": "turnRate",
+     "sig": "turnRate: number",
+     "doc": "How quickly it turns to the way it walks. Default by its build."
     },
     {
      "name": "walkSpeed",
@@ -2434,7 +2464,7 @@
    "members": [
     {
      "name": "add",
-     "sig": "add(object: Object3D, o?: EntityOptions & BodyOptions): Entity",
+     "sig": "add(object: Object3D, o: PropOptions & Steered): Hero  or  add(object: Object3D, o?: EntityOptions & BodyOptions): Entity",
      "doc": "Puts your own three.js object in the world as an entity, with a body if you ask for one.",
      "file": "engine/game.ts"
     },
@@ -2506,7 +2536,7 @@
     },
     {
      "name": "ball",
-     "sig": "ball(o: ShapeOptions): Prop",
+     "sig": "ball(o: ShapeOptions & Steered): Hero  or  ball(o: ShapeOptions): Prop",
      "doc": "A ball, centred on pos.",
      "file": "engine/world/props.ts"
     },
@@ -2536,7 +2566,7 @@
     },
     {
      "name": "box",
-     "sig": "box(o: ShapeOptions): Prop",
+     "sig": "box(o: ShapeOptions & Steered): Hero  or  box(o: ShapeOptions): Prop",
      "doc": "A box, centred on pos.",
      "file": "engine/world/props.ts"
     },
@@ -2572,9 +2602,15 @@
     },
     {
      "name": "capsule",
-     "sig": "capsule(o: ShapeOptions): Prop",
+     "sig": "capsule(o: ShapeOptions & Steered): Hero  or  capsule(o: ShapeOptions): Prop",
      "doc": "",
      "file": "engine/world/props.ts"
+    },
+    {
+     "name": "carry",
+     "sig": "carry(e: Entity, o?: CarryOptions)",
+     "doc": "Makes a loose thing one that can be lifted with interact, carried and thrown.",
+     "file": "engine/char/hero.ts"
     },
     {
      "name": "chance",
@@ -2608,7 +2644,7 @@
     },
     {
      "name": "cone",
-     "sig": "cone(o: ShapeOptions): Prop",
+     "sig": "cone(o: ShapeOptions & Steered): Hero  or  cone(o: ShapeOptions): Prop",
      "doc": "",
      "file": "engine/world/props.ts"
     },
@@ -2644,7 +2680,7 @@
     },
     {
      "name": "cylinder",
-     "sig": "cylinder(o: ShapeOptions): Prop",
+     "sig": "cylinder(o: ShapeOptions & Steered): Hero  or  cylinder(o: ShapeOptions): Prop",
      "doc": "",
      "file": "engine/world/props.ts"
     },
@@ -2815,6 +2851,12 @@
      "sig": "island(o: IslandOptions): Platform",
      "doc": "A floating island of rock with a flat top.",
      "file": "engine/world/level.ts"
+    },
+    {
+     "name": "ladder",
+     "sig": "ladder(o: LadderOptions): Entity",
+     "doc": "A ladder. Whoever is steered by a player climbs it by walking up to it, or with up in a side-scroller.",
+     "file": "engine/char/hero.ts"
     },
     {
      "name": "land",
@@ -3040,7 +3082,7 @@
     },
     {
      "name": "prop",
-     "sig": "prop(name: string, o?: PropOptions): Prop",
+     "sig": "prop(name: string, o: PropOptions & Steered): Hero  or  prop(name: string, o?: PropOptions): Prop",
      "doc": "Places a library model. It stands on pos and is solid unless you say body: 'none'. Search names with ./geco find",
      "file": "engine/world/props.ts"
     },
@@ -3049,6 +3091,12 @@
      "sig": "race(o?: RaceOptions): Race",
      "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid.",
      "file": "engine/kit/racing.ts"
+    },
+    {
+     "name": "rail",
+     "sig": "rail(points: Place[], o?: RailOptions): Entity",
+     "doc": "A rail to grind along, or with hang a line to slide down on. Land on it, and jump off at any time.",
+     "file": "engine/char/hero.ts"
     },
     {
      "name": "ramp",
@@ -3111,10 +3159,22 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "rope",
+     "sig": "rope(o: RopeOptions): Rope",
+     "doc": "A rope to swing on: jump at it, push with the swing, jump off.",
+     "file": "engine/char/hero.ts"
+    },
+    {
      "name": "route",
      "sig": "route(places: Place[], o?: { closed?: boolean }): Route",
      "doc": "A smooth line through places, for things to follow and roads to lie on.",
      "file": "engine/kit/defense.ts"
+    },
+    {
+     "name": "run",
+     "sig": "run(who: Entity, o?: RunOptions): Run",
+     "doc": "A clock with split times that keeps the best run and shows its ghost: const run = g.run(hero, { name: 'meadow' }), run.split('Bridge'), run.finish().",
+     "file": "engine/char/hero.ts"
     },
     {
      "name": "rush",
@@ -3319,6 +3379,12 @@
      "sig": "update(fn: (dt: number) => void): () => void",
      "doc": "Runs fn on every step (60 per second) until the scene ends. Game rules go here.",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "updraft",
+     "sig": "updraft(o: UpdraftOptions): Entity",
+     "doc": "Rising air that lifts gliders.",
+     "file": "engine/char/hero.ts"
     },
     {
      "name": "use",
@@ -3667,6 +3733,198 @@
      "doc": "What it does."
     }
    ]
+  },
+  "Hero": {
+   "file": "engine/char/hero.ts",
+   "doc": "A model with legs of its own: what put({ control: true }) gives back.",
+   "members": [
+    {
+     "name": "aim",
+     "sig": "aim: Vector3",
+     "doc": "The way it aims: along the camera for a player, ahead for others."
+    },
+    {
+     "name": "bump",
+     "sig": "bump(v: number): this",
+     "doc": "Squashes it (below 0) or stretches it for a moment, like rubber: 3 is a hop, -6 a hard landing."
+    },
+    {
+     "name": "center",
+     "sig": "center: Vector3",
+     "doc": "Middle of the body, for aiming and effects."
+    },
+    {
+     "name": "crouching",
+     "sig": "crouching: boolean",
+     "doc": ""
+    },
+    {
+     "name": "dash",
+     "sig": "dash(): boolean",
+     "doc": "Dashes the way it goes. Returns false while it still recovers."
+    },
+    {
+     "name": "doing",
+     "sig": "doing: Doing",
+     "doc": "What it is doing: 'stand', 'walk', 'run', 'jump', 'fall', 'dash', 'wall', 'hang', 'climb', 'glide' …. Animate your model by it."
+    },
+    {
+     "name": "eye",
+     "sig": "eye: number",
+     "doc": ""
+    },
+    {
+     "name": "eyes",
+     "sig": "eyes: Vector3",
+     "doc": "Where the eyes are."
+    },
+    {
+     "name": "grounded",
+     "sig": "grounded: boolean",
+     "doc": ""
+    },
+    {
+     "name": "height",
+     "sig": "height: number",
+     "doc": "Metres from its feet to its top, and from its middle to its side."
+    },
+    {
+     "name": "jump",
+     "sig": "jump(): boolean",
+     "doc": "Jumps if it stands, or as soon as it lands within a moment. In the air it uses up a further jump."
+    },
+    {
+     "name": "jumpHeight",
+     "sig": "jumpHeight: number",
+     "doc": "Metres it jumps, and how often before it must land."
+    },
+    {
+     "name": "jumpUp",
+     "sig": "jumpUp(height?: number, how?: string): boolean",
+     "doc": "Leaps up at once, this many metres high."
+    },
+    {
+     "name": "jumps",
+     "sig": "jumps: number",
+     "doc": ""
+    },
+    {
+     "name": "lively",
+     "sig": "lively: number",
+     "doc": "How much it squashes, stretches, leans and bobs by itself: 1 is normal, 0 leaves all of that to you."
+    },
+    {
+     "name": "model",
+     "sig": "model: Object3D",
+     "doc": ""
+    },
+    {
+     "name": "move",
+     "sig": "move(dir?: { x: number; z: number } | null, run?: boolean): this",
+     "doc": "Runs in a direction, or stops with nothing. Call it on every step, or once; length 0..1 sets how fast, false walks."
+    },
+    {
+     "name": "mover",
+     "sig": "mover: Mover",
+     "doc": "What keeps it out of walls and on the ground."
+    },
+    {
+     "name": "object",
+     "sig": "object: Object3D",
+     "doc": "Its own three.js object."
+    },
+    {
+     "name": "pace",
+     "sig": "pace: number",
+     "doc": "Multiplies its speed, for mud, haste or heavy loads."
+    },
+    {
+     "name": "pacing",
+     "sig": "pacing: number",
+     "doc": "Flat speed in metres per second."
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": "Who steers it."
+    },
+    {
+     "name": "possess",
+     "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
+     "doc": "Lets a player steer it, and points their camera at it."
+    },
+    {
+     "name": "push",
+     "sig": "push(v: Vector3)",
+     "doc": "Adds speed, whatever moves it."
+    },
+    {
+     "name": "radius",
+     "sig": "radius: number",
+     "doc": ""
+    },
+    {
+     "name": "revive",
+     "sig": "revive(hp?: number): this",
+     "doc": "Brings it back to life."
+    },
+    {
+     "name": "rooted",
+     "sig": "rooted: number",
+     "doc": "Seconds it cannot walk."
+    },
+    {
+     "name": "skills",
+     "sig": "skills: Skills",
+     "doc": "Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "Running speed."
+    },
+    {
+     "name": "sprintSpeed",
+     "sig": "sprintSpeed: number",
+     "doc": ""
+    },
+    {
+     "name": "sprinting",
+     "sig": "sprinting: boolean",
+     "doc": ""
+    },
+    {
+     "name": "steers",
+     "sig": "steers: boolean",
+     "doc": "Set false to stop the engine from steering it by the player's controls."
+    },
+    {
+     "name": "strafe",
+     "sig": "strafe: boolean",
+     "doc": ""
+    },
+    {
+     "name": "swimming",
+     "sig": "swimming: boolean",
+     "doc": ""
+    },
+    {
+     "name": "turnRate",
+     "sig": "turnRate: number",
+     "doc": ""
+    },
+    {
+     "name": "walkSpeed",
+     "sig": "walkSpeed: number",
+     "doc": ""
+    },
+    {
+     "name": "weight",
+     "sig": "weight: number",
+     "doc": "How hard it is to push aside. A grown person is 1."
+    }
+   ],
+   "up": "Prop"
   },
   "Hud": {
    "file": "engine/ui/hud.ts",
@@ -6475,6 +6733,38 @@
     }
    ]
   },
+  "Rope": {
+   "file": "engine/char/gear.ts",
+   "doc": "A rope that hangs, swings and carries one at a time.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at(d: number, out: Vector3): Vector3",
+     "doc": ""
+    },
+    {
+     "name": "h",
+     "sig": "h: number",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: RopeOptions",
+     "doc": ""
+    },
+    {
+     "name": "swing",
+     "sig": "swing: { x: number; z: number; vx: number; vz: number; rider: Entity; pushX: number; pushZ: number; }",
+     "doc": "How far it leans to x and z, in radians, and how fast that changes."
+    },
+    {
+     "name": "update",
+     "sig": "update: (dt: number) => void",
+     "doc": "One step of the swing."
+    }
+   ],
+   "up": "Entity"
+  },
   "Route": {
    "file": "engine/kit/defense.ts",
    "doc": "A smooth line through places. Things can follow it and it can be drawn as a road.",
@@ -6503,6 +6793,103 @@
      "name": "road",
      "sig": "road(o?: RoadOptions): Mesh<BufferGeometry<NormalBufferAttributes, BufferGeometryEventMap>, Material<MaterialEventMap>, Object3DEventMap>",
      "doc": "Lays a road along it, following the ground."
+    }
+   ]
+  },
+  "Run": {
+   "file": "engine/char/run.ts",
+   "doc": "A run against the clock and against its own ghost.",
+   "members": [
+    {
+     "name": "best",
+     "sig": "best: number",
+     "doc": "The best time so far, or nothing."
+    },
+    {
+     "name": "finish",
+     "sig": "finish(): RunResult",
+     "doc": "Stops the clock and keeps the run if it is the best."
+    },
+    {
+     "name": "forget",
+     "sig": "forget()",
+     "doc": "Forgets the best run."
+    },
+    {
+     "name": "go",
+     "sig": "go(): this",
+     "doc": "Starts the clock. By itself it starts with the first step."
+    },
+    {
+     "name": "key",
+     "sig": "key: string",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: RunOptions",
+     "doc": ""
+    },
+    {
+     "name": "over",
+     "sig": "over: boolean",
+     "doc": ""
+    },
+    {
+     "name": "restart",
+     "sig": "restart(): this",
+     "doc": "Begins again from the start, against the best run so far."
+    },
+    {
+     "name": "running",
+     "sig": "running: boolean",
+     "doc": ""
+    },
+    {
+     "name": "split",
+     "sig": "split(name: string): number",
+     "doc": "Notes the time at a place, such as a checkpoint, and shows how far ahead or behind the best run it is. Each name counts once."
+    },
+    {
+     "name": "splits",
+     "sig": "splits: Record<string, number>",
+     "doc": "Split times of this run by name."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds since it began. Stands still before the first step and after finish()."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": ""
+    }
+   ]
+  },
+  "RunResult": {
+   "file": "engine/char/run.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "before",
+     "sig": "before: number",
+     "doc": "The best before this one, if there was one."
+    },
+    {
+     "name": "gap",
+     "sig": "gap: number",
+     "doc": "Seconds slower (+) or faster (-) than the best before."
+    },
+    {
+     "name": "record",
+     "sig": "record: boolean",
+     "doc": "Is it the best now?"
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds it took."
     }
    ]
   },
@@ -6574,8 +6961,8 @@
     },
     {
      "name": "put",
-     "sig": "put(o?: PropOptions): Prop",
-     "doc": "Puts a copy in the world. It stands on pos, and is solid unless body is 'none'."
+     "sig": "put(o: PropOptions & Steered): Hero  or  put(o?: PropOptions): Prop",
+     "doc": "Puts a copy in the world. It stands on pos, and is solid unless body is 'none'. With control: true a player steers it: it walks, jumps, has the skills you give it, and looks alive by itself (docs: characters)."
     },
     {
      "name": "root",
@@ -6620,6 +7007,132 @@
     }
    ],
    "up": "Entity"
+  },
+  "Skills": {
+   "file": "engine/char/skills.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "dash",
+     "sig": "dash(): boolean",
+     "doc": "Dashes: along the ground, or in the air; in side-scrollers eight ways."
+    },
+    {
+     "name": "dashes",
+     "sig": "dashes: number",
+     "doc": "Dashes before it must land again."
+    },
+    {
+     "name": "doing",
+     "sig": "doing: Doing",
+     "doc": ""
+    },
+    {
+     "name": "duck",
+     "sig": "duck(on: boolean): boolean",
+     "doc": "Makes itself small, or stands up again if there is room. Returns whether it is small."
+    },
+    {
+     "name": "glide",
+     "sig": "glide: boolean | number",
+     "doc": "Press jump again in the air and hold it: sails down slowly. A number is the most seconds for each flight."
+    },
+    {
+     "name": "glider",
+     "sig": "glider: Tint | false",
+     "doc": "Colour of the cloth it glides under. People have one by themselves (false: none); your own models get one when you set a colour."
+    },
+    {
+     "name": "ledge",
+     "sig": "ledge: boolean",
+     "doc": "Hangs on edges, pulls itself up, moves along them."
+    },
+    {
+     "name": "lift",
+     "sig": "lift: number",
+     "doc": "Set on a step by a rising wind: metres per second a glider goes up."
+    },
+    {
+     "name": "plane",
+     "sig": "plane: 'x' | 'z'",
+     "doc": "Moves only along this axis."
+    },
+    {
+     "name": "pound",
+     "sig": "pound: boolean | number",
+     "doc": "Crouch in the air: crashes down. A number is the damage it does around it (true: 20)."
+    },
+    {
+     "name": "rate",
+     "sig": "rate: number",
+     "doc": "How fast it climbs or slides along."
+    },
+    {
+     "name": "read",
+     "sig": "read(p: Player): boolean",
+     "doc": "Reads the player's wishes for this step. Returns true if jumping, rolling and dashing are taken care of."
+    },
+    {
+     "name": "slide",
+     "sig": "slide: boolean",
+     "doc": "Crouch while running: slides under low things and on into a long jump."
+    },
+    {
+     "name": "span",
+     "sig": "span: number",
+     "doc": "Seconds a pull-up or a dash takes."
+    },
+    {
+     "name": "special",
+     "sig": "special: boolean",
+     "doc": "Is it in the middle of a move that is not plain walking, jumping or falling?"
+    },
+    {
+     "name": "spring",
+     "sig": "spring: 1 | 1.35",
+     "doc": "A jump right after a pound goes higher."
+    },
+    {
+     "name": "state",
+     "sig": "state: Doing | ''",
+     "doc": "The special move it is making, or nothing."
+    },
+    {
+     "name": "step",
+     "sig": "step(dt: number): boolean",
+     "doc": "One step. Returns true when the body has been moved here, false when it walks, jumps and falls as usual."
+    },
+    {
+     "name": "stomp",
+     "sig": "stomp: boolean | number",
+     "doc": "Landing on enemies hurts them and bounces it up. A number is the damage (true: 20)."
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": "Lets go of whatever it holds on to."
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Seconds since that began."
+    },
+    {
+     "name": "tilt",
+     "sig": "tilt: number",
+     "doc": "Which way it leans on a rail or a wall: -1 to 1."
+    },
+    {
+     "name": "turn",
+     "sig": "turn(x: number, z: number, dt: number, rate?: number)",
+     "doc": "Turns the body to a direction. In side-scrollers it turns past the player's eyes, not away from them."
+    },
+    {
+     "name": "wall",
+     "sig": "wall: boolean",
+     "doc": "Slides down walls it leans on, and jumps off them."
+    }
+   ]
   },
   "Sky": {
    "file": "engine/world/sky.ts",
@@ -8467,7 +8980,7 @@
    "doc": "",
    "props": {
     "shape": {
-     "type": "'square' | 'hex' | 'round' | 'octagon'",
+     "type": "'square' | 'round' | 'hex' | 'octagon'",
      "optional": true,
      "doc": "'round', 'square', 'hex' or 'octagon'. Default 'round'."
     },
@@ -9278,13 +9791,68 @@
     }
    }
   },
+  "CameraHintOptions": {
+   "doc": "A change of view for a part of the level.",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Middle of the place where it holds."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of that place."
+    },
+    "size": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Or [width, height, depth] of it."
+    },
+    "look": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Moves the view towards this: a door, a boss, a view. An entity or a place."
+    },
+    "share": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far towards it, 0 to 1. Default 0.4."
+    },
+    "distance": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the target, instead of the usual ones."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Moves what it aims at up or down, in metres."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Looks down by this much, in radians."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Direction it looks along, in radians."
+    },
+    "fov": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "CameraOptions": {
    "doc": "",
    "props": {
     "mode": {
      "type": "CameraMode",
      "optional": true,
-     "doc": "'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'fixed' stays put and watches, 'free' is moved by your code."
+     "doc": "'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'rail' runs along a path with the target, 'fixed' stays put and watches, 'free' is moved by your code."
     },
     "distance": {
      "type": "number",
@@ -9334,7 +9902,7 @@
     "bounds": {
      "type": "[number, number, number, number]",
      "optional": true,
-     "doc": "Keeps the view inside [minX, minZ, maxX, maxZ]."
+     "doc": "Keeps the view inside [minX, minZ, maxX, maxZ]. With 'side' it is [left, bottom, right, top] of what may be seen, along its line and in height."
     },
     "spin": {
      "type": "number",
@@ -9345,6 +9913,26 @@
      "type": "number",
      "optional": true,
      "doc": "Looks this far ahead of a moving target, in metres."
+    },
+    "slack": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres a target may jump before a 'side' view follows it up. Default 1.9. Landing somewhere higher or lower always moves the view."
+    },
+    "path": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "For 'rail': the line the target walks along, at least two places. The view stays distance behind it on that line and height above, and turns with it."
+    },
+    "from": {
+     "type": "'behind' | 'left' | 'right'",
+     "optional": true,
+     "doc": "For 'rail': 'left' or 'right' looks at the line from that side, for side-scrollers that bend. Default from behind."
+    },
+    "blend": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to glide over from the view before. Default 0.7. 0 cuts."
     },
     "collide": {
      "type": "boolean",
@@ -9383,6 +9971,41 @@
     }
    }
   },
+  "CarryOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Said on the prompt. Default 'Lift'."
+    },
+    "throw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it is thrown forward. Default 10. 0 puts it down."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Damage to whom it hits when thrown. Default 0."
+    },
+    "pace": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed of whoever carries it, 0..1. Default 0.8."
+    },
+    "lift": {
+     "type": "(who: any, self: any) => void",
+     "optional": true,
+     "doc": "Runs when it is lifted, and when it is thrown."
+    },
+    "thrown": {
+     "type": "(who: any, self: any) => void",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "CastOptions": {
    "doc": "Somebody in the cast, or the voice of an entity.",
    "props": {
@@ -9416,50 +10039,10 @@
   "CharacterOptions": {
    "doc": "",
    "props": {
-    "control": {
-     "type": "boolean | Player",
-     "optional": true,
-     "doc": "true: the player at this device steers it. Or pass one of g.players."
-    },
-    "camera": {
-     "type": "false | CameraOptions | CameraMode",
-     "optional": true,
-     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone."
-    },
-    "speed": {
-     "type": "number",
-     "optional": true,
-     "doc": "Running speed in metres per second. Default 5.5."
-    },
-    "walk": {
-     "type": "number",
-     "optional": true,
-     "doc": "Walking speed, used for a half-pushed stick. Default 2."
-    },
-    "sprint": {
-     "type": "number",
-     "optional": true,
-     "doc": "Speed while the sprint action is held. Default 1.5 times speed."
-    },
-    "jump": {
-     "type": "number",
-     "optional": true,
-     "doc": "Jump height in metres. Default 1.5. 0 for no jumping."
-    },
-    "jumps": {
-     "type": "number",
-     "optional": true,
-     "doc": "Jumps before it must land again. 2 is a double jump."
-    },
     "air": {
      "type": "number",
      "optional": true,
      "doc": "Control in the air, 0..1. Default 0.55."
-    },
-    "turn": {
-     "type": "number",
-     "optional": true,
-     "doc": "How quickly it turns to the way it walks. Default 14."
     },
     "tall": {
      "type": "number",
@@ -9470,11 +10053,6 @@
      "type": "string | HoldOptions",
      "optional": true,
      "doc": "Library models to carry: a name for the right hand, or { right, left, back, head }."
-    },
-    "strafe": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "Always faces where the camera looks and steps sideways, as in shooters."
     },
     "mat": {
      "type": "MaterialLike",
@@ -9495,16 +10073,6 @@
      "type": "Record<string, string>",
      "optional": true,
      "doc": "Other moves in place of the usual ones: { idle: 'guard', run: 'sprint' }."
-    },
-    "radius": {
-     "type": "number",
-     "optional": true,
-     "doc": "Half its width for collisions, in metres."
-    },
-    "step": {
-     "type": "number",
-     "optional": true,
-     "doc": "Highest step it walks up. Default 0.4."
     },
     "corpse": {
      "type": "number",
@@ -9610,6 +10178,90 @@
      "optional": true,
      "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai",
      "from": "EntityOptions"
+    },
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "true: the player at this device steers it. Or pass one of g.players. false: it has legs, and your code steers it with move(dir) and jump().",
+     "from": "HeroOptions"
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone.",
+     "from": "HeroOptions"
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed in metres per second. Default 5.5.",
+     "from": "HeroOptions"
+    },
+    "walk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Walking speed, used for a half-pushed stick. Default 2.",
+     "from": "HeroOptions"
+    },
+    "sprint": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed while the sprint action is held. Default 1.5 times speed.",
+     "from": "HeroOptions"
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jump height in metres. Default 1.5. 0 for no jumping.",
+     "from": "HeroOptions"
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jumps before it must land again. 2 is a double jump.",
+     "from": "HeroOptions"
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How quickly it turns to the way it walks. Default 14.",
+     "from": "HeroOptions"
+    },
+    "strafe": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
+     "from": "HeroOptions"
+    },
+    "plane": {
+     "type": "false | 'x' | 'z'",
+     "optional": true,
+     "doc": "Moves only along x or z, as in side-scrollers. Default 'x' with camera: 'side', where false gives it depth.",
+     "from": "HeroOptions"
+    },
+    "dashes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dashes before it must land again. Default 1.",
+     "from": "HeroOptions"
+    },
+    "radius": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its width for collisions, in metres.",
+     "from": "HeroOptions"
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest step it walks up. Default 0.4.",
+     "from": "HeroOptions"
     }
    }
   },
@@ -9852,7 +10504,7 @@
      "doc": "Start from this kind."
     },
     "body": {
-     "type": "'drop' | 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'berry'",
+     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body."
     },
@@ -9867,12 +10519,12 @@
      "doc": "How many legs: 0, 2, 4, 6 or 8."
     },
     "feet": {
-     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": ""
     },
     "arms": {
-     "type": "'none' | 'claw' | 'long' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": ""
     },
@@ -9892,7 +10544,7 @@
      "doc": ""
     },
     "nose": {
-     "type": "'none' | 'dot' | 'big' | 'carrot' | 'button' | 'triangle' | 'nostrils' | 'red'",
+     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": ""
     },
@@ -9907,12 +10559,12 @@
      "doc": ""
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
+     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
      "optional": true,
      "doc": ""
     },
     "tail": {
-     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": ""
     },
@@ -9927,17 +10579,17 @@
      "doc": ""
     },
     "spikes": {
-     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
+     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
      "optional": true,
      "doc": ""
     },
     "tuft": {
-     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head."
     },
     "eyes": {
-     "type": "'glow' | 'big' | 'bead' | 'slit' | 'led' | 'stalk'",
+     "type": "'big' | 'glow' | 'bead' | 'slit' | 'led' | 'stalk'",
      "optional": true,
      "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks."
     },
@@ -9992,7 +10644,7 @@
      "doc": "What it seems to be made of."
     },
     "hat": {
-     "type": "'none' | 'top' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": ""
     },
@@ -10046,25 +10698,10 @@
      "optional": true,
      "doc": "Metres it can jump. 0 for no jumping."
     },
-    "jumps": {
-     "type": "number",
-     "optional": true,
-     "doc": "Jumps before it must land again. 2 is a double jump."
-    },
     "control": {
      "type": "boolean | Player",
      "optional": true,
      "doc": "true: the player at this device steers it. Or pass one of g.players. It runs, jumps, dashes, rolls, blocks and attacks with whichever of those controls the game has."
-    },
-    "camera": {
-     "type": "false | CameraOptions | CameraMode",
-     "optional": true,
-     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone."
-    },
-    "strafe": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "Always faces where the camera looks and steps sideways, as in shooters."
     },
     "fight": {
      "type": "boolean",
@@ -10201,6 +10838,60 @@
      "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai",
      "from": "EntityOptions"
     },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone.",
+     "from": "HeroOptions"
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jumps before it must land again. 2 is a double jump.",
+     "from": "HeroOptions"
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How quickly it turns to the way it walks. Default 14.",
+     "from": "HeroOptions"
+    },
+    "strafe": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
+     "from": "HeroOptions"
+    },
+    "plane": {
+     "type": "false | 'x' | 'z'",
+     "optional": true,
+     "doc": "Moves only along x or z, as in side-scrollers. Default 'x' with camera: 'side', where false gives it depth.",
+     "from": "HeroOptions"
+    },
+    "dashes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dashes before it must land again. Default 1.",
+     "from": "HeroOptions"
+    },
+    "radius": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its width for collisions, in metres.",
+     "from": "HeroOptions"
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest step it walks up. Default 0.4.",
+     "from": "HeroOptions"
+    },
     "kind": {
      "type": "CreatureKind",
      "optional": true,
@@ -10208,7 +10899,7 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'drop' | 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'berry'",
+     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
@@ -10226,13 +10917,13 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'none' | 'claw' | 'long' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -10256,7 +10947,7 @@
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'none' | 'dot' | 'big' | 'carrot' | 'button' | 'triangle' | 'nostrils' | 'red'",
+     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -10274,13 +10965,13 @@
      "from": "CreatureLookOptions"
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
+     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -10298,19 +10989,19 @@
      "from": "CreatureLookOptions"
     },
     "spikes": {
-     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
+     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tuft": {
-     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head.",
      "from": "CreatureLookOptions"
     },
     "eyes": {
-     "type": "'glow' | 'big' | 'bead' | 'slit' | 'led' | 'stalk'",
+     "type": "'big' | 'glow' | 'bead' | 'slit' | 'led' | 'stalk'",
      "optional": true,
      "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks.",
      "from": "CreatureLookOptions"
@@ -10376,7 +11067,7 @@
      "from": "CreatureLookOptions"
     },
     "hat": {
-     "type": "'none' | 'top' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -11425,7 +12116,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "'box' | 'ball' | 'ring' | 'line' | 'body' | 'shell' | 'disc'",
+     "type": "'box' | 'ball' | 'ring' | 'body' | 'shell' | 'line' | 'disc'",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -11445,7 +12136,7 @@
      "doc": "Metres per second at the start."
     },
     "go": {
-     "type": "'in' | 'out' | 'any' | 'dir' | 'up' | 'flat'",
+     "type": "'in' | 'out' | 'any' | 'up' | 'flat' | 'dir'",
      "optional": true,
      "doc": "Which way: 'out' from the middle, 'dir' along the effect's direction, 'up', 'in' towards the middle (arriving at the end of its life), 'flat' outwards along the ground, 'any'."
     },
@@ -12251,6 +12942,81 @@
     }
    }
   },
+  "HeroOptions": {
+   "doc": "Whatever a player can steer.",
+   "props": {
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "true: the player at this device steers it. Or pass one of g.players. false: it has legs, and your code steers it with move(dir) and jump()."
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed in metres per second. Default 5.5."
+    },
+    "walk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Walking speed, used for a half-pushed stick. Default 2."
+    },
+    "sprint": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed while the sprint action is held. Default 1.5 times speed."
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jump height in metres. Default 1.5. 0 for no jumping."
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jumps before it must land again. 2 is a double jump."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How quickly it turns to the way it walks. Default 14."
+    },
+    "strafe": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Always faces where the camera looks and steps sideways, as in shooters."
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true."
+    },
+    "plane": {
+     "type": "false | 'x' | 'z'",
+     "optional": true,
+     "doc": "Moves only along x or z, as in side-scrollers. Default 'x' with camera: 'side', where false gives it depth."
+    },
+    "dashes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dashes before it must land again. Default 1."
+    },
+    "radius": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its width for collisions, in metres."
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest step it walks up. Default 0.4."
+    }
+   }
+  },
   "HoldOptions": {
    "doc": "",
    "props": {
@@ -12908,6 +13674,46 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until a box comes back. Default 1.8."
+    }
+   }
+  },
+  "LadderOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Its foot. In side-scrollers a little behind the line the hero walks on: [4, 0, -0.4]."
+    },
+    "h": {
+     "type": "number",
+     "optional": false,
+     "doc": "Metres it reaches up. Let it end level with the floor above."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "The way it faces, in radians. Default 0: towards +Z, with the wall behind it."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres wide. Default 0.8."
+    },
+    "style": {
+     "type": "'metal' | 'wood' | 'rope' | 'vines'",
+     "optional": true,
+     "doc": "'wood', 'metal', 'rope' or 'vines'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -14204,6 +15010,16 @@
      "optional": true,
      "doc": "Waits until somebody stands on it before it moves."
     },
+    "through": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Can be jumped through from below, and dropped through with down and jump."
+    },
+    "belt": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "A conveyor belt: metres per second along x, or [x, z]."
+    },
     "tag": {
      "type": "string | string[]",
      "optional": true,
@@ -14366,7 +15182,7 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'drop' | 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'berry'",
+     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
@@ -14384,13 +15200,13 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'none' | 'claw' | 'long' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -14414,7 +15230,7 @@
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'none' | 'dot' | 'big' | 'carrot' | 'button' | 'triangle' | 'nostrils' | 'red'",
+     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -14432,13 +15248,13 @@
      "from": "CreatureLookOptions"
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
+     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -14456,19 +15272,19 @@
      "from": "CreatureLookOptions"
     },
     "spikes": {
-     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
+     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tuft": {
-     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head.",
      "from": "CreatureLookOptions"
     },
     "eyes": {
-     "type": "'glow' | 'big' | 'bead' | 'slit' | 'led' | 'stalk'",
+     "type": "'big' | 'glow' | 'bead' | 'slit' | 'led' | 'stalk'",
      "optional": true,
      "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks.",
      "from": "CreatureLookOptions"
@@ -14534,7 +15350,7 @@
      "from": "CreatureLookOptions"
     },
     "hat": {
-     "type": "'none' | 'top' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -14887,6 +15703,90 @@
      "optional": true,
      "doc": "Passes through characters.",
      "from": "BodyOptions"
+    },
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "true: the player at this device steers it. Or pass one of g.players. false: it has legs, and your code steers it with move(dir) and jump().",
+     "from": "HeroOptions"
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone.",
+     "from": "HeroOptions"
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed in metres per second. Default 5.5.",
+     "from": "HeroOptions"
+    },
+    "walk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Walking speed, used for a half-pushed stick. Default 2.",
+     "from": "HeroOptions"
+    },
+    "sprint": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed while the sprint action is held. Default 1.5 times speed.",
+     "from": "HeroOptions"
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jump height in metres. Default 1.5. 0 for no jumping.",
+     "from": "HeroOptions"
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jumps before it must land again. 2 is a double jump.",
+     "from": "HeroOptions"
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How quickly it turns to the way it walks. Default 14.",
+     "from": "HeroOptions"
+    },
+    "strafe": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
+     "from": "HeroOptions"
+    },
+    "plane": {
+     "type": "false | 'x' | 'z'",
+     "optional": true,
+     "doc": "Moves only along x or z, as in side-scrollers. Default 'x' with camera: 'side', where false gives it depth.",
+     "from": "HeroOptions"
+    },
+    "dashes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dashes before it must land again. Default 1.",
+     "from": "HeroOptions"
+    },
+    "radius": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its width for collisions, in metres.",
+     "from": "HeroOptions"
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest step it walks up. Default 0.4.",
+     "from": "HeroOptions"
     }
    }
   },
@@ -15143,6 +16043,41 @@
      "optional": true,
      "doc": "Leans out of (or, below 0, into) corners: radians at full cornering.",
      "from": "TuningOptions"
+    }
+   }
+  },
+  "RailOptions": {
+   "doc": "",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it settles at on the level. Default 9. Slopes make it faster and slower."
+    },
+    "hang": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A line to hang from with both hands, instead of a rail to stand on."
+    },
+    "closed": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Joins the last point to the first."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Default gold for rails, grey for lines."
+    },
+    "posts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Posts down to the ground. Default true."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -15467,6 +16402,61 @@
      "type": "number",
      "optional": true,
      "doc": "Height above the ground. Default 0.02."
+    }
+   }
+  },
+  "RopeOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Where it hangs from: [x, y, z]."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it hangs down. Default 5."
+    },
+    "swing": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Swings under whoever holds it. Default true."
+    },
+    "style": {
+     "type": "'rope' | 'vine' | 'chain'",
+     "optional": true,
+     "doc": "'rope', 'vine' or 'chain'."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "RunOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Under which name the best run is kept: one for each level. Default the scene and its level."
+    },
+    "ghost": {
+     "type": "boolean | Tint",
+     "optional": true,
+     "doc": "Shows the best run as a see-through runner. Default true; a colour tints it."
+    },
+    "clock": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows the clock at the top. Default true."
+    },
+    "start": {
+     "type": "'move' | 'now'",
+     "optional": true,
+     "doc": "Starts the clock with the first step ('move', the default) or at once ('now')."
     }
    }
   },
@@ -15913,6 +16903,90 @@
      "optional": true,
      "doc": "Passes through characters.",
      "from": "BodyOptions"
+    },
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "true: the player at this device steers it. Or pass one of g.players. false: it has legs, and your code steers it with move(dir) and jump().",
+     "from": "HeroOptions"
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone.",
+     "from": "HeroOptions"
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed in metres per second. Default 5.5.",
+     "from": "HeroOptions"
+    },
+    "walk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Walking speed, used for a half-pushed stick. Default 2.",
+     "from": "HeroOptions"
+    },
+    "sprint": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed while the sprint action is held. Default 1.5 times speed.",
+     "from": "HeroOptions"
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jump height in metres. Default 1.5. 0 for no jumping.",
+     "from": "HeroOptions"
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jumps before it must land again. 2 is a double jump.",
+     "from": "HeroOptions"
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How quickly it turns to the way it walks. Default 14.",
+     "from": "HeroOptions"
+    },
+    "strafe": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
+     "from": "HeroOptions"
+    },
+    "plane": {
+     "type": "false | 'x' | 'z'",
+     "optional": true,
+     "doc": "Moves only along x or z, as in side-scrollers. Default 'x' with camera: 'side', where false gives it depth.",
+     "from": "HeroOptions"
+    },
+    "dashes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dashes before it must land again. Default 1.",
+     "from": "HeroOptions"
+    },
+    "radius": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its width for collisions, in metres.",
+     "from": "HeroOptions"
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest step it walks up. Default 0.4.",
+     "from": "HeroOptions"
     }
    }
   },
@@ -16203,6 +17277,41 @@
      "type": "TrackStyle",
      "optional": true,
      "doc": "Surface. Default 'dirt'."
+    }
+   }
+  },
+  "SkillsOptions": {
+   "doc": "",
+   "props": {
+    "wall": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Slides down walls it leans on, and jumps off them."
+    },
+    "ledge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Hangs on edges, pulls itself up, moves along them."
+    },
+    "glide": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Press jump again in the air and hold it: sails down slowly. A number is the most seconds for each flight."
+    },
+    "pound": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Crouch in the air: crashes down. A number is the damage it does around it (true: 20)."
+    },
+    "slide": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Crouch while running: slides under low things and on into a long jump."
+    },
+    "stomp": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Landing on enemies hurts them and bounces it up. A number is the damage (true: 20)."
     }
    }
   },
@@ -17439,6 +18548,51 @@
     }
    }
   },
+  "UpdraftOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Foot of the rising air."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it rises. Default 8."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius. Default 1.6."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it lifts a glider. Default 6."
+    },
+    "on": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it blows, and seconds it rests. Default always."
+    },
+    "off": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "UseOptions": {
    "doc": "",
    "props": {
@@ -18321,7 +19475,7 @@
    "doc": ""
   },
   "Barrier": {
-   "is": "'none' | 'wall' | 'blocks' | 'tyres' | 'rail' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
+   "is": "'none' | 'rail' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
    "doc": ""
   },
   "BiomeName": {
@@ -18329,7 +19483,7 @@
    "doc": ""
   },
   "BitName": {
-   "is": "'metal' | 'glass' | 'coin' | 'rock' | 'splinter' | 'ice' | 'gem' | 'shell' | 'bone' | 'leaf' | 'petal' | 'feather' | 'paper'",
+   "is": "'metal' | 'glass' | 'coin' | 'shell' | 'leaf' | 'rock' | 'splinter' | 'ice' | 'gem' | 'bone' | 'petal' | 'feather' | 'paper'",
    "doc": ""
   },
   "BodyKind": {
@@ -18361,11 +19515,11 @@
    "doc": ""
   },
   "CameraMode": {
-   "is": "'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'fixed' | 'free'",
+   "is": "'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'",
    "doc": ""
   },
   "CellKind": {
-   "is": "'pillar' | 'hole' | 'wall' | 'arch' | 'void' | 'mass' | 'floor' | 'door' | 'window' | 'pool' | 'stairs'",
+   "is": "'wall' | 'pillar' | 'hole' | 'arch' | 'void' | 'mass' | 'floor' | 'door' | 'window' | 'pool' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "CourseStyle": {
@@ -18377,11 +19531,11 @@
    "doc": ""
   },
   "Crosshair": {
-   "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
+   "is": "'none' | 'dot' | 'circle' | 'cross' | 'brackets'",
    "doc": ""
   },
   "DecalName": {
-   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'circle' | 'glow' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole' | 'target' | 'halo'",
+   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'paw' | 'claw' | 'glow' | 'halo' | 'circle' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole' | 'target'",
    "doc": ""
   },
   "Device": {
@@ -18391,6 +19545,10 @@
   "Difficulty": {
    "is": "'normal' | 'easy' | 'hard'",
    "doc": ""
+  },
+  "Doing": {
+   "is": "'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'stand' | 'run' | 'crouch' | 'jump' | 'fall' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
+   "doc": "What a hero is doing now."
   },
   "DoorLook": {
    "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'planks' | 'panel' | 'office' | 'bars' | 'steel' | 'scifi_white' | 'shutter'",
@@ -18421,7 +19579,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'puff' | 'splash' | 'crack' | 'shell' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'block' | 'muzzle' | 'feathers' | 'drip' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'pulse' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'snow' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'pulse' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'snow' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -18441,7 +19599,7 @@
    "doc": ""
   },
   "HoleTop": {
-   "is": "'cut' | 'flat' | 'arch' | 'point'",
+   "is": "'flat' | 'cut' | 'arch' | 'point'",
    "doc": ""
   },
   "HudAnchor": {
@@ -18477,7 +19635,7 @@
    "doc": ""
   },
   "MenuKey": {
-   "is": "'back' | 'up' | 'down' | 'left' | 'right' | 'ok' | 'start' | 'prev' | 'next' | 'alt'",
+   "is": "'back' | 'left' | 'right' | 'up' | 'down' | 'ok' | 'start' | 'prev' | 'next' | 'alt'",
    "doc": "'ok' chooses, 'back' closes, 'start' is the pause button, 'prev' and 'next' are the shoulder buttons (for tabs), 'alt' is a second choice."
   },
   "Mote": {
@@ -18497,7 +19655,7 @@
    "doc": ""
   },
   "PadButton": {
-   "is": "'back' | 'up' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select'",
+   "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select'",
    "doc": ""
   },
   "PickupShape": {
@@ -18516,6 +19674,10 @@
    "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void>",
    "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks."
   },
+  "Skill": {
+   "is": "'wall' | 'ledge' | 'glide' | 'pound' | 'slide' | 'stomp'",
+   "doc": ""
+  },
   "SkyTime": {
    "is": "'dusk' | 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'night' | 'midnight'",
    "doc": ""
@@ -18525,12 +19687,16 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'ball' | 'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'puff' | 'wisp' | 'splash' | 'drop' | 'glow' | 'dot' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole'",
+   "is": "'ball' | 'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "StatusName": {
    "is": "'burn' | 'poison' | 'slow' | 'freeze' | 'stun'",
    "doc": ""
+  },
+  "Steered": {
+   "is": "{ control: boolean | Player }",
+   "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
    "is": "'rock' | 'ice' | 'leaves' | 'snow' | 'water' | 'grass' | 'sand' | 'path' | 'mud' | 'dirt' | 'gravel'",
@@ -18573,7 +19739,7 @@
    "doc": "Recorded voices, by first name."
   },
   "WaterKind": {
-   "is": "'ice' | 'slime' | 'river' | 'lava' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
+   "is": "'slime' | 'ice' | 'river' | 'lava' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
    "doc": ""
   },
   "Wave": {
@@ -18614,6 +19780,10 @@
    "sig": "KINDS: Record<CreatureKind, Kind>",
    "doc": ""
   },
+  "POSES": {
+   "sig": "POSES: Record<string, string>",
+   "doc": "What it looks like while it does something special."
+  },
   "SHAPE_COLOR": {
    "sig": "SHAPE_COLOR: Record<string, string>",
    "doc": ""
@@ -18649,6 +19819,10 @@
   "clamp": {
    "sig": "clamp: (v: number, lo?: number, hi?: number) => number",
    "doc": ""
+  },
+  "clockText": {
+   "sig": "clockText: (s: number) => string",
+   "doc": "83.4 → 1:23.40"
   },
   "damp": {
    "sig": "damp: (a: number, b: number, rate: number, dt: number) => number",

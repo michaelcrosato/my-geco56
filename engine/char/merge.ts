@@ -1,4 +1,4 @@
-import { AddEquation, BufferAttribute, BufferGeometry, Color, type ColorRepresentation, CustomBlending, GreaterDepth, Material, Matrix4, MeshBasicMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, ZeroFactor, Object3D, SkinnedMesh, Vector3 } from 'three'
+import { AddEquation, BufferAttribute, BufferGeometry, Color, type ColorRepresentation, CustomBlending, GreaterDepth, Material, Matrix4, Mesh, MeshBasicMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, ZeroFactor, Object3D, SkinnedMesh, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 const cache = new Map<string, BufferGeometry>(), _v = new Vector3()
 /** Joins the skinned meshes of a character that share a material into one, so it costs one draw call instead of nine. key names the model and the parts shown. */
@@ -67,11 +67,18 @@ export function shadowBody(box: Object3D, key: string): SkinnedMesh | null {
   return m
 }
 
+/** Paints where something solid stands before a body, and nowhere else. */
+export function hiddenMaterial(color: ColorRepresentation) { const mat = new MeshBasicMaterial({ color: new Color(color).lerp(new Color('#ffffff'), 0.25), opacity: 0.5, depthFunc: GreaterDepth, depthWrite: false, fog: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }); mat.name = 'hidden'; return mat }
+/** The same for models without a skeleton: gives every mesh in it a twin that shows only behind walls. Returns the twins. */
+export function hiddenTwins(root: Object3D, color: ColorRepresentation): Mesh[] {
+  const mat = hiddenMaterial(color), out: Mesh[] = [], all: Mesh[] = []; root.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh && !(m.material as Material).transparent) all.push(m) })
+  for (const m of all) { m.renderOrder = 2; const t = new Mesh(m.geometry, mat); t.name = 'hidden'; t.renderOrder = 1; t.userData.noCollide = t.userData.noRoof = true; m.add(t); out.push(t) } return out
+}
 /**
  * The same plain body once more, drawn only where something solid stands before it: from above, walls and doorways would swallow the
  * hero. It is drawn after the world and before the body itself (render orders 1 and 2), so that the body never shines through itself.
  */
 export function hiddenBody(shade: SkinnedMesh, color: ColorRepresentation): SkinnedMesh {
-  const mat = new MeshBasicMaterial({ color: new Color(color).lerp(new Color('#ffffff'), 0.25), opacity: 0.5, depthFunc: GreaterDepth, depthWrite: false, fog: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }); mat.name = 'hidden'
+  const mat = hiddenMaterial(color)
   const m = new SkinnedMesh(shade.geometry, mat); m.name = 'hidden'; m.bind(shade.skeleton, new Matrix4()); m.frustumCulled = false; m.renderOrder = 1; m.userData.noRoof = m.userData.noCollide = true; return m
 }
