@@ -77,7 +77,7 @@ export class Room {
   private async reached() { const t0 = performance.now(); while (!this.meeting?.ready) { if (this.status === 'closed') return; if (performance.now() - t0 > 12000) return this.close('No way to the other players. Check that this device is online; some school and office networks block games.'); await nap(40) } }
   private shout(m: any, to = '', board?: Board) { this.meeting?.send(to, mark(0, toBytes(JSON.stringify(m))), board) }
   /** Knocks at every board that is up, again every one and a half seconds. */
-  private knock(now: number) { for (const b of this.meeting?.boards ?? []) if (b.ready && now - (this.knocked.get(b) ?? -1e9) > 1500) { this.knocked.set(b, now); this.shout({ k: 'join', pub: this.me.pub, host: this.lostAt ? this.host : '' }, '', b) } }
+  private knock(now: number) { for (const b of this.meeting?.boards ?? []) if (b.ready && now - (this.knocked.get(b) ?? -1e9) > 1500) { this.knocked.set(b, now); this.shout({ k: 'join', pub: this.me.pub, lost: this.lostAt > 0 }, '', b) } }
   private note(from: string, b: Uint8Array | null, board: Board) {
     this.lines.get(from)?.via(board); if (!b) return
     if (b[0] === 0) {
@@ -87,11 +87,12 @@ export class Room {
       else if (m.k === 'who') { if (this.leads && performance.now() - this.born > 300) this.shout({ k: 'here' }, from) }
       else if (m.k === 'here') { if (this.leads && this.members.length === 1 && performance.now() - this.born < 6000) { this.meeting?.close(); this.meeting = undefined; this.create() } } // the code is taken
       else if (m.k === 'join' && this.leads) {
-        let l = this.lines.get(from); if (!l || l.pub !== m.pub) l = this.connect(from, m.pub); l.via(board); this.shout({ k: 'hi', pub: this.me.pub }, from)
+        let l = this.lines.get(from); if (!l || l.pub !== m.pub) l = this.connect(from, m.pub); else if (m.lost && l.direct?.up && performance.now() - l.direct.since > 3000) l.drop() // they do not hear us any more
+        l.via(board); this.shout({ k: 'hi', pub: this.me.pub, tag: l.tag }, from)
         if (l.kind !== 'tabs' && (!l.direct || !l.direct.up && performance.now() - l.direct.since > 7000)) l.call()
-      } else if (m.k === 'hi' && !this.leads && this.seeking) {
-        let l = this.lines.get(from); if (!l || l.pub !== m.pub) l = this.connect(from, m.pub); l.via(board); l.heard = performance.now()
-        if (this.greeted !== from + m.pub) { this.greeted = from + m.pub; this.host = from; this.seeking = 0; this.hello() }
+      } else if (m.k === 'hi' && !this.leads && (this.seeking || from === this.host)) {
+        let l = this.lines.get(from); const anew = !l || l.pub !== m.pub || this.greeted !== '' && l.tag !== m.tag; if (anew) l = this.connect(from, m.pub); l!.tag = m.tag; l!.via(board)
+        if (this.seeking || anew) { this.greeted = from; this.host = from; this.seeking = 0; l!.heard = performance.now(); this.hello() }
       }
       return
     }
@@ -162,6 +163,8 @@ export class Room {
       if (l.kind !== 'direct' && l.kind !== 'tabs' && now - l.born > (this.o.where.includes('public') ? 1000 : 200) && now - l.hailed > 1500) { l.hailed = now; for (const b of this.meeting?.boards ?? []) if (b.carries && b.ready) this.shout({ k: 'hail', t: Math.round(now) }, l.peer, b) }
     }
     if (this.seeking) this.knock(now)
+    // Lines to people who have gone. If they come back they knock, and get a new one.
+    for (const [id, l] of this.lines) if (now - l.heard > 25000 && !l.busy && id !== this.host && (this.leads || this.status === 'open') && (this.member(id)?.away ?? true)) { l.close(); this.lines.delete(id) }
     if (this.leads) { for (const m of this.here) { const l = this.lines.get(m.id); if (m !== this.me && m.id !== this.me.id && (!l || now - l.heard > (l.busy ? BUSY : CALM))) { m.away = true; this.on.left(m); this.share() } } return }
     if (this.status === 'open' || this.status === 'lost') this.watch(now)
   }
@@ -174,7 +177,7 @@ export class Room {
       if (this.meeting && h!.kind === 'direct' && now - this.calm > 9000 && this.o.where.includes('public')) { this.meeting.close(); this.meeting = undefined; this.knocked.clear() }
       return
     }
-    if (!this.lostAt) { this.lostAt = now; this.status = 'lost'; this.open(); if (this.me.id < this.host) h?.call(); this.on.change() }
+    if (!this.lostAt) { this.lostAt = now; this.status = 'lost'; h?.drop(); this.open(); this.on.change() }
     this.knock(now); const waited = now - this.lostAt
     const next = this.members.find((m) => m.id !== this.host && !m.away && !m.pad && !this.skipped.has(m.id)); if (!next || this.me.pad) { if (waited > 40000) this.close('The connection to the room is lost.'); return }
     if (next.id === this.me.id) {

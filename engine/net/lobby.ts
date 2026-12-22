@@ -163,7 +163,8 @@ export class Lobby {
     const start = this.button(this.word('start'), 'play', () => { if (enough()) net.start() }, 'lead'), ready = this.button(this.word('ready'), 'check', () => net.ready(!net.people.find((x) => x.me)?.ready), 'lead'), leave = this.button(this.word('leaveroom'), 'exit', () => { net.leave(); this.open() }, 'sub')
     const count = () => net.people.filter((x) => !x.away).reduce((n, x) => n + x.seats, 0), enough = () => o.bots || count() >= (o.min ?? 1)
     side.append(list, ...rows, hosts); foot.append(hint, leave, start, ready); box.append(invite, side); this.panel!.body.after(foot); let host = net.host
-    this.draw = () => {
+    const code = net.code; this.draw = () => {
+      if (net.code !== code) { this.view = ''; this.show('room'); return } // it was taken, and there is a new one
       const all = net.people, lead = all.find((x) => x.host), me = all.find((x) => x.me); list.textContent = ''; let n = 0
       // Whoever came later gives way when two want the same.
       for (const [k, c] of Object.entries(menu.picks ?? {}) as [string, any][]) if (me && !c.same) { const before = all.slice(0, all.indexOf(me)).map((x) => x.data[0]?.[k]), mine = me.data[0]?.[k]; if (!mine || before.includes(mine)) { const taken = all.filter((x) => x !== me).map((x) => x.data[0]?.[k]), free = c.items.find((x: any) => !x.locked && !taken.includes(x.id)); if (free) { net.bring({ [k]: free.id }); return } } }

@@ -61,6 +61,7 @@ export class Line {
   /** Notice boards both sides reach that may carry the game. */ readonly boards: Board[] = []
   /** They said they will be busy for a while, building a scene. */ busy = false
   readonly born = performance.now(); /** @internal */ hailed = 0
+  /** Names this line on both sides, so that neither goes on with an old one when the other has begun anew. */ tag = Math.floor(dice() * 1e9)
   /** Bytes sent so far. */ sent = 0
   /** Called with what arrives, and when the way through changes. */
   onData: (data: Uint8Array, sure: boolean) => void = () => {}
@@ -133,6 +134,8 @@ export class Line {
   via(b: Board) { if (b.carries && !this.boards.includes(b)) { this.boards.push(b); this.moved() } }
 
   // ---- setting up the direct connection ----
+  /** The direct connection has gone quiet. Browsers take half a minute to notice; meanwhile go another way. */
+  drop() { this.direct?.end() }
   /** Tries to connect directly. */
   call() { if (typeof RTCPeerConnection !== 'function' || this.direct?.up) return; this.failed = 0; this.direct?.end(); this.direct = new Direct(this, ++this.calls); this.direct.call().catch(() => this.direct?.end()) }
   say(m: any) { this.w.signal(this, seal(this.key, toBytes(JSON.stringify(m)))) }

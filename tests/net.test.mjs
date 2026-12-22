@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser } from '../tools/browser.mjs'
+import { startRelay } from '../tools/relay.mjs'
 
 const dirs = []; after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
 /** Engine code that needs no browser. */
@@ -109,6 +110,12 @@ test('a lost connection comes back where it was', async () => {
   const s = await room(2, ARENA, { config: 'bots: true' }); await s.all(move); const cut = (on) => s.pages[1].p.evaluate((on) => { const P = BroadcastChannel.prototype; if (on) { window.keep = P.postMessage; P.postMessage = () => {}; window.deaf = 1; const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data'); window.data = d; Object.defineProperty(MessageEvent.prototype, 'data', { ...d, get() { return window.deaf ? new Uint8Array(3) : d.get.call(this) } }) } else { P.postMessage = window.keep; window.deaf = 0 } }, on)
   await cut(true); await new Promise((r) => setTimeout(r, 3200)); assert.equal(await s.pages[1].eval((g) => g.net.status), 'lost'); const at = await s.pages[1].eval((g) => g.net.session.step); await cut(false)
   await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 100 && g.net.session.log.last - g.net.session.step < 20, at); await new Promise((r) => setTimeout(r, 1300)); await s.same(); assert.equal(await s.pages[1].eval((g) => g.net.session.mended), 0); await s.close()
+})
+test('through a relay of your own: a direct line forms, and when it dies without a word the relay carries on until there is a new one', async () => {
+  const relay = await startRelay({ port: 0 }), s = await room(2, ARENA, { config: 'bots: true', sim: undefined, tool: { where: [relay.url], ice: [] } }); await s.all(move)
+  await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000); await s.all((g) => { const d = [...g.net.room.lines.values()][0].direct; window.born = d.since; d.send = () => {}; d.fast.onmessage = d.sure.onmessage = null })
+  await s.until((g) => [...g.net.room.lines.values()][0].direct?.since !== window.born, null, 9000); const at = await s.pages[1].eval((g) => g.net.session.step); await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 90, at, 12000); await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000)
+  await new Promise((r) => setTimeout(r, 1300)); await s.same(); assert.deepEqual(await s.pages[0].eval((g) => g.players.map((p) => p.name)), ['Ann', 'Bob', 'CPU 1', 'CPU 2']); await s.close(); await relay.close()
 })
 test('a hidden tab goes on playing, driven by what the others send', async () => {
   const s = await room(3, ARENA, { config: 'bots: true' }); await s.all(move)
