@@ -1,13 +1,25 @@
-// Everything that must hold before the engine is committed: npm test
+// Everything that must hold before the engine is committed: npm test. Words choose groups (npm test -- sky fx), --log shows all that
+// the tests say, and --shard 2/10 does the second of ten equal shares of the work, for machines that divide it between them.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-const ROOT = path.resolve(import.meta.dirname, '..'), t0 = Date.now(), given = process.argv.slice(2), si = given.indexOf('--shard'), [part, parts] = si >= 0 ? given.splice(si, 2)[1].split('/').map(Number) : [1, 1], only = given // --shard 2/8: every eighth group, for machines that share the work
-const run = (name, cmd, args) => new Promise((res) => { const t = Date.now(), p = spawn(cmd, args, { cwd: ROOT, env: { ...process.env, FORCE_COLOR: '0' } }); let out = ''; p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { out += d }); p.on('close', (code) => { const ok = code === 0; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)`); if (!ok) console.log(out.split('\n').filter((l) => !/^ℹ|^✔/.test(l)).slice(0, 60).map((l) => '     ' + l).join('\n')); res(ok) }) })
+import { browser, closeBrowser } from './browser.mjs'
+const ROOT = path.resolve(import.meta.dirname, '..'), t0 = Date.now(), given = process.argv.slice(2), take = (name, n) => { const i = given.indexOf(name); return i < 0 ? [] : given.splice(i, n) }
+const [part, parts] = (take('--shard', 2)[1] ?? '1/1').split('/').map(Number), log = take('--log', 1).length > 0, only = given
+/** Seconds each group takes on four cores without a graphics card; anything else counts as five. */
+const COST = { sky: 150, net: 130, draw: 110, level: 55, ui: 50, world: 50, fx: 45, vehicle: 45, input: 40, creature: 30, audio: 30, ai: 25, docs: 20, voice: 20, character: 10 }
+/** Groups that play in real time. With few cores to go round they run by themselves, after the others. */
+const QUIET = /^(net|audio|input)$/
+
+const gpu = await browser().then((b) => b.gpu, (e) => { console.error(e.message); process.exit(1) }); await closeBrowser() // found once, before several groups look for it at the same time
+const cores = os.availableParallelism(), lanes = gpu === 'software' ? Math.max(1, Math.min(6, Math.floor(cores / 4))) : Math.max(2, Math.min(6, Math.floor(cores / 4)))
+if (gpu === 'software') console.log('No graphics card here: the processor draws for the tests that look at pictures, and nothing is drawn for the others.')
+const run = ({ name, args }) => new Promise((res) => { const t = Date.now(), p = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, FORCE_COLOR: '0' } }); let out = ''; p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { out += d }); p.on('close', (code) => { const ok = code === 0; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)`); if (log || !ok) console.log(out.split('\n').filter((l) => l && !(log ? /^ℹ/ : /^ℹ|^✔/).test(l)).slice(0, log ? undefined : 60).map((l) => '     ' + l).join('\n')); res(ok) }) })
 const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.mjs') && (!only.length || only.some((o) => f.includes(o)))).sort()
-const every = [...(only.length ? [] : [['generated files', process.execPath, ['tools/gen-schemas.mjs', '--check']], ['types', process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.json']]]), ...files.map((f) => [`tests/${f}`, process.execPath, ['--test', `tests/${f}`]])]
-const jobs = every.filter((_, i) => i % parts === part - 1)
-const results = [], lanes = Math.max(2, Math.min(6, Math.floor(os.cpus().length / 4))); let next = 0
-await Promise.all(Array.from({ length: lanes }, async () => { while (next < jobs.length) { const j = jobs[next++]; results.push(await run(...j)) } }))
+const every = [...(only.length ? [] : [{ name: 'generated files', args: ['tools/gen-schemas.mjs', '--check'] }, { name: 'types', args: ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.json'] }]), ...files.map((f) => ({ name: `tests/${f}`, group: f.slice(0, -9), args: ['--test', `tests/${f}`] }))]
+// The dearest first, each to the part with the least to do.
+const load = Array(parts).fill(0), jobs = every.map((j) => ({ ...j, cost: COST[j.group] ?? 5 })).sort((a, b) => b.cost - a.cost).filter((j) => { const p = load.indexOf(Math.min(...load)); load[p] += j.cost; return p === part - 1 })
+const results = [], work = async (list, n) => { let next = 0; await Promise.all(Array.from({ length: n }, async () => { while (next < list.length) results.push(await run(list[next++])) })) }, alone = (j) => cores < 12 && QUIET.test(j.group)
+await work(jobs.filter((j) => !alone(j)), lanes); await work(jobs.filter(alone), 1)
 const bad = results.filter((r) => !r).length; console.log(`${results.length - bad} of ${results.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)} s`); process.exit(bad ? 1 : 0)

@@ -3,11 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { play } from './harness.mjs'
 
-/** Collects what the browser itself complains about: shaders that do not compile, illegal draws. */
-const listen = (s) => { const bad = []; s.page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) bad.push(m.text().slice(0, 300)) }); return bad }
-
 for (const look of ['natural', 'toon']) test(`every effect plays without a complaint in the ${look} look, and leaves nothing behind`, async () => {
-  const s = await play(`g.plane({ size: 60 }); g.capsule({ pos: [0, 0.9, 0], h: 1.8, tag: 'dummy', body: 'none' }); g.camera.look([0, 4, -12], [0, 1, 0])`, { config: `look: '${look}'` }), bad = listen(s)
+  const s = await play(`g.plane({ size: 60 }); g.capsule({ pos: [0, 0.9, 0], h: 1.8, tag: 'dummy', body: 'none' }); g.camera.look([0, 4, -12], [0, 1, 0])`, { sees: true, config: `look: '${look}'` })
   const out = await s.eval(async (g) => {
     const quiet = [], sys = g.fx.system; await __geco.run(0.2)
     for (const n of g.fx.names()) {
@@ -19,7 +16,7 @@ for (const look of ['natural', 'toon']) test(`every effect plays without a compl
     return { quiet, names: g.fx.names().length, live: sys.live.length, particles: sys.particles.n, bits: sys.bits.count, ribbons: sys.ribbons.trails.length + sys.ribbons.beams.length, lamps: g.render.lamps.length }
   })
   assert.deepEqual(out.quiet, []); assert.ok(out.names >= 60); assert.deepEqual({ ...out, quiet: 0, names: 0 }, { quiet: 0, names: 0, live: 0, particles: 0, bits: 0, ribbons: 0, lamps: 0 })
-  assert.deepEqual(await s.errors(true), []); assert.deepEqual(bad, []); await s.close()
+  assert.deepEqual(await s.errors(true), []); assert.deepEqual(s.complaints, []); await s.close()
 })
 test('effects never touch the rules: the same game with and without them ends the same', async () => {
   const code = (fx) => `g.plane({ size: 40 }); for (let i = 0; i < 10; i++) g.box({ pos: [g.range(-1, 1), 2 + i * 1.1, g.range(-1, 1)], size: 0.8, body: 'dynamic', tag: 'crate' })
@@ -55,7 +52,7 @@ test('a swing follows the blade that is held, and ends when it stops', async () 
 test('slow motion and frozen instants change the pace and give it back', async () => {
   const s = await play(`g.state.on = true`, { live: true }), look = () => s.eval((g) => [g.time, g.speed]), rest = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f) => { for (let i = 0; i < 100; i++) { const v = await look(); if (f(v)) return v; await rest(50) } return look() }
   await until(([t]) => t > 0.3); await s.eval((g) => g.slowmo(0.2, 0.6)); assert.ok((await until(([, v]) => v < 0.5))[1] < 0.5); assert.equal((await until(([, v]) => v === 1))[1], 1)
-  await s.eval((g) => { g.speed = 2; g.hitstop(0.3) }); assert.equal((await look())[1], 0); assert.equal((await until(([, v]) => v > 0))[1], 2); const a = (await look())[0]; await rest(300); assert.ok((await look())[0] > a); assert.deepEqual(await s.errors(), []); await s.close()
+  assert.equal(await s.eval((g) => { g.speed = 2; g.hitstop(0.3); return g.speed }), 0); assert.equal((await until(([, v]) => v > 0))[1], 2); const a = (await look())[0]; assert.ok((await until(([t]) => t > a))[0] > a); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('your own effects, and mistakes that say how to fix them', async () => {
   const s = await play(`g.plane({ size: 40 }); const t = (f: () => void) => { try { f(); return 'nothing' } catch (e: any) { return e.message } }
@@ -71,10 +68,10 @@ test('the guide names every effect and marks the lasting ones', async () => {
   assert.deepEqual(table.sort(), Object.entries(all).map(([n, lasts]) => n + (lasts ? '∞' : '')).sort(), 'Correct the table in docs/fx.md.')
 })
 test('five thousand particles stay within a handful of draw calls', async () => {
-  const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 8, -22], [0, 1, 6])`, { tool: { quality: 'high' } }), bad = listen(s)
+  const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 8, -22], [0, 1, 6])`, { sees: true, tool: { quality: 'high' } })
   const r = await s.eval(async (g) => {
     const names = ['fire', 'smoke', 'aura', 'snow', 'fountain', 'portal'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 200; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2 }); if (k % 3 === 2) await __geco.run(0.4) }
     g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const gl = g.render.gl, late = g.render.pipeline.late, draw = gl.render; let calls = 0; gl.render = function (sc, cam) { const n = gl.info.render.calls; draw.call(gl, sc, cam); if (sc === late) calls = gl.info.render.calls - n }; __geco.draw(); gl.render = draw; return { live: P.n, calls }
   })
-  assert.ok(r.live >= 4500 && r.calls >= 2 && r.calls <= 6, JSON.stringify(r)); assert.deepEqual(bad, []); await s.close()
+  assert.ok(r.live >= 4500 && r.calls >= 2 && r.calls <= 6, JSON.stringify(r)); assert.deepEqual(s.complaints, []); await s.close()
 })

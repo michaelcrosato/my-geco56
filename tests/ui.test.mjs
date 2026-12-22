@@ -13,6 +13,8 @@ const lit = (s) => s.eval((g) => g.ui.nav.top?.at?.textContent.trim())
 const where = (s) => s.eval((g) => ({ scene: g.sceneName, demo: g.demo, paused: g.paused, over: g.over }))
 const key = async (s, ...keys) => { for (const k of keys) { await s.page.keyboard.press(k); await s.run(1 / 30) } }
 const wait = async (s, n = 3) => { for (let i = 0; i < n; i++) await s.run(0.4) }
+/** Gives the window another size and waits until the game has noticed. */
+const resize = async (s, width, height) => { await s.page.setViewportSize({ width, height }); await s.page.waitForFunction(([w, h]) => window.__geco.g.render.width === w && window.__geco.g.render.height === h, [width, height]) }
 
 test('keyboard: title, levels, play, pause, settings and back', async () => {
   const s = await title(); await s.run(1)
@@ -96,7 +98,7 @@ test('titles of any length fit every screen in every theme, clear of the menu', 
   const names = ['Go', 'Emberfall', 'Sumo Skies', 'The Legend of the Seven Sleeping Mountains', 'Donaudampfschifffahrtsgesellschaft', 'Łódź Über Ænigma: a very long second line that goes on for a while', 'Hollowmere: The Last Lamplighter of the Drowned Valley']
   const s = await title({ config: `theme: 'clean', assets: ['font:*']` })
   for (const [w, h] of SIZES) {
-    await s.page.setViewportSize({ width: w, height: h }); await s.page.waitForTimeout(30)
+    await resize(s, w, h); await s.page.waitForTimeout(30)
     const bad = await s.eval((g, [list, themes, W, H]) => { const out = []; themes.forEach((t, i) => { for (const n of [list[i % 3], list[3 + (i + W) % 4]]) { g.config.title = n; g.config.tagline = 'Relight the three beacons'; g.ui.theme(t); __geco.draw(1); const m = document.querySelector('.ui-btn.main').getBoundingClientRect(); for (const e of document.querySelectorAll('.ui-logo>*')) { const a = e.getBoundingClientRect(); if (a.left < -2 || a.right > W + 2 || a.top < -4 || a.bottom > m.top + 6 || a.width < 40 || m.bottom > H) out.push(`${t} ${W}x${H} "${n.slice(0, 20)}" ${e.className}: ${[a.left, a.top, a.right, a.bottom].map(Math.round)} menu ${Math.round(m.top)}-${Math.round(m.bottom)}`) } } }); return out }, [names, Object.keys(LOOKS), w, h])
     assert.deepEqual(bad, [])
   }
@@ -110,7 +112,7 @@ test('nothing on the display overlaps, with touch controls and a pause button, o
     g.hud.count('coins', { value: () => 1234, icon: 'coin' }); g.hud.minimap({ icons: {} }); g.hud.timer('time'); g.hud.boss(hero, 'The Guardian of the Gate'); g.hud.text('left', { value: 'Left side', at: 'left' }); g.hud.text('right', { value: 'Right side', at: 'right' })
     g.hud.count('ammo', { value: () => 24, max: 90, icon: 'bullets', at: 'bottom-right' }); g.hud.count('keys', { value: () => 2, icon: 'key', at: 'bottom-left' }); g.hud.slots('bag', { items: () => [{ icon: 'sword' }, { icon: 'bow' }, { icon: 'bomb' }, null] }); g.hud.prompt('Open the chest', 'attack')`, { config: CONFIG, device: 'phone' })
   for (const [w, h] of SIZES) {
-    await s.page.setViewportSize({ width: w, height: h }); await s.page.waitForTimeout(60); await s.run(0.3); await s.page.waitForTimeout(60); await s.run(0.3)
+    await resize(s, w, h); await s.run(0.3); await s.page.waitForTimeout(60); await s.run(0.3)
     const bad = await s.eval((g, [W, H]) => { const box = (e, n) => { const r = e.getBoundingClientRect(); return { n, l: r.left, t: r.top, r: r.right, b: r.bottom } }, list = [...document.querySelectorAll('.ui-at')].filter((e) => e.childElementCount).map((e) => box(e, e.className)), all = [...list, box(document.querySelector('.ui-pause'), 'pause'), ...g.inputs.touchRects().map((t, i) => ({ n: 'touch' + i, l: t.x, t: t.y, r: t.x + t.w, b: t.y + t.h }))], out = []; for (const a of list) { if (a.l < -1 || a.t < -1 || a.r > W + 1 || a.b > H + 1) out.push(`${a.n} leaves ${W}x${H}`); for (const b of all) if (a !== b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1) out.push(`${W}x${H}: ${a.n} on ${b.n}`) } return out }, [w, h])
     assert.deepEqual(bad, [])
   }

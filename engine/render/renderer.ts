@@ -91,7 +91,7 @@ export class Render {
   }
   resize() {
     const r = this.g.root.getBoundingClientRect(), w = this.width = Math.max(1, Math.round(r.width || innerWidth)), h = this.height = Math.max(1, Math.round(r.height || innerHeight)), q = this.pipeline.quality
-    let pr = Math.min(devicePixelRatio || 1, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt(q.maxPixels / (w * h)))
+    let pr = Math.min(devicePixelRatio || 1, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
     this.gl.setPixelRatio(pr); this.gl.setSize(w, h, false); this.canvas.style.width = '100%'; this.canvas.style.height = '100%'
     this.g.emit('resize', w, h)
   }

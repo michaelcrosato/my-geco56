@@ -101,10 +101,10 @@ export class Keyboard {
   private place(e: MouseEvent, ours: boolean) { const r = this.d.box; this.mx = e.clientX - r.left; this.my = e.clientY - r.top; this.inside = ours }
   private moved(e: MouseEvent) {
     const d = this.d; if (d.touch.recent() || this.asking) return
-    const x = e.movementX || 0, y = e.movementY || 0, first = !this.started; if (!x && !y) return
+    const x = e.movementX || 0, y = e.movementY || 0, first = !this.started; if (!x && !y && !first) return
     this.started = true
     if (!this.locked) this.place(e, e.target === d.canvas)
-    // The very first movement is only the mouse arriving, and now and then browsers report one huge jump.
+    // The very first movement is only the mouse arriving (in Chrome 159 and later it has no length), and now and then browsers report one huge jump.
     if (!this.locked && !(this.free && d.wantsMouse())) d.view.mouseMove(); else if (!first && Math.abs(x) + Math.abs(y) < 900) { this.dx += x; this.dy += y }
     this.movedAt = performance.now(); this.shift += Math.abs(x) + Math.abs(y); if (this.shift > 24) { this.shift = 0; d.heard(d.mousePlayer, 'keyboard') }
   }

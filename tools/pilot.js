@@ -2,13 +2,14 @@
 (() => {
   const G = () => window.__geco.g, run = (s, draw = true) => window.__geco.run(s, draw), sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const words = (v) => { try { return typeof v === 'string' ? v : v?.isVector3 ? `(${v.toArray().map((x) => +x.toFixed(2)).join(', ')})` : JSON.stringify(v, (k, x) => x?.isVector3 ? x.toArray().map((n) => +n.toFixed(2)) : typeof x === 'number' ? +x.toFixed(3) : x && typeof x === 'object' && x.constructor?.name !== 'Object' && !Array.isArray(x) && k ? `<${x.label ?? x.constructor?.name}>` : x) } catch { return String(v) } }
+  window.__gecoStart = async (scene, params) => { const g = G(); g.paused = false; for (const p of g.players) if (!p.bot) p.input.free(); await g._enter(scene, params) }
   class Pilot {
     lines = []; who = 0; held = new Set()
     get g() { return G() }
     get p() { return G().players[this.who] }
     get hero() { return this.p?.entity }
     /** Enters a scene at once, as if chosen from the menu. */
-    async start(scene = 'play', params = {}) { const g = G(); g.paused = false; for (const p of g.players) if (!p.bot) p.input.free(); await g._enter(scene, params); this.held.clear(); await run(1 / 60) }
+    async start(scene = 'play', params = {}) { await window.__gecoStart(scene, params); this.held.clear(); await run(1 / 60) }
     /** Lets some seconds of game time pass. */
     async wait(seconds = 1) { await run(seconds) }
     /** Lets time pass until fn() is true; fails after timeout seconds of game time. */
@@ -60,9 +61,9 @@
     const h = g.player?.entity; if (h) { if (h.pos.y < -30) out.push(`The player's character has fallen out of the world (y = ${h.pos.y.toFixed(0)}).|Put ground under the start, or catch falls with a zone or g.respawn().`); if (h.alive && g.sceneName === 'play' && h.visible) { const s = g.render.toScreen(h.center ?? h.pos); if (!s.inside && g.camera.mode !== 'first') out.push(`The player's character is not on the screen.|Let the camera follow it: g.camera.follow(hero, 'third').`) } }
     const i = g.render.gl.info; return { out: [...new Set(out)].slice(0, 12), calls: i.render.calls, tris: i.render.triangles, textures: i.memory.textures, programs: i.programs.length, entities: g.entities.length, sounds: g.audio?.log?.length ?? null, music: g.audio?.playing ?? null, time: g.time, scene: g.sceneName, over: g.over, hero: h ? h.pos.toArray().map((v) => +v.toFixed(1)) : null }
   }
-  /** Mashes buttons like an impatient player, repeatably. */
+  /** Mashes buttons like an impatient player, repeatably. Returns the milliseconds one step of the game took, drawing not counted. */
   window.__gecoMonkey = (seconds) => {
-    const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = 12345; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, all = []
-    return (async () => { for (let t = 0; t < seconds; t += 0.4) { if (g.paused) g.paused = false; const a = rnd() * 6.28, fwd = rnd() < 0.65; p.input.set({ move: fwd ? [Math.sin(a) * 0.4, 1] : [Math.sin(a), Math.cos(a)], hold: acts.filter((n) => rnd() < (/gas|sprint/.test(n) ? 0.8 : 0.12)), press: acts.length ? [acts[Math.floor(rnd() * acts.length)]] : [] }); if (g.inputs.usesPointer) await window.__gecoPointer('tap', 0.15 + rnd() * 0.7, 0.15 + rnd() * 0.7); await run(0.4, false) } p.input.free(); await run(1 / 60); return all })()
+    const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = 12345; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; let ms = 0, steps = 0
+    return (async () => { for (let t = 0; t < seconds; t += 0.4) { if (g.paused) g.paused = false; const a = rnd() * 6.28, fwd = rnd() < 0.65; p.input.set({ move: fwd ? [Math.sin(a) * 0.4, 1] : [Math.sin(a), Math.cos(a)], hold: acts.filter((n) => rnd() < (/gas|sprint/.test(n) ? 0.8 : 0.12)), press: acts.length ? [acts[Math.floor(rnd() * acts.length)]] : [] }); if (g.inputs.usesPointer) await window.__gecoPointer('tap', 0.15 + rnd() * 0.7, 0.15 + rnd() * 0.7); const t0 = performance.now(), from = g.clock.tick; await run(0.4, false); if (g.clock.tick > from) { steps += g.clock.tick - from; ms += performance.now() - t0 } } p.input.free(); await run(1 / 60); return ms / Math.max(1, steps) })()
   }
 })()

@@ -13,7 +13,8 @@ export const DEVICES = {
   tablet: { width: 1024, height: 768, touch: true, dpr: 1 },
   tv: { width: 1920, height: 1080, ua: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/8.0 TV Safari/537.36' },
 }
-const cacheFile = path.join(ROOT, '.cache', 'browser.json')
+// GECO_GPU=software draws with the processor even where there is a graphics card, to see what a machine without one sees.
+const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser-software.json' : 'browser.json')
 function candidates() {
   const list = []
   if (process.env.GECO_BROWSER) list.push(process.env.GECO_BROWSER)
@@ -24,46 +25,61 @@ function candidates() {
   return [...new Set(list)].filter((f) => f && fs.existsSync(f))
 }
 const BASE = ['--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--hide-scrollbars', '--mute-audio', '--allow-file-access-from-files', '--force-color-profile=srgb', '--disable-threaded-animation']
-const GPU = process.platform === 'linux' ? [['--use-angle=gl-egl', '--ignore-gpu-blocklist'], ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'], ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']] : [['--ignore-gpu-blocklist'], ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']]
+/** Is there a graphics card to look for? Linux has a file for each. */
+const card = () => { if (FORCED || process.platform !== 'linux') return !FORCED; try { return ['/dev/nvidia0', '/dev/dxg', '/dev/mali0', '/dev/kgsl-3d0'].some((f) => fs.existsSync(f)) || fs.readdirSync('/dev/dri').some((f) => f.startsWith('renderD')) } catch { return false } }
+const CARD = process.platform === 'linux' ? [['--use-angle=gl-egl', '--ignore-gpu-blocklist'], ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist']] : [['--ignore-gpu-blocklist']]
+// Every Chromium brings SwiftShader along. The software OpenGL of Linux, which --use-angle=gl-egl may end in, takes several times as long to translate the shaders of a game.
+const SOFT = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 let shared
-/** Starts (once) the best browser on this machine. */
+/** Starts (once) the best browser on this machine. Its gpu is the name of the graphics card, or 'software'. */
 export const browser = () => shared ??= launch()
+const start = (x) => chromium.launch({ executablePath: x.exe, args: [...BASE, ...x.args], headless: true }).then((b) => Object.assign(b, { gpu: x.gpu }))
 async function launch() {
-  let saved; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
-  if (saved && fs.existsSync(saved.exe) && !process.env.GECO_BROWSER) try { const b = await chromium.launch({ executablePath: saved.exe, args: [...BASE, ...saved.args], headless: true }); b.gpu = saved.gpu; return b } catch { /* look again */ }
-  let last = '', software
+  const own = !!process.env.GECO_BROWSER; let saved, last = ''; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
+  if (saved && fs.existsSync(saved.exe) && !own) try { return await start(saved) } catch { /* look again */ }
   const exes = candidates()
-  for (const exe of exes) for (const args of GPU) {
-    if (software && args[0].includes('swiftshader')) continue
-    try {
-      const b = await chromium.launch({ executablePath: exe, args: [...BASE, ...args], headless: true }), p = await b.newPage()
-      const name = await p.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return ''; const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) })
-      await p.close(); await b.close()
-      if (!name) continue
-      const soft = /swiftshader|llvmpipe|software/i.test(name), found = { exe, args, gpu: soft ? 'software' : name.replace(/^ANGLE \(|\)$/g, '') }
-      if (!soft) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(found)); return launch() }
-      software ??= found
-    } catch (e) { last = String(e).split('\n')[0] }
-  }
-  if (software) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(software)); return launch() }
+  for (const ways of [card() ? CARD : [], [SOFT]]) for (const exe of exes) for (const args of ways) { let b; try {
+    b = await start({ exe, args }); const p = await b.newPage()
+    const name = await p.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return ''; const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }), soft = /swiftshader|llvmpipe|software/i.test(name)
+    await p.close(); if (!name || soft && args !== SOFT) { await b.close(); continue }
+    b.gpu = soft ? 'software' : name.replace(/^ANGLE \(|\)$/g, ''); if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ exe, args, gpu: b.gpu })) } return b
+  } catch (e) { last = String(e).split('\n')[0]; await b?.close().catch(() => {}) } }
   throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')
 }
 let over = false
 export async function closeBrowser(end) { if (end) over = true; const b = shared; shared = undefined; await (await b?.catch(() => null))?.close() }
 
+/** For pages whose pictures nobody looks at. Where there is no graphics card nothing is drawn in them, and a game starts ten times faster; elsewhere this changes nothing. */
+export async function unseen(page, always = false) {
+  if (!always && (await browser()).gpu !== 'software') return; await page.addInitScript({ path: path.join(import.meta.dirname, 'blind.js') })
+  page.screenshot = async () => { throw new UsageError('Nothing is drawn on this page, because nobody said that they would look at it, and there is no graphics card.', 'In a test: play(code, { sees: true }).') }
+}
+let turn = Promise.resolve()
+/** Opens a page in a window of its own, for pages that play together: of the tabs in one window, Chrome lets only the front one draw as often as it likes. */
+export function newWindow(ctx) {
+  const next = async () => {
+    const [first] = ctx.pages(); if (!first) return ctx.newPage()
+    const page = await ctx.newCDPSession(first), { targetInfo } = await page.send('Target.getTargetInfo'), all = await ctx.browser().newBrowserCDPSession()
+    try { return (await Promise.all([ctx.waitForEvent('page'), all.send('Target.createTarget', { url: 'about:blank', browserContextId: targetInfo.browserContextId, newWindow: true })]))[0] } finally { await page.detach().catch(() => {}); await all.detach() }
+  }
+  const made = turn.then(next); turn = made.catch(() => {}); return made // one after another, to know which is which
+}
+/** How long to wait for something on this machine: three times as long where the processor draws. */
+export const patience = async (time) => (await browser()).gpu === 'software' ? time * 3 : time
+
 /** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
 export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
-async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false } = {}) {
+async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false } = {}) {
   const b = await browser(), d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const ctx = await b.newContext({ viewport: size ?? { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
-  const page = await ctx.newPage(), log = []
-  page.on('console', (m) => { if (m.type() === 'log' || m.type() === 'info') log.push(m.text()) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))
+  const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
+  page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))
   const cat = loadCatalog(), catalog = { ...Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)])), icon: Object.keys(cat.icons) }
   await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' || device === 'tv' ? 'high' : 'medium', catalog, ...tool })
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
-  const state = await page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: 120000 }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return `no start: ${log.join('\n') || e.message}` })
-  const session = { page, ctx, log, state, gpu: b.gpu, async problems() { const r = await page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => []); for (const x of r) x.text = mapStack(built, x); return [...r, ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0], stack: text }), count: 1 }))] }, close: () => ctx.close() }
+  const state = await page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: await patience(120000) }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return `no start: ${log.join('\n') || e.message}` })
+  const session = { page, ctx, log, /** What the browser itself found wrong: shaders that do not translate, illegal draws. */ complaints, state, gpu: b.gpu, async problems() { const r = await page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => []); for (const x of r) x.text = mapStack(built, x); return [...r, ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0], stack: text }), count: 1 }))] }, close: () => ctx.close() }
   return session
 }
 

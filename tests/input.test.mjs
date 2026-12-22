@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { play } from './harness.mjs'
 import { ROOT } from '../tools/build.mjs'
+import { patience } from '../tools/browser.mjs'
 
 /** Loads an engine file into node, for parts that need no page. */
 const load = async (file) => {
@@ -75,14 +76,15 @@ test('mouse: raw look, sensitivity and invert, buttons, wheel for next and previ
 
 test('the mouse is held on a click, let go by Escape with the pause menu, and held again after it', async () => {
   const s = await start(`{ attack: true }`, { tool: { look: 'lock' }, live: true, code: `${HERO()}\n;(g as any).pause = () => { g.paused = true; g.state.pauses = (g.state.pauses ?? 0) + 1 }` }), held = () => s.page.evaluate(() => !!document.pointerLockElement)
+  const soon = { timeout: await patience(6000) }
   // The test tool counts as a click, so the game may have taken the mouse already.
   await s.page.waitForTimeout(500); await s.eval((g) => g.inputs.devices.keys.unlock()); await s.page.waitForFunction(() => !document.pointerLockElement); await log(s)
-  await s.page.mouse.move(300, 300); await s.page.mouse.click(300, 300); await s.page.waitForFunction(() => __geco.g.inputs.devices.keys.locked, null, { timeout: 6000 })
+  await s.page.mouse.move(300, 300); await s.page.mouse.click(300, 300); await s.page.waitForFunction(() => __geco.g.inputs.devices.keys.locked, null, soon)
   assert.deepEqual(await log(s), [], 'the click that takes the mouse is not an attack')
-  await s.page.mouse.down(); await s.page.mouse.up(); await s.page.waitForFunction(() => __geco.g.state.log.length > 1, null, { timeout: 5000 }); assert.deepEqual(await log(s), ['+attack', '-attack'])
-  await s.page.keyboard.press('Escape'); await s.page.waitForFunction(() => !document.pointerLockElement && __geco.g.paused, null, { timeout: 5000 }); assert.equal(await held(), false); assert.deepEqual(await s.eval((g) => [g.paused, g.state.pauses]), [true, 1])
+  await s.page.mouse.down(); await s.page.mouse.up(); await s.page.waitForFunction(() => __geco.g.state.log.length > 1, null, soon); assert.deepEqual(await log(s), ['+attack', '-attack'])
+  await s.page.keyboard.press('Escape'); await s.page.waitForFunction(() => !document.pointerLockElement && __geco.g.paused, null, soon); assert.equal(await held(), false); assert.deepEqual(await s.eval((g) => [g.paused, g.state.pauses]), [true, 1])
   await s.page.evaluate(() => { const b = document.createElement('button'); b.id = 'go'; b.style.cssText = 'position:absolute;left:9px;top:9px;width:90px;height:40px;z-index:50'; b.onclick = () => { __geco.g.paused = false }; document.getElementById('geco').append(b) })
-  await s.page.click('#go'); await s.page.waitForFunction(() => document.pointerLockElement, null, { timeout: 6000 }); await fine(s)
+  await s.page.click('#go'); await s.page.waitForFunction(() => document.pointerLockElement, null, soon); await fine(s)
 })
 
 test('the mouse is never held in pointer games or where the camera does not turn', async () => {
@@ -290,7 +292,7 @@ test('changing keys: the next press is taken, a clash is swapped, it is kept, an
   const s = await start(`{ jump: true, attack: true, interact: true }`), k = s.page.keyboard, bind = async (action, slot, press) => { await s.eval((g, a) => { g.state.done = undefined; g.inputs.rebind(a[0], a[1]).then((r) => { g.state.done = r }) }, [action, slot]); await press(); await s.page.waitForFunction(() => __geco.g.state.done !== undefined); return s.eval((g) => g.state.done) }
   assert.equal(await bind('jump', 'key', () => k.press('KeyE')), true); await steps(s, 2); await k.press('KeyE'); await steps(s, 3); assert.deepEqual(await log(s), ['+jump', '-jump']); await k.press('Space'); await steps(s, 3); assert.deepEqual(await log(s), ['+interact', '-interact'], 'they swapped')
   assert.equal(await bind('attack', 'key', () => k.press('Escape')), false); const pad = await pads(s); await pad(0, {}); await steps(s, 1); assert.equal(await bind('attack', 'pad', async () => { await pad(0, { buttons: { 5: 1 } }); await steps(s, 1); await pad(0, {}); await steps(s, 1) }), true); assert.match((await s.eval((g) => g.inputs.bindings())).find((b) => b.action === 'attack').pad, />RB</)
-  assert.match((await s.eval((g) => g.inputs.bindings()))[0].key, />E</); await s.page.waitForTimeout(300); assert.deepEqual(await s.page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => x.startsWith('geco:')))).$controls), { keys: { interact: ['Space'], jump: ['KeyE'] }, pads: { attack: ['rb'] } })
+  assert.match((await s.eval((g) => g.inputs.bindings()))[0].key, />E</); await s.page.waitForFunction(() => Object.values(localStorage).some((x) => x.includes('"rb"'))); assert.deepEqual(await s.page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => x.startsWith('geco:')))).$controls), { keys: { interact: ['Space'], jump: ['KeyE'] }, pads: { attack: ['rb'] } })
   await s.eval((g) => g.inputs.resetBindings()); await k.press('Space'); await steps(s, 3); assert.deepEqual(await log(s), ['+jump', '-jump']); await fine(s)
 })
 

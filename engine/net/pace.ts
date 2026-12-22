@@ -52,7 +52,9 @@ export class Feed {
   /** Steps on which nothing new was there in time. */ late = 0
   private q: [number, Uint8Array][] = []; private last: Uint8Array; private low = Infinity; private wait = 60; private extra = 0; private heap = 0
   constructor(readonly seats: number) { this.last = new Uint8Array(seats * FRAME_BYTES); for (let i = 0; i < seats; i++) this.last.set(blank(), i * FRAME_BYTES) }
-  add(seq: number, f: Uint8Array) { if (seq > this.seq) { this.seq = seq; this.q.push([seq, f]); if (this.q.length > 90) this.q.splice(0, 60) } }
+  add(seq: number, f: Uint8Array) { if (seq > this.seq) { this.seq = seq; this.q.push([seq, f]); if (this.q.length > 90) this.thin() } }
+  /** Far behind, as after a stutter: what waits is merged, so that no press gets lost. What is older than five seconds is forgotten. */
+  private thin() { const old = this.q.splice(0, 60).filter(([n]) => n > this.seq - 300), next = this.q[0]; this.q.unshift(...old.filter((x, i) => !absorb(x[1], (old[i + 1] ?? next)[1]))) }
   private take() { const [n, f] = this.q.shift()!; this.used = n; return f }
   /** The input for the next step. If it is late the guest goes on doing what they did: nobody waits. */
   next(): Uint8Array {

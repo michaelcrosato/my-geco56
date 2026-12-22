@@ -4,7 +4,7 @@ import http from 'node:http'
 import os from 'node:os'
 import { build as esbuild } from 'esbuild'
 import { buildGame, findGame, listGames, ROOT, UsageError } from './build.mjs'
-import { closeBrowser, DEVICES } from './browser.mjs'
+import { browser, closeBrowser, DEVICES, patience } from './browser.mjs'
 import { openPlay, printProblems } from './session.mjs'
 import { change, light, sheet } from './sheet.mjs'
 import { typecheck } from './typecheck.mjs'
@@ -16,6 +16,8 @@ for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) { const [k
 const rel = (f) => path.relative(process.cwd(), f) || '.', size = (n) => n > 1e6 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'
 const shotFile = (b, name) => flags.out && name !== 'test' && cmd !== 'build' ? path.resolve(String(flags.out)) : path.join(b.game.dir, 'dist', 'shots', `${name}.jpg`)
 const need = async (session) => { if (session.state === 'ready') return; const p = await session.problems(); printProblems(p); if (!p.length) console.log(session.state); throw new UsageError('The game did not start.', 'Correct the error above.') }
+/** Tells why pictures take a while where the processor has to draw them, and how to see what players will see. */
+const hint = async (choice = true) => { if ((await browser()).gpu === 'software' && !(choice && flags.quality)) console.log(`No graphics card was found, so the processor draws: each picture takes seconds${choice ? ' and is in low quality. With --quality high it looks as it does for most players, and takes three times as long' : ''}.`) }
 const tool = () => ({ ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...(flags.scene ? { scene: String(flags.scene) } : {}), ...(flags.params ? { params: JSON.parse(flags.params) } : {}) })
 
 const COMMANDS = {
@@ -28,7 +30,7 @@ const COMMANDS = {
   } },
   check: { use: 'check <game>', about: 'types, build, a run on computer, phone and TV, problems, one sheet of pictures', run: check },
   shot: { use: 'shot <game> [--at 1,5,20] [--device phone] [--scene play] [--view x,y,z:x,y,z] [--out file.jpg]', about: 'pictures at moments of an untouched run', async run() {
-    const b = await buildGame(findGame(args[0])), devices = String(flags.device ?? 'desktop').split(','), shots = [], times = String(flags.at ?? '2').split(',').map(Number); let all = []
+    const game = findGame(args[0]); await hint(); const b = await buildGame(game), devices = String(flags.device ?? 'desktop').split(','), shots = [], times = String(flags.at ?? '2').split(',').map(Number); let all = []
     for (const device of devices) {
       const s = await openPlay(b, { device, tool: { scene: 'play', lenient: true, ...tool() } }); await need(s); let t = 0
       for (const at of times) { await s.page.evaluate((n) => window.__geco.run(n), Math.max(0, at - t)); t = at; if (flags.view) { const [a, c] = String(flags.view).split(':').map((v) => v.split(',').map(Number)); await s.page.evaluate(([a, c]) => { window.__geco.g.camera.look(a, c ?? [0, 1, 0]); window.__geco.draw() }, [a, c]) } if (flags.eval) console.log(JSON.stringify(await s.page.evaluate(String(flags.eval)))); shots.push({ png: await s.page.screenshot(), label: `${devices.length > 1 ? device + ' ' : ''}${at} s` }) }
@@ -37,14 +39,15 @@ const COMMANDS = {
     if (printProblems(all)) process.exitCode = 1; console.log(rel(await sheet(shots, shotFile(b, String(flags.name ?? 'shot')))))
   } },
   play: { use: "play <game> '<script>' | --file script.js [--device phone] [--limit 90] [--out file.jpg]", about: 'plays the game by a script with t and g; t.shot() takes pictures', async run() {
-    const b = await buildGame(findGame(args[0])), src = flags.file ? fs.readFileSync(String(flags.file), 'utf8') : args[1]; if (!src) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Methods: ./geco docs testing`)
+    const game = findGame(args[0]), src = flags.file ? fs.readFileSync(String(flags.file), 'utf8') : args[1]; if (!src) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Methods: ./geco docs testing`)
+    await hint(); const b = await buildGame(game)
     const js = (await esbuild({ stdin: { contents: `async function body(t, g) {\n${src}\n}`, loader: 'ts' }, write: false, logLevel: 'silent' }).catch((e) => { throw new UsageError(`The script does not parse: ${e.errors?.[0]?.text ?? e.message} (line ${(e.errors?.[0]?.location?.line ?? 2) - 1})`, 'Correct it. It is the inside of an async function with t and g.') })).outputFiles[0].text
     const s = await openPlay(b, { device: String(flags.device ?? 'desktop'), tool: { scene: 'play', lenient: true, ...tool() } }); await need(s)
-    const r = await s.pilot(`${js}\nawait body(t, g)`, +(flags.limit ?? 90)); for (const l of r.lines) console.log(l); for (const l of s.log) if (!l.startsWith('PAGE ERROR')) console.log(l)
+    const r = await s.pilot(`${js}\nawait body(t, g)`, flags.limit ? +flags.limit : await patience(90)); for (const l of r.lines) console.log(l); for (const l of s.log) if (!l.startsWith('PAGE ERROR')) console.log(l)
     if (r.error) { console.log(`The script stopped: ${r.error.message}`); await s.shoot('where it stopped'); process.exitCode = 1 } else if (!s.shots.length) await s.shoot('end')
     if (printProblems(await s.problems())) process.exitCode = 1; console.log(await summary(s)); console.log(rel(await sheet(s.shots, shotFile(b, String(flags.name ?? 'play')))))
   } },
-  test: { use: 'test <game> [name]', about: "runs the game's own tests (games/<name>/tests/*.ts)", async run() { process.exitCode = await runTests(findGame(args[0]), args[1]) ? 1 : 0 } },
+  test: { use: 'test <game> [name]', about: "runs the game's own tests (games/<name>/tests/*.ts)", async run() { const game = findGame(args[0]); await hint(false); process.exitCode = await runTests(game, args[1]) ? 1 : 0 } },
   build: { use: 'build <game> [--assets] [--out file.html]', about: 'writes the one HTML file to ship', async run() {
     const b = await buildGame(findGame(args[0])); if (flags.out) fs.copyFileSync(b.file, String(flags.out)); console.log(`${rel(flags.out ? String(flags.out) : b.file)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w)
   } },
@@ -58,9 +61,9 @@ const COMMANDS = {
     const icons = !flags.kind || flags.kind === 'icon' ? Object.keys(loadCatalog().icons).filter((n) => args.every((w) => n.includes(w.toLowerCase()))).slice(0, 12) : []; if (icons.length && q) console.log(`icon:\n  ${icons.join(' ')}`)
     if (!hits.length && !icons.length) throw new UsageError(`The library has nothing for "${q}".`, 'Try a broader word, or build it: ./geco docs shapes, ./geco docs creatures.'); if (hits.length > max) console.log(`… ${hits.length - max} more; narrow it with --kind or --style, or --max 60`)
   } },
-  look: { use: 'look <asset> [asset…] [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials and moves side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); console.log(rel(await lookAt(args.slice(0, 30), flags.out ? path.resolve(String(flags.out)) : path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
+  look: { use: 'look <asset> [asset…] [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials and moves side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); await hint(false); console.log(rel(await lookAt(args.slice(0, 30), flags.out ? path.resolve(String(flags.out)) : path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
   docs: { use: 'docs [topic | g.method | words]', about: 'explains a topic, or one method with all its options', async run() { const { docs } = await import('./docs.mjs'); console.log(docs(args.join(' '))) } },
-  brief: { use: 'brief <game>', about: 'the game on one page, for a helper who has not seen it: files, scenes, levels, controls, tests, your NOTES.md', async run() { const { ask, brief } = await import('./brief.mjs'), b = await buildGame(findGame(args[0])), s = await openPlay(b, { tool: { scene: 'play', quality: 'low', ...tool() } }); await need(s); console.log(brief(b.game, b, await s.page.evaluate(ask))) } },
+  brief: { use: 'brief <game>', about: 'the game on one page, for a helper who has not seen it: files, scenes, levels, controls, tests, your NOTES.md', async run() { const { ask, brief } = await import('./brief.mjs'), b = await buildGame(findGame(args[0])), s = await openPlay(b, { sees: false, tool: { scene: 'play', quality: 'low', ...tool() } }); await need(s); console.log(brief(b.game, b, await s.page.evaluate(ask))) } },
   net: { use: 'net <game> [--players 3] [--ping 80]', about: 'plays online with itself and checks that everyone sees the same game', async run() { const { net } = await import('./net.mjs'); process.exitCode = await net(findGame(args[0]), flags) ? 0 : 1 } },
   serve: { use: 'serve <game> [--port 8017]', about: 'serves the built game to phones and other computers on this network', async run() {
     const g = findGame(args[0]), port = +(flags.port ?? 8017); http.createServer(async (q, r) => { try { const b = await buildGame(g); r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(b.html) } catch (e) { r.statusCode = 500; r.end(String(e.message)) } }).listen(port, () => { for (const l of Object.values(os.networkInterfaces()).flat()) if (l.family === 'IPv4') console.log(`http://${l.address}:${port}/`) }); await new Promise(() => {})
@@ -77,7 +80,7 @@ async function runTests(game, only) {
   const pick = list.map((t, i) => ({ ...t, i })).filter((t) => !only || t.name.toLowerCase().includes(only.toLowerCase())); let failed = 0; const shots = []
   const one = async (t) => {
     const s = await openPlay(b, { device: t.o.device ?? 'desktop', tool: { scene: 'play', ...(t.o.seed ? { seed: t.o.seed } : {}), quality: 'low' } }), t0 = Date.now(); await s.page.evaluate(js)
-    const r = await s.pilot(`await window.__gecoTests[${t.i}].fn(t, g)`, +(flags.limit ?? 150)), problems = (await s.problems()).filter((p) => p.level === 'error'), time = await s.page.evaluate(() => window.__geco.g.time)
+    const r = await s.pilot(`await window.__gecoTests[${t.i}].fn(t, g)`, flags.limit ? +flags.limit : await patience(150)), problems = (await s.problems()).filter((p) => p.level === 'error'), time = await s.page.evaluate(() => window.__geco.g.time)
     if (r.error) await s.shoot(`${t.name}: failed here`); shots.push(...s.shots.map((x) => ({ ...x, label: s.shots.length > 1 || !r.error ? `${t.name}: ${x.label}`.slice(0, 60) : x.label }))); await s.close(); return { t, r, problems, time, ms: Date.now() - t0 }
   }
   for (let i = 0; i < pick.length; i += 4) for (const { t, r, problems, time, ms } of await Promise.all(pick.slice(i, i + 4).map(one))) { const bad = r.error || problems.length; if (bad) failed++; console.log(`${bad ? 'FAIL' : 'ok  '} ${t.name}  (${time.toFixed(0)} s of play in ${(ms / 1000).toFixed(1)} s)`); for (const l of r.lines) console.log('     ' + l); if (r.error) console.log('     ' + r.error.message); for (const p of problems) console.log('     ERROR: ' + p.text) }
@@ -85,16 +88,16 @@ async function runTests(game, only) {
 }
 
 async function check() {
-  const game = findGame(args[0]), t0 = Date.now(), notes = [], [types, b] = await Promise.all([typecheck(game), buildGame(game)])
+  const game = findGame(args[0]), t0 = Date.now(), notes = []; await hint(); const [types, b] = await Promise.all([typecheck(game), buildGame(game)])
   if (types.length) { console.log(`${types.length} type error${types.length > 1 ? 's' : ''}:`); for (const e of types.slice(0, 12)) console.log(e); if (types.length > 12) console.log(`… and ${types.length - 12} more`) }
   for (const w of b.warnings) notes.push(w)
   const shots = [], all = [], audits = [], note = (what, fix) => notes.push(fix ? `${what}\n  Fix: ${fix}` : what), hasTitle = !flags.scene
   const visit = async (device, secs, label) => {
     const s = await openPlay(b, { device, tool: { lenient: true, ...tool(), scene: undefined } }); if (s.state !== 'ready') { await need(s) }
     const first = await s.page.evaluate(() => window.__geco.g.sceneName); await s.page.evaluate(() => window.__geco.run(1)); if (first !== 'play') { await s.shoot(`${label} title`); audits.push([label, 'title', await s.page.evaluate(() => window.__gecoAudit())]) }
-    await s.pilot(`await t.start(${JSON.stringify(flags.scene ? String(flags.scene) : 'play')}, ${flags.params ?? '{}'})`); await s.page.evaluate(() => window.__geco.run(1.5)); await s.shoot(`${label} 1.5 s`); audits.push([label, 'start', await s.page.evaluate(() => window.__gecoAudit())])
+    await s.page.evaluate(([scene, params]) => window.__gecoStart(scene, params).then(() => window.__geco.run(1.5)), [flags.scene ? String(flags.scene) : 'play', JSON.parse(flags.params ?? '{}')]); await s.shoot(`${label} 1.5 s`); audits.push([label, 'start', await s.page.evaluate(() => window.__gecoAudit())])
     let still = shotsOf(s).at(-1).png
-    for (const at of secs) { const ms = await s.page.evaluate(async (n) => { const t = performance.now(), a = window.__geco.g.clock.tick; await window.__gecoMonkey(n); return (performance.now() - t) / Math.max(1, window.__geco.g.clock.tick - a) }, at); const png = await s.page.screenshot(); shotsOf(s).push({ png, label: `${label} after ${at} s of random play` }); const a = await s.page.evaluate(() => window.__gecoAudit()); a.ms = ms; audits.push([label, 'play', a]); if (device === 'desktop' && await change(still, png) < 0.004) note('The picture hardly changed during play.', 'Check that the player can move, and that something moves by itself.'); still = png }
+    for (const at of secs) { const ms = await s.page.evaluate((n) => window.__gecoMonkey(n), at), png = await s.page.screenshot(); shotsOf(s).push({ png, label: `${label} after ${at} s of random play` }); const a = await s.page.evaluate(() => window.__gecoAudit()); a.ms = ms; audits.push([label, 'play', a]); if (device === 'desktop' && await change(still, png) < 0.004) note('The picture hardly changed during play.', 'Check that the player can move, and that something moves by itself.'); still = png }
     if (device === 'desktop') { const l = await light(still); if (l.mean < 0.09) note(`The picture is very dark (average brightness ${(l.mean * 100).toFixed(0)}%).`, "Add lamps with g.light, choose an earlier hour in g.sky, or raise post: { exposure }."); if (l.bright > 0.3) note(`${(l.bright * 100).toFixed(0)}% of the picture is burnt out to white.`, 'Lower post: { exposure } or bloom, or use darker materials.') }
     shots.push(...s.shots); all.push(...await s.problems()); await s.close(); return s
   }

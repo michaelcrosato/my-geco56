@@ -1,0 +1,30 @@
+// A little of everything, really drawn, also where there is no graphics card: every shader can be translated and every draw is legal.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+/** Runs a game in a tiny window, looks at it from some places ([from, to], or what the game says in g.state.views), and expects no word of complaint from the engine or the browser. */
+const fine = async (what, code, views, o = {}) => {
+  const s = await play(code, { sees: true, page: { width: 240, height: 135 }, ...o }); await s.run(0.2)
+  for (const v of views ?? await s.eval((g) => g.state.views)) await s.eval(async (g, [from, to]) => { g.camera.look(from, to, 70); await __geco.run(0.05) }, v)
+  await s.page.screenshot(); assert.deepEqual([...await s.errors(true), ...s.complaints], [], what); await s.close()
+}
+const CAST = `g.character('knight_m', { pos: [0, 4], hold: 'sword_1' }); g.character('toy_knight', { pos: [-2, 6] }); g.creature('fox', { pos: [2, 4] }); g.vehicle('kart', { pos: [-4, 5] }); g.prop('barrel', { pos: [1, 6] }); g.light({ pos: [0, 2, 5], glow: true }); g.fx('fire', [3, 0, 7])`
+
+test('a game that nobody looks at does and counts the same as one that is drawn', async () => {
+  const out = []; for (const blind of [false, true]) { const s = await play(`g.sky({ weather: 'rain' }); g.world({ biome: 'forest', size: 100, seed: 5 }); ${CAST}; g.water({ level: 0.4, area: { at: [15, 15], r: 4 } }); g.creature('cat', { pos: [4, 8] }).move({ x: 0, z: 1 })`, { sees: !blind, blind, page: { width: 240, height: 135 } }); await s.run(1); out.push(await s.eval((g) => ({ calls: g.render.gl.info.render.calls, triangles: g.render.gl.info.render.triangles, shaders: g.render.gl.info.programs.length, at: g.entities.map((e) => e.pos.toArray()) }))); assert.deepEqual(await s.errors(true), []); await s.close() }
+  const [n, m] = out.map((x) => x.triangles); assert.ok(out[0].calls > 30 && n > 1e4 && Math.abs(n - m) < n * 0.002, `${n} triangles drawn, ${m} counted blind`) // a spark more or less is no mistake
+  assert.deepEqual({ ...out[1], triangles: n }, out[0])
+})
+test('the listener hears a shader that is wrong', async () => {
+  const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({ fragmentShader: 'void main() { gl_FragColor = nonsense; }' })), { pos: [0, 1, 0] })`, { sees: true, page: { width: 240, height: 135 } })
+  await s.page.screenshot(); assert.match(s.complaints.join('\n'), /nonsense/); await s.close()
+})
+for (const [biome, look, quality, weather] of [['island', 'natural', 'high', 'rain'], ['swamp', 'toon', 'low', 'storm'], ['snow', 'storybook', 'medium', 'snow']]) test(`a landscape with ${weather}, plants, water, people, animals and a kart draws (${biome}, ${look}, ${quality})`, async () => {
+  await fine(biome, `g.sky({ weather: '${weather}', time: 17 }); g.world({ biome: '${biome}', size: 120, seed: 3 }); ${CAST}`, [[[0, 6, -10], [0, 1, 5]], [[0, 30, 0], [0, 0, 40]]], { config: `look: '${look}'`, tool: { quality } })
+})
+test('rooms, streets and liquids draw', async () => {
+  const MAP = ['##=###=###', '#...#....#', '=...+....=', '#...#..o.#', '##+####+##', '#..~~....#', '#..~~....#', '##=####=##']
+  await fine('levels', `g.sky(); const l = ['dungeon', 'house', 'scifi', 'cave', 'city'].map((style, i) => g.level(${JSON.stringify(MAP)}, { style: style as any, at: [i * 60, 0, 0], liquid: (['water', 'lava', 'acid', 'pit', 'water'] as const)[i] })); g.state.views = l.map((x) => [x.at(7, 6).setY(1.8).toArray(), x.at(3, 5).toArray()])`)
+})
+test('a race track draws', async () => { for (const style of ['neon', 'ice']) await fine(style, `g.sky({ time: 21 }); g.track({ seed: 4, style: '${style}' }); ${CAST}`, [[[0, 40, -60], [0, 0, 0]], [[0, 3, 0], [30, 1, 30]]]) })

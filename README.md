@@ -12,7 +12,7 @@ A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.t
 ./geco check my-game
 ```
 
-`./setup` works on a clean machine: it brings its own Node and browser if there are none. Everything stays inside this folder.
+`./setup` works on a clean machine: it brings its own Node and browser if there are none. Everything stays inside this folder. No graphics card is needed: without one the processor draws the pictures, and a check takes a minute or two instead of seconds.
 
 - **Agents start with [GUIDE.md](GUIDE.md)**: one short page. `./geco docs <topic>` has the rest.
 - **What is inside**: landscapes in 22 biomes, rooms, dungeons and cities from letters, 370 animated characters, creatures grown from a word, vehicles and races, minds and crowds, combat and guns, grids and tower defence, cutscenes, 93 effects, music that follows the action, 1,600 sounds, 14 interface themes, online play without a server, and 4,000 free models, all searchable with `./geco find`.
