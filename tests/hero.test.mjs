@@ -110,3 +110,16 @@ test('things without legs, ropes without a height and lines without a length are
   const r = await s.eval((g) => g.state.r); for (const [i, like] of [/how high/, /h is -3/, /0\.00 metres/, /r is -1/, /no length/].entries()) assert.match(r[i], like, `mistake ${i}: ${r[i]}`)
   assert.match(JSON.stringify(await s.errors(true)), /has no legs[\s\S]*control: true/); await s.close()
 })
+test('hands and feet are where the hero holds on: walls, edges, rails and lines, on long and on short limbs', async () => {
+  for (const who of ['toy_knight', 'ranger_f', 'toon_tiger']) {
+    const s = await play(yard(`g.character('${who}', o)`) + `; g.rail([[30, 7, 0], [46, 5, 0]], { hang: true })`, { ...cfg, config: cfg.config.replace("'ranger_f'", "'ranger_f', 'toon_tiger'") })
+    const hold = (x, y, move, doing) => s.eval(async (g, [x, y, move, doing]) => {
+      const h = g.state.hero, V = h.pos.constructor; g.player.input.set({ move: [0, 0], hold: [] }); h.skills.stop(); h.skills.again = 0; h.vel.set(0, 0, 0); h.pos.set(x, y, 0); h._snap(); g.player.input.set({ move })
+      for (let i = 0; i < 90 && h.doing !== doing; i++) await __geco.tick(1); if (doing === 'hang') g.player.input.set({ move: [0, 0] }); for (let i = 0; i < 18; i++) { await __geco.tick(1); if (i === 0) g.camera.cut(); __geco.draw(1 / 60) } const p = (n) => h.part(n).toArray(); return { doing: h.doing, H: h.height, top: h.pos.y + h.height * (h._strap ?? h._reach), hands: [p('left'), p('right')], feet: [p('footL'), p('footR')], pos: h.pos.toArray() }
+    }, [x, y, move, doing])
+    const wall = await hold(11.4, 6, [1, 0], 'wall'); assert.equal(wall.doing, 'wall'); for (const [x] of wall.hands) assert.ok(Math.abs(x - 12.5) < 0.24, `${who}: hands on the wall, ${x}`)
+    const edge = await hold(6.5, who === 'toy_knight' ? 1.8 : 1.2, [1, 0], 'hang'); assert.equal(edge.doing, 'hang'); for (const [x, y] of edge.hands) assert.ok(Math.abs(y - 3) < 0.22 && Math.abs(x - 7) < 0.4, `${who}: hands on the edge, ${x} ${y}`)
+    const rail = await hold(-29, 2.4, [-1, 0], 'rail'); assert.equal(rail.doing, 'rail'); const f = rail.feet; assert.ok(Math.abs(f[0][0] - f[1][0]) > rail.H * 0.07, `${who}: one foot before the other`); for (const [, y] of f) assert.ok(y - rail.pos[1] < rail.H * 0.13, `${who}: feet on the rail, ${y - rail.pos[1]}`)
+    const line = await hold(31, 7 - rail.H, [1, 0], 'zip'); assert.equal(line.doing, 'zip'); const low = line.top - Math.max(...line.hands.map((p) => p[1])); assert.ok(low < line.H * (who === 'toy_knight' ? 0.6 : 0.16), `${who}: hangs by its hands, ${low}`); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
