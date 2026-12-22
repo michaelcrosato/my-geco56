@@ -63,6 +63,13 @@ test('only what changed travels, and the log gives back every step', async () =>
   let now = new Uint8Array(FRAME_BYTES); for (let i = 0; i < 300; i++) { getChange(new Reader(copy.get(100 + i)), now); assert.deepEqual([...now], [...frames[i]]) }
   copy.drop(250); assert.equal(copy.first, 250); assert.deepEqual([...copy.get(399)], [...log.get(399)]); copy.cut(300); assert.equal(copy.last, 299); assert.deepEqual([...copy.get(299)], [...log.get(299)]); const gap = new Writer(); log.write(gap, 310, 1e6); copy.read(new Reader(gap.done())); assert.equal(copy.last, 299)
 })
+test('a screen that stutters swallows no press of a phone or a guest, but forgets old ones', async () => {
+  const { Feed, blank } = await load(`export * from './pace'`), feed = new Feed(1), taps = [50, 130, 133, 400, 590]; let presses = 0, was = 0
+  const use = () => { const on = feed.next()[0]; if (on && !was) presses++; was = on }, send = (i, on) => { const f = blank(); f[0] = on ? 1 : 0; feed.add(i, f) }
+  for (let i = 1; i <= 600; i++) { send(i, taps.includes(i)); if (i % 6 === 0) use() } // 60 steps a second arrive, 10 are played
+  for (let i = 0; i < 120; i++) use(); assert.equal(presses, taps.length)
+  for (let i = 601; i <= 2400; i++) send(i, i % 20 === 0); presses = 0; for (let i = 0; i < 400; i++) use(); assert.ok(presses >= 4 && presses <= 16, `${presses} of 90 presses after half a minute away`)
+})
 test('drawing never moves the physics on; what stands in a zone from the start touches it, what was only made there does not', async () => {
   const s = await play(`const log: string[] = (g.state.log = []); const zone = g.box({ pos: [0, 1, 0], size: 2, body: 'sensor' }); zone.on('touch', (o) => log.push('in ' + o.name)); zone.on('untouch', (o) => log.push('out ' + o.name))
     g.box({ pos: [0, 0, 0], size: [30, 0.2, 30] }); g.box({ pos: [0, 0.6, 0], size: 0.5, body: 'dynamic', name: 'stands' }); const m = g.box({ pos: [0.5, 1, 0], size: 0.4, body: 'kinematic', name: 'made here' }); g.ray([0, 9, 0], { x: 0, y: -1, z: 0 }); m.pos.set(9, 1, 0)
