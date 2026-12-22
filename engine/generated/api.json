@@ -14943,6 +14943,13 @@
   },
   {
    "on": "LookDef",
+   "name": "lamplight",
+   "sig": "lamplight: Pick<Partial<PostSettings>, 'saturation' | 'warmth' | 'split' | 'shadows' | 'highlights'>",
+   "doc": "What changes in rooms lit by lamps, where all light is warm already.",
+   "file": "engine/render/looks.ts"
+  },
+  {
+   "on": "LookDef",
    "name": "sky",
    "sig": "sky: [string, number]",
    "doc": "Leans the colours of the sky towards one, by this much.",

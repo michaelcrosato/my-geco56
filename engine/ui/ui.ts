@@ -13,7 +13,7 @@ import { Studio } from './studio'
 import { stylesheet } from './style'
 import { Talk, type SayOptions, type SpeakOptions, type AskOptions } from './talk'
 import { THEMES, bright, dark, fadeTo, light, onPaper, type Theme, type ThemeName } from './themes'
-import { hex, legible, recolour, rgbOf } from './tint'
+import { contrast, hex, legible, recolour, rgbOf } from './tint'
 
 export { Hud } from './hud'
 export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, SlotOptions, Crosshair } from './hud'
@@ -127,7 +127,7 @@ export class Ui {
     const c = this.current = recolour(def, own), plain = hex(rgbOf(c.paper)), mine = !!(own.accent || own.paper); this.themeName = base; this.extra = o.css ?? ''
     const face = (n: string, where: string) => { const m = this.g.assets.meta('font', n); if (m) return `'${m.family ?? n}'`; if (n !== def.font && n !== def.title) throw this.g.assets.missing('font', n, where); if (!this.lost.has(base)) { this.lost.add(base); warn(`The theme "${base}" is written in fonts that are not in this build ("${n}").`, `The build packs it when the theme's name stands in quotes in your code; for a name that is put together while running add game({ assets: ['${def.font}', '${def.title}'] }).`) } return `'${n}'` }
     const s = this.g.root.style, set = (k: string, v: string) => s.setProperty(`--g-${k}`, v), back = /mono|vt323|press|pixel/.test(c.font) ? 'monospace' : /alegreya|playfair|cormorant|elite/.test(c.font) ? 'Georgia,serif' : "'Trebuchet MS',system-ui,sans-serif"
-    for (const [k, v] of Object.entries({ ink: c.ink, paper: c.paper, line: c.line, accent: c.accent, 'accent-ink': c.accentInk, 'accent-dark': dark(c.accent), 'accent-light': light(c.accent), glow: fadeTo(c.accent, 0.5), hot: o.accent || !c.hot ? bright(c.accent) : c.hot, strong: mine ? legible(c.accent, plain) : onPaper(c.accent, c.paper), mark: legible(c.accent, plain, 2.6), dear: legible(c.bad, plain, 3), good: c.good, warn: c.warn, bad: c.bad, hud: c.hud, shade: c.shade, stage: c.stage, lift: c.lift, font: `${face(c.font, 'theme font')},${back}`, title: `${face(c.title, 'theme title')},${back}` })) set(k, v)
+    for (const [k, v] of Object.entries({ ink: c.ink, paper: c.paper, line: c.line, accent: c.accent, 'accent-ink': c.accentInk, 'accent-dark': dark(c.accent), 'accent-light': light(c.accent), glow: fadeTo(c.accent, 0.5), hot: o.accent || !c.hot ? bright(c.accent) : c.hot, strong: mine ? legible(c.accent, plain) : onPaper(c.accent, c.paper), mark: legible(c.accent, plain, 2.6), fill: contrast(c.accent, plain) < 1.4 ? legible(c.accent, plain, 2) : c.accent, dear: legible(c.bad, plain, 3), good: c.good, warn: c.warn, bad: c.bad, hud: c.hud, shade: c.shade, stage: c.stage, lift: c.lift, font: `${face(c.font, 'theme font')},${back}`, title: `${face(c.title, 'theme title')},${back}` })) set(k, v)
     for (const [k, v] of [['own', legible(c.accent, plain, 4)], ['lit', bright(c.accent)]]) if (mine) set(k, v); else s.removeProperty(`--g-${k}`)
     if (c.secondInk) set('second-ink', c.secondInk); else s.removeProperty('--g-second-ink')
     if (own.accent) set('lit-ink', c.accentInk); else s.removeProperty('--g-lit-ink')
@@ -167,7 +167,7 @@ export class Ui {
   // ---- who gets the buttons ----
   /** True while a screen or a conversation takes the players' buttons. */
   get busy() { return this.g.demo || this.nav.layers.some((l) => !l.loose) }
-  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, still = this.nav.layers.some((l) => l.el.matches('.ui-screen:not(.part,.live)')); this.g.root.classList.toggle('ui-open', b); this.el.classList.toggle('film', film); for (const h of this.huds) h.el.classList.toggle('away', this.g.demo || this.shell.covers || film || still) }
+  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, still = this.nav.layers.some((l) => l.el.matches('.ui-screen:not(.part,.live)')); this.g.root.classList.toggle('ui-open', b); this.el.classList.toggle('film', film); this.el.classList.toggle('covered', this.shell.covers && !this.g.demo); for (const h of this.huds) h.el.classList.toggle('away', this.g.demo || this.shell.covers || film || still) }
   /** Shows a panel of your own HTML over the game, which waits. Anything in it with data-f can be chosen with every device and sends a 'pick' event. */
   panel(html: string, o: { title?: string; wide?: boolean; back?: () => void } = {}): { el: HTMLElement; close(): void } {
     const s = this.shell.sheet(o.title ?? '', html, { back: o.back, wide: o.wide }); return { el: s.body, close: s.close }

@@ -13,8 +13,8 @@ await g.cutscene(async () => {
   boss.play('roar'); g.shake(0.6); await g.say(boss, 'You are late.')
 })
 ```
-- A cutscene hides the HUD, adds bars, takes the controls and can be skipped by holding any button. Keep it under 15 seconds. A line with a recorded voice goes on by itself there.
-- `g.say('Radio', '…')` needs no character, `''` is the narrator (`narrator` in the cast). Without boxes: `g.hud.banner('Hollowmere', 'the drowned village')`.
+- A cutscene hides the HUD, adds bars, takes the controls and is skipped by holding any button or a finger, or with Skip on phones: the scene then runs through at 14 times the speed. Keep it under 15 seconds. A line with a recorded voice goes on by itself there.
+- Any button, tap or click anywhere reads on. `g.say('Radio', '…')` needs no character, `''` is the narrator (`narrator` in the cast). Without boxes: `g.hud.banner('Hollowmere', 'the drowned village')`.
 - Waits: `await g.wait(1.5)`, `await g.until(() => door.open)`, `await g.tween(gate.pos, { y: 5 }, 2)`, `await hero.play('bow')`.
 - Changing place: `g.go('cave', { from: 'village' })`; the scene reads it as its second argument. Keep progress in `g.session` (this visit) or `g.save` (for good).
 

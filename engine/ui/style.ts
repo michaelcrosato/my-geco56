@@ -55,6 +55,7 @@ const BASE = /* css */`
 .ui-hints span{display:inline-flex;align-items:center;gap:6u}
 .ui-hints .g-glyph{font-size:19t}
 .h-prompt .g-glyph{font-size:19t}
+.words .g-glyph,.ui-lines .g-glyph,.ui-toast .g-glyph,.h-goal .g-glyph,.h-text .g-glyph{font-size:.9em;margin:0 .14em}
 .short .ui-home .ui-logo{gap:6u}.short .ui-home .ui-nav{gap:8u;padding-bottom:4u}
 .short .ui-home .ui-tagline{font-size:14t}
 .tall .ui-home .ui-logo{flex:0 1 46%;justify-content:center}
@@ -108,9 +109,10 @@ const BASE = /* css */`
 .ui-pick>span .ic{font-size:.85em;margin-right:5u}.ui-pick>span small{font-weight:500;margin-top:2u}.ui-pick.shut>span{opacity:.75}
 .ui-pick>button{width:34u;height:38u;display:grid;place-items:center;font-size:15u;opacity:.75}
 .ui-pick>button:hover{opacity:1}
-.ui-controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210u,1fr));gap:4u 18u;margin:4u 0 10u}
+.tall .ui-pick{min-width:128u}.tall .ui-pips{gap:3u}.tall .ui-pips i{max-width:8.5u}.tall .ui-row{gap:9u}.tall .ui-row>b{line-height:1.12}
+.ui-controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210u,1fr));gap:8u 18u;margin:14u 0 10u}
 .ui-controls>div{display:flex;align-items:center;gap:12u;min-height:44u}
-.ui-controls .k{min-width:64u;display:flex;gap:4u;justify-content:center;align-items:center;flex:none;font-size:24t}
+.ui-controls .k{min-width:88u;display:flex;gap:4u;justify-content:center;align-items:center;flex:none;font-size:24t}
 .ui-controls small{display:block;font-size:13t;opacity:.7;line-height:1.2}
 .ui-lines p{margin:0 0 8u}
 .ui-credits p{margin:0 0 7u;font-size:14t;line-height:1.35}.ui-credits b{font-size:15t}
@@ -138,15 +140,16 @@ const BASE = /* css */`
 .ui-card>.pic canvas,.ui-card>.pic img{width:100%;height:100%;object-fit:contain;display:block}
 .ui-card>.pic.photo canvas,.ui-card>.pic.photo img{object-fit:cover}.ui-card>.pic.live{background:var(--g-stage)}.ui-card>.pic.body{height:176u}
 .ui-card>b{font:var(--card,700) 18t/1.15 var(--g-font)}
-.ui-card>b small{font-weight:600;font-size:.78em;opacity:.7}.ui-cards.level .ui-card>b small{display:block;margin-top:2u}.ui-card>.best{font:700 13t/1.1 var(--g-font);color:var(--g-strong)}.ui-card.on>.best{color:inherit}
+.ui-card>b small{display:inline-block;white-space:nowrap;font-weight:600;font-size:.78em;opacity:.7}.ui-cards.level .ui-card>b small{display:block;margin-top:2u}.ui-card>.best{font:700 13t/1.1 var(--g-font);color:var(--g-strong)}.ui-card.on>.best{color:inherit}
 .ui-card>p{font-size:14t;line-height:1.3;opacity:.82}
 .ui-card .cost{display:inline-flex;align-items:center;gap:5u;font-weight:800;margin-top:auto;padding-top:4u}
+.ui-card .cost .ic{color:var(--g-warn)}.ui-card .cost.dear .ic{color:inherit}
 .ui-card .cost.dear{color:var(--g-dear)}
 .ui-card .rank{display:flex;gap:3u;font-size:17u;color:var(--g-warn)}.ui-card .rank .no{opacity:.25;color:inherit}
 .ui .stats{width:100%;display:grid;gap:4u;font-size:13t;text-align:left}
 .ui .stats div{display:grid;grid-template-columns:5.6em 1fr;gap:7u;align-items:center}
 .ui .stats i{display:block;height:7u;border-radius:9u;background:currentColor;opacity:.16;grid-area:1/2}
-.ui .stats u{display:block;height:7u;border-radius:9u;background:var(--g-mark);grid-area:1/2;width:calc(var(--v)*100%)}
+.ui .stats u{display:block;height:7u;border-radius:9u;background:var(--g-fill);grid-area:1/2;width:calc(var(--v)*100%)}
 .ui-card.on{transform:translateY(-5u) scale(1.03)}
 .ui-card.off>*{opacity:.45}
 .ui-card .bolt{position:absolute;right:9u;top:9u;font-size:20u;opacity:1!important}
@@ -215,6 +218,7 @@ const BASE = /* css */`
 .short .ui-table div{min-height:30u}.short .ui-table div:first-child{min-height:34u;font-size:17t}
 
 /* ---- talking ---- */
+.ui.covered .ui-talk{visibility:hidden}
 .ui-talk{position:absolute;left:0;right:0;bottom:0;padding:0 var(--g-right) var(--g-bottom) var(--g-left);display:flex;justify-content:center;pointer-events:none}
 .ui-box{position:relative;pointer-events:auto;display:flex;gap:16u;width:760u;max-width:100%;min-height:112u;padding:18u 22u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);animation:ui-up .24s var(--spring) both;cursor:pointer}
 .ui-box .face{flex:none;width:104u;height:104u;margin:-4u 0 -4u -8u;border-radius:calc(var(--g-round)*.7);overflow:hidden;background:var(--g-stage);display:grid;place-items:center;font-size:54u}
@@ -228,6 +232,7 @@ const BASE = /* css */`
 .ui-box.done .more{opacity:1;animation:ui-bob .7s infinite alternate ease-in-out}
 .ui-choices{display:flex;flex-wrap:wrap;gap:8u;margin-top:8u}
 .ui-choices .ui-btn{min-height:42u;font-size:16t;padding:0 18u}
+.tall .ui-choices{flex-direction:column;align-items:stretch}.tall .ui-box.asks{flex-wrap:wrap}.tall .ui-box.asks .face{width:64u;height:64u}
 /* In a cutscene the words stand on the lower black bar. */
 .ui.film .ui-talk{bottom:11%;padding-bottom:10u}
 /* Remarks in passing stay above what stands at the bottom of the display. */

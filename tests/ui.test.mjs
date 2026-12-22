@@ -191,3 +191,13 @@ test('cards and choices say what the save knows, and records are kept for each l
   await t.run(0.5); await t.eval((g) => g.ui.shell.settings()); await t.run(0.3); await key(t, 'ArrowRight'); assert.equal(await pick(), 'GoldNeeds 5 gems'); assert.equal(await t.eval((g) => g.option('paint')), 'Red'); await key(t, 'ArrowDown'); assert.equal(await pick(), 'Red')
   await t.eval((g) => { g.ui.shell.saved.gems = 5 }); await key(t, 'ArrowUp', 'ArrowRight'); assert.equal(await t.eval((g) => g.option('paint')), 'gold'); assert.deepEqual(await t.errors(), []); await t.close()
 })
+test('big lettering stands below the messages, remarks clear of the thumbs, and touch buttons show whole names', async () => {
+  for (const device of ['phone', 'portrait', 'desktop']) {
+    const s = await play(BODY, { device, config: `controls: { jump: { label: 'Jump, glide' }, attack: { label: 'Dash through' }, roll: true, use: { icon: 'hand' } }` }); await s.run(0.5)
+    await s.eval((g) => { g.hud.timer('t'); g.hud.toast('Checkpoint reached', { kind: 'good' }); g.hud.banner('Wave 3', 'Fliers incoming', 6); g.hud.toast('The bridge is out', { kind: 'warn' }); g.say('Radio', 'Did you hear that? Something moved behind the mill, and it was not the wind.', { seconds: 6 }) }); await wait(s, 4)
+    const r = await s.eval((g) => { const b = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } }, sub = b('.ui-sub'); return { toasts: b('.ui-toasts'), banner: b('.ui-banner'), sub, hit: g.inputs.touchRects().filter((x) => sub.l < x.x + x.w && sub.r > x.x && sub.t < x.y + x.h && sub.b > x.y).length, labels: [...document.querySelectorAll('.g-btn>span')].map((e) => e.textContent), W: innerWidth } })
+    assert.ok(r.banner.t >= r.toasts.b, `${device}: the banner starts at ${r.banner.t}, the messages end at ${r.toasts.b}`); assert.equal(r.hit, 0, `${device}: words under a thumb`); assert.ok(r.sub.l >= 0 && r.sub.r <= r.W)
+    if (device !== 'desktop') { assert.ok(r.labels.includes('Jump,\nglide') && r.labels.includes('Dash\nthrough'), r.labels.join('|')) }
+    assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})

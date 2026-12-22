@@ -410,6 +410,7 @@ export class Hud {
     const size = new Map(order.map((a) => { const s = this.stacks.get(a); return [a, s && s.childElementCount ? box(s) : null] })), wide = (a: HudAnchor) => { const b = size.get(a); return b ? b.r - b.l + gap * 2 : 0 }, moves = new Map<HudAnchor, string>()
     // Where three do not fit side by side, as on a phone held upright, the middle one goes first and the corners make room.
     for (const row of ['top', 'bottom'] as const) if (wide(row) && wide(row) + wide(`${row}-left`) + wide(`${row}-right`) > w && w < h) { order.splice(order.indexOf(row), 1); order.unshift(row) }
+    let low = 0 // messages start under what stands at the top: beside the corners, or below them where the screen is narrow
     for (const a of order) {
       const b = size.get(a); if (!b || b.r - b.l < 1) continue
       const hits = (x: number, y: number) => shut.some((s) => b.l + x < s.r + gap && b.r + x > s.l - gap && b.t + y < s.b + gap && b.b + y > s.t - gap), mid = a === 'top' || a === 'bottom'; let dx = 0, dy = 0
@@ -417,8 +418,9 @@ export class Hud {
       if (hits(0, 0)) { let least = Infinity; for (const x of [0, ...shut.flatMap((s) => [s.r + gap - b.l + 1, s.l - gap - b.r - 1])]) for (const y of [0, ...shut.flatMap((s) => [s.b + gap - b.t + 1, s.t - gap - b.b - 1])]) { const far = Math.abs(x) * (mid ? 1 : 1.15) + Math.abs(y) * (mid ? 1.5 : 1); if (far < least && b.l + x >= 0 && b.r + x <= w && b.t + y >= 0 && b.b + y <= h && !hits(x, y)) { least = far; dx = x; dy = y } } }
       shut.push({ l: b.l + dx, t: b.t + dy, r: b.r + dx, b: b.b + dy }); if (dx || dy) moves.set(a, `translate(${dx.toFixed(0)}px,${dy.toFixed(0)}px)`)
       if (a === 'bottom') this.floor = h - b.t - dy + gap
-      if (a === 'top') el.style.setProperty('--ty', `${(b.b + dy - parseFloat(getComputedStyle(this.toasts).top || '0') + parseFloat(el.style.getPropertyValue('--ty') || '0') + gap).toFixed(0)}px`)
+      if (a === 'top' || (ui.tall && a.startsWith('top'))) low = Math.max(low, b.b + dy)
     }
+    if (low) el.style.setProperty('--ty', `${(low - parseFloat(getComputedStyle(this.toasts).top || '0') + parseFloat(el.style.getPropertyValue('--ty') || '0') + gap).toFixed(0)}px`)
     for (const [a, m] of moves) this.stacks.get(a)!.style.transform = m
     if (!this.player) {
       // Remarks in passing stand between the thumbs, or above them where the screen is narrow.

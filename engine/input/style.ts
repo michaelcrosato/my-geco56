@@ -2,7 +2,7 @@
 const INK = '#1a202c'
 export const STYLE = `
 /* chips: keycaps, controller buttons, remotes, gestures */
-.g-glyph { display: inline-flex; align-items: center; gap: .16em; vertical-align: -.36em; font-size: 1em; line-height: 1; font-style: normal }
+.g-glyph { display: inline-flex; align-items: center; gap: .16em; vertical-align: middle; position: relative; top: -.04em; font-size: 1em; line-height: 1; font-style: normal }
 .g-glyph > svg, .g-glyph .g-mouse { height: 1.62em; width: auto; display: block; filter: drop-shadow(0 .06em .1em rgba(0,0,0,.35)) }
 .g-key {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.86em; height: 1.86em; margin: 0; padding: 0 .4em .12em; border: 0;
