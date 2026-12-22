@@ -132,7 +132,7 @@ const BASE = /* css */`
 .short .ui-pickscreen>h2{font-size:26t}.short .ui-pickscreen{gap:8u}
 .ui-purse{position:absolute;right:var(--g-right);top:var(--g-top);display:flex;gap:7u;align-items:center;color:var(--g-hud);text-shadow:var(--g-lift);font:800 24t/1 var(--g-font)}
 .ui-purse .ic{color:var(--g-warn)}
-.tall .ui-purse{position:relative;right:auto;top:auto}
+.tall .ui-purse,.live .ui-purse,.part .ui-purse{position:relative;right:auto;top:auto}
 .ui-cards{position:relative;display:flex;flex-wrap:wrap;gap:14u;justify-content:center;max-width:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding:12u}
 .ui-cards::-webkit-scrollbar{display:none}
 .ui-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;width:176u;padding:16u 14u 14u;gap:6u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);transition:transform .2s var(--spring),box-shadow .18s,background-color .14s,color .14s;animation:ui-rise .3s var(--spring) both;animation-delay:calc(var(--i,0)*35ms)}
@@ -151,7 +151,7 @@ const BASE = /* css */`
 .ui .stats i{display:block;height:7u;border-radius:9u;background:currentColor;opacity:.16;grid-area:1/2}
 .ui .stats u{display:block;height:7u;border-radius:9u;background:var(--g-fill);grid-area:1/2;width:calc(var(--v)*100%)}
 .ui-card.on{transform:translateY(-5u) scale(1.03)}
-.ui-card.off>*{opacity:.45}
+.ui-card.off>*{opacity:.5}.ui-card.off>.why,.ui-card.off>.cost{opacity:1}
 .ui-card .bolt{position:absolute;right:9u;top:9u;font-size:20u;opacity:1!important}
 .ui-cards.level .ui-card{width:124u;padding:12u 8u}.ui-cards.level .num{font:400 44t/1 var(--g-title)}
 .short .ui-card{padding:10u 10u;width:158u;gap:3u}.short .ui-card>.pic{height:74u;font-size:44u}.short .ui-card>.pic.body{height:118u}
@@ -183,6 +183,7 @@ const BASE = /* css */`
 .ui-seat>.pic canvas,.ui-seat>.pic img{width:100%;height:100%;object-fit:contain;display:block}
 .ui-seat>.pick{display:flex;align-items:center;justify-content:space-between;width:100%;font:700 18t/1.1 var(--g-font);min-height:36u;text-align:center}
 .ui-seat>.pick button{width:40u;height:40u;display:grid;place-items:center;font-size:18u}
+.ui-seat>p{font-size:14t;line-height:1.3;text-align:center}.ui-seat.shut>.pic{opacity:.4}.ui-seat .pick .ic{margin-right:4u;vertical-align:-.1em}
 .ui-seat.empty{opacity:.72;text-align:center}.ui-seat.empty .tail{margin-top:8u}
 .ui-seat.ready{box-shadow:inset 0 6u 0 var(--c),0 0 0 4u var(--c);transform:translateY(-4u)}
 .ui-seat .tail{min-height:1.3em;font-size:14t;opacity:.75;display:flex;gap:6u;align-items:center}.ui-seat.ready .tail{opacity:1;font-weight:800;font-size:17t;color:var(--g-good)}

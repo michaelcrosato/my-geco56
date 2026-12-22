@@ -19,6 +19,14 @@ test('a cutscene is skipped by a finger held anywhere, by a tap on its Skip butt
   const k = await play(FILM, { config: `controls: { jump: true }` }); await k.run(0.2); await k.eval((g) => g.state.film()); await k.run(0.3)
   await k.page.keyboard.down('KeyL'); await k.run(0.9); assert.equal(await k.eval((g) => g.hurry), 14); await k.page.keyboard.up('KeyL'); await k.run(21); assert.ok(await k.eval((g) => g.state.over)); await k.close()
 })
+test('the key that walked into a cutscene does not skip it, and a tap on Skip in its last moment leaves nothing pressed', async () => {
+  const s = await play(`${FILM}; g.state.short = () => { g.state.over = false; void g.cutscene(async () => { await g.wait(1) }).then(() => { g.state.over = g.time }) }`, { config: `controls: { jump: true, attack: true }` }), hurry = () => s.eval((g) => g.hurry), K = s.page.keyboard
+  await s.run(0.2); await K.down('KeyW'); await K.down('KeyJ'); await s.run(0.2); await s.eval((g) => g.state.film()); await s.run(1.5); assert.equal(await hurry(), 1)
+  await K.up('KeyJ'); await K.up('KeyW'); await s.run(0.1); await K.down('KeyW'); await s.run(0.9); assert.equal(await hurry(), 14); await K.up('KeyW'); await s.close()
+  const p = await play(`${FILM}; g.state.short = () => { g.state.over = false; void g.cutscene(async () => { await g.wait(1) }).then(() => { g.state.over = g.time }) }`, { device: 'phone', config: `controls: { jump: true }` }), f = await finger(p)
+  await p.run(0.2); await p.eval((g) => g.state.short()); await p.run(0.7); const b = await p.eval(() => { const r = document.querySelector('.g-bars button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+  await f.down(...b); await p.run(0.03); await f.up(); await p.page.waitForTimeout(60); await p.run(1.5); assert.ok(await p.eval((g) => g.state.over)); assert.equal(await p.eval((g) => g.input.pointer.down), false); await p.close()
+})
 test('E and a tap or click anywhere read on; a question waits for an answer', async () => {
   const body = `g.plane({ size: 30, mat: 'olive' }); const hero = g.character('toy_knight', { control: true }), npc = g.box({ pos: [0, 1, 1.4], name: 'Old Tom' }); g.state.said = 0; g.camera.follow(hero, 'third')
     g.use(npc, { label: 'Talk', run: async () => { await g.say(npc, 'One.'); g.state.said++; await g.say(npc, 'Two.'); g.state.said++; g.state.answer = await g.ask('Well?', ['Yes', 'No']) } })`

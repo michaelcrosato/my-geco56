@@ -2214,7 +2214,7 @@
     "best": {
      "type": "Record<string, number>",
      "optional": true,
-     "doc": "Records to keep, for this level (or mode, or the game): { Time: 24.6 } in seconds, { Score: 1200 }. Shown here, on the level's card and by g.best('Time'). After a win less is better for times, laps, moves, turns, steps, strokes, tries, falls and deaths; everything else, and everything after a loss, is better when it is more."
+     "doc": "Records to keep, for this level (or mode, or the game): { Time: 24.6 } in seconds, { Score: 1200 }. Shown here, on the level's card and by g.best('Time'). After a win less is better for times, laps, moves, turns, steps, strokes, tries, falls and deaths (not for 'Time left'); everything else is better when it is more. A game that only ever ends with g.lose keeps the longest time."
     },
     "scores": {
      "type": "any[]",
@@ -12094,7 +12094,7 @@
    "on": "Game",
    "name": "best",
    "sig": "best(name: string, of?: string | number): number | undefined",
-   "doc": "The record kept by g.win({ best }) or g.lose({ best }): g.best('Time') of what is being played, g.best('Time', 'level_2') of another level or mode.",
+   "doc": "The record kept by g.win({ best }) or g.lose({ best }): g.best('Time') of what is being played, g.best('Time', 'level_2') of another level or mode ('endless/2' for a level that belongs to a mode).",
    "file": "engine/ui/ui.ts"
   },
   {
@@ -18980,13 +18980,6 @@
   },
   {
    "on": "Switches",
-   "name": "any",
-   "sig": "any",
-   "doc": "Is anything held?",
-   "file": "engine/input/keyboard.ts"
-  },
-  {
-   "on": "Switches",
    "name": "at",
    "sig": "at(code: string)",
    "doc": "When it last went down.",
@@ -19011,6 +19004,13 @@
    "name": "settle",
    "sig": "settle()",
    "doc": "Forgets what happened while nobody was playing. A button pressed just now chose something in a menu: it counts again once it is let go.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Switches",
+   "name": "since",
+   "sig": "since(t: number)",
+   "doc": "Is anything held that went down after a moment?",
    "file": "engine/input/keyboard.ts"
   },
   {

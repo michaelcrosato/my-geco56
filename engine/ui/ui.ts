@@ -72,7 +72,7 @@ declare module '../game' {
     win(o?: EndOptions): void
     /** The round is lost: shows the losing panel with another try. */
     lose(o?: EndOptions): void
-    /** The record kept by g.win({ best }) or g.lose({ best }): g.best('Time') of what is being played, g.best('Time', 'level_2') of another level or mode. */
+    /** The record kept by g.win({ best }) or g.lose({ best }): g.best('Time') of what is being played, g.best('Time', 'level_2') of another level or mode ('endless/2' for a level that belongs to a mode). */
     best(name: string, of?: string | number): number | undefined
     /** Opens the pause menu. Escape, Start and the touch button do this by themselves. */
     pause(): void

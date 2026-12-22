@@ -233,7 +233,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-panel>header{background:#ffd91c;padding-bottom:14u;border-bottom:4u solid #111;margin-bottom:8u}.ui-panel h2,.ui-panel header .ui-x{color:var(--g-accent-ink)}.ui-panel h2{font-size:36t}
 .ui-row.on{border-radius:3u;box-shadow:0 0 0 3u #111}
 .ui-card{border-radius:3u;box-shadow:${ink}}
-.ui-card.on{background:var(--g-accent);color:var(--g-accent-ink);--g-dear:var(--g-accent-ink);transform:translate(-3u,-6u) rotate(-1.5deg) scale(1.03);box-shadow:0 0 0 4u #111,10u 12u 0 3u #111}
+.ui-card.on{background:var(--g-accent);color:var(--g-accent-ink);--em:currentColor;--g-dear:var(--g-accent-ink);transform:translate(-3u,-6u) rotate(-1.5deg) scale(1.03);box-shadow:0 0 0 4u #111,10u 12u 0 3u #111}
 .ui-card.on .stats u{background:currentColor}
 .ui-card>.pic{box-shadow:0 0 0 3u #111;border-radius:2u}
 .ui-card>.pic:not(.live){color:#fff;background:radial-gradient(circle,rgba(0,60,140,.35) 30%,transparent 34%) 0 0/9u 9u,#18b4ff}
@@ -477,7 +477,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-panel,.ui-box,.ui-seat{box-shadow:inset 0 0 0 2u var(--g-ink),inset 0 0 0 6u var(--g-paper),inset 0 0 0 7u var(--g-line),0 24u 60u rgba(0,0,0,.7)}
 .ui-row{border-radius:0}
 .ui-card{border-radius:0;box-shadow:inset 0 0 0 1.5u var(--g-line)}
-.ui-card.on{background:var(--g-accent);color:var(--g-accent-ink);--g-dear:currentColor;box-shadow:0 0 0 3u var(--g-accent),10u 12u 0 var(--g-own,var(--g-bad))}.ui-card.on .stats u{background:currentColor}
+.ui-card.on{background:var(--g-accent);color:var(--g-accent-ink);--em:currentColor;--g-dear:currentColor;box-shadow:0 0 0 3u var(--g-accent),10u 12u 0 var(--g-own,var(--g-bad))}.ui-card.on .stats u{background:currentColor}
 .ui-stat,.ui-toast,.ui-table div{border-radius:0;box-shadow:inset 0 0 0 1.5u var(--g-line)}
 .ui-box .who{color:var(--g-own,#f5f1e8);font:400 21t/1 var(--g-title)}
 .ui-box .face{filter:grayscale(1) contrast(1.25);border-radius:0}
@@ -662,7 +662,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .short .ui h2{font-size:16t}
 .ui-group,.ui-credits h3{color:var(--g-own,#29adff);opacity:1}
 .ui-row.on{--c0:var(--g-accent)}
-.ui-card.on{--e:var(--g-accent);--e2:#7e2553;background:#7e2553;color:#fff1e8;transform:translateY(-${p * 2}u);transition:none}
+.ui-card.on{--e:var(--g-accent);--e2:#7e2553;background:#7e2553;color:#fff1e8;--em:#ffec27;transform:translateY(-${p * 2}u);transition:none}
 .ui-card>.pic{border-radius:0}.ui-card:not(.on)>.pic:not(.live){color:var(--g-own,#29adff)}.ui-card.on>.pic:not(.live){color:#29adff}
 .ui-seat{--e:var(--c)}.ui-seat.ready{--e:var(--g-accent);--e2:var(--c)}
 .ui-seat,.ui-table div{padding:14u}.ui-table div{--e:var(--c,var(--g-line));min-height:46u}

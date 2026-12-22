@@ -30,19 +30,22 @@ export const storyPlugin: Plugin = {
     const bars = document.createElement('div'); bars.className = 'g-bars'; bars.innerHTML = '<style>.g-bars{position:absolute;inset:0;pointer-events:none;z-index:19;overflow:hidden}.ui-open>.g-bars button{display:none}.g-bars i{position:absolute;left:0;right:0;height:11%;background:#000;transition:transform .5s ease}.g-bars i:nth-of-type(1){top:0;transform:translateY(-101%)}.g-bars i:nth-of-type(2){bottom:0;transform:translateY(101%)}.g-bars[data-on] i{transform:none}.g-bars button{--k:0;position:absolute;right:max(3%,env(safe-area-inset-right,0px));bottom:calc(5.5% - 1.2em);height:2.4em;padding:0 1.1em;border:0;border-radius:9em;font:700 max(13px,calc(15px*var(--g-u,1)))/1 var(--g-font,system-ui);color:#fff;background:linear-gradient(90deg,var(--g-accent,#fff),var(--g-accent,#fff)) 0 100%/calc(var(--k)*100%) 100% no-repeat,rgba(255,255,255,.16);visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s;cursor:pointer}.g-bars button::after{content:"";position:absolute;inset:-14px -20px}.g-bars[data-hint] button{visibility:visible;opacity:1;pointer-events:auto}.g-bars[data-go] button{color:var(--g-accent-ink,#111)}</style><i></i><i></i><button type="button" tabindex="-1"></button>'
     g.root.append(bars); const label = bars.querySelector('button')!
     // The button stands for a finger that is held long enough, so that everybody's machine hears of it when playing online.
-    let tapped = false; label.addEventListener('click', () => { const p = g.players.find((x) => x.local && !x.bot); if (g.filming && p) { tapped = true; g.inputs.devices.seat(p).point.press(0.5, 0.5) } })
+    let tapped = false; const lift = () => { if (tapped) { tapped = false; g.inputs.devices.seat(g.player).point.release(false) } }; label.addEventListener('click', () => { const p = g.players.find((x) => x.local && !x.bot); if (g.filming && p) { tapped = true; g.inputs.devices.seat(p).point.press(0.5, 0.5) } })
     g.cutscene = async (script, o = {}) => {
       if (typeof script !== 'function') fail('g.cutscene() needs a function.', "Example: await g.cutscene(async () => { await g.camera.shot([0, 5, 9], [4, 3, 6], boss, boss, 3); await g.say(boss, 'You!') }).")
       if (g.filming) { await script(); return }
-      g.filming = true; if (o.bars !== false) bars.dataset.on = '1'; g.emit('filming', true); const held = g.players.map((p) => { const c: any = p.entity, was = c?.steers; if (c) { c.steers = false; c.move?.({ x: 0, z: 0 }) } return [c, was] }); let press = 0
+      g.filming = true; if (o.bars !== false) bars.dataset.on = '1'; g.emit('filming', true); const held = g.players.map((p) => { const c: any = p.entity, was = c?.steers; if (c) { c.steers = false; c.move?.({ x: 0, z: 0 }) } return [c, was] }), free = new Set<unknown>(); let press = 0
       const word = (k: Word) => g.ui?.shell.word(k) ?? k, hint = (on: boolean) => { if (on) bars.dataset.hint = '1'; else delete bars.dataset.hint }, lone = () => g.inputs.devices.kind(g.player) === 'touch'; tapped = false; label.style.setProperty('--k', '0'); label.textContent = word(lone() ? 'skip' : 'hold'); if (o.skip !== false && lone()) hint(true)
       const stop = g.update((dt) => {
-        if (o.skip === false || g.hurry > 1) return; const any = g.players.some((p) => p.input._now || p.input.pointer.down); press = any ? press + dt : 0
+        if (o.skip === false || g.hurry > 1) return; let any = false
+        // What somebody held already when it began, such as attack or sprint, counts once it was let go.
+        for (const p of g.players) if (!p.input._now && !p.input.pointer.down) free.add(p); else if (free.has(p)) any = true
+        press = any ? press + dt : 0
         hint(press > 0.05 || lone()); label.style.setProperty('--k', Math.min(1, press / 0.6).toFixed(2))
-        if (press > 0.6) { label.textContent = '▶▶'; bars.dataset.go = '1'; g.hurry = 14; if (tapped) g.inputs.devices.seat(g.player).point.release(false) }
+        if (press > 0.6) { label.textContent = '▶▶'; bars.dataset.go = '1'; g.hurry = 14; lift() }
       })
       try { await script() } catch (e) { report(e, 'cutscene') }
-      stop(); g.hurry = 1; g.filming = false; delete bars.dataset.on; delete bars.dataset.hint; delete bars.dataset.go; for (const [c, was] of held) if (c) c.steers = was; g.camera.cut(); g.emit('filming', false)
+      stop(); lift(); g.hurry = 1; g.filming = false; delete bars.dataset.on; delete bars.dataset.hint; delete bars.dataset.go; for (const [c, was] of held) if (c) c.steers = was; g.camera.cut(); g.emit('filming', false)
     }
     g.shatter = (e, o = {}) => {
       check(o, 'ShatterOptions', 'g.shatter'); if (!e.alive) return; const ob = e.object, box = new Box3().setFromObject(ob), size = box.getSize(new Vector3()), n = Math.min(24, o.pieces ?? 10), vol = Math.max(1e-3, size.x * size.y * size.z), s = Math.cbrt(vol / n) * 0.72, cols: Color[] = []

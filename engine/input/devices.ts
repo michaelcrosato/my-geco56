@@ -253,6 +253,7 @@ export class Devices {
     this.deal(); if (!this.polled) { this.polled = true; this.pads.poll() }
     this.watch(); this.keys.on.step(); this.touch.on.step(); this.view.flush()
   }
+  /** When the film under way began, or 0. */ private film = 0
   /** @internal fills one player's frame for this step */
   sample(p: Player, v: DataView) {
     const s = this.seat(p), m = this.mix.clear(), acts = this.inputs.actions, cam = p.camera
@@ -262,8 +263,9 @@ export class Devices {
     v.setUint32(0, bits >>> 0, true); v.setInt8(8, Math.round(clamp(m.x, -1, 1) * 127)); v.setInt8(9, Math.round(clamp(m.y, -1, 1) * 127))
     v.setUint16(10, Math.round((wrapAngle(cam.yaw) / Math.PI * 0.5 + 0.5) * 65535), true); v.setInt16(12, Math.round(clamp(cam.pitch, -3.2, 3.2) * 10000), true)
     v.setUint8(14, KINDS.indexOf(s.kind) + 1 << 5); this.view.sample(p, s, v)
-    // In a film any key, click or controller button counts, also one the game has no use for: held, it skips.
-    if ((this.g as any).filming && this.playing(p) && ((p === this.mousePlayer && this.keys.on.any) || s.pads.some((x) => x.v.some((k, i) => k > 0.5 && !x.mute[i])))) v.setUint8(14, v.getUint8(14) | 2)
+    // In a film any key, click or controller button counts, also one the game has no use for: held, it skips. Not what was held already when it began, such as the key that walked into it.
+    if (!(this.g as any).filming) this.film = 0; else if (!this.film) this.film = performance.now()
+    if (this.film && this.playing(p) && ((p === this.mousePlayer && this.keys.on.since(this.film)) || s.pads.some((x) => x.v.some((k, i) => k > 0.5 && !x.mute[i] && x.downAt[i] > this.film)))) v.setUint8(14, v.getUint8(14) | 2)
   }
   /** @internal once per drawn frame */
   frame(dt: number) {

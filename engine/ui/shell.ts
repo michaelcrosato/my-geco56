@@ -109,7 +109,7 @@ export interface EndOptions {
   stats?: Record<string, string | number>
   /** 0 to 3. Kept for the level that was played. */
   stars?: number
-  /** Records to keep, for this level (or mode, or the game): { Time: 24.6 } in seconds, { Score: 1200 }. Shown here, on the level's card and by g.best('Time'). After a win less is better for times, laps, moves, turns, steps, strokes, tries, falls and deaths; everything else, and everything after a loss, is better when it is more. */
+  /** Records to keep, for this level (or mode, or the game): { Time: 24.6 } in seconds, { Score: 1200 }. Shown here, on the level's card and by g.best('Time'). After a win less is better for times, laps, moves, turns, steps, strokes, tries, falls and deaths (not for 'Time left'); everything else is better when it is more. A game that only ever ends with g.lose keeps the longest time. */
   best?: Record<string, number>
   /** Results of several players, best first: g.players, or { name, score, color }. */
   scores?: any[]
@@ -406,6 +406,7 @@ export class Shell {
   // ---- winning and losing ----
   end(won: boolean, o: EndOptions) {
     const { g } = this; if (g.over || g.demo) return
+    for (const [name, value] of Object.entries(o.best ?? {})) if (typeof value !== 'number' || !Number.isFinite(value)) fail(`g.${won ? 'win' : 'lose'}({ best }): ${name} is ${JSON.stringify(value)}, which is not a number.`, 'Give times in seconds: best: { Time: g.time }.')
     g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9
     const { level, mode } = this.run, id = level && this.name(level, mode); if (won && id) { const was = g.save.$won?.[id]?.stars ?? 0; g.save.$won = { ...g.save.$won, [id]: { stars: Math.max(was, o.stars ?? 0) } } }
     this.keep(won, o.best ?? {})
@@ -415,16 +416,21 @@ export class Shell {
   private get place() { const { level, mode } = this.run; return level ? this.name(level, mode) : mode ? `mode:${mode.id}` : 'game' }
   /** What this round did to the records: by name, the value, the record before it, and whether that was beaten. */ private marks: { name: string; value: number; was?: number; now: number; fresh: boolean }[] = []
   private keep(won: boolean, best: Record<string, number>) {
-    const S = this.g.save, at = this.place, old = S.$best?.[at] ?? {}, all = { ...old }; this.marks = []
+    const S = this.g.save, at = this.place, all = { ...S.$best?.[at] }, lost = new Set<string>(S.$lost?.[at]); this.marks = []
     for (const [name, value] of Object.entries(best)) {
-      if (typeof value !== 'number' || !Number.isFinite(value)) fail(`g.${won ? 'win' : 'lose'}({ best }): ${name} is ${JSON.stringify(value)}, which is not a number.`, 'Give times in seconds: best: { Time: g.time }.')
-      const was = old[name] as number | undefined, less = won && LESS.test(name), fresh = was === undefined || (less ? value < was : value > was); if (fresh) all[name] = value; this.marks.push({ name, value, was, now: all[name], fresh: fresh && was !== undefined })
+      // How long somebody lasted and how fast somebody won are not the same record: the first win replaces what defeats have left, and no defeat replaces a win.
+      const quick = LESS.test(name) && !MORE.test(name), was = won && quick && lost.has(name) ? undefined : all[name] as number | undefined
+      const fresh = was === undefined || (won ? (quick ? value < was : value > was) : value > was && (!quick || lost.has(name)))
+      if (fresh) { all[name] = value; if (won) lost.delete(name); else lost.add(name) } this.marks.push({ name, value, was, now: all[name], fresh: fresh && was !== undefined })
     }
-    if (this.marks.length) S.$best = { ...S.$best, [at]: all }
+    if (this.marks.length) { S.$best = { ...S.$best, [at]: all }; S.$lost = { ...S.$lost, [at]: [...lost] } }
   }
   /** A record of what is being played, or of a level or mode by id. */
-  best(name: string, of?: string | number): number | undefined { const all = this.kept.$best ?? {}; return of === undefined ? all[this.place]?.[name] : (all[String(of)] ?? all[`mode:${of}`])?.[name] }
-  private bestOf(at: string) { return Object.entries(this.kept.$best?.[at] ?? {}).map(([k, v]) => amount(k, v as number)).join(' · ') }
+  best(name: string, of?: string | number): number | undefined {
+    const all = this.kept.$best ?? {}; if (of === undefined) return all[this.place]?.[name]; const { modes, levels } = this.o, known = [...modes.flatMap((m) => [m.id, ...(m.levels || []).map((l) => this.name(l, m))]), ...levels.map((l) => String(l.id))]
+    if (!known.includes(String(of))) fail(`g.best('${name}', '${of}'): there is no level or mode with that id.`, known.length ? suggest(String(of), known) : "Without levels and modes ask for g.best('Time')."); return (all[String(of)] ?? all[`mode:${of}`])?.[name]
+  }
+  private bestOf(at: string) { const all = Object.entries(this.kept.$best?.[at] ?? {}); return all.map(([k, v]) => `${all.length > 1 && !TIME.test(k) ? `${k} ` : ''}${amount(k, v as number)}`).join(' · ') }
   private showEnd(won: boolean, o: EndOptions) {
     const { g, ui } = this, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; ui.sound(won ? 'win' : 'lose')
     if (won && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
@@ -487,9 +493,9 @@ export class Shell {
     if (this.burst && !this.burst.frame(dt, ui.w, ui.h, ui.u)) { this.burst.el.remove(); this.burst = undefined }
   }
 }
-/** Records where less is better. */ const LESS = /time|lap|moves?\b|turns?\b|steps?\b|strokes?|tries|falls|deaths?/i
+/** Records where less is better. */ const LESS = /time|lap|moves?\b|turns?\b|steps?\b|strokes?|tries|falls|deaths?/i, MORE = /left|remain|bonus|surviv/i, TIME = /time|lap/i
 /** 24.6 s, 1:23.4 or 1,200. */
-const amount = (name: string, v: number) => /time|lap/i.test(name) ? v < 60 ? `${v.toFixed(1)} s` : `${Math.floor(v / 60)}:${(Math.floor(v % 60 * 10) / 10).toFixed(1).padStart(4, '0')}` : (Math.round(v * 10) / 10).toLocaleString('en')
+const amount = (name: string, v: number) => TIME.test(name) ? v < 60 ? `${v.toFixed(1)} s` : `${Math.floor(v / 60)}:${(Math.floor(v % 60 * 10) / 10).toFixed(1).padStart(4, '0')}` : (Math.round(v * 10) / 10).toLocaleString('en')
 const _at = new Vector3(), _dir = new Vector3()
 /** A value from min to max on a slider from 0 to 1. Where the range is wide, equal steps multiply, so that 1 is near the middle. */
 const scale = (min: number, max: number, get: () => number, set: (v: number) => void) => max / min > 5 ? { get: () => Math.log(get() / min) / Math.log(max / min), set: (v: number) => set(min * (max / min) ** v) } : { get: () => (get() - min) / (max - min), set: (v: number) => set(min + v * (max - min)) }
