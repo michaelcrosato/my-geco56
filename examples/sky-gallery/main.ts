@@ -1,5 +1,11 @@
-// Every hour and every weather over one simple landscape. Drag to look around; the arrow keys change the hour and the weather.
+// Every hour and every weather over one simple landscape. Left and right go through them, each change taking three seconds.
+// Other scenes: table (a board game under a lamp), room (a dark hall), space, photo (photographed skies).
 import { game, fbm, ridged, Rng, THREE, type SkyOptions } from 'geco'
+
+const SKIES: SkyOptions[] = [
+  { time: 'afternoon' }, { time: 'golden', motes: 'pollen' }, { time: 'sunset', weather: 'clear' }, { time: 'dusk', planets: [{ kind: 'gas', rings: true, yaw: 0.2, pitch: 0.35, size: 0.4 }] }, { time: 'night', motes: 'fireflies' }, { time: 'midnight' }, { time: 'dawn', haze: 1.6 }, { time: 'morning', motes: 'petals' }, { time: 'noon' },
+  { time: 14, weather: 'cloudy' }, { time: 14, weather: 'overcast' }, { time: 14, weather: 'rain' }, { time: 17, weather: 'storm' }, { time: 7, weather: 'fog' }, { time: 13, weather: 'snow' }, { time: 13, weather: 'blizzard' }, { time: 16, weather: 'dust' }, { time: 15, weather: 'ash', motes: 'embers' }, { time: 16.5, motes: 'leaves' },
+]
 
 const height = (x: number, z: number) => {
   const r = Math.hypot(x, z), near = fbm(x * 0.012, z * 0.012, 4, 3) * 7 * Math.min(1, r / 60), lake = -5 * Math.exp(-(((x + 34) / 26) ** 2 + ((z - 46) / 20) ** 2))
@@ -48,22 +54,22 @@ game({
   title: 'Sky gallery', look: 'natural', controls: { next: { key: 'ArrowRight', label: 'Later' }, prev: { key: 'ArrowLeft', label: 'Earlier' } }, scenes: { table, room, space, photo },
   play(g, params: { sky?: SkyOptions }) {
     land(g); g.sky(params.sky ?? {})
-    const r = new Rng(4), at = (x: number, z: number, up = 0): [number, number, number] => [x, height(x, z) + up, z]
+    const r = new Rng(4), on = (x: number, z: number, up = 0): [number, number, number] => [x, height(x, z) + up, z]
     for (let i = 0; i < 150; i++) { // trees of cones and balls
       const an = r.range(0, 6.28), d = 14 + r.next() ** 0.7 * 190, x = Math.sin(an) * d, z = Math.cos(an) * d, y = height(x, z), k = r.range(0.8, 1.5); if (y < -1.4 || (Math.abs(x) < 9 && z < 24 && z > -30)) continue
-      g.cylinder({ pos: at(x, z, 0.9 * k), r: 0.16 * k, h: 2 * k, mat: '#6b4a34', body: 'none' })
-      if (r.chance(0.55)) for (let j = 0; j < 3; j++) g.cone({ pos: at(x, z, (2.1 + j * 1.15) * k), r: (1.55 - j * 0.38) * k, h: 1.9 * k, mat: ['#2f6a45', '#38784b', '#43874f'][j], body: 'none' })
-      else for (const [ox, oy, oz, s] of [[0, 3, 0, 1.35], [0.8, 2.6, 0.3, 0.95], [-0.7, 2.7, -0.4, 1]]) g.ball({ pos: at(x, z).map((v, q) => v + [ox, oy, oz][q] * k) as any, r: s * k, mat: ['#5d9440', '#6aa348', '#7d9f3c'][j3(r)], body: 'none' })
+      g.cylinder({ pos: on(x, z, 0.9 * k), r: 0.16 * k, h: 2 * k, mat: '#6b4a34', body: 'none' })
+      if (r.chance(0.55)) for (let j = 0; j < 3; j++) g.cone({ pos: on(x, z, (2.1 + j * 1.15) * k), r: (1.55 - j * 0.38) * k, h: 1.9 * k, mat: ['#2f6a45', '#38784b', '#43874f'][j], body: 'none' })
+      else for (const [ox, oy, oz, s] of [[0, 3, 0, 1.35], [0.8, 2.6, 0.3, 0.95], [-0.7, 2.7, -0.4, 1]]) g.ball({ pos: on(x, z).map((v, q) => v + [ox, oy, oz][q] * k) as any, r: s * k, mat: ['#5d9440', '#6aa348', '#7d9f3c'][r.int(0, 2)], body: 'none' })
     }
     const mats = ['#f2f2f2', { color: '#ffffff', metal: 1, rough: 0.03 }, { color: '#e8b34a', metal: 1, rough: 0.28 }, { color: '#c62f2f', rough: 0.25, coat: 1 }, '#2a2a2a']
-    mats.forEach((mat, i) => g.ball({ pos: at(-5.2 + i * 1.9, 3.5, 0.72), r: 0.72, mat, body: 'none' }))
-    g.capsule({ pos: at(4.8, 2.2, 0.88), r: 0.28, h: 1.76, mat: '#d9694a', body: 'none', tag: 'person' })
-    g.box({ pos: at(8.2, 5.5, 0.6), size: 1.2, mat: '#c9a06a', body: 'none' }); g.box({ pos: at(9.3, 4.6, 0.4), size: 0.8, rot: 0.5, mat: '#c9a06a', body: 'none' })
+    mats.forEach((mat, i) => g.ball({ pos: on(-5.2 + i * 1.9, 3.5, 0.72), r: 0.72, mat, body: 'none' }))
+    g.capsule({ pos: on(4.8, 2.2, 0.88), r: 0.28, h: 1.76, mat: '#d9694a', body: 'none', tag: 'person' })
+    g.box({ pos: on(8.2, 5.5, 0.6), size: 1.2, mat: '#c9a06a', body: 'none' }); g.box({ pos: on(9.3, 4.6, 0.4), size: 0.8, rot: 0.5, mat: '#c9a06a', body: 'none' })
     // a small house, to see walls in shade and rain on a roof
     const hx = 13, hz = 17, hy = height(hx, hz); for (const [x, y, z, w, h, d] of [[0, 1.4, 3, 7, 3.4, 0.25], [-3.4, 1.4, 0, 0.25, 3.4, 6], [3.4, 1.4, 0, 0.25, 3.4, 6], [-2.4, 1.4, -3, 2.3, 3.4, 0.25], [2.4, 1.4, -3, 2.3, 3.4, 0.25], [0, 2.8, -3, 2.6, 0.7, 0.25]]) g.box({ pos: [hx + x, hy + y, hz + z], size: [w, h, d], mat: '#e9dcc3', body: 'none' })
     for (const s of [-1, 1]) g.box({ pos: [hx + s * 2.05, hy + 4.1, hz], size: [4.9, 0.22, 7.4], rot: [0, 0, -s * 0.62], mat: '#a5503f', body: 'none' }); g.box({ pos: [hx, hy + 0.02, hz], size: [7, 0.2, 6.4], mat: '#8a6f55', body: 'none' })
     g.camera.look([0, height(0, -9) + 2.1, -9.5], [0.6, height(0, 6) + 2.2, 6], 58)
+    let at = 0; g.update(() => { const step = (g.input.pressed('next') ? 1 : 0) - (g.input.pressed('prev') ? 1 : 0); if (step) { at = (at + step + SKIES.length) % SKIES.length; g.sky.set({ motes: [], planets: [], haze: 1, ...SKIES[at] }, 3) } })
     ;(window as any).view = { low: () => g.camera.look([0, height(0, -9) + 1.7, -9.5], [0.6, height(0, 6) + 4.4, 6], 58), up: () => g.camera.look([0, height(0, -9) + 1.7, -9.5], [0.6, height(0, 6) + 14, 6], 75), at: (yaw: number, pitch = 0.1, fov = 58) => g.camera.look([0, height(0, -9) + 2.1, -9.5], [Math.sin(yaw) * 20, height(0, -9) + 2.1 + Math.tan(pitch) * 20, -9.5 + Math.cos(yaw) * 20], fov), lum: () => { const P = g.render.pipeline as any, b = new Uint16Array(4); g.render.gl.readRenderTargetPixels(P.lum[P.lumIndex], 0, 0, 1, 1, b); return +THREE.DataUtils.fromHalfFloat(b[0]).toFixed(3) } }
   },
 })
-const j3 = (r: any) => r.int(0, 2)

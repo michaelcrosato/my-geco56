@@ -192,7 +192,7 @@ export class Sky {
   /** @internal */ frame(dt: number) {
     if (!this.live) return; const { g, s, now, u } = this, r = g.render, G = GLOBALS, out = this.open
     // Under a lamp the scene may be a table top: follow how far the camera has ever been from what it looks at.
-    this.widest = Math.max(this.widest, r.rigs[0].focus); r.size = s.room > 0.5 ? clamp(this.widest / 9, 0.06, 1) : 1
+    this.widest = Math.max(this.widest, r.rigs[0].focus); r.size = s.room > 0.5 ? clamp(this.widest / 9, 0.06, 1) : 1; G.gFogMix.value.y = r.rigs[0].three.far * 0.96
     if (r.quality.name !== this.quality) { this.heavens.root.removeFromParent(); this.ready(); g.scene.add(this.heavens.root); this.extras(this.o, true); this.fresh = true }
     const all = this.fresh, moving = all || this.t < 1 || this.paintedLook !== r.lookName || Math.abs(now.hour - this.paintedHour) > 0.002; this.fresh = false
     if (moving) this.paint()

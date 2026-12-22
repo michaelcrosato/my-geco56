@@ -67,6 +67,11 @@ test('roofs keep the ground dry and the height map knows how high they are', asy
   assert.ok(Math.abs(open) < 0.3, `open ground at ${open}`); assert.ok(Math.abs(roof - 4.2) < 0.3, `roof at ${roof}`)
   assert.ok(await s.eval((g) => g.sky.now.wet) > 0.8); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('scenes come and go without leaving anything on the graphics card', async () => {
+  const s = await play(`const n = (g.session.n = (g.session.n ?? 0) + 1); g.sky({ weather: (['rain', 'snow', 'fair'] as const)[n % 3], motes: 'pollen', planets: [{ kind: 'ice' }] }); g.light({ pos: [0, 2, 2], glow: true })`)
+  const count = async () => { for (let i = 0; i < 3; i++) await s.page.evaluate(async () => { __geco.g.restart(0); await __geco.run(0.6) }); return s.eval((g) => ({ ...g.render.gl.info.memory, late: g.render.pipeline.late.children.length })) }
+  const a = await count(); await count(); const b = await count(); assert.deepEqual(b, a); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('mistakes say how to fix them', async () => {
   const s = await play(`const t = (f: () => void) => { try { f(); return 'no error' } catch (e: any) { return e.message } }
     g.state.m = [t(() => g.sky({ time: 'evening' } as any)), t(() => g.sky({ weather: 'rainy' } as any)), t(() => g.sky({ cloud: 1 } as any)), t(() => g.sky.set({ weather: 'rain' }, '5' as any)), t(() => g.sky({ hdri: 'nowhere' })), t(() => g.sky({ planets: [{ kind: 'mars' }] } as any)), t(() => g.sky({ motes: 'firefly' } as any))]`)

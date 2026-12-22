@@ -1,7 +1,7 @@
 // From the scene to the picture: HDR scene → ambient occlusion → water and effects → glow, light shafts, focus → grade.
 import {
-  AlwaysDepth, BufferGeometry, Camera, CustomBlending, DataTexture, DepthTexture, DstColorFactor, Float32BufferAttribute, HalfFloatType, LinearFilter, Mesh, MultiplyBlending, NearestFilter, NoBlending, Object3D,
-  OrthographicCamera, PerspectiveCamera, RedFormat, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, ZeroFactor, Matrix4, GLSL3,
+  AlwaysDepth, BufferGeometry, DataTexture, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, Matrix4, Mesh, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
+  UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three'
 import { AIR_GLSL, AIR_PARS, GLOBALS } from './chunks'
 import { solidTexture } from '../core/assets'
@@ -153,7 +153,6 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
       ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tBeams: u(null), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
       uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
     })
-    void CustomBlending; void DstColorFactor; void ZeroFactor
   }
   private targets(w: number, h: number): Targets {
     const key = `${w}x${h}x${this.quality.msaa}`; let t = this.sets.get(key)
@@ -294,4 +293,3 @@ void main() {
 }`
 /** A small tiling random texture, for shaders. */
 export function noiseTexture(size = 64) { const d = new Uint8Array(size * size); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 255; const t = new DataTexture(d, size, size, RedFormat, UnsignedByteType); t.wrapS = t.wrapT = RepeatWrapping; t.needsUpdate = true; return t }
-void RGBAFormat; void Camera

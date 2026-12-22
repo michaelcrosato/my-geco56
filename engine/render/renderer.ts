@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Box3, Color, DirectionalLight, FogExp2, HemisphereLight, Light, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
+import { Box3, Color, FogExp2, HemisphereLight, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
@@ -73,7 +73,6 @@ export class Render {
     const best = this.guess(); this.setQuality(g.tool.quality ?? g.save.$quality ?? best)
     addEventListener('resize', () => this.resize()); this.resize()
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); warn('The graphics context was lost.', 'Usually too much memory: use fewer or smaller textures.') })
-    void ACESFilmicToneMapping
   }
   private guess(): string {
     const ua = navigator.userAgent, tv = /smart-?tv|tizen|web0s|webos|bravia|aft|googletv|crkey|hbbtv/i.test(ua), phone = /android|iphone|ipad|mobile/i.test(ua) || (navigator.maxTouchPoints > 2 && /mac/i.test(ua))
@@ -204,7 +203,6 @@ export class Render {
   /** Size of a three.js object in metres. */
   measureObject(o: any) { return new Box3().setFromObject(o).getSize(new Vector3()) }
 }
-void Light; void DirectionalLight
 
 declare module '../game' {
   interface GameConfig {
