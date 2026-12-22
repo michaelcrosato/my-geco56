@@ -14,6 +14,8 @@ export type { PropOptions, ShapeOptions } from './world/props'
 export type { MaterialLike, MaterialOptions } from './render/materials'
 export type { BodyOptions, RayHit, RayOptions } from './physics/physics'
 export { Lamp } from './render/renderer'
+export { Sculpture, Maker, Piece, surfaceNets } from './render/sculpt'
+export type { SculptOptions } from './render/sculpt'
 export type { LookName, LightOptions } from './render/renderer'
 export type { CameraMode, CameraOptions } from './render/camera'
 export { CameraRig } from './render/camera'
@@ -44,6 +46,7 @@ import { renderPlugin } from './render/renderer'
 import { batchPlugin } from './render/batch'
 import { materialsPlugin } from './render/materials'
 import { propsPlugin } from './world/props'
+import { sculptPlugin } from './render/sculpt'
 import { inputPlugin } from './input/input'
 import { skyPlugin } from './world/sky'
 import { worldPlugin } from './world/world'
@@ -65,4 +68,4 @@ import { netPlugin } from './net/net'
 const load = physicsPlugin.install!
 physicsPlugin.install = async (g) => { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await loadPhysics(); load(g) }
 // Install order. Each plugin's own order decides when its step and frame hooks run.
-builtinPlugins(physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, aiPlugin, combatPlugin, shooterPlugin, vehiclePlugin, racingPlugin, defensePlugin, gridPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin)
+builtinPlugins(physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, aiPlugin, combatPlugin, shooterPlugin, vehiclePlugin, racingPlugin, defensePlugin, gridPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin)

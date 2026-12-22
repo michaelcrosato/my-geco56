@@ -17,10 +17,10 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { MeshoptDecoder } from 'meshopt'
-const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); gl.toneMapping = THREE.AgXToneMapping; gl.toneMappingExposure = 1.25; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap
+const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); gl.toneMapping = THREE.NeutralToneMapping; gl.toneMappingExposure = 0.95; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.01, 5000), env = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture
-scene.environment = env; scene.environmentIntensity = 0.55
-const sun = new THREE.DirectionalLight('#fff2dd', 2.6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; scene.add(sun, sun.target)
+scene.environment = env; scene.environmentIntensity = 0.5
+const sun = new THREE.DirectionalLight('#fff2dd', 2.2); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; scene.add(sun, sun.target)
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.35 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
 const bar = new THREE.Group(); { const m = new THREE.MeshBasicMaterial({ color: '#ff3b30' }), b = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 1.7, 4, 8), m), h = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), m); b.position.y = 0.9; h.position.y = 1.69; bar.add(b, h); scene.add(bar) }
 const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1, '#35a0ff'); scene.add(arrow)

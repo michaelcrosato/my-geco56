@@ -70,6 +70,8 @@ export class Textures {
       return sharp(d, { raw: { width: any.w, height: any.h, channels: 3 } }).webp({ quality, effort: 6, smartSubsample: true }).toBuffer()
     })
   }
+  /** A small data image kept without loss. */
+  async exactLinear(name, png) { return this.put(name, sha(String(VERSION), png, 'exact'), { linear: true }, () => sharp(png).webp({ lossless: true, effort: 6, exact: true }).toBuffer()) }
   /** Average colour of a grey or colour image, 0..1. */
   static async mean(file) { const s = await sharp(file, { limitInputPixels: false }).stats(); return s.channels.map((c) => c.mean / 255) }
 }

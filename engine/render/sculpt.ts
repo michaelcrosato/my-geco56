@@ -1,0 +1,254 @@
+// Models made in code: bevelled, painted, softly shaded pieces joined into one mesh that is drawn as cheaply as a library model.
+import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Euler, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
+import type { Game, Plugin } from '../game'
+import { check, fail, suggest } from '../core/errors'
+import { clamp, fbm, noise3, Rng, toColor, type Tint } from '../core/math'
+import { boxGeometry, Prop, type PropOptions } from '../world/props'
+import { partsOf } from './batch'
+
+export interface SculptOptions {
+  /** Softly darkens creases and undersides, 0..1. Default 0.8. */
+  shade?: number
+  /** Lightens towards the top and darkens towards the bottom, 0..1. Default 0.25. */
+  fade?: number
+  /** Small random differences of colour between pieces, 0..1. Default 0.12. */
+  vary?: number
+  /** Bends straight edges a little, as if made by hand, in metres. Default 0. */
+  wobble?: number
+  /** Changes the random details. */
+  seed?: number
+  /** How it is solid when placed: 'box', 'hull', 'mesh', 'cylinder' or 'none'. Default 'hull'. */
+  shape?: 'box' | 'hull' | 'mesh' | 'cylinder' | 'ball' | 'none'
+}
+/** Surfaces by name: roughness, metal, glow. */
+const SURFACES: Record<string, { rough: number; metal: number; glow?: number; color?: string }> = {
+  matte: { rough: 0.92, metal: 0 }, wood: { rough: 0.82, metal: 0, color: '#9a6a3c' }, stone: { rough: 0.95, metal: 0, color: '#9a9890' }, paint: { rough: 0.45, metal: 0 }, gloss: { rough: 0.18, metal: 0 }, plastic: { rough: 0.38, metal: 0 }, rubber: { rough: 0.95, metal: 0, color: '#26272b' }, cloth: { rough: 1, metal: 0 }, clay: { rough: 0.75, metal: 0 },
+  metal: { rough: 0.36, metal: 1, color: '#b9bec6' }, iron: { rough: 0.6, metal: 0.85, color: '#5b5f66' }, gold: { rough: 0.24, metal: 1, color: '#ffc64a' }, copper: { rough: 0.32, metal: 1, color: '#d98452' }, chrome: { rough: 0.06, metal: 1, color: '#eef2f6' }, glow: { rough: 0.6, metal: 0, glow: 1 }, neon: { rough: 0.6, metal: 0, glow: 2.6 }, lamp: { rough: 0.6, metal: 0, glow: 1.6, color: '#ffd98a' },
+}
+type V3 = [number, number, number]
+const _v = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), _c = new Color()
+
+/** One or more pieces you can still move, bend and paint. Every method returns the piece, so calls can be chained. */
+export class Piece {
+  constructor(readonly geos: Raw[]) {}
+  private each(f: (v: Vector3) => void) { for (const g of this.geos) { const p = g.pos; for (let i = 0; i < p.length; i += 3) { _v.set(p[i], p[i + 1], p[i + 2]); f(_v); p[i] = _v.x; p[i + 1] = _v.y; p[i + 2] = _v.z } g.moved = true } return this }
+  private map(m: Matrix4) { return this.each((v) => v.applyMatrix4(m)) }
+  /** Moves it. */
+  at(x: number, y = 0, z = 0) { return this.map(_m.makeTranslation(x, y, z)) }
+  /** Turns it by radians around x, y and z, about the origin. Turn before you move. */
+  turn(x = 0, y = 0, z = 0) { return this.map(_m.makeRotationFromEuler(_e.set(x, y, z, 'YXZ'))) }
+  scale(x: number, y = x, z = x) { this.map(_m.makeScale(x, y, z)); if (x * y * z < 0) for (const g of this.geos) for (let i = 0; i < g.idx.length; i += 3) { const t = g.idx[i]; g.idx[i] = g.idx[i + 1]; g.idx[i + 1] = t } return this }
+  private span() { let lo = Infinity, hi = -Infinity; for (const g of this.geos) for (let i = 1; i < g.pos.length; i += 3) { lo = Math.min(lo, g.pos[i]); hi = Math.max(hi, g.pos[i]) } return [lo, hi - lo || 1] as const }
+  /** Makes the top narrower (0.5 is half as wide) or wider. */
+  taper(x: number, z = x) { const [lo, h] = this.span(); return this.each((v) => { const t = (v.y - lo) / h; v.x *= 1 + (x - 1) * t; v.z *= 1 + (z - 1) * t }) }
+  /** Twists the top by some radians. */
+  twist(a: number) { const [lo, h] = this.span(); return this.each((v) => { const t = (v.y - lo) / h * a, c = Math.cos(t), s = Math.sin(t), x = v.x; v.x = x * c + v.z * s; v.z = -x * s + v.z * c }) }
+  /** Curves it towards +Z by some radians from bottom to top. */
+  bend(a: number) { if (Math.abs(a) < 1e-4) return this; const [lo, h] = this.span(), R = h / a; return this.each((v) => { const t = (v.y - lo) / h * a, r = R - v.z; v.y = lo + r * Math.sin(t); v.z = R - r * Math.cos(t) }) }
+  /** Bulges the middle outwards (or in, below 0). */
+  bulge(k: number) { const [lo, h] = this.span(); return this.each((v) => { const t = (v.y - lo) / h, s = 1 + k * Math.sin(Math.PI * t); v.x *= s; v.z *= s }) }
+  /** Roughens it: amount in metres, detail in bumps per metre. */
+  noise(amount = 0.05, detail = 2, seed = 0) { return this.each((v) => { const x = v.x * detail + seed, y = v.y * detail, z = v.z * detail, a = noise3(x, y, z), b = noise3(x + 31, y, z), c = noise3(x, y + 47, z); v.x += a * amount; v.y += b * amount; v.z += c * amount }) }
+  /** Paints it: any colour, and a surface name such as 'metal' or 'glow' if you like. */
+  color(c: Tint, surface?: string) { toColor(c, _c); for (const g of this.geos) { g.color = [_c.r, _c.g, _c.b]; if (surface) surfaceOf(surface, g) } return this }
+  /** Blends to another colour towards the top. */
+  to(c: Tint) { toColor(c, _c); for (const g of this.geos) g.top = [_c.r, _c.g, _c.b]; return this }
+  /** Flat facets, as if cut with a knife. */
+  facets() { for (const g of this.geos) g.flat = true; return this }
+}
+interface Raw { pos: Float32Array; idx: Uint32Array | number[]; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; flat: boolean; moved: boolean; part: string; crease: number }
+const surfaceOf = (name: string, r: Raw) => { const s = SURFACES[name]; if (!s) fail(`There is no surface called "${name}".`, suggest(name, Object.keys(SURFACES))); r.rough = s.rough; r.metal = s.metal; r.glow = s.glow ?? 0 }
+
+/** Hands you pieces to build with. Sizes are metres; new pieces are centred on the origin, so move them with .at(x, y, z). */
+export class Maker {
+  /** @internal */ raws: Raw[] = []; private cur = { color: [0.8, 0.8, 0.8] as V3, rough: 0.85, metal: 0, glow: 0 }; private stack: Raw[][] = []; private partName = ''; /** @internal */ pivots = new Map<string, Vector3>()
+  /** Random numbers for this model; always the same for the same seed. */
+  readonly rng: Rng
+  constructor(seed: number) { this.rng = new Rng(seed) }
+  /** Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both. */
+  paint(c: Tint, surface?: string) { const s = typeof c === 'string' ? SURFACES[c] : undefined; if (s) { if (s.color) { toColor(s.color, _c); this.cur.color = [_c.r, _c.g, _c.b] } Object.assign(this.cur, { rough: s.rough, metal: s.metal, glow: s.glow ?? 0 }) } else { toColor(c, _c); this.cur.color = [_c.r, _c.g, _c.b]; if (surface) { const x: any = {}; surfaceOf(surface, x); Object.assign(this.cur, x) } else if (this.cur.glow || this.cur.metal) Object.assign(this.cur, { rough: 0.85, metal: 0, glow: 0 }) } return this }
+  private add(g: BufferGeometry, crease = 0.7): Piece {
+    const n = g.index ? g : g, p = n.attributes.position, idx = n.index ? Array.from(n.index.array) : Array.from({ length: p.count }, (_, i) => i), raw: Raw = { pos: new Float32Array(p.count * 3), idx, color: [...this.cur.color], rough: this.cur.rough, metal: this.cur.metal, glow: this.cur.glow, flat: false, moved: true, part: this.partName, crease }
+    for (let i = 0; i < p.count; i++) { raw.pos[i * 3] = p.getX(i); raw.pos[i * 3 + 1] = p.getY(i); raw.pos[i * 3 + 2] = p.getZ(i) }
+    g.dispose(); this.raws.push(raw); for (const s of this.stack) s.push(raw); return new Piece([raw])
+  }
+  /** A box with bevelled edges. bevel in metres; 0 for sharp. */
+  box(w: number, h = w, d = w, bevel = Math.min(w, h, d) * 0.1) { const div = (x: number) => Math.min(6, Math.max(1, Math.round(x / Math.max(w, h, d) * 3))); if (bevel > 0) return this.add(boxGeometry(w, h, d, bevel)); return this.add(new BoxGeometry(w, h, d, div(w), div(h), div(d)), 0.6) }
+  ball(r: number, detail = r < 0.15 ? 10 : 20) { return this.add(new SphereGeometry(r, detail, Math.round(detail * 0.7)), 2) }
+  /** A cylinder, prism (few sides) or cut cone (top smaller than r). */
+  cylinder(r: number, h: number, o: { top?: number; sides?: number; bevel?: number } = {}) {
+    const t = o.top ?? r, sides = o.sides ?? Math.max(12, Math.min(40, Math.round(10 + r * 18))), b = Math.min(o.bevel ?? Math.min(r, h) * 0.12, r * 0.45, h * 0.45, t > 0.001 ? t * 0.9 : 1), pts: Vector2[] = [new Vector2(0, -h / 2)]
+    const arc = (cx: number, cy: number, a0: number, a1: number) => { for (let i = 0; i <= 3; i++) { const a = a0 + (a1 - a0) * i / 3; pts.push(new Vector2(Math.max(0, cx + Math.cos(a) * b), cy + Math.sin(a) * b)) } }
+    if (b > 0.0005) { arc(r - b, -h / 2 + b, -Math.PI / 2, 0); if (t > b * 1.01) arc(t - b, h / 2 - b, 0, Math.PI / 2); pts.push(new Vector2(0, h / 2)) } else pts.push(new Vector2(r, -h / 2), new Vector2(t, h / 2), new Vector2(0, h / 2))
+    return this.add(new LatheGeometry(pts, sides), sides < 11 ? 0.5 : 0.75)
+  }
+  cone(r: number, h: number, sides?: number) { return this.cylinder(r, h, { top: 0.0001, sides }) }
+  capsule(r: number, h: number) { return this.add(new CapsuleGeometry(r, Math.max(0.001, h - 2 * r), 6, 18), 2) }
+  /** A ring lying flat; t is half its thickness. */
+  ring(r: number, t: number, arc = Math.PI * 2) { return this.add(new TorusGeometry(r, t, 12, Math.max(16, Math.round(r * 24)), arc).rotateX(Math.PI / 2), 2) }
+  /** Spins an outline around the y axis: [[radius, height], …] from bottom to top. Vases, domes, bells, wheels. */
+  lathe(outline: [number, number][], sides = 28) { return this.add(new LatheGeometry(outline.map(([x, y]) => new Vector2(Math.max(0, x), y)), sides), 0.75) }
+  /** Cuts a flat outline [[x, y], …] and gives it a thickness, with bevelled edges. Signs, gears, leaves, blades, roofs. */
+  plate(outline: [number, number][], thick = 0.1, bevel = Math.min(0.04, thick * 0.3)) { const s = new Shape(outline.map(([x, y]) => new Vector2(x, y))), g = new ExtrudeGeometry(s, { depth: Math.max(0.001, thick - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -thick / 2 + bevel); return this.add(g, 0.6) }
+  /** A pipe, rope, branch or tentacle through points. r may be a function of 0..1 along it. */
+  tube(points: V3[], r: number | ((t: number) => number), sides = 10) {
+    const c = new CatmullRomCurve3(points.map((p) => new Vector3(...p)), false, 'centripetal'), n = Math.max(4, Math.min(60, Math.round(points.length * 7))), fr = c.computeFrenetFrames(n, false), pos: number[] = [], idx: number[] = [], rad = typeof r === 'function' ? r : () => r
+    for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n), R = Math.max(0.0005, rad(i / n)); for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R; pos.push(p.x + fr.normals[i].x * x + fr.binormals[i].x * y, p.y + fr.normals[i].y * x + fr.binormals[i].y * y, p.z + fr.normals[i].z * x + fr.binormals[i].z * y) } }
+    for (let i = 0; i < n; i++) for (let j = 0; j < sides; j++) { const a = i * sides + j, b = i * sides + (j + 1) % sides; idx.push(a, b, a + sides, b, b + sides, a + sides) }
+    for (const [k, dir] of [[0, 1], [n, -1]] as const) { const p = c.getPointAt(k / n), v = pos.length / 3; pos.push(p.x, p.y, p.z); for (let j = 0; j < sides; j++) { const a = k * sides + j, b = k * sides + (j + 1) % sides; dir > 0 ? idx.push(v, b, a) : idx.push(v, a, b) } }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); return this.add(g, 1.1)
+  }
+  /** A stone: rough, faceted, never the same twice. */
+  rock(w: number, h = w * 0.7, d = w, detail = 2) { const g = new IcosahedronGeometry(0.5, detail), p = g.attributes.position, s = this.rng.range(0, 99); for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p as any, i); const k = 1 + fbm(_v.x * 1.7 + s, _v.y * 1.7 + _v.z * 1.9, 3) * 0.55; _v.multiplyScalar(k); _v.y = Math.max(_v.y, -0.32); p.setXYZ(i, _v.x * w, (_v.y + 0.32) * h * 1.2, _v.z * d) } return this.add(g).facets() }
+  /** Balls that melt together: [[x, y, z, r], …]. Clouds, bushes, dough, faces. blend is how far they reach for each other. */
+  blob(balls: [number, number, number, number][], blend = 0.25, detail = 22) {
+    const lo = new Vector3(Infinity, Infinity, Infinity), hi = lo.clone().negate(); for (const [x, y, z, r] of balls) { lo.min(_v.set(x - r, y - r, z - r)); hi.max(_v.set(x + r, y + r, z + r)) } const pad = blend * 0.5 + 0.02; lo.addScalar(-pad); hi.addScalar(pad)
+    const size = Math.max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z) / detail, nx = Math.ceil((hi.x - lo.x) / size) + 1, ny = Math.ceil((hi.y - lo.y) / size) + 1, nz = Math.ceil((hi.z - lo.z) / size) + 1, k = blend || 1e-3
+    const f = (x: number, y: number, z: number) => { let d = 1e9; for (const [a, b, c, r] of balls) { const e = Math.hypot(x - a, y - b, z - c) - r, h = clamp(0.5 + 0.5 * (e - d) / k); d = e + (d - e) * h - k * h * (1 - h) } return d }
+    return this.add(surfaceNets(nx, ny, nz, lo, size, f), 2)
+  }
+  /** Your own three.js geometry. */
+  geometry(g: BufferGeometry) { return this.add(g.clone()) }
+  /** Everything made inside fn, to move or paint together. */
+  group(fn: () => void): Piece { const l: Raw[] = []; this.stack.push(l); fn(); this.stack.pop(); return new Piece(l) }
+  /** Makes fn n times in a circle of radius r, each turned to face outwards. */
+  around(n: number, r: number, fn: (i: number) => void, from = 0, to = Math.PI * 2) { const all: Raw[] = []; for (let i = 0; i < n; i++) { const a = from + (to - from) * i / (Math.abs(to - from) > 6.28 ? n : Math.max(1, n - 1)), p = this.group(() => fn(i)); p.at(0, 0, r).turn(0, a, 0); all.push(...p.geos) } return new Piece(all) }
+  /** Makes fn n times in a line, step metres apart, centred. */
+  row(n: number, step: number, fn: (i: number) => void, axis: 'x' | 'y' | 'z' = 'x') { const all: Raw[] = []; for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * step, p = this.group(() => fn(i)); p.at(axis === 'x' ? o : 0, axis === 'y' ? o : 0, axis === 'z' ? o : 0); all.push(...p.geos) } return new Piece(all) }
+  /** Makes fn twice, the second time mirrored left to right. */
+  both(fn: () => void) { const a = this.group(fn), b = this.group(fn); b.scale(-1, 1, 1); return new Piece([...a.geos, ...b.geos]) }
+  /** A named part that can turn and move by itself later: entity.part('door'). pivot is its hinge. */
+  part(name: string, pivot: V3, fn: () => void) { const was = this.partName; this.partName = name; this.pivots.set(name, new Vector3(...pivot)); const p = this.group(fn); this.partName = was; return p }
+}
+/** Meshes the zero surface of a distance function with smooth, even quads. */
+export function surfaceNets(nx: number, ny: number, nz: number, lo: Vector3, size: number, f: (x: number, y: number, z: number) => number): BufferGeometry {
+  const v = new Float32Array(nx * ny * nz), at = (x: number, y: number, z: number) => x + nx * (y + ny * z), id = new Int32Array(nx * ny * nz).fill(-1), pos: number[] = [], idx: number[] = []
+  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) v[at(x, y, z)] = f(lo.x + x * size, lo.y + y * size, lo.z + z * size)
+  for (let z = 0; z < nz - 1; z++) for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {
+    let n = 0, sx = 0, sy = 0, sz = 0; const c = (i: number) => v[at(x + (i & 1), y + (i >> 1 & 1), z + (i >> 2 & 1))]
+    for (const [a, b] of EDGES) { const p = c(a), q = c(b); if (p < 0 === q < 0) continue; const t = p / (p - q); sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += (a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t; sz += (a >> 2 & 1) + ((b >> 2 & 1) - (a >> 2 & 1)) * t; n++ }
+    if (n) { id[at(x, y, z)] = pos.length / 3; pos.push(lo.x + (x + sx / n) * size, lo.y + (y + sy / n) * size, lo.z + (z + sz / n) * size) }
+  }
+  const quad = (a: number, b: number, c: number, d: number, flip: boolean) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; flip ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d) }
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const s = v[at(x, y, z)] < 0
+    if (s !== v[at(x + 1, y, z)] < 0) quad(id[at(x, y - 1, z - 1)], id[at(x, y, z - 1)], id[at(x, y, z)], id[at(x, y - 1, z)], !s)
+    if (s !== v[at(x, y + 1, z)] < 0) quad(id[at(x - 1, y, z - 1)], id[at(x - 1, y, z)], id[at(x, y, z)], id[at(x, y, z - 1)], !s)
+    if (s !== v[at(x, y, z + 1)] < 0) quad(id[at(x - 1, y - 1, z)], id[at(x, y - 1, z)], id[at(x, y, z)], id[at(x - 1, y, z)], !s)
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); return g
+}
+const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]
+
+/** Finds out quickly whether a short line meets any triangle. */
+class Rays {
+  private cells = new Map<number, number[]>(); private size: number
+  constructor(private t: Float32Array, radius: number) {
+    const n = t.length / 9; this.size = Math.max(radius / 10, 1e-3)
+    for (let i = 0; i < n; i++) { const o = i * 9, s = this.size, a = [0, 1, 2].map((k) => Math.floor(Math.min(t[o + k], t[o + 3 + k], t[o + 6 + k]) / s)), b = [0, 1, 2].map((k) => Math.floor(Math.max(t[o + k], t[o + 3 + k], t[o + 6 + k]) / s)); if ((b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > 4000) continue; for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) { const k = this.key(x, y, z), l = this.cells.get(k); l ? l.push(i) : this.cells.set(k, [i]) } }
+  }
+  private key(x: number, y: number, z: number) { return (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512) }
+  /** Distance to the first hit within max, or max. */
+  cast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number) {
+    const s = this.size; let best = max; if (dy < -1e-6) { const g = -oy / dy; if (g > 0 && g < best) best = g }
+    let x = Math.floor(ox / s), y = Math.floor(oy / s), z = Math.floor(oz / s); const sx = Math.sign(dx) || 1, sy = Math.sign(dy) || 1, sz = Math.sign(dz) || 1, ix = Math.abs(s / (dx || 1e-9)), iy = Math.abs(s / (dy || 1e-9)), iz = Math.abs(s / (dz || 1e-9))
+    let tx = ((sx > 0 ? x + 1 : x) * s - ox) / (dx || 1e-9 * sx), ty = ((sy > 0 ? y + 1 : y) * s - oy) / (dy || 1e-9 * sy), tz = ((sz > 0 ? z + 1 : z) * s - oz) / (dz || 1e-9 * sz), t0 = 0
+    for (let i = 0; i < 40 && t0 < best; i++) {
+      const l = this.cells.get(this.key(x, y, z)); if (l) for (const k of l) { const h = this.hit(k * 9, ox, oy, oz, dx, dy, dz); if (h > 1e-4 && h < best) best = h }
+      if (tx < ty && tx < tz) { t0 = tx; x += sx; tx += ix } else if (ty < tz) { t0 = ty; y += sy; ty += iy } else { t0 = tz; z += sz; tz += iz }
+    }
+    return best
+  }
+  private hit(o: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
+    const t = this.t, ax = t[o], ay = t[o + 1], az = t[o + 2], e1x = t[o + 3] - ax, e1y = t[o + 4] - ay, e1z = t[o + 5] - az, e2x = t[o + 6] - ax, e2y = t[o + 7] - ay, e2z = t[o + 8] - az, px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (Math.abs(det) < 1e-12) return -1
+    const inv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) * inv; if (u < 0 || u > 1) return -1; const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (dx * qx + dy * qy + dz * qz) * inv; if (v < 0 || u + v > 1) return -1; return (e2x * qx + e2y * qy + e2z * qz) * inv
+  }
+}
+const DIRS: V3[] = Array.from({ length: 28 }, (_, i) => { const z = 1 - (i + 0.5) / 28, r = Math.sqrt(1 - z * z), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r, z] })
+
+let shared: MeshStandardMaterial | undefined
+/** One material for every sculpted model: colour, roughness, metal and glow are painted into the mesh. */
+export function sculptMaterial(): MeshStandardMaterial {
+  if (shared) return shared
+  const m = shared = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); m.name = 'sculpt'; const base = m.onBeforeCompile
+  m.onBeforeCompile = function (this: any, s: any, r: any) {
+    base.call(this, s, r)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gMat; varying vec3 vGMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGMat = gMat;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGMat;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vGMat.x;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vGMat.y;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGMat.z * 2.2;')
+  }
+  m.customProgramCacheKey = () => 'geco-sculpt'; return m
+}
+
+/** Joins the pieces of a maker into meshes, one per part, with shading painted in. */
+export function finishSculpt(m: Maker, o: SculptOptions, rays: number): Object3D {
+  const root = new Object3D(), rng = new Rng(`${o.seed ?? 1}v`), shade = o.shade ?? 0.8, fade = o.fade ?? 0.25, vary = o.vary ?? 0.12, tri: number[] = [], parts = new Map<string, Raw[]>(); let lo = Infinity, hi = -Infinity, rad = 0.01
+  if (!m.raws.length) fail('The model is empty.', "Add pieces in the function: g.model((m) => { m.paint('wood'); m.box(1).at(0, 0.5) }).")
+  for (const r of m.raws) {
+    if (o.wobble) for (let i = 0; i < r.pos.length; i += 3) { const x = r.pos[i], y = r.pos[i + 1], z = r.pos[i + 2]; r.pos[i] += noise3(x * 1.3, y * 1.3, z * 1.3 + 9) * o.wobble; r.pos[i + 1] += noise3(x * 1.3 + 7, y * 1.3, z * 1.3) * o.wobble; r.pos[i + 2] += noise3(x * 1.3, y * 1.3 + 5, z * 1.3) * o.wobble }
+    for (let i = 0; i < r.pos.length; i += 3) { if (Number.isNaN(r.pos[i] + r.pos[i + 1] + r.pos[i + 2])) fail('A piece of the model has NaN in it.', 'Check the numbers given to that shape, often undefined or 0 / 0.'); lo = Math.min(lo, r.pos[i + 1]); hi = Math.max(hi, r.pos[i + 1]); rad = Math.max(rad, Math.hypot(r.pos[i], r.pos[i + 1], r.pos[i + 2])) }
+    for (let i = 0; i < r.idx.length; i++) { const k = r.idx[i] * 3; tri.push(r.pos[k], r.pos[k + 1], r.pos[k + 2]) }
+    const l = parts.get(r.part); l ? l.push(r) : parts.set(r.part, [r])
+  }
+  const T = new Float32Array(tri), caster = shade > 0 ? new Rays(T, rad) : null, reach = rad * 0.55, seen = new Map<string, number>(), H = hi - lo || 1
+  const open = (x: number, y: number, z: number, n: Vector3) => {
+    if (!caster) return 1; const key = `${(x * 200) | 0},${(y * 200) | 0},${(z * 200) | 0},${(n.x * 4) | 0},${(n.y * 4) | 0},${(n.z * 4) | 0}`, old = seen.get(key); if (old !== undefined) return old
+    _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0; const e = reach * 0.012; for (let i = 0; i < rays; i++) { const d = DIRS[(i * 28 / rays) | 0]; _v.set(d[0], d[1], d[2]).applyQuaternion(_q); const h = caster.cast(x + n.x * e, y + n.y * e, z + n.z * e, _v.x, _v.y, _v.z, reach); sum += h / reach } const a = Math.pow(sum / rays, 0.85); seen.set(key, a); return a
+  }
+  for (const [name, raws] of parts) {
+    const pos: number[] = [], nor: number[] = [], col: number[] = [], mat: number[] = [], idx: number[] = [], pivot = m.pivots.get(name) ?? new Vector3()
+    for (const r of raws) {
+      const c = smoothNormals(r), tint = 1 + (rng.next() - 0.5) * vary, base = pos.length / 3; let a = Infinity, b = -Infinity; for (let i = 1; i < c.pos.length; i += 3) { a = Math.min(a, c.pos[i]); b = Math.max(b, c.pos[i]) }
+      for (let i = 0; i < c.pos.length; i += 3) {
+        const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2], n = new Vector3(c.nor[i], c.nor[i + 1], c.nor[i + 2]), up = (y - a) / (b - a || 1), ao = r.glow ? 1 : 1 - (1 - open(x, y, z, n)) * shade, g = r.glow ? 1 : 1 + fade * ((y - lo) / H - 0.55) * 0.9
+        const k = tint * g, t = r.top; for (let j = 0; j < 3; j++) { const base = t ? r.color[j] + (t[j] - r.color[j]) * up : r.color[j]; col.push(clamp(base * k * (ao + (1 - ao) * [0.12, 0.07, 0.16][j]), 0, 1.5)) }
+        pos.push(x - pivot.x, y - pivot.y, z - pivot.z); nor.push(n.x, n.y, n.z); mat.push(r.rough, r.metal, r.glow)
+      }
+      for (const i of c.idx) idx.push(i + base)
+    }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3)); g.setAttribute('gMat', new BufferAttribute(new Float32Array(mat), 3)); g.setIndex(idx)
+    const mesh = new Mesh(g, sculptMaterial()); mesh.name = name || 'body'; mesh.position.copy(pivot); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh)
+  }
+  return root
+}
+/** Smooth shading that keeps corners sharp: faces share a normal only when they meet at a small angle. */
+function smoothNormals(r: Raw) {
+  const n = r.idx.length, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fn = new Float32Array(n), key = new Map<string, number[]>(), a = new Vector3(), b = new Vector3(), c = new Vector3()
+  for (let i = 0; i < n; i += 3) { a.fromArray(r.pos as any, r.idx[i] * 3); b.fromArray(r.pos as any, r.idx[i + 1] * 3); c.fromArray(r.pos as any, r.idx[i + 2] * 3); a.toArray(pos, i * 3); b.toArray(pos, i * 3 + 3); c.toArray(pos, i * 3 + 6); b.sub(a); c.sub(a); b.cross(c); b.toArray(fn, i); if (!r.flat) for (let k = 0; k < 3; k++) { const s = `${Math.round(pos[(i + k) * 3] * 2e3)},${Math.round(pos[(i + k) * 3 + 1] * 2e3)},${Math.round(pos[(i + k) * 3 + 2] * 2e3)}`, l = key.get(s); l ? l.push(i) : key.set(s, [i]) } }
+  const cos = Math.cos(r.crease), idx: number[] = [], outP: number[] = [], outN: number[] = [], made = new Map<string, number>()
+  for (let i = 0; i < n; i += 3) {
+    a.fromArray(fn, i); const la = a.length(); if (la < 1e-12) continue; a.divideScalar(la)
+    for (let k = 0; k < 3; k++) {
+      const o = (i + k) * 3; c.copy(a); let s = ''
+      if (!r.flat) { s = `${Math.round(pos[o] * 2e3)},${Math.round(pos[o + 1] * 2e3)},${Math.round(pos[o + 2] * 2e3)}`; c.set(0, 0, 0); for (const f of key.get(s)!) { b.fromArray(fn, f); const lb = b.length(); if (lb > 1e-12 && b.dot(a) / lb >= cos) c.add(b) } c.normalize() }
+      const id = `${s || (outP.length + 'f')}|${Math.round(c.x * 50)},${Math.round(c.y * 50)},${Math.round(c.z * 50)}`; let v = r.flat ? undefined : made.get(id); if (v === undefined) { v = outP.length / 3; outP.push(pos[o], pos[o + 1], pos[o + 2]); outN.push(c.x, c.y, c.z); if (!r.flat) made.set(id, v) } idx.push(v)
+    }
+  }
+  void nor; return { pos: outP, nor: outN, idx }
+}
+
+/** A model made with g.model. Place it as often as you like: tower.put({ pos: [3, 4] }). */
+export class Sculpture {
+  constructor(readonly g: Game, readonly root: Object3D, readonly o: SculptOptions, readonly id: string) {}
+  /** Puts a copy in the world. It stands on pos, and is solid unless body is 'none'. */
+  put(o: PropOptions = {}): Prop {
+    check(o, 'PropOptions', 'model.put'); const real = () => this.root.clone(true), e = new Prop(this.g, o, this.id + (o.shadow === false ? 'n' : ''), () => partsOf(this.root, o.shadow !== false), real), sh = this.o.shape ?? 'hull'
+    if (o.body !== 'none' && !(o.body === undefined && sh === 'none')) this.g.physics.add(e, { shape: (sh === 'none' ? 'box' : sh) as any, ...o }, real()); e._batch(); return e
+  }
+  /** A plain three.js copy, to attach to something or use as a pickup. */
+  copy(): Object3D { return this.root.clone(true) }
+}
+declare module '../world/props' { interface Prop { /** A named, movable part of the thing, as a three.js object: chest.part('lid').rotation.x = -1. */ part(name: string): Object3D } }
+declare module '../game' {
+  interface Game {
+    /** Makes your own model from painted, bevelled pieces: const lamp = g.model((m) => { m.paint('iron'); m.cylinder(0.1, 3).at(0, 1.5) }); lamp.put({ pos: [2, 3] }). See: ./geco docs models */
+    model(make: (m: Maker) => void, o?: SculptOptions): Sculpture
+  }
+}
+let count = 0
+export const sculptPlugin: Plugin = {
+  name: 'sculpt',
+  install(g) {
+    g.model = (make, o = {}) => { check(o, 'SculptOptions', 'g.model'); if (typeof make !== 'function') fail('g.model() needs a function that builds the model.', "Example: g.model((m) => { m.paint('#c84'); m.box(1, 2, 1).at(0, 1) })."); const m = new Maker(o.seed ?? 1); make(m); return new Sculpture(g, finishSculpt(m, o, { low: 8, medium: 12, high: 20, ultra: 28 }[g.render.quality.name] ?? 14), o, `sculpt${count++}`) }
+    Prop.prototype.part = function (this: Prop, name: string) { let f: Object3D | undefined; const names: string[] = []; this.object.traverse((x) => { if (x.name === name) f ??= x; if (x.name) names.push(x.name) }); return f ?? fail(`${this.label} has no part called "${name}".`, `Its parts: ${[...new Set(names)].join(', ') || 'none'}.`) }
+  },
+}

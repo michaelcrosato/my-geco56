@@ -23,8 +23,8 @@ async function make(part, only) {
   for (const n of only) if (!every.some((j) => j.name === n)) throw new Error(`There is no ${part} called "${n}".`)
   const got = {}, bad = [], t0 = performance.now(); let next = 0
   await Promise.all(Array.from({ length: Math.min(jobs.length, Number(process.env.JOBS) || Math.max(2, Math.min(8, os.cpus().length >> 1))) }, async () => {
-    const w = new Worker(new URL('./surfaces/worker.mjs', import.meta.url))
-    while (next < jobs.length) { const job = jobs[next++], r = await new Promise((ok) => { w.once('message', ok); w.once('error', (e) => ok({ error: `${job.name}: ${e.stack}` })); w.postMessage({ part, job, src: P.src, out: P.out }) }); w.removeAllListeners(); if (r.error) { bad.push(r.error); console.error(r.error) } else got[r.ok.name] = r.ok }
+    const w = new Worker(new URL('./surfaces/worker.mjs', import.meta.url)); let done; w.on('message', (m) => done(m)); w.on('error', (e) => done({ error: e.stack }))
+    while (next < jobs.length) { const job = jobs[next++], r = await new Promise((ok) => { done = ok; w.postMessage({ part, job, src: P.src, out: P.out }) }); if (r.error) { bad.push(r.error); console.error(r.error) } else got[r.ok.name] = r.ok }
     await w.terminate()
   }))
   const keep = only.length ? read(file) : {}, merged = { ...keep, ...got }, order = Object.fromEntries(every.filter((j) => merged[j.name]).map((j) => [j.name, merged[j.name]]))
