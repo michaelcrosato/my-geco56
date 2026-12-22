@@ -7,7 +7,7 @@ import { leaderOf } from './flight/minds'
 import { mount } from './flight/mounts'
 import { asteroids } from './flight/rocks'
 import type { Player } from '../input/input'
-import type { Vehicle } from './vehicle'
+import type { Vehicle, VehicleOptions } from './vehicle'
 
 export { Arms } from './flight/arms'
 export type { ArmsKind, ArmsOptions } from './flight/arms'
@@ -15,6 +15,11 @@ export { Mount } from './flight/mounts'
 export type { MountOptions } from './flight/mounts'
 export type { AsteroidOptions } from './flight/rocks'
 
+/** Fighting craft that were not told how to look: one shape and one pair of colours for each side, so that friend and foe are told apart at a glance. */
+function dress(g: Game, model: unknown, o: VehicleOptions): VehicleOptions {
+  if (model !== 'ship' && model !== 'plane') return o; const ours = !!o.control || !!o.team && g.players.some((p) => p.entity?.team === o.team) || typeof o.brain === 'string' && o.brain === 'wingman'
+  return { style: model === 'plane' ? 'prop' : ours ? 'arrow' : 'fighter', ...(o.color === undefined && o.seed === undefined ? ours ? { color: '#e3e8ee', accent: '#2f8fe0' } : { color: '#5c2630', accent: '#ff5a3c' } : {}), ...o }
+}
 const glass = new Map<Player, Glass>(); let wakes: Wakes | undefined
 /** The wing answers to one button: attack what I aim at, and pressed again, back to me. */
 function order(g: Game, v: Vehicle) {
@@ -24,7 +29,7 @@ function order(g: Game, v: Vehicle) {
 export const flightPlugin: Plugin = {
   name: 'flight', order: 6,
   install(g) {
-    const make = g.vehicle; g.vehicle = (model, o) => { const brain = o?.brain, v = make(model, o); armVehicle(v); if (v.flies) feel(v); if (brain) g.brain(v, brain); return v }
+    const make = g.vehicle; g.vehicle = (model, o) => { const brain = o?.brain, v = make(model, o && (o.arms || brain) ? dress(g, model, o) : o); armVehicle(v); if (v.flies) feel(v); if (brain) g.brain(v, brain); return v }
     g.mount = (hull, o) => mount(hull, o); g.asteroids = (o) => asteroids(g, o)
   },
   sceneStart(g) { wakes = new Wakes(g) },

@@ -16,7 +16,7 @@ const airship = (g: Game) => g.model((m) => {
 
 game({
   title: 'Kingfisher Mail', tagline: 'The post goes through. Whoever is in the way.', look: 'storybook',
-  controls: flightControls('plane', { order: true }),
+  controls: flightControls('plane', { order: true, missile: false }),
   menu: { options: { difficulty: ['Easy', 'Normal', 'Hard'] }, howto: 'Fly where you look. Aim at the ring ahead of a plane, not at the plane. *Hard turn* swings the nose round, *Roll* throws off whoever sits behind you.' },
   cast: { Tower: { voice: 'george', as: 'radio' }, Wren: { voice: 'nova', as: 'radio' } },
   play(g) {

@@ -15,6 +15,7 @@ g.on('alert', 'enemy', (e, mood) => { if (mood === 'alert') g.sfx('growl', { at:
 | **Helpers** | `healer` mends its friends · `companion` stays with you and fights |
 | **Peaceful** | `animal` grazes in herds, runs · `villager` visits `places`, greets you, flees from enemies · `wander` · `flee` |
 | **`boss`** | attacks in patterns: `combo slam charge leap spin volley fan summon rest` |
+| **In the air** | on vehicles that fly: `fighter bomber sniper drone wingman escort cruiser` (docs: flying) |
 
 **Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (a drone is `ranged` with `fly`), `swim: true` (sharks, fish; never leave the water). All: `./geco docs BrainOptions`.
 **To show players**: `signs: true` puts ? and ! over its head, `cone: true` draws what it sees.

@@ -35,11 +35,18 @@ Rules may read `g.sky.now`: `hour`, `dark` (0 day … 1 night), `weather`, `rain
 ```ts
 g.sky({ indoor: true })                 // a bright studio lamp: board games, puzzles, product views
 g.sky({ indoor: '#1c1822' })            // a dark room of that colour: your g.light() lamps do the work
-g.sky({ space: true, planets: [{ kind: 'gas', rings: true, yaw: 0.3, pitch: 0.2, size: 0.5 }] })
+g.sky({ space: 'orchid', planets: [{ kind: 'gas', rings: true, yaw: -0.5, pitch: 0.2, size: 0.5 }] })
+g.sky({ picture: 'my_sky' })            // your own panorama, 2:1, from the game's assets folder: sky, light and haze
 g.sky({ time: 'dusk', tint: '#b060ff', planets: [{ kind: 'ice', yaw: -0.4, size: 0.3 }] })   // an alien world
 g.sky({ hdri: 'env_forest' })           // a photographed place: ./geco find --kind hdri
 ```
-Planets: `gas rock ice lava earth moon`. The nebula follows the game's seed and `tint`.
+Planets: `gas rock ice lava earth moon`.
+
+**Space** is `true` (the seed picks), a name (`ember lagoon orchid abyss aurora forge frost dusk`) or your own:
+```ts
+g.sky({ space: { gas: ['#0a5c78', '#1fd1b0', '#fff0c2'], density: 0.6, dust: 0.7, star: { size: 0.2, yaw: 0.6 }, hole: { yaw: -0.4, size: 0.2 }, belt: true } })
+```
+`gas` keeps the hues you give: wide clouds, their other half, hot folds. `star` is a near sun and lights everything; turn it to the side of your ships. `hole` bends the sky around it. Specks rush past to show speed. `name` and any of these mix. For a painted sky without air: `{ picture: 'my_sky', space: true }`. Rocks to fly between: `g.asteroids`.
 
 ## Motes
 `motes: 'fireflies' | 'pollen' | 'leaves' | 'petals' | 'embers' | 'dust' | 'snowflakes' | 'spores' | 'ash'` (or a list), with `moteAmount` and `moteColor`. They cost almost nothing and make a scene feel alive: pollen in a sunny meadow, fireflies at night, embers near lava, dust in an old hall.

@@ -12,7 +12,7 @@ uniform samplerCube tSpace; uniform sampler2D tPicture, tBackdrop; uniform vec4 
 /** Colour of the clear air in a direction: three painted colours on the sun's side, three away from it, and glow around the sun. */
 export const SKY_GLSL = /* glsl */`
 vec2 pictureUv( vec3 d ) { return vec2( fract( ( atan( d.z, d.x ) + uMode.w ) * 0.15915494 + 0.5 ), 0.5 - asin( clamp( d.y, -1.0, 1.0 ) ) * 0.31830989 ); }
-vec3 unpack( vec3 c, vec2 k ) { return k.x < 0.0 ? c * ( 1.0 - k.x * c * c ) : ( exp2( c * k.x ) - 1.0 ) * k.y; } // below 0: a plain picture, whose whites are lifted
+vec3 unpack( vec3 c, vec2 k ) { float w = min( c.r, min( c.g, c.b ) ); return k.x < 0.0 ? c * ( 1.0 - k.x * w * w ) : ( exp2( c * k.x ) - 1.0 ) * k.y; } // below 0: a plain picture, whose whites are lifted
 vec3 skyPicture( vec3 d, float lod ) { return unpack( textureLod( tPicture, pictureUv( d ), lod ).rgb, uPicture.xy ); }
 vec3 skyAir( vec3 d ) {
   float y = max( d.y, 0.0 ); vec2 a = d.xz / max( length( d.xz ), 1e-4 ), b = uSun.xz / max( length( uSun.xz ), 1e-4 );

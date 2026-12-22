@@ -248,7 +248,7 @@ export class Sky {
     stars.uSize.value = r.gl.getPixelRatio() * Math.max(0.85, r.height / 900); stars.uMany.value = s.stars * out * (this.look && s.picture ? 0 : seen); H.stars.visible = m.night > 0.01 && stars.uMany.value > 0
     H.frame(sun, moon, m.night, s.space, s.room, { size: 0.066, full: s.full, show: s.moon * Math.max(m.night, 0.22 * blue) * this.open * seen })
     if (!this.spaced && (m.night > 0.02 || this.cycle || s.space)) this.paintSpace()
-    if (this.picture) { const p = this.picture, a = p.meta.hdr, b = p.back === p.light ? a : g.assets.meta('hdri', p.meta.backdrop)!.hdr; u.tPicture.value = p.light; u.tBackdrop.value = p.back; u.uPicture.value.set(a[0], a[1], b[0], b[1]); own.uSoft.value = p.back === p.light ? 4.5 : 0 }
+    if (this.picture) { const p = this.picture, a = p.meta.hdr, b = p.back === p.light ? a : g.assets.meta('hdri', p.meta.backdrop)!.hdr; u.tPicture.value = p.light; u.tBackdrop.value = p.back; u.uPicture.value.set(a[0], a[1], b[0], b[1]); own.uSoft.value = p.back === p.light && a[0] > 0 ? 4.5 : 0 }
   }
   /** The light that the surroundings give follows a little later, a part on every frame; its strength hides the steps. */
   private light(dt: number, all: boolean, moving: boolean) {
