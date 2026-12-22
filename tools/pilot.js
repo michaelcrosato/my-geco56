@@ -49,14 +49,14 @@ async fight(tag = 'enemy', o = {}) {
       a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); const over = () => done || !foe.alive || !h.alive || G().over || g.time < from, from = g.time
       try { await this.until(() => { if (over()) return true; if (bad) throw bad }, o.timeout ?? 60, `beat ${foe.label}, which has ${Math.ceil(foe.hp)} of ${foe.maxHp} health left`) } finally { if (h.alive) a.stop(); this.release(); this.move(0, 0) } return !foe.alive
     }
-    /** Reads a conversation to its end and gives what was said, a list of lines. Stops at a question, unless answer says what to take: its number from 0, or its text. */
-    async read(answer) {
+    /** Reads a conversation to its end and gives what was said, a list of lines. Every answer (its number from 0, or its text) is for one question; it stops at the first question without one. */
+    async read(...answers) {
       const said = [], now = () => G().ui?.talk?.now, plain = (e) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim(); let last, quiet = 0
       for (let i = 0; i < 3000; i++) {
         const l = now(); if (!l) { const top = G().ui?.nav?.top; if (top && !top.loose) break; if ((quiet += 0.1) > (G().filming ? 20 : 1)) break; await run(0.1, false); continue } quiet = 0
         if (l !== last) { last = l; const who = plain(l.box.querySelector('.who,b')), text = plain(l.box.querySelector('.words')); said.push(who ? `${who}: ${text}` : text) }
         if (l.box.classList.contains('asks')) {
-          const all = [...l.box.querySelectorAll('.ui-choices > *')]; if (answer === undefined) return said
+          const all = [...l.box.querySelectorAll('.ui-choices > *')], answer = answers.shift(); if (answer === undefined) return said
           const e = typeof answer === 'number' ? all[answer] : all.find((x) => plain(x).toLowerCase().includes(String(answer).toLowerCase())); if (!e) throw new Error(`read(${JSON.stringify(answer)}): the question "${plain(l.box.querySelector('.words'))}" has no such answer. Answers: ${all.map(plain).join(' | ')}`); e.click()
         } else l.read()
         await this.beat(6)

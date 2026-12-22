@@ -49,7 +49,8 @@ test('a star time is compared with the best run, whether the result or the level
 
 test('complaints of the browser become errors with a cure; what the game said itself is not told twice; like notes are counted', () => {
   const list = drawing(['THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: lava\nMaterial Type: ShaderMaterial\n\nERROR: 0:12: \'glow\' : undeclared identifier', '[.WebGL-0x3f] GL_INVALID_OPERATION: glDrawArrays: Vertex buffer is not big enough.', 'g.box: unknown option "colour".\n  Fix: …'])
-  assert.equal(list.length, 2); assert.match(list[0].text, /"lava" \(ShaderMaterial\)\. line 12: 'glow'[\s\S]*Fix:/); assert.match(list[1].text, /not big enough\.\n {2}Fix:/)
+  assert.equal(list.length, 2); assert.match(list[0].text, /"lava" \(ShaderMaterial\)\. 'glow'[\s\S]*Fix:/); assert.match(list[1].text, /not big enough\.\n {2}Fix:/)
+  assert.equal(drawing(['THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nERROR: 0:12: \'glow\' : undeclared identifier\n\n  11: void main() {\n> 12: float a = glow;', 'WebGL: INVALID_OPERATION: useProgram: program not valid']).map((p) => p.text).join().match(/In its line: float a = glow;|program not valid/g).join(), 'In its line: float a = glow;')
   assert.deepEqual(brieflyOnce(['a\n  Fix: x', 'b\n  Fix: x', 'a\n  Fix: x', 'c\n  Fix: x', 'd\n  Fix: x', 'alone']), ['a\nnote: b\nnote: c\nnote: … and 1 more of this kind.\n  Fix: x', 'alone'])
 })
 
@@ -64,6 +65,7 @@ const TALK = game(`g.plane({ size: [60, 0, 60] }); g.character('ranger_f', { con
 test('t.read reads on to a question and past it', async () => {
   const s = await open(TALK), out = await run(s, 'await t.use(g.state.monk); t.log(await t.read()); t.log(await t.read("no")); t.equal(g.state.answer, 1); t.expect(!g.ui.talk.now)')
   assert.match(out[0], /Ash: The night is near\.","Ash: Bring me embers\.","Ash: Will you\?/); assert.match(out[1], /So be it/)
+  await run(s, 'await t.start("play"); void (async () => { for (let i = 0; i < 3; i++) g.state["a" + i] = await g.ask("Number " + i + "?", ["One", "Two"]) })(); await t.wait(0.2); await t.read(1, "one"); t.equal(g.state.a0, 1); t.equal(g.state.a1, 0); t.equal(g.state.a2, undefined); await t.read(0); t.equal(g.state.a2, 0)')
   const r = await s.pilot(await compile('await t.wait(1); await t.read()', 'x.js')); assert.match(r.error.message, /nobody says anything/); await s.close()
 })
 
@@ -80,6 +82,13 @@ test('a fight that takes too long says how it stands; one that is lost says so; 
   await run(s, 't.equal(await t.fight("killer"), false); await t.wait(6)'); assert.deepEqual([(await s.problems()).map((p) => p.text), s.log.filter((l) => l.startsWith('PAGE ERROR'))], [[], []]); await s.close()
 })
 
+test('a test that is helped along says nothing about star times; a long level of boxes is shown along its way, from the start of its length to the end', { timeout: 120000 }, async () => {
+  const dir = make(game(`g.plane({ size: [300, 0, 40] }); g.character('ranger_f', { control: true, pos: [0, 0] }); for (let i = 0; i < 40; i++) g.box({ pos: [i * 5, 0.5, i % 2 ? 4 : -4], size: 1 }); const bell = g.box({ tag: 'bell', pos: [0, 0.5, 14], size: 1 }); g.use(bell, { label: 'Ring', run: () => g.win({ stats: { Time: g.time.toFixed(1) + ' s', 'Star time': '0:50' } }) })`),
+    { 'tests/a.ts': "import { test } from 'geco/test'\ntest('put there', async (t, g) => { t.hero.pos.set(0, 0, 11); await t.use('bell'); await t.wait(0.2); t.expect(g.won) })" })
+  assert.doesNotMatch((await geco('test', dir)).out, /star time/); fs.writeFileSync(path.join(dir, 'tests/a.ts'), "import { test } from 'geco/test'\ntest('walks', async (t, g) => { await t.use('bell'); await t.wait(0.2); t.expect(g.won) })"); assert.match((await geco('test', dir)).out, /star time asks for nothing: the game 0:50/)
+  const s = await openPlay(await buildGame(findGame(dir)), { sees: false, tool: { scene: 'play', quality: 'low' } }), along = await s.page.evaluate(() => window.__gecoAlong()); await s.close(); assert.equal(along.length, 3, JSON.stringify(along)); assert.ok(along[0][1][0] < 70 && along[2][1][0] > 130, JSON.stringify(along))
+})
+
 test('tour shows the middle of each cutscene, also of one that only a test reaches', { timeout: 180000 }, async () => {
   const dir = make(game(`g.plane({ size: [60, 0, 60] }); const h = g.character('ranger_f', { control: true }); void h
     void g.cutscene(async () => { await g.camera.shot([0, 3, 6], [2, 3, 6], [0, 1, 0], [0, 1, 0], 2.5) }); g.state.end = () => g.cutscene(async () => { await g.camera.shot([5, 5, 6], [2, 5, 6], [0, 1, 0], [0, 1, 0], 4); g.win() })`), { 'tests/end.ts': `import { test } from 'geco/test'\ntest('ends', async (t, g) => { await t.until(() => !g.filming, 20); void g.state.end(); await t.until(() => g.over, 20) })` })
@@ -90,7 +99,7 @@ test('tour shows the middle of each cutscene, also of one that only a test reach
 test('brief: what is where, the state, and what the tools said last', async () => {
   const long = Array.from({ length: 30 }, (_, i) => `// ---- part ${i} ----\nexport function deed${i}(g: any, n = ${i}) { return [g, n] }`).join('\n') + '\n// ' + 'x'.repeat(14000), dir = make(`import { game } from 'geco'\nimport { deed1 } from './deeds'\ngame({ title: 'Brief', controls: ['jump'], play(g) { g.state.gold = 12; g.state.bag = { wood: 3 }; void deed1(g); g.plane({ size: [9, 0, 9] }) } })`, { 'deeds.ts': long, 'tests/a.ts': `import { test } from 'geco/test'\ntest('fails', (t) => { t.expect(false, 'no gold') })` })
   assert.match((await geco('brief', dir)).out, /No check or tour has been run here yet/); await geco('test', dir)
-  const { out } = await geco('brief', dir); assert.match(out, /deeds\.ts {2}61 lines[\s\S]*1 part 0 · 3 part 1/); assert.match(out, /g\.state there: gold 12, bag \{ wood 3 \}/); assert.match(out, /jump Space/); assert.match(out, /Last test, just now: 0 of 1 tests passed[\s\S]*FAIL fails[\s\S]*no gold/); assert.ok(out.length < 7000)
+  const { out } = await geco('brief', dir); assert.match(out, /deeds\.ts {2}61 lines[\s\S]*1 part 0 · 3 part 1/); assert.match(out, /g\.state there: gold 12, bag \{ wood 3 \}/); assert.match(out, /jump Space/); assert.match(out, /Scenes: play\./); assert.match(out, /Last test, just now: 0 of 1 tests passed[\s\S]*FAIL fails[\s\S]*no gold/); assert.ok(out.length < 7000)
 })
 
 test('a heavy file says what brings the weight', async () => {

@@ -15,7 +15,7 @@ export interface Pilot {
   /** Walks to a tag, an entity or a place, around obstacles. */ goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>
   /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
   /** Walks to a thing and uses it. */ use(tag: any, action?: string): Promise<void>
-  /** Reads a conversation to its end and gives its lines. Stops at a question, unless you say which answer to take: its number from 0, or its text. */ read(answer?: number | string): Promise<string[]>
+  /** Reads a conversation to its end and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one. */ read(...answers: (number | string)[]): Promise<string[]>
   /** Clicks a button by its text. */ click(text: string): Promise<void>
   /** Taps a place in the world, or the screen at x, y in 0..1. */ tap(x: any, y?: number): Promise<void>
   drag(x0: number, y0: number, x1: number, y1: number): Promise<void>

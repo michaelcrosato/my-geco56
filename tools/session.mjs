@@ -74,10 +74,12 @@ export async function openPlay(built, o = {}) {
 /** What the browser itself says about the drawing, in short: shaders that do not translate, draws that are not allowed. The rest of its console is the game's own and told elsewhere. */
 export function drawing(complaints) {
   const out = new Map(); for (const c of complaints) {
-    const shader = /Shader Error/.test(c), name = /Material Name: *(\S.*)/.exec(c)?.[1], type = /Material Type: *(\S.*)/.exec(c)?.[1], what = /^ERROR: .*$/m.exec(c)?.[0].replace(/^ERROR: \d+:/, 'line '), gl = /GL_INVALID_\w+:?[^\n]*|WebGL: INVALID_\w+:?[^\n]*/.exec(c)?.[0], three = /^THREE\.\S+ [^\n]*/.exec(c)?.[0]
-    const text = shader ? `A shader does not translate, so what wears it is not drawn: ${name ? `material "${name}"` : 'a material without a name'}${type ? ` (${type})` : ''}. ${what ?? ''}\n  Fix: if the shader is yours, correct that line. If not, draw this thing with g.mat(…) or a library material.` : gl ? `The graphics card refuses a draw: ${gl.replace(/\[\.WebGL[^\]]*\]\s*/g, '').slice(0, 200)}\n  Fix: look at what you draw with three.js yourself: attributes of different lengths, a texture that is drawn into and read at the same time.` : three ? `three.js says: ${three.slice(0, 260)}` : ''
+    const shader = /Shader Error/.test(c), name = /Material Name: *(\S.*)/.exec(c)?.[1], type = /Material Type: *(\S.*)/.exec(c)?.[1], what = /^ERROR: \d+:\d+: *(.*)$/m.exec(c)?.[1], line = /^> *\d+: *(.*)$/m.exec(c)?.[1], gl = /GL_INVALID_\w+:?[^\n]*|WebGL: INVALID_\w+:?[^\n]*/.exec(c)?.[0], three = /^THREE\.\S+ [^\n]*/.exec(c)?.[0]
+    const text = shader ? `A shader does not translate, so what wears it is not drawn: ${name ? `material "${name}"` : 'a material without a name'}${type ? ` (${type})` : ''}. ${what ?? ''}${line ? `\n  In its line: ${line.slice(0, 160)}` : ''}\n  Fix: if the shader is yours, correct that line. If not, draw this thing with g.mat(…) or a library material.` : gl ? `The graphics card refuses a draw: ${gl.replace(/\[\.WebGL[^\]]*\]\s*/g, '').slice(0, 200)}\n  Fix: look at what you draw with three.js yourself: attributes of different lengths, a texture that is drawn into and read at the same time.` : three ? `three.js says: ${three.slice(0, 260)}` : ''
     if (text) out.set(text, { level: shader || gl ? 'error' : 'warn', text, count: (out.get(text)?.count ?? 0) + 1 })
-  } return [...out.values()]
+  }
+  // A shader that is missing makes every draw with it fail as well: that says nothing new.
+  const l = [...out.values()]; return l.some((x) => x.text.startsWith('A shader')) ? l.filter((x) => !/program not valid|no valid shader program/i.test(x.text)) : l
 }
 /** The lines that tell why a script stopped. */
 export const stopped = (e) => [`stopped at ${e.script ?? 'an unknown line'}`, ...e.message.split('\n').map((l) => '  ' + l), ...(e.game ? [`  In the game: ${e.game}`] : [])]

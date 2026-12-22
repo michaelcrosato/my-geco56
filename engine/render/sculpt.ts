@@ -366,13 +366,16 @@ function smoothNormals(r: Raw) {
 
 /** The pieces of a model, joined and shaded when somebody first looks: a scene may make fifty models and show ten. */
 class Block {
-  private done?: Object3D
+  private done?: Object3D; private parts: unknown[] = []
   constructor(private make?: () => Object3D) {}
-  get root() { if (this.make) { this.done = this.make(); this.make = undefined } return this.done! }
+  get root() { if (this.make) { this.done = this.make(); this.make = undefined; this.parts = partsIn(this.done) } return this.done! }
   /** Nobody has changed its shapes since they were made. */
-  get whole() { return !this.done || this.done.children.every((c) => Object.values((c as Mesh).geometry.attributes).every((a) => !(a as BufferAttribute).version)) }
+  get whole() { if (this.make) return true; const p = partsIn(this.done!); return p.length === this.parts.length && p.every((x, i) => x === this.parts[i] && !(x as BufferAttribute)?.version) }
   get waiting() { return !!this.make }
 }
+const partsIn = (o: Object3D) => o.children.flatMap((c) => { const g = (c as Mesh).geometry; return [g, g.index, ...Object.values(g.attributes)] })
+/** A game that thinks up new models all the time does not have to carry them all. */
+const KEEP = 400
 /** What this scene has made, and the one before it: the title shows the first level, and a level that starts again makes the same models again. */
 let made = new Map<string, Block[]>(), before = new Map<string, Block[]>(), waiting: Block[] = [], turn = 0
 /** A name for what a maker has put together: the same pieces, the same name. */
@@ -409,8 +412,8 @@ export const sculptPlugin: Plugin = {
   name: 'sculpt',
   install(g) {
     g.model = (make, o = {}) => { check(o, 'SculptOptions', 'g.model'); if (typeof make !== 'function') fail('g.model() needs a function that builds the model.', "Example: g.model((m) => { m.paint('#c84'); m.box(1, 2, 1).at(0, 1) })."); const m = new Maker(o.seed ?? 1); make(m)
-      const size = measure(m, o.wobble), rays = { low: 8, medium: 12, high: 20, ultra: 28 }[g.render.quality.name] ?? 14, name = nameOf(m, o, rays), old = before.get(name)?.pop(); let b = old?.whole ? old : undefined
-      if (!b) waiting.push(b = new Block(() => finishSculpt(m, o, rays, size))); const l = made.get(name); l ? l.push(b) : made.set(name, [b]); return new Sculpture(g, b, o, `sculpt${count++}`) }
+      const size = measure(m, o.wobble), rays = { low: 8, medium: 12, high: 20, ultra: 28 }[g.render.quality.name] ?? 14, name = nameOf(m, o, rays), old = before.get(name)?.pop(), l = made.get(name); let b = old?.whole ? old : undefined; if (!b) waiting.push(b = new Block(() => finishSculpt(m, o, rays, size)))
+      if (l) { if (l.length < KEEP) l.push(b) } else if (made.size < KEEP) made.set(name, [b]); return new Sculpture(g, b, o, `sculpt${count++}`) }
     Prop.prototype.part = function (this: Prop, name: string) { let f: Object3D | undefined; const names: string[] = []; this.object.traverse((x) => { if (x.name === name) f ??= x; if (x.name) names.push(x.name) }); return f ?? fail(`${this.label} has no part called "${name}".`, `Its parts: ${[...new Set(names)].join(', ') || 'none'}.`) }
   },
   // What nobody has asked for yet is finished bit by bit: at once behind the title, later so slowly that no frame is lost.

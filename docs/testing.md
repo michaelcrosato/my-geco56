@@ -25,7 +25,7 @@ await t.fight('enemy'); t.view([0, 12, 10], t.hero.pos); await t.shot('after the
 ```
 - **Time** passes in `await t.wait(s)`, `await t.until(() => cond, timeout)`, and while you await the game itself: `await g.camera.portrait(boss)`.
 - **Buttons**: `press('jump', …)` one step, `hold` / `release`, `move(x, y)` the stick, `look(yaw, pitch | entity)`.
-- **Errands**: `await goTo(tag | entity | place)` around obstacles, `await fight(tag)` (false: the hero died), `await use(tag)`, `await read()` a conversation to its end or to a question, `await read(0)` takes its first answer; `t.hero` is the player's character.
+- **Errands**: `await goTo(tag | entity | place)` around obstacles, `await fight(tag)` (false: the hero died), `await use(tag)`, `await read()` a conversation to its end or to a question, `await read(0, 'Later')` answers the first two; `t.hero` is the player's character.
 - **Screen**: `await click('Settings')` any button by its text, `await tap(place | x, y)`, `await drag(x0, y0, x1, y1)` with 0..1 across the screen.
 - **Scenes**: `await t.start('play', { level: 3, difficulty: 'Hard' })` begins as if chosen in the menu, so winning unlocks the next level. `await t.start('title')` shows the title.
 - **Two at one machine**: `await t.start('play', { players: 2 })` (or in `--params`), then `t.who = 1` steers the second.

@@ -5851,8 +5851,8 @@
     },
     {
      "name": "read",
-     "sig": "read(answer?: number | string): Promise<string[]>",
-     "doc": "Reads a conversation to its end and gives its lines. Stops at a question, unless you say which answer to take: its number from 0, or its text."
+     "sig": "read(...answers: (number | string)[]): Promise<string[]>",
+     "doc": "Reads a conversation to its end and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one."
     },
     {
      "name": "release",

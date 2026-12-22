@@ -102,7 +102,7 @@ export function weight(b, most = HEAVY) {
     music: 'a recorded track is about 1 MB. Keep two or three; music: { style: … } is played by the engine itself and costs nothing.', texture: 'fewer different surfaces and models; pictures of your own as webp or jpg, 1024 pixels at most.', model: 'leave out what nobody sees. A pattern such as tree_* brings everything that fits: name the ones you use.', clip: 'moves come with every kind of skeleton: use people of one family.', voice: 'record only the lines that matter: voice: false on the others.', ambience: 'one or two are enough for a place.', sfx: 'name sounds instead of patterns.',
   }
   return [`${mb(b.html.length)} is heavy: over ${mb(most)} a phone waits long, and some places refuse the file.`, `  Inside: ${by(kinds).slice(0, 6).map(([k, x]) => `${k} ${mb(x.size)} (${x.n})`).join(', ')}, code ${mb(b.html.length - sum)}.`,
-    `  Brought in by: ${by(roots).filter(([k]) => k !== 'the engine').slice(0, 8).map(([k, x]) => { const in_ = /^"\.([\w]+).*\+(\w+)"$/.exec(k), at = whereIs(b.files, in_?.[2] ?? k.replace(/^"|"$/g, '')); return `${in_ ? `"${in_[2]}" in g.${in_[1]}` : k}${at ? ` (${at})` : ''} ${mb(x.size)}` }).join(', ')}.`,
+    `  Brought in by: ${by(roots).filter(([k, x]) => k !== 'the engine' && x.size > b.html.length * 0.01).slice(0, 8).map(([k, x]) => { const in_ = /^"\.([\w]+).*\+(\w+)"$/.exec(k), at = whereIs(b.files, in_?.[2] ?? k.replace(/^"|"$/g, '')); return `${in_ ? `"${in_[2]}" in g.${in_[1]}` : k}${at ? ` (${at})` : ''} ${mb(x.size)}` }).join(', ')}.`,
     ...by(kinds).filter(([k, x]) => cure[k] && x.size > b.html.length * 0.12).slice(0, 3).map(([k]) => `  Fix, ${k}: ${cure[k]}`), '  All of it, largest first: ./geco build ' + b.game.name + ' --assets']
 }
 /** file:line of a word that stands in quotes in the game's code. */
@@ -116,7 +116,7 @@ async function loadingLook(code) {
   const { THEMES, LOOKS } = await painted, word = (k, text) => new RegExp(`\\b${k}:\\s*(['"\`])([^'"\`]*)\\1`).exec(text)?.[2], own = /\btheme:\s*(\{[^}]*|'[^']*'|"[^"]*")/.exec(code)?.[1] ?? '', T = THEMES[own[0] === '{' ? word('base', own) : own.slice(1, -1)] ?? THEMES[LOOKS[word('look', code)]?.ui] ?? THEMES.clean
   const is = (c) => /^#[0-9a-f]{6}$/i.test(c ?? '') && c, rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t)), accent = rgb(is(word('accent', own)) || T.accent), shade = T.shade.split(',').map(Number)
   let bar = accent; while (bar[0] * 0.3 + bar[1] * 0.59 + bar[2] * 0.11 < 130) bar = mix(bar, [255, 244, 220], 0.18)
-  return { font: word('title', own) ?? T.title, ink: is(word('hud', own)) || T.hud, bar: `rgb(${bar})`, back: `radial-gradient(120% 90% at 50% 38%,rgb(${mix(mix(shade, accent, 0.2), [255, 255, 255], 0.07)}),rgb(${mix(shade, [0, 0, 0], 0.35)}) 78%)`, edge: `rgb(${mix(shade, [0, 0, 0], 0.35)})`, weight: T.weight }
+  return { font: word('title', own) ?? T.title, ink: is(word('hud', own)) || T.hud, bar: `rgb(${bar})`, back: `radial-gradient(120% 90% at 50% 38%,rgb(${mix(mix(shade, accent, 0.07), [255, 255, 255], 0.12)}),rgb(${mix(shade, [0, 0, 0], 0.35)}) 78%)`, edge: `rgb(${mix(shade, [0, 0, 0], 0.35)})`, weight: T.weight }
 }
 /** tests: the game's test files, bundled into the same program, so that they can import the game's own files and see the very values the running game uses. */
 export async function buildGame(game, { minify = true, write = true, tests } = {}) {

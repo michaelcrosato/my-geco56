@@ -21,11 +21,13 @@
   }
   /** What the menu says about the level being played. */
   const card = (g) => { const o = g.ui?.shell?.o, l = [...o?.levels ?? [], ...(o?.modes ?? []).flatMap((m) => m.levels || [])].find((x) => String(x.id) === String(g.sceneParams?.level)); return l ? [l.text, l.note].map((x) => { try { return typeof x === 'function' ? x(g.save) : x ?? '' } catch { return '' } }).join(' · ') : '' }
+  /** Too far away for anybody to look at its feet. */
+  const small = (g, e) => { const c = g.camera.three; return (e.height ?? 1) / (2 * Math.tan(c.fov * Math.PI / 360) * e.pos.distanceTo(c.position)) < 0.02 }
   const EVERY = 12, hero = (g) => g.player?.entity ?? g.find('player') ?? g.find('hero')
   const look = (g) => {
     for (const e of g.entities) {
       if (!e.actor) continue; const w = e.$hang ??= { t: 0, y: 0 }, move = e.age > 1 && e.visible && e._ob.visible && standing(e); if (!move || Math.abs(e.pos.y - w.y) > 0.03) { w.t = 0; w.y = e.pos.y; continue }
-      const s = g.render.toScreen(e.center ?? e.pos); if (!s.inside || e.pos.distanceTo(g.camera.three.position) > 60 || footing(e)) { w.t = 0; continue }
+      const s = g.render.toScreen(e.center ?? e.pos); if (!s.inside || small(g, e) || footing(e)) { w.t = 0; continue }
       w.t += EVERY / 60; if (w.t < 1 || seen.floats.has(called(e))) continue; const from = [e.pos.x, e.pos.y + 0.2, e.pos.z], down = Math.min(...[window.__geco.drawn(from, [0, -1, 0], 60, e._ob), g.physics.ray(from, [0, -1, 0], { max: 60, ignore: [e] })?.dist].filter((x) => x !== undefined), 99)
       seen.floats.set(called(e), { move, at: place(e.pos), time: r1(g.time), gap: down < 99 ? r1(down - 0.2) : 0 })
     }
@@ -43,9 +45,12 @@
     g._frame(1 / 60, 1); await window.__gecoFilm('shot', film.t)
   }
   window.__gecoWatch = (o = {}) => {
-    const g = G(); if (o.idle) idle(g); if (g.$watched) { Object.assign(g.$watched, o); return } g.$watched = o; const tick = g._tick.bind(g); let n = 0
-    g._tick = async () => { await tick(); if (!g.demo && ++n % EVERY === 0) look(g); if (g.$watched.films) await roll(g) }
-    const { win, lose, cutscene } = g; g.win = (x = {}) => { if (!g.over) seen.wins.push({ card: card(g), params: { level: g.sceneParams?.level, mode: g.sceneParams?.mode }, time: r1(g.time), stars: x.stars, facts: Object.fromEntries([...Object.entries(x.best ?? {}), ...Object.entries(x.stats ?? {})].map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])) }); return win.call(g, x) }
+    const g = G(); if (o.idle) idle(g); if (g.$watched) { Object.assign(g.$watched, o); return } g.$watched = o; const tick = g._tick.bind(g); let n = 0, was, stood
+    g._tick = async () => {
+      const h = hero(g); if (h && h === was && h.pos.distanceTo(stood) > 3) h.$put = true // by the script: nobody can run that fast
+      await tick(); was = hero(g); if (was) stood = was.pos.clone(); if (!g.demo && ++n % EVERY === 0) look(g); if (g.$watched.films) await roll(g)
+    }
+    const { win, lose, cutscene } = g; g.win = (x = {}) => { if (!g.over && !hero(g)?.$put) seen.wins.push({ card: card(g), params: { level: g.sceneParams?.level, mode: g.sceneParams?.mode }, time: r1(g.time), stars: x.stars, facts: Object.fromEntries([...Object.entries(x.best ?? {}), ...Object.entries(x.stats ?? {})].map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])) }); return win.call(g, x) }
     g.lose = (x) => { if (!g.over && seen.first && !seen.first.over) seen.first.over = r1(g.time); return lose.call(g, x) }
     if (cutscene) g.cutscene = (fn, x) => { if (!g.filming) g.$film = String(fn); return cutscene.call(g, fn, x) }
   }
@@ -63,10 +68,12 @@
   /** Places along a level that is much longer than wide, seen as the hero would see them: [[eye, at], …]. Empty for all others. */
   window.__gecoAlong = (n = 3) => {
     const g = G(), h = hero(g), c = g.camera.three, V = c.position.constructor, spots = [], v = new V(); if (!g.camera || g.camera.mode === 'first') return []
-    g.scene.traverseVisible((o) => { if (!o.isMesh || o.isSkinnedMesh || o.userData.noCollide || !o.geometry) return; const G0 = o.geometry; if (!G0.boundingSphere) G0.computeBoundingSphere(); const each = (m) => { v.copy(G0.boundingSphere.center).applyMatrix4(m); if (G0.boundingSphere.radius * m.getMaxScaleOnAxis() < 40) spots.push([v.x, v.y, v.z]) }; if (o.isInstancedMesh) { const m = o.matrixWorld.clone(); for (let i = 0; i < Math.min(o.count, 400); i++) { o.getMatrixAt(i, m); each(m.premultiply(o.matrixWorld)) } } else each(o.matrixWorld) })
+    // Boxes, props and plants are drawn in batches, which are switched off where nobody looks.
+    const walk = (o, fn) => { const batch = /^batch:/.test(o.name); if (!o.visible && !batch) return; if (o.isMesh && !o.isSkinnedMesh && o.geometry && (batch || !o.userData.noCollide)) fn(o); for (const c of o.children) walk(c, fn) }
+    walk(g.scene, (o) => { const G0 = o.geometry; if (!G0.boundingSphere) G0.computeBoundingSphere(); const each = (m) => { v.copy(G0.boundingSphere.center).applyMatrix4(m); if (G0.boundingSphere.radius * m.getMaxScaleOnAxis() < 40) spots.push([v.x, v.y, v.z]) }; if (o.isInstancedMesh) { const m = o.matrixWorld.clone(); for (let i = 0; i < Math.min(o.count, 400); i++) { o.getMatrixAt(i, m); each(m.premultiply(o.matrixWorld)) } } else each(o.matrixWorld) })
     if (spots.length < 12) return []; const cut = (k) => { const l = spots.map((s) => s[k]).sort((a, b) => a - b); return [l[Math.floor(l.length * 0.04)], l[Math.floor(l.length * 0.96)]] }, X = cut(0), Z = cut(2), wide = X[1] - X[0], deep = Z[1] - Z[0], k = wide > deep ? 0 : 2, [a, b] = k ? Z : X; if (Math.max(wide, deep) < 90 || Math.max(wide, deep) < 4 * Math.min(wide, deep)) return []
     const eye = c.position, look = new V(0, 0, -1).applyQuaternion(c.quaternion), far = h ? h.pos.distanceTo(eye) : 15, at = eye.clone().addScaledVector(look, far), from = h ? h.pos : at
-    return Array.from({ length: n }, (_, i) => { const p = a + (b - a) * (i + 0.8) / (n + 0.4), near = spots.filter((s) => Math.abs(s[k] - p) < 8 && Math.abs(s[2 - k] - from.getComponent(2 - k)) < 6).map((s) => s[1]).sort((x, y) => x - y), y = near.length ? near[near.length >> 1] - from.y : 0, d = p - from.getComponent(k), move = (q) => [q.x + (k ? 0 : d), q.y + Math.max(-20, Math.min(30, Math.abs(y) < 3 ? 0 : y)), q.z + (k ? d : 0)]; return [move(eye), move(at), Math.round((i + 0.8) / (n + 0.4) * 100)] })
+    return Array.from({ length: n }, (_, i) => { const about = (p) => ({ p, near: spots.filter((s) => Math.abs(s[k] - p) < 8 && Math.abs(s[2 - k] - from.getComponent(2 - k)) < 6).map((s) => s[1]).sort((x, y) => x - y) }), share = (i + 0.8) / (n + 0.4), { p, near } = [0, -0.04, 0.04, -0.08, 0.08].map((d) => about(a + (b - a) * (share + d))).reduce((m, x) => x.near.length > m.near.length * 1.3 ? x : m) /* not the gap between two islands */, y = near.length ? near[near.length >> 1] - from.y : 0, d = p - from.getComponent(k), move = (q) => [q.x + (k ? 0 : d), q.y + Math.max(-20, Math.min(30, Math.abs(y) < 3 ? 0 : y)), q.z + (k ? d : 0)]; return [move(eye), move(at), Math.round((p - a) / (b - a) * 100)] })
   }
   /** How large the hero stands in the picture, 0..1 of its height; and the middle of its body, in page pixels, for a look at its colours. */
   const body = () => {
