@@ -51,7 +51,7 @@ export class Rig {
     for (let f = 0; f < b.frames; f++) { this.joint(b, f, L, foot); this.joint(b, f, R, other); const d = foot.z - other.z; if (d > best) { best = d; at = f } if (prev && foot.y <= other.y) fast = Math.max(fast, Math.hypot(foot.x - prev.x, foot.z - prev.z) * FPS); prev = foot.clone() }
     b.phase = at / (b.frames - 1); if (!b.speed) b.speed = fast * 0.85
   }
-  /** @internal where a joint is on a frame, in the space of the model */ joint(b: Baked, f: number, bone: number, out: Vector3) {
+  private joint(b: Baked, f: number, bone: number, out: Vector3) {
     out.set(0, 0, 0); const n = this.names.length; let k = bone, first = true
     while (k >= 0) { const pt = b.p.find((x) => x.bone === k); if (!first) { b.has[k] ? _q.fromArray(b.q, (f * n + k) * 4) : _q.fromArray(this.restQ, k * 4); out.applyQuaternion(_q) } out.x += pt ? pt.data[f * 3] : this.restP[k * 3]; out.y += pt ? pt.data[f * 3 + 1] : this.restP[k * 3 + 1]; out.z += pt ? pt.data[f * 3 + 2] : this.restP[k * 3 + 2]; first = false; k = this.parent[k] }
     return out

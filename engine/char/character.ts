@@ -13,7 +13,7 @@ import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from '
 import { Mover } from './controller'
 import { hiddenBody, mergeSkinned, shadowBody, showHidden, recolor } from './merge'
 import { Face } from './face'
-import { handsAt, madePose } from './poses'
+import { madePose } from './poses'
 import { plantFeet, type FootState } from './ik'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
@@ -64,6 +64,7 @@ const INSTEAD: Record<string, string[]> = {
 const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _q2 = new Quaternion(), UP = new Vector3(0, 1, 0), _f = new Frustum(), _m = new Matrix4(), _s = new Sphere()
 
+const reaches = new Map<string, number>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
 /** What it looks like while it does something special. */
 export const POSES: Record<string, string> = { wall: 'wall_slide', hang: 'ledge_hang', pull: 'jump', climb: 'climb', rope: 'climb', rail: 'rail_stand', zip: 'rope_hang', glide: 'glide', pound: 'pound', slide: 'slide_loop' }
 
@@ -101,7 +102,7 @@ export class Character extends Entity {
     this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     // Plumes, ears and pointed hats do not keep anybody out of a door.
     this.mover = new Mover(g, this, { radius: this.radius, height: Math.max(this.radius * 2.02, Math.min(this.height, this.eye * (fam?.startsWith('toy') ? 1.36 : 1.13))), step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
-    this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`); this._reach = md.meta.rig === 'universal' ? 1.17 : this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
+    this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`); this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
     if (o.hold) { const h = typeof o.hold === 'string' ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, name] of Object.entries(h)) if (name) this.hold(slot as any, name) }
     if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
     this.layer(0); this.anim.pose()
@@ -132,8 +133,12 @@ export class Character extends Entity {
     for (let i = 0; i <= Math.max(0, ...of.map((x) => x.i)); i++) { const box = new Object3D(); box.name = 'level' + i; for (const x of of) if (x.i === i) { x.m.removeFromParent(); if (!this.off.has(x.n)) { box.add(x.m); x.m.castShadow = x.m.receiveShadow = true; x.m.frustumCulled = false } } if (!box.children.length) continue; this.model.add(box); const key = `${this.modelName}|${i}|${[...this.off].sort().join()}`; mergeSkinned(box, key); if (this.opts.colors) { const has = meta.colors ?? {}, wrong = Object.keys(this.opts.colors).find((c) => !has[c]); if (wrong) fail(`g.character('${this.modelName}'): it has no colour called "${wrong}".`, Object.keys(has).length ? `Its colours: ${Object.keys(has).join(', ')}.` : 'This model cannot be recoloured by parts. Use color for a tint of the whole body.'); recolor(box, key, this.opts.colors as any, has) } box.visible = !this.levels.length; this.levels.push(box); const shade = shadowBody(box, key); if (shade) { shade.visible = box.visible; this.model.add(shade) } this.shades.push(shade) }
     for (const g2 of groups) if (!g2.children.length) g2.removeFromParent(); for (const m of rigid) { if (/_lod\d$/.test(m.name)) m.removeFromParent(); m.castShadow = m.receiveShadow = true; m.frustumCulled = false }
   }
-  /** How high its hands are when it hangs, in body heights. */
-  private hands() { const b = this.clip('ledge_hang'), y = b?.name.startsWith('made:') ? handsAt(this.rig, b) * this.fit / this.height : 0; return y > 0.3 ? y : 0.98 }
+  /** How high it holds on to an edge when it hangs there, in body heights. Measured once for each model. */
+  private hands() {
+    let y = reaches.get(this.modelName); if (y !== undefined) return y; const c = this.clip('ledge_hang'), real = c && (c.name.startsWith('made:') || /ledge_hang/.test(c.name)); y = slim(this.rig) ? 1.17 : 0.98
+    if (real && this.rig.bones.handL >= 0) { this.anim.base = [{ clip: c, w: 1 }]; this.anim.pose(); this._ob.updateMatrixWorld(true); const up = (this.part('left', _v).y - this._ob.getWorldPosition(_w).y) / this.height; if (up > 0.3 && up < 2) y = up + (slim(this.rig) ? 0.078 : 0.01); this.anim.base = [] }
+    reaches.set(this.modelName, y); return y
+  }
   // ---- moves ----
   /** @internal */ _clip(move: string) { return this.clip(move) }
   private clip(move: string, must = false): Baked | null {

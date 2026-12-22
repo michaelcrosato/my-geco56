@@ -80,5 +80,3 @@ export function madePose(rig: Rig, name: string): Baked | null {
   const made: Baked = { name: 'made:' + name, dur: def.dur, loop: !!def.loop, frames, q: Q, has: new Uint8Array(n).fill(1), p: [{ bone: bone.hips, data: P }], speed: 0, phase: 0, face: def.face }
   rig.baked.set(made.name, made); return made
 }
-/** Height of the hands in the first moment of a move, in metres of the model. */
-export function handsAt(rig: Rig, b: Baked): number { const i = rig.bones.handL; return i < 0 ? 0 : rig.joint(b, 0, i, a).y }
