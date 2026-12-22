@@ -2631,6 +2631,13 @@
   },
   {
    "on": "Hud",
+   "name": "hide",
+   "sig": "hide(id: string): void",
+   "doc": "Takes something off the screen until show(id). It keeps counting.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
    "name": "hit",
    "sig": "hit(kill?): void",
    "doc": "Shows on the crosshair that a shot hit, in red when it killed.",
@@ -2676,6 +2683,13 @@
    "name": "remove",
    "sig": "remove(id: string): void",
    "doc": "Takes an element away for good.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "show",
+   "sig": "show(id: string): void",
+   "doc": "Puts back what hide(id) took off.",
    "file": "engine/ui/hud.ts"
   },
   {

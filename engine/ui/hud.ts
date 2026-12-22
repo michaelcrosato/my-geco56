@@ -298,7 +298,9 @@ export class Hud {
   }
   /** Your own HTML in one of the places. Gives the element, to change as you like. */
   html(id: string, html: string, o: HudHtmlOptions = {}): HTMLElement { check(o, 'HudHtmlOptions', `g.hud.html('${id}')`); return this.put(id, { el: div('h-it h-html', html), at: o.at ?? 'top-left' }) }
+  /** Takes something off the screen until show(id). It keeps counting. */
   hide(id: string): void { this.set(id, true) }
+  /** Puts back what hide(id) took off. */
   show(id: string): void { this.set(id, false) }
   private set(id: string, hidden: boolean) { const i = this.items.get(id); if (!i) { if (hidden) return; fail(`g.hud.show('${id}'): there is nothing called "${id}".`, suggest(id, this.items.keys()) || 'Make it first, for example with g.hud.bar().') } i.hidden = hidden; i.el.classList.toggle('ui-hide', hidden); this.dirty = true }
   /** Takes an element away for good. */
