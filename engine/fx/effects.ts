@@ -64,6 +64,8 @@ const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vecto
 const across = (n: Vector3) => { _u.set(0, 0, 1); if (Math.abs(n.y) <= 0.5) _u.set(0, 1, 0); _u.addScaledVector(n, -n.dot(_u)).normalize(); _w.crossVectors(n, _u) }
 const SMALL = /finger|thumb|index|middle|ring|pinky|toe|eye|jaw|_end|tongue|ik|pole/i
 
+/** Other words people use for the same effect. */
+const ALSO: Record<string, string> = { ice: 'frost', freeze_burst: 'frost', electric: 'lightning', zap: 'lightning', thunder: 'lightning', shock: 'lightning', die: 'puff', death: 'puff', poof: 'puff', smoke_puff: 'puff', dirt: 'dig', rock: 'debris', rubble: 'debris', bones: 'debris', break: 'debris', water: 'splash', blast: 'explosion', boom: 'explosion', explode: 'explosion', nova: 'explosion_magic', spell: 'magic', cast: 'magic', spark: 'sparks', star: 'stars', heart: 'hearts', coin: 'coins', gem: 'gems', spawn: 'summon', warp: 'teleport', blink: 'teleport', slash: 'hit_slash', punch: 'hit_blunt', crit: 'hit_crit', level_up: 'levelup', firework: 'fireworks', stun: 'dizzy', flame: 'fire', ember: 'embers', bubble: 'bubbles', leaf: 'leaves', ghost: 'vanish' }
 export class Effects {
   readonly recipes = new Map<string, FxRecipeOptions>(); readonly live: Effect[] = []
   readonly particles: Particles; readonly bits: Bits; decals!: Decals; bends!: Bends; ribbons!: Ribbons
@@ -103,6 +105,7 @@ export class Effects {
 
   /** Starts an effect. Nothing here may touch the rules of the game, so it only takes notes; the rest happens before the next drawing. */
   play(name: string, at: Place | Entity, o: FxOptions = {}): Effect {
+    if (!this.recipes.has(name) && Object.hasOwn(ALSO, name)) name = ALSO[name]
     const r = this.recipes.get(name) ?? pickNamed(Object.fromEntries(this.recipes), name, 'effect', 'g.fx', 'All of them: ./geco docs fx. Your own: g.fx.define(name, { layers }).'); check(o, 'FxOptions', `g.fx('${name}')`)
     if (at === undefined || at === null) fail(`g.fx('${name}') was not told where.`, `Example: g.fx('${name}', enemy.pos) or g.fx('${name}', [0, 1, 5]).`)
     if (name === 'blood' && this.gentle && o.color === undefined) name = 'hit'
