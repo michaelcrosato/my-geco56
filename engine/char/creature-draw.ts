@@ -34,8 +34,8 @@ void herdSkin( int row, mat4 im ) {
 #else
   herdNor = normalize( vec3( dot( cross( b.xyz, c.xyz ), normal ), dot( cross( c.xyz, a.xyz ), normal ), dot( cross( a.xyz, b.xyz ), normal ) ) );
 #ifdef HERD_FUR
-  // Shells: the same skin again and again, a little further out each time; bare round the eyes, nose and mouth.
-  float len = aPart.x > 0.5 ? 0.0 : texelFetch( tHerd, ivec2( ${SLOT.extra}, row ), 0 ).x * ( 1.0 - aUv.x * 2.0 ); vShell = len > 0.0 ? herdShell : -1.0; herdPos += herdNor * len * herdShell - vec3( 0.0, 0.3 * len * herdShell * herdShell, 0.0 ); if ( len <= 0.0 ) herdPos = vec3( 0.0 );
+  // Shells: the same skin again and again, a little further out each time; round the eyes, nose and mouth and on fine parts it dives under the skin.
+  float len = aPart.x > 0.5 ? 0.0 : max( 0.0, texelFetch( tHerd, ivec2( ${SLOT.extra}, row ), 0 ).x * ( 1.0 - aUv.x * 2.05 ) ); vShell = len > 0.0 ? herdShell : -1.0; herdPos += herdNor * ( len > 0.0 ? len * herdShell : - 0.03 ) - vec3( 0.0, 0.3 * len * herdShell * herdShell, 0.0 ); if ( aPart.x > 0.5 ) herdPos = vec3( 0.0 );
 #endif
   vRow = row; vPart = aPart.xyz; vPaint = aPaint; vRest = position; vUvAo = vec3( aUv * 2.0, aPart.w / 255.0 );
   vec3 cam = cameraPosition - im[ 3 ].xyz, eye = vec3( dot( im[ 0 ].xyz, cam ) / dot( im[ 0 ].xyz, im[ 0 ].xyz ), dot( im[ 1 ].xyz, cam ) / dot( im[ 1 ].xyz, im[ 1 ].xyz ), dot( im[ 2 ].xyz, cam ) / dot( im[ 2 ].xyz, im[ 2 ].xyz ) ) - herdPos; vLook = vec3( dot( vec3( a.x, b.x, c.x ), eye ), dot( vec3( a.y, b.y, c.y ), eye ), dot( vec3( a.z, b.z, c.z ), eye ) );

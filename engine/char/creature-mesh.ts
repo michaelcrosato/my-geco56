@@ -253,7 +253,10 @@ export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
     let ao = 0; for (let i = 0; i < SKY.length; i += 2) { const r = SKY[i]; ao += SKY[i + 1] * Math.max(0, r - f.at(x + a * r, y + b * r, z + c * r, i < 2 ? l : all)) / r }
     const shade = Math.round(Math.max(0, Math.min(1, 1 - ao * 0.92)) * 255)
     put(v, x, y, z, a, b, c); colour(v, x, y, z, a, b, c); par[v * 4 + 3] = shade
-    let bare = 0; if (shape.bald) for (const [p, r] of shape.bald) { const d = 1.9 - Math.hypot(x - Math.abs(p[0]), y - p[1], z - p[2]) / r * 0.9; if (d > bare) bare = d } uv[v * 2] = Math.round(Math.min(1, bare) * 16383); if (w !== v) uv[w * 2] = uv[v * 2]
+    let bare = 0; if (shape.bald) for (const [p, r] of shape.bald) { const d = 1.9 - Math.hypot(x - Math.abs(p[0]), y - p[1], z - p[2]) / r * 0.9; if (d > bare) bare = d }
+    // Parts as thin as the cells of a coarse mesh have no fur there: it would stand off the finer skin below it.
+    if (level && shape.bald) { const s = h * 1.7, deep = f.at(x - a * s, y - b * s, z - c * s, l); bare = Math.max(bare, (deep / s + 0.8) * 3) }
+    uv[v * 2] = Math.round(Math.min(1, bare) * 16383); if (w !== v) uv[w * 2] = uv[v * 2]
     if (w !== v) { put(w, -x, y, z, -a, b, c); colour(w, -x, y, z, -a, b, c); par[w * 4 + 3] = shade; for (let i = 0; i < 4; i++) { bone[w * 4 + i] = shape.mirror[bone[v * 4 + i]]; wei[w * 4 + i] = wei[v * 4 + i] } }
   }
   let t = 0
