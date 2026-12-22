@@ -112,17 +112,17 @@ test('a scene that never mentions the sky still has light', async () => {
 test('evening light leaves grey things grey: no magenta ground seen from above, no orange rooms', async () => {
   const sharp = (await import('sharp')).default, mean = async (s) => (await sharp(await s.page.screenshot()).extract({ left: 340, top: 160, width: 600, height: 400 }).stats()).channels.slice(0, 3).map((c) => c.mean)
   for (const look of ['natural', 'storybook', 'cinematic']) {
-    const s = await play(`g.sky({ time: g.sceneParams.time ?? 'dusk', weather: 'clear' }); g.plane({ size: 200, mat: '#8a8a8a' }); g.camera.look([0, 14, -9], [0, 0, 0])`, { config: `look: '${look}'`, tool: { quality: 'medium' } })
+    const s = await play(`g.sky({ time: g.sceneParams.time ?? 'dusk', weather: 'clear' }); g.plane({ size: 200, mat: '#8a8a8a' }); g.camera.look([0, 14, -9], [0, 0, 0])`, { config: `look: '${look}'`, tool: { quality: 'medium' }, page: { width: 1280, height: 720 }, sees: true })
     for (const time of ['sunset', 'dusk']) { await s.eval(async (g, time) => { await g._enter('play', { time }); await __geco.run(1.5) }, time); const [r, gr, b] = await mean(s); assert.ok(gr > (time === 'dusk' ? 0.9 : 0.66) * r && b > 0.7 * r, `${look} at ${time}: ${[r, gr, b].map(Math.round)}`) }
     await s.close()
   }
-  const room = await play(`g.sky({ indoor: '#2a2a30' }); g.plane({ size: 30, mat: '#8a8a8a' }); g.light({ pos: [0, 3, 0], color: '#ff9b4a', power: 2 }); g.camera.look([0, 9, -6], [0, 0, 0])`, { config: `look: 'storybook'`, tool: { quality: 'medium' } }); await room.run(1.5)
+  const room = await play(`g.sky({ indoor: '#2a2a30' }); g.plane({ size: 30, mat: '#8a8a8a' }); g.light({ pos: [0, 3, 0], color: '#ff9b4a', power: 2 }); g.camera.look([0, 9, -6], [0, 0, 0])`, { config: `look: 'storybook'`, tool: { quality: 'medium' }, page: { width: 1280, height: 720 }, sees: true }); await room.run(1.5)
   const [r, , b] = await mean(room); assert.ok(b > 0.36 * r, `a storybook room by lamplight: ${await mean(room)}`); await room.close()
 })
 
 test('space has skies of its own, keeps the colours it is given, and takes a panorama of the game', async () => {
   const W = 512, svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${W / 2}"><rect width="${W}" height="${W / 2}" fill="#203a80"/><rect y="${W / 4}" width="${W}" height="${W / 4}" fill="#101010"/><circle cx="${W * 0.5}" cy="${W * 0.18}" r="14" fill="#fff"/><rect x="${W * 0.62}" width="${W * 0.1}" height="${W / 4}" fill="#e02020"/></svg>`
-  const s = await play(SCENE + `; g.camera.look([0, 90, 0], [0, 94, 10], 60)`, { page: small, tool: { quality: 'low' }, files: { 'assets/my_sky.png': await sharp(Buffer.from(svg)).png().toBuffer() } })
+  const s = await play(SCENE + `; g.camera.look([0, 90, 0], [0, 94, 10], 60)`, { page: small, tool: { quality: 'low' }, files: { 'assets/my_sky.png': await sharp(Buffer.from(svg)).png().toBuffer() } , sees: true })
   // Hues of what is bright: red gas stays red, wherever one looks.
   const hue = async (o) => { await sky(s, o); const p = await shoot(s); let r = 0, g = 0, b = 0; for (let y = 4; y < p.h; y += 6) for (let x = 4; x < p.w; x += 6) { const c = p.at(x, y); if (Math.max(...c) - Math.min(...c) > 0.12) { r += c[0]; g += c[1]; b += c[2] } } return [r, g, b] }
   const red = await hue({ space: { gas: '#ff3018', density: 0.9 } }), green = await hue({ space: { gas: ['#10c040', '#20ff60'], density: 0.9 } }), blue = await hue({ space: { gas: '#2050ff', density: 0.9 } })

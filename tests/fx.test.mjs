@@ -78,7 +78,7 @@ test('five thousand particles stay within a handful of draw calls', async () => 
 test('after-images of people glow in their colour: no black holes, no glare', async () => {
   const sharp = (await import('sharp')).default, raw = async (s) => (await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer())
   for (const who of ['toy_knight', 'ranger_f']) {
-    const s = await play(`g.box({ size: [30, 1, 30], pos: [0, -0.5, 0], mat: '#8a8f98' }); const c = g.character('${who}', { pos: [0, 0], rot: 0.6 }); g.camera.look([0, 1.4, 4], [0, 0.9, 0]); g.state.go = () => { c.pos.x = 1.1; g.ghost(c, { color: '#20d8ff', seconds: 60 }) }; g.state.back = () => { c.pos.x = -1.1 }`, { tool: { quality: 'medium' } })
+    const s = await play(`g.box({ size: [30, 1, 30], pos: [0, -0.5, 0], mat: '#8a8f98' }); const c = g.character('${who}', { pos: [0, 0], rot: 0.6 }); g.camera.look([0, 1.4, 4], [0, 0.9, 0]); g.state.go = () => { c.pos.x = 1.1; g.ghost(c, { color: '#20d8ff', seconds: 60 }) }; g.state.back = () => { c.pos.x = -1.1 }`, { tool: { quality: 'medium' }, page: { width: 1280, height: 720 }, sees: true })
     await s.run(0.5); await s.eval((g) => g.state.back()); await s.run(0.1); const a = await raw(s); await s.eval((g) => g.state.go()); await s.run(0.1); await s.eval((g) => g.state.back()); await s.run(0.1); const b = await raw(s)
     // The right half shows the empty floor before, and only the after-image now.
     let black = 0, white = 0, blue = 0; for (let y = 0; y < 720; y++) for (let x = 680; x < 1280; x++) { const i = (y * 1280 + x) * 3, d = b[i + 2] - a[i + 2], sum = b[i] + b[i + 1] + b[i + 2], was = a[i] + a[i + 1] + a[i + 2]; if (sum < was * 0.55) black++; if (sum > 740 && was < 700) white++; if (d > 12 && b[i + 2] > b[i]) blue++ }
