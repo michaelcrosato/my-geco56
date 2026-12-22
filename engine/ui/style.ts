@@ -25,8 +25,9 @@ const BASE = /* css */`
 .ui-screen>*{animation:ui-fade .22s both}
 .ui-screen.out{pointer-events:none}.ui-screen.out>*{animation:ui-fade .16s reverse both}
 .ui-scrim{position:absolute;inset:0;pointer-events:none}
-.ui-veil{position:absolute;inset:0;background:rgba(var(--g-shade),.55);-webkit-backdrop-filter:blur(9u) saturate(.85);backdrop-filter:blur(9u) saturate(.85)}
-.ui-plain .ui-veil{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(var(--g-shade),.72)}
+.ui-veil{--v:.5;position:absolute;inset:0;background:radial-gradient(ellipse 75% 75% at 50% 50%,rgba(var(--g-shade),calc(.5*var(--v))),rgba(var(--g-shade),calc(1.1*var(--v))));-webkit-backdrop-filter:blur(calc(var(--u)*5*var(--v)));backdrop-filter:blur(calc(var(--u)*5*var(--v)))}
+.ui-pausescreen .ui-veil{--v:.72}
+.ui-plain .ui-veil{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(var(--g-shade),calc(.9*var(--v)))}
 .ui-frame{position:absolute;inset:0;pointer-events:none}
 .ui-motes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 
@@ -137,12 +138,12 @@ const BASE = /* css */`
 .ui-card>b{font:var(--card,700) 18t/1.15 var(--g-font)}
 .ui-card>p{font-size:14t;line-height:1.3;opacity:.82}
 .ui-card .cost{display:inline-flex;align-items:center;gap:5u;font-weight:800;margin-top:auto;padding-top:4u}
-.ui-card .cost.dear{color:var(--g-bad)}
+.ui-card .cost.dear{color:var(--g-dear)}
 .ui-card .rank{display:flex;gap:3u;font-size:17u;color:var(--g-warn)}.ui-card .rank .no{opacity:.25;color:inherit}
 .ui .stats{width:100%;display:grid;gap:4u;font-size:13t;text-align:left}
 .ui .stats div{display:grid;grid-template-columns:5.6em 1fr;gap:7u;align-items:center}
 .ui .stats i{display:block;height:7u;border-radius:9u;background:currentColor;opacity:.16;grid-area:1/2}
-.ui .stats u{display:block;height:7u;border-radius:9u;background:var(--g-accent);grid-area:1/2;width:calc(var(--v)*100%)}
+.ui .stats u{display:block;height:7u;border-radius:9u;background:var(--g-mark);grid-area:1/2;width:calc(var(--v)*100%)}
 .ui-card.on{transform:translateY(-5u) scale(1.03)}
 .ui-card.off>*{opacity:.45}
 .ui-card .bolt{position:absolute;right:9u;top:9u;font-size:20u;opacity:1!important}
@@ -186,8 +187,8 @@ const BASE = /* css */`
 /* ---- winning and losing ---- */
 .ui-end{gap:14u;justify-content:center}
 .ui-end .ui-res{position:relative;display:flex;flex-direction:column;align-items:center;gap:14u;max-width:100%;min-height:0}
-.ui-end .ui-veil{background:rgba(var(--g-shade),.42);-webkit-backdrop-filter:blur(5u);backdrop-filter:blur(5u)}
-.ui-end.lost .ui-veil{background:radial-gradient(circle at 50% 42%,rgba(var(--g-shade),.55),rgba(var(--g-shade),.86));-webkit-backdrop-filter:blur(6u) grayscale(.85);backdrop-filter:blur(6u) grayscale(.85)}
+.ui-end .ui-veil{background:radial-gradient(ellipse 60% 80% at 50% 50%,rgba(var(--g-shade),.62),rgba(var(--g-shade),.24));-webkit-backdrop-filter:blur(2u);backdrop-filter:blur(2u)}
+.ui-end.lost .ui-veil{background:radial-gradient(circle at 50% 42%,rgba(var(--g-shade),.55),rgba(var(--g-shade),.86));-webkit-backdrop-filter:blur(2.5u) grayscale(.85);backdrop-filter:blur(2.5u) grayscale(.85)}
 .ui-end.lost .ui-headline{filter:saturate(.45) brightness(.88)}
 .ui-end.won .ui-res::before{content:'';position:absolute;left:50%;top:50%;width:1500u;height:1500u;margin:-820u 0 0 -750u;background:repeating-conic-gradient(var(--g-glow) 0 6deg,transparent 6deg 18deg);-webkit-mask-image:radial-gradient(circle,rgba(0,0,0,.75),transparent 62%);mask-image:radial-gradient(circle,rgba(0,0,0,.75),transparent 62%);opacity:.55;animation:ui-spin 60s infinite linear;pointer-events:none}
 .ui-end .txt{font:600 19t/1.35 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;max-width:36em;text-wrap:balance}
