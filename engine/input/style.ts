@@ -2,7 +2,9 @@
 const INK = '#1a202c'
 export const STYLE = `
 /* chips: keycaps, controller buttons, remotes, gestures */
-.g-glyph { display: inline-flex; align-items: center; gap: .16em; vertical-align: middle; position: relative; top: -.04em; font-size: 1em; line-height: 1; font-style: normal }
+.g-glyph { display: inline-flex; align-items: center; gap: .16em; vertical-align: middle; position: relative; top: -.07em; margin: 0 .12em; font-size: 1em; line-height: 1; font-style: normal; white-space: nowrap }
+.g-row { display: inline-flex; gap: .12em }
+.g-row .g-key { min-width: 1.6em; padding: 0 .3em .12em }
 .g-glyph > svg, .g-glyph .g-mouse { height: 1.62em; width: auto; display: block; filter: drop-shadow(0 .06em .1em rgba(0,0,0,.35)) }
 .g-key {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.86em; height: 1.86em; margin: 0; padding: 0 .4em .12em; border: 0;
@@ -10,7 +12,7 @@ export const STYLE = `
   font: 700 max(11.5px,.84em)/1 var(--g-font,system-ui),system-ui,sans-serif; letter-spacing: 0; text-shadow: none; white-space: nowrap
 }
 .g-key.wide { font-size: max(11.5px,.76em); height: 2.05em; border-radius: .46em; padding: 0 .58em .13em }
-.g-glyph > .g-keys { height: 2.5em; margin: -.44em 0 }
+.g-glyph > .g-keys { height: 2.5em }
 .g-pad {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.62em; height: 1.62em; border-radius: 50%; background: #232a36; color: #fff;
   font: 800 1em/1 system-ui,sans-serif; text-shadow: none; box-shadow: inset 0 0 0 .08em rgba(255,255,255,.28),0 .1em .24em rgba(0,0,0,.35)
@@ -84,6 +86,9 @@ export const STYLE = `
   position: absolute; z-index: 2; right: -6%; top: -4%; min-width: 1.7em; box-sizing: border-box; padding: .28em .42em; border-radius: 1em; background: rgba(12,16,26,.86);
   box-shadow: 0 0 0 1.5px rgba(255,255,255,.6); font-size: 1.15em; font-weight: 800; line-height: 1; text-align: center; text-decoration: none
 }
+/* moving left and right only: a wide pad with two ends */
+.g-stick.two > i { inset: 14% -20%; border-radius: 9em }
+.g-stick.two > svg { left: -20%; width: 140%; right: auto }
 /* the stick, and the line pulled out while aiming from above */
 .g-stick { position: absolute; left: 0; top: 0; opacity: .66; transition: opacity .2s,transform .2s ease-out }
 .g-stick.on { opacity: 1; transition: opacity .1s }

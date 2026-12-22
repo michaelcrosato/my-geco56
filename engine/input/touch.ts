@@ -63,7 +63,7 @@ export interface TouchButtonOptions {
   glow?: boolean
 }
 interface Button { a: Action; el: HTMLElement; spot: Spot; on: boolean; finger: number; uses: number; look: TouchButtonOptions; html: string }
-const RAD = Math.PI / 180, CHEVRONS = '<svg viewBox="0 0 100 100"><path d="M50 9l6 7h-12zM50 91l6-7h-12zM9 50l7-6v12zM91 50l-7-6v12z"/></svg>'
+const RAD = Math.PI / 180, SIDES = '<svg viewBox="0 0 140 100"><path d="M10 50l15-13v26zM130 50l-15-13v26z"/></svg>', CHEVRONS = '<svg viewBox="0 0 100 100"><path d="M50 9l6 7h-12zM50 91l6-7h-12zM9 50l7-6v12zM91 50l-7-6v12z"/></svg>'
 
 export class Touch {
   readonly on = new Switches()
@@ -95,12 +95,18 @@ export class Touch {
   build() {
     this.el.textContent = ''; this.release()
     const make = (cls: string, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; this.el.append(e); return e }
-    this.stickEl = make('g-stick', `<i></i>${CHEVRONS}`); this.knob = this.stickEl.appendChild(document.createElement('b')); this.aimEl = make('g-aim')
+    this.stickEl = make('g-stick', '<i></i><svg></svg>'); this.two = undefined; this.knob = this.stickEl.appendChild(document.createElement('b')); this.aimEl = make('g-aim')
     this.stickEl.style.display = this.hasStick ? '' : 'none'
     const acts = this.d.order.filter((a) => a.touch && !(a.touch === 'stick' && this.hasStick))
     this.buttons = acts.map((a) => ({ a, el: make(a.quiet ? 'g-btn quiet' : 'g-btn'), spot: { x: 0, y: 0, r: 0 }, on: false, finger: 0, uses: 0, look: {}, html: '' }))
     for (const b of this.buttons) this.draw(b)
     this.place()
+  }
+  /** Is the stick drawn as a two-way pad? */ private two?: boolean
+  /** The part of the page that belongs to whoever has the touch screen: all of it, or their half of a divided display. */
+  private get area() {
+    const { box, g, touchPlayer: p } = this.d, r = g.render?.rigs.length > 1 && p ? g.render.rects()[p.view] : undefined
+    return r ? { x: r[0], y: box.height - r[1] - r[3], w: r[2], h: r[3] } : { x: 0, y: 0, w: box.width, h: box.height }
   }
   private get hasStick() { return this.d.inputs.usesMove }
   /** A new scene starts with every button there and ready. */
@@ -122,17 +128,19 @@ export class Touch {
     if (changed) this.draw(b)
   }
   private offered?: string
-  /** Something can be used just now: its button lights up and says what for. */
+  /** Something can be used just now: its button lights up and says what for. False when there is no such button. */
   offer(what: { action: string; label: string } | null) {
     if (this.offered && this.offered !== what?.action) this.look(this.offered, { label: undefined, glow: false })
-    if (what) this.look(what.action, { label: what.label, glow: true }); this.offered = what?.action
+    if (what) this.look(what.action, { label: what.label, glow: true }); this.offered = what?.action; return !what || this.buttons.some((b) => b.a.name === what.action)
   }
   /** Finds the room there is and puts everything in it. */
   place() {
-    const c = getComputedStyle(this.safe), edge = (s: string) => parseFloat(s) || 0, { settings, usesPointer } = this.d.inputs, { width, height } = this.d.box
+    const c = getComputedStyle(this.safe), edge = (s: string) => parseFloat(s) || 0, { settings, usesPointer } = this.d.inputs, { width, height } = this.d.box, A = this.area
     const { unit, stick, buttons } = placeButtons(this.buttons.map((x) => ({ big: x.a.touch === 'big', quiet: x.a.quiet })), {
-      w: width, h: height, top: edge(c.paddingTop), right: edge(c.paddingRight), bottom: edge(c.paddingBottom), left: edge(c.paddingLeft), size: settings.touchSize, stick: this.hasStick, lefty: settings.lefty, light: usesPointer,
+      w: A.w, h: A.h, top: A.y > 1 ? 0 : edge(c.paddingTop), right: A.x + A.w < width - 1 ? 0 : edge(c.paddingRight), bottom: A.y + A.h < height - 1 ? 0 : edge(c.paddingBottom), left: A.x > 1 ? 0 : edge(c.paddingLeft), size: settings.touchSize, stick: this.hasStick, lefty: settings.lefty, light: usesPointer,
     })
+    for (const s of [stick, ...buttons]) { s.x += A.x; s.y += A.y }
+    const p = this.d.touchPlayer, two = !!p && this.d.inputs.sideways(p); if (two !== this.two) { this.two = two; this.stickEl.classList.toggle('two', two); this.stickEl.querySelector('svg')!.outerHTML = two ? SIDES : CHEVRONS }
     this.unit = unit; this.rest = stick; this.el.style.fontSize = `${10 * unit}px`
     this.buttons.forEach((b, i) => {
       const { x, y, r } = b.spot = buttons[i]; Object.assign(b.el.style, { left: `${x - r}px`, top: `${y - r}px`, width: `${2 * r}px`, height: `${2 * r}px` })
@@ -150,7 +158,7 @@ export class Touch {
   rects(): { x: number; y: number; w: number; h: number }[] {
     if (!this.shown) return []
     const box = (s: Spot) => ({ x: s.x - s.r, y: s.y - s.r, w: 2 * s.r, h: 2 * s.r })
-    return [...(this.hasStick ? [box(this.rest)] : []), ...this.buttons.filter((b) => b.look.show !== false).map((b) => box(b.spot))]
+    return [...(this.hasStick ? [this.two ? { ...box(this.rest), x: this.rest.x - this.rest.r * 1.4, w: this.rest.r * 2.8 } : box(this.rest)] : []), ...this.buttons.filter((b) => b.look.show !== false).map((b) => box(b.spot))]
   }
 
   // ---- fingers ----
@@ -164,10 +172,12 @@ export class Touch {
     this.fingers.set(e.pointerId, f)
     // In a cutscene the controls are away, and a finger anywhere is just a finger.
     if (this.filming) { f.role = 'point'; this.points(p); return }
+    // In a divided display the other half is somebody else's.
+    const A = this.area, { w, h } = A; if (x < A.x || x > A.x + w || y < A.y || y > A.y + h) return
     const direct = this.near(x, y, 1.18, 7 * this.unit); if (direct) { this.press(direct, f); return }
-    const { usesPointer, usesMove, settings } = d.inputs, { width: w, height: h } = d.box, tall = h > w, across = settings.lefty ? w - x : x
+    const { usesPointer, usesMove, settings } = d.inputs, tall = h > w, across = settings.lefty ? A.x + w - x : x - A.x
     const looks = d.view.turns(p), aims = d.view.aims(p) && (p.camera.mode === 'top' || p.camera.mode === 'iso'), alone = !this.buttons.length && !looks && !aims && !usesPointer
-    if (usesMove && !this.has('stick') && (alone || across < w * (tall ? 0.5 : 0.45)) && y > h * (tall ? 0.38 : 0.2)) { f.role = 'stick'; this.steer(f) }
+    if (usesMove && !this.has('stick') && (alone || across < w * (tall ? 0.5 : 0.45)) && y - A.y > h * (tall ? 0.38 : 0.2)) { f.role = 'stick'; this.steer(f) }
     else if (usesPointer) { f.role = 'point'; this.points(p) }
     else if (looks) { f.role = 'look'; if (this.count('look') === 2) this.pinch = null }
     else if (aims) f.role = 'aim'
@@ -250,6 +260,8 @@ export class Touch {
     const l = Math.min(far, reach), was = this.rim; this.rim = runs && l > R * (was ? 1.02 : 1.32); if (this.rim && !was) this.tick(14)
     // At the wheel, steering and speed do not take away from each other as they do when walking.
     if (this.d.drives) { this.sx = clamp(x / (R * 0.85), -1, 1); this.sy = clamp(-y / R, -1, 1) } else { const v = shapeStick(x / R, -y / R, 0.12, 1.1, { x: 0, y: 0 }); this.sx = v.x; this.sy = v.y }
+    // A thumb that goes left and right wanders up and down: only a clear pull means a ladder or a crouch.
+    if (this.two) { if (this.d.inputs.level || Math.abs(this.sy) < 0.6 || Math.abs(this.sy) < Math.abs(this.sx)) this.sy = 0; y *= 0.35 }
     const k = 0.78 * Math.min(1, R / (l || 1)); this.drawStick(f.x0, f.y0, x * k, y * k, true)
   }
   /** Lets go of everything. */
@@ -270,7 +282,7 @@ export class Touch {
     const d = this.d, p = d.touchPlayer, on = !!p && d.kind(p) === 'touch' && d.playing(p) && !this.filming
     if (on !== this.shown) { this.shown = on; this.el.classList.toggle('show', on); if (!on) this.release(); d.g.emit('controls') }
     if (!on && !this.filming) return
-    const now = performance.now(), wants = `${d.inputs.settings.touchSize}${d.inputs.settings.lefty}`; if (wants !== this.had) { this.had = wants; this.place() }
+    const now = performance.now(), wants = `${d.inputs.settings.touchSize}${d.inputs.settings.lefty}${d.g.render.rigs.length}${p?.view}${!!p && d.inputs.sideways(p)}`; if (wants !== this.had) { this.had = wants; this.place() }
     for (const f of this.fingers.values()) {
       if (f.role === 'aim' || (f.role === 'button' && f.b!.a.aim)) { const s = d.seat(p!); if (f.far && s.aimUntil) s.aimUntil = now + 250 }
       // A finger held still is the second mouse button.

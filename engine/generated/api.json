@@ -2786,7 +2786,7 @@
     {
      "name": "ghost",
      "sig": "ghost(e: Entity, o?: GhostOptions)",
-     "doc": "Leaves glowing copies of a thing behind, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }).",
+     "doc": "Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }).",
      "file": "engine/fx/fx.ts"
     },
     {
@@ -3138,6 +3138,12 @@
      "file": "engine/render/renderer.ts"
     },
     {
+     "name": "report",
+     "sig": "report(o: ReportOptions): Promise<void>",
+     "doc": "The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' })",
+     "file": "engine/ui/ui.ts"
+    },
+    {
      "name": "respawn",
      "sig": "respawn(e: any)",
      "doc": "Puts a character back at the last checkpoint with full health.",
@@ -3274,6 +3280,12 @@
      "sig": "shoot(o: ShootOptions): Shot",
      "doc": "Fires something: g.shoot({ from: hero, damage: 12, speed: 30 }). It flies, hits, hurts and shows it.",
      "file": "engine/kit/combat.ts"
+    },
+    {
+     "name": "shop",
+     "sig": "shop(o: ShopOptions): Promise<string>",
+     "doc": "A wardrobe, or a shop for things one keeps: from one list, with turning previews. What is bought and what is in use stay in g.save: g.shop({ keep: 'coat', money: 'gems', items: [{ id: 'red', model: 'fox' }, { id: 'gold', model: () => coat('gold'), cost: 20 }] }), then read g.save.coat. Gives what is in use when they leave.",
+     "file": "engine/ui/ui.ts"
     },
     {
      "name": "shuffle",
@@ -3952,8 +3964,8 @@
    "members": [
     {
      "name": "banner",
-     "sig": "banner(title: string, text?: string, seconds?: number)",
-     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). Several wait for each other."
+     "sig": "banner(title: string, text?: string, o?: HudBannerOptions | number): Promise<void>",
+     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a strip at the top; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it."
     },
     {
      "name": "bar",
@@ -3982,8 +3994,8 @@
     },
     {
      "name": "goal",
-     "sig": "goal(text: string | null, value?: () => string | number)",
-     "doc": "What the player should do now, with progress if you like: g.hud.goal('Relight the beacons', () => `${n} / 3`). Pass null when there is nothing to do."
+     "sig": "goal(text: string | null, value?: (() => string | number) | HudGoalOptions)",
+     "doc": "What the player should do now, with progress if you like: g.hud.goal('Relight the beacons', () => `${n} / 3`). Or tell it what it is about, and it marks what is left, points there and counts: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }). Pass null when there is nothing to do."
     },
     {
      "name": "health",
@@ -3994,6 +4006,11 @@
      "name": "hide",
      "sig": "hide(id: string)",
      "doc": "Takes something off the screen until show(id). It keeps counting."
+    },
+    {
+     "name": "hint",
+     "sig": "hint(text: string | null, o?: HudHintOptions): Promise<void>",
+     "doc": "Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so. A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done. null takes all away."
     },
     {
      "name": "hit",
@@ -4264,6 +4281,11 @@
      "doc": "Takes a player's device back, so that someone else can have it."
     },
     {
+     "name": "level",
+     "sig": "level: boolean",
+     "doc": "Moving is only ever left and right."
+    },
+    {
      "name": "menu",
      "sig": "menu(fn: MenuFn | null, o?: InputMenuOptions): () => void",
      "doc": "Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys, controllers and remotes, with the player and the device. Mouse and touch use the page as usual. With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu."
@@ -4302,6 +4324,11 @@
      "name": "settings",
      "sig": "settings: ControlSettings",
      "doc": "Read and write these on a settings screen. They take effect at once and are saved."
+    },
+    {
+     "name": "sideways",
+     "sig": "sideways(p: Player): boolean",
+     "doc": "Is moving drawn as left and right for this player?"
     },
     {
      "name": "source",
@@ -8108,6 +8135,11 @@
      "doc": "The element everything of the interface is in. Style it, or add your own to it."
     },
     {
+     "name": "flow",
+     "sig": "flow(root?: Element)",
+     "doc": "Takes away the dots that ended up at the end of a line."
+    },
+    {
      "name": "glyph",
      "sig": "glyph(action: string, p?: Player): string",
      "doc": "The button for an action, drawn for the device in use."
@@ -8156,6 +8188,11 @@
      "name": "panel",
      "sig": "panel(html: string, o?: { title?: string; wide?: boolean; back?: () => void }): { el: HTMLElement; close(): void }",
      "doc": "Shows a panel of your own HTML over the game, which waits. Anything in it with data-f can be chosen with every device and sends a 'pick' event."
+    },
+    {
+     "name": "plain",
+     "sig": "plain: string",
+     "doc": "The colour of panels, as #rrggbb."
     },
     {
      "name": "rich",
@@ -9264,6 +9301,11 @@
      "type": "Player",
      "optional": true,
      "doc": "Only this player answers."
+    },
+    "camera": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False leaves the camera where it is."
     }
    }
   },
@@ -10510,9 +10552,9 @@
    "doc": "",
    "props": {
     "move": {
-     "type": "boolean",
+     "type": "boolean | 'sideways'",
      "optional": true,
-     "doc": "Set false if the game has no moving about: no stick on touch, and W A S D are free."
+     "doc": "Set false if the game has no moving about: no stick on touch, and W A S D are free. 'sideways': only left and right, so touch gets a two-way pad and hints show A D. A 'side' camera does the last by itself."
     },
     "look": {
      "type": "boolean",
@@ -11749,7 +11791,7 @@
     "stats": {
      "type": "Record<string, string | number>",
      "optional": true,
-     "doc": "What to show for it, by name: { Time: '1:23', Coins: 40 }. Numbers count up."
+     "doc": "What to show for it, by name: { Time: '1:23', Coins: 40 }. They count up one after the other."
     },
     "stars": {
      "type": "number",
@@ -12699,7 +12741,7 @@
     "power": {
      "type": "number",
      "optional": true,
-     "doc": "Brightness. Default 1."
+     "doc": "How strongly they show. 1 is about a third of the thing itself, each older one less. Default 1."
     }
    }
   },
@@ -13173,6 +13215,21 @@
     }
    }
   },
+  "HudBannerOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 2.2. While somebody plays it is big for the first second, then a strip at the top."
+    },
+    "hold": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stops the game while it shows, for the entrance of a boss: await g.hud.banner('Marmalade', 'She is awake', { hold: true })."
+    }
+   }
+  },
   "HudBarOptions": {
    "doc": "",
    "props": {
@@ -13283,6 +13340,31 @@
     }
    }
   },
+  "HudGoalOptions": {
+   "doc": "",
+   "props": {
+    "of": {
+     "type": "string | (Entity | Place)[]",
+     "optional": false,
+     "doc": "What it is about: a tag, a list of entities or a list of places. What is left gets a sign, the nearest one also from the edge of the screen, and the goal counts them."
+    },
+    "done": {
+     "type": "(thing: any) => unknown",
+     "optional": true,
+     "doc": "Is this one done? (key) => key.data.wound. Default: it is gone."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon of the signs. Default 'arrow_down'."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of the signs, #rrggbb. Default the accent colour."
+    }
+   }
+  },
   "HudHealthOptions": {
    "doc": "",
    "props": {
@@ -13308,6 +13390,26 @@
     }
    }
   },
+  "HudHintOptions": {
+   "doc": "",
+   "props": {
+    "done": {
+     "type": "() => boolean",
+     "optional": true,
+     "doc": "Return true once the player has done it. Default: when every [button] in the text has been used; without buttons, after the time it takes to read."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Goes away after this long, done or not."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "HudHtmlOptions": {
    "doc": "",
    "props": {
@@ -13315,6 +13417,11 @@
      "type": "HudAnchor",
      "optional": true,
      "doc": "Default 'top-left'."
+    },
+    "plate": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The theme's dark plate behind it, so that it can be read over any picture. Default: yes, unless its words already stand on a background of yours."
     }
    }
   },
@@ -13691,6 +13798,21 @@
      "optional": false,
      "doc": ""
     },
+    "plate": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "html": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "odd": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
     "at": {
      "type": "HudAnchor",
      "optional": true,
@@ -14040,6 +14162,11 @@
      "type": "string | ((save: any) => string)",
      "optional": true,
      "doc": "A short remark under the name: 'New', or (save) => `${save.rubies ?? 0} / 3`. Records from g.win({ best }) are shown by themselves."
+    },
+    "facts": {
+     "type": "Facts",
+     "optional": true,
+     "doc": "Short rows on its card: { Best: '–', Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }. The record from g.win({ best }) takes the place of the row with its name, or of 'Best'."
     },
     "icon": {
      "type": "string",
@@ -14465,6 +14592,11 @@
      "type": "string | ((save: any) => string)",
      "optional": true,
      "doc": "A short remark beside the name: 'New', or (save) => `${save.rubies ?? 0} / 3`."
+    },
+    "facts": {
+     "type": "Facts",
+     "optional": true,
+     "doc": "Short rows on its card: see LevelOptions."
     },
     "icon": {
      "type": "string",
@@ -16486,6 +16618,71 @@
     }
    }
   },
+  "ReportOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line under the title."
+    },
+    "rows": {
+     "type": "ReportRowOptions[]",
+     "optional": false,
+     "doc": "What there is to tell, in this order: { icon: 'carrot', label: 'Carrots sold', value: 12, kind: 'good' }."
+    },
+    "next": {
+     "type": "string",
+     "optional": true,
+     "doc": "The button that goes on. Default 'Continue'."
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The rules go on meanwhile. Default false: the game waits."
+    },
+    "veil": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much the scene behind is darkened: 0 leaves it clear, 1 all but hides it. Default 0.3."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only for this player, in their part of the screen."
+    }
+   }
+  },
+  "ReportRowOptions": {
+   "doc": "",
+   "props": {
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "value": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Numbers count up, and so do texts such as '1:23' and '3 / 5'."
+    },
+    "kind": {
+     "type": "'good' | 'warn' | 'bad' | 'total'",
+     "optional": true,
+     "doc": "Colours it and gives it a sound. 'total' is the big last line."
+    }
+   }
+  },
   "RoadOptions": {
    "doc": "",
    "props": {
@@ -16613,6 +16810,11 @@
      "type": "Player",
      "optional": true,
      "doc": "Only on this player's part of the screen."
+    },
+    "camera": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False leaves the camera where it is. Default: in a conversation it moves in and frames both, unless something attacks."
     }
    }
   },
@@ -17164,6 +17366,11 @@
      "optional": true,
      "doc": "Extra lines for How to play. *word* stands out, [jump] shows the button."
     },
+    "items": {
+     "type": "TitleItemOptions[]",
+     "optional": true,
+     "doc": "Your own buttons on the title: [{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ keep: 'coat', items: COATS }) }]."
+    },
     "backdrop": {
      "type": "(g: Game) => any",
      "optional": true,
@@ -17177,7 +17384,7 @@
     "words": {
      "type": "Record<string, string>",
      "optional": true,
-     "doc": "Your own words for the built-in ones, for other languages: { play: 'Spielen', settings: 'Einstellungen' }."
+     "doc": "Your own words for the built-in ones, for other languages or to say it better: { play: 'Spielen', restart: 'Back to this morning', lose: 'The day since breakfast is lost.' }."
     }
    }
   },
@@ -17353,6 +17560,51 @@
      "type": "number",
      "optional": true,
      "doc": "Metres its streak of light is long. Default from its speed."
+    }
+   }
+  },
+  "ShopOptions": {
+   "doc": "",
+   "props": {
+    "keep": {
+     "type": "string",
+     "optional": false,
+     "doc": "What is in use is kept in g.save under this name: 'coat' → g.save.coat."
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line under the title."
+    },
+    "items": {
+     "type": "(string | MenuItemOptions)[]",
+     "optional": false,
+     "doc": "What there is, like the items of g.menu. The first one without a price or lock is worn at the start; what has a cost is bought once."
+    },
+    "money": {
+     "type": "string",
+     "optional": true,
+     "doc": "Name in g.save of the money they pay with: 'gems' → g.save.gems."
+    },
+    "coin": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon of the money. Default 'coin'."
+    },
+    "columns": {
+     "type": "number",
+     "optional": true,
+     "doc": "Cards side by side. Default: as many as fit."
+    },
+    "change": {
+     "type": "(id: string) => void",
+     "optional": true,
+     "doc": "Runs when something else is put on."
     }
    }
   },
@@ -18221,6 +18473,46 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "TitleItemOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "Your name for it."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Default: the id."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "note": {
+     "type": "string | ((save: any) => string)",
+     "optional": true,
+     "doc": "Small words beside the label, or (save) => words."
+    },
+    "order": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lower comes first. Play is 0, How to play 50. Default 40."
+    },
+    "hidden": {
+     "type": "(save: any) => boolean",
+     "optional": true,
+     "doc": "Return true to leave it out. Gets g.save."
+    },
+    "run": {
+     "type": "(g: Game) => any",
+     "optional": false,
+     "doc": "Runs when it is chosen. g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene. Game time stands still: no g.wait."
     }
    }
   },
@@ -19695,6 +19987,10 @@
    "is": "string | (string & {})",
    "doc": ""
   },
+  "Facts": {
+   "is": "Record<string, string | number | ((save: any) => string | number)>",
+   "doc": "Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }."
+  },
   "FxCurve": {
    "is": "number | number[] | [number, number][]",
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
@@ -19724,7 +20020,7 @@
    "doc": ""
   },
   "HudAnchor": {
-   "is": "'top' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'center'",
+   "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right'",
    "doc": ""
   },
   "Leaves": {

@@ -6,13 +6,16 @@ import type { Item, MenuItemOptions } from './menu'
 import type { Layer } from './nav'
 import type { Ui } from './ui'
 import { Entity } from '../core/entity'
-import { check, fail, guard, suggest, warn } from '../core/errors'
+import { check, fail, guard, report, suggest, warn } from '../core/errors'
 import { clamp, damp } from '../core/math'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
 import { Confetti, MoteField } from './motes'
+import { Tally } from './tally'
 import { div, esc } from './ui'
 
+/** Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }. */
+export type Facts = Record<string, string | number | ((save: any) => string | number | undefined)>
 export interface ModeOptions {
   /** Your name for it. The scene gets it as params.mode. */
   id: string
@@ -22,6 +25,8 @@ export interface ModeOptions {
   text?: string | ((save: any) => string)
   /** A short remark beside the name: 'New', or (save) => `${save.rubies ?? 0} / 3`. */
   note?: string | ((save: any) => string)
+  /** Short rows on its card: see LevelOptions. */
+  facts?: Facts
   icon?: string
   /** Scene to start. Default 'play'. */
   scene?: string
@@ -43,6 +48,8 @@ export interface LevelOptions {
   text?: string | ((save: any) => string)
   /** A short remark under the name: 'New', or (save) => `${save.rubies ?? 0} / 3`. Records from g.win({ best }) are shown by themselves. */
   note?: string | ((save: any) => string)
+  /** Short rows on its card: { Best: '–', Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }. The record from g.win({ best }) takes the place of the row with its name, or of 'Best'. */
+  facts?: Facts
   icon?: string
   /** Library texture shown as its picture. */
   image?: string
@@ -80,6 +87,21 @@ export interface PickOptions {
   /** Set true if two players may take the same one. */
   same?: boolean
 }
+export interface TitleItemOptions {
+  /** Your name for it. */
+  id: string
+  /** Default: the id. */
+  label?: string
+  icon?: string
+  /** Small words beside the label, or (save) => words. */
+  note?: string | ((save: any) => string)
+  /** Lower comes first. Play is 0, How to play 50. Default 40. */
+  order?: number
+  /** Return true to leave it out. Gets g.save. */
+  hidden?: (save: any) => boolean
+  /** Runs when it is chosen. g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene. Game time stands still: no g.wait. */
+  run: (g: Game) => any
+}
 export interface ShellOptions {
   /** Ways to play: ['Story', 'Endless'], or with options. Up to three without levels stand on the title itself; more open from Play. */
   modes?: (ModeOptions | string)[]
@@ -93,11 +115,13 @@ export interface ShellOptions {
   picks?: Record<string, PickOptions | (MenuItemOptions | string)[]>
   /** Extra lines for How to play. *word* stands out, [jump] shows the button. */
   howto?: string | string[]
+  /** Your own buttons on the title: [{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ keep: 'coat', items: COATS }) }]. */
+  items?: TitleItemOptions[]
   /** Builds another scene behind the title. Default: the play scene itself, with nobody playing. */
   backdrop?: (g: Game) => any
   /** Extra lines for the credits. */
   credits?: string | string[]
-  /** Your own words for the built-in ones, for other languages: { play: 'Spielen', settings: 'Einstellungen' }. */
+  /** Your own words for the built-in ones, for other languages or to say it better: { play: 'Spielen', restart: 'Back to this morning', lose: 'The day since breakfast is lost.' }. */
   words?: Record<string, string>
 }
 export interface EndOptions {
@@ -105,7 +129,7 @@ export interface EndOptions {
   title?: string
   /** A line or two under the title. */
   text?: string
-  /** What to show for it, by name: { Time: '1:23', Coins: 40 }. Numbers count up. */
+  /** What to show for it, by name: { Time: '1:23', Coins: 40 }. They count up one after the other. */
   stats?: Record<string, string | number>
   /** 0 to 3. Kept for the level that was played. */
   stars?: number
@@ -124,11 +148,11 @@ export interface TitleItem { id: string; label: string; icon?: string; run: () =
 const WORDS = {
   play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', voices: 'Voices', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
-  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Press to join', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
+  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Press to join', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
 }
 export type Word = keyof typeof WORDS
 /** The menu options with every short form written out. */
-export interface Menu extends Omit<ShellOptions, 'modes' | 'levels' | 'options' | 'picks'> { modes: Mode[]; levels: Level[]; options: Record<string, Omit<SettingOptions, 'choices'> & { label: string; choices?: (ChoiceOptions & { label: string })[] }>; picks: Record<string, Pick> }
+export interface Menu extends Omit<ShellOptions, 'modes' | 'levels' | 'options' | 'picks' | 'items'> { items?: (TitleItemOptions & { label: string })[]; modes: Mode[]; levels: Level[]; options: Record<string, Omit<SettingOptions, 'choices'> & { label: string; choices?: (ChoiceOptions & { label: string })[] }>; picks: Record<string, Pick> }
 export interface Mode extends ModeOptions { label: string; levels?: Level[] | false }
 export interface Level extends LevelOptions { label: string }
 export interface Pick extends PickOptions { label: string; items: Item[] }
@@ -146,7 +170,7 @@ export function tidy(o: ShellOptions): Menu {
   const at = 'game({ menu })'; check(o, 'ShellOptions', at)
   const levels = (l: ShellOptions['levels'], where: string): Level[] => typeof l === 'number' ? Array.from({ length: l }, (_, i) => ({ id: i + 1, label: '' })) : entries<LevelOptions>(l ?? [], 'LevelOptions', where)
   return {
-    ...o, levels: levels(o.levels, `${at} → levels`), modes: entries<ModeOptions>(o.modes ?? [], 'ModeOptions', `${at} → modes`).map((m) => ({ ...m, levels: m.levels ? levels(m.levels, `${at} → modes → ${m.id} → levels`) : m.levels === undefined ? undefined : false })),
+    ...o, items: entries<TitleItemOptions>(o.items ?? [], 'TitleItemOptions', `${at} → items`).map((i) => { if (typeof i.run !== 'function') fail(`${at} → items → ${i.id} has nothing to run.`, "Example: { id: 'coats', label: 'Paint box', run: (g) => g.shop({ keep: 'coat', items: COATS }) }."); return i }), levels: levels(o.levels, `${at} → levels`), modes: entries<ModeOptions>(o.modes ?? [], 'ModeOptions', `${at} → modes`).map((m) => ({ ...m, levels: m.levels ? levels(m.levels, `${at} → modes → ${m.id} → levels`) : m.levels === undefined ? undefined : false })),
     options: Object.fromEntries(Object.entries(o.options ?? {}).map(([k, v]) => { const s: SettingOptions = Array.isArray(v) ? { choices: v } : check(v, 'SettingOptions', `${at} → options → ${k}`), choices = s.choices && entries<ChoiceOptions>(s.choices, 'ChoiceOptions', `${at} → options → ${k} → choices`); if (s.value !== undefined && choices && !choices.some((c) => c.id === s.value)) fail(`${at} → options → ${k}: value is "${s.value}", which is not one of its choices.`, `Choices: ${choices.map((c) => c.id).join(', ')}.`); return [k, { ...s, choices, label: s.label ?? nice(k) }] })),
     picks: Object.fromEntries(Object.entries(o.picks ?? {}).map(([k, v]) => { const p: PickOptions = Array.isArray(v) ? { items: v } : check(v, 'PickOptions', `${at} → picks → ${k}`), items = entries<MenuItemOptions>(p.items, 'MenuItemOptions', `${at} → picks → ${k} → items`); if (!items.length) fail(`${at} → picks → ${k}: there is nothing to choose from.`, 'Add items.'); return [k, { ...p, label: p.label ?? nice(k), items }] })),
   }
@@ -205,15 +229,26 @@ export class Shell {
   private shield() {
     const g = this.g as any, { save, session, go, sfx, music } = g, own = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(save))).filter(([k]) => k[0] !== '$')), at = (k: string | symbol, t: any) => typeof k === 'string' && k[0] === '$' ? save : t
     g.save = new Proxy(own, { get: (t, k) => at(k, t)[k as any], set: (t, k, v) => { at(k, t)[k as any] = v; return true }, deleteProperty: (t, k) => { delete at(k, t)[k as any]; return true } }) as Record<string, any>
-    this.saved = save; g.session = { ...session }; g.go = (...a: any[]) => { if (this.leaving || !this.stepping) go.apply(g, a) }
+    this.behind = { save, session, go, sfx, music }; this.saved = save; g.session = { ...session }; g.go = (...a: any[]) => { if (this.leaving || !this.stepping) go.apply(g, a) }
     // Nobody plays, so only the menu makes sounds. The title's own music, if it has any, stays.
     if (sfx) g.sfx = (n: any, o: any) => sfx.call(g, n, /^ui_/.test(n) ? o : { ...o, volume: 0 })
     const m = g.config.music; if (music && m && (typeof m === 'string' || m.style || 'title' in m)) g.music = new Proxy(music, { apply: (f, self, a) => this.stepping ? undefined : f.apply(self, a) })
-    this.unshield = () => { Object.assign(g, { save, session, go, sfx, music }); this.saved = this.unshield = undefined }
+    this.unshield = () => { Object.assign(g, { save, session, go, sfx, music }); this.saved = this.unshield = this.behind = undefined }
   }
   private unshield?: () => void
   private saved?: Record<string, any>
   /** What is really saved, also behind the title. */ private get kept() { return this.saved ?? this.g.save }
+  /** @internal a title button of the game's own is at work: menus and the save are real, and the scene behind waits */ acting = false
+  private async act(it: { id: string; label: string; run: (g: Game) => any }) {
+    if (this.acting) return; const { g } = this, G = g as any, copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music }, real = this.behind, scene = g.sceneName, held = g.paused; if (!real) return
+    this.acting = true; Object.assign(G, real, { go: (name: string, params?: any) => this.go(name, params) }); g.paused = true
+    try { await it.run(g) } catch (e) { report(e, `menu.items '${it.id}'`) }
+    this.acting = false; if (this.leaving || !g.demo || g.sceneName !== scene || this.behind !== real) return
+    Object.assign(G, copy); g.paused = held
+    // What the buttons say may have changed with the save.
+    for (const i of this.o.items ?? []) { const b = this.home?.querySelector<HTMLElement>(`.ui-btn[data-id="${CSS.escape(i.id)}"]`); if (!b) continue; const note = this.live(i.note), old = b.querySelector('small'); if (old) old.textContent = note ?? ''; else if (note) b.querySelector('.bt')!.appendChild(div('', esc(note), 'small')) }
+  }
+  /** What the scene behind the title has copies of. */ private behind?: Record<string, any>
   /** @internal the game's own code is running, not a button of the interface */ stepping = false
   /** Makes sure everybody who should play is there: computer players in the empty places, and something chosen for everyone. */
   private fill(show: boolean) {
@@ -234,7 +269,8 @@ export class Shell {
     for (const k of Object.keys(this.o.words ?? {})) if (!this.vocabulary.has(k) && ((g as any).net?.enabled !== true || this.vocabulary.has('online'))) warn(`menu.words has "${k}", which the interface never says.`, `${suggest(k, this.vocabulary)} Words: ${[...this.vocabulary].join(' ')}.`.trim())
     const modes = this.modes(), direct = modes.length > 0 && modes.length <= 3 && modes.every((m) => !this.levelsOf(m).length)
     const main: TitleItem[] = direct ? modes.map((m, i) => ({ id: m.id, label: m.label, icon: m.icon, note: this.bestOf(`mode:${m.id}`), run: () => this.begin(m), order: i * 0.01 })) : [{ id: 'play', label: this.word('play'), icon: 'play', note: this.bestOf('game') && `${this.word('best')} ${this.bestOf('game')}`, run: () => this.play(), order: 0 }]
-    const all = [...main, ...this.items, { id: 'how', label: this.word('how'), icon: 'help', run: () => this.howto(), order: 50 }, { id: 'settings', label: this.word('settings'), icon: 'gear', run: () => this.settings(), order: 60 }, { id: 'credits', label: this.word('credits'), icon: 'info', run: () => this.credits(), order: 70 }].sort((a, b) => (a.order ?? 40) - (b.order ?? 40))
+    const mine = (this.o.items ?? []).filter((i) => !i.hidden || !guard('menu.items hidden', () => i.hidden!(this.kept))).map((i): TitleItem => ({ id: i.id, label: i.label, icon: i.icon, order: i.order, note: this.live(i.note), run: () => { void this.act(i) } }))
+    const all = [...main, ...mine, ...this.items, { id: 'how', label: this.word('how'), icon: 'help', run: () => this.howto(), order: 50 }, { id: 'settings', label: this.word('settings'), icon: 'gear', run: () => this.settings(), order: 60 }, { id: 'credits', label: this.word('credits'), icon: 'info', run: () => this.credits(), order: 70 }].sort((a, b) => (a.order ?? 40) - (b.order ?? 40))
     all.forEach((it, i) => { const lead = (it.order ?? 40) < 50, b = this.button(it.label, it.icon, () => it.run(), i === 0 ? 'main' : lead ? 'mid' : 'sub'); b.dataset.id = it.id; if (it.note) b.querySelector('.bt')!.appendChild(div('', esc(it.note), 'small')); if (i === 0) b.dataset.first = ''; (lead ? nav : more).appendChild(b) })
     nav.appendChild(more); ui.el.insertBefore(el, this.wiper)
     const [name, second] = splitTitle(g.config.title), tag = g.config.tagline ?? second, sub = g.config.tagline ? second : ''
@@ -255,7 +291,7 @@ export class Shell {
   private levelsOf(m?: Mode): Level[] { return m?.levels === false ? [] : m?.levels ?? this.o.levels }
   private play() {
     const modes = this.modes(); if (!modes.length) { this.begin(); return }
-    this.ui.boxes.show({ title: this.word('modes'), items: modes.map((m) => ({ id: m.id, label: m.label, text: this.live(m.text), note: this.live(m.note), best: this.bestOf(`mode:${m.id}`), icon: m.icon ?? 'play', locked: this.live(m.locked) })), cancel: true, at: this.g.save.$last?.mode }, (id) => { if (id !== null) this.begin(modes.find((m) => m.id === id)) })
+    this.ui.boxes.show({ title: this.word('modes'), items: modes.map((m) => ({ id: m.id, label: m.label, text: this.live(m.text), note: this.live(m.note), ...this.told(m.facts, `mode:${m.id}`), icon: m.icon ?? 'play', locked: this.live(m.locked) })), cancel: true, at: this.g.save.$last?.mode }, (id) => { if (id !== null) this.begin(modes.find((m) => m.id === id)) })
   }
   /** Under which name a level is kept in $won. Levels of a mode of their own count for that mode only. */
   private name(l: Level, m?: Mode) { return m?.levels ? `${m.id}/${l.id}` : String(l.id) }
@@ -264,7 +300,7 @@ export class Shell {
     const list = this.levelsOf(mode); if (!list.length) { this.seats(mode, undefined, list); return }
     const all = this.g.save.$won ?? {}, won = (l: Level) => all[this.name(l, mode)], shut = (l: Level, i: number): boolean | string => l.locked !== undefined ? this.live(l.locked) ?? false : !!this.o.inOrder && i > 0 && !won(list[i - 1])
     const next = list.find((l, i) => !shut(l, i) && !won(l))
-    this.ui.boxes.show({ title: this.word('levels'), level: true, at: next?.id ?? this.g.save.$last?.level, cancel: true, items: list.map((l, i) => ({ id: l.id, label: l.label, text: this.live(l.text), note: this.live(l.note), best: this.bestOf(this.name(l, mode)), icon: l.icon, image: l.image, num: i + 1, locked: shut(l, i), stars: won(l)?.stars, done: !!won(l) })) }, (id) => { if (id !== null) this.seats(mode, list.find((l) => l.id === id), list) })
+    this.ui.boxes.show({ title: this.word('levels'), level: true, at: next?.id ?? this.g.save.$last?.level, cancel: true, items: list.map((l, i) => ({ id: l.id, label: l.label, text: this.live(l.text), note: this.live(l.note), ...this.told(l.facts, this.name(l, mode)), icon: l.icon, image: l.image, num: i + 1, locked: shut(l, i), stars: won(l)?.stars, done: !!won(l) })) }, (id) => { if (id !== null) this.seats(mode, list.find((l) => l.id === id), list) })
   }
   private seats(mode: Mode | undefined, level: Level | undefined, list: Level[]) {
     const go = () => this.start(mode, level, list), p = this.g.config.players, max = typeof p === 'number' ? p : p?.max ?? 1
@@ -408,10 +444,19 @@ export class Shell {
     const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'); el.dataset.layer = ''; ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
     const stack = div('ui-stack'), close = () => this.resume(), title = div('ui-headline'); el.append(title, stack); if (reason) el.insertBefore(div('txt', esc(reason), 'p'), stack)
     const undo = ui.onFit(() => { title.innerHTML = ''; title.appendChild(this.letters(this.word('paused'), Math.min(ui.w * 0.7, 460 * ui.u), Math.min(ui.h * 0.2, 96 * ui.u), { rows: 1, align: 'center', arc: 0 }).el) })
-    stack.append(this.button(this.word('resume'), 'play', close, 'main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.go(g.sceneName, g.sceneParams), 'sub')]), this.button(this.word('how'), 'help', () => this.howto(), 'sub'), this.button(this.word('settings'), 'gear', () => this.settings(), 'sub'), ...(this.hasTitle ? [this.button(this.word('quit'), 'exit', () => this.quit(), 'sub')] : []))
+    stack.append(this.button(this.word('resume'), 'play', close, 'main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)), 'sub')]), this.button(this.word('how'), 'help', () => this.howto(), 'sub'), this.button(this.word('settings'), 'gear', () => this.settings(), 'sub'), ...(this.hasTitle ? [this.button(this.word('quit'), 'exit', () => this.online ? this.quit() : this.sure('quit', () => this.quit()), 'sub')] : []))
     const layer: Layer = { el, at: null, back: close, press: (m) => { if (m === 'start') { close(); return true } } }; this.paused = { el, layer }; (layer as any).undo = undo
     ui.nav.open(layer); this.hints(); g.emit('pause', true)
   }
+  /** Seconds played before this scene, and what the save was when the round began. */ private past = 0; private stock = ''
+  private get goods() { return JSON.stringify(Object.entries(this.kept).filter(([k]) => k[0] !== '$')) }
+  /** Asks before a round that has gone on for a while is thrown away, and says what is lost. */
+  private sure(what: 'restart' | 'quit', go: () => void) {
+    const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (played < 30 || g.over) { go(); return }
+    const n = Math.round(played / 60), text = n < 2 ? this.word('lose1') : this.word('lose').replace('{n}', String(n)), s = this.sheet(`${this.word(what)}?`, `<p>${ui.rich(text)}${this.goods !== this.stock ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
+    const stay = this.button(this.word('keep'), 'play', () => { s.close(); this.resume() }, 'lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
+  }
+  /** The pause menu is open. */ get halted() { return !!this.paused }
   resume() { const p = this.paused; if (!p) return; this.paused = undefined; (p.layer as any).undo?.(); this.ui.nav.close(p.layer); p.el.classList.add('out'); this.ui.later(0.16, () => p.el.remove()); this.g.paused = false; this.g.emit('pause', false) }
   /** Leaves the round for the title. */
   quit() { this.g.emit('quit'); this.go(this.hasTitle ? 'title' : 'play') }
@@ -445,6 +490,14 @@ export class Shell {
     if (!known.includes(String(of))) fail(`g.best('${name}', '${of}'): there is no level or mode with that id.`, known.length ? suggest(String(of), known) : "Without levels and modes ask for g.best('Time')."); return (all[String(of)] ?? all[`mode:${of}`])?.[name]
   }
   private bestOf(at: string) { const all = Object.entries(this.kept.$best?.[at] ?? {}); return all.map(([k, v]) => `${all.length > 1 && !TIME.test(k) ? `${k} ` : ''}${amount(k, v as number)}`).join(' · ') }
+  /** What a card says about records: rows where the game gave some of its own, else one line. */
+  private told(facts: Facts | undefined, at: string): { best?: string; facts?: [string, string][] } {
+    if (!facts) return { best: this.bestOf(at) }
+    const own = Object.entries(facts).map(([k, v]) => [k, typeof v === 'function' ? this.live(v as any) : v] as [string, string | number | undefined]), clocks = own.some(([, v]) => /^\d+:\d\d/.test(String(v))), all = Object.entries(this.kept.$best?.[at] ?? {}) as [string, number][]
+    const say = (k: string, v: number) => clocks && TIME.test(k) ? `${Math.floor(v / 60)}:${(Math.floor(v % 60 * 10) / 10).toFixed(1).padStart(4, '0')}` : amount(k, v), rows = own.map(([k, v]): [string, string | undefined] => [k, typeof v === 'number' ? say(k, v) : v]), fresh: [string, string][] = []
+    all.forEach(([k, v], i) => { const row = rows.find((r) => r[0].toLowerCase() === k.toLowerCase()) ?? (i ? undefined : rows.find((r) => /^best\b/i.test(r[0]))); if (row) row[1] = say(k, v); else fresh.push([all.length > 1 ? k : this.word('best'), say(k, v)]) })
+    return { facts: [...fresh, ...rows].filter((r): r is [string, string] => r[1] !== undefined && r[1] !== '') }
+  }
   private showEnd(won: boolean, o: EndOptions) {
     const { g, ui } = this, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; ui.sound(won ? 'win' : 'lose')
     if (won && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
@@ -452,8 +505,8 @@ export class Shell {
     if (o.stars !== undefined) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
     if (o.text) res.appendChild(div('txt', ui.rich(o.text), 'p'))
     if (o.scores?.length) { const list = o.scores.map((s) => ({ name: s.name ?? s.label ?? '', score: s.score, color: s.color, text: s.text })).sort((a, b) => typeof a.score === 'number' && typeof b.score === 'number' ? b.score - a.score : 0); res.appendChild(div('ui-table', list.map((s, i) => `<div style="${s.color ? `--c:${esc(s.color)};` : ''}animation-delay:${0.15 + i * 0.07}s"><i>${i + 1}</i><span>${esc(s.name)}</span>${s.text ? `<small>${esc(s.text)}</small>` : ''}<b>${esc(s.score ?? '')}</b></div>`).join(''))) }
-    const stats = Object.entries(o.stats ?? {}); if (stats.length || this.marks.length) { const box = div('ui-stats'); res.appendChild(box); for (const m of this.marks) box.appendChild(div(`ui-stat best ${m.fresh ? 'fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : `${esc(this.word('best'))} ${esc(amount(m.name, m.now))}`}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
-      stats.filter(([k]) => !this.marks.some((m) => m.name === k)).forEach(([k, v], i) => { const s = div('ui-stat', `<b>${typeof v === 'number' ? 0 : esc(v)}</b><span>${esc(k)}</span>`); s.style.animationDelay = `${0.2 + i * 0.09}s`; box.appendChild(s); if (typeof v === 'number') this.countUp(s.firstElementChild as HTMLElement, v, 0.5 + i * 0.12) }) }
+    const stats = Object.entries(o.stats ?? {}); if (stats.length || this.marks.length) { const box = div('ui-stats'), tally = new Tally(ui, 0.35 + (o.stars ? 0.45 + o.stars * 0.3 : 0)); res.appendChild(box); this.fx.push((dt) => { tally.frame(dt); return !tally.done }); for (const m of this.marks) box.appendChild(div(`ui-stat best ${m.fresh ? 'fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : `${esc(this.word('best'))} ${esc(amount(m.name, m.now))}`}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
+      for (const [k, v] of stats) if (!this.marks.some((m) => m.name === k)) { const s = div('ui-stat', `<b></b><span>${esc(k)}</span>`); box.appendChild(s); tally.add(s, s.firstElementChild as HTMLElement, v) } }
     const at = this.run.level ? this.run.list.indexOf(this.run.level) : -1, after = at >= 0 ? this.run.list[at + 1] : undefined, nx = o.next === false ? undefined : o.next ?? (won && after ? { label: undefined } : undefined), btns = div('ui-btns')
     if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'lead'))
     btns.append(this.button(this.word(won ? 'again' : 'retry'), 'restart', () => this.go(g.sceneName, g.sceneParams), nx ? '' : 'lead')); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.el.insertBefore(el, this.wiper)
@@ -462,7 +515,6 @@ export class Shell {
     ui.nav.open(layer); this.ends = { el, layer }; ui.gate(); this.hints()
   }
   private ends?: { el: HTMLElement; layer: Layer }
-  private countUp(el: HTMLElement, to: number, wait: number) { let t = -wait; const whole = Number.isInteger(to); this.fx.push((dt) => { t += dt; if (t < 0) return true; const k = Math.min(1, t / 0.8), v = to * (1 - (1 - k) ** 3); el.textContent = whole ? Math.round(v).toLocaleString('en') : v.toFixed(1); return k < 1 }) }
 
   // ---- between scenes ----
   /** Covers the picture, or uncovers it. */
@@ -478,10 +530,11 @@ export class Shell {
     if (!out) { const mine = w.firstElementChild; this.ui.later(seconds + 0.25, () => { if (w.firstElementChild === mine) w.innerHTML = '' }) }
   }
   /** @internal */ sceneStart() { this.leaving = false; this.g.demo = false; this.covers = false; if (this.g.sceneName !== 'title' || this.g.config.scenes?.title) this.fill(false) }
-  /** @internal */ sceneReady() { this.checkTurn(); this.ui.gate() }
+  /** @internal */ sceneReady() { this.checkTurn(); this.ui.gate(); if (!this.past) this.stock = this.goods }
   /** @internal takes every screen of the old scene away */
   sceneEnd() {
-    const ui = this.ui; this.unshield?.(); this.unfit?.(); this.unfit = undefined; for (const l of ui.nav.layers.splice(0)) (l as any).undo?.()
+    // Going on into another scene of the same round adds up; a menu that led here, or the end of a round, starts afresh.
+    const ui = this.ui, { g } = this; this.past = this.leaving || g.demo || g.over ? 0 : this.past + g.time; this.acting = false; this.unshield?.(); this.unfit?.(); this.unfit = undefined; for (const l of ui.nav.layers.splice(0)) (l as any).undo?.()
     for (const s of [...ui.el.querySelectorAll('.ui-screen,.ui-talk')]) s.remove()
     this.home = this.homeLayer = undefined; this.motes = undefined; this.burst = undefined; this.paused = undefined; this.ends = undefined; this.fx = []; this.redo = undefined; for (const r of this.g.render.rigs) r.three.clearViewOffset(); this.eye = undefined; ui.gate()
   }

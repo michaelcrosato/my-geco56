@@ -3,6 +3,7 @@ import type { Player } from '../input/input'
 import type { Layer } from './nav'
 import type { Shot } from './studio'
 import type { Ui } from './ui'
+import { Stage } from './stage'
 import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { wordTimes, type LineMeta, type Voiced, type VoiceEffect, type VoiceName } from '../audio/lines'
@@ -28,6 +29,8 @@ export interface SayOptions {
   plain?: boolean
   /** Only on this player's part of the screen. */
   player?: Player
+  /** False leaves the camera where it is. Default: in a conversation it moves in and frames both, unless something attacks. */
+  camera?: boolean
 }
 export interface SpeakOptions {
   /** A recorded voice by first name (docs: story) or a babbling kind. Default: their own voice or the one the cast gives them. */
@@ -52,6 +55,8 @@ export interface AskOptions {
   cancel?: number
   /** Only this player answers. */
   player?: Player
+  /** False leaves the camera where it is. */
+  camera?: boolean
 }
 interface Line { read: (quiet?: boolean) => void; el: HTMLElement; box: HTMLElement; layer: Layer; letters: HTMLElement[]; wait: number[]; at: number; t: number; left: number; done: boolean; shot?: Shot; end: () => void; voice?: Speech; /** Its recording, if it has one. */ rec?: LineMeta; /** Part of a film: goes on by itself when it has been spoken. */ film: boolean; heard: number }
 
@@ -59,15 +64,18 @@ export class Talk {
   private now?: Line; private loose = new Set<Line>(); private queue: (() => void)[] = []; private due: (() => void)[] = []
   /** Voices that come from nowhere in the world (a radio, an announcer) take turns: seconds until the next may speak, and who waits. */ private air = 0; private turns: { go: () => void; drop: () => void }[] = []
   private mouths = new WeakMap<Entity, Speech>()
-  constructor(readonly ui: Ui) {}
+  /** How conversations are filmed. g.ui.talk.stage.camera = false leaves the camera alone in all of them. */ readonly stage: Stage
+  constructor(readonly ui: Ui) { this.stage = new Stage(ui) }
+  /** Somebody is speaking or asking in a box. */ get busy() { return !!this.now }
   /** @internal words that were read let the game's code go on, in game time */
   tick(dt: number) {
+    this.stage.tick(dt)
     if (this.air > 0 && (this.air -= dt) <= 0) this.turns.shift()?.go()
     const l = this.now; if (l?.film && l.rec && (l.heard += dt) > l.rec.dur + 0.7) { if (!l.done) this.finish(l); l.read(true) }
     for (const x of [...this.loose]) if ((x.left -= dt) <= 0) x.end()
     if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true }
   }
-  clear() { this.now?.shot?.stop(); this.now = undefined; this.ui.el.classList.remove('talking'); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
+  clear() { this.stage.clear(); this.now?.shot?.stop(); this.now = undefined; this.ui.el.classList.remove('talking'); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
   /** Lets a voice from nowhere speak when the one before it has finished. */
   private turn(go: () => void, drop: () => void) { if (this.air <= 0) return go(); if (this.turns.length > 5) this.turns.shift()!.drop(); this.turns.push({ go, drop }) }
   /** How somebody sounds who has no recorded voice. */
@@ -81,7 +89,7 @@ export class Talk {
   say(who: Entity | string, text: string, o: SayOptions): Promise<void> {
     if (typeof text !== 'string') fail('g.say() needs who speaks and what they say.', "Example: await g.say(guard, 'Nobody gets past me.'), or g.say('Old man', '…'). Pass '' for a narrator.")
     who ??= ''; const v = o.voice === false ? undefined : voiced(this.ui.g, who, o, 'g.say') // a wrong name stops here
-    if (this.ui.g.demo) return new Promise(() => { /* the backdrop of the title says nothing */ })
+    if (this.ui.g.demo && !this.ui.shell.acting) return new Promise(() => { /* the backdrop of the title says nothing */ })
     return new Promise((done) => {
       const go = () => { const l = this.show(who, text, o, () => { this.due.push(done); this.next() }); if (o.seconds === undefined) this.now = l; else { this.loose.add(l); if (l.rec && !(who instanceof Entity)) this.air = l.rec.dur + 0.3 } }
       if (o.seconds !== undefined) { if (!(who instanceof Entity) && recorded(this.ui.g, v, o.spoken ?? text)) this.turn(go, done); else go() } else if (!this.now) go(); else this.queue.push(go)
@@ -97,10 +105,10 @@ export class Talk {
   }
   ask(question: string, answers: string[], o: AskOptions): Promise<number> {
     if (!Array.isArray(answers) || !answers.length) fail('g.ask() needs a list of answers.', "Example: if (await g.ask('Open the gate?', ['Yes', 'No']) === 0) gate.open().")
-    if (this.ui.g.demo) return new Promise(() => { /* nobody is there to answer */ })
+    if (this.ui.g.demo && !this.ui.shell.acting) return new Promise(() => { /* nobody is there to answer */ })
     return new Promise((done) => {
       const go = () => {
-        const { ui } = this, l = this.now = this.show(o.who ?? '', question, { portrait: o.portrait, player: o.player }, () => {}, true), row = div('ui-choices'), pick = (i: number) => { l.end(); this.due.push(() => done(i)); this.next() }
+        const { ui } = this, l = this.now = this.show(o.who ?? '', question, { portrait: o.portrait, player: o.player, camera: o.camera }, () => {}, true), row = div('ui-choices'), pick = (i: number) => { l.end(); this.due.push(() => done(i)); this.next() }
         answers.forEach((a, i) => row.appendChild(ui.shell.button(a, undefined, () => pick(i)))); l.box.querySelector('.say')!.appendChild(row)
         l.layer.press = (m) => { if (!l.done && (m === 'ok' || m === 'next' || m === 'other')) { this.finish(l); return true } }; if (o.cancel !== undefined) l.layer.back = () => pick(o.cancel!); l.box.classList.add('asks'); ui.nav.focus(row.firstElementChild as HTMLElement, true)
       }
@@ -109,12 +117,13 @@ export class Talk {
   }
   /** Takes away what is being said, as if it had been read. Questions stay. */
   skip() { const l = this.now; if (!l || l.box.classList.contains('asks')) return; this.finish(l); l.read(true) }
-  private next() { this.now = undefined; this.queue.shift()?.(); if (!this.now) this.ui.el.classList.remove('talking') }
+  private next() { this.now = undefined; this.queue.shift()?.(); if (!this.now) { this.ui.el.classList.remove('talking'); this.stage.end() } }
 
   private show(who: Entity | string, text: string, o: SayOptions, after: () => void, asks = false): Line {
     // Whoever speaks moves their mouth and hands, and turns to the one they speak to.
     const by: any = who instanceof Entity ? who : undefined
-    if (by?.actor && !by.player && !by.watching) { const hero = (o.player ?? this.ui.g.player)?.entity; if (hero && hero !== by && by.dist(hero) < 9) by.look?.(hero) }
+    if (o.seconds === undefined) this.stage.begin(by, o.player, o.camera !== false && !o.plain)
+    else if (by?.actor && !by.player && !by.watching) { const hero = (o.player ?? this.ui.g.player)?.entity; if (hero && hero !== by && by.dist(hero) < 9) by.look?.(hero) }
     const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who), plain = o.plain ?? o.seconds !== undefined, film = !asks && !!(g as any).filming && o.seconds === undefined
     const el = div(`ui-talk ${o.seconds !== undefined ? 'pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="words">${words}</span>` : `<div class="say">${name ? `<div class="who">${esc(name)}</div>` : ''}<div class="words">${words}</div></div><span class="more">${ui.icon('chevron_down')}</span>`
     el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
@@ -133,7 +142,7 @@ export class Talk {
   /** Puts every letter in an element of its own, so the text never jumps while it types. */
   private split(l: Line) {
     const box = l.box.querySelector('.words')!, walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), texts: Text[] = []; while (walk.nextNode()) texts.push(walk.currentNode as Text)
-    for (const t of texts) { if (t.parentElement!.closest('.g-glyph,.ui-key,.ic')) continue; const f = document.createDocumentFragment(); for (const c of t.data) { const s = document.createElement('s'); s.textContent = c; f.appendChild(s); l.letters.push(s); l.wait.push(/[.!?…]/.test(c) ? 0.24 : /[,;:]/.test(c) ? 0.12 : 0.021) } t.replaceWith(f) }
+    for (const t of texts) { const chip = t.parentElement!.closest<HTMLElement>('.g-glyph,.ui-key,.ic'); if (chip) { if (!l.letters.includes(chip)) { l.letters.push(chip); l.wait.push(0.06) } continue } const f = document.createDocumentFragment(); for (const c of t.data) { const s = document.createElement('s'); s.textContent = c; f.appendChild(s); l.letters.push(s); l.wait.push(/[.!?…]/.test(c) ? 0.24 : /[,;:]/.test(c) ? 0.12 : 0.021) } t.replaceWith(f) }
     if (!l.letters.length) this.finish(l)
   }
   /** Lets the letters appear as their words are spoken. times: when each word begins, one for every space in the text. */
@@ -141,15 +150,16 @@ export class Talk {
     const n = l.letters.length, end = l.rec!.dur; if (!n) return
     if (!times) { const all = l.wait.reduce((a, b) => a + b, 0); l.wait = l.wait.map((w) => w * end / all); return }
     let word = 0, gap = true, i = 0; const at = new Array<number>(n), walk = document.createTreeWalker(l.box.querySelector('.words')!, NodeFilter.SHOW_ELEMENT)
-    while (walk.nextNode()) { const e = walk.currentNode as Element; if (e === l.letters[i]) { if (/\s/.test(e.textContent!)) { if (!gap) word++; gap = true } else gap = false; at[i++] = word } else if (e.tagName === 'BR') { if (!gap) word++; gap = true } else if (e.matches('.g-glyph,.ui-key,.ic')) gap = false }
+    while (walk.nextNode()) { const e = walk.currentNode as Element; if (e === l.letters[i] && e.tagName !== 'S') { gap = false; at[i++] = word } else if (e === l.letters[i]) { if (/\s/.test(e.textContent!)) { if (!gap) word++; gap = true } else gap = false; at[i++] = word } else if (e.tagName === 'BR') { if (!gap) word++; gap = true } else if (e.matches('.g-glyph,.ui-key,.ic')) gap = false }
     const count = new Map<number, number>(); for (const w of at) count.set(w, (count.get(w) ?? 0) + 1)
     let was = -1, k = 0; const when = at.map((w) => { k = w === was ? k + 1 : 0; was = w; const a = times[w] ?? end, b = times[w + 1] ?? end; return a + k * Math.min(0.06, Math.max(0, b - a) / count.get(w)!) })
     l.t = -when[0]; l.wait = when.map((t, j) => j + 1 < n ? Math.max(0, when[j + 1] - t) : 0)
   }
-  private finish(l: Line) { for (let i = l.at; i < l.letters.length; i++) l.letters[i].className = 'y'; l.at = l.letters.length; l.done = true; l.box.classList.add('done') }
+  private finish(l: Line) { for (let i = l.at; i < l.letters.length; i++) l.letters[i].classList.add('y'); l.at = l.letters.length; l.done = true; l.box.classList.add('done') }
   frame(dt: number) {
+    this.stage.frame(this.ui.g.paused ? 0 : dt)
     const l = this.now, { g } = this.ui; if (g.hurry > 1) { for (const s of [...g.audio.mixer.talk]) s.stop(); if (l) { this.skip(); return } }
-    if (l && !l.done && !(l.rec && g.paused)) { l.t += dt; while (l.at < l.letters.length && l.t >= 0) { l.letters[l.at].className = 'y'; l.t -= l.wait[l.at]; if (!l.voice && l.at % 3 === 0) this.ui.sound('ui_type'); l.at++ } if (l.at >= l.letters.length) this.finish(l) }
+    if (l && !l.done && !(l.rec && g.paused)) { l.t += dt; while (l.at < l.letters.length && l.t >= 0) { l.letters[l.at].classList.add('y'); l.t -= l.wait[l.at]; if (!l.voice && l.at % 3 === 0) this.ui.sound('ui_type'); l.at++ } if (l.at >= l.letters.length) this.finish(l) }
   }
 }
 const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }

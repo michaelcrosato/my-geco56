@@ -14,7 +14,7 @@ export interface GhostOptions {
   count?: number
   /** Seconds between them. Default 0.045. */
   every?: number
-  /** Brightness. Default 1. */
+  /** How strongly they show. 1 is about a third of the thing itself, each older one less. Default 1. */
   power?: number
 }
 interface Order { e: Entity; o: GhostOptions; left: number; wait: number }
@@ -22,14 +22,16 @@ interface Ghost { meshes: Mesh[]; age: number; life: number; mat: ShaderMaterial
 
 const VERT = /* glsl */`#include <common>
 #include <skinning_pars_vertex>
-varying vec3 vN, vV; void main() {
+uniform float uBack; varying vec3 vN, vV; void main() {
 #include <beginnormal_vertex>
 #include <skinbase_vertex>
 #include <skinnormal_vertex>
 #include <begin_vertex>
 #include <skinning_vertex>
-vec4 p = modelViewMatrix * vec4( transformed, 1.0 ); vN = normalMatrix * objectNormal; vV = -p.xyz; gl_Position = projectionMatrix * p; }`
-const FRAG = /* glsl */`uniform vec3 uColor; uniform vec2 uFade; varying vec3 vN, vV; void main() { float n = abs( dot( normalize( vN ), normalize( vV ) ) ), rim = pow( 1.0 - n, 1.5 ); float a = uFade.x * smoothstep( 0.15, 0.6, length( vV ) ); gl_FragColor = vec4( mix( uColor, vec3( 1.0 ), rim * 0.2 ) * ( rim * 1.7 + 0.42 ) * a * uFade.y, a * ( 0.3 + rim * 0.35 ) ); }`
+vec4 p = modelViewMatrix * vec4( transformed, 1.0 ); vN = normalMatrix * objectNormal; vV = -p.xyz; gl_Position = projectionMatrix * p;
+// It always lies behind whoever left it: as deep as if it stood a little farther away.
+vec4 b = projectionMatrix * ( p - vec4( 0.0, 0.0, uBack, 0.0 ) ); gl_Position.z = b.z / b.w * gl_Position.w; }`
+const FRAG = /* glsl */`uniform vec3 uColor; uniform vec2 uFade; varying vec3 vN, vV; void main() { float n = abs( dot( normalize( vN ), normalize( vV ) ) ), rim = pow( 1.0 - n, 1.5 ); float a = uFade.x * smoothstep( 0.15, 0.6, length( vV ) ); a *= min( 0.85, ( 0.2 + rim * 0.34 ) * uFade.y ); gl_FragColor = vec4( mix( uColor, vec3( 1.0 ), rim * 0.12 ) * a, a ); }`
 
 export class Ghosts {
   private orders: Order[] = []; private live: Ghost[] = []; private spare: ShaderMaterial[] = []
@@ -41,8 +43,8 @@ export class Ghosts {
   }
   private copy(e: Entity, o: GhostOptions) {
     const g = this.g, most = g.render.quality.name === 'low' ? 4 : 14; while (this.live.length >= most) this.end(this.live.shift()!)
-    const mat = this.spare.pop() ?? new ShaderMaterial({ name: 'ghost', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uColor: { value: new Color() }, uFade: { value: { x: 1, y: 1 } } }, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor })
-    toColor(o.color ?? '#7fc8ff', mat.uniforms.uColor.value); mat.uniforms.uFade.value = { x: 1, y: o.power ?? 1 }
+    const mat = this.spare.pop() ?? new ShaderMaterial({ name: 'ghost', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uColor: { value: new Color() }, uFade: { value: { x: 1, y: 1 } }, uBack: { value: 0.5 } }, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor })
+    toColor(o.color ?? '#7fc8ff', mat.uniforms.uColor.value); mat.uniforms.uFade.value = { x: 1, y: o.power ?? 1 }; mat.uniforms.uBack.value = Math.max(0.25, ((e as any).radius ?? 0.4) * 1.8)
     const x = e as any, batched = !!x.slot, ob: Object3D = batched ? x.real() : e._ob, ghost: Ghost = { meshes: [], age: 0, life: o.seconds ?? 0.35, mat, bones: [] }; if (!batched) ob.updateWorldMatrix(true, false)
     ob.traverseVisible((n) => {
       const m = n as SkinnedMesh; if (!m.isMesh || /_lod\d$/.test(m.name) || !(m.layers.mask & 1) || !m.geometry.attributes.normal) return; const a = m.material as any; if (!Array.isArray(a) && (a.transparent || a.visible === false)) return

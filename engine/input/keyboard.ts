@@ -41,7 +41,8 @@ export class Keyboard {
   /** Turn the view without holding the mouse. Tools do this, and pages that may not hold it. */ free = false
   /** Where the mouse is on the page, and whether it is over the game (not over a panel or outside). */ mx = 0; my = 0; inside = false; movedAt = -1e9; started = false
   private layout = new Map<string, string>()
-  private walk = { up: [''], down: [''], left: [''], right: [''] }
+  /** Walks with the arrow keys rather than W A S D, as far as we have seen. */ arrows = false
+  walk = { up: [''], down: [''], left: [''], right: [''] }
   private asking = false; private letting = false; private refusals = 0; private ever = false; private again = 0; private wish = 0; private lostAt = -1e9
   private roll = 0; private rolledAt = 0; private pulsedAt = 0; private shift = 0; private hidden = false
   constructor(private d: Devices) {
@@ -85,6 +86,7 @@ export class Keyboard {
     if (e.metaKey) return
     if (down && code.startsWith('Key') && e.key?.length === 1 && !e.altKey && !e.ctrlKey && /\p{L}/u.test(e.key)) { const k = e.key.toUpperCase(); if (this.name(code) !== k) { this.layout.set(code, k); d.relabel() } }
     if (code === 'Escape' && performance.now() - this.lostAt < 300) { e.preventDefault(); return }
+    const arrow = code.startsWith('Arrow'); if (down && arrow !== this.arrows && Object.values(this.walk).some((k) => k.includes(code))) { this.arrows = arrow; if (d.playing()) d.relabel() }
     const used = d.key(code, down, e.repeat, remote ? 'remote' : 'keyboard', e.shiftKey); if (!down && remote) d.keyUp(code)
     if (used === 'taken') { e.preventDefault(); e.stopImmediatePropagation() }
     else if (used && !((e.ctrlKey || e.altKey) && /^(KeyR|KeyC|KeyV|KeyL|KeyT|KeyN|F\d+)$/.test(code))) e.preventDefault()

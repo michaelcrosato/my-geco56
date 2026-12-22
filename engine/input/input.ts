@@ -14,8 +14,8 @@ export type { ActionOptions, PadButton, Controller, HelpRow, TouchButtonOptions 
 export type { MenuKey } from './menu'
 export type Device = 'keyboard' | 'gamepad' | 'touch' | 'remote' | 'bot' | 'online'
 export interface ControlsOptions {
-  /** Set false if the game has no moving about: no stick on touch, and W A S D are free. */
-  move?: boolean
+  /** Set false if the game has no moving about: no stick on touch, and W A S D are free. 'sideways': only left and right, so touch gets a two-way pad and hints show A D. A 'side' camera does the last by itself. */
+  move?: boolean | 'sideways'
   /** Set false if the player neither turns the view nor aims. */
   look?: boolean
   /** Point, tap, drag and pinch at things instead of steering: strategy, puzzles, board games. */
@@ -231,6 +231,8 @@ export class Inputs {
   actions: Action[] = []; readonly index = new Map<string, number>(); readonly analog: string[]
   readonly devices: Devices
   readonly usesMove: boolean; readonly usesLook: boolean; readonly usesPointer: boolean; /** @internal */ readonly mayLook: boolean
+  /** Moving is only ever left and right. */ readonly level: boolean
+  /** Is moving drawn as left and right for this player? */ sideways(p: Player) { return this.level || this.usesMove && p.camera?.mode === 'side' }
   /** The game has something to aim: fire, shoot, throw … */ readonly aimed: boolean
   /** @internal the step on which game code last read the stick */ readAt = -1e9
   /** A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers and remotes get a cursor. */
@@ -243,7 +245,7 @@ export class Inputs {
   private buffers: Uint8Array[] = []; private wanted: Record<string, any>; private firstId = 0
   constructor(readonly g: Game) {
     const c = g.config.controls, o: ControlsOptions = this.wanted = Array.isArray(c) ? Object.fromEntries(c.map((n) => [n, true])) : check(c, 'ControlsOptions', 'game({ controls })') ?? {}
-    this.usesPointer = !!o.pointer; this.usesMove = o.move ?? !o.pointer; this.usesLook = o.look ?? !o.pointer; this.mayLook = o.look !== false
+    this.usesPointer = !!o.pointer; this.usesMove = !!(o.move ?? !o.pointer); this.level = o.move === 'sideways'; this.usesLook = o.look ?? !o.pointer; this.mayLook = o.look !== false
     for (const k of Object.keys(SETTINGS) as (keyof ControlSettings)[]) Object.defineProperty(this.settings, k, {
       enumerable: true, get: () => g.save.$controls?.[k] ?? (k === 'rumble' ? g.save.$rumble : undefined) ?? SETTINGS[k],
       set: (v) => { if (typeof v !== typeof SETTINGS[k] || Number.isNaN(v)) fail(`g.inputs.settings.${k} was set to ${v}.`, `It is a ${typeof SETTINGS[k]}, such as ${SETTINGS[k]}.`); (g.save.$controls ??= {})[k] = v },
