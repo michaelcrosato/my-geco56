@@ -42,7 +42,7 @@ g.sfx('sword_hit', { at: enemy });  g.ambience('forest');  g.music.mood(fighting
 ## Places, motors, voices
 - `g.ambience('forest')` or `['cave', 'rain']`: meadow forest jungle swamp desert beach ocean river waterfall mountain tundra blizzard wind rain storm night cave dungeon crypt lava campfire fireplace village tavern crowd city spaceship underwater horror war … (`./geco find ambience`), about 200 KB each.
 - `const m = g.audio.engine('kart', { at: car })`, then every step `m.set(speed / topSpeed, throttle)`. Kinds: kart car sport truck bike boat tank prop heli jet hover electric spaceship.
-- `g.audio.voice('Halt!', { kind: 'elder', at: npc })` babbles for its `.seconds`. Kinds: man woman child elder giant robot ghost critter alien blip.
+- Voices: `./geco docs story`, or `g.audio.voice('Halt!', { kind: 'george', at: npc })`. Babble: man woman child elder giant robot ghost critter alien blip.
 - `g.audio.reverb('cave')` fixes the echo, `g.audio.muffle(1)` is under water, `g.audio.duck(2)` makes room for speech.
 
 ## Examples

@@ -1,0 +1,22 @@
+{
+  "heart": { "like": "woman", "pitch": 0.97 },
+  "sarah": { "like": "woman", "pitch": 0.94 },
+  "sky": { "like": "woman", "pitch": 0.8 },
+  "bella": { "like": "woman", "pitch": 0.95 },
+  "aoede": { "like": "woman", "pitch": 0.88 },
+  "nova": { "like": "woman", "pitch": 0.77 },
+  "kore": { "like": "woman", "pitch": 0.75 },
+  "nicole": { "like": "woman", "pitch": 0.72 },
+  "emma": { "like": "woman", "pitch": 0.86 },
+  "isabella": { "like": "woman", "pitch": 0.99 },
+  "michael": { "like": "man", "pitch": 0.96 },
+  "puck": { "like": "man", "pitch": 1 },
+  "fenrir": { "like": "man", "pitch": 1.2 },
+  "echo": { "like": "man", "pitch": 0.92 },
+  "onyx": { "like": "man", "pitch": 0.74 },
+  "santa": { "like": "elder", "pitch": 1.25 },
+  "george": { "like": "elder", "pitch": 1.2 },
+  "fable": { "like": "man", "pitch": 1.03 },
+  "daniel": { "like": "man", "pitch": 1.08 },
+  "lewis": { "like": "man", "pitch": 0.78 }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "geco-voice",
+  "version": "1.0.0",
+  "description": "What records speech while a game is built. ./setup installs it into .tools/voice; none of it is shipped inside a game.",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
+    "onnxruntime-node": "1.31.1",
+    "phonemizer": "1.2.1"
+  }
+}

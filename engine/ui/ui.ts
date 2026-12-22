@@ -11,14 +11,14 @@ import { Nav } from './nav'
 import { Shell, tidy, type EndOptions, type ShellOptions } from './shell'
 import { Studio } from './studio'
 import { stylesheet } from './style'
-import { Talk, type SayOptions, type AskOptions } from './talk'
+import { Talk, type SayOptions, type SpeakOptions, type AskOptions } from './talk'
 import { THEMES, bright, dark, fadeTo, light, onPaper, type Theme, type ThemeName } from './themes'
 
 export { Hud } from './hud'
 export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, SlotOptions, Crosshair } from './hud'
 export type { MenuOptions, MenuItemOptions } from './menu'
 export type { EndOptions, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem } from './shell'
-export type { SayOptions, AskOptions } from './talk'
+export type { SayOptions, SpeakOptions, AskOptions } from './talk'
 export type { ThemeName } from './themes'
 export { iconSvg } from './icons'
 
@@ -79,6 +79,8 @@ declare module '../game' {
     menu(o: MenuOptions): Promise<string | null>
     /** Someone speaks. Await it to go on when the player has read it. Pass '' as who for a narrator. */
     say(who: Entity | string, text: string, o?: SayOptions): Promise<void>
+    /** Someone speaks, and nothing is shown: announcers, a radio, shouts in a fight. From their place if they are in the world; voices from elsewhere take turns. Await it to go on when it has been said. */
+    speak(who: Entity | string, text: string, o?: SpeakOptions): Promise<void>
     /** Asks a question. Gives the number of the answer, from 0. */
     ask(question: string, answers: string[], o?: AskOptions): Promise<number>
   }
@@ -200,6 +202,7 @@ export const uiPlugin: Plugin = {
     g.pause = () => s.pause(); g.resume = () => s.resume()
     g.menu = (o) => ui.boxes.open(check(o, 'MenuOptions', 'g.menu'))
     g.say = (who, text, o) => ui.talk.say(who, text, check(o, 'SayOptions', 'g.say') ?? {})
+    g.speak = (who, text, o) => ui.talk.speak(who, text, check(o, 'SpeakOptions', 'g.speak') ?? {})
     g.ask = (q, a, o) => ui.talk.ask(q, a, check(o, 'AskOptions', 'g.ask') ?? {})
     if (g.config.menu !== false) g.builtin.title = s.titleScene as SceneFn
     // Behind the title no film is shown: the scene stays as it was before its first cutscene.
@@ -209,7 +212,7 @@ export const uiPlugin: Plugin = {
   },
   sceneStart(g) { g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number) => g.ui.shell.wipe(way, seconds)); g.on('split', () => g.ui.divide()); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string } | null) => { if (p.local && !p.bot && !g.ui.touch) p.hud.prompt(u?.label ?? null, u?.action) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
-  tick(g) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(); g.ui.boxes.tick() },
+  tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick() },
   frame(g, dt) { g.ui.frame(dt) },
   sceneEnd(g) { g.ui.shell.sceneEnd(); g.ui.studio.clear() },
 }

@@ -23,7 +23,7 @@ game({
       } })
       for (let i = 0; i < 2; i++) g.character(i ? 'orc' : 'goblin', { pos: world.random({ near: at, r: 5 }), hp: i ? 45 : 25, tag: 'enemy', brain: { kind: 'melee', damage: i ? 14 : 8, roam: 5, leash: 25, signs: true } })
     }
-    const hermit = g.character('monk', { pos: world.random({ near: [4, -3], r: 2 }), rot: 3 })
+    const hermit = g.character('monk', { name: 'Brother Ash', voice: 'george', pos: world.random({ near: [4, -3], r: 2 }), rot: 3 })   // the build records what he says
     g.use(hermit, { label: 'Talk', run: () => g.say(hermit, `The night takes what it can see. Bring me *${NEED} embers* and the beacon will burn again.`) })
 
     g.use(beacon, { label: 'Light the beacon', hold: 1, when: () => s.embers >= NEED, run: async () => {
