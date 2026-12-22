@@ -165,7 +165,7 @@ export class Render {
   /** @internal */ frame(dt: number) {
     GLOBALS.gTime.value += dt; const q = this.pipeline.quality; this.sun.shadow.camera.far = this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); this.g.scene.environmentIntensity = this.ambient * (l.ambient ?? 1)
-    GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity)
+    GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity); const rim = GLOBALS.gRim.value; GLOBALS.gWhite.value = clamp(Math.max(rim.x, rim.y, rim.z), 0.03, 1) ** 0.42 // the sky dims the rim light with the day
     this.updateLamps(dt)
     this.rigs.forEach((r) => r.update(dt))
   }

@@ -25,6 +25,7 @@ export const GLOBALS = {
   gRim: v3(1, 1, 1),
   /** Sun shadows: samples per pixel, how fast they soften with distance from what casts them, widest edge in metres, size of the scene (1 for people, 0.2 for a table) */ gSoft: v4(12, 0.045, 0.7, 1),
   gCamInv: { value: new Matrix4() },
+  /** How bright a thing must be to look white: 1 by day, less at night. */ gWhite: { value: 1 },
 }
 export type Globals = typeof GLOBALS
 
@@ -101,6 +102,9 @@ attribute float gSway;
 #ifdef GECO_FADE
 attribute vec2 aFade; varying float vFade;
 #endif
+#ifdef GECO_WEAR
+varying vec3 vGWear; uniform mat4 gWearM;
+#endif
 `
   C.fog_vertex = /* glsl */`
 #ifdef USE_FOG
@@ -113,6 +117,9 @@ attribute vec2 aFade; varying float vFade;
       gw = instanceMatrix * gw;
     #endif
     vGWorld = ( modelMatrix * gw ).xyz;
+    #ifdef GECO_WEAR
+      vGWear = ( gWearM * vec4( vGWorld, 1.0 ) ).xyz;
+    #endif
     #ifdef GECO_FADE // the crown goes, the trunk stays: see veil.ts
       vFade = mix( 1.0, aFade.x, smoothstep( - 0.8, 0.5, vGWorld.y - aFade.y ) );
       #ifdef GECO_LEAF
@@ -125,10 +132,15 @@ attribute vec2 aFade; varying float vFade;
 `
   C.fog_pars_fragment = /* glsl */`
 ${PARS}
-uniform vec4 gTint; uniform float gFill;
+uniform vec4 gTint, gFlash; uniform float gFill, gWhite;
 #ifdef GECO_FADE
   varying float vFade;
 #endif
+#ifdef GECO_WEAR
+  varying vec3 vGWear; uniform vec4 gWear;
+#endif
+// Another colour with the light and dark of the surface kept.
+vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, vec3( 0.0 ) ), vec3( 0.25, 0.65, 0.1 ) ) / 0.18 ), 0.3, 1.75 ), vec3( 1.0 ) ); }
 #ifdef USE_FOG
   varying vec3 vGWorld; uniform vec3 fogColor; uniform float fogDensity;
   ${AIR_GLSL}
@@ -152,13 +164,16 @@ uniform vec4 gTint; uniform float gFill;
   }
 #endif
 `
-  // Tint and flash, rim light, before tone mapping and air.
+  // Rim light and flashes, before tone mapping and air. A tint belongs to the surface, so it comes before the light; only things without light get it here.
   C.opaque_fragment = /* glsl */`
 #if defined( STANDARD ) || defined( LAMBERT ) || defined( TOON ) || defined( PHONG )
   if ( gStyle.y > 0.0 ) { float gr = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), gStyle.z ) * ( 1.0 - 0.9 * smoothstep( 0.7, 0.98, dot( normal, viewMatrix[ 1 ].xyz ) ) ); outgoingLight += gRim * gr * gStyle.y * ( 0.35 + 0.65 * saturate( normal.y * 0.5 + 0.5 ) ) * ( diffuseColor.rgb * 0.7 + 0.3 ); }
 #endif
   outgoingLight += diffuseColor.rgb * gFill;
-  outgoingLight = mix( outgoingLight, gTint.rgb, gTint.a );
+  #if ! defined( STANDARD ) && ! defined( LAMBERT ) && ! defined( TOON ) && ! defined( PHONG )
+    outgoingLight = mix( outgoingLight, gecoTinted( outgoingLight, gTint.rgb ), gTint.a );
+  #endif
+  outgoingLight = mix( outgoingLight, gFlash.rgb * max( gWhite, 2.4 * dot( outgoingLight, vec3( 0.25, 0.65, 0.1 ) ) ), gFlash.a );
 ` + C.opaque_fragment + /* glsl */`
 #if defined( OPAQUE ) && ( defined( STANDARD ) || defined( LAMBERT ) || defined( TOON ) || defined( PHONG ) )
   { vec3 gi = reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular; gl_FragColor.a = 1.0 - 0.7 * saturate( 1.0 - ( gi.r + gi.g + gi.b ) / max( outgoingLight.r + outgoingLight.g + outgoingLight.b, 1e-4 ) ); } // how much contact darkening may take away
@@ -202,7 +217,22 @@ uniform vec4 gTint; uniform float gFill;
   // Snow and rain on whatever faces up and is not under a roof: snow fills in from the flattest places, water darkens, then stands in puddles.
   // This comes last before the light, so it also covers materials that make their own colours and normals.
   // Plants keep some of their colour, and characters only get a dusting on head and shoulders (gkeep: share of snow, share of water, how flat it must be).
+  // Before that, a thing may be tinted, and look old: bleached and flaking paint, streaks, dirt at its foot, moss on top and rust on metal.
   const cover = (shiny: boolean) => /* glsl */`
+  if ( gTint.a > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, gecoTinted( diffuseColor.rgb, gTint.rgb ), gTint.a );
+#ifdef GECO_WEAR
+  if ( gWear.x > 0.0 ) {
+    float w = gWear.x, wup = dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ), wall = smoothstep( 0.75, 0.3, abs( wup ) ), across = vGWear.x + vGWear.z; vec2 wq = ( abs( wup ) > 0.6 ? vGWear.xz : vec2( across, vGWear.y ) ) * gWear.z + gWear.w;
+    vec2 wa = texture2D( gCloudMap, wq * 0.09 ).gb, wb = texture2D( gCloudMap, wq * 0.41 + 0.3 ).gb, wc = texture2D( gCloudMap, wq * 1.3 + 0.7 ).gb; float wn = wa.x * 0.6 + wb.y * 0.4, foot = smoothstep( 1.0, 0.0, vGWear.y / gWear.y + ( wn - 0.5 ) * 1.6 ), run = texture2D( gCloudMap, vec2( across * 0.5, vGWear.y * 0.035 ) * gWear.z + 0.6 ).g * 0.65 + texture2D( gCloudMap, vec2( across * 1.7, vGWear.y * 0.06 ) * gWear.z ).g * 0.35;
+    vec3 raw = diffuseColor.rgb; float wl = dot( raw, vec3( 0.25, 0.65, 0.1 ) );
+    raw = mix( raw, mix( vec3( wl ), raw, 0.4 ) * 0.8 + vec3( 0.036, 0.032, 0.025 ), w * ( 0.55 + 0.45 * smoothstep( 0.38, 0.62, wn ) ) );
+    float bare = smoothstep( 0.0, 0.05, wb.x * 0.5 + wc.y * 0.3 + wa.y * 0.2 - 0.79 + w * 0.22 ) * smoothstep( 0.25, 0.6, w ); raw = mix( raw, mix( vec3( 0.2, 0.15, 0.11 ), vec3( 0.34, 0.29, 0.23 ), wc.x ) * mix( 0.75, 1.15, wl ), 0.7 * bare );
+    raw *= 1.0 - w * ( 0.5 * wall * smoothstep( 0.48, 0.66, run ) + 0.16 * smoothstep( 0.55, 0.35, wn ) ); raw = mix( raw, vec3( 0.085, 0.066, 0.045 ), w * foot * 0.6 * wall );
+    float moss = smoothstep( 0.0, 0.2, wn * 0.7 + wc.x * 0.3 + max( wup, 0.0 ) * 0.17 + foot * 0.1 - wall * 0.12 - 0.79 + w * 0.17 ) * smoothstep( 0.15, 0.6, w ), rust = 0.0;
+    ${shiny ? 'rust = metalnessFactor * w * smoothstep( 0.0, 0.14, wn + foot * 0.1 - 0.72 + w * 0.3 ); raw = mix( raw, mix( vec3( 0.3, 0.11, 0.035 ), vec3( 0.12, 0.05, 0.025 ), wb.x ), rust ); metalnessFactor *= 1.0 - rust; roughnessFactor = mix( roughnessFactor, 0.96, max( w * 0.75, max( rust, moss ) ) );' : ''}
+    diffuseColor.rgb = mix( raw, mix( vec3( 0.045, 0.058, 0.018 ), vec3( 0.19, 0.2, 0.062 ), wc.y * 0.6 + wb.x * 0.4 ), moss * 0.85 * ( 1.0 - rust ) );
+  }
+#endif
 #if defined( USE_FOG ) && ! defined( GECO_NO_COVER )
   if ( gCover.x + gCover.y > 0.0 ) {
     float gup = dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ), gopen = gecoOpen( vGWorld ), gdrift = 0.0, gpool = 0.0; vec2 gn = texture2D( gCloudMap, vGWorld.xz * 0.037 ).gb;
@@ -257,13 +287,15 @@ uniform vec4 gTint; uniform float gFill;
 #endif
 `
   // Every built-in material shares the same uniform objects.
-  const none = v4(), noFill = { value: 0 }
-  Material.prototype.onBeforeCompile = function (this: any, shader: any) { Object.assign(shader.uniforms, GLOBALS); shader.uniforms.gTint = this.userData.gTint ?? none; shader.uniforms.gFill = this.userData.gFill ?? noFill }
+  Material.prototype.onBeforeCompile = function (this: any, shader: any) { Object.assign(shader.uniforms, GLOBALS, ownPaint(this)) }
   Material.prototype.customProgramCacheKey = function () { return 'geco' }
   const plain = Material.prototype.onBeforeCompile // skinned things know that they are, so snow can treat them kindly
   Material.prototype.onBeforeCompile = function (this: any, shader: any, gl: any) { plain.call(this, shader, gl); if (shader.skinning) shader.fragmentShader = '#define GECO_SKINNED\n' + shader.fragmentShader }
 }
+const none = v4(), noFill = { value: 0 }
+/** What a material may have of its own: tint, flash, light of its own and age. Whoever writes onBeforeCompile for a built-in material adds these too. */
+export const ownPaint = (m: { userData: Record<string, any> }) => { const u = m.userData; return { gTint: u.gTint ?? none, gFlash: u.gFlash ?? none, gFill: u.gFill ?? noFill, ...(u.gWear ? { gWear: u.gWear, gWearM: u.gWearM } : {}) } }
 /** Uniforms for a hand-written ShaderMaterial that wants the engine's sun, wind and air. */
-export const globalUniforms = () => ({ ...GLOBALS, gTint: v4(), gFill: { value: 0 } })
+export const globalUniforms = () => ({ ...GLOBALS, gTint: v4(), gFlash: v4(), gFill: { value: 0 } })
 export const GLOBAL_PARS = PARS + AIR_GLSL
 export const setColor = (u: { value: Vector3 }, c: Color, k = 1) => u.value.set(c.r * k, c.g * k, c.b * k)

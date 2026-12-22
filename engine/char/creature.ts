@@ -3,7 +3,7 @@
 import { BackSide, BufferGeometry, Color, Euler, Float32BufferAttribute, Frustum, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Quaternion, Sphere, SphereGeometry, Vector3, WebGLRenderTarget } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
-import { check, fail, suggest } from '../core/errors'
+import { check, fail, suggest, warn } from '../core/errors'
 import { angleTo, clamp, dampAngle, EASES, fxRng, smooth, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
@@ -148,7 +148,7 @@ export class Creature extends Entity {
   /** @internal */ _pose!: Pose; _row = -1; _phase = 0; _pp = 0
   private plant!: Plant; private grown!: Grown; private unit = 1; private look0: CreatureLookOptions; private own?: Record<string, MoveDef>; private acts: Act[] = []; private odd = false; private fights: boolean; private stay: number; private tall?: number
   private wish = new Vector3(); private gait = -1; private quarry?: Entity; private tired = 0; private ready = 0; private lull?: Act; private lullName = 'idle'; private grow?: { from: number; to: number; t: number; s: number }; private riding = false
-  private flash = 0; private paint = new Color(); private paintBy = 0; private sockets = new Map<string, Object3D>(); private mime: Partial<Drive> | null = null; private wait = 0; private level = 0; private charging = 0; private tumble = 0; private spin = new Vector3(); private mood = 0; private rosy = 0; private coat = 0
+  private blink = 0; private blinkBy = 0; private blinkIn = new Color(); private paint = new Color(); private paintBy = 0; private sockets = new Map<string, Object3D>(); private mime: Partial<Drive> | null = null; private wait = 0; private level = 0; private charging = 0; private tumble = 0; private spin = new Vector3(); private mood = 0; private rosy = 0; private coat = 0
   private watched?: Place; private glance = 0; private curious = false; private gaze = { x: 0, y: 0, z: 1 }; private lastYaw = 0; private drive: Drive = { side: 0, ahead: 0, turn: 0, up: 0, grounded: true, phase: 0, run: 0, sx: 0, sz: 0, yaw: 0, px: 0, py: 0, pz: 0, unit: 1, jumped: true, wet: false, gaze: null }
   /** @internal pixels it is tall, if it wants fur */ furry = 0
 
@@ -306,6 +306,7 @@ export class Creature extends Entity {
   talk(seconds = 1.5, level?: () => number) { this._pose.talking = seconds; this._pose.level = level; return this }
   /** Says something in a speech box with its own voice (docs: ui) and moves its mouth. */
   say(text: string, o?: any): Promise<any> { this.talk(clamp(text.length * 0.045, 0.6, 6)); const g = this.g as any; return g.say ? Promise.resolve(g.say(this, text, o)) : this.g.wait(clamp(text.length * 0.06, 1, 6)) }
+  flash(c: Tint | null = '#ffffff', amount = 0.85, seconds = 0.12) { this.blink = c === null ? 0 : seconds; if (c !== null) toColor(c, this.blinkIn); this.blinkBy = Math.min(1, amount); return this }
   tint(c: Tint | null, amount = 1) { if (c === null) this.paintBy = 0; else { toColor(c, this.paint); this.paintBy = amount } return this }
   /** Changes its looks at any time: creature.restyle({ color: 'gold', hat: 'crown' }). */
   restyle(look: CreatureLookOptions) { check(look, 'CreatureLookOptions', `${this.label}.restyle`); this.look0 = { ...this.look0, ...look, colors: { ...(look.color !== undefined ? {} : this.look0.colors), ...look.colors }, sizes: { ...this.look0.sizes, ...look.sizes } }; const attack = this.made.attack, kind = this.made.kind; this.become(resolve(this.look0)); if (this.made.kind === kind) this.made.attack = attack; return this }
@@ -318,7 +319,7 @@ export class Creature extends Entity {
   /** World position of a hand, the head, or a bone by name. */
   part(name: string, out = new Vector3()) { return this.socket(name).getWorldPosition(out) }
   /** Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off. */
-  wear(hat: NonNullable<CreatureLookOptions['hat']>, on = true) { return this.restyle({ hat: on ? hat : 'none' }) }
+  wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on = true) { if (typeof hat !== 'number') return this.restyle({ hat: on ? hat : 'none' }); warn(`${this.label}.wear(${hat}): creatures do not weather as things do.`, "Dull its colour instead: creature.tint('#7a6a55', 0.4)."); return this }
   /** What it holds in a place, as a three.js object. */
   holding(slot: string): Object3D | undefined { return this.sockets.get(slot === 'head' ? 'hat' : slot)?.children[0] }
   /**
@@ -341,7 +342,7 @@ export class Creature extends Entity {
   }
 
   // ---- in the engine ----
-  private flinch(i: Hurt) { if (i.blocked) return; this.flash = 0.13; this._pose.bump(-4.5); this._pose.flick(1.5); if (this.hp > 0) this.sound(this.cry, 0.5); const a = this.acting; if (this.alive && this.hp > 0 && (!a || a === 'hit')) this.play(i.amount > this.maxHp * 0.34 ? 'hit_big' : 'hit') }
+  private flinch(i: Hurt) { if (i.blocked) return; this.flash('#ffffff', 0.75, 0.13); this._pose.bump(-4.5); this._pose.flick(1.5); if (this.hp > 0) this.sound(this.cry, 0.5); const a = this.acting; if (this.alive && this.hp > 0 && (!a || a === 'hit')) this.play(i.amount > this.maxHp * 0.34 ? 'hit_big' : 'hit') }
   /** @internal its own flash and flinch are enough */ _afterHurt() {}
   /** @internal */ _afterDeath() {
     this.addTag('corpse'); this.stop(); this.expression('dead'); this.play('die', { fade: 0.05 }); this.wish.set(0, 0, 0); this.blocking = false; this.watched = undefined; this.solid(GROUPS.ghost)
@@ -352,7 +353,7 @@ export class Creature extends Entity {
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.alive = true; this.hp = hp; this.rooted = 0; this.stop(); this._pose.plays.length = 0; this.expression('neutral'); this.play('appear'); this.solid(this.walker?.o.ball ? GROUPS.body : GROUPS.character); return this }
   /** @internal one step of the rules */
   _move(dt: number) {
-    const plan = this.made.look.plan, hop = plan === 'hop', G = this.grow; this.tired = Math.max(0, this.tired - dt); this.rooted = Math.max(0, this.rooted - dt); if (this.flash > 0) this.flash -= dt
+    const plan = this.made.look.plan, hop = plan === 'hop', G = this.grow; this.tired = Math.max(0, this.tired - dt); this.rooted = Math.max(0, this.rooted - dt); if (this.blink > 0) this.blink -= dt
     if (!!this.parent !== this.riding) { this.riding = !!this.parent; for (const c of this.body?.colliders ?? []) c.setEnabled(!this.riding) } const w = this.riding ? undefined : this.walker
     if (this.tumble > 0 && (this.tumble -= dt, this.grounded && this.tumble < 0.5)) { this.tumble = 0; if (this.alive) this.play('hit') }
     if (this.player && this.steers && this.alive) this.steer(this.player)
@@ -404,7 +405,7 @@ export class Creature extends Entity {
     if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; const e = this.gaze; e.x = _a.x * c - _a.z * s; e.y = _a.y; e.z = _a.x * s + _a.z * c; d.gaze = e } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
-    const fl = this.flash > 0 ? 0.75 : 0; if (fl) herd.put(this._row, SLOT.tint, 1.4, 1.4, 1.4, fl); else herd.put(this._row, SLOT.tint, this.paint.r, this.paint.g, this.paint.b, this.paintBy); if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.data[(this._row * WIDTH + SLOT.cheekColor) * 4 + 3] = Math.min(0.9, this.rosy + P.paint.blush)
+    const F = this.blinkIn; if (this.blink > 0) herd.put(this._row, SLOT.tint, F.r * 1.4, F.g * 1.4, F.b * 1.4, 2 + this.blinkBy); else herd.put(this._row, SLOT.tint, this.paint.r, this.paint.g, this.paint.b, this.paintBy); if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.data[(this._row * WIDTH + SLOT.cheekColor) * 4 + 3] = Math.min(0.9, this.rosy + P.paint.blush)
     const k = this.g.render.quality.view, l = this.level; this.level = px * k > (l ? 126 : 112) ? 0 : px * k > (l > 1 ? 46 : 39) ? 1 : 2; herd.level(this._row, this.grown, this.level); this.put(herd, P, true); this.furry = inView && this.made.look.material === 'fuzzy' ? px : 0
   }
   private put(herd: Herd, P: Pose, all: boolean) {

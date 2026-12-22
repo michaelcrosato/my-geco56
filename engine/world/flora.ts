@@ -3,7 +3,7 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry, MeshDepthMaterial, MeshLambertMaterial, MeshStandardMaterial, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { Rng, clamp, lerp, noise3, smooth } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS, ownPaint } from '../render/chunks'
 import { bakeArray, COVER_GLSL, NOISE_GLSL } from './bake'
 import { LEAF_LIGHT } from './grass'
 import { GRID_GLSL } from './terrain'
@@ -371,7 +371,7 @@ export function floraMaterial(g: Game, shine = 0): { material: Material; depth: 
   // Twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun.
   const lift = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nuniform vec3 gSunDir;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0\nvSunShadowWorldPosition.xyz += ( gSunDir * 0.55 + normalize( shadowWorldNormal ) * 0.6 ) * mix( 0.08, min( 1.0, 0.2 * length( position ) ), aPic.w > 0.2 ? 1.0 : aPic.w > 0.1 ? 0.8 : 0.0 );\n#endif`) }
   m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, uniforms); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }; vert(s); lift(s)
+    Object.assign(s.uniforms, GLOBALS, uniforms, ownPaint(m)); vert(s); lift(s)
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FLORA_PARS + `\n#ifdef USE_FOG\n${COVER_GLSL}\n#endif`).replace('#include <map_fragment>', FLORA_MAP).replace('#include <color_fragment>', FLORA_COVER)
       .replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT.replace(/uLeaf\.x/g, '( uLeaf.x * min( vPic.w, 1.0 ) )'))
       .replace('float faceDirection', 'float unusedFace').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); if ( vPic.w < 0.2 && ! gl_FrontFacing ) normal = - normal; vec3 nonPerturbedNormal = normal; totalEmissiveRadiance += diffuseColor.rgb * max( 0.0, vPic.w - 1.0 ) * uLeaf.w;')
@@ -387,7 +387,7 @@ export function rockMaterial(ground: { uniforms: Record<string, { value: any }>;
   const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'stone'; if (!ground) { m.color.set(o.color ?? '#8b877d'); m.flatShading = true; return m }
   if (ground.loose) m.defines = { ...m.defines, LOOSE: 1 }; const layer = ground.loose ? '0.0' : '2.0', own = { uRock: { value: new Vector4(o.top ?? 0.6, 1 / (o.tile ?? 3.4), 0, 0) }, uRockTint: { value: new Color(o.color ?? '#ffffff') } }
   m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, ground.uniforms, own); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }
+    Object.assign(s.uniforms, GLOBALS, ground.uniforms, own, ownPaint(m))
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#ifndef LOOSE\n${GRID_GLSL}\n#endif\nattribute vec3 color; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver;`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vWear = color; mat4 im = modelMatrix;\n#ifdef USE_INSTANCING\nim = im * instanceMatrix;\n#endif\nvAt = ( im * vec4( transformed, 1.0 ) ).xyz; vN = normalize( mat3( im ) * objectNormal );\n#ifdef LOOSE\nvOver = ( im * vec4( transformed, 1.0 ) - im[ 3 ] ).y;\n#else\nvOver = vAt.y - groundY( vAt.xz );\n#endif\n}')
     s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n#ifndef LOOSE\n${GRID_GLSL}\n#endif\nprecision highp sampler2DArray; uniform sampler2DArray tGroundA; uniform sampler2DArray tGroundB; uniform sampler2D tColor; uniform sampler2D tNoise; uniform vec4 uRock; uniform vec3 uRockTint; uniform vec3 uTintA; uniform vec3 uTintB; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver; vec3 rockN; float rockAo;`)
@@ -413,7 +413,7 @@ export function rockMaterial(ground: { uniforms: Record<string, { value: any }>;
 export function crystalMaterial(colors: [string, string, string], power = 1): Material {
   const m = new MeshStandardMaterial({ roughness: 0.12, metalness: 0, flatShading: true }); m.name = 'crystal'; const c = colors.map((x) => ({ value: new Color(x) })), u = { uC0: c[0], uC1: c[1], uC2: c[2], uPow: { value: power } }
   m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, u); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }
+    Object.assign(s.uniforms, GLOBALS, u, ownPaint(m))
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color; varying vec3 vCry; varying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCry = color; vLoc = position;')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uC0, uC1, uC2; uniform float uPow; varying vec3 vCry; varying vec3 vLoc;').replace('#include <emissivemap_fragment>', /* glsl */`{ float rimc = 1.0 - abs( dot( normalize( vViewPosition ), normal ) ); vec3 cc = mix( mix( uC0, uC1, 0.35 + 0.65 * vCry.g ), uC2, smoothstep( 0.45, 1.05, vCry.r ) * 0.75 ); float inner = 0.5 + 0.5 * sin( vLoc.y * 1.7 + vCry.g * 19.0 + sin( vLoc.x * 2.3 + vLoc.z * 1.9 + vLoc.y * 0.9 ) * 1.4 ); diffuseColor.rgb = cc * 0.45; totalEmissiveRadiance += cc * uPow * ( 0.22 + 0.55 * vCry.r * vCry.r + 0.9 * pow( rimc, 2.5 ) + 0.16 * inner ) * ( 0.9 + 0.1 * sin( gTime * 1.1 + vCry.g * 20.0 ) ); }`)
   }

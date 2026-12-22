@@ -195,8 +195,12 @@ export class Entity {
   addTag(...t: string[]) { for (const x of t) { this.tags.add(x); this.g._retag(this) } return this }
   removeTag(...t: string[]) { for (const x of t) { this.tags.delete(x); this.g._retag(this) } return this }
   is(tag: string) { return this.tags.has(tag) }
-  /** Tints everything it is made of. Pass null to undo. */
+  /** Gives its surface another colour: light, shade, texture and night stay as they are. Pass null to undo. */
   tint(c: Tint | null, amount = 1) { this.g._tint(this, c, amount); return this }
+  /** Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it. */
+  flash(c: Tint | null = '#ffffff', amount = 0.85, seconds = 0.12) { this.g._flash(this, c, amount, seconds); return this }
+  /** How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin. Bleached and flaking paint, streaks, dirt, moss, rust on metal. */
+  wear(amount: number) { this.g._wear(this, amount); return this }
   /** Shows or hides it. */
   get visible() { return this._ob.visible }
   set visible(v: boolean) { this._ob.visible = v }

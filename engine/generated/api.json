@@ -10340,7 +10340,7 @@
   {
    "on": "Character",
    "name": "wear",
-   "sig": "wear(part: string, on?)",
+   "sig": "wear(part: string | number, on?)",
    "doc": "Shows or hides a named part of the model, such as a cape or helmet.",
    "file": "engine/char/character.ts"
   },
@@ -10640,6 +10640,13 @@
   },
   {
    "on": "Creature",
+   "name": "flash",
+   "sig": "flash(c?: Tint | null, amount?, seconds?)",
+   "doc": "Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "grounded",
    "sig": "grounded",
    "doc": "Is it on the ground?",
@@ -10908,7 +10915,7 @@
    "on": "Creature",
    "name": "tint",
    "sig": "tint(c: Tint | null, amount?)",
-   "doc": "Tints everything it is made of. Pass null to undo.",
+   "doc": "Gives its surface another colour: light, shade, texture and night stay as they are. Pass null to undo.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -10935,7 +10942,7 @@
   {
    "on": "Creature",
    "name": "wear",
-   "sig": "wear(hat: NonNullable<CreatureLookOptions['hat']>, on?)",
+   "sig": "wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on?)",
    "doc": "Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off.",
    "file": "engine/char/creature.ts"
   },
@@ -11007,6 +11014,13 @@
    "name": "tinted",
    "sig": "tinted: boolean",
    "doc": "Each copy has its own tint.",
+   "file": "engine/world/crowd.ts"
+  },
+  {
+   "on": "CrowdKind",
+   "name": "yields",
+   "sig": "yields: boolean",
+   "doc": "false: never makes way for the camera, as rocks do not.",
    "file": "engine/world/crowd.ts"
   },
   {
@@ -11683,6 +11697,13 @@
   },
   {
    "on": "Entity",
+   "name": "flash",
+   "sig": "flash(c?: Tint | null, amount?, seconds?)",
+   "doc": "Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
    "name": "flee",
    "sig": "flee(from: Place, o?: FleeOptions): Trip",
    "doc": "Runs from something, and is done when it is far enough away.",
@@ -11853,7 +11874,7 @@
    "on": "Entity",
    "name": "tint",
    "sig": "tint(c: Tint | null, amount?)",
-   "doc": "Tints everything it is made of. Pass null to undo.",
+   "doc": "Gives its surface another colour: light, shade, texture and night stay as they are. Pass null to undo.",
    "file": "engine/core/entity.ts"
   },
   {
@@ -11897,6 +11918,13 @@
    "sig": "wander(r?: number, o?: WanderOptions): Trip",
    "doc": "Strolls about within some metres of where it stands.",
    "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "wear",
+   "sig": "wear(amount: number)",
+   "doc": "How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin. Bleached and flaking paint, streaks, dirt, moss, rust on metal.",
+   "file": "engine/core/entity.ts"
   },
   {
    "on": "Entity",
@@ -19018,6 +19046,13 @@
    "file": "engine/world/plants.ts"
   },
   {
+   "on": "Taken",
+   "name": "wild",
+   "sig": "wild: boolean",
+   "doc": "Grew by itself; nobody placed it.",
+   "file": "engine/world/plants.ts"
+  },
+  {
    "on": "Talk",
    "name": "skip",
    "sig": "skip()",
@@ -19975,6 +20010,34 @@
    "sig": "size: Vector3",
    "doc": "Width, height, length.",
    "file": "engine/kit/garage/model.ts"
+  },
+  {
+   "on": "Veil",
+   "name": "cut",
+   "sig": "cut",
+   "doc": "True in the frame after a cut: crowns change at once instead of fading.",
+   "file": "engine/render/veil.ts"
+  },
+  {
+   "on": "Veil",
+   "name": "hides",
+   "sig": "hides(a: ArrayLike<number>, o: number, c: Crown): boolean",
+   "doc": "Is this crown in the way? The matrix holds its place, turn and size.",
+   "file": "engine/render/veil.ts"
+  },
+  {
+   "on": "Veil",
+   "name": "near",
+   "sig": "near(x: number, y: number, z: number, r: number)",
+   "doc": "Is a ball near enough to one of the eyes to matter?",
+   "file": "engine/render/veil.ts"
+  },
+  {
+   "on": "Veil",
+   "name": "step",
+   "sig": "step(now: number, away: boolean, dt: number)",
+   "doc": "Moves the state of a crown on: 1 whole, 0 gone.",
+   "file": "engine/render/veil.ts"
   },
   {
    "on": "Village",

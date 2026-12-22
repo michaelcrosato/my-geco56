@@ -1,6 +1,7 @@
 // How landscapes are drawn: the ground cover on every device and lens, shadows, crowns in the way, depth, tints and the picture settings.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { play } from './harness.mjs'
 
 test('grass and flowers reach every lens: an overhead camera far away sees the same meadow as a person, within the budget', async () => {
@@ -31,4 +32,24 @@ test('a crown between the eye and the player fades as a whole and comes back; tr
 test('with an overhead camera the wood keeps off the near side of paths and sites; other views and what a game plants stay as they are', async () => {
   const count = async (camera) => { const s = await play(`const w = g.state.w = g.world({ biome: 'forest', landmarks: false, flat: [{ at: [18, 20], r: 8 }], seed: 4 }); g.state.n = w.plants.taken.length; g.state.own = g.scatter('oak', { count: 2, from: [18, 9], r: 7 }).count; g.character('knight_m', { control: true, pos: [18, 20], camera: ${camera} })`); const r = await s.eval((g) => ({ gone: g.state.n + g.state.own - g.state.w.plants.taken.length, own: g.state.own })); assert.deepEqual(await s.errors(), []); await s.close(); return r }
   const third = await count(`'third'`), iso = await count(`{ mode: 'iso', yaw: 0 }`); assert.equal(third.gone, 0); assert.ok(iso.gone > 5, `only ${iso.gone} trees made room`); assert.ok(iso.own > 0)
+})
+
+/** Average colour of a part of the picture, each channel 0..1, and how much its brightness varies. */
+const patch = async (s, x, y, w, h) => { const { data, info } = await sharp(await s.page.screenshot()).extract({ left: x, top: y, width: w, height: h }).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let r = 0, g = 0, b = 0, q = 0; const n = info.width * info.height; for (let i = 0; i < data.length; i += 3) { r += data[i]; g += data[i + 1]; b += data[i + 2]; q += ((data[i] + data[i + 1] + data[i + 2]) / 3) ** 2 } r /= n; g /= n; b /= n; const m = (r + g + b) / 3; return { r: r / 255, g: g / 255, b: b / 255, l: m / 255, vary: Math.sqrt(Math.max(0, q / n - m * m)) / 255 } }
+
+test('a tint keeps light and shade, a flash lies over them, and both end', async () => {
+  const s = await play(`g.sky({ indoor: '#14141a' }); g.plane({ size: [40, 0, 40], mat: '#333' }); g.light({ pos: [3, 3, 2], color: '#ffffff', power: 1.5, range: 12 }); g.box({ pos: [0, 1, 6], size: 2, mat: '#c8c0b0', tag: 'b' }); g.box({ pos: [60, 1, 6], size: 2, tag: 'far' }); g.camera.look([0, 1, 0], [0, 1, 6], 40)`, { page: { width: 640, height: 360 } })
+  const at = (fn) => s.eval(new Function('g', `const b = g.find('b'); ${fn}; return __geco.run(0.02)`)).then(() => patch(s, 280, 140, 80, 80)); await s.run(0.5)
+  const plain = await at(''), red = await at(`b.tint('#ff2020')`), dark = await at(`b.tint('#ff2020'); g.lamps = g.render.lamps.slice(); for (const l of g.render.lamps) l.enabled = false`)
+  assert.ok(red.r > red.g * 2 && red.r > 0.2, JSON.stringify(red)); await s.run(0.4); const night = await patch(s, 280, 140, 80, 80); assert.ok(night.l < red.l * 0.6, `tinted things go dark with the lamp: ${night.l} of ${red.l}`); void dark
+  const flash = await at(`b.flash('#ffffff', 0.9, 0.1)`); assert.ok(flash.l > night.l * 2.5, `${flash.l} of ${night.l}`); await s.run(0.25); const after = await patch(s, 280, 140, 80, 80); assert.ok(Math.abs(after.l - night.l) < 0.04, 'the flash is over, the tint is not lost'); assert.ok(after.r > after.g)
+  await at(`for (const l of g.render.lamps) l.enabled = true; b.tint(null)`); await s.run(0.5); const back = await patch(s, 280, 140, 80, 80); assert.ok(Math.abs(back.l - plain.l) < 0.03 && Math.abs(back.r - plain.r) < 0.03); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('wear ages things of every make, stays on them when they move, and can be undone', async () => {
+  const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.plane({ size: [40, 0, 40], mat: '#777' }); g.state.car = g.model((m) => { m.paint('#d02818'); m.box(2.4, 2, 2).at(0, 1, 0) }).put({ pos: [0, 6], tag: 'own', body: 'kinematic' }); g.prop('barrel', { pos: [4, 6], tag: 'prop' }); g.camera.look([0, 1.2, 0], [0, 1, 6], 40); g.state.says = []; try { g.find('own').wear(3) } catch (e: any) { g.state.says.push(e.message) }`, { page: { width: 640, height: 360 } })
+  await s.run(0.4); const fresh = await patch(s, 270, 130, 100, 100); await s.eval((g) => { g.find('own').wear(0.9); g.find('prop').wear(0.6) }); await s.run(0.1); const old = await patch(s, 270, 130, 100, 100)
+  assert.ok(old.vary > fresh.vary + 0.02, `no stains: ${old.vary} after ${fresh.vary}`); assert.ok(old.r - old.b < (fresh.r - fresh.b) * 0.8, 'the paint is faded')
+  const spot = () => s.eval((g) => { const m = g.find('own'), u = []; m.object.traverse((o) => { if (o.material?.userData.gWearM) u.push(o.material.userData.gWearM.value) }); const v = new (m.pos.constructor)(m.pos.x + 0.5, 1, m.pos.z).applyMatrix4(u[0]); return v.toArray().map((x) => Math.round(x * 100) / 100) }); const a = await spot(); await s.eval((g) => { g.find('own').pos.x += 7 }); await s.run(0.1); assert.deepEqual(await spot(), a)
+  await s.eval((g) => { g.find('own').pos.x -= 7; g.find('own').wear(0) }); await s.run(0.2); const again = await patch(s, 270, 130, 100, 100); assert.ok(Math.abs(again.vary - fresh.vary) < 0.01); assert.match((await s.eval((g) => g.state.says))[0], /0 is new/); assert.deepEqual(await s.errors(), []); await s.close()
 })

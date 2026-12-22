@@ -3,7 +3,7 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial, Vector4 } from 'three'
 import type { Game } from '../game'
 import { smooth } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS, ownPaint } from '../render/chunks'
 import { COVER_GLSL } from './bake'
 import { RULES_GLSL, type Ground } from './ground'
 import { gullies, type Land } from './land'
@@ -33,7 +33,7 @@ export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook):
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(P, 3)); geo.setAttribute('normal', new BufferAttribute(N, 3)); geo.setAttribute('aWood', new BufferAttribute(W, 1)); geo.setIndex(new BufferAttribute(idx, 1))
   const m = new MeshLambertMaterial(); m.name = 'horizon'; const c = (look.leaf ?? ['#23401c', '#5f8a34']).map((x) => ({ value: new Color(x) }))
   m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, ground.uniforms, { uLeafA: c[0], uLeafB: c[1] }); s.uniforms.gTint = { value: new Vector4(0, 0, 0, 0) }
+    Object.assign(s.uniforms, GLOBALS, ground.uniforms, { uLeafA: c[0], uLeafB: c[1] }, ownPaint(m))
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWood; varying float vWood; varying vec3 vAt; varying vec3 vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWood = aWood; vAt = position; vNo = normal;')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray tGroundA; uniform vec4 uGrassFar; uniform vec3 uLeafA, uLeafB; varying float vWood; varying vec3 vAt; varying vec3 vNo;\n${RULES_GLSL}`)
       .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + COVER_GLSL)

@@ -2,7 +2,7 @@
 // water, paths and noise. Library materials can take the place of any painted layer.
 import { Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget, type Texture } from 'three'
 import type { Game } from '../game'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS, ownPaint } from '../render/chunks'
 import { bakeArray, freeTexture, NOISE_GLSL, Pass, worldNoise } from './bake'
 import { GRID_GLSL, TERRAIN_VERT, type Terrain } from './terrain'
 
@@ -163,7 +163,7 @@ export class Ground {
     const low = q.name === 'low'
     m.defines = { ...m.defines, ...(low ? { GROUND_LOW: 1 } : {}) }
     m.onBeforeCompile = (s: any) => {
-      Object.assign(s.uniforms, GLOBALS, this.uniforms); s.uniforms.gTint = { value: new Vector4(0, 0, 0, 0) }
+      Object.assign(s.uniforms, GLOBALS, this.uniforms, ownPaint(m))
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TERRAIN_VERT}\nvarying vec2 vIJ; varying vec3 vAt;`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = groundN( ( terrainIJ() + 0.5 ) / uGrid.w );')
         .replace('#include <begin_vertex>', 'vec3 transformed = terrainVertex(); vIJ = terrainIJ(); vAt = transformed;')

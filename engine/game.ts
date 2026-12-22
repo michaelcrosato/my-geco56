@@ -275,7 +275,9 @@ export class Game {
     for (const s of this.byTag.values()) s.delete(e)
     e._ob.parent?.remove(e._ob); (e as any)._dispose?.()
   }
-  /** @internal replaced by the materials plugin */ _tint(_e: Entity, _c: Tint | null, _amount: number) {}
+  /** @internal replaced by the materials plugin, as are the next two */ _tint(_e: Entity, _c: Tint | null, _amount: number) {}
+  /** @internal */ _flash(_e: Entity, _c: Tint | null, _amount: number, _seconds: number) {}
+  /** @internal */ _wear(_e: Entity, _amount: number) {}
   /** @internal set while a terrain exists */ terrainHeight?: (x: number, z: number) => number
   /** @internal */ get _inTick() { return this.inTick }
   /** Problems found so far, newest last. */

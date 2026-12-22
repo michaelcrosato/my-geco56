@@ -3,7 +3,7 @@
 import { BufferAttribute, Color, DoubleSide, DynamicDrawUsage, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial, Object3D, ShaderChunk, Sphere, Vector3, Vector4, type PerspectiveCamera } from 'three'
 import type { Game } from '../game'
 import { Rng } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS, ownPaint } from '../render/chunks'
 import { GRID_GLSL } from './terrain'
 
 export type GrassKind = 'grass' | 'wheat' | 'reed' | 'flower' | 'daisy' | 'tulip' | 'lavender' | 'bell' | 'clover' | 'sprout'
@@ -71,7 +71,7 @@ export class GrassField {
     this.uniforms = { ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, tiny ? 1 : 0) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, 0) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
     const m = this.material = new MeshLambertMaterial({ side: DoubleSide }), blooms = !!BLOOM[o.kind]; m.name = 'grass ' + o.kind; if (blooms) m.defines = { ...m.defines, HEADS: 1 }
     m.onBeforeCompile = (s: any) => {
-      Object.assign(s.uniforms, GLOBALS, this.uniforms); s.uniforms.gTint = { value: new Vector4(0, 0, 0, 0) }
+      Object.assign(s.uniforms, GLOBALS, this.uniforms, ownPaint(m))
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + GRASS_PARS).replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\n' + GRASS_VERT)
         .replace('#include <beginnormal_vertex>', 'growBlade(); vec3 objectNormal = gBladeN;').replace('#include <begin_vertex>', 'vec3 transformed = gBladeP;')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vInk; uniform vec4 uLeaf;\n#ifdef HEADS\nvarying vec4 vHead; uniform vec4 uHead;\n#endif').replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT)

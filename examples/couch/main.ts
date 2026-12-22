@@ -11,7 +11,7 @@ game({
     g.camera.follow(balls, { mode: 'group', distance: 26, zoom: [20, 34], pitch: 0.85 })
 
     // Anyone may take a computer player's place at any time.
-    g.inputs.joining((device) => { const p = g.inputs.join(device); if (p) { p.entity!.tint('#ffffff', 0.6); g.after(0.4, () => p.entity!.tint(null)); p.input.rumble(0.6, 0.2) } })
+    g.inputs.joining((device) => { const p = g.inputs.join(device); if (p) { p.entity!.flash('#ffffff', 0.6, 0.4); p.input.rumble(0.6, 0.2) } })
     for (const p of g.players) if (p.bot) p.think = () => {
       const me = p.entity!, foe = g.nearest(me, 'ball', 30, me), edge = me.dist([0, 0]) > 7, to = edge || !foe ? me.dirTo([0, 0]) : me.dirTo(foe)
       p.input.set({ dir: to, press: !edge && foe && me.dist(foe) < 3 && g.chance(0.05) ? ['dash'] : [] })
