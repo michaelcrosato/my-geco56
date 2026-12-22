@@ -5,14 +5,14 @@ import { game, deg, KINDS, type CreatureKind, type CreatureOptions, type Game, t
 const kinds = Object.keys(KINDS) as CreatureKind[]
 const stage = (g: Game, look: LookName = 'candy', floor = '#a9d08a') => { g.look(look); g.sky({ time: 14.5 }); g.plane({ size: 200, mat: floor }) }
 /** Rows of creatures facing the camera, each row a step higher than the one before. */
-function rows(g: Game, list: [CreatureKind | object, CreatureOptions?][], { across = 14, turn = 0, tall = 1.2, gap = 1.45 } = {}) {
+function rows(g: Game, list: [CreatureKind | object, CreatureOptions?][], { across = 10, turn = 0, tall = 1.2, gap = 1.45 } = {}) {
   const n = Math.ceil(list.length / across), out = list.map(([k, o], i) => {
     const r = Math.floor(i / across), at: [number, number, number] = [(i % across - (across - 1) / 2) * gap, r * 0.62, -r * 1.5]
     return g.creature(k as CreatureKind, { pos: at, rot: turn, tall, physics: 'none', ...o })
   })
   for (let r = 1; r < n; r++) g.box({ pos: [0, r * 0.31, -r * 1.5 - 20], size: [across * gap + 1, r * 0.62, 41.5], mat: '#93bf78' })
-  const w = across * gap, away = Math.max(w / 2 / Math.tan(deg(13)) / Math.max(1, g.render.width / g.render.height), n * 2.4)
-  g.camera.look([0, n * 0.62 + away * 0.2, away], [0, n * 0.4 + 0.25, -n * 0.6], 26); return out
+  const deep = (n - 1) * 1.5, high = (n - 1) * 0.62 + 1.4, fit = 2 * Math.tan(deg(12)), away = Math.max((across * gap + 0.3) / (g.render.width / g.render.height), high + deep * 0.1) / fit, up = deg(13)
+  g.camera.look([0, high / 2 + Math.sin(up) * away, Math.cos(up) * away], [0, high / 2 - 0.1, -deep / 2], 24); return out
 }
 const line = (turn: number, look?: LookName) => (g: Game) => { stage(g, look); rows(g, kinds.map((k) => [k]), { turn }) }
 
