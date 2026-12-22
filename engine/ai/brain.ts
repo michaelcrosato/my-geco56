@@ -6,6 +6,7 @@ import { fail, guard, suggest } from '../core/errors'
 import { angleTo, clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import type { Ai } from './ai'
 import { Senses, type Alert } from './sense'
+import { act, gaze, radiusOf, wear } from './body'
 
 /** What a state may be: a function that runs on every step, or an object with enter, tick and exit. Return another state's name to go there. */
 export type BrainState = ((b: Brain, dt: number) => unknown) | { enter?: (b: Brain) => unknown; tick?: (b: Brain, dt: number) => unknown; exit?: (b: Brain) => unknown }
@@ -117,7 +118,7 @@ export class Brain {
   /** @internal */ ringAngle = 0; ringSince = -1; seen = false
   constructor(readonly ai: Ai, readonly e: Entity, readonly o: Full, private states: Record<string, BrainState>, readonly def: KindDef) {
     const g = this.g = ai.g; this.kind = o.kind ?? 'custom'; this.skill = clamp(o.skill ?? ai.skill); toVec(o.home ?? e, this.home, (x, z) => g.groundAt(x, z)); this.homeYaw = e.yaw
-    this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now, was) => this.mood(now, was))
+    this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now) => this.mood(now))
     e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.hostile(x)) this.senses.tell(x) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
   }
 
@@ -130,7 +131,7 @@ export class Brain {
   /** Metres to its target, from edge to edge. */
   get dist() { const t = this.target; return t ? this.gap(t) : Infinity }
   gap(t: any) { return this.e.dist(t) - this.size(t) - this.size(this.e) }
-  size(t: any): number { return t.radius ?? t._legs?.r ?? t.data?.radius ?? 0.4 }
+  size(t: any): number { return radiusOf(t) }
   /** Would it harm this entity? */
   hostile(x: any) { return this.ai.foesOf(this).includes(x) }
   /** Is it in the target's view, or near the middle of the screen of the player who steers the target? */
@@ -157,8 +158,8 @@ export class Brain {
   /** Turns towards its target, or a place. */
   face(at: Place | undefined = this.target, rate = 9) { if (!at) return; const p = toVec(at, _v), dx = p.x - this.e.pos.x, dz = p.z - this.e.pos.z; if (dx * dx + dz * dz > 0.01 && !((this.e as any).rooted > 0.3)) this.e.yaw = dampAngle(this.e.yaw, yawOf(dx, dz), rate, 1 / 60) }
   /** Radians between where it looks and a place. */ off(at: Place) { const p = toVec(at, _v); return Math.abs(angleTo(this.e.yaw, yawOf(p.x - this.e.pos.x, p.z - this.e.pos.z))) }
-  /** Plays a move if it is a character that can. */
-  play(name: string, o?: any): number { const x = this.e as any, n = this.o.moves?.[name] ?? name; if (typeof x.play !== 'function' || (x.can && !x.can(n))) return 0; x.play(n, o); return x.timing ? x.timing(n).seconds / (o?.speed ?? 1) : 0.6 }
+  /** Plays a move if its body knows it. Returns the seconds it takes, or 0. */
+  play(name: string, o?: { seconds?: number; speed?: number; upper?: number; fade?: number }): number { return act(this.e, this.o.moves?.[name] ?? name, o) }
   /** Says "watch out": seconds before something lands, and where, for marks on the ground and sounds. */
   warn(seconds: number, more: { at?: Vector3; r?: number; name?: string } = {}) { this.e.emit('windup', { seconds, target: this.target, ...more }) }
   /** True while a blow or a shot is under way. */ get busy() { return !!this.act }
@@ -174,25 +175,19 @@ export class Brain {
   /** Cannot act for some seconds. */ daze(seconds: number) { this.dazed = Math.max(this.dazed, seconds) }
 
   // ---- inside ----
-  private mood(now: Alert, was: Alert) {
-    const e = this.e, o = this.o, T = this.target; this.stand(now); e.emit('alert', now); if (o.onAlert) guard(`${e.label} onAlert`, () => o.onAlert!(now, this))
+  private mood(now: Alert) {
+    const e = this.e, o = this.o, T = this.target; this.look = wear(e, now, !!this.def.peaceful, this.look); gaze(e, now === 'calm' ? undefined : T && now === 'alert' ? T : this.last); e.emit('alert', now); if (o.onAlert) guard(`${e.label} onAlert`, () => o.onAlert!(now, this))
     if (now === 'alert') { this.cool('attack', (0.75 - 0.5 * this.skill) * (this.watched ? 1 : 1.5)); if (T) { e.emit('see', T); if (o.onSee) guard(`${e.label} onSee`, () => o.onSee!(T, this)) } if (o.calls && T) this.ai.shout(this, T, o.calls) }
     if (now === 'lost') { e.emit('lose', T); if (o.onLose) guard(`${e.label} onLose`, () => o.onLose!(T, this)) }
-    void was
   }
-  private rest?: string
-  /** Characters show their mood by the way they stand. */
-  private stand(now: Alert) {
-    const x = this.e as any; if (typeof x.rest !== 'string' || !x.can) return; this.rest ??= x.rest as string; if (this.rest !== 'idle') return
-    const want = now === 'alert' && !this.def.peaceful ? 'idle_fight' : now === 'suspicious' || now === 'lost' ? 'idle_look' : 'idle'; x.rest = want !== 'idle' && x.can(want) ? want : 'idle'
-  }
+  private look?: string
   private hurt(i: any) {
     if (!this.on) return; const by = i.from as Entity | undefined; this.dazed = Math.max(this.dazed, Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
     if (by?.alive && by !== this.e && by.maxHp + (this.hostile(by) ? 1 : 0) > 0 && !(by.team && by.team === this.e.team)) { if (!this.sees || this.e.dist(by) < this.dist) this.senses.tell(by) } else if (this.level === 'calm' && i.dir) { this.last.copy(this.e.pos).addScaledVector(i.dir, -8); this.senses.set('suspicious') }
   }
   /** @internal */ tick(dt: number) {
     const e = this.e; if (!this.on || !e.alive || e.parent) return
-    this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt
+    this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt; if ((this.g.clock.tick + e.id) % 40 === 0) this.look = wear(e, this.level, !!this.def.peaceful, this.look)
     if (this.act) { const a = this.act; if (!a.done && this.g.time >= a.hit) { a.done = true; guard(`${e.label} attack`, a.run) } if (this.g.time >= a.until) this.act = null }
     if (this.waits.length) { const due = this.waits.filter((w) => w.at <= this.g.time + 1e-9); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); for (const w of due) w.go() } }
     if (this.o.tick) guard(`${e.label} brain`, () => this.o.tick!(this, dt)); if (!this.on) return
@@ -200,6 +195,6 @@ export class Brain {
     const to = guard(`state "${this.state}" of ${e.label}`, () => fn(this, dt)); if (typeof to === 'string' && to !== this.state && this.on) this.go(to)
   }
   /** Stops thinking for good. The entity stays. */
-  end() { if (!this.on) return; this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); if (this.rest) (this.e as any).rest = this.rest } }
+  end() { if (!this.on) return; this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); gaze(this.e); wear(this.e, 'calm', true, this.look) } }
 }
 const _v = new Vector3()

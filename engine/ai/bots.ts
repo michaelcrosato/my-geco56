@@ -8,6 +8,7 @@ import { GecoError, check, fail, guard, suggest } from '../core/errors'
 import { clamp, toVec, type Place } from '../core/math'
 import type { Ai } from './ai'
 import type { Trip } from './legs'
+import { heft, jumpOf, radiusOf, runOf } from './body'
 
 export interface AutopilotOptions {
   /** Close enough, in metres. Default 0.7. */
@@ -42,7 +43,7 @@ export class Autopilot {
   /** Its legs, set up to press buttons. */
   get legs() {
     const e = this.e, l = this.ai.legs(e)
-    if (l.pilot !== this.player) { l.pilot = this.player; const H = this.has('jump') ? e.jumpHeight ?? 1.2 : 0, G = this.g.physics.gravity, run = e.speed ?? l.speed, time = Math.sqrt(2 * H / (1.15 * G)) + Math.sqrt(2 * H / (1.45 * G)), more = (e.jumps ?? 1) > 1 ? 1.75 : 1; l.can = { jump: H ? run * time * 0.86 * more : 0, up: H * 0.88 * (more > 1 ? 1.6 : 1), drop: 7, swim: true } }
+    if (l.pilot !== this.player) { l.pilot = this.player; const H = this.has('jump') ? jumpOf(e) ?? 1.2 : 0, G = this.g.physics.gravity, [up, down] = heft(e), run = runOf(e) ?? l.speed, time = Math.sqrt(2 * H / (up * G)) + Math.sqrt(2 * H / (down * G)), more = (e.jumps ?? 1) > 1 ? 1.75 : 1; l.can = { jump: H ? run * time * 0.86 * more : 0, up: H * 0.88 * (more > 1 ? 1.6 : 1), drop: 7, swim: true } }
     return l
   }
   private has(a: string) { return this.g.inputs.index.has(a) }
@@ -106,7 +107,7 @@ export class Autopilot {
   }
   /** One step of fighting somebody, with whatever the game's controls offer. */
   fight(T: any, dt: number) {
-    const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = (e.radius ?? 0.4) + (T.radius ?? 0.4), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z])
+    const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = radiusOf(e) + radiusOf(T), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z])
     this.guard -= dt; const b = T.brain, threat = b?.busy && b.act.hit - this.g.time < 0.45 && d < (b.o.range ?? 2) + 1.5
     if (gun && (!blade || d > 3)) {
       // Aim, with a hand that shakes a little; stay at a distance and keep moving.
@@ -145,7 +146,7 @@ const BOTS: Record<BotKind, Think> = {
   runner(a, o, _dt, m) {
     const g = a.g, e = a.e, [x, z] = o.dir ?? [0, 1], l = Math.hypot(x, z) || 1, dx = x / l, dz = z / l, v = Math.max(3, Math.hypot(e.vel.x, e.vel.z)), P = g.physics, solid = { ignore: e, tag: '\u0000none' }, y = e.pos.y, far = 0.6 + v * (0.16 + 0.12 * a.skill)
     const wall = (sx: number, h: number, d = far + 1.2) => P.ray([e.pos.x + dz * sx, y + h, e.pos.z - dx * sx], { x: dx, y: 0, z: dz }, { max: d, ...solid }), hole = (d: number) => { const h = P.ground(e.pos.x + dx * d, e.pos.z + dz * d, y + 1, e); return !h || h.y < y - 1.6 }
-    let side = m.side ?? 0; const low = wall(0, 0.35), high = wall(0, (e.jumpHeight ?? 1.2) + 0.25, far + 2.4)
+    let side = m.side ?? 0; const low = wall(0, 0.35), high = wall(0, (jumpOf(e) ?? 1.2) + 0.25, far + 2.4)
     if (high || (low && !g.inputs.index.has('jump'))) { if (!m.side) { const left = wall(1.4, 0.5, far + 3), right = wall(-1.4, 0.5, far + 3); side = m.side = left && !right ? -1 : right && !left ? 1 : (left?.dist ?? 99) > (right?.dist ?? 99) ? 1 : -1 } } else if (!wall(-(m.side ?? 0) * 0.6, 0.4, far + 1)) side = m.side = 0
     const jump = g.inputs.index.has('jump') && e.grounded !== false && !high && ((low && low.dist < far) || hole(far * 0.75)); a.player.input.set({ dir: { x: dx * (side ? 0.6 : 1) + dz * side * 0.8, z: dz * (side ? 0.6 : 1) - dx * side * 0.8 }, press: jump ? ['jump'] : [], hold: jump || (m.air = e.grounded === false && e.vel.y > 0) ? ['jump'] : [] })
   },

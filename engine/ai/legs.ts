@@ -8,6 +8,7 @@ import type { Player } from '../input/input'
 import { check, fail } from '../core/errors'
 import { clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import { GROUPS } from '../physics/physics'
+import { burst, facing, float, floats, heft, jumpOf, radiusOf, runOf, spring, walkOf } from './body'
 import { Spot, WALK, type Ask, type Can, type Hop, type Layer, type Nav, type Route } from './nav'
 import { solidsOf, type Solid } from './solids'
 
@@ -72,9 +73,9 @@ export class Crowd {
   /** Once per step. */
   sort() {
     for (const l of this.used) l.length = 0; this.used.length = 0; if (this.cells.size > 4000) this.cells.clear()
-    if (this.g.clock.tick % 12 === 0) this.still = this.g.entities.filter((e) => !(e as any)._legs && ((e as any).mover || this.g.players.some((p) => p.entity === e)))
+    if (this.g.clock.tick % 12 === 0) this.still = this.g.entities.filter((e) => !(e as any)._legs && ((e as any).mover || (e as any).walker || this.g.players.some((p) => p.entity === e)))
     let n = 0; for (const l of this.legs) if (l.e.alive) this.put(l.e, l.r, l.moving, l.left, n++)
-    for (const e of this.still) if (e.alive) this.put(e, (e as any).radius ?? 0.4, false, 0, n++)
+    for (const e of this.still) if (e.alive) this.put(e, radiusOf(e), false, 0, n++)
   }
   near(x: number, y: number, z: number, d: number, except: Entity, skip: Entity | undefined, out: Mark[]) {
     out.length = 0; for (let i = Math.floor((x - d) / 2.5); i <= Math.floor((x + d) / 2.5); i++) for (let j = Math.floor((z - d) / 2.5); j <= Math.floor((z + d) / 2.5); j++) { const l = this.cells.get(i * 73856093 ^ j * 19349663); if (l) for (const m of l) if (m.e !== except && m.e !== skip && Math.abs(m.y - y) < 1.6 && (m.x - x) ** 2 + (m.z - z) ** 2 < d * d) out.push(m) }
@@ -99,20 +100,22 @@ export class Legs {
   /** True while an order makes it move. */ moving = false
   order: Order | null = null; route: Route | null = null; k = 1
   private L: Layer; private here: Spot | null = null; private spot = new Spot(); private ask: Ask | null = null; private goal = new Vector3(Infinity, 0, 0); private want = { x: 0, z: 0 }; private steer = { x: 0, z: 0 }; private side = 0; private direct = false; private redo = 0; private hopping = 0
-  private air: { h: Hop; t: number; vx: number; vz: number; fall: boolean; again?: boolean } | null = null; private stuck = 0; private tried = 0; private crowded = false; /** @internal */ squeeze = 0; private there = false; private was = new Vector3(); private dodge = { t: 0, x: 0, z: 0 }; private knocked = 0; private flyV = 0
+  private air: { h: Hop; t: number; vx: number; vz: number; fall: boolean; again?: boolean; lands?: number } | null = null; private stuck = 0; private tried = 0; private crowded = false; /** @internal */ squeeze = 0; private there = false; private was = new Vector3(); private dodge = { t: 0, x: 0, z: 0 }; private knocked = 0; private flyV = 0
   private set = new Vector3(); private shove = new Vector3(); private vy = 0; private strafed?: boolean
   readonly walker: boolean
   constructor(readonly g: Game, readonly nav: Nav, readonly crowd: Crowd, readonly e: Entity) {
     const x = e as any; this.walker = typeof x.move === 'function'
     let s: Solid[] = []; if (!this.walker && e.body && e.body.kind !== 'sensor') { const P = g.physics; for (const c of e.body.colliders) solidsOf(P.R, c.shape, c.translationWrtParent() ?? { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, s, () => { c.clearShapeCache(); return c.shape }) }
     const w = Math.max(0, ...s.map((q) => Math.min(q.x1 - q.x0, q.z1 - q.z0) / 2)), y0 = Math.min(0, ...s.map((q) => q.y0)), y1 = Math.max(0, ...s.map((q) => q.y1))
-    this.r = x.radius ?? (w > 0 ? clamp(w, 0.1, 4) : 0.35); this.h = x.height ?? (s.length ? Math.max(0.4, y1 - y0) : 1.6); this.foot = this.walker ? 0 : -y0
-    this.speed = x.speed ?? 3.6; this.walkSpeed = x.walkSpeed ?? this.speed * 0.45; this.can = { jump: 0, drop: 3.2, swim: false }
+    this.r = this.walker ? radiusOf(x) : x.radius ?? (w > 0 ? clamp(w, 0.1, 4) : 0.35); this.h = x.height ?? (s.length ? Math.max(0.4, y1 - y0) : 1.6); this.foot = this.walker ? 0 : -y0
+    // Those that float low go where walkers go; those that fly high go straight.
+    const up = floats(x); if (up > 1.2) this.fly = up; else if (up > 0) this.foot = up
+    this.speed = runOf(x) ?? 3.6; this.walkSpeed = walkOf(x) ?? this.speed * 0.45; this.can = { jump: 0, drop: 3.2, swim: false }
     // Characters have a stop() of their own, for the move being played; make it end the order too.
-    for (let o = Object.getPrototypeOf(x); this.walker && o && o !== Entity.prototype; o = Object.getPrototypeOf(o)) if (Object.prototype.hasOwnProperty.call(o, 'stop') && !o.stop.legs) { const own = o.stop; o.stop = Object.assign(function (this: any, ...a: any[]) { own.apply(this, a); this._legs?.stop() }, { legs: true }) }
+    for (let o = Object.getPrototypeOf(x); this.walker && o && o !== Entity.prototype; o = Object.getPrototypeOf(o)) if (Object.prototype.hasOwnProperty.call(o, 'stop') && !o.stop.legs) { const own = o.stop; o.stop = Object.assign(function (this: any, ...a: any[]) { const r = own.apply(this, a); if (typeof a[0] !== 'string') this._legs?.stop(); return r }, { legs: true }) }
     // Props are fixed to the ground until told otherwise; somebody who walks has to come loose.
     if (e.body?.kind === 'static') { const R = g.physics.R, b = e.body; b.kind = 'kinematic'; b.rb.setBodyType(R.RigidBodyType.KinematicPositionBased, true); for (const c of b.colliders) { c.setCollisionGroups(GROUPS.body); c.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS); c.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC) } }
-    x._legs = this; nav.walker(e); crowd.legs.push(this); this.L = nav.layerFor(e); this.was.copy(e.pos); this.set.copy(e.vel)
+    x._legs = this; nav.walker(e); crowd.legs.push(this); this.L = nav.layerFor(e, undefined, true); this.was.copy(e.pos); this.set.copy(e.vel)
   }
 
   // ---- orders ----
@@ -120,8 +123,8 @@ export class Legs {
     this.order?.trip.end(false); this.forget(); const t = new Trip(this.g); this.order = { kind, to, e: to instanceof Entity ? to : undefined, o, trip: t, t: 0, run, best: Infinity, bestAt: 0 }; this.look = o.look; return t
   }
   private forget() { this.runup = null; if (this.ask) this.nav.forget(this.ask); this.ask = null; this.route = null; this.goal.set(Infinity, 0, 0); this.direct = false; this.redo = 0; this.stuck = this.tried = 0; this.short = false }
-  private get top() { return (this.walker && (this.e as any).speed) || this.speed }
-  private pace(o: GoOptions, walk: boolean) { return o.speed ?? (o.walk ?? walk ? (this.walker && (this.e as any).walkSpeed) || this.walkSpeed : this.top) }
+  private get top() { const e = this.e; return (this.walker && (this.pilot && this.g.inputs.index.has('sprint') && walkOf(e) === (e as any).speed ? walkOf(e) : runOf(e))) || this.speed }
+  private pace(o: GoOptions, walk: boolean) { return o.speed ?? (o.walk ?? walk ? (this.walker && walkOf(this.e)) || this.walkSpeed : this.top) }
   stop() { this.order?.trip.end(false); this.order = null; this.look = undefined; this.forget(); this.want.x = this.want.z = 0; this.free() }
   private finish(ok: boolean) { const o = this.order; this.order = null; this.forget(); this.want.x = this.want.z = 0; this.look = undefined; this.free(); o?.trip.end(ok); if (!ok) this.e.emit('stuck', o?.to) }
 
@@ -139,7 +142,7 @@ export class Legs {
   private goalOf(p: Place) { return toVec(p, _d) }
   chase(to: Entity, o: ChaseOptions = {}): Trip {
     if (this.order?.kind === 'chase' && this.order.e === to) { this.order.o = o; this.look = o.look; return this.order.trip }
-    return this.begin('chase', o, () => { const o = this.order!.o; if (to.alive === false) return this.finish(true); const v = this.pace(o, false), near = o.near ?? this.r + ((to as any).radius ?? 0.4) + 0.15; let at: Place = to
+    return this.begin('chase', o, () => { const o = this.order!.o; if (to.alive === false) return this.finish(true); const v = this.pace(o, false), near = o.near ?? this.r + radiusOf(to) + 0.15; let at: Place = to
       if (o.lead && this.direct && this.here) { const d = this.e.dist(to), t = Math.min(o.lead, d / Math.max(1, v)); if (d > near + 1.5 && this.nav.line(this.L, this.here, to.pos.x + to.vel.x * t, to.pos.z + to.vel.z * t, this.can, _spot)) at = new Vector3(_spot.x, _spot.y, _spot.z) }
       this.travel(at, near, v, to) }, to)
   }
@@ -184,14 +187,14 @@ export class Legs {
   }
   /** Runs in a straight line for some seconds, whoever stands there. Walls and ledges stop it. */
   rush(x: number, z: number, speed: number, seconds: number): Trip {
-    const l = Math.hypot(x, z) || 1, e = this.e as any; x /= l; z /= l; const own = this.walker && typeof e.dash === 'function'; if (own) e.dash({ dir: { x, z }, speed, seconds, drag: 12 })
+    const l = Math.hypot(x, z) || 1; x /= l; z /= l; const own = this.walker && burst(this.e, x, z, speed, seconds)
     return this.begin('rush', {}, () => { if (this.order!.t >= seconds) return this.finish(true); this.want.x = own ? 0 : x * speed; this.want.z = own ? 0 : z * speed })
   }
   /** Leaps through the air and lands at a place after some seconds, however far it is. */
   leapTo(at: Vector3, seconds: number) {
     const p = this.e.pos, e = this.e as any, dx = at.x - p.x, dz = at.z - p.z, dy = at.y - (p.y - this.foot), G = this.g.physics.gravity, b = at.clone(); this.order?.trip.end(false); this.order = null; this.forget()
-    this.air = { h: { from: null as any, to: null as any, a: p.clone(), b, gap: 0, cost: 0 }, t: 0, vx: dx / seconds, vz: dz / seconds, fall: false }
-    if (this.walker) { const q = seconds / (1 / Math.sqrt(1.15 * G) + 1 / Math.sqrt(1.45 * G)), H = Math.max(0.2, q * q / 2 + dy * 0.5); e.vel.x = this.air.vx; e.vel.z = this.air.vz; if (e.jumpUp) e.jumpUp(H); else e.jump?.() } else { this.vy = (dy + G * seconds * seconds / 2) / seconds; e.emit('jump') }
+    this.air = { h: { from: null as any, to: null as any, a: p.clone(), b, gap: 0, cost: 0 }, t: 0, vx: dx / seconds, vz: dz / seconds, fall: false, lands: seconds }
+    if (this.walker) { const [up, down] = heft(e), q = seconds / (1 / Math.sqrt(up * G) + 1 / Math.sqrt(down * G)), H = Math.max(0.2, q * q / 2 + dy * 0.5); e.vel.x = this.air.vx; e.vel.z = this.air.vz; spring(e, H) } else { this.vy = (dy + G * seconds * seconds / 2) / seconds; e.emit('jump') }
   }
   private sees(p: Vector3) { return !!this.here && this.nav.line(this.L, this.here, p.x, p.z, this.can) }
   private halt() { this.want.x = this.want.z = 0; this.stuck = 0 }
@@ -301,16 +304,16 @@ export class Legs {
     if (h.link) { const o = h.link.o; if (!this.air) { this.air = { h, t: 0, vx: 0, vz: 0, fall: false }; if (o.use) o.use(this.e, b.clone()) } if (o.use) return }
     const dx = b.x - p.x, dz = b.z - p.z, D = Math.hypot(dx, dz) || 1e-3, dy = b.y - (p.y - this.foot), G = this.g.physics.gravity
     if (dy < -0.3 && h.gap <= 1.3 && !h.link) { this.air = { h, t: 0, vx: dx / D * Math.min(this.top, 3.4), vz: dz / D * Math.min(this.top, 3.4), fall: true }; return }
-    const H = Math.min(Math.max(dy + 0.45, 0.35 + D * 0.13), h.link ? 99 : this.walker ? Math.max(0.5, e.jumpHeight || 1.6) : 4), up = this.walker ? G * 1.15 : G, down = this.walker ? G * 1.45 : G, T = Math.sqrt(2 * H / up) + Math.sqrt(2 * Math.max(0.05, H - dy) / down), v = h.link ? D / T : Math.min(D / T, Math.max(this.top * 1.4, 7))
+    const H = Math.min(Math.max(dy + 0.45, 0.35 + D * 0.13), h.link ? 99 : this.walker ? Math.max(0.5, jumpOf(e) || 1.6) : 4), [hu, hd] = heft(e), up = G * hu, down = G * hd, T = Math.sqrt(2 * H / up) + Math.sqrt(2 * Math.max(0.05, H - dy) / down), v = h.link ? D / T : Math.min(D / T, Math.max(this.top * 1.4, 7))
     this.air = { h, t: 0, vx: dx / D * v, vz: dz / D * v, fall: false }
-    if (this.walker) { e.vel.x = this.air.vx; e.vel.z = this.air.vz; if (e.jumpUp) e.jumpUp(H); else e.jump?.() } else { this.vy = Math.sqrt(2 * G * H); e.emit('jump') }
+    if (this.walker) { e.vel.x = this.air.vx; e.vel.z = this.air.vz; spring(e, H); this.air.lands = T } else { this.vy = Math.sqrt(2 * G * H); e.emit('jump') }
   }
   private runup: { x: number; z: number; t: number; back: boolean } | null = null
   private off(h: Hop, fall: boolean) { const d = Math.hypot(h.b.x - this.e.pos.x, h.b.z - this.e.pos.z) || 1; this.runup = null; this.air = { h, t: 0, vx: (h.b.x - this.e.pos.x) / d * this.top, vz: (h.b.z - this.e.pos.z) / d * this.top, fall }; if (!fall && this.g.inputs.index.has('jump')) this.pilot!.input.set({ press: ['jump'], hold: ['jump'] }) }
   /** One step in the air. True while it is still on its way. */
   private flying(dt: number): boolean {
     const a = this.air!, e = this.e as any, p = this.e.pos, b = a.h.b, d = Math.hypot(b.x - p.x, b.z - p.z); a.t += dt; this.stuck = 0
-    const y = p.y - this.foot, down = this.walker || this.pilot ? e.grounded !== undefined ? e.grounded : Math.abs(e.vel.y) < 0.05 && a.t > 0.3 : y <= b.y + 0.05 && this.vy <= 0
+    const y = p.y - this.foot, down = floats(e) > 0 ? a.t >= (a.lands ?? 0.6) : this.walker || this.pilot ? e.grounded !== undefined ? e.grounded : Math.abs(e.vel.y) < 0.05 && a.t > 0.3 : y <= b.y + 0.05 && this.vy <= 0
     if (a.h.link?.o.use) { if ((d < 1 && Math.abs(y - b.y) < 1.2) || a.t > 12) { this.landed(a.t <= 12) } else this.want.x = this.want.z = 0; return !!this.air }
     if ((a.t > 0.18 && down && (Math.abs(y - b.y) < 0.6 || !a.fall)) || a.t > 4) { this.landed(d < 1.4 && Math.abs(y - b.y) < 0.9); return false }
     if (this.pilot && !a.fall && this.g.inputs.index.has('jump')) {
@@ -391,12 +394,17 @@ export class Legs {
     const queue = this.crowd.near(p.x + sx * 0.7, p.y, p.z + sz * 0.7, 0.9 + this.r, this.e, this.order?.e, near).length > 0
     if (n % 5 === 1 || queue) { this.redo = 0; if (queue && n % 3) return }
     if (n % 5 === 2 || n % 5 === 3) { const a = (n % 5 === 2 ? 1 : -1) * (this.side || 1) * this.g.range(1.1, 1.8), c = Math.cos(a), k = Math.sin(a); this.dodge = { t: 0.35, x: sx * c + sz * k, z: -sx * k + sz * c }; return }
-    if (n % 5 === 4) { if (this.pilot) { if (this.g.inputs.index.has('jump')) this.pilot.input.set({ press: ['jump'] }) } else if (this.walker && this.can.jump > 0 && x.grounded && x.jumpUp) x.jumpUp(Math.min(1.1, x.jumpHeight || 1)); this.dodge = { t: 0.3, x: -sx, z: -sz }; return }
+    if (n % 5 === 4) { if (this.pilot) { if (this.g.inputs.index.has('jump')) this.pilot.input.set({ press: ['jump'] }) } else if (this.walker && this.can.jump > 0 && x.grounded) spring(x, Math.min(1.1, jumpOf(x) || 1)); this.dodge = { t: 0.3, x: -sx, z: -sz }; return }
     // Something the map does not know is in the way: make everyone go round it for a while.
     if (!queue) { const z = this.nav.zone([p.x + sx * (this.r + 0.5), p.y, p.z + sz * (this.r + 0.5)], 0.7, { cost: 9 }); this.g.after(6, () => z.remove()); this.route = null; this.redo = 0; this.goal.set(Infinity, 0, 0) }
     if (n > 14 && (this.order?.kind === 'goTo' || this.order?.kind === 'wander')) this.order.kind === 'goTo' ? this.finish(false) : this.forget()
   }
-  private free() { if (this.pilot) { this.pilot.input.set({ dir: { x: 0, z: 0 } }); return } const x = this.e as any; if (this.strafed !== undefined) { x.strafe = this.strafed; this.strafed = undefined } if (this.walker && this.e.alive) x.move(ZERO, false) }
+  private free() { if (this.pilot) { this.pilot.input.set({ dir: { x: 0, z: 0 } }); return } const x = this.e as any; this.strafing(false); if (this.walker && this.e.alive) x.move(ZERO, false) }
+  /** Walks sideways and backwards while it looks at something. */
+  private strafing(on: boolean) {
+    const x = this.e as any; if (this.walker && facing(x, on ? this.look : undefined)) return
+    if (on && this.strafed === undefined) { this.strafed = x.strafe ?? false; x.strafe = true } else if (!on && this.strafed !== undefined) { x.strafe = this.strafed; this.strafed = undefined }
+  }
   private turn(dt: number, rate: number) { const l = this.look; if (!l) return false; const p = toVec(l, _v), dx = p.x - this.e.pos.x, dz = p.z - this.e.pos.z; if (dx * dx + dz * dz > 0.01) this.e.yaw = dampAngle(this.e.yaw, yawOf(dx, dz), rate, dt); return true }
   /** The autopilot: pushes the stick the way it wants to go. */
   private press() {
@@ -407,10 +415,10 @@ export class Legs {
   /** Characters: tells them which way and how fast. */
   private drive(dt: number) {
     const x = this.e as any, st = this.steer, s = Math.hypot(st.x, st.z), looking = this.look !== undefined
-    if (looking && this.strafed === undefined) { this.strafed = x.strafe ?? false; x.strafe = true } else if (!looking && this.strafed !== undefined) { x.strafe = this.strafed; this.strafed = undefined }
+    this.strafing(looking)
     if (looking && !(x.rooted > 0)) this.turn(dt, 11)
     if (s < 0.05) { if (this.order || this.air) x.move(ZERO, false); return }
-    const walk = x.walkSpeed ?? this.walkSpeed, top = x.speed ?? this.speed, run = s > walk * 1.12, k = Math.min(1, s / (run ? top : walk)); _d.set(st.x / s * k, 0, st.z / s * k); x.move(_d, run)
+    const walk = walkOf(x) || this.walkSpeed, top = runOf(x) || this.speed, run = s > walk * 1.12, k = Math.min(1, s / (run ? top : walk)); _d.set(st.x / s * k, 0, st.z / s * k); x.move(_d, run)
   }
   /** Plain entities: moves them along the ground, lets them fall, and keeps them out of walls. */
   private carry(dt: number) {
@@ -442,6 +450,7 @@ export class Legs {
   private hover(dt: number) {
     const e = this.e, x = e as any, p = e.pos, v = e.vel, a = 1 - Math.exp(-3.2 * dt), st = this.steer, s = Math.hypot(st.x, st.z)
     if ((this.g.clock.tick + e.id) % 6 === 0) { const ground = this.g.physics.ground(p.x, p.z, p.y + 0.5, e)?.y ?? this.g.groundAt(p.x, p.z), hit = s > 0.3 ? this.g.physics.ray([p.x, p.y, p.z], { x: st.x, y: 0, z: st.z }, { max: 1.5 + s * 0.7, ignore: e, tag: '\u0000none' }) : undefined; this.base = ground; this.flyV = hit ? 1 : Math.max(0, this.flyV - 0.25) }
+    if (float(e, Math.max(0.15, this.fly + this.lower + this.flyV * 3))) return this.drive(dt)
     const want = this.base + this.fly + Math.sin(this.g.time * 2.1 + e.id) * 0.16 + this.lower, up = clamp((want - p.y) * 2.4, -6, 6) + this.flyV * 4
     this.shove.x += v.x - this.set.x; this.shove.y += v.y - this.set.y; this.shove.z += v.z - this.set.z; this.shove.multiplyScalar(Math.exp(-3 * dt)); if (this.shove.lengthSq() < 0.001) this.shove.set(0, 0, 0)
     const k = this.flyV > 0 ? 0.35 : 1; this.gone.x += (st.x * k - this.gone.x) * a; this.gone.z += (st.z * k - this.gone.z) * a; this.vy += (up - this.vy) * Math.min(1, dt * 6)

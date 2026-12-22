@@ -945,6 +945,46 @@
     }
    }
   },
+  "NavPathOptions": {
+   "doc": "",
+   "props": {
+    "as": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Takes the size and the abilities of this entity."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half as wide as the walker, in metres. Default 0.35."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "How tall the walker is. Default 1.8."
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Widest gap it can jump over, in metres. Default 0: it only walks."
+    },
+    "drop": {
+     "type": "number",
+     "optional": true,
+     "doc": "Deepest it may drop down, in metres. Default 0."
+    },
+    "swim": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "May cross deep water."
+    },
+    "partial": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "When there is no way, gives the way to the nearest place it can reach instead of null."
+    }
+   }
+  },
   "NavShowOptions": {
    "doc": "",
    "props": {
@@ -982,46 +1022,6 @@
      "type": "[number, number]",
      "optional": true,
      "doc": "Metres: [width, depth], for a rectangle instead of a circle."
-    }
-   }
-  },
-  "PathOptions": {
-   "doc": "",
-   "props": {
-    "as": {
-     "type": "Entity",
-     "optional": true,
-     "doc": "Takes the size and the abilities of this entity."
-    },
-    "r": {
-     "type": "number",
-     "optional": true,
-     "doc": "Half as wide as the walker, in metres. Default 0.35."
-    },
-    "h": {
-     "type": "number",
-     "optional": true,
-     "doc": "How tall the walker is. Default 1.8."
-    },
-    "jump": {
-     "type": "number",
-     "optional": true,
-     "doc": "Widest gap it can jump over, in metres. Default 0: it only walks."
-    },
-    "drop": {
-     "type": "number",
-     "optional": true,
-     "doc": "Deepest it may drop down, in metres. Default 0."
-    },
-    "swim": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "May cross deep water."
-    },
-    "partial": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "When there is no way, gives the way to the nearest place it can reach instead of null."
     }
    }
   },
@@ -2252,7 +2252,7 @@
   {
    "on": "Game",
    "name": "path",
-   "sig": "path(from: Place, to: Place, o?: PathOptions): Vector3[] | null",
+   "sig": "path(from: Place, to: Place, o?: NavPathOptions): Vector3[] | null",
    "doc": "The way from one place to another as a list of corners, or null when there is none. Works over everything that was built, on all storeys.",
    "file": "engine/ai/ai.ts"
   },

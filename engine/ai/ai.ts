@@ -4,18 +4,19 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, guard, suggest } from '../core/errors'
 import { angleTo, toVec, yawOf, type Place, type Tint } from '../core/math'
-import { Nav, type PathOptions } from './nav'
+import { Nav, type NavPathOptions } from './nav'
 import { Crowd, giveLegs, Legs } from './legs'
 import { noise } from './sense'
 import { Brain, type BrainKind, type BrainOptions, type BrainState, type Full, type KindDef } from './brain'
 import { KINDS } from './kinds'
 import { Ring, shoot, strike } from './fight'
 import { Cones, Marks, Show, Signs } from './show'
+import { setRun } from './body'
 import { installWaves } from './waves'
 import { installBots } from './bots'
 
 export { Nav } from './nav'
-export type { PathOptions, NavDoorOptions, NavLinkOptions, NavZoneOptions } from './nav'
+export type { NavPathOptions, NavDoorOptions, NavLinkOptions, NavZoneOptions } from './nav'
 export { Legs, Trip } from './legs'
 export type { ChaseOptions, CircleOptions, FleeOptions, GoOptions, PatrolOptions, WanderOptions } from './legs'
 export { Brain } from './brain'
@@ -83,8 +84,8 @@ export class Ai {
     if (!o.kind && !o.states) fail('g.brain() was not told how to behave.', `Pass one of: ${Object.keys(KINDS).join(', ')}, or { states: { … } }, or a function that runs on every step.`)
     const def = KINDS[o.kind ?? 'custom'], full = { ...BASE, ...def.set } as Full; for (const k in o) if ((o as any)[k] !== undefined) (full as any)[k] = (o as any)[k]
     if (e.brain) e.brain.end(); if (!def.peaceful) e.team ??= 'enemy'
-    const legs = o.kind === 'turret' ? undefined : this.legs(e), x = e as any
-    if (legs) { if (full.speed) { if (legs.walker && 'speed' in x) { x.speed = full.speed; if (x.walkSpeed) x.walkSpeed = Math.min(x.walkSpeed, full.speed * 0.6) } legs.speed = full.speed; legs.walkSpeed = full.speed * 0.45 } if (full.jump) { const n = full.jump === true ? 3 : full.jump; legs.can = { ...legs.can, jump: n } } if (full.fly) legs.fly = full.fly }
+    const legs = o.kind === 'turret' ? undefined : this.legs(e)
+    if (legs) { if (full.speed) { if (legs.walker) setRun(e, full.speed); legs.speed = full.speed; legs.walkSpeed = full.speed * 0.45 } if (full.jump) { const n = full.jump === true ? 3 : full.jump; legs.can = { ...legs.can, jump: n } } if (full.fly) legs.fly = full.fly }
     // Everything faces +Z until told otherwise. Somebody who is here to fight should not start with their back to the player.
     if (!def.peaceful && !def.keeps && e.yaw === 0 && !o.patrol) { const p = this.g.players.map((q) => q.entity).filter((x): x is Entity => !!x && x.alive && x !== e).sort((x, y) => x.dist(e) - y.dist(e))[0]; if (p) e.face(p) }
     const states: Record<string, BrainState> = { ...(o.kind ? KINDS.custom.states : {}), ...def.states, ...o.states }, b = new Brain(this, e, full, states, def), start = o.start ?? (o.kind ? def.start ?? 'idle' : Object.keys(o.states!)[0])
@@ -114,7 +115,7 @@ declare module '../game' {
     /** The walkable map: ways, random places, zones, doors, links. g.nav.show() draws it. */
     nav: Nav
     /** The way from one place to another as a list of corners, or null when there is none. Works over everything that was built, on all storeys. */
-    path(from: Place, to: Place, o?: PathOptions): Vector3[] | null
+    path(from: Place, to: Place, o?: NavPathOptions): Vector3[] | null
     /** Gives an entity a mind: g.brain(orc, 'melee', { damage: 12 }). It sees, hears, hunts and fights by itself. */
     brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), o?: BrainOptions): Brain
     /** Makes a sound that brains can hear: loud is the distance in metres at which it carries (steps 8, a door 12, a shot 30). Walls muffle it. */
@@ -128,7 +129,7 @@ export const aiPlugin: Plugin = {
     const ai = g.ai = new Ai(g); g.nav = ai.nav; g.path = (a, b, o) => ai.nav.path(a, b, o); g.brain = (e, what, o) => ai.brain(e, what, o)
     g.noise = (at, loud = 10, by) => { if (at === undefined) fail('g.noise() was given no place.', 'Example: g.noise(bottle.pos, 15, hero).'); by ??= at instanceof Entity ? at : undefined; const n = ai.noise(at, loud, by); said = true; g.emit('noise', at, loud, by); said = false; return n }
     // Whatever makes an entity takes the brain option.
-    for (const name of ['character', 'creature', 'model', 'prop', 'add', 'mesh', 'box', 'ball', 'cylinder', 'cone', 'capsule']) { const make = (g as any)[name]; if (typeof make === 'function') (g as any)[name] = Object.assign((...a: any[]) => { const e = make.apply(g, a), o = a[a.length - 1]; if (o?.brain && e instanceof Entity) ai.brain(e, o.brain); return e }, make) }
+    for (const name of ['character', 'creature', 'model', 'prop', 'add', 'mesh', 'box', 'ball', 'cylinder', 'cone', 'capsule']) { const make = (g as any)[name]; if (typeof make === 'function') (g as any)[name] = Object.assign((...a: any[]) => { const last = a[a.length - 1]; if (!last?.brain || last instanceof Entity) return make.apply(g, a); const { brain, ...o } = last, e = make.apply(g, [...a.slice(0, -1), o]); if (e instanceof Entity) ai.brain(e, brain); return e }, make) }
   },
   // Guns and explosions tell of their noise by an event.
   sceneStart(g) { g.on('noise', (at: Place, loud: number, by?: Entity) => { if (!said) g.ai.noise(at, loud, by) }) },

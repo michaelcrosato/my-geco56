@@ -2,25 +2,31 @@
 import { BufferGeometry, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game } from '../game'
+import type { Entity } from '../core/entity'
 import { check } from '../core/errors'
 import { toColor, type Tint } from '../core/math'
 import type { Ai } from './ai'
 import type { Brain } from './brain'
 import type { Alert } from './sense'
+import type { Rect } from './nav'
 import { N } from './solids'
 
 const RINGS = 7, ARMS = 44
 /** Red circles that fill up until something lands there. */
 export class Marks {
-  private list: { mesh: Mesh; from: number; to: number }[] = []; private pool: Mesh[] = []
+  private list: { mesh?: Mesh; pts: Float32Array; at: Vector3; r: number; color: Tint; from: number; to: number }[] = []; private pool: Mesh[] = []
   constructor(readonly g: Game) {}
+  /** Steps only note it down. The mesh is made while drawing: anything of three.js draws random numbers when it is made, and those belong to the rules. */
   add(at: Vector3, r: number, seconds: number, color: Tint = '#ff3a24') {
-    const g = this.g, m = this.pool.pop() ?? this.make(), p = m.geometry.attributes.position as Float32BufferAttribute, base = at.y; let n = 0
+    const g = this.g, pts = new Float32Array((RINGS + 1) * (ARMS + 1) * 3), base = at.y; let n = 0
     // It lies on the ground, whatever its shape.
     const y = (x: number, z: number) => { const h = g.physics.ground(at.x + x, at.z + z, base + 1.6)?.y ?? base; return Math.abs(h - base) < 1.6 ? h - base + 0.05 : 0.05 }
-    for (let i = 0; i <= RINGS; i++) for (let j = 0; j <= ARMS; j++) { const k = r * 1.06 * i / RINGS, a = j / ARMS * Math.PI * 2, x = Math.cos(a) * k, z = Math.sin(a) * k; p.setXYZ(n++, x, i && j < ARMS ? y(x, z) : i ? p.getY(n - 1 - ARMS) : y(0, 0), z) }
-    p.needsUpdate = true; m.position.copy(at); const u = (m.material as ShaderMaterial).uniforms; toColor(color, u.uColor.value); u.uP.value = 0; u.uR.value = r; m.visible = true; g.render.pipeline.late.add(m)
-    this.list.push({ mesh: m, from: g.time, to: g.time + seconds })
+    for (let i = 0; i <= RINGS; i++) for (let j = 0; j <= ARMS; j++, n += 3) { const k = r * 1.06 * i / RINGS, a = j / ARMS * Math.PI * 2, x = Math.cos(a) * k, z = Math.sin(a) * k; pts[n] = x; pts[n + 1] = i && j < ARMS ? y(x, z) : i ? pts[n + 1 - ARMS * 3] : j ? pts[1] : y(0, 0); pts[n + 2] = z }
+    this.list.push({ pts, at: at.clone(), r, color, from: g.time, to: g.time + seconds })
+  }
+  private lay(q: { pts: Float32Array; at: Vector3; r: number; color: Tint }) {
+    const m = this.pool.pop() ?? this.make(), p = m.geometry.attributes.position as Float32BufferAttribute; (p.array as Float32Array).set(q.pts); p.needsUpdate = true
+    m.position.copy(q.at); const u = (m.material as ShaderMaterial).uniforms; toColor(q.color, u.uColor.value); u.uR.value = q.r; this.g.render.pipeline.late.add(m); return m
   }
   private make() {
     const geo = new BufferGeometry(), n = (RINGS + 1) * (ARMS + 1), uv: number[] = [], idx: number[] = []
@@ -41,9 +47,13 @@ export class Marks {
   }
   frame() {
     const t = this.g.time
-    for (let i = this.list.length - 1; i >= 0; i--) { const q = this.list[i], u = (q.mesh.material as ShaderMaterial).uniforms; u.uP.value = Math.min(1, (t - q.from) / Math.max(0.01, q.to - q.from)); u.uGone.value = Math.max(0, (t - q.to) / 0.16); if (t > q.to + 0.16 || t < q.from) { q.mesh.removeFromParent(); this.pool.push(q.mesh); this.list.splice(i, 1) } }
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const q = this.list[i]; if (t > q.to + 0.16 || t < q.from) { this.lift(q); this.list.splice(i, 1); continue }
+      const u = ((q.mesh ??= this.lay(q)).material as ShaderMaterial).uniforms; u.uP.value = Math.min(1, (t - q.from) / Math.max(0.01, q.to - q.from)); u.uGone.value = Math.max(0, (t - q.to) / 0.16)
+    }
   }
-  clear() { for (const q of this.list) { q.mesh.removeFromParent(); this.pool.push(q.mesh) } this.list.length = 0 }
+  private lift(q: { mesh?: Mesh }) { if (q.mesh) { q.mesh.removeFromParent(); this.pool.push(q.mesh) } }
+  clear() { for (const q of this.list) this.lift(q); this.list.length = 0 }
 }
 
 const SLICES = 48, STEPS = 6, TINT: Record<Alert, Color> = { calm: new Color('#e8f4ff'), suspicious: new Color('#ffc62e'), alert: new Color('#ff3b26'), lost: new Color('#b78cff') }
@@ -133,15 +143,17 @@ export class Show {
       const text = `${b.kind}: ${b.state}${b.busy ? ' *' : ''}`, tw = x.measureText(text).width + 10; x.fillStyle = '#10141ccc'; x.fillRect(s.x - tw / 2, s.y - 16, tw, 16); x.fillStyle = col; x.fillText(text, s.x, s.y - 4); if (b.senses.sure > 0 && b.senses.sure < 1) { x.fillStyle = '#ffd04a'; x.fillRect(s.x - tw / 2, s.y, tw * b.senses.sure, 2) }
     }
   }
-  /** The walkable ground around the camera, one colour for each rectangle. */
+  /** The walkable ground around the camera, one colour for each rectangle. Only what somebody here can get to, so that roofs and the tops of walls do not hide the rooms. */
   private map() {
     const ai = this.ai, g = ai.g, nav = ai.nav, count = new Map<any, number>(); for (const l of ai.crowd.legs) { const q = nav.layerFor(l.e); count.set(q, (count.get(q) ?? 0) + 1) }
     const L = [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? nav.layer(), eye = g.camera.three.position, f = g.camera.three.getWorldDirection(new Vector3()), k = f.y < -0.05 ? Math.min(45, eye.y / -f.y) : 12, cx = eye.x + f.x * k, cz = eye.z + f.z * k, w = N * L.s, R = Math.min(4, Math.ceil(28 / w))
-    const pos: number[] = [], col: number[] = [], c = new Color(), s = L.s
+    const pos: number[] = [], col: number[] = [], c = new Color(), s = L.s, seen = new Set<Rect>(), list: Rect[] = [], add = (r: Rect) => { if (!seen.has(r) && Math.abs(r.p.ox - cx) < (R + 1) * w && Math.abs(r.p.oz - cz) < (R + 1) * w) { seen.add(r); list.push(r) } }
+    const who = [...ai.crowd.legs.map((l) => l.e), ...g.players.map((q) => q.entity)].filter((e): e is Entity => !!e && e.alive), far = who.reduce((m, e) => Math.max(m, e._legs?.can.jump ?? 0), 0); for (const e of who) { const q = nav.spotAt(L, [e.pos.x, e.pos.y - (e._legs?.foot ?? 0) + 0.1, e.pos.z]); if (q) add(q.rect) }
+    for (let i = 0; i < list.length && i < 8000; i++) { for (const e of nav.edgesOf(L, list[i])) add(e.to); if (nav.links.length || far) { nav.hopsNear(L, list[i], false); for (const h of list[i].hops!) if (h.link || h.gap <= far) add(h.to) } }
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
       const p = nav.patch(L, Math.floor(cx / w) + i, Math.floor(cz / w) + j)
       for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) for (let q = p.start[z * N + x]; q < p.start[z * N + x + 1]; q++) {
-        const r = p.rects[p.rect[q]], a = nav.areas[r.area], edge = x === r.i0 || x === r.i1 || z === r.j0 || z === r.j1; c.setHSL(((r.id * 0.381 + p.cx * 0.13 + p.cz * 0.29) % 1 + 1) % 1, 0.65, edge ? 0.3 : 0.48); if (a.block) c.set('#400'); else if (a.door) c.set('#fa0'); else if (a.cost > 1) c.lerp(_red, 0.5)
+        const r = p.rects[p.rect[q]]; if (seen.size && !seen.has(r)) continue; const a = nav.areas[r.area], edge = x === r.i0 || x === r.i1 || z === r.j0 || z === r.j1; c.setHSL(((r.id * 0.381 + p.cx * 0.13 + p.cz * 0.29) % 1 + 1) % 1, 0.65, edge ? 0.3 : 0.48); if (a.block) c.set('#400'); else if (a.door) c.set('#fa0'); else if (a.cost > 1) c.lerp(_red, 0.5)
         const X = p.ox + x * s, Z = p.oz + z * s, Y = p.y[q] + 0.04, y = (dx: number, dz: number) => { const n1 = p.next[q * 4 + (dx ? 0 : 2)], n2 = p.next[q * 4 + (dz ? 1 : 3)]; let t = Y, n = 1; if (n1 !== 65535) { t += p.y[n1] + 0.04; n++ } if (n2 !== 65535) { t += p.y[n2] + 0.04; n++ } return Math.max(Y - 0.2, Math.min(Y + 0.2, t / n)) }
         const A = y(0, 0), B = y(0, 1), C = y(1, 1), D = y(1, 0); pos.push(X, A, Z, X, B, Z + s, X + s, C, Z + s, X, A, Z, X + s, C, Z + s, X + s, D, Z); for (let n = 0; n < 6; n++) col.push(c.r, c.g, c.b)
       }

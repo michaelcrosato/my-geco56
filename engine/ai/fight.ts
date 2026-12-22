@@ -4,6 +4,7 @@ import type { Entity } from '../core/entity'
 import { clamp } from '../core/math'
 import type { Ai } from './ai'
 import type { Brain } from './brain'
+import { swing } from './body'
 
 /** Those who are after the same target take turns, and spread out around it while they wait. */
 export class Ring {
@@ -43,8 +44,7 @@ const warning = (b: Brain, seconds: number) => Math.max(0.25, seconds * (1.3 - 0
 export function strike(ai: Ai, b: Brain, T: any, o: Record<string, any>): boolean {
   const g = ai.g, e = b.e as any, O = b.o, now = g.time, damage = o.damage ?? O.damage, range = o.range ?? O.range, push = o.push ?? O.push, rest = (o.recover ?? 0.35) + (1 - b.skill) * 0.35; let lands = ai.ring(T).apart(now + warning(b, o.windup ?? O.windup)) - now
   if (typeof e.strike === 'function' && !O.onAttack) {
-    const own = { ...O.strike, ...o.strike }, move = o.move ?? own.move ?? 'attack', t = e.timing?.(move) ?? { hit: 0.3 }, speed = clamp(t.hit / lands, 0.42, 1.9); lands = Math.max(0.12, t.hit / speed); e.target = T
-    if (!e.strike({ damage, range: range + b.size(e), push, arc: o.arc ?? 1.5, lunge: 0.7, ...own, move, speed, at: lands, recover: lands + rest })) return false
+    const more = { ...O.strike, ...o.strike }; if (!(lands = swing(e, { move: o.move ?? more.move ?? 'attack', lands, rest, damage, range, push, arc: o.arc ?? 1.5, more, target: T, later: (s, fn) => b.after(s, fn) }))) return false
     b.act = { hit: now + lands, until: now + lands + rest, done: false, run: () => e.emit('attack', T) }
   } else {
     b.face(T, 60); const s0 = e.scale.clone(), yaw = e.yaw, flat = !e.move

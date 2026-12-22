@@ -5,6 +5,7 @@ import { TAU, clamp } from '../core/math'
 import type { Entity } from '../core/entity'
 import type { BossPhaseOptions, Brain, BrainState, KindDef } from './brain'
 import { armed, blow } from './fight'
+import { crouch, daze, gaze, walkOf } from './body'
 
 type States = Record<string, BrainState>
 const _v = new Vector3()
@@ -18,7 +19,7 @@ const over = (b: Brain): string | undefined => {
 }
 /** After the target while it is known where it is, else to where it was last seen. */
 const pursue = (b: Brain, gap: number, speed?: number) => { const T = b.target; if (b.sees || b.senses.unseen < 1) b.e.legs.chase(T, { near: Math.max(0.1, gap) + b.size(T) + b.size(b.e), speed, lead: b.e.id % 3 * 0.55 * b.skill * 2 }); /* some run to cut it off */ else b.e.goTo(b.last, { near: 0.7, speed }) }
-const walking = (b: Brain) => (b.e as any).walkSpeed ?? b.e.legs.walkSpeed
+const walking = (b: Brain) => walkOf(b.e) || b.e.legs.walkSpeed
 /** Steps away from the target, still facing it. */
 const backOff = (b: Brain, metres: number, speed?: number) => {
   const p = b.e.pos, t = b.target.pos, a = Math.atan2(p.x - t.x, p.z - t.z), nav = b.g.nav
@@ -128,11 +129,11 @@ const gun: States = {
   hide: {
     enter(b) { b.done(); const c = b.target && b.g.nav.cover(b.e, b.target, 9, { as: b.e }); if (!c) return 'fight'; b.mem.cover = c; b.mem.rest = b.g.range(0.9, 2.2) },
     tick(b, dt) {
-      const out = over(b); if (out && out !== 'search') return out; const x = b.e as any
+      const out = over(b); if (out && out !== 'search') return out
       if (b.e.dist(b.mem.cover) > 0.7 && b.t < 5 && !b.mem.sat) { b.e.goTo(b.mem.cover, { near: 0.5 }); return }
-      b.mem.sat = true; b.e.legs.stop(); b.face(b.last); if ('crouching' in x) x.crouching = true; b.mem.rest -= dt; if (b.mem.rest <= 0 || b.dist < 2.5) return 'fight'
+      b.mem.sat = true; b.e.legs.stop(); b.face(b.last); crouch(b.e, true); b.mem.rest -= dt; if (b.mem.rest <= 0 || b.dist < 2.5) return 'fight'
     },
-    exit(b) { const x = b.e as any; if ('crouching' in x) x.crouching = false; b.mem.sat = false },
+    exit(b) { crouch(b.e, false); b.mem.sat = false },
   },
 }
 /** Runs straight ahead and hits what it meets. Returns when it is done, or true while it runs. */
@@ -149,8 +150,8 @@ const reach = async (b: Brain, gap: number, seconds: number) => { for (let t = 0
 const settled = async (b: Brain) => { do await b.wait(0.05); while (b.busy) }
 const BOSS: Record<string, (b: Brain) => Promise<void>> = {
   async combo(b) { await reach(b, b.o.range * 0.8, 3); for (const [move, windup, damage] of [['attack', 1, 1], ['attack2', 0.7, 1], ['heavy', 1.35, 1.5]] as const) { if (!b.target || b.dist > b.o.range + 3) break; if (b.dist > b.o.range) await reach(b, b.o.range * 0.8, 0.6); b.cool('attack', 0); b.attack({ move, windup: b.o.windup * windup, damage: b.o.damage * damage, recover: 0.12, cooldown: 0 }); await settled(b) } },
-  async slam(b) { await reach(b, 3, 2.5); const at = b.e.pos.clone(), s = 0.95 / b.mem.pace, r = b.size(b.e) + 3.6; b.ai.mark(at, r, s); b.warn(s, { at, r, name: 'slam' }); b.play('ground_pound', { seconds: s + 0.5 }) || b.play('heavy', { seconds: s + 0.4 }); await b.wait(s); blow(b, b.target, { at, range: r, damage: b.o.damage * 1.3, push: 9 }); b.e.emit('slam', { at, r }) },
-  async charge(b) { const T = b.target; if (!T) return; const s = 0.85 / b.mem.pace; b.warn(s, { name: 'charge' }); b.play('roar', { seconds: s }); for (let t = 0; t < s; t += 0.05) { b.face(T, 8); await b.wait(0.05) } const d = b.e.dirTo(T), m = b.e.dist(T) + 5; b.t = 0; let r: string; do { r = rush(b, d.x, d.z, b.e.legs.speed * 2.6, m, { damage: b.o.damage * 1.2, push: 12, range: 0.7 }); await b.wait(0.001) } while (r === 'run' || r === 'hit'); if (r === 'wall') { b.e.emit('crash'); (b.e as any).stun?.(1.6); await b.wait(1.7) } },
+  async slam(b) { await reach(b, 3, 2.5); const at = b.e.pos.clone(), s = 0.95 / b.mem.pace, r = b.size(b.e) + 3.6; b.ai.mark(at, r, s); b.warn(s, { at, r, name: 'slam' }); b.play('ground_pound', { seconds: s + 0.5 }) || b.play('slam', { seconds: s + 0.4 }) || b.play('heavy', { seconds: s + 0.4 }); await b.wait(s); blow(b, b.target, { at, range: r, damage: b.o.damage * 1.3, push: 9 }); b.e.emit('slam', { at, r }) },
+  async charge(b) { const T = b.target; if (!T) return; const s = 0.85 / b.mem.pace; b.warn(s, { name: 'charge' }); b.play('roar', { seconds: s }); for (let t = 0; t < s; t += 0.05) { b.face(T, 8); await b.wait(0.05) } const d = b.e.dirTo(T), m = b.e.dist(T) + 5; b.t = 0; let r: string; do { r = rush(b, d.x, d.z, b.e.legs.speed * 2.6, m, { damage: b.o.damage * 1.2, push: 12, range: 0.7 }); await b.wait(0.001) } while (r === 'run' || r === 'hit'); if (r === 'wall') { b.e.emit('crash'); daze(b.e, 1.6); await b.wait(1.7) } },
   async leap(b) { const T = b.target; if (!T) return; const at = b.g.nav.floor(T.pos.clone().addScaledVector(T.vel, 0.35), 4) ?? T.pos.clone(), s = 0.5, r = b.size(b.e) + 2.4; b.ai.mark(at, r, s + 0.75); b.warn(s + 0.75, { at, r, name: 'leap' }); await b.wait(s); b.e.legs.leapTo(at, 0.75); await b.wait(0.75); blow(b, T, { at, range: r, damage: b.o.damage * 1.3, push: 9 }); b.e.emit('slam', { at, r }) },
   async spin(b) { await reach(b, b.o.range + 1, 2); const s = 0.6 / b.mem.pace; b.warn(s, { at: b.e.pos.clone(), r: b.o.range + 1.4, name: 'spin' }); await b.wait(s); b.play('spin', { seconds: 1.7 }); for (let i = 0; i < 5; i++) { if (b.target) pursue(b, 0.2, b.e.legs.speed * 0.8); blow(b, b.target, { range: b.o.range + 0.5, arc: TAU, damage: b.o.damage * 0.6, push: 6 }); if (!b.e.legs.walker) b.e.yaw += 1.3; await b.wait(0.32) } b.e.legs.stop() },
   async volley(b) { const T = b.target; if (!T) return; b.play('cast', {}); b.face(); for (let i = 0; i < 6 && T.alive; i++) { const at = b.g.nav.floor(new Vector3(T.pos.x + T.vel.x * 0.5 + (i ? b.g.range(-3.5, 3.5) : 0), T.pos.y, T.pos.z + T.vel.z * 0.5 + (i ? b.g.range(-3.5, 3.5) : 0)), 3); if (at) { b.ai.mark(at, 1.9, 1); b.warn(1, { at, r: 1.9, name: 'volley' }); b.after(1, () => { blow(b, T, { at, range: 1.9, damage: b.o.damage, push: 5 }); b.e.emit('strike_ground', { at, r: 1.9 }) }) } await b.wait(0.26 / b.mem.pace) } await b.wait(0.9) },
@@ -179,7 +180,7 @@ export const KINDS: Record<string, KindDef> = {
         if (d < 4 && b.every('back', 1)) backOff(b, 4, b.e.legs.speed); else if (d > 11) pursue(b, 8); else if (b.left('back') <= 0) b.e.circle(b.target, d + 1.5, { speed: walking(b) })
       },
       aim: { enter(b) { b.e.legs.stop(); b.mem.aim = Math.max(0.35, b.o.windup * (1.3 - 0.6 * b.skill)); b.warn(b.mem.aim, { name: 'charge' }); b.play('angry', { seconds: b.mem.aim }) }, tick(b) { const out = over(b); if (out) return out; if (b.t < b.mem.aim - 0.12) b.face(undefined, 12); if (b.t >= b.mem.aim) { const f = b.e.forward; b.mem.dir = [f.x, f.z]; b.mem.far = b.e.dist(b.target) + 4.5; return 'rush' } } },
-      rush: { enter(b) { b.mem.rush = null }, tick(b) { const r = rush(b, b.mem.dir[0], b.mem.dir[1], b.e.legs.speed * 2.9, b.mem.far, b.o); if (r === 'wall') { b.e.emit('crash'); (b.e as any).stun?.(1.6); b.mem.rest = 1.7 } else if (r === 'end') b.mem.rest = 0.7; else return; b.done(); b.cool('attack', b.mem.rest + b.o.cooldown); return 'rest' }, exit(b) { b.e.legs.stop() } },
+      rush: { enter(b) { b.mem.rush = null }, tick(b) { const r = rush(b, b.mem.dir[0], b.mem.dir[1], b.e.legs.speed * 2.9, b.mem.far, b.o); if (r === 'wall') { b.e.emit('crash'); daze(b.e, 1.6); b.mem.rest = 1.7 } else if (r === 'end') b.mem.rest = 0.7; else return; b.done(); b.cool('attack', b.mem.rest + b.o.cooldown); return 'rest' }, exit(b) { b.e.legs.stop() } },
       rest(b) { if (b.t > b.mem.rest) return 'fight' },
     },
   },
@@ -316,8 +317,8 @@ export const KINDS: Record<string, KindDef> = {
     states: {
       idle(b) {
         if (b.level === 'alert') return 'fight'; const e = b.e, p = b.g.players.map((q) => q.entity).find((x) => x?.alive && x.dist(e) < 4.2 && b.senses.canSee(x, 5)) as any
-        if (p && !(b.mem.bored > b.g.time)) { if (b.mem.met !== p.id) { b.mem.met = p.id; b.mem.stay = b.g.time + 6; if (b.every('greet', 18)) { b.play('wave', { upper: 0.9 }); e.emit('greet', p) } } e.legs.stop(); b.face(p, 6); (e as any).look?.(p); if (b.g.time > b.mem.stay) b.mem.bored = b.g.time + 9; return }
-        if (b.mem.met) { b.mem.met = undefined; (e as any).look?.() }
+        if (p && !(b.mem.bored > b.g.time)) { if (b.mem.met !== p.id) { b.mem.met = p.id; b.mem.stay = b.g.time + 6; if (b.every('greet', 18)) { b.play('wave', { upper: 0.9 }); e.emit('greet', p) } } e.legs.stop(); b.face(p, 6); gaze(e, p); if (b.g.time > b.mem.stay) b.mem.bored = b.g.time + 9; return }
+        if (b.mem.met) { b.mem.met = undefined; gaze(e) }
         const l = b.o.places; if (!l?.length) { e.wander(b.o.roam, { at: b.home, rest: [2.5, 8] }); return }
         if (b.mem.to === undefined) { b.mem.to = b.g.int(0, l.length - 1); b.mem.rest = b.g.range(3, 9) } if (e.legs.order?.kind !== 'goTo') { if (e.dist(l[b.mem.to]) < 1.6 || e.legs.short) { if ((b.mem.rest -= 1 / 60) < 0) b.mem.to = undefined } else e.goTo(l[b.mem.to], { walk: true, near: 1.1 }) }
       },

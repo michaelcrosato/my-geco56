@@ -10,9 +10,10 @@ import type { Body } from '../physics/physics'
 import { check, fail } from '../core/errors'
 import { toVec, type Place } from '../core/math'
 import type { NavShowOptions } from './show'
+import { shapeOf } from './body'
 import { Columns, GroundSolid, MeshSolid, N, SolidIndex, solidsOf, type Solid } from './solids'
 
-export interface PathOptions {
+export interface NavPathOptions {
   /** Takes the size and the abilities of this entity. */
   as?: Entity
   /** Half as wide as the walker, in metres. Default 0.35. */
@@ -66,7 +67,7 @@ export class Layer {
   constructor(readonly id: string, readonly r: number, readonly h: number, readonly step: number, readonly cos: number, readonly s: number) {}
 }
 interface Area { cost: number; block?: boolean; deep?: boolean; door?: Door }
-export interface Door { e: Entity; area: number; open: (by: Entity) => void; locked: () => boolean; box: [number, number, number, number, number, number] }
+export interface Door { e: Entity; area: number; open: (by: Entity) => void; locked: () => boolean; /** Was it locked at the last step? */ shut?: boolean; box: [number, number, number, number, number, number] }
 /** Where a rectangle meets the next one. side: 0 +x, 1 +z, 2 -x, 3 -z. The crossing runs from a to b along the other axis, at line. */
 interface Edge { to: Rect; side: number; line: number; a: number; b: number }
 /** A way that is not walking: a jump, a drop or one the game added. */
@@ -164,18 +165,19 @@ const pickNear = (list: number[], v: number) => list.reduce((a, b) => Math.abs(b
 export class Nav {
   /** True once something has asked for a way. Until then the map costs nothing. */
   live = false
-  readonly layers = new Map<string, Layer>()
+  /** The map that the rules walk on, and a second one for whoever asks between steps, such as drawing code: so asking never changes what happens. */
+  readonly layers = new Map<string, Layer>(); private readonly aside = new Map<string, Layer>()
   readonly areas: Area[] = [{ cost: 1 }, { cost: 4, deep: true }]
   readonly links: Link[] = []
   /** Patches made so far. */ made = 0
   /** @internal work done besides visiting rectangles, in the same unit: about a microsecond */ spent = 0
   /** Goes up whenever the map changes. */ version = 0
   /** Recent changes: version, x0, z0, x1, z1. */ readonly changes: [number, number, number, number, number][] = []
-  private index = new SolidIndex(); private recs = new Map<Body | number, Rec>(); private pending = new Set<Body>(); private watch: Rec[] = []; private turn = 0; private movers: Rec[] = []
+  private index = new SolidIndex(); private recs = new Map<Body | number, Rec>(); private pending = new Set<Body>(); private watch: Rec[] = []; private movers: Rec[] = []
   private zones: { area: number; x: number; z: number; r: number; w: number; d: number }[] = []; /** @internal */ doors: Door[] = []; private fields = 0; private ground?: Solid; private groundFn?: any
   private cols = new Columns(); private finder = new Finder(this, 0); private asker = new Finder(this, 1); private probe = new Finder(this, 2); private left = 400; private shared: { f: Finder; key: string; used: number }[] = []
   private queue: Ask[] = []; private asking: Ask | null = null
-  private keep = { y: new Float64Array(64), a: new Uint8Array(64) }
+  private keep = new Float64Array(64)
   private tmpY = new Float32Array(16384); private tmpA = new Uint8Array(16384)
   /** Draws the walkable ground, the ways and what brains see and think. Call it again with false to stop. */
   show!: (on?: boolean | NavShowOptions) => void
@@ -183,16 +185,16 @@ export class Nav {
 
   // ---- the questions a game asks ----
   /** The way from one place to another, as a list of corners, or null when there is none. */
-  path(from: Place, to: Place, o?: PathOptions): Vector3[] | null {
-    check(o, 'PathOptions', 'g.path'); const L = this.layerFor(o?.as, o), can = this.canOf(o?.as, o), a = this.spotAt(L, from), goal = this.goalsAt(L, to, a)
+  path(from: Place, to: Place, o?: NavPathOptions): Vector3[] | null {
+    check(o, 'NavPathOptions', 'g.path'); const L = this.layerFor(o?.as, o), can = this.canOf(o?.as, o), a = this.spotAt(L, from), goal = this.goalsAt(L, to, a)
     if (!a || !goal) return null
     const route = this.find(L, can, a, goal, !!o?.partial); return route && route.pts
   }
   /** Can you walk from one place to another? */
-  reachable(from: Place, to: Place, o?: PathOptions): boolean { return !!this.path(from, to, { ...o, partial: false }) }
+  reachable(from: Place, to: Place, o?: NavPathOptions): boolean { return !!this.path(from, to, { ...o, partial: false }) }
   /** A random place to walk to within some metres of another, always one that can be reached from it. */
-  random(at: Place, r = 10, o?: PathOptions): Vector3 | null {
-    const L = this.layerFor(o?.as, check(o, 'PathOptions', 'g.nav.random')), s = this.spotAt(L, at, 3); if (!s) return null
+  random(at: Place, r = 10, o?: NavPathOptions): Vector3 | null {
+    const L = this.layerFor(o?.as, check(o, 'NavPathOptions', 'g.nav.random')), s = this.spotAt(L, at, 3); if (!s) return null
     const can = this.canOf(o?.as, o), c = toVec(at, _a), list: Rect[] = [s.rect], seen = new Set<Rect>(list); let sum = 0; const sizes: number[] = []
     for (let k = 0; k < list.length && k < 400; k++) {
       const q = list[k]; sizes.push(sum += (q.i1 - q.i0 + 1) * (q.j1 - q.j0 + 1))
@@ -206,15 +208,15 @@ export class Nav {
     return new Vector3(s.x, s.y, s.z)
   }
   /** The nearest place a walker can stand on, or null when there is none within reach. */
-  floor(at: Place, reach = 2, o?: PathOptions): Vector3 | null { const s = this.spotAt(this.layerFor(o?.as, check(o, 'PathOptions', 'g.nav.floor')), at, reach); return s && new Vector3(s.x, s.y, s.z) }
+  floor(at: Place, reach = 2, o?: NavPathOptions): Vector3 | null { const s = this.spotAt(this.layerFor(o?.as, check(o, 'NavPathOptions', 'g.nav.floor')), at, reach); return s && new Vector3(s.x, s.y, s.z) }
   /** Can you walk in a straight line from one place to another? */
-  straight(from: Place, to: Place, o?: PathOptions): boolean {
-    const L = this.layerFor(o?.as, check(o, 'PathOptions', 'g.nav.straight')), a = this.spotAt(L, from, 0.8), b = toVec(to, _b); if (!a) return false
+  straight(from: Place, to: Place, o?: NavPathOptions): boolean {
+    const L = this.layerFor(o?.as, check(o, 'NavPathOptions', 'g.nav.straight')), a = this.spotAt(L, from, 0.8), b = toVec(to, _b); if (!a) return false
     return this.line(L, a, b.x, b.z, this.canOf(o?.as, o), _t) && Math.abs(_t.y - b.y) < L.h
   }
   /** A place to hide from something: near, reachable, and out of its sight. */
-  cover(at: Place, from: Place, r = 10, o?: PathOptions): Vector3 | null {
-    const L = this.layerFor(o?.as, check(o, 'PathOptions', 'g.nav.cover')), s = this.spotAt(L, at, 2); if (!s) return null
+  cover(at: Place, from: Place, r = 10, o?: NavPathOptions): Vector3 | null {
+    const L = this.layerFor(o?.as, check(o, 'NavPathOptions', 'g.nav.cover')), s = this.spotAt(L, at, 2); if (!s) return null
     const c = toVec(at, new Vector3()), t = toVec(from, new Vector3()), found: [number, Vector3][] = []
     // Things worth hiding behind: seen from the threat, the far side of whatever stands around here.
     this.index.near(c.x - r, c.z - r, c.x + r, c.z + r, (q) => {
@@ -274,7 +276,7 @@ export class Nav {
   }
   /** Forgets everything; the next question starts a new map. */
   reset() {
-    this.live = false; this.layers.clear(); this.areas.length = 2; this.spare = []; this.links.length = 0; this.changes.length = 0; this.index = new SolidIndex(); this.recs.clear(); this.pending.clear(); this.watch = []; this.movers = []; this.zones = []; this.doors = []
+    this.live = false; this.layers.clear(); this.aside.clear(); this.areas.length = 2; this.spare = []; this.links.length = 0; this.changes.length = 0; this.index = new SolidIndex(); this.recs.clear(); this.pending.clear(); this.watch = []; this.movers = []; this.zones = []; this.doors = []
     this.fields = 0; this.ground = this.groundFn = undefined; this.shared = []; this.queue = []; this.asking = null; this.made = 0
   }
   /** @internal */ sync() {
@@ -313,7 +315,7 @@ export class Nav {
     rec.solids = []; const b = rec.body!, e = b.e, now = b.rb.translation()
     // Game code moves entities; the physics world hears of it at the end of the step.
     if (Math.abs(now.x - e.pos.x) + Math.abs(now.y - e.pos.y) + Math.abs(now.z - e.pos.z) > 1e-5 || Math.abs(e.quat.dot(b.rb.rotation() as any)) < 0.999999) { b.rb.setTranslation(e.pos, false); b.rb.setRotation(e.quat, false); this.g.physics.world.propagateModifiedBodyPositionsToColliders() }
-    for (const c of b.colliders) if (this.counts(c)) this.solids(c, rec.solids)
+    const door = this.doors.some((d) => d.e === e); for (const c of b.colliders) if (this.counts(c) && (door || c.isEnabled())) this.solids(c, rec.solids)
   }
   private put(rec: Rec) { for (const s of rec.solids) { this.index.add(s); this.wipe(s.x0, s.z0, s.x1, s.z1) } }
   private lift(rec: Rec) { for (const s of rec.solids) { this.index.remove(s); this.wipe(s.x0, s.z0, s.x1, s.z1) } rec.solids = [] }
@@ -327,7 +329,7 @@ export class Nav {
   private wipe(x0: number, z0: number, x1: number, z1: number) {
     if (!(x1 >= x0)) return
     this.version++; this.changes.push([this.version, x0, z0, x1, z1]); if (this.changes.length > 32) this.changes.shift()
-    for (const L of this.layers.values()) {
+    for (const all of [this.layers, this.aside]) for (const L of all.values()) {
       const m = L.r + L.s, w = N * L.s
       const kill = (p: Patch) => { p.dead = true; L.patches.delete(p.id); L.deaths++ }
       if ((x1 - x0) * (z1 - z0) / (w * w) > L.patches.size) { for (const p of [...L.patches.values()]) if (p.ox < x1 + m && p.ox + w > x0 - m && p.oz < z1 + m && p.oz + w > z0 - m) kill(p); continue }
@@ -346,46 +348,48 @@ export class Nav {
     if (!this.live) return
     this.sync()
     for (const r of this.movers) this.look(r)
-    const n = Math.ceil(this.watch.length / 20); for (let k = 0; k < n; k++) { if (this.turn >= this.watch.length) this.turn = 0; const r = this.watch[this.turn++]; if (r && r.body!.kind === 'static') this.look(r) }
+    for (const d of this.doors) { const l = d.locked(); if (l !== d.shut) { if (d.shut !== undefined) this.wipe(d.box[0], d.box[2], d.box[3], d.box[5]); d.shut = l } }
+    const l = this.watch, n = Math.ceil(l.length / 20); for (let k = 0; k < n; k++) { const r = l[(this.g.clock.tick * n + k) % l.length]; if (r && r.body!.kind === 'static') this.look(r) }
     this.left = Math.min(320, this.left + 320); this.work()
   }
 
   // ---- making patches ----
   /** The map for walkers of a size. */
-  layer(r = 0.35, h = 1.8, step = 0.4, slope = 0.87): Layer {
+  layer(r = 0.35, h = 1.8, step = 0.4, slope = 0.87, rules = this.g._inTick): Layer {
     const R = pickNear(SIZES, r * 0.9), H = TALLS.find((t) => t >= h * 0.93) ?? Math.ceil(h), S = Math.round(Math.min(step, h * 0.5) * 10) / 10 || 0.1, A = Math.round(slope * 20) / 20, id = `${R},${H},${S},${A}`
-    let L = this.layers.get(id); if (!L) this.layers.set(id, L = new Layer(id, R, H, S, Math.cos(A), R < 0.25 ? 0.2 : R < 0.5 ? 0.25 : R < 1 ? 0.4 : 0.6)); this.sync(); return L
+    const all = rules ? this.layers : this.aside; let L = all.get(id); if (!L) all.set(id, L = new Layer(id, R, H, S, Math.cos(A), R < 0.25 ? 0.2 : R < 0.5 ? 0.25 : R < 1 ? 0.4 : 0.6)); this.sync(); return L
   }
-  layerFor(e?: Entity, o?: PathOptions): Layer { const x = e as any, m = x?.mover?.s; return this.layer(o?.r ?? m?.radius ?? x?._legs?.r ?? 0.35, o?.h ?? m?.height ?? x?._legs?.h ?? 1.8, m?.step ?? x?._legs?.step, m?.slope) }
-  canOf(e?: Entity, o?: PathOptions): Can { const c: Can | undefined = (e as any)?._legs?.can; if (!o || (o.jump === undefined && o.drop === undefined && o.swim === undefined)) return c ?? WALK; const jump = o.jump ?? c?.jump ?? 0; return { jump, up: o.jump === undefined ? c?.up : undefined, drop: o.drop ?? c?.drop ?? 0, swim: o.swim ?? c?.swim ?? false } }
+  layerFor(e?: Entity, o?: NavPathOptions, rules?: boolean): Layer { const s = shapeOf(e); return this.layer(o?.r ?? s.r ?? 0.35, o?.h ?? s.h ?? 1.8, s.step, s.slope, rules) }
+  canOf(e?: Entity, o?: NavPathOptions): Can { const c: Can | undefined = (e as any)?._legs?.can; if (!o || (o.jump === undefined && o.drop === undefined && o.swim === undefined)) return c ?? WALK; const jump = o.jump ?? c?.jump ?? 0; return { jump, up: o.jump === undefined ? c?.up : undefined, drop: o.drop ?? c?.drop ?? 0, swim: o.swim ?? c?.swim ?? false } }
   patch(L: Layer, cx: number, cz: number): Patch { return L.patches.get(keyOf(cx, cz)) ?? this.make(L, cx, cz) }
   private make(L: Layer, cx: number, cz: number): Patch {
     this.made++; this.spent += 60
     const s = L.s, w = N * s, ox = cx * w, oz = cz * w, C = this.cols, m = L.r + s
     C.begin(ox, oz, s, L.r, L.cos); this.index.near(ox - m, oz - m, ox + w + m, oz + w + m, (q) => q.fill(C))
     // Keep the surfaces where the whole body fits.
-    const start = new Uint16Array(N * N + 1), { y: ys, a: as } = this.keep; let n = 0
+    const start = new Uint16Array(N * N + 1), ys = this.keep; let n = 0
     if (this.tmpY.length < C.nf) { this.tmpY = new Float32Array(C.nf * 2); this.tmpA = new Uint8Array(C.nf * 2) }
     const Y = this.tmpY, A = this.tmpA, H = L.h - 0.02, S = L.step + 0.03, wet = this.waterAt(ox, oz, w), zones = this.zones.filter((q) => { const a = q.w || q.r, b = q.d || q.r; return q.x + a > ox && q.x - a < ox + w && q.z + b > oz && q.z - b < oz + w }), doors = this.doors.filter((d) => d.box[3] + L.r > ox && d.box[0] - L.r < ox + w && d.box[5] + L.r > oz && d.box[2] - L.r < oz + w)
+    const { fHead, fNext, fY, fOk, bHead, bNext, bLo, bHi } = C, special = wet !== null || zones.length > 0 || doors.length > 0
     for (let c = 0; c < N * N; c++) {
-      start[c] = n; let k = 0
-      for (let f = C.fHead[c]; f >= 0 && k < 64; f = C.fNext[f]) {
-        if (!C.fOk[f]) continue
-        const y = C.fY[f]; let ok = true
-        for (let q = C.fHead[c]; q >= 0; q = C.fNext[q]) { const d = C.fY[q] - y; if (d > 0 && d <= S || (d === 0 && q < f && C.fOk[q])) { ok = false; break } }
-        if (ok) for (let b = C.bHead[c]; b >= 0; b = C.bNext[b]) if (C.bLo[b] < y + H && C.bHi[b] > y + S) { ok = false; break }
+      start[c] = n; const first = fHead[c]; let k = 0
+      for (let f = first; f >= 0 && k < 64; f = fNext[f]) {
+        if (!fOk[f]) continue
+        const y = fY[f], over = y + S; let ok = true
+        if (f !== first || fNext[f] >= 0) for (let q = first; q >= 0; q = fNext[q]) { const d = fY[q] - y; if (d > 0 ? d <= S : d === 0 && q < f && fOk[q]) { ok = false; break } }
+        if (ok) for (let b = bHead[c]; b >= 0; b = bNext[b]) if (bHi[b] > over && bLo[b] < y + H) { ok = false; break }
         if (!ok) continue
         let i = k++; while (i > 0 && ys[i - 1] > y) { ys[i] = ys[i - 1]; i-- } ys[i] = y
       }
-      if (!k) continue
-      const x = ox + (c % N + 0.5) * s, z = oz + ((c / N | 0) + 0.5) * s
-      for (let i = 0; i < k; i++) {
-        let a = wet !== null && wet - ys[i] > 1.1 ? 1 : 0
-        for (const q of zones) if (q.w ? Math.abs(x - q.x) <= q.w && Math.abs(z - q.z) <= q.d : (x - q.x) ** 2 + (z - q.z) ** 2 <= q.r * q.r) a = q.area
-        for (const d of doors) if (x > d.box[0] - L.r && x < d.box[3] + L.r && z > d.box[2] - L.r && z < d.box[5] + L.r && ys[i] < d.box[4] && ys[i] > d.box[1] - 0.6) a = d.area
-        as[i] = a
-      }
-      for (let i = 0; i < k; i++) { Y[n] = ys[i]; A[n++] = as[i] }
+      if (special && k) {
+        const x = ox + (c % N + 0.5) * s, z = oz + ((c / N | 0) + 0.5) * s, sea = wet ? wet[(c >> 7) * 8 + (c % N >> 2)] : -Infinity
+        for (let i = 0; i < k; i++) {
+          let a = sea - ys[i] > 1.1 ? 1 : 0
+          for (const q of zones) if (q.w ? Math.abs(x - q.x) <= q.w && Math.abs(z - q.z) <= q.d : (x - q.x) ** 2 + (z - q.z) ** 2 <= q.r * q.r) a = q.area
+          for (const d of doors) if (x > d.box[0] - L.r && x < d.box[3] + L.r && z > d.box[2] - L.r && z < d.box[5] + L.r && ys[i] < d.box[4] && ys[i] > d.box[1] - 0.6) a = d.area
+          Y[n] = ys[i]; A[n++] = a
+        }
+      } else for (let i = 0; i < k; i++) { Y[n] = ys[i]; A[n++] = 0 }
     }
     start[N * N] = n
     const y = Y.slice(0, n), area = A.slice(0, n), rect = new Uint16Array(n), next = new Uint16Array(n * 4).fill(NONE), reach = Math.max(L.step + 0.05, s * Math.tan(Math.acos(L.cos)) + 0.05)
@@ -417,11 +421,11 @@ export class Nav {
       p.rects.push(new Rect(p, id, i0, j0, i0 + w - 1, j0 + h - 1, a))
     }
   }
-  private waterAt(ox: number, oz: number, w: number): number | null {
-    const W: any = (this.g as any).water; if (!W) return null
-    if (typeof W.level === 'number') return W.level
-    if (typeof W.height !== 'function') return null
-    let top: number | null = null; for (const a of [0.1, 0.5, 0.9]) for (const b of [0.1, 0.5, 0.9]) { const y = W.height(ox + a * w, oz + b * w); if (typeof y === 'number' && isFinite(y) && (top === null || y > top)) top = y } return top
+  /** Height of the water over a patch, for every fourth square, or null when it is dry. */
+  private waterAt(ox: number, oz: number, w: number): Float64Array | null {
+    const W: any = (this.g as any).water, at = (a: number, b: number): number => { const y = W.height(ox + a * w, oz + b * w); return typeof y === 'number' && y === y ? y : -Infinity }; if (typeof W?.height !== 'function') return null
+    let any = false; for (const a of [0.05, 0.5, 0.95]) for (const b of [0.05, 0.5, 0.95]) any ||= at(a, b) > -Infinity; if (!any) return null
+    const out = new Float64Array(64); for (let k = 0; k < 64; k++) out[k] = at((k % 8 + 0.5) / 8, ((k >> 3) + 0.5) / 8); return out
   }
   /** The floor next to one, across patches too. Returns false when there is none. */
   private stepTo(L: Layer, s: Spot, d: number): boolean {
@@ -450,7 +454,7 @@ export class Nav {
   }
 
   // ---- jumps, drops and links ----
-  private forgetHops() { for (const L of this.layers.values()) for (const p of L.patches.values()) { p.hopsFor = ''; p.hopsSeen = -1 } }
+  private forgetHops() { for (const all of [this.layers, this.aside]) for (const L of all.values()) for (const p of L.patches.values()) { p.hopsFor = ''; p.hopsSeen = -1 } }
   /** @internal makes sure a rectangle knows the hops that start here (and, for searches from the goal, those that end here) */
   hopsNear(L: Layer, r: Rect, back: boolean) {
     const p = r.p; this.hopsOf(L, p); if (back) for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) if (x || z) this.hopsOf(L, this.patch(L, p.cx + x, p.cz + z))

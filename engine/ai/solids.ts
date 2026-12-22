@@ -263,21 +263,24 @@ class FieldSolid extends Solid {
     for (let i = 0; i < h.length; i++) { if (h[i] < lo) lo = h[i]; if (h[i] > hi) hi = h[i] }
     this.reach(px - sx / 2, py + lo * sy, pz - sz / 2); this.reach(px + sx / 2, py + hi * sy, pz + sz / 2)
   }
-  private at(i: number, j: number) { return this.py + this.h[i + j * (this.rows + 1)] * this.sy }
   fill(C: Columns) {
-    const { dx, dz, rows, cols } = this, { r, s, cos } = C, X = this.px - this.sx / 2, Z = this.pz - this.sz / 2
-    for (let b = C.first(this.z0, C.oz); b <= C.last(this.z1, C.oz); b++) for (let a = C.first(this.x0, C.ox); a <= C.last(this.x1, C.ox); a++) {
-      const fx = (C.ox + (a + 0.5) * s - X) / dx, fz = (C.oz + (b + 0.5) * s - Z) / dz, j = Math.min(cols - 1, Math.max(0, Math.floor(fx))), i = Math.min(rows - 1, Math.max(0, Math.floor(fz))), u = fx - j, v = fz - i
-      const h10 = this.at(i + 1, j), h01 = this.at(i, j + 1); let gx: number, gz: number, y: number
-      if (u + v <= 1) { const h = this.at(i, j); gx = h01 - h; gz = h10 - h; y = h + u * gx + v * gz } else { const h = this.at(i + 1, j + 1); gx = h - h10; gz = h - h01; y = h - (1 - u) * gx - (1 - v) * gz }
-      C.floor(b * N + a, y, 1 / Math.sqrt(1 + (gx / dx) ** 2 + (gz / dz) ** 2) >= cos); C.block(b * N + a, y, y)
-    }
-    // Steep faces keep a body its own width away.
-    const m = r + s, steep = (1 / (cos * cos) - 1)
-    for (let i = Math.max(0, Math.floor((C.oz - m - Z) / dz)); i <= Math.min(rows - 1, Math.floor((C.oz + N * s + m - Z) / dz)); i++) for (let j = Math.max(0, Math.floor((C.ox - m - X) / dx)); j <= Math.min(cols - 1, Math.floor((C.ox + N * s + m - X) / dx)); j++) {
-      const a = this.at(i, j), b = this.at(i + 1, j), c = this.at(i, j + 1), d = this.at(i + 1, j + 1), x = X + j * dx, z = Z + i * dz
-      if (((c - a) / dx) ** 2 + ((b - a) / dz) ** 2 > steep) C.tri(x, a, z, x, b, z + dz, x + dx, c, z, 1)
-      if (((d - b) / dx) ** 2 + ((d - c) / dz) ** 2 > steep) C.tri(x + dx, d, z + dz, x + dx, c, z, x, b, z + dz, 1)
+    const { dx, dz, rows, cols, h, sy, py } = this, { r, s, cos } = C, X = this.px - this.sx / 2, Z = this.pz - this.sz / 2, w = rows + 1, steep = 1 / (cos * cos) - 1, m = r + s
+    // Cell by cell: the two triangles of a cell are the same for all the squares in it. Steep ones also keep a body its own width away.
+    const i0 = Math.max(0, Math.floor((C.oz - m - Z) / dz)), i1 = Math.min(rows - 1, Math.floor((C.oz + N * s + m - Z) / dz)), j0 = Math.max(0, Math.floor((C.ox - m - X) / dx)), j1 = Math.min(cols - 1, Math.floor((C.ox + N * s + m - X) / dx))
+    for (let j = j0; j <= j1; j++) {
+      const x = X + j * dx, a0 = Math.max(0, Math.ceil((x - C.ox) / s - 0.5)), a1 = Math.min(N - 1, Math.ceil((x + dx - C.ox) / s - 0.5) - 1)
+      for (let i = i0; i <= i1; i++) {
+        const o = i + j * w, a = py + h[o] * sy, b = py + h[o + 1] * sy, c = py + h[o + w] * sy, d = py + h[o + w + 1] * sy, z = Z + i * dz
+        const ax = (c - a) / dx, az = (b - a) / dz, bx = (d - b) / dx, bz = (d - c) / dz, sa = ax * ax + az * az > steep, sb = bx * bx + bz * bz > steep
+        if (sa) C.tri(x, a, z, x, b, z + dz, x + dx, c, z, 1)
+        if (sb) C.tri(x + dx, d, z + dz, x + dx, c, z, x, b, z + dz, 1)
+        if (a0 > a1) continue
+        const b0 = Math.max(0, Math.ceil((z - C.oz) / s - 0.5)), b1 = Math.min(N - 1, Math.ceil((z + dz - C.oz) / s - 0.5) - 1)
+        for (let q = b0; q <= b1; q++) {
+          const v = C.oz + (q + 0.5) * s - z
+          for (let k = a0; k <= a1; k++) { const u = C.ox + (k + 0.5) * s - x, near = u / dx + v / dz <= 1, y = near ? a + u * ax + v * az : d - (dx - u) * bx - (dz - v) * bz, n = q * N + k; C.floor(n, y, near ? !sa : !sb); C.block(n, y, y) }
+        }
+      }
     }
     C.meshDone()
   }
