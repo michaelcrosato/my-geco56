@@ -138,7 +138,7 @@ export class Character extends Entity {
   private hands() {
     let y = reaches.get(this.modelName); if (y !== undefined) return y; const c = this.clip('ledge_hang'), real = c && (c.name.startsWith('made:') || /ledge_hang/.test(c.name)); y = slim(this.rig) ? 1.17 : 0.98
     if (real && this.rig.bones.handL >= 0) { this.anim.base = [{ clip: c, w: 1 }]; this.anim.pose(); this._ob.updateMatrixWorld(true); const up = (this.part('left', _v).y - this._ob.getWorldPosition(_w).y) / this.height; if (up > 0.3 && up < 2) y = up + (slim(this.rig) ? 0.078 : 0.01); this.anim.base = [] }
-    reaches.set(this.modelName, y); return y
+    y = Math.round(y * 1000) / 1000; reaches.set(this.modelName, y); return y
   }
   // ---- moves ----
   /** @internal */ _clip(move: string) { return this.clip(move) }
