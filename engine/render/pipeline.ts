@@ -147,7 +147,7 @@ void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 5; x ++ ) for ( int y
     m.dof = mat('dof', /* glsl */`${DEPTH} uniform sampler2D tMap; uniform vec2 uTexel; uniform vec3 uFocus; uniform float uAspect;
 float coc( float d ) { float z = -viewZ( d ); return clamp( ( abs( z - uFocus.x ) - uFocus.y * 0.35 ) / ( uFocus.y + z * 0.35 ), 0.0, 1.0 ) * uFocus.z; }
 void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap, vUv ).rgb; float w = 1.0; float a = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.28;
-  for ( int i = 1; i < 28; i ++ ) { float t = float( i ), rr = sqrt( t / 28.0 ); a += 2.39996; vec2 q = vUv + vec2( cos( a ), sin( a ) * uAspect ) * rr * 0.014; float c = coc( texture( tDepth, q ).r ); float k = smoothstep( rr - 0.15, rr + 0.05, max( c, min( c0, c + 0.35 ) ) ) + 1e-4; r += min( texture( tMap, q ).rgb, vec3( 24.0 ) ) * k; w += k; }
+  for ( int i = 1; i < 40; i ++ ) { float t = float( i ), rr = sqrt( t / 40.0 ); a += 2.39996; vec2 q = vUv + vec2( cos( a ), sin( a ) * uAspect ) * rr * 0.014; float c = coc( texture( tDepth, q ).r ); float k = smoothstep( rr - 0.15, rr + 0.05, max( c, min( c0, c + 0.35 ) ) ) + 1e-4; r += min( texture( tMap, q ).rgb, vec3( 24.0 ) ) * k; w += k; }
   o = vec4( r / w, c0 ); }`, { ...depth(), tMap: u(null), uTexel: u(new Vector2()), uFocus: u(new Vector3(10, 6, 1)), uAspect: u(1) })
     m.final = mat('final', FINAL, {
       ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tBeams: u(null), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
@@ -261,7 +261,7 @@ vec3 agx( vec3 c ) { const mat3 I = mat3( 0.842479062253094, 0.0423282422610123,
   float l = lum( c ); c = l + 1.35 * ( pow( max( c, vec3( 0.0 ) ), vec3( 1.2 ) ) - l ); c = O * c; return pow( max( c, vec3( 0.0 ) ), vec3( 2.2 ) ); }
 vec3 neutral( vec3 c ) { float x = min( c.r, min( c.g, c.b ) ), off = x < 0.08 ? x - 6.25 * x * x : 0.04; c -= off; float p = max( c.r, max( c.g, c.b ) ); if ( p < 0.76 ) return c; float d = 0.24, n = 1.0 - d * d / ( p + d - 0.76 ); c *= n / p; float g = 1.0 - 1.0 / ( 0.15 * ( p - n ) + 1.0 ); return mix( c, vec3( n ), g ); }
 vec3 punch( vec3 x ) { x *= 1.12; float l = lum( x ); return film( max( l + ( x - l ) * mix( 1.18, 1.0, smoothstep( 0.5, 3.0, l ) ), vec3( 0.0 ) ) ); }
-vec3 scene( vec2 q ) { vec3 c = texture( tMap, q ).rgb; if ( uOn.x > 0.5 ) { vec4 d = texture( tDof, q ); c = mix( c, d.rgb, smoothstep( 0.04, 0.3, d.a ) ); } return c; }
+vec3 scene( vec2 q ) { vec3 c = texture( tMap, q ).rgb; if ( uOn.x > 0.5 ) { vec2 e = 1.6 / uRes; vec4 d = 0.25 * ( texture( tDof, q + e * vec2( 0.4, 1.0 ) ) + texture( tDof, q + e * vec2( -1.0, 0.4 ) ) + texture( tDof, q + e * vec2( -0.4, -1.0 ) ) + texture( tDof, q + e * vec2( 1.0, -0.4 ) ) ); c = mix( c, d.rgb, smoothstep( 0.04, 0.3, d.a ) ); } return c; }
 void main() {
   vec2 q = uOn.z > 0.5 ? ( floor( vUv * uRes ) + 0.5 ) / uRes : vUv, c = q - 0.5; // whole pixels for the old-console look
   float asp = uRes.x / uRes.y, r2 = dot( c, c ); vec3 col;
