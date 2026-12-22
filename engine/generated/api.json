@@ -423,6 +423,11 @@
      "optional": true,
      "doc": "Metres from its feet to the top of its head. Every kind has a natural size."
     },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "The same as tall."
+    },
     "speed": {
      "type": "number",
      "optional": true,
@@ -2177,14 +2182,14 @@
    "on": "Creature",
    "name": "speed",
    "sig": "speed: number",
-   "doc": "Metres per second at a walk and at a run.",
+   "doc": "Metres per second at a walk and at a run. Change them at any time.",
    "file": "engine/char/creature.ts"
   },
   {
    "on": "Creature",
    "name": "still",
    "sig": "still(material?: MeshStandardMaterial | any): Mesh",
-   "doc": "A still copy as a plain three.js mesh, in the pose it has now: for after-images, statues and trophies.",
+   "doc": "A still copy as a plain three.js mesh, in the pose and place it has now: for after-images, statues and trophies.",
    "file": "engine/char/creature.ts"
   },
   {

@@ -9,6 +9,7 @@ import { CH, CHANNELS, EYES, FACES, sample, type Face, type Move } from './creat
 const { x: X, y: Y, z: Z, p: P, w: W, r: R, s: S, k: K, bx: BX, by: BY, bz: BZ, bp: BP, bw: BW, br: BR, cp: CP, cw: CW, cr: CR, hy: HY, hz: HZ, hp: HP, hw: HW, hr: HR, lp: LP, lr: LR, lw: LW, le: LE, rp: RP, rr: RR, rw: RW, re: RE, Ly: LY, Lz: LZ, Lp: LPT, Ry: RY, Rz: RZ, Rp: RPT, Iy: IY, Iz: IZ, Jy: JY, Jz: JZ, e: E, t: T, tw: TW, wf: WF, wo: WO, bb: BB, m: M, sm: SM, eo: EO, es: ES, et: ET, pu: PU, gx: GX, gy: GY } = CH
 /** Arms and feet follow a move instead of adding to it. */
 const TAKES = new Uint8Array(CHANNELS.length); for (const c of [LP, LR, LW, LE, RP, RR, RW, RE]) TAKES[c] = 1; for (const c of [LY, LZ, LPT, RY, RZ, RPT, IY, IZ, JY, JZ]) TAKES[c] = 2
+const MOOD = ['eo', 'es', 'et', 'pu', 'sm', 'm', 'e', 't', 'hp', 'wink', 'blush'] as const
 const TAU = Math.PI * 2, FK = 0, LEG = 1, CHAIN = 2, HELD = 3
 
 /** What the rules know about a creature on this frame. Speeds are in body lengths per second, in its own directions. */
@@ -30,7 +31,7 @@ export class Pose {
   private legGeo: { l1: number; l2: number; d1: [number, number, number]; d2: [number, number, number] }[]
   private sq = 0; private sqv = 0; private air = 0; private lift = 0; private go = 0; private runs = 0; private lean = 0; private tilt = 0; private vx = 0; private vz = 0; private belly = [0, 0, 0, 0]
   private blink = 1; private nextBlink = 1 + fxRng.next() * 3; private look = { x: 0, y: 0, tx: 0, ty: 0, next: 0.5 + fxRng.next() * 2 }; private hy = 0; private hp = 0; private f = { eo: 0, es: 0, et: 0, pu: 0, sm: 0, m: 0, e: 0, t: 0, hp: 0, wink: 0, blush: 0 }; private mouth = 0; private fidget = 4 + fxRng.next() * 6
-  private fresh = true; private wet = 0
+  private fresh = true; private wet = 0; private middle = 0
   constructor(readonly rig: Rig, readonly look0: Look) {
     const n = rig.at.length; this.q = new Float32Array(n * 4); this.p = new Float32Array(n * 3); this.lq = new Float32Array(n * 4); this.lt = new Float32Array(n * 3); this.sc = new Float32Array(n).fill(1); this.kind = new Uint8Array(n); this.rest = new Float32Array(rig.at.flat())
     rig.legs.forEach((l, i) => { this.kind[l.up] = LEG; this.kind[l.low] = this.kind[l.foot] = HELD; this.legAt.set(l.up, i) })
@@ -86,17 +87,17 @@ export class Pose {
       const a = this.wet, s = Math.sin(t * 7), q = Math.cos(t * 7); c[Y] += a * Math.sin(t * 2.1) * 0.02; c[BP] += a * (0.18 + 0.4 * this.go); c[HP] -= a * (0.2 + 0.32 * this.go); c[LP] += a * (0.9 + s * 0.8); c[RP] += a * (0.9 - s * 0.8); c[LR] += a * (0.5 + q * 0.4); c[RR] += a * (0.5 - q * 0.4); c[LE] += a * 0.5; c[RE] += a * 0.5; c[BR] += a * s * 0.05; c[LZ] += a * s * 0.07; c[RZ] -= a * s * 0.07; c[LPT] += a * 0.8; c[RPT] += a * 0.8; if (four) { c[IZ] -= a * s * 0.07; c[JZ] += a * s * 0.07 }
     }
     // ---- moves ----
-    let eyes = -1, act = 0
+    let eyes = -1, act = 0; this.middle = 0
     for (let i = this.plays.length - 1; i >= 0; i--) {
       const pl = this.plays[i], mv = pl.move; pl.w = clamp(pl.w + (pl.ending ? -dt : dt) / pl.fade); if (pl.ending && pl.w <= 0) { this.plays.splice(i, 1); continue }
-      const u = pl.loop ? (pl.t / mv.dur) % 1 : Math.min(1, pl.t / mv.dur), w = pl.w * pl.w * (3 - 2 * pl.w), rim = pl.loop || mv.hold ? w : w * smooth(0, 0.12, u) * smooth(1, 0.82, u); act = Math.max(act, w)
+      const u = pl.loop ? (pl.t / mv.dur) % 1 : Math.min(1, pl.t / mv.dur), w = pl.w * pl.w * (3 - 2 * pl.w), rim = pl.loop || mv.hold ? w : w * smooth(0, 0.12, u) * smooth(1, 0.82, u); act = Math.max(act, w); if (mv.mid) this.middle = 1
       for (let j = 0; j < CHANNELS.length; j++) if (TAKES[j] === 1) c[j] *= 1 - rim * 0.92
       for (const key of mv.keys) { const ch = key.ch, a = sample(key, u); if (TAKES[ch] === 2) { if (!pl.upper) c[ch] += a * w * (1 - A) } else if (!(pl.upper && ch < BP)) c[ch] += a * w }
       if (mv.eyes >= 0 && w > 0.5) eyes = mv.eyes
     }
     // ---- looking around, blinking, feeling ----
     const G = this.look, ex = this.face, fc = this.f, kf = k(11)
-    for (const n of ['eo', 'es', 'et', 'pu', 'sm', 'm', 'e', 't', 'hp', 'wink', 'blush'] as const) fc[n] += ((ex[n] ?? 0) - fc[n]) * kf
+    for (const n of MOOD) fc[n] += ((ex[n] ?? 0) - fc[n]) * kf
     if (ex.eyes && eyes < 0) eyes = EYES[ex.eyes]
     let tx = 0, ty = 0
     if (d.gaze) { const g = d.gaze, flat = Math.hypot(g.x, g.z); tx = clamp(Math.atan2(g.x, g.z), -1.25, 1.25); ty = clamp(Math.atan2(g.y, flat), -0.7, 0.8); if (Math.abs(Math.atan2(g.x, g.z)) > 2.3) tx *= 0.4 }
@@ -115,7 +116,7 @@ export class Pose {
     for (let i = 0; i < n; i++) { lq[i * 4] = lq[i * 4 + 1] = lq[i * 4 + 2] = 0; lq[i * 4 + 3] = 1; lt[i * 3] = lt[i * 3 + 1] = lt[i * 3 + 2] = 0 }
     // The whole body, resting on whatever part of it is lowest.
     const o = this.root, s = clamp(c[S], -0.6, 0.7), size = Math.max(0.001, 1 + c[K]); yxz(_q, 0, c[P], c[W], c[R]); o.qx = _q[0]; o.qy = _q[1]; o.qz = _q[2]; o.qw = _q[3]
-    const yx = 2 * (o.qx * o.qy + o.qw * o.qz), yy = 1 - 2 * (o.qx * o.qx + o.qz * o.qz), yz = 2 * (o.qy * o.qz - o.qw * o.qx), H = rig.top * 0.5, mid = this.plays.some((x) => x.move.mid) ? 1 : 0, wide = Math.max(rig.wide, 0.2), deep = Math.max(rig.deep, 0.2)
+    const yx = 2 * (o.qx * o.qy + o.qw * o.qz), yy = 1 - 2 * (o.qx * o.qx + o.qz * o.qz), yz = 2 * (o.qy * o.qz - o.qw * o.qx), H = rig.top * 0.5, mid = this.middle, wide = Math.max(rig.wide, 0.2), deep = Math.max(rig.deep, 0.2)
     o.sy = (1 + s) * size; o.sx = o.sz = size / Math.sqrt(1 + s); const lift = Math.sqrt((wide * yx) ** 2 + (H * yy) ** 2 + (deep * yz) ** 2) - yy * H
     const cx = 2 * (o.qx * o.qy - o.qw * o.qz) * H, cz = 2 * (o.qy * o.qz + o.qw * o.qx) * H
     o.x = c[X] - cx * mid; o.y = c[Y] + lift * o.sy; o.z = c[Z] - cz * mid

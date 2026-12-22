@@ -9,6 +9,7 @@ import { GROUPS } from '../physics/physics'
 export interface WalkSetup { r: number; h: number; speed: number; run: number; /** Metres. */ jump: number; /** Metres above the ground, for fliers. */ hover: number; ball: boolean; mass?: number; bounce?: number; /** How quickly it reaches its speed. */ grip: number }
 /** Gap the capsule keeps from the world. */
 const GAP = 0.02, _v = new Vector3(), _up = new Vector3(0, 1, 0)
+const _at = { x: 0, y: 0, z: 0 }, _by = { x: 0, y: 0, z: 0 }, _mid = { x: 0, y: 0, z: 0 }
 const shared = new WeakMap<RAPIER.World, RAPIER.KinematicCharacterController>()
 
 /** What a creature needs from whatever moves it. Swap this class for another with the same members to change how all creatures get about. */
@@ -68,8 +69,8 @@ export class Walker {
     if (still && !bx && !by && !bz && (g.clock.tick + e.id) % 12) { v.y = 0; return }
     let k = shared.get(g.physics.world); if (!k) { k = g.physics.world.createCharacterController(GAP); k.setApplyImpulsesToDynamicBodies(true); k.setMaxSlopeClimbAngle(0.9); k.setMinSlopeSlideAngle(1.0); shared.set(g.physics.world, k) }
     g.physics.flush(); k.setCharacterMass(o.mass ?? 60); k.enableAutostep(Math.min(0.35, o.h * 0.3), o.r * 0.4, false); if (was && v.y <= 0) k.enableSnapToGround(Math.min(0.35, o.h * 0.3)); else k.disableSnapToGround()
-    const c = e.body!.colliders[0]; c.setTranslation({ x: e.pos.x, y: e.pos.y + this.mid, z: e.pos.z }); k.computeColliderMovement(c, { x: v.x * dt + bx, y: v.y * dt + by, z: v.z * dt + bz }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery)
-    const m = k.computedMovement(); c.setTranslationWrtParent({ x: 0, y: this.mid, z: 0 }); e.pos.x += m.x; e.pos.y += m.y; e.pos.z += m.z; this.grounded = k.computedGrounded() && v.y <= 0.01 && !this.swimming
+    const c = e.body!.colliders[0]; _at.x = e.pos.x; _at.y = e.pos.y + this.mid; _at.z = e.pos.z; c.setTranslation(_at); _by.x = v.x * dt + bx; _by.y = v.y * dt + by; _by.z = v.z * dt + bz; k.computeColliderMovement(c, _by, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery)
+    const m = k.computedMovement(); _mid.y = this.mid; c.setTranslationWrtParent(_mid); e.pos.x += m.x; e.pos.y += m.y; e.pos.z += m.z; this.grounded = k.computedGrounded() && v.y <= 0.01 && !this.swimming
     // Walls take away the speed that runs into them.
     const mx = (m.x - bx) / dt, mz = (m.z - bz) / dt; if (Math.abs(mx) < Math.abs(v.x)) v.x += (mx - v.x) * 0.5; if (Math.abs(mz) < Math.abs(v.z)) v.z += (mz - v.z) * 0.5; if (v.y > 0 && m.y - by < v.y * dt * 0.3) v.y = 0
     if (this.grounded) { if (!was) this.land(v.y); v.y = 0; if ((g.clock.tick + e.id) % 4 === 0 || !was) this.feel(0.4) } else { this.ground = undefined; this.normal.lerp(_up, 0.2) }

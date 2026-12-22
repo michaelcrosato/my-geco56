@@ -15,6 +15,7 @@ import { Herd, SLOT, WIDTH, type Grown } from './creature-draw'
 import { blush, KINDS, resolve, shift, unknown, type CreatureKind, type CreatureLookOptions, type Resolved } from './creature-kinds'
 import { ALIAS, FACES, findMove, MOVES, type Face, type Move, type MoveDef } from './creature-moves'
 import { cadence, Pose, type Drive, type Playing } from './creature-pose'
+import { GROUPS } from '../physics/physics'
 import { Walker } from './creature-walk'
 export { KINDS, type CreatureKind, type CreatureLookOptions, type CreatureColorsOptions, type CreatureSizesOptions } from './creature-kinds'
 export type { MoveDef } from './creature-moves'
@@ -22,6 +23,8 @@ export type { MoveDef } from './creature-moves'
 export interface CreatureOptions extends EntityOptions, CreatureLookOptions {
   /** Metres from its feet to the top of its head. Every kind has a natural size. */
   tall?: number
+  /** The same as tall. */
+  size?: number
   /** Metres per second at a walk and at a run. */
   speed?: number
   run?: number
@@ -92,8 +95,8 @@ export class Creature extends Entity {
   /** Metres from its feet to the top of its head. */ height = 1
   /** Metres from its middle to its side. */ r = 0.3
   /** Height of its eyes, for cameras and sight. */ eye = 0.8
-  /** Metres per second at a walk and at a run. */ speed: number; run: number
-  /** Moves it about. */ readonly walker?: Walker
+  /** Metres per second at a walk and at a run. Change them at any time. */ speed: number; run: number
+  /** Moves it about. */ walker?: Walker
   /** The person who plays it. */ player?: Player
   /** @internal */ _pose!: Pose; _row = -1; _phase = 0; _pp = 0
   private plant!: Plant; private grown!: Grown; private unit = 1; private look: CreatureLookOptions; private own?: Record<string, MoveDef>; private acts: Act[] = []; private odd = false
@@ -102,7 +105,7 @@ export class Creature extends Entity {
 
   constructor(g: Game, spec: CreatureKind | CreatureLookOptions, o: CreatureOptions) {
     // Settle what it is before it enters the world, so a mistake leaves nothing half made behind.
-    const { pos, rot, scale, tag, name, hp, team, data, update, touch, hurt, death, life, tall, speed, run, jump, control, camera, physics, mass, bounce, hover, attack, moves, ...rest } = o, own = typeof spec === 'string' ? { kind: spec } : spec
+    const { pos, rot, scale, tag, name, hp, team, data, update, touch, hurt, death, life, size, tall = size, speed, run, jump, control, camera, physics, mass, bounce, hover, attack, moves, ...rest } = o, own = typeof spec === 'string' ? { kind: spec } : spec
     const look: CreatureLookOptions = { ...own, ...rest, colors: { ...own.colors, ...rest.colors }, sizes: { ...own.sizes, ...rest.sizes }, extra: [...own.extra ?? [], ...rest.extra ?? []] }, made = resolve(look)
     if (attack && !findMove(ALIAS[attack] ?? attack, false, moves)) fail(`g.creature(): attack cannot be '${attack}'.`, suggest(attack, Object.keys(MOVES))); if (tall !== undefined && !(tall > 0.02 && tall < 200)) fail(`g.creature(): tall is ${tall}.`, 'It is metres from the ground to the top of the head: 1.2 is a child, 3 is a giant.')
     super(g, { pos, rot, scale, tag, name, hp, team, data, update, touch, hurt, death, life })
@@ -150,11 +153,11 @@ export class Creature extends Entity {
   resize(tall: number, seconds = 0.35) {
     if (!(tall > 0.02 && tall < 200)) fail(`${this.label}.resize(${tall}) is not possible.`, 'Pass its new height in metres: creature.resize(3).')
     const w = this.walker, k = tall / this.height; this.grow = { from: this.unit, to: this.unit * k, t: 0, s: Math.max(0.02, seconds) }; this.tall = tall / this.scale.y; this.height = tall; this.r *= k; this.eye *= k; this._pose.bump(k > 1 ? 5 : -5)
-    if (w) { const n = new Walker(this, { ...w.o, r: w.o.r * k, h: w.o.h * k, jump: w.o.jump * Math.sqrt(k), hover: w.o.hover * k, mass: w.o.mass! * k ** 2 }); n.want.copy(w.want); n.fast = w.fast; n.grounded = w.grounded; (this as { walker?: Walker }).walker = n } return this
+    if (w) { const n = new Walker(this, { ...w.o, r: w.o.r * k, h: w.o.h * k, jump: w.o.jump * Math.sqrt(k), hover: w.o.hover * k, mass: w.o.mass! * k ** 2 }); n.want.copy(w.want); n.fast = w.fast; n.grounded = w.grounded; this.walker = n } return this
   }
   private grow?: { from: number; to: number; t: number; s: number }
   /** Lets a person play it. */
-  obey(p: Player, camera?: CameraMode | CameraOptions | false) { this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, { distance: 2.6 + this.height * 2.3, height: this.height * 0.8, ...o }) } return this }
+  obey(p: Player, camera?: CameraMode | CameraOptions | false) { this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o: CameraOptions = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, (o.mode ?? 'third') === 'third' ? { distance: 2.6 + this.height * 2.3, ...o } : o) } return this }
 
   // ---- doing things ----
   /** Every move it can play. */
@@ -172,7 +175,7 @@ export class Creature extends Entity {
     if (!mv) fail(`${this.label}.play('${name}'): there is no such move.`, `${suggest(name, this.moves)} Or add your own: g.creature(…, { moves: { ${name}: { dur: 0.6, c: { y: '0 0 .5 .3 1 0' } } } }).`)
     if (mv.both && mv.twin && (this.odd = !this.odd)) mv = mv.twin
     const upper = !!o.upper, fade = o.fade ?? (mv.loop ? 0.18 : 0.07); for (const a of [...this.acts]) if (a.play.upper === upper || !upper) this.end(a, false)
-    const p: Playing = { move: mv, t: 0, speed: o.speed ?? 1, w: fade <= 0 ? 1 : 0, ending: false, upper, fade: Math.max(0.001, fade), loop: o.loop ?? mv.loop }; this._pose.plays.push(p)
+    const p: Playing = { move: mv, t: 0, speed: o.speed ?? 1, w: fade <= 0 ? 1 : 0, ending: false, upper, fade: Math.max(0.001, fade), loop: o.loop ?? mv.loop }, list = this._pose.plays; list.push(p); if (list.length > 8) list.shift() // one that is never drawn never fades
     return new Promise((r) => { this.acts.push({ play: p, t: 0, marks: [...o.at ?? []].sort((a, b) => a[0] - b[0]), next: 0, done: r, over: false }) })
   }
   /** Ends what it is doing: everything, or one move by name. */
@@ -194,7 +197,7 @@ export class Creature extends Entity {
       this.emit('strike', hits)
     }]] }); this.quarry = undefined; return hits
   }
-  private quarry?: Entity; private glance = 0; private curious = false
+  private quarry?: Entity; private glance = 0; private curious = false; private eyes = { x: 0, y: 0, z: 1 }
   /** Winds up: 0 is relaxed, 1 is ready to burst. It crouches and trembles. Let go with 0, then dash or strike. */
   charge(amount: number) { const a = clamp(amount); if (a > 0 && this.charging <= 0) this.play('charge'); else if (a <= 0 && this.charging > 0) this.stop('charge'); this.charging = a; return this }
 
@@ -226,30 +229,34 @@ export class Creature extends Entity {
   wear(hat: NonNullable<CreatureLookOptions['hat']>, on = true) { return this.restyle({ hat: on ? hat : 'none' }) }
   /** Puts a library model, an entity or a three.js object in its hand (or on another place). Pass nothing to let go. */
   hold(slot: 'right' | 'left' | 'back' | 'hat' | (string & {}), what?: string | Object3D | Entity | null, o: { scale?: number; rot?: [number, number, number]; pos?: [number, number, number] } = {}) {
-    const s = this.socket(slot); s.clear(); if (!what) return this; const ob = typeof what === 'string' ? this.g.assets.model(what, `${this.label}.hold`).root.clone(true) : what instanceof Entity ? what.object : what; ob.position.fromArray(o.pos ?? [0, 0, 0]); ob.rotation.fromArray(o.rot ?? [0, 0, 0] as any); ob.scale.setScalar(o.scale ?? 1); s.add(ob); return this
+    const s = this.socket(slot), old = s.userData.held as Entity | undefined; s.clear(); s.userData.held = undefined
+    if (old?.alive) { old.parent = undefined; const i = this.children.indexOf(old); if (i >= 0) this.children.splice(i, 1); this.g.scene.add(old._ob); s.getWorldPosition(old.pos); old._snap() }
+    if (!what) return this; const ob = typeof what === 'string' ? this.g.assets.model(what, `${this.label}.hold`).root.clone(true) : what instanceof Entity ? what.object : what
+    if (what instanceof Entity) { what.parent = this; this.children.push(what); s.userData.held = what; what.body?.remove(); what.body = undefined }
+    ob.position.fromArray(o.pos ?? [0, 0, 0]); ob.rotation.set(...o.rot ?? [0, 0, 0]); ob.scale.multiplyScalar(o.scale ?? 1); s.add(ob); return this
   }
 
   // ---- in the engine ----
   private flinch(i: Hurt) { this.flash = 0.13; this._pose.bump(-4.5); this._pose.flick(1.5); const a = this.acting; if (this.alive && this.hp > 0 && (!a || a === 'hit')) this.play(i.amount > this.maxHp * 0.34 ? 'hit_big' : 'hit') }
   _afterDeath() {
-    this.addTag('corpse'); this.stop(); this.express('dead'); this.play('die', { fade: 0.05 }); this.walker?.move(0, 0, false); for (const c of this.body?.colliders ?? []) c.setSensor(true)
+    this.addTag('corpse'); this.stop(); this.express('dead'); this.play('die', { fade: 0.05 }); this.walker?.move(0, 0, false); for (const c of this.body?.colliders ?? []) c.setCollisionGroups(GROUPS.ghost)
     this.g.after(1.7, () => { this.play('vanish'); this.g.after(0.36, () => this.remove()) })
   }
   /** @internal one step of the rules */
   _move(dt: number) {
     const w = this.walker, plan = this.made.look.plan; this.tired = Math.max(0, this.tired - dt); if (this.flash > 0) this.flash -= dt; if (this.tumble > 0 && (this.tumble -= dt, w?.grounded && this.tumble < 0.5)) { this.tumble = 0; this.play('hit') }
-    if (this.player && this.alive) this.play_(this.player)
+    if (this.player && this.alive) this.steer(this.player)
     const G = this.grow; if (G) { G.t += dt; const u = Math.min(1, G.t / G.s); this.unit = G.from + (G.to - G.from) * EASES.back(u); if (u >= 1) { this.unit = G.to; this.grow = undefined } }
     // Hoppers cover ground only while they are in the air.
-    const v0 = Math.hypot(this.vel.x, this.vel.z), hop = plan === 'hop', share = hop ? (this._phase < 0.3 ? 0.35 : 1.28) : 1; if (w) { const was = w.grounded; w.pace = this.charging > 0 ? 0.35 : 1; w.step(dt, share); if (!was && w.grounded) this._pose.bump(-Math.min(9, w.impact * 0.75)) } else this.pos.addScaledVector(this.vel, dt)
+    const v0 = Math.hypot(this.vel.x, this.vel.z), hop = plan === 'hop', share = hop ? (this._phase < 0.3 ? 0.35 : 1.28) : 1; if (w) { const was = w.grounded; w.o.speed = this.speed; w.o.run = this.run; w.pace = this.charging > 0 ? 0.35 : 1; w.step(dt, share); if (!was && w.grounded) this._pose.bump(-Math.min(9, w.impact * 0.75)) } else this.pos.addScaledVector(this.vel, dt)
     const v = v0 / this.unit / this.scale.x, m = this.mime?.ahead ? Math.abs(this.mime.ahead) : 0, speed = m || (hop ? Math.max(v, (w?.want.length() ?? 0) * (w?.fast ? this.run : this.speed) / this.unit) : v), old = this._phase; this._pp = old
     if (speed > 0.12 && (this.grounded || w && (w.o.hover > 0 || w.swimming)) || hop && old > 0.02) { this._phase += cadence(speed, plan) * dt * Math.sign(this.mime?.ahead ?? 1); const p = this._phase; if (p >= 1 || p < 0) { this._phase = hop && speed <= 0.12 ? 0 : p - Math.floor(p); this._pp = this._phase - (p - old); if (this.grounded) this.emit('step', { run: speed > 2.6, foot: 0 }) } else if (old < 0.5 && p >= 0.5 && !hop && this.grounded) this.emit('step', { run: speed > 2.6, foot: 1 }) } else if (!hop && speed <= 0.12) this._pp = this._phase
     // Turn towards where it goes, or what it faces.
     if (this.alive && this.tumble <= 0) { const at = this.quarry ?? this.facing, want = at ? (toVec(at, _a), yawOf(_a.x - this.pos.x, _a.z - this.pos.z)) : (this.walker ? this.walker.want.lengthSq() > 1e-4 : this.vel.x * this.vel.x + this.vel.z * this.vel.z > 0.01) ? this.aim : null; if (want !== null) this.yaw = dampAngle(this.yaw, want, plan === 'crawl' ? 9 : 13, dt) }
-    for (const a of [...this.acts]) { a.play.t = a.t += dt * a.play.speed; while (a.next < a.marks.length && a.marks[a.next][0] * a.play.speed <= a.t + 1e-6 && !a.over) { const f = a.marks[a.next++][1]; f() } if (!a.play.loop && a.t >= a.play.move.dur) this.end(a, true) }
+    for (let i = this.acts.length - 1; i >= 0; i--) { const a = this.acts[i]; if (!a) continue; a.play.t = a.t += dt * a.play.speed; while (a.next < a.marks.length && a.marks[a.next][0] * a.play.speed <= a.t + 1e-6 && !a.over) { const f = a.marks[a.next++][1]; f() } if (!a.play.loop && a.t >= a.play.move.dur) this.end(a, true) }
     if (this._pose.talking > 0) this._pose.talking -= dt
   }
-  private play_(p: Player) {
+  private steer(p: Player) {
     const i = p.input, has = (n: string) => this.g.inputs.index.has(n); this.move(i.dir, has('sprint') ? i.down('sprint') : true)
     if (has('jump')) { if (i.pressed('jump')) this.jump(); if (i.released('jump')) this.walker?.ease() }
     if (has('dash') && i.pressed('dash')) this.dash(i.dir); if (has('attack') && i.pressed('attack') && (!this.acting || this.acting === 'hit')) this.strike(); if (has('heavy') && i.pressed('heavy') && !this.acting) this.strike({ move: 'heavy', power: 22, push: 9 })
@@ -257,22 +264,22 @@ export class Creature extends Entity {
   /** @internal drawn once per frame */
   _show(dt: number, alpha: number, turn: number) {
     const herd = this.g.herd, ob = this._ob, P = this._pose, R = this.plant.rig; if (this.parent) ob.updateWorldMatrix(true, false); else ob.updateMatrix(); let seen = ob.visible; for (let x = ob.parent; seen && x && this.parent; x = x.parent) seen = x.visible
-    _m.copy(this.parent ? ob.matrixWorld : ob.matrix); const views = this.g.render.rigs; let near = 1e9, inView = false, px = 0
-    if (seen) { _sphere.center.setFromMatrixPosition(_m); _sphere.center.y += this.height * 0.5; _sphere.radius = this.height * 1.15; for (let i = 0; i < views.length; i++) { const cam = views[i].three, d = Math.max(0.1, cam.position.distanceTo(_sphere.center)); if (d < near) near = d; px = Math.max(px, this.height / d / Math.tan(cam.fov * 0.00873) * 0.5 * this.g.render.height / (views.length > 2 ? 2 : 1)); if (d < this.height * 2 || frusta[i]?.intersectsSphere(_sphere)) inView = true } if (px < 2.5) seen = false }
+    _m.copy(this.parent ? ob.matrixWorld : ob.matrix); const views = this.g.render.rigs; let inView = false, px = 0
+    if (seen) { _sphere.center.setFromMatrixPosition(_m); _sphere.center.y += this.height * 0.5; _sphere.radius = Math.max(this.height * 1.15, this.r * 2.6); for (let i = 0; i < views.length; i++) { const cam = views[i].three, d = Math.max(0.1, cam.position.distanceTo(_sphere.center)); px = Math.max(px, this.height / d / Math.tan(cam.fov * 0.00873) * 0.5 * this.g.render.height / (views.length > 2 ? 2 : 1)); if (d < this.height * 2 || frusta[i]?.intersectsSphere(_sphere)) inView = true } if (px < 2.5) seen = false }
     herd.place(this._row, _m, seen); if (!seen) return
     // Those out of sight or far away move less often.
     this.wait += dt; const pace = !inView ? 5 : px < 26 ? 3 : px < 60 ? 2 : 1; if (P.out && (turn + this._row) % pace) { this.put(herd, P, false); return } dt = Math.min(0.12, this.wait); this.wait = 0
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), u = this.unit * this.scale.x, d = this.drive, mi = this.mime, vx = this.vel.x / u, vz = this.vel.z / u, w = this.walker; 
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), u = this.unit * this.scale.x, d = this.drive, mi = this.mime, vx = this.vel.x / u, vz = this.vel.z / u, w = this.walker
     d.side = mi?.side ?? vx * c - vz * s; d.ahead = mi?.ahead ?? vx * s + vz * c; d.turn = dt > 0 ? clamp(angleTo(this.lastYaw, this.yaw) / dt, -8, 8) : 0; this.lastYaw = this.yaw; d.up = mi?.up ?? this.vel.y; d.grounded = mi?.grounded ?? (this.grounded || !w); d.run = mi?.run ?? clamp((Math.hypot(d.side, d.ahead) - 2.1) / 1.9); d.phase = this._pp + (this._phase - this._pp) * alpha; if (d.phase < 0) d.phase += 1
     const n = w?.normal; if (n && d.grounded && n.y > 0.4) { const nx = n.x * c - n.z * s, nz = n.x * s + n.z * c; d.sx = -nx / n.y; d.sz = -nz / n.y } else d.sx = d.sz = 0
     d.yaw = this.yaw; d.px = ob.position.x; d.py = ob.position.y; d.pz = ob.position.z; d.unit = u; d.jumped = this._jump; d.wet = w?.swimming ?? false
     // With nothing else to look at, it takes an interest in whoever comes near.
     if ((this.glance -= dt) < 0) { this.curious = !this.curious && fxRng.next() < 0.7; this.glance = 1.2 + fxRng.next() * 2.4 } const who = this.curious && !this.player ? this.g.player?.entity : undefined, look = this.gazeAt ?? (who && who !== this && who.alive && this.alive && who.pos.distanceTo(this.pos) < 3.5 + this.height * 2 ? who : null)
-    if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; d.gaze = { x: _a.x * c - _a.z * s, y: _a.y, z: _a.x * s + _a.z * c } } else d.gaze = null
+    if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; const e = this.eyes; e.x = _a.x * c - _a.z * s; e.y = _a.y; e.z = _a.x * s + _a.z * c; d.gaze = e } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
     const fl = this.flash > 0 ? 0.75 : 0; if (fl) herd.put(this._row, SLOT.tint, 1.4, 1.4, 1.4, fl); else herd.put(this._row, SLOT.tint, this.paint.r, this.paint.g, this.paint.b, this.paintBy); if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.data[(this._row * WIDTH + SLOT.cheekColor) * 4 + 3] = Math.min(0.9, this.rosy + P.paint.blush)
-    const k = this.g.render.quality.view, lv = px > 120 / k ? 0 : px > 42 / k ? 1 : 2; if (lv !== this.level && Math.abs(px - (lv < this.level ? 126 : 114) / k) > 0) { this.level = lv } herd.level(this._row, this.grown, this.level); this.put(herd, P, true); this.furry = inView && this.made.look.material === 'fuzzy' ? px : 0
+    const k = this.g.render.quality.view, l = this.level; this.level = px * k > (l ? 126 : 112) ? 0 : px * k > (l > 1 ? 46 : 39) ? 1 : 2; herd.level(this._row, this.grown, this.level); this.put(herd, P, true); this.furry = inView && this.made.look.material === 'fuzzy' ? px : 0
   }
   private put(herd: Herd, P: Pose, all: boolean) {
     const o = P.root, u = this.unit; if (all) P.send(herd.data, this._row); _r.compose(_p.set(o.x * u, o.y * u, o.z * u), _q.set(o.qx, o.qy, o.qz, o.qw), _s.set(o.sx * u, o.sy * u, o.sz * u)); herd.place(this._row, _m.multiply(_r), true)
@@ -282,12 +289,12 @@ export class Creature extends Entity {
     }
   }
   /** @internal */ _dispose() { if (this._row >= 0) { this.g.herd.leave(this._row, this.grown); this._row = -1 } for (const a of this.acts) a.over = true; this.acts = [] }
-  /** A still copy as a plain three.js mesh, in the pose it has now: for after-images, statues and trophies. */
+  /** A still copy as a plain three.js mesh, in the pose and place it has now: for after-images, statues and trophies. */
   still(material?: MeshStandardMaterial | any): Mesh {
     if (!this._pose.out) this._pose.update(0.02, this.drive)
     const src = this.g.herd.shape(this.grown, 1), out = this._pose.out, pos = src.pos, n = pos.length / 3, P = new Float32Array(n * 3), C = new Float32Array(n * 3), o = this._pose.root; _r.compose(_p.set(o.x, o.y, o.z), _q.set(o.qx, o.qy, o.qz, o.qw), _s.set(o.sx, o.sy, o.sz)); const col = this.made.colors, list = [col.main, col.second, col.belly, col.accent, col.dark, col.horn, col.iris, col.white, col.pupil, col.hat, col.hat2, col.glow]
     for (let i = 0; i < n; i++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 4; k++) { const w = src.wei[i * 4 + k] / 255; if (!w) continue; const b = src.bone[i * 4 + k] * 12, a = pos[i * 3], c = pos[i * 3 + 1], d = pos[i * 3 + 2]; x += w * (out[b] * a + out[b + 1] * c + out[b + 2] * d + out[b + 3]); y += w * (out[b + 4] * a + out[b + 5] * c + out[b + 6] * d + out[b + 7]); z += w * (out[b + 8] * a + out[b + 9] * c + out[b + 10] * d + out[b + 11]) } _a.set(x, y, z).applyMatrix4(_r).multiplyScalar(this.unit).toArray(P, i * 3); const kind = src.part[i * 4], L = src.paint, cc = kind === 2 ? list[src.part[i * 4 + 1]] : kind === 1 ? col.pupil : L[i * 4 + 2] > 0 ? col.accent : L[i * 4 + 1] > 0 ? col.second : L[i * 4] > 0 ? col.belly : col.main; C[i * 3] = cc.r; C[i * 3 + 1] = cc.g; C[i * 3 + 2] = cc.b }
-    const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(P, 3)); g.setAttribute('color', new Float32BufferAttribute(C, 3)); g.setIndex([...src.idx]); g.computeVertexNormals(); const m = new Mesh(g, material ?? new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); m.castShadow = true; return m
+    const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(P, 3)); g.setAttribute('color', new Float32BufferAttribute(C, 3)); g.setIndex([...src.idx]); g.computeVertexNormals(); const m = new Mesh(g, material ?? new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); m.castShadow = true; m.position.copy(this._ob.position); m.quaternion.copy(this._ob.quaternion); m.scale.copy(this._ob.scale); return m
   }
 }
 const _c = new Color(), frusta: Frustum[] = []
@@ -361,14 +368,14 @@ export const creaturePlugin: Plugin = {
   sceneStart(g) { g.scene.add(g.herd.mesh, g.herd.fur) },
   /** Creatures give way to each other. */
   postTick(g) {
-    const l: Creature[] = []; for (const e of g.entities) if (e instanceof Creature && e.alive && e.walker && !e.walker.o.ball) l.push(e)
+    const l = crowd; l.length = 0; for (const e of g.entities) if (e instanceof Creature && e.alive && e.walker && !e.walker.o.ball) l.push(e)
     for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i], b = l[j], dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, r = a.r + b.r; if (dx > r || dx < -r || dz > r || dz < -r) continue; const d2 = dx * dx + dz * dz; if (d2 >= r * r || Math.abs(a.pos.y - b.pos.y) > (a.height + b.height) / 2) continue; const d = Math.sqrt(d2) || 0.01, ma = a.walker!.o.mass!, mb = b.walker!.o.mass!, k = (r - d) * 0.35 / d, s = ma / (ma + mb); a.pos.x -= dx * k * (1 - s); a.pos.z -= dz * k * (1 - s); b.pos.x += dx * k * s; b.pos.z += dz * k * s }
   },
   frame(g, dt, alpha) {
     const rigs = g.render.rigs; frusta.length = rigs.length; rigs.forEach((r, i) => { r.three.updateMatrixWorld(); (frusta[i] ??= new Frustum()).setFromProjectionMatrix(_m.multiplyMatrices(r.three.projectionMatrix, r.three.matrixWorldInverse)) })
-    const turn = ++count; let any = false; for (const e of g.entities) if (e instanceof Creature) { e.furry = 0; e._show(g.paused ? 0 : dt, alpha, turn); any = true; if (e.furry > 105) coats.push(e) } g.herd.mesh.visible = any; if (any) g.herd.upload()
+    const turn = ++count; let any = false; for (const e of g.entities) if (e instanceof Creature) { e.furry = 0; e._show(g.paused ? 0 : dt * g.speed, alpha, turn); any = true; if (e.furry > 105) coats.push(e) } g.herd.mesh.visible = any; if (any) g.herd.upload()
     // Real fur for the nearest few, where the device can afford it.
     const f = g.herd.fur, post = g.render.pipeline.post; f.begin(); if (g.render.quality.msaa >= 4 && !post.ink && !post.pixel) { coats.sort((a, b) => b.furry - a.furry); const from = Math.max(105, coats[f.most]?.furry ?? 0); for (const e of coats) if (e.furry > from) e._fur(g.herd, smooth(from, from * 1.4, e.furry)) } f.end(); coats.length = 0
   },
 }
-let count = 0; const coats: Creature[] = []
+let count = 0; const coats: Creature[] = [], crowd: Creature[] = []
