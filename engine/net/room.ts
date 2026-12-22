@@ -11,6 +11,7 @@ export interface Member {
   ready: boolean
   /** A phone used as a controller for the host's screen. */ pad?: boolean
   /** Lost for now; may come back. */ away?: boolean
+  /** What each person at this device brings along: it becomes their player.data. */ data?: Record<string, any>[]
 }
 export interface RoomSetup { where: Place[]; ice: RTCIceServer[]; sim?: Sim; max: number; /** Everyone must run the same file. */ version: string }
 /** What the room tells the rest of the net module. */
@@ -28,6 +29,9 @@ export interface RoomEvents {
 const CALM = 6000, HOST_CALM = 2500, BUSY = 30000
 const clean = (s: any, n = 16) => String(s ?? '').replace(/[<>&"'`\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g, '').trim().slice(0, n)
 
+/** Values of a guest, if they are few enough. */
+const brought = (d: any): Record<string, any>[] | undefined => Array.isArray(d) && d.length <= 4 && JSON.stringify(d).length < 8000 ? d.map((x) => x && typeof x === 'object' ? x : {}) : undefined
+
 export class Room {
   readonly me: Member
   code = ''; host = ''
@@ -41,7 +45,7 @@ export class Room {
   private agreed = new Set<string>(); private denied = 0; private skipped = new Set<string>()
   private wires: Wires
 
-  constructor(readonly game: string, me: { id: string; name: string; seats: number; pad?: boolean }, readonly o: RoomSetup, readonly on: RoomEvents) {
+  constructor(readonly game: string, me: { id: string; name: string; seats: number; pad?: boolean; data?: Record<string, any>[] }, readonly o: RoomSetup, readonly on: RoomEvents) {
     this.me = { ready: false, ...me, name: clean(me.name), pub: hex(this.keys.pub) }
     this.wires = { sim: o.sim, ice: o.ice, post: (l, box, b) => this.meeting?.send(l.peer, mark(2, box), b), signal: (l, box) => this.signal(l, box) }
     this.timer = setInterval(() => this.tick(), 100)
@@ -109,9 +113,10 @@ export class Room {
   /** Host only: tells everybody the state of the room. */
   share() { if (!this.leads) return; const d = json({ t: 'room', term: this.term, host: this.host, members: this.members, facts: this.facts }); for (const l of this.lines.values()) l.sure(d); this.on.change() }
   /** Changes our own name, number of people or readiness. */
-  update(o: Partial<Pick<Member, 'name' | 'seats' | 'ready'>>) {
+  update(o: Partial<Pick<Member, 'name' | 'seats' | 'ready' | 'data'>>) {
     if (o.name !== undefined) o.name = clean(o.name)
-    Object.assign(this.me, o); if (this.leads) this.share(); else { this.lines.get(this.host)?.sure(json({ t: 'me', ...o })); this.on.change() }
+    Object.assign(this.me, o); const mine = this.member(this.me.id); if (mine && mine !== this.me) Object.assign(mine, o)
+    if (this.leads) this.share(); else { this.lines.get(this.host)?.sure(json({ t: 'me', ...o })); this.on.change() }
   }
   /** Tells everyone that we will not answer for a while. */
   busy() { const d = json({ t: 'busy' }); for (const l of this.lines.values()) l.sure(d) }
@@ -125,13 +130,13 @@ export class Room {
     else if (m.t === 'no') this.close(m.why)
     else if (m.t === 'bye') { if (l.peer === this.host && !this.leads) this.handover(m.next); else if (this.leads && who) { this.members = this.members.filter((x) => x !== who); this.on.left(who); this.share() } l.close(); this.lines.delete(l.peer) }
     else if (this.leads && m.t === 'hello') {
-      const known = this.member(l.peer), seats = Math.max(1, Math.min(4, m.me.seats | 0)), n: Member = { id: l.peer, pub: l.pub, name: clean(m.me.name) || 'Guest', seats, ready: !!m.me.ready, pad: !!m.me.pad || undefined }
+      const known = this.member(l.peer), seats = Math.max(1, Math.min(4, m.me.seats | 0)), n: Member = { id: l.peer, pub: l.pub, name: clean(m.me.name) || 'Guest', seats, ready: !!m.me.ready, pad: !!m.me.pad || undefined, data: brought(m.me.data) }
       const taken = this.here.filter((x) => x.id !== l.peer).reduce((k, x) => k + (x.pad && !this.facts.pads ? 0 : x.seats), 0)
       const why = m.version !== this.o.version ? `This is another version of the game than the one in room ${this.code}. Everyone must open the same file or the same link.` : taken + seats > this.o.max ? `Room ${this.code} is full: ${this.o.max} can play.` : this.on.closed(n)
       if (why) { l.sure(json({ t: 'no', why })); return }
       if (known) Object.assign(known, n, { away: undefined }); else this.members.push(n)
       this.share(); this.on.joined(this.member(l.peer)!, m)
-    } else if (this.leads && who && m.t === 'me') { if (m.name !== undefined) who.name = clean(m.name) || who.name; if (m.seats) who.seats = Math.max(1, Math.min(4, m.seats | 0)); if (m.ready !== undefined) who.ready = !!m.ready; this.share() }
+    } else if (this.leads && who && m.t === 'me') { if (m.name !== undefined) who.name = clean(m.name) || who.name; if (m.seats) who.seats = Math.max(1, Math.min(4, m.seats | 0)); if (m.ready !== undefined) who.ready = !!m.ready; if (m.data) who.data = brought(m.data); this.share() }
   }
   private follow(m: any) {
     if (this.status === 'connecting' && !m.members.some((x: Member) => x.id === this.me.id)) return // sent before our hello got there

@@ -28,19 +28,22 @@ export class Pace {
   }
 }
 
-// Layout of an input frame (engine/input/input.ts): 0-3 buttons, 4-7 analog, 8-9 move, 10-13 yaw and pitch, 14 pointer flags
-// (1 active, 2 down, 4 pressed, 8 released, 16 tap), 15 zoom, 16-19 pointer, 20-21 drag, 22-23 what it points at, 24-35 where.
+// What the bytes of an input frame mean (engine/input/input.ts). Buttons 0-3, triggers 4-7, stick 8-9, yaw and pitch 10-13,
+// flags 14 (1 pointer shown, 2 down, 4 pressed, 8 released, 16 tap, the rest names the device), pointer 16-19 and 22-35, right button 37.
+const ONCE = 4 | 8 | 16, SAME = [0, 1, 2, 3, 37].filter((i) => i < FRAME_BYTES)
+/** Amounts that belong to one step and add up: zoom, drags, two fingers turning, looking about. */
+const SUMS = [15, 20, 21, 36, 38, 39].filter((i) => i < FRAME_BYTES)
 /** A player who does nothing and looks along +Z. */
 export const blank = () => { const f = new Uint8Array(FRAME_BYTES); f[11] = 128; return f }
 /** The same input held for another step: without what happens only once. */
-function held(f: Uint8Array) { const c = f.slice(); for (let i = 0; i < c.length; i += FRAME_BYTES) { c[i + 14] &= 3; c[i + 15] = c[i + 20] = c[i + 21] = 0 } return c }
+function held(f: Uint8Array) { const c = f.slice(); for (let i = 0; i < c.length; i += FRAME_BYTES) { c[i + 14] &= ~ONCE; for (const k of SUMS) c[i + k] = 0 } return c }
 /** Hands off everything, still looking the same way: while the player's own menu is open. */
-export function rest(f: Uint8Array) { f.fill(0, 0, 10); f[14] &= 1; f[15] = f[20] = f[21] = 0; return f }
-const small = (v: number) => v << 24 >> 24
-/** Can b stand for both a and b? Only if no press gets lost; drags add up. */
+export function rest(f: Uint8Array) { f.fill(0, 0, 10); f[14] &= ~(ONCE | 2); for (const k of SUMS) f[k] = 0; return f }
+const signed = (v: number) => v << 24 >> 24
+/** Lets b stand for both a and b. Not if a press or a tap would get lost. */
 function absorb(a: Uint8Array, b: Uint8Array): boolean {
-  for (let i = 0; i < a.length; i += FRAME_BYTES) { for (let k = 0; k < 4; k++) if (a[i + k] !== b[i + k]) return false; if (a[i + 14] & 28) return false }
-  for (let i = 0; i < a.length; i += FRAME_BYTES) for (const k of [15, 20, 21]) b[i + k] = Math.max(-127, Math.min(127, small(a[i + k]) + small(b[i + k])))
+  for (let i = 0; i < a.length; i += FRAME_BYTES) if (a[i + 14] & ONCE || SAME.some((k) => a[i + k] !== b[i + k])) return false
+  for (let i = 0; i < a.length; i += FRAME_BYTES) for (const k of SUMS) b[i + k] = Math.max(-127, Math.min(127, signed(a[i + k]) + signed(b[i + k])))
   return true
 }
 /** The host's queue of one guest's input. */

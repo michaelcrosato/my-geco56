@@ -24,6 +24,7 @@ type Order = { o: 'join'; i: number; seat: Seat } | { o: 'wait'; seat: Seat } | 
 export interface Rules {
   max: number; bots: boolean
   /** What becomes of a leaver's character. */ leave: 'bot' | 'remove'
+  /** Completes what the players and computer players chose, so that nobody goes without. The same everywhere. */ outfit(seats: Seat[], seed: number): void
   /** Values that other parts keep for themselves and that must be the same everywhere. */ shared: Map<string, { get(): any; set(v: any): void }>
   /** Tools: carry on when machines differ. */ keep?: boolean
 }
@@ -46,11 +47,12 @@ export function plain(v: any, where: string, depth = 0): any {
   if (depth < 12 && (proto === Object.prototype || proto === null)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x, `${where}.${k}`, depth + 1)]).filter((e) => e[1] !== undefined))
   warn(`${where} cannot be sent to the other players: it is ${typeof v === 'function' ? 'a function' : proto ? `a ${v.constructor.name}` : `a ${typeof v}`}.`, 'Online, the parameters of a scene, g.session, g.save and player.data travel to everyone. Keep only numbers, text, true or false, lists and plain objects in them: a position as [x, y, z], an entity by its name.')
 }
-/** Saved values without settings, whose names begin with $. */
-const saved = (o: Record<string, any>) => plain(Object.fromEntries(Object.keys(o).filter((k) => k[0] !== '$').map((k) => [k, o[k]])), 'g.save')
+/** Names that begin with $ are settings of the device, except the options of the game itself, such as the difficulty. */
+const mine = (k: string | symbol) => typeof k === 'string' && k[0] === '$' && k !== '$options'
+const saved = (o: Record<string, any>) => plain(Object.fromEntries(Object.keys(o).filter((k) => !mine(k)).map((k) => [k, o[k]])), 'g.save')
 /** g.save for a guest: the host's values, kept in memory only, and the guest's own settings. */
 function guestSave(own: Record<string, any>, shared: Record<string, any>) {
-  const at = (k: string | symbol) => typeof k === 'string' && k[0] === '$' ? own : shared
+  const at = (k: string | symbol) => mine(k) ? own : shared
   return new Proxy(shared, { get: (_, k) => at(k)[k as string], set: (_, k, v) => { at(k)[k as string] = v; return true }, deleteProperty: (_, k) => delete at(k)[k as string], has: (_, k) => k in at(k) })
 }
 /** A number that sums up the state of the game. The same on every machine, or they have drifted apart. */
@@ -100,13 +102,16 @@ export class Session {
   start(name: string, params: any) {
     const seats: Seat[] = []
     for (const m of this.room.here) if (!m.pad) for (let sub = 0; sub < m.seats && seats.length < this.h.rules.max; sub++) seats.push(this.seatFor(m, sub))
-    this.fill(seats); this.guests.clear(); this.orders = []; this.rate = 1; this.gather = 0; this.termFrom = this.step + 1; this.log = new Log(this.step + 1)
-    const s: SceneStart = { name, params: plain(params, 'params') ?? {}, seed: crypto.getRandomValues(new Uint32Array(1))[0], at: this.step + 1, session: plain(this.g.session, 'g.session') ?? {}, save: saved(this.h.own), shared: this.sharedNow(), seats }
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0]; this.fill(seats, seed); this.guests.clear(); this.orders = []; this.rate = 1; this.gather = 0; this.termFrom = this.step + 1; this.log = new Log(this.step + 1)
+    const s: SceneStart = { name, params: plain(params, 'params') ?? {}, seed, at: this.step + 1, session: plain(this.g.session, 'g.session') ?? {}, save: saved(this.h.own), shared: this.sharedNow(), seats }
     for (const m of this.others) this.invite(m, s)
     this.begin(s)
   }
-  private seatFor(m: Member, sub: number): Seat { return { peer: m.id, sub, name: sub ? `${m.name} ${sub + 1}` : m.name, bot: false } }
-  private fill(seats: Seat[]) { if (this.h.rules.bots) for (let n = 1; seats.length < this.h.rules.max; n++) seats.push({ peer: '', sub: 0, name: `Computer ${n}`, bot: true }) }
+  private seatFor(m: Member, sub: number): Seat { return { peer: m.id, sub, name: sub ? `${m.name} ${sub + 1}` : m.name, bot: false, data: copy(m.data?.[sub]) } }
+  private fill(seats: Seat[], seed: number) {
+    if (this.h.rules.bots) for (let n = 1; seats.length < this.h.rules.max; n++) if (!seats.some((s) => s.name === `CPU ${n}`)) seats.push({ peer: '', sub: 0, name: `CPU ${n}`, bot: true })
+    this.h.rules.outfit(seats, seed)
+  }
   private sharedNow() { return Object.fromEntries([...this.h.rules.shared].map(([k, x]) => [k, plain(x.get(), k)])) }
   /** Host: sends one member the scene. What happened in it so far follows. */
   private invite(m: Member, s: SceneStart) { this.guests.set(m.id, new Guest(m.seats, s.at - 1, this.room.term)); this.room.send(m.id, new Writer().u8(SCENE).num(this.room.term).json(s).done(), true) }
@@ -114,9 +119,6 @@ export class Session {
   /** Builds the scene from its beginning. */
   private async enter(s: SceneStart) {
     const g = this.g; this.room.busy(); this.entering = s; this.step = s.at - 1; this.due = 0; this.pace.reset(); this.mine = []; this.probe = undefined
-    g.session = copy(s.session); for (const [k, v] of Object.entries(s.shared)) this.h.rules.shared.get(k)?.set(copy(v))
-    // Online, everyone reads the host's saved values.
-    g.save = this.leads ? this.h.own : guestSave(this.h.own, copy(s.save))
     await g._enter(s.name, copy(s.params))
     this.last = performance.now()
     if (this.leads) this.hold(12000)
@@ -128,20 +130,26 @@ export class Session {
   sceneStart() {
     if (!this.on) return
     const s = this.entering, g = this.g; this.entering = undefined; this.asks = 0; this.open.clear(); this.prints.clear(); this.orders = this.orders.filter((o) => o.o !== 'go' && o.o !== 'tell')
-    if (s) { this.scene = s; this.seats = copy(s.seats); this.waiting = [] }
-    else if (g.sceneName === 'title') { this.stop(); return }
+    if (s) {
+      this.scene = s; this.seats = copy(s.seats); this.waiting = []; g.session = copy(s.session); for (const [k, v] of Object.entries(s.shared)) this.h.rules.shared.get(k)?.set(copy(v))
+      // Online, everyone reads the host's saved values.
+      g.save = this.leads ? this.h.own : guestSave(this.h.own, copy(s.save))
+    }
+    else if (g.sceneName === 'title') { if (this.leads) for (const [id, x] of this.guests) this.sendSteps(id, x, 1e7, true); this.stop(); return } // the last steps must reach everybody
     else {
-      // The rules changed the scene, on the same step everywhere. Whoever left is no longer in it, whoever waited is.
+      // The rules changed the scene, on the same step everywhere. Computer players keep their places, and those of people who left;
+      // whoever waited gets one of these.
       this.room.busy()
-      const seats = this.seats.map((x, i) => ({ ...x, data: plain(g.players[i]?.data, 'player.data') })).filter((x) => x.peer && !x.gone)
-      for (const w of this.waiting) if (seats.length < this.h.rules.max) seats.push(w as any)
-      this.waiting = []; this.fill(seats); this.seats = seats
+      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: plain(g.players[i]?.data, 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
+      for (const w of this.waiting) { const i = [(x: Seat) => x.bot && !x.peer, (x: Seat) => !!x.gone].map((f) => seats.findIndex(f)).find((k) => k >= 0); if (i !== undefined) seats[i] = { ...w, data: { ...seats[i].data, ...w.data } }; else if (seats.length < this.h.rules.max) seats.push(w) }
+      this.waiting = []; this.fill(seats, this.step); this.seats = seats
       this.scene = { name: g.sceneName, params: plain(g.sceneParams, 'params') ?? {}, seed: g.seed, at: this.step + 1, session: plain(g.session, 'g.session') ?? {}, save: saved(g.save), shared: this.sharedNow(), seats: copy(seats) }
       if (this.leads) this.hold(8000)
     }
-    g.inputs.setPlayers(Math.max(1, this.seats.length)); this.now = this.seats.map(blank)
-    this.seats.forEach((x, i) => { this.place(g.players[i], x); g.players[i].data = copy(x.data) ?? {} })
+    this.now = this.seats.map(blank); this.sit()
   }
+  /** Gives everybody their place in g.players: the same order on every machine. */
+  sit() { const g = this.g; if (!this.on) return; g.inputs.setPlayers(Math.max(1, this.seats.length)); this.seats.forEach((x, i) => { this.place(g.players[i], x); g.players[i].data = copy(x.data) ?? {} }) }
   private place(p: Player, s: Seat) {
     p.bot = s.bot; p.local = !s.bot && s.peer === this.room.me.id; p.name = s.name; p.view = p.local ? s.sub : 0
     p.device = s.bot ? 'bot' : !p.local ? 'online' : p.device === 'online' || p.device === 'bot' ? 'keyboard' : p.device
@@ -164,6 +172,11 @@ export class Session {
       else await this.followSteps(real, t)
     } catch (e) { report(e, 'online play') }
     this.busy = false; return this.alpha
+  }
+  /** Names of those whose machines are still building the scene; the game starts when all are ready. */
+  get waitingFor(): string[] {
+    if (!this.on || !this.scene || this.step >= this.scene.at) return []
+    return this.leads ? this.others.filter((m) => this.guests.get(m.id)?.ready === false).map((m) => m.name) : this.entering || this.starting ? [] : [this.room.member(this.room.host)?.name ?? '']
   }
   private get going() { return this.on && !this.starting }
   /** A scene starts for everyone at once: the host waits a little for slower machines. */
@@ -236,7 +249,8 @@ export class Session {
     const g = this.g
     if (o.o === 'join') {
       if (o.i >= g.players.length) g.inputs.setPlayers(o.i + 1)
-      this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); g.emit('join', p); this.h.event('join', p)
+      const fresh = !this.seats[o.i]; this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); if (fresh) p.data = copy(o.seat.data) ?? {}
+      g.emit('join', p); this.h.event('join', p)
     } else if (o.o === 'wait') { this.waiting.push(copy(o.seat)); this.h.event('wait') }
     else if (o.o === 'leave') {
       const s = this.seats[o.i], p = g.players[o.i]; if (!s || s.gone) return
@@ -255,13 +269,16 @@ export class Session {
     this.orders.push(o)
   }
   private answer(id: number, v: any) { const a = this.open.get(id); if (!a) return; this.open.delete(id); this.g.clock.woke = true; if (typeof a.close === 'function') a.close(); a.done(v) }
-  /** Shows a choice on one device, and gives every machine the answer on the same step. show may return a function that takes it away again. */
-  choose(who: Player | undefined, show: (done: (answer: any) => void) => any): Promise<any> {
-    if (who?.bot) return Promise.resolve(undefined)
-    const id = ++this.asks, i = who?.index ?? -1
+  /**
+   * Shows a choice, and gives every machine the answer on the same step. It is shown on the device of one player, of the host, or of
+   * everybody, and then the first answer counts. show may return a function that takes it away again.
+   */
+  choose(who: Player | 'all' | undefined, show: (done: (answer: any) => void) => any): Promise<any> {
+    if (typeof who === 'object' && who.bot) return Promise.resolve(undefined)
+    const id = ++this.asks, i = typeof who === 'object' ? who.index : -1
     return new Promise((done) => {
       let shown = false; const a = { who: i, done, close: undefined as any, show: () => {
-        if (shown || this.catching || (who ? !who.local : !this.leads)) return
+        if (shown || this.catching || (who === 'all' ? false : who ? !who.local : !this.leads)) return
         shown = true; let told = false; a.close = show((v) => { if (!told) { told = true; this.order({ o: 'tell', i: Math.max(0, i), k: '$answer', d: { id, a: plain(v, 'The answer') } }) } })
       } }
       this.open.set(id, a); a.show()
@@ -273,13 +290,16 @@ export class Session {
   private flush(t: number) {
     for (const [id, x] of this.guests) {
       const l = this.room.lines.get(id); if (!l || x.term !== this.room.term) continue
-      const from = Math.max(x.have, x.bulk) + 1, head = (w: Writer) => w.u8(STEPS).num(this.room.term).num(this.termFrom).num(x.feed.seq).num(x.feed.used).u8(Math.round(this.rate * 100))
-      if (this.log.last - from > 150) { if (l.kind !== 'none' && l.owed < 200000) { const w = head(new Writer(32768)); x.bulk = this.log.write(w, from, 30000); this.room.send(id, w.done(), true) } continue }
+      if (this.log.last - Math.max(x.have, x.bulk) > 150) { if (l.kind !== 'none' && l.owed < 200000) x.bulk = this.sendSteps(id, x, 30000, true); continue }
       if (t - x.sentAt < (l.kind === 'relayed' ? 48 : !x.ready || this.log.last <= x.have ? 90 : this.guests.size > 4 ? 28 : 0)) continue
-      x.sentAt = t; const w = head(new Writer(512)); this.log.write(w, from, 1000); this.room.send(id, w.done(), false)
+      x.sentAt = t; this.sendSteps(id, x, 1000, false)
     }
     // Steps from before this scene are kept until everyone is past them.
     if (this.log.first < this.scene.at && this.step > this.scene.at + 600 && [...this.guests.values()].every((x) => x.have >= this.scene.at)) this.log.drop(this.scene.at)
+  }
+  private sendSteps(id: string, x: Guest, max: number, sure: boolean): number {
+    const w = new Writer(sure ? 32768 : 512).u8(STEPS).num(this.room.term).num(this.termFrom).num(x.feed.seq).num(x.feed.used).u8(Math.round(this.rate * 100)), to = this.log.write(w, Math.max(x.have, x.bulk) + 1, max)
+    this.room.send(id, w.done(), sure); return to
   }
   /** Guest: sends what this machine's players do, and how far it has got. */
   private sendInput(now: boolean) {
