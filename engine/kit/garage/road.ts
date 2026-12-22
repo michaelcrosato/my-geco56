@@ -1,6 +1,6 @@
 // Cars, racers, trucks, buggies, bikes, boards, hovercraft and tanks.
 import { carve, coil, egg, inside, lathe, loft, patch, plate, rbox, tube, warp, type Geo, type P3, type Shop, type Slice } from './bodyshop'
-import { add, bucketSeat, cockpit, FLAT, four, lamp, mesh, pipe, roundel, SIDE, steering, wheel, type Built, type Maker, type Order } from './parts'
+import { add, bucketSeat, FLAT, four, lamp, mesh, pipe, roundel, SIDE, steering, wheel, type Built, type Maker, type Order } from './parts'
 import { karts } from './karts'
 import { seatDriver } from './driver'
 
@@ -122,7 +122,7 @@ const buggy: Record<string, Maker> = {
     s.put(tube([[0.56, 0.7, -0.62], [0.5, 1.3, -0.72], [0.4, 1.4, -0.72], [-0.4, 1.4, -0.72], [-0.5, 1.3, -0.72], [-0.56, 0.7, -0.62]], 0.04, { seg: 10 }), 'chrome'); s.put(tube([[0.46, 1.3, -0.74], [0.38, 0.7, -1.24]], 0.032, { seg: 8 }), 'chrome', { mirror: true }); lamp(s, [0.36, 0.84, 1.32], 0.12, { pod: 'chrome' }); s.put(tube([[0.5, 0.42, 1.5], [0.24, 0.44, 1.66], [-0.24, 0.44, 1.66], [-0.5, 0.42, 1.5]], 0.034, { seg: 8 }), 'chrome'); s.put(tube([[0.24, 0.45, 1.64], [0.2, 0.66, 1.62], [-0.2, 0.66, 1.62], [-0.24, 0.45, 1.64]], 0.028, { seg: 8 }), 'chrome')
     s.put(rbox(0.5, 0.3, 0.34, 0.04), 'iron', { at: [0, 0.6, -1.38] }); s.put(lathe([[0.17, 0], [0.18, 0.05], [0.14, 0.08], [0, 0.08]], 20), 'chrome', { at: [0, 0.78, -1.38], rot: FLAT }); pipe(s, [[0.24, 0.5, -1.4], [0.34, 0.44, -1.56], [0.2, 0.42, -1.7], [0.16, 0.6, -1.76], [0.16, 0.76, -1.82]], 0.05); lamp(s, [0.62, 0.72, -1.44], 0.055, { rot: [0, Math.PI, 0], coat: 'tail' })
     s.put(warp(plate([[-0.24, -0.98], [0.24, -0.98], [0.28, 0], [0.2, 0.72], [0, 0.98], [-0.2, 0.72], [-0.28, 0]], 0.06, 0.025, { round: true }), (x, y, z) => [x, y, z + y * y * 0.12]), 'accent', { at: [-0.02, 1.5, -0.66], rot: [-Math.PI / 2, 0.0, 0] }); s.put(warp(rbox(0.05, 1.7, 0.07, 0.01), (x, y, z) => [x, y, z + y * y * 0.12]), 'white', { at: [-0.02, 1.5, -0.66], rot: [-Math.PI / 2, 0, 0] })
-    steering(s, [0.26, 0.98, 0.1], 0.14, 0.62, [0.26, 0.82, 0.32]); if (o.driver) { const p = { ...s }; void p; s.bone('grip', 'steering', [0, 0.98, 0.1]); seatDriver(s, o.driver, [0.0, 0.62, -0.3], { hands: [0.13, 1.0, 0.11], feet: [0.12, 0.6, 0.42], hold: 'chassis' }) }
+    steering(s, [0.26, 0.98, 0.1], 0.14, 0.62, [0.26, 0.82, 0.32]); if (o.driver) { s.bone('grip', 'steering', [0, 0.98, 0.1]); seatDriver(s, o.driver, [0.0, 0.62, -0.3], { hands: [0.13, 1.0, 0.11], feet: [0.12, 0.6, 0.42], hold: 'chassis' }) }
     return { size: [2.0, 1.55, 3.1], wheels, seat: [0, 0.62, -0.3], pose: 'drive', exhausts: [[0.16, 0.88, -1.88], [-0.16, 0.88, -1.88]], flame: 1.2 }
   },
 }

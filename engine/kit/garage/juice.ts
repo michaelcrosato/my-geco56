@@ -11,7 +11,7 @@ interface Loop { stop(fade?: number): void; set(o: { volume?: number; pitch?: nu
 const _a = new Vector3(), _b = new Vector3()
 
 export class Juice {
-  private motor?: { set(rpm: number, load?: number): void; stop(fade?: number): void }; private skid?: Loop; private wind?: Loop; private rpm = 0; private squeal = 0; private quiet = 0; private started = false
+  private motor?: { set(rpm: number, load?: number): void; stop(fade?: number): void }; private skid?: Loop; private rpm = 0; private squeal = 0; private quiet = 0; private started = false
   constructor(readonly v: Vehicle, readonly fx: () => WheelFx) {
     const near = () => v.player?.local ? v.player : undefined, cam = () => near()?.camera, say = (name: string, volume = 1, pitch = 1) => { if (volume > 0.03) this.g.sfx?.(name, { at: v, volume, pitch }) }, single = () => v.g.render.rigs.length === 1
     v.on('hop', () => say('jump', 0.32, 1.35)); v.on('jump', () => say('jump', 0.6)); v.on('trick', () => { say('whoosh', 0.8, 1.2); near()?.input.rumble(0.3, 0.12) })
@@ -21,7 +21,7 @@ export class Juice {
     v.on('crash', ({ speed, square, normal }) => { const k = clamp(speed / 22); say(square > 0.5 ? 'impact_metal' : 'impact_soft', 0.3 + k, 1.15 - k * 0.3); _a.copy(v.pos).addScaledVector(normal, -Math.min(v.half.x, v.half.z)).addScaledVector(v.up, v.half.y * 0.7); fx().burst('sparks', _a, { n: Math.round(5 + k * 22), dir: normal, vel: v.vel, size: 0.7 + k * 0.5 }); cam()?.shake(0.08 + k * 0.5); near()?.input.rumble(0.3 + k * 0.7, 0.16 + k * 0.14) })
     v.on('bump', ({ other, speed }) => { const k = clamp(speed / 12); say('impact_soft', 0.35 + k * 0.7); _a.copy(v.pos).add(other.pos).multiplyScalar(0.5).addScaledVector(v.up, 0.5); fx().burst('sparks', _a, { n: Math.round(4 + k * 10), vel: v.vel, size: 0.7 }); cam()?.shake(0.1 + k * 0.22); near()?.input.rumble(0.3 + k * 0.4, 0.12) })
     v.on('spinout', () => { say('skid', 1, 0.9); say('hit_heavy', 0.7); this.at(0, v.half.y, 0); fx().burst('sparks', _a, { n: 18, color: '#ffe08a', size: 1 }); if (this.g.fx) this.g.fx('stars', v, { seconds: 1.1 }); cam()?.shake(0.55); near()?.input.rumble(1, 0.4) })
-    v.on('slipstream', () => say('whoosh', 0.7)); v.on('reset', () => { say('teleport', 0.5); cam()?.cut() }); v.on('splash', () => say('splash', 1)); v.on('remove', () => this.stop())
+    v.on('honk', () => say('horn', 0.8, v.kind === 'truck' ? 0.7 : v.kind === 'kart' || v.kind === 'bike' ? 1.3 : 1)); v.on('slipstream', () => say('whoosh', 0.7)); v.on('reset', () => { say('teleport', 0.5); cam()?.cut() }); v.on('splash', () => say('splash', 1)); v.on('remove', () => this.stop())
   }
   private get g(): any { return this.v.g }
   private get dust() { const s = this.v.surface; return s === 'grass' ? '#8f9a62' : s === 'sand' || s === 'packed' ? '#e2c892' : s === 'snow' || s === 'piste' ? '#f4f8ff' : s === 'dirt' || s === 'path' ? '#b08a62' : '#c9c6c2' }

@@ -1,0 +1,111 @@
+// Vehicles, tracks and races: driven by code, measured, and compared with what the docs promise.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { play } from './harness.mjs'
+
+const small = { page: { width: 320, height: 180 } }, floor = `g.plane({ size: [4000, 0, 4000], mat: '#889988' })`
+const clean = async (s) => { assert.deepEqual(await s.errors(true), []); await s.close() }
+
+test('every kind that drives gets to its top speed in time, stays level and stops', async () => {
+  const s = await play(`${floor}
+    const kinds = ['kart', 'car', 'racer', 'truck', 'buggy', 'bike', 'hover', 'board', 'tank'] as const
+    g.state.v = kinds.map((k, i) => g.vehicle(k, { pos: [(i - 4) * 12, 0, -1500], driver: false }))`, small)
+  const rows = await s.eval(async (g) => {
+    const V = g.state.v, out = V.map((v) => ({ kind: v.kind, top: v.tune.speed, accel: v.tune.accel, when: Infinity, low: 1, max: 0, x: v.pos.x })); let t = 0; for (const v of V) v.drive({ gas: 1 })
+    for (let i = 0; i < 720; i++) { await window.__geco.tick(1); t += 1 / 60; V.forEach((v, k) => { const o = out[k]; o.max = Math.max(o.max, v.speed); o.low = Math.min(o.low, v.up.y); if (v.speed > v.tune.speed * 0.95) o.when = Math.min(o.when, t) }) }
+    V.forEach((v, k) => { out[k].drift = Math.abs(v.pos.x - out[k].x); out[k].y = v.pos.y; v.drive({ gas: 0, brake: 1 }) }); await window.__geco.tick(30); for (const v of V) v.drive({ brake: v.speed > 1 ? 1 : 0 }); await window.__geco.tick(30); V.forEach((v, k) => { out[k].slower = v.speed }); return out
+  })
+  for (const r of rows) {
+    assert.ok(r.max > r.top * 0.97 && r.max < r.top * 1.03, `${r.kind} reached ${r.max.toFixed(1)} of ${r.top}`); assert.ok(r.when < r.accel * 1.5, `${r.kind} took ${r.when.toFixed(1)} s, its table says ${r.accel}`)
+    assert.ok(r.low > 0.98 && Math.abs(r.y) < 0.7 && r.drift < 0.5, `${r.kind} left its line: ${JSON.stringify(r)}`); assert.ok(r.slower < r.top * 0.75, `${r.kind} brakes`)
+  }
+  await clean(s)
+})
+
+test('a drift locks its direction, charges in three stages and pays out a boost', async () => {
+  const s = await play(`${floor}\n const v = g.state.v = g.vehicle('kart', { pos: [0, 0] }); g.state.ev = [] as string[]; for (const e of ['hop', 'drift', 'charge', 'miniturbo', 'boost']) v.on(e, (i: any) => g.state.ev.push(e + (i?.level ?? '')))`, small)
+  const r = await s.eval(async (g) => {
+    const v = g.state.v, T = (n) => window.__geco.tick(n), radius = async (steer) => { v.drive({ steer }); await T(40); const a = Math.atan2(v.vel.x, v.vel.z); await T(30); let d = Math.atan2(v.vel.x, v.vel.z) - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return v.vel.length() * 0.5 / Math.abs(d) }
+    v.drive({ gas: 1 }); await T(200); v.drive({ steer: 1, drift: true }); await T(20); const dir = v.drifting, tight = await radius(1), wide = await radius(-1), still = v.drifting; v.drive({ steer: 1 }); await T(170); const level = v.level, slip = Math.abs(v.slip); v.drive({ drift: false, steer: 0 }); let fast = 0; for (let i = 0; i < 60; i++) { await T(1); fast = Math.max(fast, v.speed) } return { dir, still, tight, wide, level, slip, fast, top: v.tune.speed, ev: g.state.ev }
+  })
+  assert.equal(r.dir, 1); assert.equal(r.still, 1); assert.equal(r.level, 3); assert.ok(r.tight < 20 && r.wide > r.tight * 2, `radius ${r.tight.toFixed(0)} m tight, ${r.wide.toFixed(0)} m wide`); assert.ok(r.slip > 0.4, `slides at ${r.slip}`)
+  assert.ok(r.fast > r.top * 1.15, `boosted to ${r.fast}`); for (const e of ['hop', 'drift', 'charge1', 'charge2', 'charge3', 'miniturbo3', 'boost']) assert.ok(r.ev.includes(e), `no ${e} in ${r.ev}`)
+  await clean(s)
+})
+
+test('walls are glanced off, square hits come free by themselves, and weight wins a shove', async () => {
+  const s = await play(`${floor}\n g.box({ pos: [0, 1, 200], size: [600, 2, 1] }); g.state.v = g.vehicle('kart', { pos: [0, 0] }); g.state.k = g.vehicle('kart', { pos: [300, 0] }); g.state.t = g.vehicle('truck', { pos: [330, 0] })`, small)
+  const run = (deg) => s.eval(async (g, a) => { const v = g.state.v, yaw = (90 - a) * Math.PI / 180; v.reset([-Math.sin(yaw) * 40, 0, 198 - Math.cos(yaw) * 40], yaw); v.pos.y = 0.02; v.vel.set(Math.sin(yaw) * 28, 0, Math.cos(yaw) * 28); v.drive({ gas: 1, steer: 0 }); let low = 99; for (let i = 0; i < 300; i++) { await window.__geco.tick(1); if (i > 60) low = Math.min(low, v.vel.length()) } return { low, end: v.vel.length(), z: v.pos.z } }, deg)
+  const soft = await run(12), hard = await run(90); assert.ok(soft.low > 25, `a 12 degree graze keeps ${soft.low.toFixed(1)} m/s`); assert.ok(hard.end > 18 && hard.z < 200, `five seconds after a square hit: ${hard.end.toFixed(1)} m/s`)
+  const push = await s.eval(async (g) => { const { v, k, t } = g.state, out = []; for (const [o, x] of [[k, 300], [t, 330]]) { o.reset([x, 0, -100], 0); v.reset([x - 4.5, 0, -100], Math.PI / 2); o.drive({ gas: 0 }); v.drive({ gas: 1, steer: 0 }); v.pos.y = o.pos.y = 0.02; v.vel.set(12, 0, 0); await window.__geco.tick(60); out.push(Math.abs(o.pos.x - x)) } return out })
+  assert.ok(push[0] > push[1] * 4, `kart shoved ${push[0].toFixed(2)} m, truck ${push[1].toFixed(2)} m`); await clean(s)
+})
+
+test('boats float, planes and helicopters fly, ships go where they look, riders get in and out', async () => {
+  const s = await play(`${floor}\n const sea = (x: number, z: number) => x > 500 ? 3 + Math.sin(x * 0.2 + g.time) * 0.2 : -Infinity; (g as any).water = Object.assign(() => 0, { height: sea })
+    const st = g.state; st.boat = g.vehicle('boat', { pos: [700, 3, 0] }); st.plane = g.vehicle('plane', { pos: [0, 60, 0] }); st.heli = g.vehicle('heli', { pos: [40, 20, 0] }); st.ship = g.vehicle('ship', { pos: [-40, 30, 0] }); st.car = g.vehicle('car', { pos: [0, 0, 50] }); st.man = g.box({ size: [0.5, 1.7, 0.5], pos: [3, 0.9, 50], body: 'dynamic', name: 'man' })`, small)
+  const r = await s.eval(async (g) => {
+    const st = g.state, T = (n) => window.__geco.tick(n); st.boat.drive({ gas: 1 }); st.plane.drive({ gas: 1 }); st.heli.drive({ gas: 1, lift: 1 }); st.ship.drive({ gas: 1 }); st.ship.aimYaw = 1.2; st.ship.aimPitch = -0.3; st.car.enter(st.man); await T(240)
+    const inside = st.man.object.getWorldPosition(new g.scene.position.constructor()).distanceTo(st.car.pos), out = st.car.leave(), at = out.pos.distanceTo(st.car.pos); await T(30)
+    return { boat: [st.boat.speed, st.boat.pos.y], plane: [st.plane.speed, st.plane.pos.y, st.plane.up.y], heli: [st.heli.pos.y, st.heli.speed], ship: [st.ship.yaw, st.ship.speed, st.ship.pos.y], inside, at, stands: st.man.pos.y, rider: st.car.rider === undefined }
+  })
+  assert.ok(r.boat[0] > 20 && Math.abs(r.boat[1] - 3) < 0.6, `boat ${r.boat}`); assert.ok(r.plane[0] > 45 && Math.abs(r.plane[1] - 60) < 14 && r.plane[2] > 0.95, `plane ${r.plane}`); assert.ok(r.heli[0] > 40 && r.heli[1] > 20, `heli ${r.heli}`)
+  assert.ok(Math.abs(r.ship[0] - 1.2) < 0.1 && r.ship[1] > 50 && r.ship[2] > 60, `ship ${r.ship}`); assert.ok(r.inside < 1.5 && r.at < 3 && r.rider && r.stands > 0.5 && r.stands < 1.3, `rider ${JSON.stringify(r)}`); await clean(s)
+})
+
+test('tracks know every place on them', async () => {
+  const s = await play(`g.state.t = [g.track({ seed: 4, scenery: 0 }), g.track({ seed: 9, generate: { bridge: true, hills: 1.5 }, scenery: 0, shortcuts: 1 }), g.track({ points: [[-90, -40], [90, -50], [110, 60], [0, 20], [-100, 70]], width: 10, style: 'neon', scenery: 0 })]`, small)
+  const r = await s.eval((g) => g.state.t.map((t) => { let worst = 0, bank = 0; for (let k = 0; k < 400; k++) { const u = k / 400, side = Math.sin(k * 1.7) * t.width * 0.45, a = t.at(u, side), n = t.nearest(a.pos, Math.floor(u * t.line.n)); let d = Math.abs(n.t - u); d = Math.min(d, 1 - d) * t.length; worst = Math.max(worst, d, Math.abs(n.side - side), Math.abs(t.level(n) - a.pos.y)); bank = Math.max(bank, Math.abs(a.bank)) } return { worst, bank, length: t.length, outline: t.outline.length, pads: t.pads.length, boxes: t.boxes.length } }))
+  for (const t of r) { assert.ok(t.worst < 0.6, `off by ${t.worst.toFixed(2)} m`); assert.ok(t.length > 250 && t.outline > 50 && t.boxes > 4, JSON.stringify(t)) } await clean(s)
+})
+
+/** Hands every kart of a race to a computer driver and runs it to the end. Returns what happened. */
+const finish = (s, seconds) => s.eval(async (g, seconds) => {
+  const r = g.state.r, T = r.track, D = r.racers.find((x) => x.driver).driver.constructor, me = r.racers.find((x) => x.player), on_ = new Map(), o = { fell: 0, up: 1, fast: 0, rescues: 0, high: 0 }; if (me) { me.driver = new D(me.vehicle, T, { skill: 0.8, nerve: 0.5, lane: 0 }, 'me'); me.vehicle.player = undefined } g.on('rescue', () => o.rescues++)
+  while (r.time < seconds && !r.racers.every((x) => x.done)) { await window.__geco.tick(1); for (const x of r.racers) { const v = x.vehicle, h = v.pos.y - T.level(v.near); const on = Math.abs(v.near.side) < T.width / 2 - 0.4; if (on && h < -0.6 && on_.get(x)) o.fell++; on_.set(x, on && h > -0.6); o.high = Math.max(o.high, h); o.up = Math.min(o.up, v.up.y); o.fast = Math.max(o.fast, v.vel.length()) } }
+  return { ...o, time: r.time, done: r.racers.filter((x) => x.done).length, all: r.racers.length, places: r.racers.map((x) => x.place).sort((a, b) => a - b), laps: r.racers.map((x) => x.laps.length), times: r.order.map((x) => x.time) }
+}, seconds)
+
+for (const [name, track, race] of [
+  ['a plain circuit', `{ seed: 1 }`, `{ laps: 2 }`], ['hills, a bridge, ramps and a shortcut', `{ seed: 9, generate: { bridge: true, hills: 1.5 }, ramps: 2, shortcuts: 1 }`, `{ laps: 2 }`],
+  ['ice', `{ seed: 3, style: 'ice' }`, `{ laps: 1 }`], ['a small ring with a big field', `{ seed: 5, width: 11, generate: { length: 380, turns: 5 } }`, `{ laps: 3, racers: 12 }`],
+]) test(`computer drivers finish on ${name}`, async () => {
+  const s = await play(`g.state.r = g.race({ track: g.track({ ...${track}, scenery: 0 }), countdown: false, hud: false, ...${race} } as any)`, small), r = await finish(s, 150)
+  assert.equal(r.done, r.all, `${r.done} of ${r.all} finished in ${r.time.toFixed(0)} s`); assert.equal(r.fell, 0, 'fell through the road'); assert.ok(r.rescues <= 1, `${r.rescues} had to be rescued`); assert.ok(r.up > 0.3, `tipped to ${r.up}`)
+  assert.deepEqual(r.places, Array.from({ length: r.all }, (_, i) => i + 1)); assert.deepEqual(r.times, [...r.times].sort((a, b) => a - b)); await clean(s)
+})
+
+test('fast cars hold the road at 60 m/s and more', async () => {
+  const s = await play(`g.state.r = g.race({ track: g.track({ seed: 6, width: 20, scenery: 0, generate: { length: 2400, turns: 9, hills: 1.2 } }), kind: 'racer', racers: 6, laps: 1, countdown: false, hud: false, difficulty: 'hard' })`, small), r = await finish(s, 120)
+  assert.equal(r.done, 6); assert.ok(r.fast > 60, `fastest ${r.fast.toFixed(0)} m/s`); assert.equal(r.fell, 0); assert.ok(r.high < 3, `flew ${r.high.toFixed(1)} m`); assert.ok(r.up > 0.6, `tipped to ${r.up}`); await clean(s)
+})
+
+test('the same race runs the same way every time, drawn or not', async () => {
+  const run = async (draw) => { const s = await play(`g.state.r = g.race({ track: g.track({ seed: 2, ramps: 1, scenery: 0 }), countdown: false })`, { ...small, tool: { seed: 11 }, config: `controls: ['gas', 'drift', 'item']` }); const out = await s.eval(async (g, draw) => { g.input.set({ hold: ['gas'], move: [0.1, 0] }); for (let i = 0; i < 12; i++) draw ? await window.__geco.run(2) : await window.__geco.tick(120); return g.vehicles.map((v) => [v.pos.x, v.pos.y, v.pos.z, v.yaw, v.speed].join()).join('|') + g.state.r.order.map((r) => r.name).join() }, draw); await clean(s); return out }
+  const a = await run(false), b = await run(true); assert.equal(a, b)
+})
+
+test('a race counts down, rewards timing, gives results, and a cup adds them up', async () => {
+  const s = await play(`import { game, vehicleControls } from 'geco'
+    game({ title: 'Cup', controls: vehicleControls('kart', { item: true }), play(g) { const cup = g.cup({ races: ['asphalt', 'ice'], points: [10, 5, 1] }); g.state.cup = cup; g.state.r = g.race({ track: g.track({ style: cup.now, seed: 5, scenery: 0, generate: { length: 340, turns: 5 } }), laps: 1, racers: cup.racers ?? 4, cup }) } })`, small)
+  const start = await s.eval(async (g) => { const r = g.state.r, me = r.of(); let moved = 0; while (r.time < -0.75) { await window.__geco.tick(1); moved = Math.max(moved, Math.hypot(me.vehicle.vel.x, me.vehicle.vel.z)) } g.input.set({ hold: ['gas'], move: [0, 0] }); while (r.state !== 'run') await window.__geco.tick(1); await window.__geco.tick(3); return { moved, boost: me.vehicle.boosting, name: me.name } })
+  assert.ok(start.moved < 0.2, `held on the grid, moved at ${start.moved}`); assert.ok(start.boost > 1, `perfect start boosts for ${start.boost}`)
+  const done = await finish(s, 60); assert.equal(done.done, 4); const next = await s.eval(async (g) => { for (let i = 0; i < 900 && g.state.r?.results.length !== 4; i++) await window.__geco.tick(1); const points = g.state.cup.standings.map((x) => x.points), mine = g.state.r.results.find((x) => x.player), cup = g.state.cup; for (let i = 0; i < 900 && (g.state.r === undefined || g.state.cup.index === 0); i++) await window.__geco.tick(1); await window.__geco.tick(40); return { points, mine: mine?.name, same: g.state.cup === cup, index: g.state.cup.index, style: g.state.r.track.styleName, me: g.state.r.of()?.name } })
+  assert.deepEqual(next.points, [10, 5, 1, 0]); assert.equal(next.mine, start.name); assert.ok(next.same); assert.equal(next.index, 1); assert.equal(next.style, 'ice'); assert.equal(next.me, start.name, 'the player keeps their driver'); await clean(s)
+})
+
+test('all items work, shields stop a hit, and a game adds its own', async () => {
+  const s = await play(`g.state.r = g.race({ track: g.track({ seed: 1, scenery: 0 }), countdown: false, hud: false, items: { add: { frog: { label: 'Frog jump', use(race: any, racer: any) { racer.vehicle.jump(9) } }, boost: { label: 'Chilli' } } } })`, small)
+  const r = await s.eval(async (g) => {
+    const r = g.state.r, T = (n) => window.__geco.tick(n); await T(400); let me = r.order[4]; const out = { used: [], names: Object.keys(r.items.defs), label: r.items.defs.boost.label, art: !!r.items.defs.boost.art }
+    for (const n of out.names) { me = r.order[r.order.length - 1]; me.star = me.shield = 0; me.vehicle.spinT = 0; r.items.give(me, n); await T(3); if (r.items.use(me)) out.used.push(n); await T(50) }
+    const o = r.order.find((x) => x !== me); o.star = 0; o.vehicle.safe = 0; o.shield = 5; out.shielded = r.strike(o, { by: me }); out.left = o.shield; o.vehicle.safe = 0; out.hit = r.strike(o, { by: me }); out.spins = o.vehicle.spinning > 0; await T(200); out.after = o.vehicle.spinning; return out
+  })
+  assert.deepEqual(r.used, r.names); assert.ok(r.names.length === 11 && r.label === 'Chilli' && r.art); assert.equal(r.shielded, false); assert.equal(r.left, 0); assert.ok(r.hit && r.spins); assert.equal(r.after, 0); await clean(s)
+})
+
+test('mistakes say how to fix them', async () => {
+  const s = await play(`g.state.x = 1`, small)
+  const said = await s.eval((g) => { const say = (f) => { try { f(); return 'no error' } catch (e) { return e.message } }; return { kind: say(() => g.vehicle('kartt')), speed: say(() => g.vehicle('kart', { speeed: 3 })), style: say(() => g.vehicleModel({ kind: 'kart', style: 'bolted' })), points: say(() => g.track({ points: [[0, 0]] })), track: say(() => g.track({ style: 'asphallt' })), laps: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), laps: 0 })), item: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), items: { only: ['banana'] } })), cup: say(() => g.cup({ races: [] })) } })
+  assert.match(said.kind, /Did you mean "kart"/); assert.match(said.speed, /speed/); assert.match(said.style, /bolt/); assert.match(said.points, /at least 3/); assert.match(said.track, /asphalt/); assert.match(said.laps, /from 1 up/); assert.match(said.item, /add/); assert.match(said.cup, /asphalt/); await s.close()
+})

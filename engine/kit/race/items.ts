@@ -119,8 +119,8 @@ export class Items {
   /** Changes places with the racer in front. */
   swap(r: Racer) {
     const o = this.race.racers.filter((x) => x !== r && !x.done && x.place < r.place).sort((a, b) => b.place - a.place)[0]; if (!o) return false; const a = r.vehicle, b = o.vehicle, g = this.race.g as any
-    for (const v of [a, b]) g.fx ? g.fx('teleport', v.pos.clone(), {}) : this.race.burst('charge', v, '#ff5fa2'); _v.copy(a.pos); _q.copy(a.quat); _w.copy(a.vel); const s = a.speed, pr = r.progress, near = { ...a.near }
-    a.pos.copy(b.pos); a.quat.copy(b.quat); a._yaw = null; a.vel.copy(b.vel); Object.assign(a.near, b.near); a._hint = b._hint; b.pos.copy(_v); b.quat.copy(_q); b._yaw = null; b.vel.copy(_w); Object.assign(b.near, near); b._hint = near.i; r.progress = o.progress; o.progress = pr; r._t = a.near.t; o._t = near.t; const laps = r.lap; r.lap = o.lap; o.lap = laps; a._snap(); b._snap(); void s
+    for (const v of [a, b]) g.fx ? g.fx('teleport', v.pos.clone(), {}) : this.race.burst('charge', v, '#ff5fa2'); _v.copy(a.pos); _q.copy(a.quat); _w.copy(a.vel); const pr = r.progress, near = { ...a.near }
+    a.pos.copy(b.pos); a.quat.copy(b.quat); a._yaw = null; a.vel.copy(b.vel); Object.assign(a.near, b.near); a._hint = b._hint; b.pos.copy(_v); b.quat.copy(_q); b._yaw = null; b.vel.copy(_w); Object.assign(b.near, near); b._hint = near.i; r.progress = o.progress; o.progress = pr; r._t = a.near.t; o._t = near.t; const laps = r.lap; r.lap = o.lap; o.lap = laps; a._snap(); b._snap()
     this.race.sound('teleport', a); if (r.player?.local) r.player.camera.cut(); if (o.player?.local) o.player.camera.cut()
   }
   private burst(e: Entity, r: number, by: Racer) {

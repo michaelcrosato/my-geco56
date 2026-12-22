@@ -1,5 +1,5 @@
 // Parts every design shares: wheels, lamps, pipes, seats, steering. Metres, front towards +z, left towards +x, standing on y = 0.
-import { ball, block, coil, egg, join, lathe, loft, move, onto, patch, plate, rbox, tube, warp, type Coat, type Geo, type P3, type Shop, type Slice } from './bodyshop'
+import { block, coil, egg, join, lathe, move, onto, patch, rbox, tube, warp, type Coat, type Geo, type P3, type Shop, type Slice } from './bodyshop'
 import { seatDriver } from './driver'
 
 export interface Built {

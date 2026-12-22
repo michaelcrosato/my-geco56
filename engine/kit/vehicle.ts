@@ -104,7 +104,7 @@ export interface VehicleOptions extends EntityOptions, TuningOptions {
   control?: boolean | Player
   /** How the player's camera follows. Default suits the kind. false leaves the camera alone. */
   camera?: CameraMode | CameraOptions | false
-  /** Holds the accelerator by itself. Default 'touch': only for players on a touch screen. */
+  /** Holds the accelerator by itself. Default 'touch': only for players on a touch screen or with a TV remote. */
   auto?: boolean | 'touch'
   /** Multiplies how hard it accelerates. */
   power?: number
@@ -207,7 +207,7 @@ export class Vehicle extends Entity {
   private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
   private dazed = 0; private padT = 0; private sunk = 0; private wall = new Vector3()
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
-  private safeSpots: [Vector3, number][] = []; private safeAt = 0; private last = 0
+  private safeSpots: [Vector3, number][] = []; private safeAt = 0
 
   constructor(g: Game, o: VehicleOptions, model: Object3D, kind: VehicleKind) {
     super(g, o, new Object3D())
@@ -241,6 +241,8 @@ export class Vehicle extends Entity {
   }
 
   // ---- what a game reads and calls ----
+  /** Does it hold the accelerator by itself just now? */
+  get automatic() { const d = this.player?.device; return this.auto === true || (this.auto === 'touch' && (d === 'touch' || d === 'remote')) }
   /** Forward speed in metres per second; below 0 in reverse. */
   get speed() { A.set(0, 0, 1).applyQuaternion(this.quat); return this.vel.dot(A) }
   get kmh() { return Math.round(Math.abs(this.speed) * 3.6) }
@@ -323,12 +325,12 @@ export class Vehicle extends Entity {
     const p = this.player; if (!p) return
     const i = p.input, c = this.controls, has = this.g.inputs.index, down = (a: string) => has.has(a) && i.down(a), val = (a: string) => has.has(a) ? i.value(a) : 0
     const { x, y } = i.move, m = Math.max(Math.abs(x), Math.abs(y)), sq = m > 0 ? Math.min(1, Math.hypot(x, y) / m) : 0, sx = clamp(x * sq, -1, 1), sy = clamp(y * sq, -1, 1)
-    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
+    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
     const flying = this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship'
     if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
     else {
-      const stick = !!this.rig.turret; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : 0); c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : 0)
-      const auto = this.auto === true || (this.auto === 'touch' && p.device === 'touch'); if (auto && c.brake < 0.1) c.gas = 1
+      const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : 0); c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
+      if (this.automatic && c.brake < 0.1) c.gas = 1
     }
     if (this.rig.turret || (this.kind === 'ship' && this.steerBy === 'look')) { this.aimYaw = i.yaw; this.aimPitch = i.pitch - (this.rig.turret ? 0.12 : 0) }
   }
@@ -481,7 +483,7 @@ export class Vehicle extends Entity {
     const nose = Math.asin(clamp(F.y, -1, 1)); let pitch = lost ? -0.8 : c.pitch * 1.35; if (idle) pitch = clamp(-nose * 1.1, -0.7, 0.7); if (f < T.speed * 0.3) pitch = Math.min(pitch, -0.7)
     pitch += Math.abs(Math.sin(bank)) * 0.12 * (idle ? 1 : 0); this._accR = this.steer * 6
     spin(this.quat, R, pitch * dt); axes(this.quat); spin(this.quat, F, -rollRate * dt); spin(this.quat, Y, T.turn * Math.sin(bank) * dt); axes(this.quat)
-    const k = 1 - Math.exp(-4.5 * dt); vel.lerp(A.copy(F).multiplyScalar(f), k); this.airTime += dt
+    vel.lerp(A.copy(F).multiplyScalar(f), 1 - Math.exp(-4.5 * dt)); vel.addScaledVector(F, f - vel.dot(F)); this.airTime += dt
     // Wheels down gently on something flat is a landing.
     const d = this.probe(dt, f, 0); if (!Number.isNaN(d) && d > -0.12 && this.airTime > 1 && U.y > 0.8 && F.y > -0.3 && this.normal.y > 0.8) { this.grounded = true; this.corr = 0; this.airTime = 0; this.lift = false; this.land(Math.abs(vel.y)); this.emit('touchdown', { speed: f }); vel.y = Math.max(0, vel.y) }
   }
@@ -604,12 +606,12 @@ export function rigOf(model: Object3D, kind: VehicleKind): VehicleRig {
 
 /** Which actions a game with this kind of vehicle needs: game({ controls: vehicleControls('kart') }). */
 export function vehicleControls(kind: VehicleKind = 'kart', more: Record<string, any> = {}) {
-  const drive = { gas: { touch: false }, brake: true, lookback: true }, fly = { up: { key: 'Space', pad: 'a', label: 'Climb', icon: 'up', touch: 'big' }, down: { key: ['ControlLeft', 'KeyC'], pad: 'b', label: 'Descend', icon: 'down' }, boost: true }
+  const drive = { gas: { touch: false }, brake: true, lookback: { touch: false } }, fly = { up: { key: 'Space', pad: 'a', label: 'Climb', icon: 'up', touch: 'big' }, down: { key: ['ControlLeft', 'KeyC'], pad: 'b', label: 'Descend', icon: 'down' }, boost: true }
   const table: Record<VehicleKind, any> = {
     kart: { ...drive, look: false, drift: true }, car: { ...drive, look: false, drift: true, boost: true }, racer: { ...drive, look: false, drift: true, boost: true }, truck: { ...drive, look: false, drift: true, boost: true }, buggy: { ...drive, look: false, drift: true }, bike: { ...drive, look: false, drift: true }, hover: { ...drive, look: false, drift: true }, boat: { ...drive, look: false, drift: true },
     board: { ...drive, look: false, drift: { key: 'Space', pad: 'a', label: 'Jump, drift', icon: 'jump', touch: 'big' } },
     tank: { gas: { touch: false }, brake: { touch: false }, fire: true }, heli: { ...fly },
-    plane: { look: false, gas: { key: 'ShiftLeft', pad: 'rt', label: 'Faster' }, brake: { key: 'ControlLeft', pad: 'lt', label: 'Slower' }, boost: { key: 'Space', pad: 'a' }, lookback: true },
+    plane: { look: false, gas: { key: 'ShiftLeft', pad: 'rt', label: 'Faster' }, brake: { key: 'ControlLeft', pad: 'lt', label: 'Slower' }, boost: { key: 'Space', pad: 'a' }, lookback: { touch: false } },
     ship: { gas: { key: 'KeyR', pad: 'rt', label: 'Thrust', touch: false }, brake: { key: 'KeyX', pad: 'lt', label: 'Stop' }, ...fly },
   }
   return { ...pickNamed(table, kind, 'kind of vehicle', 'vehicleControls'), ...more }

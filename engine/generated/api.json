@@ -531,7 +531,7 @@
     "every": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds until a box comes back. Default 4."
+     "doc": "Seconds until a box comes back. Default 1.8."
     }
    }
   },
@@ -1414,9 +1414,9 @@
      "doc": "Jumps: how many, or where. Default 0."
     },
     "shortcuts": {
-     "type": "ShortcutOptions[]",
+     "type": "number | ShortcutOptions[]",
      "optional": true,
-     "doc": "Other ways through."
+     "doc": "Narrow ways that cut a bend: how many to find by itself, or where they leave and join."
     },
     "scenery": {
      "type": "number",
@@ -1616,7 +1616,7 @@
     "auto": {
      "type": "boolean | \"touch\"",
      "optional": true,
-     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen."
+     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen or with a TV remote."
     },
     "power": {
      "type": "number",
@@ -2620,6 +2620,13 @@
    "name": "airTime",
    "sig": "airTime",
    "doc": "Seconds since it left the ground.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "automatic",
+   "sig": "automatic",
+   "doc": "Does it hold the accelerator by itself just now?",
    "file": "engine/kit/vehicle.ts"
   },
   {

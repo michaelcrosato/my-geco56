@@ -1,5 +1,5 @@
 // Karts, in six characters.
-import { ball, coil, egg, lathe, loft, patch, plate, rbox, tube, warp, type P3, type Slice } from './bodyshop'
+import { ball, egg, lathe, loft, patch, plate, rbox, tube, warp, type P3, type Slice } from './bodyshop'
 import { bucketSeat, cockpit, FLAT, four, lamp, mesh, pipe, roundel, suspension, TAU, type Maker } from './parts'
 
 export const karts: Record<string, Maker> = {
@@ -61,11 +61,11 @@ export const karts: Record<string, Maker> = {
     s.put(loft([{ z: 0, w: 0.19, h: 0.055, d: 0.05 }, { z: 0.2, w: 0.2, h: 0.055, d: 0.05 }, { z: 0.38, w: 0.16, h: 0.05, d: 0.05 }].map((x) => ({ ...x, n: 4 })), { ring: 22, cap: [0.05, 0.02] }), 'chrome', { at: [0, 0.22, 0.83], rot: [-Math.PI / 2 + 0.08, 0, 0] }); for (let k = -4; k <= 4; k++) s.put(rbox(0.012, 0.3 - Math.abs(k) * 0.018, 0.02, 0.005), 'black', { at: [k * 0.034, 0.42, 0.885], rot: [-0.08, 0, 0] })
     // V8
     s.put(rbox(0.24, 0.2, 0.42, 0.03), 'iron', { at: [0, 0.36, 0.47] }); s.put(rbox(0.13, 0.1, 0.44, 0.03, 2), 'accent', { at: [0.14, 0.5, 0.47], rot: [0, 0, -0.75], mirror: true }); for (let k = 0; k < 3; k++) { s.put(lathe([[0.045, 0], [0.05, 0.1], [0.075, 0.17], [0.08, 0.175], [0.06, 0.13], [0.04, 0.1], [0, 0.1]], 16), 'chrome', { at: [0, 0.53, 0.33 + k * 0.14], rot: FLAT }) }
-    for (let k = 0; k < 4; k++) { const z = 0.32 + k * 0.1; s.put(tube([[0.17, 0.44, z], [0.27, 0.43, z - 0.02], [0.31, 0.36, z - 0.07], [0.32, 0.3, 0.12 + k * 0.015]], 0.026, { seg: 8 }), 'chrome', { mirror: true }) } pipe(s, [[0.32, 0.3, 0.2], [0.4, 0.23, -0.04], [0.42, 0.22, -0.2], [0.47, 0.24, -0.3]], 0.05)
+    for (let k = 0; k < 4; k++) { const z = 0.32 + k * 0.1; s.put(tube([[0.17, 0.44, z], [0.27, 0.43, z - 0.02], [0.31, 0.36, z - 0.07], [0.32, 0.3, 0.12 + k * 0.015]], 0.026, { seg: 8 }), 'chrome', { mirror: true }) } pipe(s, [[0.32, 0.3, 0.2], [0.4, 0.23, -0.04], [0.42, 0.22, -0.2], [0.47, 0.24, -0.3]], 0.05); pipe(s, [[0.13, 0.24, -0.5], [0.14, 0.25, -0.78], [0.15, 0.29, -0.98]], 0.055)
     lamp(s, [0.29, 0.46, 0.84], 0.085, { pod: 'chrome' }); s.put(tube([[0.29, 0.44, 0.8], [0.19, 0.3, 0.78]], 0.016, { seg: 6 }), 'chrome', { mirror: true }); lamp(s, [0.24, 0.42, -0.86], 0.05, { rot: [0, Math.PI, 0], coat: 'tail' }); s.put(tube([[0.6, 0.37, -0.58], [-0.6, 0.37, -0.58]], 0.04, { seg: 8 }), 'chrome')
     s.put(plate([[-0.3, 0], [0.3, 0], [0.27, 0.2], [-0.27, 0.2]], 0.02, 0.008), 'glass', { at: [0, 0.6, 0.17], rot: [-0.35, 0, 0] }); s.put(tube([[0.3, 0.6, 0.17], [0.27, 0.795, 0.1], [-0.27, 0.795, 0.1], [-0.3, 0.6, 0.17]], 0.014, { seg: 6, steps: 3 }), 'chrome'); bucketSeat(s, [0, 0.42, -0.28], 0.5, 0.5, 'accent', 'leather')
     cockpit(s, o, { seat: [0, 0.4, -0.3], wheel: [0, 0.76, 0.02], dash: [0, 0.62, 0.16], feet: [0.12, 0.3, 0.25], r: 0.13 })
-    return { size: [1.56, 1.5, 2.25], wheels, seat: [0, 0.4, -0.3], pose: 'drive', exhausts: [[0.5, 0.25, -0.38], [-0.5, 0.25, -0.38]] }
+    return { size: [1.56, 1.5, 2.25], wheels, seat: [0, 0.4, -0.3], pose: 'drive', exhausts: [[0.15, 0.3, -1.04], [-0.15, 0.3, -1.04]], flame: 1.2 }
   },
   retro(s, o) {
     const wheels = four(s, 0.6, [0.29, 0.66, 0.16], [0.32, -0.6, 0.2], 'wire')
