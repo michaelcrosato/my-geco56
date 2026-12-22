@@ -70,6 +70,41 @@
     }
    }
   },
+  "BeamOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 0.16."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it shows. Default 0.18. 0 keeps it until stop()."
+    },
+    "kind": {
+     "type": "\"lightning\" | \"laser\" | \"flow\" | \"tracer\"",
+     "optional": true,
+     "doc": "'laser' (default), 'lightning', 'flow' a soft stream that pulses along, 'tracer' the streak of a bullet."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "Brightness. Default 2.5."
+    },
+    "arch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it arches upwards in the middle."
+    }
+   }
+  },
   "BodyOptions": {
    "doc": "How something takes part in physics.",
    "props": {
@@ -425,6 +460,56 @@
     }
    }
   },
+  "DecalOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Metres across, or [width, length]. Default 1.5."
+    },
+    "normal": {
+     "type": "Place",
+     "optional": true,
+     "doc": "The way the surface faces, for walls. Default: the ground's own."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it has faded away. Default 15. 0 keeps it for the whole scene."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turned by this angle in radians: 0 points along +Z. Default any."
+    },
+    "glow": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shines with this strength instead of being painted on."
+    },
+    "on": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Stays with this entity, like a ring under a chosen soldier."
+    },
+    "opacity": {
+     "type": "number",
+     "optional": true,
+     "doc": "0..1. Default 1."
+    },
+    "spin": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radians per second."
+    }
+   }
+  },
   "EndOptions": {
    "doc": "",
    "props": {
@@ -535,6 +620,61 @@
     }
    }
   },
+  "ExplodeOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius in metres. Default 4."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health taken from things at the middle; about a third of it at the edge. Default 0."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it throws things from the middle. Default 11."
+    },
+    "from": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Who caused it. It is not hurt by it, nor is anyone on its team."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Only hurts and pushes things with this tag (or one of these)."
+    },
+    "cover": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walls protect what is behind them. Default false."
+    },
+    "fx": {
+     "type": "false | \"frost\" | \"puff\" | \"splash\" | \"crack\" | (string & {}) | \"shell\" | \"lightning\" | \"smoke\" | \"wind\" | \"swing\" | \"explosion\" | \"explosion_small\" | \"explosion_huge\" | \"explosion_magic\" | \"shockwave\" | \"pulse\" | \"slam\" | \"emp\" | \"fire\" | \"torch\" | \"bonfire\" | \"burn\" | \"flamethrower\" | \"fireball\" | \"embers\" | \"steam\" | \"exhaust\" | \"boost\" | \"jet\" | \"dust\" | \"land\" | \"step\" | \"skid\" | \"dash\" | \"debris\" | \"dig\" | \"hit\" | \"hit_slash\" | \"hit_blunt\" | \"hit_crit\" | \"hit_magic\" | \"block\" | \"sparks\" | \"hit_wall\" | \"blood\" | \"goo\" | \"hit_spark\" | \"parry\" | \"muzzle\" | \"hit_laser\" | \"ripple\" | \"bubbles\" | \"drip\" | \"wake\" | \"fountain\" | \"leaves\" | \"petals\" | \"snow\" | \"feathers\" | \"motes\" | \"fireflies\" | \"mist\" | \"confetti\" | \"fireworks\" | \"coins\" | \"gems\" | \"sparkle\" | \"stars\" | \"pickup\" | \"hearts\" | \"notes\" | \"heal\" | \"levelup\" | \"buff\" | \"debuff\" | \"aura\" | \"shield\" | \"portal\" | \"teleport\" | \"summon\" | \"magic\" | \"freeze\" | \"poison\" | \"holy\" | \"charge\" | \"vortex\" | \"sleep\" | \"dizzy\" | \"alert\" | \"question\" | \"glitch\" | \"appear\" | \"vanish\" | \"loot\"",
+     "optional": true,
+     "doc": "The effect to show. Default 'explosion'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Another sound, or false for none."
+    },
+    "shake": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "Camera shake, 0..1."
+    }
+   }
+  },
   "FightOptions": {
    "doc": "",
    "props": {
@@ -630,6 +770,451 @@
     }
    }
   },
+  "FxLayerOptions": {
+   "doc": "One layer of an effect: a kind of particle, how many, how they start and how they change.",
+   "props": {
+    "sprite": {
+     "type": "\"ball\" | \"rays\" | \"ring\" | \"puff\" | \"wisp\" | \"splash\" | \"drop\" | \"glow\" | \"dot\" | \"spark\" | \"glint\" | \"flare\" | \"pillar\" | \"burst\" | \"wave\" | \"slash\" | \"arc\" | \"cut\" | \"bolt\" | \"swirl\" | \"flame\" | \"bubble\" | \"flake\" | \"star\" | \"heart\" | \"plus\" | \"note\" | \"skull\" | \"zed\" | \"arrow\" | \"bang\" | \"what\" | \"rune\" | \"shard\" | \"hex\" | \"square\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"paw\" | \"claw\" | \"hole\" | \"orb\" | \"cage\" | (string & {})",
+     "optional": true,
+     "doc": "Its picture. Clouds: puff ball wisp flame. Light: glow dot spark glint flare rays pillar bolt. Force: burst ring wave slash arc cut swirl. Things: drop splash bubble flake shard star heart plus note skull zed arrow bang what rune hex square. 'orb' and 'cage' are balls of energy. Or a library flipbook."
+    },
+    "mesh": {
+     "type": "\"rock\" | \"splinter\" | \"metal\" | \"glass\" | \"ice\" | \"gem\" | \"coin\" | \"shell\" | \"bone\" | \"leaf\" | \"petal\" | \"feather\" | \"paper\"",
+     "optional": true,
+     "doc": "Small solid pieces instead of a picture: rock splinter metal glass ice gem coin leaf petal feather paper shell bone."
+    },
+    "decal": {
+     "type": "\"rays\" | \"circle\" | \"ring\" | \"glow\" | \"burst\" | \"wave\" | \"swirl\" | \"flake\" | \"star\" | \"heart\" | \"plus\" | \"skull\" | \"arrow\" | \"rune\" | \"hex\" | \"square\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"paw\" | \"claw\" | \"hole\" | \"target\" | \"halo\"",
+     "optional": true,
+     "doc": "A mark on the ground instead: scorch crack splat ring wave blob … (docs: fx)."
+    },
+    "beam": {
+     "type": "\"lightning\" | \"laser\" | \"flow\"",
+     "optional": true,
+     "doc": "A beam instead, h metres long, coming down the effect's direction. size is its width."
+    },
+    "tail": {
+     "type": "\"glow\" | \"smoke\" | \"wind\" | \"solid\"",
+     "optional": true,
+     "doc": "A ribbon behind the effect while it moves, size wide and life seconds long: for projectiles."
+    },
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many at once."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many per second, for as long as the effect runs."
+    },
+    "delay": {
+     "type": "FxRange",
+     "optional": true,
+     "doc": "Seconds to wait first."
+    },
+    "life": {
+     "type": "FxRange",
+     "optional": true,
+     "doc": "Seconds each one lives. Default 1."
+    },
+    "size": {
+     "type": "FxCurve",
+     "optional": true,
+     "doc": "Metres across, over its life. [start, end] changes fast at first, then slowly."
+    },
+    "vary": {
+     "type": "number",
+     "optional": true,
+     "doc": "How different their sizes are, 0..1. Default 0.3."
+    },
+    "color": {
+     "type": "Tint | Tint[]",
+     "optional": true,
+     "doc": "Colour, or a list of colours over its life."
+    },
+    "colors": {
+     "type": "Tint[]",
+     "optional": true,
+     "doc": "Each particle takes one of these colours instead."
+    },
+    "keep": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Keeps its own colours when the effect is given another colour."
+    },
+    "alpha": {
+     "type": "FxCurve",
+     "optional": true,
+     "doc": "How solid it is, 0..1, over its life. By default it fades at the end."
+    },
+    "power": {
+     "type": "FxCurve",
+     "optional": true,
+     "doc": "Light of its own, over its life. Without it, clouds and drops are lit by the world. Above 1 it blooms."
+    },
+    "lit": {
+     "type": "number",
+     "optional": true,
+     "doc": "Takes its brightness from the scene, 0..1. Default 1 without power, 0 with it. Give 1 to white things that are not light, such as rings on water."
+    },
+    "core": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the hot middle."
+    },
+    "heat": {
+     "type": "FxCurve",
+     "optional": true,
+     "doc": "Fire glowing inside a cloud, over its life: 1 is all fire, 0.4 glows in the cracks, 0 is smoke."
+    },
+    "deep": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the coolest fire, with heat."
+    },
+    "add": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 covers what is behind it, 1 only adds light."
+    },
+    "wear": {
+     "type": "FxCurve",
+     "optional": true,
+     "doc": "Eats its shape away, over its life, 0..1."
+    },
+    "shape": {
+     "type": "\"box\" | \"ball\" | \"ring\" | \"line\" | \"shell\" | \"disc\" | \"body\"",
+     "optional": true,
+     "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of that shape in metres. Default 0, a point."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres above the effect's place that they start; for 'line' and 'box' how tall it is."
+    },
+    "speed": {
+     "type": "FxRange",
+     "optional": true,
+     "doc": "Metres per second at the start."
+    },
+    "go": {
+     "type": "\"in\" | \"out\" | \"any\" | \"up\" | \"dir\" | \"flat\"",
+     "optional": true,
+     "doc": "Which way: 'out' from the middle, 'dir' along the effect's direction, 'up', 'in' towards the middle (arriving at the end of its life), 'flat' outwards along the ground, 'any'."
+    },
+    "spread": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the cone around that way, in radians."
+    },
+    "lift": {
+     "type": "FxRange",
+     "optional": true,
+     "doc": "Extra speed upwards."
+    },
+    "gravity": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second squared downwards. Below 0 it rises."
+    },
+    "drag": {
+     "type": "number",
+     "optional": true,
+     "doc": "How quickly the air slows it: 1 a little, 5 a lot."
+    },
+    "wind": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much the wind carries it, 0..1. Needs drag."
+    },
+    "swirl": {
+     "type": "number",
+     "optional": true,
+     "doc": "Swirling air: metres per second squared."
+    },
+    "bounce": {
+     "type": "number",
+     "optional": true,
+     "doc": "Meets the ground and keeps this much of its speed, 0..1."
+    },
+    "orbit": {
+     "type": "number",
+     "optional": true,
+     "doc": "Circles around the effect's middle, in radians per second."
+    },
+    "even": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Spaces a ring evenly instead of at random."
+    },
+    "turn": {
+     "type": "\"up\" | \"flat\" | \"face\" | \"along\" | \"level\"",
+     "optional": true,
+     "doc": "'face' the camera, 'along' its motion, 'flat' across the effect's direction, 'level' with its top towards the direction, 'up'right."
+    },
+    "stretch": {
+     "type": "number",
+     "optional": true,
+     "doc": "With 'along': seconds of motion it is stretched over."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height compared with width."
+    },
+    "rot": {
+     "type": "FxRange",
+     "optional": true,
+     "doc": "Angle it starts at, in radians. Default any."
+    },
+    "spin": {
+     "type": "FxRange",
+     "optional": true,
+     "doc": "Radians per second."
+    },
+    "stick": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much it moves along with the thing it follows, 0..1."
+    },
+    "home": {
+     "type": "number",
+     "optional": true,
+     "doc": "With the effect's 'to': how strongly it is drawn there. Default 8."
+    },
+    "soft": {
+     "type": "number",
+     "optional": true,
+     "doc": "Fades where it meets solid things, as a part of its size. 0 for a hard cut."
+    },
+    "rough": {
+     "type": "number",
+     "optional": true,
+     "doc": "How ragged its edge is, 0..1."
+    },
+    "warp": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much its picture ripples, 0..1."
+    },
+    "drift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shapes run upwards through it, as in flames."
+    },
+    "crisp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hard cartoon edges: 1 always, -1 never. Default: when the look is a cartoon one."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it is drawn closer to the camera than it is."
+    },
+    "clear": {
+     "type": "number",
+     "optional": true,
+     "doc": "For drops and splashes: 1 is clear as water, 0 thick as paint."
+    },
+    "trail": {
+     "type": "FxLayerOptions | FxLayerOptions[]",
+     "optional": true,
+     "doc": "What it leaves behind while it flies: another layer, with a rate."
+    },
+    "end": {
+     "type": "FxLayerOptions | FxLayerOptions[]",
+     "optional": true,
+     "doc": "What it bursts into when its life ends: another layer or several, with a count."
+    },
+    "land": {
+     "type": "FxLayerOptions | FxLayerOptions[]",
+     "optional": true,
+     "doc": "What appears where it meets the ground, in its place: another layer, often a decal."
+    }
+   }
+  },
+  "FxLightOptions": {
+   "doc": "A short light.",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is a room lamp, 6 an explosion."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it takes to die away. Lasting effects keep it on."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres above the effect."
+    }
+   }
+  },
+  "FxOptions": {
+   "doc": "",
+   "props": {
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is the usual size. 2 is twice as big."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Another main colour. The other colours follow it."
+    },
+    "dir": {
+     "type": "Place",
+     "optional": true,
+     "doc": "The way it goes: the shot's direction for a muzzle flash, away from the surface for a hit. Default up."
+    },
+    "on": {
+     "type": "Entity | Object3D<Object3DEventMap>",
+     "optional": true,
+     "doc": "Follow this entity (or three.js object); the place is then relative to it."
+    },
+    "amount": {
+     "type": "number",
+     "optional": true,
+     "doc": "More or fewer particles."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long a lasting effect runs. Default until stop(), or until its entity is gone."
+    },
+    "roll": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leans sword arcs and cuts to one side, in radians: 0.5 and then -0.5 make a combo, 1.57 cuts straight down."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Keep it running. Default: only effects made to last do."
+    },
+    "to": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where the particles fly to in the end: coins to a player, energy to a sword."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Another sound, or false for none."
+    },
+    "shake": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "Camera shake instead of its own, 0..1, or false."
+    },
+    "light": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False leaves out its light."
+    }
+   }
+  },
+  "FxRecipeOptions": {
+   "doc": "A whole effect: its layers and what goes with them.",
+   "props": {
+    "layers": {
+     "type": "FxLayerOptions[]",
+     "optional": false,
+     "doc": "The layers, drawn together."
+    },
+    "toon": {
+     "type": "FxLayerOptions[]",
+     "optional": true,
+     "doc": "Layers to use instead under the cartoon looks (toon, candy, clay, retro, blueprint)."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Its main colour. Giving g.fx another colour turns every colour by the same amount."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Runs until it is stopped."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that its middle sits above the place it is given, as with a portal on the ground."
+    },
+    "dir": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "The way it goes when it is not told. Default up: [0, 1, 0]."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds that rates run for when it does not loop. Default 0.5."
+    },
+    "light": {
+     "type": "FxLightOptions",
+     "optional": true,
+     "doc": "A flash of light, or a steady one for lasting effects."
+    },
+    "shake": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shakes the camera, 0..1, less from far away."
+    },
+    "bend": {
+     "type": "number",
+     "optional": true,
+     "doc": "Bends the picture behind it in a growing ring: radius in metres."
+    },
+    "sfx": {
+     "type": "string",
+     "optional": true,
+     "doc": "Sound to play."
+    },
+    "where": {
+     "type": "\"feet\" | \"middle\" | \"head\"",
+     "optional": true,
+     "doc": "Where it sits when it is given an entity instead of a place. Default 'middle'."
+    },
+    "follow": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Moves along with the entity it was given."
+    },
+    "warm": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The air is already full of it when it starts, as with falling leaves."
+    },
+    "about": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it, for the docs."
+    }
+   }
+  },
   "GameConfig": {
    "doc": "The game's description. Modules add their own options to it (see docs: game).",
    "props": {
@@ -712,6 +1297,36 @@
      "type": "\"any\" | \"landscape\" | \"portrait\"",
      "optional": true,
      "doc": "Asks phone players to turn their phone this way. Default 'any'."
+    }
+   }
+  },
+  "GhostOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Default a pale blue."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds each one takes to fade. Default 0.35."
+    },
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many, one after another. Default 1. A dash looks good with 5."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between them. Default 0.045."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "Brightness. Default 1."
     }
    }
   },
@@ -2019,7 +2634,7 @@
    "doc": "",
    "props": {
     "kind": {
-     "type": "\"gas\" | \"rock\" | \"ice\" | \"lava\" | \"earth\" | \"moon\"",
+     "type": "\"rock\" | \"ice\" | \"gas\" | \"lava\" | \"earth\" | \"moon\"",
      "optional": true,
      "doc": "Default 'gas', a giant with bands of cloud."
     },
@@ -2469,7 +3084,7 @@
      "doc": "Shows a face. Default: yes for characters. A name shows that icon instead."
     },
     "voice": {
-     "type": "false | \"alien\" | \"man\" | \"woman\" | \"child\" | \"elder\" | \"giant\" | \"robot\" | \"ghost\" | \"critter\" | \"blip\"",
+     "type": "false | \"blip\" | \"alien\" | \"man\" | \"woman\" | \"child\" | \"elder\" | \"giant\" | \"robot\" | \"ghost\" | \"critter\"",
      "optional": true,
      "doc": "How they sound: 'man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip', or false for silence. Default: one that fits the name."
     },
@@ -2875,6 +3490,36 @@
     }
    }
   },
+  "ShockwaveOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it reaches, in metres. Default 5."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it takes. Default 0.5."
+    },
+    "bend": {
+     "type": "number",
+     "optional": true,
+     "doc": "How strongly it bends the picture, 0..2. Default 1."
+    },
+    "dust": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Kicks up dust along the ground. Default true."
+    }
+   }
+  },
   "ShootOptions": {
    "doc": "",
    "props": {
@@ -3009,7 +3654,7 @@
      "doc": "An hour from 0 to 24, or a name. Default 'afternoon'."
     },
     "weather": {
-     "type": "\"clear\" | \"fair\" | \"cloudy\" | \"overcast\" | \"fog\" | \"rain\" | \"storm\" | \"snow\" | \"blizzard\" | \"dust\" | \"ash\"",
+     "type": "\"dust\" | \"snow\" | \"clear\" | \"fair\" | \"cloudy\" | \"overcast\" | \"fog\" | \"rain\" | \"storm\" | \"blizzard\" | \"ash\"",
      "optional": true,
      "doc": "Default 'fair': sun and some big clouds."
     },
@@ -3260,6 +3905,56 @@
     }
    }
   },
+  "TelegraphOptions": {
+   "doc": "",
+   "props": {
+    "shape": {
+     "type": "\"cone\" | \"circle\" | \"ring\" | \"line\"",
+     "optional": true,
+     "doc": "Default 'circle'."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "The middle of a circle or ring, the tip of a cone, the start of a line."
+    },
+    "dir": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where a cone or line points: a direction, or an entity to aim at."
+    },
+    "size": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Metres: radius of a circle or ring, length of a cone, or [width, length] of a line. Default 3."
+    },
+    "angle": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of a cone in radians. Default 1.2."
+    },
+    "hole": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of the safe hole in a ring. Default half of size."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it is full, which is when to strike. Default 1."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Default a warning red."
+    },
+    "on": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Stays with this entity."
+    }
+   }
+  },
   "ThemeOptions": {
    "doc": "Your own colours and fonts on top of a theme.",
    "props": {
@@ -3467,6 +4162,61 @@
      "type": "boolean",
      "optional": true,
      "doc": "Lights up its rim: use me now."
+    }
+   }
+  },
+  "TrailOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 0.25."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until each part of the tail is gone. Default 0.35."
+    },
+    "from": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "For blades: where the edge starts and ends, relative to the thing: from: [0, 0.2, 0], to: [0, 1.1, 0]."
+    },
+    "to": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": ""
+    },
+    "kind": {
+     "type": "\"glow\" | \"slash\" | \"smoke\" | \"wind\" | \"solid\" | \"tyre\" | \"swing\"",
+     "optional": true,
+     "doc": "'glow' a line of light, 'slash' the arc of a blade (default with from and to), 'swing' one stroke of what a character holds, or of its fastest hand or foot, 'smoke', 'tyre' marks on the ground, 'wind' thin white streaks, 'solid' a band of colour."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "Brightness. Default 2 for light."
+    },
+    "at": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Where it is attached, relative to the thing."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to wait before it starts."
+    },
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "With 'swing', for bodies that neither hold a thing nor have limbs: how far the arc reaches, in metres. Default 2."
     }
    }
   },
@@ -4447,6 +5197,13 @@
   },
   {
    "on": "Game",
+   "name": "beam",
+   "sig": "beam(from: Place | Entity, to: Place | Entity, o?: BeamOptions): Beam",
+   "doc": "A laser, a lightning bolt or a stream between two places or entities.",
+   "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
    "name": "box",
    "sig": "box(o: ShapeOptions): Prop",
    "doc": "A box, centred on pos.",
@@ -4496,6 +5253,13 @@
   },
   {
    "on": "Game",
+   "name": "decal",
+   "sig": "decal(name: DecalName | (string & {}) | Texture, at: Place | Entity, o?: DecalOptions): Decal",
+   "doc": "Leaves a mark on the ground or a wall: scorch, crack, splat, foot, circle, target …, or any library texture.",
+   "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
    "name": "demo",
    "sig": "demo: boolean",
    "doc": "True while the play scene runs as the moving backdrop of the title screen: nobody is playing.",
@@ -4517,6 +5281,13 @@
   },
   {
    "on": "Game",
+   "name": "explode",
+   "sig": "explode(at: Place, o?: ExplodeOptions): Entity[]",
+   "doc": "An explosion with everything: effect, sound, shake, damage that falls off, and a push. Returns what it hit.",
+   "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
    "name": "filming",
    "sig": "filming: boolean",
    "doc": "True while a cutscene plays.",
@@ -4531,10 +5302,31 @@
   },
   {
    "on": "Game",
+   "name": "flash",
+   "sig": "flash(color?: Tint, amount?: number, seconds?: number): void",
+   "doc": "Fills the screen with a colour that fades: g.flash('white', 0.6, 0.3).",
+   "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
    "name": "frame",
    "sig": "frame(fn: (dt: number) => void)",
    "doc": "Runs fn on every drawn frame until the scene ends. Only for looks: never change the game here.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "fx",
+   "sig": "fx: ((name: FxName | (string & {}), at: Place | Entity, o?: FxOptions) => Effect) & { define(name: string, recipe: FxRecipeOptions): void; recipe(name: string): FxRecipeOptions; names(): string[]; system: Effects }",
+   "doc": "Plays an effect at a place or on an entity: g.fx('explosion', pos, { scale: 2 }). Lasting ones run until stop(). All names: ./geco docs fx. g.fx.define(name, recipe) makes your own, g.fx.recipe(name) gives a copy of one to change, g.fx.names() lists them.",
+   "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
+   "name": "ghost",
+   "sig": "ghost(e: Entity, o?: GhostOptions): void",
+   "doc": "Leaves glowing copies of a thing behind, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }).",
+   "file": "engine/fx/fx.ts"
   },
   {
    "on": "Game",
@@ -4563,6 +5355,13 @@
    "sig": "groundAt(x: number, z: number): number",
    "doc": "Height of the ground at x, z: where something would stand. In a building, the lowest floor.",
    "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Game",
+   "name": "hitstop",
+   "sig": "hitstop(seconds?: number): void",
+   "doc": "Freezes the game for an instant, so that a hit lands: 0.05 light, 0.12 heavy.",
+   "file": "engine/fx/fx.ts"
   },
   {
    "on": "Game",
@@ -4818,6 +5617,13 @@
   },
   {
    "on": "Game",
+   "name": "rush",
+   "sig": "rush(amount?: number, seconds?: number): void",
+   "doc": "The feeling of speed: the picture streaks at its edges. 0..1, until you change it, or for some seconds.",
+   "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
    "name": "save",
    "sig": "save: Record<string, any>",
    "doc": "Your values kept between visits. Just write to it: g.save.best = 12.",
@@ -4860,10 +5666,24 @@
   },
   {
    "on": "Game",
+   "name": "shake",
+   "sig": "shake(amount?: number, at?: Place): void",
+   "doc": "Shakes the camera: 0.2 a step, 0.5 a hit, 1 a disaster. Give a place to make it weaker from far away.",
+   "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
    "name": "shatter",
    "sig": "shatter(e: Entity, o?: ShatterOptions): void",
    "doc": "Breaks a thing into tumbling pieces and removes it.",
    "file": "engine/kit/story.ts"
+  },
+  {
+   "on": "Game",
+   "name": "shockwave",
+   "sig": "shockwave(at: Place | Entity, o?: ShockwaveOptions): void",
+   "doc": "A growing ring that bends the air and sweeps the ground. Only for looks.",
+   "file": "engine/fx/fx.ts"
   },
   {
    "on": "Game",
@@ -4878,6 +5698,13 @@
    "sig": "sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'>",
    "doc": "Sun, clouds, air, weather and the light they give. g.sky() alone is a lovely afternoon. g.sky.set({ … }, seconds) changes it smoothly, g.sky.now tells the hour, darkness and weather, g.sky.strike(at) throws lightning.",
    "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "Game",
+   "name": "slowmo",
+   "sig": "slowmo(scale?: number, seconds?: number): void",
+   "doc": "Slow motion, eased in and out: g.slowmo(0.3, 1) runs at a third of the speed for one real second.",
+   "file": "engine/fx/fx.ts"
   },
   {
    "on": "Game",
@@ -4902,10 +5729,24 @@
   },
   {
    "on": "Game",
+   "name": "telegraph",
+   "sig": "telegraph(o: TelegraphOptions): Telegraph",
+   "doc": "Warns of an attack on the ground: const t = g.telegraph({ shape: 'circle', at, size: 3, seconds: 1 }); await t; for (const p of t.inside('player')) p.hurt(20)",
+   "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
    "name": "time",
    "sig": "time",
    "doc": "Seconds since the scene started, in game time.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "trail",
+   "sig": "trail(what: Entity | Object3D | (() => Place), o?: TrailOptions): Trail",
+   "doc": "A tail behind something that moves: a projectile, a dash, tyres, or a blade (give from and to).",
+   "file": "engine/fx/fx.ts"
   },
   {
    "on": "Game",

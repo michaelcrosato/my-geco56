@@ -1,0 +1,80 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { play } from './harness.mjs'
+
+/** Collects what the browser itself complains about: shaders that do not compile, illegal draws. */
+const listen = (s) => { const bad = []; s.page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) bad.push(m.text().slice(0, 300)) }); return bad }
+
+for (const look of ['natural', 'toon']) test(`every effect plays without a complaint in the ${look} look, and leaves nothing behind`, async () => {
+  const s = await play(`g.plane({ size: 60 }); g.capsule({ pos: [0, 0.9, 0], h: 1.8, tag: 'dummy', body: 'none' }); g.camera.look([0, 4, -12], [0, 1, 0])`, { config: `look: '${look}'` }), bad = listen(s)
+  const out = await s.eval(async (g) => {
+    const quiet = [], sys = g.fx.system; await __geco.run(0.2)
+    for (const n of g.fx.names()) {
+      const a = g.fx(n, [0, 0.5, 0]), b = g.fx(n, g.find('dummy'), { scale: 1.4, color: '#40a0ff', amount: 0.5 }); await __geco.run(0.12)
+      if (!sys.particles.n && !sys.bits.count && !sys.decals.list.length && !sys.ribbons.beams.length) quiet.push(n)
+      a.stop(); b.stop(0.1)
+    }
+    await __geco.run(14)
+    return { quiet, names: g.fx.names().length, live: sys.live.length, particles: sys.particles.n, bits: sys.bits.count, ribbons: sys.ribbons.trails.length + sys.ribbons.beams.length, lamps: g.render.lamps.length }
+  })
+  assert.deepEqual(out.quiet, []); assert.ok(out.names >= 60); assert.deepEqual({ ...out, quiet: 0, names: 0 }, { quiet: 0, names: 0, live: 0, particles: 0, bits: 0, ribbons: 0, lamps: 0 })
+  assert.deepEqual(await s.errors(true), []); assert.deepEqual(bad, []); await s.close()
+})
+test('effects never touch the rules: the same game with and without them ends the same', async () => {
+  const code = (fx) => `g.plane({ size: 40 }); for (let i = 0; i < 10; i++) g.box({ pos: [g.range(-1, 1), 2 + i * 1.1, g.range(-1, 1)], size: 0.8, body: 'dynamic', tag: 'crate' })
+    g.state.log = []; g.every(0.1, () => { g.state.log.push(g.rng.next(), Math.random()); ${fx ? `const c = g.pick(g.all('crate')); g.fx('explosion', c.pos); g.fx('fire', c, { seconds: 0.2 }); g.decal('scorch', c.pos); g.ghost(c, { count: 2 }); g.beam([0, 5, 0], c, { kind: 'lightning' }); g.trail(c, { seconds: 0.2 }); g.shockwave(c.pos); g.flash('red', 0.3); g.shake(0.4); g.hitstop(0.05); g.slowmo(0.5, 0.2)` : `g.pick(g.all('crate'))`} })`
+  const end = []; for (const fx of [true, false]) { const s = await play(code(fx)); await s.run(3); end.push(await s.eval((g) => ({ log: g.state.log, at: g.all('crate').map((e) => [e.pos.x, e.pos.y, e.pos.z]) }))); assert.deepEqual(await s.errors(), []); await s.close() }
+  assert.deepEqual(end[0], end[1])
+})
+test('an explosion hurts less further away, spares friends and pushes things', async () => {
+  const s = await play(`g.plane({ size: 40 }); const at = (x: number, o: any = {}) => g.box({ pos: [x, 0.5, 0], size: 0.8, hp: 100, ...o })
+    g.state.a = at(1); g.state.b = at(3); g.state.c = at(9); g.state.d = at(-1.5, { team: 'us' }); g.state.me = at(-2.5, { team: 'us' }); g.state.e = at(-3.4, { hp: undefined, body: 'dynamic' })
+    g.after(0.2, () => { g.state.hit = g.explode([0, 0.5, 0], { r: 4, damage: 60, from: g.state.me }).length })`)
+  await s.run(0.25); const r = await s.eval((g) => ({ hit: g.state.hit, hp: ['a', 'b', 'c', 'd', 'me'].map((k) => g.state[k].hp), v: g.state.e.vel.x })); assert.deepEqual(await s.errors(), [])
+  assert.ok(r.hp[0] < r.hp[1] && r.hp[1] < 100, JSON.stringify(r)); assert.deepEqual(r.hp.slice(2), [100, 100, 100]); assert.equal(r.hit, 3); assert.ok(r.v < -1); await s.close()
+})
+test('a telegraph resolves when it is full and knows who stands inside', async () => {
+  const s = await play(`g.plane({ size: 40 }); for (const [x, z] of [[0, 3], [3, 0], [0, 7]]) g.ball({ pos: [x, 0.5, z], r: 0.3, tag: 'p', body: 'none' })
+    const log: any = (g.state.log = {}), n = (t: any) => t.inside('p').map((e: any) => e.pos.x + ',' + e.pos.z).join(' ')
+    for (const o of [{ shape: 'circle', at: [0, 0], size: 4 }, { shape: 'cone', at: [0, 0], dir: [0, 0, 1], size: 5, angle: 1 }, { shape: 'line', at: [0, 0], dir: [0, 0, 1], size: [1, 9] }, { shape: 'ring', at: [0, 0], size: 8, hole: 4 }] as any[]) (async () => { const t = g.telegraph({ ...o, seconds: 0.5 }); await t; log[o.shape] = [Math.round(g.time * 10) / 10, n(t)] })()
+    const gone = g.telegraph({ at: [0, 0], seconds: 0.4 }); (async () => { await gone; log.gone = true })(); g.after(0.2, () => gone.cancel())`)
+  await s.run(1); assert.deepEqual(await s.eval((g) => g.state.log), { circle: [0.5, '0,3 3,0'], cone: [0.5, '0,3'], line: [0.5, '0,3 0,7'], ring: [0.5, '0,7'] }); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('lasting effects follow, move and end; an effect ends with its entity', async () => {
+  const s = await play(`g.plane({ size: 40 }); const e = g.state.e = g.ball({ pos: [0, 1, 0], r: 0.3, body: 'none' }); g.state.f = g.fx('fire', [0, 0.5, 0], { on: e }); g.state.t = g.trail(e, { width: 0.2 }); g.state.s = g.fx('smoke', [5, 0, 5], { seconds: 0.5 }); g.update((dt) => { e.pos.x += 2 * dt })`)
+  await s.run(1); const a = await s.eval((g) => ({ x: g.state.f.pos.x, y: g.state.f.pos.y, ex: g.state.e.pos.x, on: g.state.f.alive, knots: g.state.t._knots.length })); assert.ok(Math.abs(a.x - a.ex) < 0.05 && Math.abs(a.y - 1.5) < 0.05 && a.on && a.knots > 5, JSON.stringify(a))
+  await s.eval((g) => g.state.e.remove()); await s.run(6); assert.deepEqual(await s.eval((g) => [g.state.f.alive, g.state.s.alive, g.state.t.alive, g.fx.system.particles.n, g.render.lamps.length]), [false, false, false, 0, 0]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a swing follows the blade that is held, and ends when it stops', async () => {
+  const s = await play(`g.plane({ size: 40 }); const who: any = g.capsule({ pos: [0, 0.9, 0], h: 1.8, body: 'none' }), arm = new THREE.Group(), sword = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.1).translate(0, 0.5, 0)); arm.position.y = 0.5; sword.position.z = 0.6; sword.rotation.x = 1.57; arm.add(sword); who.object.add(arm)
+    who.holding = (side: string) => side === 'right' ? sword : undefined; g.state.t = g.trail(who, { kind: 'swing' }); g.update((dt) => { if (g.time < 0.25) arm.rotation.y += 14 * dt }); g.trail(g.box({ pos: [5, 0.5, 0], body: 'none' }), { kind: 'swing' })`)
+  await s.run(0.2); const a = await s.eval((g) => ({ knots: g.state.t._knots.length, reach: Math.hypot(g.state.t._knots[0].b.x, g.state.t._knots[0].b.z), arcs: g.fx.system.live.filter((e) => e.name === 'swing').length })); assert.ok(a.knots > 4 && a.reach > 1.6 && a.reach < 2 && a.arcs === 1, JSON.stringify(a))
+  await s.run(0.8); assert.equal(await s.eval((g) => g.fx.system.ribbons.trails.length), 0); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('slow motion and frozen instants change the pace and give it back', async () => {
+  const s = await play(`g.state.on = true`, { live: true }), look = () => s.eval((g) => [g.time, g.speed]), rest = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f) => { for (let i = 0; i < 100; i++) { const v = await look(); if (f(v)) return v; await rest(50) } return look() }
+  await until(([t]) => t > 0.3); await s.eval((g) => g.slowmo(0.2, 0.6)); assert.ok((await until(([, v]) => v < 0.5))[1] < 0.5); assert.equal((await until(([, v]) => v === 1))[1], 1)
+  await s.eval((g) => { g.speed = 2; g.hitstop(0.3) }); assert.equal((await look())[1], 0); assert.equal((await until(([, v]) => v > 0))[1], 2); const a = (await look())[0]; await rest(300); assert.ok((await look())[0] > a); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('your own effects, and mistakes that say how to fix them', async () => {
+  const s = await play(`g.plane({ size: 40 }); const t = (f: () => void) => { try { f(); return 'nothing' } catch (e: any) { return e.message } }
+    g.fx.define('bubble_pop', { color: 'pink', layers: [{ sprite: 'bubble', count: 8, speed: 2, size: [0.2, 0.4], end: { sprite: 'ring', size: [0.1, 0.5], life: 0.2 } }, { mesh: 'gem', count: 3, speed: 3 }] }); g.fx('bubble_pop', [0, 1, 0])
+    const blue = g.fx.recipe('fire'); blue.color = 'blue'; g.fx.define('blue_fire', blue); g.fx('blue_fire', [2, 0])
+    g.state.log = [t(() => g.fx('explosoin' as any, [0, 0, 0])), t(() => g.fx('fire', undefined as any)), t(() => g.fx('fire', [0, 0], { size: 2 } as any)), t(() => g.fx.define('x', { layers: [{ sprite: 'pufff' }] })), t(() => g.fx.define('x', { layers: [{ sprite: 'puff', speeed: 2 } as any] })), t(() => g.fx.define('x', { layers: [] })), t(() => g.decal('scorhc', [0, 0])), t(() => g.telegraph({} as any)), t(() => g.trail(5 as any)), t(() => g.slowmo(0))]`)
+  await s.run(1); const log = await s.eval((g) => g.state.log); [/Did you mean "explosion"/, /not told where/, /unknown option "size"[\s\S]*scale/, /no sprite called "pufff"[\s\S]*"puff"/, /unknown option "speeed"[\s\S]*speed/, /no layers/, /"scorch"/, /not told where/, /something that moves/, /not possible/].forEach((re, i) => assert.match(log[i], re)); for (const m of log) assert.match(m, /Fix: /)
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('the guide names every effect and marks the lasting ones', async () => {
+  const s = await play(''), all = await s.eval((g) => Object.fromEntries(g.fx.names().map((n) => [n, !!g.fx.recipe(n).loop]))); await s.close()
+  const table = fs.readFileSync(new URL('../docs/fx.md', import.meta.url), 'utf8').split('|---|---|\n')[1].split('\n\n')[0].split('\n').flatMap((row) => row.split('|')[2].trim().split(' '))
+  assert.deepEqual(table.sort(), Object.entries(all).map(([n, lasts]) => n + (lasts ? '∞' : '')).sort(), 'Correct the table in docs/fx.md.')
+})
+test('five thousand particles stay within a handful of draw calls', async () => {
+  const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 8, -22], [0, 1, 6])`, { tool: { quality: 'high' } }), bad = listen(s)
+  const r = await s.eval(async (g) => {
+    const names = ['fire', 'smoke', 'aura', 'snow', 'fountain', 'portal'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 200; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2 }); if (k % 3 === 2) await __geco.run(0.4) }
+    g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const gl = g.render.gl, late = g.render.pipeline.late, draw = gl.render; let calls = 0; gl.render = function (sc, cam) { const n = gl.info.render.calls; draw.call(gl, sc, cam); if (sc === late) calls = gl.info.render.calls - n }; __geco.draw(); gl.render = draw; return { live: P.n, calls }
+  })
+  assert.ok(r.live >= 4500 && r.calls >= 2 && r.calls <= 6, JSON.stringify(r)); assert.deepEqual(bad, []); await s.close()
+})
