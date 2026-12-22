@@ -33,6 +33,8 @@ export const FIXTURES: Record<string, Fixture> = {
   reactor: { model: 'reactor', at: [0, 2.1, 0], color: '#59d8ff', power: 9, range: 17, size: 1, halo: 5.5, solid: true },
   holo: { model: 'table_holo', at: [0, 1.5, 0], color: '#5fd4ff', power: 1.8, range: 7, size: 0.4, halo: 2.4, solid: true },
   toytorch: { model: 'toy_torch_mounted', at: [0, 0.85, 0.5], color: '#ffc48a', power: 3, range: 12, size: 0.16, flicker: 0.3, flames: [[0, 0.5, 0.36, 0.42]], halo: 1.9 },
+  street: { model: 'low_streetlight_single', at: [0, 4.85, 0], color: '#ffd9a0', power: 5, range: 15, size: 0.25, halo: 3.2, solid: true },
+  post: { model: 'lamp_post', at: [0.42, 2.25, 0], color: '#ffbf78', power: 3.4, range: 12, size: 0.14, flicker: 0.1, halo: 2, solid: true },
   crystals: { model: 'crystals', at: [0, 0.8, 0], color: '#7fb4ff', power: 3, range: 12, size: 0.4, halo: 3, solid: true },
   mushrooms: { model: 'mushrooms_glow', at: [0, 0.7, 0], color: '#48e0c0', power: 1.8, range: 9, size: 0.3, halo: 2 },
   tank: { model: 'tank', at: [0, 1.4, 0], color: '#40f0b0', power: 2.4, range: 9, size: 0.5, halo: 3, solid: true },
@@ -41,7 +43,7 @@ export const FIXTURES: Record<string, Fixture> = {
 export function addFixture(level: Level, kind: string, x: number, y: number, z: number, yaw: number, room: LevelRoom | undefined, o: { power?: number; color?: string; model?: false }) {
   const f = FIXTURES[kind], c = Math.cos(yaw), s = Math.sin(yaw), P = (a: number, b: number, d: number): [number, number, number] => [x + a * c + d * s, y + b, z - a * s + d * c], id = room?.id ?? -1, floor = room?.floor ?? 0, tone = level.style.lamps?.tone, k = level.style.lamps?.power ?? 1
   if (f.model && o.model !== false && level.canPlace(f.model)) level.place(f.model, x, y, z, yaw, { room: id, floor, top: f.top, solid: f.solid, low: f.solid, far: f.top ? 90 : 70 })
-  const color = new Color(o.color ?? (tone && !f.flames ? tone : f.color)), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k, f.range * (level.style.lamps?.range ?? 1), f.size, f.flicker ?? 0, !!f.down, floor); level.lamps.push(l)
+  const color = new Color(o.color ?? (tone && !f.flames ? tone : f.color)), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k, f.range * (level.style.lamps?.range ?? 1), f.size, f.flicker ?? 0, !!f.down, floor, room?.outside ?? false); level.lamps.push(l)
   if (f.flames) { const hot = new Color(o.color ?? '#ff8a30'); for (const [a, b, d, size] of f.flames) level.glow.flame(...P(a, b, d), size, hot, l) }
   if (f.halo) level.glow.halo(...P(...f.at), f.halo, color, f.down ? 0.55 : 1, l)
   return l

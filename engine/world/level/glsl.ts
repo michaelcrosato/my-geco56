@@ -14,7 +14,7 @@ export const LV = {
   /** texels across, texels down (one storey), storeys, metres from storey to storey */ gLvGrid: { value: new Vector4(1, 1, 1, 4) },
   /** first row of the lists, cells across, cells down, metres per cell */ gLvData: { value: new Vector4() },
   /** strength of the lamps, strength of the soft light, lamps per place, height of the ceiling */ gLvSet: { value: new Vector4(1, 1, 0, 4) },
-  /** steps of a shadow, people that cast shadows, brightness reflections were taken at */ gLvMore: { value: new Vector4(8, 0, 1, 0) },
+  /** steps of a shadow, people that cast shadows, brightness reflections were taken at, how dark it is outside or -1 where nothing is */ gLvMore: { value: new Vector4(8, 0, 1, 0) },
   /** Towards the sun, 1 while it shines through windows; and its light */ gLvSun: { value: new Vector4(0, 1, 0, 0) }, gLvSunC: { value: new Color() },
   /** The people nearest to the camera: feet x, y, z and radius. */ gLvBody: { value: Array.from({ length: 8 }, () => new Vector4()) },
 }
@@ -78,7 +78,7 @@ const BEGIN = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
   vec3 lvP = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, lvN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), lvG = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
   float lvIn = 0.0, lvRoof = 0.0, lvF = lvStorey( lvP.y ), lvA = 1.0; vec3 lvQ = lvP + lvG * 0.05;
-  if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
+  if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; if ( gLvMore.w >= 0.0 && lvP.y > gLvBox.w + lvF * gLvGrid.w + gLvSet.w + 0.04 ) a = min( a, 0.5 ); lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
 #endif
 `
 const POINT = /* glsl */`
@@ -111,7 +111,7 @@ const LAMPS = /* glsl */`
   #undef LV_AT
 #endif
 `
-const SOFT = /* glsl */`if ( probesIntensity[ 0 ] < 0.0 ) { if ( lvIn > 0.5 ) irradiance += lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA; } else {`
+const SOFT = /* glsl */`if ( probesIntensity[ 0 ] < 0.0 ) { if ( lvIn > 0.5 ) irradiance += lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA * ( lvRoof > 0.5 ? 1.0 : max( gLvMore.w, 0.0 ) ); } else {`
 let done = false
 /** Teaches three's lights to look at the level. Called once, before anything is drawn. */
 export function patchLights() {

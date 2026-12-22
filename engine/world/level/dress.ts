@@ -36,7 +36,7 @@ export class Space {
     if (from[t] < 0) return; for (let n = t; n !== s; n = from[n]) this.box(this.x0 + (n % W + 0.5) / 2, this.z0 + (Math.floor(n / W) + 0.5) / 2, width / 2, width / 2, 0, WAY)
   }
 }
-export interface ThingOptions { y?: number; scale?: number; /** Do not take up floor. */ free?: boolean; solid?: boolean; far?: number; tint?: Color; /** Put it even where a way is kept clear. */ force?: boolean; /** Belongs to what stands there already, as a chair does to its table. */ with?: boolean; gap?: number }
+export interface ThingOptions { y?: number; scale?: number; /** Do not take up floor. */ free?: boolean; solid?: boolean; far?: number; tint?: Color; /** Put it even where a way is kept clear. */ force?: boolean; /** Belongs to what stands there already, as a chair does to its table. */ with?: boolean; /** false: a lamp stands in it, so it casts no shadow. */ shade?: boolean; gap?: number }
 /** What a theme has in its hands while it furnishes one room. */
 export class Dresser {
   readonly rng: Rng; readonly bays: Bay[]; readonly corners: { x: number; z: number; yaw: number }[]; readonly w: number; readonly d: number; readonly y: number; used = new Set<Bay>()
@@ -54,7 +54,7 @@ export class Dresser {
   put(name: string, x: number, z: number, yaw = 0, o: ThingOptions = {}): boolean {
     if (!this.has(name)) return false; const k = o.scale ?? 1, [w, h, d] = this.size(name), gap = o.gap ?? 0.02
     if (!o.free && !o.y) { const hit = this.space.box(x, z, w * k / 2 + gap, d * k / 2 + gap, yaw); if (hit & (o.force ? WALL | TAKEN : o.with ? WALL | WAY : WALL | WAY | TAKEN)) return false; this.space.box(x, z, w * k / 2, d * k / 2, yaw, TAKEN) }
-    this.level.place(name, x, this.y + (o.y ?? 0), z, yaw, { room: this.room.id, scale: k, solid: o.solid ?? (!o.free && !o.y && h * k > 0.3), low: !o.y && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
+    this.level.place(name, x, this.y + (o.y ?? 0), z, yaw, { room: this.room.id, scale: k, solid: o.solid ?? (!o.free && !o.y && h * k > 0.3), low: o.shade !== false && !o.y && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
   }
   /** Bays of wall nobody has used, longest free stretch from doors first or in random order. */
   free(want: (b: Bay) => boolean = () => true) { return this.rng.shuffle(this.bays.filter((b) => !b.hole && !b.pool && !this.used.has(b) && want(b))) }

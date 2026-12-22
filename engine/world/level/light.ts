@@ -10,7 +10,7 @@ import { LV } from './glsl'
 /** A lamp that belongs to a level. Any number of them may shine at once. Change power, color or on while playing. */
 export class LevelLamp {
   /** 1 is a room lamp, 0.3 a candle. */ power = 1; on = true
-  constructor(readonly pos: Vector3, readonly color: Color, power: number, /** Metres it reaches. */ readonly range: number, /** Radius of what shines: larger is softer. */ readonly size: number, readonly flicker: number, /** Shines only downwards, as lamps in a ceiling do. */ readonly down: boolean, readonly floor: number) { this.power = power }
+  constructor(readonly pos: Vector3, readonly color: Color, power: number, /** Metres it reaches. */ readonly range: number, /** Radius of what shines: larger is softer. */ readonly size: number, readonly flicker: number, /** Shines only downwards, as lamps in a ceiling do. */ readonly down: boolean, readonly floor: number, /** Under the open sky: burns when it is dark. */ readonly outside = false) { this.power = power }
 }
 /** Daylight through a window: middle, direction into the room, area in square metres. */
 export interface SkyPane { pos: Vector3; n: [number, number, number]; area: number; color: Color; floor: number }
@@ -32,7 +32,8 @@ export interface LightPlan {
   lattices: Lattice[]; cell: number; /** Floor to ceiling, and floor to the next floor. */ tall: number; rise: number; y0: number
   lamps: LevelLamp[]; panes: SkyPane[]; lows: Low[]; posts: { x: number; z: number; r: number; round: boolean; floor: number }[]
   /** Average colours of floor, walls and ceiling, room by room. */ colors: [Color, Color, Color][]
-  /** Under the sky, which lights the place itself: only the lamps are worked out. */ open: boolean
+  /** Rooms under the sky, which lights them itself: only their lamps are worked out here. */ outside: boolean[]
+  /** No sky above anything. */ closed: boolean
   /** Extra light everywhere, so that no corner is black. */ fill: Color
   /** Towards the sun, its light, and the windows it shines through. */ sun: { dir: Vector3; color: Color } | null; suns: SunWindow[]
 }
@@ -58,8 +59,8 @@ export class Lighting {
     const each = (ax: number, az: number, bx: number, bz: number, fn: (i: number, x: number, z: number) => void) => { const i0 = Math.max(0, Math.floor((ax - x0) * k)), i1 = Math.min(nx - 1, Math.ceil((bx - x0) * k)), j0 = Math.max(0, Math.floor((az - z0) * k)), j1 = Math.min(ny - 1, Math.ceil((bz - z0) * k)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * nx + i, x0 + (i + 0.5) / k, z0 + (j + 0.5) / k) }
     for (const q of p.posts) if (q.floor === f) D.box(q.x, q.z, q.r, q.r, q.round)
     for (const q of p.lows) if (q.floor === f) { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), R = 1.3, ex = Math.abs(q.hx * c) + Math.abs(q.hz * s) + R, ez = Math.abs(q.hx * s) + Math.abs(q.hz * c) + R; each(q.x - ex, q.z - ez, q.x + ex, q.z + ez, (i, x, z) => { const px = x - q.x, pz = z - q.z, ax = Math.abs(px * c - pz * s) - q.hx, az = Math.abs(px * s + pz * c) - q.hz, d = q.round ? Math.hypot(px, pz) - q.hx : ax > 0 && az > 0 ? Math.sqrt(ax * ax + az * az) : Math.max(ax, az); if (d < g[i]) { g[i] = d; h[i] = q.h } }) }
-    const inside = new Uint8Array(nx * ny); for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) { const kind = L.kind[j * L.N + i]; if (kind === VOID) continue; for (let z = Math.round((L.zs[j] - z0) * k); z < Math.round((L.zs[j + 1] - z0) * k); z++) inside.fill(1, z * nx + Math.round((L.xs[i] - x0) * k), z * nx + Math.round((L.xs[i + 1] - x0) * k)) }
-    const base = f * ny * nx * 4; for (let i = 0; i < nx * ny; i++) { const o = base + i * 4; data[o] = near(w[i]); data[o + 1] = near(g[i]); data[o + 2] = near(h[i]); data[o + 3] = inside[i] ? p.open ? 0x3800 : 0x3c00 : 0 }
+    const inside = new Uint8Array(nx * ny); for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) { const kind = L.kind[j * L.N + i]; if (kind === VOID) continue; const room = L.room[j * L.N + i], sky = room < 0 ? !p.closed : p.outside[room]; for (let z = Math.round((L.zs[j] - z0) * k); z < Math.round((L.zs[j + 1] - z0) * k); z++) inside.fill(sky ? 1 : 2, z * nx + Math.round((L.xs[i] - x0) * k), z * nx + Math.round((L.xs[i + 1] - x0) * k)) }
+    const base = f * ny * nx * 4; for (let i = 0; i < nx * ny; i++) { const o = base + i * 4; data[o] = near(w[i]); data[o + 1] = near(g[i]); data[o + 2] = near(h[i]); data[o + 3] = inside[i] === 2 ? 0x3c00 : inside[i] ? 0x3800 : 0 }
   }
   /** A door shuts out the light of the next room, more or less as it opens. */
   door(c: LevelCell, open: number) {
@@ -111,10 +112,11 @@ export class Lighting {
     })
     for (const [id, l] of touch) if (id < cells) for (let n = 0; n < Math.min(4, l.length); n++) data[(listRow * nx + id * 3 + 2) * 4 + n] = half(p.lamps.length + l[n] + 1)
   }
+  /** How dark it is outside. */ night = 1
   /** @internal Writes the lamps again after they have changed. */
   lampData() {
     const { p, data, nx, lampRow } = this; let same = this.seen.length === p.lamps.length * 4
-    p.lamps.forEach((l, i) => { const v = l.on ? Math.max(0, l.power) * 14 : 0, o = i * 4; if (this.seen[o] !== v || this.seen[o + 1] !== l.color.r || this.seen[o + 2] !== l.color.g || this.seen[o + 3] !== l.color.b) { same = false; this.seen[o] = v; this.seen[o + 1] = l.color.r; this.seen[o + 2] = l.color.g; this.seen[o + 3] = l.color.b } })
+    p.lamps.forEach((l, i) => { const v = l.on ? Math.max(0, l.power) * 14 * (l.outside ? Math.round(this.night * 32) / 32 : 1) : 0, o = i * 4; if (this.seen[o] !== v || this.seen[o + 1] !== l.color.r || this.seen[o + 2] !== l.color.g || this.seen[o + 3] !== l.color.b) { same = false; this.seen[o] = v; this.seen[o + 1] = l.color.r; this.seen[o + 2] = l.color.g; this.seen[o + 3] = l.color.b } })
     if (same) return; const o = lampRow * nx * 4
     p.lamps.forEach((l, i) => { const v = this.seen[i * 4], a = o + i * 8; data[a] = half(l.pos.x); data[a + 1] = half(l.pos.y); data[a + 2] = half(l.pos.z); data[a + 3] = half(l.down ? -l.range : l.range); data[a + 4] = half(l.color.r * v); data[a + 5] = half(l.color.g * v); data[a + 6] = half(l.color.b * v); data[a + 7] = half(Math.round(clamp(l.flicker) * 9) + clamp(l.size / 2, 0.02, 0.98)) })
     if (this.map) { this.map.clearUpdateRanges(); this.map.needsUpdate = true }
@@ -148,7 +150,7 @@ export class Lighting {
     const gather = (src: Float32Array, out: Float32Array) => {
       out.fill(0)
       for (let f = 0; f < S; f++) {
-        const w = wall[f], L = p.lattices[f], yLo = p.y0 + f * p.rise, yHi = yLo + p.tall, roofed = (x: number, z: number) => { if (p.open) return f + 1 < S; const i = Math.floor((x - this.x0) / cell), j = Math.floor((z - this.z0) / cell), a = x - this.x0 - (i + 0.5) * cell, b = z - this.z0 - (j + 0.5) * cell, t = L.thick / 2; return L.kind[(j * 3 + (b < -t ? 0 : b > t ? 2 : 1)) * L.N + i * 3 + (a < -t ? 0 : a > t ? 2 : 1)] !== STAIRS }
+        const w = wall[f], L = p.lattices[f], yLo = p.y0 + f * p.rise, yHi = yLo + p.tall, roofed = (x: number, z: number) => { const i = Math.floor((x - this.x0) / cell), j = Math.floor((z - this.z0) / cell), a = x - this.x0 - (i + 0.5) * cell, b = z - this.z0 - (j + 0.5) * cell, t = L.thick / 2, q = (j * 3 + (b < -t ? 0 : b > t ? 2 : 1)) * L.N + i * 3 + (a < -t ? 0 : a > t ? 2 : 1); return L.kind[q] !== STAIRS && !(L.room[q] >= 0 && p.outside[L.room[q]]) }
         for (let y = 0; y < up; y++) for (let z = 0; z < vz; z++) for (let x = 0; x < vx; x++) {
           const i = id(x, f * up + y, z); if (!ok[i]) continue; const px = X(x), py = Math.min(Y(f * up + y), yHi - 0.1), pz = Z(z), set = ((x * 7 + z * 13 + y * 5) % sets) * RAYS * 3, o = i * 12
           for (let r = 0; r < RAYS; r++) {
@@ -170,7 +172,7 @@ export class Lighting {
         if (x > 0 && w.at(px - s / 2, pz) > 0.03) mix(i - 1, 1); if (x < vx - 1 && w.at(px + s / 2, pz) > 0.03) mix(i + 1, 1); if (z > 0 && w.at(px, pz - s / 2) > 0.03) mix(i - vx, 1); if (z < vz - 1 && w.at(px, pz + s / 2) > 0.03) mix(i + vx, 1); if (y % up > 0) mix(i - vx * vz, 0.6); if (y % up < up - 1) mix(i + vx * vz, 0.6); for (let c = 0; c < 12; c++) to[i * 12 + c] /= sum } } }
     }
     gather(F, G); const both = F; for (let i = 0; i < both.length; i++) both[i] += G[i]; gather(both, G)
-    for (let i = 0; i < n; i++) if (ok[i]) for (let c = 0; c < 3; c++) { const o = i * 12 + c * 4; U[o] += G[o] + (c ? c > 1 ? p.fill.b : p.fill.g : p.fill.r) * 0.3; U[o + 1] += G[o + 1]; U[o + 2] += G[o + 2] + U[o] * 0.04; U[o + 3] += G[o + 3] }
+    for (let i = 0; i < n; i++) if (ok[i]) for (let c = 0; c < 3; c++) { const o = i * 12 + c * 4; U[o] += G[o] + (p.outside[rid[i]] ? 0 : (c ? c > 1 ? p.fill.b : p.fill.g : p.fill.r) * 0.3); U[o + 1] += G[o + 1]; U[o + 2] += G[o + 2] + U[o] * 0.04; U[o + 3] += G[o + 3] }
     // Places inside walls take the light of the open place beside them, so that nothing dark bleeds out of a wall.
     for (let pass = 0; pass < 2; pass++) { const was = ok.slice(); for (let y = 0; y < vy; y++) for (let z = 0; z < vz; z++) for (let x = 0; x < vx; x++) { const i = id(x, y, z); if (was[i]) continue; let sum = 0; const take = (j: number) => { for (let c = 0; c < 12; c++) U[i * 12 + c] += U[j * 12 + c]; sum++ }; if (x > 0 && was[i - 1]) take(i - 1); if (x < vx - 1 && was[i + 1]) take(i + 1); if (z > 0 && was[i - vx]) take(i - vx); if (z < vz - 1 && was[i + vx]) take(i + vx); if (!sum) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (x + a >= 0 && x + a < vx && z + b >= 0 && z + b < vz && was[i + a + b * vx]) take(i + a + b * vx); if (sum) { for (let c = 0; c < 12; c++) U[i * 12 + c] /= sum; ok[i] = 1 } } }
     this.grid = U; this.box.min.set(this.x0, p.y0, this.z0); this.box.max.set(this.x0 + cols * cell, p.y0 + p.rise * S, this.z0 + rows * cell); this.res.set(vx, vy, vz)
@@ -185,7 +187,7 @@ export class Lighting {
   /** Puts this level's light into the shaders. */
   use(carrier: LevelLight, reflections: number) {
     const p = this.p, G = LV; carrier.texture = this.soft; carrier.boundingBox.copy(this.box); carrier.resolution.copy(this.res)
-    G.gLvMap.value = this.map; G.gLvBox.value.set(this.x0, this.z0, this.k, p.y0); G.gLvGrid.value.set(this.nx, this.ny, p.lattices.length, p.rise); G.gLvData.value.set(this.listRow, this.cols, this.rows, p.cell); G.gLvSet.value.set(1, 1, this.per, p.tall); G.gLvMore.value.set(this.per > 3 ? 14 : 8, 0, Math.max(0.01, reflections), 0); const s = p.suns.length ? p.sun : null; if (s) { G.gLvSun.value.set(s.dir.x, s.dir.y, s.dir.z, 1); G.gLvSunC.value.copy(s.color) } else G.gLvSun.value.w = 0
+    G.gLvMap.value = this.map; G.gLvBox.value.set(this.x0, this.z0, this.k, p.y0); G.gLvGrid.value.set(this.nx, this.ny, p.lattices.length, p.rise); G.gLvData.value.set(this.listRow, this.cols, this.rows, p.cell); G.gLvSet.value.set(1, 1, this.per, p.tall); G.gLvMore.value.set(this.per > 3 ? 14 : 8, 0, Math.max(0.01, reflections), p.closed ? -1 : 1); const s = p.suns.length ? p.sun : null; if (s) { G.gLvSun.value.set(s.dir.x, s.dir.y, s.dir.z, 1); G.gLvSunC.value.copy(s.color) } else G.gLvSun.value.w = 0
   }
   dispose() { this.map.dispose(); this.soft.dispose() }
 }

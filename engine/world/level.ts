@@ -1,24 +1,61 @@
-import type { Plugin } from '../game'
+import type { Game, Plugin } from '../game'
+import type { Entity } from '../core/entity'
 import { check } from '../core/errors'
+import type { Place } from '../core/math'
 import { Level, surfacesOf, type LevelOptions } from './level/level'
-import { Door, doorMaker, type DoorOptions } from './level/doors'
+import { Door, type DoorOptions } from './level/doors'
+import { makeBuilding, makeCity, makeDungeon, makeVillage, type Building, type BuildingOptions, type City, type CityOptions, type Dungeon, type DungeonOptions, type Village, type VillageOptions } from './level/places'
+import { Hazard, makeArena, makeBridge, makeFence, makeIsland, makePlatform, makeSpring, makeStairs, Platform, type Arena, type ArenaOptions, type BridgeOptions, type Fence, type FenceOptions, type HazardKind, type HazardOptions, type IslandOptions, type PlatformOptions, type SpringOptions, type StairsOptions } from './level/course'
 import { patchLights } from './level/glsl'
 import type { MapText } from './level/map'
-export { Level, Door }
-export type { LevelOptions, DoorOptions }
+import { endPool, poolOf } from './level/pool'
+export { Level, Door, Platform, Hazard }
+export type { LevelOptions, DoorOptions, Dungeon, DungeonOptions, City, CityOptions, Building, BuildingOptions, Village, VillageOptions, Arena, ArenaOptions, BridgeOptions, Fence, FenceOptions, HazardKind, HazardOptions, IslandOptions, PlatformOptions, SpringOptions, StairsOptions }
 export type { LevelCell, LevelRoom } from './level/map'
 export type { LevelLamp } from './level/light'
+export type { LevelStyle } from './level/styles'
 declare module '../game' {
   interface Game {
-    /** Builds a place from a map drawn with letters: # wall, . floor, + door. See: ./geco docs levels */
+    /** Builds a place from a map drawn with letters: # wall, . floor, + door, = window, ~ water. Furnished and lit. See: ./geco docs levels */
     level(map: MapText, o?: LevelOptions): Level
+    /** A generated dungeon, crypt, cave or space station with a start, an end, keys before locks and rewards in dead ends. */
+    dungeon(o?: DungeonOptions): Dungeon
+    /** A city: streets with crossings, pavements, parks, lit windows, parked and moving cars, towers on the horizon. */
+    city(o?: CityOptions): City
+    /** Houses round a square, on any ground, with ways, lamps, a well and a market. */
+    village(o?: VillageOptions): Village
+    /** One house. enterable: true gives it rooms, stairs and furniture. */
+    building(o: BuildingOptions & { enterable: true }): Level
+    building(o?: BuildingOptions): Building
+    /** A walled place to fight in, with gates, torches and cover. */
+    arena(o?: ArenaOptions): Arena
     /** A door that opens for whoever comes near, or with a key. */
     door(o: DoorOptions): Door
+    /** A fence along a line: 'rails', 'picket', 'palisade', 'wire', 'stone', 'hedge' or a model's name. */
+    fence(points: Place[], name?: string, o?: FenceOptions): Fence
+    /** Stairs from one place up to another. */
+    stairs(o: StairsOptions): Entity
+    /** A bridge from one place to another. */
+    bridge(from: Place, to: Place, o?: BridgeOptions): Entity
+    /** A floating block. With move it travels and carries people; it can also spin or break away. */
+    platform(o?: PlatformOptions): Platform
+    /** A floating island of rock with a flat top. */
+    island(o: IslandOptions): Platform
+    /** Throws people up. */
+    spring(o: SpringOptions): Entity
+    /** A trap: 'spikes', 'saw', 'crusher', 'blade', 'roller', 'fire' or 'laser'. */
+    hazard(kind: HazardKind, o: HazardOptions): Hazard
   }
 }
 let live: Level[] = []
 export const levelPlugin: Plugin = {
   name: 'level', order: 0,
-  install(g) { patchLights(); g.level = (map, o = {}) => { const l = new Level(g, map, check(o, 'LevelOptions', 'g.level')); live.push(l); return l }; g.door = doorMaker(g, () => surfacesOf(g)) },
-  tick() { for (const l of live) l.tick() }, frame(_g, dt) { for (const l of live) l.frame(dt) }, sceneEnd() { for (const l of live) l.dispose(); live = [] },
+  install(g: Game) {
+    patchLights(); const make = (map: MapText, o: LevelOptions = {}) => { const l = new Level(g, map, check(o, 'LevelOptions', 'g.level')); live.push(l); return l }
+    g.level = make; g.dungeon = (o = {}) => makeDungeon(g, make, check(o, 'DungeonOptions', 'g.dungeon')); g.city = (o = {}) => makeCity(g, make, check(o, 'CityOptions', 'g.city'))
+    g.building = ((o: BuildingOptions = {}) => makeBuilding(g, make, check(o, 'BuildingOptions', 'g.building'))) as Game['building']; g.village = (o = {}) => makeVillage(g, (b) => makeBuilding(g, make, b) as Building, check(o, 'VillageOptions', 'g.village'))
+    g.door = (o) => new Door(g, check(o, 'DoorOptions', 'g.door'), surfacesOf(g)); g.arena = (o = {}) => makeArena(g, check(o, 'ArenaOptions', 'g.arena')); g.fence = (points, name, o = {}) => makeFence(g, points, name, check(o, 'FenceOptions', 'g.fence')); g.stairs = (o) => makeStairs(g, check(o, 'StairsOptions', 'g.stairs')); g.bridge = (a, b, o = {}) => makeBridge(g, a, b, check(o, 'BridgeOptions', 'g.bridge'))
+    g.platform = (o = {}) => makePlatform(g, check(o, 'PlatformOptions', 'g.platform')); g.island = (o) => makeIsland(g, check(o, 'IslandOptions', 'g.island')); g.spring = (o) => makeSpring(g, check(o, 'SpringOptions', 'g.spring')); g.hazard = (kind, o) => new Hazard(g, kind, check(o, 'HazardOptions', 'g.hazard'))
+  },
+  tick() { for (const l of live) l.tick() }, frame(g, dt) { const eye = g.render.rigs[0].three.position; let near: Level | undefined, d = Infinity; for (const l of live) { const q = l.distanceTo(eye); if (q < d) { d = q; near = l } } for (const l of live) l.frame(dt, l === near); poolOf(g).frame(g.render.rigs[0].three.position, 60 / Math.max(10, g.render.rigs[0].three.fov) * g.render.quality.view) }, sceneEnd() { for (const l of live) l.dispose(); live = []; endPool() },
 }

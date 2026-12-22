@@ -5,6 +5,7 @@ import type { Dresser } from './dress'
 import type { Level } from './level'
 import type { Band, Molding, Paint, Skin } from './shell'
 import type { Surf } from './surface'
+import type { Town } from './town'
 import { ceilingLights, clouds, panelLights, wallLights } from './themes'
 
 export interface Mood { /** Haze per metre, and the colour of the air. */ haze: number; air: Tint; /** Light that is everywhere. */ fill: Tint; fillPower: number; /** How strongly surfaces pass light on; 1 is as in nature. */ bounce?: number; /** Colour of an open sky above. */ sky?: Tint }
@@ -20,6 +21,7 @@ export interface Style {
   /** Adds to the architecture, before anything is furnished. */ build?(l: Level): void
   /** Rough rock instead of straight walls: how far it bulges, in metres. */ rock?: { bulge: number; ceil: boolean }
   /** Under the sky, with walls only where they are drawn. */ outdoors?: boolean
+  /** Streets and houses: rooms behind doors get roofs, thick walls become whole buildings. */ town?: Town
 }
 const brick = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'village/brick', tile: 2.2, tint, grime: 0.7, tone: 0.5, ...o })
 const cobble = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'village/cobble', tile: 2.6, tint, grime: 0.5, tone: 0.5, bump: 0.7, ...o })
@@ -61,7 +63,7 @@ const table = {
     about: 'Low cold tombs with candles, coffins and bones.', ground: 'stone', ambience: 'crypt', door: 'stone', locked: 'stone', mood: { haze: 0.02, air: '#141b26', fill: '#6f98d0', fillPower: 0.9, bounce: 2 },
     skin: {
       cell: 3, thick: 1.4, tall: 3.5, wallGap: 0.2, wall: [{ s: brick('#b4bfcc', { moss: 0.3, grime: 0.9 }) }], cap: BLACK, floor: { map: 'flagstone_dark', tile: 3, tint: '#f4faff', grime: 0.6, tone: 0.5, wet: 0.45, bump: 0.55 }, other: stone('#8a93a0'), ceil: brick('#8d98a6'), moldings: [plinth(stone('#8e98a6'), 0.5, 0.18), corbel(stone('#8e98a6'), 0.36, 0.2)],
-      door: { w: 1.7, h: 2.4, top: 'flat', frame: { s: stone('#98a2b0'), w: 0.34, out: 0.12 } }, window: { w: 1.1, h: 2.4, sill: 1.3, top: 'arch', frame: { s: stone('#98a2b0'), w: 0.18, out: 0.06 } }, pool: { kind: 'pit', depth: 9, level: 8.9, s: brick('#7d8794') }, stairs: { s: stone('#98a2b0') },
+      door: { w: 1.7, h: 2.7, top: 'flat', frame: { s: stone('#98a2b0'), w: 0.34, out: 0.12 } }, window: { w: 1.1, h: 2.4, sill: 1.3, top: 'arch', frame: { s: stone('#98a2b0'), w: 0.18, out: 0.06 } }, pool: { kind: 'pit', depth: 9, level: 8.9, s: brick('#7d8794') }, stairs: { s: stone('#98a2b0') },
       ribs: { s: brick('#a4aebb'), kind: 'arch', w: 0.55, h: 0.34, every: 1, both: true, max: 12, post: { s: brick('#a4aebb'), w: 0.62, d: 0.3, base: 0.5, cap: 0.3 }, pillar: { s: stone('#9aa4b2'), r: 0.34, round: true, every: 2.5, base: 0.6, cap: 0.4 } },
     },
     light(d) { wallLights(d, 'torch', 1.75, 7, { power: 0.75 }); for (const c of d.corners) if (d.rng.chance(0.6)) d.lamp('candelabra', c.x + Math.sin(c.yaw) * 0.9, 0, c.z + Math.cos(c.yaw) * 0.9, 0, { power: 0.9 }) }, rooms: { tomb: 3, ossuary: 1.5, chapel: 1, ritual: 0.8, ruin: 1 }, corridor: 'niches', extra(d) { d.strew(['skulls', 'candle_1', 'vase_broken', 'stone_block_1'], Math.round(d.w * d.d / 45), { edge: true }) },
@@ -79,7 +81,7 @@ const table = {
     about: 'Wet brick tunnels with channels, pipes and caged lamps.', ground: 'stone', ambience: 'sewer', door: 'steel', doorColor: '#5f6f62', locked: 'bars', mood: { haze: 0.02, air: '#1c261c', fill: '#8fb48c', fillPower: 0.5, bounce: 2 }, lamps: { tone: '#f4e48c' },
     skin: {
       cell: 3, thick: 1.4, tall: 3.8, wallGap: 0.1, wall: [{ s: brick('#c4d0b0', { grime: 0.9, moss: 0.8 }) }], cap: BLACK, floor: { map: 'concrete_worn', tile: 3, tint: '#a9ada0', grime: 0.8, tone: 0.6, wet: 1, moss: 0.35 }, other: { map: 'metal_diamond', tint: '#a8a8a0' }, ceil: brick('#98a488', { grime: 0.5, moss: 0.3 }),
-      moldings: [{ s: { map: 'concrete_worn', tile: 2, tint: '#90958a', moss: 0.8, grime: 1 }, pts: [[-0.1, 0.4], [0.05, 0.4], [0.14, 0.3], [0.14, 0]] }], door: { w: 1.6, h: 2.4, top: 'arch', frame: { s: { map: 'concrete_worn', tile: 2, tint: '#a0a59a' }, w: 0.26, out: 0.08 } }, window: { w: 1.4, h: 2.3, sill: 0.9, top: 'arch' }, pool: { kind: 'slime', depth: 0.4, level: 0.12, s: { map: 'concrete_worn', tint: '#6d745e', moss: 1 } }, stairs: { s: { map: 'concrete_worn', tint: '#a0a59a', moss: 0.4 } },
+      moldings: [{ s: { map: 'concrete_worn', tile: 2, tint: '#90958a', moss: 0.8, grime: 1 }, pts: [[-0.1, 0.4], [0.05, 0.4], [0.14, 0.3], [0.14, 0]] }], door: { w: 1.7, h: 2.75, top: 'arch', frame: { s: { map: 'concrete_worn', tile: 2, tint: '#a0a59a' }, w: 0.26, out: 0.08 } }, window: { w: 1.4, h: 2.3, sill: 0.9, top: 'arch' }, pool: { kind: 'slime', depth: 0.4, level: 0.12, s: { map: 'concrete_worn', tint: '#6d745e', moss: 1 } }, stairs: { s: { map: 'concrete_worn', tint: '#a0a59a', moss: 0.4 } },
       ribs: { s: brick('#b0bc9c', { moss: 0.5 }), kind: 'arch', w: 0.5, h: 0.3, every: 1, max: 14, post: { s: brick('#b0bc9c', { moss: 0.7 }), w: 0.56, d: 0.24, base: 0.5 }, pillar: { s: brick('#b0bc9c', { moss: 0.7 }), r: 0.4, every: 2.5 } },
     },
     light(d) { wallLights(d, 'cage', 2.2, 5.5, { power: 1.5 }) }, rooms: { pump: 2, drains: 3, store: 0.6, den: 1 }, corridor: 'drains',
@@ -88,7 +90,7 @@ const table = {
     about: 'Rock tunnels held up by timber, with rails, carts and lanterns.', ground: 'dirt', ambience: 'mine', door: 'planks', locked: 'planks', mood: { haze: 0.016, air: '#1c1712', fill: '#8a8794', fillPower: 0.3, bounce: 1.9 }, rock: { bulge: 0.5, ceil: true },
     skin: {
       cell: 3, thick: 1.2, tall: 3.7, wallGap: 0.55, wall: [{ s: { map: 'rock_cliff', tile: 4, tint: '#d8cfc4', grime: 0.5, tone: 0.5 } }], cap: { map: 'rock_cliff', tint: '#4a4640' }, floor: { map: 'dirt', tile: 3, tint: '#cbbba6', tone: 0.5, grime: 0.4, wet: 0.25 }, other: { map: 'gravel', tint: '#b8b0a4' }, ceil: { map: 'rock_cliff', tile: 4, tint: '#a8a096' }, moldings: [],
-      door: { w: 1.7, h: 2.5, top: 'flat', frame: { s: wood('#c9a070'), w: 0.24, out: 0.12 }, reveal: { map: 'rock_cliff', tile: 3, tint: '#c8bfb4' } }, window: { w: 1.4, h: 2.2, sill: 1, top: 'flat' }, pool: { kind: 'pit', depth: 9, level: 8.9, s: { map: 'rock_cliff', tint: '#9a9288' } }, stairs: { s: { map: 'planks_worn', tint: '#c8a884' }, side: wood('#b08860'), open: true },
+      door: { w: 1.7, h: 2.7, top: 'flat', frame: { s: wood('#c9a070'), w: 0.24, out: 0.12 }, reveal: { map: 'rock_cliff', tile: 3, tint: '#c8bfb4' } }, window: { w: 1.4, h: 2.2, sill: 1, top: 'flat' }, pool: { kind: 'pit', depth: 9, level: 8.9, s: { map: 'rock_cliff', tint: '#9a9288' } }, stairs: { s: { map: 'planks_worn', tint: '#c8a884' }, side: wood('#b08860'), open: true },
       ribs: { s: wood('#c09468'), kind: 'beam', w: 0.3, h: 0.32, every: 1, max: 9, post: { s: wood('#c09468'), w: 0.3, d: 0.3 }, pillar: { s: wood('#c09468'), r: 0.2, every: 2.2, base: 0.2, cap: 0.3 } },
     },
     light(d) { wallLights(d, 'lantern', 1.75, 5.5, { power: 1.15 }) }, rooms: { dig: 3, minestore: 1.5, camp: 1 }, corridor: 'track', extra(d) { d.strew(['ore', 'rubble', 'stone_block_3'], Math.round(d.w * d.d / 50), { edge: true }) },
@@ -97,7 +99,7 @@ const table = {
     about: 'Natural caverns with crystals, glowing mushrooms and dark water.', ground: 'dirt', ambience: 'cave', door: 'planks', locked: 'stone', mood: { haze: 0.018, air: '#121a24', fill: '#6f8fc0', fillPower: 0.42, bounce: 1.8 }, rock: { bulge: 0.85, ceil: true },
     skin: {
       cell: 3, thick: 1.2, tall: 5, wallGap: 0.9, wall: [{ s: { map: 'rock_grey', tile: 4, tint: '#cfd3da', grime: 0.4, tone: 0.5, moss: 0.35 } }], cap: { map: 'rock_grey', tint: '#3c4046' }, floor: { map: 'dirt', tile: 3, tint: '#a8a49e', tone: 0.6, grime: 0.6, wet: 0.7 }, other: { map: 'gravel', tint: '#a09c98' }, ceil: { map: 'rock_grey', tile: 4, tint: '#a8acb4' }, moldings: [],
-      door: { w: 1.8, h: 2.5, top: 'arch', reveal: { map: 'rock_grey', tile: 3, tint: '#c0c4cc' }, frame: { s: { map: 'rock_grey', tile: 2, tint: '#d0d4da' }, w: 0.4, out: 0.3 } }, window: { w: 1.6, h: 2.4, sill: 0.9, top: 'arch' }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: { map: 'rock_grey', tint: '#8a919a', moss: 0.6 } }, stairs: { s: { map: 'rock_grey', tile: 2, tint: '#b8bcc4' } }, pillar: { s: { map: 'rock_grey', tile: 3, tint: '#c4c8d0' }, r: 0.5, round: true, every: 3, base: 0.8, cap: 0.8 },
+      door: { w: 1.9, h: 2.8, top: 'arch', reveal: { map: 'rock_grey', tile: 3, tint: '#c0c4cc' }, frame: { s: { map: 'rock_grey', tile: 2, tint: '#d0d4da' }, w: 0.4, out: 0.3 } }, window: { w: 1.6, h: 2.4, sill: 0.9, top: 'arch' }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: { map: 'rock_grey', tint: '#8a919a', moss: 0.6 } }, stairs: { s: { map: 'rock_grey', tile: 2, tint: '#b8bcc4' } }, pillar: { s: { map: 'rock_grey', tile: 3, tint: '#c4c8d0' }, r: 0.5, round: true, every: 3, base: 0.8, cap: 0.8 },
     },
     light(d) { const n = Math.max(1, Math.round(d.w * d.d / 45)); for (const b of d.free().slice(0, n)) { d.used.add(b); const k = d.rng.chance(0.55) ? 'crystals' : 'mushrooms', q = 0.95; d.lamp(k, b.x + b.nx * q, 0, b.z + b.nz * q, b.yaw, k === 'crystals' ? { color: d.rng.pick(['#7fb4ff', '#b48cff', '#6fe0ff']) } : {}); } }, rooms: { cavern: 3, den: 1, camp: 0.8 }, corridor: 'cavern',
   },
@@ -105,7 +107,7 @@ const table = {
     about: 'Timber and plaster, a long bar, a fire and many candles.', ground: 'wood', ambience: 'tavern', door: 'wood', mood: { haze: 0.008, air: '#38281a', fill: '#c0a080', fillPower: 0.3, bounce: 1.7 }, windows: { ...DAY, glow: '#ffc07a', power: 1.5, light: '#ffc890', strength: 2, sun: { color: '#ff9a4e', power: 14, high: 0.42 }, shafts: 0.8, bar: wood('#a87c54') },
     skin: {
       cell: 2.5, thick: 0.4, tall: 3.3, wallGap: 0.06, wall: two({ map: 'village/cobble', tile: 2, tint: '#d0c4b0', grime: 0.5 }, 0.95, rough('#f0dfc0'), 0.06), cap: wood('#6a4a30'), floor: { map: 'planks_worn', tile: 2.6, tint: '#e0b890', grime: 0.4, tone: 0.3 }, other: { map: 'fabric_tartan', tile: 1.2, tint: '#d8a0a0' }, ceil: { map: 'planks_dark', tile: 2.6, tint: '#d8b080' },
-      moldings: [rail(wood('#c08a58'), 1, 0.13, 0.1), rail(wood('#c08a58'), 3.18, 0.24, 0.09)], door: { w: 1.25, h: 2.35, top: 'arch', frame: { s: wood('#c08a58'), w: 0.17, out: 0.06 } }, window: { w: 1.3, h: 2.35, sill: 1.1, top: 'flat', frame: { s: wood('#c08a58'), w: 0.13, out: 0.05 } }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: { map: 'village/cobble', tint: '#b8a88c' } }, stairs: { s: { map: 'planks_worn', tint: '#e0b890' }, side: wood('#a87a50'), open: true },
+      moldings: [rail(wood('#c08a58'), 1, 0.13, 0.1), rail(wood('#c08a58'), 3.18, 0.24, 0.09)], door: { w: 1.35, h: 2.65, top: 'arch', frame: { s: wood('#c08a58'), w: 0.17, out: 0.06 } }, window: { w: 1.3, h: 2.35, sill: 1.1, top: 'flat', frame: { s: wood('#c08a58'), w: 0.13, out: 0.05 } }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: { map: 'village/cobble', tint: '#b8a88c' } }, stairs: { s: { map: 'planks_worn', tint: '#e0b890' }, side: wood('#a87a50'), open: true },
       ribs: { s: wood('#c08a58'), kind: 'beam', w: 0.24, h: 0.26, every: 1, max: 11, post: { s: wood('#c08a58'), w: 0.22, d: 0.12 }, pillar: { s: wood('#b88454'), r: 0.13, every: 2.6, base: 0.25, cap: 0.25 } },
     },
     light(d) { if (d.big > 4) ceilingLights(d, 'chandelier', 6, { power: 0.8 }); wallLights(d, 'torch', 1.65, 6, { power: 0.55 }) }, rooms: { taproom: 3, kitchen: 0.9, sleep: 1, cellar: 0.9 }, corridor: 'gallery',
@@ -191,7 +193,7 @@ const table = {
   toy: {
     era: 'toy', about: 'A cute toy dungeon of chunky stone pieces with torches and treasure.', ground: 'stone', ambience: 'dungeon', door: 'wood', doorColor: '#d98a5a', locked: 'bars', mood: { haze: 0.004, air: '#2b2f45', fill: '#b9c4f4', fillPower: 2.2, bounce: 2 },
     skin: {
-      cell: 4, thick: 1, tall: 4, wallGap: 0.1, wall: [{ s: { tint: '#8fa0b4' } }], cap: { tint: '#39465c' }, floor: { tint: '#a39a96' }, other: { tint: '#b0705c' }, ceil: { tint: '#4c4656' }, moldings: [], door: { w: 1.9, h: 2.75, top: 'arch' }, window: { w: 2.2, h: 2.9, sill: 1, top: 'arch' }, pool: { kind: 'water', depth: 0.6, level: 0.25, s: { tint: '#6f7d92' } }, stairs: { s: { tint: '#a3aec0' } }, pillar: { s: { tint: '#9aa8bc' }, r: 0.55, round: true, every: 3, base: 0.4, cap: 0.4 },
+      cell: 4, thick: 1, tall: 4, wallGap: 0.1, wall: [{ s: { tint: '#8fa0b4' } }], cap: { tint: '#39465c' }, floor: { tint: '#a39a96' }, other: { tint: '#b0705c' }, ceil: { tint: '#4c4656' }, moldings: [], door: { w: 2, h: 2.75, top: 'arch' }, window: { w: 2.2, h: 2.9, sill: 1, top: 'arch' }, pool: { kind: 'water', depth: 0.6, level: 0.25, s: { tint: '#6f7d92' } }, stairs: { s: { tint: '#a3aec0' } }, pillar: { s: { tint: '#9aa8bc' }, r: 0.55, round: true, every: 3, base: 0.4, cap: 0.4 },
       pieces: { walls: { straight: ['toy_wall', 'toy_wall', 'toy_wall', 'toy_wall', 'toy_wall_cracked', 'toy_wall_arched', 'toy_wall_pillar'], corner: 'toy_wall_corner', tee: 'toy_wall_tee', cross: 'toy_wall_cross', end: 'toy_wall_half_endcap', post: 'toy_pillar', door: 'toy_wall_doorway', window: 'toy_wall_window_arched_open', skip: /^door/, light: 1.7 }, floors: { '': TOYSTONE, _: TOYWOOD, toytavern: TOYWOOD, toylibrary: TOYWOOD, toysleep: TOYWOOD }, ceil: 'toy_ceiling_tile' },
     },
     light(d) { wallLights(d, 'toytorch', 2, 6, { power: 1.25 }) }, rooms: { toytavern: 1.5, toystore: 2, toylibrary: 1, toysleep: 1, toyarms: 1.2, toytreasure: 0.8, toycrypt: 1 }, corridor: 'toyhall',
@@ -211,6 +213,26 @@ const table = {
       pieces: { blocks: { size: 4, high: 2, ground: ['toy_platform_4x4x1_green'], other: ['toy_platform_4x4x1_blue'], walls: [['toy_platform_4x4x2_yellow']] } },
     },
     light() {}, rooms: { course: 1 }, corridor: 'course', extra(d) { if (d.room.id === 0) clouds(d) },
+  },
+  village: {
+    era: 'old', about: 'Timber houses round a square, with gardens and land beyond.', ground: 'stone', ambience: 'village', door: 'wood', outdoors: true, mood: { haze: 0, air: '#bcd9f2', fill: '#c0a080', fillPower: 0.3, bounce: 1.7 }, windows: { glow: '#ffc27a', power: 1.6, light: '#ffd9a8', strength: 1.5, bar: wood('#a87c54') },
+    skin: {
+      cell: 2.5, thick: 0.4, tall: 3.2, wallGap: 0.06, wall: two({ map: 'village/cobble', tile: 2, tint: '#d0c4b0', grime: 0.5 }, 0.95, rough('#f0dfc0'), 0.06), cap: wood('#6a4a30'), floor: { map: 'planks_worn', tile: 2.6, tint: '#e0b890', grime: 0.4, tone: 0.3 }, other: { map: 'grass_meadow', tile: 3 }, ceil: { map: 'planks_dark', tile: 2.6, tint: '#d8b080' }, moldings: [rail(wood('#c08a58'), 1, 0.13, 0.1), rail(wood('#c08a58'), 3.08, 0.24, 0.09)],
+      door: { w: 1.35, h: 2.65, top: 'arch', frame: { s: wood('#c08a58'), w: 0.17, out: 0.06 } }, window: { w: 1.3, h: 2.35, sill: 1.1, top: 'flat', frame: { s: wood('#c08a58'), w: 0.13, out: 0.05 } }, pool: { kind: 'water', depth: 0.5, level: 0.15, s: { map: 'village/cobble', tint: '#b8a88c', moss: 0.5 } }, stairs: { s: { map: 'planks_worn', tint: '#e0b890' }, side: wood('#a87a50'), open: true }, pillar: { s: wood('#b88454'), r: 0.13, every: 2.6, base: 0.25, cap: 0.25 },
+    },
+    paint: { outside: { ground: true, wall: two(cobble('#d8d2c4', { tile: 2, moss: 0.25 }), 0.95, rough('#efe0c2'), 0.07), yard: [{ s: brick('#cfc8ba', { moss: 0.4 }) }], moldings: [rail(wood('#8a5c3a'), 1, 0.16, 0.12), rail(wood('#8a5c3a'), 3.06, 0.26, 0.1)] } },
+    town: { kind: 'village', houses: ['house_1', 'house_2', 'house_3', 'house_4', 'house_small_1', 'house_small_2', 'house_small_3', 'tavern', 'smithy', 'warehouse'], lot: 9.5, kerb: 0, walk: cobble('#cfc8ba', { tile: 2.4, moss: 0.35, grime: 0.6 }), road: { map: 'dirt', tile: 3, tint: '#d8c6a8', tone: 0.4 }, park: { map: 'grass_meadow', tile: 3, tone: 0.3 }, land: { map: 'grass_meadow', tile: 3, tone: 0.5 }, roof: 'gable', tiles: { map: 'village/roof_tiles', tile: 2.4, tint: '#d8a89a', tone: 0.35, moss: 0.3 }, gable: rough('#efe0c2'), beam: wood('#8a5c3a') },
+    light(d) { if (d.big > 4) ceilingLights(d, 'chandelier', 6, { power: 0.8 }); else wallLights(d, 'torch', 1.65, 5, { power: 0.7 }) }, rooms: { taproom: 1.2, kitchen: 1.2, sleep: 1.6, store: 1, library: 0.6, smithy: 0.6 }, corridor: 'gallery',
+  },
+  city: {
+    era: 'new', about: 'Streets with crossings, pavements, parked cars, parks and tall blocks.', ground: 'stone', ambience: 'city', door: 'office', doorColor: '#3f5a4c', outdoors: true, mood: { haze: 0, air: '#bcd9f2', fill: '#e4ecf4', fillPower: 0.4, bounce: 1.1 }, windows: { glow: '#dcebff', power: 1.2, light: '#dcebff', strength: 2.5, bar: paint('#3a4048') },
+    skin: {
+      cell: 3, thick: 0.4, tall: 3.4, wallGap: 0.04, wall: [{ s: plaster('#e6e2d8') }], cap: paint('#7a7c80'), floor: { map: 'parquet_oak', tint: '#e8cca8' }, other: { map: 'grass_lawn', tile: 3 }, ceil: plaster('#f2f1ec'), moldings: [skirting(paint('#4a4f56'), 0.12)],
+      door: { w: 1.2, h: 2.3, top: 'flat', frame: { s: paint('#3a4048', { metal: 0.4, rough: 0.4 }), w: 0.12, out: 0.05 } }, window: { w: 2, h: 2.6, sill: 0.8, top: 'flat', frame: { s: { map: 'concrete', tint: '#d8d4ca' }, w: 0.14, out: 0.07 } }, pool: { kind: 'water', depth: 0.6, level: 0.25, s: { map: 'concrete_worn' } }, stairs: { s: { map: 'concrete' }, side: paint('#6a7078') }, pillar: { s: { map: 'concrete' }, r: 0.25, every: 3, base: 0.2, cap: 0.1 },
+    },
+    paint: { outside: { ground: true, wall: two({ map: 'concrete', tint: '#c8c4ba', grime: 0.4 }, 0.6, { map: 'brick_red', tile: 2, tint: '#e6d2c6', grime: 0.4, tone: 0.3 }, 0.05), yard: [{ s: { map: 'brick_old', tile: 2.2, grime: 0.6 } }], moldings: [rail({ map: 'concrete', tint: '#d8d4ca' }, 3.2, 0.34, 0.16)] }, kitchen: { floor: { map: 'tiles_checker', tile: 2.4 } }, store: { floor: { map: 'concrete_worn' } }, desks: { floor: { map: 'fabric_wool', tile: 1.8, tint: '#a8b4c4' } } },
+    town: { kind: 'city', houses: ['building_bank', 'building_brick_large', 'building_brick_medium', 'building_brick_small', 'building_corner', 'building_depot', 'building_flats_1', 'building_flats_2', 'building_office_1', 'building_office_2', 'building_shop_1', 'building_shop_2'], lot: 11.5, kerb: 0.14, walk: { map: 'paving_slabs', tile: 3, tint: '#d4d2cc', tone: 0.2, grime: 0.3 }, road: { map: 'asphalt', tile: 4, tint: '#b8babf', tone: 0.35, wet: 0.12 }, park: { map: 'grass_lawn', tile: 3, tone: 0.3 }, land: { map: 'asphalt', tile: 6, tint: '#b8babf', tone: 0.4 }, roof: 'flat', tiles: { map: 'city/slate', tile: 3, tint: '#b8bcc4' }, gable: { map: 'brick_red', tile: 2, tint: '#e6d2c6' }, beam: { map: 'concrete', tint: '#cfccc4' } },
+    light(d) { ceilingLights(d, 'pendant', 4.5, { power: 0.9 }) }, rooms: { living: 1.4, kitchen: 1, bedroom: 1.2, desks: 1, store: 1, lounge: 0.8, dining: 0.6 }, corridor: 'hallway',
   },
 } satisfies Record<string, Style>
 export type LevelStyle = 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'

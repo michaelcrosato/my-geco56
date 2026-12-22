@@ -35,6 +35,51 @@
     }
    }
   },
+  "ArenaOptions": {
+   "doc": "",
+   "props": {
+    "shape": {
+     "type": "\"round\" | \"square\" | \"hex\" | \"octagon\"",
+     "optional": true,
+     "doc": "'round', 'square', 'hex' or 'octagon'. Default 'round'."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the wall. Default 14."
+    },
+    "style": {
+     "type": "LevelStyle",
+     "optional": true,
+     "doc": "Any style of g.level(): 'dungeon', 'temple', 'castle', 'scifi', 'toy' … Default 'dungeon'."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle, on the ground. Default [0, 0]."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the wall. Default 3.6."
+    },
+    "gates": {
+     "type": "number",
+     "optional": true,
+     "doc": "Barred gates, evenly spaced; the first looks along +Z. Open them with arena.gates[0].open(). Default 2."
+    },
+    "cover": {
+     "type": "number",
+     "optional": true,
+     "doc": "Pillars to hide behind. Default 0."
+    },
+    "lamps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Torches or lamps along the wall. Default true."
+    }
+   }
+  },
   "BodyOptions": {
    "doc": "How something takes part in physics.",
    "props": {
@@ -92,6 +137,81 @@
      "type": "boolean",
      "optional": true,
      "doc": "Passes through characters."
+    }
+   }
+  },
+  "BridgeOptions": {
+   "doc": "",
+   "props": {
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres wide. Default 2.2."
+    },
+    "style": {
+     "type": "\"scifi\" | \"wood\" | \"stone\" | \"metal\" | \"rope\"",
+     "optional": true,
+     "doc": "'wood' planks between posts, 'rope' hanging between them, 'stone' in an arch, 'metal' or 'scifi'. Default 'wood'."
+    },
+    "rise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres the middle lies higher (or, below 0, lower) than the ends. Default by style."
+    },
+    "rails": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Default true."
+    }
+   }
+  },
+  "BuildingOptions": {
+   "doc": "",
+   "props": {
+    "style": {
+     "type": "\"village\" | \"city\"",
+     "optional": true,
+     "doc": "'village' for timber houses, 'city' for brick blocks. Default 'village'."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Width and depth in metres. Default [10, 9]."
+    },
+    "floors": {
+     "type": "number",
+     "optional": true,
+     "doc": "Storeys, for houses one can enter. Default 1."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where it stands, on the ground. Default [0, 0]."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turn in radians; the front looks along +Z. Houses one can enter turn in quarters."
+    },
+    "enterable": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Has rooms, stairs and furniture inside. Default false: a whole model, much cheaper."
+    },
+    "model": {
+     "type": "string",
+     "optional": true,
+     "doc": "A certain model instead of the one that fits best: 'tavern', 'chapel', 'building_bank' … See: ./geco find house"
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same house."
+    },
+    "level": {
+     "type": "LevelOptions",
+     "optional": true,
+     "doc": "For houses one can enter: anything g.level() takes."
     }
    }
   },
@@ -350,6 +470,46 @@
     }
    }
   },
+  "CityOptions": {
+   "doc": "",
+   "props": {
+    "blocks": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Blocks across and down. Default [3, 3]."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same city. Default the scene's seed."
+    },
+    "cars": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many cars drive through the streets. Default 6. Parked cars come by themselves."
+    },
+    "parks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of blocks that are parks, 0 to 1. Default 0.18."
+    },
+    "shops": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shops one can walk into. Default 1."
+    },
+    "block": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Metres a block is long, from and to. Default [21, 33]."
+    },
+    "level": {
+     "type": "LevelOptions",
+     "optional": true,
+     "doc": "Anything g.level() takes: at, around, cars (parked), seed …"
+    }
+   }
+  },
   "ControlsOptions": {
    "doc": "",
    "props": {
@@ -367,6 +527,131 @@
      "type": "boolean",
      "optional": true,
      "doc": "Point, tap, drag and pinch at things instead of steering: strategy, puzzles, menus."
+    }
+   }
+  },
+  "DoorOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Middle of the doorway, on the floor."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turn in radians. 0: people walk through along Z."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Width and height of the doorway in metres. Default [1.2, 2.2]."
+    },
+    "look": {
+     "type": "DoorLook",
+     "optional": true,
+     "doc": "What it looks like, and with that how it moves: wood and panels swing, bars and stone sink into the floor, scifi, steel and glass slide."
+    },
+    "top": {
+     "type": "HoleTop",
+     "optional": true,
+     "doc": "Shape of the top: 'flat', 'arch', 'point' or 'cut' corners."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of its paint."
+    },
+    "lock": {
+     "type": "string",
+     "optional": true,
+     "doc": "Name of the key it needs, such as 'gold' or 'red'. It stays shut until door.unlock(). The name also colours the lock when it is a colour."
+    },
+    "auto": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Opens for anybody who comes near. Default true. With false it waits for door.open(), or for the interact button if the game has one."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it takes to open. Default 0.45."
+    },
+    "stay": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stays open once opened."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "DungeonOptions": {
+   "doc": "",
+   "props": {
+    "style": {
+     "type": "LevelStyle",
+     "optional": true,
+     "doc": "What kind of place: 'dungeon', 'crypt', 'cave', 'castle', 'temple', 'sewer', 'mine', 'scifi', 'lab', 'toy' … Default 'dungeon'."
+    },
+    "rooms": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many rooms. Default 9."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same place. Default the scene's seed."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Most columns and rows it may cover. Default [48, 48]."
+    },
+    "loops": {
+     "type": "number",
+     "optional": true,
+     "doc": "0: only one way everywhere, 1: a second door wherever rooms touch. Default 0.35."
+    },
+    "secrets": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hidden rooms behind walls that give way. Default 1."
+    },
+    "keys": {
+     "type": "number",
+     "optional": true,
+     "doc": "Locked doors on the way to the end, each with its key hidden before it. Default 1."
+    },
+    "enemy": {
+     "type": "((at: Vector3, depth: number, room: LevelRoom) => void)",
+     "optional": true,
+     "doc": "Runs at places where enemies could stand, with how deep they are (0 to 1) and the room."
+    },
+    "treasure": {
+     "type": "((at: Vector3, value: number, room: LevelRoom) => void)",
+     "optional": true,
+     "doc": "Runs at every reward: dead ends and hidden rooms. value grows from 1 with the depth."
+    },
+    "key": {
+     "type": "((at: Vector3, name: string, room: LevelRoom) => void)",
+     "optional": true,
+     "doc": "Puts your own key into the world. Call level.unlock(name) when it is found. Without this, shining keys lie there and work by themselves."
+    },
+    "exit": {
+     "type": "((at: Vector3, room: LevelRoom) => void)",
+     "optional": true,
+     "doc": "Runs at the last room: stairs, a boss, a portal."
+    },
+    "level": {
+     "type": "LevelOptions",
+     "optional": true,
+     "doc": "Anything g.level() takes: light, dress, night, cell, tall, at, floor …"
     }
    }
   },
@@ -437,6 +722,31 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself."
+    }
+   }
+  },
+  "FenceOptions": {
+   "doc": "",
+   "props": {
+    "closed": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Joins the last point to the first."
+    },
+    "gaps": {
+     "type": "[number, number][]",
+     "optional": true,
+     "doc": "Leaves gaps, in metres along the fence: [[4, 6]] leaves a gate from 4 to 6."
+    },
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": "Scale of the pieces. Default 1."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it keeps people from climbing over. Default its own height or 1.2."
     }
    }
   },
@@ -755,6 +1065,81 @@
     }
    }
   },
+  "HazardOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Where it stands, on the ground."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres: width of spikes and crushers, diameter of saws, length of rollers, beams and flames, height of a swinging blade."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes. Default a quarter of what the victim has at most."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it throws people away. Default 6."
+    },
+    "move": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Travels to these places and back: saws and rollers."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds for the way, for a swing, or for one turn."
+    },
+    "on": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it is dangerous, and seconds it rests: spikes, crushers, flames, beams. Spikes with off: 0 never go away."
+    },
+    "off": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "phase": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where in its rhythm it starts, 0 to 1. Give neighbours different ones."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Whom it hurts, by tag. Default 'player'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "hit": {
+     "type": "((who: any) => any)",
+     "optional": true,
+     "doc": "Runs when it catches somebody, instead of taking health if it returns false."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "HoldOptions": {
    "doc": "",
    "props": {
@@ -820,18 +1205,148 @@
     }
    }
   },
+  "IslandOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Middle of its top."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius in metres. Default 5."
+    },
+    "style": {
+     "type": "\"stone\" | \"toy\" | \"grass\" | \"sand\" | \"snow\" | \"lava\"",
+     "optional": true,
+     "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far the rock hangs down. Default 0.9 times the radius."
+    },
+    "dress": {
+     "type": "number",
+     "optional": true,
+     "doc": "Trees, bushes and flowers: 0 none, 1 normal."
+    },
+    "move": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Travels to these places and back, as g.platform does."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "LevelOptions": {
    "doc": "",
    "props": {
     "style": {
-     "type": "string",
+     "type": "LevelStyle",
      "optional": true,
-     "doc": ""
+     "doc": "What kind of place it is. Default 'dungeon'."
     },
     "legend": {
      "type": "Record<string, any>",
      "optional": true,
+     "doc": "What your own letters in the map mean: { P: (at) => …, B: 'barrel', E: { model: 'skeleton', hp: 20, tag: 'enemy' }, S: 'mark' }."
+    },
+    "rooms": {
+     "type": "Record<string, string>",
+     "optional": true,
+     "doc": "What rooms are for, by a letter you put anywhere inside: { L: 'library', T: 'treasure' }. The rest is chosen to suit the style."
+    },
+    "cell": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per cell. The style decides unless you do."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from floor to ceiling."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle of the map. Default [0, 0, 0]."
+    },
+    "dress": {
+     "type": "number",
+     "optional": true,
+     "doc": "Amount of furniture and clutter: 0 none, 1 normal, 2 crammed."
+    },
+    "ceiling": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for no roof: courtyards and ruins under the sky. From above, ceilings are never drawn."
+    },
+    "light": {
+     "type": "number",
+     "optional": true,
+     "doc": "Brightness of the lamps, 1 is normal."
+    },
+    "lamps": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the lamps. Flames keep theirs."
+    },
+    "night": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Night outside the windows, with moonlight in place of the sun."
+    },
+    "wall": {
+     "type": "MaterialLike",
+     "optional": true,
+     "doc": "Other surfaces: a library material or a colour for walls, floor and ceiling."
+    },
+    "floor": {
+     "type": "MaterialLike",
+     "optional": true,
      "doc": ""
+    },
+    "roof": {
+     "type": "MaterialLike",
+     "optional": true,
+     "doc": ""
+    },
+    "door": {
+     "type": "DoorLook",
+     "optional": true,
+     "doc": "What the doors look like."
+    },
+    "auto": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Doors open by themselves. Default true."
+    },
+    "cars": {
+     "type": "number",
+     "optional": true,
+     "doc": "Cars at the kerbs of a city: 0 for none. Default 1."
+    },
+    "around": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Land, trees or towers beyond the edge of a village or city. Default true."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Changes how it is furnished. Default the scene's seed."
     }
    }
   },
@@ -1082,6 +1597,121 @@
      "type": "boolean",
      "optional": true,
      "doc": "Floats and turns. Default true."
+    }
+   }
+  },
+  "PlaceOptions": {
+   "doc": "",
+   "props": {
+    "room": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "floor": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "low": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "top": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "tint": {
+     "type": "Color",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "PlatformOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle of its top. With move it starts there. Default [0, 1, 0]."
+    },
+    "move": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Places it travels to, one after the other, and back again. People ride along."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds for the whole way there. Default from a speed of 2.5 metres per second."
+    },
+    "wait": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it rests at each place. Default 0.6."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Goes round in a circle instead of back."
+    },
+    "phase": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where in its journey it starts, 0 to 1."
+    },
+    "size": {
+     "type": "[number, number, number] | [number, number]",
+     "optional": true,
+     "doc": "[width, depth] or [width, thickness, depth] in metres. Default [3, 0.6, 3]."
+    },
+    "style": {
+     "type": "CourseStyle",
+     "optional": true,
+     "doc": "'toy', 'wood', 'stone', 'metal', 'scifi', 'grass' or 'ice'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the top, for toy platforms or to tint another style."
+    },
+    "spin": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns, radians per second."
+    },
+    "falls": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Breaks away this many seconds after somebody steps on it, and comes back. true is 0.7."
+    },
+    "waits": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Waits until somebody stands on it before it moves."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -1459,6 +2089,11 @@
      "doc": ""
     },
     "far": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "fine": {
      "type": "number",
      "optional": true,
      "doc": ""
@@ -1880,6 +2515,76 @@
     }
    }
   },
+  "SpringOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Where it stands."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it throws people up. Default 5."
+    },
+    "push": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Also throws them this way, metres per second: [x, z]."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width in metres. Default 1.5."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "bounce": {
+     "type": "((who: any) => void)",
+     "optional": true,
+     "doc": "Runs when it throws somebody."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "StairsOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Foot of the stairs, in the middle."
+    },
+    "to": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Top of the stairs, in the middle."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres wide. Default 2.4."
+    },
+    "style": {
+     "type": "CourseStyle",
+     "optional": true,
+     "doc": ""
+    },
+    "rails": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Handrails. Default false."
+    }
+   }
+  },
   "StrikeOptions": {
    "doc": "",
    "props": {
@@ -1962,6 +2667,56 @@
      "type": "((target: any, damage: number) => void)",
      "optional": true,
      "doc": "Runs for each thing it hits."
+    }
+   }
+  },
+  "ThingOptions": {
+   "doc": "",
+   "props": {
+    "y": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "free": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "tint": {
+     "type": "Color",
+     "optional": true,
+     "doc": ""
+    },
+    "force": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "with": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "gap": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -2167,6 +2922,46 @@
      "type": "(who: any, self: any) => void",
      "optional": false,
      "doc": "What happens."
+    }
+   }
+  },
+  "VillageOptions": {
+   "doc": "",
+   "props": {
+    "houses": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many houses. Default 9."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle of the village. Default [0, 0]."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the outermost houses. Default grows with the number of houses."
+    },
+    "style": {
+     "type": "\"village\" | \"city\"",
+     "optional": true,
+     "doc": "'village' or 'city'. Default 'village'."
+    },
+    "paths": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Cobbled ways from every door to the square. Default true."
+    },
+    "models": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "A tavern, a chapel and a smithy come first, then ordinary houses. Give your own list to change that."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same village."
     }
    }
   },
@@ -2831,6 +3626,13 @@
   },
   {
    "on": "Game",
+   "name": "arena",
+   "sig": "arena(o?: ArenaOptions): Arena",
+   "doc": "A walled place to fight in, with gates, torches and cover.",
+   "file": "engine/world/level.ts"
+  },
+  {
+   "on": "Game",
    "name": "ball",
    "sig": "ball(o: ShapeOptions): Prop",
    "doc": "A ball, centred on pos.",
@@ -2842,6 +3644,20 @@
    "sig": "box(o: ShapeOptions): Prop",
    "doc": "A box, centred on pos.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Game",
+   "name": "bridge",
+   "sig": "bridge(from: Place, to: Place, o?: BridgeOptions): Entity",
+   "doc": "A bridge from one place to another.",
+   "file": "engine/world/level.ts"
+  },
+  {
+   "on": "Game",
+   "name": "building",
+   "sig": "building(o: BuildingOptions & { enterable: true }): Level",
+   "doc": "One house. enterable: true gives it rooms, stairs and furniture.",
+   "file": "engine/world/level.ts"
   },
   {
    "on": "Game",
@@ -2880,10 +3696,31 @@
   },
   {
    "on": "Game",
+   "name": "city",
+   "sig": "city(o?: CityOptions): City",
+   "doc": "A city: streets with crossings, pavements, parks, lit windows, parked and moving cars, towers on the horizon.",
+   "file": "engine/world/level.ts"
+  },
+  {
+   "on": "Game",
    "name": "cutscene",
    "sig": "cutscene(script: () => Promise<void> | void, o?: { skip?: boolean; bars?: boolean }): Promise<void>",
    "doc": "Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding a button. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }).",
    "file": "engine/kit/story.ts"
+  },
+  {
+   "on": "Game",
+   "name": "door",
+   "sig": "door(o: DoorOptions): Door",
+   "doc": "A door that opens for whoever comes near, or with a key.",
+   "file": "engine/world/level.ts"
+  },
+  {
+   "on": "Game",
+   "name": "dungeon",
+   "sig": "dungeon(o?: DungeonOptions): Dungeon",
+   "doc": "A generated dungeon, crypt, cave or space station with a start, an end, keys before locks and rewards in dead ends.",
+   "file": "engine/world/level.ts"
   },
   {
    "on": "Game",
@@ -2898,6 +3735,13 @@
    "sig": "every(seconds: number, fn: () => void): Handle",
    "doc": "Runs fn again and again, every so many seconds.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "fence",
+   "sig": "fence(points: Place[], name?: string, o?: FenceOptions): Fence",
+   "doc": "A fence along a line: 'rails', 'picket', 'palisade', 'wire', 'stone', 'hedge' or a model's name.",
+   "file": "engine/world/level.ts"
   },
   {
    "on": "Game",
@@ -2936,6 +3780,13 @@
   },
   {
    "on": "Game",
+   "name": "hazard",
+   "sig": "hazard(kind: HazardKind, o: HazardOptions): Hazard",
+   "doc": "A trap: 'spikes', 'saw', 'crusher', 'blade', 'roller', 'fire' or 'laser'.",
+   "file": "engine/world/level.ts"
+  },
+  {
+   "on": "Game",
    "name": "input",
    "sig": "input: Input",
    "doc": "Short for g.player.input.",
@@ -2954,6 +3805,20 @@
    "sig": "int(a: number, b: number)",
    "doc": "A random whole number from a to b, both included.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "island",
+   "sig": "island(o: IslandOptions): Platform",
+   "doc": "A floating island of rock with a flat top.",
+   "file": "engine/world/level.ts"
+  },
+  {
+   "on": "Game",
+   "name": "level",
+   "sig": "level(map: MapText, o?: LevelOptions): Level",
+   "doc": "Builds a place from a map drawn with letters: # wall, . floor, + door, = window, ~ water. Furnished and lit. See: ./geco docs levels",
+   "file": "engine/world/level.ts"
   },
   {
    "on": "Game",
@@ -3052,6 +3917,13 @@
    "sig": "plane(o: ShapeOptions): Prop",
    "doc": "A flat sheet facing up.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Game",
+   "name": "platform",
+   "sig": "platform(o?: PlatformOptions): Platform",
+   "doc": "A floating block. With move it travels and carries people; it can also spin or break away.",
+   "file": "engine/world/level.ts"
   },
   {
    "on": "Game",
@@ -3195,6 +4067,20 @@
   },
   {
    "on": "Game",
+   "name": "spring",
+   "sig": "spring(o: SpringOptions): Entity",
+   "doc": "Throws people up.",
+   "file": "engine/world/level.ts"
+  },
+  {
+   "on": "Game",
+   "name": "stairs",
+   "sig": "stairs(o: StairsOptions): Entity",
+   "doc": "Stairs from one place up to another.",
+   "file": "engine/world/level.ts"
+  },
+  {
+   "on": "Game",
    "name": "state",
    "sig": "state: Record<string, any>",
    "doc": "Your values for the current scene. Emptied when the scene changes.",
@@ -3241,6 +4127,13 @@
    "sig": "use(e: Entity, o: UseOptions): void",
    "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }).",
    "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Game",
+   "name": "village",
+   "sig": "village(o?: VillageOptions): Village",
+   "doc": "Houses round a square, on any ground, with ways, lamps, a well and a market.",
+   "file": "engine/world/level.ts"
   },
   {
    "on": "Game",

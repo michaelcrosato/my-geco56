@@ -12,7 +12,7 @@ export interface Surf {
   /** Large soft differences of tone, 0..1. */ tone?: number
   /** Puddles and damp on floors, 0..1. */ wet?: number
   /** Moss in the damp places, 0..1. */ moss?: number
-  opacity?: number; both?: boolean
+  opacity?: number; both?: boolean; /** Holes where the map is empty. */ cut?: boolean
   /** Only the relief of the map, not its colours: smooth paint on plaster. */ plain?: boolean
   /** Laid on from three sides, for rock without a flat side. */ solid?: boolean
 }
@@ -33,6 +33,11 @@ export class Surfaces {
   get(s: Surf): MeshStandardMaterial {
     const key = JSON.stringify(s); let m = this.made.get(key); if (!m) this.made.set(key, m = this.build(s)); return m
   }
+  private splits = new Map<string, [MeshStandardMaterial, Color | undefined]>()
+  /** The same surface as a material that others share, and its tint apart, so that all colours of one kind are drawn together. */
+  split(s: Surf): [MeshStandardMaterial, Color | undefined] {
+    const key = JSON.stringify(s); let x = this.splits.get(key); if (x) return x; const { tint, light, ...rest } = s; this.splits.set(key, x = [this.get(rest), tint === undefined && light === undefined ? undefined : toColor(tint ?? '#ffffff', new Color()).multiplyScalar(light ?? 1)]); return x
+  }
   /** Metres one repeat covers. */
   tile(s: Surf) { return s.tile ?? (s.map ? this.g.assets.meta('material', s.map)?.tile : undefined) ?? 2 }
   /** Its average colour, for light that bounces off it. */
@@ -50,6 +55,7 @@ export class Surfaces {
     if (s.glow !== undefined) { toColor(s.glow, m.emissive); m.emissiveIntensity = s.power ?? 2 }
     if (s.opacity !== undefined && s.opacity < 1) { m.transparent = true; m.opacity = s.opacity; m.depthWrite = false }
     if (s.both) m.side = 2
+    if (s.cut) m.alphaTest = 0.5
     if (s.grime || s.tone || s.wet || s.moss || tri) {
       const u = { uSurf: { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }, uDirt: { value: new Color('#3b3226') } }, base = m.onBeforeCompile
       m.onBeforeCompile = function (this: any, sh: any, r: any) {

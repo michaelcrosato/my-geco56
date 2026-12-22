@@ -1,14 +1,15 @@
 // Doors that open by themselves when somebody comes, or with a key, or when told to.
-import { Box3, BufferGeometry, Color, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3, type Material } from 'three'
+import { Box3, BufferGeometry, Color, Matrix4, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
-import { check, pickNamed } from '../../core/errors'
+import { pickNamed } from '../../core/errors'
 import { clamp, toColor, toVec, type Place, type Tint } from '../../core/math'
 import { Body } from '../../physics/physics'
-import { partsOf, type Part, type Slot } from '../../render/batch'
+import { partsOf, type Part } from '../../render/batch'
 import { finishSculpt, Maker } from '../../render/sculpt'
 import type { HoleTop } from './lattice'
 import { plain, Sheet } from './mesh'
+import { poolOf, type PoolSlot } from './pool'
 import { curve } from './shell'
 import type { Surfaces } from './surface'
 
@@ -42,7 +43,7 @@ const KEY: Record<string, string> = { gold: '#ffc42e', silver: '#d4dbe4', bronze
 export const keyColor = (key: string): string => { const k = KEY[key]; if (k) return k; const c = new Color(); try { return key.toLowerCase() in Color.NAMES || key.startsWith('#') ? '#' + c.set(key as any).getHexString() : '#ffc42e' } catch { return '#ffc42e' } }
 
 const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0)
-interface Leaf { slot: Slot; /** +1 or -1: which way it moves. */ side: number; x: number }
+interface Leaf { slot: PoolSlot; /** +1 or -1: which way it moves. */ side: number; x: number }
 /** A door. Walkers find it by itself; door.open(), close(), lock and unlock() are yours. */
 export class Door extends Entity {
   /** Nobody gets through until it is unlocked. */ locked = false
@@ -57,7 +58,7 @@ export class Door extends Entity {
     const two = w >= 1.7 && SLIDES[look] !== 'rise', top = o.top ?? 'flat', lw = two ? w / 2 : w, hue = o.color ?? '', thick = look === 'stone' ? 0.32 : 0.09
     for (const side of two ? [-1, 1] : [1]) {
       const key = `door:${look},${lw.toFixed(2)},${h.toFixed(2)},${top},${two ? side : 0},${String(hue)},${o.lock ?? ''}`, x = two ? side * w / 2 : SLIDES[look] === 'swing' ? w / 2 : 0
-      this.leaves.push({ slot: g.batches.add(key, () => leafParts(g, surfaces, look, lw, h, w, top, two ? side : 0, o), _m.identity(), true, 90), side, x })
+      this.leaves.push({ slot: poolOf(g).add(key, () => leafParts(g, surfaces, look, lw, h, w, top, two ? side : 0, o), _m.identity(), { far: 110 }), side, x })
     }
     const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
     if (o.lock) { this.locked = true; this.key = o.lock }
@@ -92,10 +93,10 @@ export class Door extends Entity {
     for (const l of this.leaves) {
       const two = this.leaves.length > 1; _q.copy(this.quat); _p.set(l.x, 0, 0); _s.set(1, 1, 1)
       if (how === 'swing') _q.multiply(new Quaternion().setFromAxisAngle(UP, (k * 1.72 * this.side + shake) * (two ? -l.side : -1))); else if (how === 'slide') _p.x += (two ? l.side * this.width / 2 : this.width) * k * 0.97 + shake; else if (this.look === 'shutter') { _p.y += this.tall * 0.96 * k + shake; _s.y = 1 - 0.96 * k } else _p.y -= this.tall * 0.985 * k + shake
-      _p.applyQuaternion(this.quat).add(this.pos); this.g.batches.move(l.slot, _m.compose(_p, _q, _s))
+      _p.applyQuaternion(this.quat).add(this.pos); poolOf(this.g).move(l.slot, _m.compose(_p, _q, _s))
     }
   }
-  /** @internal */ _dispose() { for (const l of this.leaves) this.g.batches.remove(l.slot); this.leaves = [] }
+  /** @internal */ _dispose() { for (const l of this.leaves) poolOf(this.g).remove(l.slot); this.leaves = [] }
 }
 /** One leaf. Swinging leaves have their hinge at the origin, others stand where they close. */
 function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, lw: number, h: number, w: number, top: HoleTop, side: number, o: DoorOptions): Part[] {
@@ -133,6 +134,3 @@ function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, lw: number, h: n
   }
   return out
 }
-/** Adds g.door. */
-export function doorMaker(g: Game, surfaces: () => Surfaces) { return (o: DoorOptions) => new Door(g, check(o, 'DoorOptions', 'g.door'), surfaces()) }
-void Mesh; void MeshStandardMaterial

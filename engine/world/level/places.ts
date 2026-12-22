@@ -1,0 +1,185 @@
+// Whole places from one call: dungeons with a way through them, cities, houses and villages on any ground.
+import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Vector3 } from 'three'
+import type { Game } from '../../game'
+import { Entity } from '../../core/entity'
+import { fail, guard, pickNamed } from '../../core/errors'
+import { clamp, Rng, toVec, type Place } from '../../core/math'
+import { Body } from '../../physics/physics'
+import { finishSculpt, Maker } from '../../render/sculpt'
+import { boxGeometry } from '../props'
+import { keyColor } from './doors'
+import { Level, surfacesOf, type LevelOptions } from './level'
+import type { LevelRoom } from './map'
+import { boundsOf } from './pieces'
+import { Drawn } from './pool'
+import { cityPlan, dungeonPlan, housePlan } from './plans'
+import { STYLES, type LevelStyle } from './styles'
+import type { Town } from './town'
+
+export interface DungeonOptions {
+  /** What kind of place: 'dungeon', 'crypt', 'cave', 'castle', 'temple', 'sewer', 'mine', 'scifi', 'lab', 'toy' … Default 'dungeon'. */
+  style?: LevelStyle
+  /** How many rooms. Default 9. */
+  rooms?: number
+  /** Same seed, same place. Default the scene's seed. */
+  seed?: number | string
+  /** Most columns and rows it may cover. Default [48, 48]. */
+  size?: [number, number]
+  /** 0: only one way everywhere, 1: a second door wherever rooms touch. Default 0.35. */
+  loops?: number
+  /** Hidden rooms behind walls that give way. Default 1. */
+  secrets?: number
+  /** Locked doors on the way to the end, each with its key hidden before it. Default 1. */
+  keys?: number
+  /** Runs at places where enemies could stand, with how deep they are (0 to 1) and the room. */
+  enemy?: (at: Vector3, depth: number, room: LevelRoom) => void
+  /** Runs at every reward: dead ends and hidden rooms. value grows from 1 with the depth. */
+  treasure?: (at: Vector3, value: number, room: LevelRoom) => void
+  /** Puts your own key into the world. Call level.unlock(name) when it is found. Without this, shining keys lie there and work by themselves. */
+  key?: (at: Vector3, name: string, room: LevelRoom) => void
+  /** Runs at the last room: stairs, a boss, a portal. */
+  exit?: (at: Vector3, room: LevelRoom) => void
+  /** Anything g.level() takes: light, dress, night, cell, tall, at, floor … */
+  level?: LevelOptions
+}
+/** A generated place: a level that knows its way. */
+export interface Dungeon extends Level {
+  start: Vector3; end: Vector3; /** Rooms in the order one gets to them. */ order: LevelRoom[]; keys: { name: string; at: Vector3 }[]; treasures: Vector3[]; secrets: Vector3[]; /** Places for enemies. */ spots: { at: Vector3; depth: number; room: LevelRoom }[]; /** The map as text, to read or to keep. */ map: string[]
+}
+/** A key that hovers and turns; whoever steers a character picks it up by touching it. */
+export function placeKey(g: Game, level: Level, name: string, at: Vector3): Entity {
+  const c = keyColor(name), m = new Maker(1); m.paint(c, 'metal'); m.ring(0.15, 0.035).turn(Math.PI / 2, 0, 0).at(0, 0.32, 0); m.box(0.05, 0.46, 0.05, 0.012).at(0, -0.02, 0); m.box(0.14, 0.05, 0.045, 0.01).at(0.08, -0.2, 0); m.box(0.1, 0.05, 0.045, 0.01).at(0.06, -0.1, 0); m.paint('#fff6d8', 'gloss'); m.ball(0.045).at(0, 0.32, 0)
+  const e = g.add(finishSculpt(m, {}, 8), { pos: [at.x, at.y + 1, at.z], tag: ['key'], name: `${name} key` }), y = e.pos.y; e.data.key = name; g.light?.({ pos: [at.x, y + 0.3, at.z], color: c, power: 2, range: 4.5 })
+  e.update = () => { e.yaw = g.time * 2; e.pos.y = y + Math.sin(g.time * 2.4) * 0.09; for (const p of g.players) { const h = p.entity as any; if (h?.alive && Math.hypot(h.pos.x - e.pos.x, h.pos.z - e.pos.z) < (h.radius ?? 0.4) + 0.7 && Math.abs(h.pos.y - at.y) < 2) { (g as any).sfx?.('pickup_key', { at: e }); (g as any).fx?.('sparkle', e.pos, { color: c }); level.unlock(name); g.emit?.('key', name, h); e.remove(); return } } }
+  return e
+}
+export function makeDungeon(g: Game, make: (map: string[], o: LevelOptions) => Level, o: DungeonOptions): Dungeon {
+  const name = o.style ?? 'dungeon', style = pickNamed(STYLES, name, 'style', 'g.dungeon'), seed = o.seed ?? g.seed, cell = o.level?.cell ?? style.skin.cell, thick = style.skin.thick, rng = new Rng(`${seed}/plan`), n = clamp(Math.round(o.rooms ?? 9), 1, 60); if (style.town) fail(`g.dungeon: '${name}' lies under the open sky.`, "Use g.city() or g.village(), or a style with a roof such as 'dungeon', 'castle' or 'scifi'.")
+  const most = o.size ?? [48, 48]; if (Math.min(...most) < 8) fail(`g.dungeon: size is [${most}] cells.`, 'Give at least [12, 12].'); const p = dungeonPlan(rng, { rooms: n, min: Math.max(2, Math.round((6.5 + thick) / cell)), max: Math.max(3, Math.round((14 + thick) / cell)), cols: most[0], rows: most[1], loops: o.loops ?? 0.35, secrets: o.secrets ?? 1, keys: o.keys ?? 1 })
+  // Rooms get what suits them: rewards in dead ends, something grand at the end.
+  const has = (l: string[]) => l.find((t) => t in style.rooms), grand = has(['throne', 'ritual', 'shrine', 'core', 'bridge', 'hall', 'toytreasure', 'chapel', 'cavern', 'dig']), rich = has(['treasure', 'toytreasure', 'armory', 'store', 'minestore', 'toystore', 'cargo', 'urns']), rows = p.rows.map((r) => [...r]), themes: Record<string, string> = {}, mark = (x: number, y: number, c: string) => { rows[y - p.y0][x - p.x0] = c }, mid = (r: { x: number; y: number; w: number; h: number }) => [r.x + (r.w >> 1), r.y + (r.h >> 1)]
+  const legend: Record<string, any> = { S: 'mark', E: 'mark', T: 'mark', K: 'mark', ...Object.fromEntries(Object.entries(p.locks).map(([l, key]) => [l, { door: key }])) }
+  p.rooms.forEach((r, i) => { const [x, y] = mid(r), t = r.kind === 'end' ? grand : r.kind === 'treasure' || r.kind === 'secret' ? rich : undefined; if (t) { const c = String.fromCharCode(0xe000 + i); themes[c] = t; mark(r.x, r.y, c) } if (r.kind === 'start') mark(x, y, 'S'); else if (r.kind === 'end') mark(x, y, 'E'); else if (r.kind === 'treasure' || r.kind === 'secret') mark(x, y, 'T'); if (r.key) mark(r.kind === 'start' ? r.x : x, y, 'K') })
+  const map = rows.map((r) => r.join('')), l = make(map, { seed, ...o.level, style: name, legend, rooms: themes }) as Dungeon, at = (r: { x: number; y: number; w: number; h: number }) => { const [x, y] = mid(r); return l.at(x - p.x0, y - p.y0) }, room = (r: { x: number; y: number }) => l.under(l.at(r.x - p.x0, r.y - p.y0))!.room!
+  const deep = Math.max(1, ...p.rooms.map((r) => r.depth)), by = [...p.rooms].sort((a, b) => a.zone - b.zone || a.depth - b.depth); l.map = p.rows; l.start = at(p.rooms[0]); l.end = at(p.rooms.find((r) => r.kind === 'end') ?? p.rooms[0]); l.order = by.map(room); l.treasures = p.rooms.filter((r) => r.kind === 'treasure' || r.kind === 'secret').map(at); l.secrets = p.rooms.filter((r) => r.kind === 'secret').map(at)
+  l.keys = p.rooms.filter((r) => r.key).map((r) => ({ name: r.key!, at: r.kind === 'start' ? l.at(r.x - p.x0, mid(r)[1] - p.y0) : at(r) })); l.spots = []
+  for (const r of p.rooms) if (r.kind !== 'start' && r.kind !== 'secret') { const q = room(r), d = r.depth / deep, k = Math.max(1, Math.round(q.cells.length * cell * cell / 55 * (0.6 + d * 0.8))); for (let i = 0; i < k; i++) l.spots.push({ at: l.random({ room: q }), depth: d, room: q }) }
+  p.rooms.forEach((r) => { if (r.kind === 'treasure' || r.kind === 'secret') { if (o.treasure) guard('g.dungeon treasure', () => o.treasure!(at(r), Math.max(1, Math.round(1 + r.depth / deep * 3 + (r.kind === 'secret' ? 1 : 0))), room(r))) } }); for (const k of l.keys) o.key ? guard('g.dungeon key', () => o.key!(k.at, k.name, l.roomAt(k.at)!)) : placeKey(g, l, k.name, k.at)
+  if (o.enemy) for (const s of l.spots) guard('g.dungeon enemy', () => o.enemy!(s.at, s.depth, s.room)); if (o.exit) guard('g.dungeon exit', () => o.exit!(l.end, room(p.rooms.find((r) => r.kind === 'end') ?? p.rooms[0]))); return l
+}
+
+export interface CityOptions {
+  /** Blocks across and down. Default [3, 3]. */
+  blocks?: [number, number]
+  /** Same seed, same city. Default the scene's seed. */
+  seed?: number | string
+  /** How many cars drive through the streets. Default 6. Parked cars come by themselves. */
+  cars?: number
+  /** Share of blocks that are parks, 0 to 1. Default 0.18. */
+  parks?: number
+  /** Shops one can walk into. Default 1. */
+  shops?: number
+  /** Metres a block is long, from and to. Default [21, 33]. */
+  block?: [number, number]
+  /** Anything g.level() takes: at, around, cars (parked), seed … */
+  level?: LevelOptions
+}
+export interface City extends Level { /** Middle of every stretch of street, on the road. */ streets: Vector3[]; /** Middle of every park. */ parks: Vector3[]; traffic: Entity[] }
+export function makeCity(g: Game, make: (map: string[], o: LevelOptions) => Level, o: CityOptions): City {
+  const seed = o.seed ?? g.seed, cell = o.level?.cell ?? STYLES.city.skin.cell, [cols, rows] = o.blocks ?? [3, 3], b = o.block ?? [21, 33]; if (!(cols >= 1 && rows >= 1 && cols * rows <= 100)) fail(`g.city: blocks is [${o.blocks}].`, 'Give 1 to 10 each way, such as [3, 3].')
+  const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), l = make(p.rows, { seed, ...o.level, style: 'city' }) as City
+  l.streets = p.streets.map(([x, y]) => l.at(x, y)); l.parks = p.blocks.filter((q) => q.park).map((q) => l.at(q.x + (q.w >> 1), q.y + (q.h >> 1))); l.traffic = traffic(g, l, p.blocks, o.cars ?? 6, new Rng(`${seed}/cars`)); return l
+}
+/** Cars that drive along the streets, turn at crossings, and wait for whoever stands in front of them. */
+function traffic(g: Game, l: Level, blocks: { x: number; y: number; w: number; h: number }[], n: number, rng: Rng): Entity[] {
+  const C = l.cell, xs = [...new Set(blocks.flatMap((b) => [b.x - 2, b.x + b.w + 2]))].sort((a, b) => a - b), ys = [...new Set(blocks.flatMap((b) => [b.y - 2, b.y + b.h + 2]))].sort((a, b) => a - b), X = (i: number) => l.origin.x + (xs[i] - l.read.cols / 2) * C, Z = (j: number) => l.origin.z + (ys[j] - l.read.rows / 2) * C, y = l.origin.y - (l.style.town?.kerb ?? 0), names = ['low_car_taxi', 'low_car_sedan_blue', 'low_car_hatchback_red', 'low_car_suv_black', 'low_car_coupe_silver', 'low_car_sedan_white', 'low_car_hatchback_yellow', 'low_car_suv_green'].filter((q) => g.assets.has('model', q)), out: Entity[] = []; if (!names.length || xs.length < 2 || ys.length < 2) return out
+  const D = [[0, -1], [1, 0], [0, 1], [-1, 0]], lane = C * 0.5, can = (i: number, j: number, d: number) => { const a = i + D[d][0], b = j + D[d][1]; return a >= 0 && b >= 0 && a < xs.length && b < ys.length }
+  for (let k = 0; k < Math.min(n, 40); k++) {
+    let i = rng.int(0, xs.length - 1), j = rng.int(0, ys.length - 1), d = rng.pick([0, 1, 2, 3].filter((q) => can(i, j, q))), t = rng.range(0.25, 0.75), v = 0; const top = rng.range(6.5, 9.5), r = new Rng(`${l.seed}/car${k}`), a = new Vector3(), b = new Vector3(), dir = new Vector3()
+    const ends = () => { const [dx, dz] = D[d], ox = -dz * lane, oz = dx * lane; a.set(X(i) + dx * C * 1.6 + ox, y, Z(j) + dz * C * 1.6 + oz); b.set(X(i + dx) - dx * C * 1.6 + ox, y, Z(j + dz) - dz * C * 1.6 + oz) }; ends(); const at = new Vector3().lerpVectors(a, b, t), model = names[k % names.length], box = boundsOf(g, model), e = new Drawn(g, { pos: [at.x, at.y, at.z], rot: Math.atan2(D[d][0], D[d][1]), tag: ['car', 'traffic'], name: 'car' }, `model:${model}`, () => g.assets.model(model, 'g.city').root, 260); e.body = new Body(g.physics, e, { body: 'kinematic' }, [g.physics.R.ColliderDesc.cuboid(box.max.x * 0.94, (box.max.y - 0.2) / 2, box.max.z * 0.96).setTranslation(0, (box.max.y + 0.2) / 2, 0)]); let bend: { p: Vector3; q: Vector3; m: Vector3; s: number; len: number } | null = null
+    e.update = (dt) => {
+      dir.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)); let want = bend ? top * 0.55 : top; const stop = (o: any, room: number) => { const dx = o.pos.x - e.pos.x, dz = o.pos.z - e.pos.z, f = dx * dir.x + dz * dir.z, s = Math.abs(dx * dir.z - dz * dir.x); if (f > 0.5 && f < 5 + v * 1.1 && s < room) want = Math.min(want, Math.max(0, (f - 5) * 1.2)) }; for (const o of out) if (o !== e) stop(o, 1.7); for (const p of g.players) if (p.entity?.alive) stop(p.entity, 1.9)
+      v += clamp(want - v, -14 * dt, 3.5 * dt); if (bend) { const w = bend; w.s = Math.min(1, w.s + v * dt / w.len); const u = 1 - w.s; e.pos.set(u * u * w.p.x + 2 * u * w.s * w.m.x + w.s * w.s * w.q.x, y, u * u * w.p.z + 2 * u * w.s * w.m.z + w.s * w.s * w.q.z); const tx = u * (w.m.x - w.p.x) + w.s * (w.q.x - w.m.x), tz = u * (w.m.z - w.p.z) + w.s * (w.q.z - w.m.z); if (tx * tx + tz * tz > 1e-6) e.yaw = Math.atan2(tx, tz); if (w.s >= 1) { bend = null; t = 0 } return }
+      const len = a.distanceTo(b); t += v * dt / len; if (t >= 1) { const from = b.clone(), dx = D[d][0], dz = D[d][1]; i += dx; j += dz; const back = (d + 2) % 4, l2 = [0, 1, 2, 3].filter((q) => q !== back && can(i, j, q)), next = l2.length ? r.pick(l2) : back, old = d; d = next; ends(); const m = new Vector3(), cross = (old - d) % 2 !== 0; if (cross) dx ? m.set(a.x, y, from.z) : m.set(from.x, y, a.z); else m.addVectors(from, a).multiplyScalar(0.5); bend = { p: from, q: a.clone(), m, s: 0, len: from.distanceTo(a) * (cross ? 1.12 : 1) } } else { e.pos.lerpVectors(a, b, t); e.yaw = Math.atan2(D[d][0], D[d][1]) }
+    }; out.push(e)
+  }
+  return out
+}
+
+export interface BuildingOptions {
+  /** 'village' for timber houses, 'city' for brick blocks. Default 'village'. */
+  style?: 'village' | 'city'
+  /** Width and depth in metres. Default [10, 9]. */
+  size?: [number, number]
+  /** Storeys, for houses one can enter. Default 1. */
+  floors?: number
+  /** Where it stands, on the ground. Default [0, 0]. */
+  at?: Place
+  /** Turn in radians; the front looks along +Z. Houses one can enter turn in quarters. */
+  rot?: number
+  /** Has rooms, stairs and furniture inside. Default false: a whole model, much cheaper. */
+  enterable?: boolean
+  /** A certain model instead of the one that fits best: 'tavern', 'chapel', 'building_bank' … See: ./geco find house */
+  model?: string
+  /** Same seed, same house. */
+  seed?: number | string
+  /** For houses one can enter: anything g.level() takes. */
+  level?: LevelOptions
+}
+/** A building without rooms. */
+export interface Building extends Entity { /** In front of its door. */ door: Vector3; size: [number, number, number] }
+export function makeBuilding(g: Game, make: (map: string[][], o: LevelOptions) => Level, o: BuildingOptions): Building | Level {
+  const kind = o.style ?? 'village', style = pickNamed({ village: STYLES.village, city: STYLES.city }, kind, 'style', 'g.building'), [w, d] = o.size ?? [10, 9], rot = o.rot ?? 0, seed = o.seed ?? `${g.seed}/${JSON.stringify(o.at ?? 0)}`, rng = new Rng(`${seed}/house`); if (!(w >= 3 && d >= 3 && w <= 80 && d <= 80)) fail(`g.building: size is [${o.size}].`, 'Give width and depth in metres, such as [10, 8].')
+  if (o.enterable) {
+    const C = o.level?.cell ?? style.skin.cell, k = ((Math.round(rot / (Math.PI / 2)) % 4) + 4) % 4, rise = style.skin.tall + 0.35, floors = clamp(Math.round(o.floors ?? 1), 1, 5), plan = housePlan(rng, { w: Math.max(2, Math.round(w / C) - 1), h: Math.max(floors > 1 ? Math.ceil(rise * 1.12 / C) + 1 : 2, Math.round(d / C) - 1), floors, room: Math.max(6, Math.round(26 / C / C * 1.6)), rise: Math.ceil(rise * 1.12 / C) })
+    // Turns the plan: the front door of the drawing looks down, along +Z.
+    const turnRow = (m: string[]) => { let r = m.map((x) => [...x]); for (let i = 0; i < k; i++) { const H = r.length, W = r[0].length, q = Array.from({ length: W }, () => new Array<string>(H).fill(' ')); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) q[W - 1 - x][y] = ({ '^': '<', '<': 'v', v: '>', '>': '^' } as Record<string, string>)[r[y][x]] ?? r[y][x]; r = q } return r.map((x) => x.join('')) }
+    return make(plan.map((m) => { const q = turnRow(m), W = q[0].length; return [' '.repeat(W + 2), ...q.map((r) => ` ${r} `), ' '.repeat(W + 2)] }), { seed, around: false, ...o.level, at: o.at ?? [0, 0], style: kind })
+  }
+  const town = style.town as Town, names = o.model ? [o.model] : town.houses.filter((n) => g.assets.has('model', n)), size = (n: string) => { const b = boundsOf(g, n); return [2 * Math.min(-b.min.x, b.max.x), -2 * b.min.z, b.max.y] }; if (!names.length) fail("g.building: no house of this style is in this build.", "Write the style in quotes in your code, or name one: g.building({ model: 'house_1' }).")
+  const best = names.map((n) => { const [a, b] = size(n); return { n, v: Math.abs(Math.log(w / a)) + Math.abs(Math.log(d / b)) + (o.size ? rng.range(0, 0.25) : rng.range(0, 3)) } }).sort((p, q) => p.v - q.v)[0].n, [mw, md, mh] = size(best), sx = o.size ? clamp(w / mw, 0.6, 1.8) : 1, sz = o.size ? clamp(d / md, 0.6, 1.8) : 1, sy = Math.sqrt(sx * sz)
+  const at = toVec(o.at ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.building at'), hw = mw * sx / 2, hd = md * sz / 2, c = Math.cos(rot), s = Math.sin(rot), corner = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => g.groundAt(at.x + i * hw * c + j * hd * s, at.z - i * hw * s + j * hd * c)).filter((v) => Number.isFinite(v)), low = Math.min(at.y, ...corner), e = new Drawn(g, { pos: [at.x, at.y, at.z], rot, scale: [sx, sy, sz], tag: ['building'], name: best }, `model:${best}`, () => g.assets.model(best, 'g.building').root, 1200) as unknown as Building
+  if (at.y - low > 0.08) { const f = new Object3D(); f.add(new Mesh(boxGeometry(hw * 2 + 0.3, at.y - low + 0.6, hd * 2 + 0.3, 0.05, 2), surfacesOf(g).get(town.walk))); new Drawn(g, { pos: [at.x, (at.y + low) / 2 - 0.3, at.z], rot, tag: ['building'] }, `foot:${at.x},${at.z}`, () => f, 600) }
+  const R = g.physics.R, b = new Body(g.physics, e, { body: 'static' }, [R.ColliderDesc.cuboid(hw, mh * sy * 0.4, hd).setTranslation(0, mh * sy * 0.4 - 0.4, 0)]); e.body = b; e.door = new Vector3(at.x + s * (hd + 1.6), at.y, at.z + c * (hd + 1.6)); e.size = [hw * 2, mh * sy, hd * 2]; return e
+}
+
+export interface VillageOptions {
+  /** How many houses. Default 9. */
+  houses?: number
+  /** Middle of the village. Default [0, 0]. */
+  at?: Place
+  /** Metres from the middle to the outermost houses. Default grows with the number of houses. */
+  r?: number
+  /** 'village' or 'city'. Default 'village'. */
+  style?: 'village' | 'city'
+  /** Cobbled ways from every door to the square. Default true. */
+  paths?: boolean
+  /** A tavern, a chapel and a smithy come first, then ordinary houses. Give your own list to change that. */
+  models?: string[]
+  /** Same seed, same village. */
+  seed?: number | string
+}
+export interface Village { center: Vector3; r: number; houses: Building[]; /** In front of every door. */ doors: Vector3[]; /** Good places for people: the square, the well, the stalls. */ spots: Vector3[] }
+/** A village on whatever ground there is: houses round a square with a well and a market, ways, lamps and gardens. */
+export function makeVillage(g: Game, building: (o: BuildingOptions) => Building, o: VillageOptions): Village {
+  const kind = o.style ?? 'village', style = pickNamed({ village: STYLES.village, city: STYLES.city }, kind, 'style', 'g.village'), n = clamp(Math.round(o.houses ?? 9), 1, 60), rng = new Rng(`${o.seed ?? g.seed}/village`), C = toVec(o.at ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.village at'), S = surfacesOf(g), first = o.models ?? (kind === 'village' ? ['tavern', 'chapel', 'smithy', 'house_4', 'house_1', 'house_small_1', 'house_2', 'house_3', 'stable', 'house_small_2', 'house_small_3', 'windmill', 'warehouse'] : style.town!.houses), names = first.filter((q) => g.assets.has('model', q)); if (!names.length) fail('g.village: none of its houses are in this build.', "Write 'village' in quotes in your code, or list names: models: ['house_1'].")
+  const houses: Building[] = [], taken: { x: number; z: number; r: number }[] = [], square = kind === 'village' ? 8.5 : 11, clear = (x: number, z: number, r: number) => taken.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + r + 1.2), Y = (x: number, z: number) => { const y = g.groundAt(x, z); return Number.isFinite(y) ? y : C.y }
+  // Rings of houses that look at the square, each ring a little further out and turned.
+  let left = n, ring = 0; while (left > 0 && ring < 12) { const R = o.r ? Math.min(o.r, square + 7 + ring * 13) : square + 7 + ring * 13, most = Math.max(3, Math.floor(2 * Math.PI * R / 13.5)), here = Math.min(left, most), turn = rng.range(0, 6.28); for (let i = 0; i < here; i++) for (let k = 0; k < 14; k++) { const name = names[houses.length % names.length], b = boundsOf(g, name), hr = Math.hypot(b.max.x, -b.min.z) * 0.86, a = turn + (i + (ring % 2) * 0.5 + rng.range(-0.12, 0.12) * (1 + k * 0.4)) / here * 6.283, r = R + rng.range(-1, 2) + k * 0.8, x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; if (!clear(x, z, hr)) continue; taken.push({ x, z, r: hr }); houses.push(building({ style: kind, model: name, at: [x, z], rot: Math.atan2(C.x - x, C.z - z) + rng.range(-0.22, 0.22), seed: `${i}/${ring}` })); break } left -= here; ring++ }
+  const spots: Vector3[] = [], put = (name: string, x: number, z: number, rot: number) => { if (!g.assets.has('model', name) || !clear(x, z, 0.6)) return; { const e = new Drawn(g, { pos: [x, Y(x, z), z], rot, tag: ['prop'], name }, `model:${name}`, () => g.assets.model(name, 'g.village').root, 160), b = boundsOf(g, name), R = g.physics.R; e.body = new Body(g.physics, e, { body: 'static' }, [R.ColliderDesc.cuboid((b.max.x - b.min.x) / 2 * 0.92, (b.max.y - b.min.y) / 2, (b.max.z - b.min.z) / 2 * 0.92).setTranslation((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2)]) } taken.push({ x, z, r: 0.7 }) }
+  if (o.paths !== false) { ribbonDisc(g, S.get(style.town!.walk), C, square - 1.5, Y); for (const h of houses) { const d = h.door, dx = C.x - d.x, dz = C.z - d.z, L = Math.hypot(dx, dz), bend = rng.range(-1.4, 1.4), pts: [number, number][] = []; for (let i = 0; i <= 12; i++) { const t = i / 12, w = Math.sin(t * Math.PI) * bend; pts.push([d.x + dx * t * (1 - (square - 2.5) / L) - dz / L * w, d.z + dz * t * (1 - (square - 2.5) / L) + dx / L * w]) } ribbon(g, S.get(style.town!.walk), pts, 1.9, Y) } }
+  if (kind === 'village') { put('low_well', C.x, C.z, rng.range(0, 6)); for (let i = 0; i < Math.min(4, 1 + n / 3); i++) { const a = i * 1.7 + rng.range(0, 1), x = C.x + Math.sin(a) * (square - 3.4), z = C.z + Math.cos(a) * (square - 3.4); put(rng.pick(['market_stall', 'market_cart', 'cart']), x, z, a + Math.PI); spots.push(new Vector3(C.x + Math.sin(a) * (square - 5.2), Y(x, z), C.z + Math.cos(a) * (square - 5.2))) } }
+  for (const h of houses) { const side = rng.chance(0.5) ? 1 : -1, p = h.local(side * (h.size[0] / 2 + 0.9), 0, h.size[2] / 2 + 0.6); lampPost(g, p.x, Y(p.x, p.z), p.z, h.yaw); taken.push({ x: p.x, z: p.z, r: 0.4 }); for (let i = 0; i < 2; i++) { const q = h.local(-side * (h.size[0] / 2 + 0.6), 0, rng.range(-0.4, 0.4) * h.size[2]); put(rng.pick(['barrel', 'crate_wood', 'barrel_rack', 'sack', 'crate_apples']), q.x, q.z, rng.range(0, 6)) } spots.push(h.door.clone()) }
+  return { center: C, r: Math.max(square, ...houses.map((h) => h.dist(C))), houses, doors: houses.map((h) => h.door), spots }
+}
+function lampPost(g: Game, x: number, y: number, z: number, rot: number) { const key = 'level:lamp_post'; let m = posts.get(key); if (!m) { const k = new Maker(4); k.paint('#5a3a26', 'wood'); k.box(0.13, 2.75, 0.13, 0.02).at(0, 1.375, 0); k.box(0.62, 0.1, 0.1, 0.015).at(0.24, 2.6, 0); k.box(0.42, 0.07, 0.07, 0.01).turn(0, 0, 0.8).at(0.17, 2.42, 0); k.paint('#2b2723', 'metal'); k.cylinder(0.1, 0.03, { sides: 6 }).at(0.42, 2.42, 0); k.cylinder(0.11, 0.03, { sides: 6 }).at(0.42, 2.1, 0); k.paint('#ffcf8a', 'neon'); k.cylinder(0.062, 0.26, { sides: 10 }).at(0.42, 2.26, 0); posts.set(key, m = finishSculpt(k, {}, 8)) } const e = new Drawn(g, { pos: [x, y, z], rot, tag: ['lamp'] }, key, () => m, 160); const p = e.local(0.42, 2.2, 0); g.light?.({ pos: [p.x, p.y, p.z], color: '#ffbf78', power: 16, range: 11 }) }
+const posts = new Map<string, any>()
+/** A way that follows the ground. */
+function ribbon(g: Game, mat: any, pts: [number, number][], w: number, Y: (x: number, z: number) => number) { const sheet = new Strip(); let v = 0; for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i], [ax, az] = pts[Math.max(0, i - 1)], [bx, bz] = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l; if (i) v += Math.hypot(x - ax, z - az); for (let k = 0; k <= 4; k++) { const u = (k / 4 - 0.5) * w * (1 + 0.12 * Math.sin(v * 2.1 + k)), px = x + nx * u, pz = z + nz * u; sheet.vert(px, Y(px, pz) + 0.035 - Math.abs(k - 2) * 0.012, pz) } if (i) sheet.row(5) } sheet.add(g, mat) }
+function ribbonDisc(g: Game, mat: any, c: Vector3, r: number, Y: (x: number, z: number) => number) { const s = new Strip(), n = 40; for (let i = 0; i <= 5; i++) { for (let k = 0; k <= n; k++) { const a = k / n * 6.2832, q = r * i / 5 * (i === 5 ? 1 + 0.05 * Math.sin(a * 7) : 1), x = c.x + Math.sin(a) * q, z = c.z + Math.cos(a) * q; s.vert(x, Y(x, z) + (i === 5 ? 0.012 : 0.04), z) } if (i) s.row(n + 1) } s.add(g, mat) }
+class Strip {
+  p: number[] = []; i: number[] = []
+  vert(x: number, y: number, z: number) { this.p.push(x, y, z) }
+  row(n: number) { const e = this.p.length / 3, a = e - 2 * n, b = e - n; for (let k = 0; k + 1 < n; k++) this.i.push(a + k, b + k, b + k + 1, a + k, b + k + 1, a + k + 1) }
+  add(g: Game, mat: any) { const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute(this.p, 3)); const uv: number[] = [], t = mat.userData?.tile ?? 2.4; for (let k = 0; k < this.p.length; k += 3) uv.push(this.p[k] / t, -this.p[k + 2] / t); geo.setAttribute('uv', new Float32BufferAttribute(uv, 2)); geo.setIndex(this.i); geo.computeVertexNormals(); const n = geo.attributes.normal; if (n.getY(0) < 0) { const I = geo.index!; for (let k = 0; k < I.count; k += 3) { const q = I.getX(k); I.setX(k, I.getX(k + 1)); I.setX(k + 1, q) } geo.computeVertexNormals() } const m = new Mesh(geo, mat); m.receiveShadow = true; m.name = 'way'; g.scene.add(m) }
+}

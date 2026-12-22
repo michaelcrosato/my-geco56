@@ -6,7 +6,7 @@ import { partsOf, type Part } from '../../render/batch'
 import type { Surf, Surfaces } from './surface'
 
 export type P3 = [number, number, number]
-const _v = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), _one = new Vector3(1, 1, 1), _s = new Sphere(), _b = new Box3()
+const WHITE = new Color(1, 1, 1), _v = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), _one = new Vector3(1, 1, 1), _s = new Sphere(), _b = new Box3()
 
 /** Triangles of one surface in one room. */
 export class Sheet {
@@ -27,42 +27,44 @@ export class Sheet {
 }
 /** One drawable piece: its shapes from near to far, and what it is made of. */
 interface Shape3 { lods: BufferGeometry[]; mat: Material }
-interface Still { shape: Shape3; m: Matrix4; room: number; top: boolean; far: number; fine: number; tint?: Color }
-export interface PutOptions { /** Room it is hidden with. -1 is never hidden. */ room?: number; /** Belongs to the ceiling: hidden when the camera looks in from above. */ top?: boolean; /** Metres away it may still be seen. */ far?: number; /** How long it keeps its finest shape, 1 is normal. */ fine?: number; tint?: Color }
+interface Still { shape: Shape3; m: Matrix4; room: number; top: boolean; far: number; fine: number; cast: boolean; tint?: Color }
+export interface PutOptions { /** Room it is hidden with. -1 is never hidden. */ room?: number; /** Belongs to the ceiling: hidden when the camera looks in from above. */ top?: boolean; /** Metres away it may still be seen. */ far?: number; /** How long it keeps its finest shape, 1 is normal. */ fine?: number; /** Casts a shadow in the sun. Small things do not. */ cast?: boolean; tint?: Color }
 
 /** Everything in a level that never moves. */
 export class Stills {
-  private sheets = new Map<string, { s: Sheet; mat: Material; room: number; top: boolean }>(); private list: Still[] = []; private shapes = new Map<string, Shape3[]>(); private boxes = new Map<string, BufferGeometry>()
+  private sheets = new Map<string, { s: Sheet; mat: Material; room: number; top: boolean; cast: boolean; tint?: Color }>(); private list: Still[] = []; private shapes = new Map<string, Shape3[]>(); private boxes = new Map<string, BufferGeometry>()
   readonly root = new Object3D(); private drawn: { mesh: BatchedMesh; items: { id: number; still: Still; geo: number[]; lod: number; r: number; x: number; y: number; z: number; shown: boolean }[]; top: boolean }[] = []; private turn = 0
-  /** Triangles in the nearest shapes of everything. */ tris = 0
+  /** Triangles in the nearest shapes of everything. */ tris = 0; /** Is there a sun that throws shadows? */ sun = true
   constructor(readonly g: Game, readonly surfaces: Surfaces) { this.root.name = 'level'; this.root.matrixAutoUpdate = false }
   /** The sheet that gathers a surface in a room. */
-  sheet(s: Surf, room: number, top = false): Sheet { return this.sheetOf(this.surfaces.get(s), this.surfaces.tile(s), room, top) }
-  sheetOf(mat: Material, tile: number, room: number, top = false): Sheet { const key = `${mat.uuid}|${room}|${top}`; let x = this.sheets.get(key); if (!x) this.sheets.set(key, x = { s: new Sheet(tile), mat, room, top }); return x.s }
+  sheet(s: Surf, room: number, top = false, cast = true): Sheet { const [mat, tint] = this.surfaces.split(s); return this.sheetOf(mat, this.surfaces.tile(s), room, top, cast, tint) }
+  sheetOf(mat: Material, tile: number, room: number, top = false, cast = true, tint?: Color): Sheet { const key = `${mat.uuid}|${room}|${top}|${cast}|${tint ? tint.getHexString() + tint.r.toFixed(2) : ''}`; let x = this.sheets.get(key); if (!x) this.sheets.set(key, x = { s: new Sheet(tile), mat, room, top, cast, tint }); return x.s }
   /** A box with bevelled edges, centred on x, y, z. */
   box(s: Surf, w: number, h: number, d: number, x: number, y: number, z: number, o: PutOptions & { yaw?: number; round?: number; pitch?: number; roll?: number } = {}) {
     const r = o.round ?? Math.min(0.035, Math.min(w, h, d) * 0.16), tile = this.surfaces.tile(s), key = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r.toFixed(3)},${tile}`; let g = this.boxes.get(key); if (!g) this.boxes.set(key, g = boxGeometry(w, h, d, r, tile))
     this.geometry(s, g, this.matrix(x, y, z, o.yaw ?? 0, o.pitch ?? 0, o.roll ?? 0), o, 'box' + key)
   }
   matrix(x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, scale = 1) { return new Matrix4().compose(new Vector3(x, y, z), _q.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ')), scale === 1 ? _one : new Vector3(scale, scale, scale)) }
+  /** The same with a scale of its own for every axis. */
+  matrix3(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number) { return new Matrix4().compose(new Vector3(x, y, z), _q.setFromEuler(_e.set(0, yaw, 0, 'YXZ')), new Vector3(sx, sy, sz)) }
   /** Any geometry with a surface. The key lets copies share memory. */
-  geometry(s: Surf | Material, g: BufferGeometry, m: Matrix4, o: PutOptions = {}, key = g.uuid) { const mat = s instanceof Material ? s : this.surfaces.get(s), k = `${key}|${mat.uuid}`; let sh = this.shapes.get(k); if (!sh) this.shapes.set(k, sh = [{ lods: [plain(g)], mat }]); this.put(sh, m, o) }
+  geometry(s: Surf | Material, g: BufferGeometry, m: Matrix4, o: PutOptions = {}, key = g.uuid) { const [mat, tint] = s instanceof Material ? [s, undefined] : this.surfaces.split(s), k = `${key}|${mat.uuid}`; let sh = this.shapes.get(k); if (!sh) this.shapes.set(k, sh = [{ lods: [plain(g)], mat }]); this.put(sh, m, tint && !o.tint ? { ...o, tint } : o) }
   /** A library model. */
   model(name: string, m: Matrix4, o: PutOptions = {}, skip?: RegExp) { const key = skip ? name + skip : name; let sh = this.shapes.get(key); if (!sh) { const root = this.g.assets.model(name, 'level').root; if (skip) root.traverse((x) => { if (skip.test(x.name)) x.userData.skipped = true }); this.shapes.set(key, sh = this.split(partsOf(skip ? without(root) : root))) } this.put(sh, m, o) }
   /** A model made in code, or any three.js object. */
   object(key: string, make: () => Object3D, m: Matrix4, o: PutOptions = {}) { let sh = this.shapes.get(key); if (!sh) this.shapes.set(key, sh = this.split(partsOf(make()))); this.put(sh, m, o) }
   private split(parts: Part[]): Shape3[] { return parts.map((p) => ({ lods: p.lods.map((g) => plain(g, p.local)), mat: (Array.isArray(p.material) ? p.material[0] : p.material) as Material })) }
-  private put(shapes: Shape3[], m: Matrix4, o: PutOptions) { for (const shape of shapes) this.list.push({ shape, m: m.clone(), room: o.room ?? -1, top: !!o.top, far: o.far ?? 200, fine: o.fine ?? 1, tint: o.tint }) }
+  private put(shapes: Shape3[], m: Matrix4, o: PutOptions) { for (const shape of shapes) this.list.push({ shape, m: m.clone(), room: o.room ?? -1, top: !!o.top, far: o.far ?? 200, fine: o.fine ?? 1, cast: o.cast ?? (o.far ?? 200) >= 60, tint: o.tint }) }
 
   /** Builds the batched meshes. Nothing can be added after this. */
   finish() {
-    for (const { s, mat, room, top } of this.sheets.values()) if (s.idx.length) this.list.push({ shape: { lods: [s.geometry()], mat }, m: new Matrix4(), room, top, far: 400, fine: 1 })
-    const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${s.shape.mat.uuid}|${s.top}|${s.tint ? 1 : 0}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
+    for (const { s, mat, room, top, cast, tint } of this.sheets.values()) if (s.idx.length) this.list.push({ shape: { lods: [s.geometry()], mat }, m: new Matrix4(), room, top, far: 400, fine: 1, cast, tint })
+    const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${s.shape.mat.uuid}|${s.top}|${s.cast && this.sun}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
     for (const list of groups.values()) {
       const mat = list[0].shape.mat, geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
-      const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, mesh.addGeometry(g)); mesh.name = `level:${mat.name}`; mesh.castShadow = !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.sortObjects = list.length < 900
-      const items = list.map((still) => {
-        const id = mesh.addInstance(geos.get(still.shape.lods[0])!), g = still.shape.lods[0]; mesh.setMatrixAt(id, still.m); if (still.tint) mesh.setColorAt(id, still.tint); g.boundingSphere ?? g.computeBoundingSphere(); _s.copy(g.boundingSphere!).applyMatrix4(still.m); this.tris += g.index!.count / 3
+      const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, mesh.addGeometry(g)); mesh.name = `level:${mat.name}`; mesh.castShadow = this.sun && list[0].cast && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.sortObjects = list.length < 900
+      const hued = list.some((s) => s.tint), items = list.map((still) => {
+        const id = mesh.addInstance(geos.get(still.shape.lods[0])!), g = still.shape.lods[0]; mesh.setMatrixAt(id, still.m); if (hued) mesh.setColorAt(id, still.tint ?? WHITE); g.boundingSphere ?? g.computeBoundingSphere(); _s.copy(g.boundingSphere!).applyMatrix4(still.m); this.tris += g.index!.count / 3
         return { id, still, geo: still.shape.lods.map((x) => geos.get(x)!), lod: 0, r: _s.radius, x: _s.center.x, y: _s.center.y, z: _s.center.z, shown: true }
       })
       this.root.add(mesh); this.drawn.push({ mesh, items, top: list[0].top })

@@ -2,8 +2,8 @@
 import { Vector3 } from 'three'
 import { fail, warn } from '../../core/errors'
 
-/** 'hole' is the open space above stairs. */
-export type CellKind = 'void' | 'wall' | 'floor' | 'door' | 'arch' | 'window' | 'pool' | 'stairs' | 'pillar' | 'hole'
+/** 'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter. */
+export type CellKind = 'void' | 'wall' | 'mass' | 'floor' | 'door' | 'arch' | 'window' | 'pool' | 'stairs' | 'pillar' | 'hole'
 /** One place of the map. */
 export interface LevelCell {
   readonly col: number; readonly row: number; /** Storey, counted from 0. */ readonly floor: number
@@ -12,6 +12,7 @@ export interface LevelCell {
   room?: LevelRoom
   /** For stairs the way up, for doors the way through: 0 to -Z (up in the map), 1 to +X, 2 to +Z, 3 to -X. */ dir: number
   /** @internal covered with the second floor */ other?: boolean
+  /** @internal part of a building with rooms */ house?: boolean
 }
 /** A room or a corridor. */
 export class LevelRoom {
@@ -19,12 +20,14 @@ export class LevelRoom {
   /** Rooms one can walk to from here. */ readonly next: LevelRoom[] = []
   /** Lowest and highest corner in metres. */ readonly min = new Vector3(Infinity, 0, Infinity); readonly max = new Vector3(-Infinity, 0, -Infinity); readonly center = new Vector3()
   /** What it is furnished as, such as 'library'. */ theme = ''
+  /** Under the open sky. */ outside = false
+  /** The largest of the rooms it opens into without a door; they share their walls' colours. */ main: LevelRoom = this
   constructor(readonly id: number, readonly floor: number, readonly kind: 'room' | 'corridor') {}
   /** Width and depth in metres. */ get size(): [number, number] { return [this.max.x - this.min.x, this.max.z - this.min.z] }
 }
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const
 const BUILT_IN = '#.+=~^v<> o*_:%'
-export const isWall = (k: CellKind) => k === 'wall' || k === 'window' || k === 'door' || k === 'arch'
+export const isWall = (k: CellKind) => k === 'wall' || k === 'mass' || k === 'window' || k === 'door' || k === 'arch'
 export const isOpen = (k: CellKind) => k === 'floor' || k === 'pool' || k === 'stairs' || k === 'pillar'
 
 /** One storey: a grid of cells with a border of one cell all round, so that walls can be added outside what was drawn. */
@@ -51,7 +54,7 @@ export function rowsOf(map: MapText, where = 'g.level()'): string[][] {
 }
 export interface Read { storeys: Storey[]; rooms: LevelRoom[]; marks: LevelCell[]; cols: number; rows: number }
 /** Turns rows of letters into cells. closed adds walls around open floor. */
-export function readMap(storeys: string[][], o: { cell: number; rise: number; at: Vector3; known: (ch: string) => CellKind | undefined; closed: boolean; where?: string }): Read {
+export function readMap(storeys: string[][], o: { cell: number; rise: number; at: Vector3; known: (ch: string) => CellKind | undefined; closed: boolean; /** Places under the sky with houses in them. */ town?: boolean; where?: string }): Read {
   const where = o.where ?? 'g.level()', rows = Math.max(...storeys.map((s) => s.length)), cols = Math.max(...storeys.flatMap((s) => s.map((r) => r.length))), marks: LevelCell[] = []
   const KIND: Record<string, CellKind> = { '#': 'wall', '%': 'wall', '.': 'floor', _: 'floor', '*': 'floor', '+': 'door', ':': 'arch', '=': 'window', '~': 'pool', '^': 'stairs', v: 'stairs', '<': 'stairs', '>': 'stairs', o: 'pillar', ' ': 'void' }
   const out = storeys.map((text, n) => new Storey(n, cols, rows, (c, r) => {
@@ -76,7 +79,25 @@ export function readMap(storeys: string[][], o: { cell: number; rise: number; at
       else if (!(open(c.dir) && open(c.dir + 2))) { const ends = [c.dir, c.dir + 2].filter((d) => open(d)).length; if (!ends || o.closed) { if (!ends) warn(`${where}: the door at column ${c.col}, row ${c.row} leads nowhere.`, 'A door needs open floor in front of it and behind it.') } }
     }
   }
-  return { storeys: out, rooms: findRooms(out, o.cell), marks, cols, rows }
+  const rooms = findRooms(out, o.cell); openRooms(out, rooms); if (!o.closed) openAir(out, rooms, !!o.town); return { storeys: out, rooms, marks, cols, rows }
+}
+/** Rooms and corridors that hang together without a door follow the largest of them. */
+function openRooms(storeys: Storey[], rooms: LevelRoom[]) {
+  const g = rooms.map((_, i) => i), top = (i: number): number => g[i] === i ? i : g[i] = top(g[i]); for (const s of storeys) for (const c of s.cells) if (c.room) for (const [x, y] of [DIRS[1], DIRS[2]]) { const n = s.at(c.col + x, c.row + y)?.room; if (n) g[top(n.id)] = top(c.room.id) }
+  const best = new Map<number, LevelRoom>(); for (const r of rooms) { const b = best.get(top(r.id)); if (!b || r.cells.length > b.cells.length) best.set(top(r.id), r) } for (const r of rooms) r.main = best.get(top(r.id))!
+}
+/** Finds out what lies under the sky: all that can be reached without a door from the edge of the map, and the largest open place. The rest are rooms of houses. */
+function openAir(storeys: Storey[], rooms: LevelRoom[], town: boolean) {
+  if (!town) { for (const r of rooms) r.outside = true; return } const group = rooms.map((_, i) => i), top = (i: number): number => group[i] === i ? i : group[i] = top(group[i]), edge = new Set<number>()
+  for (const s of storeys) for (const c of s.cells) if (c.room) { if (!s.n && DIRS.some(([x, y]) => s.kind(c.col + x, c.row + y) === 'void')) edge.add(c.room.id); for (const [x, y] of [DIRS[1], DIRS[2]]) { const n = s.at(c.col + x, c.row + y)?.room; if (n) group[top(n.id)] = top(c.room.id) } }
+  const size = new Map<number, number>(); for (const r of rooms) if (!r.floor) size.set(top(r.id), (size.get(top(r.id)) ?? 0) + r.cells.length); const most = [...size].sort((a, b) => b[1] - a[1])[0]?.[0], out = new Set([...edge].map(top)); if (most !== undefined) out.add(most)
+  for (const r of rooms) r.outside = out.has(top(r.id))
+  for (const s of storeys) {
+    for (const c of s.cells) if (isWall(c.kind)) for (let k = 0; k < 9; k++) { const r = s.at(c.col - 1 + k % 3, c.row - 1 + (k / 3 | 0))?.room; if (r && !r.outside) { c.house = true; break } }
+    // Walls drawn two or more cells thick, away from any room, are whole buildings.
+    const wall = (c: number, r: number) => { const q = s.at(c, r); return q?.kind === 'wall' || q?.kind === 'mass' }, mass: LevelCell[] = []; for (const c of s.cells) if (c.kind === 'wall' && [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([x, y]) => wall(c.col + x, c.row + y) && wall(c.col + x + 1, c.row + y) && wall(c.col + x, c.row + y + 1) && wall(c.col + x + 1, c.row + y + 1))) mass.push(c)
+    const seen = new Set<LevelCell>(), all = new Set(mass); for (const m of mass) { if (seen.has(m)) continue; const l = [m]; seen.add(m); for (let i = 0; i < l.length; i++) for (const [x, y] of DIRS) { const n = s.at(l[i].col + x, l[i].row + y); if (n && all.has(n) && !seen.has(n)) { seen.add(n); l.push(n) } } if (!l.some((c) => c.house)) for (const c of l) c.kind = 'mass' }
+  }
 }
 /** Rooms are open cells that hang together; places only one cell wide between walls are corridors. */
 function findRooms(storeys: Storey[], cell: number): LevelRoom[] {
