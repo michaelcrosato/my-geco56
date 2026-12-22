@@ -15,8 +15,10 @@
   "Rigged": "Entity",
   "Platform": "Drawn",
   "Hazard": "Rigged",
+  "Streak": "Entity",
   "Shot": "Entity",
   "Vehicle": "Entity",
+  "Mount": "Entity",
   "Menu": "Omit",
   "Mode": "ModeOptions",
   "Level": "LevelOptions",
@@ -138,6 +140,116 @@
     }
    }
   },
+  "ArmsOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "ArmsKind",
+     "optional": true,
+     "doc": "Sets every number and the look to start from. Default 'pulse'."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown on the display."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Per shot."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shots per second."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. 0 hits at once, like a beam."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it reaches."
+    },
+    "spread": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radians of scatter."
+    },
+    "blast": {
+     "type": "number",
+     "optional": true,
+     "doc": "Explodes with this radius."
+    },
+    "ammo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rounds it holds. Infinity for no limit."
+    },
+    "refill": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until one spent round is back. 0: only what you give it."
+    },
+    "heat": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of overheating per shot; at 1 it has to cool down. 0 never gets hot."
+    },
+    "charge": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the trigger is held before it fires."
+    },
+    "lock": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to lock on to a target. 0 does not lock."
+    },
+    "homing": {
+     "type": "number",
+     "optional": true,
+     "doc": "How sharply it follows its target, in radians per second."
+    },
+    "assist": {
+     "type": "number",
+     "optional": true,
+     "doc": "Helps a player whose nose points this many radians past the lead mark. Default 0.045."
+    },
+    "barrels": {
+     "type": "[number, number, number][]",
+     "optional": true,
+     "doc": "Where shots leave, as [x, y, z] from the middle of the hull; they take turns. Default suits the hull."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library model that flies."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its thickness in metres."
+    },
+    "sfx": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "hit": {
+     "type": "((target: any, point: Vector3) => void)",
+     "optional": true,
+     "doc": "Runs for everything it hits."
+    }
+   }
+  },
   "AskOptions": {
    "doc": "",
    "props": {
@@ -160,6 +272,46 @@
      "type": "Player",
      "optional": true,
      "doc": "Only this player answers."
+    }
+   }
+  },
+  "AsteroidOptions": {
+   "doc": "",
+   "props": {
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle of the field. Default the origin."
+    },
+    "size": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "Half its size: one number for a ball, or [x, y, z]. Default [400, 90, 400]."
+    },
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many rocks. Default 120."
+    },
+    "r": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Smallest and largest radius in metres. Default [3, 22]."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "clear": {
+     "type": "[number, number, number, number][]",
+     "optional": true,
+     "doc": "Places to leave free, with a radius in metres: [[x, y, z, r], …]."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -369,7 +521,7 @@
     "kind": {
      "type": "BrainKind",
      "optional": true,
-     "doc": "The ready-made behaviour to start from."
+     "doc": "The ready-made behaviour to start from. Vehicles that fly take fighter, bomber, sniper, drone, wingman, escort and cruiser."
     },
     "sight": {
      "type": "number",
@@ -2084,7 +2236,7 @@
     "drift": {
      "type": "boolean",
      "optional": true,
-     "doc": "Holding it hops into a drift; letting go releases the charge."
+     "doc": "Holding it hops into a drift; letting go releases the charge. A ship or plane keeps its course while its nose turns freely."
     },
     "boost": {
      "type": "boolean",
@@ -2100,6 +2252,11 @@
      "type": "number",
      "optional": true,
      "doc": "Climb (1) or sink (-1): heli and ship."
+    },
+    "roll": {
+     "type": "number",
+     "optional": true,
+     "doc": "Ship, plane: 1 rolls aside to the right, -1 to the left. Shots miss it while it rolls, and missiles lose it."
     }
    }
   },
@@ -4728,6 +4885,76 @@
     }
    }
   },
+  "MountOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "\"turret\" | \"weak\"",
+     "optional": true,
+     "doc": "'turret' turns and shoots by itself, 'weak' is a spot that hurts the whole hull when it goes. Default 'turret'."
+    },
+    "at": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Where on the hull, as [x, y, z] in the hull's own space. Below its middle it hangs upside down."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size: radius in metres. Default 1.6 for a turret, 3 for a weak spot."
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 40 for a turret, 100 for a weak spot."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown on its bracket."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it shoots. Default 420."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Per shot. Default 4."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shots per second in a burst. Default 5."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default 260: slow enough to fly around."
+    },
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "How well it aims, 0 to 1. Default from the difficulty."
+    },
+    "color": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    },
+    "pays": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of the hull's full health that is lost with it. Default 0.05 for a turret, 0.3 for a weak spot."
+    },
+    "model": {
+     "type": "Object3D<Object3DEventMap> | Sculpture",
+     "optional": true,
+     "doc": "Your own model; a part called 'gun' turns towards the target, its barrel along +Z."
+    }
+   }
+  },
   "MusicOptions": {
    "doc": "",
    "props": {
@@ -7096,6 +7323,11 @@
      "optional": true,
      "doc": "Sound when fired."
     },
+    "kind": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name for your own rules, passed on to hurt handlers as info.kind. Default 'shot'."
+    },
     "hit": {
      "type": "((target: any, point: Vector3, shot: any) => void)",
      "optional": true,
@@ -7105,6 +7337,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Trail behind it. Default true."
+    },
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres its streak of light is long. Default from its speed."
     }
    }
   },
@@ -8242,7 +8479,7 @@
      "doc": "Tag of what it shoots at. Default 'enemy'."
     },
     "pick": {
-     "type": "\"first\" | \"near\" | \"strong\" | \"weak\"",
+     "type": "\"first\" | \"near\" | \"weak\" | \"strong\"",
      "optional": true,
      "doc": "Which one: the furthest along its route, the nearest, the strongest, or the weakest. Default 'first'."
     },
@@ -8449,17 +8686,47 @@
     "steerBy": {
      "type": "\"stick\" | \"look\"",
      "optional": true,
-     "doc": "Ship: 'look' flies where the player looks and strafes with the stick, 'stick' steers with the stick."
+     "doc": "Ship and plane: 'look' flies where the player looks (mouse, right stick, thumb), 'stick' steers with the stick. Default 'look' for a ship and for a plane once it is armed."
+    },
+    "cruise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Ship: share of its top speed it keeps with hands off the stick, 0 to 1. Default 0, and 0.6 once it is armed."
+    },
+    "shield": {
+     "type": "number",
+     "optional": true,
+     "doc": "Takes hits before its health does, and fills up again by itself after four quiet seconds."
     },
     "invert": {
      "type": "boolean",
      "optional": true,
      "doc": "Plane and ship: pulling the stick back climbs, as in a real cockpit."
     },
+    "jets": {
+     "type": "[number, number, number][]",
+     "optional": true,
+     "doc": "Where the engines of your own model burn, as [x, y, z] in its own space."
+    },
     "effects": {
      "type": "boolean",
      "optional": true,
      "doc": "Skid marks, smoke, sparks and flames. Default true."
+    },
+    "arms": {
+     "type": "ArmsKind | ArmsOptions | (ArmsKind | ArmsOptions)[]",
+     "optional": true,
+     "doc": "Weapons it carries: 'pulse', { kind: 'cannon', damage: 8 }, or a list. The same as v.arm()."
+    },
+    "autofire": {
+     "type": "boolean | \"touch\"",
+     "optional": true,
+     "doc": "Fires its guns by itself when the nose is on a target. Default 'touch': for players on a touch screen or with a TV remote."
+    },
+    "hud": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The display of an armed craft: brackets, lead mark, arrows, radar, gauges. Default true."
     },
     "pos": {
      "type": "Place",
@@ -9255,6 +9522,62 @@
    "file": "engine/world/level/course.ts"
   },
   {
+   "on": "Arms",
+   "name": "charged",
+   "sig": "charged",
+   "doc": "How far the trigger has charged it, 0..1.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Arms",
+   "name": "fire",
+   "sig": "fire(at?: Entity, dir?: Vector3): boolean",
+   "doc": "Fires if it can: at a target (guns lead it, missiles follow it), or the way the nose points. dir sets another way.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Arms",
+   "name": "give",
+   "sig": "give(n: number)",
+   "doc": "Adds rounds.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Arms",
+   "name": "hot",
+   "sig": "hot",
+   "doc": "0 cool, 1 overheated.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Arms",
+   "name": "jammed",
+   "sig": "jammed",
+   "doc": "Too hot to fire.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Arms",
+   "name": "loaded",
+   "sig": "loaded: number",
+   "doc": "Rounds left.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Arms",
+   "name": "ready",
+   "sig": "ready",
+   "doc": "Could it fire now?",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Arms",
+   "name": "seeks",
+   "sig": "seeks",
+   "doc": "Follows a target it has locked on to.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
    "on": "AssetMeta",
    "name": "b",
    "sig": "b: number",
@@ -9981,6 +10304,13 @@
    "sig": "off(at: Place)",
    "doc": "Radians between where it looks and a place.",
    "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "order",
+   "sig": "order(what: 'attack' | 'cover' | 'form' | 'free', target?: Entity): void",
+   "doc": "Tells a wingman what to do: 'attack' (a target, else its leader's), 'cover' its leader, 'form' up and hold fire, 'free'.",
+   "file": "engine/kit/flight/minds.ts"
   },
   {
    "on": "Brain",
@@ -12203,6 +12533,13 @@
   },
   {
    "on": "Game",
+   "name": "asteroids",
+   "sig": "asteroids(o?: AsteroidOptions): { rocks: [number, number, number, number][]; remove(): void }",
+   "doc": "A field of solid rocks to fly between: g.asteroids({ count: 150, size: [500, 120, 500] }). Computer pilots steer round them. Returns { rocks: [x, y, z, r][], remove }.",
+   "file": "engine/kit/flight/rocks.ts"
+  },
+  {
+   "on": "Game",
    "name": "audio",
    "sig": "audio: Audio",
    "doc": "Rooms, engines, voices, ducking, and the log of what was played.",
@@ -12585,6 +12922,13 @@
    "sig": "model(make: (m: Maker) => void, o?: SculptOptions): Sculpture",
    "doc": "Makes your own model from painted, bevelled pieces: const lamp = g.model((m) => { m.paint('iron'); m.cylinder(0.1, 3).at(0, 1.5) }); lamp.put({ pos: [2, 3] }). See: ./geco docs models",
    "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Game",
+   "name": "mount",
+   "sig": "mount(hull: Entity, o?: MountOptions): Mount",
+   "doc": "Puts a turret or a weak spot on a hull: g.mount(cruiser, { at: [0, 6, 20] }), g.mount(cruiser, { kind: 'weak', at: [0, 0, -40], hp: 150 }). It can be shot off by itself; the hull sends 'lost'.",
+   "file": "engine/kit/flight/mounts.ts"
   },
   {
    "on": "Game",
@@ -13044,7 +13388,7 @@
   {
    "on": "Game",
    "name": "vehicle",
-   "sig": "vehicle(model?: VehicleKind | string | VehicleModelOptions | Object3D, o?: VehicleOptions): Vehicle",
+   "sig": "vehicle(model?: VehicleKind | string | VehicleModelOptions | Object3D | Sculpture, o?: VehicleOptions): Vehicle",
    "doc": "Something to drive: g.vehicle('kart', { control: true }), or a library model with { kind: 'truck' }. It drives well at once; v.tune holds its numbers.",
    "file": "engine/kit/vehicle.ts"
   },
@@ -15609,6 +15953,20 @@
    "sig": "zen: RGB",
    "doc": "Straight up; a third of the way up and at the horizon, away from the sun and on its side.",
    "file": "engine/world/sky/palette.ts"
+  },
+  {
+   "on": "Mount",
+   "name": "hull",
+   "sig": "hull: Entity",
+   "doc": "What it sits on.",
+   "file": "engine/kit/flight/mounts.ts"
+  },
+  {
+   "on": "Mount",
+   "name": "target",
+   "sig": "target: Entity",
+   "doc": "Whom it shoots at.",
+   "file": "engine/kit/flight/mounts.ts"
   },
   {
    "on": "Mover",
@@ -18299,6 +18657,13 @@
    "file": "engine/kit/garage/bodyshop.ts"
   },
   {
+   "on": "Shot",
+   "name": "object",
+   "sig": "object",
+   "doc": "The object that flies. A streak of light has none until you ask for it.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
    "on": "Site",
    "name": "along",
    "sig": "along(step: number, away: number): { x: number; z: number; yaw: number }[]",
@@ -19826,9 +20191,30 @@
   },
   {
    "on": "Vehicle",
+   "name": "arm",
+   "sig": "arm(o?: ArmsKind | ArmsOptions): Arms",
+   "doc": "Gives it a weapon: v.arm('pulse'), v.arm({ kind: 'missile', ammo: 6 }). A player's fire, missile and next actions then work by themselves; code calls v.fire().",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "arms",
+   "sig": "arms: Arms[]",
+   "doc": "Its weapons, and the gun in use. Missiles have a button of their own when the game has the missile action.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Vehicle",
    "name": "automatic",
    "sig": "automatic",
    "doc": "Does it hold the accelerator by itself just now?",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "big",
+   "sig": "big",
+   "doc": "Too large to be pushed about: its model is solid where its surface is.",
    "file": "engine/kit/vehicle.ts"
   },
   {
@@ -19843,6 +20229,13 @@
    "name": "boosting",
    "sig": "boosting",
    "doc": "Seconds of boost left.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "center",
+   "sig": "center",
+   "doc": "The middle of its hull.",
    "file": "engine/kit/vehicle.ts"
   },
   {
@@ -19864,6 +20257,20 @@
    "name": "controls",
    "sig": "controls",
    "doc": "What it was last told to do. Set it with drive().",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "cruise",
+   "sig": "cruise",
+   "doc": "Share of top speed a ship keeps with hands off.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "dodge",
+   "sig": "dodge(side?)",
+   "doc": "Rolls out of the line of fire: 1 to the right, -1 to the left. For half a second shots miss it, and missiles lose it. Returns whether it could.",
    "file": "engine/kit/vehicle.ts"
   },
   {
@@ -19896,6 +20303,20 @@
   },
   {
    "on": "Vehicle",
+   "name": "fire",
+   "sig": "fire(arms?: Arms, at?: Entity): boolean",
+   "doc": "Fires the gun in use, or the weapon you name.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "flies",
+   "sig": "flies",
+   "doc": "Plane, helicopter or ship.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
    "name": "grounded",
    "sig": "grounded",
    "doc": "On the ground (or water) now.",
@@ -19917,10 +20338,24 @@
   },
   {
    "on": "Vehicle",
+   "name": "leadOf",
+   "sig": "leadOf(e: Entity, speed?: number, out?: Vector3): Vector3",
+   "doc": "Where to aim so that a shot of that speed meets a moving thing.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Vehicle",
    "name": "leave",
    "sig": "leave()",
    "doc": "Lets them out beside it, back under their player's control. Returns who it was.",
    "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "lock",
+   "sig": "lock: number",
+   "doc": "How far missiles have locked on to the target, 0..1.",
+   "file": "engine/kit/flight/arms.ts"
   },
   {
    "on": "Vehicle",
@@ -19938,6 +20373,13 @@
   },
   {
    "on": "Vehicle",
+   "name": "mid",
+   "sig": "mid",
+   "doc": "Metres from pos to the middle of the hull.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
    "name": "muzzle",
    "sig": "muzzle: { pos: Vector3; dir: Vector3 }",
    "doc": "Where shots leave it, and the way they go: the gun of a tank, the nose of anything else.",
@@ -19949,6 +20391,13 @@
    "sig": "nitro",
    "doc": "Fuel for the boost button, 0..1.",
    "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "off",
+   "sig": "off(at: Vector3): number",
+   "doc": "Radians between its nose and a place.",
+   "file": "engine/kit/flight/arms.ts"
   },
   {
    "on": "Vehicle",
@@ -19987,6 +20436,13 @@
   },
   {
    "on": "Vehicle",
+   "name": "rolling",
+   "sig": "rolling",
+   "doc": "Seconds a roll still lasts, and the way it goes: 1 right, -1 left.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
    "name": "setModel",
    "sig": "setModel(model: Object3D)",
    "doc": "Swaps the model, keeping everything else.",
@@ -19994,9 +20450,23 @@
   },
   {
    "on": "Vehicle",
+   "name": "shield",
+   "sig": "shield",
+   "doc": "What the shield still takes, and when it is full.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
    "name": "shrink",
    "sig": "shrink(seconds?)",
    "doc": "Makes it small and slow for some seconds.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "sliding",
+   "sig": "sliding",
+   "doc": "Seconds it has been sliding sideways through a drift in the air; 0 when it flies straight.",
    "file": "engine/kit/vehicle.ts"
   },
   {
@@ -20050,6 +20520,13 @@
   },
   {
    "on": "Vehicle",
+   "name": "target",
+   "sig": "target: Entity",
+   "doc": "Whom it means: brackets, lead mark, missiles. Chosen by the nose, changed by the target action, or set by you.",
+   "file": "engine/kit/flight/arms.ts"
+  },
+  {
+   "on": "Vehicle",
    "name": "track",
    "sig": "track: Track",
    "doc": "The track it is on, if there is one, and where on it.",
@@ -20088,6 +20565,13 @@
    "name": "lods",
    "sig": "lods: BufferGeometry[]",
    "doc": "Simpler geometry for farther away, nearest first.",
+   "file": "engine/kit/garage/model.ts"
+  },
+  {
+   "on": "VehicleRig",
+   "name": "mid",
+   "sig": "mid: Vector3",
+   "doc": "Its middle, if that is not half its height above its feet.",
    "file": "engine/kit/garage/model.ts"
   },
   {

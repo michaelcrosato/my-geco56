@@ -143,6 +143,8 @@ export class CameraRig {
     }
     if (this.mode === 'free') { this.finish(dt, cam.fov); return }
     if (this.mode === 'chase' && this.target instanceof Entity) { this.chase(dt, this.target as Entity & ChaseTarget, fov); return }
+    // A craft with a view of its own places the eye itself, and says how much wider it wants to see.
+    const own = this.target && !this.locked ? (this.target as any)._eye?.(this, dt, this.fresh) as number | false | undefined : undefined; if (typeof own === 'number') { if (this.kickP) cam.rotateX(this.kickP); this.finish(dt, fov + own); this.fresh = false; return }
     const T = this.target; let speed = 0
     const at = _a
     if (T instanceof Entity) { at.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); speed = Math.hypot(T.vel.x, T.vel.z) }

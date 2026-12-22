@@ -32,6 +32,7 @@ export * from './ai/ai'
 export * from './kit/combat'
 export * from './kit/shooter'
 export * from './kit/vehicle'
+export * from './kit/flight'
 export * from './kit/racing'
 export * from './kit/defense'
 export * from './kit/grid'
@@ -60,6 +61,7 @@ import { aiPlugin } from './ai/ai'
 import { combatPlugin } from './kit/combat'
 import { shooterPlugin } from './kit/shooter'
 import { vehiclePlugin } from './kit/vehicle'
+import { flightPlugin } from './kit/flight'
 import { racingPlugin } from './kit/racing'
 import { defensePlugin } from './kit/defense'
 import { gridPlugin } from './kit/grid'
@@ -73,4 +75,4 @@ import { netPlugin } from './net/net'
 const load = physicsPlugin.install!
 physicsPlugin.install = async (g) => { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await loadPhysics(); load(g) }
 // Install order. Each plugin's own order decides when its step and frame hooks run.
-builtinPlugins(physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, aiPlugin, combatPlugin, shooterPlugin, vehiclePlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin)
+builtinPlugins(physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, aiPlugin, combatPlugin, shooterPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin)

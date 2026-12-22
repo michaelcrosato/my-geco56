@@ -3,13 +3,14 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, Group, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game, Plugin } from '../game'
-import { Entity, type EntityOptions } from '../core/entity'
+import { Entity, type EntityOptions, type Hurt } from '../core/entity'
 import { check, closest, fail, guard, pickNamed } from '../core/errors'
 import { clamp, damp, lerp, smooth, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { Body, GROUPS } from '../physics/physics'
 import { Player } from '../input/input'
-import type { CameraMode, CameraOptions } from '../render/camera'
-import { buildVehicle, type VehicleModelOptions, type VehicleRig, type WheelRig } from './garage/model'
+import type { CameraMode, CameraOptions, CameraRig } from '../render/camera'
+import { Sculpture } from '../render/sculpt'
+import { buildVehicle, flame, type VehicleModelOptions, type VehicleRig, type WheelRig } from './garage/model'
 import { WheelFx } from './garage/fx'
 import { Juice } from './garage/juice'
 import { trackOf, type Track, type TrackNear } from '../world/track'
@@ -120,10 +121,16 @@ export interface VehicleOptions extends EntityOptions, TuningOptions {
   number?: number | string
   /** Picks the shape and details when no style is given. */
   seed?: number | string
-  /** Ship: 'look' flies where the player looks and strafes with the stick, 'stick' steers with the stick. */
+  /** Ship and plane: 'look' flies where the player looks (mouse, right stick, thumb), 'stick' steers with the stick. Default 'look' for a ship and for a plane once it is armed. */
   steerBy?: 'look' | 'stick'
+  /** Ship: share of its top speed it keeps with hands off the stick, 0 to 1. Default 0, and 0.6 once it is armed. */
+  cruise?: number
+  /** Takes hits before its health does, and fills up again by itself after four quiet seconds. */
+  shield?: number
   /** Plane and ship: pulling the stick back climbs, as in a real cockpit. */
   invert?: boolean
+  /** Where the engines of your own model burn, as [x, y, z] in its own space. */
+  jets?: [number, number, number][]
   /** Skid marks, smoke, sparks and flames. Default true. */
   effects?: boolean
 }
@@ -135,7 +142,7 @@ export interface DriveOptions {
   brake?: number
   /** -1 left, 1 right. */
   steer?: number
-  /** Holding it hops into a drift; letting go releases the charge. */
+  /** Holding it hops into a drift; letting go releases the charge. A ship or plane keeps its course while its nose turns freely. */
   drift?: boolean
   /** Uses the boost tank. */
   boost?: boolean
@@ -143,6 +150,8 @@ export interface DriveOptions {
   pitch?: number
   /** Climb (1) or sink (-1): heli and ship. */
   lift?: number
+  /** Ship, plane: 1 rolls aside to the right, -1 to the left. Shots miss it while it rolls, and missiles lose it. */
+  roll?: number
 }
 
 /** Seconds of drifting for each stage of charge. */
@@ -156,18 +165,24 @@ const spin = (q: Quaternion, axis: Vector3, angle: number) => { if (angle) q.pre
 /** Turns q so that its up moves part of the way to n. */
 const tilt = (q: Quaternion, n: Vector3, k: number) => { A.set(0, 1, 0).applyQuaternion(q); _q.setFromUnitVectors(A, n); _p.identity().slerp(_q, k); q.premultiply(_p).normalize() }
 
+/** Seconds a roll takes. */
+const ROLL = 0.62
 /** Something to drive, ride, sail or fly. */
 export class Vehicle extends Entity {
   readonly kind: VehicleKind
   /** The numbers it drives by. Change them at any time. */
   readonly tune: Tuning
   /** What it was last told to do. Set it with drive(). */
-  readonly controls = { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0 }
+  readonly controls = { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0, roll: 0 }
   /** Wheels, seat, exhausts and other parts of the model. */
   rig!: VehicleRig
   player?: Player
   auto: boolean | 'touch' = 'touch'
-  steerBy: 'look' | 'stick' = 'look'; invert = false
+  steerBy: 'look' | 'stick' = 'look'; invert = false; /** @internal */ _asked: VehicleOptions
+  /** Share of top speed a ship keeps with hands off. */ cruise = 0
+  /** What the shield still takes, and when it is full. */ shield = 0; maxShield = 0
+  /** Seconds a roll still lasts, and the way it goes: 1 right, -1 left. */ rolling = 0; rollDir = 1
+  /** Metres from pos to the middle of the hull. */ readonly mid = new Vector3(0, 0.4, 0)
   /** On the ground (or water) now. */
   grounded = true
   /** Seconds since it left the ground. */
@@ -204,17 +219,17 @@ export class Vehicle extends Entity {
   /** @internal revs its engine while it is held at the start, 0..1 */ _rev = 0; _juice?: Juice
   /** @internal */ _accF = 0; _accR = 0; _landed = 0; _spun = 0; _trick = 0; _trickDir = 1; _flash = 0; _hint = -1; _contact = 0
   private corners: [number, number][] = []; private corr = 0; private normal = new Vector3(0, 1, 0); private sent = new Vector3(); private yawRate = 0
-  private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
+  private rest = 0; private calm = 9; private slide = 0; private grab = 0; /** @internal seconds since it was shot down */ _fall = 0; private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
   private dazed = 0; private padT = 0; private inside = 0; private hips?: Object3D; private fit = 1; private sunk = 0; private wall = new Vector3()
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
   private safeSpots: [Vector3, number][] = []; private safeAt = 0
 
   constructor(g: Game, o: VehicleOptions, model: Object3D, kind: VehicleKind) {
     super(g, o, new Object3D())
-    this.kind = kind; this.tune = { ...VEHICLES[kind] }
+    this._asked = o; this.kind = kind; this.tune = { ...VEHICLES[kind] }
     for (const c of COLUMNS) if (o[c] !== undefined) (this.tune as any)[c] = o[c]
     if (!(this.tune.accel > 0) || !(this.tune.speed > 0)) fail(`g.vehicle: speed and accel must be above 0 (got ${this.tune.speed} and ${this.tune.accel}).`, 'speed is metres per second, accel is the seconds it takes to get there: { speed: 30, accel: 2.5 }.')
-    this.power = o.power ?? 1; this.auto = o.auto ?? 'touch'; this.steerBy = o.steerBy ?? 'look'; this.invert = !!o.invert; this._fx = o.effects !== false
+    this.power = o.power ?? 1; this.auto = o.auto ?? 'touch'; this.steerBy = o.steerBy ?? (kind === 'plane' ? 'stick' : 'look'); this.cruise = o.cruise ?? 0; this.shield = this.maxShield = o.shield ?? 0; this.invert = !!o.invert; this._fx = o.effects !== false
     this.setModel(model)
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
     const list = vehiclesOf(g); list.push(this); this.on('remove', () => { const i = list.indexOf(this); if (i >= 0) list.splice(i, 1); this._free() })
@@ -235,16 +250,45 @@ export class Vehicle extends Entity {
     // Where the wheels meet the ground, and the slippery box that meets everything else.
     const hx = Math.max(0.24, s.x * 0.36), hz = s.z * 0.34, w = rig.wheels, zs = w.map((x) => x.z), front = zs.length ? Math.max(...zs) : hz, back = zs.length ? Math.min(...zs) : -hz, side = Math.max(0.24, ...w.map((x) => Math.abs(x.x)))
     this.corners = front - back > 0.3 ? [[side, front], [-side, front], [side, back], [-side, back]] : [[hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz]]
-    this.half.set(s.x / 2, s.y / 2, s.z / 2).multiply(this.scale)
+    this.half.set(s.x / 2, s.y / 2, s.z / 2).multiply(this.scale); this.mid.copy(rig.mid ?? N.set(0, s.y / 2, 0)).multiply(this.scale); this.big = this.flies && Math.max(this.half.x, this.half.z) > 14
     const h = this.half, r = Math.min(0.3, h.x * 0.5, h.z * 0.3), clear = Math.min(0.3, h.y * 0.35), top = Math.max(clear + r * 2.2, Math.min(h.y * 2 * 0.9, h.x * 2.4)), hy = (top - clear) / 2
-    const d = RAPIER.ColliderDesc.roundCuboid(Math.max(0.05, h.x * 0.94 - r), Math.max(0.05, hy - r), Math.max(0.05, h.z * 0.95 - r), r).setTranslation(0, clear + hy, 0)
+    const d = RAPIER.ColliderDesc.roundCuboid(Math.max(0.05, h.x * 0.94 - r), Math.max(0.05, hy - r), Math.max(0.05, h.z * 0.95 - r), r).setTranslation(this.mid.x, this.mid.y - h.y + clear + hy, this.mid.z)
     d.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max).setSolverGroups(((2 << 16) | (0xffff & ~4)) >>> 0)
     this.body?.remove()
+    if (this.big) { this.body = new Body(this.g.physics, this, { body: 'kinematic' }, this.g.physics.shapesOf(model, 'mesh', this.scale, false)); return this } // a hull to fly along and between
     this.body = new Body(this.g.physics, this, { body: 'dynamic', upright: true, gravity: 0, friction: 0, bounce: 0.22, drag: 0, spinDrag: 0, mass: this.tune.weight, fast: true }, [d])
     return this
   }
 
   // ---- what a game reads and calls ----
+  /** Plane, helicopter or ship. */
+  get flies() { return this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship' }
+  /** Too large to be pushed about: its model is solid where its surface is. */ big = false
+  /** The middle of its hull. */
+  get center() { return new Vector3().copy(this.mid).applyQuaternion(this.quat).add(this.pos) }
+  /** Rolls out of the line of fire: 1 to the right, -1 to the left. For half a second shots miss it, and missiles lose it. Returns whether it could. */
+  dodge(side = this.steer < -0.1 ? -1 : 1) {
+    if (!this.flies || this.rolling > 0 || this.rest > 0 || !this.alive || this.held || this.grounded) return false
+    this.rolling = ROLL; this.rest = ROLL + 0.9; this.rollDir = side < 0 ? -1 : 1; this.emit('roll', { side: this.rollDir }); return true
+  }
+  /** Seconds it has been sliding sideways through a drift in the air; 0 when it flies straight. */
+  get sliding() { return this.slide }
+  /** @internal */ _beforeHurt(i: Hurt) { this.calm = 0; if (this.shield <= 0 || i.amount <= 0) return; const took = Math.min(this.shield, i.amount); this.shield -= took; i.amount -= took; this.emit('shield', { amount: took, point: i.point, left: this.shield, from: i.from }) }
+  /** @internal a box as large as the hull, a little generous */ _struck(from: Vector3, dir: Vector3, dist: number, r: number) {
+    if (this.rolling > 0.08) return -1; if (this.big) return 0; const h = this.half, w = r + 0.25; A.copy(this.mid).applyQuaternion(this.quat).add(this.pos).sub(from); const reach = h.x + h.y + h.z + w, t = clamp(A.dot(dir), 0, dist); if (A.lengthSq() - t * t > reach * reach && A.distanceToSquared(B.copy(dir).multiplyScalar(t)) > reach * reach) return -1
+    _q.copy(this.quat).invert(); A.negate().applyQuaternion(_q); B.copy(dir).applyQuaternion(_q); let lo = 0, hi = dist
+    for (const k of ['x', 'y', 'z'] as const) { const e = h[k] * (k === 'y' ? 0.9 : 0.86) + w; if (Math.abs(B[k]) < 1e-7) { if (Math.abs(A[k]) > e) return -1; continue } let a = (-e - A[k]) / B[k], b = (e - A[k]) / B[k]; if (a > b) { const c = a; a = b; b = c } lo = Math.max(lo, a); hi = Math.min(hi, b); if (lo > hi) return -1 }
+    return Math.max(1e-3, lo)
+  }
+  /** @internal shot down: it does not just vanish */ _afterDeath() { if (!this.flies || this._fx === false) { this.remove(); return } this.addTag('corpse'); this._fall = 1e-3; this.spinT = 0; if (this.body?.kind === 'dynamic') for (const c of this.body.colliders) c.setSensor(true) }
+  /** Out of control, trailing fire, until it hits something or comes apart. */
+  private fall(dt: number) {
+    const g = this.g, plane = this.kind !== 'ship', long = this.big ? 3.2 : plane ? 4 : this.player ? 0.05 : 0.25 + (this.id * 37 % 10) * 0.09, was = this._fall; this._fall += dt; axes(this.quat)
+    if (this.big) { this.vel.multiplyScalar(1 - 0.5 * dt); spin(this.quat, F, 0.05 * dt); if (Math.floor(was * 5) !== Math.floor(this._fall * 5)) g.fx?.('explosion', this.local(this.mid.x + g.range(-0.7, 0.7) * this.half.x, this.mid.y + g.range(-0.6, 0.6) * this.half.y, this.mid.z + g.range(-0.85, 0.85) * this.half.z), { scale: Math.max(2, this.half.y * 0.5) }) }
+    else { spin(this.quat, F, (3 + this.id % 3 * 1.5) * (this.id % 2 ? 1 : -1) * dt); if (plane) { this.vel.y -= g.physics.gravity * 0.55 * dt; axes(this.quat); A.copy(this.vel).normalize(); _q.setFromUnitVectors(F, A); _p.identity().slerp(_q, 1 - Math.exp(-2 * dt)); this.quat.premultiply(_p).normalize() } }
+    const water = waterOf(g), floor = plane ? Math.max(g.terrainHeight?.(this.pos.x, this.pos.z) ?? -1e9, water?.(this.pos.x, this.pos.z) ?? -1e9) : -1e9
+    if (this._fall >= long || this.pos.y + this.mid.y < floor + 0.5) { const size = Math.max(this.half.x, this.half.z); this.emit('wreck'); if (this._asked.effects !== false) { g.fx?.(this.big ? 'explosion_huge' : 'explosion', this.center, { scale: this.big ? size * 0.3 : Math.max(1.2, size * 0.75) }); if (floor > -1e8 && water && water(this.pos.x, this.pos.z) >= floor - 0.01) g.fx?.('splash', this.pos.clone().setY(floor), { scale: 4 }); else g.fx?.('debris', this.center, { scale: Math.min(4, 0.8 + size * 0.3) }) } this.remove() }
+  }
   /** Does it hold the accelerator by itself just now? */
   get automatic() { const d = this.player?.device; return this.auto === true || (this.auto === 'touch' && (d === 'touch' || d === 'remote')) }
   /** Forward speed in metres per second; below 0 in reverse. */
@@ -320,23 +364,31 @@ export class Vehicle extends Entity {
   /** Hands the controls to a player (true for the one at this device), or takes them away (false). */
   control(p: Player | boolean, camera?: CameraMode | CameraOptions | false) {
     const old = this.player; this.player = p === true ? this.g.player : p || undefined; if (old && old !== this.player && old.entity === this) old.entity = undefined
-    if (this.player) { this.player.entity = this; if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else Object.assign(this.controls, { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0 })
+    if (this.player) { this.player.entity = this; if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else Object.assign(this.controls, { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0, roll: 0 })
     return this
   }
   /** Points its player's camera at it. */
   view(camera?: CameraMode | CameraOptions) {
     const look = this.kind === 'tank' || (this.kind === 'ship' && this.steerBy === 'look'), s = this.half, o = typeof camera === 'string' ? { mode: camera } : camera ?? {}
     const size = Math.max(s.z, s.x * 1.2), base: CameraOptions = look ? { mode: 'third', distance: 5 + size * 1.7, height: s.y * 2 + 0.8, pitch: 0.2 } : { mode: 'chase', distance: 2.3 + size * 2.05, height: 0.62 + s.y * 1.05 }
+    if (this.steerBy === 'look' && (this.kind === 'ship' || this.kind === 'plane')) Object.assign(base, { mode: 'third', distance: 3 + size * 2.1, height: 0.6 + s.y * 1.6, pitch: 0.02, pitchLimits: [-1.3, 1.3] })
     this.player?.camera.follow(this, { ...base, ...o }); return this
   }
 
   // ---- one step ----
-  private readPlayer() {
+  private readPlayer(dt: number) {
     const p = this.player; if (!p) return
     const i = p.input, c = this.controls, has = this.g.inputs.index, down = (a: string) => has.has(a) && i.down(a), val = (a: string) => has.has(a) ? i.value(a) : 0
     const { x, y } = i.move, m = Math.max(Math.abs(x), Math.abs(y)), sq = m > 0 ? Math.min(1, Math.hypot(x, y) / m) : 0, sx = clamp(x * sq, -1, 1), sy = clamp(y * sq, -1, 1)
     c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && i.pressed('interact', 0.05)) { this.leave(); return } c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
     const flying = this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship'
+    if (flying && has.has('roll') && i.pressed('roll', 0.12)) this.dodge(Math.abs(sx) > 0.15 ? Math.sign(sx) : -this.rollDir)
+    // One thumb is enough: on a touch screen, with a remote, and in a plane on every stick, the move stick also turns the view it flies by.
+    if (this.steerBy === 'look' && (this.kind === 'plane' || this.kind === 'ship')) {
+      const turns = p.device !== 'keyboard' && p.device !== 'bot' && (p.device === 'touch' || p.device === 'remote' || this.kind === 'plane'), k = this.tune.turn * dt * (c.drift ? 1.5 : 1)
+      if (turns) { if (p.local && !p.bot) p.camera.turn(Math.sign(sx) * sx * sx * k, Math.sign(sy) * sy * sy * k * (this.invert ? 1 : -1) * 0.8); c.steer = c.pitch = c.lift = 0; c.gas = val('gas'); c.brake = val('brake'); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
+      if (this.kind === 'plane') { if (p.local && !p.bot) p.camera.turn(c.steer * k, 0); c.steer = 0; c.pitch = 0; c.gas = Math.max(val('gas'), sy); c.brake = Math.max(val('brake'), -sy); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
+    }
     if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
     else {
       const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : 0); c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
@@ -346,11 +398,13 @@ export class Vehicle extends Entity {
   }
   /** @internal the engine calls this on every step */
   _move(dt: number) {
-    this.inside += dt; if (this.player) this.readPlayer()
+    this.inside += dt; if (!this.alive) { this.fall(dt); return } if (this.player) this.readPlayer(dt)
     const c = this.controls
     // Parked cars cost nothing.
     if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
+    if (this.rolling > 0) this.rolling = Math.max(0, this.rolling - dt); if (this.rest > 0) this.rest -= dt; if (c.roll && this.flies) { this.dodge(c.roll); c.roll = 0 }
+    if (this.maxShield) { this.calm += dt; if (this.calm > 4 && this.shield < this.maxShield) this.shield = Math.min(this.maxShield, this.shield + this.maxShield * 0.3 * dt) }
     if (this.shrinkT > 0) { this.shrinkT = Math.max(0, this.shrinkT - dt); const k = this.shrinkT > 0 ? 0.55 : 1; this.scale.setScalar(damp(this.scale.x, k, 9, dt)) } else if (this.scale.x !== 1 && this.scale.x > 0.5 && this.scale.x < 0.9999) this.scale.setScalar(this.scale.x > 0.995 ? 1 : damp(this.scale.x, 1, 9, dt))
     if (this.settle > 0) this.settle -= dt; if (this.dazed > 0) this.dazed -= dt; if (this.padT > 0) this.padT -= dt; if (this.bumped > 0) this.bumped -= dt; if (this.loose > 0) this.loose -= dt; if (this._trick > 0) this._trick = Math.max(0, this._trick - dt / 0.62)
     if (this.spinT > 0) { this.spinT = Math.max(0, this.spinT - dt); this._spun = this.spinT > 0 ? (1 - this.spinT / this.spinLen) * Math.PI * 2 * Math.max(1, Math.round(this.spinLen * 1.7)) : 0 }
@@ -362,9 +416,9 @@ export class Vehicle extends Entity {
     else if (look) this.surface = surfaceUnder(this)
     if (look && this.kind !== 'hover' && this.kind !== 'boat') this.wade(dt * 4)
     if (this.kind === 'ship') this.space(dt); else if (this.kind === 'heli') this.hoverfly(dt); else if (this.kind === 'plane' && !this.grounded) this.fly(dt); else this.roll(dt)
-    this.up.copy(U); this.sent.copy(this.vel); this.hit = undefined
+    this.up.copy(U); this.sent.copy(this.vel); this.hit = undefined; if (this.big) this.pos.addScaledVector(this.vel, dt)
     if (this.rig.turret) { const q = 2.4 * dt; this.turretYaw += clamp(wrapAngle(this.aimYaw - this.turretYaw), -q, q); const flat = clamp(this.aimPitch, -0.45, 0.16); this.turretPitch += clamp(flat - this.turretPitch, -q, q) }
-    if (this.pos.y < (this.track?.floor ?? -60)) this.reset()
+    if (this.kind !== 'ship' && this.pos.y < (this.track?.floor ?? -60)) this.reset()
   }
   /** Strips on the road that fling it forward. */
   private pads() {
@@ -486,18 +540,26 @@ export class Vehicle extends Entity {
   /** A plane in the air: banks to turn, levels itself, slows on the way up. */
   private fly(dt: number) {
     const T = this.tune, c = this.controls, vel = this.vel, lost = this.spinT > 0 || this.held; axes(this.quat)
-    const steer = lost ? 0.4 : c.steer; this.steer += clamp(steer - this.steer, -5 * dt, 5 * dt)
+    const look = this.steerBy === 'look' && !lost, off = wrapAngle(this.aimYaw - this.yaw), drift = this.glide(dt, c.drift && !lost), hard = drift ? 1.55 : 1
+    const steer = lost ? 0.4 : look ? clamp(-off * 1.7, -1, 1) : c.steer; this.steer += clamp(steer - this.steer, -5 * dt, 5 * dt)
     this.throttle = clamp(this.throttle + (c.gas - c.brake * 1.4) * dt * 0.9 + (c.gas || c.brake ? 0 : (0.62 - this.throttle) * 0.5 * dt), 0.3, 1)
     const boosting = this.boostT > 0, top = T.speed * this.pace * (boosting ? 1 + this.boostP : this.throttle); let f = vel.dot(F)
     f += clamp(top - f, -T.brake * 0.5, 1.83 * T.speed / T.accel * this.power * (boosting ? 2 : 1)) * dt * 0.8 - 20 * F.y * T.slope * dt; f = Math.max(f, T.speed * 0.2)
     const bank = Math.atan2(R.y, U.y), want = -this.steer * 1.12, rollRate = clamp(wrapAngle(want - bank) * 4.2, -3.6, 3.6), idle = Math.abs(c.pitch) < 0.05 && !lost
-    const nose = Math.asin(clamp(F.y, -1, 1)); let pitch = lost ? -0.8 : c.pitch * 1.35; if (idle) pitch = clamp(-nose * 1.1, -0.7, 0.7); if (f < T.speed * 0.3) pitch = Math.min(pitch, -0.7)
+    const nose = Math.asin(clamp(F.y, -1, 1)); let pitch = lost ? -0.8 : look ? clamp((clamp(-this.aimPitch, -1.25, 1.25) - nose) * 3.4, -1.5, 1.5) * hard : c.pitch * 1.35 * hard; if (idle && !look) pitch = clamp(-nose * 1.1, -0.7, 0.7); if (f < T.speed * 0.3) pitch = Math.min(pitch, -0.7)
     pitch += Math.abs(Math.sin(bank)) * 0.12 * (idle ? 1 : 0); this._accR = this.steer * 6
-    spin(this.quat, R, pitch * dt); axes(this.quat); spin(this.quat, F, -rollRate * dt); spin(this.quat, Y, T.turn * Math.sin(bank) * dt); axes(this.quat)
-    vel.lerp(A.copy(F).multiplyScalar(f), 1 - Math.exp(-4.5 * dt)); vel.addScaledVector(F, f - vel.dot(F)); this.airTime += dt
+    spin(this.quat, R, pitch * dt); axes(this.quat); spin(this.quat, F, -rollRate * dt); spin(this.quat, Y, (T.turn * Math.sin(bank) * hard + (look ? clamp(off * 2.2, -0.45, 0.45) : 0)) * dt); axes(this.quat)
+    if (drift) vel.multiplyScalar(1 - 0.16 * dt); else { vel.lerp(A.copy(F).multiplyScalar(f), 1 - Math.exp(-(this.grab > 0 ? 7 : 4.5) * dt)); vel.addScaledVector(F, (f - vel.dot(F)) * (this.grab > 0 ? 0.2 : 1)) } this.aside(dt, T.speed * 0.62); this.airTime += dt
     // Wheels down gently on something flat is a landing.
     const d = this.probe(dt, f, 0); if (!Number.isNaN(d) && d > -0.12 && this.airTime > 1 && U.y > 0.8 && F.y > -0.3 && this.normal.y > 0.8) { this.grounded = true; this.corr = 0; this.airTime = 0; this.lift = false; this.land(Math.abs(vel.y)); this.emit('touchdown', { speed: f }); vel.y = Math.max(0, vel.y) }
   }
+  /** Lets go of the course and takes hold of it again. True while it slides. */
+  private glide(dt: number, want: boolean) {
+    if (want && this.vel.length() > this.tune.speed * 0.25) { if (!this.slide) { this.drifting = this.steer < 0 ? -1 : 1; this.emit('drift', { dir: this.drifting }) } this.slide += dt; return true }
+    if (this.slide) { const long = this.slide; this.slide = 0; this.drifting = 0; this.grab = 0.8; this.emit('driftend', { seconds: long }); if (long > 0.4) this.boost(0.55, this.tune.boost * 0.7) } if (this.grab > 0) this.grab -= dt; return false
+  }
+  /** The push to the side of a roll. */
+  private aside(dt: number, speed: number) { if (this.rolling <= 0) return; const k = Math.sin(Math.PI * (1 - this.rolling / ROLL)); this.vel.addScaledVector(R, this.rollDir * speed * 7 * k * dt) }
   /** A helicopter: the stick leans it forward and turns it, lift climbs. */
   private hoverfly(dt: number) {
     const T = this.tune, c = this.controls, vel = this.vel, lost = this.spinT > 0 || this.held; tilt(this.quat, Y, 1 - Math.exp(-6 * dt)); axes(this.quat)
@@ -510,17 +572,17 @@ export class Vehicle extends Entity {
   /** A spaceship: flies any way, and the computer on board kills the drift. */
   private space(dt: number) {
     const T = this.tune, c = this.controls, vel = this.vel, lost = this.spinT > 0 || this.held; axes(this.quat)
-    const top = T.speed * this.pace * (this.boostT > 0 ? 1 + this.boostP : 1); let side = 0, go = 0
+    const top = T.speed * this.pace * (this.boostT > 0 ? 1 + this.boostP : 1), drift = this.glide(dt, c.drift && !lost), agile = drift ? 1.5 : 1; let side = 0, go = 0
     if (this.steerBy === 'look') {
-      const err = wrapAngle(this.aimYaw - this.yaw), rate = clamp(err * 5, -T.turn * 1.5, T.turn * 1.5), nose = -Math.asin(clamp(F.y, -1, 1)), dive = clamp((clamp(this.aimPitch, -1.35, 1.35) - nose) * 5, -T.turn * 1.3, T.turn * 1.3)
+      const err = wrapAngle(this.aimYaw - this.yaw), rate = clamp(err * 5, -T.turn * 1.5 * agile, T.turn * 1.5 * agile), nose = -Math.asin(clamp(F.y, -1, 1)), dive = clamp((clamp(this.aimPitch, -1.35, 1.35) - nose) * 5, -T.turn * 1.3 * agile, T.turn * 1.3 * agile)
       if (!lost) { this.yawRate = damp(this.yawRate, rate, 10, dt); spin(this.quat, Y, this.yawRate * dt); axes(this.quat); spin(this.quat, R, -dive * dt); tiltLevel(this.quat, dt); axes(this.quat) }
-      side = c.steer; go = clamp(c.gas - c.brake + c.pitch * (this.invert ? -1 : 1), -0.6, 1); this.steer = damp(this.steer, clamp(-this.yawRate / T.turn * 0.8 + side * 0.6, -1, 1), 6, dt)
+      side = c.steer; const ask = clamp(c.gas - c.brake + c.pitch * (this.invert ? -1 : 1), -1, 1), cr = this.cruise; go = cr > 0 ? ask >= 0 ? lerp(cr, 1, ask) : lerp(cr, -0.2, -ask) : Math.max(-0.6, ask); this.steer = damp(this.steer, clamp(-this.yawRate / T.turn * 0.8 + side * 0.6, -1, 1), 6, dt)
     } else {
-      this.steer += clamp((lost ? 0 : c.steer) - this.steer, -5 * dt, 5 * dt); spin(this.quat, U, -this.steer * T.turn * dt); axes(this.quat); spin(this.quat, R, (lost ? 0 : c.pitch) * T.turn * 0.9 * dt); if (Math.abs(F.y) < 0.8) tiltLevel(this.quat, dt * 0.5); axes(this.quat)
+      this.steer += clamp((lost ? 0 : c.steer) - this.steer, -5 * dt, 5 * dt); spin(this.quat, U, -this.steer * T.turn * agile * dt); axes(this.quat); spin(this.quat, R, (lost ? 0 : c.pitch) * T.turn * 0.9 * agile * dt); if (Math.abs(F.y) < 0.8) tiltLevel(this.quat, dt * 0.5); axes(this.quat)
       this.throttle = damp(this.throttle, c.gas > 0.05 ? c.gas : c.brake > 0.05 ? 0 : 0.55, 2, dt); go = this.throttle
     }
     if (this.boostT > 0) go = 1; if (lost) go = side = 0
-    A.copy(F).multiplyScalar(go * top).addScaledVector(R, side * top * 0.5).addScaledVector(U, c.lift * top * 0.4); vel.lerp(A, 1 - Math.exp(-(c.brake > 0.5 ? 3.5 : 3 / T.accel) * dt)); this.airTime += dt; this._accR = this.steer * 8
+    A.copy(F).multiplyScalar(go * top).addScaledVector(R, side * top * 0.5).addScaledVector(U, c.lift * top * 0.4); if (drift) vel.multiplyScalar(1 - 0.05 * dt); else vel.lerp(A, 1 - Math.exp(-(this.grab > 0 ? 5.5 : c.brake > 0.5 ? 3.5 : 3 / T.accel) * dt)); this.aside(dt, top * 0.55); this.airTime += dt; this._accR = this.steer * 8
   }
 
   // ---- after the physics has had its say ----
@@ -541,6 +603,23 @@ export class Vehicle extends Entity {
   }
   /** @internal how long it has been going nowhere, for drivers that need rescuing */
   _idle(dt: number) { this.stuck = !this.held && this.spinT <= 0 && this.vel.lengthSq() < 4 && Math.max(this.controls.gas, this.controls.brake) > 0.3 ? this.stuck + dt : 0; return this.stuck }
+
+  /**
+   * @internal The view of a pilot who flies where he looks: the middle of the screen is where the shots go, the craft hangs below it, swings with every turn and is left behind by a boost.
+   * Says false when the usual camera should do it.
+   */
+  _eye(rig: CameraRig, dt: number, cut: boolean): number | false {
+    if (rig.mode !== 'third' || this.steerBy !== 'look' || (this.kind !== 'ship' && this.kind !== 'plane')) return false
+    const e = this.eye, k = (r: number) => cut ? 1 : 1 - Math.exp(-r * dt), T = this.tune, q = this._ob.quaternion, cp = Math.cos(rig.pitch), back = this.lookBack && this.alive ? -1 : 1; N.set(Math.sin(rig.yaw) * cp * back, -Math.sin(rig.pitch), Math.cos(rig.yaw) * cp * back); axes(q)
+    const fast = clamp(this.vel.length() / T.speed), boost = this.boostT > 0 ? 1 : 0, dist = rig.distance, up = P.set(0, 1, 0).addScaledVector(N, -N.y).normalize()
+    e.back += (boost * 0.3 + (this.slide ? 0.22 : 0) + fast * 0.12 - e.back) * k(boost ? 5 : 2.5); e.wide += (fast * 6 + boost * 15 + (this.slide ? 7 : 0) - e.wide) * k(4)
+    // The craft drifts across the picture as it turns, so that one sees it work.
+    B.copy(F).multiplyScalar(back).sub(N); e.sway.lerp(B, k(9)); e.lag.lerp(A.copy(this.vel).multiplyScalar(0.012), k(3)); const at = e.at.copy(this._ob.position).addScaledVector(A.copy(this.mid).applyQuaternion(q), 1).sub(e.lag).addScaledVector(up, rig.o.height ?? 1.5).addScaledVector(e.sway, -dist * 0.32)
+    let d = dist * (1 + e.back); const wall = this.g.physics.sweep(at, A.copy(N).negate(), 0.6, { max: d, ignore: [this], tag: '\u0000none' }); if (wall) d = Math.max(this.half.z * 0.6, wall.dist - 0.4); e.d = d < e.d || cut ? d : e.d + (d - e.d) * k(3)
+    const cam = rig.three; cam.position.copy(at).addScaledVector(N, -e.d); const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z), water = floor === undefined ? undefined : waterOf(this.g)?.(cam.position.x, cam.position.z), low = Math.max(floor ?? -1e9, water ?? -1e9); if (cam.position.y < low + 1) cam.position.y = low + 1
+    cam.up.copy(up); cam.lookAt(A.copy(cam.position).add(N)); cam.up.copy(Y); e.lean += (-this.steer * (this.kind === 'plane' ? 0.16 : 0.09) - (this.rolling > 0 ? this.rollDir * 0.12 * Math.sin(Math.PI * this.rolling / ROLL) : 0) - e.lean) * k(5); cam.rotateZ(e.lean * back); rig.focus = 60; return e.wide
+  }
+  private eye = { back: 0, wide: 0, d: 0, lean: 0, sway: new Vector3(), lag: new Vector3(), at: new Vector3() }
 
   // ---- looks ----
   private s = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, sq: 0, vsq: 0 }
@@ -569,6 +648,7 @@ export class Vehicle extends Entity {
     ch.position.y = rig.ride + s.y + idle + hover; ch.rotation.order = 'YXZ'
     const flip = this._trick > 0 ? smooth(0, 1, 1 - this._trick) * Math.PI * 2 : 0, side = Math.abs(this._trickDir) === 1
     ch.rotation.set(s.p + (this._trick > 0 && !side ? -flip : 0), this._spun + (side ? flip * this._trickDir : 0) * (this._trick > 0 ? 1 : 0), s.r); ch.position.z = 0
+    if (this.rolling > 0) { const k = 1 - this.rolling / ROLL; ch.rotation.z += this.rollDir * Math.PI * 2 * k * k * (3 - 2 * k) }
     if (this._trick > 0) { const p = rig.size.y * 0.5, a = side ? 0 : flip; ch.position.y += Math.sin((1 - this._trick) * Math.PI) * 0.35 + p * (1 - Math.cos(a)); ch.position.z = p * Math.sin(a) }
     const squash = rig.squash === false ? 0 : s.sq; ch.scale.set(1 - squash * 0.42, 1 + squash, 1 - squash * 0.42)
     // Whoever sits in it has their hips on the seat, however their moves were made.
@@ -616,26 +696,40 @@ export function rigOf(model: Object3D, kind: VehicleKind): VehicleRig {
     wheels.push({ node, r: Math.max(0.08, (b.max.y - b.min.y) / 2), x: c.x, y: c.y, z: c.z, steer: c.z > mid.z, spin: 0, drop: 0, lean: false })
   }
   const seat = model.getObjectByName('seat') ?? new Object3D(); if (!seat.parent) { seat.position.set(0, size.y * 0.4, -size.z * 0.05); chassis.add(seat) }
-  return { chassis, wheels, size, ride: 0, seat, pose: kind === 'bike' ? 'ride' : 'drive', exhausts: [new Vector3(size.x * 0.2, size.y * 0.25, box.min.z)], flames: [], rotors: [], squash: true, barrelZ: 0 }
+  return { chassis, wheels, size, ride: 0, seat, pose: kind === 'bike' ? 'ride' : 'drive', mid: kind === 'ship' || kind === 'plane' || kind === 'heli' ? mid.clone() : undefined, exhausts: [new Vector3(size.x * 0.2, size.y * 0.25, box.min.z)], flames: [], rotors: [], squash: true, barrelZ: 0 }
 }
 
 /** Which actions a game with this kind of vehicle needs: game({ controls: vehicleControls('kart') }). */
 export function vehicleControls(kind: VehicleKind = 'kart', more: Record<string, any> = {}) {
-  const drive = { gas: { touch: false }, brake: true, lookback: { touch: false } }, fly = { up: { key: 'Space', pad: 'a', label: 'Climb', icon: 'up', touch: 'big' }, down: { key: ['ControlLeft', 'KeyC'], pad: 'b', label: 'Descend', icon: 'down' }, boost: true }
+  const drive = { gas: { touch: false }, brake: true, lookback: { touch: false } }, fly = { up: { key: 'Space', pad: 'a', label: 'Climb', icon: 'up', touch: 'big' }, down: { key: 'KeyC', pad: 'b', label: 'Descend', icon: 'down' }, boost: true }
   const table: Record<VehicleKind, any> = {
     kart: { ...drive, look: false, drift: true }, car: { ...drive, look: false, drift: true, boost: true }, racer: { ...drive, look: false, drift: true, boost: true }, truck: { ...drive, look: false, drift: true, boost: true }, buggy: { ...drive, look: false, drift: true }, bike: { ...drive, look: false, drift: true }, hover: { ...drive, look: false, drift: true }, boat: { ...drive, look: false, drift: true },
     board: { ...drive, look: false, drift: { key: 'Space', pad: 'a', label: 'Jump, drift', icon: 'jump', touch: 'big' } },
     tank: { gas: { touch: false }, brake: { touch: false }, fire: true }, heli: { ...fly },
-    plane: { look: false, gas: { key: 'ShiftLeft', pad: 'rt', label: 'Faster' }, brake: { key: 'ControlLeft', pad: 'lt', label: 'Slower' }, boost: { key: 'Space', pad: 'a' }, lookback: { touch: false } },
+    plane: { look: false, gas: { key: 'ShiftLeft', pad: 'rt', label: 'Faster' }, brake: { key: 'KeyX', pad: 'lt', label: 'Slower' }, boost: { key: 'Space', pad: 'a' }, lookback: { touch: false } },
     ship: { gas: { key: 'KeyR', pad: 'rt', label: 'Thrust', touch: false }, brake: { key: 'KeyX', pad: 'lt', label: 'Stop' }, ...fly },
   }
   return { ...pickNamed(table, kind, 'kind of vehicle', 'vehicleControls'), ...more }
 }
 
+/**
+ * Everything a fight in the air needs: game({ controls: flightControls('ship') }). Mouse, right stick or thumb point the nose; fire, missile, next weapon, target, drift, roll, boost.
+ * flightControls('ship', { order: true }) adds the button for wingmen.
+ */
+export function flightControls(kind: 'ship' | 'plane' = 'ship', more: Record<string, any> = {}): Record<string, any> {
+  if (kind !== 'ship' && kind !== 'plane') fail(`flightControls('${kind}'): only 'ship' and 'plane' fight in the air.`, `For the rest: vehicleControls('${kind}', { fire: true }).`)
+  const { order, ...rest } = more
+  return {
+    fire: true, boost: { key: 'ShiftLeft', pad: 'a' }, missile: { key: ['mouse2', 'KeyF'], pad: 'rb', label: 'Missile', icon: 'missile', aim: false }, roll: { key: ['KeyQ', 'KeyR'], pad: 'b', label: 'Roll aside' },
+    drift: { key: 'Space', pad: 'lt', label: kind === 'plane' ? 'Hard turn' : 'Drift', icon: 'wind', touch: 'small' }, next: { key: ['KeyE', 'wheeldown'], pad: 'x', label: 'Next weapon' }, target: { key: ['KeyT', 'Tab'], pad: 'y', label: 'Next target', icon: 'scan', touch: false },
+    lookback: { key: 'KeyC', pad: 'r3', touch: false }, ...(order === true ? { order: { key: 'KeyG', pad: 'up', label: 'Wingmen', icon: 'wings' } } : order ? { order } : {}), ...rest,
+  }
+}
+
 declare module '../game' {
   interface Game {
     /** Something to drive: g.vehicle('kart', { control: true }), or a library model with { kind: 'truck' }. It drives well at once; v.tune holds its numbers. */
-    vehicle(model?: VehicleKind | string | VehicleModelOptions | Object3D, o?: VehicleOptions): Vehicle
+    vehicle(model?: VehicleKind | string | VehicleModelOptions | Object3D | Sculpture, o?: VehicleOptions): Vehicle
     /** Builds a stylised vehicle to look at, or to pass to g.vehicle: kart, buggy, racer, car, truck, bike, hover, board, tank, boat, plane, heli, ship. */
     vehicleModel(o?: VehicleModelOptions): Object3D
     /** Every vehicle in the scene. */
@@ -659,9 +753,11 @@ export const vehiclePlugin: Plugin = {
         if (!g.assets.has('model', model)) { const near = closest(model, Object.keys(VEHICLES)); if (near.length && !g.tool.catalog?.model?.includes(model)) fail(`g.vehicle('${model}'): that is neither a kind of vehicle nor a library model.`, `Did you mean ${near.map((x) => `"${x}"`).join(' or ')}? Kinds are: ${Object.keys(VEHICLES).join(', ')}.`) }
         const md = g.assets.model(model, 'g.vehicle'), text = `${model} ${md.meta.tags ?? ''}`; kind ??= GUESS.find(([re]) => re.test(model as string))?.[1] ?? GUESS.find(([re]) => re.test(text))?.[1] ?? 'car'; ob = md.root.clone(true)
         for (const c of [...ob.children]) if (/_lod\d$/.test(c.name)) ob.remove(c)
-      } else if ((model as any).isObject3D) ob = model as Object3D
+      } else if (model instanceof Sculpture) { ob = model.copy(); kind ??= fail("g.vehicle(): what does your model drive like?", `Say so: g.vehicle(model, { kind: 'ship' }). Kinds are: ${Object.keys(VEHICLES).join(', ')}.`) }
+      else if ((model as any).isObject3D) ob = model as Object3D
       else { const m = check(model as VehicleModelOptions, 'VehicleModelOptions', 'g.vehicle'); kind ??= m.kind ?? 'kart'; ob = buildVehicle(g, { kind, ...looks, ...m }) }
       kind ??= 'kart'; pickNamed(VEHICLES, kind, 'kind of vehicle', 'g.vehicle')
+      if (o.jets) { const rig: VehicleRig = ob.userData.rig ??= rigOf(ob, kind), k = Math.max(1, rig.size.x * 0.22); rig.exhausts = o.jets.map((p) => new Vector3(...p)); for (const f of rig.flames) f.removeFromParent(); rig.flames = rig.exhausts.map((p) => { const f = flame(k); f.position.copy(p); rig.chassis.add(f); return f }) }
       const v = g._make(() => new Vehicle(g, o, ob, kind))
       if (o.driver instanceof Entity) v.enter(o.driver)
       if (o.control) v.control(o.control, o.camera)

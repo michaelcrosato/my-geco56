@@ -8,7 +8,7 @@ import { Nav, type NavPathOptions } from './nav'
 import { Crowd, giveLegs, Legs } from './legs'
 import { noise } from './sense'
 import { Brain, type BrainKind, type BrainOptions, type BrainState, type Full, type KindDef } from './brain'
-import { KINDS } from './kinds'
+import { KINDS as FEET } from './kinds'
 import { Ring, shoot, strike } from './fight'
 import { Cones, Marks, Show, Signs } from './show'
 import { setRun, wings } from './body'
@@ -80,15 +80,16 @@ export class Ai {
   brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), more?: BrainOptions): Brain {
     if (!(e instanceof Entity)) fail('g.brain() needs an entity first.', "Example: g.brain(g.character('toy_barbarian', { pos: [4, 6], hp: 40 }), 'melee').")
     const o: BrainOptions = typeof what === 'string' ? { ...more, kind: what } : typeof what === 'function' ? { ...more, states: { think: what }, start: 'think' } : { ...what, ...more }; check(o, 'BrainOptions', 'g.brain')
-    if (o.kind && !KINDS[o.kind]) fail(`g.brain(): there is no behaviour called "${o.kind}".`, `${suggest(o.kind, Object.keys(KINDS))} Or write your own: g.brain(e, { states: { … } }).`)
+    const KINDS: Record<string, KindDef> = (e as any)._minds ?? FEET, wheels = KINDS !== FEET // vehicles have minds of their own
+    if (o.kind && !KINDS[o.kind]) fail(`g.brain(): there is no behaviour called "${o.kind}"${wheels ? ' for a vehicle' : FLY.includes(o.kind) ? ' on foot: it is for vehicles' : ''}.`, `${suggest(o.kind, Object.keys(KINDS))} Or write your own: g.brain(e, { states: { … } }).`)
     if (!o.kind && !o.states) fail('g.brain() was not told how to behave.', `Pass one of: ${Object.keys(KINDS).join(', ')}, or { states: { … } }, or a function that runs on every step.`)
-    const def = KINDS[o.kind ?? 'custom'], full = { ...BASE, ...def.set } as Full; for (const k in o) if ((o as any)[k] !== undefined) (full as any)[k] = (o as any)[k]
+    const def = KINDS[o.kind ?? 'custom'] ?? FEET.custom, full = { ...BASE, ...def.set } as Full; for (const k in o) if ((o as any)[k] !== undefined) (full as any)[k] = (o as any)[k]
     if (e.brain) e.brain.end(); if (!def.peaceful) e.team ??= 'enemy'
-    const legs = o.kind === 'turret' ? undefined : this.legs(e)
+    const legs = o.kind === 'turret' || wheels ? undefined : this.legs(e)
     if (legs) { if (full.speed) { if (legs.walker) setRun(e, full.speed); legs.speed = full.speed; legs.walkSpeed = full.speed * 0.45 } if (full.jump) { const n = full.jump === true ? 3 : full.jump; legs.can = { ...legs.can, jump: n } } if (full.fly) legs.fly = full.fly; if (full.swim) { legs.dive = full.swim === true ? 0.4 : full.swim; if (!(this.g as any).water?.height) warn(`${e.label} was told to swim, but there is no water.`, 'Make some first: g.water({ level: 0 }).') } if (legs.floating) wings(e, legs.dive > 0) }
     // Everything faces +Z until told otherwise. Somebody who is here to fight should not start with their back to the player.
-    if (!def.peaceful && !def.keeps && e.yaw === 0 && !o.patrol) { const p = this.g.players.map((q) => q.entity).filter((x): x is Entity => !!x && x.alive && x !== e).sort((x, y) => x.dist(e) - y.dist(e))[0]; if (p) e.face(p) }
-    const states: Record<string, BrainState> = { ...(o.kind ? KINDS.custom.states : {}), ...def.states, ...o.states }, b = new Brain(this, e, full, states, def), start = o.start ?? (o.kind ? def.start ?? 'idle' : Object.keys(o.states!)[0])
+    if (!def.peaceful && !def.keeps && e.yaw === 0 && !o.patrol) { const p = this.g.players.map((q) => q.entity).filter((x): x is Entity => !!x && x.alive && x !== e).sort((x, y) => x.dist(e) - y.dist(e))[0]; if (p && !wheels) e.face(p) }
+    const states: Record<string, BrainState> = { ...(o.kind && !wheels ? FEET.custom.states : {}), ...def.states, ...o.states }, b = new Brain(this, e, full, states, def), start = o.start ?? (o.kind ? def.start ?? 'idle' : Object.keys(o.states!)[0])
     b.asked = o; e.brain = b; this.brains.push(b); def.init?.(b); if (!states[start]) fail(`g.brain(): start is "${start}", but there is no such state.`, suggest(start, Object.keys(states))); b.go(start); return b
   }
   /** @internal */ tick(dt: number) {
@@ -102,6 +103,7 @@ export class Ai {
   }
   reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.rings.clear(); this.lists.clear(); this.level = undefined; this.marks.clear(); this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset() }
 }
+const FLY = ['fighter', 'bomber', 'drone', 'wingman', 'escort', 'cruiser']
 const BASE: Partial<BrainOptions> = { sight: 16, fov: 2.3, hearing: 1, range: 1.5, cooldown: 1.6, damage: 10, push: 5, aggression: 0.5, windup: 0.5, notice: 0.35, memory: 5, calls: 12, roam: 0 }
 
 declare module '../core/entity' {

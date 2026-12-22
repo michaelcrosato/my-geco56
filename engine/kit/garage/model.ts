@@ -13,7 +13,7 @@ import type { VehicleKind } from '../vehicle'
 export interface WheelRig { node: Object3D; r: number; x: number; y: number; z: number; steer: boolean; spin: number; drop: number; lean: boolean }
 /** The moving parts of a vehicle's model. */
 export interface VehicleRig {
-  chassis: Object3D; wheels: WheelRig[]; /** Width, height, length. */ size: Vector3; ride: number
+  chassis: Object3D; wheels: WheelRig[]; /** Width, height, length. */ size: Vector3; ride: number; /** Its middle, if that is not half its height above its feet. */ mid?: Vector3
   /** Put a character here; pose is the move it should play. */ seat: Object3D; pose: string
   /** Where smoke comes out, from the vehicle's middle. */ exhausts: Vector3[]; flames: Object3D[]
   rotors: { node: Object3D; axis: Vector3; speed: number }[]
@@ -65,7 +65,7 @@ export function buildVehicle(g: Game, o: VehicleModelOptions): Object3D {
 /** A jet of flame pointing backwards, with a glow that shows from behind; its z scale is its strength. */
 let flameParts: [BufferGeometry, ShaderMaterial] | undefined
 const flameShape = () => { const c = new ConeGeometry(0.075, 0.95, 14, 10, true).translate(0, 0.475, 0).rotateX(-Math.PI / 2).toNonIndexed(), n = c.attributes.position.count, g = new BufferGeometry(), corners = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]; for (const k of ['position', 'normal']) { const a = new Float32Array((n + 6) * 3); a.set(c.attributes[k].array); g.setAttribute(k, new BufferAttribute(a, 3)) } const a = new Float32Array((n + 6) * 2); a.set(corners, n * 2); g.setAttribute('aGlow', new BufferAttribute(a, 2)); return g }
-function flame(size: number): Object3D {
+export function flame(size: number): Object3D {
   flameParts ??= [flameShape(), new ShaderMaterial({
     ...LIGHT, side: DoubleSide, uniforms: { gTime: GLOBALS.gTime },
     vertexShader: /* glsl */`uniform float gTime; attribute vec2 aGlow; varying vec2 vG; varying float vL; varying vec3 vN, vV; void main() { vG = aGlow; if ( aGlow.x != 0.0 ) { vL = 2.0; vN = vV = vec3( 0.0 ); vec4 c = modelViewMatrix * vec4( 0.0, 0.0, -0.06, 1.0 ); float k = length( modelViewMatrix[ 2 ].xyz ); c.xy += aGlow * 0.36 * k * ( 1.0 + 0.12 * sin( gTime * 71.0 ) ); c.z += 0.04; gl_Position = projectionMatrix * c; return; } vL = -position.z / 0.95; vec3 p = position; float w = sin( vL * 9.0 - gTime * 60.0 ) * 0.12 + sin( vL * 17.0 - gTime * 83.0 + position.x * 30.0 ) * 0.1; p.xy *= ( 1.0 + 0.9 * sin( min( vL * 2.6, 3.14 ) ) ) * ( 1.0 + w * vL ); vec4 m = modelViewMatrix * vec4( p, 1.0 ); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }`,
