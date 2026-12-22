@@ -405,6 +405,26 @@
     }
    }
   },
+  "CrowdItem": {
+   "doc": "One copy.",
+   "props": {
+    "group": {
+     "type": "Group",
+     "optional": false,
+     "doc": ""
+    },
+    "index": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "alive": {
+     "type": "boolean",
+     "optional": false,
+     "doc": ""
+    }
+   }
+  },
   "EndOptions": {
    "doc": "",
    "props": {
@@ -560,6 +580,26 @@
     }
    }
   },
+  "FlatOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "The middle."
+    },
+    "r": {
+     "type": "number",
+     "optional": false,
+     "doc": "Radius in metres."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the level ground. Default: the average of what was there."
+    }
+   }
+  },
   "FollowOptions": {
    "doc": "",
    "props": {
@@ -675,6 +715,46 @@
     }
    }
   },
+  "GrassOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "GrassKind",
+     "optional": true,
+     "doc": "What grows. Default 'grass'."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where: the middle."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the edge. Default 20."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres tall."
+    },
+    "density": {
+     "type": "number",
+     "optional": true,
+     "doc": "Plants per square metre."
+    },
+    "colors": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Colours of tips or petals."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the blades. Default: that of the ground."
+    }
+   }
+  },
   "GridOptions": {
    "doc": "",
    "props": {
@@ -737,6 +817,31 @@
      "type": "string",
      "optional": true,
      "doc": "Action that chooses with a controller or keyboard. Default 'confirm'."
+    }
+   }
+  },
+  "GroundOptions": {
+   "doc": "",
+   "props": {
+    "ground": {
+     "type": "string",
+     "optional": true,
+     "doc": "The open ground."
+    },
+    "path": {
+     "type": "string",
+     "optional": true,
+     "doc": "Paths, such as 'cobblestone' or 'gravel'."
+    },
+    "cliff": {
+     "type": "string",
+     "optional": true,
+     "doc": "Steep slopes and rocks."
+    },
+    "shore": {
+     "type": "string",
+     "optional": true,
+     "doc": "The water's edge."
     }
    }
   },
@@ -1760,6 +1865,16 @@
     }
    }
   },
+  "PathOptions": {
+   "doc": "",
+   "props": {
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across. Default 3."
+    }
+   }
+  },
   "PickOptions": {
    "doc": "",
    "props": {
@@ -2354,7 +2469,7 @@
      "doc": "Shows a face. Default: yes for characters. A name shows that icon instead."
     },
     "voice": {
-     "type": "false | \"man\" | \"woman\" | \"child\" | \"elder\" | \"giant\" | \"robot\" | \"ghost\" | \"critter\" | \"alien\" | \"blip\"",
+     "type": "false | \"alien\" | \"man\" | \"woman\" | \"child\" | \"elder\" | \"giant\" | \"robot\" | \"ghost\" | \"critter\" | \"blip\"",
      "optional": true,
      "doc": "How they sound: 'man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip', or false for silence. Default: one that fits the name."
     },
@@ -2377,6 +2492,81 @@
      "type": "Player",
      "optional": true,
      "doc": "Only on this player's part of the screen."
+    }
+   }
+  },
+  "ScatterOptions": {
+   "doc": "",
+   "props": {
+    "count": {
+     "type": "number",
+     "optional": false,
+     "doc": "How many."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Only within this many metres of from (or of the middle)."
+    },
+    "from": {
+     "type": "Place",
+     "optional": true,
+     "doc": "The middle of the area."
+    },
+    "area": {
+     "type": "[number, number, number, number]",
+     "optional": true,
+     "doc": "[minX, minZ, maxX, maxZ] instead of a circle."
+    },
+    "avoid": {
+     "type": "[number, number, number][]",
+     "optional": true,
+     "doc": "Places to keep clear, each [x, z, radius]."
+    },
+    "scale": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Smallest and largest size. Default [0.85, 1.2]."
+    },
+    "apart": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres between them. Default: their own size."
+    },
+    "on": {
+     "type": "Surface",
+     "optional": true,
+     "doc": "Only on this kind of ground."
+    },
+    "steep": {
+     "type": "number",
+     "optional": true,
+     "doc": "Steepest ground, as rise per metre. Default 0.6."
+    },
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Makes each one an entity you can find with g.all(tag). Leave it out for scenery, which is far cheaper."
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health for each one; needs tag."
+    },
+    "body": {
+     "type": "\"static\" | \"dynamic\" | \"none\"",
+     "optional": true,
+     "doc": "'none' lets people walk through."
+    },
+    "tilt": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leans with the ground, 0..1."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Another number, another arrangement."
     }
    }
   },
@@ -2945,6 +3135,46 @@
     }
    }
   },
+  "SpotOptions": {
+   "doc": "",
+   "props": {
+    "near": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Only near here."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Within this many metres of near, or of the middle."
+    },
+    "from": {
+     "type": "number | Place",
+     "optional": true,
+     "doc": "At least this far from this place (the middle if left out): keeps things away from where players start."
+    },
+    "apart": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres between the spots."
+    },
+    "room": {
+     "type": "number",
+     "optional": true,
+     "doc": "Free ground around each, in metres. Default 1."
+    },
+    "on": {
+     "type": "Surface",
+     "optional": true,
+     "doc": "Only on this kind of ground."
+    },
+    "shore": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Only at the water's edge."
+    }
+   }
+  },
   "StrikeOptions": {
    "doc": "",
    "props": {
@@ -3370,6 +3600,61 @@
     }
    }
   },
+  "WaterOptions": {
+   "doc": "",
+   "props": {
+    "level": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the surface in metres. Default 0."
+    },
+    "kind": {
+     "type": "WaterKind",
+     "optional": true,
+     "doc": "Which liquid it is. 'ocean' brings waves; 'lava' and 'toxic' glow. Default 'lake'."
+    },
+    "area": {
+     "type": "WaterArea",
+     "optional": true,
+     "doc": "Where it is: { at, r } or { at, size: [w, d] }. Everywhere if left out."
+    },
+    "path": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Makes a stream along these points instead, following their heights."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the stream. Default 5."
+    },
+    "waves": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the waves in metres: 0 is a mirror, 0.5 a sea, 1.5 a storm."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour in the shallows."
+    },
+    "deep": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour in the depths."
+    },
+    "clear": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres you can see into it."
+    },
+    "flow": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed of the current in metres per second, for streams and rivers."
+    }
+   }
+  },
   "WheelItem": {
    "doc": "",
    "props": {
@@ -3407,6 +3692,116 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "WorldOptions": {
+   "doc": "",
+   "props": {
+    "biome": {
+     "type": "BiomeName",
+     "optional": true,
+     "doc": "Which landscape. Default 'meadow'."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Side of the square people play in, in metres. Default 200. The view goes on far beyond."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same world. Default: the game's seed."
+    },
+    "hills": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the hills: 0 is flat, 1 suits the biome, 2 is wild."
+    },
+    "water": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "Height of the water, or false for none. Default: what suits the biome, at height 0."
+    },
+    "time": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Time of day, passed to g.sky. Default: what suits the biome."
+    },
+    "weather": {
+     "type": "string",
+     "optional": true,
+     "doc": "Passed to g.sky. Default: what suits the biome."
+    },
+    "sky": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false to leave the sky alone, when you call g.sky yourself."
+    },
+    "trees": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many trees and other large plants, compared with normal."
+    },
+    "grass": {
+     "type": "number",
+     "optional": true,
+     "doc": "How dense the grass is: 0 none, 1 normal."
+    },
+    "details": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many small things: flowers, ferns, pebbles, logs."
+    },
+    "flat": {
+     "type": "FlatOptions[]",
+     "optional": true,
+     "doc": "Places to make level, for buildings and arenas. Nothing grows on them."
+    },
+    "paths": {
+     "type": "false | Place[][]",
+     "optional": true,
+     "doc": "Your own paths, each a list of points. Without them a few trails lead to the landmarks. false: no paths."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the paths."
+    },
+    "materials": {
+     "type": "GroundOptions",
+     "optional": true,
+     "doc": "Library materials instead of the painted ground: { path: 'cobblestone' }. Search: ./geco find --kind material ground"
+    },
+    "edge": {
+     "type": "Edge",
+     "optional": true,
+     "doc": "How the world ends. Default: what suits the biome."
+    },
+    "landmarks": {
+     "type": "boolean | string[]",
+     "optional": true,
+     "doc": "Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'giant_tree', 'stone_circle', 'temple' …"
+    },
+    "height": {
+     "type": "((x: number, z: number, natural: number) => number)",
+     "optional": true,
+     "doc": "Your own heights: (x, z, natural) => metres. Add to natural, or ignore it."
+    },
+    "motes": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for clear air: no pollen, leaves or fireflies."
+    },
+    "ambience": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false to leave the background sound alone."
+    },
+    "style": {
+     "type": "\"hero\" | \"toy\"",
+     "optional": true,
+     "doc": "'hero' is painterly; 'toy' is plain and rounded, to go with toy_ and low_ models."
     }
    }
   },
@@ -4157,6 +4552,13 @@
   },
   {
    "on": "Game",
+   "name": "grass",
+   "sig": "grass(o?: GrassOptions): GrassField",
+   "doc": "Grows grass or flowers somewhere: g.grass({ at: [0, 0], r: 12, kind: 'daisy' }). A world already has its own.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "Game",
    "name": "groundAt",
    "sig": "groundAt(x: number, z: number): number",
    "doc": "Height of the ground at x, z: where something would stand. In a building, the lowest floor.",
@@ -4430,6 +4832,13 @@
   },
   {
    "on": "Game",
+   "name": "scatter",
+   "sig": "scatter(names: string | string[], o: ScatterOptions): Scatter",
+   "doc": "Scatters plants, rocks or library models over the ground, drawn cheaply: g.scatter(['oak', 'fern'], { count: 80 }).",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "Game",
    "name": "scene",
    "sig": "scene",
    "doc": "The three.js scene. Add anything you like to it; it is emptied when the scene changes.",
@@ -4488,7 +4897,7 @@
    "on": "Game",
    "name": "surfaceAt",
    "sig": "surfaceAt(x: number, z: number): string",
-   "doc": "What the ground is made of at a place, for footsteps.",
+   "doc": "What the ground is made of at a place, for footsteps. What the ground is made of at a place, for footsteps and rules.",
    "file": "engine/char/character.ts"
   },
   {
@@ -4542,6 +4951,13 @@
   },
   {
    "on": "Game",
+   "name": "water",
+   "sig": "water: WaterCall",
+   "doc": "Adds water: g.water({ level: 0, kind: 'ocean' }). Ask it for g.water.height(x, z).",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "Game",
    "name": "wheel",
    "sig": "wheel(at: Entity | Place, items: WheelItem[], o?: { title?: string }): Promise<string | null>",
    "doc": "A wheel of choices around a thing or place, for building and upgrading. Gives the chosen id, or null.",
@@ -4553,6 +4969,20 @@
    "sig": "win(o?: EndOptions): void",
    "doc": "The round is won: shows the winning panel with stars, stats and what comes next.",
    "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
+   "name": "world",
+   "sig": "world(o?: WorldOptions): World",
+   "doc": "Makes a landscape in one line: g.world({ biome: 'forest' }). Hills, ground, water, trees, grass, landmarks, sky.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "Game",
+   "name": "worldMap",
+   "sig": "worldMap: WorldMap",
+   "doc": "The landscape seen from above, for maps: { image, x, z, w, h } in metres.",
+   "file": "engine/world/world.ts"
   },
   {
    "on": "Game",
