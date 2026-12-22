@@ -10,7 +10,7 @@ import { LETTERS } from './signal'
 const WORDS = {
   online: 'Play online', yourname: 'Your name', openroom: 'Open a room', orjoin: 'or join one', join: 'Join', opening: 'Opening a room …', joining: 'Looking for room {code} …', cancel: 'Cancel', code: 'Room code', scan: 'Scan it with a phone, or send the link', scantv: 'Scan it with a phone or tablet to join', tell: 'Your friends open this same game, choose “Play online” and enter these letters.',
   copylink: 'Copy the link', copied: 'Copied', sharelink: 'Send the link', start: 'Start', ready: 'I am ready', notready: 'Not ready yet', waits: 'Waiting for {name} to start', needs: 'At least {n} players are needed', leaveroom: 'Leave the room', you: 'you', cpus: '{n} computer players', cpu: '1 computer player', here: 'People at this device', mode: 'Mode', level: 'Level', running: 'The game is running. You will be in at once.',
-  came: '{name} is here', went: '{name} has left', plays: '{name} plays along', took: 'The computer takes over for {name}', leads: '{name} leads the room now', youlead: 'You lead the room now', lost: 'Connection lost. Looking for the others …', catching: 'Catching up …', waiting: 'Waiting for {name} …', others: 'the others', next: 'You are in from the next round', slow: 'This device is too slow to keep up with the others',
+  came: '{name} is here', went: '{name} has left', plays: '{name} plays along', took: 'The computer takes over for {name}', leads: '{name} leads the room now', youlead: 'You lead the room now', lost: 'Connection lost. Looking for the others …', catching: 'Catching up …', waiting: 'Waiting for {name} …', others: 'the others', phones: 'Phones as controllers', phonetell: 'Every phone that scans this is a controller for this screen.', nophones: 'No phone yet', done: 'Done', next: 'You are in from the next round', slow: 'This device is too slow to keep up with the others',
 }
 const HUES = ['#ff5a4e', '#3f9bff', '#ffc53a', '#49cf73', '#b678ff', '#ff8fd0', '#5fe0e0', '#ff9a3f']
 // "12u" is 12 interface units, "15t" a text size that is never too small to read.
@@ -59,11 +59,13 @@ const h = (tag: string, cls = '', text = '') => { const e = document.createEleme
 interface Panel { body: HTMLElement; close(): void; layer?: any }
 
 export class Lobby {
-  private panel?: Panel; private view = ''; private draw: () => void = () => {}; private pill?: HTMLElement; private news: [string, number][] = []; private waited = 0; private first = true; private styled = false; private busy = false
+  private panel?: Panel; private view: string = ''; private draw: () => void = () => {}; private pill?: HTMLElement; private news: [string, number][] = []; private waited = 0; private first = true; private styled = false; private busy = false
   constructor(readonly net: Net) {
     net.watch((what, who) => this.hear(what, who))
     // The interface module adds what is in this list to the title screen.
-    if (net.enabled) (net.g as any).ui?.shell?.items?.push({ id: 'online', label: this.word('online'), icon: 'globe', order: 10, run: () => this.open() })
+    const ui = (net.g as any).ui, items = ui?.shell?.items; if (net.enabled) items?.push({ id: 'online', label: this.word('online'), icon: 'globe', order: 10, run: () => this.open() })
+    // On a TV phones are the best controllers there are.
+    if (ui?.tv && net.canPads) items?.push({ id: 'phones', label: this.word('phones'), icon: 'phone', order: 12, run: () => this.openPads() })
   }
   /** Words can be changed in game({ menu: { words: { … } } }), for other languages. */
   private word(k: keyof typeof WORDS, o: Record<string, any> = {}) { return String((this.net.g.config as any).menu?.words?.[k] ?? WORDS[k]).replace(/\{(\w+)\}/g, (_, n) => o[n] ?? '') }
@@ -74,18 +76,20 @@ export class Lobby {
   get shown() { return !!this.panel }
   /** Opens the screen: the room if there is one, or the way to it. */
   open() { this.show(this.net.status === 'off' ? 'home' : this.net.status === 'connecting' ? 'wait' : 'room') }
+  /** Opens the screen that lets phones be controllers. */
+  openPads() { this.net.openPads(); this.show('pads') }
   close() { const p = this.panel; this.panel = undefined; this.view = ''; this.draw = () => {}; p?.close() }
   private style() { if (this.styled) return; this.styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
-  private show(view: 'home' | 'wait' | 'room') {
+  private show(view: 'home' | 'wait' | 'room' | 'pads') {
     this.style(); if (this.view === view && this.panel) { this.draw(); return }
     // Back from the room or from waiting leaves it; back from the first page only closes the screen.
-    const back = () => { this.panel = undefined; const v = this.view; this.view = ''; if (v !== 'home') { this.net.leave(); this.open() } }
+    const back = () => { this.panel = undefined; const v = this.view; this.view = ''; if (v === 'room' || v === 'wait') { this.net.leave(); this.open() } }
     if (!this.panel || !this.panel.body.isConnected) {
-      const shell = this.ui?.shell, s = shell?.sheet?.(this.word('online'), '', { back, wide: true }); this.panel = s ? { body: s.body, close: s.close, layer: s.layer } : plainPanel(this.net.g.root, this.word('online'), back)
+      const shell = this.ui?.shell, title = this.word(view === 'pads' ? 'phones' : 'online'), s = shell?.sheet?.(title, '', { back, wide: true }); this.panel = s ? { body: s.body, close: s.close, layer: s.layer } : plainPanel(this.net.g.root, title, back)
     }
     this.view = view; const body = this.panel.body, box = h('div', `net net-${view}`), frame = body.parentElement!; body.textContent = ''; body.append(box); this.draw = () => {}
-    frame.querySelector('.net-foot')?.remove(); frame.style.width = view === 'room' ? 'calc(var(--g-u,1)*760px)' : 'calc(var(--g-u,1)*480px)'
-    const first = view === 'home' ? this.home(box) : view === 'wait' ? this.wait(box) : this.roomView(box); this.draw(); this.light(first)
+    frame.querySelector('.net-foot')?.remove(); frame.style.width = view === 'room' || view === 'pads' ? 'calc(var(--g-u,1)*760px)' : 'calc(var(--g-u,1)*480px)'
+    const first = view === 'home' ? this.home(box) : view === 'wait' ? this.wait(box) : view === 'pads' ? this.padView(box) : this.roomView(box); this.draw(); this.light(first)
   }
   private light(e: HTMLElement) { const nav = this.ui?.nav; if (nav && this.panel?.layer) nav.focus(e, true); else e.focus?.({ preventScroll: true }) }
   private button(label: string, icon: string, fn: () => void, cls = '') {
@@ -100,7 +104,17 @@ export class Lobby {
     Object.assign(field, { value: net.name, maxLength: 16, autocomplete: 'off', spellcheck: false }); field.dataset.f = ''; field.addEventListener('focus', () => { if (!(field as any).was) field.select() }); field.addEventListener('input', () => { net.name = field.value })
     const open = this.button(this.word('openroom'), 'plus', () => this.go(() => net.create()), 'lead'), or = h('div', 'net-or', this.word('orjoin')), row = h('div', 'net-row'), lead = h('div', 'net-row')
     const code = this.codeField((c) => this.go(() => net.join(c))); row.append(code.el, this.button(this.word('join'), 'sign_in', () => code.send())); lead.append(open); box.append(name, lead, or, row, why)
+    if (net.canPads && !this.ui?.tv && !this.ui?.touch) { const more = h('div', 'net-row'); more.append(this.button(this.word('phones'), 'phone', () => { const p = this.panel; this.panel = undefined; this.view = ''; p?.close(); this.openPads() }, 'sub')); box.append(more) }
     this.draw = () => { why.textContent = net.why }; return open
+  }
+  /** The code for phones, and the phones that are there. */
+  private padView(box: HTMLElement) {
+    box.className = 'net net-room'; const invite = h('div', 'net-invite'), side = h('div', 'net-side'), list = h('div', 'net-list'), foot = h('footer', 'net net-foot'), done = this.button(this.word('done'), 'check', () => { const p = this.panel; this.panel = undefined; this.view = ''; p?.close() }, 'lead'); let drawn = ''
+    side.append(h('p', 'net-calm', this.word('phonetell')), list); foot.append(done); box.append(invite, side); this.panel!.body.after(foot)
+    this.draw = () => {
+      const p = this.net.pads; if (p?.code && drawn !== p.code) { drawn = p.code; invite.textContent = ''; invite.append(h('small', '', this.word('code')), h('div', 'net-big', p.code)); const qr = h('div', 'net-qr'); try { qr.innerHTML = qrSvg(p.link); invite.append(qr) } catch { /* too long to draw */ } }
+      list.textContent = ''; const l = [...p?.phones.values() ?? []]; l.forEach((x, n) => { const d = h('div'), dot = h('i'); dot.style.setProperty('--c', HUES[n % 8]); d.append(dot, h('b', '', x.name)); list.append(d) }); if (!l.length) { const d = h('div', 'free'); d.append(h('small', '', this.word('nophones'))); list.append(d) }
+    }; return done
   }
   /** Four boxes for the letters: typed, or turned with up and down on a controller or remote. */
   private codeField(done: (code: string) => void) {
@@ -181,6 +195,7 @@ export class Lobby {
     if (what === 'start') { this.news = []; this.close() }
     else if (what === 'stop') this.waited = 0
     else if (what === 'over' && net.why && !this.busy) { if (net.g.sceneName === 'title' || !this.ui) this.open(); else this.say(net.why, 7) }
+    else if (this.view === 'pads') this.draw()
     else if (!playing) { if (this.panel && !this.busy) this.show(net.status === 'off' ? 'home' : 'room') }
     else if (quiet) return
     else if (what === 'join' && !who.local) this.say(this.word('plays', { name })); else if (what === 'leave') this.say(this.word(net.g.config.players && (net.g.config.players as any).bots ? 'took' : 'went', { name })); else if (what === 'host') this.say(net.host ? this.word('youlead') : this.word('leads', { name }))

@@ -83,6 +83,7 @@ export class Session {
   // time
   private last = performance.now(); private due = 0; private alpha = 1; private busy = false; private rate = 1; private did = 0; private should = 0; private holdUntil = 0
   private starting?: SceneStart; private entering?: SceneStart
+  /** Places that will be ours later in this scene. Someone who comes late builds it knowing which character to look at. */ private places: number[] = []
   // input
   private now: Uint8Array[] = []; private reader?: Reader; private changed = 0; private today: Order[] = []
   private delays: number[] = []; private seq = 0; private mine: { seq: number; f: Uint8Array }[] = []; private told = 0; private sentAt = 0; private probe?: { seq: number; at: number; step?: number }
@@ -114,8 +115,8 @@ export class Session {
     this.h.rules.outfit(seats, seed)
   }
   private sharedNow() { return Object.fromEntries([...this.h.rules.shared].map(([k, x]) => [k, plain(x.get(), k)])) }
-  /** Host: sends one member the scene. What happened in it so far follows. */
-  private invite(m: Member, s: SceneStart) { this.guests.set(m.id, new Guest(m.seats, s.at - 1, this.room.term)); this.room.send(m.id, new Writer().u8(SCENE).num(this.room.term).json(s).done(), true) }
+  /** Host: sends one member the scene, and which places are or will be theirs. What happened in it so far follows. */
+  private invite(m: Member, s: SceneStart, places: number[] = []) { this.guests.set(m.id, new Guest(m.seats, s.at - 1, this.room.term)); this.room.send(m.id, new Writer().u8(SCENE).num(this.room.term).json(s).json(places).done(), true) }
   private begin(s: SceneStart) { this.on = true; this.starting = s; this.stale = false; this.last = performance.now(); this.h.event('start') }
   /** Builds the scene from its beginning. */
   private async enter(s: SceneStart) {
@@ -143,7 +144,7 @@ export class Session {
       this.room.busy()
       let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: plain(g.players[i]?.data, 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
       for (const w of this.waiting) { const i = [(x: Seat) => x.bot && !x.peer, (x: Seat) => !!x.gone].map((f) => seats.findIndex(f)).find((k) => k >= 0); if (i !== undefined) seats[i] = { ...w, data: { ...seats[i].data, ...w.data } }; else if (seats.length < this.h.rules.max) seats.push(w) }
-      this.waiting = []; this.fill(seats, this.step); this.seats = seats
+      this.waiting = []; this.fill(seats, this.step); this.seats = seats; this.places = []
       this.scene = { name: g.sceneName, params: plain(g.sceneParams, 'params') ?? {}, seed: g.seed, at: this.step + 1, session: plain(g.session, 'g.session') ?? {}, save: saved(g.save), shared: this.sharedNow(), seats: copy(seats) }
       if (this.leads) this.hold(8000)
     }
@@ -151,6 +152,8 @@ export class Session {
   }
   /** Gives everybody their place in g.players: the same order on every machine. */
   sit() { const g = this.g; if (!this.on) return; g.inputs.setPlayers(Math.max(1, this.seats.length)); this.seats.forEach((x, i) => { const p = g.players[i]; this.place(p, x); p.data = copy(x.data) ?? {}; p.input.yaw = p.input.pitch = 0 }) }
+  /** The first person at this device. */
+  get player(): Player { const g = this.g, i = this.seats.findIndex((s) => s.peer === this.room.me.id && !s.gone); return g.players[i >= 0 ? i : this.places[0] ?? 0] ?? g.players[0] }
   private place(p: Player, s: Seat) {
     p.bot = s.bot; p.local = !s.bot && s.peer === this.room.me.id; p.name = s.name; p.view = p.local ? s.sub : 0
     p.device = s.bot ? 'bot' : !p.local ? 'online' : p.device === 'online' || p.device === 'bot' ? 'keyboard' : p.device
@@ -251,7 +254,7 @@ export class Session {
     if (o.o === 'join') {
       if (o.i >= g.players.length) g.inputs.setPlayers(o.i + 1)
       const fresh = !this.seats[o.i]; this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); if (fresh) p.data = copy(o.seat.data) ?? {}
-      g.emit('join', p); this.h.event('join', p)
+      g.emit('join', p); if (p.local) this.lookAt(p); this.h.event('join', p)
     } else if (o.o === 'wait') { this.waiting.push(copy(o.seat)); this.h.event('wait') }
     else if (o.o === 'leave') {
       const s = this.seats[o.i], p = g.players[o.i]; if (!s || s.gone) return
@@ -262,6 +265,9 @@ export class Session {
     else if (o.k === '$answer') this.answer(o.d.id, o.d.a)
     else g.emit(o.k, g.players[o.i], o.d)
   }
+
+  /** The camera was following somebody else until this device's player got a character. */
+  private lookAt(p: Player) { const rig = this.g.render.rigs[p.view], t = rig?.target; if (p.entity && t !== p.entity && this.g.players.some((q) => q !== p && q.entity && q.entity === t)) { rig.follow(p.entity, { ...rig.o, mode: rig.mode }); rig.cut() } }
 
   // ---- telling everyone something on the same step ----
   order(o: Order) {
@@ -316,7 +322,7 @@ export class Session {
     const r = new Reader(d), kind = r.u8()
     if (kind === STEPS) this.steps(r)
     else if (kind === INPUT) this.input(from, r)
-    else if (kind === SCENE) { const term = r.num(), s: SceneStart = r.json(); if (term === this.room.term && from === this.room.host) { this.log = new Log(s.at); this.heardTerm = term; this.begin(s) } }
+    else if (kind === SCENE) { const term = r.num(), s: SceneStart = r.json(), places: number[] = r.json(); if (term === this.room.term && from === this.room.host) { this.log = new Log(s.at); this.heardTerm = term; this.places = places; this.begin(s) } }
     else if (kind === PRINT) {
       const step = r.num(), v = r.u32(), mine = this.prints.get(step); if (!this.leads || mine === undefined || mine === v) return
       this.differed++; this.differ ??= { step, peer: from }; this.h.event('differ'); this.room.send(from, new Writer().u8(NOTE).json({ o: 'differ', step }).done(), true)
@@ -362,18 +368,18 @@ export class Session {
   /** Host: someone came in, or came back. */
   joined(m: Member, hello: any) {
     if (!this.on || m.pad) return
-    const s = this.starting ?? this.scene, seated = this.seats.map((x, i) => x.peer === m.id ? i : -1).filter((i) => i >= 0)
+    const s = this.starting ?? this.scene, places: number[] = [], seated = this.seats.map((x, i) => x.peer === m.id ? i : -1).filter((i) => i >= 0)
     // A short break: they still have the scene, and only miss the last steps.
-    if (!this.starting && hello.at === s.at && hello.term === this.room.term && hello.have >= s.at - 1 && hello.have <= this.log.last) { const x = new Guest(m.seats, hello.have, this.room.term); x.ready = true; this.guests.set(m.id, x) }
-    else this.invite(m, s)
-    for (const i of seated) if (this.seats[i].gone) this.orders.push({ o: 'join', i, seat: { ...this.seats[i], bot: false, gone: undefined } })
+    this.guests.delete(m.id); if (!this.starting && hello.at === s.at && hello.term === this.room.term && hello.have >= s.at - 1 && hello.have <= this.log.last) { const x = new Guest(m.seats, hello.have, this.room.term); x.ready = true; this.guests.set(m.id, x) }
+    for (const i of seated) { places.push(i); if (this.seats[i].gone) this.orders.push({ o: 'join', i, seat: { ...this.seats[i], bot: false, gone: undefined } }) }
     const asked = (f: (o: any) => boolean) => this.orders.filter((o) => (o.o === 'join' || o.o === 'wait') && f(o)).length
     for (let sub = seated.length + (seated.length ? 0 : asked((o) => o.seat.peer === m.id)); sub < m.seats; sub++) {
       const free = (k: number) => !asked((o) => o.i === k); let i = this.seats.findIndex((x, k) => x.bot && !x.peer && free(k)); if (i < 0) i = this.seats.findIndex((x, k) => !!x.gone && free(k))
       const next = this.seats.length + asked((o) => o.i >= this.seats.length)
       if (i < 0 && next < this.h.rules.max && (this.g as any).listeners.get('join')?.length) i = next
-      this.orders.push(i >= 0 ? { o: 'join', i, seat: this.seatFor(m, sub) } : { o: 'wait', seat: this.seatFor(m, sub) })
+      if (i >= 0) places.push(i); this.orders.push(i >= 0 ? { o: 'join', i, seat: this.seatFor(m, sub) } : { o: 'wait', seat: this.seatFor(m, sub) })
     }
+    if (!this.guests.has(m.id)) this.invite(m, s, places)
   }
   /** Host: someone left. */
   left(m: Member) { this.guests.delete(m.id); if (this.on) this.seats.forEach((s, i) => { if (s.peer === m.id && !s.gone) this.orders.push({ o: 'leave', i }) }) }

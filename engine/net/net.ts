@@ -5,6 +5,7 @@ import { Print } from './codec'
 import { exactMath } from './dmath'
 import type { Sim } from './link'
 import { Lobby } from './lobby'
+import { PadHost, isPad, runPad, travelLight } from './pad'
 import { Room, newId, type Member } from './room'
 import { Session, fingerprint, plain, type Rules, type Seat } from './session'
 import { LETTERS, type Place } from './signal'
@@ -44,6 +45,7 @@ export type NetStatus = 'off' | 'connecting' | 'lobby' | 'playing' | 'catching u
 export type NetNews = 'change' | 'in' | 'out' | 'join' | 'leave' | 'wait' | 'host' | 'start' | 'stop' | 'live' | 'differ' | 'over' | 'left'
 const ANIMALS = 'Otter Falcon Badger Lynx Panda Heron Fox Raven Bison Gecko Koala Marten Owl Puffin Seal Tiger Viper Wolf Yak Zebra Ibex Hare Crane Moose Newt Orca Quail Robin Stork Tapir'.split(' ')
 /** The script this code is in. */ const SELF = typeof document === 'object' ? document.currentScript?.textContent ?? '' : ''
+if (isPad()) travelLight()
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], TAB = 'geco-room'
 
 /** Online play. A game needs none of this to be played online; screens of your own and special rules may use it. */
@@ -54,6 +56,7 @@ export class Net {
   /** The screen for opening and joining rooms. */ readonly lobby: Lobby
   /** @internal */ room?: Room
   /** @internal */ session?: Session
+  /** Phones used as controllers for this screen, once openPads() was called. */ pads?: PadHost
   private rules: Rules; private where: Place[]; private ice: RTCIceServer[]; private sim?: Sim; private late: boolean; private id = newId(); private people_ = 0; private brings: Record<string, any>[] = []
   private watchers = new Set<(what: NetNews, who?: any) => void>(); private later: (() => void)[] = []; private own: Record<string, any>; private go: Game['go']; private print?: string
 
@@ -67,7 +70,9 @@ export class Net {
     this.go = g.go.bind(g); g.go = (name, params = {}, fade = 0.35) => this.goOnline(name, params, fade)
     const seed = g.newSeed
     g.newSeed = () => this.session?.on ? this.session.seed() : seed()
-    if (this.enabled) g.inputs.source = (local) => this.session?.on ? this.session.frames(local) : local
+    if (this.enabled) this.takeInput()
+    // The person at this device has a place before the computer hands it over, so that camera and displays are made for them.
+    const own = Object.getOwnPropertyDescriptor(g, 'player')?.get; if (this.enabled && own) Object.defineProperty(g, 'player', { get: () => this.session?.on && this.session.seats.length ? this.session.player : own.call(g), configurable: true })
     this.lobby = new Lobby(this); if (this.enabled) this.wrapScreens()
     addEventListener('pagehide', () => this.leave())
   }
@@ -77,6 +82,20 @@ export class Net {
     if (menu) g.menu = (o: any) => on() ? this.choose(o?.player, (done) => { menu(o).then(done) }).then((x) => x ?? null) : menu(o)
     if (ask) g.ask = (q: string, a: string[], o: any) => on() ? this.choose(o?.player, (done) => { ask(q, a, o).then(done) }).then((x) => x ?? o?.cancel ?? 0) : ask(q, a, o)
     if (say) g.say = (who: any, text: string, o: any) => on() ? this.choose(o?.player ?? 'all', (done) => { say(who, text, o).then(() => done(1)); return () => g.ui?.talk?.skip?.() }).then(() => {}) : say(who, text, o)
+  }
+
+  private takeInput() { this.g.inputs.source = (local) => { this.pads?.fill(local); return this.session?.on ? this.session.frames(local) : local } }
+  private get setup() { return { where: this.where, ice: this.ice, sim: this.sim, max: this.rules.max, version: this.print ??= this.version() } }
+  /** @internal */ get padSetup() { return this.setup }
+  /** Can phones be controllers here? Only when the game is at a web address that they can open. */
+  get canPads() { return /^https?:/.test(location.protocol) && typeof (this.g.inputs.devices as any).offer === 'function' }
+  /** Lets phones be controllers for this screen: they scan the code of g.net.pads.link. Gives the four letters. Works in games without online play as well. */
+  async openPads(): Promise<string> {
+    if (!this.canPads) fail('Phones cannot be controllers here.', 'They have to open this game themselves, so it must be at a web address: put it on a web page, or use ./geco serve <game>.')
+    if (!this.pads) {
+      this.pads = new PadHost(this, this.setup, () => { if (this.pads && this.enabled && this.pads.phones.size > this.seats) this.seats = this.pads.phones.size; this.tell('change') }); this.takeInput()
+      const d = this.g.inputs.devices as any, rumble = d.rumble.bind(d); d.rumble = (p: Player, s: number, t: number) => { if (!this.pads?.rumble(p, s, t)) rumble(p, s, t) }; await this.pads.open()
+    } return this.pads.code
   }
 
   // ---- what is going on ----
@@ -118,7 +137,7 @@ export class Net {
   private make(id = this.id): Room {
     if (!this.enabled) fail('This game is not set up for online play.', 'Add it: game({ players: { max: 4, online: true } }).')
     this.leave(); this.why = ''; const picks = (this.g.config as any).menu?.picks; if (picks && !this.brings[0]) this.brings[0] = Object.fromEntries(Object.entries(this.own.$picks ?? {}).filter(([k]) => k in picks))
-    const room: Room = this.room = new Room(this.g.config.title, { id, name: this.name, seats: this.seats, data: this.brings }, { where: this.where, ice: this.ice, sim: this.sim, max: this.rules.max, version: this.print ??= this.version() }, {
+    const room: Room = this.room = new Room(this.g.config.title, { id, name: this.name, seats: this.seats, data: this.brings }, this.setup, {
       change: () => this.tell('change'), hello: () => session.greeting(), data: (from, d) => session.data(from, d),
       closed: () => session.on && !this.late ? `The game in room ${room.code} has started, and lets nobody in until it is over.` : '',
       joined: (m, hello) => { session.joined(m, hello); this.tell('in', this.person(m)) },
@@ -214,12 +233,12 @@ export class Net {
 export const netPlugin: Plugin = {
   name: 'net', order: -60,
   install(g) {
-    const n = g.net = new Net(g); if (!n.enabled) { exactMath(false); return }
+    const n = g.net = new Net(g); if (isPad()) { runPad(n, n.padSetup); return } if (!n.enabled) { exactMath(false); return }
     // Other parts may rearrange the players when a scene starts; online they sit where the host put them.
     g.plugins.push({ name: 'net seats', order: 999, sceneStart() { const s = n.session; if (s?.on && (g.players.length !== s.seats.length || g.players.some((p, i) => p.bot !== s.seats[i].bot || p.name !== s.seats[i].name))) { warn('Something changed g.players while an online scene was starting.', 'Online, the lobby decides who plays. Leave g.players and g.inputs.setPlayers alone while g.net.status is not "off".'); s.sit() } } })
   },
   sceneStart(g) { g.net.session?.sceneStart() },
-  sceneReady(g) { g.net.lobby.sceneReady() },
+  sceneReady(g) { if (!isPad()) g.net.lobby.sceneReady(); g.net.pads?.seat() },
   tick(g) { g.net._tick() },
-  frame(g, dt) { g.net.lobby.frame(dt) },
+  frame(g, dt) { g.net.lobby.frame(dt); g.net.pads?.frame(dt) },
 }
