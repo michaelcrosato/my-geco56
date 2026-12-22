@@ -23,7 +23,7 @@ class Cell {
   }
   write() {
     this.dirty = false
-    if (!this.cap && !this.slots.length) return
+    if (!this.slots.length && !this.meshes.length) return
     if (this.slots.length > this.cap) this.grow(), this.dirty = false
     const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity); let big = 0
     this.kind.parts.forEach((p, k) => {
