@@ -14,7 +14,7 @@
   const suspect = (kind, stack = new Error().stack, soft = setup) => {
     if (soft) kind = kind.replace('in a rule', 'while the scene was built')
     const own = String(stack).split('\n').slice(1).filter((l) => !/net-page|__geco_net|initScript|<anonymous>:\d+:\d+\)?$/.test(l)), key = kind + own.slice(0, 4).join('|')
-    if (T.suspects.size < 40 && !T.suspects.has(key)) T.suspects.set(key, { kind, soft, stack: own.join('\n'), step: g?.net.session?.step ?? 0 })
+    if (T.suspects.size < 150 && !T.suspects.has(key)) T.suspects.set(key, { kind, soft, stack: own.join('\n'), step: g?.net.session?.step ?? 0 })
   }
   /** Plain values in g.state and g.session, by path. */
   const flatten = (o, path, out, depth) => {
@@ -32,13 +32,21 @@
       if (!was || now.some((v, i) => !Object.is(v, was[i]) && !(v === 0 && was[i] === 0))) { if (keep) { prev.set(e.id, now); if (!was || !T.names.has(e.id)) T.names.set(e.id, e.label) } ents.push([e.id, now, was]) }
     }
     for (const id of prev.keys()) if (!seen.has(id)) { ents.push([id, null, prev.get(id)]); if (keep) prev.delete(id) }
-    const flat = new Map(); flatten(g.state, 'g.state', flat, 0); flatten(g.session, 'g.session', flat, 0); g.players.forEach((p, i) => { flat.set(`g.players[${i}].score`, p.score); flatten(p.data, `g.players[${i}].data`, flat, 0) }); flat.set('g.speed', g.speed); flat.set('g.over', g.over); flat.set('number of entities', g.entities.length)
+    const flat = new Map(); flatten(g.state, 'g.state', flat, 0); flatten(g.session, 'g.session', flat, 0); g.players.forEach((p, i) => { flat.set(`g.players[${i}].score`, p.score); flatten(p.data, `g.players[${i}].data`, flat, 0) }); flat.set('g.over', g.over); flat.set('number of entities', g.entities.length)
     for (const [k, v] of flat) if (!Object.is(prevState.get(k), v)) state.push([k, v, prevState.get(k)])
     const rng = g.rng.save().join(); if (keep) { prevState = flat }
     for (const [id, now] of ents) { sum = mix(sum, id); if (now) for (const v of now) sum = mix(sum, typeof v === 'string' ? word(v) : +v) }
     for (const [k, v] of state) { sum = mix(sum, word(k)); sum = mix(sum, typeof v === 'number' ? v : word(String(v))) }
     for (const n of g.rng.save()) sum = mix(sum, n)
     return { ents, state, rng, sum: sum >>> 0 }
+  }
+  /** Everything solid as the scene was built: ground, scenery, bodies. What it is, where, and a sum of its form. */
+  const solids = () => {
+    const out = []; g.physics.world.forEachCollider((c) => {
+      const s = c.shape, t = c.translation(), v = s.vertices ?? s.heights, e = g.physics.owners?.get(c.handle), k = s.halfExtents; let sum = mix(s.type, v?.length ?? 0); if (v) for (let i = 0, d = Math.max(1, v.length >> 11); i < v.length; i += d) sum = mix(sum, v[i])
+      for (const x of [t.x, t.y, t.z, k?.x ?? 0, k?.y ?? 0, k?.z ?? 0, s.radius ?? 0, s.halfHeight ?? 0]) sum = mix(sum, x); const w = v && s.vertices && Math.abs(t.x) + Math.abs(t.z) < 1e-6 ? [v[0], v[2]] : [t.x, t.z]
+      out.push([e ? e.label : s.heights ? 'the ground' : 'something solid', `at ${w.map((n) => n.toFixed(1)).join(', ')}`, sum])
+    }); return out
   }
   /** What changed the game between two steps? Next time, catch it at it. */
   const trap = (e, i) => {
@@ -49,12 +57,12 @@
     g = window.__geco.g; const tick = g._tick.bind(g), enter = g._enter.bind(g)
     const note = (step) => { const c = changes(true); bytes += c.ents.length * 260 + c.state.length * 60 + 120; T.steps.set(step, c); T.sums.set(step, c.sum) }
     // A new scene: writes down all there is, as the step before its first one, on machines that built it at a restart and on those that joined.
-    const begin = (s) => { scene = s.scene.at; prev = new Map(); prevState = new Map(); T.names = new Map(); T.steps.clear(); T.sums.clear(); bytes = 0; note(scene - 1) }
+    const begin = (s) => { scene = s.scene.at; prev = new Map(); prevState = new Map(); T.names = new Map(); T.steps.clear(); T.sums.clear(); bytes = 0; note(scene - 1); const first = T.steps.get(scene - 1); first.solids = solids(); T.sums.set(scene - 1, first.solids.reduce((h, x) => mix(h, x[2]), first.sum) >>> 0) }
     g._tick = async () => {
       const s = g.net.session
       if (s?.on && s.scene && scene !== s.scene.at && !s.starting) begin(s)
       else if (s?.on && scene === s.scene?.at) for (const [id, now, was] of changes(false).ents) { const e = g.entities.find((x) => x.id === id), name = T.names.get(id) ?? e?.label ?? '#' + id; if (!was) suspect(`${name} was made outside a step`, ''); else if (!now) suspect(`${name} was removed outside a step`, ''); else { const i = now.findIndex((v, k) => v !== was[k]); suspect(`${FIELDS[i]} of ${name} was changed outside a step`, ''); if (e) trap(e, i) } }
-      inside = true; try { await tick() } finally { inside = false }
+      devices(); inside = true; try { await tick() } finally { inside = false }
       if (!s?.on) return
       if (scene !== s.scene.at) begin(s); else note(s.step)
       while (bytes > 9e7 && T.steps.size > 200) { const k = T.steps.keys().next().value; bytes -= T.steps.get(k).ents.length * 260; T.steps.delete(k) }
@@ -72,22 +80,31 @@
     // Which player is "the" player, and where the camera looks, is different on every machine.
     const several = () => rule() && g.players.filter((p) => !p.bot).length > 1
     for (const [k, what] of [['player', 'g.player'], ['input', 'g.input'], ['camera', 'g.camera']]) { const d = Object.getOwnPropertyDescriptor(g, k); if (d?.configurable) Object.defineProperty(g, k, { ...d, get() { if (several()) suspect(`${what} read in a rule`); quiet++; try { return d.get.call(g) } finally { quiet-- } } }) }
-    const proto = Object.getPrototypeOf(g.players[0]), cam = Object.getOwnPropertyDescriptor(proto, 'camera'); Object.defineProperty(proto, 'camera', { ...cam, get() { if (several()) suspect('player.camera read in a rule'); return cam.get.call(this) } })
+    const proto = Object.getPrototypeOf(g.players[0]), cam = Object.getOwnPropertyDescriptor(proto, 'camera'); Object.defineProperty(proto, 'camera', { ...cam, get() { if (several()) suspect('player.camera read in a rule'); quiet++; try { return cam.get.call(this) } finally { quiet-- } } })
+    // Picture quality, the size of the picture and what somebody plays with differ as well.
+    const watch = (o, k, what) => { let p = o, d; while (p && !(d = Object.getOwnPropertyDescriptor(p, k))) p = Object.getPrototypeOf(p); if (!d) return; let v = d.value; Object.defineProperty(o, k, { configurable: true, enumerable: true, get() { if (rule()) suspect(`${what} read in a rule`); return d.get ? d.get.call(o) : v }, set(x) { d.set ? d.set.call(o, x) : v = x } }) }
+    for (const k of ['quality', 'width', 'height']) watch(g.render, k, `g.render.${k}`)
+    const devices = () => { for (const p of g.players) if (!Object.hasOwn(p, '__seen')) { Object.defineProperty(p, '__seen', { value: 1 }); watch(p, 'device', 'player.device') } }
     for (const k of ['innerWidth', 'innerHeight', 'devicePixelRatio']) { const d = Object.getOwnPropertyDescriptor(window, k); if (d?.get) Object.defineProperty(window, k, { ...d, get() { if (rule()) suspect(`${k} read in a rule`); return d.get.call(window) } }) }
   }
   /** Lets the people at this device play: the game's own computer player if it has one, or random input. */
   T.drive = (seed) => {
     let r = seed; const dice = () => (r = Math.imul(r ^ r >>> 15, r | 1) + 0x6d2b79f5 | 0, ((r ^ r >>> 14) >>> 0) / 4294967296), names = g.inputs.actions.map((a) => a.name), plan = new Map()
+    // The computer player thinks for every person on every machine, because thinking may leave traces: it asks for ways, remembers enemies.
+    const tick = g.net._tick; g.net._tick = function () {
+      tick.call(this); if (g.net.session?.on) for (const p of g.players) if (!p.bot && p.think) { const s = g.rng.save(); quiet++; try { p.think(p, 1 / 60) } catch { /* it is only a stand-in */ } quiet--; g.rng.load(s) }
+    }
+    // Only at the device of that person what it wants is pressed, and now and then something else.
     const sample = g.inputs.devices.sample.bind(g.inputs.devices)
     g.inputs.devices.sample = (p, v) => {
-      sample(p, v); let m = plan.get(p); if (!m || --m.left < 0) plan.set(p, m = { left: 10 + dice() * 80, think: dice() < 0.6, x: dice() < 0.2 ? 0 : dice() * 2 - 1, y: dice() < 0.2 ? 0 : dice() * 2 - 0.6, turn: dice() < 0.4 ? (dice() - 0.5) * 0.08 : 0, hold: names.filter(() => dice() < 0.12) })
-      if (m.think && p.think) { const s = g.rng.save(); quiet++; try { p.think(p, 1 / 60) } catch { /* it is only a stand-in */ } quiet--; g.rng.load(s) }
-      else p.input.set({ move: [m.x, m.y], yaw: p.input.yaw + m.turn, hold: m.hold, press: names.filter(() => dice() < 0.02) })
+      let m = plan.get(p); if (!m || --m.left < 0) plan.set(p, m = { left: 10 + dice() * 80, think: dice() < 0.6, x: dice() < 0.2 ? 0 : dice() * 2 - 1, y: dice() < 0.2 ? 0 : dice() * 2 - 0.6, turn: dice() < 0.4 ? (dice() - 0.5) * 0.08 : 0, hold: names.filter(() => dice() < 0.12) })
+      if (!m.think || !p.think) p.input.set({ move: [m.x, m.y], yaw: p.input.yaw + m.turn, hold: m.hold, press: names.filter(() => dice() < 0.02) })
+      sample(p, v)
     }
   }
   /** First step of the scene, and a sum for each step; the one before the first stands for the scene as it was built. */
   T.digest = () => ({ scene, sums: [...T.sums] })
-  T.step = (n) => { const c = T.steps.get(n); return c && { ents: c.ents.map(([id, now]) => [id, T.names.get(id) ?? '#' + id, now]), state: c.state.map(([k, v]) => [k, v]), rng: c.rng } }
+  T.step = (n) => { const c = T.steps.get(n); return c && { ents: c.ents.map(([id, now]) => [id, T.names.get(id) ?? '#' + id, now]), state: c.state.map(([k, v]) => [k, v]), rng: c.rng, solids: c.solids } }
   T.fields = FIELDS
   T.status = () => { const n = g.net, s = n.session, l = [...(n.room?.lines.values() ?? [])]; return { status: n.status, why: n.why, code: n.code, host: n.host, step: s?.step ?? 0, last: s?.log.last ?? 0, scene: s?.scene?.at ?? 0, name: g.sceneName, delay: n.delay, ping: n.ping, dry: s?.pace.dry ?? 0, differ: s?.differ, checks: s?.prints?.size ?? 0, progress: n.progress, sent: l.reduce((k, x) => k + x.sent, 0), lines: l.length, players: g.players.map((p) => ({ name: p.name, bot: p.bot, local: p.local })), over: g.over, late: s ? [...s.guests.values()].reduce((k, x) => k + x.feed.late, 0) : 0, time: g.time } }
 })()

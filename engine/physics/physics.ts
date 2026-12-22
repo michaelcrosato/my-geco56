@@ -150,10 +150,10 @@ export class Physics {
 
   /**
    * @internal makes new and moved static shapes visible to queries before the next step. Never while drawing: frames come at
-   * other moments on every machine, and the simulation must not depend on them.
+   * other moments on every machine, and the simulation must not depend on them. Tools that run the steps themselves may.
    */
   flush() {
-    if (!this.dirty || !this.g._inTick) return
+    if (!this.dirty || !this.g._inTick && !this.g.tool.hold) return
     for (const b of this.fresh) b._flush()
     this.dirty = false
     const t = this.world.timestep; this.world.timestep = 0; this.world.step(this.events); this.world.timestep = t

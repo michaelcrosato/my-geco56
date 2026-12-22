@@ -1,7 +1,7 @@
 Several people looking through the eyes of their characters (split screen or online): everybody sees the others, and only their own hands.
 Without this, possess() hides the model of every player in first person, so opponents are invisible, and hands float about for people elsewhere.
 Needs the "view" hook of engine/game.ts and render/renderer.ts, which come with mod/net. Made on main 76358ee + mod/net:
-  git apply docs/dev/patches/first-person-for-several.patch && node --test tests/character.test.mjs && git rm -r docs/dev/patches
+  git apply docs/dev/patches/first-person-for-several.patch && node --test tests/character.test.mjs
 
 diff --git a/engine/char/character.ts b/engine/char/character.ts
 index 416d1cb..7866ec7 100644
