@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions } from '../core/entity'
-import { check, fail } from '../core/errors'
+import { check, fail, legless } from '../core/errors'
 import { partsOf, type Part, type Slot } from '../render/batch'
 import type { MaterialLike } from '../render/materials'
 import type { BodyOptions } from '../physics/physics'
@@ -137,7 +137,7 @@ export const propsPlugin: Plugin = {
     const finish = (opt: ShapeOptions, geo: BufferGeometry, key: string, mat: any, body: BodyOptions['shape'], half: number, where: string) => {
       const o = { ...opt }; if (Array.isArray(o.pos) && o.pos.length === 2) o.pos = [o.pos[0], g.groundAt(o.pos[0], o.pos[1]) + half, o.pos[1]]
       const mesh = () => { const m = new Mesh(geo, mat); m.castShadow = opt.shadow !== false && !mat.transparent; m.receiveShadow = true; const h = new Object3D(); h.add(m); return h }
-      if (opt.control !== undefined) return g._hero(opt, mesh, where)
+      if (opt.control !== undefined) return g._hero(opt, mesh, where); legless(opt, where)
       const e = new Prop(g, o, key, () => partsOf(mesh(), opt.shadow !== false), mesh)
       if (opt.body !== 'none') { const h = mesh(); g.physics.add(e, { shape: body, ...opt }, h) }
       void where; e._batch(); return e
@@ -155,7 +155,7 @@ export const propsPlugin: Plugin = {
       if (!opt.name) opt.name = name; delete opt.lit
       const mat = o.mat !== undefined ? g.materials.get(o.mat, `g.prop('${name}') mat`) : null
       const real = () => { const c = md.root.clone(true); for (const k of [...c.children]) if (/_lod\d$/.test(k.name)) c.remove(k); if (mat) c.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }); return c }
-      if (o.control !== undefined) return g._hero(opt, real, `g.prop('${name}')`)
+      if (o.control !== undefined) return g._hero(opt, real, `g.prop('${name}')`); legless(o, `g.prop('${name}')`)
       const e = new Prop(g, opt, `${name}|${mat?.uuid ?? ''}|${o.shadow !== false}`, () => { const p = partsOf(md.root, o.shadow !== false); if (mat) for (const x of p) x.material = mat; return p }, real)
       const col = md.meta.col ?? 'auto'
       if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (col === 'trunk' ? 'cylinder' : o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, col === 'trunk' && !o.shape ? trunkOf(md.meta.trunk) : real())

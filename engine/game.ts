@@ -1,7 +1,7 @@
 import { Object3D, Scene, Vector3 } from 'three'
 import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
 import { Entity, misheard, type EntityEvent, type EntityOptions } from './core/entity'
-import { check, fail, guard, report, reports, setReportClock, suggest, warn } from './core/errors'
+import { check, fail, guard, report, reports, setReportClock, suggest, warn, legless } from './core/errors'
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
@@ -143,7 +143,7 @@ export class Game {
   add(object: Object3D, o?: EntityOptions & BodyOptions): Entity
   add(object: Object3D, o: EntityOptions & BodyOptions = {}): Entity {
     if (!object?.isObject3D) fail('g.add() needs a three.js object.', 'Example: g.add(new THREE.Mesh(geometry, material), { pos: [0, 1, 0], body: "dynamic" }).')
-    check(o, 'PropOptions', 'g.add'); if ((o as PropOptions).control !== undefined) return this._hero(o, () => object, 'g.add')
+    check(o, 'PropOptions', 'g.add'); if ((o as PropOptions).control !== undefined) return this._hero(o, () => object, 'g.add'); legless(o, 'g.add')
     const e = new Entity(this, o, object)
     if (o.body && o.body !== 'none') this.physics.add(e, o)
     return e

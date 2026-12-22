@@ -111,7 +111,7 @@ export class Skills implements SkillsOptions {
     if (!e.grounded && (e.mover?.air ?? 0) > 0.05) return e.vel.y > 0.5 ? 'jump' : 'fall'
     const s = e.pacing; return e.crouching ? 'crouch' : s < 0.25 ? 'stand' : s > (e.walkSpeed + e.speed) / 2 ? 'run' : 'walk'
   }
-  private get floats() { const o = (this.e as any).walker?.o; return !!o && (o.ball || o.hover > 0) }
+  /** @internal Balls and those that hover have no use for walls and ledges. */ get floats() { const o = (this.e as any).walker?.o; return !!o && (o.ball || o.hover > 0) }
   /** Lets go of whatever it holds on to. */
   stop() { if (this.state) this.set('') }
   private set(s: Doing | '') {

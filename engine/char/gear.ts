@@ -55,7 +55,7 @@ export class Rope extends Entity {
   /** How far it leans to x and z, in radians, and how fast that changes. */ readonly swing = { x: 0, z: 0, vx: 0, vz: 0, rider: undefined as Entity | undefined, pushX: 0, pushZ: 0 }
   private geo = new BufferGeometry(); private drawn = [NaN, 0, 0, 0]
   constructor(g: Game, readonly o: RopeOptions, readonly h: number) {
-    const at = toVec(o.at, new Vector3(), undefined, 'g.rope at'); super(g, { pos: [at.x, at.y, at.z], tag: tags(o.tag, 'rope'), name: 'rope' }); const style = pickNamed({ rope: '#c9a06a', vine: '#5d9440', chain: '#8b96a3' } as Record<string, string>, o.style ?? 'rope', 'style', 'g.rope')
+    if (!(h > 0.5)) fail(`g.rope: h is ${h}.`, 'Give the metres it hangs down, at least 1.'); if (Array.isArray(o.at) && o.at.length === 2) fail('g.rope was not told how high it hangs.', 'Give at: [x, y, z], with y the height of its upper end: g.rope({ at: [5, 9, 0], h: 5 }).'); const at = toVec(o.at, new Vector3(), undefined, 'g.rope at'); super(g, { pos: [at.x, at.y, at.z], tag: tags(o.tag, 'rope'), name: 'rope' }); const style = pickNamed({ rope: '#c9a06a', vine: '#5d9440', chain: '#8b96a3' } as Record<string, string>, o.style ?? 'rope', 'style', 'g.rope')
     const n = 18, k = 7, idx: number[] = []; for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const a = i * k + j, b = i * k + (j + 1) % k; idx.push(a, b, a + k, b, b + k, a + k) } this.geo.setIndex(idx); this.geo.setAttribute('position', new Float32BufferAttribute(new Float32Array((n + 1) * k * 3), 3)); this.geo.setAttribute('normal', new Float32BufferAttribute(new Float32Array((n + 1) * k * 3), 3))
     const m = new Mesh(this.geo, g.mat({ color: style, rough: o.style === 'chain' ? 0.35 : 0.9, metal: o.style === 'chain' ? 0.8 : 0 })); m.castShadow = true; m.frustumCulled = false; this._ob.add(m); const knob = new Maker(1); knob.paint(style); knob.ball(0.13).at(0, 0, 0); const end = finishSculpt(knob, {}, 4); end.name = 'end'; this._ob.add(end)
   }
@@ -91,7 +91,7 @@ export interface RailOptions {
 }
 export function makeRail(g: Game, points: Place[], o: RailOptions): Entity {
   if (!Array.isArray(points) || points.length < 2) fail('g.rail needs at least two points.', 'Example: g.rail([[0, 3, 0], [8, 4, 0], [16, 2, 0]]).')
-  const pts = points.map((p) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z) + 0.8, 'g.rail')), curve = new CatmullRomCurve3(pts, !!o.closed, 'centripetal'), length = curve.getLength(), n = Math.max(4, Math.ceil(length / 0.3)); curve.arcLengthDivisions = n * 3; curve.updateArcLengths()
+  const pts = points.map((p) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z) + 0.8, 'g.rail')), curve = new CatmullRomCurve3(pts, !!o.closed, 'centripetal'), length = curve.getLength(); if (!(length > 0.5)) fail(`g.rail: its points lie within ${length.toFixed(2)} metres.`, 'Give points along the way: g.rail([[0, 3, 0], [8, 4, 0], [16, 2, 0]]).'); const n = Math.max(4, Math.ceil(length / 0.3)); curve.arcLengthDivisions = n * 3; curve.updateArcLengths()
   const list = Array.from({ length: n + 1 }, (_, i) => curve.getPointAt(i / n)), step = length / n, lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity); for (const p of list) { lo.min(p); hi.max(p) }
   const draw = () => {
     const m = new Maker(5), P = list.map((p) => [p.x - pts[0].x, p.y - pts[0].y, p.z - pts[0].z] as [number, number, number]), r = o.hang ? 0.03 : 0.075; m.paint(o.color ?? (o.hang ? '#5b636e' : '#ffc23d'), 'metal'); m.tube(P, r, 9); for (const e of o.closed ? [] : [P[0], P[n]]) m.ball(o.hang ? 0.1 : 0.13).at(...e)
@@ -120,7 +120,7 @@ export interface UpdraftOptions {
   tag?: string | string[]
 }
 export function makeUpdraft(g: Game, o: UpdraftOptions): Entity {
-  const h = o.h ?? 8, r = o.r ?? 1.6, power = o.power ?? 6, e = new Entity(g, { pos: o.at, tag: tags(o.tag, 'updraft'), name: 'updraft' }), count = 22, geo = new BufferGeometry(), pos = new Float32Array(count * 12), idx: number[] = [], rnd = Array.from({ length: count }, (_, i) => [i * 2.399, Math.sqrt((i + 0.5) / count), (i * 0.618) % 1, 0.8 + (i * 0.37) % 0.5]); for (let i = 0; i < count; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3)
+  const h = o.h ?? 8, r = o.r ?? 1.6, power = o.power ?? 6; if (!(h > 0) || !(r > 0)) fail(`g.updraft: h is ${h} and r is ${r}.`, 'Give the metres it rises and its radius: g.updraft({ at: [4, 0], h: 8, r: 1.6 }).'); const e = new Entity(g, { pos: o.at, tag: tags(o.tag, 'updraft'), name: 'updraft' }), count = 22, geo = new BufferGeometry(), pos = new Float32Array(count * 12), idx: number[] = [], rnd = Array.from({ length: count }, (_, i) => [i * 2.399, Math.sqrt((i + 0.5) / count), (i * 0.618) % 1, 0.8 + (i * 0.37) % 0.5]); for (let i = 0; i < count; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3)
   geo.setIndex(idx); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); const mat = g.mat({ color: o.color ?? '#ffffff', glow: o.color ?? '#e8f7ff', power: 0.8, opacity: 0.32 } as any).clone(); mat.side = 2; mat.depthWrite = false; const m = new Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; e._ob.add(m); let blow = 1, t = 0
   e.update = (dt) => {
     if (o.off) { const c = (o.on ?? 2) + o.off; blow = g.time % c < (o.on ?? 2) ? 1 : 0 } if (!blow) return

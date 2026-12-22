@@ -1,5 +1,5 @@
 # Heroes: your own model, platform moves, ladders, runs against the clock
-> Whatever has `control: true` is played with the game's controls and followed by the camera. `skills: true` gives it every move of a platform game.
+> Whatever has `control: true` is played with the game's controls and followed by the camera. `skills: true` gives it every move of a platformer.
 
 ```ts
 const hero = g.model((m) => {

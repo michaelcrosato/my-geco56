@@ -80,3 +80,17 @@ test('both courses of the example can be won', async () => {
     assert.ok(end.won, `level ${level}: ${JSON.stringify(end)}`); assert.deepEqual(await s.errors(), []); await s.close()
   }
 })
+test('creatures that hover or roll dash as well, and take a turning rate and a radius', async () => {
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [90, 1, 90] }); const st = g.state; st.bee = g.creature('bee', { control: true, camera: false }); st.ball = g.creature('panda', { pos: [9, 0], physics: 'ball' }); st.fat = g.creature('dog', { pos: [-9, 0], radius: 0.9, turn: 3 })`, { config: `controls: ['jump', 'dash']` })
+  const r = await s.eval(async (g) => {
+    const { bee, ball, fat } = g.state, T = (n) => window.__geco.tick(n), dash = async (e) => { e.possess(g.player, false); await T(60); const at = e.pos.clone(); g.player.input.set({ press: ['dash'] }); await T(24); e.player = undefined; return e.pos.distanceTo(at) }
+    return { bee: await dash(bee), ball: await dash(ball), radius: fat.radius, turn: fat.turnRate }
+  })
+  assert.ok(r.bee > 1, `the bee dashed ${r.bee} m`); assert.ok(r.ball > 1, `the ball dashed ${r.ball} m`); assert.equal(r.radius, 0.9); assert.equal(r.turn, 3); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('things without legs, ropes without a height and lines without a length are told off', async () => {
+  const s = await play(`const t = (f: any) => { try { f(); return '' } catch (e: any) { return e.message } }, h = g.box({ pos: [0, 0], size: 1, control: false })
+    g.state.r = [t(() => g.rope({ at: [5, 5] })), t(() => g.rope({ at: [5, 9, 0], h: -3 })), t(() => g.rail([[0, 0, 0], [0, 0, 0]])), t(() => g.updraft({ at: [0, 0], r: -1 })), t(() => g.camera.follow(h, { mode: 'rail', path: [[0, 0], [0, 0]] }))]; g.box({ pos: [0, 5], skills: true })`, cfg)
+  const r = await s.eval((g) => g.state.r); for (const [i, like] of [/how high/, /h is -3/, /0\.00 metres/, /r is -1/, /no length/].entries()) assert.match(r[i], like, `mistake ${i}: ${r[i]}`)
+  assert.match(JSON.stringify(await s.errors(true)), /has no legs[\s\S]*control: true/); await s.close()
+})

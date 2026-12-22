@@ -155,7 +155,7 @@ export class CameraRig {
   }
   private lay(path?: Place[]) {
     if (!Array.isArray(path) || path.length < 2) fail("g.camera.follow(): mode 'rail' needs a path of at least two places.", "Give the line the hero walks along: { mode: 'rail', path: [[0, 0], [0, 40], [30, 60]] }.")
-    const c = new CatmullRomCurve3(path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z), 'camera path')), false, 'centripetal'), length = c.getLength(), n = Math.max(2, Math.ceil(length / 0.5)); c.arcLengthDivisions = n * 2; c.updateArcLengths(); this.track = { points: Array.from({ length: n + 1 }, (_, i) => c.getPointAt(i / n)), step: length / n, length, s: -1 }
+    const c = new CatmullRomCurve3(path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z), 'camera path')), false, 'centripetal'), length = c.getLength(); if (!(length > 0.5)) fail("g.camera.follow(): the path of mode 'rail' has no length.", 'Give places that lie apart, along the way the hero walks.'); const n = Math.max(2, Math.ceil(length / 0.5)); c.arcLengthDivisions = n * 2; c.updateArcLengths(); this.track = { points: Array.from({ length: n + 1 }, (_, i) => c.getPointAt(i / n)), step: length / n, length, s: -1 }
   }
   /** A place on the path; beyond its ends it goes on straight. */
   private onPath(s: number, out: Vector3) { const { points: p, step } = this.track!, n = p.length - 1, u = s / step, i = clamp(Math.floor(u), 0, n - 1); return out.copy(p[i]).lerp(_g.copy(p[i + 1]), u - i) }

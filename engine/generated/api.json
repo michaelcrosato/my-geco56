@@ -11526,6 +11526,13 @@
   },
   {
    "on": "Creature",
+   "name": "turnRate",
+   "sig": "turnRate: number",
+   "doc": "How quickly it turns to the way it walks. Default by its build.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "walkSpeed",
    "sig": "walkSpeed: number",
    "doc": "Metres per second when it walks, and while the sprint action is held.",

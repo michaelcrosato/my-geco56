@@ -6,7 +6,7 @@ import type { Models } from './models'
 export function ridge(g: Game, m: Models) {
   const k = kit(g, m), X = -82 // the middle of the world is the middle of the course
   const R = (a: number, b: number, top: number, h: number) => k.rock(a + X, b + X, top, h), L = (...p: [number, number][]) => k.letters(...p.map(([x, y]) => [x + X, y, 0] as [number, number, number])), A = (a: [number, number], b: [number, number], up: number, n?: number) => k.arc([a[0] + X, a[1], 0], [b[0] + X, b[1], 0], up, n)
-  g.world({ biome: 'cherry', time: 'golden', size: 280, trees: 0.8, landmarks: ['torii', 'temple'], height: (_x, z, n) => n * 0.8 - 15 * Math.max(0, 1 - Math.abs(z) / 62) })
+  g.world({ biome: 'cherry', time: 'golden', size: 280, trees: 0.45, landmarks: ['torii'], height: (_x, z, n) => n * 0.8 - 15 * Math.max(0, 1 - Math.abs(z) / 62) })
   // The lake shore: run, jump, tread, slide.
   R(-9, 10, 3, 6); m.arrow.put({ pos: [4 + X, 3, -1.2], body: 'none' }); A([9.5, 3], [14, 4], 1.7); R(13.5, 20, 4, 7); k.foe('mushroom', [17.4 + X, 4, 0], [1.4, 0])
   A([19.5, 4], [23.5, 4], 1.8); R(23, 47, 4, 7); m.gate.put({ pos: [30 + X, 4, 0], body: 'none' }); g.box({ pos: [30 + X, 7.4, 0], size: [1.1, 5.1, 3], shadow: false }).visible = false; L([28.4, 4], [30, 3.75], [31.6, 4])

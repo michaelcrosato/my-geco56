@@ -1,7 +1,7 @@
 // Models made in code: bevelled, painted, softly shaded pieces joined into one mesh that is drawn as cheaply as a library model.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Euler, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
-import { check, fail, suggest } from '../core/errors'
+import { check, fail, suggest, legless } from '../core/errors'
 import { clamp, fbm, noise3, Rng, toColor, type Tint } from '../core/math'
 import { boxGeometry, Prop, type PropOptions, type Steered } from '../world/props'
 import type { Hero } from '../char/hero'
@@ -261,7 +261,7 @@ export class Sculpture {
   put(o: PropOptions & Steered): Hero
   put(o?: PropOptions): Prop
   put(o: PropOptions = {}): Prop {
-    check(o, 'PropOptions', 'model.put'); const real = () => this.root.clone(true); const mind = (o as any).brain; if (mind) { o = { ...o }; delete (o as any).brain; const x = this.put(o); (this.g as any).brain(x, mind); return x } if (o.control !== undefined) return this.g._hero(o, real, 'model.put'); const e = new Prop(this.g, o, this.id + (o.shadow === false ? 'n' : ''), () => partsOf(this.root, o.shadow !== false), real), sh = this.o.shape ?? 'hull'
+    check(o, 'PropOptions', 'model.put'); const real = () => this.root.clone(true); const mind = (o as any).brain; if (mind) { o = { ...o }; delete (o as any).brain; const x = this.put(o); (this.g as any).brain(x, mind); return x } if (o.control !== undefined) return this.g._hero(o, real, 'model.put'); legless(o, 'model.put'); const e = new Prop(this.g, o, this.id + (o.shadow === false ? 'n' : ''), () => partsOf(this.root, o.shadow !== false), real), sh = this.o.shape ?? 'hull'
     if (o.body !== 'none' && !(o.body === undefined && sh === 'none')) this.g.physics.add(e, { shape: (sh === 'none' ? 'box' : sh) as any, ...o }, real()); e._batch(); return e
   }
   /** A plain three.js copy, to attach to something or use as a pickup. */
