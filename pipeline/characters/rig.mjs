@@ -157,30 +157,31 @@ function thin(n, bad) {
 export function thinRot(d, n, tol) { const q = new Quaternion(), r = new Quaternion(), s = new Quaternion(); return thin(n, (a, b) => { q.fromArray(d, a * 4); r.fromArray(d, b * 4); for (let i = a + 1; i < b; i++) { s.copy(q).slerp(r, (i - a) / (b - a)); if (angle(d, i * 4, s) > tol) return true } return false }) }
 export function thinPos(d, n, tol) { return thin(n, (a, b) => { for (let i = a + 1; i < b; i++) { const k = (i - a) / (b - a); let e = 0; for (let c = 0; c < 3; c++) e += (d[a * 3 + c] * (1 - k) + d[b * 3 + c] * k - d[i * 3 + c]) ** 2; if (e > tol * tol) return true } return false }) }
 
-/** A small GLB with nothing but bone names and one animation. Bones that hold still at the rest pose of the rig are left out only when skipRest says so. */
-export async function writeTake(take, rig, file, { rotTol = 0.0035, posTol = 0.0015, fine = {}, only } = {}) {
-  const doc = new Document(); doc.createBuffer(); const an = doc.createAnimation(take.name), scene = doc.createScene(), times = new Map(), buffer = doc.getRoot().listBuffers()[0]
+/** Adds a take to a document as an animation, with only the keys that matter. nodes: bone name → node. scale divides travel (the root bone multiplies it again). */
+export function addClip(doc, buffer, take, nodes, { rotTol = 0.0035, posTol = 0.0015, fine = {} } = {}) {
+  const an = doc.createAnimation(take.name), times = new Map(); let keys = 0
   const input = (keep) => { const key = keep.join(','); let a = times.get(key); if (!a) times.set(key, a = doc.createAccessor().setType('SCALAR').setArray(Float32Array.from(keep, (f) => f / take.fps)).setBuffer(buffer)); return a }
-  let keys = 0
-  for (const b of rig.bones) {
-    const ri = take.col.get(b.name), pi = take.tcol.get(b.name); if (ri === undefined && pi === undefined) continue
-    if (only && !only(b.name)) continue
-    const node = doc.createNode(b.name); scene.addChild(node)
+  const put = (node, path, keep, type, arr, norm) => { keys += keep.length; const s = doc.createAnimationSampler().setInput(input(keep)).setOutput(doc.createAccessor().setType(type).setNormalized(norm).setArray(arr).setBuffer(buffer)).setInterpolation('LINEAR'); an.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath(path).setSampler(s)) }
+  const names = new Set([...take.col.keys(), ...take.tcol.keys()])
+  for (const [name, node] of nodes) {
+    if (!names.has(name)) continue
+    const ri = take.col.get(name), pi = take.tcol.get(name), last = take.n - 1
     if (ri !== undefined) {
-      const d = take.rot[ri], tol = fine[b.name] ?? rotTol; let keep = thinRot(d, take.n, tol)
-      const first = new Quaternion().fromArray(d); if (keep.length === 2 && angle(d, (take.n - 1) * 4, first) < tol) keep = [0]
-      const arr = new Int16Array(keep.length * 4); keep.forEach((f, i) => { for (let c = 0; c < 4; c++) arr[i * 4 + c] = Math.round(Math.max(-1, Math.min(1, d[f * 4 + c])) * 32767) }); keys += keep.length
-      const s = doc.createAnimationSampler().setInput(input(keep)).setOutput(doc.createAccessor().setType('VEC4').setNormalized(true).setArray(arr).setBuffer(buffer)).setInterpolation('LINEAR')
-      an.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath('rotation').setSampler(s))
+      const d = take.rot[ri], tol = fine[name] ?? rotTol; let keep = thinRot(d, take.n, tol); if (keep.length === 2 && angle(d, last * 4, new Quaternion().fromArray(d)) < tol) keep = [0]
+      const arr = new Int16Array(keep.length * 4); keep.forEach((f, i) => { for (let c = 0; c < 4; c++) arr[i * 4 + c] = Math.round(Math.max(-1, Math.min(1, d[f * 4 + c])) * 32767) }); put(node, 'rotation', keep, 'VEC4', arr, true)
     }
     if (pi !== undefined) {
-      const d = take.pos[pi]; let keep = thinPos(d, take.n, posTol); if (keep.length === 2 && Math.hypot(d[0] - d[(take.n - 1) * 3], d[1] - d[(take.n - 1) * 3 + 1], d[2] - d[(take.n - 1) * 3 + 2]) < posTol) keep = [0]
-      const arr = new Float32Array(keep.length * 3); keep.forEach((f, i) => { for (let c = 0; c < 3; c++) arr[i * 3 + c] = Math.fround(Math.round(d[f * 3 + c] * 1e4) / 1e4) }); keys += keep.length
-      const s = doc.createAnimationSampler().setInput(input(keep)).setOutput(doc.createAccessor().setType('VEC3').setArray(arr).setBuffer(buffer)).setInterpolation('LINEAR')
-      an.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath('translation').setSampler(s))
+      const d = take.pos[pi]; let keep = thinPos(d, take.n, posTol); if (keep.length === 2 && Math.hypot(d[0] - d[last * 3], d[1] - d[last * 3 + 1], d[2] - d[last * 3 + 2]) < posTol) keep = [0]
+      put(node, 'translation', keep, 'VEC3', Float32Array.from({ length: keep.length * 3 }, (_, i) => Math.round(d[keep[(i / 3) | 0] * 3 + i % 3] * 1e4) / 1e4), false)
     }
   }
-  doc.getRoot().setDefaultScene(scene); doc.getRoot().getAsset().generator = 'geco'
+  return keys
+}
+/** A small GLB with nothing but bone names and one move. */
+export async function writeTake(take, rig, file, o = {}) {
+  const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene(), nodes = new Map()
+  for (const b of rig.bones) if ((take.col.has(b.name) || take.tcol.has(b.name)) && !(o.only && !o.only(b.name))) { const n = doc.createNode(b.name); scene.addChild(n); nodes.set(b.name, n) }
+  const keys = addClip(doc, buffer, take, nodes, o); doc.getRoot().setDefaultScene(scene); doc.getRoot().getAsset().generator = 'geco'
   fs.mkdirSync(path.dirname(file), { recursive: true }); await io.write(file, doc); return { keys, bytes: fs.statSync(file).size }
 }
 export { EXTMeshoptCompression, Matrix4, Quaternion, Vector3 }

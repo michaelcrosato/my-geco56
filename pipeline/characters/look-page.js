@@ -12,7 +12,7 @@ const pm = new THREE.PMREMGenerator(gl), env = pm.fromScene(new RoomEnvironment(
 const files = new Map(), textures = new Map()
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder)
 const url = (p) => 'http://look.local/file' + p.split('/').map(encodeURIComponent).join('/')
-const load = (p) => { let f = files.get(p); if (!f) files.set(p, f = loader.loadAsync(url(p)).then((g) => { g.scene.traverse((o) => { if (o.name === 'Head' && o.isBone) o.name = 'head' }); return g })); return f }
+const load = (p) => { let f = files.get(p); if (!f) files.set(p, f = loader.loadAsync(url(p)).then((g) => { if (g.scene.getObjectByName('neck_01')) { g.scene.traverse((o) => { if (o.name === 'Head') o.name = 'head' }); for (const a of g.animations) for (const t of a.tracks) t.name = t.name.replace(/^Head\./, 'head.') } return g })); return f }
 async function texture(name, meta) {
   const key = name; if (textures.has(key)) return textures.get(key)
   const t = await new THREE.TextureLoader().loadAsync(url(meta.path)); t.flipY = false; t.colorSpace = meta.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; textures.set(key, t); return t
@@ -43,7 +43,9 @@ window.sheet = async (job) => {
     if (c.only) { const re = new RegExp(c.only); holder.traverse((o) => { if (o.isMesh) o.visible = re.test(o.name) }) }
     if (c.scale) holder.scale.setScalar(c.scale)
     if (c.colors) { holder.traverse((o) => { if (!o.isMesh) return; o.material = [o.material].flat().map((m) => { const k = c.colors[m.name] ?? c.colors['*']; if (!k) return m; const n = m.clone(); n.color.set(k); return n }); if (o.material.length === 1) o.material = o.material[0] }) }
+    if (c.off) holder.traverse((o) => { if (o.isMesh) { o.material = [o.material].flat().map((m) => { const n = m.clone(); for (const k of c.off) n[k] = null; return n }); if (o.material.length === 1) o.material = o.material[0] } })
     if (c.clay) holder.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ color: '#bdb6ad', roughness: 0.8, side: THREE.DoubleSide }) })
+    if (c.wire) holder.traverse((o) => { if (o.isMesh) { const k = o.clone(); k.material = new THREE.MeshBasicMaterial({ color: '#103050', wireframe: true, transparent: true, opacity: 0.6 }); k.name = 'wire'; if (o.isSkinnedMesh) k.bind(o.skeleton, o.bindMatrix); (o.parent.__w ??= []).push(k) } }), holder.traverse((o) => { for (const k of o.__w?.splice(0) ?? []) o.add(k) })
     if (c.normals) holder.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }) })
     scene.add(holder)
     let mixer, clip
@@ -54,6 +56,8 @@ window.sheet = async (job) => {
     if (c.bones) scene.add(new THREE.SkeletonHelper(holder))
     if (c.ground !== false) { const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: job.floor ?? '#7e838a', roughness: 1 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g); const grid = new THREE.GridHelper(20, 20, '#5b6068', '#6d727a'); grid.position.y = 0.002; scene.add(grid) }
     // frame it
+    const boxOf = () => { const box = new THREE.Box3(); holder.traverse((o) => { let v = o; for (; v; v = v.parent) if (!v.visible) return; if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)) } else if (o.isMesh) box.expandByObject(o) }); return box }
+    if (c.fit) { const b = boxOf(), s = b.getSize(new THREE.Vector3()); c.h = Math.max(s.y, Math.hypot(s.x, s.z) * ch / cw * 0.85) * (c.fit === true ? 1.12 : c.fit); c.at = b.getCenter(new THREE.Vector3()).toArray() }
     const h = c.h ?? 2.2, look = new THREE.Vector3().fromArray(c.at ?? [0, h * 0.45, 0]), yaw = typeof c.view === 'number' ? c.view : VIEWS[c.view ?? 'q'] ?? 0.6, pitch = c.pitch ?? 0.12
     if (c.follow) { const b = holder.getObjectByName(c.follow); if (b) { const p = b.getWorldPosition(new THREE.Vector3()); look.x = p.x; look.z = p.z; if (c.followY) look.y = p.y + (c.offY ?? 0) } }
     const cam = new THREE.PerspectiveCamera(24, cw / ch, 0.05, 400), d = h / 2 / Math.tan(cam.fov / 2 * Math.PI / 180)
@@ -63,7 +67,7 @@ window.sheet = async (job) => {
     const x = (i % cols) * cw, y = (rows - 1 - Math.floor(i / cols)) * ch
     gl.setViewport(x, y, cw, ch); gl.setScissor(x, y, cw, ch); gl.setScissorTest(true); gl.setClearColor(new THREE.Color(c.bg ?? job.bg ?? '#8f949c'), 1); gl.clear(); gl.render(scene, cam)
     sun.shadow.map?.dispose()
-    if (c.report) { const box = new THREE.Box3(); holder.traverse((o) => { if (o.isSkinnedMesh && o.visible) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)) } else if (o.isMesh && o.visible) box.expandByObject(o) }); info.push({ label: c.label, min: box.min.toArray().map((v) => +v.toFixed(3)), max: box.max.toArray().map((v) => +v.toFixed(3)), dur: clip?.duration }) }
+    if (c.report) { const box = boxOf(); info.push({ label: c.label, min: box.min.toArray().map((v) => +v.toFixed(3)), max: box.max.toArray().map((v) => +v.toFixed(3)), dur: clip?.duration }) }
   }
   gl.setScissorTest(false)
   // labels

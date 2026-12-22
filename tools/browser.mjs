@@ -28,10 +28,10 @@ const GPU = process.platform === 'linux' ? [['--use-angle=gl-egl', '--ignore-gpu
 
 let shared
 /** Starts (once) the best browser on this machine. */
-export async function browser() {
-  if (shared) return shared
+export const browser = () => shared ??= launch()
+async function launch() {
   let saved; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
-  if (saved && fs.existsSync(saved.exe) && !process.env.GECO_BROWSER) try { shared = await chromium.launch({ executablePath: saved.exe, args: [...BASE, ...saved.args], headless: true }); shared.gpu = saved.gpu; return shared } catch { /* look again */ }
+  if (saved && fs.existsSync(saved.exe) && !process.env.GECO_BROWSER) try { const b = await chromium.launch({ executablePath: saved.exe, args: [...BASE, ...saved.args], headless: true }); b.gpu = saved.gpu; return b } catch { /* look again */ }
   let last = '', software
   const exes = candidates()
   for (const exe of exes) for (const args of GPU) {
@@ -42,14 +42,14 @@ export async function browser() {
       await p.close(); await b.close()
       if (!name) continue
       const soft = /swiftshader|llvmpipe|software/i.test(name), found = { exe, args, gpu: soft ? 'software' : name.replace(/^ANGLE \(|\)$/g, '') }
-      if (!soft) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(found)); return browser() }
+      if (!soft) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(found)); return launch() }
       software ??= found
     } catch (e) { last = String(e).split('\n')[0] }
   }
-  if (software) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(software)); return browser() }
+  if (software) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(software)); return launch() }
   throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')
 }
-export async function closeBrowser() { await shared?.close(); shared = undefined }
+export async function closeBrowser() { const b = shared; shared = undefined; await (await b?.catch(() => null))?.close() }
 
 /** Opens a built game, held still so the tools decide when time passes. */
 export async function openGame(built, { device = 'desktop', tool = {}, page: size, query = '', live = false } = {}) {

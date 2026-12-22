@@ -1,12 +1,10 @@
 import { openLook } from './look.mjs'
-import { strips } from './strips.mjs'
-import fs from 'node:fs'
-const Q='/home/micha/dev/my-geco56/.cache/src/quaternius/', S='/tmp/claude-1000/s/794481970017/scratchpad/look/', C='/tmp/claude-1000/s/794481970017/scratchpad/m2m/'
-const U1=Q+'universal-animation-library/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb'
-const rigs=JSON.parse(fs.readFileSync('/home/micha/dev/my-geco56/.cache/src/misc/_meta/mesh2motion-rigs.json')).human.clips.filter(c=>!c.tags.includes('quaternius')&&!c.rootMotion)
-console.log(rigs.length)
+const Q='/home/micha/dev/my-geco56/.cache/src/quaternius/', S='/tmp/claude-1000/s/794481970017/scratchpad/look/'
+const B=Q+'universal-base-characters/Universal Base Characters[Standard]/Base Characters/Godot - UE/', H=Q+'universal-base-characters/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/', P=Q+'modular-character-outfits-fantasy/Modular Character Outfits - Fantasy[Standard]/Legacy/Exports/glTF (Godot-Unreal)/'
 const l = await openLook()
 try {
-  const per=45
-  for (let i=0;i*per<rigs.length;i++) await l.sheet(strips(rigs.slice(i*per,i*per+per).map(c=>({ model:U1, clip:0, clipFile:C+c.file.split('/').pop(), label:c.name+' '+c.dur.toFixed(2) })), { view: 0.9, h: 2.3 }), S+'m2m'+i+'.jpg')
+  const col={MI_Hair_1:'#5a3418', MI_Hair_2:'#8a4a1c'}, off=['normalMap'], off2=['normalMap','roughnessMap','metalnessMap','aoMap']
+  const c=[]
+  for (const o of [undefined,off,off2]) c.push({ model:[B+'Superhero_Male_FullBody.gltf',H+'Hair_SimpleParted.gltf'], at:[0,1.68,0.05], h:0.34, view:0.5, colors:col, off:o, label:'male '+(o??'all') }, { model:[B+'Superhero_Female_FullBody.gltf',H+'Hair_Buns.gltf'], at:[0,1.64,0.05], h:0.34, view:0.5, colors:col, off:o, label:'female '+(o??'all') }, {model:P+'Outfits/Male_Ranger.gltf', at:[0,1.25,0], h:0.8, view:0.5, off:o, label:'ranger '+(o??'all')}, {model:P+'Outfits/Male_Peasant.gltf', at:[0,1.15,0], h:0.8, view:0.5, off:o, label:'peasant '+(o??'all')})
+  await l.sheet({ cols: 4, cell: [500, 480], cells: c }, S+'maps.jpg')
 } finally { await l.close() }

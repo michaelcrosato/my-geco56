@@ -173,6 +173,8 @@ export class CameraRig {
       this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly
     }
     cam.position.copy(this.seat).addScaledVector(dir, dist)
+    // Too close to a wall behind it: look past the character instead of into its head.
+    const body = (T as any)?.model; if (body && this.mode !== 'group') body.visible = dist > ((T as any).radius ?? 0.4) + 0.45
     const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
     cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.fresh = false; this.finish(dt, fov)

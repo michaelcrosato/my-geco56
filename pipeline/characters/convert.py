@@ -1,6 +1,7 @@
 # Turns old FBX and .blend files into plain GLB files with every move as its own clip.
 # blender -b --factory-startup -Y -P convert.py -- jobs.json      jobs: [{ "in": path, "out": path }]
 import bpy, json, sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.cache', 'pylib'))  # numpy: uv pip install --target .cache/pylib numpy scipy pillow
 jobs = json.load(open(sys.argv[sys.argv.index('--') + 1]))
 for j in jobs:
     try:
@@ -8,7 +9,7 @@ for j in jobs:
         if j['in'].endswith('.blend'):
             bpy.ops.wm.open_mainfile(filepath=j['in'], load_ui=False, use_scripts=False)
         else:
-            bpy.ops.import_scene.fbx(filepath=j['in'], ignore_leaf_bones=True)
+            bpy.ops.wm.fbx_import(filepath=j['in'])
         if bpy.context.object and bpy.context.object.mode != 'OBJECT': bpy.ops.object.mode_set(mode='OBJECT')
         for o in list(bpy.data.objects):
             if o.type in ('CAMERA', 'LIGHT', 'EMPTY') and not o.children: bpy.data.objects.remove(o)

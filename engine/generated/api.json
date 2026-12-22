@@ -180,6 +180,176 @@
     }
    }
   },
+  "CharacterOptions": {
+   "doc": "",
+   "props": {
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "true: the player at this device steers it. Or pass one of g.players."
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed in metres per second. Default 5.5."
+    },
+    "walk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Walking speed, used for a half-pushed stick. Default 2."
+    },
+    "sprint": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed while the sprint action is held. Default 1.5 times speed."
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jump height in metres. Default 1.5. 0 for no jumping."
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jumps before it must land again. 2 is a double jump."
+    },
+    "air": {
+     "type": "number",
+     "optional": true,
+     "doc": "Control in the air, 0..1. Default 0.55."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How quickly it turns to the way it walks. Default 14."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres tall. Default is the model's own height."
+    },
+    "hold": {
+     "type": "string | HoldOptions",
+     "optional": true,
+     "doc": "Library models to carry: a name for the right hand, or { right, left, back, head }."
+    },
+    "strafe": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Always faces where the camera looks and steps sideways, as in shooters."
+    },
+    "mat": {
+     "type": "MaterialLike",
+     "optional": true,
+     "doc": "Recolours the whole body: a colour, a material name or options."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Tints clothes and skin towards a colour, keeping the texture."
+    },
+    "moves": {
+     "type": "Record<string, string>",
+     "optional": true,
+     "doc": "Other moves in place of the usual ones: { idle: 'guard', run: 'sprint' }."
+    },
+    "radius": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its width for collisions, in metres."
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest step it walks up. Default 0.4."
+    },
+    "corpse": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the body stays after death. Default 4."
+    },
+    "fallSafe": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second a fall may reach without harm; faster falls hurt. Default never."
+    },
+    "fight": {
+     "type": "boolean | FightOptions",
+     "optional": true,
+     "doc": "How it fights when a player presses attack, heavy, block or lock. true uses good defaults."
+    },
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it."
+    },
+    "rot": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "Turn around the up axis in radians, or [x, y, z] in radians. Use deg(90) for degrees."
+    },
+    "scale": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "One number, or [x, y, z]."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Names to find it by: g.all('enemy'). One name or a list."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown to players, in prompts and boss bars."
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health. Things with health can be hurt and die."
+    },
+    "team": {
+     "type": "string",
+     "optional": true,
+     "doc": "Things on the same team do not hurt each other."
+    },
+    "data": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own values, reachable as entity.data."
+    },
+    "update": {
+     "type": "((dt: number, self: any) => void)",
+     "optional": true,
+     "doc": "Runs on every step (60 per second) while it is alive."
+    },
+    "touch": {
+     "type": "((other: any, self: any) => void)",
+     "optional": true,
+     "doc": "Another entity began touching this one."
+    },
+    "hurt": {
+     "type": "((info: Hurt, self: any) => void)",
+     "optional": true,
+     "doc": "It lost health."
+    },
+    "death": {
+     "type": "((info: Hurt, self: any) => void)",
+     "optional": true,
+     "doc": "Its health ran out. Runs once, just before it is removed or falls."
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it removes itself."
+    }
+   }
+  },
   "ControlsOptions": {
    "doc": "",
    "props": {
@@ -270,6 +440,51 @@
     }
    }
   },
+  "FightOptions": {
+   "doc": "",
+   "props": {
+    "combo": {
+     "type": "StrikeOptions[]",
+     "optional": true,
+     "doc": "What pressing attack again and again does, one strike after another."
+    },
+    "heavy": {
+     "type": "StrikeOptions",
+     "optional": true,
+     "doc": "What the heavy action does."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Multiplies all damage."
+    },
+    "stamina": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most stamina. Leave out for none. Attacks, rolls and blocking use it."
+    },
+    "regain": {
+     "type": "number",
+     "optional": true,
+     "doc": "Stamina regained per second. Default 28."
+    },
+    "block": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of damage stopped while blocking. Default 0.9."
+    },
+    "parry": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds after raising the shield in which a hit is parried: no damage, and the attacker is stunned. Default 0.18."
+    },
+    "assist": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns to the nearest enemy when attacking, within this many metres. Default 4."
+    }
+   }
+  },
   "GameConfig": {
    "doc": "The game's description. Modules add their own options to it (see docs: game).",
    "props": {
@@ -318,16 +533,6 @@
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
     },
-    "look": {
-     "type": "LookName",
-     "optional": true,
-     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
-    },
-    "post": {
-     "type": "Partial<PostSettings>",
-     "optional": true,
-     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
-    },
     "controls": {
      "type": "string[] | ControlsOptions",
      "optional": true,
@@ -337,6 +542,41 @@
      "type": "number | PlayersOptions",
      "optional": true,
      "doc": "One player if left out."
+    },
+    "look": {
+     "type": "LookName",
+     "optional": true,
+     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
+    },
+    "post": {
+     "type": "Partial<PostSettings>",
+     "optional": true,
+     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
+    }
+   }
+  },
+  "HoldOptions": {
+   "doc": "",
+   "props": {
+    "right": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "left": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "back": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "head": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -507,6 +747,126 @@
      "type": "boolean",
      "optional": true,
      "doc": "Draw both sides."
+    }
+   }
+  },
+  "PickupOptions": {
+   "doc": "",
+   "props": {
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "string | Object3D<Object3DEventMap>",
+     "optional": true,
+     "doc": "Library model, or your own three.js object."
+    },
+    "shape": {
+     "type": "PickupShape",
+     "optional": true,
+     "doc": "A shape instead of a model: 'coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who may take it: a tag. Default 'player'."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "How close they must come, in metres. Default 1."
+    },
+    "magnet": {
+     "type": "number",
+     "optional": true,
+     "doc": "Flies to them from this distance."
+    },
+    "get": {
+     "type": "((who: any, self: any) => void)",
+     "optional": true,
+     "doc": "Runs when it is taken."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    },
+    "respawn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Comes back after this many seconds."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": ""
+    },
+    "fx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": ""
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds before it vanishes on its own."
+    },
+    "float": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Floats and turns. Default true."
+    }
+   }
+  },
+  "PlayOptions": {
+   "doc": "",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is as recorded."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Repeat until stop() or another move."
+    },
+    "upper": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Only the upper body, so it can keep walking. true, or 0..1."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to blend in and out."
+    },
+    "hold": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stay in the last pose."
+    },
+    "at": {
+     "type": "[number, () => void][]",
+     "optional": true,
+     "doc": "Things to do at moments of the move, in seconds: [[0.3, () => hit()]]."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Make the move last this many seconds."
     }
    }
   },
@@ -860,6 +1220,131 @@
     }
    }
   },
+  "ShootOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "any",
+     "optional": true,
+     "doc": "Who fires it. Its aim is used if you give no direction, and it cannot be hit by it."
+    },
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where it starts. Default: the shooter's hand or chest."
+    },
+    "dir": {
+     "type": "{ x: number; y: number; z: number; }",
+     "optional": true,
+     "doc": "Which way it flies."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Fly towards this place or entity instead of dir. Leads moving targets when lead is set."
+    },
+    "lead": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Aim ahead of a moving target."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default 28. 0 or Infinity hits at once, like a bullet."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 10."
+    },
+    "gravity": {
+     "type": "number",
+     "optional": true,
+     "doc": "Pull of gravity: 0 flies straight, 1 falls like a stone."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half its thickness in metres. Default 0.12."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Knock-back, in metres per second. Default 3."
+    },
+    "model": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library model that flies. Leave out for a glowing bolt."
+    },
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the bolt and its trail."
+    },
+    "homing": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns towards its target by this many radians per second."
+    },
+    "pierce": {
+     "type": "number",
+     "optional": true,
+     "doc": "Goes through this many targets."
+    },
+    "bounces": {
+     "type": "number",
+     "optional": true,
+     "doc": "Bounces off walls this many times."
+    },
+    "spread": {
+     "type": "number",
+     "optional": true,
+     "doc": "Random spread in radians."
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds before it vanishes. Default 3."
+    },
+    "blast": {
+     "type": "number",
+     "optional": true,
+     "doc": "Explodes with this radius when it lands."
+    },
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Only hurts things with this tag."
+    },
+    "fx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Effect where it lands (docs: fx)."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Sound when fired."
+    },
+    "hit": {
+     "type": "((target: any, point: Vector3, shot: any) => void)",
+     "optional": true,
+     "doc": "Runs when it hits something. target is undefined for the ground and walls."
+    },
+    "trail": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Trail behind it. Default true."
+    }
+   }
+  },
   "SkyOptions": {
    "doc": "",
    "props": {
@@ -867,6 +1352,91 @@
      "type": "number",
      "optional": true,
      "doc": "Hour of the day, 0 to 24. Default 14."
+    }
+   }
+  },
+  "StrikeOptions": {
+   "doc": "",
+   "props": {
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "The move to play: 'attack', 'heavy', 'kick', 'punch' …."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 10."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it reaches from the body's middle, in metres. Default 2.1."
+    },
+    "arc": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it sweeps, in radians. Default 2. Use TAU for a spin."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it knocks back, in metres per second. Default 5."
+    },
+    "lift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lifts what it hits."
+    },
+    "at": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it lands. Default comes from the move."
+    },
+    "recover": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds before the next strike may begin. Default shortly after it lands."
+    },
+    "lunge": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it steps forward. Default 0.8."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Playing speed of the move. Default 1.25."
+    },
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Only things with this tag. Default: everything with health that is not on the same team."
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Stamina it costs."
+    },
+    "trail": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of the swing's trail, or false for none."
+    },
+    "kind": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name for your own rules, passed on to hurt handlers."
+    },
+    "sfx": {
+     "type": "string",
+     "optional": true,
+     "doc": "Sound of the swing."
+    },
+    "hit": {
+     "type": "((target: any, damage: number) => void)",
+     "optional": true,
+     "doc": "Runs for each thing it hits."
     }
    }
   },
@@ -942,6 +1512,96 @@
      "type": "(() => void)",
      "optional": true,
      "doc": "Called once at the end."
+    }
+   }
+  },
+  "UseOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Said on the prompt: 'Open', 'Talk', 'Pull the lever'."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 2.2."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "Which action uses it. Default 'interact'."
+    },
+    "hold": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hold it down for this many seconds."
+    },
+    "once": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Works once only."
+    },
+    "when": {
+     "type": "((who: any) => boolean)",
+     "optional": true,
+     "doc": "Return false to say it cannot be used now."
+    },
+    "run": {
+     "type": "(who: any, self: any) => void",
+     "optional": false,
+     "doc": "What happens."
+    }
+   }
+  },
+  "ZoneOptions": {
+   "doc": "",
+   "props": {
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": ""
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius, for a round zone."
+    },
+    "size": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "[width, height, depth], for a box."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who sets it off. Default 'player'."
+    },
+    "enter": {
+     "type": "((who: any, self: any) => void)",
+     "optional": true,
+     "doc": ""
+    },
+    "leave": {
+     "type": "((who: any, self: any) => void)",
+     "optional": true,
+     "doc": ""
+    },
+    "stay": {
+     "type": "((who: any, dt: number) => void)",
+     "optional": true,
+     "doc": "Runs on every step while they are inside."
+    },
+    "once": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Works once only."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
     }
    }
   }
@@ -1058,6 +1718,230 @@
    "sig": "zoom(by: number)",
    "doc": "Zooms by a factor, within the zoom limits.",
    "file": "engine/render/camera.ts"
+  },
+  {
+   "on": "Character",
+   "name": "aim",
+   "sig": "aim",
+   "doc": "The way it aims: along the camera for a player, ahead for others.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "busy",
+   "sig": "busy",
+   "doc": "Is a whole-body move playing?",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "can",
+   "sig": "can(move: string)",
+   "doc": "Can it do this move?",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "center",
+   "sig": "center",
+   "doc": "Middle of the body, for aiming and effects.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "dash",
+   "sig": "dash(o?: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number })",
+   "doc": "A quick burst of speed: a dash, or a roll that cannot be hurt.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "eyes",
+   "sig": "eyes",
+   "doc": "Where the eyes are.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "height",
+   "sig": "height: number",
+   "doc": "Metres tall, and the height of the eyes.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "hold",
+   "sig": "hold(slot: 'right' | 'left' | 'back' | 'head', name?: string): Object3D | undefined",
+   "doc": "Puts a library model in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Pass nothing to empty it.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "holding",
+   "sig": "holding(slot: 'right' | 'left' | 'back' | 'head')",
+   "doc": "What it holds in a place, as a three.js object.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "jumpUp",
+   "sig": "jumpUp(height?, sound?)",
+   "doc": "Jumps, if it can. height in metres.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "look",
+   "sig": "look(at?: Place)",
+   "doc": "Turns its head to a place or an entity. Pass nothing to look ahead again.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "move",
+   "sig": "move(dir: { x: number; z: number }, run?)",
+   "doc": "Walks or runs in a direction for this step. Call it on every step; length 0..1 sets how fast.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "pace",
+   "sig": "pace",
+   "doc": "Multiplies its speed, for mud, haste or heavy loads.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "pacing",
+   "sig": "pacing",
+   "doc": "Flat speed in metres per second.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "part",
+   "sig": "part(name: string, out?)",
+   "doc": "World position of a hand, the head, or a bone by name.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "play",
+   "sig": "play(move: string, o?: PlayOptions): Promise<void> & { action: Action }",
+   "doc": "Plays a move once (or in a loop). Await it to do something after: await hero.play('wave').",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "player",
+   "sig": "player: Player",
+   "doc": "Who steers it.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "possess",
+   "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false)",
+   "doc": "Lets a player steer it, and points their camera at it.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "push",
+   "sig": "push(v: Vector3)",
+   "doc": "Adds speed, whatever moves it.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "rest",
+   "sig": "rest",
+   "doc": "Move used when standing still, such as 'guard' or 'sit_idle'.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "revive",
+   "sig": "revive(hp?)",
+   "doc": "Brings it back to life.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "rooted",
+   "sig": "rooted",
+   "doc": "Seconds it cannot walk, during attacks and rolls.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "stamina",
+   "sig": "stamina: number",
+   "doc": "Left to spend on attacks and rolls.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Character",
+   "name": "steers",
+   "sig": "steers",
+   "doc": "Set false to stop the engine from steering it by the player's sticks.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "stop",
+   "sig": "stop(fade?)",
+   "doc": "Ends the move being played.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "strike",
+   "sig": "strike(o?: StrikeOptions): boolean",
+   "doc": "Swings a weapon or a fist. Returns false if it is not ready.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Character",
+   "name": "stun",
+   "sig": "stun(seconds?: number): void",
+   "doc": "Cannot act for some seconds, seeing stars.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Character",
+   "name": "target",
+   "sig": "target: Entity",
+   "doc": "The enemy it is locked on to.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Character",
+   "name": "timing",
+   "sig": "timing(move: string)",
+   "doc": "Seconds a move takes, and the moment it strikes.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "watching",
+   "sig": "watching: Place",
+   "doc": "Entity or place its head turns to.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "wear",
+   "sig": "wear(part: string, on?)",
+   "doc": "Shows or hides a named part of the model, such as a cape or helmet.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "weight",
+   "sig": "weight",
+   "doc": "How hard it is to push aside.",
+   "file": "engine/char/character.ts"
   },
   {
    "on": "Entity",
@@ -1264,6 +2148,20 @@
   },
   {
    "on": "Game",
+   "name": "character",
+   "sig": "character(model: string, o?: CharacterOptions): Character",
+   "doc": "A person or animal with a skeleton: walks, runs, jumps, fights, talks. With control: true the player steers it and the camera follows.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Game",
+   "name": "checkpoint",
+   "sig": "checkpoint(at: Place, yaw?: number): void",
+   "doc": "Remembers where a character comes back. Call with a place when they reach it.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Game",
    "name": "emit",
    "sig": "emit(event: string, data: any[])",
    "doc": "Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …).",
@@ -1397,6 +2295,13 @@
   },
   {
    "on": "Game",
+   "name": "pickup",
+   "sig": "pickup(o: PickupOptions): Entity",
+   "doc": "Something to walk into and take, with sparkle and sound: g.pickup({ shape: 'coin', pos: [3, 4], get: () => coins++ }).",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Game",
    "name": "plane",
    "sig": "plane(o: ShapeOptions): Prop",
    "doc": "A flat sheet facing up.",
@@ -1460,6 +2365,13 @@
   },
   {
    "on": "Game",
+   "name": "respawn",
+   "sig": "respawn(e: any): void",
+   "doc": "Puts a character back at the last checkpoint with full health.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Game",
    "name": "restart",
    "sig": "restart(fade?)",
    "doc": "Starts the current scene again from the beginning.",
@@ -1509,6 +2421,13 @@
   },
   {
    "on": "Game",
+   "name": "shoot",
+   "sig": "shoot(o: ShootOptions): Shot | undefined",
+   "doc": "Fires something: g.shoot({ from: hero, damage: 12, speed: 30 }). It flies, hits, hurts and shows it.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Game",
    "name": "speed",
    "sig": "speed",
    "doc": "1 is normal speed, 0.3 is slow motion.",
@@ -1520,6 +2439,13 @@
    "sig": "state: Record<string, any>",
    "doc": "Your values for the current scene. Emptied when the scene changes.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "surfaceAt",
+   "sig": "surfaceAt(x: number, z: number): string",
+   "doc": "What the ground is made of at a place, for footsteps.",
+   "file": "engine/char/character.ts"
   },
   {
    "on": "Game",
@@ -1551,10 +2477,24 @@
   },
   {
    "on": "Game",
+   "name": "use",
+   "sig": "use(e: Entity, o: UseOptions): void",
+   "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }).",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Game",
    "name": "wait",
    "sig": "wait(seconds: number)",
    "doc": "For async code: await g.wait(1).",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "zone",
+   "sig": "zone(o: ZoneOptions): Entity",
+   "doc": "A place that notices who comes and goes.",
+   "file": "engine/kit/combat.ts"
   },
   {
    "on": "Input",
