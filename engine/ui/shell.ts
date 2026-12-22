@@ -318,6 +318,7 @@ export class Shell {
     if (typeof n === 'number') { if (!(n >= 1 && n <= most)) fail(`players: ${n} is not possible, ${most} can play at one machine.`, `Set players: { max: ${Math.max(2, Math.round(n) || 2)} } in game().`); this.acted = false; g.inputs.setPlayers(n); for (const x of g.players) { x.bot = false; x.name = `${this.word('player')} ${x.index + 1}` } }
     const people = g.players.filter((x) => !x.bot).length; for (const x of g.players) if (x.bot) x.name = `CPU ${x.index + 1 - people}`
     if (g.config.menu === false) return params
+    { const all = [this.o.levels, ...this.o.modes.map((m) => m.levels || [])].flat(), n = params.level; if (typeof n === 'number' && all.length && !all.some((l) => String(l.id) === String(n)) && all[n - 1]) params = { ...params, level: all[n - 1].id } } // the third level, by whatever name
     const same = (a: unknown, b: unknown) => String(a) === String(b), at = (m?: Mode, l?: Level) => (l?.scene ?? m?.scene ?? 'play') === scene, has = (m?: Mode) => this.levelsOf(m).find((l) => same(l.id, params.level) && at(m, l)), { modes, options } = this.o
     const mode = modes.find((m) => params.mode !== undefined ? same(m.id, params.mode) && (at(m) || has(m)) : params.level !== undefined && has(m)), level = mode || !modes.length ? has(mode) : undefined
     const known = (k: string, list: { id: unknown }[]) => { if (params[k] !== undefined && list.length && !list.some((x) => same(x.id, params[k]))) warn(`The menu has no ${k} "${params[k]}".`, `It has: ${[...new Set(list.map((x) => x.id))].join(', ')}.`) }

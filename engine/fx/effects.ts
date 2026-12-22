@@ -7,6 +7,7 @@ import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS } from '../render/chunks'
 import type { Lamp } from '../render/renderer'
+import { SPRITES } from './atlas'
 import { Bits } from './bits'
 import { EM, F, M, MAX_EMITTERS, MAX_ROWS, P, PH, Particles } from './particles'
 import { compile, type BookInfo, type FxRecipeOptions, type Layer } from './recipe'
@@ -107,6 +108,7 @@ export class Effects {
   /** Starts an effect. Nothing here may touch the rules of the game, so it only takes notes; the rest happens before the next drawing. */
   play(name: string, at: Place | Entity, o: FxOptions = {}): Effect {
     if (!this.recipes.has(name) && Object.hasOwn(ALSO, name)) name = ALSO[name]
+    if (!this.recipes.has(name) && Object.hasOwn(SPRITES, name)) { const by = [...this.recipes].filter(([k, r]) => k[0] !== '_' && r.layers.some((l) => l.sprite === name)).map(([k]) => k); fail(`g.fx: "${name}" is a picture for effects of your own, not an effect.`, `${by.length ? `Effects made with it: ${by.slice(0, 6).join(', ')}. ` : ''}Or your own: g.fx.define('my_${name}', { layers: [{ sprite: '${name}', count: 12 }] }).`) }
     const r = this.recipes.get(name) ?? pickNamed(Object.fromEntries(this.recipes), name, 'effect', 'g.fx', 'All of them: ./geco docs fx. Your own: g.fx.define(name, { layers }).'); check(o, 'FxOptions', `g.fx('${name}')`)
     if (at === undefined || at === null) fail(`g.fx('${name}') was not told where.`, `Example: g.fx('${name}', enemy.pos) or g.fx('${name}', [0, 1, 5]).`)
     if (name === 'blood' && this.gentle && o.color === undefined) name = 'hit'

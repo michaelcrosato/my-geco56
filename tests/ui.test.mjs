@@ -208,3 +208,6 @@ test('big lettering stands below the messages, remarks clear of the thumbs, and 
     assert.deepEqual(await s.errors(), []); await s.close()
   }
 })
+test('a level can be started by its number, whatever its name is', async () => {
+  const s = await play(`g.state.got = null`, { config: `menu: { levels: [{ id: 'bench', label: 'A' }, { id: 'clock', label: 'B' }] }` }); assert.equal(await s.eval((g) => g.ui.shell.chosen('play', { level: 2 }).level), 'clock'); assert.equal(await s.eval((g) => g.ui.shell.chosen('play', { level: 'bench' }).level), 'bench'); await s.close()
+})

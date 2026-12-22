@@ -33,9 +33,9 @@ game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: '
 The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic candy craft neon horror noir western scifi soft pixel tech`); `theme: { base: 'scifi', accent: '#2f8f6b', paper: '#10231f', title: 'bangers' }` makes one your own (`./geco find font`).
 
 ## On the display (g.hud)
-Places (`at`): `top-left top top-right left right bottom-left bottom bottom-right center`. Things stack there; messages, signs and thumbs keep clear of them.
+Places (`at`): `top-left top top-right left right bottom-left bottom bottom-right center`. Things stack there; messages and signs keep clear.
 
-`text(id, () => '…', …)`, `size: 'small' | 'big' | 'huge'` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a strip; `await banner('Gorm', 'He wakes', { hold: true })` stops the game for a boss · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })`, on a dark plate unless `plate: false` · `hide` `show` `remove(id)`
+`text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a strip; `await banner('Gorm', 'He wakes', { hold: true })` stops the game for a boss · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })`, on a dark plate unless `plate: false` · `hide` `show` `remove(id)`
 
 In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)`, by itself when hurt · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`
 

@@ -36,6 +36,7 @@ const FOUND = {
     'nova: I am A.', 'puck: I am B.', 'nova: Pip went in.', 'nova: The bell.'],
   'a list read one by one, counted loops, changing variables': [`const L = ['One.', 'Two.']; let i = 0, w = 'First.'; if (won) w = 'Won.'; const e = g.creature('panda', { voice: 'santa' }); g.say(e, L[i++ % 2]); g.say(e, w); for (let n = 3; n > 0; n--) g.speak(e, String(n))`,
     'santa: One.', 'santa: Two.', 'santa: First.', 'santa: Won.', 'santa: 3', 'santa: 2', 'santa: 1'],
+  'a row picked by something unknown': [`const C = [{ t: 'Nine.' }, { t: 'Ten.' }], c = C[g.config.x ?? p.level - 1], e = g.character('m', { voice: 'nova' }); g.say(e, c.t)`, 'nova: Nine.', 'nova: Ten.'],
   'whoever has a tag': [`for (const p of [{ n: 'onyx', t: 'Halt!' }, { n: 'bella', t: 'Soup!' }]) g.character('m', { tag: 'folk', voice: p.n, data: { text: p.t } }); g.on('interact', 'folk', (e) => g.say(e, e.data.text))`, 'onyx: Halt!', 'bella: Soup!'],
   'tables with a voice or a name from the cast': [`const X = [{ voice: 'kore', lines: ['A b.', 'C d.'] }, { voice: 'liar', text: 1 }], Y = [{ who: 'Tom', say: 'Step one.' }, ['Tom', 'Step two.'], { who: 'Nobody', say: 'Not me.' }]; game({ cast: { Tom: { voice: 'lewis', lines: ['Wave {1-3}', '{Red|Blue} wins!'] } } })`,
     'kore: A b.', 'kore: C d.', 'lewis: Step one.', 'lewis: Step two.', 'lewis: Wave 1', 'lewis: Wave 2', 'lewis: Wave 3', 'lewis: Red wins!', 'lewis: Blue wins!'],

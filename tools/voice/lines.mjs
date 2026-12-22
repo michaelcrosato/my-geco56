@@ -199,7 +199,7 @@ class Reader {
   }
   binary(n, scope, world) {
     const op = n.operatorToken.kind, L = () => this.ev(n.left, scope, world), R = (w) => this.ev(n.right, scope, w)
-    if (op === K.BarBarToken || op === K.QuestionQuestionToken) return L().flatMap(([v, w]) => v === ANY ? [...R(w), [ANY, w]].filter(([x], i, l) => x !== ANY || l.length === 1) : (op === K.BarBarToken ? v : v != null) ? [[v, w]] : R(w))
+    if (op === K.BarBarToken || op === K.QuestionQuestionToken) return L().flatMap(([v, w]) => v === ANY ? ((l) => l.length ? l : [[ANY, w]])(R(w).filter(([x]) => x !== ANY)) : (op === K.BarBarToken ? v : v != null) ? [[v, w]] : R(w))
     if (op === K.AmpersandAmpersandToken) return L().flatMap(([v, w]) => v === ANY || v ? R(w) : [[v, w]])
     if (op === K.CommaToken || op === K.EqualsToken) return R(world)
     return L().flatMap(([a, w]) => R(w).map(([b, y]) => {

@@ -90,3 +90,6 @@ test('an own effect of rates without an end is reported once, and not when its l
     for (const n of ['a', 'b', 'c']) g.fx(n, [0, 1, 0]); g.fx('d', [0, 1, 0], { loop: true }); g.fx('d', [0, 1, 0], { seconds: 1 }); g.state.go = () => { g.fx('d', [0, 1, 0]); g.fx('d', [0, 1, 0]) }`)
   await s.run(0.5); assert.deepEqual(await s.errors(true), []); await s.eval((g) => g.state.go()); const told = await s.errors(true); assert.equal(told.length, 1); assert.match(told[0], /ends after half a second[^]*loop: true/); await s.close()
 })
+test('a picture for own effects is not taken for an effect', async () => {
+  const s = await play(`g.fx('glint', [0, 1, 0])`); const e = (await s.errors()).join(' '); assert.match(e, /"glint" is a picture for effects of your own/); assert.match(e, /g\.fx\.define\('my_glint'/); await s.close()
+})
