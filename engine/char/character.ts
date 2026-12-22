@@ -6,6 +6,7 @@ import { check, closest, fail, warn } from '../core/errors'
 import { angleTo, clamp, damp, dampAngle, toVec, yawOf, type Place, type Tint } from '../core/math'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { MaterialLike } from '../render/materials'
+import type { CameraRig } from '../render/camera'
 import type { Player } from '../input/input'
 import { GROUPS } from '../physics/physics'
 import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from './anim'
@@ -129,7 +130,7 @@ export class Character extends Entity {
   /** Lets a player steer it, and points their camera at it. */
   possess(p: Player, camera?: CameraMode | CameraOptions | false) {
     this.player = p; p.entity = this; this.addTag('player')
-    if (camera !== false) { const rig = p.camera; rig.follow(this, (camera ?? 'third') as any); if (rig.mode === 'first') { this.strafe = true; this.model.visible = false } }
+    if (camera !== false) { const rig = p.camera; rig.follow(this, (camera ?? 'third') as any); if (rig.mode === 'first') this.strafe = true }
     return this
   }
 
@@ -393,6 +394,8 @@ declare module '../game' {
 }
 export const characterPlugin: Plugin = {
   name: 'character', order: 5,
+  // Nobody sees their own body when they look through its eyes, but everybody else does.
+  sceneStart(g) { g.on('view', (rig: CameraRig) => { for (const e of g.entities) if (e instanceof Character) e.model.visible = !(rig.mode === 'first' && rig.target === e && !rig.inShot) }) },
   install(g) {
     let frame = 0
     g.character = (model, o = {}) => {

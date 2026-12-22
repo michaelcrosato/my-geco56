@@ -5,6 +5,8 @@ import { check, fail, pickNamed } from '../core/errors'
 import { clamp, damp, fxRng, noise2, type Tint } from '../core/math'
 import { Character } from '../char/character'
 import { finishSculpt, Maker, Sculpture } from '../render/sculpt'
+import type { Player } from '../input/input'
+import type { CameraRig } from '../render/camera'
 import type { Lamp } from '../render/renderer'
 
 export type GunKind = 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'sniper' | 'launcher' | 'laser' | 'plasma' | 'flame' | 'crossbow' | 'melee'
@@ -129,7 +131,8 @@ declare module '../char/character' {
     /** Gives it a gun. A player's fire, aim, reload, next and prev actions then work by themselves. */ arm(o: GunOptions | GunKind): Gun
     /** Takes another of its guns in hand. */ draw(gun: Gun | number): void
     /** Gives it a torch that shines where it looks; the light action switches it. */ torch(o?: TorchOptions): Torch
-    /** @internal */ _fp?: { root: Object3D; sway: { x: number; y: number }; bob: number; kick: number; raise: number; yaw: number; pitch: number }
+    /** @internal */ _carry(): void
+    /** @internal */ _fp?: { on: boolean; root: Object3D; sway: { x: number; y: number }; bob: number; kick: number; raise: number; yaw: number; pitch: number }
   }
 }
 export interface Torch { /** @internal metres to what it shines on */ near?: number; lamp: Lamp; /** Light thrown back by whatever it shines on. */ bounce: Lamp; on: boolean; /** 0..1 */ charge: number; battery: number }
@@ -147,10 +150,14 @@ export const shooterPlugin: Plugin = {
     }
     C.draw = function (this: Character, x: Gun | number) {
       const gun = typeof x === 'number' ? this.guns[x] : x; if (!gun || !this.guns.includes(gun)) fail(`${this.label}.draw(): it has no such gun.`, `It has ${this.guns?.length ?? 0}. Give it one with ${this.label}.arm('rifle').`); this.gun = gun; gun.reloading = 0; gun.cool = 0.3; this.aiming = 0
-      const first = this.player && !this.player.bot && this.player.camera.mode === 'first'
-      if (first) { const f = this._fp ??= { root: new Object3D(), sway: { x: 0, y: 0 }, bob: 0, kick: 0, raise: 1, yaw: 0, pitch: 0 }; f.root.clear(); f.root.add(gun.view, hands(gun.o.kind, '#46525e')); f.root.traverse((n) => { n.castShadow = false; n.receiveShadow = true; n.renderOrder = 5; const m = (n as Mesh).material as any; if (m && !m.userData.gFill) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.userData = { ...m.userData, gFill: { value: 0.4 } }; (n as Mesh).material = c } }); f.raise = 1; g.scene.add(f.root) }
+      this._carry(); this.emit('draw', gun); g.sfx?.('draw_gun', { at: this, volume: 0.4 })
+    }
+    // Whoever looks through its eyes sees its hands; everybody else sees the gun in the hand of the model.
+    C._carry = function (this: Character) {
+      if (this._fp) { this._fp.on = false; this._fp.root.clear() }
+      const gun = this.gun!, p = this.player, first = p?.local && !p.bot && p.camera.mode === 'first'
+      if (first) { const f = this._fp ??= { on: false, root: new Object3D(), sway: { x: 0, y: 0 }, bob: 0, kick: 0, raise: 1, yaw: 0, pitch: 0 }; f.root.clear(); f.root.add(gun.view, hands(gun.o.kind, '#46525e')); f.root.traverse((n) => { n.castShadow = false; n.receiveShadow = true; n.renderOrder = 5; const m = (n as Mesh).material as any; if (m && !m.userData.gFill) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.userData = { ...m.userData, gFill: { value: 0.4 } }; (n as Mesh).material = c } }); f.raise = 1; g.scene.add(f.root) }
       else this._grip('right', gun.view, kindOf(gun), 'gun')
-      this.emit('draw', gun); g.sfx?.('draw_gun', { at: this, volume: 0.4 })
     }
     C.torch = function (this: Character, o: TorchOptions = {}) { check(o, 'TorchOptions', 'hero.torch'); const old = g.torches.get(this); old?.lamp.remove(); old?.bounce.remove(); const lamp = g.light({ pos: [0, 1.5, 0], toward: [0, 1.4, 1], power: (o.power ?? 1) * 4, range: o.range ?? 26, cone: o.cone ?? 0.95, color: o.color ?? '#fff2d8', shadow: true }), bounce = g.light({ pos: [0, 1, 0], power: 0.1, range: 7, color: o.color ?? '#fff2d8' }), t: Torch = { lamp, bounce, on: o.on ?? true, charge: 1, battery: o.battery ?? Infinity }; g.torches.set(this, t); return t }
   },
@@ -169,7 +176,7 @@ export const shooterPlugin: Plugin = {
   },
   frame(g, dt) {
     for (const [c, t] of g.torches) { // The beam follows the eyes a little late, as a hand would.
-      const l = t.lamp, f = c.player && !c.player.bot ? c.aim : c.forward, eye = c.eyes; if (c.player) eye.lerp(c.player.camera.three.position, c.player.camera.mode === 'first' ? 1 : 0); l.enabled = t.on && c.alive; l.pos.copy(eye).add(_v.set(-Math.cos(c.yaw) * 0.16, -0.14, Math.sin(c.yaw) * 0.16)).addScaledVector(f, Math.min(c._fp ? 0.75 : 0.35, (t.near ?? 7) * 0.12)); l.dir.lerp(f, 1 - Math.exp(-16 * dt)).normalize(); const wall = g.physics.ray(eye, f, { max: 7, ignore: [c] })?.dist ?? 7; t.near = t.near === undefined ? wall : t.near + (wall - t.near) * (1 - Math.exp(-7 * dt)); l._f = (t.charge < 0.18 ? (fxRng.next() < 0.12 ? 0.35 : 0.85) : 1) * clamp(t.near / 5.5, 0.09, 1) ** 2
+      const l = t.lamp, f = c.player && !c.player.bot ? c.aim : c.forward, eye = c.eyes; if (c._fp?.on) eye.copy(c.player!.camera.three.position); l.enabled = t.on && c.alive; l.pos.copy(eye).add(_v.set(-Math.cos(c.yaw) * 0.16, -0.14, Math.sin(c.yaw) * 0.16)).addScaledVector(f, Math.min(c._fp ? 0.75 : 0.35, (t.near ?? 7) * 0.12)); l.dir.lerp(f, 1 - Math.exp(-16 * dt)).normalize(); const wall = g.physics.ray(eye, f, { max: 7, ignore: [c] })?.dist ?? 7; t.near = t.near === undefined ? wall : t.near + (wall - t.near) * (1 - Math.exp(-7 * dt)); l._f = (t.charge < 0.18 ? (fxRng.next() < 0.12 ? 0.35 : 0.85) : 1) * clamp(t.near / 5.5, 0.09, 1) ** 2
       const b = t.bounce, h = l.enabled ? g.physics.ray(eye, l.dir, { max: 14, ignore: [c] }) : undefined; b.enabled = !!h; if (h) { const off = clamp(h.dist * 0.6, 0.5, 1.6); b.pos.copy(h.point).addScaledVector(h.normal, off); b.power = (l.power / 4) * 0.42 * off * off * 2 * clamp(h.dist / 5.5, 0.12, 1) / (1 + h.dist * h.dist * 0.06) }
     }
     for (const p of g.players) {
@@ -177,12 +184,15 @@ export const shooterPlugin: Plugin = {
       f.sway.x = damp(f.sway.x, clamp(dy * 2.2, -0.12, 0.12), 9, dt); f.sway.y = damp(f.sway.y, clamp(dp * 2.2, -0.1, 0.1), 9, dt); const s = c.pacing, a = c.aiming * c.aiming * (3 - 2 * c.aiming); f.bob += dt * (s > 0.5 && c.grounded ? 5 + s * 1.3 : 1.4); const w = (s > 0.5 ? Math.min(1, s / 6) : 0.16) * (1 - a * 0.85)
       f.kick = damp(f.kick, 0, 13, dt); f.raise = damp(f.raise, gun.reloading > 0 ? 0.55 : c.sprinting ? 0.35 : 0, gun.reloading > 0 ? 9 : 7, dt); const sight = gun.o.kind === 'sniper' ? -0.112 : gun.o.kind === 'pistol' || gun.o.kind === 'revolver' ? -0.078 : -0.104
       const x = -0.17 * (1 - a) + f.sway.x * 0.35 + Math.cos(f.bob) * 0.012 * w, y = -0.17 * (1 - a) + sight * a - f.sway.y * 0.3 - Math.abs(Math.sin(f.bob)) * 0.014 * w - f.raise * 0.26, z = 0.34 - f.kick * 0.09 - a * 0.05
-      eye.updateMatrixWorld(); f.root.position.set(-x, y, -z).applyMatrix4(eye.matrixWorld); f.root.quaternion.copy(eye.quaternion).multiply(_q.setFromAxisAngle(UP, Math.PI + f.sway.x * 0.9 + (c.sprinting ? 0.35 * (1 - a) : 0))).multiply(_q.setFromAxisAngle(RIGHT, -f.kick * 0.32 + f.raise * 0.85 + noise2(f.bob * 0.4, 3) * 0.008 * (1 - a))); f.root.visible = c.alive && !(gun.o.kind === 'sniper' && a > 0.85) && cam.mode === 'first' && !cam.inShot
+      eye.updateMatrixWorld(); f.root.position.set(-x, y, -z).applyMatrix4(eye.matrixWorld); f.root.quaternion.copy(eye.quaternion).multiply(_q.setFromAxisAngle(UP, Math.PI + f.sway.x * 0.9 + (c.sprinting ? 0.35 * (1 - a) : 0))).multiply(_q.setFromAxisAngle(RIGHT, -f.kick * 0.32 + f.raise * 0.85 + noise2(f.bob * 0.4, 3) * 0.008 * (1 - a))); f.on = p.local && !p.bot && c.alive && !(gun.o.kind === 'sniper' && a > 0.85) && cam.mode === 'first' && !cam.inShot
       const zoom = 1 + (gun.o.zoom - 1) * a; if (zoom > 1.001) { cam.three.fov = Math.atan(Math.tan((cam.o.fov ?? 74) * Math.PI / 360) / zoom) * 360 / Math.PI; cam.three.updateProjectionMatrix() }
     }
   },
   sceneStart(g) {
-    g.on('fire', (c: Character, gun: Gun) => { const f = c._fp, o = gun.o; if (f) f.kick = Math.min(1.6, f.kick + 0.35 + o.recoil * 0.25); if (o.kind === 'melee') return; const p = f ? _v.set(0, 0.05, gun.muzzle).applyQuaternion(f.root.quaternion).add(f.root.position).clone() : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: 0.6 + o.recoil * 0.2 }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right }); if (!f && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) })
+    g.on('view', (rig: CameraRig) => { for (const e of g.entities) { const f = (e as Character)._fp; if (f) f.root.visible = f.on && (e as Character).player?.camera === rig } })
+    // Somebody takes over a character in the middle of a game, or leaves it to the computer.
+    for (const what of ['join', 'leave']) g.on(what, (p: Player) => { const c = p.entity as Character | undefined; if (c?.gun) c._carry() })
+    g.on('fire', (c: Character, gun: Gun) => { const f = c._fp?.on ? c._fp : undefined, o = gun.o; if (f) f.kick = Math.min(1.6, f.kick + 0.35 + o.recoil * 0.25); if (o.kind === 'melee') return; const p = f ? _v.set(0, 0.05, gun.muzzle).applyQuaternion(f.root.quaternion).add(f.root.position).clone() : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: 0.6 + o.recoil * 0.2 }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right }); if (!f && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) })
   },
 }
 const UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0)

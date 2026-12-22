@@ -34,7 +34,7 @@ export class Plants {
   readonly flora: { material: Material; depth: Material }; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean; /** Weak devices get one shape of each kind: fewer things to draw. */ private plain: boolean
   private grid = new Map<number, Taken[]>(); private mats: Material[] = []
   constructor(readonly g: Game, readonly terrain: Pick<Terrain, 'height' | 'gradient'>, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number; toy?: boolean } = {}) {
-    this.toy = !!o.toy; this.plain = g.render.quality.name === 'low'
+    this.toy = !!o.toy; this.plain = g.render.quality.name === 'low' && !g.net?.enabled /* online, stones must have the same shape on every machine */
     this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.rock = () => rockMaterial(o.toy ? null : ground ?? looseStone(g), { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff'], 0.95); this.mats.push(this.flora.material, this.flora.depth, this.crystal)
     // Shadows are cast by copies of their own that only the lamps see.
     g.render.sun.shadow.camera.layers.enable(1)

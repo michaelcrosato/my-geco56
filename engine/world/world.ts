@@ -189,7 +189,7 @@ class World extends Scenery {
       const s = spots[i]; if (!s) return; const L = pickNamed(LANDMARKS, n, 'landmark', 'g.world'), yaw = Math.round(Math.atan2(-s.x, -s.z) * 100) / 100 + rng.range(-0.25, 0.25)
       if (L.level) { land.level(s.x, s.z, L.level, L.level + 7, Math.max(land.mean(s.x, s.z, L.level), (this.levels ?? -1e9) + 0.8)) }
       if (L.level) terrain.each(s.x - L.level, s.z - L.level, s.x + L.level, s.z + L.level, (k, x, z) => { const d = Math.hypot(x - s.x, z - s.z); terrain.mask[k * 4 + 3] = Math.min(terrain.mask[k * 4 + 3], 255 * smooth(L.level! * 0.35, L.level!, d + noise2(x / 3, z / 3, 5))) })
-      Shape.toy = toy; plainStone(g.render.quality.name === 'low'); try { L.make({ g, plants: this.plants, land, water: (w) => { const q = new Water(g, w, terrain); waters.push(q); return q }, stone: this.plants.stone, flora: this.plants.flora, root: this.root, rng, y, low: this.levels, toy }, s.x, s.z, yaw) } finally { Shape.toy = false } this.plants.take({ x: s.x, z: s.z, r: L.r * 0.8 }); this.landmarks.push({ name: n, x: s.x, z: s.z, r: L.r })
+      Shape.toy = toy; plainStone(g.render.quality.name === 'low' && !g.net?.enabled); try { L.make({ g, plants: this.plants, land, water: (w) => { const q = new Water(g, w, terrain); waters.push(q); return q }, stone: this.plants.stone, flora: this.plants.flora, root: this.root, rng, y, low: this.levels, toy }, s.x, s.z, yaw) } finally { Shape.toy = false } this.plants.take({ x: s.x, z: s.z, r: L.r * 0.8 }); this.landmarks.push({ name: n, x: s.x, z: s.z, r: L.r })
     })
   }
   /** Unseen walls where the land already stops people. */

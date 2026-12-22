@@ -189,6 +189,7 @@ export class Game {
   restart(fade = 0.35) { this.go(this.sceneName, this.sceneParams, fade) }
   /** @internal */ sceneTable(): Record<string, SceneFn> { return { ...this.builtin, ...(this.config.play ? { play: this.config.play } : {}), ...this.config.scenes } }
   /** @internal scenes supplied by plugins, such as the title screen */ builtin: Record<string, SceneFn> = {}
+  /** @internal Set while playing online: runs the steps that are due, in time with the other machines, and returns how far the picture is between the last two (0..1). */ pace?: (real: number) => Promise<number>
 
   private byOrder?: Plugin[]
   private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
@@ -238,8 +239,9 @@ export class Game {
     this.physics.step()
     this.hook('postTick', dt)
     for (const e of this.entities) if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) { report(new Error(`${e.label} has a NaN position.\n  Fix: something wrote undefined or 0 / 0 into its pos or vel. It was put back where it was.`)); e.pos.copy(e._p0); if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) e.pos.set(0, 5, 0); e.vel.set(0, 0, 0) }
-    this.inTick = false
+    // Code after an await belongs to this step too.
     if (this.clock.woke) { this.clock.woke = false; for (let i = 0; i < 24; i++) await null }
+    this.inTick = false
     if (this.next && this.clock.time >= this.next.at) { const n = this.next; this.next = null; await this._enter(n.name, n.params) }
   }
   /** @internal movement for entities without their own controller */
@@ -332,6 +334,7 @@ async function start(g: Game) {
     if (busy) return
     busy = true
     const real = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now
+    if (g.pace) { g._frame(real, await g.pace(real)); busy = false; return }
     if (!g.paused) {
       acc += real * g.speed * g.hurry
       let n = 0; const most = 6 * g.hurry

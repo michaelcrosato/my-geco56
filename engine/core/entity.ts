@@ -59,6 +59,8 @@ const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 
 /** @internal says so when an event will never come under this name */
 export function misheard(event: string, where: string) { const to = EVENT_ALSO[String(event).toLowerCase()]; if (to) warn(`${where}('${event}'): the engine sends no event called "${event}".`, `It is called "${to}". (If it is an event of your own, give it another name.)`) }
 let nextId = 1
+/** @internal Every scene counts from 1, so that the same thing has the same number on every machine. */
+export const resetIds = () => { nextId = 1 }
 /** Anything in the world. Change pos, yaw, vel or scale at any time and the engine keeps the model and physics in step. */
 export class Entity {
   readonly id = nextId++

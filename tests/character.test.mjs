@@ -43,3 +43,8 @@ test('feet stand on uneven ground', async () => {
   await s.run(1.5); const gap = await s.eval((g) => { const c = g.find('c'), V = g.camera.three.position.constructor; return ['footL', 'footR'].map((f) => { const p = c.part(f, new V()), y = g.physics.ground(p.x, p.z, 10, c).y; return +(p.y - y).toFixed(3) }) })
   assert.ok(Math.abs(gap[0] - gap[1]) < 0.06, `feet above ground by ${gap}`); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('two people looking through their characters\' eyes see each other and their own hands only', async () => {
+  const s = await play(`for (const p of g.players) { const c = g.character('toy_knight', { pos: [p.index * 3, 0], control: p, camera: 'first' }); c.arm('rifle') }
+    g.on('view', (rig: any) => { (g.state.views ??= [])[g.render.rigs.indexOf(rig)] = g.players.map((p) => { const c = p.entity as any; return [c.model.visible, !!c._fp?.root.visible] }) })`, { config: `controls: ['fire'], players: { min: 2, max: 3, bots: true, split: true }` })
+  await s.run(0.3); await s.eval((g) => g._frame(1 / 60)); assert.deepEqual(await s.eval((g) => g.state.views), [[[false, true], [true, false], [true, false]], [[true, false], [false, true], [true, false]]]); assert.deepEqual(await s.errors(), []); await s.close()
+})

@@ -5215,6 +5215,26 @@
      "type": "boolean",
      "optional": true,
      "doc": "Lets people play over the internet in private rooms."
+    },
+    "relay": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Address of your own relay (tools/relay.mjs), or a list, used instead of the free public services. Add 'public' to the list to keep those as well."
+    },
+    "leave": {
+     "type": "\"bot\" | \"remove\"",
+     "optional": true,
+     "doc": "What becomes of the character of someone who leaves an online game: the computer takes over ('bot', the default), or it is taken out of the world."
+    },
+    "late": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false to let nobody in while an online game is running."
+    },
+    "ice": {
+     "type": "object[]",
+     "optional": true,
+     "doc": "TURN servers of your own, for networks that block direct connections: [{ urls, username, credential }]."
     }
    }
   },
@@ -9429,6 +9449,34 @@
    "file": "engine/world/biomes.ts"
   },
   {
+   "on": "Board",
+   "name": "carries",
+   "sig": "carries: boolean",
+   "doc": "May also carry the game itself, when no direct connection can be made.",
+   "file": "engine/net/signal.ts"
+  },
+  {
+   "on": "Board",
+   "name": "gap",
+   "sig": "gap: number",
+   "doc": "Milliseconds to leave between packets of the game, so that the service does not hold them back.",
+   "file": "engine/net/signal.ts"
+  },
+  {
+   "on": "Board",
+   "name": "ready",
+   "sig": "ready: boolean",
+   "doc": "Posts get through now.",
+   "file": "engine/net/signal.ts"
+  },
+  {
+   "on": "Board",
+   "name": "shared",
+   "sig": "shared: boolean",
+   "doc": "Quick and free to use: other tabs, or a relay of your own. Better than any public service.",
+   "file": "engine/net/signal.ts"
+  },
+  {
    "on": "Body",
    "name": "force",
    "sig": "force(v: Vector3, at?: Vector3)",
@@ -11669,6 +11717,27 @@
    "file": "engine/core/entity.ts"
   },
   {
+   "on": "Feed",
+   "name": "late",
+   "sig": "late",
+   "doc": "Steps on which nothing new was there in time.",
+   "file": "engine/net/pace.ts"
+  },
+  {
+   "on": "Feed",
+   "name": "next",
+   "sig": "next(): Uint8Array",
+   "doc": "The input for the next step. If it is late the guest goes on doing what they did: nobody waits.",
+   "file": "engine/net/pace.ts"
+  },
+  {
+   "on": "Feed",
+   "name": "seq",
+   "sig": "seq",
+   "doc": "Number of the last input received, and of the last one used.",
+   "file": "engine/net/pace.ts"
+  },
+  {
    "on": "Flight",
    "name": "dir",
    "sig": "dir: number",
@@ -12195,6 +12264,13 @@
   },
   {
    "on": "Game",
+   "name": "net",
+   "sig": "net: Net",
+   "doc": "Online play: the room, who is in it, and messages that reach every machine on the same step.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Game",
    "name": "noise",
    "sig": "noise(at: Place, loud?: number, by?: Entity): number",
    "doc": "Makes a sound that brains can hear: loud is the distance in metres at which it carries (steps 8, a door 12, a shot 30). Walls muffle it.",
@@ -12343,7 +12419,7 @@
   {
    "on": "Game",
    "name": "ray",
-   "sig": "ray(from: Place, dir: { x: number; y: number; z: number }, o?: RayOptions): RayHit | undefined",
+   "sig": "ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o?: RayOptions): RayHit | undefined",
    "doc": "What does a line meet first? Returns { point, normal, dist, entity } or undefined.",
    "file": "engine/physics/physics.ts"
   },
@@ -13636,6 +13712,27 @@
    "file": "engine/input/keyboard.ts"
   },
   {
+   "on": "Keys",
+   "name": "pub",
+   "sig": "pub: Uint8Array",
+   "doc": "32 bytes to give away.",
+   "file": "engine/net/crypto.ts"
+  },
+  {
+   "on": "Keys",
+   "name": "shared",
+   "sig": "shared(other: Uint8Array): Uint8Array",
+   "doc": "A secret only the two of us can work out, even if everything we sent was overheard.",
+   "file": "engine/net/crypto.ts"
+  },
+  {
+   "on": "Keys",
+   "name": "sign",
+   "sig": "sign(m: Uint8Array): Uint8Array",
+   "doc": "Signs 32 bytes (BIP 340).",
+   "file": "engine/net/crypto.ts"
+  },
+  {
    "on": "KindDef",
    "name": "keeps",
    "sig": "keeps: boolean",
@@ -14316,10 +14413,136 @@
   },
   {
    "on": "Line",
+   "name": "boards",
+   "sig": "boards: Board[]",
+   "doc": "Notice boards both sides reach that may carry the game.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "busy",
+   "sig": "busy",
+   "doc": "They said they will be busy for a while, building a scene.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "call",
+   "sig": "call()",
+   "doc": "Tries to connect directly.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "drop",
+   "sig": "drop()",
+   "doc": "The direct connection has gone quiet. Browsers take half a minute to notice; meanwhile go another way.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "fast",
+   "sig": "fast(d: Uint8Array)",
+   "doc": "Sends something that is only useful now. It may get lost.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "gap",
+   "sig": "gap",
+   "doc": "Milliseconds to leave between packets.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "heard",
+   "sig": "heard",
+   "doc": "When something last arrived.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "kind",
+   "sig": "kind: 'direct' | 'relayed' | 'tabs' | 'none'",
+   "doc": "'direct', 'relayed' through a public service or relay, 'tabs' on this computer, or 'none' yet.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "onData",
+   "sig": "onData: (data: Uint8Array, sure: boolean) => void",
+   "doc": "Called with what arrives, and when the way through changes.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "owed",
+   "sig": "owed",
+   "doc": "Bytes promised but not confirmed yet.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
    "name": "rise",
    "sig": "rise: Float64Array",
    "doc": "Rise per metre.",
    "file": "engine/world/track/line.ts"
+  },
+  {
+   "on": "Line",
+   "name": "rtt",
+   "sig": "rtt",
+   "doc": "Milliseconds there and back.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "sent",
+   "sig": "sent",
+   "doc": "Bytes sent so far.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "sure",
+   "sig": "sure(d: Uint8Array)",
+   "doc": "Sends something that must arrive, in order. Any size.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "tag",
+   "sig": "tag",
+   "doc": "Names this line on both sides, so that neither goes on with an old one when the other has begun anew.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "tick",
+   "sig": "tick(now: number)",
+   "doc": "Called a few times a second.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "trips",
+   "sig": "trips",
+   "doc": "How long notes take there and back, by board.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "unseal",
+   "sig": "unseal(box: Uint8Array): Uint8Array | null",
+   "doc": "Bytes from a notice board.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Line",
+   "name": "via",
+   "sig": "via(b: Board)",
+   "doc": "Heard them on this board.",
+   "file": "engine/net/link.ts"
   },
   {
    "on": "LineReport",
@@ -14364,6 +14587,34 @@
    "file": "engine/world/track/line.ts"
   },
   {
+   "on": "Lobby",
+   "name": "open",
+   "sig": "open()",
+   "doc": "Opens the screen: the room if there is one, or the way to it.",
+   "file": "engine/net/lobby.ts"
+  },
+  {
+   "on": "Lobby",
+   "name": "openPads",
+   "sig": "openPads()",
+   "doc": "Opens the screen that lets phones be controllers.",
+   "file": "engine/net/lobby.ts"
+  },
+  {
+   "on": "Lobby",
+   "name": "say",
+   "sig": "say(text: string, seconds?)",
+   "doc": "Shows a line at the top for a moment.",
+   "file": "engine/net/lobby.ts"
+  },
+  {
+   "on": "Lobby",
+   "name": "shown",
+   "sig": "shown",
+   "doc": "Is the screen open?",
+   "file": "engine/net/lobby.ts"
+  },
+  {
    "on": "LoftSetup",
    "name": "arc",
    "sig": "arc: [number, number]",
@@ -14397,6 +14648,41 @@
    "sig": "ring: number",
    "doc": "Corners around, and steps between slices.",
    "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "Log",
+   "name": "cut",
+   "sig": "cut(step: number)",
+   "doc": "Forgets this step and all after it.",
+   "file": "engine/net/codec.ts"
+  },
+  {
+   "on": "Log",
+   "name": "drop",
+   "sig": "drop(step: number)",
+   "doc": "Forgets the steps before this one.",
+   "file": "engine/net/codec.ts"
+  },
+  {
+   "on": "Log",
+   "name": "last",
+   "sig": "last",
+   "doc": "The last step held; first - 1 while empty.",
+   "file": "engine/net/codec.ts"
+  },
+  {
+   "on": "Log",
+   "name": "read",
+   "sig": "read(r: Reader)",
+   "doc": "Takes steps from a packet; those it has already are skipped, and a gap leaves the rest for the next packet.",
+   "file": "engine/net/codec.ts"
+  },
+  {
+   "on": "Log",
+   "name": "write",
+   "sig": "write(w: Writer, from: number, max: number): number",
+   "doc": "Writes steps from one number on, as many as fit; gives the last one written.",
+   "file": "engine/net/codec.ts"
   },
   {
    "on": "LookDef",
@@ -14663,6 +14949,41 @@
    "sig": "own(object: Object3D)",
    "doc": "Gives a thing its own copy of its materials, so it can be tinted alone.",
    "file": "engine/render/materials.ts"
+  },
+  {
+   "on": "Meeting",
+   "name": "send",
+   "sig": "send(to: string, body: Uint8Array, board?: Board)",
+   "doc": "to: a member, or '' for everybody. Without a board it goes out on all of them.",
+   "file": "engine/net/signal.ts"
+  },
+  {
+   "on": "Member",
+   "name": "away",
+   "sig": "away: boolean",
+   "doc": "Lost for now; may come back.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Member",
+   "name": "data",
+   "sig": "data: Record<string, any>[]",
+   "doc": "What each person at this device brings along: it becomes their player.data.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Member",
+   "name": "pad",
+   "sig": "pad: boolean",
+   "doc": "A phone used as a controller for the host's screen.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Member",
+   "name": "seats",
+   "sig": "seats: number",
+   "doc": "People at this device.",
+   "file": "engine/net/room.ts"
   },
   {
    "on": "MenuBox",
@@ -15197,6 +15518,209 @@
    "file": "engine/ai/nav.ts"
   },
   {
+   "on": "Net",
+   "name": "bring",
+   "sig": "bring(data: Record<string, any>, person?)",
+   "doc": "Values for player.data on every machine when the game starts: g.net.bring({ car: 'taxi' }). person is 0 for the first at this device.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "canPads",
+   "sig": "canPads",
+   "doc": "Can phones be controllers here? Only when the game is at a web address that they can open.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "choose",
+   "sig": "choose(who: Player | 'all' | undefined, show: (done: (answer: T) => void) => void | (() => void)): Promise<T | undefined>",
+   "doc": "Asks something on a screen of your own and gives every machine the answer on the same step. show(done) runs only on that player's device; without a player the host decides, and with 'all' everybody sees it and the first answer counts. It may return a function that takes the screen away. Gives undefined for a computer player, or if the player leaves. g.menu, g.ask and g.say do this by themselves.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "code",
+   "sig": "code",
+   "doc": "Four letters that let others in.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "create",
+   "sig": "create(code?: string): Promise<string>",
+   "doc": "Opens a room and gives its code: four letters for the others.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "delay",
+   "sig": "delay",
+   "doc": "Milliseconds between pressing a button and seeing what it does. 0 for the host.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "enabled",
+   "sig": "enabled: boolean",
+   "doc": "Is online play switched on for this game?",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "fingerprint",
+   "sig": "fingerprint()",
+   "doc": "A number that sums up the whole state of the game, equal on every machine.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "host",
+   "sig": "host",
+   "doc": "Does this device lead the room?",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "join",
+   "sig": "join(code: string): Promise<boolean>",
+   "doc": "Joins the room with this code. False if that did not work; g.net.why then says why, for the player.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "leave",
+   "sig": "leave()",
+   "doc": "Leaves the room. The others play on, and if this device led the room, the next one does.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "lendBots",
+   "sig": "lendBots()",
+   "doc": "Computer players made with g.bot() while an online scene is built: a person stays a person, and the computer only plays for them once they have left. Whoever leaves without having got one is played like the others.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "link",
+   "sig": "link",
+   "doc": "A link that opens the game and joins the room. Empty when the game was opened from a file, which has no address for others.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "lobby",
+   "sig": "lobby: Lobby",
+   "doc": "The screen for opening and joining rooms.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "name",
+   "sig": "name: string",
+   "doc": "Name of this device's player, kept between visits. Up to 16 letters.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "openPads",
+   "sig": "openPads(): Promise<string>",
+   "doc": "Lets phones be controllers for this screen: they scan the code of g.net.pads.link. Gives the four letters. Works in games without online play as well.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "pads",
+   "sig": "pads: PadHost",
+   "doc": "Phones used as controllers for this screen, once openPads() was called.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "people",
+   "sig": "people: Person[]",
+   "doc": "Everyone in the room, in the order they came.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "ping",
+   "sig": "ping",
+   "doc": "Milliseconds to the host and back.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "progress",
+   "sig": "progress",
+   "doc": "0 to 1 while this device runs through what it missed, otherwise 1. Leave out sounds and effects while it is below 1.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "ready",
+   "sig": "ready(on?)",
+   "doc": "Tells the others whether the people at this device are ready.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "scene",
+   "sig": "scene",
+   "doc": "What start() begins. The lobby sets it from the game's modes and levels.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "seats",
+   "sig": "seats",
+   "doc": "How many people play at this device.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "send",
+   "sig": "send(event: string, data?: any, player?: Player)",
+   "doc": "Sends an event to every machine, where it arrives on the same step: g.net.send('buy', 'sword'), and g.on('buy', (player, what) => …). For everything that does not come from g.input, such as a click on HTML of your own. Works offline too.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "share",
+   "sig": "share(name: string, get: () => any, set: (v: any) => void)",
+   "doc": "For parts of the engine: a value of theirs that must be the same on every machine when a scene starts. The host's counts.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "start",
+   "sig": "start(scene?, params?: any)",
+   "doc": "For the host: starts the game for everyone in the room.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "status",
+   "sig": "status: NetStatus",
+   "doc": "'off', 'connecting', in the 'lobby', 'playing', 'catching up' after joining late, or 'lost' while looking for the others.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "watch",
+   "sig": "watch(fn: (what: NetNews, who?: Person | Player) => void)",
+   "doc": "Calls fn with every piece of news, in all scenes, until you call the function it returns. Within a scene g.on('net', fn) hears the same. Only for screens: rules use g.on('join', (player) => …) and g.on('leave', (player) => …).",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Net",
+   "name": "why",
+   "sig": "why",
+   "doc": "Why the last attempt failed or the room closed, in words for the player.",
+   "file": "engine/net/net.ts"
+  },
+  {
    "on": "Note",
    "name": "d",
    "sig": "d: number",
@@ -15232,6 +15756,34 @@
    "file": "engine/world/level/shell.ts"
   },
   {
+   "on": "Pace",
+   "name": "dry",
+   "sig": "dry",
+   "doc": "Times it ran dry.",
+   "file": "engine/net/pace.ts"
+  },
+  {
+   "on": "Pace",
+   "name": "margin",
+   "sig": "margin",
+   "doc": "Steps kept in hand on top of what the last second needed. Grows when it runs dry, shrinks slowly.",
+   "file": "engine/net/pace.ts"
+  },
+  {
+   "on": "Pace",
+   "name": "move",
+   "sig": "move(pos: number, end: number, dt: number, rate: number): number",
+   "doc": "pos: steps played, with the fraction. end: steps held. dt: real seconds. rate: steps per second the host is making. Returns how far to move on, in steps.",
+   "file": "engine/net/pace.ts"
+  },
+  {
+   "on": "Pace",
+   "name": "reset",
+   "sig": "reset()",
+   "doc": "Forget what was learned: after a scene change or a new host.",
+   "file": "engine/net/pace.ts"
+  },
+  {
    "on": "Pad",
    "name": "flip",
    "sig": "flip: boolean[]",
@@ -15258,6 +15810,34 @@
    "sig": "v: Float32Array",
    "doc": "0..1 for each button, in PAD order.",
    "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "PadHost",
+   "name": "fill",
+   "sig": "fill(local: Uint8Array[])",
+   "doc": "Mixes what the phones say into this step's input of their players.",
+   "file": "engine/net/pad.ts"
+  },
+  {
+   "on": "PadHost",
+   "name": "frame",
+   "sig": "frame(dt: number)",
+   "doc": "Tells each phone whether to be a controller or a remote, and whose.",
+   "file": "engine/net/pad.ts"
+  },
+  {
+   "on": "PadHost",
+   "name": "rumble",
+   "sig": "rumble(who: Player, strength: number, seconds: number)",
+   "doc": "Shakes a player's phone. False if they have none.",
+   "file": "engine/net/pad.ts"
+  },
+  {
+   "on": "PadHost",
+   "name": "seat",
+   "sig": "seat()",
+   "doc": "Several people at this screen: gives each a phone, in the order they came.",
+   "file": "engine/net/pad.ts"
   },
   {
    "on": "Pads",
@@ -15477,6 +16057,55 @@
    "file": "engine/fx/particles.ts"
   },
   {
+   "on": "Person",
+   "name": "away",
+   "sig": "away: boolean",
+   "doc": "The connection broke; they may come back.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Person",
+   "name": "data",
+   "sig": "data: Record<string, any>[]",
+   "doc": "What they brought along: player.data for each person there.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Person",
+   "name": "host",
+   "sig": "host: boolean",
+   "doc": "Leads the room.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Person",
+   "name": "line",
+   "sig": "line: 'direct' | 'relayed' | 'tabs' | 'none' | ''",
+   "doc": "How we are connected.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Person",
+   "name": "me",
+   "sig": "me: boolean",
+   "doc": "This device.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Person",
+   "name": "ping",
+   "sig": "ping: number",
+   "doc": "Milliseconds there and back, 0 while not known.",
+   "file": "engine/net/net.ts"
+  },
+  {
+   "on": "Person",
+   "name": "seats",
+   "sig": "seats: number",
+   "doc": "People at that device.",
+   "file": "engine/net/net.ts"
+  },
+  {
    "on": "Physics",
    "name": "add",
    "sig": "add(e: Entity, o: BodyOptions, shapeObject?: Object3D): Body | undefined",
@@ -15535,7 +16164,7 @@
   {
    "on": "Physics",
    "name": "ray",
-   "sig": "ray(from: Place, dir: { x: number; y: number; z: number }, o?: RayOptions): RayHit | undefined",
+   "sig": "ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o?: RayOptions): RayHit | undefined",
    "doc": "The first thing a line from a place in a direction meets.",
    "file": "engine/physics/physics.ts"
   },
@@ -15963,7 +16592,7 @@
    "on": "Player",
    "name": "camera",
    "sig": "camera: CameraRig",
-   "doc": "Their camera.",
+   "doc": "Their camera. Whoever has no view on this screen, such as a computer player or somebody online, gets one that nobody looks through.",
    "file": "engine/input/input.ts"
   },
   {
@@ -16070,6 +16699,13 @@
    "sig": "frame(eye: Vector3, zoom: number)",
    "doc": "Simpler shapes further away.",
    "file": "engine/world/level/pool.ts"
+  },
+  {
+   "on": "Print",
+   "name": "add",
+   "sig": "add(v: number)",
+   "doc": "Zero and minus zero count as the same, and so does every kind of NaN.",
+   "file": "engine/net/codec.ts"
   },
   {
    "on": "Prop",
@@ -16520,6 +17156,132 @@
    "file": "engine/world/flora.ts"
   },
   {
+   "on": "Room",
+   "name": "busy",
+   "sig": "busy()",
+   "doc": "Tells everyone that we will not answer for a while.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Room",
+   "name": "create",
+   "sig": "create(code?)",
+   "doc": "Opens a room and leads it.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Room",
+   "name": "facts",
+   "sig": "facts: Record<string, any>",
+   "doc": "Anything the host wants everybody to know, sent with the list of members.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Room",
+   "name": "here",
+   "sig": "here",
+   "doc": "Everyone here now.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Room",
+   "name": "join",
+   "sig": "join(code: string)",
+   "doc": "Joins the room with this code.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Room",
+   "name": "leave",
+   "sig": "leave()",
+   "doc": "Leaves the room. Whoever is next on the list leads it from now on.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Room",
+   "name": "share",
+   "sig": "share()",
+   "doc": "Host only: tells everybody the state of the room.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Room",
+   "name": "term",
+   "sig": "term",
+   "doc": "Goes up by one each time the lead changes, so that an old host's messages are recognised.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "Room",
+   "name": "update",
+   "sig": "update(o: Partial<Pick<Member, 'name' | 'seats' | 'ready' | 'data'>>)",
+   "doc": "Changes our own name, number of people or readiness.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomEvents",
+   "name": "change",
+   "sig": "change(): void",
+   "doc": "Something to show has changed.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomEvents",
+   "name": "closed",
+   "sig": "closed(m: Member): string",
+   "doc": "Host only: why nobody can come in now, or ''.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomEvents",
+   "name": "data",
+   "sig": "data(from: string, d: Uint8Array, sure: boolean): void",
+   "doc": "Bytes from a member; the first byte is above 0.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomEvents",
+   "name": "hello",
+   "sig": "hello(): any",
+   "doc": "Extra facts for the hello message.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomEvents",
+   "name": "joined",
+   "sig": "joined(m: Member, hello: any): void",
+   "doc": "Host only: someone came in, or came back.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomEvents",
+   "name": "led",
+   "sig": "led(old: string): void",
+   "doc": "Someone else leads now: old was the host before.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomEvents",
+   "name": "left",
+   "sig": "left(m: Member): void",
+   "doc": "Host only: someone left, or has not been heard for a while.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomEvents",
+   "name": "over",
+   "sig": "over(why: string): void",
+   "doc": "The end: this device is out of the room.",
+   "file": "engine/net/room.ts"
+  },
+  {
+   "on": "RoomSetup",
+   "name": "version",
+   "sig": "version: string",
+   "doc": "Everyone must run the same file.",
+   "file": "engine/net/room.ts"
+  },
+  {
    "on": "Route",
    "name": "at",
    "sig": "at(d: number, out?)",
@@ -16539,6 +17301,34 @@
    "sig": "road(o?: RoadOptions)",
    "doc": "Lays a road along it, following the ground.",
    "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Rules",
+   "name": "keep",
+   "sig": "keep: boolean",
+   "doc": "Tools: carry on when machines differ.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Rules",
+   "name": "leave",
+   "sig": "leave: 'bot' | 'remove'",
+   "doc": "What becomes of a leaver's character.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Rules",
+   "name": "outfit",
+   "sig": "outfit(seats: Seat[], seed: number): void",
+   "doc": "Completes what the players and computer players chose, so that nobody goes without. The same everywhere.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Rules",
+   "name": "shared",
+   "sig": "shared: Map<string, { get(): any; set(v: any): void }>",
+   "doc": "Values that other parts keep for themselves and that must be the same everywhere.",
+   "file": "engine/net/session.ts"
   },
   {
    "on": "Run",
@@ -16591,10 +17381,31 @@
   },
   {
    "on": "Seat",
+   "name": "gone",
+   "sig": "gone: boolean",
+   "doc": "The person left during this scene; the computer has the place until it ends.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Seat",
    "name": "lookX",
    "sig": "lookX",
    "doc": "Looking, aiming, zooming and sliding that has not been used yet.",
    "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Seat",
+   "name": "peer",
+   "sig": "peer: string",
+   "doc": "Whose device; '' for a computer player.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Seat",
+   "name": "sub",
+   "sig": "sub: number",
+   "doc": "Which person at that device.",
+   "file": "engine/net/session.ts"
   },
   {
    "on": "Section",
@@ -16700,6 +17511,181 @@
    "sig": "unseen",
    "doc": "Seconds since it last saw the target.",
    "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Session",
+   "name": "advance",
+   "sig": "advance(): Promise<number>",
+   "doc": "Runs the steps that are due. Takes the place of the game's own way while a session is on.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "catching",
+   "sig": "catching: { from: number; to: number }",
+   "doc": "Set while this machine runs through steps it missed.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "choose",
+   "sig": "choose(who: Player | 'all' | undefined, show: (done: (answer: any) => void) => any): Promise<any>",
+   "doc": "Shows a choice, and gives every machine the answer on the same step. It is shown on the device of one player, of the host, or of everybody, and then the first answer counts. show may return a function that takes it away again.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "data",
+   "sig": "data(from: string, d: Uint8Array)",
+   "doc": "Bytes from another machine.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "delay",
+   "sig": "delay",
+   "doc": "Milliseconds from pressing a button to its effect, on a guest's machine: the middle one of the last few.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "differed",
+   "sig": "differed",
+   "doc": "How often a machine was found to differ, where it was first, and how often this one played the scene again.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "frames",
+   "sig": "frames(local: Uint8Array[]): Uint8Array[]",
+   "doc": "Takes the input read from this machine's devices, and gives everybody's for this step.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "greeting",
+   "sig": "greeting()",
+   "doc": "What a returning member says about where it was.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "joined",
+   "sig": "joined(m: Member, hello: any)",
+   "doc": "Host: someone came in, or came back.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "led",
+   "sig": "led(old: string)",
+   "doc": "Someone else leads now.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "left",
+   "sig": "left(m: Member)",
+   "doc": "Host: someone left.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "listening",
+   "sig": "listening: number",
+   "doc": "How many wait for g.on('join'), and how many of them are parts of the engine: only a game that waits for it makes characters for newcomers.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "on",
+   "sig": "on",
+   "doc": "Playing now.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "player",
+   "sig": "player: Player",
+   "doc": "The first person at this device.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "sceneStart",
+   "sig": "sceneStart()",
+   "doc": "From the plugin whenever a scene starts, before the game's own function builds it.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "seed",
+   "sig": "seed()",
+   "doc": "A seed for a scene that was given none: the shared one, or one that follows from it.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "sit",
+   "sig": "sit()",
+   "doc": "Gives everybody their place in g.players: the same order on every machine.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "standIn",
+   "sig": "standIn: [any, any]",
+   "doc": "How the game last had the computer play for somebody, for those who leave.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "start",
+   "sig": "start(name: string, params: any)",
+   "doc": "Host: starts a scene for everyone in the room.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "step",
+   "sig": "step",
+   "doc": "Number of the last step run, counted through all scenes.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "stop",
+   "sig": "stop()",
+   "doc": "The game is over and everyone is back in the room, or this device has left.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "tick",
+   "sig": "tick()",
+   "doc": "From the plugin, at the very start of a step.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "Session",
+   "name": "waitingFor",
+   "sig": "waitingFor: string[]",
+   "doc": "Names of those whose machines are still building the scene; the game starts when all are ready.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "SessionHooks",
+   "name": "go",
+   "sig": "go(name: string, params: any, fade: number): void",
+   "doc": "The game's own g.go.",
+   "file": "engine/net/session.ts"
+  },
+  {
+   "on": "SessionHooks",
+   "name": "own",
+   "sig": "own: Record<string, any>",
+   "doc": "The player's own saved values.",
+   "file": "engine/net/session.ts"
   },
   {
    "on": "Shape",
@@ -18991,6 +19977,20 @@
    "file": "engine/kit/garage/fx.ts"
   },
   {
+   "on": "Wires",
+   "name": "post",
+   "sig": "post(line: Line, box: Uint8Array, board: Board): void",
+   "doc": "Leaves sealed bytes for a member on a notice board.",
+   "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Wires",
+   "name": "signal",
+   "sig": "signal(line: Line, box: Uint8Array): void",
+   "doc": "Sends sealed bytes that help to set up a direct connection, by any way there is.",
+   "file": "engine/net/link.ts"
+  },
+  {
    "on": "WorldMap",
    "name": "bounds",
    "sig": "bounds: [number, number, number, number]",
@@ -19038,6 +20038,27 @@
    "sig": "z: number",
    "doc": "",
    "file": "engine/world/map.ts"
+  },
+  {
+   "on": "Writer",
+   "name": "block",
+   "sig": "block(a: Uint8Array)",
+   "doc": "Bytes with their length in front.",
+   "file": "engine/net/codec.ts"
+  },
+  {
+   "on": "Writer",
+   "name": "num",
+   "sig": "num(v: number)",
+   "doc": "A whole number from 0 up. Below 128 it takes one byte.",
+   "file": "engine/net/codec.ts"
+  },
+  {
+   "on": "Writer",
+   "name": "patch",
+   "sig": "patch(at: number, v: number)",
+   "doc": "Changes a byte written before.",
+   "file": "engine/net/codec.ts"
   }
  ]
 }

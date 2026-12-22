@@ -183,7 +183,7 @@ export class Input {
     p.ground.set(v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true)); p.over = this.g.inputs.byRef(v.getUint16(22, true), p.over); if (!p.down && !p.released) p.taken = false
   }
   /** @internal */ _clear() {
-    this._now = this._was = 0; this._since = []; this._last = []; this._alt = false; this.forced = null; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
+    this._now = this._was = 0; this._since = []; this._last = []; this._alt = false; this.forced = null; this.yaw = this.pitch = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
     Object.assign(this.pointer, { over: undefined, active: false, taken: false, down: false, pressed: false, released: false, tap: false, alt: false, dragX: 0, dragY: 0, zoom: 0, turn: 0 })
   }
 }
@@ -202,8 +202,15 @@ export class Player {
   think?: (p: Player, dt: number) => void
   /** @internal which screen shows them */ view = 0
   constructor(readonly g: Game, readonly index: number) { this.name = `Player ${index + 1}`; this.color = COLORS[index % COLORS.length]; this.input = new Input(g, this) }
-  /** Their camera. */
-  get camera(): CameraRig { return this.g.render.rigs[Math.min(this.view, this.g.render.rigs.length - 1)] }
+  private blind?: { of: CameraRig; rig: CameraRig }
+  /** Their camera. Whoever has no view on this screen, such as a computer player or somebody online, gets one that nobody looks through. */
+  get camera(): CameraRig {
+    const { rigs } = this.g.render, here = (p: Player) => p.local && !p.bot
+    if (here(this) || this === this.g.player && !this.g.players.some(here)) return rigs[Math.min(this.view, rigs.length - 1)]
+    if (this.blind?.of !== rigs[0]) this.blind = { of: rigs[0], rig: new (rigs[0].constructor as new (g: Game) => CameraRig)(this.g) }
+    const { rig } = this.blind!; if (!rig.target) rig.mode = rigs[0].mode
+    return rig
+  }
 }
 
 /** The player's own settings for the controls, kept between visits in g.save.$controls. */

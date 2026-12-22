@@ -94,3 +94,11 @@ test('people swim in deep water, leap out of it and walk ashore', async () => {
   const r = await s.eval(async (g) => { const h = g.find('h'), over = () => h.pos.y - g.water.height(h.pos.x, h.pos.z); let z = 0; while (z < 69 && g.water.depth(0, z) < 0.3) z += 1; h.pos.set(0, g.groundAt(0, z - 4), z - 4); h._snap(); g.player.camera.yaw = 0; g.input.set({ dir: { x: 0, z: 1 } }); await __geco.run(7); const out = { swims: h.swimming, high: over() }; g.input.set({ dir: { x: 0, z: 0 } }); await __geco.run(1); g.input.set({ press: ['jump'] }); await __geco.run(0.25); out.leaps = over(); g.input.set({ dir: { x: 0, z: -1 } }); await __geco.run(12); out.ashore = !h.swimming && h.mover.grounded; return out })
   assert.ok(r.swims, 'swims'); assert.ok(Math.abs(r.high) < 0.5, `floats at the surface: ${r.high}`); assert.ok(r.leaps > 0.15, `leaps out: ${r.leaps}`); assert.ok(r.ashore, 'walks ashore'); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a landscape is solid in the same places every time it is built, and online at every picture quality', async () => {
+  const solids = (g) => { const out = []; g.physics.world.forEachCollider((c) => { const t = c.translation(), v = c.shape.vertices ?? c.shape.heights ?? []; let h = v.length; for (let i = 0; i < v.length; i++) h = Math.imul(h ^ Math.round(v[i] * 1e4), 0x9e3779b1); out.push([t.x, t.y, t.z, h >>> 0].join()) }); return out }, all = []
+  for (const quality of ['high', 'low']) {
+    const s = await play(`g.world({ biome: 'graveyard' })`, { config: `seed: 5, players: { max: 4, online: true }`, tool: { quality } }); all.push(await s.eval(solids))
+    await s.eval((g) => g._enter('play', {})); all.push(await s.eval(solids)); await s.close()
+  }
+  assert.ok(all[0].length > 100); for (const x of all.slice(1)) assert.deepEqual(x, all[0])
+})

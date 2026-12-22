@@ -87,7 +87,7 @@ export class Body {
       this.mass = want
       for (const c of this.colliders) c.setContactForceEventThreshold(want * 90)
     }
-    this._keep(); physics.bodies.add(this); physics.dirty = true
+    this._keep(); physics.bodies.add(this); physics.fresh.add(this); physics.dirty = true
   }
   /** @internal */ _keep() { this._pos.copy(this.e.pos); this._vel.copy(this.e.vel); this._quat.copy(this.e.quat); this._spin.copy(this.spin) }
   /** Pushes a dynamic body with an instant kick (kg·m/s), at a point if given. */
@@ -106,7 +106,10 @@ export class Body {
       if (Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setRotation(e.quat, true); e._yaw = null }
       if (!near(e.vel, this._vel)) rb.setLinvel(e.vel, true)
       if (!near(this.spin, this._spin)) rb.setAngvel(this.spin, true)
-    } else if (this.kind === 'kinematic') { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
+    } else if (this.kind === 'kinematic') {
+      // Made in one place and put in another before its first step: it did not fly there.
+      if (this.physics.fresh.has(this)) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true) } else { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
+    }
     else if (!near(e.pos, this._pos) || Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this.physics.dirty = true }
     this._keep()
   }
@@ -119,7 +122,7 @@ export class Body {
   }
   remove() {
     for (const c of this.colliders) this.physics.owners.delete(c.handle)
-    this.physics.bodies.delete(this); this.physics.world.removeRigidBody(this.rb); this.physics.dirty = true
+    this.physics.bodies.delete(this); this.physics.fresh.delete(this); this.physics.world.removeRigidBody(this.rb); this.physics.dirty = true
   }
 }
 
@@ -129,6 +132,7 @@ export class Physics {
   events!: RAPIER.EventQueue
   readonly owners = new Map<number, Entity>()
   readonly bodies = new Set<Body>()
+  /** @internal those that have not been through a step yet */ readonly fresh = new Set<Body>()
   dirty = false
   private touching = new Map<string, [Entity, Entity]>()
   private hulls = new WeakMap<BufferGeometry, { points: Float32Array; index: Uint32Array }>()
@@ -137,19 +141,27 @@ export class Physics {
   reset() {
     this.events?.free(); this.world?.free()
     this.world = new RAPIER.World({ x: 0, y: -this.gravityValue, z: 0 }); this.world.timestep = 1 / 60
-    this.events = new RAPIER.EventQueue(true); this.owners.clear(); this.bodies.clear(); this.touching.clear(); this.dirty = false
+    this.events = new RAPIER.EventQueue(true); this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false
   }
   private gravityValue = 20
   /** Metres per second squared, downwards. 20 by default, which feels better in games than the real 9.8. */
   get gravity() { return this.gravityValue }
   set gravity(v: number) { this.gravityValue = v; this.world.gravity = { x: 0, y: -v, z: 0 } }
 
-  /** @internal makes new and moved static shapes visible to queries before the next step */
+  /**
+   * @internal makes new and moved static shapes visible to queries before the next step. Never while drawing: frames come at
+   * other moments on every machine, and the simulation must not depend on them. Tools that run the steps themselves may.
+   */
   flush() {
-    if (!this.dirty) return
+    if (!this.dirty || !this.g._inTick && !this.g.tool.hold) return
+    for (const b of this.fresh) b._flush()
     this.dirty = false
-    const t = this.world.timestep; this.world.timestep = 0; this.world.step(); this.world.timestep = t
+    const t = this.world.timestep; this.world.timestep = 0; this.world.step(this.events); this.world.timestep = t
+    this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) })
   }
+  /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
+  /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */
+  private over(a: number, b: number) { const i = this.early.findIndex((m) => m[2] && (m[0] === a && m[1] === b || m[0] === b && m[1] === a)); if (i >= 0) this.early.splice(i, 1); return i >= 0 }
 
   // ---- shapes ----
   /** Builds collision shapes for a model as it stands in its own space. */
@@ -205,7 +217,8 @@ export class Physics {
     return (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); if (!e) return o.solid !== false; if (list.includes(e)) return false; if (o.tag && !e.is(o.tag)) return o.solid !== false && e.body?.kind === 'static'; return true }
   }
   /** The first thing a line from a place in a direction meets. */
-  ray(from: Place, dir: { x: number; y: number; z: number }, o: RayOptions = {}): RayHit | undefined {
+  ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o: RayOptions = {}): RayHit | undefined {
+    if (Array.isArray(dir)) dir = { x: dir[0], y: dir[1], z: dir[2] }
     this.flush(); const p = toVec(from), len = Math.hypot(dir.x, dir.y, dir.z)
     if (!(len > 1e-9)) fail('g.ray() needs a direction with some length.', 'Pass a vector such as hero.forward, or b.pos.clone().sub(a.pos).')
     const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }
@@ -256,13 +269,15 @@ export class Physics {
       b._flush()
       if (b._push.length) { for (const [f, at] of b._push) { const i = { x: f.x / 60, y: f.y / 60, z: f.z / 60 }; at ? b.rb.applyImpulseAtPoint(i, at, true) : b.rb.applyImpulse(i, true) } b._push.length = 0 }
     }
-    w.step(this.events); this.dirty = false
+    w.step(this.events); this.dirty = false; this.fresh.clear()
     for (const b of this.bodies) if (b.kind === 'dynamic' && !b.rb.isSleeping()) b._read()
-    this.events.drainCollisionEvents((h1, h2, started) => {
+    const met = (h1: number, h2: number, started: boolean) => {
       const a = this.owners.get(h1), b = this.owners.get(h2)
       if (!a && !b) return
       if (a && b) this._touch(a, b, started); else if (started) (a ?? b)!.emit('touch', undefined)
-    })
+    }
+    const later: [number, number, boolean][] = []; this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) later.push([a, b, started]) })
+    for (const m of [...this.early.splice(0), ...later]) met(...m)
     this.events.drainContactForceEvents((ev) => {
       const a = this.owners.get(ev.collider1()), b = this.owners.get(ev.collider2()), f = ev.totalForceMagnitude()
       for (const [x, y] of [[a, b], [b, a]] as const) if (x?.alive && x.body?.kind === 'dynamic') { const speed = f / 60 / Math.max(0.01, x.body.mass); if (speed > 1.5) x.emit('impact', { other: y, speed }) }
@@ -285,7 +300,7 @@ declare module '../game' {
   interface Game {
     physics: Physics
     /** What does a line meet first? Returns { point, normal, dist, entity } or undefined. */
-    ray(from: Place, dir: { x: number; y: number; z: number }, o?: RayOptions): RayHit | undefined
+    ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o?: RayOptions): RayHit | undefined
     /** True when nothing solid stands between two places. */
     canSee(a: Place, b: Place): boolean
     /** Height of the ground at x, z: where something would stand. In a building, the lowest floor. */
@@ -300,6 +315,7 @@ export const physicsPlugin: Plugin = {
     g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }; return g.physics.clear(lift(a), lift(b)) }
     g.groundAt = (x, z) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z) ?? 0
   },
+  sceneReady(g) { g.physics.flush() },
   sceneEnd(g) { g.physics.reset() },
 }
 export const loadPhysics = () => RAPIER.init()

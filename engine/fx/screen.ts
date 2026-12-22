@@ -36,7 +36,7 @@ export class Screen {
   reset() { this.game = this.wrote = 1; this.frozen = 0; this.slow = null; this.flashing = null; this.rush = this.rushTo = 0; this.rushFor = Infinity }
   flash(color: Tint = '#ffffff', amount = 0.6, seconds = 0.3) { toColor(color, _c).getRGB(_rgb as any, SRGBColorSpace); this.flashing = { a: clamp(amount), t: 0, life: Math.max(0.02, seconds), c: [_rgb.r, _rgb.g, _rgb.b] } }
   slowmo(scale = 0.3, seconds = 0.8) { if (!(scale > 0 && scale <= 1)) fail(`g.slowmo(${scale}) is not possible.`, 'Give a speed above 0 and up to 1, then seconds: g.slowmo(0.3, 1).'); const s = this.slow; if (s && s.scale < scale && s.seconds - s.real > seconds) return; this.slow = { scale, seconds, real: 0 }; this.pace() }
-  hitstop(seconds = 0.07) { this.frozen = Math.max(this.frozen, Math.min(0.5, seconds)); this.pace() }
+  hitstop(seconds = 0.07) { if (this.g.net?.status && this.g.net.status !== 'off') return /* one player's blow must not freeze the others */; this.frozen = Math.max(this.frozen, Math.min(0.5, seconds)); this.pace() }
   speed(amount = 0.6, seconds = Infinity) { this.rushTo = clamp(amount, 0, 1.5); this.rushFor = seconds }
   get stopped() { return this.frozen > 0 }
   /** Slow motion changes how often steps run, and its length is counted in steps, so every machine of an online game slows down on the same ones. */
