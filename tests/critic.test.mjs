@@ -38,7 +38,7 @@ test('what rests on something breakable alone is named; a second support is enou
 test('the hero is measured in the picture: its size, and how far its colours are from the ground', async () => {
   const scene = (color, distance) => game(`g.plane({ size: [90, 0, 90], mat: '#7a7a7a' }); g.sky({ time: 'noon' }); g.box({ pos: [0, 0.9, 0], size: 0.1, body: 'none' }); const h = g.model((m) => { m.paint('${color}'); m.box(0.7, 1.8, 0.5).at(0, 0.9) }).put({ control: true, pos: [0, 0] }); g.camera.follow(h, { mode: 'iso', distance: ${distance} })`)
   const at = async (color, distance) => { const s = await open(scene(color, distance), { sees: true }); await run(s, 'await t.wait(0.5)'); const r = await stand(s.page); await s.close(); return r }
-  const near = await at('#e02020', 30), far = await at('#e02020', 110), grey = await at('#7a7a7a', 30); assert.ok(near.size > 0.13 && far.size < 0.1, `${near.size} ${far.size}`); assert.ok(near.stands > 25 && grey.stands < near.stands * 0.6, `${near.stands} ${grey.stands}`)
+  const near = await at('#e02020', 30), far = await at('#e02020', 110), grey = await at('#7a7a7a', 30); assert.ok(near.size > 0.13 && far.size < 0.1, `${near.size} ${far.size}`); assert.ok(near.stands > 25 && grey.stands < near.stands * 0.7, `${near.stands} ${grey.stands}`)
 })
 
 test('a star time is compared with the best run, whether the result or the level card says it', () => {

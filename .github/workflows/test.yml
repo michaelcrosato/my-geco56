@@ -6,15 +6,15 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
-      GECO_VOICE: ${{ matrix.part == 8 && 'on' || 'off' }} # one part is enough to try the voices: the one that runs their tests (see COST in tools/test-all.mjs)
+      GECO_VOICE: ${{ matrix.part == 10 && 'on' || 'off' }} # one part is enough to try the voices: the one that runs their tests (see COST in tools/test-all.mjs)
     steps:
       - uses: actions/checkout@v5
       # one command, on a machine that has nothing of ours
       - run: ./setup
-      - run: npm test -- --shard ${{ matrix.part }}/10 --log
+      - run: npm test -- --shard ${{ matrix.part }}/12 --log

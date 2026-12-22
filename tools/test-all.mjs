@@ -8,7 +8,7 @@ import { browser, closeBrowser } from './browser.mjs'
 const ROOT = path.resolve(import.meta.dirname, '..'), t0 = Date.now(), given = process.argv.slice(2), take = (name, n) => { const i = given.indexOf(name); return i < 0 ? [] : given.splice(i, n) }
 const [part, parts] = (take('--shard', 2)[1] ?? '1/1').split('/').map(Number), log = take('--log', 1).length > 0, only = given
 /** Seconds each group takes on four cores without a graphics card; anything else counts as five. */
-const COST = { sky: 150, net: 130, draw: 110, level: 55, ui: 50, world: 50, fx: 45, vehicle: 45, input: 40, creature: 30, audio: 30, ai: 25, docs: 20, voice: 20, character: 10 }
+const COST = { sky: 180, critic: 250, net: 140, draw: 130, look: 120, fx: 110, level: 95, runs: 300, tools: 200, world: 80, input: 70, panels: 70, hero: 70, creature: 65, ui: 60, vehicle: 60, combat: 57, ai: 46, audio: 40, flight: 35, docs: 27, voice: 27, water: 24, story: 20, character: 19, cast: 12, core: 10, 'engine-page': 8 }
 /** Groups that play in real time. With few cores to go round they run by themselves, after the others. */
 const QUIET = /^(net|audio|input)$/
 
