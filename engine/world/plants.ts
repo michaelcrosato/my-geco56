@@ -29,6 +29,7 @@ export interface PlantRule {
 }
 /** A circle of ground that is taken. */
 export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean; /** Grew by itself; nobody placed it. */ wild?: boolean; /** Light it throws on the ground. */ ember?: Ember }
+const NONE: Taken[] = [], weed = (t: Taken) => !!t.wild && !t.tree && t.r < 1.3
 const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _n = new Vector3()
 
 export class Plants {
@@ -61,8 +62,10 @@ export class Plants {
   /** Gives a glowing one its light. */
   private kindle(t: Taken, sp: Species, scale: number) { const e = sp.glow; if (e) this.embers.push(t.ember = { x: t.x, y: this.terrain.height(t.x, t.z), z: t.z, r: e[0] * scale, power: e[1], color: e[2] ? new Color(e[2]) : this.crystalLight }); return t }
   private untake(t: Taken) { if (t.ember) { const i = this.embers.indexOf(t.ember); if (i >= 0) this.embers.splice(i, 1); t.ember = undefined } const i = this.taken.indexOf(t); if (i >= 0) this.taken.splice(i, 1); const c = this.grid.get(this.key(t.x, t.z)); if (c) { const j = c.indexOf(t); if (j >= 0) c.splice(j, 1) } }
-  /** Is a circle of ground free? Building sites count as taken unless sites is false. */
-  free(x: number, z: number, r: number, sites = true) { const n = Math.ceil((r + 7) / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.grid.get(this.key(x + i * 8, z + j * 8)); if (c) for (const t of c) { if (t.site && !sites) continue; const d = r + t.r, dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < d * d) return false } } return true }
+  /** Is a circle of ground free? Building sites count as taken unless sites is false, and small wild plants unless weeds is false. */
+  free(x: number, z: number, r: number, sites = true, weeds = true) { const n = Math.ceil((r + 7) / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.grid.get(this.key(x + i * 8, z + j * 8)); if (c) for (const t of c) { if (t.site && !sites || !weeds && weed(t)) continue; const d = r + t.r, dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < d * d) return false } } return true }
+  /** Takes away the small wild plants in a circle, for something the game itself puts there. */
+  weed(x: number, z: number, r: number) { const n = Math.ceil((r + 7) / 8), gone: Taken[] = []; for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const t of this.grid.get(this.key(x + i * 8, z + j * 8)) ?? NONE) if (weed(t) && (t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r) ** 2) gone.push(t); for (const t of gone) this.remove(t) }
 
   /** Sets down one of the plants, or a library model. With a tag it becomes an entity. */
   set(name: string, x: number, z: number, rng: Rng, o: { scale?: number; solid?: boolean; tilt?: number; tag?: string; hp?: number } = {}): Taken {

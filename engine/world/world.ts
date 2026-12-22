@@ -457,8 +457,9 @@ function scatter(g: Game, names: string | string[], o: ScatterOptions): Scatter 
   for (let k = 0; k < o.count * 40 && items.length + ents.length < o.count; k++) {
     let x: number, z: number; if (A) { x = A[0] + (A[2] - A[0]) * rng.next(); z = A[1] + (A[3] - A[1]) * rng.next() } else if (R >= S && live) { x = (rng.next() * 2 - 1) * S; z = (rng.next() * 2 - 1) * S } else { const a = rng.next() * 6.283185, d = Math.sqrt(rng.next()) * R; x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d }
     x = Math.round(x * 256) / 256; z = Math.round(z * 256) / 256; const name = rng.pick(list), size = Math.round(rng.range(sc[0], sc[1]) * 256) / 256, sp = SPECIES[name], meta = g.assets.meta('model', name), room = o.apart !== undefined ? o.apart / 2 : (sp?.room ?? Math.max(meta?.size?.[0] ?? 1, meta?.size?.[2] ?? 1) * 0.42) * size
-    if (o.avoid?.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room) ** 2) || !home.plants.free(x, z, room, !own)) continue
+    if (o.avoid?.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room) ** 2) || !home.plants.free(x, z, room, !own, !own)) continue
     if (live) { if (live.land.out(x, z) > -1 || live.slope(x, z) > (o.steep ?? 0.6)) continue; const y = live.height(x, z); if (o.on ? live.surface(x, z) !== o.on : live.level !== null && y < live.level + 0.2) continue; if (!o.on && live.terrain.read(1, x, z) > 0.2) continue }
+    if (own) home.plants.weed(x, z, room)
     if (o.tag && !sp) { const e = g.prop(name, { pos: [x, z], rot: rng.next() * 6.283, scale: size, tag: o.tag, hp: o.hp, body: o.body }); ents.push(e); home.plants.take({ x, z, r: room }) }
     else items.push(home.plants.set(name, x, z, rng, { scale: size, solid: o.body !== 'none', tilt: o.tilt, tag: o.tag, hp: o.hp }))
   }

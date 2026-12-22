@@ -58,7 +58,7 @@ export function digBed(t: Terrain, line: Course, width: number, depth: number, f
 }
 /** Reeds in clumps, stones half in the water and lilies where it lies still. Most of the shore stays open. */
 export function dress(p: Plants, height: (x: number, z: number) => number, s: Shore, level: number, grows: string[], lilies: boolean, rng: Rng) {
-  const n = clamp(Math.round(TAU * s.r / 9), 3, 16), turn = rng.next() * TAU, put = (what: string, a: number, e: number, scale: number, y?: number) => { const d = s.reach(a) + e, x = Math.round((s.x + Math.cos(a) * d) * 256) / 256, z = Math.round((s.z + Math.sin(a) * d) * 256) / 256; if (d > 0.4 && (y !== undefined || height(x, z) > level - 0.62) && p.free(x, z, 0.12, false)) p.put(what, x, z, rng, { scale: Math.round(scale * 256) / 256, y }) }
+  const n = clamp(Math.round(TAU * s.r / 9), 3, 16), turn = rng.next() * TAU, put = (what: string, a: number, e: number, scale: number, y?: number) => { const d = s.reach(a) + e, x = Math.round((s.x + Math.cos(a) * d) * 256) / 256, z = Math.round((s.z + Math.sin(a) * d) * 256) / 256; if (d > 0.4 && (y !== undefined || height(x, z) > level - 0.62) && p.free(x, z, 0.12, false)) p.put(what, x, z, rng, { scale: Math.round(scale * 256) / 256, y }).wild = true }
   for (let i = 0; i < n; i++) {
     const a = turn + (i + rng.range(-0.32, 0.32)) / n * TAU, along = 1 / Math.max(1, s.r), what = rng.next()
     if (what < 0.58 && grows.length) { const kind = rng.pick(grows); for (let k = rng.int(3, 6); k > 0; k--) put(kind, a + rng.range(-1.7, 1.7) * along, rng.range(-1, 0.35), rng.range(0.7, 1.15)) }
@@ -70,6 +70,6 @@ export function dress(p: Plants, height: (x: number, z: number) => number, s: Sh
 export function dressBed(p: Plants, height: (x: number, z: number) => number, line: Course, width: number, grows: string[], rng: Rng) {
   let next = 3; for (let i = 1, run = 0; i + 1 < line.length; i++) {
     const a = line[i - 1], b = line[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; run += l; if (run < next) continue; next = run + rng.range(3, 9); const side = rng.chance(0.5) ? 1 : -1, still = Math.abs(line[i + 1].y - a.y) / l < 0.25, kind = still && grows.length && rng.chance(0.5) ? rng.pick(grows) : rng.chance(0.5) ? 'stones' : 'rock'
-    for (let k = rng.int(2, 4); k > 0; k--) { const e = side * (width * 0.5 + rng.range(-0.45, 0.6)), u = rng.range(-1.2, 1.2), x = Math.round((b.x + (b.x - a.x) / l * u - (b.z - a.z) / l * e) * 256) / 256, z = Math.round((b.z + (b.z - a.z) / l * u + (b.x - a.x) / l * e) * 256) / 256; if (height(x, z) > b.y - 0.5 && p.free(x, z, 0.12, false)) p.put(kind, x, z, rng, { scale: Math.round((kind === 'rock' ? rng.range(0.2, 0.42) : rng.range(0.75, 1.15)) * 256) / 256 }) }
+    for (let k = rng.int(2, 4); k > 0; k--) { const e = side * (width * 0.5 + rng.range(-0.45, 0.6)), u = rng.range(-1.2, 1.2), x = Math.round((b.x + (b.x - a.x) / l * u - (b.z - a.z) / l * e) * 256) / 256, z = Math.round((b.z + (b.z - a.z) / l * u + (b.x - a.x) / l * e) * 256) / 256; if (height(x, z) > b.y - 0.5 && p.free(x, z, 0.12, false)) p.put(kind, x, z, rng, { scale: Math.round((kind === 'rock' ? rng.range(0.2, 0.42) : rng.range(0.75, 1.15)) * 256) / 256 }).wild = true }
   }
 }
