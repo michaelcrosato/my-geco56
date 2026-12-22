@@ -7,7 +7,8 @@ import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 const HERE = import.meta.dirname, ROOT = path.resolve(HERE, '..', '..')
-export const HOME = path.join(ROOT, '.tools', 'voice'), MODEL = JSON.parse(fs.readFileSync(path.join(HERE, 'model.json'), 'utf8'))
+/** GECO_VOICE_HOME lets several checkouts share one. */
+export const HOME = process.env.GECO_VOICE_HOME ? path.resolve(process.env.GECO_VOICE_HOME) : path.join(ROOT, '.tools', 'voice'), MODEL = JSON.parse(fs.readFileSync(path.join(HERE, 'model.json'), 'utf8'))
 const stamp = path.join(HOME, 'ready.json'), failed = path.join(HOME, 'failed.json'), read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch { return undefined } }
 const want = createHash('sha1').update(fs.readFileSync(path.join(HERE, 'package-lock.json'))).update(fs.readFileSync(path.join(HERE, 'model.json'))).update(`${process.platform} ${process.arch}`).digest('hex')
 /** 'ready', 'missing', or why it does not work here. */

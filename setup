@@ -25,8 +25,9 @@ else
   export PATH="$PWD/.tools/node/bin:$PATH"
 fi
 
-# 2. Libraries, exactly as locked
-if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then say "Installing libraries …"; npm ci --no-audit --no-fund --loglevel=error || die "npm could not install the libraries" "check the network, then run ./setup again"; fi
+# 2. Libraries, exactly as locked. A linked folder belongs to another checkout: npm ci would empty it there.
+if [ -L node_modules ] && [ -d node_modules ]; then :
+elif [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then say "Installing libraries …"; npm ci --no-audit --no-fund --loglevel=error || die "npm could not install the libraries" "check the network, then run ./setup again"; fi
 
 # 3. A browser that can draw: one that is here already, or a private copy in .tools
 if ! node tools/doctor.mjs --quiet; then
@@ -39,4 +40,7 @@ if ! node tools/doctor.mjs --quiet; then
   fi
 fi
 node tools/doctor.mjs || exit 1
+
+# 4. Voices for spoken dialogue, in .tools/voice. Games work without them (then people babble), so this may fail. GECO_VOICE=off leaves them out.
+node tools/voice/install.mjs || true
 say "Ready. Start with GUIDE.md, then: ./geco new my-game"

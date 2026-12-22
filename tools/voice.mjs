@@ -7,9 +7,9 @@ import { createHash } from 'node:crypto'
 import { fork } from 'node:child_process'
 import { build as esbuild } from 'esbuild'
 
-const ROOT = path.resolve(import.meta.dirname, '..'), CACHE = path.join(ROOT, '.cache', 'voice'), VOICE = path.join(import.meta.dirname, 'voice')
-/** What the command line switches on: fetching the recorder when it is missing, and saying what is going on. Tests leave both off. */
-export const voices = { install: false, tell: () => {} }
+const ROOT = path.resolve(import.meta.dirname, '..'), VOICE = path.join(import.meta.dirname, 'voice')
+/** The command line switches on two things: fetching the recorder when it is missing (install), and saying what is going on (tell). Tests leave them off, and may record with something of their own. */
+export const voices = { install: false, tell: () => {}, cache: path.join(ROOT, '.cache', 'voice'), /** (jobs, cache) → reasons why some failed */ record: undefined }
 /** Who made the voices, for the credits. */
 const CREDITS = { kokoro: { name: 'Kokoro-82M, the voices', author: 'hexgrad', licence: 'Apache-2.0', url: 'https://huggingface.co/hexgrad/Kokoro-82M' } }
 
@@ -21,7 +21,7 @@ const recipe = () => { const h = createHash('sha1'); for (const f of ['speech.mj
 
 /** Records what is missing, several lines at a time. Gives the reasons why some failed. */
 async function speak(jobs) {
-  const { HOME, alone } = await import('./voice/install.mjs'), have = (j) => fs.existsSync(path.join(CACHE, j.key + '.json')), errors = []
+  const { HOME, alone } = await import('./voice/install.mjs'), CACHE = voices.cache, have = (j) => fs.existsSync(path.join(CACHE, j.key + '.json')), errors = []
   await alone(CACHE, async () => {
     const todo = jobs.filter((j) => !have(j)); if (!todo.length) return; const letters = todo.reduce((a, j) => a + j.text.length, 0), cores = os.availableParallelism?.() ?? os.cpus().length, most = Math.max(1, Math.min(4, Math.floor(cores / 4), Math.floor(os.freemem() / 6e8))), crew = Math.min(most, Math.ceil(letters / 250)), threads = Math.max(1, Math.min(4, Math.floor(cores / crew))), t0 = Date.now(), guess = 2 + letters * 0.013 / crew * (4 / threads)
     voices.tell(`Recording ${todo.length} line${todo.length > 1 ? 's' : ''}${guess > 20 ? ` (about ${Math.round(guess / 10) * 10} s; each is kept, so a second try goes on from here)` : ''} …`)
@@ -65,10 +65,10 @@ export async function recordGame(files) {
     const name = S.lineName(l, l.text), v = MODEL.voices[l.voice], job = { text: l.text.trim().replace(/\s+/g, ' ').slice(0, 1500), id: v.id, speed: v.speed, as: l.as, pace: l.pace ?? 1, pitch: l.pitch ?? 1 }; jobs.set(name, { ...job, name, voice: l.voice, key: createHash('sha1').update(sure + JSON.stringify(job)).digest('hex').slice(0, 24) })
   }
   const odd = [...jobs.values()].filter((j) => (j.text.match(/[^\p{Script=Latin}\P{L}]|[ßñøåäöüœęłşžčř]/giu) ?? []).length > j.text.length * 0.04); if (odd.length) warnings.push(`The recorded voices speak English, but ${odd.length > 1 ? `${odd.length} lines are` : 'a line is'} in another language: "${short(odd[0].text)}".\n  Fix: use a babbling voice there: { voice: 'woman' }.`)
-  const missing = [...jobs.values()].filter((j) => !fs.existsSync(path.join(CACHE, j.key + '.json')))
+  const CACHE = voices.cache, missing = [...jobs.values()].filter((j) => !fs.existsSync(path.join(CACHE, j.key + '.json')))
   if (missing.length) {
-    let how = state(); if (how === 'missing' && voices.install) how = await install(voices.tell)
-    if (how === 'ready') { const errors = await speak(missing); if (errors.length) warnings.push(`${errors.length} line${errors.length > 1 ? 's' : ''} could not be recorded, and babble: ${errors[0]}.\n  Fix: run ./geco again; if it stays, change the wording.`) }
+    let how = voices.record ? 'ready' : state(); if (how === 'missing' && voices.install) how = await install(voices.tell)
+    if (how === 'ready') { const errors = await (voices.record ?? speak)(missing, CACHE); if (errors.length) warnings.push(`${errors.length} line${errors.length > 1 ? 's' : ''} could not be recorded, and babble: ${errors[0]}.\n  Fix: run ./geco again; if it stays, change the wording.`) }
     else if (how !== 'switched off with GECO_VOICE=off') warnings.push(`${missing.length === jobs.size ? 'All' : missing.length} ${missing.length} recorded lines babble, because the voices are not installed${how === 'missing' ? '' : `: ${how}`}.\n  Fix: run ./setup. It needs registry.npmjs.org and huggingface.co, once.`.replace(/^All (\d+)/, 'All $1').replace(/^(\d+) \1/, '$1'))
   }
   for (const j of jobs.values()) {

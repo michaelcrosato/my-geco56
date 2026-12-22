@@ -121,7 +121,7 @@
     "who": {
      "type": "string | Entity",
      "optional": true,
-     "doc": "Who asks."
+     "doc": "Who asks, in their own voice."
     },
     "portrait": {
      "type": "string | boolean",

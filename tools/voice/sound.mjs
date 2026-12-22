@@ -85,10 +85,10 @@ export const EFFECTS = {
     const lead = Math.round(0.45 * sr), v = filter(x, sr, 'high', 170), breath = spectral(v, 512, 128, (re, im) => { for (let i = 1; i < 256; i++) { const m = Math.hypot(re[i], im[i]) * (i * sr / 512 > 900 ? 1.5 : 0.8), p = rnd() * TAU; re[i] = re[512 - i] = m * Math.cos(p); im[i] = m * Math.sin(p); im[512 - i] = -im[i] } })
     const other = (rate, depth, delay) => { const y = new Float32Array(v.length); for (let i = 0; i < v.length; i++) { const c = i - sr * (delay + depth * (1 + Math.sin(TAU * rate * i / sr))), k = Math.floor(c), u = c - k; if (k >= 0 && k + 1 < v.length) y[i] = v[k] * (1 - u) + v[k + 1] * u } return y }
     const body = mix([v, 0.42], [other(0.31, 0.0034, 0.011), 0.4], [other(0.23, 0.0041, 0.019), 0.34], [breath, 0.75]), back = Float32Array.from(body).reverse(), swell = room(filter(back, sr, 'high', 300), sr, { seconds: 1.1, size: 1.2, damp: 0.3 }).reverse(), before = swell.length - body.length
-    const pre = swell.slice(Math.max(0, before - lead)), after = room(body, sr, { seconds: 2.6, size: 1.5, damp: 0.28, wait: 0.03 }), y = mix([body, 0.8, lead], [after, 0.42, lead], [pre, 0.5]); for (let i = 0; i < lead; i++) y[i] *= (i / lead) ** 1.5; return [y, lead / sr]
+    const pre = swell.slice(Math.max(0, before - lead)), after = room(body, sr, { seconds: 1.9, size: 1.5, damp: 0.3, wait: 0.03 }), y = mix([body, 0.8, lead], [after, 0.42, lead], [pre, 0.5]); for (let i = 0; i < lead; i++) y[i] *= (i / lead) ** 1.5; return [y, lead / sr]
   } },
   // Loudspeakers in a stadium, a king in his cathedral.
-  hall: { rate: 1, pace: 0.95, make(x, sr) { const v = chain(x, sr, ['high', 130], ['peak', 2400, 0.9, 2.5]); return mix([v, 0.85], [room(chain(v, sr, ['high', 220], ['low', 5200]), sr, { seconds: 2, size: 1.6, damp: 0.42, wait: 0.028, slaps: [[0.105, 0.3], [0.21, 0.17], [0.33, 0.09]] }), 0.4]) } },
+  hall: { rate: 1, pace: 0.95, make(x, sr) { const v = chain(x, sr, ['high', 130], ['peak', 2400, 0.9, 2.5]); return mix([v, 0.85], [room(chain(v, sr, ['high', 220], ['low', 5200]), sr, { seconds: 1.5, size: 1.6, damp: 0.42, wait: 0.028, slaps: [[0.105, 0.3], [0.21, 0.17], [0.33, 0.09]] }), 0.4]) } },
 }
 
 // ---- loudness ----
@@ -103,7 +103,9 @@ export function level(x, sr, want = -17) {
   // a limiter that sees the peaks coming
   let env = 1; for (let i = n - 1; i >= 0; i--) hold[i] = Math.min(1, top / (Math.abs(y[i]) + 1e-9)); const out = new Float32Array(n), up = 1 / (sr * 0.06)
   for (let i = 0; i < n; i++) { let need = 1; for (let k = i; k < Math.min(n, i + look); k += 1) if (hold[k] < need) need = hold[k]; env = need < env ? env + (need - env) * 0.09 : Math.min(1, env + up * (1 - env) * 3); out[i] = Math.max(-top, Math.min(top, y[i] * Math.min(env, Math.max(need, env)))) }
-  const f = Math.min(n >> 1, Math.round(sr * 0.03)); for (let i = 0; i < f; i++) out[n - 1 - i] *= i / f; for (let i = 0; i < 48; i++) out[i] *= i / 48; return out
+  // The end of an echo that nobody hears is not worth its bytes.
+  const w = Math.round(sr * 0.02), most = peak(out) * 0.0075; let end = n; while (end > w * 6) { let e = 0; for (let i = end - w; i < end; i++) e += out[i] * out[i]; if (Math.sqrt(e / w) > most) break; end -= w }
+  const y2 = out.slice(0, Math.min(n, end + w)), f = Math.min(y2.length >> 1, Math.round(sr * (end < n - w ? 0.25 : 0.03))); for (let i = 0; i < f; i++) y2[y2.length - 1 - i] *= i / f; for (let i = 0; i < 48; i++) y2[i] *= i / 48; return y2
 }
 /** How open the mouth is, one digit for every 1/20 s. */
 export function mouth(x, sr, seconds, from = 0) {

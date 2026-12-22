@@ -1,8 +1,9 @@
 // Speech for dialogue: lines that were recorded while the game was built, and made-up speech for all others:
 // a short syllable for every bit of text, with the melody of a sentence.
+import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
-import { Rng, type Place } from '../core/math'
+import { Rng, toVec, type Place } from '../core/math'
 import { fail, suggest, warn } from '../core/errors'
 import { cook, polish, type RecipeOptions } from './dsp'
 import { SPEAKERS, VOICE_EFFECTS, VOICE_NAMES, lineName, type LineMeta, type Voiced, type VoiceEffect, type VoiceName } from './lines'
@@ -87,9 +88,10 @@ const banks = new WeakMap<BaseAudioContext, Map<string, { b?: AudioBuffer }[]>>(
 export class Babble implements Speech {
   playing = true
   /** Opens and shuts with the syllables. */ get level() { const t = this.m.time - this.t0; return this.playing && t < this.seconds ? Math.max(0, 0.35 + 0.65 * Math.sin(t * 23) * Math.sin(t * 9.1 + 1)) * 0.75 : 0 }
+  /** Metres away, -1 for a voice from everywhere. */ get far() { return this.o.at === undefined ? -1 : this.e.dist }
   private t0: number
   private srcs: AudioBufferSourceNode[] = []; private e: Emitter
-  constructor(private m: Mixer, readonly text: string, /** How long it takes. */ readonly seconds: number, notes: [number, number, number, number][], stretch: number, kind: VoiceKind, o: VoiceOptions) {
+  constructor(private m: Mixer, readonly text: string, /** How long it takes. */ readonly seconds: number, notes: [number, number, number, number][], stretch: number, kind: VoiceKind, private o: VoiceOptions) {
     const c = m.ctx; let per = banks.get(c); if (!per) banks.set(c, per = new Map()); let bank = per.get(kind); const sr = c.sampleRate
     if (!bank) { per.set(kind, bank = Array.from({ length: 20 }, () => ({}))); bank.forEach((slot, i) => m.bank.queue((function* () { const s = yield* cook(syllable(kind, VOWELS[i % 5], ONSETS[Math.floor(i / 5)]), sr, i + 1); return polish(s, sr, -19) })(), (s) => { slot.b = c.createBuffer(s.length, s[0].length, sr); s.forEach((x, k) => slot.b!.copyToChannel(x as any, k)) }, true)) }
     this.t0 = m.time; this.e = new Emitter(m, o.at as any, 'voice', o.range ?? 45); const t0 = c.currentTime + 0.05, vol = soft(o.volume ?? 1), p = o.pitch ?? 1; let i = 0; this.end = m.time + seconds + 0.6
@@ -116,18 +118,19 @@ const onset = (b: AudioBuffer) => { const x = b.getChannelData(0), n = Math.min(
 export class Recording implements Speech {
   playing = true; readonly seconds: number; private t = 0; private src?: AudioBufferSourceNode; private vol: GainNode; private e: Emitter; private sound?: AudioBuffer; private skip = 0; private began = 0; private loud: number
   constructor(private m: Mixer, readonly text: string, name: string, private meta: LineMeta, private o: VoiceOptions & { /** Can be followed from anywhere. */ near?: boolean }) {
-    this.seconds = meta.dur; this.e = new Emitter(m, o.at as any, 'voice', o.near ? 400 : o.range ?? 45); this.vol = m.ctx.createGain(); this.vol.connect(this.e.in); this.vol.gain.value = this.loud = soft(o.volume ?? 1); m.talk.add(this)
+    this.seconds = meta.dur; this.e = new Emitter(m, o.at as any, 'voice', o.near ? 400 : o.range ?? 45); this.vol = m.ctx.createGain(); this.vol.connect(this.e.in); this.vol.gain.value = this.loud = soft(o.volume ?? 1) * (o.at === undefined ? 0.75 : 1); m.talk.add(this) // from everywhere it would be louder than from one place
     void unpack(m, name).then((b) => { if (!b) this.stop(); if (!b || !this.playing) return; this.sound = b; this.skip = onset(b); if (this.t < 0.25) this.t = 0; if (!m.g.paused) this.start() })
   }
   private start() {
     const c = this.m.ctx, s = this.src = c.createBufferSource(); s.buffer = this.sound!; s.connect(this.vol); this.began = c.currentTime - this.t; try { s.start(0, this.skip + this.t) } catch { /* past its end */ }
   }
   private hush() { const s = this.src; this.src = undefined; if (s) { try { s.stop() } catch { /* ended */ } s.disconnect() } }
+  get far() { return this.o.at === undefined || this.o.near ? -1 : this.e.dist }
   get level() { return this.playing ? (+this.meta.m[Math.floor(this.t * 20)] || 0) / 9 : 0 }
   /** @internal */ _update(dt: number) {
     const { m, o } = this, c = m.ctx; this.e.update(dt); if (m.g.paused) { this.hush(); return }
     this.t += dt; if (this.t > this.meta.all + 0.1 || this.e.gone) return this.stop()
-    if (this.t < this.seconds) m.duck(0.2, 0.5)
+    if (this.t < this.seconds) m.duck(0.2, 0.5 * Math.min(1, this.e.heard * 1.6))
     if (o.near && this.e.heard < 0.6) this.vol.gain.setTargetAtTime(this.loud * Math.min(5, 0.6 / Math.max(0.02, this.e.heard)), c.currentTime, 0.05)
     if (!this.sound) return; if (!this.src) this.start(); else if (!m.g.tool.hold && Math.abs(c.currentTime - this.began - this.t) > 0.3) { this.hush(); this.start() }
   }
@@ -162,12 +165,13 @@ export function standIn(v: Voiced): { kind: VoiceKind; pitch: number } {
 }
 /** Speaks a line: the recording, or babble in its place. */
 export function utter(m: Mixer, text: string, v: Voiced, o: Omit<VoiceOptions, 'kind' | 'as'> & { near?: boolean }, where: string): Speech {
-  const { g } = m, rec = recorded(g, v, text), late = ((g as any).net?.progress ?? 1) < 1, plain = text.replace(/\[\w+\]|:\w+:|\*/g, '')
-  m.note({ name: `voice ${v.voice}`, text: plain, time: +g.time.toFixed(3), volume: late ? 0 : soft(o.volume ?? 1), at: o.at instanceof Entity ? o.at.pos.toArray().map((x) => +x.toFixed(1)) as any : undefined, bus: 'voice', from: rec ? 'library' : 'synth', ...(late ? { lost: 'off' } : {}) })
-  if (late) return { text, seconds: rec?.[1].dur ?? 1, playing: false, level: 0, stop() {} } // somebody who joins late runs through what they missed in silence
-  if (rec) return new Recording(m, text, rec[0], rec[1], o)
+  const { g } = m, rec = recorded(g, v, text), plain = text.replace(/\[\w+\]|:\w+:|\*/g, ''), as = standIn(v), made = rec ? undefined : speech(plain.slice(0, 600), as.kind, v.pace ?? 1), stretch = o.seconds && made ? Math.min(2.2, Math.max(0.45, o.seconds / made.seconds)) : 1, seconds = rec ? rec[1].dur : made!.seconds * stretch
+  const at = o.at === undefined ? undefined : o.at instanceof Entity ? o.at.pos : toVec(o.at as Place, new Vector3(), (x, z) => g.groundAt(x, z), where), far = at && !o.near ? (m.listen(), m.ear(at)[0]) : -1; let lost = ((g as any).net?.progress ?? 1) < 1 ? 'off' : far >= (o.range ?? 45) ? 'far' : '' // who joins late runs through what they missed in silence
+  // Three people at once can still be told apart. Of more, the farthest fall silent.
+  if (!lost && far >= 0) { const crowd = [...m.talk].filter((t) => t.far >= 0).sort((a, b) => b.far - a.far); if (crowd.length > 2) { if (crowd[0].far > far) crowd[0].stop(); else lost = 'busy' } }
+  m.note({ name: `voice ${v.voice}`, text: plain, time: +g.time.toFixed(3), volume: lost ? 0 : soft(o.volume ?? 1), at: at?.toArray().map((x) => +x.toFixed(1)) as any, bus: 'voice', from: rec ? 'library' : 'synth', ...(lost ? { lost } : {}) })
   // The build tells what it could not record. What it did not notice shows here, with the exact text.
-  const about: any = g.assets.manifest['data:voices']?.inline; if (v.voice && v.voice in SPEAKERS && about?.on && !about.open) warn(`${where}: "${text.length > 70 ? text.slice(0, 68) + ' …' : text}" has no recording in the voice of ${v.voice}, so it babbles. The build did not see that your code says this.`, `Give the text to the speaker in the cast: cast: { Name: { voice: '${v.voice}', lines: ['…'] } }. Whole texts in quotes, in tables or in g.say itself are found by themselves.`)
-  const as = standIn(v), s = speech(plain.slice(0, 600), as.kind, v.pace ?? 1), stretch = o.seconds ? Math.min(2.2, Math.max(0.45, o.seconds / s.seconds)) : 1
-  return new Babble(m, text, s.seconds * stretch, s.notes, stretch, as.kind, { ...o, pitch: as.pitch })
+  const about: any = g.assets.manifest['data:voices']?.inline; if (!rec && v.voice && v.voice in SPEAKERS && about?.on && !about.open) warn(`${where}: "${text.length > 70 ? text.slice(0, 68) + ' …' : text}" has no recording in the voice of ${v.voice}, so it babbles. The build did not see that your code says this.`, `Give the text to the speaker in the cast: cast: { Name: { voice: '${v.voice}', lines: ['…'] } }. Whole texts in quotes, in tables or in g.say itself are found by themselves.`)
+  if (lost) return { text, seconds, playing: false, level: 0, stop() { /* nothing was heard */ } }
+  return rec ? new Recording(m, text, rec[0], rec[1], o) : new Babble(m, text, seconds, made!.notes, stretch, as.kind, { ...o, pitch: as.pitch })
 }

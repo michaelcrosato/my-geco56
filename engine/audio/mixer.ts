@@ -291,7 +291,7 @@ export class Sound {
 const LIMITS: Record<string, number> = { low: 18, medium: 28, high: 44, ultra: 56 }
 /** Everything that is playing, and the ear that hears it. */
 export class Mixer {
-  readonly graph: Graph; readonly bank: Bank; readonly sounds = new Set<Sound>(); readonly engines = new Set<{ _update(dt: number): void; stop(fade?: number): void }>(); readonly talk = new Set<{ _update(dt: number): void; stop(): void }>(); readonly log: Heard[] = []
+  readonly graph: Graph; readonly bank: Bank; readonly sounds = new Set<Sound>(); readonly engines = new Set<{ _update(dt: number): void; stop(fade?: number): void }>(); readonly talk = new Set<{ readonly far: number; _update(dt: number): void; stop(): void }>(); readonly log: Heard[] = []
   /** Real seconds, or game seconds when the tools run the game. */ time = 0
   /** Playback speed in slow motion. */ slow = 1
   rich = true; hrtf = false; /** 1 when the ear is under a roof. */ cover = 0
