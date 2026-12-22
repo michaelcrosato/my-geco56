@@ -55,7 +55,7 @@ for (const sf of program.getSourceFiles()) {
     if (ts.isInterfaceDeclaration(n) && isWanted(n.name.text) && n.parent === sf) { const at = path.relative(ROOT, sf.fileName), was = owner.get(n.name.text); if (was && was !== at) twice.push(`${n.name.text} is declared in ${was} and in ${at}`); owner.set(n.name.text, at) }
     if (ts.isInterfaceDeclaration(n) && isWanted(n.name.text)) { const sym = ck.getSymbolAtLocation(n.name); collect(ck.getDeclaredTypeOfSymbol(sym), n.name.text) }
     if (ts.isModuleDeclaration(n) && n.body) ts.forEachChild(n.body, visit)
-    if ((ts.isInterfaceDeclaration(n) || ts.isClassDeclaration(n)) && n.name && ['Game', 'Entity', 'Character', 'Creature', 'Vehicle', 'Player', 'Input', 'Inputs', 'CameraRig', 'Hud', 'Prop'].includes(n.name.text)) {
+    if ((ts.isInterfaceDeclaration(n) || ts.isClassDeclaration(n)) && n.name && ['Game', 'Entity', 'Character', 'Creature', 'Vehicle', 'Player', 'Input', 'Inputs', 'CameraRig', 'Hud', 'Prop', 'Audio', 'MusicPlayer', 'Sound', 'Engine', 'Level', 'World', 'Match', 'Brain', 'Nav', 'Race', 'Track'].includes(n.name.text)) {
       for (const m of n.members) {
         if (!m.name || ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Private) continue
         const nm = m.name.getText(sf); if (nm.startsWith('_') || nm.startsWith('#')) continue

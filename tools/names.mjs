@@ -24,13 +24,13 @@ export function stringsIn(code) {
   walk(''); return out
 }
 
-const none = [], S = (...k) => new Set(k), NEEDS = S('needs'), SOUND = S('sfx'), MODEL = S('model'), SURFACE = S('material', 'texture'), EITHER = S('material', 'texture', 'model')
+const none = [], S = (...k) => new Set(k), NEEDS = S('needs'), SOUND = S('sfx', 'needs'), MODEL = S('model'), SURFACE = S('material', 'texture'), EITHER = S('material', 'texture', 'model')
 /** What a word may stand for, by the option it is given to … */
 const KEYS = {
   weather: NEEDS, biome: S('ambience', 'needs'), kind: S('needs', 'model'), style: NEEDS, look: NEEDS, theme: NEEDS, looks: NEEDS, fly: none, motes: none, surface: none, time: none, shape: none, body: none, driver: none, edge: none, mode: none, camera: none, pick: none, by: none, from: none, foe: none, on: none, use: none,
   tag: none, tags: none, name: MODEL, title: none, tagline: none, id: MODEL, type: MODEL, label: none, text: none, team: none, ease: none, event: none, action: none, howto: none, state: none, key: none, pad: none, touch: none, at: none, align: none, facing: none, lock: none, credits: none, words: none, description: none, desc: none, hint: none, line: none, say: none, story: none, lore: none, note: none, message: none, msg: none, goal: none, intro: none, ending: none,
   controls: none, items: S('icon', 'model', 'sfx', 'texture'), modes: none, levels: none, options: none, choices: none, combo: none, phases: none, pattern: none, legend: none, patrol: none, races: NEEDS, only: none,
-  icon: S('icon'), icons: S('icon'), sfx: SOUND, sound: SOUND, music: S('music', 'needs'), track: S('music'), ambience: S('ambience', 'sfx'), mat: SURFACE, base: EITHER, ground: EITHER, path: EITHER, cliff: EITHER, shore: EITHER, road: EITHER, wall: EITHER, floor: EITHER, roof: EITHER, model: MODEL, hold: MODEL, right: MODEL, left: MODEL, back: MODEL, font: S('font'), hdri: S('hdri'), image: S('texture'), portrait: S('texture'),
+  icon: S('icon'), icons: S('icon'), sfx: SOUND, sound: SOUND, music: S('music', 'needs'), track: S('music'), ambience: S('ambience', 'sfx', 'needs'), mat: SURFACE, base: EITHER, ground: EITHER, path: EITHER, cliff: EITHER, shore: EITHER, road: EITHER, wall: EITHER, floor: EITHER, roof: EITHER, model: MODEL, hold: MODEL, right: MODEL, left: MODEL, back: MODEL, font: S('font'), hdri: S('hdri'), image: S('texture'), portrait: S('texture'),
 }
 /** … or by the function it is passed to. Functions that are not listed may take anything. */
 const CALLS = { play: none, strike: none, popup: none, sfx: SOUND, ambience: S('ambience', 'sfx', 'needs'), music: S('music', 'needs'), stinger: none, prop: MODEL, character: MODEL, vehicle: MODEL, scatter: MODEL, mat: SURFACE, decal: S('texture'), texture: S('texture'), icon: S('icon'), creature: none, portrait: none, fx: NEEDS, recipe: none, define: none, brain: NEEDS, arm: NEEDS, look: NEEDS, track: NEEDS, theme: NEEDS,

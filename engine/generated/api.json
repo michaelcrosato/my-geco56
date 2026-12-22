@@ -45,11 +45,26 @@
     }
    }
   },
+  "AmbienceOptions": {
+   "doc": "",
+   "props": {
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to cross-fade. Default 1.5."
+    }
+   }
+  },
   "ArenaOptions": {
    "doc": "",
    "props": {
     "shape": {
-     "type": "\"round\" | \"hex\" | \"square\" | \"octagon\"",
+     "type": "\"square\" | \"round\" | \"hex\" | \"octagon\"",
      "optional": true,
      "doc": "'round', 'square', 'hex' or 'octagon'. Default 'round'."
     },
@@ -137,6 +152,41 @@
      "type": "number",
      "optional": true,
      "doc": "Gives up after this many seconds of game time. Default 60."
+    }
+   }
+  },
+  "BandOptions": {
+   "doc": "",
+   "props": {
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "key": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "bpm": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "shade": {
+     "type": "\"bright\" | \"dark\"",
+     "optional": true,
+     "doc": ""
+    },
+    "mood": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "solo": {
+     "type": "string[]",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -494,7 +544,7 @@
      "doc": "Metres wide. Default 2.2."
     },
     "style": {
-     "type": "\"scifi\" | \"metal\" | \"stone\" | \"wood\" | \"rope\"",
+     "type": "\"scifi\" | \"metal\" | \"wood\" | \"stone\" | \"rope\"",
      "optional": true,
      "doc": "'wood' planks between posts, 'rope' hanging between them, 'stone' in an arch, 'metal' or 'scifi'. Default 'wood'."
     },
@@ -1169,7 +1219,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "\"soft\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\" | \"stone\"",
+     "type": "\"soft\" | \"metal\" | \"stone\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -1504,7 +1554,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "\"soft\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\" | \"stone\"",
+     "type": "\"soft\" | \"metal\" | \"stone\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -2095,6 +2145,31 @@
     }
    }
   },
+  "EngineOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "The vehicle it belongs to, or a place."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which it can no longer be heard. Default 90."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Makes each car of a field sound a little different: 1.1 is a smaller engine, 0.9 a bigger one."
+    }
+   }
+  },
   "EntityOptions": {
    "doc": "What you can say about anything you put in the world.",
    "props": {
@@ -2204,7 +2279,7 @@
      "doc": "Walls protect what is behind them. Default false."
     },
     "fx": {
-     "type": "false | \"alert\" | \"frost\" | \"block\" | \"muzzle\" | \"puff\" | \"shell\" | \"feathers\" | \"drip\" | \"splash\" | \"crack\" | (string & {}) | \"lightning\" | \"smoke\" | \"wind\" | \"swing\" | \"explosion\" | \"explosion_small\" | \"explosion_huge\" | \"explosion_magic\" | \"shockwave\" | \"pulse\" | \"slam\" | \"emp\" | \"fire\" | \"torch\" | \"bonfire\" | \"burn\" | \"flamethrower\" | \"fireball\" | \"embers\" | \"steam\" | \"exhaust\" | \"boost\" | \"jet\" | \"dust\" | \"land\" | \"step\" | \"skid\" | \"dash\" | \"debris\" | \"dig\" | \"hit\" | \"hit_slash\" | \"hit_blunt\" | \"hit_crit\" | \"hit_magic\" | \"sparks\" | \"hit_wall\" | \"blood\" | \"goo\" | \"hit_spark\" | \"parry\" | \"hit_laser\" | \"ripple\" | \"bubbles\" | \"wake\" | \"fountain\" | \"leaves\" | \"petals\" | \"snow\" | \"motes\" | \"fireflies\" | \"mist\" | \"confetti\" | \"fireworks\" | \"coins\" | \"gems\" | \"sparkle\" | \"stars\" | \"pickup\" | \"hearts\" | \"notes\" | \"heal\" | \"levelup\" | \"buff\" | \"debuff\" | \"aura\" | \"shield\" | \"portal\" | \"teleport\" | \"summon\" | \"magic\" | \"freeze\" | \"poison\" | \"holy\" | \"charge\" | \"vortex\" | \"sleep\" | \"dizzy\" | \"question\" | \"glitch\" | \"appear\" | \"vanish\" | \"loot\"",
+     "type": "false | \"alert\" | \"frost\" | \"block\" | (string & {}) | \"muzzle\" | \"puff\" | \"shell\" | \"feathers\" | \"drip\" | \"splash\" | \"crack\" | \"lightning\" | \"smoke\" | \"wind\" | \"swing\" | \"explosion\" | \"explosion_small\" | \"explosion_huge\" | \"explosion_magic\" | \"shockwave\" | \"pulse\" | \"slam\" | \"emp\" | \"fire\" | \"torch\" | \"bonfire\" | \"burn\" | \"flamethrower\" | \"fireball\" | \"embers\" | \"steam\" | \"exhaust\" | \"boost\" | \"jet\" | \"dust\" | \"land\" | \"step\" | \"skid\" | \"dash\" | \"debris\" | \"dig\" | \"hit\" | \"hit_slash\" | \"hit_blunt\" | \"hit_crit\" | \"hit_magic\" | \"sparks\" | \"hit_wall\" | \"blood\" | \"goo\" | \"hit_spark\" | \"parry\" | \"hit_laser\" | \"ripple\" | \"bubbles\" | \"wake\" | \"fountain\" | \"leaves\" | \"petals\" | \"snow\" | \"motes\" | \"fireflies\" | \"mist\" | \"confetti\" | \"fireworks\" | \"coins\" | \"gems\" | \"sparkle\" | \"stars\" | \"pickup\" | \"hearts\" | \"notes\" | \"heal\" | \"levelup\" | \"buff\" | \"debuff\" | \"aura\" | \"shield\" | \"portal\" | \"teleport\" | \"summon\" | \"magic\" | \"freeze\" | \"poison\" | \"holy\" | \"charge\" | \"vortex\" | \"sleep\" | \"dizzy\" | \"question\" | \"glitch\" | \"appear\" | \"vanish\" | \"loot\"",
      "optional": true,
      "doc": "The effect to show. Default 'explosion'."
     },
@@ -2384,17 +2459,17 @@
    "doc": "One layer of an effect: a kind of particle, how many, how they start and how they change.",
    "props": {
     "sprite": {
-     "type": "\"ball\" | \"rays\" | \"ring\" | \"drop\" | \"paw\" | \"claw\" | \"dot\" | \"glow\" | \"puff\" | \"wisp\" | \"splash\" | \"spark\" | \"glint\" | \"flare\" | \"pillar\" | \"burst\" | \"wave\" | \"slash\" | \"arc\" | \"cut\" | \"bolt\" | \"swirl\" | \"flame\" | \"bubble\" | \"flake\" | \"star\" | \"heart\" | \"plus\" | \"note\" | \"skull\" | \"zed\" | \"arrow\" | \"bang\" | \"what\" | \"rune\" | \"shard\" | \"hex\" | \"square\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"orb\" | \"cage\" | (string & {})",
+     "type": "\"ball\" | \"rays\" | \"ring\" | \"square\" | (string & {}) | \"drop\" | \"paw\" | \"claw\" | \"dot\" | \"glow\" | \"puff\" | \"wisp\" | \"splash\" | \"spark\" | \"glint\" | \"flare\" | \"pillar\" | \"burst\" | \"wave\" | \"slash\" | \"arc\" | \"cut\" | \"bolt\" | \"swirl\" | \"flame\" | \"bubble\" | \"flake\" | \"star\" | \"heart\" | \"plus\" | \"note\" | \"skull\" | \"zed\" | \"arrow\" | \"bang\" | \"what\" | \"rune\" | \"shard\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"orb\" | \"cage\"",
      "optional": true,
      "doc": "Its picture. Clouds: puff ball wisp flame. Light: glow dot spark glint flare rays pillar bolt. Force: burst ring wave slash arc cut swirl. Things: drop splash bubble flake shard star heart plus note skull zed arrow bang what rune hex square. 'orb' and 'cage' are balls of energy. Or a library flipbook."
     },
     "mesh": {
-     "type": "\"shell\" | \"leaf\" | \"metal\" | \"rock\" | \"splinter\" | \"glass\" | \"ice\" | \"gem\" | \"coin\" | \"bone\" | \"petal\" | \"feather\" | \"paper\"",
+     "type": "\"metal\" | \"glass\" | \"coin\" | \"shell\" | \"leaf\" | \"rock\" | \"splinter\" | \"ice\" | \"gem\" | \"bone\" | \"petal\" | \"feather\" | \"paper\"",
      "optional": true,
      "doc": "Small solid pieces instead of a picture: rock splinter metal glass ice gem coin leaf petal feather paper shell bone."
     },
     "decal": {
-     "type": "\"rays\" | \"ring\" | \"paw\" | \"claw\" | \"glow\" | \"halo\" | \"circle\" | \"burst\" | \"wave\" | \"swirl\" | \"flake\" | \"star\" | \"heart\" | \"plus\" | \"skull\" | \"arrow\" | \"rune\" | \"hex\" | \"square\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"target\"",
+     "type": "\"rays\" | \"ring\" | \"square\" | \"paw\" | \"claw\" | \"glow\" | \"halo\" | \"circle\" | \"burst\" | \"wave\" | \"swirl\" | \"flake\" | \"star\" | \"heart\" | \"plus\" | \"skull\" | \"arrow\" | \"rune\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"target\"",
      "optional": true,
      "doc": "A mark on the ground instead: scorch crack splat ring wave blob … (docs: fx)."
     },
@@ -2882,6 +2957,16 @@
      "type": "number | PlayersOptions",
      "optional": true,
      "doc": "One player if left out."
+    },
+    "music": {
+     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
+     "optional": true,
+     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
+    },
+    "sounds": {
+     "type": "Record<string, string | string[] | RecipeOptions | null>",
+     "optional": true,
+     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
     },
     "look": {
      "type": "LookName",
@@ -3524,7 +3609,7 @@
      "doc": "Metres from the middle to the rim. Default 40."
     },
     "shape": {
-     "type": "\"circle\" | \"square\"",
+     "type": "\"square\" | \"circle\"",
      "optional": true,
      "doc": "Default 'circle'."
     },
@@ -4500,6 +4585,61 @@
     }
    }
   },
+  "MusicOptions": {
+   "doc": "",
+   "props": {
+    "style": {
+     "type": "MusicStyle",
+     "optional": false,
+     "doc": "Kind of music to compose. The list is in the docs."
+    },
+    "intensity": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fierce it starts, 0 calm to 1 all out. Default 0.5. g.music.mood(x) changes it while it plays."
+    },
+    "mood": {
+     "type": "\"bright\" | \"dark\"",
+     "optional": true,
+     "doc": "'bright' or 'dark' turns the harmony to major or minor. Default as the style is."
+    },
+    "key": {
+     "type": "string",
+     "optional": true,
+     "doc": "Keynote, such as 'D' or 'F#'. Each piece has its own."
+    },
+    "tempo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Beats per minute."
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Another piece in the same style: any number. Give each level its own."
+    }
+   }
+  },
+  "MusicPlayOptions": {
+   "doc": "",
+   "props": {
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to cross-fade. Default 1.5."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "Starts this many seconds into a library track."
+    }
+   }
+  },
   "NavDoorOptions": {
    "doc": "",
    "props": {
@@ -5254,7 +5394,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "\"soft\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\" | \"stone\"",
+     "type": "\"soft\" | \"metal\" | \"stone\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -5875,6 +6015,246 @@
     }
    }
   },
+  "RecipeOptions": {
+   "doc": "A sound described in words and numbers. Every field is optional; start from a named one with like.",
+   "props": {
+    "like": {
+     "type": "string",
+     "optional": true,
+     "doc": "Starts from a built-in recipe and changes only what you name here."
+    },
+    "wave": {
+     "type": "Wave",
+     "optional": true,
+     "doc": "The raw tone. 'string' is a plucked string, 'metal' a cymbal, 'crackle' random clicks (freq of them per second). Default 'sine'."
+    },
+    "freq": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Pitch at the start: Hz, or a note such as 'C5'. Default 440."
+    },
+    "to": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Pitch at the end. It slides there over the whole length."
+    },
+    "curve": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shape of the slide: 0 is even, 4 does most of it at the start, -4 at the end."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length in seconds, without echo and room. Default 0.3."
+    },
+    "attack": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to swell to full volume. Default 0.001."
+    },
+    "hold": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it stays at full volume before it dies away. Default 0."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "How it dies away: 0 is a straight line, 4 is natural (default), 8 is a very short pluck."
+    },
+    "notes": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "Semitones it steps through, such as [0, 4, 7, 12] for a rising chord."
+    },
+    "step": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds for each of the notes. Default 0.06."
+    },
+    "vibrato": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Wobble of the pitch: [times per second, semitones]."
+    },
+    "tremolo": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Wobble of the volume: [times per second, 0..1]."
+    },
+    "gust": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Slow random swelling, as of wind: [changes per second, 0..1]."
+    },
+    "fm": {
+     "type": "[number, number, number] | [number, number]",
+     "optional": true,
+     "doc": "Rings like a bell or growls: [pitch ratio, amount, amount at the end]. Try [3.5, 4, 0]."
+    },
+    "overtones": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "Loudness of the overtones, for organ-like tones: [1, 0.5, 0.25]."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Pulse width of 'square': 0.5 is hollow, 0.1 is thin and nasal."
+    },
+    "unison": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Detuned copies for a fat sound: [how many, semitones apart]. Try [5, 0.2]."
+    },
+    "noise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Adds hiss, 0..1."
+    },
+    "filter": {
+     "type": "\"low\" | \"high\" | \"band\"",
+     "optional": true,
+     "doc": "Keeps only the lows, the highs or a band around cutoff."
+    },
+    "cutoff": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where the filter works, in Hz."
+    },
+    "cutoffTo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where the filter ends up, in Hz."
+    },
+    "sweep": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shape of the filter's movement, as curve."
+    },
+    "q": {
+     "type": "number",
+     "optional": true,
+     "doc": "Resonance of the filter: 0.7 is plain, 4 whistles, 12 screams."
+    },
+    "body": {
+     "type": "BodyKind",
+     "optional": true,
+     "doc": "Something solid that rings when struck; freq is its lowest tone. Around layers, it rings with whatever they do."
+    },
+    "ring": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long the body or string rings: 1 is natural."
+    },
+    "hit": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the hammer touches: 0.0005 is a hard click, 0.006 a soft mallet."
+    },
+    "vowel": {
+     "type": "string",
+     "optional": true,
+     "doc": "Speaks: vowels from a e i o u it glides through, such as 'oa'. Use with 'saw'."
+    },
+    "throat": {
+     "type": "number",
+     "optional": true,
+     "doc": "Size of the throat for vowel: 1.3 is a child, 0.7 a giant."
+    },
+    "drive": {
+     "type": "number",
+     "optional": true,
+     "doc": "Distortion, 0..1."
+    },
+    "crush": {
+     "type": "number",
+     "optional": true,
+     "doc": "Old-console grit, 0..1."
+    },
+    "repeat": {
+     "type": "RepeatOptions",
+     "optional": true,
+     "doc": "Says it several times: machine guns, falling glass, applause."
+    },
+    "echo": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Echo: [seconds between, 0..1]."
+    },
+    "room": {
+     "type": "number",
+     "optional": true,
+     "doc": "A room around it: 0.1 is a closet, 0.4 a hall, 1 a cathedral."
+    },
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "Stereo width, 0..1. For sounds that are everywhere rather than at one place."
+    },
+    "pan": {
+     "type": "number",
+     "optional": true,
+     "doc": "Left -1 to right 1."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds before it starts, for layers."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "Loudness: 1 is an explosion next to you, 0.3 a footstep. For layers, compared with the others."
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Another take of the same sound."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Loops without a seam."
+    },
+    "layers": {
+     "type": "RecipeOptions[]",
+     "optional": true,
+     "doc": "More sounds mixed into this one. Filter, drive, crush, echo and room of the outer one then work on the whole mix."
+    }
+   }
+  },
+  "RepeatOptions": {
+   "doc": "",
+   "props": {
+    "count": {
+     "type": "number",
+     "optional": false,
+     "doc": "How many times it sounds."
+    },
+    "every": {
+     "type": "number",
+     "optional": false,
+     "doc": "Seconds from one to the next."
+    },
+    "random": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 is a machine, 1 is a handful of thrown gravel. Default 0."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Semitones each one is higher than the last, or with random the range they are spread over."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Loudness of each one compared with the one before. Default 1."
+    }
+   }
+  },
   "RoadOptions": {
    "doc": "",
    "props": {
@@ -5909,7 +6289,7 @@
      "doc": "Shows a face. Default: yes for characters. A name shows that icon instead."
     },
     "voice": {
-     "type": "false | \"ghost\" | \"alien\" | \"robot\" | \"blip\" | \"man\" | \"woman\" | \"child\" | \"elder\" | \"giant\" | \"critter\"",
+     "type": "false | \"man\" | \"woman\" | \"child\" | \"elder\" | \"giant\" | \"robot\" | \"ghost\" | \"critter\" | \"alien\" | \"blip\"",
      "optional": true,
      "doc": "How they sound: 'man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip', or false for silence. Default: one that fits the name."
     },
@@ -6072,6 +6452,61 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "SfxOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where it sounds: a place, or an entity it then follows. Without it, it is heard the same everywhere."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is as loud as that sound should be, which is right almost always; 0.5 is softer, 2 louder."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is an octave higher and twice as quick, 0.5 an octave lower."
+    },
+    "vary": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much pitch and loudness differ each time, 0..1. Every kind of sound has a fitting default."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Goes on until you call stop() on what this returns, or the entity or scene is gone. Only sounds of places (river, rain) and names ending in _loop do so by themselves."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which it can no longer be heard. Default 45; explosions carry further, footsteps less."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to wait before it starts."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to fade in."
+    },
+    "bus": {
+     "type": "\"sfx\" | \"ui\" | \"voice\" | \"ambience\" | \"music\"",
+     "optional": true,
+     "doc": "Which volume setting it belongs to. Default 'sfx'."
+    },
+    "priority": {
+     "type": "number",
+     "optional": true,
+     "doc": "0..10. When too much is playing, the lowest go first."
     }
    }
   },
@@ -7900,6 +8335,41 @@
     }
    }
   },
+  "VoiceOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "VoiceKind",
+     "optional": true,
+     "doc": "Who is talking. Default 'man'."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "1.2 is a higher voice, 0.8 a deeper one: give each character its own."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is a normal pace, 1.5 hurried."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Makes it last this long instead, to match text that appears letter by letter."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural."
+    },
+    "at": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where the speaker is. Without it, the voice is close to the player."
+    }
+   }
+  },
   "WanderOptions": {
    "doc": "",
    "props": {
@@ -8277,6 +8747,300 @@
   }
  },
  "methods": [
+  {
+   "on": "Audio",
+   "name": "duck",
+   "sig": "duck(seconds?, amount?)",
+   "doc": "Turns the music down for some seconds.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "engine",
+   "sig": "engine(kind: EngineKind, o?: EngineOptions): Engine",
+   "doc": "A motor that follows its speed: const e = g.audio.engine('kart', { at: kart }); e.set(speed / top, throttle).",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "level",
+   "sig": "level",
+   "doc": "Loudness of everything right now, in dB below the loudest possible.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "log",
+   "sig": "log: Heard[]",
+   "doc": "Every sound that was asked for: { name, time, volume, lost }. Tests read it to see that things are heard.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "madeOf",
+   "sig": "madeOf(e: Entity): string | undefined",
+   "doc": "'wood', 'metal', 'stone' … judging by the name, tags and material of a thing.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "mixer",
+   "sig": "mixer: Mixer",
+   "doc": "The volume groups and all playing sounds, for wiring in nodes of your own.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "muffle",
+   "sig": "muffle(amount: number)",
+   "doc": "Dulls everything, as under water or after a blast. 0 is clear, 1 is deep.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "playing",
+   "sig": "playing: string",
+   "doc": "The track or style that is playing, '' when there is none.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "preview",
+   "sig": "preview(music: MusicOptions, seconds?, solo?: string[]): Promise<AudioBuffer>",
+   "doc": "Renders a composed piece to samples, much faster than it plays. For tests, and for looking at it as a spectrogram.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "reverb",
+   "sig": "reverb(kind: RoomKind)",
+   "doc": "The echo of the surroundings: 'auto' (default) listens to the walls, or 'none', 'room', 'hall', 'cave', 'tunnel', 'cathedral', 'outdoor'.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "surface",
+   "sig": "surface: (x: number, z: number, e?: Entity) => string | undefined",
+   "doc": "Says what the ground is made of, for footsteps: 'grass', 'stone' … Set by the world and level builders; set your own to override.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "surfaceAt",
+   "sig": "surfaceAt(e: Entity): string",
+   "doc": "What e stands on, or what it is made of when that is asked.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Audio",
+   "name": "voice",
+   "sig": "voice(text: string, o?: VoiceOptions): Speaking",
+   "doc": "Babbles a line of dialogue in one of ten made-up voices. seconds tells how long it takes.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "after",
+   "sig": "after(seconds: number, fn: () => void)",
+   "doc": "Runs something later, unless the brain dies first.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "asked",
+   "sig": "asked: BrainOptions",
+   "doc": "The options the game gave, without the defaults.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "attack",
+   "sig": "attack(o?: Record<string, any>): boolean",
+   "doc": "Strikes at its target: warns, hits after the wind-up if the target is still in reach, recovers. Returns false when it cannot now.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "before",
+   "sig": "before",
+   "doc": "The state before this one.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "busy",
+   "sig": "busy",
+   "doc": "True while a blow or a shot is under way.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "cool",
+   "sig": "cool(name: string, seconds: number)",
+   "doc": "Starts a timer.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "daze",
+   "sig": "daze(seconds: number)",
+   "doc": "Cannot act for some seconds.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "dist",
+   "sig": "dist",
+   "doc": "Metres to its target, from edge to edge.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "end",
+   "sig": "end()",
+   "doc": "Stops thinking for good. The entity stays.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "every",
+   "sig": "every(name: string, seconds: number)",
+   "doc": "Has this timer run out? Starts it again if so: if (b.every('roar', 5)) …",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "face",
+   "sig": "face(at?: Place | undefined, rate?)",
+   "doc": "Turns towards its target, or a place.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "go",
+   "sig": "go(name: string): void",
+   "doc": "Changes to another state.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "heard",
+   "sig": "heard",
+   "doc": "The last noise, if it is less than some seconds old.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "hostile",
+   "sig": "hostile(x: any)",
+   "doc": "Would it harm this entity?",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "kind",
+   "sig": "kind: string",
+   "doc": "The kind it was made from.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "last",
+   "sig": "last",
+   "doc": "Where the target was last seen, heard or felt.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "left",
+   "sig": "left(name: string)",
+   "doc": "Seconds until a timer runs out.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "level",
+   "sig": "level",
+   "doc": "'calm', 'suspicious', 'alert' or 'lost'.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "mem",
+   "sig": "mem: Record<string, any>",
+   "doc": "Your own values.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "off",
+   "sig": "off(at: Place)",
+   "doc": "Radians between where it looks and a place.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "play",
+   "sig": "play(name: string, o?: { seconds?: number; speed?: number; upper?: number; fade?: number }): number",
+   "doc": "Plays a move if its body knows it. Returns the seconds it takes, or 0.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "ready",
+   "sig": "ready",
+   "doc": "May it attack again?",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "sees",
+   "sig": "sees",
+   "doc": "Sees its target now.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "shoot",
+   "sig": "shoot(o?: Record<string, any>): boolean",
+   "doc": "Shoots at its target, leading it as well as its skill allows.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "skill",
+   "sig": "skill: number",
+   "doc": "0..1.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "turn",
+   "sig": "turn(shot?): boolean",
+   "doc": "Asks for a turn to attack, so that a few strike while the others wait. Give it back with done().",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "wait",
+   "sig": "wait(seconds: number): Promise<void>",
+   "doc": "For async attacks: await b.wait(0.5). Never comes back if the brain dies or changes its state first.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "warn",
+   "sig": "warn(seconds: number, more?: { at?: Vector3; r?: number; name?: string })",
+   "doc": "Says \"watch out\": seconds before something lands, and where, for marks on the ground and sounds.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
+   "name": "watched",
+   "sig": "watched",
+   "doc": "Is it in the target's view, or near the middle of the screen of the player who steers the target?",
+   "file": "engine/ai/brain.ts"
+  },
   {
    "on": "CameraRig",
    "name": "cut",
@@ -9076,6 +9840,27 @@
    "file": "engine/char/creature.ts"
   },
   {
+   "on": "Engine",
+   "name": "load",
+   "sig": "load",
+   "doc": "0 coasting, 1 full throttle.",
+   "file": "engine/audio/engines.ts"
+  },
+  {
+   "on": "Engine",
+   "name": "rpm",
+   "sig": "rpm",
+   "doc": "0 idling, 1 flat out.",
+   "file": "engine/audio/engines.ts"
+  },
+  {
+   "on": "Engine",
+   "name": "set",
+   "sig": "set(rpm: number, load?)",
+   "doc": "rpm 0..1 from idling to flat out, load 0..1 from coasting to full throttle.",
+   "file": "engine/audio/engines.ts"
+  },
+  {
    "on": "Entity",
    "name": "age",
    "sig": "age",
@@ -9336,6 +10121,13 @@
   },
   {
    "on": "Game",
+   "name": "ambience",
+   "sig": "ambience(name: string | string[] | null, o?: AmbienceOptions): void",
+   "doc": "The background sound of a place: g.ambience('forest'), g.ambience(['rain', 'city']), g.ambience(null).",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Game",
    "name": "arena",
    "sig": "arena(o?: ArenaOptions): Arena",
    "doc": "A walled place to fight in, with gates, torches and cover.",
@@ -9347,6 +10139,13 @@
    "sig": "ask(question: string, answers: string[], o?: AskOptions): Promise<number>",
    "doc": "Asks a question. Gives the number of the answer, from 0.",
    "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
+   "name": "audio",
+   "sig": "audio: Audio",
+   "doc": "Rooms, engines, voices, ducking, and the log of what was played.",
+   "file": "engine/audio/audio.ts"
   },
   {
    "on": "Game",
@@ -9714,6 +10513,13 @@
   },
   {
    "on": "Game",
+   "name": "music",
+   "sig": "music: MusicPlayer",
+   "doc": "Changes the music with a cross-fade: g.music('track'), g.music({ style: 'orchestral' }), g.music(null). g.music.mood(0..1) follows the action.",
+   "file": "engine/audio/audio.ts"
+  },
+  {
+   "on": "Game",
    "name": "nav",
    "sig": "nav: Nav",
    "doc": "The walkable map: ways, random places, zones, doors, links. g.nav.show() draws it.",
@@ -9984,6 +10790,13 @@
    "sig": "session: Record<string, any>",
    "doc": "Your values for this session. Kept from scene to scene.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "sfx",
+   "sig": "sfx(name: string | RecipeOptions, o?: SfxOptions): Sound",
+   "doc": "Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one. Returns { stop(fade?), set({ volume, pitch }) }.",
+   "file": "engine/audio/audio.ts"
   },
   {
    "on": "Game",
@@ -10602,6 +11415,440 @@
    "file": "engine/input/input.ts"
   },
   {
+   "on": "Level",
+   "name": "at",
+   "sig": "at(col: number, row: number, floor?): Vector3",
+   "doc": "Middle of a cell, on the floor.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "canPlace",
+   "sig": "canPlace(name: string)",
+   "doc": "Can this name be put into the level: a library model in this build, or furniture?",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "cell",
+   "sig": "cell: number",
+   "doc": "Metres per cell.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "distanceTo",
+   "sig": "distanceTo(p: Vector3)",
+   "doc": "Metres from a place to the nearest part of it, 0 inside.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "find",
+   "sig": "find(letter: string): Vector3[]",
+   "doc": "Every place with this letter in the map.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "free",
+   "sig": "free(p: Place, r?)",
+   "doc": "Is there room to stand at a place?",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "label",
+   "sig": "label: string",
+   "doc": "Default: the id.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Level",
+   "name": "lamps",
+   "sig": "lamps: LevelLamp[]",
+   "doc": "Every lamp that belongs to the place. Change power, color or on.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "open",
+   "sig": "open(which: Door | Place | string)",
+   "doc": "Opens a door: one of level.doors, the door nearest to a place, or all with a tag or key.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "outdoors",
+   "sig": "outdoors: boolean",
+   "doc": "Under the open sky.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "place",
+   "sig": "place(name: string, x: number, y: number, z: number, yaw?, o?: PlaceOptions)",
+   "doc": "Puts a library model or a piece of furniture into the place for good: drawn with everything else, solid if you say so. Only while it is being built.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "power",
+   "sig": "power",
+   "doc": "Brightness of everything that belongs to the place: 1 is normal, 0 pitch dark. Fade it with g.tween(level, { power: 0.1 }, 2).",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "random",
+   "sig": "random(o?: { room?: LevelRoom; from?: Place; away?: number }): Vector3",
+   "doc": "A free place to stand, somewhere in the level or in one room. away keeps it some metres from a place.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "remove",
+   "sig": "remove()",
+   "doc": "Takes the whole place out of the world.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "roomAt",
+   "sig": "roomAt(p: Place): LevelRoom | undefined",
+   "doc": "The room a place lies in.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "size",
+   "sig": "size: { cols: number; rows: number; floors: number; w: number; d: number; h: number }",
+   "doc": "Columns, rows and storeys; width, depth and height in metres.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "under",
+   "sig": "under(p: Place, floor?: number): LevelCell | undefined",
+   "doc": "The cell a place lies in.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "unlock",
+   "sig": "unlock(key: string)",
+   "doc": "Takes the lock off every door with this key.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Match",
+   "name": "end",
+   "sig": "end(by?: Player)",
+   "doc": "Ends the round now, by rules of your own. Without a player it is a draw.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "last",
+   "sig": "last: Player",
+   "doc": "Who won the last round.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "left",
+   "sig": "left: Player[]",
+   "doc": "Everybody who is still in.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "n",
+   "sig": "n",
+   "doc": "The round being played, from 1.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "place",
+   "sig": "place(spots: Place[], make: (p: Player, at: Place) => Entity)",
+   "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false })).",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "point",
+   "sig": "point(p: Player, n?)",
+   "doc": "Gives a point.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "points",
+   "sig": "points(p: Player)",
+   "doc": "Points a player has in this round.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "running",
+   "sig": "running",
+   "doc": "True while people may move and score: not in the countdown and not after the round.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "time",
+   "sig": "time",
+   "doc": "Seconds this round has been going.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "winner",
+   "sig": "winner: Player",
+   "doc": "Who won it all.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Match",
+   "name": "wins",
+   "sig": "wins(p: Player)",
+   "doc": "Rounds won by a player, or by their team.",
+   "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "MusicPlayer",
+   "name": "beat",
+   "sig": "beat: number",
+   "doc": "Beats since the piece began, with fractions: for things that move to the music.",
+   "file": "engine/audio/music.ts"
+  },
+  {
+   "on": "MusicPlayer",
+   "name": "bpm",
+   "sig": "bpm: number",
+   "doc": "Beats per minute, 0 when unknown.",
+   "file": "engine/audio/music.ts"
+  },
+  {
+   "on": "MusicPlayer",
+   "name": "mood",
+   "sig": "mood(level: number, seconds?: number): void",
+   "doc": "Follows the action, 0 calm to 1 fierce: layers come and go in a composed piece, a library track opens up and gains drums. Call it as often as you like. It rises within a second and settles over a few, unless you give seconds.",
+   "file": "engine/audio/music.ts"
+  },
+  {
+   "on": "MusicPlayer",
+   "name": "notes",
+   "sig": "notes(from: number, to: number, part?: string): (Note & { part: string })[]",
+   "doc": "The notes of a composed piece between two beats, for rhythm games: { t (beat), d (length), p (pitch), v (loudness), part }. part picks an instrument or a role such as 'melody', 'bass', 'drum'.",
+   "file": "engine/audio/music.ts"
+  },
+  {
+   "on": "MusicPlayer",
+   "name": "now",
+   "sig": "now: string | null",
+   "doc": "Name of the track or style that is playing.",
+   "file": "engine/audio/music.ts"
+  },
+  {
+   "on": "MusicPlayer",
+   "name": "stinger",
+   "sig": "stinger(kind: 'win' | 'lose' | 'discovery' | 'danger'): void",
+   "doc": "A short flourish over the music, in its key: 'win', 'lose', 'discovery', 'danger'.",
+   "file": "engine/audio/music.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "active",
+   "sig": "active(): Layer[]",
+   "doc": "The layers that listen now: the top one, or all the players' own ones when several choose at once.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "changes",
+   "sig": "changes: [number, number, number, number, number][]",
+   "doc": "Recent changes: version, x0, z0, x1, z1.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "cover",
+   "sig": "cover(at: Place, from: Place, r?, o?: NavPathOptions): Vector3 | null",
+   "doc": "A place to hide from something: near, reachable, and out of its sight.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "dirty",
+   "sig": "dirty(at: Place, r?)",
+   "doc": "Looks again at the ground around a place. Only needed for things changed behind the engine's back; props, doors and terrain are noticed.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "door",
+   "sig": "door(e: Entity, o?: NavDoorOptions)",
+   "doc": "Tells walkers that this entity is a door: they plan ways through it and open it when they get there. Entities tagged 'door' are noticed without this.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "floor",
+   "sig": "floor(at: Place, reach?, o?: NavPathOptions): Vector3 | null",
+   "doc": "The nearest place a walker can stand on, or null when there is none within reach.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "from",
+   "sig": "from: From",
+   "doc": "The last press: who is in the lobby first.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "goalsAt",
+   "sig": "goalsAt(L: Layer, to: Place, from?: Spot | null): Map<Rect, Vector3> | null",
+   "doc": "Where to go to be at a place: the place itself, or the free ground around a thing that stands there.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "hand",
+   "sig": "hand: Hand",
+   "doc": "The kind of device used last, for the hints.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "layer",
+   "sig": "layer(r?, h?, step?, slope?, rules?): Layer",
+   "doc": "The map for walkers of a size.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "layers",
+   "sig": "layers",
+   "doc": "The map that the rules walk on, and a second one for whoever asks between steps, such as drawing code: so asking never changes what happens.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "line",
+   "sig": "line(L: Layer, from: Spot, x: number, z: number, can?: Can, out?: Spot): boolean",
+   "doc": "Walks in a straight line from a spot. True when it gets there; out is where it stopped.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "link",
+   "sig": "link(a: Place, b: Place, o?: NavLinkOptions): { remove(): void }",
+   "doc": "Joins two places that walking does not: a ladder, a lift, a portal, a long jump. Returns a handle with remove().",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "live",
+   "sig": "live",
+   "doc": "True once something has asked for a way. Until then the map costs nothing.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "made",
+   "sig": "made",
+   "doc": "Patches made so far.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "path",
+   "sig": "path(from: Place, to: Place, o?: NavPathOptions): Vector3[] | null",
+   "doc": "The way from one place to another, as a list of corners, or null when there is none.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "press",
+   "sig": "press(m: Move, from: From, repeat?, p?: Player)",
+   "doc": "One press from any device.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "random",
+   "sig": "random(at: Place, r?, o?: NavPathOptions): Vector3 | null",
+   "doc": "A random place to walk to within some metres of another, always one that can be reached from it.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "reachable",
+   "sig": "reachable(from: Place, to: Place, o?: NavPathOptions): boolean",
+   "doc": "Can you walk from one place to another?",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "refuse",
+   "sig": "refuse(el: HTMLElement | null)",
+   "doc": "Shakes something that cannot be chosen.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "reset",
+   "sig": "reset()",
+   "doc": "Forgets everything; the next question starts a new map.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "show",
+   "sig": "show: (on?: boolean | NavShowOptions) => void",
+   "doc": "Draws the walkable ground, the ways and what brains see and think. Call it again with false to stop.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "smoothY",
+   "sig": "smoothY(L: Layer, s: Spot, x: number, z: number): number",
+   "doc": "Height of the ground under a spot, smooth over slopes and stairs.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "spot",
+   "sig": "spot(L: Layer, x: number, y: number, z: number, reach?, out?): Spot | null",
+   "doc": "The square a body at a place stands on: the first floor below it, or the nearest one around.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "straight",
+   "sig": "straight(from: Place, to: Place, o?: NavPathOptions): boolean",
+   "doc": "Can you walk in a straight line from one place to another?",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "version",
+   "sig": "version",
+   "doc": "Goes up whenever the map changes.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Nav",
+   "name": "zone",
+   "sig": "zone(at: Place, r: number, o?: NavZoneOptions): { remove(): void }",
+   "doc": "Makes a round (or rectangular) piece of ground dearer, cheaper or forbidden. Returns a handle with remove().",
+   "file": "engine/ai/nav.ts"
+  },
+  {
    "on": "Player",
    "name": "bot",
    "sig": "bot",
@@ -10691,6 +11938,209 @@
    "sig": "spin(speed?)",
    "doc": "Keeps the blades of a windmill, a fan or a saw turning, in radians per second. 0 stops them.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Race",
+   "name": "bring",
+   "sig": "bring(r: Racer)",
+   "doc": "Puts a racer back on the road.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Race",
+   "name": "gap",
+   "sig": "gap(a: Racer, b: Racer)",
+   "doc": "Metres from one racer to another along the track: above 0 when b is in front.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Race",
+   "name": "of",
+   "sig": "of(p?: Player)",
+   "doc": "The racer of a player, or of the person at this device.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Race",
+   "name": "order",
+   "sig": "order: Racer[]",
+   "doc": "Racers by place, the leader first.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Race",
+   "name": "results",
+   "sig": "results: RaceResult[]",
+   "doc": "Results, once it is over.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Race",
+   "name": "start",
+   "sig": "start()",
+   "doc": "Everybody off, now.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Race",
+   "name": "state",
+   "sig": "state: 'grid' | 'count' | 'run' | 'over'",
+   "doc": "'grid' before anything moves, 'count', 'run', and 'over' once the results stand.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Race",
+   "name": "strike",
+   "sig": "strike(r: Racer, o?: { by?: Racer; kind?: string; toss?: number; seconds?: number }): boolean",
+   "doc": "Hits a racer: they spin unless protected. Returns whether it worked. Your own items can call it.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Race",
+   "name": "time",
+   "sig": "time",
+   "doc": "Seconds since the start; below 0 during the countdown.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Sound",
+   "name": "playing",
+   "sig": "playing",
+   "doc": "True until it has ended or was stopped.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Sound",
+   "name": "set",
+   "sig": "set(o: { volume?: number; pitch?: number; at?: Place | Entity })",
+   "doc": "Changes it while it plays: { volume, pitch, at }.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Sound",
+   "name": "stop",
+   "sig": "stop(fade?)",
+   "doc": "Ends it, fading over some seconds so that it does not click.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Track",
+   "name": "along",
+   "sig": "along(metres: number, side?)",
+   "doc": "The same, by metres along.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "at",
+   "sig": "at(t: number, side?): TrackSpot",
+   "doc": "The place at t (0 at the start line, 1 once around), some metres to the right of the middle.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "best",
+   "sig": "best: Float64Array",
+   "doc": "How far right of the middle the fastest way round lies, at each sample, and how hard that line bends (right above 0).",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "boxes",
+   "sig": "boxes: { t: number; side: number; pos: Vector3 }[]",
+   "doc": "Rows of item boxes: the place of each box.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "cutAt",
+   "sig": "cutAt(cut: number, u: number, side?): TrackSpot",
+   "doc": "A place on a shortcut: its number, how far through it (0..1), metres right of its middle.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "floor",
+   "sig": "floor",
+   "doc": "Anything below this height has fallen off.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "furniture",
+   "sig": "furniture: Furniture",
+   "doc": "Everything drawn beside the road.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "grid",
+   "sig": "grid(i: number): { pos: Vector3; yaw: number; t: number }",
+   "doc": "Starting place number i, from 0 at the front.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "length",
+   "sig": "length: number",
+   "doc": "Metres around.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "level",
+   "sig": "level(n: TrackNear): number",
+   "doc": "Height of the road where something is.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "limit",
+   "sig": "limit",
+   "doc": "Metres beyond the edge at which a driver is brought back.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "line",
+   "sig": "line: Line",
+   "doc": "Its samples, two metres apart: line.x, line.y, line.z, bend, bank, half width.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "nearest",
+   "sig": "nearest(p: { x: number; y: number; z: number }, hint?, out?: TrackNear): TrackNear",
+   "doc": "Where a place is on the track. Pass the last result's i as the hint to stay on the same stretch where roads cross, and out to reuse an object.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "outline",
+   "sig": "outline: [number, number][]",
+   "doc": "The way round as [x, z] pairs, for maps.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "pads",
+   "sig": "pads: { s: number; side: number; w: number; l: number; pos: Vector3 }[]",
+   "doc": "Boost pads and ramps, for your own rules: place along (metres), side, half width, half length.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "signal",
+   "sig": "signal(lit: number, color?)",
+   "doc": "Lights over the start line: how many are lit, in a colour.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Track",
+   "name": "surfaceAt",
+   "sig": "surfaceAt(n: TrackNear): string",
+   "doc": "What it is like to drive there: a key of SURFACES.",
+   "file": "engine/world/track.ts"
   },
   {
    "on": "Vehicle",
@@ -10964,6 +12414,139 @@
    "sig": "view(camera?: CameraMode | CameraOptions)",
    "doc": "Points its player's camera at it.",
    "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "World",
+   "name": "clear",
+   "sig": "clear(at: Place, r: number)",
+   "doc": "Takes away the plants, rocks and grass in a circle.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "flatten",
+   "sig": "flatten(at: Place, r: number, height?: number)",
+   "doc": "Makes a round place level and bare, for a building or an arena. Gives back its height.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "ground",
+   "sig": "ground: Ground",
+   "doc": "The ground's material and colours.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "height",
+   "sig": "height",
+   "doc": "Height of the ground.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "inside",
+   "sig": "inside(x: number, z: number, margin?)",
+   "doc": "Is this inside the part people can reach?",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "land",
+   "sig": "land: Land",
+   "doc": "The shape of the land: river, lakes, trails.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "landmarks",
+   "sig": "landmarks: Landmark[]",
+   "doc": "Where the landmarks stand.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "level",
+   "sig": "level",
+   "doc": "Height of the water, or null when the world has none.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "map",
+   "sig": "map: WorldMap",
+   "doc": "A picture of the world from above, for a minimap.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "normal",
+   "sig": "normal(x: number, z: number, out?)",
+   "doc": "The way the ground faces.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "path",
+   "sig": "path(points: Place[], o?: PathOptions)",
+   "doc": "Adds a path along some points, pressed into the land.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "random",
+   "sig": "random(o?: SpotOptions): Vector3",
+   "doc": "A free, walkable place, picked with the game's own chance.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "root",
+   "sig": "root",
+   "doc": "Objects that belong to the landscape.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "sea",
+   "sig": "sea: Water",
+   "doc": "The biome's own water.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "slope",
+   "sig": "slope(x: number, z: number)",
+   "doc": "Rise per metre: 0 is level, 1 is 45 degrees. People walk up to about 1.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "spots",
+   "sig": "spots(n: number, o?: SpotOptions): Vector3[]",
+   "doc": "Several free, walkable places, well apart: for coins, camps, enemies.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "surface",
+   "sig": "surface(x: number, z: number): Surface",
+   "doc": "What the ground is made of: 'grass', 'rock', 'sand', 'snow', 'path', 'water', 'mud', 'dirt', 'leaves', 'gravel' …",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "terrain",
+   "sig": "terrain: Terrain",
+   "doc": "Height grid, drawn ground and collider.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "World",
+   "name": "timing",
+   "sig": "timing: Record<string, number>",
+   "doc": "Milliseconds each part took to make.",
+   "file": "engine/world/world.ts"
   }
  ]
 }

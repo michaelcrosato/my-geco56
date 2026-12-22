@@ -82,7 +82,8 @@
    "texture:village/brick_orm",
    "texture:village/cobble",
    "texture:village/cobble_n",
-   "texture:village/cobble_orm"
+   "texture:village/cobble_orm",
+   "ambience:dungeon"
   ],
   ".level|.dungeon+": [
    "material:concrete_worn",
@@ -166,7 +167,8 @@
    "texture:village/brick_orm",
    "texture:village/cobble",
    "texture:village/cobble_n",
-   "texture:village/cobble_orm"
+   "texture:village/cobble_orm",
+   "ambience:dungeon"
   ],
   ".arena+dungeon": [
    "material:concrete_worn",
@@ -251,7 +253,8 @@
    "model:workbench",
    "texture:village/brick",
    "texture:village/brick_n",
-   "texture:village/brick_orm"
+   "texture:village/brick_orm",
+   "ambience:dungeon"
   ],
   ".arena+castle": [
    "material:concrete_worn",
@@ -293,7 +296,8 @@
    "model:workbench",
    "texture:village/brick",
    "texture:village/brick_n",
-   "texture:village/brick_orm"
+   "texture:village/brick_orm",
+   "ambience:crypt"
   ],
   ".arena+crypt": [
    "material:concrete_worn",
@@ -324,7 +328,8 @@
    "model:torch_wall",
    "model:vase_1",
    "model:vase_2",
-   "model:vase_broken"
+   "model:vase_broken",
+   "ambience:cave"
   ],
   ".arena+temple": [
    "material:concrete_worn",
@@ -389,7 +394,8 @@
    "model:sack",
    "model:stone_block_3",
    "model:stool",
-   "model:workbench"
+   "model:workbench",
+   "ambience:cave"
   ],
   ".arena+mine": [
    "material:dirt",
@@ -413,7 +419,8 @@
    "model:rope_coil_1",
    "model:sack",
    "model:stone_block_3",
-   "model:stool"
+   "model:stool",
+   "ambience:cave"
   ],
   ".arena+cave": [
    "material:dirt",
@@ -472,7 +479,8 @@
    "model:workbench",
    "texture:village/cobble",
    "texture:village/cobble_n",
-   "texture:village/cobble_orm"
+   "texture:village/cobble_orm",
+   "ambience:tavern"
   ],
   ".arena+tavern": [
    "material:fabric_canvas",
@@ -505,7 +513,8 @@
    "material:parquet_oak",
    "material:stucco",
    "material:terrazzo",
-   "material:wood_oak"
+   "material:wood_oak",
+   "ambience:lab"
   ],
   ".arena+office": [
    "material:fabric_canvas",
@@ -532,7 +541,8 @@
    "material:stucco",
    "material:terrazzo",
    "material:tiles_bathroom",
-   "material:tiles_pool"
+   "material:tiles_pool",
+   "ambience:lab"
   ],
   ".arena+hospital": [
    "material:fabric_canvas",
@@ -591,7 +601,8 @@
    "model:wall_scifi_dark",
    "model:wall_scifi_window",
    "model:wall_top_scifi_cables",
-   "model:wall_top_scifi_smooth"
+   "model:wall_top_scifi_smooth",
+   "ambience:spaceship"
   ],
   ".arena+scifi": [
    "material:fabric_canvas",
@@ -675,7 +686,8 @@
    "model:vent_scifi_wide",
    "model:wall_low_scifi_band",
    "model:wall_low_scifi_dark",
-   "model:wall_low_scifi_metal"
+   "model:wall_low_scifi_metal",
+   "ambience:spaceship"
   ],
   ".arena+spaceship": [
    "material:fabric_canvas",
@@ -696,7 +708,8 @@
    "model:terminal_scifi",
    "texture:scifi/smooth",
    "texture:scifi/smooth_n",
-   "texture:scifi/smooth_orm"
+   "texture:scifi/smooth_orm",
+   "ambience:lab"
   ],
   ".arena+lab": [
    "material:fabric_canvas",
@@ -779,7 +792,8 @@
    "model:toy_wall_swords_shield",
    "model:toy_wall_tee",
    "model:toy_wall_window_arched_open",
-   "model:toy_weapon_rack"
+   "model:toy_weapon_rack",
+   "ambience:dungeon"
   ],
   ".arena+toy": [
    "material:fabric_canvas"
@@ -802,7 +816,8 @@
    "model:toy_grass_clump_1",
    "model:toy_grass_clump_2",
    "model:toy_tree_cube_1",
-   "model:toy_tree_cube_2"
+   "model:toy_tree_cube_2",
+   "ambience:meadow"
   ],
   ".arena+blocks": [
    "material:fabric_canvas"
@@ -819,7 +834,8 @@
    "model:toy_platform_4x4x1_blue",
    "model:toy_platform_4x4x1_green",
    "model:toy_platform_4x4x2_yellow",
-   "model:toy_tree_cube_1"
+   "model:toy_tree_cube_1",
+   "ambience:meadow"
   ],
   ".arena+platformer": [
    "material:fabric_canvas"
@@ -934,7 +950,8 @@
    "texture:village/cobble_orm",
    "texture:village/roof_tiles",
    "texture:village/roof_tiles_n",
-   "texture:village/roof_tiles_orm"
+   "texture:village/roof_tiles_orm",
+   "ambience:village"
   ],
   ".arena+village": [
    "material:fabric_canvas",
@@ -1150,7 +1167,8 @@
    "model:tree_oak_2",
    "texture:city/slate",
    "texture:city/slate_n",
-   "texture:city/slate_orm"
+   "texture:city/slate_orm",
+   "ambience:city"
   ],
   ".city+": [
    "material:asphalt",
@@ -1201,7 +1219,8 @@
    "model:tree_oak_2",
    "texture:city/slate",
    "texture:city/slate_n",
-   "texture:city/slate_orm"
+   "texture:city/slate_orm",
+   "ambience:city"
   ],
   ".arena+city": [
    "material:fabric_canvas",

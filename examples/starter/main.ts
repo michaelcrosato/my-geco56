@@ -7,7 +7,7 @@ game({
   play(g) {
     const NEED = 5, s = g.state; s.embers = 0
     const world = g.world({ biome: 'autumn', time: 'golden', size: 160, flat: [{ at: [0, 0], r: 9 }] })
-    g.music?.({ style: 'orchestral' })
+    g.music({ style: 'orchestral' })
 
     const hero = g.character('ranger_f', { pos: [0, -5], control: true, hp: 100, hold: { right: 'sword_1', left: 'shield_round' }, fight: true })
     const beacon = g.model((m) => {                                    // your own models are what makes a game yours
@@ -36,7 +36,7 @@ game({
     g.hud.minimap({ range: 45, icons: { enemy: '#ff5a4a', pickup: '#ffb347' } })
     g.on('death', 'enemy', (e) => g.pickup({ shape: 'heart', pos: e.pos, magnet: 3, life: 12, get: () => hero.heal(15) }))
     hero.on('death', () => g.lose({ text: 'The night took the wood.' }))
-    g.update(() => g.music?.mood(g.near(hero, 14, 'enemy').length ? 1 : 0.2))
+    g.update(() => g.music.mood(g.near(hero, 14, 'enemy').length ? 1 : 0.2))
     void hermitAt
   },
 })
