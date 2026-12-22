@@ -2,7 +2,7 @@ The same world on every machine. Two reasons why landscapes differed, found with
 1. landmarks.ts: board() sets the order of the shared Euler angles to 'YXZ', and block() and column() then inherit it. The first landscape after
    loading tilts its stones differently from every later one with the same seed, offline as well.
 2. plants.ts, world.ts: at low quality stones have simpler shapes, and what is solid is made from them. Online that must not depend on the device.
-Made on main 749135c + mod/net:  git apply docs/dev/patches/same-world-everywhere.patch && node --test tests/world.test.mjs
+Made on main bad7c23 + mod/net:  git apply docs/dev/patches/same-world-everywhere.patch && node --test tests/world.test.mjs
 
 diff --git a/engine/world/landmarks.ts b/engine/world/landmarks.ts
 index b3eca14..21d6fbe 100644

@@ -102,7 +102,8 @@ export async function net(name, flags = {}) {
       if (a?.rng !== c?.rng) rows.push(['the dice (g.rng)', 'position', 'differs'])
       for (const r of rows.slice(0, 7)) console.log(`  ${r[0]}  ${r[1]}  ${r[2]}${r.length > 3 ? ` | ${r[3]}` : ''}`); if (rows.length > 7) console.log(`  and ${rows.length - 7} more`)
       if (rows.some((r) => /solid shape/.test(r[0] + r[1]))) console.log('\nWhat is solid must be the same on every machine. It cannot depend on the picture quality, the size of the screen, or on what has been loaded so far.')
-      if (late && (host === late || first.x === late)) { rest = await leftovers(game.dir); if (rest.length) console.log(`\n${late.name}'s machine built the scene for the first time, the others had played a round before. So first of all look at what outlives a round:\n${rest.slice(0, 5).map((l) => `  ${l}`).join('\n')}\n    Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.`) }
+      // Machines have different pasts: somebody joins later, and behind the title the game may have played by itself for a while.
+      rest = await leftovers(game.dir); if (rest.length) console.log(`\n${late && (host === late || first.x === late) ? `${late.name}'s machine built the scene for the first time, the others had played a round before. So first of all` : 'The machines had not run for equally long before this scene, so also'} look at what outlives a round:\n${rest.slice(0, 5).map((l) => `  ${l}`).join('\n')}\n    Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.`)
       return began
     }
     const why = async (always, began = false) => {

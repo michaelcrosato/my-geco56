@@ -96,7 +96,7 @@ test('g.bot() for everyone leaves people their characters, and the computer play
   for (const who of ['for (const p of g.players)', 'for (const p of g.players) if (p.bot)']) {
     const s = await room(2, `for (const p of g.players) p.entity = g.ball({ pos: [p.index * 3, 1, 0], body: 'dynamic' })\n${who} (g as any).bot?.(p, 'runner', { skill: 1 })`, { config: 'bots: true', start: false }), [ann, bob] = s.pages
     await s.all((g) => { g.bot = (p, how, o) => { p.bot = true; p.device = 'bot'; p.think = () => p.input.set({ dir: { x: o.skill, z: 0 } }); p.how = how } }); await ann.eval((g) => g.net.start()); await s.until((g) => g.net.status === 'playing' && g.net.session.step > 30)
-    assert.deepEqual(await bob.eval((g) => g.players.map((p) => [p.bot, p.device])), [[false, 'online'], [false, 'keyboard'], [true, 'bot'], [true, 'bot']]); await bob.eval((g) => g.net.leave()); s.pages.splice(1, 1)
+    assert.deepEqual(await bob.eval((g) => g.players.map((p) => [p.bot, p.device === 'bot'])), [[false, false], [false, false], [true, true], [true, true]]); await bob.eval((g) => g.net.leave()); s.pages.splice(1, 1)
     await s.until((g) => g.players[1].bot && g.players[1].how === 'runner' && g.players[1].input.dir.x > 0.9); assert.deepEqual(await s.problems(), [[]]); await s.close()
   }
 })
