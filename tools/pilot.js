@@ -151,7 +151,7 @@ async fight(tag = 'enemy', o = {}) {
   window.__gecoPilot = async (body, arg) => {
     const t = new Pilot(); if (arg !== undefined) t.arg = arg
     // The script's own pauses in real time: nothing happens in the game meanwhile, so that it plays out the same way every time.
-    const later = window.setTimeout; t.naps = 0; window.setTimeout = (fn, ms, ...a) => { if (t.busy || G()._inTick) return later(fn, ms, ...a); t.naps++; return later(() => { try { fn(...a) } finally { t.naps-- } }, ms) }
+    const later = window.setTimeout; t.naps = 0; window.setTimeout = (fn, ms, ...a) => { if (t.busy || (G()._inTick && !/geco-script-/.test(new Error().stack))) return later(fn, ms, ...a); t.naps++; return later(() => { try { fn(...a) } finally { t.naps-- } }, ms) }
     let watch; const stop = new Promise((_, no) => { watch = setInterval(() => { if (window.__geco.halt) no(new Error(window.__geco.halt)) }, 200) }), work = (async () => { await body(t, window.__geco.g) })(); work.catch(() => {})
     try { await Promise.race([work, stop, t.alongside()]); t.busy++; await run(0); await sleep(0); await sleep(0); return { lines: t.lines } } catch (e) {
       window.__geco.halt = ''; G()._frame(1 / 60, 1); const no = /\bt\.(\w+) is not a function/.exec(e?.message)
@@ -192,16 +192,16 @@ async fight(tag = 'enemy', o = {}) {
     }).filter((x) => !x.drawn && x.alpha > 0.3)
     const css = document.head.appendChild(document.createElement('style')); css.id = id; css.textContent = '#geco * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; transition: none !important }'; return list
   }
-  /** Mashes buttons like an impatient player, repeatably. Whatever menu opens is left again after two seconds. Returns the milliseconds a step took. */
+  /** Mashes buttons like an impatient player, repeatably. Whatever menu opens is left again after two seconds. Returns the milliseconds an ordinary step took: a world that is built in between does not count. */
   window.__gecoMonkey = async (seconds, seed = 12345) => {
-    const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0, calls = 0, spent = 0; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav
+    const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0; const costs = []; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav
     const leave = () => { const l = nav?.top; if (!l) g.paused = false; else if (l.back) l.back(); else nav.press('ok', { hand: nav.hand, id: 'keys' }, false, l.player); if (nav?.top === l && l && held > 5) { nav.close(l); l.el.remove(); g.paused = false } }
     for (let t = 0, i = 0; t < seconds; t += 0.4, i++) {
       if (g.paused || (nav?.top && !nav.top.loose)) { if ((held += 0.4) > 2) leave() } else held = 0
       const a = rnd() * 6.28, fwd = rnd() < 0.65; p.input.set({ move: !fwd ? [Math.sin(a), Math.cos(a)] : i % 12 < 6 ? [Math.sin(a) * 0.4, 1] : [1, Math.sin(a) * 0.4], hold: acts.filter((n) => rnd() < (/gas|sprint/.test(n) ? 0.8 : 0.12)), press: acts.length ? [acts[Math.floor(rnd() * acts.length)]] : [] })
       if (g.inputs.usesPointer) await window.__gecoPointer('tap', 0.15 + rnd() * 0.7, 0.15 + rnd() * 0.7)
-      const t0 = performance.now(), n = window.__geco.played; if (g.paused) g._frame(0.4, 1, false); else await run(0.4, false); spent += performance.now() - t0; calls += (window.__geco.played - n) * 60
+      const t0 = performance.now(), n = window.__geco.played; if (g.paused) g._frame(0.4, 1, false); else await run(0.4, false); const steps = (window.__geco.played - n) * 60; if (steps > 1) costs.push((performance.now() - t0) / steps)
     }
-    p.input.free(); for (let i = 0; i < 4 && held > 0 && !g.over && (g.paused || (nav?.top && !nav.top.loose)); i++) { held = 9; leave(); await run(0.1, false) } await run(1 / 60); return spent / Math.max(1, calls)
+    p.input.free(); for (let i = 0; i < 4 && held > 0 && !g.over && (g.paused || (nav?.top && !nav.top.loose)); i++) { held = 9; leave(); await run(0.1, false) } await run(1 / 60); return costs.sort((a, b) => a - b)[costs.length >> 1] ?? 0
   }
 })()

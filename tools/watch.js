@@ -26,8 +26,8 @@
     for (const e of g.entities) {
       if (!e.actor) continue; const w = e.$hang ??= { t: 0, y: 0 }, move = e.age > 1 && e.visible && e._ob.visible && standing(e); if (!move || Math.abs(e.pos.y - w.y) > 0.03) { w.t = 0; w.y = e.pos.y; continue }
       const s = g.render.toScreen(e.center ?? e.pos); if (!s.inside || e.pos.distanceTo(g.camera.three.position) > 60 || footing(e)) { w.t = 0; continue }
-      w.t += EVERY / 60; if (w.t < 1 || seen.floats.has(called(e))) continue; const down = window.__geco.drawn([e.pos.x, e.pos.y + 0.2, e.pos.z], [0, -1, 0], 60, e._ob)
-      seen.floats.set(called(e), { move, at: place(e.pos), time: r1(g.time), gap: down ? r1(down - 0.2) : 0 })
+      w.t += EVERY / 60; if (w.t < 1 || seen.floats.has(called(e))) continue; const from = [e.pos.x, e.pos.y + 0.2, e.pos.z], down = Math.min(...[window.__geco.drawn(from, [0, -1, 0], 60, e._ob), g.physics.ray(from, [0, -1, 0], { max: 60, ignore: [e] })?.dist].filter((x) => x !== undefined), 99)
+      seen.floats.set(called(e), { move, at: place(e.pos), time: r1(g.time), gap: down < 99 ? r1(down - 0.2) : 0 })
     }
   }
   /** What becomes of somebody who does nothing. */

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 import os from 'node:os'
-import { buildGame, findGame, listGames, ROOT, UsageError } from './build.mjs'
+import { buildGame, findGame, listGames, ROOT, UsageError, weight } from './build.mjs'
 import { closeBrowser, DEVICES } from './browser.mjs'
 import { voices, voiceSummary } from './voice.mjs'
 import { hint, prepare, rel, size } from './run.mjs'
@@ -34,13 +34,13 @@ const COMMANDS = {
   test: { takes: 'limit', use: 'test <game> [name]', about: "runs the game's own tests (games/<name>/tests/*.ts)", async run() { if (await (await import('./check.mjs')).test(args, flags)) process.exitCode = 1 } },
   build: { takes: 'out assets fast', use: 'build <game> --out file.html [--assets] [--fast]', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys and touch (--fast: only writes it)', async run() {
     const game = findGame(args[0]), b = await prepare(game), out = flags.out ? path.resolve(String(flags.out)) : b.file; if (flags.out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.copyFileSync(b.file, out) }
-    console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w)
+    console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); for (const l of weight(b)) console.log(l); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w)
     if (flags.out && !flags.fast && !await (await import('./ship.mjs')).prove(b, out, path.join(game.dir, 'dist', 'shots', 'build.jpg'))) process.exitCode = 1
   } },
   find: { takes: 'kind kit style max', use: 'find [icon|sound|model|music|character|…] <words> [--style hero|toy|low|real]', about: 'searches the asset library; with commas several things at once: ./geco find old door, lantern, wolf howl · ./geco find icon bell, bone, candle', async run() { (await import('./library.mjs')).find(args.join(' '), flags) } },
   look: { takes: 'out moves', use: 'look <asset> [asset…] [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials and moves side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); await hint(); console.log(rel(await lookAt(args.slice(0, 30), flags.out ? path.resolve(String(flags.out)) : path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
   docs: { takes: '', use: 'docs [topic | g.method | words]', about: 'explains a topic, or one method with all its options', async run() { const { docs } = await import('./docs.mjs'); console.log(docs(args.join(' '))) } },
-  brief: { takes: '', use: 'brief <game>', about: 'the game on one page, for a helper who has not seen it: files, scenes, levels, controls, tests, your NOTES.md', async run() { const { ask, brief } = await import('./brief.mjs'), { need } = await import('./run.mjs'), b = await buildGame(findGame(args[0])), s = await need(b, { sees: false, tool: { scene: 'play', quality: 'low' } }); console.log(brief(b.game, b, await s.page.evaluate(ask))) } },
+  brief: { takes: '', use: 'brief <game>', about: 'the game on one page, for a helper who has not seen it: what is where, scenes, levels, controls, state, what check, tour and tests said last, your NOTES.md', async run() { const { ask, brief } = await import('./brief.mjs'), { need } = await import('./run.mjs'), b = await buildGame(findGame(args[0])), s = await need(b, { sees: false, tool: { scene: 'play', quality: 'low' } }); console.log(brief(b.game, b, await s.page.evaluate(ask))) } },
   net: { takes: 'players ping jitter loss seconds public relay scene engine', use: 'net <game> [--players 3] [--ping 80]', about: 'plays online with itself and checks that everyone sees the same game', async run() { const { net } = await import('./net.mjs'); process.exitCode = await net(findGame(args[0]), flags) ? 0 : 1 } },
   serve: { takes: 'port', use: 'serve <game> [--port 8017]', about: 'serves the built game to phones and other computers on this network', async run() {
     const g = findGame(args[0]), port = +(flags.port ?? 8017); http.createServer(async (q, r) => { try { const b = await buildGame(g); r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(b.html) } catch (e) { r.statusCode = 500; r.end(String(e.message)) } }).listen(port, () => { for (const l of Object.values(os.networkInterfaces()).flat()) if (l.family === 'IPv4') console.log(`http://${l.address}:${port}/`) }); await new Promise(() => {})
@@ -59,5 +59,8 @@ const help = () => `geco: make 3D games that ship as one HTML file. Start with G
 try {
   if (!cmd || cmd === 'help' || flags.help) console.log(help())
   else if (!COMMANDS[cmd]) { const { closest } = await import('./words.mjs'); throw new UsageError(`There is no command "${cmd}".`, `${closest(cmd, Object.keys(COMMANDS)).map((c) => `Did you mean ./geco ${c}? `).join('')}Commands: ${Object.keys(COMMANDS).join(', ')}.`) }
-  else { await known(COMMANDS[cmd].takes.split(' ').filter(Boolean)); await COMMANDS[cmd].run() }
+  else {
+    await known(COMMANDS[cmd].takes.split(' ').filter(Boolean)); const lines = [], say = console.log, kept = ['check', 'tour', 'test'].includes(cmd) && !args[1]; if (kept) console.log = (...a) => { lines.push(a.join(' ')); say(...a) }
+    try { await COMMANDS[cmd].run() } finally { if (kept && lines.length) { console.log = say; const { keep } = await import('./brief.mjs'); try { keep(findGame(args[0]), cmd, lines) } catch { /* no such game: that has been said */ } } }
+  }
 } catch (e) { console.error(e.name === 'UsageError' ? e.message : e.stack); process.exitCode = 1 } finally { await closeBrowser(true) }

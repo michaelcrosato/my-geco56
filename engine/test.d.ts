@@ -13,8 +13,9 @@ export interface Pilot {
   /** Pushes the move stick: x right, y forward. */ move(x?: number, y?: number): void
   /** Turns the view: yaw, pitch in radians, or something to look at. */ look(yaw: any, pitch?: number): void
   /** Walks to a tag, an entity or a place, around obstacles. */ goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>
-  /** Fights the nearest thing with a tag until it is gone. */ fight(tag?: any, o?: { timeout?: number }): Promise<void>
+  /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
   /** Walks to a thing and uses it. */ use(tag: any, action?: string): Promise<void>
+  /** Reads a conversation to its end and gives its lines. Stops at a question, unless you say which answer to take: its number from 0, or its text. */ read(answer?: number | string): Promise<string[]>
   /** Clicks a button by its text. */ click(text: string): Promise<void>
   /** Taps a place in the world, or the screen at x, y in 0..1. */ tap(x: any, y?: number): Promise<void>
   drag(x0: number, y0: number, x1: number, y1: number): Promise<void>

@@ -342,8 +342,8 @@ async function start(g: Game) {
     },
     async tick(n = 1) { for (let i = 0; i < n; i++) { await g._tick(); api.played += STEP } },
     draw(dt = 1 / 60) { g._frame(dt, 1) },
-    /** How far along a line the first thing is that is drawn there, solid or not. For the tools; the game's rules ask g.ray. */
-    drawn(from: [number, number, number], dir: [number, number, number], far: number, except?: Object3D) { const ray = new Raycaster(new Vector3(...from), new Vector3(...dir), 0, far), list: Object3D[] = []; const add = (o: Object3D) => { if (!o.visible || o === except) return; if ((o as any).isMesh && !(o as any).isSkinnedMesh) list.push(o); o.children.forEach(add) }; add(g.scene); return ray.intersectObjects(list, false)[0]?.distance },
+    /** How far along a line the first thing is that is drawn there, solid or not, people and effects aside. For the tools; the game's rules ask g.ray. */
+    drawn(from: [number, number, number], dir: [number, number, number], far: number, except?: Object3D) { const ray = new Raycaster(new Vector3(...from), new Vector3(...dir), 0, far), list: Object3D[] = []; const add = (o: Object3D) => { if (!o.visible || o === except) return; if ((o as any).isMesh && !(o as any).isSkinnedMesh && !/^(creatures|fur|hidden|shade|bits|shots|marks|flame)$/.test(o.name)) list.push(o); o.children.forEach(add) }; add(g.scene); return ray.intersectObjects(list, false)[0]?.distance },
   }
   const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
   if (!g.tool.hold) await loading.building(g.save.$build)
