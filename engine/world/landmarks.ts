@@ -10,6 +10,7 @@ const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _v = new Vect
 
 /** Cut stone: chamfered blocks and turned columns, worn at the edges. Same attributes as rock(), so it shares the stone material. */
 class Masonry {
+  /** Weak devices get blocks without chamfers. */ static plain = false
   p: number[] = []; n: number[] = []; c: number[] = []; i: number[] = []
   constructor(readonly r: Rng) {}
   private push(geo: BufferGeometry, m: Matrix4, wear: (x: number, y: number, z: number) => P3) {
@@ -18,14 +19,14 @@ class Masonry {
   }
   /** A block with worn edges; at is the middle of its foot. */
   block(at: P3, s: P3, rot: P3 = [0, 0, 0], worn = 0.06) {
-    const r = Math.min(worn, s[0] * 0.3, s[1] * 0.3, s[2] * 0.3), g = new BoxGeometry(1, 1, 1, 4, 4, 4), P = g.attributes.position, sd = this.r.range(0, 99)
-    for (let k = 0; k < P.count; k++) { const a = [P.getX(k), P.getY(k), P.getZ(k)], q = a.map((v, i) => { const h = s[i] / 2, u = Math.abs(v) * 2; return Math.sign(v) * (u > 0.9 ? h : u > 0.4 ? h - r : 0) }); let edge = 0; for (let i = 0; i < 3; i++) if (Math.abs(a[i]) > 0.45) edge++; const cut = edge > 1 ? 1 - r * (edge - 1) * 0.42 / Math.max(0.1, Math.min(...s) * 0.5) : 1, w = noise3(q[0] * 1.9 + sd, q[1] * 1.9, q[2] * 1.9) * r * 0.9; P.setXYZ(k, q[0] * cut + w, q[1] * cut + w * 0.6 + s[1] / 2, q[2] * cut - w) }
-    g.computeVertexNormals(); smoothNormals(g); this.push(g, _m.compose(_v.set(...at), _q.setFromEuler(_e.set(...rot)), _n.set(1, 1, 1)).clone(), (x, y, z) => { const e = [Math.abs(x) / s[0] * 2, Math.abs(y - s[1] / 2) / s[1] * 2, Math.abs(z) / s[2] * 2].filter((v) => v > 0.86).length; return [e > 1 ? 0.92 : 0.5, e > 1 ? 1 : 0.9, clamp(y / s[1])] })
+    const plain = Masonry.plain, r = plain ? 0 : Math.min(worn, s[0] * 0.3, s[1] * 0.3, s[2] * 0.3), g = plain ? new BoxGeometry(1, 1, 1) : new BoxGeometry(1, 1, 1, 3, 3, 3), P = g.attributes.position, sd = this.r.range(0, 99)
+    for (let k = 0; k < P.count; k++) { const a = [P.getX(k), P.getY(k), P.getZ(k)], q = a.map((v, i) => { const h = s[i] / 2, u = Math.abs(v) * 2; return Math.sign(v) * (u > 0.9 ? h : h - r) }); let edge = 0; for (let i = 0; i < 3; i++) if (Math.abs(a[i]) > 0.45) edge++; const cut = edge > 1 ? 1 - r * (edge - 1) * 0.42 / Math.max(0.1, Math.min(...s) * 0.5) : 1, w = noise3(q[0] * 1.9 + sd, q[1] * 1.9, q[2] * 1.9) * r * 0.9; P.setXYZ(k, q[0] * cut + w, q[1] * cut + w * 0.6 + s[1] / 2, q[2] * cut - w) }
+    if (!plain) { g.computeVertexNormals(); smoothNormals(g) } this.push(g, _m.compose(_v.set(...at), _q.setFromEuler(_e.set(...rot)), _n.set(1, 1, 1)).clone(), (x, y, z) => { const e = [Math.abs(x) / s[0] * 2, Math.abs(y - s[1] / 2) / s[1] * 2, Math.abs(z) / s[2] * 2].filter((v) => v > 0.86).length; return [e > 1 ? 0.92 : 0.5, e > 1 ? 1 : 0.9, clamp(y / s[1])] })
   }
   /** A fluted column, whole or broken off at a height. */
   column(at: P3, h: number, r: number, broken = 0, rot: P3 = [0, 0, 0]) {
-    const top = broken || h, S = 24, K = 9, P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = []
-    for (let k = 0; k <= K; k++) for (let s = 0; s <= S; s++) { const t = k / K, a = s / S * 6.2832, fl = 1 - 0.07 * Math.max(0, Math.cos(a * 12)), rr = r * lerp(1, 0.86, t * top / h) * fl, y = t * top + (broken && k === K ? noise3(Math.cos(a) * 1.4, Math.sin(a) * 1.4, at[0]) * r * 1.1 : 0); P.push(Math.cos(a) * rr, y, Math.sin(a) * rr); N.push(Math.cos(a), 0.04, Math.sin(a)); C.push(0.5 + 0.35 * (fl > 0.96 ? 1 : 0), 0.7 + 0.3 * (fl > 0.96 ? 1 : 0), t) }
+    const top = broken || h, S = Masonry.plain ? 10 : 24, K = Masonry.plain ? 2 : 9, P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = []
+    for (let k = 0; k <= K; k++) for (let s = 0; s <= S; s++) { const t = k / K, a = s / S * 6.2832, fl = Masonry.plain ? 1 : 1 - 0.07 * Math.max(0, Math.cos(a * 12)), rr = r * lerp(1, 0.86, t * top / h) * fl, y = t * top + (broken && k === K ? noise3(Math.cos(a) * 1.4, Math.sin(a) * 1.4, at[0]) * r * 1.1 : 0); P.push(Math.cos(a) * rr, y, Math.sin(a) * rr); N.push(Math.cos(a), 0.04, Math.sin(a)); C.push(0.5 + 0.35 * (fl > 0.96 ? 1 : 0), 0.7 + 0.3 * (fl > 0.96 ? 1 : 0), t) }
     for (let k = 0; k < K; k++) for (let s = 0; s < S; s++) { const a = k * (S + 1) + s; I.push(a, a + S + 1, a + 1, a + 1, a + S + 1, a + S + 2) }
     const c = P.length / 3; P.push(0, top - (broken ? r * 0.25 : 0), 0); N.push(0, 1, 0); C.push(0.6, 0.9, 1); for (let s = 0; s < S; s++) I.push(K * (S + 1) + s, c, K * (S + 1) + s + 1)
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setIndex(I); const m = _m.compose(_v.set(...at), _q.setFromEuler(_e.set(...rot)), _n.set(1, 1, 1)).clone(); let q = 0; this.push(g, m, () => { const w: P3 = [C[q], C[q + 1], C[q + 2]]; q += 3; return w })
@@ -63,6 +64,7 @@ function set(b: Builder, geo: BufferGeometry, material: Material, x: number, y: 
 const round = (b: Builder, n: number, r: number, x: number, z: number, fn: (px: number, pz: number, a: number, i: number) => void, off = 0) => { for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + off; fn(x + Math.cos(a) * r, z + Math.sin(a) * r, a, i) } void b }
 const plant = (what: string, scale: number): Make => (b, x, z, yaw) => { b.plants.put(what, x, z, b.rng, { scale, yaw }) }
 
+/** @internal */ export const plainStone = (on: boolean) => { Masonry.plain = on }
 export const LANDMARKS: Record<string, { r: number; make: Make; /** Metres it wants to be levelled; 0 leaves the ground alone. */ level?: number }> = {
   giant_tree: { r: 9, level: 3, make: (b, x, z, yaw) => { plant('giant_tree', 1)(b, x, z, yaw); round(b, 9, 4.6, x, z, (px, pz, _a, i) => { b.plants.put(i % 3 ? 'fern' : 'rock_flat', px + b.rng.range(-1, 1), pz + b.rng.range(-1, 1), b.rng, { scale: i % 3 ? 1.1 : 0.7 }) }) } },
   giant_autumn: { r: 9, level: 3, make: (b, x, z, yaw) => { plant('giant_autumn', 1)(b, x, z, yaw); round(b, 9, 4.6, x, z, (px, pz, _a, i) => { b.plants.put(i % 3 ? 'fern_gold' : 'rock_flat', px + b.rng.range(-1, 1), pz + b.rng.range(-1, 1), b.rng, { scale: i % 3 ? 1.1 : 0.7 }) }) } },

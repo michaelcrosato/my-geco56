@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+const BIOMES = ['meadow', 'forest', 'pinewood', 'autumn', 'jungle', 'swamp', 'desert', 'canyon', 'savanna', 'beach', 'island', 'snow', 'tundra', 'volcano', 'alien', 'moon', 'farmland', 'graveyard', 'wasteland', 'mushroom', 'crystal', 'cherry']
+
+test('the collider is the drawn ground, and the same seed makes the same world', async () => {
+  const seen = []
+  for (let i = 0; i < 2; i++) {
+    const s = await play(`g.state.w = g.world({ biome: 'canyon', seed: 'same', size: 120 })`)
+    const r = await s.eval((g) => {
+      const w = g.state.w, t = w.terrain; let off = 0, sum = 0, n = 0; g.physics.flush()
+      const rock = (c) => c.shape.type === g.physics.R.ShapeType.HeightField
+      for (let k = 0; k < 900; k++) { const x = (((k * 7919) % 1000) / 1000 - 0.5) * 118, z = (((k * 104729) % 1000) / 1000 - 0.5) * 118, h = g.physics.world.castRay(new g.physics.R.Ray({ x, y: 300, z }, { x: 0, y: -1, z: 0 }), 600, true, undefined, undefined, undefined, undefined, rock); off = Math.max(off, Math.abs(300 - h.timeOfImpact - g.groundAt(x, z))); n++ }
+      for (let k = 0; k < t.h.length; k++) sum = (Math.imul(sum, 31) + Math.round(t.h[k] * 1024)) | 0
+      const items = w.plants.taken.map((p) => [p.x, p.z, p.r]); return { off, sum, n, nan: t.h.some((v) => !(Math.abs(v) < 1e4)), items: items.length, first: items.slice(0, 40) }
+    })
+    assert.ok(r.off < 0.002, `ground and collider differ by ${r.off} m`); assert.equal(r.nan, false); assert.ok(r.items > 60); seen.push(JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+  assert.equal(seen[0], seen[1])
+})
+
+test('the drawn mesh has no cracks: every level of detail ends on the heights of the next', async () => {
+  const s = await play(`g.state.w = g.world({ biome: 'pinewood', size: 200 })`)
+  const r = await s.eval((g) => {
+    // The same sums as the vertex shader, for points two patches share.
+    const t = g.state.w.terrain, H = (i, j) => t.h[Math.min(t.T, Math.max(0, j)) * t.N + Math.min(t.T, Math.max(0, i))]
+    g.render.rigs[0].three.position.set(t.xs[101], 30, t.xs[134]); g._frame(1 / 60, 1, false)
+    const E = t.uniforms.uEyes.value[0], lod = t.uniforms.uLod.value, f = lod.x, a = t.patches.array, n = t.geo.instanceCount, at = new Map(); let worst = 0, shared = 0
+    const y = (i, j, s) => { const d = Math.hypot(i - E.x, j - E.y), r = f * s, k = s >= 16 ? 0 : Math.min(1, Math.max(0, (d - lod.y * s) / (r * 0.985 - lod.y * s))), ox = (i / s) & 1, oy = (j / s) & 1; let h = H(i, j); if (k > 0 && ox + oy) h += (0.5 * (H(i - ox * s, j + oy * s) + H(i + ox * s, j - oy * s)) - h) * k; return h }
+    const edges = []; for (let p = 0; p < n; p++) edges.push([a[p * 3], a[p * 3 + 1], a[p * 3 + 2]])
+    // Follow each patch's border at the finest step and compare with whatever patch is on the other side.
+    const find = (i, j) => edges.find(([x, z, s]) => i >= x && j >= z && i < x + 8 * s && j < z + 8 * s), on = (e, i, j, along) => { const s = e[2], b = along ? Math.floor((j - e[1]) / s) * s + e[1] : Math.floor((i - e[0]) / s) * s + e[0], q = ((along ? j : i) - b) / s; return along ? y(i, b, s) * (1 - q) + (q ? y(i, b + s, s) * q : 0) : y(b, j, s) * (1 - q) + (q ? y(b + s, j, s) * q : 0) }
+    for (const e of edges) for (let q = 0; q < 8 * e[2]; q++) { const x = e[0] + 8 * e[2], z = e[1] + q, o = x < t.T && find(x, z); if (o) { worst = Math.max(worst, Math.abs(on(e, x, z, true) - on(o, x, z, true))); shared++ } const x2 = e[0] + q, z2 = e[1] + 8 * e[2], p = z2 < t.T && find(x2, z2); if (p) { worst = Math.max(worst, Math.abs(on(e, x2, z2, false) - on(p, x2, z2, false))); shared++ } }
+    return { worst, shared, n, levels: [...new Set(edges.map((e) => e[2]))].length }
+  })
+  assert.ok(r.levels >= 3 && r.shared > 500); assert.ok(r.worst < 1e-3, `a gap of ${r.worst} m`); await s.close()
+})
+
+test('every biome builds, has a walkable middle, no NaN and stays in budget on weak devices', async () => {
+  for (const b of BIOMES) {
+    const s = await play(`g.state.w = g.world({ biome: '${b}' }); const y = g.groundAt(0, 0); g.camera.look([0, y + 1.8, -2], [0, y + 2, 30], 60)`)
+    await s.run(0.2)
+    const r = await s.eval((g) => { const w = g.state.w; let steep = 0, wet = 0, bad = 0; for (let k = 0; k < 64; k++) { const a = k * 2.4, d = 7 * Math.sqrt(k / 64), x = Math.cos(a) * d, z = Math.sin(a) * d; steep = Math.max(steep, w.slope(x, z)); if (w.level !== null && w.height(x, z) < w.level + 0.4) wet++ } for (const v of w.terrain.h) if (!(v > -500 && v < 900)) bad++; const i = g.render.gl.info.render; return { steep, wet, bad, calls: i.calls, tris: i.triangles, surface: w.surface(0, 0), spots: w.spots(12, { from: 10 }).length, land: w.timing.land } })
+    assert.ok(r.steep < 0.7, `${b}: the middle is steep (${r.steep})`); assert.equal(r.wet, 0, `${b}: the middle is under water`); assert.equal(r.bad, 0); assert.equal(r.spots, 12, `${b}: too few free places`); assert.equal(typeof r.surface, 'string')
+    assert.ok(r.calls <= 95, `${b}: ${r.calls} draw calls on low`); assert.ok(r.tris <= 260000, `${b}: ${r.tris} triangles on low`); assert.deepEqual(await s.errors(), [], b); await s.close()
+  }
+})
+
+test('flatten, clear, path and heights of your own change the world and its collider', async () => {
+  const s = await play(`const w = g.state.w = g.world({ biome: 'forest', flat: [{ at: [40, -30], r: 8, height: 6 }], paths: [[[0, 0], [30, 5], [50, 40]]] }); g.state.y = w.flatten([-30, 20], 9); w.clear([10, -40], 7); w.path([[0, 0], [-40, -40]], { width: 4 })`)
+  const r = await s.eval((g) => { const w = g.state.w, trees = (x, z, r) => w.plants.taken.filter((t) => (t.item || t.entity) && Math.hypot(t.x - x, t.z - z) < r).length; let flat = 0; for (let k = 0; k < 40; k++) { const a = k * 2.4, d = 8.5 * Math.sqrt(k / 40); flat = Math.max(flat, Math.abs(w.height(-30 + Math.cos(a) * d, 20 + Math.sin(a) * d) - g.state.y)) } g.physics.flush(); const hit = g.physics.world.castRay(new g.physics.R.Ray({ x: -30, y: 90, z: 20 }, { x: 0, y: -1, z: 0 }), 200, true); return { site: w.height(40, -30), flat, ray: 90 - hit.timeOfImpact - g.state.y, a: trees(-30, 20, 8), b: trees(10, -40, 6), c: trees(-20, -20, 1.6), path: w.surface(-20, -20), given: w.surface(30, 5) } })
+  assert.ok(Math.abs(r.site - 6) < 0.01); assert.ok(r.flat < 0.02); assert.ok(Math.abs(r.ray) < 0.02); assert.deepEqual([r.a, r.b, r.c], [0, 0, 0]); assert.equal(r.path, 'path'); assert.equal(r.given, 'path'); await s.close()
+  const t = await play(`g.world({ biome: 'desert', size: 80, height: (x: number, z: number) => x * 0.1, trees: 0, details: 0 }); g.state.h = [g.groundAt(20, 5), g.groundAt(-20, -9)]`)
+  assert.deepEqual((await t.eval((g) => g.state.h)).map((v) => Math.round(v * 100) / 100), [2, -2]); assert.deepEqual(await t.errors(), []); await t.close()
+})
+
+test('water: things float on the height it reports, and unseen walls keep people in', async () => {
+  const s = await play(`g.state.w = g.world({ biome: 'island', trees: 0, details: 0, grass: 0 }); const w = g.state.w; let p = [0, 0]; for (let d = 20; d < 100; d++) if (g.water.depth(0, d) > 3) { p = [0, d]; break } g.state.b = g.box({ pos: [p[0], 1.5, p[1]], size: 0.8, body: 'dynamic' }); g.state.runner = g.ball({ pos: [0, 40, -60], r: 0.5, body: 'dynamic', gravity: 0 }); g.update(() => { g.state.runner.vel.set(0, 0, -30) })`)
+  await s.run(6)
+  const r = await s.eval((g) => { const b = g.state.b; return { off: b.pos.y - g.water.height(b.pos.x, b.pos.z), depth: g.water.depth(b.pos.x, b.pos.z), z: g.state.runner.pos.z, half: g.state.w.size / 2, dry: g.water.depth(0, 0), same: g.water.height(3, 90, 2) === g.water.height(3, 90, 2), at: g.surfaceAt(b.pos.x, b.pos.z) } })
+  assert.ok(Math.abs(r.off) < 0.45, `floats ${r.off} m off the surface`); assert.ok(r.depth > 1); assert.equal(r.dry, 0); assert.ok(r.same); assert.equal(r.at, 'water'); assert.ok(r.z > -r.half - 1.5, `left the world: ${r.z}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('scatter, grass and water also work without a world, and mistakes say how to fix them', async () => {
+  const s = await play(`g.sky(); g.plane({ size: [60, 0, 60], mat: '#6a8f4a' }); const a = g.scatter(['oak', 'rock', 'fern'], { count: 24, r: 24, avoid: [[0, 0, 5]] }); const b = g.scatter('pine', { count: 5, r: 20, tag: 'tree', hp: 20 }); g.grass({ at: [0, 0], r: 6 }); g.water({ level: 0.2, area: { at: [15, 15], r: 4 } }); g.water({ kind: 'river', path: [[-20, 1, -20], [-10, 0.5, 0], [-20, 0.2, 20]] }); a.remove([10, 10], 3); g.state.n = [a.count, b.count, g.count('tree')]
+    const say = (f: () => void) => { try { f(); return 'no error' } catch (e: any) { return e.message } }; g.state.says = [say(() => g.scatter('oke', { count: 3 })), say(() => g.world({ biome: 'medow' as any })), say(() => g.water({ kind: 'lav' as any })), say(() => g.world({ size: 5000 }))]`)
+  await s.run(0.3); const r = await s.eval((g) => ({ n: g.state.n, says: g.state.says, river: g.water.height(-10, 0), pool: g.water.height(15, 15), none: g.water.height(0, 0) === -Infinity }))
+  assert.ok(r.n[0] >= 18 && r.n[1] === 5 && r.n[2] === 5); assert.match(r.says[0], /oak/); assert.match(r.says[1], /meadow/); assert.match(r.says[2], /lava/); assert.match(r.says[3], /40 to 1200/); assert.ok(Math.abs(r.river - 0.5) < 0.2 && Math.abs(r.pool - 0.2) < 0.2 && r.none); assert.deepEqual(await s.errors(), []); await s.close()
+})

@@ -3,6 +3,7 @@ import { smooth } from '../core/math'
 import type { GroundSpec, Layer, Paint, Surface } from './ground'
 import type { GrassLayer } from './grass'
 import { duneRidge, type Edge, type Horizon, type ShapeFn } from './land'
+import type { MoteKind } from './motes'
 import type { PlantRule } from './plants'
 
 export type BiomeName = 'meadow' | 'forest' | 'pinewood' | 'autumn' | 'jungle' | 'swamp' | 'desert' | 'canyon' | 'savanna' | 'beach' | 'island' | 'snow' | 'tundra' | 'volcano' | 'alien' | 'moon' | 'farmland' | 'graveyard' | 'wasteland' | 'mushroom' | 'crystal' | 'cherry'
@@ -20,7 +21,7 @@ export interface BiomeDef {
   /** What grows, in order of size. */ plants: PlantRule[]; grass: GrassLayer[]
   /** What may stand at the ends of the trails. */ sights: string[]
   crystals?: [string, string, string]; /** How much moss, sand or snow lies on rocks. */ mossy?: number; /** Light of glowing plants. */ glow?: number
-  sky: Record<string, any>; ambience: string; motes?: string
+  sky: Record<string, any>; ambience: string; motes?: MoteKind
 }
 const L = (paint: Paint, colors: string, surface: Surface, more: Partial<Layer> = {}): Layer => ({ paint, colors: colors.split(' ') as [string, string, string], surface, ...more })
 /** Trees that close the view beyond the border. */
@@ -146,7 +147,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
       { what: ['bush', 'bush_flower', 'banana'], per: 70, clump: [36, 0.45], set: 1, up: [2, 30] }, { what: ['agave', 'fern_big', 'bird_flower'], per: 80, clump: [28, 0.45], set: 1, up: [1.8, 30] }, { what: 'stones', per: 40, up: [-0.4, 30] }],
     grass: [{ kind: 'grass', tall: 0.5, tip: '#e8eb90', tipMix: 0.3, density: 46, width: 0.014 }, { kind: 'flower', colors: ['#ff6a8a', '#ffd24a', '#ff8f5a', '#ffffff'], tall: 0.42, density: 2, width: 0.015, patchy: 1 }],
     sights: ['arch', 'hut', 'ruin', 'cairn'], mossy: 0.5,
-    sky: { time: 'noon', weather: 'fair', haze: 0.7 }, ambience: 'beach', motes: undefined,
+    sky: { time: 'noon', weather: 'fair', haze: 0.7 }, ambience: 'beach',
   },
   island: {
     about: 'A tropical island: a green hill, a ring of sand, sea all around.', shape: (t) => (x, z) => { const r = Math.sqrt(x * x + z * z) / t.half, w = t.n(x, z, 58, 3) * 0.17 + t.n(x, z, 21, 2, 1) * 0.045, d = 0.74 - r + w, ox = x - t.half * 0.3, oz = z + t.half * 0.28, peak = Math.max(0, 1 - Math.sqrt(ox * ox + oz * oz) / (t.half * 0.34)); return d < 0 ? Math.max(-10, d * 34) : 0.1 + smooth(0, 0.13, d) * 1.7 + smooth(0.08, 0.4, d) * (3 + t.n(x, z, 40, 3, 2) * 2.4) * t.hills + peak * peak * (3 - 2 * peak) * (22 + t.n(x, z, 24, 3, 4) * 9) * smooth(0, 0.2, d) }, edge: 'water', horizon: 'islands', far: 1.1, erode: 1.2, level: 0, water: 'ocean', waves: 0.6, trails: 3, cover: 0.9, patchy: 0.45,
@@ -158,7 +159,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
       { what: ['bush', 'bush_flower', 'banana'], per: 80, clump: [36, 0.42], set: 1, up: [1.8, 60] }, { what: ['fern_big', 'monstera', 'bird_flower', 'agave'], per: 190, clump: [28, 0.42], set: 1, up: [1.7, 60] }, { what: 'stones', per: 50, up: [-0.4, 60] }, { what: 'log_grey', per: 5, up: [0.4, 2] }],
     grass: [{ kind: 'grass', tall: 0.46, tip: '#d8f07a', density: 54 }, { kind: 'tulip', colors: ['#ff5a7a', '#ffb23c', '#ff7ac8', '#fff08a'], tall: 0.5, density: 2.6, width: 0.018, patchy: 1 }],
     sights: ['temple', 'arch', 'hut', 'giant_tree'], mossy: 0.8,
-    sky: { time: 'morning', weather: 'fair', haze: 0.7 }, ambience: 'beach', motes: undefined,
+    sky: { time: 'morning', weather: 'fair', haze: 0.7 }, ambience: 'island',
   },
   snow: {
     about: 'Deep snow, dark pines and a frozen lake below white peaks.', shape: roll(76, 5.4, 0.6, 3.4), edge: 'mountains', horizon: 'peaks', far: 1.3, erode: 1, level: 0, water: 'ice', lakes: { r: 25, depth: 2.4, count: 1 }, trails: 3, trail: 2.6, cover: 0.07, patchy: 1,
@@ -212,7 +213,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
     plants: [
       { what: ['cliff', 'rock_big'], per: 5, slope: [0.3, 4], beyond: 1.4, clear: 18 }, { what: ['rock_big', 'rock_tall'], per: 4 }, { what: ['rock', 'rock_flat'], per: 26, clump: [60, 0.3], beyond: 0.6 }, { what: 'stones', per: 90 }],
     grass: [], sights: [], mossy: 0.7,
-    sky: { space: true, time: 'afternoon', weather: 'clear', stars: 1, planets: true }, ambience: 'space', motes: undefined,
+    sky: { space: true, time: 'afternoon', weather: 'clear', stars: 1, planets: true }, ambience: 'moon',
   },
   farmland: {
     about: 'Fields of wheat and furrows, hedges, a pond, low hills around.', shape: roll(120, 3, 0.25, 2.4), edge: 'forest', horizon: 'hills', far: 0.7, erode: 0.3, level: 0, water: 'lake', lakes: { r: 13, depth: 1.8, count: 1 }, trails: 4, trail: 3.4, cover: 0.9, patchy: 0.2,
@@ -221,9 +222,9 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
     frame: ['oak', 'apple', 'poplar'],
     plants: [
       wall(['oak', 'poplar', 'birch', 'oak'], 170), { what: ['oak', 'apple', 'oak_big'], per: 12, scale: [0.85, 1.25], clear: 16, path: 2.6 }, { what: 'poplar', per: 8, clump: [70, 0.55], path: 2.2 }, { what: 'rock', per: 5 }, { what: ['bush', 'bush_flower'], per: 26, clump: [44, 0.5] }, { what: 'reeds', per: 420, up: [-0.25, 0.35], clump: [18, 0.4] }, { what: 'stones', per: 12 }],
-    grass: [{ kind: 'grass', tall: 0.36, tip: '#e6ea86', density: 54 }, { kind: 'wheat', colors: ['#f0c85a', '#e8b848', '#ffdf8a', '#f4d070'], tall: 0.86, density: 34, width: 0.017, patchy: 1, patch: 3 }, { kind: 'flower', colors: ['#ff3c2a', '#ff5a3a', '#ff4a30', '#ff6a4a'], tall: 0.5, density: 4, width: 0.014, patchy: 1, patch: 1 }, { kind: 'daisy', colors: ['#ffffff', '#ffe04a', '#ffffff', '#ffd23c'], tall: 0.34, density: 4, width: 0.012, patchy: 1 }],
+    grass: [{ kind: 'grass', tall: 0.36, tip: '#e6ea86', density: 54 }, { kind: 'wheat', colors: ['#f0c85a', '#e8b848', '#ffdf8a', '#f4d070'], tall: 0.86, density: 24, width: 0.019, patchy: 1, patch: 3 }, { kind: 'flower', colors: ['#ff3c2a', '#ff5a3a', '#ff4a30', '#ff6a4a'], tall: 0.5, density: 4, width: 0.014, patchy: 1, patch: 1 }, { kind: 'daisy', colors: ['#ffffff', '#ffe04a', '#ffffff', '#ffd23c'], tall: 0.34, density: 4, width: 0.012, patchy: 1 }],
     sights: ['farm', 'giant_tree', 'hay', 'hay'], mossy: 0.5,
-    sky: { time: 'morning', weather: 'fair' }, ambience: 'farm', motes: 'pollen',
+    sky: { time: 'morning', weather: 'fair' }, ambience: 'farmland', motes: 'pollen',
   },
   graveyard: {
     about: 'Crooked trees, tombstones and ground fog in the moonlight.', shape: roll(54, 4.2, 0.7, 3), edge: 'forest', horizon: 'hills', far: 0.8, erode: 0.5, level: null, trails: 4, trail: 2.6, cover: 0.7, patchy: 0.6,

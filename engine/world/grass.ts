@@ -24,7 +24,7 @@ const CELL = 6
 export const LEAF_LIGHT = ShaderChunk.lights_lambert_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', /* glsl */`
 	float leafWrap = saturate( dot( geometryNormal, directLight.direction ) * 0.6 + 0.4 ); dotNL = gStyle.x > 0.0 ? dotNL : mix( dotNL, leafWrap * leafWrap, 0.65 );
 	float leafThrough = pow( saturate( - dot( geometryViewDir, directLight.direction ) ), 3.0 ) * uLeaf.x + ( 1.0 - dotNL ) * 0.12 * uLeaf.x;
-	reflectedLight.directDiffuse += leafThrough * directLight.color * BRDF_Lambert( material.diffuseColor * mix( vec3( 1.0 ), vec3( 1.25, 1.15, 0.55 ), 0.6 ) );
+	reflectedLight.directDiffuse += leafThrough * directLight.color * BRDF_Lambert( material.diffuseColor * mix( vec3( 1.05 ), vec3( 1.15, 1.09, 0.73 ), smoothstep( 0.0, 0.12, material.diffuseColor.g - material.diffuseColor.b ) ) );
 	vec3 irradiance = dotNL * directLight.color;`)
 
 /** One plant as triangles: up is 0..1, x and z are in widths. Colour 0 is the ground's own green, 1 the plant's own colour. */
@@ -59,8 +59,8 @@ export class GrassField {
   readonly far: number
   constructor(readonly g: Game, readonly source: GroundSource, readonly o: GrassLayer) {
     const q = g.render.quality, k = Math.min(1.4, q.grass), tiny = o.kind === 'grass' || o.kind === 'wheat', tall = o.tall ?? 0.42
-    const far = this.far = (tiny ? 62 + 40 * Math.min(1, k) : 34 + 26 * k) * (tall > 0.7 ? 1.25 : 1) * (q.name === 'low' ? 0.62 : 1), density = (o.density ?? (tiny ? 62 : 1.5)) * (tiny ? 0.3 + 0.7 * k : 0.5 + 0.5 * k), per = Math.max(3, Math.min(5200, Math.round(CELL * CELL * density)))
-    const thin = tiny ? [1, 0.32, 0.1] : [1, 0.5, 0.22], wide = Math.sqrt(1 / (0.3 + 0.7 * Math.min(1, k))), cuts = tiny ? [0, far * 0.16, far * 0.44, far] : [0, far * 0.2, far * 0.5, far]
+    const far = this.far = (tiny ? 62 + 40 * Math.min(1, k) : 34 + 26 * k) * (tall > 0.7 ? 1.25 : 1) * (q.name === 'low' ? 0.62 : 1), density = (o.density ?? (tiny ? 62 : 1.5)) * (tiny ? 0.18 + 0.82 * k : 0.4 + 0.6 * k), per = Math.max(3, Math.min(5200, Math.round(CELL * CELL * density)))
+    const thin = tiny ? [1, 0.32, 0.1] : [1, 0.5, 0.22], wide = Math.sqrt(1 / (0.18 + 0.82 * Math.min(1, k))), cuts = tiny ? [0, far * 0.16, far * 0.44, far] : [0, far * 0.2, far * 0.5, far]
     const cols = (o.colors ?? [o.tip ?? '#ffffff']).map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % Math.max(1, (o.colors ?? [1]).length)].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
     this.uniforms = { ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(cuts[1], cuts[2], far, tiny ? 1 : 0) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, 0) } }

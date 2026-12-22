@@ -88,7 +88,7 @@ function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, 
   const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * 0.36 + up * 0.42 + out * 0.2 + hue)) }
   const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(add(p, crown, -1)), 0.75), [0, 1, 0], 0.32))
   if (Shape.toy) { s.ball(at, [rad, rad * squash, rad], core > 0 ? 2 : core + 1, (p) => mixc(shade(p), cols[1], 0.35), 'plain', 0.15, 0.1, r.range(0, 9)); return }
-  if (core >= 0) { const dk = mixc(cols[0], cols[1], 0.18); s.ball(at, [rad * 0.72, rad * 0.72 * squash, rad * 0.72], core, (p) => mixc(dk, shade(p), 0.6), 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
+  if (core >= 0) { const dk = mixc(cols[0], cols[1], pic === 'blossom' ? 0.6 : 0.18); s.ball(at, [rad * 0.72, rad * 0.72 * squash, rad * 0.72], core, (p) => mixc(dk, shade(p), 0.6), pic === 'blossom' ? 'plain' : 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
   for (let k = 0; k < n; k++) {
     const d = sphereDir(k, n, turn), c = add(at, [d[0], d[1] * squash, d[2]], rad * r.range(0.6, 0.86)), nrm = norm(add(d, [r.range(-jit, jit), r.range(-jit, jit) + 0.15, r.range(-jit, jit)])), a = r.range(0, 6.283), z = Math.abs(nrm[1]) > 0.9 ? [1, 0, 0] as P3 : [0, 1, 0] as P3, x0 = norm(cross(z, nrm)), y0 = cross(nrm, x0), w = size * r.range(0.8, 1.2)
     const x: P3 = add([x0[0] * Math.cos(a) * w, x0[1] * Math.cos(a) * w, x0[2] * Math.cos(a) * w], y0, Math.sin(a) * w), y: P3 = add([y0[0] * Math.cos(a) * w, y0[1] * Math.cos(a) * w, y0[2] * Math.cos(a) * w], x0, -Math.sin(a) * w); s.card(c, x, y, pic, shade, bend, 1, k)
@@ -299,7 +299,7 @@ void leaf( vec2 p, float len, float wid, float tone, float sharp ) { float v = p
 void main() {
   vec2 u = vUv, p = u * 2.0 - 1.0; float n = gfbm( u * 4.0, 4.0, 4 ), f = gfbm( u * 16.0, 16.0, 3 );
   if ( uLayer == 0 || uLayer == 1 || uLayer == 9 || uLayer == 12 || uLayer == 13 ) {
-    int N = uLayer == 0 ? 120 : uLayer == 1 ? 190 : uLayer == 9 ? 90 : uLayer == 12 ? 120 : 70;
+    int N = uLayer == 0 ? 120 : uLayer == 1 ? 190 : uLayer == 9 ? 90 : uLayer == 12 ? 190 : 70;
     for ( int i = 0; i < N; i ++ ) { float k = float( i ), t = k / float( N ); vec2 h = h2( vec2( k, float( uLayer ) * 7.0 + 1.0 ) ), g = h2( vec2( k + 90.0, 3.0 ) ); float r = sqrt( 1.0 - t ) * 0.8, an = k * 2.39996; vec2 c = vec2( cos( an ), sin( an ) ) * r * ( 0.85 + 0.2 * h.x ) + ( h - 0.5 ) * 0.09;
       if ( uLayer == 13 ) c = vec2( ( h.x - 0.5 ) * 0.9 * ( 1.0 - 0.4 * t ), 1.0 - 2.0 * fract( k * 0.618 ) );
       float a0 = atan( c.x, c.y ) * 0.4 + ( g.x - 0.5 ) * 4.4, tone = 0.34 + 0.5 * t + ( g.y - 0.5 ) * 0.22; vec2 q = rot( - a0 ) * ( p - c );
@@ -307,7 +307,7 @@ void main() {
       else if ( uLayer == 1 ) leaf( q + vec2( 0.0, 0.05 ), 0.14 + 0.04 * h.y, 0.045, tone, 0.9 );
       else if ( uLayer == 13 ) leaf( rot( 3.14 + ( g.x - 0.5 ) * 2.0 ) * ( p - c ), 0.24, 0.09, tone, 0.7 );
       else if ( uLayer == 9 ) { float rr = length( q ), an2 = atan( q.x, q.y ), lobes = 0.055 + 0.075 * pow( abs( cos( an2 * 2.5 ) ), 1.6 ) * step( abs( an2 ), 2.9 ); put( smoothstep( 0.006, - 0.004, rr - lobes ), tone + 0.12 * cos( an2 * 5.0 ) * step( 0.03, rr ) - 0.1 * step( abs( q.x ), 0.006 ) ); }
-      else { float rr = length( q ), an2 = atan( q.x, q.y ), pet = 0.042 + 0.042 * abs( cos( an2 * 2.5 ) ); put( smoothstep( 0.006, - 0.004, rr - pet ), rr < 0.016 ? 0.5 : 0.62 + 0.36 * t + rr * 1.0 - 0.05 ); }
+      else { float rr = length( q ), an2 = atan( q.x, q.y ), pet = 0.042 + 0.042 * abs( cos( an2 * 2.5 ) ); put( smoothstep( 0.006, - 0.004, rr - pet ), rr < 0.013 ? 0.6 : 0.66 + 0.3 * t + rr * 0.8 - 0.05 ); }
     }
     if ( uLayer == 13 ) put( smoothstep( 0.02, 0.01, abs( p.x + sin( p.y * 5.0 ) * 0.06 ) ) * step( a, 0.5 ), 0.25 );
   } else if ( uLayer == 2 ) { /* a spruce twig: out along +y */
@@ -339,7 +339,8 @@ void main() {
 
 const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; varying vec4 vPic;`
 const FLORA_MAP = /* glsl */`
-{ vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( diffuseColor.a < 0.45 ) discard; diffuseColor.a = 1.0;
+{ vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); diffuseColor.a *= smoothstep( 0.06, 0.34, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes */
+  if ( diffuseColor.a < 0.45 ) discard; diffuseColor.a = 1.0;
   float tone = px.r / 0.55; diffuseColor.rgb *= mix( tone, tone * tone, 0.35 ); }`
 /** The material of everything that grows. */
 export function floraMaterial(g: Game, shine = 0): { material: Material; depth: Material } {

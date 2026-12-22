@@ -29,7 +29,7 @@ export class Terrain {
     this.h = new Float32Array(N * N); this.mask = new Uint8Array(N * N * 4); this.normals = new Uint16Array(N * N * 4)
     const tex = (d: any, format: any, type: any, filter: any) => { const t = new DataTexture(d, N, N, format, type); t.magFilter = t.minFilter = filter; t.needsUpdate = true; return t }
     this.tHeight = tex(this.h, RedFormat, FloatType, NearestFilter); this.tNormal = tex(this.normals, RGBAFormat, HalfFloatType, LinearFilter); this.tMask = tex(this.mask, RGBAFormat, undefined, LinearFilter)
-    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 0, 0, 0) }, uGridAt: { value: new Vector2(0, 0) } }
+    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) } }
   }
   private beyond(k: number) { let s = 0, c = 1; const n = Math.floor(k); for (let i = 0; i < n; i++) { s += c; c *= GROW } return (s + c * (k - n)) * this.step }
   private coord(i: number) { const { M, T, half, step } = this as any; return i < M ? -half - this.beyond(M - i) : i > T - M ? half + this.beyond(i - T + M) : -half + (i - M) * step }
@@ -103,7 +103,7 @@ export class Terrain {
     for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = j * (Q + 1) + i, b = a + 1, c = a + Q + 1, d = c + 1; idx.push(a, c, b, b, c, d) }
     const geo = this.geo = new InstancedBufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setIndex(idx)
     this.patches = new InstancedBufferAttribute(new Float32Array((this.T / Q) ** 2 * 3), 3); this.patches.setUsage(DynamicDrawUsage); geo.setAttribute('iPatch', this.patches); geo.instanceCount = 0
-    const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.userData.noCollide = true
+    const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = this.g.render.quality.name !== 'low'; m.userData.noCollide = true
     const depth = new MeshDepthMaterial(); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + TERRAIN_VERT).replace('#include <begin_vertex>', 'vec3 transformed = terrainVertex();') }; depth.customProgramCacheKey = () => 'geco-terrain-depth'
     m.customDepthMaterial = depth; return m
   }
@@ -112,7 +112,8 @@ export class Terrain {
     if (!this.mesh) return
     const E = this.uniforms.uEyes.value; let key = `${fine}`
     for (let i = 0; i < 4; i++) { const e = eyes[Math.min(i, eyes.length - 1)]; E[i].set(this.at(e.x), this.at(e.z), 0, 0); key += `,${E[i].x | 0},${E[i].y | 0}` }
-    this.uniforms.uLod.value.x = fine
+    // A level may only start to change where no patch of the finer level can still be: half its range plus a parent's diagonal.
+    this.uniforms.uLod.value.set(fine, fine / 2 + Q * Math.SQRT2 + 0.1, 0, 0)
     if (key === this.key && !this.stale) return
     this.key = key; this.stale = false
     const a = this.patches.array as Float32Array; let n = 0
@@ -148,7 +149,7 @@ vec2 terrainIJ() { return iPatch.xy + position.xz * iPatch.z; }
 vec3 terrainVertex() {
   vec2 q = terrainIJ(); ivec2 i = ivec2( q + 0.5 ); int s = int( iPatch.z + 0.5 ); float h = gridH( i );
   float d = 1e9; for ( int e = 0; e < 4; e ++ ) d = min( d, distance( q, uEyes[ e ].xy ) );
-  float r = uLod.x * iPatch.z, k = s >= ${TOP} ? 0.0 : clamp( ( d - r * 0.72 ) / ( r * 0.26 ), 0.0, 1.0 );
+  float r = uLod.x * iPatch.z, k = s >= ${TOP} ? 0.0 : clamp( ( d - uLod.y * iPatch.z ) / ( r * 0.985 - uLod.y * iPatch.z ), 0.0, 1.0 );
   if ( k > 0.0 ) { ivec2 o = ( i / s ) & 1; if ( o.x + o.y > 0 ) { ivec2 a = ivec2( o.x * s, - o.y * s ); float c = 0.5 * ( gridH( i - a ) + gridH( i + a ) ); h = mix( h, c, k ); } }
   return vec3( gridX( q.x ), h, gridX( q.y ) );
 }
