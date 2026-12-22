@@ -151,7 +151,7 @@ class World extends Scenery {
     super(new Plants(g, terrain, ground, { crystals: b.crystals, mossy: b.mossy, glow: b.glow, toy }))
     this.timing = timing; this.biome = name; this.def = b; this.size = size; this.seed = seed; this.terrain = terrain; this.land = land; this.ground = ground; this.levels = level; this.quality = g.render.quality.name; this.grassAmount = o.grass ?? 1
     this.root.name = 'world'; g.scene.add(this.root); this.root.add(terrain.build(ground.material))
-    if (o.landmarks !== false) this.raise(Array.isArray(o.landmarks) ? o.landmarks : b.sights, Array.isArray(o.landmarks)); for (const f of land.o.flat ?? []) this.plants.take({ x: f.x, z: f.z, r: f.r + 0.5 }); lap('landmarks', timing)
+    if (o.landmarks !== false) this.raise(Array.isArray(o.landmarks) ? o.landmarks : b.sights, Array.isArray(o.landmarks)); for (const f of land.o.flat ?? []) this.plants.take({ x: f.x, z: f.z, r: f.r + 0.5, site: true }); lap('landmarks', timing)
     const small = (r: PlantRule) => r.per * ([r.what].flat().every((w) => (SPECIES[w].room ?? 0.4) < 0.95) ? o.details ?? 1 : o.trees ?? 1); if (b.frame && (o.trees ?? 1) > 0) this.plants.frame(b.frame, 5, land, seed); this.plants.grow(b.plants.map((r) => ({ ...r, per: small(r) })), land, seed, 1); lap('plants', timing)
     terrain.finish(); ground.paintMap(); lap('finish', timing)
     this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode })); lap('horizon', timing)
@@ -222,7 +222,7 @@ class World extends Scenery {
     for (let pass = 0; pass < 5 && out.length < n; pass++, apart *= 0.7) for (let k = 0; k < n * 60 && out.length < n; k++) {
       let x: number, z: number; if (R < half) { const a = rng.next() * 6.283185, d = Math.sqrt(rng.next()) * R; x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d } else { x = (rng.next() * 2 - 1) * half; z = (rng.next() * 2 - 1) * half }
       x = Math.round(x * 256) / 256; z = Math.round(z * 256) / 256
-      if (this.land.out(x, z) > -3 || (far && (x - away.x) ** 2 + (z - away.z) ** 2 < far * far) || this.slope(x, z) > 0.6 || !this.plants.free(x, z, room)) continue
+      if (this.land.out(x, z) > -3 || (far && (x - away.x) ** 2 + (z - away.z) ** 2 < far * far) || this.slope(x, z) > 0.6 || !this.plants.free(x, z, room, o.near === undefined)) continue
       const y = this.height(x, z), low = this.levels ?? -1e9; if (o.shore ? Math.abs(y - low - 0.35) > 0.4 : y < low + 0.35) continue
       if (o.on && this.surface(x, z) !== o.on) continue
       if (out.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < apart * apart)) continue
@@ -341,11 +341,11 @@ function scatter(g: Game, names: string | string[], o: ScatterOptions): Scatter 
   if (!list.length) fail('g.scatter() was given no names.', "Example: g.scatter(['oak', 'fern'], { count: 60 }).")
   for (const n of list) if (!SPECIES[n] && !g.assets.has('model', n)) { const near = suggest(n, Object.keys(SPECIES)); if (near && !(g.tool.catalog?.model ?? []).includes(n)) fail(`g.scatter(): there is no plant or model called "${n}".`, near); throw g.assets.missing('model', n, 'g.scatter') }
   const home = live ?? (loose ??= new Scenery(new Plants(g, { height: (x: number, z: number) => g.groundAt(x, z), gradient: (x: number, z: number, out = { x: 0, z: 0 }) => { out.x = (g.groundAt(x + 0.5, z) - g.groundAt(x - 0.5, z)); out.z = (g.groundAt(x, z + 0.5) - g.groundAt(x, z - 0.5)); return out } } as any, null)))
-  const rng = new Rng(`scatter/${o.seed ?? g.seed}/${list.join()}/${home.plants.taken.length}`), c = o.from ? toVec(o.from) : new Vector3(), S = live ? live.terrain.half : 30, R = o.r ?? S, A = o.area, sc = o.scale ?? [0.85, 1.2], items: Taken[] = [], ents: Entity[] = []
+  const rng = new Rng(`scatter/${o.seed ?? g.seed}/${list.join()}/${home.plants.taken.length}`), c = o.from ? toVec(o.from) : new Vector3(), S = live ? live.terrain.half : 30, R = o.r ?? S, A = o.area, sc = o.scale ?? [0.85, 1.2], items: Taken[] = [], ents: Entity[] = [], own = !!A || o.from !== undefined
   for (let k = 0; k < o.count * 40 && items.length + ents.length < o.count; k++) {
     let x: number, z: number; if (A) { x = A[0] + (A[2] - A[0]) * rng.next(); z = A[1] + (A[3] - A[1]) * rng.next() } else if (R >= S && live) { x = (rng.next() * 2 - 1) * S; z = (rng.next() * 2 - 1) * S } else { const a = rng.next() * 6.283185, d = Math.sqrt(rng.next()) * R; x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d }
     x = Math.round(x * 256) / 256; z = Math.round(z * 256) / 256; const name = rng.pick(list), size = Math.round(rng.range(sc[0], sc[1]) * 256) / 256, sp = SPECIES[name], meta = g.assets.meta('model', name), room = o.apart !== undefined ? o.apart / 2 : (sp?.room ?? Math.max(meta?.size?.[0] ?? 1, meta?.size?.[2] ?? 1) * 0.42) * size
-    if (o.avoid?.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room) ** 2) || !home.plants.free(x, z, room)) continue
+    if (o.avoid?.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room) ** 2) || !home.plants.free(x, z, room, !own)) continue
     if (live) { if (live.land.out(x, z) > -1 || live.slope(x, z) > (o.steep ?? 0.6)) continue; const y = live.height(x, z); if (o.on ? live.surface(x, z) !== o.on : live.level !== null && y < live.level + 0.2) continue; if (!o.on && live.terrain.read(1, x, z) > 0.2) continue }
     if (o.tag && !sp) { const e = g.prop(name, { pos: [x, z], rot: rng.next() * 6.283, scale: size, tag: o.tag, hp: o.hp, body: o.body }); ents.push(e); home.plants.take({ x, z, r: room }) }
     else items.push(home.plants.set(name, x, z, rng, { scale: size, solid: o.body !== 'none', tilt: o.tilt, tag: o.tag, hp: o.hp }))

@@ -26,7 +26,7 @@ export interface PlantRule {
   /** Metres to keep from the middle, where players start. */ clear?: number
 }
 /** A circle of ground that is taken. */
-export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number }
+export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean }
 const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _n = new Vector3()
 
 export class Plants {
@@ -54,8 +54,8 @@ export class Plants {
   /** Marks ground as taken. */
   take(t: Taken) { this.taken.push(t); const k = this.key(t.x, t.z); let c = this.grid.get(k); if (!c) this.grid.set(k, c = []); c.push(t); return t }
   private untake(t: Taken) { const i = this.taken.indexOf(t); if (i >= 0) this.taken.splice(i, 1); const c = this.grid.get(this.key(t.x, t.z)); if (c) { const j = c.indexOf(t); if (j >= 0) c.splice(j, 1) } }
-  /** Is a circle of ground free? */
-  free(x: number, z: number, r: number) { const n = Math.ceil((r + 7) / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.grid.get(this.key(x + i * 8, z + j * 8)); if (c) for (const t of c) { const d = r + t.r, dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < d * d) return false } } return true }
+  /** Is a circle of ground free? Building sites count as taken unless sites is false. */
+  free(x: number, z: number, r: number, sites = true) { const n = Math.ceil((r + 7) / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.grid.get(this.key(x + i * 8, z + j * 8)); if (c) for (const t of c) { if (t.site && !sites) continue; const d = r + t.r, dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < d * d) return false } } return true }
 
   /** Sets down one of the plants, or a library model. With a tag it becomes an entity. */
   set(name: string, x: number, z: number, rng: Rng, o: { scale?: number; solid?: boolean; tilt?: number; tag?: string; hp?: number } = {}): Taken {

@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry
 import type { Game } from '../game'
 import { Rng, clamp, lerp, noise3, smooth } from '../core/math'
 import { GLOBALS } from '../render/chunks'
-import { bakeArray, NOISE_GLSL } from './bake'
+import { bakeArray, COVER_GLSL, NOISE_GLSL } from './bake'
 import { LEAF_LIGHT } from './grass'
 import { GRID_GLSL } from './terrain'
 
@@ -144,13 +144,13 @@ export function pine(seed: number, o: { tall: number; r: number; trunk: number; 
       const a = a0 + j / n * 6.283 + r.range(-0.16, 0.16), l = L * r.range(0.84, 1.14), c = Math.cos(a), d = Math.sin(a), dip = lerp(droop * 1.9, droop * 0.9, u), side: P3 = [-d, 0, c], q: number[] = [], steps = [3, 2, 1][lod], wide = l * (Math.PI / n) * [1.5, 1.6, 1.75][lod] + 0.1, roll = r.range(-0.12, 0.12), tone = clamp(0.2 + u * 0.32 + r.range(-0.1, 0.12))
       for (let e = 0; e <= steps; e++) {
         const t = e / steps, x = lerp(0.0, 1, t) * l, yy = y + l * 0.16 * t - dip * l * t * t, ww = wide * (0.42 + 0.58 * t)
-        for (const m of [-1, 1]) { const p: P3 = [tilt * u * u + c * x + side[0] * ww * m, yy + roll * ww * m - ww * 0.2 * t, d * x + side[2] * ww * m]; let col = ramp(cols, tone * 0.75 + t * 0.5 - 0.12); if (o.snow) col = mixc(col, white, clamp(o.snow * (0.35 + 0.75 * t + r.range(-0.1, 0.1)))); q.push(s.v(p, norm([c * (0.5 + t * 0.4), 0.72, d * (0.5 + t * 0.4)]), col, m * 0.5 + 0.5, t, PIC.pine2, 1)) }
+        for (const m of [-1, 1]) { const p: P3 = [tilt * u * u + c * x + side[0] * ww * m, yy + roll * ww * m - ww * 0.2 * t, d * x + side[2] * ww * m]; let col = ramp(cols, tone * 0.75 + t * 0.5 - 0.12); if (o.snow) col = mixc(col, white, clamp(o.snow * (0.12 + 1 * t + r.range(-0.1, 0.1)))); q.push(s.v(p, norm([c * (0.5 + t * 0.4), 0.72, d * (0.5 + t * 0.4)]), col, m * 0.5 + 0.5, t, PIC.pine2, 1)) }
       }
       for (let e = 0; e < steps; e++) s.quad(q[e * 2], q[e * 2 + 1], q[e * 2 + 3], q[e * 2 + 2])
     }
   }
   // The leader: a small upright twig at the very top.
-  for (const a of lod === 2 ? [0] : [0, 1.57]) { const w = 0.016 * H + 0.03, top: P3 = [tilt, H * 0.985, 0]; s.card(top, [Math.cos(a) * w, 0, Math.sin(a) * w], [0, H * 0.032 + 0.05, 0], 'pine', () => ramp(cols, 0.7), () => [0, 1, 0], 1) }
+  for (const a of lod === 2 ? [0] : [0, 1.57]) { const w = 0.016 * H + 0.03, top: P3 = [tilt, H * 0.985, 0]; s.card(top, [Math.cos(a) * w, 0, Math.sin(a) * w], [0, H * 0.032 + 0.05, 0], 'pine', () => o.snow ? mixc(ramp(cols, 0.7), white, 0.85) : ramp(cols, 0.7), () => [0, 1, 0], 1) }
   return s.build()
 }
 /** A palm: a leaning ringed trunk and arching fronds. */
@@ -255,10 +255,10 @@ export interface RockSpec { size: P3; cuts?: number; rough?: number; /** 1 stand
 /** A boulder: a ball with slices taken off, then worn. Colour carries wear on the edges (r) and shelter in the hollows (g). */
 export function rock(seed: number, o: RockSpec, lod: number): BufferGeometry {
   const r = new Rng(`rock${seed}`), g = ico([4, 3, 1][lod]), [W, H, D] = o.size, planes: { n: P3; d: number }[] = [], n = o.cuts ?? 13
-  for (let k = 0; k < n; k++) { const d = sphereDir(k, n, r.range(0, 1.2)); planes.push({ n: norm(add(d, [r.range(-0.3, 0.3), r.range(-0.3, 0.3), r.range(-0.3, 0.3)])), d: r.range(0.56, 0.86) }) }
+  for (let k = 0; k < n; k++) { const d = sphereDir(k, n, r.range(0, 1.2)); planes.push({ n: norm(add(d, [r.range(-0.4, 0.4), r.range(-0.4, 0.4), r.range(-0.4, 0.4)])), d: r.range(0.5, 0.84) }) }
   if (o.flat) planes.push({ n: norm([r.range(-0.12, 0.12), 1, r.range(-0.12, 0.12)]), d: o.flat })
-  const s1 = r.range(0, 50), pos: P3[] = g.v.map((v) => { let p: P3 = [...v]; for (const c of planes) { const e = dot(p, c.n) - c.d; if (e > 0) p = add(p, c.n, -e * 0.95) } return p })
-  const rough = o.rough ?? 0.05, tp = o.taper ?? 0
+  const s1 = r.range(0, 50), pos: P3[] = g.v.map((v) => { let p: P3 = [...v]; for (const c of planes) { const e = dot(p, c.n) - c.d; if (e > 0) p = add(p, c.n, -e * 0.985) } return p })
+  const rough = o.rough ?? 0.032, tp = o.taper ?? 0
   for (let k = 0; k < pos.length; k++) { const p = pos[k]; let w = 1 + noise3(p[0] * 2.3 + s1, p[1] * 2.3, p[2] * 2.3) * rough * 1.8 + noise3(p[0] * 6 + s1, p[1] * 6, p[2] * 6) * rough * 0.8; if (o.steps) { const y = p[1] * o.steps + noise3(p[0], p[2], s1) * 0.8, f = y - Math.floor(y); w *= 1 - 0.1 * smooth(0.65, 0.95, f) } const t = clamp(p[1] * 0.5 + 0.5), k2 = 1 - tp * t * 0.75; pos[k] = [p[0] * w * W / 2 * k2, p[1] * w * H / 2, p[2] * w * D / 2 * k2] }
   let low = 1e9; for (const p of pos) low = Math.min(low, p[1]); const nor: P3[] = pos.map(() => [0, 0, 0]); for (const [a, b, c] of g.f) { const q = cross(add(pos[b], pos[a], -1), add(pos[c], pos[a], -1)); for (const i of [a, b, c]) nor[i] = add(nor[i], q) }
   const geo = new BufferGeometry(), P = new Float32Array(pos.length * 3), N = new Float32Array(pos.length * 3), C = new Float32Array(pos.length * 3), size = (W + H + D) / 3
@@ -337,11 +337,22 @@ void main() {
   o = vec4( clamp( col, 0.02, 1.0 ), clamp( col, 0.02, 1.0 ), 0.0, a ); }`,
 })
 
-const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; varying vec4 vPic;`
+const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; uniform vec4 gPush[4]; varying vec4 vPic; float leafTone;`
 const FLORA_MAP = /* glsl */`
 { vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); diffuseColor.a *= smoothstep( 0.06, 0.34, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes */
   if ( diffuseColor.a < 0.45 ) discard; diffuseColor.a = 1.0;
-  float tone = px.r / 0.55; diffuseColor.rgb *= mix( tone, tone * tone, 0.35 ); }`
+  /* leaves right before the eye, and between the eye and the player, thin out */
+  if ( vPic.w > 0.2 ) { float see = smoothstep( 0.6, 2.6, length( vViewPosition ) );
+    #ifdef USE_FOG
+      if ( gPush[ 0 ].w > 0.0 ) { vec3 a = cameraPosition, b = gPush[ 0 ].xyz + vec3( 0.0, 1.1, 0.0 ) - a; float l = dot( b, b ), t = dot( vGWorld - a, b ) / l; if ( t > 0.0 && t < 0.93 ) see = min( see, smoothstep( 0.45, 1.0, distance( vGWorld, a + b * t ) / ( 0.55 + 0.085 * sqrt( l ) ) ) ); }
+    #endif
+    if ( see < 1.0 && see < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
+  leafTone = px.r / 0.55; diffuseColor.rgb *= mix( leafTone, leafTone * leafTone, 0.35 ); }`
+const FLORA_COVER = /* glsl */`#include <color_fragment>
+#ifdef USE_FOG
+  { float up = dot( normalize( vNormal ), viewMatrix[ 1 ].xyz ) * ( vPic.w < 0.2 && ! gl_FrontFacing ? - 1.0 : 1.0 ); if ( abs( vPic.z - ${PIC.pine2.toFixed(1)} ) < 0.5 ) up -= 0.75 - 0.6 * vPic.y; /* branches stay green near the trunk */
+  diffuseColor.rgb = covered( diffuseColor.rgb, up, clamp( leafTone * 0.6, 0.0, 1.0 ) ); }
+#endif`
 /** The material of everything that grows. */
 export function floraMaterial(g: Game, shine = 0): { material: Material; depth: Material } {
   const uniforms: Record<string, any> = { tPic: { value: leafPictures(g) }, uLeaf: { value: new Vector4(0.9, 0, 0, shine) } }
@@ -351,7 +362,7 @@ export function floraMaterial(g: Game, shine = 0): { material: Material; depth: 
   const lift = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nuniform vec3 gSunDir;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0\nvSunShadowWorldPosition.xyz += ( gSunDir * 0.55 + normalize( shadowWorldNormal ) * 0.6 ) * mix( 0.08, min( 1.0, 0.2 * length( position ) ), min( aPic.w, 1.0 ) );\n#endif') }
   m.onBeforeCompile = (s: any) => {
     Object.assign(s.uniforms, GLOBALS, uniforms); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }; vert(s); lift(s)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FLORA_PARS).replace('#include <map_fragment>', FLORA_MAP)
+    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FLORA_PARS + `\n#ifdef USE_FOG\n${COVER_GLSL}\n#endif`).replace('#include <map_fragment>', FLORA_MAP).replace('#include <color_fragment>', FLORA_COVER)
       .replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT.replace(/uLeaf\.x/g, '( uLeaf.x * min( vPic.w, 1.0 ) )'))
       .replace('float faceDirection', 'float unusedFace').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); if ( vPic.w < 0.2 && ! gl_FrontFacing ) normal = - normal; vec3 nonPerturbedNormal = normal; totalEmissiveRadiance += diffuseColor.rgb * max( 0.0, vPic.w - 1.0 ) * uLeaf.w;')
   }
@@ -377,7 +388,7 @@ export function rockMaterial(ground: { uniforms: Record<string, { value: any }> 
   #else
     rockN = n0;
   #endif
-  float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.82, 1.42, smoothstep( 0.35, 0.95, vWear.r + ( g1 - 0.5 ) * 0.5 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
+  float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.8, 1.6, smoothstep( 0.42, 0.92, vWear.r + ( g1 - 0.5 ) * 0.35 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
   vec4 gr = texture( tColor, gridUv( vAt.xz ) ); float cap = smoothstep( 0.55, 0.86, rockN.y * 0.5 + n0.y * 0.5 + ( g1 - 0.5 ) * 0.5 ) * uRock.x; float foot = smoothstep( 0.42, 0.0, vOver + ( g1 - 0.5 ) * 0.45 ); c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c; rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( rockN, 0.0 ) ).xyz );').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rockAo; reflectedLight.indirectSpecular *= rockAo;')
   }

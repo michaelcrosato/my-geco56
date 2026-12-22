@@ -56,3 +56,9 @@ export function worldNoise(g: Game): Texture {
 void main() { vec2 x = vUv; float a = gfbm( x * 4.0, 4.0, 5 ), b = gfbm( x * 16.0 + 3.0, 16.0, 4 ); vec4 c = cells( x * 8.0 + vec2( gfbm( x * 8.0, 8.0, 3 ), gfbm( x * 8.0 + 9.0, 8.0, 3 ) ) * 0.6, 8.0, 0.9 );
   o = vec4( clamp( a * 0.95 + 0.5, 0.0, 1.0 ), clamp( b * 0.95 + 0.5, 0.0, 1.0 ), clamp( c.y - c.x, 0.0, 1.0 ), h1( floor( x * 256.0 ) + 7.0 ) ); }` })
 }
+/** Weather on things with materials of their own: snow settles on what faces up, rain darkens. For fragment shaders that have the air's uniforms. */
+export const COVER_GLSL = /* glsl */`
+vec3 covered( vec3 c, float up, float grain ) {
+  if ( gCover.x + gCover.y <= 0.0 ) return c; float s = smoothstep( 0.0, 0.28, up * 1.5 - 1.32 + gCover.x * 1.05 + ( grain - 0.5 ) * 0.7 ) * smoothstep( 0.0, 0.12, gCover.x );
+  c *= mix( vec3( 1.0 ), mix( vec3( 0.62 ), sqrt( max( c, vec3( 0.0 ) ) ), 0.35 ), gCover.y ); return mix( c, vec3( 0.84, 0.89, 0.96 ) * ( 0.82 + 0.25 * grain ), s );
+}`

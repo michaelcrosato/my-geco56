@@ -55,14 +55,14 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
     sky: { time: 'morning', weather: 'fair', haze: 1.6, motes: 'pollen' }, ambience: 'forest',
   },
   pinewood: {
-    about: 'Tall pines on steep rocky slopes, morning mist, a cold lake.', shape: (t) => (x, z) => 4.5 + (t.n(x, z, 78, 4) * 7 + t.ridge(x, z, 90, 4, 1) * 6 - 2) * t.hills, edge: 'mountains', horizon: 'peaks', far: 1.15, erode: 1.1, level: 0, water: 'lake', lakes: { r: 26, depth: 4, count: 1 }, trails: 3, trail: 2.4, cover: 0.6, patchy: 0.65,
-    ground: { layers: { a: L('needles', '#3b2f1d #63502f #8d7846', 'leaves', { tile: 3, accent: '#9a5f2c' }), b: L('moss', '#2b431f #466530 #6d8746', 'grass', { tile: 3 }), cliff: L('rock', '#51545a #7f838a #aeb2b4', 'rock', { tile: 7 }), path: L('soil', '#4d3c2b #746049 #9a866a', 'path', { tile: 3.5, accent: '#7c7a75' }), shore: L('pebbles', '#4d4f52 #7d7f80 #aaa9a4', 'gravel', { tile: 4 }), top: L('snow', '#aebfd6 #dce6f2 #ffffff', 'snow', { tile: 6 }) }, top: [48, 26], grass: '#4d6d30', tints: ['#cfdcc8', '#f3ecd6'] },
+    about: 'Tall pines on steep rocky slopes, morning mist, a cold lake.', shape: (t) => (x, z) => 4.5 + (t.n(x, z, 78, 4) * 7 + t.ridge(x, z, 90, 4, 1) * 6 - 2) * t.hills, edge: 'mountains', horizon: 'peaks', far: 1.15, erode: 1.1, level: 0, water: 'lake', lakes: { r: 26, depth: 4, count: 1 }, trails: 3, trail: 2.4, cover: 0.78, patchy: 0.55,
+    ground: { layers: { a: L('moss', '#2c4a22 #4c7233 #83a04c', 'grass', { tile: 3 }), b: L('needles', '#4a3019 #7c5830 #b48c50', 'leaves', { tile: 3, accent: '#a8642c' }), cliff: L('rock', '#51545a #7f838a #aeb2b4', 'rock', { tile: 7 }), path: L('soil', '#4d3c2b #746049 #9a866a', 'path', { tile: 3.5, accent: '#7c7a75' }), shore: L('pebbles', '#4d4f52 #7d7f80 #aaa9a4', 'gravel', { tile: 4 }), top: L('snow', '#aebfd6 #dce6f2 #ffffff', 'snow', { tile: 6 }) }, top: [48, 26], grass: '#55792f', tints: ['#cfdcc8', '#f3ecd6'] },
     wood: 0.9, leaf: ['#12301f', '#3f6b48'],
     frame: ['pine_tall', 'pine', 'pine'],
     plants: [
       wall(['pine', 'pine_tall', 'pine'], 300, [0.8, 1.3]), { what: ['pine', 'pine_tall', 'pine'], per: 210, scale: [0.75, 1.3], clump: [64, 0.34], set: 1, clear: 12, path: 2.2, slope: [0, 0.8] }, { what: 'pine_small', per: 90, clump: [40, 0.45], set: 1, beyond: 0.8 }, { what: ['rock_big', 'cliff'], per: 7, slope: [0.2, 1.6] }, { what: ['rock', 'rock_tall', 'rock_flat'], per: 34, slope: [0, 1.4] }, { what: 'log', per: 9 }, { what: 'stump', per: 6 },
-      { what: 'fern', per: 200, clump: [30, 0.5] }, { what: 'fern', per: 50, by: 'tree' }, { what: 'shroom_brown', per: 70, by: 'tree' }, { what: 'reeds', per: 200, up: [-0.2, 0.3], clump: [24, 0.6] }, { what: 'stones', per: 80, slope: [0, 1] }],
-    grass: [{ kind: 'grass', tall: 0.36, tip: '#b9cc74', density: 50 }, { kind: 'lavender', colors: ['#c06ae0', '#a066ff', '#e07ac0', '#8f7aff'], tall: 0.42, density: 4, width: 0.018, patchy: 1 }],
+      { what: 'fern', per: 300, clump: [30, 0.42] }, { what: 'fern', per: 90, by: 'tree' }, { what: 'shroom_brown', per: 70, by: 'tree' }, { what: 'reeds', per: 200, up: [-0.2, 0.3], clump: [24, 0.6] }, { what: 'stones', per: 80, slope: [0, 1] }],
+    grass: [{ kind: 'grass', tall: 0.38, tip: '#c4d878', density: 58 }, { kind: 'lavender', colors: ['#c06ae0', '#a066ff', '#e07ac0', '#8f7aff'], tall: 0.42, density: 4, width: 0.018, patchy: 1 }],
     sights: ['waterfall', 'stone_circle', 'cabin_rocks'], mossy: 0.6,
     sky: { time: 'morning', weather: 'fog', amount: 0.45, haze: 1.2, motes: 'pollen' }, ambience: 'pinewood',
   },
