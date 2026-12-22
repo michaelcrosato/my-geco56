@@ -99,7 +99,7 @@ export class CameraRig {
       this.g.after(0.05, () => { if (this.film === f) { this.film = undefined; this.fresh = true } }) })
   }
   /** Shakes the view: 0.2 a step, 0.5 a hit, 1 an explosion. */
-  shake(amount = 0.5) { this.trauma = Math.min(1.2, this.trauma + amount) }
+  shake(amount = 0.5) { this.trauma = Math.min(1.2, this.trauma + amount * (this.g.save.$shake ?? 1)) }
   /** Knocks the view up by some radians, as recoil does. It settles by itself. */
   kick(up = 0.02, side = 0) { this.kickP += up; this.yaw += side }
   /** Widens the view for a moment. */

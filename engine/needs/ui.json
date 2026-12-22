@@ -1,0 +1,26 @@
+{
+ "always": ["font:outfit"],
+ "words": {
+  "storybook": ["font:alegreya", "font:grenze_gotisch"],
+  "cinematic": ["font:barlow_condensed", "font:cinzel"],
+  "comic": ["font:shantell", "font:bangers"],
+  "candy": ["font:baloo", "font:titan_one"],
+  "craft": ["font:shantell", "font:luckiest_guy"],
+  "neon": ["font:rajdhani_bold", "font:monoton"],
+  "horror": ["font:special_elite"],
+  "noir": ["font:playfair", "font:limelight"],
+  "western": ["font:alegreya", "font:rye"],
+  "scifi": ["font:oxanium", "font:michroma"],
+  "soft": ["font:nunito", "font:fredoka"],
+  "pixel": ["font:pixelify", "font:press_start"],
+  "tech": ["font:jetbrains_mono", "font:tektur"],
+  "toon": ["font:shantell", "font:bangers"],
+  "diorama": ["font:shantell", "font:luckiest_guy"],
+  "dusty": ["font:alegreya", "font:rye"],
+  "dream": ["font:nunito", "font:fredoka"],
+  "clay": ["font:nunito", "font:fredoka"],
+  "retro": ["font:pixelify", "font:press_start"],
+  "blueprint": ["font:jetbrains_mono", "font:tektur"]
+ },
+ "icons": ["play", "pause", "restart", "home", "exit", "next", "back", "close", "check", "help", "info", "gear", "options", "lock", "star", "flag", "warning", "heart", "chevron_left", "chevron_right", "chevron_down", "sound", "music", "bell", "sensitivity", "invert", "vibrate", "zoom", "hand", "crosshair", "gamepad", "keyboard", "mouse", "touch", "tv", "phone", "quality", "shake", "text", "fullscreen", "user", "robot", "plus", "coin", "mouse_left_click", "mouse_right_click", "mouse_middle_click", "arrow_up", "arrow_down", "arrow_left", "arrow_right", "move"]
+}

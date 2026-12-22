@@ -1,0 +1,451 @@
+// The frame around every game: title over the live scene, modes and levels, players joining, pause, settings, help, credits, winning and losing.
+import { PerspectiveCamera, Vector3 } from 'three'
+import type { Game, SceneFn } from '../game'
+import type { Player } from '../input/input'
+import type { Item, MenuItemOptions } from './menu'
+import type { Layer } from './nav'
+import type { Ui } from './ui'
+import { Entity } from '../core/entity'
+import { check, fail, guard, suggest, warn } from '../core/errors'
+import { clamp, damp } from '../core/math'
+import { iconAuthors } from './icons'
+import { lettering, splitTitle, type LetterOptions } from './letters'
+import { Confetti, MoteField } from './motes'
+import { div, esc } from './ui'
+
+export interface ModeOptions {
+  /** Your name for it. The scene gets it as params.mode. */
+  id: string
+  /** Default: the id. */
+  label?: string
+  /** One line about it. */
+  text?: string
+  icon?: string
+  /** Scene to start. Default 'play'. */
+  scene?: string
+  /** Values passed to the scene. */
+  params?: Record<string, any>
+  /** Return true while it cannot be chosen yet. Gets g.save. */
+  locked?: (save: any) => boolean
+  /** Return true to leave it out, for example "Continue" when there is nothing to continue. Gets g.save. */
+  hidden?: (save: any) => boolean
+  /** Levels of this mode only, or false for a mode without levels. Default: menu.levels. */
+  levels?: (LevelOptions | string)[] | number | false
+}
+export interface LevelOptions {
+  /** Your name for it. The scene gets it as params.level. */
+  id: string | number
+  /** Default: the id. */
+  label?: string
+  /** One line about it. */
+  text?: string
+  icon?: string
+  /** Library texture shown as its picture. */
+  image?: string
+  /** Scene to start. Default 'play'. */
+  scene?: string
+  /** Values passed to the scene. */
+  params?: Record<string, any>
+  /** Return true while it cannot be chosen yet. Gets g.save. */
+  locked?: (save: any) => boolean
+}
+export interface SettingOptions {
+  /** Shown in the settings. Default: its name. */
+  label?: string
+  /** The choices, for example ['Easy', 'Normal', 'Hard']. Leave out for an on/off switch. */
+  choices?: string[]
+  /** Starting value. Default: the first choice, or off. */
+  value?: string | boolean
+  /** One line about it. */
+  text?: string
+  icon?: string
+}
+export interface PickOptions {
+  /** Heading: 'Choose your racer'. Default: its name. */
+  label?: string
+  /** What to choose from: like the items of g.menu, with model for a 3D preview. */
+  items: (MenuItemOptions | string)[]
+  /** Set true if two players may take the same one. */
+  same?: boolean
+}
+export interface ShellOptions {
+  /** Ways to play: ['Story', 'Endless'], or with options. Up to three without levels stand on the title itself; more open from Play. */
+  modes?: (ModeOptions | string)[]
+  /** Levels to choose from: how many (params.level is then 1, 2, 3 …), their names, or with options. Stars given to g.win are kept and shown. */
+  levels?: (LevelOptions | string)[] | number
+  /** Each level opens when the one before it has been won. */
+  inOrder?: boolean
+  /** Your own settings, shown first: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty'). */
+  options?: Record<string, SettingOptions | string[]>
+  /** Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car. */
+  picks?: Record<string, PickOptions | (MenuItemOptions | string)[]>
+  /** Extra lines for How to play. *word* stands out, [jump] shows the button. */
+  howto?: string | string[]
+  /** Builds another scene behind the title. Default: the play scene itself, with nobody playing. */
+  backdrop?: (g: Game) => any
+  /** Extra lines for the credits. */
+  credits?: string | string[]
+  /** Your own words for the built-in ones, for other languages: { play: 'Spielen', settings: 'Einstellungen' }. */
+  words?: Record<string, string>
+}
+export interface EndOptions {
+  /** Default 'Victory!' or 'Game over'. */
+  title?: string
+  /** A line or two under the title. */
+  text?: string
+  /** What to show for it, by name: { Time: '1:23', Coins: 40 }. Numbers count up. */
+  stats?: Record<string, string | number>
+  /** 0 to 3. Kept for the level that was played. */
+  stars?: number
+  /** Results of several players, best first: g.players, or { name, score, color }. */
+  scores?: any[]
+  /** The button that leads on. Default: the next level, if the game was started from menu.levels. */
+  next?: { label?: string; scene?: string; params?: any } | false
+  /** Seconds until the panel comes, so the last moment can be seen. Default 1.2. */
+  delay?: number
+}
+/** An entry on the title screen, for other parts of the engine and for your own. */
+export interface TitleItem { id: string; label: string; icon?: string; run: () => void; /** Lower comes first. Play is 0, How to play 50. */ order?: number }
+
+const WORDS = {
+  play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
+  modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
+  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Press to join', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
+}
+export type Word = keyof typeof WORDS
+/** The menu options with every short form written out. */
+export interface Menu extends Omit<ShellOptions, 'modes' | 'levels' | 'options' | 'picks'> { modes: Mode[]; levels: Level[]; options: Record<string, SettingOptions & { label: string }>; picks: Record<string, Pick> }
+export interface Mode extends ModeOptions { label: string; levels?: Level[] | false }
+export interface Level extends LevelOptions { label: string }
+export interface Pick extends PickOptions { label: string; items: Item[] }
+/** timeLimit becomes "Time limit". */
+const nice = (s: string) => { const w = s.replace(/[_-]+/g, ' ').replace(/([a-z\d])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`).trim(); return w.charAt(0).toUpperCase() + w.slice(1) }
+/** Completes the entries of a list that may be plain words, checks each, and makes sure no two have the same id. */
+export function entries<T extends { id: string | number; label?: string }>(list: (T | string)[], type: string, where: string): (T & { label: string })[] {
+  if (!Array.isArray(list)) fail(`${where} should be a list, but is ${JSON.stringify(list)}.`, `Example: ['One', 'Two'], or [{ id: 'one', label: 'One' }].`)
+  const seen = new Set<any>(); return list.map((x, i) => {
+    const e = typeof x === 'string' ? { id: x, label: x } as T : check(x, type, `${where}[${i}]`); if (seen.has(e.id)) fail(`${where}: two entries have the id "${e.id}".`, 'Give every one its own id.'); seen.add(e.id); return { ...e, label: e.label ?? nice(String(e.id)) }
+  })
+}
+/** Writes out every short form of game({ menu }), and checks all of it. */
+export function tidy(o: ShellOptions): Menu {
+  const at = 'game({ menu })'; check(o, 'ShellOptions', at)
+  const levels = (l: ShellOptions['levels'], where: string): Level[] => typeof l === 'number' ? Array.from({ length: l }, (_, i) => ({ id: i + 1, label: '' })) : entries<LevelOptions>(l ?? [], 'LevelOptions', where)
+  return {
+    ...o, levels: levels(o.levels, `${at} → levels`), modes: entries<ModeOptions>(o.modes ?? [], 'ModeOptions', `${at} → modes`).map((m) => ({ ...m, levels: m.levels ? levels(m.levels, `${at} → modes → ${m.id} → levels`) : m.levels === undefined ? undefined : false })),
+    options: Object.fromEntries(Object.entries(o.options ?? {}).map(([k, v]) => { const s = Array.isArray(v) ? { choices: v } : check(v, 'SettingOptions', `${at} → options → ${k}`); if (s.value !== undefined && s.choices && !s.choices.includes(s.value as string)) fail(`${at} → options → ${k}: value is "${s.value}", which is not one of its choices.`, `Choices: ${s.choices.join(', ')}.`); return [k, { ...s, label: s.label ?? nice(k) }] })),
+    picks: Object.fromEntries(Object.entries(o.picks ?? {}).map(([k, v]) => { const p: PickOptions = Array.isArray(v) ? { items: v } : check(v, 'PickOptions', `${at} → picks → ${k}`), items = entries<MenuItemOptions>(p.items, 'MenuItemOptions', `${at} → picks → ${k} → items`); if (!items.length) fail(`${at} → picks → ${k}: there is nothing to choose from.`, 'Add items.'); return [k, { ...p, label: p.label ?? nice(k), items }] })),
+  }
+}
+interface Sheet { el: HTMLElement; body: HTMLElement; layer: Layer; close: () => void }
+interface Row { icon?: string; label: string; text?: string; slide?: { get: () => number; set: (v: number) => void }; pick?: { list: [any, string][]; get: () => any; set: (v: any) => void }; go?: () => void }
+
+const NONE: Menu = { modes: [], levels: [], options: {}, picks: {} }
+
+export class Shell {
+  /** Set by the online module: the game cannot be stopped, so the pause menu lies over a running game. */
+  online = false
+  /** A screen lies over the game that also hides its display. */
+  covers = false
+  /** Entries other parts add to the title screen. Push to it before the title is shown. */
+  readonly items: TitleItem[] = []
+  /** The mode and level being played. */
+  run: { mode?: Mode; level?: Level; list: Level[] } = { list: [] }
+  private home?: HTMLElement; private homeLayer?: Layer; private motes?: MoteField; private unfit?: () => void; private paused?: { el: HTMLElement; layer: Layer }; private burst?: Confetti; private hint = div('ui-hints'); private fx: ((dt: number) => boolean)[] = []; private turned?: HTMLElement
+  private eye?: { yaw: number; pitch: number; dist: number; at: Vector3; mode: 'hero' | 'far' | 'still'; swing: number; t: number; h: number }
+  private wiper = div('ui-wipe')
+  constructor(readonly ui: Ui) { ui.el.appendChild(this.wiper) }
+  get g() { return this.ui.g }
+  /** What the game wrote in menu, with short forms written out. */ get o(): Menu { return this.g.config.menu as Menu || NONE }
+  /** The words that menu.words can change. Other parts of the engine add theirs. */ readonly vocabulary = new Set<string>(Object.keys(WORDS))
+  /** A word of the interface, in the game's own language if it gave one. */
+  word(k: Word) { return this.o.words?.[k] ?? WORDS[k] }
+
+  // ---- the game's own settings ----
+  option(id: string) {
+    const o = this.o.options[id]; if (!o) fail(`g.option('${id}'): there is no such option.`, `${suggest(id, Object.keys(this.o.options))} Add it: game({ menu: { options: { ${id}: ['Easy', 'Normal', 'Hard'] } } }).`.trim())
+    const v = this.g.save.$options?.[id]; return v !== undefined && (!o.choices || o.choices.includes(v)) ? v : o.value ?? (o.choices ? o.choices[0] : false)
+  }
+  setOption(id: string, v: any) { this.g.save.$options = { ...this.g.save.$options, [id]: v }; this.g.emit('option', id, v) }
+
+  // ---- big lettering in the theme's style ----
+  letters(text: string, w: number, h: number, more: Partial<LetterOptions> = {}, enter = true) {
+    const t = this.ui.current, meta = this.g.assets.meta('font', t.title), family = meta?.family ?? t.title, o: LetterOptions = { font: `${t.weight} 100px '${family}',serif`, ...t.letters, ...more }
+    if (this.ui.tall) o.align = 'center'
+    const r = lettering(text, Math.max(40, w), Math.max(20, h), o); if (enter) r.el.classList.add('in'); return r
+  }
+
+  // ---- title ----
+  /** @internal the scene called 'title' */
+  titleScene: SceneFn = (g, params) => {
+    g.demo = true; this.eye = undefined; this.fill(true); this.shield()
+    const fn = (this.o.backdrop ?? g.sceneTable().play) as SceneFn; this.stepping = true
+    try { return fn(g, params ?? {}) } finally { this.stepping = false; this.showHome() }
+  }
+  /** The scene behind the title plays with copies: nothing it does is kept, and it cannot lead away from the title. */
+  private shield() {
+    const g = this.g as any, { save, session, go, sfx, music } = g, own = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(save))).filter(([k]) => k[0] !== '$')), at = (k: string | symbol, t: any) => typeof k === 'string' && k[0] === '$' ? save : t
+    g.save = new Proxy(own, { get: (t, k) => at(k, t)[k as any], set: (t, k, v) => { at(k, t)[k as any] = v; return true }, deleteProperty: (t, k) => { delete at(k, t)[k as any]; return true } }) as Record<string, any>
+    this.saved = save; g.session = { ...session }; g.go = (...a: any[]) => { if (this.leaving || !this.stepping) go.apply(g, a) }
+    // Nobody plays, so only the menu makes sounds. The title's own music, if it has any, stays.
+    if (sfx) g.sfx = (n: any, o: any) => sfx.call(g, n, /^ui_/.test(n) ? o : { ...o, volume: 0 })
+    const m = g.config.music; if (music && m && (typeof m === 'string' || m.style || 'title' in m)) g.music = new Proxy(music, { apply: (f, self, a) => this.stepping ? undefined : f.apply(self, a) })
+    this.unshield = () => { Object.assign(g, { save, session, go, sfx, music }); this.saved = this.unshield = undefined }
+  }
+  private unshield?: () => void
+  private saved?: Record<string, any>
+  /** What is really saved, also behind the title. */ private get kept() { return this.saved ?? this.g.save }
+  /** @internal the game's own code is running, not a button of the interface */ stepping = false
+  /** Makes sure everybody who should play is there: computer players in the empty places, and something chosen for everyone. */
+  private fill(show: boolean) {
+    const { g } = this, p = g.config.players, o = typeof p === 'object' ? p : {}, picks = Object.entries(this.o.picks), list = () => g.players
+    if (this.acted && !this.seated) { g.inputs.setPlayers(Math.max(1, o.min ?? 1)); for (const x of list()) x.bot = false }
+    this.acted = false
+    if (o.bots) { const had = show ? 0 : list().length; if (!this.seated && list().length < (o.max ?? 1)) g.inputs.setPlayers(o.max!); if (!this.seated || show) list().forEach((x, i) => { if (i >= had) { x.bot = true; x.device = 'bot'; x.name = `CPU ${i - had + 1}` } }); this.acted = show }
+    list().forEach((x, i) => { for (const [k, c] of picks) if (show || !c.items.some((m) => m.id === x.data[k])) { const taken = list().slice(0, i).map((y) => y.data[k]), open = c.items.filter((m) => !m.locked && (c.same || !taken.includes(m.id))), own = !x.bot && c.items.find((m) => m.id === g.save.$picks?.[k] && !m.locked); x.data[k] = own ? own.id : (open.length ? open : c.items)[x.bot ? Math.floor(Math.random() * (open.length || c.items.length)) : 0].id } })
+    if (show) this.seated = false
+  }
+  /** The players were turned into computer players for the title. */ private acted = false
+  /** @internal somebody chose who plays */ seated = false
+  private showHome() {
+    const { ui, g } = this; this.covers = true; this.home?.remove(); this.motes = undefined
+    const t = ui.current, el = this.home = div(`ui-screen ui-home ${t.layout}`); el.dataset.layer = ''; el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
+    if (t.motes) { this.motes = new MoteField(t.motes); el.insertBefore(this.motes.el, el.children[1]) }
+    const nav = el.querySelector<HTMLElement>('.ui-nav')!, logo = el.querySelector<HTMLElement>('.ui-logo')!, more = div('ui-more')
+    for (const k of Object.keys(this.o.words ?? {})) if (!this.vocabulary.has(k) && ((g as any).net?.enabled !== true || this.vocabulary.has('online'))) warn(`menu.words has "${k}", which the interface never says.`, `${suggest(k, this.vocabulary)} Words: ${[...this.vocabulary].join(' ')}.`.trim())
+    const modes = this.modes(), direct = modes.length > 0 && modes.length <= 3 && modes.every((m) => !this.levelsOf(m).length)
+    const main: TitleItem[] = direct ? modes.map((m, i) => ({ id: m.id, label: m.label, icon: m.icon, run: () => this.begin(m), order: i * 0.01 })) : [{ id: 'play', label: this.word('play'), icon: 'play', run: () => this.play(), order: 0 }]
+    const all = [...main, ...this.items, { id: 'how', label: this.word('how'), icon: 'help', run: () => this.howto(), order: 50 }, { id: 'settings', label: this.word('settings'), icon: 'gear', run: () => this.settings(), order: 60 }, { id: 'credits', label: this.word('credits'), icon: 'info', run: () => this.credits(), order: 70 }].sort((a, b) => (a.order ?? 40) - (b.order ?? 40))
+    all.forEach((it, i) => { const lead = (it.order ?? 40) < 50, b = this.button(it.label, it.icon, () => it.run(), i === 0 ? 'main' : lead ? 'mid' : 'sub'); b.dataset.id = it.id; if (i === 0) b.dataset.first = ''; (lead ? nav : more).appendChild(b) })
+    nav.appendChild(more); ui.el.insertBefore(el, this.wiper)
+    const [name, second] = splitTitle(g.config.title), tag = g.config.tagline ?? second, sub = g.config.tagline ? second : ''
+    this.unfit?.(); let last = ''
+    this.unfit = ui.onFit(() => {
+      const key = `${ui.w}x${ui.h}x${ui.u}`; if (key === last || !el.isConnected) return
+      const enter = !last; last = key; logo.innerHTML = ''; if (tag) logo.appendChild(div('ui-tagline', esc(tag), 'p'))
+      const left = t.layout === 'left' && !ui.tall, box = logo.getBoundingClientRect(), tagH = tag ? (logo.firstElementChild as HTMLElement).offsetHeight + 18 * ui.u : 8 * ui.u
+      const wide = ui.tall ? ui.w * 0.84 : left ? ui.w * (ui.short ? 0.5 : 0.52) : Math.min(ui.w * 0.68, 1000 * ui.u), high = Math.min(Math.max(40, box.height - tagH - (left ? 26 * ui.u : 0)), ui.h * (ui.tall ? 0.3 : 0.44))
+      const tall = high * (this.ui.themeName === 'comic' ? 0.78 : 0.94), art = this.letters(name, wide * (t.letters.arc ? 0.95 : 1), tall * (sub ? 0.74 : 1), {}, enter); logo.insertBefore(art.el, logo.firstChild)
+      if (sub) { const line = (rows: number) => this.letters(sub, Math.max(art.w * 0.86, wide * 0.6), Math.min(tall * 0.2, art.size * 0.5) * (rows > 1 ? 3.4 : 1), { rows, lines: 'even', arc: 0, jitter: (t.letters.jitter ?? 0) / 2 }, enter); let l = line(1); if (l.size < 16 * ui.u) l = line(2); l.el.classList.add('sub'); logo.insertBefore(l.el, art.el.nextSibling) }
+      logo.style.setProperty('--tw', `${Math.round(art.w)}px`)
+    })
+    const layer: Layer = this.homeLayer = { el, at: null, press: (m, from) => { if (m === 'other' && layer.at === nav.firstElementChild && from.hand !== 'mouse') { ui.sound('ui_ok'); all[0].run(); return true } } }
+    ui.nav.open(layer); this.hints()
+  }
+  private modes() { return this.o.modes.filter((m) => !m.hidden || !guard('menu.modes hidden', () => m.hidden!(this.kept))) }
+  private levelsOf(m?: Mode): Level[] { return m?.levels === false ? [] : m?.levels ?? this.o.levels }
+  private play() {
+    const modes = this.modes(); if (!modes.length) { this.begin(); return }
+    this.ui.boxes.show({ title: this.word('modes'), items: modes.map((m) => ({ id: m.id, label: m.label, text: m.text, icon: m.icon ?? 'play', locked: !!m.locked && !!guard('menu.modes locked', () => m.locked!(this.kept)) })), cancel: true, at: this.g.save.$last?.mode }, (id) => { if (id !== null) this.begin(modes.find((m) => m.id === id)) })
+  }
+  /** Under which name a level is kept in $won. Levels of a mode of their own count for that mode only. */
+  private name(l: Level, m?: Mode) { return m?.levels ? `${m.id}/${l.id}` : String(l.id) }
+  /** Goes on from a mode: levels, players, choices, then the scene. */
+  begin(mode?: Mode) {
+    const list = this.levelsOf(mode); if (!list.length) { this.seats(mode, undefined, list); return }
+    const all = this.g.save.$won ?? {}, won = (l: Level) => all[this.name(l, mode)], shut = (l: Level, i: number) => l.locked ? !!guard('menu.levels locked', () => l.locked!(this.kept)) : !!this.o.inOrder && i > 0 && !won(list[i - 1])
+    const next = list.find((l, i) => !shut(l, i) && !won(l))
+    this.ui.boxes.show({ title: this.word('levels'), level: true, at: next?.id ?? this.g.save.$last?.level, cancel: true, items: list.map((l, i) => ({ id: l.id, label: l.label, text: l.text, icon: l.icon, image: l.image, num: i + 1, locked: shut(l, i), stars: won(l)?.stars, done: !!won(l) })) }, (id) => { if (id !== null) this.seats(mode, list.find((l) => l.id === id), list) })
+  }
+  private seats(mode: Mode | undefined, level: Level | undefined, list: Level[]) {
+    const go = () => this.start(mode, level, list), p = this.g.config.players, max = typeof p === 'number' ? p : p?.max ?? 1
+    if (max > 1) this.ui.boxes.lobby({ max, min: typeof p === 'number' ? 1 : p?.min ?? 1, bots: typeof p === 'object' && !!p.bots, picks: this.o.picks, first: this.ui.nav.from }, go)
+    else this.ui.boxes.pickAll(this.o.picks, go)
+  }
+  /** Starts a mode and level at once, as if they had been chosen in the menus. */
+  start(mode?: Mode, level?: Level, list: Level[] = this.levelsOf(mode)) {
+    this.run = { mode, level, list }; this.g.save.$last = { mode: mode?.id, level: level?.id }
+    this.go(level?.scene ?? mode?.scene ?? 'play', { ...mode?.params, ...level?.params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) })
+  }
+  /** Changes scene from a menu: closes it and lets time run so the fade can finish. */
+  go(name: string, params: any = {}) {
+    if (this.leaving) return
+    this.leaving = true; const { g } = this
+    // After a lobby other people play than the scene behind it was made for, so it must not take another step.
+    if (g.demo && g.paused) { this.wipe('out', 0.3); this.ui.later(0.34, () => { g.paused = false; void g._enter(name, params) }) } else { g.paused = false; g.go(name, params, 0.32) }
+  }
+  private leaving = false
+
+  // ---- the camera behind the title ----
+  private aim(cam: PerspectiveCamera, dt: number) {
+    const g = this.g, rig = g.render.rigs[0]; if (!rig) return
+    if (!this.eye) {
+      const target = rig.target, hero = target instanceof Entity && ['third', 'chase', 'side'].includes(rig.mode) ? target : undefined, dir = cam.getWorldDirection(new Vector3()), yaw = Math.atan2(dir.x, dir.z), pitch = -Math.asin(clamp(dir.y, -1, 1))
+      if (rig.mode === 'first') this.eye = { yaw, pitch: 0, dist: 0, at: cam.position.clone(), mode: 'still', swing: 0.32, t: 0, h: 0 }
+      else if (hero) { const tall = Math.max(0.8, Math.min(4, (hero as any).tall ?? (hero as any).height ?? 1.7)); this.eye = { yaw: hero.yaw + Math.PI + 0.62, pitch: 0.13, dist: rig.mode === 'chase' ? 6.2 : 2.4 + tall * 2, at: hero.pos.clone(), mode: 'hero', swing: 0.42, t: 0, h: tall * 0.62 } }
+      else { const d = Math.max(3, rig.focus || 12); this.eye = { yaw, pitch: Math.max(0.1, pitch * 0.92), dist: d * (rig.mode === 'orbit' ? 1 : 0.94), at: cam.position.clone().addScaledVector(dir, d), mode: rig.mode === 'fixed' ? 'still' : 'far', swing: rig.mode === 'free' || rig.mode === 'fixed' ? 0.2 : 6.3, t: 0, h: 0 }; if (rig.mode === 'fixed') this.eye.at.copy(cam.position) }
+    }
+    const e = this.eye; e.t += dt; const turn = e.swing > 6 ? e.t * 0.055 : Math.sin(e.t * 0.13) * e.swing, yaw = e.yaw + turn
+    if (e.mode === 'still') { cam.position.copy(e.at); cam.rotation.set(-e.pitch + Math.sin(e.t * 0.21) * 0.02, yaw + Math.PI, 0, 'YXZ') }
+    else {
+      const t = rig.target; if (e.mode === 'hero' && t instanceof Entity) { const p = t._ob.position; e.at.x = damp(e.at.x, p.x, 3, dt); e.at.y = damp(e.at.y, p.y, 3, dt); e.at.z = damp(e.at.z, p.z, 3, dt) }
+      _at.copy(e.at); _at.y += e.h; _dir.set(-Math.sin(yaw) * Math.cos(e.pitch), Math.sin(e.pitch), -Math.cos(yaw) * Math.cos(e.pitch)); let d = e.dist * (this.ui.tall ? 1.25 : 1)
+      if (e.mode === 'hero') { const hit = guard('title camera', () => g.physics.sweep(_at, _dir, 0.25, { max: d, ignore: t instanceof Entity ? [t] : [] } as any)); if (hit) d = Math.max(1.2, (hit as any).dist) }
+      cam.position.copy(_at).addScaledVector(_dir, d); const floor = g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.4) cam.position.y = floor + 0.4
+      cam.lookAt(_at); rig.focus = d
+    }
+    if (e.mode === 'hero') cam.fov = this.ui.tall ? 52 : 40
+    // Leave room for the lettering: what matters stands beside or below it.
+    const w = this.ui.w, h = this.ui.h, left = this.ui.current.layout === 'left' && !this.ui.tall, hero = e.mode === 'hero', sx = this.ui.tall ? 0 : left ? -0.2 : hero ? -0.25 : 0, sy = this.ui.tall ? -0.02 : left ? -0.02 : hero ? -0.19 : -0.05
+    cam.setViewOffset(w, h, sx * w, sy * h, w, h)
+  }
+
+  // ---- sheets: panels over everything ----
+  sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string } = {}): Sheet {
+    const ui = this.ui, under = ui.nav.top, el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
+    el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*760)'
+    p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.el.insertBefore(el, this.wiper)
+    const body = p.querySelector<HTMLElement>('.body')!, had = under?.el.closest<HTMLElement>('.ui-screen'); had?.classList.add('under'); const held = this.g.paused; if (!this.g.demo && !this.online) this.g.paused = true
+    let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); this.g.paused = held; el.classList.add('out'); ui.later(0.16, () => el.remove()) }
+    const layer: Layer = { el, at: null, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
+    p.querySelector('.ui-x')!.addEventListener('pick', () => layer.back!())
+    ui.nav.open(layer, ui.nav.items(layer)[1]); this.hints(); return { el, body, layer, close }
+  }
+  /** Does something already darken the picture? */
+  private veiled() { return [...this.ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')) }
+  button(label: string, icon: string | undefined, fn: () => void, cls = '') { const b = div(`ui-btn ${cls}`, `${this.ui.icon(icon)}<span class="bt">${esc(label)}</span>`, 'button') as HTMLButtonElement; b.type = 'button'; b.dataset.f = ''; b.addEventListener('pick', fn); return b }
+
+  /** One line of the settings: a slider, a choice or something to open. */
+  private row(r: Row) {
+    const ui = this.ui, el = div('ui-row', `${ui.icon(r.icon)}<b>${esc(r.label)}${r.text ? `<small>${esc(r.text)}</small>` : ''}</b>`); el.dataset.f = ''; el.tabIndex = -1; el.setAttribute('role', 'button')
+    if (r.slide) {
+      const s = r.slide, pips = div('ui-pips', '<i></i>'.repeat(10)), draw = () => { const n = Math.round(s.get() * 10);[...pips.children].forEach((p, i) => p.classList.toggle('y', i < n)) }, put = (v: number) => { const n = clamp(Math.round(v * 10) / 10); if (n !== Math.round(s.get() * 10) / 10) { s.set(n); draw(); return true } return false }
+      const drag = (e: PointerEvent) => { const b = pips.getBoundingClientRect(); if (put(Math.ceil((e.clientX - b.left) / b.width * 10 - 0.2) / 10)) ui.sound('ui_move') }
+      pips.addEventListener('pointerdown', (e) => { pips.setPointerCapture?.(e.pointerId); drag(e) }); pips.addEventListener('pointermove', (e) => { if (e.buttons) drag(e) }); pips.addEventListener('click', (e) => e.stopPropagation());
+      (el as any)._adjust = (dx: number) => { if (!dx) return false; put(s.get() + dx * 0.1); return true }; el.appendChild(pips); draw()
+    } else if (r.pick) {
+      const s = r.pick, box = div('ui-pick', `<button type="button" tabindex="-1">${ui.icon('chevron_left')}</button><span></span><button type="button" tabindex="-1">${ui.icon('chevron_right')}</button>`), text = box.children[1], draw = () => { text.textContent = s.list.find((x) => x[0] === s.get())?.[1] ?? String(s.get()) }
+      const step = (d: number) => { const i = s.list.findIndex((x) => x[0] === s.get()); s.set(s.list[(i + d + s.list.length) % s.list.length][0]); draw() }
+      ;[0, 2].forEach((i) => box.children[i].addEventListener('click', (e) => { e.stopPropagation(); ui.sound('ui_move'); step(i - 1) }));
+      (el as any)._adjust = (dx: number) => { if (!dx) return false; step(dx); return true }; el.addEventListener('pick', () => step(1)); el.appendChild(box); draw()
+    } else if (r.go) { el.appendChild(div('', ui.icon('chevron_right'), 'span')); el.addEventListener('pick', r.go) }
+    return el
+  }
+
+  settings() {
+    const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), ''), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; b.appendChild(div('ui-group', esc(w(k)))); for (const r of list) b.appendChild(this.row(r)) }
+    const set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, num = (k: string, d: number) => ({ get: () => S[k] ?? d, set: (v: number) => set(k, v) }), yes: [any, string][] = [[true, w('on')], [false, w('off')]]
+    group('game', Object.entries(this.o.options).map(([id, o]) => ({ icon: o.icon ?? 'options', label: o.label, text: o.text, pick: { list: o.choices ? o.choices.map((c) => [c, c] as [any, string]) : yes, get: () => this.option(id), set: (v: any) => this.setOption(id, v) } })))
+    group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }])
+    // The input module knows what is worth changing for the device in use, and keeps it.
+    const I = g.inputs as any, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }
+    group('controls', I.options ? [...I.options().map((o: any): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, ...(o.min !== undefined ? { slide: scale(o.min, o.max, () => I.settings[o.id], (v) => { I.settings[o.id] = v }) } : { pick: { list: yes, get: () => !!I.settings[o.id], set: (v: any) => { I.settings[o.id] = v } } }) })), !!g.inputs.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), go: () => this.rebind() }]
+      : g.inputs.usesLook ? [{ icon: 'sensitivity', label: w('look'), slide: scale(0.3, 3, () => S.$look ?? 1, (v) => set('$look', v)) }, { icon: 'invert', label: w('invert'), pick: { list: yes, get: () => !!S.$invert, set: (v) => set('$invert', v) } }] : [])
+    const auto: [any, string][] = [['auto', w('auto')], ...(['low', 'medium', 'high', 'ultra'] as const).map((q) => [q, w(q)] as [any, string])], full = document.fullscreenEnabled && !ui.tv
+    group('picture', [{ icon: 'quality', label: w('quality'), pick: { list: auto, get: () => S.$quality ?? 'auto', set: (v) => { if (v === 'auto') delete S.$quality; else S.$quality = v; g.render.setQuality(v === 'auto' ? (g.render as any).guess() : v); ui.measure(); g.emit('setting', '$quality', v) } } }, { icon: 'shake', label: w('shake'), slide: num('$shake', 1) },
+      { icon: 'text', label: w('text'), pick: { list: [[0.88, w('small')], [1, w('normal')], [1.2, w('large')], [1.4, w('huge')]], get: () => S.$text ?? 1, set: (v) => { set('$text', v); ui.measure() } } }, full && { icon: 'fullscreen', label: w('fullscreen'), pick: { list: yes, get: () => !!document.fullscreenElement, set: (v) => { const p = v ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.exitFullscreen?.(); p?.then(() => { if (v && g.config.orientation && g.config.orientation !== 'any') return (screen.orientation as any)?.lock?.(g.config.orientation) }).catch(() => { /* not allowed here */ }) } } }])
+    ui.nav.focus(b.querySelector('[data-f]')!, true); return s
+  }
+
+  howto() {
+    const { g, ui } = this, I = g.inputs as any, rows: { label: string; glyph: string; how?: string }[] = I.help?.() ?? []
+    if (!I.help) { if (I.usesMove) rows.push({ label: this.word('move'), glyph: ui.glyph('move') }); if (I.usesLook) rows.push({ label: this.word('lookaround'), glyph: ui.glyph('look') }); if (I.usesPointer) rows.push({ label: this.word('point'), glyph: ui.glyph('tap') }); for (const a of g.inputs.actions) rows.push({ label: a.label, glyph: ui.glyph(a.name) }) }
+    const extra = [this.o.howto ?? []].flat(), html = `${extra.length ? `<div class="ui-lines">${extra.map((t) => `<p>${ui.rich(t)}</p>`).join('')}</div>` : ''}<div class="ui-controls">${rows.map((r) => `<div><span class="k">${r.glyph}</span><span>${esc(r.label)}${r.how ? `<small>${esc(r.how)}</small>` : ''}</span></div>`).join('')}</div>`
+    const s = this.sheet(this.word('how'), html, { wide: true }); this.redo = { el: s.el, hand: ui.nav.hand, fn: () => { s.close(); this.howto() } }; return s
+  }
+  /** What to draw again when another device is picked up. */ private redo?: { el: HTMLElement; hand: string; fn: () => void }
+  /** Lets the player change the buttons. The input module keeps and applies them. */
+  private rebind() {
+    const { ui } = this, I = this.g.inputs as any, slot = ui.nav.hand === 'gamepad' ? 'pad' : 'key', s = this.sheet(this.word('keys'), ''), draw = () => {
+      const at = s.layer.at ? [...s.body.children].indexOf(s.layer.at) : 0; s.body.innerHTML = ''
+      for (const b of I.bindings() as { action: string; label: string; key: string; pad: string }[]) { const el = this.row({ label: b.label }), k = div('k', b[slot]); el.appendChild(k); el.addEventListener('pick', async () => { k.textContent = `${this.word('press')} …`; if (!await I.rebind(b.action, slot)) ui.sound('ui_back'); else ui.sound('ui_ok'); draw() }); s.body.appendChild(el) }
+      const back = this.row({ icon: 'restart', label: this.word('reset') }); back.addEventListener('pick', () => { I.resetBindings(); draw() }); s.body.appendChild(back); s.layer.at = null; ui.nav.focus(s.body.children[Math.max(0, at)] as HTMLElement, true)
+    }; draw()
+  }
+
+  credits() {
+    const { g, ui } = this, M = g.assets.manifest, table: Record<string, any> = (M['data:credits'] as any)?.inline ?? (M['data:credits'] as any)?.sources ?? {}, used = new Set<string>(); for (const m of Object.values(M)) if (m?.src && m.src !== 'this game') used.add(m.src)
+    const own = [this.o.credits ?? []].flat(), nice = (id: string) => id.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+    const packs = [...used].sort().map((id) => { const s = table[id]; return `<p><b>${esc(s?.name ?? nice(id))}</b>${s?.author ? ` · ${esc(s.author)}` : ''}${s?.licence ? ` · ${esc(s.licence)}` : ''}</p>` })
+    const by = iconAuthors(g).filter((a) => a !== 'geco'), drawn = by.filter((a) => a !== 'phosphor').map(nice)
+    if (drawn.length) packs.push(`<p><b>${esc(this.word('icons'))}</b> · ${esc(drawn.join(', '))} · game-icons.net · CC BY 3.0</p>`); if (by.includes('phosphor')) packs.push('<p><b>Phosphor Icons</b> · MIT</p>')
+    return this.sheet(this.word('credits'), `<div class="ui-credits"><p><b>${esc(g.config.title)}</b></p>${own.map((t) => `<p>${ui.rich(t)}</p>`).join('')}${packs.length ? `<h3>${esc(this.word('packs'))}</h3>${packs.join('')}` : ''}<h3>${esc(this.word('made'))}</h3><p>Geco · three.js · MIT</p><p>Rapier · Apache 2.0</p></div>`)
+  }
+
+  // ---- pause ----
+  pause(reason = '') {
+    const { g, ui } = this; if (this.paused || g.demo || g.over || this.leaving || g.config.menu === false) return
+    if (!this.online) g.paused = true
+    const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'); el.dataset.layer = ''; ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
+    const stack = div('ui-stack'), close = () => this.resume(), title = div('ui-headline'); el.append(title, stack); if (reason) el.insertBefore(div('txt', esc(reason), 'p'), stack)
+    const undo = ui.onFit(() => { title.innerHTML = ''; title.appendChild(this.letters(this.word('paused'), Math.min(ui.w * 0.7, 460 * ui.u), Math.min(ui.h * 0.2, 96 * ui.u), { rows: 1, align: 'center', arc: 0 }).el) })
+    stack.append(this.button(this.word('resume'), 'play', close, 'main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.go(g.sceneName, g.sceneParams), 'sub')]), this.button(this.word('how'), 'help', () => this.howto(), 'sub'), this.button(this.word('settings'), 'gear', () => this.settings(), 'sub'), ...(this.hasTitle ? [this.button(this.word('quit'), 'exit', () => this.quit(), 'sub')] : []))
+    const layer: Layer = { el, at: null, back: close, press: (m) => { if (m === 'start') { close(); return true } } }; this.paused = { el, layer }; (layer as any).undo = undo
+    ui.nav.open(layer); this.hints(); g.emit('pause', true)
+  }
+  resume() { const p = this.paused; if (!p) return; this.paused = undefined; (p.layer as any).undo?.(); this.ui.nav.close(p.layer); p.el.classList.add('out'); this.ui.later(0.16, () => p.el.remove()); this.g.paused = false; this.g.emit('pause', false) }
+  /** Leaves the round for the title. */
+  quit() { this.g.emit('quit'); this.go(this.hasTitle ? 'title' : 'play') }
+  private get hasTitle() { return !!this.g.sceneTable().title }
+
+  // ---- winning and losing ----
+  end(won: boolean, o: EndOptions) {
+    const { g } = this; if (g.over || g.demo) return
+    g.over = true; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9
+    const { level, mode } = this.run, id = level && this.name(level, mode); if (won && id) { const was = g.save.$won?.[id]?.stars ?? 0; g.save.$won = { ...g.save.$won, [id]: { stars: Math.max(was, o.stars ?? 0) } } }
+    g.after(o.delay ?? 1.2, () => this.showEnd(won, o))
+  }
+  private showEnd(won: boolean, o: EndOptions) {
+    const { g, ui } = this, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; ui.sound(won ? 'win' : 'lose')
+    if (won && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
+    const head = div('ui-headline'); res.appendChild(head); const undo = ui.onFit(() => { head.innerHTML = ''; head.appendChild(this.letters(o.title ?? this.word(won ? 'won' : 'lost'), Math.min(ui.w * 0.8, 760 * ui.u), Math.min(ui.h * (ui.short ? 0.22 : 0.26), 170 * ui.u), { rows: 2, align: 'center' }).el) })
+    if (o.stars !== undefined) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
+    if (o.text) res.appendChild(div('txt', ui.rich(o.text), 'p'))
+    if (o.scores?.length) { const list = o.scores.map((s) => ({ name: s.name ?? s.label ?? '', score: s.score, color: s.color, text: s.text })).sort((a, b) => typeof a.score === 'number' && typeof b.score === 'number' ? b.score - a.score : 0); res.appendChild(div('ui-table', list.map((s, i) => `<div style="${s.color ? `--c:${esc(s.color)};` : ''}animation-delay:${0.15 + i * 0.07}s"><i>${i + 1}</i><span>${esc(s.name)}</span>${s.text ? `<small>${esc(s.text)}</small>` : ''}<b>${esc(s.score ?? '')}</b></div>`).join(''))) }
+    const stats = Object.entries(o.stats ?? {}); if (stats.length) { const box = div('ui-stats'); res.appendChild(box); stats.forEach(([k, v], i) => { const s = div('ui-stat', `<b>${typeof v === 'number' ? 0 : esc(v)}</b><span>${esc(k)}</span>`); s.style.animationDelay = `${0.2 + i * 0.09}s`; box.appendChild(s); if (typeof v === 'number') this.countUp(s.firstElementChild as HTMLElement, v, 0.5 + i * 0.12) }) }
+    const at = this.run.level ? this.run.list.indexOf(this.run.level) : -1, after = at >= 0 ? this.run.list[at + 1] : undefined, nx = o.next === false ? undefined : o.next ?? (won && after ? { label: undefined } : undefined), btns = div('ui-btns')
+    if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'lead'))
+    btns.append(this.button(this.word(won ? 'again' : 'retry'), 'restart', () => this.go(g.sceneName, g.sceneParams), nx ? '' : 'lead')); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.el.insertBefore(el, this.wiper)
+    // Whoever is still hammering the attack button must not leave by accident.
+    const layer: Layer = { el, at: null, calm: 0.7 }; this.fx.push((dt) => (layer.calm! -= dt) > 0); (layer as any).undo = undo
+    ui.nav.open(layer); this.ends = { el, layer }; ui.gate(); this.hints()
+  }
+  private ends?: { el: HTMLElement; layer: Layer }
+  private countUp(el: HTMLElement, to: number, wait: number) { let t = -wait; const whole = Number.isInteger(to); this.fx.push((dt) => { t += dt; if (t < 0) return true; const k = Math.min(1, t / 0.8), v = to * (1 - (1 - k) ** 3); el.textContent = whole ? Math.round(v).toLocaleString('en') : v.toFixed(1); return k < 1 }) }
+
+  // ---- between scenes ----
+  /** Covers the picture, or uncovers it. */
+  wipe(way: 'in' | 'out', seconds: number) {
+    const w = this.wiper, kind = this.ui.current.wipe, col = `rgb(${this.ui.current.shade})`, ms = Math.max(60, seconds * 1000), out = way === 'out'; w.innerHTML = ''
+    const run = (el: HTMLElement, a: Keyframe, b: Keyframe, o: KeyframeAnimationOptions = {}) => el.animate(out ? [a, b] : [b, a], { duration: ms, fill: 'both', easing: out ? 'cubic-bezier(.5,0,.8,.4)' : 'cubic-bezier(.2,.6,.4,1)', ...o }), put = (css: string) => { const e = document.createElement('div'); e.style.cssText = css; w.appendChild(e); return e }
+    if (kind === 'iris') { const d = Math.hypot(this.ui.w, this.ui.h) * 1.05; run(put(`left:50%;top:50%;width:${d}px;height:${d}px;margin:${-d / 2}px;border-radius:50%;box-shadow:0 0 0 ${d}px ${col}`), { transform: 'scale(1)' }, { transform: 'scale(0)' }) }
+    else if (kind === 'slide') { const e = put(`inset:-10% -35%;background:${col}`); e.animate(out ? [{ transform: 'translateX(-112%) skewX(-14deg)' }, { transform: 'translateX(0) skewX(-14deg)' }] : [{ transform: 'translateX(0) skewX(-14deg)' }, { transform: 'translateX(112%) skewX(-14deg)' }], { duration: ms, fill: 'both', easing: 'cubic-bezier(.5,0,.4,1)' }) }
+    else if (kind === 'strips') for (let i = 0; i < 9; i++) run(put(`left:0;right:0;top:${i * 11.12}%;height:11.3%;background:${col};transform-origin:50% 0`), { transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }, { delay: i * ms * 0.03 })
+    else if (kind === 'gate') for (const s of [0, 1]) { run(put(`left:0;right:0;${s ? 'bottom' : 'top'}:0;height:50.2%;background:${col};box-shadow:0 0 0 2px var(--g-accent),0 0 30px var(--g-accent)`), { transform: `translateY(${s ? 101 : -101}%)` }, { transform: 'none' }) }
+    else if (kind === 'tiles') { const nx = 16, ny = 9; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const at = ((x * 7 + y * 13) % 11 + x) / 26; run(put(`left:${x * 6.25}%;top:${y * 11.11}%;width:6.35%;height:11.2%;background:${col}`), { opacity: 0 }, { opacity: 1 }, { duration: 1, delay: ms * (out ? at : 1 - at) * 0.95, easing: 'steps(1)' }) } }
+    else run(put(`inset:0;background:${col}`), { opacity: 0 }, { opacity: 1 })
+    if (!out) { const mine = w.firstElementChild; this.ui.later(seconds + 0.25, () => { if (w.firstElementChild === mine) w.innerHTML = '' }) }
+  }
+  /** @internal */ sceneStart() { this.leaving = false; this.g.demo = false; this.covers = false; if (this.g.sceneName !== 'title' || this.g.config.scenes?.title) this.fill(false) }
+  /** @internal */ sceneReady() { this.checkTurn(); this.ui.gate() }
+  /** @internal takes every screen of the old scene away */
+  sceneEnd() {
+    const ui = this.ui; this.unshield?.(); this.unfit?.(); this.unfit = undefined; for (const l of ui.nav.layers.splice(0)) (l as any).undo?.()
+    for (const s of [...ui.el.querySelectorAll('.ui-screen,.ui-talk')]) s.remove()
+    this.home = this.homeLayer = undefined; this.motes = undefined; this.burst = undefined; this.paused = undefined; this.ends = undefined; this.fx = []; this.redo = undefined; for (const r of this.g.render.rigs) r.three.clearViewOffset(); this.eye = undefined; ui.gate()
+  }
+  /** Rebuilds the title after the theme changed. */
+  repaint() { if (this.home?.isConnected && this.homeLayer) { this.unfit?.(); this.ui.nav.close(this.homeLayer); this.showHome() } }
+
+  // ---- hints and turning the phone ----
+  hints() {
+    const ui = this.ui, l = ui.nav?.top, h = ui.nav?.hand; if (!l || l.loose || l.player || h === 'touch' || h === 'mouse' || !l.el.classList.contains('ui-screen')) { this.hint.remove(); return }
+    this.hint.innerHTML = `<span>${ui.glyph('ok')} ${esc(this.word('select'))}</span>${l.back ? `<span>${ui.glyph('back')} ${esc(this.word('back'))}</span>` : ''}`; if (this.hint.parentElement !== l.el) l.el.appendChild(this.hint)
+    const r = this.redo; if (r && r.hand !== h) { this.redo = undefined; if (r.el === l.el) r.fn() }
+  }
+  /** @internal */ checkTurn() {
+    const want = this.g.config.orientation ?? 'any', ui = this.ui, wrong = ui.touch && Math.min(ui.w, ui.h) < 560 && ((want === 'landscape' && ui.h > ui.w) || (want === 'portrait' && ui.w > ui.h))
+    if (wrong === !!this.turned) return
+    if (wrong) { this.turned = div('ui-turn', `${ui.icon('phone')}<div>${esc(this.word('turn'))}</div>`); ui.el.appendChild(this.turned) } else { this.turned!.remove(); this.turned = undefined }
+  }
+
+  /** @internal */ frame(dt: number) {
+    const { ui, g } = this; this.stepping = false; this.fx = this.fx.filter((f) => f(dt))
+    if (g.demo && g.render.rigs[0]) { this.aim(g.render.rigs[0].three as PerspectiveCamera, dt); for (const p of g.players) if (p.entity) p.entity.safe = 1 }
+    if (this.home) this.motes?.frame(dt, ui.w, ui.h, ui.u)
+    if (this.burst && !this.burst.frame(dt, ui.w, ui.h, ui.u)) { this.burst.el.remove(); this.burst = undefined }
+  }
+}
+const _at = new Vector3(), _dir = new Vector3()
+/** A value from min to max on a slider from 0 to 1. Where the range is wide, equal steps multiply, so that 1 is near the middle. */
+const scale = (min: number, max: number, get: () => number, set: (v: number) => void) => max / min > 5 ? { get: () => Math.log(get() / min) / Math.log(max / min), set: (v: number) => set(min * (max / min) ** v) } : { get: () => (get() - min) / (max - min), set: (v: number) => set(min + v * (max - min)) }

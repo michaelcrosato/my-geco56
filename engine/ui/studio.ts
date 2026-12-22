@@ -1,0 +1,123 @@
+// Small 3D pictures for menus and conversations: turning models, and the face of whoever is speaking.
+// They are drawn into a corner of the game's own canvas just before the real picture, then copied out, so nothing is loaded twice.
+import { AnimationMixer, BackSide, Box3, BoxGeometry, Color, DirectionalLight, Euler, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, NeutralToneMapping, Object3D, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SkinnedMesh, Vector3, Vector4, type BufferGeometry, type WebGLRenderer } from 'three'
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
+import type { Entity } from '../core/entity'
+import { guard } from '../core/errors'
+import { GLOBALS } from '../render/chunks'
+import { solidTexture } from '../core/assets'
+import type { Ui } from './ui'
+
+/** A picture that is being kept up to date. */
+export interface Shot { /** Moves, and is redrawn all the time. */ spin: boolean; stop(): void }
+interface Model { root: Object3D; mixer?: AnimationMixer }
+interface Live extends Shot { canvas: HTMLCanvasElement; make?: () => Model | null; model?: Model; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
+/** The bone, and in its own space the box around all that moves with it. */
+interface Head { bone: Object3D; box: Box3 }
+const _vp = new Vector4(), _at = new Vector3(), _box = new Box3(), _turn = new Euler(0, 0, 0, 'ZYX'), _m = new Matrix4()
+
+export class Studio {
+  private scene = new Scene(); private cam = new PerspectiveCamera(28, 1, 0.05, 200); private holder = new Object3D(); private shots = new Set<Live>(); private shadow: Mesh; private key = new DirectionalLight('#fff1dc', 1.7); private rim = new DirectionalLight('#cfe2ff', 1.3); private turn = 0
+  constructor(readonly ui: Ui) {
+    const s = this.scene; s.add(new HemisphereLight('#f4f7ff', '#9a8c84', 0.6), this.key, this.rim, this.holder); this.holder.rotation.order = 'ZYX'
+    const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d')!, gr = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, n, n)
+    const t = solidTexture(0, 0, 0); t.image = c as any; t.needsUpdate = true; this.shadow = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); this.shadow.rotation.x = -Math.PI / 2; s.add(this.shadow)
+  }
+  /** What shiny things mirror: a grey room with a soft lamp in front, a cool one behind and a skylight. */
+  private room(gl: WebGLRenderer) {
+    const box = new Scene(), wall = (color: Color, shape: PlaneGeometry | BoxGeometry, x = 0, y = 0, z = 0) => { const m = new Mesh(shape, new MeshBasicMaterial({ color, side: BackSide, fog: false })); m.position.set(x, y, z); if (x || y || z) m.lookAt(2 * x, 2 * y, 2 * z); box.add(m) }
+    wall(new Color(0.34, 0.36, 0.4), new BoxGeometry(12, 12, 12)); wall(new Color(5.4, 5, 4.5), new PlaneGeometry(3.4, 4.4), 3.4, 2.6, 4); wall(new Color(3, 3.6, 4.6), new PlaneGeometry(1.6, 6), -4.4, 1.6, -3.4); wall(new Color(1.9, 1.9, 2), new PlaneGeometry(7, 7), 0, 5.6, 0.1); wall(new Color(0.22, 0.19, 0.17), new PlaneGeometry(12, 12), 0, -5.6, 0.1)
+    const p = (this.ui.g.render as any).pmrem as PMREMGenerator ?? new PMREMGenerator(gl); this.scene.environment = p.fromScene(box, 0.03, 0.1, 30).texture; for (const m of box.children as Mesh[]) { m.geometry.dispose(); (m.material as MeshBasicMaterial).dispose() }
+  }
+  private open(el: HTMLElement, o: Partial<Live>): Shot {
+    const canvas = document.createElement('canvas'); el.innerHTML = ''; el.appendChild(canvas)
+    const live: Live = { canvas, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); live.model?.mixer?.stopAllAction() }, ...o }; this.shots.add(live); return live
+  }
+  /** Keeps a turning model in an element. Creatures stand still for their picture. */
+  show(el: HTMLElement, model: string | (() => any)): Shot { const src = this.creature(model, 'body'); if (src) { el.innerHTML = `<img src="${src}" alt="">`; return { spin: false, stop: () => {} } } return this.open(el, { make: () => this.build(model), rocks: this.living(model) }) }
+  /** Keeps the face of someone in the world in an element. */
+  face(el: HTMLElement, who: Entity): Shot { const src = this.creature(who, 'face'); if (src) { el.innerHTML = `<img src="${src}" alt="">`; return { spin: false, stop: () => {} } } return this.open(el, { face: who, spin: true }) }
+  /** Is it someone rather than something? Models made by a function count as someone. */
+  living(model: string | (() => any)) { const m = typeof model === 'string' ? this.ui.g.assets.meta('model', model) : null; return m ? /character|creature/.test(m.type ?? '') : typeof model !== 'string' || !!this.creature(model, 'body') }
+  /** Creatures are grown rather than loaded, and make their own pictures. */
+  private creature(of: Entity | string | (() => any), view: 'face' | 'body'): string | undefined {
+    const g = this.ui.g as any, e = of as any; if (!g.portrait || typeof of === 'function' || (typeof of === 'string' ? !!g.assets.meta('model', of) : !e.restyle)) return
+    try { const mood = e._pose?.faceName; return g.portrait(of, { view, background: this.ui.current.stage, ...(mood && mood !== 'neutral' ? { expression: mood } : {}) }) } catch { /* no such creature: the message about models is the better one */ }
+  }
+  /** Shows a library texture, or an address of an image. */
+  picture(el: HTMLElement, name: string) {
+    if (/^(data|blob):/.test(name)) { el.innerHTML = `<img src="${name.replace(/"/g, '')}" alt="">`; return }
+    const c = document.createElement('canvas'), img: any = this.ui.g.assets.texture(name, 'image').image; el.innerHTML = ''; el.appendChild(c); c.width = Math.min(512, img.width); c.height = Math.round(c.width * img.height / img.width); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  }
+  private build(model: string | (() => any)): Model | null {
+    const { g } = this.ui; if (typeof model === 'function') { const o = guard('menu item model', model), root = o?.object ?? o; return root?.isObject3D ? { root } : null }
+    const md = g.assets.model(model, 'menu item model'), root = cloneSkinned(md.root) as Object3D; for (const k of [...root.children]) if (/_lod\d$/.test(k.name)) root.remove(k)
+    const idle = md.clips.find((c) => /idle/i.test(c.name)) ?? (md.meta.rig ? g.assets.clip(`${md.meta.rig}/idle`) ?? g.assets.names('clip').filter((n) => n.startsWith(md.meta.rig + '/') && /idle/.test(n)).map((n) => g.assets.clip(n))[0] : undefined)
+    let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01) } return { root, mixer }
+  }
+  /** Measures a model once, and decides how it is best seen: people upright, long things slanting across the picture. */
+  private pose(s: Live) {
+    const { root } = s.model!; root.rotation.y = 0; root.updateMatrixWorld(true); const box = new Box3().setFromObject(root), z = s.size = box.getSize(new Vector3()); s.mid = box.getCenter(new Vector3()); if (s.rocks) return
+    const across = Math.max(z.x, z.z), thin = Math.min(z.x, z.z); if (z.y > across * 2.4) s.tilt = -0.72; else if (across > z.y * 2.4 && across > thin * 2.4) { s.tilt = 0.42; s.rocks = true; if (z.z > z.x) s.way = Math.PI / 2 }
+  }
+  /** @internal one or two pictures are drawn per frame; those that do not move only once */
+  frame(dt: number) {
+    if (!this.shots.size) return
+    const list = [...this.shots].filter((s) => s.canvas.isConnected && s.canvas.clientWidth > 0), still = list.filter((s) => !s.spin && !s.drawn), moving = list.filter((s) => s.spin); for (const s of list) { s.wait += dt; if (s.spin) s.t += dt }
+    const now = [...still.slice(0, 3)]; if (moving.length) { const max = this.ui.g.render.quality.name === 'low' ? 1 : 3; for (let i = 0; i < Math.min(max, moving.length); i++) now.push(moving[(this.turn + i) % moving.length]); this.turn = (this.turn + max) % moving.length }
+    if (now.length) this.draw(now)
+  }
+  private draw(list: Live[]) {
+    const { g } = this.ui, gl = g.render.gl, pr = gl.getPixelRatio(), auto = gl.shadowMap.autoUpdate, tone = gl.toneMapping, bright = gl.toneMappingExposure, fog = GLOBALS.gFog.value.clone(); gl.getViewport(_vp); gl.shadowMap.autoUpdate = false; GLOBALS.gFog.value.set(0, 0.02, 0, 15); if (!this.scene.environment) this.room(gl)
+    this.scene.background = new Color(this.ui.current.stage); gl.setRenderTarget(null); gl.toneMapping = NeutralToneMapping; gl.toneMappingExposure = 1
+    for (const s of list) if (!guard('3D preview', () => this.shoot(s, gl, pr))) s.stop()
+    this.holder.children.length = 0; gl.setViewport(_vp); gl.shadowMap.autoUpdate = auto; gl.toneMapping = tone; gl.toneMappingExposure = bright; GLOBALS.gFog.value.copy(fog)
+  }
+  /** Draws one picture. False when there is nothing left to draw. */
+  private shoot(s: Live, gl: WebGLRenderer, pr: number): boolean {
+    const dpr = Math.min(2, devicePixelRatio || 1), W = Math.max(16, Math.round(s.canvas.clientWidth * dpr)), H = Math.max(16, Math.round(s.canvas.clientHeight * dpr)), { cam, holder } = this, slope = Math.tan(cam.fov * Math.PI / 360)
+    // Drawn twice as large and shrunk while copying, which smooths the edges.
+    const k = Math.min(2, gl.domElement.width / W, gl.domElement.height / H), w = Math.floor(W * k), h = Math.floor(H * k); if (s.canvas.width !== W || s.canvas.height !== H) { s.canvas.width = W; s.canvas.height = H }
+    cam.aspect = W / H; holder.children.length = 0; this.shadow.visible = false; let body: Object3D | undefined, seen = true
+    if (s.face) {
+      if (!s.face.alive) return false
+      // The camera of the game may have hidden a body that is in its way.
+      body = (s.face as any).model; seen = body?.visible ?? true; if (body) body.visible = true
+      this.aimFace(s, slope); holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [s.face._ob]; this.scene.matrixWorldAutoUpdate = false
+    } else {
+      if (!s.model) { const made = s.make!(); if (!made) return false; s.model = made; this.pose(s) }
+      const { size, mid, tilt, model } = s, wide = Math.hypot(size!.x, size!.z) * (tilt > 0 ? 1 : 0.86), c = Math.cos(tilt), n = Math.abs(Math.sin(tilt)), high = size!.y; model.mixer?.update(s.wait)
+      // Things turn all the way round; those with a face, and long ones, only look about.
+      const need = Math.max(c * high + n * wide, (n * high + c * wide) / cam.aspect) * 0.57, d = need / slope + wide * 0.4; _turn.set(0, s.way + 0.45 + (s.rocks ? Math.sin(s.t * 1.1) * 0.65 : s.t * 0.8), tilt)
+      model.root.rotation.y = 0; holder.children = [model.root]; model.root.parent = holder; holder.rotation.copy(_turn); holder.position.copy(mid!).applyEuler(_turn).negate(); this.scene.matrixWorldAutoUpdate = true; this.lights(0)
+      cam.position.set(0, d * 0.2, d); cam.lookAt(0, 0, 0); if (!tilt) { this.shadow.visible = true; this.shadow.position.set(0, -high / 2 + 0.004 * d, 0); this.shadow.scale.set(size!.x * 1.5 + size!.z * 0.3, size!.z * 1.5 + size!.x * 0.3, 1) }
+    }
+    s.wait = 0; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); gl.setViewport(0, 0, w / pr, h / pr); gl.setScissor(0, 0, w / pr, h / pr); gl.setScissorTest(true); gl.render(this.scene, cam); gl.setScissorTest(false); if (body) body.visible = seen
+    const x = s.canvas.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(gl.domElement, 0, gl.domElement.height - h, w, h, 0, 0, W, H); s.drawn++; return true
+  }
+  /** Puts the camera before a face, a little to one side. */
+  private aimFace(s: Live, slope: number) {
+    const e = s.face!, { cam } = this, f = e.forward, head = s.head === undefined ? s.head = findHead(e._ob) : s.head; let size: number
+    if (head) {
+      // A tall hat may be cut off, a chin may not.
+      const z = head.box.getSize(_at).toArray().sort((a, b) => a - b), scale = Math.cbrt(Math.abs(head.bone.matrixWorld.determinant())); size = Math.min(z[2], z[1] * 1.35) * scale; _box.copy(head.box).applyMatrix4(head.bone.matrixWorld).getCenter(_at).y = _box.min.y + size * 0.44
+    } else { const own = (e as any).tall ?? (e as any).height, tall = typeof own === 'number' ? own : Math.max(0.3, _box.setFromObject(e._ob).max.y - e._ob.position.y); size = tall * 0.3; _at.copy(e._ob.position).y += tall - size * 0.62 }
+    const d = size * 0.72 / slope, a = 0.42; cam.position.set(_at.x + (f.x * Math.cos(a) + f.z * Math.sin(a)) * d, _at.y + d * 0.03, _at.z + (f.z * Math.cos(a) - f.x * Math.sin(a)) * d); cam.lookAt(_at); this.lights(Math.atan2(cam.position.x - _at.x, cam.position.z - _at.z))
+  }
+  /** The lamps stand around the camera, wherever that is: one beside it, one behind the subject. */
+  private lights(yaw: number) { const s = Math.sin(yaw), c = Math.cos(yaw); this.scene.environmentRotation.y = yaw; for (const [l, x, y, z] of [[this.key, 2.4, 3.2, 4], [this.rim, -3, 2.5, -3.5]] as const) { l.position.set(x * c + z * s, y, z * c - x * s); l.updateMatrixWorld() } }
+  clear() { for (const s of [...this.shots]) s.stop() }
+}
+const boxes = new WeakMap<BufferGeometry, Box3>()
+/** The skin that moves with the head bone, hair and hat included. */
+function findHead(body: Object3D): Head | null {
+  let out: Head | null = null
+  body.traverse((o) => {
+    const m = o as SkinnedMesh; if (!m.isSkinnedMesh) return
+    const n = m.skeleton.bones.findIndex((b) => /head/i.test(b.name) && !/top|end|nub/i.test(b.name)); if (n < 0) return
+    let box = boxes.get(m.geometry); if (!box) { const { position: p, skinIndex: b, skinWeight: w } = m.geometry.attributes; box = new Box3(); _m.multiplyMatrices(m.skeleton.boneInverses[n], m.bindMatrix); for (let i = 0; i < p.count; i++) for (let j = 0; j < 4; j++) if (b.getComponent(i, j) === n && w.getComponent(i, j) > 0.5) { box.expandByPoint(_at.fromBufferAttribute(p as any, i).applyMatrix4(_m)); break } boxes.set(m.geometry, box) }
+    if (box.isEmpty()) return
+    if (out) out.box.union(box); else out = { bone: m.skeleton.bones[n], box: box.clone() }
+  })
+  return out
+}

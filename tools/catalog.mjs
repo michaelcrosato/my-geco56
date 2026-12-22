@@ -12,7 +12,7 @@ export function loadCatalog() {
     Object.assign(rigs, j.rigs ?? {}); Object.assign(sources, j.sources ?? {})
     for (const [key, m] of Object.entries(j.assets ?? {})) { map.set(key, m); const kind = key.slice(0, key.indexOf(':')); if (!byKind.has(kind)) byKind.set(kind, new Set()); byKind.get(kind).add(key.slice(kind.length + 1)) }
   }
-  const needs = { always: [], words: {} }, nd = path.join(ROOT, 'engine', 'needs')
+  const nd = path.join(ROOT, 'engine', 'needs'), needs = { always: [], words: Object.create(null), icons: (fs.existsSync(nd) ? fs.readdirSync(nd) : []).filter((x) => x.endsWith('.json')).flatMap((f) => JSON.parse(fs.readFileSync(path.join(nd, f), 'utf8')).icons ?? []) }
   for (const f of fs.existsSync(nd) ? fs.readdirSync(nd).filter((x) => x.endsWith('.json')).sort() : []) { const j = JSON.parse(fs.readFileSync(path.join(nd, f), 'utf8')); needs.always.push(...j.always ?? []); for (const [w, l] of Object.entries(j.words ?? {})) (needs.words[w] ??= []).push(...l) }
   const iconFile = path.join(ASSETS, 'icons.json'), icons = fs.existsSync(iconFile) ? JSON.parse(fs.readFileSync(iconFile, 'utf8')) : {}
   return cached = {
