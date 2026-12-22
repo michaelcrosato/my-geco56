@@ -52,3 +52,10 @@ game({ title: 'Own', plugins: [wind, mute], scenes: { shop(g) { g.camera.look([0
   await s.eval(() => window.ask()); await s.run(0.2); assert.ok(await s.eval((g) => g.paused && g.ui.busy)); await s.page.evaluate(() => document.querySelector('.ui [data-f].main').click()); await s.run(1.5)
   assert.deepEqual(await s.eval((g) => [g.sceneName, g.over]), ['shop', false]); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('a button in the HUD answers a finger and a mouse, and the game does not hear it', async () => {
+  for (const device of ['phone', 'desktop']) {
+    const s = await play(`let n = 0, fired = 0; g.hud.html('own', '<button data-f>Drink</button>', { at: 'top' }).querySelector('[data-f]')!.addEventListener('pick', () => { n++ }); g.update(() => { if (g.input.pressed('fire')) fired++ }); (window as any).out = () => [n, fired]`, { config: 'controls: { look: true, fire: true }', device })
+    await s.run(0.5); const at = await s.page.evaluate(() => { const r = document.querySelector('.h-html button').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }); if (device === 'phone') await s.page.touchscreen.tap(...at); else await s.page.mouse.click(...at)
+    await s.run(0.2); assert.deepEqual(await s.eval(() => window.out()), [1, 0], device); assert.deepEqual(await s.errors(true), []); await s.close()
+  }
+})

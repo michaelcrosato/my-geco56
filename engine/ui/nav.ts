@@ -41,7 +41,7 @@ export class Nav {
     addEventListener('pointerdown', () => this.top?.ears?.(), true)
     const root = ui.el
     root.addEventListener('click', (e) => {
-      const t = e.target as Element, el = t.closest?.<HTMLElement>('[data-f]'), l = this.layerOf(el ?? t); if (!l || l.ears || !this.active().includes(l) || (l.calm! > 0 && e.isTrusted)) return
+      const t = e.target as Element, el = t.closest?.<HTMLElement>('[data-f]'), l = this.layerOf(el ?? t); if (!l && el?.closest('.h-html') && !this.top) this.activate(el); if (!l || l.ears || !this.active().includes(l) || (l.calm! > 0 && e.isTrusted)) return
       if (el) { this.focus(el, true); this.activate(el) } else l.press?.('other', { hand: this.hand, id: this.hand === 'touch' ? 'touch' : 'keys' })
     })
     root.addEventListener('pointerdown', (e) => { const mouse = e.pointerType === 'mouse'; this.use(mouse ? 'mouse' : 'touch'); this.from = mouse ? { hand: 'mouse', id: 'keys' } : { hand: 'touch', id: 'touch' } }, true)

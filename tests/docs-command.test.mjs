@@ -19,6 +19,8 @@ const ASKED = {
   // names that do not exist
   FxRecipe: ['FxRecipeOptions:'], MenuItem: ['MenuItemOptions:'], MenuConfig: ['MenuOptions:'], MinimapOptions: ['HudMinimapOptions:'], TextOptions: ['HudTextOptions:'], HtmlOptions: ['HudHtmlOptions:'], WinOptions: ['EndOptions:'], PanelOptions: ['Ui.panel('], BannerOptions: ['Hud.banner('], CameraShotOptions: ['CameraRig.shot('], ModelOptions: ['SculptOptions:'],
   MatOptions: ['g.mat('], LookOptions: ['g.look('], TintLike: ['Tint:'], AudioEngine: ['Audio.engine('], QualitySettings: ['Quality:'], LevelItem: ['LevelOptions:'], Pointer: ['ground: Vector3'], 'Autopilot.tap': ['goTo'], 'g.charcter': ['CharacterOptions:'], HudAt: ['HudAnchor'],
+  // as the search and the shell name things
+  'CharacterOptions.speed': ['speed?: number'], 'game().music': ['MusicOptions'], 'docs/combat.md': ['# Combat'], hero: ['jumpUp('], Hero: ['jumpUp('], t: ['goTo('], THREE: ["from 'geco'"], Vector3: ['three.js', 'vec('], 'THREE.Mesh': ['three.js'], tick: ['Plugin.tick'], charcter: ['CharacterOptions:'],
   // questions
   'view distance': ['three.far'], 'draw distance': ['three.far'], 'far plane': ['three.far'], 'how far does the camera see': ['three.far'], skybox: ['hdri'], cubemap: ['hdri'], 'environment map': ['setEnvironment'], 'pointer lock': ['turned by mouse'], 'vertex colors': ['gMat'], 'load json': ['g.assets.json'], missile: ['homing'], 'wall jump': ['Without entities'],
   'own camera steering': ['docs engine'], 'demo backdrop title camera': ['g.demo'], 'what ends a round': ['g.lose()'], 'css units': ['theme'], panel: ['Ui.panel'],
@@ -36,7 +38,7 @@ test('answers are short', () => {
 test('a list is answered as far as it is known', () => {
   const a = docs('g.dungeon LevelRoom combat Flumph game g.hud.marker'); for (const x of ['DungeonOptions:', 'center', '# Combat', 'Nothing is called Flumph', 'plugins', 'HudMarkerOptions:']) assert.ok(a.includes(x), x)
   assert.equal(docs('LevelMapOptions g.level').split('ceiling?').length, 2, 'the same list is printed once')
-  assert.throws(() => docs('Xyzzyplugh'), /Nothing about/)
+  assert.throws(() => docs('Xyzzyplugh'), /Nothing about/); for (const x of ['constructor', '__proto__', 'g.toString']) try { docs(x) } catch (e) { assert.equal(e.name, 'UsageError', `${x}: ${e.message}`) }
 })
 test('a long answer stops at a border and says how to go on', () => {
   const all = topics().map((t) => t.name), seen = []; let ask = all.join(' '), turns = 0

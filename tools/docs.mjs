@@ -6,7 +6,7 @@ const dir = path.join(ROOT, 'docs')
 /** An agent's shell shows 30,000 characters of a command and of a longer answer only the first 2,000. */
 export const LIMIT = 28000
 let made
-const api = () => made ??= JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/generated/api.json'), 'utf8'))
+const api = () => made ??= Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/generated/api.json'), 'utf8'))).map(([k, v]) => [k, Object.assign(Object.create(null), v)])) // without the names every object has: constructor, toString
 const text = (name) => fs.readFileSync(path.join(dir, name + '.md'), 'utf8').trim()
 export const topics = () => fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => ({ name: f.slice(0, -3), line: text(f.slice(0, -3)).split('\n').find((l) => l.startsWith('> '))?.slice(2) ?? '' }))
 
@@ -127,17 +127,26 @@ function search(what) {
 }
 
 // ---- The command
+/** One option, as the search names it: CharacterOptions.speed, game().music. */
+function field(q) {
+  const [first, k, more] = q.split('.'), o = first === 'game' ? 'GameConfig' : same(api().options, first), p = o && !more && api().options[o].props[k]
+  return p && `${o === 'GameConfig' ? 'game({ … })' : o}:\n${optionLine([k, p])}`
+}
+/** Names that belong to three.js. */
+const isThree = (x) => /^(THREE\.)?[A-Z]\w+$/.test(x) && new RegExp(`^class ${x.replace('THREE.', '')}\\b`, 'm').test(fs.readFileSync(path.join(ROOT, 'node_modules/three/build/three.core.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'node_modules/three/build/three.module.js'), 'utf8'))
 function answer(name, done) {
-  const a = api(), q = name.replace(/\(.*$/, '').replace(/[;,]$/, '')
+  const a = api(), q = name.replace(/\(.*$/, '').replace(/[;,.]+$/, '').replace(/^(?:docs\/)?(\w+)\.md$/, '$1')
   if (q === 'g' || q === 'Game') return index()
   if (/^(game|GameOptions|options|config|GameConfig)$/i.test(q)) return optionList('GameConfig', done)
   const lower = q === q.toLowerCase(), page = topics().find((t) => t.name === q.toLowerCase())
   if (lower && page) return text(page.name)
-  if (q.includes('.')) return follow(q, done)
+  if (q === 'THREE') return `import { THREE } from 'geco'\n  All of three.js. What the engine does with your own objects, materials and shaders: ./geco docs engine`
+  if (q.includes('.')) return field(q) ?? follow(q, done)
   const o = !lower && same(a.options, q); if (o) return optionList(o, done)
   const c = !lower && same(a.classes, q); if (c) return classList(c, done)
   if (a.types[q]) return typeLine(q)
   if (lower) { const m = member('Game', q); if (m?.doc) return memberText(m, done) }
+  if (['hero', 't', 'm', 'b'].includes(q.toLowerCase())) return classList(VARS[q.toLowerCase()], done)
   const x = q in a.exports ? q : !lower && same(a.exports, q); if (x) return `import { ${x} } from 'geco'\n  ${a.exports[x].sig}${a.exports[x].doc ? '   ' + a.exports[x].doc : ''}`
   if (lower) return
   const m = member('Game', q.toLowerCase()); if (m) return memberText(m, done)
@@ -154,6 +163,8 @@ export function docs(what) {
   if (!ask) for (const x of list) {
     if (rest.length) { rest.push(x); continue }
     const got = answer(x, done); if (got) { put(x, got); continue }
+    if (isThree(x)) { put(x, `${x.replace('THREE.', '')} is a class of three.js: import { THREE } from 'geco', then new THREE.${x.replace('THREE.', '')}(…).${/Vector3$/.test(x) ? ' vec(x, y, z), also from geco, makes one too.' : ''} More: ./geco docs engine`); continue }
+    if (!isName(x) && search(x).length) { unknown.push([x, []]); continue }
     const near = isName(x) ? guess(x) : [], a = near[0]
     if (a?.all) { const t = answer(a.id.replace(/^g\./, 'g.'), done); if (t) { put(x, `There is no ${x}; this is ${a.id}:\n${t}`); continue } }
     const typo = closest(x, [...isName(x) ? [...Object.keys(api().options), ...Object.keys(api().classes), ...Object.keys(api().types)] : [], ...all.map((t) => t.name), ...api().classes.Game.members.map((m) => m.name)]); if (typo) { const t = answer(typo, done); if (t) { put(x, `There is no ${x}; this is ${typo}:\n${t}`); continue } }

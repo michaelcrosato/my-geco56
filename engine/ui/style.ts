@@ -245,6 +245,7 @@ const BASE = /* css */`
 .at-b{left:0;right:0;margin:auto;bottom:var(--b);align-items:center}
 .at-c{inset:0;margin:auto;height:max-content;align-items:center}
 .h-it{display:flex;align-items:center;gap:8u;text-shadow:var(--g-lift);transition:opacity .2s;line-height:1.1}
+.h-html :is(button,[data-f]){pointer-events:auto;cursor:pointer}
 .h-it .ic{font-size:26u;filter:drop-shadow(0 1u 1.5u rgba(0,0,0,.55))}
 .h-it .lab{font-size:13t;opacity:.9}
 .h-bar .track{position:relative;width:calc(var(--w,190)*var(--u));height:calc(var(--h,15)*var(--u));background:rgba(var(--g-shade),.62);border-radius:99u;overflow:hidden;box-shadow:0 0 0 2u rgba(var(--g-shade),.55)}

@@ -43,12 +43,12 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 - **Own HTML**: `g.hud.html(id, html, { at })` stays, `g.ui.panel(html, { title })` waits; or add to `g.ui.el`.
 - **CSS**: `theme: { css: '.my{font-size:16t;padding:8u}' }`. `u` is the interface unit (1 px on a laptop, grows on TV), `t` a text size that stays readable. In inline styles: `calc(var(--g-u)*8px)`.
 - **Theme values**: `--g-ink --g-paper --g-line --g-accent --g-accent-ink --g-good --g-warn --g-bad --g-font --g-title --g-round`; edges of the safe area `--g-top --g-right --g-bottom --g-left`. Classes: `ui-btn main`, `ui-btn sub`. Icons: `g.ui.icon('heart')` gives HTML.
-- **Buttons for every device**: `data-f` on the element, then `el.addEventListener('pick', fn)` on it (the event does not bubble).
+- **Buttons**: `data-f` on the element, then `el.addEventListener('pick', fn)` on it (the event does not bubble). In a panel every device reaches them; in `g.hud.html` only mouse and finger, so give the rest an action for it.
 
 ## Rounds and rules
 - **What ends a round**: only `g.win()` and `g.lose()`. They open the panel and set `g.over`; steps go on behind it. Without a panel: `g.go('play', params)`. Again starts the same scene with the same params.
 - **Without entities**: keep your state in plain arrays, step it in `g.update`, draw it in `g.frame` (`THREE.InstancedMesh` in `g.scene`), blend steps with `g.alpha`.
-- **Repeatable**: `g.rng`, `g.range` and `Math.random` in rules come from the seed. No `Date`, `performance.now` or `setTimeout`.
+- **Repeatable**: `g.range`, `g.pick`, `g.rng.next()` and `Math.random` in rules come from the seed. No `Date`, `performance.now` or `setTimeout`.
 - **Own events**: `g.emit('wave', 3)`, `g.on('wave', (n) => …)`.
 - **Physics** underneath: `g.physics.world` (Rapier). **Sound**: `g.audio`.
 
