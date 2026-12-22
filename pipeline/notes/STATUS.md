@@ -19,6 +19,8 @@ General-purpose 3D game engine for AI agents (almost always Opus 5.6). Every gam
 - Clean machine test: `scratchpad/clean/run.sh '<command>'` runs a clone in bwrap with an empty HOME, no Node, no Chrome (`/tmp/claude-1000/s/794481970017/scratchpad/clean/repo` is an old clone: delete and clone again). `./setup` took 10 s there.
 
 **Running**
+- Blind judging works (`eval/judge.mjs`, sandboxed): platformer t1 against t2 (42% fewer tokens): one judge each way, both "slight": equal quality.
+- Two critics played farm and platformer (pipeline/notes/findings-critics.md): agent aed42d5cbc4b4de33 in `.wt/look` (mod/look) repairs world, water, tint, depth; a second wave (ui2, steer2, tools2) follows after the first six are merged. My own list: scratchpad/after-merge.md.
 - Workflow wf_61b3cc1e-4ca (task w0j3zgw4d, 11:52): six packages from pipeline/notes/findings-t1.md, each in its own worktree and branch: tools, docs, ui, action, flight, steer (mod/<name>), then three reviewers. When it ends: read the reports, `mergemod.sh <name>` one by one (engine/generated conflicts: take either, `npm run gen`), whole `npm test`, then trial round t3 (crawler, squadron or puzzle) to measure, then the real five (label e1).
 - Agent ab2cdbc40d021a4f5 in `.wt/ci` (branch mod/ci): tests on machines without a graphics card (GitHub's runners fail: software drawing too slow). Merge when green there.
 - Workflow wf_e606cfc1-b53 (task wi146jtnb): three readers of the t1 transcripts and a merged list of at most 25 changes; apply the best ones. Trial runs label t2: platformer (bkr154i22) and farm (bm77mdb05).
