@@ -45,7 +45,7 @@ export function addPieces(level: Level, p: Pieces) {
         const want = DIRS.reduce((m, [a, b], i) => m | (W(c, a, b) ? 1 << i : 0), 0), n = count(want), open = c.kind !== 'wall', k = C / 4
         let name = open ? c.kind === 'window' ? K.window : K.door : n === 4 ? K.cross : n === 3 ? K.tee : n === 2 ? want === 5 || want === 10 ? rng.pick(K.straight) : K.corner : n === 1 ? K.end : K.post, r = 0
         if (open) r = c.dir % 2 ? 1 : 0; else if (n && n < 4) { r = turn(armsOf(g, name), want); if (r < 0) { name = K.cross; r = 0 } else if (n === 2 && (want === 5 || want === 10)) { const [a, b] = DIRS[r === 0 ? 2 : 1], front = isOpen(s.kind(c.col + a, c.row + b)), back = isOpen(s.kind(c.col - a, c.row - b)); if (!front || (back && rng.chance(0.5))) r += 2 } }
-        put(name, x, y, z, r, -1, k, false, open ? K.skip : undefined, 1, bright)
+        put(name, x, y, z, r, -1, k, false, open ? K.skip : undefined, 1, bright); level.pieces.set(`${c.col},${c.row},${f}`, { name, turns: ((r % 4) + 4) % 4 })
       }
       if (B) {
         const S = B.size, per = Math.max(1, Math.round(C / S)), k = C / per / S, u = C / per, H = (B.high ?? S) * k, edge = DIRS.some(([a, b]) => !used(s.at(c.col + a, c.row + b) ?? c) || !s.at(c.col + a, c.row + b))

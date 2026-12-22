@@ -24,7 +24,7 @@ for (const [name, s] of Object.entries(STYLES)) {
   for (const a of NEEDS?.styles?.[name] ?? []) names.add(a)
   const l = collect(names, strict); if (s.ambience && cat.has('ambience', s.ambience)) l.push('ambience:' + s.ambience)
   const call = name === 'city' ? '.level|.city' : name === 'village' ? '.level' : '.level|.dungeon'; words[`${call}+${name}`] = l; if (name === 'dungeon') words['.level|.dungeon+'] = l; if (name === 'city') words['.city+'] = l
-  const k = s.skin, part = new Set([k.floor.map, k.wall[0].s.map, k.wall[k.wall.length - 1].s.map, k.moldings[0]?.s.map].filter(Boolean)), a = collect(part, part); words[`.arena+${name}`] = a; if (name === 'dungeon') words['.arena+'] = a
+  const k = s.skin, part = new Set(['fabric_canvas', k.floor.map, k.wall[0].s.map, k.wall[k.wall.length - 1].s.map, k.moldings[0]?.s.map].filter(Boolean)), a = collect(part, part); words[`.arena+${name}`] = a; if (name === 'dungeon') words['.arena+'] = a
   if (s.town) { const inside = new Set(names); for (const h of [...s.town.houses, ...(NEEDS.styles[name] ?? [])]) inside.delete(h); const m = collect(inside, strict); words[`.building+:enterable+${name}`] = m; if (name === 'village') words['.building+:enterable'] = m }
 }
 function isOld(n) { return cat.get('model:' + n)?.src === 'fantasy-props-megakit' } function isNew() { return false }

@@ -7,13 +7,14 @@ import { clamp, toColor, toVec, type Place, type Tint } from '../../core/math'
 import { Body } from '../../physics/physics'
 import { partsOf, type Part } from '../../render/batch'
 import { finishSculpt, Maker } from '../../render/sculpt'
+import { boxGeometry } from '../props'
 import type { HoleTop } from './lattice'
 import { plain, Sheet } from './mesh'
 import { poolOf, type PoolSlot } from './pool'
 import { curve } from './shell'
 import type { Surfaces } from './surface'
 
-export type DoorLook = 'wood' | 'planks' | 'panel' | 'office' | 'glass' | 'bars' | 'steel' | 'stone' | 'scifi' | 'scifi_white' | 'shutter'
+export type DoorLook = 'wall' | 'wood' | 'planks' | 'panel' | 'office' | 'glass' | 'bars' | 'steel' | 'stone' | 'scifi' | 'scifi_white' | 'shutter'
 export interface DoorOptions {
   /** Middle of the doorway, on the floor. */
   at: Place
@@ -36,8 +37,10 @@ export interface DoorOptions {
   /** Stays open once opened. */
   stay?: boolean
   tag?: string | string[]
+  /** @internal surface and thickness of the wall a hidden door is part of */
+  wall?: any
 }
-const SLIDES: Record<string, 'swing' | 'slide' | 'rise'> = { wood: 'swing', planks: 'swing', panel: 'swing', office: 'swing', glass: 'slide', bars: 'rise', steel: 'slide', stone: 'rise', scifi: 'slide', scifi_white: 'slide', shutter: 'rise' }
+const SLIDES: Record<string, 'swing' | 'slide' | 'rise'> = { wall: 'rise', wood: 'swing', planks: 'swing', panel: 'swing', office: 'swing', glass: 'slide', bars: 'rise', steel: 'slide', stone: 'rise', scifi: 'slide', scifi_white: 'slide', shutter: 'rise' }
 const KEY: Record<string, string> = { gold: '#ffc42e', silver: '#d4dbe4', bronze: '#d08a4a', iron: '#8a8f98', bone: '#e8dcc0', crystal: '#7fd8ff' }
 /** The colour a key's name stands for. */
 export const keyColor = (key: string): string => { const k = KEY[key]; if (k) return k; const c = new Color(); try { return key.toLowerCase() in Color.NAMES || key.startsWith('#') ? '#' + c.set(key as any).getHexString() : '#ffc42e' } catch { return '#ffc42e' } }
@@ -50,18 +53,18 @@ export class Door extends Entity {
   /** Name of the key it needs. */ key?: string
   /** 0 shut, 1 open. */ t = 0
   auto: boolean; readonly width: number; readonly tall: number; readonly look: DoorLook
-  private want = 0; private stayT = 0; private side = 1; private leaves: Leaf[] = []; private seconds: number; private stay: boolean; private shakeT = 0; private told = 0
+  private deep = 0; private want = 0; private stayT = 0; private side = 1; private leaves: Leaf[] = []; private seconds: number; private stay: boolean; private shakeT = 0; private told = 0
   /** @internal lets the level shut the light out */ shade?: (open: number) => void
   constructor(g: Game, o: DoorOptions, surfaces: Surfaces) {
     const [w, h] = o.size ?? [1.2, 2.2]; super(g, { pos: o.at, rot: o.rot ?? 0, tag: ['door', ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: 'door' }, new Object3D()); toVec(o.at, this.pos, (x, z) => g.groundAt(x, z), 'g.door at'); this._snap()
     const look = this.look = o.look ?? 'wood'; pickNamed(SLIDES, look, 'door look', 'g.door'); this.width = w; this.tall = h; this.auto = o.auto ?? true; this.seconds = Math.max(0.05, o.seconds ?? 0.45); this.stay = !!o.stay
-    const two = w >= 1.7 && SLIDES[look] !== 'rise', top = o.top ?? 'flat', lw = two ? w / 2 : w, hue = o.color ?? '', thick = look === 'stone' ? 0.32 : 0.09
+    const two = w >= 1.7 && SLIDES[look] !== 'rise', top = o.top ?? 'flat', lw = two ? w / 2 : w, hue = o.color ?? '', thick = look === 'wall' ? o.wall?.thick ?? 0.4 : look === 'stone' ? 0.32 : 0.09
     for (const side of two ? [-1, 1] : [1]) {
-      const key = `door:${look},${lw.toFixed(2)},${h.toFixed(2)},${top},${two ? side : 0},${String(hue)},${o.lock ?? ''}`, x = two ? side * w / 2 : SLIDES[look] === 'swing' ? w / 2 : 0
+      const key = `door:${look},${lw.toFixed(2)},${h.toFixed(2)},${top},${two ? side : 0},${String(hue)},${o.lock ?? ''}${o.wall ? JSON.stringify(o.wall) : ''}`, x = two ? side * w / 2 : SLIDES[look] === 'swing' ? w / 2 : 0
       this.leaves.push({ slot: poolOf(g).add(key, () => leafParts(g, surfaces, look, lw, h, w, top, two ? side : 0, o), _m.identity(), { far: 110 }), side, x })
     }
     const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
-    if (o.lock) { this.locked = true; this.key = o.lock }
+    this.deep = thick; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } if (o.lock) { this.locked = true; this.key = o.lock }
     if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: 'Open', run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
     this.move()
   }
@@ -70,7 +73,7 @@ export class Door extends Entity {
   open(by?: Entity) {
     if (this.locked) { if (this.g.time > this.told) { this.told = this.g.time + 1.2; this.shakeT = 0.35; (this.g as any).sfx?.('locked', { at: this, volume: 0.6 }); this.emit('locked', by) } return false }
     this.stayT = 1.4; if (this.want) return true; this.want = 1; if (by) { _p.copy(by.pos).sub(this.pos).applyQuaternion(_q.copy(this.quat).invert()); this.side = _p.z > 0 ? 1 : -1 }
-    (this.g as any).sfx?.(SLIDES[this.look] === 'swing' ? 'door_open' : this.look === 'stone' || this.look === 'bars' ? 'door_gate' : 'door_tech', { at: this, volume: 0.7 }); this.emit('open', by); return true
+    (this.g as any).sfx?.(SLIDES[this.look] === 'swing' ? 'door_open' : this.look === 'stone' || this.look === 'bars' || this.look === 'wall' ? 'door_gate' : 'door_tech', { at: this, volume: 0.7 }); this.emit('open', by); return true
   }
   close() { if (this.want) { this.want = 0; (this.g as any).sfx?.(SLIDES[this.look] === 'swing' ? 'door_close' : 'door_tech', { at: this, volume: 0.55 }); this.emit('close') } }
   /** Takes the lock off. */
@@ -79,9 +82,9 @@ export class Door extends Entity {
   lock(key?: string) { this.locked = true; if (key) this.key = key; this.close(); return this }
   /** @internal */ _move(dt: number) {
     if (this.auto && (this.g.clock.tick + this.id) % 3 === 0) {
-      const r = Math.max(1.5, this.width * 0.5 + 1); let near: Entity | undefined
+      const r = this.look === 'wall' ? this.width * 0.5 + 0.35 + this.deep / 2 : Math.max(1.5, this.width * 0.5 + 1); let near: Entity | undefined
       for (const e of this.g.entities) { if (!(e as any).mover || !e.alive) continue; const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z; if (dx * dx + dz * dz < r * r && Math.abs(e.pos.y - this.pos.y) < 1.6) { near = e; break } }
-      if (near) { if (!this.locked) this.open(near); else if (near.is('player')) this.open(near) }
+      if (near) { if (this.look === 'wall' && !(near as any).is('player')) return; if (!this.locked) this.open(near); else if (near.is('player')) this.open(near) }
     }
     if (this.want && !this.stay && this.auto && (this.stayT -= dt) <= 0) { const w = this.g.physics.overlap([this.pos.x, this.pos.y + 1, this.pos.z], this.width * 0.55).some((e) => e !== this && (e as any).mover); if (w) this.stayT = 0.5; else this.close() }
     const was = this.t; this.t = clamp(this.t + Math.sign(this.want - this.t) * dt / this.seconds); if (Math.abs(this.want - this.t) < 1e-3) this.t = this.want
@@ -92,7 +95,7 @@ export class Door extends Entity {
     const k = this.t * this.t * (3 - 2 * this.t), how = SLIDES[this.look], shake = this.shakeT > 0 ? Math.sin(this.shakeT * 70) * 0.02 * this.shakeT / 0.35 : 0
     for (const l of this.leaves) {
       const two = this.leaves.length > 1; _q.copy(this.quat); _p.set(l.x, 0, 0); _s.set(1, 1, 1)
-      if (how === 'swing') _q.multiply(new Quaternion().setFromAxisAngle(UP, (k * 1.72 * this.side + shake) * (two ? -l.side : -1))); else if (how === 'slide') _p.x += (two ? l.side * this.width / 2 : this.width) * k * 0.97 + shake; else if (this.look === 'shutter') { _p.y += this.tall * 0.96 * k + shake; _s.y = 1 - 0.96 * k } else _p.y -= this.tall * 0.985 * k + shake
+      if (how === 'swing') _q.multiply(new Quaternion().setFromAxisAngle(UP, (k * 1.72 * this.side + shake) * (two ? -l.side : -1))); else if (how === 'slide') _p.x += (two ? l.side * this.width / 2 : this.width) * k * 0.97 + shake; else if (this.look === 'shutter') { _p.y += this.tall * 0.96 * k + shake; _s.y = 1 - 0.96 * k } else _p.y -= this.tall * (this.look === 'bars' ? 0.985 : 1.01) * k + shake
       _p.applyQuaternion(this.quat).add(this.pos); poolOf(this.g).move(l.slot, _m.compose(_p, _q, _s))
     }
   }
@@ -100,7 +103,7 @@ export class Door extends Entity {
 }
 /** One leaf. Swinging leaves have their hinge at the origin, others stand where they close. */
 function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, lw: number, h: number, w: number, top: HoleTop, side: number, o: DoorOptions): Part[] {
-  const swing = SLIDES[look] === 'swing', gap = 0.012, out: Part[] = [], add = (geo: BufferGeometry, material: Material) => out.push({ lods: [geo], material, local: new Matrix4(), shadow: true })
+  const swing = SLIDES[look] === 'swing', gap = look === 'wall' ? 0.002 : 0.012, out: Part[] = [], add = (geo: BufferGeometry, material: Material) => out.push({ lods: [geo], material, local: new Matrix4(), shadow: true })
   // Outline in doorway space: x from -w/2 to w/2. The leaf covers its half, or all of it.
   const x0 = (side ? (side < 0 ? -w / 2 : 0) : -w / 2) + gap, x1 = (side ? (side < 0 ? 0 : w / 2) : w / 2) - gap, hinge = side < 0 ? -w / 2 : w / 2, shift = swing ? -hinge : side ? -side * w / 2 : 0
   const c = curve({ s0: -w / 2, s1: w / 2, y0: 0, y1: h, top }), yAt = (x: number) => { for (let i = 0; i + 1 < c.length; i++) if (x >= c[i][0] - 1e-6 && x <= c[i + 1][0] + 1e-6) { const d = c[i + 1][0] - c[i][0]; return d < 1e-6 ? Math.max(c[i][1], c[i + 1][1]) : c[i][1] + (c[i + 1][1] - c[i][1]) * (x - c[i][0]) / d } return h }, xs = [x0, ...c.map((p) => p[0]).filter((x) => x > x0 + 0.01 && x < x1 - 0.01), x1]
@@ -108,7 +111,12 @@ function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, lw: number, h: n
   const mid = (x0 + x1) / 2 + shift, free = side > 0 ? x0 + 0.13 : side < 0 ? x1 - 0.13 : x0 + 0.13, W = x1 - x0, low = Math.min(yAt(x0), yAt(x1)), lock = o.lock ? keyColor(o.lock) : '', rng = 3
   const m = new Maker(rng), sculpt = () => { const root = finishSculpt(m, { shade: 0.7, fade: 0.1, seed: 2 }, 8); out.push(...partsOf(root)) }
   const badge = (y: number, z: number) => { if (!lock) return; m.paint('#2b2723', 'metal'); for (const s of [-1, 1]) m.box(0.2, 0.26, 0.03, 0.012).at(free + shift, y, s * z); m.paint(lock, 'glow'); for (const s of [-1, 1]) { m.cylinder(0.055, 0.02, { bevel: 0.004 }).turn(Math.PI / 2, 0, 0).at(free + shift, y + 0.04, s * (z + 0.02)); m.box(0.03, 0.1, 0.02, 0.004).at(free + shift, y - 0.04, s * (z + 0.02)) } }
-  if (look === 'wood' || look === 'planks' || look === 'stone') {
+  if (look === 'wall') {
+    // Looks like the wall it is in, but for a crack or two.
+    const W2 = o.wall ?? { s: { map: 'concrete_worn' }, thick: 0.4 }, S = new Sheet(surfaces.tile(W2.s)); slab(S, W2.thick + 0.004); add(S.geometry(), surfaces.get(W2.s)); const C = new Sheet(1), dark = surfaces.get({ tint: '#15130f', rough: 1 }), cr = [[-0.34, 0.5], [-0.2, 0.72], [-0.24, 0.9], [-0.08, 1.08], [-0.12, 1.3], [0.05, 1.46], [0.02, 1.7], [0.16, 1.86], [0.14, 2.08], [0.27, 2.3]], b2 = [[0.05, 1.46], [0.2, 1.52], [0.31, 1.68], [0.47, 1.74]], b3 = [[-0.08, 1.08], [-0.26, 1.2], [-0.33, 1.38]]
+    for (const z of [-1, 1]) for (const l of [cr, b2, b3]) for (let i = 0; i + 1 < l.length; i++) { const [x0, y0] = l[i], [x1, y1] = l[i + 1], t = 0.008 + 0.005 * Math.sin(i * 2.1 + 1), d = z * (W2.thick / 2 + 0.006), k = h / 2.6, q: [number, number, number][] = [[x0 - t, y0 * k, d], [x0 + t, y0 * k, d], [x1 + t * 0.7, y1 * k, d], [x1 - t * 0.7, y1 * k, d]]; if (z < 0) q.reverse(); C.quad(q[0], q[1], q[2], q[3], [0, 0, z], [0, 0, 1, 0, 1, 1, 0, 1]) } add(C.geometry(), dark)
+    if (W2.foot) { const F = new Sheet(surfaces.tile(W2.foot.s)); F.add(boxGeometry(w - 0.004, W2.foot.h, W2.thick + W2.foot.out * 2, 0.02, surfaces.tile(W2.foot.s)), new Matrix4().makeTranslation(0, W2.foot.h / 2 + 0.004, 0)); add(F.geometry(), surfaces.get(W2.foot.s)) }
+  } else if (look === 'wood' || look === 'planks' || look === 'stone') {
     const S = new Sheet(look === 'stone' ? 2.6 : 1.7); slab(S, look === 'stone' ? 0.3 : 0.075); add(S.geometry(), surfaces.get(look === 'stone' ? { map: 'concrete_worn', tint: o.color ?? '#a8a49a', tone: 0.4 } : { map: look === 'wood' ? 'planks_nailed' : 'planks_dark', tint: o.color ?? (look === 'wood' ? '#a88a6c' : '#c0a184') }))
     if (look === 'stone') { m.paint('#8f8b80', 'stone'); m.ring(Math.min(W, h) * 0.26, 0.035).turn(Math.PI / 2, 0, 0).at(mid, h * 0.52, 0.15); m.ring(Math.min(W, h) * 0.26, 0.035).turn(Math.PI / 2, 0, 0).at(mid, h * 0.52, -0.15) }
     else { m.paint('#3b3a3d', 'metal'); for (const y of [0.32, low * 0.52, low - 0.18]) for (const s of [-1, 1]) { m.box(W * 0.94, 0.085, 0.014, 0.004).at(mid, y, s * 0.044); for (let i = 0; i < 4; i++) m.ball(0.017, 8).at(mid - W * 0.38 + i * W * 0.25, y, s * 0.052) } for (const s of [-1, 1]) { m.ring(0.075, 0.011).turn(Math.PI / 2, 0, 0).at(free + shift, h * 0.4, s * 0.062); m.box(0.07, 0.07, 0.03, 0.008).at(free + shift, h * 0.4 + 0.08, s * 0.05) } }

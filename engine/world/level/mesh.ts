@@ -59,9 +59,9 @@ export class Stills {
   /** Builds the batched meshes. Nothing can be added after this. */
   finish() {
     for (const { s, mat, room, top, cast, tint } of this.sheets.values()) if (s.idx.length) this.list.push({ shape: { lods: [s.geometry()], mat }, m: new Matrix4(), room, top, far: 400, fine: 1, cast, tint })
-    const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${s.shape.mat.uuid}|${s.top}|${s.cast && this.sun}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
+    const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${kin(s.shape.mat)}|${s.top}|${s.cast && this.sun}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
     for (const list of groups.values()) {
-      const mat = list[0].shape.mat, geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
+      const mat = family(list.map((s) => s.shape.mat)), geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { tone(g, (mat as any).vertexColors); geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
       const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, mesh.addGeometry(g)); mesh.name = `level:${mat.name}`; mesh.castShadow = this.sun && list[0].cast && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.sortObjects = list.length < 900
       const hued = list.some((s) => s.tint), items = list.map((still) => {
         const id = mesh.addInstance(geos.get(still.shape.lods[0])!), g = still.shape.lods[0]; mesh.setMatrixAt(id, still.m); if (hued) mesh.setColorAt(id, still.tint ?? WHITE); g.boundingSphere ?? g.computeBoundingSphere(); _s.copy(g.boundingSphere!).applyMatrix4(still.m); this.tris += g.index!.count / 3
@@ -88,6 +88,17 @@ export class Stills {
   dispose() { this.root.removeFromParent(); for (const d of this.drawn) d.mesh.dispose(); this.drawn = []; for (const g of this.boxes.values()) g.dispose() }
   get calls() { return this.drawn.length }
 }
+const names = new WeakMap<Material, string>(), families = new Map<string, Material>()
+/** What a material looks like, whatever copy of it a model came with. Colours at the corners and visible backs do not count: one can stand in for the other. */
+export function kin(m: Material): string {
+  let k = names.get(m); if (k) return k; const a = m as any; k = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') && !a.map ? m.uuid : [m.name, m.type, a.map?.uuid, a.normalMap?.uuid, a.emissiveMap?.uuid, a.color?.getHex(), a.emissive?.getHex(), a.emissiveIntensity, a.roughness, a.metalness, a.normalScale?.x, m.transparent, m.opacity, m.alphaTest, m.depthWrite, Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') ? m.uuid : ''].join(); names.set(m, k); return k
+}
+/** One material for all of them. */
+export function family(l: Material[]): Material {
+  const first = l[0] as any, tinted = l.some((m: any) => m.vertexColors), both = l.some((m) => m.side === 2), fits = (m: any) => !!m.vertexColors === tinted && (m.side === 2) === both; const own = l.find(fits); if (own) return own; const key = `${kin(first)}|${tinted}|${both}`; let m = families.get(key); if (!m) { m = first.clone() as Material; (m as any).vertexColors = tinted; if (both) m.side = 2; families.set(key, m) } return m
+}
+/** Gives a shape white corners, or takes its colours away, to suit the material. */
+export function tone(g: BufferGeometry, tinted: boolean) { if (tinted && !g.attributes.color) g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); else if (!tinted && g.attributes.color) g.deleteAttribute('color') }
 /** A copy of a model without the parts marked to be left out. */
 function without(root: Object3D): Object3D { const c = root.clone(true), out: Object3D[] = [], walk = (a: Object3D, b: Object3D) => { if (a.userData.skipped) { out.push(b); return } a.children.forEach((x, i) => walk(x, b.children[i])) }; walk(root, c); for (const o of out) o.removeFromParent(); return c }
 /** The same shape with plain numbers and only what every surface needs, so that all shapes fit into one batch. */

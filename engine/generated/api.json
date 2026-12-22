@@ -77,6 +77,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Torches or lamps along the wall. Default true."
+    },
+    "stands": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rows of seats rising behind the wall. Default 4 for places of stone, 0 for others."
+    },
+    "banners": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of the banners. false for none."
     }
    }
   },
@@ -585,6 +595,11 @@
     },
     "tag": {
      "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    },
+    "wall": {
+     "type": "any",
      "optional": true,
      "doc": ""
     }
@@ -1219,7 +1234,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "\"stone\" | \"toy\" | \"grass\" | \"sand\" | \"snow\" | \"lava\"",
+     "type": "\"stone\" | \"toy\" | \"lava\" | \"grass\" | \"sand\" | \"snow\"",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -1246,6 +1261,31 @@
     "seed": {
      "type": "string | number",
      "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "Item": {
+   "doc": "",
+   "props": {
+    "group": {
+     "type": "Group",
+     "optional": false,
+     "doc": ""
+    },
+    "id": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "geos": {
+     "type": "number[]",
+     "optional": false,
+     "doc": ""
+    },
+    "lod": {
+     "type": "number",
+     "optional": false,
      "doc": ""
     }
    }
@@ -1287,6 +1327,11 @@
      "type": "number",
      "optional": true,
      "doc": "Amount of furniture and clutter: 0 none, 1 normal, 2 crammed."
+    },
+    "liquid": {
+     "type": "\"water\" | \"slime\" | \"acid\" | \"lava\" | \"pit\"",
+     "optional": true,
+     "doc": "What fills the places marked ~: 'water', 'slime', 'acid', 'lava' or 'pit'. The style decides unless you do. Acid and lava burn."
     },
     "ceiling": {
      "type": "boolean",
@@ -2098,6 +2143,11 @@
      "optional": true,
      "doc": ""
     },
+    "cast": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
     "tint": {
      "type": "Color",
      "optional": true,
@@ -2709,6 +2759,11 @@
      "doc": ""
     },
     "with": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "shade": {
      "type": "boolean",
      "optional": true,
      "doc": ""

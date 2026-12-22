@@ -4,6 +4,7 @@ import type { Vector3 } from 'three'
 import { clamp, Rng } from '../../core/math'
 import type { Level } from './level'
 import { DIRS, isOpen, isWall, type LevelCell } from './map'
+import { VOID } from './lattice'
 import { boundsOf } from './pieces'
 import type { P3 } from './mesh'
 import type { Surf } from './surface'
@@ -35,11 +36,13 @@ export function buildTown(level: Level, t: Town) {
     const cells = s.cells.filter((c) => kind.get(c) === k), low = k === 'road' ? K : 0, surf = t[k]
     for (const q of rects(cells)) { const [x0, z0, x1, z1] = box(q); stills.sheet(surf, -1, false, false).slab(x0, z0, x1, z1, y - low, true); shell.boxes.push({ x0, z0, x1, z1, y0: y - 0.6, y1: y - low, what: 'floor' }) } if (low) for (const c of cells) (c.pos as Vector3).y -= low
   }
+  // The strip in front of a house's walls lies in the cells of its walls.
+  for (const q of rects(s.cells.filter((c) => c.house))) { const [x0, z0, x1, z1] = box(q); stills.sheet(t.walk, -1, false, false).slab(x0, z0, x1, z1, y - 0.012, true); shell.boxes.push({ x0, z0, x1, z1, y0: y - 0.6, y1: y, what: 'floor' }) }
   if (K) kerbs(level, t, (c, r) => is(c, r, 'road'), (c, r) => is(c, r, 'walk') || is(c, r, 'park'))
   if (city) marks(level, t, (c, r) => is(c, r, 'road'))
   // ---- buildings ----
   const used: string[] = []; for (const q of rects(s.cells.filter((c) => c.kind === 'mass'))) lots(level, t, q, rng, used)
-  roofs(level, t)
+  roofs(level, t); if (!city) timber(level, t)
   // ---- what stands in the street ----
   const trees = ['tree_oak_1', 'tree_oak_2', 'tree_beech_1'].filter((n) => level.canPlace(n)), some = (l: string[]) => { const q = l.filter((n) => level.canPlace(n)); return q.length ? rng.pick(q) : '' }
   const door = (x: number, z: number) => level.cells.some((c) => (c.kind === 'door' || c.kind === 'arch') && Math.hypot(c.pos.x - x, c.pos.z - z) < 2.2) || level.read.marks.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 1.6)
@@ -96,9 +99,17 @@ function lots(level: Level, t: Town, q: Rc, rng: Rng, used: string[]) {
     stills.model(best, stills.matrix3(x, y, z, yaw, sx, sy, sz), { far: 900 }); shell.boxes.push({ x0: x - (turned ? hd : hw), x1: x + (turned ? hd : hw), z0: z - (turned ? hw : hd), z1: z + (turned ? hw : hd), y0: y - 0.5, y1: y + mh * sy * 0.8, what: 'wall' })
   }
 }
+/** Posts and braces on the outside of timber houses, wherever no door or window is. */
+function timber(level: Level, t: Town) {
+  const { shell, stills } = level, C = level.cell, rng = new Rng(`${level.seed}/timber`), H = level.skin.tall; shell.runs.forEach((runs, f) => { const y = level.origin.y + f * shell.rise, y0 = f ? y : y + 1, h = y + H - y0; for (const r of runs) {
+    if (!(r.room < 0 ? f > 0 && r.kind === VOID : level.rooms[r.room].outside) || !shell.behind(r)?.house) continue; const yaw = Math.atan2(r.nx, r.nz), at = (s: number, d: number) => [r.x + r.dx * s + r.nx * d, r.z + r.dz * s + r.nz * d], free = (a: number, b: number) => r.holes.every((q) => q.s1 + 0.2 < a || q.s0 - 0.2 > b), n = Math.max(1, Math.round(r.len / C)), w = r.len / n
+    for (let i = 0; i <= n; i++) { const s = Math.min(r.len - 0.08, Math.max(0.08, i * w)); if (!free(s - 0.1, s + 0.1)) continue; const [x, z] = at(s, 0.03); stills.box(t.beam, 0.18, h, 0.09, x, y0 + h / 2, z, { yaw }) }
+    for (let i = 0; i < n; i++) if (free(i * w + 0.2, (i + 1) * w - 0.2)) { const e = rng.chance(0.5) ? 1 : -1, len = Math.hypot(w - 0.2, h - 0.2), [x, z] = at((i + 0.5) * w, 0.015); if (rng.chance(0.75)) stills.box(t.beam, len, 0.15, 0.06, x, y0 + h / 2, z, { yaw, roll: e * Math.atan2(h - 0.2, w - 0.2) }); else stills.box(t.beam, w - 0.16, 0.14, 0.06, x, y0 + h * 0.5, z, { yaw }) }
+  } })
+}
 /** Roofs for houses that can be entered: a gable over every wing, or a flat roof with a parapet. */
 function roofs(level: Level, t: Town) {
-  const { stills, skin: k } = level, C = level.cell, T = k.thick / 2, top = level.read.storeys.length - 1, s = level.read.storeys[top], y = level.origin.y + top * level.shell.rise + k.tall, cells = s.cells.filter((c) => c.house || (c.room && !c.room.outside)), rng = new Rng(`${level.seed}/roofs`)
+  const { stills, skin: k } = level, C = level.cell, T = k.thick / 2, top = level.read.storeys.length - 1, s = level.read.storeys[top], y = level.origin.y + top * level.shell.rise + k.tall, cells = s.cells.filter((c) => c.house || c.kind === 'hole' || (c.room && !c.room.outside)), rng = new Rng(`${level.seed}/roofs`)
   for (const q of rects(cells).sort((a, b) => (b.c1 - b.c0) * (b.r1 - b.r0) - (a.c1 - a.c0) * (a.r1 - a.r0))) {
     if (q.c1 === q.c0 || q.r1 === q.r0) continue; const a = s.at(q.c0, q.r0)!.pos, b = s.at(q.c1, q.r1)!.pos, x0 = a.x - T, z0 = a.z - T, x1 = b.x + T, z1 = b.z + T, W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
     if (t.roof === 'flat') {

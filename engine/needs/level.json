@@ -176,6 +176,7 @@
   ],
   ".arena+dungeon": [
    "material:concrete_worn",
+   "material:fabric_canvas",
    "texture:village/brick",
    "texture:village/brick_n",
    "texture:village/brick_orm",
@@ -185,6 +186,7 @@
   ],
   ".arena+": [
    "material:concrete_worn",
+   "material:fabric_canvas",
    "texture:village/brick",
    "texture:village/brick_n",
    "texture:village/brick_orm",
@@ -259,6 +261,7 @@
   ],
   ".arena+castle": [
    "material:concrete_worn",
+   "material:fabric_canvas",
    "material:paving_slabs",
    "material:stone_blocks",
    "texture:village/brick",
@@ -300,6 +303,7 @@
   ],
   ".arena+crypt": [
    "material:concrete_worn",
+   "material:fabric_canvas",
    "material:flagstone_dark",
    "texture:village/brick",
    "texture:village/brick_n",
@@ -331,6 +335,7 @@
   ],
   ".arena+temple": [
    "material:concrete_worn",
+   "material:fabric_canvas",
    "material:paving_slabs",
    "material:sandstone_blocks"
   ],
@@ -362,6 +367,7 @@
   ],
   ".arena+sewer": [
    "material:concrete_worn",
+   "material:fabric_canvas",
    "texture:village/brick",
    "texture:village/brick_n",
    "texture:village/brick_orm"
@@ -394,6 +400,7 @@
   ],
   ".arena+mine": [
    "material:dirt",
+   "material:fabric_canvas",
    "material:rock_cliff"
   ],
   ".level|.dungeon+cave": [
@@ -417,6 +424,7 @@
   ],
   ".arena+cave": [
    "material:dirt",
+   "material:fabric_canvas",
    "material:rock_grey"
   ],
   ".level|.dungeon+tavern": [
@@ -472,6 +480,7 @@
    "texture:village/cobble_orm"
   ],
   ".arena+tavern": [
+   "material:fabric_canvas",
    "material:planks_worn",
    "material:plaster_white",
    "material:wood_dark",
@@ -489,6 +498,7 @@
    "material:tiles_pool"
   ],
   ".arena+house": [
+   "material:fabric_canvas",
    "material:parquet_oak",
    "material:stucco"
   ],
@@ -503,6 +513,7 @@
    "material:wood_oak"
   ],
   ".arena+office": [
+   "material:fabric_canvas",
    "material:fabric_wool",
    "material:stucco"
   ],
@@ -517,6 +528,7 @@
    "model:candelabra_floor"
   ],
   ".arena+school": [
+   "material:fabric_canvas",
    "material:stucco",
    "material:terrazzo"
   ],
@@ -528,6 +540,7 @@
    "material:tiles_pool"
   ],
   ".arena+hospital": [
+   "material:fabric_canvas",
    "material:stucco",
    "material:tiles_bathroom"
   ],
@@ -540,6 +553,7 @@
   ".arena+warehouse": [
    "material:cinder_block",
    "material:concrete_worn",
+   "material:fabric_canvas",
    "material:metal_corrugated"
   ],
   ".level|.dungeon+scifi": [
@@ -585,6 +599,7 @@
    "model:wall_top_scifi_smooth"
   ],
   ".arena+scifi": [
+   "material:fabric_canvas",
    "material:scifi_floor",
    "material:scifi_wall"
   ],
@@ -623,6 +638,7 @@
    "texture:scifi/smooth_orm"
   ],
   ".arena+station": [
+   "material:fabric_canvas",
    "material:scifi_panel",
    "texture:scifi/smooth",
    "texture:scifi/smooth_n",
@@ -667,6 +683,7 @@
    "model:wall_low_scifi_metal"
   ],
   ".arena+spaceship": [
+   "material:fabric_canvas",
    "material:metal_diamond",
    "material:scifi_wall"
   ],
@@ -687,6 +704,7 @@
    "texture:scifi/smooth_orm"
   ],
   ".arena+lab": [
+   "material:fabric_canvas",
    "texture:scifi/smooth",
    "texture:scifi/smooth_n",
    "texture:scifi/smooth_orm"
@@ -768,7 +786,9 @@
    "model:toy_wall_window_arched_open",
    "model:toy_weapon_rack"
   ],
-  ".arena+toy": [],
+  ".arena+toy": [
+   "material:fabric_canvas"
+  ],
   ".level|.dungeon+blocks": [
    "material:planks_dark",
    "model:toy_block_bricks_1",
@@ -789,7 +809,9 @@
    "model:toy_tree_cube_1",
    "model:toy_tree_cube_2"
   ],
-  ".arena+blocks": [],
+  ".arena+blocks": [
+   "material:fabric_canvas"
+  ],
   ".level|.dungeon+platformer": [
    "model:toy_bush_round_1",
    "model:toy_bush_round_3",
@@ -804,7 +826,9 @@
    "model:toy_platform_4x4x2_yellow",
    "model:toy_tree_cube_1"
   ],
-  ".arena+platformer": [],
+  ".arena+platformer": [
+   "material:fabric_canvas"
+  ],
   ".level+village": [
    "material:dirt",
    "material:grass_meadow",
@@ -918,6 +942,7 @@
    "texture:village/roof_tiles_orm"
   ],
   ".arena+village": [
+   "material:fabric_canvas",
    "material:planks_worn",
    "material:plaster_white",
    "material:wood_dark",
@@ -1184,6 +1209,7 @@
    "texture:city/slate_orm"
   ],
   ".arena+city": [
+   "material:fabric_canvas",
    "material:parquet_oak",
    "material:stucco"
   ],

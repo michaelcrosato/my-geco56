@@ -53,7 +53,7 @@ export class Shell {
       const L = this.lattices[f], runs = L.runs(), y = o.y0 + f * this.rise; this.runs.push(runs)
       cutHoles(runs, s.cells, k.thick, (c) => { const q = this.opening(c); return q ? { w: q.w, y0: y + (q.sill ?? 0), y1: y + q.h, top: q.top } : null })
       const last = f === storeys.length - 1, top = last ? k.tall : this.rise
-      for (const r of runs) { if ((r.room < 0 && !o.outside) || this.behind(r)?.kind === 'mass') continue; if (!o.bare) this.wall(r, y, top, r.kind === POOL); this.findBays(r, f, y) }
+      for (const r of runs) { if ((r.room < 0 && !o.outside) || this.behind(r)?.kind === 'mass') continue; if (!o.bare) this.wall(r, y, top, r.kind === POOL, f); this.findBays(r, f, y) }
       for (const c of s.cells) { const q = this.opening(c); if (q && o.bare !== 'every') this.passage(c, q, y); if (q && c.kind !== 'window') Lighting.gaps.set(c, q.w) }
       this.floors(L, f, y); this.solid(L, f, y, top)
       if (last && o.bare !== 'every') { const mass = this.masses(f); for (const r of L.rects((x) => x === SOLID, false, (q) => !mass.has(q))) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y + top, true) }
@@ -62,7 +62,7 @@ export class Shell {
   }
   /** Parts of the plan that lie in buildings without rooms. */
   private masses(f: number) { const out = new Set<number>(), L = this.lattices[f]; for (const c of this.read.storeys[f].cells) if (c.kind === 'mass') for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) out.add(L.id(c.col, c.row, a, b)); return out }
-  opening(c: LevelCell): Opening | null { return c.kind === 'door' ? this.skin.door : c.kind === 'arch' ? this.skin.arch ?? this.skin.door : c.kind === 'window' ? this.skin.window : null }
+  opening(c: LevelCell): Opening | null { return c.ch === '%' && c.kind === 'door' ? { w: Math.min(1.7, this.skin.cell - 0.4), h: Math.min(2.6, this.skin.tall - 0.3), top: 'flat' } : c.kind === 'door' ? this.skin.door : c.kind === 'arch' ? this.skin.arch ?? this.skin.door : c.kind === 'window' ? this.skin.window : null }
   /** The wall cell a face belongs to. */
   behind(r: Run) { const s = this.read.storeys[this.lattices.findIndex((_, f) => this.runs[f]?.includes(r))] ?? this.read.storeys[0], a = s.at(0, 0)!.pos, C = this.skin.cell, m = r.len / 2; return s.at(Math.round((r.x + r.dx * m - r.nx * 0.02 - a.x) / C), Math.round((r.z + r.dz * m - r.nz * 0.02 - a.z) / C)) }
   /** Under a roof? */ roofed(room: number) { return this.o.ceil || (room >= 0 && !this.read.rooms[room].outside) }
@@ -70,8 +70,9 @@ export class Shell {
   private sheet(s: Surf, room: number, top = false): Sheet { return this.stills.sheet(s, room, top) }
 
   // ---- walls ----
-  private wall(r: Run, y: number, tall: number, pool: boolean) {
-    const k = this.skin, paint = this.paint(r.room), bands = (paint?.yard && !this.behind(r)?.house ? paint.yard : paint?.wall) ?? k.wall, bevel = 0.05; let from = pool ? -k.pool.depth : 0
+  private wall(r: Run, y: number, tall: number, pool: boolean, f = 0) {
+    // The foot of a house stands only on the ground; upper storeys are all wall.
+    const k = this.skin, up = f > 0 && r.kind === VOID && (r.room < 0 ? this.o.paint.find((p) => p?.ground) : undefined), paint = up || this.paint(r.room), all = (paint?.yard && !up && !this.behind(r)?.house ? paint.yard : paint?.wall) ?? k.wall, bands = up ? all.slice(-1) : all, bevel = 0.05; let from = pool ? -k.pool.depth : 0
     if (pool) { this.face(r, 0, r.len, y + from, y, 0, k.pool.s); from = 0 }
     for (const [i, b] of bands.entries()) {
       const to = i === bands.length - 1 ? tall : b.to!, d = b.out ?? 0, a = r.left === 'in' ? d : r.left === 'out' ? -d + bevel : 0, z = r.right === 'in' ? -d : r.right === 'out' ? d - bevel : 0
@@ -80,7 +81,7 @@ export class Shell {
       const next = bands[i + 1]; if (next && d > (next.out ?? 0)) this.sweep(r, y, tall, { s: b.s, pts: [[(next.out ?? 0) - 0.02, to], [d, to]] })
       from = to
     }
-    for (const m of paint?.yard && bands === paint.yard ? [] : paint?.moldings ?? k.moldings) if (r.room >= 0 || m.outside) this.sweep(r, y, tall, m)
+    for (const m of paint?.yard && bands === paint.yard ? [] : paint?.moldings ?? k.moldings) if (r.room >= 0 || m.outside || (up && Math.max(...m.pts.map((p) => p[1])) > k.tall * 0.6)) this.sweep(r, y, tall, m)
   }
   /** Metres along the wall in world space, so that bricks go on from one face to the next. */
   private u(r: Run, s: number) { return (r.x + r.dx * s) * r.dx + (r.z + r.dz * s) * r.dz }
@@ -98,7 +99,7 @@ export class Shell {
   /** Runs a profile along a wall, mitred at the corners and stopped at doorways. */
   private sweep(r: Run, y: number, tall: number, m: Molding) {
     const S = this.sheet(m.s, r.room), pts = m.pts.map(([d, h]) => [d, y + (h < 0 || Object.is(h, -0) ? tall + h : h)] as [number, number]), lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1])), parts: [number, number, Run['left'] | 'cut', Run['left'] | 'cut'][] = []; let x = 0, left: Run['left'] | 'cut' = r.left
-    const wide = this.skin.door.frame?.w ?? 0; for (const h of r.holes) if (h.y0 < hi - 0.01 && h.y1 > lo + 0.01) { const w = h.cell.kind === 'window' ? this.skin.window.frame?.w ?? 0 : wide; parts.push([x, h.s0 - w, left, 'cut']); x = h.s1 + w; left = 'cut' } parts.push([x, r.len, left, r.right])
+    const wide = this.skin.door.frame?.w ?? 0; for (const h of r.holes) if (h.y0 < hi - 0.01 && h.y1 > lo + 0.01) { const w = h.cell.kind === 'window' ? this.skin.window.frame?.w ?? 0 : wide; const g = h.cell.ch === '%' ? 0 : w; parts.push([x, h.s0 - g, left, 'cut']); x = h.s1 + g; left = 'cut' } parts.push([x, r.len, left, r.right])
     const nor = pts.slice(0, -1).map(([d, h], i) => { const dd = pts[i + 1][0] - d, dh = pts[i + 1][1] - h, l = Math.hypot(dd, dh) || 1; return [-dh / l, dd / l] }), off = (e: string, d: number, sign: number) => e === 'in' ? -sign * d : e === 'out' ? sign * d : 0
     for (const [a, b, l, z] of parts) {
       if (b - a < 0.02) continue; let v = 0
@@ -147,8 +148,8 @@ export class Shell {
     for (const r of L.rects((x) => x === POOL)) { if (!every) this.sheet(k.pool.s, r.room).slab(r.x0, r.z0, r.x1, r.z1, y - k.pool.depth, true); this.pools.push(r); this.stills.sheetOf(liquid(k.pool.kind), 1, r.room).slab(r.x0, r.z0, r.x1, r.z1, y - k.pool.level, true); this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y - k.pool.depth - 0.5, y1: y - k.pool.depth, what: 'floor' }) }
     // Steps in height: the sides of basins, and the edges of the floor around stairs.
     if (!every) this.edges(L, (a, b) => a === FLOOR && b === POOL, y - k.pool.depth, y, k.pool.s); if (f > 0) this.edges(L, (a, b) => (a === FLOOR || a === POOL) && b === HOLE, y - this.slab, y, k.wall[0].s)
-    if (k.ceil && this.o.bare !== 'all' && !every) for (const r of L.rects((x) => x === FLOOR || x === POOL || x === HOLE || (x === STAIRS && last))) if (this.roofed(r.room)) this.sheet(this.paint(r.room)?.ceil ?? k.ceil, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, y + k.tall, false)
-    if (k.ceil) for (const r of L.rects((x) => x >= FLOOR && !(x === STAIRS && !last), !this.o.ceil)) if (this.roofed(r.room)) this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y + k.tall, y1: y + k.tall + 0.3, what: 'ceil' })
+    if (k.ceil && this.o.bare !== 'all' && !every) for (const r of L.rects((x) => x === FLOOR || x === POOL || x === HOLE || (x === STAIRS && last))) if (r.kind === HOLE || this.roofed(r.room)) this.sheet(this.paint(r.room)?.ceil ?? k.ceil, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, y + k.tall, false)
+    if (k.ceil) for (const r of L.rects((x) => x >= FLOOR && !(x === STAIRS && !last), !this.o.ceil)) if (r.kind === HOLE || this.roofed(r.room)) this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y + k.tall, y1: y + k.tall + 0.3, what: 'ceil' })
   }
   /** Upright faces between two kinds of ground at different heights. */
   private edges(L: Lattice, step: (high: number, low: number) => boolean, y0: number, y1: number, s: Surf) {

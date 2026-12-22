@@ -42,11 +42,9 @@ export type MapText = string | string[] | (string | string[])[]
 /** Splits what the author wrote into storeys of rows. */
 export function rowsOf(map: MapText, where = 'g.level()'): string[][] {
   if (typeof map !== 'string' && !Array.isArray(map)) fail(`${where} needs a map first.`, "Example: g.level(['#####', '#...#', '##+##'], { style: 'dungeon' }).")
-  const lines = (s: string) => {
-    const l = s.replace(/\t/g, '    ').replace(/\r/g, '').split('\n'); while (l.length && !l[0].trim()) l.shift(); while (l.length && !l[l.length - 1].trim()) l.pop()
-    const cut = Math.min(...l.filter((x) => x.trim()).map((x) => x.length - x.trimStart().length)); return l.map((x) => x.slice(cut))
-  }
-  const storeys = typeof map === 'string' ? [lines(map)] : (map as any[]).some((x) => Array.isArray(x) || (typeof x === 'string' && x.includes('\n'))) ? (map as any[]).map((x) => typeof x === 'string' ? lines(x) : lines(x.join('\n'))) : [(map as string[]).slice()]
+  // Text in backticks: the empty first and last line go, and the indentation that all storeys share.
+  const lines = (s: string) => { const l = s.replace(/\t/g, '    ').replace(/\r/g, '').split('\n'); if (l.length > 1 && !l[0].trim()) l.shift(); if (l.length > 1 && !l[l.length - 1].trim()) l.pop(); return l }, indent = (all: string[][]) => { const cut = Math.min(...all.flat().filter((x) => x.trim()).map((x) => x.length - x.trimStart().length)); return Number.isFinite(cut) ? all.map((l) => l.map((x) => x.slice(cut))) : all }
+  const storeys = typeof map === 'string' ? indent([lines(map)]) : (map as any[]).some((x) => typeof x === 'string' && x.includes('\n')) ? indent((map as any[]).map((x) => typeof x === 'string' ? lines(x) : x)) : (map as any[]).some((x) => Array.isArray(x)) ? (map as any[]).map((x) => typeof x === 'string' ? [x] : (x as string[]).slice()) : [(map as string[]).slice()]
   for (const s of storeys) for (const [r, row] of s.entries()) if (typeof row !== 'string') fail(`${where}: row ${r} of the map is not text.`, "Give rows of letters: ['#####', '#...#', '#####'].")
   if (!storeys.length || !storeys.some((s) => s.some((r) => r.trim()))) fail(`${where} was given an empty map.`, "Draw it with letters: # wall, . floor, + door. Example: ['#####', '#...#', '##+##'].")
   const w = Math.max(...storeys.flatMap((s) => s.map((r) => r.length))), h = Math.max(...storeys.map((s) => s.length)); if (w > 200 || h > 200) fail(`${where}: the map is ${w} × ${h} cells, which is too large.`, 'Stay under 200 × 200, or build several levels in different scenes.')
@@ -56,10 +54,10 @@ export interface Read { storeys: Storey[]; rooms: LevelRoom[]; marks: LevelCell[
 /** Turns rows of letters into cells. closed adds walls around open floor. */
 export function readMap(storeys: string[][], o: { cell: number; rise: number; at: Vector3; known: (ch: string) => CellKind | undefined; closed: boolean; /** Places under the sky with houses in them. */ town?: boolean; where?: string }): Read {
   const where = o.where ?? 'g.level()', rows = Math.max(...storeys.map((s) => s.length)), cols = Math.max(...storeys.flatMap((s) => s.map((r) => r.length))), marks: LevelCell[] = []
-  const KIND: Record<string, CellKind> = { '#': 'wall', '%': 'wall', '.': 'floor', _: 'floor', '*': 'floor', '+': 'door', ':': 'arch', '=': 'window', '~': 'pool', '^': 'stairs', v: 'stairs', '<': 'stairs', '>': 'stairs', o: 'pillar', ' ': 'void' }
+  const KIND: Record<string, CellKind> = { '#': 'wall', '%': 'door', '.': 'floor', _: 'floor', '*': 'floor', '+': 'door', ':': 'arch', '=': 'window', '~': 'pool', '^': 'stairs', v: 'stairs', '<': 'stairs', '>': 'stairs', o: 'pillar', ' ': 'void' }
   const out = storeys.map((text, n) => new Storey(n, cols, rows, (c, r) => {
     const ch = r >= 0 && r < text.length && c >= 0 && c < text[r].length ? text[r][c] : ' ', own = o.known(ch), builtIn = BUILT_IN.includes(ch)
-    if (!own && !builtIn) fail(`${where}: row ${r}, column ${c} of the map${storeys.length > 1 ? ` (storey ${n})` : ''} has "${ch}", which means nothing yet.`, `Say what stands there: legend: { ${/^[A-Za-z_$]/.test(ch) ? ch : `'${ch}'`}: (at) => g.prop('barrel', { pos: at }) }, a model name ('barrel'), or 'mark' to only find it with level.find('${ch}'). Built in: # wall, . floor, + door, : archway, = window, ~ water, ^ v < > stairs, o pillar, * light, _ second floor, space nothing.`)
+    if (!own && !builtIn) fail(`${where}: row ${r}, column ${c} of the map${storeys.length > 1 ? ` (storey ${n})` : ''} has "${ch}", which means nothing yet.`, `Say what stands there: legend: { ${/^[A-Za-z_$]/.test(ch) ? ch : `'${ch}'`}: (at) => g.prop('barrel', { pos: at }) }, a model name ('barrel'), or 'mark' to only find it with level.find('${ch}'). Built in: # wall, . floor, + door, : archway, = window, ~ water, ^ v < > stairs, o pillar, * light, _ second floor, % hidden door, space nothing.`)
     const cell: LevelCell = { col: c, row: r, floor: n, ch, kind: own ?? KIND[ch], pos: new Vector3(o.at.x + (c - (cols - 1) / 2) * o.cell, o.at.y + n * o.rise, o.at.z + (r - (rows - 1) / 2) * o.cell), dir: Math.max(0, '^>v<'.indexOf(ch)), other: ch === '_' }
     if (own) marks.push(cell); return cell
   }))

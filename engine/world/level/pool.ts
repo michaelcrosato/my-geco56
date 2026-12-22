@@ -4,7 +4,7 @@ import { BatchedMesh, Matrix4, Object3D, type BufferGeometry, type Material, typ
 import type { Game } from '../../game'
 import { Entity, type EntityOptions } from '../../core/entity'
 import { partsOf, type Part } from '../../render/batch'
-import { plain } from './mesh'
+import { kin, plain, tone } from './mesh'
 
 interface Group { mesh: BatchedMesh; geos: Map<BufferGeometry, number>; verts: number; idx: number; count: number; maxV: number; maxI: number; maxN: number }
 interface Item { group: Group; id: number; geos: number[]; lod: number }
@@ -15,11 +15,14 @@ export class Pool {
   constructor(readonly g: Game) {}
   /** Adds a thing. The key names its shape, so that copies share memory; make is asked only once for each key. */
   add(key: string, make: () => Object3D | Part[], m: Matrix4, o: { far?: number; shadow?: boolean } = {}): PoolSlot {
-    let k = this.kinds.get(key); if (!k) { const r = make(), parts = Array.isArray(r) ? r : partsOf(r, o.shadow !== false); this.kinds.set(key, k = parts.map((p) => ({ lods: p.lods.map((x) => plain(x, p.local)), mat: (Array.isArray(p.material) ? p.material[0] : p.material) as Material, shadow: o.shadow !== false && p.shadow !== false }))) }
+    let k = this.kinds.get(key); if (!k) { const r = make(), parts = Array.isArray(r) ? r : partsOf(r, o.shadow !== false); this.kinds.set(key, k = parts.map((p) => { const mat = (Array.isArray(p.material) ? p.material[0] : p.material) as Material, lib = !!(mat as any).map; return { lods: p.lods.map((x) => { const y = plain(x, p.local); if (lib) tone(y, true); return y }), mat: lib ? this.tinted(mat) : mat, shadow: o.shadow !== false && p.shadow !== false } })) }
     const slot: PoolSlot = { items: [], x: 0, y: 0, z: 0, r: 0, far: o.far ?? 400, shown: true, at: new Float32Array(16).fill(NaN) }
     for (const s of k) { const G = this.group(s.mat, s.shadow), geos = s.lods.map((x) => this.shape(G, x)); if (G.count >= G.maxN) { G.maxN *= 2; G.mesh.setInstanceCount(G.maxN) } G.count++; slot.items.push({ group: G, id: G.mesh.addInstance(geos[0]), geos, lod: 0 }); s.lods[0].boundingSphere ?? s.lods[0].computeBoundingSphere(); slot.r = Math.max(slot.r, s.lods[0].boundingSphere!.radius + s.lods[0].boundingSphere!.center.length()) }
     this.slots.push(slot); this.move(slot, m); return slot
   }
+  private kin = new Map<string, Material>()
+  /** One material for all copies of it, with colours at the corners. */
+  private tinted(m: Material): Material { const k = `${kin(m)}|${m.side}`; let x = this.kin.get(k); if (!x) { x = (m as any).vertexColors ? m : m.clone(); (x as any).vertexColors = true; this.kin.set(k, x) } return x }
   private group(mat: Material, shadow: boolean): Group {
     const id = `${mat.uuid}|${shadow}`; let G = this.groups.get(id); if (G) return G; const mesh = new BatchedMesh(16, 4096, 12288, mat); mesh.name = `pool:${mat.name}`; mesh.frustumCulled = false; mesh.castShadow = shadow && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.userData.noCollide = true; this.g.scene.add(mesh)
     this.groups.set(id, G = { mesh, geos: new Map(), verts: 0, idx: 0, count: 0, maxV: 4096, maxI: 12288, maxN: 16 }); return G
