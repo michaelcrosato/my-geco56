@@ -40,10 +40,10 @@ const engine = {
     b.onResolve({ filter: /^(three|three\/.*|@dimforge\/.*|meshoptimizer.*|fflate)$/ }, async (a) => a.pluginData === 'x' ? undefined : b.resolve(a.path, { resolveDir: ROOT, kind: a.kind, pluginData: 'x' }))
   },
 }
-/** Every quoted word in the game's own code: the names of the assets it uses are among them. */
+/** Every quoted word in the game's own code: the names of the assets it uses are among them. Methods it calls are there as '.name'. */
 export function wordsIn(files) {
   const words = new Set()
-  for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) { words.add(m[2]); for (const w of m[2].split(/[\s,]+/)) if (w && w !== m[2]) words.add(w) }
+  for (const f of files) { const src = fs.readFileSync(f, 'utf8'); for (const m of src.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) { words.add(m[2]); for (const w of m[2].split(/[\s,]+/)) if (w && w !== m[2]) words.add(w) } for (const m of src.matchAll(/\.([a-z]\w*)\s*\(/g)) words.add('.' + m[1]) }
   return words
 }
 /** Works out which library assets a game needs. */
@@ -55,8 +55,9 @@ export function chooseAssets(words, catalog, extra = []) {
   const list = [...words, ...extra]
   for (const w of list) {
     for (const kind of catalog.kinds) if (catalog.has(kind, w)) add(`${kind}:${w}`, `"${w}"`)
-    if (needs.words[w]) for (const k of needs.words[w]) add(k, `"${w}"`)
   }
+  // 'meadow' needs that word in quotes; '.level+crypt' needs a call of level() as well.
+  const said = new Set(list); for (const [key, keys] of Object.entries(needs.words)) if (key.split('+').every((w) => said.has(w))) for (const k of keys) add(k, `"${key}"`)
   for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }
   // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
   for (const m of [...chosen.values()]) if (m.rig && catalog.rigs[m.rig]) { const rig = catalog.rigs[m.rig]; for (const [move, clip] of Object.entries(rig.moves)) if (rig.base.includes(move) || words.has(move)) add(`clip:${m.rig}/${clip}`, move) ; for (const w of words) if (catalog.has('clip', `${m.rig}/${w}`)) add(`clip:${m.rig}/${w}`, w) }

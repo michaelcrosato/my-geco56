@@ -820,6 +820,21 @@
     }
    }
   },
+  "LevelOptions": {
+   "doc": "",
+   "props": {
+    "style": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "legend": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "LightOptions": {
    "doc": "",
    "props": {
@@ -1427,6 +1442,31 @@
      "type": "boolean",
      "optional": true,
      "doc": "Passes through characters."
+    }
+   }
+  },
+  "PutOptions": {
+   "doc": "",
+   "props": {
+    "room": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "top": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "tint": {
+     "type": "Color",
+     "optional": true,
+     "doc": ""
     }
    }
   },
