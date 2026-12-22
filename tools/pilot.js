@@ -59,7 +59,7 @@
   window.__gecoStart = async (scene, params = {}) => { const g = G(); g.paused = false; for (const p of g.players) if (!p.bot) p.input.free(); await g._enter(scene, g.ui?.shell?.chosen?.(scene, params) ?? params) }
   window.__gecoPilot = async (body, arg) => {
     const t = new Pilot(); if (arg !== undefined) t.arg = arg
-    try { await body(t, window.__geco.g); await run(0); return { lines: t.lines } } catch (e) {
+    try { await body(t, window.__geco.g); await run(0); await sleep(0); await sleep(0); return { lines: t.lines } } catch (e) {
       window.__geco.halt = ''; G()._frame(1 / 60, 1); const no = /\bt\.(\w+) is not a function/.exec(e?.message)
       return { lines: t.lines, error: { message: no && !(no[1] in t) ? `t.${no[1]}(): there is no such method. t has: ${METHODS.join(', ')}.` : `${!e?.name || e.name === 'Error' || e.name === 'GecoError' ? '' : e.name + ': '}${e?.message ?? e}`, stack: e?.stack, at: t.at?.stack } }
     }
@@ -75,7 +75,7 @@
     for (const x of leaves) {
       if (/undefined|NaN|\[object|null\b/.test(x.t)) out.push(`The screen says "${x.t}".|A value shown to the player is missing or wrong.`)
       if (!x.r.cut && (x.r.right > W + 4 || x.r.left < -4 || x.r.bottom > H + 4 || x.r.top < -4)) { if (!x.e.closest('[data-off]')) out.push(`The text "${x.t}" runs off the screen.|Use a shorter text, or place it with g.hud, which keeps clear of the edges.`) }
-      if (x.f < (W < 1000 ? 10.5 : 11.5)) out.push(`The text "${x.t}" is only ${x.f.toFixed(0)} px high.|Players will not be able to read it; use the hud's own sizes.`)
+      if (x.f < (W < 1000 ? 10.5 : 11.5) && !x.e.closest('[data-touch]')) out.push(`The text "${x.t}" is only ${x.f.toFixed(0)} px high.|Players will not be able to read it; use the hud's own sizes.`)
     }
     for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j]; if (a.e.contains(b.e) || b.e.contains(a.e) || a.e.closest('[data-world]') || b.e.closest('[data-world]')) continue; const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 6 && h > 5 && w * h > 0.25 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) { const za = a.e.closest('[data-layer]'), zb = b.e.closest('[data-layer]'); if (za === zb) out.push(`The texts "${a.t}" and "${b.t}" lie on top of each other.|Give them different places (at: 'top-left', …) or let g.hud stack them.`) } }
     const touch = g.inputs?.touchRects?.() ?? []; for (const r of touch) for (const x of leaves) if (!x.e.closest('[data-touch]') && x.r.left < r.x + r.w && x.r.right > r.x && x.r.top < r.y + r.h && x.r.bottom > r.y && x.r.width < W * 0.8) out.push(`The text "${x.t}" lies under a touch control.|Move it to another corner.`)

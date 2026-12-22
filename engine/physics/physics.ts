@@ -45,13 +45,13 @@ export interface RayOptions {
 }
 
 // membership << 16 | filter
-const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16 }
+const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32 }
 const groups = (m: number, f: number) => ((m << 16) | f) >>> 0
 export const GROUPS = {
   world: groups(L.world, 0xffff), body: groups(L.body, 0xffff), character: groups(L.character, 0xffff & ~L.ghost),
   sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor),
   /** For queries: everything solid that holds a character up. */
-  solidQuery: groups(0xffff, L.world | L.body), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost),
+  solidQuery: groups(0xffff, L.world | L.body), /** What a walker cannot pass: also the unseen walls around a landscape. */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost),
 }
 
 const _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()

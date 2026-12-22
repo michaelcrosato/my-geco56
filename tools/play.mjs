@@ -59,7 +59,7 @@ async function auto(b, ways, script, flags, file) {
   if (printProblems(done.flatMap((d, i) => d.problems.map((p) => ({ ...p, run: ways[i].name }))), 8, ways.length) || done.some((d) => d.r.error)) process.exitCode = 1
   const shots = done.flatMap((d, i) => d.shots.map((s) => ({ ...s, label: [ways[i].name, s.label].filter(Boolean).join(': ') }))); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f))
 }
-const result = ({ r, found: f, out }, name) => [`${(r.error ? 'STOP' : f?.end ?? 'nothing').padEnd(5)} ${name ? name + '  ' : ''}${f ? `${Math.round(f.seconds)} s${f.killedBy ? `, killed by ${f.killedBy}` : ''}${f.stuckAt ? `, stuck at ${f.stuckAt}` : ''}` : ''}`, ...(r.error ? stopped(r.error) : []).map((l) => '      ' + l), ...out.map((l) => '      ' + l)]
+const result = ({ r, found: f, out }, name) => [`${(r.error ? 'STOP' : f?.end ?? 'nothing').padEnd(5)} ${name ? name + '  ' : ''}${f ? `${Math.round(f.seconds)} s${f.killedBy ? `, killed by ${f.killedBy}` : ''}${f.stuckAt ? `${f.end === 'time' ? ', on the way to ' : ': '}${f.stuckAt}` : ''}` : ''}`, ...(r.error ? stopped(r.error) : []).map((l) => '      ' + l), ...out.map((l) => '      ' + l)]
 /** Adds up what t.explore found in several runs. */
 export function balance(found) {
   if (!found.length) return []
