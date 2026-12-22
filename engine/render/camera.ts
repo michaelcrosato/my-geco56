@@ -113,6 +113,12 @@ export class CameraRig {
       this.pitch = clamp(this.pitch + dy, lim[0], lim[1]); if (dx || dy) this.idle = 0
     }
   }
+  /** Slides a view that looks at a place (not at an entity) across the ground, in metres. The input system does this when pan is on. */
+  pan(dx: number, dz: number) {
+    const t = this.target, b = this.o.bounds; if (!(t instanceof Vector3)) return
+    const x = b ? clamp(t.x + dx, b[0], b[2]) : t.x + dx, z = b ? clamp(t.z + dz, b[1], b[3]) : t.z + dz
+    this.aim.x += x - t.x; this.aim.z += z - t.z; t.x = x; t.z = z
+  }
   /** Zooms by a factor, within the zoom limits. */
   zoom(by: number) { const z = this.o.zoom; if (z) this.distance = clamp(this.distance * by, z[0], z[1]) }
   /** Flat direction the camera looks along. */
@@ -152,9 +158,9 @@ export class CameraRig {
     if (this.mode === 'first') {
       const e = T as Entity; cam.position.copy(this.aim); this.focus = 12
       if (e instanceof Entity) { const ground = (e as any).grounded ? 1 : 0; this.bob += dt * (4 + speed * 1.55) * ground; const a = Math.min(1, speed / 5) * ground; cam.position.y += Math.sin(this.bob * 2) * 0.028 * a; cam.position.x += Math.cos(this.bob) * 0.02 * a * Math.cos(this.yaw); cam.position.z -= Math.cos(this.bob) * 0.02 * a * Math.sin(this.yaw) }
-      cam.quaternion.setFromEuler(_e.set(-(this.pitch - this.kickP), this.yaw + Math.PI, 0, 'YXZ')); this.fresh = false; this.finish(dt, fov); return
+      cam.quaternion.setFromEuler(_e.set(-(this.pitch - this.kickP), this.yaw + Math.PI, 0, 'YXZ')); this.finish(dt, fov); this.fresh = false; return
     }
-    if (this.mode === 'fixed') { cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.fresh = false; this.finish(dt, fov); return }
+    if (this.mode === 'fixed') { cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.finish(dt, fov); this.fresh = false; return }
     if (this.mode === 'orbit') this.yaw += (o.spin ?? 0.12) * dt
     if (this.mode === 'chase' && T instanceof Entity) {
       const back = (T as any).lookBack ? Math.PI : 0, v = _b.copy(T.vel).setY(0), along = v.length() > 3 ? Math.atan2(v.x, v.z) : T.yaw, want = T.yaw + angleTo(T.yaw, along) * 0.35 + back
@@ -175,7 +181,7 @@ export class CameraRig {
     cam.position.copy(this.seat).addScaledVector(dir, dist)
     const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
     cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
-    this.focus = dist; this.fresh = false; this.finish(dt, fov)
+    this.focus = dist; this.finish(dt, fov); this.fresh = false
   }
   /** Shake, lean and field of view, shared by every mode. */
   private finish(dt: number, fov: number) {

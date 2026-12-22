@@ -1,0 +1,321 @@
+// Plays small games with real key, mouse and touch events and with pretend controllers and remotes.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+import { play } from './harness.mjs'
+import { ROOT } from '../tools/build.mjs'
+
+/** Loads an engine file into node, for parts that need no page. */
+const load = async (file) => {
+  const out = path.join(ROOT, '.cache', 'tests', `${process.pid}-${path.basename(file, '.ts')}.mjs`); fs.mkdirSync(path.dirname(out), { recursive: true })
+  await build({ entryPoints: [path.join(ROOT, 'engine', file)], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' }); const m = await import(pathToFileURL(out).href); fs.rmSync(out); return m
+}
+
+const near = (a, b, by = 0.02, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not ${b}`)
+/** A place to walk about in, with a hero the camera follows and a log of what was pressed. */
+const HERO = (camera = `'third'`) => `
+  g.plane({ size: [200, 0, 200], mat: 'olive', tag: 'ground' })
+  const hero: any = g.add(new THREE.Object3D(), { pos: [0, 0, 0], tag: 'hero' }); g.player.entity = hero
+  g.camera.follow(hero, ${camera}); const log: string[] = (g.state.log = [])
+  g.update((dt: number) => { hero.pos.addScaledVector(g.input.dir, 6 * dt); for (const a of g.inputs.actions) { if (g.input.pressed(a.name)) log.push('+' + a.name); if (g.input.released(a.name)) log.push('-' + a.name) } })`
+const start = async (controls, o = {}) => { const s = await play(o.code ?? HERO(o.camera), { ...o, config: `controls: ${controls}${o.config ? ', ' + o.config : ''}` }); assert.equal(s.state, 'ready', s.state); return s }
+const steps = (s, n) => s.page.evaluate((k) => window.__geco.tick(k).then(() => window.__geco.draw()), n)
+const log = (s) => s.eval((g) => g.state.log.splice(0))
+const fine = async (s) => { assert.deepEqual(await s.errors(), []); await s.close() }
+/** Pretend controllers: pad(i, { buttons: { 0: 1 }, axes: [x, y, x, y] }) */
+const pads = async (s) => {
+  await s.page.evaluate(() => {
+    window.pads = [null, null, null, null]; window.shakes = []; navigator.getGamepads = () => window.pads
+    window.pad = (i, o) => {
+      const was = window.pads[i]; if (o === null) { window.pads[i] = null; dispatchEvent(new Event('gamepaddisconnected')); return }
+      const n = o.count ?? was?.buttons.length ?? 17, b = Array.from({ length: n }, (_, k) => { const v = o.buttons?.[k] ?? 0; return { value: v, pressed: v > 0.1, touched: v > 0 } })
+      window.pads[i] = { index: i, connected: true, id: o.id ?? was?.id ?? 'Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)', mapping: o.mapping ?? was?.mapping ?? 'standard', axes: o.axes ?? [0, 0, 0, 0], buttons: b, vibrationActuator: { playEffect: (t, e) => { window.shakes.push([i, t, e.strongMagnitude, e.duration]); return Promise.resolve('complete') } } }
+      if (!was) dispatchEvent(new Event('gamepadconnected'))
+    }
+  })
+  return (i, o) => s.page.evaluate(([a, b]) => window.pad(a, b), [i, o])
+}
+/** Fingers: await t.down(1, x, y), t.move(1, x, y), t.up(1) */
+const fingers = async (s) => {
+  const cdp = await s.ctx.newCDPSession(s.page), on = new Map(), send = (type, list = on) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...list].map(([id, [x, y]]) => ({ id, x, y })) })
+  return { down: (id, x, y) => { on.set(id, [x, y]); return send('touchStart') }, move: (id, x, y) => { on.set(id, [x, y]); return send('touchMove') }, moves: (list) => { for (const [id, x, y] of list) on.set(id, [x, y]); return send('touchMove') }, up: (id) => { const at = [[id, on.get(id)]]; on.delete(id); return send('touchEnd', at) } }
+}
+const spot = (s, name) => s.eval((g, n) => { const r = g.inputs.touchRects(), i = g.inputs.devices.order.filter((a) => a.touch && !(a.touch === 'stick' && g.inputs.usesMove)).findIndex((a) => a.name === n), b = r[i + (g.inputs.usesMove ? 1 : 0)]; return [b.x + b.w / 2, b.y + b.h / 2] }, name)
+
+test('keyboard: walking, quick taps, holding, two keys at once, letting go when the window loses focus', async () => {
+  const s = await start(`{ jump: true, attack: true, sprint: true }`), k = s.page.keyboard
+  await k.down('KeyW'); await steps(s, 60); await k.up('KeyW')
+  near(await s.eval((g) => g.player.entity.pos.z), 6, 0.2); await k.down('ArrowRight'); await steps(s, 60); await k.up('ArrowRight'); near(await s.eval((g) => g.player.entity.pos.x), -6, 0.2, 'right is -X when looking along +Z')
+  await steps(s, 2); await log(s)
+  // A tap that starts and ends between two steps still counts, once, and so do two of them.
+  await k.press('Space'); await steps(s, 4); assert.deepEqual(await log(s), ['+jump', '-jump'])
+  await k.press('Space'); await k.press('Space'); await steps(s, 6); assert.deepEqual(await log(s), ['+jump', '-jump', '+jump', '-jump'])
+  await k.down('KeyA'); await k.down('KeyD'); await steps(s, 1); assert.equal(await s.eval((g) => g.input.move.x), 1, 'the last of two opposite keys wins'); await k.up('KeyD'); await steps(s, 1); assert.equal(await s.eval((g) => g.input.move.x), -1)
+  await k.down('ShiftLeft'); await steps(s, 30); near(await s.eval((g) => g.input.held('sprint')), 0.483, 0.03)
+  await s.page.evaluate(() => dispatchEvent(new Event('blur'))); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.move.x, g.input.down('sprint')]), [0, false])
+  await k.up('KeyA'); await k.up('ShiftLeft')
+  // Typing in a field is not playing.
+  await log(s); await s.page.evaluate(() => { const i = document.createElement('input'); i.id = 'field'; document.getElementById('geco').append(i); i.focus() }); await k.type('jump over'); await steps(s, 3)
+  assert.deepEqual(await log(s), []); assert.equal(await s.page.evaluate(() => document.getElementById('field').value), 'jump over'); await fine(s)
+})
+
+test('mouse: raw look, sensitivity and invert, buttons, wheel for next and previous', async () => {
+  const s = await start(`{ attack: true, heavy: true, next: true, prev: true }`), m = s.page.mouse, look = () => s.eval((g) => [g.camera.yaw, g.camera.pitch])
+  await m.move(400, 300); await steps(s, 1); const a = await look(); await m.move(500, 300); await steps(s, 1); const b = await look(); near(b[0], a[0] - 0.24 * 0.924, 0.01, 'right turns right'); near(b[1], a[1], 1e-6)
+  await m.move(500, 340); await steps(s, 1); const c = await look(); assert.ok(c[1] > b[1] + 0.05, 'down looks down')
+  await s.eval((g) => { g.inputs.settings.sensitivity = 2; g.inputs.settings.invert = true }); await m.move(550, 380); await steps(s, 1); const d = await look(); near(c[0] - d[0], (b[0] - a[0]) * -1, 0.01, 'twice as fast'); assert.ok(d[1] < c[1], 'inverted')
+  assert.deepEqual(await s.eval((g) => [g.save.$controls.sensitivity, g.save.$controls.invert]), [2, true])
+  const turned = await s.eval((g) => g.input.look.x); near(turned, 0, 0.3)
+  await m.down(); await steps(s, 1); await m.up(); await m.click(550, 380, { button: 'right' }); await steps(s, 4); assert.deepEqual(await log(s), ['+attack', '-attack', '+heavy', '-heavy'])
+  await m.wheel(0, 100); await steps(s, 3); await s.page.waitForTimeout(80); await m.wheel(0, -100); await steps(s, 3); assert.deepEqual(await log(s), ['+next', '-next', '+prev', '-prev']); await fine(s)
+})
+
+test('the mouse is held on a click, let go by Escape with the pause menu, and held again after it', async () => {
+  const s = await start(`{ attack: true }`, { tool: { look: 'lock' }, live: true, code: `${HERO()}\n;(g as any).pause = () => { g.paused = true; g.state.pauses = (g.state.pauses ?? 0) + 1 }` }), held = () => s.page.evaluate(() => !!document.pointerLockElement)
+  // The test tool counts as a click, so the game may have taken the mouse already.
+  await s.page.waitForTimeout(500); await s.eval((g) => g.inputs.devices.keys.unlock()); await s.page.waitForFunction(() => !document.pointerLockElement); await log(s)
+  await s.page.mouse.move(300, 300); await s.page.mouse.click(300, 300); await s.page.waitForFunction(() => __geco.g.inputs.devices.keys.locked, null, { timeout: 6000 })
+  assert.deepEqual(await log(s), [], 'the click that takes the mouse is not an attack')
+  await s.page.mouse.down(); await s.page.mouse.up(); await s.page.waitForFunction(() => __geco.g.state.log.length > 1, null, { timeout: 5000 }); assert.deepEqual(await log(s), ['+attack', '-attack'])
+  await s.page.keyboard.press('Escape'); await s.page.waitForFunction(() => !document.pointerLockElement && __geco.g.paused, null, { timeout: 5000 }); assert.equal(await held(), false); assert.deepEqual(await s.eval((g) => [g.paused, g.state.pauses]), [true, 1])
+  await s.page.evaluate(() => { const b = document.createElement('button'); b.id = 'go'; b.style.cssText = 'position:absolute;left:9px;top:9px;width:90px;height:40px;z-index:50'; b.onclick = () => { __geco.g.paused = false }; document.getElementById('geco').append(b) })
+  await s.page.click('#go'); await s.page.waitForFunction(() => document.pointerLockElement, null, { timeout: 6000 }); await fine(s)
+})
+
+test('the mouse is never held in pointer games or where the camera does not turn', async () => {
+  for (const [controls, camera] of [[`{ pointer: true }`, `'third'`], [`['jump']`, `'side'`]]) {
+    const s = await start(controls, { tool: { look: 'lock' }, live: true, camera }); await s.page.mouse.click(300, 300); await s.page.waitForTimeout(200); assert.equal(await s.page.evaluate(() => !!document.pointerLockElement), false); await fine(s)
+  }
+})
+
+test('controllers: plugged in any time, dead zone, triggers, direction pad, sprint, shaking', async () => {
+  const s = await start(`{ jump: true, gas: true, brake: true, sprint: true }`), pad = await pads(s)
+  await steps(s, 2); assert.equal(await s.eval((g) => g.player.device), 'keyboard')
+  await pad(0, { axes: [0.1, -0.1, 0, 0] }); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.move.x, g.input.move.y, g.player.device]), [0, 0, 'keyboard'], 'a worn stick does nothing')
+  await pad(0, { axes: [0, -1, 0, 0] }); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.move.y, g.player.device]), [1, 'gamepad'])
+  await pad(0, { axes: [0.4, 0, 0, 0] }); await steps(s, 2); const half = await s.eval((g) => g.input.move.x); assert.ok(half > 0.15 && half < 0.4, `${half}`)
+  await pad(0, { buttons: { 7: 0.5 } }); await steps(s, 2); const gas = await s.eval((g) => g.input.value('gas')); near(gas, 0.48, 0.03); assert.equal(await s.eval((g) => g.input.down('gas')), true)
+  await pad(0, { buttons: { 15: 1, 12: 1 } }); await steps(s, 2); near(await s.eval((g) => g.input.move.x), 0.707, 0.02, 'direction pad walks')
+  await log(s); await pad(0, { buttons: { 10: 1 }, axes: [0, -1, 0, 0] }); await steps(s, 2); await pad(0, { axes: [0, -1, 0, 0] }); await steps(s, 20); assert.equal(await s.eval((g) => g.input.down('sprint')), true, 'one click sprints on'); await pad(0, {}); await steps(s, 2); assert.equal(await s.eval((g) => g.input.down('sprint')), false)
+  const yaw = await s.eval((g) => g.camera.yaw); await pad(0, { axes: [0, 0, 1, 0] }); await s.run(0.5); const turned = yaw - await s.eval((g) => g.camera.yaw); assert.ok(turned > 1 && turned < 2.6, `turned ${turned}`)
+  await s.eval((g) => { g.input.rumble(0.8, 0.2); g.input.rumble(0.1, 0.5) }); assert.deepEqual(await s.page.evaluate(() => window.shakes), [[0, 'dual-rumble', 0.8, 200]])
+  await pad(0, null); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.move.x, g.input.down('gas')]), [0, false]); await fine(s)
+})
+
+test('controllers no browser knows are put in order, and look like themselves', async () => {
+  const s = await start(`{ jump: true, attack: true, roll: true }`), pad = await pads(s)
+  const family = () => s.eval((g) => g.inputs.devices.pads.connected[0].family), glyph = (a) => s.eval((g, x) => g.glyph(x), a)
+  await pad(0, { id: '045e-028e-Microsoft X-Box 360 pad', mapping: '', count: 11, axes: [0, -1, -1, 0, 0, -1, 0, 0] }); await steps(s, 2); assert.equal(await s.eval((g) => g.input.move.y), 1); assert.deepEqual(await s.eval((g) => { const v = g.inputs.devices.pads.connected[0].v; return [v[6], v[7]] }), [0, 0], 'triggers rest at -1')
+  await pad(0, { count: 11, axes: [0, 0, -1, 0, 0, 1, 1, 0], buttons: { 0: 1 } }); await steps(s, 2); assert.deepEqual(await s.eval((g) => { const v = g.inputs.devices.pads.connected[0].v; return [v[0], v[7], v[15]] }), [1, 1, 1])
+  await pad(0, null); await pad(0, { id: '054c-0ce6-DualSense Wireless Controller', mapping: '', count: 13, axes: [0, 0, 0, 0, 0, 0, 0, 0], buttons: { 3: 1 } }); await steps(s, 2); assert.equal(await family(), 'playstation'); assert.equal(await s.eval((g) => g.input.down('attack')), true, 'the square button is 3 on Linux'); assert.match(await glyph('jump'), /stroke="#8ab4ff"/)
+  await pad(0, null); await pad(0, { id: 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', mapping: 'standard', count: 17, buttons: { 0: 1 } }); await steps(s, 2); assert.equal(await family(), 'nintendo'); assert.match(await glyph('jump'), />B</, 'the bottom button says B'); assert.match(await glyph('ok'), />A</)
+  await pad(0, null); await pad(0, { id: 'USB Gamepad (Vendor: 1234 Product: abcd)', mapping: '', count: 12, axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, -1], buttons: { 1: 1 } }); await steps(s, 2); assert.deepEqual(await s.eval((g) => { const v = g.inputs.devices.pads.connected[0].v; return [v[0], v[12], v[13]] }), [1, 1, 0], 'direction pad on one axis'); await fine(s)
+})
+
+test('touch: stick where the thumb lands, looking on the right, buttons at the same time, taps on panels left alone', async () => {
+  const s = await start(`{ attack: true, jump: true, sprint: true }`, { device: 'phone' }), t = await fingers(s), look = () => s.eval((g) => [g.camera.yaw, g.camera.pitch])
+  await steps(s, 2); assert.equal(await s.eval((g) => g.player.device), 'touch'); assert.equal(await s.page.evaluate(() => getComputedStyle(document.querySelector('.g-touch')).visibility), 'visible')
+  await t.down(1, 210, 250); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.move.x, g.input.move.y]), [0, 0], 'landing does not walk')
+  await t.move(1, 210, 198); await steps(s, 2); near(await s.eval((g) => g.input.move.y), 1, 0.12); assert.equal(await s.eval((g) => g.input.down('sprint')), false)
+  await t.move(1, 210, 160); await steps(s, 2); assert.equal(await s.eval((g) => g.input.down('sprint')), true, 'pushing past the rim runs')
+  const a = await look(); await t.down(2, 560, 150); await t.move(2, 520, 150); await t.move(2, 480, 170); await steps(s, 2); const b = await look(); assert.ok(b[0] > a[0] + 0.3, 'dragging left looks left'); assert.ok(b[1] > a[1] + 0.05); near(await s.eval((g) => g.input.move.y), 1, 0.05, 'still walking')
+  const [x, y] = await spot(s, 'jump'); await t.down(3, x + 10, y - 8); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.down('jump'), g.input.down('attack'), g.input.down('sprint')]), [true, false, true]); await t.up(3); await steps(s, 2)
+  // Rolling the thumb off a button turns the view instead of pressing the next one.
+  const [ax, ay] = await spot(s, 'attack'); await t.up(2); await log(s); await t.down(4, ax, ay); await t.move(4, ax - 60, ay - 40); await steps(s, 2); await t.up(4); await t.up(1); await steps(s, 3); assert.deepEqual(await log(s), ['+attack', '-attack', '-sprint']); assert.deepEqual(await s.eval((g) => [g.input.move.x, g.input.move.y]), [0, 0])
+  // A button of the interface on top of the stick side gets its own taps.
+  await s.page.evaluate(() => { const e = document.createElement('button'); e.id = 'hud'; e.style.cssText = 'position:absolute;left:180px;top:220px;width:60px;height:60px;z-index:20'; e.onclick = () => { window.taps = (window.taps ?? 0) + 1 }; document.getElementById('geco').append(e) })
+  await s.page.touchscreen.tap(210, 250); await steps(s, 2); assert.equal(await s.page.evaluate(() => window.taps), 1); assert.equal(await s.eval((g) => g.inputs.devices.touch.fingers.size), 0)
+  // Keys hide the touch controls, a touch brings them back.
+  await s.page.keyboard.press('KeyW'); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.player.device, g.inputs.touchRects().length]), ['keyboard', 0]); await s.page.touchscreen.tap(600, 60); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.player.device, g.inputs.touchRects().length]), ['touch', 3]); await fine(s)
+})
+
+test('touch buttons never overlap, stay inside the safe area and off the stick, on every screen', async () => {
+  const { placeButtons } = await load('input/touch.ts'), bad = []; let n = 0
+  for (const [w, h] of [[667, 375], [844, 390], [932, 430], [568, 320], [320, 568], [375, 667], [390, 844], [430, 932], [768, 1024], [1024, 768], [1366, 1024]]) for (let count = 1; count <= 12; count++) for (const quiet of [0, 1, 2, 3]) for (const bigs of [1, 2, 3]) for (const size of [0.7, 1, 1.3]) for (const lefty of [false, true]) {
+    if (quiet >= count || (size > 1 && (count > 7 || Math.min(w, h) < 375)) || (Math.min(w, h) < 360 && count > 8)) continue
+    const side = w > h ? 44 : 0, list = Array.from({ length: count }, (_, i) => ({ big: i < bigs, quiet: i >= count - quiet })), { buttons, stick } = placeButtons(list, { w, h, top: 0, right: side, bottom: 21, left: side, size, stick: true, lefty }), tag = [w, h, count, quiet, bigs, size].join(); n++
+    buttons.forEach((b, i) => {
+      if (b.x - b.r < side - 1 || b.x + b.r > w - side + 1 || b.y - b.r < 0 || b.y + b.r > h - 20) bad.push(tag + ' outside ' + i)
+      if (Math.hypot(b.x - stick.x, b.y - stick.y) < b.r + stick.r) bad.push(tag + ' on the stick ' + i)
+      for (let k = 0; k < i; k++) if (Math.hypot(b.x - buttons[k].x, b.y - buttons[k].y) < b.r + buttons[k].r + 1.5) bad.push(tag + ' overlap ' + i + ' ' + k)
+    })
+  }
+  assert.ok(n > 1500, `${n}`); assert.deepEqual(bad.slice(0, 9), [], `${bad.length} of ${n}`)
+})
+
+/** A table seen from above with three towers, one of them only a picture without a body. */
+const TABLE = (camera = `{ mode: 'iso', distance: 34, pan: true, zoom: [10, 60], bounds: [-40, -40, 40, 40] }`) => `
+  g.plane({ size: [200, 0, 200], mat: 'olive', tag: 'ground' }); g.camera.follow([0, 0, 0], ${camera})
+  const clicks: string[] = (g.state.clicks = []), log: string[] = (g.state.log = [])
+  for (const [n, x, z] of [['a', 0, 0], ['b', 6, 0], ['c', 0, 6]] as const) g.box({ pos: [x, 0.75, z], size: 1.5, tag: ['tower', n], body: n === 'c' ? 'none' : 'static' }).on('click', (p: any) => clicks.push(n + ' ' + p.name))
+  g.update(() => { const p = g.input.pointer; if (p.tap) log.push('tap'); if (p.alt) log.push('alt'); if (p.pressed) log.push('down'); if (p.released) log.push('up'); if (g.state.take && p.pressed) p.taken = true; g.state.dragX = (g.state.dragX ?? 0) + p.dragX; g.state.zoom = (g.state.zoom ?? 0) + p.zoom; g.state.turn = (g.state.turn ?? 0) + p.turn })`
+const where = (s, at) => s.eval((g, p) => { const v = g.camera.three.position.clone().set(...p), r = g.render.toScreen(v); return [r.x, r.y] }, at)
+
+test('pointing with the mouse: what is under it, clicks, dragging the map, zooming to a point', async () => {
+  const s = await start(`{ pointer: true, build: true }`, { code: TABLE() }), m = s.page.mouse; await steps(s, 3)
+  const [x, y] = await where(s, [6, 0.75, 0]); await m.move(x, y); await steps(s, 2); assert.deepEqual(await s.eval((g) => { const p = g.input.pointer; return [p.over?.is('b'), p.active, p.down] }), [true, true, false]); near(await s.eval((g) => g.input.pointer.ground.x), 6, 1)
+  await m.click(x, y); await steps(s, 4); assert.deepEqual(await s.eval((g) => g.state.clicks), ['b Player 1']); assert.deepEqual(await log(s), ['down', 'tap', 'up'])
+  const [cx, cy] = await where(s, [0, 0.75, 6]); await m.click(cx + 2, cy); await steps(s, 4); assert.deepEqual(await s.eval((g) => g.state.clicks.splice(0)), ['b Player 1', 'c Player 1'], 'a thing without a body')
+  await log(s); await m.click(cx, cy, { button: 'right' }); await steps(s, 3); assert.deepEqual(await log(s), ['alt'])
+  // Dragging the ground keeps the same spot under the mouse.
+  const [gx, gy] = await where(s, [-3, 0, -3]); await m.move(gx, gy); await m.down(); await steps(s, 1); await m.move(gx + 60, gy + 30, { steps: 3 }); await steps(s, 1); await m.move(gx + 160, gy + 50, { steps: 5 }); await steps(s, 1); const [nx, ny] = await where(s, [-3, 0, -3]); near(nx, gx + 160, 9, 'dragged x'); near(ny, gy + 50, 9, 'dragged y'); await m.up(); await steps(s, 2); assert.deepEqual((await log(s)).filter((l) => l === 'tap'), [])
+  await s.run(1.5); const at = await s.eval((g) => ({ x: g.camera.target.x, z: g.camera.target.z })); await s.eval((g) => { g.state.take = true }); await m.move(400, 300); await m.down(); await steps(s, 1); await m.move(500, 330, { steps: 4 }); await steps(s, 2); await m.up(); await steps(s, 3); assert.deepEqual(await s.eval((g) => ({ x: g.camera.target.x, z: g.camera.target.z })), at, 'taken: the camera stays')
+  assert.ok(await s.eval((g) => g.state.dragX) > 0.05); const spotAt = [300, 420], ground = () => s.eval((g) => g.input.pointer.ground.toArray()); await m.move(...spotAt); await steps(s, 2); const a = await ground(), d0 = await s.eval((g) => g.camera.distance)
+  for (let i = 0; i < 4; i++) { await m.wheel(0, -100); await steps(s, 6) } await s.run(0.6); await m.move(spotAt[0] + 1, spotAt[1]); await steps(s, 2); const b = await ground(); assert.ok(await s.eval((g) => g.camera.distance) < d0 * 0.75); near(a[0], b[0], 0.6, 'zooms to the mouse'); near(a[2], b[2], 0.6); near(await s.eval((g) => g.state.zoom), 4, 0.05); await fine(s)
+})
+
+test('pointing with fingers: taps beside small things, long touch, pinch, two fingers turning', async () => {
+  const s = await start(`{ pointer: true, build: true }`, { code: TABLE(), device: 'phone' }), t = await fingers(s); await steps(s, 3)
+  const [x, y] = await where(s, [0, 0.75, 0]); await s.page.touchscreen.tap(x + 20, y - 12); await steps(s, 4); assert.deepEqual(await s.eval((g) => g.state.clicks.splice(0)), ['a Player 1'], 'a near miss of a thumb')
+  await log(s); await t.down(1, 400, 120); await steps(s, 1); await s.page.waitForTimeout(560); await steps(s, 1); await steps(s, 3); assert.deepEqual(await log(s), ['down', 'up', 'alt']); await t.up(1); await steps(s, 2); assert.deepEqual(await log(s), [], 'lifting after a long touch is not a tap')
+  const d0 = await s.eval((g) => g.camera.distance); await t.down(1, 380, 200); await steps(s, 1); await t.down(2, 460, 200); await steps(s, 1); for (let i = 1; i <= 6; i++) { await t.moves([[1, 380 - i * 8, 200], [2, 460 + i * 8, 200]]); await steps(s, 1) } await s.run(0.5); const d1 = await s.eval((g) => g.camera.distance); near(d1 / d0, 80 / 176, 0.06, 'spreading by 2.2 comes 2.2 times closer')
+  await s.eval((g) => { g.state.turn = 0 }); for (let i = 1; i <= 5; i++) { const a = i * 0.12; await t.moves([[1, 420 - Math.cos(a) * 88, 200 - Math.sin(a) * 88], [2, 420 + Math.cos(a) * 88, 200 + Math.sin(a) * 88]]); await steps(s, 1) } near(await s.eval((g) => g.state.turn), 0.6, 0.05); await t.up(1); await t.up(2); await steps(s, 3); assert.deepEqual((await log(s)).filter((l) => l === 'tap'), []); await fine(s)
+})
+
+test('dragging a scene that turns takes hold of it: it goes the way of the fingers', async () => {
+  const s = await start(`{ pointer: true }`, { code: TABLE(`{ mode: 'iso', distance: 34, turn: true, pitch: 1.1 }`), device: 'phone' }), t = await fingers(s), yaw = () => s.eval((g) => g.camera.yaw); await s.run(0.3)
+  const a = await yaw(); await t.down(1, 400, 200); await steps(s, 1); await t.move(1, 440, 200); await steps(s, 1); await t.move(1, 480, 200); await steps(s, 2); await t.up(1); const b = await yaw(); assert.ok(b > a + 0.2, `${a} ${b}`); await s.run(0.2)
+  // The spot of ground under one of two turning fingers stays under it.
+  const [cx, cy] = await where(s, [0, 0.5, 0]), R = 90, at = (g) => [cx + Math.cos(g) * R, cy + Math.sin(g) * R]
+  await t.down(1, ...at(0)); await steps(s, 1); const spot = await s.eval((g) => g.input.pointer.ground.toArray()); await t.down(2, ...at(Math.PI)); await steps(s, 1); for (let i = 1; i <= 6; i++) { await t.moves([[1, ...at(i * 0.1)], [2, ...at(Math.PI + i * 0.1)]]); await steps(s, 1) } await steps(s, 1)
+  const [x, y] = await where(s, spot), [wx, wy] = at(0.6); near(x, wx, 16, 'turned with the finger, x'); near(y, wy, 16, 'turned with the finger, y'); await t.up(1); await t.up(2); await steps(s, 2); await fine(s)
+})
+
+test('thumbs get help: the view slows over a target in sight, not behind a wall, and can be left alone', async () => {
+  const code = `${HERO(`{ mode: 'first' }`)}; const foe = g.box({ pos: [0, 1, 12], size: [1, 2, 1], tag: 'foe', hp: 5 }); g.state.wall = () => g.box({ pos: [0, 2, 6], size: [6, 4, 0.4], body: 'static' }); void foe`
+  const s = await start(`{ fire: true }`, { code }), pad = await pads(s); await pad(0, { buttons: { 3: 1 } }); await s.run(0.4); await pad(0, {}); const turn = async () => { await s.eval((g) => { g.camera.yaw = 0; g.camera.pitch = -0.02 }); await s.run(0.3); const a = await s.eval((g) => g.camera.yaw); await pad(0, { axes: [0, 0, 0.5, 0] }); await steps(s, 2); await pad(0, {}); return a - await s.eval((g) => g.camera.yaw) }
+  const slow = await turn(); await s.eval((g) => { g.inputs.settings.assist = false }); await s.run(0.3); const free = await turn(); await s.eval((g) => { g.inputs.settings.assist = true; g.state.wall() }); await s.run(0.3); const hidden = await turn(); assert.ok(slow < free * 0.7, `${slow} ${free}`); near(hidden, free, free * 0.05, 'a wall between'); await fine(s)
+})
+
+test('a controller and a TV remote point with a cursor, and press buttons of the page with it', async () => {
+  const s = await start(`{ pointer: true, build: true, speed: true }`, { code: TABLE() }), pad = await pads(s); await steps(s, 3)
+  await pad(0, { axes: [1, 0, 0, 0] }); await s.run(0.25); const x = await s.eval((g) => g.input.pointer.x); assert.ok(x > 0.58 && x < 0.8, `${x}`); await pad(0, {})
+  await s.eval((g) => { const v = g.camera.three.position.clone().set(6, 0.75, 0), r = g.render.toScreen(v), q = g.inputs.devices.seat(g.player).point; q.x = r.x / 1280; q.y = r.y / 720 }); await steps(s, 2); await pad(0, { buttons: { 0: 1 } }); await steps(s, 3); await pad(0, {}); await steps(s, 3); assert.deepEqual(await s.eval((g) => g.state.clicks.splice(0)), ['b Player 1'])
+  assert.equal(await s.page.evaluate(() => document.querySelector('.g-cursor.on') !== null), true); assert.equal(await s.eval((g) => g.inputs.actions.some((a) => a.pads.includes('a'))), false, 'the bottom button is for clicking')
+  await s.page.evaluate(() => { const b = document.createElement('button'); b.style.cssText = 'position:absolute;left:600px;top:320px;width:90px;height:80px;z-index:20'; b.onclick = () => { window.pressed = 1 }; document.getElementById('geco').append(b) }); await s.eval((g) => { const q = g.inputs.devices.seat(g.player).point; q.x = 0.5; q.y = 0.5; g.state.clicks.length = 0 })
+  await steps(s, 2); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); await pad(0, {}); await steps(s, 3); assert.equal(await s.page.evaluate(() => window.pressed), 1); assert.deepEqual(await s.eval((g) => g.state.clicks), [])
+  const t0 = await s.eval((g) => g.camera.target.toArray()); await pad(0, { axes: [0, 0, 0, -1] }); await s.run(0.4); const t1 = await s.eval((g) => g.camera.target.toArray()); assert.ok(Math.hypot(t1[0] - t0[0], t1[2] - t0[2]) > 1, 'the right stick moves the map'); await pad(0, {}); await fine(s)
+})
+
+test('code that steps through things with the stick gets the stick, not a cursor', async () => {
+  const code = `${TABLE()}; g.state.on = true; g.state.moves = []; g.update(() => { if (!g.state.on) return; const m = g.input.move; if (Math.hypot(m.x, m.y) > 0.5) g.state.moves.push([Math.round(m.x), Math.round(m.y)]); if (g.input.pressed('confirm')) log.push('confirm') })`
+  const s = await start(`{ pointer: true, confirm: true, cancel: true }`, { code }), pad = await pads(s), moves = () => s.eval((g) => g.state.moves.splice(0)[0]), cursor = () => s.page.evaluate(() => document.querySelector('.g-cursor.on') !== null)
+  await pad(0, {}); await steps(s, 2); await pad(0, { buttons: { 15: 1 } }); await steps(s, 2); assert.deepEqual(await moves(), [1, 0]); await pad(0, { axes: [0, -1, 0, 0] }); await steps(s, 2); assert.deepEqual(await moves(), [0, 1]); assert.equal(await cursor(), false)
+  await log(s); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); await pad(0, {}); await steps(s, 3); assert.deepEqual(await log(s), ['confirm']); assert.match(await s.eval((g) => g.glyph('confirm')), /xbox a/)
+  await s.page.keyboard.press('ArrowLeft'); await steps(s, 2); assert.deepEqual(await moves(), [-1, 0]); const at = await s.eval((g) => g.camera.target.toArray()); await s.page.keyboard.down('KeyW'); await s.run(0.3); await s.page.keyboard.up('KeyW'); assert.equal(await moves(), undefined); assert.notDeepEqual(await s.eval((g) => g.camera.target.toArray()), at, 'W A S D still move the map')
+  // When it stops, for aiming at the ground say, the cursor is back.
+  await s.eval((g) => { g.state.on = false }); await pad(0, { axes: [0.6, 0, 0, 0] }); await s.run(0.5); assert.equal(await cursor(), true); await pad(0, {}); await steps(s, 2); await log(s); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); await pad(0, {}); await steps(s, 2); assert.deepEqual(await log(s), ['down', 'tap', 'up']); await fine(s)
+  const t = await start(`{ pointer: true, confirm: true }`, { code, device: 'tv' }), key = remote(t); await steps(t, 2); await key('keydown', 39); await steps(t, 2); await key('keyup', 39); assert.deepEqual(await t.eval((g) => g.state.moves[0]), [1, 0]); await t.eval((g) => { g.state.log.length = 0 }); await key('keydown', 13); await steps(t, 2); await key('keyup', 13); await steps(t, 2); assert.deepEqual(await t.eval((g) => g.state.log), ['confirm']); await fine(t)
+})
+
+test('the touch button says what can be used, and steps aside in cutscenes', async () => {
+  const s = await start(`{ attack: true, interact: true }`, { device: 'phone' }), text = () => s.page.evaluate(() => document.querySelectorAll('.g-btn span')[1].textContent), shown = () => s.page.evaluate(() => document.querySelector('.g-touch').classList.contains('show')); await steps(s, 2); assert.equal(await text(), 'Use')
+  await s.eval((g) => g.emit('usable', g.player, { label: 'Open', action: 'interact' })); assert.equal(await text(), 'Open'); await s.eval((g) => g.emit('usable', g.player, null)); assert.equal(await text(), 'Use')
+  await s.eval((g) => { g.filming = true }); await steps(s, 1); assert.equal(await shown(), false); const t = await fingers(s), [x, y] = [700, 320]; await t.down(1, x, y); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.pointer.down, g.input._now]), [true, 0], 'holding a finger anywhere can skip'); await t.up(1); await steps(s, 2)
+  await s.eval((g) => { g.filming = false; g.inputs.button('interact', { show: false }) }); await steps(s, 1); assert.equal(await shown(), true); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 2); await s.eval((g) => g.restart(0)); await steps(s, 3); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 3, 'a new scene has all its buttons'); await fine(s)
+})
+
+test('seen from above, mouse, right stick and right thumb all aim around the hero', async () => {
+  const code = HERO(`'top'`), s = await start(`{ fire: true }`, { code }), pad = await pads(s); await s.run(0.5)
+  const ground = () => s.eval((g) => [g.input.pointer.active, ...g.input.pointer.ground.toArray().map((v) => Math.round(v * 10) / 10)])
+  const [x, y] = await where(s, [-4, 0, 3]); await s.page.mouse.move(x - 5, y); await s.page.mouse.move(x, y); await steps(s, 2); const m = await ground(); assert.equal(m[0], true); near(m[1], -4, 0.4); near(m[3], 3, 0.4)
+  await pad(0, { axes: [0, 0, 1, 0] }); await steps(s, 3); const p = await ground(); assert.equal(p[0], true); assert.ok(p[1] < -2 && Math.abs(p[3]) < 1.5, `right is -X: ${p}`); await pad(0, {}); await s.page.waitForTimeout(220); await steps(s, 2); assert.equal((await ground())[0], false); await fine(s)
+  const f = await start(`{ fire: true, throw: true }`, { code, device: 'phone' }), t = await fingers(f); await f.run(0.4); const [bx, by] = await spot(f, 'fire'); await t.down(1, bx, by); await t.move(1, bx - 20, by - 5); await t.move(1, bx, by - 60); await steps(f, 2)
+  const a = await f.eval((g) => [g.input.pointer.active, g.input.down('fire'), ...g.input.pointer.ground.toArray()]); assert.deepEqual(a.slice(0, 2), [true, true]); assert.ok(a[4] > 2 && Math.abs(a[2]) < 1.5, `up is +Z: ${a}`); await t.up(1); await steps(f, 2); assert.equal(await f.eval((g) => g.input.pointer.active), true, 'still aimed on the step it lets go'); await fine(f)
+})
+
+/** Buttons of a remote, by their number: 10009 is Back on Samsung TVs, 461 on LG. */
+const remote = (s) => async (type, keyCode, key = '') => s.page.evaluate(([t, c, k]) => { const e = new KeyboardEvent(t, { key: k, bubbles: true, cancelable: true }); Object.defineProperty(e, 'keyCode', { get: () => c }); dispatchEvent(e) }, [type, keyCode, key])
+
+test('a TV remote is enough to walk, turn, use the main action, drive and pause', async () => {
+  const pause = `;(g as any).pause = () => { g.paused = true; g.state.pauses = (g.state.pauses ?? 0) + 1 }`, s = await start(`{ attack: true, jump: true, dash: true }`, { device: 'tv', code: HERO() + pause }), key = remote(s)
+  await steps(s, 1); assert.equal(await s.eval((g) => g.player.device), 'remote')
+  await key('keydown', 38); await steps(s, 30); assert.ok(await s.eval((g) => g.player.entity.pos.z) > 2.5); await key('keyup', 38); const yaw = await s.eval((g) => g.camera.yaw); await key('keydown', 39); await s.run(0.5); await key('keyup', 39); assert.ok(await s.eval((g) => g.camera.yaw) < yaw - 0.4, 'walking sideways turns the view')
+  await steps(s, 2); await log(s); await key('keydown', 13); await steps(s, 2); await key('keyup', 13); await key('keydown', 10252); await steps(s, 2); await key('keyup', 10252); await key('keydown', 404); await steps(s, 2); await key('keyup', 404); await steps(s, 2); assert.deepEqual(await log(s), ['+attack', '-attack', '+jump', '-jump', '+dash', '-dash'])
+  assert.match(await s.eval((g) => g.glyph('attack')), />OK</); await key('keydown', 10009); assert.deepEqual(await s.eval((g) => [g.paused, g.state.pauses]), [true, 1]); await fine(s)
+  const c = await start(`{ gas: true, brake: true, drift: true }`, { device: 'tv' }), k = remote(c); await steps(c, 2); assert.equal(await c.eval((g) => g.input.down('gas')), true, 'one thumb steers, so the car drives by itself'); await k('keydown', 40); await steps(c, 2); assert.deepEqual(await c.eval((g) => [g.input.down('gas'), g.input.down('brake')]), [false, true]); await fine(c)
+})
+
+test('several players at one machine: controllers first, then halves of the keyboard; views are split', async () => {
+  const code = `g.plane({ size: 60, mat: 'olive' }); g.state.cams = g.players.map((p: any) => { const e = g.add(new THREE.Object3D(), { pos: [p.index * 4, 0, 0] }); p.entity = e; p.camera.follow(e, 'third'); return p.view })`
+  const s = await start(`['jump', 'attack']`, { code, config: `players: { min: 3, max: 3, split: true }` }), pad = await pads(s), k = s.page.keyboard; await steps(s, 2)
+  assert.deepEqual(await s.eval((g) => [g.state.cams, g.render.rigs.length]), [[0, 1, 2], 3]); const now = () => s.eval((g) => g.players.map((p) => [p.input.move.x, p.input.move.y, +p.input.down('jump'), +p.input.down('attack')]))
+  await k.down('KeyW'); await k.down('ArrowLeft'); await k.down('Space'); await steps(s, 2); assert.deepEqual(await now(), [[0, 1, 1, 0], [-1, 0, 0, 0], [0, 0, 0, 0]]); for (const c of ['KeyW', 'ArrowLeft', 'Space']) await k.up(c)
+  await k.down('Enter'); await k.down('ShiftRight'); await k.down('KeyF'); await steps(s, 2); assert.deepEqual((await now()).map((x) => x.slice(2)), [[0, 1], [1, 1], [0, 0]]); for (const c of ['Enter', 'ShiftRight', 'KeyF']) await k.up(c)
+  // Two controllers: the first person keeps the whole keyboard, the others get the controllers.
+  await pad(0, {}); await pad(1, { buttons: { 0: 1 }, axes: [0, -1, 0, 0] }); await steps(s, 2); await k.down('ArrowUp'); await steps(s, 2); assert.deepEqual(await now(), [[0, 1, 0, 0], [0, 0, 0, 0], [0, 1, 1, 0]]); await k.up('ArrowUp'); assert.deepEqual(await s.eval((g) => g.players.map((p) => p.device)), ['keyboard', 'gamepad', 'gamepad'])
+  assert.match(await s.eval((g) => g.glyph('jump', g.players[1])), /g-pad xbox a/); assert.match(await s.eval((g) => g.glyph('jump', g.players[0])), />Space</); await fine(s)
+})
+
+test('a lobby: press a button to join, with controllers and both halves of the keyboard', async () => {
+  const s = await start(`['jump']`, { code: `g.plane({ size: 60 }); g.state.seen = []; g.state.stop = g.inputs.joining((d: any) => { const p = g.inputs.join(d); g.state.seen.push([d.id, d.kind, d.name, p?.index]) }); g.inputs.menu((key: any, p: any, d: any) => g.state.seen.push([key, p?.index, d.id]))`, config: `players: { min: 1, max: 4, bots: true }` }), pad = await pads(s), k = s.page.keyboard, seen = () => s.eval((g) => g.state.seen.splice(0)); await steps(s, 1)
+  assert.deepEqual(await s.eval((g) => g.players.map((p) => p.bot)), [false, true, true, true])
+  await pad(2, {}); await steps(s, 1); await pad(2, { buttons: { 0: 1 } }); await steps(s, 1); await pad(2, {}); await steps(s, 1); assert.deepEqual(await seen(), [['pad:2', 'gamepad', 'Controller 3', 0]])
+  await k.press('Enter'); await k.press('Space'); await steps(s, 1); assert.deepEqual(await seen(), [['keys:right', 'keyboard', 'Keyboard, arrow keys', 1], ['keys:left', 'keyboard', 'Keyboard, W A S D', 2]])
+  assert.deepEqual(await s.eval((g) => g.players.map((p) => [p.bot, p.device])), [[false, 'gamepad'], [false, 'keyboard'], [false, 'keyboard'], [true, 'bot']]); await k.press('ArrowLeft'); await k.press('KeyD'); await pad(2, { buttons: { 13: 1 } }); await steps(s, 1); await pad(2, { buttons: { 1: 1 } }); await steps(s, 1); assert.deepEqual(await seen(), [['left', 1, 'keys:right'], ['right', 2, 'keys:left'], ['down', 0, 'pad:2'], ['back', 0, 'pad:2']])
+  await s.eval((g) => g.inputs.leave(g.players[1])); assert.deepEqual(await s.eval((g) => g.players.map((p) => p.bot)), [false, true, false, true]); await fine(s)
+})
+
+test('menus: every device moves through them, the game hears nothing, and a button that chose something waits', async () => {
+  const s = await start(`{ jump: true, attack: true }`), pad = await pads(s), k = s.page.keyboard; await steps(s, 1)
+  await s.eval((g) => { const d = document.createElement('div'); d.id = 'menu'; d.style.cssText = 'position:absolute;inset:100px;z-index:30;display:grid;grid-template-columns:100px 100px;gap:20px'; d.innerHTML = [1, 2, 3, 4].map((i) => `<button style="height:60px">${i}</button>`).join('') + '<input type="range" min="0" max="10" value="5">'; for (const b of d.querySelectorAll('button')) b.onclick = () => { window.chosen = b.textContent }; g.root.append(d); g.state.keys = []; g.state.close = g.inputs.menu((key) => g.state.keys.push(key), { inside: d }) })
+  const at = () => s.page.evaluate(() => document.activeElement.textContent || document.activeElement.value); assert.equal(await at(), '1'); await k.press('ArrowRight'); assert.equal(await at(), '2'); await k.press('KeyS'); assert.equal(await at(), '4'); await k.press('Enter'); assert.equal(await s.page.evaluate(() => window.chosen), '4')
+  await pad(0, {}); await steps(s, 1); await pad(0, { axes: [-1, 0, 0, 0] }); await steps(s, 1); assert.equal(await at(), '3'); await steps(s, 1); assert.equal(await at(), '3', 'one push is one move'); await pad(0, {}); await steps(s, 1); await pad(0, { buttons: { 13: 1 } }); await steps(s, 1); assert.equal(await at(), '5'); await pad(0, { buttons: { 15: 1 } }); await steps(s, 1); assert.equal(await at(), '6', 'a slider moves'); await pad(0, { buttons: { 1: 1 } }); await steps(s, 1)
+  assert.deepEqual(await s.eval((g) => g.state.keys), ['back']); await k.down('KeyW'); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.move.y, g.state.log.length]), [0, 0], 'the game hears nothing'); await k.up('KeyW')
+  // The button that closes the menu does not jump; pressed again it does.
+  await pad(0, {}); await steps(s, 1); await pad(0, { buttons: { 0: 1 } }); await steps(s, 1); await s.eval((g) => { g.state.close(); document.getElementById('menu').remove() }); await steps(s, 5); assert.deepEqual(await log(s), []); await pad(0, {}); await steps(s, 2); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); assert.deepEqual(await log(s), ['+jump'])
+  // Only one of two players is in a menu; and a menu ends with its scene.
+  await s.eval((g) => { g.inputs.menu(() => {}); g.restart(0) }); await steps(s, 3); await k.down('KeyW'); await steps(s, 2); assert.equal(await s.eval((g) => g.input.move.y), 1); await fine(s)
+})
+
+test('without a menu of ours, controllers work the buttons of any page', async () => {
+  const s = await start(`{ jump: true }`), pad = await pads(s); await steps(s, 1); await s.eval((g) => { g.paused = true; const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:100px;z-index:30'; d.innerHTML = '<button>Resume</button><br><br><button>Quit</button>'; for (const b of d.querySelectorAll('button')) b.onclick = () => { window.chosen = b.textContent }; g.root.append(d); addEventListener('keydown', (e) => { (window.heard ??= []).push(e.key) }) })
+  const draw = () => s.page.evaluate(() => window.__geco.draw()); await pad(0, {}); await draw(); for (const b of [13, 13, 0]) { await pad(0, { buttons: { [b]: 1 } }); await draw(); await pad(0, {}); await draw() }
+  assert.equal(await s.page.evaluate(() => window.chosen), 'Quit'); assert.deepEqual(await s.page.evaluate(() => window.heard), ['ArrowDown', 'ArrowDown', 'Enter']); await fine(s)
+})
+
+test('changing keys: the next press is taken, a clash is swapped, it is kept, and it can be undone', async () => {
+  const s = await start(`{ jump: true, attack: true, interact: true }`), k = s.page.keyboard, bind = async (action, slot, press) => { await s.eval((g, a) => { g.state.done = undefined; g.inputs.rebind(a[0], a[1]).then((r) => { g.state.done = r }) }, [action, slot]); await press(); await s.page.waitForFunction(() => __geco.g.state.done !== undefined); return s.eval((g) => g.state.done) }
+  assert.equal(await bind('jump', 'key', () => k.press('KeyE')), true); await steps(s, 2); await k.press('KeyE'); await steps(s, 3); assert.deepEqual(await log(s), ['+jump', '-jump']); await k.press('Space'); await steps(s, 3); assert.deepEqual(await log(s), ['+interact', '-interact'], 'they swapped')
+  assert.equal(await bind('attack', 'key', () => k.press('Escape')), false); const pad = await pads(s); await pad(0, {}); await steps(s, 1); assert.equal(await bind('attack', 'pad', async () => { await pad(0, { buttons: { 5: 1 } }); await steps(s, 1); await pad(0, {}); await steps(s, 1) }), true); assert.match((await s.eval((g) => g.inputs.bindings())).find((b) => b.action === 'attack').pad, />RB</)
+  assert.match((await s.eval((g) => g.inputs.bindings()))[0].key, />E</); await s.page.waitForTimeout(300); assert.deepEqual(await s.page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => x.startsWith('geco:')))).$controls), { keys: { interact: ['Space'], jump: ['KeyE'] }, pads: { attack: ['rb'] } })
+  await s.eval((g) => g.inputs.resetBindings()); await k.press('Space'); await steps(s, 3); assert.deepEqual(await log(s), ['+jump', '-jump']); await fine(s)
+})
+
+test('prompts and help show the device in use, with the letters of the layout', async () => {
+  const s = await start(`{ jump: true, attack: true, sprint: true }`), pad = await pads(s); await steps(s, 1); await s.eval((g) => { const d = document.createElement('p'); d.id = 'prompt'; d.innerHTML = g.glyph('jump') + g.glyph('move'); g.root.append(d) })
+  const html = () => s.page.evaluate(() => document.getElementById('prompt').innerHTML); assert.match(await html(), />Space</); await pad(0, { buttons: { 3: 1 } }); await steps(s, 1); assert.match(await html(), /g-pad xbox a/, 'the prompt already on the page changes'); await pad(0, null)
+  await s.page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'z' }))); await s.page.evaluate(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'z' }))); assert.match(await html(), />Z</, 'a French keyboard')
+  assert.deepEqual((await s.eval((g) => g.inputs.help())).map((r) => [r.action, r.label]), [['move', 'Move'], ['look', 'Look'], ['jump', 'Jump'], ['attack', 'Attack'], ['sprint', 'Sprint'], ['pause', 'Pause']]); assert.deepEqual((await s.eval((g) => g.inputs.options())).map((o) => o.id), ['sensitivity', 'invert']); await fine(s)
+})
+
+test('steps are bytes: the same bytes play the same for someone else, and code can point and tap', async () => {
+  const s = await start(`{ pointer: true, gas: true }`, { code: TABLE() }); await steps(s, 2)
+  await s.eval((g) => { const b = g.find('b'); g.input.set({ point: b, tap: true, hold: ['gas'], move: [0.5, -0.25], yaw: 1, pitch: 0.2 }) }); await steps(s, 1); assert.deepEqual(await s.eval((g) => { const p = g.input.pointer; return [p.pressed, p.down, p.tap, p.over.is('b'), +p.ground.x.toFixed(2)] }), [true, true, false, true, 6])
+  await steps(s, 1); assert.deepEqual(await s.eval((g) => [g.input.pointer.tap, g.input.pointer.released, g.state.clicks]), [true, true, ['b Player 1']]); const [a, b] = await s.eval((g) => { const f = g.inputs.sample(g.player).slice(); g.inputs.setPlayers(2); const q = g.players[1]; q.local = false; g.inputs.apply(q, f); g.inputs.apply(g.player, f); return [g.player, q].map((p) => [p.input.move.x, p.input.move.y, p.input.yaw, p.input.pitch, p.input.down('gas'), p.input.pointer.ground.x, p.device]) })
+  assert.deepEqual(a, b); near(a[2], 1, 1e-3); near(a[0], 0.5, 0.01); assert.equal(await s.eval((g) => g.inputs.sample(g.player).length), 40); await fine(s)
+})
+
+test('mistakes in the controls say how to fix them', async () => {
+  const { resolveActions } = await load('input/actions.ts'), t = (o, uses = { move: true, pointer: false }) => { try { return resolveActions(o, uses) } catch (e) { return e.message } }, names = (l) => Object.fromEntries(l.map((a) => [a.name, `${a.pads.join('+')} ${a.keys.join('+')}`]))
+  assert.match(t({ jump: { key: 'Spce' } }), /no key called "Spce"[\s\S]*Did you mean "Space"/); assert.match(t({ jump: { key: 'Escape' } }), /pause menu/); assert.match(t({ jump: { pad: 'cross' } }), /"pad" cannot be "cross"|no controller button/); assert.match(t({ jump: { icn: 'x' } }), /unknown option "icn"[\s\S]*icon/)
+  assert.deepEqual(names(t({ jump: 'e', dash: 'x', shoot: { key: ['f', 'left mouse', 'mouse0'].slice(2) } })), { jump: 'a KeyE', dash: 'x ShiftLeft', shoot: 'b mouse0' })
+  // Everybody keeps a button they are known by, whatever the order.
+  assert.deepEqual(names(t({ roll: true, sprint: true, jump: true, attack: true, heavy: true, block: true, interact: true, lock: true })), { roll: 'b KeyC', sprint: 'l3 ShiftLeft', jump: 'a Space', attack: 'x mouse0+KeyJ', heavy: 'y mouse2+KeyK', block: 'lb KeyF+KeyL', interact: 'rb KeyE', lock: 'r3 Tab+mouse1' })
+  for (const l of [t(Object.fromEntries(Object.keys((await load('input/actions.ts')).KNOWN).slice(0, 32).map((n) => [n, true])))]) { assert.ok(Array.isArray(l), l); assert.ok(l.every((a) => a.keys.length), 'every action has a key') }
+})
+
+test('the examples of the guide run as written, and the example games play', async () => {
+  const blocks = [...fs.readFileSync(path.join(ROOT, 'docs/controls.md'), 'utf8').matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]).filter((b) => b.startsWith('game(')); assert.equal(blocks.length, 3)
+  for (const b of blocks) { const s = await play(`import { game } from 'geco'\n${b}`); await s.run(1.5); assert.ok(await s.eval((g) => g.entities.length) > 1); await fine(s) }
+  const example = (n, o) => play(fs.readFileSync(path.join(ROOT, 'examples', n, 'main.ts'), 'utf8'), o)
+  const yard = await example('controls'), k = yard.page.keyboard; await yard.run(0.5); const top = () => yard.eval((g) => Math.max(...g.all('crate').map((c) => c.pos.y))); const before = await top(); assert.ok(before > 3.5)
+  await k.down('KeyW'); await yard.run(1.8); await k.up('KeyW'); await k.press('KeyJ'); await yard.run(1.2); assert.ok(await top() < before - 0.8, 'the crates fell'); await fine(yard)
+  const table = await example('tabletop', { device: 'phone' }), t = await fingers(table), at = (p) => where(table, p); await table.run(0.5); await table.page.touchscreen.tap(...await at([2, 0.2, 1])); await table.run(0.6); assert.equal(await table.eval((g) => g.count('tower')), 1)
+  const [px, py] = await at([0, 0.95, 7]), look = () => table.eval((g) => g.camera.target.toArray()), was = await look(); await t.down(1, px, py); await steps(table, 1); for (let i = 1; i <= 5; i++) { await t.move(1, px + i * 12, py - i * 6); await steps(table, 1) } await t.up(1); await steps(table, 2)
+  assert.ok(await table.eval((g) => Math.hypot(g.find('pawn').pos.x, g.find('pawn').pos.z - 7)) > 2, 'the pawn was dragged'); assert.deepEqual(await look(), was, 'and the table was not'); await fine(table)
+  const couch = await example('couch'), pad = await pads(couch); await couch.run(1); await pad(0, {}); await steps(couch, 1); await pad(0, { buttons: { 0: 1 } }); await steps(couch, 1); await pad(0, {}); await couch.page.keyboard.press('Space'); await couch.run(1); assert.deepEqual(await couch.eval((g) => g.players.map((p) => p.bot)), [false, false, true, true]); await fine(couch)
+})

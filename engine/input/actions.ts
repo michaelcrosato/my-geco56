@@ -1,47 +1,226 @@
-import { check, fail } from '../core/errors'
+// What players can do, and which button does it on every device.
+import { check, fail, suggest, warn } from '../core/errors'
+
 export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select'
+export const PAD_BUTTONS: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'up', 'down', 'left', 'right', 'l3', 'r3', 'select']
 export interface ActionOptions {
-  /** Controller button. */
-  pad?: PadButton
-  /** Keyboard key or mouse button by its code: 'Space', 'KeyE', 'mouse0' (left), 'mouse2' (right), or a list. */
+  /** Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. */
+  pad?: PadButton | PadButton[]
+  /** Key or mouse button: 'E', 'Space', 'ShiftLeft', 'ArrowUp', 'mouse0' (left), 'mouse2' (right), 'mouse1' (middle), 'wheelup', 'wheeldown'. One, or a list. */
   key?: string | string[]
   /** What it does, in a word or two: shown in the help and on prompts. */
   label?: string
   /** Icon for the touch button. */
   icon?: string
-  /** 'big' for the main thumb button, false for no touch button. */
-  touch?: 'big' | 'small' | false
-  /** Can be pressed part way, as triggers can. */
+  /** On touch: 'big' for a main thumb button, 'small' for the others, 'stick' to do it with the move stick (drive, sprint), false for no button. */
+  touch?: 'big' | 'small' | 'stick' | false
+  /** Can be pressed part way, as triggers can: read it with input.value(). Up to 4 actions. */
   analog?: boolean
+  /** On touch, dragging off the button aims. Default true for fire, shoot, throw, cast and aim. */
+  aim?: boolean
+  /** On touch, a tap switches it on and the next tap off, and so does clicking a stick. For things held a long time. Default true for aim and crouch. */
+  toggle?: boolean
 }
-export interface Action { name: string; pad?: PadButton; keys: string[]; label: string; icon: string; touch: 'big' | 'small' | false; analog: boolean }
-type Row = [PadButton | undefined, string, string, string, ('big' | 'small' | false)?, boolean?]
-/** Names the engine already understands: pad button, keys, label, icon, touch size, analog. */
+export interface Action {
+  name: string; label: string; icon: string
+  /** Controller buttons. The first, also as pad, is the one shown. */ pads: PadButton[]; pad?: PadButton
+  /** Keys and mouse buttons for someone with the keyboard to themselves. The first is the one shown. */ keys: string[]
+  /** The same when two people share the keyboard: around W A S D, and around the arrows. */ left: string[]; right: string[]
+  /** Keys of a TV remote. */ remote: string[]
+  touch: 'big' | 'small' | 'stick' | false
+  analog: boolean; aim: boolean; toggle: boolean
+  /** Rarely needed: kept away from the thumb on touch. */ quiet: boolean
+  /** The game chose the icon itself. */ ownIcon: boolean
+}
+
+/** Controller buttons, keys, label, icon, touch place, extras. Buttons after a slash are only used when those before it are taken. */
+type Row = [string, string, string, string, ('big' | 'small' | 'stick')?, string?]
 export const KNOWN: Record<string, Row> = {
-  jump: ['a', 'Space', 'Jump', 'jump', 'big'], attack: ['x', 'mouse0 KeyJ', 'Attack', 'sword', 'big'], heavy: ['y', 'mouse2 KeyK', 'Heavy attack', 'hammer'], fire: ['rt', 'mouse0 KeyJ', 'Fire', 'crosshair', 'big', true], aim: ['lt', 'mouse2 KeyK', 'Aim', 'eye', 'small', true],
-  block: ['lb', 'KeyF', 'Block', 'shield'], roll: ['b', 'ShiftLeft KeyC', 'Roll', 'roll'], dash: ['b', 'ShiftLeft', 'Dash', 'dash'], sprint: ['l3', 'ShiftLeft', 'Sprint', 'run', 'small'], crouch: ['r3', 'KeyC ControlLeft', 'Crouch', 'crouch', 'small'], interact: ['x', 'KeyE', 'Use', 'hand'],
-  reload: ['x', 'KeyR', 'Reload', 'reload', 'small'], next: ['rb', 'KeyE', 'Next', 'next', 'small'], prev: ['lb', 'KeyQ', 'Previous', 'prev', 'small'], item: ['y', 'KeyQ', 'Item', 'bag'], special: ['rb', 'KeyQ', 'Special', 'star'], lock: ['r3', 'Tab mouse1', 'Lock on', 'target', 'small'], light: ['up', 'KeyF', 'Light', 'torch', 'small'],
-  gas: ['rt', 'KeyW ArrowUp', 'Drive', 'gas', 'big', true], brake: ['lt', 'KeyS ArrowDown', 'Brake', 'brake', 'small', true], drift: ['rb', 'Space', 'Drift', 'drift', 'big'], boost: ['a', 'ShiftLeft', 'Boost', 'flame'], honk: ['l3', 'KeyH', 'Horn', 'horn', 'small'], lookback: ['r3', 'KeyC', 'Look back', 'back', 'small'],
-  skill1: ['x', 'Digit1', 'Skill 1', 'one'], skill2: ['y', 'Digit2', 'Skill 2', 'two'], skill3: ['rb', 'Digit3', 'Skill 3', 'three'], skill4: ['lb', 'Digit4', 'Skill 4', 'four'], map: ['select', 'KeyM', 'Map', 'map', 'small'], inventory: ['up', 'KeyI', 'Bag', 'bag', 'small'], build: ['y', 'KeyB', 'Build', 'build'], sell: ['x', 'KeyX', 'Sell', 'coin', 'small'], upgrade: ['y', 'KeyU', 'Upgrade', 'up', 'small'],
-  confirm: ['a', 'Enter Space', 'OK', 'check', 'big'], cancel: ['b', 'KeyX Backspace', 'Cancel', 'close', 'small'], ready: ['a', 'Space Enter', 'Ready', 'check', 'big'], throw: ['rt', 'mouse0 KeyJ', 'Throw', 'throw', 'big'], grab: ['x', 'KeyE', 'Grab', 'hand'], kick: ['b', 'KeyK', 'Kick', 'kick'], pass: ['a', 'Space', 'Pass', 'pass'], shoot: ['b', 'mouse0 KeyJ', 'Shoot', 'ball', 'big'], rotate: ['rb', 'KeyR', 'Rotate', 'rotate', 'small'], taunt: ['up', 'KeyT', 'Taunt', 'smile', 'small'], speed: ['rb', 'KeyF', 'Speed', 'forward', 'small'], swap: ['lb', 'KeyQ', 'Swap', 'swap', 'small'], restart: ['select', 'KeyR', 'Restart', 'rotate', 'small'],
+  jump: ['a', 'Space', 'Jump', 'jump', 'big'],
+  attack: ['x / rb', 'mouse0 KeyJ / KeyF', 'Attack', 'sword', 'big'],
+  heavy: ['y / rt', 'mouse2 KeyK / KeyR KeyG', 'Heavy attack', 'mallet'],
+  punch: ['x / y', 'mouse0 KeyJ / KeyF', 'Punch', 'fist', 'big'],
+  kick: ['b / y', 'mouse2 KeyK / KeyG', 'Kick', 'boot'],
+  shove: ['x / rb', 'mouse0 KeyJ / KeyF', 'Shove', 'push', 'big'],
+  slam: ['y / rt', 'mouse2 KeyK / KeyG', 'Slam', 'mallet'],
+  melee: ['r3 / b x', 'KeyV / KeyF', 'Melee', 'fist'],
+  fire: ['rt / rb', 'mouse0 KeyJ / KeyF', 'Fire', 'crosshair', 'big', 'analog aim'],
+  aim: ['lt / lb', 'mouse2 KeyK / KeyQ', 'Aim', 'aim', 'small', 'analog aim toggle'],
+  shoot: ['b / rt', 'mouse0 KeyJ / KeyF', 'Shoot', 'ball', 'big', 'aim'],
+  throw: ['rt / rb lb', 'mouse0 KeyJ / KeyG KeyF', 'Throw', 'throw', 'big', 'aim'],
+  grenade: ['rb / lb down', 'KeyG / KeyT', 'Grenade', 'bomb', 'small', 'aim'],
+  cast: ['rb / y', 'mouse2 KeyK / KeyQ KeyR', 'Cast', 'wand', 'small', 'aim'],
+  reload: ['x / b', 'KeyR', 'Reload', 'reload'],
+  block: ['lb / lt', 'KeyF KeyL / KeyQ KeyC', 'Block', 'shield'],
+  roll: ['b / rb', 'Space / ShiftLeft KeyC KeyX', 'Roll', 'roll'],
+  dash: ['b / rb', 'ShiftLeft / KeyC KeyX KeyQ', 'Dash', 'wind'],
+  slide: ['b / r3', 'KeyC / KeyX', 'Slide', 'wind'],
+  sprint: ['l3 / lb', 'ShiftLeft', 'Sprint', 'run', 'stick'],
+  crouch: ['r3 / b', 'KeyC / KeyZ KeyX', 'Crouch', 'crouch', 'small', 'toggle'],
+  rise: ['a / rb', 'Space', 'Rise', 'jump', 'big'],
+  dive: ['b / lb', 'ShiftLeft / KeyC', 'Dive', 'dive', 'big'],
+  up: ['a / rb', 'Space', 'Up', 'jump', 'big'],
+  down: ['b / lb', 'ShiftLeft / KeyC', 'Down', 'dive', 'big'],
+  interact: ['x / y b rb up', 'KeyE / KeyF KeyG', 'Use', 'hand'],
+  grab: ['x / rb b', 'KeyE / KeyF', 'Grab', 'grab'],
+  drop: ['down / b', 'KeyG / KeyX', 'Drop', 'drop'],
+  place: ['a / x', 'Space', 'Place', 'check', 'big'],
+  next: ['rb / right', 'wheeldown KeyE / KeyX', 'Next', 'next'],
+  prev: ['lb / left', 'wheelup KeyQ / KeyZ', 'Previous', 'prev'],
+  swap: ['y / lb', 'KeyQ / KeyX Tab', 'Swap', 'swap'],
+  item: ['y / lb x', 'KeyE KeyQ / KeyF KeyR', 'Item', 'package'],
+  special: ['y / rb lb', 'KeyQ / KeyR KeyX', 'Special', 'sparkle'],
+  heal: ['up / y', 'KeyH / KeyQ', 'Heal', 'heal'],
+  hide: ['b / x', 'KeyF / KeyC', 'Hide', 'hide'],
+  lock: ['r3 / l3', 'Tab mouse1 / KeyT', 'Lock on', 'scan'],
+  light: ['up / down', 'KeyF / KeyL KeyT', 'Light', 'torch'],
+  gas: ['rt a', 'KeyW ArrowUp', 'Drive', 'gauge', 'stick', 'analog'],
+  brake: ['lt b', 'KeyS ArrowDown', 'Brake', 'brake', 'stick', 'analog'],
+  drift: ['rb / lb x', 'Space / ShiftLeft', 'Drift', 'tire', 'big'],
+  boost: ['a / x y', 'ShiftLeft / KeyF', 'Boost', 'rocket', 'big'],
+  honk: ['l3 / down', 'KeyH', 'Horn', 'horn', 'small', 'quiet'],
+  lookback: ['r3 / down', 'KeyC / KeyB', 'Look back', 'back', 'small', 'quiet'],
+  skill1: ['x', 'Digit1', 'Skill 1', '1'], skill2: ['y', 'Digit2', 'Skill 2', '2'], skill3: ['rb / b', 'Digit3', 'Skill 3', '3'], skill4: ['lb / rt', 'Digit4', 'Skill 4', '4'],
+  map: ['select / up', 'KeyM', 'Map', 'map', 'small', 'quiet'],
+  inventory: ['up / select down', 'KeyI / KeyB', 'Bag', 'bag', 'small', 'quiet'],
+  view: ['select / r3', 'KeyV / KeyB', 'Camera', 'eye', 'small', 'quiet'],
+  taunt: ['down / up', 'KeyT / KeyG', 'Taunt', 'smile', 'small', 'quiet'],
+  build: ['y / x', 'KeyB', 'Build', 'hammer'],
+  sell: ['x / lb', 'KeyX / KeyV', 'Sell', 'coins'],
+  upgrade: ['y / rb', 'KeyU / KeyE', 'Upgrade', 'up'],
+  rotate: ['rb / lb', 'KeyR', 'Rotate', 'rotate'],
+  undo: ['lb / b', 'KeyZ Backspace', 'Undo', 'back'],
+  hint: ['up / y', 'KeyH', 'Hint', 'hint', 'small', 'quiet'],
+  speed: ['rb / select', 'KeyF / KeyG', 'Speed', 'forward'],
+  skip: ['select / y', 'KeyN / KeyG', 'Skip', 'skip'],
+  confirm: ['a / x', 'Enter Space', 'OK', 'check', 'big'],
+  cancel: ['b / y', 'KeyX Backspace mouse2', 'Cancel', 'close'],
+  ready: ['a / y x', 'Enter Space', 'Ready', 'check', 'big'],
+  restart: ['select / up', 'KeyR / KeyT', 'Restart', 'restart', 'small', 'quiet'],
+  pass: ['a / x', 'Space / KeyE', 'Pass', 'pass', 'big'],
 }
-/** Turns the controls option into a full list, moving clashing buttons to free ones. */
-export function resolveActions(o: Record<string, any>): Action[] {
-  const out: Action[] = [], pads = new Map<string, Action>(), keys = new Map<string, Action>()
-  const spare: PadButton[] = ['a', 'x', 'b', 'y', 'rb', 'lb', 'rt', 'lt', 'up', 'right', 'down', 'left', 'r3', 'l3', 'select'], spareKeys = ['KeyE', 'KeyF', 'KeyQ', 'KeyR', 'KeyC', 'KeyV', 'KeyX', 'KeyZ', 'KeyT', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6']
-  const names = Object.keys(o).filter((n) => !['move', 'look', 'pointer'].includes(n) && o[n] !== false && o[n] !== undefined)
-  for (const n of names) {
-    const v = o[n], opt: ActionOptions = v === true ? {} : typeof v === 'string' ? { pad: v as PadButton } : check(v, 'ActionOptions', `controls.${n}`), k = KNOWN[n]
-    if (!k && !opt.label && v === true) opt.label = n[0].toUpperCase() + n.slice(1).replace(/([A-Z])/g, ' $1').toLowerCase()
-    if (typeof opt.pad === 'string' && !spare.includes(opt.pad)) fail(`controls.${n}: there is no controller button "${opt.pad}".`, `Use one of: ${spare.join(', ')}.`)
-    out.push({ name: n, pad: opt.pad ?? k?.[0], keys: opt.key ? (Array.isArray(opt.key) ? opt.key : [opt.key]) : k ? k[1].split(' ') : [], label: opt.label ?? k?.[2] ?? n, icon: opt.icon ?? k?.[3] ?? n, touch: opt.touch ?? k?.[4] ?? 'small', analog: opt.analog ?? k?.[5] ?? false })
+// Other words for the same things.
+const SAME = {
+  roll: 'dodge', interact: 'use act', crouch: 'sneak', sprint: 'run', block: 'shield parry', shove: 'push', grenade: 'bomb', grab: 'pickup', boost: 'nitro', lock: 'scan', attack: 'swing hit', view: 'camera', taunt: 'emote',
+}
+for (const [k, words] of Object.entries(SAME)) for (const n of words.split(' ')) { const [pads, keys, , ...rest] = KNOWN[k]; KNOWN[n] = [pads, keys, n[0].toUpperCase() + n.slice(1), ...rest] }
+
+const list = (s: string) => s.split(' ').filter(Boolean)
+const SPARE_KEYS = list('KeyE KeyF KeyQ KeyR KeyC KeyV KeyX KeyZ KeyT KeyG KeyB KeyH Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9').concat(list('KeyN KeyM KeyU KeyI KeyO KeyJ KeyK KeyL Comma Period Slash'))
+const SPARE_PADS = list('a x b y rb lb rt lt up right down left r3 l3 select') as PadButton[]
+/** The two halves of a keyboard, handiest keys first. */
+export const HALF = {
+  left: list('Space KeyF KeyG KeyE KeyQ KeyR KeyC KeyV ShiftLeft KeyT KeyX KeyB KeyZ Tab Digit1 Digit2 Digit3 Digit4 Digit5'),
+  right: list('Enter ShiftRight Slash Period Comma KeyL KeyK KeyM KeyJ KeyP KeyO KeyI KeyN KeyU Digit0 Digit9 Digit8'),
+}
+const NUMPAD = list('Numpad0 NumpadDecimal Numpad1 Numpad2 Numpad3 Numpad5 Numpad4 Numpad6')
+export const WALK = { left: list('KeyW KeyA KeyS KeyD'), right: list('ArrowUp ArrowLeft ArrowDown ArrowRight') }
+
+// ---- key names ----
+const CODES = new Set([
+  ...list('Space Enter Tab Backspace Delete Insert Home End PageUp PageDown CapsLock ShiftLeft ShiftRight ControlLeft ControlRight AltLeft AltRight ArrowUp ArrowDown ArrowLeft ArrowRight'),
+  ...list('Comma Period Slash Semicolon Quote BracketLeft BracketRight Backslash Minus Equal Backquote NumpadAdd NumpadSubtract NumpadMultiply NumpadDivide NumpadDecimal NumpadEnter'),
+  ...list('mouse0 mouse1 mouse2 mouse3 mouse4 wheelup wheeldown'), ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => 'Key' + c), ...[...'0123456789'].flatMap((c) => ['Digit' + c, 'Numpad' + c]), ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`),
+])
+const WORDS: Record<string, string> = {
+  shift: 'ShiftLeft', ctrl: 'ControlLeft', control: 'ControlLeft', alt: 'AltLeft', return: 'Enter', spacebar: 'Space', del: 'Delete', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
+  click: 'mouse0', mouse: 'mouse0', lmb: 'mouse0', leftmouse: 'mouse0', leftclick: 'mouse0', rmb: 'mouse2', rightmouse: 'mouse2', rightclick: 'mouse2', mmb: 'mouse1', middlemouse: 'mouse1', middleclick: 'mouse1',
+  ' ': 'Space', ',': 'Comma', '.': 'Period', '/': 'Slash', ';': 'Semicolon', "'": 'Quote', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', '-': 'Minus', '=': 'Equal', '`': 'Backquote',
+}
+/** Reads 'E', 'space' or 'KeyE' into the code the browser uses. */
+export function keyCode(name: string, where: string): string {
+  if (CODES.has(name)) return name
+  const low = String(name).toLowerCase(), short = low.length > 1 ? low.replace(/[\s_-]+/g, '') : low
+  if (/^(esc|escape|pause)$/.test(short)) fail(`${where}: Escape always opens the pause menu.`, 'Choose another key.')
+  if (/^(meta|cmd|command|win|super|os)/.test(short)) fail(`${where}: "${name}" belongs to the operating system.`, 'Choose another key, such as ShiftLeft.')
+  const hit = /^[a-z]$/.test(short) ? 'Key' + short.toUpperCase() : /^\d$/.test(short) ? 'Digit' + short : WORDS[short] ?? [...CODES].find((c) => c.toLowerCase() === short)
+  return hit ?? fail(`${where}: there is no key called "${name}".`, `${suggest(name, CODES)} Letters are 'E' or 'KeyE', mouse buttons 'mouse0' (left), 'mouse1' (middle), 'mouse2' (right).`.trim())
+}
+
+// ---- sharing the buttons out ----
+type Owners = Map<string, Action>
+/** Gives each action the first free button it likes. Only when all of them are taken does an earlier one that has other choices step aside. */
+function share(actions: Action[], likes: (a: Action) => string[], owner: Owners) {
+  const place = (a: Action, seen: Set<string>): boolean => {
+    const free = likes(a).find((k) => !owner.has(k)); if (free) { owner.set(free, a); return true }
+    return likes(a).some((k) => {
+      const o = owner.get(k)!; if (seen.has(k)) return false
+      seen.add(k); if (!actions.includes(o) || !place(o, seen)) return false
+      owner.set(k, a); return true
+    })
   }
-  // What the game asked for wins; defaults give way.
-  const asked = (a: Action, f: 'pad' | 'key') => { const v = o[a.name]; return f === 'pad' ? typeof v === 'string' || !!v?.pad : !!v?.key }
-  for (const pass of [true, false]) for (const a of out) {
-    if (asked(a, 'pad') === pass && a.pad) { if (pads.has(a.pad)) a.pad = spare.find((p) => !pads.has(p) && !out.some((b) => b !== a && b.pad === p)); if (a.pad) pads.set(a.pad, a) }
-    if (asked(a, 'key') === pass) { a.keys = a.keys.filter((k) => !keys.has(k)); if (!a.keys.length) { const s = spareKeys.find((k) => !keys.has(k) && !out.some((b) => b.keys.includes(k))); if (s) a.keys = [s] } for (const k of a.keys) keys.set(k, a) }
+  for (const a of actions) place(a, new Set())
+}
+/** The buttons an action got, in the order it likes them. */
+function owned(a: Action, owner: Owners, order: string[] = []) {
+  const at = (k: string) => { const i = order.indexOf(k); return i < 0 ? 99 : i }
+  return [...owner].filter(([, x]) => x === a).map(([k]) => k).sort((x, y) => at(x) - at(y))
+}
+
+/** What the player changed in the settings. */
+export interface Bindings { keys?: Record<string, string[]>; pads?: Record<string, PadButton[]> }
+/** What an action would like: wanted buttons, and those to fall back on. asked: the game or the player said so, and it stays. */
+interface Wish { wanted: string[]; other: string[]; asked: boolean }
+const many = <T>(x: T | T[] | undefined): T[] => x === undefined ? [] : Array.isArray(x) ? x : [x]
+const wish = (said: string[], row = ''): Wish => { const [wanted, other = ''] = row.split('/'); return said.length ? { wanted: said, other: [], asked: true } : { wanted: list(wanted), other: list(other), asked: false } }
+
+/** Turns the controls option into a full list in which no two actions share a button, unless the game asked for that. */
+export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean }, mine: Bindings = {}): Action[] {
+  const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>()
+  for (const n of Object.keys(o)) {
+    const v = o[n], where = `controls.${n}`; if (n === 'move' || n === 'look' || n === 'pointer' || v === false || v === undefined) continue
+    if (n === 'pause' || n === 'menu') { warn(`${where} is not needed.`, 'Every game has a pause menu already: Escape, Start or the pause button opens it.'); continue }
+    const opt: ActionOptions = v === true ? {} : typeof v === 'string' ? (PAD_BUTTONS.includes(v as PadButton) ? { pad: v as PadButton } : { key: v }) : check(v, 'ActionOptions', where)
+    if (typeof opt !== 'object') fail(`${where} is ${JSON.stringify(v)}.`, `Use true, a button such as 'x', a key such as 'KeyE', or { key, pad, label, icon, touch }.`)
+    const [padRow, keyRow, label, icon, touch, extra = ''] = KNOWN[n] ?? [], changed = { pads: mine.pads?.[n]?.filter((b) => PAD_BUTTONS.includes(b)) ?? [], keys: mine.keys?.[n]?.filter((c) => CODES.has(c)) ?? [] }
+    const saidKeys = many(opt.key).map((x) => keyCode(x, where)), saidPads = many(opt.pad)
+    for (const p of saidPads) if (!PAD_BUTTONS.includes(p)) fail(`${where}: there is no controller button "${p}".`, `Use one of: ${PAD_BUTTONS.join(', ')}. Start always opens the pause menu.`)
+    for (const c of saidKeys) {
+      if (c.startsWith('Control')) warn(`${where} uses the Ctrl key.`, 'Ctrl + W closes the browser tab, and no page can prevent it. Use KeyC or ShiftLeft.')
+      if (uses.move && /^(KeyA|KeyD|ArrowLeft|ArrowRight)$/.test(c)) warn(`${where} takes ${c}, so that key no longer walks.`, 'Choose another key, or set controls: { move: false } if the game has no moving about.')
+    }
+    const a: Action = {
+      name: n, label: opt.label ?? label ?? n[0].toUpperCase() + n.slice(1).replace(/([A-Z\d]+)/g, ' $1').toLowerCase(), icon: opt.icon ?? icon ?? n, ownIcon: !!opt.icon,
+      pads: [], keys: [], left: [], right: [], remote: [], touch: opt.touch ?? touch ?? 'small',
+      analog: opt.analog ?? extra.includes('analog'), aim: opt.aim ?? extra.includes('aim'), toggle: opt.toggle ?? extra.includes('toggle'), quiet: extra.includes('quiet'),
+    }
+    out.push(a); pads.set(a, wish(changed.pads.length ? changed.pads : saidPads, padRow)); keys.set(a, wish(changed.keys.length ? changed.keys : saidKeys, keyRow))
   }
-  for (const a of out) if (!a.pad) { a.pad = spare.find((p) => !pads.has(p)); if (a.pad) pads.set(a.pad, a) }
+  // keep: buttons that mean something else in this game, so nothing gets them by itself. Only confirm may, for it means the same as a click.
+  const assign = (field: 'pads' | 'keys', wishes: Map<Action, Wish>, spare: string[], keep: string[]) => {
+    const owner: Owners = new Map(), open = (a: Action, l: string[]) => l.filter((k) => a.name === 'confirm' || !keep.includes(k)), free = out.filter((a) => !wishes.get(a)!.asked), likes = (a: Action) => { const w = wishes.get(a)!; return open(a, [...w.wanted, ...w.other]) }
+    for (const a of out) if (!free.includes(a)) { a[field] = wishes.get(a)!.wanted as any; for (const k of a[field]) if (!owner.has(k)) owner.set(k, a) }
+    share(free, likes, owner); share(free.filter((a) => !owned(a, owner).length), (a) => open(a, spare), owner)
+    for (const a of free) for (const k of open(a, wishes.get(a)!.wanted)) if (!owner.has(k)) owner.set(k, a)
+    for (const a of free) a[field] = owned(a, owner, likes(a)) as any
+  }
+  // In pointer games the bottom button and the left mouse button point and click, and the wheel zooms.
+  assign('pads', pads, SPARE_PADS, uses.pointer ? ['a'] : []); assign('keys', keys, SPARE_KEYS, uses.pointer ? ['mouse0', 'wheelup', 'wheeldown'] : [])
+  const bare = out.filter((a) => !a.pads.length).map((a) => a.name)
+  if (bare.length) warn(`There is no controller button left for ${bare.join(', ')}.`, 'A controller has 15 buttons. Combine some actions: one interact action can do different things in different places.')
+  for (const a of out) a.pad = a.pads[0]
+  halve(out); remotes(out, uses.pointer)
   return out
+}
+/** The action that matters most comes first: it gets the best place everywhere. */
+export const byWeight = (actions: Action[]) => [...actions].sort((a, b) => weight(a) - weight(b))
+const weight = (a: Action) => a.touch === 'big' ? 0 : a.touch === 'stick' ? 3 : a.quiet ? 2 : a.touch === false ? 4 : 1
+
+/** Finds everyone who shares a keyboard keys on their own half: those an action has already, then the handiest that are left. */
+function halve(actions: Action[]) {
+  const order = byWeight(actions)
+  for (const half of ['left', 'right'] as const) {
+    const owner: Owners = new Map(), near = [...WALK[half], ...(half === 'left' ? HALF.left : HALF.right.slice(0, 5))], own = (a: Action) => a.keys.filter((k) => near.includes(k))
+    share(order.filter((a) => own(a).length), own, owner); share(order.filter((a) => !owned(a, owner).length), () => HALF[half], owner)
+    order.forEach((a, i) => { a[half] = owned(a, owner, HALF[half]).slice(0, 1); if (half === 'right' && NUMPAD[i] && !WALK.right.includes(a.right[0])) a.right.push(NUMPAD[i]) })
+  }
+}
+/** TV remotes have arrows, OK, Back and a few more: the main action is OK, the next ones go on the media, colour and number keys. */
+function remotes(actions: Action[], pointer: boolean) {
+  const slots = ['ok', 'play red', 'forward green', 'rewind yellow', 'blue chup', 'chdown'].slice(pointer ? 1 : 0); let i = 0
+  for (const a of byWeight(actions)) {
+    // One thumb can press one arrow at a time, so a car drives by itself and the down arrow brakes.
+    if (a.touch === 'stick' && a.name === 'gas') a.remote = ['auto']; else if (a.touch === 'stick' && a.name === 'brake') a.remote = ['ArrowDown']; else if (pointer && a.name === 'confirm') a.remote = ['ok']
+    else { a.remote = [...list(slots[i] ?? ''), ...(i < 9 ? [`Digit${i + 1}`] : [])]; i++ }
+  }
 }
