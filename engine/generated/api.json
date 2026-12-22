@@ -621,7 +621,7 @@
     "icons": {
      "type": "Record<string, string | { color?: string; icon?: string; size?: number; edge?: boolean; }>",
      "optional": true,
-     "doc": "What to show, by tag: { enemy: '#ff4d4d', chest: { icon: 'chest', color: '#ffd24a' } }."
+     "doc": "What to show, by tag: { enemy: '#ff4d4d', chest: { icon: 'chest', color: '#ffd24a' } }. Default: enemies."
     },
     "at": {
      "type": "HudAnchor",
@@ -2696,7 +2696,7 @@
    "on": "Hud",
    "name": "timer",
    "sig": "timer(id: string, o?: HudTimerOptions): HTMLElement",
-   "doc": "A clock: counts up, or down with from.",
+   "doc": "A clock: counts up, or down with from. Taking it away, or starting it again, also calls off what it would have done.",
    "file": "engine/ui/hud.ts"
   },
   {

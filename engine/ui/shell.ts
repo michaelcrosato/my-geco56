@@ -3,10 +3,10 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import type { Game, SceneFn } from '../game'
 import type { Player } from '../input/input'
 import type { MenuItemOptions } from './menu'
-import type { Layer, Move } from './nav'
+import type { Layer } from './nav'
 import type { Ui } from './ui'
 import { Entity } from '../core/entity'
-import { fail, guard, suggest } from '../core/errors'
+import { fail, guard, suggest, warn } from '../core/errors'
 import { clamp, damp } from '../core/math'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
@@ -108,7 +108,7 @@ export interface TitleItem { id: string; label: string; icon?: string; run: () =
 const WORDS = {
   play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
-  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Press to join', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', locked: 'Locked', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose',
+  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Press to join', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
 }
 export type Word = keyof typeof WORDS
 interface Sheet { el: HTMLElement; body: HTMLElement; layer: Layer; close: () => void }
@@ -129,6 +129,7 @@ export class Shell {
   constructor(readonly ui: Ui) { ui.el.appendChild(this.wiper) }
   get g() { return this.ui.g }
   get o(): ShellOptions { return this.g.config.menu || {} }
+  /** The words that menu.words can change. Other parts of the engine add theirs. */ readonly vocabulary = new Set<string>(Object.keys(WORDS))
   /** A word of the interface, in the game's own language if it gave one. */
   word(k: Word) { return this.o.words?.[k] ?? WORDS[k] }
 
@@ -149,11 +150,24 @@ export class Shell {
   // ---- title ----
   /** @internal the scene called 'title' */
   titleScene: SceneFn = (g, params) => {
-    g.demo = true; this.eye = undefined; this.fill(true)
-    const fn = (this.o.backdrop ?? g.sceneTable().play) as SceneFn; let out: any
-    try { out = fn(g, params ?? {}) } catch (e) { g.demo = true; throw e } finally { this.showHome() }
-    return out
+    g.demo = true; this.eye = undefined; this.fill(true); this.shield()
+    const fn = (this.o.backdrop ?? g.sceneTable().play) as SceneFn; this.stepping = true
+    try { return fn(g, params ?? {}) } finally { this.stepping = false; this.showHome() }
   }
+  /** The scene behind the title plays with copies: nothing it does is kept, and it cannot lead away from the title. */
+  private shield() {
+    const g = this.g as any, { save, session, go, sfx, music } = g, own = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(save))).filter(([k]) => k[0] !== '$')), at = (k: string | symbol, t: any) => typeof k === 'string' && k[0] === '$' ? save : t
+    g.save = new Proxy(own, { get: (t, k) => at(k, t)[k as any], set: (t, k, v) => { at(k, t)[k as any] = v; return true }, deleteProperty: (t, k) => { delete at(k, t)[k as any]; return true } }) as Record<string, any>
+    this.saved = save; g.session = { ...session }; g.go = (...a: any[]) => { if (this.leaving || !this.stepping) go.apply(g, a) }
+    // Nobody plays, so only the menu makes sounds. The title's own music, if it has any, stays.
+    if (sfx) g.sfx = (n: any, o: any) => sfx.call(g, n, /^ui_/.test(n) ? o : { ...o, volume: 0 })
+    const m = g.config.music; if (music && m && (typeof m === 'string' || m.style || 'title' in m)) g.music = new Proxy(music, { apply: (f, self, a) => this.stepping ? undefined : f.apply(self, a) })
+    this.unshield = () => { Object.assign(g, { save, session, go, sfx, music }); this.saved = this.unshield = undefined }
+  }
+  private unshield?: () => void
+  private saved?: Record<string, any>
+  /** What is really saved, also behind the title. */ private get kept() { return this.saved ?? this.g.save }
+  /** @internal the game's own code is running, not a button of the interface */ stepping = false
   /** Makes sure everybody who should play is there: computer players in the empty places, and something chosen for everyone. */
   private fill(show: boolean) {
     const { g } = this, p = g.config.players, o = typeof p === 'object' ? p : {}, picks = Object.entries(this.o.picks ?? {}), list = () => g.players
@@ -167,9 +181,10 @@ export class Shell {
   /** @internal somebody chose who plays */ seated = false
   private showHome() {
     const { ui, g } = this; this.covers = true; this.home?.remove(); this.motes = undefined
-    const t = ui.current, el = this.home = div(`ui-screen ui-home ${t.layout}`); el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
+    const t = ui.current, el = this.home = div(`ui-screen ui-home ${t.layout}`); el.dataset.layer = ''; el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
     if (t.motes) { this.motes = new MoteField(t.motes); el.insertBefore(this.motes.el, el.children[1]) }
     const nav = el.querySelector<HTMLElement>('.ui-nav')!, logo = el.querySelector<HTMLElement>('.ui-logo')!, more = div('ui-more')
+    for (const k of Object.keys(this.o.words ?? {})) if (!this.vocabulary.has(k) && ((g as any).net?.enabled !== true || this.vocabulary.has('online'))) warn(`menu.words has "${k}", which the interface never says.`, `${suggest(k, this.vocabulary)} Words: ${[...this.vocabulary].join(' ')}.`.trim())
     const modes = this.modes(), direct = modes.length > 0 && modes.length <= 3 && modes.every((m) => !this.levelsOf(m).length)
     const main: TitleItem[] = direct ? modes.map((m, i) => ({ id: m.id, label: m.label, icon: m.icon, run: () => this.begin(m), order: i * 0.01 })) : [{ id: 'play', label: this.word('play'), icon: 'play', run: () => this.play(), order: 0 }]
     const all = [...main, ...this.items, { id: 'how', label: this.word('how'), icon: 'help', run: () => this.howto(), order: 50 }, { id: 'settings', label: this.word('settings'), icon: 'gear', run: () => this.settings(), order: 60 }, { id: 'credits', label: this.word('credits'), icon: 'info', run: () => this.credits(), order: 70 }].sort((a, b) => (a.order ?? 40) - (b.order ?? 40))
@@ -187,16 +202,16 @@ export class Shell {
     const layer: Layer = this.homeLayer = { el, at: null, press: (m, from) => { if (m === 'other' && layer.at === nav.firstElementChild && from.hand !== 'mouse') { ui.sound('ui_ok'); all[0].run(); return true } } }
     ui.nav.open(layer); this.hints()
   }
-  private modes() { return (this.o.modes ?? []).filter((m) => !m.hidden || !guard('menu.modes hidden', () => m.hidden!(this.g.save))) }
+  private modes() { return (this.o.modes ?? []).filter((m) => !m.hidden || !guard('menu.modes hidden', () => m.hidden!(this.kept))) }
   private levelsOf(m?: ModeOptions): LevelOptions[] { return m?.levels === false ? [] : m?.levels ?? this.o.levels ?? [] }
   private play() {
     const modes = this.modes(); if (!modes.length) { this.begin(); return }
-    this.ui.boxes.show({ title: this.word('modes'), items: modes.map((m) => ({ id: m.id, label: m.label, text: m.text, icon: m.icon ?? 'play', locked: !!m.locked && !!guard('menu.modes locked', () => m.locked!(this.g.save)) })), cancel: true, at: this.g.save.$last?.mode }, (id) => { if (id !== null) this.begin(modes.find((m) => m.id === id)) })
+    this.ui.boxes.show({ title: this.word('modes'), items: modes.map((m) => ({ id: m.id, label: m.label, text: m.text, icon: m.icon ?? 'play', locked: !!m.locked && !!guard('menu.modes locked', () => m.locked!(this.kept)) })), cancel: true, at: this.g.save.$last?.mode }, (id) => { if (id !== null) this.begin(modes.find((m) => m.id === id)) })
   }
   /** Goes on from a mode: levels, players, choices, then the scene. */
   begin(mode?: ModeOptions) {
     const list = this.levelsOf(mode); if (!list.length) { this.seats(mode, undefined, list); return }
-    const won = this.g.save.$won ?? {}, shut = (l: LevelOptions, i: number) => l.locked ? !!guard('menu.levels locked', () => l.locked!(this.g.save)) : !!this.o.inOrder && i > 0 && !won[list[i - 1].id]
+    const won = this.g.save.$won ?? {}, shut = (l: LevelOptions, i: number) => l.locked ? !!guard('menu.levels locked', () => l.locked!(this.kept)) : !!this.o.inOrder && i > 0 && !won[list[i - 1].id]
     const next = list.find((l, i) => !shut(l, i) && !won[l.id])
     this.ui.boxes.show({ title: this.word('levels'), level: true, at: next?.id ?? this.g.save.$last?.level, cancel: true, items: list.map((l, i) => ({ id: l.id, label: l.label, text: l.text, icon: l.icon, image: l.image, num: i + 1, locked: shut(l, i), stars: won[l.id]?.stars, done: !!won[l.id] })) } as any, (id) => { if (id !== null) this.seats(mode, list.find((l) => l.id === id), list) })
   }
@@ -246,8 +261,8 @@ export class Shell {
   // ---- sheets: panels over everything ----
   sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string } = {}): Sheet {
     const ui = this.ui, under = ui.nav.top, el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
-    const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*760)'
-    p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body">${html}</div>`; el.appendChild(p); ui.el.insertBefore(el, this.wiper)
+    el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*760)'
+    p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.el.insertBefore(el, this.wiper)
     const body = p.querySelector<HTMLElement>('.body')!, had = under?.el.closest<HTMLElement>('.ui-screen'); had?.classList.add('under'); const held = this.g.paused; if (!this.g.demo && !this.online) this.g.paused = true
     let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); this.g.paused = held; el.classList.add('out'); ui.later(0.16, () => el.remove()) }
     const layer: Layer = { el, at: null, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
@@ -260,7 +275,7 @@ export class Shell {
 
   /** One line of the settings: a slider, a choice or something to open. */
   private row(r: Row) {
-    const ui = this.ui, el = div('ui-row', `${ui.icon(r.icon)}<b>${esc(r.label)}${r.text ? `<small>${esc(r.text)}</small>` : ''}</b>`); el.dataset.f = ''
+    const ui = this.ui, el = div('ui-row', `${ui.icon(r.icon)}<b>${esc(r.label)}${r.text ? `<small>${esc(r.text)}</small>` : ''}</b>`); el.dataset.f = ''; el.tabIndex = -1; el.setAttribute('role', 'button')
     if (r.slide) {
       const s = r.slide, pips = div('ui-pips', '<i></i>'.repeat(10)), draw = () => { const n = Math.round(s.get() * 10);[...pips.children].forEach((p, i) => p.classList.toggle('y', i < n)) }, put = (v: number) => { const n = clamp(Math.round(v * 10) / 10); if (n !== Math.round(s.get() * 10) / 10) { s.set(n); draw(); return true } return false }
       const drag = (e: PointerEvent) => { const b = pips.getBoundingClientRect(); if (put(Math.ceil((e.clientX - b.left) / b.width * 10 - 0.2) / 10)) ui.sound('ui_move') }
@@ -282,8 +297,8 @@ export class Shell {
     group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }])
     // The input module knows what is worth changing for the device in use, and keeps it.
     const I = g.inputs as any, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }
-    group('controls', I.options ? [...I.options().map((o: any): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, ...(o.min !== undefined ? { slide: { get: () => (I.settings[o.id] - o.min) / (o.max - o.min), set: (v: number) => { I.settings[o.id] = o.min + v * (o.max - o.min) } } } : { pick: { list: yes, get: () => !!I.settings[o.id], set: (v: any) => { I.settings[o.id] = v } } }) })), !!g.inputs.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), go: () => this.rebind() }]
-      : g.inputs.usesLook ? [{ icon: 'sensitivity', label: w('look'), slide: { get: () => clamp((S.$look ?? 1) / 2), set: (v) => set('$look', Math.max(0.1, v * 2)) } }, { icon: 'invert', label: w('invert'), pick: { list: yes, get: () => !!S.$invert, set: (v) => set('$invert', v) } }] : [])
+    group('controls', I.options ? [...I.options().map((o: any): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, ...(o.min !== undefined ? { slide: scale(o.min, o.max, () => I.settings[o.id], (v) => { I.settings[o.id] = v }) } : { pick: { list: yes, get: () => !!I.settings[o.id], set: (v: any) => { I.settings[o.id] = v } } }) })), !!g.inputs.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), go: () => this.rebind() }]
+      : g.inputs.usesLook ? [{ icon: 'sensitivity', label: w('look'), slide: scale(0.3, 3, () => S.$look ?? 1, (v) => set('$look', v)) }, { icon: 'invert', label: w('invert'), pick: { list: yes, get: () => !!S.$invert, set: (v) => set('$invert', v) } }] : [])
     const auto: [any, string][] = [['auto', w('auto')], ...(['low', 'medium', 'high', 'ultra'] as const).map((q) => [q, w(q)] as [any, string])], full = document.fullscreenEnabled && !ui.tv
     group('picture', [{ icon: 'quality', label: w('quality'), pick: { list: auto, get: () => S.$quality ?? 'auto', set: (v) => { if (v === 'auto') delete S.$quality; else S.$quality = v; g.render.setQuality(v === 'auto' ? (g.render as any).guess() : v); ui.measure(); g.emit('setting', '$quality', v) } } }, { icon: 'shake', label: w('shake'), slide: num('$shake', 1) },
       { icon: 'text', label: w('text'), pick: { list: [[0.88, w('small')], [1, w('normal')], [1.2, w('large')], [1.4, w('huge')]], get: () => S.$text ?? 1, set: (v) => { set('$text', v); ui.measure() } } }, full && { icon: 'fullscreen', label: w('fullscreen'), pick: { list: yes, get: () => !!document.fullscreenElement, set: (v) => { const p = v ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.exitFullscreen?.(); p?.then(() => { if (v && g.config.orientation && g.config.orientation !== 'any') return (screen.orientation as any)?.lock?.(g.config.orientation) }).catch(() => { /* not allowed here */ }) } } }])
@@ -311,24 +326,25 @@ export class Shell {
     const own = [this.o.credits ?? []].flat(), nice = (id: string) => id.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
     const packs = [...used].sort().map((id) => { const s = table[id]; return `<p><b>${esc(s?.name ?? nice(id))}</b>${s?.author ? ` · ${esc(s.author)}` : ''}${s?.licence ? ` · ${esc(s.licence)}` : ''}</p>` })
     const by = iconAuthors(g).filter((a) => a !== 'geco'), drawn = by.filter((a) => a !== 'phosphor').map(nice)
-    if (drawn.length) packs.push(`<p><b>Icons</b> · ${esc(drawn.join(', '))} · game-icons.net · CC BY 3.0</p>`); if (by.includes('phosphor')) packs.push('<p><b>Phosphor Icons</b> · MIT</p>')
-    return this.sheet(this.word('credits'), `<div class="ui-credits"><p><b>${esc(g.config.title)}</b></p>${own.map((t) => `<p>${ui.rich(t)}</p>`).join('')}${packs.length ? `<h3>${esc('Art, type and sound')}</h3>${packs.join('')}` : ''}<h3>Made with</h3><p>Geco · three.js · MIT</p><p>Rapier · Apache 2.0</p></div>`)
+    if (drawn.length) packs.push(`<p><b>${esc(this.word('icons'))}</b> · ${esc(drawn.join(', '))} · game-icons.net · CC BY 3.0</p>`); if (by.includes('phosphor')) packs.push('<p><b>Phosphor Icons</b> · MIT</p>')
+    return this.sheet(this.word('credits'), `<div class="ui-credits"><p><b>${esc(g.config.title)}</b></p>${own.map((t) => `<p>${ui.rich(t)}</p>`).join('')}${packs.length ? `<h3>${esc(this.word('packs'))}</h3>${packs.join('')}` : ''}<h3>${esc(this.word('made'))}</h3><p>Geco · three.js · MIT</p><p>Rapier · Apache 2.0</p></div>`)
   }
 
   // ---- pause ----
   pause(reason = '') {
     const { g, ui } = this; if (this.paused || g.demo || g.over || this.leaving || g.config.menu === false) return
     if (!this.online) g.paused = true
-    const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'); ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
+    const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'); el.dataset.layer = ''; ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
     const stack = div('ui-stack'), close = () => this.resume(), title = div('ui-headline'); el.append(title, stack); if (reason) el.insertBefore(div('txt', esc(reason), 'p'), stack)
     const undo = ui.onFit(() => { title.innerHTML = ''; title.appendChild(this.letters(this.word('paused'), Math.min(ui.w * 0.7, 460 * ui.u), Math.min(ui.h * 0.2, 96 * ui.u), { rows: 1, align: 'center', arc: 0 }).el) })
-    stack.append(this.button(this.word('resume'), 'play', close, 'main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.go(g.sceneName, g.sceneParams), 'sub')]), this.button(this.word('how'), 'help', () => this.howto(), 'sub'), this.button(this.word('settings'), 'gear', () => this.settings(), 'sub'), this.button(this.word('quit'), 'exit', () => this.quit(), 'sub'))
+    stack.append(this.button(this.word('resume'), 'play', close, 'main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.go(g.sceneName, g.sceneParams), 'sub')]), this.button(this.word('how'), 'help', () => this.howto(), 'sub'), this.button(this.word('settings'), 'gear', () => this.settings(), 'sub'), ...(this.hasTitle ? [this.button(this.word('quit'), 'exit', () => this.quit(), 'sub')] : []))
     const layer: Layer = { el, at: null, back: close, press: (m) => { if (m === 'start') { close(); return true } } }; this.paused = { el, layer }; (layer as any).undo = undo
     ui.nav.open(layer); this.hints(); g.emit('pause', true)
   }
   resume() { const p = this.paused; if (!p) return; this.paused = undefined; (p.layer as any).undo?.(); this.ui.nav.close(p.layer); p.el.classList.add('out'); this.ui.later(0.16, () => p.el.remove()); this.g.paused = false; this.g.emit('pause', false) }
   /** Leaves the round for the title. */
-  quit() { this.g.emit('quit'); this.go(this.g.builtin.title || this.g.config.scenes?.title ? 'title' : 'play') }
+  quit() { this.g.emit('quit'); this.go(this.hasTitle ? 'title' : 'play') }
+  private get hasTitle() { return !!this.g.sceneTable().title }
 
   // ---- winning and losing ----
   end(won: boolean, o: EndOptions) {
@@ -338,7 +354,7 @@ export class Shell {
     g.after(o.delay ?? 1.2, () => this.showEnd(won, o))
   }
   private showEnd(won: boolean, o: EndOptions) {
-    const { g, ui } = this, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; this.covers = true; ui.sound(won ? 'win' : 'lose')
+    const { g, ui } = this, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; ui.sound(won ? 'win' : 'lose')
     if (won && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
     const head = div('ui-headline'); res.appendChild(head); const undo = ui.onFit(() => { head.innerHTML = ''; head.appendChild(this.letters(o.title ?? this.word(won ? 'won' : 'lost'), Math.min(ui.w * 0.8, 760 * ui.u), Math.min(ui.h * (ui.short ? 0.22 : 0.26), 170 * ui.u), { rows: 2, align: 'center' }).el) })
     if (o.stars !== undefined) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
@@ -347,9 +363,9 @@ export class Shell {
     const stats = Object.entries(o.stats ?? {}); if (stats.length) { const box = div('ui-stats'); res.appendChild(box); stats.forEach(([k, v], i) => { const s = div('ui-stat', `<b>${typeof v === 'number' ? 0 : esc(v)}</b><span>${esc(k)}</span>`); s.style.animationDelay = `${0.2 + i * 0.09}s`; box.appendChild(s); if (typeof v === 'number') this.countUp(s.firstElementChild as HTMLElement, v, 0.5 + i * 0.12) }) }
     const at = this.run.level ? this.run.list.indexOf(this.run.level) : -1, after = at >= 0 ? this.run.list[at + 1] : undefined, nx = o.next === false ? undefined : o.next ?? (won && after ? { label: undefined } : undefined), btns = div('ui-btns')
     if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'lead'))
-    btns.append(this.button(this.word(won ? 'again' : 'retry'), 'restart', () => this.go(g.sceneName, g.sceneParams), nx ? '' : 'lead'), this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.el.insertBefore(el, this.wiper)
+    btns.append(this.button(this.word(won ? 'again' : 'retry'), 'restart', () => this.go(g.sceneName, g.sceneParams), nx ? '' : 'lead')); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.el.insertBefore(el, this.wiper)
     // Whoever is still hammering the attack button must not leave by accident.
-    let calm = 0.7; this.fx.push((dt) => (calm -= dt) > 0); const layer: Layer = { el, at: null, press: (m: Move) => calm > 0 && (m === 'ok' || m === 'back' || m === 'other') }; (layer as any).undo = undo
+    const layer: Layer = { el, at: null, calm: 0.7 }; this.fx.push((dt) => (layer.calm! -= dt) > 0); (layer as any).undo = undo
     ui.nav.open(layer); this.ends = { el, layer }; ui.gate(); this.hints()
   }
   private ends?: { el: HTMLElement; layer: Layer }
@@ -360,20 +376,19 @@ export class Shell {
   wipe(way: 'in' | 'out', seconds: number) {
     const w = this.wiper, kind = this.ui.current.wipe, col = `rgb(${this.ui.current.shade})`, ms = Math.max(60, seconds * 1000), out = way === 'out'; w.innerHTML = ''
     const run = (el: HTMLElement, a: Keyframe, b: Keyframe, o: KeyframeAnimationOptions = {}) => el.animate(out ? [a, b] : [b, a], { duration: ms, fill: 'both', easing: out ? 'cubic-bezier(.5,0,.8,.4)' : 'cubic-bezier(.2,.6,.4,1)', ...o }), put = (css: string) => { const e = document.createElement('div'); e.style.cssText = css; w.appendChild(e); return e }
-    let last: Animation | undefined
-    if (kind === 'iris') { const d = Math.hypot(this.ui.w, this.ui.h) * 1.05; last = run(put(`left:50%;top:50%;width:${d}px;height:${d}px;margin:${-d / 2}px;border-radius:50%;box-shadow:0 0 0 ${d}px ${col}`), { transform: 'scale(1)' }, { transform: 'scale(0)' }) }
-    else if (kind === 'slide') { const e = put(`inset:-10% -35%;background:${col}`); last = e.animate(out ? [{ transform: 'translateX(-112%) skewX(-14deg)' }, { transform: 'translateX(0) skewX(-14deg)' }] : [{ transform: 'translateX(0) skewX(-14deg)' }, { transform: 'translateX(112%) skewX(-14deg)' }], { duration: ms, fill: 'both', easing: 'cubic-bezier(.5,0,.4,1)' }) }
-    else if (kind === 'strips') for (let i = 0; i < 9; i++) last = run(put(`left:0;right:0;top:${i * 11.12}%;height:11.3%;background:${col};transform-origin:50% 0`), { transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }, { delay: i * ms * 0.03 })
-    else if (kind === 'gate') for (const s of [0, 1]) { last = run(put(`left:0;right:0;${s ? 'bottom' : 'top'}:0;height:50.2%;background:${col};box-shadow:0 0 0 2px var(--g-accent),0 0 30px var(--g-accent)`), { transform: `translateY(${s ? 101 : -101}%)` }, { transform: 'none' }) }
-    else if (kind === 'tiles') { const nx = 16, ny = 9; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const at = ((x * 7 + y * 13) % 11 + x) / 26; last = run(put(`left:${x * 6.25}%;top:${y * 11.11}%;width:6.35%;height:11.2%;background:${col}`), { opacity: 0 }, { opacity: 1 }, { duration: 1, delay: ms * (out ? at : 1 - at) * 0.95, easing: 'steps(1)' }) } }
-    else last = run(put(`inset:0;background:${col}`), { opacity: 0 }, { opacity: 1 })
-    if (!out) { const mine = w.firstElementChild; this.ui.later(seconds + 0.25, () => { if (w.firstElementChild === mine) w.innerHTML = '' }) } void last
+    if (kind === 'iris') { const d = Math.hypot(this.ui.w, this.ui.h) * 1.05; run(put(`left:50%;top:50%;width:${d}px;height:${d}px;margin:${-d / 2}px;border-radius:50%;box-shadow:0 0 0 ${d}px ${col}`), { transform: 'scale(1)' }, { transform: 'scale(0)' }) }
+    else if (kind === 'slide') { const e = put(`inset:-10% -35%;background:${col}`); e.animate(out ? [{ transform: 'translateX(-112%) skewX(-14deg)' }, { transform: 'translateX(0) skewX(-14deg)' }] : [{ transform: 'translateX(0) skewX(-14deg)' }, { transform: 'translateX(112%) skewX(-14deg)' }], { duration: ms, fill: 'both', easing: 'cubic-bezier(.5,0,.4,1)' }) }
+    else if (kind === 'strips') for (let i = 0; i < 9; i++) run(put(`left:0;right:0;top:${i * 11.12}%;height:11.3%;background:${col};transform-origin:50% 0`), { transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }, { delay: i * ms * 0.03 })
+    else if (kind === 'gate') for (const s of [0, 1]) { run(put(`left:0;right:0;${s ? 'bottom' : 'top'}:0;height:50.2%;background:${col};box-shadow:0 0 0 2px var(--g-accent),0 0 30px var(--g-accent)`), { transform: `translateY(${s ? 101 : -101}%)` }, { transform: 'none' }) }
+    else if (kind === 'tiles') { const nx = 16, ny = 9; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const at = ((x * 7 + y * 13) % 11 + x) / 26; run(put(`left:${x * 6.25}%;top:${y * 11.11}%;width:6.35%;height:11.2%;background:${col}`), { opacity: 0 }, { opacity: 1 }, { duration: 1, delay: ms * (out ? at : 1 - at) * 0.95, easing: 'steps(1)' }) } }
+    else run(put(`inset:0;background:${col}`), { opacity: 0 }, { opacity: 1 })
+    if (!out) { const mine = w.firstElementChild; this.ui.later(seconds + 0.25, () => { if (w.firstElementChild === mine) w.innerHTML = '' }) }
   }
   /** @internal */ sceneStart() { this.leaving = false; this.g.demo = false; this.covers = false; if (this.g.sceneName !== 'title' || this.g.config.scenes?.title) this.fill(false) }
   /** @internal */ sceneReady() { this.checkTurn(); this.ui.gate() }
   /** @internal takes every screen of the old scene away */
   sceneEnd() {
-    const ui = this.ui; this.unfit?.(); this.unfit = undefined; for (const l of ui.nav.layers.splice(0)) (l as any).undo?.()
+    const ui = this.ui; this.unshield?.(); this.unfit?.(); this.unfit = undefined; for (const l of ui.nav.layers.splice(0)) (l as any).undo?.()
     for (const s of [...ui.el.querySelectorAll('.ui-screen,.ui-talk')]) s.remove()
     this.home = this.homeLayer = undefined; this.motes = undefined; this.burst = undefined; this.paused = undefined; this.ends = undefined; this.fx = []; this.redo = undefined; for (const r of this.g.render.rigs) r.three.clearViewOffset(); this.eye = undefined; ui.gate()
   }
@@ -382,7 +397,7 @@ export class Shell {
 
   // ---- hints and turning the phone ----
   hints() {
-    const ui = this.ui, l = ui.nav?.top, h = ui.nav?.hand; if (!l || l.loose || h === 'touch' || h === 'mouse' || !l.el.classList.contains('ui-screen')) { this.hint.remove(); return }
+    const ui = this.ui, l = ui.nav?.top, h = ui.nav?.hand; if (!l || l.loose || l.player || h === 'touch' || h === 'mouse' || !l.el.classList.contains('ui-screen')) { this.hint.remove(); return }
     this.hint.innerHTML = `<span>${ui.glyph('ok')} ${esc(this.word('select'))}</span>${l.back ? `<span>${ui.glyph('back')} ${esc(this.word('back'))}</span>` : ''}`; if (this.hint.parentElement !== l.el) l.el.appendChild(this.hint)
     const r = this.redo; if (r && r.hand !== h) { this.redo = undefined; if (r.el === l.el) r.fn() }
   }
@@ -393,10 +408,12 @@ export class Shell {
   }
 
   /** @internal */ frame(dt: number) {
-    const { ui, g } = this; this.fx = this.fx.filter((f) => f(dt))
+    const { ui, g } = this; this.stepping = false; this.fx = this.fx.filter((f) => f(dt))
     if (g.demo && g.render.rigs[0]) { this.aim(g.render.rigs[0].three as PerspectiveCamera, dt); for (const p of g.players) if (p.entity) p.entity.safe = 1 }
     if (this.home) this.motes?.frame(dt, ui.w, ui.h, ui.u)
     if (this.burst && !this.burst.frame(dt, ui.w, ui.h, ui.u)) { this.burst.el.remove(); this.burst = undefined }
   }
 }
 const _at = new Vector3(), _dir = new Vector3()
+/** A value from min to max on a slider from 0 to 1. Where the range is wide, equal steps multiply, so that 1 is near the middle. */
+const scale = (min: number, max: number, get: () => number, set: (v: number) => void) => max / min > 5 ? { get: () => Math.log(get() / min) / Math.log(max / min), set: (v: number) => set(min * (max / min) ** v) } : { get: () => (get() - min) / (max - min), set: (v: number) => set(min + v * (max - min)) }

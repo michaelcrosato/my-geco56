@@ -16,6 +16,9 @@ export interface Layer {
   /** Hears every press first. Return true to keep it. */ press?: (m: Move, from: From, p?: Player) => boolean | void
   /** Does not take the players' buttons away from the game. */ loose?: boolean
   /** Can be interrupted by the pause menu. */ light?: boolean
+  /** Hears any key, click or controller button while the game has them too: lines spoken in a cutscene. Goes with loose. */ ears?: () => void
+  /** Chosen from by scripts that press actions. */ picks?: boolean
+  /** Seconds in which nothing can be chosen yet. */ calm?: number
   /** @internal ends the input module's menu */ stop?: () => void
 }
 const DIR: Partial<Record<Move, [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
@@ -25,21 +28,24 @@ export class Nav {
   /** The kind of device used last, for the hints. */
   hand: Hand
   /** The last press: who is in the lobby first. */ from: From = { hand: 'keyboard', id: 'keys' }
-  private mx = -1; private my = -1
+  private mx = -1; private my = -1; private buttons = -1
   /** Stands in where the input module does not look after menus. */ readonly standin?: Standin
   constructor(readonly ui: Ui) {
     this.hand = ui.tv ? 'remote' : ui.touch ? 'touch' : 'keyboard'
     if (!(ui.g.inputs as any).menu) this.standin = new Standin(ui)
     // "Press anything": keys that mean nothing in menus. And while someone types, Enter and Escape still work.
     addEventListener('keydown', (e) => {
-      if (!this.top || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+      if (!this.top || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      if (this.top.ears && e.code !== 'Escape') { this.top.ears(); return }
+      if (e.defaultPrevented) return
       const from: From = { hand: 'keyboard', id: 'keys' }, field = (e.target as Element)?.closest?.<HTMLElement>('input,textarea')
       if (field) { if (e.key === 'Escape') this.press('back', from); else if (e.key === 'Enter' && field.tagName === 'INPUT') { e.preventDefault(); field.dispatchEvent(new CustomEvent('pick')) } } else if (/^(Key|Digit|Numpad\d)/.test(e.code)) this.press('other', from)
     }, true)
+    addEventListener('pointerdown', () => this.top?.ears?.(), true)
     const root = ui.el
     root.addEventListener('click', (e) => {
-      const t = e.target as Element, el = t.closest?.<HTMLElement>('[data-f]'), l = this.layerOf(el ?? t); if (!l || !this.active().includes(l)) return
-      if (el) { this.focus(el, true); this.activate(l, el) } else l.press?.('other', { hand: this.hand, id: this.hand === 'touch' ? 'touch' : 'keys' })
+      const t = e.target as Element, el = t.closest?.<HTMLElement>('[data-f]'), l = this.layerOf(el ?? t); if (!l || l.ears || !this.active().includes(l) || (l.calm! > 0 && e.isTrusted)) return
+      if (el) { this.focus(el, true); this.activate(el) } else l.press?.('other', { hand: this.hand, id: this.hand === 'touch' ? 'touch' : 'keys' })
     })
     root.addEventListener('pointerdown', (e) => { const mouse = e.pointerType === 'mouse'; this.use(mouse ? 'mouse' : 'touch'); this.from = mouse ? { hand: 'mouse', id: 'keys' } : { hand: 'touch', id: 'touch' } }, true)
     root.addEventListener('pointermove', (e) => {
@@ -73,9 +79,9 @@ export class Nav {
     if (box) { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), m = 14 * this.ui.u; if (a.top < b.top + m) box.scrollTop -= b.top + m - a.top; else if (a.bottom > b.bottom - m) box.scrollTop += a.bottom - b.bottom + m; if (a.left < b.left + m) box.scrollLeft -= b.left + m - a.left; else if (a.right > b.right - m) box.scrollLeft += a.right - b.right + m }
     if (fresh) { el.dispatchEvent(new CustomEvent('light')); if (!quiet) this.ui.sound('ui_move') }
   }
-  private activate(l: Layer, el: HTMLElement) {
+  private activate(el: HTMLElement) {
     if (el.classList.contains('off')) { this.refuse(el); return }
-    this.ui.sound(el.dataset.f === 'back' ? 'ui_back' : 'ui_ok'); el.dispatchEvent(new CustomEvent('pick')); void l
+    this.ui.sound(el.dataset.f === 'back' ? 'ui_back' : 'ui_ok'); el.dispatchEvent(new CustomEvent('pick'))
   }
   /** Shakes something that cannot be chosen. */
   refuse(el: HTMLElement | null) { this.ui.sound('ui_error'); el?.animate?.([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-5px)' }, { transform: 'none' }], { duration: 300 }) }
@@ -85,13 +91,23 @@ export class Nav {
     this.use(from.hand); this.from = from
     const open = this.active(), shell = this.ui.shell; if (!open.length || (this.top!.light && m === 'start')) { if (!repeat && (m === 'start' || m === 'back')) shell.pause(); return }
     const l = open.length === 1 && (!open[0].player || this.ui.g.players.length === 1) ? open[0] : open.find((x) => x.player === (p ?? this.standin?.owner(from))); if (!l) return
+    const d = DIR[m]; if (l.calm! > 0 && !d) return
     if (l.press?.(m, from, p)) return
-    const d = DIR[m]
     if (d) { if (l.at && (l.at as any)._adjust?.(d[0], d[1])) { this.ui.sound('ui_move'); return } this.move(l, d[0], d[1], repeat); return }
     if (repeat) return
-    if (m === 'ok') { if (l.at) this.activate(l, l.at) }
+    if (m === 'ok') { if (l.at) this.activate(l.at) }
     else if ((m === 'back' || m === 'start') && l.back) { this.ui.sound('ui_back'); l.back() }
     else if (m === 'prev' || m === 'next') { const list = this.items(l), i = l.at ? list.indexOf(l.at) : -1; if (list.length) this.focus(list[(i + (m === 'prev' ? -1 : 1) + list.length) % list.length]) }
+  }
+  /** @internal controllers, for layers with ears; and scripts, which press actions rather than keys: they read on, or take what is lit */
+  frame() {
+    const l = this.top; if (!l?.ears) { this.buttons = -1; return } let now = 0
+    try { for (const p of navigator.getGamepads?.() ?? []) p?.buttons.forEach((b, i) => { if (b.pressed && i !== 9) now |= 1 << i }) } catch { /* not allowed in this frame */ }
+    const fresh = this.buttons >= 0 && now & ~this.buttons; this.buttons = now; if (fresh) l.ears()
+  }
+  /** @internal */ tick() {
+    const l = this.top; if (!this.ui.g.tool.hold || !l || !(l.ears || l.light || l.picks)) return
+    if ((l.player ? [l.player] : this.ui.g.players).some((p) => (p.input as any).forced && p.input._now & ~p.input._was)) l.ears ? l.ears() : this.press('ok', { hand: this.hand, id: 'keys' }, false, l.player)
   }
   private move(l: Layer, dx: number, dy: number, repeat: boolean) {
     const list = this.items(l); if (!list.length) return

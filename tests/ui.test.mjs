@@ -133,6 +133,29 @@ test('sixty things on the display cost little', async () => {
   console.log(`# ${ms.toFixed(3)} ms per frame`); assert.ok(ms < 0.6, `${ms} ms`); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
+test('the scene behind the title keeps nothing and leads nowhere', async () => {
+  const s = await title({ body: `g.plane({ size: 20 }); g.save.runs = (g.save.runs ?? 0) + 1; g.session.seen = true; g.save.list = [1]; g.after(0.3, () => { g.save.best = 9; g.go('other'); g.win() }); g.state.mine = g.save.runs`, config: `scenes: { other(g) { g.plane({ size: 5 }) } }` })
+  await s.run(2); assert.equal((await where(s)).scene, 'title'); assert.equal(await s.eval((g) => g.state.mine), 1); await s.eval((g) => g.go('play')); await s.run(1)
+  assert.deepEqual(await s.eval((g) => [g.sceneName, g.save.runs, g.session.seen, g.demo]), ['play', 1, true, false]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('a clock that is taken away or started again does nothing; scripts read on by pressing actions', async () => {
+  const s = await play(`const log: any[] = (g.state.log = []); g.plane({ size: 20 }); g.hud.timer('bomb', { from: 1, done: () => log.push('boom') }); g.hud.timer('late', { from: 1, done: () => log.push('early') }); g.after(0.5, () => { g.hud.remove('bomb'); g.hud.timer('late', { from: 1, done: () => log.push('late') }) })
+    void (async () => { await g.say('Ann', 'One.'); log.push('read'); log.push(await g.ask('Well?', ['Yes', 'No'])); log.push(await g.menu({ title: 'Shop', items: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] })) })()`, { config: `controls: ['jump']` })
+  await s.run(1.2); assert.deepEqual(await s.eval((g) => g.state.log), []); await s.run(0.6); assert.deepEqual(await s.eval((g) => g.state.log), ['late'])
+  const press = async () => { await s.eval((g) => { g.paused = false; g.player.input.set({ press: ['jump'] }) }); await s.run(0.2) }; for (let i = 0; i < 5; i++) await press()
+  assert.deepEqual(await s.eval((g) => g.state.log), ['late', 'read', 0, 'a']); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('a cutscene hides the display but not its words, any key reads on, and skipping runs through them', async () => {
+  const s = await play(`const log: any[] = (g.state.log = []); g.plane({ size: 20 }); g.hud.bar('hp', { value: () => 1, icon: 'heart' }); (g as any).filming = true; g.emit('filming', true); g.hud.banner('Hollowmere')
+    void (async () => { for (const t of ['One', 'Two', 'Three', 'Four']) { await g.say('Ann', t + ', and a good many words after it.'); log.push(t) } (g as any).filming = false; g.emit('filming', false) })()`, { config: `controls: ['jump']` })
+  const seen = (q) => s.eval((g, q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).visibility === 'visible' && +getComputedStyle(e).opacity > 0.5 }, q)
+  await s.run(0.5); await s.run(0.2); assert.equal(await seen('.h-bar'), false); assert.equal(await seen('.ui-banner'), true); assert.equal(await seen('.ui-box'), true); assert.equal(await s.eval((g) => g.ui.busy), false, 'the game keeps its buttons, so that holding one can skip')
+  for (const log of [[], ['One'], ['One']]) { await s.page.keyboard.press('KeyQ'); await s.run(0.1); assert.deepEqual(await s.eval((g) => g.state.log), log) }
+  await s.eval((g) => { g.hurry = 14 }); await s.run(0.5); await s.run(0.1); assert.deepEqual(await s.eval((g) => g.state.log), ['One', 'Two', 'Three', 'Four']); await s.run(0.4); assert.equal(await seen('.h-bar'), true); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('mistakes are explained', async () => {
   const s = await play(BODY + `
     const say: string[] = g.state.say = [], t = (f: () => any) => { try { const r = f(); if (r?.catch) r.catch((e: any) => say.push(e.message)) } catch (e: any) { say.push(e.message) } }

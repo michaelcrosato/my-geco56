@@ -104,7 +104,7 @@ export interface HudMinimapOptions {
   range?: number
   /** Default 'circle'. */
   shape?: 'circle' | 'square'
-  /** What to show, by tag: { enemy: '#ff4d4d', chest: { icon: 'chest', color: '#ffd24a' } }. */
+  /** What to show, by tag: { enemy: '#ff4d4d', chest: { icon: 'chest', color: '#ffd24a' } }. Default: enemies. */
   icons?: Record<string, string | { color?: string; icon?: string; size?: number; /** Waits at the rim while it is out of range. */ edge?: boolean }>
   /** Default 'top-right'. */
   at?: HudAnchor
@@ -167,10 +167,11 @@ export class Hud {
   readonly el = div('ui-hud')
   /** @internal its size or contents changed */ dirty = true
   private world = div('ui-world'); private stacks = new Map<HudAnchor, HTMLElement>(); private items = new Map<string, Item>(); private toasts = div('ui-toasts'); private marks: Mark[] = []; private lives = new Map<Entity, Life>(); private pops: Pop[] = []; private banners: (() => void)[] = []; private banned = false
+  /** Height taken at the bottom, so that subtitles stay above it. */ private floor = 0
   private pv = new Matrix4(); private rect = [0, 0, 1, 1]; private aimEl?: HTMLElement; private watch: ResizeObserver; private wait = 0; private spare: Life[] = []
   constructor(readonly ui: Ui, readonly player: Player | null) {
-    this.el.append(this.world, this.toasts); ui.el.insertBefore(this.el, ui.el.querySelector(':scope>.ui-talk,:scope>.ui-screen,:scope>.ui-wipe'))
-    this.watch = new ResizeObserver(() => { this.dirty = true }); if (!player && ui.touch) this.pauseButton()
+    this.el.dataset.layer = this.world.dataset.world = ''; this.el.append(this.world, this.toasts); ui.el.insertBefore(this.el, ui.el.querySelector(':scope>.ui-talk,:scope>.ui-screen,:scope>.ui-wipe'))
+    this.watch = new ResizeObserver(() => { this.dirty = true }); if (!player) { this.el.classList.add('all'); if (ui.touch) this.pauseButton() }
   }
   private get g() { return this.ui.g }
   /** Which camera it belongs to. */ private get view() { return this.player ? Math.min(this.player.view, this.g.render.rigs.length - 1) : 0 }
@@ -226,11 +227,10 @@ export class Hud {
     const opt: HudTextOptions = typeof o === 'string' ? { value: o } : check(o, 'HudTextOptions', `g.hud.text('${id}')`), el = div(`h-it h-text ${opt.size ?? ''}`, `${this.ui.icon(opt.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; if (opt.color) el.style.color = opt.color; let s: string | undefined
     return this.put(id, { el, at: opt.at ?? 'top', update: () => { const t = String(typeof opt.value === 'function' ? this.read(id, opt.value) ?? '' : opt.value); if (t !== s) { v.innerHTML = this.ui.rich(s = t, this.player ?? undefined); el.classList.toggle('ui-hide', !t) } } })
   }
-  /** A clock: counts up, or down with from. */
+  /** A clock: counts up, or down with from. Taking it away, or starting it again, also calls off what it would have done. */
   timer(id: string, o: HudTimerOptions = {}): HTMLElement {
-    check(o, 'HudTimerOptions', `g.hud.timer('${id}')`); const { g } = this, t0 = g.time, el = div('h-it h-timer', `${this.ui.icon(o.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; let s = '', tick = -1, late = false
-    if (o.from !== undefined && o.done && !g.demo) { const h = g.after(o.from, o.done); void h }
-    return this.put(id, { el, at: o.at ?? 'top', update: () => {
+    check(o, 'HudTimerOptions', `g.hud.timer('${id}')`); const { g } = this, t0 = g.time, end = o.from !== undefined && o.done && !g.demo ? g.after(o.from, o.done) : undefined, el = div('h-it h-timer', `${this.ui.icon(o.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; let s = '', tick = -1, late = false
+    return this.put(id, { el, at: o.at ?? 'top', gone: () => end?.cancel(), update: () => {
       const down = o.from !== undefined, t = Math.max(0, o.value ? this.read(id, o.value) : down ? o.from! - (g.time - t0) : g.time - t0), whole = down ? Math.ceil(t) : Math.floor(t), last = down && t <= (o.warn ?? 10) && t > 0
       const x = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick') }
     } })
@@ -256,7 +256,7 @@ export class Hud {
   banner(title: string, text = '', seconds = 2.2): void {
     if (this.g.demo) return
     const show = () => {
-      this.banned = true; const el = div('ui-banner'), [, , w, h] = this.rect, W = w * this.ui.w, H = h * this.ui.h; el.appendChild(this.ui.shell.letters(title, Math.min(W * 0.78, 720 * this.ui.u), Math.min(H * 0.2, 104 * this.ui.u), { rows: 2, align: 'center', arc: 0 }).el); if (text) el.appendChild(div('', this.ui.rich(text, this.player ?? undefined), 'p')); this.el.appendChild(el)
+      this.banned = true; const el = div('ui-banner'), [, , w, h] = this.rect, W = w * this.ui.w, H = h * this.ui.h; el.appendChild(this.ui.shell.letters(title, Math.min(W * 0.78, 720 * this.u), Math.min(H * 0.2, 104 * this.u), { rows: 2, align: 'center', arc: 0 }).el); if (text) el.appendChild(div('', this.ui.rich(text, this.player ?? undefined), 'p')); this.el.appendChild(el)
       this.later(seconds, () => { el.classList.add('out'); this.later(0.24, () => { el.remove(); this.banned = false; this.banners.shift()?.() }) })
     }
     if (this.banned) this.banners.push(show); else show()
@@ -278,7 +278,7 @@ export class Hud {
   crosshair(kind: Crosshair = 'dot', o: HudCrosshairOptions = {}): void {
     const kinds: Crosshair[] = ['dot', 'cross', 'circle', 'brackets', 'none']; if (!kinds.includes(kind)) fail(`g.hud.crosshair('${kind}'): there is no such crosshair.`, suggest(kind, kinds)); check(o, 'HudCrosshairOptions', 'g.hud.crosshair')
     this.aimEl?.remove(); this.aimEl = undefined; this.items.delete('crosshair'); if (kind === 'none') return
-    const u = this.ui.u, el = this.aimEl = div('ui-aim'), arm = (a: number) => `<div style="position:absolute;transform:rotate(${a}deg)"><i style="left:${7 * u}px;top:${-u}px;width:${9 * u}px;height:${2 * u}px"></i></div>`, hit = (a: number) => `<i style="left:${9 * u}px;top:${-1.25 * u}px;width:${11 * u}px;height:${2.5 * u}px;transform-origin:${-9 * u}px 50%;transform:rotate(${a}deg)"></i>`
+    const u = this.u, el = this.aimEl = div('ui-aim'), arm = (a: number) => `<div style="position:absolute;transform:rotate(${a}deg)"><i style="left:${7 * u}px;top:${-u}px;width:${9 * u}px;height:${2 * u}px"></i></div>`, hit = (a: number) => `<i style="left:${9 * u}px;top:${-1.25 * u}px;width:${11 * u}px;height:${2.5 * u}px;transform-origin:${-9 * u}px 50%;transform:rotate(${a}deg)"></i>`
     el.innerHTML = (kind === 'dot' ? `<i style="left:${-2.5 * u}px;top:${-2.5 * u}px;width:${5 * u}px;height:${5 * u}px;border-radius:50%"></i>` : kind === 'cross' ? [0, 90, 180, 270].map(arm).join('') + `<i style="left:${-u}px;top:${-u}px;width:${2 * u}px;height:${2 * u}px"></i>` : `<div class="o" style="position:absolute;left:${-15 * u}px;top:${-15 * u}px;width:${30 * u}px;height:${30 * u}px;border:${2 * u}px solid currentColor;border-radius:${kind === 'circle' ? '50%' : 0};${kind === 'brackets' ? `border-left-color:transparent;border-right-color:transparent;clip-path:polygon(0 0,30% 0,30% 100%,70% 100%,70% 0,100% 0,100% 100%,0 100%)` : ''}"></div><i style="left:${-1.5 * u}px;top:${-1.5 * u}px;width:${3 * u}px;height:${3 * u}px;border-radius:50%"></i>`) + `<div class="hit">${[45, 135, 225, 315].map(hit).join('')}</div>`
     if (o.color) el.style.color = o.color; this.el.appendChild(el); const arms = [...el.querySelectorAll<HTMLElement>(':scope>div>i')].filter((x) => !x.closest('.hit')), ring = el.querySelector<HTMLElement>('.o'); let was = -1
     if (o.spread) this.items.set('crosshair', { el, update: () => { const s = Math.round(clamp(this.read('crosshair', o.spread!)) * 40) / 40; if (s === was) return; was = s; for (const a of arms) a.style.transform = `translateX(${s * 22 * u}px)`; if (ring) ring.style.transform = `scale(${1 + s * 0.9})` } })
@@ -322,7 +322,7 @@ export class Hud {
   /** Words that jump up from a place and fade: damage, points, "Miss". */
   popup(at: Entity | Place, text: string | number, o: HudPopupOptions = {}): void {
     if (this.g.demo) return; check(o, 'HudPopupOptions', 'g.hud.popup'); const all = this.each(); if (all[0] !== this) { for (const h of all) h.popup(at, text, o); return }
-    let p = this.pops.find((x) => !x.live); if (!p) { if (this.pops.length > 40) p = this.pops.reduce((a, b) => a.t > b.t ? a : b); else { const el = div('w-it w-pop', '<span></span>'); this.el.insertBefore(el, this.toasts); this.pops.push(p = { el, span: el.firstElementChild as HTMLElement, at: new Vector3() } as any as Pop) } }
+    let p = this.pops.find((x) => !x.live); if (!p) { if (this.pops.length > 40) p = this.pops.reduce((a, b) => a.t > b.t ? a : b); else { const el = div('w-it w-pop', '<span></span>'); el.dataset.world = ''; this.el.insertBefore(el, this.toasts); this.pops.push(p = { el, span: el.firstElementChild as HTMLElement, at: new Vector3() } as any as Pop) } }
     if (at instanceof Entity) { p!.at.copy(at._ob.position); p!.at.y += tallness(at) * 0.85 } else toVec(at, p!.at, undefined, 'g.hud.popup')
     p!.span.innerHTML = `${this.ui.icon(o.icon)}${esc(text)}`; p!.el.style.setProperty('--c', o.color ?? (o.crit ? 'var(--g-warn)' : '#fff')); p!.el.style.display = ''; Object.assign(p!, { t: 0, life: o.crit ? 1.05 : 0.85, dx: (fxRng.next() - 0.5) * 46, dy: -(52 + fxRng.next() * 18), size: (o.size ?? 1) * (o.crit ? 1.5 : 1), crit: !!o.crit, live: true })
   }
@@ -330,10 +330,10 @@ export class Hud {
   /** A map around the player, with everything that has one of the given tags. */
   minimap(o: HudMinimapOptions = {}): HTMLElement {
     check(o, 'HudMinimapOptions', 'g.hud.minimap'); const { g, ui } = this, size = o.size ?? (ui.short || ui.tall ? 100 : 132), el = div(`h-it h-map ${o.shape === 'square' ? 'square' : ''}`, '<canvas></canvas>'), c = el.firstElementChild as HTMLCanvasElement, x = c.getContext('2d')!; el.style.setProperty('--d', String(size)); const range = o.range ?? 40, paths = new Map<string, { p: Path2D; w: number }>(); let wait = 0
-    const list = Object.entries(o.icons ?? {}).map(([tag, v]) => ({ tag, size: 1, edge: false, color: '#ffffff', ...(typeof v === 'string' ? { color: v } : v) })), pathOf = (n: string) => { let p = paths.get(n); if (!p) { const s = ui.icon(n), d = / d="([^"]+)"/.exec(s)?.[1] ?? '', w = +(/viewBox="0 0 (\d+)/.exec(s)?.[1] ?? 512); paths.set(n, p = { p: new Path2D(d), w }) } return p }
+    const list = Object.entries(o.icons ?? { enemy: ui.current.bad }).map(([tag, v]) => ({ tag, size: 1, edge: false, color: '#ffffff', ...(typeof v === 'string' ? { color: v } : v) })), pathOf = (n: string) => { let p = paths.get(n); if (!p) { const s = ui.icon(n), d = / d="([^"]+)"/.exec(s)?.[1] ?? '', w = +(/viewBox="0 0 (\d+)/.exec(s)?.[1] ?? 512); paths.set(n, p = { p: new Path2D(d), w }) } return p }
     return this.put('minimap', { el, at: o.at ?? 'top-right', update: (dt) => {
       if ((wait -= dt) > 0) return; wait = 0.032
-      const dpr = Math.min(2, devicePixelRatio || 1), n = Math.round(size * ui.u * dpr); if (c.width !== n) c.width = c.height = n
+      const u = this.u, dpr = Math.min(2, devicePixelRatio || 1), n = Math.round(size * u * dpr); if (c.width !== n) c.width = c.height = n
       const p = this.player ?? g.player, me = p?.entity, rig = g.render.rigs[p?.view ?? 0] ?? g.render.rigs[0], cx = me ? me._ob.position.x : rig.three.position.x, cz = me ? me._ob.position.z : rig.three.position.z, dir = rig.three.getWorldDirection(_v), yaw = o.north ? 0 : Math.atan2(dir.x, dir.z) + Math.PI, k = n / 2 / range, co = Math.cos(yaw), si = Math.sin(yaw), R = n / 2
       x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = `rgba(${ui.current.shade},.72)`; x.clearRect(0, 0, n, n); x.fillRect(0, 0, n, n)
       const map = (g as any).worldMap as { image: CanvasImageSource; x: number; z: number; w: number; h: number } | undefined
@@ -341,13 +341,13 @@ export class Hud {
       if (map?.image) { x.globalAlpha = 0.92; x.drawImage(map.image, (map.x - cx) * k, (map.z - cz) * k, map.w * k, map.h * k); x.globalAlpha = 1 }
       else { x.strokeStyle = 'rgba(255,255,255,.13)'; x.lineWidth = dpr; const step = range / 2, ox = ((cx % step) + step) % step, oz = ((cz % step) + step) % step; x.beginPath(); for (let i = -4; i <= 4; i++) { x.moveTo((i * step - ox) * k, -n); x.lineTo((i * step - ox) * k, n); x.moveTo(-n, (i * step - oz) * k); x.lineTo(n, (i * step - oz) * k) } x.stroke() }
       x.setTransform(1, 0, 0, 1, R, R); const blip = (px: number, pz: number, b: typeof list[number]) => {
-        let sx = ((px - cx) * co - (pz - cz) * si) * k, sy = ((px - cx) * si + (pz - cz) * co) * k; const rim = R - 7 * dpr * ui.u, far = o.shape === 'square' ? Math.max(Math.abs(sx), Math.abs(sy)) : Math.hypot(sx, sy); if (far > rim) { if (!b.edge) { if (far > R + 6) return } else { sx *= rim / far; sy *= rim / far } }
-        const s = (b.icon ? 8 : 3.6) * b.size * dpr * ui.u; if (b.icon) { const q = pathOf(b.icon), z = s * 2 / q.w; x.save(); x.translate(sx - s, sy - s); x.scale(z, z); x.lineWidth = 3 * dpr / z; x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineJoin = 'round'; x.stroke(q.p); x.fillStyle = b.color; x.fill(q.p); x.restore() } else { x.beginPath(); x.arc(sx, sy, s, 0, 6.29); x.fillStyle = b.color; x.fill(); x.lineWidth = 1.4 * dpr; x.strokeStyle = 'rgba(0,0,0,.6)'; x.stroke() }
+        let sx = ((px - cx) * co - (pz - cz) * si) * k, sy = ((px - cx) * si + (pz - cz) * co) * k; const rim = R - 7 * dpr * u, far = o.shape === 'square' ? Math.max(Math.abs(sx), Math.abs(sy)) : Math.hypot(sx, sy); if (far > rim) { if (!b.edge) { if (far > R + 6) return } else { sx *= rim / far; sy *= rim / far } }
+        const s = (b.icon ? 8 : 3.6) * b.size * dpr * u; if (b.icon) { const q = pathOf(b.icon), z = s * 2 / q.w; x.save(); x.translate(sx - s, sy - s); x.scale(z, z); x.lineWidth = 3 * dpr / z; x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineJoin = 'round'; x.stroke(q.p); x.fillStyle = b.color; x.fill(q.p); x.restore() } else { x.beginPath(); x.arc(sx, sy, s, 0, 6.29); x.fillStyle = b.color; x.fill(); x.lineWidth = 1.4 * dpr; x.strokeStyle = 'rgba(0,0,0,.6)'; x.stroke() }
       }
       for (const b of list) for (const e of g.all(b.tag)) if (e !== me && e._ob.visible) blip(e._ob.position.x, e._ob.position.z, b)
       for (const m of this.marks) if (m.alive) { const q = m.to instanceof Entity ? m.to._ob.position : m.to; blip(q.x, q.z, { tag: '', size: 1, edge: true, color: solid(ui, m.o.color), icon: m.o.icon }) }
       for (const q of g.players) if (q !== p && q.entity?.alive) blip(q.entity._ob.position.x, q.entity._ob.position.z, { tag: '', size: 1.25, edge: false, color: q.color })
-      const face = me ? me.yaw : Math.atan2(dir.x, dir.z), a = -face + yaw + Math.PI, s = 6.4 * dpr * ui.u; x.save(); x.translate(0, 0); x.rotate(a); x.beginPath(); x.moveTo(0, -s * 1.15); x.lineTo(s * 0.8, s * 0.85); x.lineTo(0, s * 0.42); x.lineTo(-s * 0.8, s * 0.85); x.closePath(); x.fillStyle = this.player ? this.player.color : '#fff'; x.fill(); x.lineWidth = 1.6 * dpr; x.strokeStyle = 'rgba(0,0,0,.75)'; x.stroke(); x.restore()
+      const face = me ? me.yaw : Math.atan2(dir.x, dir.z), a = -face + yaw + Math.PI, s = 6.4 * dpr * u; x.save(); x.translate(0, 0); x.rotate(a); x.beginPath(); x.moveTo(0, -s * 1.15); x.lineTo(s * 0.8, s * 0.85); x.lineTo(0, s * 0.42); x.lineTo(-s * 0.8, s * 0.85); x.closePath(); x.fillStyle = this.player ? this.player.color : '#fff'; x.fill(); x.lineWidth = 1.6 * dpr; x.strokeStyle = 'rgba(0,0,0,.75)'; x.stroke(); x.restore()
     } })
   }
   private pauseButton() { const b = div('ui-pause', this.ui.icon('pause'), 'button'); b.addEventListener('click', () => this.ui.shell.pause()); this.el.appendChild(b) }
@@ -362,8 +362,10 @@ export class Hud {
   /** Where a point of the world is on this display. w is below 0 behind the camera. */
   private project(x: number, y: number, z: number) { const e = this.pv.elements, w = e[3] * x + e[7] * y + e[11] * z + e[15], k = 1 / (Math.abs(w) || 1e-6); _p.x = ((e[0] * x + e[4] * y + e[8] * z + e[12]) * k * 0.5 + 0.5) * this.W; _p.y = (0.5 - (e[1] * x + e[5] * y + e[9] * z + e[13]) * k * 0.5) * this.H; _p.w = w; return _p }
   private W = 1; private H = 1
+  /** Everything is drawn a little smaller in a small part of a divided screen. */ private k = 1
+  private get u() { return this.ui.u * this.k }
   private follow(dt: number) {
-    const { g, ui } = this, cam = g.render.rigs[this.view].three, u = ui.u, asp = this.W / this.H; if (Math.abs(cam.aspect - asp) > 1e-3) cam.aspect = asp
+    const { g } = this, cam = g.render.rigs[this.view].three, u = this.u, asp = this.W / this.H; if (Math.abs(cam.aspect - asp) > 1e-3) cam.aspect = asp
     // The camera moved just now, after the last picture: work with where it is, not where it was.
     cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.pv.multiplyMatrices(cam.projectionMatrix, _m.copy(cam.matrixWorld).invert()); const eye = cam.position, zoom = this.H / (2 * Math.tan(cam.fov * Math.PI / 360))
     for (let i = this.marks.length - 1; i >= 0; i--) {
@@ -375,7 +377,7 @@ export class Hud {
       m.el.style.transform = `translate3d(${x.toFixed(1)}px,${(y - 18 * u).toFixed(1)}px,0)`; if (m.far) { const t = `${Math.round(d)} m`; if (t !== m.text) m.far.textContent = m.text = t }
     }
     for (const [e, l] of this.lives) {
-      if (!e.alive && l.show <= 0 || !this.g.entities.includes(e) && l.now <= 0.01) { this.lives.delete(e); if (l.o.name) l.el.remove(); else { l.el.style.visibility = 'hidden'; l.on = false; this.spare.push(l) } continue }
+      if (!e.alive && l.show <= 0 || !e._ob.parent && l.now <= 0.01) { this.lives.delete(e); if (l.o.name) l.el.remove(); else { l.el.style.visibility = 'hidden'; l.on = false; this.spare.push(l) } continue }
       const k = e.maxHp > 0 ? clamp(e.hp / e.maxHp) : 0; if (k !== l.was) { if (k < l.was) l.hold = 0.35; l.was = k; l.show = e.alive ? 3.5 : 0.7 } l.show -= dt
       const q = e._ob.position, p = this.project(q.x, q.y + l.h, q.z), dist = Math.hypot(q.x - eye.x, q.y - eye.y, q.z - eye.z), see = (l.show > 0 || !!l.o.always) && p.w > 0 && dist < 60 && p.x > -60 && p.x < this.W + 60 && p.y > -30 && p.y < this.H + 30; if (see !== l.on) l.el.style.visibility = (l.on = see) ? '' : 'hidden'; if (!see) continue
       l.now = damp(l.now, k, 20, dt); if (l.hold > 0) l.hold -= dt; else l.late = Math.max(l.now, l.late - dt * 1.3); if (l.late < l.now) l.late = l.now
@@ -392,11 +394,13 @@ export class Hud {
 
   /** Gives every stack its place, clear of notches, touch controls and each other. */
   private layout() {
-    const { g, ui, el } = this, W0 = ui.w, H0 = ui.h, r = this.player && g.render.rigs.length > 1 ? g.render.rects()[this.view] : [0, 0, W0, H0], [x, y, w, h] = r, u = ui.u, top = H0 - y - h, left = x, inner = `${9 * u}px`
-    this.W = w; this.H = h; this.rect = [x / W0, top / H0, w / W0, h / H0]; el.style.cssText = `left:${left}px;top:${top}px;width:${w}px;height:${h}px;--l:${left <= 1 ? 'var(--g-left)' : inner};--t:${top <= 1 ? 'var(--g-top)' : inner};--r:${left + w >= W0 - 1 ? 'var(--g-right)' : inner};--b:${top + h >= H0 - 1 ? 'var(--g-bottom)' : inner}`
+    const { g, ui, el } = this, W0 = ui.w, H0 = ui.h, r = this.player && g.render.rigs.length > 1 ? g.render.rects()[this.view] : [0, 0, W0, H0], [x, y, w, h] = r, top = H0 - y - h, left = x; this.k = this.player ? clamp(Math.min(w / ui.u / 600, h / ui.u / 400), 0.66, 1) : 1; const u = this.u, inner = `${9 * u}px`
+    this.W = w; this.H = h; this.rect = [x / W0, top / H0, w / W0, h / H0]; el.style.cssText = `--u:calc(var(--g-u)*${this.k.toFixed(3)}px);left:${left}px;top:${top}px;width:${w}px;height:${h}px;--l:${left <= 1 ? 'var(--g-left)' : inner};--t:${top <= 1 ? 'var(--g-top)' : inner};--r:${left + w >= W0 - 1 ? 'var(--g-right)' : inner};--b:${top + h >= H0 - 1 ? 'var(--g-bottom)' : inner}`
     const shut: { l: number; t: number; r: number; b: number }[] = [], base = el.getBoundingClientRect(), box = (e: Element) => { const b = e.getBoundingClientRect(); return { l: b.left - base.left, t: b.top - base.top, r: b.right - base.left, b: b.bottom - base.top } }
-    for (const t of guard('touch controls', () => (g.inputs as any).touchRects?.()) as any[] ?? []) shut.push({ l: t.x - left, t: t.y - top, r: t.x + t.w - left, b: t.y + t.h - top }); const pause = el.querySelector('.ui-pause') ?? (this.player ? this.ui.huds[0]?.el.querySelector('.ui-pause') : null); if (pause) shut.push(box(pause))
-    const gap = 8 * u, order: HudAnchor[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'top', 'bottom', 'left', 'right']
+    for (const t of guard('touch controls', () => (g.inputs as any).touchRects?.()) as any[] ?? []) shut.push({ l: t.x - left, t: t.y - top, r: t.x + t.w - left, b: t.y + t.h - top }); const pause = ui.huds[0]?.el.querySelector('.ui-pause'); if (pause) shut.push(box(pause))
+    // What everybody shares lies over all parts, so the players' own things make room for it.
+    if (this.player) { for (const s of ui.huds[0].stacks.values()) if (s.childElementCount) shut.push(box(s)) } else for (const x of ui.huds) if (x !== this) x.dirty = true
+    this.floor = 0; const gap = 8 * u, order: HudAnchor[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'top', 'bottom', 'left', 'right']
     for (const s of this.stacks.values()) s.style.transform = ''
     // Read everything first, then write.
     const size = new Map(order.map((a) => { const s = this.stacks.get(a); return [a, s && s.childElementCount ? box(s) : null] })), wide = (a: HudAnchor) => { const b = size.get(a); return b ? b.r - b.l + gap * 2 : 0 }, moves = new Map<HudAnchor, string>()
@@ -404,20 +408,15 @@ export class Hud {
     for (const row of ['top', 'bottom'] as const) if (wide(row) && wide(row) + wide(`${row}-left`) + wide(`${row}-right`) > w && w < h) { order.splice(order.indexOf(row), 1); order.unshift(row) }
     for (const a of order) {
       const b = size.get(a); if (!b || b.r - b.l < 1) continue
-      let dx = 0, dy = 0; const hits = (x: number, y: number) => shut.find((s) => b.l + x < s.r + gap && b.r + x > s.l - gap && b.t + y < s.b + gap && b.b + y > s.t - gap), mid = a === 'top' || a === 'bottom'
-      for (let n = 0; n < 8; n++) {
-        const hit = hits(dx, dy); if (!hit) break
-        const down = hit.b + gap - (b.t + dy), up = b.b + dy - (hit.t - gap), right = hit.r + gap - (b.l + dx), back = b.r + dx - (hit.l - gap), sink = a.startsWith('bottom') || (!a.startsWith('top') && (hit.t + hit.b) / 2 > h / 2)
-        // A small step to the side beats moving away from the edge.
-        const side = [right + 1, -back - 1].filter((d) => Math.abs(dx + d) < w * (mid ? 0.2 : 0.34) && b.l + dx + d > 0 && b.r + dx + d < w && !hits(dx + d, dy)).sort((p, q) => Math.abs(p) - Math.abs(q))[0]
-        if (side !== undefined && (mid || Math.abs(side) < (sink ? up : down))) dx += side; else if (sink) dy -= up; else dy += down
-      }
-      // Boxed in from all sides: take the nearest free place there is.
-      if (hits(dx, dy) || b.t + dy < 0 || b.b + dy > h) { let far = Infinity; for (let x = 0; x <= w * 0.6; x += 12 * u) for (let y = -h; y <= h; y += 6 * u) { const px = b.r > w * 0.6 ? -x : x, d = Math.abs(y) + x * 1.4; if (d < far && b.t + y >= 0 && b.b + y <= h && b.l + px >= 0 && b.r + px <= w && !hits(px, y)) { far = d; dx = px; dy = y } } }
+      const hits = (x: number, y: number) => shut.some((s) => b.l + x < s.r + gap && b.r + x > s.l - gap && b.t + y < s.b + gap && b.b + y > s.t - gap), mid = a === 'top' || a === 'bottom'; let dx = 0, dy = 0
+      // The nearest free place lies flush against something: try all of those. The middle ones rather slide sideways than leave the edge.
+      if (hits(0, 0)) { let least = Infinity; for (const x of [0, ...shut.flatMap((s) => [s.r + gap - b.l + 1, s.l - gap - b.r - 1])]) for (const y of [0, ...shut.flatMap((s) => [s.b + gap - b.t + 1, s.t - gap - b.b - 1])]) { const far = Math.abs(x) * (mid ? 1 : 1.15) + Math.abs(y) * (mid ? 1.5 : 1); if (far < least && b.l + x >= 0 && b.r + x <= w && b.t + y >= 0 && b.b + y <= h && !hits(x, y)) { least = far; dx = x; dy = y } } }
       shut.push({ l: b.l + dx, t: b.t + dy, r: b.r + dx, b: b.b + dy }); if (dx || dy) moves.set(a, `translate(${dx.toFixed(0)}px,${dy.toFixed(0)}px)`)
+      if (a === 'bottom') this.floor = h - b.t - dy + gap
       if (a === 'top') el.style.setProperty('--ty', `${(b.b + dy - parseFloat(getComputedStyle(this.toasts).top || '0') + parseFloat(el.style.getPropertyValue('--ty') || '0') + gap).toFixed(0)}px`)
     }
     for (const [a, m] of moves) this.stacks.get(a)!.style.transform = m
+    if (!this.player) ui.el.style.setProperty('--by', `${this.floor.toFixed(0)}px`)
   }
   /** @internal */ dispose() { this.watch.disconnect(); this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = [] }
 }

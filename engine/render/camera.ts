@@ -97,7 +97,7 @@ export class CameraRig {
     return new Promise((r) => { this.film = { t: 0, dur: seconds, a: toVec(from).clone(), b: toVec(to).clone(), la: toVec(lookFrom).clone(), lb: toVec(lookTo).clone(), done: r } })
   }
   /** Shakes the view: 0.2 a step, 0.5 a hit, 1 an explosion. */
-  shake(amount = 0.5) { this.trauma = Math.min(1.2, this.trauma + amount) }
+  shake(amount = 0.5) { this.trauma = Math.min(1.2, this.trauma + amount * (this.g.save.$shake ?? 1)) }
   /** Knocks the view up by some radians, as recoil does. It settles by itself. */
   kick(up = 0.02, side = 0) { this.kickP += up; this.yaw += side }
   /** Widens the view for a moment. */

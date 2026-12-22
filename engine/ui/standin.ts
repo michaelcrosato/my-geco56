@@ -27,21 +27,21 @@ export class Standin {
     const { ui } = this, { nav } = ui, back = [10009, 461].includes(e.keyCode) || e.key === 'GoBack' || e.key === 'BrowserBack', m: Move | undefined = back ? 'back' : e.code === 'Tab' && e.shiftKey ? 'prev' : KEYS[e.code || e.key] ?? (e.key === 'Enter' ? 'ok' : undefined), left = LEFT.test(e.code)
     const from: From = ui.tv && !left ? { hand: 'remote', id: 'remote' } : { hand: 'keyboard', id: left ? 'keys:left' : 'keys:right' }
     if ((!nav.top || nav.top.light) && (e.code === 'Escape' || back || (e.code === 'KeyP' && !ui.g.inputs.actions.some((a) => a.keys.includes('KeyP'))))) { e.preventDefault(); if (!e.repeat) nav.press('start', from); return }
-    if (!nav.top || !m) return
+    if (!nav.top || nav.top.ears || !m) return
     e.preventDefault(); if (!e.repeat || TURN.test(m)) nav.press(m, from, e.repeat)
   }
   /** Controllers are read on every drawn frame, so menus work while the game stands still. */
   poll(dt: number) {
     let list: (Gamepad | null)[]; try { list = [...navigator.getGamepads?.() ?? []] } catch { return }
-    const { nav } = this.ui
+    const { nav } = this.ui, open = () => nav.top && !nav.top.ears
     for (const p of list) {
       if (!p || !p.connected) continue
       let s = this.pads.get(p.index); const fresh = !s; if (!s) this.pads.set(p.index, s = { was: new Set(), dir: null, wait: 0 })
       const on = (i: number) => { const b = p.buttons[i]; return !!b && (b.pressed || b.value > 0.5) }, x = p.axes[0] ?? 0, y = p.axes[1] ?? 0, now = new Set<number>(); for (let i = 0; i < p.buttons.length; i++) if (on(i)) now.add(i)
       const dir: Move | null = on(12) || y < -0.6 ? 'up' : on(13) || y > 0.6 ? 'down' : on(14) || x < -0.6 ? 'left' : on(15) || x > 0.6 ? 'right' : null, from: From = { hand: 'gamepad', id: `pad:${p.index}` }, hit = (i: number) => now.has(i) && !s!.was.has(i)
       if (!fresh) {
-        if (dir !== s.dir) { s.wait = 0.38; if (dir && nav.top) nav.press(dir, from) } else if (dir && (s.wait -= dt) <= 0) { s.wait = 0.11; if (nav.top) nav.press(dir, from, true) }
-        const what: Move | undefined = hit(9) ? 'start' : !nav.top ? undefined : hit(0) ? 'ok' : hit(1) ? 'back' : hit(4) ? 'prev' : hit(5) ? 'next' : hit(2) || hit(3) ? 'other' : undefined; if (what) nav.press(what, from)
+        if (dir !== s.dir) { s.wait = 0.38; if (dir && open()) nav.press(dir, from) } else if (dir && (s.wait -= dt) <= 0) { s.wait = 0.11; if (open()) nav.press(dir, from, true) }
+        const what: Move | undefined = hit(9) ? 'start' : !open() ? undefined : hit(0) ? 'ok' : hit(1) ? 'back' : hit(4) ? 'prev' : hit(5) ? 'next' : hit(2) || hit(3) ? 'other' : undefined; if (what) nav.press(what, from)
       }
       s.dir = dir; s.was = now
     }

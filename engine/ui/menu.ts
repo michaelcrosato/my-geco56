@@ -72,11 +72,11 @@ export class MenuBox {
   /** Shows cards and calls back with the id, or null. */
   show(o: Show, then: (id: string | null) => void) {
     const { ui } = this, { g } = ui, S = ui.shell, el = div('ui-screen ui-pickscreen'), under = ui.nav.top?.el.closest('.ui-screen'), veil = ![...ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')); if (veil) el.appendChild(div('ui-veil'))
-    const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto`
+    const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) { el.classList.add('part'); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('short', view[3] / ui.u / k < 520); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto` }
     if (o.title) el.appendChild(div('', esc(o.title), 'h2')); if (o.text) el.appendChild(div('txt', ui.rich(o.text, o.player), 'p'))
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
     const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.items.length > 4 ? 'many' : ''}`), shots: Shot[] = []
-    if (o.columns && !plain) box.style.width = `calc(var(--u)*${o.columns * 190 + 24})`
+    el.dataset.layer = box.dataset.off = ''; if (o.columns && !plain) box.style.width = `calc(var(--u)*${o.columns * 190 + 24})`
     const old = g.paused, stop = !o.live && !o.player && !S.online && !g.demo; let open = true
     const close = (id: string | null) => { if (!open) return; open = false; for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); if (stop) g.paused = old; el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
     o.items.forEach((it: LevelItem, i) => {
@@ -86,12 +86,12 @@ export class MenuBox {
     if (plain) { const p = div('ui-panel ui-slim'); p.appendChild(box); el.appendChild(p) } else el.appendChild(box)
     const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'sub ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
     ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); under?.classList.add('under'); if (stop) g.paused = true
-    const layer: Layer = { el, at: null, player: o.player, back: can ? () => close(null) : undefined }, want = o.start ?? o.at
+    const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined }, want = o.start ?? o.at
     ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(want)}"]:not(.off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.off)')); S.hints(); return { el, close }
   }
   private card(it: LevelItem, o: Show, dear: boolean, shots: Shot[]) {
     const { ui } = this, b = div('ui-card', '', 'button') as HTMLButtonElement; b.type = 'button'
-    let pic = ''; if (it.image) pic = '<div class="pic live"><canvas></canvas></div>'; else if (it.model) pic = '<div class="pic live"></div>'; else if (o.level && !it.icon) pic = `<div class="num">${it.num}</div>`; else if (it.icon) pic = `<div class="pic">${ui.icon(it.icon)}</div>`
+    let pic = ''; if (it.image) pic = '<div class="pic live"><canvas></canvas></div>'; else if (it.model) pic = `<div class="pic live ${ui.studio.living(it.model) ? 'body' : ''}"></div>`; else if (o.level && !it.icon) pic = `<div class="num">${it.num}</div>`; else if (it.icon) pic = `<div class="pic">${ui.icon(it.icon)}</div>`
     const stars = it.stars !== undefined && it.done ? `<div class="rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
     b.innerHTML = `${pic}<b>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.text ? `<p>${ui.rich(typeof it.locked === 'string' ? it.locked : it.text)}</p>` : typeof it.locked === 'string' ? `<p>${ui.rich(it.locked)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
     if (it.model) { const s = ui.studio.show(b.querySelector<HTMLElement>('.pic')!, it.model); shots.push(s); b.addEventListener('light', () => { for (const x of shots) x.spin = x === s }) }
@@ -107,13 +107,13 @@ export class MenuBox {
 
   /** Everyone joins with their own device, chooses, and says when they are ready. */
   lobby(o: { max: number; min: number; bots: boolean; picks: Record<string, PickOptions>; first: From }, go: () => void) {
-    const { ui } = this, { g } = ui, S = ui.shell, I = g.inputs as any, keys = Object.keys(o.picks), people: Person[] = [], el = div('ui-screen ui-pickscreen ui-lobby'), under = ui.nav.top?.el.closest('.ui-screen'); let bots = o.bots ? o.max : 0, soon = 0, open = true
+    const { ui } = this, { g } = ui, S = ui.shell, I = g.inputs as any, keys = Object.keys(o.picks), people: Person[] = [], el = div('ui-screen ui-pickscreen ui-lobby'), under = ui.nav.top?.el.closest('.ui-screen'); el.dataset.layer = ''; let bots = o.bots ? o.max : 0, soon = 0, open = true
     el.append(div('ui-veil'), div('', esc(keys.length ? o.picks[keys[0]].label : S.word('players')), 'h2')); const row = div(`ui-seats ${o.max > 4 ? 'lots' : ''}`), foot = div('ui-foot'); el.append(row, foot)
     // The world behind stands still: who plays is changing under it.
     g.paused = true
     const shots: (Shot | undefined)[] = [], shown: string[] = [], item = (k: string, n: number) => o.picks[k].items[n], free = (k: string, n: number, me: Person) => o.picks[k].same || !people.some((p) => p !== me && p.pick[k] === n)
     const boxes = Array.from({ length: o.max }, (_, i) => {
-      const b = div('ui-seat'); b.style.setProperty('--c', COLORS[i % COLORS.length]); row.appendChild(b)
+      const b = div('ui-seat'); b.setAttribute('role', 'button'); b.style.setProperty('--c', COLORS[i % COLORS.length]); row.appendChild(b)
       b.addEventListener('click', (e) => { const me = people[i], side = (e.target as Element).closest<HTMLElement>('[data-d]'); if (me) { if (side) turn(me, +side.dataset.d!, +side.dataset.r!) } else if (o.bots) { bots = i < bots ? Math.max(i, o.min, people.length) : i + 1; ui.sound('ui_move'); draw() } }); return b
     })
     const turn = (p: Person, d: number, r = p.row) => { if (p.ready || !keys.length) return; const k = keys[r], n = o.picks[k].items.length; p.row = r; for (let i = 1; i <= n; i++) { const next = (p.pick[k] + d * i + n * i) % n; if (free(k, next, p) && !item(k, next).locked) { p.pick[k] = next; break } } ui.sound('ui_move'); draw() }

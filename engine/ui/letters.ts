@@ -67,7 +67,7 @@ export function lettering(text: string, maxW: number, maxH: number, o: LetterOpt
     })
     html += '</div>'
   })
-  for (let l = 0; l < o.layers; l++) { const layer = document.createElement('div'); layer.className = `l l${l}`; layer.setAttribute('aria-hidden', 'true'); layer.innerHTML = html; el.appendChild(layer) }
+  for (let l = 0; l < o.layers; l++) { const layer = document.createElement('div'); layer.className = `l l${l}`; layer.setAttribute('aria-hidden', 'true'); layer.dataset.layer = ''; layer.innerHTML = html; el.appendChild(layer) }
   el.style.setProperty('--n', String(total)); el.style.setProperty('--fs', `${Math.max(...sizes).toFixed(1)}px`); el.style.width = `${Math.ceil(w)}px`; el.style.height = `${Math.ceil(h)}px`; if (o.align === 'left') el.classList.add('tl-left')
   return { el, w, h, size: Math.max(...sizes), lines: lines.length }
 }

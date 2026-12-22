@@ -13,6 +13,12 @@ const BASE = /* css */`
 .ui .ic svg{display:block;width:1em;height:1em}
 .ui-hide{display:none!important}
 
+/* ---- a divided screen: what all share lies above each player's own menus ---- */
+.ui-screen,.ui-talk{z-index:2}.ui-screen.part{z-index:0}.ui-hud.all{z-index:1}
+.ui-cut{position:absolute;inset:0}.ui-cut>i{position:absolute;background:rgb(var(--g-shade))}
+.ui-cut .v{left:50%;top:0;bottom:0;width:4u;margin-left:-2u}.ui-cut .h{top:50%;left:0;right:0;height:4u;margin-top:-2u}
+.ui-cut .rest{position:absolute;left:50%;top:50%;right:0;bottom:0;display:grid;place-items:center;background:var(--g-stage)}
+
 /* ---- screens ---- */
 .ui-screen{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16u;padding:var(--g-top) var(--g-right) var(--g-bottom) var(--g-left)}
 /* The screen itself never fades: a faded parent would switch off the blur behind the veil. */
@@ -46,6 +52,8 @@ const BASE = /* css */`
 .ui-home.left .ui-more{flex-direction:column;align-items:flex-start;gap:6u}
 .ui-hints{display:flex;gap:16u;align-items:center;color:var(--g-hud);text-shadow:var(--g-lift);font:600 13t/1 var(--g-font);opacity:.92}
 .ui-hints span{display:inline-flex;align-items:center;gap:6u}
+.ui-hints .g-glyph{font-size:19t}
+.h-prompt .g-glyph{font-size:19t}
 .short .ui-home .ui-logo{gap:6u}.short .ui-home .ui-nav{gap:8u;padding-bottom:4u}
 .short .ui-home .ui-tagline{font-size:14t}
 .tall .ui-home .ui-logo{flex:0 1 46%;justify-content:center}
@@ -100,7 +108,7 @@ const BASE = /* css */`
 .ui-pick>button:hover{opacity:1}
 .ui-controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210u,1fr));gap:4u 18u;margin:4u 0 10u}
 .ui-controls>div{display:flex;align-items:center;gap:12u;min-height:44u}
-.ui-controls .k{min-width:58u;display:flex;gap:4u;justify-content:center;align-items:center;flex:none;font-size:18t}
+.ui-controls .k{min-width:64u;display:flex;gap:4u;justify-content:center;align-items:center;flex:none;font-size:24t}
 .ui-controls small{display:block;font-size:13t;opacity:.7;line-height:1.2}
 .ui-lines p{margin:0 0 8u}
 .ui-credits p{margin:0 0 7u;font-size:14t;line-height:1.35}.ui-credits b{font-size:15t}
@@ -120,12 +128,13 @@ const BASE = /* css */`
 .short .ui-pickscreen>h2{font-size:26t}.short .ui-pickscreen{gap:8u}
 .ui-purse{position:absolute;right:var(--g-right);top:var(--g-top);display:flex;gap:7u;align-items:center;color:var(--g-hud);text-shadow:var(--g-lift);font:800 24t/1 var(--g-font)}
 .ui-purse .ic{color:var(--g-warn)}
+.tall .ui-purse{position:relative;right:auto;top:auto}
 .ui-cards{position:relative;display:flex;flex-wrap:wrap;gap:14u;justify-content:center;max-width:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding:12u}
 .ui-cards::-webkit-scrollbar,.ui-strip::-webkit-scrollbar{display:none}
 .ui-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;width:176u;padding:16u 14u 14u;gap:6u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);transition:transform .2s var(--spring),box-shadow .18s,background-color .14s,color .14s;animation:ui-rise .3s var(--spring) both;animation-delay:calc(var(--i,0)*35ms)}
 .ui-card>.pic{position:relative;width:100%;height:112u;display:grid;place-items:center;font-size:62u;margin-bottom:2u;border-radius:calc(var(--g-round)*.6);overflow:hidden}
 .ui-card>.pic canvas,.ui-card>.pic img{width:100%;height:100%;object-fit:contain;display:block}
-.ui-card>.pic.live{background:var(--g-stage)}
+.ui-card>.pic.live{background:var(--g-stage)}.ui-card>.pic.body{height:176u}
 .ui-card>b{font:var(--card,700) 18t/1.15 var(--g-font)}
 .ui-card>p{font-size:14t;line-height:1.3;opacity:.82}
 .ui-card .cost{display:inline-flex;align-items:center;gap:5u;font-weight:800;margin-top:auto;padding-top:4u}
@@ -139,8 +148,8 @@ const BASE = /* css */`
 .ui-card.off>*{opacity:.45}
 .ui-card .bolt{position:absolute;right:9u;top:9u;font-size:20u;opacity:1!important}
 .ui-cards.level .ui-card{width:124u;padding:12u 8u}.ui-cards.level .num{font:400 44t/1 var(--g-title)}
-.short .ui-card{padding:10u 10u;width:158u;gap:3u}.short .ui-card>.pic{height:74u;font-size:44u}
-.short .ui-cards.many{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;touch-action:pan-x}
+.short .ui-card{padding:10u 10u;width:158u;gap:3u}.short .ui-card>.pic{height:74u;font-size:44u}.short .ui-card>.pic.body{height:118u}
+.short .ui-cards.many{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;max-width:none;margin:0 calc(var(--g-right)*-1) 0 calc(var(--g-left)*-1);padding:12u var(--g-right) 12u var(--g-left);width:calc(100% + var(--g-left) + var(--g-right));flex:none}
 .short .ui-cards.many .ui-card{flex:none}
 .tall .ui-cards:not(.level):not(.small) .ui-card{width:calc(50% - 7u);max-width:200u}
 
@@ -211,14 +220,19 @@ const BASE = /* css */`
 .ui-box.done .more{opacity:1;animation:ui-bob .7s infinite alternate ease-in-out}
 .ui-choices{display:flex;flex-wrap:wrap;gap:8u;margin-top:8u}
 .ui-choices .ui-btn{min-height:42u;font-size:16t;padding:0 18u}
+/* In a cutscene the words stand on the lower black bar. */
+.ui.film .ui-talk{bottom:11%;padding-bottom:10u}
+/* Remarks in passing stay above what stands at the bottom of the display. */
+.ui-talk.pass{padding-bottom:max(var(--g-bottom),var(--by,0px))}
 .ui-sub{max-width:44em;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);font:600 20t/1.35 var(--g-font);padding:8u 16u;margin-bottom:12u;border-radius:var(--g-round);background:rgba(var(--g-shade),.42);animation:ui-fade .2s both}
-.ui-sub b{color:var(--g-hot);font-weight:800}
+.ui-sub b{color:var(--em);font-weight:800}
 .short .ui-box{min-height:88u;padding:12u 16u}.short .ui-box .face{width:84u;height:84u}.short .ui-box .words{font-size:16t}
 
 /* ---- head-up display ---- */
-.ui-hud{position:absolute;isolation:isolate;overflow:hidden;color:var(--g-hud);font-weight:700;transition:opacity .25s}
-.ui-hud.away{opacity:0}
-.ui.talking .at-b,.ui.talking .at-bl,.ui.talking .at-br{opacity:0}.ui-at{transition:opacity .2s}
+.ui-hud{position:absolute;isolation:isolate;overflow:hidden;color:var(--g-hud);font-weight:700}
+/* Hidden behind menus and in cutscenes, all but messages and big lettering. */
+.ui-at,.ui-world,.ui-aim,.ui-pause{transition:opacity .2s,visibility .2s}
+.ui-hud.away>:not(.ui-banner):not(.ui-toasts),.ui.talking .at-b,.ui.talking .at-bl,.ui.talking .at-br{opacity:0;visibility:hidden}
 .ui-at{position:absolute;display:flex;flex-direction:column;gap:7u;width:max-content;max-width:var(--mw,100%)}
 .ui-at>*{flex:none}
 .at-tl{left:var(--l);top:var(--t);align-items:flex-start}.at-tr{right:var(--r);top:var(--t);align-items:flex-end}
@@ -254,7 +268,7 @@ const BASE = /* css */`
 .h-slot{position:relative;width:52u;height:52u;display:grid;place-items:center;border-radius:calc(var(--g-round)*.55 + 3u);background:rgba(var(--g-shade),.55);box-shadow:inset 0 0 0 1.5u rgba(255,255,255,.22);transition:transform .16s var(--spring),box-shadow .14s;pointer-events:auto;cursor:pointer;overflow:hidden}
 .h-slot>.ic{font-size:30u}.h-slot canvas{width:100%;height:100%}
 .h-slot .q{position:absolute;right:4u;bottom:3u;font-size:13t;line-height:1;text-shadow:0 0 3u #000,0 1u 2u #000}
-.h-slot .k{position:absolute;left:4u;top:3u;font-size:max(10px,calc(var(--u)*11));line-height:1;opacity:.75;text-shadow:none}
+.h-slot .k{position:absolute;left:4u;top:3u;font-size:13t;line-height:1;opacity:.75;text-shadow:none}
 .ui[data-hand=touch] .h-slot .k{display:none}
 .h-slot .cd{position:absolute;inset:0;background:rgba(0,0,0,.62);transform-origin:50% 100%;transform:scaleY(0)}
 .h-slot.sel{transform:translateY(-4u) scale(1.08);box-shadow:inset 0 0 0 3u var(--g-accent);z-index:1}
@@ -274,7 +288,7 @@ const BASE = /* css */`
 .ui-banner.out{animation:ui-fade .22s reverse both}
 .ui-banner p{font:700 20t/1.2 var(--g-font);text-shadow:var(--g-lift)}
 .short .ui-banner{top:16%}
-.ui-pause{position:absolute;right:var(--g-right);top:var(--g-top);width:44u;height:44u;display:grid;place-items:center;border-radius:50%;pointer-events:auto;background:rgba(var(--g-shade),.45);color:var(--g-hud);font-size:20u;transition:opacity .2s}
+.ui-pause{position:absolute;right:var(--g-right);top:var(--g-top);width:44u;height:44u;display:grid;place-items:center;border-radius:50%;pointer-events:auto;background:rgba(var(--g-shade),.45);color:var(--g-hud);font-size:20u}
 .ui-world{position:absolute;inset:0;overflow:hidden}
 .w-it{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
 .w-hp{width:58u;margin-left:-29u;height:7u;border-radius:9u;background:rgba(var(--g-shade),.72);overflow:hidden;box-shadow:0 0 0 1.5u rgba(var(--g-shade),.72)}
@@ -291,6 +305,9 @@ const BASE = /* css */`
 .ui-aim{position:absolute;left:50%;top:50%;width:0;height:0;color:#fff;filter:drop-shadow(0 0 1.5u rgba(0,0,0,.85))}
 .ui-aim i{position:absolute;background:currentColor;border-radius:2u}
 .ui-aim .hit{position:absolute;opacity:0}
+
+/* Weak devices: no blur, and the lettering stands still once it has arrived. */
+.ui-plain .tl *{animation-iteration-count:1!important}
 
 /* ---- over everything ---- */
 .ui-wipe{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:50}
