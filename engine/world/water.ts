@@ -1,13 +1,14 @@
 // Water in all its forms: lakes, rivers, seas, swamps, lava and slime. The waves are the same sums in the shader and in
 // height(), so things float exactly on what you see, on every machine alike.
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, NormalBlending, PlaneGeometry, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three'
+import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, LinearFilter, Mesh, NormalBlending, PlaneGeometry, RGBAFormat, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three'
 import type { Game } from '../game'
-import { check, pickNamed } from '../core/errors'
+import { pickNamed } from '../core/errors'
 import { clamp, smooth, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBAL_PARS, globalUniforms } from '../render/chunks'
 import { bake, NOISE_GLSL } from './bake'
 import type { WaterKind } from './biomes'
 import { smoothLine } from './land'
+import type { Ripples } from './ripples'
 import { GRID_GLSL, type Terrain } from './terrain'
 
 export interface WaterArea {
@@ -75,7 +76,7 @@ export class Water {
     const u: Record<string, any> = {
       ...globalUniforms(), ...(late ? g.render.pipeline.lateUniforms : {}), ...(terrain?.uniforms ?? {}), tRip: { value: rippleMap(g) }, uEnv: { value: null }, uEnvLod: { value: 5 },
       uWave: { value: this.waves.map((w) => new Vector4(w.x, w.z, w.a, 0)) }, uSea: { value: new Vector4(this.level, L.waves, L.ripple, L.foam) }, uShallow: { value: col(o.color ?? L.color) }, uDeep: { value: col(o.deep ?? L.deep) }, uClear: { value: new Vector4(L.clear, L.gloss, L.hot ?? 0, 0) }, uGlowCol: { value: col(L.glow ?? '#000') },
-      uScroll: { value: new Vector4() }, uTurn: { value: 0 }, uBox: { value: new Vector4(...(this.box ?? [0, 0, 0, 0])) }, uFlow: { value: new Vector2() }, tWake: { value: null }, uWake: { value: new Vector4(0, 0, 0, 0) }, uProjM: { value: null },
+      uScroll: { value: new Vector4() }, uTurn: { value: 0 }, uBox: { value: new Vector4(...(this.box ?? [0, 0, 0, 0])) }, uFlow: { value: new Vector2() }, tFlow: { value: null }, tWake: { value: null }, uWake: { value: new Vector4(0, 0, 0, 0) },
     }
     const m = this.material = new ShaderMaterial({ name: 'water ' + kind, uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: kind !== 'lava', blending: NormalBlending, depthWrite: kind === 'lava', side: DoubleSide, defines: { WAVES, ...(late ? { LATE: 1 } : {}), ...(ssr ? { SSR: 1 } : {}), ...(terrain ? { BED: 1 } : {}), ...(o.path ? { STREAM: 1 } : this.box ? (this.round ? { POOL: 1, ROUND: 1 } : { POOL: 1 }) : { SEA: 1 }), ...(kind === 'lava' ? { LAVA: 1 } : {}) } })
     m.extensions = { ...m.extensions } as any
@@ -96,6 +97,13 @@ export class Water {
     }
     const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setAttribute('uv', new BufferAttribute(uv, 2)); geo.setAttribute('aFlow', new BufferAttribute(fl, 3)); geo.setIndex(idx); return geo
   }
+  /** Makes the water run along a line of points, as in a river bed. */
+  course(line: { x: number; z: number }[], width: number) {
+    const t = this.terrain; if (!t) return; const N = t.N, d = new Uint8Array(N * N * 4).fill(128), at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)); let q = 0
+    t.along(line, width * 1.4, (k, dist, s) => { while (q > 0 && at[q] > s) q--; while (q < line.length - 2 && at[q + 1] < s) q++; const a = line[q], b = line[q + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, v = 1 - smooth(width * 0.2, width * 0.8, dist); d[k * 4] = 128 + (b.x - a.x) / l * v * 127; d[k * 4 + 1] = 128 + (b.z - a.z) / l * v * 127 })
+    this.run = { d, N }; const m = new DataTexture(d, N, N, RGBAFormat); m.magFilter = m.minFilter = LinearFilter; m.needsUpdate = true; const u = this.material.uniforms; u.tFlow.value = m; u.uFlow.value.set(this.flow, 0); this.material.defines.RUNS = 1; this.material.needsUpdate = true
+  }
+  private run?: { d: Uint8Array; N: number }
   /** Is there water of this body over a place? */
   covers(x: number, z: number) { if (this.line) return this.nearest(x, z).d <= this.wide / 2; const b = this.box; if (!b) return true; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false; if (!this.round) return true; const r = (b[2] - b[0]) / 2, dx = x - b[0] - r, dz = z - b[1] - r; return dx * dx + dz * dz <= r * r }
   private nearest(x: number, z: number) { let d = 1e9, y = 0, dx = 0, dz = 0; const l = this.line!; for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], ex = b.x - a.x, ez = b.z - a.z, q = ex * ex + ez * ez, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (q || 1)), px = a.x + ex * t - x, pz = a.z + ez * t - z, e = Math.sqrt(px * px + pz * pz); if (e < d) { d = e; y = a.y + (b.y - a.y) * t; const s = Math.sqrt(q) || 1; dx = ex / s; dz = ez / s } } return { d, y, dx, dz } }
@@ -112,11 +120,12 @@ export class Water {
   /** Waves die down in the shallows. */
   private calm(x: number, z: number) { if (!this.terrain) return 1; const d = this.level - this.terrain.height(x, z); return smooth(0, 0.6 + this.look.waves * 3.4, d) }
   /** @internal which way the water moves at a place */
-  flowAt(x: number, z: number, out: Vector3) { if (this.line) { const n = this.nearest(x, z); return out.set(n.dx * this.flow, 0, n.dz * this.flow) } return out.copy(this.current) }
-  /** @internal */ frame(alpha: number) {
+  flowAt(x: number, z: number, out: Vector3) { if (this.line) { const n = this.nearest(x, z); return out.set(n.dx * this.flow, 0, n.dz * this.flow) } if (this.run && this.terrain) { const t = this.terrain, k = (Math.round(clamp(t.at(z), 0, t.T)) * t.N + Math.round(clamp(t.at(x), 0, t.T))) * 4; return out.set((this.run.d[k] - 128) / 127 * this.flow, 0, (this.run.d[k + 1] - 128) / 127 * this.flow) } return out.copy(this.current) }
+  /** @internal */ frame(alpha: number, rings?: Ripples) {
     const g = this.g, u = this.material.uniforms, t = g.time - (1 - alpha) / 60, f = (v: number) => v - Math.floor(v), env: any = g.scene.environment
     this.waves.forEach((w, i) => { u.uWave.value[i].w = f(w.w * t) }); u.uSea.value.x = this.level; u.uTurn.value = t % 1000
-    u.uScroll.value.set(f(t * 0.031), f(t * 0.023), f(t * 0.047), f(t * 0.036)); u.uFlow.value.set(this.current.x, this.current.z)
+    u.uScroll.value.set(f(t * 0.031), f(t * 0.023), f(t * 0.047), f(t * 0.036)); if (!this.run) u.uFlow.value.set(this.current.x, this.current.z)
+    if (rings) { u.tWake.value = rings.texture; if (rings.texture) u.uWake.value.copy(rings.box); else u.uWake.value.w = 0 }
     u.uEnv.value = env?.isCubeTexture ? env : null; u.uEnvLod.value = env?.mipmaps?.length ? env.mipmaps.length - 1 : 5
   }
   remove() { if (!this.alive) return; this.alive = false; this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); if (this.late) this.g.render.pipeline.needsCopy = Math.max(0, this.g.render.pipeline.needsCopy - 1) }
@@ -175,7 +184,7 @@ varying vec3 vPos; varying vec4 vAux; varying vec3 vRun;
 #ifdef STREAM
 varying vec2 vUvS;
 #endif
-uniform sampler2D tRip; uniform samplerCube uEnv; uniform float uEnvLod; uniform vec3 uShallow, uDeep, uGlowCol; uniform vec4 uClear; uniform vec4 uBox; uniform vec2 uFlow; uniform mat4 projectionMatrix;
+uniform sampler2D tRip; uniform sampler2D tFlow; uniform samplerCube uEnv; uniform float uEnvLod; uniform vec3 uShallow, uDeep, uGlowCol; uniform vec4 uClear; uniform vec4 uBox; uniform vec2 uFlow; uniform mat4 projectionMatrix;
 #ifdef LATE
 uniform sampler2D tScene; uniform highp sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNearFar;
 float farOf( vec2 q ) { float d = texture2D( tDepth, q ).r; return uNearFar.x * uNearFar.y / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * d ); }
@@ -197,7 +206,12 @@ void main() {
   #ifdef STREAM
     vec2 fuv = vec2( ( vUvS.x - 0.5 ) * 5.0, vUvS.y * mix( 1.0, 0.35, vRun.z ) ); float sp = 1.1 + vRun.z * 3.0; r = ripple( fuv - vec2( 0.0, uTurn * sp ), 1.6 ); lace = texture2D( tRip, vec2( fuv.x * 0.16, ( vUvS.y - uTurn * ( 1.2 + vRun.z * 4.0 ) ) * mix( 0.09, 0.05, vRun.z ) ) ).b; r.xy = vec2( - vRun.y * r.x + vRun.x * r.y, vRun.x * r.x + vRun.y * r.y );
   #else
-    if ( dot( uFlow, uFlow ) > 1e-4 ) { float p1 = fract( uTurn * 0.25 ), p2 = fract( p1 + 0.5 ), k = abs( p1 * 2.0 - 1.0 ); r = mix( ripple( q - uFlow * p1 * 4.0, 1.0 ), ripple( q - uFlow * p2 * 4.0 + 7.3, 1.0 ), k ); } else r = ripple( q, 1.0 );
+    #ifdef RUNS
+      vec2 run = ( texture2D( tFlow, gridUv( q ) ).rg * 255.0 - 128.0 ) / 127.0 * uFlow.x;
+    #else
+      vec2 run = uFlow;
+    #endif
+    if ( dot( run, run ) > 1e-3 ) { float p1 = fract( uTurn * 0.25 ), p2 = fract( p1 + 0.5 ), k = abs( p1 * 2.0 - 1.0 ); r = mix( ripple( q - run * p1 * 4.0, 1.3 ), ripple( q - run * p2 * 4.0 + 7.3, 1.3 ), k ); } else r = ripple( q, 1.0 );
     lace = r.z;
   #endif
   float calmFar = 1.0 / ( 1.0 + dist * 0.012 ); vec2 fine = r.xy * uSea.z * 0.34 * calmFar;
@@ -264,4 +278,3 @@ void main() {
   vec4 air = gecoAir( vPos, cameraPosition ); gl_FragColor = vec4( mix( col, air.rgb, air.a ), alpha );
 }`
 
-void check; void Color

@@ -119,7 +119,7 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
     const n = [9, 6, 4][lod]; for (let k = 0; k < n; k++) { const t = lerp(0.35, 0.97, k / (n - 1)), a = k * 2.4 + lean, l = H * lerp(0.42, 0.16, t) * r.range(0.8, 1.2), f = axis(t), e: P3 = [f[0] + Math.cos(a) * l, f[1] + l * r.range(0.45, 0.95), f[2] + Math.sin(a) * l]; limb(f, e, o.trunk * lerp(0.5, 0.2, t), [4, 3, 2][lod], [5, 4, 3][lod], 0.2)
       if (lod < 2) for (let j = 0; j < (lod ? 1 : 3); j++) { const u = r.range(0.4, 0.85), g = add(f, add(e, f, -1), u), b = a + (j - 1) * 1.1 + r.range(-0.4, 0.4), ll = l * r.range(0.35, 0.6); g[1] -= l * 0.14 * Math.sin(u * Math.PI); limb(g, [g[0] + Math.cos(b) * ll, g[1] + ll * r.range(0.3, 1), g[2] + Math.sin(b) * ll], o.trunk * 0.13, 2, 3, 0.15) } }
   } else if (lod < 2) heads.slice(1, lod ? 5 : 9).forEach((h) => { const t = clamp((h.at[1] - o.puffR * 0.8) / (H * trunkTop) * 0.82, 0.3, 0.95); limb(axis(t), add(h.at, [0, -h.r * 0.3, 0]), o.trunk * lerp(0.45, 0.24, t), lod ? 2 : 3, lod ? 3 : 5) })
-  const n = [16, 6, 3][lod], size = (o.card ?? 0.62) * [1, 1.5, 1.95][lod], core = [2, 1, 0][lod]
+  const n = [16, 6, 3][lod], size = (o.card ?? 0.62) * [1, 1.5, 1.95][lod], core = [1, 0, 0][lod]
   if (o.leaf && form !== 'bare') (lod === 2 && heads.length > 5 ? heads.filter((_, k) => k % 2 === 0).map((h) => ({ at: h.at, r: h.r * 1.32 })) : heads).forEach((h) => puff(s, r, h.at, h.r, q, n, h.r * size, o.leaf!, pic, crown, lift, core))
   // Curtains of leaves, for willows and jungle giants.
   const veil = form === 'weep' ? { n: [46, 20, 9][lod], c: o.leaf!, l: H * 0.52, p: 'strand' as Pic } : o.vines && lod < 2 ? { n: lod ? 5 : 12, c: o.vines, l: H * 0.42, p: 'ivy' as Pic } : null

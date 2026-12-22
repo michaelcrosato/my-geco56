@@ -40,6 +40,13 @@ function paint(g: Game, m: ShaderMaterial, t: WebGLRenderTarget, layer = 0, last
   const gl = g.render.gl, was = gl.getRenderTarget(), auto = gl.autoClear; quad.material = m; gl.autoClear = false
   gl.setRenderTarget(t, layer); gl.render(scene, cam); gl.setRenderTarget(was); gl.autoClear = auto; if (last) m.dispose()
 }
+/** A fragment shader that runs again and again into targets of its caller. */
+export class Pass {
+  private m: ShaderMaterial; readonly uniforms: Record<string, { value: any }>
+  constructor(readonly g: Game, frag: string, uniforms: Record<string, { value: any }>) { this.m = make(frag, uniforms); this.uniforms = this.m.uniforms = uniforms }
+  run(to: WebGLRenderTarget) { paint(this.g, this.m, to, 0, false) }
+  dispose() { this.m.dispose() }
+}
 export const freeTexture = (t?: Texture | null) => { if (!t) return; (t.userData.target as WebGLRenderTarget | undefined)?.dispose(); t.dispose() }
 
 let shared: Texture | undefined
@@ -49,4 +56,3 @@ export function worldNoise(g: Game): Texture {
 void main() { vec2 x = vUv; float a = gfbm( x * 4.0, 4.0, 5 ), b = gfbm( x * 16.0 + 3.0, 16.0, 4 ); vec4 c = cells( x * 8.0 + vec2( gfbm( x * 8.0, 8.0, 3 ), gfbm( x * 8.0 + 9.0, 8.0, 3 ) ) * 0.6, 8.0, 0.9 );
   o = vec4( clamp( a * 0.95 + 0.5, 0.0, 1.0 ), clamp( b * 0.95 + 0.5, 0.0, 1.0 ), clamp( c.y - c.x, 0.0, 1.0 ), h1( floor( x * 256.0 ) + 7.0 ) ); }` })
 }
-export const peek = (g: Game, t: Texture, x = 10, y = 10, n = 1, layer = 0) => { const b = t.type === 1016 ? new Uint16Array(n * n * 4) : new Uint8Array(n * n * 4); g.render.gl.readRenderTargetPixels(t.userData.target, x, y, n, n, b, layer); return [...b] }

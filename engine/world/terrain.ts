@@ -1,6 +1,6 @@
 // The ground: one grid of heights, a metre apart where people play and stretching out beyond, drawn in one call with
 // distance levels that close without cracks, and a collider made of exactly the same triangles.
-import { BufferAttribute, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, MeshDepthMaterial, NearestFilter, RedFormat, RGBAFormat, Vector3, Vector4, type Material, type Texture } from 'three'
+import { BufferAttribute, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, MeshDepthMaterial, NearestFilter, RedFormat, RGBAFormat, Vector2, Vector3, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { clamp } from '../core/math'
 
@@ -17,7 +17,7 @@ export class Terrain {
   /** Masks per point: 0 variation, 1 path, 2 wetness, 3 grass (0..255 each). */ readonly mask: Uint8Array
   readonly tHeight: DataTexture; readonly tNormal: DataTexture; readonly tMask: DataTexture
   /** Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top. */
-  readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 } }
+  readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 } }
   mesh?: Mesh
   private patches!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry
   private normals: Uint16Array; private body?: any; private stale = true; private key = ''
@@ -29,7 +29,7 @@ export class Terrain {
     this.h = new Float32Array(N * N); this.mask = new Uint8Array(N * N * 4); this.normals = new Uint16Array(N * N * 4)
     const tex = (d: any, format: any, type: any, filter: any) => { const t = new DataTexture(d, N, N, format, type); t.magFilter = t.minFilter = filter; t.needsUpdate = true; return t }
     this.tHeight = tex(this.h, RedFormat, FloatType, NearestFilter); this.tNormal = tex(this.normals, RGBAFormat, HalfFloatType, LinearFilter); this.tMask = tex(this.mask, RGBAFormat, undefined, LinearFilter)
-    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 0, 0, 0) } }
+    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 0, 0, 0) }, uGridAt: { value: new Vector2(0, 0) } }
   }
   private beyond(k: number) { let s = 0, c = 1; const n = Math.floor(k); for (let i = 0; i < n; i++) { s += c; c *= GROW } return (s + c * (k - n)) * this.step }
   private coord(i: number) { const { M, T, half, step } = this as any; return i < M ? -half - this.beyond(M - i) : i > T - M ? half + this.beyond(i - T + M) : -half + (i - M) * step }
@@ -75,10 +75,17 @@ export class Terrain {
     for (const [k, [d, s]] of best) fn(k, d, s, this.xs[k % N], this.xs[(k / N) | 0])
   }
 
-  /** Call after changing heights or masks: rounds them, works out normals and hollows, and builds the collider. */
-  finish() {
-    const { N, T, h, xs, M, cells: n } = this, out = this.normals, half = DataUtils.toHalfFloat
+  /** Rounds the heights and builds the collider from them: enough for the game's rules. */
+  collide() {
+    const { N, M, cells: n, h } = this, R = this.g.physics.R, w = this.g.physics.world, H = new Float32Array((n + 1) * (n + 1))
     for (let i = 0; i < h.length; i++) h[i] = snap(h[i])
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) H[j + i * (n + 1)] = h[(j + M) * N + i + M]
+    if (this.body) w.removeCollider(this.body, false)
+    this.body = this.g.physics.addWorld(R.ColliderDesc.heightfield(n, n, H, { x: this.size, y: 1, z: this.size }, R.HeightFieldFlags.FIX_INTERNAL_EDGES))
+  }
+  /** Call after changing heights or masks: collider, normals, hollows, and the pictures the shaders read. */
+  finish() {
+    this.collide(); const { N, T, h, xs } = this, out = this.normals, half = DataUtils.toHalfFloat
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
       const l = i > 0 ? 1 : 0, r = i < T ? 1 : 0, u = j > 0 ? N : 0, d = j < T ? N : 0
       const gx = (h[k + r] - h[k - l]) / (xs[i + r] - xs[i - l]), gz = (h[k + d] - h[k - u]) / (xs[j + (d ? 1 : 0)] - xs[j - (u ? 1 : 0)]), q = 1 / Math.sqrt(1 + gx * gx + gz * gz)
@@ -86,10 +93,6 @@ export class Terrain {
       const w = 4, i0 = i > w ? w : i, i1 = i < T - w ? w : T - i, j0 = j > w ? w : j, j1 = j < T - w ? w : T - j, curve = (h[k - i0] + h[k + i1] + h[k - j0 * N] + h[k + j1 * N]) * 0.25 - h[k]
       out[k * 4] = half(-gx * q); out[k * 4 + 1] = half(-gz * q); out[k * 4 + 2] = half(clamp(curve / (xs[i + i1] - xs[i - i0]) * 2.2, -1, 1)); out[k * 4 + 3] = 0x3c00
     }
-    const R = this.g.physics.R, w = this.g.physics.world, H = new Float32Array((n + 1) * (n + 1))
-    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) H[j + i * (n + 1)] = h[(j + M) * N + i + M]
-    if (this.body) w.removeCollider(this.body, false)
-    this.body = this.g.physics.addWorld(R.ColliderDesc.heightfield(n, n, H, { x: this.size, y: 1, z: this.size }, R.HeightFieldFlags.FIX_INTERNAL_EDGES))
     this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true
   }
 
@@ -127,14 +130,14 @@ export class Terrain {
 
 /** Reads the ground in a vertex shader: grid position to world, world to grid, height, normal. */
 export const GRID_GLSL = /* glsl */`
-uniform highp sampler2D tHeight; uniform sampler2D tNormal; uniform sampler2D tMask; uniform vec4 uGrid; uniform vec4 uGrow;
+uniform highp sampler2D tHeight; uniform sampler2D tNormal; uniform sampler2D tMask; uniform vec4 uGrid; uniform vec4 uGrow; uniform vec2 uGridAt;
 float gridH( ivec2 q ) { return texelFetch( tHeight, clamp( q, ivec2( 0 ), ivec2( int( uGrow.w ) ) ), 0 ).r; }
 float gridOut( float k ) { return uGrow.x * ( pow( uGrow.y, k ) - 1.0 ) / ( uGrow.y - 1.0 ); }
 float gridX( float i ) { float m = uGrid.z, e = uGrow.w - m; return i < m ? -uGrid.x - gridOut( m - i ) : i > e ? uGrid.x + gridOut( i - e ) : ( i - m ) * uGrow.x - uGrid.x; }
 float gridAt( float x ) { float a = abs( x ); if ( a <= uGrid.x ) return ( x + uGrid.x ) * uGrid.y + uGrid.z; float k = log( 1.0 + ( a - uGrid.x ) * ( uGrow.y - 1.0 ) * uGrid.y ) / uGrow.z; return x < 0.0 ? uGrid.z - k : uGrow.w - uGrid.z + k; }
-vec2 gridUv( vec2 xz ) { return ( vec2( gridAt( xz.x ), gridAt( xz.y ) ) + 0.5 ) / uGrid.w; }
+vec2 gridUv( vec2 xz ) { xz -= uGridAt; return ( vec2( gridAt( xz.x ), gridAt( xz.y ) ) + 0.5 ) / uGrid.w; }
 /* the same two triangles per cell as the drawn ground */
-float groundY( vec2 xz ) { vec2 q = clamp( vec2( gridAt( xz.x ), gridAt( xz.y ) ), vec2( 0.0 ), vec2( uGrow.w - 0.001 ) ), f = fract( q ); ivec2 i = ivec2( q ); float b = gridH( i + ivec2( 1, 0 ) ), c = gridH( i + ivec2( 0, 1 ) );
+float groundY( vec2 xz ) { xz -= uGridAt; vec2 q = clamp( vec2( gridAt( xz.x ), gridAt( xz.y ) ), vec2( 0.0 ), vec2( uGrow.w - 0.001 ) ), f = fract( q ); ivec2 i = ivec2( q ); float b = gridH( i + ivec2( 1, 0 ) ), c = gridH( i + ivec2( 0, 1 ) );
   if ( f.x + f.y < 1.0 ) { float a = gridH( i ); return a + f.x * ( b - a ) + f.y * ( c - a ); } float d = gridH( i + 1 ); return d + ( 1.0 - f.x ) * ( c - d ) + ( 1.0 - f.y ) * ( b - d ); }
 vec3 groundN( vec2 uv ) { vec2 n = texture2D( tNormal, uv ).xy; return vec3( n.x, sqrt( max( 0.0, 1.0 - dot( n, n ) ) ), n.y ); }
 `

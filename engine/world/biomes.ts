@@ -15,6 +15,7 @@ export interface BiomeDef {
   river?: { width: number; depth: number }; lakes?: { r: number; depth: number; count: number }
   trails?: number; trail?: number; cover: number; patchy?: number
   ground: GroundSpec
+  /** Forest on the far hills, 0..1, and its colours. */ wood?: number; leaf?: [string, string]
   /** What grows, in order of size. */ plants: PlantRule[]; grass: GrassLayer[]
   /** What may stand at the ends of the trails. */ sights: string[]
   crystals?: [string, string, string]; /** How much moss, sand or snow lies on rocks. */ mossy?: number; /** Light of glowing plants. */ glow?: number
@@ -31,6 +32,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   meadow: {
     about: 'Rolling green hills, wildflowers, a lake, mountains far away.', shape: roll(85, 4.6), edge: 'forest', horizon: 'peaks', far: 0.9, erode: 0.7, level: 0, water: 'lake', lakes: { r: 24, depth: 3, count: 1 }, trails: 4, cover: 1, patchy: 0.25,
     ground: { layers: { a: L('turf', '#35571a #558427 #86ad3c', 'grass', { tile: 3.2 }), b: L('moss', '#4d6a22 #7c9434 #b0b550', 'grass', { tile: 3.5, accent: '#e6d36a' }), cliff: L('rock', GREY_ROCK, 'rock', { tile: 6, accent: '#7b8f4a' }), path: L('soil', SOIL, 'path', { tile: 3.5, accent: '#8f8778' }), shore: L('pebbles', '#6b5f49 #978a6d #c4b795', 'gravel', { tile: 4 }) }, grass: '#6d9b2e', tints: ['#dcebc4', '#fff3cf'] },
+    wood: 0.55, leaf: ['#25461c', '#6d9a38'],
     plants: [
       wall(['oak', 'birch', 'poplar', 'oak']), { what: ['oak', 'oak', 'birch', 'apple'], per: 46, clump: [70, 0.62], set: 1, clear: 13, path: 2.4 }, { what: 'rock_big', per: 3, slope: [0, 0.9] }, { what: ['rock', 'rock_flat'], per: 9, slope: [0, 1] },
       { what: ['bush', 'bush_flower', 'bush_white'], per: 46, clump: [46, 0.5], set: 1, beyond: 1, path: 1.6 }, { what: 'fern', per: 20, by: 'tree' }, { what: 'reeds', per: 420, up: [-0.25, 0.32], slope: [0, 0.5], clump: [22, 0.5] }, { what: 'stones', per: 26 }, { what: ['shroom_red', 'shroom_brown'], per: 14, by: 'tree' }, { what: 'log', per: 2 }],
@@ -41,6 +43,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   forest: {
     about: 'Old broadleaf woods with ferns, mossy rocks and a stream.', shape: roll(62, 5.2, 0.8, 3.4), edge: 'forest', horizon: 'hills', erode: 0.8, level: 0, water: 'river', river: { width: 7, depth: 1.3 }, trails: 4, trail: 2.4, cover: 0.72, patchy: 0.6,
     ground: { layers: { a: L('moss', '#2c4a1c #4b7029 #7a963c', 'grass', { tile: 3 }), b: L('litter', '#4a3620 #7a5a30 #a98848', 'leaves', { tile: 3.2, accent: '#a5702a' }), cliff: L('rock', '#4b4b44 #757368 #a09c8c', 'rock', { tile: 5.5 }), path: L('soil', '#54402a #7c6142 #a3855c', 'path', { tile: 3.5, accent: '#777062' }), shore: L('pebbles', '#4b4a42 #777365 #a49e8c', 'gravel', { tile: 4 }) }, grass: '#567f28', tints: ['#d3e4c0', '#fff0cc'] },
+    wood: 1, leaf: ['#1f3f1a', '#639434'],
     plants: [
       wall(['oak', 'maple', 'oak_big', 'birch'], 260), { what: ['oak', 'maple', 'oak_big', 'birch'], per: 150, scale: [0.85, 1.4], clump: [60, 0.3], set: 1, clear: 12, path: 2.2 }, { what: 'jungle_small', per: 0 }, { what: 'rock_big', per: 7, slope: [0, 1] }, { what: ['rock', 'rock_flat', 'rock_tall'], per: 24, slope: [0, 1.2] }, { what: 'log', per: 9 }, { what: 'stump', per: 7 },
       { what: ['bush', 'bush', 'bush_white'], per: 90, clump: [40, 0.36], set: 1, beyond: 0.8, path: 1.4 }, { what: 'fern', per: 300, clump: [26, 0.45], set: 4 }, { what: 'fern', per: 90, by: 'tree' }, { what: ['shroom_red', 'shroom_brown'], per: 90, by: 'tree' }, { what: 'reeds', per: 200, up: [-0.2, 0.3], clump: [20, 0.6] }, { what: 'stones', per: 60 }],
@@ -51,6 +54,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   pinewood: {
     about: 'Tall pines on steep rocky slopes, morning mist, a cold lake.', shape: (t) => (x, z) => 4.5 + (t.n(x, z, 78, 4) * 7 + t.ridge(x, z, 90, 4, 1) * 6 - 2) * t.hills, edge: 'mountains', horizon: 'peaks', far: 1.15, erode: 1.1, level: 0, water: 'lake', lakes: { r: 26, depth: 4, count: 1 }, trails: 3, trail: 2.4, cover: 0.6, patchy: 0.65,
     ground: { layers: { a: L('needles', '#3b2f1d #63502f #8d7846', 'leaves', { tile: 3, accent: '#9a5f2c' }), b: L('moss', '#2b431f #466530 #6d8746', 'grass', { tile: 3 }), cliff: L('rock', '#51545a #7f838a #aeb2b4', 'rock', { tile: 7 }), path: L('soil', '#4d3c2b #746049 #9a866a', 'path', { tile: 3.5, accent: '#7c7a75' }), shore: L('pebbles', '#4d4f52 #7d7f80 #aaa9a4', 'gravel', { tile: 4 }), top: L('snow', '#aebfd6 #dce6f2 #ffffff', 'snow', { tile: 6 }) }, top: [48, 26], grass: '#4d6d30', tints: ['#cfdcc8', '#f3ecd6'] },
+    wood: 0.9, leaf: ['#12301f', '#3f6b48'],
     plants: [
       wall(['pine', 'pine_tall', 'pine'], 300, [0.8, 1.3]), { what: ['pine', 'pine_tall', 'pine'], per: 210, scale: [0.75, 1.3], clump: [64, 0.34], set: 1, clear: 12, path: 2.2, slope: [0, 0.8] }, { what: 'pine_small', per: 90, clump: [40, 0.45], set: 1, beyond: 0.8 }, { what: ['rock_big', 'cliff'], per: 7, slope: [0.2, 1.6] }, { what: ['rock', 'rock_tall', 'rock_flat'], per: 34, slope: [0, 1.4] }, { what: 'log', per: 9 }, { what: 'stump', per: 6 },
       { what: 'fern', per: 200, clump: [30, 0.5] }, { what: 'fern', per: 50, by: 'tree' }, { what: 'shroom_brown', per: 70, by: 'tree' }, { what: 'reeds', per: 200, up: [-0.2, 0.3], clump: [24, 0.6] }, { what: 'stones', per: 80, slope: [0, 1] }],
@@ -61,6 +65,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   autumn: {
     about: 'Woods in red and gold, falling leaves, low warm sun.', shape: roll(66, 5, 0.7, 3.2), edge: 'forest', horizon: 'hills', erode: 0.8, level: 0, water: 'river', river: { width: 8, depth: 1.4 }, trails: 4, cover: 0.62, patchy: 0.7,
     ground: { layers: { a: L('litter', '#6a3513 #a55e1f #d99a3a', 'leaves', { tile: 3, accent: '#b5321a' }), b: L('turf', '#6d6a22 #9c9334 #c9b850', 'grass', { tile: 3.2 }), cliff: L('rock', '#5a5148 #877b6c #b4a690', 'rock', { tile: 5.5 }), path: L('soil', '#5e4126 #8c683f #b38e5c', 'path', { tile: 3.5, accent: '#b5702c' }), shore: L('pebbles', '#5c5344 #8a7d67 #b7a88c', 'gravel', { tile: 4 }) }, grass: '#b0953a', tints: ['#ffd9b0', '#fff2c8'] },
+    wood: 1, leaf: ['#7a2c10', '#e09a34'],
     plants: [
       wall(['oak_gold', 'maple_red', 'oak_rust', 'birch_gold'], 250), { what: ['maple_red', 'oak_gold', 'birch_gold', 'oak_rust', 'birch_gold'], per: 120, scale: [0.85, 1.35], clump: [62, 0.36], set: 1, clear: 12, path: 2.4 }, { what: 'rock_big', per: 5, slope: [0, 1] }, { what: ['rock', 'rock_flat'], per: 18, slope: [0, 1.2] }, { what: 'log', per: 9 }, { what: 'stump', per: 8 },
       { what: ['bush_gold', 'bush_red', 'bush_dry'], per: 70, clump: [44, 0.42], set: 1, beyond: 0.8 }, { what: 'fern_gold', per: 170, clump: [28, 0.5] }, { what: 'shroom_red', per: 90, by: 'tree' }, { what: 'shroom_brown', per: 90, by: 'tree' }, { what: 'reeds_dry', per: 220, up: [-0.2, 0.3], clump: [20, 0.55] }, { what: 'stones', per: 50 }],
@@ -71,6 +76,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   jungle: {
     about: 'Dense and wet: giant trees, palms, vines and a brown river.', shape: roll(58, 6.5, 0.9, 3.6), edge: 'forest', horizon: 'hills', far: 1.5, erode: 1, level: 0, water: 'river', river: { width: 13, depth: 2.2 }, trails: 4, trail: 2.4, cover: 0.8, patchy: 0.5,
     ground: { layers: { a: L('moss', '#1f3d16 #38651f #629130', 'grass', { tile: 3 }), b: L('litter', '#33281a #5a4527 #86693a', 'leaves', { tile: 3, accent: '#5c7a28' }), cliff: L('strata', '#3d4436 #66694f #8f8d68', 'rock', { tile: 7, accent: '#4d6e2a' }), path: L('mud', '#4b3220 #744f31 #9b7149', 'mud', { tile: 4, accent: '#7a6a52' }), shore: L('mud', '#46341f #6d5333 #93754b', 'mud', { tile: 4 }) }, grass: '#3f7a22', tints: ['#c8e6b8', '#f4f2c4'] },
+    wood: 1, leaf: ['#12361a', '#4f9a34'],
     plants: [
       wall(['jungle_tree', 'jungle_small', 'palm', 'jungle_small'], 260, [0.85, 1.2]), { what: 'jungle_tree', per: 34, scale: [0.8, 1.25], clear: 14, path: 2.6, slope: [0, 0.9] }, { what: ['jungle_small', 'palm', 'bamboo'], per: 130, scale: [0.8, 1.25], clump: [48, 0.3], set: 1, clear: 11, path: 2 }, { what: ['rock_big', 'slab'], per: 5, slope: [0, 1.6] }, { what: ['rock', 'rock_tall'], per: 20, slope: [0, 1.4] }, { what: 'log', per: 7 },
       { what: ['banana', 'palm_small'], per: 130, clump: [34, 0.36], set: 1, beyond: 0.8, path: 1.6 }, { what: ['fern_big', 'monstera', 'bird_flower'], per: 460, clump: [24, 0.34], set: 1, beyond: 0.4, path: 1.2 }, { what: 'fern_big', per: 60, by: 'tree' }, { what: 'reeds', per: 220, up: [-0.25, 0.35], clump: [20, 0.5] }],
@@ -81,6 +87,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   swamp: {
     about: 'Black pools, dead trees and reeds under a green mist.', shape: (t) => (x, z) => { const v = t.n(x, z, 34, 4) + t.n(x, z, 90, 2, 1) * 0.5; return 0.55 + (v > 0 ? v * 2.6 : v * 3.4) * t.hills }, edge: 'forest', horizon: 'hills', far: 0.6, erode: 0.3, level: 0, water: 'swamp', trails: 4, trail: 2.8, cover: 0.75, patchy: 0.7,
     ground: { layers: { a: L('moss', '#2e3a1a #4e5e27 #76803a', 'grass', { tile: 3, accent: '#8f9a4a' }), b: L('mud', '#2c2519 #4b3f29 #6d5e3e', 'mud', { tile: 4 }), cliff: L('rock', '#3f4038 #64655a #8c8b7a', 'rock', { tile: 5 }), path: L('soil', '#4a3b25 #6e5a3a #927a52', 'path', { tile: 3.5, accent: '#6b6650' }), shore: L('mud', '#241f15 #40371f #605330', 'mud', { tile: 4 }) }, grass: '#5d6f2c', tints: ['#cfdcb0', '#efe6bc'] },
+    wood: 0.9, leaf: ['#27331c', '#6a7a3a'],
     plants: [
       wall(['willow', 'tree_dead', 'tree_dark'], 220), { what: ['willow', 'tree_dead', 'tree_dark', 'willow'], per: 90, scale: [0.8, 1.3], clump: [44, 0.3], set: 1, clear: 11, path: 2.2, up: [-0.5, 40] }, { what: ['rock', 'rock_flat'], per: 14, up: [-0.6, 40] }, { what: 'log', per: 18, up: [-0.25, 40] }, { what: 'stump', per: 12, up: [-0.2, 40] },
       { what: 'bush_dark', per: 60, clump: [34, 0.4], set: 1 }, { what: 'reeds_dark', per: 1500, up: [-0.55, 0.35], clump: [17, 0.4], path: 0.6 }, { what: 'fern', per: 160, clump: [24, 0.5] }, { what: ['shroom_glow', 'shroom_brown'], per: 90, by: 'tree' }],
@@ -111,6 +118,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   savanna: {
     about: 'Golden grass to the horizon, flat-topped acacias, rock piles.', shape: roll(110, 3.4, 0.4, 2.6), edge: 'none', horizon: 'plain', far: 1.6, erode: 0.4, level: 0, water: 'lake', lakes: { r: 17, depth: 1.6, count: 1 }, trails: 3, trail: 2.8, cover: 1, patchy: 0.4,
     ground: { layers: { a: L('turf', '#8a6a2a #b8923f #dcbd66', 'grass', { tile: 3.2 }), b: L('soil', '#8f5a30 #b57c48 #d6a36e', 'dirt', { tile: 4, accent: '#a07a55' }), cliff: L('rock', WARM_ROCK, 'rock', { tile: 6 }), path: L('soil', '#94592f #bd8049 #dda870', 'path', { tile: 4, accent: '#a57f58' }), shore: L('cracked', '#6e5233 #98774c #bf9c6c', 'mud', { tile: 4 }) }, grass: '#c79d44', tints: ['#ffe7b4', '#fff4d4'] },
+    wood: 0.12, leaf: ['#5a5a24', '#a3a34a'],
     plants: [
       { what: ['acacia', 'acacia', 'acacia'], per: 9, scale: [0.8, 1.35], clear: 16, beyond: 1.4, path: 3 }, { what: 'baobab', per: 1.1, clear: 30, beyond: 0.8 }, { what: ['rock_big', 'slab'], per: 5, clump: [70, 0.62], set: 6, scale: [0.8, 1.5] }, { what: ['rock', 'rock_flat', 'rock_tall'], per: 26, clump: [70, 0.55], set: 6 }, { what: 'tree_dead', per: 1.5, scale: [0.7, 0.9] },
       { what: ['bush_dry', 'bush'], per: 34, clump: [50, 0.45], beyond: 0.8 }, { what: 'reeds_dry', per: 220, up: [-0.2, 0.35], clump: [16, 0.4] }, { what: 'agave', per: 10 }, { what: 'stones', per: 20 }],
@@ -121,6 +129,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   beach: {
     about: 'White sand, palms and surf along a green shore.', shape: (t) => { const a = 0.35 * (t.rng.next() - 0.5), c = Math.cos(a), s = Math.sin(a); return (x, z) => { const d = c * z + s * x - t.half * 0.2 + t.n(x, z, 62, 2) * 13 + t.n(x, z, 19, 2, 1) * 1.6; return d > 0 ? Math.max(-9, 0.25 - d * 0.075 - Math.max(0, d - 26) * 0.06) : 0.25 - d * 0.052 * (1 - smooth(-34, -8, d) * 0.35) + smooth(-14, -46, d) * (t.n(x, z, 44, 3, 2) * 3.4 + 1.6) * t.hills } }, edge: 'forest', horizon: 'islands', far: 1, erode: 0.4, level: 0, water: 'ocean', waves: 0.55, trails: 3, cover: 0.85, patchy: 0.6,
     ground: { layers: { a: L('turf', '#40661f #689230 #9dbb4c', 'grass', { tile: 3.2 }), b: L('sand', SAND, 'sand', { tile: 4.5 }), cliff: L('rock', '#6e665a #9b917f #c6bba2', 'rock', { tile: 6 }), path: L('sand', '#b0925f #d6ba84 #f0dcae', 'path', { tile: 4 }), shore: L('sand', '#c2a56e #e6cf9c #fff0cc', 'sand', { tile: 4.5 }) }, shore: 2.3, grass: '#83ab3a', tints: ['#eaf2cc', '#fff8e2'] },
+    wood: 0.8, leaf: ['#22501f', '#7aab3e'],
     plants: [
       wall(['palm', 'jungle_small', 'palm'], 200, [0.8, 1.2]), { what: ['palm', 'palm', 'palm_small'], per: 64, scale: [0.8, 1.25], clump: [44, 0.4], set: 1, up: [1.1, 30], clear: 9, path: 2.2 }, { what: ['rock_big', 'rock_tall', 'slab'], per: 5, up: [-2.4, 30], scale: [0.7, 1.4], clump: [70, 0.4], clear: 16 }, { what: ['rock', 'rock_flat'], per: 14, up: [-1.2, 30] }, { what: 'log_grey', per: 5, up: [0.4, 2.5] },
       { what: ['bush', 'bush_flower', 'banana'], per: 70, clump: [36, 0.45], set: 1, up: [2, 30] }, { what: ['agave', 'fern_big', 'bird_flower'], per: 80, clump: [28, 0.45], set: 1, up: [1.8, 30] }, { what: 'stones', per: 40, up: [-0.4, 30] }],
@@ -131,6 +140,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   island: {
     about: 'A tropical island: a green hill, a ring of sand, sea all around.', shape: (t) => (x, z) => { const r = Math.sqrt(x * x + z * z) / t.half, w = t.n(x, z, 58, 3) * 0.17 + t.n(x, z, 21, 2, 1) * 0.045, d = 0.74 - r + w, ox = x - t.half * 0.3, oz = z + t.half * 0.28, peak = Math.max(0, 1 - Math.sqrt(ox * ox + oz * oz) / (t.half * 0.34)); return d < 0 ? Math.max(-10, d * 34) : 0.1 + smooth(0, 0.13, d) * 1.7 + smooth(0.08, 0.4, d) * (3 + t.n(x, z, 40, 3, 2) * 2.4) * t.hills + peak * peak * (3 - 2 * peak) * (22 + t.n(x, z, 24, 3, 4) * 9) * smooth(0, 0.2, d) }, edge: 'water', horizon: 'islands', far: 1.1, erode: 1.2, level: 0, water: 'ocean', waves: 0.6, trails: 3, cover: 0.9, patchy: 0.45,
     ground: { layers: { a: L('turf', '#2f5a1b #4f8629 #82ab3c', 'grass', { tile: 3.2 }), b: L('moss', '#3e5f20 #668a30 #97ac4a', 'grass', { tile: 3.2 }), cliff: L('strata', '#5c5144 #8c7c66 #bba88a', 'rock', { tile: 8, accent: '#6d8a3c' }), path: L('sand', '#b0925f #d6ba84 #f0dcae', 'path', { tile: 4 }), shore: L('sand', '#c2a56e #e6cf9c #fff0cc', 'sand', { tile: 4.5 }) }, shore: 1.9, grass: '#639a2c', tints: ['#dcedc4', '#fff6d6'] },
+    wood: 0.8, leaf: ['#1f4f1f', '#6fa53a'],
     plants: [
       { what: ['cliff', 'slab'], per: 10, scale: [0.6, 1.1], slope: [0.75, 5], beyond: 1, clear: 20 }, { what: ['palm', 'jungle_small', 'palm', 'palm_small'], per: 110, scale: [0.8, 1.25], clump: [46, 0.36], set: 1, up: [1.0, 60], clear: 10, path: 2.2 }, { what: 'jungle_tree', per: 7, up: [3, 60], clear: 18, scale: [0.6, 0.9] }, { what: ['rock_big', 'rock_tall'], per: 9, up: [-3, 60], slope: [0, 1.4], beyond: 0.8, scale: [0.7, 1.5] }, { what: ['rock', 'rock_flat'], per: 24, up: [-1.4, 60], slope: [0, 1.2] },
       { what: ['bush', 'bush_flower', 'banana'], per: 80, clump: [36, 0.42], set: 1, up: [1.8, 60] }, { what: ['fern_big', 'monstera', 'bird_flower', 'agave'], per: 190, clump: [28, 0.42], set: 1, up: [1.7, 60] }, { what: 'stones', per: 50, up: [-0.4, 60] }, { what: 'log_grey', per: 5, up: [0.4, 2] }],
@@ -141,6 +151,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   snow: {
     about: 'Deep snow, dark pines and a frozen lake below white peaks.', shape: roll(76, 5.4, 0.6, 3.4), edge: 'mountains', horizon: 'peaks', far: 1.3, erode: 1, level: 0, water: 'ice', lakes: { r: 25, depth: 2.4, count: 1 }, trails: 3, trail: 2.6, cover: 0.07, patchy: 1,
     ground: { layers: { a: L('snow', '#a9bedb #dfe9f6 #ffffff', 'snow', { tile: 5, accent: '#ffffff' }), b: L('snow', '#9fb6d6 #d3e0f0 #f8fbff', 'snow', { tile: 3.2, accent: '#ffffff', bump: 1.4 }), cliff: L('rock', '#4b5360 #788291 #aab2bd', 'rock', { tile: 7 }), path: L('snow', '#8ea3bf #b9c8da #dde6f0', 'path', { tile: 3, bump: 1.8 }), shore: L('snow', '#9ab3d0 #cddcec #f2f7fc', 'snow', { tile: 4 }) }, cliff: [0.8, 1.15], tints: ['#dfe9fb', '#fff8f0'] },
+    wood: 0.6, leaf: ['#4a6a78', '#dbe8f4'],
     plants: [
       wall(['pine_snow', 'pine_snow_tall', 'pine_snow'], 260, [0.8, 1.3]), { what: ['pine_snow', 'pine_snow_tall', 'pine_snow'], per: 120, scale: [0.75, 1.3], clump: [66, 0.42], set: 1, clear: 13, path: 2.4, slope: [0, 0.8] }, { what: 'pine_snow_small', per: 60, clump: [44, 0.45], set: 1 }, { what: ['rock_big', 'cliff'], per: 6, slope: [0.1, 2], clear: 16 }, { what: ['rock', 'rock_flat', 'rock_tall'], per: 24, slope: [0, 1.4] }, { what: 'tree_dead', per: 4, scale: [0.7, 1] },
       { what: 'bush_snow', per: 50, clump: [40, 0.45], set: 1 }, { what: 'log', per: 4 }, { what: 'stones', per: 30 }],
@@ -170,6 +181,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   alien: {
     about: 'Teal moss, glowing plants and stone spires under strange planets.', shape: (t) => (x, z) => { const s = t.n(x, z, 30, 2, 3), m = Math.sqrt(x * x + z * z) / t.half; return 3 + (t.n(x, z, 70, 3) * 5 + Math.abs(t.n(x, z, 34, 2, 1)) * 3.4) * t.hills + smooth(0.3, 0.5, s) * 15 * smooth(0.25, 0.5, m) }, edge: 'cliffs', horizon: 'spires', far: 1.2, erode: 0.7, level: 0, water: 'slime', lakes: { r: 18, depth: 2.4, count: 2 }, trails: 4, cover: 0.7, patchy: 0.6,
     ground: { layers: { a: L('cellular', '#123c44 #1f6a69 #45a48d', 'grass', { tile: 4, accent: '#7dffd8', glow: 0.7 }), b: L('moss', '#3b1f55 #6a3a86 #a266b0', 'grass', { tile: 3.5, accent: '#ff9be8' }), cliff: L('strata', '#2d1f42 #54406e #8b72a2', 'rock', { tile: 8, accent: '#5fd0c4' }), path: L('ash', '#6b5a86 #9786ae #c5b6d4', 'path', { tile: 4 }), shore: L('cellular', '#1c4a3c #37846a #7cd0a4', 'mud', { tile: 3.5, accent: '#b8ff9a', glow: 0.8 }) }, grass: '#2b8f86', tints: ['#cfe0ff', '#f6e6ff'] },
+    wood: 0.4, leaf: ['#1f5a62', '#8a4aa8'],
     plants: [
       { what: ['spire', 'cliff'], per: 7, scale: [0.7, 1.4], slope: [0, 5], beyond: 1.5, clear: 24, clump: [70, 0.3] }, { what: ['tree_teal', 'tree_violet', 'coil'], per: 60, clump: [52, 0.36], set: 1, clear: 12, path: 2.2, beyond: 0.9 }, { what: 'giant_shroom_violet', per: 7, clear: 16, scale: [0.8, 1.6] }, { what: ['bulbs', 'bulbs_pink', 'pod'], per: 70, clump: [38, 0.38], set: 1, beyond: 0.6 }, { what: ['rock', 'rock_tall'], per: 20 },
       { what: ['bush_teal', 'bush_violet'], per: 70, clump: [36, 0.4], set: 1 }, { what: 'fan_plant', per: 190, clump: [24, 0.45], set: 4 }, { what: 'crystal_small', per: 26, clump: [40, 0.5] }, { what: 'shroom_glow', per: 120, by: 'tree' }],
@@ -188,6 +200,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   farmland: {
     about: 'Fields of wheat and furrows, hedges, a pond, low hills around.', shape: roll(120, 3, 0.25, 2.4), edge: 'forest', horizon: 'hills', far: 0.7, erode: 0.3, level: 0, water: 'lake', lakes: { r: 13, depth: 1.8, count: 1 }, trails: 4, trail: 3.4, cover: 0.9, patchy: 0.2,
     ground: { layers: { a: L('turf', '#4a6a1f #6f932e #a3b94a', 'grass', { tile: 3.2 }), b: L('furrows', '#5a3d23 #85603a #ab8455', 'dirt', { tile: 6 }), cliff: L('rock', GREY_ROCK, 'rock', { tile: 5 }), path: L('soil', '#7d5c38 #a78354 #cbab7a', 'path', { tile: 3.5, accent: '#9a9080' }), shore: L('mud', '#5b4830 #846b49 #ab9067', 'mud', { tile: 4 }) }, grass: '#84a236', tints: ['#eaf0c8', '#fff4d0'] },
+    wood: 0.45, leaf: ['#2a4a1c', '#76a03a'],
     plants: [
       wall(['oak', 'poplar', 'birch', 'oak'], 170), { what: ['oak', 'apple', 'oak_big'], per: 12, scale: [0.85, 1.25], clear: 16, path: 2.6 }, { what: 'poplar', per: 8, clump: [70, 0.55], path: 2.2 }, { what: 'rock', per: 5 }, { what: ['bush', 'bush_flower'], per: 26, clump: [44, 0.5] }, { what: 'reeds', per: 420, up: [-0.25, 0.35], clump: [18, 0.4] }, { what: 'stones', per: 12 }],
     grass: [{ kind: 'grass', tall: 0.36, tip: '#e6ea86', density: 54 }, { kind: 'wheat', colors: ['#f0c85a', '#e8b848', '#ffdf8a', '#f4d070'], tall: 0.86, density: 34, width: 0.017, patchy: 1, patch: 3 }, { kind: 'flower', colors: ['#ff3c2a', '#ff5a3a', '#ff4a30', '#ff6a4a'], tall: 0.5, density: 4, width: 0.014, patchy: 1, patch: 1 }, { kind: 'daisy', colors: ['#ffffff', '#ffe04a', '#ffffff', '#ffd23c'], tall: 0.34, density: 4, width: 0.012, patchy: 1 }],
@@ -197,6 +210,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   graveyard: {
     about: 'Crooked trees, tombstones and ground fog in the moonlight.', shape: roll(54, 4.2, 0.7, 3), edge: 'forest', horizon: 'hills', far: 0.8, erode: 0.5, level: null, trails: 4, trail: 2.6, cover: 0.7, patchy: 0.6,
     ground: { layers: { a: L('turf', '#26331f #415232 #657347', 'grass', { tile: 3.2 }), b: L('soil', '#2f271f #4d4135 #6f604f', 'dirt', { tile: 3.5, accent: '#6a665c' }), cliff: L('rock', '#3c3e42 #61646a #8d9095', 'rock', { tile: 5.5 }), path: L('cobble', '#3f3e3c #6a6964 #96948c', 'path', { tile: 3.2, accent: '#3a3a26' }) }, grass: '#4c5e38', tints: ['#cfd8dc', '#e8e4d8'] },
+    wood: 0.9, leaf: ['#1a241e', '#4a5a48'],
     plants: [
       wall(['tree_dark', 'cypress', 'tree_black'], 230), { what: ['tree_black', 'tree_dead', 'cypress', 'tree_dark'], per: 60, scale: [0.8, 1.3], clump: [46, 0.3], clear: 11, path: 2 }, { what: ['rock', 'rock_flat'], per: 14 }, { what: 'log_grey', per: 7 }, { what: 'stump', per: 6 },
       { what: 'bush_dark', per: 60, clump: [34, 0.42] }, { what: 'fern', per: 70, clump: [24, 0.55] }, { what: ['shroom_glow', 'shroom_brown'], per: 60, by: 'tree' }, { what: 'stones', per: 30 }],
@@ -217,6 +231,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   mushroom: {
     about: 'Giant mushrooms and glowing spores in a violet dusk.', shape: roll(56, 5.4, 0.9, 3.4), edge: 'forest', horizon: 'hills', far: 1.2, erode: 0.4, level: 0, water: 'lake', lakes: { r: 17, depth: 2.4, count: 2 }, trails: 4, cover: 0.7, patchy: 0.55,
     ground: { layers: { a: L('moss', '#1f3f35 #35695a #5f9a80', 'grass', { tile: 3, accent: '#9fe0c0' }), b: L('moss', '#3e2a4a #63476f #93719a', 'grass', { tile: 3, accent: '#e0a0d8' }), cliff: L('rock', '#3b3548 #615a72 #91889e', 'rock', { tile: 5.5 }), path: L('soil', '#4c3a42 #755d62 #a08688', 'path', { tile: 3.5, accent: '#b8a4a8' }), shore: L('moss', '#1d4648 #347478 #64a8a4', 'mud', { tile: 3, accent: '#7ffff0' }) }, grass: '#3f8a6c', tints: ['#d0dcf4', '#f8e8f4'] },
+    wood: 0.8, leaf: ['#1c4a4a', '#8a4a9a'],
     plants: [
       wall(['giant_shroom', 'giant_shroom_blue', 'giant_shroom_violet', 'tree_teal'], 130, [0.8, 1.6]), { what: ['giant_shroom', 'giant_shroom_blue', 'giant_shroom_violet'], per: 62, scale: [0.45, 1.5], clump: [54, 0.25], set: 1, clear: 13, path: 2.6 }, { what: ['tree_teal'], per: 18, scale: [0.7, 1] }, { what: ['rock_big', 'rock'], per: 16, slope: [0, 1.2] },
       { what: ['bush_teal', 'bush_violet'], per: 60, clump: [36, 0.4] }, { what: 'fern', per: 150, clump: [24, 0.45] }, { what: ['shroom_red', 'shroom_glow', 'shroom_glow'], per: 520, clump: [20, 0.4], scale: [0.9, 2.4] }, { what: ['bulbs', 'bulbs_pink'], per: 26, clump: [40, 0.45] }, { what: 'log', per: 7 }, { what: 'stones', per: 40 }],
@@ -236,6 +251,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
   cherry: {
     about: 'Cherry trees in blossom, soft green hills, drifting petals.', shape: roll(72, 5.4, 0.4, 3.6), edge: 'forest', horizon: 'peaks', far: 0.8, erode: 0.7, level: 0, water: 'lake', lakes: { r: 21, depth: 2.6, count: 1 }, trails: 4, trail: 2.8, cover: 0.95, patchy: 0.3,
     ground: { layers: { a: L('turf', '#466a2a #6d9640 #a2bf60', 'grass', { tile: 3.2 }), b: L('litter', '#7a7a4a #c79a98 #f3c6d0', 'leaves', { tile: 2.8, accent: '#ffb3cc' }), cliff: L('rock', '#5e5c5a #8b8884 #b9b4ac', 'rock', { tile: 5.5 }), path: L('pebbles', '#7b736a #a89f92 #d6cdbd', 'gravel', { tile: 3.5 }), shore: L('pebbles', '#63605a #908b80 #bdb6a6', 'gravel', { tile: 4 }) }, grass: '#7fa648', tints: ['#e8f0d8', '#fff2ea'] },
+    wood: 0.8, leaf: ['#3f6a2c', '#f0a8c0'],
     plants: [
       wall(['cherry_tree', 'oak', 'cherry_white', 'pine'], 190), { what: ['cherry_tree', 'cherry_tree', 'cherry_white'], per: 52, scale: [0.8, 1.3], clump: [60, 0.38], set: 1, clear: 12, path: 2.4 }, { what: 'bamboo', per: 26, clump: [50, 0.6], set: 8, path: 2.2 }, { what: ['pine'], per: 6, scale: [0.6, 0.9] }, { what: ['rock_big', 'rock_flat'], per: 7 }, { what: ['rock', 'rock_tall'], per: 16 },
       { what: ['bush', 'bush_flower', 'bush_white'], per: 60, clump: [40, 0.42], beyond: 0.8 }, { what: 'fern', per: 70, clump: [24, 0.5] }, { what: 'reeds', per: 320, up: [-0.25, 0.3], clump: [18, 0.45] }, { what: 'stones', per: 40 }],

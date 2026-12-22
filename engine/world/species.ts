@@ -3,7 +3,7 @@ import type { BufferGeometry } from 'three'
 import { bamboo, bush, cactus, crystals, log, merge, mushroom, palm, pine, reeds, rock, rosette, strange, tree, type LeafColors } from './flora'
 
 export interface Species {
-  /** Builds one variant at one level of detail (0 is nearest). */ make: (variant: number, lod: number) => BufferGeometry
+  /** Builds one variant at one level of detail (0 is nearest). */ make: (variant: number, lod: number, toy?: boolean) => BufferGeometry
   /** How many different shapes there are. */ variants?: number
   /** Which surface: 'flora', 'stone' (like the cliffs around it) or 'crystal'. */ skin?: 'flora' | 'stone' | 'crystal'
   /** Radius of the part that stops people, 0 for none. */ solid?: number; /** Its height. */ high?: number; /** Solid in its real shape (rocks). */ hull?: boolean

@@ -38,7 +38,7 @@ const stem = (top = 1): Piece => ({ v: [[-0.35, 0, 0, 0], [0.35, 0, 0, 0], [0, t
 const leafAt = (a: number, y: number, l: number, w: number): Piece => { const c = Math.cos(a), s = Math.sin(a); return { v: [[0, y, 0, 0], [c * l * 0.5 - s * w, y + 0.12, s * l * 0.5 + c * w, 0], [c * l * 0.5 + s * w, y + 0.12, s * l * 0.5 - c * w, 0], [c * l, y + 0.1, s * l, 0]], i: [0, 1, 2, 2, 1, 3] } }
 const PLANTS: Record<GrassKind, (lod: number) => Piece> = {
   grass: (l) => blade([4, 2, 1][l]), sprout: (l) => join(blade(l ? 1 : 2), leafAt(0.4, 0.25, 3, 0.8), leafAt(2.6, 0.35, 3, 0.8), leafAt(4.6, 0.3, 3, 0.8)),
-  wheat: (l) => l > 1 ? join(stem(0.8), { v: [[-0.9, 0.7, 0, 1], [0.9, 0.7, 0, 1], [0, 1, 0, 1]], i: [0, 1, 2] }) : join(stem(0.78), ear(l ? 2 : 4, 1.15, 0.7), leafAt(1, 0.3, 6, 0.7)),
+  wheat: (l) => l > 1 ? join(stem(0.8), { v: [[-0.9, 0.7, 0, 1], [0.9, 0.7, 0, 1], [0, 1, 0, 1]], i: [0, 1, 2] }) : join(stem(0.78), ear(l ? 1 : 2, 1.25, 0.7), leafAt(1, 0.3, 6, 0.7)),
   reed: (l) => l > 1 ? join(blade(1), stem(1)) : join(stem(0.8), ear(2, 1.5, 0.72, 4), blade(3)),
   flower: (l) => join(stem(), petals(l ? 4 : 6, 4.6, 1), leafAt(0.7, 0.3, 4, 0.9)), daisy: (l) => join(stem(), petals(l ? 5 : 9, 4.2, -0.3)), tulip: (l) => join(stem(0.8), ear(l ? 2 : 3, 2.4, 0.74, 4), leafAt(1, 0.05, 5, 1.1)),
   lavender: (l) => join(stem(0.55), ear(l ? 2 : 5, 1.5, 0.45, 3)), bell: (l) => join(stem(), petals(l ? 4 : 5, 3.2, -5, 0.98), petals(l ? 4 : 5, 2.6, -5, 0.78)), clover: () => join(leafAt(0, 0.8, 5, 1.8), leafAt(2.1, 0.8, 5, 1.8), leafAt(4.2, 0.8, 5, 1.8), stem(0.8)),

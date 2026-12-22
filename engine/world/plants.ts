@@ -1,9 +1,11 @@
 // Puts plants, rocks and landmarks where they would grow: in clumps, by the water, under trees, away from paths.
-import { BufferAttribute, BufferGeometry, Matrix4, Object3D, Quaternion, Vector3, type Material } from 'three'
+import { BufferAttribute, BufferGeometry, CylinderGeometry, Matrix4, Mesh, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game } from '../game'
+import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { Rng, clamp, noise2, smooth } from '../core/math'
-import { partsOf } from '../render/batch'
+import { partsOf, type Part } from '../render/batch'
+import { Prop } from './props'
 import { Crowd, type CrowdItem, type CrowdKind } from './crowd'
 import { crystalMaterial, floraMaterial, rockMaterial } from './flora'
 import type { Ground } from './ground'
@@ -24,20 +26,22 @@ export interface PlantRule {
   /** Metres to keep from the middle, where players start. */ clear?: number
 }
 /** A circle of ground that is taken. */
-export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any }
+export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number }
 const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _n = new Vector3()
 
 export class Plants {
   readonly crowd: Crowd; readonly taken: Taken[] = []
-  private grid = new Map<number, Taken[]>(); private flora: { material: Material; depth: Material }; private stone: Material; private crystal: Material; private mats: Material[] = []
-  constructor(readonly g: Game, readonly terrain: Terrain, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number } = {}) {
+  readonly flora: { material: Material; depth: Material }; readonly stone: Material; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean
+  private grid = new Map<number, Taken[]>(); private mats: Material[] = []
+  constructor(readonly g: Game, readonly terrain: Pick<Terrain, 'height' | 'gradient'>, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number; toy?: boolean } = {}) {
+    this.toy = !!o.toy
     this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.stone = rockMaterial(ground, { top: o.mossy ?? 0.6 }); this.crystal = crystalMaterial(o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff'], 1.6); this.mats.push(this.flora.material, this.flora.depth, this.stone, this.crystal)
     // Shadows are cast by copies of their own that only the lamps see.
     g.render.sun.shadow.camera.layers.enable(1)
   }
   private kind(sp: Species, variant: number): CrowdKind {
     const m = sp.skin === 'stone' ? { material: this.stone } : sp.skin === 'crystal' ? { material: this.crystal } : this.flora
-    const lods = [0, 1, 2].map((l) => [{ geo: sp.make(variant, l), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary }
+    const lods = [0, 1, 2].map((l) => [{ geo: sp.make(variant, l, this.toy), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary }
   }
   /** A library model as a crowd: its nodes flattened, its simpler versions as levels of detail. */
   model(name: string): CrowdKind {
@@ -51,6 +55,21 @@ export class Plants {
   /** Is a circle of ground free? */
   free(x: number, z: number, r: number) { const n = Math.ceil((r + 7) / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.grid.get(this.key(x + i * 8, z + j * 8)); if (c) for (const t of c) { const d = r + t.r, dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < d * d) return false } } return true }
 
+  /** Sets down one of the plants, or a library model. With a tag it becomes an entity. */
+  set(name: string, x: number, z: number, rng: Rng, o: { scale?: number; solid?: boolean; tilt?: number; tag?: string; hp?: number } = {}): Taken {
+    const sp = SPECIES[name]; if (sp && !o.tag) return this.put(name, x, z, rng, o)
+    if (sp) {
+      const v = rng.int(0, (sp.variants ?? 1) - 1), k = this.kind(sp, v), p = k.lods[0][0], parts = (): Part[] => [{ lods: k.lods.map((l) => l[0].geo), material: p.material, local: new Matrix4(), shadow: sp.shadow !== false }], real = () => { const h = new Object3D(), m = new Mesh(p.geo, p.material); m.castShadow = m.receiveShadow = true; if (p.depth) m.customDepthMaterial = p.depth; h.add(m); return h }
+      const e = new Prop(this.g, { pos: [x, this.terrain.height(x, z) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${this.stone.uuid}`, parts, real)
+      if (o.solid !== false && (sp.solid || sp.hull)) { const s = (o.scale ?? 1), h = (sp.high ?? 1.5) * s, body = new Mesh(sp.hull ? sp.make(v, 2, this.toy) : new CylinderGeometry(sp.solid!, sp.solid!, h / s, 8).translate(0, h / s / 2, 0)); const hold = new Object3D(); hold.add(body); this.g.physics.add(e, { body: 'static', shape: sp.hull ? 'hull' : 'cylinder' }, hold) }
+      e._batch(); return this.take({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, tree: !!sp.solid })
+    }
+    const md = this.g.assets.model(name, 'g.scatter'), s = o.scale ?? 1, y = this.terrain.height(x, z), size = md.meta.size ?? [1, 1, 1], col = md.meta.col ?? 'hull', yaw = Math.round(rng.next() * 6283) / 1000, tilt = o.tilt ?? (col === 'trunk' || size[1] > 2.5 ? 0 : 0.5)
+    _q.setFromAxisAngle(UP, yaw); if (tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) } _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))
+    const t: Taken = { x, z, r: Math.max(size[0], size[2]) * 0.42 * s, tree: col === 'trunk' }; t.item = this.crowd.add(`model:${name}`, () => this.model(name), _m)
+    if (o.solid !== false && col !== 'none') { const R = this.g.physics.R, r = col === 'trunk' ? Math.min(0.5, Math.max(size[0], size[2]) * 0.08) : Math.min(size[0], size[2]) * 0.42, h = size[1] / 2; t.body = this.g.physics.addWorld((col === 'trunk' || col === 'cylinder' ? R.ColliderDesc.cylinder(h * s, r * s) : R.ColliderDesc.cuboid(size[0] / 2 * s, h * s, size[2] / 2 * s)).setTranslation(x, y + h * s, z).setRotation(_q)) }
+    return this.take(t)
+  }
   /** Sets one plant or rock down. */
   put(name: string, x: number, z: number, rng: Rng, o: { scale?: number; yaw?: number; solid?: boolean; variant?: number; y?: number } = {}): Taken {
     const sp = SPECIES[name]; if (!sp) fail(`There is no plant called "${name}".`, 'See ./geco docs world for the list.')
@@ -58,24 +77,26 @@ export class Plants {
     _q.setFromAxisAngle(UP, yaw); if (sp.tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - sp.tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) }
     const w = scale * (1 + (rng.next() - 0.5) * 0.12); _m.compose(_p.set(x, y - (sp.sink ?? 0) * scale, z), _q, _s.set(w, scale, w))
     const k = sp.vary ?? 0, a = rng.next() - 0.5, b = rng.next() - 0.5, tint: [number, number, number] = [1 + (a * 2 + b * 0.8) * k, 1 + a * 1.6 * k, 1 + (a - b * 1.2) * k]
-    const item = this.crowd.add(`${name}/${v}`, () => this.kind(sp, v), _m, tint), t: Taken = { x, z, r: (sp.room ?? 0.4) * scale, item, tree: !!sp.solid && !sp.hull && sp.skin === undefined, rock: sp.skin === 'stone' }
+    const item = this.crowd.add(`${name}/${v}`, () => this.kind(sp, v), _m, tint), t: Taken = { x, z, r: (sp.room ?? 0.4) * scale, item, sink: (sp.sink ?? 0) * scale, tree: !!sp.solid && !sp.hull && sp.skin === undefined, rock: sp.skin === 'stone' }
     if (o.solid !== false && (sp.solid || sp.hull)) t.body = this.collide(sp, name, v, scale, w, y)
     return this.take(t)
   }
   private hulls = new Map<string, Float32Array>()
   private collide(sp: Species, name: string, v: number, scale: number, w: number, y: number) {
     const R = this.g.physics.R; let d
-    if (sp.hull) { const k = `${name}/${v}`; let pts = this.hulls.get(k); if (!pts) { const a = sp.make(v, 2).attributes.position; this.hulls.set(k, pts = new Float32Array(a.array as any)) } const p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
+    if (sp.hull) { const k = `${name}/${v}`; let pts = this.hulls.get(k); if (!pts) { const a = sp.make(v, 2, this.toy).attributes.position; this.hulls.set(k, pts = new Float32Array(a.array as any)) } const p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
     else { const h = (sp.high ?? 2) * scale / 2; d = R.ColliderDesc.cylinder(h, sp.solid! * scale).setTranslation(_p.x, y + h - 0.2, _p.z) }
     return this.g.physics.addWorld(d)
   }
-  remove(t: Taken) { if (t.item) this.crowd.remove(t.item); if (t.body) { this.g.physics.world.removeCollider(t.body, false); this.g.physics.dirty = true; t.body = undefined } this.untake(t) }
+  remove(t: Taken) { if (t.item) this.crowd.remove(t.item); t.entity?.remove(); if (t.body) { this.g.physics.world.removeCollider(t.body, false); this.g.physics.dirty = true; t.body = undefined } this.untake(t) }
   /** Takes away everything in a circle. */
-  clear(x: number, z: number, r: number) { for (const t of this.taken.filter((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r * 0.6) ** 2)) this.remove(t) }
+  clear(x: number, z: number, r: number) { for (const t of this.taken.filter((t) => (t.item || t.entity) && (t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r * 0.6) ** 2)) this.remove(t) }
+  /** Brings what stands in a circle back onto the ground after it changed. */
+  settle(x: number, z: number, r: number) { for (const t of this.taken) if (t.item && (t.x - x) ** 2 + (t.z - z) ** 2 < r * r) { const y = this.terrain.height(t.x, t.z) - (t.sink ?? 0), was = this.crowd.where(t.item, _p).y; if (Math.abs(was - y) < 0.01) continue; this.crowd.lift(t.item, y); if (t.body) { const p = t.body.translation(); t.body.setTranslation({ x: p.x, y: p.y + y - was, z: p.z }); this.g.physics.dirty = true } } }
 
   /** Grows a list of rules over the land, in order: later ones find room between earlier ones. */
   grow(rules: PlantRule[], land: Land, seed: number, amount: number) {
-    const t = this.terrain, half = t.half, low = land.o.level ?? -1e9, dry = low < -1e8, reachOut = 64, g = { x: 0, z: 0 }
+    const t = this.terrain as Terrain, half = t.half, low = land.o.level ?? -1e9, dry = low < -1e8, reachOut = t.reach - half - 5, g = { x: 0, z: 0 }
     rules.forEach((r, n) => {
       const rng = new Rng(`plants/${seed}/${n}`), names = Array.isArray(r.what) ? r.what : [r.what], sl = r.slope ?? [0, 0.55], up = r.up ?? [0.5, 1000], sc = r.scale ?? [0.8, 1.25], beyond = r.beyond ?? 0, L = beyond > 0 ? half + reachOut : half * 0.98, area = (2 * L) ** 2 / 1e4, tries = Math.round(r.per * area * amount * (r.by ? 1.6 : 1)), set = r.set ?? n * 5 + 3
       const spots = r.by ? this.taken.filter((x) => r.by === 'tree' ? x.tree : x.rock) : null; if (spots && !spots.length) return
@@ -103,4 +124,4 @@ function flat(g: BufferGeometry, local: Matrix4): BufferGeometry {
   const o = new BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) { const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) f[i * a.itemSize + k] = (a as any).getComponent(i, k); o.setAttribute(n, new BufferAttribute(f, a.itemSize)) }
   if (g.index) o.setIndex(g.index); o.applyMatrix4(local); o.computeBoundingSphere(); o.computeBoundingBox(); return o
 }
-void clamp; void Object3D
+void clamp

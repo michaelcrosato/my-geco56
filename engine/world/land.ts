@@ -21,7 +21,7 @@ export type ShapeFn = (t: Tools) => (x: number, z: number) => number
 export interface LandSpec {
   shape: ShapeFn; edge: Edge; horizon: Horizon; /** Metres of the far relief. */ far?: number
   /** Gullies on steep ground, 0..1. */ erode?: number
-  /** Water height, or null for a dry world. */ level: number | null
+  /** Water height, or null for a dry world. */ level: number | null; /** The lakes are frozen: level with the shore, to walk on. */ ice?: boolean
   hills: number; seed: number
   river?: { width: number; depth: number }; lakes?: { r: number; depth: number; count: number }
   /** How many trails lead away from the middle, and how wide they are. */ trails?: number; trail?: number
@@ -116,7 +116,7 @@ export class Land {
       this.lakes.push({ x, z, r }); const reach = r * 2.1 + 8
       this.t.each(x - reach, z - reach, x + reach, z + reach, (k, a, b) => {
         const dx = a - x, dz = b - z, d = Math.sqrt(dx * dx + dz * dz) / (r * (1 + 0.32 * noise2(a / r * 0.9, b / r * 0.9, 11 + q) + 0.08 * noise2(a / 7, b / 7, 12)))
-        if (d < 1) h[k] = Math.min(h[k], low - 0.15 - l.depth * (1 - smooth(0.25, 1, d)))
+        if (this.o.ice) { if (d < 1.9) h[k] = lerpTo(low, h[k], smooth(1.0, 1.9, d)) } else if (d < 1) h[k] = Math.min(h[k], low - 0.15 - l.depth * (1 - smooth(0.25, 1, d)))
         else h[k] = lerpTo(low - 0.1 + (d - 1) * r * 0.16, h[k], smooth(1.05, 2.1, d))
       })
     }
@@ -155,7 +155,7 @@ export class Land {
       const x = xs[i], z = xs[j], y = h[k], a = i < N - 1 ? i : i - 1, b = j < N - 1 ? j : j - 1, sx = (h[b * N + a + 1] - h[b * N + a]) / (xs[a + 1] - xs[a]), sz = (h[(b + 1) * N + a] - h[b * N + a]) / (xs[b + 1] - xs[b]), slope = Math.sqrt(sx * sx + sz * sz)
       const v = noise2(x / 26, z / 26, 21) * 0.6 + noise2(x / 9, z / 9, 22) * 0.4, g = noise2(x / 17, z / 17, 23) * 0.6 + noise2(x / 6, z / 6, 24) * 0.4
       mask[k * 4] = Math.round(clamp(0.5 + v * 0.9 - 0.08) * 255)
-      const wet = 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0))
+      const wet = o.ice ? 1 - smooth(0.02, 0.1, y - low) : 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0))
       const path = mask[k * 4 + 1] / 255
       mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.12, 0.45, path)) * smooth(0.12, 0.6, y - low))
     }

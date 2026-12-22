@@ -1,9 +1,9 @@
 // The ground's surface: up to six painted layers (two grounds, cliff, path, shore, heights) blended by slope, height,
 // water, paths and noise. Library materials can take the place of any painted layer.
-import { Color, HalfFloatType, MeshStandardMaterial, Vector3, Vector4, type Texture } from 'three'
+import { Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, Vector3, Vector4, WebGLRenderTarget, type Texture } from 'three'
 import type { Game } from '../game'
 import { GLOBALS } from '../render/chunks'
-import { bake, bakeArray, freeTexture, NOISE_GLSL, worldNoise } from './bake'
+import { bakeArray, freeTexture, NOISE_GLSL, Pass, worldNoise } from './bake'
 import { GRID_GLSL, TERRAIN_VERT, type Terrain } from './terrain'
 
 export const PAINTS = ['turf', 'soil', 'rock', 'strata', 'sand', 'snow', 'litter', 'moss', 'mud', 'cracked', 'pebbles', 'basalt', 'cobble', 'needles', 'ash', 'facets', 'cellular', 'furrows', 'ice'] as const
@@ -72,7 +72,7 @@ Ink paintGround( int kind, vec2 u ) {
 }
 `
 /** Weights of the layers at a place. Shared by the ground, its colour map and nothing else, so both always agree. */
-const RULES_GLSL = /* glsl */`
+export const RULES_GLSL = /* glsl */`
 uniform sampler2D tNoise; uniform vec4 uCliff; uniform vec4 uTop; uniform vec3 uTintA; uniform vec3 uTintB; uniform float uLevel; uniform float uHas[6];
 struct Spot { vec4 a, b; float cliff; };
 Spot lookAround( vec2 xz ) { Spot s; s.a = texture( tNoise, xz * 0.0052 ); s.b = texture( tNoise, xz * 0.043 ); return s; }
@@ -94,7 +94,7 @@ export class Ground {
   /** What the ground looks like from above, in one picture: grass, rocks and the minimap take their colours from it. */
   tColor!: Texture
   readonly uniforms: Record<string, { value: any }>
-  private a: Texture; private b: Texture
+  private a: Texture; private b: Texture; private pass?: Pass; private target: WebGLRenderTarget
   readonly layers: (Layer | undefined)[]
   constructor(readonly g: Game, readonly terrain: Terrain, readonly spec: GroundSpec, level: number, toy = false) {
     const L = this.layers = ORDER.map((k) => spec.layers[k]), q = g.render.quality, size = q.name === 'low' ? 256 : 512, col = (s: string) => { const c = new Color(s); return new Vector3(c.r, c.g, c.b) }, none = L[0]!
@@ -129,7 +129,7 @@ void main() { float e = 1.0 / uSize; vec2 d = vec2( H( vUv + vec2( e, 0 ), 0.0 )
       uCliff: { value: new Vector4(cl[0], cl[1], spec.shore ?? 0.9, 0) }, uTop: { value: new Vector4(top[0], top[1], 0, spec.bands ?? 0) }, uTintA: { value: col(tints[0]) }, uTintB: { value: col(tints[1]) }, uLevel: { value: level },
       uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 },
     }
-    this.paintMap()
+    const W = terrain.T >= 384 ? 2048 : 1024; this.target = new WebGLRenderTarget(W, W, { type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4 }); this.tColor = this.uniforms.tColor.value = this.target.texture
     const m = this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); m.name = 'ground'
     const low = q.name === 'low'
     m.defines = { ...m.defines, ...(low ? { GROUND_LOW: 1 } : {}) }
@@ -147,17 +147,15 @@ void main() { float e = 1.0 / uSize; vec2 d = vec2( H( vUv + vec2( e, 0 ), 0.0 )
     m.customProgramCacheKey = () => 'geco-ground' + low
   }
   /** Paints the picture from above again, after paths or heights changed. */
-  paintMap() {
-    const was = this.tColor
-    this.tColor = this.uniforms.tColor.value = bake(this.g, { w: this.terrain.T >= 384 ? 2048 : 1024, mips: true, aniso: 4, type: HalfFloatType, uniforms: this.uniforms, frag: GRID_GLSL + RULES_GLSL + /* glsl */`uniform sampler2DArray tGroundA; uniform vec4 uGrassFar;
+  paintMap() { this.uniforms.tColor.value = null; this.pass ??= new Pass(this.g, MAP_FRAG, this.uniforms); this.pass.run(this.target); this.uniforms.tColor.value = this.tColor = this.target.texture }
+  dispose() { freeTexture(this.a); freeTexture(this.b); this.target.dispose(); this.pass?.dispose(); this.material.dispose() }
+}
+const MAP_FRAG = GRID_GLSL + RULES_GLSL + /* glsl */`uniform sampler2DArray tGroundA; uniform vec4 uGrassFar;
 void main() { vec2 q = vUv * uGrid.w - 0.5; vec3 p = vec3( gridX( q.x ), 0.0, gridX( q.y ) ); p.y = groundY( p.xz ); vec3 n = groundN( vUv ); vec4 mask = texture( tMask, vUv ); Spot s = lookAround( p.xz ); float w[6]; layerWeights( p, sqrt( 1.0 - n.y * n.y ) / max( n.y, 0.05 ), mask, s, w );
   vec3 c = vec3( 0.0 ); for ( int i = 0; i < 6; i ++ ) { vec3 a = textureLod( tGroundA, vec3( 0.5, 0.5, float( i ) ), 12.0 ).rgb; a *= a; if ( i == 2 ) a *= rockBands( p.y, p.xz, s ); c += a * w[ i ]; }
   float grass = mask.a * ( 1.0 - w[ 2 ] ) * ( 1.0 - w[ 3 ] ) * uGrassFar.w; c = mix( c, uGrassFar.rgb * ( 0.8 + 0.4 * dot( c, vec3( 0.3, 0.6, 0.1 ) ) / max( 0.02, dot( uGrassFar.rgb, vec3( 0.3, 0.6, 0.1 ) ) ) * 0.5 ), smoothstep( 0.1, 0.75, grass ) * 0.8 );
-  o = vec4( c * bigTint( s, texture( tNormal, vUv ).z ), grass ); }` })
-    freeTexture(was)
-  }
-  dispose() { freeTexture(this.a); freeTexture(this.b); freeTexture(this.tColor); this.material.dispose() }
-}
+  o = vec4( c * bigTint( s, texture( tNormal, vUv ).z ), grass ); }`
+
 const GROUND_FRAG = GRID_GLSL + /* glsl */`
 precision highp sampler2DArray;
 varying vec2 vIJ; varying vec3 vAt;

@@ -12,7 +12,7 @@ export interface CrowdKind {
 }
 /** One copy. */
 export interface CrowdItem { group: Group; index: number; alive: boolean }
-const CELL = 24, _s = new Sphere(), _m = new Matrix4(), _v = new Vector3()
+const CELL = 24, _s = new Sphere()
 
 class Group {
   n = 0; mat = new Float32Array(16 * 64); tint?: Float32Array; rad = new Float32Array(64); items: CrowdItem[] = []
@@ -92,4 +92,3 @@ export class Crowd {
   }
   clear() { for (const g of this.groups.values()) g.drop(); this.groups.clear(); this.stale = true }
 }
-void _m; void _v
