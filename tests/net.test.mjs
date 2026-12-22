@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { buildGame, ROOT } from '../tools/build.mjs'
-import { browser, closeBrowser, unseen } from '../tools/browser.mjs'
+import { browser, closeBrowser, newWindow, unseen } from '../tools/browser.mjs'
 import { net } from '../tools/net.mjs'
 import { play } from './harness.mjs'
 import { startRelay } from '../tools/relay.mjs'
@@ -19,7 +19,7 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
   fs.writeFileSync(path.join(dir, 'main.ts'), /\bgame\s*\(/.test(body) ? body : `import { game } from 'geco'\ngame({ title: 'Net test ${dirs.length}', controls: ['jump'], players: { max: 4, online: true, ${config} }, play(g, params) {\n${body}\n} })\n`)
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), ctx = await (await browser()).newContext({ viewport: { width: 320, height: 180 } }), pages = []
   const add = async (name, hash = '') => {
-    const p = await ctx.newPage(), x = { p, name, eval: (fn, arg) => p.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) }; p.on('pageerror', (e) => { x.crash = e.message }); await unseen(p)
+    const p = await newWindow(ctx), x = { p, name, eval: (fn, arg) => p.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) }; p.on('pageerror', (e) => { x.crash = e.message }); await unseen(p)
     await p.addInitScript((t) => { window.__GECO_TOOL = t }, { quality: 'low', mute: true, net: { where: ['tabs'], sim, ...tool } }); await p.goto(pathToFileURL(built.file).href + hash); await p.waitForFunction(() => window.__geco?.ready || window.__geco?.failed)
     await x.eval((g, n) => { if (g?.net) g.net.name = n }, name); pages.push(x); return x
   }

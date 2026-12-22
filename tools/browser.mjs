@@ -51,6 +51,16 @@ export async function closeBrowser() { const b = shared; shared = undefined; awa
 
 /** For pages whose pictures nobody looks at. Where there is no graphics card nothing is drawn in them, and a game starts ten times faster; elsewhere this changes nothing. */
 export async function unseen(page) { if ((await browser()).gpu === 'software') await page.addInitScript({ path: path.join(import.meta.dirname, 'blind.js') }) }
+let turn = Promise.resolve()
+/** Opens a page in a window of its own, for pages that play together: of the tabs in one window, Chrome lets only the front one draw as often as it likes. */
+export function newWindow(ctx) {
+  const next = async () => {
+    const [first] = ctx.pages(); if (!first) return ctx.newPage()
+    const page = await ctx.newCDPSession(first), { targetInfo } = await page.send('Target.getTargetInfo'), all = await ctx.browser().newBrowserCDPSession()
+    try { return (await Promise.all([ctx.waitForEvent('page'), all.send('Target.createTarget', { url: 'about:blank', browserContextId: targetInfo.browserContextId, newWindow: true })]))[0] } finally { await page.detach().catch(() => {}); await all.detach() }
+  }
+  const made = turn.then(next); turn = made.catch(() => {}); return made // one after another, to know which is which
+}
 /** How long to wait for something on this machine: three times as long where the processor draws. */
 export const patience = async (time) => (await browser()).gpu === 'software' ? time * 3 : time
 
