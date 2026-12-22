@@ -60,5 +60,5 @@ void main() { vec2 x = vUv; float a = gfbm( x * 4.0, 4.0, 5 ), b = gfbm( x * 16.
 export const COVER_GLSL = /* glsl */`
 vec3 covered( vec3 c, float up, float grain ) {
   if ( gCover.x + gCover.y <= 0.0 ) return c; float s = smoothstep( 0.0, 0.28, up * 1.5 - 1.32 + gCover.x * 1.05 + ( grain - 0.5 ) * 0.7 ) * smoothstep( 0.0, 0.12, gCover.x );
-  c *= mix( vec3( 1.0 ), mix( vec3( 0.62 ), sqrt( max( c, vec3( 0.0 ) ) ), 0.35 ), gCover.y ); return mix( c, vec3( 0.84, 0.89, 0.96 ) * ( 0.82 + 0.25 * grain ), s );
+  c *= mix( vec3( 1.0 ), mix( vec3( 0.8 ), sqrt( max( c, vec3( 0.0 ) ) ), 0.25 ), gCover.y ); return mix( c, vec3( 0.84, 0.89, 0.96 ) * ( 0.82 + 0.25 * grain ), s );
 }`

@@ -76,7 +76,7 @@ export class Water {
     const u: Record<string, any> = {
       ...globalUniforms(), ...(late ? g.render.pipeline.lateUniforms : {}), ...(terrain?.uniforms ?? {}), tRip: { value: rippleMap(g) }, uEnv: { value: null }, uEnvLod: { value: 5 },
       uWave: { value: this.waves.map((w) => new Vector4(w.x, w.z, w.a, 0)) }, uSea: { value: new Vector4(this.level, L.waves, L.ripple, L.foam) }, uShallow: { value: col(o.color ?? L.color) }, uDeep: { value: col(o.deep ?? L.deep) }, uClear: { value: new Vector4(L.clear, L.gloss, L.hot ?? 0, 0) }, uGlowCol: { value: col(L.glow ?? '#000') },
-      uScroll: { value: new Vector4() }, uTurn: { value: 0 }, uBox: { value: new Vector4(...(this.box ?? [0, 0, 0, 0])) }, uFlow: { value: new Vector2() }, tFlow: { value: null }, tWake: { value: null }, uWake: { value: new Vector4(0, 0, 0, 0) },
+      uScroll: { value: new Vector4() }, uTurn: { value: 0 }, uBox: { value: new Vector4(...(this.box ?? [0, 0, 0, 0])) }, uFlow: { value: new Vector2() }, tFlow: { value: null }, tWake: { value: null }, uWake: { value: new Vector4(0, 0, 0, 0) }, uRain: { value: 0 },
     }
     const m = this.material = new ShaderMaterial({ name: 'water ' + kind, uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: kind !== 'lava', blending: NormalBlending, depthWrite: kind === 'lava', side: DoubleSide, defines: { WAVES, ...(late ? { LATE: 1 } : {}), ...(ssr ? { SSR: 1 } : {}), ...(terrain ? { BED: 1 } : {}), ...(o.path ? { STREAM: 1 } : this.box ? (this.round ? { POOL: 1, ROUND: 1 } : { POOL: 1 }) : { SEA: 1 }), ...(kind === 'lava' ? { LAVA: 1 } : {}) } })
     m.extensions = { ...m.extensions } as any
@@ -132,7 +132,7 @@ export class Water {
   flowAt(x: number, z: number, out: Vector3) { if (this.line) { const n = this.nearest(x, z); return out.set(n.dx * this.flow, 0, n.dz * this.flow) } if (this.run && this.terrain) { const t = this.terrain, k = (Math.round(clamp(t.at(z), 0, t.T)) * t.N + Math.round(clamp(t.at(x), 0, t.T))) * 4; return out.set((this.run.d[k] - 128) / 127 * this.flow, 0, (this.run.d[k + 1] - 128) / 127 * this.flow) } return out.copy(this.current) }
   /** @internal */ frame(alpha: number, rings?: Ripples) {
     const g = this.g, u = this.material.uniforms, t = g.time - (1 - alpha) / 60, f = (v: number) => v - Math.floor(v), env: any = g.scene.environment
-    this.waves.forEach((w, i) => { u.uWave.value[i].w = f(w.w * t) }); u.uSea.value.x = this.level; u.uTurn.value = t % 1000
+    this.waves.forEach((w, i) => { u.uWave.value[i].w = f(w.w * t) }); u.uSea.value.x = this.level; u.uTurn.value = t % 1000; u.uRain.value = (globalUniforms() as any).gRain?.value ?? 0
     u.uScroll.value.set(f(t * 0.031), f(t * 0.023), f(t * 0.047), f(t * 0.036)); if (!this.run) u.uFlow.value.set(this.current.x, this.current.z)
     if (rings) { u.tWake.value = rings.texture; if (rings.texture) u.uWake.value.copy(rings.box); else u.uWake.value.w = 0 }
     this.veil.visible = g.render.rigs.some((r) => { const p = r.three.position; return p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 })
@@ -203,7 +203,7 @@ varying vec3 vPos; varying vec4 vAux; varying vec3 vRun;
 #ifdef STREAM
 varying vec2 vUvS;
 #endif
-uniform sampler2D tRip; uniform sampler2D tFlow; uniform samplerCube uEnv; uniform float uEnvLod; uniform vec3 uShallow, uDeep, uGlowCol; uniform vec4 uClear; uniform vec4 uBox; uniform vec2 uFlow; uniform mat4 projectionMatrix;
+uniform sampler2D tRip; uniform sampler2D tFlow; uniform samplerCube uEnv; uniform float uEnvLod; uniform vec3 uShallow, uDeep, uGlowCol; uniform vec4 uClear; uniform vec4 uBox; uniform vec2 uFlow; uniform float uRain; uniform mat4 projectionMatrix;
 #ifdef LATE
 uniform sampler2D tScene; uniform highp sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNearFar;
 float farOf( vec2 q ) { float d = texture2D( tDepth, q ).r; return uNearFar.x * uNearFar.y / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * d ); }
@@ -236,6 +236,10 @@ void main() {
   float calmFar = 1.0 / ( 1.0 + dist * 0.012 ); vec2 fine = r.xy * uSea.z * 0.34 * calmFar;
   float wakeFoam = 0.0;
   if ( uWake.w > 0.0 ) { vec2 k = ( q - uWake.xy ) * uWake.z + 0.5; if ( k.x > 0.0 && k.x < 1.0 && k.y > 0.0 && k.y < 1.0 ) { float e = 1.0 / 256.0; float wx = texture2D( tWake, k + vec2( e, 0 ) ).r - texture2D( tWake, k - vec2( e, 0 ) ).r, wz = texture2D( tWake, k + vec2( 0, e ) ).r - texture2D( tWake, k - vec2( 0, e ) ).r; fine += vec2( wx, wz ) * 1.6; wakeFoam = smoothstep( 0.06, 0.8, texture2D( tWake, k + ( r.xy ) * 0.004 ).b ); } }
+  if ( uRain > 0.01 && dist < 42.0 ) for ( int i = 0; i < 3; i ++ ) { /* rings where drops fall */
+    vec2 g = q * ( 1.2 + float( i ) * 0.6 ) + float( i ) * 17.3, c = floor( g ); float h = fract( sin( dot( c, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), t = uTurn * 1.2 + h, k = fract( t ), h2 = fract( h * 97.31 + floor( t ) * 0.618 ); vec2 d = fract( g ) - 0.5 - ( vec2( h2, fract( h2 * 57.7 ) ) - 0.5 ) * 0.5; float l = length( d ), wv = l - k * 0.42;
+    fine += d / max( l, 1e-3 ) * sin( wv * 52.0 ) * smoothstep( 0.09, 0.0, abs( wv ) ) * ( 1.0 - k ) * uRain * 0.5 * smoothstep( 42.0, 10.0, dist );
+  }
   #ifdef STREAM
     up = 1.0; vec3 N = normalize( vec3( vRun.x * vRun.z * 1.6, 1.0 - 0.92 * vRun.z, vRun.y * vRun.z * 1.6 ) + vec3( - fine.x, fine.y * vRun.z, - fine.y ) );
   #else

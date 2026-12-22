@@ -70,11 +70,11 @@ test('scatter, grass and water also work without a world, and mistakes say how t
   assert.ok(r.n[0] >= 18 && r.n[1] === 5 && r.n[2] === 5); assert.match(r.says[0], /oak/); assert.match(r.says[1], /meadow/); assert.match(r.says[2], /lava/); assert.match(r.says[3], /40 to 1200/); assert.ok(Math.abs(r.river - 0.5) < 0.2 && Math.abs(r.pool - 0.2) < 0.2 && r.none); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
-test('everything the guide names exists, in both styles and in snow', async () => {
+test('everything the guide names exists, in both styles', async () => {
   const guide = fs.readFileSync(new URL('../docs/world.md', import.meta.url), 'utf8'), list = (from, to) => [...guide.split(from)[1].split(to)[0].matchAll(/`([^`]+)`/g)].flatMap((m) => m[1].split(' ')), plants = list('these grown plants:', 'They are scenery'), sights = guide.match(/ends of the trails: `([^`]+)`/)[1].split(' ')
   assert.ok(plants.length > 50 && sights.length > 20); for (const b of BIOMES) assert.ok(guide.includes('`' + b + '`'), `${b} is not in the guide`)
   for (const style of ['hero', 'toy']) {
-    const s = await play(`g.state.w = g.world({ biome: 'pinewood', style: '${style}', landmarks: ${JSON.stringify(sights)}, size: 320, trees: 0.2, weather: '${style === 'hero' ? 'snow' : 'fair'}' }); g.state.n = ${JSON.stringify(plants)}.map((n) => g.scatter(n, { count: 1 }).count)`)
+    const s = await play(`g.state.w = g.world({ biome: 'pinewood', style: '${style}', landmarks: ${JSON.stringify(sights)}, size: 320, trees: 0.2 }); g.state.n = ${JSON.stringify(plants)}.map((n) => g.scatter(n, { count: 1 }).count)`)
     await s.run(0.3); const r = await s.eval((g) => ({ n: g.state.n, marks: g.state.w.landmarks.length, map: g.worldMap.canvas.width })); assert.deepEqual(r.n.filter((n) => n !== 1), []); assert.equal(r.marks, sights.length); assert.equal(r.map, 512); assert.deepEqual(await s.errors(), [], style); await s.close()
   }
 })

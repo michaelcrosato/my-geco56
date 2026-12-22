@@ -159,8 +159,14 @@ class World extends Scenery {
     if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, waves: b.waves }, terrain); waters.push(this.sea); if (b.water !== 'lava') ground.uniforms.uCaustic.value.x = 1; if (land.river) this.sea.course(land.river, land.o.river!.width) }
     b.extra?.(this); this.fence(); lap('water', timing)
     if (o.sky !== false) this.light(o)
-    if (o.ambience !== false) (g as any).ambience?.(b.ambience)
+    if (o.ambience !== false) { (g as any).ambience?.(b.ambience); this.murmur() }
     const audio = (g as any).audio; if (audio) audio.surface = this.underfoot; lap('sky', timing)
+  }
+  /** Running water is heard from its banks. */
+  private murmur() {
+    const say = (name: string, x: number, y: number, z: number, o: object) => { try { (this.g as any).sfx?.(name, { at: [x, y, z], loop: true, bus: 'ambience', ...o }) } catch { /* this build has no such sound */ } }, lava = this.def.water === 'lava'; let run = 15
+    this.land.river?.forEach((p, i, l) => { if (i) run += Math.hypot(p.x - l[i - 1].x, p.z - l[i - 1].z); if (run < 30 || !this.inside(p.x, p.z)) return; run = 0; say(lava ? 'fire' : 'river', p.x, this.levels!, p.z, { range: 26, volume: 0.6, pitch: lava ? 0.5 : 1 }) })
+    for (const m of this.landmarks) if (m.name === 'waterfall') say('river', m.x, this.height(m.x, m.z) + 3, m.z, { range: 48, volume: 1.3, pitch: 0.75 })
   }
   /** What footsteps sound like: the ground, unless someone stands on a thing above it. */
   private underfoot = (x: number, z: number, e?: Entity) => e && e.pos.y > this.height(x, z) + 0.6 ? undefined : this.g.surfaceAt!(x, z)
