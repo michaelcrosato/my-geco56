@@ -1,6 +1,6 @@
 // Draws every creature of a scene in one draw call. Each creature is a row in a texture: colours and face first, then
 // its bones. One material reads the row and paints skin, eyes, lids and mouth, so all of them can blink and grin at once.
-import { BatchedMesh, BufferGeometry, Color, DataTexture, FloatType, Material, Matrix4, MeshDepthMaterial, MeshStandardMaterial, NearestFilter, RGBAFormat, type WebGLRenderer } from 'three'
+import { BatchedMesh, BufferGeometry, Color, DataTexture, FloatType, Material, Matrix4, MeshDepthMaterial, MeshStandardMaterial, NearestFilter, RGBAFormat, Vector2, type WebGLRenderer } from 'three'
 import type { Game } from '../game'
 
 /** Texels before the bones, most bones, texels per row. */
@@ -21,6 +21,9 @@ uniform highp sampler2D tHerd;
 flat varying int vRow; flat varying vec3 vPart; varying vec4 vPaint; varying vec3 vRest; varying vec3 vUvAo; varying vec3 vLook;
 #endif
 vec3 herdPos, herdNor;
+#ifdef HERD_DEPTH
+uniform vec2 uBias; float herdLow;
+#endif
 #ifdef HERD_FUR
 uniform int uRows[ ${FURRY} ]; varying float vShell; float herdShell;
 #endif
@@ -29,8 +32,8 @@ void herdSkin( int row, mat4 im ) {
   for ( int i = 0; i < 4; i ++ ) { float w = aWeight[ i ]; if ( w <= 0.0 ) continue; int x = ${PARAMS} + int( aBone[ i ] ) * 3; a += texelFetch( tHerd, ivec2( x, row ), 0 ) * w; b += texelFetch( tHerd, ivec2( x + 1, row ), 0 ) * w; c += texelFetch( tHerd, ivec2( x + 2, row ), 0 ) * w; }
   vec4 p = vec4( position, 1.0 ); herdPos = vec3( dot( a, p ), dot( b, p ), dot( c, p ) );
 #ifdef HERD_DEPTH
-  // Shadows are looked up a little above the ground, which would leave a bright gap under small feet: lift the feet as much.
-  float up = 0.05 / length( im[ 1 ].xyz ); herdPos.y += up * ( 1.0 - smoothstep( 0.02, 0.24, herdPos.y ) );
+  // Shadows are looked up a little above the ground and nearer to the sun, which would leave a bright gap round small feet: move the feet as much.
+  herdLow = 1.0 - smoothstep( 0.1, 0.34, herdPos.y ); herdPos.y += uBias.y / length( im[ 1 ].xyz ) * ( 1.0 - smoothstep( 0.02, 0.24, herdPos.y ) );
 #else
   herdNor = normalize( vec3( dot( cross( b.xyz, c.xyz ), normal ), dot( cross( c.xyz, a.xyz ), normal ), dot( cross( a.xyz, b.xyz ), normal ) ) );
 #ifdef HERD_FUR
@@ -200,11 +203,11 @@ function skinMaterial(tex: { value: DataTexture }, rows?: { value: Int32Array })
   }
   m.customProgramCacheKey = () => rows ? 'geco-creature-fur' : 'geco-creature'; return m
 }
-function depthMaterial(tex: { value: DataTexture }) {
+function depthMaterial(tex: { value: DataTexture }, bias: { value: Vector2 }) {
   const m = new MeshDepthMaterial(); m.defines = { HERD_DEPTH: '' }
   m.onBeforeCompile = function (s) {
-    base().call(this, s); s.uniforms.tHerd = tex
-    s.vertexShader = s.vertexShader.replace('#include <clipping_planes_pars_vertex>', '#include <clipping_planes_pars_vertex>\n' + VERT_PARS).replace('#include <begin_vertex>', 'herdSkin( int( getIndirectIndex( gl_DrawID ) ), batchingMatrix );\nvec3 transformed = herdPos;')
+    base().call(this, s); s.uniforms.tHerd = tex; s.uniforms.uBias = bias
+    s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 2.0 * uBias.x * herdLow * gl_Position.w;').replace('#include <clipping_planes_pars_vertex>', '#include <clipping_planes_pars_vertex>\n' + VERT_PARS).replace('#include <begin_vertex>', 'herdSkin( int( getIndirectIndex( gl_DrawID ) ), batchingMatrix );\nvec3 transformed = herdPos;')
   }
   m.customProgramCacheKey = () => 'geco-creature-depth'; return m
 }
@@ -233,10 +236,10 @@ class Fur extends BatchedMesh {
 }
 export class Herd {
   readonly mesh: Batch; readonly fur: Fur; data = new Float32Array(0)
-  private tex = { value: null as unknown as DataTexture }; private rows = 0; private grown = new Map<string, Grown>(); private verts = 24000; private inds = 140000
+  private bias = { value: new Vector2() }; private tex = { value: null as unknown as DataTexture }; private rows = 0; private grown = new Map<string, Grown>(); private verts = 24000; private inds = 140000
   constructor(readonly g: Game) {
     this.resize(32); this.mesh = new Batch(32, this.verts, this.inds, skinMaterial(this.tex)); this.mesh.name = 'creatures'; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.userData.noCollide = true
-    this.mesh.customDepthMaterial = depthMaterial(this.tex); this.mesh.matrixAutoUpdate = false; this.fur = new Fur(this.mesh, this.tex)
+    this.mesh.customDepthMaterial = depthMaterial(this.tex, this.bias); this.mesh.matrixAutoUpdate = false; this.fur = new Fur(this.mesh, this.tex)
   }
   private resize(rows: number) {
     const d = new Float32Array(rows * WIDTH * 4); d.set(this.data.subarray(0, Math.min(d.length, this.data.length))); this.data = d; this.rows = rows; this.tex.value?.dispose()
@@ -263,7 +266,7 @@ export class Herd {
   place(id: number, m: Matrix4, seen: boolean) { this.mesh.setVisibleAt(id, seen); if (seen) this.mesh.setMatrixAt(id, m) }
   color(row: number, slot: number, c: Color, w?: number) { const o = (row * WIDTH + slot) * 4, d = this.data; d[o] = c.r; d[o + 1] = c.g; d[o + 2] = c.b; if (w !== undefined) d[o + 3] = w }
   put(row: number, slot: number, a: number, b: number, c: number, e: number) { const o = (row * WIDTH + slot) * 4, d = this.data; d[o] = a; d[o + 1] = b; d[o + 2] = c; d[o + 3] = e }
-  upload() { this.tex.value.needsUpdate = true }
+  upload() { this.tex.value.needsUpdate = true; const s = this.g.render.sun.shadow; this.bias.value.set(s.bias, s.normalBias) }
   /** The numbers behind a grown form, for copies of it. */
   shape(f: Grown, level: number) {
     const m = this.mesh as any, info = m._geometryInfo[f.ids[Math.min(level, f.ids.length - 1)]], a = this.mesh.geometry.attributes, s = info.vertexStart, n = info.vertexCount, part = (k: string, size: number) => (a[k].array as any).subarray(s * size, (s + n) * size), idx = (this.mesh.geometry.index!.array as any).slice(info.indexStart, info.indexStart + info.indexCount)
