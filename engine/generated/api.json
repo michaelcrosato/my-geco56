@@ -24,7 +24,7 @@
      "doc": "Icon for the touch button."
     },
     "touch": {
-     "type": "false | \"big\" | \"small\"",
+     "type": "false | \"small\" | \"big\"",
      "optional": true,
      "doc": "'big' for the main thumb button, false for no touch button."
     },
@@ -200,6 +200,641 @@
     }
    }
   },
+  "CreatureColorsOptions": {
+   "doc": "",
+   "props": {
+    "main": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Most of the body."
+    },
+    "second": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Markings: stripes, socks, ears, spots."
+    },
+    "belly": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Belly, muzzle and other light parts."
+    },
+    "accent": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Inner ears, beak, snout, spikes."
+    },
+    "eyes": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "The coloured part of the eye."
+    },
+    "horns": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Horns and claws."
+    },
+    "hat": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Hat, and its band or trim."
+    },
+    "trim": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "CreatureLookOptions": {
+   "doc": "What a creature looks like. Start from a kind and change what you like, or describe a new one.",
+   "props": {
+    "kind": {
+     "type": "CreatureKind",
+     "optional": true,
+     "doc": "Start from this kind."
+    },
+    "body": {
+     "type": "\"round\" | \"tall\" | \"pear\" | \"long\" | \"cube\" | \"drop\"",
+     "optional": true,
+     "doc": "Form of the body."
+    },
+    "plan": {
+     "type": "\"biped\" | \"quadruped\" | \"float\" | \"hop\" | \"fly\" | \"swim\" | \"crawl\"",
+     "optional": true,
+     "doc": "How it stands and gets about."
+    },
+    "legs": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many legs: 0, 2, 4, 6 or 8."
+    },
+    "feet": {
+     "type": "\"none\" | \"round\" | \"paw\" | \"claw\" | \"hoof\" | \"web\" | \"bird\" | \"boot\"",
+     "optional": true,
+     "doc": ""
+    },
+    "arms": {
+     "type": "\"none\" | \"long\" | \"claw\" | \"stub\" | \"normal\" | \"flipper\" | \"twig\"",
+     "optional": true,
+     "doc": ""
+    },
+    "head": {
+     "type": "\"none\" | \"round\" | \"tall\" | \"cube\" | \"wide\" | \"small\"",
+     "optional": true,
+     "doc": "Form of the head. 'none' puts the face on the body."
+    },
+    "neck": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of the neck, 0 to 2."
+    },
+    "snout": {
+     "type": "\"none\" | \"pig\" | \"long\" | \"muzzle\" | \"short\" | \"trunk\" | \"jaws\" | \"beak\" | \"bill\" | \"hook\"",
+     "optional": true,
+     "doc": ""
+    },
+    "nose": {
+     "type": "\"none\" | \"button\" | \"triangle\" | \"big\" | \"dot\" | \"nostrils\" | \"carrot\" | \"red\"",
+     "optional": true,
+     "doc": ""
+    },
+    "ears": {
+     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"round\" | \"long\" | \"fluffy\" | \"horse\" | \"floppy\"",
+     "optional": true,
+     "doc": ""
+    },
+    "horns": {
+     "type": "\"none\" | \"cow\" | \"dragon\" | \"unicorn\" | \"devil\" | \"ram\" | \"rhino\" | \"nubs\" | \"antlers\"",
+     "optional": true,
+     "doc": ""
+    },
+    "antennae": {
+     "type": "\"none\" | \"ball\" | \"thin\" | \"glow\" | \"single\"",
+     "optional": true,
+     "doc": ""
+    },
+    "tail": {
+     "type": "\"none\" | \"cat\" | \"cow\" | \"fish\" | \"bird\" | \"stub\" | \"horse\" | \"thin\" | \"puff\" | \"bushy\" | \"curl\" | \"lizard\" | \"beaver\" | \"stinger\"",
+     "optional": true,
+     "doc": ""
+    },
+    "wings": {
+     "type": "\"none\" | \"bee\" | \"bird\" | \"bat\"",
+     "optional": true,
+     "doc": ""
+    },
+    "fins": {
+     "type": "\"back\" | \"none\" | \"fish\" | \"side\"",
+     "optional": true,
+     "doc": ""
+    },
+    "spikes": {
+     "type": "\"back\" | \"none\" | \"plates\" | \"needles\" | \"shell\"",
+     "optional": true,
+     "doc": ""
+    },
+    "tuft": {
+     "type": "\"none\" | \"hair\" | \"feathers\" | \"mohawk\" | \"mane\" | \"wool\" | \"leaf\" | \"stem\" | \"flower\" | \"drip\"",
+     "optional": true,
+     "doc": "Something on top of the head."
+    },
+    "eyes": {
+     "type": "\"big\" | \"glow\" | \"bead\" | \"slit\" | \"led\" | \"stalk\"",
+     "optional": true,
+     "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks."
+    },
+    "eyeCount": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many eyes, 1 to 8."
+    },
+    "lids": {
+     "type": "number",
+     "optional": true,
+     "doc": "Heavy eyelids: 0 wide awake, 1 nearly shut; below 0 looks cross."
+    },
+    "mouth": {
+     "type": "\"none\" | \"cat\" | \"smile\" | \"jagged\" | \"o\"",
+     "optional": true,
+     "doc": ""
+    },
+    "teeth": {
+     "type": "\"none\" | \"flat\" | \"fangs\" | \"sharp\"",
+     "optional": true,
+     "doc": ""
+    },
+    "cheeks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rosy cheeks, 0 to 1."
+    },
+    "belly": {
+     "type": "\"none\" | \"patch\" | \"face\"",
+     "optional": true,
+     "doc": "A light patch on the belly, or on the belly and round the face."
+    },
+    "pattern": {
+     "type": "\"back\" | \"plain\" | \"stripes\" | \"rings\" | \"spots\" | \"dots\" | \"patches\" | \"socks\" | \"mask\" | \"cap\" | \"eyes\"",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Main colour. The other colours follow it."
+    },
+    "colors": {
+     "type": "CreatureColorsOptions",
+     "optional": true,
+     "doc": "Any colours you want to choose yourself."
+    },
+    "material": {
+     "type": "\"glow\" | \"soft\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\"",
+     "optional": true,
+     "doc": "What it seems to be made of."
+    },
+    "hat": {
+     "type": "\"none\" | \"flower\" | \"cap\" | \"crown\" | \"party\" | \"top\" | \"wizard\" | \"beanie\" | \"cowboy\" | \"viking\" | \"halo\" | \"bow\" | \"chef\" | \"helmet\" | \"headphones\"",
+     "optional": true,
+     "doc": ""
+    },
+    "sizes": {
+     "type": "CreatureSizesOptions",
+     "optional": true,
+     "doc": "Makes parts bigger or smaller."
+    },
+    "extra": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band'."
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Any number gives another member of the kind: other colours, markings and proportions that suit it. Without a kind, a new creature altogether."
+    }
+   }
+  },
+  "CreatureOptions": {
+   "doc": "",
+   "props": {
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from its feet to the top of its head. Every kind has a natural size."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second at a walk and at a run."
+    },
+    "run": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it can jump."
+    },
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "Played by the person at this device (true) or by one player: walks, runs, jumps, dashes and attacks with whichever of those controls the game has, and the camera follows."
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the camera follows it when it is played. False leaves the camera alone."
+    },
+    "physics": {
+     "type": "\"none\" | \"ball\" | \"walk\"",
+     "optional": true,
+     "doc": "'walk' keeps to the ground and slides along walls. 'ball' has weight and momentum and bounces off others, for bumping games. 'none' is a model you move yourself."
+    },
+    "mass": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kilograms. Heavier ones are harder to push."
+    },
+    "bounce": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much a 'ball' springs back from a bump, 0 to 1."
+    },
+    "hover": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres above the ground, for those that fly, float or swim."
+    },
+    "attack": {
+     "type": "string",
+     "optional": true,
+     "doc": "Which move play('attack') and strike() use: 'swipe', 'bite', 'butt', 'slam', 'sting', 'snap', 'shoot', 'kick', 'peck' …."
+    },
+    "moves": {
+     "type": "Record<string, MoveDef>",
+     "optional": true,
+     "doc": "Moves of your own, by name."
+    },
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it."
+    },
+    "rot": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "Turn around the up axis in radians, or [x, y, z] in radians. Use deg(90) for degrees."
+    },
+    "scale": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "One number, or [x, y, z]."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Names to find it by: g.all('enemy'). One name or a list."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown to players, in prompts and boss bars."
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health. Things with health can be hurt and die."
+    },
+    "team": {
+     "type": "string",
+     "optional": true,
+     "doc": "Things on the same team do not hurt each other."
+    },
+    "data": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own values, reachable as entity.data."
+    },
+    "update": {
+     "type": "((dt: number, self: any) => void)",
+     "optional": true,
+     "doc": "Runs on every step (60 per second) while it is alive."
+    },
+    "touch": {
+     "type": "((other: any, self: any) => void)",
+     "optional": true,
+     "doc": "Another entity began touching this one."
+    },
+    "hurt": {
+     "type": "((info: Hurt, self: any) => void)",
+     "optional": true,
+     "doc": "It lost health."
+    },
+    "death": {
+     "type": "((info: Hurt, self: any) => void)",
+     "optional": true,
+     "doc": "Its health ran out. Runs once, just before it is removed or falls."
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it removes itself."
+    },
+    "kind": {
+     "type": "CreatureKind",
+     "optional": true,
+     "doc": "Start from this kind."
+    },
+    "body": {
+     "type": "\"round\" | \"tall\" | \"pear\" | \"long\" | \"cube\" | \"drop\"",
+     "optional": true,
+     "doc": "Form of the body."
+    },
+    "plan": {
+     "type": "\"biped\" | \"quadruped\" | \"float\" | \"hop\" | \"fly\" | \"swim\" | \"crawl\"",
+     "optional": true,
+     "doc": "How it stands and gets about."
+    },
+    "legs": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many legs: 0, 2, 4, 6 or 8."
+    },
+    "feet": {
+     "type": "\"none\" | \"round\" | \"paw\" | \"claw\" | \"hoof\" | \"web\" | \"bird\" | \"boot\"",
+     "optional": true,
+     "doc": ""
+    },
+    "arms": {
+     "type": "\"none\" | \"long\" | \"claw\" | \"stub\" | \"normal\" | \"flipper\" | \"twig\"",
+     "optional": true,
+     "doc": ""
+    },
+    "head": {
+     "type": "\"none\" | \"round\" | \"tall\" | \"cube\" | \"wide\" | \"small\"",
+     "optional": true,
+     "doc": "Form of the head. 'none' puts the face on the body."
+    },
+    "neck": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of the neck, 0 to 2."
+    },
+    "snout": {
+     "type": "\"none\" | \"pig\" | \"long\" | \"muzzle\" | \"short\" | \"trunk\" | \"jaws\" | \"beak\" | \"bill\" | \"hook\"",
+     "optional": true,
+     "doc": ""
+    },
+    "nose": {
+     "type": "\"none\" | \"button\" | \"triangle\" | \"big\" | \"dot\" | \"nostrils\" | \"carrot\" | \"red\"",
+     "optional": true,
+     "doc": ""
+    },
+    "ears": {
+     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"round\" | \"long\" | \"fluffy\" | \"horse\" | \"floppy\"",
+     "optional": true,
+     "doc": ""
+    },
+    "horns": {
+     "type": "\"none\" | \"cow\" | \"dragon\" | \"unicorn\" | \"devil\" | \"ram\" | \"rhino\" | \"nubs\" | \"antlers\"",
+     "optional": true,
+     "doc": ""
+    },
+    "antennae": {
+     "type": "\"none\" | \"ball\" | \"thin\" | \"glow\" | \"single\"",
+     "optional": true,
+     "doc": ""
+    },
+    "tail": {
+     "type": "\"none\" | \"cat\" | \"cow\" | \"fish\" | \"bird\" | \"stub\" | \"horse\" | \"thin\" | \"puff\" | \"bushy\" | \"curl\" | \"lizard\" | \"beaver\" | \"stinger\"",
+     "optional": true,
+     "doc": ""
+    },
+    "wings": {
+     "type": "\"none\" | \"bee\" | \"bird\" | \"bat\"",
+     "optional": true,
+     "doc": ""
+    },
+    "fins": {
+     "type": "\"back\" | \"none\" | \"fish\" | \"side\"",
+     "optional": true,
+     "doc": ""
+    },
+    "spikes": {
+     "type": "\"back\" | \"none\" | \"plates\" | \"needles\" | \"shell\"",
+     "optional": true,
+     "doc": ""
+    },
+    "tuft": {
+     "type": "\"none\" | \"hair\" | \"feathers\" | \"mohawk\" | \"mane\" | \"wool\" | \"leaf\" | \"stem\" | \"flower\" | \"drip\"",
+     "optional": true,
+     "doc": "Something on top of the head."
+    },
+    "eyes": {
+     "type": "\"big\" | \"glow\" | \"bead\" | \"slit\" | \"led\" | \"stalk\"",
+     "optional": true,
+     "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks."
+    },
+    "eyeCount": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many eyes, 1 to 8."
+    },
+    "lids": {
+     "type": "number",
+     "optional": true,
+     "doc": "Heavy eyelids: 0 wide awake, 1 nearly shut; below 0 looks cross."
+    },
+    "mouth": {
+     "type": "\"none\" | \"cat\" | \"smile\" | \"jagged\" | \"o\"",
+     "optional": true,
+     "doc": ""
+    },
+    "teeth": {
+     "type": "\"none\" | \"flat\" | \"fangs\" | \"sharp\"",
+     "optional": true,
+     "doc": ""
+    },
+    "cheeks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rosy cheeks, 0 to 1."
+    },
+    "belly": {
+     "type": "\"none\" | \"patch\" | \"face\"",
+     "optional": true,
+     "doc": "A light patch on the belly, or on the belly and round the face."
+    },
+    "pattern": {
+     "type": "\"back\" | \"plain\" | \"stripes\" | \"rings\" | \"spots\" | \"dots\" | \"patches\" | \"socks\" | \"mask\" | \"cap\" | \"eyes\"",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Main colour. The other colours follow it."
+    },
+    "colors": {
+     "type": "CreatureColorsOptions",
+     "optional": true,
+     "doc": "Any colours you want to choose yourself."
+    },
+    "material": {
+     "type": "\"glow\" | \"soft\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\"",
+     "optional": true,
+     "doc": "What it seems to be made of."
+    },
+    "hat": {
+     "type": "\"none\" | \"flower\" | \"cap\" | \"crown\" | \"party\" | \"top\" | \"wizard\" | \"beanie\" | \"cowboy\" | \"viking\" | \"halo\" | \"bow\" | \"chef\" | \"helmet\" | \"headphones\"",
+     "optional": true,
+     "doc": ""
+    },
+    "sizes": {
+     "type": "CreatureSizesOptions",
+     "optional": true,
+     "doc": "Makes parts bigger or smaller."
+    },
+    "extra": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band'."
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Any number gives another member of the kind: other colours, markings and proportions that suit it. Without a kind, a new creature altogether."
+    }
+   }
+  },
+  "CreatureSizesOptions": {
+   "doc": "Multiplies the size of parts: { head: 1.3, ears: 0.8 }.",
+   "props": {
+    "head": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "body": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "legs": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "arms": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "hands": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "feet": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "eyes": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "ears": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "snout": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "nose": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "mouth": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "teeth": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "horns": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "antennae": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "tail": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "wings": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "fins": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "spikes": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "tuft": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "pattern": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "hat": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "armWidth": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "legWidth": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "EntityOptions": {
    "doc": "What you can say about anything you put in the world.",
    "props": {
@@ -318,16 +953,6 @@
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
     },
-    "look": {
-     "type": "LookName",
-     "optional": true,
-     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
-    },
-    "post": {
-     "type": "Partial<PostSettings>",
-     "optional": true,
-     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
-    },
     "controls": {
      "type": "string[] | ControlsOptions",
      "optional": true,
@@ -337,6 +962,16 @@
      "type": "number | PlayersOptions",
      "optional": true,
      "doc": "One player if left out."
+    },
+    "look": {
+     "type": "LookName",
+     "optional": true,
+     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
+    },
+    "post": {
+     "type": "Partial<PostSettings>",
+     "optional": true,
+     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     }
    }
   },
@@ -507,6 +1142,36 @@
      "type": "boolean",
      "optional": true,
      "doc": "Draw both sides."
+    }
+   }
+  },
+  "PlayOptions": {
+   "doc": "",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is twice as fast."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Go on until stopped or replaced. Default: whatever suits the move."
+    },
+    "upper": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Only the upper body, so it can walk at the same time."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to blend in."
+    },
+    "at": {
+     "type": "[number, () => void][]",
+     "optional": true,
+     "doc": "Things to do on the way: [[0.3, () => …]] with seconds from the start."
     }
    }
   },
@@ -870,6 +1535,56 @@
     }
    }
   },
+  "StrikeOptions": {
+   "doc": "",
+   "props": {
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "The move to make. Default its own attack."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it reaches in front of its body."
+    },
+    "arc": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the blow in radians. Default 2."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it throws them back."
+    },
+    "lift": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Only hits things with this tag. Things on the same team are never hit."
+    },
+    "kind": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name such as 'fire', for your own rules."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "ToolOptions": {
    "doc": "What the command-line tools set before the page loads.",
    "props": {
@@ -1058,6 +1773,223 @@
    "sig": "zoom(by: number)",
    "doc": "Zooms by a factor, within the zoom limits.",
    "file": "engine/render/camera.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "acting",
+   "sig": "acting: string | undefined",
+   "doc": "The move it is making now, or nothing.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "charge",
+   "sig": "charge(amount: number)",
+   "doc": "Winds up: 0 is relaxed, 1 is ready to burst. It crouches and trembles. Let go with 0, then dash or strike.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "dash",
+   "sig": "dash(dir?: { x: number; z: number } | null, o?: { speed?: number; seconds?: number; rest?: number })",
+   "doc": "Bursts forward, or along a direction. Cannot be hurt for the first moment. Returns false while it still recovers.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "express",
+   "sig": "express(name: Expression, seconds?: number)",
+   "doc": "Puts a feeling on its face: 'happy', 'sad', 'angry', 'surprised', 'scared', 'sleepy', 'love', 'dizzy', 'smug', 'worried' …, for some seconds or until you change it.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "eye",
+   "sig": "eye",
+   "doc": "Height of its eyes, for cameras and sight.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "facing",
+   "sig": "facing: Place | null",
+   "doc": "Turns to face a place while it moves another way. Pass nothing to look where it goes again.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "grounded",
+   "sig": "grounded",
+   "doc": "Is it on the ground?",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "height",
+   "sig": "height",
+   "doc": "Metres from its feet to the top of its head.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "hitTime",
+   "sig": "hitTime(name?)",
+   "doc": "Seconds into a move at which it strikes.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "hold",
+   "sig": "hold(slot: 'right' | 'left' | 'back' | 'hat' | (string & {}), what?: string | Object3D | Entity | null, o?: { scale?: number; rot?: [number, number, number]; pos?: [number, number, number] })",
+   "doc": "Puts a library model, an entity or a three.js object in its hand (or on another place). Pass nothing to let go.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "jump",
+   "sig": "jump()",
+   "doc": "Jumps if it stands, or lands within a moment.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "launch",
+   "sig": "launch(v: { x: number; y: number; z: number }, seconds?)",
+   "doc": "Sends it flying, tumbling head over heels until it has landed and got up again.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "lookAt",
+   "sig": "lookAt(target?: Place | null)",
+   "doc": "Looks at a place or an entity with head and eyes for as long as you like. Pass nothing to let it look about by itself.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "made",
+   "sig": "made: Resolved",
+   "doc": "What it turned out to be: all choices made, all colours.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "move",
+   "sig": "move(dir?: { x: number; z: number } | null, run?)",
+   "doc": "Walks along a direction (length 0 to 1) until told otherwise. Call it on every step, or once with nothing to stop. It turns to where it is going.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "moves",
+   "sig": "moves: string[]",
+   "doc": "Every move it can play.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "obey",
+   "sig": "obey(p: Player, camera?: CameraMode | CameraOptions | false)",
+   "doc": "Lets a person play it.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "play",
+   "sig": "play(name: string, o?: PlayOptions): Promise<boolean>",
+   "doc": "Plays a move: await creature.play('wave'). Resolves to true when it is over, false if something else took its place. Walking, jumping, falling and standing happen by themselves; playing 'walk' or 'run' acts them out on the spot.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "player",
+   "sig": "player: Player",
+   "doc": "The person who plays it.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "push",
+   "sig": "push(v: Vector3)",
+   "doc": "Adds speed, whatever moves it.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "r",
+   "sig": "r",
+   "doc": "Metres from its middle to its side.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "restyle",
+   "sig": "restyle(look: CreatureLookOptions)",
+   "doc": "Changes its looks at any time: creature.restyle({ color: 'gold', hat: 'crown' }).",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "say",
+   "sig": "say(text: string, o?: any): Promise<any>",
+   "doc": "Says something in a speech box (see docs: ui) and moves its mouth.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "socket",
+   "sig": "socket(name: string): Object3D",
+   "doc": "A place on its body that follows every move: 'hat', 'right', 'left', 'back', 'face', 'neck', or a bone such as 'head'. Add three.js objects to it.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "speed",
+   "sig": "speed: number",
+   "doc": "Metres per second at a walk and at a run.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "still",
+   "sig": "still(material?: MeshStandardMaterial | any): Mesh",
+   "doc": "A still copy as a plain three.js mesh, in the pose it has now: for after-images, statues and trophies.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "stop",
+   "sig": "stop(name?: string)",
+   "doc": "Ends what it is doing: everything, or one move by name.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "strike",
+   "sig": "strike(o?: StrikeOptions): Promise<Entity[]>",
+   "doc": "Attacks what is in front of it: plays its attack and, at the moment it lands, hurts everything within reach that is not on its team. Resolves to what it hit.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "talk",
+   "sig": "talk(seconds?)",
+   "doc": "Moves its mouth for some seconds, as if talking.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "tint",
+   "sig": "tint(c: Tint | null, amount?)",
+   "doc": "Tints everything it is made of. Pass null to undo.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "walker",
+   "sig": "walker: Walker",
+   "doc": "Moves it about.",
+   "file": "engine/char/creature.ts"
   },
   {
    "on": "Entity",
@@ -1264,6 +2196,13 @@
   },
   {
    "on": "Game",
+   "name": "creature",
+   "sig": "creature(spec: CreatureKind | CreatureLookOptions, o?: CreatureOptions): Creature",
+   "doc": "Grows an animated creature: a kind by name ('panda', 'slime', 'dragon' … see ./geco docs creatures) or your own description. g.creature('fox', { pos: [2, 3], color: 'plum' }), g.creature({ body: 'pear', eyes: 'big', eyeCount: 3, horns: 'ram', color: 'teal' }, { pos: [0, 5] }).",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Game",
    "name": "emit",
    "sig": "emit(event: string, data: any[])",
    "doc": "Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …).",
@@ -1303,6 +2242,13 @@
    "sig": "groundAt(x: number, z: number): number",
    "doc": "Height of the ground at x, z.",
    "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Game",
+   "name": "herd",
+   "sig": "herd: Herd",
+   "doc": "Draws all creatures.",
+   "file": "engine/char/creature.ts"
   },
   {
    "on": "Game",
