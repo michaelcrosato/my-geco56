@@ -68,7 +68,7 @@ attribute float gSway;
 `
   C.fog_pars_fragment = /* glsl */`
 ${PARS}
-uniform vec4 gTint;
+uniform vec4 gTint; uniform float gFill;
 #ifdef USE_FOG
   varying vec3 vGWorld; uniform vec3 fogColor; uniform float fogDensity;
   ${AIR_GLSL}
@@ -86,6 +86,7 @@ uniform vec4 gTint;
 #if defined( STANDARD ) || defined( LAMBERT ) || defined( TOON ) || defined( PHONG )
   if ( gStyle.y > 0.0 ) { float gr = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), gStyle.z ); outgoingLight += gRim * gr * gStyle.y * ( 0.35 + 0.65 * saturate( normal.y * 0.5 + 0.5 ) ) * ( diffuseColor.rgb * 0.7 + 0.3 ); }
 #endif
+  outgoingLight += diffuseColor.rgb * gFill;
   outgoingLight = mix( outgoingLight, gTint.rgb, gTint.a );
 ` + C.opaque_fragment
   // Cloud shadows and toon bands act on the sun only.
@@ -138,11 +139,11 @@ uniform vec4 gTint;
 #endif
 `
   // Every built-in material shares the same uniform objects.
-  const none = v4()
-  Material.prototype.onBeforeCompile = function (this: any, shader: any) { Object.assign(shader.uniforms, GLOBALS); shader.uniforms.gTint = this.userData.gTint ?? none }
+  const none = v4(), noFill = { value: 0 }
+  Material.prototype.onBeforeCompile = function (this: any, shader: any) { Object.assign(shader.uniforms, GLOBALS); shader.uniforms.gTint = this.userData.gTint ?? none; shader.uniforms.gFill = this.userData.gFill ?? noFill }
   Material.prototype.customProgramCacheKey = function () { return 'geco' }
 }
 /** Uniforms for a hand-written ShaderMaterial that wants the engine's sun, wind and air. */
-export const globalUniforms = () => ({ ...GLOBALS, gTint: v4() })
+export const globalUniforms = () => ({ ...GLOBALS, gTint: v4(), gFill: { value: 0 } })
 export const GLOBAL_PARS = PARS + AIR_GLSL
 export const setColor = (u: { value: Vector3 }, c: Color, k = 1) => u.value.set(c.r * k, c.g * k, c.b * k)

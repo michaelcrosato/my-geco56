@@ -232,6 +232,14 @@ export class Physics {
     const h = this.world.castRayAndGetNormal(new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }), 2000, true, undefined, GROUPS.solidQuery, undefined, undefined, (c) => { const e = this.owners.get(c.handle); return !e || (e !== ignore && e.body?.kind !== 'dynamic') })
     if (h) return { y: fromY - h.timeOfImpact, normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
   }
+  /** The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. */
+  floor(x: number, z: number, room = 1.2): number | undefined {
+    this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
+    for (let y = 500, i = 0; i < 24 && y > -500; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; (h.normal.y > 0.02 ? tops : bottoms).push(at); y = at - 0.004 }
+    // A surface counts when nothing hangs too low above it.
+    for (const t of [...tops].sort((a, b) => a - b)) if (!tops.some((o) => o > t + 0.01 && o < t + room) && !bottoms.some((o) => o > t + 0.01 && o < t + room)) return t
+    return tops.length ? Math.max(...tops) : undefined
+  }
   /** Every entity whose body overlaps a ball. */
   overlap(at: Place, radius: number): Entity[] {
     this.flush(); const out = new Set<Entity>()
@@ -279,7 +287,7 @@ declare module '../game' {
     ray(from: Place, dir: { x: number; y: number; z: number }, o?: RayOptions): RayHit | undefined
     /** True when nothing solid stands between two places. */
     canSee(a: Place, b: Place): boolean
-    /** Height of the ground at x, z. */
+    /** Height of the ground at x, z: where something would stand. In a building, the lowest floor. */
     groundAt(x: number, z: number): number
   }
 }
@@ -289,7 +297,7 @@ export const physicsPlugin: Plugin = {
     g.physics = new Physics(g)
     g.ray = (from, dir, o) => g.physics.ray(from, dir, o)
     g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }; return g.physics.clear(lift(a), lift(b)) }
-    g.groundAt = (x, z) => g.terrainHeight?.(x, z) ?? g.physics.ground(x, z)?.y ?? 0
+    g.groundAt = (x, z) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z) ?? 0
   },
   sceneEnd(g) { g.physics.reset() },
 }

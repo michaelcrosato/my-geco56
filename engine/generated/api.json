@@ -555,6 +555,111 @@
     }
    }
   },
+  "GunOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "GunKind",
+     "optional": true,
+     "doc": "Sets every number and the look to start from. Default 'pistol'."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown when it is picked."
+    },
+    "model": {
+     "type": "string | Object3D<Object3DEventMap> | Sculpture",
+     "optional": true,
+     "doc": "Library model, something made with g.model, or a three.js object, barrel along +Z. Default: a gun built for its kind."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Per bullet."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shots per second."
+    },
+    "auto": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Keeps firing while held."
+    },
+    "mag": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shots before reloading. 0 for no magazine."
+    },
+    "ammo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Spare shots to start with. Infinity for no limit."
+    },
+    "reload": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to reload."
+    },
+    "spread": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radians of scatter from the hip; a third of that when aiming."
+    },
+    "pellets": {
+     "type": "number",
+     "optional": true,
+     "doc": "Bullets per shot."
+    },
+    "recoil": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kick of the view, 1 is a pistol."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second for things that fly. Left out, it hits at once."
+    },
+    "blast": {
+     "type": "number",
+     "optional": true,
+     "doc": "Explodes with this radius."
+    },
+    "zoom": {
+     "type": "number",
+     "optional": true,
+     "doc": "Narrows the view when aiming: 2 is twice as close."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the shot and its light."
+    },
+    "sfx": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it reaches."
+    },
+    "hit": {
+     "type": "((target: any, point: Vector3) => void)",
+     "optional": true,
+     "doc": "Runs for everything it hits."
+    }
+   }
+  },
   "HoldOptions": {
    "doc": "",
    "props": {
@@ -1515,6 +1620,41 @@
     }
    }
   },
+  "TorchOptions": {
+   "doc": "",
+   "props": {
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is a good hand torch."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 26."
+    },
+    "cone": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the beam in radians. Default 0.85."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "battery": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a full battery lasts. Leave out for endless."
+    },
+    "on": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Starts switched on. Default true."
+    }
+   }
+  },
   "TweenOptions": {
    "doc": "",
    "props": {
@@ -1763,6 +1903,20 @@
   },
   {
    "on": "Character",
+   "name": "aiming",
+   "sig": "aiming: number",
+   "doc": "Looking down the sights, 0..1.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Character",
+   "name": "arm",
+   "sig": "arm(o: GunOptions | GunKind): Gun",
+   "doc": "Gives it a gun. A player's fire, aim, reload, next and prev actions then work by themselves.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Character",
    "name": "busy",
    "sig": "busy",
    "doc": "Is a whole-body move playing?",
@@ -1791,10 +1945,24 @@
   },
   {
    "on": "Character",
+   "name": "draw",
+   "sig": "draw(gun: Gun | number): void",
+   "doc": "Takes another of its guns in hand.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Character",
    "name": "eyes",
    "sig": "eyes",
    "doc": "Where the eyes are.",
    "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "guns",
+   "sig": "guns: Gun[]",
+   "doc": "The guns it carries, and the one in its hands.",
+   "file": "engine/kit/shooter.ts"
   },
   {
    "on": "Character",
@@ -1956,6 +2124,13 @@
    "sig": "timing(move: string)",
    "doc": "Seconds a move takes, and the moment it strikes.",
    "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "torch",
+   "sig": "torch(o?: TorchOptions): Torch",
+   "doc": "Gives it a torch that shines where it looks; the light action switches it.",
+   "file": "engine/kit/shooter.ts"
   },
   {
    "on": "Character",

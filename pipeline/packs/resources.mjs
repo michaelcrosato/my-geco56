@@ -1,0 +1,8 @@
+// KayKit Resource Bits: ore, bars, planks, cloth and fuel for building and trading games.
+import { lower, rules } from '../lib/names.mjs'
+const NAMES = [[/^(Copper|Gold|Iron|Silver)_Bars_Stack_(\w+)/, 'Bars_$1_Stack_$2'], [/^(Copper|Gold|Iron|Silver)_(Bars?|Nuggets?)_?(\w*)/, '$2_$1_$3'], [/^Fuel_A_/, 'Fuel_Red_'], [/^Fuel_B_/, 'Fuel_Yellow_'], [/^Fuel_C_/, 'Fuel_Blue_'], [/^Fuel_(\w+?)_(Barrels?|Jerrycan)/, (_, c, w) => w === 'Jerrycan' ? `Jerrycan_${c}` : `${w === 'Barrels' ? 'Drums' : 'Drum'}_Oil_${c}`], [/^Pallet_Wood_Covered_([AB])/, (_, k) => `Pallet_Covered_${k === 'A' ? 1 : 2}`], [/^Pallet_Wood/, 'Pallet_Wood'], [/^Parts_Cog/, 'Cog'], [/^Parts_Pile/, 'Machine_Parts'], [/^Stone_Bricks_Stack/, 'Bricks_Stone_Stack'], [/^Stone_Brick$/, 'Brick_Stone'], [/^Stone_Chunks/, 'Rubble_Stone'], [/^Textiles_Stack/, 'Cloth_Stack'], [/^Textiles_([ABC])/, (_, k) => `Cloth_Folded_${' ABC'.indexOf(k)}`], [/^Wood_Log_Stack/, 'Logs_Stack'], [/^Wood_Log_([AB])/, (_, k) => `Log_${' AB'.indexOf(k)}`], [/^Wood_Planks_Stack/, 'Planks_Stack'], [/^Wood_Plank_([ABC])/, (_, k) => `Plank_${' ABC'.indexOf(k)}`]]
+export default {
+  family: 'toy', credit: 'resource-bits', files: 'kaykit/resource-bits/**/Assets/gltf/*.gltf', tags: 'resource material crafting trade',
+  rename: () => 'resources', texture: () => ({ exact: true, size: 512, rough: 0.45 }),
+  model: (src) => { const n = lower(rules(src, NAMES)); return { name: n, col: /^nugget|^cog/.test(n) ? 'none' : /^drum_/.test(n) ? 'cylinder' : /^log_|^rubble/.test(n) ? 'hull' : undefined, tags: /^bars?_|^nugget/.test(n) ? 'ingot ore metal treasure mining' : undefined, max: 2600 } },
+}

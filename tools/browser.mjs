@@ -51,8 +51,9 @@ async function launch() {
 }
 export async function closeBrowser() { const b = shared; shared = undefined; await (await b?.catch(() => null))?.close() }
 
-/** Opens a built game, held still so the tools decide when time passes. */
-export async function openGame(built, { device = 'desktop', tool = {}, page: size, query = '', live = false } = {}) {
+/** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
+export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (!/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
+async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false } = {}) {
   const b = await browser(), d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const ctx = await b.newContext({ viewport: size ?? { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
   const page = await ctx.newPage(), log = []
@@ -60,7 +61,7 @@ export async function openGame(built, { device = 'desktop', tool = {}, page: siz
   const cat = loadCatalog(), catalog = Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)]))
   await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' || device === 'tv' ? 'high' : 'medium', catalog, ...tool })
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
-  const state = await page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: 120000 }).then((h) => h.jsonValue()).catch(async (e) => `no start: ${log.join('\n') || e.message}`)
+  const state = await page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: 120000 }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return `no start: ${log.join('\n') || e.message}` })
   const session = { page, ctx, log, state, gpu: b.gpu, async problems() { const r = await page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => []); for (const x of r) x.text = mapStack(built, x); return [...r, ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0], stack: text }), count: 1 }))] }, close: () => ctx.close() }
   return session
 }

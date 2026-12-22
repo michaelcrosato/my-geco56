@@ -1,8 +1,6 @@
-import { UNI, F, low } from './src.mjs'
-import { readRig, readTake, retarget, readDoc } from './rig.mjs'
-import { footHeights, tipSpeed } from './measure.mjs'
-const feet=['ball_l','ball_r','foot_l','foot_r']
-const pr=(a,k=1)=>[...a].map((v,i)=>i%k?null:v.toFixed(2)).filter(x=>x).join(' ')
-for (const c of ['Jump_Start','Jump_Land','Jump_Loop','Roll','Sword_Attack','Punch_Jab','Punch_Cross','Spell_Simple_Shoot','Death01','Hit_Chest','Hit_Head','Interact']) { const t=await readTake(F.ual1,c,UNI,{rename:low}); const p=t.pos[t.tcol.get('pelvis')]; console.log(c,'n',t.n,'feet',pr(footHeights(t,UNI,feet),2)); console.log('   pelvis y',pr(Array.from({length:t.n},(_,i)=>p[i*3+1]),2)) }
-for (const c of ['Jump_Start','Roll','Sword_Attack','Jump_Land']) { const t=await readTake(F.ual1rm,c,UNI,{rename:low,travel:['root','pelvis']}); const p=t.pos[t.tcol.get('root')]; console.log('RM',c,'root z',pr(Array.from({length:t.n},(_,i)=>p[i*3+2]),2),'| y',pr(Array.from({length:t.n},(_,i)=>p[i*3+1]),4)) }
-for (const c of ['Sword_Regular_A','Sword_Regular_A_Rec','Sword_Regular_B','Sword_Regular_B_Rec','Sword_Regular_C','Sword_Heavy_Combo','Sword_Dash','Shield_Dash','Slide_Start','Slide_Loop','Slide_Exit','Hit_Knockback','ClimbUp_1m','NinjaJump_Start','NinjaJump_Land','Melee_Hook','Melee_Hook_Rec']) { const t=await readTake(F.ual2rm,(await readDoc(F.ual2rm)).getRoot().listAnimations().map(a=>a.getName()).find(n=>n===c||n===c+'_RM')??c,UNI,{rename:low,travel:['root','pelvis']}); const p=t.pos[t.tcol.get('root')]; console.log('RM2',c,'n',t.n,'root z',pr(Array.from({length:t.n},(_,i)=>p[i*3+2]),3),'| y',pr(Array.from({length:t.n},(_,i)=>p[i*3+1]),6)); const u=await readTake(F.ual2,c,UNI,{rename:low}); const s=tipSpeed(u,UNI,'hand_r',[0,0.1,0]).v; console.log('     hand speed',pr(s,2)) }
+import { F } from './src.mjs'
+import { readRig, readTake } from './rig.mjs'
+import { groundSpeed, seam } from './measure.mjs'
+const A=F.kaykit+'character-animations/KayKit_Character_Animations_1.1/', un=(n)=>n.replace(/\.([lr])$/,'_$1')
+const med=await readRig(F.kaykit+'adventurers/KayKit_Adventurers_2.0_FREE/Characters/gltf/Knight.glb','toy',{rename:un}), big=await readRig(A+'Mannequin Character/characters/Mannequin_Large.glb','toy_large',{rename:un})
+for (const r of [med,big]) for (const b of r.bones) console.log(r.name,b.name.padEnd(12),'<',(b.parent??'-').padEnd(11),b.wp.toArray().map(v=>v.toFixed(3)).join(', ').padEnd(24),'q',b.wq.toArray().map(v=>v.toFixed(2)).join(','))
