@@ -94,6 +94,12 @@ export class Speaker {
   }
   /** Speaks words with a voice. Gives the samples, and when each word begins, in seconds. */
   async speak(words, id, speed = 1) {
+    // A word or two on their own come out mumbled: a speech recogniser mistook nearly one in four, and one in twenty when a sentence went before. That sentence is cut away again.
+    if (words.join('').replace(/[^\p{L}\p{N}]/gu, '').length > 17) return this.say(words, id, speed)
+    const { x, starts } = await this.say([...LEAD, ...words], id, speed), first = starts[LEAD.length] * RATE, w = 240; let at = 0, low = Infinity; for (let i = Math.max(0, Math.round(first - RATE * 0.3)); i < first + 0.03 * RATE; i += w / 4) { let e = 0; for (let k = i; k < i + w; k++) e += (x[k] ?? 0) ** 2; if (e < low) { low = e; at = i + w / 2 } }
+    const rest = x.slice(Math.round(at)), [from, to] = edges(rest), cutAt = (Math.round(at) + from) / RATE; return { x: rest.slice(from, to), starts: starts.slice(LEAD.length).map((t) => Math.max(0, t - cutAt)) }
+  }
+  async say(words, id, speed) {
     const sentences = await this.read(words, id[0] === 'b'), chunks = []; for (const s of sentences) for (const part of cut(s)) { const c = chunks.at(-1); if (c && c.length + part.length < 200) c.push([' ', part[0][1]], ...part); else chunks.push([...part]) }
     const pieces = [], starts = words.map(() => -1); let at = 0
     for (const chunk of chunks) {
@@ -114,6 +120,7 @@ export class Speaker {
     let next = x.length / RATE; for (let i = starts.length - 1; i >= 0; i--) if (starts[i] < 0) starts[i] = next; else next = starts[i] = Math.min(next, starts[i]); return { x, starts }
   }
 }
+const LEAD = ['Listen', 'to', 'me,', 'my', 'friend.']
 /** Seconds of silence a sign asks for at least. The model hurries over most of them: Get down! Grenade! */
 const REST = { '.': 0.32, '!': 0.32, '?': 0.32, '…': 0.5, '—': 0.24, ';': 0.2, ':': 0.2, ',': 0.1 }
 /** Where silence has to be put in, and how much: at the quietest moment between two words. */
