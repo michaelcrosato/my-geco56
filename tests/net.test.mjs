@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { buildGame, ROOT } from '../tools/build.mjs'
-import { browser, closeBrowser, newWindow, unseen } from '../tools/browser.mjs'
+import { browser, closeBrowser, newWindow, patience, unseen } from '../tools/browser.mjs'
 import { net } from '../tools/net.mjs'
 import { play } from './harness.mjs'
 import { startRelay } from '../tools/relay.mjs'
@@ -25,7 +25,8 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
   }
   const s = {
     pages, add, code: '', all: (fn, arg) => Promise.all(pages.map((x) => x.eval(fn, arg))),
-    async until(fn, arg, ms = 8000) { const t = Date.now(); for (;;) { const r = await s.all(fn, arg); if (r.every(Boolean)) return r; if (Date.now() - t > ms) throw new Error(`waited ${ms} ms for ${fn}\n  got ${JSON.stringify(r)}\n  ${JSON.stringify(await s.all((g) => [g.net.status, g.net.why, g.net.session?.step, g.net.session?.log.last, g.players.map((p) => p.name + (p.bot ? ' bot' : '') + (p.local ? '*' : ''))]))}`); await new Promise((k) => setTimeout(k, 40)) } },
+    async until(fn, arg, ms = 8000) { const t = Date.now(); ms = await patience(ms); for (;;) { const r = await s.all(fn, arg); if (r.every(Boolean)) return r; if (Date.now() - t > ms) throw new Error(`waited ${ms} ms for ${fn}\n  got ${JSON.stringify(r)}\n  ${JSON.stringify(await s.all((g) => [g.net.status, g.net.why, g.net.session?.step, g.net.session?.log.last, g.players.map((p) => p.name + (p.bot ? ' bot' : '') + (p.local ? '*' : ''))]))}`); await new Promise((k) => setTimeout(k, 40)) } },
+    /** Lets everybody play on for so many steps (60 are a second), without a word about how fast. */ async play(steps) { const to = Math.max(...await s.all((g) => g.net.session.step)) + steps; await s.until((g, to) => g.net.session.step >= to, to, 8000 + steps * 50) },
     /** Nobody drifted, and the same step gave the same fingerprint everywhere. */
     async same() {
       assert.ok((await s.all((g) => !(g.camera.target?.tags && g.player.entity) || g.camera.target === g.player.entity)).every(Boolean), 'a camera looks at somebody else')
@@ -69,24 +70,26 @@ test('drawing never moves the physics on; what stands in a zone from the start t
   await s.run(1); assert.deepEqual(await s.eval((g) => g.state.log), ['in stands']); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('three machines play the same game, with physics, dice, timers and computer players', async () => {
-  const s = await room(3, ARENA, { config: 'bots: true' }); await s.all(move); await new Promise((r) => setTimeout(r, 3500)); await s.same()
+  const s = await room(3, ARENA, { config: 'bots: true' }); await s.all(move); await s.play(210); await s.same()
   const who = await s.all((g) => g.players.map((p) => [p.name, p.bot, p.local])); assert.deepEqual(who[0].map((p) => p.slice(0, 2)), [['Ann', false], ['Bob', false], ['Cy', false], ['CPU 1', true]]); assert.deepEqual(who.map((w) => w.findIndex((p) => p[2])), [0, 1, 2])
-  assert.ok((await s.all((g) => g.players.slice(0, 3).every((p) => p.score > 0))).every(Boolean), 'everyone\'s buttons reach every machine'); assert.deepEqual(await s.problems(), [[], [], []]); await s.close()
+  await s.until((g) => g.players.slice(0, 3).every((p) => p.score > 0)) // everyone's buttons reach every machine
+  assert.deepEqual(await s.problems(), [[], [], []]); await s.close()
 })
 test('someone comes late, someone leaves, the host goes: the game goes on, the same for all', async () => {
-  const s = await room(2, ARENA, { config: 'bots: true' }); await s.all(move); await new Promise((r) => setTimeout(r, 1500))
+  const s = await room(2, ARENA, { config: 'bots: true' }); await s.all(move); await s.play(90)
   const cy = await s.add('Cy'); assert.equal(await cy.eval((g, c) => g.net.join(c), s.code), true); await s.until((g) => g.net.status === 'playing' && g.players[2]?.name === 'Cy' && !g.players[2].bot); await cy.eval(move); assert.equal(await cy.eval((g) => g.player.index), 2)
-  await new Promise((r) => setTimeout(r, 1200)); await s.same(); const [ann] = s.pages.splice(0, 1); await ann.eval((g) => g.net.leave())
+  await s.play(72); await s.same(); const [ann] = s.pages.splice(0, 1); await ann.eval((g) => g.net.leave())
   await s.until((g) => g.players[0].bot && g.players[0].name === 'Ann'); assert.deepEqual(await s.all((g) => g.net.people.map((p) => [p.name, p.host])), Array(2).fill([['Bob', true], ['Cy', false]]))
-  const at = await cy.eval((g) => g.net.session.step); await new Promise((r) => setTimeout(r, 1500)); assert.ok(await cy.eval((g) => g.net.session.step) > at + 40); await s.same()
-  assert.equal(await ann.eval((g) => g.net.status), 'off'); const t = await ann.eval((g) => g.time); await new Promise((r) => setTimeout(r, 300)); assert.ok(await ann.eval((g) => g.time) > t, 'whoever leaves can play on alone'); assert.deepEqual(await ann.eval((g) => g.players.map((p) => p.name + (p.bot ? ' bot' : ''))), ['Ann', 'Bob bot', 'Cy bot', 'CPU 2 bot']); await s.close()
+  await s.play(90); await s.same()
+  assert.equal(await ann.eval((g) => g.net.status), 'off'); await ann.p.waitForFunction((t) => window.__geco.g.time > t, await ann.eval((g) => g.time)) // whoever leaves can play on alone
+  assert.deepEqual(await ann.eval((g) => g.players.map((p) => p.name + (p.bot ? ' bot' : ''))), ['Ann', 'Bob bot', 'Cy bot', 'CPU 2 bot']); await s.close()
 })
 test('someone who comes late builds the scene for their own character; without a free place they get a new one, or wait for the next scene', async () => {
   const body = (join) => `for (const p of g.players) p.entity = g.ball({ pos: [p.index * 2, 1, 0], name: p.name }); ${join}; g.state.mine = g.player.index; g.camera.follow(g.player.entity as any, 'top')`
   const s = await room(2, body(''), { config: 'bots: true' }), cy = await s.add('Cy'); await cy.eval((g, c) => g.net.join(c), s.code); await s.until((g) => g.players[2]?.name === 'Cy' && !g.players[2].bot)
   assert.deepEqual(await cy.eval((g) => [g.state.mine, g.player.name, g.camera.target === g.players[2].entity]), [2, 'Cy', true]); assert.deepEqual(await s.pages[0].eval((g) => [g.state.mine, g.camera.target === g.players[0].entity]), [0, true]); await s.close()
   const t = await room(2, body(`g.on('join', (p) => { p.entity = g.ball({ pos: [p.index * 2, 1, 0], name: p.name }) })`)), dee = await t.add('Dee'); await dee.eval((g, c) => g.net.join(c), t.code); await t.until((g) => g.players.length === 3 && g.players[2].entity?.name === 'Dee')
-  await dee.eval((g) => new Promise((r) => setTimeout(r, 200))); assert.deepEqual(await dee.eval((g) => [g.player.name, g.camera.target === g.players[2].entity]), ['Dee', true]); await t.close()
+  await dee.p.waitForFunction(() => window.__geco.g.player.name === 'Dee'); await dee.eval(() => new Promise((r) => setTimeout(r, 200))); assert.deepEqual(await dee.eval((g) => [g.player.name, g.camera.target === g.players[2].entity]), ['Dee', true]); await t.close()
   // A part of the engine that waits for newcomers does not make characters for them.
   const u = await room(2, body(''), { start: false }); await u.all((g) => { g.plugins.push({ name: 'some part', sceneStart(g) { g.on('join', () => {}) } }); g.byOrder = undefined }); await u.pages[0].eval((g) => g.net.start()); await u.until((g) => g.net.status === 'playing' && g.net.session.step > 30)
   const eve = await u.add('Eve'); await eve.eval((g, c) => g.net.join(c), u.code); await u.until((g) => g.net.status === 'playing' && g.net.session.waiting.length === 1); assert.deepEqual(await eve.eval((g) => [g.players.length, g.players.some((p) => p.local)]), [2, false])
@@ -102,21 +105,22 @@ test('g.bot() for everyone leaves people their characters, and the computer play
 })
 test('a new host that had received less than others gets the rest from them', async () => {
   const s = await room(3, ARENA, { config: 'bots: true' }); await s.all(move); const [ann, bob, cy] = s.pages
-  await bob.eval((g) => { const s = g.net.session, read = s.steps.bind(s); s.steps = (r) => { if (g.net.host) read(r) }; s.wasDeaf = true }); await new Promise((r) => setTimeout(r, 900)); const [b, c] = await Promise.all([bob, cy].map((x) => x.eval((g) => g.net.session.step))); assert.ok(c > b + 20, `${c} ${b}`)
+  await bob.eval((g) => { const s = g.net.session, read = s.steps.bind(s); s.steps = (r) => { if (g.net.host) read(r) }; s.wasDeaf = true }); const ahead = async () => { const [b, c] = await Promise.all([bob, cy].map((x) => x.eval((g) => g.net.session.step))); return c - b }
+  for (let i = 0; i < 100 && await ahead() < 40; i++) await new Promise((r) => setTimeout(r, 40)); assert.ok(await ahead() >= 40, 'Bob hears nothing any more')
   s.pages.shift(); await ann.p.close(); await s.until((g) => g.net.people.find((p) => p.host)?.name === 'Bob' && g.net.status === 'playing' && g.net.session.log.last - g.net.session.step < 20, null, 12000)
-  const n = await cy.eval((g) => g.net.session.step); await new Promise((r) => setTimeout(r, 2000)); assert.ok(await cy.eval((g) => g.net.session.step) > n + 60); await s.same(); assert.deepEqual(await s.all((g) => g.net.session.mended), [0, 0]); await s.close()
+  await s.play(120); await s.same(); assert.deepEqual(await s.all((g) => g.net.session.mended), [0, 0]); await s.close()
 })
 test('what the old host could not finish is not lost: a newcomer gets a place, an answer arrives', async () => {
   const s = await room(3, `for (const p of g.players) p.entity = g.ball({ pos: [p.index * 2, 1, 0] }); g.on('ask', async () => { g.state.asked = true; g.state.answer = await g.net.choose(g.players[1], (done) => { g.state.done = done }) })`, { config: 'bots: true', sim: { ping: 30 } }), [ann, bob] = s.pages
   await ann.eval((g) => g.net.send('ask')); await s.until((g) => g.state.asked); await ann.eval((g) => { const s = g.net.session; s.order = () => {}; s.seatOrders = () => [3] }) // from now on this host forgets everything it is told
   await bob.eval((g) => g.state.done('blue')); const dee = await s.add('Dee'); await dee.eval((g, c) => g.net.join(c), s.code); await dee.eval((g) => new Promise((r) => { const t = setInterval(() => { if (g.net.session?.step > 60) { clearInterval(t); r() } }, 30) }))
   assert.deepEqual(await bob.eval((g) => [g.state.answer, g.players[3].bot]), [undefined, true]); s.pages.shift(); await ann.eval((g) => g.net.leave())
-  await s.until((g) => g.state.answer === 'blue' && g.players[3].name === 'Dee' && !g.players[3].bot && g.players[0].bot); await new Promise((r) => setTimeout(r, 1300)); await s.same(); await s.close()
+  await s.until((g) => g.state.answer === 'blue' && g.players[3].name === 'Dee' && !g.players[3].bot && g.players[0].bot); await s.play(78); await s.same(); await s.close()
 })
 test('a machine that drifts is noticed and gets back in step', async () => {
   const s = await room(2, ARENA); await s.all(move); await s.pages[1].eval((g) => { g.all('crate')[0].pos.y += 0.001 }); await s.until((g) => g.net.session.differed > 0)
   await s.until((g) => g.net.host || g.net.session.mended === 1 && g.net.status === 'playing' && g.net.session.log.last - g.net.session.step < 20); const n = await s.pages[1].eval((g) => g.net.session.differed)
-  await new Promise((r) => setTimeout(r, 2200)); const [a, b] = await s.all((g) => [...g.net.session.prints].slice(-6)); const m = new Map(a), both = b.filter(([k]) => m.has(k)); assert.ok(both.length > 0); assert.ok(both.slice(-1).every(([k, v]) => m.get(k) === v)); assert.equal(await s.pages[1].eval((g) => g.net.session.differed), n); await s.close()
+  await s.play(132); const [a, b] = await s.all((g) => [...g.net.session.prints].slice(-6)); const m = new Map(a), both = b.filter(([k]) => m.has(k)); assert.ok(both.length > 0); assert.ok(both.slice(-1).every(([k, v]) => m.get(k) === v)); assert.equal(await s.pages[1].eval((g) => g.net.session.differed), n); await s.close()
 })
 test('events, answers and scene changes arrive on the same step', async () => {
   const s = await room(2, `
@@ -128,19 +132,19 @@ test('events, answers and scene changes arrive on the same step', async () => {
 })
 test('a lost connection comes back where it was', async () => {
   const s = await room(2, ARENA, { config: 'bots: true' }); await s.all(move); const cut = (on) => s.pages[1].p.evaluate((on) => { const P = BroadcastChannel.prototype; if (on) { window.keep = P.postMessage; P.postMessage = () => {}; window.deaf = 1; const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data'); window.data = d; Object.defineProperty(MessageEvent.prototype, 'data', { ...d, get() { return window.deaf ? new Uint8Array(3) : d.get.call(this) } }) } else { P.postMessage = window.keep; window.deaf = 0 } }, on)
-  await cut(true); await new Promise((r) => setTimeout(r, 3200)); assert.equal(await s.pages[1].eval((g) => g.net.status), 'lost'); const at = await s.pages[1].eval((g) => g.net.session.step); await cut(false)
-  await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 100 && g.net.session.log.last - g.net.session.step < 20, at); await new Promise((r) => setTimeout(r, 1300)); await s.same(); assert.equal(await s.pages[1].eval((g) => g.net.session.mended), 0); await s.close()
+  await cut(true); await s.pages[1].p.waitForFunction(() => window.__geco.g.net.status === 'lost', null, { timeout: await patience(6000) }); const at = await s.pages[1].eval((g) => g.net.session.step); await cut(false)
+  await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 100 && g.net.session.log.last - g.net.session.step < 20, at); await s.play(78); await s.same(); assert.equal(await s.pages[1].eval((g) => g.net.session.mended), 0); await s.close()
 })
 test('through a relay of your own: a direct line forms, and when it dies without a word the relay carries on until there is a new one', async () => {
   const relay = await startRelay({ port: 0 }), s = await room(2, ARENA, { config: 'bots: true', sim: undefined, tool: { where: [relay.url], ice: [] } }); await s.all(move)
   await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000); await s.all((g) => { const d = [...g.net.room.lines.values()][0].direct; window.born = d.since; d.send = () => {}; d.fast.onmessage = d.sure.onmessage = null })
   await s.until((g) => [...g.net.room.lines.values()][0].direct?.since !== window.born, null, 9000); const at = await s.pages[1].eval((g) => g.net.session.step); await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 90, at, 12000); await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000)
-  await new Promise((r) => setTimeout(r, 1300)); await s.same(); assert.deepEqual(await s.pages[0].eval((g) => g.players.map((p) => p.name)), ['Ann', 'Bob', 'CPU 1', 'CPU 2']); await s.close(); await relay.close()
+  await s.play(78); await s.same(); assert.deepEqual(await s.pages[0].eval((g) => g.players.map((p) => p.name)), ['Ann', 'Bob', 'CPU 1', 'CPU 2']); await s.close(); await relay.close()
 })
 test('phones are controllers for a big screen: they join, steer the menus and play', async (t) => {
   const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-pads`); fs.mkdirSync(path.join(dir, 'assets'), { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'assets', 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'\ngame({ title: 'Pads', controls: ['jump'], players: { max: 2, bots: true }, play(g) { g.plane({ size: 40, mat: 'olive' }); g.state.jumps = [0, 0]; for (const p of g.players) p.entity = g.ball({ pos: [p.index * 3, 1, 0] }); g.update(() => { g.players.forEach((p) => { if (p.input.pressed('jump')) g.state.jumps[p.index]++; g.state.moved ||= p.input.move.y > 0.5 }) }) } })\n`)
-  const relay = await startRelay({ port: 0, file: (await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' })).file }), url = `http://localhost:${relay.port}/`, br = await browser(), tv = await (await br.newContext({ viewport: { width: 640, height: 360 } })).newPage(), until = (p, fn) => p.waitForFunction(fn, null, { timeout: 9000 }); let other
+  const relay = await startRelay({ port: 0, file: (await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' })).file }), url = `http://localhost:${relay.port}/`, br = await browser(), tv = await (await br.newContext({ viewport: { width: 640, height: 360 } })).newPage(), until = async (p, fn) => p.waitForFunction(fn, null, { timeout: await patience(20000) }); let other
   try {
     await unseen(tv); await tv.addInitScript(() => { window.__GECO_TOOL = { quality: 'low', mute: true, scene: 'play' } }); await tv.goto(url); await until(tv, () => window.__geco?.ready); if (!await tv.evaluate(() => window.__geco.g.net.canPads)) return t.skip('needs the finished input module')
     const code = await tv.evaluate(() => window.__geco.g.net.openPads()), phone = await (other = await br.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })).newPage(); await unseen(phone); await phone.goto(`${url}#pad=${code}`)
@@ -154,8 +158,12 @@ test('a hidden tab goes on playing, driven by what the others send', async () =>
   const s = await room(3, ARENA, { config: 'bots: true' }); await s.all(move)
   const hide = (x, on) => x.p.evaluate((on) => { window.raf ??= window.requestAnimationFrame; window.due ??= []; Object.defineProperty(document, 'hidden', { get: () => on, configurable: true }); window.requestAnimationFrame = on ? (f) => window.due.push(f) : window.raf; if (!on) for (const f of window.due.splice(0)) window.raf(f) }, on), step = (x) => x.eval((g) => g.net.session.step)
   for (const x of [s.pages[0], s.pages[1]]) { // the host, then a guest
-    await hide(x, true); await new Promise((r) => setTimeout(r, 200)); const a = await Promise.all(s.pages.map(step)), t = Date.now(); await new Promise((r) => setTimeout(r, 2000)); const b = await Promise.all(s.pages.map(step)), due = (Date.now() - t) * 0.06
-    a.forEach((v, i) => assert.ok(b[i] - v > due * 0.85, `${s.pages[i].name} made ${b[i] - v} of ${Math.round(due)} steps`)); await hide(x, false)
+    await hide(x, true); await new Promise((r) => setTimeout(r, 200)); let slow
+    for (let k = await patience(1); k > 0; k--) { // where the processor also draws, one slow moment is the machine's own
+      const a = await Promise.all(s.pages.map(step)), t = Date.now(); await new Promise((r) => setTimeout(r, 2000)); const b = await Promise.all(s.pages.map(step)), due = (Date.now() - t) * 0.06
+      slow = a.map((v, i) => [b[i] - v, `${s.pages[i].name} made ${b[i] - v} of ${Math.round(due)} steps`]).filter(([n]) => n <= due * 0.85).map((q) => q[1]); if (!slow.length) break
+    }
+    assert.deepEqual(slow, []); await hide(x, false)
   }
   await s.same(); await s.close()
 })

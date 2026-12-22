@@ -55,7 +55,7 @@ test('a swing follows the blade that is held, and ends when it stops', async () 
 test('slow motion and frozen instants change the pace and give it back', async () => {
   const s = await play(`g.state.on = true`, { live: true }), look = () => s.eval((g) => [g.time, g.speed]), rest = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f) => { for (let i = 0; i < 100; i++) { const v = await look(); if (f(v)) return v; await rest(50) } return look() }
   await until(([t]) => t > 0.3); await s.eval((g) => g.slowmo(0.2, 0.6)); assert.ok((await until(([, v]) => v < 0.5))[1] < 0.5); assert.equal((await until(([, v]) => v === 1))[1], 1)
-  await s.eval((g) => { g.speed = 2; g.hitstop(0.3) }); assert.equal((await look())[1], 0); assert.equal((await until(([, v]) => v > 0))[1], 2); const a = (await look())[0]; await rest(300); assert.ok((await look())[0] > a); assert.deepEqual(await s.errors(), []); await s.close()
+  assert.equal(await s.eval((g) => { g.speed = 2; g.hitstop(0.3); return g.speed }), 0); assert.equal((await until(([, v]) => v > 0))[1], 2); const a = (await look())[0]; assert.ok((await until(([t]) => t > a))[0] > a); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('your own effects, and mistakes that say how to fix them', async () => {
   const s = await play(`g.plane({ size: 40 }); const t = (f: () => void) => { try { f(); return 'nothing' } catch (e: any) { return e.message } }
