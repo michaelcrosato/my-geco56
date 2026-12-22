@@ -82,6 +82,9 @@ interface Branch { line: Line; from: number; to: number; style: StyleDef }
 /** The landscape g.world() made last, with its terrain: g.world itself is only the function that makes one. */
 const lands = new WeakMap<Game, any>()
 export const landOf = (g: Game): any => lands.get(g)
+const tracks = new WeakMap<Game, Track>()
+/** The track of this scene, if there is one: vehicles made later drive on it by themselves. */
+export const trackOf = (g: Game) => tracks.get(g)
 const _v = new Vector3(), SKY = new Set(['neon', 'space', 'rainbow', 'toy'])
 
 export class Track {
@@ -200,8 +203,8 @@ export class Track {
       cols.length = 0; cols.push(-half - out - 1.4, -half - out, -half - 0.9, -half - 0.45, -half, -half * 0.66, -half * 0.33, 0, half * 0.33, half * 0.66, half, half + 0.45, half + 0.9, half + out, half + out + 1.4)
       for (let c = 0; c < C; c++) {
         const u = cols[c], a = Math.abs(u) - half, k = u < 0 ? kl : kr, w = clamp(u, -half - 0.9, half + 0.9); let y = L.y[i] - w * sb + (1 - (u / half) ** 2) * (a < 0 ? 0.05 : 0), x = w * cb + (u - w)
-        if (a > 0.1 && a < 0.8) y += 0.065 * k; if (land && deck < 0.6) { y -= smooth(-0.2, 0.9, a) * 0.1 * (1 - k * 0.5); if (a > 0.95) y -= c === 0 || c === C - 1 ? 1 : 0.35 } else { if (a > 0.95) y -= (a - 0.9) * 0.035 * (1 - deck); if (c === 0 || c === C - 1) { y -= deck > 0.6 ? 0.02 : 1.2; if (deck > 0.6) x = Math.sign(u) * (half + out) * (cb * 0 + 1) } }
-        const j = r * C + c; pos[j * 3] = L.x[i] + rx * x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = L.z[i] + rz * x; road[j * 4] = u; road[j * 4 + 1] = v; road[j * 4 + 2] = half; road[j * 4 + 3] = k; wear[j * 2] = main ? this.best[i] : 0; wear[j * 2 + 1] = L.bend[i]
+        if (a > 0.1 && a < 0.8) y += 0.065 * k; if (land && deck < 0.6) { y -= smooth(-0.2, 0.9, a) * 0.1 * (1 - k * 0.5); if (a > 0.95) y -= c === 0 || c === C - 1 ? 1 : 0.35 } else { if (a > 0.95) y -= (a - 0.9) * 0.035 * (1 - deck); if (c === 0 || c === C - 1) { y -= deck > 0.6 ? 0.02 : 1.2; if (deck > 0.6) x = Math.sign(u) * (half + out) } }
+        const j = r * C + c; pos[j * 3] = L.x[i] + rx * x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = L.z[i] + rz * x; road[j * 4] = u; road[j * 4 + 1] = v; road[j * 4 + 2] = half; road[j * 4 + 3] = deck > 0.6 ? -1 : k; wear[j * 2] = main ? this.best[i] : 0; wear[j * 2 + 1] = L.bend[i]
       }
     }
     const idx: number[] = [], solid: number[] = []; for (let r = 0; r < rows - 1; r++) for (let c = 0; c < C - 1; c++) { const a = r * C + c, b = a + C, t = [a, a + 1, b, a + 1, b + 1, b]; idx.push(...t); if (c > (land ? 1 : 0) && c < C - (land ? 3 : 2)) solid.push(...t) }
@@ -322,6 +325,6 @@ declare module '../game' {
 /** @internal adds g.track; the racing part calls it */
 export function installTrack(g: Game) {
   const G = g as any, make = G.world; if (typeof make === 'function') G.world = Object.assign((o?: any) => { const w = make(o); lands.set(g, w); return w }, make)
-  g.track = (o = {}) => new Track(g, check(o, 'TrackOptions', 'g.track') ?? {})
+  g.track = (o = {}) => { const t = new Track(g, check(o, 'TrackOptions', 'g.track') ?? {}); tracks.set(g, t); for (const v of g.vehicles) if (!v.track && v.kind !== 'plane' && v.kind !== 'heli' && v.kind !== 'ship') v.track = t; return t }
 }
-/** @internal */ export function forgetTrack(g: Game) { lands.delete(g) }
+/** @internal */ export function forgetTrack(g: Game) { lands.delete(g); tracks.delete(g); g.terrainHeight = undefined }

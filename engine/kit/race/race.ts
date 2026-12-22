@@ -81,7 +81,7 @@ const CAST: [name: string, driver: string, style: string, color: string, accent:
   ['Bruno', 'bear', 'dune', '#8a5a34', '#ffd98a', 0.58, 0.85, [1.03, 1.2, 1.45]], ['Unit 9', 'robot', 'hotrod', '#9aa4b2', '#39c6ff', 0.95, 0.5, [1.01, 1.02, 1.2]], ['Hops', 'bunny', 'bubble', '#f4f6fa', '#ff5fa2', 0.62, 0.4, [0.985, 0.84, 0.8]], ['Nova', 'astro', 'retro', '#f2f3f5', '#ff8a1f', 0.82, 0.4, [1.01, 1.0, 1.0]], ['Quackers', 'duck', 'classic', '#ffe14d', '#1f8fe5', 0.52, 0.7, [0.99, 0.92, 0.9]],
 ]
 /** Skill, pace and how far the field may stretch, for each difficulty. */
-const LEVELS: Record<Difficulty, { pace: number; skill: number; band: [number, number] }> = { easy: { pace: 0.885, skill: -0.28, band: [0.15, 0.03] }, normal: { pace: 0.955, skill: 0, band: [0.12, 0.06] }, hard: { pace: 1.0, skill: 0.18, band: [0.07, 0.08] } }
+const LEVELS: Record<Difficulty, { pace: number; skill: number; band: [number, number] }> = { easy: { pace: 0.83, skill: -0.28, band: [0.13, 0.03] }, normal: { pace: 0.905, skill: 0, band: [0.12, 0.055] }, hard: { pace: 0.965, skill: 0.18, band: [0.08, 0.07] } }
 const GO = 3.3, _v = new Vector3()
 
 export class Race {

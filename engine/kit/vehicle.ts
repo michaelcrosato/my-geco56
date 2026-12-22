@@ -12,7 +12,7 @@ import type { CameraMode, CameraOptions } from '../render/camera'
 import { buildVehicle, type VehicleModelOptions, type VehicleRig, type WheelRig } from './garage/model'
 import { WheelFx } from './garage/fx'
 import { Juice } from './garage/juice'
-import { landOf, type Track, type TrackNear } from '../world/track'
+import { trackOf, type Track, type TrackNear } from '../world/track'
 
 export * from './garage/model'
 
@@ -89,6 +89,10 @@ export const SURFACES: Record<string, SurfaceDef> = {
   piste: { grip: 0.62, speed: 1, rough: 0.12, mark: '#a9bcd2', dust: '#f4f8ff' },
   ice: { grip: 0.26, speed: 1, rough: 0, mark: '#cfe4f4', dust: null },
   mud: { grip: 0.5, speed: 0.45, rough: 0.6, mark: '#22170e', dust: '#4d3826' },
+  leaves: { grip: 0.68, speed: 0.6, rough: 0.4, mark: '#3a2413', dust: '#b5622c' },
+  gravel: { grip: 0.7, speed: 0.72, rough: 0.55, mark: '#4b463f', dust: '#a8a098' },
+  ash: { grip: 0.7, speed: 0.6, rough: 0.35, mark: '#1a1617', dust: '#5c5254' },
+  crystal: { grip: 0.6, speed: 0.85, rough: 0.3, mark: '#8a7fb8', dust: '#d9d0ff' },
   rock: { grip: 0.85, speed: 0.75, rough: 0.7, mark: '#2b2a29', dust: '#9a948c' },
   water: { grip: 0.45, speed: 0.45, rough: 0.2, mark: '#000000', dust: '#e9f6ff' },
 }
@@ -200,7 +204,8 @@ export class Vehicle extends Entity {
   /** @internal revs its engine while it is held at the start, 0..1 */ _rev = 0; _juice?: Juice
   /** @internal */ _accF = 0; _accR = 0; _landed = 0; _spun = 0; _trick = 0; _trickDir = 1; _flash = 0; _hint = -1; _contact = 0
   private corners: [number, number][] = []; private corr = 0; private normal = new Vector3(0, 1, 0); private sent = new Vector3(); private yawRate = 0
-  private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private slope = 0; private loose = 0
+  private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
+  private dazed = 0; private padT = 0; private sunk = 0; private wall = new Vector3()
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
   private safeSpots: [Vector3, number][] = []; private safeAt = 0; private last = 0
 
@@ -214,6 +219,7 @@ export class Vehicle extends Entity {
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
     const list = vehiclesOf(g); list.push(this); this.on('remove', () => { const i = list.indexOf(this); if (i >= 0) list.splice(i, 1) })
     this.on('impact', (i: any) => { this.hit = i.other }); if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
+    if (kind !== 'plane' && kind !== 'heli' && kind !== 'ship') this.track = trackOf(g)
     if (kind === 'plane' && this.pos.y > g.groundAt(this.pos.x, this.pos.z) + 8) { this.grounded = false; axes(this.quat); this.vel.copy(F).multiplyScalar(this.tune.speed * 0.6) }
     if (kind === 'ship' || kind === 'heli') this.grounded = false
   }
@@ -280,7 +286,7 @@ export class Vehicle extends Entity {
   reset(at?: Place, yaw?: number) {
     let y = yaw ?? this.yaw
     if (at) toVec(at, this.pos, (x, z) => this.g.groundAt(x, z), 'reset')
-    else if (this.track) { const n = this.track.nearest(this.pos, this._hint), a = this.track.at(n.t); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
+    else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(n.t); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
     this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); this._snap(); this.emit('reset'); return this
@@ -289,7 +295,7 @@ export class Vehicle extends Entity {
   enter(who: Entity, player?: Player | boolean) {
     this.leave(); this.rider = who; const s = this.rig.seat, x = who as any
     if (this.rig.driver) this.rig.driver.visible = false
-    who.body?.remove(); who.body = undefined; who.pos.set(0, 0, 0); who.yaw = 0; who.vel.set(0, 0, 0); who.parent = this; if (!this.children.includes(who)) this.children.push(who)
+    who.body?.rb.setEnabled(false); x._move = () => {}; who.pos.set(0, 0, 0); who.yaw = 0; who.vel.set(0, 0, 0); who.parent = this; if (!this.children.includes(who)) this.children.push(who)
     s.add(who._ob); who._ob.position.set(0, 0, 0); who._ob.quaternion.identity(); guard('vehicle rider', () => x.play?.(this.rig.pose, { loop: true }))
     if (player !== undefined) this.control(player); this.emit('enter', who); return this
   }
@@ -297,7 +303,7 @@ export class Vehicle extends Entity {
   leave() {
     const who = this.rider; if (!who) return
     this.rider = undefined; const i = this.children.indexOf(who); if (i >= 0) this.children.splice(i, 1)
-    who.parent = undefined; who.pos.copy(this.local(this.half.x + 0.7, 0.1, 0)); who.yaw = this.yaw; this.g.scene.add(who._ob); who._snap(); this.controls.gas = this.controls.steer = 0; this.controls.brake = 1; this.emit('exit', who); return who
+    who.parent = undefined; delete (who as any)._move; who.body?.rb.setEnabled(true); who.pos.copy(this.local(this.half.x + 0.7, 0.1, 0)); who.yaw = this.yaw; this.g.scene.add(who._ob); who._snap(); this.controls.gas = this.controls.steer = 0; this.controls.brake = 1; this.emit('exit', who); return who
   }
   /** Hands the controls to a player (true for the one at this device), or takes them away (false). */
   control(p: Player | boolean, camera?: CameraMode | CameraOptions | false) {
@@ -321,7 +327,7 @@ export class Vehicle extends Entity {
     const flying = this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship'
     if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
     else {
-      c.gas = has.has('gas') ? val('gas') : Math.max(0, sy); c.brake = has.has('brake') ? val('brake') : Math.max(0, -sy)
+      const stick = !!this.rig.turret; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : 0); c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : 0)
       const auto = this.auto === true || (this.auto === 'touch' && p.device === 'touch'); if (auto && c.brake < 0.1) c.gas = 1
     }
     if (this.rig.turret || (this.kind === 'ship' && this.steerBy === 'look')) { this.aimYaw = i.yaw; this.aimPitch = i.pitch - (this.rig.turret ? 0.12 : 0) }
@@ -332,23 +338,38 @@ export class Vehicle extends Entity {
     const c = this.controls
     // Parked cars cost nothing.
     if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0
-    if (this.boostT > 0) this.boostT -= dt
-    if (this.shrinkT > 0) { this.shrinkT -= dt; const k = this.shrinkT > 0 ? 0.55 : 1; this.scale.setScalar(damp(this.scale.x, k, 9, dt)) } else if (this.scale.x !== 1 && this.scale.x > 0.5 && this.scale.x < 0.9999) this.scale.setScalar(this.scale.x > 0.995 ? 1 : damp(this.scale.x, 1, 9, dt))
-    if (this.settle > 0) this.settle -= dt; if (this.bumped > 0) this.bumped -= dt; if (this.loose > 0) this.loose -= dt; if (this._trick > 0) this._trick = Math.max(0, this._trick - dt / 0.62)
-    if (this.spinT > 0) { this.spinT -= dt; this._spun = this.spinT > 0 ? (1 - this.spinT / this.spinLen) * Math.PI * 2 * Math.max(1, Math.round(this.spinLen * 1.7)) : 0 }
+    if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
+    if (this.shrinkT > 0) { this.shrinkT = Math.max(0, this.shrinkT - dt); const k = this.shrinkT > 0 ? 0.55 : 1; this.scale.setScalar(damp(this.scale.x, k, 9, dt)) } else if (this.scale.x !== 1 && this.scale.x > 0.5 && this.scale.x < 0.9999) this.scale.setScalar(this.scale.x > 0.995 ? 1 : damp(this.scale.x, 1, 9, dt))
+    if (this.settle > 0) this.settle -= dt; if (this.dazed > 0) this.dazed -= dt; if (this.padT > 0) this.padT -= dt; if (this.bumped > 0) this.bumped -= dt; if (this.loose > 0) this.loose -= dt; if (this._trick > 0) this._trick = Math.max(0, this._trick - dt / 0.62)
+    if (this.spinT > 0) { this.spinT = Math.max(0, this.spinT - dt); this._spun = this.spinT > 0 ? (1 - this.spinT / this.spinLen) * Math.PI * 2 * Math.max(1, Math.round(this.spinLen * 1.7)) : 0 }
     if (c.boost && this.tune.nitro > 0 && this.nitro > 0 && !this.held && this.spinT <= 0) {
       this.nitro = Math.max(0, this.nitro - dt / this.tune.nitro); if (this.boostT <= 0) { this.boostP = this.tune.boost; this._flash = 1; if (!this.burning) this.emit('boost', { seconds: this.nitro * this.tune.nitro, power: this.tune.boost }) } this.boostT = Math.max(this.boostT, 0.1); this.burning = true
     } else { this.burning = false; if (this.tune.nitro > 0) this.nitro = Math.min(1, this.nitro + dt * (0.035 + (this.drifting ? 0.12 : 0) + (this.airTime > 0.3 ? 0.1 : 0))) }
-    if (this.track) { const n = this.track.nearest(this.pos, this._hint, this.near); this._hint = n.i; if ((this.g.clock.tick + this.id) % 3 === 0) this.surface = this.track.surfaceAt(n) }
-    else if ((this.g.clock.tick + this.id) % 4 === 0) this.surface = surfaceUnder(this)
+    const look = (this.g.clock.tick + this.id) % 4 === 0
+    if (this.track) { const n = this.track.nearest(this.pos, this._hint, this.near); this._hint = n.i; if (look) this.surface = n.dist < 6 || !this.g.terrainHeight ? this.track.surfaceAt(n) : surfaceUnder(this); if (this.grounded && this.padT <= 0 && n.cut < 0) this.pads() }
+    else if (look) this.surface = surfaceUnder(this)
+    if (look && this.kind !== 'hover' && this.kind !== 'boat') this.wade(dt * 4)
     if (this.kind === 'ship') this.space(dt); else if (this.kind === 'heli') this.hoverfly(dt); else if (this.kind === 'plane' && !this.grounded) this.fly(dt); else this.roll(dt)
     this.up.copy(U); this.sent.copy(this.vel); this.hit = undefined
     if (this.rig.turret) { const q = 2.4 * dt; this.turretYaw += clamp(wrapAngle(this.aimYaw - this.turretYaw), -q, q); const flat = clamp(this.aimPitch, -0.45, 0.16); this.turretPitch += clamp(flat - this.turretPitch, -q, q) }
     if (this.pos.y < (this.track?.floor ?? -60)) this.reset()
   }
+  /** Strips on the road that fling it forward. */
+  private pads() {
+    const T = this.track!, n = this.near, s = n.t * T.length
+    for (const p of T.pads) { let d = Math.abs(s - p.s); if (T.closed && d > T.length / 2) d = T.length - d; if (d < p.l / 2 + 0.5 && Math.abs(n.side - p.side) < p.w / 2 + this.half.x * 0.5) { this.padT = 0.6; this.boost(1.1, this.tune.boost); this.emit('pad'); return } }
+  }
+  /** Shallow water slows it and sprays; deep water sends it back to dry land. */
+  private wade(dt: number) {
+    const water = waterOf(this.g); if (!water) return
+    const deep = water(this.pos.x, this.pos.z) - this.pos.y, was = this.surface === 'water' || this.sunk > 0; if (!(deep > 0.12)) { this.sunk = 0; return }
+    if (!was && Math.abs(this.vel.y) + this.vel.length() * 0.4 > 3) this.emit('splash', { speed: this.vel.length() })
+    if (this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship') { this.pos.y += Math.min(deep, 0.6); if (this.vel.y < 0) this.vel.y *= -0.35; if (this.kind === 'plane' && !this.grounded) spin(this.quat, R, 0.12); return }
+    this.surface = 'water'; this.sunk = deep > this.half.y * 1.5 ? this.sunk + dt : Math.min(this.sunk, 1e-3) || 1e-3; if (this.sunk > 0.9) { this.sunk = 0; this.reset() }
+  }
   /** Finds the ground under each corner, where the next step will bring them. Returns how far it lies above the wheels, or NaN. */
   private probe(dt: number, f: number, r: number) {
-    const w = this.g.physics.world, s = this.scale.x, up = 0.9 * s + 0.1, reach = up + this.tune.travel + 0.5, c = this.corners, h = this._h, water = this.kind === 'hover' || this.kind === 'boat' ? waterOf(this.g) : undefined
+    const w = this.g.physics.world, s = this.scale.x, up = 0.9 * s + 0.1, reach = up + this.tune.travel + 0.5, c = this.corners, h = this._h, water = this.kind === 'hover' || this.kind === 'boat' || this.kind === 'heli' || this.kind === 'plane' ? waterOf(this.g) : undefined
     this.g.physics.flush(); P.copy(this.pos).addScaledVector(F, f * dt).addScaledVector(R, r * dt); let n = 0, sum = 0, top = -Infinity; N.set(0, 0, 0)
     for (let i = 0; i < 4; i++) {
       B.set(c[i][0] * s, up, c[i][1] * s).applyQuaternion(this.quat).add(P); ray.origin.x = B.x; ray.origin.y = B.y; ray.origin.z = B.z; ray.dir.x = -U.x; ray.dir.y = -U.y; ray.dir.z = -U.z; h[i] = NaN
@@ -376,10 +397,10 @@ export class Vehicle extends Entity {
     const boosting = this.boostT > 0, rough = boosting || this.kind === 'boat' ? 1 : lerp(S.speed, 1, T.offroad), hold = lerp(S.grip, 1, T.offroad * 0.4), small = this.shrinkT > 0 ? 0.62 : 1
     const top = T.speed * this.pace * rough * small * (boosting ? 1 + this.boostP : 1), pull = 1.83 * T.speed * this.power / T.accel * (boosting ? 2.4 : 1) * lerp(0.55, 1, hold)
     const raw = lost ? 0 : c.steer, quick = Math.abs(raw) > Math.abs(this.steer) && raw * this.steer >= 0 ? 7.5 : 12; this.steer += clamp(raw - this.steer, -quick * dt, quick * dt)
-    const gas = lost ? 0 : c.gas, brake = this.held ? 1 : lost ? 0 : c.brake, f0 = f, r0 = r
+    const gas = lost || this.dazed > 0 ? 0 : c.gas, brake = this.held ? 1 : lost ? 0 : c.brake, f0 = f
 
     // Drift: hop, lock the direction, steer to tighten or widen, let go for the boost.
-    const press = c.drift && !lost; if (press && !this.wasDrift && T.drift > 0) this.startHop(f, on)
+    const press = c.drift && !lost, tap = press && !this.wasDrift; if (tap && T.drift > 0) this.startHop(f, on)
     this.wasDrift = press
     if (this.hop) { n = this.hop; this.hop = 0; this.grounded = false; this.loose = 0.08 }
     if (this.want && !this.drifting && press && Math.abs(this.steer) > 0.22 && f > T.speed * 0.3 && this.airTime < 0.6) { this.drifting = Math.sign(this.steer); this.driftT = this.charge = 0; this.level = 0; this.emit('drift', { dir: this.drifting }) }
@@ -398,6 +419,9 @@ export class Vehicle extends Entity {
       } else {
         const k = Math.abs(f) / T.speed, most = Math.min(Math.abs(f) / Math.max(1e-3, T.circle), T.turn * lerp(1.35, 0.74, smooth(0.25, 1.05, k)) * lerp(0.7, 1, hold)), still = T.circle < 0.01
         let w = -this.steer * (still ? T.turn : most) * (f < -0.3 && !still ? -1 : 1); if (this.settle > 0) w -= Math.atan2(r, Math.abs(f)) * 2.2
+        // Nose against a wall: slide round along it instead of pushing.
+        const push = this._contact > 0 && Math.abs(f) < 7 && gas > 0 ? -this.wall.dot(F) : 0
+        if (push > 0.1) { const lean = this.wall.dot(R), way = Math.abs(this.steer) > 0.25 ? this.steer : Math.abs(lean) > 0.05 || !this.track ? lean || 1 : this.track.at(this.near.t).dir.dot(R); w = -Math.sign(way) * 2.3 * gas * smooth(0.1, 0.4, push) }
         this.yawRate = damp(this.yawRate, w, 14, dt); const a = this.yawRate * dt; spin(this.quat, U, a); axes(this.quat)
         const f1 = f * Math.cos(a) - r * Math.sin(a), r1 = r * Math.cos(a) + f * Math.sin(a), hold2 = T.grip * hold * (this.bumped > 0 ? 0.22 : 1) * (this.settle > 0 ? 0.6 : 1) * (lost && !this.held ? 0.12 : 1)
         r = r1 * Math.exp(-hold2 * dt); const t1 = Math.hypot(f1, r1), t2 = Math.hypot(f1, r); f = f1 * (t2 > 0.5 ? lerp(1, t1 / t2, 0.62) : 1); v = Math.abs(f)
@@ -410,11 +434,11 @@ export class Vehicle extends Entity {
       f -= grav * F.y * T.slope * dt; if (T.slope > 0.5) r -= grav * R.y * T.slope * 0.4 * dt
     } else {
       // A little say in the air.
-      const a = -this.steer * T.turn * (this.kind === 'board' ? 1.6 : 0.55) * dt; spin(this.quat, Y, a); axes(this.quat); B.copy(vel); vel.applyAxisAngle(Y, a * 0.45); f = vel.dot(F); r = vel.dot(R); n = vel.dot(U); void B
-      if (press && !this.drifting && !this.tricked && this.airTime > 0.06 && this.airTime < 0.5 && this.lift && this.spinT <= 0) { this.tricked = true; this._trick = 1; this._trickDir = this.steer < -0.2 ? 1 : this.steer > 0.2 ? -1 : 2; this.emit('trick') }
+      const a = -this.steer * T.turn * (this.kind === 'board' ? 1.6 : 0.55) * dt; spin(this.quat, Y, a); axes(this.quat); vel.applyAxisAngle(Y, a * 0.45); f = vel.dot(F); r = vel.dot(R); n = vel.dot(U)
+      if ((tap || press && this.kind !== 'board') && !this.drifting && !this.tricked && this.airTime > 0.06 && this.airTime < 0.5 && this.lift && this.spinT <= 0) { this.tricked = true; this._trick = 1; this._trickDir = this.steer < -0.2 ? 1 : this.steer > 0.2 ? -1 : 2; this.emit('trick') }
     }
     if (this.bumped > 0) f = lerp(f, f0, 0.3)
-    this._accF = damp(this._accF, (f - f0) / dt, 12, dt); this._accR = damp(this._accR, on ? -this.yawRate * f + (r - r0) * 0 : 0, 12, dt)
+    this._accF = damp(this._accF, (f - f0) / dt, 12, dt); this._accR = damp(this._accR, on ? -this.yawRate * f : 0, 12, dt)
 
     // Up and down: held to the ground by its own weight, free when the ground drops away.
     const ride = this.kind === 'hover' ? 0.45 : 0, d = this.probe(dt, f, r) + ride, has = !Number.isNaN(d) && this.loose <= 0
@@ -427,7 +451,6 @@ export class Vehicle extends Entity {
     else this.grounded = on && has && -d < T.travel && n < 1.2
     if (this.grounded) { if (this.airTime > 0) this.airTime = 0; this.lift = false } else { if (this.airTime === 0) this.lift = n > 1.4 || vel.y > 2.4; this.airTime += dt }
     vel.copy(F).multiplyScalar(f).addScaledVector(R, r).addScaledVector(U, n + this.corr)
-    this.slope = F.y
     if (this.kind === 'plane' && f > T.speed * 0.42 && (c.pitch > 0.2 || f > T.speed * 0.62)) { this.grounded = false; this.lift = true; vel.y += 2.5; this.pos.y += 0.05; this.throttle = 1; this.emit('takeoff') }
     // Remember good places to come back to.
     this.safeAt += dt; if (this.safeAt > 0.6 && this.grounded && U.y > 0.85 && this.spinT <= 0) { this.safeAt = 0; const s = this.safeSpots.length > 3 ? this.safeSpots.shift()! : [new Vector3(), 0] as [Vector3, number]; s[0].copy(this.pos); s[1] = this.yaw; this.safeSpots.push(s) }
@@ -491,12 +514,13 @@ export class Vehicle extends Entity {
   /** @internal reacts to walls and to other vehicles */
   _after(dt: number) {
     const v = this.vel, dv = A.copy(v).sub(this.sent), jolt = dv.length()
-    if (jolt < 0.6 || this.kind === 'heli' && this.grounded) { this._contact = Math.max(0, this._contact - dt); return }
+    this._contact = Math.max(0, this._contact - dt); if (jolt < 0.12 || this.kind === 'heli' && this.grounded) return
     const other = this.hit; dv.divideScalar(jolt); axes(this.quat); const upward = dv.dot(U)
+    if (jolt < 0.6) { if (Math.abs(upward) < 0.5 && this._contact > 0 && !(other instanceof Vehicle)) { this._contact = 0.18; this.wall.copy(dv) } return }
     if (upward > 0.75 && !(other instanceof Vehicle)) return
     if (other instanceof Vehicle || other?.body?.kind === 'dynamic') { if (jolt > 1) { this.bumped = Math.min(0.35, 0.1 + jolt * 0.03); if (other instanceof Vehicle && this._contact <= 0) { this.emit('bump', { other, speed: jolt }); this._contact = 0.25 } } return }
     // A wall: keep what runs along it, turn the nose to match, and lose speed by how square the hit was.
-    const before = this.sent.length(), square = clamp(jolt / 1.22 / Math.max(1, before)), first = this._contact <= 0; this._contact = 0.18
+    const before = this.sent.length(), square = clamp(jolt / 1.22 / Math.max(1, before)), first = this._contact <= 0; this._contact = 0.18; this.wall.copy(dv); if (first && square > 0.6 && jolt > 5) this.dazed = 0.22
     if (first) v.multiplyScalar(1 - 0.3 * square * square); if (this.drifting && square > 0.4) this.endDrift(false)
     const along = B.copy(v).addScaledVector(U, -v.dot(U)), f = along.dot(F), r = along.dot(R)
     if (this.kind !== 'ship' && this.kind !== 'heli' && along.length() > 3 && square < 0.86 && f > 0) { spin(this.quat, U, -Math.atan2(r, f) * (first ? 0.45 : 0.16)); if (this.kind === 'plane' && !this.grounded) spin(this.quat, R, 0.05) }
@@ -506,16 +530,22 @@ export class Vehicle extends Entity {
   _idle(dt: number) { this.stuck = !this.held && this.spinT <= 0 && this.vel.lengthSq() < 4 && Math.max(this.controls.gas, this.controls.brake) > 0.3 ? this.stuck + dt : 0; return this.stuck }
 
   // ---- looks ----
-  private s = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, sq: 0, vsq: 0, yaw: 0 }
+  private s = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, sq: 0, vsq: 0 }
+  private lod = 0
+  private detail() {
+    const { mesh, lods } = this.rig; if (!mesh || !lods) return
+    let d = Infinity; const rigs = this.g.render.rigs; for (const r of rigs) d = Math.min(d, r.three.position.distanceTo(this._ob.position) * r.three.fov / 60)
+    if (rigs.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [14], k = far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k] }
+  }
   /** @internal springs, wheels and other moving parts, once per drawn frame */
   _frame(dt: number) {
     if (!this._ob.visible || dt <= 0) return
-    dt = Math.min(dt, 0.05); const s = this.s, rig = this.rig, T = this.tune, flying = this.kind === 'plane' || this.kind === 'ship' || this.kind === 'heli', S = SURFACES[this.surface] ?? SURFACES.road, speed = this.speed, amount = Math.min(1, Math.abs(speed) / 14)
+    this.detail(); dt = Math.min(dt, 0.05); const s = this.s, rig = this.rig, T = this.tune, flying = this.kind === 'plane' || this.kind === 'ship' || this.kind === 'heli', S = SURFACES[this.surface] ?? SURFACES.road, speed = this.speed, amount = Math.min(1, Math.abs(speed) / 14)
     if (this._landed) { s.vy -= Math.min(3.4, this._landed * 0.34) * Math.min(1.4, 0.55 + T.travel * 2.2); s.vsq -= Math.min(5, this._landed * 0.6); this._landed = 0 }
-    const bump = this.grounded && !flying ? S.rough * (1 - T.offroad * 0.45) * amount : 0, t = this.g.clock.time * 1.0, wob = (k: number) => Math.sin(t * 31 * k + this.id) * Math.sin(t * 19.3 * k + this.id * 2.1)
+    const bump = this.grounded && !flying ? S.rough * (1 - T.offroad * 0.45) * amount : 0, t = this.g.clock.time, wob = (k: number) => Math.sin(t * 31 * k + this.id) * Math.sin(t * 19.3 * k + this.id * 2.1)
     const soft = clamp(1.25 - T.travel * 1.1, 0.72, 1.15), lean = T.lean, maxR = T.turn * T.speed * 0.8
     const wantP = clamp(-this._accF * 0.0032 / soft, -0.1, 0.085) + (this.kind === 'boat' ? -0.13 * smooth(0.25, 0.8, speed / T.speed) : 0) + (this.kind === 'heli' ? this._accF * 0.028 : 0) + (this.boostT > 0 && !flying ? -0.045 : 0)
-    const wantR = flying ? this._accR * (this.kind === 'ship' ? 0.085 : this.kind === 'heli' ? 0.03 : 0) : clamp(this._accR / maxR, -1.3, 1.3) * lean * (this.drifting ? (lean < 0 ? 1.15 : 1.5) : 1)
+    const wantR = flying ? this._accR * (this.kind === 'ship' ? 0.085 : this.kind === 'heli' ? 0.03 : 0) : -clamp(this._accR / maxR, -1.3, 1.3) * lean * (this.drifting ? (lean < 0 ? 1.15 : 1.5) : 1)
     for (let i = 0, h = dt / 2; i < 2; i++) {
       const w = 15 * soft, z = 0.42; s.vy += (-w * w * s.y - 2 * z * w * s.vy + wob(1) * bump * 46) * h; s.y = clamp(s.y + s.vy * h, -T.travel * 0.75 - 0.05, 0.22)
       s.vp += (w * w * 0.55 * (wantP - s.p) - 1.05 * w * s.vp + wob(0.83) * bump * 11) * h; s.p += s.vp * h; const wr = lean < 0 ? 9 : w * 0.72; s.vr += (wr * wr * (wantR - s.r) - 1.25 * wr * s.vr + wob(1.17) * bump * 11) * h; s.r += s.vr * h
@@ -525,7 +555,8 @@ export class Vehicle extends Entity {
     const hover = this.kind === 'hover' || (this.kind === 'ship') ? Math.sin(t * 2.1 + this.id) * 0.035 : 0
     ch.position.y = rig.ride + s.y + idle + hover; ch.rotation.order = 'YXZ'
     const flip = this._trick > 0 ? smooth(0, 1, 1 - this._trick) * Math.PI * 2 : 0, side = Math.abs(this._trickDir) === 1
-    ch.rotation.set(s.p + (this._trick > 0 && !side ? -flip : 0), this._spun + (side ? flip * this._trickDir : 0) * (this._trick > 0 ? 1 : 0), s.r); if (this._trick > 0) ch.position.y += Math.sin((1 - this._trick) * Math.PI) * 0.35
+    ch.rotation.set(s.p + (this._trick > 0 && !side ? -flip : 0), this._spun + (side ? flip * this._trickDir : 0) * (this._trick > 0 ? 1 : 0), s.r); ch.position.z = 0
+    if (this._trick > 0) { const p = rig.size.y * 0.5, a = side ? 0 : flip; ch.position.y += Math.sin((1 - this._trick) * Math.PI) * 0.35 + p * (1 - Math.cos(a)); ch.position.z = p * Math.sin(a) }
     const squash = rig.squash === false ? 0 : s.sq; ch.scale.set(1 - squash * 0.42, 1 + squash, 1 - squash * 0.42)
     // Wheels: steer, spin and reach for the ground.
     const c = this.corners, h = this._h, zf = c[0][1], zb = c[2][1], turnBy = -this.steer * (rig.bars ? 0.24 : this.drifting && !flying ? 0.32 : 0.46), drag = this.controls.brake > 0.3 && speed > 2 && this.grounded ? 0.25 : 1
@@ -540,9 +571,9 @@ export class Vehicle extends Entity {
     for (const x of rig.rotors) x.node.rotateOnAxis(x.axis, x.speed * dt * (this.kind === 'plane' ? 0.35 + this.throttle : 1))
     if (rig.turret) { rig.turret.rotation.y = wrapAngle(this.turretYaw - this.yaw); if (rig.barrel) { rig.barrel.rotation.x = this.turretPitch; this._recoil = damp(this._recoil, 0, 6, dt); rig.barrel.position.z = rig.barrelZ - this._recoil * 0.35 } }
     if (rig.paint) { rig.paint.uBelt.value = (rig.paint.uBelt.value + speed * dt) % 100; rig.paint.uBrake.value = this.controls.brake > 0.1 ? 1 : 0 }
-    const flame = this.boostT > 0 ? 1 : flying ? 0.35 + this.throttle * 0.3 : this.level ? 0.0 : 0; for (const x of rig.flames) { x.scale.z = damp(x.scale.z, flame * (0.9 + 0.2 * Math.sin(t * 61 + this.id)), 16, dt); x.visible = x.scale.z > 0.04; x.scale.x = x.scale.y = Math.min(1, 0.45 + x.scale.z * 0.6) }
+    const flame = this.boostT > 0 ? 1.25 + this._flash * 0.6 : flying ? 0.35 + this.throttle * 0.3 : 0; for (const x of rig.flames) { x.scale.z = damp(x.scale.z, flame * (0.9 + 0.2 * Math.sin(t * 61 + this.id)), 16, dt); x.visible = x.scale.z > 0.04; x.scale.x = x.scale.y = Math.min(1, 0.45 + x.scale.z * 0.6) }
     this._flash = Math.max(0, this._flash - dt * 4)
-    const blink = this.safe > 0 && this.spinT <= 0 && (this as any).starT === undefined; if (rig.mesh) rig.mesh.visible = !blink || Math.sin(t * 38) > -0.35
+    const blink = this.safe > 0 && this.spinT <= 0 && !rig.paint?.uShine.value; if (rig.mesh) rig.mesh.visible = !blink || Math.sin(t * 38) > -0.35
   }
 }
 /** Rolls a flying thing upright again. */
@@ -552,8 +583,8 @@ const vehiclesOf = (g: Game) => { let l = lists.get(g); if (!l) lists.set(g, l =
 /** Height of the water at a place, from whichever module has some. */
 export function waterOf(g: Game): ((x: number, z: number) => number) | undefined { const w = (g as any).water; return typeof w?.height === 'function' ? (x, z) => { const y = w.height(x, z); return typeof y === 'number' ? y : -Infinity } : undefined }
 function surfaceUnder(v: Vehicle): string {
-  const w = landOf(v.g) ?? (v.g as any).world, s = w && typeof w.surface === 'function' ? w.surface(v.pos.x, v.pos.z) : undefined
-  return s && SURFACES[s] ? s : 'road'
+  const g = v.g, land = g.terrainHeight?.(v.pos.x, v.pos.z), s = land !== undefined && v.pos.y > land + 0.7 ? 'road' : (g as any).surfaceAt?.(v.pos.x, v.pos.z)
+  return s && s !== 'water' && SURFACES[s] ? s : 'road'
 }
 
 /** Works out the moving parts of a model that was not built here: anything called wheel turns. */

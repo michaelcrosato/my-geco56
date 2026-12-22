@@ -1,9 +1,12 @@
 // The body shop: smooth panels, tubes and turned parts, welded into one skinned mesh, so a whole vehicle with wheels,
 // driver and lamps is a single draw call. Paint colours live in uniforms, so vehicles of one shape share their geometry.
-import { Bone, BufferAttribute, BufferGeometry, CanvasTexture, Color, Euler, ExtrudeGeometry, Material, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, Path, Quaternion, ShaderChunk, Shape, Skeleton, SkinnedMesh, SRGBColorSpace, Vector3 } from 'three'
+import { Bone, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, Euler, ExtrudeGeometry, Material, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, Path, Quaternion, ShaderChunk, Shape, Skeleton, SkinnedMesh, SRGBColorSpace, Vector3, ZeroFactor } from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game } from '../../game'
 import { TAU, clamp, lerp, toColor, type Tint } from '../../core/math'
+
+/** For materials that only add light. The picture's alpha stays as it is: the engine keeps light data there. */
+export const LIGHT = { transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const
 
 export type P3 = [number, number, number]
 type Nums = number[] | Float32Array | Uint32Array
@@ -251,7 +254,7 @@ export function paintMaterial(g: Game, paint: Tint, accent: Tint, o: { /** Copie
     (Material.prototype.onBeforeCompile as any).call(this, shader, r); for (const k of ['uPaint', 'uPaint2', 'uBrake', 'uBelt', 'uShine']) shader.uniforms[k] = this.userData[k]
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSurf; varying vec4 vSurf; varying vec3 vRest, vTone;').replace('#include <color_vertex>', 'vColor = color; vSurf = aSurf; vRest = position; vTone = vec3( 1.0 );\n#ifdef USE_INSTANCING_COLOR\nvTone = instanceColor.rgb;\n#endif')
     if (o.hop) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float ph = instanceMatrix[ 3 ].x * 1.7 + instanceMatrix[ 3 ].z * 2.3, t = gTime * ( 5.0 + fract( ph ) * 3.0 ) + ph * 6.0, k = smoothstep( -0.2, 0.6, sin( gTime * 0.7 + instanceMatrix[ 3 ].x * 0.05 ) ); transformed.y += abs( sin( t ) ) * 0.16 * k; transformed.x += position.y * sin( t * 0.5 ) * 0.06; }')
-    if (o.wave) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float f = max( 0.0, position.x - 0.05 ); transformed.z += sin( f * 5.0 - gTime * 7.0 * gWind.w + modelMatrix[ 3 ].x ) * 0.12 * min( f, 1.4 ) * ( 0.5 + 0.5 * gWind.z ); }')
+    if (o.wave) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ float f = max( 0.0, position.x - 0.05 ); objectNormal.x -= objectNormal.z * cos( f * 5.0 - gTime * 7.0 * gWind.w + modelMatrix[ 3 ].x ) * 0.6 * min( f, 1.4 ) * ( 0.5 + 0.5 * gWind.z ); }').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float f = max( 0.0, position.x - 0.05 ); transformed.z += sin( f * 5.0 - gTime * 7.0 * gWind.w + modelMatrix[ 3 ].x ) * 0.12 * min( f, 1.4 ) * ( 0.5 + 0.5 * gWind.z ); }')
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf; varying vec3 vRest, vTone; uniform vec3 uPaint; uniform vec3 uPaint2; uniform float uBrake; uniform float uBelt; uniform float uShine;')
       .replace('#include <color_fragment>', /* glsl */`
         float slot = floor( vColor.a * 6.375 + 0.5 ); vec3 coat = vColor.rgb * vColor.rgb; float glow = vSurf.w * 4.0;

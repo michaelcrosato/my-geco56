@@ -1,9 +1,9 @@
 // What stands along a track: barriers, start arch, arrow boards, grandstands with a crowd, lamps, flags, pillars, pads.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, NormalBlending, Object3D, Quaternion, ShaderMaterial, Vector3, type Material } from 'three'
+import { BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, NormalBlending, Object3D, Quaternion, ShaderMaterial, Vector3, type Material } from 'three'
 import type { Game } from '../../game'
 import { Rng } from '../../core/math'
 import { GLOBAL_PARS, globalUniforms } from '../../render/chunks'
-import { atDetail, egg, lathe, paintMaterial, plate, quad, rbox, Shop, tube, warp, type P3 } from '../../kit/garage/bodyshop'
+import { atDetail, egg, lathe, LIGHT, paintMaterial, plate, quad, rbox, Shop, tube, warp, type P3 } from '../../kit/garage/bodyshop'
 import type { StyleDef } from './style'
 
 const FLAT: P3 = [-Math.PI / 2, 0, 0], _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(1, 1, 1), Y = new Vector3(0, 1, 0)
@@ -22,7 +22,7 @@ export class Furniture {
     if (!spots.length) return; const size = o.chunk ?? 90, cells = new Map<string, Spot[]>(); for (const s of spots) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)}`; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(s) }
     // Few copies are not worth cutting up.
     const groups = spots.length < 24 ? [spots] : [...cells.values()]
-    for (const l of groups) { const m = new InstancedMesh(geo, this.mat(o.mat), l.length); m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; const colored = l.some((s) => s.color); l.forEach((s, i) => { _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1; m.setMatrixAt(i, _m.compose(_p.set(s.x, s.y, s.z), _q, _s.set(k, (s.sy ?? 1) * k, k))); if (colored) m.setColorAt(i, new Color(s.color ?? '#ffffff')) }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; this.root.add(m) }
+    for (const l of groups) { const m = new InstancedMesh(geo, this.mat(o.mat), l.length); m.castShadow = o.shadow !== false; m.receiveShadow = o.mat !== 'flag'; m.userData.noCollide = true; const colored = l.some((s) => s.color); l.forEach((s, i) => { _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1; m.setMatrixAt(i, _m.compose(_p.set(s.x, s.y, s.z), _q, _s.set(k, (s.sy ?? 1) * k, k))); if (colored) m.setColorAt(i, new Color(s.color ?? '#ffffff')) }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; this.root.add(m) }
   }
   one(geo: BufferGeometry, at: Spot, o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean } = {}) { const m = new Mesh(geo, this.mat(o.mat)); m.position.set(at.x, at.y, at.z); m.rotation.y = at.yaw; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); return m }
 
@@ -84,7 +84,7 @@ export function padMaterial(color: string, color2: string) {
     fragmentShader: /* glsl */`${GLOBAL_PARS} varying vec2 vQ; varying vec3 vW; uniform vec3 c1, c2; void main() { float x = abs( vQ.x - 0.5 ) * 2.0, e = fwidth( vQ.x ) * 2.0 + 0.01; float ch = fract( vQ.y * 4.0 + x * 0.55 - gTime * 2.6 ), on = smoothstep( 0.0, 0.06, ch ) * ( 1.0 - smoothstep( 0.5, 0.56, ch ) ); float edge = smoothstep( 0.86 - e, 0.86, x ), fade = ( 1.0 - smoothstep( 0.98 - e, 0.98, x ) ) * smoothstep( 0.0, 0.03, vQ.y ) * ( 1.0 - smoothstep( 0.97, 1.0, vQ.y ) );
       vec3 c = mix( c1 * 0.35, mix( c1, c2, vQ.y ) * 2.6, on ); c = mix( c, c2 * 2.8, edge ); vec4 air = gecoAir( vW, cameraPosition ); gl_FragColor = vec4( mix( c, air.rgb, air.a ), fade * 0.94 ); }` })
 }
-export const beamMaterial = (color: string) => new ShaderMaterial({ name: 'lightwall', transparent: true, depthWrite: false, side: 2, blending: AdditiveBlending, uniforms: { ...globalUniforms(), c: { value: new Color(color) } }, vertexShader: 'varying vec2 vQ; varying vec3 vW; void main() { vQ = uv; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: `${GLOBAL_PARS} varying vec2 vQ; varying vec3 vW; uniform vec3 c; void main() { float t = vQ.y, l = 0.5 + 0.5 * sin( vQ.x * 0.6 - gTime * 5.0 ), rail = exp( - pow( ( t - 0.97 ) / 0.035, 2.0 ) ) * 3.2 + exp( - pow( ( t - 0.02 ) / 0.03, 2.0 ) ) * 1.6; float a = ( 1.0 - t ) * 0.1 + rail + step( 0.94, fract( vQ.x / 3.0 ) ) * 0.22; vec4 air = gecoAir( vW, cameraPosition ); gl_FragColor = vec4( c * a * ( 0.75 + 0.25 * l ) * ( 1.0 - air.a ), 1.0 ); }` })
+export const beamMaterial = (color: string) => new ShaderMaterial({ name: 'lightwall', ...LIGHT, side: 2, uniforms: { ...globalUniforms(), c: { value: new Color(color) } }, vertexShader: 'varying vec2 vQ; varying vec3 vW; void main() { vQ = uv; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: `${GLOBAL_PARS} varying vec2 vQ; varying vec3 vW; uniform vec3 c; void main() { float t = vQ.y, l = 0.5 + 0.5 * sin( vQ.x * 0.6 - gTime * 5.0 ), rail = exp( - pow( ( t - 0.97 ) / 0.035, 2.0 ) ) * 3.2 + exp( - pow( ( t - 0.02 ) / 0.03, 2.0 ) ) * 1.6; float a = ( 1.0 - t ) * 0.1 + rail + step( 0.94, fract( vQ.x / 3.0 ) ) * 0.22; vec4 air = gecoAir( vW, cameraPosition ); gl_FragColor = vec4( c * a * ( 0.75 + 0.25 * l ) * ( 1.0 - air.a ), 1.0 ); }` })
 /** A band of quads from rows of points. */
 export function strip(rows: P3[][], uvs?: [number, number][][]): BufferGeometry {
   const C = rows[0].length, p = new Float32Array(rows.length * C * 3), t = new Float32Array(rows.length * C * 2), i: number[] = []; rows.forEach((r, a) => r.forEach((q, b) => { p.set(q, (a * C + b) * 3); if (uvs) t.set(uvs[a][b], (a * C + b) * 2) }))

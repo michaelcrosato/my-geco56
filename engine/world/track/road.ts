@@ -60,9 +60,9 @@ const PAINT = /* glsl */`
   #elif PATTERN == 4
     float cr = smoothstep( 0.06, 0.0, texture2D( rNoise, rp * 0.03 + n1.rg * 0.03 ).b ) + 0.6 * smoothstep( 0.05, 0.0, texture2D( rNoise, rp * 0.09 ).b ) * n0.a; road = mix( road * ( 0.72 + n1.r * 0.4 ), vec3( 0.92, 0.97, 1.0 ), clamp( cr, 0.0, 1.0 ) * 0.65 ); float fro = smoothstep( 0.5, 0.8, n0.a + n2.r * 0.25 ); road = mix( road, vec3( 0.93, 0.97, 1.0 ), fro * 0.55 ); rRough = mix( rRough, 0.7, fro ); rHeight = cr * 0.4 + n1.r * 0.3; rBump = 0.02;
   #elif PATTERN == 5
-    float pl = rv / 0.42, pid = floor( pl ), pf = fract( pl ); road = mix( rA, rB, fract( sin( pid * 91.7 ) * 437.5 ) ) * ( 0.86 + 0.22 * texture2D( rNoise, vec2( ru * 0.05, pid * 0.37 + pf * 0.03 ) ).r ); float gap = smoothstep( 0.05, 0.02, min( pf, 1.0 - pf ) ); road *= 1.0 - gap * 0.75; rHeight = -gap * 2.0; rBump = 0.03;
+    float pl = rv / 0.42, pid = floor( pl ), pf = fract( pl ), away = smoothstep( 0.3, 1.1, av / 0.42 ); road = mix( rA, rB, mix( fract( sin( pid * 91.7 ) * 437.5 ), 0.5, away ) ) * ( 0.86 + 0.22 * texture2D( rNoise, vec2( ru * 0.05, pid * 0.37 + pf * 0.03 ) ).r ); float gap = mix( smoothstep( 0.05, 0.02, min( pf, 1.0 - pf ) ), 0.07, away ); road *= 1.0 - gap * 0.75; rHeight = -gap * 2.0 * ( 1.0 - away ); rBump = 0.03;
   #elif PATTERN == 6
-    vec2 cp = vec2( ru / 0.62, rv / 0.46 ); cp.x += 0.5 * mod( floor( cp.y ), 2.0 ); vec2 ci = floor( cp ), cf = abs( fract( cp ) - 0.5 ); float ch = fract( sin( dot( ci, vec2( 41.3, 289.1 ) ) ) * 7331.7 ), edge = max( cf.x, cf.y ) + n2.r * 0.05, stone = 1.0 - smoothstep( 0.42, 0.485, edge ); road = mix( rA, rB, ch ) * ( 0.75 + n2.r * 0.4 ); road = mix( road * 0.42, road, stone ); rHeight = stone * ( 1.0 + ch * 0.4 ) + n3.r * 0.2; rBump = 0.055; rRough -= stone * 0.12 * ch;
+    vec2 cp = vec2( ru / 0.62, rv / 0.46 ); cp.x += 0.5 * mod( floor( cp.y ), 2.0 ); vec2 ci = floor( cp ), cf = abs( fract( cp ) - 0.5 ); float away = smoothstep( 0.35, 1.2, max( av / 0.46, aa / 0.62 ) ), ch = mix( fract( sin( dot( ci, vec2( 41.3, 289.1 ) ) ) * 7331.7 ), 0.5, away ), edge = max( cf.x, cf.y ) + n2.r * 0.05, stone = mix( 1.0 - smoothstep( 0.42, 0.485, edge ), 0.82, away ); road = mix( rA, rB, ch ) * ( 0.75 + n2.r * 0.4 ); road = mix( road * 0.42, road, stone ); rHeight = stone * ( 1.0 + ch * 0.4 ) + n3.r * 0.2; rBump = 0.055; rRough -= stone * 0.12 * ch;
   #elif PATTERN == 7
     float seg = rv / 6.0, sf = min( fract( seg ), 1.0 - fract( seg ) ) * 6.0; road *= 1.0 - 0.45 * ( 1.0 - smoothstep( 0.02, 0.05, sf ) ); float rib = 1.0 - smoothstep( 0.03, 0.06, abs( au - hw * 0.5 ) ); road *= 1.0 - rib * 0.12; rHeight = smoothstep( 0.0, 0.06, sf ) + rib * 0.4 + smoothstep( 0.0, 0.04, abs( au - hw * 0.5 ) ) * 0.2; rBump = 0.03;
   #elif PATTERN == 8
@@ -90,11 +90,11 @@ const PAINT = /* glsl */`
     float back = rQ.x - rv; if ( back > 2.0 && back < 2.0 + rQ.w * 0.5 * 6.0 ) { float row = floor( ( back - 2.0 ) / 6.0 ), y = back - 2.0 - row * 6.0, side = ru > 0.0 ? 1.0 : -1.0, x = au - hw * 0.45; y -= side > 0.0 ? 3.0 : 0.0; float lead = band( y, 0.6, 0.07, av ) * step( abs( x ), 1.05 ), post = band( abs( x ), 1.0, 0.07, aa ) * step( 0.55, y ) * step( y, 1.7 ); road = mix( road, vec3( 0.9 ), max( lead, post ) * worn ); }
   }
   // ---- kerbs, verge and the ragged edge ----
-  float off = au - hw, beyond = smoothstep( - aa, aa, off ); vec3 verge = mix( rS1, rS2, clamp( n0.a * 0.6 + n1.r * 0.5, 0.0, 1.0 ) ) * ( 0.82 + n2.r * 0.36 ); float kb = vRoad.w > 0.02 ? 1.0 - smoothstep( 0.9 - aa, 0.9 + aa, off ) : 0.0; vec3 kc = mix( rK1, rK2, smoothstep( -av, av, abs( fract( rv / 2.6 ) - 0.5 ) * 2.6 - 0.65 ) ) * ( 0.8 + 0.2 * worn );
+  float off = au - hw, beyond = smoothstep( - aa, aa, off ), deck = step( vRoad.w, -0.5 ); vec3 verge = mix( rS1, rS2, clamp( n0.a * 0.6 + n1.r * 0.5, 0.0, 1.0 ) ) * ( 0.82 + n2.r * 0.36 ); float kb = vRoad.w > 0.02 ? 1.0 - smoothstep( 0.9 - aa, 0.9 + aa, off ) : 0.0; vec3 kc = mix( rK1, rK2, smoothstep( -av, av, abs( fract( rv / 2.6 ) - 0.5 ) * 2.6 - 0.65 ) ) * ( 0.8 + 0.2 * worn );
   #if PATTERN < 5 || PATTERN == 6
-    float rag = off + ( n1.r - 0.5 ) * 1.1 + ( n2.r - 0.5 ) * 0.5; float keep = kb > 0.5 ? beyond : smoothstep( 0.05, 0.35, rag + 0.25 ); road = mix( road, mix( verge, road, 0.35 ), smoothstep( -0.9, 0.1, rag ) * ( 1.0 - kb ) * 0.5 ); beyond = keep;
+    float rag = off + ( n1.r - 0.5 ) * 1.1 + ( n2.r - 0.5 ) * 0.5; float keep = kb + deck > 0.5 ? beyond : smoothstep( 0.05, 0.35, rag + 0.25 ); road = mix( road, mix( verge, road, 0.35 ), smoothstep( -0.9, 0.1, rag ) * ( 1.0 - kb ) * 0.5 ); beyond = keep;
   #endif
-  if ( rV.y > 0.5 && kb < 0.5 && off + ( n2.r - 0.5 ) * 0.9 + ( n1.r - 0.5 ) * 0.8 > 0.55 ) discard;
+  if ( rV.y > 0.5 && kb + deck < 0.5 && off + ( n2.r - 0.5 ) * 0.9 + ( n1.r - 0.5 ) * 0.8 > 0.55 ) discard;
   road = mix( road, mix( verge, kc, kb ), beyond ); rRough = mix( rRough, mix( 0.95, 0.5, kb ), beyond ); rBump *= 1.0 - beyond * 0.4;
   diffuseColor.rgb = road;
 `
