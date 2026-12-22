@@ -20,7 +20,7 @@ game({
 Every machine runs the whole game from the same input and the same seed. Only button presses travel, a few KB a second, so a thousand physics boxes cost nothing extra. It also means that **the rules must come out the same everywhere**.
 
 ## What the game does
-- One character for each of `g.players`, moved by that `p.input`. Give everyone a `p.think`: it plays for computer players, and for people who leave.
+- One character for each of `g.players`, moved by that `p.input`. The computer plays the empty places, and those of people who leave, with `p.think` or `g.bot(p, 'brawler')`.
 - `g.player` is the person at this device, another one on every machine: for the camera and the HUD, never for rules.
 - Everything a round needs is made in `play(g)`.
 
@@ -71,10 +71,10 @@ The built-in one offers `menu.modes`, `menu.levels` and `menu.picks`. To make yo
 At a web address, a TV offers "Phones as controllers": phones that scan the code show your touch buttons and steer the menus. `await g.net.openPads()` does it from code.
 
 ## Connection
-Players connect directly (WebRTC); free public services introduce them with sealed messages. Only typed names and input are sent. Where networks forbid direct lines, those services carry the game, half a second late. For a popular game run your own: `node tools/relay.mjs` on any server, and `relay: 'wss://your.server'`. Without internet: `node tools/relay.mjs games/x/dist/x.html` serves game and rooms to everyone in the house.
+Players connect directly; free public services introduce them with sealed messages. Only typed names and input are sent. Where networks forbid direct lines, those services carry the game, half a second late. For a popular game run your own: `node tools/relay.mjs` on any server, and `relay: 'wss://your.server'`. Without internet: `node tools/relay.mjs games/x/dist/x.html` serves game and rooms to everyone in the house.
 
 ## Pitfalls
 - Actions show about 60 to 120 ms after the press, plus the ping. Make wind-ups and effects start at once; avoid games won by single frames.
 - Opened from a file there is no link or QR code: everyone opens the same file and types the code.
-- Everybody needs the same version of the file.
+- Everybody needs the same version.
 - The pause menu does not stop an online game.

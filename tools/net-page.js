@@ -77,14 +77,14 @@
     performance.now = () => { if (rule()) suspect('performance.now() in a rule'); return perf() }
     for (const f of ['setTimeout', 'setInterval', 'requestAnimationFrame', 'fetch']) { const was = window[f]; window[f] = function (...a) { if (rule() && !/later|makeSave/.test(new Error().stack)) suspect(`${f}() in a rule`); return was.apply(window, a) } }
     const next = g.rng.next; g.rng.next = () => { if (!inside && g.net.session?.on && !quiet) suspect('the game\'s dice (g.range, g.int, g.chance, g.pick, g.rng) used outside a step'); return next() }
-    // Which player is "the" player, and where the camera looks, is different on every machine.
+    // Which player is "the" player is different on every machine.
     const several = () => rule() && g.players.filter((p) => !p.bot).length > 1
-    for (const [k, what] of [['player', 'g.player'], ['input', 'g.input'], ['camera', 'g.camera']]) { const d = Object.getOwnPropertyDescriptor(g, k); if (d?.configurable) Object.defineProperty(g, k, { ...d, get() { if (several()) suspect(`${what} read in a rule`); quiet++; try { return d.get.call(g) } finally { quiet-- } } }) }
-    const proto = Object.getPrototypeOf(g.players[0]), cam = Object.getOwnPropertyDescriptor(proto, 'camera'); Object.defineProperty(proto, 'camera', { ...cam, get() { if (several()) suspect('player.camera read in a rule'); quiet++; try { return cam.get.call(this) } finally { quiet-- } } })
-    // Picture quality, the size of the picture and what somebody plays with differ as well.
+    for (const [k, what] of [['player', 'g.player'], ['input', 'g.input']]) { const d = Object.getOwnPropertyDescriptor(g, k); if (d?.configurable) Object.defineProperty(g, k, { ...d, get() { if (several()) suspect(`${what} read in a rule`); quiet++; try { return d.get.call(g) } finally { quiet-- } } }) }
+    const proto = Object.getPrototypeOf(g.players[0]), cam = Object.getOwnPropertyDescriptor(proto, 'camera'); Object.defineProperty(proto, 'camera', { ...cam, get() { quiet++; try { return cam.get.call(this) } finally { quiet-- } } })
+    // Picture quality, the size of the picture, what somebody plays with and where their camera looks differ as well.
     const watch = (o, k, what) => { let p = o, d; while (p && !(d = Object.getOwnPropertyDescriptor(p, k))) p = Object.getPrototypeOf(p); if (!d) return; let v = d.value; Object.defineProperty(o, k, { configurable: true, enumerable: true, get() { if (rule()) suspect(`${what} read in a rule`); return d.get ? d.get.call(o) : v }, set(x) { d.set ? d.set.call(o, x) : v = x } }) }
     for (const k of ['quality', 'width', 'height']) watch(g.render, k, `g.render.${k}`)
-    const devices = () => { for (const p of g.players) if (!Object.hasOwn(p, '__seen')) { Object.defineProperty(p, '__seen', { value: 1 }); watch(p, 'device', 'player.device') } }
+    const devices = () => { for (const p of g.players) if (!Object.hasOwn(p, '__seen')) { Object.defineProperty(p, '__seen', { value: 1 }); watch(p, 'device', 'player.device') }; for (const r of g.render.rigs) if (!Object.hasOwn(r, '__seen')) { Object.defineProperty(r, '__seen', { value: 1 }); for (const k of ['yaw', 'pitch', 'three']) watch(r, k, `camera.${k}`) } }
     for (const k of ['innerWidth', 'innerHeight', 'devicePixelRatio']) { const d = Object.getOwnPropertyDescriptor(window, k); if (d?.get) Object.defineProperty(window, k, { ...d, get() { if (rule()) suspect(`${k} read in a rule`); return d.get.call(window) } }) }
   }
   /** Lets the people at this device play: the game's own computer player if it has one, or random input. */
