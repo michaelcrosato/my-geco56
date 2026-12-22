@@ -68,10 +68,10 @@ export class PadHost {
 }
 
 const CSS = `
-.pad{position:absolute;inset:0;--c:#8d96ab;background:radial-gradient(90% 120% at 50% 118%,var(--c) -30%,transparent 62%),linear-gradient(#171b26,#0d1017);color:#fff;font:600 16px/1.3 var(--g-font,system-ui,sans-serif);transition:background .4s}
+.pad{position:absolute;inset:0;pointer-events:none;--c:#8d96ab;background:radial-gradient(90% 120% at 50% 118%,var(--c) -30%,transparent 62%),linear-gradient(#171b26,#0d1017);color:#fff;font:600 16px/1.3 var(--g-font,system-ui,sans-serif);transition:background .4s}
 .pad header{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:8px 16px;border-radius:99px;background:#ffffff14;white-space:nowrap}.pad header i{width:12px;height:12px;border-radius:50%;background:var(--c)}
 .pad header.off i{background:#ff5a4e;animation:pad 1s infinite}@keyframes pad{50%{opacity:.2}}
-.pad-menu{position:absolute;inset:0;z-index:70;display:none;grid-template-columns:1fr 1fr;align-items:center;justify-items:center;background:inherit;touch-action:none}.pad.menu .pad-menu{display:grid}
+.pad-menu,.pad-stop{pointer-events:auto}.pad-menu{position:absolute;inset:0;z-index:70;display:none;grid-template-columns:1fr 1fr;align-items:center;justify-items:center;background:inherit;touch-action:none}.pad.menu .pad-menu{display:grid}
 .pad-menu button{all:unset;display:grid;place-items:center;border-radius:50%;background:#ffffff1c;box-shadow:inset 0 0 0 2px #ffffff26;cursor:pointer;-webkit-tap-highlight-color:transparent}.pad-menu button.on{background:#fff;color:#14161c;transform:scale(.95)}.pad-menu svg{width:44%;height:44%}
 .pad-way{--s:min(74px,17vmin);display:grid;grid-template-columns:repeat(3,var(--s));grid-template-rows:repeat(3,var(--s));gap:6px}.pad-way button{width:var(--s);height:var(--s);border-radius:24%}
 .pad-do{display:flex;align-items:center;gap:22px}.pad-do .ok{width:min(140px,34vmin);height:min(140px,34vmin);background:var(--c);font-size:24px}.pad-do .back{width:min(84px,20vmin);height:min(84px,20vmin)}
@@ -88,7 +88,7 @@ export function runPad(net: Net, setup: RoomSetup) {
   let timer: any; const stop = () => { clearInterval(timer); el.querySelectorAll('.on').forEach((b) => b.classList.remove('on')) }
   el.addEventListener('pointerdown', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-k]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.k!; b.classList.add('on'); navigator.vibrate?.(8); send({ k }); let n = 0; clearInterval(timer); if (/up|down|left|right/.test(k)) timer = setInterval(() => { if (++n > 3) send({ k }) }, 110) }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, stop)
   addEventListener('pointerdown', () => { const n = navigator as any; n.wakeLock?.request('screen').catch(() => {}); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}) }, { capture: true })
-  g.builtin.pad = () => { g.render.canvas.after(el); g.render.draw = () => {}; follow() }
+  g.builtin.pad = () => { g.render.canvas.after(el); g.render.draw = () => {}; const ui = (g as any).ui?.el; if (ui) ui.style.display = 'none'; follow() }
   // The first scene to run. Not in the list of what a tool has set, because no tool is at work here.
   Object.defineProperty(g.tool, 'scene', { value: 'pad', configurable: true, enumerable: false })
   const follow = () => { if (look) g.camera.follow([0, 0, 0], { mode: 'third', collide: false }); else g.camera.look([0, 2, -5], [0, 0, 0]) }

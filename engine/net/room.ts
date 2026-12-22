@@ -1,5 +1,6 @@
 // Who is in the room and who leads it: finding each other by the code, the list of members, lines between all of them,
 // and handing the lead to someone else when the host goes.
+import { report } from '../core/errors'
 import { Writer, base64, hex, toBytes, toText, unbase64, unhex } from './codec'
 import { Keys, random, sha256 } from './crypto'
 import { Line, type Sim, type Wires } from './link'
@@ -99,7 +100,7 @@ export class Room {
   }
   private connect(peer: string, pub: string): Line {
     this.lines.get(peer)?.close(); const l = new Line(peer, sha256(this.keys.shared(unhex(pub)), this.secret.key), pub, this.wires); this.lines.set(peer, l)
-    l.onData = (d, sure) => { if (d[0]) this.on.data(peer, d, sure); else this.control(l, JSON.parse(toText(d.subarray(1)))) }; l.onMove = () => this.on.change()
+    l.onData = (d, sure) => { try { if (d[0]) this.on.data(peer, d, sure); else this.control(l, JSON.parse(toText(d.subarray(1)))) } catch (e) { report(e, 'A message from another player') } }; l.onMove = () => this.on.change()
     for (const b of this.meeting?.boards ?? []) if (b.shared && b.ready) this.shout({ k: 'hail' }, peer, b)
     return l
   }

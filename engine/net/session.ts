@@ -20,7 +20,7 @@ export interface Seat {
 /** All that is needed to build a scene the same way everywhere. at is the number of its first step. */
 export interface SceneStart { name: string; params: any; seed: number | string; at: number; session: any; save: any; shared: Record<string, any>; seats: Seat[] }
 /** Something that happens on the same step on every machine, besides input. */
-type Order = { o: 'join'; i: number; seat: Seat } | { o: 'wait'; seat: Seat } | { o: 'leave'; i: number } | { o: 'tell'; i: number; k: string; d: any } | { o: 'go'; name: string; params: any; fade: number }
+type Order = { o: 'join'; i: number; seat: Seat } | { o: 'wait'; seat: Seat } | { o: 'leave'; i: number } | { o: 'unwait'; peer: string } | { o: 'tell'; i: number; k: string; d: any } | { o: 'go'; name: string; params: any; fade: number }
 export interface Rules {
   max: number; bots: boolean
   /** What becomes of a leaver's character. */ leave: 'bot' | 'remove'
@@ -66,8 +66,8 @@ export function fingerprint(g: Game): number {
 class Guest {
   feed: Feed; sentAt = 0
   /** Has built the scene. */ ready = false
-  /** The last step they hold, the last one sent for certain, and the term in which they told us. */
-  constructor(seats: number, public have: number, public term: number, public bulk = have) { this.feed = new Feed(seats) }
+  /** The last step they hold, the term in which they told us, the last step sent for certain, and the last one they ran. */
+  constructor(seats: number, public have: number, public term: number, public bulk = have, public ran = have) { this.feed = new Feed(seats) }
 }
 
 export class Session {
@@ -90,8 +90,8 @@ export class Session {
   // the host's side
   readonly guests = new Map<string, Guest>(); private orders: Order[] = []; private gather = 0; private asked = 0; private termFrom = 1; private lastGo = -1e9
   // the rest
-  private waiting: Seat[] = []; private prints = new Map<number, number>(); private mendAt = 0; private stale = false; private heardTerm = -1
-  private asks = 0; private open = new Map<number, { who: number; show(): void; done(v: any): void; close?: any }>()
+  private waiting: Seat[] = []; private prints = new Map<number, number>(); private mendAt = 0; private stale = false; private heardTerm = -1; private took = false
+  private asks = 0; private open = new Map<number, { who: number; show(): void; done(v: any): void; close?: any; said?: any }>()
 
   constructor(readonly h: SessionHooks) {}
   private get g() { return this.h.g }
@@ -117,7 +117,7 @@ export class Session {
   private sharedNow() { return Object.fromEntries([...this.h.rules.shared].map(([k, x]) => [k, plain(x.get(), k)])) }
   /** Host: sends one member the scene, and which places are or will be theirs. What happened in it so far follows. */
   private invite(m: Member, s: SceneStart, places: number[] = []) { this.guests.set(m.id, new Guest(m.seats, s.at - 1, this.room.term)); this.room.send(m.id, new Writer().u8(SCENE).num(this.room.term).json(s).json(places).done(), true) }
-  private begin(s: SceneStart) { this.on = true; this.starting = s; this.stale = false; this.last = performance.now(); this.h.event('start') }
+  private begin(s: SceneStart) { this.on = true; this.g.paused = false; this.starting = s; this.stale = false; this.last = performance.now(); this.h.event('start') }
   /** Builds the scene from its beginning. */
   private async enter(s: SceneStart) {
     const g = this.g; this.room.busy(); this.entering = s; this.step = s.at - 1; this.due = 0; this.pace.reset(); this.mine = []; this.probe = undefined
@@ -183,13 +183,14 @@ export class Session {
     return this.leads ? this.others.filter((m) => this.guests.get(m.id)?.ready === false).map((m) => m.name) : this.entering || this.starting ? [] : [this.room.member(this.room.host)?.name ?? '']
   }
   private get going() { return this.on && !this.starting }
-  /** A scene starts for everyone at once: the host waits a little for slower machines. */
-  private hold(ms: number) { this.holdUntil = performance.now() + ms; for (const x of this.guests.values()) x.ready = false }
+  /** A scene starts for everyone at once: the host waits a little for slower machines, but not for one that is still catching up. */
+  private hold(ms: number) { this.holdUntil = performance.now() + ms; for (const x of this.guests.values()) x.ready = this.step - x.ran > 300 }
   private async leadSteps(real: number, t: number) {
     const g = this.g
     if (this.holdUntil) { if (t < this.holdUntil && this.others.some((m) => this.guests.get(m.id)?.ready === false)) { this.alpha = 1; this.flush(t); return } this.holdUntil = 0 }
     // A new host first plays what the old one had sent out.
     while (this.step < this.log.last && this.going && performance.now() - t < 80) await g._tick()
+    if (this.took && this.step >= this.log.last) this.takeStock()
     const speed = g.speed * ((g as any).hurry ?? 1), most = 12 * ((g as any).hurry ?? 1); this.due += real * speed; this.should += real * speed * HZ; let n = 0
     while (this.due >= STEP && n < most && this.going) { this.due -= STEP; n++; await g._tick() }
     if (n === most) this.due = 0
@@ -256,6 +257,7 @@ export class Session {
       const fresh = !this.seats[o.i]; this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); if (fresh) p.data = copy(o.seat.data) ?? {}
       g.emit('join', p); if (p.local) this.lookAt(p); this.h.event('join', p)
     } else if (o.o === 'wait') { this.waiting.push(copy(o.seat)); this.h.event('wait') }
+    else if (o.o === 'unwait') this.waiting = this.waiting.filter((w) => w.peer !== o.peer)
     else if (o.o === 'leave') {
       const s = this.seats[o.i], p = g.players[o.i]; if (!s || s.gone) return
       s.gone = s.bot = true; this.place(p, s); if (this.h.rules.leave === 'remove' && p.entity) { p.entity.remove(); p.entity = undefined }
@@ -284,9 +286,9 @@ export class Session {
     if (typeof who === 'object' && who.bot) return Promise.resolve(undefined)
     const id = ++this.asks, i = typeof who === 'object' ? who.index : -1
     return new Promise((done) => {
-      let shown = false; const a = { who: i, done, close: undefined as any, show: () => {
+      let shown = false; const a = { who: i, done, close: undefined as any, said: undefined as any, show: () => {
         if (shown || this.catching || (who === 'all' ? false : who ? !who.local : !this.leads)) return
-        shown = true; let told = false; a.close = show((v) => { if (!told) { told = true; this.order({ o: 'tell', i: Math.max(0, i), k: '$answer', d: { id, a: plain(v, 'The answer') } }) } })
+        shown = true; a.close = show((v) => { if (!a.said) { a.said = { o: 'tell', i: Math.max(0, i), k: '$answer', d: { id, a: plain(v, 'The answer') } }; this.order(a.said) } })
       } }
       this.open.set(id, a); a.show()
     })
@@ -346,7 +348,7 @@ export class Session {
     const term = r.num(), have = r.num(), ran = r.num(), first = r.num(), n = r.num(), seats = r.num(), x = this.guests.get(from); if (!this.leads || !this.on || !x || term !== this.room.term) return
     const t = performance.now(); if (this.gather && have > this.log.last && t - this.asked > 300) { this.asked = t; this.room.send(from, new Writer().u8(NOTE).json({ o: 'want', from: this.log.last + 1 }).done(), true) }
     if (x.term !== term) { x.term = term; x.have = x.bulk = Math.min(have, this.log.last) } else x.have = Math.max(x.have, Math.min(have, this.log.last))
-    if (this.scene && ran >= this.scene.at - 1) x.ready = true
+    x.ran = ran; if (this.scene && ran >= this.scene.at - 1) x.ready = true
     if (!n) return
     if (x.feed.seats !== seats || x.feed.seq > first + n + 200) x.feed = new Feed(seats)
     let was = new Uint8Array(seats * FRAME_BYTES); for (let k = 0; k < n; k++) { const f = was.slice(); for (let i = 0; i < f.length; i += FRAME_BYTES) getChange(r, f.subarray(i, i + FRAME_BYTES)); x.feed.add(first + k, f); was = f }
@@ -368,9 +370,14 @@ export class Session {
   /** Host: someone came in, or came back. */
   joined(m: Member, hello: any) {
     if (!this.on || m.pad) return
-    const s = this.starting ?? this.scene, places: number[] = [], seated = this.seats.map((x, i) => x.peer === m.id ? i : -1).filter((i) => i >= 0)
+    const s = this.starting ?? this.scene
     // A short break: they still have the scene, and only miss the last steps.
-    this.guests.delete(m.id); if (!this.starting && hello.at === s.at && hello.term === this.room.term && hello.have >= s.at - 1 && hello.have <= this.log.last) { const x = new Guest(m.seats, hello.have, this.room.term); x.ready = true; this.guests.set(m.id, x) }
+    const short = !this.starting && hello.at === s.at && hello.term === this.room.term && hello.have >= s.at - 1 && hello.have <= this.log.last
+    const places = this.seatOrders(m); if (short) { const x = new Guest(m.seats, hello.have, this.room.term); x.ready = true; this.guests.set(m.id, x) } else this.invite(m, s, places)
+  }
+  /** Host: orders that give a member their places: those they had, a computer player's, a new one, or one in the next scene. */
+  private seatOrders(m: Member): number[] {
+    const places: number[] = [], seated = this.seats.map((x, i) => x.peer === m.id ? i : -1).filter((i) => i >= 0)
     for (const i of seated) { places.push(i); if (this.seats[i].gone) this.orders.push({ o: 'join', i, seat: { ...this.seats[i], bot: false, gone: undefined } }) }
     const asked = (f: (o: any) => boolean) => this.orders.filter((o) => (o.o === 'join' || o.o === 'wait') && f(o)).length
     for (let sub = seated.length + (seated.length ? 0 : asked((o) => o.seat.peer === m.id)); sub < m.seats; sub++) {
@@ -379,18 +386,27 @@ export class Session {
       if (i < 0 && next < this.h.rules.max && (this.g as any).listeners.get('join')?.length) i = next
       if (i >= 0) places.push(i); this.orders.push(i >= 0 ? { o: 'join', i, seat: this.seatFor(m, sub) } : { o: 'wait', seat: this.seatFor(m, sub) })
     }
-    if (!this.guests.has(m.id)) this.invite(m, s, places)
+    return places
   }
   /** Host: someone left. */
-  left(m: Member) { this.guests.delete(m.id); if (this.on) this.seats.forEach((s, i) => { if (s.peer === m.id && !s.gone) this.orders.push({ o: 'leave', i }) }) }
+  left(m: Member) {
+    this.guests.delete(m.id); if (!this.on) return
+    this.orders = this.orders.filter((o) => !((o.o === 'join' || o.o === 'wait') && o.seat.peer === m.id)); this.seats.forEach((s, i) => { if (s.peer === m.id && !s.gone) this.orders.push({ o: 'leave', i }) }); this.orders.push({ o: 'unwait', peer: m.id })
+  }
   /** Someone else leads now. */
   led(old: string) {
     if (!this.on) return
     this.pace.reset(); this.due = 0
+    this.orders = []; for (const a of this.open.values()) if (a.said) this.order(a.said) // the old host may have taken it to the grave
     if (!this.leads) { this.gather = 0; if (old === this.room.me.id) { this.stale = true; this.catching = { from: this.step, to: this.step }; this.log.cut(this.step + 1) } return }
-    this.orders = []; this.guests.clear(); this.rate = 1; this.catching = undefined; this.gather = performance.now(); this.asked = 0
+    this.guests.clear(); this.rate = 1; this.catching = undefined; this.gather = performance.now(); this.asked = 0; this.took = true
     for (const m of this.others) this.guests.set(m.id, new Guest(m.seats, 0, -1))
-    this.seats.forEach((s, i) => { const m = this.room.member(s.peer); if (s.peer && !s.gone && (s.peer === old || !m || m.away)) this.orders.push({ o: 'leave', i }) })
+  }
+  /** A new host, once it has played all the old one sent out: whoever has gone gives up their place, and whoever has none yet gets one. */
+  private takeStock() {
+    this.took = false; const here = new Set(this.room.here.map((m) => m.id)); this.seats.forEach((s, i) => { if (s.peer && !s.gone && !here.has(s.peer)) this.orders.push({ o: 'leave', i }) })
+    for (const w of this.waiting) if (!here.has(w.peer)) this.orders.push({ o: 'unwait', peer: w.peer })
+    for (const m of this.others) if (!this.seats.some((s) => s.peer === m.id && !s.gone) && !this.waiting.some((w) => w.peer === m.id)) this.seatOrders(m)
   }
   /** A new host asks the others for steps of the old one that it does not have, before it goes on. */
   private collect(t: number) {

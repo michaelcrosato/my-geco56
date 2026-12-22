@@ -85,6 +85,13 @@ test('a new host that had received less than others gets the rest from them', as
   s.pages.shift(); await ann.p.close(); await s.until((g) => g.net.people.find((p) => p.host)?.name === 'Bob' && g.net.status === 'playing' && g.net.session.log.last - g.net.session.step < 20, null, 12000)
   const n = await cy.eval((g) => g.net.session.step); await new Promise((r) => setTimeout(r, 2000)); assert.ok(await cy.eval((g) => g.net.session.step) > n + 60); await s.same(); assert.deepEqual(await s.all((g) => g.net.session.mended), [0, 0]); await s.close()
 })
+test('what the old host could not finish is not lost: a newcomer gets a place, an answer arrives', async () => {
+  const s = await room(3, `for (const p of g.players) p.entity = g.ball({ pos: [p.index * 2, 1, 0] }); g.on('ask', async () => { g.state.asked = true; g.state.answer = await g.net.choose(g.players[1], (done) => { g.state.done = done }) })`, { config: 'bots: true', sim: { ping: 30 } }), [ann, bob] = s.pages
+  await ann.eval((g) => g.net.send('ask')); await s.until((g) => g.state.asked); await ann.eval((g) => { const s = g.net.session; s.order = () => {}; s.seatOrders = () => [3] }) // from now on this host forgets everything it is told
+  await bob.eval((g) => g.state.done('blue')); const dee = await s.add('Dee'); await dee.eval((g, c) => g.net.join(c), s.code); await dee.eval((g) => new Promise((r) => { const t = setInterval(() => { if (g.net.session?.step > 60) { clearInterval(t); r() } }, 30) }))
+  assert.deepEqual(await bob.eval((g) => [g.state.answer, g.players[3].bot]), [undefined, true]); s.pages.shift(); await ann.eval((g) => g.net.leave())
+  await s.until((g) => g.state.answer === 'blue' && g.players[3].name === 'Dee' && !g.players[3].bot && g.players[0].bot); await new Promise((r) => setTimeout(r, 1300)); await s.same(); await s.close()
+})
 test('a machine that drifts is noticed and gets back in step', async () => {
   const s = await room(2, ARENA); await s.all(move); await s.pages[1].eval((g) => { g.all('crate')[0].pos.y += 0.001 }); await s.until((g) => g.net.session.differed > 0)
   await s.until((g) => g.net.host || g.net.session.mended === 1 && g.net.status === 'playing' && g.net.session.log.last - g.net.session.step < 20); const n = await s.pages[1].eval((g) => g.net.session.differed)
