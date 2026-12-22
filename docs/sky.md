@@ -1,8 +1,9 @@
 # Sky, light, air and weather
+> `g.sky({ time: 'golden', weather: 'fair' })` sets sky, clouds, sun, shadows, ambient light, reflections, haze and weather in one call.
 
 ```ts
 g.sky()                                        // a sunny afternoon with big clouds
-g.sky({ time: 'sunset', weather: 'clear' })    // one line sets sky, sun, shadows, ambient light, reflections and haze
+g.sky({ time: 'sunset', weather: 'clear' })
 ```
 Without a call you get `g.sky()`. `g.world()` calls it for you: give `time` and `weather` there. A later `g.sky({ … })` in the same scene starts a new sky but keeps the ground colour and motes of the land.
 
