@@ -12,17 +12,23 @@ General-purpose 3D game engine for AI agents (almost always Opus 5.6). Every gam
 - Then: blind judges (fresh agents) compare each pair by playing them; I also play and look at all.
 - Use other briefs than these five for tuning (platformer, farm, dungeon crawler, fishing, space shooter, puzzle, city builder, rhythm …).
 
-## State on 22 Dec 2026, 09:05
-Merged on main: input, ui, sky, world, fx, creature, ai, vehicle/track/racing, plus all three asset pipelines (models, characters, materials) and the patches they left. All tests pass except the type check (g.sfx/g.music are missing until audio is merged). GUIDE.md and examples/starter exist (the guide shows the starter's code: keep them the same). `./geco check` shows labels above pictures, says each mistake once, reports phone numbers.
-Still in worktrees: `.wt/audio` (mod/audio), `.wt/net` (mod/net), `.wt/level` (mod/level). Merge with /tmp/claude-1000/s/794481970017/scratchpad/mergemod.sh <name>, then commit.sh "<message>" (does npm run gen). net conflicts with my `hurry` in engine/game.ts and tools/browser.mjs; net left a first-person split-screen patch.
-Reports of all agents: read them from the workflow journal (scratchpad/reports/*.md), they list "needs" for the integrator. Done from those lists: everything for input, ui, sky, world, fx, ai, creature, vehicle, models, characters, materials except: fx needs `node pipeline/fx-needs.mjs` after audio; doors/lids helper (`prop.open()` from the catalogue's hinge/slide/press); half-size textures on low quality; compile shaders behind the loading screen; torch too bright close to walls; walk along `far`/`path` in roll/slide clips; `feel('talk')` while g.say runs; origin of water animals; asset words by context (weather: 'snow' must not pack the snow material, pressed('fire') not the fire ambience).
+## State on 22 Dec 2026, 10:25
+**Everything is merged on main**: input, ui, sky, world, fx, creature, ai, vehicle/track/racing, level, audio, net, all assets, plus my own kits (combat, shooter, defense, grid, story, match). `npm test`: 20 of 20 groups pass (137 s). Pushed. Merged worktrees are deleted; only `.wt/voice` is left.
+- GUIDE.md (about 2,400 tokens) shows examples/starter/main.ts word for word (a test checks that); after changing the starter copy it in. tests/docs.test.mjs type-checks every sample and runs whole ones.
+- Agents' first instinct was to read the engine's source (150k tokens). The guide now says not to; docs show return types (`./geco docs g.dungeon`), classes (`docs Maker Piece Character`), several topics at once; `./geco find a, b, c`; `--out file.jpg`; `--limit seconds`.
+- Clean machine test: `scratchpad/clean/run.sh '<command>'` runs a clone in bwrap with an empty HOME, no Node, no Chrome (`/tmp/claude-1000/s/794481970017/scratchpad/clean/repo` is an old clone: delete and clone again). `./setup` took 10 s there.
+
+**Running**
+- Agent a23e2cb30e41237f0 builds spoken dialogue (Kokoro-82M, Apache-2.0) in `.wt/voice`, branch mod/voice: `g.say(who, 'text', { voice: 'nova' })` gets a recorded voice at build time; tools/voice; cast in game(); `as: 'radio'`. Merge when it reports: `scratchpad/mergemod.sh voice`, then `scratchpad/commit.sh "message"` (does npm run gen), run all tests, add its line to GUIDE.md.
+- Three trial runs, label t1, briefs in eval/trials (platformer bqcz6jnuy, squadron bljkoj4rl, crawler bv35govf3): results in `.eval/t1/engine-*/usage.json`, transcript digest: `node eval/digest.mjs .eval/t1/engine-crawler --from 60`. They run on an older commit.
+
+**Found in the trials and already fixed**: ring triangles, model shading time (17 s to 0.3 s), endless scripts, pad 'back', numeric music mood, effect names, 'incoming' event for armour, tree limbs before the camera, fight camera.
 
 ## Next
-1. Merge audio, net, level; run all tests; look at every example.
-2. The list above.
-3. Trial runs with fresh agents on other briefs; read transcripts; fix friction in guide, errors, tools.
-4. The five briefs with the engine arm; blind judges; my own playing. Improve and repeat until clearly better AND fewer tokens.
-5. Clean clone on an empty HOME without Node; CI green; README; final report with evidence. Say in the report: KayKit and Quaternius MegaKits came through itch.io's free download pages (its robots file disallows robots there; both CC0 by their authors); 17 creatures from OpenGameArt were removed because that site refuses AI agents; Freesound CC0 previews were allowed by its robots file.
+1. When the trials finish: read digest and reply.md, play each game (`node eval/arcade.mjs open x <file>`), look at pictures, compare tokens (baseline: about 280k to 380k output, 8M to 27M total). Fix friction and weak looks. Run another round (farm, puzzle, or the same briefs) until games are clearly polished with fewer tokens.
+2. Merge voice. Possible extras: tower defence for several people online (g.picker/g.wheel read only g.input), walk along `far`/`path` in roll/slide clips, softer dithering at shadow edges.
+3. The five briefs with the engine arm (`node eval/run.mjs --arm engine --brief adventure|racer|station|defense|brawl --effort high --label e1`), then blind judges per eval/JUDGE.md (A/B in random order, eval/arcade.mjs) and my own playing of all five. Improve and rerun until clearly better AND fewer tokens.
+4. Clean clone: all tests in the clean sandbox; CI green (`gh run list`); README with evidence; final report. Say in it: KayKit and Quaternius MegaKits came through itch.io's free download pages (its robots file disallows robots there; both are CC0 by their authors); 18 creatures from OpenGameArt were removed because that site refuses AI agents; Freesound CC0 previews were allowed by its robots file; nobody has listened to the music and sounds; untested on real phones, TVs, Safari hardware, and between two home networks.
 
 ## Decisions
 - three r188 WebGLRenderer (WebGL2) not WebGPU: phones, TVs, headless. Own HDR pipeline. Rapier compat with wasm pulled out and gzipped. Lockstep netcode. esbuild, TS 7 for checks, typescript5 only for gen-schemas.
