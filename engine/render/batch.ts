@@ -92,5 +92,5 @@ export function partsOf(root: Object3D, shadow = true): Part[] {
 }
 declare module '../game' { interface Game { /** Draws many copies cheaply. g.prop and g.scatter use it. */ batches: Batcher } }
 export const batchPlugin: Plugin = {
-  name: 'batches', install(g) { g.batches = new Batcher(g) }, sceneStart(g) { g.scene.add(g.batches.root) }, frame(g) { g.batches.frame() }, sceneEnd(g) { g.batches.clear() },
+  name: 'batches', order: 55, install(g) { g.batches = new Batcher(g) }, sceneStart(g) { g.scene.add(g.batches.root) }, frame(g) { g.batches.frame() }, sceneEnd(g) { g.batches.clear() },
 }

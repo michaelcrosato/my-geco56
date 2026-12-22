@@ -55,7 +55,7 @@ export function closest(word: string, names: Iterable<string>, max = 3): string[
   for (const n of names) {
     const l = n.toLowerCase()
     let s = distance(w, l)
-    if (l.includes(w) || w.includes(l)) s = Math.min(s, 2)
+    if ((w.length > 2 && l.includes(w)) || (l.length > 2 && w.includes(l))) s = Math.min(s, 2)
     const shared = parts.filter((p) => l.includes(p)).length
     if (shared) s = Math.min(s, 4 - shared)
     if (s <= Math.max(2, Math.floor(w.length / 3))) scored.push([s, n])
@@ -79,6 +79,12 @@ export function pickNamed<T>(table: Record<string, T>, name: string, kind: strin
 type TypeSpec = string | { lit: (string | number | boolean)[] } | { any: TypeSpec[] } | { ref: string } | { arr: TypeSpec }
 export type Schema = { props: Record<string, { t: TypeSpec; o?: 1; d?: string }>; open?: 1; doc?: string }
 
+// Words other engines use for the same thing.
+const ALSO: Record<string, string[]> = {
+  color: ['mat', 'tint'], colour: ['color', 'mat'], material: ['mat'], texture: ['mat', 'map'], position: ['pos', 'at'], location: ['pos', 'at'], at: ['pos'], where: ['pos', 'at'], x: ['pos'], y: ['pos'], z: ['pos'], rotation: ['rot', 'yaw'], angle: ['rot', 'yaw', 'cone'], heading: ['yaw', 'rot'],
+  radius: ['r', 'range'], width: ['size'], height: ['h', 'size', 'tall'], depth: ['size'], dimensions: ['size'], length: ['h', 'size'], health: ['hp'], maxHealth: ['hp'], life: ['hp', 'seconds'], tags: ['tag'], type: ['body', 'kind', 'mode'], physics: ['body'], dynamic: ['body'], static: ['body'], rigid: ['body'], collider: ['shape'], collision: ['shape', 'body'], onHit: ['touch', 'hit'], onTouch: ['touch'], onDeath: ['death'], onUpdate: ['update'], onCollide: ['touch'], lifetime: ['life'], duration: ['seconds', 'life'], time: ['seconds'],
+  intensity: ['power', 'amount'], distance: ['range', 'far'], emissive: ['glow'], roughness: ['rough'], metalness: ['metal'], restitution: ['bounce'], damping: ['drag'], weight: ['mass'], follow: ['target', 'on'], speed: ['speed', 'spin'], volume: ['volume', 'gain'], name: ['title', 'label'], text: ['label', 'title'], anim: ['play'], animation: ['play'], model: ['model', 'look'], sound: ['sfx'], count: ['count', 'amount'], amount: ['count'], icon: ['icon'],
+}
 const kindOf = (v: any) => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v
 function matches(v: any, t: TypeSpec): boolean {
   if (typeof t === 'string') {
@@ -125,7 +131,8 @@ export function check<T>(value: T, type: string, where: string): T {
     if (v === undefined) continue
     if (!p) {
       if (schema.open) continue
-      fail(`${where}: unknown option "${key}".`, `${suggest(key, Object.keys(schema.props)) || `Options are: ${Object.keys(schema.props).join(', ')}.`}`)
+      const names = Object.keys(schema.props), also = (ALSO[key] ?? ALSO[key.toLowerCase()] ?? []).find((n) => names.includes(n))
+      fail(`${where}: unknown option "${key}".`, also ? `Use "${also}"${schema.props[also].d ? `: ${schema.props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`)
     }
     if (!matches(v, p.t)) {
       if (typeof v === 'number' && Number.isNaN(v)) fail(`${where}: option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.')

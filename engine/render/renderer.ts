@@ -219,7 +219,7 @@ declare module '../game' {
   }
 }
 export const renderPlugin: Plugin = {
-  name: 'render',
+  name: 'render', order: 50,
   install(g) {
     const r = g.render = new Render(g)
     Object.defineProperty(g, 'camera', { get: () => r.rigs[0] })

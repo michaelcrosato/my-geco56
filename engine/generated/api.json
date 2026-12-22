@@ -1,5 +1,40 @@
 {
  "options": {
+  "ActionOptions": {
+   "doc": "",
+   "props": {
+    "pad": {
+     "type": "PadButton",
+     "optional": true,
+     "doc": "Controller button."
+    },
+    "key": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Keyboard key or mouse button by its code: 'Space', 'KeyE', 'mouse0' (left), 'mouse2' (right), or a list."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it does, in a word or two: shown in the help and on prompts."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon for the touch button."
+    },
+    "touch": {
+     "type": "false | \"big\" | \"small\"",
+     "optional": true,
+     "doc": "'big' for the main thumb button, false for no touch button."
+    },
+    "analog": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Can be pressed part way, as triggers can."
+    }
+   }
+  },
   "BodyOptions": {
    "doc": "How something takes part in physics.",
    "props": {
@@ -145,6 +180,26 @@
     }
    }
   },
+  "ControlsOptions": {
+   "doc": "",
+   "props": {
+    "move": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false if the game has no moving about."
+    },
+    "look": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false if the player does not turn the view."
+    },
+    "pointer": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Point, tap, drag and pinch at things instead of steering: strategy, puzzles, menus."
+    }
+   }
+  },
   "EntityOptions": {
    "doc": "What you can say about anything you put in the world.",
    "props": {
@@ -272,6 +327,16 @@
      "type": "Partial<PostSettings>",
      "optional": true,
      "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
+    },
+    "controls": {
+     "type": "string[] | ControlsOptions",
+     "optional": true,
+     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']."
+    },
+    "players": {
+     "type": "number | PlayersOptions",
+     "optional": true,
+     "doc": "One player if left out."
     }
    }
   },
@@ -442,6 +507,36 @@
      "type": "boolean",
      "optional": true,
      "doc": "Draw both sides."
+    }
+   }
+  },
+  "PlayersOptions": {
+   "doc": "",
+   "props": {
+    "min": {
+     "type": "number",
+     "optional": true,
+     "doc": "Fewest players to start with. Default 1."
+    },
+    "max": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most players. Default 1."
+    },
+    "bots": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Fills the places up to max with computer players. Your game says what they do with player.think."
+    },
+    "split": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Several players on one display each get their own part of it."
+    },
+    "online": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Lets people play over the internet in private rooms."
     }
    }
   },
@@ -1211,6 +1306,20 @@
   },
   {
    "on": "Game",
+   "name": "input",
+   "sig": "input: Input",
+   "doc": "Short for g.player.input.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Game",
+   "name": "inputs",
+   "sig": "inputs: Inputs",
+   "doc": "The input system: actions, devices, recording.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Game",
    "name": "int",
    "sig": "int(a: number, b: number)",
    "doc": "A random whole number from a to b, both included.",
@@ -1292,6 +1401,20 @@
    "sig": "plane(o: ShapeOptions): Prop",
    "doc": "A flat sheet facing up.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Game",
+   "name": "player",
+   "sig": "player: Player",
+   "doc": "The person at this device (the first one, if several share it).",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Game",
+   "name": "players",
+   "sig": "players: Player[]",
+   "doc": "Everyone playing, people and computer players.",
+   "file": "engine/input/input.ts"
   },
   {
    "on": "Game",
@@ -1432,6 +1555,132 @@
    "sig": "wait(seconds: number)",
    "doc": "For async code: await g.wait(1).",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Input",
+   "name": "dir",
+   "sig": "dir",
+   "doc": "The move stick turned by this player's camera: the direction to walk in the world. Length 0..1.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "down",
+   "sig": "down(action: string)",
+   "doc": "Held now?",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "free",
+   "sig": "free()",
+   "doc": "Gives control back to the person.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "held",
+   "sig": "held(action: string)",
+   "doc": "Seconds it has been held, 0 if it is not.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "move",
+   "sig": "move",
+   "doc": "The move stick: x to the right, y forward, each -1..1.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "pointer",
+   "sig": "pointer",
+   "doc": "Mouse, finger or remote pointer. x and y are 0..1 across the screen, ground is where it meets the world.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "pressed",
+   "sig": "pressed(action: string, within?)",
+   "doc": "Pressed on this step? With within, also true if it was pressed up to that many seconds ago and not used yet: good for jumps pressed a little early.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "released",
+   "sig": "released(action: string)",
+   "doc": "Let go on this step?",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "rumble",
+   "sig": "rumble(strength?, seconds?)",
+   "doc": "Shakes the controller, or the phone.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "set",
+   "sig": "set(o: { move?: [number, number]; dir?: { x: number; z: number } | null; yaw?: number; pitch?: number; hold?: string[]; press?: string[] })",
+   "doc": "Plays the part of the player: for bots and tests. Values stay until you set them again; press lasts one step.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "value",
+   "sig": "value(action: string)",
+   "doc": "0..1 for triggers and sticks used as buttons; 0 or 1 for keys.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Input",
+   "name": "yaw",
+   "sig": "yaw",
+   "doc": "Where this player's camera looks, in radians.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Player",
+   "name": "bot",
+   "sig": "bot",
+   "doc": "Played by the computer: set think to say how.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Player",
+   "name": "camera",
+   "sig": "camera: CameraRig",
+   "doc": "Their camera.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Player",
+   "name": "data",
+   "sig": "data: Record<string, any>",
+   "doc": "Your own values. Kept from scene to scene.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Player",
+   "name": "entity",
+   "sig": "entity: Entity",
+   "doc": "What they control. g.character with control sets this.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Player",
+   "name": "local",
+   "sig": "local",
+   "doc": "Played from this device.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Player",
+   "name": "think",
+   "sig": "think: (p: Player, dt: number) => void",
+   "doc": "Runs at the start of every step for a computer player: look around, then call player.input.set({ … }).",
+   "file": "engine/input/input.ts"
   },
   {
    "on": "Prop",

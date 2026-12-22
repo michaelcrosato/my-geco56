@@ -13,6 +13,8 @@ import type { BodyOptions } from './physics/physics'
  */
 export interface Plugin {
   name: string
+  /** When its step and frame hooks run compared with the others: lower is earlier. Input is -50, most parts 0, camera 50, sound 70, interface 80. */
+  order?: number
   /** Once, before the first scene. Add methods to g here. */
   install?(g: Game): void | Promise<void>
   /** Before a scene's own function runs. */
@@ -184,7 +186,8 @@ export class Game {
   /** @internal */ sceneTable(): Record<string, SceneFn> { return { ...this.builtin, ...(this.config.play ? { play: this.config.play } : {}), ...this.config.scenes } }
   /** @internal scenes supplied by plugins, such as the title screen */ builtin: Record<string, SceneFn> = {}
 
-  private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.plugins) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
+  private byOrder?: Plugin[]
+  private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
     if (this.sceneName) this._leave()
     this.sceneName = name; this.sceneParams = params; this.over = false; this.speed = 1; this.state = {}

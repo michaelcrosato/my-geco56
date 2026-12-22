@@ -1,0 +1,29 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+test('bodies fall and land; the same seed plays out the same way', async () => {
+  const code = `g.plane({ size: 40, mat: 'olive' }); for (let i = 0; i < 12; i++) g.box({ pos: [g.range(-1, 1), 3 + i * 1.2, g.range(-1, 1)], size: 0.8, body: 'dynamic', tag: 'crate' })`
+  const pos = []
+  for (let i = 0; i < 2; i++) { const s = await play(code); await s.run(4); pos.push(await s.eval((g) => g.all('crate').map((e) => [e.pos.x, e.pos.y, e.pos.z]))); assert.deepEqual(await s.errors(), []); await s.close() }
+  assert.ok(pos[0].every((p) => p[1] > -0.2 && p[1] < 12)); assert.deepEqual(pos[0], pos[1])
+})
+test('events, tags, timers, tweens and async code run in game time', async () => {
+  const s = await play(`
+    const log: string[] = (g.state.log = [])
+    const a = g.box({ pos: [0, 1, 0], tag: 'door', hp: 10 })
+    g.after(0.5, () => log.push('after'))
+    g.on('hurt', 'door', (d: any, info: any) => log.push('hurt ' + info.amount))
+    g.on('death', 'door', () => log.push('death'));
+    (async () => { await g.wait(1); log.push('waited'); await g.tween(a.pos, { y: 4 }, 0.5); log.push('y' + a.pos.y); a.hurt(4); a.hurt(20); log.push('count' + g.count('door')) })()`)
+  await s.run(2); assert.deepEqual(await s.eval((g) => g.state.log), ['after', 'waited', 'y4', 'hurt 4', 'hurt 20', 'death', 'count0']); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('an error in game code is reported with its line and the game goes on', async () => {
+  const s = await play(`g.box({ pos: [0, 1, 0], tag: 'a' })\ng.update(() => { if (g.time > 0.5) (undefined as any).boom() })`)
+  await s.run(1.5); const e = await s.errors(); assert.equal(e.length, 1); assert.match(e[0], /main\.ts:4:/); assert.ok(await s.eval((g) => g.time) > 1.4); await s.close()
+})
+test('input can be played by code', async () => {
+  const s = await play(`g.state.jumps = 0; g.update(() => { if (g.input.pressed('jump')) g.state.jumps++ })`, { config: `controls: ['jump']` })
+  await s.eval((g) => g.input.set({ dir: { x: 0, z: 1 }, press: ['jump'] })); await s.run(0.5)
+  assert.equal(await s.eval((g) => g.state.jumps), 1); assert.ok(await s.eval((g) => g.input.dir.z) > 0.98); await s.close()
+})

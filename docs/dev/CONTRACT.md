@@ -1,0 +1,54 @@
+# How the engine is put together (for people and agents who work on the engine itself)
+
+Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A game is one TypeScript file (or a few), built into ONE self-contained HTML file. Agents judge an engine by: how good the game looks, sounds and feels for how few tokens; how fast they learn it; and whether every mistake tells them how to fix it.
+
+## Principles
+1. **Great by default.** `g.world({ biome: 'meadow' })` or `g.character('knight', { control: true })` must look and feel finished with no options. Options change it; they never rescue it.
+2. **One obvious way**, same words everywhere: `pos, rot, scale, size, r, h, color, mat, power, range, speed, seconds, at, on, tag, team, hp, name, label, icon, count, amount`. Seconds, metres, kilograms, radians. Yaw 0 looks along +Z. Y is up. Options objects, not long argument lists.
+3. **Hard to misuse.** Every options object is an exported `interface XxxOptions` with a one-line JSDoc on every field (these become run-time checks AND the docs) and goes through `check(o, 'XxxOptions', 'g.thing')`. Unknown names go through `suggest`/`pickNamed`/`assets.need`. Every error says what, where and the fix: `fail(what, fix)`. Things that are legal but surely wrong call `warn(what, fix)`. Never fail silently, never let NaN through.
+4. **Open underneath.** Return real objects with public three.js / Rapier / DOM handles. Features are plugins (`Plugin` in engine/game.ts); a game can replace any of them by name. No hidden globals.
+5. **Deterministic rules.** Anything that affects play runs in `tick` / `update` at a fixed 60 steps per second, uses `g.rng` / `g.range` / `g.pick` and `g.time`, never `Date`, `performance.now`, `setTimeout`, frame time or DOM state. Anything for looks runs in `frame(dt)` and uses `fxRng`. Online play is lockstep: every machine runs the same steps from the same inputs, so a leak from frame code into the rules is a bug that breaks multiplayer.
+6. **Works everywhere.** Phones (touch, small screens, notches, weak GPUs), computers, TVs (gamepad or remote, seen from 3 m). `g.render.quality` says what the device affords. WebGL2 only; Chrome 87, Safari 15, Firefox 100. No network, no eval, no workers from URLs. The page may be opened from file://.
+7. **Budgets** on 'high' for a rich scene: under 250 draw calls, 1.5 M triangles, 4 ms of script per frame. On 'low': under 120 calls, 300 k triangles. No allocation in per-entity per-step code.
+
+## Files
+- `engine/game.ts` the Game class (`g`), scenes, loop, plugin hooks. `engine/core/*` errors, maths, time, entity, assets, save. `engine/render/*` renderer, pipeline (HDR, AO, bloom, rays, focus, grade), global shader patches (`chunks.ts`: air, wind, tint, cloud shadow, snow/wet, toon), camera, materials, batching. `engine/physics/physics.ts` Rapier.
+- One plugin per feature. It adds its methods to `g` in `install` and declares them with `declare module '../game' { interface Game { … } }`, each with a one-line JSDoc (the docs are generated from it). Options for `game({ … })` are added the same way to `interface GameConfig`.
+- `engine/index.ts` exports the public API and registers plugins in order. Module authors: your plugin file already exists as a stub and is already registered. Do not edit index.ts, game.ts or another module's files; if you need a change there, say so in your report (small, clearly correct fixes to a file you depend on are allowed if nobody else is working on it: say which).
+- `engine/needs/<module>.json` tells the build which library assets a feature needs: `{ "always": ["sfx:ui_click"], "words": { "meadow": ["model:tree_oak_1"] }, "icons": [] }`. A key in `words` is matched against every quoted word in the game's code. Keep `always` tiny.
+- `docs/<topic>.md` what a game author reads with `./geco docs <topic>`: under 900 words, starts with the one-liner that covers most uses, then a table or short list of what exists, then two or three complete examples that are correct and look good, then pitfalls. Write for an expert who has never seen the engine: no marketing, no repetition of what the option docs already say.
+- `examples/<name>/main.ts` small games or scenes that show a feature. They are also tests.
+- `tests/<module>.test.mjs` node:test files. `import { play } from './harness.mjs'` runs a snippet of game code in the real browser.
+
+## Tools while working
+- `./geco shot <example> --at 0,2,5 [--device phone|portrait|tv] [--quality low] [--eval "js expression"]` builds, runs that many seconds of game time and saves PNGs in `examples/<name>/dist/shots/`. LOOK at them with the Read tool, critically, as an art director would, and iterate until they are beautiful. Several people share this machine's GPU and CPU: keep runs short.
+- `npm run gen` after changing any Options interface or public JSDoc (writes engine/generated). `npx tsc -p tsconfig.json` type-checks everything.
+- Problems reported by the game are printed by the tools with file and line.
+- three.js r188 (WebGLRenderer), Rapier 0.21, TypeScript 7, esbuild. No new dependencies without saying why.
+
+## Style
+Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.
+Do not commit; the integrator commits.
+
+## Assets
+`assets/catalog/<source>.json`: `{ "sources": { "<pack>": { "name", "author", "licence", "url" } }, "rigs": {…}, "assets": { "<kind>:<name>": AssetMeta } }`. `AssetMeta` is in engine/core/assets.ts. Kinds: model, clip, texture, material, hdri, sfx, music, ambience, font, flipbook, data. Names are lower_snake_case, unique within a kind, noun first then variant: `tree_oak_1`, `wall_stone_door`, `sword_iron`, `door_open_wood` (sfx). Files live under `assets/<kind>s/…` and are already optimised.
+- Models: GLB, metres, +Y up, front faces +Z, origin where it touches the ground (modular pieces keep their snapping origin). No images inside: materials carry `extras.map/normalMap/ormMap/emissiveMap` naming `texture:` assets, and the meta lists them in `needs`. Meshopt compression + quantisation. Simplified versions as extra mesh nodes `<node>_lod1`, `<node>_lod2`.
+- Meta: `size [w,h,d]`, `tris`, `col` (`box`, `cylinder`, `hull`, `mesh`, `trunk`, `none`), `type`, `style` (`hero` = painterly realistic proportions, `toy` = chunky), `tags`, `parts` (movable nodes), `rig`, `clips`.
+- Clips: one GLB per move and skeleton family, `clip:<rig>/<name>`. `rigs.<rig>` = `{ base: ["idle", "walk", …], moves: { "<shared move name>": "<clip name>" } }`, so `play('attack')` works on every human skeleton.
+- Materials: `texture:<name>/color`, `/normal`, `/orm` (R occlusion, G roughness, B metal) + `material:<name>` meta with `needs`, `tile` (metres per repeat), `metal`, `tags`.
+- Sounds: MP3, trimmed, levelled. Music: MP3 with `loopStart`/`loopEnd`.
+
+### Style families and names
+- `hero`: painterly, realistic proportions, metre scale (Quaternius MegaKits, universal characters). Plain names: `tree_oak_1`, `barrel`, `ranger_f`.
+- `toy`: chunky and round (KayKit, Kenney). Prefix `toy_`: `toy_tree_1`, `toy_knight`.
+- `low`: simple flat-coloured low poly (older Quaternius packs). Prefix `low_`. Mixes with toy.
+- `real`: photo-scanned (Poly Haven). Prefix `real_`.
+
+### Shared move names (every human skeleton maps as many as it can in `rigs.<rig>.moves`)
+idle idle_alert walk run sprint back strafe_left strafe_right crouch crouch_walk crawl jump fall land roll dodge slide climb climb_up swim swim_idle push carry ·
+attack attack2 attack3 heavy spin stab punch punch2 kick block block_hit parry dash_attack throw · aim shoot reload rifle_aim rifle_shoot rifle_reload bow_aim bow_draw bow_shoot cast cast_big cast_loop summon ·
+hit hit_big knockdown get_up stun die die2 · talk wave yes no cheer clap dance dance2 sit sit_idle stand_up sleep drink eat point salute bow laugh cry think angry scared phone guard lean ·
+interact pickup chop mine dig hammer fish_cast fish_idle fish_reel water plant harvest work push_button drive · zombie_idle zombie_walk zombie_attack roar
+
+### Interface variables (set on #geco by the ui module, used by everything drawn in HTML)
+`--g-ink` text, `--g-paper` panel, `--g-line` borders, `--g-accent`, `--g-accent-ink` text on accent, `--g-good`, `--g-warn`, `--g-bad`, `--g-font`, `--g-title` (font), `--g-round` (radius), `--g-u` (one interface unit in px: about 1 on a laptop, larger on TV and phones), `--g-top/right/bottom/left` (safe areas). Icons: `iconSvg(g, name)` from engine/ui/icons.ts.
