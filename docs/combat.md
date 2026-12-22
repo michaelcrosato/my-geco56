@@ -8,7 +8,7 @@ g.character('knight_m', { control: true, hp: 100, hold: { right: 'sword_long', l
 ```
 Anyone can strike: `boss.strike({ move: 'heavy', damage: 30, range: 4, arc: 2.5, at: 0.7 })`. It hits everything with health in the arc that is not on the same team.
 
-**Health** is on every entity: `hp: 40`, `e.hurt(10, { from, push: 6, kind: 'fire' })`, `e.heal(20)`, `e.safe = 1` (cannot be hurt for a second), `e.on('hurt', (info) => …)`, `e.on('death', …)`, `g.on('death', 'enemy', (e) => …)`.
+**Health** is on every entity: `hp: 40`, `e.hurt(10, { from, push: 6, kind: 'fire' })`, `e.heal(20)`, `e.safe = 1` (cannot be hurt for a second), `e.on('hurt', (info) => …)`, `e.on('death', …)`, `g.on('death', 'enemy', (e) => …)`. Armour, weaknesses, relics: change the number before it counts, for one or for all: `g.on('incoming', 'enemy', (e, info) => { if (info.kind === 'fire') info.amount *= 2 })`.
 
 **Shooting.** `g.shoot({ from: hero, damage: 12 })` flies along the aim. Options: `at: target, lead, homing`, `speed` (0 hits at once), `gravity`, `spread`, `pierce`, `bounces`, `blast: 3` (explodes), `model: 'arrow'`, `color`, `hit: (target, point) => …`.
 

@@ -59,7 +59,7 @@ for (const sf of program.getSourceFiles()) {
     if (ts.isInterfaceDeclaration(n) && isWanted(n.name.text) && n.parent === sf) { const at = path.relative(ROOT, sf.fileName), was = owner.get(n.name.text); if (was && was !== at) twice.push(`${n.name.text} is declared in ${was} and in ${at}`); owner.set(n.name.text, at) }
     if (ts.isInterfaceDeclaration(n) && isWanted(n.name.text)) { const sym = ck.getSymbolAtLocation(n.name); collect(ck.getDeclaredTypeOfSymbol(sym), n.name.text) }
     if (ts.isModuleDeclaration(n) && n.body) ts.forEachChild(n.body, visit)
-    const open = (n.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword) || n.name?.text === 'Game'
+    const open = (n.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword) || n.name?.text === 'Game' || ts.isModuleBlock(n.parent)
     if ((ts.isInterfaceDeclaration(n) || ts.isClassDeclaration(n)) && n.name && open && !isWanted(n.name.text) && !INNER.test(path.relative(ROOT, sf.fileName)) && !/^(Plugin|View|Quality|Baked|Rig|Part|Slot|Cell|Kind|Raw|Def|SkinSpec)$/.test(n.name.text)) {
       const up = n.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]?.expression.getText(sf); if (up) api.up[n.name.text] = up
       for (const m of n.members) {

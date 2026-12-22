@@ -52,7 +52,7 @@ export interface HurtOptions {
   /** Hurt it even while it is protected or on the same team. */
   force?: boolean
 }
-export type EntityEvent = 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
+export type EntityEvent = 'incoming' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
 
 /** Events people often expect under another name. Events of your own may be called anything else. */
 const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }
@@ -62,8 +62,8 @@ let nextId = 1
 /** Anything in the world. Change pos, yaw, vel or scale at any time and the engine keeps the model and physics in step. */
 export class Entity {
   readonly id = nextId++
-  name: string
-  readonly tags = new Set<string>()
+  /** Shown when it speaks, on health bars and in messages. */ name: string
+  /** Change them with addTag and removeTag. */ readonly tags = new Set<string>()
   /** Where it is. Write to it to move it: e.pos.x += 1, e.pos.set(0, 0, 5). */
   readonly pos = new Vector3()
   readonly quat = new Quaternion()
@@ -73,19 +73,19 @@ export class Entity {
   /** @internal the drawn object; read e.object instead */
   _ob: Object3D
   body?: Body
-  hp = 0; maxHp = 0
-  team?: string
-  data: Record<string, any>
-  alive = true
+  /** Health now, and when it is full. 0 of 0: it cannot be hurt. */ hp = 0; /** Full health. */ maxHp = 0
+  /** Nobody hurts their own team, and minds hunt the others. */ team?: string
+  /** Your own values. */ data: Record<string, any>
+  /** False once it has died or was removed. */ alive = true
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** Seconds during which it cannot be hurt. */
   safe = 0
   /** Seconds since it appeared. */
   age = 0
-  life = Infinity
-  update?: (dt: number, self: any) => void
-  parent?: Entity
-  readonly children: Entity[] = []
+  /** Seconds after which it goes away by itself. */ life = Infinity
+  /** Runs on every step while it lives: e.update = (dt) => { … }. */ update?: (dt: number, self: any) => void
+  /** What carries it. */ parent?: Entity
+  /** What it carries. */ readonly children: Entity[] = []
   /** @internal previous step, for smooth drawing between steps */
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
   private handlers = new Map<string, ((a: any, b: any) => void)[]>()
@@ -163,7 +163,7 @@ export class Entity {
     if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
     const dir = o.from ? _v.copy(this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
     const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, crit: o.crit }
-    this._beforeHurt(info)
+    this._beforeHurt(info); this.emit('incoming', info)
     if (info.amount <= 0 && !info.blocked) return 0
     this.hp = Math.max(0, this.hp - info.amount)
     if (dir && o.push && ((this as any)._move || this.body?.kind === 'dynamic')) this.push(dir.multiplyScalar(o.push).setY(o.lift ?? Math.min(3, o.push * 0.3)))

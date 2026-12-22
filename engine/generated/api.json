@@ -9850,6 +9850,20 @@
   },
   {
    "on": "Character",
+   "name": "aiming",
+   "sig": "aiming: number",
+   "doc": "Looking down the sights, 0..1.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Character",
+   "name": "arm",
+   "sig": "arm(o: GunOptions | GunKind): Gun",
+   "doc": "Gives it a gun. A player's fire, aim, reload, next and prev actions then work by themselves.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Character",
    "name": "busy",
    "sig": "busy",
    "doc": "Is a whole-body move playing?",
@@ -9878,6 +9892,13 @@
   },
   {
    "on": "Character",
+   "name": "draw",
+   "sig": "draw(gun: Gun | number): void",
+   "doc": "Takes another of its guns in hand.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Character",
    "name": "eyes",
    "sig": "eyes",
    "doc": "Where the eyes are.",
@@ -9889,6 +9910,13 @@
    "sig": "feel(expression: string, seconds?)",
    "doc": "Shows a feeling: calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it.",
    "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "guns",
+   "sig": "guns: Gun[]",
+   "doc": "The guns it carries, and the one in its hands.",
+   "file": "engine/kit/shooter.ts"
   },
   {
    "on": "Character",
@@ -10011,6 +10039,13 @@
   },
   {
    "on": "Character",
+   "name": "stamina",
+   "sig": "stamina: number",
+   "doc": "Left to spend on attacks and rolls.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Character",
    "name": "steers",
    "sig": "steers",
    "doc": "Set false to stop the engine from steering it by the player's sticks.",
@@ -10025,6 +10060,20 @@
   },
   {
    "on": "Character",
+   "name": "strike",
+   "sig": "strike(o?: StrikeOptions): boolean",
+   "doc": "Swings a weapon or a fist. Returns false if it is not ready.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Character",
+   "name": "stun",
+   "sig": "stun(seconds?: number): void",
+   "doc": "Cannot act for some seconds, seeing stars.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Character",
    "name": "swimming",
    "sig": "swimming",
    "doc": "Is it swimming? Deep water carries it with its head out; pressing jump leaps out of it.",
@@ -10032,10 +10081,24 @@
   },
   {
    "on": "Character",
+   "name": "target",
+   "sig": "target: Entity",
+   "doc": "The enemy it is locked on to.",
+   "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Character",
    "name": "timing",
    "sig": "timing(move: string)",
    "doc": "Seconds a move takes, and the moment it strikes.",
    "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "torch",
+   "sig": "torch(o?: TorchOptions): Torch",
+   "doc": "Gives it a torch that shines where it looks; the light action switches it.",
+   "file": "engine/kit/shooter.ts"
   },
   {
    "on": "Character",
@@ -11306,9 +11369,58 @@
   },
   {
    "on": "Entity",
+   "name": "alive",
+   "sig": "alive",
+   "doc": "False once it has died or was removed.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "along",
+   "sig": "along: number",
+   "doc": "Metres travelled along its route.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Entity",
    "name": "attach",
    "sig": "attach(child: Entity, offset?: [number, number, number])",
    "doc": "Carries another entity along with this one.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "brain",
+   "sig": "brain: Brain",
+   "doc": "Its mind, if it has one: e.brain.state, e.brain.target.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "chase",
+   "sig": "chase(target: Entity, o?: ChaseOptions): Trip",
+   "doc": "Keeps after something that moves until you say otherwise.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "children",
+   "sig": "children: Entity[]",
+   "doc": "What it carries.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "circle",
+   "sig": "circle(target: Place, r?: number, o?: CircleOptions): Trip",
+   "doc": "Goes round something at a distance, facing it.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "data",
+   "sig": "data: Record<string, any>",
+   "doc": "Your own values.",
    "file": "engine/core/entity.ts"
   },
   {
@@ -11341,9 +11453,44 @@
   },
   {
    "on": "Entity",
+   "name": "flee",
+   "sig": "flee(from: Place, o?: FleeOptions): Trip",
+   "doc": "Runs from something, and is done when it is far enough away.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "follow",
+   "sig": "follow(route: Route, o?: FollowOptions): this",
+   "doc": "Moves along a route by itself. entity.along is how far it has come.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Entity",
    "name": "forward",
    "sig": "forward",
    "doc": "The way it looks, as a unit vector.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "goTo",
+   "sig": "goTo(to: Place, o?: GoOptions): Trip",
+   "doc": "Goes to a place or up to a thing, around whatever is in the way. Await it: true when it got there, false when it could not.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "haste",
+   "sig": "haste: number",
+   "doc": "Multiplies its speed on a route: 0.5 is slowed, 0 is held.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "hp",
+   "sig": "hp",
+   "doc": "Health now, and when it is full. 0 of 0: it cannot be hurt.",
    "file": "engine/core/entity.ts"
   },
   {
@@ -11355,9 +11502,37 @@
   },
   {
    "on": "Entity",
+   "name": "legs",
+   "sig": "legs: Legs",
+   "doc": "The part that carries out orders: size, speeds, what it can jump. Made when first used.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "life",
+   "sig": "life",
+   "doc": "Seconds after which it goes away by itself.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
    "name": "local",
    "sig": "local(x: number, y: number, z: number)",
    "doc": "World position of a point given relative to it.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "maxHp",
+   "sig": "maxHp",
+   "doc": "Full health.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "name",
+   "sig": "name: string",
+   "doc": "Shown when it speaks, on health bars and in messages.",
    "file": "engine/core/entity.ts"
   },
   {
@@ -11373,6 +11548,20 @@
    "sig": "on(event: EntityEvent, fn: (a: any, b: any) => void)",
    "doc": "Runs fn whenever the event happens to this entity. Returns a function that stops it.",
    "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "parent",
+   "sig": "parent: Entity",
+   "doc": "What carries it.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "patrol",
+   "sig": "patrol(points: Place[], o?: PatrolOptions): Trip",
+   "doc": "Walks from point to point, over and over.",
+   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Entity",
@@ -11411,9 +11600,44 @@
   },
   {
    "on": "Entity",
+   "name": "stop",
+   "sig": "stop(): void",
+   "doc": "Stands still and forgets its order. For characters it also ends the move being played.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "tags",
+   "sig": "tags",
+   "doc": "Change them with addTag and removeTag.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "team",
+   "sig": "team: string",
+   "doc": "Nobody hurts their own team, and minds hunt the others.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
    "name": "tint",
    "sig": "tint(c: Tint | null, amount?)",
    "doc": "Tints everything it is made of. Pass null to undo.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "turret",
+   "sig": "turret(o: TurretOptions): Turret",
+   "doc": "Shoots at what comes near.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "update",
+   "sig": "update: (dt: number, self: any) => void",
+   "doc": "Runs on every step while it lives: e.update = (dt) => { … }.",
    "file": "engine/core/entity.ts"
   },
   {
@@ -11429,6 +11653,13 @@
    "sig": "visible",
    "doc": "Shows or hides it.",
    "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "wander",
+   "sig": "wander(r?: number, o?: WanderOptions): Trip",
+   "doc": "Strolls about within some metres of where it stands.",
+   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Entity",
@@ -15758,6 +15989,13 @@
   },
   {
    "on": "Player",
+   "name": "hud",
+   "sig": "hud: Hud",
+   "doc": "This player's own health, counters and markers, in their part of the screen.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Player",
    "name": "local",
    "sig": "local",
    "doc": "Played from this device.",
@@ -15867,6 +16105,13 @@
    "sig": "open(seconds?: number | unknown): Promise<unknown>",
    "doc": "Opens a chest, a door, a gate, or pushes a button down, as the model is made to. close() undoes it. Can be awaited.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Prop",
+   "name": "part",
+   "sig": "part(name: string): Object3D",
+   "doc": "A named, movable part of the thing, as a three.js object: chest.part('lid').rotation.x = -1.",
+   "file": "engine/render/sculpt.ts"
   },
   {
    "on": "Prop",
