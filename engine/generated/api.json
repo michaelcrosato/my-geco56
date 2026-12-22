@@ -510,6 +510,41 @@
     }
    }
   },
+  "PlanetOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "\"gas\" | \"rock\" | \"ice\" | \"lava\" | \"earth\" | \"moon\"",
+     "optional": true,
+     "doc": "Default 'gas', a giant with bands of cloud."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it hangs: the direction in radians, 0 along +Z."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "How high above the horizon, in radians."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it looks, in radians. The real moon is 0.01; default 0.3."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "rings": {
+     "type": "boolean | Tint",
+     "optional": true,
+     "doc": "Rings around it, or their colour."
+    }
+   }
+  },
   "PlayersOptions": {
    "doc": "",
    "props": {
@@ -864,9 +899,104 @@
    "doc": "",
    "props": {
     "time": {
+     "type": "number | SkyTime",
+     "optional": true,
+     "doc": "An hour from 0 to 24, or a name. Default 'afternoon'."
+    },
+    "weather": {
+     "type": "\"clear\" | \"fair\" | \"cloudy\" | \"overcast\" | \"fog\" | \"rain\" | \"storm\" | \"snow\" | \"blizzard\" | \"dust\" | \"ash\"",
+     "optional": true,
+     "doc": "Default 'fair': sun and some big clouds."
+    },
+    "amount": {
      "type": "number",
      "optional": true,
-     "doc": "Hour of the day, 0 to 24. Default 14."
+     "doc": "How strong the weather is: 0 is a fair day, 1 (default) the full thing."
+    },
+    "clouds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much of the sky clouds cover, 0 to 1. The weather decides unless you do."
+    },
+    "haze": {
+     "type": "number",
+     "optional": true,
+     "doc": "Thickness of the air: 0 is crystal clear, 1 normal, 2 hazy, 5 thick fog."
+    },
+    "wind": {
+     "type": "number",
+     "optional": true,
+     "doc": "Wind strength: 0 still, 1 a breeze, 2 strong, 3 a gale. The weather decides unless you do."
+    },
+    "windYaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Direction the wind blows towards, in radians."
+    },
+    "cycle": {
+     "type": "number",
+     "optional": true,
+     "doc": "Minutes one day takes. The sun then moves by itself; read g.sky.now.hour."
+    },
+    "sunYaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Direction the sun (or moon) stands in, in radians; 0 is along +Z. Default: a side that suits a view along +Z."
+    },
+    "tint": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colours the whole sky, for other worlds."
+    },
+    "ground": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Average colour of the ground, which light picks up on its way back up. g.world sets it."
+    },
+    "motes": {
+     "type": "Mote | Mote[]",
+     "optional": true,
+     "doc": "Small things drifting in the air around the camera."
+    },
+    "moteAmount": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many motes, 1 is normal."
+    },
+    "moteColor": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Another colour for the motes."
+    },
+    "stars": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many stars at night, 1 is normal."
+    },
+    "moon": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "How full the moon is, 0 to 1, or false for no moon."
+    },
+    "planets": {
+     "type": "PlanetOptions[]",
+     "optional": true,
+     "doc": "Other worlds in the sky."
+    },
+    "space": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Outer space: stars, nebulae and a hard sun. tint colours the nebulae."
+    },
+    "indoor": {
+     "type": "boolean | Tint",
+     "optional": true,
+     "doc": "A room or a table under a soft lamp instead of a sky. Give the colour of the walls: light for a studio, dark to leave the light to your lamps."
+    },
+    "hdri": {
+     "type": "string",
+     "optional": true,
+     "doc": "A photographed sky from the library, for its light and view: ./geco find --kind hdri"
     }
    }
   },
@@ -1506,6 +1636,13 @@
    "sig": "session: Record<string, any>",
    "doc": "Your values for this session. Kept from scene to scene.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "sky",
+   "sig": "sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'>",
+   "doc": "Sun, clouds, air, weather and the light they give. g.sky() alone is a lovely afternoon. g.sky.set({ … }, seconds) changes it smoothly, g.sky.now tells the hour, darkness and weather, g.sky.strike(at) throws lightning.",
+   "file": "engine/world/sky.ts"
   },
   {
    "on": "Game",

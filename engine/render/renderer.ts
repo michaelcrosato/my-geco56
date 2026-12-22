@@ -66,7 +66,7 @@ export class Render {
     try { gl = new WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!g.tool.hold }) }
     catch { fail('This browser cannot draw 3D graphics (WebGL2 is missing or switched off).', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.') }
     this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false
-    this.pipeline = new Pipeline(gl!); this.pmrem = new PMREMGenerator(gl!)
+    this.pipeline = new Pipeline(gl!); this.pipeline.sun = this.sun; this.pmrem = new PMREMGenerator(gl!)
     this.setQuality(g.tool.quality ?? g.save.$quality ?? this.guess())
     addEventListener('resize', () => this.resize()); this.resize()
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); warn('The graphics context was lost.', 'Usually too much memory: use fewer or smaller textures.') })
@@ -86,7 +86,7 @@ export class Render {
   setQuality(name: string) {
     const q = this.pipeline.quality = pickNamed(QUALITIES, name, 'quality', 'setQuality')
     this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null
-    this.setLamps(q.lights); this.scale = 1; this.resize()
+    GLOBALS.gSoft.value.x = q.taps; this.setLamps(q.lights); this.scale = 1; this.resize()
   }
   /** The art direction. Pass a name, and changes on top if you like. */
   setLook(name: LookName, post: Partial<PostSettings> = {}) {
@@ -110,7 +110,7 @@ export class Render {
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
     this.lamps.length = 0; this.pipeline.late.clear(); this.pipeline.needsCopy = 0; this.pipeline.cut()
-    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.hemi.intensity = 0; this.sunPower = 0; this.ambient = 1
+    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun, this.hemi, ...this.points)
     for (const sp of this.spots) { sp.intensity = 0; s.add(sp, sp.target) }
     this.pipeline.post.flash = [0, 0, 0, 0]; this.pipeline.post.rush = 0
@@ -163,8 +163,10 @@ export class Render {
       s.color.copy(l.color); s.distance = l.range; s.angle = Math.min(1.5, l.cone / 2); s.intensity = l.power * 60 * l._f
     })
   }
+  /** How big the scene is: 1 for people, 0.2 for things on a table. Shadows and contact darkening follow it. The sky sets it indoors. */
+  size = 1
   /** @internal */ frame(dt: number) {
-    GLOBALS.gTime.value += dt
+    GLOBALS.gTime.value += dt; const q = this.pipeline.quality; this.sun.shadow.camera.far = this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); this.g.scene.environmentIntensity = this.ambient * (l.ambient ?? 1)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity)
     this.updateLamps(dt)
