@@ -136,7 +136,7 @@ export class Autopilot {
     if (at !== undefined) { toVec(at, _v); const t: any = at, eye = e.pos.y + (e.eye ?? 1.5); _v.y += t.height ? t.height * 0.55 : t.pos ? 0.4 : 0.3; const dx = _v.x - e.pos.x, dz = _v.z - e.pos.z; yaw = Math.atan2(dx, dz); pitch = -Math.atan2(_v.y - eye, Math.hypot(dx, dz)) }
     else { const v = Math.hypot(e.vel.x, e.vel.z); if (v > 1) yaw = Math.atan2(e.vel.x, e.vel.z); pitch = 0.1 }
     if (rate < 1) { const d = Math.atan2(Math.sin(yaw - i.yaw), Math.cos(yaw - i.yaw)); yaw = i.yaw + d * (1 - Math.exp(-rate * 60 * dt)); pitch = i.pitch + (pitch - i.pitch) * (1 - Math.exp(-rate * 60 * dt)) }
-    i.set({ yaw, pitch }); const c = this.player.camera; if (this.player.local && !this.player.bot && (c.mode === 'third' || c.mode === 'first')) { c.yaw = yaw; c.pitch = pitch }
+    i.set({ yaw, pitch }); const c = this.player.camera; if (this.player.local && !this.player.bot && (c.mode === 'third' || c.mode === 'first')) { c.yaw = yaw; c.pitch = c.mode === 'third' ? clamp(pitch + 0.12, 0.05, 0.42) : pitch }
   }
   /** Turns the view along the way, as a person would. */
   private see(dt: number) { this.turnT -= dt; if (this.g.inputs.usesLook) this.turnTo(undefined, 0.06, dt) }

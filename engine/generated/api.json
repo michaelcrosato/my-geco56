@@ -2231,11 +2231,6 @@
      "doc": "Metres to a place, ignoring height unless full is true."
     },
     {
-     "name": "dropShadow",
-     "sig": "dropShadow: boolean",
-     "doc": "A soft round shadow straight below it while it is in the air, to show where it comes down. Heroes, and enemies near by that jump, always have it."
-    },
-    {
      "name": "emit",
      "sig": "emit(event: EntityEvent, a?: any)",
      "doc": ""

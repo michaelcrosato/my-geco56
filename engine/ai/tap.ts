@@ -72,7 +72,7 @@ class Walk {
     const G = this.goal, g = this.g, p = this.p; if (!p.local || p.bot) return
     if (G !== this.of) { this.of = G; if (!G) { this.mark?.remove(0.25); this.mark = undefined } else if (this.mark?.alive && !G.e && !this.mark._on) this.big = Math.min(this.big, 0.35); else { this.mark?.remove(0.1); this.mark = undefined } }
     if (!G) return; const size = G.e ? radiusOf(G.e) * 1.35 + 0.1 : 0.34
-    if (!this.mark?.alive) { const color: Tint = G.why === 'fight' ? '#ff6a4a' : g.players.length > 1 ? p.color : '#fff1c9'; this.mark = g.decal('halo', G.e ?? G.at, { size: size * 2, color, seconds: 0, glow: 0.9, rot: 0 }); this.big = 0.7 }
+    if (!this.mark?.alive) { const color: Tint = G.why === 'fight' ? '#ff6a4a' : g.players.length > 1 ? p.color : '#fff1c9'; this.mark = g.decal('halo', G.e ?? G.at, { size: size * 2, color, seconds: 0, glow: 0.6, rot: 0 }); this.big = 0.7 }
     if (!G.e) this.mark.pos.set(G.at.x, G.at.y, G.at.z); this.big = damp(this.big, 0, 9, dt); this.mark.w = this.mark.l = size * (1 + this.big + 0.05 * Math.sin(g.time * 7))
   }
 }
