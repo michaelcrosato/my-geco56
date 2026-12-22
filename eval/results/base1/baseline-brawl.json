@@ -1,0 +1,24 @@
+{
+  "arm": "baseline",
+  "brief": "brawl",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "label": "base1",
+  "exit": 0,
+  "ok": true,
+  "minutes": 43.8,
+  "turns": 66,
+  "outputTokens": 283330,
+  "thinkingTokens": 58039,
+  "inputTokens": 86,
+  "cacheWriteTokens": 369091,
+  "cacheReadTokens": 7624576,
+  "costUsd": 10.14,
+  "tools": {
+    "Bash": 38,
+    "Read": 18
+  },
+  "denials": 0,
+  "gameBytes": 3994199,
+  "totalTokens": 8277083
+}

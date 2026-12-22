@@ -1,0 +1,24 @@
+{
+  "arm": "baseline",
+  "brief": "station",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "label": "base1",
+  "exit": 0,
+  "ok": true,
+  "minutes": 74.5,
+  "turns": 127,
+  "outputTokens": 378238,
+  "thinkingTokens": 79417,
+  "inputTokens": 160,
+  "cacheWriteTokens": 585432,
+  "cacheReadTokens": 26260901,
+  "costUsd": 17.5,
+  "tools": {
+    "Bash": 88,
+    "Read": 34
+  },
+  "denials": 0,
+  "gameBytes": 18931127,
+  "totalTokens": 27224731
+}
