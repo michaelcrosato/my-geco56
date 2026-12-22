@@ -65,6 +65,9 @@ export class Talk {
   private next() { this.now = undefined; this.queue.shift()?.(); if (!this.now) this.ui.el.classList.remove('talking') }
 
   private show(who: Entity | string, text: string, o: SayOptions, after: () => void, asks = false): Line {
+    // Whoever speaks moves their mouth and hands, and turns to the one they speak to.
+    const by: any = who instanceof Entity ? who : undefined, long = Math.min(7, 0.6 + text.length * 0.045); if (by?.talk) by.talk(long); else if (by?.feel) { by.feel('talk', long); if (!by.busy && by.can('talk') && by.pacing < 0.5) void by.play('talk', { upper: 0.8, seconds: undefined }) }
+    if (by?.actor && !by.player && !by.watching) { const hero = (o.player ?? this.ui.g.player)?.entity; if (hero && hero !== by && by.dist(hero) < 9) by.look?.(hero) }
     const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who ?? ''), plain = o.plain ?? o.seconds !== undefined, film = !asks && !!(g as any).filming && o.seconds === undefined
     const el = div(`ui-talk ${o.seconds !== undefined ? 'pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="words">${words}</span>` : `<div class="say">${name ? `<div class="who">${esc(name)}</div>` : ''}<div class="words">${words}</div></div><span class="more">${ui.icon('chevron_down')}</span>`
     el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
