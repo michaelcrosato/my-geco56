@@ -8839,6 +8839,83 @@
    "file": "engine/audio/audio.ts"
   },
   {
+   "on": "Autopilot",
+   "name": "attack",
+   "sig": "attack(target: Entity, o?: AutopilotOptions): Promise<void>",
+   "doc": "Fights something until it is gone.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "busy",
+   "sig": "busy",
+   "doc": "Is it doing something?",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "e",
+   "sig": "e: any",
+   "doc": "The entity this player steers.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "fight",
+   "sig": "fight(T: any, dt: number)",
+   "doc": "One step of fighting somebody, with whatever the game's controls offer.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "free",
+   "sig": "free()",
+   "doc": "Gives the controls back to the person.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "goTo",
+   "sig": "goTo(to: Place, o?: AutopilotOptions): Promise<void>",
+   "doc": "Walks to a place or a thing, around obstacles, up stairs, jumping where it must. Fails with the reason when it cannot.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "legs",
+   "sig": "legs",
+   "doc": "Its legs, set up to press buttons.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "stop",
+   "sig": "stop()",
+   "doc": "Lets go of everything.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "turnTo",
+   "sig": "turnTo(at: Place | undefined, rate?, dt?)",
+   "doc": "Looks where it goes, or at something.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "use",
+   "sig": "use(e: Entity, o?: AutopilotOptions): Promise<void>",
+   "doc": "Goes up to a thing, looks at it and presses the use button.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Beam",
+   "name": "set",
+   "sig": "set(from: Place | Entity, to: Place | Entity)",
+   "doc": "Moves its ends.",
+   "file": "engine/fx/ribbons.ts"
+  },
+  {
    "on": "Brain",
    "name": "after",
    "sig": "after(seconds: number, fn: () => void)",
@@ -9838,6 +9915,76 @@
    "sig": "weight: number",
    "doc": "How hard it is to push aside. A grown person is 1.",
    "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Cup",
+   "name": "index",
+   "sig": "index",
+   "doc": "Which race this is, from 0.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Cup",
+   "name": "now",
+   "sig": "now: any",
+   "doc": "The entry of races for this race.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Cup",
+   "name": "racers",
+   "sig": "racers: RacerOptions[] | undefined",
+   "doc": "Who takes part: pass it as racers so that the same field comes back each time.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Cup",
+   "name": "standings",
+   "sig": "standings: Standing[]",
+   "doc": "Everyone's points so far, best first.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Decal",
+   "name": "remove",
+   "sig": "remove(seconds?)",
+   "doc": "Takes it away, fading over some seconds.",
+   "file": "engine/fx/decals.ts"
+  },
+  {
+   "on": "Decal",
+   "name": "w",
+   "sig": "w",
+   "doc": "Half its width and length, in metres.",
+   "file": "engine/fx/decals.ts"
+  },
+  {
+   "on": "Effect",
+   "name": "alive",
+   "sig": "alive",
+   "doc": "True until its last particle is gone.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effect",
+   "name": "dir",
+   "sig": "dir",
+   "doc": "The way it goes.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effect",
+   "name": "pos",
+   "sig": "pos",
+   "doc": "Where it is. Write to it to move it.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effect",
+   "name": "stop",
+   "sig": "stop(seconds?: number)",
+   "doc": "Lets it end: no new particles, and what is in the air dies out. Give seconds to fade it all away in that time.",
+   "file": "engine/fx/effects.ts"
   },
   {
    "on": "Engine",
@@ -11044,6 +11191,132 @@
    "file": "engine/kit/combat.ts"
   },
   {
+   "on": "Grid",
+   "name": "at",
+   "sig": "at(c: number, r: number): Cell | undefined",
+   "doc": "The cell in a column and row, both counted from 0. Undefined outside.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "beside",
+   "sig": "beside(cell: Cell, diagonals?): Cell[]",
+   "doc": "Cells beside this one. diagonals adds the corners (squares only).",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "dist",
+   "sig": "dist(a: Cell, b: Cell)",
+   "doc": "Steps between two cells, ignoring what is in the way.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "lift",
+   "sig": "lift(e: Entity)",
+   "doc": "Takes a piece off the board (the entity stays).",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "mark",
+   "sig": "mark(name: string, cells: Iterable<Cell>, color?: Tint, opacity?)",
+   "doc": "Colours cells under a name; mark(name, []) clears them.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "move",
+   "sig": "move(e: Entity, to: Cell | Cell[], o?: { seconds?: number; hop?: number; turn?: boolean })",
+   "doc": "Moves a piece to a cell, or along a list of cells. hop is how high it jumps between them. Await it.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "of",
+   "sig": "of(e: Entity): Cell | undefined",
+   "doc": "The cell a piece stands on.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "path",
+   "sig": "path(from: Cell, to: Cell, can?: (c: Cell) => boolean, cost?: (c: Cell) => number): Cell[] | null",
+   "doc": "The shortest way between two cells without the first, or null.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "put",
+   "sig": "put(e: Entity, cell: Cell | undefined)",
+   "doc": "Puts a piece on a cell at once.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "reach",
+   "sig": "reach(from: Cell, steps: number, can?: (c: Cell) => boolean, cost?: (c: Cell) => number): Map<Cell, number>",
+   "doc": "Everywhere a piece could get to within some steps. can() says which cells may be entered; cost() what a step costs (default 1).",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "runs",
+   "sig": "runs(same: (a: Cell, b: Cell) => boolean, min?): Cell[][]",
+   "doc": "Runs of three or more neighbours in rows and columns for which same() is true. For matching games.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "under",
+   "sig": "under(p: Place): Cell | undefined",
+   "doc": "The cell a place lies in.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Gun",
+   "name": "cool",
+   "sig": "cool",
+   "doc": "Seconds until it can fire again.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Gun",
+   "name": "fire",
+   "sig": "fire(aim: Vector3, from: Vector3, aiming?): boolean",
+   "doc": "Fires if it can.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Gun",
+   "name": "give",
+   "sig": "give(n: number)",
+   "doc": "Adds spare shots.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Gun",
+   "name": "heat",
+   "sig": "heat",
+   "doc": "Current scatter from firing fast, 0..1.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Gun",
+   "name": "load",
+   "sig": "load()",
+   "doc": "Reloads if there is something to put in.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Gun",
+   "name": "reloading",
+   "sig": "reloading",
+   "doc": "Seconds left of reloading.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
    "on": "Hud",
    "name": "banner",
    "sig": "banner(title: string, text?, seconds?): void",
@@ -11415,6 +11688,104 @@
    "file": "engine/input/input.ts"
   },
   {
+   "on": "Legs",
+   "name": "can",
+   "sig": "can: Can",
+   "doc": "What it can do besides walking: jump over gaps, drop off ledges, swim.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "dive",
+   "sig": "dive",
+   "doc": "Depth it swims at under the surface, or 0. It then never leaves the water.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "floating",
+   "sig": "floating",
+   "doc": "Goes where neither ground nor map matter: in the air or in the water.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "fly",
+   "sig": "fly",
+   "doc": "Height it flies at above the ground, or 0 to walk.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "leapTo",
+   "sig": "leapTo(at: Vector3, seconds: number)",
+   "doc": "Leaps through the air and lands at a place after some seconds, however far it is.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "left",
+   "sig": "left",
+   "doc": "Metres to the next corner of its way.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "look",
+   "sig": "look: Place",
+   "doc": "Keeps facing this whatever way it goes.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "lower",
+   "sig": "lower",
+   "doc": "Metres it dips below its usual height, for swooping.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "moving",
+   "sig": "moving",
+   "doc": "True while an order makes it move.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "pilot",
+   "sig": "pilot: Player",
+   "doc": "Set by the autopilot: it presses this player's buttons instead of moving the entity itself.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "r",
+   "sig": "r: number",
+   "doc": "Half its width, its height, and how far its position lies above its feet.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "rush",
+   "sig": "rush(x: number, z: number, speed: number, seconds: number): Trip",
+   "doc": "Runs in a straight line for some seconds, whoever stands there. Walls and ledges stop it.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "short",
+   "sig": "short",
+   "doc": "Its goal cannot be reached: it got as near as it could.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Legs",
+   "name": "speed",
+   "sig": "speed: number",
+   "doc": "Metres per second when no speed is asked for.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
    "on": "Level",
    "name": "at",
    "sig": "at(col: number, row: number, floor?): Vector3",
@@ -11539,6 +11910,139 @@
    "sig": "unlock(key: string)",
    "doc": "Takes the lock off every door with this key.",
    "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "around",
+   "sig": "around(n: number, r: number, fn: (i: number) => void, from?, to?)",
+   "doc": "Makes fn n times in a circle of radius r, each turned to face outwards.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "ball",
+   "sig": "ball(r: number, detail?)",
+   "doc": "",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "blob",
+   "sig": "blob(balls: [number, number, number, number][], blend?, detail?)",
+   "doc": "Balls that melt together: [[x, y, z, r], …]. Clouds, bushes, dough, faces. blend is how far they reach for each other.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "both",
+   "sig": "both(fn: () => void)",
+   "doc": "Makes fn twice, the second time mirrored left to right.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "box",
+   "sig": "box(w: number, h?, d?, bevel?)",
+   "doc": "A box with bevelled edges. bevel in metres; 0 for sharp.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "capsule",
+   "sig": "capsule(r: number, h: number)",
+   "doc": "",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "cone",
+   "sig": "cone(r: number, h: number, sides?: number)",
+   "doc": "",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "cylinder",
+   "sig": "cylinder(r: number, h: number, o?: { top?: number; sides?: number; bevel?: number })",
+   "doc": "A cylinder, prism (few sides) or cut cone (top smaller than r).",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "geometry",
+   "sig": "geometry(g: BufferGeometry)",
+   "doc": "Your own three.js geometry.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "group",
+   "sig": "group(fn: () => void): Piece",
+   "doc": "Everything made inside fn, to move or paint together.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "lathe",
+   "sig": "lathe(outline: [number, number][], sides?)",
+   "doc": "Spins an outline around the y axis: [[radius, height], …] from bottom to top. Vases, domes, bells, wheels.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "paint",
+   "sig": "paint(c: Tint, surface?: string)",
+   "doc": "Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "part",
+   "sig": "part(name: string, pivot: V3, fn: () => void)",
+   "doc": "A named part that can turn and move by itself later: entity.part('door'). pivot is its hinge.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "plate",
+   "sig": "plate(outline: [number, number][], thick?, bevel?)",
+   "doc": "Cuts a flat outline [[x, y], …] and gives it a thickness, with bevelled edges. Signs, gears, leaves, blades, roofs.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "ring",
+   "sig": "ring(r: number, t: number, arc?)",
+   "doc": "A ring lying flat; t is half its thickness.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "rng",
+   "sig": "rng: Rng",
+   "doc": "Random numbers for this model; always the same for the same seed.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "rock",
+   "sig": "rock(w: number, h?, d?, detail?)",
+   "doc": "A stone: rough, faceted, never the same twice.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "row",
+   "sig": "row(n: number, step: number, fn: (i: number) => void, axis?: 'x' | 'y' | 'z')",
+   "doc": "Makes fn n times in a line, step metres apart, centred.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "tube",
+   "sig": "tube(points: V3[], r: number | ((t: number) => number), sides?)",
+   "doc": "A pipe, rope, branch or tentacle through points. r may be a function of 0..1 along it.",
+   "file": "engine/render/sculpt.ts"
   },
   {
    "on": "Match",
@@ -11849,6 +12353,167 @@
    "file": "engine/ai/nav.ts"
   },
   {
+   "on": "Piece",
+   "name": "at",
+   "sig": "at(x: number, y?, z?)",
+   "doc": "Moves it.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "bend",
+   "sig": "bend(a: number)",
+   "doc": "Curves it towards +Z by some radians from bottom to top.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "bone",
+   "sig": "bone: number",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "bone2",
+   "sig": "bone2: number",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "bulge",
+   "sig": "bulge(k: number)",
+   "doc": "Bulges the middle outwards (or in, below 0).",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "code",
+   "sig": "code: V3",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "color",
+   "sig": "color(c: Tint, surface?: string)",
+   "doc": "Paints it: any colour, and a surface name such as 'metal' or 'glow' if you like.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "drop",
+   "sig": "drop: number",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "facets",
+   "sig": "facets()",
+   "doc": "Flat facets, as if cut with a knife.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "i",
+   "sig": "i: number[]",
+   "doc": "",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "idx",
+   "sig": "idx: number[]",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "mix",
+   "sig": "mix: number[]",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "noise",
+   "sig": "noise(amount?, detail?, seed?)",
+   "doc": "Roughens it: amount in metres, detail in bumps per metre.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "nor",
+   "sig": "nor: number[]",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "pos",
+   "sig": "pos: number[]",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "root",
+   "sig": "root: V3",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "scale",
+   "sig": "scale(x: number, y?, z?)",
+   "doc": "",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "taper",
+   "sig": "taper(x: number, z?)",
+   "doc": "Makes the top narrower (0.5 is half as wide) or wider.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "to",
+   "sig": "to(c: Tint)",
+   "doc": "Blends to another colour towards the top.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "turn",
+   "sig": "turn(x?, y?, z?)",
+   "doc": "Turns it by radians around x, y and z, about the origin. Turn before you move.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "twist",
+   "sig": "twist(a: number)",
+   "doc": "Twists the top by some radians.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "uv",
+   "sig": "uv: number[]",
+   "doc": "",
+   "file": "engine/char/creature-mesh.ts"
+  },
+  {
+   "on": "Piece",
+   "name": "v",
+   "sig": "v: number[][]",
+   "doc": "",
+   "file": "engine/world/grass.ts"
+  },
+  {
    "on": "Player",
    "name": "bot",
    "sig": "bot",
@@ -12003,6 +12668,48 @@
    "file": "engine/kit/race/race.ts"
   },
   {
+   "on": "Route",
+   "name": "at",
+   "sig": "at(d: number, out?)",
+   "doc": "The place d metres along, and the direction there.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Route",
+   "name": "near",
+   "sig": "near(p: Place)",
+   "doc": "How far along the closest point to a place is, and how far away the place is.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Route",
+   "name": "road",
+   "sig": "road(o?: RoadOptions)",
+   "doc": "Lays a road along it, following the ground.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Scatter",
+   "name": "remove",
+   "sig": "remove(at?: Place, r?)",
+   "doc": "Takes away those within a circle, or all of them.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "Sculpture",
+   "name": "copy",
+   "sig": "copy(): Object3D",
+   "doc": "A plain three.js copy, to attach to something or use as a pickup.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Sculpture",
+   "name": "put",
+   "sig": "put(o?: PropOptions): Prop",
+   "doc": "Puts a copy in the world. It stands on pos, and is solid unless body is 'none'.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
    "on": "Sound",
    "name": "playing",
    "sig": "playing",
@@ -12022,6 +12729,34 @@
    "sig": "stop(fade?)",
    "doc": "Ends it, fading over some seconds so that it does not click.",
    "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Telegraph",
+   "name": "cancel",
+   "sig": "cancel()",
+   "doc": "Calls it off. Code waiting for it never goes on.",
+   "file": "engine/fx/decals.ts"
+  },
+  {
+   "on": "Telegraph",
+   "name": "has",
+   "sig": "has(p: Place, extra?): boolean",
+   "doc": "Is a place inside the marked area?",
+   "file": "engine/fx/decals.ts"
+  },
+  {
+   "on": "Telegraph",
+   "name": "inside",
+   "sig": "inside(tag: string): any[]",
+   "doc": "Everything with this tag that stands inside now.",
+   "file": "engine/fx/decals.ts"
+  },
+  {
+   "on": "Telegraph",
+   "name": "then",
+   "sig": "then(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null)",
+   "doc": "Attaches callbacks for the resolution and/or rejection of the Promise.",
+   "file": "engine/fx/decals.ts"
   },
   {
    "on": "Track",
@@ -12141,6 +12876,27 @@
    "sig": "surfaceAt(n: TrackNear): string",
    "doc": "What it is like to drive there: a key of SURFACES.",
    "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Trail",
+   "name": "on",
+   "sig": "on",
+   "doc": "Turn it off and on, for swings and drifts.",
+   "file": "engine/fx/ribbons.ts"
+  },
+  {
+   "on": "Trail",
+   "name": "stop",
+   "sig": "stop()",
+   "doc": "Ends it. The tail that is left fades away.",
+   "file": "engine/fx/ribbons.ts"
+  },
+  {
+   "on": "Trip",
+   "name": "then",
+   "sig": "then(yes?: ((v: boolean) => A | PromiseLike<A>) | null, no?: ((e: any) => B | PromiseLike<B>) | null): Promise<A | B>",
+   "doc": "Attaches callbacks for the resolution and/or rejection of the Promise.",
+   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Vehicle",
@@ -12414,6 +13170,104 @@
    "sig": "view(camera?: CameraMode | CameraOptions)",
    "doc": "Points its player's camera at it.",
    "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Water",
+   "name": "bounds",
+   "sig": "bounds: [number, number, number, number]",
+   "doc": "[minX, minZ, maxX, maxZ] around all of it. A sea without an area has no end.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "Water",
+   "name": "course",
+   "sig": "course(line: { x: number; z: number }[], width: number)",
+   "doc": "Makes the water run along a line of points, as in a river bed.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "Water",
+   "name": "covers",
+   "sig": "covers(x: number, z: number)",
+   "doc": "Is there water of this body over a place?",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "Water",
+   "name": "current",
+   "sig": "current",
+   "doc": "Metres per second the current carries things: x, z.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "Water",
+   "name": "height",
+   "sig": "height(x: number, z: number, t?): number",
+   "doc": "Height of the surface at x, z, waves included; -Infinity where this body does not reach. t is in seconds of game time.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "Water",
+   "name": "tint",
+   "sig": "tint: string",
+   "doc": "Its colour where it is shallow.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "Waves",
+   "name": "alive",
+   "sig": "alive: Entity[]",
+   "doc": "Those alive now.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Waves",
+   "name": "calm",
+   "sig": "calm",
+   "doc": "Seconds until the next wave, while it is calm.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Waves",
+   "name": "done",
+   "sig": "done",
+   "doc": "True after the last one is beaten.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Waves",
+   "name": "left",
+   "sig": "left",
+   "doc": "Enemies of this wave that are alive or still to come.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Waves",
+   "name": "n",
+   "sig": "n",
+   "doc": "The wave that is on, counting from 1.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Waves",
+   "name": "next",
+   "sig": "next()",
+   "doc": "Sends the next wave at once.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Waves",
+   "name": "stop",
+   "sig": "stop()",
+   "doc": "Ends it. Those who are there stay.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Waves",
+   "name": "total",
+   "sig": "total",
+   "doc": "Waves in all. Infinity for endless ones.",
+   "file": "engine/ai/waves.ts"
   },
   {
    "on": "World",
