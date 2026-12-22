@@ -1,4 +1,5 @@
 // Number pictures for the surface pipeline: planes of floats that wrap around at the edges, as tiling textures do.
+import fs from 'node:fs'
 import sharp from 'sharp'
 sharp.concurrency(1); sharp.cache(false)
 
@@ -116,5 +117,11 @@ export function paint(planes, w, h, radius) {
 export function flip(planes, w, h) { return planes.map((s) => { const d = plane(w * h); for (let y = 0; y < h; y++) d.set(s.subarray(y * w, y * w + w), (h - 1 - y) * w); return d }) }
 /** Packs 0..1 planes into bytes. */
 export function bytes(planes) { const c = planes.length, n = planes[0].length, b = Buffer.alloc(n * c); for (let j = 0; j < c; j++) { const s = planes[j]; for (let i = 0; i < n; i++) { const v = s[i] * 255 + 0.5; b[i * c + j] = v < 0 ? 0 : v > 255 ? 255 : v } } return b }
-export async function webp(file, planes, w, h, o) { const i = await sharp(bytes(planes), { raw: { width: w, height: h, channels: planes.length } }).webp({ effort: 6, smartSubsample: true, ...o }).toFile(file); return i.size }
+/** Saves planes as WebP at the quality asked for, or lower (down to least) until it is at most max bytes. */
+export async function webp(file, planes, w, h, { quality = 80, least = quality, max = Infinity, ...o } = {}) {
+  const raw = bytes(planes), at = (q, effort) => sharp(raw, { raw: { width: w, height: h, channels: planes.length } }).webp({ smartSubsample: true, ...o, quality: q, effort }).toBuffer()
+  let q = quality, b = await at(q, 4)
+  if (b.length > max) { let lo = least, hi = quality; while (hi - lo > 2) { const m = (lo + hi) >> 1; if ((await at(m, 4)).length > max) hi = m; else lo = m } q = lo }
+  b = await at(q, 6); fs.writeFileSync(file, b); return b.length
+}
 export { sharp }

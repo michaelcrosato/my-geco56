@@ -25,7 +25,7 @@ export default {
     await plain(pack, { ...this, model: small })
     await plain(pack, { ...this, scale: LIFE, kit: null, files: 'kaykit/medieval-hexagon/**/Assets/gltf/buildings/**/*.gltf', model(src) {
       if (!/^building_/.test(src) || /_(dirt|grain|bridge_[AB])$/.test(src)) return null
-      const n = lower(numbered(rules(src, NAMES))); return { name: n, origin: 'keep', kit: false, spin: spin(n), tags: 'village town building', col: 'mesh', max: 6000 }
+      const n = lower(numbered(rules(src, NAMES))); return { name: n, scale: /^well/.test(n) ? 0.55 : 1, origin: 'keep', kit: false, spin: spin(n), tags: 'village town building', col: 'mesh', max: 6000 }
     } })
   },
 }

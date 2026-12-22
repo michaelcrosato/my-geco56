@@ -1,6 +1,7 @@
 // What is special in KayKit's older packs: potions, pots, bookcases, chests with a mimic, wooden platforms, party-game obstacles, sweets.
 import path from 'node:path'
 import { held } from '../lib/held.mjs'
+import { Rays } from '../lib/mesh.mjs'
 import { lower, table } from '../lib/names.mjs'
 const COLOUR = { teamBlue: 'blue', teamRed: 'red', teamYellow: 'yellow' }, RARE = { common: 'iron', uncommon: 'steel', rare: 'gold' }
 const D = table(`
@@ -97,10 +98,16 @@ treeB_graveyard tree_twisted_2
 treeC_graveyard tree_twisted_3
 treeD_graveyard tree_twisted_4
 `)
-const lid = (n) => ({ geos: null, n })
+/** Finds out by which sides a road or shore leaves a tile, from where its paint reaches the rim. */
+const SIDES = { hex: { e: [1, 0], se: [0.5, 0.866], sw: [-0.5, 0.866], w: [-1, 0], nw: [-0.5, -0.866], ne: [0.5, -0.866] }, square: { e: [1, 0], s: [0, 1], w: [-1, 0], n: [0, -1] } }
+function edges(geos, shape, paint, all) {
+  const rays = new Rays(geos), top = (x, z) => { const h = rays.cast(x, 5, z, 0, -1, 0); return !!h && paint.test(geos[rays.owner[h.tri]].src.getName()) }
+  return Object.entries(SIDES[shape]).filter(([, [x, z]]) => (all ? [-0.6, 0, 0.6] : [0]).every((o) => top(x * 0.97 - z * o, z * 0.97 + x * o))).map(([k]) => k).join(' ')
+}
 export default {
   family: 'toy', credit: 'legacy-dungeon', tags: '', colors: false,
-  finish: (n, c) => /gold/i.test(n) ? 'metal' : /metal/i.test(n) ? 'satin' : /blue|red|yellow|orange|purple|glass/i.test(n) ? 'satin' : 'matte',
+  material: (pack, n, g) => { if (n === 'Glass') { g.col = null; return pack.glass() } if (n === 'Gold') return pack.useFlat().then(() => ({ mat: 'flat', flat: [0.84, 0.5, 0.09], finish: 'metal' })) },
+  finish: (n) => /gold/i.test(n) ? 'metal' : /metal/i.test(n) ? 'satin' : /blue|red|yellow|orange|purple|glass/i.test(n) ? 'satin' : 'matte',
   async build(pack, plain) {
     const dir = (p) => `kaykit/${p}/**/*.gl*`, base = (f) => path.basename(f).replace(/(\.gltf)?\.(glb|gltf)$/, '')
     // --- dungeon
@@ -110,13 +117,13 @@ export default {
       if (D.has(src)) { const t = D.get(src), o = { ...t }; if (/^torch/.test(t.name)) Object.assign(o, { origin: 'keep', light: [0, 0.8, 0.4] }); if (/^door/.test(t.name)) o.tags = 'entrance'; if (/^pit|bookcase|weapon_rack/.test(t.name)) o.col = /^pit/.test(t.name) ? 'mesh' : 'box'; if (/^book_/.test(t.name)) o.col = 'none'; return o }
       let m = /^potion(Large|Medium|Small)_(\w+)/.exec(src); if (m) return { name: `potion_${m[1].toLowerCase()}_${m[2]}`, tags: 'pickup alchemy', col: 'none' }
       m = /^scaffold_(.+)/.exec(src); if (m) return { name: 'scaffold_wood_' + lower(m[1]).replace('corner_both', 'corner').replace('small_', 'narrow_'), role: /stairs/.test(src) ? 'stairs' : 'floor', kit: { name: 'scaffold', grid: [4, 2, 4] }, origin: 'keep', col: 'mesh', tags: 'mine platform walkway' }
-      m = /^(axe|axeDouble|dagger|hammer|sword|staff|shield|crossbow)_(common|uncommon|rare)$/.exec(src); if (m) { const n = `${{ axeDouble: 'axe_twin' }[m[1]] ?? m[1]}_${RARE[m[2]]}${m[1] === 'staff' ? '_gem' : ''}`.replace('staff_iron_gem', 'staff_twig').replace('staff_steel_gem', 'staff_amethyst').replace('staff_gold_gem', 'staff_ruby'); return { name: n, ...held(n, m[1] === 'crossbow' || m[1] === 'shield' ? '' : 'x'), tags: `loot ${m[2]} rarity rpg` } }
+      m = /^(axe|axeDouble|dagger|hammer|sword|staff|shield|crossbow)_(common|uncommon|rare)$/.exec(src); if (m) { const n = `${{ axeDouble: 'axe_twin', sword: 'sword_loot', dagger: 'dagger_loot', shield: 'shield_loot', hammer: 'hammer_loot', axe: 'axe_loot', crossbow: 'crossbow_loot' }[m[1]] ?? m[1]}_${RARE[m[2]]}${m[1] === 'staff' ? '_gem' : ''}`.replace('staff_iron_gem', 'staff_twig').replace('staff_steel_gem', 'staff_amethyst').replace('staff_gold_gem', 'staff_ruby'); return { name: n, ...held(n, m[1] === 'crossbow' || m[1] === 'shield' ? '' : 'x'), tags: `loot ${m[2]} rarity rpg` } }
       return null
     } })
     for (const [tier, name] of Object.entries(RARE)) for (const kind of ['', '_empty', '_mimic']) { // chest and lid come as two files
       const b = files.get(`chest_${tier}${kind}`), t = files.get(`chestTop_${tier}${kind}`); if (!b || !t) continue
-      const body = (await pack.load(b)).geos, top = (await pack.load(t)).geos, B = pack.box(body), T = pack.box(top), y = B.hi[1] - (kind === '_mimic' ? 0.42 : 0.05), z = B.lo[2] + 0.06
-      const move = [B.mid[0] - T.mid[0], y - Math.max(T.lo[1], -0.16), B.mid[2] - T.mid[2]]; for (const g of top) { for (let i = 0; i < g.pos.length; i += 3) for (let k = 0; k < 3; k++) g.pos[i + k] += move[k]; g.part = 'lid' }
+      const body = (await pack.load(b)).geos, top = (await pack.load(t)).geos, B = pack.box(body), T = pack.box(top), y = 0.6, z = B.lo[2] + 0.06
+      const move = [B.mid[0] - T.mid[0], y + 0.16, B.mid[2] - T.mid[2]]; for (const g of top) { pack.move(g, move); if (kind === '_mimic') pack.turn(g, 'x', -32, [0, y, z]); g.part = 'lid' }
       await pack.add(kind === '_mimic' ? `mimic_chest_${name}` : `chest_${name}${kind === '_empty' ? '_skull' : ''}`, [...body, ...top], { pivots: { lid: { at: [0, y, z] } }, hinge: { part: 'lid', axis: 'x', open: -1.8 }, col: 'box', tags: kind === '_mimic' ? 'monster teeth treasure trap' : 'treasure loot' })
     }
     // --- party games
@@ -145,8 +152,11 @@ export default {
       m = /^hex_(rock|sand)_transition([AB])$/.exec(src); if (m) return tile(`hex_${land[m[1]]}_to_${m[2] === 'B' ? 'snow' : { rock: 'grass', sand: 'grass' }[m[1]]}`)
       if (src === 'square_water_detail') return tile('square_water')
       m = { farm_plot: 'mini_farm_field', bridge_roofed: 'mini_bridge_roofed', bridge: 'mini_bridge', mountain: 'mini_mountain_snowless', forest: 'mini_forest_dense', detail_hill: 'mini_hill_trees' }[src]; return m ? { name: m, origin: 'keep', human: 8, col: 'mesh' } : null
-      function tile(name, find) { return { name, role: 'floor', kit: { name: /^hex/.test(name) ? 'hexagon' : 'squares', grid: /^hex/.test(name) ? [2, 1, 1.732] : [2, 1, 2] }, origin: 'keep', shift: [0, -1, 0], col: 'box', tags: 'tile board terrain', find } }
+      function tile(name, find) {
+        const hex = /^hex/.test(name), o = { name, role: 'floor', kit: { name: hex ? 'hexagon' : 'squares', grid: hex ? [2, 1, 1.732] : [2, 1, 2] }, origin: 'keep', shift: [0, -1, 0], col: 'box', tags: 'tile board terrain' }
+        if (find) o.edit = (geos, own) => { own.edges = edges(geos, hex ? 'hex' : 'square', find === 'water' ? /water/i : /sand/.test(name) ? /^Brown$|BrownLight|^Mud/ : /^Beige$/, find === 'water') }
+        return o
+      }
     } })
-    void lid
   },
 }

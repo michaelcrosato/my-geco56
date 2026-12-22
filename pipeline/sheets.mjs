@@ -1,6 +1,7 @@
 // Draws labelled contact sheets of models, so an agent can see what it is choosing or making.
 //   node pipeline/sheets.mjs 'tree_*' 'rock_*'            library models by name (* works); --out sheet  → .cache/sheets/sheet-1.jpg …
 //   node pipeline/sheets.mjs --raw 'folder/**.gltf'       source files as they came
+//   --pack village                                        everything of one pack
 //   --cols 8 --rows 6 --cell 200   --bar false (no 1.8 m person bar)   --lod 1|2   --view front|side|top|back   --wire   --fit shared (all at one scale)   --night
 import fs from 'node:fs'
 import http from 'node:http'
@@ -110,7 +111,7 @@ if (process.argv[1] === import.meta.filename) {
   const flags = {}, args = []; for (let i = 2, a = process.argv; i < a.length; i++) { if (a[i].startsWith('--')) { const k = a[i].slice(2); flags[k] = a[i + 1] && !a[i + 1].startsWith('--') && !['raw', 'wire', 'night'].includes(k) ? a[++i] : true } else args.push(a[i]) }
   let items
   if (flags.raw) items = args.flatMap((p) => fs.globSync(p, { cwd: ROOT })).filter((f) => /\.gl(b|tf)$/.test(f)).sort(new Intl.Collator('en', { numeric: true }).compare).map((f) => ({ name: path.basename(f).replace(/\.gl(b|tf)$/, ''), url: '/' + path.relative(ROOT, path.resolve(ROOT, f)) }))
-  else { const cat = readCatalogs(), re = args.map((p) => new RegExp('^' + p.replace(/\*/g, '.*') + '$')); items = Object.entries(cat).filter(([k]) => k.startsWith('model:') && re.some((r) => r.test(k.slice(6)))).map(([k, m]) => ({ name: k.slice(6), url: '/assets/' + m.f, bind: true, note: m.col })) }
+  else { const cat = readCatalogs(), re = args.map((p) => new RegExp('^' + p.replace(/\*/g, '.*') + '$')); items = Object.entries(cat).filter(([k, m]) => k.startsWith('model:') && (flags.pack ? m.f.startsWith(`models/${flags.pack}/`) && (!re.length || re.some((r) => r.test(k.slice(6)))) : re.some((r) => r.test(k.slice(6))))).map(([k, m]) => ({ name: k.slice(6), url: '/assets/' + m.f, bind: true, note: [m.col, m.role, m.mount, m.parts && 'parts:' + m.parts.join(',')].filter(Boolean).join(' ') })).sort((a, b) => new Intl.Collator('en', { numeric: true }).compare(a.name, b.name)) }
   const num = (k) => flags[k] === undefined ? {} : { [k]: +flags[k] }
   for (const f of await drawSheets(items, flags.out ?? 'sheet', { ...num('cols'), ...num('rows'), ...num('cell'), ...num('lod'), ...num('zoom'), bar: flags.bar !== 'false', wire: !!flags.wire, night: !!flags.night, view: flags.view ?? 'iso', fit: flags.fit })) console.log(f)
   console.log(items.length, 'models'); await closeBrowser()

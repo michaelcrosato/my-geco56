@@ -12,6 +12,8 @@ export const R = Object.fromEntries(REGIONS.map((n, i) => [n, i]))
 /** Average brightness that every region has in the pictures; colours are multiplied back by the vertices. */
 export const MID = 0.62
 export const boneSet = (...names) => new Set(names.flatMap((n) => n instanceof RegExp ? UNI.bones.map((b, i) => [b, i]).filter(([b]) => n.test(b.name)).map(([, i]) => i) : [UNI.index.get(n)]))
+/** Colour factor of the inside of the mouth. */
+export const DARK = [0.16, 0.035, 0.03]
 const HEAD = boneSet('head', 'neck_01'), HAND = boneSet(/^(hand|index|middle|ring|pinky|thumb|lowerarm)/)
 const TEX = (n) => `${UB}Base Characters/Textures/${n}.png`, NRM = (n) => `${UB}Base Characters/Textures/Normals Unity - Godot/${n}.png`, REG = (n) => `${UO}Textures/Base/${n}.png`
 /** Source pictures: colour, normal, roughness. */
@@ -27,7 +29,10 @@ const keep = (g, set, min) => g.filter((t, a, b, c) => g.weight(a, set) >= min &
 export async function loadPieces() {
   const P = {}, add = (key, geo, pic, region, density, set = 'people') => { P[key] = { key, geo: geo.region(R[region]), pic, region, density, set } }
   const bm = await src(F.bodyM, 'SuperHero_Male'), bf = await src(F.bodyF, 'Superhero_Female')
-  add('m.head', keep(bm, HEAD, 0.35), 'bodyM', 'skin', 0.46); add('f.head', keep(bf, HEAD, 0.35), 'bodyF', 'skin', 0.46)
+  // the inside of the mouth is a small island of its own: dark, so that an open mouth reads
+  const mouthDark = (g) => { const gr = g.groups(), n = new Map(); for (let t = 0; t < g.tris; t++) for (let k = 0; k < 3; k++) { const v = g.idx[t * 3 + k], b = n.get(gr.of[t]) ?? n.set(gr.of[t], [9, -9, 0]).get(gr.of[t]); b[0] = Math.min(b[0], g.pos[v * 3 + 1]); b[1] = Math.max(b[1], g.pos[v * 3 + 1]); b[2]++ } g.dark = new Uint8Array(g.n); for (let t = 0; t < g.tris; t++) { const b = n.get(gr.of[t]); if (b[1] - b[0] < 0.012 && b[0] > 1.5) for (let k = 0; k < 3; k++) g.dark[g.idx[t * 3 + k]] = 1 } return g }
+  const headOf = (b) => { const g = mouthDark(b), h = keep(g, HEAD, 0.35), all = new Set(); for (let i = 0; i < g.n; i++) if (g.dark[i]) all.add(`${g.pos[i * 3].toFixed(5)},${g.pos[i * 3 + 1].toFixed(5)},${g.uv[i * 2].toFixed(5)}`); for (let i = 0; i < h.n; i++) if (all.has(`${h.pos[i * 3].toFixed(5)},${h.pos[i * 3 + 1].toFixed(5)},${h.uv[i * 2].toFixed(5)}`)) h.col.set(DARK, i * 3); return h }
+  add('m.head', headOf(bm), 'bodyM', 'skin', 0.46); add('f.head', headOf(bf), 'bodyF', 'skin', 0.46)
   const front = (g) => { const ok = (v) => Math.hypot(g.uv[v * 2] - 0.5, g.uv[v * 2 + 1] - 0.5) < 0.34; return g.filter((t, a, b, c) => ok(a) && ok(b) && ok(c)) } // the back of the eyeball is never seen
   add('m.eyes', front(await src(F.bodyM, 'Eyes')), 'eye', 'paint', 0.5); add('f.eyes', front(await src(F.bodyF, 'Eyes')), 'eye', 'paint', 0.5)
   add('m.brows', await src(F.bodyM, 'Eyebrows'), 'hair1', 'hair', 0.22); add('f.brows', await src(F.bodyF, 'Eyebrows'), 'hair2', 'hair', 0.22)

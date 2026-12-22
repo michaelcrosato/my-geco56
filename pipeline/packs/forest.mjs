@@ -8,9 +8,9 @@ export default {
     if (/_Mesh$|Singlesided/i.test(src)) return null
     let m = /^Tree_Bare_(\d)_([A-Z])/.exec(src); if (m) return { name: `tree_bare_${(m[1] - 1) * 3 + num(m[2])}`, col: 'trunk', trunk, tags: 'tree dead winter' }
     m = /^Tree_(\d)_([A-Z])/.exec(src); if (m) return { name: `tree_${TREE[m[1]]}_${num(m[2])}`, col: 'trunk', trunk, sway: true }
-    m = /^Bush_(\d)_([A-Z])/.exec(src); if (m) return { name: `bush_${BUSH[m[1]]}_${num(m[2])}`, col: 'none' }
+    m = /^Bush_(\d)_([A-Z])/.exec(src); if (m) return { name: `bush_${BUSH[m[1]]}_${num(m[2])}`, col: 'none', sway: 0.25 }
     m = /^Rock_(\d)_([A-Z])/.exec(src); if (m) return { name: `rock_${ROCK[m[1]]}_${num(m[2])}`, col: m[1] === '3' ? 'hull' : 'mesh' }
-    m = /^Grass_(\d)_([A-Z])/.exec(src); if (m) return { name: `grass_${m[1] === '1' ? 'leafy' : 'blade'}_${num(m[2])}`, col: 'none', double: false }
+    m = /^Grass_(\d)_([A-Z])/.exec(src); if (m) return { name: `grass_${m[1] === '1' ? 'leafy' : 'blade'}_${num(m[2])}`, col: 'none', double: false, sway: true }
     void rules; return null
   },
 }

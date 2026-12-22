@@ -3,7 +3,7 @@
 import sharp from 'sharp'
 
 export const FINISH = { matte: 0, satin: 1, metal: 2, glow: 3 }
-const W = 256, H = 512, ORM = [[255, 215, 0], [255, 110, 0], [255, 84, 225], [255, 150, 0]]
+const W = 256, H = 512, ORM = [[255, 215, 0], [255, 110, 0], [255, 92, 150], [255, 150, 0]]
 const srgb = (v) => v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055
 /** Where in the texture a colour lives. Colour as in glTF: linear, 0..1. */
 export function flatUv([r, g, b], finish = 'matte') {

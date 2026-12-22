@@ -1,6 +1,9 @@
-import { F } from './src.mjs'
-import { readRig, readTake } from './rig.mjs'
-import { groundSpeed, seam } from './measure.mjs'
-const A=F.kaykit+'character-animations/KayKit_Character_Animations_1.1/', un=(n)=>n.replace(/\.([lr])$/,'_$1')
-const med=await readRig(F.kaykit+'adventurers/KayKit_Adventurers_2.0_FREE/Characters/gltf/Knight.glb','toy',{rename:un}), big=await readRig(A+'Mannequin Character/characters/Mannequin_Large.glb','toy_large',{rename:un})
-for (const r of [med,big]) for (const b of r.bones) console.log(r.name,b.name.padEnd(12),'<',(b.parent??'-').padEnd(11),b.wp.toArray().map(v=>v.toFixed(3)).join(', ').padEnd(24),'q',b.wq.toArray().map(v=>v.toFixed(2)).join(','))
+import { MOVES } from './moves-universal.mjs'
+import { buildMove } from './clips.mjs'
+import { writeTake } from './rig.mjs'
+import { UNI, WORK } from './src.mjs'
+import fs from 'node:fs'
+import zlib from 'node:zlib'
+const T=Date.now(), only=process.argv.slice(2); let raw=0,gz=0; const all={}
+for (const m of MOVES) { if (only.length&&!only.includes(m[0])) continue; try { const {take,meta}=await buildMove(m); const f=`${WORK}/clips/${m[0]}.glb`; const r=await writeTake(take,UNI,f); raw+=r.bytes; gz+=zlib.gzipSync(fs.readFileSync(f),{level:9}).length; all[m[0]]=meta; const {tags,...s}=meta; console.log(m[0].padEnd(16),(r.bytes/1024).toFixed(0).padStart(4)+'K',JSON.stringify(s)) } catch(e) { console.log(m[0],'ERR',e.stack.split('\n').slice(0,3).join(' ')) } }
+console.log(MOVES.length,(raw/1024).toFixed(0)+'K',(gz/1024).toFixed(0)+'K gz',Date.now()-T,'ms'); fs.writeFileSync(`${WORK}/clips.json`,JSON.stringify(all))

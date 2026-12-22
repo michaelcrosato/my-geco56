@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Sets up everything a game agent needs, in this folder only. Safe to run again.
+set -euo pipefail
+cd "$(dirname "$0")"
+say() { printf '%s\n' "$*"; }
+die() { printf 'setup stopped: %s\n  Fix: %s\n' "$1" "$2" >&2; exit 1; }
+NODE_VERSION=24.12.0
+
+# 1. Node 20.11 or newer: the one on this machine, or a private copy in .tools
+good() { "$1" -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>20||a===20&&b>=11?0:1)' 2>/dev/null; }
+if [ -x .tools/node/bin/node ] && good .tools/node/bin/node; then export PATH="$PWD/.tools/node/bin:$PATH"
+elif command -v node >/dev/null && good node && command -v npm >/dev/null; then :
+else
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) p=linux-x64 ;; Linux-aarch64) p=linux-arm64 ;; Darwin-arm64) p=darwin-arm64 ;; Darwin-x86_64) p=darwin-x64 ;;
+    *) die "there is no Node build for $(uname -s) $(uname -m)" "install Node 20.11 or newer yourself, then run ./setup again" ;;
+  esac
+  f="node-v$NODE_VERSION-$p.tar.gz" base="https://nodejs.org/dist/v$NODE_VERSION"
+  say "Fetching Node $NODE_VERSION into .tools …"; mkdir -p .tools/tmp
+  get() { if command -v curl >/dev/null; then curl -fsSL --retry 3 -o "$2" "$1"; elif command -v wget >/dev/null; then wget -qO "$2" "$1"; else die "neither curl nor wget is installed" "install one of them, then run ./setup again"; fi; }
+  get "$base/$f" ".tools/tmp/$f"; get "$base/SHASUMS256.txt" .tools/tmp/sums
+  want=$(grep " $f\$" .tools/tmp/sums | cut -d' ' -f1); have=$( (sha256sum ".tools/tmp/$f" 2>/dev/null || shasum -a 256 ".tools/tmp/$f") | cut -d' ' -f1)
+  [ -n "$want" ] && [ "$want" = "$have" ] || die "the Node download does not match its checksum" "run ./setup again; if it repeats, the network changes downloads"
+  rm -rf .tools/node; mkdir -p .tools/node; tar -xzf ".tools/tmp/$f" -C .tools/node --strip-components=1; rm -rf .tools/tmp
+  export PATH="$PWD/.tools/node/bin:$PATH"
+fi
+
+# 2. Libraries, exactly as locked
+if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then say "Installing libraries …"; npm ci --no-audit --no-fund --loglevel=error || die "npm could not install the libraries" "check the network, then run ./setup again"; fi
+
+# 3. A browser that can draw: one that is here already, or a private copy in .tools
+if ! node tools/doctor.mjs --quiet; then
+  say "Fetching a browser into .tools …"; export PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/browsers"
+  node node_modules/playwright-core/cli.js install chromium >/dev/null || die "the browser could not be downloaded" "check the network, or install Chrome and run ./setup again"
+  if ! node tools/doctor.mjs --quiet && [ "$(uname -s)" = Linux ]; then
+    say "The browser needs some system libraries …"
+    if [ "$(id -u)" = 0 ]; then node node_modules/playwright-core/cli.js install-deps chromium >/dev/null 2>&1 || true
+    elif sudo -n true 2>/dev/null; then sudo -n env "PATH=$PATH" node node_modules/playwright-core/cli.js install-deps chromium >/dev/null 2>&1 || true; fi
+  fi
+fi
+node tools/doctor.mjs || exit 1
+say "Ready. Start with GUIDE.md, then: ./geco new my-game"

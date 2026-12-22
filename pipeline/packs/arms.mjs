@@ -83,7 +83,7 @@ export default {
   model(src, file) {
     const t = T.get(src); if (!t) return null; const n = t.name, o = { ...t, ...held(n, 'x') }
     if (/^arrow|^bolt/.test(n)) Object.assign(o, { hold: 'one', turn: /bone|broken/.test(n) ? [['x', -90]] : /bundle/.test(n) ? [['x', -90]] : [], tip: undefined, type: 'prop', col: 'none' })
-    if (/^bow/.test(n)) o.turn = /adventurers/.test(file) ? [['x', 90], ['y', 90]] : [['z', 90]] // see bows() below
+    if (/^bow/.test(n)) o.turn = /adventurers/.test(file) ? [['x', 90], ['y', -90]] : [['z', 90]] // limbs up, string behind
     if (/^crossbow/.test(n)) o.turn = []; if (/^(shield|quiver|mug|smoke|spellbook)/.test(n)) Object.assign(o, { turn: [], tip: undefined, hold: /^shield/.test(n) ? 'shield' : /^spellbook/.test(n) ? 'book' : /^quiver/.test(n) ? 'back' : 'one' })
     if (/^claws|^knuckles/.test(n)) Object.assign(o, { turn: [], tip: undefined }); return o
   },

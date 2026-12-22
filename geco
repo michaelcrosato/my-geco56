@@ -1,2 +1,5 @@
 #!/usr/bin/env bash
-exec node "$(dirname "$0")/tools/cli.mjs" "$@"
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -x "$dir/.tools/node/bin/node" ] && node="$dir/.tools/node/bin/node" || node=node
+if ! command -v "$node" >/dev/null || [ ! -d "$dir/node_modules" ]; then echo "The engine is not set up yet."; echo "  Fix: run $dir/setup once."; exit 1; fi
+exec "$node" "$dir/tools/cli.mjs" "$@"

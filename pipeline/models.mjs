@@ -3,7 +3,7 @@
 //   node pipeline/models.mjs village props   only these packs; the others keep their last result
 //   --only 'wall_*'  only models whose new name fits (for trying things out)      --jobs 10
 // Each pack is described in pipeline/packs/<pack>.mjs. Results: assets/models/<pack>/*.glb, assets/textures/<pack>/*.webp, assets/catalog/models-<family>.json.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -36,12 +36,12 @@ export class Pack {
     if (!t) { // a plain colour
       if (m?.getAlphaMode() === 'BLEND' && c[3] < 0.9) { g.mat = this.glass(); g.col = null; return g }
       await this.useFlat(); const e = m?.getEmissiveFactor() ?? [0, 0, 0], glow = Math.max(...e) > 0.05, metal = /metal|steel|iron|gold|silver|chrome|copper|bronze|gun/i.test(name) && !/dark_?wood/i.test(name)
-      this.paint(g, glow ? e : c.slice(0, 3), glow ? 'glow' : (this.def.finish?.(name, c) ?? (metal ? 'metal' : (m?.getRoughnessFactor() ?? 1) < 0.35 ? 'satin' : 'matte'))); g.mat = 'flat'; g.col = null; return g
+      this.paint(g, glow ? e : this.def.tone?.(c.slice(0, 3), name) ?? c.slice(0, 3), glow ? 'glow' : (this.def.finish?.(name, c) ?? (metal ? 'metal' : (m?.getRoughnessFactor() ?? 1) < 0.35 ? 'satin' : 'matte'))); g.mat = 'flat'; g.col = null; return g
     }
     const uri = t.getURI(), key = uri ? path.join(path.dirname(file), decodeURIComponent(uri)) : t, img = uri ? path.join(path.dirname(file), decodeURIComponent(uri)) : Buffer.from(t.getImage()), base = snake(path.basename(uri || t.getName() || name, path.extname(uri || '')).replace(/_?(BaseColor|Diffuse|diff|texture|_png)\b/gi, ''))
-    const alpha = m.getAlphaMode(), short = this.def.rename?.(base) ?? base, id = short + (alpha === 'BLEND' ? '_clear' : '') + (m.getEmissiveTexture() && !m.getNormalTexture() ? '_glow' : '')
+    const alpha = m.getAlphaMode(), short = this.def.rename?.(base, file) ?? base, id = short + (alpha === 'BLEND' ? '_clear' : '') + (m.getEmissiveTexture() && !m.getNormalTexture() ? '_glow' : '')
     if (!this.seen.has(id)) this.seen.set(id, (async () => {
-      const near = (tt) => tt?.getURI() && path.join(path.dirname(file), decodeURIComponent(tt.getURI())), o = this.def.texture?.(short, uri ?? t.getName()) ?? {}, extras = { map: await this.tex.color(short, img, { size: 1024, alpha: alpha !== 'OPAQUE', ...o }) }
+      const near = (tt) => tt?.getURI() && path.join(path.dirname(file), decodeURIComponent(tt.getURI())), o = this.def.texture?.(short, uri ?? t.getName()) ?? {}, extras = { map: await this.tex.color(short, img, { size: 1024, alpha: alpha === 'MASK' || (alpha === 'BLEND' && c[3] > 0.99), ...o }) }
       const n = o.normal ?? near(m.getNormalTexture()), r = o.orm ?? near(m.getMetallicRoughnessTexture()), e = o.glow ?? (m.getEmissiveTexture() ? (near(m.getEmissiveTexture()) ?? Buffer.from(m.getEmissiveTexture().getImage())) : null)
       if (n) extras.normalMap = await this.tex.normal(`${short}_n`, n, { flip: o.flip, size: o.normalSize ?? o.size })
       if (r) extras.ormMap = await this.tex.orm(`${short}_orm`, /rough/i.test(path.basename(r)) ? { rough: r, metal: undefined, metalness: 0, size: o.ormSize } : { orm: r, metalness: m.getMetallicFactor() === 0 ? 0 : undefined, size: o.ormSize })
@@ -55,6 +55,10 @@ export class Pack {
     if (this.def.colors === false) g.col = null
     return g
   }
+  box(geos) { return M.bounds(geos) }
+  move(g, by) { return M.transform(g, M.translation(...by)) }
+  /** Turns geometry by degrees about an axis through a point. */
+  turn(g, axis, deg, about = [0, 0, 0]) { return M.transform(g, M.multiply(M.translation(...about), M.multiply(M.rotation(axis, deg), M.translation(...about.map((x) => -x))))) }
   glass() { return this.material('glass', { pbrMetallicRoughness: { baseColorFactor: [0.75, 0.9, 1, 0.22], metallicFactor: 0, roughnessFactor: 0.06 }, alphaMode: 'BLEND' }) }
   /** Gives geometry one plain colour. */
   paint(g, color, finish = 'matte') { const [u, v] = flatUv(color, finish); for (let i = 0; i < g.uv.length; i += 2) { g.uv[i] = u; g.uv[i + 1] = v } void FINISH; return g }
@@ -69,7 +73,7 @@ export class Pack {
   async add(name, geos, o = {}) {
     const full = (PREFIX[this.def.family] + name).replace(/__+/g, '_'), only = arg('only'); if (only && !new RegExp('^' + only.replace(/\*/g, '.*') + '$').test(full)) return
     if (!/^[a-z][a-z0-9_]*$/.test(full)) throw new Error(`${this.id}: "${full}" is not a good name`); if (this.assets['model:' + full]) throw new Error(`${this.id}: two models are called ${full}`)
-    const kit = o.kit === false ? null : o.kit ?? this.def.kit, scale = (o.scale ?? 1) * (this.def.scale ?? 1); geos = geos.filter((g) => g.idx.length)
+    const kit = o.kit === false ? null : o.kit ?? this.def.kit, scale = (o.long ? o.long / Math.max(...M.bounds(geos).size) : 1) * (o.scale ?? 1) * (this.def.scale ?? 1); geos = geos.filter((g) => g.idx.length)
     if (!geos.length) { this.note(`${full}: nothing to show`); return }
     // place it
     let m = M.scaling(scale); for (const [axis, deg] of [...(this.def.turn ?? []), ...(o.turn ?? [])]) m = M.multiply(M.rotation(axis, deg), m)
@@ -77,7 +81,8 @@ export class Pack {
     const origin = o.origin ?? this.def.origin ?? 'drop', shift = origin === 'keep' ? [0, 0, 0] : origin === 'drop' ? [0, Math.abs(b.lo[1]) > 0.004 ? -b.lo[1] : 0, 0] : origin === 'ground' ? [-b.mid[0], -b.lo[1], -b.mid[2]] : origin === 'center' ? b.mid.map((x) => -x) : origin === 'top' ? [-b.mid[0], -b.hi[1], -b.mid[2]] : origin === 'back' ? [-b.mid[0], -b.mid[1], -b.lo[2]] : origin.map((x) => -x * scale)
     if (o.shift) o.shift.forEach((x, k) => { shift[k] += x })
     if (shift.some((x) => x)) { const t = M.translation(...shift); geos.forEach((g) => M.transform(g, t)); for (const p of Object.values(pivots)) p.at = M.point(t, p.at) }
-    if (o.edit) geos = o.edit(geos, M) ?? geos
+    if (o.edit) geos = o.edit(geos, o) ?? geos
+    if (o.sway) bend(geos, o.sway === true ? undefined : o.sway)
     // one drawable per part and material
     const groups = new Map(); for (const g of geos) { const k = `${g.part ?? ''}|${g.mat}`; (groups.get(k) ?? groups.set(k, []).get(k)).push(g) }
     let list = [...groups.values()].map((gs) => M.weld(M.merge(gs))).filter((g) => g.idx.length); b = M.bounds(list); const extent = Math.max(...b.size), before = M.tris(list)
@@ -106,10 +111,18 @@ export class Pack {
     if (b.lo[1] < -0.02 * h || b.lo[1] > 0.02 * h + 0.01) meta.low = round(b.lo[1]) // where its lowest point is, when that is not the ground
     if (parts.length) meta.parts = parts
     if (kit && o.role !== null) { meta.kit = kit.name; meta.grid = o.grid ?? kit.grid; if (o.role) { meta.role = o.role; meta.type = o.type ?? 'tile' } }
-    for (const k of ['trunk', 'hinge', 'muzzle', 'tip', 'light', 'mount', 'hold', 'biome', 'spin', 'seat', 'top', 'facing', 'human']) if (o[k] !== undefined) meta[k] = typeof o[k] === 'function' ? o[k](list, b) : o[k]
+    for (const k of ['trunk', 'hinge', 'press', 'spin', 'muzzle', 'tip', 'light', 'mount', 'hold', 'edges', 'human', 'scheme']) if (o[k] !== undefined) meta[k] = typeof o[k] === 'function' ? o[k](list, b) : o[k]
     if (w * h * d === 0 && !(o.flat || Math.min(w, h, d) === 0)) this.note(`${full}: flat? ${size}`)
     this.assets['model:' + full] = meta; return meta
   }
+}
+/**
+ * How far each point moves in the wind: 0 at the root, growing with height. 1 means about 0.35 m at normal wind (GECO_WIND 0.35),
+ * so small plants end below 1. It depends on the position only, so leaves never leave their branch.
+ */
+export function bend(geos, tip) {
+  const b = M.bounds(geos), y0 = Math.max(0, b.lo[1]), h = b.hi[1] - y0, tree = h > 2.6, max = tip ?? (tree ? 1 : Math.min(1, 0.1 + h * 0.32)), from = tree ? 0.18 : 0
+  for (const g of geos) { g.sway = new Float32Array(M.count(g)); for (let i = 0; i < g.sway.length; i++) { const t = ((g.pos[i * 3 + 1] - y0) / h - from) / (1 - from); g.sway[i] = max * Math.max(0, Math.min(1, t)) ** 1.5 } }
 }
 /** A collision shape from the name and proportions, when the pack does not say. */
 function guessShape(name, [w, h, d]) {
@@ -123,6 +136,7 @@ function guessShape(name, [w, h, d]) {
 
 /** The usual way: one library model per source file, described by def.model(name). */
 async function plain(pack, def) {
+  pack.def = def
   for (const file of [def.files].flat().flatMap((f) => pack.files(f))) {
     const src = path.basename(file).replace(/\.(glb|gltf)+$/i, '').replace(/\.gltf$/i, ''), o = def.model(src, file); if (!o) continue
     try {
@@ -131,13 +145,24 @@ async function plain(pack, def) {
         g.part = undefined
         for (let i = g.path.length - 1; i >= 0; i--) { const p = o.part?.(g.path[i], src) ?? def.part?.(g.path[i], src, o.name); if (p) { g.part = p; const up = g.path.slice(0, i).reverse().map((n) => o.part?.(n, src) ?? def.part?.(n, src, o.name)).find(Boolean); pivots[p] = { at: nodes[g.path[i]].slice(12, 15), parent: up }; break } }
       }
-      await pack.add(o.name, o.pick ? o.pick(geos) : geos, { ...o, pivots: { ...pivots, ...o.pivots } })
+      for (const [p, v] of Object.entries(pivots)) { // things that turn, turn about their middle; hinges must touch what they hold
+        const b = M.bounds(geos.filter((g) => g.part === p)), out = v.at.some((x, k) => x < b.lo[k] - 0.05 * Math.max(...b.size) || x > b.hi[k] + 0.05 * Math.max(...b.size))
+        if (/^wheel|^blades|^saw|^fan/.test(p)) v.at = b.mid; else if (out && !o.pivots?.[p]) { pack.note(`${o.name}: the hinge of ${p} was off, put on its left edge`); v.at = [b.lo[0], b.lo[1], b.mid[2]] }
+      }
+      for (const [suffix, more] of o.variants ?? [['', {}]]) await pack.add(o.name + suffix, o.pick ? o.pick(geos) : geos, { ...o, ...more, pivots: { ...pivots, ...o.pivots } })
     } catch (e) { pack.note(`${src}: ${e.stack.split('\n').slice(0, 3).join(' ')}`) }
   }
 }
 
+/** FBX files become GLB files in .cache/models/fbx/<pack>, once. */
+function convert(id, files) {
+  const dir = path.join(ROOT, '.cache', 'models', 'fbx', id), todo = files.filter((f) => !fs.existsSync(path.join(dir, path.basename(f, '.fbx') + '.glb'))); if (!todo.length) return
+  if (!fs.existsSync(path.join(ROOT, '.cache', 'pylib', 'numpy'))) spawnSync('uv', ['pip', 'install', '--python', '/usr/bin/python3', '--target', path.join(ROOT, '.cache', 'pylib'), 'numpy'], { stdio: 'inherit' })
+  const r = spawnSync('blender', ['-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', path.join(import.meta.dirname, 'fbx.py'), '--', dir, ...todo], { encoding: 'utf8', maxBuffer: 1 << 28 }); if (r.status !== 0) throw new Error(`Blender could not convert the FBX files of ${id}:\n${(r.stderr || r.stdout || String(r.error)).slice(-1500)}`)
+}
 async function buildPack(id) {
   const def = (await import(`./packs/${id}.mjs`)).default, pack = new Pack(id, def), t0 = performance.now()
+  if (def.fbx) convert(id, pack.files(def.fbx))
   if (!arg('only')) for (const d of ['models', 'textures']) fs.rmSync(path.join(ROOT, 'assets', d, id), { recursive: true, force: true })
   await (def.build ? def.build(pack, plain) : plain(pack, def))
   const models = Object.values(pack.assets), bytes = models.reduce((n, m) => n + m.b, 0), tb = Object.values(pack.tex.assets).reduce((n, m) => n + m.b, 0)

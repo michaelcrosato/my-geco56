@@ -130,13 +130,14 @@ export function retarget(take, src, dst, { map, align = [], hips, scale, name = 
   const fix = new Map() // dst bone -> constant: srcRest^-1 * align * dstRest
   const al = new Map()
   for (const [b, c, sb, sc] of align) { const d = dst.bone(c).wp.clone().sub(dst.bone(b).wp).normalize(), s = src.bone(sc).wp.clone().sub(src.bone(sb).wp).normalize(); al.set(b, new Quaternion().setFromUnitVectors(d, s)) }
-  for (const [d, s] of Object.entries(map)) fix.set(d, src.bone(s).wq.clone().invert().multiply(al.get(d) ?? new Quaternion()).multiply(dst.bone(d).wq))
-  const wq = dst.bones.map(() => new Quaternion()), rots = dst.bones.map(() => new Float32Array(n * 4)), hp = new Float32Array(n * 3), q = new Quaternion(), v = new Vector3(), srcIndex = Object.fromEntries(Object.entries(map).map(([d, s]) => [d, src.index.get(s)]))
+  const pair = (m) => Array.isArray(m) ? m : [m, m, 0], restOf = ([a, b, k]) => src.bone(a).wq.clone().slerp(src.bone(b).wq, k)
+  for (const [d, m] of Object.entries(map)) fix.set(d, restOf(pair(m)).invert().multiply(al.get(d) ?? new Quaternion()).multiply(dst.bone(d).wq))
+  const wq = dst.bones.map(() => new Quaternion()), rots = dst.bones.map(() => new Float32Array(n * 4)), hp = new Float32Array(n * 3), q = new Quaternion(), v = new Vector3(), srcIndex = Object.fromEntries(Object.entries(map).map(([d, m]) => { const [a, b, k] = pair(m); return [d, [src.index.get(a), src.index.get(b), k]] }))
   for (let f = 0; f < n; f++) {
     src.pose(take, f, pose)
     for (let i = 0; i < nb; i++) {
       const b = dst.bones[i], par = b.pi >= 0 ? wq[b.pi] : null
-      if (fix.has(b.name)) wq[i].copy(pose.wq[srcIndex[b.name]]).multiply(fix.get(b.name)); else par ? wq[i].multiplyQuaternions(par, b.q) : wq[i].copy(b.q)
+      if (fix.has(b.name)) { const [x, y, m] = srcIndex[b.name]; wq[i].copy(pose.wq[x]); if (m) wq[i].slerp(pose.wq[y], m); wq[i].multiply(fix.get(b.name)) } else par ? wq[i].multiplyQuaternions(par, b.q) : wq[i].copy(b.q)
       q.copy(wq[i]); if (par) q.premultiply(v2q(par)); q.normalize().toArray(rots[i], f * 4)
       if (b.name === dh) { const s = src.bone(sh); v.copy(pose.wp[src.index.get(sh)]).sub(s.wp).multiplyScalar(k).add(b.wp); if (b.pi >= 0) { const pb = dst.bones[b.pi]; v.sub(pb.wp).applyQuaternion(pb.wq.clone().invert()) } v.toArray(hp, f * 3) }
     }

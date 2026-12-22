@@ -4,6 +4,5 @@ const NAMES = [[/^building_/, 'piece_house_'], [/^coin_(\d+)_/, 'piece_coin_$1_'
 export default {
   family: 'toy', credit: 'board-game-bits', files: 'kaykit/board-game-bits/**/Assets/gltf/*.gltf', tags: 'board game tabletop piece',
   rename: (b) => b === 'boardgame_bits' ? 'pieces' : b.replace(/_badge$/, ''), texture: (b) => b === 'pieces' ? { exact: true, size: 512, rough: 0.4 } : /^dice/.test(b) ? { size: 512, quality: 80, rough: 0.35 } : { size: 384, quality: 80, rough: 0.5 },
-  material: (pack, name) => /metallic/.test(name) ? pack.metalPieces ??= null : null,
   model(src) { const n = lower(numbered(rules(src, NAMES))); return { name: n, col: /^dice_d6/.test(n) ? 'box' : /^dice/.test(n) ? 'hull' : /^tray/.test(n) ? 'mesh' : /^piece_(pawn|token|coin)|^counter/.test(n) ? 'cylinder' : 'box' } },
 }

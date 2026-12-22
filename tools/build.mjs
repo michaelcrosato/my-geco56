@@ -3,6 +3,7 @@ import { build as esbuild } from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
+import { createHash } from 'node:crypto'
 import { ASSETS, loadCatalog } from './catalog.mjs'
 
 export const ROOT = path.resolve(import.meta.dirname, '..')
@@ -109,7 +110,7 @@ ${parts.join('\n')}
   const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words }
   if (write) {
     const dir = path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${game.name}.html`); fs.writeFileSync(res.file, html)
-    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${game.name}.map`); fs.writeFileSync(res.map, map)
+    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}.map`); fs.writeFileSync(res.map, map)
   }
   return res
 }
