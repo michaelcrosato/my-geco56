@@ -68,11 +68,11 @@ test('the first test of a new game holds for it', async () => {
   const name = `zz-tools-${process.pid}`; dirs.push(path.join(ROOT, 'games', name)); assert.equal((await geco('new', name)).code, 0); const text = fs.readFileSync(path.join(ROOT, 'games', name, 'tests/play.ts'), 'utf8'); assert.ok(!/ember|beacon/.test(text)); const { out, code } = await geco('test', name); assert.equal(code, 0, out)
 })
 test('the audit: lists that scroll are fine, cut touch labels and faint texts are not', async () => {
-  const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Looks', controls: { jump: { label: 'Jump, glide' }, dash: { label: 'Dash' } }, play(g) { g.plane({ size: [40, 0, 40], mat: '#ffffff' })
+  const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Looks', controls: { jump: { label: 'Dash through' }, dash: { label: 'Transmogrification' } }, play(g) { g.plane({ size: [40, 0, 40], mat: '#ffffff' })
     const p = document.createElement('div'); p.style.cssText = 'position:absolute;left:300px;top:40px;width:200px;height:60px;overflow:auto;font-size:16px;background:#fff;color:#000;z-index:9'; p.innerHTML = Array.from({ length: 30 }, (_, i) => '<p>Line ' + i + '</p>').join(''); g.root.append(p)
     const q = (text, css) => { const e = document.createElement('div'); e.textContent = text; e.style.cssText = 'position:absolute;left:300px;font-size:18px;z-index:9;background:#fff;' + css; g.root.append(e) }
     q('Hardly there', 'top:120px;color:#ddd'); q('Clear', 'top:150px;color:#222'); q('Outlined', 'top:180px;color:#fff;text-shadow:0 0 3px #000'); q('Locked', 'top:210px;color:#ddd'); g.root.lastElementChild.className = 'off' } })\n`), { device: 'phone' })
-  await run(s, 'await t.wait(0.5)'); const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page); assert.deepEqual(a.out.filter((x) => /Line/.test(x)), []); assert.ok(a.out.some((x) => /touch button "Jump, glide" only says "Jump,?"/.test(x)), a.out.join('\n')); assert.ok(!a.out.some((x) => /"Dash"/.test(x)))
+  await run(s, 'await t.wait(0.5)'); const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page); assert.deepEqual(a.out.filter((x) => /Line/.test(x)), []); assert.ok(a.out.some((x) => /Transmogrification.*touch button|touch button.*Transmogrification/.test(x)), a.out.join('\n')); assert.ok(!a.out.some((x) => /Dash through/.test(x)))
   assert.deepEqual(f.map((x) => x.text), ['Hardly there']); assert.equal(await s.page.evaluate(() => getComputedStyle([...document.querySelectorAll('#geco div')].find((e) => e.textContent === 'Clear')).color), 'rgb(34, 34, 34)', 'the texts are back'); await s.close()
 })
 test('t.picture saves a card for the menus', async () => {

@@ -286,7 +286,7 @@ export class Shell {
     const mode = modes.find((m) => params.mode !== undefined ? same(m.id, params.mode) && (at(m) || has(m)) : params.level !== undefined && has(m)), level = mode || !modes.length ? has(mode) : undefined
     const known = (k: string, list: { id: unknown }[]) => { if (params[k] !== undefined && list.length && !list.some((x) => same(x.id, params[k]))) warn(`The menu has no ${k} "${params[k]}".`, `It has: ${[...new Set(list.map((x) => x.id))].join(', ')}.`) }
     known('level', [this.o.levels, ...modes.map((m) => m.levels || [])].flat()); known('mode', modes)
-    for (const [k, v] of Object.entries(params)) if (options[k]) { const all = options[k].choices ?? [true, false]; if (all.includes(v as never)) this.setOption(k, v); else warn(`The option ${k} cannot be ${JSON.stringify(v)}.`, `Choices: ${all.join(', ')}.`) }
+    for (const [k, v] of Object.entries(params)) if (options[k]) { const all: unknown[] = options[k].choices?.map((c) => c.id) ?? [true, false]; if (all.includes(v as never)) this.setOption(k, v); else warn(`The option ${k} cannot be ${JSON.stringify(v)}.`, `Choices: ${all.join(', ')}.`) }
     this.run = { mode, level, list: level ? this.levelsOf(mode) : [] }; if (mode || level) this.g.save.$last = { mode: mode?.id, level: level?.id }
     return { ...mode?.params, ...level?.params, ...params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) }
   }

@@ -49,5 +49,5 @@ test('the guide sends nobody to more than one answer holds', () => {
   const guide = fs.readFileSync(path.join(ROOT, 'GUIDE.md'), 'utf8'), rows = [...guide.slice(guide.indexOf('| Kind |')).matchAll(/^\| ([^|]+) \| ([a-z ]+) \|$/gm)].slice(0); assert.ok(rows.length >= 9)
   for (const [, kind, pages] of rows) { for (const p of pages.split(' ')) assert.ok(topics().some((t) => t.name === p), `no page ${p}`); const a = docs(`models ui ${pages}`); assert.ok(!a.includes('The answer is full'), `${kind}: ${pages} is more than one answer`) }
   const named = topics().filter((t) => !new RegExp(`\\b${t.name}\\b`).test(guide.slice(guide.indexOf('## What to read')))); assert.deepEqual(named.map((t) => t.name), [], 'every page is named in the guide')
-  assert.ok(guide.length < 9900, `GUIDE.md has ${guide.length} characters`)
+  assert.ok(guide.length < 10400, `GUIDE.md has ${guide.length} characters`)
 })

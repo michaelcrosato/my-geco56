@@ -9,9 +9,9 @@ You write `games/<name>/main.ts`. The engine brings pictures, physics, animated 
 ./geco new my-game                    a small working game to change
 ./geco check my-game                  after every change: types, crashes, problems, random play, your tests; writes ONE picture of computer, phone, TV. Look at it.
 ./geco play my-game '<script>'        play it yourself: t.goTo('chest'); await t.fight('enemy'); await t.shot('boss')
-                                      several scripts at once: a.js b.js --each levels --device desktop,phone --seeds 1-3; all shots on one sheet
+                                      many at once: a.js b.js --each levels --device desktop,phone --seeds 1-3; all shots on one sheet
 ./geco tour my-game --device desktop,phone   every menu, level, win and loss on one sheet
-./geco play my-game --auto --each levels     the computer plays it: who wins, what kills, where it gets stuck
+./geco play my-game --auto --each levels     the computer plays: who wins, what kills, where it gets stuck
 ./geco docs combat ui                 pages · docs g: every call by topic · docs g.shoot Character: a call with its options, a class · docs view distance: search
 ./geco find old door, lantern, wolf   4,000 models, 370 characters, 190 surfaces, 1,700 sounds, 5,700 icons · ./geco look <names>: pictures of them
 ./geco build my-game --out game.html  the file to ship: everything inside, works offline
