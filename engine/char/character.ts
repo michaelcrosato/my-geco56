@@ -10,7 +10,7 @@ import type { Player } from '../input/input'
 import { GROUPS } from '../physics/physics'
 import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from './anim'
 import { Mover } from './controller'
-import { mergeSkinned, recolor } from './merge'
+import { mergeSkinned, shadowBody, recolor } from './merge'
 import { Face } from './face'
 import { plantFeet, type FootState } from './ik'
 
@@ -135,12 +135,12 @@ export class Character extends Entity {
 
   /** Metres of walking per metre of the recorded walk: long legs take long steps. */ private stride = 1
   /** Its expression, for the painted people. */ mood: Face
-  private levels: Object3D[] = []; private lv = 0
+  private levels: Object3D[] = []; private lv = 0; /** What casts the shadow at each level of detail. */ private shades: (Object3D | null)[] = []
   /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
   private dress(from: Object3D) {
-    const meta = this.g.assets.meta('model', this.modelName)!, all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of this.levels) l.removeFromParent(); this.levels = []
+    const meta = this.g.assets.meta('model', this.modelName)!, all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of [...this.levels, ...this.shades]) l?.removeFromParent(); this.levels = []; this.shades = []
     const nameOf = (m: Object3D) => /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== from ? m.parent!.name : m.name, of = all.map((m) => { const n = nameOf(m), i = /_lod(\d)$/.exec(n); return { m, n: n.replace(/_lod\d$/, ''), i: i ? +i[1] : 0 } }), groups = [...from.children].filter((c) => (c as any).isGroup && !c.children.some((x) => (x as Bone).isBone))
-    for (let i = 0; i <= Math.max(0, ...of.map((x) => x.i)); i++) { const box = new Object3D(); box.name = 'level' + i; for (const x of of) if (x.i === i) { x.m.removeFromParent(); if (!this.off.has(x.n)) { box.add(x.m); x.m.castShadow = x.m.receiveShadow = true; x.m.frustumCulled = false } } if (!box.children.length) continue; this.model.add(box); const key = `${this.modelName}|${i}|${[...this.off].sort().join()}`; mergeSkinned(box, key); if (this.opts.colors) { const has = meta.colors ?? {}, wrong = Object.keys(this.opts.colors).find((c) => !has[c]); if (wrong) fail(`g.character('${this.modelName}'): it has no colour called "${wrong}".`, Object.keys(has).length ? `Its colours: ${Object.keys(has).join(', ')}.` : 'This model cannot be recoloured by parts. Use color for a tint of the whole body.'); recolor(box, key, this.opts.colors as any, has) } box.visible = !this.levels.length; this.levels.push(box) }
+    for (let i = 0; i <= Math.max(0, ...of.map((x) => x.i)); i++) { const box = new Object3D(); box.name = 'level' + i; for (const x of of) if (x.i === i) { x.m.removeFromParent(); if (!this.off.has(x.n)) { box.add(x.m); x.m.castShadow = x.m.receiveShadow = true; x.m.frustumCulled = false } } if (!box.children.length) continue; this.model.add(box); const key = `${this.modelName}|${i}|${[...this.off].sort().join()}`; mergeSkinned(box, key); if (this.opts.colors) { const has = meta.colors ?? {}, wrong = Object.keys(this.opts.colors).find((c) => !has[c]); if (wrong) fail(`g.character('${this.modelName}'): it has no colour called "${wrong}".`, Object.keys(has).length ? `Its colours: ${Object.keys(has).join(', ')}.` : 'This model cannot be recoloured by parts. Use color for a tint of the whole body.'); recolor(box, key, this.opts.colors as any, has) } box.visible = !this.levels.length; this.levels.push(box); const shade = shadowBody(box, key); if (shade) { shade.visible = box.visible; this.model.add(shade) } this.shades.push(shade) }
     for (const g2 of groups) if (!g2.children.length) g2.removeFromParent(); for (const m of rigid) { if (/_lod\d$/.test(m.name)) m.removeFromParent(); m.castShadow = m.receiveShadow = true; m.frustumCulled = false }
   }
   // ---- moves ----
@@ -289,10 +289,12 @@ export class Character extends Entity {
     const s = this.pacing, turn = angleTo(this.yaw, s > 0.5 ? yawOf(this.vel.x, this.vel.z) : this.yaw)
     this.lean = damp(this.lean, this.strafe ? 0 : clamp(-turn * s * 0.035, -0.2, 0.2), 8, dt); this.pitch = damp(this.pitch, this.sprinting && s > 4 ? 0.09 : 0, 6, dt); this.squash = damp(this.squash, 0, 11, dt)
     this.pivot.rotation.set(this.pitch, 0, this.lean); const q = 1 + this.squash; this.pivot.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q))
-    if (!seen) return
-    const d = this._ob.position.distanceTo(eye), far = d / Math.max(0.6, this.height) * (this.g.render.quality.name === 'low' ? 1.7 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); this.far = d; if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; this.levels[this.lv = lv].visible = true } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
+    const Q = this.g.render.quality, d = this._ob.position.distanceTo(eye), near = d < (Q.view < 1 ? 26 : 55); this.far = d
+    // Nobody pays for those who cannot be seen. Their shadow may still fall into the picture when they stand close by.
+    this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen) return
+    const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
     this.gaze(dt * every); this.anim.pose(); if (far < 9) this.mood.update(dt * every)
-    if (d < 16 && !this._route && !this.parent && this.g.render.quality.name !== 'low') plantFeet(this, this.feet, dt)
+    if (d < 16 && !this._route && !this.parent && Q.name !== 'low') plantFeet(this, this.feet, dt)
   }
   private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }
   private gaze(dt: number) {

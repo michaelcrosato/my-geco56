@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, type ColorRepresentation, Material, Matrix4, Mesh, Object3D, SkinnedMesh, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, type ColorRepresentation, Material, Matrix4, MeshBasicMaterial, Object3D, SkinnedMesh, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 const cache = new Map<string, BufferGeometry>(), _v = new Vector3()
 /** Joins the skinned meshes of a character that share a material into one, so it costs one draw call instead of nine. key names the model and the parts shown. */
@@ -42,4 +42,27 @@ export function recolor(root: Object3D, key: string, colors: Record<string, Colo
     m.geometry = g
   })
 }
-void Mesh
+
+const unseen = new MeshBasicMaterial(); unseen.name = 'shadow'
+/**
+ * One plain body for a whole level of detail that is only drawn into shadow maps (layer 1), so that a person casts a shadow with
+ * one draw call, however many surfaces they wear. Null when the parts do not hang on one skeleton; then they cast it themselves.
+ */
+export function shadowBody(box: Object3D, key: string): SkinnedMesh | null {
+  const all: SkinnedMesh[] = []; box.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) all.push(o as SkinnedMesh) })
+  if (!all.length || all.some((m) => m.skeleton !== all[0].skeleton || m.morphTargetInfluences?.length)) return null
+  const id = key + '|shadow'; let geo = cache.get(id)
+  if (!geo) {
+    let n = 0, k = 0; for (const m of all) { n += m.geometry.attributes.position.count; k += m.geometry.index?.count ?? m.geometry.attributes.position.count }
+    const pos = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), index = new Uint32Array(k); let v = 0, i = 0
+    for (const m of all) {
+      const a = m.geometry.attributes, ix = m.geometry.index, c = a.position.count
+      for (let j = 0; j < c; j++) { _v.fromBufferAttribute(a.position as any, j).applyMatrix4(m.bindMatrix).toArray(pos, (v + j) * 3); for (let q = 0; q < 4; q++) { si[(v + j) * 4 + q] = a.skinIndex.getComponent(j, q); sw[(v + j) * 4 + q] = a.skinWeight.getComponent(j, q) } }
+      for (let j = 0; j < (ix?.count ?? c); j++) index[i++] = v + (ix ? ix.getX(j) : j); v += c
+    }
+    geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('skinIndex', new BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new BufferAttribute(sw, 4)); geo.setIndex(new BufferAttribute(index, 1)); cache.set(id, geo)
+  }
+  const m = new SkinnedMesh(geo, unseen); m.name = 'shade'; m.bind(all[0].skeleton, new Matrix4()); m.layers.set(1); m.castShadow = true; m.frustumCulled = false; m.userData.noRoof = m.userData.noCollide = true
+  for (const x of all) x.castShadow = false
+  return m
+}

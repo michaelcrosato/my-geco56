@@ -41,7 +41,7 @@ class Group {
       m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.name = 'crowd:' + this.name; m.userData.noCollide = m.userData.noRoof = true; if (p.depth) m.customDepthMaterial = p.depth
       if (layer) { m.layers.set(1); m.castShadow = true } else m.receiveShadow = true; m.visible = false; this.crowd.root.add(m); return m
     }
-    this.meshes = this.kind.lods.map((l) => l.map((p) => make(p, 0))); const top = this.kind.lods.length - 1; this.shade = this.kind.shadow === false ? [] : [shadows, 2].map((l) => this.kind.lods[Math.min(top, l)].map((p) => make(p, 1)))
+    this.meshes = this.kind.lods.map((l) => l.map((p) => make(p, 0))); const top = this.kind.lods.length - 1; const small = this.kind.radius < 1.7 && this.crowd.g.render.quality.view < 1; /* on phones only trees and the like cast shadows */ this.shade = this.kind.shadow === false || small ? [] : [shadows, 2].map((l) => this.kind.lods[Math.min(top, l)].map((p) => make(p, 1)))
     for (const m of this.shade[1] ?? []) { let n = 0; m.onBeforeShadow = (_r, _o, _c, cam: any) => { n = m.count; if (cam === this.crowd.first) m.count = 0 }; m.onAfterShadow = () => { m.count = n } }
   }
   drop() { for (const m of [...this.meshes.flat(), ...this.shade.flat()]) { m.removeFromParent(); m.dispose() } this.meshes = []; this.shade = [] }

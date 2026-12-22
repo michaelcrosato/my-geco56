@@ -112,7 +112,7 @@ export class Render {
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
     this.lamps.length = 0; this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = 0; this.pipeline.cut()
-    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
+    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.sun.shadow.camera.layers.enable(1) /* bodies that only cast shadows live there */; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun, this.hemi, ...this.points)
     for (const sp of this.spots) { sp.intensity = 0; s.add(sp, sp.target) }
     this.pipeline.post.flash = [0, 0, 0, 0]; this.pipeline.post.rush = 0
@@ -159,7 +159,7 @@ export class Render {
     this.halos.end(); scored.sort((a, b) => a[0] - b[0]); const on = scored.slice(0, this.points.length).map((x) => x[1])
     for (const l of list) l._level = clamp(l._level + (on.includes(l) ? dt * 5 : -1))
     this.points.forEach((p, i) => { const l = on[i]; if (!l) { p.intensity = 0; p.position.set(0, -500, 0); return } p.position.copy(l._w); p.color.copy(l.color); p.distance = l.range; p.intensity = l.power * 14 * l._f * l._level })
-    while (this.spots.length < Math.min(4, cones.length)) { const s = new SpotLight(0xffffff, 0, 20, 0.5, 0.6, 1.6); s.shadow.mapSize.set(1024, 1024); s.shadow.normalBias = 0.04; s.shadow.bias = -0.0008; s.shadow.camera.near = 0.15; s.castShadow = this.spots.length < 2; this.spots.push(s); this.g.scene.add(s, s.target) }
+    while (this.spots.length < Math.min(4, cones.length)) { const s = new SpotLight(0xffffff, 0, 20, 0.5, 0.6, 1.6); s.shadow.mapSize.set(1024, 1024); s.shadow.normalBias = 0.04; s.shadow.bias = -0.0008; s.shadow.camera.near = 0.15; s.castShadow = this.spots.length < 2; s.shadow.camera.layers.enable(1); this.spots.push(s); this.g.scene.add(s, s.target) }
     this.spots.forEach((s, i) => {
       const l = cones[i]; if (!l) { s.intensity = 0; return }
       s.position.copy(l._w); this._v.copy(l.dir); if (l.on) this._v.applyQuaternion(l.on._ob.quaternion); s.target.position.copy(l._w).add(this._v); s.target.updateMatrixWorld()
