@@ -45,8 +45,8 @@ export class Slider {
     // Walls take away the speed that runs into them.
     const mx = (m.x - bx) / dt, mz = (m.z - bz) / dt; if (Math.abs(mx) < Math.abs(v.x)) v.x += (mx - v.x) * 0.5; if (Math.abs(mz) < Math.abs(v.z)) v.z += (mz - v.z) * 0.5; if (v.y > 0 && m.y - by < v.y * dt * 0.3) v.y = 0
     if (this.grounded) { v.y = 0; if (!was || (g.clock.tick + e.id) % 4 === 0) feel(this, e, s.height, 0.4) } else { this.ground = undefined; this.normal.lerp(_up, 0.2) }
-    // A step moves the body at once and the picture smoothly.
-    const dy = e.pos.y - y0; if (this.grounded && was && !by && Math.abs(dy) > 0.06) this.lift = clamp(this.lift - dy, -s.step * 1.2, s.step * 1.2)
+    // A step moves the body at once and the picture smoothly: whatever it rose or sank beyond what the slope explains.
+    const n = this.normal, odd = e.pos.y - y0 - by + (m.x * n.x + m.z * n.z) / Math.max(0.4, n.y); if (this.grounded && was && Math.abs(odd) > 0.004) this.lift = clamp(this.lift - odd, -s.step * 1.2, s.step * 1.2)
   }
 }
 

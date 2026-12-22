@@ -388,16 +388,16 @@ export class Creature extends Entity {
   }
   /** @internal drawn once per frame */
   _show(dt: number, alpha: number, turn: number) {
-    const herd = this.g.herd, ob = this._ob, P = this._pose, R = this.plant.rig; if (this.parent) ob.updateWorldMatrix(true, false); else ob.updateMatrix(); let seen = ob.visible; for (let x = ob.parent; seen && x && this.parent; x = x.parent) seen = x.visible
+    const herd = this.g.herd, ob = this._ob, P = this._pose, R = this.plant.rig, M = this.walker?.mover; if (M?.lift && !this.parent) ob.position.y += M.lift; if (this.parent) ob.updateWorldMatrix(true, false); else ob.updateMatrix(); let seen = ob.visible; for (let x = ob.parent; seen && x && this.parent; x = x.parent) seen = x.visible
     _m.copy(this.parent ? ob.matrixWorld : ob.matrix); const views = this.g.render.rigs; let inView = false, px = 0
     if (seen) { _sphere.center.setFromMatrixPosition(_m); _sphere.center.y += this.height * 0.5; _sphere.radius = Math.max(this.height * 1.15, this.radius * 2.6); for (let i = 0; i < views.length; i++) { const cam = views[i].three, d = Math.max(0.1, cam.position.distanceTo(_sphere.center)); px = Math.max(px, this.height / d / Math.tan(cam.fov * 0.00873) * 0.5 * this.g.render.height / (views.length > 2 ? 2 : 1)); if (d < this.height * 2 || frusta[i]?.intersectsSphere(_sphere)) inView = true } if (px < 2.5) seen = false }
     herd.place(this._row, _m, seen); if (!seen) return
     // Those out of sight or far away move less often.
     this.wait += dt; const pace = !inView ? 5 : px < 26 ? 3 : px < 60 ? 2 : 1; if (P.out && (turn + this._row) % pace) { this.put(herd, P, false); return } dt = Math.min(0.12, this.wait); this.wait = 0
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), u = this.unit * this.scale.x, d = this.drive, mi = this.mime, vx = this.vel.x / u, vz = this.vel.z / u, w = this.walker, M = w?.mover
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), u = this.unit * this.scale.x, d = this.drive, mi = this.mime, vx = this.vel.x / u, vz = this.vel.z / u, w = this.walker
     d.side = mi?.side ?? vx * c - vz * s; d.ahead = mi?.ahead ?? vx * s + vz * c; d.turn = dt > 0 ? clamp(angleTo(this.lastYaw, this.yaw) / dt, -8, 8) : 0; this.lastYaw = this.yaw; d.up = mi?.up ?? this.vel.y; d.grounded = mi?.grounded ?? (this.grounded || !w); d.run = mi?.run ?? clamp((Math.hypot(d.side, d.ahead) - 2.1) / 1.9); d.phase = this._pp + (this._phase - this._pp) * alpha; if (d.phase < 0) d.phase += 1
     const n = M?.normal; if (n && d.grounded && n.y > 0.4) { const nx = n.x * c - n.z * s, nz = n.x * s + n.z * c; d.sx = -nx / n.y; d.sz = -nz / n.y } else d.sx = d.sz = 0
-    d.yaw = this.yaw; d.px = ob.position.x; d.py = ob.position.y; d.pz = ob.position.z; if (M?.lift) ob.position.y += M.lift; d.unit = u; d.jumped = this._jump; d.wet = w?.swimming ?? false
+    d.yaw = this.yaw; d.px = ob.position.x; d.py = ob.position.y; d.pz = ob.position.z; d.unit = u; d.jumped = this._jump; d.wet = w?.swimming ?? false
     // With nothing else to look at, it takes an interest in whoever comes near.
     if ((this.glance -= dt) < 0) { this.curious = !this.curious && fxRng.next() < 0.7; this.glance = 1.2 + fxRng.next() * 2.4 } const who = this.curious && !this.player ? this.g.player?.entity : undefined, look = this.watched ?? (who && who !== this && who.alive && this.alive && who.pos.distanceTo(this.pos) < 3.5 + this.height * 2 ? who : null)
     if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; const e = this.gaze; e.x = _a.x * c - _a.z * s; e.y = _a.y; e.z = _a.x * s + _a.z * c; d.gaze = e } else d.gaze = null

@@ -34,6 +34,11 @@ test('walls stop it, steps and slopes do not, platforms carry it', async () => {
 await s.run(1.6); const [cat, dog, pig, cow] = await s.eval((g) => g.all('c').map((c) => ({ x: c.pos.x, y: c.pos.y, z: c.pos.z })))
   assert.ok(cat.x < 3.75 && cat.x > 3, `wall ${cat.x}`); assert.ok(dog.z > 6 && await s.eval((g) => g.state.top) > 0.2, `step ${JSON.stringify(dog)}`); assert.ok(pig.y > 0.8, `slope ${JSON.stringify(pig)}`); near(cow.x, -18.4, 0.15, 'carried'); near(cow.y, 1.3, 0.1, 'lifted'); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('steps look smooth: the body goes up at once, the picture glides', async () => {
+  const s = await play(`${floor} g.box({ pos: [0, 0.12, 3], size: [4, 0.24, 3] }); const c = g.creature('dog', { pos: [0, 0], tag: 'c', speed: 3 }); c.move({ x: 0, z: 1 })`); await s.run(0.2)
+  const y = await s.eval(async (g) => { const c = g.find('c'), m = c._ob.matrix.clone(), out = []; for (let i = 0; i < 60; i++) { await g._tick(); g._frame(1 / 60, 1, true); out.push([c.pos.y, c._ob.matrix.elements[13]]); void m } return out }), jump = (k) => Math.max(...y.slice(1).map((v, i) => Math.abs(v[k] - y[i][k])))
+  console.log(`a step of 0.24 m: the body rises ${jump(0).toFixed(3)} at once, the picture ${jump(1).toFixed(3)}`); assert.ok(jump(1) < jump(0) * 0.6, `the picture jumps ${jump(1)}, the body ${jump(0)}`); near(y.at(-1)[1], 0.24, 0.03); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('moves report when they end, when they are replaced and what happens on the way', async () => {
   const s = await play(`${floor} const c = g.creature('bear', { pos: [0, 0], moves: { bob: { dur: 0.5, c: { y: '0 0 .5 .2 1 0' } } } }), log: any[] = (g.state.log = []), t = () => Math.round(g.time * 100) / 100; g.state.c = c; void c
     ;(async () => { log.push(['wave', await c.play('wave', { at: [[0.5, () => log.push(['mark', t()])]] }), t()]); const a = c.play('dance'); g.after(1, () => { c.play('bob') }); log.push(['dance', await a, t()]); log.push(['acting', c.acting]); await g.wait(1); log.push(['after', c.acting ?? 'nothing']) })()`)
