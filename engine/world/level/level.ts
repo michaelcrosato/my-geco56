@@ -1,11 +1,11 @@
 // A place built from a map: walls, floors, doors, lamps, furniture and light in one object.
 import { placeReady } from '../../audio/ambience'
-import { Box3, Color, Object3D, PMREMGenerator, Scene, Vector3, type WebGLCubeRenderTarget, type BufferAttribute, type Mesh } from 'three'
+import { Box3, BoxGeometry, Color, Mesh, Object3D, PMREMGenerator, Scene, Vector3, type WebGLCubeRenderTarget, type BufferAttribute } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
 import { check, fail, guard, pickNamed, suggest, warn } from '../../core/errors'
 import { clamp, Rng, toColor, toVec, type Place, type Tint } from '../../core/math'
-import { Body } from '../../physics/physics'
+import { Body, GROUPS } from '../../physics/physics'
 import { GLOBALS, setColor } from '../../render/chunks'
 import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
@@ -323,7 +323,18 @@ export class Level {
   private wadeT = 0; private solidAt = new WeakMap<object, Vector3>()
   /** Is the camera looking in from above the ceiling? */
   private above = false
-  /** @internal */ tick(dt: number) { this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
+  /** A doorstep behind every door that leads outside where there is nothing: nobody steps through a door into the void. Once the scene is built, because land may come after the level. */
+  private doorsteps() {
+    const { g } = this, P = g.physics, R = P.R, t = this.skin.thick / 2, deep = 1.7; if (this.style.town) return
+    for (const s of this.read.storeys) for (const c of s.cells) if (c.kind === 'door' || c.kind === 'arch') for (const [dx, dz] of [DIRS[c.dir], DIRS[(c.dir + 2) % 4]]) {
+      const n = s.at(c.col + dx, c.row + dz); if (n && n.kind !== 'void') continue; const w = this.shell.opening(c)!.w / 2 + 0.3, y = c.pos.y, x = c.pos.x + dx * (t + deep / 2), z = c.pos.z + dz * (t + deep / 2); if (P.ray([x, y + 0.6, z], { x: 0, y: -1, z: 0 }, { max: 4 })) continue
+      const hx = dx ? deep / 2 + t : w, hz = dz ? deep / 2 + t : w, add = (cx: number, cy: number, cz: number, ax: number, ay: number, az: number) => P.addWorld(R.ColliderDesc.cuboid(ax, ay, az).setTranslation(cx, cy, cz)), wall = (cx: number, cz: number, ax: number, az: number) => { const k = add(cx, y + 2, cz, ax, 2.2, az); k.setCollisionGroups(GROUPS.fence); k.setFriction(0) }
+      add(x, y - 0.2, z, hx, 0.2, hz); wall(x + dx * (deep / 2 + 0.1), z + dz * (deep / 2 + 0.1), dx ? 0.1 : w, dz ? 0.1 : w); for (const k of [-1, 1]) wall(x + dz * k * (w + 0.1), z + dx * k * (w + 0.1), dx ? hx : 0.1, dz ? hz : 0.1)
+      const m = new Mesh(new BoxGeometry(dx ? deep : w * 2, 0.36, dz ? deep : w * 2), g.mat({ color: '#4a443c', rough: 0.95 })); m.position.set(x, y - 0.185, z); m.receiveShadow = true; g.scene.add(m)
+    }
+  }
+  private born = 0
+  /** @internal */ tick(dt: number) { if (this.born < 3 && ++this.born === 3) this.doorsteps(); this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */
   distanceTo(p: Vector3) { const o = this.origin, s = this.size; return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - s.w / 2 - this.cell), Math.max(0, Math.abs(p.z - o.z) - s.d / 2 - this.cell), Math.max(0, p.y - o.y - s.h, o.y - 1 - p.y) * 0.5) }
   /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true, dt = 0) {

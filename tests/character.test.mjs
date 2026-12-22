@@ -48,3 +48,9 @@ test('two people looking through their characters\' eyes see each other and thei
     g.on('view', (rig: any) => { (g.state.views ??= [])[g.render.rigs.indexOf(rig)] = g.players.map((p) => { const c = p.entity as any; return [c.model.visible, !!c._fp?.root.visible] }) })`, { config: `controls: ['fire'], players: { min: 2, max: 3, bots: true, split: true }` })
   await s.run(0.3); await s.eval((g) => g._frame(1 / 60)); assert.deepEqual(await s.eval((g) => g.state.views), [[[false, true], [true, false], [true, false]], [[true, false], [false, true], [true, false]]]); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('nobody falls out of the world for good: players come back, others are gone', async () => {
+  const s = await play(`g.box({ size: [8, 1, 8], pos: [0, -0.5, 0] }); const h = g.character('knight_m', { pos: [0, 0, 0], control: true, tag: 'h' }), o = g.character('orc', { pos: [2, 0, 2], tag: 'enemy' }); g.state.fell = 0; h.on('fell', () => { g.state.fell++ })`)
+  await s.run(0.5); await s.eval((g) => { g.find('h').pos.set(30, 0, 0); g.find('h')._snap(); g.find('enemy').pos.set(-30, 0, 0); g.find('enemy')._snap() }); await s.run(6)
+  const r = await s.eval((g) => ({ y: g.find('h').pos.y, x: g.find('h').pos.x, fell: g.state.fell, foes: g.all('enemy').length })); assert.equal(r.fell, 1); assert.ok(Math.abs(r.y) < 0.1 && Math.abs(r.x) < 4, JSON.stringify(r)); assert.equal(r.foes, 0)
+  assert.match((await s.errors(true)).join(' '), /fell out of the world/); await s.close()
+})

@@ -17,7 +17,7 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 
 **Doing things**: `move(dir, run)` each step for your own steering · `jumpUp(height)` · `dash({ speed, seconds, move: 'roll', safe: 0.3 })` · `hold('left', 'shield_round')` · `look(entity)` turns the head · `rest = 'sit_idle'` changes standing · `wear('cape', false)` hides a part · `part('head')` world position · `aim`, `eyes`, `center` · `strike()`, `arm()`, `stun()` (docs: combat, guns) · `await g.say(guard, 'Halt!')`.
 
-**Events**: `hero.on('land' | 'jump' | 'step' | 'hurt' | 'death' | 'strike', fn)`.
+**Events**: `hero.on('land' | 'jump' | 'step' | 'hurt' | 'death' | 'strike' | 'fell', fn)`. `fell`: dropped out of the world and was put back to where they last stood; others who do that die.
 
 **Other bodies**: animals, monsters and mascots are `g.creature` (docs: creatures). Any `.glb` with a skeleton in your game's `assets/` folder works by its file name; its own clips are matched to the shared names.
 
