@@ -84,7 +84,7 @@ async function oldHead(who) {
 }
 
 const basis = (y, z) => { z = z.clone().normalize(); y = y.clone().addScaledVector(z, -y.dot(z)).normalize(); return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(V().crossVectors(y, z), y, z)) }
-/** Nodes for held and worn things. KayKit's own hand slots are used; things follow docs/dev/kits.md. */
+/** Nodes for held and worn things. KayKit's own hand slots are used; things follow pipeline/notes/kits.md. */
 function toySockets(rig, poses, s, top) {
   const at = (bone, p, q) => ({ bone, p: V(...p).sub(rig.bone(bone).wp).applyQuaternion(rig.bone(bone).wq.clone().invert()).toArray(), q: rig.bone(bone).wq.clone().invert().multiply(q).toArray() }), up = V(0, 1, 0), fwd = V(0, 0, 1), c = rig.bone('chest').wp, h = rig.bone('hips').wp, hd = rig.bone('head').wp, slot = (name, side, q) => ({ name, bone: 'handslot_' + side, p: [0, 0, 0], q: q.toArray() })
   return [slot('hold_right', 'r', poses.right), slot('hold_left', 'l', poses.left), slot('hold_gun', 'r', poses.gun), slot('hold_long', 'r', poses.long), slot('hold_bow', 'l', poses.bow), slot('hold_shield', 'l', poses.shield), { name: 'at_head', ...at('head', [0, top, hd.z], basis(up, fwd)) }, { name: 'at_face', ...at('head', [0, hd.y + 0.38 * s, 0.5 * s], basis(up, fwd)) }, { name: 'at_back', ...at('chest', [0, c.y + 0.02 * s, -0.36 * s], basis(V(0.55, 1, 0), V(0, 0, -1))) }, { name: 'at_chest', ...at('chest', [0, c.y, 0.38 * s], basis(up, fwd)) }, { name: 'at_hips', ...at('hips', [0, h.y + 0.1, -0.32 * s], basis(up, V(0, 0, -1))) }, { name: 'at_hip_l', ...at('hips', [0.36 * s, h.y + 0.1, 0.02], basis(V(0, -1, -0.35), V(0, -0.35, 1))) }, { name: 'at_hip_r', ...at('hips', [-0.36 * s, h.y + 0.1, 0.02], basis(V(0, -1, -0.35), V(0, -0.35, 1))) }]

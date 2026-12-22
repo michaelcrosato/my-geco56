@@ -1,4 +1,4 @@
-// Things that are held: which way they point and where their ends are. See docs/dev/kits.md.
+// Things that are held: which way they point and where their ends are. See pipeline/notes/kits.md.
 /**
  * edge: the source axis that the cutting edge or head faces ('x' means along X, as KayKit has it: heads point to -X).
  * along: the source axis of the blade or barrel, with its sign, when it is not +Y.

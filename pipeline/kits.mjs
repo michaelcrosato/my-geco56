@@ -1,5 +1,5 @@
-// Puts an example together for every modular kit and draws it: proof that the pieces fit, and pictures for docs/dev/kits.md.
-//   node pipeline/kits.mjs [names…]      → docs/dev/kits/<kit>.jpg
+// Puts an example together for every modular kit and draws it: proof that the pieces fit, and pictures for pipeline/notes/kits.md.
+//   node pipeline/kits.mjs [names…]      → pipeline/notes/kits/<kit>.jpg
 import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'

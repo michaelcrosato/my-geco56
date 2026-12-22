@@ -1,5 +1,5 @@
 // Where held and worn things go on a 'universal' body. Every place is a node of its own, so attaching is node.add(thing).
-// A held thing follows docs/dev/kits.md: grip at its origin, +Y up the blade, +Z out over the knuckles (edge, barrel, front of a shield).
+// A held thing follows pipeline/notes/kits.md: grip at its origin, +Y up the blade, +Z out over the knuckles (edge, barrel, front of a shield).
 import { Matrix4, Quaternion, Vector3 } from 'three'
 const V = (...a) => new Vector3(...a)
 const basis = (y, z) => { z = z.clone().normalize(); y = y.clone().addScaledVector(z, -y.dot(z)).normalize(); return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(V().crossVectors(y, z), y, z)) }
