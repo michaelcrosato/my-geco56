@@ -35,7 +35,7 @@ const crash = (o: Partial<PartDef> = {}): PartDef => ({ inst: 'crash', role: 'st
 
 export const STYLES: Record<string, Style> = {
   orchestral: {
-    about: 'Heroic adventure with full orchestra', bpm: [96, 108], keys: [2, 4, 0, 7], scale: 'major', form: 'iABACB', space: ['hall', 0.34],
+    about: 'Heroic adventure with full orchestra', bpm: [96, 108], keys: [2, 4, 0, 7], scale: 'major', form: 'iABACB', gain: 1.13, space: ['hall', 0.34],
     chords: { i: ['I|I|bVII|IV', 'I|IV/t|I|V'], A: ['I|V/3|vi|IV|I|V/3|IV|V', 'I|I|bVII|IV|I|I|bVII|V', 'I|iii|IV|V|vi|iii|IV|Vsus4 V'], B: ['IV|V|iii|vi|IV|V|I|I', 'bVI|bVII|I|I|bVI|bVII|V|V', 'vi|IV|I|V|vi|IV|V|V'], C: ['vi|iii|IV|I|ii|vi|Vsus4|V', 'bVI|bVI|bIII|bIII|iv|iv|Vsus4|V'] },
     tune: { cells: ['x---x-x-', 'x--xx---', 'x-x-x---', 'x---x---', 'x--xx-x-'], cellsB: ['x-----x-', 'x---x---', 'x---x-x-', 'x--x----'], lo: 69, hi: 86, lift: 3, leap: 1.2, ornament: 0.3 },
     parts: [
@@ -50,7 +50,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   battle: {
-    about: 'Dark, fast orchestral combat', bpm: [134, 146], keys: [2, 0, 4, 9], scale: 'minor', form: 'iAABCB', space: ['hall', 0.3],
+    about: 'Dark, fast orchestral combat', bpm: [134, 146], keys: [2, 0, 4, 9], scale: 'minor', form: 'iAABCB', gain: 0.86, space: ['hall', 0.3],
     chords: { i: ['i|i|i|V'], A: ['i|i|bVI|bVII|i|i|bVI|V', 'i|i|bIII|bVII|bVI|bVI|V|V', 'i|i|iv|iv|bVI|bVII|i|V'], B: ['bVI|bVII|i|i|bVI|bVII|bIII|V', 'iv|bVII|bIII|bVI|iv|V|i|i'], C: ['bVI|bVI|bII|bII|iv|iv|V|V', 'i5|i5|bII|bII|i5|i5|V|V'] },
     tune: { cells: ['x---x---', 'x-----x-', 'x--x--x-', 'x---x-x-'], cellsB: ['x---x---', 'x------x', 'x--x----'], lo: 62, hi: 79, lift: 4, leap: 1.2, ornament: 0.2 },
     parts: [
@@ -63,7 +63,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   dungeon: {
-    about: 'Dark and mysterious, for caves and ruins', bpm: [72, 82], keys: [2, 0, 9, 4], scale: 'harmonic', form: 'iABAC', space: ['cathedral', 0.42], echo: [0.75, 0.36],
+    about: 'Dark and mysterious, for caves and ruins', bpm: [72, 82], keys: [2, 0, 9, 4], scale: 'harmonic', form: 'iABAC', gain: 1.53, space: ['cathedral', 0.42], echo: [0.75, 0.36],
     chords: { i: ['i|i|bII|i'], A: ['i|i|bII|i|i|i|bVI|V', 'i|bVI|iv|V|i|bVI|bII|V', 'i|i|iv|iv|i|i|bII|V'], B: ['iv|i|bII|i|iv|i|V|V', 'bVI|bVI|i|i|bII|bII|V|V'], C: ['bII|i|bII|i|bVI|iv|V|V'] },
     tune: { cells: ['x-----x-', 'x---x---', 'x-------', 'x--x----'], lo: 69, hi: 84, leap: 0.8, busy: 0.4, on: 'AB', ornament: 0.2 },
     parts: [
@@ -74,7 +74,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   folk: {
-    about: 'Merry village tune with fiddle and whistle', bpm: [112, 124], keys: [2, 7, 9, 0], scale: 'major', form: 'iAABBC', bars: 8, space: ['room', 0.2],
+    about: 'Merry village tune with fiddle and whistle', bpm: [112, 124], keys: [2, 7, 9, 0], scale: 'major', form: 'iAABBC', bars: 8, gain: 1.2, space: ['room', 0.2],
     chords: { i: ['I|IV|I|V'], A: ['I|IV|I|V|I|IV|V|I', 'I|I|IV|V|I|vi|ii V|I', 'I|bVII|IV|I|I|bVII|V|I'], B: ['IV|I|IV|V|IV|I|V|I', 'vi|IV|I|V|vi|IV|V|I'], C: ['ii|vi|ii|V|ii|vi|IV|V'] },
     tune: { cells: ['x-xxx-xx', 'xxx-xxx-', 'x-x-xxx-', 'xxxxx-x-', 'x-xxx---', 'x-xxxxx-'], cellsB: ['x---x-xx', 'x-xxx-x-', 'x--xx-x-'], lo: 71, hi: 88, busy: 0.5, leap: 0.9, on: 'ABC', ornament: 0.25, grace: 0.45 },
     parts: [
@@ -85,7 +85,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   pirate: {
-    about: 'Rolling sea shanty', bpm: [164, 184], keys: [2, 9, 4], scale: 'dorian', meter: 3, form: 'iAABBC', bars: 8, space: ['room', 0.24],
+    about: 'Rolling sea shanty', bpm: [164, 184], keys: [2, 9, 4], scale: 'dorian', meter: 3, form: 'iAABBC', bars: 8, gain: 1.22, space: ['room', 0.24],
     chords: { i: ['i|bVII|i|v'], A: ['i|bVII|i|v|i|bVII|bIII bVII bVII|i', 'i|i|bVII|bVII|bVI|bVII|i|i'], B: ['bIII|bVII|i|v|bIII|bVII|V|i', 'bIII|bVII|i|bVI|bIII|bVII|bVII|i'], C: ['bVI|bVII|i|i|bVI|bVII|V|V'] },
     tune: { cells: ['x---xx', 'x-x-x-', 'x--xx-', 'x---x-', 'x-----'], lo: 69, hi: 86, leap: 1.1, on: 'ABC', busy: 0.3, ornament: 0.3, grace: 0.3 },
     parts: [
@@ -95,7 +95,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   chiptune: {
-    about: 'Bright 8-bit arcade', bpm: [138, 152], keys: [0, 2, 7, 9], scale: 'major', form: 'iAABACB', space: ['room', 0.07], echo: [0.75, 0.3],
+    about: 'Bright 8-bit arcade', bpm: [138, 152], keys: [0, 2, 7, 9], scale: 'major', form: 'iAABACB', gain: 1.11, space: ['room', 0.07], echo: [0.75, 0.3],
     chords: { i: ['I|I|IV|V'], A: ['I|V|vi|IV|I|V|IV|V', 'I|bVII|IV|I|I|bVII|IV|V', 'vi|IV|I|V|vi|IV|V|V'], B: ['IV|V|iii|vi|ii|V|I|I', 'IV|V|I|vi|IV|V|I|V'], C: ['vi|vi|IV|IV|ii|ii|V|V'] },
     tune: { cells: ['x.x.x-xx', 'x-xxx.x-', 'xx.xx.x-', 'x-x.xxx-', 'x.xx.x--'], cellsB: ['x--x--x-', 'x---x-x-', 'x-x-x---'], lo: 71, hi: 90, leap: 1.3, busy: 0.6, on: 'ABC', ornament: 0.3 },
     parts: [
@@ -105,7 +105,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   synthwave: {
-    about: 'Neon night drive, eighties synthesisers', bpm: [96, 110], keys: [9, 4, 2, 6], scale: 'minor', form: 'iABACB', space: ['hall', 0.24], echo: [0.75, 0.38], pump: 0.4,
+    about: 'Neon night drive, eighties synthesisers', bpm: [96, 110], keys: [9, 4, 2, 6], scale: 'minor', form: 'iABACB', gain: 0.72, space: ['hall', 0.24], echo: [0.75, 0.38], pump: 0.4,
     chords: { i: ['i|i|bVI|bVII'], A: ['i|bVI|bIII|bVII|i|bVI|iv|V', 'i|i|bVI|bVII|i|i|bIII|bVII', 'iadd9|bVImaj7|bIII|bVII'], B: ['bVI|bVII|i|bIII|bVI|bVII|i|i', 'bVI|bVII|i|v|bVI|bVII|bIII|V'], C: ['iv|iv|bVI|bVI|iv|iv|bVII|V'] },
     tune: { cells: ['x---x-x-', 'x--x--x-', 'x-----xx', 'x---x---'], cellsB: ['x--x--x-', 'x-----x-', 'x--x----'], lo: 69, hi: 86, on: 'AB', ornament: 0.2, busy: 0.6 },
     parts: [
@@ -116,7 +116,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   lofi: {
-    about: 'Dusty, relaxed beats with electric piano', bpm: [74, 84], keys: [5, 3, 10, 1], scale: 'major', swing: [0.25, 0.58], form: 'iABAC', space: ['room', 0.16], echo: [0.75, 0.25],
+    about: 'Dusty, relaxed beats with electric piano', bpm: [74, 84], keys: [5, 3, 10, 1], scale: 'major', swing: [0.25, 0.58], form: 'iABAC', gain: 0.83, space: ['room', 0.16], echo: [0.75, 0.25],
     chords: { i: ['ii9|V13|Imaj9|vi7'], A: ['ii9|V13|Imaj9|VI7b9|ii9|V13|Imaj9|Imaj9', 'IVmaj9|iii7|ii9|Imaj9|IVmaj9|iii7|ii9|V13', 'Imaj9|vi9|ii9|V13|Imaj9|vi9|ii9|V7b9'], B: ['IVmaj9|iv6|iii7|VI7b9|ii9|V13|Imaj9|Imaj9', 'vi9|iii7|IVmaj9|V13'], C: ['IVmaj9|IVmaj9|iii7|vi9|ii9|ii9|V13|V13'] },
     tune: { cells: ['x---..x-', '..x-x---', 'x-x---..', '...xx-x-', 'x-----..'], lo: 67, hi: 82, busy: 0.3, on: 'AB', ornament: 0.2, leap: 0.7 },
     parts: [
@@ -126,7 +126,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   techno: {
-    about: 'Driving electronic racing music', bpm: [138, 148], keys: [9, 4, 7, 2], scale: 'minor', form: 'iABCB', bars: 8, bridge: 8, intro: 8, space: ['room', 0.14], echo: [0.75, 0.36], pump: 0.62,
+    about: 'Driving electronic racing music', bpm: [138, 148], keys: [9, 4, 7, 2], scale: 'minor', form: 'iABCB', bars: 8, bridge: 8, intro: 8, gain: 0.87, space: ['room', 0.14], echo: [0.75, 0.36], pump: 0.62,
     chords: { i: ['i|i|i|i'], A: ['i|i|bVI|bVII|i|i|bVI|v', 'i|i|i|i|bVI|bVI|bVII|bVII', 'i|bVII|bVI|bVII'], B: ['bVI|bVII|i|bIII|bVI|bVII|i|i', 'i|bVI|bIII|bVII|i|bVI|bIII|V'], C: ['bVI|bVI|bVII|bVII|i|i|V|V'] },
     tune: { cells: ['x..x..x.', 'x.xx.x.x', 'x-.x-.x-', 'x..x.x.x'], cellsB: ['x--x--x-', 'x-x--x--', 'x--x-x--'], lo: 69, hi: 86, on: 'BC', busy: 0.7, leap: 1.1, ornament: 0.2 },
     parts: [
@@ -137,7 +137,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   horror: {
-    about: 'Unease: drones, clusters and things that scrape', bpm: [56, 62], keys: [0, 1, 2], scale: 'phrygian', form: 'iABAC', intro: 2, space: ['cathedral', 0.5], echo: [1, 0.4],
+    about: 'Unease: drones, clusters and things that scrape', bpm: [56, 62], keys: [0, 1, 2], scale: 'phrygian', form: 'iABAC', intro: 2, gain: 1.05, space: ['cathedral', 0.5], echo: [1, 0.4],
     chords: { A: ['i5|i5|i5|i5|bII5|bII5|i5|i5'], B: ['bV5|bV5|i5|i5|bII5|bII5|i5|i5'], C: ['i5|i5|bV5|bV5'] },
     tune: { cells: ['x-------', 'x---x---', '..x---x-', 'x-----x-'], lo: 72, hi: 88, on: 'B', busy: 0.2, leap: 0.6 },
     parts: [
@@ -148,7 +148,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   jazz: {
-    about: 'Smoky club: walking bass, brushes, late-night melody', bpm: [92, 108], keys: [0, 7, 2, 5], scale: 'dorian', swing: [0.5, 0.65], form: 'iABAC', space: ['room', 0.24],
+    about: 'Smoky club: walking bass, brushes, late-night melody', bpm: [92, 108], keys: [0, 7, 2, 5], scale: 'dorian', swing: [0.5, 0.65], form: 'iABAC', gain: 1.3, space: ['room', 0.24],
     chords: { i: ['i6|bVI7|iihdim|V7b9'], A: ['i6|iihdim V7b9|i6|iihdim V7b9|iv7|bVII13|iihdim|V7b9', 'i9|bVI7|iihdim|V7b9|i9|iv7|bVI7 V7b9|i6'], B: ['iv7|bVII13|bIIImaj7|bVImaj7|iihdim|V7b9|i6|V7b9'], C: ['bVImaj7|bVI7|i9|i9|iihdim|V7b9|i6|V7b9'] },
     tune: { cells: ['x-xx-x--', '..xx-xx-', 'x---..xx', 'x-x-.xx-', '.xx-x---'], lo: 65, hi: 82, on: 'ABC', busy: 0.5, leap: 1.2, ornament: 0.35, grace: 0.2 },
     parts: [
@@ -157,7 +157,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   western: {
-    about: 'Dusty frontier: twang, whistle and gallop', bpm: [104, 118], keys: [4, 9, 2], scale: 'minor', form: 'iABACB', space: ['cathedral', 0.24], echo: [0.5, 0.25],
+    about: 'Dusty frontier: twang, whistle and gallop', bpm: [104, 118], keys: [4, 9, 2], scale: 'minor', form: 'iABACB', gain: 1.22, space: ['cathedral', 0.24], echo: [0.5, 0.25],
     chords: { i: ['i|i|bVII|i'], A: ['i|i|bVII|bVII|bVI|bVI|V|V', 'i|bIII|bVII|i|i|bIII|bVI|V', 'i|bVII|i|bVII|bVI|bVII|i|i'], B: ['bVI|bVII|i|i|bVI|bVII|bIII|V', 'bIII|bVII|i|bVI|bIII|bVII|V|i'], C: ['iv|i|iv|i|bVI|bVI|V|V'] },
     tune: { cells: ['x-----xx', 'x---x---', 'x--x----', 'x-x-x---', 'x------x'], cellsB: ['x-----x-', 'x---x-x-', 'x--x----'], lo: 64, hi: 81, on: 'ABC', leap: 1.6, busy: 0.4, ornament: 0.2 },
     parts: [
@@ -166,7 +166,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   ambient: {
-    about: 'Wide, slow and weightless, for space, sea and sky', bpm: [60, 68], keys: [2, 9, 4, 0], scale: 'lydian', form: 'iABAC', space: ['cathedral', 0.55], echo: [0.75, 0.55],
+    about: 'Wide, slow and weightless, for space, sea and sky', bpm: [60, 68], keys: [2, 9, 4, 0], scale: 'lydian', form: 'iABAC', gain: 0.78, space: ['cathedral', 0.55], echo: [0.75, 0.55],
     chords: { i: ['Imaj9|Imaj9|IVmaj7|IVmaj7'], A: ['Imaj9|Imaj9|II/t|II/t|vi9|vi9|IVmaj7|IVmaj7', 'Imaj9|Imaj9|iii7|iii7|IVmaj9|IVmaj9|vi9|II'], B: ['vi9|vi9|IVmaj9|IVmaj9|Imaj9|Imaj9|II|II'], C: ['IVmaj9|IVmaj9|iii7|iii7|vi9|vi9|II/t|II/t'] },
     tune: { cells: ['x-------', 'x---x---', '..x-----', 'x-----x-'], lo: 74, hi: 91, on: 'AB', busy: 0.15, leap: 1.2 },
     parts: [
@@ -175,7 +175,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   tribal: {
-    about: 'Hand drums, kalimba and wooden flute', bpm: [100, 112], keys: [2, 9, 4], scale: 'dorian', form: 'iABAB', space: ['room', 0.26], echo: [0.75, 0.25],
+    about: 'Hand drums, kalimba and wooden flute', bpm: [100, 112], keys: [2, 9, 4], scale: 'dorian', form: 'iABAB', gain: 1.08, space: ['room', 0.26], echo: [0.75, 0.25],
     chords: { i: ['i7|i7|i7|i7'], A: ['i7|i7|i7|bVII|i7|i7|bVII|i7', 'i7|i7|IV|i7|i7|i7|bVII|bVII'], B: ['bIII|bVII|i7|i7|bIII|bVII|IV|i7', 'bVI|bVII|i7|i7'] },
     tune: { cells: ['x--x--x-', 'x-x---x-', 'x---x-xx', '..x-x-x-', 'x-xx----'], lo: 69, hi: 86, on: 'AB', busy: 0.5, leap: 0.9, ornament: 0.3, grace: 0.35 },
     parts: [
@@ -184,7 +184,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   puzzle: {
-    about: 'Light and curious: marimba, plucks and clicks', bpm: [104, 118], keys: [0, 5, 7, 2], scale: 'major', form: 'iABAC', space: ['room', 0.18], echo: [0.75, 0.22],
+    about: 'Light and curious: marimba, plucks and clicks', bpm: [104, 118], keys: [0, 5, 7, 2], scale: 'major', form: 'iABAC', gain: 1.19, space: ['room', 0.18], echo: [0.75, 0.22],
     chords: { i: ['I|I|IV|V'], A: ['I|vi|ii|V|I|vi|IV|V', 'Iadd9|IVmaj7|Iadd9|V|vi|IV|ii|V', 'I|iii|IV|V|I|iii|ii|V'], B: ['IV|V|iii|vi|ii|V|I|I', 'IVmaj7|I/3|ii7|V|IVmaj7|I/3|ii7|V'], C: ['vi|iii|IV|I|ii|ii|V|V'] },
     tune: { cells: ['x.x.x--.', 'x-.xx-x.', '..x.x.x-', 'x.x--.x.', 'x--.x.x.'], cellsB: ['x---x.x.', 'x-x-x---', 'x--x--..'], lo: 72, hi: 89, on: 'AB', busy: 0.5, leap: 1.2, ornament: 0.2 },
     parts: [
@@ -193,17 +193,17 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   metal: {
-    about: 'Boss fight: heavy guitars and double kick', bpm: [152, 170], keys: [4, 2, 0], scale: 'phrygian', form: 'iAABCB', space: ['room', 0.14], echo: [0.75, 0.22],
+    about: 'Boss fight: heavy guitars and double kick', bpm: [152, 170], keys: [4, 2, 0], scale: 'phrygian', form: 'iAABCB', gain: 0.84, space: ['room', 0.14], echo: [0.75, 0.22],
     chords: { i: ['i5|i5|i5|bII5'], A: ['i5|i5|bII5|i5|i5|i5|bVI5|bVII5', 'i5|i5|bIII5|bII5|i5|i5|bVI5|bV5', 'i5|bVI5|i5|bVII5|i5|bVI5|bII5|bII5'], B: ['bVI|bVII|i|bIII|bVI|bVII|i|i', 'i|bVI|bIII|bVII|i|bVI|iv|V'], C: ['i5|i5|bII5|bII5|i5|i5|bV5|bV5'] },
     tune: { cells: ['x---x---', 'x-----x-', 'x--x--x-', 'x-x-x---'], lo: 67, hi: 86, on: 'B', leap: 1.4, busy: 0.6, ornament: 0.4 },
     parts: [
-      { id: 'l', inst: 'chug', role: 'riff', on: 'iAC', play: { i: '0.000.000.000.00', A: '0.000.00.0.000.0|0.000.00.000.000', C: '0..0..0..0..0.0.' }, lo: 38, gain: 0.72, pan: -0.75 }, { id: 'r', inst: 'chug', role: 'riff', on: 'iAC', play: { i: '0.000.000.000.00', A: '0.000.00.0.000.0|0.000.00.000.000', C: '0..0..0..0..0.0.' }, lo: 38, gain: 0.72, pan: 0.75, hum: 0.007 }, { id: 'l', inst: 'power', role: 'riff', on: 'AC', play: { A: '................|............3-1-', C: '0---------------' }, lo: 38, gain: 0.6, pan: -0.7 }, { id: 'r', inst: 'power', role: 'riff', on: 'AC', play: { A: '................|............3-1-', C: '0---------------' }, lo: 38, gain: 0.6, pan: 0.7, hum: 0.007 },
-      { id: 'l', inst: 'power', role: 'riff', on: 'B', play: '0-------0---0---', lo: 38, gain: 0.66, pan: -0.7 }, { id: 'r', inst: 'power', role: 'riff', on: 'B', play: '0-------0---0---', lo: 38, gain: 0.66, pan: 0.7, hum: 0.007 }, { inst: 'bass', role: 'bass', play: { A: '1.111.11.1.111.1', B: '1-1-1-1-1-1-1-1-', C: '1-----------1-1-' }, lo: 26, hi: 40, gain: 0.85 }, { inst: 'shred', role: 'melody', gain: 0.62, room: 0.3, echo: 0.35 }, { inst: 'choir', role: 'pad', on: 'BC', voices: 4, lo: 55, hi: 77, gain: 0.5, room: 0.5, mood: [0.3, 1] }, { inst: 'spiccato', role: 'arp', on: 'AC', play: '0010001000100030', lo: 62, hi: 80, gain: 0.45, room: 0.3, mood: [0.62, 1] },
-      { inst: 'kick_metal', role: 'drum', play: { i: 'X...X...X...X...', A: 'X.xxX.x.X.xxX.xx', B: 'X.x.X.x.X.x.X.x.', C: 'X.......X.......', fill: 'xxxxxxxxxxxxxxxx' }, gain: 0.9 }, { inst: 'snare_metal', role: 'drum', on: 'ABC', play: { A: '....X.......X...', C: '........X.......', fill: '....X.X.X.XXXXXX' }, gain: 0.82, room: 0.2 }, { inst: 'hat', role: 'drum', on: 'A', play: 'x.x.x.x.x.x.x.x.', gain: 0.6, pan: 0.3 }, { inst: 'ride', role: 'drum', on: 'B', play: 'x.x.x.x.x.x.x.x.', gain: 0.7, pan: 0.3 }, { inst: 'crash', role: 'drum', on: 'iABC', play: { A: 'X...............|................|X...............|................', C: 'X...............', i: 'X...............|................' }, gain: 0.55, pan: -0.3, room: 0.2 }, { inst: 'tom', role: 'drum', on: 'ABC', play: { A: '................', fill: '......5.5.3.3.1.' }, lo: 45, gain: 0.7, room: 0.2 },
+      { id: 'l', inst: 'chug', role: 'riff', on: 'iAC', play: { i: '0.000.000.000.00', A: '0.000.00.0.000.0|0.000.00.000.000', C: '0..0..0..0..0.0.' }, lo: 38, gain: 1.25, pan: -0.75 }, { id: 'r', inst: 'chug', role: 'riff', on: 'iAC', play: { i: '0.000.000.000.00', A: '0.000.00.0.000.0|0.000.00.000.000', C: '0..0..0..0..0.0.' }, lo: 38, gain: 1.25, pan: 0.75, hum: 0.007 }, { id: 'l', inst: 'power', role: 'riff', on: 'AC', play: { A: '................|............3-1-', C: '0---------------' }, lo: 38, gain: 1.05, pan: -0.7 }, { id: 'r', inst: 'power', role: 'riff', on: 'AC', play: { A: '................|............3-1-', C: '0---------------' }, lo: 38, gain: 1.05, pan: 0.7, hum: 0.007 },
+      { id: 'l', inst: 'power', role: 'riff', on: 'B', play: '0-------0---0---', lo: 38, gain: 1.15, pan: -0.7 }, { id: 'r', inst: 'power', role: 'riff', on: 'B', play: '0-------0---0---', lo: 38, gain: 1.15, pan: 0.7, hum: 0.007 }, { inst: 'bass', role: 'bass', play: { A: '1.111.11.1.111.1', B: '1-1-1-1-1-1-1-1-', C: '1-----------1-1-' }, lo: 26, hi: 40, gain: 0.8 }, { inst: 'shred', role: 'melody', gain: 1.1, room: 0.3, echo: 0.35 }, { inst: 'choir', role: 'pad', on: 'BC', voices: 4, lo: 55, hi: 77, gain: 0.7, room: 0.5, mood: [0.3, 1] }, { inst: 'spiccato', role: 'arp', on: 'AC', play: '0010001000100030', lo: 62, hi: 80, gain: 0.45, room: 0.3, mood: [0.62, 1] },
+      { inst: 'kick_metal', role: 'drum', play: { i: 'X...X...X...X...', A: 'X.xxX.x.X.xxX.xx', B: 'X.x.X.x.X.x.X.x.', C: 'X.......X.......', fill: 'xxxxxxxxxxxxxxxx' }, gain: 0.75 }, { inst: 'snare_metal', role: 'drum', on: 'ABC', play: { A: '....X.......X...', C: '........X.......', fill: '....X.X.X.XXXXXX' }, gain: 0.82, room: 0.2 }, { inst: 'hat', role: 'drum', on: 'A', play: 'x.x.x.x.x.x.x.x.', gain: 0.6, pan: 0.3 }, { inst: 'ride', role: 'drum', on: 'B', play: 'x.x.x.x.x.x.x.x.', gain: 0.7, pan: 0.3 }, { inst: 'crash', role: 'drum', on: 'iABC', play: { A: 'X...............|................|X...............|................', C: 'X...............', i: 'X...............|................' }, gain: 0.55, pan: -0.3, room: 0.2 }, { inst: 'tom', role: 'drum', on: 'ABC', play: { A: '................', fill: '......5.5.3.3.1.' }, lo: 45, gain: 0.7, room: 0.2 },
     ],
   },
   calm: {
-    about: 'Tender piano and strings', bpm: [70, 82], keys: [0, 7, 5, 2], scale: 'major', form: 'iABAC', space: ['hall', 0.36],
+    about: 'Tender piano and strings', bpm: [70, 82], keys: [0, 7, 5, 2], scale: 'major', form: 'iABAC', gain: 1.6, space: ['hall', 0.36],
     chords: { i: ['Iadd9|IVmaj7|Iadd9|V'], A: ['I|V/3|vi|iii|IV|I/3|ii|V', 'Iadd9|V/3|vi|IVmaj7|I/3|IV|ii|Vsus4 V', 'vi|IV|I|V/3|vi|IV|Vsus4|V'], B: ['IV|V|iii|vi|IV|V|I|I', 'IVmaj7|I/3|ii|vi|IVmaj7|I/3|Vsus4|V'], C: ['vi|iii|IV|I|iv|I|V|V', 'bVI|bVII|I|I|bVI|bVII|Vsus4|V'] },
     tune: { cells: ['x---x-x-', 'x-----x-', 'x---x---', 'x--x----', '..x-x-x-'], lo: 69, hi: 86, on: 'ABC', busy: 0.3, leap: 1.1, ornament: 0.25 },
     parts: [
@@ -212,7 +212,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   funk: {
-    about: 'Party groove with bass and brass stabs', bpm: [106, 116], keys: [4, 9, 2, 7], scale: 'mixolydian', swing: [0.25, 0.54], form: 'iABAC', space: ['room', 0.14],
+    about: 'Party groove with bass and brass stabs', bpm: [106, 116], keys: [4, 9, 2, 7], scale: 'mixolydian', swing: [0.25, 0.54], form: 'iABAC', gain: 1.06, space: ['room', 0.14],
     chords: { i: ['I7|I7|I7|I7'], A: ['I7|I7|IV9|I7|I7|I7|IV9|V7sus4', 'I7|bVII|IV|I7|I7|bVII|IV|I7'], B: ['IV9|IV9|I7|I7|IV9|IV9|V7sus4|V7#9', 'vi7|ii9|V13|I7'], C: ['bVI|bVII|I7|I7|bVI|bVII|V7sus4|V7sus4'] },
     tune: { cells: ['x.x.x-.x', '..xx.xx-', 'x-.xx.x-', '.xx.x---', 'x.xx.x..'], lo: 67, hi: 84, on: 'ABC', busy: 0.6, leap: 1.2, ornament: 0.3 },
     parts: [
@@ -221,7 +221,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   eastern: {
-    about: 'Koto, flute and temple drums', bpm: [80, 94], keys: [2, 9, 4], scale: 'hirajoshi', form: 'iABAC', space: ['hall', 0.3], echo: [0.75, 0.3],
+    about: 'Koto, flute and temple drums', bpm: [80, 94], keys: [2, 9, 4], scale: 'hirajoshi', form: 'iABAC', gain: 1.55, space: ['hall', 0.3], echo: [0.75, 0.3],
     chords: { i: ['i5|i5|bVI|v5'], A: ['i5|i5|bVI|v5|i5|i5|bVI|v5', 'i5|bVI|i5|v5|i5|bVI|v5|i5'], B: ['bVI|bVI|i5|i5|bVI|bVI|v5|v5', 'iv|i5|bVI|v5'], C: ['i5|v5|bVI|bVI|i5|v5|v5|v5'] },
     tune: { cells: ['x-----xx', 'x---x---', 'x--x----', 'x-xx----', 'x-------'], lo: 69, hi: 88, on: 'ABC', busy: 0.3, leap: 1, ornament: 0.2, grace: 0.6 },
     parts: [
@@ -230,7 +230,7 @@ export const STYLES: Record<string, Style> = {
     ],
   },
   winter: {
-    about: 'Snow and starlight: celesta, sleigh bells, strings', bpm: [100, 116], keys: [0, 5, 10, 7], scale: 'major', form: 'iABAC', space: ['hall', 0.34], echo: [0.5, 0.2],
+    about: 'Snow and starlight: celesta, sleigh bells, strings', bpm: [100, 116], keys: [0, 5, 10, 7], scale: 'major', form: 'iABAC', gain: 1.62, space: ['hall', 0.34], echo: [0.5, 0.2],
     chords: { i: ['I|IV/t|I|V'], A: ['I|IV|I|V|I|IV|V|I', 'I|vi|IV|V|I|vi|ii|V', 'I|V/3|vi|I/5|IV|I/3|ii|V'], B: ['IV|iv|I|vi|ii|V|I|I', 'vi|iii|IV|I|ii|V7|I|I'], C: ['bVI|bVII|I|I|bVI|bVII|V|V'] },
     tune: { cells: ['x-x-x-x-', 'x---x-x-', 'x--xx-x-', 'x-x-x---'], cellsB: ['x---x---', 'x---x-x-', 'x-----x-'], lo: 72, hi: 88, on: 'ABC', busy: 0.4, leap: 1.1, ornament: 0.25 },
     parts: [
@@ -238,6 +238,14 @@ export const STYLES: Record<string, Style> = {
       { inst: 'bells', role: 'drum', play: 'x.o.x.o.x.o.x.o.', gain: 0.6, pan: 0.2, room: 0.3 }, { inst: 'oohs', role: 'pad', on: 'BC', voices: 4, lo: 55, hi: 76, gain: 0.42, room: 0.6 }, { inst: 'strings', role: 'pad', on: 'ABC', voices: 4, lo: 52, hi: 74, gain: 0.4, room: 0.5 }, { inst: 'horn', role: 'counter', on: 'BC', lo: 50, hi: 67, gain: 0.45, room: 0.5, mood: [0.4, 1] }, { inst: 'march', role: 'drum', on: 'AB', play: 'x...x.x.x...x.xr', gain: 0.35, room: 0.3, mood: [0.5, 1] }, { inst: 'timpani', role: 'drum', on: 'B', play: 'X.......x...x...', lo: 41, gain: 0.5, room: 0.35, mood: [0.55, 1] }, { inst: 'swell', role: 'leadin', on: 'AC', d: 4, gain: 0.3, room: 0.4 },
     ],
   },
+}
+/** Drums laid over a library track when the action heats up. */
+export const OVERLAY: Style = {
+  about: '', bpm: [100, 100], keys: [0], form: 'AB', space: ['room', 0.2], chords: { A: ['I5'], B: ['I5'] },
+  parts: [
+    { inst: 'taiko', role: 'drum', play: { A: 'X.....x.x.....x.|X.....x.x..x..x.', B: 'X..x..x.X..x..x.|X..x..x.X.x.xxxx' }, gain: 0.8, room: 0.3, mood: [0.62, 1] }, { inst: 'kick_soft', role: 'drum', play: 'X.......X.......', gain: 0.8, mood: [0.62, 1] }, { inst: 'shaker', role: 'drum', play: 'x.o.x.o.x.o.x.o.', gain: 0.7, pan: 0.35, mood: [0.6, 1] },
+    { inst: 'taiko_small', role: 'drum', play: '....x..x....x...|....x..x....x.xx', gain: 0.6, pan: -0.3, room: 0.3, mood: [0.78, 1] }, { inst: 'march', role: 'drum', play: { A: '....x.......x..r', B: 'x.xxx.xxx.xxx.xr' }, gain: 0.45, pan: 0.15, room: 0.25, mood: [0.86, 1] },
+  ],
 }
 /** Other words for the styles. */
 export const STYLE_ALSO: Record<string, string> = {

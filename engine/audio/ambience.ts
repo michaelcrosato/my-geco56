@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import { closest, report } from '../core/errors'
 import { fxRng } from '../core/math'
 import type { Mixer, Sound } from './mixer'
+import { PLACE_LIKE } from './names'
 
 type Bed = [sound: string, volume: number, pitch?: number]
 /** What, how often on average (seconds), volume, nearest and farthest in metres, pitch range. */
@@ -33,8 +34,8 @@ export class Ambience {
     if (list.join() === this.now.join() && this.beds.some((b) => b.playing) === list.length > 0) return
     for (const b of this.beds) b.stop(fade); this.beds = []; this.spots = []; this.now = list
     for (const n of list) {
-      const lib = this.m.g.assets.has('ambience', n), p = PLACES[n]
-      if (lib) { this.beds.push(this.m.play(n, { loop: true, fade, volume, bus: 'ambience', vary: 0, priority: 10 }, 'g.ambience')); continue }
+      const a = this.m.g.assets, lib = a.has('ambience', n) ? n : a.has('ambience', PLACE_LIKE[n]) ? PLACE_LIKE[n] : undefined, p = PLACES[n]
+      if (lib) { this.beds.push(this.m.play(lib, { loop: true, fade, volume, bus: 'ambience', vary: 0, priority: 10 }, 'g.ambience')); continue }
       if (!p) { const all = [...Object.keys(PLACES), ...(this.m.g.tool.catalog?.ambience ?? [])], near = closest(n, all, 4); report(new Error(`g.ambience('${n}'): there is no ambience called "${n}".\n  Fix: ${near.length ? `Did you mean ${near.map((x) => `"${x}"`).join(', ')}?` : `Choose one of: ${Object.keys(PLACES).join(', ')}.`}`)); continue }
       for (const [s, v, pitch] of p.beds) this.beds.push(this.m.play(s, { loop: true, fade, volume: v * volume, pitch, bus: 'ambience', vary: 0, priority: 10 }, 'g.ambience'))
       for (const s of p.spots ?? []) this.spots.push({ s: [s[0], s[1], s[2] * volume, s[3], s[4], s[5], s[6]], at: this.m.time + fxRng.range(0.3, 1.5) * s[1] })

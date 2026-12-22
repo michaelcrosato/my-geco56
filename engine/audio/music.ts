@@ -1,12 +1,13 @@
 // Music: tracks from the library that loop without a seam, pieces composed on the spot, changes on the beat, and layers that follow the action.
 import type { Game } from '../game'
 import { check, closest, report, suggest, warn } from '../core/errors'
-import { clamp, damp } from '../core/math'
+import { clamp } from '../core/math'
 import { Band, Kit, type BandOptions } from './band'
 import type { Note } from './compose'
 import { hz } from './dsp'
+import { INSTRUMENTS } from './instruments'
 import type { Mixer } from './mixer'
-import { STYLES, STYLE_ALSO } from './styles'
+import { OVERLAY, STYLES, STYLE_ALSO } from './styles'
 
 export type MusicStyle = 'orchestral' | 'battle' | 'dungeon' | 'folk' | 'pirate' | 'chiptune' | 'synthwave' | 'lofi' | 'techno' | 'horror' | 'jazz' | 'western' | 'ambient' | 'tribal' | 'puzzle' | 'metal' | 'calm' | 'funk' | 'eastern' | 'winter' | (string & {})
 export interface MusicOptions {
@@ -41,15 +42,15 @@ export interface MusicPlayer {
   /** Beats since the piece began, with fractions: for things that move to the music. */ readonly beat: number
   /** Beats per minute, 0 when unknown. */ readonly bpm: number
   /** Name of the track or style that is playing. */ readonly now: string | null
-  /** The notes of a composed piece between two beats, for rhythm games: { t: beat, d, p: pitch, v, part }. */ notes(from: number, to: number, part?: string): (Note & { part: string })[]
+  /** The notes of a composed piece between two beats, for rhythm games: { t (beat), d (length), p (pitch), v (loudness), part }. part picks an instrument or a role such as 'melody', 'bass', 'drum'. */ notes(from: number, to: number, part?: string): (Note & { part: string })[]
 }
 
 /** A library track, cut into stretches that are decoded as they are needed. */
 class Track {
-  readonly out: GainNode; private low: BiquadFilterNode; private body: GainNode; private srcs = new Set<AudioBufferSourceNode>(); private pos: number; private at = 0; private frames?: { off: number[]; data: Uint8Array; sr: number; per: number }; private whole?: AudioBuffer; private busy = false; private off = false; private ready2: { b: AudioBuffer; from: number; len: number }[] = []
-  loop: [number, number]; ready = false; started = 0; private level: number
+  readonly out: GainNode; private low: BiquadFilterNode; private body: GainNode; private srcs = new Set<AudioBufferSourceNode>(); private pos: number; private at = 0; private frames?: { off: number[]; data: Uint8Array; sr: number; per: number }; private whole?: AudioBuffer; private busy = false; private off = false; private ready2: { b: AudioBuffer; from: number; len: number; pos: number }[] = []
+  loop: [number, number]; ready = false; started = 0; /** Context time at which its first sample would have been heard. */ zero = 0
   constructor(private m: Mixer, readonly name: string, dest: AudioNode, o: PlayOptions, mood: number) {
-    const c = m.ctx, meta = m.g.assets.meta('music', name)!; this.out = c.createGain(); this.out.gain.value = 0; this.low = c.createBiquadFilter(); this.low.type = 'lowpass'; this.low.Q.value = -3; this.body = c.createGain(); this.body.connect(this.low).connect(this.out).connect(dest); this.level = mood; this.mood(mood, 0)
+    const c = m.ctx, meta = m.g.assets.meta('music', name)!; this.out = c.createGain(); this.out.gain.value = 0; this.low = c.createBiquadFilter(); this.low.type = 'lowpass'; this.low.Q.value = -3; this.body = c.createGain(); this.body.connect(this.low).connect(this.out).connect(dest); this.mood(mood, 0)
     this.loop = [meta.loopStart ?? 0, meta.loopEnd ?? meta.dur ?? 1e9]; this.pos = Math.min(o.from ?? 0, this.loop[1] - 1)
     m.g.assets.bytes('music', name).then(async (data) => { if (meta.cut) this.frames = split(data) ; if (!this.frames) { this.whole = await c.decodeAudioData(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer); if (!meta.loopEnd) this.loop = [0, this.whole.duration] } await this.more(); this.ready = true }).catch((e) => { this.off = true; report(new Error(`The music "${name}" could not be decoded (${e?.message ?? e}).\n  Fix: save it again as an ordinary MP3 file.`)) })
   }
@@ -57,21 +58,21 @@ class Track {
   private async more() {
     if (this.busy || this.off || this.ready2.length > 1) return
     this.busy = true; const from = this.pos, end = this.loop[1], len = Math.min(this.frames ? 10 : 1e9, end - from), over = 0.06
-    if (this.whole) this.ready2.push({ b: this.whole, from, len })
-    else { const f = this.frames!, sec = f.per / f.sr, a = Math.max(0, Math.floor(from / sec) - 2), z = Math.min(f.off.length - 1, Math.ceil((from + len + over) / sec) + 2), part = f.data.slice(f.off[a], f.off[z]), b = await this.m.ctx.decodeAudioData(part.buffer as ArrayBuffer); this.ready2.push({ b, from: from - a * sec, len }) }
+    if (this.whole) this.ready2.push({ b: this.whole, from, len, pos: from })
+    else { const f = this.frames!, sec = f.per / f.sr, a = Math.max(0, Math.floor(from / sec) - 2), z = Math.min(f.off.length - 1, Math.ceil((from + len + over) / sec) + 2), part = f.data.slice(f.off[a], f.off[z]), b = await this.m.ctx.decodeAudioData(part.buffer as ArrayBuffer); this.ready2.push({ b, from: from - a * sec, len, pos: from }) }
     this.pos = from + len >= end - 0.01 ? this.loop[0] : from + len; this.busy = false
   }
   begin(at: number) { this.at = this.started = at }
   play(until: number) {
     const c = this.m.ctx
     while (this.ready2.length && this.at < until) { // each stretch overlaps the next a little, where both are the same
-      const { b, from, len } = this.ready2.shift()!, s = c.createBufferSource(), g = c.createGain(), f = 0.03, at = Math.max(this.at, c.currentTime + 0.005); s.buffer = b; s.connect(g).connect(this.body)
+      const { b, from, len, pos } = this.ready2.shift()!, s = c.createBufferSource(), g = c.createGain(), f = 0.03, at = Math.max(this.at, c.currentTime + 0.005); s.buffer = b; s.connect(g).connect(this.body)
       g.gain.setValueAtTime(this.at === this.started ? 1 : 0, at); if (this.at !== this.started) g.gain.linearRampToValueAtTime(1, at + f); g.gain.setValueAtTime(1, at + len); g.gain.linearRampToValueAtTime(0, at + len + f)
-      s.start(at, from, len + f + 0.01); this.srcs.add(s); s.onended = () => { s.disconnect(); g.disconnect(); this.srcs.delete(s) }; this.at = at + len
+      s.start(at, from, len + f + 0.01); this.srcs.add(s); this.zero = at - pos; s.onended = () => { s.disconnect(); g.disconnect(); this.srcs.delete(s) }; this.at = at + len
     }
     this.more()
   }
-  mood(m: number, seconds = 1.2) { this.level = m; const now = this.m.ctx.currentTime, t = Math.max(0.01, seconds / 3), k = clamp(m * 2); this.low.frequency.setTargetAtTime(2400 * (20000 / 2400) ** k, now, t); this.body.gain.setTargetAtTime(0.66 + 0.34 * k + Math.max(0, m - 0.5) * 0.24, now, t) }
+  mood(m: number, seconds = 1.2) { const now = this.m.ctx.currentTime, t = Math.max(0.01, seconds / 3), k = clamp(m * 2); this.low.frequency.setTargetAtTime(2400 * (20000 / 2400) ** k, now, t); this.body.gain.setTargetAtTime(0.66 + 0.34 * k + Math.max(0, m - 0.5) * 0.24, now, t) }
   stop(at: number, fade: number) { this.off = true; const c = this.m.ctx; this.out.gain.cancelScheduledValues(at); this.out.gain.setTargetAtTime(0, at, Math.max(0.01, fade / 3.5)); setTimeout(() => { for (const s of this.srcs) try { s.stop() } catch { /* not started */ } this.out.disconnect(); this.body.disconnect() }, (at - c.currentTime + fade * 1.3 + 0.3) * 1000) }
 }
 /** Finds the frames of an MP3 file, each of which holds a fixed number of samples. */
@@ -94,6 +95,11 @@ const STINGERS: Record<string, { bpm: number; notes: Fl; seconds: number }> = {
   danger: { bpm: 120, seconds: 2.6, notes: [...chord('brass', 0, 2.6, [-24, -18, -12], 0.95), ...chord('tremolo', 0, 3.5, [12, 13, 18], 0.8), ['taiko', 0, 2, 0, 1], ['taiko', 0.25, 2, 0, 0.8], ['timpani', 0, 2, -24, 1]] },
 }
 
+/** The same flourish on the instruments of the style that is playing. */
+const CHIP: Record<string, string> = { brass: 'chip2', strings: 'chip2', trumpet: 'chip', horn: 'chip', timpani: 'chipbass', cello: 'chipbass', crash: 'chip_snare', glock: 'chip', harp: 'chip2', celesta: 'chip', flute: 'chip', tremolo: 'chip2', taiko: 'chip_kick' }
+const NEON: Record<string, string> = { brass: 'supersaw', strings: 'pad', trumpet: 'lead', horn: 'lead', timpani: 'synthbass', cello: 'synthbass', harp: 'pluck', celesta: 'pluck', glock: 'pluck', flute: 'lead', tremolo: 'supersaw', taiko: 'kick_808' }
+const PLAYERS: Record<string, Record<string, string>> = { chiptune: CHIP, synthwave: NEON, techno: NEON }
+const HELD: Record<string, number> = { strings: 0.5, brass: 0.2, trumpet: 0.15, horn: 0.25, cello: 0.4, flute: 0.2, tremolo: 0.5, chip: 0.03, chip2: 0.03, chipbass: 0.03, supersaw: 0.3, pad: 0.8, lead: 0.15, synthbass: 0.05 }
 type Playing = { kind: 'band'; band: Band } | { kind: 'track'; track: Track }
 /** What g.music talks to. */
 export class Music {
@@ -106,7 +112,7 @@ export class Music {
     f.stinger = (k) => this.stinger(k); f.notes = (a, b, part) => this.notes(a, b, part)
     Object.defineProperties(f, { beat: { get: () => self.beat }, bpm: { get: () => self.bpm }, now: { get: () => self.cur?.id ?? null } }); this.player = f
   }
-  private apply(seconds?: number) { const c = this.cur; if (c?.kind === 'band') c.band.mood(this.want, seconds); else c?.track.mood(this.want, seconds) }
+  private apply(seconds?: number) { const c = this.cur; if (c?.kind === 'band') c.band.mood(this.want, seconds); else { c?.track.mood(this.want, seconds); this.drums?.mood(this.want, seconds) } }
   private set(name: string | MusicOptions | null, o: PlayOptions) {
     const { g, m } = this, fade = o.fade ?? 1.5, c = m.ctx
     if (name === null || name === undefined) { this.end(c.currentTime, fade); this.cur = undefined; return }
@@ -136,31 +142,52 @@ export class Music {
   private get live() { return this.m.ctx.state === 'running' && !this.g.tool.hold }
   get beat() { const c = this.cur; if (!c?.on) return 0; const t = this.live ? this.m.ctx.currentTime - c.t0 : this.m.time - c.m0; return Math.max(0, t) * this.bpm / 60 }
   get bpm() { const c = this.cur; return c?.kind === 'band' ? c.band.song.bpm : c ? this.g.assets.meta('music', c.id)?.bpm ?? 0 : 0 }
-  private notes(from: number, to: number, part?: string) { const c = this.cur; if (c?.kind !== 'band') return []; return c.band.song.parts.filter((p) => !part || p.inst === part || p.def.role === part).flatMap((p) => p.notes.filter((n) => n.t >= from && n.t < to).map((n) => ({ ...n, part: p.inst }))).sort((a, b) => a.t - b.t) }
-  private stinger(kind: string) {
+  private notes(from: number, to: number, part?: string) { return this.cur?.kind === 'band' ? this.cur.band.notes(from, to, part) : [] }
+  /** True when a flourish can take the place of a plain sound: its instruments are there. */
+  can(kind: string) { const s = STINGERS[kind]; return !!s && s.notes.map(([inst, , , n, v]) => { const i = this.who(inst); return this.kit.get(i, INSTRUMENTS[i].drum ? 0 : this.base + n, v)?.buffer }).every((b) => b) }
+  private who(inst: string) { return (this.cur?.kind === 'band' && PLAYERS[this.cur.band.song.style]?.[inst]) || inst }
+  /** Gets the instruments of the flourishes ready while nothing else is going on. */
+  practise() { for (const k of ['win', 'lose']) this.can(k) }
+  private get base() { const c = this.cur, key = c?.kind === 'band' ? c.band.song.key : 0; return 60 + (key > 6 ? key - 12 : key) }
+  stinger(kind: string) {
     const s = STINGERS[kind]; if (!s) return report(new Error(`g.music.stinger('${kind}'): there is no such flourish.\n  Fix: ${suggest(kind, Object.keys(STINGERS))}`))
-    const c = this.cur, key = c?.kind === 'band' ? c.band.song.key : 0, base = 60 + (key > 6 ? key - 12 : key), at = this.m.ctx.currentTime + 0.05; let host = c?.kind === 'band' ? c.band : undefined
+    const c = this.cur, base = this.base, at = this.m.ctx.currentTime + 0.05; let host = c?.kind === 'band' ? c.band : undefined
     host ??= this.quiet ??= new Band(this.kit, 'calm', { seed: 1 }, this.m.graph.bus.ui); const out = this.m.ctx.createGain(); out.gain.value = 0.7; out.connect(this.m.graph.bus.ui); this.m.duck(s.seconds, 0.85)
-    for (const [inst, t, d, n, v] of s.notes) { const p = inst === 'crash' || inst === 'taiko' ? 0 : base + n, x = this.kit.get(inst, p, v, true); if (x?.buffer) host.note(x, { crash: undefined, taiko: undefined, glock: undefined, harp: undefined, celesta: undefined, timpani: undefined }[inst] ?? ({ strings: 0.5, brass: 0.2, trumpet: 0.15, horn: 0.25, cello: 0.4, flute: 0.2, tremolo: 0.5 } as any)[inst], at + t * 60 / s.bpm, d * 60 / s.bpm, p, v, out) }
+    for (const [name, t, d, n, v] of s.notes) { const inst = this.who(name), p = INSTRUMENTS[inst].drum ? 0 : base + n, x = this.kit.get(inst, p, v, true); if (x?.buffer) host.note(x, HELD[inst], at + t * 60 / s.bpm, d * 60 / s.bpm, p, v, out) }
     this.m.note({ name: `stinger ${kind}`, time: +this.g.time.toFixed(3), volume: 1, bus: 'music', from: 'synth' }); setTimeout(() => out.disconnect(), (s.seconds + 4) * 1000)
   }
-  private quiet?: Band
+  private quiet?: Band; private practised = false
+  /** When the next bar of what is playing begins. */
+  private nextBar(p: Playing, after: number) {
+    if (p.kind === 'band') { const b = p.band, bar = b.beat * b.song.meter; return b.start + Math.ceil((after - b.start) / bar) * bar }
+    const m = this.g.assets.meta('music', p.track.name); if (!m?.bpm) return after
+    const bar = 60 / m.bpm * (m.meter ?? 4), t0 = p.track.zero + (m.beat ?? 0); return t0 + Math.ceil((after - t0) / bar) * bar
+  }
+  /** Drums join a library track above the middle of the scale, in its own time. */
+  private heat(until: number) {
+    const p = this.cur, m = p?.kind === 'track' && p.on ? this.g.assets.meta('music', p.track.name) : undefined
+    if (!m?.bpm || (this.want < 0.56 && !this.drums)) return
+    if (!this.drums) this.drums = new Band(this.kit, 'drums', { bpm: m.bpm, mood: this.want }, this.m.graph.bus.music, OVERLAY)
+    const d = this.drums; if (!d.ready) return
+    if (!d.start) { d.start = this.nextBar(p!, this.m.ctx.currentTime + 0.15); d.out.gain.value = p!.volume } else { const bar = 240 / m.bpm, off = ((this.nextBar(p!, d.start - 0.02) - d.start) % bar + bar) % bar; if (off > 0.004 && off < bar - 0.004) d.start += off > bar / 2 ? off - bar : off }
+    d.play(until)
+  }
 
   /** @internal the music the game's description asks for in this scene */
   _scene() {
     const want = this.g.config.music, asked = this.asked; this.asked = false; if (asked || want === undefined) return
     const one = typeof want === 'string' || (want && typeof (want as any).style === 'string'), n = one ? want as any : (want as any)[this.g.sceneName]; if (n !== undefined) { this.want = 0.5; this.set(n, {}) }
   }
-  /** @internal */ _frame(_dt: number) {
+  /** @internal */ _frame() {
     const c = this.m.ctx, now = c.currentTime, p = this.cur; if (!p) { return }
     if (!p.on) { // wait for its notes, then come in on the beat of the one before
       if (!(p.kind === 'band' ? p.band.ready : p.track.ready)) return
-      let at = now + 0.08; const prev = this.old.at(-1); if (prev?.kind === 'band') { const b = prev.band, pos = (now + 0.1 - b.start) / b.beat, bar = Math.ceil(pos / b.song.meter) * b.song.meter; const t = b.start + bar * b.beat; at = t - now < 2.6 ? t : b.start + Math.ceil(pos) * b.beat }
-      const first = !this.old.length, fade = p.fade; for (const o of this.old) this.kill(o, at, fade); this.old = []; const node = p.kind === 'band' ? p.band : p.track, out = node.out.gain
+      let at = now + 0.08; const prev = this.old.at(-1); if (prev) { const t = this.nextBar(prev, now + 0.1); if (t - now < 3) at = t }
+      const first = !this.old.length, fade = p.fade; for (const o of this.old) this.kill(o, at, fade); this.old = []; this.drums?.stop(at, fade); this.drums = undefined; const node = p.kind === 'band' ? p.band : p.track, out = node.out.gain
       if (p.kind === 'band') p.band.start = at; else p.track.begin(at)
       out.setValueAtTime(first ? p.volume : p.volume * 0.35, at); if (!first) out.setTargetAtTime(p.volume, at, fade / 4); p.on = true; p.t0 = at; p.m0 = this.m.time
     }
-    const until = now + 0.7; if (p.kind === 'band') p.band.play(until); else p.track.play(until)
-    void damp
+    if (!this.practised && !this.m.bank.busy && now - p.t0 > 2) { this.practised = true; this.practise() }
+    const until = now + 0.7; if (p.kind === 'band') p.band.play(until); else { p.track.play(until); this.heat(until) }
   }
 }

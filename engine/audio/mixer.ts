@@ -5,7 +5,7 @@ import { Entity } from '../core/entity'
 import { closest, report, warn } from '../core/errors'
 import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
 import { cook, polish, reverberate, seamless, type RecipeOptions } from './dsp'
-import { ALSO, traitsOf, type Traits } from './names'
+import { ALSO, LIBRARY, traitsOf, type Traits } from './names'
 import { RECIPES } from './recipes'
 
 export type Bus = 'sfx' | 'ui' | 'voice' | 'ambience' | 'music'
@@ -116,13 +116,16 @@ export class Bank {
     if (name.startsWith('synth:')) { const n = name.slice(6), r = RECIPES[n] ?? RECIPES[ALSO[n]]; return r && this.recipe(n in RECIPES ? n : ALSO[n], r) }
     const a = this.g.assets, lib = a.has('sfx', name) ? [name] : this.family(name)
     if (lib.length) return this.library(name, 'sfx', lib)
+    for (const n of LIBRARY[name] ?? []) { const l = a.has('sfx', n) ? [n] : this.family(n); if (l.length) return this.library(name, 'sfx', l) }
+    if (a.has('ambience', name)) return this.library(name, 'ambience', [name])
     if (this.set && RECIPES[`${name}_${this.set}`]) return this.recipe(name, RECIPES[`${name}_${this.set}`])
     if (RECIPES[name]) return this.recipe(name, RECIPES[name])
     const base = name.replace(/_?\d+$/, ''); if (base !== name) { const d = this.find(base, deep + 1); if (d && !this.g.tool.catalog?.sfx?.includes(name)) return d }
     if (ALSO[name]) return this.find(ALSO[name], deep + 1)
-    if (a.has('ambience', name)) return this.library(name, 'ambience', [name])
     if (name.startsWith('footstep_')) return this.find('footstep_dirt', deep + 1)
   }
+  /** Is there a recording of it in the build? */
+  has(name: string) { return this.g.assets.has('sfx', name) || this.family(name).length > 0 }
   /** sword_hit stands for sword_hit_1, sword_hit_2 … */
   family(name: string) { const p = name + '_'; return this.g.assets.names('sfx').filter((n) => n.startsWith(p) && /^\d+$/.test(n.slice(p.length))) }
   private library(name: string, kind: 'sfx' | 'ambience' | 'music', list: string[]): Def {
@@ -298,7 +301,10 @@ export class Mixer {
   }
   /** @internal */ note(h: Heard) { this.log.push(h); if (this.log.length > 4000) this.log.splice(0, 1000); return h }
 
+  /** A handle for a sound that something else plays. */
+  silent(name: string) { const s = new Sound(this, name); s.playing = false; s._over = true; return s }
   play(name: string | RecipeOptions, o: SfxOptions = {}, where = 'g.sfx'): Sound {
+    if (!this.ears.length) this.listen()
     const d = this.bank.def(name, where)!, s = new Sound(this, d.name), bus = o.bus ?? d.bus ?? 'sfx'; s.def = d; s.bus = bus; s._loop = o.loop ?? d.loops
     const ent = o.at instanceof Entity ? o.at : undefined, p = o.at === undefined ? undefined : ent ? ent.pos : toVec(o.at as Place, new Vector3(), (x, z) => this.g.groundAt(x, z), `${where}('${d.name}') at`)
     const vary = o.vary ?? d.vary ?? (bus === 'sfx' ? 0.35 : 0), range = o.range ?? d.range ?? 45, near = p ? Emitter.loudness(this, p, range) : 1

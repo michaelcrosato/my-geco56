@@ -25,7 +25,7 @@ export { surfaceFrom } from './names'
 declare module '../game' {
   interface GameConfig {
     /** Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }. */
-    music?: string | MusicOptions | Record<string, string | MusicOptions | null>
+    music?: string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>
     /** Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }. */
     sounds?: Record<string, string | string[] | RecipeOptions | null>
   }
@@ -52,7 +52,7 @@ export class Audio {
   readonly ctx: BaseAudioContext
   /** The volume groups and all playing sounds, for wiring in nodes of your own. */ readonly mixer: Mixer
   /** Says what the ground is made of, for footsteps: 'grass', 'stone' … Set by the world and level builders; set your own to override. */ surface?: (x: number, z: number, e?: Entity) => string | undefined
-  /** @internal */ readonly ambience: Ambience
+  /** @internal */ readonly ambience: Ambience; /** @internal */ music!: Music
   private roomWant: RoomKind = 'auto'; private roomNow = 'none'; private roomSeen = ''; private probeAt = 0; private muffled = 0; private vol = [-1, -1, -1]; private wasPaused = false; private set = ''
   /** @internal sounds the engine plays when the game itself played none */ pending: { name: string; e: Entity; volume: number; pitch: number }[] = []
   constructor(readonly g: Game, readonly live: AudioContext | undefined, ctx: BaseAudioContext) {
@@ -76,7 +76,7 @@ export class Audio {
   /** Babbles a line of dialogue in one of ten made-up voices. seconds tells how long it takes. */
   voice(text: string, o: VoiceOptions = {}): Speaking { return say(this.mixer, text, check(o, 'VoiceOptions', 'g.audio.voice')) }
   /** Renders a composed piece to samples, much faster than it plays. For tests, and for looking at it as a spectrogram. */
-  async preview(music: MusicOptions, seconds = 20): Promise<AudioBuffer> { return renderBand(this.g, music.style, { seed: music.seed ?? 1, mood: music.intensity }, seconds) }
+  async preview(music: MusicOptions, seconds = 20, solo?: string[]): Promise<AudioBuffer> { return renderBand(this.g, music.style, { seed: music.seed ?? 1, mood: music.intensity, solo }, seconds) }
   /** Loudness of everything right now, in dB below the loudest possible. */
   get level() { const m = this.mixer.graph.meter, x = new Float32Array(m.fftSize); m.getFloatTimeDomainData(x); let s = 0; for (const v of x) s += v * v; return 10 * Math.log10(s / x.length + 1e-12) }
   private filters(t: number) { const G = this.mixer.graph, now = this.ctx.currentTime, p = this.g.paused, k = 0.028 ** this.muffled; G.world.frequency.setTargetAtTime(20000 * k, now, t); G.tune.frequency.setTargetAtTime(20000 * Math.min(0.03 ** (this.muffled * 0.6), p ? 0.045 : 1), now, t); G.tuneGain.gain.setTargetAtTime(p ? 0.6 : 1, now, t) }
@@ -85,7 +85,7 @@ export class Audio {
     const { g, mixer } = this, G = mixer.graph, now = this.ctx.currentTime, s = g.save, lvl = (v: any) => v === undefined || v === true ? 1 : v === false ? 0 : clamp(+v) ** 1.6
     const all = g.tool.mute ? 0 : lvl(s.$sound), mus = lvl(s.$music), sfx = lvl(s.$sfx)
     if (all !== this.vol[0]) { G.out.gain.setTargetAtTime(1, now, 0.03); this.master.gain.setTargetAtTime(all, now, 0.03); this.vol[0] = all }
-    if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus * 0.62, now, 0.05), this.vol[1] = mus
+    if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus * 0.75, now, 0.05), this.vol[1] = mus
     if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'voice', 'ambience'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
     if (g.paused !== this.wasPaused) { this.wasPaused = g.paused; G.worldGain.gain.setTargetAtTime(g.paused ? 0 : 1, now, 0.06); this.filters(0.08) }
     mixer.rich = g.render.quality.name !== 'low'; const rig = g.render.rigs[0]; mixer.hrtf = /high|ultra/.test(g.render.quality.name) && rig?.mode === 'first'
@@ -152,9 +152,13 @@ export const audioPlugin: Plugin = {
     if (live) unlock(live); else warn('This browser gave the game no sound output.', 'Nothing to change in the game; it runs silently here.')
     a.mixer.bank.custom = g.config.sounds ?? {}
     for (const [k, v] of Object.entries(a.mixer.bank.custom)) if (v && typeof v === 'object' && !Array.isArray(v)) check(v, 'RecipeOptions', `game({ sounds: { ${k} } })`)
-    g.sfx = (name, o = {}) => { if (name === undefined || name === null) fail('g.sfx() was given no sound.', "Example: g.sfx('explosion', { at: enemy }). Search names with ./geco find explosion"); if (typeof name === 'object') check(name, 'RecipeOptions', 'g.sfx'); return a.mixer.play(name, check(o, 'SfxOptions', 'g.sfx') ?? {}) }
+    const m = g.config.music as any; if (m && typeof m === 'object') { if (typeof m.style === 'string') check(m, 'MusicOptions', 'game({ music })'); else for (const [scene, v] of Object.entries(m)) { if (v && typeof v === 'object') check(v, 'MusicOptions', `game({ music: { ${scene} } })`); if (!g.sceneTable()[scene] && scene !== 'title') warn(`game({ music }) names a scene "${scene}" that does not exist.`, `${suggest(scene, ['title', ...Object.keys(g.sceneTable())])} For one kind of music everywhere: music: { style: 'folk' }.`) } }
+    g.sfx = (name, o = {}) => { if (name === undefined || name === null) fail('g.sfx() was given no sound.', "Example: g.sfx('explosion', { at: enemy }). Search names with ./geco find explosion"); if (typeof name === 'object') check(name, 'RecipeOptions', 'g.sfx')
+      const jingle = typeof name === 'string' && o.at === undefined && !a.mixer.bank.custom[name] ? ({ win: 'win', victory: 'win', complete: 'win', lose: 'lose', defeat: 'lose', game_over: 'lose' } as Record<string, string>)[name] : undefined
+      if (jingle && !a.mixer.bank.has(jingle) && music.can(jingle)) { music.stinger(jingle); return a.mixer.silent(name as string) }
+      return a.mixer.play(name, check(o, 'SfxOptions', 'g.sfx') ?? {}) }
     g.ambience = (n, o = {}) => { check(o, 'AmbienceOptions', 'g.ambience'); a.ambience.play(n, o.volume, o.fade) }
-    g.music = new Music(g, a.mixer).player
+    const music = a.music = new Music(g, a.mixer); g.music = music.player
     // What the game is likely to need is decoded while the title is shown.
     for (const n of g.assets.names('sfx')) { const d = a.mixer.bank.def(n); for (const t of d?.takes ?? []) a.mixer.bank.load(t) }
   },
@@ -169,9 +173,9 @@ export const audioPlugin: Plugin = {
     g.on('look', () => a.dress())
     void DULL
   },
-  sceneReady(g) { (g.music as any)._scene?.() },
+  sceneReady(g) { g.audio.music._scene() },
   postTick(g) { g.audio.settle() },
-  frame(g, dt) { g.audio.frame(dt); (g.music as any)._frame?.(dt) },
+  frame(g, dt) { g.audio.frame(dt); g.audio.music._frame() },
   sceneEnd(g) { const a = g.audio; a.mixer.stopWorld(0.25); a.ambience.play(null, 1, 0.6); a.muffle(0); a.reverb('auto') },
 }
 void RECIPES

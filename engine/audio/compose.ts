@@ -59,7 +59,7 @@ const beats = (cell: string, meter: number): [number, number, boolean][] => { co
 
 /** Writes a tune over the chords: many are tried and the most singable wins. */
 export function tune(g: Ground, o: { cells: string[]; from: number; bars: number; lo: number; hi: number; leap?: number; rest?: number }, R: Dice): Note[] {
-  const n = g.scale.length, base = o.lo + mod(g.key - o.lo, 12) - 12, top = o.hi, all: Note[][] = [], M = g.meter
+  const n = g.scale.length, base = o.lo + mod(g.key - o.lo, 12) - 12, top = o.hi, M = g.meter
   let best: Note[] = [], score = -Infinity
   for (let k = 0; k < 90; k++) {
     const a = pick(R, o.cells), b = pick(R, o.cells), c = pick(R, o.cells), motif = [...beats(a, M), ...beats(b, M).map(([t, d, x]) => [t + M, d, x] as [number, number, boolean])]
@@ -79,11 +79,12 @@ export function tune(g: Ground, o: { cells: string[]; from: number; bars: number
         out.push({ t: at, d, p, v: 0.62 + (x ? 0.2 : 0) + (t % 1 < 0.01 ? 0.08 : 0) + (ph === 2 ? 0.08 : 0) })
       })
     }
+    out.forEach((x, i) => { const next = out[i + 1]; if (next) x.d = Math.min(x.d, next.t - x.t) })
     // What makes a tune worth keeping.
     let s = 0, peak = -1, peaks = 0, low = 999, same = 0
     out.forEach((x, i) => { if (x.p > peak) { peak = x.p; peaks = 1 } else if (x.p === peak) peaks++; low = Math.min(low, x.p); if (!i) return; const j = x.p - out[i - 1].p, a = Math.abs(j); s += a === 0 ? (++same > 1 ? -3 : -0.4) : (same = 0, a <= 2 ? 1 : a <= 4 ? 0.7 : a <= 7 ? 0 : -2.5 * a / 7); if (i > 1) { const j0 = out[i - 1].p - out[i - 2].p; if (Math.abs(j0) > 5) s += Math.sign(j0) !== Math.sign(j) && a <= 4 ? 1.2 : -2 } const c = g.chordAt(x.t + 0.01); if (x.d >= 1 && !inChord(c, x.p)) s -= 2.5; if (!inChord(c, x.p) && a > 3) s -= 1.5 })
     s /= Math.sqrt(out.length); const range = peak - low, when = out.findIndex((x) => x.p === peak) / out.length; s += range < 5 ? -4 : range > 17 ? -3 : 1; s += peaks === 1 ? 1.2 : peaks === 2 ? 0.4 : -0.6; s += when > 0.4 && when < 0.85 ? 1 : 0; s -= Math.abs(out.length / o.bars - 4.2) * 0.25 * (o.rest ?? 1); s += R.next() * 0.8
-    if (s > score) { score = s; best = out } void all
+    if (s > score) { score = s; best = out }
   }
   return best
 }
@@ -93,17 +94,26 @@ function decorate(g: Ground, notes: Note[], R: Dice, amount: number): Note[] {
 }
 const nextInScale = (g: Ground, p: number, dir: number) => { for (let q = p + dir; Math.abs(q - p) < 4; q += dir) if (g.scale.includes(mod(q - g.key, 12))) return q; return p + dir * 2 }
 
+const DARK: Record<string, string> = { I: 'i', IV: 'iv', ii: 'iv', iii: 'bIII', vi: 'bVI', II: 'bII' }, BRIGHT: Record<string, string> = { i: 'I', iv: 'IV', v: 'V', bIII: 'iii', bVI: 'vi', bVII: 'V', bII: 'ii', bV: 'IV' }
+/** The same harmony in the other mood: major to minor, or minor to major. */
+function shaded(sym: string, to?: 'bright' | 'dark') {
+  if (!to) return sym
+  const m = /^([b#]?(?:vii|vi|iv|v|iii|ii|i))(.*?)(\/\w)?$/i.exec(sym)!, r = (to === 'dark' ? DARK : BRIGHT)[m[1]]; if (!r) return sym
+  const small = r.replace('b', '') === r.replace('b', '').toLowerCase(), k = m[2]; return r + (to === 'dark' ? (small ? ({ maj7: '7', maj9: '9' } as any)[k] ?? k : k === '7' ? 'maj7' : k === '9' ? 'maj9' : k) : k === 'hdim' || k === '7b9' ? '7' : k === '7' && !small && r !== 'V' ? 'maj7' : k) + (m[3] ?? '')
+}
+const MODE: Record<string, Record<string, string>> = { dark: { major: 'minor', lydian: 'minor', mixolydian: 'dorian', pentatonic: 'minpent' }, bright: { minor: 'major', dorian: 'mixolydian', phrygian: 'major', harmonic: 'major', hirajoshi: 'pentatonic', minpent: 'pentatonic' } }
+
 /** Composes one time through a piece. pass counts up as it goes on, so that it never quite repeats. */
-export function compose(name: string, o: { seed?: number; key?: number; bpm?: number; pass?: number; bars?: number } = {}): Song {
-  const S = STYLES[name], seed = o.seed ?? 1, pass = o.pass ?? 0, R = new Dice(seed * 131 + 7), V = new Dice(seed * 131 + 7 + pass * 977)
-  const key = o.key ?? pick(R, S.keys), bpm = Math.round(o.bpm ?? S.bpm[0] + R.next() * (S.bpm[1] - S.bpm[0])), scale = SCALES[S.scale ?? 'major'], M = S.meter ?? 4, B = o.bars ?? S.bars ?? 8
+export function compose(name: string, o: { seed?: number; key?: number; bpm?: number; pass?: number; bars?: number; shade?: 'bright' | 'dark' } = {}, S: Style = STYLES[name]): Song {
+  const seed = o.seed ?? 1, pass = o.pass ?? 0, R = new Dice(seed * 131 + 7), V = new Dice(seed * 131 + 7 + pass * 977)
+  const key = o.key ?? pick(R, S.keys), bpm = Math.round(o.bpm ?? S.bpm[0] + R.next() * (S.bpm[1] - S.bpm[0])), mode = S.scale ?? 'major', scale = SCALES[(o.shade && MODE[o.shade][mode]) ?? mode], M = S.meter ?? 4, B = o.bars ?? S.bars ?? 8
   const plan: Record<string, string> = {}; for (const [l, list] of Object.entries(S.chords)) plan[l] = pick(R, list)
   // form
   const form = pass ? S.form.replace(/^i/, '') : S.form, sections: Section[] = [], seen: Record<string, number> = {}; let bar = 0
   for (const letter of form) { const bars = letter === 'i' ? S.intro ?? 4 : letter === 'C' ? S.bridge ?? B : B, nth = seen[letter] = (seen[letter] ?? -1) + 1; sections.push({ letter, bar, bars, nth: nth + pass * 2 }); bar += bars }
   // harmony
   const chords: Chord[] = []
-  for (const s of sections) { const list = (plan[s.letter] ?? plan.A).split('|'); for (let b = 0; b < s.bars; b++) { const syms = list[(s.letter === 'i' ? b : b) % list.length].trim().split(/\s+/), d = M / syms.length; syms.forEach((c, i) => chords.push({ t: (s.bar + b) * M + i * d, d, ...readChord(c, key) })) } }
+  for (const s of sections) { const list = (plan[s.letter] ?? plan.A).split('|'); for (let b = 0; b < s.bars; b++) { const syms = list[b % list.length].trim().split(/\s+/), d = M / syms.length; syms.forEach((c, i) => chords.push({ t: (s.bar + b) * M + i * d, d, ...readChord(shaded(c, o.shade), key) })) } }
   const g: Ground = { key, scale, meter: M, chordAt: (t) => { let a = 0, b = chords.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (chords[m].t <= t + 1e-6) a = m; else b = m - 1 } return chords[a] } }
   // tunes: one for each letter, written once per piece
   const lead = S.tune, tunes: Record<string, Note[]> = {}
@@ -166,7 +176,7 @@ function write(p: Part, S: Style, g: Ground, sections: Section[], tunes: Record<
         if (def.role === 'riff') { const k = INDEX.indexOf(ch); if (k >= 0) { let q = near(lo + 3, c.root); while (q < lo) q += 12; put(at, d * (def.legato ?? 0.95), q + k, v * e) } continue }
         if (def.role === 'arp') { const k = INDEX.indexOf(ch); if (k < 0) continue; const set = [...new Set(c.tones.map((t) => t % 12))].sort((a, b) => a - b), r = near(lo + 4, c.root), base = r < lo ? r + 12 : r; let q = base + set[k % set.length] + 12 * Math.floor(k / set.length); while (q > hi) q -= 12; put(at, d * (def.legato ?? 1), q, v * 0.95 * e); continue }
         // comp: chords in rhythm, strummed if asked
-        if (!prev || i === 0 || !onBeat || true) prev = voicing(c, def.voices ?? 4, lo, hi, prev)
+        prev = voicing(c, def.voices ?? 4, lo, hi, prev)
         const up = ch === 'u', order = up ? [...prev].reverse().slice(0, 3) : prev, gap = (def.strum ?? 0) * (0.8 + V.next() * 0.4); order.forEach((q, k) => put(at + k * gap, d * (def.legato ?? 0.9), q, (up ? 0.52 : v) * e * (1 - k * 0.03)))
       }
     }

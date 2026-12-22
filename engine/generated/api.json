@@ -77,6 +77,11 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    },
+    "solo": {
+     "type": "string[]",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -389,7 +394,7 @@
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
     },
     "music": {
-     "type": "string | MusicOptions | Record<string, string | MusicOptions | null>",
+     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
      "optional": true,
      "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
     },

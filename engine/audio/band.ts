@@ -1,7 +1,7 @@
 // Plays a score: gets each instrument's notes from the library or the synthesiser, and mixes them with room, echo and layers that follow the mood.
 import type { AssetMeta } from '../core/assets'
 import { clamp, smooth } from '../core/math'
-import { compose, type Part, type Song } from './compose'
+import { compose, type Note, type Part, type Song } from './compose'
 import { cook, Dice, midiHz, polish } from './dsp'
 import { INSTRUMENTS } from './instruments'
 import { Bank, impulse } from './mixer'
@@ -52,20 +52,28 @@ function round(ch: Float32Array[], sr: number, [a, b]: [number, number]) {
 }
 
 interface Strip { part: Part; gain: GainNode; cut?: BiquadFilterNode; at: number }
-export interface BandOptions { seed?: number; key?: number; bpm?: number; shade?: 'bright' | 'dark'; mood?: number }
+export interface BandOptions { seed?: number; key?: number; bpm?: number; shade?: 'bright' | 'dark'; mood?: number; /** Only these instruments, to check one by itself. */ solo?: string[] }
 /** A composed piece that is playing. */
 export class Band {
   song: Song; readonly out: GainNode; readonly style: Style
   /** Context time of the first beat of this time through. */ start = 0
   private strips: Strip[] = []; private next?: Song; private bus: { dry: GainNode; pump: GainNode; room: GainNode; echo: GainNode }; private nodes: AudioNode[] = []; private level: number; private dice = new Dice(9); private playing = new Set<AudioBufferSourceNode>(); private spread = new Map<Strip, AudioNode[]>(); /** Uses two takes for chords of strings, brass and voices. */ wide = true
-  constructor(readonly kit: Kit, name: string, readonly o: BandOptions, dest: AudioNode) {
-    const c = kit.ctx, S = this.style = STYLES[name]; this.song = compose(name, o); this.level = o.mood ?? 0.5
+  constructor(readonly kit: Kit, name: string, readonly o: BandOptions, dest: AudioNode, own?: Style) {
+    const c = kit.ctx, S = this.style = own ?? STYLES[name]; this.song = compose(name, o, S); this.level = o.mood ?? 0.5
     const g = (v = 1) => { const n = c.createGain(); n.gain.value = v; this.nodes.push(n); return n }
-    this.out = g(0); this.out.connect(dest); const main = g(S.gain ?? 1); main.connect(this.out)
+    this.out = g(0); this.out.connect(dest); const main = this.main = g(this.swell(this.level)); main.connect(this.out)
     const dry = g(), pump = g(), room = g(), echo = g(); dry.connect(main); pump.connect(main); this.bus = { dry, pump, room, echo }
     const conv = c.createConvolver(); conv.normalize = false; conv.buffer = kit.room(S.space[0]); const wet = g(S.space[1]), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; room.connect(hp).connect(conv).connect(wet).connect(main); this.nodes.push(conv, hp)
     if (S.echo) { const d = c.createDelay(2), f = c.createBiquadFilter(), fb = g(S.echo[1]); f.type = 'lowpass'; f.frequency.value = 3200; d.delayTime.value = Math.min(1.9, S.echo[0] * 60 / this.song.bpm); echo.connect(d).connect(f).connect(fb).connect(d); const side = c.createStereoPanner(); side.pan.value = 0.25; f.connect(side).connect(main); const eg = g(0.35); f.connect(eg).connect(room); this.nodes.push(d, f, side) }
     this.wire(); this.prepare()
+  }
+  private main: GainNode; private swell(m: number) { return (this.style.gain ?? 1) * (0.8 + 0.35 * m) }
+  /** Beats played before this time through. */ private before = 0
+  private following() { return this.next ??= compose(this.song.style, { ...this.o, seed: this.song.seed, key: this.song.key, bpm: this.song.bpm, pass: this.song.pass + 1 }, this.style) }
+  /** Notes between two beats counted from the very beginning, in this time through and the next. */
+  notes(from: number, to: number, part?: string) {
+    const len = this.song.bars * this.song.meter, out: (Note & { part: string })[] = [], take = (s: Song, off: number) => { for (const p of s.parts) if (!part || p.inst === part || p.def.role === part) for (const n of p.notes) if (n.t + off >= from && n.t + off < to) out.push({ ...n, t: n.t + off, part: p.inst }) }
+    take(this.song, this.before); if (to > this.before + len) take(this.following(), this.before + len); return out.sort((a, b) => a.t - b.t)
   }
   /** Builds a strip on the mixing desk for every part. */
   private wire() {
@@ -79,7 +87,7 @@ export class Band {
       this.strips.push({ part, gain, cut, at: 0 })
     }
   }
-  private loud(p: Part, m: number) { const [a, b] = p.def.mood ?? [0, 1]; return (p.def.gain ?? 0.6) * (a <= 0 ? 1 : smooth(a - 0.08, a + 0.08, m)) * (b >= 1 ? 1 : 1 - smooth(b - 0.08, b + 0.08, m)) }
+  private loud(p: Part, m: number) { if (this.o.solo && !this.o.solo.includes(p.inst)) return 0; const [a, b] = p.def.mood ?? [0, 1]; return (p.def.gain ?? 0.6) * (a <= 0 ? 1 : smooth(a - 0.08, a + 0.08, m)) * (b >= 1 ? 1 : 1 - smooth(b - 0.08, b + 0.08, m)) }
   /** Asks for every note of the piece, those needed first in front. */
   private prepare() {
     const list = this.song.parts.flatMap((p) => p.notes.map((n) => ({ t: n.t, i: p.inst, p: n.p, v: n.v }))).sort((a, b) => a.t - b.t); for (const n of list) this.kit.get(n.i, n.p, n.v)
@@ -90,7 +98,7 @@ export class Band {
   /** Beats, with the swing of the style, to seconds. */
   time(t: number) { const [u, s] = this.song.swing, w = u * 2, k = Math.floor(t / w + 1e-6), x = t / w - k; return this.start + (k + (x < 0.5 ? x * 2 * s : s + (x - 0.5) * 2 * (1 - s))) * w * this.beat }
   /** Changes how fierce it is, over some seconds. */
-  mood(m: number, seconds = 1.2) { this.level = clamp(m); const now = this.kit.ctx.currentTime; for (const s of this.strips) { s.gain.gain.setTargetAtTime(this.loud(s.part, this.level), now, seconds / 3); if (s.cut) s.cut.frequency.setTargetAtTime(s.part.def.cut![0] * (s.part.def.cut![1] / s.part.def.cut![0]) ** this.level, now, seconds / 3) } }
+  mood(m: number, seconds = 1.2) { this.level = clamp(m); const now = this.kit.ctx.currentTime; this.main.gain.setTargetAtTime(this.swell(this.level), now, seconds / 3); for (const s of this.strips) { s.gain.gain.setTargetAtTime(this.loud(s.part, this.level), now, seconds / 3); if (s.cut) s.cut.frequency.setTargetAtTime(s.part.def.cut![0] * (s.part.def.cut![1] / s.part.def.cut![0]) ** this.level, now, seconds / 3) } }
   /** Sends all notes up to a moment to the sound card. */
   play(until: number) {
     const c = this.kit.ctx, end = this.song.bars * this.song.meter
@@ -102,12 +110,12 @@ export class Band {
         const when = Math.max(at, c.currentTime), long = n.d * this.beat
         // A section recorded as one point is spread out by a second take on the other side.
         if (x.other && this.wide && (d.role === 'pad' || d.role === 'comp') && x.hold) { let e = this.spread.get(s); if (!e) { e = [-0.8, 0.8].map((p) => { const q = c.createStereoPanner(); q.pan.value = p; q.connect(s.gain); this.nodes.push(q); return q }); this.spread.set(s, e) } this.note(x, I.off, when, long, n.p, n.v * 0.82, e[0]); this.note(x.other, I.off, when + 0.012, long, n.p + 0.04, n.v * 0.78, e[1]) }
-        else this.note(x, I.off, when, long, n.p, n.v, s.gain)
+        else this.note(d.id === 'r' && x.other ? x.other : x, I.off, when, long, n.p, n.v, s.gain)
         if (this.style.pump && s.part.inst.startsWith('kick')) { const p = this.bus.pump.gain; p.setValueAtTime(1 - this.style.pump * Math.min(1, this.loud(s.part, this.level) * 1.2), Math.max(at, c.currentTime)); p.linearRampToValueAtTime(1, Math.max(at, c.currentTime) + Math.min(0.3, this.beat * 0.8)) }
       }
     }
-    if (!this.next && this.time(end) < until + 6) { this.next = compose(this.song.style, { ...this.o, seed: this.song.seed, key: this.song.key, bpm: this.song.bpm, pass: this.song.pass + 1 }) }
-    if (this.time(end) < until && this.next) { this.start = this.time(end); this.song = this.next; this.next = undefined; this.strips.forEach((s, i) => { s.part = this.song.parts[i]; s.at = 0 }); this.play(until) }
+    if (this.time(end) < until + 6) this.following()
+    if (this.time(end) < until && this.next) { this.start = this.time(end); this.before += end; this.song = this.next; this.next = undefined; this.strips.forEach((s, i) => { s.part = this.song.parts[i]; s.at = 0 }); this.play(until) }
   }
   /** One note. */
   note(x: Voice, off: number | undefined, at: number, long: number, midi: number, v: number, dest: AudioNode) {

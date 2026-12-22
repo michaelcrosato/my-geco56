@@ -15,6 +15,16 @@ export const ALSO: Record<string, string> = {
   water: 'splash', drop: 'drip', nitro: 'boost', turbo: 'boost', drift: 'skid', brake: 'skid', tyre: 'skid', screech: 'skid', honk: 'horn', crash: 'impact_metal', car_crash: 'impact_metal', monster: 'growl', zombie: 'moan', scream: 'roar', bird: 'chirp', crowd: 'cheer', clap: 'applause', heartbeat_loop: 'heartbeat', radar: 'sonar', warning: 'alarm', buzzer: 'ui_error', notification: 'beep', message: 'beep', eat: 'crunch', bite: 'crunch', drink: 'bubbles',
 }
 
+/** Library sounds that serve for the engine's own names, best first. They are used when the build has them. */
+export const LIBRARY: Record<string, string[]> = {
+  swing: ['sword_swing', 'whoosh_fast'], swing_heavy: ['whoosh_heavy'], dash: ['whoosh_fast'], whoosh: ['whoosh_medium'], bounce: ['boing'], land: ['land_soft'], skid: ['tyre_skid'], hit: ['hit_punch'], hit_heavy: ['hit_big'], hit_metal: ['sword_hit'], parry: ['sword_clash'], block: ['shield_block'], hurt: ['grunt'], die: ['scream'], crunch: ['bite'],
+  impact_wood: ['wood_hit'], impact_metal: ['metal_hit'], impact_stone: ['stone_hit'], impact_soft: ['thud'], break_glass: ['glass_break'], break_wood: ['wood_break'], break_stone: ['rock_break'], shot: ['shot_pistol'], reload: ['gun_reload'], empty: ['gun_empty'], shell: ['shell_drop'],
+  door_open: ['door_open_wood'], door_close: ['door_close_wood'], door_tech: ['door_scifi'], chest: ['chest_open'], unlock: ['lock_open'], switch: ['switch_click'], clank: ['metal_clang'], horn: ['car_horn'], siren: ['siren_police'], drip: ['water_drip'], splash: ['splash_big'], bubbles: ['bubble'], growl: ['monster_growl'], roar: ['monster_roar'], moan: ['zombie_moan'], chirp: ['bird_chirp'], cheer: ['crowd_cheer'], applause: ['crowd_applause'], magic: ['magic_cast'],
+}
+/** Places that borrow the recorded ambience of another. */
+export const PLACE_LIKE: Record<string, string> = {
+  autumn: 'pinewood', cherry: 'forest_spring', farmland: 'meadow', savanna: 'cicadas', island: 'beach', canyon: 'desert', wasteland: 'sandstorm', snow: 'snow_wind', blizzard: 'snow_wind', volcano: 'lava', graveyard: 'night', dungeon: 'cave', crypt: 'cave_wind', mine: 'cave', sewer: 'cave', lab: 'facility', crickets: 'night', river: 'stream', wind: 'wind_trees', village: 'market', crowd: 'stadium',
+}
 export interface Traits { bus?: Bus; vary?: number; priority?: number; limit?: number; range?: number; duck?: number; gap?: number }
 /** How sounds behave, by the start of their name. The first that fits counts. */
 const TRAITS: [RegExp, Traits][] = [
