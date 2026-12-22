@@ -76,3 +76,8 @@ test('explore wins a small dungeon by itself: key, locked door, chest, fights, m
   const r = await pilot(s, async (t) => t.explore({ seconds: 400 })), foe = Object.values(r.foes)[0]; assert.equal(r.end, 'won', JSON.stringify(r)); assert.ok(r.seconds > 5 && r.seconds < 400); assert.ok(foe.met > 0 && foe.beaten > 0 && foe.dealt > 0 && foe.seconds > 0); assert.deepEqual(await s.errors(), []); await s.close()
   const q = await play(LOCKED + `g.use(g.box({ pos: [l.at(5, 2).x, 0.5, 0] }), { label: 'Out', run: () => g.win() })`, { config: `controls: ['attack', 'interact']` }); const w = await pilot(q, async (t) => t.explore({ seconds: 60 })); assert.equal(w.end, 'stuck'); assert.match(w.stuckAt, /locked door "gold"/); await q.close()
 })
+test('something big is used from beside it, wherever its middle is', async () => {
+  const s = await play(`g.plane({ size: [60, 0, 60] }); const h = g.character('knight_m', { pos: [0, 0], control: true, tag: 'h' }), b = g.model((m) => { m.paint('stone'); m.cylinder(3, 2).at(0, 1) }).put({ pos: [0, 5], tag: 'big' }); g.state.used = 0; g.use(b, { run: () => { g.state.used++ } })`, { config: `controls: ['interact']` })
+  const go = async (z) => { await s.eval(async (g, z) => { const h = g.find('h'); h.pos.set(0, 0, z); h._snap(); await __geco.run(0.2); g.player.input.set({ press: ['interact'] }); await __geco.run(0.3) }, z); return s.eval((g) => g.state.used) }
+  assert.equal(await go(-2), 0, 'four metres away is too far'); assert.equal(await go(1.4), 1, 'beside it, 3.6 m from its middle'); await s.close()
+})

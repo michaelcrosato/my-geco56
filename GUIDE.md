@@ -34,7 +34,7 @@ game({
     const beacon = g.model((m) => {                                    // your own models are what makes a game yours
       m.paint('#8d8578', 'stone'); m.cylinder(1.5, 0.5, { top: 1.25, sides: 10 }).at(0, 0.25); m.around(9, 1.2, () => m.rock(0.5, 0.4).at(0, 0.6))
       m.paint('wood'); m.around(6, 0.45, () => m.cylinder(0.11, 1.3).turn(-0.6).at(0, 1))
-    }).put({ pos: [0, 2] })
+    }).put({ pos: [0, 2], tag: 'beacon' })
     const [hermitAt, ...places] = world.spots(NEED + 1, { from: 12, apart: 22, room: 3 })
 
     for (const at of places) {

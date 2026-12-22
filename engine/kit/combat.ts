@@ -286,6 +286,11 @@ declare module '../game' {
     respawn(e: any): void
   }
 }
+/** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
+function gapTo(w: Entity, e: Entity) {
+  let d = w.dist(e) - (e.data.radius ?? 0); if (d < 1 || d > 12 || !e.body || e.actor) return d
+  const at = { x: w.pos.x, y: w.pos.y + 0.9, z: w.pos.z }; for (const c of e.body.colliders) { const q = c.projectPoint(at, true); if (q) d = Math.min(d, 0.35 + (q.isInside ? 0 : Math.hypot(q.point.x - at.x, q.point.z - at.z))) } return d
+}
 /** Is a hittable b? */
 const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 
@@ -438,7 +443,7 @@ export const combatPlugin: Plugin = {
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {
       const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
-      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = w.dist(u.e) - (u.e.data.radius ?? 0); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
+      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact' } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact', go = best.o.hold ? p.input.held(a) >= best.o.hold && p.input.held(a) - dt < best.o.hold : p.input.pressed(a, 0.15)
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); best.o.run(w, best.e); best.e.emit('interact', w) }
