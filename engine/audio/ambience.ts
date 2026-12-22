@@ -1,4 +1,5 @@
 // The sound of a place: a bed that never repeats noticeably, and now and then something in the distance.
+import type { Game } from '../game'
 import { Vector3 } from 'three'
 import { closest, report } from '../core/errors'
 import { clamp, fxRng } from '../core/math'
@@ -25,6 +26,8 @@ export const PLACES: Record<string, Place> = {
   crowd: { beds: [], spots: [['cheer', 4, 0.35, 14, 30, 0.8, 1.1], ['applause', 7, 0.35, 14, 30]] }, tavern: { beds: [['fire', 0.6]] },
 }
 /** Plays and cross-fades ambiences. */
+/** @internal Can this place be heard in this build? For parts of the engine that would like a background sound but do not insist. */
+export const placeReady = (g: Game, n: string) => g.assets.has('ambience', n) || g.assets.has('ambience', PLACE_LIKE[n]) || n in PLACES
 export class Ambience {
   /** What is playing now. */ now: string[] = []
   private beds: Sound[] = []; private spots: { s: Spot; at: number }[] = []
@@ -36,6 +39,7 @@ export class Ambience {
     for (const n of list) {
       const a = this.m.g.assets, lib = a.has('ambience', n) ? n : a.has('ambience', PLACE_LIKE[n]) ? PLACE_LIKE[n] : undefined, p = PLACES[n]
       if (lib) { this.beds.push(this.m.play(lib, { loop: true, fade, volume, bus: 'ambience', vary: 0, priority: 10 }, 'g.ambience')); continue }
+      if (!p && this.m.g.tool.catalog?.ambience?.includes(n)) { report(this.m.g.assets.missing('ambience', n, 'g.ambience()')); continue }
       if (!p) { const all = [...Object.keys(PLACES), ...(this.m.g.tool.catalog?.ambience ?? [])], near = closest(n, all, 4); report(new Error(`g.ambience('${n}'): there is no ambience called "${n}".\n  Fix: ${near.length ? `Did you mean ${near.map((x) => `"${x}"`).join(', ')}?` : `Choose one of: ${Object.keys(PLACES).join(', ')}.`}`)); continue }
       for (const [s, v, pitch] of p.beds) this.beds.push(this.m.play(s, { loop: true, fade, volume: v * volume, pitch, bus: 'ambience', vary: 0, priority: 10 }, 'g.ambience'))
       for (const s of p.spots ?? []) this.spots.push({ s: [s[0], s[1], s[2] * volume, s[3], s[4], s[5], s[6]], at: this.m.time + fxRng.range(0.3, 1.5) * s[1] })

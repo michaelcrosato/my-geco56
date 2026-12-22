@@ -1,4 +1,5 @@
 // A place built from a map: walls, floors, doors, lamps, furniture and light in one object.
+import { placeReady } from '../../audio/ambience'
 import { Box3, Color, Object3D, PMREMGenerator, Scene, Vector3, type WebGLCubeRenderTarget, type BufferAttribute, type Mesh } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
@@ -255,7 +256,7 @@ export class Level {
     const { g, style } = this, sky = (g as any).sky; carrier ??= new LevelLight(); g.scene.add(carrier); lit = this; this.light.use(carrier, this.reflections)
     // The sky's own indoor mood, where it has one, keeps rain and clouds out; the lamps are ours.
     if (sky && !this.outdoors) guard('level sky', () => { if (typeof sky.set === 'function') sky({ indoor: style.mood.air }) })
-    guard('level ambience', () => { if (style.ambience) (g as any).ambience?.(style.ambience) })
+    if (style.ambience && placeReady(g, style.ambience)) guard('level ambience', () => g.ambience(style.ambience!))
   }
   /** Takes a picture of the largest room for shiny things to reflect. An empty picture stands in meanwhile, so that every shader is made only once. */
   private reflect() {
