@@ -7,7 +7,7 @@ import { check, fail } from '../core/errors'
 import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
-import { dye, installStatus, leave, type Leaves } from './status'
+import { installStatus, leave, type Leaves } from './status'
 export type { AfflictOptions, StatusName } from './status'
 
 // ---- melee ----

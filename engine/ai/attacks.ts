@@ -125,7 +125,7 @@ const MOVES: Record<AttackKind, Move> = {
   },
   async burst(b, a, T) {
     const e = b.e, g = b.g as any, t = show(b, a, { shape: 'circle', at: flat(e, { x: 0, z: 0 }, 0), size: a.r, on: e }); if (T) e.chase(T, { near: 0.4, speed: e.legs.speed * 0.55 })
-    for (let i = 0; i < 5; i++) { e._dye(i % 2 ? '#ffffff' : '#ff4a1e', 0.55); g.sfx?.('tick', { at: e, pitch: 1 + i * 0.15 }); await b.wait(a.windup / 5.001) } await t
+    for (let i = 0; i < 5; i++) { e.flash(i % 2 ? '#ffffff' : '#ff4a1e', 0.55, a.windup / 7); g.sfx?.('tick', { at: e, pitch: 1 + i * 0.15 }); await b.wait(a.windup / 5.001) } await t
     const at = flat(e, { x: 0, z: 0 }, 0); boom(b, a, at, 'explosion', a.r / 3.4, 'explosion', 0.55); land(b, a, t); e.die({ amount: e.hp, kind: 'burst' })
   },
 }
