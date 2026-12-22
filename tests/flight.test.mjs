@@ -86,3 +86,10 @@ test('mistakes in the air are answered', async () => {
     g.state.r = [t(() => v.arm('plse' as any)), t(() => v.fire()), t(() => g.vehicle('ship', { brain: 'melee' })), t(() => g.vehicle('ship', { brain: 'fihter' as any })), t(() => g.character('knight_m', { brain: 'bomber' })), t(() => g.vehicle(g.model((m) => m.box(1)))), t(() => g.mount(v, {})), t(() => g.sky({ space: 'embr' as any })), t(() => g.sky({ picture: 'nowhere' })), t(() => g.asteroids({ r: [5, 2] })), t(() => flightControls('car' as any))]`, { ...small, imports: 'flightControls', config: `assets: ['knight_m']` })
   const r = await s.eval((g) => g.state.r); for (const [i, like] of [/pulse/, /v?arm\('pulse'\)/, /for a vehicle/, /fighter/, /for vehicles/, /kind: 'ship'/, /at: \[x, y, z\]/, /ember/, /assets folder/, /smallest first/, /vehicleControls\('car'/].entries()) assert.match(r[i], like, `mistake ${i}: ${r[i]}`); await s.close()
 })
+
+test('one thumb flies and the guns fire by themselves on a touch screen; the right stick or mouse aims elsewhere', async () => {
+  const body = `g.sky({ space: true }); g.state.v = g.vehicle('ship', { control: true, arms: 'pulse', team: 'blue' }); g.state.foe = g.vehicle('ship', { pos: [0, 0, 200], team: 'red', hp: 1000 }); g.state.n = 0; g.state.v.on('fire', () => g.state.n++)`
+  const run = (s) => s.eval(async (g) => { const v = g.state.v; for (let i = 0; i < 40; i++) await window.__geco.run(1 / 30, false); const shots = g.state.n; for (let i = 0; i < 30; i++) { g.player.input.set({ move: [1, 0] }); await window.__geco.run(1 / 30, false) } return { shots, yaw: v.yaw, x: v.pos.x, device: g.player.device } })
+  const touch = await play(body, { ...SHIP, device: 'phone', page: undefined }), a = await run(touch); assert.equal(a.device, 'touch'); assert.ok(a.shots > 2, `fired ${a.shots} by itself`); assert.ok(a.yaw < -0.5, `the stick turned it to ${a.yaw}`); await clean(touch)
+  const mouse = await play(body, SHIP), b = await run(mouse); assert.equal(b.device, 'keyboard'); assert.equal(b.shots, 0); assert.ok(Math.abs(b.yaw) < 0.05 && b.x < -4, `with keys it slips sideways: ${JSON.stringify(b)}`); await clean(mouse)
+})

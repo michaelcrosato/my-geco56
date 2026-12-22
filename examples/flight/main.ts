@@ -21,7 +21,7 @@ game({
 
     const home = g.vehicle(halcyon(g), { kind: 'ship', name: 'Halcyon', pos: [-70, -26, 40], team: 'wing', hp: 1400, speed: 5, brain: 'cruiser', jets: [[6.2, 0, -71], [-6.2, 0, -71]] })
     for (const at of [[0, 17, 8], [0, 17, -12], [13, -9, 20], [-13, -9, 20]] as [number, number, number][]) g.mount(home, { at, damage: 3, hp: 80, range: 300, color: '#7fd4ff' })
-    const me = g.vehicle(kestrel(g, '#e0712c'), { kind: 'ship', control: true, team: 'wing', hp: 120, shield: 90, jets: JETS, arms: ['pulse', { kind: 'cannon', color: '#ffb84a' }, 'missile'], color: '#fff', accent: '#8fd8ff' })
+    const me = g.vehicle(kestrel(g, '#e0712c'), { kind: 'ship', control: true, team: 'wing', hp: 120, shield: 70, jets: JETS, arms: ['pulse', { kind: 'cannon', color: '#ffb84a' }, 'missile'], color: '#fff', accent: '#8fd8ff' })
     for (const [i, name] of ['Juno', 'Brick'].entries()) g.vehicle(kestrel(g, i ? '#3fae7a' : '#3a8fe0'), { kind: 'ship', pos: [i ? -26 : 26, 3, -20], team: 'wing', name, brain: 'wingman', jets: JETS })
 
     const MAKE = { fighter: () => thorn(g), drone: () => thorn(g), sniper: () => thorn(g), bomber: () => maul(g) }, NAME = { fighter: 'Thorn', drone: 'Drone', sniper: 'Needle', bomber: 'Maul' }

@@ -165,6 +165,8 @@ const spin = (q: Quaternion, axis: Vector3, angle: number) => { if (angle) q.pre
 /** Turns q so that its up moves part of the way to n. */
 const tilt = (q: Quaternion, n: Vector3, k: number) => { A.set(0, 1, 0).applyQuaternion(q); _q.setFromUnitVectors(A, n); _p.identity().slerp(_q, k); q.premultiply(_p).normalize() }
 
+/** Turns the view of whoever sits at this device; the way it looks then travels with the input, to every machine. A script that holds the stick turns it just the same. */
+const turnView = (p: Player, x: number, y: number) => { if (!p.local || p.bot || !x && !y) return; p.camera.turn(x, y); if (p.input.isForced) p.input.set({ yaw: p.camera.yaw, pitch: p.camera.pitch }) }
 /** Seconds a roll takes. */
 const ROLL = 0.62
 /** Something to drive, ride, sail or fly. */
@@ -387,8 +389,8 @@ export class Vehicle extends Entity {
     // One thumb is enough: on a touch screen, with a remote, and in a plane on every stick, the move stick also turns the view it flies by.
     if (this.steerBy === 'look' && (this.kind === 'plane' || this.kind === 'ship')) {
       const turns = p.device !== 'keyboard' && p.device !== 'bot' && (p.device === 'touch' || p.device === 'remote' || this.kind === 'plane'), k = this.tune.turn * dt * (c.drift ? 1.5 : 1)
-      if (turns) { if (p.local && !p.bot) p.camera.turn(Math.sign(sx) * sx * sx * k, Math.sign(sy) * sy * sy * k * (this.invert ? 1 : -1) * 0.8); c.steer = c.pitch = c.lift = 0; c.gas = val('gas'); c.brake = val('brake'); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
-      if (this.kind === 'plane') { if (p.local && !p.bot) p.camera.turn(c.steer * k, 0); c.steer = 0; c.pitch = 0; c.gas = Math.max(val('gas'), sy); c.brake = Math.max(val('brake'), -sy); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
+      if (turns) { turnView(p, Math.sign(sx) * sx * sx * k, Math.sign(sy) * sy * sy * k * (this.invert ? 1 : -1) * 0.8); c.steer = c.pitch = c.lift = 0; c.gas = val('gas'); c.brake = val('brake'); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
+      if (this.kind === 'plane') { turnView(p, c.steer * k, 0); c.steer = 0; c.pitch = 0; c.gas = Math.max(val('gas'), sy); c.brake = Math.max(val('brake'), -sy); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
     }
     if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
     else {
