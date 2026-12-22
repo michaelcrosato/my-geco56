@@ -40,7 +40,7 @@ export interface EntityOptions {
   life?: number
 }
 
-export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; crit?: boolean; blocked?: boolean }
+export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; crit?: boolean; blocked?: boolean; soft?: boolean }
 export interface HurtOptions {
   /** Who did it. */
   from?: any
@@ -55,6 +55,8 @@ export interface HurtOptions {
   crit?: boolean
   /** Hurt it even while it is protected or on the same team. */
   force?: boolean
+  /** Takes health without a flinch, a flash or a sound, as fire and poison do. */
+  soft?: boolean
 }
 export type EntityEvent = 'incoming' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
 
@@ -95,6 +97,7 @@ export class Entity {
   /** What it carries. */ readonly children: Entity[] = []
   /** @internal previous step, for smooth drawing between steps */
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
+  /** @internal the colour the game gave it, share of its speed that cold and frost leave it, and whether it is frozen stiff */ _hue?: [Tint, number]; _slow = 1; _ice = false
   private handlers = new Map<string, ((a: any, b: any) => void)[]>()
 
   constructor(readonly g: Game, o: EntityOptions = {}, object?: Object3D) {
@@ -169,7 +172,7 @@ export class Entity {
     if (!this.alive || this.maxHp <= 0 && !this._has('hurt')) return 0
     if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
     const dir = o.from ? _v.copy(this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
-    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, crit: o.crit }
+    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, crit: o.crit, soft: o.soft }
     this._beforeHurt(info); this.emit('incoming', info)
     if (info.amount <= 0 && !info.blocked) return 0
     this.hp = Math.max(0, this.hp - info.amount)
@@ -196,7 +199,8 @@ export class Entity {
   removeTag(...t: string[]) { for (const x of t) { this.tags.delete(x); this.g._retag(this) } return this }
   is(tag: string) { return this.tags.has(tag) }
   /** Tints everything it is made of. Pass null to undo. */
-  tint(c: Tint | null, amount = 1) { this.g._tint(this, c, amount); return this }
+  tint(c: Tint | null, amount = 1) { this._hue = c === null ? undefined : [c, amount]; this._dye(c, amount); return this }
+  /** @internal */ _dye(c: Tint | null, amount: number) { this.g._tint(this, c, amount) }
   /** Shows or hides it. */
   get visible() { return this._ob.visible }
   set visible(v: boolean) { this._ob.visible = v }

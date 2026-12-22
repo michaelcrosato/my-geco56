@@ -54,6 +54,8 @@ export interface TelegraphOptions {
   color?: Tint
   /** Stays with this entity. */
   on?: Entity
+  /** Whose attack it is: computer players of other teams step out of it, its own do not mind. */
+  from?: Entity
 }
 
 /** A mark you can move, change or take away. */
@@ -69,8 +71,9 @@ export class Decal {
 /** A warning on the ground. Wait for it, then strike whoever is still inside. */
 export class Telegraph implements PromiseLike<void> {
   readonly pos = new Vector3(); readonly dir = new Vector3(0, 0, 1); done = false; cancelled = false
+  /** When it lands, in g.time. */ readonly until: number; from?: Entity
   /** @internal */ _wait: Promise<void>; _r = 3; _w = 1; _half = 0.6; _hole = 0; _on?: Entity; _decal!: Decal
-  constructor(readonly g: Game, readonly shape: string, readonly seconds: number) { this._wait = g.wait(seconds).then(() => { this.done = true }) }
+  constructor(readonly g: Game, readonly shape: string, readonly seconds: number) { this.until = g.time + seconds; this._wait = g.wait(seconds).then(() => { this.done = true }) }
   then<A = void, B = never>(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null) { return this._wait.then(() => this.cancelled ? new Promise<A>(() => {}) : ok ? ok() : undefined as any, bad) as Promise<A | B> }
   /** Calls it off. Code waiting for it never goes on. */
   cancel() { this.cancelled = true; this._decal.remove(0.15) }
@@ -179,7 +182,7 @@ export class Decals {
   }
   telegraph(o: TelegraphOptions): Telegraph {
     const g = this.g; check(o, 'TelegraphOptions', 'g.telegraph'); const shape = o.shape ?? 'circle', at = o.at ?? o.on; if (!at) fail('g.telegraph() was not told where.', "Example: await g.telegraph({ shape: 'circle', at: hero, size: 3, seconds: 1.2 }).")
-    const t = new Telegraph(g, shape, o.seconds ?? 1), s = o.size ?? (shape === 'line' ? [1.6, 8] : 3); toVec(at as Place, t.pos, (x, z) => g.groundAt(x, z), 'g.telegraph at'); t._on = o.on
+    const t = new Telegraph(g, shape, o.seconds ?? 1), s = o.size ?? (shape === 'line' ? [1.6, 8] : 3); toVec(at as Place, t.pos, (x, z) => g.groundAt(x, z), 'g.telegraph at'); t._on = o.on; t.from = o.from; (g as any).ai?.dangers.push(t)
     t._r = typeof s === 'number' ? s : s[1]; t._w = typeof s === 'number' ? 1.6 : s[0]; t._half = (o.angle ?? 1.2) / 2; t._hole = o.hole ?? t._r / 2
     if (o.dir) { if (o.dir instanceof Entity) t.dir.copy(o.dir.pos).sub(t.pos); else toVec(o.dir, t.dir); t.dir.y = 0; if (t.dir.lengthSq() < 1e-8) t.dir.set(0, 0, 1); t.dir.normalize() } else if (o.on) { t.dir.copy(o.on.forward).setY(0).normalize() }
     const d = t._decal = new Decal(), long = shape === 'cone' || shape === 'line', wide = shape === 'line' ? t._w / 2 : shape === 'cone' ? (t._half > 1.5 ? t._r : t._r * Math.sin(t._half)) + 0.1 : t._r

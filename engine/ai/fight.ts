@@ -11,7 +11,7 @@ export class Ring {
   private on = new Map<Brain, boolean>(); private waiting = new Map<Brain, { since: number; at: number; shot: boolean }>(); private last = [-9, -9]
   constructor(readonly ai: Ai, readonly target: Entity) {}
   /** How many may attack at once. */
-  room(b: Brain) { return b.skill < 0.35 ? 1 : b.skill < 0.75 ? 2 : 3 }
+  room(b: Brain) { return this.ai.most ?? (b.skill < 0.35 ? 1 : b.skill < 0.75 ? 2 : 3) }
   /** Blows and shots have turns of their own, so archers do not wait for swordsmen. */
   ask(b: Brain, shot = false): boolean {
     const now = this.ai.g.time, k = shot ? 1 : 0; if (this.on.has(b)) return true

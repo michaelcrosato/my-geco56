@@ -17,6 +17,7 @@ import { ALIAS, CH, FACES, findMove, GAITS, moveName, MOVES, type Face, type Mov
 import { cadence, Pose, type Drive, type Playing } from './creature-pose'
 import { GROUPS } from '../physics/physics'
 import { Walker } from './creature-walk'
+import { leave, type Leaves } from '../kit/status'
 export { KINDS, type CreatureKind, type CreatureLookOptions, type CreatureColorsOptions, type CreatureSizesOptions } from './creature-kinds'
 export type { MoveDef } from './creature-moves'
 
@@ -102,6 +103,8 @@ export interface CreatureStrikeOptions {
   tag?: string
   /** A name for your own rules, passed on to hurt handlers. */
   kind?: string
+  /** What it leaves behind: 'burn', 'poison', 'slow', 'freeze', 'stun', or ['burn', { seconds: 5 }]. */
+  afflict?: Leaves
   /** Turns to the nearest one it may hit. Default true. */
   aim?: boolean
   /** Sound of the swing. */
@@ -213,7 +216,7 @@ export class Creature extends Entity {
   /** Goes limp and tumbles, then gets up. */
   ragdoll(seconds = 1.2) { return this.launch({ x: this.vel.x, y: Math.max(this.vel.y, 2.5), z: this.vel.z }, seconds) }
   /** Cannot act for some seconds, seeing stars. */
-  stun(seconds = 1) { if (!this.alive) return this; this.rooted = Math.max(this.rooted, seconds); this.ready = Math.max(this.ready, this.g.time + seconds); this.blocking = false; this.play('dizzy'); const a = this.acts[this.acts.length - 1]; this.expression('dizzy', seconds); (this.g as any).fx?.('dizzy', this, { on: this, seconds }); this.g.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }); return this }
+  stun(seconds = 1) { if (!this.alive) return this; this.emit('stun', seconds); for (const a of [...this.acts]) if (a.play.move.name !== 'dizzy') this.end(a, false); this.rooted = Math.max(this.rooted, seconds); this.ready = Math.max(this.ready, this.g.time + seconds); this.blocking = false; this.play('dizzy'); const a = this.acts[this.acts.length - 1]; this.expression('dizzy', seconds); (this.g as any).fx?.('dizzy', this, { on: this, seconds }); this.g.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }); return this }
   /** Grows or shrinks to a new height in metres, for power-ups and curses. Its weight, reach and jump follow. */
   resize(tall: number, seconds = 0.35) {
     if (!(tall > 0.02 && tall < 200)) fail(`${this.label}.resize(${tall}) is not possible.`, 'Pass its new height in metres: creature.resize(3).')
@@ -272,7 +275,7 @@ export class Creature extends Entity {
       for (const e of [...this.g.entities]) {
         if (!foe(this, e, o.tag) || Math.abs(e.pos.y - this.pos.y) > this.height + 0.6) continue
         const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1e-3, er = girth(e); if (d - er > range || d > er + this.radius && (dx * fx + dz * fz) / d < cos) continue
-        const did = e.hurt(o.damage ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind ?? 'strike', point: new Vector3(e.pos.x - dx / d * er, e.pos.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, e.pos.z - dz / d * er) }); if (did > 0) { hits.push(e); o.hit?.(e, did) }
+        const safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind ?? 'strike', point: new Vector3(e.pos.x - dx / d * er, e.pos.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, e.pos.z - dz / d * er) }); if (did > 0) hits.push(e); if (!safe) { o.hit?.(e, did); if (o.afflict && (did > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this) }
       }
       if (hits.length && this.player) { const big = (o.damage ?? 10) >= 16; g.hitstop?.(big ? 0.09 : 0.05); this.player.camera.shake(big ? 0.35 : 0.2); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
       this.emit('strike', hits.length > 0)
@@ -306,7 +309,7 @@ export class Creature extends Entity {
   talk(seconds = 1.5, level?: () => number) { this._pose.talking = seconds; this._pose.level = level; return this }
   /** Says something in a speech box with its own voice (docs: ui) and moves its mouth. */
   say(text: string, o?: any): Promise<any> { this.talk(clamp(text.length * 0.045, 0.6, 6)); const g = this.g as any; return g.say ? Promise.resolve(g.say(this, text, o)) : this.g.wait(clamp(text.length * 0.06, 1, 6)) }
-  tint(c: Tint | null, amount = 1) { if (c === null) this.paintBy = 0; else { toColor(c, this.paint); this.paintBy = amount } return this }
+  /** @internal */ _dye(c: Tint | null, amount: number) { if (c === null) this.paintBy = 0; else { toColor(c, this.paint); this.paintBy = amount } }
   /** Changes its looks at any time: creature.restyle({ color: 'gold', hat: 'crown' }). */
   restyle(look: CreatureLookOptions) { check(look, 'CreatureLookOptions', `${this.label}.restyle`); this.look0 = { ...this.look0, ...look, colors: { ...(look.color !== undefined ? {} : this.look0.colors), ...look.colors }, sizes: { ...this.look0.sizes, ...look.sizes } }; const attack = this.made.attack, kind = this.made.kind; this.become(resolve(this.look0)); if (this.made.kind === kind) this.made.attack = attack; return this }
 
@@ -341,7 +344,7 @@ export class Creature extends Entity {
   }
 
   // ---- in the engine ----
-  private flinch(i: Hurt) { if (i.blocked) return; this.flash = 0.13; this._pose.bump(-4.5); this._pose.flick(1.5); if (this.hp > 0) this.sound(this.cry, 0.5); const a = this.acting; if (this.alive && this.hp > 0 && (!a || a === 'hit')) this.play(i.amount > this.maxHp * 0.34 ? 'hit_big' : 'hit') }
+  private flinch(i: Hurt) { if (i.blocked || i.soft) return; this.flash = 0.13; this._pose.bump(-4.5); this._pose.flick(1.5); if (this.hp > 0) this.sound(this.cry, 0.5); const a = this.acting; if (this.alive && this.hp > 0 && (!a || a === 'hit')) this.play(i.amount > this.maxHp * 0.34 ? 'hit_big' : 'hit') }
   /** @internal its own flash and flinch are enough */ _afterHurt() {}
   /** @internal */ _afterDeath() {
     this.addTag('corpse'); this.stop(); this.expression('dead'); this.play('die', { fade: 0.05 }); this.wish.set(0, 0, 0); this.blocking = false; this.watched = undefined; this.solid(GROUPS.ghost)
@@ -352,13 +355,13 @@ export class Creature extends Entity {
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.alive = true; this.hp = hp; this.rooted = 0; this.stop(); this._pose.plays.length = 0; this.expression('neutral'); this.play('appear'); this.solid(this.walker?.o.ball ? GROUPS.body : GROUPS.character); return this }
   /** @internal one step of the rules */
   _move(dt: number) {
-    const plan = this.made.look.plan, hop = plan === 'hop', G = this.grow; this.tired = Math.max(0, this.tired - dt); this.rooted = Math.max(0, this.rooted - dt); if (this.flash > 0) this.flash -= dt
+    const plan = this.made.look.plan, hop = plan === 'hop', G = this.grow; if (this._ice && this.grounded && this.alive && !this.parent) { this.vel.set(0, 0, 0); this.rooted = Math.max(0, this.rooted - dt); if (this.flash > 0) this.flash -= dt; return } this.tired = Math.max(0, this.tired - dt); this.rooted = Math.max(0, this.rooted - dt); if (this.flash > 0) this.flash -= dt
     if (!!this.parent !== this.riding) { this.riding = !!this.parent; for (const c of this.body?.colliders ?? []) c.setEnabled(!this.riding) } const w = this.riding ? undefined : this.walker
     if (this.tumble > 0 && (this.tumble -= dt, this.grounded && this.tumble < 0.5)) { this.tumble = 0; if (this.alive) this.play('hit') }
     if (this.player && this.steers && this.alive) this.steer(this.player)
     if (G) { G.t += dt; const u = Math.min(1, G.t / G.s); this.unit = G.from + (G.to - G.from) * EASES.back(u); if (u >= 1) { this.unit = G.to; this.grow = undefined } }
     // Hoppers cover ground only while they are in the air.
-    const v0 = this.pacing, still = !this.alive || this.rooted > 0, top = (this.gait > 1 ? this.sprintSpeed : this.gait ? this.speed : this.walkSpeed) * this.pace * (this.charging > 0 ? 0.35 : this.blocking ? 0.45 : 1), want = still ? 0 : this.wish.length() * top
+    const v0 = this.pacing, still = !this.alive || this.rooted > 0, top = (this.gait > 1 ? this.sprintSpeed : this.gait ? this.speed : this.walkSpeed) * this.pace * this._slow * (this.charging > 0 ? 0.35 : this.blocking ? 0.45 : 1), want = still ? 0 : this.wish.length() * top
     if (w && !(this as any)._route) {
       w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top * (!hop ? 1 : this._phase < 0.3 ? 0.35 : 1.28)); const hard = w.step(dt)
       if (hard > 0) { this._pose.bump(-Math.min(9, hard * 0.75)); if (hard > 2.2) { this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.12, 0.8)); if (hard > 9) (this.g as any).fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.6) * this.height }) } }
@@ -403,7 +406,7 @@ export class Creature extends Entity {
     if ((this.glance -= dt) < 0) { this.curious = !this.curious && fxRng.next() < 0.7; this.glance = 1.2 + fxRng.next() * 2.4 } const who = this.curious && !this.player ? this.g.player?.entity : undefined, look = this.watched ?? (who && who !== this && who.alive && this.alive && who.pos.distanceTo(this.pos) < 3.5 + this.height * 2 ? who : null)
     if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; const e = this.gaze; e.x = _a.x * c - _a.z * s; e.y = _a.y; e.z = _a.x * s + _a.z * c; d.gaze = e } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
-    P.update(dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
+    P.update(this._ice && this.alive ? 0 : dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
     const fl = this.flash > 0 ? 0.75 : 0; if (fl) herd.put(this._row, SLOT.tint, 1.4, 1.4, 1.4, fl); else herd.put(this._row, SLOT.tint, this.paint.r, this.paint.g, this.paint.b, this.paintBy); if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.data[(this._row * WIDTH + SLOT.cheekColor) * 4 + 3] = Math.min(0.9, this.rosy + P.paint.blush)
     const k = this.g.render.quality.view, l = this.level; this.level = px * k > (l ? 126 : 112) ? 0 : px * k > (l > 1 ? 46 : 39) ? 1 : 2; herd.level(this._row, this.grown, this.level); this.put(herd, P, true); this.furry = inView && this.made.look.material === 'fuzzy' ? px : 0
   }

@@ -10,7 +10,7 @@ import { noise } from './sense'
 import { Brain, type BrainKind, type BrainOptions, type BrainState, type Full, type KindDef } from './brain'
 import { KINDS } from './kinds'
 import { Ring, shoot, strike } from './fight'
-import { Cones, Marks, Show, Signs } from './show'
+import { Cones, Show, Signs } from './show'
 import { setRun, wings } from './body'
 import { installWaves } from './waves'
 import { installBots } from './bots'
@@ -22,6 +22,8 @@ export type { ChaseOptions, CircleOptions, FleeOptions, GoOptions, PatrolOptions
 export { Brain } from './brain'
 export type { BossAttack, BossPhaseOptions, BrainKind, BrainOptions, BrainState } from './brain'
 export type { Alert, Senses } from './sense'
+export type { AttackKind, AttackOptions } from './attacks'
+import type { Telegraph } from '../fx/decals'
 export type { NavShowOptions } from './show'
 export { Spawner, Squad, Waves } from './waves'
 export type { SpawnPlaceOptions, SpawnerOptions, SquadOptions, WaveOptions, WavesOptions } from './waves'
@@ -32,9 +34,10 @@ export type { AutopilotOptions, BotKind, BotOptions } from './bots'
 export class Ai {
   readonly nav: Nav; readonly crowd: Crowd
   readonly brains: Brain[] = []
-  private marks: Marks; private cones: Cones; private signs: Signs; readonly show: Show; private bots: { tick(dt: number): void; reset(): void }
+  private cones: Cones; private signs: Signs; readonly show: Show; private bots: { tick(dt: number): void; reset(): void }
+  /** @internal every mark on the ground that has not landed yet */ readonly dangers: Telegraph[] = []
   private rings = new Map<Entity, Ring>(); private lists = new Map<string, { at: number; list: Entity[] }>(); private level?: number
-  constructor(readonly g: Game) { this.nav = new Nav(g); this.crowd = new Crowd(g, this.nav); giveLegs((e) => this.legs(e)); this.marks = new Marks(g); this.cones = new Cones(this); this.signs = new Signs(this); this.show = new Show(this); this.nav.show = (v = true) => this.show.set(v); installWaves(g, this); this.bots = installBots(g, this) }
+  constructor(readonly g: Game) { this.nav = new Nav(g); this.crowd = new Crowd(g, this.nav); giveLegs((e) => this.legs(e)); this.cones = new Cones(this); this.signs = new Signs(this); this.show = new Show(this); this.nav.show = (v = true) => this.show.set(v); installWaves(g, this); this.bots = installBots(g, this) }
   legs(e: Entity): Legs { return e._legs ?? new Legs(this.g, this.nav, this.crowd, e) }
 
   /** How good computer opponents are, 0..1. From the player's difficulty option, else 0.5. Set it to change them all; new brains use it. */
@@ -71,8 +74,9 @@ export class Ai {
     b.e.emit('call', t)
   }
   /** A warning on the ground: a circle that fills up until something lands there. */
-  mark(at: Place, r: number, seconds: number, color?: Tint) { this.marks.add(toVec(at, new Vector3(), (x, z) => this.g.groundAt(x, z)), r, seconds, color) }
-  /** @internal */ frame(dt: number) { this.marks.frame(); this.cones.frame(dt); this.signs.frame(dt); this.show.frame() }
+  mark(at: Place, r: number, seconds: number, color?: Tint): Telegraph { return this.g.telegraph({ at, size: r, seconds, ...(color === undefined ? {} : { color }) }) }
+  /** How many may attack the same target at once. Default by skill, 1 to 3. */ most?: number
+  /** @internal */ frame(dt: number) { this.cones.frame(dt); this.signs.frame(dt); this.show.frame() }
   noise(at: Place, loud: number, by?: Entity) { return noise(this.g, this.brains, at, loud, by) }
   /** @internal */ drop(b: Brain) { const i = this.brains.indexOf(b); if (i >= 0) this.brains.splice(i, 1); this.release(b) }
 
@@ -92,7 +96,7 @@ export class Ai {
     b.asked = o; e.brain = b; this.brains.push(b); def.init?.(b); if (!states[start]) fail(`g.brain(): start is "${start}", but there is no such state.`, suggest(start, Object.keys(states))); b.go(start); return b
   }
   /** @internal */ tick(dt: number) {
-    this.nav.tick(); const g = this.g, L = this.crowd.legs
+    this.nav.tick(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].done || D[i].cancelled) D.splice(i, 1)
     this.bots.tick(dt); for (const b of [...this.brains]) b.tick(dt)
     if (g.clock.tick % 60 === 0) { for (let i = L.length - 1; i >= 0; i--) if (!g.entities.includes(L[i].e)) { L[i].end(); L.splice(i, 1) } for (const t of [...this.rings.keys()]) if (!t.alive) this.rings.delete(t) }
     if (!L.length) return
@@ -100,7 +104,7 @@ export class Ai {
     this.crowd.sort(); const n = this.crowd.lazy = L.length > 240 ? 3 : L.length > 120 ? 2 : 1
     for (let i = 0; i < L.length; i++) { const l = L[i]; if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
   }
-  reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.rings.clear(); this.lists.clear(); this.level = undefined; this.marks.clear(); this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset() }
+  reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset() }
 }
 const BASE: Partial<BrainOptions> = { sight: 16, fov: 2.3, hearing: 1, range: 1.5, cooldown: 1.6, damage: 10, push: 5, aggression: 0.5, windup: 0.5, notice: 0.35, memory: 5, calls: 12, roam: 0 }
 

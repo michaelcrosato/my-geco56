@@ -65,6 +65,21 @@ export function level(e: any, on: boolean, was?: any): any {
 export function wings(e: any, water = false) { if (!e.opts || !e.clipOf || !e.can || e.opts.moves?.fall) return; const up = (water ? ['swim'] : ['fly', 'hover', 'glide']).find((m) => e.can(m)); if (up) { e.opts.moves = { ...e.opts.moves, jump: up, fall: up }; e.clipOf.clear() } }
 /** Shuffles like the dead, unless the game gave it moves of its own. */
 export function shamble(e: any) { if (e.opts && e.clipOf && !e.opts.moves) { e.opts.moves = { idle: 'zombie_idle', walk: 'zombie_walk', run: 'zombie_walk', sprint: 'zombie_run', attack: 'zombie_attack' }; e.clipOf.clear() } }
+/** Winds up for a move so that its blow falls after some seconds: slowly back, a held breath, then all at once. False when the body does not know the move. */
+export function ready(e: any, move: string, lands: number, rest = 0.4): boolean {
+  const later = (s: number, fn: () => void) => e.g.after(Math.max(0, s), () => { if (e.alive) fn() })
+  if (beast(e)) {
+    if (e.can && !e.can(move)) return false; const hit = Math.max(0.05, e.hitTime?.(move) ?? 0.2), n = e._broke ?? 0; e.charge?.(1)
+    later(lands - hit, () => { if ((e._broke ?? 0) !== n || !(e.charging > 0)) return; e.charge(0); e.play(move) }); return true
+  }
+  if (typeof e.play !== 'function') { // a plain thing crouches, stretches and settles
+    const s = e.scale.clone(), g = e.g; g.tween(e.scale, { x: s.x * 1.14, y: s.y * 0.8, z: s.z * 1.14 }, lands * 0.8, { ease: 'out' }); later(lands * 0.85, () => g.tween(e.scale, { x: s.x * 0.92, y: s.y * 1.14, z: s.z * 0.92 }, 0.1)); later(lands * 0.85 + 0.12, () => g.tween(e.scale, { x: s.x, y: s.y, z: s.z }, 0.2, { ease: 'back' })); return true
+  }
+  if (!e.can(move)) return false; const t = e.timing(move), back = t.hit * 0.5, a = e.play(move, { speed: Math.min(1.6, back / (lands * 0.45)), fade: 0.12 }).action
+  later(lands * 0.45, () => { if (!a.ending) a.speed = Math.max(0.05, t.hit * 0.14 / Math.max(0.05, lands * 0.55 - 0.13)) }); later(lands - 0.13, () => { if (!a.ending) a.speed = (t.hit - a.t) / 0.13 }); later(lands, () => { if (!a.ending) a.speed = Math.max(0.7, Math.min(1.6, (t.seconds - t.hit) / Math.max(0.3, rest + 0.15))) }); return true
+}
+/** Steps forward some metres at once, without a move of its own. */
+export function lunge(e: any, x: number, z: number, speed: number, seconds: number) { if (beast(e)) { if (e.walker && !(e.walker.o.hover > 0)) e.walker.dash(x, z, speed, seconds, 3) } else if (e.mover) { e.vel.x = x * speed; e.vel.z = z * speed; e.burst = { v: e.vel.clone().setY(0), t: 0, total: seconds, drag: 3 } } else e.vel.addScaledVector({ x, y: 0, z } as any, speed * 0.6) }
 /** Sees stars for some seconds. */
 export function daze(e: any, seconds: number) { if (typeof e.stun === 'function') e.stun(seconds); else if (beast(e)) e.emote?.('dizzy', seconds) }
 /** Knock-back for whoever can cope with it. A plain thing without weight or legs would drift away for ever. */

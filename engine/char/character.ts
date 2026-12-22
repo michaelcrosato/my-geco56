@@ -227,10 +227,11 @@ export class Character extends Entity {
     if (this.parent) return
     if (this._route && this.alive) { this.mover.grounded = true; this.mover.air = 0; this.layer(dt); return }
     const v = this.vel, m = this.mover, g = this.g.physics.gravity
+    if (this._ice && m.grounded) { v.set(0, 0, 0); if (this.rooted > 0) this.rooted -= dt; return }
     if (this.player && this.steers && this.alive) this.steer(dt)
     if (!this.alive) this.wish.set(0, 0, 0)
     if (this.rooted > 0) this.rooted -= dt
-    const top = (this.swimming ? (this.sprinting ? this.speed * 0.75 : this.speed * 0.52) : this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace * (this.blocking ? 0.45 : 1), stopped = this.rooted > 0
+    const top = (this.swimming ? (this.sprinting ? this.speed * 0.75 : this.speed * 0.52) : this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace * this._slow * (this.blocking ? 0.45 : 1), stopped = this.rooted > 0
     if (this.burst) { const b = this.burst; b.t += dt; const k = Math.pow(Math.max(0, 1 - b.t / b.total), 1 / Math.max(0.2, b.drag)) ; v.x = b.v.x * k; v.z = b.v.z * k; if (b.t >= b.total) this.burst = undefined }
     else {
       const wx = stopped ? 0 : this.wish.x * top, wz = stopped ? 0 : this.wish.z * top, want = Math.hypot(wx, wz), now = Math.hypot(v.x, v.z)
@@ -382,7 +383,7 @@ export class Character extends Entity {
   /** Adds speed, whatever moves it. */
   push(v: Vector3) { this.burst = undefined; this.vel.add(v); this.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { this.mover.free = 0.1; this.mover.grounded = false } }
   /** @internal */ _afterHurt(info: Hurt) {
-    this.g.flashEntity?.(this, info); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
+    if (info.soft) return; this.g.flashEntity?.(this, info); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
     if (this.can('hit')) this.play(info.amount > this.maxHp * 0.3 && this.can('hit_big') ? 'hit_big' : 'hit', { upper: this.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
   }
   /** @internal */ _afterDeath() {

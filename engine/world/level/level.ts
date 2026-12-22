@@ -23,6 +23,7 @@ import { buildTown } from './town'
 import { Lighting, LevelLamp, LevelLight, type Low, type SkyPane, type SunWindow } from './light'
 import { LV } from './glsl'
 import { Door, type DoorLook } from './doors'
+import { Cutaway } from './cut'
 import { clearWays, Dresser, Space } from './dress'
 import { CEILING, FURNITURE, WALL } from './furniture'
 import { addFixture, FIXTURES } from './fixtures'
@@ -51,6 +52,8 @@ export interface LevelMapOptions {
   liquid?: 'water' | 'slime' | 'acid' | 'lava' | 'pit'
   /** Set false for no roof: courtyards and ruins under the sky. From above, ceilings are never drawn. */
   ceiling?: boolean
+  /** Seen from above, walls that hide the floor are cut low and the rooms nobody is in step back. Default true. */
+  cut?: boolean
   /** Brightness of the lamps, 1 is normal. */
   light?: number
   /** Colour of the lamps. Flames keep theirs. */
@@ -130,6 +133,7 @@ export class Level {
   // ---- building ----
   /** @internal Which kit piece stands in which cell ('col,row,storey'), for styles made of whole pieces. */ readonly pieces = new Map<string, { name: string; turns: number }>()
   /** @internal */ rock: Rock[] = []
+  /** @internal Lamps that hang on walls. */ readonly hung: { x: number; z: number; floor: number }[] = []
   /** @internal Round or square pillars from floor to ceiling. */ posts: { x: number; z: number; r: number; round: boolean; floor: number }[] = []
   /** Pillars drawn in the map. */
   private pillars() { const k = this.skin, P = k.ribs?.pillar ?? k.pillar; for (const c of this.cells) if (c.kind === 'pillar') { const q = P ?? { s: k.wall[0].s, r: 0.4, every: 3 }; pillar(this.shell, q, c.pos.x, c.pos.y, c.pos.z, k.tall, c.room?.id ?? -1, k.ribs?.kind === 'arch' ? k.tall * 0.56 : k.tall); this.posts.push({ x: c.pos.x, z: c.pos.z, r: q.r, round: !!q.round, floor: c.floor }) } }
@@ -281,17 +285,26 @@ export class Level {
   /** @internal */ tick(dt: number) { this.wade(dt); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */
   distanceTo(p: Vector3) { const o = this.origin, s = this.size; return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - s.w / 2 - this.cell), Math.max(0, Math.abs(p.z - o.z) - s.d / 2 - this.cell), Math.max(0, p.y - o.y - s.h, o.y - 1 - p.y) * 0.5) }
-  /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true) {
+  /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true, dt = 0) {
     const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; const high = eye.y > this.origin.y + this.size.h - 0.1; this.above = high && (!this.outdoors || !!this.inside())
     const cams = g.render.rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); this.stills.frame(cams.map((c) => c.position), this.above, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return; if (lit !== this) { lit = this; g.scene.add(carrier!); this.light.use(carrier!, this.reflections) }
     if (!this.outdoors) { this.air(); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
-    this.light.lampData()
+    this.light.lampData(); this.slice(cams, high, dt)
     const B = LV.gLvBody.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
     for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = LV.gLvSet.value.y = this.power; if (this.outdoors) LV.gLvMore.value.w = dark; this.light.night = dark
   }
+  private cutter?: Cutaway
+  /** Cuts walls low where the camera looks in from above. */
+  private slice(cams: any[], high: boolean, dt: number) {
+    const g = this.g, inside = !this.style.town || this.above, on = high && inside && this.o.cut !== false && cams.length === 1, C = this.cutter ??= on ? this.section() : undefined; if (!C) { LV.gLvCut.value.x = 0; return }
+    const e = cams[0].matrixWorld.elements, x = -e[8], z = -e[10], down = Math.asin(clamp(e[9], -1, 1)), rig = g.render.rigs[0], T = rig.target, who = g.players.filter((p) => p.local && p.entity?.pos).map((p) => p.entity!._ob.position)
+    C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T._ob.position] : [], false)
+  }
+  /** What is cut through shows a dark, even face. */
+  private section() { const C = new Cutaway(this), c = toColor(this.style.mood.air, new Color()); C.fill.copy(c); this.stills.bare(); return C }
   /** Takes the whole place out of the world. */
   remove() { if (this.gone) return; this.gone = true; for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
-  /** @internal */ dispose() { if (lit === this) { lit = undefined; carrier?.removeFromParent() } this.stills.dispose(); this.glow.dispose(); this.light?.dispose(); this.env?.dispose() }
+  /** @internal */ dispose() { this.cutter?.dispose(); if (lit === this) { lit = undefined; carrier?.removeFromParent() } this.stills.dispose(); this.glow.dispose(); this.light?.dispose(); this.env?.dispose() }
 }
 const _v = new Vector3(), _c = new Color()

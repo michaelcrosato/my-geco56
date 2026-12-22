@@ -1,4 +1,4 @@
-// Pictures of what the minds know: warning marks on the ground, which players see, and the map, ways and views, for debugging.
+// Pictures of what the minds know: what they see and feel, for players, and the map, ways and views, for debugging.
 import { BufferGeometry, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game } from '../game'
@@ -10,51 +10,6 @@ import type { Brain } from './brain'
 import type { Alert } from './sense'
 import type { Rect } from './nav'
 import { N } from './solids'
-
-const RINGS = 7, ARMS = 44
-/** Red circles that fill up until something lands there. */
-export class Marks {
-  private list: { mesh?: Mesh; pts: Float32Array; at: Vector3; r: number; color: Tint; from: number; to: number }[] = []; private pool: Mesh[] = []
-  constructor(readonly g: Game) {}
-  /** Steps only note it down. The mesh is made while drawing: anything of three.js draws random numbers when it is made, and those belong to the rules. */
-  add(at: Vector3, r: number, seconds: number, color: Tint = '#ff3a24') {
-    const g = this.g, pts = new Float32Array((RINGS + 1) * (ARMS + 1) * 3), base = at.y; let n = 0
-    // It lies on the ground, whatever its shape.
-    const y = (x: number, z: number) => { const h = g.physics.ground(at.x + x, at.z + z, base + 1.6)?.y ?? base; return Math.abs(h - base) < 1.6 ? h - base + 0.05 : 0.05 }
-    for (let i = 0; i <= RINGS; i++) for (let j = 0; j <= ARMS; j++, n += 3) { const k = r * 1.06 * i / RINGS, a = j / ARMS * Math.PI * 2, x = Math.cos(a) * k, z = Math.sin(a) * k; pts[n] = x; pts[n + 1] = i && j < ARMS ? y(x, z) : i ? pts[n + 1 - ARMS * 3] : j ? pts[1] : y(0, 0); pts[n + 2] = z }
-    this.list.push({ pts, at: at.clone(), r, color, from: g.time, to: g.time + seconds })
-  }
-  private lay(q: { pts: Float32Array; at: Vector3; r: number; color: Tint }) {
-    const m = this.pool.pop() ?? this.make(), p = m.geometry.attributes.position as Float32BufferAttribute; (p.array as Float32Array).set(q.pts); p.needsUpdate = true
-    m.position.copy(q.at); const u = (m.material as ShaderMaterial).uniforms; toColor(q.color, u.uColor.value); u.uR.value = q.r; this.g.render.pipeline.late.add(m); return m
-  }
-  private make() {
-    const geo = new BufferGeometry(), n = (RINGS + 1) * (ARMS + 1), uv: number[] = [], idx: number[] = []
-    for (let i = 0; i <= RINGS; i++) for (let j = 0; j <= ARMS; j++) { uv.push(1.06 * i / RINGS, j / ARMS); if (i < RINGS && j < ARMS) { const a = i * (ARMS + 1) + j, b = a + ARMS + 1; idx.push(a, a + 1, b, a + 1, b + 1, b) } }
-    geo.setAttribute('position', new Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('uv', new Float32BufferAttribute(uv, 2)); geo.setIndex(idx)
-    const mat = new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uColor: { value: new Color() }, uP: { value: 0 }, uR: { value: 1 }, uGone: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
-      fragmentShader: /* glsl */`varying vec2 vUv; uniform vec3 uColor; uniform float uP, uR, uGone;
-        void main() {
-          float r = vUv.x, px = fwidth( r ) + 1e-4, line = 0.075 / uR, edge = smoothstep( 1.0 - line - px, 1.0 - line, r ) * ( 1.0 - smoothstep( 1.0, 1.0 + px, r ) );
-          float dash = 0.55 + 0.45 * smoothstep( 0.42, 0.5, abs( fract( vUv.y * floor( uR * 7.0 + 5.0 ) + uP * 1.5 ) - 0.5 ) + 0.08 );
-          float inside = 1.0 - smoothstep( uP - px, uP, r ), front = inside * pow( clamp( r / max( uP, 1e-3 ), 0.0, 1.0 ), 7.0 ), all = 1.0 - smoothstep( 0.99, 1.0, r ), late = smoothstep( 0.82, 1.0, uP );
-          float a = max( edge * dash, max( front * 0.92, max( inside * 0.74, all * ( 0.36 + late * 0.5 ) ) ) );
-          vec3 hot = mix( uColor, vec3( 1.0, 0.6, 0.25 ), 0.3 ), c = mix( uColor * ( 0.3 + 0.35 * inside ), hot * 1.25, max( edge, front * 0.8 ) ); c = mix( c, hot * 1.5, late * late * 0.6 );
-          gl_FragColor = vec4( c, clamp( a, 0.0, 0.95 ) * smoothstep( 0.0, 0.05, uP ) * ( 1.0 - uGone ) );
-        }` })
-    const m = new Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; m.name = 'warning'; return m
-  }
-  frame() {
-    const t = this.g.time
-    for (let i = this.list.length - 1; i >= 0; i--) {
-      const q = this.list[i]; if (t > q.to + 0.16 || t < q.from) { this.lift(q); this.list.splice(i, 1); continue }
-      const u = ((q.mesh ??= this.lay(q)).material as ShaderMaterial).uniforms; u.uP.value = Math.min(1, (t - q.from) / Math.max(0.01, q.to - q.from)); u.uGone.value = Math.max(0, (t - q.to) / 0.16)
-    }
-  }
-  private lift(q: { mesh?: Mesh }) { if (q.mesh) { q.mesh.removeFromParent(); this.pool.push(q.mesh) } }
-  clear() { for (const q of this.list) this.lift(q); this.list.length = 0 }
-}
 
 const SLICES = 48, STEPS = 6, TINT: Record<Alert, Color> = { calm: new Color('#e8f4ff'), suspicious: new Color('#ffc62e'), alert: new Color('#ff3b26'), lost: new Color('#b78cff') }
 /** What a brain sees, laid on the ground: cut off where walls stand in the way, and filling up while it grows sure of somebody. */

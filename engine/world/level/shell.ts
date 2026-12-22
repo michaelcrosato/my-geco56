@@ -44,6 +44,7 @@ const at = (r: Run, s: number, y: number, d: number): P3 => [r.x + r.dx * s + r.
 
 export class Shell {
   readonly lattices: Lattice[]; readonly runs: Run[][] = []; readonly boxes: Box[] = []; readonly bays: Bay[] = []; readonly flights: Flight[] = []; readonly rects: Rect[][] = []; readonly pools: Rect[] = []; /** Stairwells that lead out of the top storey, and how high they reach. */ readonly exits: { x0: number; z0: number; x1: number; z1: number; top: number }[] = []
+  /** Posts that stand against walls. */ readonly studs: { x: number; z: number; hx: number; hz: number; floor: number }[] = []
   readonly rise: number; readonly slab = 0.35
   constructor(readonly read: Read, readonly skin: Skin, readonly stills: Stills, readonly o: { /** Has a roof at all; places under the sky never do. */ ceil: boolean; outside: boolean; y0: number; /** By room. */ paint: (Paint | undefined)[]; /** Walls, walls and ceilings, or everything but water is drawn by somebody else. */ bare?: 'walls' | 'all' | 'every' }) {
     const { storeys } = read, k = skin; this.rise = storeys.length > 1 ? k.tall + this.slab : k.tall; Lighting.gaps.clear()
@@ -57,6 +58,8 @@ export class Shell {
       this.floors(L, f, y); this.solid(L, f, y, top)
       if (last && o.bare !== 'every') { const mass = this.masses(f); for (const r of L.rects((x) => x === SOLID, false, (q) => !mass.has(q))) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y + top, true) }
       this.stairs(f, y)
+      // Ground under the walls, for when they are cut low and seen from above.
+      if (o.bare !== 'all') for (const r of L.rects((x) => x === SOLID, false)) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y - 0.004, true)
     })
   }
   /** Parts of the plan that lie in buildings without rooms. */
