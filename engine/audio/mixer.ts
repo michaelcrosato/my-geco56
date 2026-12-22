@@ -84,13 +84,13 @@ export class Graph {
 }
 
 // ---- samples ----
-export interface Take { key: string; buffer?: AudioBuffer; /** Seconds of silence to skip. */ from: number; loop?: [number, number]; lib: boolean; make?: () => Generator<void, Float32Array[]>; busy?: Promise<void>; bad?: boolean }
+export interface Take { key: string; buffer?: AudioBuffer; /** Seconds of silence to skip. */ from: number; loop?: [number, number]; lib: boolean; make?: () => Generator<void, Float32Array[]>; busy?: Promise<void>; bad?: boolean; folded?: AudioBuffer }
 export interface Def extends Traits { name: string; takes: Take[]; gain: number; loops: boolean; last: number; at: number; skipped: number; seen: number }
 
 /** Finds, decodes and synthesises samples, and keeps them. */
 export class Bank {
   private defs = new Map<string, Def>(); private own = new WeakMap<object, Def>()
-  private jobs: { it: Generator<void, Float32Array[]>; done: (s: Float32Array[]) => void }[] = []
+  private jobs: { it: Generator<void, Float32Array[]>; done: (s: Float32Array[]) => void; take?: Take }[] = []; /** Made when there is nothing better to do. */ private later: { it: Generator<void, Float32Array[]>; done: (s: Float32Array[]) => void; take?: Take }[] = []
   /** The game's own names for sounds. */ custom: Record<string, string | string[] | RecipeOptions | null> = {}
   constructor(readonly g: Game, readonly ctx: BaseAudioContext) {}
 
@@ -143,13 +143,13 @@ export class Bank {
     report(new Error(`${where}: there is no sound called "${name}".\n  Fix: ${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}Search with ./geco find ${name.replace(/[_\d]+/g, ' ').trim()}, or describe your own: g.sfx({ wave: 'saw', freq: 800, to: 200, seconds: 0.2 }).`))
   }
   /** Makes a take ready to play. */
-  load(t: Take, now = false): Promise<void> | undefined {
+  load(t: Take, now = false, idle = false): Promise<void> | undefined {
     if (t.buffer || t.bad) return
-    if (t.busy) { if (now) this.work(8, t); return t.buffer ? undefined : t.busy }
+    if (t.busy) { if (now) { const i = this.later.findIndex((j) => j.take === t); if (i >= 0) this.jobs.unshift(...this.later.splice(i, 1)); this.work(8, t) } return t.buffer ? undefined : t.busy }
     t.busy = new Promise<void>((done) => {
       if (t.make) {
-        const job = { it: t.make(), done: (s: Float32Array[]) => { const b = t.buffer = this.ctx.createBuffer(s.length, s[0].length, this.ctx.sampleRate); s.forEach((x, i) => b.copyToChannel(x as any, i)); if (t.loop) t.loop = [0, b.duration]; done() } }
-        if (now) { this.jobs.unshift(job); this.work(8, t) } else this.jobs.push(job)
+        const job = { take: t, it: t.make(), done: (s: Float32Array[]) => { const b = t.buffer = this.ctx.createBuffer(s.length, s[0].length, this.ctx.sampleRate); s.forEach((x, i) => b.copyToChannel(x as any, i)); if (t.loop) t.loop = [0, b.duration]; done() } }
+        if (now) { this.jobs.unshift(job); this.work(8, t) } else (idle ? this.later : this.jobs).push(job)
       } else {
         const [kind, name] = [t.key.slice(0, t.key.indexOf(':')) as any, t.key.slice(t.key.indexOf(':') + 1)]
         this.g.assets.bytes(kind, name).then((b) => this.ctx.decodeAudioData(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)).then((b) => { t.buffer = b; if (!t.loop) t.from = quietStart(b); done() })
@@ -159,17 +159,20 @@ export class Bank {
     return t.buffer ? undefined : t.busy
   }
   get busy() { return this.jobs.length }
+  get idle() { return this.later.length }
   /** Synthesises for some milliseconds. */
   work(ms: number, until?: Take) {
     const end = performance.now() + ms
+    if (!this.jobs.length && this.later.length) this.jobs.push(this.later.shift()!)
     while (this.jobs.length) { const j = this.jobs[0], r = j.it.next(); if (r.done) { this.jobs.splice(this.jobs.indexOf(j), 1); j.done(r.value); if (until?.buffer) return } if (performance.now() > end) return }
   }
   /** Adds other synthesis to the queue, such as the instruments of the music. */
   queue<T extends Float32Array[]>(it: Generator<void, T>, done: (s: T) => void, first = false) { this.jobs[first ? 'unshift' : 'push']({ it, done: done as any }) }
   /** A sound that was not made to loop, folded so that it can. */
   looped(t: Take): AudioBuffer {
+    if (t.folded) return t.folded
     const b = t.buffer!, out: Float32Array[] = []; for (let c = 0; c < b.numberOfChannels; c++) out.push(seamless(b.getChannelData(c).subarray(Math.floor(t.from * b.sampleRate)) as Float32Array, b.sampleRate))
-    const n = this.ctx.createBuffer(out.length, out[0].length, b.sampleRate); out.forEach((x, i) => n.copyToChannel(x as any, i)); return n
+    const n = this.ctx.createBuffer(out.length, out[0].length, b.sampleRate); out.forEach((x, i) => n.copyToChannel(x as any, i)); return t.folded = n
   }
 }
 /** Fills in like, at every depth. */
@@ -200,7 +203,7 @@ export class Emitter {
   readonly in: GainNode; private lp?: BiquadFilterNode; private att?: GainNode; private pan?: StereoPannerNode; private hrtf?: PannerNode; private send?: GainNode
   readonly pos = new Vector3(); on?: Entity; dist = 0; heard = 1
   /** Walls between it and the ear, 0..1. */ walls = 0; private wall = 0; rayAt = 0
-  /** Pitch change from flying towards or away from the ear. */ doppler = 1; private lastDist = -1; private set0 = true
+  /** Pitch change from flying towards or away from the ear. */ doppler = 1; private lastDist = -1; private set0 = true; private sent = new Float64Array(7)
   constructor(readonly m: Mixer, at: Place | Entity | undefined, bus: Bus, public range = 45) {
     const c = m.ctx; this.in = c.createGain()
     if (at === undefined) { this.in.connect(m.graph.bus[bus]); return }
@@ -222,11 +225,11 @@ export class Emitter {
     if (this.on?.alive) { const o = this.on._ob; if (this.on.parent) o.getWorldPosition(this.pos); else this.pos.copy(o.position); if (this.set0 && !this.on.parent) this.pos.copy(this.on.pos) }
     const [d, near, side, back] = m.ear(this.pos, _d), g = fall(d, near, this.range); this.dist = d
     if (dt > 0) { this.wall = damp(this.wall, this.walls, 7, dt); const v = this.lastDist < 0 ? 0 : (d - this.lastDist) / dt; if (Math.abs(v) < 160) this.doppler = damp(this.doppler, clamp(343 / (343 + v * 1.3), 0.75, 1.3), 9, dt); this.lastDist = d }
-    this.heard = g * (1 - 0.5 * this.wall); const t = this.set0 ? 0 : 0.03, to = (p: AudioParam, v: number) => { if (t) p.setTargetAtTime(v, now, t); else p.value = v }
-    to(this.att.gain, this.heard); if (this.pan) to(this.pan.pan, side)
-    if (this.hrtf) { const p = this.hrtf; if (p.positionX) { to(p.positionX, _d.x); to(p.positionY, _d.y); to(p.positionZ, _d.z) } else (p as any).setPosition(_d.x, _d.y, _d.z) }
-    if (this.lp) to(this.lp.frequency, 20000 * (1 - 0.4 * back) * 0.035 ** this.wall * (1 - 0.55 * clamp(d / this.range)))
-    if (this.send) to(this.send.gain, Math.sqrt(g) * 0.9)
+    this.heard = g * (1 - 0.5 * this.wall); const t = this.set0 ? 0 : 0.03, to = (p: AudioParam, v: number, i: number) => { if (!t) p.value = v; else if (Math.abs(v - this.sent[i]) > Math.max(0.002, Math.abs(v) * 0.012)) p.setTargetAtTime(v, now, t); else return; this.sent[i] = v }
+    to(this.att.gain, this.heard, 0); if (this.pan) to(this.pan.pan, side, 1)
+    if (this.hrtf) { const p = this.hrtf; if (p.positionX) { to(p.positionX, _d.x, 2); to(p.positionY, _d.y, 3); to(p.positionZ, _d.z, 4) } else (p as any).setPosition(_d.x, _d.y, _d.z) }
+    if (this.lp) to(this.lp.frequency, 20000 * (1 - 0.4 * back) * 0.035 ** this.wall * (1 - 0.55 * clamp(d / this.range)), 5)
+    if (this.send) to(this.send.gain, Math.sqrt(g) * 0.9, 6)
     this.set0 = false
   }
   free() { const nodes = [this.in, this.lp, this.att, this.pan, this.hrtf, this.send]; for (const n of nodes) n?.disconnect() }
@@ -237,13 +240,13 @@ const fall = (d: number, near: number, range: number) => { if (d >= range) retur
 /** A sound that is playing. Keep it to stop or change it. */
 export class Sound {
   private src?: AudioBufferSourceNode; private vol?: GainNode; emitter?: Emitter; def?: Def; bus: Bus = 'sfx'
-  /** @internal */ _ends = NEVER; _gain = 1; _rate = 1; _priority = 4; _loop = false; _over = false; _birth = 0
+  /** @internal */ _ends = NEVER; _gain = 1; _rate = 1; _priority = 4; _loop = false; _over = false; _birth = 0; _now = 0
   /** True until it has ended or was stopped. */ playing = true
   constructor(private m: Mixer, readonly name: string) {}
   /** @internal */ _start(t: Take, o: SfxOptions, wait: number) {
     if (!this.playing) return
     const m = this.m, c = m.ctx, buffer = this._loop && !t.loop ? m.bank.looped(t) : t.buffer!, s = this.src = c.createBufferSource(), v = this.vol = c.createGain(), at = c.currentTime + wait, fade = o.fade ?? 0
-    s.buffer = buffer; s.playbackRate.value = this._rate * m.slow; if (this._loop) { s.loop = true; if (t.loop) { s.loopStart = t.loop[0]; s.loopEnd = t.loop[1] } }
+    s.buffer = buffer; s.playbackRate.value = this._now = this._rate * m.slow; if (this._loop) { s.loop = true; if (t.loop) { s.loopStart = t.loop[0]; s.loopEnd = t.loop[1] } }
     v.gain.value = fade ? 0 : this._gain; if (fade) { v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(this._gain, at + fade) }
     this.emitter ??= new Emitter(m, o.at as any, this.bus, o.range ?? this.def?.range); s.connect(v).connect(this.emitter.in)
     s.start(at, this._loop ? (t.loop ? t.loop[0] + (o.at !== undefined ? fxRng.next() * 0.8 * (t.loop[1] - t.loop[0]) : 0) : 0) : t.from)
@@ -266,7 +269,7 @@ export class Sound {
   }
   /** @internal */ _update(dt: number) {
     this.emitter?.update(dt)
-    if (this.src) this.src.playbackRate.setTargetAtTime(this._rate * this.m.slow * (this._loop && this.emitter ? this.emitter.doppler : 1), this.m.ctx.currentTime, 0.04)
+    const rate = this._rate * this.m.slow * (this._loop && this.emitter ? this.emitter.doppler : 1); if (this.src && Math.abs(rate - this._now) > 0.002 * rate) { this._now = rate; this.src.playbackRate.setTargetAtTime(rate, this.m.ctx.currentTime, 0.04) }
     if (this._loop && !this._over && this.emitter?.gone) this.stop(0.25)
     if (this.m.time > this._ends + 0.4) this._end()
   }

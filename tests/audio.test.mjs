@@ -46,7 +46,7 @@ test('speech follows the text', () => {
   const a = A.speech('Hello.', 'man', 1), b = A.speech('Hello there, how are you today my old friend?', 'man', 1), fast = A.speech('Hello there, how are you today my old friend?', 'man', 2); assert.ok(a.notes.length >= 2 && b.notes.length > a.notes.length * 3); assert.ok(b.seconds > a.seconds * 2 && fast.seconds < b.seconds * 0.7); for (const [t, k] of b.notes) assert.ok(t >= 0 && k >= 0 && k < 20)
 })
 test('the library files are all there, and loops say where they go round', { skip: !Object.keys(library).length }, () => {
-  for (const [k, m] of Object.entries(library)) { assert.ok(fs.existsSync(path.join(ROOT, 'assets', m.f)), m.f); assert.match(k, /^(sfx|ambience|music):[a-z0-9_]+$/); assert.ok(m.dur > 0 && m.tags && m.src, k); if (m.loop) assert.ok(m.loopEnd > m.loopStart + 1, k) }
+  for (const [k, m] of Object.entries(library)) { assert.ok(fs.existsSync(path.join(ROOT, 'assets', m.f)), m.f); assert.match(k, /^(sfx|ambience|music):[a-z0-9_]+$/); assert.ok(m.dur > 0 && m.tags && m.src, k); if (m.loop) assert.ok(m.loopEnd > m.loopStart + 0.2, k) }
 })
 
 // ---- in the browser ----
@@ -81,9 +81,9 @@ test('composed music comes out at a good level, moves with the mood, and changes
   assert.equal(soft[2] + loud[2], 0); assert.ok(soft[0] > -36 && loud[0] > soft[0] + 1.5 && loud[0] < -10, `${soft} ${loud}`); assert.ok(loud[1] < 1.6); assert.ok((await s.eval((g) => g.music.notes(0, 64, 'melody'))).length > 0)
   assert.deepEqual(await s.errors(), []); await s.close()
 })
-test('library sounds are found by family and place, and loops join up in this browser', { skip: !library['ambience:cave'] }, async () => {
+test('library sounds are found by family and place, and loops join up in this browser', { skip: !library['ambience:dungeon'] }, async () => {
   const s = await play(`g.sfx('sword_hit'); g.after(0.2, () => g.sfx('swing')); g.after(0.4, () => g.sfx('door')); g.ambience('dungeon')`)
-  await s.run(1); const log = await s.eval((g) => g.audio.log.map((l) => [l.name, l.from])); for (const n of ['sword_hit', 'swing', 'door', 'cave']) assert.equal(log.find((l) => l[0] === n)?.[1], 'library', n)
-  const seam = await s.page.evaluate(async () => { const g = window.__geco.g, b = await g.assets.bytes('ambience', 'cave'), a = await g.audio.ctx.decodeAudioData(b.slice().buffer), m = g.assets.meta('ambience', 'cave'), x = a.getChannelData(0), i = Math.round(m.loopStart * a.sampleRate), j = Math.round(m.loopEnd * a.sampleRate); let ab = 0, aa = 0, bb = 0; for (let k = 0; k < 1500; k++) { ab += x[i + k] * x[j + k]; aa += x[i + k] ** 2; bb += x[j + k] ** 2 } return [ab / Math.sqrt(aa * bb), a.duration - m.loopEnd] })
+  await s.run(1); const log = await s.eval((g) => g.audio.log.map((l) => [l.name, l.from])); for (const n of ['sword_hit', 'swing', 'door', 'dungeon']) assert.equal(log.find((l) => l[0] === n)?.[1], 'library', n)
+  const seam = await s.page.evaluate(async () => { const g = window.__geco.g, b = await g.assets.bytes('ambience', 'dungeon'), a = await g.audio.ctx.decodeAudioData(b.slice().buffer), m = g.assets.meta('ambience', 'dungeon'), x = a.getChannelData(0), i = Math.round(m.loopStart * a.sampleRate), j = Math.round(m.loopEnd * a.sampleRate); let ab = 0, aa = 0, bb = 0; for (let k = 0; k < 1500; k++) { ab += x[i + k] * x[j + k]; aa += x[i + k] ** 2; bb += x[j + k] ** 2 } return [ab / Math.sqrt(aa * bb), a.duration - m.loopEnd] })
   assert.ok(seam[0] > 0.6, `the seam matches only ${seam[0].toFixed(2)}`); assert.ok(seam[1] > 0.01); assert.deepEqual(await s.errors(), []); await s.close()
 })

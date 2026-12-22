@@ -9,7 +9,7 @@ import { INSTRUMENTS } from './instruments'
 import type { Mixer } from './mixer'
 import { OVERLAY, STYLES, STYLE_ALSO } from './styles'
 
-export type MusicStyle = 'orchestral' | 'battle' | 'dungeon' | 'folk' | 'pirate' | 'chiptune' | 'synthwave' | 'lofi' | 'techno' | 'horror' | 'jazz' | 'western' | 'ambient' | 'tribal' | 'puzzle' | 'metal' | 'calm' | 'funk' | 'eastern' | 'winter' | (string & {})
+export type MusicStyle = 'orchestral' | 'battle' | 'dungeon' | 'folk' | 'pirate' | 'chiptune' | 'synthwave' | 'lofi' | 'techno' | 'horror' | 'jazz' | 'western' | 'ambient' | 'tribal' | 'puzzle' | 'heavymetal' | 'calm' | 'funk' | 'eastern' | 'winter' | (string & {})
 export interface MusicOptions {
   /** Kind of music to compose. The list is in the docs. */
   style: MusicStyle
@@ -120,6 +120,7 @@ export class Music {
     if (style) {
       check(style, 'MusicOptions', 'g.music'); const s = STYLES[style.style] ? style.style : STYLE_ALSO[style.style]; if (!s) return report(new Error(`g.music({ style: '${style.style}' }): there is no such style.\n  Fix: ${suggest(style.style, Object.keys(STYLES)) || `Choose one of: ${Object.keys(STYLES).join(', ')}.`}`))
       id = `${s}${style.seed !== undefined ? '#' + style.seed : ''}`; if (this.cur?.id === id) return
+      const packs: string[] = g.tool.catalog?.data ?? [], gone = STYLES[s].parts.flatMap((p) => p.inst).filter((i) => packs.includes(`band_${i}`) && !g.assets.has('data', `band_${i}`)); if (gone.length) warn(`g.music({ style: '${style.style}' }) plays without its recorded instruments (${[...new Set(gone)].slice(0, 4).join(', ')} …), which sound far better.`, s !== style.style ? `Call the style by its own name: '${s}'.` : `Write the name of the style in quotes somewhere in your code, for example game({ assets: ['${s}'], … }).`)
       let key: number | undefined; if (style.key !== undefined) { const f = hz(style.key + '4'); if (Number.isNaN(f)) return report(new Error(`g.music({ key: '${style.key}' }) is not a note.\n  Fix: use a letter from A to G, with # or b if you like: 'D', 'F#', 'Bb'.`)); key = Math.round(69 + 12 * Math.log2(f / 440)) % 12 }
       if (style.intensity !== undefined) this.want = clamp(style.intensity)
       const bo: BandOptions = { seed: style.seed ?? 1, key, bpm: style.tempo && Math.min(220, Math.max(40, style.tempo)), shade: style.mood, mood: this.want }

@@ -61,7 +61,9 @@ export class Band {
   constructor(readonly kit: Kit, name: string, readonly o: BandOptions, dest: AudioNode, own?: Style) {
     const c = kit.ctx, S = this.style = own ?? STYLES[name]; this.song = compose(name, o, S); this.level = o.mood ?? 0.5
     const g = (v = 1) => { const n = c.createGain(); n.gain.value = v; this.nodes.push(n); return n }
-    this.out = g(0); this.out.connect(dest); const main = this.main = g(this.swell(this.level)); main.connect(this.out)
+    this.out = g(0); this.out.connect(dest); const main = this.main = g(this.swell(this.level)); 
+    // mastering: lows and highs, then a compressor that holds the players together (what it adds by itself is taken out)
+    const lo = c.createBiquadFilter(), hi = c.createBiquadFilter(), press = c.createDynamicsCompressor(), [th, ratio] = S.press ?? [-18, 2], back = g((S.out ?? 1) * 10 ** (0.6 * th * (1 - 1 / ratio) / 20)); lo.type = 'lowshelf'; lo.frequency.value = 140; lo.gain.value = S.tone?.[0] ?? 0; hi.type = 'highshelf'; hi.frequency.value = 3800; hi.gain.value = S.tone?.[1] ?? 0; press.threshold.value = th; press.ratio.value = ratio; press.knee.value = 0; press.attack.value = 0.012; press.release.value = 0.16; main.connect(lo).connect(hi).connect(press).connect(back).connect(this.out); this.nodes.push(lo, hi, press)
     const dry = g(), pump = g(), room = g(), echo = g(); dry.connect(main); pump.connect(main); this.bus = { dry, pump, room, echo }
     const conv = c.createConvolver(); conv.normalize = false; conv.buffer = kit.room(S.space[0]); const wet = g(S.space[1]), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; room.connect(hp).connect(conv).connect(wet).connect(main); this.nodes.push(conv, hp)
     if (S.echo) { const d = c.createDelay(2), f = c.createBiquadFilter(), fb = g(S.echo[1]); f.type = 'lowpass'; f.frequency.value = 3200; d.delayTime.value = Math.min(1.9, S.echo[0] * 60 / this.song.bpm); echo.connect(d).connect(f).connect(fb).connect(d); const side = c.createStereoPanner(); side.pan.value = 0.25; f.connect(side).connect(main); const eg = g(0.35); f.connect(eg).connect(room); this.nodes.push(d, f, side) }
@@ -132,8 +134,9 @@ export class Band {
 export async function renderBand(g: Bank['g'], name: string, o: BandOptions, seconds: number, rate = 44100): Promise<AudioBuffer> {
   const c = new OfflineAudioContext(2, Math.round(seconds * rate), rate), bank = new Bank(g, c), kit = new Kit(bank, c), band = new Band(kit, name, o, c.destination)
   while (bank.busy || kit.waiting) { bank.work(50); await new Promise((r) => setTimeout(r, 0)) }
-  band.start = 0.05; band.out.gain.value = 1; band.play(1.5)
-  // Notes are handed over as they come up, as in the game: thousands of waiting notes would slow the browser down.
-  for (let t = 1; t < seconds; t++) c.suspend(t).then(() => { band.play(t + 1.5); c.resume() }).catch(() => {})
+  band.start = 0.05; band.out.gain.value = 1
+  // Notes are handed over as they come up, as in the game: thousands of waiting notes would slow the browser down. Firefox cannot, and gets them all at once.
+  if (typeof c.suspend !== 'function') band.play(seconds + 1)
+  else { band.play(1.5); for (let t = 1; t < seconds; t++) c.suspend(t).then(() => { band.play(t + 1.5); c.resume() }).catch(() => {}) }
   return c.startRendering()
 }

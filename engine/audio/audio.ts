@@ -53,7 +53,7 @@ export class Audio {
   /** The volume groups and all playing sounds, for wiring in nodes of your own. */ readonly mixer: Mixer
   /** Says what the ground is made of, for footsteps: 'grass', 'stone' … Set by the world and level builders; set your own to override. */ surface?: (x: number, z: number, e?: Entity) => string | undefined
   /** @internal */ readonly ambience: Ambience; /** @internal */ music!: Music
-  private roomWant: RoomKind = 'auto'; private roomNow = 'none'; private roomSeen = ''; private probeAt = 0; private muffled = 0; private vol = [-1, -1, -1]; private wasPaused = false; private set = ''
+  private roomWant: RoomKind = 'auto'; private roomNow = 'none'; private roomSeen = ''; private probeAt = 0; private muffled = 0; private vol = [-1, -1, -1]; private wasPaused = false; private wasSlow = false; private set = ''
   /** @internal sounds the engine plays when the game itself played none */ pending: { name: string; e: Entity; volume: number; pitch: number }[] = []
   constructor(readonly g: Game, readonly live: AudioContext | undefined, ctx: BaseAudioContext) {
     this.ctx = ctx; this.mixer = new Mixer(g, ctx); this.ambience = new Ambience(this.mixer); this.mixer.graph.end.connect(ctx.destination)
@@ -79,7 +79,7 @@ export class Audio {
   async preview(music: MusicOptions, seconds = 20, solo?: string[]): Promise<AudioBuffer> { return renderBand(this.g, music.style, { seed: music.seed ?? 1, mood: music.intensity, solo }, seconds) }
   /** Loudness of everything right now, in dB below the loudest possible. */
   get level() { const m = this.mixer.graph.meter, x = new Float32Array(m.fftSize); m.getFloatTimeDomainData(x); let s = 0; for (const v of x) s += v * v; return 10 * Math.log10(s / x.length + 1e-12) }
-  private filters(t: number) { const G = this.mixer.graph, now = this.ctx.currentTime, p = this.g.paused, k = 0.028 ** this.muffled; G.world.frequency.setTargetAtTime(20000 * k, now, t); G.tune.frequency.setTargetAtTime(20000 * Math.min(0.03 ** (this.muffled * 0.6), p ? 0.045 : 1), now, t); G.tuneGain.gain.setTargetAtTime(p ? 0.6 : 1, now, t) }
+  private filters(t: number) { const G = this.mixer.graph, now = this.ctx.currentTime, p = this.g.paused, k = 0.028 ** this.muffled; G.world.frequency.setTargetAtTime(20000 * k, now, t); G.tune.frequency.setTargetAtTime(20000 * Math.min(0.03 ** (this.muffled * 0.6), p ? 0.045 : this.wasSlow ? 0.14 : 1), now, t); G.tuneGain.gain.setTargetAtTime(p ? 0.6 : 1, now, t) }
 
   /** @internal */ frame(dt: number) {
     const { g, mixer } = this, G = mixer.graph, now = this.ctx.currentTime, s = g.save, lvl = (v: any) => v === undefined || v === true ? 1 : v === false ? 0 : clamp(+v) ** 1.6
@@ -88,9 +88,10 @@ export class Audio {
     if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus * 0.75, now, 0.05), this.vol[1] = mus
     if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'voice', 'ambience'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
     if (g.paused !== this.wasPaused) { this.wasPaused = g.paused; G.worldGain.gain.setTargetAtTime(g.paused ? 0 : 1, now, 0.06); this.filters(0.08) }
+    const slow = g.speed < 0.75; if (slow !== this.wasSlow) { this.wasSlow = slow; this.filters(0.12) }
     mixer.rich = g.render.quality.name !== 'low'; const rig = g.render.rigs[0]; mixer.hrtf = /high|ultra/.test(g.render.quality.name) && rig?.mode === 'first'
     if (this.roomWant === 'auto' && mixer.time > this.probeAt) { this.probeAt = mixer.time + 0.5; this.probe() }
-    mixer.update(dt); this.ambience.update(); if (mixer.bank.busy) mixer.bank.work(g.time < 1.5 || g.paused ? 7 : 2.5)
+    mixer.update(dt); this.ambience.update(); if (mixer.bank.busy || mixer.bank.idle) mixer.bank.work(g.time < 1.5 || g.paused ? 7 : 2.5)
   }
   /** @internal the volume of the player's setting, after everything */ master!: GainNode
   /** Feels its way around with a few rays to find out what kind of place this is. */
@@ -131,6 +132,7 @@ export class Audio {
   /** @internal interface sounds follow the look of the game */ dress() {
     const ui = LOOKS[this.g.render.lookName]?.ui ?? 'clean', set = ({ pixel: 'retro', scifi: 'tech', tech: 'tech', neon: 'tech', storybook: 'wood', craft: 'wood', western: 'wood', candy: 'soft', soft: 'soft', comic: 'soft', horror: 'dark', noir: 'dark', cinematic: 'dark' } as Record<string, string>)[ui] ?? ''
     if (set !== this.set) { this.set = set; this.mixer.bank.dress(set) }
+    for (const n of ['ui_move', 'ui_ok', 'ui_back', 'ui_open', 'jump', 'land', 'hit', 'coin', 'pickup', 'hurt', 'die']) for (const t of this.mixer.bank.def(n)?.takes ?? []) this.mixer.bank.load(t, false, true)
   }
 }
 
@@ -159,8 +161,9 @@ export const audioPlugin: Plugin = {
       return a.mixer.play(name, check(o, 'SfxOptions', 'g.sfx') ?? {}) }
     g.ambience = (n, o = {}) => { check(o, 'AmbienceOptions', 'g.ambience'); a.ambience.play(n, o.volume, o.fade) }
     const music = a.music = new Music(g, a.mixer); g.music = music.player
-    // What the game is likely to need is decoded while the title is shown.
-    for (const n of g.assets.names('sfx')) { const d = a.mixer.bank.def(n); for (const t of d?.takes ?? []) a.mixer.bank.load(t) }
+    // What the game is likely to need is decoded, and made, while the title is shown.
+    let seconds = 0; const long = (n: string) => g.assets.meta('sfx', n)?.dur ?? 1
+    for (const n of g.assets.names('sfx').sort((x, y) => long(x) - long(y))) { if ((seconds += long(n)) > 150) break; for (const t of a.mixer.bank.def(n)?.takes ?? []) a.mixer.bank.load(t) }
   },
   sceneStart(g) {
     const a = g.audio; a.pending.length = 0; a.dress()
