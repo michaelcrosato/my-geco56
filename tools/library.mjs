@@ -20,11 +20,17 @@ export function searchLibrary(query, { kind, style, kit } = {}) {
   }
   const top = Math.max(0, ...out.map((x) => x.score)); return out.filter((x) => !words.length || x.score >= top * 0.34).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'en', { numeric: true }))
 }
-export function describeAsset({ kind, name, m }) {
+const TAIL = /_(\d+|[a-z]|red|blue|green|yellow|orange|purple|pink|white|black|brown|grey|gray|gold|silver|small|medium|large|big|long|short|left|right|dark|light)$/
+/** Folds variants of one thing into one line: barrel_1 (also _2 _3 _red). */
+export function foldVariants(hits) {
+  const by = new Map(); for (const h of hits) { const base = h.kind + ':' + h.name.replace(TAIL, ''), l = by.get(base); l ? l.push(h) : by.set(base, [h]) }
+  return [...by.values()].map((l) => ({ ...l[0], more: l.slice(1).map((h) => h.name.slice(l[0].name.replace(TAIL, '').length) || h.name) }))
+}
+export function describeAsset({ kind, name, m, more = [] }) {
   const s = [], kb = (m.needs ?? []).reduce((a, n) => a + (loadCatalog().get(n)?.b ?? 0), m.b ?? 0)
   if (m.size) s.push(m.size.map((v) => +v.toFixed(v < 10 ? 1 : 0)).join('×') + ' m'); if (m.tris) s.push(m.tris + ' tris'); if (m.dur) s.push(m.dur.toFixed(1) + ' s'); if (m.bpm) s.push(m.bpm + ' bpm'); if (m.loop) s.push('loops'); if (kb) s.push(Math.max(1, Math.round(kb / 1024)) + ' KB')
   if (m.type && m.type !== 'prop') s.push(m.type); if (m.style && m.style !== 'hero') s.push(m.style); if (m.parts?.length) s.push('parts: ' + m.parts.join(' ')); if (kind === 'model' && m.type === 'creature' && m.clips?.length) s.push('moves: ' + m.clips.join(' ')); if (m.kit) s.push('kit ' + m.kit); if (m.mood || m.genre) s.push([m.mood, m.genre].filter(Boolean).join(', '))
-  return `${name.padEnd(26)} ${s.join(', ')}`
+  return `${name.padEnd(24)} ${s.join(', ')}${more.length ? `   also ${more.slice(0, 14).join(' ')}${more.length > 14 ? ' …' : ''}` : ''}`
 }
 /** Renders assets side by side with their names. */
 export async function lookAt(names, file, { moves = [] } = {}) {

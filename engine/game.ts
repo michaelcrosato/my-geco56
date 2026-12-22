@@ -238,7 +238,7 @@ export class Game {
     if (this.next && this.clock.time >= this.next.at) { const n = this.next; this.next = null; await this._enter(n.name, n.params) }
   }
   /** @internal movement for entities without their own controller */
-  _step(e: Entity, dt: number) { const x = e as any; if (x._move) guard(`${e.label} move`, () => x._move(dt)); else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
+  _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) guard(`${e.label} move`, () => x._move(dt)); else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
   /** @internal */ _frame(dt: number, alpha: number, draw = true) {
     this.alpha = alpha
     for (const e of this.entities) if (!e.parent) e._place(alpha)

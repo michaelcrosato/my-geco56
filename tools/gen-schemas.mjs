@@ -9,7 +9,7 @@ const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.
 const files = walk(path.join(ROOT, 'engine'))
 const program = ts.createProgram(files, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, noEmit: true, skipLibCheck: true, strict: true, types: [], baseUrl: ROOT, typeRoots: [] })
 const ck = program.getTypeChecker(), schemas = {}, api = { options: {}, methods: [], looks: [] }
-const isWanted = (n) => /(Options|Opts)$/.test(n) || n === 'GameConfig'
+const isWanted = (n) => /(Options|Opts|Item)$/.test(n) || n === "GameConfig"
 const docOf = (sym) => ts.displayPartsToString(sym.getDocumentationComment(ck)).replace(/\s+/g, ' ').trim()
 
 function spec(type, node, depth = 0) {

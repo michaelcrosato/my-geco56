@@ -199,6 +199,7 @@ export class Character extends Entity {
   sprinting = false
   /** @internal */ _move(dt: number) {
     if (this.parent) return
+    if (this._route && this.alive) { this.mover.grounded = true; this.mover.air = 0; this.layer(dt); return }
     const v = this.vel, m = this.mover, g = this.g.physics.gravity
     if (this.player && this.steers && this.alive) this.steer(dt)
     if (!this.alive) this.wish.set(0, 0, 0)
