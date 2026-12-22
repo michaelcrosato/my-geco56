@@ -1635,6 +1635,31 @@
     }
    }
   },
+  "CupOptions": {
+   "doc": "",
+   "props": {
+    "races": {
+     "type": "any[]",
+     "optional": false,
+     "doc": "One entry for each race: a track style, or any value of your own that cup.now gives back."
+    },
+    "points": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "Points from first place down. Default 15, 12, 10, 8, 6, 4, 2, 1."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown over the tables."
+    },
+    "done": {
+     "type": "((standings: Standing[]) => void)",
+     "optional": true,
+     "doc": "Runs after the last race, instead of the podium."
+    }
+   }
+  },
   "DecalOptions": {
    "doc": "",
    "props": {
@@ -1682,6 +1707,46 @@
      "type": "number",
      "optional": true,
      "doc": "Radians per second."
+    }
+   }
+  },
+  "DriveOptions": {
+   "doc": "What drives a vehicle on a step.",
+   "props": {
+    "gas": {
+     "type": "number",
+     "optional": true,
+     "doc": "Accelerator, 0..1."
+    },
+    "brake": {
+     "type": "number",
+     "optional": true,
+     "doc": "Brake, then reverse, 0..1."
+    },
+    "steer": {
+     "type": "number",
+     "optional": true,
+     "doc": "-1 left, 1 right."
+    },
+    "drift": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Holding it hops into a drift; letting go releases the charge."
+    },
+    "boost": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Uses the boost tank."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Nose up (1) or down (-1): plane, ship, heli forward."
+    },
+    "lift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Climb (1) or sink (-1): heli and ship."
     }
    }
   },
@@ -2515,6 +2580,31 @@
     }
    }
   },
+  "GenerateOptions": {
+   "doc": "",
+   "props": {
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres around. Default 800."
+    },
+    "turns": {
+     "type": "number",
+     "optional": true,
+     "doc": "Corners, 3 to 24. Default 10."
+    },
+    "hills": {
+     "type": "number",
+     "optional": true,
+     "doc": "Ups and downs, 0 to 2. Default 0.7."
+    },
+    "bridge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Lets it cross over itself on a bridge."
+    }
+   }
+  },
   "GhostOptions": {
    "doc": "",
    "props": {
@@ -3325,6 +3415,71 @@
     }
    }
   },
+  "ItemOptions": {
+   "doc": "One item. Give your own to g.race({ items: { add: { … } } }).",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": "Shown to players."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "A library icon by name."
+    },
+    "art": {
+     "type": "string",
+     "optional": true,
+     "doc": "Or your own picture: SVG or HTML."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb behind the picture."
+    },
+    "odds": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "How often it comes up in front, in the middle and at the back of the field. 1 is average, 0 never."
+    },
+    "uses": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many times it can be used. Default 1."
+    },
+    "use": {
+     "type": "(race: any, racer: any) => void | boolean",
+     "optional": false,
+     "doc": "What it does. Return false to keep it."
+    },
+    "when": {
+     "type": "((race: any, racer: any) => boolean)",
+     "optional": true,
+     "doc": "When a computer driver should use it. Default: a few seconds after getting it."
+    }
+   }
+  },
+  "ItemsOptions": {
+   "doc": "",
+   "props": {
+    "only": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Which of the ready ones to have: boost, triple, homing, shot, trap, shield, star, lightning, bomb, swap. Default all."
+    },
+    "add": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own, by name, or changes to ready ones: { boost: { label: 'Chilli', art: '<svg…>' } }."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until a box comes back. Default 1.8."
+    }
+   }
+  },
   "LetterOptions": {
    "doc": "",
    "props": {
@@ -3837,6 +3992,31 @@
      "type": "[number, number]",
      "optional": true,
      "doc": "Metres: [width, depth], for a rectangle instead of a circle."
+    }
+   }
+  },
+  "PadOptions": {
+   "doc": "",
+   "props": {
+    "t": {
+     "type": "number",
+     "optional": false,
+     "doc": "Where along the track, 0..1."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres right of the middle."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 3.4 wide, 7 long."
+    },
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -4630,6 +4810,241 @@
     }
    }
   },
+  "RaceOptions": {
+   "doc": "",
+   "props": {
+    "track": {
+     "type": "Track",
+     "optional": true,
+     "doc": "Made with g.track(). Default: a new one that suits the kind."
+    },
+    "laps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 3."
+    },
+    "racers": {
+     "type": "number | RacerOptions[]",
+     "optional": true,
+     "doc": "How many take part, or who. Default 8, all with names and faces of their own."
+    },
+    "items": {
+     "type": "boolean | ItemsOptions",
+     "optional": true,
+     "doc": "Item boxes. Default true for karts. { only: ['boost', 'shot'] } picks some, { add: { … } } brings your own."
+    },
+    "kind": {
+     "type": "VehicleKind",
+     "optional": true,
+     "doc": "What everybody drives. Default 'kart'."
+    },
+    "difficulty": {
+     "type": "Difficulty",
+     "optional": true,
+     "doc": "How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'."
+    },
+    "countdown": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Lights, 3-2-1 and a boost for good timing. Default true."
+    },
+    "hud": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows place, laps, time, item and map. Default true."
+    },
+    "ghost": {
+     "type": "string",
+     "optional": true,
+     "doc": "Keeps the best run on this track and races it against you as a ghost. A name to save it under."
+    },
+    "cup": {
+     "type": "Cup",
+     "optional": true,
+     "doc": "Points over several races: from g.cup()."
+    },
+    "done": {
+     "type": "((results: RaceResult[], race: any) => void)",
+     "optional": true,
+     "doc": "Runs when all people have finished, instead of the usual win or lose panel."
+    }
+   }
+  },
+  "RacerOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "kind": {
+     "type": "VehicleKind",
+     "optional": true,
+     "doc": "What they drive. Default: the race's kind."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Paint and second colour."
+    },
+    "accent": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "style": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shape of the built vehicle, and who sits in it (docs: vehicles)."
+    },
+    "driver": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "number": {
+     "type": "string | number",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "string",
+     "optional": true,
+     "doc": "A library model instead of a built one."
+    },
+    "vehicle": {
+     "type": "Vehicle",
+     "optional": true,
+     "doc": "Or a vehicle you made yourself."
+    },
+    "player": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "Who plays them: true for the person at this device, or a Player. Without it, people take the last places in the list."
+    },
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "Computer drivers: how good, 0..1, how pushy, 0..1."
+    },
+    "nerve": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Top speed in metres per second. 28 is a quick kart, 45 a sports car."
+    },
+    "accel": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds from standing still to top speed."
+    },
+    "brake": {
+     "type": "number",
+     "optional": true,
+     "doc": "Slowing down when braking, in metres per second squared."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast it turns at speed, in radians per second."
+    },
+    "circle": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of its tightest circle at walking pace, in metres. 0 turns on the spot."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly the tyres hold: 12 is on rails, 6 slides a little, 2 floats."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kilograms. The heavier one wins a shove."
+    },
+    "drift": {
+     "type": "number",
+     "optional": true,
+     "doc": "How strongly it turns in a drift compared with normal steering. 0 cannot drift."
+    },
+    "charge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Drifting charges a boost in three stages, released when the drift ends."
+    },
+    "boost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Extra speed while boosting: 0.3 is 30 % more."
+    },
+    "nitro": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of boost in a full tank for the boost button. 0 has no tank."
+    },
+    "hop": {
+     "type": "number",
+     "optional": true,
+     "doc": "Upward speed of the hop that starts a drift, or of a jump on a board."
+    },
+    "offroad": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 bogs down off the road, 1 does not mind."
+    },
+    "slope": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much hills slow it and speed it up: 0 not at all, 1 like a ball."
+    },
+    "travel": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres its wheels reach down to follow bumps and crests before it leaves the ground."
+    },
+    "lean": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leans out of (or, below 0, into) corners: radians at full cornering."
+    }
+   }
+  },
+  "RampOptions": {
+   "doc": "",
+   "props": {
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at its lip. Default 1.5."
+    },
+    "t": {
+     "type": "number",
+     "optional": false,
+     "doc": "Where along the track, 0..1."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres right of the middle."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 3.4 wide, 7 long."
+    },
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "RayOptions": {
    "doc": "",
    "props": {
@@ -5255,6 +5670,36 @@
     }
    }
   },
+  "ShortcutOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "number",
+     "optional": false,
+     "doc": "Where it leaves the track and where it comes back, 0..1."
+    },
+    "to": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "points": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Places it passes on the way, [x, z] or [x, y, z]. Left out, it goes straight across."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 6."
+    },
+    "style": {
+     "type": "TrackStyle",
+     "optional": true,
+     "doc": "Surface. Default 'dirt'."
+    }
+   }
+  },
   "SkyOptions": {
    "doc": "",
    "props": {
@@ -5860,6 +6305,86 @@
     }
    }
   },
+  "TrackOptions": {
+   "doc": "",
+   "props": {
+    "points": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "The way round: a list of [x, z] or [x, y, z]. The first is the start line, and it runs towards the second."
+    },
+    "generate": {
+     "type": "boolean | GenerateOptions",
+     "optional": true,
+     "doc": "Or let the engine invent a circuit: true, or { length: 900, turns: 10, hills: 1 }. Default without points."
+    },
+    "closed": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A ring. Default true; false makes a road from the first point to the last."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 13, room for four karts side by side."
+    },
+    "style": {
+     "type": "TrackStyle",
+     "optional": true,
+     "doc": "Look, surface and surroundings. Default 'asphalt'."
+    },
+    "banking": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far corners lean inwards. Default 1, 0 is flat, 2 is a speedway."
+    },
+    "kerbs": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Striped kerbs in corners. Default as the style has it."
+    },
+    "barriers": {
+     "type": "\"auto\" | Barrier",
+     "optional": true,
+     "doc": "What stops people from flying off. Default 'auto': what suits the style, where it is needed."
+    },
+    "pads": {
+     "type": "number | (number | PadOptions)[]",
+     "optional": true,
+     "doc": "Boost pads: how many, or where. Default 3."
+    },
+    "boxes": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "Rows of item boxes: how many, or where (0..1). Races with items use them. Default 4."
+    },
+    "ramps": {
+     "type": "number | (number | RampOptions)[]",
+     "optional": true,
+     "doc": "Jumps: how many, or where. Default 0."
+    },
+    "shortcuts": {
+     "type": "number | ShortcutOptions[]",
+     "optional": true,
+     "doc": "Narrow ways that cut a bend: how many to find by itself, or where they leave and join."
+    },
+    "scenery": {
+     "type": "number",
+     "optional": true,
+     "doc": "Arch, stands, flags, boards, lamps: 0 none, 1 normal."
+    },
+    "ground": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Lets it make a landscape and sky of its own when the game has none yet. Default true."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same number, same circuit. Default: the game's seed."
+    }
+   }
+  },
   "TrailOptions": {
    "doc": "",
    "props": {
@@ -5912,6 +6437,91 @@
      "type": "number",
      "optional": true,
      "doc": "With 'swing', for bodies that neither hold a thing nor have limbs: how far the arc reaches, in metres. Default 2."
+    }
+   }
+  },
+  "TuningOptions": {
+   "doc": "How a kind of vehicle drives. Any of these can be given to g.vehicle, and changed while playing through v.tune.",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Top speed in metres per second. 28 is a quick kart, 45 a sports car."
+    },
+    "accel": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds from standing still to top speed."
+    },
+    "brake": {
+     "type": "number",
+     "optional": true,
+     "doc": "Slowing down when braking, in metres per second squared."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast it turns at speed, in radians per second."
+    },
+    "circle": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of its tightest circle at walking pace, in metres. 0 turns on the spot."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly the tyres hold: 12 is on rails, 6 slides a little, 2 floats."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kilograms. The heavier one wins a shove."
+    },
+    "drift": {
+     "type": "number",
+     "optional": true,
+     "doc": "How strongly it turns in a drift compared with normal steering. 0 cannot drift."
+    },
+    "charge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Drifting charges a boost in three stages, released when the drift ends."
+    },
+    "boost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Extra speed while boosting: 0.3 is 30 % more."
+    },
+    "nitro": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of boost in a full tank for the boost button. 0 has no tank."
+    },
+    "hop": {
+     "type": "number",
+     "optional": true,
+     "doc": "Upward speed of the hop that starts a drift, or of a jump on a board."
+    },
+    "offroad": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 bogs down off the road, 1 does not mind."
+    },
+    "slope": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much hills slow it and speed it up: 0 not at all, 1 like a ball."
+    },
+    "travel": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres its wheels reach down to follow bumps and crests before it leaves the ground."
+    },
+    "lean": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leans out of (or, below 0, into) corners: radians at full cornering."
     }
    }
   },
@@ -6042,6 +6652,271 @@
      "type": "(who: any, self: any) => void",
      "optional": false,
      "doc": "What happens."
+    }
+   }
+  },
+  "VehicleModelOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "VehicleKind",
+     "optional": true,
+     "doc": "What to build. Default 'kart'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Paint. Left out, the seed picks a pair of colours that go together."
+    },
+    "accent": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Second colour, for stripes, rims and the driver's suit."
+    },
+    "style": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shape: see ./geco docs vehicles for the names of each kind."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Picks colours, shape and driver when they are not given."
+    },
+    "number": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Racing number, 0 to 99."
+    },
+    "driver": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "The driver: false for an empty seat, true for one picked by the seed, or a name: racer, ace, cat, bear, panda, bunny, fox, frog, robot, alien, skull, astro, duck."
+    }
+   }
+  },
+  "VehicleOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "VehicleKind",
+     "optional": true,
+     "doc": "What it is. Decides how it moves and, without a model, how it looks. Default 'kart'."
+    },
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "Who drives: true for the person at this device, or a Player. Leave it out and drive it with v.drive({ gas: 1, steer: 0.3 })."
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the player's camera follows. Default suits the kind. false leaves the camera alone."
+    },
+    "auto": {
+     "type": "boolean | \"touch\"",
+     "optional": true,
+     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen or with a TV remote."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "Multiplies how hard it accelerates."
+    },
+    "driver": {
+     "type": "string | boolean | Entity",
+     "optional": true,
+     "doc": "Who sits in it: a built-in driver by name ('cat', 'robot', 'ace' …), true for any of them, false for nobody, or your own character."
+    },
+    "color": {
+     "type": "any",
+     "optional": true,
+     "doc": "Paint."
+    },
+    "accent": {
+     "type": "any",
+     "optional": true,
+     "doc": "Second colour."
+    },
+    "style": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shape of the built model: a name from ./geco docs vehicles, or leave it to the seed."
+    },
+    "number": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Racing number."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Picks the shape and details when no style is given."
+    },
+    "steerBy": {
+     "type": "\"stick\" | \"look\"",
+     "optional": true,
+     "doc": "Ship: 'look' flies where the player looks and strafes with the stick, 'stick' steers with the stick."
+    },
+    "invert": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Plane and ship: pulling the stick back climbs, as in a real cockpit."
+    },
+    "effects": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Skid marks, smoke, sparks and flames. Default true."
+    },
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it."
+    },
+    "rot": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "Turn around the up axis in radians, or [x, y, z] in radians. Use deg(90) for degrees."
+    },
+    "scale": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "One number, or [x, y, z]."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Names to find it by: g.all('enemy'). One name or a list."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown to players, in prompts and boss bars."
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health. Things with health can be hurt and die."
+    },
+    "team": {
+     "type": "string",
+     "optional": true,
+     "doc": "Things on the same team do not hurt each other."
+    },
+    "data": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own values, reachable as entity.data."
+    },
+    "update": {
+     "type": "((dt: number, self: any) => void)",
+     "optional": true,
+     "doc": "Runs on every step (60 per second) while it is alive."
+    },
+    "touch": {
+     "type": "((other: any, self: any) => void)",
+     "optional": true,
+     "doc": "Another entity began touching this one."
+    },
+    "hurt": {
+     "type": "((info: Hurt, self: any) => void)",
+     "optional": true,
+     "doc": "It lost health."
+    },
+    "death": {
+     "type": "((info: Hurt, self: any) => void)",
+     "optional": true,
+     "doc": "Its health ran out. Runs once, just before it is removed or falls."
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it removes itself."
+    },
+    "brain": {
+     "type": "BrainKind | BrainOptions",
+     "optional": true,
+     "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai"
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Top speed in metres per second. 28 is a quick kart, 45 a sports car."
+    },
+    "accel": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds from standing still to top speed."
+    },
+    "brake": {
+     "type": "number",
+     "optional": true,
+     "doc": "Slowing down when braking, in metres per second squared."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast it turns at speed, in radians per second."
+    },
+    "circle": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of its tightest circle at walking pace, in metres. 0 turns on the spot."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly the tyres hold: 12 is on rails, 6 slides a little, 2 floats."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kilograms. The heavier one wins a shove."
+    },
+    "drift": {
+     "type": "number",
+     "optional": true,
+     "doc": "How strongly it turns in a drift compared with normal steering. 0 cannot drift."
+    },
+    "charge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Drifting charges a boost in three stages, released when the drift ends."
+    },
+    "boost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Extra speed while boosting: 0.3 is 30 % more."
+    },
+    "nitro": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of boost in a full tank for the boost button. 0 has no tank."
+    },
+    "hop": {
+     "type": "number",
+     "optional": true,
+     "doc": "Upward speed of the hop that starts a drift, or of a jump on a board."
+    },
+    "offroad": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 bogs down off the road, 1 does not mind."
+    },
+    "slope": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much hills slow it and speed it up: 0 not at all, 1 like a ball."
+    },
+    "travel": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres its wheels reach down to follow bumps and crests before it leaves the ground."
+    },
+    "lean": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leans out of (or, below 0, into) corners: radians at full cornering."
     }
    }
   },
@@ -7551,6 +8426,13 @@
   },
   {
    "on": "Game",
+   "name": "cup",
+   "sig": "cup(o: CupOptions): Cup",
+   "doc": "Several races for points: const cup = g.cup({ races: ['beach', 'snow'] }), then g.race({ track: g.track({ style: cup.now }), cup }). Tables, the next race and the podium follow by themselves.",
+   "file": "engine/kit/racing.ts"
+  },
+  {
+   "on": "Game",
    "name": "cutscene",
    "sig": "cutscene(script: () => Promise<void> | void, o?: { skip?: boolean; bars?: boolean }): Promise<void>",
    "doc": "Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding a button. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }).",
@@ -7887,6 +8769,13 @@
   },
   {
    "on": "Game",
+   "name": "race",
+   "sig": "race(o?: RaceOptions): Race",
+   "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid.",
+   "file": "engine/kit/racing.ts"
+  },
+  {
+   "on": "Game",
    "name": "ramp",
    "sig": "ramp(o: ShapeOptions): Prop",
    "doc": "A slope rising towards +Z.",
@@ -8097,6 +8986,13 @@
   },
   {
    "on": "Game",
+   "name": "track",
+   "sig": "track(o?: TrackOptions): Track",
+   "doc": "A race track with road, kerbs, barriers, arch and crowd: g.track({ style: 'beach' }) invents one; give points for your own. It cuts into g.world()'s hills and bridges itself.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "Game",
    "name": "trail",
    "sig": "trail(what: Entity | Object3D | (() => Place), o?: TrailOptions): Trail",
    "doc": "A tail behind something that moves: a projectile, a dash, tyres, or a blade (give from and to).",
@@ -8136,6 +9032,27 @@
    "sig": "use(e: Entity, o: UseOptions): void",
    "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }).",
    "file": "engine/kit/combat.ts"
+  },
+  {
+   "on": "Game",
+   "name": "vehicle",
+   "sig": "vehicle(model?: VehicleKind | string | VehicleModelOptions | Object3D, o?: VehicleOptions): Vehicle",
+   "doc": "Something to drive: g.vehicle('kart', { control: true }), or a library model with { kind: 'truck' }. It drives well at once; v.tune holds its numbers.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Game",
+   "name": "vehicleModel",
+   "sig": "vehicleModel(o?: VehicleModelOptions): Object3D",
+   "doc": "Builds a stylised vehicle to look at, or to pass to g.vehicle: kart, buggy, racer, car, truck, bike, hover, board, tank, boat, plane, heli, ship.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Game",
+   "name": "vehicles",
+   "sig": "vehicles: Vehicle[]",
+   "doc": "Every vehicle in the scene.",
+   "file": "engine/kit/vehicle.ts"
   },
   {
    "on": "Game",
@@ -8619,6 +9536,279 @@
    "sig": "object: Object3D",
    "doc": "Its own three.js object. Reading this takes it out of the batch, so change it freely.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "aimAt",
+   "sig": "aimAt(p: Place)",
+   "doc": "Points a turret at a place. Players do this by looking.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "aimYaw",
+   "sig": "aimYaw",
+   "doc": "Where a turret points, in world radians. Set by the player's view, or by aimAt().",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "airTime",
+   "sig": "airTime",
+   "doc": "Seconds since it left the ground.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "automatic",
+   "sig": "automatic",
+   "doc": "Does it hold the accelerator by itself just now?",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "boost",
+   "sig": "boost(seconds?, power?)",
+   "doc": "A burst of speed: seconds long, power is the extra speed (0.3 is 30 % more).",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "boosting",
+   "sig": "boosting",
+   "doc": "Seconds of boost left.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "charge",
+   "sig": "charge",
+   "doc": "Seconds of drift charged so far, and the stage (0..3) it has reached.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "control",
+   "sig": "control(p: Player | boolean, camera?: CameraMode | CameraOptions | false)",
+   "doc": "Hands the controls to a player (true for the one at this device), or takes them away (false).",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "controls",
+   "sig": "controls",
+   "doc": "What it was last told to do. Set it with drive().",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "draft",
+   "sig": "draft",
+   "doc": "0..1 while it sits in another's slipstream; at 1 it is flung forward.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "drifting",
+   "sig": "drifting",
+   "doc": "-1 drifting left, 1 right, 0 not.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "drive",
+   "sig": "drive(o: DriveOptions)",
+   "doc": "Tells it what to do until told otherwise. Computer drivers and tests use this; players do it through their input.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "enter",
+   "sig": "enter(who: Entity, player?: Player | boolean)",
+   "doc": "Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "grounded",
+   "sig": "grounded",
+   "doc": "On the ground (or water) now.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "held",
+   "sig": "held",
+   "doc": "Stops all driving, as before a race starts.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "jump",
+   "sig": "jump(speed?)",
+   "doc": "Jumps with this much upward speed.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "leave",
+   "sig": "leave()",
+   "doc": "Lets them out beside it, back under their player's control. Returns who it was.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "look",
+   "sig": "look: { style?: string; color?: string; accent?: string; driver?: string | false; number?: string }",
+   "doc": "How a built model looks: style, colours, driver, number.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "lookBack",
+   "sig": "lookBack",
+   "doc": "The camera looks backwards while this is true.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "muzzle",
+   "sig": "muzzle: { pos: Vector3; dir: Vector3 }",
+   "doc": "Where shots leave it, and the way they go: the gun of a tank, the nose of anything else.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "nitro",
+   "sig": "nitro",
+   "doc": "Fuel for the boost button, 0..1.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "pace",
+   "sig": "pace",
+   "doc": "Multiplies top speed and pull, for handicaps, items and terrain of your own.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "recoil",
+   "sig": "recoil(speed?)",
+   "doc": "Kicks back as a gun does. Call it when your tank or gunship fires; returns muzzle for the shot.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "reset",
+   "sig": "reset(at?: Place, yaw?: number)",
+   "doc": "Puts it back on the track, or on the last safe ground, facing the right way.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "rider",
+   "sig": "rider: Entity",
+   "doc": "The character in the seat.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "rig",
+   "sig": "rig: VehicleRig",
+   "doc": "Wheels, seat, exhausts and other parts of the model.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "setModel",
+   "sig": "setModel(model: Object3D)",
+   "doc": "Swaps the model, keeping everything else.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "shrink",
+   "sig": "shrink(seconds?)",
+   "doc": "Makes it small and slow for some seconds.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "slip",
+   "sig": "slip",
+   "doc": "How far the nose points away from where it is going, in radians.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "small",
+   "sig": "small",
+   "doc": "Seconds it stays small.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "speed",
+   "sig": "speed",
+   "doc": "Forward speed in metres per second; below 0 in reverse.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "spinOut",
+   "sig": "spinOut(seconds?, o?: { from?: Entity; keep?: number; toss?: number })",
+   "doc": "Loses control for a moment, as when hit by an item. Does nothing while it is protected. Returns whether it worked.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "spinning",
+   "sig": "spinning",
+   "doc": "Seconds it is still spinning out.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "steer",
+   "sig": "steer",
+   "doc": "Steering as the wheels show it, -1..1.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "surface",
+   "sig": "surface",
+   "doc": "What it drives on: a key of SURFACES.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "track",
+   "sig": "track: Track",
+   "doc": "The track it is on, if there is one, and where on it.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "tune",
+   "sig": "tune: Tuning",
+   "doc": "The numbers it drives by. Change them at any time.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "up",
+   "sig": "up",
+   "doc": "Its own up. Points away from the road, even in a loop.",
+   "file": "engine/kit/vehicle.ts"
+  },
+  {
+   "on": "Vehicle",
+   "name": "view",
+   "sig": "view(camera?: CameraMode | CameraOptions)",
+   "doc": "Points its player's camera at it.",
+   "file": "engine/kit/vehicle.ts"
   }
  ]
 }

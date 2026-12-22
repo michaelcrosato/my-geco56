@@ -1,0 +1,349 @@
+// Race tracks: a smooth road through a few points (or an invented one), laid into the landscape or onto bridges, with
+// everything that belongs to it, and the questions a race asks: where along it, how far to the side, how fast round here.
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import type { Game } from '../game'
+import { check, fail, pickNamed, warn } from '../core/errors'
+import { clamp, lerp, Rng, smooth, toVec, yawOf, type Place } from '../core/math'
+import { skyline, towers, toys, type Site } from './track/scenery'
+import { beamMaterial, Furniture, scrap, padMaterial, strip, type Spot } from './track/furniture'
+import { inventPoints, lineBend, makeLine, racingLine, type GenerateOptions, type Line } from './track/line'
+import { roadMaterial } from './track/road'
+import { STYLES, type Barrier, type StyleDef, type TrackStyle } from './track/style'
+import type { P3 } from '../kit/garage/bodyshop'
+
+export type { TrackStyle } from './track/style'
+export type { GenerateOptions } from './track/line'
+export interface PadOptions {
+  /** Where along the track, 0..1. */
+  t: number
+  /** Metres right of the middle. */
+  side?: number
+  /** Metres. Default 3.4 wide, 7 long. */
+  width?: number
+  length?: number
+}
+export interface RampOptions extends PadOptions {
+  /** Metres at its lip. Default 1.5. */
+  height?: number
+}
+export interface ShortcutOptions {
+  /** Where it leaves the track and where it comes back, 0..1. */
+  from: number
+  to: number
+  /** Places it passes on the way, [x, z] or [x, y, z]. Left out, it goes straight across. */
+  points?: Place[]
+  /** Metres. Default 6. */
+  width?: number
+  /** Surface. Default 'dirt'. */
+  style?: TrackStyle
+}
+export interface TrackOptions {
+  /** The way round: a list of [x, z] or [x, y, z]. The first is the start line, and it runs towards the second. */
+  points?: Place[]
+  /** Or let the engine invent a circuit: true, or { length: 900, turns: 10, hills: 1 }. Default without points. */
+  generate?: boolean | GenerateOptions
+  /** A ring. Default true; false makes a road from the first point to the last. */
+  closed?: boolean
+  /** Metres. Default 13, room for four karts side by side. */
+  width?: number
+  /** Look, surface and surroundings. Default 'asphalt'. */
+  style?: TrackStyle
+  /** How far corners lean inwards. Default 1, 0 is flat, 2 is a speedway. */
+  banking?: number
+  /** Striped kerbs in corners. Default as the style has it. */
+  kerbs?: boolean
+  /** What stops people from flying off. Default 'auto': what suits the style, where it is needed. */
+  barriers?: Barrier | 'auto'
+  /** Boost pads: how many, or where. Default 3. */
+  pads?: number | (number | PadOptions)[]
+  /** Rows of item boxes: how many, or where (0..1). Races with items use them. Default 4. */
+  boxes?: number | number[]
+  /** Jumps: how many, or where. Default 0. */
+  ramps?: number | (number | RampOptions)[]
+  /** Narrow ways that cut a bend: how many to find by itself, or where they leave and join. */
+  shortcuts?: number | ShortcutOptions[]
+  /** Arch, stands, flags, boards, lamps: 0 none, 1 normal. */
+  scenery?: number
+  /** Lets it make a landscape and sky of its own when the game has none yet. Default true. */
+  ground?: boolean
+  /** Same number, same circuit. Default: the game's seed. */
+  seed?: number | string
+}
+/** A place on the track. */
+export interface TrackSpot { pos: Vector3; dir: Vector3; right: Vector3; up: Vector3; width: number; bank: number }
+/** Where something is, seen from the track. */
+export interface TrackNear {
+  /** 0 at the start line, up to 1. */ t: number
+  /** Metres right of the middle. */ side: number
+  /** Metres beyond the edge of the road, 0 on it. */ dist: number
+  /** Nearest sample. Pass it back as the hint next time. */ i: number
+  /** On a shortcut: its number, else -1. */ cut: number
+}
+interface Branch { line: Line; from: number; to: number; style: StyleDef }
+/** The landscape g.world() made last, with its terrain: g.world itself is only the function that makes one. */
+const lands = new WeakMap<Game, any>()
+export const landOf = (g: Game): any => lands.get(g)
+const tracks = new WeakMap<Game, Track>()
+/** The track of this scene, if there is one: vehicles made later drive on it by themselves. */
+export const trackOf = (g: Game) => tracks.get(g)
+const _v = new Vector3(), SKY = new Set(['neon', 'space', 'rainbow', 'toy'])
+
+export class Track {
+  /** Its samples, two metres apart: line.x, line.y, line.z, bend, bank, half width. */ readonly line: Line
+  /** How far right of the middle the fastest way round lies, at each sample, and how hard that line bends (right above 0). */ readonly best: Float64Array; readonly bend: Float64Array
+  /** Metres around. */ readonly length: number
+  readonly width: number; readonly closed: boolean
+  readonly styleName: TrackStyle; readonly style: StyleDef
+  readonly root = new Object3D()
+  /** Boost pads and ramps, for your own rules: place along (metres), side, half width, half length. */ readonly pads: { s: number; side: number; w: number; l: number; pos: Vector3 }[] = []
+  readonly ramps: { s: number; side: number; w: number; l: number; h: number; pos: Vector3 }[] = []
+  /** Rows of item boxes: the place of each box. */ readonly boxes: { t: number; side: number; pos: Vector3 }[] = []
+  readonly cuts: Branch[] = []
+  /** Anything below this height has fallen off. */ floor = -30
+  /** Metres beyond the edge at which a driver is brought back. */ limit = 16
+  /** Everything drawn beside the road. */ readonly furniture: Furniture
+  private lamps: MeshStandardMaterial[] = []; private raised: Float64Array; private verge: Float64Array; private walls: [Uint8Array, Uint8Array]
+  private land: boolean
+
+  constructor(readonly g: Game, o: TrackOptions) {
+    const name = this.styleName = o.style ?? 'asphalt', S = this.style = pickNamed(STYLES, name, 'track style', 'g.track'), width = this.width = o.width ?? 13, seed = o.seed ?? g.seed, closed = this.closed = o.closed !== false
+    if (!(width >= 4 && width <= 60)) fail(`g.track(): width ${width} is out of range.`, 'Use 4 to 60 metres; 13 suits karts, 9 a bike, 18 fast cars.')
+    const made = o.generate === true ? {} : check(o.generate || undefined, 'GenerateOptions', 'g.track → generate'), G = g as any
+    if (!o.points && !closed) fail('g.track({ closed: false }) needs points.', 'A road from one place to another: points: [[0, 0], [60, 20], [120, 0]].')
+    if (o.points && (!Array.isArray(o.points) || o.points.length < (closed ? 3 : 2))) fail(`g.track(): ${Array.isArray(o.points) ? o.points.length : 'no'} points are not enough.`, closed ? 'A ring needs at least 3, for example [[0, 0], [80, 10], [90, 90], [10, 70]]. Or leave points out and one is invented.' : 'A road needs at least 2.')
+    const flat = o.points?.every((p) => Array.isArray(p) && p.length === 2)
+    // A landscape of its own, when nobody made one.
+    const world = typeof G.world === 'function', bare = !g.terrainHeight, own = o.ground !== false && bare && !g.scene.environment
+    if (own && S.biome && world) { const reach = o.points ? Math.max(...o.points.map((p) => { const v = toVec(p, _v); return Math.max(Math.abs(v.x), Math.abs(v.z)) })) : (made?.length ?? 800) * 0.2; G.world({ biome: S.biome, size: Math.round(clamp(reach * 2 + 110, 200, 1100)), hills: made?.hills ?? 0.5, seed, paths: false, ...(S.time ? { time: S.time } : {}) }) }
+    else if (own) sky(g, S)
+    const T = g.terrainHeight, wet = typeof landOf(g)?.level === 'number' ? landOf(g).level as number : -Infinity, dry = T && ((x: number, z: number) => Math.max(T(x, z), wet + 1.1)), size = landOf(g)?.size as number | undefined, pts: { x: number; y?: number; z: number }[] = o.points ? o.points.map((p) => { const v = toVec(p, new Vector3(), undefined, 'g.track points'); return { x: v.x, y: flat ? undefined : v.y, z: v.z } }) : inventPoints(made ?? {}, width, seed, size ? size / 2 - 24 : 1e4)
+    const made_ = makeLine({ points: pts, closed, width, banking: o.banking ?? 1, ground: flat !== false || !o.points ? dry : undefined, hills: T ? 0 : made?.hills ?? (o.points ? 0 : 0.6), seed, clear: 6.4 }), L = this.line = made_.line
+    if (made_.tight > 40) warn(`g.track(): some corners are tighter than a road ${width} m wide can turn, so they were opened out.`, 'Move those points further apart, or use a smaller width.')
+    if (made_.clash) warn(`g.track(): two stretches overlap near [${made_.clash.x}, ${made_.clash.z}].`, `Keep them at least ${Math.ceil(width * 1.3)} m apart, or let them cross: a bridge is built where they do.`)
+    this.length = L.length; this.best = racingLine(L); this.bend = lineBend(L, this.best); this.land = !!T; this.furniture = new Furniture(g, S); this.root.name = 'track'
+    const n = L.n, base = T ? 0 : Math.min(...Array.from(L.y, (y, i) => y - (width / 2 + S.verge) * Math.abs(Math.sin(L.bank[i])))), air = !T && (SKY.has(name) || o.ground === false), lift = this.raised = new Float64Array(n); let low = Infinity
+    for (let i = 0; i < n; i++) { const under = T ? T(L.x[i], L.z[i]) : base, y = L.y[i] - under; lift[i] = air ? 1 : smooth(1.6, 3, under < wet - 0.25 ? y + 1.6 : y); low = Math.min(low, L.y[i]) }
+    for (const [i, j] of made_.over) { const up = L.y[i] > L.y[j] ? i : j, w = Math.ceil((width / 2 + 7) / 2); for (let k = -w; k <= w; k++) { const q = this.wrap(up + k); lift[q] = Math.max(lift[q], 1 - smooth(w - 2, w, Math.abs(k))) } }
+    this.verge = Float64Array.from({ length: n }, (_, i) => lerp(S.verge, 0.9, lift[i])); this.floor = (T ? Math.min(low, -5) : low) - 14
+    const wall = o.barriers === undefined || o.barriers === 'auto' ? S.barrier : o.barriers, all = (o.barriers !== undefined && o.barriers !== 'auto') || !!S.closed
+    this.walls = [new Uint8Array(n), new Uint8Array(n)]; for (let i = 0; i < n; i++) { if (lift[i] > 0.25 || all) this.walls[0][i] = this.walls[1][i] = 1; if (Math.abs(L.bend[i]) > 1 / 80) { const out = L.bend[i] > 0 ? 0 : 1; for (let k = -7; k <= 9; k++) this.walls[out][this.wrap(i + k)] = 1 } }
+    if (wall === 'none') for (let i = 0; i < n; i++) if (lift[i] <= 0.25) this.walls[0][i] = this.walls[1][i] = 0
+    for (const c of typeof o.shortcuts === 'number' ? this.findCuts(o.shortcuts) : o.shortcuts ?? []) this.branch(check(c, 'ShortcutOptions', 'g.track → shortcuts'))
+    if (T) { this.carve(L, lift, false); for (const c of this.cuts) this.carve(c.line, new Float64Array(c.line.n), true) } else if (!air) this.plain(base)
+    this.pave(L, S, lift, o.kerbs ?? !!S.kerb, true); for (const c of this.cuts) this.pave(c.line, c.style, new Float64Array(c.line.n), false, false)
+    this.bridges(lift, air, base); this.fence(wall, lift)
+    const straights = (count: number, need: number, away: number[], gap: number) => this.straights(count, need, away, gap)
+    const jumps = typeof o.ramps === 'number' ? straights(o.ramps, 26, [0], 70).map((t) => ({ t })) : (o.ramps ?? []).map((r) => typeof r === 'number' ? { t: r } : check(r, 'RampOptions', 'g.track → ramps')); for (const r of jumps) this.ramp(r)
+    const pads = typeof o.pads === 'number' || o.pads === undefined ? straights(o.pads ?? 3, 8, [0, ...this.ramps.map((r) => r.s)], 45).map((t, i) => ({ t, side: (i % 2 ? 1 : -1) * width * 0.2 })) : o.pads.map((r) => typeof r === 'number' ? { t: r } : check(r, 'PadOptions', 'g.track → pads')); for (const p of pads) this.pad(p)
+    const rows = typeof o.boxes === 'number' || o.boxes === undefined ? straights(o.boxes ?? 4, 4, [0, ...this.ramps.map((r) => r.s), ...this.pads.map((r) => r.s)], 30) : o.boxes; for (const t of rows) { const c = Math.max(2, Math.round((width - 2) / 2.2)); for (let k = 0; k < c; k++) { const side = (k - (c - 1) / 2) * (width - 3.4) / Math.max(1, c - 1); this.boxes.push({ t, side, pos: this.at(t, side).pos.addScaledVector(this.at(t).up, 0.9) }) } }
+    if ((o.scenery ?? 1) > 0) this.decorate(o.scenery ?? 1, base, air)
+    this.root.add(this.furniture.root); g.scene.add(this.root); g.onEnd(() => scrap(this.root))
+  }
+
+  // ---- questions ----
+  private wrap(i: number) { const n = this.line.n; return this.closed ? (i % n + n) % n : Math.max(0, Math.min(n - 1, i)) }
+  /** The place at t (0 at the start line, 1 once around), some metres to the right of the middle. */
+  at(t: number, side = 0): TrackSpot { return spot(this.line, this.closed ? t - Math.floor(t) : clamp(t), side) }
+  /** A place on a shortcut: its number, how far through it (0..1), metres right of its middle. */
+  cutAt(cut: number, u: number, side = 0): TrackSpot { return spot(this.cuts[cut].line, clamp(u), side) }
+  /** The same, by metres along. */
+  along(metres: number, side = 0) { return this.at(metres / this.length, side) }
+  /** Where a place is on the track. Pass the last result's i as the hint to stay on the same stretch where roads cross, and out to reuse an object. */
+  nearest(p: { x: number; y: number; z: number }, hint = -1, out: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }): TrackNear {
+    const L = this.line; let i = hint >= 0 ? climb(L, p, hint) : -1; if (i < 0 || (L.x[i] - p.x) ** 2 + (L.z[i] - p.z) ** 2 > 900) i = scan(L, p)
+    project(L, p, i, out); out.t = out.t >= 1 ? 0 : out.t; out.cut = -1; const h = this.width / 2; out.dist = Math.max(0, Math.abs(out.side) - h)
+    if (this.cuts.length && out.dist > 0.6) for (let c = 0; c < this.cuts.length; c++) { const b = this.cuts[c], k = scan(b.line, p), past = (p.x - b.line.x[k]) * b.line.dx[k] + (p.z - b.line.z[k]) * b.line.dz[k]; if ((k === 0 && past < -1) || (k === b.line.n - 1 && past > 1)) continue; project(b.line, p, k, _n); const d = Math.abs(_n.side) - b.line.half[0]; if (d < out.dist && d < 6 && Math.abs(b.line.y[k] - p.y) < 4) { out.cut = c; out.side = _n.side; out.dist = Math.max(0, d); let to = b.to; if (to < b.from) to += 1; const t = b.from + (to - b.from) * _n.t; out.t = t >= 1 ? t - 1 : t; out.i = Math.floor(out.t * L.n) % L.n } }
+    return out
+  }
+  /** Height of the road where something is. */
+  level(n: TrackNear): number { const L = n.cut >= 0 ? this.cuts[n.cut].line : this.line; let i: number, q: number; if (n.cut >= 0) { const b = this.cuts[n.cut], f = clamp(((n.t - b.from + 1) % 1) / ((b.to - b.from + 1) % 1)) * (L.n - 1); i = Math.min(L.n - 2, Math.floor(f)); q = f - i } else { const f = n.t * (L.closed ? L.n : L.n - 1); i = Math.min(L.n - 1, Math.floor(f)); q = f - i } const j = L.closed ? (i + 1) % L.n : Math.min(L.n - 1, i + 1); return lerp(L.y[i], L.y[j], q) - clamp(n.side, -L.half[0], L.half[0]) * Math.sin(lerp(L.bank[i], L.bank[j], q)) }
+  /** What it is like to drive there: a key of SURFACES. */
+  surfaceAt(n: TrackNear): string { const b = n.cut >= 0 ? this.cuts[n.cut] : undefined; return n.dist <= 0.9 ? (b?.style ?? this.style).on : this.raised[n.i] > 0.5 ? this.style.on : this.style.off }
+  /** Starting place number i, from 0 at the front. */
+  grid(i: number): { pos: Vector3; yaw: number; t: number } { const back = 5.4 + Math.floor(i / 2) * 6 + (i % 2) * 3, a = this.along(this.closed ? this.length - back : Math.max(3, 40 - back), (i % 2 ? 1 : -1) * this.width * 0.225); return { pos: a.pos, yaw: yawOf(a.dir.x, a.dir.z), t: (this.length - back) / this.length } }
+  /** The way round as [x, z] pairs, for maps. */
+  get outline(): [number, number][] { const L = this.line, s = Math.max(1, Math.round(L.n / 160)), out: [number, number][] = []; for (let i = 0; i < L.n; i += s) out.push([L.x[i], L.z[i]]); return out }
+  /** Lights over the start line: how many are lit, in a colour. */
+  signal(lit: number, color = '#ff2a1a') { this.lamps.forEach((m, k) => { m.emissive.set(color); m.emissiveIntensity = k < lit ? 5 : 0; m.color.set(k < lit ? color : '#3a1512') }) }
+  /** Straight enough stretches to put things on, spread around the lap. */
+  private straights(count: number, need: number, away: number[], gap: number): number[] {
+    const L = this.line, n = L.n, w = Math.ceil(need / 2), ok: number[] = [], out: number[] = [], far = (a: number, b: number) => { const d = Math.abs(a - b); return this.closed ? Math.min(d, L.length - d) : d }
+    for (let i = 0; i < n; i++) { let bad = 0; for (let k = -3; k <= w; k++) bad = Math.max(bad, Math.abs(L.bend[this.wrap(i + k)])); if (bad < 1 / 55 && away.every((s) => far(s, i * L.step) > gap * 0.8)) ok.push(i) }
+    for (let c = 0; c < count && ok.length; c++) { const want = (c + 0.6) / count * n; let best = -1, score = Infinity; for (const i of ok) { if (out.some((q) => far(q * L.step, i * L.step) < gap)) continue; const s = Math.abs(i - want) + Math.abs(L.bend[i]) * 300; if (s < score) { score = s; best = i } } if (best >= 0) out.push(best) }
+    return out.sort((a, b) => a - b).map((i) => i / n)
+  }
+
+  // ---- building ----
+  /** Presses the road into the world's terrain, and clears the plants out of its way. */
+  private carve(L: Line, lift: Float64Array, soft: boolean) {
+    const w = landOf(this.g), t = w?.terrain; if (!t?.along || !t.h) { if (!soft) warn('g.track(): the landscape cannot be shaped, so the road lies on top of it.', 'Give the points heights, [x, y, z], or use g.world() for the ground.'); return }
+    const half = L.half[0], reach = half + 14, N = L.closed ? L.n + 1 : L.n
+    // Stretches on the ground shape it; under bridges it is only kept out of the way.
+    for (const deck of [false, true]) { const runs: number[][] = []; let run: number[] = [], from = 0; if (L.closed) while (from < L.n && lift[from] >= 0.6 === deck) from++; if (from === L.n) runs.push(Array.from({ length: N }, (_, i) => i % L.n)); else { for (let i = 0; i < L.n; i++) { const k = (from + i) % L.n; if (lift[k] >= 0.6 === deck) run.push(k); else if (run.length) { runs.push(run); run = [] } } if (run.length) runs.push(run) }
+      for (const r of runs) if (r.length > 1) t.along(r.map((i) => ({ x: L.x[i], z: L.z[i] })), deck ? half + 3 : reach, (k: number, d: number, s: number, x: number, z: number) => {
+        const f = clamp(s / L.step, 0, r.length - 1.001), a = r[Math.floor(f)], b = r[Math.floor(f) + 1], q = f - Math.floor(f), px = lerp(L.x[a], L.x[b], q), pz = lerp(L.z[a], L.z[b], q), dx = lerp(L.dx[a], L.dx[b], q), dz = lerp(L.dz[a], L.dz[b], q); if (Math.abs((x - px) * dx + (z - pz) * dz) > 2.5) return
+        const side = clamp((x - px) * -dz + (z - pz) * dx, -half - 2, half + 2), bank = lerp(L.bank[a], L.bank[b], q), top = lerp(L.y[a], L.y[b], q) - side * Math.sin(bank)
+        if (deck) { t.h[k] = Math.min(t.h[k], top - 0.9); return }
+        const y = top - lerp(0.42, 0.07, smooth(half - 1.6, half + 0.1, d)), blend = 1 - smooth(half + 1.6, reach, d); t.h[k] += (y - t.h[k]) * (soft ? Math.min(1, blend * 1.2) : blend); if (t.mask) { t.mask[k * 4 + 3] = Math.min(t.mask[k * 4 + 3], 255 * smooth(half + 0.3, half + 2.2, d)); t.mask[k * 4 + 1] = Math.min(t.mask[k * 4 + 1], 255 * smooth(half + 1, half + 4, d)) }
+      }) }
+    for (let i = 0; i < L.n; i += 2) w.plants?.settle?.(L.x[i], L.z[i], reach)
+    for (const p of [...w.plants?.taken ?? []]) if (p.item) { const k = scan(L, { x: p.x, y: L.y[0], z: p.z }, true); if (Math.hypot(L.x[k] - p.x, L.z[k] - p.z) < half + 2.4 + (p.r ?? 0.5)) w.plants.remove(p) }
+    if (typeof w.touch === 'function') w.touch(true); else { t.finish?.(); w.ground?.paintMap?.() }
+  }
+  /** A simple ground for a game without a landscape. */
+  private plain(y: number) {
+    const L = this.line, S = this.style; let r = 0; for (let i = 0; i < L.n; i++) r = Math.max(r, Math.hypot(L.x[i], L.z[i])); const R = r + 420, N = 8, rows: P3[][] = [], up: [number, number][][] = []; for (let a = 0; a <= N; a++) { rows.push([]); up.push([]); for (let b = 0; b <= N; b++) { rows[a].push([(b / N * 2 - 1) * R, y - 0.09, (a / N * 2 - 1) * R]); up[a].push([0, 0]) } }
+    const geo = strip(rows, up), m = roadMaterial({ ...S, pattern: 'asphalt' }, { length: 1e9, closed: false, grid: 0, verge: 0, feather: false }), c = geo.attributes.position.count, road = new Float32Array(c * 4), wear = new Float32Array(c * 2); m.userData.road.rQ.value.w = -1; for (let k = 0; k < c; k++) { road[k * 4] = geo.attributes.position.getX(k) + 9e3; road[k * 4 + 1] = geo.attributes.position.getZ(k); road[k * 4 + 2] = 1 } geo.setAttribute('aRoad', new BufferAttribute(road, 4)); geo.setAttribute('aWear', new BufferAttribute(wear, 2)); const mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.userData.noCollide = true; mesh.name = 'plain'; this.root.add(mesh)
+    const Q = this.g.physics.R; this.g.physics.addWorld(Q.ColliderDesc.cuboid(R, 5, R).setTranslation(0, y - 5.09, 0))
+  }
+  private pave(L: Line, S: StyleDef, lift: Float64Array, kerbs: boolean, main: boolean) {
+    const rows = L.closed ? L.n + 1 : L.n, half = L.half[0], land = this.land, cols: number[] = []; const C = 15
+    const pos = new Float32Array(rows * C * 3), road = new Float32Array(rows * C * 4), wear = new Float32Array(rows * C * 2), kerb = (i: number, side: number) => { if (!kerbs || lift[i] > 0.6) return 0; const b = L.bend[i] * side, q = L.bend[this.wrapOf(L, i - 9)] * -side, p = L.bend[this.wrapOf(L, i + 7)] * -side; return Math.max(smooth(1 / 95, 1 / 50, b), smooth(1 / 70, 1 / 38, q), smooth(1 / 60, 1 / 32, p) * 0.9) }
+    for (let r = 0; r < rows; r++) {
+      const i = r % L.n, verge = main ? this.verge[i] : S.verge * 0.4, bank = L.bank[i], cb = Math.cos(bank), sb = Math.sin(bank), rx = -L.dz[i], rz = L.dx[i], deck = lift[i], v = r * L.step; const kl = kerb(i, -1), kr = kerb(i, 1), out = 0.9 + Math.max(0, verge - 0.9)
+      cols.length = 0; cols.push(-half - out - 1.4, -half - out, -half - 0.9, -half - 0.45, -half, -half * 0.66, -half * 0.33, 0, half * 0.33, half * 0.66, half, half + 0.45, half + 0.9, half + out, half + out + 1.4)
+      for (let c = 0; c < C; c++) {
+        const u = cols[c], a = Math.abs(u) - half, k = u < 0 ? kl : kr, w = clamp(u, -half - 0.9, half + 0.9); let y = L.y[i] - w * sb + (1 - (u / half) ** 2) * (a < 0 ? 0.05 : 0), x = w * cb + (u - w)
+        if (a > 0.1 && a < 0.8) y += 0.065 * k; if (land && deck < 0.6) { y -= smooth(-0.2, 0.9, a) * 0.1 * (1 - k * 0.5); if (a > 0.95) y -= c === 0 || c === C - 1 ? 1 : 0.35 } else { if (a > 0.95) y -= (a - 0.9) * 0.035 * (1 - deck); if (c === 0 || c === C - 1) { y -= deck > 0.6 ? 0.02 : 1.2; if (deck > 0.6) x = Math.sign(u) * (half + out) } }
+        const j = r * C + c; pos[j * 3] = L.x[i] + rx * x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = L.z[i] + rz * x; road[j * 4] = u; road[j * 4 + 1] = v; road[j * 4 + 2] = half; road[j * 4 + 3] = deck > 0.6 ? -1 : k; wear[j * 2] = main ? this.best[i] : 0; wear[j * 2 + 1] = L.bend[i]
+      }
+    }
+    const idx: number[] = [], solid: number[] = []; for (let r = 0; r < rows - 1; r++) for (let c = 0; c < C - 1; c++) { if ((c === 0 || c === C - 2) && lift[r % L.n] > 0.6 !== lift[(r + 1) % L.n] > 0.6) continue; const a = r * C + c, b = a + C, t = [a, a + 1, b, a + 1, b + 1, b]; idx.push(...t); if (c > (land ? 1 : 0) && c < C - (land ? 3 : 2)) solid.push(...t) }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('aRoad', new BufferAttribute(road, 4)); g.setAttribute('aWear', new BufferAttribute(wear, 2)); g.setAttribute('uv', new BufferAttribute(new Float32Array(rows * C * 2), 2)); g.setIndex(idx); g.computeVertexNormals()
+    if (L.closed) { const n = g.attributes.normal, last = (rows - 1) * C; for (let c = 0; c < C; c++) { _v.fromBufferAttribute(n as any, c).add(new Vector3().fromBufferAttribute(n as any, last + c)).normalize(); n.setXYZ(c, _v.x, _v.y, _v.z); n.setXYZ(last + c, _v.x, _v.y, _v.z) } } g.computeBoundingSphere()
+    const mesh = new Mesh(g, roadMaterial(S, { length: L.length, closed: L.closed, grid: main ? 12 : -1, verge: S.verge, feather: land })); if (!main) mesh.material.userData.road.rQ.value.w = -1; mesh.receiveShadow = true; mesh.userData.noCollide = true; mesh.name = 'road'; mesh.renderOrder = -1; this.root.add(mesh)
+    const R = this.g.physics.R; this.g.physics.addWorld(R.ColliderDesc.trimesh(pos.slice(), new Uint32Array(solid), R.TriMeshFlags.FIX_INTERNAL_EDGES))
+  }
+  private wrapOf(L: Line, i: number) { return L.closed ? (i % L.n + L.n) % L.n : Math.max(0, Math.min(L.n - 1, i)) }
+  /** Place beside the road at sample i, u metres right of the middle. */
+  private side(i: number, u: number, up = 0): P3 { const L = this.line, h = L.half[i], w = clamp(u, -h - 0.9, h + 0.9), b = L.bank[i], x = w * Math.cos(b) + u - w; let y = L.y[i] - w * Math.sin(b) + up; const X = L.x[i] - L.dz[i] * x, Z = L.z[i] + L.dx[i] * x; if (this.land && this.raised[i] < 0.5 && Math.abs(u) > h + 1) y = this.g.terrainHeight!(X, Z) + up; return [X, y, Z] }
+  /** Runs of samples where a test holds, going round the start if the track does. */
+  private runs(test: (i: number) => boolean): number[][] { const n = this.line.n, out: number[][] = []; let run: number[] = []; let from = 0; if (this.closed) { while (from < n && test(from)) from++; if (from === n) return [Array.from({ length: n + 1 }, (_, i) => i % n)] } for (let k = 0; k < n; k++) { const i = (from + k) % n; if (test(i)) run.push(i); else if (run.length) { out.push(run); run = [] } } if (run.length) out.push(run); return out.filter((r) => r.length > 2) }
+  private bridges(lift: Float64Array, air: boolean, base: number) {
+    const L = this.line, S = this.style, mat = new MeshStandardMaterial({ color: S.deck, roughness: 0.85 }), T = this.g.terrainHeight, under = this.styleName === 'neon' ? base - 9 : this.styleName === 'toy' ? base - 5 : -Infinity
+    for (const run of this.runs((i) => lift[i] > 0.05)) {
+      const rows = run.map((i) => { const h = L.half[i] + this.verge[i], d = 0.75 * smooth(0.05, 0.5, lift[i]) + 0.02; return [this.side(i, h, -0.005), this.side(i, h + 0.12, -0.12), this.side(i, h + 0.12, -d), this.side(i, h * 0.62, -d - 0.5), this.side(i, -h * 0.62, -d - 0.5), this.side(i, -h - 0.12, -d), this.side(i, -h - 0.12, -0.12), this.side(i, -h, -0.005)].map((p, k, all) => k > 0 && k < 7 ? [p[0], Math.min(p[1], all[k < 4 ? 0 : 7][1] - (k === 1 || k === 6 ? 0.12 : k === 2 || k === 5 ? d : d + 0.5)), p[2]] as P3 : p) })
+      const m = new Mesh(strip(rows), mat); m.castShadow = m.receiveShadow = true; m.userData.noCollide = true; m.name = 'deck'; this.root.add(m)
+    }
+    if (air && under === -Infinity) return; const spots: Spot[] = [], step = 9
+    for (const run of this.runs((i) => lift[i] > 0.75)) for (let k = Math.floor(run.length < 14 ? run.length / 2 : 4); k < run.length - 2; k += step) { const i = run[k], h = L.half[i], y = L.y[i] - 1.2, foot = air ? under : T ? T(L.x[i], L.z[i]) - 0.6 : base; if (y - foot < 1) continue; for (const u of [-h * 0.62, h * 0.62]) { const p = this.side(i, u); if (this.busy(p[0], p[2], i, 2.4, y - 1)) continue; spots.push({ x: p[0], y: foot, z: p[2], yaw: yawOf(L.dx[i], L.dz[i]), sy: y - foot }) } }
+    this.furniture.many(this.furniture.pillar(), spots); if (air && under > -Infinity) this.abyss(under - 0.05)
+  }
+  /** A dark floor far below roads in the air. */
+  private abyss(y: number) { const neon = this.styleName === 'neon', m = roadMaterial({ ...this.style, pattern: neon ? 'glow' : 'planks', a: neon ? '#0a0b16' : '#b98a5a', b: neon ? '#0d0f1e' : '#c99a68', glow: neon ? 5 : 0, rough: neon ? 0.3 : 0.5 }, { length: 1e9, closed: false, grid: -1, verge: 0, feather: false }), R = 700, geo = strip([-1, 1].map((a) => [-1, 1].map((b) => [b * R, y, a * R] as P3)), [-1, 1].map(() => [[0, 0], [1, 1]])), road = new Float32Array(16); for (let k = 0; k < 4; k++) road.set([geo.attributes.position.getX(k) / (neon ? 4 : 6), geo.attributes.position.getZ(k) / (neon ? 4 : 6), 1e6, 0], k * 4); geo.setAttribute('aRoad', new BufferAttribute(road, 4)); geo.setAttribute('aWear', new BufferAttribute(new Float32Array(8), 2)); m.userData.road.rQ.value.set(1e9, 0, 0, -1); const mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.userData.noCollide = true; this.root.add(mesh) }
+  /** Is another stretch of the road within r metres of a place (and above or below y)? */
+  private busy(x: number, z: number, not: number, r: number, below = Infinity) { const L = this.line, far = Math.ceil(L.half[0] * 2.2 / 2); for (let i = 0; i < L.n; i += 2) { let d = Math.abs(i - not); if (this.closed) d = Math.min(d, L.n - d); if (d < far || L.y[i] > below) continue; const q = L.half[i] + r; if ((L.x[i] - x) ** 2 + (L.z[i] - z) ** 2 < q * q) return true } for (const c of this.cuts) for (let i = 0; i < c.line.n; i += 2) if ((c.line.x[i] - x) ** 2 + (c.line.z[i] - z) ** 2 < (c.line.half[0] + r) ** 2) return true; return false }
+  private fence(kind: Barrier, lift: Float64Array) {
+    const L = this.line, S = this.style, F = this.furniture, Q = this.g.physics.R, paint = S.trim, soft = kind === 'tyres' || kind === 'bales' || kind === 'stones' || kind === 'fence' || kind === 'none'
+    for (const s of [0, 1] as const) { const m = s ? 1 : -1; for (const deck of [false, true]) for (const run of this.runs((i) => !!this.walls[s][i] && (soft ? lift[i] > 0.25 === deck : !deck))) {
+      const k = deck && soft ? 'rail' : kind, off = (i: number) => m * (L.half[i] + this.verge[i] - 0.05 + (k === 'tyres' || k === 'bales' ? 0.4 : 0.1)), at = (i: number, d: number, up: number) => this.side(i, off(i) + m * d, up), high = k === 'wall' ? 0.95 : k === 'light' ? 1.15 : k === 'snowbank' ? 1.25 : 0.85, inner = k === 'tyres' ? -0.38 : k === 'bales' ? -0.42 : k === 'snowbank' ? -0.1 : -0.06
+      // What cars meet: a smooth wall a little higher than what is seen.
+      const w = run.map((i) => [at(i, inner, -0.5), at(i, inner, high + 0.9), at(i, 0.7, high + 0.9)]), wp = new Float32Array(w.flat(2)), wi: number[] = []; for (let r = 0; r < w.length - 1; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b = a + 3; m > 0 ? wi.push(a, a + 1, b, a + 1, b + 1, b) : wi.push(a, b, a + 1, a + 1, b, b + 1) } this.g.physics.addWorld(Q.ColliderDesc.trimesh(wp, new Uint32Array(wi), Q.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED)).setFriction(0)
+      const show = (rows: P3[][], color: string, o: { metal?: number; rough?: number } = {}) => { const g = strip(m > 0 ? rows : rows.map((r) => [...r].reverse())), q = new Mesh(g, this.plainMat(color, o.rough ?? 0.6, o.metal ?? 0)); q.castShadow = q.receiveShadow = true; q.userData.noCollide = true; this.root.add(q) }, every = (metres: number, fn: (i: number, k: number, yaw: number) => void) => { const step = Math.max(1, metres / L.step); for (let r = 0, c = 0; r < run.length - 0.5; r += step, c++) { const i = run[Math.floor(r)]; fn(i, c, yawOf(L.dx[i], L.dz[i])) } }
+      const between = (metres: number, fn: (p: P3, k: number, yaw: number) => void, d = 0) => { let left = 0, c = 0; for (let r = 0; r < run.length - 1; r++) { const a = at(run[r], d, 0), b = at(run[r + 1], d, 0), l = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = yawOf(b[0] - a[0], b[2] - a[2]); while (left < l) { const f = left / l; fn([lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)], c++, yaw); left += metres } left -= l } }
+      if (k === 'rail') { show(run.map((i) => [at(i, 0.02, 0.36), at(i, -0.07, 0.42), at(i, -0.07, 0.5), at(i, 0.0, 0.56), at(i, -0.07, 0.62), at(i, -0.07, 0.7), at(i, 0.02, 0.76), at(i, 0.05, 0.76), at(i, 0.05, 0.36)]), '#cfd4db', { metal: 0.85, rough: 0.38 }); const posts: Spot[] = []; every(4, (i, _, yaw) => { const p = at(i, 0, 0); posts.push({ x: p[0], y: p[1], z: p[2], yaw: yaw + (m > 0 ? Math.PI : 0) }) }); F.many(F.post('rail'), posts) }
+      else if (k === 'wall') { show(run.map((i) => [at(i, -0.12, -0.05), at(i, -0.1, 0.18), at(i, 0.02, 0.36), at(i, 0.06, high), at(i, 0.12, high + 0.03), at(i, 0.26, high + 0.03), at(i, 0.32, high), at(i, 0.4, -0.05)]), '#c3c6cc', { rough: 0.9 }); show(run.map((i) => [at(i, 0.035, 0.56), at(i, 0.052, 0.84)]), paint[0], { rough: 0.5 }) }
+      else if (k === 'fence') { for (const y of [0.42, 0.8]) show(run.map((i) => [at(i, 0, y - 0.08), at(i, -0.05, y - 0.07), at(i, -0.05, y + 0.07), at(i, 0, y + 0.08)]), '#a4784a', { rough: 0.85 }); const posts: Spot[] = []; between(2.4, (p, _, yaw) => posts.push({ x: p[0], y: p[1], z: p[2], yaw: yaw + (m > 0 ? Math.PI : 0) }), 0.04); F.many(F.post('fence'), posts) }
+      else if (k === 'snowbank') show(run.map((i, r) => { const e = Math.sin(r * 0.9) * 0.1 + Math.sin(r * 0.37 + s) * 0.14; return [at(i, -0.55, -0.12), at(i, -0.25, 0.4 + e * 0.5), at(i, 0.2, 0.95 + e), at(i, 0.9, 1.15 + e), at(i, 1.7, 0.8 + e), at(i, 2.6, -0.2)] }), S.side[1], { rough: 0.9 })
+      else if (k === 'light') { const rows = run.map((i) => [at(i, 0, 0), at(i, 0, high)]), uv = run.map((_, r) => [[r * L.step, 0], [r * L.step, 1]] as [number, number][]), q = new Mesh(strip(rows, uv), beamMaterial(S.trim[s])); q.userData.noCollide = true; q.renderOrder = 2; this.root.add(q); show(run.map((i) => [at(i, -0.14, -0.02), at(i, -0.1, 0.12), at(i, 0.16, 0.12), at(i, 0.2, -0.1)]), S.deck, { rough: 0.4, metal: 0.4 }) }
+      else if (k === 'tyres') { const l: Spot[] = []; between(0.78, (p, c, yaw) => l.push({ x: p[0], y: p[1] - 0.03, z: p[2], yaw, color: Math.floor(c / 3) % 2 ? paint[1] : paint[0] })); F.many(F.tyreStack(), l) }
+      else if (k === 'bales') { const l: Spot[] = []; between(1.36, (p, c, yaw) => l.push({ x: p[0], y: p[1] - 0.03, z: p[2], yaw: yaw + Math.sin(c * 7.3) * 0.08 })); F.many(F.bale(), l) }
+      else if (k === 'blocks') { const l: Spot[] = []; between(1.92, (p, c, yaw) => l.push({ x: p[0], y: p[1] - 0.02, z: p[2], yaw, color: paint[c % 3] }), 0.2); F.many(F.blockPiece(), l) }
+      else if (k === 'stones') { const l: Spot[] = []; between(1.5, (p, c, yaw) => l.push({ x: p[0], y: p[1] - 0.05, z: p[2], yaw: yaw + c * 2.1, s: 0.8 + 0.35 * Math.abs(Math.sin(c * 5.7)) }), 0.35); F.many(F.boulder(3), l) }
+    } }
+  }
+  private mats = new Map<string, MeshStandardMaterial>()
+  private plainMat(c: string, rough: number, metal: number) { const k = `${c}${rough}${metal}`; let m = this.mats.get(k); if (!m) this.mats.set(k, m = new MeshStandardMaterial({ color: c, roughness: rough, metalness: metal })); return m }
+  private branch(o: ShortcutOptions) {
+    const w = o.width ?? 6, S = pickNamed(STYLES, o.style ?? 'dirt', 'track style', 'g.track → shortcuts'), L = this.line; if (!(o.from >= 0 && o.from < 1 && o.to >= 0 && o.to <= 1 && o.from !== o.to)) fail(`g.track → shortcuts: from ${o.from} to ${o.to} does not work.`, 'Both are places along the lap, 0..1: { from: 0.3, to: 0.45 }.')
+    const A = this.at(o.from), B = this.at(o.to), mid = (o.points ?? []).map((p) => toVec(p, new Vector3(), undefined, 'g.track → shortcuts points')), first = mid[0] ?? B.pos, last = mid[mid.length - 1] ?? A.pos, sa = Math.sign(_v.copy(first).sub(A.pos).dot(A.right)) || 1, sb = Math.sign(_v.copy(last).sub(B.pos).dot(B.right)) || 1, h = this.width / 2
+    const at = (a: TrackSpot, side: number, d: number) => a.pos.clone().addScaledVector(a.right, side).addScaledVector(a.dir, d), pts: Vector3[] = [at(A, sa * (h - w * 0.62), 0), at(A, sa * (h - w * 0.25), 9), ...mid, at(B, sb * (h - w * 0.25), -9), at(B, sb * (h - w * 0.62), 0)], T = this.g.terrainHeight
+    const given = (o.points ?? []).some((p) => Array.isArray(p) && p.length === 3), { line } = makeLine({ points: pts.map((p, i) => ({ x: p.x, y: T && !given ? T(p.x, p.z) : i < 2 ? A.pos.y : i > pts.length - 3 ? B.pos.y : given ? p.y : lerp(A.pos.y, B.pos.y, i / (pts.length - 1)), z: p.z })), closed: false, width: w, banking: 0, hills: 0, seed: 1, clear: 5 })
+    // Ends meet the road; the middle dips just under its edge so the two surfaces do not fight.
+    for (let i = 0; i < line.n; i++) { const k = scan(L, { x: line.x[i], y: line.y[i], z: line.z[i] }, true), d = Math.hypot(L.x[k] - line.x[i], L.z[k] - line.z[i]), f = 1 - smooth(h - 0.5, h + 9, d); project(L, { x: line.x[i], z: line.z[i] }, k, _n); line.y[i] = lerp(line.y[i], L.y[k] - clamp(_n.side, -h, h) * Math.sin(L.bank[k]) - 0.035, f) }
+    const long = ((o.to - o.from + 1) % 1) * this.length; if (line.length > long * 0.93) warn(`g.track → shortcuts: from ${+o.from.toFixed(3)} to ${+o.to.toFixed(3)} is ${Math.round(line.length)} m long, and the road there ${Math.round(long)} m.`, 'It should cut a bend: move from and to to both sides of one, or write shortcuts: 1 and a good place is found.')
+    this.cuts.push({ line, from: o.from, to: o.to, style: S })
+    for (const [t, s] of [[o.from, sa], [o.to, sb]] as const) { const c = Math.round(t * L.n), dir = t === o.from ? 1 : -1; for (let k = -2; k <= Math.ceil((w + 9) / 2) + 2; k++) this.walls[s > 0 ? 1 : 0][this.wrap(c + k * dir)] = 0 }
+  }
+  /** Places where a straight line saves a second or so, clear of every other stretch and of water. */
+  private findCuts(count: number): ShortcutOptions[] {
+    const L = this.line, n = L.n, h = this.width / 2, T = this.g.terrainHeight, sea = landOf(this.g)?.level ?? -Infinity, all: { from: number; to: number; save: number }[] = [], out: { from: number; to: number }[] = []
+    for (let i = Math.round(24 / L.step); i < n - 20; i += 4) for (let j = i + Math.round(50 / L.step); j < Math.min(n - Math.round(24 / L.step), i + n * 0.3); j += 4) {
+      const dx = L.x[j] - L.x[i], dz = L.z[j] - L.z[i], d = Math.hypot(dx, dz), road = (j - i) * L.step; if (d < 26 || d > road * 0.86 || road - d < 14 || road - d > 60 || this.raised[i] > 0.3 || this.raised[j] > 0.3) continue
+      if ((dx * L.dx[i] + dz * L.dz[i]) / d < 0.2 || (dx * L.dx[j] + dz * L.dz[j]) / d < 0.2 || Math.abs(L.y[i] - L.y[j]) > d * 0.16) continue
+      let ok = true; for (let s = h + 7; s < d - h - 7 && ok; s += 4) { const x = L.x[i] + dx * s / d, z = L.z[i] + dz * s / d; if (T && T(x, z) < sea + 0.4) ok = false; for (let k = 0; k < n; k += 2) if ((L.x[k] - x) ** 2 + (L.z[k] - z) ** 2 < (h + 4.5) ** 2) { ok = false; break } }
+      if (ok) all.push({ from: i / n, to: j / n, save: road - d })
+    }
+    all.sort((a, b) => Math.abs(a.save - 32) - Math.abs(b.save - 32)); for (const c of all) { if (out.length >= count) break; if (!out.some((o) => c.from < o.to + 0.05 && c.to > o.from - 0.05)) out.push({ from: c.from, to: c.to }) } return out
+  }
+  private pad(o: PadOptions) {
+    const s = o.t * this.length, side = o.side ?? 0, w = (o.width ?? 3.4) / 2, l = (o.length ?? 7) / 2, rows: P3[][] = [], uv: [number, number][][] = []; for (let r = 0; r <= 8; r++) { const a = this.along(s + (r / 8 * 2 - 1) * l), row: P3[] = [], q: [number, number][] = []; for (let c = 0; c <= 4; c++) { const p = a.pos.clone().addScaledVector(a.right, side + (c / 4 * 2 - 1) * w).addScaledVector(a.up, 0.055); row.push([p.x, p.y, p.z]); q.push([c / 4, r / 8]) } rows.push(row.reverse()); uv.push(q.reverse()) }
+    const m = new Mesh(strip(rows, uv), this.padMat ??= padMaterial(this.style.glow ? this.style.trim[0] : '#ff6a00', this.style.glow ? this.style.trim[1] : '#ffd21f')); m.renderOrder = 2; m.userData.noCollide = true; m.name = 'pad'; this.root.add(m); this.pads.push({ s, side, w, l, pos: this.along(s, side).pos })
+  }
+  private padMat?: ReturnType<typeof padMaterial>
+  private ramp(o: RampOptions) {
+    const s = o.t * this.length, side = o.side ?? 0, w = (o.width ?? Math.min(7, this.width * 0.55)) / 2, l = o.length ?? 7.5, h = o.height ?? 1.5, N = 9, top: P3[][] = [], uv: [number, number][][] = []; let mid = new Vector3()
+    for (let r = 0; r <= N; r++) { const f = r / N, a = this.along(s + f * l), y = h * f ** 1.35 + 0.03, row: P3[] = [], q: [number, number][] = []; for (let c = 0; c <= 2; c++) { const p = a.pos.clone().addScaledVector(a.right, side + (c - 1) * w).addScaledVector(a.up, y); row.push([p.x, p.y, p.z]); q.push([c / 2, f]) } top.push(row.reverse()); uv.push(q.reverse()); if (r === 0) mid = a.pos }
+    const m = new Mesh(strip(top, uv), new MeshStandardMaterial({ color: this.style.trim[2], roughness: 0.45 })); m.castShadow = m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); const over = new Mesh(strip(top.map((r) => r.map((p) => [p[0], p[1] + 0.03, p[2]] as P3)), uv), this.padMat ??= padMaterial('#ff6a00', '#ffd21f')); over.renderOrder = 2; over.userData.noCollide = true; this.root.add(over)
+    const base = (p: P3, r: number): P3 => { const f = r / N; return [p[0], p[1] - h * f ** 1.35 - 0.3, p[2]] }, skirt = (c: number) => strip(top.map((r, k) => c ? [base(r[c], k), r[c]] : [r[c], base(r[c], k)])), wall = this.plainMat(this.style.trim[0], 0.5, 0); for (const c of [0, 2]) { const q = new Mesh(skirt(c), wall); q.castShadow = true; q.userData.noCollide = true; this.root.add(q) } const e = top[N], back = new Mesh(strip([[...e], e.map((p) => base(p, N))]), wall); back.castShadow = true; back.userData.noCollide = true; this.root.add(back)
+    const flat = new Float32Array(top.flat(2)), idx: number[] = []; for (let r = 0; r < N; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b = a + 3; idx.push(a, b, a + 1, a + 1, b, b + 1) } this.g.physics.addWorld(this.g.physics.R.ColliderDesc.trimesh(flat, new Uint32Array(idx)))
+    this.ramps.push({ s, side, w, l, h, pos: mid })
+  }
+  private decorate(amount: number, base: number, air: boolean) {
+    const L = this.line, S = this.style, F = this.furniture, rng = new Rng(`scenery/${this.g.seed}`), T = this.g.terrainHeight, foot = (x: number, z: number) => T ? T(x, z) : base - 0.09, sea = landOf(this.g)?.level, wet = (p: P3) => typeof sea === 'number' && !!T && T(p[0], p[2]) < sea + 0.1, h = this.width / 2, out = (i: number) => h + this.verge[i]
+    // The arch and its lights.
+    if (this.closed) {
+      const a = this.at(0), yaw = yawOf(a.dir.x, a.dir.z), w = out(0) * 2 - 0.4; F.one(F.arch(w), { x: a.pos.x, y: Math.min(a.pos.y, air ? a.pos.y : foot(a.pos.x, a.pos.z) + 0.2) - 0.05, z: a.pos.z, yaw }); const lamp = F.startLamp()
+      for (const k of [-1, 0, 1]) { const m = new MeshStandardMaterial({ color: '#3a1512', roughness: 0.3, emissive: '#ff2a1a', emissiveIntensity: 0 }); this.lamps.push(m); const p = a.pos.clone().addScaledVector(a.right, k * 0.85); for (const f of [1, -1]) { const q = new Mesh(lamp, m); q.position.set(p.x - a.dir.x * 0.16 * f, a.pos.y + 4.75, p.z - a.dir.z * 0.16 * f); q.rotation.y = yaw + (f > 0 ? Math.PI : 0); q.userData.noCollide = true; F.root.add(q) } }
+    }
+    // Streets have a town around them, toy tracks a floor full of toys.
+    const site: Site = {
+      along: (step, away) => { const l: { x: number; z: number; yaw: number }[] = []; for (let i = 0; i < L.n; i += Math.round(step / L.step)) for (const m of [1, -1]) { const p = this.side(i, m * (h + this.verge[i] + away)); l.push({ x: p[0], z: p[2], yaw: yawOf(-L.dz[i] * m, L.dx[i] * m) }) } return l },
+      clear: (x, z) => { let d = Infinity; for (let i = 0; i < L.n; i += 2) d = Math.min(d, Math.hypot(L.x[i] - x, L.z[i] - z) - h - this.verge[i]); return d }, ground: foot,
+    }
+    if (this.styleName === 'city' || this.styleName === 'neon') this.root.add(towers(skyline(site, rng, this.styleName === 'neon'), this.styleName === 'neon' ? [S.trim[0], S.trim[1]] : undefined)); else if (this.styleName === 'toy') toys(F, site, rng, Math.round(30 * amount))
+    // Boards with arrows outside sharp corners, where drivers look as they arrive.
+    const boards: [Spot[], Spot[]] = [[], []]; for (const run of this.runs((i) => Math.abs(L.bend[i]) > 1 / 48)) { const c = run[Math.floor(run.length * 0.4)], right = L.bend[c] > 0, m = right ? -1 : 1, n = Math.min(4, 1 + Math.floor(run.length / 7)); for (let k = 0; k < n; k++) { const i = run[Math.min(run.length - 1, Math.floor(run.length * (n === 1 ? 0.4 : 0.15 + 0.6 * k / (n - 1))))], e = this.wrap(i - 7), p = this.side(i, m * (out(i) + 1.5)); if (this.busy(p[0], p[2], i, 0.5)) continue; boards[right ? 0 : 1].push({ x: p[0], y: (this.raised[i] > 0.5 ? L.y[i] : foot(p[0], p[2])) - 0.02, z: p[2], yaw: yawOf(-L.dx[e] * 0.75 - L.dx[i] * 0.25, -L.dz[e] * 0.75 - L.dz[i] * 0.25) }) } }
+    if (boards[0].length || boards[1].length) { const g0 = F.arrowBoard(); F.many(g0, boards[0]); if (boards[1].length) { const g1 = g0.clone(), p = g1.attributes.position, q = g1.attributes.normal, i = g1.index!; for (let k = 0; k < p.count; k++) { p.setX(k, -p.getX(k)); q.setX(k, -q.getX(k)) } for (let k = 0; k < i.count; k += 3) { const a = i.getX(k + 1); i.setX(k + 1, i.getX(k + 2)); i.setX(k + 2, a) } F.many(g1, boards[1]) } }
+    // Stands with people: by the start and outside a few corners.
+    const stands: Spot[] = [], crowd: Spot[] = [], full = this.g.render.quality.name === 'low' ? 0.4 : 0.82, tones = [...S.trim, '#ffce3a', '#4aa3ff', '#ff7b6b', '#7bd389', '#ffffff', '#b98cff']
+    const place = (i: number, m: number) => { const d = out(i) + 4.6, p = this.side(i, m * d); if (this.raised[i] > 0.4 && !air || this.busy(p[0], p[2], i, 6.5) || wet(p)) return; for (const q of stands) if (Math.hypot(q.x - p[0], q.z - p[2]) < 11) return; const X = -L.dz[i] * -m, Z = L.dx[i] * -m, yaw = yawOf(X, Z), ys = [-4, 4].flatMap((a) => [0, -4].map((b) => foot(p[0] + L.dx[i] * a + X * b, p[2] + L.dz[i] * a + Z * b))), y = air ? L.y[i] - 0.4 : Math.max(...ys) - 0.12; if (!air && Math.max(...ys) - Math.min(...ys) > 2.6) return; stands.push({ x: p[0], y, z: p[2], yaw }); for (let r = 0; r < 5; r++) for (let k = 0; k < 13; k++) if (rng.next() < full) { const a = (k - 6) * 0.66 + rng.range(-0.08, 0.08), b = -r * 0.92 - 0.1; crowd.push({ x: p[0] + X * b + Z * a, y: y + 0.62 + r * 0.62, z: p[2] + Z * b - X * a, yaw: yaw + rng.range(-0.3, 0.3), s: rng.range(0.92, 1.12), color: rng.pick(tones) }) } }
+    const many = Math.round(6 * amount), near = [6, 12, -6, 18, -12, 24]; for (let k = 0; k < Math.min(many, near.length); k++) place(this.wrap(Math.round(near[k] / 2)), k % 2 ? 1 : -1); for (const run of this.runs((i) => Math.abs(L.bend[i]) > 1 / 60)) { if (stands.length >= many) break; if (rng.next() < 0.45) place(run[Math.floor(run.length / 2)], L.bend[run[0]] > 0 ? -1 : 1) }
+    if (S.biome || this.styleName === 'city' || this.styleName === 'toy') { F.many(F.stand(), stands); F.many(F.person(), crowd, { mat: 'crowd', shadow: false }) }
+    // Flags by the start, banners on long straights, lamps all along.
+    const flags: Spot[] = []; if (S.biome || this.styleName === 'city') for (let k = -5; k <= 7; k++) { if (k === 0) continue; const i = this.wrap(k * 4); for (const m of [1, -1]) { const p = this.side(i, m * (out(i) + 1.6)); if (this.raised[i] > 0.4 || stands.some((q) => Math.hypot(q.x - p[0], q.z - p[2]) < 6) || this.busy(p[0], p[2], i, 1) || wet(p)) continue; flags.push({ x: p[0], y: foot(p[0], p[2]) - 0.05, z: p[2], yaw: 0.6 + rng.range(-0.15, 0.15), color: S.trim[(k + 9) % 2 ? 0 : 2] }) } } F.many(F.flag(), flags, { mat: 'flag' })
+    const signs: Spot[] = []; if (S.biome && this.styleName !== 'jungle') for (const t of this.straights(Math.round(7 * amount), 16, [0], 40)) { const i = Math.floor(t * L.n), m = rng.chance(0.5) ? 1 : -1, d = out(i) + 0.7, p = this.side(i, m * d); if (this.raised[i] > 0.3 || this.busy(p[0], p[2], i, 1) || wet(p)) continue; signs.push({ x: p[0], y: foot(p[0], p[2]) - 0.02, z: p[2], yaw: yawOf(L.dz[i] * m, -L.dx[i] * m) }) } F.many(F.banner(), signs)
+    if (S.lamps) { const l: Spot[] = [], dark = this.g.render.sunPower < 1.2, kind = S.lamps; for (let k = 0, i = 6; i < L.n - 3; i += kind === 'torch' ? 7 : 11, k++) { const m = k % 2 ? 1 : -1, d = out(i) + (kind === 'neon' ? 0.9 : 0.8), p = this.side(i, m * d); if (this.busy(p[0], p[2], i, 0.8) || stands.some((q) => Math.hypot(q.x - p[0], q.z - p[2]) < 6) || wet(p)) continue; const y = this.raised[i] > 0.4 ? L.y[i] - 0.3 : foot(p[0], p[2]) - 0.05; l.push({ x: p[0], y, z: p[2], yaw: yawOf(L.dz[i] * m, -L.dx[i] * m) }); if (dark || kind === 'neon') this.g.light({ pos: [p[0] + L.dz[i] * m * 1.8, y + (kind === 'torch' ? 2.5 : 4.4), p[2] - L.dx[i] * m * 1.8], color: kind === 'neon' ? S.trim[k % 2] : kind === 'torch' ? '#ff9a3c' : '#ffe2b0', power: kind === 'neon' ? 2.2 : 1.6, range: kind === 'torch' ? 11 : 17, flicker: kind === 'torch' ? 0.5 : 0 }) } F.many(F.lamp(kind), l) }
+  }
+}
+const _n: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }
+/** Interpolates a line at t, side metres to the right. */
+function spot(L: Line, t: number, side: number): TrackSpot {
+  const f = t * (L.closed ? L.n : L.n - 1), i = Math.min(L.n - 1, Math.floor(f)), j = L.closed ? (i + 1) % L.n : Math.min(L.n - 1, i + 1), q = f - i, m = (a: Float64Array) => lerp(a[i], a[j], q), dir = new Vector3(m(L.dx), m(L.rise), m(L.dz)).normalize(), bank = m(L.bank), flat = new Vector3(-dir.z, 0, dir.x).normalize(), right = flat.multiplyScalar(Math.cos(bank)); right.y = -Math.sin(bank); const up = new Vector3().crossVectors(right, dir).normalize()
+  return { pos: new Vector3(m(L.x), m(L.y), m(L.z)).addScaledVector(right, side), dir, right, up, width: m(L.half) * 2, bank }
+}
+/** Walks from a sample to the nearest one. */
+function climb(L: Line, p: { x: number; z: number }, i: number): number {
+  const d = (k: number) => (L.x[k] - p.x) ** 2 + (L.z[k] - p.z) ** 2, w = (k: number) => L.closed ? (k + L.n) % L.n : Math.max(0, Math.min(L.n - 1, k)); i = w(i); let b = d(i)
+  for (let s = 0; s < 14; s++) { const a = w(i + 1), c = w(i - 1), da = d(a), dc = d(c); if (da < b && da <= dc) { i = a; b = da } else if (dc < b) { i = c; b = dc } else break } return i
+}
+function scan(L: Line, p: { x: number; y: number; z: number }, flat = false): number { let i = 0, b = Infinity; const v = flat ? 0 : 5; for (let k = 0; k < L.n; k++) { const d = (L.x[k] - p.x) ** 2 + (L.z[k] - p.z) ** 2 + (L.y[k] - p.y) ** 2 * v; if (d < b) { b = d; i = k } } return i }
+/** Exact place beside sample i. */
+function project(L: Line, p: { x: number; z: number }, i: number, out: TrackNear) {
+  const f = (p.x - L.x[i]) * L.dx[i] + (p.z - L.z[i]) * L.dz[i], s = clamp(f / L.step, -0.75, 0.75); let k = i + s; if (L.closed && k < 0) k += L.n; k = Math.max(0, k); const q = L.closed ? (i + (s < 0 ? -1 : 1) + L.n) % L.n : Math.max(0, Math.min(L.n - 1, i + (s < 0 ? -1 : 1))), a = Math.abs(s), dx = lerp(L.dx[i], L.dx[q], a), dz = lerp(L.dz[i], L.dz[q], a), x = lerp(L.x[i], L.x[q], a), z = lerp(L.z[i], L.z[q], a), l = Math.hypot(dx, dz) || 1
+  out.i = i; out.t = k / (L.closed ? L.n : L.n - 1); out.side = ((p.x - x) * -dz + (p.z - z) * dx) / l
+}
+function sky(g: Game, S: StyleDef) { const f = (g as any).sky; if (typeof f !== 'function') return; try { S.time === 'space' ? f({ space: true }) : f(S.time ? { time: S.time } : {}) } catch { f(S.time ? { time: 21 } : {}) } }
+
+declare module '../game' {
+  interface Game {
+    /** A race track with road, kerbs, barriers, arch and crowd: g.track({ style: 'beach' }) invents one; give points for your own. It cuts into g.world()'s hills and bridges itself. */
+    track(o?: TrackOptions): Track
+  }
+}
+/** @internal adds g.track; the racing part calls it */
+export function installTrack(g: Game) {
+  const G = g as any, make = G.world; if (typeof make === 'function') G.world = Object.assign((o?: any) => { const w = make(o); lands.set(g, w); return w }, make)
+  g.track = (o = {}) => { const t = new Track(g, check(o, 'TrackOptions', 'g.track') ?? {}); tracks.set(g, t); for (const v of g.vehicles) if (!v.track && v.kind !== 'plane' && v.kind !== 'heli' && v.kind !== 'ship') v.track = t; return t }
+}
+/** @internal */ export function forgetTrack(g: Game) { lands.delete(g); tracks.delete(g); g.terrainHeight = undefined }
