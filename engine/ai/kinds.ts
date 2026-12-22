@@ -74,7 +74,7 @@ const search: BrainState = {
 const base: States = { idle, look, search }
 
 // ---- with a blade: close in, take turns, strike, step back ----
-const ringOf = (b: Brain) => b.o.range + 1.5 + (1 - b.o.aggression) * 1.6 + b.e.id % 3 * 0.35
+const ringOf = (b: Brain) => (b.o.attacks ? Math.min(b.o.range, 1.8) : b.o.range) + 1.5 + (1 - b.o.aggression) * 1.6 + b.e.id % 3 * 0.35
 const blade: States = {
   fight(b) {
     const out = over(b); if (out) return out

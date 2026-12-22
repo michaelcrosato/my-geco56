@@ -3,7 +3,7 @@
     "melee": ["attack", "attack2", "idle_fight", "idle_look"],
     "guard": ["attack", "attack2", "shoot", "crouch", "idle_fight", "idle_look"],
     "ranged": ["shoot", "crouch", "idle_fight", "idle_look"],
-    "charger": ["angry", "stun", "idle_fight"],
+    "charger": ["angry", "dash_attack", "idle_fight", "roar", "stun"],
     "swarm": ["attack", "idle_fight"],
     "zombie": ["zombie_idle", "zombie_walk", "zombie_run", "zombie_attack"],
     "ambusher": ["attack", "attack2", "crouch", "jump_attack", "idle_fight"],
@@ -26,6 +26,16 @@
     "laser": ["rifle_aim", "rifle_shoot", "reload"],
     "plasma": ["rifle_aim", "rifle_shoot", "reload"],
     "flame": ["rifle_aim", "rifle_shoot", "reload"],
-    "crossbow": ["rifle_aim", "rifle_shoot", "reload"]
+    "crossbow": ["rifle_aim", "rifle_shoot", "reload"],
+    "cone": ["attack", "idle_fight", "stun"],
+    "slam": ["ground_pound", "slam", "heavy", "idle_fight", "stun"],
+    "ring": ["cast_raise", "cast_big", "cast", "idle_fight", "stun"],
+    "charge": ["angry", "roar", "dash_attack", "idle_fight", "stun"],
+    "leap": ["crouch", "jump_attack", "idle_fight", "stun"],
+    "volley": ["cast_loop", "cast", "idle_fight", "stun"],
+    "shot": ["bow_aim", "bow_shoot", "cast", "aim", "shoot"],
+    "fan": ["cast", "idle_fight", "stun"],
+    "freeze": ["stun"],
+    "stun": ["stun"]
   }
 }

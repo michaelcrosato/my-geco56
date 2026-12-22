@@ -286,15 +286,15 @@ export const combatPlugin: Plugin = {
       const broke = T.broke
       g.after(lands, () => {
         if (!this.alive || T.broke !== broke) return
-        const range = o.range ?? 2.1, half = (o.arc ?? 2) / 2; let any = false
+        const range = o.range ?? 2.1, half = (o.arc ?? 2) / 2; let any = false, fell = false
         for (const e of g.entities) {
           if (!foe(this, e, o.tag)) continue; const r = (e as any).radius ?? 0.5, d = this.dist(e); if (d - r > range || Math.abs(e.pos.y - this.pos.y) > Math.max(this.height, 2)) continue
           if (d > r + 0.4 && Math.abs(angleTo(this.yaw, yawOf(e.pos.x - this.pos.x, e.pos.z - this.pos.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
           const p = new Vector3(e.pos.x, this.pos.y + this.height * 0.6, e.pos.z).lerp(_v.set(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z), clamp(r / Math.max(d, 0.1)))
-          const safe = e.safe > 0, dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike' }); if (dmg > 0) { any = true; if (o.fx !== false) g.fx?.(o.fx ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }) }
+          const safe = e.safe > 0, dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike' }); if (dmg > 0) { any = true; if (!e.alive) fell = true; if (o.fx !== false) g.fx?.(o.fx ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }) }
           if (safe) continue; o.hit?.(e, dmg); if (o.afflict && (dmg > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this)
         }
-        if (any && this.player) { const big = (o.damage ?? 10) >= 16; (g as any).hitstop?.(big ? 0.09 : 0.05); this.player.camera.shake(big ? 0.35 : 0.2); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
+        if (any && this.player) { const big = (o.damage ?? 10) >= 16; (g as any).hitstop?.(fell ? 0.11 : big ? 0.09 : 0.055); this.player.camera.shake(fell || big ? 0.35 : 0.2); if (fell) this.player.camera.punch(4); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
         this.emit('strike', any)
       })
       return true
@@ -310,7 +310,7 @@ export const combatPlugin: Plugin = {
     }
     const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const d = c.dist(e) - ((e as any).radius ?? 0.5), off = Math.abs(angleTo(c.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
     // What every hit looks like
-    g.flashEntity = (e, info) => { if (info.amount <= 0) return; e._dye('#ffffff', 0.85); g.after(0.07, () => dye(e)) }
+    g.flashEntity = (e, info) => { if (info.amount <= 0) return; (e as any).player ? e._dye('#ff3a26', 0.55) : e._dye('#ffffff', 0.85); g.after((e as any).player ? 0.12 : 0.07, () => dye(e)) }
     const make = g.character
     g.character = (model, o = {}) => {
       const c = make(model, o), f = o.fight; c.stamina = c.maxStamina = 0; c._fightT = { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0, broke: 0 }
@@ -384,7 +384,11 @@ export const combatPlugin: Plugin = {
       const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { e.player.camera.yaw = e.yaw; e.player.camera.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
     }
   },
-  sceneStart(g) { (this as any).usable.length = 0; (this as any).status.reset(); void g },
+  sceneStart(g) {
+    (this as any).usable.length = 0; (this as any).status.reset()
+    // Being hit is felt: a held breath, a jolt, the edge of the picture turns red.
+    g.on('hurt', (e: any, i: Hurt) => { const p = e.player; if (!p || p.bot || i.soft || !(i.amount > 0) || i.kind === 'fall') return; const k = clamp(i.amount / Math.max(1, e.maxHp)); if (i.blocked) { p.camera.shake(0.18); return } p.camera.shake(0.25 + Math.min(0.45, k * 1.6)); p.input.rumble(0.5 + k, 0.18); if (p.local) (g as any).flash?.('#c8140a', 0.12 + Math.min(0.25, k), 0.35); if (g.players.filter((q) => !q.bot).length === 1) (g as any).hitstop?.(0.05) })
+  },
   tick(g, dt) {
     (this as any).status.tick()
     const usable: Usable[] = (this as any).usable

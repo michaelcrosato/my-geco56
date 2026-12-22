@@ -17,9 +17,8 @@ function fight(g: any, spot: () => Place, hero: any, over: () => void) {
   g.on('death', 'enemy', (e: any) => { g.loot(e, { coin: g.int(2, 5), heart: g.chance(0.35) ? 1 : 0 }, (what: string) => { if (what === 'heart') hero.heal(15); else s.gold++ }); g.after(0.05, () => { if (!g.count('enemy')) g.after(1.5, next) }) })
   g.hud.bar('health', hero); g.hud.count('gold', { value: () => s.gold, icon: 'coin' }); hero.on('death', () => g.lose({ text: 'They were many.' })); return { next, spawn }
 }
-const SWORD = { attack: true, block: true, roll: true, interact: true }
 game({
-  title: 'Six Ways to Hurt', tagline: 'Read the floor.', look: 'cinematic', controls: SWORD,
+  title: 'Six Ways to Hurt', tagline: 'Read the floor.', look: 'cinematic', controls: ['attack', 'heavy', 'block', 'roll', 'interact'],
   scenes: {
     play(g: any, p: any) {
       const l = g.level(['###########', '#.........#', '#.........#', '#..o...o..#', '#.........+', '#.........#', '#..o...o..#', '#.........#', '#.........#', '####+######'], { style: p.style ?? 'castle', dress: 0.4 })

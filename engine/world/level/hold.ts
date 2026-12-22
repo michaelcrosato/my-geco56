@@ -27,7 +27,7 @@ export class LevelHold {
   /** Opens the doors, whether or not the fight is won. */
   open() {
     if (this.state === 'clear') return; const g = this.level.g as any, was = this.state; this.state = 'clear'; for (const d of this.mine) { d.locked = false; d.open() } for (const d of this.bars) { d.locked = false; d.open(); g.after(1, () => d.remove()) } this.mine = this.bars = []
-    if (was === 'shut') { g.sfx?.('unlock', { at: this.room.center }); g.emit('clear', this.room); if (this.o.clear) guard('level.hold clear', () => this.o.clear!(this.room)) }
+    if (was === 'shut') { if (g.players.filter((p: any) => !p.bot).length === 1) g.slowmo?.(0.35, 0.5); g.sfx?.('unlock', { at: this.room.center }); g.emit('clear', this.room); if (this.o.clear) guard('level.hold clear', () => this.o.clear!(this.room)) }
   }
   /** @internal */ tick() {
     const g = this.level.g; if (this.state === 'clear' || g.clock.tick % 10) return

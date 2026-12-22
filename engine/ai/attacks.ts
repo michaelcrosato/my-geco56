@@ -75,11 +75,13 @@ const land = (b: Brain, a: AttackOptions & Def, t: Telegraph) => { b.hit(t, { da
 const boom = (b: Brain, a: AttackOptions & Def, at: Vector3, fx: string, scale: number, sound: string, shake: number) => { const g = b.g as any; g.fx?.(a.fx ?? fx, at, { scale, shake: false }); g.sfx?.(sound, { at }); g.shake?.(shake, at) }
 const fire = (b: Brain, a: AttackOptions & Def, x: number, z: number) => { const e = b.e as any, p = e.pos, s = b.size(e) + 0.3, tall = e.height ?? e._legs?.h ?? 1.6, y = p.y - (e._legs?.foot ?? 0) + Math.min(1.25, tall * 0.62); (b.g as any).shoot?.({ from: e, pos: [p.x + x * s, y, p.z + z * s], dir: { x, y: 0, z }, speed: a.speed, damage: a.damage, push: a.push, afflict: a.afflict, r: 0.16, ...b.o.shot, ...a.shot, ...(a.hit ? { hit: (t: any) => { if (t) a.hit!(t, b) } } : {}) }) }
 
+/** How it aims and lets go with what it holds; a wand or an empty hand casts. */
+const hands = (e: any): [string?, string?] => { const n = ['left', 'right'].map((s) => String(e.holding?.(s)?.userData?.model ?? '')).join(); return /bow/.test(n) ? ['bow_aim', 'bow_shoot'] : e.gun || /gun|pistol|rifle/.test(n) ? ['aim', 'shoot'] : [] }
 const MOVES: Record<AttackKind, Move> = {
   async cone(b, a, T) {
     const d = aimed(b, T), r = a.r + b.size(b.e), t = show(b, a, { shape: 'cone', at: flat(b.e, d, 0), dir: [d.x, 0, d.z], size: r, angle: a.arc }); ready(b.e, a.move ?? 'attack', a.windup, a.rest)
     await b.wait(Math.max(0, a.windup - 0.1)); b.shove(d, 5.5, 0.16); (b.g as any).sfx?.('whoosh', { at: b.e, volume: 0.8 }); await t
-    ;(b.g as any).fx?.(a.fx ?? 'swing', _v.copy(flat(b.e, d, r * 0.42)).setY(b.e.pos.y - (b.e._legs?.foot ?? 0) + Math.min(1.1, ((b.e as any).height ?? 1.6) * 0.55)).clone(), { dir: d, scale: r * 0.52, color: a.color ?? '#ffe9d0', sfx: false, shake: false }); land(b, a, t)
+    ;(b.g as any).fx?.(a.fx ?? 'swing', _v.copy(flat(b.e, d, r * 0.42)).setY(b.e.pos.y - (b.e._legs?.foot ?? 0) + Math.min(1.1, ((b.e as any).height ?? 1.6) * 0.55)).clone(), { dir: d, scale: r * 0.4, color: a.color ?? '#c9b8a4', sfx: false, shake: false, light: false }); land(b, a, t)
   },
   async slam(b, a, T) {
     const d = aimed(b, T), at = flat(b.e, d, clamp(b.e.dist(T), 0.2, b.size(b.e) + a.r * 0.75)), t = show(b, a, { shape: 'circle', at, size: a.r }); for (const m of a.move ? [a.move] : ['ground_pound', 'slam', 'heavy', 'attack']) if (ready(b.e, m, a.windup, a.rest)) break
@@ -114,8 +116,8 @@ const MOVES: Record<AttackKind, Move> = {
     await b.wait(Math.max(0, a.windup - 0.34) + 0.02)
   },
   async shot(b, a, T) {
-    const d = aimed(b, T), t = show(b, a, { shape: 'line', at: flat(b.e, d, b.size(b.e)), dir: [d.x, 0, d.z], size: [a.w!, lane(b, d, a.r)] }); b.play(b.o.moves?.shoot ?? 'bow_aim', { seconds: a.windup, upper: 0 }) || ready(b.e, 'cast', a.windup, a.rest); (b.g as any).sfx?.('reload', { at: b.e, volume: 0.3 })
-    await t; b.play(a.move ?? 'bow_shoot', { speed: 1.4 }) || b.play('shoot'); fire(b, a, d.x, d.z); b.e.emit('attack', T)
+    const d = aimed(b, T), t = show(b, a, { shape: 'line', at: flat(b.e, d, b.size(b.e)), dir: [d.x, 0, d.z], size: [a.w!, lane(b, d, a.r)] }); const [up, go] = hands(b.e); if (!(a.move ? ready(b.e, a.move, a.windup, a.rest) : up && b.play(up, { seconds: a.windup }))) ready(b.e, 'cast', a.windup, a.rest); (b.g as any).sfx?.('reload', { at: b.e, volume: 0.3 })
+    await t; if (!a.move && go) b.play(go, { speed: 1.4 }); fire(b, a, d.x, d.z); b.e.emit('attack', T)
   },
   async fan(b, a, T) {
     const d = aimed(b, T), t = show(b, a, { shape: 'cone', at: flat(b.e, d, 0), dir: [d.x, 0, d.z], size: a.r, angle: a.arc! + 0.15 }); ready(b.e, a.move ?? 'cast', a.windup, a.rest); (b.g as any).sfx?.('charge', { at: b.e, volume: 0.5 }); await t
