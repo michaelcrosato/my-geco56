@@ -5,6 +5,7 @@ import { clamp, Rng, toColor, type Tint } from '../core/math'
 import type { Look } from './creature-grow'
 
 export type CreatureKind = 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'slime' | 'ghost' | 'monster' | 'mushroom' | 'cactus' | 'alien' | 'robot' | 'bee' | 'crab' | 'dragon' | 'fish' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn'
+  | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'stalker' | 'lurker' | 'strawberry' | 'carrot' | 'egg'
 export interface CreatureColorsOptions {
   /** Most of the body. */ main?: Tint
   /** Markings: stripes, socks, ears, spots. */ second?: Tint
@@ -21,7 +22,7 @@ export interface CreatureLookOptions {
   /** Start from this kind. */
   kind?: CreatureKind
   /** Form of the body. */
-  body?: 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop'
+  body?: 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'
   /** How it stands and gets about. */
   plan?: 'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'
   /** How many legs: 0, 2, 4, 6 or 8. */
@@ -40,7 +41,7 @@ export interface CreatureLookOptions {
   tail?: 'none' | 'puff' | 'stub' | 'cat' | 'thin' | 'cow' | 'horse' | 'bushy' | 'curl' | 'lizard' | 'bird' | 'beaver' | 'stinger' | 'fish'
   wings?: 'none' | 'bat' | 'bee' | 'bird'
   fins?: 'none' | 'fish' | 'back' | 'side'
-  spikes?: 'none' | 'back' | 'plates' | 'needles' | 'shell'
+  spikes?: 'none' | 'back' | 'plates' | 'needles' | 'quills' | 'shell'
   /** Something on top of the head. */
   tuft?: 'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'
   /** 'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks. */
@@ -55,17 +56,17 @@ export interface CreatureLookOptions {
   cheeks?: number
   /** A light patch on the belly, or on the belly and round the face. */
   belly?: 'none' | 'patch' | 'face'
-  pattern?: 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'back' | 'eyes'
+  pattern?: 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'back' | 'eyes' | 'moss' | 'seeds'
   /** Main colour. The other colours follow it. */
   color?: Tint
   /** Any colours you want to choose yourself. */
   colors?: CreatureColorsOptions
   /** What it seems to be made of. */
-  material?: 'soft' | 'smooth' | 'fuzzy' | 'slimy' | 'metal' | 'glow'
+  material?: 'soft' | 'smooth' | 'fuzzy' | 'slimy' | 'metal' | 'glow' | 'stone'
   hat?: 'none' | 'crown' | 'party' | 'top' | 'wizard' | 'cap' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'flower' | 'chef' | 'helmet' | 'headphones'
   /** Makes parts bigger or smaller. */
   sizes?: CreatureSizesOptions
-  /** Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band'. */
+  /** Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail'. */
   extra?: string[]
   /** Any number gives another member of the kind: other colours, markings and proportions that suit it. Without a kind, a new creature altogether. */
   seed?: number
@@ -112,6 +113,27 @@ export const KINDS: Record<CreatureKind, Kind> = {
   pumpkin: { tall: 0.95, look: { head: 'none', body: 'round', arms: 'stub', legs: 2, tuft: 'stem', mouth: 'jagged', eyes: 'glow', eyeTilt: -0.3, extra: ['ribs'], material: 'smooth', eyeUp: 0.14, eyeGap: 0.36, sizes: { width: 1.12, body: 0.86, mouth: 1.05, eyes: 1.15, arms: 0.85, legs: 0.85 } }, c: { main: '#f28a2a', second: '#4f8a3f', belly: '#ffb65a', accent: '#5a3a1e', iris: '#ffd84a', dark: '#4a1f0a', pupil: '#3a1808' }, alt: [{ main: '#f4ead8', second: '#6a8a5a', iris: '#ff9a3c' }, { main: '#6a8f4a', second: '#8a6a3a', iris: '#ffe24a' }] },
   dinosaur: { tall: 1.7, attack: 'bite', look: { body: 'pear', snout: 'jaws', tail: 'lizard', spikes: 'back', feet: 'claw', belly: 'patch', pattern: 'back', arms: 'stub', eyes: 'slit', eyeUp: 0.34, eyeGap: 0.62, eyeTilt: 0.2, teeth: 'sharp', mouth: 'none', material: 'smooth', sizes: { arms: 0.72, width: 1.0, snout: 1.0, tail: 1.1, legs: 1.15, legWidth: 1.25, eyes: 1.1 } }, c: { main: '#6fbf5a', second: '#3f8f4a', belly: '#f3efb8', accent: '#f2784a', horn: '#fff3d0', iris: '#ffb02e', white: '#fff6d8' }, alt: [{ main: '#4fa8c8', second: '#2f7d9f', belly: '#e0f2e8', accent: '#ffc23d' }, { main: '#d8743c', second: '#a84f24', belly: '#ffe3b0', accent: '#5a3a5a' }, { main: '#9a6bd0', second: '#7447a8', belly: '#f0dcff', accent: '#7fe0a0' }] },
   unicorn: { tall: 1.5, look: { material: 'fuzzy', plan: 'quadruped', legs: 4, ears: 'horse', horns: 'unicorn', snout: 'short', nose: 'nostrils', mouth: 'smile', tail: 'horse', feet: 'hoof', tuft: 'mane', cheeks: 0.6, neck: 0.55, extra: ['lashes'], eyeUp: 0.12, eyeGap: 0.62, sizes: { fur: 0.35, width: 0.9, legs: 1.15, snout: 1.0, tuft: 1.15, nose: 0.55, head: 0.95 } }, c: { main: '#fdf8fc', second: '#ff9ccb', belly: '#ffe9f2', accent: '#c79be8', horn: '#ffd257', iris: '#8a5ad8', dark: '#6a3f5c' }, alt: [{ second: '#7cc8ff', accent: '#7f9be8', iris: '#3f8fd8' }, { main: '#3f3a5c', second: '#a88bff', belly: '#5f5880', accent: '#ffd257', iris: '#ffd257' }, { main: '#fff3d8', second: '#ffb65a', accent: '#e88a4a', iris: '#c8682a' }] },
+  lion: { tall: 1.3, look: { material: 'fuzzy', ears: 'round', snout: 'short', nose: 'triangle', mouth: 'cat', tail: 'cow', tuft: 'mane', belly: 'patch', feet: 'paw', sizes: { fur: 0.7, nose: 1.4, ears: 0.8, width: 1.02, snout: 0.95 } }, c: { main: '#f0b04a', second: '#a8562a', belly: '#fff0d2', accent: '#8a4636', iris: '#c8862a' }, alt: [{ main: '#f7ecd8', second: '#d8b98a', accent: '#d88a80' }, { main: '#d8883a', second: '#5a3226' }] },
+  wolf: { tall: 1.35, speed: 1.15, attack: 'bite', look: { material: 'fuzzy', plan: 'quadruped', legs: 4, ears: 'fox', snout: 'long', nose: 'button', mouth: 'smile', teeth: 'fangs', tail: 'bushy', feet: 'claw', belly: 'patch', eyes: 'slit', lids: -0.6, eyeUp: 0.16, eyeGap: 0.54, eyeTilt: 0.3, extra: ['socks'], sizes: { fur: 1.1, ears: 0.9, snout: 1.1, nose: 0.85, width: 0.96, legs: 1.08, tail: 1.1 } }, c: { main: '#7c8598', second: '#525a6c', belly: '#dfe4ec', accent: '#5a4a55', iris: '#ffc83a', white: '#fff4c8' }, alt: [{ main: '#3c3b48', second: '#25242e', belly: '#77788a', iris: '#ff5a3c', white: '#ffd9a0' }, { main: '#f2f4f8', second: '#bcc6d6', belly: '#ffffff', iris: '#58b4f0', white: '#ffffff' }, { main: '#9a6a48', second: '#6d4830', belly: '#ecd5b4' }] },
+  horse: { tall: 1.7, speed: 1.35, look: { material: 'fuzzy', plan: 'quadruped', legs: 4, ears: 'horse', snout: 'short', nose: 'nostrils', mouth: 'smile', tail: 'horse', feet: 'hoof', tuft: 'mane', neck: 0.7, eyeUp: 0.14, eyeGap: 0.64, extra: ['socks'], sizes: { fur: 0.3, legs: 1.25, width: 0.94, snout: 1.25, tuft: 1.1, nose: 0.6, head: 0.9 } }, c: { main: '#a8683e', second: '#4a2f2a', belly: '#e9c9a4', accent: '#3a2a2a', iris: '#4a2f1e' }, alt: [{ main: '#f4efe8', second: '#c8bdb0', belly: '#f3d9cf' }, { main: '#4b3f44', second: '#2a2228', belly: '#8d7f82' }, { main: '#e2b878', second: '#fff4e0' }] },
+  deer: { tall: 1.45, speed: 1.25, look: { material: 'fuzzy', plan: 'quadruped', legs: 4, ears: 'cow', horns: 'antlers', snout: 'muzzle', nose: 'button', mouth: 'smile', tail: 'puff', feet: 'hoof', pattern: 'spots', neck: 0.45, belly: 'patch', cheeks: 0.3, eyeGap: 0.58, extra: ['tailcolor'], sizes: { fur: 0.4, legs: 1.2, width: 0.82, legWidth: 0.82, pattern: 0.8, snout: 0.95, head: 0.95, ears: 1.15 } }, c: { main: '#c98a55', second: '#fff0dc', belly: '#fff3e2', accent: '#6a4636', horn: '#e6cfa4', iris: '#5a3520' }, alt: [{ main: '#a86a45' }, { main: '#e9dccb', second: '#ffffff' }] },
+  raccoon: { tall: 1.0, look: { material: 'fuzzy', ears: 'round', snout: 'muzzle', nose: 'button', mouth: 'cat', tail: 'bushy', belly: 'patch', feet: 'paw', extra: ['bandit', 'ringtail', 'socks'], sizes: { fur: 0.9, ears: 0.88, tail: 1.05 } }, c: { main: '#9a9dab', second: '#3b3a46', belly: '#f1f1f5', accent: '#4a4854', iris: '#8a6a3a' }, alt: [{ main: '#b08a6a', second: '#4f3a30' }] },
+  squirrel: { tall: 0.8, speed: 1.15, look: { material: 'fuzzy', ears: 'cat', snout: 'muzzle', nose: 'dot', mouth: 'cat', teeth: 'flat', tail: 'bushy', belly: 'patch', feet: 'paw', cheeks: 0.45, sizes: { fur: 0.8, tail: 1.45, ears: 0.72, width: 0.9 } }, c: { main: '#c8733a', second: '#a3562a', belly: '#fff0dc', accent: '#f0a48c', iris: '#5a3018' }, alt: [{ main: '#8d8a94', second: '#6c6974' }, { main: '#4a3a38', second: '#332829', belly: '#d8bda4' }] },
+  hedgehog: { tall: 0.75, look: { ears: 'round', snout: 'long', nose: 'button', mouth: 'smile', spikes: 'quills', belly: 'face', cheeks: 0.5, feet: 'paw', sizes: { ears: 0.6, snout: 0.72, nose: 0.85, width: 1.1, legs: 0.8 } }, c: { main: '#8a6248', second: '#5e4030', belly: '#f8dfbe', accent: '#e8a48c', horn: '#c9a47c', iris: '#4a2a1a' }, alt: [{ main: '#6a7bd8', second: '#4a58b0', horn: '#8fa0f5' }, { main: '#4a4650', horn: '#8f8a9a' }] },
+  turtle: { tall: 0.9, speed: 0.6, look: { plan: 'quadruped', legs: 4, spikes: 'shell', mouth: 'smile', nose: 'nostrils', tail: 'stub', feet: 'claw', cheeks: 0.4, neck: 0.25, pattern: 'dots', material: 'smooth', eyeGap: 0.5, sizes: { legs: 0.72, legWidth: 1.25, width: 1.15, nose: 0.5, head: 0.98, mouth: 1.4 } }, c: { main: '#8cc95a', second: '#8a5f3a', belly: '#f2e2a4', accent: '#6fae44', horn: '#f5edc8', iris: '#3a5a22' }, alt: [{ main: '#5fb8a8', second: '#3a6a8a' }, { main: '#c8d06a', second: '#a8442e' }] },
+  giraffe: { tall: 2.4, look: { material: 'fuzzy', plan: 'quadruped', legs: 4, ears: 'cow', horns: 'nubs', snout: 'short', nose: 'nostrils', mouth: 'smile', tail: 'cow', feet: 'hoof', pattern: 'spots', neck: 2, eyeUp: 0.14, eyeGap: 0.6, extra: ['lashes'], sizes: { fur: 0.25, legs: 1.4, width: 0.86, legWidth: 0.86, body: 0.9, pattern: 1.5, head: 0.8, snout: 1.1, nose: 0.6, ears: 0.9 } }, c: { main: '#f8c95e', second: '#b06a34', belly: '#fff0cc', accent: '#6a4a38', dark: '#5a3a30', iris: '#5a3a20' } },
+  shark: { tall: 0.9, hover: 0.6, speed: 1.3, attack: 'bite', look: { plan: 'swim', body: 'long', head: 'none', legs: 0, arms: 'none', tail: 'fish', fins: 'fish', mouth: 'jagged', teeth: 'sharp', eyes: 'bead', lids: -0.7, eyeGap: 0.76, eyeUp: 0.2, belly: 'patch', material: 'smooth', sizes: { eyes: 0.9, mouth: 1.15, fins: 1.3, tail: 1.3, body: 1.45, width: 0.86 } }, c: { main: '#6d8bb0', second: '#54708f', belly: '#f4f8fb', accent: '#c8545a', iris: '#2f4a6a', dark: '#3a4658' }, alt: [{ main: '#4f5a6e', second: '#3c4556' }, { main: '#5fb0c8', second: '#3f8aa4' }] },
+  bat: { tall: 0.7, hover: 1.1, attack: 'bite', look: { material: 'fuzzy', plan: 'fly', head: 'none', legs: 0, arms: 'none', ears: 'fox', wings: 'bat', mouth: 'smile', teeth: 'fangs', nose: 'dot', belly: 'patch', eyeUp: 0.16, eyeGap: 0.36, extra: ['fangs'], sizes: { fur: 0.9, wings: 1.7, ears: 0.95, width: 0.88 } }, c: { main: '#6a4f9a', second: '#4c3675', belly: '#b9a0e0', accent: '#a87fd8', iris: '#ffcf4a' }, alt: [{ main: '#4a4452', second: '#312c38', belly: '#8a8294', accent: '#8f5a6a' }, { main: '#a8483f', second: '#7a2f2c', belly: '#e8a890', accent: '#d8704a' }] },
+  spider: { tall: 0.7, attack: 'bite', look: { material: 'fuzzy', plan: 'crawl', head: 'none', legs: 8, arms: 'none', eyeCount: 6, eyeUp: 0.16, eyeGap: 0.3, mouth: 'smile', teeth: 'fangs', extra: ['fangs', 'socks'], sizes: { fur: 0.8, legs: 1.35, legWidth: 1.05, width: 0.78, mouth: 0.8, eyes: 0.88 } }, c: { main: '#4b4058', second: '#8a5ac8', belly: '#6d5f80', accent: '#c86a8a', iris: '#a8e84a', dark: '#1a141f' }, alt: [{ main: '#8a4a34', second: '#e0944a' }, { main: '#2e2c36', second: '#d83a3a', iris: '#ff5a4a' }, { main: '#6aa8b8', second: '#3f7a8c' }] },
+  ladybug: { tall: 0.55, look: { plan: 'crawl', head: 'none', legs: 6, arms: 'none', antennae: 'ball', pattern: 'dots', mouth: 'smile', cheeks: 0.5, material: 'smooth', eyeGap: 0.34, eyeUp: 0.05, extra: ['darkhead', 'socks'], sizes: { width: 0.8, legs: 0.55, legWidth: 1.1, pattern: 1.15, eyes: 1.0, mouth: 0.9 } }, c: { main: '#e8413c', second: '#2c2630', belly: '#ffe3d2', accent: '#ff9f8a', iris: '#5a3a3a' }, alt: [{ main: '#ffb53a' }, { main: '#5a9ae8' }] },
+  imp: { tall: 1.0, speed: 1.15, attack: 'swipe', look: { ears: 'fox', horns: 'devil', wings: 'bat', tail: 'thin', eyes: 'slit', lids: -0.7, mouth: 'smile', teeth: 'sharp', feet: 'claw', belly: 'patch', nose: 'none', material: 'smooth', extra: ['claws', 'fangs'], eyeTilt: 0.2, sizes: { ears: 0.95, wings: 0.8, horns: 1.15, width: 0.84, arms: 1.1, mouth: 1.6, head: 1.08, tail: 1.3 } }, c: { main: '#e24b3f', second: '#a82c2c', belly: '#ffb08a', accent: '#8f2430', horn: '#f5e2b8', iris: '#ffd23a', white: '#fff2b0' }, alt: [{ main: '#6a5ad0', second: '#4a3ca8', belly: '#c4b4f5', accent: '#3a2c80' }, { main: '#4fa85a', second: '#2f7a40', belly: '#d8eeb0', accent: '#2a5a38' }] },
+  golem: { tall: 2.4, speed: 0.7, attack: 'heavy', look: { body: 'cube', head: 'small', arms: 'long', eyes: 'glow', eyeGap: 0.42, mouth: 'none', feet: 'round', material: 'stone', pattern: 'moss', belly: 'none', eyeUp: -0.05, lids: -0.4, sizes: { arms: 1.15, armWidth: 1.75, hands: 1.25, width: 1.25, body: 1.05, legWidth: 1.5, legs: 0.9, head: 1.0, eyes: 0.85 } }, c: { main: '#9a9890', second: '#6f9a4a', belly: '#b9b5a8', accent: '#7a7468', iris: '#58e0ff', dark: '#2a2a2c' }, alt: [{ main: '#7a5a48', second: '#c8582a', iris: '#ff8a2a' }, { main: '#a8c4d8', second: '#e8f6ff', iris: '#7affff' }, { main: '#c8a878', second: '#a8844e', iris: '#ffd23a' }] },
+  shade: { tall: 1.6, hover: 0.2, attack: 'swipe', look: { plan: 'float', body: 'pear', head: 'none', legs: 0, arms: 'long', eyes: 'glow', mouth: 'none', extra: ['hem', 'claws'], material: 'glow', lids: -0.9, eyeUp: 0.42, eyeGap: 0.26, sizes: { width: 0.72, body: 1.15, arms: 1.05, eyes: 0.95, armWidth: 0.8 } }, c: { main: '#2c2838', second: '#1c1926', belly: '#3a3450', accent: '#5a4a80', horn: '#8a84a0', iris: '#ff4a3a', dark: '#0c0a12', glow: '#5a3aa8' }, alt: [{ main: '#1f3038', glow: '#2fa8a0', iris: '#7affd8' }, { main: '#3a1f24', glow: '#c83a2a', iris: '#ffc83a' }] },
+  stalker: { tall: 2.3, speed: 1.1, attack: 'swipe', look: { body: 'tall', head: 'tall', neck: 0.5, arms: 'long', feet: 'claw', eyes: 'glow', eyeUp: 0.18, eyeGap: 0.4, mouth: 'jagged', teeth: 'sharp', extra: ['claws', 'fangs'], material: 'smooth', lids: -0.5, sizes: { head: 0.72, width: 0.66, body: 1.05, arms: 1.75, armWidth: 0.72, hands: 1.15, legs: 2.2, legWidth: 0.72, eyes: 0.62, mouth: 1.5, teeth: 1.3 } }, c: { main: '#b9b2ad', second: '#8d8480', belly: '#d4cdc6', accent: '#8a5a58', horn: '#4a4040', iris: '#f2f6e0', dark: '#2a1414' }, alt: [{ main: '#4a4650', iris: '#ff4a3a' }, { main: '#8aa08a', iris: '#ffe24a' }] },
+  lurker: { tall: 1.1, speed: 1.2, attack: 'bite', look: { plan: 'quadruped', legs: 4, head: 'wide', snout: 'jaws', teeth: 'sharp', eyes: 'glow', eyeCount: 4, eyeUp: 0.42, eyeGap: 0.42, feet: 'claw', tail: 'lizard', spikes: 'back', mouth: 'none', material: 'slimy', pattern: 'back', sizes: { head: 1.1, width: 0.92, legs: 0.95, teeth: 1.35, eyes: 0.6, snout: 1.15, spikes: 0.9 } }, c: { main: '#4a5560', second: '#2c343e', belly: '#7a8078', accent: '#8a3a4a', horn: '#d8d0b8', iris: '#d8ff5a', dark: '#14181c' }, alt: [{ main: '#5a3a4a', second: '#38222e', iris: '#ff8a4a' }] },
+  strawberry: { tall: 0.8, look: { head: 'none', body: 'berry', arms: 'stub', tuft: 'leaf', pattern: 'seeds', cheeks: 0.5, material: 'smooth', eyeUp: 0.16, eyeGap: 0.36, sizes: { arms: 0.75, legs: 0.8, width: 0.95, tuft: 1.6 } }, c: { main: '#ea3f4a', second: '#5fae4a', belly: '#ff8a8a', accent: '#ff9a9a', iris: '#7a1f2a', horn: '#ffe9a8' } },
+  carrot: { tall: 1.0, look: { head: 'none', body: 'berry', arms: 'stub', tuft: 'leaf', cheeks: 0.5, material: 'smooth', eyeUp: 0.32, eyeGap: 0.36, sizes: { arms: 0.8, legs: 0.85, width: 0.72, body: 1.25, tuft: 2.0 } }, c: { main: '#ff8a33', second: '#5fae4a', belly: '#ffb870', accent: '#5fae4a', iris: '#8a3a12' } },
+  egg: { tall: 0.75, look: { head: 'none', body: 'pear', arms: 'stub', cheeks: 0.5, mouth: 'cat', material: 'smooth', eyeUp: 0.1, eyeGap: 0.36, sizes: { width: 0.88, arms: 0.75, legs: 0.8 } }, c: { main: '#fff6e8', second: '#f2dcc0', belly: '#fffaf2', accent: '#ffb870', iris: '#8a6a4a' }, alt: [{ main: '#f0d0b0' }, { main: '#c4e8f5' }, { main: '#f5c4d8' }] },
 }
 
 // ---- colour ----
@@ -129,11 +151,12 @@ function harmony(main: Color): Record<ColorName, Color> {
 }
 const HATS: Record<string, [string, string]> = { crown: ['#ffc53a', '#e8405a'], party: ['#4fb7ff', '#ffd23c'], top: ['#2f3340', '#e0483c'], wizard: ['#5a45b8', '#ffd24a'], cap: ['#e8483f', '#c8322c'], beanie: ['#3f9fd8', '#fff4e0'], cowboy: ['#a8683a', '#5a3420'], viking: ['#d8a53a', '#a9b4c2'], halo: ['#ffe27a', '#ffffff'], bow: ['#ff6fa0', '#ffb3cc'], flower: ['#ff9ccb', '#ffd24a'], chef: ['#ffffff', '#ffffff'], helmet: ['#a9b4c2', '#e0483c'], headphones: ['#e8483f', '#2f3340'], none: ['#e8483f', '#ffd24a'] }
 
+export function unknown(kind: string): never { fail(`g.creature('${kind}'): there is no kind of creature called "${kind}".`, `${suggest(kind, Object.keys(KINDS))} Or describe your own: g.creature({ body: 'pear', eyes: 'big', horns: 'ram', color: 'teal' }).`) }
 export interface Resolved { kind: string; look: Look; colors: Record<ColorName, Color>; tall: number; speed: number; attack: string; hover: number; soft: number }
 const LOOKS = ['body', 'plan', 'legs', 'feet', 'arms', 'head', 'neck', 'snout', 'nose', 'ears', 'horns', 'antennae', 'tail', 'wings', 'fins', 'spikes', 'tuft', 'eyes', 'eyeCount', 'lids', 'mouth', 'teeth', 'cheeks', 'belly', 'pattern', 'material', 'hat'] as const
 /** Fills in everything a description leaves open. */
 export function resolve(spec: CreatureKind | CreatureLookOptions, more: CreatureLookOptions = {}, where = 'g.creature'): Resolved {
-  if (typeof spec === 'string' && !(spec in KINDS)) fail(`${where}('${spec}'): there is no kind of creature called "${spec}".`, `${suggest(spec, Object.keys(KINDS))} Or describe your own: g.creature({ body: 'pear', eyes: 'big', horns: 'ram', color: 'teal' }).`)
+  if (typeof spec === 'string' && !(spec in KINDS)) unknown(spec)
   const a: CreatureLookOptions = typeof spec === 'string' ? { kind: spec } : check(spec, 'CreatureLookOptions', where), o: CreatureLookOptions = { ...a, ...more, colors: { ...a.colors, ...more.colors }, sizes: { ...a.sizes, ...more.sizes }, extra: [...a.extra ?? [], ...more.extra ?? []] }
   const wild = !o.kind && o.seed !== undefined ? invent(o.seed) : undefined, K: Kind = o.kind ? KINDS[o.kind] : wild ?? { tall: 1.2, look: {}, c: {} }, r = new Rng(`creature/${o.kind ?? ''}/${o.seed ?? 0}`)
   const look: Look = { ...BASE, ...K.look, extra: [...K.look.extra ?? [], ...o.extra!], sizes: { ...K.look.sizes }, seed: o.seed ?? 0 }
@@ -151,16 +174,22 @@ export function resolve(spec: CreatureKind | CreatureLookOptions, more: Creature
   // Colours: what you name, then the kind's own, then what suits the main colour.
   const own: Palette = { ...K.c, ...(o.seed && K.alt ? r.pick([{}, ...K.alt]) : {}) }, named = o.colors!, base = o.color ?? named.main, main = toColor(base ?? own.main ?? '#7fb8e8', new Color()), colors = harmony(main)
   if (o.seed && !base && o.kind) colors.main = shift(main, r.bell() * 0.02, 1 + r.bell() * 0.1, r.bell() * 0.07)
-  const kept: ColorName[] = base === undefined ? ['second', 'belly', 'accent', 'dark', 'horn', 'iris', 'white', 'pupil', 'hat', 'hat2', 'glow'] : fixed(own), hat = HATS[look.hat]
-  for (const k of kept) if (own[k]) colors[k] = new Color(own[k])
+  const hat = HATS[look.hat]; Object.assign(colors, base === undefined ? Object.fromEntries(Object.entries(own).filter(([k]) => k !== 'main').map(([k, v]) => [k, new Color(v)])) : follow(own, main))
   if (hat && !(own.hat && look.hat === K.look.hat) && look.hat !== 'none') { colors.hat = new Color(hat[0]); colors.hat2 = new Color(hat[1]) }
   const names: Record<keyof CreatureColorsOptions, ColorName> = { main: 'main', second: 'second', belly: 'belly', accent: 'accent', eyes: 'iris', horns: 'horn', hat: 'hat', trim: 'hat2' }; for (const [k, v] of Object.entries(named)) if (v !== undefined && !(k === 'main')) colors[names[k as keyof CreatureColorsOptions]] = toColor(v as Tint, new Color())
   return { kind: o.kind ?? 'own', look, colors, tall: K.tall, speed: K.speed ?? 1, attack: K.attack ?? (look.snout === 'jaws' ? 'bite' : look.plan === 'quadruped' ? 'butt' : look.legs === 0 ? 'slam' : 'swipe'), hover: K.hover ?? (look.plan === 'fly' ? 0.9 : look.plan === 'float' ? 0.25 : look.plan === 'swim' ? 0.5 : 0), soft: K.soft ?? 0 }
 }
-/** Colours of a kind that stay when its main colour is changed: whatever is not just a shade of the main one. */
-function fixed(c: Palette): ColorName[] {
-  if (!c.main) return []; const [L, C, h] = toLab(new Color(c.main)), out: ColorName[] = ['horn', 'white', 'hat', 'hat2', 'dark', 'pupil']
-  for (const k of ['second', 'belly', 'accent', 'iris'] as const) { if (!c[k]) continue; const [l, q, a] = toLab(new Color(c[k])), turn = Math.abs(Math.atan2(Math.sin(a - h), Math.cos(a - h))); if (q < 0.035 && (l < 0.4 || l > 0.93) || (q > 0.07 && C > 0.03 && turn > 0.75) || (C <= 0.03 && Math.abs(l - L) > 0.3)) out.push(k) }
+/**
+ * A kind's colours for a new main colour. Shades of the main colour follow it by the same step; colours that are there
+ * in their own right (black patches, white bellies, pink noses, orange beaks) stay.
+ */
+function follow(c: Palette, main: Color): Partial<Record<ColorName, Color>> {
+  const out: Partial<Record<ColorName, Color>> = {}; if (!c.main) return out; const [L, C, h] = toLab(new Color(c.main))
+  for (const [k, v] of Object.entries(c) as [ColorName, string][]) {
+    if (k === 'main') continue; const own = new Color(v), [l, q, a] = toLab(own), turn = Math.atan2(Math.sin(a - h), Math.cos(a - h))
+    if (['second', 'belly', 'accent', 'iris', 'glow'].includes(k) && !(Math.abs(l - L) > 0.2 && q > 0.09 && k !== 'second') && C >= 0.04 && q >= 0.035 && Math.abs(turn) <= 0.75) out[k] = shift(main, l - L, clamp(q / C, 0.4, 1.7), turn)
+    else out[k] = k === 'second' && C < 0.04 && q < 0.09 && l > 0.5 ? shift(main, l - L, 1.1) : own
+  }
   return out
 }
 const MAINS = ['#ff7a62', '#ffa23e', '#ffd34d', '#b4dd55', '#62c96e', '#7fe3bd', '#35bfb5', '#5fb8f2', '#5a8cf0', '#7a74ea', '#a476ea', '#e286e0', '#ff93ba', '#f0607c', '#f8ecd6', '#e5bf90', '#aa744c', '#a2abc0', '#56536a', '#fdfaf6']

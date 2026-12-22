@@ -254,7 +254,7 @@
      "doc": "Start from this kind."
     },
     "body": {
-     "type": "\"round\" | \"tall\" | \"pear\" | \"long\" | \"cube\" | \"drop\"",
+     "type": "\"round\" | \"tall\" | \"pear\" | \"long\" | \"cube\" | \"drop\" | \"berry\"",
      "optional": true,
      "doc": "Form of the body."
     },
@@ -294,12 +294,12 @@
      "doc": ""
     },
     "nose": {
-     "type": "\"none\" | \"button\" | \"triangle\" | \"big\" | \"dot\" | \"nostrils\" | \"carrot\" | \"red\"",
+     "type": "\"none\" | \"carrot\" | \"button\" | \"triangle\" | \"big\" | \"dot\" | \"nostrils\" | \"red\"",
      "optional": true,
      "doc": ""
     },
     "ears": {
-     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"round\" | \"long\" | \"fluffy\" | \"horse\" | \"floppy\"",
+     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
      "optional": true,
      "doc": ""
     },
@@ -314,12 +314,12 @@
      "doc": ""
     },
     "tail": {
-     "type": "\"none\" | \"cat\" | \"cow\" | \"fish\" | \"bird\" | \"stub\" | \"horse\" | \"thin\" | \"puff\" | \"bushy\" | \"curl\" | \"lizard\" | \"beaver\" | \"stinger\"",
+     "type": "\"none\" | \"cat\" | \"cow\" | \"fish\" | \"horse\" | \"bird\" | \"stub\" | \"thin\" | \"puff\" | \"bushy\" | \"curl\" | \"lizard\" | \"beaver\" | \"stinger\"",
      "optional": true,
      "doc": ""
     },
     "wings": {
-     "type": "\"none\" | \"bee\" | \"bird\" | \"bat\"",
+     "type": "\"none\" | \"bee\" | \"bat\" | \"bird\"",
      "optional": true,
      "doc": ""
     },
@@ -329,7 +329,7 @@
      "doc": ""
     },
     "spikes": {
-     "type": "\"back\" | \"none\" | \"plates\" | \"needles\" | \"shell\"",
+     "type": "\"back\" | \"none\" | \"plates\" | \"needles\" | \"quills\" | \"shell\"",
      "optional": true,
      "doc": ""
     },
@@ -374,7 +374,7 @@
      "doc": "A light patch on the belly, or on the belly and round the face."
     },
     "pattern": {
-     "type": "\"back\" | \"plain\" | \"stripes\" | \"rings\" | \"spots\" | \"dots\" | \"patches\" | \"socks\" | \"mask\" | \"cap\" | \"eyes\"",
+     "type": "\"back\" | \"plain\" | \"stripes\" | \"rings\" | \"spots\" | \"dots\" | \"patches\" | \"socks\" | \"mask\" | \"cap\" | \"eyes\" | \"moss\" | \"seeds\"",
      "optional": true,
      "doc": ""
     },
@@ -389,7 +389,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "\"glow\" | \"soft\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\"",
+     "type": "\"glow\" | \"soft\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\" | \"stone\"",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -406,7 +406,7 @@
     "extra": {
      "type": "string[]",
      "optional": true,
-     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band'."
+     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail'."
     },
     "seed": {
      "type": "number",
@@ -549,7 +549,7 @@
      "doc": "Start from this kind."
     },
     "body": {
-     "type": "\"round\" | \"tall\" | \"pear\" | \"long\" | \"cube\" | \"drop\"",
+     "type": "\"round\" | \"tall\" | \"pear\" | \"long\" | \"cube\" | \"drop\" | \"berry\"",
      "optional": true,
      "doc": "Form of the body."
     },
@@ -589,12 +589,12 @@
      "doc": ""
     },
     "nose": {
-     "type": "\"none\" | \"button\" | \"triangle\" | \"big\" | \"dot\" | \"nostrils\" | \"carrot\" | \"red\"",
+     "type": "\"none\" | \"carrot\" | \"button\" | \"triangle\" | \"big\" | \"dot\" | \"nostrils\" | \"red\"",
      "optional": true,
      "doc": ""
     },
     "ears": {
-     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"round\" | \"long\" | \"fluffy\" | \"horse\" | \"floppy\"",
+     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
      "optional": true,
      "doc": ""
     },
@@ -609,12 +609,12 @@
      "doc": ""
     },
     "tail": {
-     "type": "\"none\" | \"cat\" | \"cow\" | \"fish\" | \"bird\" | \"stub\" | \"horse\" | \"thin\" | \"puff\" | \"bushy\" | \"curl\" | \"lizard\" | \"beaver\" | \"stinger\"",
+     "type": "\"none\" | \"cat\" | \"cow\" | \"fish\" | \"horse\" | \"bird\" | \"stub\" | \"thin\" | \"puff\" | \"bushy\" | \"curl\" | \"lizard\" | \"beaver\" | \"stinger\"",
      "optional": true,
      "doc": ""
     },
     "wings": {
-     "type": "\"none\" | \"bee\" | \"bird\" | \"bat\"",
+     "type": "\"none\" | \"bee\" | \"bat\" | \"bird\"",
      "optional": true,
      "doc": ""
     },
@@ -624,7 +624,7 @@
      "doc": ""
     },
     "spikes": {
-     "type": "\"back\" | \"none\" | \"plates\" | \"needles\" | \"shell\"",
+     "type": "\"back\" | \"none\" | \"plates\" | \"needles\" | \"quills\" | \"shell\"",
      "optional": true,
      "doc": ""
     },
@@ -669,7 +669,7 @@
      "doc": "A light patch on the belly, or on the belly and round the face."
     },
     "pattern": {
-     "type": "\"back\" | \"plain\" | \"stripes\" | \"rings\" | \"spots\" | \"dots\" | \"patches\" | \"socks\" | \"mask\" | \"cap\" | \"eyes\"",
+     "type": "\"back\" | \"plain\" | \"stripes\" | \"rings\" | \"spots\" | \"dots\" | \"patches\" | \"socks\" | \"mask\" | \"cap\" | \"eyes\" | \"moss\" | \"seeds\"",
      "optional": true,
      "doc": ""
     },
@@ -684,7 +684,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "\"glow\" | \"soft\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\"",
+     "type": "\"glow\" | \"soft\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\" | \"stone\"",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -701,7 +701,7 @@
     "extra": {
      "type": "string[]",
      "optional": true,
-     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band'."
+     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail'."
     },
     "seed": {
      "type": "number",
@@ -1207,6 +1207,206 @@
      "type": "boolean",
      "optional": true,
      "doc": "Lets people play over the internet in private rooms."
+    }
+   }
+  },
+  "PortraitOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Pixels, for a square picture. Default 256."
+    },
+    "view": {
+     "type": "\"face\" | \"body\"",
+     "optional": true,
+     "doc": "'face' or the whole 'body'."
+    },
+    "background": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour behind it. Default one that suits it."
+    },
+    "express": {
+     "type": "string",
+     "optional": true,
+     "doc": "How it feels: 'happy', 'angry' …."
+    },
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "A move to catch it in, half way through: 'wave', 'cheer'."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turned this far away from you, in radians."
+    },
+    "kind": {
+     "type": "CreatureKind",
+     "optional": true,
+     "doc": "Start from this kind."
+    },
+    "body": {
+     "type": "\"round\" | \"tall\" | \"pear\" | \"long\" | \"cube\" | \"drop\" | \"berry\"",
+     "optional": true,
+     "doc": "Form of the body."
+    },
+    "plan": {
+     "type": "\"biped\" | \"quadruped\" | \"float\" | \"hop\" | \"fly\" | \"swim\" | \"crawl\"",
+     "optional": true,
+     "doc": "How it stands and gets about."
+    },
+    "legs": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many legs: 0, 2, 4, 6 or 8."
+    },
+    "feet": {
+     "type": "\"none\" | \"round\" | \"paw\" | \"claw\" | \"hoof\" | \"web\" | \"bird\" | \"boot\"",
+     "optional": true,
+     "doc": ""
+    },
+    "arms": {
+     "type": "\"none\" | \"long\" | \"claw\" | \"stub\" | \"normal\" | \"flipper\" | \"twig\"",
+     "optional": true,
+     "doc": ""
+    },
+    "head": {
+     "type": "\"none\" | \"round\" | \"tall\" | \"cube\" | \"wide\" | \"small\"",
+     "optional": true,
+     "doc": "Form of the head. 'none' puts the face on the body."
+    },
+    "neck": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of the neck, 0 to 2."
+    },
+    "snout": {
+     "type": "\"none\" | \"pig\" | \"long\" | \"muzzle\" | \"short\" | \"trunk\" | \"jaws\" | \"beak\" | \"bill\" | \"hook\"",
+     "optional": true,
+     "doc": ""
+    },
+    "nose": {
+     "type": "\"none\" | \"carrot\" | \"button\" | \"triangle\" | \"big\" | \"dot\" | \"nostrils\" | \"red\"",
+     "optional": true,
+     "doc": ""
+    },
+    "ears": {
+     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
+     "optional": true,
+     "doc": ""
+    },
+    "horns": {
+     "type": "\"none\" | \"cow\" | \"dragon\" | \"unicorn\" | \"devil\" | \"ram\" | \"rhino\" | \"nubs\" | \"antlers\"",
+     "optional": true,
+     "doc": ""
+    },
+    "antennae": {
+     "type": "\"none\" | \"ball\" | \"thin\" | \"glow\" | \"single\"",
+     "optional": true,
+     "doc": ""
+    },
+    "tail": {
+     "type": "\"none\" | \"cat\" | \"cow\" | \"fish\" | \"horse\" | \"bird\" | \"stub\" | \"thin\" | \"puff\" | \"bushy\" | \"curl\" | \"lizard\" | \"beaver\" | \"stinger\"",
+     "optional": true,
+     "doc": ""
+    },
+    "wings": {
+     "type": "\"none\" | \"bee\" | \"bat\" | \"bird\"",
+     "optional": true,
+     "doc": ""
+    },
+    "fins": {
+     "type": "\"back\" | \"none\" | \"fish\" | \"side\"",
+     "optional": true,
+     "doc": ""
+    },
+    "spikes": {
+     "type": "\"back\" | \"none\" | \"plates\" | \"needles\" | \"quills\" | \"shell\"",
+     "optional": true,
+     "doc": ""
+    },
+    "tuft": {
+     "type": "\"none\" | \"hair\" | \"feathers\" | \"mohawk\" | \"mane\" | \"wool\" | \"leaf\" | \"stem\" | \"flower\" | \"drip\"",
+     "optional": true,
+     "doc": "Something on top of the head."
+    },
+    "eyes": {
+     "type": "\"big\" | \"glow\" | \"bead\" | \"slit\" | \"led\" | \"stalk\"",
+     "optional": true,
+     "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks."
+    },
+    "eyeCount": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many eyes, 1 to 8."
+    },
+    "lids": {
+     "type": "number",
+     "optional": true,
+     "doc": "Heavy eyelids: 0 wide awake, 1 nearly shut; below 0 looks cross."
+    },
+    "mouth": {
+     "type": "\"none\" | \"cat\" | \"smile\" | \"jagged\" | \"o\"",
+     "optional": true,
+     "doc": ""
+    },
+    "teeth": {
+     "type": "\"none\" | \"flat\" | \"fangs\" | \"sharp\"",
+     "optional": true,
+     "doc": ""
+    },
+    "cheeks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rosy cheeks, 0 to 1."
+    },
+    "belly": {
+     "type": "\"none\" | \"patch\" | \"face\"",
+     "optional": true,
+     "doc": "A light patch on the belly, or on the belly and round the face."
+    },
+    "pattern": {
+     "type": "\"back\" | \"plain\" | \"stripes\" | \"rings\" | \"spots\" | \"dots\" | \"patches\" | \"socks\" | \"mask\" | \"cap\" | \"eyes\" | \"moss\" | \"seeds\"",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Main colour. The other colours follow it."
+    },
+    "colors": {
+     "type": "CreatureColorsOptions",
+     "optional": true,
+     "doc": "Any colours you want to choose yourself."
+    },
+    "material": {
+     "type": "\"glow\" | \"soft\" | \"smooth\" | \"fuzzy\" | \"slimy\" | \"metal\" | \"stone\"",
+     "optional": true,
+     "doc": "What it seems to be made of."
+    },
+    "hat": {
+     "type": "\"none\" | \"flower\" | \"cap\" | \"crown\" | \"party\" | \"top\" | \"wizard\" | \"beanie\" | \"cowboy\" | \"viking\" | \"halo\" | \"bow\" | \"chef\" | \"helmet\" | \"headphones\"",
+     "optional": true,
+     "doc": ""
+    },
+    "sizes": {
+     "type": "CreatureSizesOptions",
+     "optional": true,
+     "doc": "Makes parts bigger or smaller."
+    },
+    "extra": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail'."
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Any number gives another member of the kind: other colours, markings and proportions that suit it. Without a kind, a new creature altogether."
     }
    }
   },
@@ -1807,6 +2007,13 @@
   },
   {
    "on": "Creature",
+   "name": "emote",
+   "sig": "emote(name: string, seconds?)",
+   "doc": "Shows a feeling with face and body: 'cheer', 'sad', 'angry', 'love', 'laugh', 'scared', 'surprised' ….",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "express",
    "sig": "express(name: Expression, seconds?: number)",
    "doc": "Puts a feeling on its face: 'happy', 'sad', 'angry', 'surprised', 'scared', 'sleepy', 'love', 'dizzy', 'smug', 'worried' …, for some seconds or until you change it.",
@@ -1933,6 +2140,20 @@
   },
   {
    "on": "Creature",
+   "name": "ragdoll",
+   "sig": "ragdoll(seconds?)",
+   "doc": "Goes limp and tumbles, then gets up.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "resize",
+   "sig": "resize(tall: number, seconds?)",
+   "doc": "Grows or shrinks to a new height in metres, for power-ups and curses. Its weight, reach and jump follow.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "restyle",
    "sig": "restyle(look: CreatureLookOptions)",
    "doc": "Changes its looks at any time: creature.restyle({ color: 'gold', hat: 'crown' }).",
@@ -1999,6 +2220,13 @@
    "name": "walker",
    "sig": "walker: Walker",
    "doc": "Moves it about.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "wear",
+   "sig": "wear(hat: NonNullable<CreatureLookOptions['hat']>, on?)",
+   "doc": "Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2371,6 +2599,13 @@
    "sig": "players: Player[]",
    "doc": "Everyone playing, people and computer players.",
    "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Game",
+   "name": "portrait",
+   "sig": "portrait(of: Creature | CreatureKind | CreatureLookOptions, o?: PortraitOptions): string",
+   "doc": "A picture of a creature for menus, cards and speech boxes, as the src of an image: g.portrait('panda', { express: 'joy' }).",
+   "file": "engine/char/creature.ts"
   },
   {
    "on": "Game",

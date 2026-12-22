@@ -1,6 +1,7 @@
 // Grows a skinned mesh from blobs: simple shapes, smoothly joined, sampled on a grid and turned into triangles
 // (surface nets on one half, mirrored), then pulled exactly onto the surface. Knows nothing about creatures.
 import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three'
+import { noise3 } from '../core/math'
 
 export type V3 = [number, number, number]
 /** A blob's form: ball (ellipsoid), limb (tapered capsule from a to b), box (rounded), ring (torus around its y axis). */
@@ -28,6 +29,8 @@ export interface Shape {
   /** The pattern is let into the second colour instead of lying on the main one. */ inlay?: boolean
   /** Extra colour distances (stripes, spots, patches): positive inside. Called per vertex for the pattern layer. */ pattern?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number
   pieces: (level: number) => Piece[]
+  /** Unevenness of the surface. */ rocky?: number
+  /** A bone without skin of its own: pieces on it move as the skin under them does. */ guest?: number
   /** Places without fur: centre and radius. */ bald?: [V3, number][]
   /** Index of the bone on the other side, per bone. */ mirror: number[]
 }
@@ -36,7 +39,8 @@ const T = new Float64Array(4), N = 40, FORMS: Record<Form, number> = { ball: 0, 
 /** Blobs packed into numbers, for speed. */
 export class Field {
   readonly d: Float64Array; readonly n: number; readonly reach: Float64Array; /** A ball round each blob, to skip those too far away to matter. */ private hull: Float64Array; private plain = true
-  constructor(blobs: Blob[], thin = 0) {
+  constructor(blobs: Blob[], thin = 0, /** Makes the surface uneven, like rock. */ readonly rocky = 0) {
+    if (rocky) this.plain = false
     this.n = blobs.length; const d = this.d = new Float64Array(this.n * N); this.reach = new Float64Array(this.n); this.hull = new Float64Array(this.n * 4)
     blobs.forEach((b, i) => {
       const o = i * N; d[o] = FORMS[b.form]; d[o + 1] = b.at[0]; d[o + 2] = b.at[1]; d[o + 3] = b.at[2]
@@ -88,7 +92,7 @@ export class Field {
       if (carve) { const h = Math.max(k - Math.abs(v + e), 0) / k; v = Math.max(v, -e) + h * h * h * k / 6; continue }
       const g = v - e; if (g >= k) v = e; else if (g > -k) { const h = (k - (g < 0 ? -g : g)) / k; v = (g > 0 ? e : v) - h * h * h * k / 6 }
     }
-    return v
+    return this.rocky ? v + this.rocky * (noise3(x * 8.3 + 7, y * 8.3, z * 8.3) + 0.5 * noise3(x * 17 + 3, y * 17, z * 17)) : v
   }
   /** Value and slope at once: g gets the direction, the value is returned. Four times cheaper than feeling around. */
   slope(x: number, y: number, z: number, list: ArrayLike<number>, g: Float64Array, e: number): number {
@@ -156,7 +160,7 @@ export function slope(f: Field, p: V3, e = 0.004): V3 {
 const BLOCK = 4, SKIN = 0.085, SKY = [0.045, 0.62, 0.11, 0.38, 0.24, 0.26]
 /** Everything a level of detail needs to be drawn: see creature-draw.ts for what the attributes mean. */
 export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
-  const blobs = level ? shape.blobs.filter((b) => !b.fine) : shape.blobs, f = new Field(blobs, h * 0.76), nb = f.n, all = Array.from({ length: nb }, (_, i) => i)
+  const blobs = level ? shape.blobs.filter((b) => !b.fine) : shape.blobs, f = new Field(blobs, h * 0.76, shape.rocky), nb = f.n, all = Array.from({ length: nb }, (_, i) => i)
   // The box it fits in. Only the half with x above 0 is worked out.
   let hx = 0, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9
   blobs.forEach((b, i) => { if (b.carve) return; const r = b.form === 'limb' ? Math.max(b.r[0], b.r[1] ?? 0, h) : f.reach[i]; for (const p of b.to ? [b.at, b.to] : [b.at]) { hx = Math.max(hx, p[0] + r); y0 = Math.min(y0, p[1] - r); y1 = Math.max(y1, p[1] + r); z0 = Math.min(z0, p[2] - r); z1 = Math.max(z1, p[2] + r) } })
@@ -261,10 +265,11 @@ export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
   }
   let v = total
   for (const p of pieces) {
-    const n = p.pos.length / 3; if (p.root) weigh(v, p.root[0], p.root[1], p.root[2], all)
+    const n = p.pos.length / 3; let root = p.root; if (!root && p.bone === shape.guest && p.bone2 === undefined) { root = [0, 0, 0]; for (let i = 0; i < p.pos.length; i++) root[i % 3] += p.pos[i] / n }
+    if (root) weigh(v, root[0], root[1], root[2], all)
     for (let i = 0; i < n; i++) {
       const o = i * 3, u = v + i, m = p.mix?.[i] ?? 0; put(u, p.pos[o], p.pos[o + 1], p.pos[o + 2], p.nor[o], p.nor[o + 1], p.nor[o + 2])
-      if (p.root) { if (i) for (let k = 0; k < 4; k++) { bone[u * 4 + k] = bone[v * 4 + k]; wei[u * 4 + k] = wei[v * 4 + k] } } else { bone[u * 4] = p.bone; bone[u * 4 + 1] = p.bone2 ?? p.bone; wei[u * 4 + 1] = Math.round(m * 255); wei[u * 4] = 255 - wei[u * 4 + 1] }
+      if (root) { if (i) for (let k = 0; k < 4; k++) { bone[u * 4 + k] = bone[v * 4 + k]; wei[u * 4 + k] = wei[v * 4 + k] } } else { bone[u * 4] = p.bone; bone[u * 4 + 1] = p.bone2 ?? p.bone; wei[u * 4 + 1] = Math.round(m * 255); wei[u * 4] = 255 - wei[u * 4 + 1] }
       par[u * 4] = p.code[0]; par[u * 4 + 1] = p.code[1]; par[u * 4 + 2] = p.code[2]; par[u * 4 + 3] = 255; for (let l = 0; l < 4; l++) pai[u * 4 + l] = -127
       uv[u * 2] = Math.round((p.uv[i * 2] ?? 0) * 16383); uv[u * 2 + 1] = Math.round((p.uv[i * 2 + 1] ?? 0) * 16383)
     }

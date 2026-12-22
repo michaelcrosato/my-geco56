@@ -12,7 +12,7 @@ const TAKES = new Uint8Array(CHANNELS.length); for (const c of [LP, LR, LW, LE, 
 const TAU = Math.PI * 2, FK = 0, LEG = 1, CHAIN = 2, HELD = 3
 
 /** What the rules know about a creature on this frame. Speeds are in body lengths per second, in its own directions. */
-export interface Drive { side: number; ahead: number; turn: number; up: number; grounded: boolean; phase: number; run: number; /** Slope of the ground sideways and ahead. */ sx: number; sz: number; /** World turn and place, for the springs. */ yaw: number; px: number; py: number; pz: number; unit: number; jumped: boolean; /** Where it looks, in its own directions, or nothing. */ gaze: { x: number; y: number; z: number } | null }
+export interface Drive { side: number; ahead: number; turn: number; up: number; grounded: boolean; phase: number; run: number; /** Slope of the ground sideways and ahead. */ sx: number; sz: number; /** World turn and place, for the springs. */ yaw: number; px: number; py: number; pz: number; unit: number; jumped: boolean; /** Swimming. */ wet: boolean; /** Where it looks, in its own directions, or nothing. */ gaze: { x: number; y: number; z: number } | null }
 export interface Playing { move: Move; /** Seconds into it. */ t: number; speed: number; /** Blending in and out, 0..1. */ w: number; ending: boolean; upper: boolean; fade: number; loop: boolean }
 /** Steps per second for a speed in body lengths, and the share of each step a foot is on the ground. */
 export const cadence = (v: number, plan: string) => plan === 'hop' ? 1.25 + v * 0.16 : plan === 'crawl' ? 1.6 + v * 0.9 : plan === 'quadruped' ? 0.9 + 0.5 * Math.pow(v, 0.72) : 1.05 + 0.66 * Math.pow(v, 0.72)
@@ -23,14 +23,14 @@ export class Pose {
   /** The whole body: offset, turn (x, y, z, w), scale. */ readonly root = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, sx: 1, sy: 1, sz: 1 }
   readonly plays: Playing[] = []
   /** The look on its face. */ face: Face = FACES.neutral; faceName = 'neutral'
-  talking = 0; time = fxRng.range(0, 9)
+  talking = 0; time = fxRng.range(0, 9); /** Holds still: no blinking, no looking about. */ still = false
   /** Extra things a kind does with its body. */ waddle = 1; wag = 0
   private kind: Uint8Array; private lq: Float32Array; private lt: Float32Array; private sc: Float32Array; private rest: Float32Array
   private legAt = new Map<number, number>(); private segs: { chain: Chain; k: number; dir: [number, number, number]; len: number }[] = []; private segAt = new Map<number, number>(); private sp: Float32Array
   private legGeo: { l1: number; l2: number; d1: [number, number, number]; d2: [number, number, number] }[]
   private sq = 0; private sqv = 0; private air = 0; private lift = 0; private go = 0; private runs = 0; private lean = 0; private tilt = 0; private vx = 0; private vz = 0; private belly = [0, 0, 0, 0]
   private blink = 1; private nextBlink = 1 + fxRng.next() * 3; private look = { x: 0, y: 0, tx: 0, ty: 0, next: 0.5 + fxRng.next() * 2 }; private hy = 0; private hp = 0; private f = { eo: 0, es: 0, et: 0, pu: 0, sm: 0, m: 0, e: 0, t: 0, hp: 0, wink: 0, blush: 0 }; private mouth = 0; private fidget = 4 + fxRng.next() * 6
-  private fresh = true
+  private fresh = true; private wet = 0
   constructor(readonly rig: Rig, readonly look0: Look) {
     const n = rig.at.length; this.q = new Float32Array(n * 4); this.p = new Float32Array(n * 3); this.lq = new Float32Array(n * 4); this.lt = new Float32Array(n * 3); this.sc = new Float32Array(n).fill(1); this.kind = new Uint8Array(n); this.rest = new Float32Array(rig.at.flat())
     rig.legs.forEach((l, i) => { this.kind[l.up] = LEG; this.kind[l.low] = this.kind[l.foot] = HELD; this.legAt.set(l.up, i) })
@@ -47,8 +47,8 @@ export class Pose {
     const c = this.c, rig = this.rig, L = this.look0, plan = L.plan, t = this.time += dt, k = (rate: number) => 1 - Math.exp(-rate * dt); c.fill(0)
     const four = plan === 'quadruped', legs = rig.legs.length > 0, hover = plan === 'fly' || plan === 'float' || plan === 'swim'
     this.vx += (d.side - this.vx) * k(14); this.vz += (d.ahead - this.vz) * k(14); const v = Math.hypot(this.vx, this.vz); this.go += (smooth(0.04, 0.5, v) - this.go) * k(16); this.runs += (d.run - this.runs) * k(8)
-    this.air += ((d.grounded || hover ? 0 : 1) - this.air) * k(d.grounded ? 26 : 14); this.lift += (clamp(d.up * 0.1, -1, 1) - this.lift) * k(12); this.lean += (clamp(d.turn * Math.min(v, 5) * 0.035, -0.35, 0.35) - this.lean) * k(8)
-    const A = this.go * (1 - this.air), I = 1 - A, run = this.runs, ph = d.phase * TAU, breath = Math.sin(t * 2.4)
+    this.wet += ((d.wet ? 1 : 0) - this.wet) * k(6); this.air += ((d.grounded || hover || d.wet ? 0 : 1) - this.air) * k(d.grounded ? 26 : 14); this.lift += (clamp(d.up * 0.1, -1, 1) - this.lift) * k(12); this.lean += (clamp(d.turn * Math.min(v, 5) * 0.035, -0.35, 0.35) - this.lean) * k(8)
+    const A = this.go * (1 - this.air) * (1 - this.wet), I = 1 - A, run = this.runs, ph = d.phase * TAU, breath = Math.sin(t * 2.4)
     // ---- breathing and standing ----
     c[S] += 0.007 * breath * I; this.sc[rig.chest] = 1 + 0.012 * breath; c[LR] += 0.03 * breath * I; c[RR] += 0.03 * breath * I; c[BX] += Math.sin(t * 0.63) * 0.006 * I * (legs ? 1 : 0); c[BR] += Math.sin(t * 0.63) * -0.018 * I; c[HR] += Math.sin(t * 0.47 + 1) * 0.035 * I; c[HP] += Math.sin(t * 1.2 + 0.6) * 0.012
     c[TW] += this.wag * Math.sin(t * 9) * (0.5 + 0.5 * Math.sin(t * 0.7)) * I + Math.sin(t * 1.3) * 0.14
@@ -82,6 +82,9 @@ export class Pose {
       c[S] += a * (rise * 0.16 + fall * 0.1); c[LR] += a * (0.5 + fall * 1.5 + flail * 0.5); c[RR] += a * (0.5 + fall * 1.5 - flail * 0.5); c[LP] += a * (rise * 0.9 - 0.2); c[RP] += a * (rise * 0.9 - 0.2); c[E] += a * (rise * -0.7 + fall * 0.9); c[T] += a * (fall * 0.8 - rise * 0.3); c[HP] += a * (fall * 0.22 - rise * 0.18); c[BP] += a * (rise * 0.06 - fall * 0.08); c[WO] += a; c[WF] += a * fall * 0.6
       const tuck = 0.045 * (1 - fall); c[LY] += a * tuck; c[RY] += a * tuck * 0.5; c[LZ] += a * (0.05 * rise + 0.02); c[RZ] -= a * 0.05 * rise; c[LPT] += a * 0.4; c[RPT] += a * 0.5; if (four) { c[IZ] -= a * 0.07 * rise; c[JZ] -= a * 0.07 * rise; c[LZ] += a * 0.05; c[RZ] += a * 0.1 * rise }
     }
+    if (this.wet > 0.01) { // paddling
+      const a = this.wet, s = Math.sin(t * 7), q = Math.cos(t * 7); c[Y] += a * Math.sin(t * 2.1) * 0.02; c[BP] += a * (0.18 + 0.4 * this.go); c[HP] -= a * (0.2 + 0.32 * this.go); c[LP] += a * (0.9 + s * 0.8); c[RP] += a * (0.9 - s * 0.8); c[LR] += a * (0.5 + q * 0.4); c[RR] += a * (0.5 - q * 0.4); c[LE] += a * 0.5; c[RE] += a * 0.5; c[BR] += a * s * 0.05; c[LZ] += a * s * 0.07; c[RZ] -= a * s * 0.07; c[LPT] += a * 0.8; c[RPT] += a * 0.8; if (four) { c[IZ] -= a * s * 0.07; c[JZ] += a * s * 0.07 }
+    }
     // ---- moves ----
     let eyes = -1, act = 0
     for (let i = this.plays.length - 1; i >= 0; i--) {
@@ -99,7 +102,7 @@ export class Pose {
     if (d.gaze) { const g = d.gaze, flat = Math.hypot(g.x, g.z); tx = clamp(Math.atan2(g.x, g.z), -1.25, 1.25); ty = clamp(Math.atan2(g.y, flat), -0.7, 0.8); if (Math.abs(Math.atan2(g.x, g.z)) > 2.3) tx *= 0.4 }
     else { if ((G.next -= dt) < 0) { const calm = fxRng.next(); G.next = 0.7 + fxRng.next() * 2.6; G.tx = calm < 0.4 ? 0 : (fxRng.next() - 0.5) * 1.5; G.ty = (fxRng.next() - 0.45) * 0.4 } tx = G.tx * I * (1 - act); ty = G.ty * I * (1 - act) }
     this.hy += (tx * 0.78 - this.hy) * k(7); this.hp += (ty * 0.7 - this.hp) * k(7); c[HW] += this.hy; c[HP] -= this.hp; G.x += (clamp((tx - this.hy) * 1.5 + c[GX], -1, 1) - G.x) * k(26); G.y += (clamp((ty - this.hp) * 1.8 + c[GY], -1, 1) - G.y) * k(26)
-    if ((this.nextBlink -= dt) < 0) { this.nextBlink = fxRng.next() < 0.18 ? 0.22 : 1.6 + fxRng.next() * 3.8; this.blink = 0 } this.blink = Math.min(1, this.blink + dt / 0.17)
+    if (!this.still && (this.nextBlink -= dt) < 0) { this.nextBlink = fxRng.next() < 0.18 ? 0.22 : 1.6 + fxRng.next() * 3.8; this.blink = 0 } this.blink = Math.min(1, this.blink + dt / 0.17)
     if ((this.fidget -= dt) < 0) { this.fidget = 3 + fxRng.next() * 6; this.flick(1.6) }
     c[E] += fc.e; c[T] += fc.t; c[HP] += fc.hp
     // ---- bounce ----
@@ -118,8 +121,9 @@ export class Pose {
     o.x = c[X] - cx * mid; o.y = c[Y] + lift * o.sy; o.z = c[Z] - cz * mid
     // Body, chest, neck and head.
     const h = rig.hips; yxz(lq, h, c[BP], c[BW], c[BR]); lt[h * 3] = c[BX]; lt[h * 3 + 1] = c[BY]; lt[h * 3 + 2] = c[BZ]; if (!hover && !four && rig.legs.length) { lt[h * 3 + 1] -= Math.abs(c[BR]) * 0.02 }
-    yxz(lq, rig.chest, c[CP], c[CW], c[CR]); const low = L.head === 'none' ? 0.45 : 1
-    if (rig.neck) { yxz(lq, rig.neck, c[HP] * 0.35, c[HW] * 0.3, c[HR] * 0.3); lt[rig.neck * 3 + 1] = c[HY]; lt[rig.neck * 3 + 2] = c[HZ]; yxz(lq, rig.head, c[HP] * 0.65, c[HW] * 0.7, c[HR] * 0.7) } else { yxz(lq, rig.head, c[HP] * low * 0.6, c[HW] * low, c[HR] * low); lt[rig.head * 3 + 2] = c[HZ] * 0.5; lt[h * 3 + 2] += c[HZ] * 0.5 }
+    // A face on the body looks about by twisting the body.
+    if (rig.neck) yxz(lq, rig.chest, c[CP], c[CW], c[CR]); else { yxz(lq, rig.chest, c[CP] + c[HP] * 0.4, c[CW] + c[HW] * 0.62, c[CR] + c[HR] * 0.5); lt[h * 3 + 2] += c[HZ]; lt[rig.chest * 3 + 1] = c[HY] }
+    if (rig.neck) { yxz(lq, rig.neck, c[HP] * 0.35, c[HW] * 0.3, c[HR] * 0.3); lt[rig.neck * 3 + 1] = c[HY]; lt[rig.neck * 3 + 2] = c[HZ]; yxz(lq, rig.head, c[HP] * 0.65, c[HW] * 0.7, c[HR] * 0.7) }
     const open = clamp(this.mouth, 0, 1.2); if (rig.jaw >= 0) yxz(lq, rig.jaw, L.snout === 'jaws' ? -GAPE + 0.03 + open * 0.8 : open * 0.55, 0, 0)
     if (rig.belly >= 0) { // a belly that keeps moving a moment longer
       const b = this.belly, ky = 170, by = c[BB] * 0.012 - (c[BY] + c[Y]) * 0.25; b[1] += ((by - b[0]) * ky - b[1] * 9) * Math.min(dt, 0.03); b[0] += b[1] * Math.min(dt, 0.03); lt[rig.belly * 3 + 1] = clamp(b[0], -0.03, 0.03); sc[rig.belly] = 1 + 0.02 * Math.sin(t * 2.4) + c[BB] * 0.03
@@ -162,7 +166,7 @@ export class Pose {
     }
     const first = l.row === 0, left = l.side > 0
     if (first || four) { fy += c[first ? (left ? LY : RY) : left ? IY : JY]; fz += c[first ? (left ? LZ : RZ) : left ? IZ : JZ]; if (first) toe += c[left ? LPT : RPT] }
-    const loose = hover ? 1 : this.air, hipB = l.up * 3, body = rig.hips, hx = p[hipB], hy = p[hipB + 1], hz = p[hipB + 2]
+    const loose = hover ? 1 : Math.max(this.air, this.wet), hipB = l.up * 3, body = rig.hips, hx = p[hipB], hy = p[hipB + 1], hz = p[hipB + 2]
     let ax = l.ankle[0] + fx, ay = l.ankle[1] + fy, az = l.ankle[2] + fz; ay += (d.sx * ax + d.sz * az) * (1 - loose)
     if (loose > 0.01) { turnBy(q, body, ax - l.hip[0], ay - l.hip[1], az - l.hip[2]); ax += (hx + _v[0] - ax) * loose; ay += (hy + _v[1] - ay) * loose; az += (hz + _v[2] - az) * loose }
     let dx = ax - hx, dy = ay - hy, dz = az - hz; const D = Math.hypot(dx, dy, dz) || 1e-5, full = g.l1 + g.l2, st = Math.max(1, D / (full * 0.995)), l1 = g.l1 * st, l2 = g.l2 * st, ca = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), sa = Math.sqrt(1 - ca * ca); dx /= D; dy /= D; dz /= D

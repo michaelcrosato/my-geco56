@@ -19,6 +19,7 @@ export class Walker {
   /** Where it wants to go (length 0 to 1) and whether it runs. */ readonly want = new Vector3(); fast = false
   /** Multiplies its speed: slowed, hasted, stuck. */ pace = 1
   /** Seconds left of a dash, and of being knocked about. */ dashing = 0; slide = 0
+  /** Afloat in deep water. */ swimming = false
   /** Upward speed at the moment it last landed. */ impact = 0
   private late = 0; private early = 0; private cut = false; private jumping = false; private dashV = new Vector3(); private drop = 0; private mid: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
   constructor(readonly e: Entity, readonly o: WalkSetup) {
@@ -53,8 +54,11 @@ export class Walker {
     if (this.cut && v.y > 0) v.y -= g.physics.gravity * 1.6 * dt; if (v.y <= 0) this.jumping = this.cut = false
     if (o.ball) { this.feel(o.r * 0.4 + 0.06); if (!was && this.grounded) this.land(this.drop); this.drop = v.y; return }
     if (o.hover > 0) { this.fly(dt); return }
+    // Deep water carries it with its head above the surface.
+    const water = (g as any).water, level: number | undefined = typeof water?.height === 'function' ? water.height(e.pos.x, e.pos.z) : undefined, deep = level === undefined || level === null ? -1 : level - e.pos.y; this.swimming = deep > o.h * (this.swimming ? 0.5 : 0.62)
+    if (this.swimming) { v.y += ((deep - o.h * 0.62) * 9 - v.y * 5) * dt; if (this.early > 0) { this.early = 0; v.y = Math.sqrt(2 * g.physics.gravity * o.jump) * 0.7; e.emit('jump') } }
 
-    if (!this.grounded || v.y > 0) v.y -= g.physics.gravity * dt; else v.y = 0; v.y = Math.max(v.y, -40)
+    if (this.swimming) this.grounded = false; else if (!this.grounded || v.y > 0) v.y -= g.physics.gravity * dt; else v.y = 0; v.y = Math.max(v.y, -40)
     const still = was && this.want.lengthSq() < 1e-6 && Math.abs(v.x) + Math.abs(v.z) < 1e-3 && v.y <= 0, base = this.ground, ride = this.ride; let bx = 0, by = 0, bz = 0
     if (base && ride.on === base) { // carried along, and round, by what it stands on
       const t = angleTo(ride.yaw, base.yaw), x = e.pos.x - ride.at.x, z = e.pos.z - ride.at.z, c = Math.cos(t), s = Math.sin(t); bx = base.pos.x - ride.at.x + (x * c + z * s - x); by = base.pos.y - ride.at.y; bz = base.pos.z - ride.at.z + (z * c - x * s - z); if (Math.abs(t) > 1e-6) e.yaw += t; if (bx * bx + by * by + bz * bz > 4) bx = by = bz = 0
@@ -65,7 +69,7 @@ export class Walker {
     let k = shared.get(g.physics.world); if (!k) { k = g.physics.world.createCharacterController(GAP); k.setApplyImpulsesToDynamicBodies(true); k.setMaxSlopeClimbAngle(0.9); k.setMinSlopeSlideAngle(1.0); shared.set(g.physics.world, k) }
     g.physics.flush(); k.setCharacterMass(o.mass ?? 60); k.enableAutostep(Math.min(0.35, o.h * 0.3), o.r * 0.4, false); if (was && v.y <= 0) k.enableSnapToGround(Math.min(0.35, o.h * 0.3)); else k.disableSnapToGround()
     const c = e.body!.colliders[0]; c.setTranslation({ x: e.pos.x, y: e.pos.y + this.mid, z: e.pos.z }); k.computeColliderMovement(c, { x: v.x * dt + bx, y: v.y * dt + by, z: v.z * dt + bz }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery)
-    const m = k.computedMovement(); c.setTranslationWrtParent({ x: 0, y: this.mid, z: 0 }); e.pos.x += m.x; e.pos.y += m.y; e.pos.z += m.z; this.grounded = k.computedGrounded() && v.y <= 0.01
+    const m = k.computedMovement(); c.setTranslationWrtParent({ x: 0, y: this.mid, z: 0 }); e.pos.x += m.x; e.pos.y += m.y; e.pos.z += m.z; this.grounded = k.computedGrounded() && v.y <= 0.01 && !this.swimming
     // Walls take away the speed that runs into them.
     const mx = (m.x - bx) / dt, mz = (m.z - bz) / dt; if (Math.abs(mx) < Math.abs(v.x)) v.x += (mx - v.x) * 0.5; if (Math.abs(mz) < Math.abs(v.z)) v.z += (mz - v.z) * 0.5; if (v.y > 0 && m.y - by < v.y * dt * 0.3) v.y = 0
     if (this.grounded) { if (!was) this.land(v.y); v.y = 0; if ((g.clock.tick + e.id) % 4 === 0 || !was) this.feel(0.4) } else { this.ground = undefined; this.normal.lerp(_up, 0.2) }

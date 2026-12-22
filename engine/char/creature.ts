@@ -1,17 +1,18 @@
 // Creatures grown from a description: g.creature('panda', { pos: [2, 3] }). See creature-kinds.ts for what they can be,
 // creature-grow.ts for how a description becomes a body, creature-moves.ts for what they can do.
-import { Color, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Sphere, Vector3, BufferGeometry, Frustum, Float32BufferAttribute } from 'three'
+import { BackSide, BufferGeometry, Color, Float32BufferAttribute, Frustum, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Quaternion, Sphere, SphereGeometry, Vector3, WebGLRenderTarget } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
-import { check, fail, suggest, warn } from '../core/errors'
-import { angleTo, clamp, dampAngle, smooth, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
+import { check, fail, suggest } from '../core/errors'
+import { angleTo, clamp, dampAngle, EASES, smooth, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
+import { GLOBALS } from '../render/chunks'
 import type { Player } from '../input/input'
 import { grow, type Plant } from './creature-grow'
 import { mesh } from './creature-mesh'
 import { Herd, SLOT, WIDTH, type Grown } from './creature-draw'
-import { blush, resolve, type CreatureKind, type CreatureLookOptions, type Resolved } from './creature-kinds'
+import { blush, KINDS, resolve, shift, unknown, type CreatureKind, type CreatureLookOptions, type Resolved } from './creature-kinds'
 import { ALIAS, FACES, findMove, MOVES, type Face, type Move, type MoveDef } from './creature-moves'
 import { cadence, Pose, type Drive, type Playing } from './creature-pose'
 import { Walker } from './creature-walk'
@@ -77,10 +78,10 @@ export interface StrikeOptions {
 }
 export type Expression = keyof typeof FACES | (string & {})
 
-const plants = new Map<string, Plant>(), _m = new Matrix4(), _r = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), _a = new Vector3(), _sphere = new Sphere(), NOTHING = '\u0000none'
+const plants = new Map<string, Plant>(), _m = new Matrix4(), _r = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), _a = new Vector3(), _sphere = new Sphere()
 /** How fine the skin is at each level of detail, in heads-up units. */
 const DETAIL: Record<string, number[]> = { low: [1 / 28, 1 / 18, 1 / 12], medium: [1 / 36, 1 / 22, 1 / 13], high: [1 / 42, 1 / 25, 1 / 14], ultra: [1 / 50, 1 / 28, 1 / 15] }
-const MATERIALS: Record<string, [number, number, number]> = { soft: [0.72, 0.4, 0], smooth: [0.4, 0.15, 0], fuzzy: [0.95, 0.9, 1], slimy: [0.13, 0.1, 0], metal: [0.42, 0.05, 0], glow: [0.6, 0.6, 0] }
+const MATERIALS: Record<string, [number, number, number]> = { soft: [0.72, 0.4, 0], smooth: [0.4, 0.15, 0], fuzzy: [0.95, 0.9, 1], slimy: [0.13, 0.1, 0], metal: [0.42, 0.05, 0], glow: [0.6, 0.6, 0], stone: [0.95, 0, 0] }
 /** Moves the body makes by itself; playing one of these makes it act them out on the spot. */
 const MIMED: Record<string, Partial<Drive>> = { idle: {}, walk: { ahead: 1.5 }, run: { ahead: 4, run: 1 }, sprint: { ahead: 5.5, run: 1 }, jump: { up: 5, grounded: false }, fall: { up: -9, grounded: false }, fly: { ahead: 3 }, back: { ahead: -1.4 } }
 interface Act { play: Playing; t: number; marks: [number, () => void][]; next: number; done: (finished: boolean) => void; over: boolean }
@@ -97,14 +98,15 @@ export class Creature extends Entity {
   /** @internal */ _pose!: Pose; _row = -1; _phase = 0; _pp = 0
   private plant!: Plant; private grown!: Grown; private unit = 1; private look: CreatureLookOptions; private own?: Record<string, MoveDef>; private acts: Act[] = []; private odd = false
   private gazeAt: Place | null = null; private flash = 0; private paint = new Color(); private paintBy = 0; private sockets = new Map<string, Object3D>(); private aim: number | null = null; private mime: Partial<Drive> | null = null; private wait = 0; private tired = 0; private level = 0; private charging = 0; private tumble = 0; private spin = new Vector3()
-  private drive: Drive = { side: 0, ahead: 0, turn: 0, up: 0, grounded: true, phase: 0, run: 0, sx: 0, sz: 0, yaw: 0, px: 0, py: 0, pz: 0, unit: 1, jumped: true, gaze: null }; private lastYaw = 0
+  private drive: Drive = { side: 0, ahead: 0, turn: 0, up: 0, grounded: true, phase: 0, run: 0, sx: 0, sz: 0, yaw: 0, px: 0, py: 0, pz: 0, unit: 1, jumped: true, wet: false, gaze: null }; private lastYaw = 0
 
   constructor(g: Game, spec: CreatureKind | CreatureLookOptions, o: CreatureOptions) {
-    super(g, o)
-    const { pos, rot, scale, tag, name, hp, team, data, update, touch, hurt, death, life, tall, speed, run, jump, control, camera, physics, mass, bounce, hover, attack, moves, ...look } = o
-    void pos; void rot; void scale; void tag; void hp; void team; void data; void update; void touch; void hurt; void death; void life; void name
-    this.look = typeof spec === 'string' ? { ...look, kind: spec } : { ...spec, ...look, colors: { ...spec.colors, ...look.colors }, sizes: { ...spec.sizes, ...look.sizes }, extra: [...spec.extra ?? [], ...look.extra ?? []] }; this.own = moves
-    this.become(resolve(this.look), tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = attack
+    // Settle what it is before it enters the world, so a mistake leaves nothing half made behind.
+    const { pos, rot, scale, tag, name, hp, team, data, update, touch, hurt, death, life, tall, speed, run, jump, control, camera, physics, mass, bounce, hover, attack, moves, ...rest } = o, own = typeof spec === 'string' ? { kind: spec } : spec
+    const look: CreatureLookOptions = { ...own, ...rest, colors: { ...own.colors, ...rest.colors }, sizes: { ...own.sizes, ...rest.sizes }, extra: [...own.extra ?? [], ...rest.extra ?? []] }, made = resolve(look)
+    if (attack && !findMove(ALIAS[attack] ?? attack, false, moves)) fail(`g.creature(): attack cannot be '${attack}'.`, suggest(attack, Object.keys(MOVES))); if (tall !== undefined && !(tall > 0.02 && tall < 200)) fail(`g.creature(): tall is ${tall}.`, 'It is metres from the ground to the top of the head: 1.2 is a child, 3 is a giant.')
+    super(g, { pos, rot, scale, tag, name, hp, team, data, update, touch, hurt, death, life })
+    this.look = look; this.own = moves; this.become(made, tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = attack
     const slow = this.made.look.plan === 'crawl' ? 0.8 : 1; this.speed = speed ?? 1.9 * Math.sqrt(this.height) * this.made.speed * slow; this.run = run ?? (speed !== undefined ? speed * 2 : 4.6 * Math.sqrt(this.height) * this.made.speed * slow)
     const kind = physics ?? 'walk'; if (kind !== 'none') this.walker = new Walker(this, { r: this.r, h: Math.max(this.r * 2.02, this.height), speed: this.speed, run: this.run, jump: jump ?? 1.1 * Math.sqrt(this.height), hover: hover ?? this.made.hover * this.height, ball: kind === 'ball', mass: mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), bounce, grip: 1 }); if (this.walker && this.walker.o.hover > 0 && o.pos && (o.pos as any).length === 2) { this.pos.y += this.walker.o.hover; this._snap() }
     if (kind === 'ball') this.on('impact', (i: { other?: Entity; speed: number }) => { if (i.speed < 1.5) return; this._pose.bump(-Math.min(7, i.speed)); this._pose.flick(1.5); if (!i.other) return; this.walker!.knock(clamp(i.speed * 0.07, 0.12, 0.7)); if (i.speed > 5 && !this.acting) this.play('hit') })
@@ -113,22 +115,13 @@ export class Creature extends Entity {
   }
   /** Grows its body, or takes one that was grown before. */
   private become(m: Resolved, tall = this.tall) {
-    const key = JSON.stringify(m.look), herd = this.g.herd, q = this.g.render.quality.name; let p = plants.get(key); if (!p) plants.set(key, p = grow(m.look)); this.tall = tall
-    const f = herd.form(`${key}/${q}`, () => (DETAIL[q] ?? DETAIL.high).map((h, i) => mesh(p!.shape, h, i))); if (this._row >= 0) herd.leave(this._row, this.grown); this._row = herd.join(f); this.grown = f; this.plant = p; this.made = m
+    const herd = this.g.herd, { plant: p, grown: f } = grownFor(this.g, m); this.tall = tall; if (this._row >= 0) herd.leave(this._row, this.grown); this._row = herd.join(f); this.grown = f; this.plant = p; this.made = m
     this.height = (tall ?? m.tall) * this.scale.y; this.unit = (tall ?? m.tall) / p.rig.top; this.r = clamp(Math.max(p.rig.wide, p.rig.deep * (m.look.plan === 'quadruped' ? 0.8 : 1)) * 1.04, 0.12, 0.5) * this.unit * this.scale.x; this.eye = p.rig.eye * this.unit * this.scale.y
     const old = this._pose; this._pose = new Pose(p.rig, m.look); if (old) { this._pose.face = old.face; this._pose.faceName = old.faceName; this._pose.plays.push(...old.plays) } const l = m.look; this._pose.waddle = ['web', 'bird'].includes(l.feet) || l.head === 'none' ? 1.9 : 1 + ((l.sizes.width ?? 1) - 1) * 1.5; this._pose.wag = l.snout === 'short' && l.tail === 'stub' ? 0.55 : l.tail === 'cat' || l.tail === 'thin' ? 0.12 : 0.2
-    this.dress(); for (const n of this.sockets.keys()) this.sockets.get(n)!.userData.at = undefined
+    const d = dress(herd, this._row, m, p, this.height); this.rosy = d.rosy; this.coat = d.coat; for (const n of this.sockets.keys()) this.sockets.get(n)!.userData.at = undefined
   }
   private tall?: number; private rosy = 0; /** @internal pixels it is tall, if it wants fur */ furry = 0; private coat = 0
-  /** @internal */ _fur(herd: Herd, share: number) { herd.put(this._row, SLOT.extra, this.coat * share, 0, 0, 0); herd.mesh.getMatrixAt(this._row, _m); herd.fur.wrap(this._row, this.grown.ids[this.furry > 330 ? 0 : 1], _m) }
-  private dress() {
-    const h = this.g.herd, r = this._row, c = this.made.colors, l = this.made.look, f = this.plant.rig.face, [rough, sheen, fuzz] = MATERIALS[l.material] ?? MATERIALS.soft, eye = l.eyes, style = eye === 'big' || eye === 'slit' ? 1 : eye === 'glow' ? 2 : eye === 'led' ? 3 : 0, marked = !['plain', 'socks', 'eyes'].includes(l.pattern), soft = l.material === 'fuzzy' ? 0.05 : 0
-    h.color(r, SLOT.main, c.main, soft); h.color(r, SLOT.second, c.second, marked && !l.extra.includes('cap') ? SLOT.second : SLOT.main); h.color(r, SLOT.belly, c.belly, 0.8); h.color(r, SLOT.accent, c.accent, sheen); h.color(r, SLOT.dark, c.dark, rough); h.color(r, SLOT.horn, c.horn, l.material === 'metal' ? 0.35 : 0)
-    h.color(r, SLOT.iris, c.iris, [0.8, 0.62, 0.8, 0.34][style]); h.color(r, SLOT.white, c.white, 0.34); h.color(r, SLOT.pupil, c.pupil, eye === 'slit' ? 0.34 : 1); h.color(r, SLOT.hat, c.hat, style); h.color(r, SLOT.hat2, c.hat2, 1); h.color(r, SLOT.glow, c.glow, 1.4); const skin = c[f.under], dim = skin.r * 0.3 + skin.g * 0.6 + skin.b * 0.1 < 0.06; h.color(r, SLOT.lid, _c.copy(skin).multiplyScalar(0.93), 1); h.color(r, SLOT.lash, dim ? _c.copy(skin).lerp(c.main, 0.8) : c.pupil)
-    h.color(r, SLOT.inner, l.snout === 'jaws' ? _c.set('#c8323c') : c.accent, 0); h.put(r, SLOT.tint, 0, 0, 0, 0); h.put(r, SLOT.mouth, ...f.mouth); h.put(r, SLOT.jaw, 0, 1, { none: 0, flat: 1, fangs: 2, sharp: 3 }[l.teeth] ?? 0, 0); h.put(r, SLOT.cheek, ...f.cheek); const [rosy, much] = blush(c[f.under]); this.rosy = l.cheeks * 1.1 * much; h.color(r, SLOT.cheekColor, rosy, Math.min(0.9, this.rosy))
-    h.put(r, SLOT.skin, 0, l.material === 'slimy' ? 1 : l.material === 'glow' ? 0.45 : 0, 0, fuzz); h.put(r, SLOT.size, this.plant.rig.top, 0, 0, this.height); this.coat = fuzz * 0.0185 * (l.sizes.fur ?? 1)
-  }
-
+  /** @internal */ _fur(herd: Herd, share: number) { herd.data[(this._row * WIDTH + SLOT.extra) * 4] = this.coat * share; herd.mesh.getMatrixAt(this._row, _m); herd.fur.wrap(this._row, this.grown.ids[this.furry > 330 ? 0 : 1], _m) }
   // ---- getting about ----
   /** Is it on the ground? */
   get grounded() { return this.walker?.grounded ?? true }
@@ -151,6 +144,15 @@ export class Creature extends Entity {
   push(v: Vector3) { super.push(v); if (this.walker && v.x * v.x + v.z * v.z > 1) this.walker.knock() }
   /** Sends it flying, tumbling head over heels until it has landed and got up again. */
   launch(v: { x: number; y: number; z: number }, seconds = 0.9) { this.vel.set(v.x, v.y, v.z); this.walker?.knock(seconds); if (this.walker) this.walker.grounded = false; this.tumble = seconds; const l = Math.hypot(v.x, v.z) || 1; this.spin.set(v.z / l * 9, 0, -v.x / l * 9); this.express('dizzy', seconds + 0.6); return this }
+  /** Goes limp and tumbles, then gets up. */
+  ragdoll(seconds = 1.2) { return this.launch({ x: this.vel.x, y: Math.max(this.vel.y, 2.5), z: this.vel.z }, seconds) }
+  /** Grows or shrinks to a new height in metres, for power-ups and curses. Its weight, reach and jump follow. */
+  resize(tall: number, seconds = 0.35) {
+    if (!(tall > 0.02 && tall < 200)) fail(`${this.label}.resize(${tall}) is not possible.`, 'Pass its new height in metres: creature.resize(3).')
+    const w = this.walker, k = tall / this.height; this.grow = { from: this.unit, to: this.unit * k, t: 0, s: Math.max(0.02, seconds) }; this.tall = tall / this.scale.y; this.height = tall; this.r *= k; this.eye *= k; this._pose.bump(k > 1 ? 5 : -5)
+    if (w) { const n = new Walker(this, { ...w.o, r: w.o.r * k, h: w.o.h * k, jump: w.o.jump * Math.sqrt(k), hover: w.o.hover * k, mass: w.o.mass! * k ** 2 }); n.want.copy(w.want); n.fast = w.fast; n.grounded = w.grounded; (this as { walker?: Walker }).walker = n } return this
+  }
+  private grow?: { from: number; to: number; t: number; s: number }
   /** Lets a person play it. */
   obey(p: Player, camera?: CameraMode | CameraOptions | false) { this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, { distance: 2.6 + this.height * 2.3, height: this.height * 0.8, ...o }) } return this }
 
@@ -205,6 +207,8 @@ export class Creature extends Entity {
     if (seconds) { const m = this.mood; this.g.after(seconds, () => { if (m === this.mood) this.express('neutral') }) } return this
   }
   private mood = 0
+  /** Shows a feeling with face and body: 'cheer', 'sad', 'angry', 'love', 'laugh', 'scared', 'surprised' …. */
+  emote(name: string, seconds = 1.6) { const face = { cheer: 'joy', laugh: 'joy', dance: 'joy', wave: 'happy', clap: 'happy', cry: 'sad', roar: 'furious' }[name] ?? name; if (face in FACES) this.express(face, seconds); else if (!this.moves.includes(name)) fail(`${this.label}.emote('${name}'): there is no such feeling.`, suggest(name, [...Object.keys(FACES), ...this.moves])); if (findMove(ALIAS[name] ?? name, false, this.own)) { this.play(name); const a = this.acts[this.acts.length - 1]; this.g.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }) } return this }
   /** Moves its mouth for some seconds, as if talking. */
   talk(seconds = 1.5) { this._pose.talking = seconds; return this }
   /** Says something in a speech box (see docs: ui) and moves its mouth. */
@@ -218,6 +222,8 @@ export class Creature extends Entity {
   socket(name: string): Object3D {
     let o = this.sockets.get(name); if (!o) { const R = this.plant.rig; if (!R.sockets[name] && !R.name.includes(name)) fail(`${this.label}.socket('${name}'): it has no such place.`, suggest(name, [...Object.keys(R.sockets), ...R.name])); o = new Object3D(); o.name = name; this.sockets.set(name, o); this._ob.add(o) } return o
   }
+  /** Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off. */
+  wear(hat: NonNullable<CreatureLookOptions['hat']>, on = true) { return this.restyle({ hat: on ? hat : 'none' }) }
   /** Puts a library model, an entity or a three.js object in its hand (or on another place). Pass nothing to let go. */
   hold(slot: 'right' | 'left' | 'back' | 'hat' | (string & {}), what?: string | Object3D | Entity | null, o: { scale?: number; rot?: [number, number, number]; pos?: [number, number, number] } = {}) {
     const s = this.socket(slot); s.clear(); if (!what) return this; const ob = typeof what === 'string' ? this.g.assets.model(what, `${this.label}.hold`).root.clone(true) : what instanceof Entity ? what.object : what; ob.position.fromArray(o.pos ?? [0, 0, 0]); ob.rotation.fromArray(o.rot ?? [0, 0, 0] as any); ob.scale.setScalar(o.scale ?? 1); s.add(ob); return this
@@ -233,10 +239,11 @@ export class Creature extends Entity {
   _move(dt: number) {
     const w = this.walker, plan = this.made.look.plan; this.tired = Math.max(0, this.tired - dt); if (this.flash > 0) this.flash -= dt; if (this.tumble > 0 && (this.tumble -= dt, w?.grounded && this.tumble < 0.5)) { this.tumble = 0; this.play('hit') }
     if (this.player && this.alive) this.play_(this.player)
+    const G = this.grow; if (G) { G.t += dt; const u = Math.min(1, G.t / G.s); this.unit = G.from + (G.to - G.from) * EASES.back(u); if (u >= 1) { this.unit = G.to; this.grow = undefined } }
     // Hoppers cover ground only while they are in the air.
     const v0 = Math.hypot(this.vel.x, this.vel.z), hop = plan === 'hop', share = hop ? (this._phase < 0.3 ? 0.35 : 1.28) : 1; if (w) { const was = w.grounded; w.pace = this.charging > 0 ? 0.35 : 1; w.step(dt, share); if (!was && w.grounded) this._pose.bump(-Math.min(9, w.impact * 0.75)) } else this.pos.addScaledVector(this.vel, dt)
     const v = v0 / this.unit / this.scale.x, m = this.mime?.ahead ? Math.abs(this.mime.ahead) : 0, speed = m || (hop ? Math.max(v, (w?.want.length() ?? 0) * (w?.fast ? this.run : this.speed) / this.unit) : v), old = this._phase; this._pp = old
-    if (speed > 0.12 && (this.grounded || w && w.o.hover > 0) || hop && old > 0.02) { this._phase += cadence(speed, plan) * dt * Math.sign(this.mime?.ahead ?? 1); const p = this._phase; if (p >= 1 || p < 0) { this._phase = hop && speed <= 0.12 ? 0 : p - Math.floor(p); this._pp = this._phase - (p - old); if (this.grounded) this.emit('step', { run: speed > 2.6, foot: 0 }) } else if (old < 0.5 && p >= 0.5 && !hop && this.grounded) this.emit('step', { run: speed > 2.6, foot: 1 }) } else if (!hop && speed <= 0.12) this._pp = this._phase
+    if (speed > 0.12 && (this.grounded || w && (w.o.hover > 0 || w.swimming)) || hop && old > 0.02) { this._phase += cadence(speed, plan) * dt * Math.sign(this.mime?.ahead ?? 1); const p = this._phase; if (p >= 1 || p < 0) { this._phase = hop && speed <= 0.12 ? 0 : p - Math.floor(p); this._pp = this._phase - (p - old); if (this.grounded) this.emit('step', { run: speed > 2.6, foot: 0 }) } else if (old < 0.5 && p >= 0.5 && !hop && this.grounded) this.emit('step', { run: speed > 2.6, foot: 1 }) } else if (!hop && speed <= 0.12) this._pp = this._phase
     // Turn towards where it goes, or what it faces.
     if (this.alive && this.tumble <= 0) { const at = this.quarry ?? this.facing, want = at ? (toVec(at, _a), yawOf(_a.x - this.pos.x, _a.z - this.pos.z)) : (this.walker ? this.walker.want.lengthSq() > 1e-4 : this.vel.x * this.vel.x + this.vel.z * this.vel.z > 0.01) ? this.aim : null; if (want !== null) this.yaw = dampAngle(this.yaw, want, plan === 'crawl' ? 9 : 13, dt) }
     for (const a of [...this.acts]) { a.play.t = a.t += dt * a.play.speed; while (a.next < a.marks.length && a.marks[a.next][0] * a.play.speed <= a.t + 1e-6 && !a.over) { const f = a.marks[a.next++][1]; f() } if (!a.play.loop && a.t >= a.play.move.dur) this.end(a, true) }
@@ -255,10 +262,10 @@ export class Creature extends Entity {
     herd.place(this._row, _m, seen); if (!seen) return
     // Those out of sight or far away move less often.
     this.wait += dt; const pace = !inView ? 5 : px < 26 ? 3 : px < 60 ? 2 : 1; if (P.out && (turn + this._row) % pace) { this.put(herd, P, false); return } dt = Math.min(0.12, this.wait); this.wait = 0
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), u = this.unit * this.scale.x, d = this.drive, mi = this.mime, vx = this.vel.x / u, vz = this.vel.z / u, w = this.walker; const slow = w?.ground ? 0 : 1; void slow
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), u = this.unit * this.scale.x, d = this.drive, mi = this.mime, vx = this.vel.x / u, vz = this.vel.z / u, w = this.walker; 
     d.side = mi?.side ?? vx * c - vz * s; d.ahead = mi?.ahead ?? vx * s + vz * c; d.turn = dt > 0 ? clamp(angleTo(this.lastYaw, this.yaw) / dt, -8, 8) : 0; this.lastYaw = this.yaw; d.up = mi?.up ?? this.vel.y; d.grounded = mi?.grounded ?? (this.grounded || !w); d.run = mi?.run ?? clamp((Math.hypot(d.side, d.ahead) - 2.1) / 1.9); d.phase = this._pp + (this._phase - this._pp) * alpha; if (d.phase < 0) d.phase += 1
     const n = w?.normal; if (n && d.grounded && n.y > 0.4) { const nx = n.x * c - n.z * s, nz = n.x * s + n.z * c; d.sx = -nx / n.y; d.sz = -nz / n.y } else d.sx = d.sz = 0
-    d.yaw = this.yaw; d.px = ob.position.x; d.py = ob.position.y; d.pz = ob.position.z; d.unit = u; d.jumped = this._jump
+    d.yaw = this.yaw; d.px = ob.position.x; d.py = ob.position.y; d.pz = ob.position.z; d.unit = u; d.jumped = this._jump; d.wet = w?.swimming ?? false
     if (this.gazeAt) { toVec(this.gazeAt, _a); if ((this.gazeAt as any).eye) _a.y += (this.gazeAt as any).eye; _a.sub(ob.position); _a.y -= this.eye; d.gaze = { x: _a.x * c - _a.z * s, y: _a.y, z: _a.x * s + _a.z * c } } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
@@ -282,6 +289,53 @@ export class Creature extends Entity {
   }
 }
 const _c = new Color(), frusta: Frustum[] = []
+/** Writes colours, materials and face into a creature's row. */
+function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number) {
+  const c = made.colors, l = made.look, f = plant.rig.face, [rough, sheen, fuzz] = MATERIALS[l.material] ?? MATERIALS.soft, eye = l.eyes, style = eye === 'big' || eye === 'slit' ? 1 : eye === 'glow' ? 2 : eye === 'led' ? 3 : 0, marked = !['plain', 'socks', 'eyes'].includes(l.pattern), soft = l.material === 'fuzzy' ? 0.05 : 0
+  h.color(r, SLOT.main, c.main, soft); h.color(r, SLOT.second, c.second, marked && !l.extra.includes('cap') && l.spikes !== 'shell' ? SLOT.second : SLOT.main); h.color(r, SLOT.belly, c.belly, 0.8); h.color(r, SLOT.accent, c.accent, sheen); h.color(r, SLOT.dark, c.dark, rough); h.color(r, SLOT.horn, c.horn, l.material === 'metal' ? 0.35 : 0)
+  h.color(r, SLOT.iris, c.iris, [0.8, 0.62, 0.8, 0.34][style]); h.color(r, SLOT.white, c.white, 0.34); h.color(r, SLOT.pupil, c.pupil, eye === 'slit' ? 0.34 : 1); h.color(r, SLOT.hat, c.hat, style); h.color(r, SLOT.hat2, c.hat2, 1); h.color(r, SLOT.glow, c.glow, 1.4)
+  const skin = c[f.under], dim = skin.r * 0.3 + skin.g * 0.6 + skin.b * 0.1 < 0.06; h.color(r, SLOT.lid, _c.copy(skin).multiplyScalar(0.93), 1); h.color(r, SLOT.lash, dim ? _c.copy(skin).lerp(c.main, 0.8) : c.pupil)
+  const [rosy, much] = blush(skin), cheeks = l.cheeks * 1.1 * much; h.color(r, SLOT.cheekColor, rosy, Math.min(0.9, cheeks)); h.color(r, SLOT.inner, l.snout === 'jaws' ? _c.set('#c8323c') : c.accent, 0); h.put(r, SLOT.tint, 0, 0, 0, 0); h.put(r, SLOT.mouth, ...f.mouth); h.put(r, SLOT.jaw, 0, 1, { none: 0, flat: 1, fangs: 2, sharp: 3 }[l.teeth] ?? 0, 0); h.put(r, SLOT.cheek, ...f.cheek)
+  h.put(r, SLOT.skin, l.material === 'stone' ? 1 : 0, l.material === 'slimy' ? 1 : l.material === 'glow' ? 0.45 : 0, 0, fuzz); h.put(r, SLOT.size, plant.rig.top, 0, 0, height); h.put(r, SLOT.extra, 0, ...f.eyes)
+  return { rosy: cheeks, coat: fuzz * 0.0185 * (l.sizes.fur ?? 1) }
+}
+const grownFor = (g: Game, m: Resolved) => { const key = JSON.stringify(m.look), q = g.render.quality.name; let p = plants.get(key); if (!p) plants.set(key, p = grow(m.look)); const plant = p; return { plant, grown: g.herd.form(`${key}/${q}`, () => (DETAIL[q] ?? DETAIL.high).map((h, i) => mesh(plant.shape, h, i))) } }
+
+export interface PortraitOptions extends CreatureLookOptions {
+  /** Pixels, for a square picture. Default 256. */
+  size?: number
+  /** 'face' or the whole 'body'. */
+  view?: 'face' | 'body'
+  /** Colour behind it. Default one that suits it. */
+  background?: Tint
+  /** How it feels: 'happy', 'angry' …. */
+  express?: string
+  /** A move to catch it in, half way through: 'wave', 'cheer'. */
+  move?: string
+  /** Turned this far away from you, in radians. */
+  turn?: number
+}
+const pictures = new Map<string, string>()
+/** Takes a creature's picture with the game's own light. It is only a picture: nothing is added to the world. */
+function portrait(g: Game, of: Creature | CreatureKind | CreatureLookOptions, o: PortraitOptions): string {
+  const { size = 256, view = 'face', background, express = 'happy', move, turn = 0.42, ...look } = o, m = of instanceof Creature ? of.made : resolve(of, look), key = JSON.stringify([m.look, m.colors, size, view, String(background), express, move, turn, g.render.lookName]); const had = pictures.get(key); if (had) return had
+  if (!(express in FACES)) fail(`g.portrait(): there is no expression '${express}'.`, suggest(express, Object.keys(FACES)))
+  const h = g.herd, { plant, grown } = grownFor(g, m), R = plant.rig, row = h.join(grown), r = g.render, gl = r.gl, scene = g.scene, { coat } = dress(h, row, m, plant, 1), pose = new Pose(R, m.look), mv = move ? findMove(ALIAS[move] ?? move, m.look.plan === 'quadruped') : undefined
+  pose.face = FACES[express]; if (mv) pose.plays.push({ move: mv, t: mv.dur * (mv.hit > 0 ? mv.hit : 0.42), speed: 1, w: 1, ending: false, upper: false, fade: 1, loop: false }); pose.still = true
+  const drive: Drive = { side: 0, ahead: 0, turn: 0, up: 0, grounded: true, phase: 0, run: 0, sx: 0, sz: 0, yaw: 0, px: 0, py: 0, pz: 0, unit: 1, jumped: true, wet: false, gaze: { x: Math.sin(-turn) * 4, y: 0.1, z: Math.cos(turn) * 4 } }; for (let i = 0; i < 40; i++) { pose.update(1 / 30, drive); drive.jumped = false } pose.send(h.data, row)
+  // Everything else steps aside for a moment.
+  const info = (h.mesh as any)._instanceInfo as { visible: boolean }[], seen = info.map((x) => x.visible), kids = scene.children.map((x) => x.visible), Q = pose.root, far = -900; scene.children.forEach((x) => { x.visible = (x as any).isLight || x === h.mesh || x === h.fur }); r.pipeline.late.visible = false; info.forEach((x) => { x.visible = false })
+  _m.compose(_p.set(Q.x, far + Q.y, Q.z), _q.set(Q.qx, Q.qy, Q.qz, Q.qw), _s.set(Q.sx, Q.sy, Q.sz)); h.place(row, _m, true); h.level(row, grown, 0); h.fur.begin(); if (coat && r.quality.msaa >= 4 && !r.pipeline.post.ink) { h.data[(row * WIDTH + SLOT.extra) * 4] = coat; h.fur.wrap(row, grown.ids[0], _m) } h.fur.end(); h.mesh.visible = true; h.upload()
+  const back = new Mesh(new SphereGeometry(30, 16, 8), new MeshBasicMaterial({ side: BackSide, color: background !== undefined ? toColor(background, new Color()) : shift(m.colors.main, 0.1, 0.55, 0.5).lerp(new Color('#ffffff'), 0.25), fog: false })); back.position.y = far; back.castShadow = false; scene.add(back)
+  const face = view === 'face' && m.look.plan !== 'swim', mid = face ? (R.face.mid[1] + (m.look.head === 'none' ? 0.02 : 0)) : R.top * 0.5, tall = face ? (m.look.head === 'none' ? R.top * 1.12 : R.top - R.face.mid[1]) * (m.look.head === 'none' ? 1 : 3.1) : R.top * 1.35, cam = new PerspectiveCamera(22, 1, 0.1, 100), away = Math.max(tall, face ? 0 : R.wide * 3) / 2 / Math.tan(0.192), z = face ? R.face.mid[2] : 0
+  cam.position.set(Math.sin(-turn) * away, far + mid + tall * 0.12, z + Math.cos(turn) * away); cam.lookAt(0, far + mid, z); cam.updateMatrixWorld()
+  const post = r.pipeline.post, keep = { auto: post.auto, dof: post.dof, rays: post.rays, vignette: post.vignette, flash: post.flash, rush: post.rush, grain: post.grain }, fog = GLOBALS.gFog.value.x, out = new WebGLRenderTarget(size, size, { depthBuffer: false }), bytes = new Uint8Array(size * size * 4), side = size / gl.getPixelRatio(), sun = r.sun.position.clone(), power = r.sun.intensity; Object.assign(post, { auto: 0, dof: 0, rays: 0, vignette: 0.08, flash: [0, 0, 0, 0], rush: 0, grain: 0 }); GLOBALS.gFog.value.x = 0
+  r.sun.position.set(-0.55, 0.75, 0.75); r.sun.intensity = Math.max(1.4, Math.min(3, power)); GLOBALS.gSunDir.value.copy(r.sun.position).normalize()
+  try { r.pipeline.render(scene, { camera: cam, x: 0, y: 0, w: side, h: side }, 0.016, 0, out); gl.readRenderTargetPixels(out, 0, 0, size, size, bytes) }
+  finally { gl.setRenderTarget(null); r.pipeline.late.visible = true; Object.assign(post, keep); GLOBALS.gFog.value.x = fog; r.sun.position.copy(sun); r.sun.intensity = power; GLOBALS.gSunDir.value.copy(sun).normalize(); r.pipeline.cut(); scene.remove(back); back.geometry.dispose(); (back.material as MeshBasicMaterial).dispose(); out.dispose(); scene.children.forEach((x, i) => { x.visible = kids[i] }); info.forEach((x, i) => { x.visible = seen[i] ?? false }); h.leave(row, grown); h.fur.begin(); h.fur.end() }
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = size; const g2 = canvas.getContext('2d')!, img = g2.createImageData(size, size); for (let y = 0; y < size; y++) img.data.set(bytes.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4); for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255; g2.putImageData(img, 0, 0)
+  const url = canvas.toDataURL('image/webp', 0.92); pictures.set(key, url); return url
+}
 
 declare module '../game' {
   interface Game {
@@ -292,11 +346,16 @@ declare module '../game' {
      * g.creature('fox', { pos: [2, 3], color: 'plum' }), g.creature({ body: 'pear', eyes: 'big', eyeCount: 3, horns: 'ram', color: 'teal' }, { pos: [0, 5] }).
      */
     creature(spec: CreatureKind | CreatureLookOptions, o?: CreatureOptions): Creature
+    /** A picture of a creature for menus, cards and speech boxes, as the src of an image: g.portrait('panda', { express: 'joy' }). */
+    portrait(of: Creature | CreatureKind | CreatureLookOptions, o?: PortraitOptions): string
   }
 }
 export const creaturePlugin: Plugin = {
   name: 'creature', order: 6,
-  install(g) { g.herd = new Herd(g); g.creature = (spec, o = {}) => { check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); if (spec && typeof spec === 'object') check(spec, 'CreatureLookOptions', 'g.creature'); else if (typeof spec !== 'string') fail('g.creature() needs a kind or a description first.', "Example: g.creature('panda', { pos: [0, 3] }).") ; return new Creature(g, spec, o) } },
+  install(g) { g.herd = new Herd(g); g.creature = (spec, o = {}) => {
+    if (typeof spec === 'string') { if (!(spec in KINDS)) unknown(spec) } else if (spec && typeof spec === 'object') check(spec, 'CreatureLookOptions', 'g.creature'); else fail('g.creature() needs a kind or a description first.', "Example: g.creature('panda', { pos: [0, 3] }).")
+    check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); return new Creature(g, spec, o)
+  }; g.portrait = (of, o = {}) => { if (typeof of === 'string' && !(of in KINDS)) unknown(of); check(o, 'PortraitOptions', 'g.portrait'); return portrait(g, of, o) } },
   sceneStart(g) { g.scene.add(g.herd.mesh, g.herd.fur) },
   /** Creatures give way to each other. */
   postTick(g) {
@@ -311,4 +370,3 @@ export const creaturePlugin: Plugin = {
   },
 }
 let count = 0; const coats: Creature[] = []
-void warn; void NOTHING

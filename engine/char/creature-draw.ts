@@ -63,6 +63,7 @@ vec3 paintEye( vec2 e, float side ) {
     else if ( mode < 3.5 ) { vec2 q = abs( vec2( e.x + e.y, e.x - e.y ) ) * 0.7071; on = 1.0 - smoothstep( 0.15, 0.15 + aa, min( q.x, q.y ) ); on *= 1.0 - smoothstep( 0.7, 0.7 + aa, max( q.x, q.y ) ); col = lid.rgb; hRough = 0.6; }
     else if ( mode < 4.5 ) { vec2 q = vec2( abs( e.x ) * 1.12, e.y * 1.1 + 0.22 ); q.y -= 0.62 * sqrt( abs( q.x ) ); float h = length( q ) - 0.66; on = 1.0 - smoothstep( 0.0, aa * 1.5, h ); ink = vec3( 0.95, 0.08, 0.2 ); col = lid.rgb; float hl = length( ( e - vec2( -0.34, 0.34 ) ) * vec2( 1.0, 1.3 ) ); ink = mix( ink, vec3( 1.0 ), 1.0 - smoothstep( 0.16, 0.16 + aa, hl ) ); }
     else { float a = abs( mod( atan( e.x, e.y ) + 0.6283, 1.2566 ) - 0.6283 ) / 0.6283; on = 1.0 - smoothstep( 0.0, aa * 1.5, r - mix( 0.95, 0.42, pow( a, 0.7 ) ) ); ink = vec3( 1.0, 0.75, 0.1 ); col = lid.rgb; }
+    if ( style > 2.5 ) { col = dark.rgb; if ( mode < 3.5 ) ink = iris.rgb; hGlow += ink * on * 1.2; hRough = 0.08; hSpec = 1.0; }
     return mix( col, ink, on );
   }
   if ( style < 0.5 ) {
@@ -87,7 +88,7 @@ vec3 paintEye( vec2 e, float side ) {
     float line = 0.82 + 0.18 * step( 0.35, fract( e.y * 9.0 ) ); col = mix( col, iris.rgb, on ); hGlow += iris.rgb * on * 1.7 * shine * line; return col;
   }
   // Lids: the upper one falls, the lower one rises with a smile.
-  float top = mix( -0.34 + 0.34 * x2, 1.2 - 0.12 * x2, open ) + lids.x * ( out1 * 0.62 - 0.3 * abs( lids.x ) ), low = mix( -1.3, 0.12 - 0.5 * x2, lids.y ), line = 0.1;
+  float top = mix( -0.34 + 0.34 * x2, 1.2 - 0.12 * x2, open ) + lids.x * out1 * 0.85 - 0.42 * abs( lids.x ), low = mix( -1.3, 0.12 - 0.5 * x2, lids.y ), line = 0.1;
   if ( mode > 0.5 ) { top = low = 0.3 - 0.8 * x2; line = 0.17; }
   float seen = smoothstep( - aa, aa, min( top - e.y, e.y - low ) ), shut = 1.0 - smoothstep( 0.02, 0.22, top - low );
   vec3 skin = lid.rgb; if ( e.y < low ) skin *= 1.03; float lash = 1.0 - smoothstep( line - aa, line + aa, abs( e.y - ( e.y < low ? low : top ) ) * 0.86 ); lash *= 1.0 - smoothstep( 0.72, 0.9, abs( e.x ) * mix( 1.0, 0.98, shut ) + 0.04 );
@@ -121,7 +122,12 @@ vec3 paintSkin() {
   float t = smoothstep( 0.0, 0.85, p.y / size.x ); col = mix( col * mix( vec3( 1.0 ), col + 0.12, 0.6 ), col * 1.03, mix( 1.0, t, c.w ) );
   vec4 ch = row( ${SLOT.cheek} ), cc = row( ${SLOT.cheekColor} ); if ( cc.w > 0.0 ) col = mix( col, cc.rgb, cc.w * smoothstep( ch.w, ch.w * 0.5, length( ( vec3( abs( p.x ), p.yz ) - ch.xyz ) * vec3( 0.86, 1.15, 0.86 ) ) ) );
   if ( skin.w > 0.0 ) { float n = noise3( p * 95.0 ) * 0.6 + noise3( p * 210.0 ) * 0.4; col *= 1.0 + ( n - 0.5 ) * 0.34 * skin.w; hAo *= 1.0 - ( 0.55 - n ) * 0.35 * skin.w; }
-  paintMouth( p, col ); return col;
+  if ( skin.x > 0.5 ) { float n = noise3( p * 9.0 ) * 0.6 + noise3( p * 27.0 ) * 0.4, c1 = abs( noise3( p * 7.0 + 3.0 ) - 0.5 ), crack = 1.0 - smoothstep( 0.012, 0.03, c1 ); col *= 0.72 + 0.56 * n; col = mix( col, col * 0.35, crack ); hAo *= 1.0 - 0.5 * crack; hRough = 0.95; }
+  paintMouth( p, col );
+  // Brows show up when it is cross or sad: a stroke over each eye, low on the inside or on the outside.
+  float mood = row( ${SLOT.lids} ).x, show = smoothstep( 0.12, 0.5, abs( mood ) ); vec4 at = row( ${SLOT.extra} );
+  if ( show > 0.0 && at.w > 0.0 && p.z > 0.0 ) { vec2 q = ( vec2( abs( p.x ), p.y ) - vec2( at.y, at.z + at.w * ( 1.6 - 0.28 * max( mood, 0.0 ) ) ) ) / at.w; float h = clamp( q.x / 0.85, - 1.0, 1.0 ), up = mood * 0.42 * h - 0.12 * h * h, d = length( vec2( q.x - h * 0.85, q.y - up ) ), w = 0.2 - 0.05 * abs( h ), aa = fwidth( q.y ) + 0.01; col = mix( col, row( ${SLOT.lash} ).rgb, show * ( 1.0 - smoothstep( w - aa, w + aa, d ) ) ); }
+  return col;
 }
 vec3 paintHard( int slot, float flavour ) {
   vec3 col = row( slot ).rgb; hRough = 0.62; hSpec = 1.0;
@@ -158,7 +164,7 @@ const LIGHT = /* glsl */`
         float dep = float( i ), sc = 9.0 - dep * 1.7; vec3 q = vRest - lv * ( 0.04 + 0.07 * dep ); q.y -= gTime * ( 0.012 + 0.01 * dep ); q *= sc; vec3 id = floor( q ), f = fract( q ) - 0.5; float n = hash3( id * 1.31 + dep * 7.0 );
         if ( n > 0.62 ) { vec3 o = ( vec3( fract( n * 5.1 ), fract( n * 7.3 ), fract( n * 13.7 ) ) - 0.5 ) * 0.45; float rr = 0.09 + 0.15 * fract( n * 31.0 ), dd = length( f - o ) / rr; spark += ( 1.0 - smoothstep( 0.86, 1.0, dd ) ) * ( 0.12 + 0.75 * smoothstep( 0.55, 1.0, dd ) ) * ( 1.0 - hf ) * ( 1.0 - dep * 0.25 ); }
       }
-      vec3 deepc = hc * hc * 0.62 + hc * 0.1, pale = mix( hc, vec3( 1.0 ), 0.3 + 0.12 * smoothstep( 0.2, 0.6, y ) ) * 1.18, arrive = ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.3 ) / max( hc, vec3( 0.05 ) ) + gSunColor * 0.09 * ( 0.5 + 0.5 * dot( hn, hs ) );
+      vec3 deepc = hc * hc * 0.62 + hc * 0.1, pale = mix( hc, vec3( 1.0 ), 0.3 + 0.12 * smoothstep( 0.2, 0.6, y ) ) * 1.18, arrive = ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.3 * smoothstep( 0.0, 0.4, dot( hn, hs ) ) ) / max( hc, vec3( 0.05 ) ) + gSunColor * 0.09 * ( 0.5 + 0.5 * dot( hn, hs ) );
       // Deep in the middle, bright where the body is thin and where light gathers at the foot.
       float g = saturate( 0.06 + 1.15 * hf * hf + 0.75 * smoothstep( 0.52, 0.02, y ) + 0.35 * saturate( dot( hn, - hs ) ) ); vec3 body = mix( deepc, mix( hc, pale, smoothstep( 0.45, 1.0, g ) ), smoothstep( 0.0, 0.62, g ) );
       if ( jelly > 0.5 && vPart.x < 0.5 ) outgoingLight = body * mix( arrive * 0.85 + 0.12 * lit, vec3( 0.66 * lit ), 0.8 * smoothstep( 0.42, 0.12, y ) ) + ( reflectedLight.directSpecular + reflectedLight.indirectSpecular ) * 1.4 + pale * spark * lit;
@@ -167,6 +173,11 @@ const LIGHT = /* glsl */`
     }
     outgoingLight = mix( outgoingLight, row( ${SLOT.tint} ).rgb, row( ${SLOT.tint} ).a );
   }
+`
+/** Stone shows its facets. */
+const CUT = /* glsl */`
+#include <normal_fragment_begin>
+  if ( vPart.x < 0.5 && row( ${SLOT.skin} ).x > 0.5 ) normal = normalize( mix( normal, normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ), 0.85 ) );
 `
 const base = () => (Material.prototype as any).onBeforeCompile
 
@@ -180,7 +191,7 @@ function skinMaterial(tex: { value: DataTexture }, rows?: { value: Int32Array })
       .replace('#include <begin_vertex>', 'vec3 transformed = herdPos;')
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FRAG_PARS)
       .replace('#include <map_fragment>', MAP)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = hMetal;')
+      .replace('#include <normal_fragment_begin>', CUT).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = hMetal;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix( diffuseColor.rgb * 0.35 + 0.1, vec3( 1.0 ), hAo ) * mix( 0.75, 1.0, hAo ); reflectedLight.directDiffuse *= mix( 0.72, 1.0, hAo ); reflectedLight.indirectSpecular *= hAo * hAo * hSpec; reflectedLight.directSpecular *= hAo;')
       .replace('#include <opaque_fragment>', LIGHT + '\n#include <opaque_fragment>')
   }

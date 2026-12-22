@@ -19,7 +19,7 @@ export interface Rig {
   legs: Leg[]; arms: Arm[]; chains: Chain[]; wings: { bones: number[]; side: number; kind: string }[]; brows: number[]
   /** Top of the head. */ top: number; /** Half width and half depth of the body. */ wide: number; deep: number; /** Height of the eyes. */ eye: number
   /** Where things are worn or held: bone and point. */ sockets: Record<string, { bone: number; at: V3; tilt?: V3 }>
-  /** Numbers the face needs. */ face: { mouth: [number, number, number, number]; cheek: [number, number, number, number]; mid: V3; /** Colour of the skin round the eyes. */ under: 'main' | 'belly' | 'second' }
+  /** Numbers the face needs. */ face: { mouth: [number, number, number, number]; cheek: [number, number, number, number]; mid: V3; /** Colour of the skin round the eyes. */ under: 'main' | 'belly' | 'second'; /** Where the eyes are, for the brows: across, up, size. */ eyes: [number, number, number] }
 }
 export interface Plant { rig: Rig; shape: Shape }
 
@@ -45,8 +45,8 @@ const hard = (slot: number, flavour = MATTE): V3 => [HARD, slot, flavour]
 const seg = (level: number, n: number) => Math.max(5, Math.round(n * [1, 0.62, 0.42][level]))
 
 export function grow(s: Look): Plant {
-  const m = new Maker(), S = (k: string) => s.sizes[k] ?? 1, W = S('width'), rig: Rig = { name: m.name, parent: m.parent, at: m.at, hips: 0, chest: 0, neck: 0, head: 0, jaw: -1, belly: -1, legs: [], arms: [], chains: [], wings: [], brows: [], top: 1, wide: 0.2, deep: 0.2, eye: 0.7, sockets: {}, face: { mouth: [0, 0, 0.05, 0], cheek: [0, 0, 0, 0], mid: [0, 0, 0], under: 'main' } }
-  const root = m.bone('root', -1, [0, 0, 0]), four = s.plan === 'quadruped', fish = s.plan === 'swim' && s.body === 'long', squid = s.extra.includes('tentacles'), bug = s.plan === 'crawl' && !squid, noHead = s.head === 'none', robot = s.material === 'metal', hem = s.extra.includes('hem')
+  const m = new Maker(), S = (k: string) => s.sizes[k] ?? 1, W = S('width'), rig: Rig = { name: m.name, parent: m.parent, at: m.at, hips: 0, chest: 0, neck: 0, head: 0, jaw: -1, belly: -1, legs: [], arms: [], chains: [], wings: [], brows: [], top: 1, wide: 0.2, deep: 0.2, eye: 0.7, sockets: {}, face: { mouth: [0, 0, 0.05, 0], cheek: [0, 0, 0, 0], mid: [0, 0, 0], under: 'main', eyes: [0, 0, 0] } }
+  const root = m.bone('root', -1, [0, 0, 0]), four = s.plan === 'quadruped', fish = s.plan === 'swim' && s.body === 'long', squid = s.extra.includes('tentacles'), bug = s.plan === 'crawl' && !squid, noHead = s.head === 'none', robot = s.material === 'metal' && s.body === 'cube', hem = s.extra.includes('hem')
   const legL = (s.legs ? (four ? 0.27 : bug ? 0.1 : 0.1) : squid ? 0.2 : s.plan === 'hop' ? 0 : 0.02) * S('legs')
 
   // ---- body ----
@@ -57,7 +57,7 @@ export function grow(s: Look): Plant {
   else if (fish) { bw = 0.2 * W; bh = 0.27; bd = 0.36 * S('body'); by = 0.42 }
   else {
     if (shape === 'tall') { bw *= 0.86; bh *= 1.5; bd *= 0.86 } else if (shape === 'pear') { bw *= 1.06; bh *= 1.1; bd *= 1.05 } else if (shape === 'drop') { bw *= 1.0; bh *= 1.0 } else if (shape === 'cube') { bw *= 0.95; bh *= 0.95; bd *= 0.88 } else if (shape === 'long') { bw *= 0.8; bh *= 1.7; bd *= 0.8 }
-    if (noHead) { const k = shape === 'round' ? 1.75 : shape === 'drop' ? 1.9 : shape === 'cube' ? 1.8 : shape === 'pear' ? 1.8 : 1.45; bw *= k; bh *= shape === 'round' ? 1.95 : shape === 'cube' ? 2.05 : shape === 'drop' ? 1.7 : 1.75; bd *= k * 0.98 }
+    if (noHead) { const k = shape === 'round' ? 1.75 : shape === 'drop' ? 1.9 : shape === 'cube' ? 1.8 : shape === 'pear' ? 1.8 : shape === 'berry' ? 1.75 : 1.45; bw *= k; bh *= shape === 'round' ? 1.95 : shape === 'cube' ? 2.05 : shape === 'drop' ? 1.7 : shape === 'berry' ? 1.95 : 1.75; bd *= k * 0.98 }
     by = legL + bh * (s.legs ? 0.93 : s.extra.includes('stack') ? 1.45 : 1)
   }
   const hips = rig.hips = m.bone('hips', root, four ? [0, by, -bd * 0.45] : fish ? [0, by, -bd * 0.2] : [0, by - bh * 0.25, 0]), chest = rig.chest = m.bone('chest', hips, four ? [0, by, 0.02] : fish ? [0, by, 0.05] : [0, by + bh * 0.15, 0])
@@ -72,13 +72,14 @@ export function grow(s: Look): Plant {
   else if (shape === 'drop') {
     m.ball(hips, [0, bh * 0.74, 0], [bw * 1.06, bh * 0.84, bd * 1.06], { ...spine, k: 0.1, cut: [-bh * 0.7, 0.09] }); m.ball(chest, [0, bh * 1.2, 0], [bw * 0.62, bh * 0.5, bd * 0.62], { k: 0.2 }); if (s.tuft === 'drip') m.limb(chest, [0, bh * 1.52, 0], [0, bh * 2.0, -0.02], [0.085, 0.018], { k: 0.13 })
   } else if (hem) m.ball(chest, [0, by + bh * 0.42, 0], [bw * 0.86, bh * 0.58, bd * 0.86], { k: 0.05 })
+  else if (shape === 'berry') { m.ball(chest, [0, by + bh * 0.24, 0], [bw * 1.02, bh * 0.7, bd * 1.02], { ...spine, bone: hips, k: 0.08 }); m.ball(hips, [0, by - bh * 0.45, 0], [bw * 0.62, bh * 0.52, bd * 0.62], { k: 0.2 }) }
   else if (shape === 'pear') { m.ball(hips, [0, by - bh * 0.16, 0], [bw, bh * 0.84, bd], { ...spine, k: 0.08, ...ribs }); m.ball(chest, [0, by + bh * 0.45, -0.005], [bw * 0.72, bh * 0.6, bd * 0.72], { k: 0.14 }) }
   else if (shape === 'tall' || shape === 'long') { m.ball(hips, [0, by - bh * 0.2, 0], [bw, bh * 0.8, bd], { ...spine, k: 0.08, ...ribs }); m.ball(chest, [0, by + bh * 0.3, 0], [bw * 0.94, bh * 0.7, bd * 0.94], { k: 0.12, ...ribs }) }
   else m.ball(hips, [0, by, 0], [bw, bh, bd], { ...spine, k: 0.06, ...ribs })
-  if (!four && !fish && !bug && !hem && shape !== 'drop' && shape !== 'cube' && !ribs.ribs) { rig.belly = m.bone('belly', hips, [0, by - bh * 0.15, 0]); m.ball(rig.belly, [0, by - bh * 0.22, bd * 0.2], [bw * 0.86, bh * 0.72, bd * 0.86], { k: 0.08 }) }
+  if (!four && !fish && !bug && !hem && shape !== 'drop' && shape !== 'cube' && shape !== 'berry' && !ribs.ribs) { rig.belly = m.bone('belly', hips, [0, by - bh * 0.15, 0]); m.ball(rig.belly, [0, by - bh * 0.22, bd * 0.2], [bw * 0.86, bh * 0.72, bd * 0.86], { k: 0.08 }) }
   if (hem) m.limb(hips, [0, 0.03, 0], [0, by + bh * 0.42, 0], [bw * 1.06, bw * 0.84], { ...spine, k: 0.03, cut: [0.035, 0.03, 8, 0.03] })
   if (s.extra.includes('stack')) { m.ball(hips, [0, bh * 0.82, 0], [bw * 1.3, bh * 0.9, bd * 1.3], { k: 0.03, cut: [-bh * 0.82, 0.02] }) }
-  const bodyTop = four ? by + bh : by + bh * (shape === 'pear' ? 1.04 : shape === 'drop' ? 0.72 : 1)
+  const bodyTop = four ? by + bh : by + bh * (shape === 'pear' ? 1.04 : shape === 'drop' ? 0.72 : shape === 'berry' ? 0.94 : 1)
 
   // ---- head ----
   const hs = S('head') * (four ? 0.8 : 1); let hw = 0.265 * hs, hh = 0.225 * hs, hd = 0.235 * hs
@@ -160,6 +161,7 @@ export function grow(s: Look): Plant {
   }
   if (s.extra.includes('brows')) { const [bL, bR] = m.pair('brow', head, [gap, ey + er * 1.75, face(gap, ey + er * 1.7)[2]]); rig.brows = [bL, bR]; const a = face(gap - er * 0.85, ey + er * 1.5), b = face(gap, ey + er * 1.86), c = face(gap + er * 0.95, ey + er * 1.62), o: V3 = [0, 0, 0.006]; m.twin((l) => l > 1 ? [] : [tube(hard(SLOT.dark), bL, [add(a, o), add(b, o), add(c, o)], [er * 0.13, er * 0.2, er * 0.09], seg(l, 7), { flat: 0.6 })]) }
   if (s.extra.includes('lashes')) m.twin((l) => l ? [] : [0, 1, 2].map((i) => { const a = 0.35 + i * 0.42, p = face(gap + er * 0.92 * Math.cos(a), ey + er * 1.08 * Math.sin(a)); return tube(hard(SLOT.dark), head, [add(p, [0, 0, 0.006]), add(p, [er * 0.42 * Math.cos(a), er * 0.34 * Math.sin(a) + 0.006, 0.014]), add(p, [er * 0.62 * Math.cos(a), er * 0.72 * Math.sin(a), 0.01])], [er * 0.09, er * 0.07, er * 0.02], 5) }))
+  if (s.eyeCount <= 2 && s.eyes !== 'stalk' && s.eyes !== 'led' && s.eyeUp < 0.6 && !fish && !s.extra.includes('brows')) rig.face.eyes = s.eyeCount === 1 ? [er * 0.95, ey + hh * 0.05, er * 1.55] : [gap, ey, er * (tall > 1.1 ? 1.08 : 1)]
   { const x = gap + er * 0.95, y = low + 0.012 * fs, p = face(Math.min(x, hw * 0.8), y); rig.face.cheek = [p[0], p[1], p[2], 0.062 * fs] }
 
   // ---- belly, collar ----
@@ -169,9 +171,9 @@ export function grow(s: Look): Plant {
   // ---- limbs ----
   limbs(m, rig, s, { by, bh, bw, bd, legL, hips, chest, four, bug, fish, noHead, robot, side, S, C, hw, hh, hd, head, root, front })
   crown(m, rig, s, { by, bh, bw, bd, hips, chest, four, bug, fish, noHead, robot, S, C, hw, hh, hd, head, fs, gap, ey, er, low, top, face, front })
-  const pattern = patterns(m, s, { by, bh, bw, bd, C, hw, hh, hd, gap, ey, er, top, four, noHead, face })
+  const pattern = patterns(m, s, { low, by, bh, bw, bd, C, hw, hh, hd, gap, ey, er, top, four, noHead, face })
   const lidAt = face(gap + er * 0.2, ey - er * 0.6), over = (l: number) => { const f = new Field(m.paint[l]); return f.n > 0 && f.at(lidAt[0], lidAt[1], lidAt[2], Array.from({ length: f.n }, (_, i) => i)) < 0 }; rig.face.under = over(SECOND) ? 'second' : over(BELLY) ? 'belly' : 'main'
-  return { rig, shape: { blobs: m.blobs, paint: m.paint, pattern, inlay: s.extra.includes('cap'), bald, pieces: (l) => m.parts.flatMap((f) => f(l)), mirror: m.mirror } }
+  return { rig, shape: { blobs: m.blobs, paint: m.paint, pattern, inlay: s.extra.includes('cap') || s.spikes === 'shell', bald, rocky: s.material === 'stone' ? 0.026 : 0, guest: noHead ? head : undefined, pieces: (l) => m.parts.flatMap((f) => f(l)), mirror: m.mirror } }
 }
 
 /** A smooth closed line through a few points. */
@@ -340,7 +342,7 @@ function crown(m: Maker, rig: Rig, s: Look, c: Top) {
     m.piece((l) => (hair ? [[-0.62, 0.062, 0.05], [0.55, 0.066, 0.055], [-0.12, 0.092, 0.07], [0.2, 0.05, 0.085]] : [[-0.5, 0.07, -0.02], [0.5, 0.07, -0.02], [0, 0.1, 0.0]]).slice(0, l > 1 ? 3 : 4).map(([a, len, fwd]) => { const q = add(p, [Math.sin(a) * 0.028 * k, 0, -Math.abs(a) * 0.012]), up: V3 = [Math.sin(a) * len * 0.75 * k, len * k, fwd * 0.35 * k]; return tube(hard(slot), head, [q, add(q, up, 0.6), add(add(q, up), [Math.sin(a) * 0.022 * k, hair ? -0.012 * k : 0.004, fwd * 0.55 * k])], [0.027 * k, 0.021 * k, 0.003], seg(l, 9), { steps: l ? 4 : 8 }) }))
   }
   else if (s.tuft === 'mohawk' || s.tuft === 'mane') {
-    const k = S('tuft') * h, mane = s.tuft === 'mane'; if (mane && !four) { const p = add(C, [0, -0.02, -hd * 0.35]); m.ball(head, p, [hw * 1.32, hh * 1.36, hd * 0.72], { k: 0.03 }); m.tone(SECOND, 'ball', add(p, [0, 0, -0.03]), [hw * 1.5, hh * 1.55, hd * 0.78]) }
+    const k = S('tuft') * h, mane = s.tuft === 'mane'; if (mane && !four) { const p = add(C, [0, -0.02, -hd * 0.3]); m.ball(head, p, [hw * 1.42 * k, hh * 1.46 * k, hd * 0.74], { k: 0.025 }); m.tone(SECOND, 'ball', add(p, [0, 0, -0.02]), [hw * 1.7 * k, hh * 1.75 * k, hd * 0.86]); m.tone(SECOND, 'ball', add(C, [0, 0, hd * 0.32]), [hw * 0.99, hh * 1.0, hd * 0.95], { carve: true, k: 0.03 }) }
     else { const n = mane ? 6 : 5, pts: V3[] = []; for (let i = 0; i < n; i++) { const a = -0.55 + i * (mane ? 0.44 : 0.34), d: V3 = [0, Math.cos(a), -Math.sin(a)]; pts.push(i < 4 || !mane ? add([0, C[1] + d[1] * hh * 0.9, C[2] + d[2] * hd * 0.92], d, 0.028 * k) : [0, C[1] - hh * (0.2 + (i - 4) * 0.55), C[2] - hd * (0.92 + (i - 4) * 0.42)]) } pts.forEach((p, i) => { m.ball(i < 4 || !mane ? head : rig.neck, p, [0.034 * k, 0.06 * k, 0.052 * k], { k: 0.03 }); m.tone(SECOND, 'ball', add(p, [0, 0.012, 0]), [0.052 * k, 0.076 * k, 0.07 * k]) }) }
   } else if (s.tuft === 'wool') { const k = h, p = spot(0, 0.12, 0); for (const [x, y, z, r] of [[0, 0.012, 0.055, 0.08], [0.085, -0.012, 0.02, 0.072], [-0.085, -0.012, 0.02, 0.072], [0.0, 0.01, -0.075, 0.088], [0.1, -0.05, -0.085, 0.08], [-0.1, -0.05, -0.085, 0.08]] as number[][]) { m.ball(head, add(p, [x * k, y * k, z * k]), [r * k, r * 0.86 * k, r * k], { k: 0.014 }); m.tone(SECOND, 'ball', add(p, [x * k, y * k + 0.008, z * k]), [r * 1.04 * k, r * 0.8 * k, r * 1.04 * k]) } }
   else if (s.tuft === 'leaf' || s.tuft === 'stem') { const k = S('tuft') * h, p = spot(0, 0, -0.015); if (s.tuft === 'stem') m.piece((l) => [tube(hard(SLOT.second), head, [p, add(p, [0.006, 0.055 * k, 0]), add(p, [0.036 * k, 0.1 * k, 0.01])], [0.036 * k, 0.024 * k, 0.027 * k], seg(l, 9), { steps: 6 })]); m.piece((l) => leaf(hard(SLOT.second), head, add(p, [0, s.tuft === 'stem' ? 0.03 * k : 0.012, 0]), k, l, s.tuft === 'stem' ? [1] : [1, -1])) }
@@ -389,6 +391,9 @@ function crown(m: Maker, rig: Rig, s: Look, c: Top) {
     if (four) for (const z of [0.5, 0.05, -0.4, -0.8]) back([0, 3, bd * z], [0, -1, 0], z > 0 ? chest : hips); else for (const y of c.noHead ? [0.95, 0.5, 0.05, -0.4] : [0.55, 0.05, -0.4]) back([0, by + bh * y, -2], [0, 0, 1], y > 0.1 ? chest : hips)
     const tail = rig.chains.find((x) => x.what === 'tail'); if (tail && s.tail === 'lizard') for (let i = 0; i < tail.bones.length; i++) { const a = m.at[tail.bones[i]], b = m.at[tail.bones[i + 1]] ?? tail.tip, z = (a[2] + b[2]) / 2; back([0, (a[1] + b[1]) / 2 + 0.16, z], [0, -1, 0], tail.bones[i]) }
     m.piece((l) => line.map(([p, n, b], i) => { const r = (0.05 - 0.0035 * Math.abs(i - line.length * 0.4) * 1.2) * k; const x = s.spikes === 'plates' ? sheet(hard(SLOT.accent), b, add(p, n, -0.02), [[-0.6, 0], [-0.75, 0.55], [0, 1.55], [0.75, 0.55], [0.6, 0]].map(([x, y]) => [x * r, y * r * 1.15]) as any, [0, Math.PI / 2, 0], 0.013, 0) : tube(hard(SLOT.accent, HORN), b, [add(p, n, -0.015), add(add(p, n, r * 0.7), [0, 0, -r * 0.12]), add(add(p, n, r * 1.35), [0, 0, -r * 0.5])], [r * 0.52, r * 0.34, 0.003], seg(l, 8), { steps: 5 }); x.root = p; return x }))
+  } else if (s.spikes === 'quills') { // a hedgehog's back
+    const all = new Field(m.blobs), pts: [V3, V3][] = [], n = 190; for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + 0.5) / n, a = i * 2.39996, r = Math.sqrt(1 - y * y), d: V3 = [Math.cos(a) * r, y, Math.sin(a) * r], mid = i % 2 ? c.C : [0, by, 0] as V3, p = march(all, add(mid, d, 1.4), [-d[0], -d[1], -d[2]], 2.4); if (!p) continue; const q = slope(all, p); if (p[2] > (p[1] > c.C[1] - hh * 0.5 ? c.C[2] + hd * 0.1 : -bd * 0.05) || p[1] < by - bh * 0.6 || q[1] < -0.55) continue; pts.push([p, norm(add(q, [0, 0.15, -0.75]))]) }
+    const k = S('spikes'); m.piece((l) => pts.filter((_, i) => l < 2 || i % 2 === 0).map(([p, q]) => ({ ...tube(hard(SLOT.horn, HORN), hips, [add(p, q, -0.012), add(p, q, 0.04 * k), add(p, q, 0.088 * k)], [0.017, 0.012, 0.002], l ? 4 : 5, { steps: 2 }), root: p })))
   } else if (s.spikes === 'needles') {
     const all = new Field(m.blobs), pts: [V3, V3][] = [], n = 84; for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + 0.5) / n, a = i * 2.39996, r = Math.sqrt(1 - y * y), d: V3 = [Math.cos(a) * r, y, Math.sin(a) * r]; if (y < -0.75) continue; const p = march(all, add([0, by + bh * 0.1, 0], d, 1.6), [-d[0], -d[1], -d[2]], 2.5); if (!p) continue; if (p[2] > 0 && Math.abs(p[0]) < c.gap + c.er * 1.8 && p[1] > c.low - 0.09 && p[1] < c.ey + c.er * 2) continue; pts.push([p, slope(all, p)]) }
     const k = S('spikes'); m.piece((l) => l > 1 ? [] : pts.map(([p, q]) => ({ ...tube(hard(SLOT.horn), hips, [add(p, q, -0.004), add(p, q, 0.034 * k)], [0.0055, 0.0008], 4), root: p })))
@@ -452,7 +457,7 @@ function hats(m: Maker, rig: Rig, s: Look, c: Top, at: V3) {
 function ringPiece(code: V3, bone: number, at: V3, R: number, r: number, seg: number, tubeSeg: number): Piece { const p: Piece = { pos: [], nor: [], uv: [], idx: [], code, bone }; for (let i = 0; i <= seg; i++) for (let j = 0; j <= tubeSeg; j++) { const a = i / seg * Math.PI * 2, b = j / tubeSeg * Math.PI * 2, x = Math.cos(b), y = Math.sin(b); p.pos.push(at[0] + Math.cos(a) * (R + r * x), at[1] + r * y, at[2] + Math.sin(a) * (R + r * x)); p.nor.push(Math.cos(a) * x, y, Math.sin(a) * x); p.uv.push(0, 0) } const w = tubeSeg + 1; for (let i = 0; i < seg; i++) for (let j = 0; j < tubeSeg; j++) { const a = i * w + j; p.idx.push(a, a + 1, a + w, a + 1, a + w + 1, a + w) } return p }
 
 /** Stripes, spots and patches: how far inside the pattern a point of the skin is. */
-function patterns(m: Maker, s: Look, c: { by: number; bh: number; bw: number; bd: number; C: V3; hw: number; hh: number; hd: number; gap: number; ey: number; er: number; top: number; four: boolean; noHead: boolean; face: (x: number, y: number) => V3 }): Shape['pattern'] {
+function patterns(m: Maker, s: Look, c: { low: number; by: number; bh: number; bw: number; bd: number; C: V3; hw: number; hh: number; hd: number; gap: number; ey: number; er: number; top: number; four: boolean; noHead: boolean; face: (x: number, y: number) => V3 }): Shape['pattern'] {
   const { C, hw, hh, hd, four, by, bh } = c, k = s.sizes.pattern ?? 1, o = s.seed * 1.37
   if (s.pattern === 'eyes' || s.extra.includes('eyepatch')) m.both(() => { const p = c.face(c.gap * 1.02, c.ey - c.er * 0.12); m.tone(SECOND, 'ball', add(p, [c.er * 0.12, -c.er * 0.22, 0]), [c.er * 1.62, c.er * 2.05, 0.09], { rot: [0, 0, 0.42] }) })
   if (s.extra.includes('band')) { m.tone(SECOND, 'limb', [0, by + bh * 0.62, 0], [c.bw * 1.5, c.bw * 1.5], { to: [0.001, by + bh * 0.6, 0], cut: [-0.1, 0] }) }
@@ -471,10 +476,15 @@ function patterns(m: Maker, s: Look, c: { by: number; bh: number; bw: number; bd
     // Points spread evenly over a ball around the middle, then carried out to the skin.
     const dots = s.pattern === 'dots', n = Math.round((dots ? 26 : 34) / k), pts: [number, number, number, number][] = []; for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + o, r = Math.sqrt(1 - y * y); pts.push([Math.cos(a) * r, y, Math.sin(a) * r, 0.75 + 0.5 * Math.abs(Math.sin(i * 12.9 + o))]) }
     const mid: V3 = [0, c.top * (dots ? 0.62 : 0.52), four ? 0.06 : 0], rad = (dots ? 0.044 : 0.034) * k
-    return (x, y, z) => { const dx = x - mid[0], dy = y - mid[1], dz = z - mid[2], l = Math.hypot(dx, dy, dz) || 1; let v = -1; for (const p of pts) { const q = Math.hypot(dx / l - p[0], dy / l - p[1], dz / l - p[2]) * l; v = Math.max(v, rad * p[3] - q) } const face = z > C[2] + hd * 0.35 && Math.abs(x) < hw * 0.8 && y > C[1] - hh * 0.8 && y < C[1] + hh * 0.42; return face && !dots ? Math.min(v, -0.02) : v }
+    return (x, y, z) => { const dx = x - mid[0], dy = y - mid[1], dz = z - mid[2], l = Math.hypot(dx, dy, dz) || 1; let v = -1; for (const p of pts) { const q = Math.hypot(dx / l - p[0], dy / l - p[1], dz / l - p[2]) * l; v = Math.max(v, rad * p[3] - q) } const face = z > C[2] + hd * 0.35 && Math.abs(x) < hw * 0.8 && y > C[1] - hh * 0.8 && y < C[1] + hh * 0.42; const fx = x / (c.gap + c.er * 1.7), fy = (y - (c.ey + c.low) / 2) / ((c.ey - c.low) / 2 + c.er * 1.7); return face && !dots ? Math.min(v, -0.02) : dots && z > 0 ? Math.min(v, (Math.hypot(fx, fy) - 1) * c.er * 1.5) : v }
   }
+  if (s.pattern === 'moss') return (x, y, z, _nx, ny) => { const n = noise3(x * 6 + o, y * 6, z * 6 + 2) * 0.5 + noise3(x * 15, y * 15 + o, z * 15) * 0.25; return (ny - 0.62 + n) * 0.09 }
   if (s.pattern === 'patches') return (x, y, z) => { const q = 5.2 / k, n = noise3(x * q + o + 3.1, y * q * 0.9 + 1.7 + o * 2, z * q * 0.9 + 5.3), e = noise3(x * 11 + 9, y * 11, z * 11 + o) * 0.12; const face = Math.max(0, 1 - Math.hypot(x / hw, (y - C[1] + hh * 0.2) / hh) * 0.9) * (z > C[2] ? 1 : 0); return (n + e - 0.13 - face * 0.55) * 0.11 }
   if (s.pattern === 'mask') { m.tone(PATTERN, 'ball', [0, C[1] + hh * 0.75, C[2]], [hw * 1.4, hh * 1.05, hd * 1.4]); m.tone(PATTERN, 'ball', [0, C[1] + hh * 0.2, C[2] + hd * 1.1], [hw * 0.12, hh * 0.9, hd * 0.6]) }
+  if (s.pattern === 'seeds') { const all = new Field(m.blobs); m.piece((l) => l > 1 ? [] : Array.from({ length: 34 }, (_, i): Piece | null => { const y = 0.92 - 1.75 * (i + 0.5) / 34, a = i * 2.39996, r = Math.sqrt(1 - y * y), d: V3 = [Math.cos(a) * r, y, Math.sin(a) * r], p = march(all, add([0, by, 0], d, 1.4), [-d[0], -d[1], -d[2]], 2.4); if (!p || p[2] > 0 && Math.abs(p[0]) < c.gap + c.er * 1.5 && p[1] > C[1] - hh * 0.5 && p[1] < c.ey + c.er * 1.6) return null; const n = slope(all, p); return { ...orb([HARD, SLOT.horn, GLOSS], 0, add(p, n, -0.001), [0.0085, 0.0045, 0.014], [Math.PI / 2 - Math.asin(n[1]) - Math.PI / 2, Math.atan2(n[0], n[2]), 0], 7), root: p } }).filter((x): x is Piece => !!x)) }
+  if (s.extra.includes('darkhead')) { m.tone(SECOND, 'ball', [0, C[1], C[2] + hd * 1.15], [hw * 0.98, hh * 1.25, hd * 0.8]); m.tone(SECOND, 'box', [0, by + bh, 0], [0.009, bh, c.bd * 1.2], { round: 0.002 }); m.tone(BELLY, 'ball', [0, C[1] - hh * 0.12, C[2] + hd * 1.05], [hw * 0.74, hh * 0.72, hd * 0.6]) }
+  if (s.extra.includes('bandit')) m.both(() => m.tone(SECOND, 'limb', [0, c.ey - c.er * 0.1, C[2] + hd], [c.er * 1.0, c.er * 1.5], { to: [hw * 0.95, c.ey - c.er * 0.9, C[2] + hd * 0.4] }))
+  if (s.extra.includes('ringtail')) for (const y of [0.09, 0.2, 0.31, 0.41]) m.tone(SECOND, 'box', [0, by, -c.bd - y * (s.sizes.tail ?? 1)], [0.2, 0.4, 0.026], { round: 0.005 })
   if (s.pattern === 'cap') m.tone(PATTERN, 'ball', [0, C[1] + hh * 0.85, C[2] - hd * 0.25], [hw * 1.2, hh * 0.82, hd * 1.3])
   if (s.pattern === 'back') { if (four) m.tone(PATTERN, 'ball', [0, by + bh * 1.1, -0.02], [c.bw * 1.05, bh * 0.95, c.bd * 1.25]); else m.tone(PATTERN, 'ball', [0, c.top * 0.55, -c.bd * 1.05], [c.bw * 1.35, c.top * 0.72, c.bd * 0.98], { k: 0.04 }) }
   return undefined
