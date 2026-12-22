@@ -88,7 +88,7 @@ const TINTS: Record<Kind, string> = {
 }
 const DEFINES: Record<Kind, Record<string, any>> = {
   rain: { STREAK: 0.028, SEEN: 0.1 }, splash: { SPLASH: 1, SEEN: 0.2 }, snow: { FLOAT: 0.22, STREAK: 0.012, ROUND: 1, SEEN: 0.35 }, snowflakes: { FLOAT: 0.35, SEEN: 0.35 }, ash: { FLOAT: 0.3, SEEN: 0.3 }, grit: { FLOAT: 0.3, STREAK: 0.016, ROUND: 1, SEEN: 0.3 }, sheet: { SHEET: 1, SEEN: '1.0', LOW: 1 },
-  dust: { FLOAT: 0.35, SEEN: 0.25 }, pollen: { FLOAT: 0.6, SEEN: 0.3 }, fireflies: { FLOAT: 1.3, SEEN: '1.0', GLOW: 1, LOW: 1 }, spores: { FLOAT: 0.7, SEEN: 0.6, GLOW: 1 }, embers: { FLOAT: 0.4, SEEN: 0.6, STREAK: 0.012 }, leaves: { FLOAT: 0.7, SPIN: 1, SEEN: '1.0', LEAF: 1 }, petals: { FLOAT: 0.6, SPIN: 1, SEEN: '1.0', PETAL: 1 },
+  dust: { FLOAT: 0.35, SEEN: 0.25 }, pollen: { FLOAT: 0.6, SEEN: 0.3 }, fireflies: { FLOAT: 1.3, SEEN: '1.0', GLOW: 1, LOW: 1 }, spores: { FLOAT: 0.7, SEEN: 0.6, GLOW: 1 }, embers: { FLOAT: 0.4, SEEN: 0.6, STREAK: 0.012, ROUND: 1 }, leaves: { FLOAT: 0.7, SPIN: 1, SEEN: '1.0', LEAF: 1 }, petals: { FLOAT: 0.6, SPIN: 1, SEEN: '1.0', PETAL: 1 },
 }
 const FRAG = /* glsl */`varying vec2 vQ; varying vec4 vCol; varying float vZ; varying vec2 vS; uniform highp sampler2D tDepth; uniform vec2 uRes, uNearFar; uniform sampler2D gCloudMap; uniform float gTime;
 void main() { float r = length( vQ ), a;
