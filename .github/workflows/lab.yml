@@ -1,0 +1,13 @@
+name: lab
+on:
+  push:
+    branches: [mod/ci]
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci --no-audit --no-fund --loglevel=error
+      - run: time node tools/doctor.mjs
+      - run: node .github/lab/lab.mjs
