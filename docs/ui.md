@@ -14,7 +14,7 @@ g.win({ stars: 3, stats: { Time: '1:23', Coins: 40 } })    // or g.lose({ text: 
 ## The title
 ```ts
 game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'Three beacons. One night.', look: 'storybook',
-  menu: { levels: 12, inOrder: true, options: { difficulty: ['Easy', 'Normal', 'Hard'] }, howto: 'Press [dash] to slip past a blow.' }, … })
+  menu: { levels: 12, inOrder: true, options: { difficulty: ['Easy', 'Normal', 'Hard'] }, howto: 'Press [dash] to slip past a blow.' }, play(g, { level }) { } })
 ```
 | menu | |
 |---|---|

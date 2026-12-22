@@ -16,10 +16,10 @@ g.prop('barrel', { pos: [2, 4], rot: 0.6 })                              // libr
 ## Materials (`mat`)
 A colour (`'#d9694a'`, `'tomato'`), a library surface (`'planks_oak'`; `./geco find --kind material wood`), or options:
 ```ts
-{ base: 'metal_painted', color: '#ff8a00', tile: 1.5 }   // surface tinted, 1.5 m per repeat
-{ color: '#dfe8ff', metal: 1, rough: 0.15 }              // polished metal
-{ color: '#111', glow: '#ff5522', power: 4 }             // light strip; above 1 it blooms
-{ color: '#9fd8ff', glass: true }                        // window
+g.box({ mat: { base: 'metal_painted', color: '#ff8a00', tile: 1.5 } })   // surface tinted, 1.5 m per repeat
+g.ball({ mat: { color: '#dfe8ff', metal: 1, rough: 0.15 } })             // polished metal
+g.box({ mat: { color: '#111', glow: '#ff5522', power: 4 } })             // light strip; above 1 it blooms
+g.box({ mat: { color: '#9fd8ff', glass: true } })                        // window
 ```
 
 ## Lamps

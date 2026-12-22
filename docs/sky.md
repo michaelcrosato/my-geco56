@@ -46,12 +46,12 @@ Planets: `gas rock ice lava earth moon`. The nebula follows the game's seed and 
 
 ## A night that matters
 ```ts
-play(g) {
+game({ title: 'Vigil', play(g) {
   g.sky({ time: 'golden', cycle: 8, motes: 'fireflies', moteAmount: 0.7 })
   const lamp = g.light({ pos: [2, 3, 5], color: '#ffb066', power: 1.6, glow: true })
   g.update(() => { lamp.enabled = g.sky.now.dark > 0.4 })
   g.every(20, () => { if (g.sky.now.dark > 0.8) spawnGhost() })
-}
+} })
 ```
 
 ## Good to know
