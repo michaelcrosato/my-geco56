@@ -89,6 +89,8 @@ The engine makes any game look decent. That is not enough: a player must want to
 7. **Reasons to come back**: levels with stars, difficulty, records, unlocks, a second player.
 
 ## How to work
+**Every call sends your whole conversation again**, so forty calls cost half of eighty, and a picture weighs as much as a page of code. Ask for everything you know you need in one command (several topics, several searches, several plays with `&` and `wait`, each with its own `--out`), write whole files, change many things between two checks, and put six labelled shots on one sheet instead of reading six pictures. A finished game takes 40 to 60 calls.
+
 1. Read the topics you need in one go. Decide idea, look, levels and finale before you type.
 2. Write the whole game at once in a few files, with numbers in tables at the top. Then `./geco check`.
 3. Play every stage with `./geco play` and several `t.shot()`, and write tests that win and lose it (`./geco docs testing`).
