@@ -1721,6 +1721,16 @@
      "doc": "Goes limp and tumbles, then gets up."
     },
     {
+     "name": "reach",
+     "sig": "reach(place: Place, o?: CreatureReachOptions): Promise<Entity[]> | false",
+     "doc": "Stretches a limb to a place, however far, and strikes there: a giant's paw that comes down on the stage. A mark on the ground warns, the limb rises, falls, stays a moment and draws back. await boss.reach(hero, { limb: 'paw', warn: 1.1, damage: 20 }) gives the list of what it hit. The place is fixed when it begins. Returns false while a limb is out."
+    },
+    {
+     "name": "reaching",
+     "sig": "reaching: Reaching",
+     "doc": "The limb it has out now, or nothing: while down is true it lies there and can be struck."
+    },
+    {
      "name": "resize",
      "sig": "resize(tall: number, seconds?: number): this",
      "doc": "Grows or shrinks to a new height in metres, for power-ups and curses. Its weight, reach and jump follow."
@@ -6523,6 +6533,27 @@
     }
    ]
   },
+  "Reaching": {
+   "file": "engine/char/creature.ts",
+   "doc": "A limb that is out: where it is going, whether it lies there now, and which one.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "down",
+     "sig": "down: boolean",
+     "doc": ""
+    },
+    {
+     "name": "limb",
+     "sig": "limb: string",
+     "doc": ""
+    }
+   ]
+  },
   "Rect": {
    "file": "engine/ai/nav.ts",
    "doc": "",
@@ -11250,6 +11281,66 @@
      "type": "[number, () => void][]",
      "optional": true,
      "doc": "Things to do at moments of the move, in seconds: [[0.3, () => hit()]]."
+    }
+   }
+  },
+  "CreatureReachOptions": {
+   "doc": "",
+   "props": {
+    "limb": {
+     "type": "'left' | 'right' | 'paw' | 'arm' | 'tail' | 'neck' | 'tentacle'",
+     "optional": true,
+     "doc": "What it stretches: 'arm' or 'paw' (the nearer one), 'left', 'right', 'tail', 'neck' or 'tentacle'. Default whatever it has, in this order."
+    },
+    "warn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of warning, with a mark on the ground, before it comes down. Default 1."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it stays there, within reach of a counter-attack, before it draws back. Default 0.6."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 15."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of the blow in metres. Default suits its size."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it knocks away, in metres per second. Default 7."
+    },
+    "lift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lifts what it hits. Default 4."
+    },
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Only things with this tag. Default: everything with health that is not on the same team."
+    },
+    "mark": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of the mark, or false for none."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Sound of the blow, or false for none."
+    },
+    "hit": {
+     "type": "(target: any, damage: number) => void",
+     "optional": true,
+     "doc": "Runs for each thing it hits."
     }
    }
   },

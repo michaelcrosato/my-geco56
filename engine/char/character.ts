@@ -17,6 +17,7 @@ import { madePose } from './poses'
 import { plantFeet, type FootState } from './ik'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
+import { Perch } from './perch'
 
 export interface HoldOptions { /** Library model in the right hand. */ right?: string; /** In the left hand, such as a shield or a torch. */ left?: string; /** On the back. */ back?: string; /** On the head. */ head?: string }
 export interface CharacterOptions extends EntityOptions, HeroOptions {
@@ -218,7 +219,12 @@ export class Character extends Entity {
     if (has('roll') && i.pressed('roll', 0.15) && this.mover.grounded) this.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, this.speed * 1.45), safe: 0.4, drag: 1.1 })
   }
   sprinting = false
+  private perch?: Perch; private leftY = NaN; private lifted = 0
   /** @internal */ _move(dt: number) {
+    // Somebody else sets its height, step after step: it is moved by hand.
+    this.lifted = Math.abs(this.pos.y - this.leftY) > 1e-4 && !this.mover.grounded ? Math.min(30, this.lifted + 1) : Math.max(0, this.lifted - 3); if (this.lifted > 9) this.vel.y = Math.max(this.vel.y, -1); this._walk(dt); this.leftY = this.pos.y
+  }
+  private _walk(dt: number) {
     if (this.parent) return
     if (this._route && this.alive) { this.mover.grounded = true; this.mover.air = 0; this.layer(dt); return }
     const v = this.vel, m = this.mover
@@ -287,6 +293,7 @@ export class Character extends Entity {
     const act = this.skills.state, pose = POSES[act]; this.anim.rate = 1
     if (pose) { const S = this.skills, moving = Math.abs(S.rate) > 0.3; this.want(target, act === 'climb' || act === 'rope' ? moving ? 'climb' : act === 'rope' && s > 1.5 ? 'rope_hang' : 'climb_idle' : act === 'pound' && S.t < S.span ? 'pound_tuck' : act === 'zip' && this._strap ? 'zip_hang' : pose, 1); if (act === 'climb' || act === 'rope') this.anim.rate = moving ? S.rate * 0.42 : 1 }
     else if (this.swimming) { const k = clamp(s / Math.max(0.5, this.walkSpeed)), c = this.clip('swim'); this.want(target, 'swim_idle', 1 - k); this.want(target, 'swim', k); if (c) cycle = clamp(s / ((c.speed || 2) * this.stride), 0.7, 1.7) / c.dur }
+    else if (this.lifted > 9 && this.perch && this.perch.kind !== 'air') this.want(target, this.perch.kind === 'hang' ? 'ledge_hang' : this.rest, 1)
     else if (!m.grounded && m.air > 0.09 && dt > 0) this.want(target, this.vel.y > 1 ? 'jump' : 'fall', 1)
     else if (s < 0.25) this.want(target, this.crouching ? 'crouch' : this.blocking ? 'block' : this.rest, 1)
     else {
@@ -312,6 +319,7 @@ export class Character extends Entity {
   /** @internal */ _place(alpha: number) { super._place(alpha); this.pivot.position.y = this.mover.lift }
   /** @internal draws the pose: often when close, rarely when far, never when out of sight */
   _animate(dt: number, eye: Vector3, seen: boolean, frame: number) {
+    if (this.lifted > 9 || this.perch) { const p = this.perch ??= new Perch(this, () => this.height, () => this.radius, () => this._reach), a = this.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, this.lifted > 9 && !this.skills.state && this.alive, a?.clip.name.replace(/^.*[/:]/, '')); this._ob.position.add(p.off); if (p.turn) this._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!this.lifted && !p.off.lengthSq()) this.perch = undefined }
     // Leaning into turns and squashing on landing
     const s = this.pacing, turn = angleTo(this.yaw, s > 0.5 ? yawOf(this.vel.x, this.vel.z) : this.yaw)
     this.lean = damp(this.lean, this.strafe ? 0 : clamp(-turn * s * 0.035, -0.2, 0.2), 8, dt); this.pitch = damp(this.pitch, this.sprinting && s > 4 ? 0.09 : 0, 6, dt); this.squash = damp(this.squash, 0, 11, dt)

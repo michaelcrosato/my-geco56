@@ -14,7 +14,9 @@ const MOOD = ['eo', 'es', 'et', 'pu', 'sm', 'm', 'e', 't', 'hp', 'wink', 'blush'
 const TAU = Math.PI * 2, LEG = 1, CHAIN = 2, HELD = 3
 
 /** What the rules know about a creature on this frame. Speeds are in body lengths per second, in its own directions. */
-export interface Drive { side: number; ahead: number; turn: number; up: number; grounded: boolean; phase: number; run: number; /** Slope of the ground sideways and ahead. */ sx: number; sz: number; /** World turn and place, for the springs. */ yaw: number; px: number; py: number; pz: number; unit: number; jumped: boolean; /** Swimming. */ wet: boolean; /** Where it looks, in its own directions, or nothing. */ gaze: { x: number; y: number; z: number } | null }
+export interface Drive { side: number; ahead: number; turn: number; up: number; grounded: boolean; phase: number; run: number; /** Slope of the ground sideways and ahead. */ sx: number; sz: number; /** World turn and place, for the springs. */ yaw: number; px: number; py: number; pz: number; unit: number; jumped: boolean; /** Swimming. */ wet: boolean; /** Where it looks, in its own directions, or nothing. */ gaze: { x: number; y: number; z: number } | null; /** A limb that stretches to a place. */ reach?: Reach | null }
+/** A limb on its way: where to, in body lengths and its own directions, and how far each part of it has got: raised, down, back again. */
+export interface Reach { limb: 'left' | 'right' | 'tail' | 'neck' | 'tentacle'; x: number; y: number; z: number; up: number; hit: number; back: number }
 export interface Playing { move: Move; /** Seconds into it. */ t: number; speed: number; /** Blending in and out, 0..1. */ w: number; ending: boolean; upper: boolean; fade: number; loop: boolean }
 /** Steps per second for a speed in body lengths, and the share of each step a foot is on the ground. */
 export const cadence = (v: number, plan: string) => plan === 'hop' ? 1.25 + v * 0.16 : plan === 'crawl' ? 1.6 + v * 0.9 : plan === 'quadruped' ? 0.9 + 0.5 * Math.pow(v, 0.72) : 1.05 + 0.66 * Math.pow(v, 0.72)
@@ -110,6 +112,8 @@ export class Pose {
     if (!this.still && (this.nextBlink -= dt) < 0) { this.nextBlink = fxRng.next() < 0.18 ? 0.22 : 1.6 + fxRng.next() * 3.8; this.blink = 0 } this.blink = Math.min(1, this.blink + dt / 0.17)
     if ((this.fidget -= dt) < 0) { this.fidget = 3 + fxRng.next() * 6; this.flick(1.6) }
     c[E] += fc.e; c[T] += fc.t; c[HP] += fc.hp
+    // ---- stretching a limb ----
+    if (d.reach) { const q = d.reach, a = smooth(0, 1, q.up) * (1 - smooth(0, 1, q.back)), b = q.hit * (1 - smooth(0, 1, q.back)), yaw = clamp(Math.atan2(q.x, q.z), -0.7, 0.7), low = q.limb === 'tail'; c[BW] += yaw * (low ? -0.35 : 0.5) * a; c[CW] += yaw * (low ? 0 : 0.3) * a; c[BP] += (low ? 0.12 : -0.2) * a + (low ? 0.1 : 0.5) * b; c[BZ] += low ? 0 : 0.05 * b - 0.02 * a; c[HP] += low ? 0 : 0.12 * a - 0.35 * b; c[E] -= 0.5 * a; c[ET] += 0.7 * a; c[S] += (q.up > 0.75 && !q.hit ? Math.sin(t * 55) * 0.006 : 0) }
     // ---- bounce ----
     const steps = Math.ceil(dt / 0.009); for (let i = 0; i < steps; i++) { const h = dt / steps; this.sqv += (-340 * this.sq - 15 * this.sqv) * h; this.sq += this.sqv * h } c[S] += clamp(this.sq, -0.5, 0.4)
     this.solve(dt, d, duty, reach, A); this.show(eyes)
@@ -118,6 +122,7 @@ export class Pose {
   private solve(dt: number, d: Drive, duty: number, reach: number, A: number) {
     const c = this.c, rig = this.rig, { q, p, lq, lt, rest, sc } = this, n = rig.at.length, L = this.look0, t = this.time, four = L.plan === 'quadruped', hover = L.plan === 'fly' || L.plan === 'float' || L.plan === 'swim'
     for (let i = 0; i < n; i++) { lq[i * 4] = lq[i * 4 + 1] = lq[i * 4 + 2] = 0; lq[i * 4 + 3] = 1; lt[i * 3] = lt[i * 3 + 1] = lt[i * 3 + 2] = 0 }
+    for (const i of this.pulled) sc[i] = 1; this.pulled.length = 0; this.pull.clear()
     // The whole body, resting on whatever part of it is lowest.
     const o = this.root, s = clamp(c[S], -0.6, 0.7), size = Math.max(0.001, 1 + c[K]); yxz(_q, 0, c[P], c[W], c[R]); o.qx = _q[0]; o.qy = _q[1]; o.qz = _q[2]; o.qw = _q[3]
     const yx = 2 * (o.qx * o.qy + o.qw * o.qz), yy = 1 - 2 * (o.qx * o.qx + o.qz * o.qz), yz = 2 * (o.qy * o.qz - o.qw * o.qx), H = rig.top * 0.5, mid = this.middle, wide = Math.max(rig.wide, 0.2), deep = Math.max(rig.deep, 0.2)
@@ -152,8 +157,9 @@ export class Pose {
       const a = rig.parent[i], b = i * 3, e = a * 3; turnBy(q, a, rest[b] - rest[e] + lt[b], rest[b + 1] - rest[e + 1] + lt[b + 1], rest[b + 2] - rest[e + 2] + lt[b + 2]); p[b] = p[e] + _v[0]; p[b + 1] = p[e + 1] + _v[1]; p[b + 2] = p[e + 2] + _v[2]
       if (kd === LEG) { this.leg(this.legAt.get(i)!, d, duty, reach, A); continue }
       if (kd === CHAIN) { this.loose(i, dt, d, wake); continue }
-      mul(q, i, q, a, lq, i)
+      mul(q, i, q, a, lq, i); if (i === rig.head && d.reach?.limb === 'neck') this.crane(i, d.reach)
     }
+    if (d.reach) this.stretch(d.reach)
     this.write()
   }
 
@@ -174,6 +180,7 @@ export class Pose {
     const loose = hover ? 1 : Math.max(this.air, this.wet), hipB = l.up * 3, body = rig.hips, hx = p[hipB], hy = p[hipB + 1], hz = p[hipB + 2]
     let ax = l.ankle[0] + fx, ay = l.ankle[1] + fy, az = l.ankle[2] + fz; ay += (d.sx * ax + d.sz * az) * (1 - loose)
     if (loose > 0.01) { turnBy(q, body, ax - l.hip[0], ay - l.hip[1], az - l.hip[2]); ax += (hx + _v[0] - ax) * loose; ay += (hy + _v[1] - ay) * loose; az += (hz + _v[2] - az) * loose }
+    const R = d.reach; if (R && four && l.row === 0 && l.side > 0 === (R.limb === 'left') && (R.limb === 'left' || R.limb === 'right')) { const T = this.towards(R, ax, ay, az, 0.03); ax = T[0]; ay = T[1]; az = T[2]; toe += smooth(0, 1, R.up) * (1 - R.back) * (0.5 - 0.6 * R.hit); this.sc[l.foot] = 1 + 0.35 * smooth(0, 1, R.up) * (1 - R.back) } else this.sc[l.foot] = 1
     let dx = ax - hx, dy = ay - hy, dz = az - hz; const D = Math.hypot(dx, dy, dz) || 1e-5, full = g.l1 + g.l2, st = Math.max(1, D / (full * 0.995)), l1 = g.l1 * st, l2 = g.l2 * st, ca = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), sa = Math.sqrt(1 - ca * ca); dx /= D; dy /= D; dz /= D
     // The knee points ahead or back, or up and out for crawlers.
     let kx = bug ? l.ankle[0] - l.hip[0] : l.side * 0.12, ky = bug ? 0.5 : 0, kz = bug ? l.ankle[2] - l.hip[2] : l.bend; const dot = kx * dx + ky * dy + kz * dz; kx -= dx * dot; ky -= dy * dot; kz -= dz * dot; const kl = Math.hypot(kx, ky, kz) || 1; kx /= kl; ky /= kl; kz /= kl
@@ -182,6 +189,39 @@ export class Pose {
     this.sc[l.up] = this.sc[l.low] = st; yxz(q, l.foot, toe + d.sz * -0.8 * (1 - loose), 0, d.sx * 0.8 * (1 - loose)); if (loose > 0.3) { mul(_t, 0, q, body, q, l.foot); q.set(_t.subarray(0, 4), l.foot * 4) }
   }
 
+  private pulled: number[] = []; private pull = new Map<number, [number, number, number]>()
+  /** Where the end of a limb is now that would be at x, y, z by itself. lift keeps it above the place by half its own thickness. */
+  private towards(R: Reach, x: number, y: number, z: number, lift: number): number[] {
+    const o = this.root; _t[8] = -o.qx; _t[9] = -o.qy; _t[10] = -o.qz; _t[11] = o.qw; turnBy(_t, 2, R.x - o.x, R.y + lift - o.y, R.z - o.z); const tx = _v[0] / o.sx, ty = _v[1] / o.sy, tz = _v[2] / o.sz, far = Math.hypot(tx - x, ty - y, tz - z)
+    const a = smooth(0, 1, R.up) * (1 - smooth(0, 1, R.back)), b = R.hit * R.hit * R.hit, h = Math.max(0.35, far * 0.42) * (1 + 0.15 * smooth(0.7, 1, R.up)) * (1 - b), pull = 0.22 * (1 - b), hx = tx + (x - tx) * pull, hy = ty + h, hz = tz + (z - tz) * pull
+    const w = _w[3]; w[0] = x + (hx - x) * a; w[1] = y + (hy - y) * a + (Math.sin(R.back * Math.PI) * 0.12 + Math.sin(R.up * Math.PI) * 0.06 * (1 - b)) * far; w[2] = z + (hz - z) * a; return w
+  }
+  /** Lays bone i along from here to there, however far that is. */
+  private span(i: number, d: [number, number, number], len: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    const l = Math.hypot(x1 - x0, y1 - y0, z1 - z0) || 1e-4, b = i * 3; this.p[b] = x0; this.p[b + 1] = y0; this.p[b + 2] = z0; from(this.q, i, d, (x1 - x0) / l, (y1 - y0) / l, (z1 - z0) / l); this.sc[i] = l / len; this.pull.set(i, d); this.pulled.push(i)
+  }
+  /** An arm, a tail or a tentacle that goes to its place. Front legs do it in leg(), the head in crane(). */
+  private stretch(R: Reach) {
+    const { rig, p, q } = this, a = smooth(0, 1, R.up) * (1 - smooth(0, 1, R.back)), arm = R.limb === 'left' || R.limb === 'right' ? rig.arms.find((x) => x.side > 0 === (R.limb === 'left')) : undefined
+    if (arm) {
+      const d1 = sub(arm.mid, arm.at), l1 = Math.hypot(...d1), d2 = sub(arm.end, arm.mid), l2 = Math.hypot(...d2), u = arm.up * 3, e = arm.low * 3, big = 1 + 0.4 * a; for (let i = 0; i < 3; i++) { d1[i] /= l1; d2[i] /= l2 }
+      turnBy(q, arm.low, d2[0] * l2, d2[1] * l2, d2[2] * l2); const T = this.towards(R, p[e] + _v[0], p[e + 1] + _v[1], p[e + 2] + _v[2], 0.05 * big), sx = p[u], sy = p[u + 1], sz = p[u + 2]
+      // The hand keeps its shape and comes down from above; only the arm behind it grows.
+      let dx = T[0] - sx, dy = T[1] - sy, dz = T[2] - sz, l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy = dy / l - 0.9 * R.hit * (1 - R.back); dz /= l; l = Math.hypot(dx, dy, dz) || 1; const k = l2 * big / l, wx = p[e] + (T[0] - dx * k - p[e]) * a, wy = p[e + 1] + (T[1] - dy * k - p[e + 1]) * a, wz = p[e + 2] + (T[2] - dz * k - p[e + 2]) * a, tx = T[0], ty = T[1], tz = T[2]
+      this.span(arm.up, d1, l1, sx, sy, sz, wx, wy, wz); this.span(arm.low, d2, l2, wx, wy, wz, tx, ty, tz); this.pull.delete(arm.low); this.sc[arm.low] = big; return
+    }
+    if (R.limb !== 'tail' && R.limb !== 'tentacle') return
+    // Along a bow that rises and comes down on the place.
+    let ch: Chain | undefined, best = Infinity; for (const c of rig.chains) if (c.what === R.limb) { const m = Math.hypot(c.tip[0] - R.x, c.tip[2] - R.z); if (m < best) { best = m; ch = c } } if (!ch) return
+    const n = ch.bones.length, first = ch.bones[0] * 3, s0 = this.segAt.get(ch.bones[n - 1])!, last = this.segs[s0]; turnBy(q, ch.bones[n - 1], last.dir[0] * last.len, last.dir[1] * last.len, last.dir[2] * last.len); const z = ch.bones[n - 1] * 3, T = this.towards(R, p[z] + _v[0], p[z + 1] + _v[1], p[z + 2] + _v[2], 0.02), tx = T[0], ty = T[1], tz = T[2], x0 = p[first], y0 = p[first + 1], z0 = p[first + 2], far = Math.hypot(tx - x0, tz - z0), cy = Math.max(y0, ty) + far * (0.55 - 0.15 * R.hit), cx = x0 + (tx - x0) * 0.55, cz = z0 + (tz - z0) * 0.55
+    const at = (f: number, i: number) => { const g = 1 - f, A = [x0, y0, z0][i], B = [cx, cy, cz][i], C = [tx, ty, tz][i]; return g * g * A + 2 * g * f * B + f * f * C }, own: number[] = []; for (let i = 0; i < n; i++) own.push(p[ch.bones[i] * 3], p[ch.bones[i] * 3 + 1], p[ch.bones[i] * 3 + 2]); own.push(tx, ty, tz)
+    for (let i = 0; i < n; i++) { const g = this.segs[this.segAt.get(ch.bones[i])!], J = (k: number, j: number) => k === n ? own[k * 3 + j] : own[k * 3 + j] + (at(k / n, j) - own[k * 3 + j]) * a; this.span(ch.bones[i], g.dir, g.len, J(i, 0), J(i, 1), J(i, 2), J(i + 1, 0), J(i + 1, 1), J(i + 1, 2)) }
+  }
+  /** The head goes there, and the neck grows after it. */
+  private crane(i: number, R: Reach) {
+    const { rig, p } = this, b = i * 3, n = rig.neck || rig.chest, e = n * 3, T = this.towards(R, p[b], p[b + 1], p[b + 2], 0.16), d = sub(rig.at[i], rig.at[n]), l = Math.hypot(...d) || 0.05; for (let k = 0; k < 3; k++) d[k] /= l
+    if (rig.neck) this.span(n, d, l, p[e], p[e + 1], p[e + 2], T[0], T[1], T[2]); p[b] = T[0]; p[b + 1] = T[1]; p[b + 2] = T[2]
+  }
   /** Ears, tails and feelers: they want to be where the move puts them, and get there a little late. */
   private loose(i: number, dt: number, d: Drive, wake: boolean) {
     const at = this.segAt.get(i)!, g = this.segs[at], ch = g.chain, { q, p, lq, sp } = this, c = this.c, rig = this.rig, a = rig.parent[i], t = this.time, sd = ch.side, k = g.k; let rx = 0, ry = 0, rz = 0
@@ -215,7 +255,7 @@ export class Pose {
     for (let i = 0; i < n; i++) {
       const j = i * 4, x = q[j], y = q[j + 1], z = q[j + 2], w = q[j + 3]; let a = 1 - 2 * (y * y + z * z), b = 2 * (x * y - w * z), c = 2 * (x * z + w * y), d = 2 * (x * y + w * z), e = 1 - 2 * (x * x + z * z), f = 2 * (y * z - w * x), g = 2 * (x * z - w * y), h = 2 * (y * z + w * x), k = 1 - 2 * (x * x + y * y)
       const s = sc[i]
-      if (s !== 1) { const li = this.kind[i] === LEG ? i : this.kind[i] === HELD ? i : -1; if (li >= 0) { const D = this.along(i); if (D) { const u = (a * D[0] + b * D[1] + c * D[2]) * (s - 1), v = (d * D[0] + e * D[1] + f * D[2]) * (s - 1), t = (g * D[0] + h * D[1] + k * D[2]) * (s - 1); a += u * D[0]; b += u * D[1]; c += u * D[2]; d += v * D[0]; e += v * D[1]; f += v * D[2]; g += t * D[0]; h += t * D[1]; k += t * D[2] } } else { a *= s; b *= s; c *= s; d *= s; e *= s; f *= s; g *= s; h *= s; k *= s } }
+      if (s !== 1) { const li = this.kind[i] === LEG ? i : this.kind[i] === HELD ? i : -1, own = this.pulled.includes(i) ? this.pull.get(i) : undefined; if (own || li >= 0 && this.along(i)) { const D = own ?? this.along(i); if (D) { const u = (a * D[0] + b * D[1] + c * D[2]) * (s - 1), v = (d * D[0] + e * D[1] + f * D[2]) * (s - 1), t = (g * D[0] + h * D[1] + k * D[2]) * (s - 1); a += u * D[0]; b += u * D[1]; c += u * D[2]; d += v * D[0]; e += v * D[1]; f += v * D[2]; g += t * D[0]; h += t * D[1]; k += t * D[2] } } else { a *= s; b *= s; c *= s; d *= s; e *= s; f *= s; g *= s; h *= s; k *= s } }
       const r = i * 3, X = rest[r], Y = rest[r + 1], Z = rest[r + 2], o = i * 12; out[o] = a; out[o + 1] = b; out[o + 2] = c; out[o + 3] = p[r] - a * X - b * Y - c * Z; out[o + 4] = d; out[o + 5] = e; out[o + 6] = f; out[o + 7] = p[r + 1] - d * X - e * Y - f * Z; out[o + 8] = g; out[o + 9] = h; out[o + 10] = k; out[o + 11] = p[r + 2] - g * X - h * Y - k * Z
     }
   }
@@ -235,7 +275,7 @@ export class Pose {
 }
 
 // ---- turning things, on flat arrays ----
-const _q = new Float32Array(4), _v = new Float32Array(3), _t = new Float32Array(16), _w = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+const _q = new Float32Array(4), _v = new Float32Array(3), _t = new Float32Array(16), _w = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], sub = (a: number[], b: number[]): [number, number, number] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 /** Turn by roll, then pitch, then yaw. */
 function yxz(o: Float32Array, i: number, x: number, y: number, z: number) { const a = Math.cos(x / 2), b = Math.cos(y / 2), c = Math.cos(z / 2), d = Math.sin(x / 2), e = Math.sin(y / 2), f = Math.sin(z / 2); i *= 4; o[i] = d * b * c + a * e * f; o[i + 1] = a * e * c - d * b * f; o[i + 2] = a * b * f - d * e * c; o[i + 3] = a * b * c + d * e * f }
 /** Turn by roll, then yaw, then pitch: for arms, which are raised first and swung after. */
