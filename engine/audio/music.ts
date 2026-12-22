@@ -35,7 +35,7 @@ export interface MusicPlayOptions {
 /** g.music: call it to change the music, or use what is on it. */
 export interface MusicPlayer {
   (name: string | MusicOptions | null, o?: MusicPlayOptions): void
-  /** Follows the action, 0 calm to 1 fierce: layers come and go in a composed piece, a library track opens up and gains drums. Call it as often as you like. */
+  /** Follows the action, 0 calm to 1 fierce: layers come and go in a composed piece, a library track opens up and gains drums. Call it as often as you like. It rises within a second and settles over a few, unless you give seconds. */
   mood(level: number, seconds?: number): void
   /** A short flourish over the music, in its key: 'win', 'lose', 'discovery', 'danger'. */
   stinger(kind: 'win' | 'lose' | 'discovery' | 'danger'): void
@@ -108,7 +108,7 @@ export class Music {
   constructor(readonly g: Game, readonly m: Mixer) {
     this.kit = new Kit(m.bank, m.ctx); const self = this
     const f = ((name, o = {}) => { this.asked = true; this.set(name, check(o, 'MusicPlayOptions', 'g.music') ?? {}) }) as MusicPlayer
-    f.mood = (x, seconds) => { if (Number.isNaN(x)) return warn('g.music.mood(NaN) was ignored.', 'Pass 0 (calm) to 1 (fierce).'); if (Math.abs(this.want - clamp(x)) < 0.004) return; this.want = clamp(x); this.apply(seconds) }
+    f.mood = (x, seconds) => { if (Number.isNaN(x)) return warn('g.music.mood(NaN) was ignored.', 'Pass 0 (calm) to 1 (fierce).'); const to = clamp(x), by = to - this.want; if (Math.abs(by) < 0.004) return; this.want = to; this.apply(seconds ?? (by > 0 ? 1.2 : 4.5)) }
     f.stinger = (k) => this.stinger(k); f.notes = (a, b, part) => this.notes(a, b, part)
     Object.defineProperties(f, { beat: { get: () => self.beat }, bpm: { get: () => self.bpm }, now: { get: () => self.cur?.id ?? null } }); this.player = f
   }
