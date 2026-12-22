@@ -24,7 +24,7 @@ export interface MusicOptions {
   /** Another piece in the same style: any number. Give each level its own. */
   seed?: number
 }
-export interface PlayOptions {
+export interface MusicPlayOptions {
   /** Seconds to cross-fade. Default 1.5. */
   fade?: number
   /** 1 is natural. */
@@ -34,7 +34,7 @@ export interface PlayOptions {
 }
 /** g.music: call it to change the music, or use what is on it. */
 export interface MusicPlayer {
-  (name: string | MusicOptions | null, o?: PlayOptions): void
+  (name: string | MusicOptions | null, o?: MusicPlayOptions): void
   /** Follows the action, 0 calm to 1 fierce: layers come and go in a composed piece, a library track opens up and gains drums. Call it as often as you like. */
   mood(level: number, seconds?: number): void
   /** A short flourish over the music, in its key: 'win', 'lose', 'discovery', 'danger'. */
@@ -49,7 +49,7 @@ export interface MusicPlayer {
 class Track {
   readonly out: GainNode; private low: BiquadFilterNode; private body: GainNode; private srcs = new Set<AudioBufferSourceNode>(); private pos: number; private at = 0; private frames?: { off: number[]; data: Uint8Array; sr: number; per: number }; private whole?: AudioBuffer; private busy = false; private off = false; private ready2: { b: AudioBuffer; from: number; len: number; pos: number }[] = []
   loop: [number, number]; ready = false; started = 0; /** Context time at which its first sample would have been heard. */ zero = 0
-  constructor(private m: Mixer, readonly name: string, dest: AudioNode, o: PlayOptions, mood: number) {
+  constructor(private m: Mixer, readonly name: string, dest: AudioNode, o: MusicPlayOptions, mood: number) {
     const c = m.ctx, meta = m.g.assets.meta('music', name)!; this.out = c.createGain(); this.out.gain.value = 0; this.low = c.createBiquadFilter(); this.low.type = 'lowpass'; this.low.Q.value = -3; this.body = c.createGain(); this.body.connect(this.low).connect(this.out).connect(dest); this.mood(mood, 0)
     this.loop = [meta.loopStart ?? 0, meta.loopEnd ?? meta.dur ?? 1e9]; this.pos = Math.min(o.from ?? 0, this.loop[1] - 1)
     m.g.assets.bytes('music', name).then(async (data) => { if (meta.cut) this.frames = split(data) ; if (!this.frames) { this.whole = await c.decodeAudioData(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer); if (!meta.loopEnd) this.loop = [0, this.whole.duration] } await this.more(); this.ready = true }).catch((e) => { this.off = true; report(new Error(`The music "${name}" could not be decoded (${e?.message ?? e}).\n  Fix: save it again as an ordinary MP3 file.`)) })
@@ -104,26 +104,26 @@ type Playing = { kind: 'band'; band: Band } | { kind: 'track'; track: Track }
 /** What g.music talks to. */
 export class Music {
   readonly player: MusicPlayer; readonly kit: Kit
-  private cur?: Playing & { id: string; volume: number; t0: number; m0: number; fade: number; on: boolean }; private want = 0.5; private asked = false; private drums?: Band; private sting?: { notes: Fl; at: number; key: number; beat: number; strip: Band }
+  private cur?: Playing & { id: string; volume: number; t0: number; m0: number; fade: number; on: boolean }; private want = 0.5; private asked = false; private drums?: Band
   constructor(readonly g: Game, readonly m: Mixer) {
     this.kit = new Kit(m.bank, m.ctx); const self = this
-    const f = ((name, o = {}) => { this.asked = true; this.set(name, check(o, 'PlayOptions', 'g.music') ?? {}) }) as MusicPlayer
+    const f = ((name, o = {}) => { this.asked = true; this.set(name, check(o, 'MusicPlayOptions', 'g.music') ?? {}) }) as MusicPlayer
     f.mood = (x, seconds) => { if (Number.isNaN(x)) return warn('g.music.mood(NaN) was ignored.', 'Pass 0 (calm) to 1 (fierce).'); if (Math.abs(this.want - clamp(x)) < 0.004) return; this.want = clamp(x); this.apply(seconds) }
     f.stinger = (k) => this.stinger(k); f.notes = (a, b, part) => this.notes(a, b, part)
     Object.defineProperties(f, { beat: { get: () => self.beat }, bpm: { get: () => self.bpm }, now: { get: () => self.cur?.id ?? null } }); this.player = f
   }
   private apply(seconds?: number) { const c = this.cur; if (c?.kind === 'band') c.band.mood(this.want, seconds); else { c?.track.mood(this.want, seconds); this.drums?.mood(this.want, seconds) } }
-  private set(name: string | MusicOptions | null, o: PlayOptions) {
+  private set(name: string | MusicOptions | null, o: MusicPlayOptions) {
     const { g, m } = this, fade = o.fade ?? 1.5, c = m.ctx
     if (name === null || name === undefined) { this.end(c.currentTime, fade); this.cur = undefined; return }
     const style = typeof name === 'object' ? name : undefined; let id: string
     if (style) {
       check(style, 'MusicOptions', 'g.music'); const s = STYLES[style.style] ? style.style : STYLE_ALSO[style.style]; if (!s) return report(new Error(`g.music({ style: '${style.style}' }): there is no such style.\n  Fix: ${suggest(style.style, Object.keys(STYLES)) || `Choose one of: ${Object.keys(STYLES).join(', ')}.`}`))
       id = `${s}${style.seed !== undefined ? '#' + style.seed : ''}`; if (this.cur?.id === id) return
-      const packs: string[] = g.tool.catalog?.data ?? [], gone = STYLES[s].parts.flatMap((p) => p.inst).filter((i) => packs.includes(`band_${i}`) && !g.assets.has('data', `band_${i}`)); if (gone.length) warn(`g.music({ style: '${style.style}' }) plays without its recorded instruments (${[...new Set(gone)].slice(0, 4).join(', ')} …), which sound far better.`, s !== style.style ? `Call the style by its own name: '${s}'.` : `Write the name of the style in quotes somewhere in your code, for example game({ assets: ['${s}'], … }).`)
+      const packs: string[] = g.tool.catalog?.data ?? [], gone = STYLES[s].parts.flatMap((p) => p.inst).filter((i) => packs.includes(`band_${i}`) && !g.assets.has('data', `band_${i}`)); if (gone.length) warn(`g.music({ style: '${style.style}' }) plays without its recorded instruments (${[...new Set(gone)].slice(0, 4).join(', ')} …), which sound far better.`, s !== style.style ? `Call the style by its own name: '${s}'.` : `Add the name of the style to your game: game({ assets: ['${s}'], … }).`)
       let key: number | undefined; if (style.key !== undefined) { const f = hz(style.key + '4'); if (Number.isNaN(f)) return report(new Error(`g.music({ key: '${style.key}' }) is not a note.\n  Fix: use a letter from A to G, with # or b if you like: 'D', 'F#', 'Bb'.`)); key = Math.round(69 + 12 * Math.log2(f / 440)) % 12 }
       if (style.intensity !== undefined) this.want = clamp(style.intensity)
-      const bo: BandOptions = { seed: style.seed ?? 1, key, bpm: style.tempo && Math.min(220, Math.max(40, style.tempo)), shade: style.mood, mood: this.want }
+      const bo: BandOptions = { seed: style.seed ?? STYLES[s].first ?? 1, key, bpm: style.tempo && Math.min(220, Math.max(40, style.tempo)), shade: style.mood, mood: this.want }
       this.swap(id, { kind: 'band', band: new Band(this.kit, s, bo, m.graph.bus.music) }, fade, o.volume ?? 1)
     } else {
       id = name as string; if (this.cur?.id === id) return
@@ -152,12 +152,11 @@ export class Music {
   private get base() { const c = this.cur, key = c?.kind === 'band' ? c.band.song.key : 0; return 60 + (key > 6 ? key - 12 : key) }
   stinger(kind: string) {
     const s = STINGERS[kind]; if (!s) return report(new Error(`g.music.stinger('${kind}'): there is no such flourish.\n  Fix: ${suggest(kind, Object.keys(STINGERS))}`))
-    const c = this.cur, base = this.base, at = this.m.ctx.currentTime + 0.05; let host = c?.kind === 'band' ? c.band : undefined
-    host ??= this.quiet ??= new Band(this.kit, 'calm', { seed: 1 }, this.m.graph.bus.ui); const out = this.m.ctx.createGain(); out.gain.value = 0.7; out.connect(this.m.graph.bus.ui); this.m.duck(s.seconds, 0.85)
-    for (const [name, t, d, n, v] of s.notes) { const inst = this.who(name), p = INSTRUMENTS[inst].drum ? 0 : base + n, x = this.kit.get(inst, p, v, true); if (x?.buffer) host.note(x, HELD[inst], at + t * 60 / s.bpm, d * 60 / s.bpm, p, v, out) }
+    const base = this.base, at = this.m.ctx.currentTime + 0.05, out = this.m.ctx.createGain(); out.gain.value = 0.7; out.connect(this.m.graph.bus.ui); this.m.duck(s.seconds, 0.85)
+    for (const [name, t, d, n, v] of s.notes) { const inst = this.who(name), p = INSTRUMENTS[inst].drum ? 0 : base + n, x = this.kit.get(inst, p, v, true); if (x?.buffer) this.kit.note(x, HELD[inst], at + t * 60 / s.bpm, d * 60 / s.bpm, p, v, out) }
     this.m.note({ name: `stinger ${kind}`, time: +this.g.time.toFixed(3), volume: 1, bus: 'music', from: 'synth' }); setTimeout(() => out.disconnect(), (s.seconds + 4) * 1000)
   }
-  private quiet?: Band; private practised = false
+  private practised = false
   /** When the next bar of what is playing begins. */
   private nextBar(p: Playing, after: number) {
     if (p.kind === 'band') { const b = p.band, bar = b.beat * b.song.meter; return b.start + Math.ceil((after - b.start) / bar) * bar }
@@ -167,8 +166,8 @@ export class Music {
   /** Drums join a library track above the middle of the scale, in its own time. */
   private heat(until: number) {
     const p = this.cur, m = p?.kind === 'track' && p.on ? this.g.assets.meta('music', p.track.name) : undefined
-    if (!m?.bpm || (this.want < 0.56 && !this.drums)) return
-    if (!this.drums) this.drums = new Band(this.kit, 'drums', { bpm: m.bpm, mood: this.want }, this.m.graph.bus.music, OVERLAY)
+    if (!m?.bpm || !m.drums || (this.want < 0.56 && !this.drums)) return
+    if (!this.drums) this.drums = new Band(this.kit, 'drums', { bpm: m.bpm, mood: this.want }, this.m.graph.bus.music, OVERLAY[m.drums])
     const d = this.drums; if (!d.ready) return
     if (!d.start) { d.start = this.nextBar(p!, this.m.ctx.currentTime + 0.15); d.out.gain.value = p!.volume } else { const bar = 240 / m.bpm, off = ((this.nextBar(p!, d.start - 0.02) - d.start) % bar + bar) % bar; if (off > 0.004 && off < bar - 0.004) d.start += off > bar / 2 ? off - bar : off }
     d.play(until)

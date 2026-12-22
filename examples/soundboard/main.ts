@@ -6,7 +6,7 @@ import { MOTORS } from 'geco/audio/engines'
 import { VOICES } from 'geco/audio/voice'
 import { PLACES } from 'geco/audio/ambience'
 game({
-  title: 'Soundboard', assets: ['orchestral', 'battle', 'dungeon', 'folk', 'pirate', 'chiptune', 'synthwave', 'lofi', 'techno', 'horror', 'jazz', 'western', 'ambient', 'tribal', 'puzzle', 'heavymetal', 'calm', 'funk', 'eastern', 'winter'],
+  title: 'Soundboard', assets: ['data:band_*'],
   play(g) {
     g.sky({ time: 15 }); g.camera.look([0, 3, -9], [0, 1, 0]); const b = g.box({ pos: [0, 1, 0], mat: 'tomato' })
     const page = document.createElement('div'); page.style.cssText = 'position:absolute;inset:0;overflow:auto;padding:18px 22px;font:14px/1.4 system-ui;color:#eef;background:#0f1420cc;touch-action:auto;user-select:text'; g.root.append(page)

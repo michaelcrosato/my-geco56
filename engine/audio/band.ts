@@ -18,7 +18,7 @@ export class Kit {
     let p = this.packs.get(inst); if (p) return p
     const m = this.bank.g.assets.meta('data', `band_${inst}`) as AssetMeta | undefined; if (!m) return
     this.packs.set(inst, p = { shift: 0, notes: m.notes }); const pack = p
-    this.waiting++; this.bank.g.assets.bytes('data', `band_${inst}`).then((b) => this.ctx.decodeAudioData(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)).then((b) => {
+    this.waiting++; this.bank.g.assets.bytes('data', `band_${inst}`).then((b) => this.bank.decode(b, 32000)).then((b) => {
       const x = b.getChannelData(0), n = Math.min(x.length, Math.round(b.sampleRate * 0.16)); let at = 0; for (let i = 0; i < n; i++) if (Math.abs(x[i]) > Math.abs(x[at])) at = i // a click at 50 ms shows how much silence this browser put in front
       pack.shift = Math.abs(x[at]) > 0.1 ? at / b.sampleRate - 0.05 : 0; pack.buffer = b
     }).catch(() => { this.packs.set(inst, { shift: 0, notes: [] }) }).finally(() => { this.waiting-- })
@@ -42,7 +42,15 @@ export class Kit {
     }
     return I.drum ? { ...x, root: midi } : x
   }
-  private turn = 0
+  private turn = 0; private dice = new Dice(5)
+  /** Plays one note. */
+  note(x: Voice, off: number | undefined, at: number, long: number, midi: number, v: number, dest: AudioNode) {
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), rate = x.root && midi ? 2 ** ((midi - x.root) / 12) : 1 + this.dice.bi() * 0.012, loud = x.gain * (Math.min(1, v) / 0.85) ** 1.5
+    s.buffer = x.buffer!; s.playbackRate.value = rate; g.gain.value = loud; s.connect(g).connect(dest); let end = at + x.length / rate
+    if (x.hold && off !== undefined) { s.loop = true; s.loopStart = x.hold[0]; s.loopEnd = x.hold[1]; end = at + long + off * 1.6 } else if (off !== undefined) end = Math.min(end, at + long + off * 1.6)
+    if (off !== undefined && at + long < at + x.length / rate || s.loop) { g.gain.setValueAtTime(loud, at + long); g.gain.setTargetAtTime(0, at + long, off! / 3.2) }
+    s.start(at, x.from); s.stop(Math.max(at + 0.02, end)); s.onended = () => { s.disconnect(); g.disconnect() }; return s
+  }
   room(kind: Style['space'][0]) { let b = this.rooms.get(kind); if (!b) { const s = impulse(kind, this.ctx.sampleRate, 3.4); b = this.ctx.createBuffer(2, s[0].length, this.ctx.sampleRate); s.forEach((x, i) => b!.copyToChannel(x as any, i)); this.rooms.set(kind, b) } return b }
 }
 /** Makes the end of a held stretch flow into its beginning. */
@@ -51,7 +59,7 @@ function round(ch: Float32Array[], sr: number, [a, b]: [number, number]) {
   for (const x of ch) for (let i = 0; i < f; i++) { const t = (i + 1) / f, k = e - f + i; x[k] = x[k] * Math.cos(t * Math.PI / 2) + x[k - n] * Math.sin(t * Math.PI / 2) }
 }
 
-interface Strip { part: Part; gain: GainNode; cut?: BiquadFilterNode; at: number }
+interface Strip { part: Part; gain: GainNode; cut?: BiquadFilterNode; at: number; /** When each plucked note was last played, and on which of two takes the next one is. */ last: Map<number, number>; flip: boolean }
 export interface BandOptions { seed?: number; key?: number; bpm?: number; shade?: 'bright' | 'dark'; mood?: number; /** Only these instruments, to check one by itself. */ solo?: string[] }
 /** A composed piece that is playing. */
 export class Band {
@@ -61,15 +69,17 @@ export class Band {
   constructor(readonly kit: Kit, name: string, readonly o: BandOptions, dest: AudioNode, own?: Style) {
     const c = kit.ctx, S = this.style = own ?? STYLES[name]; this.song = compose(name, o, S); this.level = o.mood ?? 0.5
     const g = (v = 1) => { const n = c.createGain(); n.gain.value = v; this.nodes.push(n); return n }
-    this.out = g(0); this.out.connect(dest); const main = this.main = g(this.swell(this.level)); 
-    // mastering: lows and highs, then a compressor that holds the players together (what it adds by itself is taken out)
-    const lo = c.createBiquadFilter(), hi = c.createBiquadFilter(), press = c.createDynamicsCompressor(), [th, ratio] = S.press ?? [-18, 2], back = g((S.out ?? 1) * 10 ** (0.6 * th * (1 - 1 / ratio) / 20)); lo.type = 'lowshelf'; lo.frequency.value = 140; lo.gain.value = S.tone?.[0] ?? 0; hi.type = 'highshelf'; hi.frequency.value = 3800; hi.gain.value = S.tone?.[1] ?? 0; press.threshold.value = th; press.ratio.value = ratio; press.knee.value = 0; press.attack.value = 0.012; press.release.value = 0.16; main.connect(lo).connect(hi).connect(press).connect(back).connect(this.out); this.nodes.push(lo, hi, press)
+    this.out = g(0); this.out.connect(dest); const main = this.main = g(this.swell(this.level))
+    // mastering: lows and highs, the width, then a compressor that holds the players together (what it adds by itself is taken out)
+    const lo = c.createBiquadFilter(), hi = c.createBiquadFilter(), press = c.createDynamicsCompressor(), [th, ratio] = S.press ?? [-18, 2], back = this.back = g(); this.pressed = (S.out ?? 1) * 10 ** (0.6 * th * (1 - 1 / ratio) / 20); back.gain.value = this.pressed * (0.8 + 0.4 * this.level); lo.type = 'lowshelf'; lo.frequency.value = 140; lo.gain.value = S.tone?.[0] ?? 0; hi.type = 'highshelf'; hi.frequency.value = 3800; hi.gain.value = S.tone?.[1] ?? 0; press.threshold.value = th; press.ratio.value = ratio; press.knee.value = 0; press.attack.value = 0.012; press.release.value = 0.16; back.connect(this.out); press.connect(back); this.nodes.push(lo, hi, press); let last: AudioNode = main.connect(lo).connect(hi)
+    if (S.wide) { const split = c.createChannelSplitter(2), join = c.createChannelMerger(2); for (const i of [0, 1]) for (const j of [0, 1]) { const x = g((1 + (i === j ? S.wide : -S.wide)) / 2); split.connect(x, i); x.connect(join, 0, j) } last.connect(split); last = join; this.nodes.push(split, join) }
+    last.connect(press)
     const dry = g(), pump = g(), room = g(), echo = g(); dry.connect(main); pump.connect(main); this.bus = { dry, pump, room, echo }
     const conv = c.createConvolver(); conv.normalize = false; conv.buffer = kit.room(S.space[0]); const wet = g(S.space[1]), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; room.connect(hp).connect(conv).connect(wet).connect(main); this.nodes.push(conv, hp)
     if (S.echo) { const d = c.createDelay(2), f = c.createBiquadFilter(), fb = g(S.echo[1]); f.type = 'lowpass'; f.frequency.value = 3200; d.delayTime.value = Math.min(1.9, S.echo[0] * 60 / this.song.bpm); echo.connect(d).connect(f).connect(fb).connect(d); const side = c.createStereoPanner(); side.pan.value = 0.25; f.connect(side).connect(main); const eg = g(0.35); f.connect(eg).connect(room); this.nodes.push(d, f, side) }
     this.wire(); this.prepare()
   }
-  private main: GainNode; private swell(m: number) { return (this.style.gain ?? 1) * (0.8 + 0.35 * m) }
+  private main: GainNode; private back: GainNode; private pressed = 1; private swell(m: number) { return (this.style.gain ?? 1) * (0.8 + 0.35 * m) }
   /** Beats played before this time through. */ private before = 0
   private following() { return this.next ??= compose(this.song.style, { ...this.o, seed: this.song.seed, key: this.song.key, bpm: this.song.bpm, pass: this.song.pass + 1 }, this.style) }
   /** Notes between two beats counted from the very beginning, in this time through and the next. */
@@ -86,7 +96,7 @@ export class Band {
       if (d.role === 'pad' || d.role === 'arp' || d.role === 'comp') { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = d.role === 'pad' ? 150 : 120; last = last.connect(f); this.nodes.push(f) }
       last.connect(pan); pan.connect(d.pump ? this.bus.pump : this.bus.dry); this.nodes.push(gain, pan)
       for (const [send, amount] of [['room', d.room], ['echo', d.echo]] as const) if (amount) { const s = c.createGain(); s.gain.value = amount; pan.connect(s).connect(this.bus[send]); this.nodes.push(s) }
-      this.strips.push({ part, gain, cut, at: 0 })
+      this.strips.push({ part, gain, cut, at: 0, last: new Map(), flip: false })
     }
   }
   private loud(p: Part, m: number) { if (this.o.solo && !this.o.solo.includes(p.inst)) return 0; const [a, b] = p.def.mood ?? [0, 1]; return (p.def.gain ?? 0.6) * (a <= 0 ? 1 : smooth(a - 0.08, a + 0.08, m)) * (b >= 1 ? 1 : 1 - smooth(b - 0.08, b + 0.08, m)) }
@@ -100,7 +110,7 @@ export class Band {
   /** Beats, with the swing of the style, to seconds. */
   time(t: number) { const [u, s] = this.song.swing, w = u * 2, k = Math.floor(t / w + 1e-6), x = t / w - k; return this.start + (k + (x < 0.5 ? x * 2 * s : s + (x - 0.5) * 2 * (1 - s))) * w * this.beat }
   /** Changes how fierce it is, over some seconds. */
-  mood(m: number, seconds = 1.2) { this.level = clamp(m); const now = this.kit.ctx.currentTime; this.main.gain.setTargetAtTime(this.swell(this.level), now, seconds / 3); for (const s of this.strips) { s.gain.gain.setTargetAtTime(this.loud(s.part, this.level), now, seconds / 3); if (s.cut) s.cut.frequency.setTargetAtTime(s.part.def.cut![0] * (s.part.def.cut![1] / s.part.def.cut![0]) ** this.level, now, seconds / 3) } }
+  mood(m: number, seconds = 1.2) { this.level = clamp(m); const now = this.kit.ctx.currentTime; this.main.gain.setTargetAtTime(this.swell(this.level), now, seconds / 3); this.back.gain.setTargetAtTime(this.pressed * (0.8 + 0.4 * this.level), now, seconds / 3); for (const s of this.strips) { s.gain.gain.setTargetAtTime(this.loud(s.part, this.level), now, seconds / 3); if (s.cut) s.cut.frequency.setTargetAtTime(s.part.def.cut![0] * (s.part.def.cut![1] / s.part.def.cut![0]) ** this.level, now, seconds / 3) } }
   /** Sends all notes up to a moment to the sound card. */
   play(until: number) {
     const c = this.kit.ctx, end = this.song.bars * this.song.meter
@@ -112,21 +122,17 @@ export class Band {
         const when = Math.max(at, c.currentTime), long = n.d * this.beat
         // A section recorded as one point is spread out by a second take on the other side.
         if (x.other && this.wide && (d.role === 'pad' || d.role === 'comp') && x.hold) { let e = this.spread.get(s); if (!e) { e = [-0.8, 0.8].map((p) => { const q = c.createStereoPanner(); q.pan.value = p; q.connect(s.gain); this.nodes.push(q); return q }); this.spread.set(s, e) } this.note(x, I.off, when, long, n.p, n.v * 0.82, e[0]); this.note(x.other, I.off, when + 0.012, long, n.p + 0.04, n.v * 0.78, e[1]) }
-        else this.note(d.id === 'r' && x.other ? x.other : x, I.off, when, long, n.p, n.v, s.gain)
+        else { // a note that comes again soon is played on another take, as no hand plucks twice the same
+          const again = !I.drum && !x.hold && !!x.other && at - (s.last.get(n.p) ?? -9) < 0.9; if (!I.drum && !x.hold) s.last.set(n.p, at); if (again) s.flip = !s.flip
+          this.note((d.id === 'r' || (again && s.flip)) && x.other ? x.other : x, I.off, when, long, n.p, n.v * (x.hold ? 1 : 1 + this.dice.bi() * 0.08), s.gain)
+        }
         if (this.style.pump && s.part.inst.startsWith('kick')) { const p = this.bus.pump.gain; p.setValueAtTime(1 - this.style.pump * Math.min(1, this.loud(s.part, this.level) * 1.2), Math.max(at, c.currentTime)); p.linearRampToValueAtTime(1, Math.max(at, c.currentTime) + Math.min(0.3, this.beat * 0.8)) }
       }
     }
     if (this.time(end) < until + 6) this.following()
     if (this.time(end) < until && this.next) { this.start = this.time(end); this.before += end; this.song = this.next; this.next = undefined; this.strips.forEach((s, i) => { s.part = this.song.parts[i]; s.at = 0 }); this.play(until) }
   }
-  /** One note. */
-  note(x: Voice, off: number | undefined, at: number, long: number, midi: number, v: number, dest: AudioNode) {
-    const c = this.kit.ctx, s = c.createBufferSource(), g = c.createGain(), rate = x.root && midi ? 2 ** ((midi - x.root) / 12) : 1 + this.dice.bi() * 0.012, loud = x.gain * (Math.min(1, v) / 0.85) ** 1.5
-    s.buffer = x.buffer!; s.playbackRate.value = rate; g.gain.value = loud; s.connect(g).connect(dest); let end = at + x.length / rate
-    if (x.hold && off !== undefined) { s.loop = true; s.loopStart = x.hold[0]; s.loopEnd = x.hold[1]; end = at + long + off * 1.6 } else if (off !== undefined) end = Math.min(end, at + long + off * 1.6)
-    if (off !== undefined && at + long < at + x.length / rate || s.loop) { g.gain.setValueAtTime(loud, at + long); g.gain.setTargetAtTime(0, at + long, off! / 3.2) }
-    s.start(at, x.from); s.stop(Math.max(at + 0.02, end)); this.playing.add(s); s.onended = () => { s.disconnect(); g.disconnect(); this.playing.delete(s) }
-  }
+  private note(x: Voice, off: number | undefined, at: number, long: number, midi: number, v: number, dest: AudioNode) { const s = this.kit.note(x, off, at, long, midi, v, dest); this.playing.add(s); s.addEventListener('ended', () => this.playing.delete(s)) }
   /** Fades it out and frees it. */
   stop(at: number, fade: number) { const c = this.kit.ctx, g = this.out.gain; g.cancelScheduledValues(at); g.setTargetAtTime(0, at, Math.max(0.01, fade / 3.5)); const wait = (at - c.currentTime + fade * 1.3 + 0.3) * 1000; setTimeout(() => { for (const s of this.playing) try { s.stop() } catch { /* not started */ } for (const n of this.nodes) n.disconnect() }, wait) }
 }

@@ -3,7 +3,7 @@ import type { Entity } from '../core/entity'
 import { fxRng, type Place } from '../core/math'
 import { fail, suggest } from '../core/errors'
 import { cook, polish, type RecipeOptions } from './dsp'
-import { Emitter, type Mixer } from './mixer'
+import { Emitter, soft, type Mixer } from './mixer'
 
 export type VoiceKind = 'man' | 'woman' | 'child' | 'elder' | 'giant' | 'robot' | 'ghost' | 'critter' | 'alien' | 'blip'
 export interface VoiceOptions {
@@ -68,7 +68,7 @@ export class Speaking {
   constructor(private m: Mixer, readonly text: string, /** How long it takes. */ readonly seconds: number, notes: [number, number, number, number][], stretch: number, kind: VoiceKind, o: VoiceOptions) {
     const c = m.ctx; let per = banks.get(c); if (!per) banks.set(c, per = new Map()); let bank = per.get(kind); const sr = c.sampleRate
     if (!bank) { per.set(kind, bank = Array.from({ length: 20 }, () => ({}))); bank.forEach((slot, i) => m.bank.queue((function* () { const s = yield* cook(syllable(kind, VOWELS[i % 5], ONSETS[Math.floor(i / 5)]), sr, i + 1); return polish(s, sr, -19) })(), (s) => { slot.b = c.createBuffer(s.length, s[0].length, sr); s.forEach((x, k) => slot.b!.copyToChannel(x as any, k)) }, true)) }
-    this.e = new Emitter(m, o.at as any, 'voice', 40); const t0 = c.currentTime + 0.05, vol = o.volume ?? 1, p = o.pitch ?? 1; let i = 0; this.end = m.time + seconds + 0.6
+    this.e = new Emitter(m, o.at as any, 'voice', 40); const t0 = c.currentTime + 0.05, vol = soft(o.volume ?? 1), p = o.pitch ?? 1; let i = 0; this.end = m.time + seconds + 0.6
     m.talk.add(this); this.next = () => { // a little ahead of time, so that stopping is instant
       while (i < notes.length && t0 + notes[i][0] * stretch < c.currentTime + 0.25) { const [t, k, semi, g] = notes[i++], b = bank![k].b; if (!b) continue; const s = c.createBufferSource(), v = c.createGain(); s.buffer = b; s.playbackRate.value = p * 2 ** (semi / 12) * m.slow; v.gain.value = g * vol; s.connect(v).connect(this.e.in); s.start(Math.max(c.currentTime, t0 + t * stretch)); s.onended = () => { s.disconnect(); v.disconnect(); this.srcs.splice(this.srcs.indexOf(s), 1) }; this.srcs.push(s) }
     }; m.duck(seconds, 0.3)

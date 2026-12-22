@@ -4,7 +4,7 @@ import type { Entity } from '../core/entity'
 import { clamp, damp, type Place } from '../core/math'
 import { fail, suggest, warn } from '../core/errors'
 import { Dice, loudness, polish, cook, type RecipeOptions } from './dsp'
-import { Emitter, type Mixer } from './mixer'
+import { Emitter, soft, type Mixer } from './mixer'
 
 export interface EngineOptions {
   /** The vehicle it belongs to, or a place. */
@@ -83,7 +83,7 @@ export class Engine {
   private e: Emitter; private loops?: { b: AudioBuffer; u: number; load: number }[]; private on = new Map<number, { src: AudioBufferSourceNode; g: GainNode; idle: number }>(); private r = 0; private l = 0; private gain: number; private off = false
   /** @internal */ constructor(private m: Mixer, readonly kind: EngineKind, private o: EngineOptions) {
     if (!MOTORS[kind]) fail(`g.audio.engine('${kind}'): there is no engine called "${kind}".`, suggest(kind, Object.keys(MOTORS)))
-    this.gain = o.volume ?? 1; this.e = new Emitter(m, o.at as any, 'sfx', o.range ?? 90); this.e.in.gain.value = 0
+    this.gain = soft(o.volume ?? 1); this.e = new Emitter(m, o.at as any, 'sfx', o.range ?? 90); this.e.in.gain.value = 0
     let per = cache.get(m.ctx); if (!per) cache.set(m.ctx, per = new Map()); this.loops = per.get(kind)
     if (!this.loops) m.bank.queue(motorLoops(kind, m.ctx.sampleRate) as any, (list: any) => { const l = list.map((x: any) => { const b = m.ctx.createBuffer(1, x.s[0].length, m.ctx.sampleRate); b.copyToChannel(x.s[0], 0); return { b, u: x.u, load: x.load } }); per!.set(kind, l); this.loops = l }, true)
     m.engines.add(this)

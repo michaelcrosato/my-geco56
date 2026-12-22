@@ -177,7 +177,7 @@ function string(o: RecipeOptions, n: number, sr: number, seed: number): Float32A
   for (let i = 0; i < whole; i++) { lp += (R.bi() - lp) * c; line[i] = lp; mean += lp / whole }
   for (let i = 0; i < whole; i++) line[i] -= mean
   const src = line.slice(); for (let i = 0; i < whole; i++) line[i] = (src[i] - src[(i + pluck) % whole] * 0.9) * 0.8 // where the finger is
-  let w = 0, x1 = 0, a1 = 0, y1 = 0; const slide = Math.log(hz(o.to ?? f) / f); void slide
+  let w = 0, x1 = 0, a1 = 0, y1 = 0
   for (let i = 0; i < n; i++) {
     const x = line[w]; out[i] = x
     const s = g * ((1 - damp) * x + damp * x1); x1 = x

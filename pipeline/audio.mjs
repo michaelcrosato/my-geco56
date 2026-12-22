@@ -34,10 +34,12 @@ function fatten(x, name, recipe) {
   let p = 0, e = 0; for (const v of x[0]) p = Math.max(p, Math.abs(v)); const k = Math.exp(-1 / (0.04 * SR)); for (let i = 0; i < x[0].length; i++) { e = Math.max(Math.abs(x[0][i]), e * k, p * 0.004); x[0][i] *= (e / p) ** -0.34 }
   const s = dsp.polish(dsp.run(dsp.cook(dsp.RECIPES[recipe], SR, name.length + +(/\d+$/.exec(name)?.[0] ?? 1) * 11)), SR, dsp.loudness(x, SR) - 3), n = Math.max(x[0].length, s[0].length), y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = (x[0][i] ?? 0) + ((s[0][i] ?? 0) + ((s[1] ?? s[0])[i] ?? 0)) * 0.5; return [y]
 }
+/** Loudness of a whole piece as broadcasters measure it. */
+const lufs = (x, a = 0, b = x[0].length) => { const y = x.map((c) => dsp.weigh(c.subarray(a, b), SR)), w = Math.round(0.4 * SR), v = []; for (let i = 0; i + w <= y[0].length; i += w >> 2) { let s = 0; for (const c of y) for (let j = i; j < i + w; j += 2) s += c[j] * c[j] * 2; v.push(s / w) } const l = (s) => -0.691 + 10 * Math.log10(s + 1e-12), mean = (a) => l(a.reduce((p, q) => p + q, 0) / Math.max(1, a.length)), loud = v.filter((s) => l(s) > -70), m = mean(loud); return mean(loud.filter((s) => l(s) > m - 10)) }
 const wordsOf = (name, tags = []) => [...new Set([...name.replace(/_\d+$/, '').split('_'), ...tags])].filter((t) => !['loop', 'ambience', 'synthetic', 'stylised'].includes(t) || name.includes(t)).join(' ')
 function effect(name, it, from, to, o) {
   const long = Math.min(to - from, o.max + 0.4), hum = /thunder|explosion|boom|bass|cinematic|shot|engine|giant/.test(name) ? 32 : 70
-  let x = trim(decode(path.join(RAW, it.file), 1, `highpass=f=${o.hp ?? hum}`, from, long), o.fat ? -60 : -46); if (o.fat) x = fatten(x, name, o.fat)
+  let x = trim(decode(path.resolve(RAW, it.file), 1, `highpass=f=${o.hp ?? hum}`, from, long), o.fat ? -60 : -46); if (o.fat) x = fatten(x, name, o.fat)
   if (x[0].length > o.max * SR || to - from > long) { x = x.map((c) => c.slice(0, Math.round(o.max * SR))); fade(x, Math.min(0.8, o.max * 0.3)) }
   x = dsp.polish(x, SR, level(o.vol)); const long2 = x[0].length / SR; if (long2 < 0.09) x = x.map((c) => { const y = new Float32Array(Math.round(0.09 * SR)); y.set(c); return y }) // an MP3 of a few samples comes out empty
   const f = `sfxs/${name}.mp3`, b = encode(x, path.join(OUT, f), 64); return { f, t: 'mp3', b, dur: +long2.toFixed(3), tags: wordsOf(name, it.tags), src: it.pack }
@@ -48,9 +50,12 @@ export const repeatHead = (ch, n) => ch.map((x) => { const y = new Float32Array(
 function round(kind, name, it, o) {
   const place = kind === 'ambience', ch = place && it.channels > 1 ? 2 : 1, a = it.seamless ? 0 : it.loopStart ?? 0, b = it.seamless ? it.seconds : it.loopEnd ?? it.seconds, file = path.join(RAW, it.file); let x
   const whole = it.seamless && it.seconds <= o.max * 1.4
-  if (whole) x = decode(file, ch, `highpass=f=${o.hp ?? 32}`)
-  else { const all = decode(file, ch, `highpass=f=${o.hp ?? 45}`, Math.max(0, a - 0.05), Math.min(b - a + 3, it.seconds - a)), fold = Math.min(2, o.max * 0.2, all[0].length / SR * 0.2), need = Math.min(all[0].length / SR, o.max + fold), s = calm(all[0], need); x = all.map((c) => dsp.seamless(c.slice(s, s + Math.round(need * SR)), SR, fold)) }
-  x = dsp.polish(x, SR, level(o.vol), true); const long = x[0].length / SR; x = repeatHead(x, Math.min(x[0].length, Math.round(0.14 * SR)))
+  if (whole) x = decode(file, ch, `highpass=f=${o.hp ?? 32}`).map((c) => dsp.seamless(c, SR, 0.012)) // they say they join, and nearly do
+  else { const all = decode(file, ch, `highpass=f=${o.hp ?? 45}${o.hp > 400 ? `,highpass=f=${o.hp}` : ''}`, Math.max(0, a - 0.05), o.exact ? b - a : Math.min(b - a + 3, it.seconds - a)), fold = Math.min(2, o.max * 0.2, all[0].length / SR * 0.2), need = Math.min(all[0].length / SR, o.max + fold), s = calm(all[0], need); if (o.mix) { const it2 = JSON.parse(fs.readFileSync(path.join(RAW, 'INDEX.json'), 'utf8')).find((q) => q.family === o.mix[0] && q.pick), more = decode(path.join(RAW, it2.file), ch, 'highpass=f=60', it2.loopStart ?? 0).map((c) => dsp.seamless(c, SR, 1.2)), k = 10 ** ((dsp.loudness(all, SR) - dsp.loudness(more, SR)) / 20) * o.mix[1]; all.forEach((c, i) => { for (let j = 0; j < c.length; j++) c[j] += more[i][j % more[i].length] * k }) }
+    x = all.map((c) => dsp.seamless(c.slice(s, s + Math.round(need * SR)), SR, fold)) }
+  x = dsp.polish(x, SR, level(o.vol), true); const long = x[0].length / SR
+  if (place) { let p = 0; for (const c of x) for (const v of c) p = Math.max(p, Math.abs(v)); const g = Math.min(10 ** (Math.max(-16, Math.min(5, -31 - lufs(x))) / 20), 0.9 / p); for (const c of x) for (let i = 0; i < c.length; i++) c[i] *= g } // a bed is as loud as it is on the whole
+  x = repeatHead(x, Math.min(x[0].length, Math.round(0.14 * SR)))
   const f = `${kind}s/${name}.mp3`, bytes = encode(x, path.join(OUT, f), ch > 1 ? 80 : 56); return { f, t: 'mp3', b: bytes, dur: +long.toFixed(3), loop: true, loopStart: SEAM, loopEnd: +(SEAM + long).toFixed(5), tags: wordsOf(name, it.tags), src: it.pack }
 }
 const rename = (f) => { for (const [re, to] of NAMES) if (re.test(f)) return f.replace(re, to); return f }
@@ -73,21 +78,30 @@ function plan() {
 
 // ---- what the build packs for a word in the game's code ----
 const GROUPS = { // words that games use for more than one sound: action names, weapons
-  attack: ['sword_swing', 'hit_punch', 'sword_clash'], heavy: ['whoosh_heavy', 'impact_heavy_hard'], block: ['sword_hit_shield'], roll: ['whoosh_light'], fire: ['shot_pistol', 'gun_empty', 'shell_casing_drop'], shoot: ['shot_pistol', 'gun_empty', 'shell_casing_drop'], throw: ['swoosh', 'thud_desk'], drift: ['car_skid'], honk: ['car_horn'], bow: ['bow_draw', 'bow_shoot', 'arrow_hit'],
-  pistol: ['shot_pistol', 'gun_empty', 'gun_reload', 'shell_casing_drop'], rifle: ['shot_rifle', 'gun_empty', 'rifle_mag_insert', 'rifle_bolt_release'], shotgun: ['shot_shotgun', 'gun_empty', 'shotgun_pump', 'shotgun_shell_insert'], sniper: ['shot_sniper', 'gun_empty', 'bolt_rifle_cycle'], smg: ['shot_smg', 'gun_empty', 'smg_mag_eject'], revolver: ['shot_revolver', 'gun_empty', 'revolver_cylinder_spin'],
+  attack: ['sword_swing', 'hit_punch', 'sword_clash'], heavy: ['whoosh_heavy', 'impact_heavy_hard'], block: ['sword_hit_shield'], roll: ['whoosh_light'], fire: ['fire_loop'], shoot: ['shot_pistol', 'gun_empty', 'shell_casing_drop'], throw: ['swoosh', 'thud_desk'], drift: ['tyre_skid', 'tyre_skid_loop'], skid: ['tyre_skid', 'tyre_skid_loop'], kart: ['tyre_skid', 'tyre_skid_loop', 'metal_drop'], car: ['tyre_skid', 'tyre_skid_loop', 'car_horn', 'metal_drop'], racer: ['tyre_skid', 'tyre_skid_loop', 'metal_drop'], truck: ['tyre_skid', 'tyre_skid_loop', 'car_horn', 'metal_drop'], honk: ['car_horn'], bow: ['bow_draw', 'bow_shoot', 'arrow_hit'],
+  crossbow: ['bow_shoot', 'arrow_hit'], launcher: ['rocket_small_launch'], flame: ['flamethrower'], melee: ['swoosh', 'hit_punch'], pistol: ['shot_pistol', 'gun_empty', 'gun_reload', 'shell_casing_drop'], rifle: ['shot_rifle', 'gun_empty', 'rifle_mag_insert', 'rifle_bolt_release'], shotgun: ['shot_shotgun', 'gun_empty', 'shotgun_pump', 'shotgun_shell_insert'], sniper: ['shot_sniper', 'gun_empty', 'bolt_rifle_cycle'], smg: ['shot_smg', 'gun_empty', 'smg_mag_eject'], revolver: ['shot_revolver', 'gun_empty', 'revolver_cylinder_spin'],
 }
 /** What one walks on in each place. */
 const GROUND = { meadow: 'grass', forest: 'grass', pinewood: 'grass', autumn: 'leaves', jungle: 'leaves', cherry: 'grass', farmland: 'dirt', savanna: 'dirt', mushroom: 'grass', swamp: 'mud', desert: 'sand', beach: 'sand', island: 'sand', canyon: 'gravel', volcano: 'gravel', alien: 'gravel', moon: 'sand', graveyard: 'dirt', wasteland: 'gravel', crystal: 'stone', snow: 'snow', tundra: 'snow', dungeon: 'stone', castle: 'stone', crypt: 'stone', cave: 'stone', temple: 'stone', sewer: 'water', mine: 'gravel', house: 'wood', tavern: 'wood', village: 'dirt', scifi: 'metal', station: 'metal', lab: 'metal', spaceship: 'metal', city: 'stone', office: 'carpet' }
 export async function needs() {
   const { ALSO, LIBRARY, PLACE_LIKE, STYLES } = await engine('names', 'styles'), read = (f) => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).assets : {}, cat = read(CAT), band = read(path.join(OUT, 'catalog/band.json')), words = {}
   const names = Object.keys(cat).filter((k) => k.startsWith('sfx:')).map((k) => k.slice(4)), family = (n) => names.includes(n) ? [n] : names.filter((x) => x.startsWith(n + '_') && /^\d+$/.test(x.slice(n.length + 1))), put = (w, keys) => { if (keys.length) words[w] = [...new Set([...words[w] ?? [], ...keys])] }, sfx = (l) => l.map((n) => 'sfx:' + n)
-  for (const n of new Set(names.map((x) => x.replace(/_\d+$/, '')))) if (!names.includes(n)) put(n, sfx(family(n)))
-  const lib = (n) => { const own = family(n); if (own.length) return own; for (const l of LIBRARY[n] ?? []) { const f = family(l); if (f.length) return f } return [] }
+  const all = []; for (const n of new Set(names.map((x) => x.replace(/_\d+$/, '')))) if (!names.includes(n)) all.push(n)
+  // of a big family a few takes will do; the game can still ask for all with assets: ['shot_pistol_*']
+  const few = (l) => { let s = 0; return l.filter((n, i) => (s += cat['sfx:' + n].b) < 45000 || !i) }
+  const lib = (n) => { const own = family(n); if (own.length) return few(own); for (const l of LIBRARY[n] ?? []) { const f = family(l); if (f.length) return few(f) } return [] }
+  for (const n of all) put(n, sfx(few(family(n))))
   for (const n of Object.keys(LIBRARY)) if (!names.includes(n)) put(n, sfx(lib(n)))
   for (const [w, n] of Object.entries(ALSO)) if (!/^ui_|^tick|^beep/.test(n) && !names.includes(w)) put(w, sfx(lib(n)))
-  for (const [w, l] of Object.entries(GROUPS)) put(w, sfx(l.flatMap(family)))
-  for (const [w, s] of Object.entries(GROUND)) put(w, sfx(family('footstep_' + s)))
+  for (const [w, l] of Object.entries(GROUPS)) put(w, sfx(l.flatMap((n) => few(family(n)))))
+  // a place brings the footsteps of its ground; a borrowed one by its name
+  for (const [w, s] of Object.entries(GROUND)) if (!cat['ambience:' + w]) put(w, sfx(family('footstep_' + s)))
+  // what one can stand beside is also played as a sound: g.sfx('campfire', { at: torch, loop: true })
+  for (const w of ['campfire', 'fireplace', 'waterfall', 'fountain', 'river', 'ocean', 'lava', 'crowd', 'market', 'tavern', 'fan']) if (cat['ambience:' + w]) put(w, ['ambience:' + w])
+  for (const [w, l] of Object.entries({ rain: ['ambience:rain_light'], storm: ['ambience:rain_heavy', 'sfx:thunder', 'sfx:thunder_1'], blizzard: ['ambience:blizzard'] })) put(w, l.filter((k) => cat[k]))
   for (const [w, p] of Object.entries(PLACE_LIKE)) if (cat['ambience:' + p]) put(w, ['ambience:' + p])
+  // an effect brings its sound: g.fx('slash') is heard as 'hit'
+  const fx = path.join(ROOT, 'engine/fx/presets.ts'); if (fs.existsSync(fx)) for (const [, body] of fs.readFileSync(fx, 'utf8').matchAll(/^  (\w+: \{[\s\S]*?)(?=^  \w+: \{|^\})/gm)) { const w = /^\w+/.exec(body)[0], n = /\bsfx: '(\w+)'/.exec(body)?.[1]; if (n && !/^(beep|blip|pop)$/.test(n)) put(w, sfx(lib(n).length ? lib(n) : lib(ALSO[n] ?? n))) }
   const players = (s) => [...new Set(STYLES[s].parts.flatMap((p) => p.inst))].map((i) => `data:band_${i}`).filter((k) => band[k])
   for (const s of Object.keys(STYLES)) put(s, players(s))
   const old = path.join(ROOT, 'engine/needs/audio.json'); fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, JSON.stringify({ always: ALWAYS.filter((k) => cat[k]), words: Object.fromEntries(Object.entries(words).sort(([a], [b]) => a < b ? -1 : 1)) }) + '\n')
@@ -97,16 +111,20 @@ const ALWAYS = ['sfx:win_fanfare', 'sfx:jingle_game_over_1']
 
 async function main([what = 'all', ...only]) {
   dsp = await engine('dsp', 'recipes'); const cat = fs.existsSync(CAT) ? JSON.parse(fs.readFileSync(CAT, 'utf8')) : { sources: {}, assets: {} }, wanted = (n) => !only.length || only.some((x) => n === x || n.replace(/_\d+$/, '') === x)
-  const save = () => { fs.mkdirSync(path.dirname(CAT), { recursive: true }); const used = new Set(Object.values(cat.assets).map((m) => m.src)); cat.sources = Object.fromEntries(Object.entries(cat.sources).filter(([k]) => used.has(k))); cat.assets = Object.fromEntries(Object.entries(cat.assets).sort(([a], [b]) => a < b ? -1 : 1)); fs.writeFileSync(CAT, JSON.stringify(cat, null, 1) + '\n') }
+  const save = () => { for (const [w, s] of Object.entries(GROUND)) { const m = cat.assets['ambience:' + w], l = Object.keys(cat.assets).filter((k) => k.startsWith(`sfx:footstep_${s}_`)); if (m && l.length) m.needs = l } fs.mkdirSync(path.dirname(CAT), { recursive: true }); const used = new Set(Object.values(cat.assets).map((m) => m.src)); cat.sources = Object.fromEntries(Object.entries(cat.sources).filter(([k]) => used.has(k))); cat.assets = Object.fromEntries(Object.entries(cat.assets).sort(([a], [b]) => a < b ? -1 : 1)); fs.writeFileSync(CAT, JSON.stringify(cat, null, 1) + '\n') }
   if (what === 'sfx' || what === 'all') {
     const list = plan(), size = { sfx: 0, ambience: 0 }, n = { sfx: 0, ambience: 0 }
     for (const p of JSON.parse(fs.readFileSync(path.join(RAW, 'MANIFEST.json'), 'utf8'))) cat.sources[p.id] = { name: p.name, author: p.author ?? AUTHORS[p.id] ?? '', licence: p.licence, url: p.page }
     if (!only.length) for (const k of Object.keys(cat.assets)) if (/^(sfx|ambience):/.test(k)) { fs.rmSync(path.join(OUT, cat.assets[k].f), { force: true }); delete cat.assets[k] }
     for (const [kind, name, it, a, b] of list) if (wanted(name)) try { const o = care(it, name), m = it.loop ? round(kind, name, it, { ...o, max: Math.min(24, Math.max(o.max, kind === 'ambience' ? 24 : 8)) }) : effect(name, it, a, b, o); cat.assets[`${kind}:${name}`] = m; size[kind] += m.b; n[kind]++; if (only.length) console.log(kind, name, m.dur, 's', Math.round(m.b / 1024), 'KB', it.file) } catch (e) { console.log(`${kind} ${name}: ${String(e.message ?? e).split('\n')[0]}`) }
-    for (const [kind, name, file, from, long, vol, tags] of EXTRA) if (wanted(name)) { const dir = path.join(RAW, path.dirname(file)), f = fs.readdirSync(dir).find((x) => x.startsWith(path.basename(file))); if (f) { const m = round(kind, name, { file: path.join(path.dirname(file), f), pack: path.dirname(file), channels: 2, seconds: from + long + 6, loopStart: from, loopEnd: from + long + 3, tags: tags.split(' ') }, { vol, max: long }); cat.assets[`${kind}:${name}`] = m; size[kind] += m.b; n[kind]++ } }
+    for (const e of EXTRA) if (wanted(e.name)) {
+      const kind = e.kind ?? 'ambience', dir = path.join(RAW, path.dirname(e.file)), f = fs.readdirSync(dir).find((x) => x.startsWith(path.basename(e.file))), it = { file: path.join(path.dirname(e.file), f ?? ''), pack: path.dirname(e.file), tags: e.tags.split(' ') }, o = { vol: e.vol ?? 0.16, max: e.seconds, hp: e.hp, mix: e.mix }
+      if (!f) { console.log(`${kind} ${e.name}: ${e.file} is missing`); continue }
+      const m = kind === 'sfx' && !e.loop ? effect(e.name, it, e.from, e.from + e.seconds, o) : round(kind, e.name, { ...it, channels: kind === 'sfx' ? 1 : 2, seconds: e.from + e.seconds + 6, loopStart: e.from, loopEnd: e.from + e.seconds + (kind === 'sfx' ? 0 : 3) }, { ...o, max: kind === 'sfx' ? e.seconds * 0.8 : e.seconds - 2, exact: kind === 'sfx' }); cat.assets[`${kind}:${e.name}`] = m; size[kind] += m.b; n[kind]++; if (only.length) console.log(kind, e.name, m.dur, 's', Math.round(m.b / 1024), 'KB')
+    }
     console.log(`${n.sfx} effects ${(size.sfx / 1048576).toFixed(1)} MB, ${n.ambience} ambiences ${(size.ambience / 1048576).toFixed(1)} MB`); save()
   }
-  if (what === 'music' || what === 'all') { const { music } = await import('./music.mjs'); await music(cat, { only, engine, OUT, TUNES }); save() }
+  if (what === 'music' || what === 'all') { const { music } = await import('./music.mjs'); await music(cat, { only, engine, encode, effect, lufs, OUT, TUNES, SEAM }); save() }
   await needs()
 }
 const AUTHORS = { 'radio-aporee-ambience': 'Felix Blume, Frank Schulte, John Grzinich, Rory Smith, Maciej Janasik and others', 'freesound-fsd50k-cc0': 'many recordists on Freesound', 'freesound-cc0-previews': 'Qvantor, GiocoSound, Ali_6868, tonsil5, Breviceps, qubodup, Yoyodaman234 and others', 'designers-choice': 'Nicholas A. Judy' }

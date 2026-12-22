@@ -70,6 +70,15 @@ test('events of the engine make sounds unless the game makes its own', async () 
     g.on('hurt', 'b', () => g.sfx('parry', { at: b })); g.after(0.5, () => { a.hurt(1); b.hurt(1) }); g.after(1, () => a.emit('step', { surface: 'wood' })); g.after(1.5, () => a.emit('jump'))`)
   await s.run(2); const n = (await s.eval((g) => g.audio.log)).map((l) => l.name); assert.equal(n.filter((x) => x === 'hit').length, 1); assert.equal(n.filter((x) => x === 'parry').length, 1); assert.ok(n.includes('footstep_wood') && n.includes('jump')); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('rain and wind come with the weather, and are dulled under a roof', async () => {
+  const s = await play(`g.sky = Object.assign(() => {}, { now: { rain: 0.8, wind: 3 } }); g.plane({ size: 60 }); const h = g.box({ pos: [0, 1, 0], body: 'none' }); g.box({ pos: [20, 5, 0], size: [12, 0.4, 12] }); g.camera.follow(h, { mode: 'third', distance: 4 }); g.after(3, () => h.pos.set(20, 1, 0)); g.after(7, () => { g.sky.now.rain = 0; g.sky.now.wind = 1 })`)
+  const falls = () => s.page.evaluate(() => { const a = window.__geco.g.audio; return [...a.ambience.falls].map(([k, w]) => [k, w.v, w.s.playing, a.mixer.cover]) })
+  await s.run(2); const open = await falls(); await s.run(4); const roof = await falls(); await s.run(3); assert.deepEqual(open.map((x) => [x[0], x[2], x[3]]), [['rain', true, 0], ['wind', true, 0]]); assert.ok(roof[0][3] === 1 && roof[0][1] < open[0][1] * 0.7, `${open} ${roof}`); assert.deepEqual(await falls(), []); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('every sound the engine asks for exists', async () => {
+  const names = new Set(); for (const f of fs.readdirSync(path.join(ROOT, 'engine'), { recursive: true })) if (f.endsWith('.ts') && !/^(audio|generated)/.test(f)) for (const m of fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8').matchAll(/(?:\bsfx(?:\?\.)?\((?:[\w.]+ \?\? )?|\bsfx: |\bui\.sound\()'([a-z_\d]+)'[,)} ]/g)) names.add(m[1])
+  const s = await play(''), none = await s.page.evaluate((l) => l.filter((n) => !window.__geco.g.audio.mixer.bank.def(n)?.takes.length), [...names]); assert.deepEqual(none, []); await s.close()
+})
 test('sound never touches the rules of the game', async () => {
   const code = (noise) => `for (let i = 0; i < 5; i++) g.box({ pos: [g.range(-1, 1), 3 + i, 0], body: 'dynamic', tag: 'c' }); g.plane({ size: 20 }); g.every(0.1, () => { ${noise ? `g.sfx('hit', { at: [1, 0, 1] }); g.sfx('coin');` : ''} g.state.r = g.rng.next() }); ${noise ? `g.music({ style: 'puzzle' }); g.ambience('forest')` : ''}`, out = []
   for (const noise of [false, true]) { const s = await play(code(noise)); await s.run(3); out.push(await s.eval((g) => [g.state.r, ...g.all('c').map((e) => e.pos.y)])); await s.close() } assert.deepEqual(out[0], out[1])
@@ -81,8 +90,22 @@ test('composed music comes out at a good level, moves with the mood, and changes
   assert.equal(soft[2] + loud[2], 0); assert.ok(soft[0] > -36 && loud[0] > soft[0] + 1.5 && loud[0] < -10, `${soft} ${loud}`); assert.ok(loud[1] < 1.6); assert.ok((await s.eval((g) => g.music.notes(0, 64, 'melody'))).length > 0)
   assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a recorded track runs across its loop without a hole, and drums join it in time when the action rises', { skip: !library['music:chip_stage_2'] }, async () => {
+  const s = await play(`g.box({ pos: [0, 1, 0] }); g.state.track = 'chip_stage_2'`, { live: true, tool: { mute: false } })
+  const r = await s.page.evaluate(async () => {
+    const g = window.__geco.g, a = g.audio, c = a.ctx, m = g.assets.meta('music', 'chip_stage_2'), wait = (ms) => new Promise((r) => setTimeout(r, ms)); await wait(300); if (c.state !== 'running') return
+    const tap = c.createScriptProcessor(2048, 1, 1), heard = []; tap.onaudioprocess = (e) => heard.push(...e.inputBuffer.getChannelData(0)); a.mixer.graph.bus.music.connect(tap); tap.connect(c.destination)
+    g.music('chip_stage_2', { from: m.loopEnd - 2.5, fade: 0.01 }); for (let i = 0; i < 80 && !g.music.beat; i++) await wait(50); await wait(5200); const beat = g.music.beat; g.music.mood(1); await wait(2600)
+    const file = (await c.decodeAudioData((await g.assets.bytes('music', 'chip_stage_2')).slice().buffer)).getChannelData(0), at = (t) => Math.round(t * c.sampleRate), want = [...file.subarray(at(m.loopEnd - 2.5), at(m.loopEnd)), ...file.subarray(at(m.loopStart), at(m.loopStart + 2.2))]
+    const w = at(0.02), env = (x) => Array.from({ length: Math.floor(x.length / w) }, (_, i) => { let e = 0; for (let j = 0; j < w; j++) e += x[i * w + j] ** 2; return Math.log10(e / w + 1e-5) }), A = env(want), B = env(heard); let best = 0
+    for (let d = 0; d + A.length < B.length; d++) { let ma = 0, mb = 0, ab = 0, aa = 0, bb = 0; for (let i = 0; i < A.length; i++) { ma += A[i] / A.length; mb += B[d + i] / A.length } for (let i = 0; i < A.length; i++) { const p = A[i] - ma, q = B[d + i] - mb; ab += p * q; aa += p * p; bb += q * q } best = Math.max(best, ab / Math.sqrt(aa * bb)) }
+    const off = a.music.drums && ((a.music.drums.start - a.music.nextBar(a.music.cur, a.music.drums.start - 0.02)) * m.bpm / 60); return { best, beat, bpm: g.music.bpm, off }
+  })
+  if (r) { assert.ok(r.best > 0.85, `what was heard is like the file only to ${r.best.toFixed(2)}`); assert.equal(r.bpm, 154); assert.ok(r.beat > 11 && r.beat < 17, `beat ${r.beat}`); assert.ok(Math.abs(r.off) < 0.05, `the drums are ${r.off} beats off`) }
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('library sounds are found by family and place, and loops join up in this browser', { skip: !library['ambience:dungeon'] }, async () => {
-  const s = await play(`g.sfx('sword_hit'); g.after(0.2, () => g.sfx('swing')); g.after(0.4, () => g.sfx('door')); g.ambience('dungeon')`)
+  const s = await play(`g.sfx('sword_hit'); g.after(0.2, () => g.sfx('swing')); g.after(0.4, () => g.sfx('door')); g.ambience('dungeon')`, { config: `assets: ['swing', 'door']` })
   await s.run(1); const log = await s.eval((g) => g.audio.log.map((l) => [l.name, l.from])); for (const n of ['sword_hit', 'swing', 'door', 'dungeon']) assert.equal(log.find((l) => l[0] === n)?.[1], 'library', n)
   const seam = await s.page.evaluate(async () => { const g = window.__geco.g, b = await g.assets.bytes('ambience', 'dungeon'), a = await g.audio.ctx.decodeAudioData(b.slice().buffer), m = g.assets.meta('ambience', 'dungeon'), x = a.getChannelData(0), i = Math.round(m.loopStart * a.sampleRate), j = Math.round(m.loopEnd * a.sampleRate); let ab = 0, aa = 0, bb = 0; for (let k = 0; k < 1500; k++) { ab += x[i + k] * x[j + k]; aa += x[i + k] ** 2; bb += x[j + k] ** 2 } return [ab / Math.sqrt(aa * bb), a.duration - m.loopEnd] })
   assert.ok(seam[0] > 0.6, `the seam matches only ${seam[0].toFixed(2)}`); assert.ok(seam[1] > 0.01); assert.deepEqual(await s.errors(), []); await s.close()

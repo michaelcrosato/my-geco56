@@ -1,4 +1,3 @@
-import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
@@ -9,16 +8,16 @@ import type { RecipeOptions } from './dsp'
 import { renderBand } from './band'
 import { Engine, type EngineKind, type EngineOptions } from './engines'
 import { Mixer, type Bus, type Heard, type RoomKind, type SfxOptions, type Sound } from './mixer'
-import { Music, type MusicOptions, type MusicPlayer, type PlayOptions } from './music'
+import { Music, type MusicOptions, type MusicPlayer, type MusicPlayOptions } from './music'
 import { surfaceFrom } from './names'
-import { RECIPES } from './recipes'
+import { STYLES } from './styles'
 import { say, type Speaking, type VoiceOptions } from './voice'
 
 export type { RecipeOptions, RepeatOptions, Wave, BodyKind } from './dsp'
 export type { SfxOptions, Heard, Bus, RoomKind } from './mixer'
 export type { EngineKind, EngineOptions } from './engines'
 export type { VoiceKind, VoiceOptions } from './voice'
-export type { MusicOptions, MusicStyle, PlayOptions } from './music'
+export type { MusicOptions, MusicStyle, MusicPlayOptions } from './music'
 export { Sound } from './mixer'
 export { surfaceFrom } from './names'
 
@@ -76,7 +75,9 @@ export class Audio {
   /** Babbles a line of dialogue in one of ten made-up voices. seconds tells how long it takes. */
   voice(text: string, o: VoiceOptions = {}): Speaking { return say(this.mixer, text, check(o, 'VoiceOptions', 'g.audio.voice')) }
   /** Renders a composed piece to samples, much faster than it plays. For tests, and for looking at it as a spectrogram. */
-  async preview(music: MusicOptions, seconds = 20, solo?: string[]): Promise<AudioBuffer> { return renderBand(this.g, music.style, { seed: music.seed ?? 1, mood: music.intensity, solo }, seconds) }
+  async preview(music: MusicOptions, seconds = 20, solo?: string[]): Promise<AudioBuffer> { return renderBand(this.g, music.style, { seed: music.seed ?? STYLES[music.style]?.first ?? 1, mood: music.intensity, solo }, seconds) }
+  /** The track or style that is playing, '' when there is none. */
+  get playing(): string { return this.music?.player.now ?? '' }
   /** Loudness of everything right now, in dB below the loudest possible. */
   get level() { const m = this.mixer.graph.meter, x = new Float32Array(m.fftSize); m.getFloatTimeDomainData(x); let s = 0; for (const v of x) s += v * v; return 10 * Math.log10(s / x.length + 1e-12) }
   private filters(t: number) { const G = this.mixer.graph, now = this.ctx.currentTime, p = this.g.paused, k = 0.028 ** this.muffled; G.world.frequency.setTargetAtTime(20000 * k, now, t); G.tune.frequency.setTargetAtTime(20000 * Math.min(0.03 ** (this.muffled * 0.6), p ? 0.045 : this.wasSlow ? 0.14 : 1), now, t); G.tuneGain.gain.setTargetAtTime(p ? 0.6 : 1, now, t) }
@@ -90,21 +91,22 @@ export class Audio {
     if (g.paused !== this.wasPaused) { this.wasPaused = g.paused; G.worldGain.gain.setTargetAtTime(g.paused ? 0 : 1, now, 0.06); this.filters(0.08) }
     const slow = g.speed < 0.75; if (slow !== this.wasSlow) { this.wasSlow = slow; this.filters(0.12) }
     mixer.rich = g.render.quality.name !== 'low'; const rig = g.render.rigs[0]; mixer.hrtf = /high|ultra/.test(g.render.quality.name) && rig?.mode === 'first'
-    if (this.roomWant === 'auto' && mixer.time > this.probeAt) { this.probeAt = mixer.time + 0.5; this.probe() }
+    if (mixer.time > this.probeAt) { this.probeAt = mixer.time + 0.5; this.probe() }
     mixer.update(dt); this.ambience.update(); if (mixer.bank.busy || mixer.bank.idle) mixer.bank.work(g.time < 1.5 || g.paused ? 7 : 2.5)
   }
   /** @internal the volume of the player's setting, after everything */ master!: GainNode
   /** Feels its way around with a few rays to find out what kind of place this is. */
   private probe() {
-    const g = this.g, r = g.render.rigs[0], phys = g.physics; if (phys.dirty || !this.mixer.rich || g.render.rigs.length > 1) return
-    let kind: Exclude<RoomKind, 'auto'> = 'none'
+    const g = this.g, r = g.render.rigs[0], phys = g.physics; if (phys.dirty || g.render.rigs.length > 1) return
+    let kind: Exclude<RoomKind, 'auto'> = 'none'; this.mixer.cover = 0
     if (r && (r.mode === 'third' || r.mode === 'first' || r.mode === 'chase')) {
-      const p = this.mixer.earAt.clone(), a = this.mixer.time * 0.7, look = (x: number, y: number, z: number, max: number) => phys.ray(p, { x, y, z }, { max, tag: '\u0000none' }), up = look(0.05, 1, 0.03, 26), sides = [0, 1, 2, 3].map((i) => look(Math.sin(a + i * Math.PI / 2), 0.08, Math.cos(a + i * Math.PI / 2), 30)), near = sides.filter((h) => h && h.dist < 16)
+      const p = this.mixer.earAt.clone(), a = this.mixer.time * 0.7, look = (x: number, y: number, z: number, max: number) => phys.ray(p, { x, y, z }, { max, tag: '\u0000none' }), up = look(0.05, 1, 0.03, 26); this.mixer.cover = up ? 1 : 0; if (!this.mixer.rich) return
+      const sides = [0, 1, 2, 3].map((i) => look(Math.sin(a + i * Math.PI / 2), 0.08, Math.cos(a + i * Math.PI / 2), 30)), near = sides.filter((h) => h && h.dist < 16)
       const d = near.reduce((s, h) => s + h!.dist, up ? up.dist : 0) / Math.max(1, near.length + (up ? 1 : 0)), rough = /cave|rock|cliff|tunnel/i.test([up, ...sides].map((h) => h?.entity?.name ?? '').join(' '))
       if ((up && near.length > 1) || near.length === 4) kind = rough ? 'cave' : d < 5 ? 'room' : d < 13 ? 'hall' : 'cathedral'
       else if (sides.filter((h) => h).length > 1 || up) kind = 'outdoor'
     }
-    if (kind === this.roomSeen) this.room(kind); this.roomSeen = kind
+    if (kind === this.roomSeen && this.roomWant === 'auto') this.room(kind); this.roomSeen = kind
   }
   /** @internal plays a default sound for something that just happened, unless the game did */
   auto(name: string, e: Entity, volume = 1, pitch = 1) { this.pending.push({ name, e, volume, pitch }) }
@@ -112,7 +114,7 @@ export class Audio {
     if (!this.pending.length) return
     const now = +this.g.time.toFixed(3), log = this.log
     for (const p of this.pending) {
-      let own = false; for (let i = log.length - 1; i >= 0 && log[i].time >= now - 0.034; i--) { const h = log[i]; if (h.bus === 'ambience' || h.bus === 'music') continue; if (!h.at || Math.hypot(h.at[0] - p.e.pos.x, h.at[1] - p.e.pos.y, h.at[2] - p.e.pos.z) < 2.2) { own = true; break } }
+      let own = false; for (let i = log.length - 1; i >= 0 && log[i].time >= now - 0.034; i--) { const h = log[i]; if (h.bus === 'ambience' || h.bus === 'music' || h.bus === 'outside') continue; if (!h.at || Math.hypot(h.at[0] - p.e.pos.x, h.at[1] - p.e.pos.y, h.at[2] - p.e.pos.z) < 2.2) { own = true; break } }
       if (!own) this.mixer.play(p.name, { at: p.e, volume: p.volume, pitch: p.pitch }, 'sound of an event')
     }
     this.pending.length = 0
@@ -143,7 +145,6 @@ function unlock(ctx: AudioContext) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend().catch(() => {}); else wake() })
   addEventListener('pageshow', wake); wake(); return wake
 }
-const DULL = new Vector3()
 
 export const audioPlugin: Plugin = {
   name: 'audio', order: 70,
@@ -168,17 +169,15 @@ export const audioPlugin: Plugin = {
   sceneStart(g) {
     const a = g.audio; a.pending.length = 0; a.dress()
     const speed = (e: Entity) => Math.hypot(e.vel.x, e.vel.z)
-    g.on('step', (e: Entity, i: any) => a.auto(`footstep_${i?.surface ?? a.surfaceAt(e)}`, e, clamp(0.45 + speed(e) * 0.1, 0.4, 1.2) * (i?.volume ?? 1)))
+    g.on('step', (e: Entity, i: any) => a.auto(`footstep_${(typeof i === 'string' ? i : i?.surface) ?? a.surfaceAt(e)}`, e, clamp(0.45 + speed(e) * 0.1, 0.4, 1.2) * (i?.volume ?? 1)))
     g.on('jump', (e: Entity) => a.auto('jump', e, 0.9)); g.on('land', (e: Entity, i: any) => { const v = typeof i === 'number' ? i : i?.speed ?? 6; a.auto(v > 13 ? 'impact_soft' : `footstep_${a.surfaceAt(e)}`, e, clamp(v / 8, 0.5, 1.8), 0.85) })
     g.on('hurt', (e: Entity, i: any) => a.auto(i?.blocked ? 'block' : e === g.player?.entity ? 'hurt' : i?.crit ? 'hit_heavy' : 'hit', e))
     g.on('death', (e: Entity) => { const m = a.madeOf(e); a.auto(e.team || !m || (e as any).play ? 'die' : m === 'glass' ? 'break_glass' : m === 'wood' ? 'break_wood' : 'break_stone', e) })
     g.on('impact', (e: Entity, i: any) => { const v = i?.speed ?? 0; if (v < 1.8 || g.time < 0.4) return; const m = a.madeOf(e) ?? 'soft', big = clamp((e.body?.mass ?? 5) / 40, 0, 1); a.auto(m === 'glass' ? 'impact_stone' : ['wood', 'metal', 'stone'].includes(m) ? `impact_${m}` : 'impact_soft', e, clamp((v - 1) / 9, 0.12, 1), 1.25 - big * 0.5) })
     g.on('look', () => a.dress())
-    void DULL
   },
   sceneReady(g) { g.audio.music._scene() },
   postTick(g) { g.audio.settle() },
   frame(g, dt) { g.audio.frame(dt); g.audio.music._frame() },
-  sceneEnd(g) { const a = g.audio; a.mixer.stopWorld(0.25); a.ambience.play(null, 1, 0.6); a.muffle(0); a.reverb('auto') },
+  sceneEnd(g) { const a = g.audio; a.mixer.stopWorld(0.25); a.ambience.clear(); a.mixer.cover = 0; a.muffle(0); a.reverb('auto') },
 }
-void RECIPES

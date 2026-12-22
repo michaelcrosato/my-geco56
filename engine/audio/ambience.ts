@@ -1,7 +1,7 @@
 // The sound of a place: a bed that never repeats noticeably, and now and then something in the distance.
 import { Vector3 } from 'three'
 import { closest, report } from '../core/errors'
-import { fxRng } from '../core/math'
+import { clamp, fxRng } from '../core/math'
 import type { Mixer, Sound } from './mixer'
 import { PLACE_LIKE } from './names'
 
@@ -41,7 +41,21 @@ export class Ambience {
       for (const s of p.spots ?? []) this.spots.push({ s: [s[0], s[1], s[2] * volume, s[3], s[4], s[5], s[6]], at: this.m.time + fxRng.range(0.3, 1.5) * s[1] })
     }
   }
+  private falls = new Map<string, { s: Sound; v: number }>()
+  /** Rain and wind come with the sky by themselves, softer and duller under a roof, unless the game has chosen such a sound itself. */
+  private weather() {
+    const m = this.m, now = (m.g as any).sky?.now as { rain: number; wind: number } | undefined, own = !now || this.now.some((n) => /rain|storm|blizzard|wind|underwater|space|moon/.test(n))
+    m.graph.roof.frequency.setTargetAtTime(m.cover ? 1100 : 20000, m.ctx.currentTime, 0.3)
+    for (const [kind, much, recorded] of [['rain', now?.rain ?? 0, ['rain_heavy', 'rain_light']], ['wind', ((now?.wind ?? 1) - 1.4) / 2.2, ['blizzard']]] as [string, number, string[]][]) {
+      const v = own ? 0 : clamp(much) ** 0.7 * (1 - 0.45 * m.cover), w = this.falls.get(kind)
+      if (!w) { if (v > 0.05) this.falls.set(kind, { v, s: m.play(Object.hasOwn(m.bank.custom, kind) ? kind : recorded.find((n) => m.g.assets.has('ambience', n)) ?? kind, { loop: true, fade: 1.5, volume: v, bus: 'outside' as 'ambience', vary: 0, priority: 9 }, 'the weather') }) }
+      else if (v < 0.02) { w.s.stop(2); this.falls.delete(kind) } else if (Math.abs(v - w.v) > 0.03) { w.v = v; w.s.set({ volume: v }) }
+    }
+  }
+  /** @internal a new scene has its own weather */ clear() { this.play(null, 1, 0.6); for (const w of this.falls.values()) w.s.stop(0.6); this.falls.clear() }
+  private turn = 0
   /** @internal */ update() {
+    if (++this.turn % 12 === 0) this.weather()
     if (!this.spots.length || this.m.g.paused) return
     for (const x of this.spots) if (this.m.time > x.at) {
       const [name, every, volume, near, far, lo = 0.9, hi = 1.1] = x.s, a = fxRng.next() * Math.PI * 2, d = fxRng.range(near, far), e = this.m.earAt; x.at = this.m.time + every * fxRng.range(0.35, 1.9)

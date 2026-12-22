@@ -18,7 +18,7 @@ export class SoundFont {
     return out
   }
   /** One note as [left, right] at 44.1 kHz. */
-  note(bank, program, key, vel, seconds, { release = true } = {}) {
+  note(bank, program, key, vel, seconds) {
     const sr = 44100, n = Math.round(seconds * sr), L = new Float32Array(n), R = new Float32Array(n), d = this.d
     for (const { sample: s, gens: g } of this.layers(bank, program, key, vel)) {
       const root = g[58] !== undefined && g[58] >= 0 ? g[58] : s.key, scale = g[56] ?? 100, step = cents((key - root) * scale + (g[51] ?? 0) * 100 + (g[52] ?? 0) + s.fine) * s.rate / sr, loops = (g[54] ?? 0) & 1, start = s.start + (g[0] ?? 0) + (g[4] ?? 0) * 32768, a = s.loopStart + (g[2] ?? 0) + (g[45] ?? 0) * 32768, b = s.loopEnd + (g[3] ?? 0) + (g[50] ?? 0) * 32768, end = s.end
@@ -32,6 +32,6 @@ export class SoundFont {
         L[i] += v * gl; R[i] += v * gr; p += step; if (loops && p >= b) p -= b - a; else if (p >= end) break
       }
     }
-    void release; return [L, R]
+    return [L, R]
   }
 }

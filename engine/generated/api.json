@@ -630,7 +630,7 @@
     }
    }
   },
-  "PlayOptions": {
+  "MusicPlayOptions": {
    "doc": "",
    "props": {
     "fade": {
@@ -1096,7 +1096,7 @@
     "volume": {
      "type": "number",
      "optional": true,
-     "doc": "1 is as loud as that sound should be, 0.5 half, 2 double."
+     "doc": "1 is as loud as that sound should be, which is right almost always; 0.5 is softer, 2 louder."
     },
     "pitch": {
      "type": "number",
@@ -1111,7 +1111,7 @@
     "loop": {
      "type": "boolean",
      "optional": true,
-     "doc": "Repeats until you call stop() on what this returns, or the entity or scene is gone."
+     "doc": "Goes on until you call stop() on what this returns, or the entity or scene is gone. Only sounds of places (river, rain) and names ending in _loop do so by themselves."
     },
     "range": {
      "type": "number",

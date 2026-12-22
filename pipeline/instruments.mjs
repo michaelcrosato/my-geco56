@@ -47,6 +47,8 @@ export const PACKS = {
   upright: { ring: 1.1, kbps: 48, from: vsco(V + 'Solo Contrabass/Pizz/BKCtbss_Pizz_', 'E0_v3_rr1', 'A#0_v3_rr1', 'E1_v3_rr1', 'A1_v1_rr1', 'E2_v1_rr1') },
   bass: { ring: 1.4, kbps: 48, from: fluid(33, [28, 33, 38, 43, 48]) },
   twang: { ring: 1.9, kbps: 56, tremolo: [5.4, 0.36], from: fluid(27, [45, 50, 55, 60, 65, 70, 76]) },
+  clean: { ring: 0.75, kbps: 56, from: fluid(27, [52, 57, 62, 67, 72, 77]) },
+  scratch: { ring: 0.13, kbps: 56, from: fluid(28, [55, 60, 65, 70]) },
   chug: { ring: 0.22, kbps: 56, amp: 0.8, from: fluid(28, [40, 43, 46, 49]) },
   power: { ring: 2.2, kbps: 64, amp: 0.9, from: fluid(27, [40, 43, 46, 49]) },
   shred: { hold: 1.3, kbps: 56, from: fluid(29, [60, 65, 70, 75, 80, 85]) },
@@ -119,12 +121,12 @@ const named = (f) => { const m = [...f.split('/').at(-1).matchAll(/(?:^|_)([A-G]
 /** Cuts what comes before the note begins. */
 function onset(x, floor = 0.02) { let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); let i = 0; while (i < x.length && Math.abs(x[i]) < p * floor) i++; return x.subarray(Math.max(0, i - 60)) }
 /** Finds the stretch that repeats best and bakes the cross-fade in. Returns [start, end] in samples; x is changed. */
-function loop(x, long, dsp) {
+function loop(x, long) {
   const n = Math.round(long * SR), first = Math.round(0.42 * SR), last = Math.min(x.length, Math.round((0.42 + long + 1.3) * SR)), f = Math.round(0.14 * SR), step = 32; let best = Infinity, at = [first, first + n]
   const e = (o) => { let s = 0; for (let i = 0; i < f; i += 8) s += x[o + i] ** 2; return s + 1e-9 }
   for (let a = first; a < first + 0.45 * SR; a += 900) for (let b = a + Math.round(n * 0.72); b < last - f - 10; b += step) { let s = 0; for (let i = 0; i < f; i += 16) { const v = x[a + i] - x[b + i]; s += v * v } const score = s / (e(a) + e(b)) + Math.abs(Math.log(e(a) / e(b))) * 0.35 - (b - a) / n * 0.06; if (score < best) { best = score; at = [a, b] } }
   const [a, b] = at; for (let i = 0; i < f; i++) { const t = i / f, k = b - f + i, j = a - f + i; if (j >= 0) x[k] = x[k] * Math.cos(t * Math.PI / 2) ** 2 + x[j] * Math.sin(t * Math.PI / 2) ** 2 }
-  void dsp; return { at, score: best }
+  return { at, score: best }
 }
 
 export async function buildPacks(names = Object.keys(PACKS)) {
@@ -142,7 +144,7 @@ export async function buildPacks(names = Object.keys(PACKS)) {
       if (P.amp) { const strings = [0, 7, 12].map((k) => onset(sf.note(src[1], src[2], src[3] + k, 110, P.ring + 0.1)[0])); const n = Math.min(...strings.map((s) => s.length)); x = new Float32Array(n); strings.forEach((s, i) => { for (let k = 0; k < n; k++) x[k] += s[k] * (1 - i * 0.12) }); x = dsp.amplify(x, SR, P.amp) }
       if (P.low) x = dsp.lowpass(x, SR, P.low); if (P.tremolo) x = x.map((v, i) => v * (1 - P.tremolo[1] * (0.5 - 0.5 * Math.cos(2 * Math.PI * P.tremolo[0] * i / SR)))); x = Float32Array.from(x)
       let n, hold = [0, 0], q = 0
-      if (P.hold) { const l = loop(x, P.hold, dsp); q = l.score; hold = l.at; n = hold[1] } else n = Math.min(x.length, Math.round(P.ring * SR))
+      if (P.hold) { const l = loop(x, P.hold); q = l.score; hold = l.at; n = hold[1] } else n = Math.min(x.length, Math.round(P.ring * SR))
       let y = x.slice(0, n), gain = 10 ** (((I?.level ?? LEVEL.drum) - dsp.loudness([y], SR)) / 20), pk = 0; for (const v of y) pk = Math.max(pk, Math.abs(v)); if (pk * gain > 0.92) gain = 0.92 / pk
       const tail = P.hold ? Math.round(0.16 * SR) : 0, z = new Float32Array(n + tail + gap); for (let i = 0; i < n; i++) z[i] = y[i] * gain
       for (let i = 0; i < tail; i++) z[n + i] = y[hold[0] + i] * gain // what follows the loop's end is its beginning, so that a few samples of delay do no harm
