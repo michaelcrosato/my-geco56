@@ -7,8 +7,8 @@ import { partsOf, type Part } from '../../render/batch'
 import { kin, METAL, plain, tone } from './mesh'
 
 interface Group { mesh: BatchedMesh; geos: Map<BufferGeometry, number>; verts: number; idx: number; count: number; maxV: number; maxI: number; maxN: number }
-interface Item { group: Group; id: number; geos: number[]; lod: number }
-export interface PoolSlot { items: Item[]; x: number; y: number; z: number; r: number; far: number; shown: boolean; at: Float32Array }
+interface PoolItem { group: Group; id: number; geos: number[]; lod: number }
+export interface PoolSlot { items: PoolItem[]; x: number; y: number; z: number; r: number; far: number; shown: boolean; at: Float32Array }
 const ZERO = new Matrix4().makeScale(0, 0, 0)
 export class Pool {
   private groups = new Map<string, Group>(); private kinds = new Map<string, { lods: BufferGeometry[]; mat: Material; shadow: boolean }[]>(); private slots: PoolSlot[] = []; private turn = 0

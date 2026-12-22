@@ -219,7 +219,7 @@
      "doc": "Same seed, same house."
     },
     "level": {
-     "type": "LevelOptions",
+     "type": "LevelMapOptions",
      "optional": true,
      "doc": "For houses one can enter: anything g.level() takes."
     }
@@ -514,7 +514,7 @@
      "doc": "Metres a block is long, from and to. Default [21, 33]."
     },
     "level": {
-     "type": "LevelOptions",
+     "type": "LevelMapOptions",
      "optional": true,
      "doc": "Anything g.level() takes: at, around, cars (parked), seed …"
     }
@@ -664,7 +664,7 @@
      "doc": "Runs at the last room: stairs, a boss, a portal."
     },
     "level": {
-     "type": "LevelOptions",
+     "type": "LevelMapOptions",
      "optional": true,
      "doc": "Anything g.level() takes: light, dress, night, cell, tall, at, floor …"
     }
@@ -1265,32 +1265,7 @@
     }
    }
   },
-  "Item": {
-   "doc": "",
-   "props": {
-    "group": {
-     "type": "Group",
-     "optional": false,
-     "doc": ""
-    },
-    "id": {
-     "type": "number",
-     "optional": false,
-     "doc": ""
-    },
-    "geos": {
-     "type": "number[]",
-     "optional": false,
-     "doc": ""
-    },
-    "lod": {
-     "type": "number",
-     "optional": false,
-     "doc": ""
-    }
-   }
-  },
-  "LevelOptions": {
+  "LevelMapOptions": {
    "doc": "",
    "props": {
     "style": {
@@ -1832,6 +1807,31 @@
      "type": "boolean",
      "optional": true,
      "doc": "Lets people play over the internet in private rooms."
+    }
+   }
+  },
+  "PoolItem": {
+   "doc": "",
+   "props": {
+    "group": {
+     "type": "Group",
+     "optional": false,
+     "doc": ""
+    },
+    "id": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "geos": {
+     "type": "number[]",
+     "optional": false,
+     "doc": ""
+    },
+    "lod": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
     }
    }
   },
@@ -3881,7 +3881,7 @@
   {
    "on": "Game",
    "name": "level",
-   "sig": "level(map: MapText, o?: LevelOptions): Level",
+   "sig": "level(map: MapText, o?: LevelMapOptions): Level",
    "doc": "Builds a place from a map drawn with letters: # wall, . floor, + door, = window, ~ water. Furnished and lit. See: ./geco docs levels",
    "file": "engine/world/level.ts"
   },

@@ -34,6 +34,7 @@ export interface PutOptions { /** Room it is hidden with. -1 is never hidden. */
 export class Stills {
   private sheets = new Map<string, { s: Sheet; mat: Material; room: number; top: boolean; cast: boolean; tint?: Color }>(); private list: Still[] = []; private shapes = new Map<string, Shape3[]>(); private boxes = new Map<string, BufferGeometry>()
   readonly root = new Object3D(); private drawn: { mesh: BatchedMesh; items: { id: number; still: Still; geo: number[]; lod: number; r: number; x: number; y: number; z: number; shown: boolean }[]; top: boolean }[] = []; private turn = 0
+  /** Windows and signs of towns, which shine at night. */ readonly lit: any[] = []
   /** Triangles in the nearest shapes of everything. */ tris = 0; /** Is there a sun that throws shadows? */ sun = true
   constructor(readonly g: Game, readonly surfaces: Surfaces) { this.root.name = 'level'; this.root.matrixAutoUpdate = false }
   /** The sheet that gathers a surface in a room. */
@@ -61,7 +62,7 @@ export class Stills {
     for (const { s, mat, room, top, cast, tint } of this.sheets.values()) if (s.idx.length) this.list.push({ shape: { lods: [s.geometry()], mat }, m: new Matrix4(), room, top, far: 400, fine: 1, cast, tint })
     const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${kin(s.shape.mat)}|${s.top}|${s.cast && this.sun}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
     for (const list of groups.values()) {
-      const mat = family(list.map((s) => s.shape.mat)), geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { tone(g, (mat as any).vertexColors); geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
+      let mat = family(list.map((s) => s.shape.mat)); if (this.sun && (mat as any).emissiveMap) { mat = mat.clone(); mat.userData.glow = (mat as any).emissiveIntensity; this.lit.push(mat) } const geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { tone(g, (mat as any).vertexColors); geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
       const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, mesh.addGeometry(g)); mesh.name = `level:${mat.name}`; mesh.castShadow = this.sun && list[0].cast && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.sortObjects = list.length < 900
       const hued = list.some((s) => s.tint), items = list.map((still) => {
         const id = mesh.addInstance(geos.get(still.shape.lods[0])!), g = still.shape.lods[0]; mesh.setMatrixAt(id, still.m); if (hued) mesh.setColorAt(id, still.tint ?? WHITE); g.boundingSphere ?? g.computeBoundingSphere(); _s.copy(g.boundingSphere!).applyMatrix4(still.m); this.tris += g.index!.count / 3
@@ -72,14 +73,14 @@ export class Stills {
     this.sheets.clear(); this.list = []; return this
   }
   /** Shows what can be seen: rooms in view, small things only when near, simpler shapes further away. */
-  frame(eye: Vector3, above: boolean, seen: Uint8Array | null, zoom: number) {
-    this.turn++; const every = seen ? 3 : 6
+  frame(eyes: Vector3[], above: boolean, seen: Uint8Array | null, zoom: number, now = false) {
+    this.turn++; const every = now ? 1 : seen ? 3 : 6, eye = eyes[0]
     for (const d of this.drawn) {
       d.mesh.visible = !(d.top && above); if (!d.mesh.visible) continue
       const n = d.items.length; for (let k = this.turn % every; k < n; k += every) {
-        const it = d.items[k], room = it.still.room, dist = Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z) - it.r, shown = (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(18, it.r * 130)) * zoom
+        const it = d.items[k], room = it.still.room, dist = (eyes.length === 1 ? Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z) : Math.min(...eyes.map((e) => Math.hypot(it.x - e.x, it.y - e.y, it.z - e.z)))) - it.r, shown = (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(18, it.r * 130)) * zoom
         if (shown !== it.shown) { it.shown = shown; d.mesh.setVisibleAt(it.id, shown) }
-        if (it.geo.length > 1) { const lod = Math.min(it.geo.length - 1, dist < it.r * 14 * zoom * it.still.fine ? 0 : dist < it.r * 34 * zoom * it.still.fine ? 1 : 2); if (lod !== it.lod) { it.lod = lod; d.mesh.setGeometryIdAt(it.id, it.geo[lod]) } }
+        if (it.geo.length > 1) { const z = zoom * it.still.fine, lod = Math.min(it.geo.length - 1, dist < Math.min(it.r * 14, 24 + it.r * 2.6) * z ? 0 : dist < Math.min(it.r * 34, 48 + it.r * 6.5) * z ? 1 : 2); if (lod !== it.lod) { it.lod = lod; d.mesh.setGeometryIdAt(it.id, it.geo[lod]) } }
       }
     }
   }
@@ -97,7 +98,7 @@ export function kin(m: Material): string {
 }
 /** One material for all of them. */
 export function family(l: Material[]): Material {
-  const first = l[0] as any, tinted = l.some((m: any) => m.vertexColors), both = l.some((m) => m.side === 2), fits = (m: any) => !!m.vertexColors === tinted && (m.side === 2) === both; const own = l.find(fits), bare = first.metalness > METAL && first.metalnessMap; if (own && !bare) return own; const key = `${kin(first)}|${tinted}|${both}`; let m = families.get(key); if (!m) { m = first.clone() as Material; (m as any).vertexColors = tinted; if (both) m.side = 2; if (bare) (m as any).metalness = METAL; families.set(key, m) } return m
+  const first = l[0] as any, tinted = l.some((m: any) => m.vertexColors), both = l.some((m) => m.side === 2), fits = (m: any) => !!m.vertexColors === tinted && (m.side === 2) === both; const own = l.find(fits), bare = first.metalness > METAL && first.metalnessMap && !Object.prototype.hasOwnProperty.call(first, 'onBeforeCompile'); if (own && !bare) return own; const key = `${kin(first)}|${tinted}|${both}`; let m = families.get(key); if (!m) { m = first.clone() as Material; (m as any).vertexColors = tinted; if (both) m.side = 2; if (bare) (m as any).metalness = METAL; families.set(key, m) } return m
 }
 /** Gives a shape white corners, or takes its colours away, to suit the material. */
 export function tone(g: BufferGeometry, tinted: boolean) { if (tinted && !g.attributes.color) g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); else if (!tinted && g.attributes.color) g.deleteAttribute('color') }

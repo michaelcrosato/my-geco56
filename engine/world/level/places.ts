@@ -8,7 +8,7 @@ import { Body } from '../../physics/physics'
 import { finishSculpt, Maker } from '../../render/sculpt'
 import { boxGeometry } from '../props'
 import { keyColor } from './doors'
-import { darkness, Level, surfacesOf, type LevelOptions } from './level'
+import { darkness, Level, surfacesOf, type LevelMapOptions } from './level'
 import type { LevelRoom } from './map'
 import { boundsOf } from './pieces'
 import { Drawn } from './pool'
@@ -40,7 +40,7 @@ export interface DungeonOptions {
   /** Runs at the last room: stairs, a boss, a portal. */
   exit?: (at: Vector3, room: LevelRoom) => void
   /** Anything g.level() takes: light, dress, night, cell, tall, at, floor … */
-  level?: LevelOptions
+  level?: LevelMapOptions
 }
 /** A generated place: a level that knows its way. */
 export interface Dungeon extends Level {
@@ -49,11 +49,11 @@ export interface Dungeon extends Level {
 /** A key that hovers and turns; whoever steers a character picks it up by touching it. */
 export function placeKey(g: Game, level: Level, name: string, at: Vector3): Entity {
   const c = keyColor(name), m = new Maker(1); m.paint(c, 'metal'); m.ring(0.15, 0.035).turn(Math.PI / 2, 0, 0).at(0, 0.32, 0); m.box(0.05, 0.46, 0.05, 0.012).at(0, -0.02, 0); m.box(0.14, 0.05, 0.045, 0.01).at(0.08, -0.2, 0); m.box(0.1, 0.05, 0.045, 0.01).at(0.06, -0.1, 0); m.paint('#fff6d8', 'gloss'); m.ball(0.045).at(0, 0.32, 0)
-  const e = g.add(finishSculpt(m, {}, 8), { pos: [at.x, at.y + 1, at.z], tag: ['key'], name: `${name} key` }), y = e.pos.y; e.data.key = name; g.light?.({ pos: [at.x, y + 0.3, at.z], color: c, power: 2, range: 4.5 })
+  const e = g.add(finishSculpt(m, {}, 8), { pos: [at.x, at.y + 1, at.z], tag: ['key'], name: `${name} key` }), y = e.pos.y; e.data.key = name; const shine: any = g.light?.({ pos: [at.x, y + 0.3, at.z], color: c, power: 0.9, range: 4 }); if (shine) e.on('remove', () => shine.remove())
   e.update = () => { e.yaw = g.time * 2; e.pos.y = y + Math.sin(g.time * 2.4) * 0.09; for (const p of g.players) { const h = p.entity as any; if (h?.alive && Math.hypot(h.pos.x - e.pos.x, h.pos.z - e.pos.z) < (h.radius ?? 0.4) + 0.7 && Math.abs(h.pos.y - at.y) < 2) { (g as any).sfx?.('pickup_key', { at: e }); (g as any).fx?.('sparkle', e.pos, { color: c }); level.unlock(name); g.emit?.('key', name, h); e.remove(); return } } }
   return e
 }
-export function makeDungeon(g: Game, make: (map: string[], o: LevelOptions) => Level, o: DungeonOptions): Dungeon {
+export function makeDungeon(g: Game, make: (map: string[], o: LevelMapOptions) => Level, o: DungeonOptions): Dungeon {
   const name = o.style ?? 'dungeon', style = pickNamed(STYLES, name, 'style', 'g.dungeon'), seed = o.seed ?? g.seed, cell = o.level?.cell ?? style.skin.cell, thick = style.skin.thick, rng = new Rng(`${seed}/plan`), n = clamp(Math.round(o.rooms ?? 9), 1, 60); if (style.town) fail(`g.dungeon: '${name}' lies under the open sky.`, "Use g.city() or g.village(), or a style with a roof such as 'dungeon', 'castle' or 'scifi'.")
   const most = o.size ?? [48, 48]; if (Math.min(...most) < 8) fail(`g.dungeon: size is [${most}] cells.`, 'Give at least [12, 12].'); const p = dungeonPlan(rng, { rooms: n, min: Math.max(2, Math.round((6.5 + thick) / cell)), max: Math.max(3, Math.round((14 + thick) / cell)), cols: most[0], rows: most[1], loops: o.loops ?? 0.35, secrets: o.secrets ?? 1, keys: o.keys ?? 1 })
   // Rooms get what suits them: rewards in dead ends, something grand at the end.
@@ -82,10 +82,10 @@ export interface CityOptions {
   /** Metres a block is long, from and to. Default [21, 33]. */
   block?: [number, number]
   /** Anything g.level() takes: at, around, cars (parked), seed … */
-  level?: LevelOptions
+  level?: LevelMapOptions
 }
 export interface City extends Level { /** Middle of every stretch of street, on the road. */ streets: Vector3[]; /** Middle of every park. */ parks: Vector3[]; traffic: Entity[] }
-export function makeCity(g: Game, make: (map: string[], o: LevelOptions) => Level, o: CityOptions): City {
+export function makeCity(g: Game, make: (map: string[], o: LevelMapOptions) => Level, o: CityOptions): City {
   const seed = o.seed ?? g.seed, cell = o.level?.cell ?? STYLES.city.skin.cell, [cols, rows] = o.blocks ?? [3, 3], b = o.block ?? [21, 33]; if (!(cols >= 1 && rows >= 1 && cols * rows <= 100)) fail(`g.city: blocks is [${o.blocks}].`, 'Give 1 to 10 each way, such as [3, 3].')
   const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), l = make(p.rows, { seed, ...o.level, style: 'city' }) as City
   l.streets = p.streets.map(([x, y]) => l.at(x, y)); l.parks = p.blocks.filter((q) => q.park).map((q) => l.at(q.x + (q.w >> 1), q.y + (q.h >> 1))); l.traffic = traffic(g, l, p.blocks, o.cars ?? 6, new Rng(`${seed}/cars`)); return l
@@ -124,11 +124,11 @@ export interface BuildingOptions {
   /** Same seed, same house. */
   seed?: number | string
   /** For houses one can enter: anything g.level() takes. */
-  level?: LevelOptions
+  level?: LevelMapOptions
 }
 /** A building without rooms. */
 export interface Building extends Entity { /** In front of its door. */ door: Vector3; size: [number, number, number] }
-export function makeBuilding(g: Game, make: (map: string[][], o: LevelOptions) => Level, o: BuildingOptions): Building | Level {
+export function makeBuilding(g: Game, make: (map: string[][], o: LevelMapOptions) => Level, o: BuildingOptions): Building | Level {
   const kind = o.style ?? 'village', style = pickNamed({ village: STYLES.village, city: STYLES.city }, kind, 'style', 'g.building'), [w, d] = o.size ?? [10, 9], rot = o.rot ?? 0, seed = o.seed ?? `${g.seed}/${JSON.stringify(o.at ?? 0)}`, rng = new Rng(`${seed}/house`); if (!(w >= 3 && d >= 3 && w <= 80 && d <= 80)) fail(`g.building: size is [${o.size}].`, 'Give width and depth in metres, such as [10, 8].')
   if (o.enterable) {
     const C = o.level?.cell ?? style.skin.cell, k = ((Math.round(rot / (Math.PI / 2)) % 4) + 4) % 4, rise = style.skin.tall + 0.35, floors = clamp(Math.round(o.floors ?? 1), 1, 5), plan = housePlan(rng, { w: Math.max(2, Math.round(w / C) - 1), h: Math.max(floors > 1 ? Math.ceil(rise * 1.12 / C) + 2 : 2, Math.round(d / C) - 1), floors, room: Math.max(3, Math.round(26 / C / C)), min: Math.max(1, Math.round(2.4 / C)), rise: Math.ceil(rise * 1.12 / C) })

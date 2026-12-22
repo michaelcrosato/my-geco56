@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } 
 import { clamp, noise2, noise3, Rng } from '../../core/math'
 import { surfaceNets } from '../../render/sculpt'
 import { DIRS } from './map'
-import { Distance } from './lattice'
+import { Distance, HOLE } from './lattice'
 import { Lighting } from './light'
 import type { Dresser } from './dress'
 import type { Shell } from './shell'
@@ -14,9 +14,10 @@ export interface Rock { points: Float32Array; index: Uint32Array; top: (x: numbe
 export function addRock(shell: Shell, o: { bulge: number; ceil: boolean }, fine: number): Rock[] {
   const k = shell.skin, out: Rock[] = []
   shell.lattices.forEach((L, f) => {
-    const D = new Distance(L, 4, 3, Lighting.gaps), y0 = shell.o.y0 + f * shell.rise, H = k.tall, x0 = L.xs[0], z0 = L.zs[0], w = L.xs[L.N] - x0, d = L.zs[L.M] - z0, s = Math.max(fine, Math.cbrt(w * d * (H + 1) / 300000)), nx = Math.ceil(w / s) + 1, nz = Math.ceil(d / s) + 1, ny = Math.ceil((H * 1.12 + 0.8) / s) + 5
+    const D = new Distance(L, 4, 3, Lighting.gaps), y0 = shell.o.y0 + f * shell.rise, H = k.tall, x0 = L.xs[0], z0 = L.zs[0], w = L.xs[L.N] - x0, d = L.zs[L.M] - z0, s = Math.max(fine, Math.cbrt(w * d * (H + 1) / 300000)), nx = Math.ceil(w / s) + 1, nz = Math.ceil(d / s) + 1, last = f === shell.lattices.length - 1, ny = last ? Math.ceil((H * 1.12 + 0.8) / s) + 5 : Math.floor((shell.rise - 0.1) / s + 1.5) + 1
     const doors = shell.read.storeys[f].cells.flatMap((c) => { const q = shell.opening(c); if (!q) return []; const [nx, nz] = DIRS[c.dir]; return [{ x: c.pos.x, z: c.pos.z, nx, nz, w: q.w / 2 + 0.05, h: q.h, sill: c.kind === 'window' ? q.sill ?? 0 : 0, reach: q.w / 2 + 1.6 }] })
-    const out3 = f === shell.lattices.length - 1 ? shell.exits : []
+    // Above stairs the rock is open; below another storey it ends under its floor.
+    const out3 = last ? shell.exits : shell.lattices[f + 1].rects((x) => x === HOLE)
     const f3 = (x: number, y: number, z: number) => {
       const open = D.smooth(x, z); if (open < -1) return -1; const up = (y - y0) / H; let calm = 1, gate = 9
       for (const q of doors) { const dx = x - q.x, dz = z - q.z, r = Math.abs(dx) + Math.abs(dz); if (r > q.reach + 2) continue; const n = Math.abs(dx * q.nx + dz * q.nz), a = Math.abs(dx * q.nz - dz * q.nx); calm = Math.min(calm, clamp((Math.hypot(Math.max(0, a - q.w), Math.max(0, n - k.thick / 2)) - 0.2) / 1.5)); if (a < q.w + 0.4) gate = Math.min(gate, Math.max(n - k.thick / 2, Math.min(q.h - 0.1 - (y - y0), (y - y0) - q.sill + (q.sill ? 0 : 1)))) }
@@ -49,7 +50,7 @@ const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _p = new Vect
 export function dripstones(d: Dresser, rock: Rock) {
   const { level: l, room, rng } = d, S = { ...l.skin.wall[0].s, solid: true }, put = (x: number, y: number, z: number, long: number, wide: number, up: boolean) => { l.stills.geometry(S, spike(rng.int(0, 4)), _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set((up ? Math.PI : 0) + rng.range(-0.05, 0.05), rng.range(0, 6.3), rng.range(-0.05, 0.05))), _s.set(wide, long, wide)), { room: room.id, far: 70 }) }
   const cluster = (x: number, y: number, z: number, big: number, up: boolean) => { const n = rng.int(3, 7); for (let i = 0; i < n; i++) { const a = i * 2.4 + rng.range(0, 1), q = i ? rng.range(0.16, 0.5) * Math.sqrt(big) : 0, h = big * (i ? rng.range(0.25, 0.7) : 1); put(x + Math.sin(a) * q, y, z + Math.cos(a) * q, h, (up ? 1.5 : 0.95) * (0.45 + 0.55 * h), up) } }
-  for (let i = 0, n = Math.round(d.w * d.d / 9); i < n; i++) { const c = rng.pick(room.cells), x = c.pos.x + rng.range(-1.3, 1.3), z = c.pos.z + rng.range(-1.3, 1.3), top = rock.top(x, z); if (top - d.y > l.skin.tall * 0.66) cluster(x, top + 0.05, z, rng.range(0.45, 1.5) * Math.min(1, l.skin.tall / 5), false) }
+  const cells = room.cells.filter((c) => c.kind !== 'stairs'); for (let i = 0, n = Math.round(d.w * d.d / 9); i < n; i++) { const c = rng.pick(cells), x = c.pos.x + rng.range(-1.3, 1.3), z = c.pos.z + rng.range(-1.3, 1.3), top = rock.top(x, z); if (top - d.y > l.skin.tall * 0.66 && top - d.y < l.skin.tall + 0.3) cluster(x, top + 0.05, z, rng.range(0.45, 1.5) * Math.min(1, l.skin.tall / 5), false) }
   for (const b of d.free()) if (rng.chance(0.55)) { const off = rng.range(0.7, 1.1), x = b.x + b.nx * off, z = b.z + b.nz * off, big = rng.range(0.5, 1.7), r = 0.16 + big * 0.14; if (d.space.box(x, z, r + 0.2, r + 0.2, 0)) continue; d.space.box(x, z, r, r, 0, 4); cluster(x, d.y - 0.03, z, big, true); l.things.push({ shape: 'drum', x, y: d.y, z, w: r * 2, h: big * 0.8, d: r * 2, yaw: 0 }); d.used.add(b) }
-  if (d.big > 8) for (let i = 0; i < d.w * d.d / 70; i++) { const c = rng.pick(room.cells), x = c.pos.x + rng.range(-0.8, 0.8), z = c.pos.z + rng.range(-0.8, 0.8), top = rock.top(x, z), h = top - d.y; if (d.space.box(x, z, 1.1, 1.1, 0)) continue; d.space.box(x, z, 0.5, 0.5, 0, 4); put(x, top + 0.05, z, h * 0.78, 2.1, false); put(x, d.y - 0.03, z, h * 0.62, 2.6, true); cluster(x + 0.4, top + 0.05, z, 1, false); cluster(x - 0.3, d.y - 0.03, z + 0.3, 0.6, true); l.column(x, z, 0.38, true, room.floor) }
+  if (d.big > 8) for (let i = 0; i < d.w * d.d / 70; i++) { const c = rng.pick(cells), x = c.pos.x + rng.range(-0.8, 0.8), z = c.pos.z + rng.range(-0.8, 0.8), top = rock.top(x, z), h = top - d.y; if (d.space.box(x, z, 1.1, 1.1, 0)) continue; d.space.box(x, z, 0.5, 0.5, 0, 4); put(x, top + 0.05, z, h * 0.78, 2.1, false); put(x, d.y - 0.03, z, h * 0.62, 2.6, true); cluster(x + 0.4, top + 0.05, z, 1, false); cluster(x - 0.3, d.y - 0.03, z + 0.3, 0.6, true); l.column(x, z, 0.38, true, room.floor) }
 }

@@ -30,7 +30,7 @@ import { STYLES, type LevelStyle, type Style } from './styles'
 
 /** What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options. */
 export type LegendEntry = string | null | ((at: Vector3, cell: LevelCell) => any) | { /** Library model, character or piece of furniture. */ model?: string; /** A door that needs this key. */ door?: string | boolean; [option: string]: any }
-export interface LevelOptions {
+export interface LevelMapOptions {
   /** What kind of place it is. Default 'dungeon'. */
   style?: LevelStyle
   /** What your own letters in the map mean: { P: (at) => …, B: 'barrel', E: { model: 'skeleton', hp: 20, tag: 'enemy' }, S: 'mark' }. */
@@ -87,7 +87,7 @@ export class Level {
   light!: Lighting; private solid: Entity[] = []; private lows: Low[] = []; private panes: SkyPane[] = []; /** @internal */ things: { shape: 'box' | 'drum'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }[] = []; private env?: WebGLCubeRenderTarget; private reflections = 0.3; private roof?: Entity; private used: Set<string> = new Set(); /** @internal Milliseconds it took to build. */ ms: Record<string, number> = {}
 
   /** Under the open sky. */ readonly outdoors: boolean
-  constructor(readonly g: Game, map: MapText, readonly o: LevelOptions) {
+  constructor(readonly g: Game, map: MapText, readonly o: LevelMapOptions) {
     const S0 = surfacesOf(g), style = this.style = pickNamed(STYLES, o.style ?? 'dungeon', 'style', 'g.level'), t0 = performance.now(), T = (name: string) => { const t = performance.now(); this.ms[name] = Math.round(t - last); last = t }; let last = t0
     const lack = [style.skin.floor, style.skin.wall[0].s].find((x) => !S0.has(x)); if (lack) fail(`g.level: the style '${o.style ?? 'dungeon'}' is not in this build.`, `The build packs the styles it finds in quotes in your code. Write g.level(map, { style: '${o.style ?? 'dungeon'}' }), or list the styles you choose from: const STYLES = ['${o.style ?? 'dungeon'}', …].`)
     this.seed = o.seed ?? g.seed; if (o.at) toVec(o.at, this.origin, (x, z) => g.groundAt(x, z), 'g.level at'); const S = S0, k = this.skin = this.reskin(style.skin), C = this.cell = k.cell, legend = o.legend ?? {}, themes = o.rooms ?? {}; if (Array.isArray(themes)) fail('g.level rooms: needs a letter for each room, not a list.', "Write a letter anywhere inside the room on the map and say what it is for: rooms: { L: 'library' }.")
@@ -186,7 +186,7 @@ export class Level {
   private portals: { a: [number, number]; b: [number, number]; to: number; door?: Door }[][] = []; private seen!: Uint8Array; private lookT = 0
   /** Where one can look from room to room: doorways, windows between rooms, and open borders. */
   private openings() {
-    this.portals = this.rooms.map(() => []); this.seen = new Uint8Array(this.rooms.length).fill(1); const C = this.cell / 2, add = (a: LevelRoom | undefined, b: LevelRoom | undefined, p: [number, number], q: [number, number], door?: Door) => { if (a && b && a !== b) { this.portals[a.id].push({ a: p, b: q, to: b.id, door }); this.portals[b.id].push({ a: p, b: q, to: a.id, door }) } }
+    this.portals = this.rooms.map(() => []); this.seen = new Uint8Array(this.rooms.length).fill(1); this.seenBy = this.seen.slice(); const C = this.cell / 2, add = (a: LevelRoom | undefined, b: LevelRoom | undefined, p: [number, number], q: [number, number], door?: Door) => { if (a && b && a !== b) { this.portals[a.id].push({ a: p, b: q, to: b.id, door }); this.portals[b.id].push({ a: p, b: q, to: a.id, door }) } }
     for (const s of this.read.storeys) for (const c of s.cells) {
       const { x, z } = c.pos; if (c.kind === 'door' || c.kind === 'arch' || c.kind === 'window') { const [dx, dz] = DIRS[c.dir], w = this.shell.opening(c)!.w / 2; add(s.at(c.col + dx, c.row + dz)?.room, s.at(c.col - dx, c.row - dz)?.room, [x - Math.abs(dz) * w, z - Math.abs(dx) * w], [x + Math.abs(dz) * w, z + Math.abs(dx) * w], c.kind === 'door' ? this.doors.find((d) => d.pos.distanceToSquared(c.pos) < 0.01) : undefined) }
       if (c.kind === 'hole') { const l = [...DIRS.map(([dx, dz]) => s.at(c.col + dx, c.row + dz)?.room), this.read.storeys[s.n - 1]?.at(c.col, c.row)?.room].filter((r): r is LevelRoom => !!r); for (const a of l) for (const b of l) if (a.id < b.id) add(a, b, [x - C * 2, z - C * 2], [x + C * 2, z + C * 2]) }
@@ -195,11 +195,16 @@ export class Level {
   }
   /** Finds the rooms in view by looking through openings, each time only at what is left of the picture. Null: everything. */
   private watch(cam: any): Uint8Array | null {
-    const eye = cam.position as Vector3, at = this.under(eye); if (!at || this.rooms.length < 4) { this.seen.fill(1); return null } const s = this.read.storeys[at.floor], starts = at.room ? [at.room] : at.kind === 'void' || at.kind === 'wall' || at.kind === 'mass' ? [] : DIRS.map(([x, y]) => s.at(at.col + x, at.row + y)?.room).filter((r) => !!r); if (!starts.length || eye.y > this.origin.y + this.size.h) { this.seen.fill(1); return null } if (this.lookT-- > 0) return this.seen; this.lookT = 5
-    const e = cam.matrixWorld.elements, flat = Math.hypot(e[8], e[10]), yaw = Math.atan2(-e[8], -e[10]), half = flat < 0.55 ? Math.PI : Math.min(Math.PI, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect / flat) + 0.22), seen = this.seen.fill(0); let steps = 0
-    const angle = (p: [number, number]) => { let a = Math.atan2(p[0] - eye.x, p[1] - eye.z) - yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a }
+    const eye = cam.position as Vector3, at = this.under(eye); if (!at || this.rooms.length < 4) { this.seen.fill(1); return null } const s = this.read.storeys[at.floor], starts = at.room ? [at.room] : at.kind === 'void' || at.kind === 'wall' || at.kind === 'mass' ? [] : DIRS.map(([x, y]) => s.at(at.col + x, at.row + y)?.room).filter((r) => !!r); if (!starts.length || eye.y > this.origin.y + this.size.h) { this.seen.fill(1); return null } 
+    const e = cam.matrixWorld.elements, flat = Math.hypot(e[8], e[10]), yaw = Math.atan2(-e[8], -e[10]), key = this.lookKey; if (key.cam === cam && this.lookT-- > 0 && Math.abs(Math.sin((yaw - key.yaw) / 2)) < 0.03 && Math.abs(flat - key.flat) < 0.06 && Math.hypot(eye.x - key.x, eye.z - key.z) < 0.4) return this.seen; this.lookT = 5; Object.assign(key, { cam, yaw, flat, x: eye.x, z: eye.z }); const half = flat < 0.55 ? Math.PI : Math.min(Math.PI, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect / flat) + 0.22), seen = this.seen.fill(0); let steps = 0
+    const was = this.seenBy; const angle = (p: [number, number]) => { let a = Math.atan2(p[0] - eye.x, p[1] - eye.z) - yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a }
     const go = (r: number, lo: number, hi: number, from: number, deep: number) => { seen[r] = 1; if (deep > 9 || steps++ > 400) return; for (const p of this.portals[r]) { if (p.to === from || (p.door && p.door.t < 0.02 && p.door.look !== 'bars' && p.door.look !== 'glass')) continue; const mx = (p.a[0] + p.b[0]) / 2 - eye.x, mz = (p.a[1] + p.b[1]) / 2 - eye.z, reach = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) / 2 + 1; if (mx * mx + mz * mz < reach * reach) { go(p.to, lo, hi, r, deep + 1); continue } let a = angle(p.a), b = angle(p.b); if (a > b) [a, b] = [b, a]; if (b - a > Math.PI) { if (hi > b - 0.02) go(p.to, Math.max(lo, b), hi, r, deep + 1); if (lo < a + 0.02) go(p.to, lo, Math.min(hi, a), r, deep + 1); continue } const l = Math.max(lo, a - 0.03), h = Math.min(hi, b + 0.03); if (l < h) go(p.to, l, h, r, deep + 1) } }
-    for (const r of starts) go(r!.id, -half, half, -1, 0); if (this.outdoors && starts.some((r) => r!.outside)) for (const r of this.rooms) if (r.outside) seen[r.id] = 1; return seen
+    for (const r of starts) go(r!.id, -half, half, -1, 0); if (this.outdoors && starts.some((r) => r!.outside)) for (const r of this.rooms) if (r.outside) seen[r.id] = 1; for (let i = 0; i < seen.length; i++) if (seen[i] !== was[i]) { this.changed = true; was.set(seen); break } return seen
+  }
+  private lookKey = { cam: null as any, yaw: 0, flat: 0, x: 0, z: 0 }; private seenBy!: Uint8Array; private changed = true
+  /** Rooms that any of the cameras sees, or null for all: on a shared screen everybody has one. */
+  private views(cams: any[]): Uint8Array | null {
+    if (cams.length === 1) return this.watch(cams[0]); const sum = new Uint8Array(this.rooms.length); for (const c of cams) { const s = this.watch(c); if (!s) return null; for (let i = 0; i < s.length; i++) sum[i] |= s[i] } this.seen.set(sum); this.changed = true; return this.seen
   }
   private veiled = new Set<any>()
   /** People in rooms out of sight are not drawn. */
@@ -275,7 +280,7 @@ export class Level {
   distanceTo(p: Vector3) { const o = this.origin, s = this.size; return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - s.w / 2 - this.cell), Math.max(0, Math.abs(p.z - o.z) - s.d / 2 - this.cell), Math.max(0, p.y - o.y - s.h, o.y - 1 - p.y) * 0.5) }
   /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(dt: number, active = true) {
     const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; const high = eye.y > this.origin.y + this.size.h - 0.1; this.above = high && (!this.outdoors || !!this.inside()); void dt
-    this.stills.frame(eye, this.above, this.above ? null : this.watch(cam), 60 / Math.max(10, cam.fov) * g.render.quality.view); this.veil(); const dark = this.dark; this.glow.shine.value = dark * this.power; if (!active) return; if (lit !== this) { lit = this; g.scene.add(carrier!); this.light.use(carrier!, this.reflections) }
+    const cams = g.render.rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); this.stills.frame(cams.map((c) => c.position), this.above, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return; if (lit !== this) { lit = this; g.scene.add(carrier!); this.light.use(carrier!, this.reflections) }
     if (!this.outdoors) { this.air(); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
     this.light.lampData()
     const B = LV.gLvBody.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)

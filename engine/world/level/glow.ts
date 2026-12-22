@@ -1,5 +1,5 @@
 // Flames, halos around lamps and the glass of lamps: everything about a fixture that shines. One draw call for all flames, one for all halos.
-import { BufferAttribute, BufferGeometry, Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, OneFactor, ShaderMaterial, Vector3, ZeroFactor } from 'three'
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, OneFactor, ShaderMaterial, Vector3, ZeroFactor, OneMinusSrcAlphaFactor } from 'three'
 import type { Game } from '../../game'
 import { globalUniforms } from '../../render/chunks'
 import type { LevelLamp, SunWindow } from './light'
@@ -8,6 +8,8 @@ interface Flame { x: number; y: number; z: number; size: number; color: Color; l
 interface Halo { x: number; y: number; z: number; size: number; color: Color; lamp?: LevelLamp; power: number }
 /** Adds light to the picture and leaves its alpha alone. */
 const ADD = { transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const
+/** Fire hides a little of what is behind it, or it would turn pink against a blue sky. */
+const OVER = { ...ADD, blendDst: OneMinusSrcAlphaFactor } as const
 const quad = (list: { x: number; y: number; z: number; size: number; color: Color }[], extra: (i: number) => number) => {
   const g = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3])
   const at = new Float32Array(list.length * 4), col = new Float32Array(list.length * 4); list.forEach((f, i) => { at.set([f.x, f.y, f.z, f.size], i * 4); col.set([f.color.r, f.color.g, f.color.b, extra(i)], i * 4) })
@@ -46,7 +48,7 @@ export class Glow {
     }
     if (this.flames.length) {
       const m = new Mesh(quad(this.flames, (i) => (i * 0.618) % 1), new ShaderMaterial({
-        name: 'flames', uniforms: globalUniforms(), ...ADD,
+        name: 'flames', uniforms: globalUniforms(), ...OVER,
         vertexShader: /* glsl */`attribute vec4 aAt; attribute vec4 aCol; varying vec2 vQ; varying vec4 vC;
           void main() { vQ = position.xy; vC = aCol; vec3 to = cameraPosition - aAt.xyz; vec3 side = normalize( vec3( to.z, 0.0, - to.x ) ); vec3 up = normalize( mix( vec3( 0.0, 1.0, 0.0 ), cross( normalize( to ), side ), 0.35 ) ); if ( up.y < 0.0 ) up = - up;
             vec3 p = aAt.xyz + side * position.x * aAt.w * 0.62 + up * ( position.y + 0.72 ) * aAt.w + normalize( to ) * aAt.w * 0.12; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
@@ -58,7 +60,7 @@ export class Glow {
             float wide = 0.62 * pow( max( y, 0.0 ), 0.34 ) * pow( max( 1.0 - y, 0.0 ), 0.72 ) * 1.55, body = 1.0 - abs( q.x ) / max( wide, 0.02 ) - ( lick - 0.42 ) * ( 0.5 + 1.7 * y );
             float a = smoothstep( 0.0, 0.42, body ) * smoothstep( 0.0, 0.07, y ), core = smoothstep( 0.28, 0.95, body + ( 0.42 - y ) * 0.55 ); if ( a < 0.004 ) discard;
             vec3 c = mix( vC.rgb * vec3( 1.7, 0.5, 0.16 ), mix( vC.rgb * vec3( 2.0, 1.25, 0.5 ), mix( vC.rgb * 2.6, vec3( 2.4, 1.9, 1.05 ), 0.6 ), core ), smoothstep( 0.05, 0.75, core * 0.75 + ( 1.0 - y ) * 0.35 ) );
-            c = mix( c, c * vec3( 0.5, 0.5, 0.8 ), smoothstep( 0.16, 0.02, y ) * 0.5 ); gl_FragColor = vec4( c * a * 1.9, 1.0 ); }`,
+            c = mix( c, c * vec3( 0.5, 0.5, 0.8 ), smoothstep( 0.16, 0.02, y ) * 0.5 ); gl_FragColor = vec4( c * a * 1.9, a * 0.85 ); }`,
       })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'flames'; root.add(m); this.meshes.push(m)
     }
     if (this.halos.length) {

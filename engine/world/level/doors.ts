@@ -56,7 +56,7 @@ export class Door extends Entity {
   private deep = 0; private want = 0; private stayT = 0; private side = 1; private leaves: Leaf[] = []; private seconds: number; private stay: boolean; private shakeT = 0; private told = 0
   /** @internal lets the level shut the light out */ shade?: (open: number) => void
   constructor(g: Game, o: DoorOptions, surfaces: Surfaces) {
-    const [w, h] = o.size ?? [1.2, 2.2]; super(g, { pos: o.at, rot: o.rot ?? 0, tag: ['door', ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: 'door' }, new Object3D()); toVec(o.at, this.pos, (x, z) => g.groundAt(x, z), 'g.door at'); this._snap()
+    const [w, h] = o.size ?? [1.2, 2.2]; super(g, { pos: o.at, rot: o.rot ?? 0, tag: [...(o.look === 'wall' ? [] : ['door']), ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: 'door' }, new Object3D()); toVec(o.at, this.pos, (x, z) => g.groundAt(x, z), 'g.door at'); this._snap()
     const look = this.look = o.look ?? 'wood'; pickNamed(SLIDES, look, 'door look', 'g.door'); this.width = w; this.tall = h; this.auto = o.auto ?? true; this.seconds = Math.max(0.05, o.seconds ?? 0.45); this.stay = !!o.stay
     const two = w >= 1.7 && SLIDES[look] !== 'rise', top = o.top ?? 'flat', lw = two ? w / 2 : w, hue = o.color ?? '', thick = look === 'wall' ? o.wall?.thick ?? 0.4 : look === 'stone' ? 0.32 : 0.09
     for (const side of two ? [-1, 1] : [1]) {

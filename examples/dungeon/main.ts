@@ -1,21 +1,27 @@
-import { game, type Character } from 'geco'
-// A small crawl: find the key, open the gate, beat what waits in the last room. The whole place comes from one call.
-const STYLES = ['dungeon', 'crypt', 'cave', 'castle'] as const
+import { game, type Place } from 'geco'
+// A small crawl: find the keys, open the gates, beat what waits in the last room. The whole place comes from one call.
+const FOES = [['goblin', 24, 6, 1.5], ['zombie_m', 40, 9, 1.9], ['orc', 70, 13, 2.1]] as const
 game({
-  title: 'The Sunken Keep', look: 'cinematic', controls: ['attack', 'block', 'roll', 'jump', 'sprint'],
+  title: 'The Sunken Keep', tagline: 'Three gates. One king.', look: 'cinematic', controls: ['attack', 'block', 'roll', 'jump', 'sprint', 'interact'],
   play(g, p) {
-    let hero: Character
-    const foe = (at: any, model: string, hp: number, tall?: number) => {
-      const e = g.character(model, { pos: at, rot: g.range(0, 6), hp, tall, tag: 'enemy', team: 'foe', speed: 3 })
-      e.update = () => { if (!e.alive || !hero.alive || d.roomAt(e.pos) !== d.roomAt(hero.pos)) { e.move({ x: 0, z: 0 }); return } const r = e.dist(hero); e.face(hero, 8); if (r > 1.6) e.move(e.dirTo(hero)); else { e.move({ x: 0, z: 0 }); if (g.chance(0.03)) e.strike({ damage: 6 }) } }
-      return e
-    }
+    const s = g.state; s.gold = 0
+    const foe = (at: Place, kind: number, scale = 1) => { const [model, hp, damage, tall] = FOES[kind]; return g.character(model, { pos: at, rot: g.range(0, 6), hp: hp * scale, tall: tall * (scale > 1 ? 1.25 : 1), tag: 'enemy', team: 'foe', brain: { kind: 'melee', damage, roam: 3, signs: true } }) }
     const d = g.dungeon({
-      style: p.style ?? STYLES[0], rooms: p.rooms ?? 9, seed: p.seed ?? 5, level: p.level ?? {},
-      enemy: (at, depth) => foe(at, g.pick(['goblin', 'zombie_m', 'orc']), 16 + depth * 24),
-      treasure: (at, value) => { for (let i = 0; i < 3 + value * 2; i++) g.pickup({ shape: i % 4 ? 'coin' : 'gem', pos: [at.x + g.range(-1.2, 1.2), at.y, at.z + g.range(-1.2, 1.2)], magnet: 3, get: () => { g.state.gold = (g.state.gold ?? 0) + 1 } }) },
-      exit: (at) => { foe(at, 'orc', 120, 2.5).on('death', () => { g.after(1.5, () => (g as any).win?.('The keep is yours')) }) },
+      style: p.style ?? 'dungeon', rooms: p.rooms ?? 9, seed: p.seed ?? 5, keys: 2, secrets: 1,
+      enemy: (at, depth) => foe(at, Math.min(2, Math.floor(depth * 2.2 + g.range(0, 0.9)))),
+      treasure: (at, value) => {
+        const chest = g.prop('chest', { pos: at, rot: g.range(0, 6), body: 'static' })
+        g.use(chest, { label: 'Open', once: true, run: () => { g.fx('sparkle', chest); for (let i = 0; i < 4 + value * 6; i++) g.pickup({ shape: i % 5 ? 'coin' : 'gem', pos: [at.x + g.range(-1.3, 1.3), at.y, at.z + g.range(-1.3, 1.3)], magnet: 4, get: () => { s.gold += i % 5 ? 5 : 25 } }) } })
+      },
+      exit: (at) => {
+        const king = foe(at, 2, 5); g.brain(king, 'boss', { damage: 16, phases: [{ below: 1, pattern: ['combo', 'slam', 'rest'] }, { below: 0.5, pace: 1.2, pattern: ['charge', 'spin', 'slam', 'rest'] }] })
+        king.on('alert', () => g.hud.boss(king, 'The Drowned King')); king.on('death', () => g.after(1.5, () => g.win({ text: 'The keep is yours.', stats: { Gold: s.gold, Time: `${Math.round(g.time)} s` }, stars: hero.hp > 60 ? 3 : hero.hp > 25 ? 2 : 1 })))
+      },
     })
-    hero = g.character('knight_m', { pos: d.start, control: true, camera: 'third', hp: 100, fight: true, team: 'hero' }); hero.face(d.order[1].center); (g as any).lv = d
+    const hero = g.character('knight_m', { pos: d.start, control: true, hp: 100, hold: { right: 'sword_long', left: 'shield_round' }, fight: true, team: 'hero' }); hero.face(d.order[1].center)
+    g.hud.bar('health', hero); g.hud.count('gold', { value: () => s.gold, icon: 'coin' }); g.hud.goal(d.keys.length ? 'Find the *keys*' : 'Find the *king*')
+    let left = d.keys.length; g.on('key', (name: string) => g.hud.goal(--left ? `The ${name} gate is open` : 'Face the *Drowned King*'))
+    g.on('death', 'enemy', (e) => { if (g.chance(0.4)) g.pickup({ shape: 'heart', pos: e.pos, magnet: 3, life: 15, get: () => hero.heal(20) }) })
+    hero.on('death', () => g.lose({ text: 'The water closes over you.' })); (g as any).lv = d
   },
 })
