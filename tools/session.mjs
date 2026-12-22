@@ -14,7 +14,10 @@ export async function openPlay(built, o = {}) {
   })
   await s.page.evaluate(pilot)
   /** Runs a script body with t and g. js is code for the inside of an async function, or a bundled file that sets window.__body. */
-  s.pilot = (js) => s.page.evaluate(`window.__gecoPilot(async (t, g) => {\n${js}\n})`)
+  s.pilot = async (js, limit = 90) => {
+    const timer = setTimeout(() => s.page.evaluate((n) => { window.__geco.halt = `it was still running after ${n} seconds of real time. Something it waits for never happens, or it asks for hours of play. Give waits an end (t.until(test, 30)), or more time: --limit 300` }, limit).catch(() => {}), limit * 1000)
+    try { return await s.page.evaluate(`window.__gecoPilot(async (t, g) => {\n${js}\n})`) } finally { clearTimeout(timer) }
+  }
   s.shoot = async (label) => shots.push({ png: await s.page.screenshot(), label })
   return s
 }

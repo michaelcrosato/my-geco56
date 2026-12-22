@@ -317,9 +317,16 @@ async function start(g: Game) {
   await g.assets.load()
   for (const p of g.plugins) await p.install?.(g)
   const api = (window as any).__geco = {
-    g, reports, ready: false,
+    g, reports, ready: false, /** Set by the tools to stop a script that does not end. */ halt: '',
     /** Runs some seconds of game time as fast as possible, then draws once. */
-    async run(seconds: number, draw = true) { const n = Math.round(seconds * HZ); for (let i = 1; i <= n; i++) { if (g.paused) break; await g._tick(); if (i % 2 === 0) g._frame(STEP * 2, 1, false) } if (draw) g._frame(STEP, 1) },
+    async run(seconds: number, draw = true) {
+      const n = Math.round(seconds * HZ); let t = performance.now()
+      for (let i = 1; i <= n; i++) {
+        if (api.halt) throw new Error(api.halt); if (g.paused) break; await g._tick(); if (i % 2 === 0) g._frame(STEP * 2, 1, false)
+        if (performance.now() - t > 200) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); t = performance.now() } // let the tools get a word in
+      }
+      if (draw) g._frame(STEP, 1)
+    },
     async tick(n = 1) { for (let i = 0; i < n; i++) await g._tick() },
     draw(dt = 1 / 60) { g._frame(dt, 1) },
   }

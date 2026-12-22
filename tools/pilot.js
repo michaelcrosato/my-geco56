@@ -44,7 +44,7 @@
     equal(a, b, message) { if (words(a) !== words(b)) throw new Error(`${message ? message + ': ' : ''}expected ${words(b)}, got ${words(a)}.`) }
     near(a, b, by = 0.1, message) { if (!(Math.abs(a - b) <= by)) throw new Error(`${message ? message + ': ' : ''}expected about ${b} (± ${by}), got ${a}.`) }
   }
-  window.__gecoPilot = async (body, args) => { const t = new Pilot(); try { await body(t, window.__geco.g, args); await run(0); return { lines: t.lines } } catch (e) { return { lines: t.lines, error: { message: `${e.name === 'Error' ? '' : e.name + ': '}${e.message}`, stack: e.stack } } } }
+  window.__gecoPilot = async (body, args) => { const t = new Pilot(); try { await body(t, window.__geco.g, args); await run(0); return { lines: t.lines } } catch (e) { window.__geco.halt = ''; return { lines: t.lines, error: { message: `${e.name === 'Error' ? '' : e.name + ': '}${e.message}`, stack: e.stack } } } }
 
   // ---- looking for things a player would complain about ----
   window.__gecoAudit = () => {

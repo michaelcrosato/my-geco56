@@ -4622,9 +4622,9 @@
      "doc": "How fierce it starts, 0 calm to 1 all out. Default 0.5. g.music.mood(x) changes it while it plays."
     },
     "mood": {
-     "type": "\"bright\" | \"dark\"",
+     "type": "number | \"bright\" | \"dark\"",
      "optional": true,
-     "doc": "'bright' or 'dark' turns the harmony to major or minor. Default as the style is."
+     "doc": "'bright' or 'dark' turns the harmony to major or minor. Default as the style is. A number is taken as intensity."
     },
     "key": {
      "type": "string",

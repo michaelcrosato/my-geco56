@@ -7,9 +7,9 @@ const tower = g.model((m) => {
   m.paint('#b7a68c', 'stone'); m.cylinder(1.1, 2.6, { top: 0.92, sides: 12 }).at(0, 1.3)
   m.paint('wood'); m.cylinder(1.35, 0.22).at(0, 2.7)
   m.around(10, 1.22, () => m.box(0.3, 0.42, 0.16).at(0, 2.98))          // battlements
-  m.paint('#c8452f'); m.cone(1.5, 1.2, 12).at(0, 4.2).to('#ff7a4d')      // roof, lighter at the top
+  m.paint('#c8452f'); m.cone(1.5, 1.2, 12).at(0, 3.78).to('#ff7a4d')      // roof, lighter at the top
   m.paint('lamp'); m.box(0.3, 0.45, 0.05).at(0, 1.6, 1.05)               // lit window
-  m.part('flag', [0, 4.9, 0], () => { m.paint('#ffd23f', 'cloth'); m.plate([[0, 0], [0.7, 0.18], [0, 0.4]], 0.03).at(0, 4.9) })
+  m.part('flag', [0, 4.35, 0], () => { m.paint('#ffd23f', 'cloth'); m.plate([[0, 0], [0.7, 0.18], [0, 0.4]], 0.03).at(0, 4.35) })
 })
 const t = tower.put({ pos: [4, 2], rot: 0.5 }); tower.put({ pos: [-6, 3], scale: 0.8 })
 g.frame(() => { t.part('flag').rotation.y = Math.sin(g.time * 2) * 0.4 })

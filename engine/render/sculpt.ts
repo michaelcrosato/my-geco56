@@ -85,7 +85,7 @@ export class Maker {
   cone(r: number, h: number, sides?: number) { return this.cylinder(r, h, { top: 0.0001, sides }) }
   capsule(r: number, h: number) { return this.add(new CapsuleGeometry(r, Math.max(0.001, h - 2 * r), 6, 18), 2) }
   /** A ring lying flat; t is half its thickness. */
-  ring(r: number, t: number, arc = Math.PI * 2) { return this.add(new TorusGeometry(r, t, 12, Math.max(16, Math.round(r * 24)), arc).rotateX(Math.PI / 2), 2) }
+  ring(r: number, t: number, arc = Math.PI * 2) { return this.add(new TorusGeometry(r, t, t < 0.02 ? 6 : t < 0.08 ? 8 : 12, Math.max(12, Math.min(96, Math.round((10 + 20 * Math.sqrt(r)) * Math.min(1, arc / 6.283 + 0.1)))), arc).rotateX(Math.PI / 2), 2) }
   /** Spins an outline around the y axis: [[radius, height], …] from bottom to top. Vases, domes, bells, wheels. */
   lathe(outline: [number, number][], sides = 28) { return this.add(new LatheGeometry(outline.map(([x, y]) => new Vector2(Math.max(0, x), y)), sides), 0.75) }
   /** Cuts a flat outline [[x, y], …] and gives it a thickness, with bevelled edges. Signs, gears, leaves, blades, roofs. */
@@ -164,6 +164,33 @@ class Rays {
     const inv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) * inv; if (u < 0 || u > 1) return -1; const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (dx * qx + dy * qy + dz * qz) * inv; if (v < 0 || u + v > 1) return -1; return (e2x * qx + e2y * qy + e2z * qz) * inv
   }
 }
+/**
+ * The same question, how open is this spot, for models of many thousand triangles: they are poured into a grid that is halved again and
+ * again, and five cones look through the coarser and coarser grids. The cost hardly grows with the model.
+ */
+class Pour {
+  private levels: { n: [number, number, number]; v: Float32Array }[] = []; private lo: V3; private s: number
+  constructor(t: Float32Array) {
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < t.length; i++) { const k = i % 3; if (t[i] < lo[k]) lo[k] = t[i]; if (t[i] > hi[k]) hi[k] = t[i] }
+    const s = this.s = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-3) / 60; this.lo = lo.map((v) => v - s * 4) as V3; const n = lo.map((_, k) => (Math.ceil((hi[k] - lo[k]) / s / 8) + 2) * 8) as V3, v = new Float32Array(n[0] * n[1] * n[2])
+    for (let i = 0; i < t.length; i += 9) {
+      const ax = t[i], ay = t[i + 1], az = t[i + 2], ux = t[i + 3] - ax, uy = t[i + 4] - ay, uz = t[i + 5] - az, wx = t[i + 6] - ax, wy = t[i + 7] - ay, wz = t[i + 8] - az, long = Math.max(Math.abs(ux), Math.abs(uy), Math.abs(uz), Math.abs(wx), Math.abs(wy), Math.abs(wz)), k = Math.min(64, Math.ceil(long / s * 1.2) + 1)
+      for (let a = 0; a < k; a++) for (let b = 0; b < k - a; b++) { const p = (a + 0.33) / k, q = (b + 0.33) / k, x = ((ax + ux * p + wx * q - this.lo[0]) / s) | 0, y = ((ay + uy * p + wy * q - this.lo[1]) / s) | 0, z = ((az + uz * p + wz * q - this.lo[2]) / s) | 0; v[(z * n[1] + y) * n[0] + x] = 1 }
+    }
+    this.levels.push({ n, v }); for (let l = 0; l < 3; l++) { const A = this.levels[l], m = A.n.map((x) => x >> 1) as V3, w = new Float32Array(m[0] * m[1] * m[2]); for (let z = 0; z < m[2]; z++) for (let y = 0; y < m[1]; y++) for (let x = 0; x < m[0]; x++) { let c = 0; for (let i = 0; i < 8; i++) c += A.v[(((z << 1) + (i >> 2)) * A.n[1] + (y << 1) + (i >> 1 & 1)) * A.n[0] + (x << 1) + (i & 1)]; w[(z * m[1] + y) * m[0] + x] = Math.min(1, c / 8 * 1.5) } this.levels.push({ n: m, v: w }) }
+  }
+  private at(l: number, x: number, y: number, z: number) {
+    const { n, v } = this.levels[l], s = this.s * (1 << l), ground = y < 0 ? Math.min(1, -y / s) : 0; x = (x - this.lo[0]) / s - 0.5; y = (y - this.lo[1]) / s - 0.5; z = (z - this.lo[2]) / s - 0.5; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); if (i < 0 || j < 0 || k < 0 || i >= n[0] - 1 || j >= n[1] - 1 || k >= n[2] - 1) return ground
+    const a = x - i, b = y - j, c = z - k, o = (k * n[1] + j) * n[0] + i, p = n[0], q = n[0] * n[1], f = (o: number) => (v[o] * (1 - a) + v[o + 1] * a) * (1 - b) + (v[o + p] * (1 - a) + v[o + p + 1] * a) * b; return Math.max(ground, f(o) * (1 - c) + f(o + q) * c)
+  }
+  /** 1 in the open, towards 0 in a corner. */
+  open(x: number, y: number, z: number, n: Vector3) {
+    const s = this.s; _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0
+    for (const [cx, cy, cz, w] of CONES) { _v.set(cx, cy, cz).applyQuaternion(_q); let see = 1; for (let l = 0; l < 4 && see > 0.02; l++) { const d = s * (1.7 * (1 << l) + 0.6); see *= 1 - Math.min(1, this.at(l, x + n.x * s * 0.8 + _v.x * d, y + n.y * s * 0.8 + _v.y * d, z + n.z * s * 0.8 + _v.z * d) * 1.1) * [1, 0.85, 0.65, 0.4][l] } sum += see * w }
+    return sum
+  }
+}
+const CONES: [number, number, number, number][] = [[0, 0, 1, 0.28], [0.82, 0, 0.57, 0.18], [-0.82, 0, 0.57, 0.18], [0, 0.82, 0.57, 0.18], [0, -0.82, 0.57, 0.18]]
 const DIRS: V3[] = Array.from({ length: 28 }, (_, i) => { const z = 1 - (i + 0.5) / 28, r = Math.sqrt(1 - z * z), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r, z] })
 
 let shared: MeshStandardMaterial | undefined
@@ -189,9 +216,9 @@ export function finishSculpt(m: Maker, o: SculptOptions, rays: number): Object3D
     for (let i = 0; i < r.idx.length; i++) { const k = r.idx[i] * 3; tri.push(r.pos[k], r.pos[k + 1], r.pos[k + 2]) }
     const l = parts.get(r.part); l ? l.push(r) : parts.set(r.part, [r])
   }
-  const T = new Float32Array(tri), caster = shade > 0 ? new Rays(T, rad) : null, reach = rad * 0.55, seen = new Map<string, number>(), H = hi - lo || 1
+  const T = new Float32Array(tri), many = T.length / 9 > 1800, pour = shade > 0 && many ? new Pour(T) : null, caster = shade > 0 && !many ? new Rays(T, rad) : null, reach = rad * 0.55, seen = new Map<string, number>(), H = hi - lo || 1
   const open = (x: number, y: number, z: number, n: Vector3) => {
-    if (!caster) return 1; const key = `${(x * 200) | 0},${(y * 200) | 0},${(z * 200) | 0},${(n.x * 4) | 0},${(n.y * 4) | 0},${(n.z * 4) | 0}`, old = seen.get(key); if (old !== undefined) return old
+    if (pour) return pour.open(x, y, z, n); if (!caster) return 1; const key = `${(x * 200) | 0},${(y * 200) | 0},${(z * 200) | 0},${(n.x * 4) | 0},${(n.y * 4) | 0},${(n.z * 4) | 0}`, old = seen.get(key); if (old !== undefined) return old
     _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0; const e = reach * 0.012; for (let i = 0; i < rays; i++) { const d = DIRS[(i * 28 / rays) | 0]; _v.set(d[0], d[1], d[2]).applyQuaternion(_q); const h = caster.cast(x + n.x * e, y + n.y * e, z + n.z * e, _v.x, _v.y, _v.z, reach); sum += h / reach } const a = Math.pow(sum / rays, 0.85); seen.set(key, a); return a
   }
   for (const [name, raws] of parts) {

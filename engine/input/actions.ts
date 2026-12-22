@@ -1,7 +1,7 @@
 // What players can do, and which button does it on every device.
 import { check, fail, suggest, warn } from '../core/errors'
 
-export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select'
+export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select' | 'back'
 export const PAD_BUTTONS: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'up', 'down', 'left', 'right', 'l3', 'r3', 'select']
 export interface ActionOptions {
   /** Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. */
@@ -174,7 +174,7 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     const opt: ActionOptions = v === true ? {} : typeof v === 'string' ? (PAD_BUTTONS.includes(v as PadButton) ? { pad: v as PadButton } : { key: v }) : check(v, 'ActionOptions', where)
     if (typeof opt !== 'object') fail(`${where} is ${JSON.stringify(v)}.`, `Use true, a button such as 'x', a key such as 'KeyE', or { key, pad, label, icon, touch }.`)
     const [padRow, keyRow, label, icon, touch, extra = ''] = KNOWN[n] ?? [], changed = { pads: mine.pads?.[n]?.filter((b) => PAD_BUTTONS.includes(b)) ?? [], keys: mine.keys?.[n]?.filter((c) => CODES.has(c)) ?? [] }
-    const saidKeys = many(opt.key).map((x) => keyCode(x, where)), saidPads = many(opt.pad)
+    const saidKeys = many(opt.key).map((x) => keyCode(x, where)), saidPads = many(opt.pad).map((b) => b === 'back' ? 'select' : b) /* the button left of Start has had many names */
     for (const p of saidPads) if (!PAD_BUTTONS.includes(p)) fail(`${where}: there is no controller button "${p}".`, `Use one of: ${PAD_BUTTONS.join(', ')}. Start always opens the pause menu.`)
     for (const c of saidKeys) {
       if (c.startsWith('Control')) warn(`${where} uses the Ctrl key.`, 'Ctrl + W closes the browser tab, and no page can prevent it. Use KeyC or ShiftLeft.')

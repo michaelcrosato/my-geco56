@@ -15,8 +15,8 @@ export interface MusicOptions {
   style: MusicStyle
   /** How fierce it starts, 0 calm to 1 all out. Default 0.5. g.music.mood(x) changes it while it plays. */
   intensity?: number
-  /** 'bright' or 'dark' turns the harmony to major or minor. Default as the style is. */
-  mood?: 'bright' | 'dark'
+  /** 'bright' or 'dark' turns the harmony to major or minor. Default as the style is. A number is taken as intensity. */
+  mood?: 'bright' | 'dark' | number
   /** Keynote, such as 'D' or 'F#'. Each piece has its own. */
   key?: string
   /** Beats per minute. */
@@ -116,14 +116,15 @@ export class Music {
   private set(name: string | MusicOptions | null, o: MusicPlayOptions) {
     const { g, m } = this, fade = o.fade ?? 1.5, c = m.ctx
     if (name === null || name === undefined) { this.end(c.currentTime, fade); this.cur = undefined; return }
-    const style = typeof name === 'object' ? name : undefined; let id: string
+    const style = typeof name === 'object' ? { ...name } : undefined; let id: string
+    if (style && typeof style.mood === 'number') { style.intensity ??= style.mood; delete style.mood } // as in g.music.mood(0.3)
     if (style) {
       check(style, 'MusicOptions', 'g.music'); const s = STYLES[style.style] ? style.style : STYLE_ALSO[style.style]; if (!s) return report(new Error(`g.music({ style: '${style.style}' }): there is no such style.\n  Fix: ${suggest(style.style, Object.keys(STYLES)) || `Choose one of: ${Object.keys(STYLES).join(', ')}.`}`))
       id = `${s}${style.seed !== undefined ? '#' + style.seed : ''}`; if (this.cur?.id === id) return
       const packs: string[] = g.tool.catalog?.data ?? [], gone = STYLES[s].parts.flatMap((p) => p.inst).filter((i) => packs.includes(`band_${i}`) && !g.assets.has('data', `band_${i}`)); if (gone.length) warn(`g.music({ style: '${style.style}' }) plays without its recorded instruments (${[...new Set(gone)].slice(0, 4).join(', ')} …), which sound far better.`, s !== style.style ? `Call the style by its own name: '${s}'.` : `Add the name of the style to your game: game({ assets: ['${s}'], … }).`)
       let key: number | undefined; if (style.key !== undefined) { const f = hz(style.key + '4'); if (Number.isNaN(f)) return report(new Error(`g.music({ key: '${style.key}' }) is not a note.\n  Fix: use a letter from A to G, with # or b if you like: 'D', 'F#', 'Bb'.`)); key = Math.round(69 + 12 * Math.log2(f / 440)) % 12 }
       if (style.intensity !== undefined) this.want = clamp(style.intensity)
-      const bo: BandOptions = { seed: style.seed ?? STYLES[s].first ?? 1, key, bpm: style.tempo && Math.min(220, Math.max(40, style.tempo)), shade: style.mood, mood: this.want }
+      const bo: BandOptions = { seed: style.seed ?? STYLES[s].first ?? 1, key, bpm: style.tempo && Math.min(220, Math.max(40, style.tempo)), shade: style.mood as 'bright' | 'dark' | undefined, mood: this.want }
       this.swap(id, { kind: 'band', band: new Band(this.kit, s, bo, m.graph.bus.music) }, fade, o.volume ?? 1)
     } else {
       id = name as string; if (this.cur?.id === id) return

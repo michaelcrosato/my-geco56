@@ -34,11 +34,11 @@ const COMMANDS = {
     }
     if (printProblems(all)) process.exitCode = 1; console.log(rel(await sheet(shots, shotFile(b, String(flags.name ?? 'shot')))))
   } },
-  play: { use: "play <game> '<script>' | --file script.js [--device phone] [--out file.jpg]", about: 'plays the game by a script with t and g; t.shot() takes pictures', async run() {
+  play: { use: "play <game> '<script>' | --file script.js [--device phone] [--limit 90] [--out file.jpg]", about: 'plays the game by a script with t and g; t.shot() takes pictures', async run() {
     const b = await buildGame(findGame(args[0])), src = flags.file ? fs.readFileSync(String(flags.file), 'utf8') : args[1]; if (!src) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Methods: ./geco docs testing`)
     const js = (await esbuild({ stdin: { contents: `async function body(t, g) {\n${src}\n}`, loader: 'ts' }, write: false, logLevel: 'silent' }).catch((e) => { throw new UsageError(`The script does not parse: ${e.errors?.[0]?.text ?? e.message} (line ${(e.errors?.[0]?.location?.line ?? 2) - 1})`, 'Correct it. It is the inside of an async function with t and g.') })).outputFiles[0].text
     const s = await openPlay(b, { device: String(flags.device ?? 'desktop'), tool: { scene: 'play', ...tool() } }); await need(s)
-    const r = await s.pilot(`${js}\nawait body(t, g)`); for (const l of r.lines) console.log(l); for (const l of s.log) if (!l.startsWith('PAGE ERROR')) console.log(l)
+    const r = await s.pilot(`${js}\nawait body(t, g)`, +(flags.limit ?? 90)); for (const l of r.lines) console.log(l); for (const l of s.log) if (!l.startsWith('PAGE ERROR')) console.log(l)
     if (r.error) { console.log(`The script stopped: ${r.error.message}`); await s.shoot('where it stopped'); process.exitCode = 1 } else if (!s.shots.length) await s.shoot('end')
     if (printProblems(await s.problems())) process.exitCode = 1; console.log(await summary(s)); console.log(rel(await sheet(s.shots, shotFile(b, String(flags.name ?? 'play')))))
   } },
@@ -74,7 +74,7 @@ async function runTests(game, only) {
   const pick = list.map((t, i) => ({ ...t, i })).filter((t) => !only || t.name.toLowerCase().includes(only.toLowerCase())); let failed = 0; const shots = []
   const one = async (t) => {
     const s = await openPlay(b, { device: t.o.device ?? 'desktop', tool: { scene: 'play', ...(t.o.seed ? { seed: t.o.seed } : {}), quality: 'low' } }), t0 = Date.now(); await s.page.evaluate(js)
-    const r = await s.pilot(`await window.__gecoTests[${t.i}].fn(t, g)`), problems = (await s.problems()).filter((p) => p.level === 'error'), time = await s.page.evaluate(() => window.__geco.g.time)
+    const r = await s.pilot(`await window.__gecoTests[${t.i}].fn(t, g)`, +(flags.limit ?? 150)), problems = (await s.problems()).filter((p) => p.level === 'error'), time = await s.page.evaluate(() => window.__geco.g.time)
     if (r.error) await s.shoot(`${t.name}: failed here`); shots.push(...s.shots.map((x) => ({ ...x, label: s.shots.length > 1 || !r.error ? `${t.name}: ${x.label}`.slice(0, 60) : x.label }))); await s.close(); return { t, r, problems, time, ms: Date.now() - t0 }
   }
   for (let i = 0; i < pick.length; i += 4) for (const { t, r, problems, time, ms } of await Promise.all(pick.slice(i, i + 4).map(one))) { const bad = r.error || problems.length; if (bad) failed++; console.log(`${bad ? 'FAIL' : 'ok  '} ${t.name}  (${time.toFixed(0)} s of play in ${(ms / 1000).toFixed(1)} s)`); for (const l of r.lines) console.log('     ' + l); if (r.error) console.log('     ' + r.error.message); for (const p of problems) console.log('     ERROR: ' + p.text) }
