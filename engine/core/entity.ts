@@ -162,11 +162,12 @@ export class Entity {
     if (info.amount <= 0 && !info.blocked) return 0
     this.hp = Math.max(0, this.hp - info.amount)
     if (dir && o.push) this.push(dir.multiplyScalar(o.push).setY(o.lift ?? Math.min(3, o.push * 0.3)))
-    this.emit('hurt', info)
+    this.emit('hurt', info); this._afterHurt(info)
     if (this.hp <= 0 && this.maxHp > 0 && this.alive) this.die(info)
     return info.amount
   }
   /** @internal overridden by characters for blocking */ _beforeHurt(_info: Hurt) {}
+  /** @internal what a hit looks like */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
   heal(amount: number) { if (!this.alive) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); this.emit('heal', amount) }
   /** Ends its life: runs death handlers, then removes it. Characters fall first. */
   die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.emit('death', info); this._afterDeath() }

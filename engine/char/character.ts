@@ -94,6 +94,7 @@ export class Character extends Entity {
   /** Move used when standing still, such as 'guard' or 'sit_idle'. */ rest = 'idle'
   modelName: string
   /** @internal */ pivot = new Object3D(); model: Object3D
+  /** Seconds it keeps sliding after a push. */ private slip = 0
   private wish = new Vector3(); private run = true; private jumpsLeft = 0; private lastGround = 0; private rising = false; private mix = new Map<string, number>(); private lean = 0; private pitch = 0; private squash = 0; private lookQ = { yaw: 0, pitch: 0 }; private far = 0; private clipOf = new Map<string, Baked | null>(); private held = new Map<string, Object3D>(); private vyMax = 0; private stepT = 0; private opts: CharacterOptions; private burst?: { v: Vector3; t: number; total: number; drag: number }
 
   constructor(g: Game, model: string, o: CharacterOptions) {
@@ -206,7 +207,7 @@ export class Character extends Entity {
     if (this.burst) { const b = this.burst; b.t += dt; const k = Math.pow(Math.max(0, 1 - b.t / b.total), 1 / Math.max(0.2, b.drag)) ; v.x = b.v.x * k; v.z = b.v.z * k; if (b.t >= b.total) this.burst = undefined }
     else {
       const wx = stopped ? 0 : this.wish.x * top, wz = stopped ? 0 : this.wish.z * top, want = Math.hypot(wx, wz), now = Math.hypot(v.x, v.z)
-      let a = want > 0.05 ? (now > want * 1.15 ? 26 : 9 * Math.max(5, top)) : 8.5 * Math.max(4, this.speed); if (!m.grounded) a *= want > 0.05 ? this.airControl : 0.12
+      let a = want > 0.05 ? (now > want * 1.15 ? 26 : 9 * Math.max(5, top)) : 8.5 * Math.max(4, this.speed); if (!m.grounded) a *= want > 0.05 ? this.airControl : 0.12; if (this.slip > 0) { this.slip -= dt; a = Math.min(a, 16) }
       const dx = wx - v.x, dz = wz - v.z, d = Math.hypot(dx, dz), s = Math.min(d, a * dt); if (d > 1e-6) { v.x += dx / d * s; v.z += dz / d * s }
     }
     if (!m.grounded) { v.y -= g * (v.y < 0 ? 1.45 : 1.15) * dt; v.y = Math.max(v.y, -45); if (v.y <= 0) this.rising = false; this.vyMax = Math.min(this.vyMax, v.y) }
@@ -319,8 +320,8 @@ export class Character extends Entity {
 
   // ---- harm ----
   /** Adds speed, whatever moves it. */
-  push(v: Vector3) { this.burst = undefined; this.vel.add(v); if (v.y > 1) { this.mover.free = 0.1; this.mover.grounded = false } }
-  /** @internal */ _flinch(info: Hurt) {
+  push(v: Vector3) { this.burst = undefined; this.vel.add(v); this.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { this.mover.free = 0.1; this.mover.grounded = false } }
+  /** @internal */ _afterHurt(info: Hurt) {
     this.g.flashEntity?.(this, info); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
     if (this.can('hit')) this.play(info.amount > this.maxHp * 0.3 ? 'hit_big' : 'hit', { upper: this.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
   }

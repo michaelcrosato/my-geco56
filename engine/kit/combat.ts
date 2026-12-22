@@ -1,12 +1,11 @@
 // Fighting, throwing, picking up and using things: the verbs most games share.
-import { Color, Mesh, Object3D, Quaternion, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, type Hurt } from '../core/entity'
-import { check, fail, warn } from '../core/errors'
+import { check, fail } from '../core/errors'
 import { angleTo, clamp, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { Character } from '../char/character'
-import type { Player } from '../input/input'
-import type { Prop } from '../world/props'
 
 // ---- melee ----
 export interface StrikeOptions {
@@ -287,7 +286,6 @@ export const combatPlugin: Plugin = {
     const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const d = c.dist(e) - ((e as any).radius ?? 0.5), off = Math.abs(angleTo(c.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
     // What every hit looks like
     g.flashEntity = (e, info) => { if (info.amount <= 0) return; g._tint(e, '#ffffff', 0.85); g.after(0.07, () => g._tint(e, null, 0)) }
-    g.on = g.on
     const make = g.character
     g.character = (model, o = {}) => {
       const c = make(model, o), f = o.fight; c.stamina = c.maxStamina = 0; c._fightT = { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0 }
@@ -296,12 +294,12 @@ export const combatPlugin: Plugin = {
     }
 
     g.shoot = (o) => {
-      check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f instanceof Character ? f.eyes.setY(f.pos.y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : f ? toVec(f).setY(f.pos.y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
+      check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f instanceof Character ? f.eyes.setY(f.pos.y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : o.from ? toVec(o.from).setY(o.from.pos.y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
       const dir = new Vector3(), speed = o.speed ?? 28
       if (o.at !== undefined) { const t: any = o.at; toVec(o.at, dir); if (t.pos) dir.y += (t.height ?? 1) * 0.55; if (o.lead && t.vel && isFinite(speed) && speed > 0) dir.addScaledVector(t.vel, dir.distanceTo(start!) / speed); dir.sub(start!); if (o.gravity && isFinite(speed) && speed > 0) { const flat = Math.hypot(dir.x, dir.z), time = flat / speed; dir.y += 0.5 * g.physics.gravity * o.gravity * time * time } }
       else if (o.dir) dir.set(o.dir.x, o.dir.y ?? 0, o.dir.z)
       else if (f instanceof Character && f.player && !f.player.bot && f.strafe) { // Aim at what the middle of the screen shows, not past it.
-        const eye = f.player.camera.three.position, far = g.physics.ray(f.eyes, f.aim, { max: 120, ignore: [f] }); dir.copy(far ? far.point : _w.copy(f.eyes).addScaledVector(f.aim, 120)).sub(start!); void eye
+        const far = g.physics.ray(f.eyes, f.aim, { max: 120, ignore: [f] }); dir.copy(far ? far.point : _w.copy(f.eyes).addScaledVector(f.aim, 120)).sub(start!)
       } else if (f) dir.copy((f as any).aim ?? f.forward); else fail('g.shoot() does not know which way to fire.', 'Give it at: a target, or dir: a direction.')
       if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1); dir.normalize()
       if (o.spread) { dir.x += g.rng.bell() * o.spread; dir.y += g.rng.bell() * o.spread; dir.z += g.rng.bell() * o.spread; dir.normalize() }
@@ -333,8 +331,7 @@ export const combatPlugin: Plugin = {
       return e
     }
 
-    const usable: Usable[] = []; g.onEnd
-    ;(this as any).usable = usable
+    const usable: Usable[] = (this as any).usable = []
     g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); usable.push({ e, o, done: false }) }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
@@ -380,8 +377,6 @@ export const combatPlugin: Plugin = {
 }
 const lockable = (g: Game, c: Character): Entity | undefined => { const f = c.player!.camera.forward; let best: Entity | undefined, bs = Infinity; for (const e of g.entities) { if (!foe(c, e) || e.is('nolock')) continue; const d = c.dist(e); if (d > 22) continue; const s = d * (1.6 - f.dot(c.dirTo(e))); if (s < bs) { bs = s; best = e } } return best }
 
-import { ExtrudeGeometry, IcosahedronGeometry, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, CylinderGeometry, BoxGeometry, BufferGeometry } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 let _bolt: BufferGeometry; const bolt = () => _bolt ??= new SphereGeometry(1, 12, 8)
 export const SHAPE_COLOR: Record<string, string> = { coin: '#ffc62e', gem: '#38d6ff', heart: '#ff4d6d', star: '#ffd93b', orb: '#8affc1', key: '#ffcf4a', crystal: '#b57bff' }
 const geos = new Map<string, BufferGeometry>()
@@ -402,4 +397,3 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
   const c = color ?? SHAPE_COLOR[kind], hard = kind === 'gem' || kind === 'crystal', m = new Mesh(geo, g.mat(kind === 'orb' ? { color: c, glow: c, power: 2.4, rough: 0.3 } : { color: c, rough: hard ? 0.08 : 0.25, metal: kind === 'coin' || kind === 'key' || kind === 'star' ? 0.9 : 0, glow: c, power: hard ? 0.7 : 0.35, facets: hard, coat: kind === 'heart' ? 1 : 0 }))
   m.castShadow = true; return m
 }
-void Color; void Quaternion; void warn; type _P = Player | Prop

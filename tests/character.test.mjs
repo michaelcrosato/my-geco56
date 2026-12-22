@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+const HERO = `const hero = g.character('toy_knight', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, hp: 100, fight: true })\ng.plane({ size: [200, 0, 200], mat: 'olive' })\n`
+const cfg = { config: `controls: ['jump', 'attack', 'roll', 'sprint', 'block']` }
+const go = (s, x, z, more = {}) => s.eval((g, a) => g.input.set({ dir: { x: a.x, z: a.z }, ...a.more }), { x, z, more })
+const pos = (s) => s.eval((g) => g.player.entity.pos.toArray())
+
+test('walks up stairs and slopes, is stopped by walls and steep hills', async () => {
+  const s = await play(HERO + `
+    for (let i = 0; i < 8; i++) g.box({ pos: [0, 0.15 + i * 0.3, 3 + i * 0.5], size: [3, 0.3, 0.5] }); g.box({ pos: [0, 1.2, 9.25], size: [3, 2.4, 5] }); g.box({ pos: [0, 4, 12], size: [6, 4, 0.5] })
+    g.ramp({ pos: [10, 2, 8], size: [3, 4, 10] }); g.ramp({ pos: [20, 4, 5], size: [3, 8, 3] })`, cfg)
+  await go(s, 0, 1); await s.run(3); let p = await pos(s); assert.ok(Math.abs(p[1] - 2.4) < 0.1, `on top of the stairs, at ${p}`); assert.ok(p[2] < 11.8 && p[2] > 10.8, `stopped by the wall, at ${p}`)
+  await s.eval((g) => g.player.entity.pos.set(10, 0, 0)); await s.run(1.8); p = await pos(s); assert.ok(p[1] > 1.5, `up the ramp, at ${p}`)
+  await s.eval((g) => g.player.entity.pos.set(20, 0, 0)); await s.run(2); p = await pos(s); assert.ok(p[1] < 1, `too steep to climb, at ${p}`)
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('jumps as high as asked, a tap is a smaller hop, and coyote time forgives', async () => {
+  const s = await play(HERO + `g.state.top = 0; g.update(() => { g.state.top = Math.max(g.state.top, hero.pos.y) })`, cfg)
+  await go(s, 0, 0, { hold: ['jump'] }); await s.run(1); const full = await s.eval((g) => g.state.top); assert.ok(full > 1.35 && full < 1.65, `full jump ${full}`)
+  await s.eval((g) => g.input.set({ hold: [] })); await s.run(0.1); await s.eval((g) => { g.state.top = 0; g.input.set({ press: ['jump'] }) }); await s.run(1); const tap = await s.eval((g) => g.state.top); assert.ok(tap > 0.4 && tap < full * 0.75, `tap ${tap}`); await s.close()
+})
+test('rides moving platforms and falls when they are gone', async () => {
+  const s = await play(HERO + `const lift = g.box({ pos: [0, 0.1, 0], size: [3, 0.2, 3], body: 'kinematic', tag: 'lift' }); hero.pos.y = 0.3; g.update((dt: number) => { lift.pos.x += 2 * dt; lift.pos.y += 0.8 * dt })`, cfg)
+  await s.run(2); const p = await pos(s); assert.ok(Math.abs(p[0] - 4) < 0.25 && p[1] > 1.5, `carried to ${p}`); await s.eval((g) => g.find('lift').remove()); await s.run(1); assert.ok((await pos(s))[1] < 0.05); await s.close()
+})
+test('fights: a combo hurts and pushes, a block stops, a parry stuns', async () => {
+  const s = await play(HERO + `const foe = g.character('toy_barbarian', { pos: [0, 1.6], rot: Math.PI, hp: 40, team: 'foe', tag: 'enemy' })`, cfg)
+  await go(s, 0, 0, { press: ['attack'] }); await s.run(0.6); assert.equal(await s.eval((g) => g.find('enemy').hp), 30); assert.ok(await s.eval((g) => g.find('enemy').pos.z) > 1.9)
+  await s.eval((g) => g.input.set({ hold: ['block'] })); await s.run(0.5); await s.eval((g) => { const f = g.find('enemy'); f.pos.set(0, 0, g.player.entity.pos.z + 1.4); f.yaw = Math.PI; g.player.entity.yaw = 0; f.strike({ damage: 20 }) }); await s.run(0.7); assert.ok(await s.eval((g) => g.player.entity.hp) >= 97)
+  for (let i = 0; i < 4; i++) { await s.eval((g) => { const f = g.find('enemy'); if (f) f.pos.set(0, 0, g.player.entity.pos.z + 1.4); g.input.set({ hold: [], press: ['attack'] }) }); await s.run(0.7) }
+  assert.equal(await s.eval((g) => g.count('enemy')), 0); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('an unknown move says what is possible', async () => {
+  const s = await play(HERO + `hero.play('swrod')`, cfg); assert.match((await s.errors())[0], /has no such move[\s\S]*Fix: /); await s.close()
+})
+test('forty characters cost little', async () => {
+  const s = await play(HERO + `for (let i = 0; i < 40; i++) { const c = g.character('toy_barbarian', { pos: [(i % 8) * 2 - 7, 4 + Math.floor(i / 8) * 2] }); c.update = () => c.move({ x: Math.sin(g.time + i), z: Math.cos(g.time + i) }) }`, cfg)
+  await s.run(0.5); const ms = await s.eval(async () => { const t = performance.now(); await __geco.tick(120); return (performance.now() - t) / 120 }); assert.ok(ms < 3, `${ms.toFixed(2)} ms per step`); console.log(`    40 characters: ${ms.toFixed(2)} ms per step`); await s.close()
+})

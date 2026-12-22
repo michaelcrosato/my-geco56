@@ -9,7 +9,8 @@ export async function openLook() {
   const saved = JSON.parse(fs.readFileSync(path.join(ROOT, '.cache', 'browser.json'), 'utf8'))
   const b = await chromium.launch({ executablePath: saved.exe, args: ['--hide-scrollbars', '--force-color-profile=srgb', ...saved.args], headless: true })
   const page = await b.newPage({ viewport: { width: 800, height: 600 } })
-  page.on('pageerror', (e) => console.log('PAGE', e.message)); page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('PAGE', m.text().slice(0, 300)) })
+  const said = new Set(), say = (t) => { if (!said.has(t)) { said.add(t); console.log('PAGE', t) } }
+  page.on('pageerror', (e) => say(e.message)); page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') say(m.text().slice(0, 300)) })
   await page.route('http://look.local/**', (r) => {
     const u = r.request().url(); if (u.endsWith('/index.html')) return r.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })
     const f = decodeURIComponent(new URL(u).pathname.slice(5)); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: '' })

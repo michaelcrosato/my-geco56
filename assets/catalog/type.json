@@ -281,7 +281,7 @@
   "font:alegreya": {
    "f": "fonts/alegreya.woff2",
    "t": "woff2",
-   "b": 42436,
+   "b": 42488,
    "family": "Alegreya",
    "weight": "400 900",
    "tags": "serif book story body text warm literary fantasy",
@@ -290,7 +290,7 @@
   "font:archivo": {
    "f": "fonts/archivo.woff2",
    "t": "woff2",
-   "b": 37924,
+   "b": 37960,
    "family": "Archivo",
    "weight": "400 900",
    "tags": "sans grotesque body text neutral sport",
@@ -299,7 +299,7 @@
   "font:archivo_wide": {
    "f": "fonts/archivo_wide.woff2",
    "t": "woff2",
-   "b": 26924,
+   "b": 26948,
    "family": "Archivo Wide",
    "weight": "600 900",
    "tags": "sans wide title sport racing modern bold",
@@ -308,7 +308,7 @@
   "font:archivo_italic": {
    "f": "fonts/archivo_italic.woff2",
    "t": "woff2",
-   "b": 30956,
+   "b": 30872,
    "family": "Archivo Slant",
    "weight": "600 900",
    "italic": true,
@@ -355,7 +355,7 @@
   "font:big_shoulders_stencil": {
    "f": "fonts/big_shoulders_stencil.woff2",
    "t": "woff2",
-   "b": 26728,
+   "b": 26752,
    "family": "Big Shoulders Stencil",
    "weight": "400 900",
    "tags": "stencil condensed title industrial military tech",
@@ -382,7 +382,7 @@
   "font:caveat": {
    "f": "fonts/caveat.woff2",
    "t": "woff2",
-   "b": 74884,
+   "b": 42044,
    "family": "Caveat",
    "weight": "400 700",
    "tags": "handwriting notes letter diary",
@@ -418,7 +418,7 @@
   "font:fredoka": {
    "f": "fonts/fredoka.woff2",
    "t": "woff2",
-   "b": 29296,
+   "b": 29224,
    "family": "Fredoka",
    "weight": "300 700",
    "tags": "round soft title body friendly kids casual",
@@ -427,7 +427,7 @@
   "font:grenze_gotisch": {
    "f": "fonts/grenze_gotisch.woff2",
    "t": "woff2",
-   "b": 29428,
+   "b": 29372,
    "family": "Grenze Gotisch",
    "weight": "400 900",
    "tags": "title storybook medieval fantasy gothic tale",
@@ -436,7 +436,7 @@
   "font:inter": {
    "f": "fonts/inter.woff2",
    "t": "woff2",
-   "b": 33448,
+   "b": 33280,
    "family": "Inter",
    "weight": "400 900",
    "tags": "sans body text neutral interface",
@@ -545,9 +545,9 @@
   "font:nunito": {
    "f": "fonts/nunito.woff2",
    "t": "woff2",
-   "b": 49340,
+   "b": 45200,
    "family": "Nunito",
-   "weight": "400 1000",
+   "weight": "400 900",
    "tags": "round sans body text soft calm",
    "src": "font-nunito"
   },
@@ -689,7 +689,7 @@
   "font:shantell": {
    "f": "fonts/shantell.woff2",
    "t": "woff2",
-   "b": 65248,
+   "b": 62292,
    "family": "Shantell Sans",
    "weight": "300 800",
    "tags": "handwritten marker comic craft body text",
@@ -707,7 +707,7 @@
   "font:tektur": {
    "f": "fonts/tektur.woff2",
    "t": "woff2",
-   "b": 12716,
+   "b": 12668,
    "family": "Tektur",
    "weight": "400 900",
    "tags": "title tech angular robot scifi",

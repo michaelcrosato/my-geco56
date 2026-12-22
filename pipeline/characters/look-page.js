@@ -12,7 +12,7 @@ const pm = new THREE.PMREMGenerator(gl), env = pm.fromScene(new RoomEnvironment(
 const files = new Map(), textures = new Map()
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder)
 const url = (p) => 'http://look.local/file' + p.split('/').map(encodeURIComponent).join('/')
-const load = (p) => { let f = files.get(p); if (!f) files.set(p, f = loader.loadAsync(url(p))); return f }
+const load = (p) => { let f = files.get(p); if (!f) files.set(p, f = loader.loadAsync(url(p)).then((g) => { g.scene.traverse((o) => { if (o.name === 'Head' && o.isBone) o.name = 'head' }); return g })); return f }
 async function texture(name, meta) {
   const key = name; if (textures.has(key)) return textures.get(key)
   const t = await new THREE.TextureLoader().loadAsync(url(meta.path)); t.flipY = false; t.colorSpace = meta.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; textures.set(key, t); return t
@@ -47,7 +47,7 @@ window.sheet = async (job) => {
     if (c.normals) holder.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }) })
     scene.add(holder)
     let mixer, clip
-    if (c.clip) { const src = c.clipFile ? (await load(c.clipFile)).animations : clips; clip = typeof c.clip === 'string' ? src.find((a) => a.name === c.clip) ?? src[0] : src[c.clip === true ? 0 : c.clip]
+    if (c.clip !== undefined) { const src = c.clipFile ? (await load(c.clipFile)).animations : clips; clip = typeof c.clip === 'string' ? src.find((a) => a.name === c.clip) ?? src[0] : src[c.clip === true ? 0 : c.clip]
       if (clip) for (const s of holder.children) { mixer = new THREE.AnimationMixer(s); mixer.clipAction(clip).play(); mixer.setTime(Math.min(clip.duration - 1e-4, c.f !== undefined ? c.f * clip.duration : c.t ?? 0)) } }
     holder.updateMatrixWorld(true)
     for (const it of c.items ?? []) { const b = holder.getObjectByName(it.bone); if (!b) { info.push(`no bone ${it.bone}`); continue } const g = await load(it.model), s = g.scene.clone(true); await dress(s, job.textures ?? {}); const h = new THREE.Group(); h.position.fromArray(it.pos ?? [0, 0, 0]); if (it.rot?.length === 4) h.quaternion.fromArray(it.rot); else if (it.rot) h.rotation.fromArray(it.rot); if (it.fix) s.applyMatrix4(new THREE.Matrix4().fromArray(it.fix)); h.add(s); b.add(h); const ws = b.getWorldScale(new THREE.Vector3()); h.scale.setScalar((it.scale ?? 1) / ws.x); if (it.axes) h.add(new THREE.AxesHelper(it.axes)) }
