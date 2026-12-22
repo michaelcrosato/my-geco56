@@ -43,6 +43,7 @@ export type NetStatus = 'off' | 'connecting' | 'lobby' | 'playing' | 'catching u
 /** News: 'change' something to show, 'in' and 'out' the room, 'join' and 'leave' the game, 'wait' for the next scene, 'host' has changed, 'start', 'stop', 'live' after catching up, 'differ', 'over' with a reason in g.net.why, 'left'. */
 export type NetNews = 'change' | 'in' | 'out' | 'join' | 'leave' | 'wait' | 'host' | 'start' | 'stop' | 'live' | 'differ' | 'over' | 'left'
 const ANIMALS = 'Otter Falcon Badger Lynx Panda Heron Fox Raven Bison Gecko Koala Marten Owl Puffin Seal Tiger Viper Wolf Yak Zebra Ibex Hare Crane Moose Newt Orca Quail Robin Stork Tapir'.split(' ')
+/** The script this code is in. */ const SELF = typeof document === 'object' ? document.currentScript?.textContent ?? '' : ''
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], TAB = 'geco-room'
 
 /** Online play. A game needs none of this to be played online; screens of your own and special rules may use it. */
@@ -64,8 +65,7 @@ export class Net {
     this.where = t.where ?? ['tabs', ...(near ? [near] : o.relay ? [o.relay].flat() : ['public'])]; this.ice = t.ice ?? [...STUN, ...(o.ice as any ?? [])]
     this.rules = { max: o.max ?? 1, bots: !!o.bots, leave: o.leave ?? 'bot', shared: new Map(), keep: t.keep, outfit: (seats, seed) => this.outfit(seats, seed) }
     this.go = g.go.bind(g); g.go = (name, params = {}, fade = 0.35) => this.goOnline(name, params, fade)
-    const alone = g._advance.bind(g), seed = g.newSeed
-    g._advance = (real) => this.session?.on ? this.session.advance() : alone(real)
+    const seed = g.newSeed
     g.newSeed = () => this.session?.on ? this.session.seed() : seed()
     if (this.enabled) g.inputs.source = (local) => this.session?.on ? this.session.frames(local) : local
     this.lobby = new Lobby(this); if (this.enabled) this.wrapScreens()
@@ -127,7 +127,7 @@ export class Net {
       over: (why) => { this.why = why; session.stop(); if (this.room === room) this.room = this.session = undefined; this.mark(''); this.tell(why ? 'over' : 'left') },
     })
     const session: Session = this.session = new Session({ g: this.g, room, rules: this.rules, own: this.own, go: this.go, event: (kind, p) => {
-      if (kind === 'start' || kind === 'stop') { const on = kind === 'start', shell = (this.g as any).ui?.shell; if (shell) { shell.online = on; if (on) { shell.seated = true; shell.acted = false } } if (on) this.sayWhatRuns(shell); else this.alone(); room.facts = { playing: on }; if (room.leads) room.share() }
+      if (kind === 'start' || kind === 'stop') { const on = kind === 'start', shell = (this.g as any).ui?.shell; this.g.pace = on ? () => session.advance() : undefined; if (shell) { shell.online = on; if (on) { shell.seated = true; shell.acted = false } } if (on) this.sayWhatRuns(shell); else this.alone(); room.facts = { playing: on }; if (room.leads) room.share() }
       this.tell(kind, p)
     } })
     return room
@@ -161,13 +161,14 @@ export class Net {
     if (was?.code === code) this.id = was.id
     this.lobby.open(); this.join(code).then((ok) => { if (!ok && was?.code === code && was.host) this.create(code) })
   }
-  /** Back to playing alone. */
+  /** Back to playing alone. In the middle of a scene the computer takes over for everybody else. */
   private alone() {
+    if (this.g.sceneName !== 'title') { for (const p of this.g.players) if (!p.local) { p.local = p.bot = true; p.device = 'bot' } return }
     const g = this.g, I = g.inputs as any, p = g.config.players, least = I.least ?? Math.max(1, typeof p === 'object' ? p.min ?? 1 : 1); g.inputs.setPlayers(I.fills ? I.most : least)
     g.players.forEach((x, i) => { x.local = true; x.bot = i >= least; x.device = x.bot ? 'bot' : 'keyboard'; x.name = `Player ${i + 1}`; x.view = 0; x.data = {} })
   }
   /** Everyone must run the same file: a sum over its code and its list of assets. */
-  private version() { const p = new Print(); for (const s of document.scripts) if (!s.hasAttribute('data-asset') && !s.src) p.text(s.textContent ?? ''); return p.value.toString(36) }
+  private version() { const p = new Print(); p.text(SELF); p.text(document.getElementById('geco-manifest')?.textContent ?? ''); return p.value.toString(36) }
   /** Everyone gets one of each of the game's menu.picks: their own choice, or one that is still free. */
   private outfit(seats: Seat[], seed: number) {
     for (const [k, c] of Object.entries((this.g.config as any).menu?.picks ?? {}) as [string, any][]) seats.forEach((s, i) => {

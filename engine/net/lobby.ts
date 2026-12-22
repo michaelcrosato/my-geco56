@@ -10,7 +10,7 @@ import { LETTERS } from './signal'
 const WORDS = {
   online: 'Play online', yourname: 'Your name', openroom: 'Open a room', orjoin: 'or join one', join: 'Join', opening: 'Opening a room …', joining: 'Looking for room {code} …', cancel: 'Cancel', code: 'Room code', scan: 'Scan it with a phone, or send the link', scantv: 'Scan it with a phone or tablet to join', tell: 'Your friends open this same game, choose “Play online” and enter these letters.',
   copylink: 'Copy the link', copied: 'Copied', sharelink: 'Send the link', start: 'Start', ready: 'I am ready', notready: 'Not ready yet', waits: 'Waiting for {name} to start', needs: 'At least {n} players are needed', leaveroom: 'Leave the room', you: 'you', cpus: '{n} computer players', cpu: '1 computer player', here: 'People at this device', mode: 'Mode', level: 'Level', running: 'The game is running. You will be in at once.',
-  came: '{name} is here', went: '{name} has left', plays: '{name} plays along', took: 'The computer takes over for {name}', leads: '{name} leads the room now', youlead: 'You lead the room now', lost: 'Connection lost. Looking for the others …', catching: 'Catching up …', waiting: 'Waiting for {name} …', others: 'the others', next: 'You are in from the next round',
+  came: '{name} is here', went: '{name} has left', plays: '{name} plays along', took: 'The computer takes over for {name}', leads: '{name} leads the room now', youlead: 'You lead the room now', lost: 'Connection lost. Looking for the others …', catching: 'Catching up …', waiting: 'Waiting for {name} …', others: 'the others', next: 'You are in from the next round', slow: 'This device is too slow to keep up with the others',
 }
 const HUES = ['#ff5a4e', '#3f9bff', '#ffc53a', '#49cf73', '#b678ff', '#ff8fd0', '#5fe0e0', '#ff9a3f']
 // "12u" is 12 interface units, "15t" a text size that is never too small to read.
@@ -193,7 +193,7 @@ export class Lobby {
     const net = this.net; if (net.status === 'off' && !this.news.length && !this.pill) return
     // Something that lasts comes before the news.
     const s = net.session, st = net.status; let text = '', part = -1
-    if (st === 'lost') text = this.word('lost'); else if (st === 'catching up' && s!.catching!.to - s!.catching!.from > 60) { text = this.word('catching'); part = net.progress } else if (st === 'playing' && s!.waitingFor.length) text = this.word('waiting', { name: s!.waitingFor.join(', ') || this.word('others') })
+    if (st === 'lost') text = this.word('lost'); else if (st === 'catching up' && s!.catching!.to - s!.catching!.from > 60) { text = this.word(this.waited > 25 ? 'slow' : 'catching'); part = net.progress } else if (st === 'playing' && s!.waitingFor.length) text = this.word('waiting', { name: s!.waitingFor.join(', ') || this.word('others') })
     this.waited = text ? this.waited + dt : 0; if (this.waited < 0.7) text = ''
     if (!text && this.news.length) { text = this.news[0][0]; if ((this.news[0][1] -= dt) <= 0) { this.news.shift(); text = '' } }
     if (!text && !this.pill) return

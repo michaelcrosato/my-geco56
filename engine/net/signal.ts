@@ -8,6 +8,7 @@ export interface Board {
   name: string
   /** Posts get through now. */ ready: boolean
   /** May also carry the game itself, when no direct connection can be made. */ carries: boolean
+  /** Milliseconds to leave between packets of the game, so that the service does not hold them back. */ gap: number
   /** Quick and free to use: other tabs, or a relay of your own. Better than any public service. */ shared?: boolean
   post(data: Uint8Array): void
   close(): void
@@ -26,7 +27,7 @@ export const SERVERS = {
 
 /** A WebSocket that comes back by itself. */
 abstract class Wire implements Board {
-  ready = false; carries = false; name: string
+  ready = false; carries = false; gap = 48; name: string
   protected ws?: WebSocket; private closed = false; private tries = 0; private beat?: any
   constructor(readonly url: string, readonly topic: string, readonly got: Got, private protocol?: string) { this.name = url.replace(/^wss?:\/\/([^/]*@)?/, '').replace(/[:/].*/, ''); this.connect() }
   private connect() {
@@ -49,7 +50,7 @@ abstract class Wire implements Board {
 /** MQTT 3.1.1, the part a notice board needs. Fast, and meant for many small messages, so it can carry the game too. */
 class Mqtt extends Wire {
   carries = true; private rest = new Uint8Array(0)
-  constructor(url: string, topic: string, got: Got) { super(url, topic, got, 'mqtt') }
+  constructor(url: string, topic: string, got: Got) { super(url, topic, got, 'mqtt'); if (/emqx/.test(url)) this.gap = 115 } // it takes about ten a second
   private packet(type: number, body: Uint8Array) { this.raw(new Writer(body.length + 5).u8(type).block(body).done()) }
   private word(w: Writer, s: string) { const b = toBytes(s); return w.u8(b.length >> 8).u8(b.length & 255).bytes(b) }
   protected hello() {
@@ -96,7 +97,7 @@ class Torrent extends Wire {
 
 /** A relay of your own: tools/relay.mjs. */
 class Relay extends Wire {
-  carries = true; shared = true
+  carries = true; shared = true; gap = 0
   constructor(url: string, topic: string, got: Got) { super(`${url.replace(/\/+$/, '')}/${topic}`, topic, got) }
   protected hello() { this.up() }
   protected take(d: any) { if (typeof d !== 'string') this.got(new Uint8Array(d), this) }
@@ -106,7 +107,7 @@ class Relay extends Wire {
 
 /** Other tabs of this browser: works without internet. */
 class Tabs implements Board {
-  name = 'this computer'; ready = true; carries = true; shared = true; private ch: BroadcastChannel
+  name = 'this computer'; ready = true; carries = true; shared = true; gap = 0; private ch: BroadcastChannel
   constructor(topic: string, got: Got) { this.ch = new BroadcastChannel(topic); this.ch.onmessage = (e) => got(new Uint8Array(e.data), this) }
   post(data: Uint8Array) { this.ch.postMessage(data) }
   close() { this.ready = false; this.ch.close() }

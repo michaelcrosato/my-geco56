@@ -81,7 +81,9 @@ export class Room {
     this.lines.get(from)?.via(board); if (!b) return
     if (b[0] === 0) {
       const m = JSON.parse(toText(b.subarray(1)))
-      if (m.k === 'who') { if (this.leads && performance.now() - this.born > 300) this.shout({ k: 'here' }, from) }
+      if (m.k === 'hail') this.shout({ k: 'back', t: m.t }, from, board)
+      else if (m.k === 'back') { const l = this.lines.get(from), ms = performance.now() - m.t, was = l?.trips.get(board); if (l && ms >= 0 && ms < 30000) l.trips.set(board, was === undefined ? ms : was + (ms - was) * 0.4) }
+      else if (m.k === 'who') { if (this.leads && performance.now() - this.born > 300) this.shout({ k: 'here' }, from) }
       else if (m.k === 'here') { if (this.leads && this.members.length === 1 && performance.now() - this.born < 6000) { this.meeting?.close(); this.meeting = undefined; this.create() } } // the code is taken
       else if (m.k === 'join' && this.leads) {
         let l = this.lines.get(from); if (!l || l.pub !== m.pub) l = this.connect(from, m.pub); l.via(board); this.shout({ k: 'hi', pub: this.me.pub }, from)
@@ -155,8 +157,8 @@ export class Room {
     if (gap > 1500) for (const l of this.lines.values()) l.heard += gap - 100 // we were asleep, not they
     for (const l of this.lines.values()) {
       l.tick(now)
-      // No way through yet: find out which of the services that may carry the game reach both of us.
-      if (l.kind === 'none' && now - l.born > (this.o.where.includes('public') ? 1200 : 200) && now - l.hailed > 1000) { l.hailed = now; for (const b of this.meeting?.boards ?? []) if (b.carries && b.ready) this.shout({ k: 'hail' }, l.peer, b) }
+      // Not directly connected: find out which of the services that may carry the game reach both of us, and how quick they are.
+      if (l.kind !== 'direct' && l.kind !== 'tabs' && now - l.born > (this.o.where.includes('public') ? 1000 : 200) && now - l.hailed > 1500) { l.hailed = now; for (const b of this.meeting?.boards ?? []) if (b.carries && b.ready) this.shout({ k: 'hail', t: Math.round(now) }, l.peer, b) }
     }
     if (this.seeking) this.knock(now)
     if (this.leads) { for (const m of this.here) { const l = this.lines.get(m.id); if (m !== this.me && m.id !== this.me.id && (!l || now - l.heard > (l.busy ? BUSY : CALM))) { m.away = true; this.on.left(m); this.share() } } return }

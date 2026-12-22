@@ -20,10 +20,10 @@ const FIXES = [
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), sec = (ms) => `${(ms / 1000).toFixed(1)} s`, short = (v) => typeof v === 'number' ? String(+v.toPrecision(12)) : v === undefined ? 'missing' : JSON.stringify(v)
 
 export async function net(name, flags = {}) {
-  const game = findGame(name), number = (k, d, lo, hi) => { const v = flags[k] === undefined ? d : Number(flags[k]); if (!(v >= lo && v <= hi)) throw new UsageError(`--${k} ${flags[k]} is not possible.`, `Use a number from ${lo} to ${hi}.`); return v }
+  const game = typeof name === 'string' || !name ? findGame(name) : name, number = (k, d, lo, hi) => { const v = flags[k] === undefined ? d : Number(flags[k]); if (!(v >= lo && v <= hi)) throw new UsageError(`--${k} ${flags[k]} is not possible.`, `Use a number from ${lo} to ${hi}.`); return v }
   const wanted = number('players', 3, 1, 8), seconds = number('seconds', 40, 5, 3600), sim = { ping: number('ping', 80, 0, 5000), jitter: number('jitter', 20, 0, 2000), loss: number('loss', 2, 0, 90) }
   const built = await buildGame(game); for (const w of built.warnings) console.log('warning:', w)
-  const b = await browser(), ctx = await b.newContext(), pages = [], script = fs.readFileSync(path.join(ROOT, 'tools', 'net-page.js'), 'utf8'), where = flags.public ? ['public'] : flags.relay ? [String(flags.relay)] : ['tabs'], notes = []
+  const b = await browser(), ctx = await b.newContext(), pages = [], script = fs.readFileSync(path.join(ROOT, 'tools', 'net-page.js'), 'utf8'), where = flags.public ? ['public'] : flags.relay ? [String(flags.relay)] : ['tabs']
   let made = 0; const open = async () => {
     const nr = made++, o = PAGES[nr % PAGES.length], p = await ctx.newPage(), log = []; await p.setViewportSize({ width: o.size[0], height: o.size[1] }); p.on('pageerror', (e) => log.push({ level: 'error', text: e.message, stack: e.stack }))
     await p.addInitScript(([t, fps]) => {
@@ -39,7 +39,7 @@ export async function net(name, flags = {}) {
   }
   const problems = async (list) => { const out = new Set(); for (const x of list) { const r = x.open ? await x.p.evaluate(() => (window.__geco?.reports ?? []).map((k) => ({ ...k }))).catch(() => []) : []; for (const e of [...r, ...x.log]) out.add(`${e.level}: ${mapStack(built, e)}`) } return [...out] }
   const alive = () => pages.filter((x) => x.open), until = async (x, test, ms, arg) => { const t = Date.now(); while (Date.now() - t < ms) { const s = await x.status(); if (test(s, arg)) return s; await wait(60) } return null }
-  const cell = (s) => s.padEnd(15), line = (k, v) => { notes.push([k, v]); console.log('  ' + cell(k) + v) }
+  const cell = (s) => s.padEnd(15), line = (k, v) => console.log('  ' + cell(k) + v)
   let failed = false
   try {
     // ---- everyone in ----
@@ -77,7 +77,7 @@ export async function net(name, flags = {}) {
     }
     const why = async (always, began = false) => {
       const found = new Map(); for (const x of pages) for (const s of x.found ?? (x.open ? await x.p.evaluate(() => [...window.__geco_net.suspects.values()]).catch(() => []) : [])) { const text = mapStack(built, { text: s.kind, stack: s.stack }), at = /\n {2}At: (.*)/.exec(text)?.[1] ?? '', k = s.kind + at; if (!found.has(k)) found.set(k, { ...s, at, own: !!at && !/^(engine|node_modules)\//.test(at) }) }
-      const all = [...found.values()].filter((s) => !s.soft || began || !/^g\./.test(s.kind)), list = all.filter((s) => (always || s.own && !s.soft) && !(!s.at && all.some((o) => o.own && s.kind.split(' of ')[1] === o.kind.split(' of ')[1]))).sort((p, q) => p.soft - q.soft || q.own - p.own || p.step - q.step); if (!list.length) return false
+      const all = [...found.values()].filter((s) => !/^engine\/net\//.test(s.at) && (!s.soft || began || !/^g\./.test(s.kind))), list = all.filter((s) => (always || s.own && !s.soft) && !(!s.at && all.some((o) => o.own && s.kind.split(' of ')[1] === o.kind.split(' of ')[1]))).sort((p, q) => p.soft - q.soft || q.own - p.own || p.step - q.step); if (!list.length) return false
       console.log(always ? '\nSeen while it ran, most likely first:' : '\nThe game stayed the same here, but this may differ between real devices:')
       for (const s of list.slice(0, 6)) { const fix = FIXES.find(([r]) => r.test(s.kind)); console.log(`  ${s.kind}${s.at ? `, at ${s.at}` : ''}${fix ? `\n    Fix: ${fix[1]}` : ''}`) } return list.some((s) => !s.soft || began)
     }
@@ -99,11 +99,11 @@ export async function net(name, flags = {}) {
     if (!good) { const began = await explain(); if (!await why(true, began)) console.log('\nIf no line above explains it, look for a variable outside play() that still has its value from an earlier round:\n  Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.\nOther reasons: a value that depends on the device (picture quality, touch, language), or awaiting something other than g.wait, g.until and g.tween.') }
     else line('in step', `${steps.toLocaleString('en')} steps on ${machines} machines, compared ${checks} times: no difference`)
     const p = await problems(alive()); if (p.length) { console.log(`\nProblems the game reported:`); for (const t of p.slice(0, 10)) console.log('  ' + t.replace(/\n/g, '\n    ')) }
-    if (good && !failed) { await why(false); console.log(`\nOK: ${game.name} plays the same on every machine.`) } else { console.log(`\nNOT OK: ${game.name} cannot be played online yet.`); process.exitCode = 1 }
-    return { ok: good && !failed, notes: Object.fromEntries(notes) }
+    if (good && !failed) { await why(false); console.log(`\nOK: ${game.name} plays the same on every machine.`) } else console.log(`\nNOT OK: ${game.name} cannot be played online yet.`)
+    return good && !failed
   } finally { await ctx.close() }
 }
 if (import.meta.filename === process.argv[1]) {
   const flags = {}, args = []; const rest = process.argv.slice(2); for (let i = 0; i < rest.length; i++) if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split('='); flags[k] = v ?? (rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true) } else args.push(rest[i])
-  try { await net(args[0], flags) } catch (e) { console.error(e.name === 'UsageError' ? e.message : e.stack); process.exitCode = 1 } finally { await closeBrowser() }
+  try { process.exitCode = await net(args[0], flags) ? 0 : 1 } catch (e) { console.error(e.name === 'UsageError' ? e.message : e.stack); process.exitCode = 1 } finally { await closeBrowser() }
 }

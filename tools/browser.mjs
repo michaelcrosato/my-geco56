@@ -28,10 +28,10 @@ const GPU = process.platform === 'linux' ? [['--use-angle=gl-egl', '--ignore-gpu
 
 let shared
 /** Starts (once) the best browser on this machine. */
-export async function browser() {
-  if (shared) return shared
+export const browser = () => shared ??= launch()
+async function launch() {
   let saved; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
-  if (saved && fs.existsSync(saved.exe) && !process.env.GECO_BROWSER) try { shared = await chromium.launch({ executablePath: saved.exe, args: [...BASE, ...saved.args], headless: true }); shared.gpu = saved.gpu; return shared } catch { /* look again */ }
+  if (saved && fs.existsSync(saved.exe) && !process.env.GECO_BROWSER) try { const b = await chromium.launch({ executablePath: saved.exe, args: [...BASE, ...saved.args], headless: true }); b.gpu = saved.gpu; return b } catch { /* look again */ }
   let last = '', software
   const exes = candidates()
   for (const exe of exes) for (const args of GPU) {
@@ -42,17 +42,18 @@ export async function browser() {
       await p.close(); await b.close()
       if (!name) continue
       const soft = /swiftshader|llvmpipe|software/i.test(name), found = { exe, args, gpu: soft ? 'software' : name.replace(/^ANGLE \(|\)$/g, '') }
-      if (!soft) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(found)); return browser() }
+      if (!soft) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(found)); return launch() }
       software ??= found
     } catch (e) { last = String(e).split('\n')[0] }
   }
-  if (software) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(software)); return browser() }
+  if (software) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify(software)); return launch() }
   throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')
 }
-export async function closeBrowser() { await shared?.close(); shared = undefined }
+export async function closeBrowser() { const b = shared; shared = undefined; await (await b?.catch(() => null))?.close() }
 
-/** Opens a built game, held still so the tools decide when time passes. */
-export async function openGame(built, { device = 'desktop', tool = {}, page: size, query = '', live = false } = {}) {
+/** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
+export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (!/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
+async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false } = {}) {
   const b = await browser(), d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const ctx = await b.newContext({ viewport: size ?? { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
   const page = await ctx.newPage(), log = []
@@ -60,7 +61,7 @@ export async function openGame(built, { device = 'desktop', tool = {}, page: siz
   const cat = loadCatalog(), catalog = Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)]))
   await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' || device === 'tv' ? 'high' : 'medium', catalog, ...tool })
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
-  const state = await page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: 120000 }).then((h) => h.jsonValue()).catch(async (e) => `no start: ${log.join('\n') || e.message}`)
+  const state = await page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: 120000 }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return `no start: ${log.join('\n') || e.message}` })
   const session = { page, ctx, log, state, gpu: b.gpu, async problems() { const r = await page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => []); for (const x of r) x.text = mapStack(built, x); return [...r, ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0], stack: text }), count: 1 }))] }, close: () => ctx.close() }
   return session
 }
@@ -81,7 +82,7 @@ export function mapStack(built, r) {
   for (const at of r.stack.matchAll(/:(\d+):(\d+)\)?$/gm)) {
     const row = m.lines[+at[1] - 1 - built.lineOffset]; if (!row) continue
     let hit; for (const s of row) { if (s[0] > +at[2] - 1) break; hit = s }
-    if (hit) found.push([path.resolve(m.sources[hit[1]]), hit[2] + 1, hit[3] + 1]) // the build writes them relative to where it was started
+    if (hit) found.push([path.resolve(built.cwd, m.sources[hit[1]]), hit[2] + 1, hit[3] + 1])
   }
   const own = found.filter(([f]) => f.startsWith(built.game.dir)), show = own.length ? own.slice(0, 3) : found.slice(0, 2)
   return show.length ? `${r.text}\n  At: ${show.map(([f, l, c]) => `${path.relative(process.cwd(), f)}:${l}:${c}`).join('  <  ')}` : r.text

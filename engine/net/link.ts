@@ -65,14 +65,17 @@ export class Line {
   /** Called with what arrives, and when the way through changes. */
   onData: (data: Uint8Array, sure: boolean) => void = () => {}
   onMove: () => void = () => {}
-  private turn = 0; private next = 1; private got = 1; private calls = 0; private pinged = 0; private closed = false
+  private next = 1; private got = 1; private calls = 0; private failed = 0; private pinged = 0; private closed = false
   private out: { seq: number; f: Uint8Array; at: number }[] = []; private early = new Map<number, Uint8Array>(); private parts: Uint8Array[] = []; private stash: any[] = []
   constructor(readonly peer: string, readonly key: Uint8Array, readonly pub: string, readonly w: Wires) {}
 
   /** 'direct', 'relayed' through a public service or relay, 'tabs' on this computer, or 'none' yet. */
-  get kind(): 'direct' | 'relayed' | 'tabs' | 'none' { if (this.direct?.up) return 'direct'; const b = this.best()[0]; return !b ? 'none' : b.name === 'this computer' ? 'tabs' : 'relayed' }
-  /** The boards to use now: tabs before a relay of ours, and that before public services. */
-  private best(): Board[] { const up = this.boards.filter((b) => b.ready), own = up.find((b) => b.name === 'this computer') ?? up.find((b) => b.shared); return own ? [own] : up }
+  get kind(): 'direct' | 'relayed' | 'tabs' | 'none' { if (this.direct?.up) return 'direct'; const b = this.best(); return !b ? 'none' : b.name === 'this computer' ? 'tabs' : 'relayed' }
+  /** The board to use now: tabs before a relay of our own, and that before the quickest public service that does not hold packets back. */
+  private best(): Board | undefined { const cost = (b: Board) => b.name === 'this computer' ? -2 : b.shared ? -1 : (this.trips.get(b) ?? 900) + b.gap * 8; return this.boards.filter((b) => b.ready).sort((a, b) => cost(a) - cost(b))[0] }
+  /** Milliseconds to leave between packets. */
+  get gap() { return this.direct?.up ? 0 : this.best()?.gap ?? 48 }
+  /** How long notes take there and back, by board. */ readonly trips = new Map<Board, number>()
   /** Bytes promised but not confirmed yet. */
   get owed() { let n = 0; for (const o of this.out) n += o.f.length; return n }
 
@@ -96,8 +99,7 @@ export class Line {
   private go(f: Uint8Array, sure: boolean) {
     if (this.closed) return
     this.sent += f.length; if (this.direct?.up) return this.direct.send(f, sure)
-    // Public services take turns, which spreads the load, and one that is down only costs some of the packets.
-    const up = this.best(); if (up.length) this.w.post(this, seal(this.key, f), up[this.turn++ % up.length])
+    const b = this.best(); if (b) this.w.post(this, seal(this.key, f), b)
   }
   /** Bytes from a notice board. */
   unseal(box: Uint8Array): Uint8Array | null { return open(this.key, box) }
@@ -121,7 +123,9 @@ export class Line {
   tick(now: number) {
     if (this.out.length) this.pump()
     if (now - this.pinged > 900) { this.pinged = now; this.put(new Writer(8).u8(PING).u32(Math.round(now)).done(), false) }
-    if (this.direct && !this.direct.up && now - this.direct.since > 12000) this.direct.end()
+    if (this.direct && !this.direct.up && now - this.direct.since > 12000) { this.direct.end(); this.failed = now }
+    // Whoever called tries again twice: networks change.
+    if (this.failed && now - this.failed > 20000 && this.calls < 3 && !this.direct && this.kind === 'relayed') { this.failed = 0; this.call() }
   }
   /** @internal the way through changed: whatever is not confirmed goes out again on the new one */
   moved() { for (const o of this.out) o.at = 0; this.pump(); this.onMove() }
@@ -130,13 +134,13 @@ export class Line {
 
   // ---- setting up the direct connection ----
   /** Tries to connect directly. */
-  call() { if (typeof RTCPeerConnection !== 'function' || this.direct?.up) return; this.direct?.end(); this.direct = new Direct(this, ++this.calls); this.direct.call().catch(() => this.direct?.end()) }
+  call() { if (typeof RTCPeerConnection !== 'function' || this.direct?.up) return; this.failed = 0; this.direct?.end(); this.direct = new Direct(this, ++this.calls); this.direct.call().catch(() => this.direct?.end()) }
   say(m: any) { this.w.signal(this, seal(this.key, toBytes(JSON.stringify(m)))) }
   hear(box: Uint8Array) {
     const b = this.unseal(box); if (!b || typeof RTCPeerConnection !== 'function') return
     const m = JSON.parse(toText(b)); this.heard = performance.now()
     if (m.type === 'offer' && this.direct?.n !== m.n) {
-      this.direct?.end(); this.direct = new Direct(this, m.n); this.calls = Math.max(this.calls, m.n)
+      this.direct?.end(); this.direct = new Direct(this, m.n); this.calls = Math.max(this.calls, m.n, 3) // the other side does the calling
       for (const x of this.stash.splice(0)) if (x.n === m.n) this.direct.hear(x)
     }
     if (this.direct?.n === m.n) this.direct!.hear(m).catch(() => this.direct?.end()); else if (m.ice && this.stash.length < 9) this.stash.push(m) // overtook its offer

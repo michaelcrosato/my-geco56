@@ -76,7 +76,8 @@ export class Session {
   log = new Log(1); scene!: SceneStart; seats: Seat[] = []
   readonly pace = new Pace()
   /** Set while this machine runs through steps it missed. */ catching?: { from: number; to: number }
-  /** Milliseconds from pressing a button to its effect, on a guest's machine. */ delay = 0
+  /** Milliseconds from pressing a button to its effect, on a guest's machine: the middle one of the last few. */
+  get delay() { return [...this.delays].sort((a, b) => a - b)[this.delays.length >> 1] ?? 0 }
   /** How often a machine was found to differ, where it was first, and how often this one played the scene again. */ differed = 0; differ?: { step: number; peer: string }; mended = 0
 
   // time
@@ -84,7 +85,7 @@ export class Session {
   private starting?: SceneStart; private entering?: SceneStart
   // input
   private now: Uint8Array[] = []; private reader?: Reader; private changed = 0; private today: Order[] = []
-  private seq = 0; private mine: { seq: number; f: Uint8Array }[] = []; private told = 0; private sentAt = 0; private probe?: { seq: number; at: number; step?: number }
+  private delays: number[] = []; private seq = 0; private mine: { seq: number; f: Uint8Array }[] = []; private told = 0; private sentAt = 0; private probe?: { seq: number; at: number; step?: number }
   // the host's side
   readonly guests = new Map<string, Guest>(); private orders: Order[] = []; private gather = 0; private asked = 0; private termFrom = 1; private lastGo = -1e9
   // the rest
@@ -149,7 +150,7 @@ export class Session {
     this.now = this.seats.map(blank); this.sit()
   }
   /** Gives everybody their place in g.players: the same order on every machine. */
-  sit() { const g = this.g; if (!this.on) return; g.inputs.setPlayers(Math.max(1, this.seats.length)); this.seats.forEach((x, i) => { this.place(g.players[i], x); g.players[i].data = copy(x.data) ?? {} }) }
+  sit() { const g = this.g; if (!this.on) return; g.inputs.setPlayers(Math.max(1, this.seats.length)); this.seats.forEach((x, i) => { const p = g.players[i]; this.place(p, x); p.data = copy(x.data) ?? {}; p.input.yaw = p.input.pitch = 0 }) }
   private place(p: Player, s: Seat) {
     p.bot = s.bot; p.local = !s.bot && s.peer === this.room.me.id; p.name = s.name; p.view = p.local ? s.sub : 0
     p.device = s.bot ? 'bot' : !p.local ? 'online' : p.device === 'online' || p.device === 'bot' ? 'keyboard' : p.device
@@ -186,9 +187,9 @@ export class Session {
     if (this.holdUntil) { if (t < this.holdUntil && this.others.some((m) => this.guests.get(m.id)?.ready === false)) { this.alpha = 1; this.flush(t); return } this.holdUntil = 0 }
     // A new host first plays what the old one had sent out.
     while (this.step < this.log.last && this.going && performance.now() - t < 80) await g._tick()
-    this.due += real * g.speed; this.should += real * g.speed * HZ; let n = 0
-    while (this.due >= STEP && n < 12 && this.going) { this.due -= STEP; n++; await g._tick() }
-    if (n === 12) this.due = 0
+    const speed = g.speed * ((g as any).hurry ?? 1), most = 12 * ((g as any).hurry ?? 1); this.due += real * speed; this.should += real * speed * HZ; let n = 0
+    while (this.due >= STEP && n < most && this.going) { this.due -= STEP; n++; await g._tick() }
+    if (n === most) this.due = 0
     this.did += n; if (this.should > 30) { this.rate += (Math.max(0.1, Math.min(1.1, this.did / this.should)) - this.rate) * 0.6; this.did = this.should = 0 }
     this.alpha = this.due / STEP; if (this.on) this.flush(t)
   }
@@ -200,7 +201,7 @@ export class Session {
       if (this.log.last - this.step < 3 && !this.stale) { this.catching = undefined; this.pace.reset(); for (const a of this.open.values()) a.show(); this.h.event('live') }
     } else {
       // Between two steps the picture may run up to the next one we hold.
-      this.due += this.pace.move(this.step + this.due / STEP, this.log.last + 0.999, real, HZ * g.speed * this.rate) * STEP
+      this.due += this.pace.move(this.step + this.due / STEP, this.log.last + 0.999, real, HZ * g.speed * ((g as any).hurry ?? 1) * this.rate) * STEP
       while (this.due >= STEP && this.step < this.log.last && this.going) { this.due -= STEP; await g._tick() }
       this.due = Math.min(this.due, STEP); this.alpha = this.due / STEP
     }
@@ -243,7 +244,7 @@ export class Session {
     this.seats.forEach((s, i) => { if (s.peer === this.room.me.id && !s.bot) { any = true; f.set(local[i] ?? this.now[i], s.sub * FRAME_BYTES) } }); if (!any) return
     this.mine.push({ seq: ++this.seq, f }); if (this.mine.length > 120) this.mine.splice(0, 60)
     const p = this.probe, t = performance.now(); if (!p || t - p.at > 4000) this.probe = { seq: this.seq, at: t }
-    else if (p.step !== undefined && this.step >= p.step) { this.delay = this.delay ? this.delay + (t - p.at - this.delay) * 0.2 : t - p.at; this.probe = undefined }
+    else if (p.step !== undefined && this.step >= p.step) { this.delays.push(t - p.at); if (this.delays.length > 7) this.delays.shift(); this.probe = undefined }
   }
   private obey(o: Order) {
     const g = this.g
@@ -291,7 +292,7 @@ export class Session {
     for (const [id, x] of this.guests) {
       const l = this.room.lines.get(id); if (!l || x.term !== this.room.term) continue
       if (this.log.last - Math.max(x.have, x.bulk) > 150) { if (l.kind !== 'none' && l.owed < 200000) x.bulk = this.sendSteps(id, x, 30000, true); continue }
-      if (t - x.sentAt < (l.kind === 'relayed' ? 48 : !x.ready || this.log.last <= x.have ? 90 : this.guests.size > 4 ? 28 : 0)) continue
+      if (t - x.sentAt < Math.max(l.gap, !x.ready || this.log.last <= x.have ? 90 : this.guests.size > 4 ? 28 : 0)) continue
       x.sentAt = t; this.sendSteps(id, x, 1000, false)
     }
     // Steps from before this scene are kept until everyone is past them.
@@ -304,7 +305,7 @@ export class Session {
   /** Guest: sends what this machine's players do, and how far it has got. */
   private sendInput(now: boolean) {
     const t = performance.now(), l = this.room.lines.get(this.room.host); if (!l) return
-    if (!now && t - this.sentAt < (l.kind === 'relayed' ? 48 : this.seq > this.told ? 0 : 60)) return
+    if (!now && t - this.sentAt < Math.max(l.gap, this.seq > this.told ? 0 : 60)) return
     this.sentAt = t; this.told = this.seq
     const list = this.mine.slice(-60), size = list[0]?.f.length ?? 0, w = new Writer(512).u8(INPUT).num(this.room.term).num(this.log.last).num(this.step).num(list[0]?.seq ?? 0).num(list.length).num(size / FRAME_BYTES); let was: Uint8Array = new Uint8Array(size)
     for (const m of list) { for (let i = 0; i < size; i += FRAME_BYTES) putChange(w, was.subarray(i, i + FRAME_BYTES), m.f.subarray(i, i + FRAME_BYTES)); was = m.f }

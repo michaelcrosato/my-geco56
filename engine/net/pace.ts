@@ -50,17 +50,19 @@ function absorb(a: Uint8Array, b: Uint8Array): boolean {
 export class Feed {
   /** Number of the last input received, and of the last one used. */ seq = 0; used = 0
   /** Steps on which nothing new was there in time. */ late = 0
-  private q: [number, Uint8Array][] = []; private last: Uint8Array; private low = Infinity; private wait = 60
+  private q: [number, Uint8Array][] = []; private last: Uint8Array; private low = Infinity; private wait = 60; private extra = 0; private heap = 0
   constructor(readonly seats: number) { this.last = new Uint8Array(seats * FRAME_BYTES); for (let i = 0; i < seats; i++) this.last.set(blank(), i * FRAME_BYTES) }
   add(seq: number, f: Uint8Array) { if (seq > this.seq) { this.seq = seq; this.q.push([seq, f]); if (this.q.length > 90) this.q.splice(0, 60) } }
   private take() { const [n, f] = this.q.shift()!; this.used = n; return f }
   /** The input for the next step. If it is late the guest goes on doing what they did: nobody waits. */
   next(): Uint8Array {
-    if (!this.q.length) { if (this.seq) this.late++; this.wait = 150; this.low = Infinity; return held(this.last) }
+    if (!this.q.length) { if (this.seq) this.late++; this.wait = 150; this.low = Infinity; this.extra = 0; return held(this.last) }
     let f = this.take()
-    // For a second some input was always waiting: skip a step of it, so that the guest's actions show sooner.
-    this.low = Math.min(this.low, this.q.length)
-    if (--this.wait <= 0 && this.low > 0 && absorb(f, this.q[0][1])) { f = this.take(); this.wait = 60; this.low = Infinity }
+    // Input that was waiting all through the last second only makes the guest's actions show later: merge that many steps into others.
+    this.low = Math.min(this.low, this.q.length); if (--this.wait <= 0) { this.extra = this.low; this.wait = 60; this.low = Infinity }
+    // A whole heap of it, as after a hiccup, goes sooner.
+    this.heap = this.q.length > 12 ? this.heap + 1 : 0; if (this.heap > 25) { this.extra = Math.max(this.extra, this.q.length - 8); this.heap = 0 }
+    for (let n = this.extra > 12 ? 4 : 1; n > 0 && this.extra > 0 && this.q.length && absorb(f, this.q[0][1]); n--) { f = this.take(); this.extra-- }
     return this.last = f
   }
 }
