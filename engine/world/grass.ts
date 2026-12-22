@@ -1,6 +1,6 @@
 // Grass and flowers. The graphics card grows every blade: it reads the ground's height, colour and grass mask, so a
 // meadow costs a few draw calls and no work per blade in the game.
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshLambertMaterial, Object3D, ShaderChunk, Sphere, Vector3, Vector4, type PerspectiveCamera } from 'three'
+import { BufferAttribute, Color, DoubleSide, DynamicDrawUsage, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial, Object3D, ShaderChunk, Sphere, Vector4, type PerspectiveCamera } from 'three'
 import type { Game } from '../game'
 import { Rng } from '../core/math'
 import { GLOBALS } from '../render/chunks'
@@ -36,6 +36,8 @@ const petals = (n: number, r: number, cup: number, y = 1, heart = 0.3): Piece =>
 /** Little bells hanging round the stem. */
 const bells = (n: number, r: number, from: number): Piece => { const v: number[][] = [], i: number[] = []; for (let k = 0; k < n; k++) { const a = k * 2.4, y = from + (1 - from) * k / Math.max(1, n - 1), c = Math.cos(a) * r * 0.75, d = Math.sin(a) * r * 0.75, b = v.length; v.push([c, y, d, 1.2]); for (let s = 0; s < 4; s++) v.push([c + Math.cos(s * 1.571) * r * 0.6, y - 0.13, d + Math.sin(s * 1.571) * r * 0.6, 1]); for (let s = 0; s < 4; s++) i.push(b, b + 1 + s, b + 1 + (s + 1) % 4) } return { v, i } }
 const ear = (rings: number, r: number, from: number, sides = 3): Piece => { const v: number[][] = [], i: number[] = []; for (let k = 0; k <= rings; k++) { const t = k / rings, w = r * Math.sin(Math.PI * (0.12 + t * 0.86)); for (let s = 0; s < sides; s++) { const a = s / sides * 6.283 + k * 0.6; v.push([Math.cos(a) * w, from + (1 - from) * t, Math.sin(a) * w, 1]) } } for (let k = 0; k < rings; k++) for (let s = 0; s < sides; s++) { const a = k * sides + s, b = k * sides + (s + 1) % sides; i.push(a, b, a + sides, a + sides, b, b + sides) } return { v, i } }
+/** Florets in rings up a spike. */
+const spike = (rings: number, r: number, from: number): Piece => { const v: number[][] = [], i: number[] = []; for (let k = 0; k <= rings; k++) { const t = k / rings, w = r * (1 - t * 0.7) * (k % 2 ? 1 : 0.5) * (k === rings ? 0 : 1); for (let s = 0; s < 4; s++) v.push([Math.cos(s * 1.571 + k * 0.5) * w, from + (1 - from) * t, Math.sin(s * 1.571 + k * 0.5) * w, k % 2 ? 1 : 1.2]) } for (let k = 0; k < rings; k++) for (let s = 0; s < 4; s++) { const a = k * 4 + s, b = k * 4 + (s + 1) % 4; i.push(a, b, a + 4, a + 4, b, b + 4) } return { v, i } }
 const stem = (top = 1): Piece => ({ v: [[-0.35, 0, 0, 0], [0.35, 0, 0, 0], [0, top, 0, 0]], i: [0, 1, 2] })
 const leafAt = (a: number, y: number, l: number, w: number): Piece => { const c = Math.cos(a), s = Math.sin(a); return { v: [[0, y, 0, 0], [c * l * 0.5 - s * w, y + 0.12, s * l * 0.5 + c * w, 0], [c * l * 0.5 + s * w, y + 0.12, s * l * 0.5 - c * w, 0], [c * l, y + 0.1, s * l, 0]], i: [0, 1, 2, 2, 1, 3] } }
 /** From afar a flower is two coloured triangles on a stalk. */
@@ -45,7 +47,7 @@ const PLANTS: Record<GrassKind, (lod: number) => Piece> = {
   wheat: (l) => l ? join(stem(0.8), { v: [[-0.9, 0.7, 0, 1], [0.9, 0.7, 0, 1], [0, 1, 0, 1]], i: [0, 1, 2] }) : join(stem(0.78), ear(l ? 1 : 2, 1.25, 0.7), leafAt(1, 0.3, 6, 0.7)),
   reed: (l) => l > 1 ? join(blade(1), stem(1)) : join(stem(0.8), ear(2, 1.5, 0.72, 4), blade(3)),
   flower: (l) => l ? join(stem(), petals(l > 1 ? 2 : 4, 4.6, 2, 1, 0)) : join(stem(), petals(5, 4.4, 3), leafAt(0.7, 0.3, 4, 0.9)), daisy: (l) => l ? join(stem(), petals(l > 1 ? 2 : 4, 4.4, 0, 1, 0)) : join(stem(), petals(8, 4.2, 0, 1, 0.34)), tulip: (l) => l ? join(stem(0.8), dot2(3, 0.7)) : join(stem(0.8), ear(2, 2.6, 0.72, 4), leafAt(1, 0.05, 5, 1.1)),
-  lavender: (l) => l ? join(stem(0.55), dot2(1.9, 0.42)) : join(stem(0.55), ear(3, 1.7, 0.42, 3)), bell: (l) => l ? join(stem(), bells(l > 1 ? 1 : 3, 3.4, 0.66)) : join(stem(), bells(6, 2.6, 0.52), leafAt(1.2, 0.1, 6, 0.9)), clover: () => join(leafAt(0, 0.8, 5, 1.8), leafAt(2.1, 0.8, 5, 1.8), leafAt(4.2, 0.8, 5, 1.8), stem(0.8)),
+  lavender: (l) => l ? join(stem(0.55), dot2(1.5, 0.42)) : join(stem(0.55), spike(7, 1.7, 0.36)), bell: (l) => l ? join(stem(), bells(l > 1 ? 1 : 3, 3.4, 0.66)) : join(stem(), bells(6, 2.6, 0.52), leafAt(1.2, 0.1, 6, 0.9)), clover: () => join(leafAt(0, 0.8, 5, 1.8), leafAt(2.1, 0.8, 5, 1.8), leafAt(4.2, 0.8, 5, 1.8), stem(0.8)),
 }
 
 export interface GroundSource { uniforms: Record<string, { value: any }>; height(x: number, z: number): number; /** Half the size of the area it covers, and its middle. */ half: number; x?: number; z?: number }
@@ -113,7 +115,7 @@ export class GrassField {
   get triangles() { return this.rings.reduce((t, r) => t + r.n * r.geo.index!.count / 3, 0) }
   dispose() { for (const r of this.rings) r.geo.dispose(); this.material.dispose(); this.root.removeFromParent() }
 }
-const _s = new Sphere(); void Matrix4; void Vector3; void BufferGeometry
+const _s = new Sphere()
 
 const GRASS_PARS = GRID_GLSL + /* glsl */`
 uniform sampler2D tColor; uniform sampler2D tNoise; uniform vec4 uBlade; uniform vec4 uTip; uniform vec4 uRing; uniform vec4 uThin; uniform vec4 uPetal[4]; uniform vec4 uLeaf;

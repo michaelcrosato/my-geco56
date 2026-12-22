@@ -12,7 +12,7 @@ export type Paint = typeof PAINTS[number]
 export interface Layer {
   paint: Paint; colors: [string, string, string]; /** Colour of its details: pebbles, leaves, glowing cracks. */ accent?: string
   /** Metres per repeat. */ tile?: number; /** Depth of the relief. */ bump?: number; rough?: number; /** Strength of glowing details. */ glow?: number
-  /** Library material to use when the file has it, and how much of its own colour to keep. */ mat?: string; keep?: number
+  /** Library material to use when the file has it, and how much of its own colour to keep. */ mat?: string; keep?: number; /** Keep its own colours altogether. */ raw?: boolean
   surface: Surface
 }
 export type Surface = 'grass' | 'rock' | 'sand' | 'snow' | 'path' | 'water' | 'mud' | 'dirt' | 'leaves' | 'gravel' | 'ice' | 'ash' | 'crystal'
@@ -109,12 +109,12 @@ export class Ground {
     const paint = paintGlsl(L.map((l) => (l ?? none).paint))
     this.a = bakeArray(g, {
       w: size, layers: 6, repeat: true, mips: true, aniso: q.anisotropy,
-      uniforms: { uKind: { value: 0 }, c0: { value: new Vector3() }, c1: { value: new Vector3() }, c2: { value: new Vector3() }, c3: { value: new Vector3() }, tMap: { value: null }, uLib: { value: new Vector4() }, uToy: { value: toy ? 1 : 0 } },
-      each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.c0.value.copy(col(l.colors[0])); u.c1.value.copy(col(l.colors[1])); u.c2.value.copy(col(l.colors[2])); u.c3.value.copy(col(l.accent ?? l.colors[2])); u.tMap.value = m?.c ?? null; u.uLib.value.set(m ? 1 : 0, l.keep ?? 0.35, 0, 0) },
-      frag: paint + /* glsl */`uniform int uKind; uniform vec3 c0, c1, c2, c3; uniform sampler2D tMap; uniform vec4 uLib; uniform float uToy;
+      uniforms: { uKind: { value: 0 }, c0: { value: new Vector3() }, c1: { value: new Vector3() }, c2: { value: new Vector3() }, c3: { value: new Vector3() }, tMap: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uToy: { value: toy ? 1 : 0 } },
+      each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.c0.value.copy(col(l.colors[0])); u.c1.value.copy(col(l.colors[1])); u.c2.value.copy(col(l.colors[2])); u.c3.value.copy(col(l.accent ?? l.colors[2])); u.tMap.value = m?.c ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m ? 1 : 0, l.keep ?? 0.35, m?.o ? 1 : 0, l.raw ? 1 : 0) },
+      frag: paint + /* glsl */`uniform int uKind; uniform vec3 c0, c1, c2, c3; uniform sampler2D tMap; uniform sampler2D tO; uniform vec4 uLib; uniform float uToy;
 vec3 ramp( float t ) { return t < 0.5 ? mix( c0, c1, t * 2.0 ) : mix( c1, c2, t * 2.0 - 1.0 ); }
 void main() { Ink i = paintGround( uKind, vUv ); vec3 c = mix( ramp( i.t ), c3 * ( 0.6 + 0.6 * i.t ), clamp( i.k, 0.0, 1.0 ) ); float h = i.h;
-  if ( uLib.x > 0.5 ) { vec4 t = texture( tMap, vUv ), av = textureLod( tMap, vUv, 12.0 ); float l = dot( t.rgb, vec3( 0.3, 0.6, 0.1 ) ), la = dot( av.rgb, vec3( 0.3, 0.6, 0.1 ) ); vec3 own = t.rgb / max( av.rgb, vec3( 0.02 ) ) * c1; c = mix( ramp( clamp( 0.5 + ( l - la ) / max( la, 0.05 ) * 0.55, 0.0, 1.0 ) ), own, uLib.y ); h = t.a < 0.999 ? t.a : clamp( 0.5 + ( l - la ) * 1.5, 0.0, 1.0 ); }
+  if ( uLib.x > 0.5 ) { vec4 t = texture( tMap, vUv ), av = textureLod( tMap, vUv, 12.0 ); float l = dot( t.rgb, vec3( 0.3, 0.6, 0.1 ) ), la = dot( av.rgb, vec3( 0.3, 0.6, 0.1 ) ); vec3 own = t.rgb / max( av.rgb, vec3( 0.02 ) ) * c1; c = mix( ramp( clamp( 0.5 + ( l - la ) / max( la, 0.05 ) * 0.55, 0.0, 1.0 ) ), own, uLib.y ); if ( uLib.w > 0.5 ) c = t.rgb; h = uLib.z > 0.5 ? texture( tO, vUv ).b : clamp( 0.5 + ( l - la ) * 1.5, 0.0, 1.0 ); }
   if ( uToy > 0.5 ) { c = mix( c1, c, 0.12 ); h = 0.5; }
   o = vec4( sqrt( c ), h ); }`,
     })

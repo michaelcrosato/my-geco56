@@ -48,7 +48,7 @@ export class Land {
   }
   /** Height anywhere, out to the horizon. */
   full = (x: number, z: number): number => {
-    const { edge, horizon, level } = this.o, T = this.tools, half = this.t.half, out = this.out(x, z), low = level ?? 0; let h = this.natural(x, z)
+    const { edge, horizon, level } = this.o, T = this.tools, out = this.out(x, z), low = level ?? 0; let h = this.natural(x, z)
     if (out < -30) return h
     if (edge === 'water') { const d = smooth(-26, 16, out + T.n(x, z, 40, 3, 7) * 9); h = h * (1 - d) + (low - 1 - Math.min(9, Math.max(0, out) * 0.12)) * d }
     else if (edge === 'cliffs') { const jag = out + T.n(x, z, 17, 3, 7) * 4.5, top = 15 + T.n(x, z, 60, 3, 8) * 6, a = smooth(0, 3.5, jag), b = smooth(4.5, 9, jag + T.n(x, z, 12, 2, 9) * 3); h += top * (a * 0.55 + b * 0.45) }
@@ -70,7 +70,7 @@ export class Land {
 
   /** Works out every height and mask. */
   sculpt() {
-    const { t, o } = this, { N, xs, h, mask } = t, T = this.tools, low = o.level
+    const { t, o } = this, { N, xs, h, mask } = t, low = o.level
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) h[k] = this.full(xs[i], xs[j])
     if (o.erode) this.erode(o.erode)
     if (o.height) for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = clamp(xs[i], -t.half, t.half), z = clamp(xs[j], -t.half, t.half), v = o.height(x, z, h[k]); if (typeof v === 'number' && v === v) h[k] = v }
@@ -150,7 +150,7 @@ export class Land {
   }
   /** Fills the masks that follow from the shape: which ground, how wet, how much grass. */
   cover() {
-    const { t, o } = this, { N, xs, h, mask } = t, T = this.tools, low = o.level ?? -1e9, patch = o.patchy ?? 0.35
+    const { t, o } = this, { N, xs, h, mask } = t, low = o.level ?? -1e9, patch = o.patchy ?? 0.35
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
       const x = xs[i], z = xs[j], y = h[k], a = i < N - 1 ? i : i - 1, b = j < N - 1 ? j : j - 1, sx = (h[b * N + a + 1] - h[b * N + a]) / (xs[a + 1] - xs[a]), sz = (h[(b + 1) * N + a] - h[b * N + a]) / (xs[b + 1] - xs[b]), slope = Math.sqrt(sx * sx + sz * sz)
       const v = noise2(x / 26, z / 26, 21) * 0.6 + noise2(x / 9, z / 9, 22) * 0.4, g = noise2(x / 17, z / 17, 23) * 0.6 + noise2(x / 6, z / 6, 24) * 0.4
@@ -159,7 +159,6 @@ export class Land {
       const path = mask[k * 4 + 1] / 255
       mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.3, 0.6, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
     }
-    void T
   }
 }
 const lerpTo = (a: number, b: number, t: number) => a + (b - a) * t

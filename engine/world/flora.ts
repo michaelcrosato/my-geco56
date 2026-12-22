@@ -1,6 +1,6 @@
 // Plants, rocks and landmarks grown from numbers: no files, any size, and all of one painterly family.
 // Everything leafy shares one material and one set of painted pictures, so a whole forest is a handful of draw calls.
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, IcosahedronGeometry, MeshDepthMaterial, MeshLambertMaterial, MeshStandardMaterial, Vector3, Vector4, type Material, type Texture } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry, MeshDepthMaterial, MeshLambertMaterial, MeshStandardMaterial, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { Rng, clamp, lerp, noise3, smooth } from '../core/math'
 import { GLOBALS } from '../render/chunks'
@@ -14,7 +14,7 @@ type Pic = keyof typeof PIC
 type P3 = [number, number, number]
 
 // ---- building geometry ----
-const _c = new Color(), _d = new Color()
+const _c = new Color()
 const rgb = (s: string | number[]): P3 => typeof s === 'string' ? (_c.set(s), [_c.r, _c.g, _c.b]) : s as P3
 export const mixc = (a: P3, b: P3, t: number): P3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
 const ramp = (c: P3[], t: number): P3 => { t = clamp(t) * (c.length - 1); const i = Math.min(c.length - 2, Math.floor(t)); return c.length === 1 ? c[0] : mixc(c[i], c[i + 1], t - i) }
@@ -259,7 +259,7 @@ export function rock(seed: number, o: RockSpec, lod: number): BufferGeometry {
   if (o.flat) planes.push({ n: norm([r.range(-0.12, 0.12), 1, r.range(-0.12, 0.12)]), d: o.flat })
   const s1 = r.range(0, 50), pos: P3[] = g.v.map((v) => { let p: P3 = [...v]; for (const c of planes) { const e = dot(p, c.n) - c.d; if (e > 0) p = add(p, c.n, -e * 0.95) } return p })
   const rough = o.rough ?? 0.05, tp = o.taper ?? 0
-  for (let k = 0; k < pos.length; k++) { const p = pos[k], v = g.v[k]; let w = 1 + noise3(p[0] * 2.3 + s1, p[1] * 2.3, p[2] * 2.3) * rough * 1.8 + noise3(p[0] * 6 + s1, p[1] * 6, p[2] * 6) * rough * 0.8; if (o.steps) { const y = p[1] * o.steps + noise3(p[0], p[2], s1) * 0.8, f = y - Math.floor(y); w *= 1 - 0.1 * smooth(0.65, 0.95, f) } const t = clamp(p[1] * 0.5 + 0.5), k2 = 1 - tp * t * 0.75; pos[k] = [p[0] * w * W / 2 * k2, p[1] * w * H / 2, p[2] * w * D / 2 * k2]; void v }
+  for (let k = 0; k < pos.length; k++) { const p = pos[k]; let w = 1 + noise3(p[0] * 2.3 + s1, p[1] * 2.3, p[2] * 2.3) * rough * 1.8 + noise3(p[0] * 6 + s1, p[1] * 6, p[2] * 6) * rough * 0.8; if (o.steps) { const y = p[1] * o.steps + noise3(p[0], p[2], s1) * 0.8, f = y - Math.floor(y); w *= 1 - 0.1 * smooth(0.65, 0.95, f) } const t = clamp(p[1] * 0.5 + 0.5), k2 = 1 - tp * t * 0.75; pos[k] = [p[0] * w * W / 2 * k2, p[1] * w * H / 2, p[2] * w * D / 2 * k2] }
   let low = 1e9; for (const p of pos) low = Math.min(low, p[1]); const nor: P3[] = pos.map(() => [0, 0, 0]); for (const [a, b, c] of g.f) { const q = cross(add(pos[b], pos[a], -1), add(pos[c], pos[a], -1)); for (const i of [a, b, c]) nor[i] = add(nor[i], q) }
   const geo = new BufferGeometry(), P = new Float32Array(pos.length * 3), N = new Float32Array(pos.length * 3), C = new Float32Array(pos.length * 3), size = (W + H + D) / 3
   pos.forEach((p, k) => { const m = norm(nor[k]); let c = 0; for (const j of g.near[k]) c += dot(m, add(p, pos[j], -1)); c = c / g.near[k].length / size * [26, 14, 5][lod]; P.set([p[0], p[1] - low - H * 0.14, p[2]], k * 3); N.set(m, k * 3); C.set([clamp(0.5 + c * 1.6), clamp(1 + c * 1.4), clamp((p[1] - low) / H)], k * 3) })
@@ -378,7 +378,7 @@ export function rockMaterial(ground: { uniforms: Record<string, { value: any }> 
     rockN = n0;
   #endif
   float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.82, 1.42, smoothstep( 0.35, 0.95, vWear.r + ( g1 - 0.5 ) * 0.5 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
-  vec4 gr = texture( tColor, gridUv( vAt.xz ) ); float cap = smoothstep( 0.55, 0.86, rockN.y * 0.5 + n0.y * 0.5 + ( g1 - 0.5 ) * 0.5 ) * uRock.x; float foot = smoothstep( 0.42, 0.0, vOver + ( g1 - 0.5 ) * 0.45 ); c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c * vWear.x * 0.0 + c; rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
+  vec4 gr = texture( tColor, gridUv( vAt.xz ) ); float cap = smoothstep( 0.55, 0.86, rockN.y * 0.5 + n0.y * 0.5 + ( g1 - 0.5 ) * 0.5 ) * uRock.x; float foot = smoothstep( 0.42, 0.0, vOver + ( g1 - 0.5 ) * 0.45 ); c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c; rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( rockN, 0.0 ) ).xyz );').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rockAo; reflectedLight.indirectSpecular *= rockAo;')
   }
   m.customProgramCacheKey = () => 'geco-stone'; return m
@@ -393,4 +393,3 @@ export function crystalMaterial(colors: [string, string, string], power = 1): Ma
   }
   m.customProgramCacheKey = () => 'geco-crystal'; return m
 }
-void FrontSide; void Vector3; void _d

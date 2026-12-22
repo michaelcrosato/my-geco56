@@ -1,9 +1,11 @@
 // Things worth walking to: ruins, arches, stone circles, great trees. Each stands on ground it has levelled for itself.
 import { BoxGeometry, BufferAttribute, BufferGeometry, Matrix4, Mesh, Object3D, Quaternion, Euler, Vector3, type Material } from 'three'
 import type { Game } from '../game'
-import { Rng, clamp, lerp, noise3, smooth } from '../core/math'
-import { Shape, ico, merge, mixc, mushroom, rock } from './flora'
+import { Rng, clamp, lerp, noise3 } from '../core/math'
+import { Shape, merge, mixc, mushroom, rock } from './flora'
+import type { Land } from './land'
 import type { Plants } from './plants'
+import type { WaterOptions } from './water'
 
 type P3 = [number, number, number]
 const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _v = new Vector3(), _n = new Vector3()
@@ -36,14 +38,14 @@ class Masonry {
 }
 /** Shares normals between corners that touch, so chamfers catch the light softly. */
 function smoothNormals(g: BufferGeometry) { const P = g.attributes.position, N = g.attributes.normal, map = new Map<string, number[]>(); for (let i = 0; i < P.count; i++) { const k = `${Math.round(P.getX(i) * 500)},${Math.round(P.getY(i) * 500)},${Math.round(P.getZ(i) * 500)}`; let l = map.get(k); if (!l) map.set(k, l = []); l.push(i) } for (const l of map.values()) if (l.length > 1) { let x = 0, y = 0, z = 0; for (const i of l) { x += N.getX(i); y += N.getY(i); z += N.getZ(i) } const q = Math.hypot(x, y, z) || 1; for (const i of l) N.setXYZ(i, x / q, y / q, z / q) } }
-/** A natural bridge of rock. */
+/** A natural bridge of rock: thick feet, a worn flat back, cut by slices like the boulders. */
 export function archRock(seed: number, span: number, tall: number, thick: number): BufferGeometry {
-  const r = new Rng(`arch${seed}`), A = 34, S = 16, P: number[] = [], C: number[] = [], I: number[] = [], s0 = r.range(0, 40), cut = Array.from({ length: 11 }, () => ({ a: r.range(0, 6.283), d: r.range(0.72, 0.98), t: r.range(0, 1) }))
+  const r = new Rng(`arch${seed}`), A = Masonry.plain ? 16 : 40, S = Masonry.plain ? 8 : 18, P: number[] = [], C: number[] = [], I: number[] = [], s0 = r.range(0, 40), cut = Array.from({ length: 30 }, () => ({ a: r.range(0, 6.283), d: r.range(0.5, 0.86), t: r.range(0, 1), w: r.range(0.06, 0.16) })), lop = r.range(-0.18, 0.18)
   for (let k = 0; k <= A; k++) {
-    const u = k / A, th = Math.PI * (u * 1.24 - 0.12), x = -Math.cos(th) * span / 2 * (1 + 0.1 * Math.sin(u * 9 + s0)), y = Math.sin(th) * tall * (0.9 + 0.1 * Math.sin(u * 5 + s0)), z = noise3(u * 2.1, s0, 2) * thick * 0.8, tx = Math.sin(th) * span / 2, ty = Math.cos(th) * tall, tl = Math.hypot(tx, ty), nx = -ty / tl, ny = tx / tl, foot = Math.pow(Math.abs(u - 0.5) * 2, 3), w = thick * (0.78 + foot * 1.15 + noise3(u * 4.4, s0, 9) * 0.3)
-    for (let s = 0; s <= S; s++) { const a = s / S * 6.2832; let q = 1; for (const c of cut) if (Math.abs(c.t - u) < 0.2) { const d = Math.cos(a - c.a); if (d > c.d * 0.8) q = Math.min(q, c.d * 0.8 / d) } const n = noise3(Math.cos(a) * 1.6 + u * 7, Math.sin(a) * 1.6, s0) * 0.2 + noise3(Math.cos(a) * 4 + u * 21, Math.sin(a) * 4, s0) * 0.07, rr = w * q * (1 + n), c = Math.cos(a) * rr, d = Math.sin(a) * rr * 0.86; P.push(x + nx * c, y + ny * c, z + d); C.push(clamp(0.45 + n * 1.8 + (q < 1 ? 0 : 0.12)), clamp(0.95 + n), clamp(y / tall)) }
+    const u = k / A, th = Math.PI * (u * 1.22 - 0.11), c0 = Math.cos(th), s1 = Math.sin(th), x = -Math.sign(c0) * Math.pow(Math.abs(c0), 0.8) * span / 2 + lop * span * s1, y = Math.sign(s1) * Math.pow(Math.abs(s1), 0.72) * tall + noise3(u * 3.1, s0, 6) * tall * 0.1, z = noise3(u * 2.1, s0, 2) * thick * 1.3, foot = Math.pow(Math.abs(u - 0.5) * 2, 2.6), w = thick * (0.72 + foot * 1.5 + noise3(u * 5.2, s0, 9) * 0.55), tx = s1, ty = c0, nx = -ty, ny = tx
+    for (let s = 0; s <= S; s++) { const a = s / S * 6.2832; let q = 1; for (const c of cut) { const f = 1 - Math.abs(c.t - u) / c.w; if (f > 0) { const d = Math.cos(a - c.a), lim = lerp(1, c.d, Math.min(1, f * 2.5)); if (d > lim * 0.75) q = Math.min(q, lim * 0.75 / d + 0.02) } } const n = noise3(Math.cos(a) * 1.5 + u * 6, Math.sin(a) * 1.5, s0) * 0.34 + noise3(Math.cos(a) * 4 + u * 24, Math.sin(a) * 4, s0) * 0.1, rr = w * q * (1 + n), c = Math.cos(a) * rr * 0.92, d = Math.sin(a) * rr * 1.08; P.push(x + nx * c, y + ny * c, z + d); C.push(clamp(0.42 + n * 1.3 + (q < 0.97 ? 0.05 : 0.16)), clamp(0.92 + n), clamp(y / tall)) }
   }
-  for (let k = 0; k < A; k++) for (let s = 0; s < S; s++) { const a = k * (S + 1) + s; I.push(a, a + S + 1, a + 1, a + 1, a + S + 1, a + S + 2) }
+  for (let k = 0; k < A; k++) for (let s = 0; s < S; s++) { const a = k * (S + 1) + s; I.push(a, a + 1, a + S + 1, a + 1, a + S + 2, a + S + 1) }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(C), 3)); g.setIndex(I); g.computeVertexNormals(); smoothNormals(g); g.computeBoundingSphere(); g.computeBoundingBox(); return g
 }
 const WOOD: [P3, P3] = [[0.16, 0.09, 0.05], [0.42, 0.27, 0.15]]
@@ -52,7 +54,7 @@ const beam = (s: Shape, a: P3, b: P3, r: number, c = WOOD, sides = 6) => s.tube(
 const board = (s: Shape, at: P3, size: P3, col: P3, yaw = 0, pitch = 0) => { const g = new BoxGeometry(...size), P = g.attributes.position, N = g.attributes.normal, m = _m.compose(_v.set(...at), _q.setFromEuler(_e.set(pitch, yaw, 0, 'YXZ')), _n.set(1, 1, 1)).clone(), b = s.count; for (let k = 0; k < P.count; k++) { const y = P.getY(k) / size[1] + 0.5; _v.fromBufferAttribute(P as any, k).applyMatrix4(m); _n.fromBufferAttribute(N as any, k).transformDirection(m); const c = 0.78 + 0.22 * y; s.v([_v.x, _v.y, _v.z], [_n.x, _n.y, _n.z], [col[0] * c, col[1] * c, col[2] * c], (P.getX(k) + P.getZ(k)) * 1.2, P.getY(k) * 1.2, 10, 0, 0) } for (const x of g.index!.array as any) s.i.push(x + b) }
 
 export interface Landmark { name: string; x: number; z: number; r: number }
-export interface Builder { g: Game; plants: Plants; stone: Material; flora: { material: Material; depth: Material }; root: Object3D; rng: Rng; y: (x: number, z: number) => number; low: number | null; toy: boolean }
+export interface Builder { g: Game; plants: Plants; land: Land; water: (o: WaterOptions) => unknown; stone: Material; flora: { material: Material; depth: Material }; root: Object3D; rng: Rng; y: (x: number, z: number) => number; low: number | null; toy: boolean }
 type Make = (b: Builder, x: number, z: number, yaw: number) => void
 
 /** Adds a mesh with a collider of its true shape. */
@@ -61,7 +63,7 @@ function set(b: Builder, geo: BufferGeometry, material: Material, x: number, y: 
   if (solid) { const R = b.g.physics.R, P = geo.attributes.position, p = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { _v.fromBufferAttribute(P as any, i).applyMatrix4(m.matrix); p[i * 3] = _v.x; p[i * 3 + 1] = _v.y; p[i * 3 + 2] = _v.z } const d = solid === 'hull' ? R.ColliderDesc.convexHull(p) : R.ColliderDesc.trimesh(p, new Uint32Array(geo.index!.array as any)); if (d) b.g.physics.addWorld(d) }
   return m
 }
-const round = (b: Builder, n: number, r: number, x: number, z: number, fn: (px: number, pz: number, a: number, i: number) => void, off = 0) => { for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + off; fn(x + Math.cos(a) * r, z + Math.sin(a) * r, a, i) } void b }
+const round = (_b: Builder, n: number, r: number, x: number, z: number, fn: (px: number, pz: number, a: number, i: number) => void, off = 0) => { for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + off; fn(x + Math.cos(a) * r, z + Math.sin(a) * r, a, i) } }
 const plant = (what: string, scale: number): Make => (b, x, z, yaw) => { b.plants.put(what, x, z, b.rng, { scale, yaw }) }
 
 /** @internal */ export const plainStone = (on: boolean) => { Masonry.plain = on }
@@ -82,6 +84,12 @@ export const LANDMARKS: Record<string, { r: number; make: Make; /** Metres it wa
     m.block([0, 4.4, 0], [4.6, 0.8, 4.6], [0, 0, 0], 0.1); for (let k = 0; k < 13; k++) m.block([0, k * 0.44 - 0.2, 8.9 - k * 0.53], [2.7, 0.46, 0.66], [0, 0, 0], 0.05); for (const s of [-1, 1]) { m.block([s * 1.75, 0, 8.6], [0.8, 1.5, 0.9], [0, 0, 0], 0.12); m.block([s * 1.62, 5.1, 0], [0.75, 2.5, 3.2], [0, 0, 0], 0.09) } m.block([0, 5.1, -1.3], [3.9, 2.5, 0.7], [0, 0, 0], 0.09); m.block([0, 7.5, 0], [4.7, 0.62, 4], [0, 0, 0], 0.12); m.block([0, 8.05, 0], [3.1, 0.8, 2.6], [0, 0, 0], 0.14); m.block([0, 5.05, 0], [1, 0.8, 0.7], [0, 0, 0], 0.08)
     set(b, m.geometry(), b.stone, x, y, z, yaw); round(b, 12, 9.4, x, z, (px, pz) => { if (r.chance(0.7)) b.plants.put('fern_big', px, pz, r, { scale: r.range(0.7, 1.1) }) }) } },
   arch: { r: 9, level: 4, make: (b, x, z, yaw) => { const y = b.y(x, z), k = b.rng.range(0.85, 1.2); set(b, archRock(b.rng.int(1, 900), 11 * k, 8 * k, 1.75 * k), b.stone, x, y - 0.5, z, yaw); round(b, 7, 6.6, x, z, (px, pz) => b.plants.put('rock', px + b.rng.range(-1, 1), pz + b.rng.range(-1, 1), b.rng, { scale: b.rng.range(0.4, 1.2) })) } },
+  waterfall: { r: 15, level: 0, make: (b, x, z, yaw) => {
+    const { land: l, plants: p, rng } = b, fx = Math.sin(yaw), fz = Math.cos(yaw), at = (f: number, s: number): [number, number] => [x + fx * f + fz * s, z + fz * f - fx * s], y = Math.max(l.mean(x, z, 9), (b.low ?? -1e9) + 1.4), H = 9.5
+    l.level(x, z, 10, 19, y); const [mx, mz] = at(-8.5, 0); l.level(mx, mz, 7, 10.2, y + H); const [px, pz] = at(3.4, 0); l.level(px, pz, 2.6, 5.4, y - 1.5)
+    for (const [f, s, k] of [[-0.9, 6.3, 0.86], [-0.9, -6.5, 0.92], [-3.8, 8.2, 0.8], [-3.6, -8.4, 0.8]]) { const [a, c] = at(f, s); p.put('cliff', a, c, rng, { scale: k, y: y - 0.4 }) } for (const [f, s, k] of [[-1.3, 2.7, 0.8], [-1.4, -2.9, 0.9], [7.6, 4.2, 0.55], [8, -3.4, 0.5], [3.6, 6.2, 0.6], [3, -6, 0.5]]) { const [a, c] = at(f, s); p.put('rock_big', a, c, rng, { scale: k }) } for (const s of [-1.9, 1.8]) { const [a, c] = at(-2.6, s); p.put('rock_tall', a, c, rng, { scale: 0.62, y: y + H - 0.6 }) }
+    const pt = (f: number, h: number, s = 0): P3 => { const [a, c] = at(f, s); return [a, y + h, c] }; b.water({ level: y - 0.28, area: { at: [px, 0, pz], r: 5.6 }, kind: 'lake', waves: 0.05 }); b.water({ path: [pt(-11, H + 0.1, 0.7), pt(-7, H + 0.12, -0.4), pt(-2.3, H + 0.08), pt(-0.9, H - 0.4), pt(0.35, H - 2.6), pt(1.15, H - 5.6), pt(1.75, -0.4)], width: 3, flow: 3 })
+    round(b, 9, 7.4, px, pz, (a, c) => { if (rng.chance(0.75)) p.put('fern', a + rng.range(-0.8, 0.8), c + rng.range(-0.8, 0.8), rng, { scale: rng.range(0.7, 1.1) }) }); try { (b.g as any).fx?.('mist', [px - fx * 2.6, y, pz - fz * 2.6], { loop: true, scale: 2 }) } catch { /* no such effect in this build */ } } },
   cairn: { r: 3, level: 1.5, make: (b, x, z) => { const y = b.y(x, z); let h = -0.12; const l: { geo: BufferGeometry; at: P3; rot: P3 }[] = []; for (let k = 0; k < 7; k++) { const w = 1.5 - k * 0.19, t = 0.44 - k * 0.03; l.push({ geo: rock(k + 70, { size: [w, t * 1.7, w * 0.86], flat: 0.5, cuts: 11 }, 1), at: [b.rng.range(-0.06, 0.06), h, b.rng.range(-0.06, 0.06)] as P3, rot: [0, b.rng.range(0, 6), 0] as P3 }); h += t } set(b, merge(l), b.stone, x, y, z, 0, 'hull'); round(b, 5, 1.7, x, z, (px, pz) => b.plants.put('stones', px, pz, b.rng, { scale: 1.2 })) } },
   spires: { r: 9, level: 0, make: (b, x, z) => { b.plants.put('spire', x, z, b.rng, { scale: 1.25 }); round(b, 4, 5.4, x, z, (px, pz) => b.plants.put('spire', px, pz, b.rng, { scale: b.rng.range(0.4, 0.85) }), 0.5) } },
   kopje: { r: 9, level: 0, make: (b, x, z) => { b.plants.put('slab', x, z, b.rng, { scale: 1.6 }); round(b, 6, 4.2, x, z, (px, pz, _a, i) => b.plants.put(i % 2 ? 'rock_big' : 'slab', px, pz, b.rng, { scale: b.rng.range(0.6, 1.05) })); round(b, 6, 7.5, x, z, (px, pz) => b.plants.put('bush_dry', px, pz, b.rng, {}), 0.4) } },
@@ -113,6 +121,5 @@ export const LANDMARKS: Record<string, { r: number; make: Make; /** Metres it wa
     s.lathe([W + 2.6, 0, -1.5], [[1.5, -0.1], [1.5, 7], [1.42, 7.4], [1.1, 8.2], [0.55, 8.75], [0.01, 8.9]], 22, (t) => mixc([0.5, 0.52, 0.55], [0.78, 0.8, 0.82], t), 'scale', 1.2)
     for (let k = 0; k < 11; k++) { const a = -8 + k * 1.6; for (const [px, pz, r] of [[a, 9.2, 0], [-8.2, 8.4 - k * 1.6, 1.57]] as P3[]) { if (r === 0 && Math.abs(a) < 1.7) continue; board(s, [px, 0.55, pz], [0.13, 1.15, 0.13], white, r); if (k < 10 && !(r === 0 && Math.abs(a + 0.8) < 1.7)) for (const h of [0.45, 0.85]) board(s, r ? [px, h, pz - 0.8] : [px + 0.8, h, pz], [1.6, 0.13, 0.06], white, r) } }
     set(b, s.build(), b.flora.material, x, y, z, yaw) } },
-  hay: { r: 6, level: 0, make: (b, x, z) => { const s = new Shape(9, 0), c0: P3 = [0.42, 0.28, 0.08], c1: P3 = [0.93, 0.7, 0.28]; const l: { geo: BufferGeometry; at: P3; rot?: P3 }[] = []; for (let k = 0; k < 4; k++) { const q = new Shape(9, 0); q.lathe([0, 0, 0], [[0.02, 0.62], [0.5, 0.62], [0.72, 0.6], [0.78, 0.5], [0.78, -0.5], [0.72, -0.6], [0.5, -0.62], [0.02, -0.62]], 22, (t, a) => mixc(c0, c1, clamp(0.55 + 0.3 * Math.sin(a * 14 + t * 20) + (t < 0.2 || t > 0.8 ? -0.12 : 0.1))), 'bark', 0.7); const a = k * 1.7, d = k ? 2.1 + k * 0.3 : 0; const px = Math.cos(a) * d, pz = Math.sin(a) * d; l.push({ geo: q.build(), at: [px, b.y(x + px, z + pz) - b.y(x, z) + 0.7, pz], rot: [Math.PI / 2, b.rng.range(0, 3), 0] }) } void s; set(b, merge(l), b.flora.material, x, b.y(x, z), z, 0) } },
+  hay: { r: 6, level: 0, make: (b, x, z) => { const c0: P3 = [0.42, 0.28, 0.08], c1: P3 = [0.93, 0.7, 0.28]; const l: { geo: BufferGeometry; at: P3; rot?: P3 }[] = []; for (let k = 0; k < 4; k++) { const q = new Shape(9, 0); q.lathe([0, 0, 0], [[0.02, 0.62], [0.5, 0.62], [0.72, 0.6], [0.78, 0.5], [0.78, -0.5], [0.72, -0.6], [0.5, -0.62], [0.02, -0.62]], 22, (t, a) => mixc(c0, c1, clamp(0.55 + 0.3 * Math.sin(a * 14 + t * 20) + (t < 0.2 || t > 0.8 ? -0.12 : 0.1))), 'bark', 0.7); const a = k * 1.7, d = k ? 2.1 + k * 0.3 : 0; const px = Math.cos(a) * d, pz = Math.sin(a) * d; l.push({ geo: q.build(), at: [px, b.y(x + px, z + pz) - b.y(x, z) + 0.7, pz], rot: [Math.PI / 2, b.rng.range(0, 3), 0] }) } set(b, merge(l), b.flora.material, x, b.y(x, z), z, 0) } },
 }
-void smooth; void ico

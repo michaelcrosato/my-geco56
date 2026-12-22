@@ -51,7 +51,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
       wall(['oak', 'maple', 'oak_big', 'birch'], 260), { what: ['oak', 'maple', 'oak_big', 'birch'], per: 150, scale: [0.85, 1.4], clump: [60, 0.3], set: 1, clear: 12, path: 2.2 }, { what: 'jungle_small', per: 0 }, { what: 'rock_big', per: 7, slope: [0, 1] }, { what: ['rock', 'rock_flat', 'rock_tall'], per: 24, slope: [0, 1.2] }, { what: 'log', per: 9 }, { what: 'stump', per: 7 },
       { what: ['bush', 'bush', 'bush_white'], per: 90, clump: [40, 0.36], set: 1, beyond: 0.8, path: 1.4 }, { what: 'fern', per: 300, clump: [26, 0.45], set: 4 }, { what: 'fern', per: 90, by: 'tree' }, { what: ['shroom_red', 'shroom_brown'], per: 90, by: 'tree' }, { what: 'reeds', per: 200, up: [-0.2, 0.3], clump: [20, 0.6] }, { what: 'stones', per: 60 }],
     grass: [{ kind: 'grass', tall: 0.36, tip: '#c6dc6a', density: 52 }, { kind: 'bell', colors: ['#6a78ff', '#8a68ff', '#7d9bff', '#a98cff'], tall: 0.38, density: 7, width: 0.016, patchy: 1 }, { kind: 'daisy', colors: ['#ffffff', '#fffbe0', '#ffffff', '#f4f8ff'], tall: 0.26, density: 5, width: 0.011, patchy: 1, patch: 1 }],
-    sights: ['ruin', 'giant_tree', 'stone_circle', 'camp'], mossy: 0.95,
+    sights: ['waterfall', 'ruin', 'giant_tree', 'camp'], mossy: 0.95,
     sky: { time: 'morning', weather: 'fair', haze: 1.6, motes: 'pollen' }, ambience: 'forest',
   },
   pinewood: {
@@ -63,7 +63,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
       wall(['pine', 'pine_tall', 'pine'], 300, [0.8, 1.3]), { what: ['pine', 'pine_tall', 'pine'], per: 210, scale: [0.75, 1.3], clump: [64, 0.34], set: 1, clear: 12, path: 2.2, slope: [0, 0.8] }, { what: 'pine_small', per: 90, clump: [40, 0.45], set: 1, beyond: 0.8 }, { what: ['rock_big', 'cliff'], per: 7, slope: [0.2, 1.6] }, { what: ['rock', 'rock_tall', 'rock_flat'], per: 34, slope: [0, 1.4] }, { what: 'log', per: 9 }, { what: 'stump', per: 6 },
       { what: 'fern', per: 200, clump: [30, 0.5] }, { what: 'fern', per: 50, by: 'tree' }, { what: 'shroom_brown', per: 70, by: 'tree' }, { what: 'reeds', per: 200, up: [-0.2, 0.3], clump: [24, 0.6] }, { what: 'stones', per: 80, slope: [0, 1] }],
     grass: [{ kind: 'grass', tall: 0.36, tip: '#b9cc74', density: 50 }, { kind: 'lavender', colors: ['#c06ae0', '#a066ff', '#e07ac0', '#8f7aff'], tall: 0.42, density: 4, width: 0.018, patchy: 1 }],
-    sights: ['cabin_rocks', 'stone_circle', 'arch', 'cairn'], mossy: 0.6,
+    sights: ['waterfall', 'stone_circle', 'cabin_rocks'], mossy: 0.6,
     sky: { time: 'morning', weather: 'fog', amount: 0.45, haze: 1.2, motes: 'pollen' }, ambience: 'pinewood',
   },
   autumn: {
@@ -87,7 +87,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
       wall(['jungle_tree', 'jungle_small', 'palm', 'jungle_small'], 260, [0.85, 1.2]), { what: 'jungle_tree', per: 34, scale: [0.8, 1.25], clear: 14, path: 2.6, slope: [0, 0.9] }, { what: ['jungle_small', 'palm', 'bamboo'], per: 130, scale: [0.8, 1.25], clump: [48, 0.3], set: 1, clear: 11, path: 2 }, { what: ['rock_big', 'slab'], per: 5, slope: [0, 1.6] }, { what: ['rock', 'rock_tall'], per: 20, slope: [0, 1.4] }, { what: 'log', per: 7 },
       { what: ['banana', 'palm_small'], per: 130, clump: [34, 0.36], set: 1, beyond: 0.8, path: 1.6 }, { what: ['fern_big', 'monstera', 'bird_flower'], per: 460, clump: [24, 0.34], set: 1, beyond: 0.4, path: 1.2 }, { what: 'fern_big', per: 60, by: 'tree' }, { what: 'reeds', per: 220, up: [-0.25, 0.35], clump: [20, 0.5] }],
     grass: [{ kind: 'grass', tall: 0.5, tip: '#bfe85a', density: 50 }, { kind: 'tulip', colors: ['#ff5a3c', '#ff3c7a', '#ffb02a', '#ff6ad0'], tall: 0.6, density: 2.4, width: 0.02, patchy: 1 }],
-    sights: ['temple', 'giant_tree', 'arch', 'ruin'], mossy: 1,
+    sights: ['temple', 'waterfall', 'giant_tree', 'arch'], mossy: 1,
     sky: { time: 'noon', weather: 'fair', haze: 2.2, motes: 'pollen' }, ambience: 'jungle',
   },
   swamp: {
@@ -157,7 +157,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
       { what: ['cliff', 'slab'], per: 10, scale: [0.6, 1.1], slope: [0.75, 5], beyond: 1, clear: 20 }, { what: ['palm', 'jungle_small', 'palm', 'palm_small'], per: 110, scale: [0.8, 1.25], clump: [46, 0.36], set: 1, up: [1.0, 60], clear: 10, path: 2.2 }, { what: 'jungle_tree', per: 7, up: [3, 60], clear: 18, scale: [0.6, 0.9] }, { what: ['rock_big', 'rock_tall'], per: 9, up: [-3, 60], slope: [0, 1.4], beyond: 0.8, scale: [0.7, 1.5] }, { what: ['rock', 'rock_flat'], per: 24, up: [-1.4, 60], slope: [0, 1.2] },
       { what: ['bush', 'bush_flower', 'banana'], per: 80, clump: [36, 0.42], set: 1, up: [1.8, 60] }, { what: ['fern_big', 'monstera', 'bird_flower', 'agave'], per: 190, clump: [28, 0.42], set: 1, up: [1.7, 60] }, { what: 'stones', per: 50, up: [-0.4, 60] }, { what: 'log_grey', per: 5, up: [0.4, 2] }],
     grass: [{ kind: 'grass', tall: 0.46, tip: '#d8f07a', density: 54 }, { kind: 'tulip', colors: ['#ff5a7a', '#ffb23c', '#ff7ac8', '#fff08a'], tall: 0.5, density: 2.6, width: 0.018, patchy: 1 }],
-    sights: ['temple', 'arch', 'hut', 'giant_tree'], mossy: 0.8,
+    sights: ['temple', 'waterfall', 'hut', 'arch'], mossy: 0.8,
     sky: { time: 'morning', weather: 'fair', haze: 0.8 }, ambience: 'island',
   },
   snow: {

@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, CylinderGeometry, Matrix4, Mesh, Objec
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
-import { Rng, clamp, noise2, smooth } from '../core/math'
+import { Rng, noise2, smooth } from '../core/math'
 import { partsOf, type Part } from '../render/batch'
 import { Prop } from './props'
 import { Crowd, type CrowdItem, type CrowdKind } from './crowd'
@@ -132,4 +132,3 @@ function flat(g: BufferGeometry, local: Matrix4): BufferGeometry {
   const o = new BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) { const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) f[i * a.itemSize + k] = (a as any).getComponent(i, k); o.setAttribute(n, new BufferAttribute(f, a.itemSize)) }
   if (g.index) o.setIndex(g.index); o.applyMatrix4(local); o.computeBoundingSphere(); o.computeBoundingBox(); return o
 }
-void clamp

@@ -46,7 +46,7 @@ const LOOKS: Record<WaterKind, Look> = {
   swamp: { color: '#6a7a3c', deep: '#1f2a16', clear: 0.6, waves: 0.012, ripple: 0.28, foam: 0.25, gloss: 0.8 },
   toxic: { color: '#a8d42a', deep: '#4c7a0c', clear: 0.45, waves: 0.03, ripple: 0.4, foam: 0.7, gloss: 0.9, glow: '#8fd010', hot: 0.5 },
   slime: { color: '#45e6b0', deep: '#0d7a70', clear: 0.8, waves: 0.05, ripple: 0.35, foam: 0.6, gloss: 1, glow: '#1fe0b0', hot: 0.42 },
-  lava: { color: '#ff7a1a', deep: '#2a0f0a', clear: 0.01, waves: 0.05, ripple: 0.2, foam: 0, gloss: 0, glow: '#ff5a10', hot: 6 },
+  lava: { color: '#ff7a1a', deep: '#2a0f0a', clear: 0.01, waves: 0.05, ripple: 0.2, foam: 0, gloss: 0, glow: '#ff5a10', hot: 4.4 },
   ice: { color: '#cfe8f6', deep: '#5f9cc4', clear: 0.5, waves: 0, ripple: 0.05, foam: 0, gloss: 1 },
 }
 const WAVES = 5, SPREAD = [0, 0.62, -0.55, 1.15, -1.3], LENGTH = [1, 0.61, 0.37, 0.215, 0.13], SHARE = [0.4, 0.27, 0.17, 0.1, 0.06]
@@ -83,16 +83,20 @@ export class Water {
     this.mesh = new Mesh(o.path ? this.stream(o) : this.box ? this.pool() : sea(q.name === 'low' ? 48 : 96, q.name === 'low' ? 26 : 52), m); this.mesh.name = m.name; this.mesh.frustumCulled = !!(this.box || o.path); this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = -10; this.mesh.userData.noCollide = this.mesh.userData.noRoof = true
     if (late) { g.render.pipeline.late.add(this.mesh); g.render.pipeline.needsCopy++ } else g.scene.add(this.mesh)
     this.late = late
+    // What the eye sees below the surface: everything further off drowns in the water's colour.
+    const veil = this.veil = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), new ShaderMaterial({ name: 'under water', transparent: true, depthTest: false, depthWrite: false, uniforms: { ...u, ...g.render.pipeline.lateUniforms }, vertexShader: UNDER_VERT, fragmentShader: UNDER_FRAG }))
+    veil.frustumCulled = false; veil.renderOrder = 40; veil.matrixAutoUpdate = false; veil.visible = false; veil.userData.noCollide = veil.userData.noRoof = true; g.render.pipeline.late.add(veil)
   }
+  private veil: Mesh
   private late: boolean
   private pool() { const [x0, z0, x1, z1] = this.box!, w = x1 - x0, d = z1 - z0, n = clamp(Math.round(w / 0.8), 2, 80), k = clamp(Math.round(d / 0.8), 2, 80), geo = new PlaneGeometry(w, d, n, k); geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, this.level, (z0 + z1) / 2); return geo }
   private stream(o: WaterOptions) {
-    const at = o.path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z) + 0.25)), w = this.wide = o.width ?? 5, flat = smoothLine(at, 0.8), line = this.line = [] as { x: number; y: number; z: number }[]; let q = 0, run = 0, total = 0
+    const at = o.path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z) + 0.25)), w = this.wide = o.width ?? 5, flat = smoothLine(at, at.some((p, i) => i && at[i - 1].y - p.y > 2) ? 0.16 : 0.8), line = this.line = [] as { x: number; y: number; z: number }[]; let q = 0, run = 0, total = 0
     const len = at.map((p, i) => i ? (total += Math.hypot(p.x - at[i - 1].x, p.z - at[i - 1].z)) : 0)
     for (let i = 0; i < flat.length; i++) { if (i) run += Math.hypot(flat[i].x - flat[i - 1].x, flat[i].z - flat[i - 1].z); while (q < len.length - 2 && len[q + 1] < run) q++; const f = clamp((run - len[q]) / Math.max(1e-6, len[q + 1] - len[q])); line.push({ x: flat[i].x, z: flat[i].z, y: at[q].y + (at[q + 1].y - at[q].y) * f }) }
     const n = line.length, K = 6, p = new Float32Array(n * (K + 1) * 3), uv = new Float32Array(n * (K + 1) * 2), fl = new Float32Array(n * (K + 1) * 3), idx: number[] = []; run = 0
     for (let i = 0; i < n; i++) {
-      const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, drop = Math.max(0, a.y - b.y) / l; if (i) run += Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, drop = Math.max(0, a.y - b.y) / l; if (i) run += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y, line[i].z - line[i - 1].z)
       for (let j = 0; j <= K; j++) { const v = i * (K + 1) + j, s = (j / K - 0.5) * w; p[v * 3] = line[i].x - dz / l * s; p[v * 3 + 1] = line[i].y; p[v * 3 + 2] = line[i].z + dx / l * s; uv[v * 2] = j / K; uv[v * 2 + 1] = run; fl[v * 3] = dx / l; fl[v * 3 + 1] = dz / l; fl[v * 3 + 2] = Math.min(1, drop * 1.4); if (i < n - 1 && j < K) idx.push(v, v + K + 1, v + 1, v + 1, v + K + 1, v + K + 2) }
     }
     const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setAttribute('uv', new BufferAttribute(uv, 2)); geo.setAttribute('aFlow', new BufferAttribute(fl, 3)); geo.setIndex(idx); return geo
@@ -126,9 +130,10 @@ export class Water {
     this.waves.forEach((w, i) => { u.uWave.value[i].w = f(w.w * t) }); u.uSea.value.x = this.level; u.uTurn.value = t % 1000
     u.uScroll.value.set(f(t * 0.031), f(t * 0.023), f(t * 0.047), f(t * 0.036)); if (!this.run) u.uFlow.value.set(this.current.x, this.current.z)
     if (rings) { u.tWake.value = rings.texture; if (rings.texture) u.uWake.value.copy(rings.box); else u.uWake.value.w = 0 }
+    this.veil.visible = g.render.rigs.some((r) => { const p = r.three.position; return p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 })
     u.uEnv.value = env?.isCubeTexture ? env : null; u.uEnvLod.value = env?.mipmaps?.length ? env.mipmaps.length - 1 : 5
   }
-  remove() { if (!this.alive) return; this.alive = false; this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); if (this.late) this.g.render.pipeline.needsCopy = Math.max(0, this.g.render.pipeline.needsCopy - 1) }
+  remove() { if (!this.alive) return; this.alive = false; this.veil.removeFromParent(); this.veil.geometry.dispose(); (this.veil.material as ShaderMaterial).dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); if (this.late) this.g.render.pipeline.needsCopy = Math.max(0, this.g.render.pipeline.needsCopy - 1) }
 }
 const round = (v: number) => Math.round(v * 4096) / 4096
 /** Rings of points that grow with distance; the shader keeps them around the camera. */
@@ -140,6 +145,15 @@ function sea(around: number, rings: number) {
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(p, 3)); g.setIndex(idx); return g
 }
 
+const UNDER_VERT = /* glsl */`uniform vec4 uSea; varying vec3 vRay; varying vec2 vUvU;
+void main() { vec3 r = vec3( ( position.x + projectionMatrix[2][0] ) / projectionMatrix[0][0], ( position.y + projectionMatrix[2][1] ) / projectionMatrix[1][1], - 1.0 ); vRay = transpose( mat3( viewMatrix ) ) * r; vUvU = position.xy * 0.5 + 0.5; gl_Position = cameraPosition.y < uSea.x + uSea.y + 0.3 ? vec4( position.xy, 0.0, 1.0 ) : vec4( 2.0, 2.0, 2.0, 1.0 ); }`
+const UNDER_FRAG = /* glsl */`${GLOBAL_PARS}
+uniform vec4 uSea; uniform vec4 uClear; uniform vec3 uShallow, uDeep; uniform samplerCube uEnv; uniform float uEnvLod; uniform float uTurn; uniform sampler2D tRip; uniform highp sampler2D tDepth; uniform vec2 uNearFar; varying vec3 vRay; varying vec2 vUvU;
+void main() { float d = texture2D( tDepth, vUvU ).r, z = uNearFar.x * uNearFar.y / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * d ), l = length( vRay ), far = z * l; vec3 dir = vRay / l; float deep = max( 0.0, uSea.x - cameraPosition.y ); if ( dir.y > 0.0 ) far = min( far, deep / dir.y );
+  vec3 light = textureLod( uEnv, vec3( 0.0, 1.0, 0.0 ), uEnvLod ).rgb + gSunColor * max( gSunDir.y, 0.0 ) * 0.35; float a = 1.0 - exp( - far / ( uClear.x * 2.6 + 0.6 ) ), up = smoothstep( - 0.5, 0.9, dir.y ); vec3 c = mix( uDeep, uShallow, 0.18 + 0.5 * up ) * light * exp( - deep * 0.05 );
+  /* shafts of light, slanting with the sun */
+  vec3 s = normalize( gSunDir + vec3( 0.0, 0.4, 0.0 ) ); vec2 q = ( cameraPosition.xz + dir.xz * 5.0 ) - s.xz / s.y * ( cameraPosition.y + dir.y * 5.0 ); float shaft = texture2D( tRip, q * 0.035 + uTurn * 0.006 ).a * texture2D( tRip, q * 0.061 - uTurn * 0.008 ).a; c += gSunColor * uShallow * smoothstep( 0.28, 0.6, shaft ) * 0.16 * up * exp( - deep * 0.12 );
+  gl_FragColor = vec4( c, clamp( a + 0.12, 0.0, 1.0 ) ); }`
 const SHARED = /* glsl */`
 #ifdef BED
 ${GRID_GLSL}
@@ -216,8 +230,12 @@ void main() {
   #endif
   float calmFar = 1.0 / ( 1.0 + dist * 0.012 ); vec2 fine = r.xy * uSea.z * 0.34 * calmFar;
   float wakeFoam = 0.0;
-  if ( uWake.w > 0.0 ) { vec2 k = ( q - uWake.xy ) * uWake.z + 0.5; if ( k.x > 0.0 && k.x < 1.0 && k.y > 0.0 && k.y < 1.0 ) { float e = 1.0 / 256.0; float wx = texture2D( tWake, k + vec2( e, 0 ) ).r - texture2D( tWake, k - vec2( e, 0 ) ).r, wz = texture2D( tWake, k + vec2( 0, e ) ).r - texture2D( tWake, k - vec2( 0, e ) ).r; fine += vec2( wx, wz ) * 1.6; wakeFoam = smoothstep( 0.1, 0.45, texture2D( tWake, k ).b ); } }
-  vec3 N = normalize( vec3( - slope.x - fine.x, 1.0, - slope.y - fine.y ) ) * up;
+  if ( uWake.w > 0.0 ) { vec2 k = ( q - uWake.xy ) * uWake.z + 0.5; if ( k.x > 0.0 && k.x < 1.0 && k.y > 0.0 && k.y < 1.0 ) { float e = 1.0 / 256.0; float wx = texture2D( tWake, k + vec2( e, 0 ) ).r - texture2D( tWake, k - vec2( e, 0 ) ).r, wz = texture2D( tWake, k + vec2( 0, e ) ).r - texture2D( tWake, k - vec2( 0, e ) ).r; fine += vec2( wx, wz ) * 1.6; wakeFoam = smoothstep( 0.06, 0.8, texture2D( tWake, k + ( r.xy ) * 0.004 ).b ); } }
+  #ifdef STREAM
+    up = 1.0; vec3 N = normalize( vec3( vRun.x * vRun.z * 1.6, 1.0 - 0.92 * vRun.z, vRun.y * vRun.z * 1.6 ) + vec3( - fine.x, fine.y * vRun.z, - fine.y ) );
+  #else
+    vec3 N = normalize( vec3( - slope.x - fine.x, 1.0, - slope.y - fine.y ) ) * up;
+  #endif
   float NV = max( dot( N, V ), 0.02 );
   #ifdef LAVA
     float cr = texture2D( tRip, q * 0.05 + uScroll.xy * 0.25 + r.xy * 0.012 ).b, cs = texture2D( tRip, q * 0.021 - uScroll.zw * 0.12 ).a, hot = pow( clamp( cr * 0.9 + cs * 0.75 - 0.32, 0.0, 1.0 ), 1.7 );
@@ -264,16 +282,20 @@ void main() {
   float foam = 0.0;
   if ( uSea.w > 0.0 ) {
     #ifdef STREAM
-      float bank = pow( abs( vUvS.x * 2.0 - 1.0 ), 4.0 ); foam = smoothstep( 0.72 - 0.55 * vRun.z, 1.0, lace + bank * 0.35 + vRun.z * 0.55 ) * ( 0.4 + 0.6 * vRun.z ); foam = max( foam, smoothstep( 0.35, 0.0, deepY ) * smoothstep( 0.3, 0.7, lace ) );
+      float bank = pow( abs( vUvS.x * 2.0 - 1.0 ), 4.0 ); foam = smoothstep( 0.72, 1.0, lace + bank * 0.35 ) * 0.5;
+      float s1 = texture2D( tRip, vec2( vUvS.x * 0.9 + 0.1, vUvS.y * 0.045 - uTurn * 0.42 ) ).a, s2 = texture2D( tRip, vec2( vUvS.x * 1.7 + 0.4, vUvS.y * 0.09 - uTurn * 0.7 ) ).b; foam = mix( foam, 0.34 + 0.75 * smoothstep( 0.3, 0.75, s1 + s2 * 0.35 ) + 0.7 * smoothstep( 0.45, 0.8, abs( vUvS.x * 2.0 - 1.0 ) ), smoothstep( 0.25, 0.8, vRun.z ) ); foam = max( foam, smoothstep( 0.35, 0.0, deepY ) * smoothstep( 0.3, 0.7, lace ) );
     #else
       float reach = 0.32 + uSea.y * 0.8, wash = sin( uTurn * 0.85 + vAux.x * 0.06 + vAux.y * 0.05 + r.x * 1.5 ) * 0.5 + 0.5, d = deepY + ( r.x - r.y ) * 0.12;
       float line = 1.0 - smoothstep( 0.0, reach * ( 0.45 + 0.55 * wash ), d ); foam = line * smoothstep( 0.95 - line, 1.15 - line * 0.6, lace + line * 0.55 );
       float band = fract( d / ( reach * 2.6 ) + uTurn * 0.11 ); foam += smoothstep( 0.55, 0.95, band ) * smoothstep( 1.0, 0.96, band ) * smoothstep( reach * 5.0, reach, d ) * smoothstep( 0.42, 0.9, lace + 0.1 ) * 0.75;
       float crest = smoothstep( 0.35, 0.95, vAux.w ) * vAux.z * smoothstep( 0.08, 0.5, uSea.y ); foam += crest * smoothstep( 0.62, 1.05, lace + crest * 0.45 ) * 0.9;
     #endif
-    foam = clamp( ( foam + wakeFoam * smoothstep( 0.3, 0.8, lace + wakeFoam * 0.5 ) ) * uSea.w, 0.0, 1.0 ) * ( 1.0 - smoothstep( 120.0, 300.0, dist ) );
+    foam = clamp( ( foam + wakeFoam * smoothstep( 0.62 - wakeFoam * 0.4, 1.0 - wakeFoam * 0.25, lace + wakeFoam * 0.25 ) ) * uSea.w, 0.0, 1.0 ) * ( 1.0 - smoothstep( 120.0, 300.0, dist ) );
   }
   col = mix( col, ( ambient * 0.9 + sun * 0.33 * cloud ) * mix( vec3( 0.97, 1.0, 1.0 ), uShallow * 1.4 + 0.3, step( 0.001, uClear.z ) * 0.8 ), foam * 0.92 ); alpha = max( alpha, foam * smoothstep( 0.0, 0.05, thick ) );
+  #ifdef STREAM
+    alpha *= mix( 1.0, smoothstep( 1.0, 0.72, abs( vUvS.x * 2.0 - 1.0 ) + ( lace - 0.4 ) * 0.5 ), smoothstep( 0.3, 0.8, vRun.z ) );
+  #endif
   if ( uClear.z > 0.0 ) { float bub = smoothstep( 0.55, 0.9, texture2D( tRip, q * 0.07 + uScroll.xy * 0.4 ).a ); col += uGlowCol * uClear.z * ( 0.35 + bub * 0.9 ) * ( 0.85 + 0.15 * sin( uTurn * 1.3 + q.x * 0.4 ) ); }
   vec4 air = gecoAir( vPos, cameraPosition ); gl_FragColor = vec4( mix( col, air.rgb, air.a ), alpha );
 }`
