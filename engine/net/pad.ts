@@ -95,7 +95,7 @@ export function runPad(net: Net, setup: RoomSetup) {
   const follow = () => { if (look) g.camera.follow([0, 0, 0], { mode: 'third', collide: false }); else g.camera.look([0, 2, -5], [0, 0, 0]) }
   g.inputs.source = (local) => {
     const t = performance.now(); if (room?.status !== 'open') return local
-    mine.push(local[0].slice()); seq++; while (mine.length > 40) mine.shift(); const gap = room.lines.get(room.host)?.gap ?? 0; if (t - sentAt < gap) return local
+    mine.push(local[0].slice()); seq++; while (mine.length > 240) mine.shift(); /* four seconds: a phone that stutters must not lose a press */ const gap = room.lines.get(room.host)?.gap ?? 0; if (t - sentAt < gap) return local
     sentAt = t; while (mine.length > 1 && seq - mine.length < got) mine.shift(); const w = new Writer(256).u8(INPUT).num(seq - mine.length + 1).num(mine.length); let was: Uint8Array = new Uint8Array(FRAME_BYTES); for (const f of mine) { putChange(w, was, f); was = f } room.send(room.host, w.done(), false); return local
   }
   const start = () => {
