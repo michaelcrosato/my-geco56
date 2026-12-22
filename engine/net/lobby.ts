@@ -46,7 +46,7 @@ const CSS = `
 .net-pick span{min-width:104u;text-align:center;font-weight:700;font-size:16t}.net-pick button{all:unset;cursor:pointer;width:36u;height:40u;display:grid;place-items:center;font-size:17t}
 .net-pick.on{background:var(--g-accent,#ffc53a);color:var(--g-accent-ink,#14161c)}
 .net.net-foot{flex-direction:row;flex-wrap:wrap;gap:10u;align-items:center;justify-content:flex-end;padding:6u 26u 20u}.net-foot .net-calm{flex:1 1 160u;text-align:left}
-.tall .net-room{grid-template-columns:1fr}.tall .net-invite{width:auto}.tall .net-foot{justify-content:center}.tall .net-foot .net-calm{flex:1 0 100%;text-align:center}
+.tall .net-room{grid-template-columns:1fr}.tall .guest .net-qr,.tall .guest .net-scan{display:none}.tall .net-invite{width:auto}.tall .net-foot{justify-content:center;row-gap:20u}.tall .net-foot .net-calm{flex:1 0 100%;text-align:center}
 .short .net-room{gap:8u 22u}.short .net-qr{width:118u;height:118u}.short .net-big{font-size:40t}.short .net-invite{gap:5u}.short .net-list>div{min-height:36u}.short .net.net-foot{padding:4u 20u 12u}
 .net-pill{position:absolute;z-index:60;left:50%;top:calc(var(--g-top,14px) + 6px);transform:translate(-50%,-160%);--n:calc(var(--g-u,1)*1px);display:flex;align-items:center;gap:10u;padding:10u 20u;border-radius:99px;background:rgba(12,14,20,.82);color:#fff;font:600 15t/1.2 var(--g-font,system-ui,sans-serif);transition:transform .3s cubic-bezier(.2,.8,.3,1.1),opacity .2s;opacity:0;pointer-events:none;overflow:hidden;white-space:nowrap}
 .net-pill.y{transform:translate(-50%,0);opacity:1}.net-pill u{position:absolute;left:0;bottom:0;height:3u;background:var(--g-accent,#ffc53a)}
@@ -148,7 +148,7 @@ export class Lobby {
     invite.append(h('small', '', this.word('code')), h('div', 'net-big', net.code))
     if (link) {
       const qr = h('div', 'net-qr'); try { qr.innerHTML = qrSvg(link); invite.append(qr) } catch { /* an address that long is only good for copying */ }
-      const phone = !!navigator.share && matchMedia('(pointer: coarse)').matches, b = this.button(this.word(phone ? 'sharelink' : 'copylink'), phone ? 'share' : 'copy', () => phone ? navigator.share({ title: g.config.title, url: link }).catch(() => {}) : copyText(link).then(() => { this.relabel(b, this.word('copied')); setTimeout(() => this.relabel(b, this.word('copylink')), 1800) }), 'sub'); invite.append(h('small', '', this.word(tv ? 'scantv' : 'scan'))); if (!tv) invite.append(b)
+      const phone = !!navigator.share && matchMedia('(pointer: coarse)').matches, b = this.button(this.word(phone ? 'sharelink' : 'copylink'), phone ? 'share' : 'copy', () => phone ? navigator.share({ title: g.config.title, url: link }).catch(() => {}) : copyText(link).then(() => { this.relabel(b, this.word('copied')); setTimeout(() => this.relabel(b, this.word('copylink')), 1800) }), 'sub'); invite.append(h('small', 'net-scan', this.word(tv ? 'scantv' : 'scan'))); if (!tv) invite.append(b)
     } else invite.append(h('small', '', this.word('tell')))
     // What each device chooses: the people at it, what they bring, and for the host what is played.
     const rows: HTMLElement[] = [], max = o.max ?? 1
@@ -165,7 +165,7 @@ export class Lobby {
     side.append(list, ...rows, hosts); foot.append(hint, leave, start, ready); box.append(invite, side); this.panel!.body.after(foot); let host = net.host
     const code = net.code; this.draw = () => {
       if (net.code !== code) { this.view = ''; this.show('room'); return } // it was taken, and there is a new one
-      const all = net.people, lead = all.find((x) => x.host), me = all.find((x) => x.me); list.textContent = ''; let n = 0
+      const all = net.people, lead = all.find((x) => x.host), me = all.find((x) => x.me); invite.classList.toggle('guest', !net.host); list.textContent = ''; let n = 0
       // Whoever came later gives way when two want the same.
       for (const [k, c] of Object.entries(menu.picks ?? {}) as [string, any][]) if (me && !c.same) { const before = all.slice(0, all.indexOf(me)).map((x) => x.data[0]?.[k]), mine = me.data[0]?.[k]; if (!mine || before.includes(mine)) { const taken = all.filter((x) => x !== me).map((x) => x.data[0]?.[k]), free = c.items.find((x: any) => !x.locked && !taken.includes(x.id)); if (free) { net.bring({ [k]: free.id }); return } } }
       for (const r of rows) (r as any).draw?.()
