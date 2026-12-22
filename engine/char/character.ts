@@ -11,6 +11,7 @@ import { GROUPS } from '../physics/physics'
 import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from './anim'
 import { Mover } from './controller'
 import { mergeSkinned } from './merge'
+import { plantFeet, type FootState } from './ik'
 
 export interface HoldOptions { /** Library model in the right hand. */ right?: string; /** In the left hand, such as a shield or a torch. */ left?: string; /** On the back. */ back?: string; /** On the head. */ head?: string }
 export interface CharacterOptions extends EntityOptions {
@@ -275,7 +276,9 @@ export class Character extends Entity {
     if (!seen) return
     const d = this._ob.position.distanceTo(eye); this.far = d; const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
     this.gaze(dt * every); this.anim.pose()
+    if (d < 16 && !this._route && !this.parent && this.g.render.quality.name !== 'low') plantFeet(this, this.feet, dt)
   }
+  private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }
   private gaze(dt: number) {
     const B = this.rig.bones; if (B.head < 0) return; let yaw = 0, pitch = 0
     if (this.watching && this.alive) { toVec(this.watching, _v); const e: any = (this.watching as any).height ? this.watching : null; _v.y += e ? e.eye ?? e.height * 0.9 : 0; _w.copy(this.pos); _w.y += this.eye; _v.sub(_w); yaw = clamp(angleTo(this.yaw, yawOf(_v.x, _v.z)), -1.25, 1.25); pitch = clamp(-Math.atan2(_v.y, Math.hypot(_v.x, _v.z)), -0.6, 0.6); if (Math.abs(angleTo(this.yaw, yawOf(_v.x, _v.z))) > 2.2) yaw = pitch = 0 }

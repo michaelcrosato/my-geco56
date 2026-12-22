@@ -1140,6 +1140,156 @@
     }
    }
   },
+  "PostSettings": {
+   "doc": "Every knob of the final picture. Looks set these; games may change any of them at any time through g.look.post.",
+   "props": {
+    "exposure": {
+     "type": "number",
+     "optional": false,
+     "doc": "Overall brightness."
+    },
+    "auto": {
+     "type": "number",
+     "optional": false,
+     "doc": "How strongly brightness adapts to the scene, 0..1."
+    },
+    "tone": {
+     "type": "\"none\" | \"film\" | \"agx\" | \"neutral\" | \"punch\"",
+     "optional": false,
+     "doc": "Film curve."
+    },
+    "contrast": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "saturation": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "warmth": {
+     "type": "number",
+     "optional": false,
+     "doc": "Below 0 is cooler, above 0 warmer."
+    },
+    "tintShift": {
+     "type": "number",
+     "optional": false,
+     "doc": "Below 0 is greener, above 0 pinker."
+    },
+    "shadows": {
+     "type": "[number, number, number]",
+     "optional": false,
+     "doc": "Colour pushed into shadows and highlights, and how much."
+    },
+    "highlights": {
+     "type": "[number, number, number]",
+     "optional": false,
+     "doc": ""
+    },
+    "split": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "fade": {
+     "type": "number",
+     "optional": false,
+     "doc": "Lifts black, as faded film does."
+    },
+    "bloom": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "bloomFrom": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "ao": {
+     "type": "number",
+     "optional": false,
+     "doc": "Contact darkening."
+    },
+    "aoRadius": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "rays": {
+     "type": "number",
+     "optional": false,
+     "doc": "Light shafts from the sun."
+    },
+    "vignette": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "grain": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "fringe": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "sharpen": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "ink": {
+     "type": "number",
+     "optional": false,
+     "doc": "Dark lines around things, in pixels at 1080p."
+    },
+    "inkColor": {
+     "type": "[number, number, number]",
+     "optional": false,
+     "doc": ""
+    },
+    "dof": {
+     "type": "number",
+     "optional": false,
+     "doc": "Blur away from the focus distance: 0 off, 1 strong."
+    },
+    "focus": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "focusRange": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "rush": {
+     "type": "number",
+     "optional": false,
+     "doc": "Blur towards the edges, for speed."
+    },
+    "pixel": {
+     "type": "number",
+     "optional": false,
+     "doc": "Screen pixels per picture pixel, 0 for full detail."
+    },
+    "palette": {
+     "type": "number",
+     "optional": false,
+     "doc": "Colours per channel, 0 for all."
+    },
+    "flash": {
+     "type": "[number, number, number, number]",
+     "optional": false,
+     "doc": "Colour laid over the picture, and how much."
+    }
+   }
+  },
   "PropOptions": {
    "doc": "",
    "props": {
