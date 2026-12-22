@@ -211,7 +211,7 @@ export class Sky {
   private paint() {
     const { u, g, s, sun, moon, key } = this, r = g.render, h = this.now.hour, look = r.look, G = GLOBALS, out = 1 - s.room, seen = 1 - s.picture; this.paintedHour = h; this.paintedLook = r.lookName
     const clear = moodAt(h), tint = s.tinted ? s.tint : look.sky ? rgb(look.sky[0]) : null, k = s.tinted || (look.sky?.[1] ?? 0); let m = weathered(clear, s.w, k ? tint : null); if (k > 0 && k < 1) m = blend<Mood>(weathered(clear, s.w, null), m, k)
-    if (s.picture && this.picture) m = blend(m, this.picture.mood, s.picture); if (s.space) m = blend(m, SPACE, s.space); if (s.room) m = blend(m, indoorMood(s.wall), s.room); this.mood = m
+    if (s.picture && this.picture) m = blend(m, this.picture.mood, s.picture); if (s.space) m = blend(m, SPACE, s.space); if (s.room) m = blend(m, indoorMood(s.wall), s.room); this.mood = m; r.pipeline.room = s.room
 
     // Where the light comes from.
     sunAt(h, s.turn, sun); moonAt(h, s.turn, moon); if (s.space) sun.lerp(_v.copy(STAR).applyAxisAngle(UP, s.turn), s.space).normalize()
@@ -271,7 +271,7 @@ export class Sky {
   }
   /** @internal */ stop() {
     if (!this.live) return; this.live = false; this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.coming = undefined
-    const G = GLOBALS; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.z = 0; G.gCover.value.set(0, 0, 0, 0.0042); G.gRain.value = 0
+    this.g.render.pipeline.room = 0; const G = GLOBALS; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.z = 0; G.gCover.value.set(0, 0, 0, 0.0042); G.gRain.value = 0
   }
 }
 

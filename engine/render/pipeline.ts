@@ -27,6 +27,7 @@ export interface PostSettings {
   /** Colours per channel, 0 for all. */ palette: number
   /** Colour laid over the picture, and how much. */ flash: [number, number, number, number]
 }
+const _tint = new Vector3()
 export const POST_DEFAULTS: PostSettings = {
   exposure: 1, auto: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
   bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
@@ -62,6 +63,8 @@ export interface View { camera: PerspectiveCamera | OrthographicCamera; x: numbe
 /** Draws one view of the scene with every effect. */
 export class Pipeline {
   readonly post: PostSettings = structuredClone(POST_DEFAULTS)
+  /** What a look grades differently by lamplight, and what it has instead under the sky; a setting that the game changed is left alone. */ lamplight?: { to: Partial<PostSettings>; from: PostSettings }
+  /** 1 in a room, 0 under the sky. */ room = 0
   quality: Quality = QUALITIES.high
   /** Things drawn after everything solid. They may read the solid picture (GLOBAL late.tScene, late.tDepth). */
   readonly late = new Scene()
@@ -241,8 +244,9 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     if (ink > 0) { const t = T.needInk(); setDepth(m.ink); m.ink.uniforms.uTexel.value.set(ink / w, ink / h); this.pass(m.ink, t); F.tInk.value = t.texture }
     // 8. the grade
     setDepth(m.final); F.tMap.value = src; F.uRes.value.set(w, h); F.uTime.value = GLOBALS.gTime.value % 100
-    F.uA.value.set(P.exposure, P.auto * (F.tLum.value ? 1 : 0), P.contrast, P.saturation); F.uB.value.set(P.warmth, P.tintShift, P.split, P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
-    F.uShadows.value.fromArray(P.shadows); F.uHighlights.value.fromArray(P.highlights); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
+    const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
+    F.uA.value.set(P.exposure, P.auto * (F.tLum.value ? 1 : 0), P.contrast, num('saturation')); F.uB.value.set(num('warmth'), P.tintShift, num('split'), P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
+    col('shadows', F.uShadows.value); col('highlights', F.uHighlights.value); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
     this.quad.material = m.final; gl.setRenderTarget(out)
     if (!out) { gl.setViewport(view.x, view.y, view.w, view.h); gl.setScissor(view.x, view.y, view.w, view.h); gl.setScissorTest(true) }
     gl.render(this.holder, this.cam)
