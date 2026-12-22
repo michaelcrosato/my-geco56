@@ -26,8 +26,9 @@ g.on('alert', 'enemy', (e, mood) => { if (mood === 'alert') g.sfx('growl', { at:
 
 ## A stealth yard
 ```ts
-for (const patrol of [[[-8, -7], [8, -7], [8, 0]], [[-8, 9], [8, 9]]] as [number, number][][])
+const guard = (...patrol: Place[]) =>              // import { type Place, type Brain } from 'geco'
   g.character('guard_m_1', { pos: patrol[0], hp: 30, tag: 'enemy', brain: { kind: 'guard', patrol, sight: 10, notice: 1.2, cone: true, signs: true } })
+guard([-8, -7], [8, -7], [8, 0]); guard([-8, 9], [8, 9])
 hero.on('jump', () => g.noise(hero, 8))
 g.on('see', 'enemy', () => g.music.mood(1))
 ```
@@ -38,7 +39,7 @@ g.brain(king, 'boss', { damage: 18, phases: [
   { below: 1, pattern: ['combo', 'slam', 'rest'] },
   { below: 0.5, pace: 1.25, pattern: ['leap', 'volley', 'summon', meteor, 'rest'], enter: () => g.look('horror') },
 ] })
-async function meteor(b: Brain) {                  // import { type Brain } from 'geco'
+async function meteor(b: Brain) {
   const at = b.target.pos.clone(); g.ai.mark(at, 3, 1.2)       // the red circle that fills up
   await b.wait(1.2); g.explode(at, { r: 3, damage: 30, from: b.e })
 }
