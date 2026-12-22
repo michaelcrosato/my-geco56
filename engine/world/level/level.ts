@@ -343,7 +343,7 @@ export class Level {
     if (!this.outdoors) { this.air(); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
     this.light.lampData(); this.slice(cams, high, dt)
     const B = LV.gLvBody.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
-    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = LV.gLvSet.value.y = this.power; if (this.outdoors) LV.gLvMore.value.w = dark; this.light.night = dark
+    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = LV.gLvSet.value.y = this.power; g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.gLvMore.value.w = dark; this.light.night = dark
   }
   private cutter?: Cutaway
   /** Cuts walls low where the camera looks in from above. */

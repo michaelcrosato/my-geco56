@@ -129,6 +129,8 @@ export class Bank {
     if (ALSO[name]) { const d = this.find(ALSO[name], deep + 1); return d && ALSO[name] === 'fire' ? { ...d, once: undefined } : d }
     if (name.startsWith('footstep_')) return this.find('footstep_dirt', deep + 1)
   }
+  /** Is there a sound of this name, recorded or made? */
+  knows(name: string) { return this.defs.get(name)?.takes.length !== 0 && !!this.find(name, 0) }
   /** Is there a recording of it in the build? */
   has(name: string) { return this.g.assets.has('sfx', name) || this.family(name).length > 0 }
   /** sword_hit stands for sword_hit_1, sword_hit_2 … */

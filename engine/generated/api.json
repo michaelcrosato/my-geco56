@@ -2306,6 +2306,11 @@
      "doc": ""
     },
     {
+     "name": "lasts",
+     "sig": "lasts: boolean",
+     "doc": "Tells 'beaten' at 1 health instead of dying."
+    },
+    {
      "name": "legs",
      "sig": "legs: Legs",
      "doc": "The part that carries out orders: size, speeds, what it can jump. Made when first used."
@@ -10330,6 +10335,12 @@
      "doc": "Health. Things with health can be hurt and die.",
      "from": "EntityOptions"
     },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it.",
+     "from": "EntityOptions"
+    },
     "team": {
      "type": "string",
      "optional": true,
@@ -10992,6 +11003,12 @@
      "type": "number",
      "optional": true,
      "doc": "Health. Things with health can be hurt and die.",
+     "from": "EntityOptions"
+    },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it.",
      "from": "EntityOptions"
     },
     "team": {
@@ -12003,6 +12020,11 @@
      "type": "number",
      "optional": true,
      "doc": "Health. Things with health can be hurt and die."
+    },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it."
     },
     "team": {
      "type": "string",
@@ -15949,6 +15971,12 @@
      "doc": "Health. Things with health can be hurt and die.",
      "from": "EntityOptions"
     },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it.",
+     "from": "EntityOptions"
+    },
     "team": {
      "type": "string",
      "optional": true,
@@ -17217,6 +17245,12 @@
      "type": "number",
      "optional": true,
      "doc": "Health. Things with health can be hurt and die.",
+     "from": "EntityOptions"
+    },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it.",
      "from": "EntityOptions"
     },
     "team": {
@@ -19337,6 +19371,12 @@
      "doc": "Health. Things with health can be hurt and die.",
      "from": "EntityOptions"
     },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it.",
+     "from": "EntityOptions"
+    },
     "team": {
      "type": "string",
      "optional": true,
@@ -20101,7 +20141,7 @@
    "doc": ""
   },
   "EntityEvent": {
-   "is": "'incoming' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})",
+   "is": "'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})",
    "doc": ""
   },
   "Expression": {

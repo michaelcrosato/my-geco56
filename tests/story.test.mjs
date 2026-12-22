@@ -46,3 +46,7 @@ test('a scripted press opens a shop or a talk once, like a real one', async () =
   await s.eval((g) => { g.player.entity.pos.set(0, 0, -4.6); g.player.entity.yaw = Math.PI }); await s.run(0.3); await press(); await press()
   assert.equal(await s.eval((g) => g.state.opened), 2); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a film goes on by itself, with and without recorded lines', async () => {
+  const s = await play(`g.plane({ size: 20 }); g.state.done = false; void (async () => { await g.cutscene(async () => { await g.say('Old Tom', 'Nobody has recorded this.'); await g.say('', 'Nor this.') }); g.state.done = true })()`)
+  await s.run(12); assert.equal(await s.eval((g) => g.state.done), true); await s.close()
+})

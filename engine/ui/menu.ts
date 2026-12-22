@@ -83,7 +83,8 @@ export class MenuBox {
   /** g.menu */
   open(o: MenuOptions): Promise<string | null> {
     const { g } = this.ui
-    if (!Array.isArray(o?.items) || !o.items.length) fail('g.menu() has no items.', "Example: await g.menu({ title: 'Shop', items: [{ id: 'sword', label: 'Sword', icon: 'sword', cost: 20 }], money: g.state.coins }).")
+    if (Array.isArray(o?.items) && !o.items.length) { warn(`g.menu({ title: ${JSON.stringify(o.title ?? '')} }) was opened with an empty list.`, 'It shows the title and a way back. Better: do not offer it while there is nothing in it.'); return this.open({ ...o, text: o.text ?? 'Nothing here.', items: [{ id: ' ', label: 'Back', icon: 'back' }] }).then(() => null) }
+    if (!Array.isArray(o?.items)) fail('g.menu() has no items.', "Example: await g.menu({ title: 'Shop', items: [{ id: 'sword', label: 'Sword', icon: 'sword', cost: 20 }], money: g.state.coins }).")
     const items = entries<MenuItemOptions>(o.items, 'MenuItemOptions', 'g.menu() → items')
     const n = items.filter((i) => !i.model && !i.image && i.icon && i.icon === items[0].icon).length; if (n > 2) warn(`g.menu({ title: ${JSON.stringify(o.title ?? '')} }): ${n} cards show the same icon.`, "Give each its own, or a turning preview: model: 'knight', or model: () => makeCoat('red').")
     if (items.length === 1 && (o.text?.length ?? 0) > 120) warn(`g.menu({ title: ${JSON.stringify(o.title ?? '')} }) has one item and a long text.`, 'To tell results use g.report({ title, rows: [{ icon, label, value, kind }], next }): its rows count up one by one.')

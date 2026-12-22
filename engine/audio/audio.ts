@@ -63,6 +63,7 @@ export class Audio {
   }
   /** Every sound that was asked for: { name, time, volume, lost }. Tests read it to see that things are heard. */
   get log(): Heard[] { return this.mixer.log }
+  /** @internal is there a sound of this name? */ knows(name: string) { return this.mixer.bank.knows(name) }
   /** The echo of the surroundings: 'auto' (default) listens to the walls, or 'none', 'room', 'hall', 'cave', 'tunnel', 'cathedral', 'outdoor'. */
   reverb(kind: RoomKind) {
     const all: RoomKind[] = ['auto', 'none', 'room', 'hall', 'cave', 'tunnel', 'cathedral', 'outdoor']

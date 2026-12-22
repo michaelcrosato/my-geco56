@@ -71,7 +71,7 @@ export class Talk {
   tick(dt: number) {
     this.stage.tick(dt)
     if (this.air > 0 && (this.air -= dt) <= 0) this.turns.shift()?.go()
-    const l = this.now; if (l?.film && l.rec && (l.heard += dt) > l.rec.dur + 0.7) { if (!l.done) this.finish(l); l.read(true) }
+    const l = this.now; if (l?.film && (l.heard += dt) > (l.rec ? l.rec.dur + 0.7 : Math.max(2.4, 1.5 + l.letters.length * 0.065))) { if (!l.done) this.finish(l); l.read(true) }
     for (const x of [...this.loose]) if ((x.left -= dt) <= 0) x.end()
     if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true }
   }

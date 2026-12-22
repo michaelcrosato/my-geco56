@@ -13,7 +13,7 @@ await g.cutscene(async () => {
   boss.play('roar'); g.shake(0.6); await g.say(boss, 'You are late.')
 })
 ```
-- A cutscene hides the HUD, adds bars, takes the controls and is skipped by holding any button or a finger, or with Skip on phones: the scene then runs through at 14 times the speed. A line with a recorded voice goes on by itself there.
+- A cutscene hides the HUD, adds bars, takes the controls and is skipped by holding any button or a finger, or with Skip on phones: the scene then runs through at 14 times the speed. Lines go on by themselves there.
 - In a conversation the camera moves in, frames both and goes back; they turn to each other. Not while something attacks, nor with `{ camera: false }` (`g.ui.talk.stage.camera = false`: never).
 - Any button, tap or click anywhere reads on. `g.say('Radio', '…')` needs no character, `''` is the narrator (`narrator` in the cast). Without boxes: `g.hud.banner('Hollowmere', 'the drowned village')`.
 - Waits: `await g.wait(1.5)`, `await g.until(() => door.open)`, `await g.tween(gate.pos, { y: 5 }, 2)`, `await hero.play('bow')`.

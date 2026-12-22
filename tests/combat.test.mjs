@@ -81,3 +81,7 @@ test('something big is used from beside it, wherever its middle is', async () =>
   const go = async (z) => { await s.eval(async (g, z) => { const h = g.find('h'); h.pos.set(0, 0, z); h._snap(); await __geco.run(0.2); g.player.input.set({ press: ['interact'] }); await __geco.run(0.3) }, z); return s.eval((g) => g.state.used) }
   assert.equal(await go(-2), 0, 'four metres away is too far'); assert.equal(await go(1.4), 1, 'beside it, 3.6 m from its middle'); await s.close()
 })
+test('a boss that lasts is beaten, not killed, whatever hits it, and can be ended by the game', async () => {
+  const s = await play(`g.plane({ size: 20 }); const b = g.character('orc', { pos: [0, 2], hp: 50, lasts: true, tag: 'boss' }); g.state.beaten = 0; b.on('beaten', () => { g.state.beaten++ }); g.on('incoming', 'boss', (e, i) => { i.amount *= 100 })`)
+  const r = await s.eval(async (g) => { const b = g.find('boss'); b.hurt(10); b.hurt(10); await __geco.run(0.1); const x = [b.hp, b.alive, g.state.beaten]; b.die(); return [...x, b.alive] }); assert.deepEqual(r, [1, true, 1, false]); await s.close()
+})

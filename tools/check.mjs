@@ -1,7 +1,9 @@
 // ./geco check and ./geco test.
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildGame, findGame, UsageError } from './build.mjs'
+import { buildGame, findGame, ROOT, UsageError } from './build.mjs'
+import { loadCatalog } from './catalog.mjs'
+import { namedIn, told, unknownOf } from './strangers.mjs'
 import { DEVICES } from './browser.mjs'
 import { lines, openPlay, printProblems, stopped } from './session.mjs'
 import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
@@ -67,6 +69,7 @@ export async function check(args, flags) {
   const audit = async (s, label, when, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: when === 'title' ? null : await stand(s.page), ...more }]) }
   const visit = async ([device, secs, label], started) => {
     const s = await need(b, { device, tool: { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}) } }); started?.()
+    if (device === 'desktop') { const l = await s.page.evaluate(unknownOf, namedIn(codeFiles(game.dir))); if (l.length) { const names = told(l, loadCatalog(), await s.page.evaluate(() => window.__geco.g.fx?.names?.() ?? [])); process.exitCode = 1; console.log(`Unknown names, ${names.length}:\n${names.slice(0, 20).join('\n')}\n  Search: ./geco find old lantern, wolf howl`) } }
     await s.page.evaluate(() => window.__gecoWatch()); const step = async (js) => { const r = await s.pilot(js, { limit: 60 }); if (r.error) throw Object.assign(new UsageError(`On the ${label}, ${stopped(r.error).slice(1).join('\n').trim()}`, 'Correct this first.'), { told: true }) }
     const name = await s.page.evaluate(() => window.__geco.g.sceneName); await step('async (t) => { await t.wait(1) }'); if (name !== 'play') { await s.shoot(`${label} title`); await audit(s, label, 'title') }
     await step(`async (t) => { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1.5) }`); await s.shoot(`${label} 1.5 s`); await audit(s, label, 'start')
@@ -104,4 +107,10 @@ export async function check(args, flags) {
   if (testing) { const t = await testing; if (t instanceof Error) throw t; if (await runTests(game, files, t, flags)) process.exitCode = 1 } else console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
   if (errors || types.length) process.exitCode = 1
   console.log(`${process.exitCode ? 'NOT READY: correct the errors above.' : notes.length ? 'No errors. Consider the notes above.' : 'All good.'}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+  if (!process.exitCode) handOver(game)
+}
+/** The first time a game runs without errors is the moment to stop polishing it in a long conversation. Said once for each game. */
+function handOver(game) {
+  const mark = path.join(game.dir, 'dist', 'handed'); if (!game.dir.startsWith(path.join(ROOT, 'games')) || fs.existsSync(mark)) return; fs.writeFileSync(mark, '')
+  console.log(`\nThe first version stands. From here on each of your calls sends everything again that you have read and written so far. Helpers with an empty conversation polish it for a third of that, with fresh eyes. Write games/${game.name}/NOTES.md (the idea, what is finished, what is weak), then start three with your Agent or Task tool (general-purpose), one after the other:\n  "In ${ROOT} run ./geco brief ${game.name} --job player and do what it says."   then --job tester, then --job designer`)
 }

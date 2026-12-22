@@ -24,6 +24,8 @@ export interface EntityOptions {
   voice?: VoiceName | VoiceKind | (string & {}) | CastOptions | false
   /** Health. Things with health can be hurt and die. */
   hp?: number
+  /** No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it. */
+  lasts?: boolean
   /** Things on the same team do not hurt each other. */
   team?: string
   /** Your own values, reachable as entity.data. */
@@ -58,7 +60,7 @@ export interface HurtOptions {
   /** Takes health without a flinch, a flash or a sound, as fire and poison do. */
   soft?: boolean
 }
-export type EntityEvent = 'incoming' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
+export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
 
 /** Events people often expect under another name. Events of your own may be called anything else. */
 const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }
@@ -83,6 +85,7 @@ export class Entity {
   _ob: Object3D
   body?: Body
   /** Health now, and when it is full. 0 of 0: it cannot be hurt. */ hp = 0; /** Full health. */ maxHp = 0
+  /** Tells 'beaten' at 1 health instead of dying. */ lasts = false; private _beaten = false
   /** Nobody hurts their own team, and minds hunt the others. */ team?: string
   /** Your own values. */ data: Record<string, any>
   /** False once it has died or was removed. */ alive = true
@@ -111,7 +114,7 @@ export class Entity {
     if (o.rot !== undefined) this.setRot(o.rot)
     if (o.scale !== undefined) typeof o.scale === 'number' ? this.scale.setScalar(o.scale) : this.scale.fromArray(o.scale)
     for (const t of typeof o.tag === 'string' ? [o.tag] : o.tag ?? []) this.tags.add(t)
-    if (o.hp !== undefined) this.hp = this.maxHp = o.hp
+    if (o.hp !== undefined) this.hp = this.maxHp = o.hp; this.lasts = !!o.lasts
     this.team = o.team; this.update = o.update
     if (o.life !== undefined) this.life = o.life
     if (o.touch) this.on('touch', o.touch)
@@ -180,15 +183,17 @@ export class Entity {
     const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, crit: o.crit, soft: o.soft }
     this._beforeHurt(info); this.emit('incoming', info)
     if (info.amount <= 0 && !info.blocked) return 0
+    const last = this.lasts && this.hp - info.amount < 1; if (last) info.amount = Math.max(0, this.hp - 1)
     this.hp = Math.max(0, this.hp - info.amount)
     if (dir && o.push && ((this as any)._move || this.body?.kind === 'dynamic')) this.push(dir.multiplyScalar(o.push).setY(o.lift ?? Math.min(3, o.push * 0.3)))
     this.emit('hurt', info); this._afterHurt(info)
+    if (last && !this._beaten) { this._beaten = true; this.emit('beaten', info) }
     if (this.hp <= 0 && this.maxHp > 0 && this.alive) this.die(info)
     return info.amount
   }
   /** @internal overridden by characters for blocking */ _beforeHurt(_info: Hurt) {}
   /** @internal what a hit looks like */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
-  heal(amount: number) { if (!this.alive) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); this.emit('heal', amount) }
+  heal(amount: number) { if (!this.alive) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); if (this.hp > 1) this._beaten = false; this.emit('heal', amount) }
   /** Ends its life: runs death handlers, then removes it. Characters fall first. */
   die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.emit('death', info); this._afterDeath() }
   /** @internal */ _afterDeath() { this.remove() }

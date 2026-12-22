@@ -16,7 +16,7 @@ g.frame(() => { t.part('flag').rotation.y = Math.sin(g.time * 2) * 0.4 })
 ```
 **Paint** applies to the pieces that follow: `m.paint(colour, surface?)` or a surface alone. Surfaces: matte wood stone paint gloss plastic rubber cloth clay metal iron gold copper chrome glow neon lamp, and for ships and machines `hull` (plates, seams, stains, chipped edges) and `windows` (the same with rows of lit windows, which makes a hull look huge).
 
-**Pieces** (metres, centred on the origin): `box(w, h, d, bevel?) ball(r) cylinder(r, h, { top, sides, bevel }) cone(r, h, sides) capsule(r, h) ring(r, thick) lathe([[radius, y]…]) plate([[x, y]…], thick) tube([[x, y, z]…], r | (t) => r) rock(w, h) blob([[x, y, z, r]…], blend) geometry(threeGeometry)`.
+**Pieces** (metres, centred on the origin): `box(w, h, d, bevel?) ball(r) cylinder(r, h, { top, sides, bevel }) cone(r, h, sides) capsule(r, h) ring(r, thick)` (lies flat) `lathe([[radius, y]…]) plate([[x, y]…], thick) tube([[x, y, z]…], r | (t) => r) rock(w, h) blob([[x, y, z, r]…], blend) geometry(threeGeometry)`. `top` of a cylinder is its upper radius, in metres.
 
 **Bodies**: `loft([[z, width, height, y?]…], { square, belly, cap, part, arc, grow })` skins slices from back to front; `square` 2 is round, 6 boxy, and `part`, `arc`, `grow` lay stripes and canopies on the same slices. `wing(span, root, tip, { sweep, rise, thick })` grows from x = 0 to one side: use it in `both`. `pipe([[x, y, z]…], r, bend)` has straight runs and round bends.
 
