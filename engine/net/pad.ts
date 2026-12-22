@@ -12,7 +12,8 @@ const CODE = /[#&]pad=([a-z]{4})\b/i
 /** Is this page only a controller? */
 export const isPad = () => typeof location === 'object' && CODE.test(location.hash)
 /** A controller needs no models, pictures or sounds: only letters and icons. Called before the game reads its list of assets. */
-export function travelLight() { const el = document.getElementById('geco-manifest'); if (el) el.textContent = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(el.textContent || '{}')).filter(([k]) => /^(font|data):/.test(k)))) }
+export function travelLight() { const el = document.getElementById('geco-manifest'); if (el) el.textContent = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(listed() || '{}')).filter(([k]) => /^(font|data):/.test(k)))) }
+export const listed = () => document.getElementById('geco-manifest')?.textContent ?? ''
 const talk = (o: any) => new Writer().u8(TALK).json(o).done(), wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 
 interface Phone { id: string; name: string; n: number; feed: Feed; yaw: number; pitch: number; fresh: boolean; told: string }
@@ -88,7 +89,7 @@ export function runPad(net: Net, setup: RoomSetup) {
   let timer: any; const stop = () => { clearInterval(timer); el.querySelectorAll('.on').forEach((b) => b.classList.remove('on')) }
   el.addEventListener('pointerdown', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-k]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.k!; b.classList.add('on'); navigator.vibrate?.(8); send({ k }); let n = 0; clearInterval(timer); if (/up|down|left|right/.test(k)) timer = setInterval(() => { if (++n > 3) send({ k }) }, 110) }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, stop)
   addEventListener('pointerdown', () => { const n = navigator as any; n.wakeLock?.request('screen').catch(() => {}); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}) }, { capture: true })
-  g.builtin.pad = () => { g.render.canvas.after(el); g.render.draw = () => {}; const ui = (g as any).ui?.el; if (ui) ui.style.display = 'none'; follow() }
+  g.builtin.pad = () => { document.getElementById('geco-load')?.remove(); g.render.canvas.after(el); g.render.draw = () => {}; const ui = (g as any).ui?.el; if (ui) ui.style.display = 'none'; follow() }
   // The first scene to run. Not in the list of what a tool has set, because no tool is at work here.
   Object.defineProperty(g.tool, 'scene', { value: 'pad', configurable: true, enumerable: false })
   const follow = () => { if (look) g.camera.follow([0, 0, 0], { mode: 'third', collide: false }); else g.camera.look([0, 2, -5], [0, 0, 0]) }

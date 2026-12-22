@@ -5,7 +5,7 @@ import { Print } from './codec'
 import { exactMath } from './dmath'
 import type { Sim } from './link'
 import { Lobby } from './lobby'
-import { PadHost, isPad, runPad, travelLight } from './pad'
+import { PadHost, isPad, listed, runPad, travelLight } from './pad'
 import { Room, newId, type Member } from './room'
 import { Session, fingerprint, plain, type Rules, type Seat } from './session'
 import { LETTERS, type Place } from './signal'
@@ -45,7 +45,8 @@ export type NetStatus = 'off' | 'connecting' | 'lobby' | 'playing' | 'catching u
 export type NetNews = 'change' | 'in' | 'out' | 'join' | 'leave' | 'wait' | 'host' | 'start' | 'stop' | 'live' | 'differ' | 'over' | 'left'
 const ANIMALS = 'Otter Falcon Badger Lynx Panda Heron Fox Raven Bison Gecko Koala Marten Owl Puffin Seal Tiger Viper Wolf Yak Zebra Ibex Hare Crane Moose Newt Orca Quail Robin Stork Tapir'.split(' ')
 /** The script this code is in. */ const SELF = typeof document === 'object' ? document.currentScript?.textContent ?? '' : ''
-if (isPad()) travelLight()
+/** The list of what is in the file, as it was before a controller left most of it out. */
+const whole = isPad() ? listed() : undefined; if (whole !== undefined) travelLight()
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], TAB = 'geco-room'
 
 /** Online play. A game needs none of this to be played online; screens of your own and special rules may use it. */
@@ -187,7 +188,7 @@ export class Net {
     g.players.forEach((x, i) => { x.local = true; x.bot = i >= least; x.device = x.bot ? 'bot' : 'keyboard'; x.name = `Player ${i + 1}`; x.view = 0; x.data = {} })
   }
   /** Everyone must run the same file: a sum over its code and its list of assets. */
-  private version() { const p = new Print(); p.text(SELF); p.text(document.getElementById('geco-manifest')?.textContent ?? ''); return p.value.toString(36) }
+  private version() { const p = new Print(); p.text(SELF); p.text(whole ?? listed()); return p.value.toString(36) }
   /** Everyone gets one of each of the game's menu.picks: their own choice, or one that is still free. */
   private outfit(seats: Seat[], seed: number) {
     for (const [k, c] of Object.entries((this.g.config as any).menu?.picks ?? {}) as [string, any][]) seats.forEach((s, i) => {
