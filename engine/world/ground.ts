@@ -15,7 +15,7 @@ export interface Layer {
   /** Library material to use when the file has it, and how much of its own colour to keep. */ mat?: string; keep?: number; /** Keep its own colours altogether. */ raw?: boolean
   surface: Surface
 }
-export type Surface = 'grass' | 'rock' | 'sand' | 'snow' | 'path' | 'water' | 'mud' | 'dirt' | 'leaves' | 'gravel' | 'ice' | 'ash' | 'crystal'
+export type Surface = 'grass' | 'rock' | 'sand' | 'snow' | 'path' | 'water' | 'mud' | 'dirt' | 'leaves' | 'gravel' | 'ice'
 export interface GroundSpec {
   /** a and b share the open ground, cliff covers slopes, path the paths, shore the water's edge, top the heights. */
   layers: { a: Layer; b?: Layer; cliff: Layer; path?: Layer; shore?: Layer; top?: Layer }

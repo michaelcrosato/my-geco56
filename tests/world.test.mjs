@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
@@ -48,18 +49,18 @@ test('every biome builds, has a walkable middle, no NaN and stays in budget on w
 })
 
 test('flatten, clear, path and heights of your own change the world and its collider', async () => {
-  const s = await play(`const w = g.state.w = g.world({ biome: 'forest', flat: [{ at: [40, -30], r: 8, height: 6 }], paths: [[[0, 0], [30, 5], [50, 40]]] }); g.state.y = w.flatten([-30, 20], 9); w.clear([10, -40], 7); w.path([[0, 0], [-40, -40]], { width: 4 })`)
-  const r = await s.eval((g) => { const w = g.state.w, trees = (x, z, r) => w.plants.taken.filter((t) => (t.item || t.entity) && Math.hypot(t.x - x, t.z - z) < r).length; let flat = 0; for (let k = 0; k < 40; k++) { const a = k * 2.4, d = 8.5 * Math.sqrt(k / 40); flat = Math.max(flat, Math.abs(w.height(-30 + Math.cos(a) * d, 20 + Math.sin(a) * d) - g.state.y)) } g.physics.flush(); const hit = g.physics.world.castRay(new g.physics.R.Ray({ x: -30, y: 90, z: 20 }, { x: 0, y: -1, z: 0 }), 200, true); return { site: w.height(40, -30), flat, ray: 90 - hit.timeOfImpact - g.state.y, a: trees(-30, 20, 8), b: trees(10, -40, 6), c: trees(-20, -20, 1.6), path: w.surface(-20, -20), given: w.surface(30, 5) } })
-  assert.ok(Math.abs(r.site - 6) < 0.01); assert.ok(r.flat < 0.02); assert.ok(Math.abs(r.ray) < 0.02); assert.deepEqual([r.a, r.b, r.c], [0, 0, 0]); assert.equal(r.path, 'path'); assert.equal(r.given, 'path'); await s.close()
+  const s = await play(`const w = g.state.w = g.world({ biome: 'forest', flat: [{ at: [40, -30], r: 8, height: 6 }], paths: [[[0, 0], [30, 5], [50, 40]]] }); g.state.own = g.scatter(['log', 'stump'], { count: 5, from: [40, -30], r: 7 }).count; g.state.y = w.flatten([-30, 20], 9); w.clear([10, -40], 7); w.path([[0, 0], [-40, -40]], { width: 4 })`)
+  const r = await s.eval((g) => { const w = g.state.w, trees = (x, z, r) => w.plants.taken.filter((t) => (t.item || t.entity) && Math.hypot(t.x - x, t.z - z) < r).length; let flat = 0; for (let k = 0; k < 40; k++) { const a = k * 2.4, d = 8.5 * Math.sqrt(k / 40); flat = Math.max(flat, Math.abs(w.height(-30 + Math.cos(a) * d, 20 + Math.sin(a) * d) - g.state.y)) } g.physics.flush(); const hit = g.physics.world.castRay(new g.physics.R.Ray({ x: -30, y: 90, z: 20 }, { x: 0, y: -1, z: 0 }), 200, true); return { site: w.height(40, -30), flat, ray: 90 - hit.timeOfImpact - g.state.y, a: trees(-30, 20, 8), b: trees(10, -40, 6), c: trees(-20, -20, 1.6), path: w.surface(-20, -20), given: w.surface(30, 5), own: g.state.own } })
+  assert.ok(Math.abs(r.site - 6) < 0.01); assert.ok(r.flat < 0.02); assert.ok(Math.abs(r.ray) < 0.02); assert.deepEqual([r.a, r.b, r.c], [0, 0, 0]); assert.equal(r.path, 'path'); assert.equal(r.given, 'path'); assert.equal(r.own, 5, 'the game may fill its own building site'); await s.close()
   const t = await play(`g.world({ biome: 'desert', size: 80, height: (x: number, z: number) => x * 0.1, trees: 0, details: 0 }); g.state.h = [g.groundAt(20, 5), g.groundAt(-20, -9)]`)
   assert.deepEqual((await t.eval((g) => g.state.h)).map((v) => Math.round(v * 100) / 100), [2, -2]); assert.deepEqual(await t.errors(), []); await t.close()
 })
 
 test('water: things float on the height it reports, and unseen walls keep people in', async () => {
-  const s = await play(`g.state.w = g.world({ biome: 'island', trees: 0, details: 0, grass: 0 }); const w = g.state.w; let p = [0, 0]; for (let d = 20; d < 100; d++) if (g.water.depth(0, d) > 3) { p = [0, d]; break } g.state.b = g.box({ pos: [p[0], 1.5, p[1]], size: 0.8, body: 'dynamic' }); g.state.runner = g.ball({ pos: [0, 40, -60], r: 0.5, body: 'dynamic', gravity: 0 }); g.update(() => { g.state.runner.vel.set(0, 0, -30) })`)
+  const s = await play(`g.state.w = g.world({ biome: 'island', trees: 0, details: 0, grass: 0 }); const w = g.state.w; let p = [0, 0]; for (let d = 20; d < 100; d++) if (g.water.depth(0, d) > 3) { p = [0, d]; break } g.state.hits = []; g.on('splash', (e: any, i: any) => g.state.hits.push(i.kind)); g.state.b = g.box({ pos: [p[0], 1.5, p[1]], size: 0.8, body: 'dynamic' }); g.state.runner = g.ball({ pos: [0, 40, -60], r: 0.5, body: 'dynamic', gravity: 0 }); g.update(() => { g.state.runner.vel.set(0, 0, -30) })`)
   await s.run(6)
-  const r = await s.eval((g) => { const b = g.state.b; return { off: b.pos.y - g.water.height(b.pos.x, b.pos.z), depth: g.water.depth(b.pos.x, b.pos.z), z: g.state.runner.pos.z, half: g.state.w.size / 2, dry: g.water.depth(0, 0), same: g.water.height(3, 90, 2) === g.water.height(3, 90, 2), at: g.surfaceAt(b.pos.x, b.pos.z) } })
-  assert.ok(Math.abs(r.off) < 0.45, `floats ${r.off} m off the surface`); assert.ok(r.depth > 1); assert.equal(r.dry, 0); assert.ok(r.same); assert.equal(r.at, 'water'); assert.ok(r.z > -r.half - 1.5, `left the world: ${r.z}`); assert.deepEqual(await s.errors(), []); await s.close()
+  const r = await s.eval((g) => { const b = g.state.b; return { off: b.pos.y - g.water.height(b.pos.x, b.pos.z), depth: g.water.depth(b.pos.x, b.pos.z), z: g.state.runner.pos.z, half: g.state.w.size / 2, dry: g.water.depth(0, 0), same: g.water.height(3, 90, 2) === g.water.height(3, 90, 2), at: g.surfaceAt(b.pos.x, b.pos.z), hits: g.state.hits } })
+  assert.equal(r.hits[0], 'ocean'); assert.ok(Math.abs(r.off) < 0.45, `floats ${r.off} m off the surface`); assert.ok(r.depth > 1); assert.equal(r.dry, 0); assert.ok(r.same); assert.equal(r.at, 'water'); assert.ok(r.z > -r.half - 1.5, `left the world: ${r.z}`); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
 test('scatter, grass and water also work without a world, and mistakes say how to fix them', async () => {
@@ -67,4 +68,13 @@ test('scatter, grass and water also work without a world, and mistakes say how t
     const say = (f: () => void) => { try { f(); return 'no error' } catch (e: any) { return e.message } }; g.state.says = [say(() => g.scatter('oke', { count: 3 })), say(() => g.world({ biome: 'medow' as any })), say(() => g.water({ kind: 'lav' as any })), say(() => g.world({ size: 5000 }))]`)
   await s.run(0.3); const r = await s.eval((g) => ({ n: g.state.n, says: g.state.says, river: g.water.height(-10, 0), pool: g.water.height(15, 15), none: g.water.height(0, 0) === -Infinity }))
   assert.ok(r.n[0] >= 18 && r.n[1] === 5 && r.n[2] === 5); assert.match(r.says[0], /oak/); assert.match(r.says[1], /meadow/); assert.match(r.says[2], /lava/); assert.match(r.says[3], /40 to 1200/); assert.ok(Math.abs(r.river - 0.5) < 0.2 && Math.abs(r.pool - 0.2) < 0.2 && r.none); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('everything the guide names exists, in both styles and in snow', async () => {
+  const guide = fs.readFileSync(new URL('../docs/world.md', import.meta.url), 'utf8'), list = (from, to) => [...guide.split(from)[1].split(to)[0].matchAll(/`([^`]+)`/g)].flatMap((m) => m[1].split(' ')), plants = list('these grown plants:', 'They are scenery'), sights = guide.match(/ends of the trails: `([^`]+)`/)[1].split(' ')
+  assert.ok(plants.length > 50 && sights.length > 20); for (const b of BIOMES) assert.ok(guide.includes('`' + b + '`'), `${b} is not in the guide`)
+  for (const style of ['hero', 'toy']) {
+    const s = await play(`g.state.w = g.world({ biome: 'pinewood', style: '${style}', landmarks: ${JSON.stringify(sights)}, size: 320, trees: 0.2, weather: '${style === 'hero' ? 'snow' : 'fair'}' }); g.state.n = ${JSON.stringify(plants)}.map((n) => g.scatter(n, { count: 1 }).count)`)
+    await s.run(0.3); const r = await s.eval((g) => ({ n: g.state.n, marks: g.state.w.landmarks.length, map: g.worldMap.canvas.width })); assert.deepEqual(r.n.filter((n) => n !== 1), []); assert.equal(r.marks, sights.length); assert.equal(r.map, 512); assert.deepEqual(await s.errors(), [], style); await s.close()
+  }
 })

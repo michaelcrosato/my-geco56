@@ -18,7 +18,7 @@ export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook):
   for (let r = 0, k = 0; r <= R; r++) {
     const d = r0 * (FAR / r0) ** (r / R), cell = Math.max(d * 6.283 / A, 6)
     for (let a = 0; a < A; a++, k++) {
-      const v = (a + (r & 1) * 0.5) / A * 6.283, x = Math.sin(v) * d, z = Math.cos(v) * d, inside = t.reach - Math.max(Math.abs(x), Math.abs(z)), end = smooth(FAR * 0.8, FAR, d); let h = sky(x, z, cell)
+      const v = (a + (r & 1) * 0.5) / A * 6.283, x = Math.sin(v) * d, z = Math.cos(v) * d, inside = t.reach - Math.max(Math.abs(x), Math.abs(z)), end = smooth(FAR * 0.8, FAR, d); let h = sky(x, z, cell); if (d < t.reach * 1.9) h = land.valley(x, z, h)
       // Under the ground's own edge it dips out of sight; at the very end it sinks below the skyline.
       if (inside > 0) h -= 2 + smooth(0, 26, inside) * 14; h -= end * end * 40; H[k] = h; P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z
     }

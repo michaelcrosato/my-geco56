@@ -163,7 +163,7 @@ class World extends Scenery {
     const audio = (g as any).audio; if (audio) audio.surface = this.underfoot; lap('sky', timing)
   }
   /** What footsteps sound like: the ground, unless someone stands on a thing above it. */
-  private underfoot = (x: number, z: number, e?: Entity) => { if (e && e.pos.y > this.height(x, z) + 0.6) return undefined; const s = this.g.surfaceAt!(x, z); return s === 'ash' ? 'dirt' : s === 'crystal' ? 'stone' : s }
+  private underfoot = (x: number, z: number, e?: Entity) => e && e.pos.y > this.height(x, z) + 0.6 ? undefined : this.g.surfaceAt!(x, z)
   /** Grass and flowers. */
   private sow(details: number) {
     for (const l of this.def.grass) { const k = l.kind === 'grass' || l.kind === 'wheat' ? this.grassAmount : this.grassAmount * details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
@@ -276,6 +276,8 @@ export interface WaterCall {
   depth(x: number, z: number): number
   /** The body of water at x, z. */
   at(x: number, z: number): Water | undefined
+  /** Rings, spray and sound where something falls in. power is 0.2 for a pebble, 1 for a person, 2 for a boulder. */
+  splash(at: Place, power?: number): void
   /** All of them. */ all: Water[]
 }
 declare module '../game' {
@@ -303,13 +305,14 @@ export const worldPlugin: Plugin = {
     g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); return live = new World(g, o) }
     const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = new Water(g, o, live?.terrain); waters.push(w); return w }) as WaterCall
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; for (const w of waters) if (w.alive) { const h = w.height(x, z, t); if (h > y) y = h } return y }
-    water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - g.groundAt(x, z)) }; water.at = (x, z) => waters.find((w) => w.alive && w.covers(x, z) && w.height(x, z) > g.groundAt(x, z)); g.water = water
+    water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - g.groundAt(x, z)) }; water.at = (x, z) => waters.find((w) => w.alive && w.covers(x, z) && w.height(x, z) > g.groundAt(x, z)); 
+    water.splash = (at, power = 1) => { const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }; g.water = water
     g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map })
     g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); return f }
   },
   sceneReady() { live?.settle() },
-  tick(g, dt) { if (waters.length) float(g, dt) },
+  tick(g, dt) { if (waters.length) { float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     if (!live && !loose && !waters.length && !fields.length) return
     const cams = g.render.rigs.map((r) => r.three); eyes.length = 0
@@ -327,6 +330,20 @@ function press(g: Game) {
   for (const p of g.players ?? []) if (p.local || n < 2) add(p.entity)
   if (n < 4 && eye) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = e._ob.position.distanceToSquared(eye); if (d < 900 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
   for (; n < 4; n++) P[n].w = 0
+}
+const soaked = new WeakMap<Entity, boolean>()
+/** Whoever drops or wades into water tells the game: g.on('splash', (e, { kind, speed, at }) => …). */
+function plunge(g: Game) {
+  for (const e of g.entities) {
+    const walks = (e as any).mover; if (!walks && e.body?.kind !== 'dynamic' && e.body?.kind !== 'kinematic') continue
+    const was = soaked.get(e), top = g.water.height(e.pos.x, e.pos.z), wet = top > e.pos.y + (was ? -0.6 : walks ? 0.2 : 0); if (wet === was) continue
+    soaked.set(e, wet); if (!wet || was === undefined) continue
+    const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * ((e as any).radius ?? half.get(e) ?? 0.4) / 0.4, 0.2, 2.5))
+  }
+}
+function spray(g: Game, at: Vector3, power: number) {
+  const w = g.water.at(at.x, at.z); (ripples ??= new Ripples(g)).add(at.x, at.z, 0.3 + power * 0.5, Math.min(1, power))
+  try { (g as any).fx?.('splash', at, { scale: 0.4 + power * 0.7, ...(w && !['lake', 'river', 'ocean'].includes(w.kind) ? { color: w.tint } : {}) }) } catch { /* this build has no such effect */ }
 }
 /** Loose things float: pushed up by the water they are in, slowed by it, carried by its current. */
 function float(g: Game, dt: number) {

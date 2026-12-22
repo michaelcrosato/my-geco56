@@ -108,6 +108,12 @@ export class Land {
       else h[k] = lerpTo(low - 0.1 + (e - ww) * 0.17, h[k], smooth(ww + 2, ww + 30, e)) // an even slope across the water's edge draws a smooth shoreline
     })
   }
+  /** The river's valley beyond the grid, where only the far hills are. */
+  valley(x: number, z: number, h: number): number {
+    const p = this.river, r = this.o.river; if (!p || !r) return h; const low = this.o.level ?? 0, w = r.width / 2; let d = 1e9
+    for (let i = 0; i + 1 < p.length; i++) { const ex = p[i + 1].x - p[i].x, ez = p[i + 1].z - p[i].z, t = clamp(((x - p[i].x) * ex + (z - p[i].z) * ez) / (ex * ex + ez * ez || 1)), a = p[i].x + ex * t - x, b = p[i].z + ez * t - z; d = Math.min(d, a * a + b * b) }
+    d = Math.sqrt(d); return d < w ? Math.min(h, low - 0.1 - r.depth * (1 - d * d / w / w)) : lerpTo(low - 0.1 + (d - w) * 0.17, h, smooth(w + 2, w + 30, d))
+  }
   private carveLakes(l: { r: number; depth: number; count: number }, low: number) {
     const h = this.t.h, half = this.t.half, rng = this.rng
     for (let q = 0; q < l.count; q++) {

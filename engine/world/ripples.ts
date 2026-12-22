@@ -5,13 +5,13 @@ import { Pass } from './bake'
 import type { Water } from './water'
 
 const N = 256, SIZE = 52, MAX = 8
-/** Keeps a square of water around the camera's subject moving. Rain and splashes may add drops with add(). */
+/** Keeps a square of water around the camera's subject moving. */
 export class Ripples {
   private at?: [WebGLRenderTarget, WebGLRenderTarget]; private pass?: Pass; private n = 0; private cx = 0; private cz = 0; private idle = 9; private acc = 0; private was = new WeakMap<object, { x: number; z: number }>()
   private drops: Vector4[] = Array.from({ length: MAX }, () => new Vector4()); private extra: [number, number, number, number][] = []
   constructor(readonly g: Game) {}
   /** A drop at x, z: radius in metres, strength about 0..1. */
-  add(x: number, z: number, r = 0.4, power = 0.5) { this.extra.push([x, z, r, power]) }
+  add(x: number, z: number, r = 0.4, power = 0.5) { if (this.extra.length < 16) this.extra.push([x, z, r, power]) }
   get texture(): Texture | null { return this.at && this.idle < 3 ? this.at[this.n].texture : null }
   /** The square it covers: middle x, z, 1 / size, on. */
   readonly box = new Vector4()

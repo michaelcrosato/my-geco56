@@ -14,7 +14,7 @@ One line is a finished place: 200 × 200 m to play in, level and open around `[0
 | cold | `snow` frozen lake to walk on · `tundra` heather, lakes |
 | strange | `volcano` lava river · `alien` · `mushroom` giant, glowing · `crystal` night · `graveyard` night, fog · `moon` space sky |
 
-Change what you need: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'rain', water: false, edge: 'cliffs' }`. `style: 'toy'` makes everything round and plain, for `toy_` and `low_` models. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks`.
+Change what you need: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'snow', water: false, edge: 'cliffs' }`. Any biome takes any weather: `'snow'` settles on ground, trees and far hills. `style: 'toy'` makes everything round and plain, for `toy_` and `low_` models. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks`.
 
 ## Placing things
 `[x, z]` always means "on the ground". Ask the world for good places instead of guessing numbers:
@@ -46,7 +46,10 @@ g.water({ level: 0, kind: 'ocean', waves: 0.8 })                         // ever
 g.water({ level: 2, area: { at: [10, 5], r: 6 } })                       // a pool
 g.water({ path: [[0, 14, -20], [0, 13, 0], [1, 2, 2]], width: 3 })       // a stream; steep parts become a waterfall
 ```
-Kinds: `lake river ocean swamp toxic slime lava`. `color`, `deep` and `clear` (metres you can see) change it. `g.water.height(x, z)` is the surface with its waves (`-Infinity` where dry), `g.water.depth(x, z)` how deep it is. Dynamic bodies float; the tag `'sinks'` stops that. Lava only looks hot: hurt people yourself with `if (g.water.at(x, z)?.kind === 'lava') …`.
+Kinds: `lake river ocean swamp toxic slime lava`. `color`, `deep` and `clear` (metres you can see) change it. `g.water.height(x, z)` is the surface with its waves (`-Infinity` where dry), `g.water.depth(x, z)` how deep it is. Dynamic bodies float; the tag `'sinks'` stops that. Falling in makes spray and an event, which is also how lava burns:
+```ts
+g.on('splash', 'player', (hero, { kind, speed }) => { if (kind === 'lava') hero.hurt(1000) })
+```
 
 ## Example: a camp by the forest path
 ```ts
@@ -66,7 +69,7 @@ g.world({ biome: 'island', size: 160, landmarks: false, trees: 0.6,
 ```
 
 ## Pitfalls
-- One `g.world` per scene. It calls `g.sky` for you; pass `time` and `weather`, or `sky: false`.
-- Do not scatter thousands of tagged things: tags make entities. Leave the tag out for scenery.
+- One `g.world` per scene. It calls `g.sky` itself; pass `time` and `weather`, or `sky: false`.
+- Tagged plants are entities: hundreds, not thousands.
 - The map for a minimap is `g.worldMap` (`image, x, z, w, h` in metres); `g.hud.minimap` uses it by itself.
 - Library ground instead of the painted one: `materials: { path: 'cobblestone', ground: 'grass_dry' }`.
