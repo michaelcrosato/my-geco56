@@ -1582,6 +1582,11 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    },
+    "aim": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Turns to the nearest one it may hit, if one is close. Default true."
     }
    }
   },

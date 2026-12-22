@@ -177,7 +177,7 @@ export class Pose {
   private loose(i: number, dt: number, d: Drive, wake: boolean) {
     const at = this.segAt.get(i)!, g = this.segs[at], ch = g.chain, { q, p, lq, sp } = this, c = this.c, rig = this.rig, a = rig.parent[i], t = this.time, sd = ch.side, k = g.k, n = ch.bones.length; let rx = 0, ry = 0, rz = 0
     if (ch.what === 'ear') { const e = clamp(c[E], -1.2, 1.2), droop = !!ch.hang; rz = (ch.hang?.[k] ?? 0) + sd * (droop ? e * 0.5 : e < 0 ? e * 0.55 : e * 0.16); rx = droop ? 0 : e < 0 ? e * 0.5 : e * 0.08; if (this.look0.ears === 'elephant') { rz = 0; rx = 0; ry = sd * (Math.sin(t * 1.7 + k) * 0.16 - e * 0.3) } }
-    else if (ch.what === 'tail') { const T0 = clamp(c[T], -1.2, 1.4); rx = T0 * (k ? 0.22 : 0.5); ry = clamp(c[TW], -1, 1) * (0.32 + k * 0.1) + Math.sin(t * 2.2 - k * 0.8) * 0.05 * (1 + k) }
+    else if (ch.what === 'tail') { const T0 = clamp(c[T], -1.2, 1.4); rx = T0 * (k ? 0.22 : 0.5) + (ch.curl?.[k] ?? 0); ry = clamp(c[TW], -1, 1) * (0.32 + k * 0.1) + Math.sin(t * 2.2 - k * 0.8) * 0.05 * (1 + k) }
     else if (ch.what === 'fin') ry = Math.sin(t * 4.2 + d.phase * TAU - 0.9 - k * 0.9) * (0.28 + 0.2 * this.go) * (1 + k * 0.4)
     else if (ch.what === 'tentacle') { const w = t * 1.8 + d.phase * TAU * this.go + Math.atan2(ch.tip[0], ch.tip[2]) * 2, amp = 0.09 + 0.14 * this.go, l = Math.hypot(ch.tip[0], ch.tip[2]) || 1, u = Math.sin(w - k * 0.9) * amp - c[S] * 0.5; rx = -ch.tip[2] / l * u; rz = ch.tip[0] / l * u; ry = Math.sin(w * 0.6 + k) * amp * 0.6 }
     else if (ch.what === 'trunk') { rx = -Math.sin(t * 1.1 - k * 0.7) * 0.08 - c[M] * (0.35 + k * 0.25); rz = Math.sin(t * 0.8 - k * 0.6) * 0.07 }

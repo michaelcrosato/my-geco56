@@ -96,7 +96,7 @@ void paintMouth( vec3 p, inout vec3 col ) {
   if ( j.z > 0.5 && j.z < 1.5 ) in1 = mix( in1, vec3( 0.95, 0.94, 0.9 ), smoothstep( - aa, aa, q.y - ( up - 0.26 * min( 1.0, open * 3.0 ) ) ) );
   if ( j.z > 1.5 && j.z < 2.5 ) { float f = 1.0 - abs( x - 0.52 ) / 0.17; in1 = mix( in1, vec3( 0.97, 0.95, 0.88 ), smoothstep( - aa, aa, q.y - ( up - 0.42 * f ) ) * step( 0.0, f ) ); }
   if ( j.z > 2.5 ) { float s = abs( fract( q.x * 3.0 + 0.5 ) - 0.5 ) * 2.0, h = min( 0.36, deep * 0.45 ); float f = max( smoothstep( - aa, aa, q.y - ( up - h * ( 1.0 - s ) ) ), smoothstep( - aa, aa, ( lo + h * s ) - q.y ) ); in1 = mix( in1, vec3( 0.95, 0.92, 0.82 ), f ); }
-  col = mix( col, in1, inside ); col = mix( col, ink.rgb, line * ( 1.0 - inside * 0.0 ) ); hRough = mix( hRough, 0.35, inside ); hAo = mix( hAo, 1.0, line ); hSheen *= 1.0 - max( line, inside );
+  col = mix( col, in1, inside ); col = mix( col, ink.rgb, line * ( 1.0 - inside * 0.0 ) ); hRough = mix( hRough, 0.35, inside ); hAo = mix( hAo, 1.0, line ); hSheen *= 1.0 - max( line, inside ); hInner *= 1.0 - max( line, inside );
 }
 vec3 paintSkin() {
   vec4 a = row( 0 ), b = row( 1 ), c = row( 2 ), d = row( 3 ), skin = row( ${SLOT.skin} ), size = row( ${SLOT.size} ); vec3 p = vRest;
@@ -127,17 +127,27 @@ const MAP = /* glsl */`
   if ( vPart.x < 0.5 ) diffuseColor.rgb = paintSkin(); else if ( vPart.x < 1.5 ) diffuseColor.rgb = paintEye( vUvAo.xy, vPart.z ); else diffuseColor.rgb = paintHard( int( vPart.y ), vPart.z );
   totalEmissiveRadiance += hGlow;
 `
-// Light that belongs to the body: a soft edge glow for velvet and fur, colour shining through thin parts and jelly.
+// Light that belongs to the body: a soft edge for velvet and fur, sun shining through ears and jelly, a glowing heart.
 const LIGHT = /* glsl */`
   {
-    vec3 hv = normalize( vViewPosition ); float hf = 1.0 - saturate( dot( hv, normal ) ), hf2 = hf * hf; vec3 hl = reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.6;
+    vec3 hv = normalize( vViewPosition ), hn = normal; float hf = 1.0 - saturate( dot( hv, hn ) ), hf2 = hf * hf; vec3 hl = reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.6, hs = normalize( ( viewMatrix * vec4( gSunDir, 0.0 ) ).xyz ), hc = diffuseColor.rgb;
     outgoingLight += hl * hSheen * hf2 * ( 0.8 + hf );
+    float through = pow( saturate( dot( hv, - hs ) * 0.5 + 0.5 ), 3.0 ) * hf2 + 0.25 * saturate( dot( hn, - hs ) );
+    if ( vPart.x < 0.5 ) outgoingLight += hc * gSunColor * through * 0.05 * ( 1.0 + hSheen );
     if ( hInner > 0.0 ) {
-      vec4 hg = row( ${SLOT.glow} ); vec3 lv = normalize( vLook ), hc = diffuseColor.rgb; float top = row( ${SLOT.size} ).x, deep = 0.0;
-      // Bubbles and a darker heart, moved by the angle you look from, so they seem to float inside.
-      for ( int i = 0; i < 3; i ++ ) { vec3 q = vRest - lv * ( 0.05 + 0.06 * float( i ) ); q.y -= gTime * 0.018 * float( i + 1 ) / top; vec3 id = floor( q * ( 8.0 - float( i ) ) ), f = fract( q * ( 8.0 - float( i ) ) ) - 0.5; float n = hash3( id + float( i ) * 7.0 ); if ( n > 0.72 ) { vec3 o = ( vec3( n, fract( n * 7.3 ), fract( n * 13.7 ) ) - 0.5 ) * 0.5; float rr = 0.1 + 0.12 * fract( n * 31.0 ), dd = length( f - o ); deep += ( smoothstep( rr, rr * 0.82, dd ) * 0.35 + smoothstep( rr * 0.2, 0.0, abs( dd - rr * 0.9 ) ) * 0.4 ) * ( 1.0 - hf ); } }
-      vec3 core = hc * hc * 0.9; outgoingLight = mix( outgoingLight, outgoingLight * core * 1.6 + hl * hc * 0.25, hInner * 0.55 * ( 1.0 - hf ) * smoothstep( 0.0, 0.5, vRest.y / top ) );
-      outgoingLight += ( hc + 0.12 ) * hInner * ( 0.10 + 0.55 * hf2 + 0.28 * smoothstep( 0.42, 0.0, vRest.y / top ) + deep * 0.5 ) * ( 0.25 + 0.75 * saturate( dot( hl, vec3( 1.2 ) ) ) );
+      vec4 hg = row( ${SLOT.glow} ); vec3 lv = normalize( vLook ); float top = row( ${SLOT.size} ).x, y = vRest.y / top, lit = 0.2 + 0.8 * saturate( dot( hl, vec3( 1.1 ) ) ), jelly = hInner > 0.75 ? 1.0 : 0.0, spark = 0.0;
+      // The heart: how close the line of sight passes to the middle of the body.
+      vec3 to = vec3( 0.0, top * 0.42, 0.0 ) - vRest; float along = dot( to, - lv ), miss = sqrt( max( 0.0, dot( to, to ) - along * along ) ) / top, heart = smoothstep( 0.34, 0.0, miss );
+      if ( jelly > 0.5 ) for ( int i = 0; i < 3; i ++ ) { // bubbles at three depths, sliding as you look from elsewhere
+        float dep = float( i ), sc = 9.0 - dep * 1.7; vec3 q = vRest - lv * ( 0.04 + 0.07 * dep ); q.y -= gTime * ( 0.012 + 0.01 * dep ); q *= sc; vec3 id = floor( q ), f = fract( q ) - 0.5; float n = hash3( id * 1.31 + dep * 7.0 );
+        if ( n > 0.62 ) { vec3 o = ( vec3( fract( n * 5.1 ), fract( n * 7.3 ), fract( n * 13.7 ) ) - 0.5 ) * 0.45; float rr = 0.09 + 0.15 * fract( n * 31.0 ), dd = length( f - o ) / rr; spark += ( 1.0 - smoothstep( 0.86, 1.0, dd ) ) * ( 0.12 + 0.75 * smoothstep( 0.55, 1.0, dd ) ) * ( 1.0 - hf ) * ( 1.0 - dep * 0.25 ); }
+      }
+      vec3 deepc = hc * hc * 0.62 + hc * 0.1, pale = mix( hc, vec3( 1.0 ), 0.3 + 0.12 * smoothstep( 0.2, 0.6, y ) ) * 1.18, arrive = ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.3 ) / max( hc, vec3( 0.05 ) ) + gSunColor * 0.09 * ( 0.5 + 0.5 * dot( hn, hs ) );
+      // Deep in the middle, bright where the body is thin and where light gathers at the foot.
+      float g = saturate( 0.06 + 1.15 * hf * hf + 0.75 * smoothstep( 0.52, 0.02, y ) + 0.35 * saturate( dot( hn, - hs ) ) ); vec3 body = mix( deepc, mix( hc, pale, smoothstep( 0.45, 1.0, g ) ), smoothstep( 0.0, 0.62, g ) );
+      if ( jelly > 0.5 && vPart.x < 0.5 ) outgoingLight = body * mix( arrive * 0.85 + 0.12 * lit, vec3( 0.66 * lit ), 0.8 * smoothstep( 0.42, 0.12, y ) ) + ( reflectedLight.directSpecular + reflectedLight.indirectSpecular ) * 1.4 + pale * spark * lit;
+      outgoingLight += lit * hg.rgb * heart * mix( 0.25, 0.16, jelly );
+      if ( jelly < 0.5 ) outgoingLight = mix( outgoingLight, hc * ( 0.5 + 0.35 * lit ) + hg.rgb * ( 0.1 + 0.9 * hf2 ), 0.62 ) * mix( 0.82, 1.0, smoothstep( 0.0, 0.3, y ) );
     }
     outgoingLight = mix( outgoingLight, row( ${SLOT.tint} ).rgb, row( ${SLOT.tint} ).a );
   }

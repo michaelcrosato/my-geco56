@@ -72,6 +72,8 @@ export interface StrikeOptions {
   /** A name such as 'fire', for your own rules. */
   kind?: string
   speed?: number
+  /** Turns to the nearest one it may hit, if one is close. Default true. */
+  aim?: boolean
 }
 export type Expression = keyof typeof FACES | (string & {})
 
@@ -105,6 +107,7 @@ export class Creature extends Entity {
     this.become(resolve(this.look), tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = attack
     const slow = this.made.look.plan === 'crawl' ? 0.8 : 1; this.speed = speed ?? 1.9 * Math.sqrt(this.height) * this.made.speed * slow; this.run = run ?? (speed !== undefined ? speed * 2 : 4.6 * Math.sqrt(this.height) * this.made.speed * slow)
     const kind = physics ?? 'walk'; if (kind !== 'none') this.walker = new Walker(this, { r: this.r, h: Math.max(this.r * 2.02, this.height), speed: this.speed, run: this.run, jump: jump ?? 1.1 * Math.sqrt(this.height), hover: hover ?? this.made.hover * this.height, ball: kind === 'ball', mass: mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), bounce, grip: 1 }); if (this.walker && this.walker.o.hover > 0 && o.pos && (o.pos as any).length === 2) { this.pos.y += this.walker.o.hover; this._snap() }
+    if (kind === 'ball') this.on('impact', (i: { other?: Entity; speed: number }) => { if (i.speed < 1.5) return; this._pose.bump(-Math.min(7, i.speed)); this._pose.flick(1.5); if (!i.other) return; this.walker!.knock(clamp(i.speed * 0.07, 0.12, 0.7)); if (i.speed > 5 && !this.acting) this.play('hit') })
     this.on('hurt', (i: Hurt) => this.flinch(i)); if (control) this.obey(control === true ? g.player : control, camera)
     this.lastYaw = this.yaw
   }
@@ -116,12 +119,12 @@ export class Creature extends Entity {
     const old = this._pose; this._pose = new Pose(p.rig, m.look); if (old) { this._pose.face = old.face; this._pose.faceName = old.faceName; this._pose.plays.push(...old.plays) } const l = m.look; this._pose.waddle = ['web', 'bird'].includes(l.feet) || l.head === 'none' ? 1.9 : 1 + ((l.sizes.width ?? 1) - 1) * 1.5; this._pose.wag = l.snout === 'short' && l.tail === 'stub' ? 0.55 : l.tail === 'cat' || l.tail === 'thin' ? 0.12 : 0.2
     this.dress(); for (const n of this.sockets.keys()) this.sockets.get(n)!.userData.at = undefined
   }
-  private tall?: number
+  private tall?: number; private rosy = 0
   private dress() {
     const h = this.g.herd, r = this._row, c = this.made.colors, l = this.made.look, f = this.plant.rig.face, [rough, sheen, fuzz] = MATERIALS[l.material] ?? MATERIALS.soft, eye = l.eyes, style = eye === 'big' || eye === 'slit' ? 1 : eye === 'glow' ? 2 : eye === 'led' ? 3 : 0, marked = !['plain', 'socks', 'eyes'].includes(l.pattern), soft = l.material === 'fuzzy' ? 0.05 : 0
     h.color(r, SLOT.main, c.main, soft); h.color(r, SLOT.second, c.second, marked && !l.extra.includes('cap') ? SLOT.second : SLOT.main); h.color(r, SLOT.belly, c.belly, 0.8); h.color(r, SLOT.accent, c.accent, sheen); h.color(r, SLOT.dark, c.dark, rough); h.color(r, SLOT.horn, c.horn, l.material === 'metal' ? 0.35 : 0)
     h.color(r, SLOT.iris, c.iris, [0.8, 0.62, 0.8, 0.34][style]); h.color(r, SLOT.white, c.white, 0.34); h.color(r, SLOT.pupil, c.pupil, eye === 'slit' ? 0.34 : 1); h.color(r, SLOT.hat, c.hat, style); h.color(r, SLOT.hat2, c.hat2, 1); h.color(r, SLOT.glow, c.glow, 1.4); const skin = c[f.under], dim = skin.r * 0.3 + skin.g * 0.6 + skin.b * 0.1 < 0.06; h.color(r, SLOT.lid, _c.copy(skin).multiplyScalar(0.93), 1); h.color(r, SLOT.lash, dim ? _c.copy(skin).lerp(c.main, 0.8) : c.pupil)
-    h.color(r, SLOT.inner, l.snout === 'jaws' ? _c.set('#c8323c') : c.accent, 0); h.put(r, SLOT.tint, 0, 0, 0, 0); h.put(r, SLOT.mouth, ...f.mouth); h.put(r, SLOT.jaw, 0, 1, { none: 0, flat: 1, fangs: 2, sharp: 3 }[l.teeth] ?? 0, 0); h.put(r, SLOT.cheek, ...f.cheek); h.color(r, SLOT.cheekColor, blush(c.main), Math.min(1, l.cheeks * 1.1))
+    h.color(r, SLOT.inner, l.snout === 'jaws' ? _c.set('#c8323c') : c.accent, 0); h.put(r, SLOT.tint, 0, 0, 0, 0); h.put(r, SLOT.mouth, ...f.mouth); h.put(r, SLOT.jaw, 0, 1, { none: 0, flat: 1, fangs: 2, sharp: 3 }[l.teeth] ?? 0, 0); h.put(r, SLOT.cheek, ...f.cheek); const [rosy, much] = blush(c[f.under]); this.rosy = l.cheeks * 1.1 * much; h.color(r, SLOT.cheekColor, rosy, Math.min(0.9, this.rosy))
     h.put(r, SLOT.skin, 0, l.material === 'slimy' ? 1 : l.material === 'glow' ? 0.45 : 0, 0, fuzz); h.put(r, SLOT.size, this.plant.rig.top, 0, 0, this.height)
   }
 
@@ -177,12 +180,18 @@ export class Creature extends Entity {
   /** Attacks what is in front of it: plays its attack and, at the moment it lands, hurts everything within reach that is not on its team. Resolves to what it hit. */
   async strike(o: StrikeOptions = {}): Promise<Entity[]> {
     check(o, 'StrikeOptions', `${this.label}.strike`); const hits: Entity[] = [], name = o.move ?? 'attack', speed = o.speed ?? 1, range = (o.range ?? 0.75 * this.height) + this.r, arc = Math.cos((o.arc ?? 2) / 2)
+    const may = (e: Entity) => e !== this && e.alive && e.maxHp > 0 && !(o.tag && !e.is(o.tag)) && !(this.team && e.team === this.team) && Math.abs(e.pos.y - this.pos.y) < this.height + 0.6
+    if (o.aim !== false) { let best: Entity | undefined, near = range * 1.7 + 0.5; for (const e of this.g.entities) if (may(e)) { const d = this.dist(e) - ((e as any).r ?? 0.4); if (d < near && (!this.player || Math.abs(angleTo(this.yaw, yawOf(e.pos.x - this.pos.x, e.pos.z - this.pos.z))) < 1.9)) { near = d; best = e } } if (best) this.quarry = best }
     await this.play(name, { speed, at: [[this.hitTime(name) / speed, () => {
-      if (!this.alive) return; const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw)
-      for (const e of [...this.g.entities]) { if (e === this || !e.alive || e.maxHp <= 0 || o.tag && !e.is(o.tag) || this.team && e.team === this.team) continue; const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz), er = (e as any).r ?? 0.4; if (d - er > range || Math.abs(e.pos.y - this.pos.y) > this.height + 0.6 || d > er && (dx * fx + dz * fz) / d < arc) continue; if (e.hurt(o.power ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind, point: _a.set(e.pos.x - dx / (d || 1) * er, e.pos.y + this.height * 0.5, e.pos.z - dz / (d || 1) * er).clone() })) hits.push(e) }
+      this.quarry = undefined; if (!this.alive) return; const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw)
+      for (const e of [...this.g.entities]) if (may(e)) {
+        const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1e-3, er = (e as any).r ?? 0.4; if (d - er > range || d > er + this.r && (dx * fx + dz * fz) / d < arc) continue
+        if (e.hurt(o.power ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind, point: new Vector3(e.pos.x - dx / d * er, e.pos.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, e.pos.z - dz / d * er) })) hits.push(e)
+      }
       this.emit('strike', hits)
-    }]] }); return hits
+    }]] }); this.quarry = undefined; return hits
   }
+  private quarry?: Entity
   /** Winds up: 0 is relaxed, 1 is ready to burst. It crouches and trembles. Let go with 0, then dash or strike. */
   charge(amount: number) { const a = clamp(amount); if (a > 0 && this.charging <= 0) this.play('charge'); else if (a <= 0 && this.charging > 0) this.stop('charge'); this.charging = a; return this }
 
@@ -228,7 +237,7 @@ export class Creature extends Entity {
     const v = v0 / this.unit / this.scale.x, m = this.mime?.ahead ? Math.abs(this.mime.ahead) : 0, speed = m || (hop ? Math.max(v, (w?.want.length() ?? 0) * (w?.fast ? this.run : this.speed) / this.unit) : v), old = this._phase; this._pp = old
     if (speed > 0.12 && (this.grounded || w && w.o.hover > 0) || hop && old > 0.02) { this._phase += cadence(speed, plan) * dt * Math.sign(this.mime?.ahead ?? 1); const p = this._phase; if (p >= 1 || p < 0) { this._phase = hop && speed <= 0.12 ? 0 : p - Math.floor(p); this._pp = this._phase - (p - old); if (this.grounded) this.emit('step', { run: speed > 2.6, foot: 0 }) } else if (old < 0.5 && p >= 0.5 && !hop && this.grounded) this.emit('step', { run: speed > 2.6, foot: 1 }) } else if (!hop && speed <= 0.12) this._pp = this._phase
     // Turn towards where it goes, or what it faces.
-    if (this.alive && this.tumble <= 0) { const want = this.facing ? (toVec(this.facing, _a), yawOf(_a.x - this.pos.x, _a.z - this.pos.z)) : (this.walker ? this.walker.want.lengthSq() > 1e-4 : this.vel.x * this.vel.x + this.vel.z * this.vel.z > 0.01) ? this.aim : null; if (want !== null) this.yaw = dampAngle(this.yaw, want, plan === 'crawl' ? 9 : 13, dt) }
+    if (this.alive && this.tumble <= 0) { const at = this.quarry ?? this.facing, want = at ? (toVec(at, _a), yawOf(_a.x - this.pos.x, _a.z - this.pos.z)) : (this.walker ? this.walker.want.lengthSq() > 1e-4 : this.vel.x * this.vel.x + this.vel.z * this.vel.z > 0.01) ? this.aim : null; if (want !== null) this.yaw = dampAngle(this.yaw, want, plan === 'crawl' ? 9 : 13, dt) }
     for (const a of [...this.acts]) { a.play.t = a.t += dt * a.play.speed; while (a.next < a.marks.length && a.marks[a.next][0] * a.play.speed <= a.t + 1e-6 && !a.over) { const f = a.marks[a.next++][1]; f() } if (!a.play.loop && a.t >= a.play.move.dur) this.end(a, true) }
     if (this._pose.talking > 0) this._pose.talking -= dt
   }
@@ -244,7 +253,7 @@ export class Creature extends Entity {
     if (seen) { _sphere.center.setFromMatrixPosition(_m); _sphere.center.y += this.height * 0.5; _sphere.radius = this.height * 1.15; for (let i = 0; i < views.length; i++) { const cam = views[i].three, d = Math.max(0.1, cam.position.distanceTo(_sphere.center)); if (d < near) near = d; px = Math.max(px, this.height / d / Math.tan(cam.fov * 0.00873) * 0.5 * this.g.render.height / (views.length > 2 ? 2 : 1)); if (d < this.height * 2 || frusta[i]?.intersectsSphere(_sphere)) inView = true } if (px < 2.5) seen = false }
     herd.place(this._row, _m, seen); if (!seen) return
     // Those out of sight or far away move less often.
-    this.wait += dt; const pace = !inView ? 5 : px < 26 ? 3 : px < 60 ? 2 : 1; if ((turn + this._row) % pace) { this.put(herd, P, false); return } dt = Math.min(0.12, this.wait); this.wait = 0
+    this.wait += dt; const pace = !inView ? 5 : px < 26 ? 3 : px < 60 ? 2 : 1; if (P.out && (turn + this._row) % pace) { this.put(herd, P, false); return } dt = Math.min(0.12, this.wait); this.wait = 0
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), u = this.unit * this.scale.x, d = this.drive, mi = this.mime, vx = this.vel.x / u, vz = this.vel.z / u, w = this.walker; const slow = w?.ground ? 0 : 1; void slow
     d.side = mi?.side ?? vx * c - vz * s; d.ahead = mi?.ahead ?? vx * s + vz * c; d.turn = dt > 0 ? clamp(angleTo(this.lastYaw, this.yaw) / dt, -8, 8) : 0; this.lastYaw = this.yaw; d.up = mi?.up ?? this.vel.y; d.grounded = mi?.grounded ?? (this.grounded || !w); d.run = mi?.run ?? clamp((Math.hypot(d.side, d.ahead) - 2.1) / 1.9); d.phase = this._pp + (this._phase - this._pp) * alpha; if (d.phase < 0) d.phase += 1
     const n = w?.normal; if (n && d.grounded && n.y > 0.4) { const nx = n.x * c - n.z * s, nz = n.x * s + n.z * c; d.sx = -nx / n.y; d.sz = -nz / n.y } else d.sx = d.sz = 0
@@ -252,7 +261,7 @@ export class Creature extends Entity {
     if (this.gazeAt) { toVec(this.gazeAt, _a); if ((this.gazeAt as any).eye) _a.y += (this.gazeAt as any).eye; _a.sub(ob.position); _a.y -= this.eye; d.gaze = { x: _a.x * c - _a.z * s, y: _a.y, z: _a.x * s + _a.z * c } } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
-    const fl = this.flash > 0 ? 0.75 : 0; if (fl) herd.put(this._row, SLOT.tint, 1.4, 1.4, 1.4, fl); else herd.put(this._row, SLOT.tint, this.paint.r, this.paint.g, this.paint.b, this.paintBy); if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.data[(this._row * WIDTH + SLOT.cheekColor) * 4 + 3] = Math.min(1, this.made.look.cheeks * 1.1 + P.paint.blush)
+    const fl = this.flash > 0 ? 0.75 : 0; if (fl) herd.put(this._row, SLOT.tint, 1.4, 1.4, 1.4, fl); else herd.put(this._row, SLOT.tint, this.paint.r, this.paint.g, this.paint.b, this.paintBy); if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.data[(this._row * WIDTH + SLOT.cheekColor) * 4 + 3] = Math.min(0.9, this.rosy + P.paint.blush)
     const k = this.g.render.quality.view, lv = px > 120 / k ? 0 : px > 42 / k ? 1 : 2; if (lv !== this.level && Math.abs(px - (lv < this.level ? 126 : 114) / k) > 0) { this.level = lv } herd.level(this._row, this.grown, this.level); this.put(herd, P, true)
   }
   private put(herd: Herd, P: Pose, all: boolean) {
@@ -265,6 +274,7 @@ export class Creature extends Entity {
   /** @internal */ _dispose() { if (this._row >= 0) { this.g.herd.leave(this._row, this.grown); this._row = -1 } for (const a of this.acts) a.over = true; this.acts = [] }
   /** A still copy as a plain three.js mesh, in the pose it has now: for after-images, statues and trophies. */
   still(material?: MeshStandardMaterial | any): Mesh {
+    if (!this._pose.out) this._pose.update(0.02, this.drive)
     const src = this.g.herd.shape(this.grown, 1), out = this._pose.out, pos = src.pos, n = pos.length / 3, P = new Float32Array(n * 3), C = new Float32Array(n * 3), o = this._pose.root; _r.compose(_p.set(o.x, o.y, o.z), _q.set(o.qx, o.qy, o.qz, o.qw), _s.set(o.sx, o.sy, o.sz)); const col = this.made.colors, list = [col.main, col.second, col.belly, col.accent, col.dark, col.horn, col.iris, col.white, col.pupil, col.hat, col.hat2, col.glow]
     for (let i = 0; i < n; i++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 4; k++) { const w = src.wei[i * 4 + k] / 255; if (!w) continue; const b = src.bone[i * 4 + k] * 12, a = pos[i * 3], c = pos[i * 3 + 1], d = pos[i * 3 + 2]; x += w * (out[b] * a + out[b + 1] * c + out[b + 2] * d + out[b + 3]); y += w * (out[b + 4] * a + out[b + 5] * c + out[b + 6] * d + out[b + 7]); z += w * (out[b + 8] * a + out[b + 9] * c + out[b + 10] * d + out[b + 11]) } _a.set(x, y, z).applyMatrix4(_r).multiplyScalar(this.unit).toArray(P, i * 3); const kind = src.part[i * 4], L = src.paint, cc = kind === 2 ? list[src.part[i * 4 + 1]] : kind === 1 ? col.pupil : L[i * 4 + 2] > 0 ? col.accent : L[i * 4 + 1] > 0 ? col.second : L[i * 4] > 0 ? col.belly : col.main; C[i * 3] = cc.r; C[i * 3 + 1] = cc.g; C[i * 3 + 2] = cc.b }
     const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(P, 3)); g.setAttribute('color', new Float32BufferAttribute(C, 3)); g.setIndex([...src.idx]); g.computeVertexNormals(); const m = new Mesh(g, material ?? new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); m.castShadow = true; return m

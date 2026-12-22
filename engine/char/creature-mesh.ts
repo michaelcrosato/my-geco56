@@ -16,12 +16,12 @@ export interface Blob {
   /** Squeezes a limb along its own z axis: 0.5 is half as thick. */ flat?: number
   /** Lengthwise ribs, as on a pumpkin: [count, depth]. */ ribs?: [number, number]
   /** Cuts everything below this height of its own frame: [height, softness, waves round the edge, their depth]. */ cut?: [number, number, number?, number?]
-  /** Hollows out instead of adding. */ carve?: boolean
+  /** Hollows out instead of adding. */ carve?: boolean; /** A detail only the finest level shows. */ fine?: boolean
   bone: number
   /** A second bone that takes over from the point `from` to the point `till`. */ bone2?: number; from?: V3; till?: V3
 }
 /** A piece with hard edges, laid on top: eyes, noses, horns, claws. */
-export interface Piece { pos: number[]; nor: number[]; uv: number[]; idx: number[]; /** kind, palette colour, side or flavour */ code: V3; bone: number; bone2?: number; /** weight of bone2 per vertex */ mix?: number[]; /** smallest level of detail that leaves it out */ drop?: number }
+export interface Piece { pos: number[]; nor: number[]; uv: number[]; idx: number[]; /** kind, palette colour, side or flavour */ code: V3; bone: number; bone2?: number; /** weight of bone2 per vertex */ mix?: number[]; /** smallest level of detail that leaves it out */ drop?: number; /** Where it grows from the skin: it then moves as the skin does there. */ root?: V3 }
 export interface Shape {
   blobs: Blob[]
   /** Colour regions, one list per layer: a layer covers whatever its blobs cover. */ paint: Blob[][]
@@ -43,7 +43,7 @@ export class Field {
       const r = b.r.map((x) => Math.max(x, thin))
       if (b.form === 'limb') {
         const t = b.to!, x = t[0] - b.at[0], y = t[1] - b.at[1], z = t[2] - b.at[2], l = Math.hypot(x, y, z) || 1e-6
-        m = frameAlong([x / l, y / l, z / l], b.rot?.[1] ?? 0); d[o + 13] = r[0]; d[o + 14] = r[1] ?? r[0]; d[o + 15] = l; d[o + 18] = b.flat ?? 1
+        m = frameAlong([x / l, y / l, z / l], b.rot?.[1] ?? 0); d[o + 13] = r[0]; d[o + 14] = r[1] ?? r[0]; d[o + 15] = l; d[o + 18] = b.carve ? b.flat ?? 1 : Math.min(1, Math.max(b.flat ?? 1, thin / Math.max(r[0], r[1] ?? r[0])))
         this.reach[i] = l + Math.max(r[0], r[1] ?? r[0])
       } else {
         m = eulerRows(b.rot); if (b.form === 'ring') { d[o + 13] = b.r[0]; d[o + 14] = r[1]; this.reach[i] = b.r[0] + r[1] }
@@ -155,10 +155,10 @@ export function slope(f: Field, p: V3, e = 0.004): V3 {
 const BLOCK = 4, SKIN = 0.085, SKY = [0.045, 0.62, 0.11, 0.38, 0.24, 0.26]
 /** Everything a level of detail needs to be drawn: see creature-draw.ts for what the attributes mean. */
 export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
-  const f = new Field(shape.blobs, h * 0.76), nb = f.n, all = Array.from({ length: nb }, (_, i) => i)
+  const blobs = level ? shape.blobs.filter((b) => !b.fine) : shape.blobs, f = new Field(blobs, h * 0.76), nb = f.n, all = Array.from({ length: nb }, (_, i) => i)
   // The box it fits in. Only the half with x above 0 is worked out.
   let hx = 0, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9
-  shape.blobs.forEach((b, i) => { if (b.carve) return; const r = b.form === 'limb' ? Math.max(b.r[0], b.r[1] ?? 0, h) : f.reach[i]; for (const p of b.to ? [b.at, b.to] : [b.at]) { hx = Math.max(hx, p[0] + r); y0 = Math.min(y0, p[1] - r); y1 = Math.max(y1, p[1] + r); z0 = Math.min(z0, p[2] - r); z1 = Math.max(z1, p[2] + r) } })
+  blobs.forEach((b, i) => { if (b.carve) return; const r = b.form === 'limb' ? Math.max(b.r[0], b.r[1] ?? 0, h) : f.reach[i]; for (const p of b.to ? [b.at, b.to] : [b.at]) { hx = Math.max(hx, p[0] + r); y0 = Math.min(y0, p[1] - r); y1 = Math.max(y1, p[1] + r); z0 = Math.min(z0, p[2] - r); z1 = Math.max(z1, p[2] + r) } })
   y0 -= h * 1.5; z0 -= h * 1.5
   const cells = (len: number) => Math.ceil((len / h + 3) / BLOCK) * BLOCK, cx = cells(hx), cy = cells(y1 - y0), cz = cells(z1 - z0), nx = cx + 1, ny = cy + 1, nz = cz + 1, sy = nx, sz = nx * ny
   const F = new Float32Array(nx * ny * nz).fill(1), seen = new Uint8Array(F.length), bx = cx / BLOCK, by = cy / BLOCK, bz = cz / BLOCK
@@ -230,15 +230,20 @@ export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
   const colour = (v: number, x: number, y: number, z: number, a: number, b: number, c: number) => {
     for (let l = 0; l < 4; l++) { let d = -1; const p = paint[l]; if (p) d = Math.max(-1, -p.at(x, y, z, lists2[l]) * 6); if (l === 3 && shape.pattern) { const e = shape.pattern(x, y, z, a, b, c) * 6; if (shape.inlay) { pai[v * 4 + 1] = Math.round(Math.max(-127, Math.min(pai[v * 4 + 1], -e * 127))); d = -1 } else d = Math.max(p ? d : -1, e) } pai[v * 4 + l] = Math.round(Math.max(-1, Math.min(1, d)) * 127) }
   }
-  for (let v = 0; v < half; v++) {
-    const o = v * 3, x = Q[o], y = Q[o + 1], z = Q[o + 2], a = M[o], b = M[o + 1], c = M[o + 2], l = L[v], w = twin[v]
-    // Bones: whoever is nearest, shared softly where blobs meet.
-    let lo = 1e9; bw.clear(); for (const i of l) if (!f.carves(i)) { const d = ds[i] = f.one(i, x, y, z); if (d < lo) lo = d }
-    for (const i of l) { if (f.carves(i)) continue; const t = 1 - (ds[i] - lo) / SKIN; if (t <= 0) continue; const B = shape.blobs[i], u = t * t * t; let s = 0
+  // Bones: whoever is nearest, shared softly where blobs meet.
+  const weigh = (v: number, x: number, y: number, z: number, l: ArrayLike<number>) => {
+    let lo = 1e9; bw.clear(); for (let j = 0; j < l.length; j++) { const i = l[j]; if (!f.carves(i)) { const d = ds[i] = f.one(i, x, y, z); if (d < lo) lo = d } }
+    for (let j = 0; j < l.length; j++) {
+      const i = l[j]; if (f.carves(i)) continue; const t = 1 - (ds[i] - lo) / SKIN; if (t <= 0) continue; const B = blobs[i], u = t * t * t; let s = 0
       if (B.bone2 !== undefined) { const p = B.from ?? B.at, q = B.till ?? B.to!, dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], r = ((x - p[0]) * dx + (y - p[1]) * dy + (z - p[2]) * dz) / (dx * dx + dy * dy + dz * dz); s = r < 0 ? 0 : r > 1 ? 1 : r * r * (3 - 2 * r); bw.set(B.bone2, (bw.get(B.bone2) ?? 0) + u * s) }
-      bw.set(B.bone, (bw.get(B.bone) ?? 0) + u * (1 - s)) }
+      bw.set(B.bone, (bw.get(B.bone) ?? 0) + u * (1 - s))
+    }
     const top = [...bw].sort((p, q) => q[1] - p[1]).slice(0, 4); let s = 0; for (const t of top) s += t[1]
     let left = 255; top.forEach((t, i) => { const q = i === top.length - 1 ? left : Math.min(left, Math.round(t[1] / s * 255)); left -= q; bone[v * 4 + i] = t[0]; wei[v * 4 + i] = q })
+  }
+  for (let v = 0; v < half; v++) {
+    const o = v * 3, x = Q[o], y = Q[o + 1], z = Q[o + 2], a = M[o], b = M[o + 1], c = M[o + 2], l = L[v], w = twin[v]
+    weigh(v, x, y, z, l)
     // How much of the sky it sees, for soft darkening under chins and between legs.
     let ao = 0; for (let i = 0; i < SKY.length; i += 2) { const r = SKY[i]; ao += SKY[i + 1] * Math.max(0, r - f.at(x + a * r, y + b * r, z + c * r, i < 2 ? l : all)) / r }
     const shade = Math.round(Math.max(0, Math.min(1, 1 - ao * 0.92)) * 255)
@@ -254,10 +259,10 @@ export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
   }
   let v = total
   for (const p of pieces) {
-    const n = p.pos.length / 3
+    const n = p.pos.length / 3; if (p.root) weigh(v, p.root[0], p.root[1], p.root[2], all)
     for (let i = 0; i < n; i++) {
       const o = i * 3, u = v + i, m = p.mix?.[i] ?? 0; put(u, p.pos[o], p.pos[o + 1], p.pos[o + 2], p.nor[o], p.nor[o + 1], p.nor[o + 2])
-      bone[u * 4] = p.bone; bone[u * 4 + 1] = p.bone2 ?? p.bone; wei[u * 4 + 1] = Math.round(m * 255); wei[u * 4] = 255 - wei[u * 4 + 1]
+      if (p.root) { if (i) for (let k = 0; k < 4; k++) { bone[u * 4 + k] = bone[v * 4 + k]; wei[u * 4 + k] = wei[v * 4 + k] } } else { bone[u * 4] = p.bone; bone[u * 4 + 1] = p.bone2 ?? p.bone; wei[u * 4 + 1] = Math.round(m * 255); wei[u * 4] = 255 - wei[u * 4 + 1] }
       par[u * 4] = p.code[0]; par[u * 4 + 1] = p.code[1]; par[u * 4 + 2] = p.code[2]; par[u * 4 + 3] = 255; for (let l = 0; l < 4; l++) pai[u * 4 + l] = -127
       uv[u * 2] = Math.round((p.uv[i * 2] ?? 0) * 16383); uv[u * 2 + 1] = Math.round((p.uv[i * 2 + 1] ?? 0) * 16383)
     }
@@ -348,5 +353,5 @@ export function slab(code: Code, bone: number, at: V3, half: V3, rot?: V3, round
 /** The same piece on the other side. */
 export function flipPiece(p: Piece, mirror: number[], code: Code = p.code): Piece {
   const s = (a: number[]) => a.map((x, i) => i % 3 ? x : -x), idx: number[] = []; for (let i = 0; i < p.idx.length; i += 3) idx.push(p.idx[i], p.idx[i + 2], p.idx[i + 1])
-  return { ...p, pos: s(p.pos), nor: s(p.nor), idx, code, bone: mirror[p.bone], bone2: p.bone2 === undefined ? undefined : mirror[p.bone2] }
+  return { ...p, pos: s(p.pos), nor: s(p.nor), idx, code, bone: mirror[p.bone], bone2: p.bone2 === undefined ? undefined : mirror[p.bone2], root: p.root && flip(p.root) }
 }
