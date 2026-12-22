@@ -9,7 +9,7 @@ import type { Dresser } from './dress'
 import type { Shell } from './shell'
 
 /** The rock of one storey: triangles to collide with, how high its ceiling is anywhere, and how far it bulges out of a wall in one direction. */
-export interface Rock { points: Float32Array; index: Uint32Array; top: (x: number, z: number) => number; out: (x: number, y: number, z: number, nx: number, nz: number) => number }
+export interface Rock { points: Float32Array; index: Uint32Array; top: (x: number, z: number) => number; out: (x: number, y: number, z: number, nx: number, nz: number) => number; /** Is there room for a person, and not rock? */ open: (x: number, z: number) => boolean }
 /** Builds the rock of every storey, adds it to the picture room by room, and returns the triangles to collide with. */
 export function addRock(shell: Shell, o: { bulge: number; ceil: boolean }, fine: number): Rock[] {
   const k = shell.skin, out: Rock[] = []
@@ -33,7 +33,7 @@ export function addRock(shell: Shell, o: { bulge: number; ceil: boolean }, fine:
       const map = new Map<number, number>(), P: number[] = [], N: number[] = [], I = tri.map((v) => { let q = map.get(v); if (q === undefined) { map.set(v, q = P.length / 3); P.push(p.getX(v), p.getY(v), p.getZ(v)); N.push(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]) } return q })
       const r = new BufferGeometry(); r.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); r.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); r.setIndex(I); shell.stills.geometry({ ...k.wall[0].s, solid: true }, r, new Matrix4(), { room, far: 400 })
     }
-    out.push({ points: new Float32Array(p.array as Float32Array), index: new Uint32Array(idx.array), top: (x, z) => { let y = y0 + 1.6; while (y < y0 + H + 0.4 && f3(x, y, z) > 0) y += 0.12; return y }, out: (x, y, z, nx, nz) => { let t = 2; while (t > 0 && f3(x + nx * t, y, z + nz * t) > 0) t -= 0.05; return t } })
+    out.push({ open: (x, z) => { const d = D.smooth(x, z); return d > 1.7 || (d > 0 && f3(x, y0 + 0.4, z) > 0.04 && f3(x, y0 + 1.3, z) > 0.04) }, points: new Float32Array(p.array as Float32Array), index: new Uint32Array(idx.array), top: (x, z) => { let y = y0 + 1.6; while (y < y0 + H + 0.4 && f3(x, y, z) > 0) y += 0.12; return y }, out: (x, y, z, nx, nz) => { let t = 2; while (t > 0 && f3(x + nx * t, y, z + nz * t) > 0) t -= 0.05; return t } })
   })
   return out
 }

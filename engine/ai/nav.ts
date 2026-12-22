@@ -551,9 +551,10 @@ export class Nav {
     if (s && !island && Math.abs(s.y - p.y) < 2.5) { out.set(s.rect, new Vector3(s.x, s.y, s.z)); return out }
     // It stands in something solid: try all around, nearest first, but not behind a wall.
     const seen: [number, Spot][] = []; big = Math.min(big, 12)
-    for (let k = 0; k < 16; k++) {
+    // On the floor beside it, not on its rim; higher ground only when there is no other.
+    for (const high of [0.5, 1.6]) if (!seen.length) for (let k = 0; k < 16; k++) {
       const a = k / 16 * Math.PI * 2, X = Math.cos(a), Z = Math.sin(a)
-      for (let d = 0.3; d < big + L.r + 1.4; d += L.s) { const q = this.spot(L, p.x + X * d, p.y, p.z + Z * d, 0); if (!q || Math.abs(q.y - p.y) > 1.6) continue; if (e ? !this.touches(e, p, q) : !this.g.physics.clear([p.x, p.y + 0.8, p.z], [q.x, q.y + 0.8, q.z]) && d > 0.8) break; seen.push([d + (from ? Math.hypot(q.x - from.x, q.z - from.z) * 0.02 : 0), q]); break }
+      for (let d = 0.3; d < big + L.r + 1.4; d += L.s) { const q = this.spot(L, p.x + X * d, p.y, p.z + Z * d, 0); if (!q || q.y - p.y > high || p.y - q.y > 1.6) continue; if (e ? !this.touches(e, p, q) : !this.g.physics.clear([p.x, p.y + 0.8, p.z], [q.x, q.y + 0.8, q.z]) && d > 0.8) break; seen.push([d + (from ? Math.hypot(q.x - from.x, q.z - from.z) * 0.02 : 0), q]); break }
     }
     if (!seen.length) { if (s) { out.set(s.rect, new Vector3(s.x, s.y, s.z)); return out } const q = this.spot(L, p.x, p.y, p.z, 2.5); if (q) out.set(q.rect, new Vector3(q.x, q.y, q.z)); return out.size ? out : null }
     seen.sort((a, b) => a[0] - b[0]); for (const [, q] of seen) if (!out.has(q.rect)) out.set(q.rect, new Vector3(q.x, q.y, q.z))

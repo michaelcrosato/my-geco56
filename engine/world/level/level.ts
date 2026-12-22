@@ -24,6 +24,7 @@ import { Lighting, LevelLamp, LevelLight, type Low, type SkyPane, type SunWindow
 import { LV } from './glsl'
 import { Door, type DoorLook } from './doors'
 import { Cutaway } from './cut'
+import { LevelHold } from './hold'
 import { clearWays, Dresser, Space } from './dress'
 import { CEILING, FURNITURE, WALL } from './furniture'
 import { addFixture, FIXTURES } from './fixtures'
@@ -75,6 +76,16 @@ export interface LevelMapOptions {
   /** Changes how it is furnished. Default the scene's seed. */
   seed?: number | string
 }
+export interface LevelHoldOptions {
+  /** Who has to be beaten: a tag. Default 'enemy'. */
+  tag?: string
+  /** The doors have just shut: the moment to let enemies appear. */
+  enter?: (room: LevelRoom) => void
+  /** Everybody is beaten and the doors open again. */
+  clear?: (room: LevelRoom) => void
+  /** What closes archways without a door. Default 'bars'. */
+  look?: DoorLook
+}
 export interface PlaceOptions { room?: number; floor?: number; scale?: number; solid?: boolean; low?: boolean; top?: boolean; far?: number; tint?: Color; /** Lies on its side. */ roll?: number }
 let surfaces: Surfaces | undefined, carrier: LevelLight | undefined, lit: Level | undefined, blank: WebGLCubeRenderTarget | undefined, blankFor: Game | undefined
 /** How dark the sky is, 0 by day to 1 at night. */
@@ -125,6 +136,35 @@ export class Level {
   private spaces: Space[] = []
   /** Is there room to stand at a place? */
   free(p: Place, r = 0.4) { const v = toVec(p), c = this.under(p); return !!c && !(this.spaces[c.floor]?.box(v.x, v.z, r, r, 0)! & 5) }
+  /** Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls. */
+  inside(p: Place): boolean {
+    const v = toVec(p, _p), c = this.under(v); if (!c || c.kind === 'void' || c.kind === 'mass') return false; const L = this.shell.lattices[c.floor], x = v.x - c.pos.x, z = v.z - c.pos.z, t = this.skin.thick / 2, s = (d: number) => d < -t ? -1 : d > t ? 1 : 0
+    if (c.kind === 'door' || c.kind === 'arch') { const w = this.shell.opening(c)!.w / 2 + 0.1; if (Math.abs(c.dir % 2 ? z : x) < w && L.kind[L.id(c.col, c.row, s(x), s(z))] === 1) return true }
+    if (L.kind[L.id(c.col, c.row, s(x), s(z))] < 2) return false; return !this.rock[c.floor] || c.kind === 'door' || c.kind === 'arch' || this.rock[c.floor].open(v.x, v.z)
+  }
+  /** @internal Height of the ceiling over a place, or Infinity under the sky. */
+  ceiling(p: Vector3) { const c = this.under(p); return this.outdoors || !c?.room || c.room.outside ? Infinity : this.rock[c.floor] ? this.rock[c.floor].top(p.x, p.z) : this.origin.y + c.floor * this.shell.rise + this.skin.tall }
+  /** The closest place to stand, on the inside of the walls: for landing after a leap or a throw. */
+  nearest(p: Place, r = 0.4): Vector3 {
+    const v = toVec(p).clone(); if (this.free(v, r)) return v; const f = Math.max(0, Math.min(this.read.storeys.length - 1, Math.floor((v.y - this.origin.y + 0.3) / this.shell.rise))), S = this.spaces[f], y = this.origin.y + f * this.shell.rise; let best: Vector3 | undefined, d = Infinity
+    const i0 = clamp(Math.floor((v.x - S.x0) * 4), 0, S.nx - 1), j0 = clamp(Math.floor((v.z - S.z0) * 4), 0, S.nz - 1)
+    for (let n = 0; n < Math.max(S.nx, S.nz) && n / 4 < d + 0.5; n++) for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i += Math.abs(j) === n || !n ? 1 : 2 * n) { const x = S.x0 + (i0 + i + 0.5) / 4, z = S.z0 + (j0 + j + 0.5) / 4, q = Math.hypot(x - v.x, z - v.z); if (q < d && !(S.at(x, z) & 5) && !(S.box(x, z, r, r, 0) & 5)) { d = q; best = new Vector3(x, y, z) } }
+    return best ?? this.random({ from: v })
+  }
+  /** Shuts the doors of a room as soon as every player is in it, and opens them when nobody with the tag is left there. Give enter to begin the fight, and clear for the reward. */
+  hold(room: LevelRoom, o: LevelHoldOptions = {}): LevelHold { check(o, 'LevelHoldOptions', 'level.hold'); if (!this.rooms.includes(room)) fail('level.hold() needs one of the rooms of this level.', "Example: l.hold(l.roomAt(boss), { enter: () => g.music.mood(1), clear: () => g.loot(chest, { coin: 20 }, take) })."); const h = new LevelHold(this, room, o); this.holds.push(h); return h }
+  private holds: LevelHold[] = []; private last = new Map<Entity, Vector3>()
+  /** Whoever a leap, a throw or a mistake has put behind the walls comes back to where they last stood. Those who leave by a door may go. */
+  private fetch() {
+    if (this.outdoors || this.style.town) return; const T = this.g.clock.tick
+    for (const e of this.g.entities as any[]) {
+      if ((T + e.id) % 6 || !e.alive || !(e.mover || e._legs) || e.parent) continue; const at = this.last.get(e)
+      if (this.inside(e.pos)) { if (e.grounded !== false && !e._legs?.floating) at ? at.copy(e.pos) : this.last.set(e, e.pos.clone()); continue }
+      if (!at) continue; const c = this.under(e.pos), was = this.under(at); if (!c || was?.kind === 'door' || was?.kind === 'arch' || e.pos.y > this.origin.y + this.size.h + 2) { this.last.delete(e); continue }
+      if ((e.data.$out = (e.data.$out ?? 0) + 1) < 3 || e.grounded === false && e.pos.y > at.y - 3) continue; e.data.$out = 0; e.pos.copy(at); e.vel.set(0, 0, 0); e._snap()
+    }
+    if (T % 600 === 0) for (const e of this.last.keys()) if (!e.alive) this.last.delete(e)
+  }
   /** Opens a door: one of level.doors, the door nearest to a place, or all with a tag or key. */
   open(which: Door | Place | string) { const l = which instanceof Door ? [which] : typeof which === 'string' ? this.doors.filter((d) => d.key === which || d.is(which)) : [...this.doors].sort((a, b) => a.dist(which) - b.dist(which)).slice(0, 1); for (const d of l) { d.unlock(); d.open(); } return l.length }
   /** Takes the lock off every door with this key. */
@@ -169,6 +209,7 @@ export class Level {
       const d = new Dresser(this, r, this.spaces[r.floor]); if (r.theme === 'outside') continue; guard(`level light, room ${r.id}`, () => this.style.light(d))
       if (want > 0 && r.theme) guard(`level theme "${r.theme}"`, () => { THEMES[r.theme](d); this.style.extra?.(d); if (want > 1.5) THEMES[r.theme](d) })
     }
+    this.rock.forEach((r, f) => this.spaces[f].rock(r.open))
   }
   /** @internal A column that was put up while furnishing: solid, and in the way of light. */
   column(x: number, z: number, r: number, round: boolean, floor: number) { this.posts.push({ x, z, r, round, floor }); this.things.push({ shape: round ? 'drum' : 'box', x, y: this.origin.y + floor * this.shell.rise, z, w: r * 2 + 0.1, h: this.skin.tall, d: r * 2 + 0.1, yaw: 0 }) }
@@ -272,7 +313,7 @@ export class Level {
   /** How dark it is outside, 0 to 1: lamps under the open sky burn at night. */
   private get dark() { return this.outdoors ? darkness(this.g) : 1 }
   /** The roofed room the player is in: seen from above, roofs then make way. */
-  private inside() { for (const p of this.g.players) { const e = p.entity as any, r = e?.pos && this.roomAt(e.pos); if (r && !r.outside) return r } }
+  private within() { for (const p of this.g.players) { const e = p.entity as any, r = e?.pos && this.roomAt(e.pos); if (r && !r.outside) return r } }
   /** What lies in ~ does to people: lava and acid burn, pits swallow. */
   private wade(dt: number) {
     const P = this.skin.pool, burn = P.kind === 'lava' || P.kind === 'acid' ? 1 : 0; this.wadeT -= dt; if (!this.shell.pools.length) return
@@ -282,11 +323,11 @@ export class Level {
   private wadeT = 0; private solidAt = new WeakMap<object, Vector3>()
   /** Is the camera looking in from above the ceiling? */
   private above = false
-  /** @internal */ tick(dt: number) { this.wade(dt); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
+  /** @internal */ tick(dt: number) { this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */
   distanceTo(p: Vector3) { const o = this.origin, s = this.size; return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - s.w / 2 - this.cell), Math.max(0, Math.abs(p.z - o.z) - s.d / 2 - this.cell), Math.max(0, p.y - o.y - s.h, o.y - 1 - p.y) * 0.5) }
   /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true, dt = 0) {
-    const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; const high = eye.y > this.origin.y + this.size.h - 0.1; this.above = high && (!this.outdoors || !!this.inside())
+    const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; const high = eye.y > this.origin.y + this.size.h - 0.1; this.above = high && (!this.outdoors || !!this.within())
     const cams = g.render.rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); this.stills.frame(cams.map((c) => c.position), this.above, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return; if (lit !== this) { lit = this; g.scene.add(carrier!); this.light.use(carrier!, this.reflections) }
     if (!this.outdoors) { this.air(); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
     this.light.lampData(); this.slice(cams, high, dt)
@@ -307,4 +348,4 @@ export class Level {
   /** @internal */ gone = false
   /** @internal */ dispose() { this.cutter?.dispose(); if (lit === this) { lit = undefined; carrier?.removeFromParent() } this.stills.dispose(); this.glow.dispose(); this.light?.dispose(); this.env?.dispose() }
 }
-const _v = new Vector3(), _c = new Color()
+const _v = new Vector3(), _p = new Vector3(), _c = new Color()

@@ -2,7 +2,8 @@ import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
 import { check } from '../core/errors'
 import type { Place } from '../core/math'
-import { Level, surfacesOf, type LevelMapOptions } from './level/level'
+import type { Vector3 } from 'three'
+import { Level, surfacesOf, type LevelHoldOptions, type LevelMapOptions } from './level/level'
 import { Door, type DoorOptions } from './level/doors'
 import { makeBuilding, makeCity, makeDungeon, makeVillage, type Building, type BuildingOptions, type City, type CityOptions, type Dungeon, type DungeonOptions, type Village, type VillageOptions } from './level/places'
 import { Hazard, makeArena, makeBridge, makeFence, makeIsland, makePlatform, makeSpring, makeStairs, Platform, type Arena, type ArenaOptions, type BridgeOptions, type Fence, type FenceOptions, type HazardKind, type HazardOptions, type IslandOptions, type PlatformOptions, type SpringOptions, type StairsOptions } from './level/course'
@@ -10,7 +11,8 @@ import { patchLights } from './level/glsl'
 import type { MapText } from './level/map'
 import { endPool, poolOf } from './level/pool'
 export { Level, Door, Platform, Hazard }
-export type { LevelMapOptions, DoorOptions, Dungeon, DungeonOptions, City, CityOptions, Building, BuildingOptions, Village, VillageOptions, Arena, ArenaOptions, BridgeOptions, Fence, FenceOptions, HazardKind, HazardOptions, IslandOptions, PlatformOptions, SpringOptions, StairsOptions }
+export { LevelHold } from './level/hold'
+export type { LevelMapOptions, LevelHoldOptions, DoorOptions, Dungeon, DungeonOptions, City, CityOptions, Building, BuildingOptions, Village, VillageOptions, Arena, ArenaOptions, BridgeOptions, Fence, FenceOptions, HazardKind, HazardOptions, IslandOptions, PlatformOptions, SpringOptions, StairsOptions }
 export type { LevelCell, LevelRoom } from './level/map'
 export type { LevelLamp } from './level/light'
 export type { LevelStyle } from './level/styles'
@@ -52,7 +54,7 @@ export const levelPlugin: Plugin = {
   name: 'level', order: 0,
   install(g: Game) {
     patchLights(); const make = (map: MapText, o: LevelMapOptions = {}) => { const l = new Level(g, map, check(o, 'LevelMapOptions', 'g.level')); live.push(l); return l }
-    g.level = make; g.dungeon = (o = {}) => makeDungeon(g, make, check(o, 'DungeonOptions', 'g.dungeon')); g.city = (o = {}) => makeCity(g, make, check(o, 'CityOptions', 'g.city'))
+    ;(g as any)._levels = () => live.filter((l) => !l.gone); (g as any).roofAt = (p: Vector3) => Math.min(Infinity, ...live.filter((l) => !l.gone).map((l) => l.ceiling(p))); g.level = make; g.dungeon = (o = {}) => makeDungeon(g, make, check(o, 'DungeonOptions', 'g.dungeon')); g.city = (o = {}) => makeCity(g, make, check(o, 'CityOptions', 'g.city'))
     g.building = ((o: BuildingOptions = {}) => makeBuilding(g, make, check(o, 'BuildingOptions', 'g.building'))) as Game['building']; g.village = (o = {}) => makeVillage(g, (b) => makeBuilding(g, make, b) as Building, check(o, 'VillageOptions', 'g.village'))
     g.door = (o) => new Door(g, check(o, 'DoorOptions', 'g.door'), surfacesOf(g)); g.arena = (o = {}) => makeArena(g, check(o, 'ArenaOptions', 'g.arena')); g.fence = (points, name, o = {}) => makeFence(g, points, name, check(o, 'FenceOptions', 'g.fence')); g.stairs = (o) => makeStairs(g, check(o, 'StairsOptions', 'g.stairs')); g.bridge = (a, b, o = {}) => makeBridge(g, a, b, check(o, 'BridgeOptions', 'g.bridge'))
     g.platform = (o = {}) => makePlatform(g, check(o, 'PlatformOptions', 'g.platform')); g.island = (o) => makeIsland(g, check(o, 'IslandOptions', 'g.island')); g.spring = (o) => makeSpring(g, check(o, 'SpringOptions', 'g.spring')); g.hazard = (kind, o) => new Hazard(g, kind, check(o, 'HazardOptions', 'g.hazard'))

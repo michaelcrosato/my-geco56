@@ -145,7 +145,7 @@ void main() {
   if ( o.a + o.r + o.g + o.b < 0.002 ) discard;
 }`
 
-const INST = 20, _q = new Quaternion(), _y = new Quaternion(), UP = new Vector3(0, 1, 0)
+const RIM = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]], INST = 20, _q = new Quaternion(), _y = new Quaternion(), UP = new Vector3(0, 1, 0)
 class Group {
   readonly mesh: Mesh; readonly geo = new InstancedBufferGeometry(); readonly buf: InstancedInterleavedBuffer; n = 0
   constructor(cap: number, glow: boolean, uniforms: Record<string, any>, map?: Texture) {
@@ -203,6 +203,11 @@ export class Decals {
     const t = this.g.terrainHeight, h = this.g.physics.ground(d.pos.x, d.pos.z, d.pos.y + 1), y = t?.(d.pos.x, d.pos.z)
     if (h && !(y !== undefined && y > h.y) && h.y > d.pos.y - 3) { d.pos.y = h.y; d.normal.copy(h.normal) } else if (t && y !== undefined && y > d.pos.y - 3) { const e = Math.max(0.3, Math.min(1.5, d.w)); d.pos.y = y; d.normal.set(t(d.pos.x - e, d.pos.z) - t(d.pos.x + e, d.pos.z), 2 * e, t(d.pos.x, d.pos.z - e) - t(d.pos.x, d.pos.z + e)).normalize() }
     if (d.normal.y < 0.3 || d.w > 2.5) d.normal.copy(UP)
+    // Warnings lie on the ground and not on whoever stands in them: no deeper than the ground is uneven.
+    if (d._deep && d._kind && !d._on) {
+      let most = 0; const s = Math.sin(d.rot), c = Math.cos(d.rot), n = d.normal; for (const [u, v] of RIM) { const x = u * d.w * c + v * d.l * s, z = v * d.l * c - u * d.w * s, X = d.pos.x + x, Z = d.pos.z + z, a = t?.(X, Z), b = this.g.physics.ground(X, Z, d.pos.y + 1.2)?.y, g = b === undefined ? a : a === undefined ? b : Math.max(a, b); if (g === undefined) continue; const off = Math.abs((g - d.pos.y) * n.y + x * n.x + z * n.z); if (off < d._deep) most = Math.max(most, off) }
+      d._deep = Math.min(d._deep, most * 1.25 + 0.3)
+    }
   }
   view(cam: Camera) {
     const pm = (cam as PerspectiveCamera).projectionMatrix.elements, c = cam.matrixWorld.elements; this.own.uCamWorld.value.copy(cam.matrixWorld); this.own.uProj.value.set(pm[0], pm[5], pm[8], pm[9]); for (const g of this.groups.values()) g.n = 0

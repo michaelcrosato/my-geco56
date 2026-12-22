@@ -27,6 +27,8 @@ export class Space {
     }
     return got
   }
+  /** Closes what lies behind rock, which stands further out than the plan says. */
+  rock(open: (x: number, z: number) => boolean) { for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) if (!(this.a[j * this.nx + i] & WALL) && !open(this.x0 + (i + 0.5) / 4, this.z0 + (j + 0.5) / 4)) this.a[j * this.nx + i] |= WALL }
   at(x: number, z: number) { const i = Math.floor((x - this.x0) * 4), j = Math.floor((z - this.z0) * 4); return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? WALL : this.a[j * this.nx + i] }
   /** Keeps the ways through a corridor clear, as far from its walls as they can be: there things may stand. */
   middle(ends: Vector3[], lo: Vector3, hi: Vector3, width: number) {

@@ -367,10 +367,10 @@ export const combatPlugin: Plugin = {
         g.pickup({ ...(k in SHAPE_COLOR ? { shape: k as PickupShape, scale: 0.8 } : { model: k }), pos: [spot.x, spot.y, spot.z], toss: p, magnet: o.magnet ?? 5, life: o.life ?? 25, by: o.by, get: (who) => get(k, who) })
       })
     }
-    const usable: Usable[] = (this as any).usable = []
+    const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable
     g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); usable.push({ e, o, done: false }) }
     g.zone = (o) => {
-      check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
+      check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
       g.update((dt) => {
         if (!e.alive) return
         const now = g.all(by).filter((w) => s ? Math.abs(w.pos.x - e.pos.x) <= s[0] / 2 && Math.abs(w.pos.z - e.pos.z) <= s[2] / 2 && Math.abs(w.pos.y - e.pos.y) <= s[1] : w.pos.distanceTo(e.pos) <= r)

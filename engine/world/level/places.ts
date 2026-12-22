@@ -9,7 +9,7 @@ import { finishSculpt, Maker } from '../../render/sculpt'
 import { boxGeometry } from '../props'
 import { keyColor } from './doors'
 import { landOf, siteOf } from './land'
-import { darkness, Level, surfacesOf, type LevelMapOptions } from './level'
+import { darkness, Level, surfacesOf, type LevelMapOptions, type LevelHoldOptions } from './level'
 import type { LevelRoom } from './map'
 import { boundsOf } from './pieces'
 import { Drawn } from './pool'
@@ -34,6 +34,8 @@ export interface DungeonOptions {
   keys?: number
   /** Runs at places where enemies could stand, with how deep they are (0 to 1) and the room. */
   enemy?: (at: Vector3, depth: number, room: LevelRoom) => void
+  /** Rooms with enemies shut behind the player until all of them are beaten. true, or what happens then: { clear: (room) => … }. Default false. */
+  hold?: boolean | LevelHoldOptions
   /** Runs at every reward: dead ends and hidden rooms. value grows from 1 with the depth. */
   treasure?: (at: Vector3, value: number, room: LevelRoom) => void
   /** Puts your own key into the world. Call level.unlock(name) when it is found. Without this, shining keys lie there and work by themselves. */
@@ -66,7 +68,8 @@ export function makeDungeon(g: Game, make: (map: string[], o: LevelMapOptions) =
   l.keys = p.rooms.filter((r) => r.key).map((r) => ({ name: r.key!, at: r.kind === 'start' ? l.at(r.x - p.x0, mid(r)[1] - p.y0) : at(r) })); l.spots = []
   for (const r of p.rooms) if (r.kind !== 'start' && r.kind !== 'secret') { const q = room(r), d = r.depth / deep, k = Math.max(1, Math.round(q.cells.length * cell * cell / 55 * (0.6 + d * 0.8))); for (let i = 0; i < k; i++) l.spots.push({ at: l.random({ room: q }), depth: d, room: q }) }
   p.rooms.forEach((r) => { if (r.kind === 'treasure' || r.kind === 'secret') { if (o.treasure) guard('g.dungeon treasure', () => o.treasure!(at(r), Math.max(1, Math.round(1 + r.depth / deep * 3 + (r.kind === 'secret' ? 1 : 0))), room(r))) } }); for (const k of l.keys) o.key ? guard('g.dungeon key', () => o.key!(k.at, k.name, l.roomAt(k.at)!)) : placeKey(g, l, k.name, k.at)
-  if (o.enemy) for (const s of l.spots) guard('g.dungeon enemy', () => o.enemy!(s.at, s.depth, s.room)); if (o.exit) guard('g.dungeon exit', () => o.exit!(l.end, room(p.rooms.find((r) => r.kind === 'end') ?? p.rooms[0]))); return l
+  if (o.enemy) for (const s of l.spots) guard('g.dungeon enemy', () => o.enemy!(s.at, s.depth, s.room)); if (o.exit) guard('g.dungeon exit', () => o.exit!(l.end, room(p.rooms.find((r) => r.kind === 'end') ?? p.rooms[0])))
+  if (o.hold) for (const r of p.rooms) if (r.kind !== 'start' && r.kind !== 'secret') l.hold(room(r), o.hold === true ? {} : o.hold); return l
 }
 
 export interface CityOptions {

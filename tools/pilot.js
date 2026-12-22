@@ -25,8 +25,65 @@
     look(yaw, pitch) { const c = this.p.camera; if (yaw && typeof yaw === 'object') { const at = yaw.pos ?? yaw, h = this.hero, dx = (at.x ?? at[0]) - h.pos.x, dz = (at.z ?? at.at(-1)) - h.pos.z, dy = (at.y ?? 0) + (yaw.height ?? 0) * 0.6 - (h.pos.y + (h.eye ?? 1.6)); yaw = Math.atan2(dx, dz); pitch = pitch ?? -Math.atan2(dy, Math.hypot(dx, dz)) } c.yaw = yaw; if (pitch !== undefined) c.pitch = pitch; this.send({ yaw, ...(pitch !== undefined ? { pitch } : {}) }) }
     /** Walks the player's character to a place, an entity or the nearest thing with a tag, around obstacles. */
     async goTo(to, o = {}) { const g = G(), at = typeof to === 'string' ? g.nearest(this.hero.pos, to) : to; if (!at) throw new Error(`goTo('${to}'): nothing has that tag. Tags in use: ${[...new Set(g.entities.flatMap((e) => [...e.tags]))].join(', ')}`); const a = g.autopilot?.(this.p); if (!a) throw new Error('goTo needs the ai module.'); let done = false, bad; a.goTo(at, o).then(() => { done = true }, (e) => { bad = e }); await this.until(() => { if (bad) throw bad; return done }, o.timeout ?? 60, `reach ${typeof to === 'string' ? to : words(at.pos ?? at)}`); this.move(0, 0) }
-    /** Fights the nearest thing with a tag until it is gone. */
-    async fight(tag = 'enemy', o = {}) { const g = G(), foe = typeof tag === 'string' ? g.nearest(this.hero.pos, tag) : tag; if (!foe) throw new Error(`fight('${tag}'): nothing has that tag.`); const a = g.autopilot(this.p); let done = false; a.attack(foe, o).then(() => { done = true }); await this.until(() => done || !foe.alive || !this.hero.alive, o.timeout ?? 60, `beat ${foe.label}`); this.move(0, 0) }
+    /** Fights the nearest thing with a tag that can be reached until it is gone. Fails at once with the reason when none can. */
+    async fight(tag = 'enemy', o = {}) { const g = G(), a = g.autopilot(this.p), foe = typeof tag === 'string' ? a.reach(tag) ?? g.nearest(this.hero.pos, tag) : tag; if (!foe) throw new Error(`fight('${tag}'): nothing has that tag.`); let done = false, bad; a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); await this.until(() => { if (bad && this.hero.alive && foe.alive) throw bad; return done || !foe.alive || !this.hero.alive }, o.timeout ?? 60, `beat ${foe.label}`); this.move(0, 0) }
+    /**
+     * Plays by itself: fights what it can reach, takes what lies about, uses each thing once, answers menus and dialogues, visits the rooms, looks for the way on. Stops with a reason.
+     * until: a scene, an event or a tag it should get to, or a test. seconds: game time, default 300.
+     * Gives { end: 'won' | 'lost' | 'stuck' | 'time' | until, seconds, killedBy, stuckAt, foes: { kind: { met, beaten, seconds, dealt, taken } } }.
+     */
+    async explore(o = {}) {
+      const { until, seconds: most = 300 } = o, STEP = 0.2, foes = {}, met = new Set(), menus = new Map(); let spent = 0, first = true, heard = false, lastHit, dead = 0, goal = null, seen, tries, dull = 0, idle = 0, round = 0, news = 0
+      const kind = (e) => e.name || e.data?.kind || e.modelName || [...e.tags].find((x) => x !== 'enemy') || [...e.tags][0] || 'something', row = (e) => { const r = foes[kind(e)] ??= { met: 0, beaten: 0, seconds: 0, dealt: 0, taken: 0 }; if (!met.has(e)) { met.add(e); r.met++ } return r }
+      const mine = (e) => e && G().players.some((p) => p.entity === e), rival = (e) => e.alive && e.maxHp > 0 && !mine(e) && (e.is('enemy') || (e.team && e.team !== (this.hero.team ?? 'heroes') && !e.is('neutral')))
+      const listen = () => { const g = G(); seen = new Set(); tries = new Map(); goal = null; round = 0
+        g.on('hurt', (e, i) => { if (mine(e)) { lastHit = i.from ? kind(i.from) : i.kind || 'the world'; if (i.from && !mine(i.from)) row(i.from).taken += i.amount } else if (rival(e) || met.has(e)) row(e).dealt += i.amount })
+        g.on('death', (e) => { if (met.has(e)) { row(e).beaten++; news++ } }); if (typeof until === 'string') g.on(until, () => { heard = true }) }
+      const out = (end, more = {}) => { try { G().autopilot(this.p).stop() } catch { /* nobody to steer */ } this.release(); for (const r of Object.values(foes)) for (const k in r) r[k] = Math.round(r[k] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
+      const start = G().sceneName; let was = G().time
+      for (;;) {
+        const g = G(), h = this.hero; if (first || g.time < was - 0.001) { first = false; listen() } was = g.time
+        if (g.over) return g.won ? out('won') : out('lost', { killedBy: lastHit })
+        if (until && (typeof until === 'function' ? until() : heard || (g.sceneName === until && start !== until) || (h && g.all(until).some((e) => e !== h && e.dist(h) < 2)))) return out(typeof until === 'function' ? 'until' : until)
+        if (spent >= most) return out('time', { stuckAt: goal?.name })
+        await run(STEP, false); spent += STEP
+        // Menus and conversations: something new each time, and out again after a while.
+        if (g.ui?.busy) {
+          goal = null; const l = g.ui.nav.top; if (l) { if (l.ears) l.ears(); else { const key = l.el.textContent.slice(0, 60), n = menus.get(key) ?? 0; menus.set(key, n + 1); const items = [...l.el.querySelectorAll('[data-f]')].filter((x) => !x.disabled && x.getAttribute('aria-disabled') !== 'true' && x.getClientRects().length); if (n < 3 && items.length) items[n % items.length].click(); else g.ui.nav.press('back', { hand: 'key', id: 'keys' }); if (n > 12) items[items.length - 1]?.click() } } await sleep(5); await run(0.1, false); spent += 0.1; continue
+        }
+        if (g.filming || !h) { if (g.filming) this.press(g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? 'confirm'); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }
+        if (!h.alive) { goal = null; if ((dead += STEP) > 12) return out('stuck', { killedBy: lastHit, stuckAt: `${h.label} died, but the round goes on and nobody comes back` }); continue } dead = 0
+        const a = g.autopilot(this.p), near = (e) => e.dist(h) + Math.abs(e.pos.y - h.pos.y) * 2, tried = (x) => tries.get(x) ?? 0, L = g._levels?.() ?? [], use = g._usable ?? []
+        for (const e of g.entities) if (rival(e) && !met.has(e) && near(e) < 11 && g.physics.clear([h.pos.x, h.pos.y + 1.4, h.pos.z], [e.pos.x, e.pos.y + (e.height ?? 1) * 0.7, e.pos.z])) row(e)
+        for (const l of L) { const r = l.roomAt(h.pos); if (r) seen.add(r) }
+        if (goal) {
+          idle = 0; if (goal.foe) row(goal.foe).seconds += STEP; goal.t += STEP; const urgent = !goal.foe && goal.t > 0.5 && g.entities.some((e) => rival(e) && near(e) < 6 && tried(e) < 3 && e.brain?.level === 'alert')
+          if (!goal.done && !(goal.t > goal.most) && !(goal.foe && !goal.foe.alive) && !(goal.thing && !goal.thing.alive)) { if (!urgent || goal.fights) continue }
+          if (goal.bad || goal.t > goal.most) tries.set(goal.what, tried(goal.what) + (goal.foe && goal.foe.hp > goal.foe.maxHp * 0.9 && !goal.bad ? 9 : 1)); // a straw man never falls
+          else if (goal.arrive) { await goal.arrive(); if (G() !== g) continue } a.stop(); goal = null; continue
+        }
+        const to = (what, name, at, most, more = {}) => { const q = goal = { what, name, t: 0, most, fights: true, ...more }; a.goTo(at, { near: more.near ?? 0.7, fight: true, timeout: most + 5 }).then(() => { q.done = true }, (e) => { q.done = true; q.bad = e.message }) }
+        const list = (l, n) => l.filter((e) => tried(e) < n).sort((x, y) => near(x) - near(y)), pick = (l, n, far = Infinity) => list(l, n).filter((e) => near(e) < far).slice(0, 12).find((e) => { if (a.can(e)) return true; tries.set(e, tried(e) + 0.25); return false })
+        const low = h.maxHp > 0 && h.hp < h.maxHp * 0.5; const items = g.entities.filter((e) => e.alive && e.visible && (e.is('pickup') || e.is('key') || e.data.pickup || e.data.key)), quick = low && pick(items, 2, 9); if (quick) { to(quick, quick.label, quick, 8, { near: 0.15, thing: quick, fights: false, arrive: async () => { tries.set(quick, tried(quick) + 1) } }); continue }
+        const enemies = g.entities.filter(rival), foe = pick(enemies, 3, 12); if (foe) { const q = goal = { what: foe, foe, name: kind(foe), t: 0, most: 45 }; a.attack(foe, { timeout: 60 }).then(() => { q.done = true }, (e) => { q.done = true; q.bad = e.message }); continue }
+        const item = pick(items, 2, 16) ?? pick(items.filter((e) => e.is('key') || e.data.key), 3); if (item) { to(item, item.label, item, 14, { near: 0.15, thing: item, arrive: async () => { tries.set(item, tried(item) + 1); news++ } }); continue }
+        const ready = use.filter((u) => !u.done && u.e.alive && !u.$used && (!u.o.when || u.o.when(h))), byE = new Map(ready.map((u) => [u.e, u])), thing = pick([...byE.keys()], 2); if (thing) {
+          const u = byE.get(thing); to(thing, `${u.o.label ?? 'Use'} (${thing.label})`, thing, 30, { near: Math.min(1.5, (u.o.r ?? 2.2) * 0.7), arrive: async () => { this.look(thing); const act = u.o.action ?? 'interact'; if (u.o.hold) { this.hold(act); await run(u.o.hold + 0.3, false); this.release(act); spent += u.o.hold } else { this.press(act); await run(0.25, false) } u.$used = round + 1; news++; tries.set(thing, tried(thing) + 0.5) } }); continue
+        }
+        const zones = g.entities.filter((e) => e.alive && e.data.$zone && h.is(e.data.$zone)), zone = pick(zones.filter((z) => !seen.has(z)), 1); const rooms = L.flatMap((l) => l.rooms).filter((r) => !seen.has(r) && tried(r) < 2).map((r) => ({ r, pos: r.center, dist: (e) => Math.hypot(r.center.x - e.pos.x, r.center.z - e.pos.z) })).sort((x, y) => near(x) - near(y)), room = rooms.slice(0, 14).find((q) => { if (g.nav.reachable(h, q.pos, { as: h })) return true; tries.set(q.r, tried(q.r) + 0.2); return false })
+        if (room) { to(room.r, `the room at ${words(room.pos)}`, room.pos, 30, { near: 1.2, arrive: async () => { seen.add(room.r) } }); continue }
+        const other = pick(enemies, 4); if (other) { to(other, kind(other), other, 40, { near: 5, foeOf: other }); tries.set(other, tried(other) + 0.5); continue }
+        if (zone) { seen.add(zone); to(zone, zone.label, zone, 30, { near: 0.3 }); continue }
+        const door = pick(g.entities.filter((e) => ['exit', 'stairs', 'portal', 'goal', 'door_exit'].some((x) => e.is(x)) && !e.is('level')), 2); if (door) { tries.set(door, tried(door) + 1); to(door, door.label, door, 40, { near: 0.4 }); continue }
+        // Everything has been seen: use things again if something has changed since, or stroll about in open country.
+        if (news && round < 4) { round++; news = 0; for (const u of use) u.$used = 0; for (const [k, v] of tries) tries.set(k, v > 2 ? 1 : 0); for (const z of zones) seen.delete(z); continue }
+        if (!L.length && dull < 14) { dull++; const p = g.nav.random(h, 34); if (p) { to(p, 'somewhere else', p, 20, { near: 2 }); continue } }
+        // The end of a round, a door that opens or a wave may take a moment.
+        if ((idle += STEP) < 5) continue
+        const left = [...enemies, ...use.filter((u) => !u.done && !u.$used && u.e.alive).map((u) => u.e), ...items].filter((e, i, l) => l.indexOf(e) === i).slice(0, 4), locked = use.filter((u) => u.e.alive && !u.done && u.o.when && !u.o.when(h)).slice(0, 3).map((u) => `"${u.o.label ?? 'Use'}" at ${words(u.e.pos)} cannot be used yet`)
+        return out('stuck', { stuckAt: [`at ${words(h.pos)}, with nothing left to do`, ...left.map((e) => `${e.label}: ${a.why(e)}`), ...locked].join('; ') })
+      }
+    }
     /** Walks to a thing and uses it. */
     async use(tag, action = 'interact') { const g = G(), e = typeof tag === 'string' ? g.nearest(this.hero.pos, tag) : tag; await this.goTo(e, { near: 1.4 }); this.look(e); this.press(action); await run(0.3) }
     /** Clicks a button or any text on the screen. */

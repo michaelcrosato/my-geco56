@@ -300,6 +300,11 @@
      "type": "number",
      "optional": true,
      "doc": "Gives up after this many seconds of game time. Default 60."
+    },
+    "fight": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "goTo: beats whoever attacks on the way before it goes on."
     }
    }
   },
@@ -850,6 +855,26 @@
      "type": "[number, number]",
      "optional": true,
      "doc": "Lowest and highest the player can look, in radians: [down, up]."
+    }
+   }
+  },
+  "CameraPortraitOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it stays. Default 3."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "From its left (-1), from its right (1) or straight ahead (0). Default whichever side is free."
+    },
+    "of": {
+     "type": "\"face\" | \"body\"",
+     "optional": true,
+     "doc": "What fills the picture. Default the face of people, the whole body of anything taller than 2.4 m."
     }
    }
   },
@@ -2286,6 +2311,11 @@
      "optional": true,
      "doc": "Runs at places where enemies could stand, with how deep they are (0 to 1) and the room."
     },
+    "hold": {
+     "type": "boolean | LevelHoldOptions",
+     "optional": true,
+     "doc": "Rooms with enemies shut behind the player until all of them are beaten. true, or what happens then: { clear: (room) => … }. Default false."
+    },
     "treasure": {
      "type": "((at: Vector3, value: number, room: LevelRoom) => void)",
      "optional": true,
@@ -2777,7 +2807,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "\"box\" | \"ball\" | \"ring\" | \"line\" | \"shell\" | \"disc\" | \"body\"",
+     "type": "\"box\" | \"ball\" | \"ring\" | \"line\" | \"body\" | \"shell\" | \"disc\"",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -2847,7 +2877,7 @@
      "doc": "Spaces a ring evenly instead of at random."
     },
     "turn": {
-     "type": "\"up\" | \"flat\" | \"face\" | \"along\" | \"level\"",
+     "type": "\"face\" | \"up\" | \"flat\" | \"along\" | \"level\"",
      "optional": true,
      "doc": "'face' the camera, 'along' its motion, 'flat' across the effect's direction, 'level' with its top towards the direction, 'up'right."
     },
@@ -4298,6 +4328,31 @@
     }
    }
   },
+  "LevelHoldOptions": {
+   "doc": "",
+   "props": {
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who has to be beaten: a tag. Default 'enemy'."
+    },
+    "enter": {
+     "type": "((room: LevelRoom) => void)",
+     "optional": true,
+     "doc": "The doors have just shut: the moment to let enemies appear."
+    },
+    "clear": {
+     "type": "((room: LevelRoom) => void)",
+     "optional": true,
+     "doc": "Everybody is beaten and the doors open again."
+    },
+    "look": {
+     "type": "DoorLook",
+     "optional": true,
+     "doc": "What closes archways without a door. Default 'bars'."
+    }
+   }
+  },
   "LevelMapOptions": {
    "doc": "",
    "props": {
@@ -5502,7 +5557,7 @@
      "doc": "Pixels, for a square picture. Default 256."
     },
     "view": {
-     "type": "\"body\" | \"face\"",
+     "type": "\"face\" | \"body\"",
      "optional": true,
      "doc": "'face' or the whole 'body'."
     },
@@ -9498,8 +9553,8 @@
   {
    "on": "Autopilot",
    "name": "attack",
-   "sig": "attack(target: Entity, o?: AutopilotOptions): Promise<void>",
-   "doc": "Fights something until it is gone.",
+   "sig": "attack(who: Entity | string, o?: AutopilotOptions): Promise<void>",
+   "doc": "Fights something until it is gone: an entity, or the nearest one with a tag that can be reached. Fails at once with the reason when there is no way to it.",
    "file": "engine/ai/bots.ts"
   },
   {
@@ -9507,6 +9562,20 @@
    "name": "busy",
    "sig": "busy",
    "doc": "Is it doing something?",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "can",
+   "sig": "can(x: Entity)",
+   "doc": "Can it get to somebody or something, or hit it from afar?",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "dodge",
+   "sig": "dodge(): boolean",
+   "doc": "Steps out of what is about to land. True while it does.",
    "file": "engine/ai/bots.ts"
   },
   {
@@ -9546,6 +9615,13 @@
   },
   {
    "on": "Autopilot",
+   "name": "reach",
+   "sig": "reach(what: string | Entity[]): Entity | undefined",
+   "doc": "The nearest of those with a tag (or in a list) that it can get to, or nothing.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
    "name": "stop",
    "sig": "stop()",
    "doc": "Lets go of everything.",
@@ -9563,6 +9639,13 @@
    "name": "use",
    "sig": "use(e: Entity, o?: AutopilotOptions): Promise<void>",
    "doc": "Goes up to a thing, looks at it and presses the use button.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Autopilot",
+   "name": "why",
+   "sig": "why(x: Place): string",
+   "doc": "Why there is no way: the locked door in between, if that is it.",
    "file": "engine/ai/bots.ts"
   },
   {
@@ -10193,6 +10276,13 @@
    "name": "pan",
    "sig": "pan(dx: number, dz: number)",
    "doc": "Slides a view that looks at a place (not at an entity) across the ground, in metres. The input system does this when pan is on.",
+   "file": "engine/render/camera.ts"
+  },
+  {
+   "on": "CameraRig",
+   "name": "portrait",
+   "sig": "portrait(e: Entity, o?: CameraPortraitOptions): Promise<void>",
+   "doc": "Films somebody's face, or a whole boss, from a free place in front of it: await g.camera.portrait(boss, { seconds: 3 }). Finds an angle without walls or a ceiling between and moves in slowly; the old camera comes back after.",
    "file": "engine/render/camera.ts"
   },
   {
@@ -14600,6 +14690,20 @@
   },
   {
    "on": "Level",
+   "name": "hold",
+   "sig": "hold(room: LevelRoom, o?: LevelHoldOptions): LevelHold",
+   "doc": "Shuts the doors of a room as soon as every player is in it, and opens them when nobody with the tag is left there. Give enter to begin the fight, and clear for the reward.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "inside",
+   "sig": "inside(p: Place): boolean",
+   "doc": "Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
    "name": "label",
    "sig": "label: string",
    "doc": "Default: the id.",
@@ -14610,6 +14714,13 @@
    "name": "lamps",
    "sig": "lamps: LevelLamp[]",
    "doc": "Every lamp that belongs to the place. Change power, color or on.",
+   "file": "engine/world/level/level.ts"
+  },
+  {
+   "on": "Level",
+   "name": "nearest",
+   "sig": "nearest(p: Place, r?): Vector3",
+   "doc": "The closest place to stand, on the inside of the walls: for landing after a leap or a throw.",
    "file": "engine/world/level/level.ts"
   },
   {
@@ -14737,6 +14848,34 @@
    "sig": "row: number",
    "doc": "",
    "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelHold",
+   "name": "foes",
+   "sig": "foes: Entity[]",
+   "doc": "Whoever has to be beaten and is in the room.",
+   "file": "engine/world/level/hold.ts"
+  },
+  {
+   "on": "LevelHold",
+   "name": "open",
+   "sig": "open()",
+   "doc": "Opens the doors, whether or not the fight is won.",
+   "file": "engine/world/level/hold.ts"
+  },
+  {
+   "on": "LevelHold",
+   "name": "shut",
+   "sig": "shut()",
+   "doc": "Shuts the doors now.",
+   "file": "engine/world/level/hold.ts"
+  },
+  {
+   "on": "LevelHold",
+   "name": "state",
+   "sig": "state: 'open' | 'shut' | 'clear'",
+   "doc": "'open' before the fight, 'shut' during it, 'clear' when it is won.",
+   "file": "engine/world/level/hold.ts"
   },
   {
    "on": "LevelLamp",
@@ -17623,6 +17762,13 @@
    "file": "engine/core/math.ts"
   },
   {
+   "on": "Rock",
+   "name": "open",
+   "sig": "open: (x: number, z: number) => boolean",
+   "doc": "Is there room for a person, and not rock?",
+   "file": "engine/world/level/rock.ts"
+  },
+  {
    "on": "RockSpec",
    "name": "taper",
    "sig": "taper: number",
@@ -18565,6 +18711,13 @@
    "name": "middle",
    "sig": "middle(ends: Vector3[], lo: Vector3, hi: Vector3, width: number)",
    "doc": "Keeps the ways through a corridor clear, as far from its walls as they can be: there things may stand.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Space",
+   "name": "rock",
+   "sig": "rock(open: (x: number, z: number) => boolean)",
+   "doc": "Closes what lies behind rock, which stands further out than the plan says.",
    "file": "engine/world/level/dress.ts"
   },
   {
