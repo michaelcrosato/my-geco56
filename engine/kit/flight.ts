@@ -17,7 +17,7 @@ export type { AsteroidOptions } from './flight/rocks'
 
 /** Fighting craft that were not told how to look: one shape and one pair of colours for each side, so that friend and foe are told apart at a glance. */
 function dress(g: Game, model: unknown, o: VehicleOptions): VehicleOptions {
-  if (model !== 'ship' && model !== 'plane') return o; const ours = !!o.control || !!o.team && g.players.some((p) => p.entity?.team === o.team) || typeof o.brain === 'string' && o.brain === 'wingman'
+  if (model !== 'ship' && model !== 'plane') return o; const ours = !!o.control || !!o.team && g.players.some((p) => p.entity?.team === o.team) || (typeof o.brain === 'object' ? o.brain.kind : o.brain) === 'wingman'
   return { style: model === 'plane' ? 'prop' : ours ? 'arrow' : 'fighter', ...(o.color === undefined && o.seed === undefined ? ours ? { color: '#e3e8ee', accent: '#2f8fe0' } : { color: '#5c2630', accent: '#ff5a3c' } : {}), ...o }
 }
 const glass = new Map<Player, Glass>(); let wakes: Wakes | undefined

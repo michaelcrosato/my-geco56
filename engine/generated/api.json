@@ -20316,8 +20316,8 @@
   {
    "on": "Vehicle",
    "name": "fire",
-   "sig": "fire(arms?: Arms, at?: Entity): boolean",
-   "doc": "Fires the gun in use, or the weapon you name.",
+   "sig": "fire(arms?: Arms | ArmsKind, at?: Entity): boolean",
+   "doc": "Fires the gun in use, or the weapon you name: v.fire('missile', target).",
    "file": "engine/kit/flight/arms.ts"
   },
   {

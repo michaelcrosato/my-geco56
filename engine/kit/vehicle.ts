@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, Group, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
-import { check, closest, fail, guard, pickNamed } from '../core/errors'
+import { check, closest, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, damp, lerp, smooth, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { Body, GROUPS } from '../physics/physics'
 import { Player } from '../input/input'
@@ -231,6 +231,7 @@ export class Vehicle extends Entity {
     this._asked = o; this.kind = kind; this.tune = { ...VEHICLES[kind] }
     for (const c of COLUMNS) if (o[c] !== undefined) (this.tune as any)[c] = o[c]
     if (!(this.tune.accel > 0) || !(this.tune.speed > 0)) fail(`g.vehicle: speed and accel must be above 0 (got ${this.tune.speed} and ${this.tune.accel}).`, 'speed is metres per second, accel is the seconds it takes to get there: { speed: 30, accel: 2.5 }.')
+    if (o.cruise !== undefined && !(o.cruise >= 0 && o.cruise <= 1)) fail(`g.vehicle: cruise is ${o.cruise}.`, 'It is the share of its speed that it keeps by itself, 0 to 1.'); if (o.shield! < 0) fail(`g.vehicle: shield is ${o.shield}.`, 'It counts like hp: shield: 60.')
     this.power = o.power ?? 1; this.auto = o.auto ?? 'touch'; this.steerBy = o.steerBy ?? (kind === 'plane' ? 'stick' : 'look'); this.cruise = o.cruise ?? 0; this.shield = this.maxShield = o.shield ?? 0; this.invert = !!o.invert; this._fx = o.effects !== false
     this.setModel(model)
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
@@ -375,6 +376,7 @@ export class Vehicle extends Entity {
     const look = this.kind === 'tank' || (this.kind === 'ship' && this.steerBy === 'look'), s = this.half, o = typeof camera === 'string' ? { mode: camera } : camera ?? {}
     const size = Math.max(s.z, s.x * 1.2), base: CameraOptions = look ? { mode: 'third', distance: 5 + size * 1.7, height: s.y * 2 + 0.8, pitch: 0.2 } : { mode: 'chase', distance: 2.3 + size * 2.05, height: 0.62 + s.y * 1.05 }
     if (this.steerBy === 'look' && (this.kind === 'ship' || this.kind === 'plane')) Object.assign(base, { mode: 'third', distance: 3 + size * 2.1, height: 0.6 + s.y * 1.6, pitch: 0.02, pitchLimits: [-1.3, 1.3] })
+    const p = this.player, rival = p && this.flies && this.g.players.find((q) => q !== p && q.local && !q.bot && q.camera === p.camera && q.entity instanceof Vehicle && q.entity.alive && q.entity !== this); if (rival) warn('Two pilots share one picture, and it can follow only one of them.', 'Give everybody a view of their own: game({ players: { min: 2, max: 4, split: true }, … }).')
     this.player?.camera.follow(this, { ...base, ...o }); return this
   }
 
@@ -613,7 +615,7 @@ export class Vehicle extends Entity {
    */
   _eye(rig: CameraRig, dt: number, cut: boolean): number | false {
     if (rig.mode !== 'third' || this.steerBy !== 'look' || (this.kind !== 'ship' && this.kind !== 'plane')) return false
-    const e = this.eye, k = (r: number) => cut ? 1 : 1 - Math.exp(-r * dt), T = this.tune, q = this._ob.quaternion, cp = Math.cos(rig.pitch), back = this.lookBack && this.alive ? -1 : 1; N.set(Math.sin(rig.yaw) * cp * back, -Math.sin(rig.pitch), Math.cos(rig.yaw) * cp * back); axes(q)
+    const e = this.pilotView, k = (r: number) => cut ? 1 : 1 - Math.exp(-r * dt), T = this.tune, q = this._ob.quaternion, cp = Math.cos(rig.pitch), back = this.lookBack && this.alive ? -1 : 1; N.set(Math.sin(rig.yaw) * cp * back, -Math.sin(rig.pitch), Math.cos(rig.yaw) * cp * back); axes(q)
     const fast = clamp(this.vel.length() / T.speed), boost = this.boostT > 0 ? 1 : 0, dist = rig.distance, up = P.set(0, 1, 0).addScaledVector(N, -N.y).normalize()
     e.back += (boost * 0.3 + (this.slide ? 0.22 : 0) + fast * 0.12 - e.back) * k(boost ? 5 : 2.5); e.wide += (fast * 6 + boost * 15 + (this.slide ? 7 : 0) - e.wide) * k(4)
     // The craft drifts across the picture as it turns, so that one sees it work.
@@ -622,7 +624,7 @@ export class Vehicle extends Entity {
     const cam = rig.three; cam.position.copy(at).addScaledVector(N, -e.d); const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z), water = floor === undefined ? undefined : waterOf(this.g)?.(cam.position.x, cam.position.z), low = Math.max(floor ?? -1e9, water ?? -1e9); if (cam.position.y < low + 1) cam.position.y = low + 1
     cam.up.copy(up); cam.lookAt(A.copy(cam.position).add(N)); cam.up.copy(Y); e.lean += (-this.steer * (this.kind === 'plane' ? 0.16 : 0.09) - (this.rolling > 0 ? this.rollDir * 0.12 * Math.sin(Math.PI * this.rolling / ROLL) : 0) - e.lean) * k(5); cam.rotateZ(e.lean * back); rig.focus = 60; return e.wide
   }
-  private eye = { back: 0, wide: 0, d: 0, lean: 0, sway: new Vector3(), lag: new Vector3(), at: new Vector3() }
+  private pilotView = { back: 0, wide: 0, d: 0, lean: 0, sway: new Vector3(), lag: new Vector3(), at: new Vector3() }
 
   // ---- looks ----
   private s = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, sq: 0, vsq: 0 }

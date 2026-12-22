@@ -2,12 +2,12 @@
 import { Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
-import { fail, suggest } from '../../core/errors'
+import { fail, suggest, warn } from '../../core/errors'
 import { clamp, toVec } from '../../core/math'
 import { Brain, type KindDef } from '../../ai/brain'
 import type { Alert } from '../../ai/sense'
 import { Vehicle, waterOf } from '../vehicle'
-import { hostile, middle, sizeOf } from './arms'
+import { gunWay, hostile, middle, sizeOf } from './arms'
 
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _l = new Vector3(), UP = new Vector3(0, 1, 0)
 
@@ -34,10 +34,12 @@ export function steerClear(v: Vehicle, dir: Vector3, to?: Entity) {
 function hull(v: Vehicle, o: Vehicle, dir: Vector3, speed: number) {
   _b.set(0, 0, 1).applyQuaternion(o.quat); middle(o, _c); _d.copy(_a).sub(_c); const along = clamp(_d.dot(_b), -o.half.z, o.half.z); _d.addScaledVector(_b, -along); const d = _d.length() || 1, room = Math.hypot(o.half.x, o.half.y) + sizeOf(v) + 12, far = room + speed * 1.3; if (d > far) return; _d.divideScalar(d); const into = -_d.dot(dir); if (into > -0.15 || d < room) dir.addScaledVector(_d, (1 - (d - room) / (far - room)) * (d < room ? 2.4 : 1.3) * Math.max(0.35, into))
 }
+/** How much a helicopter has to climb: with somebody in its sights only as far as its guns do not tilt. */
+const climb = (v: Vehicle, y: number) => v.target?.alive ? Math.max(0, y - 0.2) + Math.min(0, y + 0.6) : y
 /** Hands a wish to the controls of a vehicle. */
 export function obey(v: Vehicle, w: Wish) {
   const d = w.dir; v.aimYaw = Math.atan2(d.x, d.z); v.aimPitch = -Math.asin(clamp(d.y, -1, 1))
-  if (v.kind === 'heli' || !v.flies) { const off = Math.atan2(Math.sin(v.aimYaw - v.yaw), Math.cos(v.aimYaw - v.yaw)); v.drive({ steer: clamp(-off * 2, -1, 1), gas: Math.abs(off) > 1.6 ? 0.25 : clamp(w.gas), pitch: 0, lift: v.kind === 'heli' ? clamp(d.y * 3, -1, 1) : 0, boost: w.boost, brake: 0 }); return }
+  if (v.kind === 'heli' || !v.flies) { const off = Math.atan2(Math.sin(v.aimYaw - v.yaw), Math.cos(v.aimYaw - v.yaw)); v.drive({ steer: clamp(-off * 2, -1, 1), gas: Math.abs(off) > 1.6 ? 0.25 : clamp(w.gas), pitch: 0, lift: v.kind === 'heli' ? clamp(climb(v, d.y) * 3, -1, 1) : 0, boost: w.boost, brake: 0 }); return }
   const c = v.controls; c.drift = w.slide; w.slide = false; c.steer = c.pitch = c.lift = 0; c.boost = w.boost; if (v.kind === 'plane') { c.gas = w.gas > 0.7 ? 1 : 0; c.brake = w.gas < 0.45 ? 1 : 0 } else { c.gas = clamp(w.gas); c.brake = 0 } if (w.roll) v.dodge(w.roll)
 }
 
@@ -57,7 +59,7 @@ export function dogfight(v: Vehicle, T: Entity, m: Duel, skill: number, dt: numb
   if (m.mode === 'jink') { w.dir.copy(f).multiplyScalar(0.5).addScaledVector(m.way, 0.9); w.gas = 1; w.boost = skill > 0.4; if (m.t <= 0) { m.mode = 'in'; m.since = 0 } return w }
   if (m.mode === 'out') { w.dir.copy(f).multiplyScalar(0.6).addScaledVector(m.way, 0.5); _c.copy(at).sub(P).normalize(); w.dir.addScaledVector(_c, 0.7); w.gas = 1; w.boost = d < reach * 0.3; if (m.t <= 0 || d > reach * 1.1) { m.mode = 'in'; m.since = 0; m.sharp = m.keen || Math.min(1, m.sharp) } return w }
   // Coming in: straight at where it will be, with a weave that dies down in range.
-  const wide = clamp(d / reach, 0.15, 1), q = g.time * 1.1 + m.seed; w.dir.copy(L).sub(at).normalize(); const true_ = Math.acos(clamp(w.dir.dot(f), -1, 1)); _c.set(Math.sin(q), Math.cos(q * 1.3) * 0.7, Math.cos(q)); w.dir.addScaledVector(_c, mayShoot ? 0.16 * wide : 0.55); if (!mayShoot && d < reach * 0.7) { _c.crossVectors(w.dir, UP).multiplyScalar(m.seed > 50 ? 1 : -1); w.dir.addScaledVector(_c, 1.4) }
+  const wide = clamp(d / reach, 0.15, 1), q = g.time * 1.1 + m.seed; w.dir.copy(L).sub(at).normalize(); if (v.kind === 'heli') gunWay(v, w.dir, f); const true_ = Math.acos(clamp(w.dir.dot(f), -1, 1)); _c.set(Math.sin(q), Math.cos(q * 1.3) * 0.7, Math.cos(q)); w.dir.addScaledVector(_c, mayShoot ? 0.16 * wide : 0.55); if (!mayShoot && d < reach * 0.7) { _c.crossVectors(w.dir, UP).multiplyScalar(m.seed > 50 ? 1 : -1); w.dir.addScaledVector(_c, 1.4) }
   m.since += dt; const closing = -_c.copy(v.vel).sub(T.vel).dot(_d.copy(at).sub(P).normalize()); w.gas = d > reach || spot ? 1 : d < 90 && closing > 0 ? 0.35 : 0.8; w.boost = d > reach * 1.6 && true_ < 0.5
   if (d < (big ? 45 : spot ? 55 : 16 + size) + Math.max(0, closing) * 0.55 || m.since > 9 - skill * 2 && d < reach) { m.mode = 'out'; m.t = m.keen ? (spot || big ? 2.6 : 0.7) : g.range(1.5, 2.8) - skill * 0.5; aside(g, f, m.way); m.burst = 0; return w }
   if (!mayShoot || !gun) return w; if (true_ > 1.2 && d < reach * 0.6 && v.kind === 'ship' && (m.keen || skill > 0.55)) { w.slide = true; w.boost = false }
@@ -101,7 +103,7 @@ function turn(b: Brain) {
 function go(b: Brain, to?: Entity) { const w = M(b).wish; steerClear(V(b), w.dir, to); obey(V(b), w) }
 function shoot(b: Brain) {
   const v = V(b), w = M(b).wish; if (!w.fire && !w.missile) return; if (b.o.onAttack && w.fire) { if (b.every('attack', b.o.cooldown)) b.o.onAttack(b.target, b); return }
-  if (w.fire && v.gun) { const f = _a.set(0, 0, 1).applyQuaternion(v.quat), d = w.dir; if (f.dot(d) > 0.965) v.gun.fire(undefined, d) } if (w.missile) { const s = v.arms.find((a) => a.seeks); if (s) s.fire(v.target) }
+  if (w.fire && v.gun) { const d = w.dir, f = gunWay(v, d, _a); if (f.dot(d) > 0.965) v.gun.fire(undefined, d) } if (w.missile) { const s = v.arms.find((a) => a.seeks); if (s) s.fire(v.target) }
 }
 /** Round and round its place, or along its patrol. */
 function cruise(b: Brain) {
@@ -119,9 +121,9 @@ export const leaderOf = (b: Brain): Entity | undefined => { const l = b.o.leader
 const scan = (b: Brain, near: Vector3, far: number, want?: (e: Entity) => number) => { const m = M(b); if ((m.pick -= 1) <= 0 || !b.target) { if (m.pick > 0 && b.t > 0.2 && !b.target && b.g.clock.tick % 12) return b.target; m.pick = 70 + b.e.id % 30; eye(b).take(prey(b, near, far, want)) } return b.target as Entity | undefined }
 
 const start = (arms: any, more?: (b: Brain, v: Vehicle) => void): NonNullable<KindDef['init']> => (b) => {
-  const v = V(b), g = b.g; (b as any).senses = new Radar(b); Object.assign(b.mem, { duel: duel(g), wish: wish(), pick: b.e.id % 20, slot: new Vector3(), t: 0, side: b.e.id % 2 ? 1 : -1 }); v.steerBy = 'look'; v.cruise = 0; if (!v.maxHp) v.hp = v.maxHp = 40; if (b.asked.speed) v.tune.speed = b.asked.speed; if (v._asked.turn === undefined && v.kind === 'ship') v.tune.turn *= (b.kind === 'drone' ? 0.75 : 0.42) + b.skill * 0.3 // one that turns on a coin cannot be hit, and is no fun
+  const v = V(b), g = b.g; (b as any).senses = new Radar(b); Object.assign(b.mem, { duel: duel(g), wish: wish(), pick: b.e.id % 20, slot: new Vector3(), t: 0, side: b.e.id % 2 ? 1 : -1 }); v.steerBy = 'look'; v.cruise = 0; if (!v.maxHp) v.hp = v.maxHp = 40; if (b.asked.speed) v.tune.speed = b.asked.speed; const first = v._turn === undefined, own = v._turn ??= v.tune.turn; if (v._asked.turn === undefined && v.kind === 'ship') v.tune.turn = own * (b.kind === 'drone' ? 0.75 : 0.42) + b.skill * 0.3 // one that turns on a coin cannot be hit, and is no fun
   const plane = v.kind === 'plane', heavy = b.asked.damage; if (!v.arms.length) for (const a of arms(plane)) v.arm({ color: v.team && g.players.some((p) => p.entity?.team === v.team) ? undefined : a.kind === 'cannon' ? '#ff9a5a' : '#ff4a5e', ...a }); for (const a of v.arms) if (heavy !== undefined && !a.seeks) (a.o as any).damage = heavy
-  if (plane && !v.grounded && v.vel.lengthSq() < 1) v.vel.set(0, 0, 1).applyQuaternion(v.quat).multiplyScalar(v.tune.speed * 0.6); more?.(b, v)
+  if (plane && !v.grounded && v.vel.lengthSq() < 1) v.vel.set(0, 0, 1).applyQuaternion(v.quat).multiplyScalar(v.tune.speed * 0.6); if (first) more?.(b, v)
 }
 const guns = (damage: number) => (plane: boolean) => [{ kind: plane ? 'cannon' : 'pulse', damage: plane ? damage * 0.6 : damage, rate: plane ? 9 : 5 }]
 const fightTick = (b: Brain, dt: number, idle: () => unknown, near = V(b).pos, far = b.o.sight) => {
@@ -165,9 +167,9 @@ declare module '../../ai/brain' { interface Brain {
   order(what: 'attack' | 'cover' | 'form' | 'free', target?: Entity): void
 } }
 Brain.prototype.order = function (this: Brain, what, target) {
-  if (!ORDERS.includes(what)) fail(`brain.order('${what}'): there is no such order.`, suggest(what, ORDERS)); const m = this.mem; if (what === 'attack') { m.mark = target ?? (leaderOf(this) as Vehicle | undefined)?.target; if (!m.mark) return } m.order = what === 'cover' || what === 'free' ? undefined : what; m.placed = false; this.e.emit('order', { what, target: m.mark })
+  if (!ORDERS.includes(what)) fail(`brain.order('${what}'): there is no such order.`, suggest(what, ORDERS)); if (this.kind !== 'wingman') { warn(`${this.e.label} got the order '${what}', but its brain is '${this.kind}'.`, "Only a wingman takes orders: brain: 'wingman'."); return } const m = this.mem; if (what === 'attack') { m.mark = target ?? (leaderOf(this) as Vehicle | undefined)?.target; if (!m.mark) return } m.order = what === 'cover' || what === 'free' ? undefined : what; m.placed = false; this.e.emit('order', { what, target: m.mark })
 }
-declare module '../vehicle' { interface Vehicle { /** @internal */ _mind?: { away: Vector3; t: number }; /** @internal minds that can steer it */ _minds: Record<string, KindDef> } }
+declare module '../vehicle' { interface Vehicle { /** @internal */ _mind?: { away: Vector3; t: number }; /** @internal how sharply it turns when no pilot holds it back */ _turn?: number; /** @internal minds that can steer it */ _minds: Record<string, KindDef> } }
 Vehicle.prototype._minds = PILOTS
 
 // ---- a person's place taken by the computer: it presses the player's own buttons ----
@@ -177,10 +179,10 @@ export function pressButtons(v: Vehicle, to: Entity | Vector3, fight: boolean, s
   const g = v.g, p = v.player!, i = p.input, has = (a: string) => g.inputs.index.has(a); let h = hands.get(v); if (!h) hands.set(v, h = { d: duel(g, 6), w: wish(), t: 0 }); const w = h.w, T = to instanceof Entity ? to : undefined
   if (fight && T) { v.target = T; v._sure = true; dogfight(v, T, h.d, skill, dt, w) } else { const P = T ? middle(T, _c) : _c.copy(to as Vector3), d = P.distanceTo(v.center); w.dir.copy(P).sub(v.center).normalize(); w.gas = d < v.vel.length() * 1.2 ? 0.45 : 1; w.boost = d > 400; w.fire = w.missile = false; w.roll = 0 }
   steerClear(v, w.dir, T); const yaw = Math.atan2(w.dir.x, w.dir.z), pitch = -Math.asin(clamp(w.dir.y, -1, 1)), hold: string[] = [], press: string[] = []; h.t -= dt
-  if (w.fire && has('fire') && v.forward.dot(w.dir) > 0.9975) hold.push('fire'); if (w.boost && has('boost') && v.nitro > 0.15) hold.push('boost'); if (w.slide && has('drift')) hold.push('drift'); w.slide = false; if (w.missile && has('missile') && h.t <= 0) { press.push('missile'); h.t = 1.2 } if (w.roll && has('roll')) press.push('roll')
+  if (w.fire && has('fire') && gunWay(v, w.dir, _d).dot(w.dir) > 0.9975) hold.push('fire'); if (w.boost && has('boost') && v.nitro > 0.15) hold.push('boost'); if (w.slide && has('drift')) hold.push('drift'); w.slide = false; if (w.missile && has('missile') && h.t <= 0) { press.push('missile'); h.t = 1.2 } if (w.roll && has('roll')) press.push('roll')
   const looks = v.steerBy === 'look' && (v.kind === 'ship' || v.kind === 'plane'), go = w.gas > 0.8 ? 1 : w.gas < 0.5 ? -0.6 : 0
   if (looks) { i.set({ yaw, pitch, move: [0, p.device === 'touch' || p.device === 'remote' || v.kind === 'plane' && p.device === 'gamepad' ? 0 : go], hold, press }); if (p.local && !p.bot) { p.camera.yaw = yaw; p.camera.pitch = pitch } }
-  else { const off = Math.atan2(Math.sin(yaw - v.yaw), Math.cos(yaw - v.yaw)), nose = Math.asin(clamp(v.forward.y, -1, 1)); if (go > 0 && has('gas')) hold.push('gas'); if (go < 0 && has('brake') && v.kind !== 'heli') hold.push('brake'); if (v.kind === 'heli' && Math.abs(w.dir.y) > 0.12) { const b = w.dir.y > 0 ? 'up' : 'down'; if (has(b)) hold.push(b) } i.set({ move: [clamp(-off * 2, -1, 1), v.kind === 'heli' ? (Math.abs(off) > 1.4 ? 0 : w.gas) : clamp((-pitch - nose) * 2.5, -1, 1) * (v.invert ? -1 : 1)], hold, press }) }
+  else { const off = Math.atan2(Math.sin(yaw - v.yaw), Math.cos(yaw - v.yaw)), nose = Math.asin(clamp(v.forward.y, -1, 1)); if (go > 0 && has('gas')) hold.push('gas'); if (go < 0 && has('brake') && v.kind !== 'heli') hold.push('brake'); const rise = fight ? climb(v, w.dir.y) : w.dir.y; if (v.kind === 'heli' && Math.abs(rise) > 0.12) { const b = rise > 0 ? 'up' : 'down'; if (has(b)) hold.push(b) } i.set({ move: [clamp(-off * 2, -1, 1), v.kind === 'heli' ? (Math.abs(off) > 1.4 ? 0 : w.gas) : clamp((-pitch - nose) * 2.5, -1, 1) * (v.invert ? -1 : 1)], hold, press }) }
 }
 Vehicle.prototype._buttons = function (to, fight, skill, dt) { pressButtons(this, to, fight, skill, dt) }
 declare module '../vehicle' { interface Vehicle { /** @internal flies it for its player, through the player's buttons */ _buttons(to: Entity | Vector3, fight: boolean, skill: number, dt: number): void } }

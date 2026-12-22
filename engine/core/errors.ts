@@ -78,7 +78,7 @@ export function pickNamed<T>(table: Record<string, T>, name: string, kind: strin
 
 // ---- option checking, driven by the TypeScript interfaces (see tools/gen-schemas.mjs) ----
 
-type TypeSpec = string | { lit: (string | number | boolean)[] } | { any: TypeSpec[] } | { ref: string } | { arr: TypeSpec }
+type TypeSpec = string | { lit: (string | number | boolean)[] } | { any: TypeSpec[] } | { ref: string } | { arr: TypeSpec; /** How many, for [x, y, z]. */ n?: number }
 export type Schema = { props: Record<string, { t: TypeSpec; o?: 1; d?: string }>; open?: 1; doc?: string }
 
 // Words other engines use for the same thing.
@@ -99,14 +99,14 @@ function matches(v: any, t: TypeSpec): boolean {
     }
   }
   if ('lit' in t) return t.lit.includes(v)
-  if ('arr' in t) return Array.isArray(v)
+  if ('arr' in t) return Array.isArray(v) && (t.n === undefined || v.length === t.n && v.every((x) => matches(x, t.arr))) && (typeof t.arr !== 'object' || !('arr' in t.arr) || v.every((x) => matches(x, t.arr)))
   if ('ref' in t) return typeof v === 'object' && v !== null
   return t.any.some((x) => matches(v, x))
 }
 function describe(t: TypeSpec): string {
   if (typeof t === 'string') return t
   if ('lit' in t) return t.lit.map((x) => JSON.stringify(x)).join(' | ')
-  if ('arr' in t) return `array of ${describe(t.arr)}`
+  if ('arr' in t) return t.n ? `[${Array(t.n).fill(describe(t.arr)).join(', ')}]` : `array of ${describe(t.arr)}`
   if ('ref' in t) return `{ ${Object.keys((SCHEMAS as any)[t.ref]?.props ?? {}).slice(0, 8).join(', ')} }`
   return t.any.map(describe).join(' or ')
 }

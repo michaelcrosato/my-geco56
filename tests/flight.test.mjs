@@ -93,3 +93,22 @@ test('one thumb flies and the guns fire by themselves on a touch screen; the rig
   const touch = await play(body, { ...SHIP, device: 'phone', page: undefined }), a = await run(touch); assert.equal(a.device, 'touch'); assert.ok(a.shots > 2, `fired ${a.shots} by itself`); assert.ok(a.yaw < -0.5, `the stick turned it to ${a.yaw}`); await clean(touch)
   const mouse = await play(body, SHIP), b = await run(mouse); assert.equal(b.device, 'keyboard'); assert.equal(b.shots, 0); assert.ok(Math.abs(b.yaw) < 0.05 && b.x < -4, `with keys it slips sideways: ${JSON.stringify(b)}`); await clean(mouse)
 })
+
+test('a helicopter hits what is below it, and its bot wins', async () => {
+  const s = await play(`g.sky(); g.plane({ size: 600 }); const st = g.state; st.me = g.vehicle('heli', { control: true, pos: [0, 30, 0], team: 'blue', arms: 'cannon', hp: 100 }); st.foe = g.vehicle('truck', { pos: [0, 60], team: 'red', tag: 'enemy', hp: 40 }); st.y = 99; g.update(() => { st.y = Math.min(st.y, st.me.pos.y) })`, { ...small, imports: 'vehicleControls', config: `controls: vehicleControls('heli', { fire: true })` })
+  const r = await s.eval(async (g) => { const st = g.state; g.autopilot().attack(st.foe, { timeout: 40 }).catch(() => {}); for (let i = 0; i < 40 && st.foe.alive; i++) await window.__geco.tick(30); return { alive: st.foe.alive, y: st.y, time: g.time } })
+  assert.equal(r.alive, false, `the truck still drives after ${r.time} s`); assert.ok(r.y > 12, `it went down to ${r.y} m`); await clean(s)
+})
+
+test('a pilot can change its mind without getting slower, and a wingman without a team is on the player\'s side', async () => {
+  const s = await play(`g.sky({ space: true }); const st = g.state, me = g.vehicle('ship', { control: true, arms: ['pulse', 'missile'] }), v = g.vehicle('ship', { pos: [30, 0, 0], brain: { kind: 'wingman' } }), turn = v.tune.turn; for (const k of ['fighter', 'wingman', 'fighter', 'wingman'] as const) g.brain(v, k)
+    st.r = { was: turn, now: v.tune.turn, team: v.team, mine: me.team, named: me.fire('missile'), left: me.arms[1].loaded, look: typeof (me as any).eye }; g.brain(v, 'fighter').order('attack')`, SHIP)
+  const r = await s.eval((g) => g.state.r); assert.ok(Math.abs(r.was - r.now) < 1e-9, `${r.was} became ${r.now}`); assert.ok(r.team && r.team === r.mine, `${r.team} and ${r.mine}`); assert.equal(r.named, true); assert.equal(r.left, 3); assert.equal(r.look, 'undefined', 'eye is the height of a head everywhere else')
+  const said = await s.errors(true); assert.equal(said.length, 1); assert.match(JSON.stringify(said), /Only a wingman takes orders/); await s.close()
+})
+
+test('lists of the wrong length are told off before they become NaN', async () => {
+  const s = await play(`const t = (f: any) => { try { f(); return '' } catch (e: any) { return e.message } }, v = g.vehicle('ship')
+    g.state.r = [t(() => g.mount(v, { at: [0, 1] as any })), t(() => g.asteroids({ size: [100, 100] as any })), t(() => v.arm({ barrels: [1, 0, 0] as any })), t(() => g.vehicle('ship', { jets: [1, 2, 3] as any })), t(() => v.arm({ rate: 0 })), t(() => g.vehicle('ship', { cruise: 7 })), t(() => { v.arm('pulse'); v.fire('bomb') })]`, SHIP)
+  const r = await s.eval((g) => g.state.r); for (const [i, like] of [/\[number, number, number\]|at: \[x, y, z\]/, /\[number, number, number\]/, /barrels/, /jets/, /above 0/, /0 to 1/, /does not carry/].entries()) assert.match(r[i], like, `mistake ${i}: ${r[i]}`); await s.close()
+})

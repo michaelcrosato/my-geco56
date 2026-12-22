@@ -84,7 +84,7 @@ export class Ai {
     if (o.kind && !KINDS[o.kind]) fail(`g.brain(): there is no behaviour called "${o.kind}"${wheels ? ' for a vehicle' : FLY.includes(o.kind) ? ' on foot: it is for vehicles' : ''}.`, `${suggest(o.kind, Object.keys(KINDS))} Or write your own: g.brain(e, { states: { … } }).`)
     if (!o.kind && !o.states) fail('g.brain() was not told how to behave.', `Pass one of: ${Object.keys(KINDS).join(', ')}, or { states: { … } }, or a function that runs on every step.`)
     const def = KINDS[o.kind ?? 'custom'] ?? FEET.custom, full = { ...BASE, ...def.set } as Full; for (const k in o) if ((o as any)[k] !== undefined) (full as any)[k] = (o as any)[k]
-    if (e.brain) e.brain.end(); if (!def.peaceful) e.team ??= 'enemy'
+    if (e.brain) e.brain.end(); const L = wheels && (o.leader ?? (o.kind === 'wingman' ? this.g.players.find((p) => p.entity?.alive)?.entity : undefined)); if (L && !e.team) e.team = L.team ??= 'us'; if (!def.peaceful) e.team ??= 'enemy'
     const legs = o.kind === 'turret' || wheels ? undefined : this.legs(e)
     if (legs) { if (full.speed) { if (legs.walker) setRun(e, full.speed); legs.speed = full.speed; legs.walkSpeed = full.speed * 0.45 } if (full.jump) { const n = full.jump === true ? 3 : full.jump; legs.can = { ...legs.can, jump: n } } if (full.fly) legs.fly = full.fly; if (full.swim) { legs.dive = full.swim === true ? 0.4 : full.swim; if (!(this.g as any).water?.height) warn(`${e.label} was told to swim, but there is no water.`, 'Make some first: g.water({ level: 0 }).') } if (legs.floating) wings(e, legs.dive > 0) }
     // Everything faces +Z until told otherwise. Somebody who is here to fight should not start with their back to the player.

@@ -28,7 +28,7 @@ game({
 | `missile` | keep the nose near the target for a second, then it follows; 4, refilled |
 | `bomb` | falls with your speed |
 
-Change any number: `{ kind: 'cannon', damage: 8, ammo: 300, refill: 0, barrels: [[2, 0, 1], [-2, 0, 1]] }`. The first gun is in hand, `next` changes it, the `missile` action has its own button. By code: `v.fire()`, `v.fire(v.arms[2], target)`, `v.arms[2].give(2)`, `v.target`, `v.lock`, `v.leadOf(e)`. On touch screens and TV remotes guns fire by themselves while on target (`autofire`).
+Change any number: `{ kind: 'cannon', damage: 8, ammo: 300, refill: 0, barrels: [[2, 0, 1], [-2, 0, 1]] }`. The first gun is in hand, `next` changes it, the `missile` action has its own button. By code: `v.fire()`, `v.fire('missile', target)`, `v.arms[2].give(2)`, `v.target`, `v.lock`, `v.leadOf(e)`. On touch screens and TV remotes guns fire by themselves while on target (`autofire`).
 
 ## Flying
 - **Drift** (hold): the craft keeps its course while the nose turns freely; letting go gives a kick. **Roll**: half a second in which shots miss and missiles lose you. By code `v.drive({ drift: true })`, `v.dodge(1)`.
@@ -49,7 +49,7 @@ They keep apart, fly round rocks, hills and hulls, and only a few go for a playe
 const boss = g.vehicle(hullModel, { kind: 'ship', name: 'Gallows', pos: [0, 30, 800], rot: Math.PI, team: 'enemy', hp: 1500, speed: 9, brain: 'cruiser', jets: [[8, 0, -96], [-8, 0, -96]] })
 for (const z of [-40, 0, 40]) g.mount(boss, { at: [0, 13, z], hp: 60 })                    // turrets, shot off one by one
 g.mount(boss, { kind: 'weak', name: 'Reactor', at: [19, 0, -52], r: 4.6, hp: 220, pays: 0.5 })   // takes half the hull's health with it
-g.hud.boss(boss); boss.on('lost', (m) => g.speak('Juno', `${m.name} down!`))
+g.hud.boss(boss); boss.on('lost', () => g.speak('Juno', 'That one is gone!'))
 ```
 Hulls over 28 m are solid where you see them: fly along and between their parts. Build them with `m.loft` and the surfaces `hull` and `windows` (docs: models). `at` and `jets` are in the model's own metres, front along +Z.
 
@@ -62,4 +62,5 @@ Hulls over 28 m are solid where you see them: fly along and between their parts.
 ## Good to know
 - Distances: fights happen within 100 to 300 m. Start enemies at 400 to 600, and near a landmark, so there is something to fly around.
 - Planes: `flightControls('plane')` and `g.world({ biome: 'island' })`. Armed planes fly where you look; unarmed ones by stick (docs: vehicles).
+- Helicopters: `vehicleControls('heli', { fire: true, next: true, target: true })`. Their guns tilt, so they reach trucks and boats below. `arms` work on cars and boats too.
 - `g.speak` with `as: 'radio'` for voices in the ear, `g.music.mood` for the fight.

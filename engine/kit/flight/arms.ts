@@ -68,7 +68,7 @@ export class Arms {
   /** Too hot to fire. */ jammed = false
   /** How far the trigger has charged it, 0..1. */ charged = 0
   private cool = 0; private back = 0; private turn = 0; private held = false; private quiet = 9
-  constructor(readonly v: Vehicle, o: ArmsOptions) { const kind = o.kind ?? 'pulse'; this.o = { ...pickNamed(ARMS, kind, 'weapon', `${v.label}.arm()`), ...o, kind } as Full; this.loaded = this.o.ammo; this.name = this.o.name! }
+  constructor(readonly v: Vehicle, o: ArmsOptions) { const kind = o.kind ?? 'pulse'; this.o = { ...pickNamed(ARMS, kind, 'weapon', `${v.label}.arm()`), ...o, kind } as Full; if (!(this.o.rate > 0)) fail(`${v.label}.arm: rate is ${this.o.rate}.`, 'It counts shots per second, so it must be above 0.'); this.loaded = this.o.ammo; this.name = this.o.name! }
   /** Follows a target it has locked on to. */ get seeks() { return this.o.homing > 0 }
   /** Could it fire now? */ get ready() { return this.cool <= 0 && !this.jammed && this.loaded >= 1 && this.v.alive }
   /** Where the next shot leaves. */
@@ -105,6 +105,9 @@ export function middle(e: Entity, out: Vector3) { return e instanceof Vehicle ? 
 /** Radius a thing seems to have. */
 export const sizeOf = (e: Entity): number => e instanceof Vehicle ? Math.max(e.half.x, e.half.y, e.half.z) : (e as any).r ?? (e as any).radius ?? 1
 
+/** The way its guns can point to meet a direction: along the nose, but those of a helicopter hang on a mount that tilts. */
+export function gunWay(v: Vehicle, to: Vector3, out: Vector3) { out.set(0, 0, 1).applyQuaternion(v.quat); if (v.kind !== 'heli') return out; const y = clamp(to.y, -0.8, 0.35), k = Math.sqrt(1 - y * y) / (Math.hypot(out.x, out.z) || 1); return out.set(out.x * k, y, out.z * k) }
+
 declare module '../vehicle' {
   interface VehicleOptions {
     /** Weapons it carries: 'pulse', { kind: 'cannon', damage: 8 }, or a list. The same as v.arm(). */
@@ -120,7 +123,7 @@ declare module '../vehicle' {
     /** How far missiles have locked on to the target, 0..1. */ lock: number
     /** Gives it a weapon: v.arm('pulse'), v.arm({ kind: 'missile', ammo: 6 }). A player's fire, missile and next actions then work by themselves; code calls v.fire(). */
     arm(o?: ArmsKind | ArmsOptions): Arms
-    /** Fires the gun in use, or the weapon you name. */ fire(arms?: Arms, at?: Entity): boolean
+    /** Fires the gun in use, or the weapon you name: v.fire('missile', target). */ fire(arms?: Arms | ArmsKind, at?: Entity): boolean
     /** Where to aim so that a shot of that speed meets a moving thing. */ leadOf(e: Entity, speed?: number, out?: Vector3): Vector3
     /** Radians between its nose and a place. */ off(at: Vector3): number
     /** @internal the way a shot goes: helped on to the lead mark when the nose nearly points there */ bore(a: Arms, from: Vector3, out: Vector3): Vector3
@@ -133,16 +136,16 @@ P.arm = function (this: Vehicle, o: ArmsKind | ArmsOptions = 'pulse') {
   if (this.kind === 'plane' && !this._asked.steerBy && this.steerBy === 'stick' && this.g.inputs.usesLook) { this.steerBy = 'look'; this.aimYaw = this.yaw; if (this.player) this.view(this._asked.camera || undefined) }
   if (this.kind === 'ship' && this._asked.cruise === undefined && this.player) this.cruise = 0.6; this.emit('armed', a); return a
 }
-P.fire = function (this: Vehicle, a = this.gun, at = this.lock >= 1 ? this.target : undefined) { return a ? a.fire(at) : fail(`${this.label}.fire(): it has no weapon.`, `Give it one: ${this.label}.arm('pulse').`) }
+P.fire = function (this: Vehicle, w: Arms | ArmsKind | undefined = this.gun, at = this.lock >= 1 ? this.target : undefined) { const a = typeof w === 'string' ? this.arms.find((x) => x.o.kind === w) : w; return a ? a.fire(at) : typeof w === 'string' && this.arms.length ? fail(`${this.label}.fire('${w}'): it does not carry that.`, `It has: ${this.arms.map((x) => x.o.kind).join(', ')}. Add one: ${this.label}.arm('${w}').`) : fail(`${this.label}.fire(): it has no weapon.`, `Give it one: ${this.label}.arm('pulse').`) }
 P.leadOf = function (this: Vehicle, e: Entity, speed = this.gun?.o.speed ?? 0, out = new Vector3()) {
   middle(e, out); if (!speed) return out; const own = Math.max(0, this.vel.length()) * 0.8, s = speed + own; _a.copy(this.mid).applyQuaternion(this.quat).add(this.pos); let t = out.distanceTo(_a) / s; for (let i = 0; i < 2; i++) t = _b.copy(out).addScaledVector(e.vel, t).distanceTo(_a) / s; return out.addScaledVector(e.vel, t)
 }
-P.off = function (this: Vehicle, at: Vector3) { _a.copy(this.mid).applyQuaternion(this.quat).add(this.pos).sub(at).negate().normalize(); return Math.acos(clamp(_a.dot(_b.set(0, 0, 1).applyQuaternion(this.quat)), -1, 1)) }
+P.off = function (this: Vehicle, at: Vector3) { _a.copy(this.mid).applyQuaternion(this.quat).add(this.pos).sub(at).negate().normalize(); return Math.acos(clamp(_a.dot(gunWay(this, _a, _b)), -1, 1)) }
 P.bore = function (this: Vehicle, a: Arms, from: Vector3, out: Vector3) {
   const p = this.player, nose = _b.set(0, 0, 1).applyQuaternion(this.quat), T = this.target; out.copy(nose)
   // A pilot aims with the middle of the picture, which lies a little above the craft.
   if (p && this.steerBy === 'look' && !this.lookBack) { const c = Math.cos(this.aimPitch); _d.set(Math.sin(this.aimYaw) * c, -Math.sin(this.aimPitch), Math.cos(this.aimYaw) * c); if (_d.dot(nose) > 0.985) { const far = T ? T.pos.distanceTo(this.pos) : 320, up = 0.6 + this.half.y * 3.2; out.copy(this.mid).applyQuaternion(this.quat).add(this.pos).addScaledVector(_a.copy(UP).addScaledVector(_d, -_d.y).normalize(), up).addScaledVector(_d, Math.max(60, far)).sub(from).normalize() } }
-  if (p && T?.alive && a.o.assist > 0) { const L = this.leadOf(T, a.o.speed, new Vector3()), room = a.o.assist * (p.device === 'keyboard' ? 1 : 1.7) + Math.min(0.06, sizeOf(T) * 0.5 / Math.max(1, L.distanceTo(from))); if (L.distanceTo(from) < a.o.range * 1.15) { L.sub(from).normalize(); if (Math.acos(clamp(L.dot(out), -1, 1)) < room) out.copy(L) } }
+  if (p && T?.alive && a.o.assist > 0) { const L = this.leadOf(T, a.o.speed, new Vector3()), room = a.o.assist * (p.device === 'keyboard' ? 1 : 1.7) + Math.min(0.06, sizeOf(T) * 0.5 / Math.max(1, L.distanceTo(from))); if (L.distanceTo(from) < a.o.range * 1.15) { L.sub(from).normalize(); if (this.kind === 'heli') gunWay(this, L, out); if (Math.acos(clamp(L.dot(out), -1, 1)) < room) out.copy(L) } }
   return out
 }
 

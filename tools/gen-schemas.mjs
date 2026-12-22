@@ -28,7 +28,7 @@ function spec(type, node, depth = 0) {
   if (f & ts.TypeFlags.BooleanLike) return 'boolean'
   if (f & ts.TypeFlags.Null) return 'null'
   if (type.getCallSignatures().length) return 'function'
-  if (ck.isArrayType(type) || ck.isTupleType(type)) { const a = ck.getTypeArguments(type); return { arr: depth < 3 && a.length ? spec(a[0], node, depth + 1) : 'any' } }
+  if (ck.isArrayType(type) || ck.isTupleType(type)) { const a = ck.getTypeArguments(type); const s = { arr: depth < 3 && a.length ? spec(a[0], node, depth + 1) : 'any' }; if (ck.isTupleType(type) && a.length && !type.target.hasRestElement && type.target.minLength === a.length && a.every((x) => x === a[0])) s.n = a.length; return s }
   // (string & {}) and similar open unions
   if (type.isIntersection()) return type.types.some((t) => t.flags & ts.TypeFlags.String) ? 'string' : type.types.some((t) => t.flags & ts.TypeFlags.Number) ? 'number' : 'object'
   const name = type.aliasSymbol?.name ?? type.symbol?.name
