@@ -360,6 +360,7 @@ export const combatPlugin: Plugin = {
       const T = e._fightT; if (!T) continue
       if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
       const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) continue
+      if ((g.clock.tick + e.id) % 12 === 0) p.camera.duel = g.entities.some((x) => foe(e, x) && Math.abs(x.pos.y - e.pos.y) < 3 && e.dist(x) < 6.5) ? 1 : 0
       const i = p.input, has = (a: string) => g.inputs.index.has(a)
       if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
       if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }

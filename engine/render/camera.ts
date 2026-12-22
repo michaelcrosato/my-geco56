@@ -70,6 +70,7 @@ export class CameraRig {
   locked?: Entity
   /** Radians the view leans to one side. */
   roll = 0
+  /** @internal 1 while its hero fights at close quarters: steps back and to the side, so that the foe is not hidden behind the hero. */ duel = 0; private brawl = 0
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place }
@@ -170,10 +171,11 @@ export class CameraRig {
       if (this.locked?.alive) { const d = _b.copy(this.locked._ob.position).sub(at); this.yaw = dampAngle(this.yaw, Math.atan2(d.x, d.z), 6, dt); this.pitch = damp(this.pitch, clamp(0.3 - d.y * 0.05, 0.05, 0.7), 3, dt) }
       else if (this.idle > 1.2 && speed > 1.5 && o.turn !== false) { const go = Math.atan2(T.vel.x, T.vel.z), off = angleTo(this.yaw, go); if (Math.abs(off) < 2.4) this.yaw += off * (1 - Math.exp(-0.9 * dt * Math.min(1, this.idle - 1.2))) }
     }
-    const dir = _b.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch))
+    this.brawl = this.mode === 'third' ? damp(this.brawl, this.duel, 2.6, dt) : 0; const rise = this.pitch + 0.11 * this.brawl
+    const dir = _b.set(-Math.sin(this.yaw) * Math.cos(rise), Math.sin(rise), -Math.cos(this.yaw) * Math.cos(rise))
     let dist = this.mode === 'group' ? this.near : this.distance
-    if (this.locked?.alive && this.mode === 'third') dist *= 1.2
-    const side = o.shoulder ?? 0; if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
+    if (this.locked?.alive && this.mode === 'third') dist *= 1.2; dist *= 1 + 0.14 * this.brawl
+    const side = o.shoulder ?? 0.62 * this.brawl; if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
     if (o.collide ?? D.collide) {
       const hit = this.g.physics.sweep(this.seat, dir, 0.22, { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }), want = hit ? Math.max(0.55, hit.dist - 0.05) / dist : 1
       this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly

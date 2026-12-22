@@ -341,10 +341,14 @@ const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uL
 const FLORA_MAP = /* glsl */`
 { vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); diffuseColor.a *= smoothstep( 0.06, 0.34, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes */
   if ( diffuseColor.a < 0.45 ) discard; diffuseColor.a = 1.0;
-  /* leaves right before the eye, and between the eye and the player, thin out */
-  if ( vPic.w > 0.2 ) { float see = smoothstep( 0.6, 2.6, length( vViewPosition ) );
+  /* leaves right before the eye, and between the eye and the player, thin out; so do limbs above the player's head */
+  bool limb = false;
+  #ifdef USE_FOG
+    limb = gPush[ 0 ].w > 0.0 && vGWorld.y > gPush[ 0 ].y + mix( 0.6, 1.9, smoothstep( 1.6, 3.2, length( vViewPosition ) ) ) && distance( cameraPosition, gPush[ 0 ].xyz ) < 16.0;
+  #endif
+  if ( vPic.w > 0.1 || limb ) { float see = smoothstep( 0.6, 2.6, length( vViewPosition ) );
     #ifdef USE_FOG
-      if ( gPush[ 0 ].w > 0.0 ) { vec3 a = cameraPosition, b = gPush[ 0 ].xyz + vec3( 0.0, 1.1, 0.0 ) - a; float l = dot( b, b ), t = dot( vGWorld - a, b ) / l; if ( t > 0.0 && t < 0.93 ) see = min( see, smoothstep( 0.45, 1.0, distance( vGWorld, a + b * t ) / ( 0.55 + 0.085 * sqrt( l ) ) ) ); }
+      if ( gPush[ 0 ].w > 0.0 ) { vec3 a = cameraPosition, b = gPush[ 0 ].xyz + vec3( 0.0, 1.1, 0.0 ) - a; float l = dot( b, b ), t = dot( vGWorld - a, b ) / l; if ( t > 0.0 && t < 0.93 ) see = min( see, smoothstep( 0.6, 1.0, distance( vGWorld, a + b * t ) / ( 0.5 + 0.55 * t * sqrt( l ) ) ) ); }
     #endif
     if ( see < 1.0 && see < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
   leafTone = px.r / 0.55; diffuseColor.rgb *= mix( leafTone, leafTone * leafTone, 0.35 ); }`
