@@ -3,7 +3,7 @@
 import { BufferGeometry, InstancedMesh, Material, Matrix4, Mesh, Object3D, Sphere, Vector3, DynamicDrawUsage, StaticDrawUsage } from 'three'
 import type { Game, Plugin } from '../game'
 
-export interface Part { lods: BufferGeometry[]; material: Material | Material[]; local: Matrix4; shadow: boolean }
+export interface Part { lods: BufferGeometry[]; /** How far each simpler version is from the first, in metres. */ off?: number[]; material: Material | Material[]; local: Matrix4; shadow: boolean }
 /** One copy in a batch. */
 export interface Slot { cell: Cell | null; index: number; matrix: Matrix4 }
 const CELL = 36, _m = new Matrix4(), _v = new Vector3()
@@ -36,9 +36,9 @@ class Cell {
   }
 }
 class Kind {
-  cells = new Map<string, Cell>(); radius = 1
+  cells = new Map<string, Cell>(); radius = 1; off: number[] = []
   constructor(readonly batcher: Batcher, readonly name: string, readonly parts: Part[], readonly far: number) {
-    for (const p of parts) { const g = p.lods[0]; g.computeBoundingSphere(); this.radius = Math.max(this.radius, (g.boundingSphere!.center.length() + g.boundingSphere!.radius) * p.local.getMaxScaleOnAxis()) }
+    for (const p of parts) { const g = p.lods[0]; g.computeBoundingSphere(); this.radius = Math.max(this.radius, (g.boundingSphere!.center.length() + g.boundingSphere!.radius) * p.local.getMaxScaleOnAxis()); p.off?.forEach((e, i) => { this.off[i] = Math.max(this.off[i] ?? 0, e) }) }
   }
 }
 export class Batcher {
@@ -68,10 +68,11 @@ export class Batcher {
     for (const k of this.kinds.values()) for (const c of k.cells.values()) {
       if (c.dirty) c.write()
       if (c.moving || (this.turn + c.kind.name.length) % 6 !== 0) continue
-      const d = Math.max(0, c.center.distanceTo(eye) - c.radius), size = k.radius, zoom = 60 / Math.max(10, this.g.render.rigs[0].three.fov)
-      const shown = c.slots.length > 0 && d < Math.min(k.far, size * 160) * q.view * zoom
+      const d = Math.max(0, c.center.distanceTo(eye) - c.radius), size = k.radius, zoom = 60 / Math.max(10, this.g.render.rigs[0].three.fov), across = size * this.g.render.height * zoom * 0.87 / Math.max(0.1, d) // its radius on the screen
+      const shown = c.slots.length > 0 && d < k.far * Math.max(1, zoom) && across > (q.view < 1 ? 2.4 : 1.4)
       if (shown !== c.shown) { c.shown = shown; for (const m of c.meshes) m.visible = shown }
-      const lv = d < size * 14 * q.view * zoom ? 0 : d < size * 38 * q.view * zoom ? 1 : 2
+      // a simpler version is drawn when it is less than about a pixel off; without that number the size decides
+      const pixel = 1.2 * d / (Math.max(400, this.g.render.gl.domElement.height) * zoom * 0.87 * q.view), lv = k.off.length ? (k.off[2] && k.off[2] < pixel ? 2 : k.off[1] < pixel ? 1 : 0) : d < size * 14 * q.view * zoom ? 0 : d < size * 38 * q.view * zoom ? 1 : 2
       if (lv !== c.level) { c.level = lv; c.meshes.forEach((m, i) => { const p = k.parts[i]; m.geometry = p.lods[Math.min(lv, p.lods.length - 1)] }) }
       const cast = d < q.shadowFar + 10; c.meshes.forEach((m, i) => { m.castShadow = cast && k.parts[i].shadow })
     }
@@ -84,7 +85,7 @@ export function partsOf(root: Object3D, shadow = true): Part[] {
   root.traverse((o) => {
     const m = o as Mesh; if (!m.isMesh) return
     const lod = /^(.*)_lod(\d)$/.exec(m.name)
-    if (lod) { const p = byName.get(lod[1]); if (p) p.lods[+lod[2]] = m.geometry; return }
+    if (lod) { const p = byName.get(lod[1]); if (p) { p.lods[+lod[2]] = m.geometry; if (m.userData.off) (p.off ??= [])[+lod[2]] = m.userData.off } return }
     const part: Part = { lods: [m.geometry], material: m.material, local: new Matrix4().multiplyMatrices(inv, m.matrixWorld), shadow: shadow && m.castShadow !== false }
     parts.push(part); byName.set(m.name, part)
   })

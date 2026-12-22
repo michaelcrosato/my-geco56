@@ -5,7 +5,7 @@ import type { Game } from '../game'
 import { clamp } from '../core/math'
 
 const FPS = 30, _v = new Vector3(), _q = new Quaternion(), _a = new Quaternion()
-export interface Baked { name: string; dur: number; loop: boolean; frames: number; /** per frame, per bone: x y z w */ q: Float32Array; has: Uint8Array; /** hips and other moving joints */ p: { bone: number; data: Float32Array }[]; hit?: number; speed: number; phase: number }
+export interface Baked { name: string; dur: number; loop: boolean; frames: number; /** per frame, per bone: x y z w */ q: Float32Array; has: Uint8Array; /** hips and other moving joints */ p: { bone: number; data: Float32Array }[]; hit?: number; speed: number; phase: number; /** expression that goes with it */ face?: string }
 
 /** One skeleton family: its bones in order, resting pose, and the clips made for it. */
 export class Rig {
@@ -37,7 +37,7 @@ export class Rig {
       if (prop === 'quaternion') { has[bone] = 1; for (let f = 0; f < frames; f++) { const v = it.evaluate(Math.min(clip.duration, f / FPS)); _q.set(v[0], v[1], v[2], v[3]).normalize(); if (f) { _a.fromArray(q, ((f - 1) * n + bone) * 4); if (_a.dot(_q) < 0) _q.set(-_q.x, -_q.y, -_q.z, -_q.w) } _q.toArray(q, (f * n + bone) * 4) } }
       else if (prop === 'position') { const data = new Float32Array(frames * 3); let moves = 0; for (let f = 0; f < frames; f++) { const v = it.evaluate(Math.min(clip.duration, f / FPS)); data[f * 3] = v[0]; data[f * 3 + 1] = v[1]; data[f * 3 + 2] = v[2]; moves = Math.max(moves, Math.abs(v[0] - this.restP[bone * 3]) + Math.abs(v[1] - this.restP[bone * 3 + 1]) + Math.abs(v[2] - this.restP[bone * 3 + 2])) } if (moves > 1e-3) p.push({ bone, data }) }
     }
-    const b: Baked = { name: clip.name, dur: clip.duration || 1e-3, loop: meta.loop ?? /idle|walk|run|sprint|loop|strafe|back|swim|fall|dance|sit_idle|aim/i.test(clip.name), frames, q, has, p, hit: meta.hit, speed: meta.speed ?? 0, phase: 0 }
+    const b: Baked = { name: clip.name, dur: clip.duration || 1e-3, loop: meta.loop ?? /idle|walk|run|sprint|loop|strafe|back|swim|fall|dance|sit_idle|aim/i.test(clip.name), frames, q, has, p, hit: meta.hit, speed: meta.speed ?? 0, phase: 0, face: meta.face }
     this.study(b); this.baked.set(clip.name, b); return b
   }
   /** Finds where in the cycle the left foot is furthest forward, so that walking and running blend in step, and how fast the feet travel. */

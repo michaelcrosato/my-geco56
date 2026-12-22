@@ -73,6 +73,7 @@ export class Entity {
   team?: string
   data: Record<string, any>
   alive = true
+  /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** Seconds during which it cannot be hurt. */
   safe = 0
   /** Seconds since it appeared. */
@@ -161,7 +162,7 @@ export class Entity {
     this._beforeHurt(info)
     if (info.amount <= 0 && !info.blocked) return 0
     this.hp = Math.max(0, this.hp - info.amount)
-    if (dir && o.push) this.push(dir.multiplyScalar(o.push).setY(o.lift ?? Math.min(3, o.push * 0.3)))
+    if (dir && o.push && ((this as any)._move || this.body?.kind === 'dynamic')) this.push(dir.multiplyScalar(o.push).setY(o.lift ?? Math.min(3, o.push * 0.3)))
     this.emit('hurt', info); this._afterHurt(info)
     if (this.hp <= 0 && this.maxHp > 0 && this.alive) this.die(info)
     return info.amount

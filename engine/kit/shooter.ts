@@ -96,6 +96,8 @@ export class Gun {
   /** Adds spare shots. */ give(n: number) { this.spare += n }
 }
 const MUZZLE: Record<GunKind, number> = { pistol: 0.24, revolver: 0.3, smg: 0.42, rifle: 0.62, shotgun: 0.66, sniper: 0.82, launcher: 0.72, laser: 0.5, plasma: 0.52, flame: 0.6, crossbow: 0.5, melee: 0.4 }
+/** How hands take it: a pistol in one, a rifle in two. */
+const kindOf = (gun: Gun) => gun.o.kind === 'melee' ? 'one' : gun.o.kind === 'pistol' || gun.o.kind === 'revolver' ? 'gun' : 'long'
 /** Guns built from pieces, barrel along +Z, grip at the origin. */
 function buildGun(kind: GunKind, color?: Tint) {
   const m = new Maker(3), dark = '#2b2e34', mid = '#4a4f58', glow = color ?? '#5fe3ff'; const grip = (c = '#1d1f24') => { m.paint(c, 'rubber'); m.box(0.036, 0.12, 0.05, 0.012).turn(-0.25).at(0, -0.045, -0.012) }, guard = () => { m.paint(dark, 'metal'); m.ring(0.028, 0.005).turn(0, 0, Math.PI / 2).at(0, -0.012, 0.045) }
@@ -147,7 +149,7 @@ export const shooterPlugin: Plugin = {
       const gun = typeof x === 'number' ? this.guns[x] : x; if (!gun || !this.guns.includes(gun)) fail(`${this.label}.draw(): it has no such gun.`, `It has ${this.guns?.length ?? 0}. Give it one with ${this.label}.arm('rifle').`); this.gun = gun; gun.reloading = 0; gun.cool = 0.3; this.aiming = 0
       const first = this.player && !this.player.bot && this.player.camera.mode === 'first'
       if (first) { const f = this._fp ??= { root: new Object3D(), sway: { x: 0, y: 0 }, bob: 0, kick: 0, raise: 1, yaw: 0, pitch: 0 }; f.root.clear(); f.root.add(gun.view, hands(gun.o.kind, '#46525e')); f.root.traverse((n) => { n.castShadow = false; n.receiveShadow = true; n.renderOrder = 5; const m = (n as Mesh).material as any; if (m && !m.userData.gFill) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.userData = { ...m.userData, gFill: { value: 0.4 } }; (n as Mesh).material = c } }); f.raise = 1; g.scene.add(f.root) }
-      else { this.hold('right'); const i = this.rig.bones.handR; if (i >= 0) { const b = this.anim.bones[i], h = new Object3D(); h.add(gun.view); const k = b.getWorldScale(_v).x || 1; h.scale.setScalar(1 / k); h.rotation.set(Math.PI / 2, 0, 0); for (const c of [...b.children]) if (c.name === 'gun') b.remove(c); h.name = 'gun'; b.add(h) } }
+      else this._grip('right', gun.view, kindOf(gun), 'gun')
       this.emit('draw', gun); g.sfx?.('draw_gun', { at: this, volume: 0.4 })
     }
     C.torch = function (this: Character, o: TorchOptions = {}) { check(o, 'TorchOptions', 'hero.torch'); const old = g.torches.get(this); old?.lamp.remove(); old?.bounce.remove(); const lamp = g.light({ pos: [0, 1.5, 0], toward: [0, 1.4, 1], power: (o.power ?? 1) * 4, range: o.range ?? 26, cone: o.cone ?? 0.95, color: o.color ?? '#fff2d8', shadow: true }), bounce = g.light({ pos: [0, 1, 0], power: 0.1, range: 7, color: o.color ?? '#fff2d8' }), t: Torch = { lamp, bounce, on: o.on ?? true, charge: 1, battery: o.battery ?? Infinity }; g.torches.set(this, t); return t }

@@ -1,12 +1,12 @@
 // Moves an upright body through the world: walks up steps and slopes, slides along walls, rides platforms, pushes loose things.
-import { Quaternion, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { GROUPS } from '../physics/physics'
-import { clamp } from '../core/math'
+import { angleTo, clamp } from '../core/math'
 
 export interface MoverShape { /** Half as wide as it is. */ radius: number; /** Feet to top. */ height: number; /** Highest step it walks up. */ step: number; /** Steepest slope it can stand on, in radians. */ slope: number }
-const _d = new Vector3(), _c = new Vector3(), _n = new Vector3(), _q = new Quaternion(), RING = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const
+const _d = new Vector3(), _c = new Vector3(), _n = new Vector3(), RING = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const
 
 export class Mover {
   grounded = false
@@ -24,7 +24,7 @@ export class Mover {
   /** Stops it from sticking to the ground for a moment, set when jumping. */
   free = 0
   /** @internal */ ignore?: (e: Entity) => boolean
-  private cosSlope: number
+  private cosSlope: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
   constructor(readonly g: Game, readonly e: Entity, readonly s: MoverShape) { this.cosSlope = Math.cos(s.slope) }
 
   /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
@@ -32,10 +32,11 @@ export class Mover {
     const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, y0 = e.pos.y
     P.flush(); this.wall = false; if (this.free > 0) this.free -= dt
     _d.copy(e.vel).multiplyScalar(dt)
-    const plat = was ? this.ground : undefined
-    if (plat?.alive && plat.body && plat.body.kind !== 'static') {
-      _d.x += plat.pos.x - plat._p0.x; _d.z += plat.pos.z - plat._p0.z; _d.y += plat.pos.y - plat._p0.y
-      const turn = 2 * Math.atan2(plat.quat.y * plat._q0.w - plat.quat.w * plat._q0.y, plat.quat.w * plat._q0.w + plat.quat.y * plat._q0.y)
+    const plat = was ? this.ground : undefined, ride = this.ride
+    // Carried along by what it stands on, whether that moves by its speed, by a tween or because a game sets its place.
+    if (plat?.alive && ride.on === plat) {
+      _d.x += plat.pos.x - ride.at.x; _d.z += plat.pos.z - ride.at.z; _d.y += plat.pos.y - ride.at.y
+      const turn = angleTo(ride.yaw, plat.yaw)
       if (Math.abs(turn) > 1e-5 && Math.abs(turn) < 0.5) { const x = e.pos.x - plat.pos.x, z = e.pos.z - plat.pos.z, c = Math.cos(turn), k = Math.sin(turn); _d.x += x * c + z * k - x; _d.z += -x * k + z * c - z; e.yaw += turn }
     }
     const own = e.body?.rb, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10); _d.divideScalar(n)
@@ -70,10 +71,10 @@ export class Mover {
         if (!hit) break
       }
     }
-    this.stand(was, own, dt, skip)
+    this.stand(was, own, dt, skip); const on = this.ground as Entity | undefined; ride.on = on; if (on) { ride.at.copy(on.pos); ride.yaw = on.yaw }
     this.air = this.grounded ? 0 : this.air + dt
     // A step up or down moves the body at once and the picture smoothly.
-    if (this.grounded && was && !(plat && plat.body?.kind !== 'static')) { const dy = e.pos.y - y0 - e.vel.y * dt; if (Math.abs(dy) > 0.06) this.lift = clamp(this.lift - dy, -s.step * 1.2, s.step * 1.2) }
+    if (this.grounded && was && !(plat && (plat.body?.kind ?? 'static') !== 'static')) { const dy = e.pos.y - y0 - e.vel.y * dt; if (Math.abs(dy) > 0.06) this.lift = clamp(this.lift - dy, -s.step * 1.2, s.step * 1.2) }
     this.lift *= Math.exp(-14 * dt); if (Math.abs(this.lift) < 0.002) this.lift = 0
   }
   private stand(was: boolean, own: any, dt: number, skip: (c: any) => boolean) {
@@ -94,4 +95,3 @@ export class Mover {
     else if (steep) { const k = 18 * dt; e.vel.x += steep.x * k; e.vel.z += steep.z * k; if (e.vel.y > -6) e.vel.y = Math.min(e.vel.y, -2) }
   }
 }
-void _q

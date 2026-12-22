@@ -39,6 +39,8 @@ export interface StrikeOptions {
   kind?: string
   /** Sound of the swing. */
   sfx?: string
+  /** Effect where it lands: any name from g.fx, or false for none. */
+  fx?: string | false
   /** Runs for each thing it hits. */
   hit?: (target: any, damage: number) => void
 }
@@ -153,7 +155,7 @@ export class Shot extends Entity {
 }
 function strikeAlong(g: Game, pos: Vector3, dir: Vector3, dist: number, r: number, o: ShootOptions, skip: Set<Entity>) {
   const ignore = [o.from, ...skip].filter(Boolean) as Entity[], wall = g.physics.ray(pos, dir, { max: dist + r, ignore: [...ignore, ...g.all('shot')] }); let best: { dist: number; point: Vector3; normal: Vector3; entity?: Entity; solid: boolean } | undefined
-  if (wall && !(wall.entity && (wall.entity instanceof Character || wall.entity.maxHp > 0))) best = { dist: Math.max(0, wall.dist - r), point: wall.point, normal: wall.normal, entity: wall.entity, solid: true }
+  if (wall && !(wall.entity && (wall.entity.actor || wall.entity.maxHp > 0))) best = { dist: Math.max(0, wall.dist - r), point: wall.point, normal: wall.normal, entity: wall.entity, solid: true }
   // Living things are tested as upright capsules, a little generous, because near misses feel unfair.
   for (const e of g.entities) {
     if (!e.alive || e.maxHp <= 0 || skip.has(e) || e === o.from || (o.tag && !e.is(o.tag)) || (o.from?.team && e.team === o.from.team)) continue
@@ -267,7 +269,7 @@ export const combatPlugin: Plugin = {
           if (!foe(this, e, o.tag)) continue; const r = (e as any).radius ?? 0.5, d = this.dist(e); if (d - r > range || Math.abs(e.pos.y - this.pos.y) > Math.max(this.height, 2)) continue
           if (d > r + 0.4 && Math.abs(angleTo(this.yaw, yawOf(e.pos.x - this.pos.x, e.pos.z - this.pos.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
           const p = new Vector3(e.pos.x, this.pos.y + this.height * 0.6, e.pos.z).lerp(_v.set(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z), clamp(r / Math.max(d, 0.1)))
-          const dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike' }); if (dmg > 0) { any = true; o.hit?.(e, dmg) }
+          const dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike' }); if (dmg > 0) { any = true; if (o.fx !== false) g.fx?.(o.fx ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }); o.hit?.(e, dmg) }
         }
         if (any && this.player) { const big = (o.damage ?? 10) >= 16; (g as any).hitstop?.(big ? 0.09 : 0.05); this.player.camera.shake(big ? 0.35 : 0.2); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
         this.emit('strike', any)
@@ -294,11 +296,11 @@ export const combatPlugin: Plugin = {
     }
 
     g.shoot = (o) => {
-      check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f instanceof Character ? f.eyes.setY(f.pos.y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : o.from ? toVec(o.from).setY(o.from.pos.y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
+      check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f?.actor ? f.eyes.setY(f.pos.y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : o.from ? toVec(o.from).setY(o.from.pos.y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
       const dir = new Vector3(), speed = o.speed ?? 28
       if (o.at !== undefined) { const t: any = o.at; toVec(o.at, dir); if (t.pos) dir.y += (t.height ?? 1) * 0.55; if (o.lead && t.vel && isFinite(speed) && speed > 0) dir.addScaledVector(t.vel, dir.distanceTo(start!) / speed); dir.sub(start!); if (o.gravity && isFinite(speed) && speed > 0) { const flat = Math.hypot(dir.x, dir.z), time = flat / speed; dir.y += 0.5 * g.physics.gravity * o.gravity * time * time } }
       else if (o.dir) dir.set(o.dir.x, o.dir.y ?? 0, o.dir.z)
-      else if (f instanceof Character && f.player && !f.player.bot && f.strafe) { // Aim at what the middle of the screen shows, not past it.
+      else if (f?.actor && f.player && !f.player.bot && f.strafe) { // Aim at what the middle of the screen shows, not past it.
         const far = g.physics.ray(f.eyes, f.aim, { max: 120, ignore: [f] }); dir.copy(far ? far.point : _w.copy(f.eyes).addScaledVector(f.aim, 120)).sub(start!)
       } else if (f) dir.copy((f as any).aim ?? f.forward); else fail('g.shoot() does not know which way to fire.', 'Give it at: a target, or dir: a direction.')
       if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1); dir.normalize()
@@ -324,7 +326,7 @@ export const combatPlugin: Plugin = {
         if (o.float !== false) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
         for (const w of g.all(by)) {
           const d = Math.hypot(w.pos.x - e.pos.x, w.pos.z - e.pos.z), dy = e.pos.y - (w.pos.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
-          if (d < r + (w.radius ?? 0.4)) { if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : 'pickup'), { at: w }); if (o.fx !== false) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'] }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); return }
+          if (d < r + (w.radius ?? 0.4)) { if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : 'pickup'), { at: w }); if (o.fx !== false) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); return }
           if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (w.pos.x - e.pos.x) * k; e.pos.z += (w.pos.z - e.pos.z) * k }
         }
       })
@@ -352,8 +354,9 @@ export const combatPlugin: Plugin = {
   tick(g, dt) {
     const usable: Usable[] = (this as any).usable
     for (const e of g.entities) {
+      if (!e.actor) continue
+      if (e.age === 0) e.data.$home ??= [e.pos.x, e.pos.y, e.pos.z, e.yaw]
       if (!(e instanceof Character)) continue
-      if (e.age === 0) { e.data.$home ??= [e.pos.x, e.pos.y, e.pos.z, e.yaw] }
       const T = e._fightT; if (!T) continue
       if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
       const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) continue

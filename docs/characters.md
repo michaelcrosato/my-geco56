@@ -2,7 +2,7 @@
 > `g.character(name, { control: true })` is a finished player: runs, jumps, climbs stairs, animates, and the camera follows.
 
 ```ts
-const hero = g.character('ranger_f', { pos: [0, 0], control: true, hp: 100, hold: 'sword_iron', fight: true })
+const hero = g.character('ranger_f', { pos: [0, 0], control: true, hp: 100, hold: 'sword_1', fight: true })
 const guard = g.character('guard_m_1', { pos: [6, 4], team: 'foe', tag: 'enemy', hp: 40, brain: 'melee' })   // brains: docs ai
 ```
 Find people: `./geco find --kind character villager`; look at them: `./geco look ranger_f guard_m_1 --moves attack,roll`.

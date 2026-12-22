@@ -38,7 +38,7 @@ uniform highp sampler2D gRoof; uniform vec4 gRoofBox; uniform vec2 gShade;
 vec4 gecoRoof( vec2 p ) { return textureLod( gRoof, vec2( p.x - gRoofBox.x, gRoofBox.y - p.y ) * gRoofBox.z + 0.5, 0.0 ); }
 float gecoRim( vec2 p ) { vec2 q = abs( p - gRoofBox.xy ) * gRoofBox.z; return smoothstep( 0.5, 0.44, max( q.x, q.y ) ) * gShade.x; }
 // 1 under the open sky, 0 under a roof
-float gecoOpen( vec3 p ) { float k = gecoRim( p.xz ); return k > 0.0 ? mix( 1.0, smoothstep( -0.75, -0.25, p.y - gRoofBox.w - gecoRoof( p.xz ).b ), k ) : 1.0; }
+float gecoOpen( vec3 p ) { float k = gecoRim( p.xz ); if ( k <= 0.0 ) return 1.0; float top = gecoRoof( p.xz ).b; return top < -39.0 ? 1.0 : mix( 1.0, smoothstep( -0.75, -0.25, p.y - gRoofBox.w - top ), k ); }
 // How much of the sky a surface sees: less under trees, beside walls and inside houses
 float gecoSky( vec3 p, vec3 n ) { float k = gecoRim( p.xz ) * gShade.y; if ( k <= 0.0 ) return 1.0; p += n * 1.3; vec2 r = gecoRoof( p.xz ).rg; float d = r.x - ( p.y - gRoofBox.w + 0.35 ); if ( d <= 0.0 ) return 1.0; float v = max( r.y - r.x * r.x, 0.0 ) + 0.4; return 1.0 - k * smoothstep( 0.12, 0.92, 1.0 - v / ( v + d * d ) ); }
 `
@@ -62,7 +62,7 @@ const SUN_SHADOW = /* glsl */`
   float getSunShadow( sampler2DShadow shadowMap, SunLightShadow sunLightShadow, int shadowIndex ) {
     vec3 G = cross( dFdx( vSunShadowWorldPosition.xyz ), dFdy( vSunShadowWorldPosition.xyz ) ); float depth = vSunShadowWorldPosition.w, noise = interleavedGradientNoise( gl_FragCoord.xy ); int k = shadowIndex * SUN_LIGHT_CASCADES;
     vec4 c0 = sunShadowCascade[ k ], c1 = sunShadowCascade[ k + 1 ]; if ( depth >= c1.y ) return 1.0;
-    if ( smoothstep( c0.z, c0.y, depth ) > fract( noise * 7.0 ) ) k ++;
+    if ( smoothstep( c0.z, c0.y, depth ) > fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) ) k ++;
     mat4 M = sunShadowMatrix[ k ]; vec3 X = vec3( M[ 0 ][ 0 ], M[ 1 ][ 0 ], M[ 2 ][ 0 ] ), Y = vec3( M[ 0 ][ 1 ], M[ 1 ][ 1 ], M[ 2 ][ 1 ] ), Z = vec3( M[ 0 ][ 2 ], M[ 1 ][ 2 ], M[ 2 ][ 2 ] );
     vec3 per = vec3( length( X ), length( Y ), length( Z ) ); X /= per.x; Y /= per.y; Z /= per.z; // shadow map units per metre, and the light's own axes
     float texel = 1.0 / ( per.y * float( textureSize( shadowMap, 0 ).y ) ), len = length( vSunShadowWorldNormal ); vec3 N = len > 0.0 ? vSunShadowWorldNormal / len : -Z;

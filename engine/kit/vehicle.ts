@@ -662,7 +662,7 @@ export const vehiclePlugin: Plugin = {
       } else if ((model as any).isObject3D) ob = model as Object3D
       else { const m = check(model as VehicleModelOptions, 'VehicleModelOptions', 'g.vehicle'); kind ??= m.kind ?? 'kart'; ob = buildVehicle(g, { kind, ...looks, ...m }) }
       kind ??= 'kart'; pickNamed(VEHICLES, kind, 'kind of vehicle', 'g.vehicle')
-      const v = new Vehicle(g, o, ob, kind)
+      const v = g._make(() => new Vehicle(g, o, ob, kind))
       if (o.driver instanceof Entity) v.enter(o.driver)
       if (o.control) v.control(o.control, o.camera)
       return v

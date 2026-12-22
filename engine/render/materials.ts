@@ -68,6 +68,8 @@ export class Materials {
       const lib = this.g.assets.need('material', o.base, where), tex = (k: string) => { const t = this.g.assets.has('texture', `${o.base}/${k}`) ? this.g.assets.texture(`${o.base}/${k}`) : null; return t }
       m.map = tex('color'); m.normalMap = tex('normal'); const orm = tex('orm'); if (orm) { m.aoMap = m.roughnessMap = m.metalnessMap = orm; m.roughness = o.rough ?? 1; m.metalness = o.metal ?? (lib.metal ? 1 : 0) }
       m.normalScale = new Vector2(1, 1).multiplyScalar(lib.bump ?? 1); m.userData.tile = o.tile ?? lib.tile ?? 2
+      const glow = tex('glow'); if (glow) { m.emissiveMap = glow; m.emissive.set('#ffffff'); m.emissiveIntensity = o.power ?? lib.glow ?? 1.6 }
+      if (lib.cut) { const fine = this.g.render.quality.msaa > 0; m.alphaToCoverage = fine; m.alphaTest = fine ? 0 : lib.cut; m.side = DoubleSide }
     }
     if (o.map) { m.map = o.map; m.map.wrapS = m.map.wrapT = RepeatWrapping }
     if (o.tile) m.userData.tile = o.tile
@@ -99,8 +101,9 @@ export const materialsPlugin: Plugin = {
       md.root.traverse((o) => {
         const mesh = o as Mesh; if (!mesh.isMesh) return
         mesh.castShadow = mesh.receiveShadow = true
+        const sway = mesh.geometry.attributes._gsway; if (sway) mesh.geometry.setAttribute('gSway', sway)
         const fix = (m: any) => {
-          const x = m.userData ?? {}, key = [x.map ?? '', m.name, m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.alphaTest, m.vertexColors, !!mesh.geometry.attributes.color, !!m.map].join('|')
+          const x = m.userData ?? {}, key = [x.map ?? '', !!sway, m.name, m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.alphaTest, m.vertexColors, !!mesh.geometry.attributes.color, !!m.map].join('|')
           if (m.map) return m
           let s = shared.get(key) as any
           if (!s) {
@@ -108,6 +111,7 @@ export const materialsPlugin: Plugin = {
             const t = (k: string) => x[k] && g.assets.has('texture', x[k]) ? g.assets.texture(x[k]) : null
             s.map = t('map') ?? s.map; s.normalMap = t('normalMap') ?? s.normalMap; const orm = t('ormMap'); if (orm) { s.roughnessMap = s.metalnessMap = orm; s.aoMap = orm }
             s.emissiveMap = t('emissiveMap') ?? s.emissiveMap
+            if (sway) s.defines = { ...s.defines, GECO_WIND: '0.35' }
             if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; s.side = DoubleSide }
           }
           return s

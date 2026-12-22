@@ -327,7 +327,7 @@ export const worldPlugin: Plugin = {
     press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F)
     if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); for (const w of waters) w.frame(alpha, ripples) }
   },
-  sceneEnd() { live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
+  sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
 /** Grass bends away from players and from characters near the camera. */

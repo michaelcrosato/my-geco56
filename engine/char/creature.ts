@@ -128,6 +128,7 @@ const girth = (e: Entity): number => (e as any).radius ?? 0.5
 
 /** A living thing. Everything an entity can do, and it walks, jumps, plays moves, looks at things and shows how it feels. */
 export class Creature extends Entity {
+  override actor = true
   /** What it turned out to be: all choices made, all colours. */ made!: Resolved
   /** Metres from its feet to the top of its head. */ height = 1
   /** Metres from its middle to its side. */ radius = 0.3
@@ -490,7 +491,7 @@ export const creaturePlugin: Plugin = {
   name: 'creature', order: 6,
   install(g) { g.herd = new Herd(g); g.creature = (spec, o = {}) => {
     if (typeof spec === 'string') { if (!(spec in KINDS)) unknown(spec) } else if (spec && typeof spec === 'object') check(spec, 'CreatureLookOptions', 'g.creature'); else fail('g.creature() needs a kind or a description first.', "Example: g.creature('panda', { pos: [0, 3] }).")
-    check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); return new Creature(g, spec, o)
+    check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); return g._make(() => new Creature(g, spec, o))
   }; g.portrait = (of, o = {}) => { if (typeof of === 'string' && !(of in KINDS)) unknown(of); check(o, 'PortraitOptions', 'g.portrait'); return portrait(g, of, o) } },
   sceneStart(g) { g.scene.add(g.herd.mesh, g.herd.fur) },
   /** Creatures give way to each other. */

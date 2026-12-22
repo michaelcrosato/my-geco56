@@ -1,4 +1,4 @@
-import { Box3, Mesh, Object3D, Quaternion, Vector3, Frustum, Matrix4, Sphere } from 'three'
+import { type Bone, Box3, Mesh, Object3D, Quaternion, Vector3, Frustum, Matrix4, Sphere } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
@@ -10,7 +10,8 @@ import type { Player } from '../input/input'
 import { GROUPS } from '../physics/physics'
 import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from './anim'
 import { Mover } from './controller'
-import { mergeSkinned } from './merge'
+import { mergeSkinned, recolor } from './merge'
+import { Face } from './face'
 import { plantFeet, type FootState } from './ik'
 
 export interface HoldOptions { /** Library model in the right hand. */ right?: string; /** In the left hand, such as a shield or a torch. */ left?: string; /** On the back. */ back?: string; /** On the head. */ head?: string }
@@ -43,6 +44,8 @@ export interface CharacterOptions extends EntityOptions {
   mat?: MaterialLike
   /** Tints clothes and skin towards a colour, keeping the texture. */
   color?: Tint
+  /** Other colours for parts of the body: { top: '#336699', hair: 'black', skin: '#8a5a3a' }. ./geco find shows which parts a model has. */
+  colors?: Record<string, Tint>
   /** Other moves in place of the usual ones: { idle: 'guard', run: 'sprint' }. */
   moves?: Record<string, string>
   /** Half its width for collisions, in metres. */
@@ -81,6 +84,7 @@ const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _q2 = new Q
 
 /** Somebody with a skeleton: walks, runs, jumps, fights, talks. */
 export class Character extends Entity {
+  override actor = true
   /** Metres tall, and the height of the eyes. */
   readonly height: number; readonly eye: number; readonly radius: number
   speed: number; walkSpeed: number; sprintSpeed: number; jumpHeight: number; jumps: number; airControl: number; turnRate: number; strafe: boolean
@@ -102,12 +106,11 @@ export class Character extends Entity {
     super(g, o, new Object3D())
     this.opts = o; this.modelName = model; const md = g.assets.model(model, 'g.character')
     this.model = cloneSkinned(md.root); this.pivot.add(this.model); this._ob.add(this.pivot)
-    for (const c of [...this.model.children]) if (/_lod\d$/.test(c.name)) this.model.remove(c)
     const own = md.meta.tall ?? md.meta.size?.[1] ?? new Box3().setFromObject(this.model).getSize(new Vector3()).y, k = o.tall ? o.tall / own : 1
     this.model.scale.multiplyScalar(k); this.height = o.tall ?? own; this.eye = (md.meta.eye ?? own * 0.92) * k; this.radius = o.radius ?? clamp(this.height * 0.19, 0.2, 0.9)
-    this.model.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false } })
+    this.stride = (md.meta.stride ?? 1) * k; this.dress(this.model); this.mood = new Face(g, this.model, md.meta.rig ?? '', this.id); if (md.meta.face) this.mood.usual = md.meta.face
     if (o.mat !== undefined) { const mat = g.materials.get(o.mat, 'g.character mat'); this.model.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }) }
-    mergeSkinned(this.model, model); g.materials.own(this._ob); if (o.color !== undefined) this.model.traverse((x) => { const m = (x as Mesh).material as any; if (m?.color) m.color.set(o.color) })
+    g.materials.own(this._ob); if (o.color !== undefined) this.model.traverse((x) => { const m = (x as Mesh).material as any; if (m?.color) m.color.set(o.color) })
     this.rig = rigFor(g, model, md.root, md.meta.rig); this.anim = new Animator(this.rig, this.model)
     this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     this.mover = new Mover(g, this, { radius: this.radius, height: this.height, step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
@@ -130,10 +133,20 @@ export class Character extends Entity {
     return this
   }
 
+  /** Metres of walking per metre of the recorded walk: long legs take long steps. */ private stride = 1
+  /** Its expression, for the painted people. */ mood: Face
+  private levels: Object3D[] = []; private lv = 0
+  /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
+  private dress(from: Object3D) {
+    const meta = this.g.assets.meta('model', this.modelName)!, all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of this.levels) l.removeFromParent(); this.levels = []
+    const nameOf = (m: Object3D) => /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== from ? m.parent!.name : m.name, of = all.map((m) => { const n = nameOf(m), i = /_lod(\d)$/.exec(n); return { m, n: n.replace(/_lod\d$/, ''), i: i ? +i[1] : 0 } }), groups = [...from.children].filter((c) => (c as any).isGroup && !c.children.some((x) => (x as Bone).isBone))
+    for (let i = 0; i <= Math.max(0, ...of.map((x) => x.i)); i++) { const box = new Object3D(); box.name = 'level' + i; for (const x of of) if (x.i === i) { x.m.removeFromParent(); if (!this.off.has(x.n)) { box.add(x.m); x.m.castShadow = x.m.receiveShadow = true; x.m.frustumCulled = false } } if (!box.children.length) continue; this.model.add(box); const key = `${this.modelName}|${i}|${[...this.off].sort().join()}`; mergeSkinned(box, key); if (this.opts.colors) { const has = meta.colors ?? {}, wrong = Object.keys(this.opts.colors).find((c) => !has[c]); if (wrong) fail(`g.character('${this.modelName}'): it has no colour called "${wrong}".`, Object.keys(has).length ? `Its colours: ${Object.keys(has).join(', ')}.` : 'This model cannot be recoloured by parts. Use color for a tint of the whole body.'); recolor(box, key, this.opts.colors as any, has) } box.visible = !this.levels.length; this.levels.push(box) }
+    for (const g2 of groups) if (!g2.children.length) g2.removeFromParent(); for (const m of rigid) { if (/_lod\d$/.test(m.name)) m.removeFromParent(); m.castShadow = m.receiveShadow = true; m.frustumCulled = false }
+  }
   // ---- moves ----
   private clip(move: string, must = false): Baked | null {
     let b = this.clipOf.get(move); if (b !== undefined) return b
-    const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, info: any = fam ? a.manifest[`data:rig/${fam}`] : undefined, named = this.opts.moves?.[move] ?? move
+    const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, info: any = fam ? a.manifest[`data:rig/${fam}`] : undefined, named = this.opts.moves?.[move] ?? md.meta.instead?.[move] ?? move
     const load = (n: string): Baked | null => {
       if (fam) { const k = `${fam}/${info?.moves?.[n] ?? n}`, c = a.clip(k); if (c) return this.rig.bake(c, a.meta('clip', k)) }
       const own = md.clips.find((c) => c.name === n) ?? md.clips.find((c) => c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') === n) ?? md.clips.find((c) => { const o = OWN.find(([k]) => k === n); return o ? o[1].test(c.name) : false })
@@ -156,8 +169,11 @@ export class Character extends Entity {
   play(move: string, o: PlayOptions = {}): Promise<void> & { action: Action } {
     check(o, 'PlayOptions', `${this.label}.play`); const c = this.clip(move, true)!, speed = o.seconds ? c.dur / o.seconds : o.speed ?? 1
     let done!: () => void; const p = new Promise<void>((r) => { done = () => { this.g.clock.woke = true; r() } }) as Promise<void> & { action: Action }
+    if (c.face) this.mood.show(c.face, o.loop || o.hold ? 0 : c.dur / speed)
     p.action = this.anim.play({ clip: c, speed, loop: !!o.loop, hold: !!o.hold, upper: o.upper === true ? 1 : o.upper || 0, fadeIn: o.fade ?? 0.1, fadeOut: o.fade ?? 0.18, done, marks: (o.at ?? []).map(([t, fn]) => ({ t: t * speed, fn, hit: false })) }); return p
   }
+  /** Shows a feeling: calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it. */
+  feel(expression: string, seconds = 1.5) { this.mood.show(expression, seconds); return this }
   /** Ends the move being played. */
   stop(fade = 0.15) { this.anim.stop(undefined, fade) }
   /** Is a whole-body move playing? */
@@ -248,10 +264,10 @@ export class Character extends Entity {
     else if (s < 0.25) this.want(target, this.crouching ? 'crouch' : this.blocking ? 'block' : this.rest, 1)
     else {
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), ahead = (this.vel.x * fx + this.vel.z * fz) / s, side = (-this.vel.x * fz + this.vel.z * fx) / s
-      const gait = (n: string, w: number, natural?: number) => { const c = this.clip(n); if (!c || w <= 0) return; this.want(target, n, w); const sp = (natural ?? c.speed) || 2.5; cycle += w * clamp(s / (sp * (this.height / 1.8 || 1)), 0.55, 1.9) / c.dur * (n === 'back' || ahead >= -0.3 || !this.strafe ? 1 : 1) }
+      const gait = (n: string, w: number, natural?: number) => { const c = this.clip(n); if (!c || w <= 0) return; this.want(target, n, w); const sp = (natural ?? c.speed) || 2.5; cycle += w * clamp(s / (sp * this.stride), 0.55, 1.9) / c.dur * (n === 'back' || ahead >= -0.3 || !this.strafe ? 1 : 1) }
       if (this.crouching) gait('crouch_walk', 1)
       else if (this.strafe && (ahead < 0.75)) {
-        const f = clamp(ahead), b = clamp(-ahead), l = clamp(-side), r = clamp(side), t = f + b + l + r || 1; gait(s > this.walkSpeed * 1.6 ? 'run' : 'walk', f / t); gait('back', b / t); gait('strafe_left', l / t); gait('strafe_right', r / t)
+        const f = clamp(ahead), b = clamp(-ahead), l = clamp(-side), r = clamp(side), t = f + b + l + r || 1; const slow = s <= this.walkSpeed * 1.6, w = (n: string) => slow && this.clip(n + '_walk') ? n + '_walk' : n; gait(slow ? 'walk' : 'run', f / t); gait(w('back'), b / t); gait(w('strafe_left'), l / t); gait(w('strafe_right'), r / t)
       } else {
         const a = this.walkSpeed, b = this.speed, c = Math.max(this.sprintSpeed, b + 0.1)
         if (s <= a) { gait('walk', clamp(s / Math.max(0.1, a) * 1.4)); this.want(target, this.rest, 1 - clamp(s / Math.max(0.1, a) * 1.4)) } else if (s <= b) { const k = clamp((s - a) / Math.max(0.1, (b - a) * 0.8)); gait('walk', 1 - k); gait('run', k) } else { const k = clamp((s - b) / (c - b)); gait('run', 1 - k); gait('sprint', k) }
@@ -274,8 +290,8 @@ export class Character extends Entity {
     this.lean = damp(this.lean, this.strafe ? 0 : clamp(-turn * s * 0.035, -0.2, 0.2), 8, dt); this.pitch = damp(this.pitch, this.sprinting && s > 4 ? 0.09 : 0, 6, dt); this.squash = damp(this.squash, 0, 11, dt)
     this.pivot.rotation.set(this.pitch, 0, this.lean); const q = 1 + this.squash; this.pivot.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q))
     if (!seen) return
-    const d = this._ob.position.distanceTo(eye); this.far = d; const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
-    this.gaze(dt * every); this.anim.pose()
+    const d = this._ob.position.distanceTo(eye), far = d / Math.max(0.6, this.height) * (this.g.render.quality.name === 'low' ? 1.7 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); this.far = d; if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; this.levels[this.lv = lv].visible = true } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
+    this.gaze(dt * every); this.anim.pose(); if (far < 9) this.mood.update(dt * every)
     if (d < 16 && !this._route && !this.parent && this.g.render.quality.name !== 'low') plantFeet(this, this.feet, dt)
   }
   private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }
@@ -293,8 +309,14 @@ export class Character extends Entity {
   hold(slot: 'right' | 'left' | 'back' | 'head', name?: string): Object3D | undefined {
     if (!['right', 'left', 'back', 'head'].includes(slot)) fail(`${this.label}.hold('${slot}'): there is no such place.`, "Use 'right', 'left', 'back' or 'head'.")
     const old = this.held.get(slot); if (old) { old.removeFromParent(); this.held.delete(slot) } if (!name) return
-    const md = this.g.assets.model(name, 'hold'), item = new Object3D(), mesh = md.root.clone(true); item.add(mesh); for (const c of [...mesh.children]) if (/_lod\d$/.test(c.name)) mesh.remove(c)
-    const meta = this.g.assets.meta('model', this.modelName)!, so = meta.sockets?.[slot], B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
+    const md = this.g.assets.model(name, 'hold'), mesh = md.root.clone(true); for (const c of [...mesh.children]) if (/_lod\d$/.test(c.name)) mesh.remove(c)
+    return this._grip(slot, mesh, md.meta.hold, name)
+  }
+  /** @internal Puts any object in a hand. how says how it is held: gun, long, bow, shield, one, two. */
+  _grip(slot: 'right' | 'left' | 'back' | 'head', mesh: Object3D, how: string | undefined, name: string): Object3D | undefined {
+    const old = this.held.get(slot); if (old) { old.removeFromParent(); this.held.delete(slot) }
+    const item = new Object3D(); item.add(mesh)
+    const meta = this.g.assets.meta('model', this.modelName)!, at = slot === 'right' && (how === 'gun' || how === 'long') || slot === 'left' && (how === 'bow' || how === 'shield') ? how : slot, so = meta.sockets?.[at] ?? meta.sockets?.[slot], B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
     if (i < 0) { warn(`${this.label} has no ${slot === 'back' ? 'back' : slot + ' hand'} to hold "${name}".`, 'Pick another character or leave it out.'); return }
     if (so?.pos) item.position.fromArray(so.pos); if (so?.rot) item.quaternion.fromArray(so.rot)
     const bone = this.anim.bones[i]; bone.updateWorldMatrix(true, false); const k = bone.getWorldScale(_v).x / this._ob.getWorldScale(_w).x || 1; item.scale.setScalar(so?.scale ?? 1 / k)
@@ -306,13 +328,13 @@ export class Character extends Entity {
   part(name: string, out = new Vector3()) { const i = this.rig.bones[name === 'right' ? 'handR' : name === 'left' ? 'handL' : name] ?? this.rig.index.get(name) ?? -1; if (i < 0) return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); return this.anim.bones[i].getWorldPosition(out) }
   /** Shows or hides a named part of the model, such as a cape or helmet. */
   wear(part: string, on = true) {
-    const names: string[] = [], src = this.g.assets.model(this.modelName).root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.name) })
-    const hits = names.filter((n) => n.toLowerCase().includes(part.toLowerCase())); if (!hits.length) { warn(`${this.label} has no part called "${part}".`, `Its parts: ${names.join(', ')}.`); return this }
+    const names: string[] = [], src = this.g.assets.model(this.modelName).root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.parent !== src && (x.parent as any)?.isGroup ? x.parent!.name : x.name) })
+    const hits = [...new Set(names.map((n) => n.replace(/_lod\d$/, '')))].filter((n) => n.toLowerCase().includes(part.toLowerCase())); if (!hits.length) { warn(`${this.label} has no part called "${part}".`, `Its parts: ${names.join(', ')}.`); return this }
     for (const n of hits) on ? this.off.delete(n) : this.off.add(n)
     // Put the wanted parts of a fresh copy onto the same skeleton.
-    const copy = cloneSkinned(src), bones = new Map(this.anim.bones.map((b) => [b.name, b])), old = skinnedIn(this.model), mats = new Map<string, any>(); for (const m of old) { mats.set((m.material as any).name, m.material); m.removeFromParent() }
-    for (const m of skinnedIn(copy)) { if (this.off.has(m.name) || /_lod\d$/.test(m.name)) continue; m.skeleton.bones = m.skeleton.bones.map((b) => (bones.get(b.name) as any) ?? b); m.material = mats.get((m.material as any).name) ?? m.material; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.model.add(m) }
-    mergeSkinned(this.model, this.modelName + '|' + [...this.off].sort().join()); return this
+    const copy = cloneSkinned(src), bones = new Map(this.anim.bones.map((b) => [b.name, b])), mats = new Map<string, any>(); for (const m of skinnedIn(this.model)) mats.set((m.material as any).name, m.material)
+    for (const m of skinnedIn(copy)) { m.skeleton.bones = m.skeleton.bones.map((b) => (bones.get(b.name) as any) ?? b); m.material = mats.get((m.material as any).name) ?? m.material }
+    this.lv = 0; this.dress(copy); return this
   }
   private off = new Set<string>()
   /** Middle of the body, for aiming and effects. */
@@ -327,7 +349,7 @@ export class Character extends Entity {
   push(v: Vector3) { this.burst = undefined; this.vel.add(v); this.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { this.mover.free = 0.1; this.mover.grounded = false } }
   /** @internal */ _afterHurt(info: Hurt) {
     this.g.flashEntity?.(this, info); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
-    if (this.can('hit')) this.play(info.amount > this.maxHp * 0.3 ? 'hit_big' : 'hit', { upper: this.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
+    if (this.can('hit')) this.play(info.amount > this.maxHp * 0.3 && this.can('hit_big') ? 'hit_big' : 'hit', { upper: this.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
   }
   /** @internal */ _afterDeath() {
     this.addTag('corpse'); this.wish.set(0, 0, 0); this.rooted = 1e9; this.anim.stop(undefined, 0.08); this.watching = undefined
@@ -354,7 +376,7 @@ export const characterPlugin: Plugin = {
     let frame = 0
     g.character = (model, o = {}) => {
       if (typeof model !== 'string') fail('g.character() needs a model name first.', "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
-      check(o, 'CharacterOptions', `g.character('${model}')`); return new Character(g, model, o)
+      check(o, 'CharacterOptions', `g.character('${model}')`); return g._make(() => new Character(g, model, o))
     }
     ;(this as Plugin).postTick = (gg) => {
       const list = gg.entities.filter((e) => e instanceof Character && e.alive && !e.parent) as Character[]

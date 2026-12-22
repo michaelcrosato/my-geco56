@@ -123,7 +123,7 @@ ${AIR_GLSL}
 void main() { float d = texture( tDepth, vUv ).r; if ( d >= 0.99999 ) { o = vec4( 1.0 ); return; } vec3 p = viewPos( vUv, d );
   float s = 0.0, w = 0.0; for ( int x = 0; x < 2; x ++ ) for ( int y = 0; y < 2; y ++ ) { vec4 t = texture( tMap, vUv + ( vec2( x, y ) - 0.5 ) * uTexel ); float k = 1e-3 + exp( -abs( t.g + p.z ) / ( 0.03 * -p.z + 0.02 ) ); s += t.r * k; w += k; }
   float a = s / w; vec3 cam = uCamWorld[ 3 ].xyz, wp = ( uCamWorld * vec4( p, 1.0 ) ).xyz; float air = gecoAirAmount( wp, cam );
-  a = mix( 1.0, pow( a, uAmount ), ( 1.0 - air ) * texture( tLit, vUv ).a ); o = vec4( mix( vec3( a ), pow( vec3( a ), vec3( 0.86, 0.96, 0.92 ) ), 0.7 ), 1.0 ); }`,
+  a = mix( 1.0, pow( a, uAmount ), ( 1.0 - air ) * clamp( texture( tLit, vUv ).a, 0.0, 1.0 ) ); o = vec4( mix( vec3( a ), pow( vec3( a ), vec3( 0.86, 0.96, 0.92 ) ), 0.7 ), 1.0 ); }`,
       { ...depth(), tMap: u(null), tLit: u(null), uAmount: u(1), uCamWorld: u(new Matrix4()), uTexel: u(new Vector2()) })
     m.aoMix.blending = MultiplyBlending; m.aoMix.premultipliedAlpha = true
     m.depth = mat('depth', /* glsl */`uniform sampler2D tDepth; void main() { gl_FragDepth = texture( tDepth, vUv ).r; o = vec4( 0.0 ); }`, { tDepth: u(null) }); m.depth.depthTest = m.depth.depthWrite = true; m.depth.depthFunc = AlwaysDepth
@@ -194,7 +194,10 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
       // Without multisampling the depth being drawn into cannot be read at the same time, so it is copied first.
       if (!Q.msaa) { m.depth.uniforms.tDepth.value = T.scene.depthTexture; this.pass(m.depth, T.needDepth()) }
       L.tScene.value = T.copy.texture; L.tDepth.value = Q.msaa ? T.scene.depthTexture : T.needDepth().depthTexture; L.uRes.value.set(w, h); L.uNearFar.value.set(cam.near, cam.far)
-      gl.setRenderTarget(T.scene); gl.render(this.late, cam)
+      gl.setRenderTarget(T.scene)
+      // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines fade with it.
+      if (P.ink > 0) { const c = gl.getContext(); c.colorMask(false, false, false, true); c.clearColor(0, 0, 0, 1); c.clear(c.COLOR_BUFFER_BIT); c.colorMask(true, true, true, true); gl.state.buffers.color.reset() }
+      gl.render(this.late, cam)
     }
     const src = T.scene.texture, F = m.final.uniforms
     // 4. glow
@@ -233,7 +236,7 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     // 8. the grade
     setDepth(m.final); F.tMap.value = src; F.uRes.value.set(w, h); F.uTime.value = GLOBALS.gTime.value % 100
     F.uA.value.set(P.exposure, P.auto * (F.tLum.value ? 1 : 0), P.contrast, P.saturation); F.uB.value.set(P.warmth, P.tintShift, P.split, P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
-    F.uShadows.value.fromArray(P.shadows); F.uHighlights.value.fromArray(P.highlights); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, persp ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
+    F.uShadows.value.fromArray(P.shadows); F.uHighlights.value.fromArray(P.highlights); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
     this.quad.material = m.final; gl.setRenderTarget(out)
     if (!out) { gl.setViewport(view.x, view.y, view.w, view.h); gl.setScissor(view.x, view.y, view.w, view.h); gl.setScissorTest(true) }
     gl.render(this.holder, this.cam)
@@ -284,7 +287,7 @@ void main() {
   if ( uD.y > 0.0 ) { vec2 t = 1.0 / uRes; vec3 a = texture( tMap, q + vec2( t.x, 0 ) ).rgb, b = texture( tMap, q - vec2( t.x, 0 ) ).rgb, d = texture( tMap, q + vec2( 0, t.y ) ).rgb, e = texture( tMap, q - vec2( 0, t.y ) ).rgb; vec3 av = ( a + b + d + e ) * 0.25; vec3 lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); col = clamp( col + ( col - av ) * uD.y, min( lo, col ), max( hi, col ) ); }
   if ( uInk.w > 0.0 ) {
     float d0 = texture( tDepth, q ).r, k = bend( q, uInk.w / uRes ), crowd = textureLod( tInk, q, uOn.w ).r, edge = smoothstep( 0.012, 0.05, k ) * max( smoothstep( 0.42, 0.2, crowd ), smoothstep( 0.35, 0.9, k ) );
-    vec3 p = viewPos( q, min( d0, 0.9999 ) ); float air = gecoAirAmount( ( uCamWorld * vec4( p, 1.0 ) ).xyz, uCamWorld[ 3 ].xyz ); col = mix( col, uInk.rgb, edge * ( 1.0 - air ) * 0.92 );
+    vec3 p = viewPos( q, min( d0, 0.9999 ) ); float air = gecoAirAmount( ( uCamWorld * vec4( p, 1.0 ) ).xyz, uCamWorld[ 3 ].xyz ); col = mix( col, uInk.rgb, edge * ( 1.0 - air ) * 0.92 * mix( 1.0, texture( tMap, q ).a, uOn.y ) );
   }
   if ( uSunlight.r > 0.0 ) { float z = -viewZ( texture( tDepth, q ).r ), s = 0.0, w = 0.0; for ( int x = 0; x < 2; x ++ ) for ( int y = 0; y < 2; y ++ ) { vec2 t = texture( tBeams, q + ( vec2( x, y ) - 0.5 ) * uBeams ).rg; float k = 1e-3 + exp( -abs( t.g - z ) / ( 0.05 * z + 0.05 ) ); s += t.r * k; w += k; } col += uSunlight * s / w; }
   if ( uC.x > 0.0 ) { vec3 b = texture( tBloom, q ).rgb; col += b * uC.x * 0.22; }

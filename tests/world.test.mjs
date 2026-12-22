@@ -12,7 +12,7 @@ test('the collider is the drawn ground, and the same seed makes the same world',
     const r = await s.eval((g) => {
       const w = g.state.w, t = w.terrain; let off = 0, sum = 0, n = 0; g.physics.flush()
       const rock = (c) => c.shape.type === g.physics.R.ShapeType.HeightField
-      for (let k = 0; k < 900; k++) { const x = (((k * 7919) % 1000) / 1000 - 0.5) * 118, z = (((k * 104729) % 1000) / 1000 - 0.5) * 118, h = g.physics.world.castRay(new g.physics.R.Ray({ x, y: 300, z }, { x: 0, y: -1, z: 0 }), 600, true, undefined, undefined, undefined, undefined, rock); off = Math.max(off, Math.abs(300 - h.timeOfImpact - g.groundAt(x, z))); n++ }
+      for (let k = 0; k < 900; k++) { const x = (((k * 7919) % 1000) / 1000 - 0.5) * 118, z = (((k * 104729) % 1000) / 1000 - 0.5) * 118, h = g.physics.world.castRay(new g.physics.R.Ray({ x, y: 300, z }, { x: 0, y: -1, z: 0 }), 600, true, undefined, undefined, undefined, undefined, rock); off = Math.max(off, Math.abs(300 - h.timeOfImpact - g.terrainHeight(x, z))); n++ }
       for (let k = 0; k < t.h.length; k++) sum = (Math.imul(sum, 31) + Math.round(t.h[k] * 1024)) | 0
       const items = w.plants.taken.map((p) => [p.x, p.z, p.r]); return { off, sum, n, nan: t.h.some((v) => !(Math.abs(v) < 1e4)), items: items.length, first: items.slice(0, 40) }
     })

@@ -36,6 +36,15 @@ const rapier = {
     })
   },
 }
+const names = {
+  name: 'three-names', setup(b) {
+    b.onLoad({ filter: /three[\\/]build[\\/]three\.core\.js$/ }, (a) => {
+      const src = fs.readFileSync(a.path, 'utf8'), out = src.replace(/function generateUUID\(\) \{[\s\S]*?\n\}/, "let _made = 0;\nfunction generateUUID() { return 'o' + ( ++ _made ).toString( 36 ); }")
+      if (out === src) throw new Error('three.js changed: generateUUID was not found.')
+      return { contents: out, loader: 'js' }
+    })
+  },
+}
 const engine = {
   name: 'geco', setup(b) {
     b.onResolve({ filter: /^geco(\/.*)?$/ }, (a) => ({ path: path.join(ROOT, 'engine', a.path === 'geco' ? 'index.ts' : a.path.slice(5) + '.ts') }))
@@ -64,7 +73,14 @@ export function chooseAssets(words, catalog, extra = []) {
   for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }
   // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
   const moves = new Set(words); for (const w of words) for (const m of needs.moves[w] ?? []) moves.add(m)
-  for (const m of [...chosen.values()]) if (m.rig && catalog.rigs[m.rig]) { const rig = catalog.rigs[m.rig]; for (const [move, clip] of Object.entries(rig.moves)) if (rig.base.includes(move) || moves.has(move)) add(`clip:${m.rig}/${clip}`, move) ; for (const w of moves) if (catalog.has('clip', `${m.rig}/${w}`)) add(`clip:${m.rig}/${w}`, w) }
+  for (const m of [...chosen.values()]) {
+    const rig = m.rig && catalog.rigs[m.rig]; if (!rig) continue
+    const want = new Set(moves); for (const w of moves) if (rig.also && Object.hasOwn(rig.also, w)) for (const x of rig.also[w]) want.add(x)
+    for (const [move, clip] of Object.entries(rig.moves)) if (rig.base.includes(move) || want.has(move)) add(`clip:${m.rig}/${clip}`, move)
+    for (const w of moves) if (catalog.has('clip', `${m.rig}/${w}`)) add(`clip:${m.rig}/${w}`, w)
+    // a zombie walks its own way
+    for (const [move, clip] of Object.entries(m.instead ?? {})) if (rig.base.includes(move) || want.has(move)) add(`clip:${m.rig}/${rig.moves[clip] ?? clip}`, move)
+  }
   return { chosen, missing }
 }
 const TYPES = { glb: 'glb', gltf: 'glb', png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', mp3: 'mp3', ogg: 'ogg', wav: 'wav', m4a: 'm4a', woff2: 'woff2', ttf: 'ttf', json: 'json', svg: 'svg', hdr: 'hdr' }
@@ -82,7 +98,7 @@ export async function buildGame(game, { minify = true, write = true } = {}) {
   try {
     out = await esbuild({
       entryPoints: [game.entry], bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', metafile: true, legalComments: 'none', logLevel: 'silent',
-      plugins: [engine, rapier], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
+      plugins: [engine, rapier, names], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
     })
   } catch (e) {
     const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)

@@ -190,7 +190,7 @@ export class Game {
   private byOrder?: Plugin[]
   private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
-    if (this.sceneName) this._leave()
+    const first = !this.sceneName; if (!first) this._leave()
     this.sceneName = name; this.sceneParams = params; this.over = false; this.speed = 1; this.state = {}
     this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
     this.rng.seed(`${this.seed}/${name}`)
@@ -204,7 +204,7 @@ export class Game {
     } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
     this.inTick = false
-    this.emit('fade', 'in', 0.45)
+    if (!first) this.emit('fade', 'in', 0.45) // the loading screen has its own way out
   }
   private _leave() {
     for (const f of this.ends) guard('g.onEnd()', f)
@@ -253,6 +253,8 @@ export class Game {
     this.entities.push(e); this._retag(e); this.scene.add(e._ob)
     if (this.entities.length === 3000) warn('There are 3000 entities.', 'Use g.scatter() for scenery, and e.remove() or life for bullets and debris.')
   }
+  /** @internal Makes something; if that fails half-way, nothing of it stays behind. */
+  _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) this._remove(x, true); throw e } }
   /** @internal */ _retag(e: Entity) {
     for (const [t, s] of this.byTag) if (!e.tags.has(t)) s.delete(e)
     for (const t of e.tags) { let s = this.byTag.get(t); if (!s) this.byTag.set(t, s = new Set()); s.add(e) }

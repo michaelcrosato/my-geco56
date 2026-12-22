@@ -225,7 +225,7 @@ class Batch extends BatchedMesh {
 class Fur extends BatchedMesh {
   readonly rows: { value: Int32Array }; used = 0; readonly most = FURRY
   constructor(readonly skin: Batch, tex: { value: DataTexture }) {
-    const rows = { value: new Int32Array(FURRY) }; super(FURRY * SHELLS, 1, 1, skinMaterial(tex, rows)); this.rows = rows; this.name = 'fur'; this.frustumCulled = this.perObjectFrustumCulled = this.sortObjects = false; this.receiveShadow = true; this.userData.noCollide = true; this.matrixAutoUpdate = false
+    const rows = { value: new Int32Array(FURRY) }; super(FURRY * SHELLS, 1, 1, skinMaterial(tex, rows)); this.rows = rows; this.name = 'fur'; this.frustumCulled = this.perObjectFrustumCulled = this.sortObjects = false; this.receiveShadow = true; this.userData.noCollide = true; this.matrixAutoUpdate = false; this.visible = false
     const me = this as any; me._instanceInfo = Array.from({ length: FURRY * SHELLS }, () => ({ visible: false, active: true, geometryIndex: 0 })); this.share()
   }
   /** Takes over the herd's geometry, which moves when it grows. */

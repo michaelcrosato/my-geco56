@@ -17,10 +17,12 @@ export async function play(body, { config = '', imports = '', device, page, tool
   fs.writeFileSync(path.join(dir, 'main.ts'), /\bgame\s*\(/.test(body) ? body : `import { game, vec, deg, THREE, Entity${imports ? ', ' + imports : ''} } from 'geco'\ngame({ title: 'Test ${n}', ${config ? config + ',' : ''} play(g) {\n${body}\n} })\nvoid vec; void deg; void THREE; void Entity\n`)
   for (const [f, data] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), data) }
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), s = await openGame(built, { device, page, live, tool: { quality: 'low', scene: 'play', ...tool } })
+  // A game that did not start says why as soon as a test wants something of it. Tests about mistakes only read errors().
+  const alive = async () => { if (s.state !== 'ready') throw new Error(`The test game did not start: ${s.state}\n${(await s.problems()).map((p) => p.text).join('\n')}`) }
   return {
     ...s, built,
-    /** Runs some seconds of game time. */ run: (sec) => s.page.evaluate((x) => window.__geco.run(x), sec),
-    /** Evaluates a function in the page; g is the game. */ eval: (fn, arg) => s.page.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`),
+    /** Runs some seconds of game time. */ run: async (sec) => { await alive(); return s.page.evaluate((x) => window.__geco.run(x), sec) },
+    /** Evaluates a function in the page; g is the game. */ eval: async (fn, arg) => { await alive(); return s.page.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) },
     /** Texts of all errors (and warnings if asked). */ errors: async (warnings = false) => (await s.problems()).filter((p) => warnings || p.level === 'error').map((p) => p.text),
     shot: (file) => s.page.screenshot({ path: file }),
   }

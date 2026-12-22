@@ -588,6 +588,11 @@
      "optional": true,
      "doc": "Tints clothes and skin towards a colour, keeping the texture."
     },
+    "colors": {
+     "type": "Record<string, Tint>",
+     "optional": true,
+     "doc": "Other colours for parts of the body: { top: '#336699', hair: 'black', skin: '#8a5a3a' }. ./geco find shows which parts a model has."
+    },
     "moves": {
      "type": "Record<string, string>",
      "optional": true,
@@ -6038,6 +6043,11 @@
      "optional": true,
      "doc": "Sound of the swing."
     },
+    "fx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Effect where it lands: any name from g.fx, or false for none."
+    },
     "hit": {
      "type": "((target: any, damage: number) => void)",
      "optional": true,
@@ -7481,6 +7491,13 @@
   },
   {
    "on": "Character",
+   "name": "feel",
+   "sig": "feel(expression: string, seconds?)",
+   "doc": "Shows a feeling: calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
    "name": "guns",
    "sig": "guns: Gun[]",
    "doc": "The guns it carries, and the one in its hands.",
@@ -7519,6 +7536,13 @@
    "name": "look",
    "sig": "look(at?: Place)",
    "doc": "Turns its head to a place or an entity. Pass nothing to look ahead again.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
+   "name": "mood",
+   "sig": "mood: Face",
+   "doc": "Its expression, for the painted people.",
    "file": "engine/char/character.ts"
   },
   {

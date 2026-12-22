@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const HATS: Record<string, [string, string]> = { hero: ['#3f7fd8', '#f2c84b'], raider: ['#c8493a', '#5b2a26'], archer: ['#7a9b3a', '#3d4f22'], guard: ['#6b6f86', '#2e3145'], monk: ['#e6d9b8', '#a0703a'], folk: ['#d79a5a', '#7d4a2c'], sheep: ['#f4f1ea', '#3b3634'], beast: ['#8a4fb0', '#33204a'] }
 const MODELS: Record<string, string[]> = { hero: ['ranger_f'], raider: ['bandit_m', 'bandit_f'], archer: ['hunter_m'], guard: ['guard_m_1'], monk: ['monk'], folk: ['villager_m_1', 'villager_f_1', 'villager_f_3'], beast: ['orc'] }
-const HOLDS: Record<string, string> = { hero: 'sword_iron', raider: 'axe_bronze', guard: 'spear_iron' }; let count = 0
+const HOLDS: Record<string, string> = { hero: 'sword_1', raider: 'axe_battle', guard: 'spear' }; let count = 0
 const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), pegs = new Map<string, THREE.BufferGeometry>()
 /** A turned wooden figure, 1 m tall, all in one mesh. */
 function peg(sort: string): THREE.BufferGeometry {

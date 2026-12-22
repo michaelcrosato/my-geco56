@@ -67,14 +67,16 @@ function rampGeometry(w: number, h: number, d: number, tile: number) {
   tri([-x, -y, -z], [-x, -y, z], [-x, y, z]); tri([x, -y, -z], [x, y, z], [x, -y, z])
   g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g
 }
+/** Round shapes: the side wraps the texture round; the flat ends show it straight, at the same size. */
+function roundUv(g: BufferGeometry, u: number, v: number, tile: number) { const a = g.attributes.uv, n = g.attributes.normal, p = g.attributes.position; for (let i = 0; i < a.count; i++) if (Math.abs(n.getY(i)) > 0.999) a.setXY(i, p.getX(i) / tile, p.getZ(i) / tile); else a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g }
 function scaleUv(g: BufferGeometry, u: number, v: number) { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g }
 
 const shapes: Record<string, (o: ShapeOptions, tile: number) => { geo: BufferGeometry; key: string; body: BodyOptions['shape']; half: number }> = {
   box(o, tile) { const s = o.size ?? 1, [w, h, d] = typeof s === 'number' ? [s, s, s] : s, r = o.round ?? Math.min(0.04, Math.min(w, h, d) * 0.12); return { geo: boxGeometry(w, h, d, r, tile), key: `box${w},${h},${d},${r}`, body: 'box', half: h / 2 } },
   ramp(o, tile) { const s = o.size ?? [2, 1, 3], [w, h, d] = typeof s === 'number' ? [s, s, s] : s; return { geo: rampGeometry(w, h, d, tile), key: `ramp${w},${h},${d}`, body: 'hull', half: h / 2 } },
   ball(o, tile) { const r = o.r ?? (typeof o.size === 'number' ? o.size / 2 : 0.5); return { geo: scaleUv(new SphereGeometry(r, 32, 20), 6.28 * r / tile, 3.14 * r / tile), key: `ball${r}`, body: 'ball', half: r } },
-  cylinder(o, tile) { const r = o.r ?? 0.5, h = o.h ?? 1; return { geo: scaleUv(new CylinderGeometry(r, r, h, Math.min(64, 20 + Math.round(r * 8))), Math.max(1, Math.round(6.28 * r / tile)), h / tile), key: `cyl${r},${h}`, body: 'cylinder', half: h / 2 } },
-  cone(o, tile) { const r = o.r ?? 0.5, h = o.h ?? 1; return { geo: scaleUv(new ConeGeometry(r, h, 28), 6.28 * r / tile, h / tile), key: `cone${r},${h}`, body: 'cone', half: h / 2 } },
+  cylinder(o, tile) { const r = o.r ?? 0.5, h = o.h ?? 1; return { geo: roundUv(new CylinderGeometry(r, r, h, Math.min(64, 20 + Math.round(r * 8))), Math.max(1, Math.round(6.28 * r / tile)), h / tile, tile), key: `cyl${r},${h}`, body: 'cylinder', half: h / 2 } },
+  cone(o, tile) { const r = o.r ?? 0.5, h = o.h ?? 1; return { geo: roundUv(new ConeGeometry(r, h, 28), Math.max(1, Math.round(6.28 * r / tile)), h / tile, tile), key: `cone${r},${h}`, body: 'cone', half: h / 2 } },
   capsule(o, tile) { const r = o.r ?? 0.4, h = o.h ?? 1.6; return { geo: scaleUv(new CapsuleGeometry(r, Math.max(0.001, h - 2 * r), 8, 24), 6.28 * r / tile, h / tile), key: `cap${r},${h}`, body: 'capsule', half: h / 2 } },
   ring(o) { const r = o.r ?? 1, t = o.h ?? 0.15; return { geo: new TorusGeometry(r, t, 14, 48), key: `ring${r},${t}`, body: 'mesh', half: r + t } },
   plane(o, tile) { const s = o.size ?? 1, [w, , d] = typeof s === 'number' ? [s, s, s] : s; const g = scaleUv(new PlaneGeometry(w, d), w / tile, d / tile); g.rotateX(-Math.PI / 2); return { geo: g, key: `plane${w},${d}`, body: 'box', half: 0 } },
@@ -94,6 +96,8 @@ declare module '../game' {
     /** Your own geometry, drawn in batches like everything else. */ mesh(geometry: BufferGeometry, o?: ShapeOptions): Prop
   }
 }
+/** What a tree bumps into: its trunk, not its crown. */
+const trunkOf = ([r, h]: [number, number] = [0.3, 2.5]) => new Mesh(new CylinderGeometry(r, r, h, 8).translate(0, h / 2, 0))
 export const propsPlugin: Plugin = {
   name: 'props',
   install(g) {
@@ -123,7 +127,7 @@ export const propsPlugin: Plugin = {
       const real = () => { const c = md.root.clone(true); for (const k of [...c.children]) if (/_lod\d$/.test(k.name)) c.remove(k); if (mat) c.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }); return c }
       const e = new Prop(g, opt, `${name}|${mat?.uuid ?? ''}|${o.shadow !== false}`, () => { const p = partsOf(md.root, o.shadow !== false); if (mat) for (const x of p) x.material = mat; return p }, real)
       const col = md.meta.col ?? 'auto'
-      if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, real())
+      if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (col === 'trunk' ? 'cylinder' : o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, col === 'trunk' && !o.shape ? trunkOf(md.meta.trunk) : real())
       e._batch(); return e
     }
   },

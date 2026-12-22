@@ -1,15 +1,14 @@
 // How creatures get about: walking, jumping, dashing, paddling, hovering, or rolling about as a ball. It runs in steps, so it is the
-// same on every machine. What stands in the way is settled by Slider, which has the members of Mover in controller.ts: either will do.
-import RAPIER from '@dimforge/rapier3d-compat'
+// same on every machine. What stands in the way is settled by Mover, as for characters.
 import { BufferGeometry, CapsuleGeometry, Mesh, SphereGeometry, Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
-import { angleTo, clamp } from '../core/math'
+import { clamp } from '../core/math'
 import { GROUPS } from '../physics/physics'
+import { Mover } from './controller'
 
 /** Gap the capsule keeps from the world. */
-const GAP = 0.02, _up = new Vector3(0, 1, 0), _at = { x: 0, y: 0, z: 0 }, _by = { x: 0, y: 0, z: 0 }, _mid = { x: 0, y: 0, z: 0 }
-const shared = new WeakMap<RAPIER.World, RAPIER.KinematicCharacterController>()
+const GAP = 0.02
 
 /** Finds out what is underfoot, within reach. Returns whether there is anything. */
 function feel(m: { ground?: Entity; normal: Vector3 }, e: Entity, height: number, reach: number) {
@@ -17,44 +16,11 @@ function feel(m: { ground?: Entity; normal: Vector3 }, e: Entity, height: number
   m.ground = on ? h!.entity : undefined; if (on) { m.normal.lerp(h!.normal, 0.35).normalize(); if (gap < 0 && e.body?.kind !== 'dynamic') e.pos.y = h!.y } return on
 }
 
-/** Slides an upright capsule through the world: up steps and slopes, along walls, carried by platforms, shoving loose things. */
-export class Slider {
-  grounded = false
-  /** Seconds since it last stood on something. */ air = 0
-  readonly normal = new Vector3(0, 1, 0)
-  /** What it stands on, if that is an entity. */ ground?: Entity
-  /** Height the picture still has to catch up after a step. */ lift = 0
-  /** Heaviest loose thing it can shove, in kilograms. */ strength = 90
-  /** Seconds it will not stick to the ground, set when it jumps. */ free = 0
-  private mid: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
-  constructor(readonly g: Game, readonly e: Entity, readonly s: { radius: number; height: number; step: number; slope: number }) { this.mid = Math.max(0.01, (s.height - GAP) / 2 - s.radius) + s.radius + GAP }
-  /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
-  move(dt: number) {
-    const { e, s, g } = this, v = e.vel, was = this.grounded, y0 = e.pos.y, base = this.ground, ride = this.ride; let bx = 0, by = 0, bz = 0
-    if (this.free > 0) this.free -= dt; this.air = was ? 0 : this.air + dt; this.lift = Math.abs(this.lift) < 0.002 ? 0 : this.lift * Math.exp(-14 * dt)
-    if (base && ride.on === base) { // carried along, and round, by what it stands on
-      const t = angleTo(ride.yaw, base.yaw), x = e.pos.x - ride.at.x, z = e.pos.z - ride.at.z, c = Math.cos(t), k = Math.sin(t); bx = base.pos.x - ride.at.x + (x * c + z * k - x); by = base.pos.y - ride.at.y; bz = base.pos.z - ride.at.z + (z * c - x * k - z); if (Math.abs(t) > 1e-6) e.yaw += t; if (bx * bx + by * by + bz * bz > 4) bx = by = bz = 0
-    }
-    ride.on = base; if (base) { ride.at.copy(base.pos); ride.yaw = base.yaw }
-    // Standing still on something that does not move needs no work; it looks down now and then in case the floor is gone.
-    const stick = was && this.free <= 0 && v.y <= 0; if (stick && v.x * v.x + v.z * v.z < 1e-6 && !bx && !by && !bz && (g.clock.tick + e.id) % 12) { v.y = 0; return }
-    let k = shared.get(g.physics.world); if (!k) { k = g.physics.world.createCharacterController(GAP); k.setApplyImpulsesToDynamicBodies(true); shared.set(g.physics.world, k) }
-    g.physics.flush(); k.setMaxSlopeClimbAngle(s.slope); k.setMinSlopeSlideAngle(s.slope + 0.1); k.setCharacterMass(this.strength); k.enableAutostep(s.step, s.radius * 0.4, false); if (stick) k.enableSnapToGround(s.step); else k.disableSnapToGround()
-    const c = e.body!.colliders[0]; _at.x = e.pos.x; _at.y = e.pos.y + this.mid; _at.z = e.pos.z; c.setTranslation(_at); _by.x = v.x * dt + bx; _by.y = v.y * dt + by; _by.z = v.z * dt + bz; k.computeColliderMovement(c, _by, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery)
-    const m = k.computedMovement(); _mid.y = this.mid; c.setTranslationWrtParent(_mid); e.pos.x += m.x; e.pos.y += m.y; e.pos.z += m.z; this.grounded = k.computedGrounded() && v.y <= 0.01 && this.free <= 0
-    // Walls take away the speed that runs into them.
-    const mx = (m.x - bx) / dt, mz = (m.z - bz) / dt; if (Math.abs(mx) < Math.abs(v.x)) v.x += (mx - v.x) * 0.5; if (Math.abs(mz) < Math.abs(v.z)) v.z += (mz - v.z) * 0.5; if (v.y > 0 && m.y - by < v.y * dt * 0.3) v.y = 0
-    if (this.grounded) { v.y = 0; if (!was || (g.clock.tick + e.id) % 4 === 0) feel(this, e, s.height, 0.4) } else { this.ground = undefined; this.normal.lerp(_up, 0.2) }
-    // A step moves the body at once and the picture smoothly: whatever it rose or sank beyond what the slope explains.
-    const n = this.normal, odd = e.pos.y - y0 - by + (m.x * n.x + m.z * n.z) / Math.max(0.4, n.y); if (this.grounded && was && Math.abs(odd) > 0.004) this.lift = clamp(this.lift - odd, -s.step * 1.2, s.step * 1.2)
-  }
-}
-
 export interface WalkSetup { radius: number; height: number; /** Kilograms. */ mass: number; /** Metres above the ground, for those that fly. */ hover: number; ball: boolean; bounce?: number; step?: number }
 interface Legs extends Entity { jumpHeight: number; jumps: number }
 /** Turns wishes into speed: where to go, when to jump, how to dash. */
 export class Walker {
-  /** Settles what is in the way. */ readonly mover: Slider
+  /** Settles what is in the way. */ readonly mover: Mover
   /** Where it wants to go, in metres per second along x and z. */ readonly want = new Vector3()
   /** Its running speed, which sets how hard it pushes off. */ top = 5
   /** Seconds left in which a blow carries it and it can hardly steer. */ slide = 0
@@ -64,7 +30,7 @@ export class Walker {
     const { radius: r, height: h, ball } = o, g = e.g, step = o.step ?? Math.min(0.42, h * 0.3), half = Math.max(0.01, (h - GAP) / 2 - r), geo = (ball ? new SphereGeometry(r, 8, 6).translate(0, r, 0) : new CapsuleGeometry(r, half * 2, 3, 8).translate(0, half + r + GAP, 0)) as BufferGeometry, s = e.scale.clone(); e.scale.set(1, 1, 1)
     const b = g.physics.add(e, ball ? { body: 'dynamic', shape: 'ball', upright: true, mass: o.mass, bounce: o.bounce ?? 0.55, friction: 0, drag: 0 } : { body: 'kinematic', shape: 'capsule' }, new Mesh(geo))!; e.scale.copy(s); geo.dispose()
     if (!ball) for (const c of b.colliders) c.setCollisionGroups(GROUPS.character)
-    this.mover = new Slider(g, e, { radius: r, height: h, step, slope: 0.9 }); this.mover.strength = o.mass
+    this.mover = new Mover(g, e, { radius: r, height: h, step, slope: 0.9 }); this.mover.strength = o.mass
   }
   /** Jumps now, or as soon as it lands if that is within a moment. In the air it uses up a further jump, if it has one. */
   jump(): boolean {
