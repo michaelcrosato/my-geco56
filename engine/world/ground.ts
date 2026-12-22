@@ -172,6 +172,8 @@ export class Ground {
   }
   /** Paints the picture from above again, after paths or heights changed. */
   paintMap() { this.uniforms.tColor.value = null; this.pass ??= new Pass(this.g, MAP_FRAG, this.uniforms); this.pass.run(this.target); this.uniforms.tColor.value = this.tColor = this.target.texture }
+  /** Water lies on this ground: wet banks, and light that plays on the bed. waves is how high they run up the shore. */
+  wet(waves = 0) { const c = this.uniforms.uCaustic.value; c.x = 1; c.y = Math.max(c.y, 0.1 + waves * 0.3) }
   dispose() { freeTexture(this.a); freeTexture(this.b); this.target.dispose(); this.pass?.dispose(); this.material.dispose() }
 }
 const MAP_FRAG = GRID_GLSL + RULES_GLSL + /* glsl */`uniform sampler2DArray tGroundA; uniform vec4 uGrassFar;
@@ -235,9 +237,11 @@ Surf groundSurface() {
   float turf = far.a * ( 1.0 - smoothstep( uFade.z, uFade.w, dist ) ); c *= 1.0 - 0.45 * turf;
   r.color = mix( c, far.rgb, fade );
   r.n = normalize( N + n * ( 1.0 - fade * 0.8 ) * 1.1 );
-  if ( uCaustic.x > 0.0 && vAt.y < uLevel + 0.12 ) {
-    float d = uLevel - vAt.y; vec2 q = vAt.xz * 0.11; vec4 k1 = texture( tNoise, q + vec2( uSeaTime * 0.013, uSeaTime * 0.009 ) ), k2 = texture( tNoise, q * 1.37 - vec2( uSeaTime * 0.011, -uSeaTime * 0.012 ) + 0.31 );
-    float cs = pow( clamp( 1.0 - ( k1.b + k2.b ) * 0.9, 0.0, 1.0 ), 3.0 ) * 2.6; r.color *= mix( 1.0, 0.62, smoothstep( -0.12, 0.1, d ) ); r.color *= 1.0 + cs * uCaustic.x * smoothstep( 0.02, 0.4, d ) * exp( -max( d, 0.0 ) * 0.35 ); r.rough = mix( r.rough, 0.25, smoothstep( -0.12, 0.02, d ) );
+  float d = nm.w - vAt.y; /* the water beside this place */
+  if ( uCaustic.x > 0.0 && d > - uCaustic.y - 0.4 && nm.w > - 900.0 ) {
+    float damp = d + ( s.b.r - 0.5 ) * 0.22, soaked = smoothstep( - uCaustic.y - 0.03, 0.02 - uCaustic.y * 0.6, damp ); r.color *= mix( 1.0, 0.78, smoothstep( - uCaustic.y - 0.34, - uCaustic.y - 0.06, damp ) ) * mix( 1.0, 0.6, soaked ); r.rough = mix( r.rough, 0.3, soaked * ( 1.0 - 0.5 * fade ) );
+    if ( d > 0.0 ) { vec2 q = vAt.xz * 0.11; vec4 k1 = texture( tNoise, q + vec2( uSeaTime * 0.013, uSeaTime * 0.009 ) ), k2 = texture( tNoise, q * 1.37 - vec2( uSeaTime * 0.011, -uSeaTime * 0.012 ) + 0.31 );
+      r.color *= 1.0 + pow( clamp( 1.0 - ( k1.b + k2.b ) * 0.9, 0.0, 1.0 ), 3.0 ) * 2.0 * smoothstep( 0.1, 0.9, d ) * exp( - d * 0.3 ); }
   }
   return r;
 }

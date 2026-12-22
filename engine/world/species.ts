@@ -1,6 +1,6 @@
 // What grows and lies about: every kind of plant and rock by name, as a recipe for the generators in flora.ts.
 import type { BufferGeometry } from 'three'
-import { bamboo, bush, cactus, crystals, log, merge, mushroom, palm, pine, reeds, rock, rosette, strange, tree, type LeafColors } from './flora'
+import { bamboo, bush, cactus, crystals, lily, log, merge, mushroom, palm, pine, reeds, rock, rosette, strange, tree, type LeafColors } from './flora'
 
 export interface Species {
   /** Builds one variant at one level of detail (0 is nearest). */ make: (variant: number, lod: number) => BufferGeometry
@@ -58,6 +58,7 @@ export const SPECIES: Record<string, Species> = {
   banana: { make: (v, l) => rosette(v + 2, { r: 2.6, n: 9, up: 1.3, wide: 0.2, leaf: TROPIC, pic: 'big', arch: 2, rings: 2, stalk: 0.9 }, l), variants: 2, room: 1.2, vary: 0.1, far: 150 }, monstera: herb((v, l) => rosette(v + 7, { r: 1.25, n: 10, up: 1.1, wide: 0.32, leaf: JUNGLE, pic: 'big', arch: 1.5, rings: 2 }, l), { room: 0.7, far: 100 }), bird_flower: herb((v, l) => rosette(v + 9, { r: 1.1, n: 10, up: 1.25, wide: 0.13, leaf: TROPIC, pic: 'big', arch: 1.1, bloom: '#ff4a2a' }, l), { room: 0.5 }), agave: herb((v, l) => rosette(v + 11, { r: 0.75, n: 18, up: 1.1, wide: 0.13, leaf: C('#3f6a58 #6f9a80 #b8d0a8'), pic: 'plain', arch: 0.55, rings: 3, fleshy: true }, l), { room: 0.6, far: 100 }), aloe_red: herb((v, l) => rosette(v + 13, { r: 0.7, n: 14, up: 1.25, wide: 0.12, leaf: C('#7a2a1c #c4522c #f09a54'), pic: 'plain', arch: 0.35, rings: 2, fleshy: true }, l), { room: 0.5 }),
   bamboo: { make: (v, l) => bamboo(v + 1, { tall: 8, canes: 11, r: 0.95, leaf: C('#2a5a20 #5f9a34 #b0d65c'), cane: ['#4a6a24', '#a8b84a'] }, l), variants: 2, room: 1.1, solid: 0.7, high: 4, vary: 0.1 },
   reeds: herb((v, l) => reeds(v, { tall: 1.7, n: 26, r: 0.7, col: ['#3f5220', '#a8b45a'], head: '#5a3820' }, l), { room: 0.5, far: 110 }), reeds_dark: herb((v, l) => reeds(v + 4, { tall: 1.9, n: 24, r: 0.7, col: ['#2a3218', '#7a8240'], head: '#38261a' }, l), { room: 0.5, far: 110 }), reeds_dry: herb((v, l) => reeds(v + 8, { tall: 1.3, n: 24, r: 0.55, col: ['#7a5c2c', '#e0c070'] }, l), { room: 0.5, far: 110 }),
+  lily: herb((v, l) => lily(v + 1, { r: 0.9, n: 5 + v, leaf: C('#1f5226 #43883a #8cbf55'), bloom: ['#ffc4dc', '', '#fff6fa'][v] || undefined }, l), { variants: 3, room: 0.7, far: 120 }),
   // dry places
   saguaro: { make: (v, l) => cactus(v + 1, { tall: 5, r: 0.3, arms: 2 + v, col: ['#25451f', '#6f9a4c'], bloom: '#fff0d8' }, l), variants: 3, solid: 0.36, high: 4.4, room: 1.3, vary: 0.08 }, barrel_cactus: { make: (v, l) => cactus(v + 5, { tall: 0.75, r: 0.38, arms: 0, col: ['#2d4d24', '#7ea656'], bloom: '#ff5a86' }, l), variants: 1, solid: 0.4, high: 0.7, room: 0.6, vary: 0.1, far: 130 }, cactus_small: { make: (v, l) => cactus(v + 7, { tall: 1.7, r: 0.2, arms: 3, col: ['#2f5228', '#80a85a'], bloom: '#ff8ab0' }, l), variants: 2, solid: 0.24, high: 1.5, room: 0.8, vary: 0.1, far: 150 },
   // mushrooms

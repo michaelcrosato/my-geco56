@@ -8584,7 +8584,7 @@
     "level": {
      "type": "number",
      "optional": true,
-     "doc": "Height of the surface in metres. Default 0."
+     "doc": "Height of the surface in metres. Default: a pool or stream in a landscape lies just below the ground around it; otherwise 0."
     },
     "kind": {
      "type": "WaterKind",
@@ -8594,17 +8594,32 @@
     "area": {
      "type": "WaterArea",
      "optional": true,
-     "doc": "Where it is: { at, r } or { at, size: [w, d] }. Everywhere if left out."
+     "doc": "Where it is: { at, r } or { at, size: [w, d] }. Everywhere if left out. In a landscape it digs its own bed and gets a shore."
     },
     "path": {
      "type": "Place[]",
      "optional": true,
-     "doc": "Makes a stream along these points instead, following their heights."
+     "doc": "Makes a stream along these points instead. [x, z] lies in the ground and runs downhill, [x, y, z] is exact; steep parts fall."
     },
     "width": {
      "type": "number",
      "optional": true,
      "doc": "Width of the stream. Default 5."
+    },
+    "depth": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres of water in the middle of the bed that a pool or stream digs. Default: what suits its size, up to 2.2."
+    },
+    "dig": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false to leave the land as it is, for a basin you built yourself."
+    },
+    "plants": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for a bare shore: no reeds, stones or lilies."
     },
     "waves": {
      "type": "number",
@@ -9533,6 +9548,13 @@
   },
   {
    "on": "BiomeDef",
+   "name": "bank",
+   "sig": "bank: string[]",
+   "doc": "What grows at the edge of pools, if not the reeds in the list of plants.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
    "name": "extra",
    "sig": "extra: (w: { g: Game; land: Land; size: number }) => void",
    "doc": "Whatever else belongs to this landscape.",
@@ -9561,6 +9583,13 @@
   },
   {
    "on": "BiomeDef",
+   "name": "lilies",
+   "sig": "lilies: boolean",
+   "doc": "Water lilies on still water.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
    "name": "mossy",
    "sig": "mossy: number",
    "doc": "How much moss, sand or snow lies on rocks.",
@@ -9578,6 +9607,13 @@
    "name": "sights",
    "sig": "sights: string[]",
    "doc": "What may stand at the ends of the trails.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "tone",
+   "sig": "tone: { color: string; deep: string; clear?: number }",
+   "doc": "Colours of its fresh water.",
    "file": "engine/world/biomes.ts"
   },
   {
@@ -13158,6 +13194,13 @@
    "file": "engine/world/ground.ts"
   },
   {
+   "on": "Ground",
+   "name": "wet",
+   "sig": "wet(waves?)",
+   "doc": "Water lies on this ground: wet banks, and light that plays on the bed. waves is how high they run up the shore.",
+   "file": "engine/world/ground.ts"
+  },
+  {
    "on": "GroundSource",
    "name": "half",
    "sig": "half: number",
@@ -13930,8 +13973,8 @@
   {
    "on": "Land",
    "name": "level",
-   "sig": "level(x: number, z: number, r: number, reach: number, y: number)",
-   "doc": "Makes a round place level, easing into the land around it.",
+   "sig": "level(x: number, z: number, r: number, reach: number, y: number, keep?)",
+   "doc": "Makes a round place level, easing into the land around it. keep spares what is much higher or lower.",
    "file": "engine/world/land.ts"
   },
   {
@@ -16624,6 +16667,13 @@
   },
   {
    "on": "PlantRule",
+   "name": "float",
+   "sig": "float: boolean",
+   "doc": "Lies on the water instead of the ground.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
    "name": "only",
    "sig": "only: 'edge' | 'inside'",
    "doc": "Only beyond the border, or only within.",
@@ -16683,6 +16733,13 @@
    "name": "clear",
    "sig": "clear(x: number, z: number, r: number)",
    "doc": "Takes away everything in a circle.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "cut",
+   "sig": "cut(test: (t: Taken) => boolean)",
+   "doc": "Takes away whatever the test picks.",
    "file": "engine/world/plants.ts"
   },
   {
@@ -18079,6 +18136,27 @@
    "file": "engine/kit/garage/bodyshop.ts"
   },
   {
+   "on": "Shore",
+   "name": "edge",
+   "sig": "edge(x: number, z: number): number",
+   "doc": "Metres from the water's edge: below 0 in the water.",
+   "file": "engine/world/basin.ts"
+  },
+  {
+   "on": "Shore",
+   "name": "near",
+   "sig": "near: number",
+   "doc": "Shortest and longest way from the middle to the water's edge.",
+   "file": "engine/world/basin.ts"
+  },
+  {
+   "on": "Shore",
+   "name": "reach",
+   "sig": "reach(a: number): number",
+   "doc": "From the middle to the edge along an angle (0 is +X, a quarter turn +Z).",
+   "file": "engine/world/basin.ts"
+  },
+  {
    "on": "Site",
    "name": "along",
    "sig": "along(step: number, away: number): { x: number; z: number; yaw: number }[]",
@@ -19020,7 +19098,7 @@
    "on": "Terrain",
    "name": "finish",
    "sig": "finish()",
-   "doc": "Call after changing heights or masks: collider, normals, hollows, and the pictures the shaders read.",
+   "doc": "Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read.",
    "file": "engine/world/terrain.ts"
   },
   {
@@ -19063,6 +19141,20 @@
    "name": "read",
    "sig": "read(channel: number, x: number, z: number)",
    "doc": "One of the masks at a place, 0..1.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "sea",
+   "sig": "sea: Float32Array",
+   "doc": "Height of the water that a point belongs to; -1000 where there is none near.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "seaAt",
+   "sig": "seaAt(x: number, z: number)",
+   "doc": "Height of the water near a place, -1000 where there is none.",
    "file": "engine/world/terrain.ts"
   },
   {
@@ -19980,6 +20072,13 @@
    "name": "height",
    "sig": "height(x: number, z: number, t?): number",
    "doc": "Height of the surface at x, z, waves included; -Infinity where this body does not reach. t is in seconds of game time.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "Water",
+   "name": "shore",
+   "sig": "shore: Shore",
+   "doc": "Where it meets the land, when it dug its own bed.",
    "file": "engine/world/water.ts"
   },
   {

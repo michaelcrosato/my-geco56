@@ -1,5 +1,6 @@
 // Shapes the land: what a biome's hills look like, how the world ends, where rivers, lakes and paths run.
 import { Rng, clamp, fbm, noise2, ridged, smooth } from '../core/math'
+import { Shore, digPool } from './basin'
 import type { Terrain } from './terrain'
 
 export type Edge = 'mountains' | 'cliffs' | 'forest' | 'water' | 'none'
@@ -35,7 +36,7 @@ const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - 
 
 export class Land {
   readonly tools: Tools; readonly rng: Rng
-  river?: XZ[]; readonly lakes: { x: number; z: number; r: number }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
+  river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
   /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: XZ[] = []
   private natural: (x: number, z: number) => number
   constructor(readonly t: Terrain, readonly o: LandSpec) {
@@ -76,17 +77,28 @@ export class Land {
     if (o.height) for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = clamp(xs[i], -t.half, t.half), z = clamp(xs[j], -t.half, t.half), v = o.height(x, z, h[k]); if (typeof v === 'number' && v === v) h[k] = v }
     if (low !== null) { if (o.river) this.carveRiver(o.river, low); if (o.lakes) this.carveLakes(o.lakes, low) }
     if (!o.height) this.level(0, 0, 9, 24, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
-    for (const f of o.flat ?? []) this.level(f.x, f.z, f.r, f.r * 1.5 + 5, f.y ?? Math.max(this.mean(f.x, f.z, f.r), (low ?? -1e9) + 0.6))
+    for (const f of o.flat ?? []) this.site(f, low)
     for (let i = 0; i < mask.length; i++) mask[i] = 0
+    t.sea.fill(low === null || o.ice ? -1000 : low)
     if (o.paths?.length) for (const p of o.paths) this.trail(p, o.trail ?? 3)
     else if (o.trails) this.wander(o.trails, o.trail ?? 2.6)
     this.cover()
   }
+  /** Levels a place for building. A pit or a mound that the game's own height() makes well inside it, steep and with level ground all round, stays. */
+  private site(f: { x: number; z: number; r: number; y?: number }, low: number | null) {
+    const { t, o } = this, h = t.h; let lo = 1e9, hi = -1e9, rim = 0, off = 0, steep = 0
+    if (o.height && f.y === undefined) {
+      for (let i = 0; i < 32; i++) { const a = i / 32 * 6.283185, y = t.height(f.x + Math.cos(a) * f.r, f.z + Math.sin(a) * f.r); lo = Math.min(lo, y); hi = Math.max(hi, y); rim += y / 32 }
+      const g = { x: 0, z: 0 }; t.each(f.x - f.r, f.z - f.r, f.x + f.r, f.z + f.r, (k, x, z) => { if ((x - f.x) ** 2 + (z - f.z) ** 2 > f.r * f.r) return; off = Math.max(off, Math.abs(h[k] - rim)); t.gradient(x, z, g); steep = Math.max(steep, g.x * g.x + g.z * g.z) })
+    }
+    const own = off > 0.5 && steep > 0.2 && hi - lo < 1, y = f.y ?? Math.max(own ? rim : this.mean(f.x, f.z, f.r), (low ?? -1e9) + 0.6)
+    this.level(f.x, f.z, f.r, f.r * 1.5 + 5, y, own ? 1 : 0)
+  }
   /** Average height near a place. */
   mean(x: number, z: number, r: number) { let s = 0, n = 0; this.t.each(x - r, z - r, x + r, z + r, (k, a, b) => { if ((a - x) ** 2 + (b - z) ** 2 <= r * r) { s += this.t.h[k]; n++ } }); return n ? s / n : this.t.height(x, z) }
-  /** Makes a round place level, easing into the land around it. */
-  level(x: number, z: number, r: number, reach: number, y: number) {
-    const h = this.t.h; this.t.each(x - reach, z - reach, x + reach, z + reach, (k, a, b) => { const d = Math.sqrt((a - x) ** 2 + (b - z) ** 2); if (d < reach) h[k] += (y - h[k]) * (1 - smooth(r, reach, d)) })
+  /** Makes a round place level, easing into the land around it. keep spares what is much higher or lower. */
+  level(x: number, z: number, r: number, reach: number, y: number, keep = 0) {
+    const h = this.t.h; this.t.each(x - reach, z - reach, x + reach, z + reach, (k, a, b) => { const d = Math.sqrt((a - x) ** 2 + (b - z) ** 2); if (d < reach) h[k] += (y - h[k]) * (1 - smooth(r, reach, d)) * (1 - keep * smooth(0.15, 0.5, Math.abs(h[k] - y))) })
   }
   /** Cuts gullies that run down the slopes, finer and finer, the way rain does. */
   private erode(amount: number) {
@@ -119,10 +131,11 @@ export class Land {
     for (let q = 0; q < l.count; q++) {
       let x = 0, z = 0; const r = l.r * rng.range(0.8, 1.25)
       for (let tries = 0; tries < 40; tries++) { const a = rng.range(0, 6.283), d = half * rng.range(0.4, 0.66); x = Math.round(Math.cos(a) * d); z = Math.round(Math.sin(a) * d); if (d > r + 20 && !this.lakes.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 14) && this.out(x, z) < -r - 4 && !(this.river ?? []).some((p) => Math.hypot(p.x - x, p.z - z) < r)) break }
+      if (this.o.ice) { const shore = new Shore(x, z, r, null, this.o.seed + q); this.lakes.push({ x, z, r, shore }); digPool(this.t, shore, low, 0.03, 26); continue }
       this.lakes.push({ x, z, r }); const reach = r * 2.1 + 8
       this.t.each(x - reach, z - reach, x + reach, z + reach, (k, a, b) => {
         const dx = a - x, dz = b - z, d = Math.sqrt(dx * dx + dz * dz) / (r * (1 + 0.32 * noise2(a / r * 0.9, b / r * 0.9, 11 + q) + 0.08 * noise2(a / 7, b / 7, 12)))
-        if (this.o.ice) { if (d < 1.9) h[k] = lerpTo(low, h[k], smooth(1.0, 1.9, d)) } else if (d < 1) h[k] = Math.min(h[k], low - 0.15 - l.depth * (1 - smooth(0.25, 1, d)))
+        if (d < 1) h[k] = Math.min(h[k], low - 0.15 - l.depth * (1 - smooth(0.25, 1, d)))
         else h[k] = lerpTo(low - 0.1 + (d - 1) * r * 0.16, h[k], smooth(1.05, 2.1, d))
       })
     }
@@ -161,7 +174,7 @@ export class Land {
       const x = xs[i], z = xs[j], y = h[k], a = i < N - 1 ? i : i - 1, b = j < N - 1 ? j : j - 1, sx = (h[b * N + a + 1] - h[b * N + a]) / (xs[a + 1] - xs[a]), sz = (h[(b + 1) * N + a] - h[b * N + a]) / (xs[b + 1] - xs[b]), slope = Math.sqrt(sx * sx + sz * sz)
       const v = noise2(x / 26, z / 26, 21) * 0.6 + noise2(x / 9, z / 9, 22) * 0.4, g = noise2(x / 17, z / 17, 23) * 0.6 + noise2(x / 6, z / 6, 24) * 0.4
       mask[k * 4] = Math.round(clamp(0.5 + v * 0.9 - 0.08) * 255)
-      const wet = o.ice ? 1 - smooth(0.02, 0.1, y - low) : 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0))
+      const wet = o.ice ? 0 : 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0))
       const path = mask[k * 4 + 1] / 255
       mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.3, 0.6, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
     }

@@ -230,6 +230,20 @@ export function reeds(seed: number, o: { tall: number; n: number; r: number; col
   for (let k = 0; k < Math.round(o.n * [1, 0.6, 0.35][lod]); k++) { const a = k * 2.4, d = o.r * Math.sqrt((k + 0.5) / o.n) * r.range(0.8, 1.2), h = o.tall * r.range(0.6, 1.05), x = Math.cos(a) * d, z = Math.sin(a) * d, b = r.range(0, 6.283), w = 0.022 * [1, 1.6, 2.6][lod] * (1 + o.tall * 0.2), lx = Math.cos(b) * h * 0.22, lz = Math.sin(b) * h * 0.22, sx = -Math.sin(b + 0.5) * w, sz = Math.cos(b + 0.5) * w, n = norm([Math.cos(a) * 0.4, 0.9, Math.sin(a) * 0.4]), q: number[] = []; for (const t of lod === 2 ? [0, 1] : [0, 0.55, 1]) { const ww = 1 - t * 0.9; for (const m of [-1, 1]) q.push(s.v([x + lx * t * t + sx * m * ww, h * t - 0.05, z + lz * t * t + sz * m * ww], n, mixc(c0, c1, t), m * 0.5 + 0.5, t, PIC.plain, 0.8)) } for (let e = 0; e + 3 < q.length; e += 2) s.quad(q[e], q[e + 1], q[e + 3], q[e + 2]); if (o.head && k % 3 === 0 && lod < 2) { const c = rgb(o.head); s.tube([[x + lx * 0.8, h * 0.86, z + lz * 0.8], [x + lx * 0.92, h * 0.96, z + lz * 0.92], [x + lx, h * 1.08, z + lz]], [0.028, 0.034, 0.02], 5, () => c, 'plain', 1, 1, 0, true) } }
   return s.build()
 }
+/** Water lilies: round pads, each with a notch, and a flower between them. */
+export function lily(seed: number, o: { r: number; n: number; leaf: LeafColors; bloom?: string }, lod: number): BufferGeometry {
+  const r = new Rng(`lily${seed}`), s = new Shape(9, 0), cols = [rgb(o.leaf.dark), rgb(o.leaf.mid), rgb(o.leaf.light)], m = [12, 8, 6][lod]
+  for (let k = 0; k < o.n; k++) {
+    const a = k * 2.39996 + r.next(), d = o.r * Math.sqrt((k + 0.15) / o.n), w = o.r * r.range(0.24, 0.42), x = Math.cos(a) * d, z = Math.sin(a) * d, y = 0.012 * k, turn = r.range(0, 6.283), tone = r.range(-0.16, 0.16), mid = s.v([x, y, z], [0, 1, 0], ramp(cols, 0.3 + tone), 0, 0, PIC.plain, 0.3, 0)
+    for (let q = 0; q <= m; q++) { const b = turn + 0.3 + q / m * 5.683, c = Math.cos(b), e = Math.sin(b); s.v([x + c * w, y + 0.018, z + e * w], norm([c * 0.3, 1, e * 0.3]), ramp(cols, 0.72 + tone + 0.18 * Math.cos(q * 2.1)), 0, 0, PIC.plain, 0.3, 0); if (q) s.tri(mid, s.count - 1, s.count - 2) }
+  }
+  if (o.bloom && lod < 2) {
+    const c = rgb(o.bloom), at: P3 = [o.r * 0.2, 0.03, -o.r * 0.24]
+    for (const [n, l, up, off] of lod ? [[7, 0.19, 0.5, 0]] : [[9, 0.2, 0.3, 0], [7, 0.16, 0.85, 0.4]]) for (let k = 0; k < n; k++) { const a = off + k / n * 6.283, x = Math.cos(a), z = Math.sin(a), h = Math.sin(up), f = Math.cos(up), w = l * 0.3, p = (t: number, q: number): P3 => [at[0] + x * f * l * t - z * w * q, at[1] + h * l * t, at[2] + z * f * l * t + x * w * q], nr = norm([-x * h, f, -z * h]), i = [p(0, 0), p(0.55, 1), p(1, 0), p(0.55, -1)].map((v, j) => s.v(v, nr, mixc(c, [1, 1, 1], j === 2 ? 0.05 : j ? 0.35 : 0.6), 0, 0, PIC.plain, 0.6, 0)); s.quad(i[0], i[1], i[2], i[3]) }
+    s.ball([at[0], at[1] + 0.05, at[2]], [0.035, 0.03, 0.035], 0, () => [1, 0.72, 0.12], 'plain')
+  }
+  return s.build()
+}
 /** A fallen trunk or a stump. */
 export function log(seed: number, o: { long: number; r: number; bark: BarkName; moss?: string; stump?: boolean }, lod: number): BufferGeometry {
   const r = new Rng(`log${seed}`), s = new Shape(9, 0), bc = barkCol(BARKS[o.bark], r), ring = rgb('#c39a68'), moss = o.moss ? rgb(o.moss) : null, sides = [11, 7, 5][lod], n = [6, 4, 2][lod], pts: P3[] = [], rad: number[] = []

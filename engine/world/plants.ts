@@ -24,6 +24,7 @@ export interface PlantRule {
   /** Metres to keep from paths. Default 1.2. */ path?: number
   /** Density beyond the border of the play area, compared with inside: 0 none. */ beyond?: number; /** Only beyond the border, or only within. */ only?: 'edge' | 'inside'
   /** Metres to keep from the middle, where players start. */ clear?: number
+  /** Lies on the water instead of the ground. */ float?: boolean
 }
 /** A circle of ground that is taken. */
 export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean }
@@ -96,6 +97,8 @@ export class Plants {
   remove(t: Taken) { if (t.item) this.crowd.remove(t.item); t.entity?.remove(); if (t.body) { this.g.physics.world.removeCollider(t.body, false); this.g.physics.dirty = true; t.body = undefined } this.untake(t) }
   /** Takes away everything in a circle. */
   clear(x: number, z: number, r: number) { for (const t of this.taken.filter((t) => (t.item || t.entity) && (t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r * 0.6) ** 2)) this.remove(t) }
+  /** Takes away whatever the test picks. */
+  cut(test: (t: Taken) => boolean) { for (const t of this.taken.filter((t) => (t.item || t.entity) && test(t))) this.remove(t) }
   /** Brings what stands in a circle back onto the ground after it changed. */
   settle(x: number, z: number, r: number) { for (const t of this.taken) if (t.item && (t.x - x) ** 2 + (t.z - z) ** 2 < r * r) { const y = this.terrain.height(t.x, t.z) - (t.sink ?? 0), was = this.crowd.where(t.item, _p).y; if (Math.abs(was - y) < 0.01) continue; this.crowd.lift(t.item, y); if (t.body) { const p = t.body.translation(); t.body.setTranslation({ x: p.x, y: p.y + y - was, z: p.z }); this.g.physics.dirty = true } } }
 
@@ -124,7 +127,7 @@ export class Plants {
         const sp = SPECIES[name]; if (!sp) fail(`There is no plant called "${name}".`, 'Check the biome table.')
         const p = (r.path ?? 1.2) === 0 ? 0 : Math.max(r.path ?? 1.2, sp.skin === 'stone' ? (sp.room ?? 0) * size * 0.8 : 0); if (p > 0 && out < 4 && this.trodden(x, z, p)) continue
         if (!this.free(x, z, (sp.room ?? 0.4) * size * 0.9)) continue
-        this.put(name, x, z, rng, { scale: Math.round(size * 256) / 256, solid: out < 12 })
+        this.put(name, x, z, rng, { scale: Math.round(size * 256) / 256, solid: out < 12, y: r.float ? low + 0.035 : undefined })
       }
     })
   }
