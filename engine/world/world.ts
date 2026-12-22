@@ -11,6 +11,7 @@ import { GrassField, type GrassKind, type GrassLayer, type GroundSource } from '
 import { Shape } from './flora'
 import { Shore, digBed, digPool, dress, dressBed } from './basin'
 import { Ground, type GroundSpec, type Surface } from './ground'
+import { lit, NearLamp, shineMap, type Ember } from './glow'
 import { horizon } from './horizon'
 import { LANDMARKS, plainStone, type Landmark } from './landmarks'
 import { Land, type Edge, type XZ } from './land'
@@ -128,7 +129,7 @@ export class Scatter {
 /** Plants and rocks without a landscape: what g.scatter uses in a level of your own. */
 class Scenery { constructor(readonly plants: Plants) {} }
 
-const F: Frustum[] = [], PM = new Matrix4(), _g = { x: 0, z: 0 }, FENCE = ((32 << 16) | 2 | 4 | 16) >>> 0
+const F: Frustum[] = [], PM = new Matrix4(), _g = { x: 0, z: 0 }, WHITE = new Color('#ffffff'), FENCE = ((32 << 16) | 2 | 4 | 16) >>> 0
 class World extends Scenery {
   readonly biome: BiomeName; readonly def: BiomeDef; readonly size: number; readonly seed: number
   /** Height grid, drawn ground and collider. */ readonly terrain: Terrain
@@ -155,12 +156,12 @@ class World extends Scenery {
     if (o.landmarks !== false) this.raise(Array.isArray(o.landmarks) ? o.landmarks : b.sights, Array.isArray(o.landmarks)); for (const f of land.o.flat ?? []) this.plants.take({ x: f.x, z: f.z, r: f.r + 0.5, site: true }); lap('landmarks', timing)
     const small = (r: PlantRule) => r.per * ([r.what].flat().every((w) => (SPECIES[w].room ?? 0.4) < 0.95) ? o.details ?? 1 : o.trees ?? 1); if (b.frame && (o.trees ?? 1) > 0) this.plants.frame(b.frame, 5, land, seed); this.plants.grow(b.plants.map((r) => ({ ...r, per: small(r) })), land, seed, 1); lap('plants', timing)
     terrain.finish(); ground.paintMap(); lap('finish', timing)
-    this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode })); lap('horizon', timing)
+    this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode, snow: b.peaks })); lap('horizon', timing)
     this.sow(o.details ?? 1)
     if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, waves: b.waves, ...b.tone }, terrain); waters.push(this.sea); if (b.water !== 'lava') ground.wet(this.sea.look.waves); if (land.river) this.sea.course(land.river, land.o.river!.width) }
     if (b.water === 'ice') for (const l of land.lakes) if (l.shore) waters.push(new Water(g, { kind: 'ice', level: level!, area: { at: [l.x, 0, l.z], r: l.r } }, terrain, { shore: l.shore }))
     b.extra?.(this); this.fence(); lap('water', timing)
-    if (o.sky !== false) this.light(o)
+    this.shine(); if (o.sky !== false) this.light(o)
     if (o.ambience !== false) { (g as any).ambience?.(b.ambience); this.murmur() }
     const audio = (g as any).audio; if (audio) audio.surface = this.underfoot; lap('sky', timing)
   }
@@ -174,7 +175,7 @@ class World extends Scenery {
   private underfoot = (x: number, z: number, e?: Entity) => e && e.pos.y > this.height(x, z) + 0.6 ? undefined : this.g.surfaceAt!(x, z)
   /** Grass and flowers. */
   private sow(details: number) {
-    for (const l of this.def.grass) { const k = l.kind === 'grass' || l.kind === 'wheat' ? this.grassAmount : this.grassAmount * details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
+    for (const l of this.def.grass) { const k = l.kind === 'grass' || l.kind === 'wheat' ? this.grassAmount : this.grassAmount * details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, cover: this.def.cover, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
     const u = this.ground.uniforms.uFade.value, far = this.fields[0]?.far ?? 1; u.z = far * 0.62; u.w = far * 0.95
   }
   private get source(): GroundSource { return { uniforms: this.ground.uniforms, height: this.height, half: this.terrain.half + 30 } }
@@ -259,6 +260,13 @@ class World extends Scenery {
       for (const h of [c.base, c.y, c.y + c.h * 0.7]) for (const side of [-0.65, 0, 0.65]) { const k = h * s * far, w = side * c.r * s; if (seen(t.x + dx * k + dz * w, t.z + dz * k - dx * w)) return true } return false
     }); this.touch(false); return this
   }
+  /** @internal A game seen from the side is a stage: nothing wild stands between the audience and the line the hero walks on, nor on it. */
+  stage(at: { x: number; z: number }, yaw: number, reach: number) {
+    const dx = Math.sin(yaw), dz = Math.cos(yaw); this.plants.cut((t) => {
+      if (!t.wild || !t.item) return false; const s = (t.x - at.x) * dx + (t.z - at.z) * dz, m = t.item.group.mat, o = t.item.index * 16, tall = t.item.group.kind.radius * Math.hypot(m[o + 4], m[o + 5], m[o + 6])
+      return s < 1.2 + (t.body ? t.r * 0.6 : 0) && s > -reach && (t.item.group.crown ? s < 0.5 + t.r : tall > 0.75)
+    }); this.touch(false)
+  }
   /** Adds a path along some points, pressed into the land. */
   path(points: Place[], o: PathOptions = {}) {
     check(o, 'PathOptions', 'world.path'); if (!Array.isArray(points) || points.length < 2) fail('world.path() needs a list of at least two points.', 'Example: world.path([[0, 0], [20, 10], [40, 0]], { width: 4 }).')
@@ -315,14 +323,26 @@ class World extends Scenery {
   private grows(o: WaterOptions) { return !['lake', 'river', 'swamp', undefined].includes(o.kind) ? [] : this.def.bank ?? this.def.plants.filter((r) => r.up && r.up[0] < 0).flatMap((r) => r.what).filter((n) => /reed/.test(n)) }
   private mow(x: number, z: number, r: number, to: number) { const m = this.terrain.mask; this.terrain.each(x - r - 1.5, z - r - 1.5, x + r + 1.5, z + r + 1.5, (k, a, b) => { const d = Math.hypot(a - x, b - z); m[k * 4 + 3] = Math.round(m[k * 4 + 3] * smooth(r - 0.5, r + 1.5, d) + to * 255 * (1 - smooth(r - 0.5, r + 1.5, d))) }) }
   private touch(shape: boolean) { this.dirty = true; this.image = undefined; if (shape) this.terrain.collide() }
-  /** @internal */ settle() { if (!this.dirty) return; this.dirty = false; this.terrain.finish(); this.ground.paintMap() }
+  /** @internal */ settle() { if (!this.dirty) return; this.dirty = false; this.terrain.finish(); this.ground.paintMap(); this.shine() }
+  private glowing = ''; private lamp?: NearLamp; private nearest?: Ember
+  /** The glowing plant or crystal nearest to the player lights them, too. */
+  private kindle() { return this.lamp ??= new NearLamp(this.g, 6, (who, out) => {
+    let near = 99, e = null as Ember | null; for (const x of this.plants.embers) { const d = Math.max(0, Math.hypot(x.x - who.x, x.y - who.y, x.z - who.z) - x.r * 0.2); if (x.power > 0.28 && d < near) { near = d; e = x } } if (e) { out.set(e.x, e.y + 0.6 + e.r * 0.12, e.z); this.nearest = e } return near
+  }) }
+  /** Lets crystals, glowing plants and hot liquids light the land. */
+  private shine() {
+    const pools = waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain), E = this.plants.embers; this.glowing = `${pools.length}/${E.length}`; const u = this.terrain.uniforms.tShine; if (!pools.length && !E.length && !u.value) return
+    u.value = shineMap(this.terrain, E, pools.map((w) => ({ has: (x, z, y) => (!!w.line || Math.abs(w.level - y) < 0.02) && w.covers(x, z), color: w.light, power: w.kind === 'lava' ? 4.2 : 0.8 })), u.value)
+    lit(this.ground.material); lit(this.plants.stone); for (const f of this.fields) lit(f.material)
+  }
   /** A picture of the world from above, for a minimap. */
   get map(): WorldMap { this.settle(); return this.image ??= mapImage(this) }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
+    if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame(this.nearest?.color ?? WHITE, (this.nearest?.power ?? 0) * 0.9)
     this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60
-    if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(1) }
+    if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(1); this.shine() }
   }
-  dispose() { const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
+  dispose() { const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; this.lamp?.remove(); this.terrain.uniforms.tShine.value?.dispose(); for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
 }
 /** The biome's ground with some layers taken from the material library. */
 function dressed(g: Game, spec: GroundSpec, m: GroundOptions): GroundSpec {
@@ -391,10 +411,10 @@ export const worldPlugin: Plugin = {
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
-/** A game seen from above opens its wood towards the camera once. Not online, where every machine must keep the same trees whatever its own view is. */
+/** A game seen from above or from the side opens its wood towards the camera once. Not online, where every machine must keep the same trees whatever its own view is. */
 function overhead(g: Game) {
-  const r = g.render.rigs[0]; if (!live || opened === live || g.net?.enabled || !r || (r.mode !== 'iso' && r.mode !== 'top')) return
-  opened = live; live.open(r.yaw, r.pitch)
+  const r = g.render.rigs[0]; if (!live || opened === live || g.net?.enabled || !r || (r.mode !== 'iso' && r.mode !== 'top' && r.mode !== 'side')) return
+  opened = live; if (r.mode !== 'side') return void live.open(r.yaw, r.pitch); const T = Array.isArray(r.target) ? r.target[0] : r.target; if (T) live.stage(T instanceof Entity ? T.pos : T, r.yaw, (r.o.distance ?? 15) + 3)
 }
 /** Grass bends away from players and from characters near the camera. */
 function press(g: Game) {

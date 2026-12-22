@@ -248,6 +248,9 @@ Surf groundSurface() {
     if ( d > 0.0 ) { vec2 q = vAt.xz * 0.11; vec4 k1 = texture( tNoise, q + vec2( uSeaTime * 0.013, uSeaTime * 0.009 ) ), k2 = texture( tNoise, q * 1.37 - vec2( uSeaTime * 0.011, -uSeaTime * 0.012 ) + 0.31 );
       r.color *= 1.0 + pow( clamp( 1.0 - ( k1.b + k2.b ) * 0.9, 0.0, 1.0 ), 3.0 ) * 2.0 * smoothstep( 0.1, 0.9, d ) * exp( - d * 0.3 ); }
   }
+  #ifdef GROUND_SHINE
+    r.glow += ( r.color + 0.016 ) * shineAt( uv ) * ( 0.93 + 0.07 * sin( gTime * 1.7 + vAt.x * 0.21 + vAt.z * 0.17 ) );
+  #endif
   return r;
 }
 `

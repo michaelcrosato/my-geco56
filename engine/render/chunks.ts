@@ -61,9 +61,10 @@ const SUN_SHADOW = /* glsl */`
 #if NUM_SUN_LIGHT_SHADOWS > 0
   uniform vec4 gSoft;
   float getSunShadow( sampler2DShadow shadowMap, SunLightShadow sunLightShadow, int shadowIndex ) {
-    vec3 G = cross( dFdx( vSunShadowWorldPosition.xyz ), dFdy( vSunShadowWorldPosition.xyz ) ); float depth = vSunShadowWorldPosition.w, noise = interleavedGradientNoise( gl_FragCoord.xy ); int k = shadowIndex * SUN_LIGHT_CASCADES;
-    vec4 c0 = sunShadowCascade[ k ], c1 = sunShadowCascade[ k + 1 ]; if ( depth >= c1.y ) return 1.0;
-    if ( smoothstep( c0.z, c0.y, depth ) > fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) ) k ++;
+    vec3 G = cross( dFdx( vSunShadowWorldPosition.xyz ), dFdy( vSunShadowWorldPosition.xyz ) ); float depth = vSunShadowWorldPosition.w, lit = 1.0, blur = 0.0; int k = shadowIndex * SUN_LIGHT_CASCADES;
+    vec2 px = floor( gl_FragCoord.xy ), quad = mod( px, 2.0 ); float noise = fract( interleavedGradientNoise( floor( px * 0.5 ) ) + quad.x * 0.5 + quad.y * 0.25 ); // four neighbours turn their samples a quarter each and share the mean: four times the samples for nothing
+    vec4 c0 = sunShadowCascade[ k ], c1 = sunShadowCascade[ k + 1 ]; if ( depth < c1.y ) {
+    if ( smoothstep( c0.z, c0.y, depth ) > noise ) k ++;
     mat4 M = sunShadowMatrix[ k ]; vec3 X = vec3( M[ 0 ][ 0 ], M[ 1 ][ 0 ], M[ 2 ][ 0 ] ), Y = vec3( M[ 0 ][ 1 ], M[ 1 ][ 1 ], M[ 2 ][ 1 ] ), Z = vec3( M[ 0 ][ 2 ], M[ 1 ][ 2 ], M[ 2 ][ 2 ] );
     vec3 per = vec3( length( X ), length( Y ), length( Z ) ); X /= per.x; Y /= per.y; Z /= per.z; // shadow map units per metre, and the light's own axes
     float texel = 1.0 / ( per.y * float( textureSize( shadowMap, 0 ).y ) ), len = length( vSunShadowWorldNormal ); vec3 N = len > 0.0 ? vSunShadowWorldNormal / len : -Z;
@@ -72,17 +73,19 @@ const SUN_SHADOW = /* glsl */`
     #endif
     float nl = saturate( -dot( N, Z ) ), sn = sqrt( 1.0 - nl * nl ); G = dot( G, N ) < 0.0 ? -G : G; G /= max( length( G ), 1e-9 ); // the true slope of the surface, for a filter that lies flat on it
     vec2 slope = clamp( vec2( dot( G, X ), dot( G, Y ) ) / max( -dot( G, Z ), 0.08 ), -8.0, 8.0 );
-    vec3 p = ( M * vec4( vSunShadowWorldPosition.xyz + N * texel * ( 0.4 + 1.6 * sn ), 1.0 ) ).xyz; if ( p.z > 1.0 ) return 1.0; p.z -= texel * 0.35 * per.z;
+    vec3 p = ( M * vec4( vSunShadowWorldPosition.xyz + N * texel * ( 0.4 + 1.6 * sn ), 1.0 ) ).xyz; if ( p.z <= 1.0 ) { p.z -= texel * 0.35 * per.z;
     float phi = noise * PI2, wide = texel * 1.1; int n = int( gSoft.x );
     if ( n > 6 ) { // lift the point towards the sun until it leaves the shadow: that is how far away the thing is that casts it
       float gap = 0.0, last = 0.0, lift = 0.35 * gSoft.w; for ( int i = 0; i < 6; i ++ ) { vec2 o = vogelDiskSample( i, 6, phi ) * min( gSoft.z, 0.12 * gSoft.w + lift * gSoft.y * 2.0 ); gap += ( lift - last ) * ( 1.0 - textureLod( shadowMap, vec3( p.xy + o * per.xy, p.z + ( clamp( dot( o, slope ), -1.0, 1.0 ) - last - 0.05 * gSoft.w ) * per.z ), 0.0 ) ); last = lift; lift *= 2.1; }
       wide = clamp( gap * gSoft.y, wide, gSoft.z ) ;
     }
+    blur = wide;
     // A few samples decide whether this is an edge at all; only edges get the rest.
     #define GTAP( i ) { vec2 o = vogelDiskSample( i, n, phi ) * wide; s += textureLod( shadowMap, vec3( p.xy + o * per.xy, p.z + dot( o, slope ) * per.z ), 0.0 ); }
     float s = 0.0, c = 0.0; int m = max( 1, n / 6 ); for ( int i = 0; i < n; i += m ) { GTAP( i ) c += 1.0; }
     if ( m > 1 && s > 0.01 && s < c - 0.01 ) { for ( int i = 0; i < n; i ++ ) if ( i % m != 0 ) GTAP( i ) c = float( n ); }
-    return mix( 1.0, s / c, sunLightShadow.shadowIntensity * ( 1.0 - smoothstep( c1.z, c1.y, depth ) ) );
+    lit = mix( 1.0, s / c, sunLightShadow.shadowIntensity * ( 1.0 - smoothstep( c1.z, c1.y, depth ) ) ); } }
+    vec2 mean = ( quad - 0.5 ) * smoothstep( 1.5, 5.0, blur / max( 1e-6, length( fwidth( vSunShadowWorldPosition.xyz ) ) ) ); lit -= dFdx( lit ) * mean.x; return lit - dFdy( lit ) * mean.y; // edges a pixel wide stay sharp
   }
 #endif
 `
@@ -159,7 +162,7 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
     #ifdef ALPHA_TO_COVERAGE
       diffuseColor.a *= clamp( vFade + ( gq - 0.5 ) * 0.26, 0.0, 1.0 ); if ( diffuseColor.a < 0.02 ) discard;
     #else
-      if ( vFade <= gq ) discard;
+      if ( smoothstep( 0.22, 0.78, vFade ) <= gq ) discard; // no half tones here, so as few dots as possible
     #endif
   }
 #endif
@@ -167,7 +170,11 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
   // Rim light and flashes, before tone mapping and air. A tint belongs to the surface, so it comes before the light; only things without light get it here.
   C.opaque_fragment = /* glsl */`
 #if defined( STANDARD ) || defined( LAMBERT ) || defined( TOON ) || defined( PHONG )
-  if ( gStyle.y > 0.0 ) { float gr = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), gStyle.z ) * ( 1.0 - 0.9 * smoothstep( 0.7, 0.98, dot( normal, viewMatrix[ 1 ].xyz ) ) ); outgoingLight += gRim * gr * gStyle.y * ( 0.35 + 0.65 * saturate( normal.y * 0.5 + 0.5 ) ) * ( diffuseColor.rgb * 0.7 + 0.3 ); }
+  float gEdge = gStyle.y; vec3 gLight = gRim;
+  #ifdef GECO_SKINNED
+    gEdge = max( gEdge, 0.25 ) * ( 1.0 + 3.6 * ( 1.0 - gWhite ) ); gLight = max( gLight, vec3( 0.07, 0.08, 0.1 ) ); // people and creatures keep a bright edge in the dark
+  #endif
+  if ( gEdge > 0.0 ) { float gr = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), gStyle.z ) * ( 1.0 - 0.9 * smoothstep( 0.7, 0.98, dot( normal, viewMatrix[ 1 ].xyz ) ) ); outgoingLight += gLight * gr * gEdge * ( 0.35 + 0.65 * saturate( normal.y * 0.5 + 0.5 ) ) * ( diffuseColor.rgb * 0.7 + 0.3 ); }
 #endif
   outgoingLight += diffuseColor.rgb * gFill;
   #if ! defined( STANDARD ) && ! defined( LAMBERT ) && ! defined( TOON ) && ! defined( PHONG )
@@ -220,6 +227,12 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
   // Before that, a thing may be tinted, and look old: bleached and flaking paint, streaks, dirt at its foot, moss on top and rust on metal.
   const cover = (shiny: boolean) => /* glsl */`
   if ( gTint.a > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, gecoTinted( diffuseColor.rgb, gTint.rgb ), gTint.a );
+#ifdef GECO_SKINNED
+  { // dark clothes would be black holes at night, and black specks on someone who is small in the picture
+    float gFar = smoothstep( 0.007, 0.024, length( fwidth( vViewPosition ) ) ), gl = dot( diffuseColor.rgb, vec3( 0.25, 0.65, 0.1 ) ), miss = max( ( 1.0 - gWhite ) * 0.8, 0.7 * gFar ) * max( 0.0, 0.15 - gl );
+    diffuseColor.rgb = ( diffuseColor.rgb + mix( vec3( miss ), diffuseColor.rgb * miss / max( gl, 0.03 ), 0.6 ) ) * ( 1.0 + 0.15 * gFar );
+  }
+#endif
 #ifdef GECO_WEAR
   if ( gWear.x > 0.0 ) {
     float w = gWear.x, wup = dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ), wall = smoothstep( 0.75, 0.3, abs( wup ) ), across = vGWear.x + vGWear.z; vec2 wq = ( abs( wup ) > 0.6 ? vGWear.xz : vec2( across, vGWear.y ) ) * gWear.z + gWear.w;
@@ -289,8 +302,8 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
   // Every built-in material shares the same uniform objects.
   Material.prototype.onBeforeCompile = function (this: any, shader: any) { Object.assign(shader.uniforms, GLOBALS, ownPaint(this)) }
   Material.prototype.customProgramCacheKey = function () { return 'geco' }
-  const plain = Material.prototype.onBeforeCompile // skinned things know that they are, so snow can treat them kindly
-  Material.prototype.onBeforeCompile = function (this: any, shader: any, gl: any) { plain.call(this, shader, gl); if (shader.skinning) shader.fragmentShader = '#define GECO_SKINNED\n' + shader.fragmentShader }
+  const plain = Material.prototype.onBeforeCompile // people and creatures know that they are, so snow and night can treat them kindly
+  Material.prototype.onBeforeCompile = function (this: any, shader: any, gl: any) { plain.call(this, shader, gl); if (shader.skinning || this.name === 'creature') shader.fragmentShader = '#define GECO_SKINNED\n' + shader.fragmentShader }
 }
 const none = v4(), noFill = { value: 0 }
 /** What a material may have of its own: tint, flash, light of its own and age. Whoever writes onBeforeCompile for a built-in material adds these too. */

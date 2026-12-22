@@ -9625,7 +9625,7 @@
    "on": "BiomeDef",
    "name": "wood",
    "sig": "wood: number",
-   "doc": "Forest on the far hills, 0..1, and its colours.",
+   "doc": "Forest on the far hills, 0..1, and its colours; height where snow begins on far peaks.",
    "file": "engine/world/biomes.ts"
   },
   {
@@ -13060,6 +13060,13 @@
   },
   {
    "on": "GrassLayer",
+   "name": "cover",
+   "sig": "cover: number",
+   "doc": "Share of the ground that grass covers where it is densest; there it reaches full height.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
    "name": "density",
    "sig": "density: number",
    "doc": "Plants per square metre where it is densest.",
@@ -13420,6 +13427,13 @@
    "name": "leaf",
    "sig": "leaf: [string, string]",
    "doc": "Colour of that forest, from shade to light.",
+   "file": "engine/world/horizon.ts"
+  },
+  {
+   "on": "HorizonLook",
+   "name": "snow",
+   "sig": "snow: number",
+   "doc": "Height where snow begins on far peaks, in metres.",
    "file": "engine/world/horizon.ts"
   },
   {
@@ -16777,6 +16791,13 @@
   },
   {
    "on": "Plants",
+   "name": "embers",
+   "sig": "embers: Ember[]",
+   "doc": "What glows and lights the ground.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
    "name": "frame",
    "sig": "frame(names: string[], n: number, land: Land, seed: number)",
    "doc": "A few tall ones around the middle, so the first view has something to look past.",
@@ -18408,6 +18429,13 @@
   },
   {
    "on": "Species",
+   "name": "glow",
+   "sig": "glow: [number, number, string?]",
+   "doc": "Lights the ground around it: how many metres far, how strongly, and in which colour. Crystals have their own.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
    "name": "high",
    "sig": "high: number",
    "doc": "Its height.",
@@ -19038,6 +19066,13 @@
   },
   {
    "on": "Taken",
+   "name": "ember",
+   "sig": "ember: Ember",
+   "doc": "Light it throws on the ground.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Taken",
    "name": "sink",
    "sig": "sink: number",
    "doc": "How far below the ground it stands.",
@@ -19200,7 +19235,7 @@
   {
    "on": "Terrain",
    "name": "uniforms",
-   "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 } }",
+   "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** Light on the ground from things that glow. */ tShine: { value: DataTexture | null } }",
    "doc": "Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top.",
    "file": "engine/world/terrain.ts"
   },
@@ -20140,6 +20175,13 @@
    "name": "height",
    "sig": "height(x: number, z: number, t?): number",
    "doc": "Height of the surface at x, z, waves included; -Infinity where this body does not reach. t is in seconds of game time.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "Water",
+   "name": "light",
+   "sig": "light",
+   "doc": "Colour of the light it gives.",
    "file": "engine/world/water.ts"
   },
   {

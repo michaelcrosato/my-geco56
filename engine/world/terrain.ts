@@ -3,6 +3,7 @@
 import { BufferAttribute, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, MeshDepthMaterial, NearestFilter, RedFormat, RGBAFormat, Vector2, Vector3, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { clamp } from '../core/math'
+import { SHINE_GLSL } from './glow'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085
 /** Heights are rounded, so every machine agrees on them to the last bit. */
@@ -18,7 +19,7 @@ export class Terrain {
   /** Height of the water that a point belongs to; -1000 where there is none near. */ readonly sea: Float32Array
   readonly tHeight: DataTexture; readonly tNormal: DataTexture; readonly tMask: DataTexture
   /** Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top. */
-  readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 } }
+  readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** Light on the ground from things that glow. */ tShine: { value: DataTexture | null } }
   mesh?: Mesh
   private patches!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry
   private normals: Uint16Array; private body?: any; private stale = true; private key = ''
@@ -30,7 +31,7 @@ export class Terrain {
     this.h = new Float32Array(N * N); this.mask = new Uint8Array(N * N * 4); this.normals = new Uint16Array(N * N * 4); this.sea = new Float32Array(N * N).fill(-1000)
     const tex = (d: any, format: any, type: any, filter: any) => { const t = new DataTexture(d, N, N, format, type); t.magFilter = t.minFilter = filter; t.needsUpdate = true; return t }
     this.tHeight = tex(this.h, RedFormat, FloatType, NearestFilter); this.tNormal = tex(this.normals, RGBAFormat, HalfFloatType, LinearFilter); this.tMask = tex(this.mask, RGBAFormat, undefined, LinearFilter)
-    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) } }
+    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) }, tShine: { value: null } }
   }
   private beyond(k: number) { let s = 0, c = 1; const n = Math.floor(k); for (let i = 0; i < n; i++) { s += c; c *= GROW } return (s + c * (k - n)) * this.step }
   private coord(i: number) { const { M, T, half, step } = this as any; return i < M ? -half - this.beyond(M - i) : i > T - M ? half + this.beyond(i - T + M) : -half + (i - M) * step }
@@ -133,7 +134,7 @@ export class Terrain {
 }
 
 /** Reads the ground in a vertex shader: grid position to world, world to grid, height, normal. */
-export const GRID_GLSL = /* glsl */`
+export const GRID_GLSL = SHINE_GLSL + /* glsl */`
 uniform highp sampler2D tHeight; uniform sampler2D tNormal; uniform sampler2D tMask; uniform vec4 uGrid; uniform vec4 uGrow; uniform vec2 uGridAt;
 float gridH( ivec2 q ) { return texelFetch( tHeight, clamp( q, ivec2( 0 ), ivec2( int( uGrow.w ) ) ), 0 ).r; }
 float gridOut( float k ) { return uGrow.x * ( pow( uGrow.y, k ) - 1.0 ) / ( uGrow.y - 1.0 ); }

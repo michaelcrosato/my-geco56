@@ -20,6 +20,7 @@ export interface GrassLayer {
   /** How easily it bends. */ soft?: number
   /** Grows only near water, or anywhere the mask allows. */ where?: 'meadow' | 'shore'
   /** Shines in the dark. */ glow?: number
+  /** Share of the ground that grass covers where it is densest; there it reaches full height. */ cover?: number
 }
 const CELL = 6
 /** What a leaf does with light: soft on the lit side, glowing through on the other. Replaces three's Lambert part. */
@@ -59,7 +60,7 @@ interface Ring { from: number; to: number; geo: InstancedBufferGeometry; cells: 
 /** One kind of plant all over the ground. */
 export class GrassField {
   readonly root = new Object3D()
-  private rings: Ring[] = []; private material: MeshLambertMaterial
+  private rings: Ring[] = []; readonly material: MeshLambertMaterial
   readonly uniforms: Record<string, { value: any }>
   readonly far: number
   constructor(readonly g: Game, readonly source: GroundSource, readonly o: GrassLayer) {
@@ -68,7 +69,7 @@ export class GrassField {
     const thin = tiny ? [1, 0.32, 0.1] : [1, 0.5, 0.22], wide = (tiny ? 1 : 0.86) * Math.sqrt(1 / (0.24 + 0.76 * Math.min(1, k))), turns = tiny ? [far * 0.16, far * 0.44] : [Math.max(9, far * 0.2), Math.max(18, far * 0.5)]
     const own = o.colors ?? PETALS[o.kind] ?? [o.tip ?? '#ffffff'], cols = own.map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % own.length].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
-    this.uniforms = { ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, tiny ? 1 : 0) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, 0) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
+    this.uniforms = { ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, tiny ? 1 : 0) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
     const m = this.material = new MeshLambertMaterial({ side: DoubleSide }), blooms = !!BLOOM[o.kind]; m.name = 'grass ' + o.kind; if (blooms) m.defines = { ...m.defines, HEADS: 1 }
     m.onBeforeCompile = (s: any) => {
       Object.assign(s.uniforms, GLOBALS, this.uniforms, ownPaint(m))
@@ -126,7 +127,7 @@ export class GrassField {
 const _s = new Sphere(), _v = new Vector3(), CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
 
 const GRASS_PARS = GRID_GLSL + /* glsl */`
-uniform sampler2D tColor; uniform sampler2D tNoise; uniform vec4 uBlade; uniform vec4 uTip; uniform vec4 uRing; uniform vec4 uThin; uniform vec4 uPetal[4]; uniform vec4 uLeaf; uniform vec4 gCover;
+uniform sampler2D tColor; uniform sampler2D tNoise; uniform vec4 uGrassFar; uniform vec4 uBlade; uniform vec4 uTip; uniform vec4 uRing; uniform vec4 uThin; uniform vec4 uPetal[4]; uniform vec4 uLeaf; uniform vec4 gCover;
 attribute vec4 aRoot; attribute vec4 aPart; attribute float aRank; attribute vec3 iCell; varying vec4 vInk; vec3 gBladeP; vec3 gBladeN;
 #ifdef HEADS
 varying vec4 vHead; uniform vec4 uHead;
@@ -165,13 +166,15 @@ void growBlade() {
   float want = uLeaf.z > 0.5 ? texture2D( tMask, uv ).b * 1.4 - 0.25 : col.a; float patchy = smoothstep( 0.5, 0.62, spots.g * 0.6 + spots.r * 0.4 ); want *= mix( 1.0, patchy, uBlade.w ) * ( 1.0 - gCover.x * ( uRing.w > 0.5 ? 0.3 : 0.75 ) );
   /* fewer, wider blades further off */
   float few = dist < uRing.x ? mix( uThin.x, uThin.y, dist / uRing.x ) : dist < uRing.y ? mix( uThin.y, uThin.z, ( dist - uRing.x ) / ( uRing.y - uRing.x ) ) : mix( uThin.z, uThin.z * 0.6, ( dist - uRing.y ) / ( uRing.z - uRing.y ) );
-  float grow = smoothstep( aRank, aRank + 0.1 * few, few * 1.1 ) * ( 1.0 - smoothstep( uRing.z * 0.62, uRing.z * 0.98, dist + ( k - 0.5 ) * 9.0 ) ) * smoothstep( k * 0.75, k * 0.75 + 0.22, want );
-  float tall = uBlade.x * ( 0.62 + 0.62 * r2 * r2 + 0.2 * aRoot.w ) * grow * mix( 1.0, 0.65 + 0.8 * spots.r, uRing.w ) * ( 1.0 - 0.35 * gCover.x );
+  float grow = smoothstep( aRank, aRank + 0.1 * few, few * 1.1 ) * ( 1.0 - smoothstep( uRing.z * 0.62, uRing.z * 0.98, dist + ( k - 0.5 ) * 9.0 ) ) * ( uRing.w > 0.5 ? smoothstep( k * 0.75, k * 0.75 + 0.22, uLeaf.w ) * smoothstep( 0.06 + k * 0.3, 0.2 + k * 0.3, want / uLeaf.w ) : smoothstep( k * 0.75, k * 0.75 + 0.22, want ) );
+  /* towards paths and bare places grass gets shorter first and thinner last */
+  float tall = uBlade.x * ( 0.62 + 0.62 * r2 * r2 + 0.2 * aRoot.w ) * grow * ( uRing.w > 0.5 ? mix( 0.42, 1.0, smoothstep( 0.12, 0.8, want / uLeaf.w ) ) : 1.0 ) * mix( 1.0, 0.65 + 0.8 * spots.r, uRing.w ) * ( 1.0 - 0.35 * gCover.x );
   if ( tall < 0.012 ) { gBladeP = vec3( root.x, root.y - 0.5, root.z ); gBladeN = vec3( 0.0, 1.0, 0.0 ); vInk = vec4( 0.0 );
     #ifdef HEADS
       vHead = vec4( 0.0 );
     #endif
     return; }
+  col.rgb = mix( col.rgb, uGrassFar.rgb, 0.85 * uGrassFar.w * uRing.w * ( 1.0 - smoothstep( 0.2, 0.75, want / uLeaf.w ) ) ); /* not the brown of the path */
   float t = aPart.y, wide = uBlade.y * ( 0.75 + 0.5 * r1 ) * ( uRing.w > 0.5 ? clamp( inversesqrt( max( few, 0.05 ) ), 1.0, 3.4 ) + dist * 0.012 : min( 1.4, inversesqrt( max( few, 0.1 ) ) ) * ( 1.0 + dist * 0.012 ) * smoothstep( 0.0, 0.7, grow ) );
   float a = ( k + aRoot.w * 0.6 ) * 6.2832; vec2 dir = vec2( cos( a ), sin( a ) ), side = vec2( -dir.y, dir.x );
   /* blades turn a little towards the eye so none is seen edge on */
@@ -203,5 +206,8 @@ void growBlade() {
   vec3 petal = uPetal[ int( floor( fract( r1 * 3.7 + spots.b ) * 3.999 ) ) ].rgb * ( 0.82 + 0.3 * r2 ); if ( own < 0.9 ) petal *= mix( 0.42, 0.85, t ); else if ( own > 1.01 && own < 3.5 ) petal = own > 1.8 ? vec3( 1.0, 0.62, 0.08 ) : petal * mix( 1.0, 0.55, ( own - 1.0 ) * 2.5 );
   vec3 ink = mix( green, petal, step( 0.5, own ) ); ink = mix( ink, ink * 1.05 + vec3( 0.05, 0.07, 0.07 ) * smoothstep( 0.15, 1.0, t ), gCover.y ); ink = mix( ink, vec3( 0.84, 0.89, 0.96 ), smoothstep( 0.0, 0.6, gCover.x ) * max( smoothstep( 0.1, 0.9, t + ( r1 - 0.5 ) * 0.7 ) * 0.85, smoothstep( uRing.z * 0.25, uRing.z * 0.8, dist ) * 0.9 ) );
   vInk = vec4( ink, step( 0.5, own ) * ( uLeaf.y + 0.1 ) );
+  #ifdef GROUND_SHINE
+    vec3 sh = shineAt( uv ); float sl = max( sh.r, max( sh.g, sh.b ) ); if ( sl > 0.002 ) { vInk.rgb = mix( ink, ( ink * 1.5 + 0.015 ) * sh / sl, min( 0.75, sl ) ); vInk.a += sl * ( 0.55 + 0.45 * t ); }
+  #endif
 }
 `

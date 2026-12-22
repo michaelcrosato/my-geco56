@@ -176,7 +176,7 @@ export class Land {
       mask[k * 4] = Math.round(clamp(0.5 + v * 0.9 - 0.08) * 255)
       const wet = o.ice ? 0 : 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0))
       const path = mask[k * 4 + 1] / 255
-      mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.3, 0.6, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
+      mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2, clamp(0.44 - patch * 0.36), 1) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.45, 0.75, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
     }
   }
 }

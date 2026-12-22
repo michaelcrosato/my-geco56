@@ -48,7 +48,12 @@ export class Shape {
   }
   /** A round lump. */
   ball(at: P3, r: P3, detail: number, col: (p: P3, n: P3) => P3, pic: Pic, leaf = 0, wob = 0, seed = 0, uv = 1) {
-    const g = ico(detail), s = this.count; for (let k = 0; k < g.v.length; k++) { const n = g.v[k], w = 1 + (wob ? noise3(n[0] * 1.7 + seed, n[1] * 1.7, n[2] * 1.7) * wob : 0), p: P3 = [at[0] + n[0] * r[0] * w, at[1] + n[1] * r[1] * w, at[2] + n[2] * r[2] * w], m = norm([n[0] / r[0], n[1] / r[1], n[2] / r[2]]); this.v(p, m, col(p, m), (Math.atan2(n[0], n[2]) / 6.283 + 0.5) * 3 * uv, n[1] * 1.2 * uv, PIC[pic], leaf) } for (const f of g.f) this.tri(s + f[0], s + f[1], s + f[2])
+    const g = ico(detail), s = this.count
+    if (pic === 'foliage') { // the picture is laid on face by face: wrapped round, it would smear along the seam
+      const at3 = (k: number): P3 => { const n = g.v[k], w = 1 + (wob ? noise3(n[0] * 1.7 + seed, n[1] * 1.7, n[2] * 1.7) * wob : 0); return [at[0] + n[0] * r[0] * w, at[1] + n[1] * r[1] * w, at[2] + n[2] * r[2] * w] }
+      for (const f of g.f) { const a = add(add(g.v[f[0]], g.v[f[1]]), g.v[f[2]]).map(Math.abs), ax = a[0] > a[1] && a[0] > a[2] ? [2, 1] : a[1] > a[2] ? [0, 2] : [0, 1], i = f.map((k) => { const n = g.v[k], p = at3(k), m = norm([n[0] / r[0], n[1] / r[1], n[2] / r[2]]); return this.v(p, m, col(p, m), n[ax[0]] * 1.1 * uv + seed, n[ax[1]] * 1.1 * uv, PIC[pic], leaf) }); this.tri(i[0], i[1], i[2]) } return
+    }
+    for (let k = 0; k < g.v.length; k++) { const n = g.v[k], w = 1 + (wob ? noise3(n[0] * 1.7 + seed, n[1] * 1.7, n[2] * 1.7) * wob : 0), p: P3 = [at[0] + n[0] * r[0] * w, at[1] + n[1] * r[1] * w, at[2] + n[2] * r[2] * w], m = norm([n[0] / r[0], n[1] / r[1], n[2] / r[2]]); this.v(p, m, col(p, m), (Math.atan2(n[0], n[2]) / 6.283 + 0.5) * 3 * uv, n[1] * 1.2 * uv, PIC[pic], leaf) } for (const f of g.f) this.tri(s + f[0], s + f[1], s + f[2])
   }
   /** Spins an outline of [radius, height] around the up axis. */
   lathe(at: P3, line: [number, number][], sides: number, col: (t: number, a: number) => P3, pic: Pic, tile = 1, lobes = 0, count = 8, tilt: P3 = [0, 1, 0]) {
@@ -83,10 +88,10 @@ type BarkName = keyof typeof BARKS
 const barkCol = (b: Bark, r: Rng) => { const d = rgb(b.dark), l = rgb(b.light), k = r.range(0.35, 0.6); return (t: number, a = 0) => mixc(d, l, clamp(k * 0.5 + t * 0.45 + 0.22 * Math.cos(a - 0.8))) }
 
 /** A puff of leaves: pictures of twigs around a dark heart. */
-function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, size: number, leaf: LeafColors, pic: Pic, crown: P3, lift: [number, number], core: number, jit = 0.5) {
+function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, size: number, leaf: LeafColors, pic: Pic, crown: P3, lift: [number, number], core: number, jit = 0.5, slim = false) {
   const cols = [rgb(leaf.dark), rgb(leaf.mid), rgb(leaf.light)], hue = r.range(-0.12, 0.12), turn = r.range(0, 6)
-  const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * 0.36 + up * 0.42 + out * 0.2 + hue)) }
-  const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(add(p, crown, -1)), 0.75), [0, 1, 0], 0.32))
+  const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * (slim ? 0.5 : 0.36) + up * (slim ? 0.2 : 0.42) + out * 0.2 + hue * (slim ? 0.5 : 1))) }
+  const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(slim ? [p[0] - crown[0], 0, p[2] - crown[2]] : add(p, crown, -1)), slim ? 1.5 : 0.75), [0, 1, 0], 0.32))
   if (Shape.toy) { s.ball(at, [rad, rad * squash, rad], core > 0 ? 2 : core + 1, (p) => mixc(shade(p), cols[1], 0.35), 'plain', 0.15, 0.1, r.range(0, 9)); return }
   if (core >= 0) { const dk = mixc(cols[0], cols[1], pic === 'blossom' ? 0.6 : 0.18); s.ball(at, [rad * 0.72, rad * 0.72 * squash, rad * 0.72], core, (p) => mixc(dk, shade(p), 0.6), pic === 'blossom' ? 'plain' : 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
   for (let k = 0; k < n; k++) {
@@ -111,8 +116,8 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
   if (form !== 'bare') {
     heads.push({ at: [top[0] * 1.05, H - o.puffR * q, top[2] * 1.05], r: o.puffR })
     for (let k = 1; k < o.puffs; k++) {
-      const u = (k - 0.5) / (o.puffs - 1), a = k * 2.39996 + lean, h = form === 'flat' ? lerp(0.8, 0.97, r.next()) : form === 'tall' ? lerp(0.02, 0.86, u) : lerp(0.05, 0.72, u * 0.7 + r.next() * 0.3), wide = form === 'flat' ? Math.sqrt(u) : form === 'tall' ? Math.sin(Math.PI * (0.25 + h * 0.62)) : Math.sin(Math.PI * clamp(0.28 + h * 0.62)), rr = (o.r - o.puffR * 0.55) * wide * r.range(0.72, 1.05)
-      heads.push({ at: [crown[0] + Math.cos(a) * rr, lerp(base, H - o.puffR * q, h), crown[2] + Math.sin(a) * rr], r: o.puffR * r.range(0.72, 1.08) * (form === 'tall' ? lerp(1.05, 0.7, h) : 1) })
+      const u = (k - 0.5) / (o.puffs - 1), a = k * 2.39996 + lean, h = form === 'flat' ? lerp(0.8, 0.97, r.next()) : form === 'tall' ? lerp(0.03, 0.9, u) + r.range(-0.03, 0.03) : lerp(0.05, 0.72, u * 0.7 + r.next() * 0.3), wide = form === 'flat' ? Math.sqrt(u) : form === 'tall' ? Math.sin(Math.PI * (0.25 + h * 0.62)) : Math.sin(Math.PI * clamp(0.28 + h * 0.62)), rr = (o.r - o.puffR * 0.55) * wide * (form === 'tall' ? r.range(0.25, 0.8) : r.range(0.72, 1.05))
+      heads.push({ at: [crown[0] + Math.cos(a) * rr, lerp(base, H - o.puffR * q, h), crown[2] + Math.sin(a) * rr], r: o.puffR * r.range(0.72, 1.08) * (form === 'tall' ? lerp(1.2, 0.62, h) : 1) })
     }
   }
   // Branches reach for them.
@@ -122,7 +127,7 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
       if (lod < 2) for (let j = 0; j < (lod ? 1 : 3); j++) { const u = r.range(0.4, 0.85), g = add(f, add(e, f, -1), u), b = a + (j - 1) * 1.1 + r.range(-0.4, 0.4), ll = l * r.range(0.35, 0.6); g[1] -= l * 0.14 * Math.sin(u * Math.PI); limb(g, [g[0] + Math.cos(b) * ll, g[1] + ll * r.range(0.3, 1), g[2] + Math.sin(b) * ll], o.trunk * 0.13, 2, 3, 0.15) } }
   } else if (lod < 2) heads.slice(1, lod ? 5 : 9).forEach((h) => { const t = clamp((h.at[1] - o.puffR * 0.8) / (H * trunkTop) * 0.82, 0.3, 0.95); limb(axis(t), add(h.at, [0, -h.r * 0.3, 0]), o.trunk * lerp(0.45, 0.24, t), lod ? 2 : 3, lod ? 3 : 5) })
   const n = [16, 6, 3][lod], size = (o.card ?? 0.62) * [1, 1.45, 1.6][lod], core = [1, 0, 0][lod]
-  if (o.leaf && form !== 'bare') (lod === 2 && heads.length > 5 ? heads.filter((_, k) => k % 2 === 0).map((h) => ({ at: h.at, r: h.r * 1.22 })) : heads).forEach((h) => puff(s, r, h.at, h.r, q, n, h.r * size, o.leaf!, pic, crown, lift, core))
+  if (o.leaf && form !== 'bare') (lod === 2 && heads.length > 5 ? heads.filter((_, k) => k % 2 === 0).map((h) => ({ at: form === 'tall' ? [lerp(h.at[0], crown[0], 0.5), h.at[1], lerp(h.at[2], crown[2], 0.5)] as P3 : h.at, r: h.r * 1.22 })) : heads).forEach((h) => puff(s, r, h.at, h.r, form === 'tall' ? q * 1.45 : q, n, h.r * size, o.leaf!, pic, crown, lift, core, 0.5, form === 'tall'))
   // Curtains of leaves, for willows and jungle giants.
   const veil = form === 'weep' ? { n: [46, 20, 9][lod], c: o.leaf!, l: H * 0.52, p: 'strand' as Pic } : o.vines && lod < 2 && !Shape.toy ? { n: lod ? 5 : 12, c: o.vines, l: H * 0.42, p: 'ivy' as Pic } : null
   if (veil && !Shape.toy) { const cs = [rgb(veil.c.light), rgb(veil.c.mid), rgb(veil.c.dark)]; for (let k = 0; k < veil.n; k++) { const a = k * 2.39996, rr = o.r * r.range(0.62, 1.02), y = lerp(base, H, 0.55) - rr / o.r * H * 0.1, l = Math.min(veil.l * r.range(0.6, 1.1), y - 0.5), x: P3 = [-Math.sin(a) * 0.62 * [1, 1.6, 2.6][lod], 0, Math.cos(a) * 0.62 * [1, 1.6, 2.6][lod]], at: P3 = [crown[0] + Math.cos(a) * rr, y - l / 2, crown[2] + Math.sin(a) * rr]; s.card(at, x, [0, l / 2, 0], veil.p, (p) => ramp(cs, clamp((y - p[1]) / l)), (p) => norm([p[0] - crown[0], 1.6, p[2] - crown[2]]), 1, k & 1) } }
@@ -137,7 +142,7 @@ export function pine(seed: number, o: { tall: number; r: number; trunk: number; 
     const n = lod === 2 ? 3 : 4; for (let k = 0; k < n; k++) { const u = k / n, y = lerp(from * H, H * 0.8, u), w = o.r * (1 - u * 0.72), h = H * lerp(0.4, 0.27, u), c = mixc(cols[0], cols[1], 0.3 + u * 0.7); s.lathe([tilt * u * u, y, 0], [[w * 0.2, h * 0.1], [w * 0.97, -h * 0.05], [w, 0.02], [w * 0.52, h * 0.5], [0.01, h]], [14, 9, 6][lod], (t) => { const k2 = mixc(c, cols[2], clamp(t * 0.7 - 0.1)); return o.snow ? mixc(k2, white, clamp(o.snow * smooth(0.3, 0.75, t) * 1.2)) : k2 }, 'plain') }
     return s.build()
   }
-  const tiers = [Math.round(8 + H * 0.5), Math.round(6 + H * 0.3), 6][lod], arms = [8, 6, 5][lod]
+  const tiers = [Math.round(9 + H * 0.62), Math.round(7 + H * 0.42), 7][lod], arms = [8, 6, 5][lod]
   for (let k = 0; k < tiers; k++) {
     const u = k / (tiers - 1), y = lerp(from * H, H * 0.965, u ** 0.8), L = o.r * ((1 - u) ** 0.86 * r.range(0.9, 1.08) + 0.1), a0 = r.range(0, 6.283), n = Math.max(4, Math.round(arms * (1 - u * 0.4)))
     for (let j = 0; j < n; j++) {
@@ -353,7 +358,7 @@ void main() {
 
 const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; varying vec4 vPic; float leafTone;`
 const FLORA_MAP = /* glsl */`
-{ vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); diffuseColor.a *= smoothstep( 0.06, 0.34, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes */
+{ vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); float rough = step( float( textureSize( tPic, 0 ).x ), 200.0 ); diffuseColor.a *= smoothstep( 0.06 + 0.16 * rough, 0.34 + 0.24 * rough, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes, all the more where weak devices filter less */
   if ( diffuseColor.a < 0.45 ) discard; diffuseColor.a = 1.0;
   /* a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts) */
   if ( vPic.w > 0.1 ) { float see = smoothstep( 0.3, 0.9, length( vViewPosition ) ); if ( see < 1.0 && see < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
@@ -398,13 +403,17 @@ export function rockMaterial(ground: { uniforms: Record<string, { value: any }>;
   #else
     rockN = n0;
   #endif
-  float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.8, 1.6, smoothstep( 0.42, 0.92, vWear.r + ( g1 - 0.5 ) * 0.35 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
+  float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.84, 1.42, smoothstep( 0.46, 0.95, vWear.r + ( g1 - 0.5 ) * 0.2 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
   #ifdef LOOSE
     vec4 gr = vec4( 0.0 ); float cap = 0.0, foot = 0.0;
   #else
     vec4 gr = texture( tColor, gridUv( vAt.xz ) ); float cap = smoothstep( 0.55, 0.86, rockN.y * 0.5 + n0.y * 0.5 + ( g1 - 0.5 ) * 0.5 ) * uRock.x, foot = smoothstep( 0.42, 0.0, vOver + ( g1 - 0.5 ) * 0.45 );
   #endif
-  c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c; rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
+  c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c;
+  #if defined( GROUND_SHINE ) && ! defined( LOOSE )
+    totalEmissiveRadiance += ( c + 0.012 ) * shineAt( gridUv( vAt.xz + n0.xz * 0.8 ) ) * exp( - max( 0.0, vOver ) * 0.7 );
+  #endif
+  rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( rockN, 0.0 ) ).xyz );').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rockAo; reflectedLight.indirectSpecular *= rockAo;')
   }
   m.customProgramCacheKey = () => 'geco-stone' + (ground.loose ? '-loose' : ''); return m

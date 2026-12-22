@@ -69,3 +69,32 @@ test('the backdrop fades by itself for the side camera and where a device cannot
   assert.ok(off.far > 0.12 && side.far < off.far * 0.8, `behind: ${side.far} of ${off.far}`); assert.ok(Math.abs(side.near - off.near) < 0.03, `in the play layer: ${side.near} of ${off.near}`)
   const view = `g.camera.look([0, 2, -14], [0, 1.4, 0], 40)`, blur = `post: { dof: 0.6 }`; assert.ok((await take(view, blur)).back > 0.6); assert.equal((await take(view, blur, 'medium')).back, 0); assert.equal((await take(view)).back, 0)
 })
+
+test('lava and crystals light the ground beside them, follow what is dug or mined, and light who stands there', async () => {
+  const s = await play(`g.world({ biome: 'meadow', time: 'night', trees: 0, details: 0, grass: 0, landmarks: false, paths: false, water: false, flat: [{ at: [0, 0], r: 60 }] }); g.scatter('crystal', { count: 1, from: [-20, 0], r: 0.05, tag: 'gem' }); g.character('knight_m', { control: true, pos: [9, 0], rot: 0 })`)
+  const at = (x, z) => s.eval((g, [x, z]) => { const t = g.land.terrain, m = t.uniforms.tShine.value; if (!m) return 0; const k = (Math.round(t.at(z)) * t.N + Math.round(t.at(x))) * 4, d = m.image.data; return Math.max(d[k], d[k + 1], d[k + 2]) }, [x, z])
+  await s.run(0.5); const gem = await s.eval((g) => { const p = g.find('gem').pos; return [p.x, p.z] }); assert.ok(await at(gem[0] + 1, gem[1]) > 40, 'crystals shine'); assert.equal(await at(20, 0), 0)
+  await s.eval((g) => { g.water({ kind: 'lava', area: { at: [14, 0], r: 4 } }) }); await s.run(0.6); const edge = await s.eval((g) => { const w = g.water.all[0]; return 14 - w.shore.reach(Math.PI) })
+  const near = await at(edge - 1, 0), far = await at(edge - 5, 0); assert.ok(near > far && far > 0, `${near} beside the lava, ${far} four metres on`); assert.equal(await at(edge - 12, 0), 0); assert.ok(await s.eval((g) => g.render.lamps.some((l) => l.alive && l.enabled && l.power > 0.3)), 'a lamp for the people')
+  await s.eval((g) => { g.find('gem').remove() }); await s.run(0.5); assert.equal(await at(gem[0] + 1, gem[1]), 0, 'a crystal that is gone shines no more'); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('a side view is a stage: nothing wild and tall stands before the hero, whatever the game planted stays', async () => {
+  const body = (mode) => `const w = g.world({ biome: 'forest', landmarks: false }); g.state.oaks = g.scatter('oak', { count: 3, from: [30, 7], r: 6 }).items.filter((t) => t.z > 0 && t.z < 14).length; g.character('ranger_f', { control: true, pos: [0, 0], camera: '${mode}' })`
+  const count = (s) => s.eval((g) => { const r = g.render.rigs[0], dx = Math.sin(r.yaw), dz = Math.cos(r.yaw); let wild = 0, own = 0; for (const t of g.land.plants.taken) { if (!t.item) continue; const a = t.x * dx + t.z * dz, m = t.item.group.mat, o = t.item.index * 16; if (a > -14 && a < 0 && t.item.group.kind.radius * Math.hypot(m[o + 4], m[o + 5], m[o + 6]) > 1) t.wild ? wild++ : own++ } return { wild, own, planted: g.state.oaks } })
+  const s = await play(body('side')); await s.run(0.6); const side = await count(s); await s.close(); const t = await play(body('third').replace("camera: 'third'", "camera: { mode: 'third' }")); await t.run(0.6); await t.eval((g) => { g.render.rigs[0].yaw = Math.PI }); const third = await count(t); await t.close()
+  assert.equal(side.wild, 0); assert.ok(side.planted > 0); assert.equal(side.own, side.planted); assert.ok(third.wild > 10, `a third person view keeps its wood: ${third.wild}`)
+})
+
+test('firelight on red things is orange, not red, and red things stay red by day', async () => {
+  const shot = async (body, x, y) => { const s = await play(body, { page: { width: 640, height: 360 } }); await s.run(0.6); const p = await patch(s, x, y, 40, 20); await s.close(); return p }
+  const floor = `g.plane({ size: [30, 0, 30], mat: '#8a2c14' }); g.camera.look([0, 4, -5], [0, 0, 1], 45)`
+  const fire = await shot(`g.sky({ indoor: '#08080a' }); ${floor}; g.light({ pos: [0, 1, 1], color: '#ffb066', power: 2.4, range: 12 })`, 300, 170), day = await shot(`g.sky({ time: 'noon', weather: 'clear' }); ${floor.replace('#8a2c14', '#c81818')}`, 300, 170)
+  assert.ok(fire.r > 0.5 && fire.g > fire.r * 0.5 && fire.b < fire.g, `fire: ${JSON.stringify(fire)}`); assert.ok(day.g < day.r * 0.45, `day: ${JSON.stringify(day)}`)
+})
+
+test('someone in dark clothes can be made out at night and from far away', async () => {
+  const see = async (time, cam) => { const s = await play(`g.world({ biome: 'meadow', time: '${time}', trees: 0, landmarks: false, details: 0, grass: 0 }); const h = g.character('ranger_f', { pos: [0, 0], rot: 3.1 }); h.anim.speed = 0; ${cam}`, { page: { width: 960, height: 540 } }); await s.run(0.8); const [x, y, k] = await s.eval((g) => { const h = g.entities.find((e) => e.height > 1), up = (y) => { const p = h.pos.clone(); p.y += y; return g.render.toScreen(p) }, a = up(0.8), b = up(1.5); return [a.x, a.y, Math.max(4, Math.abs(a.y - b.y) * 0.25)].map(Math.round) }); const p = await patch(s, x - (k >> 1), y - k, k, k); await s.close(); return p.l }
+  const night = await see('night', `g.camera.look([0, g.groundAt(0, 0) + 1.8, -4], [0, g.groundAt(0, 0) + 1, 0], 45)`), far = await see('noon', `g.camera.look([10, g.groundAt(0, 0) + 14, -10], [0, g.groundAt(0, 0) + 0.8, 0], 30)`)
+  assert.ok(night > 0.075, `at night ${night}`); assert.ok(far > 0.2, `from far away ${far}`)
+})

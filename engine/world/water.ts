@@ -1,11 +1,11 @@
 // Water in all its forms: lakes, rivers, seas, swamps, lava and slime. The waves are the same sums in the shader and in
 // height(), so things float exactly on what you see, on every machine alike.
-import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, LinearFilter, Mesh, NormalBlending, PlaneGeometry, RGBAFormat, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, LinearFilter, Mesh, NormalBlending, PlaneGeometry, RGBAFormat, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three'
 import type { Game } from '../game'
 import { pickNamed, warn } from '../core/errors'
 import { clamp, smooth, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBAL_PARS, globalUniforms } from '../render/chunks'
-import type { Lamp } from '../render/renderer'
+import { NearLamp } from './glow'
 import { bake, NOISE_GLSL } from './bake'
 import { overlap, type Course, type Shore } from './basin'
 import type { WaterKind } from './biomes'
@@ -80,7 +80,7 @@ export class Water {
   readonly mesh: Mesh; readonly material: ShaderMaterial
   /** Metres per second the current carries things: x, z. */ readonly current = new Vector3()
   alive = true
-  private waves: { x: number; z: number; a: number; w: number }[] = []; private box?: [number, number, number, number]; private round = false; private line?: Course; private wide = 0; private flow = 0
+  private waves: { x: number; z: number; a: number; w: number }[] = []; private box?: [number, number, number, number]; private round = false; line?: Course; private wide = 0; private flow = 0
   /** Where it meets the land, when it dug its own bed. */ readonly shore?: Shore
   constructor(readonly g: Game, o: WaterOptions, readonly terrain?: Terrain, bed: { shore?: Shore; line?: Course } = {}) {
     const kind = this.kind = o.kind ?? (o.path ? 'river' : 'lake'), L = this.look = { ...pickNamed(LOOKS, kind, 'water kind', 'g.water') }, q = g.render.quality
@@ -88,7 +88,7 @@ export class Water {
     if (o.area) { const p = toVec(o.area.at), far = bed.shore?.far, w = far ? far * 2 : o.area.size?.[0] ?? (o.area.r ?? 8) * 2, d = far ? w : o.area.size?.[1] ?? w; this.round = !o.area.size && !far; this.box = [p.x - w / 2, p.z - d / 2, p.x + w / 2, p.z + d / 2] }
     const wind = g.render && globalUniforms().gWind.value, wa = Math.atan2(wind.y, wind.x), base = 3.5 + L.waves * 26
     for (let i = 0; i < WAVES; i++) { const a = wa + SPREAD[i], l = base * LENGTH[i]; this.waves.push({ x: round(Math.cos(a) / l), z: round(Math.sin(a) / l), a: round(L.waves * SHARE[i]), w: round(Math.sqrt(9.8 / (6.2832 * l)) * 0.8) }) }
-    const col = (t: Tint) => { const c = toColor(t); return new Vector3(c.r, c.g, c.b) }, late = q.name !== 'low' && kind !== 'lava', ssr = late && (q.name === 'high' || q.name === 'ultra')
+    this.light.set(kind === 'lava' ? '#ffa552' : L.glow ?? '#000'); const col = (t: Tint) => { const c = toColor(t); return new Vector3(c.r, c.g, c.b) }, late = q.name !== 'low' && kind !== 'lava', ssr = late && (q.name === 'high' || q.name === 'ultra')
     const u: Record<string, any> = {
       ...globalUniforms(), ...(late ? g.render.pipeline.lateUniforms : {}), ...(terrain?.uniforms ?? {}), tRip: { value: rippleMap(g) }, uEnv: { value: null }, uEnvLod: { value: 5 },
       uWave: { value: this.waves.map((w) => new Vector4(w.x, w.z, w.a, 0)) }, uSea: { value: new Vector4(this.level, L.waves, L.ripple, L.foam) }, uShallow: { value: col(o.color ?? L.color) }, uDeep: { value: o.deep === undefined && o.color !== undefined ? col(o.color).multiplyScalar(0.16) : col(o.deep ?? L.deep) }, uClear: { value: new Vector4(L.clear, L.gloss, L.hot ?? 0, 0) }, uGlowCol: { value: col(L.glow ?? '#000') },
@@ -160,20 +160,19 @@ export class Water {
     this.shine(); this.veil.visible = g.render.rigs.some((r) => { const p = r.three.position; return p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 })
     u.uEnv.value = env?.isCubeTexture ? env : null; u.uEnvLod.value = env?.mipmaps?.length ? env.mipmaps.length - 1 : 5
   }
-  private lamp?: Lamp; private turn = 0; private spot = new Vector3(0, -99, 0); private near = 99
-  /** Lava, slime and poison light whoever stands beside them: one lamp keeps to the nearest glowing place. */
+  private lamp?: NearLamp
+  /** Lava, slime and poison light whoever stands beside them. */
   private shine() {
-    const g = this.g, L = this.look; if (!L.glow || !L.hot) return; const who = g.players?.find((p) => p.local && p.entity?.alive)?.entity?._ob.position ?? g.render.rigs[0].three.position
-    if (this.turn++ % 9 === 0) {
-      this.near = 99; const try1 = (x: number, z: number, r: number) => { if (r < this.near && this.covers(x, z) && (this.line || !this.terrain || this.level - this.terrain.height(x, z) > 0.05)) { this.near = r; this.spot.set(x, this.line ? this.nearest(x, z).y : this.level, z) } }
-      if (Math.abs(who.y - this.level) < 14 || this.line) for (const r of [0, 1.2, 2.6, 4.4, 7, 10]) { if (this.near < 99) break; for (let a = 0; a < 14; a++) try1(who.x + Math.cos(a * 0.4488 + r) * (r + 0.6), who.z + Math.sin(a * 0.4488 + r) * (r + 0.6), r) }
-    }
-    const want = this.near < 12 ? 1 - this.near / 12 : 0; if (!want && !this.lamp) return
-    const l = this.lamp ??= g.light({ pos: [this.spot.x, this.spot.y + 0.7, this.spot.z], color: this.kind === 'lava' ? '#ffa552' : L.glow, power: 0, range: 12 }); if (want) l.pos.lerp(_v.set(this.spot.x, this.spot.y + 0.7, this.spot.z), 0.12); l.power += (want * (this.kind === 'lava' ? 1.7 : 0.7) - l.power) * 0.08; l.enabled = l.power > 0.02
+    const L = this.look; if (!L.glow || !L.hot) return
+    this.lamp ??= new NearLamp(this.g, 12, (who, out) => {
+      if (Math.abs(who.y - this.level) > 14 && !this.line) return 99; let near = 99
+      for (const r of [0, 1.2, 2.6, 4.4, 7, 10]) { if (near < 99) break; for (let a = 0; a < 14; a++) { const d = r + 0.6, x = who.x + Math.cos(a * 0.4488 + r) * d, z = who.z + Math.sin(a * 0.4488 + r) * d; if (r < near && this.covers(x, z) && (this.line || !this.terrain || this.level - this.terrain.height(x, z) > 0.05)) { near = r; out.set(x, (this.line ? this.nearest(x, z).y : this.level) + 0.7, z) } } } return near
+    }); this.lamp.frame(this.light, this.kind === 'lava' ? 1.7 : 0.7)
   }
+  /** Colour of the light it gives. */ readonly light = new Color()
   remove() { if (!this.alive) return; this.alive = false; this.lamp?.remove(); this.material.uniforms.tFlow.value?.dispose(); this.veil.removeFromParent(); this.veil.geometry.dispose(); (this.veil.material as ShaderMaterial).dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); if (this.late) this.g.render.pipeline.needsCopy = Math.max(0, this.g.render.pipeline.needsCopy - 1) }
 }
-const round = (v: number) => Math.round(v * 4096) / 4096, _v = new Vector3()
+const round = (v: number) => Math.round(v * 4096) / 4096
 /** Waves above this height break on the shore; lower water lies calm. */
 const SURF = 0.12
 /** @internal Tells the author when a pool is no pool: hardly any water over the ground, or a surface that hangs in the air beside it. */
