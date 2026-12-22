@@ -193,7 +193,7 @@ export class CameraRig {
     if (this.roll) cam.rotateZ(this.roll)
     this.kickP = damp(this.kickP, 0, 9, dt); this.punchFov = damp(this.punchFov, 0, 5, dt)
     // Portrait screens see too little to the sides, so they get a taller view.
-    const tall = cam.aspect < 1 && this.mode !== 'first' ? Math.min(1.45, 1 + (1 - cam.aspect) * 0.75) : cam.aspect < 1 ? 1.12 : 1
+    const tall = this.mode === 'free' ? 1 : cam.aspect < 1 && this.mode !== 'first' ? Math.min(1.45, 1 + (1 - cam.aspect) * 0.75) : cam.aspect < 1 ? 1.12 : 1
     const want = Math.min(105, (fov + this.punchFov) * tall); if (Math.abs(cam.fov - want) > 0.01) cam.fov = this.fresh ? want : damp(cam.fov, want, 10, dt)
   }
 }
