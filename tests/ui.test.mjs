@@ -1,0 +1,141 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+const SIZES = [[1280, 720], [1920, 1080], [844, 390], [667, 375], [390, 844], [768, 1024]]
+const LOOKS = { clean: 'natural', storybook: 'storybook', cinematic: 'cinematic', comic: 'toon', candy: 'candy', craft: 'diorama', neon: 'neon', horror: 'horror', noir: 'noir', western: 'dusty', scifi: 'scifi', soft: 'dream', pixel: 'retro', tech: 'blueprint' }
+/** A small game with everything the shell offers; g.state.log hears the action. */
+const BODY = `g.plane({ size: 40, mat: 'olive' }); const hero = g.box({ pos: [0, 1, 0], hp: 100, name: 'Hero', body: 'none' }); g.player.entity = hero; g.camera.follow(hero, 'third'); g.state.jumps = 0
+  g.update(() => { if (g.input.pressed('jump')) g.state.jumps++ }); g.state.params = g.sceneParams`
+const CONFIG = `controls: { jump: true, attack: true }, menu: { levels: [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }, { id: 'three', label: 'Three' }], inOrder: true, options: { difficulty: { label: 'Difficulty', choices: ['Easy', 'Normal', 'Hard'], value: 'Normal' }, gore: { label: 'Gore', value: false } } }`
+const title = (o = {}) => play(o.body ?? BODY, { config: o.config ?? CONFIG, ...o, tool: { scene: 'title', ...o.tool } })
+const lit = (s) => s.eval((g) => g.ui.nav.top?.at?.textContent.trim())
+const where = (s) => s.eval((g) => ({ scene: g.sceneName, demo: g.demo, paused: g.paused, over: g.over }))
+const key = async (s, ...keys) => { for (const k of keys) { await s.page.keyboard.press(k); await s.run(1 / 30) } }
+const wait = async (s, n = 3) => { for (let i = 0; i < n; i++) await s.run(0.4) }
+
+test('keyboard: title, levels, play, pause, settings and back', async () => {
+  const s = await title(); await s.run(1)
+  assert.deepEqual(await where(s), { scene: 'title', demo: true, paused: false, over: false }); assert.equal(await lit(s), 'Play')
+  await key(s, 'ArrowDown'); assert.notEqual(await lit(s), 'Play'); await key(s, 'ArrowUp'); assert.equal(await lit(s), 'Play')
+  await key(s, 'Enter'); await s.run(0.3); assert.match(await lit(s), /One/)
+  await key(s, 'ArrowRight', 'Enter'); await s.run(0.3); assert.equal((await where(s)).scene, 'title', 'level two is locked')
+  await key(s, 'Escape'); await s.run(0.3); assert.equal(await lit(s), 'Play'); await key(s, 'Enter', 'Enter'); await wait(s)
+  assert.deepEqual(await where(s), { scene: 'play', demo: false, paused: false, over: false }); assert.equal(await s.eval((g) => g.state.params.level), 'one')
+  await key(s, 'Escape'); assert.equal((await where(s)).paused, true); assert.equal(await lit(s), 'Resume')
+  await key(s, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'); await s.run(0.2); assert.match(await lit(s), /Difficulty/)
+  await key(s, 'ArrowRight'); assert.equal(await s.eval((g) => g.option('difficulty')), 'Hard')
+  await key(s, 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'); assert.equal(await s.eval((g) => Math.round(g.save.$sound * 10)), 7)
+  await key(s, 'Escape'); await s.run(0.2); assert.equal(await lit(s), 'Settings'); await key(s, 'Escape'); await s.run(0.1); assert.equal((await where(s)).paused, false)
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('the press that closes a menu does not reach the game', async () => {
+  const s = await play(BODY, { config: CONFIG }); await s.run(0.3); await key(s, 'Escape'); assert.equal((await where(s)).paused, true)
+  await s.page.keyboard.down('Space'); await s.run(0.3); assert.equal((await where(s)).paused, false); assert.equal(await s.eval((g) => g.state.jumps), 0)
+  await s.page.keyboard.up('Space'); await s.run(0.1); await s.page.keyboard.down('Space'); await s.run(0.1); assert.equal(await s.eval((g) => g.state.jumps), 1); await s.page.keyboard.up('Space')
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+/** Puts pretend controllers into the page. pads[i].b is the set of buttons held. */
+const fakePads = (n) => { const pads = Array.from({ length: n }, (_, index) => ({ index, id: 'Test pad (STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], held: [], get buttons() { return Array.from({ length: 17 }, (_, i) => ({ pressed: this.held.includes(i), touched: false, value: this.held.includes(i) ? 1 : 0 })) } })); window.__pads = pads; navigator.getGamepads = () => pads }
+const pad = async (s, i, button) => { await s.page.evaluate(([p, b]) => { window.__pads[p].held = [b] }, [i, button]); await s.run(1 / 30); await s.page.evaluate((p) => { window.__pads[p].held = [] }, i); await s.run(1 / 30) }
+
+test('controller: every menu without a keyboard', async () => {
+  const s = await title(); await s.page.evaluate(fakePads.toString().replace(/^/, '(') + ')(1)'); await s.run(0.5)
+  await pad(s, 0, 13); assert.notEqual(await lit(s), 'Play'); await pad(s, 0, 12); assert.equal(await lit(s), 'Play')
+  await pad(s, 0, 0); await s.run(0.3); await pad(s, 0, 0); await wait(s); assert.equal((await where(s)).scene, 'play')
+  await pad(s, 0, 9); assert.equal((await where(s)).paused, true); await pad(s, 0, 1); assert.equal((await where(s)).paused, false)
+  await pad(s, 0, 9); await s.page.evaluate(() => { window.__pads[0].axes = [0, 1, 0, 0] }); await s.run(0.1); await s.page.evaluate(() => { window.__pads[0].axes = [0, 0, 0, 0] }); await s.run(0.1); assert.equal(await lit(s), 'Restart')
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('touch: play, pause button, buttons big enough for a thumb', async () => {
+  const s = await title({ device: 'phone', config: `controls: { jump: true }` }); await s.run(1.5)
+  const tap = async (sel) => { const b = await s.eval((_g, q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height] }, sel); assert.ok(b[2] >= 36 && b[3] >= 36, `${sel} is ${b[2]} × ${b[3]}`); await s.page.touchscreen.tap(b[0], b[1]); await s.run(0.1) }
+  await tap('.ui-btn.main'); await wait(s); assert.equal((await where(s)).scene, 'play'); await tap('.ui-pause'); assert.equal((await where(s)).paused, true); await tap('.ui-btn.main'); await s.run(0.2); assert.equal((await where(s)).paused, false)
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('winning: stars are kept, the next level opens, nothing is chosen by accident; losing: try again', async () => {
+  const s = await title(); await s.run(0.5); await key(s, 'Enter'); await s.run(0.3); await key(s, 'Enter'); await wait(s)
+  await s.eval((g) => { g.win({ stars: 2, stats: { Coins: 40, Time: '1:23' }, delay: 0.2 }); g.lose() }); await s.run(0.4)
+  assert.equal(await s.eval(() => document.querySelectorAll('.ui-end').length), 1); await key(s, 'Space'); assert.ok(await s.eval(() => !!document.querySelector('.ui-end')), 'a press right away does nothing')
+  await s.run(2.5); assert.deepEqual(await s.eval(() => [...document.querySelectorAll('.ui-stat b')].map((e) => e.textContent)), ['40', '1:23']); assert.equal(await s.eval(() => document.querySelectorAll('.ui-stars .y').length), 2)
+  assert.equal(await lit(s), 'Next'); await key(s, 'Enter'); await wait(s); assert.equal(await s.eval((g) => g.state.params.level), 'two'); assert.equal(await s.eval((g) => g.save.$won.one.stars), 2)
+  await s.eval((g) => g.lose({ delay: 0 })); await s.run(1.2); assert.equal(await lit(s), 'Try again'); await key(s, 'Enter'); await wait(s); assert.equal(await s.eval((g) => g.state.params.level), 'two'); assert.equal((await where(s)).over, false)
+  await s.eval((g) => g.lose({ delay: 0 })); await s.run(1.2); await key(s, 'ArrowRight', 'Enter'); await wait(s); assert.equal((await where(s)).scene, 'title'); await key(s, 'Enter'); await s.run(0.3); assert.match(await lit(s), /Two/)
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('settings and options are there again after a reload', async () => {
+  const s = await title(); await s.run(0.3); await s.eval((g) => { g.ui.shell.setOption('difficulty', 'Easy'); g.save.$music = 0.3 }); await s.page.waitForTimeout(350)
+  await s.page.reload(); await s.page.waitForFunction(() => window.__geco?.ready); await s.run(0.3)
+  assert.deepEqual(await s.eval((g) => [g.option('difficulty'), g.save.$music, g.option('gore')]), ['Easy', 0.3, false]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('dialogue, questions and shops answer in order, in game time', async () => {
+  const s = await play(BODY + `
+    const log: any[] = g.state.log = []; (async () => { await g.say('Tam', 'Hello there.'); log.push('said'); await g.say('Tam', 'Again.'); log.push('again'); log.push(await g.ask('Well?', ['Yes', 'No'])); log.push(await g.menu({ title: 'Shop', money: 10, items: [{ id: 'a', label: 'A', icon: 'sword', cost: 50 }, { id: 'b', label: 'B', icon: 'shield', cost: 5 }] })); log.push(g.time > 0) })()`, { config: CONFIG })
+  await s.run(0.1); const log = () => s.eval((g) => g.state.log); assert.equal(await s.eval(() => document.querySelectorAll('.words s.y').length < 12), true)
+  await key(s, 'Space'); assert.deepEqual(await log(), []); await key(s, 'Space'); assert.deepEqual(await log(), ['said']); await s.run(1.5); await key(s, 'Enter'); await s.run(1.5); assert.equal(await lit(s), 'Yes')
+  await key(s, 'ArrowRight', 'Enter'); await s.run(0.4); assert.equal(await s.eval((g) => g.paused), true); assert.match(await lit(s), /B/); await key(s, 'ArrowLeft', 'Enter'); await s.run(0.1); assert.equal((await log()).length, 3, 'too dear to buy')
+  await key(s, 'ArrowRight', 'Enter'); await s.run(0.2); assert.deepEqual(await log(), ['said', 'again', 1, 'b', true]); assert.equal(await s.eval((g) => g.state.jumps), 0); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('two people on one keyboard join, choose different things, and bots fill the rest', async () => {
+  const items = ['fox', 'owl', 'cat', 'hen'].map((id) => `{ id: '${id}', label: '${id}', icon: '${id}' }`).join(', ')
+  const s = await title({ body: `g.plane({ size: 20 }); g.state.who = g.players.map((p) => [p.bot, p.data.animal])`, config: `players: { min: 1, max: 4, bots: true }, menu: { picks: { animal: { label: 'Choose', items: [${items}] } } }` })
+  await s.run(0.5); const who = await s.eval((g) => g.state.who); assert.equal(who.length, 4); assert.ok(who.every((p) => p[0]) && new Set(who.map((p) => p[1])).size === 4, 'the title plays itself')
+  await key(s, 'Enter'); await s.run(0.3); await key(s, 'ArrowRight'); await key(s, 'Space'); await s.run(0.2); await key(s, 'KeyD', 'Enter', 'Space'); await wait(s, 8)
+  const now = await s.eval((g) => [g.sceneName, g.players.map((p) => p.bot), g.state.who.map((p) => p[1])]); assert.equal(now[0], 'play'); assert.deepEqual(now[1], [false, false, true, true]); assert.equal(new Set(now[2]).size, 4)
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('titles of any length fit every screen in every theme, clear of the menu', async () => {
+  const names = ['Go', 'Emberfall', 'Sumo Skies', 'The Legend of the Seven Sleeping Mountains', 'Donaudampfschifffahrtsgesellschaft', 'Łódź Über Ænigma: a very long second line that goes on for a while']
+  const s = await title({ config: `theme: 'clean', assets: ['font:*']` })
+  for (const [w, h] of SIZES) {
+    await s.page.setViewportSize({ width: w, height: h }); await s.page.waitForTimeout(30)
+    const bad = await s.eval((g, [list, themes, W, H]) => { const out = []; themes.forEach((t, i) => { for (const n of [list[i % 3 * 2], list[3 + (i + W) % 3]]) { g.config.title = n; g.config.tagline = 'Relight the three beacons'; g.ui.theme(t); __geco.draw(1); const a = document.querySelector('.ui-home .tl').getBoundingClientRect(), m = document.querySelector('.ui-btn.main').getBoundingClientRect(); if (a.left < -2 || a.right > W + 2 || a.top < -4 || a.bottom > m.top + 6 || a.width < 40 || m.bottom > H) out.push(`${t} ${W}x${H} "${n.slice(0, 20)}": ${[a.left, a.top, a.right, a.bottom].map(Math.round)} menu ${Math.round(m.top)}-${Math.round(m.bottom)}`) } }); return out }, [names, Object.keys(LOOKS), w, h])
+    assert.deepEqual(bad, [])
+  }
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('nothing on the display overlaps, with touch controls and a pause button, on any screen', async () => {
+  const s = await play(BODY + `
+    g.inputs.touchRects = () => { const w = g.ui.w, h = g.ui.h; return g.ui.touch ? [{ x: 20, y: h - 140, w: 120, h: 120 }, { x: w - 100, y: h - 100, w: 80, h: 80 }, { x: w - 190, y: h - 80, w: 60, h: 60 }, { x: w - 90, y: h - 180, w: 60, h: 60 }] : [] }
+    g.hud.bar('health', { value: () => hero.hp, max: 100, icon: 'heart' }); g.hud.bar('stamina', { value: () => 0.5, icon: 'lightning' }); g.hud.goal('Relight the three beacons before the night is over', () => '1 / 3')
+    g.hud.count('coins', { value: () => 1234, icon: 'coin' }); g.hud.minimap({ icons: {} }); g.hud.timer('time'); g.hud.boss(hero, 'The Guardian of the Gate'); g.hud.text('left', { value: 'Left side', at: 'left' }); g.hud.text('right', { value: 'Right side', at: 'right' })
+    g.hud.count('ammo', { value: () => 24, max: 90, icon: 'bullets', at: 'bottom-right' }); g.hud.count('keys', { value: () => 2, icon: 'key', at: 'bottom-left' }); g.hud.slots('bag', { items: () => [{ icon: 'sword' }, { icon: 'bow' }, { icon: 'bomb' }, null] }); g.hud.prompt('Open the chest', 'attack')`, { config: CONFIG, device: 'phone' })
+  for (const [w, h] of SIZES) {
+    await s.page.setViewportSize({ width: w, height: h }); await s.page.waitForTimeout(60); await s.run(0.3); await s.page.waitForTimeout(60); await s.run(0.3)
+    const bad = await s.eval((g, [W, H]) => { const box = (e, n) => { const r = e.getBoundingClientRect(); return { n, l: r.left, t: r.top, r: r.right, b: r.bottom } }, list = [...document.querySelectorAll('.ui-at')].filter((e) => e.childElementCount).map((e) => box(e, e.className)), all = [...list, box(document.querySelector('.ui-pause'), 'pause'), ...g.inputs.touchRects().map((t, i) => ({ n: 'touch' + i, l: t.x, t: t.y, r: t.x + t.w, b: t.y + t.h }))], out = []; for (const a of list) { if (a.l < -1 || a.t < -1 || a.r > W + 1 || a.b > H + 1) out.push(`${a.n} leaves ${W}x${H}`); for (const b of all) if (a !== b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1) out.push(`${W}x${H}: ${a.n} on ${b.n}`) } return out }, [w, h])
+    assert.deepEqual(bad, [])
+  }
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('text is never too small: 13 px on phones, 24 px at 1080p on a TV', async () => {
+  for (const [device, least] of [['phone', 13], ['portrait', 13], ['tv', 24]]) {
+    const s = await title({ device }); await s.run(0.5); const small = () => s.eval((_g, m) => [...document.querySelectorAll('.ui *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < m - 0.1).map((e) => `${e.className} ${getComputedStyle(e).fontSize} ${e.textContent}`), least)
+    assert.deepEqual(await small(), []); for (const open of ['settings', 'howto', 'credits']) { await s.eval((g, o) => { g.ui.shell[o]() }, open); await s.run(0.3); assert.deepEqual(await small(), [], `${device} ${open}`); await key(s, 'Escape'); await s.run(0.2) } await s.close()
+  }
+})
+
+test('sixty things on the display cost little', async () => {
+  const s = await play(BODY + `
+    for (let i = 0; i < 12; i++) { g.hud.bar('b' + i, { value: () => 0.5 + 0.5 * Math.sin(g.time * 3 + i), at: i % 2 ? 'top-left' : 'left' }); g.hud.count('c' + i, { value: () => Math.floor(g.time * 7) + i, at: 'top-right' }) }
+    for (let i = 0; i < 20; i++) { const e = g.box({ pos: [i % 5 * 2 - 4, 1, 4 + Math.floor(i / 5) * 2], hp: 100, body: 'none', tag: 'enemy' }); g.hud.health(e, { always: true }); if (i < 10) g.hud.marker(e, { icon: 'skull', distance: true }) }
+    g.every(0.1, () => { for (const e of g.all('enemy')) e.hurt(0.5); g.hud.popup(g.pick(g.all('enemy')), 12) }); g.hud.minimap({ icons: { enemy: 'red' } })`, { config: CONFIG, page: { width: 1280, height: 720 } })
+  await s.run(2); const ms = await s.eval((g) => { let best = 1e9; for (let r = 0; r < 12; r++) { let sum = 0; for (let i = 0; i < 30; i++) { for (const p of g.plugins) if (p.name === 'render') p.frame(g, 1 / 60); const t = performance.now(); g.hud.frame(1 / 60); sum += performance.now() - t } best = Math.min(best, sum / 30) } return best })
+  console.log(`# ${ms.toFixed(3)} ms per frame`); assert.ok(ms < 0.6, `${ms} ms`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('mistakes are explained', async () => {
+  const s = await play(BODY + `
+    const say: string[] = g.state.say = [], t = (f: () => any) => { try { const r = f(); if (r?.catch) r.catch((e: any) => say.push(e.message)) } catch (e: any) { say.push(e.message) } }
+    t(() => g.hud.bar('hp', { value: () => 1, colour: 'red' } as any)); t(() => g.hud.count('n', { value: () => 1, at: 'topleft' as any })); t(() => g.option('dificulty')); t(() => g.ui.theme('stroybook' as any)); t(() => g.menu({ title: 'x' } as any)); t(() => g.ask('x', [] as any)); t(() => g.hud.crosshair('dott' as any)); t(() => g.ui.theme({ accent: 'red' })); t(() => g.hud.show('hpp')); t(() => g.hud.bar('x', 5 as any))`, { config: CONFIG })
+  await s.run(0.1); const say = await s.eval((g) => g.state.say); assert.equal(say.length, 10, say.join('\n---\n')); for (const m of say) assert.match(m, /Fix: ./); assert.match(say[0], /Use "color"/); assert.match(say[1], /top-left/); assert.match(say[2], /difficulty/); assert.match(say[3], /storybook/); await s.close()
+})

@@ -1,0 +1,27 @@
+{
+ "always": ["font:outfit"],
+ "words": {
+  "storybook": ["font:alegreya", "font:grenze_gotisch"],
+  "cinematic": ["font:barlow_condensed", "font:cinzel"],
+  "comic": ["font:shantell", "font:bangers"],
+  "candy": ["font:baloo", "font:titan_one"],
+  "craft": ["font:shantell", "font:luckiest_guy"],
+  "neon": ["font:rajdhani_bold", "font:monoton"],
+  "horror": ["font:special_elite"],
+  "noir": ["font:playfair", "font:limelight"],
+  "western": ["font:alegreya", "font:rye"],
+  "scifi": ["font:oxanium", "font:michroma"],
+  "soft": ["font:nunito", "font:fredoka"],
+  "pixel": ["font:pixelify", "font:press_start"],
+  "tech": ["font:jetbrains_mono", "font:tektur"],
+  "toon": ["font:shantell", "font:bangers"],
+  "diorama": ["font:shantell", "font:luckiest_guy"],
+  "dusty": ["font:alegreya", "font:rye"],
+  "dream": ["font:nunito", "font:fredoka"],
+  "clay": ["font:nunito", "font:fredoka"],
+  "retro": ["font:pixelify", "font:press_start"],
+  "blueprint": ["font:jetbrains_mono", "font:tektur"]
+ },
+ "icons": ["play", "pause", "restart", "home", "exit", "next", "back", "close", "check", "help", "info", "gear", "options", "lock", "star", "flag", "warning", "chevron_left", "chevron_right", "chevron_down", "sound", "music", "bell", "sensitivity", "invert", "vibrate", "gamepad", "keyboard", "mouse", "touch", "tv", "phone", "quality", "shake", "text", "fullscreen", "user", "robot", "plus", "coin", "mouse_left_click", "mouse_right_click", "mouse_middle_click", "arrow_up", "arrow_down", "arrow_left", "arrow_right", "move"],
+ "iconWords": {"jump": ["jump"], "attack": ["sword"], "heavy": ["hammer"], "fire": ["crosshair"], "aim": ["eye"], "block": ["shield"], "roll": ["roll"], "dash": ["dash"], "sprint": ["run"], "crouch": ["crouch"], "interact": ["hand"], "reload": ["reload"], "next": ["next"], "prev": ["prev"], "item": ["bag"], "special": ["star"], "lock": ["target"], "light": ["torch"], "gas": ["gas"], "brake": ["brake"], "drift": ["drift"], "boost": ["flame"], "honk": ["horn"], "lookback": ["back"], "skill1": ["one"], "skill2": ["two"], "skill3": ["three"], "skill4": ["four"], "map": ["map"], "inventory": ["bag"], "build": ["build"], "sell": ["coin"], "upgrade": ["up"], "confirm": ["check"], "cancel": ["close"], "ready": ["check"], "throw": ["throw"], "grab": ["hand"], "kick": ["kick"], "pass": ["pass"], "shoot": ["ball"], "rotate": ["rotate"], "taunt": ["smile"], "speed": ["forward"], "swap": ["swap"], "restart": ["rotate"]}
+}

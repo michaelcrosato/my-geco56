@@ -35,6 +35,31 @@
     }
    }
   },
+  "AskOptions": {
+   "doc": "",
+   "props": {
+    "who": {
+     "type": "string | Entity",
+     "optional": true,
+     "doc": "Who asks."
+    },
+    "portrait": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "Shows a face. Default: yes for characters."
+    },
+    "cancel": {
+     "type": "number",
+     "optional": true,
+     "doc": "The answer that Back gives, from 0. Without it the question must be answered."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only this player answers."
+    }
+   }
+  },
   "BodyOptions": {
    "doc": "How something takes part in physics.",
    "props": {
@@ -200,6 +225,46 @@
     }
    }
   },
+  "EndOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "Default 'Victory!' or 'Game over'."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line or two under the title."
+    },
+    "stats": {
+     "type": "Record<string, string | number>",
+     "optional": true,
+     "doc": "What to show for it, by name: { Time: '1:23', Coins: 40 }. Numbers count up."
+    },
+    "stars": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 to 3. Kept for the level that was played."
+    },
+    "scores": {
+     "type": "any[]",
+     "optional": true,
+     "doc": "Results of several players, best first: g.players, or { name, score, color }."
+    },
+    "next": {
+     "type": "false | { label?: string; scene?: string; params?: any; }",
+     "optional": true,
+     "doc": "The button that leads on. Default: the next level, if the game was started from menu.levels."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until the panel comes, so the last moment can be seen. Default 1.2."
+    }
+   }
+  },
   "EntityOptions": {
    "doc": "What you can say about anything you put in the world.",
    "props": {
@@ -337,6 +402,376 @@
      "type": "number | PlayersOptions",
      "optional": true,
      "doc": "One player if left out."
+    },
+    "menu": {
+     "type": "false | ShellOptions",
+     "optional": true,
+     "doc": "The title screen: modes, levels, choices, extra help. false starts straight in the play scene, without a title or pause menu."
+    },
+    "theme": {
+     "type": "ThemeName | ThemeOptions",
+     "optional": true,
+     "doc": "Interface theme, or changes to it. Default: the one that suits the look."
+    },
+    "orientation": {
+     "type": "\"any\" | \"landscape\" | \"portrait\"",
+     "optional": true,
+     "doc": "Asks phone players to turn their phone this way. Default 'any'."
+    }
+   }
+  },
+  "HudBarOptions": {
+   "doc": "",
+   "props": {
+    "value": {
+     "type": "() => number",
+     "optional": false,
+     "doc": "What it shows now: () => hero.hp."
+    },
+    "max": {
+     "type": "number | (() => number)",
+     "optional": true,
+     "doc": "What full means. Default 1."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default: red with the heart icon, else the accent colour."
+    },
+    "at": {
+     "type": "HudAnchor",
+     "optional": true,
+     "doc": "Default 'top-left'."
+    },
+    "segments": {
+     "type": "number",
+     "optional": true,
+     "doc": "Cuts the bar into this many pieces."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Words before it."
+    },
+    "number": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows the number on it."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length in interface units. Default 190."
+    },
+    "low": {
+     "type": "number",
+     "optional": true,
+     "doc": "Below this part of full it pulses. Default 0.25; 0 never."
+    }
+   }
+  },
+  "HudCountOptions": {
+   "doc": "",
+   "props": {
+    "value": {
+     "type": "() => number | string",
+     "optional": false,
+     "doc": "What it shows now: () => coins."
+    },
+    "max": {
+     "type": "number | (() => number)",
+     "optional": true,
+     "doc": "Shown after it as \"3 / 5\"."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of the icon."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Small words beside it."
+    },
+    "at": {
+     "type": "HudAnchor",
+     "optional": true,
+     "doc": "Default 'top-right'."
+    },
+    "format": {
+     "type": "((n: number) => string)",
+     "optional": true,
+     "doc": "Turns the number into text: (n) => n + ' m'."
+    }
+   }
+  },
+  "HudCrosshairOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "spread": {
+     "type": "(() => number)",
+     "optional": true,
+     "doc": "How far it opens, 0 to 1: () => gun.spread."
+    }
+   }
+  },
+  "HudHealthOptions": {
+   "doc": "",
+   "props": {
+    "always": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows it all the time. Default: for a few seconds after a change."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default: the bad colour."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres above its feet. Default: just over its head."
+    },
+    "name": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows the name above the bar."
+    }
+   }
+  },
+  "HudHtmlOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "HudAnchor",
+     "optional": true,
+     "doc": "Default 'top-left'."
+    }
+   }
+  },
+  "HudMarkerOptions": {
+   "doc": "",
+   "props": {
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default the accent colour."
+    },
+    "edge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Waits at the edge of the screen, pointing the way, while its place is out of view. Default true."
+    },
+    "distance": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows how far it is."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres above the place. Default: just over a thing's head."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Disappears when the player is this near, in metres."
+    }
+   }
+  },
+  "HudMinimapOptions": {
+   "doc": "",
+   "props": {
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the rim. Default 40."
+    },
+    "shape": {
+     "type": "\"circle\" | \"square\"",
+     "optional": true,
+     "doc": "Default 'circle'."
+    },
+    "icons": {
+     "type": "Record<string, string | { color?: string; icon?: string; size?: number; edge?: boolean; }>",
+     "optional": true,
+     "doc": "What to show, by tag: { enemy: '#ff4d4d', chest: { icon: 'chest', color: '#ffd24a' } }."
+    },
+    "at": {
+     "type": "HudAnchor",
+     "optional": true,
+     "doc": "Default 'top-right'."
+    },
+    "north": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "North stays up. Default: the map turns with the view."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width in interface units. Default 132."
+    }
+   }
+  },
+  "HudPopupOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default white."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is normal."
+    },
+    "crit": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Bigger, with a jolt."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "HudSlotsOptions": {
+   "doc": "",
+   "props": {
+    "items": {
+     "type": "() => (SlotOptions | null)[]",
+     "optional": false,
+     "doc": "What is in them now; null for an empty one."
+    },
+    "selected": {
+     "type": "number | (() => number)",
+     "optional": true,
+     "doc": "Which one is in use, from 0."
+    },
+    "at": {
+     "type": "HudAnchor",
+     "optional": true,
+     "doc": "Default 'bottom'."
+    },
+    "pick": {
+     "type": "((index: number) => void)",
+     "optional": true,
+     "doc": "Runs when one is tapped or clicked."
+    }
+   }
+  },
+  "HudTextOptions": {
+   "doc": "",
+   "props": {
+    "value": {
+     "type": "string | (() => string)",
+     "optional": false,
+     "doc": "What it says: a text, or a function that gives one."
+    },
+    "at": {
+     "type": "HudAnchor",
+     "optional": true,
+     "doc": "Default 'top'."
+    },
+    "size": {
+     "type": "\"big\" | \"small\" | \"normal\" | \"huge\"",
+     "optional": true,
+     "doc": "Default 'normal'."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "HudTimerOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "Counts down from this many seconds. Without it, it counts up from now."
+    },
+    "value": {
+     "type": "(() => number)",
+     "optional": true,
+     "doc": "Or shows your own number of seconds."
+    },
+    "done": {
+     "type": "(() => void)",
+     "optional": true,
+     "doc": "Runs once when the countdown is over."
+    },
+    "warn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns red for the last seconds of a countdown. Default 10."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "at": {
+     "type": "HudAnchor",
+     "optional": true,
+     "doc": "Default 'top'."
+    }
+   }
+  },
+  "HudToastOptions": {
+   "doc": "",
+   "props": {
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "kind": {
+     "type": "\"info\" | \"good\" | \"warn\" | \"bad\"",
+     "optional": true,
+     "doc": "Colours it."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 2.8."
     }
    }
   },
@@ -377,6 +812,116 @@
      "type": "boolean",
      "optional": true,
      "doc": "Hurt it even while it is protected or on the same team."
+    }
+   }
+  },
+  "LetterOptions": {
+   "doc": "",
+   "props": {
+    "layers": {
+     "type": "number",
+     "optional": false,
+     "doc": "Stacked copies of the text, back to front."
+    },
+    "font": {
+     "type": "string",
+     "optional": false,
+     "doc": "Font as CSS writes it, with a size of 100px: \"800 100px 'Outfit'\"."
+    },
+    "track": {
+     "type": "number",
+     "optional": true,
+     "doc": "Extra space between letters, in ems."
+    },
+    "lead": {
+     "type": "number",
+     "optional": true,
+     "doc": "Distance between lines, in ems."
+    },
+    "lines": {
+     "type": "\"fill\" | \"even\"",
+     "optional": true,
+     "doc": "'fill' makes every line equally wide, as on a poster."
+    },
+    "rows": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most lines."
+    },
+    "small": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Draws words such as \"of\" and \"the\" smaller."
+    },
+    "arc": {
+     "type": "number",
+     "optional": true,
+     "doc": "Bends the first line upwards, in ems at its ends."
+    },
+    "jitter": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns each letter a little, in degrees."
+    },
+    "upper": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "snap": {
+     "type": "number",
+     "optional": true,
+     "doc": "Sizes are multiples of this many pixels, for pixel fonts."
+    },
+    "align": {
+     "type": "\"left\" | \"center\"",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "LevelOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "Your name for it. The scene gets it as params.level."
+    },
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library texture shown as its picture."
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to start. Default 'play'."
+    },
+    "params": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Values passed to the scene."
+    },
+    "locked": {
+     "type": "((save: any) => boolean)",
+     "optional": true,
+     "doc": "Return true while it cannot be chosen yet. Gets g.save."
     }
    }
   },
@@ -507,6 +1052,186 @@
      "type": "boolean",
      "optional": true,
      "doc": "Draw both sides."
+    }
+   }
+  },
+  "MenuItemOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "What g.menu gives back when this is chosen."
+    },
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One or two lines about it."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Price. With money set, things that cost more cannot be chosen."
+    },
+    "locked": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "Shown but cannot be chosen. A text says why."
+    },
+    "model": {
+     "type": "string | (() => any)",
+     "optional": true,
+     "doc": "Library model shown in 3D, or a function that gives a three.js object."
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library texture shown as a picture."
+    },
+    "stats": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "Bars from 0 to 1 by name: { Speed: 0.8, Weight: 0.3 }."
+    },
+    "note": {
+     "type": "string",
+     "optional": true,
+     "doc": "A short remark beside the name, such as 'Level 2'."
+    }
+   }
+  },
+  "MenuOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line under the title."
+    },
+    "items": {
+     "type": "MenuItemOptions[]",
+     "optional": false,
+     "doc": "What to choose from."
+    },
+    "columns": {
+     "type": "number",
+     "optional": true,
+     "doc": "Cards side by side. Default: as many as fit."
+    },
+    "cancel": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Can be left without choosing; the result is then null. Default true."
+    },
+    "money": {
+     "type": "number",
+     "optional": true,
+     "doc": "What the player owns: shown in the corner, and dearer things cannot be chosen."
+    },
+    "coin": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon of the money. Default 'coin'."
+    },
+    "start": {
+     "type": "string",
+     "optional": true,
+     "doc": "The id that is lit at first."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only this player chooses, in their part of the screen, while the others play on."
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The world goes on meanwhile. Default false: the game waits."
+    }
+   }
+  },
+  "ModeOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "Your name for it. The scene gets it as params.mode."
+    },
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to start. Default 'play'."
+    },
+    "params": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Values passed to the scene."
+    },
+    "locked": {
+     "type": "((save: any) => boolean)",
+     "optional": true,
+     "doc": "Return true while it cannot be chosen yet. Gets g.save."
+    },
+    "hidden": {
+     "type": "((save: any) => boolean)",
+     "optional": true,
+     "doc": "Return true to leave it out, for example \"Continue\" when there is nothing to continue. Gets g.save."
+    },
+    "levels": {
+     "type": "false | LevelOptions[]",
+     "optional": true,
+     "doc": "Levels of this mode only, or false for a mode without levels. Default: menu.levels."
+    }
+   }
+  },
+  "PickOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": "Heading: 'Choose your racer'."
+    },
+    "items": {
+     "type": "MenuItemOptions[]",
+     "optional": false,
+     "doc": "What to choose from: like the items of g.menu, with model for a 3D preview."
+    },
+    "same": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set true if two players may take the same one."
     }
    }
   },
@@ -705,6 +1430,71 @@
     }
    }
   },
+  "SayOptions": {
+   "doc": "",
+   "props": {
+    "portrait": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "Shows a face. Default: yes for characters. A name shows that icon instead."
+    },
+    "voice": {
+     "type": "false | \"man\" | \"woman\" | \"child\" | \"elder\" | \"giant\" | \"robot\" | \"ghost\" | \"critter\" | \"alien\" | \"blip\"",
+     "optional": true,
+     "doc": "How they sound: 'man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip', or false for silence. Default: one that fits the name."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "1.2 is a higher voice, 0.8 a deeper one."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "A remark in passing: it goes away by itself after this long, and the player keeps control."
+    },
+    "plain": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A line of text without a box, as in films."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only on this player's part of the screen."
+    }
+   }
+  },
+  "SettingOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": "Shown in the settings."
+    },
+    "choices": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "The choices, for example ['Easy', 'Normal', 'Hard']. Leave out for an on/off switch."
+    },
+    "value": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "Starting value."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "ShapeOptions": {
    "doc": "",
    "props": {
@@ -860,6 +1650,56 @@
     }
    }
   },
+  "ShellOptions": {
+   "doc": "",
+   "props": {
+    "modes": {
+     "type": "ModeOptions[]",
+     "optional": true,
+     "doc": "Ways to play. Up to three without levels stand on the title itself; more open from Play."
+    },
+    "levels": {
+     "type": "LevelOptions[]",
+     "optional": true,
+     "doc": "Levels to choose from. Stars given to g.win are kept and shown."
+    },
+    "inOrder": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Each level opens when the one before it has been won."
+    },
+    "options": {
+     "type": "Record<string, SettingOptions>",
+     "optional": true,
+     "doc": "Your own settings, shown first: { difficulty: { label: 'Difficulty', choices: ['Easy', 'Normal', 'Hard'], value: 'Normal' } }. Read them with g.option('difficulty')."
+    },
+    "picks": {
+     "type": "Record<string, PickOptions>",
+     "optional": true,
+     "doc": "Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car."
+    },
+    "howto": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Extra lines for How to play. *word* stands out, [jump] shows the button."
+    },
+    "backdrop": {
+     "type": "((g: Game) => any)",
+     "optional": true,
+     "doc": "Builds another scene behind the title. Default: the play scene itself, with nobody playing."
+    },
+    "credits": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Extra lines for the credits."
+    },
+    "words": {
+     "type": "Record<string, string>",
+     "optional": true,
+     "doc": "Your own words for the built-in ones, for other languages: { play: 'Spielen', settings: 'Einstellungen' }."
+    }
+   }
+  },
   "SkyOptions": {
    "doc": "",
    "props": {
@@ -867,6 +1707,106 @@
      "type": "number",
      "optional": true,
      "doc": "Hour of the day, 0 to 24. Default 14."
+    }
+   }
+  },
+  "SlotOptions": {
+   "doc": "",
+   "props": {
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "Number in the corner."
+    },
+    "cooldown": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 is ready, 1 has just been used."
+    },
+    "key": {
+     "type": "string",
+     "optional": true,
+     "doc": "Letter or action in the other corner."
+    },
+    "off": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shown faded."
+    }
+   }
+  },
+  "ThemeOptions": {
+   "doc": "Your own colours and fonts on top of a theme.",
+   "props": {
+    "base": {
+     "type": "ThemeName",
+     "optional": true,
+     "doc": "The theme to start from. Default: the one that suits the look."
+    },
+    "accent": {
+     "type": "string",
+     "optional": true,
+     "doc": "The one strong colour: focus, main button, highlights. #rrggbb"
+    },
+    "accentInk": {
+     "type": "string",
+     "optional": true,
+     "doc": "Text on the accent colour."
+    },
+    "ink": {
+     "type": "string",
+     "optional": true,
+     "doc": "Text on panels."
+    },
+    "paper": {
+     "type": "string",
+     "optional": true,
+     "doc": "Panels."
+    },
+    "good": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "warn": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "bad": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "hud": {
+     "type": "string",
+     "optional": true,
+     "doc": "Text right over the picture."
+    },
+    "font": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library font for text: './geco find font'."
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library font for titles."
+    },
+    "round": {
+     "type": "number",
+     "optional": true,
+     "doc": "Corner radius in interface units."
+    },
+    "css": {
+     "type": "string",
+     "optional": true,
+     "doc": "Extra CSS, added last. In it, 12u means 12 interface units."
     }
    }
   },
@@ -1229,6 +2169,13 @@
   },
   {
    "on": "Game",
+   "name": "ask",
+   "sig": "ask(question: string, answers: string[], o?: AskOptions): Promise<number>",
+   "doc": "Asks a question. Gives the number of the answer, from 0.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
    "name": "ball",
    "sig": "ball(o: ShapeOptions): Prop",
    "doc": "A ball, centred on pos.",
@@ -1261,6 +2208,13 @@
    "sig": "chance(p: number)",
    "doc": "True with probability p (0..1).",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "demo",
+   "sig": "demo: boolean",
+   "doc": "True while the play scene runs as the moving backdrop of the title screen: nobody is playing.",
+   "file": "engine/ui/ui.ts"
   },
   {
    "on": "Game",
@@ -1306,6 +2260,13 @@
   },
   {
    "on": "Game",
+   "name": "hud",
+   "sig": "hud: Hud",
+   "doc": "Health bars, counters, goals, markers: everything shown while playing. With split screen this one covers the whole display; each player also has player.hud.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
    "name": "input",
    "sig": "input: Input",
    "doc": "Short for g.player.input.",
@@ -1338,6 +2299,20 @@
    "sig": "look(name: LookName, post?: Partial<PostSettings>): void",
    "doc": "Changes the art direction while playing.",
    "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Game",
+   "name": "lose",
+   "sig": "lose(o?: EndOptions): void",
+   "doc": "The round is lost: shows the losing panel with another try.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
+   "name": "menu",
+   "sig": "menu(o: MenuOptions): Promise<string | null>",
+   "doc": "Lets the player choose: shops, upgrades, characters. Gives the id chosen, or null if they went back.",
+   "file": "engine/ui/ui.ts"
   },
   {
    "on": "Game",
@@ -1376,10 +2351,24 @@
   },
   {
    "on": "Game",
+   "name": "option",
+   "sig": "option(id: string): any",
+   "doc": "The player's choice for one of menu.options.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
    "name": "over",
    "sig": "over",
    "doc": "True once the round has been won or lost, until the next scene.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "pause",
+   "sig": "pause(): void",
+   "doc": "Opens the pause menu. Escape, Start and the touch button do this by themselves.",
+   "file": "engine/ui/ui.ts"
   },
   {
    "on": "Game",
@@ -1467,6 +2456,13 @@
   },
   {
    "on": "Game",
+   "name": "resume",
+   "sig": "resume(): void",
+   "doc": "Closes the pause menu and goes on.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
    "name": "ring",
    "sig": "ring(o: ShapeOptions): Prop",
    "doc": "A ring standing upright: r is its radius, h its thickness.",
@@ -1485,6 +2481,13 @@
    "sig": "save: Record<string, any>",
    "doc": "Your values kept between visits. Just write to it: g.save.best = 12.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "say",
+   "sig": "say(who: Entity | string, text: string, o?: SayOptions): Promise<void>",
+   "doc": "Someone speaks. Await it to go on when the player has read it. Pass '' as who for a narrator.",
+   "file": "engine/ui/ui.ts"
   },
   {
    "on": "Game",
@@ -1537,6 +2540,13 @@
   },
   {
    "on": "Game",
+   "name": "ui",
+   "sig": "ui: Ui",
+   "doc": "The interface: themes, panels, title entries.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
    "name": "until",
    "sig": "until(test: () => T)",
    "doc": "For async code: await g.until(() => door.open).",
@@ -1555,6 +2565,146 @@
    "sig": "wait(seconds: number)",
    "doc": "For async code: await g.wait(1).",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "win",
+   "sig": "win(o?: EndOptions): void",
+   "doc": "The round is won: shows the winning panel with stars, stats and what comes next.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "banner",
+   "sig": "banner(title: string, text?, seconds?): void",
+   "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). Several wait for each other.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "bar",
+   "sig": "bar(id: string, o: HudBarOptions | Entity): HTMLElement",
+   "doc": "A bar that follows a value, with a trail where it shrinks and a pulse when it is low. Give an entity instead of options to show its health.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "boss",
+   "sig": "boss(e: Entity, name?: string): HTMLElement",
+   "doc": "The big bar of a boss at the top. It leaves when the boss does.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "count",
+   "sig": "count(id: string, o: HudCountOptions): HTMLElement",
+   "doc": "A number with an icon: coins, kills, ammunition. It hops when it changes.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "crosshair",
+   "sig": "crosshair(kind?: Crosshair, o?: HudCrosshairOptions): void",
+   "doc": "The mark in the middle that shows where shots go. 'none' takes it away.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "el",
+   "sig": "el",
+   "doc": "Covers this player's part of the screen.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "goal",
+   "sig": "goal(text: string | null, value?: () => string | number): void",
+   "doc": "What the player should do now, with progress if you like: g.hud.goal('Relight the beacons', () => `${n} / 3`). Pass null when there is nothing to do.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "health",
+   "sig": "health(e: Entity, o?: HudHealthOptions): void",
+   "doc": "A small health bar that floats over someone. Comes by itself when they are hurt.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "hit",
+   "sig": "hit(kill?): void",
+   "doc": "Shows on the crosshair that a shot hit, in red when it killed.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "html",
+   "sig": "html(id: string, html: string, o?: HudHtmlOptions): HTMLElement",
+   "doc": "Your own HTML in one of the places. Gives the element, to change as you like.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "marker",
+   "sig": "marker(to: Entity | Place, o?: HudMarkerOptions): { remove(): void }",
+   "doc": "A sign over a thing or a place, which waits at the edge of the screen while that is out of view. Gives back { remove() }.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "minimap",
+   "sig": "minimap(o?: HudMinimapOptions): HTMLElement",
+   "doc": "A map around the player, with everything that has one of the given tags.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "popup",
+   "sig": "popup(at: Entity | Place, text: string | number, o?: HudPopupOptions): void",
+   "doc": "Words that jump up from a place and fade: damage, points, \"Miss\".",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "prompt",
+   "sig": "prompt(text: string | null, action?: string): void",
+   "doc": "The button for something that can be done here: g.hud.prompt('Open', 'interact'). Pass null to take it away.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "remove",
+   "sig": "remove(id: string): void",
+   "doc": "Takes an element away for good.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "slots",
+   "sig": "slots(id: string, o: HudSlotsOptions): HTMLElement",
+   "doc": "A row of slots: items, weapons, skills.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "text",
+   "sig": "text(id: string, o: HudTextOptions | string): HTMLElement",
+   "doc": "Words on the screen. *word* stands out, [jump] shows the button.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "timer",
+   "sig": "timer(id: string, o?: HudTimerOptions): HTMLElement",
+   "doc": "A clock: counts up, or down with from.",
+   "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hud",
+   "name": "toast",
+   "sig": "toast(text: string, o?: HudToastOptions): void",
+   "doc": "A short message at the top that goes away by itself.",
+   "file": "engine/ui/hud.ts"
   },
   {
    "on": "Input",

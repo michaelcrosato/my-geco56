@@ -1,0 +1,163 @@
+// Choosing things: shops, upgrades, characters, levels, and players who join and choose side by side.
+import type { Player } from '../input/input'
+import type { From, Layer, Move } from './nav'
+import type { PickOptions } from './shell'
+import type { Ui } from './ui'
+import type { Shot } from './studio'
+import { fail } from '../core/errors'
+import { clamp } from '../core/math'
+import { div, esc } from './ui'
+
+export interface MenuItemOptions {
+  /** What g.menu gives back when this is chosen. */
+  id: string
+  label: string
+  /** One or two lines about it. */
+  text?: string
+  icon?: string
+  /** Price. With money set, things that cost more cannot be chosen. */
+  cost?: number
+  /** Shown but cannot be chosen. A text says why. */
+  locked?: boolean | string
+  /** Library model shown in 3D, or a function that gives a three.js object. */
+  model?: string | (() => any)
+  /** Library texture shown as a picture. */
+  image?: string
+  /** Bars from 0 to 1 by name: { Speed: 0.8, Weight: 0.3 }. */
+  stats?: Record<string, number>
+  /** A short remark beside the name, such as 'Level 2'. */
+  note?: string
+}
+export interface MenuOptions {
+  title?: string
+  /** A line under the title. */
+  text?: string
+  /** What to choose from. */
+  items: MenuItemOptions[]
+  /** Cards side by side. Default: as many as fit. */
+  columns?: number
+  /** Can be left without choosing; the result is then null. Default true. */
+  cancel?: boolean
+  /** What the player owns: shown in the corner, and dearer things cannot be chosen. */
+  money?: number
+  /** Icon of the money. Default 'coin'. */
+  coin?: string
+  /** The id that is lit at first. */
+  start?: string
+  /** Only this player chooses, in their part of the screen, while the others play on. */
+  player?: Player
+  /** The world goes on meanwhile. Default false: the game waits. */
+  live?: boolean
+}
+interface Show extends MenuOptions { level?: boolean; at?: string }
+type LevelItem = MenuItemOptions & { num?: number; stars?: number; done?: boolean }
+interface Person { from: From; pick: Record<string, number>; row: number; ready: boolean }
+
+export class MenuBox {
+  private due: (() => void)[] = []; private seatsLive?: (dt: number) => void
+  constructor(readonly ui: Ui) {}
+  /** g.menu */
+  open(o: MenuOptions): Promise<string | null> {
+    const { g } = this.ui
+    if (!Array.isArray(o?.items) || !o.items.length) fail('g.menu() has no items.', "Example: await g.menu({ title: 'Shop', items: [{ id: 'sword', label: 'Sword', icon: 'sword', cost: 20 }], money: g.state.coins }).")
+    const seen = new Set<string>(); for (const i of o.items) { if (seen.has(i.id)) fail(`g.menu(): two items have the id "${i.id}".`, 'Give every item its own id.'); seen.add(i.id) }
+    if (g.demo) return new Promise(() => { /* the backdrop of the title never gets further */ })
+    return new Promise((done) => { this.show(o, (id) => { this.due.push(() => done(id)) }) })
+  }
+  /** @internal answers arrive at the start of a step, so what follows runs in game time */
+  tick() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
+  clear() { this.due = []; this.seatsLive = undefined }
+  frame(dt: number) { this.seatsLive?.(dt) }
+
+  /** Shows cards and calls back with the id, or null. */
+  show(o: Show, then: (id: string | null) => void) {
+    const { ui } = this, { g } = ui, S = ui.shell, el = div('ui-screen ui-pickscreen'), under = ui.nav.top?.el.closest('.ui-screen'), veil = ![...ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')); if (veil) el.appendChild(div('ui-veil'))
+    const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto`
+    if (o.title) el.appendChild(div('', esc(o.title), 'h2')); if (o.text) el.appendChild(div('txt', ui.rich(o.text, o.player), 'p'))
+    if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
+    const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.items.length > 4 ? 'many' : ''}`), shots: Shot[] = []
+    if (o.columns && !plain) box.style.width = `calc(var(--u)*${o.columns * 190 + 24})`
+    const old = g.paused, stop = !o.live && !o.player && !S.online && !g.demo; let open = true
+    const close = (id: string | null) => { if (!open) return; open = false; for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); if (stop) g.paused = old; el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
+    o.items.forEach((it: LevelItem, i) => {
+      const dear = o.money !== undefined && (it.cost ?? 0) > o.money, off = !!it.locked || dear
+      const b = plain ? S.button(it.label, undefined, () => {}, i ? '' : 'lead') : this.card(it, o, dear, shots); b.dataset.f = ''; b.dataset.id = it.id; b.style.setProperty('--i', String(Math.min(i, 12))); b.classList.toggle('off', off); b.addEventListener('pick', () => close(it.id)); box.appendChild(b)
+    })
+    if (plain) { const p = div('ui-panel ui-slim'); p.appendChild(box); el.appendChild(p) } else el.appendChild(box)
+    const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'sub ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
+    ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); under?.classList.add('under'); if (stop) g.paused = true
+    const layer: Layer = { el, at: null, player: o.player, back: can ? () => close(null) : undefined }, want = o.start ?? o.at
+    ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(want)}"]:not(.off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.off)')); S.hints(); return { el, close }
+  }
+  private card(it: LevelItem, o: Show, dear: boolean, shots: Shot[]) {
+    const { ui } = this, b = div('ui-card', '', 'button') as HTMLButtonElement; b.type = 'button'
+    let pic = ''; if (it.image) pic = '<div class="pic live"><canvas></canvas></div>'; else if (it.model) pic = '<div class="pic live"></div>'; else if (o.level && !it.icon) pic = `<div class="num">${it.num}</div>`; else if (it.icon) pic = `<div class="pic">${ui.icon(it.icon)}</div>`
+    const stars = it.stars !== undefined && it.done ? `<div class="rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
+    b.innerHTML = `${pic}<b>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.text ? `<p>${ui.rich(typeof it.locked === 'string' ? it.locked : it.text)}</p>` : typeof it.locked === 'string' ? `<p>${ui.rich(it.locked)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
+    if (it.model) { const s = ui.studio.show(b.querySelector<HTMLElement>('.pic')!, it.model); shots.push(s); b.addEventListener('light', () => { for (const x of shots) x.spin = x === s }) }
+    if (it.image) ui.studio.picture(b.querySelector('canvas')!, it.image)
+    return b
+  }
+  private stats(s?: Record<string, number>) { return s ? `<div class="stats">${Object.entries(s).map(([k, v]) => `<div><span>${esc(k)}</span><i></i><u style="--v:${clamp(v).toFixed(2)}"></u></div>`).join('')}</div>` : '' }
+
+  /** One player makes every choice of menu.picks in turn. */
+  pickAll(picks: Record<string, PickOptions>, go: () => void) {
+    const { g } = this.ui, keys = Object.keys(picks), one = (n: number) => { if (n >= keys.length) { go(); return } const k = keys[n], p = picks[k]; this.show({ title: p.label, items: p.items, cancel: true, start: g.save.$picks?.[k] }, (id) => { if (id === null) { if (n) one(n - 1); return } g.player.data[k] = id; g.save.$picks = { ...g.save.$picks, [k]: id }; one(n + 1) }) }; one(0)
+  }
+
+  /** Everyone joins with their own device, chooses, and says when they are ready. */
+  lobby(o: { max: number; min: number; bots: boolean; picks: Record<string, PickOptions>; first: From }, go: () => void) {
+    const { ui } = this, { g } = ui, S = ui.shell, I = g.inputs as any, keys = Object.keys(o.picks), people: Person[] = [], el = div('ui-screen ui-pickscreen ui-lobby'), under = ui.nav.top?.el.closest('.ui-screen'); let bots = o.bots ? o.max : 0, soon = 0, open = true
+    el.append(div('ui-veil'), div('', esc(keys.length ? o.picks[keys[0]].label : S.word('players')), 'h2')); const row = div(`ui-seats ${o.max > 4 ? 'lots' : ''}`), foot = div('ui-foot'); el.append(row, foot)
+    // The world behind stands still: who plays is changing under it.
+    g.paused = true
+    const shots: (Shot | undefined)[] = [], shown: string[] = [], item = (k: string, n: number) => o.picks[k].items[n], free = (k: string, n: number, me: Person) => o.picks[k].same || !people.some((p) => p !== me && p.pick[k] === n)
+    const boxes = Array.from({ length: o.max }, (_, i) => {
+      const b = div('ui-seat'); b.style.setProperty('--c', COLORS[i % COLORS.length]); row.appendChild(b)
+      b.addEventListener('click', (e) => { const me = people[i], side = (e.target as Element).closest<HTMLElement>('[data-d]'); if (me) { if (side) turn(me, +side.dataset.d!, +side.dataset.r!) } else if (o.bots) { bots = i < bots ? Math.max(i, o.min, people.length) : i + 1; ui.sound('ui_move'); draw() } }); return b
+    })
+    const turn = (p: Person, d: number, r = p.row) => { if (p.ready || !keys.length) return; const k = keys[r], n = o.picks[k].items.length; p.row = r; for (let i = 1; i <= n; i++) { const next = (p.pick[k] + d * i + n * i) % n; if (free(k, next, p) && !item(k, next).locked) { p.pick[k] = next; break } } ui.sound('ui_move'); draw() }
+    const claim = () => { if (!I.join) return; for (const p of [...g.players].reverse()) I.leave(p); g.inputs.setPlayers(Math.max(1, people.length)); people.forEach((p, i) => I.join(I.devices.controller(p.from.id), g.players[i])) }
+    const join = (from: From) => {
+      if (!open || people.length >= o.max || people.some((p) => p.from.id === from.id)) return
+      const p: Person = { from, pick: {}, row: 0, ready: false }; for (const k of keys) { const own = people.length ? -1 : o.picks[k].items.findIndex((x) => x.id === g.save.$picks?.[k] && !x.locked); p.pick[k] = own >= 0 ? own : Math.max(0, o.picks[k].items.findIndex((x, i) => !x.locked && free(k, i, p))) }
+      people.push(p); for (const x of people) if (!keys.length) x.ready = false; bots = o.bots ? Math.max(bots, people.length) : 0; soon = 0; claim(); if (people.length > 1) ui.sound('ui_ok'); draw()
+    }
+    const close = () => { if (!open) return; open = false; stop?.(); this.seatsLive = undefined; for (const s of shots) s?.stop(); ui.nav.close(layer); under?.classList.remove('under'); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
+    const leave = (p: Person) => { ui.sound('ui_back'); if (p.ready) { p.ready = false; soon = 0; draw(); return } people.splice(people.indexOf(p), 1); if (people.length) { claim(); draw() } else { close(); g.paused = false } }
+    const total = () => Math.max(people.length, bots), start = () => { if (total() < o.min) { ui.nav.refuse(foot); return } close(); this.seat(people, total(), o.picks); go() }
+    const ready = (p: Person) => { if (people.length === 1) { start(); return } p.ready = true; ui.sound('ui_ok'); if (people.every((x) => x.ready)) soon = 0.9; draw() }
+    const btn = S.button(S.word('start'), 'play', start, 'lead'); foot.appendChild(btn)
+    const draw = () => boxes.forEach((b, i) => {
+      const p = people[i], cpu = !p && i < bots, k = keys[0], pick = p && k ? item(k, p.pick[k]) : undefined, me = `${p ? `p${i}` : cpu ? 'c' : 'e'}|${pick?.id ?? ''}`, rows = p ? keys.map((key, r) => `<div class="pick ${keys.length > 1 && r === p.row ? 'lit' : ''}"><button type="button" data-d="-1" data-r="${r}" tabindex="-1">${ui.icon('chevron_left')}</button><span>${esc(item(key, p.pick[key]).label)}</span><button type="button" data-d="1" data-r="${r}" tabindex="-1">${ui.icon('chevron_right')}</button></div>`).join('') : ''
+      const what = `${me}|${rows}|${p?.ready}`; if (shown[i] === what) return; const pic = shown[i]?.startsWith(me + '|') ? b.querySelector('.pic') : null; shown[i] = what; b.classList.toggle('empty', !p); b.classList.toggle('ready', !!p?.ready)
+      b.innerHTML = `<b>${esc(cpu ? S.word('computer') : `${S.word('player')} ${i + 1}`)}</b>`
+      if (pic) b.appendChild(pic); else { shots[i]?.stop(); shots[i] = undefined; const f = div('pic', pick ? pick.model ? '' : ui.icon(pick.icon ?? 'user') : ui.icon(p ? { gamepad: 'gamepad', touch: 'touch', remote: 'tv', keyboard: 'keyboard', mouse: 'mouse' }[p.from.hand] : cpu ? 'robot' : 'plus')); b.appendChild(f); if (pick?.model) { shots[i] = ui.studio.show(f, pick.model); shots[i]!.spin = true } }
+      b.insertAdjacentHTML('beforeend', `${rows}${p ? this.stats(pick?.stats) : ''}<div class="tail">${p ? p.ready ? `${ui.icon('check')}${esc(S.word('ready'))}` : hands(p.from) : cpu ? '' : esc(S.word('join'))}</div>`)
+    })
+    const hands = (f: From) => f.id === 'keys:right' ? `${ui.icon('keyboard')}${esc(S.word('arrows'))}` : f.id === 'keys:left' ? `${ui.icon('keyboard')}W A S D` : f.hand === 'gamepad' ? `${ui.icon('gamepad')}${+f.id.slice(4) + 1}` : ''
+    const layer: Layer = { el, at: btn, press: (m: Move, from: From) => {
+      const typing = people.filter((x) => x.from.hand === 'keyboard')
+      // Someone alone at a keyboard may use all of it; only OK on the other half lets a second person in, and only while there is something to choose.
+      const p = people.find((x) => x.from.id === from.id) ?? (from.hand === 'keyboard' && typing.length === 1 && (from.id === 'keys' || m !== 'ok' || people.length >= o.max) ? typing[0] : from.hand === 'mouse' || from.hand === 'touch' ? people[0] : undefined)
+      if (!p) { if (m === 'ok' || m === 'start') join(from); return true }
+      if (m === 'left' || m === 'right') turn(p, m === 'left' ? -1 : 1); else if (m === 'up' || m === 'down') { if (keys.length > 1 && !p.ready) { p.row = (p.row + (m === 'up' ? -1 : 1) + keys.length) % keys.length; ui.sound('ui_move'); draw() } }
+      else if (m === 'ok' || m === 'start') ready(p); else if (m === 'back') leave(p)
+      return true
+    } }
+    ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); under?.classList.add('under'); ui.nav.open(layer, btn); S.hints()
+    const stop: (() => void) | undefined = I.joining?.((c: any) => join({ id: c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : c.id }))
+    // Whoever pressed Play is in. A keyboard is taken by halves, so that two can share it: the half with the key that was pressed.
+    const at = (k: string) => I.devices?.keys?.on?.at?.(k) ?? 0, f = o.first; join(f.id !== 'keys' ? f : { hand: 'keyboard', id: Math.max(at('Enter'), at('ArrowUp'), at('ArrowDown')) > at('Space') ? 'keys:right' : 'keys:left' })
+    this.seatsLive = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
+  }
+  /** Gives everyone their place, their device and what they chose; computer players take what is left. */
+  private seat(people: Person[], total: number, picks: Record<string, PickOptions>) {
+    const { g } = this.ui; this.ui.shell.seated = true; g.inputs.setPlayers(total); g.save.$picks = Object.fromEntries(Object.entries(people[0].pick).map(([k, n]) => [k, picks[k].items[n].id]))
+    g.players.forEach((p, i) => {
+      const who = people[i]; p.local = true; p.bot = !who; p.name = who ? `${this.ui.shell.word('player')} ${i + 1}` : `CPU ${i + 1 - people.length}`; if (who) p.device = who.from.hand === 'mouse' ? 'keyboard' : who.from.hand; else p.device = 'bot'
+      for (const [k, o] of Object.entries(picks)) { const taken = new Set(g.players.slice(0, i).map((x) => x.data[k])), open = o.items.filter((x) => !x.locked && (o.same || !taken.has(x.id))), list = open.length ? open : o.items; p.data[k] = who ? o.items[who.pick[k]].id : list[Math.floor(Math.random() * list.length)].id }
+    })
+  }
+}
+const COLORS = ['#ff5a4e', '#3f9bff', '#ffc53a', '#49cf73', '#b678ff', '#ff8fd0', '#5fe0e0', '#ff9a3f']

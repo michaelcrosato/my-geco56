@@ -1,2 +1,208 @@
-import type { Plugin } from '../game'
-export const uiPlugin: Plugin = { name: 'ui', order: 80 }
+// Everything drawn over the picture: title, pause, settings, menus, dialogue and the head-up display, in fourteen themes.
+import type { Game, Plugin, SceneFn } from '../game'
+import type { Entity } from '../core/entity'
+import { Player } from '../input/input'
+import { check, fail, guard, pickNamed, warn } from '../core/errors'
+import { clamp, type Place } from '../core/math'
+import { hasIcon, iconSvg } from './icons'
+import { Hud } from './hud'
+import { MenuBox, type MenuOptions } from './menu'
+import { Nav } from './nav'
+import { Shell, type EndOptions, type ShellOptions } from './shell'
+import { Studio } from './studio'
+import { stylesheet } from './style'
+import { Talk, type SayOptions, type AskOptions } from './talk'
+import { THEMES, bright, dark, fadeTo, light, onPaper, type Theme, type ThemeName } from './themes'
+
+export { Hud } from './hud'
+export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, SlotOptions, Crosshair } from './hud'
+export type { MenuOptions, MenuItemOptions } from './menu'
+export type { EndOptions, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem } from './shell'
+export type { SayOptions, AskOptions } from './talk'
+export type { ThemeName } from './themes'
+export { iconSvg } from './icons'
+
+/** Your own colours and fonts on top of a theme. */
+export interface ThemeOptions {
+  /** The theme to start from. Default: the one that suits the look. */
+  base?: ThemeName
+  /** The one strong colour: focus, main button, highlights. #rrggbb */
+  accent?: string
+  /** Text on the accent colour. */
+  accentInk?: string
+  /** Text on panels. */
+  ink?: string
+  /** Panels. */
+  paper?: string
+  good?: string
+  warn?: string
+  bad?: string
+  /** Text right over the picture. */
+  hud?: string
+  /** Library font for text: './geco find font'. */
+  font?: string
+  /** Library font for titles. */
+  title?: string
+  /** Corner radius in interface units. */
+  round?: number
+  /** Extra CSS, added last. In it, 12u means 12 interface units. */
+  css?: string
+}
+
+declare module '../game' {
+  interface GameConfig {
+    /** The title screen: modes, levels, choices, extra help. false starts straight in the play scene, without a title or pause menu. */
+    menu?: ShellOptions | false
+    /** Interface theme, or changes to it. Default: the one that suits the look. */
+    theme?: ThemeName | ThemeOptions
+    /** Asks phone players to turn their phone this way. Default 'any'. */
+    orientation?: 'any' | 'landscape' | 'portrait'
+  }
+  interface Game {
+    /** The interface: themes, panels, title entries. */
+    ui: Ui
+    /** Health bars, counters, goals, markers: everything shown while playing. With split screen this one covers the whole display; each player also has player.hud. */
+    hud: Hud
+    /** True while the play scene runs as the moving backdrop of the title screen: nobody is playing. */
+    demo: boolean
+    /** The player's choice for one of menu.options. */
+    option(id: string): any
+    /** The round is won: shows the winning panel with stars, stats and what comes next. */
+    win(o?: EndOptions): void
+    /** The round is lost: shows the losing panel with another try. */
+    lose(o?: EndOptions): void
+    /** Opens the pause menu. Escape, Start and the touch button do this by themselves. */
+    pause(): void
+    /** Closes the pause menu and goes on. */
+    resume(): void
+    /** Lets the player choose: shops, upgrades, characters. Gives the id chosen, or null if they went back. */
+    menu(o: MenuOptions): Promise<string | null>
+    /** Someone speaks. Await it to go on when the player has read it. Pass '' as who for a narrator. */
+    say(who: Entity | string, text: string, o?: SayOptions): Promise<void>
+    /** Asks a question. Gives the number of the answer, from 0. */
+    ask(question: string, answers: string[], o?: AskOptions): Promise<number>
+  }
+}
+declare module '../input/input' { interface Player { /** This player's own health, counters and markers, in their part of the screen. */ hud: Hud } }
+
+export const div = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e }
+export const esc = (s: any) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const TV = /smart-?tv|tizen|web0s|webos|bravia|aft|googletv|crkey|hbbtv/i
+
+export class Ui {
+  /** The element everything of the interface is in. Style it, or add your own to it. */
+  readonly el: HTMLDivElement
+  readonly nav: Nav; readonly shell: Shell; readonly talk: Talk; readonly boxes: MenuBox; readonly studio: Studio
+  /** The theme in use, with its colours. */
+  current!: Theme; themeName: ThemeName = 'clean'
+  /** One interface unit in pixels, and the size of the display in units. */
+  u = 1; w = 1280; h = 720
+  readonly tv: boolean; readonly touch: boolean
+  /** Longer than wide; and little height, as a phone on its side. */
+  tall = false; short = false
+  /** The heads-up displays of this scene: the shared one first. */
+  huds: Hud[] = []
+  private css = document.createElement('style'); private fit = new Set<() => void>(); private due: { t: number; fn: () => void }[] = []; private extra = ''
+  constructor(readonly g: Game) {
+    this.tv = g.tool.device === 'tv' || TV.test(navigator.userAgent); this.touch = !this.tv && (navigator.maxTouchPoints > 0 && (matchMedia('(pointer: coarse)').matches || !!g.tool.device?.match(/phone|portrait|tablet/)))
+    this.css.id = 'geco-ui'; document.head.appendChild(this.css)
+    this.el = document.createElement('div'); this.el.className = 'ui'; g.root.appendChild(this.el)
+    this.studio = new Studio(this); this.shell = new Shell(this); this.talk = new Talk(this); this.boxes = new MenuBox(this); this.nav = new Nav(this); this.el.dataset.hand = this.nav.hand
+    const t = g.config.theme; this.theme(typeof t === 'string' ? t : t ? { ...t } : g.render.look.ui as ThemeName)
+    addEventListener('resize', () => this.measure()); new ResizeObserver(() => this.measure()).observe(g.root); this.measure()
+  }
+
+  // ---- look ----
+  /** Changes the theme: a name, or your own colours and fonts on top of one. */
+  theme(t: ThemeName | ThemeOptions) {
+    const o: ThemeOptions = typeof t === 'string' ? { base: t } : check(t, 'ThemeOptions', 'g.ui.theme') ?? {}, base = o.base ?? (this.current ? this.themeName : this.g.render.look.ui as ThemeName)
+    const def = pickNamed(THEMES, base, 'theme', 'g.ui.theme'), c = this.current = { ...def, ...Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && k !== 'base' && k !== 'css')) } as Theme; this.themeName = base; this.extra = o.css ?? ''
+    for (const k of ['accent', 'accentInk', 'ink', 'good', 'warn', 'bad', 'hud'] as const) if (!/^#[0-9a-f]{6}$/i.test(c[k])) fail(`g.ui.theme(): ${k} is "${c[k]}".`, 'Write colours as #rrggbb, for example #ff8800.')
+    const face = (n: string, where: string) => { const m = this.g.assets.meta('font', n); if (m) return `'${m.family ?? n}'`; if (n !== def.font && n !== def.title) throw this.g.assets.missing('font', n, where); return `'${n}'` }
+    const s = this.g.root.style, set = (k: string, v: string) => s.setProperty(`--g-${k}`, v), back = /mono|vt323|press|pixel/.test(c.font) ? 'monospace' : /alegreya|playfair|cormorant|elite/.test(c.font) ? 'Georgia,serif' : "'Trebuchet MS',system-ui,sans-serif"
+    if (o.accent && !o.accentInk) c.accentInk = parseInt(o.accent.slice(1, 3), 16) * 0.3 + parseInt(o.accent.slice(3, 5), 16) * 0.59 + parseInt(o.accent.slice(5, 7), 16) * 0.11 > 150 ? '#15151c' : '#ffffff'
+    for (const [k, v] of Object.entries({ ink: c.ink, paper: c.paper, line: c.line, accent: c.accent, 'accent-ink': c.accentInk, 'accent-dark': dark(c.accent), 'accent-light': light(c.accent), glow: fadeTo(c.accent, 0.5), hot: bright(c.accent), strong: onPaper(c.accent, c.paper), good: c.good, warn: c.warn, bad: c.bad, hud: c.hud, shade: c.shade, stage: c.stage, lift: c.lift, font: `${face(c.font, 'theme font')},${back}`, title: `${face(c.title, 'theme title')},${back}` })) set(k, v)
+    s.setProperty('--spring', c.spring)
+    for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d')!, 256); set(k, `url(${el.toDataURL()})`) }
+    this.css.textContent = stylesheet(this.extra ? { ...c, css: (x) => def.css(x) + this.extra } : c); this.el.dataset.theme = base
+    this.measure(); this.shell.repaint()
+  }
+  /** Sizes everything for this display. */
+  measure() {
+    const r = this.g.root, w = r.clientWidth || innerWidth, h = r.clientHeight || innerHeight, small = Math.min(w, h), phone = this.touch && small < 560, k = Math.min(w / 1280, h / 720)
+    let u = this.tv ? Math.min(w / 1040, h / 584) : phone ? clamp(small / 390, 0.9, 1.3) : k < 1 ? Math.max(this.touch ? 1 : 0.74, k) : k ** 0.75
+    u *= clamp(this.g.save.$text ?? 1, 0.8, 1.6); this.u = u; this.w = w; this.h = h; this.tall = w < h * 0.92; this.short = !this.tall && h / u < 520
+    const s = r.style, edge = this.tv ? [h * 0.042, w * 0.042] : phone ? [10, 14] : [16 * u, 20 * u]
+    s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-min', `${this.tv ? Math.round(h / 45) : 13}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
+    for (const [side, m] of [['top', edge[0]], ['bottom', edge[0]], ['left', edge[1]], ['right', edge[1]]] as const) s.setProperty(`--g-${side}`, `calc(env(safe-area-inset-${side},0px) + ${m.toFixed(1)}px)`)
+    this.el.classList.toggle('tall', this.tall); this.el.classList.toggle('short', this.short); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
+    for (const f of [...this.fit]) f(); for (const x of this.huds) x.dirty = true; this.shell.checkTurn()
+  }
+  /** Runs fn now and whenever the size of the display changes, until the returned function is called. */
+  onFit(fn: () => void) { this.fit.add(fn); fn(); return () => { this.fit.delete(fn) } }
+
+  // ---- small services ----
+  icon(name: string | undefined, cls = '') { return name ? `<span class="ic ${cls}">${/^\s*</.test(name) ? name : iconSvg(this.g, name)}</span>` : '' }
+  has(name: string) { return hasIcon(this.g, name) }
+  /** Plays an interface sound: ui_move, ui_ok, ui_back, ui_error. */
+  sound(name: string, o?: any) { const sfx = (this.g as any).sfx; if (sfx) try { sfx.call(this.g, name, o) } catch { /* the sound is not in this game */ } }
+  /** Runs fn some real seconds from now, also while the game is paused. */
+  later(seconds: number, fn: () => void) { const j = { t: seconds, fn }; this.due.push(j); return () => { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1) } }
+  /** Turns *stars* into emphasis, [jump] into the button for that action, and :coin: into an icon. Everything else is shown as it is written. */
+  rich(text: string, p?: Player) {
+    return esc(text).replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/\[(\w+)\]/g, (all, n) => n === 'move' || n === 'look' || this.g.inputs.index.has(n) ? this.glyph(n, p) : all).replace(/:(\w+):/g, (all, n) => this.has(n) ? this.icon(n) : all).replace(/\n/g, '<br>')
+  }
+  /** The button for an action, drawn for the device in use. */
+  glyph(action: string, p?: Player): string { const own = (this.g as any).glyph; return own ? guard('g.glyph', () => own.call(this.g, action, p ?? this.g.player)) ?? '' : this.nav.standin?.glyph(action, p) ?? '' }
+
+  // ---- who gets the buttons ----
+  /** True while a screen or a conversation takes the players' buttons. */
+  get busy() { return this.g.demo || this.nav.layers.some((l) => !l.loose) }
+  /** @internal called when a layer opens or closes */ gate() { const b = this.busy; this.g.root.classList.toggle('ui-open', b); for (const h of this.huds) h.el.classList.toggle('away', this.g.demo || this.shell.covers); if (b) this.nav.standin?.free() }
+  /** Shows a panel of your own HTML over the game, which waits. Anything in it with data-f can be chosen with every device and sends a 'pick' event. */
+  panel(html: string, o: { title?: string; wide?: boolean; back?: () => void } = {}): { el: HTMLElement; close(): void } {
+    const s = this.shell.sheet(o.title ?? '', html, { back: o.back, wide: o.wide }); return { el: s.body, close: s.close }
+  }
+
+  // ---- running ----
+  /** @internal */ frame(dt: number) {
+    const g = this.g, hold = !!g.tool.hold; if (hold && g.paused) dt = Math.max(dt, 0.6)
+    for (const j of [...this.due]) if ((j.t -= dt) <= 0) { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1); guard('interface', j.fn) }
+    this.nav.standin?.poll(dt); this.shell.frame(dt); this.talk.frame(dt); this.boxes.frame(dt)
+    if (!g.demo) for (const h of this.huds) h.frame(dt)
+    this.studio.frame(dt)
+    if (hold) this.step(dt)
+  }
+  /** With the command-line tools time stands still between steps, so motion made with CSS is moved on by hand. */
+  private step(dt: number) { for (const a of document.getAnimations?.() ?? []) { const end = Number(a.effect?.getComputedTiming().endTime ?? 0), t = Number(a.currentTime ?? 0) + (a.playState === 'paused' ? dt * 1000 : 0); try { if (t >= end) a.finish(); else { a.pause(); a.currentTime = t } } catch { /* it ended by itself */ } } }
+  /** @internal */ start() { for (const h of this.huds) h.dispose(); this.huds = []; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
+  /** The display of a player: the shared one for somebody playing alone, their part of a divided screen, or a corner of a shared one. */
+  hudOf(p: Player): Hud {
+    const g = this.g, views = g.render.rigs.length, people = g.players.filter((x) => x.local && !x.bot); if (views < 2 && (people.length < 2 && p === g.player || !p.local)) return this.huds[0]
+    let h = this.huds.find((x) => x.player === p); if (!h) { this.huds.push(h = new Hud(this, p)); h.el.classList.toggle('away', g.demo) } return h
+  }
+}
+
+export const uiPlugin: Plugin = {
+  name: 'ui', order: 80,
+  install(g) {
+    if (g.config.menu) check(g.config.menu, 'ShellOptions', 'game({ menu })')
+    g.demo = false
+    const ui = g.ui = new Ui(g), s = ui.shell
+    g.option = (id) => s.option(id)
+    g.win = (o) => s.end(true, check(o, 'EndOptions', 'g.win') ?? {}); g.lose = (o) => s.end(false, check(o, 'EndOptions', 'g.lose') ?? {})
+    g.pause = () => s.pause(); g.resume = () => s.resume()
+    g.menu = (o) => ui.boxes.open(check(o, 'MenuOptions', 'g.menu'))
+    g.say = (who, text, o) => ui.talk.say(who, text, check(o, 'SayOptions', 'g.say') ?? {})
+    g.ask = (q, a, o) => ui.talk.ask(q, a, check(o, 'AskOptions', 'g.ask') ?? {})
+    if (g.config.menu !== false) g.builtin.title = s.titleScene as SceneFn
+    Object.defineProperty(Player.prototype, 'hud', { configurable: true, get(this: Player) { return this.g.ui.hudOf(this) } })
+    ui.start()
+  },
+  sceneStart(g) { g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number) => g.ui.shell.wipe(way, seconds)); g.on('split', () => { for (const h of g.ui.huds) h.dirty = true }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
+  sceneReady(g) { g.ui.shell.sceneReady() },
+  tick(g) { g.ui.talk.tick(); g.ui.boxes.tick() },
+  frame(g, dt) { g.ui.frame(dt) },
+  sceneEnd(g) { g.ui.shell.sceneEnd(); g.ui.studio.clear() },
+}
+void warn; void ({} as Place)
