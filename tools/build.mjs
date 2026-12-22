@@ -29,7 +29,9 @@ const rapier = {
     b.onLoad({ filter: /rapier3d-compat[\\/]dist[\\/]rapier\.mjs$/ }, async (a) => {
       const src = fs.readFileSync(a.path, 'utf8'), m = /[\w$]+\.toByteArray\((["'`])([A-Za-z0-9+/=]{100000,})\1\)/.exec(src)
       if (!m) throw new Error('The physics library changed: its WebAssembly was not found.')
-      const file = path.join(ROOT, '.cache', 'rapier.wasm'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(m[2], 'base64'))
+      const file = path.join(ROOT, '.cache', 'rapier.wasm'), wasm = Buffer.from(m[2], 'base64'); fs.mkdirSync(path.dirname(file), { recursive: true })
+      // several builds may run at once: never let one read a half-written file
+      if (!fs.existsSync(file) || fs.statSync(file).size !== wasm.length) { const own = `${file}.${process.pid}`; fs.writeFileSync(own, wasm); fs.renameSync(own, file) }
       return { contents: src.slice(0, m.index) + 'globalThis.__gecoWasm' + src.slice(m.index + m[0].length), loader: 'js' }
     })
   },
