@@ -8,8 +8,10 @@ import { closeBrowser, DEVICES } from './browser.mjs'
 import { openPlay, printProblems } from './session.mjs'
 import { change, light, sheet } from './sheet.mjs'
 import { typecheck } from './typecheck.mjs'
+import { voices, voiceSummary } from './voice.mjs'
 
 const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = []
+Object.assign(voices, { install: true, tell: (t) => console.log(t) })
 for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split(/=(.*)/s); flags[k] = v ?? (rest[i + 1] !== undefined && !rest[i + 1].startsWith('--') ? rest[++i] : true) } else args.push(rest[i]) }
 const rel = (f) => path.relative(process.cwd(), f) || '.', size = (n) => n > 1e6 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'
 const shotFile = (b, name) => path.join(b.game.dir, 'dist', 'shots', `${name}.jpg`)
@@ -44,7 +46,7 @@ const COMMANDS = {
   } },
   test: { use: 'test <game> [name]', about: "runs the game's own tests (games/<name>/tests/*.ts)", async run() { process.exitCode = await runTests(findGame(args[0]), args[1]) ? 1 : 0 } },
   build: { use: 'build <game> [--assets] [--out file.html]', about: 'writes the one HTML file to ship', async run() {
-    const b = await buildGame(findGame(args[0])); if (flags.out) fs.copyFileSync(b.file, String(flags.out)); console.log(`${rel(flags.out ? String(flags.out) : b.file)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); for (const w of b.warnings) console.log('warning:', w)
+    const b = await buildGame(findGame(args[0])); if (flags.out) fs.copyFileSync(b.file, String(flags.out)); console.log(`${rel(flags.out ? String(flags.out) : b.file)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w)
   } },
   find: { use: 'find <words> [--kind character|creature|material|sfx|music|clip|…] [--style hero|toy|low|real]', about: 'searches the asset library', async run() {
     const { searchLibrary, describeAsset, foldVariants } = await import('./library.mjs'), { loadCatalog } = await import('./catalog.mjs')
@@ -104,7 +106,7 @@ async function check() {
   for (const [re, what, fix] of FOREIGN) { const m = re.exec(bare); if (m) note(`Your code uses ${what} (line ${bare.slice(0, m.index).split('\n').length} of the code).`, fix) }
   if (!/\b(win|lose)\s*\(/.test(code)) note('The game never calls g.win() or g.lose().', 'Give it an ending; the engine shows the result and offers to play again.')
   const errors = printProblems(all); for (const n of notes) console.log('note: ' + n)
-  console.log(`${rel(b.file)}  ${size(b.html.length)}. Biggest: ${b.sizes.filter(([k]) => k !== 'data:rapier').slice(0, 4).map(([k, n]) => `${k} ${size(n)}`).join(', ')}.`); console.log(`Played ${desk.time?.toFixed(0) ?? 0} s: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step. Drawn: ${desk.calls} calls and ${(desk.tris / 1000).toFixed(0)}k triangles, ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k on a phone.`)
+  console.log(`${rel(b.file)}  ${size(b.html.length)}. Biggest: ${b.sizes.filter(([k]) => k !== 'data:rapier').slice(0, 4).map(([k, n]) => `${k} ${size(n)}`).join(', ')}.`); console.log(`Played ${desk.time?.toFixed(0) ?? 0} s: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step. Drawn: ${desk.calls} calls and ${(desk.tris / 1000).toFixed(0)}k triangles, ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k on a phone.`); if (b.voice?.lines) console.log(voiceSummary(b.voice))
   console.log(`${rel(await sheet(shots, shotFile(b, 'check')))}   (look at it)`)
   const tests = path.join(game.dir, 'tests'); if (fs.existsSync(tests)) { if (await runTests(game)) process.exitCode = 1 } else console.log(`No tests yet. Write one that plays the game through: ./geco docs testing`)
   if (errors || types.length) process.exitCode = 1

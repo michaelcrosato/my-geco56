@@ -3,6 +3,8 @@ import type { Game } from '../game'
 import { clamp, dampAngle, toVec, yawOf, type Place, type Tint } from './math'
 import { fail, guard, warn } from './errors'
 import type { Body } from '../physics/physics'
+import type { VoiceName } from '../audio/lines'
+import type { CastOptions, VoiceKind } from '../audio/voice'
 
 const UP = new Vector3(0, 1, 0), _e = new Euler(), _v = new Vector3()
 
@@ -18,6 +20,8 @@ export interface EntityOptions {
   tag?: string | string[]
   /** Shown to players, in prompts and boss bars. */
   name?: string
+  /** How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story). */
+  voice?: VoiceName | VoiceKind | (string & {}) | CastOptions | false
   /** Health. Things with health can be hurt and die. */
   hp?: number
   /** Things on the same team do not hurt each other. */
@@ -63,6 +67,7 @@ let nextId = 1
 export class Entity {
   readonly id = nextId++
   name: string
+  /** How it speaks in g.say and g.speak. */ voice?: EntityOptions['voice']
   readonly tags = new Set<string>()
   /** Where it is. Write to it to move it: e.pos.x += 1, e.pos.set(0, 0, 5). */
   readonly pos = new Vector3()
@@ -92,7 +97,7 @@ export class Entity {
 
   constructor(readonly g: Game, o: EntityOptions = {}, object?: Object3D) {
     this._ob = object ?? new Object3D()
-    this.name = o.name ?? ''
+    this.name = o.name ?? ''; this.voice = o.voice
     this.data = o.data ?? {}
     if (o.pos !== undefined) toVec(o.pos, this.pos, (x, z) => g.groundAt(x, z), 'pos')
     if (o.rot !== undefined) this.setRot(o.rot)

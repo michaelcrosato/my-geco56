@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { addByCalls, callsIn } from './calls.mjs'
 import { ASSETS, loadCatalog } from './catalog.mjs'
 import { may, namesIn } from './names.mjs'
+import { recordGame } from './voice.mjs'
 
 export const ROOT = path.resolve(import.meta.dirname, '..')
 const TARGET = ['chrome87', 'safari15', 'firefox100']
@@ -103,14 +104,16 @@ export async function buildGame(game, { minify = true, write = true } = {}) {
   const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules'))
   const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) warnings.push(`The library has no ${k}, needed by ${why}.`)
+  const voice = await recordGame(files); if (voice) warnings.push(...voice.warnings)
   const parts = [], manifest = {}, sizes = []
-  const put = (key, buf, meta) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([key, data.length]) }
+  const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([label, data.length]) }
   for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
   for (const [k, m] of own) put(k, fs.readFileSync(m.abs), m)
+  if (voice) { for (const a of voice.assets) put(...a); manifest['data:voices'] = { inline: voice.about } }
   for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
   const icon = catalog.iconsFor(words); if (icon) manifest['data:icons'] = { inline: icon }
   // Who made what is in the file, for the credits screen.
-  manifest['data:credits'] = { inline: Object.fromEntries([...new Set([...chosen.values()].map((m) => m.src))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])) }
+  manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].map((m) => m.src))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
   const title = /title:\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(game.entry, 'utf8'))?.[2] ?? game.name
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -125,7 +128,7 @@ ${parts.join('\n')}
 <script>(function(){var r=document.getElementById('geco'),l=document.getElementById('geco-load'),done=0;r.addEventListener('geco-ready',function(){done=1;if(window.__GECO_TOOL)return l.remove();l.style.opacity=0;setTimeout(function(){l.remove()},600)});function bad(m){if(done)return;done=1;l.innerHTML='<h1>This game could not start</h1><p></p>';l.lastChild.textContent=m}r.addEventListener('geco-fatal',function(e){bad(e.detail)});addEventListener('error',function(e){if(!window.__geco)bad(String(e.message||e))})})()</script>
 <script>`
   const html = head + '\n' + js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '\n</script></body></html>\n'
-  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words }
+  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words, voice }
   if (write) {
     const dir = path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${game.name}.html`); fs.writeFileSync(res.file, html)
     const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}.map`); fs.writeFileSync(res.map, map)

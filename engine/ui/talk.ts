@@ -5,21 +5,43 @@ import type { Shot } from './studio'
 import type { Ui } from './ui'
 import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
+import { wordTimes, type LineMeta, type Voiced, type VoiceEffect, type VoiceName } from '../audio/lines'
+import { recorded, utter, voiced, type CastOptions, type Speech, type VoiceKind } from '../audio/voice'
 import { div, esc } from './ui'
 
 export interface SayOptions {
   /** Shows a face. Default: yes for characters. A name shows that icon instead. */
   portrait?: boolean | string
-  /** How they sound: 'man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip', or false for silence. Default: one that fits the name. */
-  voice?: 'man' | 'woman' | 'child' | 'elder' | 'giant' | 'robot' | 'ghost' | 'critter' | 'alien' | 'blip' | false
+  /** How they sound: a recorded voice by first name ('nova', 'george' …, docs: story), babble ('man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip'), or false for silence. Default: their own voice or the one the cast gives them, else babble that fits the name. */
+  voice?: VoiceName | VoiceKind | (string & {}) | CastOptions | false
+  /** What a recorded voice sounds through, or what kind of being it is: 'radio', 'hall', 'robot', 'giant', 'small', 'ghost'. */
+  as?: VoiceEffect | (string & {})
+  /** 0.85 is slow and weighty, 1.15 hurried. */
+  pace?: number
   /** 1.2 is a higher voice, 0.8 a deeper one. */
   pitch?: number
-  /** A remark in passing: it goes away by itself after this long, and the player keeps control. */
+  /** What is heard in place of the text. For texts with a number or a name that changes, which cannot be recorded. */
+  spoken?: string
+  /** A remark in passing: it goes away by itself after this long (once it has been spoken), and the player keeps control. */
   seconds?: number
   /** A line of text without a box, as in films. */
   plain?: boolean
   /** Only on this player's part of the screen. */
   player?: Player
+}
+export interface SpeakOptions {
+  /** A recorded voice by first name (docs: story) or a babbling kind. Default: their own voice or the one the cast gives them. */
+  voice?: VoiceName | VoiceKind | (string & {}) | CastOptions
+  /** What a recorded voice sounds through, or what kind of being it is: 'radio', 'hall', 'robot', 'giant', 'small', 'ghost'. */
+  as?: VoiceEffect | (string & {})
+  /** 0.85 is slow and weighty, 1.15 hurried. */
+  pace?: number
+  /** 1.2 is a higher voice, 0.8 a deeper one. */
+  pitch?: number
+  /** 1 is natural, 1.5 a shout. */
+  volume?: number
+  /** Metres at which somebody in the world can no longer be heard. Default 45. */
+  range?: number
 }
 export interface AskOptions {
   /** Who asks. */
@@ -31,21 +53,46 @@ export interface AskOptions {
   /** Only this player answers. */
   player?: Player
 }
-interface Line { read: (quiet?: boolean) => void; el: HTMLElement; box: HTMLElement; layer: Layer; letters: HTMLElement[]; wait: number[]; at: number; t: number; left: number; done: boolean; shot?: Shot; end: () => void; voice?: any }
+interface Line { read: (quiet?: boolean) => void; el: HTMLElement; box: HTMLElement; layer: Layer; letters: HTMLElement[]; wait: number[]; at: number; t: number; left: number; done: boolean; shot?: Shot; end: () => void; voice?: Speech; /** Its recording, if it has one. */ rec?: LineMeta; /** Part of a film: goes on by itself when it has been spoken. */ film: boolean; heard: number }
 
 export class Talk {
   private now?: Line; private loose = new Set<Line>(); private queue: (() => void)[] = []; private due: (() => void)[] = []
+  /** Voices that come from nowhere in the world (a radio, an announcer) take turns: seconds until the next may speak, and who waits. */ private air = 0; private turns: { go: () => void; drop: () => void }[] = []
+  private mouths = new WeakMap<Entity, Speech>()
   constructor(readonly ui: Ui) {}
   /** @internal words that were read let the game's code go on, in game time */
-  tick() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
-  clear() { this.now?.shot?.stop(); this.now = undefined; this.ui.el.classList.remove('talking'); this.loose.clear(); this.queue = []; this.due = [] }
+  tick(dt: number) {
+    if (this.air > 0 && (this.air -= dt) <= 0) this.turns.shift()?.go()
+    const l = this.now; if (l?.film && l.rec && (l.heard += dt) > l.rec.dur + 0.7) { if (!l.done) this.finish(l); l.read(true) }
+    for (const x of [...this.loose]) if ((x.left -= dt) <= 0) x.end()
+    if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true }
+  }
+  clear() { this.now?.shot?.stop(); this.now = undefined; this.ui.el.classList.remove('talking'); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
+  /** Lets a voice from nowhere speak when the one before it has finished. */
+  private turn(go: () => void, drop: () => void) { if (this.air <= 0) return go(); if (this.turns.length > 5) this.turns.shift()!.drop(); this.turns.push({ go, drop }) }
+  /** How somebody sounds who has no recorded voice. */
+  private babble(who: Entity | string, o: { pitch?: number }): Voiced { const e = who instanceof Entity ? who : undefined, own = (e as any)?.babble as Voiced | undefined, name = e ? e.name : String(who); return own ? { ...own, pitch: (own.pitch ?? 1) * (o.pitch ?? 1) } : { voice: voiceOf(name, e), pitch: (o.pitch ?? 1) * (0.92 + hash(name) % 17 / 100) } }
+  /** Gives words to somebody, who stops saying what they said before. */
+  private utter(who: Entity | string, text: string, v: Voiced, o: { seconds?: number; volume?: number; range?: number; near?: boolean }, where: string): Speech {
+    const e = who instanceof Entity ? who : undefined; if (e) this.mouths.get(e)?.stop()
+    const s = utter(this.ui.g.audio.mixer, text, v, { ...o, ...(e ? { at: e } : {}) }, where); if (e) { this.mouths.set(e, s); (e as any).talk?.(s.seconds, () => s.level) } return s
+  }
 
   say(who: Entity | string, text: string, o: SayOptions): Promise<void> {
     if (typeof text !== 'string') fail('g.say() needs who speaks and what they say.', "Example: await g.say(guard, 'Nobody gets past me.'), or g.say('Old man', '…'). Pass '' for a narrator.")
+    if (o.voice !== undefined) voiced(this.ui.g, who, o, 'g.say')
     if (this.ui.g.demo) return new Promise(() => { /* the backdrop of the title says nothing */ })
     return new Promise((done) => {
-      const go = () => { const l = this.show(who, text, o, () => { this.due.push(done); this.next() }); if (o.seconds === undefined) this.now = l; else this.loose.add(l) }
-      if (o.seconds !== undefined || !this.now) go(); else this.queue.push(go)
+      const go = () => { const l = this.show(who, text, o, () => { this.due.push(done); this.next() }); if (o.seconds === undefined) this.now = l; else { this.loose.add(l); if (l.rec && !(who instanceof Entity)) this.air = l.rec.dur + 0.3 } }
+      if (o.seconds !== undefined) { if (!(who instanceof Entity) && o.voice !== false && recorded(this.ui.g, voiced(this.ui.g, who, o, 'g.say'), o.spoken ?? text)) this.turn(go, done); else go() } else if (!this.now) go(); else this.queue.push(go)
+    })
+  }
+  speak(who: Entity | string, text: string, o: SpeakOptions): Promise<void> {
+    const { g } = this.ui; if (typeof text !== 'string') fail('g.speak() needs who speaks and what they say.', "Example: g.speak(guard, 'Over there!'), or g.speak('Announcer', 'Final lap!').")
+    const v = voiced(g, who, o, 'g.speak') ?? this.babble(who, o); if (g.demo || v.voice === false) return g.demo ? new Promise(() => { /* nobody listens */ }) : Promise.resolve()
+    return new Promise((done) => {
+      const go = () => { const s = this.utter(who, text, v, { volume: o.volume, range: o.range }, 'g.speak'); if (!(who instanceof Entity)) this.air = s.seconds + 0.25; g.clock.after(s.seconds, () => { g.clock.woke = true; done() }) }
+      if (who instanceof Entity) go(); else this.turn(go, done)
     })
   }
   ask(question: string, answers: string[], o: AskOptions): Promise<number> {
@@ -66,7 +113,7 @@ export class Talk {
 
   private show(who: Entity | string, text: string, o: SayOptions, after: () => void, asks = false): Line {
     // Whoever speaks moves their mouth and hands, and turns to the one they speak to.
-    const by: any = who instanceof Entity ? who : undefined, long = Math.min(7, 0.6 + text.length * 0.045); if (by?.talk) by.talk(long); else if (by?.feel) { by.feel('talk', long); if (!by.busy && by.can('talk') && by.pacing < 0.5) void by.play('talk', { upper: 0.8, seconds: undefined }) }
+    const by: any = who instanceof Entity ? who : undefined; by?.talk?.(Math.min(7, 0.6 + text.length * 0.045))
     if (by?.actor && !by.player && !by.watching) { const hero = (o.player ?? this.ui.g.player)?.entity; if (hero && hero !== by && by.dist(hero) < 9) by.look?.(hero) }
     const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who ?? ''), plain = o.plain ?? o.seconds !== undefined, film = !asks && !!(g as any).filming && o.seconds === undefined
     const el = div(`ui-talk ${o.seconds !== undefined ? 'pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="words">${words}</span>` : `<div class="say">${name ? `<div class="who">${esc(name)}</div>` : ''}<div class="words">${words}</div></div><span class="more">${ui.icon('chevron_down')}</span>`
@@ -75,10 +122,12 @@ export class Talk {
     let shot: Shot | undefined
     if (!plain && o.portrait !== false && (o.portrait || (e && typeof (e as any).play === 'function'))) { const f = div('face'); box.insertBefore(f, box.firstChild); if (typeof o.portrait === 'string') f.innerHTML = ui.icon(o.portrait); else if (e) shot = ui.studio.face(f, e); else f.innerHTML = ui.icon('user') }
     // In a cutscene the buttons stay with the game, which skips the scene when one is held.
-    const l: Line = { read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds ?? Infinity, done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'other') l.read(); return true } }, end: () => { l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove() } }
+    const v = o.voice === false ? undefined : voiced(g, who ?? '', o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken ?? text, rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
+    const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'other') l.read(); return true } }, end: () => { l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove() } }
     if (o.seconds === undefined) { ui.nav.open(l.layer); ui.el.classList.add('talking') } else { const stop = l.end; l.end = () => { stop(); after() } }
     if (plain && o.seconds !== undefined) { l.done = true } else this.split(l)
-    if (o.voice !== false && name) { const v = (g as any).audio?.voice; if (v) try { l.voice = v.call((g as any).audio, text.replace(/\[\w+\]|:\w+:|\*/g, ''), { kind: o.voice ?? voiceOf(name, e), pitch: (o.pitch ?? 1) * (0.92 + hash(name) % 17 / 100), seconds: Math.max(0.4, l.wait.reduce((a, b) => a + b, 0) || Math.min(o.seconds ?? 3, text.length / 24)), ...(e ? { at: e } : {}) }) } catch { /* silent */ } }
+    if (rec) this.follow(l, aloud === text ? wordTimes(rec.w) : undefined)
+    if (v?.voice) l.voice = this.utter(who, aloud, v, { near: o.seconds === undefined, seconds: Math.max(0.4, l.wait.reduce((a, b) => a + b, 0) || Math.min(o.seconds ?? 3, text.length / 24)) }, asks ? 'g.ask' : 'g.say')
     return l
   }
   /** Puts every letter in an element of its own, so the text never jumps while it types. */
@@ -87,12 +136,21 @@ export class Talk {
     for (const t of texts) { if (t.parentElement!.closest('.g-glyph,.ui-key,.ic')) continue; const f = document.createDocumentFragment(); for (const c of t.data) { const s = document.createElement('s'); s.textContent = c; f.appendChild(s); l.letters.push(s); l.wait.push(/[.!?…]/.test(c) ? 0.24 : /[,;:]/.test(c) ? 0.12 : 0.021) } t.replaceWith(f) }
     if (!l.letters.length) this.finish(l)
   }
+  /** Lets the letters appear as their words are spoken. times: when each word begins, one for every space in the text. */
+  private follow(l: Line, times?: number[]) {
+    const n = l.letters.length, end = l.rec!.dur; if (!n) return
+    if (!times) { const all = l.wait.reduce((a, b) => a + b, 0); l.wait = l.wait.map((w) => w * end / all); return }
+    let word = 0, gap = true, i = 0; const at = new Array<number>(n), walk = document.createTreeWalker(l.box.querySelector('.words')!, NodeFilter.SHOW_ELEMENT)
+    while (walk.nextNode()) { const e = walk.currentNode as Element; if (e === l.letters[i]) { if (/\s/.test(e.textContent!)) { if (!gap) word++; gap = true } else gap = false; at[i++] = word } else if (e.tagName === 'BR') { if (!gap) word++; gap = true } else if (e.matches('.g-glyph,.ui-key,.ic')) gap = false }
+    const count = new Map<number, number>(); for (const w of at) count.set(w, (count.get(w) ?? 0) + 1)
+    let was = -1, k = 0; const when = at.map((w) => { k = w === was ? k + 1 : 0; was = w; const a = times[w] ?? end, b = times[w + 1] ?? end; return a + k * Math.min(0.06, Math.max(0, b - a) / count.get(w)!) })
+    l.t = -when[0]; l.wait = when.map((t, j) => j + 1 < n ? Math.max(0, when[j + 1] - t) : 0)
+  }
   private finish(l: Line) { for (let i = l.at; i < l.letters.length; i++) l.letters[i].className = 'y'; l.at = l.letters.length; l.done = true; l.box.classList.add('done') }
   frame(dt: number) {
-    const l = this.now; if (l && (this.ui.g as any).hurry > 1) { this.skip(); return }
-    if (l && !l.done) { l.t += dt; while (l.at < l.letters.length && l.t >= 0) { l.letters[l.at].className = 'y'; l.t -= l.wait[l.at]; if (!l.voice && l.at % 3 === 0) this.ui.sound('ui_type'); l.at++ } if (l.at >= l.letters.length) this.finish(l) }
-    if (!this.ui.g.paused) for (const x of [...this.loose]) if ((x.left -= dt) <= 0) x.end()
+    const l = this.now, { g } = this.ui; if (g.hurry > 1) { for (const s of [...g.audio.mixer.talk]) s.stop(); if (l) { this.skip(); return } }
+    if (l && !l.done && !(l.rec && g.paused)) { l.t += dt; while (l.at < l.letters.length && l.t >= 0) { l.letters[l.at].className = 'y'; l.t -= l.wait[l.at]; if (!l.voice && l.at % 3 === 0) this.ui.sound('ui_type'); l.at++ } if (l.at >= l.letters.length) this.finish(l) }
   }
 }
 const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }
-const voiceOf = (name: string, e?: Entity) => { const w = `${name} ${[...e?.tags ?? []].join(' ')} ${e?.g.assets.meta('model', e.name)?.tags ?? ''}`.toLowerCase(); return /robot|droid|android|computer|system|\bai\b|terminal|unit/.test(w) ? 'robot' : /ghost|spirit|voice/.test(w) ? 'ghost' : /child|kid|boy|girl/.test(w) ? 'child' : /old|elder|grand|wizard|sage/.test(w) ? 'elder' : /giant|troll|ogre|golem|king|dragon|boss/.test(w) ? 'giant' : /alien|martian/.test(w) ? 'alien' : /cat|dog|bird|frog|fox|panda|mouse|rabbit|bear|creature|critter|slime|goblin|gecko/.test(w) ? 'critter' : /woman|female|lady|queen|princess|witch|miss|mrs|_f\b|mother|aunt|sister/.test(w) ? 'woman' : 'man' }
+const voiceOf = (name: string, e?: Entity): VoiceKind => { const w = `${name} ${[...e?.tags ?? []].join(' ')} ${e?.g.assets.meta('model', e.name)?.tags ?? ''}`.toLowerCase(); return /robot|droid|android|computer|system|\bai\b|terminal|unit/.test(w) ? 'robot' : /ghost|spirit|voice/.test(w) ? 'ghost' : /child|kid|boy|girl/.test(w) ? 'child' : /old|elder|grand|wizard|sage/.test(w) ? 'elder' : /giant|troll|ogre|golem|king|dragon|boss/.test(w) ? 'giant' : /alien|martian/.test(w) ? 'alien' : /cat|dog|bird|frog|fox|panda|mouse|rabbit|bear|creature|critter|slime|goblin|gecko/.test(w) ? 'critter' : /woman|female|lady|queen|princess|witch|miss|mrs|_f\b|mother|aunt|sister/.test(w) ? 'woman' : 'man' }

@@ -174,6 +174,11 @@ export class Character extends Entity {
   }
   /** Shows a feeling: calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it. */
   feel(expression: string, seconds = 1.5) { this.mood.show(expression, seconds); return this }
+  /** Moves its mouth for some seconds, as if talking, and its hands if they are free. level tells how far the mouth is open, 0 to 1. */
+  talk(seconds = 1.5, level?: () => number) {
+    this.mood.show('talk', seconds); this.mood.level = level; const c = this.clip('talk'), going = this.anim.actions.find((a) => a.clip === c && !a.ending)
+    if (c && !going && !this.busy && this.pacing < 0.5) { const loop = seconds > c.dur, { action } = this.play('talk', { upper: 0.8, loop }); if (loop) this.g.after(seconds, () => this.anim.stop(action, 0.3)) } return this
+  }
   /** Ends the move being played. */
   stop(fade = 0.15) { this.anim.stop(undefined, fade) }
   /** Is a whole-body move playing? */

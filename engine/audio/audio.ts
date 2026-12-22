@@ -11,12 +11,14 @@ import { Mixer, type Bus, type Heard, type RoomKind, type SfxOptions, type Sound
 import { Music, type MusicOptions, type MusicPlayer, type MusicPlayOptions } from './music'
 import { surfaceFrom } from './names'
 import { STYLES } from './styles'
-import { say, type Speaking, type VoiceOptions } from './voice'
+import type { VoiceName } from './lines'
+import { utter, voiced, type CastOptions, type Speech, type VoiceKind, type VoiceOptions } from './voice'
 
 export type { RecipeOptions, RepeatOptions, Wave, BodyKind } from './dsp'
 export type { SfxOptions, Heard, Bus, RoomKind } from './mixer'
 export type { EngineKind, EngineOptions } from './engines'
-export type { VoiceKind, VoiceOptions } from './voice'
+export type { VoiceKind, VoiceOptions, CastOptions, Speech } from './voice'
+export type { VoiceName, VoiceEffect } from './lines'
 export type { MusicOptions, MusicStyle, MusicPlayOptions } from './music'
 export { Sound } from './mixer'
 export { surfaceFrom } from './names'
@@ -27,6 +29,8 @@ declare module '../game' {
     music?: string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>
     /** Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }. */
     sounds?: Record<string, string | string[] | RecipeOptions | null>
+    /** Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story). */
+    cast?: Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>
   }
   interface Game {
     /** Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one. Returns { stop(fade?), set({ volume, pitch }) }. */
@@ -52,7 +56,7 @@ export class Audio {
   /** The volume groups and all playing sounds, for wiring in nodes of your own. */ readonly mixer: Mixer
   /** Says what the ground is made of, for footsteps: 'grass', 'stone' … Set by the world and level builders; set your own to override. */ surface?: (x: number, z: number, e?: Entity) => string | undefined
   /** @internal */ readonly ambience: Ambience; /** @internal */ music!: Music
-  private roomWant: RoomKind = 'auto'; private roomNow = 'none'; private roomSeen = ''; private probeAt = 0; private muffled = 0; private vol = [-1, -1, -1]; private wasPaused = false; private wasSlow = false; private set = ''
+  private roomWant: RoomKind = 'auto'; private roomNow = 'none'; private roomSeen = ''; private probeAt = 0; private muffled = 0; private vol = [-1, -1, -1, -1]; private wasPaused = false; private wasSlow = false; private set = ''
   /** @internal sounds the engine plays when the game itself played none */ pending: { name: string; e: Entity; volume: number; pitch: number }[] = []
   constructor(readonly g: Game, readonly live: AudioContext | undefined, ctx: BaseAudioContext) {
     this.ctx = ctx; this.mixer = new Mixer(g, ctx); this.ambience = new Ambience(this.mixer); this.mixer.graph.end.connect(ctx.destination)
@@ -72,8 +76,11 @@ export class Audio {
   muffle(amount: number) { this.muffled = clamp(amount); this.filters(0.15) }
   /** A motor that follows its speed: const e = g.audio.engine('kart', { at: kart }); e.set(speed / top, throttle). */
   engine(kind: EngineKind, o: EngineOptions = {}): Engine { return new Engine(this.mixer, kind, check(o, 'EngineOptions', 'g.audio.engine')) }
-  /** Babbles a line of dialogue in one of ten made-up voices. seconds tells how long it takes. */
-  voice(text: string, o: VoiceOptions = {}): Speaking { return say(this.mixer, text, check(o, 'VoiceOptions', 'g.audio.voice')) }
+  /** Says a line without showing it, in a recorded voice by name (docs: story) or babbling in one of ten kinds. seconds tells how long it takes. For somebody in the game g.speak(who, text) is easier. */
+  voice(text: string, o: VoiceOptions = {}): Speech {
+    const { kind = 'man', as, pace, pitch, ...rest } = check(o, 'VoiceOptions', 'g.audio.voice') ?? {}; if (typeof text !== 'string') fail('g.audio.voice() needs what is said.', "Example: g.audio.voice('Final lap!', { kind: 'fenrir', as: 'hall' }).")
+    return utter(this.mixer, text, voiced(this.g, '', { voice: kind, as, pace, pitch }, 'g.audio.voice')!, rest, 'g.audio.voice')
+  }
   /** Renders a composed piece to samples, much faster than it plays. For tests, and for looking at it as a spectrogram. */
   async preview(music: MusicOptions, seconds = 20, solo?: string[]): Promise<AudioBuffer> { return renderBand(this.g, music.style, { seed: music.seed ?? STYLES[music.style]?.first ?? 1, mood: music.intensity, solo }, seconds) }
   /** The track or style that is playing, '' when there is none. */
@@ -84,10 +91,11 @@ export class Audio {
 
   /** @internal */ frame(dt: number) {
     const { g, mixer } = this, G = mixer.graph, now = this.ctx.currentTime, s = g.save, lvl = (v: any) => v === undefined || v === true ? 1 : v === false ? 0 : clamp(+v) ** 1.6
-    const all = g.tool.mute ? 0 : lvl(s.$sound), mus = lvl(s.$music), sfx = lvl(s.$sfx)
+    const all = g.tool.mute ? 0 : lvl(s.$sound), mus = lvl(s.$music), sfx = lvl(s.$sfx), say = lvl(s.$voice ?? s.$sfx)
     if (all !== this.vol[0]) { G.out.gain.setTargetAtTime(1, now, 0.03); this.master.gain.setTargetAtTime(all, now, 0.03); this.vol[0] = all }
     if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus * 0.75, now, 0.05), this.vol[1] = mus
-    if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'voice', 'ambience'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
+    if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'ambience'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
+    if (say !== this.vol[3]) G.bus.voice.gain.setTargetAtTime(say, now, 0.03), this.vol[3] = say
     if (g.paused !== this.wasPaused) { this.wasPaused = g.paused; G.worldGain.gain.setTargetAtTime(g.paused ? 0 : 1, now, 0.06); this.filters(0.08) }
     const slow = g.speed < 0.75; if (slow !== this.wasSlow) { this.wasSlow = slow; this.filters(0.12) }
     mixer.rich = g.render.quality.name !== 'low'; const rig = g.render.rigs[0]; mixer.hrtf = /high|ultra/.test(g.render.quality.name) && rig?.mode === 'first'
@@ -155,6 +163,7 @@ export const audioPlugin: Plugin = {
     if (live) unlock(live); else warn('This browser gave the game no sound output.', 'Nothing to change in the game; it runs silently here.')
     a.mixer.bank.custom = g.config.sounds ?? {}
     for (const [k, v] of Object.entries(a.mixer.bank.custom)) if (v && typeof v === 'object' && !Array.isArray(v)) check(v, 'RecipeOptions', `game({ sounds: { ${k} } })`)
+    for (const [k, v] of Object.entries(g.config.cast ?? {})) { const where = `game({ cast: { ${JSON.stringify(k)} } })`; if (v && typeof v === 'object') check(v, 'CastOptions', where); voiced(g, k, {}, where) }
     const m = g.config.music as any; if (m && typeof m === 'object') { if (typeof m.style === 'string') check(m, 'MusicOptions', 'game({ music })'); else for (const [scene, v] of Object.entries(m)) { if (v && typeof v === 'object') check(v, 'MusicOptions', `game({ music: { ${scene} } })`); if (!g.sceneTable()[scene] && scene !== 'title') warn(`game({ music }) names a scene "${scene}" that does not exist.`, `${suggest(scene, ['title', ...Object.keys(g.sceneTable())])} For one kind of music everywhere: music: { style: 'folk' }.`) } }
     g.sfx = (name, o = {}) => { if (name === undefined || name === null) fail('g.sfx() was given no sound.', "Example: g.sfx('explosion', { at: enemy }). Search names with ./geco find explosion"); if (typeof name === 'object') check(name, 'RecipeOptions', 'g.sfx')
       const jingle = typeof name === 'string' && o.at === undefined && !a.mixer.bank.custom[name] ? ({ win: 'win', victory: 'win', complete: 'win', lose: 'lose', defeat: 'lose', game_over: 'lose' } as Record<string, string>)[name] : undefined

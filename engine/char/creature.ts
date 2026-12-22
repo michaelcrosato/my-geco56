@@ -154,10 +154,10 @@ export class Creature extends Entity {
 
   constructor(g: Game, spec: CreatureKind | CreatureLookOptions, o: CreatureOptions) {
     // Settle what it is before it enters the world, so a mistake leaves nothing half made behind.
-    const { pos, rot, scale, tag, name, hp, team, data, update, touch, hurt, death, life, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, ...rest } = o, own = typeof spec === 'string' ? { kind: spec } : spec
+    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, ...rest } = o, own = typeof spec === 'string' ? { kind: spec } : spec
     const look: CreatureLookOptions = { ...own, ...rest, colors: { ...own.colors, ...rest.colors }, sizes: { ...own.sizes, ...rest.sizes }, extra: [...own.extra ?? [], ...rest.extra ?? []] }, made = resolve(look)
     if (attack && !findMove(moveName(attack, moves) ?? attack, false, moves)) fail(`g.creature(): attack cannot be '${attack}'.`, suggest(attack, Object.keys(MOVES))); if (tall !== undefined && !(tall > 0.02 && tall < 200)) fail(`g.creature(): tall is ${tall}.`, 'It is metres from the ground to the top of the head: 1.2 is a child, 3 is a giant.')
-    super(g, { pos, rot, scale, tag, name, hp, team, data, update, touch, hurt, death, life })
+    super(g, { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life })
     this.look0 = look; this.own = moves; this.become(made, tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = moveName(attack, moves)!
     const root = Math.sqrt(this.height), fast = 4.6 * root * this.made.speed * (this.made.look.plan === 'crawl' ? 0.8 : 1); this.speed = speed ?? fast; this.walkSpeed = walk ?? this.speed * 0.42; this.sprintSpeed = sprint ?? this.speed * 1.5; this.jumpHeight = jump ?? 1.1 * root; this.jumps = jumps ?? 1; this.strafe = !!strafe; this.fights = fight ?? true; this.stay = corpse ?? 1.7
     const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, ball, mass: kg, bounce })
@@ -181,8 +181,8 @@ export class Creature extends Entity {
   get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye, this.pos.z) }
   /** The way it aims: along the camera for a player, ahead for others. */
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input, c = Math.cos(pitch); return new Vector3(Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c) } return this.forward }
-  /** How it sounds when it talks, for g.say and g.audio.voice. */
-  get voice() { const { kind, look } = this.made; return { kind: look.material === 'metal' ? 'robot' : kind === 'alien' ? 'alien' : look.material === 'glow' || kind === 'shade' || kind === 'stalker' ? 'ghost' : this.height > 1.9 ? 'giant' : 'critter', pitch: clamp(1.15 / Math.sqrt(this.height), 0.75, 1.4) } }
+  /** How it sounds when it has no recorded voice. */
+  get babble() { const { kind, look } = this.made; return { voice: look.material === 'metal' ? 'robot' : kind === 'alien' ? 'alien' : look.material === 'glow' || kind === 'shade' || kind === 'stalker' ? 'ghost' : this.height > 1.9 ? 'giant' : 'critter', pitch: clamp(1.15 / Math.sqrt(this.height), 0.75, 1.4) } }
   private sound(name: string, volume: number) { (this.g as any).sfx?.(name, { at: this, volume, pitch: clamp(1.2 / Math.sqrt(this.height), 0.6, 1.7) }) }
   /** The noise it makes when something happens to it. */
   private get cry() { const l = this.made.look; return l.material === 'metal' ? 'beep' : l.snout === 'beak' || l.snout === 'bill' ? 'chirp' : this.height > 1.7 || l.lids < -0.3 ? 'growl' : 'squeak' }
@@ -302,10 +302,10 @@ export class Creature extends Entity {
     const face = { cheer: 'joy', laugh: 'joy', dance: 'joy', wave: 'happy', clap: 'happy', cry: 'sad', roar: 'furious' }[name] ?? name, known = this.can(name); if (!(face in FACES) && !known) fail(`${this.label}.emote('${name}'): there is no such feeling.`, suggest(name, [...Object.keys(FACES), ...this.moves])); if (face in FACES) this.expression(face, seconds)
     if (known) { this.play(name); const a = this.acts[this.acts.length - 1]; this.g.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }) } return this
   }
-  /** Moves its mouth for some seconds, as if talking. */
-  talk(seconds = 1.5) { this._pose.talking = seconds; return this }
+  /** Moves its mouth for some seconds, as if talking. level tells how far it is open, 0 to 1. */
+  talk(seconds = 1.5, level?: () => number) { this._pose.talking = seconds; this._pose.level = level; return this }
   /** Says something in a speech box with its own voice (docs: ui) and moves its mouth. */
-  say(text: string, o?: any): Promise<any> { this.talk(clamp(text.length * 0.045, 0.6, 6)); const g = this.g as any, v = this.voice; return g.say ? Promise.resolve(g.say(this, text, { voice: v.kind, pitch: v.pitch, ...o })) : this.g.wait(clamp(text.length * 0.06, 1, 6)) }
+  say(text: string, o?: any): Promise<any> { this.talk(clamp(text.length * 0.045, 0.6, 6)); const g = this.g as any; return g.say ? Promise.resolve(g.say(this, text, o)) : this.g.wait(clamp(text.length * 0.06, 1, 6)) }
   tint(c: Tint | null, amount = 1) { if (c === null) this.paintBy = 0; else { toColor(c, this.paint); this.paintBy = amount } return this }
   /** Changes its looks at any time: creature.restyle({ color: 'gold', hat: 'crown' }). */
   restyle(look: CreatureLookOptions) { check(look, 'CreatureLookOptions', `${this.label}.restyle`); this.look0 = { ...this.look0, ...look, colors: { ...(look.color !== undefined ? {} : this.look0.colors), ...look.colors }, sizes: { ...this.look0.sizes, ...look.sizes } }; const attack = this.made.attack, kind = this.made.kind; this.become(resolve(this.look0)); if (this.made.kind === kind) this.made.attack = attack; return this }

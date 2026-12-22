@@ -24,7 +24,7 @@
      "doc": "Icon for the touch button."
     },
     "touch": {
-     "type": "false | \"big\" | \"small\" | \"stick\"",
+     "type": "false | \"small\" | \"big\" | \"stick\"",
      "optional": true,
      "doc": "On touch: 'big' for a main thumb button, 'small' for the others, 'stick' to do it with the move stick (drive, sprint), false for no button."
     },
@@ -544,7 +544,7 @@
      "doc": "Metres wide. Default 2.2."
     },
     "style": {
-     "type": "\"scifi\" | \"metal\" | \"wood\" | \"stone\" | \"rope\"",
+     "type": "\"metal\" | \"wood\" | \"stone\" | \"scifi\" | \"rope\"",
      "optional": true,
      "doc": "'wood' planks between posts, 'rope' hanging between them, 'stone' in an arch, 'metal' or 'scifi'. Default 'wood'."
     },
@@ -695,6 +695,36 @@
     }
    }
   },
+  "CastOptions": {
+   "doc": "Somebody in the cast, or the voice of an entity.",
+   "props": {
+    "voice": {
+     "type": "false | VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {})",
+     "optional": true,
+     "doc": "A recorded voice by first name (docs: story), or a babbling kind such as 'critter'. false for silence."
+    },
+    "as": {
+     "type": "(string & {}) | VoiceEffect",
+     "optional": true,
+     "doc": "What it sounds through, or what kind of being it is: 'radio', 'hall', 'robot', 'giant', 'small', 'ghost'."
+    },
+    "pace": {
+     "type": "number",
+     "optional": true,
+     "doc": "0.85 is slow and weighty, 1.15 hurried."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "0.9 is a deeper person, 1.1 a lighter one."
+    },
+    "lines": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Texts your code puts together while running, so that they are recorded too: ['Wave {1-9}', '{Red|Blue} wins!']."
+    }
+   }
+  },
   "CharacterOptions": {
    "doc": "",
    "props": {
@@ -827,6 +857,11 @@
      "type": "string",
      "optional": true,
      "doc": "Shown to players, in prompts and boss bars."
+    },
+    "voice": {
+     "type": "false | VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story)."
     },
     "hp": {
      "type": "number",
@@ -1219,7 +1254,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "\"soft\" | \"metal\" | \"stone\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
+     "type": "\"metal\" | \"stone\" | \"soft\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -1367,6 +1402,11 @@
      "type": "string",
      "optional": true,
      "doc": "Shown to players, in prompts and boss bars."
+    },
+    "voice": {
+     "type": "false | VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story)."
     },
     "hp": {
      "type": "number",
@@ -1554,7 +1594,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "\"soft\" | \"metal\" | \"stone\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
+     "type": "\"metal\" | \"stone\" | \"soft\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -2198,6 +2238,11 @@
      "optional": true,
      "doc": "Shown to players, in prompts and boss bars."
     },
+    "voice": {
+     "type": "false | VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story)."
+    },
     "hp": {
      "type": "number",
      "optional": true,
@@ -2279,7 +2324,7 @@
      "doc": "Walls protect what is behind them. Default false."
     },
     "fx": {
-     "type": "false | \"alert\" | \"frost\" | \"block\" | (string & {}) | \"muzzle\" | \"puff\" | \"shell\" | \"feathers\" | \"drip\" | \"splash\" | \"crack\" | \"lightning\" | \"smoke\" | \"wind\" | \"swing\" | \"explosion\" | \"explosion_small\" | \"explosion_huge\" | \"explosion_magic\" | \"shockwave\" | \"pulse\" | \"slam\" | \"emp\" | \"fire\" | \"torch\" | \"bonfire\" | \"burn\" | \"flamethrower\" | \"fireball\" | \"embers\" | \"steam\" | \"exhaust\" | \"boost\" | \"jet\" | \"dust\" | \"land\" | \"step\" | \"skid\" | \"dash\" | \"debris\" | \"dig\" | \"hit\" | \"hit_slash\" | \"hit_blunt\" | \"hit_crit\" | \"hit_magic\" | \"sparks\" | \"hit_wall\" | \"blood\" | \"goo\" | \"hit_spark\" | \"parry\" | \"hit_laser\" | \"ripple\" | \"bubbles\" | \"wake\" | \"fountain\" | \"leaves\" | \"petals\" | \"snow\" | \"motes\" | \"fireflies\" | \"mist\" | \"confetti\" | \"fireworks\" | \"coins\" | \"gems\" | \"sparkle\" | \"stars\" | \"pickup\" | \"hearts\" | \"notes\" | \"heal\" | \"levelup\" | \"buff\" | \"debuff\" | \"aura\" | \"shield\" | \"portal\" | \"teleport\" | \"summon\" | \"magic\" | \"freeze\" | \"poison\" | \"holy\" | \"charge\" | \"vortex\" | \"sleep\" | \"dizzy\" | \"question\" | \"glitch\" | \"appear\" | \"vanish\" | \"loot\"",
+     "type": "false | (string & {}) | \"alert\" | \"frost\" | \"block\" | \"muzzle\" | \"puff\" | \"shell\" | \"feathers\" | \"drip\" | \"splash\" | \"crack\" | \"lightning\" | \"smoke\" | \"wind\" | \"swing\" | \"explosion\" | \"explosion_small\" | \"explosion_huge\" | \"explosion_magic\" | \"shockwave\" | \"pulse\" | \"slam\" | \"emp\" | \"fire\" | \"torch\" | \"bonfire\" | \"burn\" | \"flamethrower\" | \"fireball\" | \"embers\" | \"steam\" | \"exhaust\" | \"boost\" | \"jet\" | \"dust\" | \"land\" | \"step\" | \"skid\" | \"dash\" | \"debris\" | \"dig\" | \"hit\" | \"hit_slash\" | \"hit_blunt\" | \"hit_crit\" | \"hit_magic\" | \"sparks\" | \"hit_wall\" | \"blood\" | \"goo\" | \"hit_spark\" | \"parry\" | \"hit_laser\" | \"ripple\" | \"bubbles\" | \"wake\" | \"fountain\" | \"leaves\" | \"petals\" | \"snow\" | \"motes\" | \"fireflies\" | \"mist\" | \"confetti\" | \"fireworks\" | \"coins\" | \"gems\" | \"sparkle\" | \"stars\" | \"pickup\" | \"hearts\" | \"notes\" | \"heal\" | \"levelup\" | \"buff\" | \"debuff\" | \"aura\" | \"shield\" | \"portal\" | \"teleport\" | \"summon\" | \"magic\" | \"freeze\" | \"poison\" | \"holy\" | \"charge\" | \"vortex\" | \"sleep\" | \"dizzy\" | \"question\" | \"glitch\" | \"appear\" | \"vanish\" | \"loot\"",
      "optional": true,
      "doc": "The effect to show. Default 'explosion'."
     },
@@ -2459,7 +2504,7 @@
    "doc": "One layer of an effect: a kind of particle, how many, how they start and how they change.",
    "props": {
     "sprite": {
-     "type": "\"ball\" | \"rays\" | \"ring\" | \"square\" | (string & {}) | \"drop\" | \"paw\" | \"claw\" | \"dot\" | \"glow\" | \"puff\" | \"wisp\" | \"splash\" | \"spark\" | \"glint\" | \"flare\" | \"pillar\" | \"burst\" | \"wave\" | \"slash\" | \"arc\" | \"cut\" | \"bolt\" | \"swirl\" | \"flame\" | \"bubble\" | \"flake\" | \"star\" | \"heart\" | \"plus\" | \"note\" | \"skull\" | \"zed\" | \"arrow\" | \"bang\" | \"what\" | \"rune\" | \"shard\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"orb\" | \"cage\"",
+     "type": "\"ball\" | \"square\" | \"heart\" | (string & {}) | \"rays\" | \"ring\" | \"drop\" | \"paw\" | \"claw\" | \"dot\" | \"glow\" | \"puff\" | \"wisp\" | \"splash\" | \"spark\" | \"glint\" | \"flare\" | \"pillar\" | \"burst\" | \"wave\" | \"slash\" | \"arc\" | \"cut\" | \"bolt\" | \"swirl\" | \"flame\" | \"bubble\" | \"flake\" | \"star\" | \"plus\" | \"note\" | \"skull\" | \"zed\" | \"arrow\" | \"bang\" | \"what\" | \"rune\" | \"shard\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"orb\" | \"cage\"",
      "optional": true,
      "doc": "Its picture. Clouds: puff ball wisp flame. Light: glow dot spark glint flare rays pillar bolt. Force: burst ring wave slash arc cut swirl. Things: drop splash bubble flake shard star heart plus note skull zed arrow bang what rune hex square. 'orb' and 'cage' are balls of energy. Or a library flipbook."
     },
@@ -2469,7 +2514,7 @@
      "doc": "Small solid pieces instead of a picture: rock splinter metal glass ice gem coin leaf petal feather paper shell bone."
     },
     "decal": {
-     "type": "\"rays\" | \"ring\" | \"square\" | \"paw\" | \"claw\" | \"glow\" | \"halo\" | \"circle\" | \"burst\" | \"wave\" | \"swirl\" | \"flake\" | \"star\" | \"heart\" | \"plus\" | \"skull\" | \"arrow\" | \"rune\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"target\"",
+     "type": "\"square\" | \"heart\" | \"rays\" | \"ring\" | \"paw\" | \"claw\" | \"glow\" | \"halo\" | \"circle\" | \"burst\" | \"wave\" | \"swirl\" | \"flake\" | \"star\" | \"plus\" | \"skull\" | \"arrow\" | \"rune\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"target\"",
      "optional": true,
      "doc": "A mark on the ground instead: scorch crack splat ring wave blob … (docs: fx)."
     },
@@ -2964,9 +3009,14 @@
      "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
     },
     "sounds": {
-     "type": "Record<string, string | string[] | RecipeOptions | null>",
+     "type": "Record<string, string | RecipeOptions | string[] | null>",
      "optional": true,
      "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
+    },
+    "cast": {
+     "type": "Record<string, VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions>",
+     "optional": true,
+     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
     "look": {
      "type": "LookName",
@@ -3699,7 +3749,7 @@
      "doc": "Default 'top'."
     },
     "size": {
-     "type": "\"big\" | \"small\" | \"normal\" | \"huge\"",
+     "type": "\"small\" | \"big\" | \"normal\" | \"huge\"",
      "optional": true,
      "doc": "Default 'normal'."
     },
@@ -5089,7 +5139,7 @@
      "doc": "Where in its journey it starts, 0 to 1."
     },
     "size": {
-     "type": "[number, number, number] | [number, number]",
+     "type": "[number, number] | [number, number, number]",
      "optional": true,
      "doc": "[width, depth] or [width, thickness, depth] in metres. Default [3, 0.6, 3]."
     },
@@ -5394,7 +5444,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "\"soft\" | \"metal\" | \"stone\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
+     "type": "\"metal\" | \"stone\" | \"soft\" | \"glow\" | \"smooth\" | \"fuzzy\" | \"slimy\"",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -5617,6 +5667,11 @@
      "type": "string",
      "optional": true,
      "doc": "Shown to players, in prompts and boss bars."
+    },
+    "voice": {
+     "type": "false | VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story)."
     },
     "hp": {
      "type": "number",
@@ -6089,7 +6144,7 @@
      "doc": "Slow random swelling, as of wind: [changes per second, 0..1]."
     },
     "fm": {
-     "type": "[number, number, number] | [number, number]",
+     "type": "[number, number] | [number, number, number]",
      "optional": true,
      "doc": "Rings like a bell or growls: [pitch ratio, amount, amount at the end]. Try [3.5, 4, 0]."
     },
@@ -6289,19 +6344,34 @@
      "doc": "Shows a face. Default: yes for characters. A name shows that icon instead."
     },
     "voice": {
-     "type": "false | \"man\" | \"woman\" | \"child\" | \"elder\" | \"giant\" | \"robot\" | \"ghost\" | \"critter\" | \"alien\" | \"blip\"",
+     "type": "false | VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions",
      "optional": true,
-     "doc": "How they sound: 'man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip', or false for silence. Default: one that fits the name."
+     "doc": "How they sound: a recorded voice by first name ('nova', 'george' …, docs: story), babble ('man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip'), or false for silence. Default: their own voice or the one the cast gives them, else babble that fits the name."
+    },
+    "as": {
+     "type": "(string & {}) | VoiceEffect",
+     "optional": true,
+     "doc": "What a recorded voice sounds through, or what kind of being it is: 'radio', 'hall', 'robot', 'giant', 'small', 'ghost'."
+    },
+    "pace": {
+     "type": "number",
+     "optional": true,
+     "doc": "0.85 is slow and weighty, 1.15 hurried."
     },
     "pitch": {
      "type": "number",
      "optional": true,
      "doc": "1.2 is a higher voice, 0.8 a deeper one."
     },
+    "spoken": {
+     "type": "string",
+     "optional": true,
+     "doc": "What is heard in place of the text. For texts with a number or a name that changes, which cannot be recorded."
+    },
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "A remark in passing: it goes away by itself after this long, and the player keeps control."
+     "doc": "A remark in passing: it goes away by itself after this long (once it has been spoken), and the player keeps control."
     },
     "plain": {
      "type": "boolean",
@@ -6567,6 +6637,11 @@
      "type": "string",
      "optional": true,
      "doc": "Shown to players, in prompts and boss bars."
+    },
+    "voice": {
+     "type": "false | VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story)."
     },
     "hp": {
      "type": "number",
@@ -7142,6 +7217,41 @@
      "type": "number",
      "optional": true,
      "doc": "Most of them alive at once; the others wait their turn. Default 14."
+    }
+   }
+  },
+  "SpeakOptions": {
+   "doc": "",
+   "props": {
+    "voice": {
+     "type": "VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions",
+     "optional": true,
+     "doc": "A recorded voice by first name (docs: story) or a babbling kind. Default: their own voice or the one the cast gives them."
+    },
+    "as": {
+     "type": "(string & {}) | VoiceEffect",
+     "optional": true,
+     "doc": "What a recorded voice sounds through, or what kind of being it is: 'radio', 'hall', 'robot', 'giant', 'small', 'ghost'."
+    },
+    "pace": {
+     "type": "number",
+     "optional": true,
+     "doc": "0.85 is slow and weighty, 1.15 hurried."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "1.2 is a higher voice, 0.8 a deeper one."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is natural, 1.5 a shout."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which somebody in the world can no longer be heard. Default 45."
     }
    }
   },
@@ -8168,6 +8278,11 @@
      "optional": true,
      "doc": "Shown to players, in prompts and boss bars."
     },
+    "voice": {
+     "type": "false | VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story)."
+    },
     "hp": {
      "type": "number",
      "optional": true,
@@ -8339,16 +8454,21 @@
    "doc": "",
    "props": {
     "kind": {
-     "type": "VoiceKind",
+     "type": "VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {})",
      "optional": true,
-     "doc": "Who is talking. Default 'man'."
+     "doc": "Who is talking: a recorded voice ('nova', 'george' …, docs: story), somebody from the cast, or a babbling kind. Default 'man'."
+    },
+    "as": {
+     "type": "(string & {}) | VoiceEffect",
+     "optional": true,
+     "doc": "What a recorded voice sounds through, or what kind of being it is: 'radio', 'hall', 'robot', 'giant', 'small', 'ghost'."
     },
     "pitch": {
      "type": "number",
      "optional": true,
      "doc": "1.2 is a higher voice, 0.8 a deeper one: give each character its own."
     },
-    "speed": {
+    "pace": {
      "type": "number",
      "optional": true,
      "doc": "1 is a normal pace, 1.5 hurried."
@@ -8356,7 +8476,7 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "Makes it last this long instead, to match text that appears letter by letter."
+     "doc": "Makes babble last this long instead, to match text that appears letter by letter."
     },
     "volume": {
      "type": "number",
@@ -8367,6 +8487,11 @@
      "type": "Entity | Place",
      "optional": true,
      "doc": "Where the speaker is. Without it, the voice is close to the player."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which it can no longer be heard. Default 45."
     }
    }
   },
@@ -8834,8 +8959,8 @@
   {
    "on": "Audio",
    "name": "voice",
-   "sig": "voice(text: string, o?: VoiceOptions): Speaking",
-   "doc": "Babbles a line of dialogue in one of ten made-up voices. seconds tells how long it takes.",
+   "sig": "voice(text: string, o?: VoiceOptions): Speech",
+   "doc": "Says a line without showing it, in a recorded voice by name (docs: story) or babbling in one of ten kinds. seconds tells how long it takes. For somebody in the game g.speak(who, text) is easier.",
    "file": "engine/audio/audio.ts"
   },
   {
@@ -9477,6 +9602,13 @@
   },
   {
    "on": "Character",
+   "name": "talk",
+   "sig": "talk(seconds?, level?: () => number)",
+   "doc": "Moves its mouth for some seconds, as if talking, and its hands if they are free. level tells how far the mouth is open, 0 to 1.",
+   "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Character",
    "name": "target",
    "sig": "target: Entity",
    "doc": "The enemy it is locked on to.",
@@ -9529,6 +9661,13 @@
    "name": "aim",
    "sig": "aim",
    "doc": "The way it aims: along the camera for a player, ahead for others.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "babble",
+   "sig": "babble",
+   "doc": "How it sounds when it has no recorded voice.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -9856,8 +9995,8 @@
   {
    "on": "Creature",
    "name": "talk",
-   "sig": "talk(seconds?)",
-   "doc": "Moves its mouth for some seconds, as if talking.",
+   "sig": "talk(seconds?, level?: () => number)",
+   "doc": "Moves its mouth for some seconds, as if talking. level tells how far it is open, 0 to 1.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -9872,13 +10011,6 @@
    "name": "tint",
    "sig": "tint(c: Tint | null, amount?)",
    "doc": "Tints everything it is made of. Pass null to undo.",
-   "file": "engine/char/creature.ts"
-  },
-  {
-   "on": "Creature",
-   "name": "voice",
-   "sig": "voice",
-   "doc": "How it sounds when it talks, for g.say and g.audio.voice.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -10215,6 +10347,13 @@
    "name": "visible",
    "sig": "visible",
    "doc": "Shows or hides it.",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "voice",
+   "sig": "voice: EntityOptions['voice']",
+   "doc": "How it speaks in g.say and g.speak.",
    "file": "engine/core/entity.ts"
   },
   {
@@ -10993,6 +11132,13 @@
    "sig": "spawner(o: SpawnerOptions): Spawner",
    "doc": "Makes something again and again, never more at once than most: g.spawner({ spawn: (at) => …, every: 2, most: 6 }).",
    "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Game",
+   "name": "speak",
+   "sig": "speak(who: Entity | string, text: string, o?: SpeakOptions): Promise<void>",
+   "doc": "Someone speaks, and nothing is shown: announcers, a radio, shouts in a fight. From their place if they are in the world; voices from elsewhere take turns. Await it to go on when it has been said.",
+   "file": "engine/ui/ui.ts"
   },
   {
    "on": "Game",

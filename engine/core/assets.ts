@@ -6,7 +6,7 @@ import { machine } from './device'
 import { closest, fail } from './errors'
 
 /** Kinds of library assets. Names are unique within a kind. */
-export type AssetKind = 'model' | 'clip' | 'texture' | 'material' | 'hdri' | 'sfx' | 'music' | 'ambience' | 'font' | 'icon' | 'flipbook' | 'data'
+export type AssetKind = 'model' | 'clip' | 'texture' | 'material' | 'hdri' | 'sfx' | 'music' | 'ambience' | 'voice' | 'font' | 'icon' | 'flipbook' | 'data'
 /** What the catalogue says about an asset. Fields that do not apply are left out. */
 export interface AssetMeta {
   /** File inside assets/, or inside the game's own assets folder. */ f?: string

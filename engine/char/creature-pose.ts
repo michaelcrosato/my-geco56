@@ -25,7 +25,7 @@ export class Pose {
   /** The whole body: offset, turn (x, y, z, w), scale. */ readonly root = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, sx: 1, sy: 1, sz: 1 }
   readonly plays: Playing[] = []
   /** The look on its face. */ face: Face = FACES.neutral; faceName = 'neutral'
-  talking = 0; time = fxRng.range(0, 9); /** Holds still: no blinking, no looking about. */ still = false
+  talking = 0; /** How open the mouth is while it talks, if a voice says so. */ level?: () => number; time = fxRng.range(0, 9); /** Holds still: no blinking, no looking about. */ still = false
   /** Extra things a kind does with its body. */ waddle = 1; wag = 0; hunch = 0
   private kind: Uint8Array; private lq: Float32Array; private lt: Float32Array; private sc: Float32Array; private rest: Float32Array
   private legAt = new Map<number, number>(); private segs: { chain: Chain; k: number; dir: [number, number, number]; len: number }[] = []; private segAt = new Map<number, number>(); private sp: Float32Array
@@ -225,7 +225,7 @@ export class Pose {
   /** The face, as the painter wants it. */
   readonly paint = { look: [0, 0, 1, 1], lids: [0, 0, 1, 0], open: 0, smile: 1, blush: 0 }
   private show(eyes: number) {
-    const c = this.c, f = this.f, o = this.paint, t = this.time, talk = this.talking > 0 ? clamp(0.35 + 0.65 * Math.sin(t * 23) * Math.sin(t * 9.1 + 1)) * 0.75 : 0
+    const c = this.c, f = this.f, o = this.paint, t = this.time, talk = this.talking <= 0 ? 0 : this.level ? this.level() * 0.85 : clamp(0.35 + 0.65 * Math.sin(t * 23) * Math.sin(t * 9.1 + 1)) * 0.75
     this.mouth += (clamp(c[M] + f.m + talk, 0, 1.1) - this.mouth) * 0.55; o.open = this.mouth; o.smile = clamp(0.75 + c[SM] + f.sm, -1.2, 1.25) * (1 - 0.25 * this.mouth)
     const lid = 1 - Math.max(0, this.look0.lids), blink = this.blink < 1 ? Math.abs(this.blink * 2 - 1) : 1, open = clamp(1 + c[EO] + f.eo, 0, 1.12) * lid * blink; o.look[0] = this.look.x; o.look[1] = this.look.y; o.look[2] = open; o.look[3] = open * (1 - f.wink)
     o.lids[0] = clamp(c[ET] + f.et + (this.look0.lids < 0 ? -this.look0.lids : 0), -1.3, 1.3); o.lids[1] = clamp(c[ES] + f.es); o.lids[2] = clamp(1 + c[PU] + f.pu, 0.3, 1.4); o.lids[3] = Math.max(0, eyes); o.blush = f.blush

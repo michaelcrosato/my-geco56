@@ -33,7 +33,7 @@ export interface SfxOptions {
   priority?: number
 }
 /** One line of g.audio.log. */
-export interface Heard { name: string; /** Seconds since the scene began. */ time: number; /** What the player hears, after distance: 0 is nothing. */ volume: number; at?: [number, number, number]; bus: Bus; from: 'library' | 'synth'; /** Why it was not heard: 'far', 'busy', 'off'. */ lost?: string }
+export interface Heard { name: string; /** Seconds since the scene began. */ time: number; /** What the player hears, after distance: 0 is nothing. */ volume: number; at?: [number, number, number]; bus: Bus; from: 'library' | 'synth'; /** What was said, for voices. */ text?: string; /** Why it was not heard: 'far', 'busy', 'off'. */ lost?: string }
 
 const dB = (v: number) => 10 ** (v / 20), NEVER = 1e9
 /** Volume as people mean it: small numbers are still heard. */
