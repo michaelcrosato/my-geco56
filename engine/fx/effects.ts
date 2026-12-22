@@ -51,7 +51,7 @@ export class Effect {
   alive = true
   scale = 1; amount = 1
   /** @internal */ _from?: Entity; _local?: Vector3; _tails?: Trail[]; _sound?: { stop(fade?: number): void }; _on?: Entity | Object3D; _to?: any; _offset = new Vector3(); _last = new Vector3()
-  _t = 0; _until = 0; _tail = 0; _stopped = false; _born = false; _loop = false; _slot = 0; _owed: number[] = []; _lamp?: Lamp; _floor = NaN; _layers: Layer[] = []; _o: FxOptions = {}; _r!: FxRecipeOptions; _turn = false; _fade = 1; _lit = 0; _lightColor = new Color(); _body?: Shape; _again = false; _beat = 0; _next = 0; _edition = 0
+  _t = 0; _until = 0; _tail = 0; _stopped = false; _born = false; _loop = false; _slot = 0; _owed: number[] = []; _lamp?: Lamp; _floor = NaN; _layers: Layer[] = []; _o: FxOptions = {}; _r!: FxRecipeOptions; _turn = false; _fade = 1; _lit = 0; _lightColor = new Color(); _body?: Shape; _again = false; _beat = 0; _next = 0; _edition = 0; _start = new Vector3(); _calls = 0
   constructor(readonly name: string) {}
   /** Lets it end: no new particles, and what is in the air dies out. Give seconds to fade it all away in that time. */
   stop(seconds?: number) { if (this._stopped) return; this._stopped = true; this._sound?.stop(0.4); this._sound = undefined; this._until = Math.min(this._until, this._t); if (seconds !== undefined) this._fade = -Math.max(0.01, seconds) }
@@ -125,7 +125,15 @@ export class Effects {
     e._last.copy(e.pos); e._until = e._loop ? Infinity : o.seconds ?? r.seconds ?? 0.5
     if (!e._loop && o.seconds === undefined && r.seconds === undefined && this.mine.has(name) && r.layers.every((l) => l.rate !== undefined)) { this.mine.delete(name); warn(`g.fx('${name}') ends after half a second: all its layers have a rate, and nothing says how long.`, `g.fx.define('${name}', { loop: true, … }) runs until stop(), seconds: 3 that long.`) }
     if (this.live.length > 400) { const old = this.live.find((x) => !x._loop); if (old) this.end(old); else warn('More than 400 lasting effects are running.', 'Keep what g.fx() returns and call stop() on it, or give seconds.') }
+    const twin = e._loop || o.on || o.to || o.dir ? undefined : this.twin(e); if (twin) return twin
     this.live.push(e); return e
+  }
+  /** The same effect at the same place while the last one still runs would only pile up: that one goes on instead. A few short ones, such as blows, may overlap. */
+  private twin(e: Effect): Effect | undefined {
+    let last: Effect | undefined, n = 0; const r = 0.35 * Math.max(0.6, e.scale)
+    for (const x of this.live) if (x.name === e.name && !x._loop && !x._stopped && x.scale === e.scale && x.amount === e.amount && x._o.seconds === e._o.seconds && x._o.color === e._o.color && x._from === e._from && !x._o.dir && !x._o.to && !x._o.on && (e._from || x._start.distanceToSquared(e.pos) < r * r)) { n++; last = x }
+    e._start.copy(e.pos); if (!last) return; const life = last._until + (last._tail || 0.5); if (life > 1.2 ? last._t > life * 0.5 : n < 3) return
+    if (++last._calls === 15) warn(`g.fx('${e.name}') was started ${last._calls} times at the same place while it was still running.`, 'Call it on the change, not on every step. One that should last: const fire = g.fx(name, at, { loop: true }), later fire.stop().'); return last
   }
 
   /** How big a thing is, measured once. */

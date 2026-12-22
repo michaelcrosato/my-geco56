@@ -33,7 +33,8 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 - `'top'`, `'iso'`: they aim around the hero. For twin-stick shooting: `if (p.active) hero.face(p.ground); else if (i.dir.lengthSq()) hero.face(hero.pos.clone().add(i.dir))`.
 - `controls: { tapToWalk: true, … }`, for `'iso'`, `'top'` and `'side'`: a tap or click walks there, uses a thing, attacks a foe. Stick and keys go on working; attack moves from the mouse to a key.
 - `controls: { pointer: true }`: point, tap, drag, pinch. No stick on touch. Controllers and remotes get a cursor, unless your code reads `i.move` to step from thing to thing, as `g.grid` and `g.picker` do; then `confirm` chooses.
-- `{ move: false, look: false, jump: true }`: the whole touch screen is the button.
+- `'side'`: two-way pad, A D in hints; with your own camera `controls: { move: 'sideways' }`.
+- `{ move: false, look: false, jump: true }`: on touch the whole screen is the button.
 
 ## Pointing: strategy, puzzles, boards
 
@@ -63,7 +64,7 @@ game({ title: 'Couch', controls: ['jump'], players: { min: 1, max: 4, bots: true
   g.camera.follow(g.all('ball'), 'group')
 } })
 ```
-The lobby hands out controllers and halves of the keyboard. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
+The lobby hands out controllers and keyboard halves. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
 
 ## Touch buttons and prompts
 
@@ -77,7 +78,7 @@ The lobby hands out controllers and halves of the keyboard. With `split: true` e
 
 ## Pitfalls
 
-- Read input in `g.update`, not `g.frame`: a press lasts one step.
+- Read input in `g.update`: a press lasts one step.
 - Walk by `dir`, not `move`, or the camera is ignored.
 - Do not listen to `keydown` or `pointerdown` yourself: bots and online players would go unheard.
-- Your own overlay: `const close = g.inputs.menu(null, { inside: element })`: every device can use its buttons.
+- Your own overlay: `const close = g.inputs.menu(null, { inside: element })` lets every device use its buttons and stops the game from hearing.

@@ -50,7 +50,7 @@ declare module '../game' {
     decal(name: DecalName | (string & {}) | Texture, at: Place | Entity, o?: DecalOptions): Decal
     /** Warns of an attack on the ground: const t = g.telegraph({ shape: 'circle', at, size: 3, seconds: 1 }); await t; for (const p of t.inside('player')) p.hurt(20) */
     telegraph(o: TelegraphOptions): Telegraph
-    /** Leaves glowing copies of a thing behind, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }). */
+    /** Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }). */
     ghost(e: Entity, o?: GhostOptions): void
     /** A growing ring that bends the air and sweeps the ground. Only for looks. */
     shockwave(at: Place | Entity, o?: ShockwaveOptions): void

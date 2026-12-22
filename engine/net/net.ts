@@ -83,9 +83,12 @@ export class Net {
   }
   /** What someone reads or chooses on one screen has to reach the rules of every machine on the same step. */
   private wrapScreens() {
-    const g = this.g as any, { menu, ask, say } = g, on = () => this.session?.on
+    const g = this.g as any, { menu, ask, say, report, shop } = g, on = () => this.session?.on
     if (menu) g.menu = (o: any) => on() ? this.choose(o?.player, (done) => { menu(o).then(done) }).then((x) => x ?? null) : menu(o)
     if (ask) g.ask = (q: string, a: string[], o: any) => on() ? this.choose(o?.player, (done) => { ask(q, a, o).then(done) }).then((x) => x ?? o?.cancel ?? 0) : ask(q, a, o)
+    if (report) g.report = (o: any) => on() ? this.choose(o?.player ?? 'all', (done) => { report(o).then(() => done(1)); return () => g.ui?.boxes?.shut?.() }).then(() => {}) : report(o)
+    // The host shops, and what they bought is written down everywhere at once.
+    if (shop) g.shop = (o: any) => { if (!on() || !o?.keep) return shop(o); const at = Object.fromEntries([o.keep, o.money, '$own'].filter((k) => k && g.save[k] !== undefined).map((k) => [k, g.save[k]])), was = at[o.keep]; return this.choose(undefined, (done) => { shop({ ...o, change: undefined }, at).then(() => done(at)) }).then((x) => { Object.assign(g.save, x); const now = g.save[o.keep]; if (now !== was) o.change?.(now); return now }) }
     if (say) g.say = (who: any, text: string, o: any) => on() ? this.choose(o?.player ?? 'all', (done) => { say(who, text, o).then(() => done(1)); return () => g.ui?.talk?.skip?.() }).then(() => {}) : say(who, text, o)
   }
 

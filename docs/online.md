@@ -38,7 +38,7 @@ Every machine runs the whole game from the same input and the same seed. Only bu
 | `let wave = 0` outside `play` | `g.state.wave`, or a variable inside `play` |
 | `button.onclick = () => buy()` | `button.onclick = () => g.net.send('buy', 'sword')` |
 
-`g.menu`, `g.ask` and `g.say` are safe: the answer reaches everyone on the same step. Pass `player` to say who is asked; without it the host decides.
+`g.menu`, `g.ask`, `g.say`, `g.report` and `g.shop` are safe: the answer reaches everyone on the same step. Pass `player` to say who is asked; otherwise the host decides, and shops.
 
 ## Your own buttons and screens
 ```ts

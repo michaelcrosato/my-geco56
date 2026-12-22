@@ -32,6 +32,8 @@ const MOUSE: Record<string, string> = {
   wheel: 'M13 5.2l4.4 5.2H8.6zM13 20.2l4.4-5.2H8.6z', wheelup: 'M13 6l5 6.4H8z', wheeldown: 'M13 18.4L18 12H8z',
   look: 'M5.4 17l4.4-4v8zM20.6 17l-4.4-4v8zM13 9.2l3.4 3.6H9.6zM13 24.8l3.4-3.6H9.6z', drag: LEFT + 'M5.4 23l3.8-3.4v6.8zM20.6 23l-3.8-3.4v6.8z',
 }
+/** Left and right, for games seen from the side. */
+const SIDES = '<b class="g-tap"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M12 6v20L2 16zM20 6v20l10-10z"/></svg></b>'
 const mouse = (part: string) => {
   const mark = MOUSE[part] ? `<path fill="${INK}" d="${MOUSE[part]}"/>` : `<text x="13" y="22" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${+part.slice(-1) + 1}</text>`
   return svg('0 0 26 34', `<rect x="2" y="2" width="22" height="30" rx="11" fill="#fff" stroke="${INK}" stroke-width="2.6"/>${mark}`, 'g-mouse')
@@ -71,7 +73,7 @@ const pinch = `<b class="g-tap">${svg('0 0 32 32', '<path fill="currentColor" d=
 /** Things every game has, beside its own actions. */
 const EVERY = ['move', 'look', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan']
 /** The chip for an action on the device a player holds, without its frame. */
-function chip(d: Devices, name: string, p: Player): string {
+function chip(d: Devices, name: string, p: Player, tall = false): string {
   const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.padOf(p)?.family ?? 'xbox', a = d.inputs.actions.find((x) => x.name === name)
   if (a) {
     if (kind === 'gamepad') return a.pads.length ? padChip(a.pads[0], fam) : ''
@@ -80,22 +82,24 @@ function chip(d: Devices, name: string, p: Player): string {
     const typed = a[half].find((c) => !c.startsWith('mouse')); return keyChip(d, d.mouseIdle && typed ? typed : a[half][0])
   }
   if (!EVERY.includes(name)) fail(`g.glyph('${name}'): the game has no action called "${name}".`, `${suggest(name, [...d.inputs.index.keys(), ...EVERY])} Add it in game({ controls: { ${name}: true } }).`)
+  const flat = d.inputs.sideways(p)
   // On Nintendo controllers the button marked A is the one on the right.
   const [ok, back] = fam === 'nintendo' ? ['b', 'a'] as const : ['a', 'b'] as const
   if (kind === 'gamepad') return { move: stick('L'), look: stick('R'), pause: padChip('start', fam), ok: padChip(ok, fam), back: padChip(back, fam), tap: padChip('a', fam), alt: padChip('b', fam), zoom: padChip('lt', fam) + padChip('rt', fam), pan: stick('R') }[name]!
-  if (kind === 'touch') return { move: finger('move'), look: finger('swipe'), pause: finger('pause'), ok: finger('tap'), back: finger('back'), tap: finger('tap'), alt: finger('tap', 'hold'), zoom: pinch, pan: finger('swipe') }[name]!
-  if (kind === 'remote') return { move: cross(''), look: cross('left') + cross('right'), pause: REMOTE.back, ok: REMOTE.ok, back: REMOTE.back, tap: REMOTE.ok, alt: '', zoom: REMOTE.chup + REMOTE.chdown, pan: cross('') }[name]!
-  const walk = half === 'right' ? ['↑', '←', '↓', '→'] : ['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((c) => d.keys.name(c))
-  return { move: cluster(walk), look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
+  if (kind === 'touch') return { move: flat ? SIDES : finger('move'), look: finger('swipe'), pause: finger('pause'), ok: finger('tap'), back: finger('back'), tap: finger('tap'), alt: finger('tap', 'hold'), zoom: pinch, pan: finger('swipe') }[name]!
+  if (kind === 'remote') return { move: flat ? cross('left') + cross('right') : cross(''), look: cross('left') + cross('right'), pause: REMOTE.back, ok: REMOTE.ok, back: REMOTE.back, tap: REMOTE.ok, alt: '', zoom: REMOTE.chup + REMOTE.chdown, pan: cross('') }[name]!
+  // The keys they walk with: the ones used last, or the ones the game left free.
+  const { up, left, down, right } = d.keys.walk, n = half === 'right' || (half !== 'left' && (d.keys.arrows && left[1] || !left[0])) ? 1 : 0, walk = [up, left, down, right].map((k, i) => d.keys.name(k[n] || ['KeyW', 'KeyA', 'KeyS', 'KeyD'][i]))
+  return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="g-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
 }
 const keyChip = (d: Devices, code?: string) => !code ? '' : /^(mouse|wheel)/.test(code) ? mouse(code) : key(d.keys.name(code))
 const inner = (html: string, label: string) => html || `<b class="g-tap"><em>${label.slice(0, 1)}</em></b>`
 /** A chip that follows the player: it changes by itself when they pick up another device. */
-export function glyph(d: Devices, name: string, p: Player) { return `<span class="g-glyph" data-g="${name}" data-p="${p.index}">${inner(chip(d, name, p), name)}</span>` }
+export function glyph(d: Devices, name: string, p: Player, tall = false) { return `<span class="g-glyph" data-g="${name}" data-p="${p.index}"${tall ? ' data-tall' : ''}>${inner(chip(d, name, p, tall), name)}</span>` }
 /** Redraws every chip on the page. */
 export function refresh(d: Devices) {
   for (const e of document.querySelectorAll<HTMLElement>('.g-glyph[data-g]')) {
-    const p = d.g.players[+(e.dataset.p ?? 0)] ?? d.g.player, html = inner(chip(d, e.dataset.g!, p), e.dataset.g!); if (e.innerHTML !== html) e.innerHTML = html
+    const p = d.g.players[+(e.dataset.p ?? 0)] ?? d.g.player, html = inner(chip(d, e.dataset.g!, p, e.dataset.tall !== undefined), e.dataset.g!); if (e.innerHTML !== html) e.innerHTML = html
   }
 }
 
@@ -108,7 +112,7 @@ export interface HelpRow {
 }
 export function help(d: Devices, p: Player): HelpRow[] {
   const { usesMove, usesPointer, usesLook, aimed, actions, settings } = d.inputs, { kind, keys } = d.seat(p), cam = p.camera, turns = d.view.turns(p), touch = kind === 'touch', drives = d.drives && usesMove
-  const rows: HelpRow[] = [], [left, right] = settings.lefty ? ['right', 'left'] : ['left', 'right'], add = (action: string, label: string, how?: string) => { rows.push({ action, label, glyph: glyph(d, action, p), how: touch ? how : undefined }) }
+  const rows: HelpRow[] = [], [left, right] = settings.lefty ? ['right', 'left'] : ['left', 'right'], add = (action: string, label: string, how?: string) => { rows.push({ action, label, glyph: glyph(d, action, p, true), how: touch ? how : undefined }) }
   if (usesMove) add('move', drives ? 'Steer' : 'Move', drives ? `Hold the ${left} side to drive, slide to steer, pull back to brake` : `Drag on the ${left} side`)
   if (d.inputs.taps) add('tap', 'Walk there', 'Tap the ground')
   if (usesPointer) {

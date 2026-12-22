@@ -335,7 +335,8 @@ async function start(g: Game) {
       const n = Math.round(seconds * HZ)
       for (let i = 1; i <= n; i++) {
         if (performance.now() - api.rested > 200) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); api.rested = performance.now() } // let the tools get a word in, also between many short runs
-        if (api.halt) throw new Error(api.halt); if (g.paused) break; await g._tick(); api.played += STEP; if (i % 2 === 0) g._frame(STEP * 2, 1, false)
+        if (api.halt) throw new Error(api.halt); if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
+        await g._tick(); api.played += STEP; if (i % 2 === 0) g._frame(STEP * 2, 1, false)
       }
       if (draw) g._frame(STEP, 1)
     },

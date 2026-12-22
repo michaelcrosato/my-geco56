@@ -4,9 +4,10 @@ import type { From, Layer, Move } from './nav'
 import { entries, type Pick } from './shell'
 import type { Ui } from './ui'
 import type { Shot } from './studio'
-import { fail } from '../core/errors'
+import { closest, fail, guard, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import { div, esc } from './ui'
+import { legible } from './tint'
 
 export interface MenuItemOptions {
   /** What g.menu gives back when this is chosen. */
@@ -28,6 +29,23 @@ export interface MenuItemOptions {
   stats?: Record<string, number>
   /** A short remark beside the name, such as 'Level 2', or (save) => a remark. */
   note?: string | ((save: any) => string | undefined)
+}
+export interface ShopOptions {
+  /** What is in use is kept in g.save under this name: 'coat' → g.save.coat. */
+  keep: string
+  title?: string
+  /** A line under the title. */
+  text?: string
+  /** What there is, like the items of g.menu. The first one without a price or lock is worn at the start; what has a cost is bought once. */
+  items: (MenuItemOptions | string)[]
+  /** Name in g.save of the money they pay with: 'gems' → g.save.gems. */
+  money?: string
+  /** Icon of the money. Default 'coin'. */
+  coin?: string
+  /** Cards side by side. Default: as many as fit. */
+  columns?: number
+  /** Runs when something else is put on. */
+  change?: (id: string) => void
 }
 export interface MenuOptions {
   title?: string
@@ -53,54 +71,89 @@ export interface MenuOptions {
   veil?: number
 }
 export type Item = Omit<MenuItemOptions, 'text' | 'note' | 'locked'> & { label: string; text?: any; note?: any; locked?: any }
-type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean; /** Records kept for it. */ best?: string }
-interface Show extends Omit<MenuOptions, 'items'> { items: LevelItem[]; level?: boolean; at?: any }
+type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean; /** Records kept for it. */ best?: string; /** Short rows: what, how much. */ facts?: [string, string][] }
+interface Show extends Omit<MenuOptions, 'items'> { items: LevelItem[]; level?: boolean; at?: any; /** Stays open after a choice when it returns true, and shows what items() says now. */ stay?: (id: string) => boolean; again?: () => LevelItem[]; purse?: () => number | undefined }
 interface Person { from: From; pick: Record<string, number>; row: number; /** Locked things it is only looking at. */ look?: Record<string, number>; ready: boolean }
 
 export class MenuBox {
   private due: (() => void)[] = []; private seatsLive?: (dt: number) => void
+  /** @internal reports that are counting */ readonly reports = new Set<(dt: number) => void>(); /** @internal closes the last report */ shut?: () => void
   constructor(readonly ui: Ui) {}
+  /** @internal */ answer(fn: () => void) { this.due.push(fn) }
   /** g.menu */
   open(o: MenuOptions): Promise<string | null> {
     const { g } = this.ui
     if (!Array.isArray(o?.items) || !o.items.length) fail('g.menu() has no items.', "Example: await g.menu({ title: 'Shop', items: [{ id: 'sword', label: 'Sword', icon: 'sword', cost: 20 }], money: g.state.coins }).")
     const items = entries<MenuItemOptions>(o.items, 'MenuItemOptions', 'g.menu() → items')
-    if (g.demo) return new Promise(() => { /* the backdrop of the title never gets further */ })
+    const n = items.filter((i) => !i.model && !i.image && i.icon && i.icon === items[0].icon).length; if (n > 2) warn(`g.menu({ title: ${JSON.stringify(o.title ?? '')} }): ${n} cards show the same icon.`, "Give each its own, or a turning preview: model: 'knight', or model: () => makeCoat('red').")
+    if (items.length === 1 && (o.text?.length ?? 0) > 120) warn(`g.menu({ title: ${JSON.stringify(o.title ?? '')} }) has one item and a long text.`, 'To tell results use g.report({ title, rows: [{ icon, label, value, kind }], next }): its rows count up one by one.')
+    if (g.demo && !this.ui.shell.acting) return new Promise(() => { /* the backdrop of the title never gets further */ })
     return new Promise((done) => { this.show({ ...o, items: this.ui.shell.ready(items) }, (id) => { this.due.push(() => done(id)) }) })
+  }
+  /** g.shop */
+  shop(o: ShopOptions, at: Record<string, any> = this.ui.g.save): Promise<string> {
+    const { ui } = this, { g } = ui, S = ui.shell, all = entries<MenuItemOptions>(o.items ?? [], 'MenuItemOptions', 'g.shop() → items')
+    if (typeof o.keep !== 'string' || !o.keep) fail('g.shop() needs keep: the name in g.save for what is in use.', "Example: g.shop({ keep: 'coat', title: 'Wardrobe', items: [{ id: 'red', model: 'fox' }] }), then read g.save.coat.")
+    if (!all.length) fail('g.shop() has no items.', "Example: g.shop({ keep: 'coat', items: [{ id: 'red', model: 'fox' }] }).")
+    if (!o.money && all.some((i) => i.cost)) fail('g.shop() has prices, but not what they are paid with.', "Say which value in g.save is the money: g.shop({ money: 'gems', … }).")
+    if (g.demo && !S.acting) return new Promise(() => { /* the backdrop of the title buys nothing */ })
+    if (o.money && at[o.money] === undefined) { const near = closest(o.money, Object.keys(at).filter((k) => typeof at[k] === 'number')); if (near.length) warn(`g.shop() is paid with g.save.${o.money}, which is not there.`, `Did you mean "${near[0]}"?`) }
+    const purse = () => o.money ? +(at[o.money] ?? 0) || 0 : undefined, own = (id: string) => (at.$own?.[o.keep] ?? []).includes(id), first = () => S.ready(all as Item[]).find((i) => !i.cost && !i.locked)
+    const items = (): LevelItem[] => { const free = S.ready(all as Item[]); return free.map((i) => { const mine = !i.locked && (!i.cost || own(i.id)), on = at[o.keep] === i.id; return { ...i, locked: own(i.id) ? undefined : i.locked, cost: mine ? undefined : i.cost, note: on ? S.word('using') : mine && i.cost ? S.word('yours') : i.note } }) }
+    if (!all.some((i) => i.id === at[o.keep])) { const f = first(); if (f) at[o.keep] = f.id }
+    return new Promise((done) => {
+      this.show({ title: o.title, text: o.text, columns: o.columns, coin: o.coin, money: purse(), purse, items: items(), again: items, at: at[o.keep], stay: (id) => {
+        const it = items().find((i) => i.id === id)!; if (it.cost) { at[o.money!] = purse()! - it.cost; at.$own = { ...at.$own, [o.keep]: [...at.$own?.[o.keep] ?? [], id] }; ui.sound('coin') }
+        if (at[o.keep] !== id) { at[o.keep] = id; if (o.change) guard('g.shop() change', () => o.change!(id)) } return true
+      } }, () => { this.due.push(() => done(at[o.keep])) })
+    })
+  }
+  /** Puts a screen over one player's part of a divided display. Gives that part. */
+  part(el: HTMLElement, player?: Player) {
+    const { ui } = this, { g } = ui, view = player && g.render.rigs.length > 1 ? g.render.rects()[player.view] : undefined; if (!view) return
+    el.classList.add('part'); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('short', view[3] / ui.u / k < 520); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto`; return view
   }
   /** @internal answers arrive at the start of a step, so what follows runs in game time */
   tick() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
-  clear() { this.due = []; this.seatsLive = undefined }
-  frame(dt: number) { this.seatsLive?.(dt) }
+  clear() { this.due = []; this.seatsLive = undefined; this.reports.clear() }
+  frame(dt: number) { this.seatsLive?.(dt); for (const f of [...this.reports]) f(dt) }
 
   /** Shows cards and calls back with the id, or null. */
   show(o: Show, then: (id: string | null) => void) {
     const { ui } = this, { g } = ui, S = ui.shell, el = div(`ui-screen ui-pickscreen ${o.live ? 'live' : ''}`), under = ui.nav.top?.el.closest('.ui-screen'), veil = ![...ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')); if (veil) { const v = div('ui-veil'), much = o.veil ?? (o.live ? 0.2 : undefined); if (much !== undefined) v.style.setProperty('--v', String(clamp(much))); el.appendChild(v) }
-    const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) { el.classList.add('part'); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('short', view[3] / ui.u / k < 520); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto` }
+    this.part(el, o.player)
     if (o.title) el.appendChild(div('', esc(o.title), 'h2')); if (o.text) el.appendChild(div('txt', ui.rich(o.text, o.player), 'p'))
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
-    const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.level && !o.items.some((i) => i.label) ? 'grid' : ''} ${o.items.length > 4 ? 'many' : ''}`), shots: Shot[] = []
+    const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level && !o.stay, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.level && !o.items.some((i) => i.label) ? 'grid' : ''} ${o.items.length > 4 ? 'many' : ''} ${o.items.some((i) => i.facts?.length) ? 'told' : ''}`), shots: Shot[] = []
     el.dataset.layer = box.dataset.off = ''; if (o.columns && !plain) box.style.width = `calc(var(--u)*${o.columns * 190 + 24})`
-    const old = g.paused, stop = !o.live && !o.player && !S.online && !g.demo; let open = true
-    const close = (id: string | null) => { if (!open) return; open = false; for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); if (stop) g.paused = old; el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
+    const go = !o.live && !o.player && !S.online && !g.demo ? ui.hold() : undefined; let open = true
+    const close = (id: string | null) => { if (!open) return; open = false; unfit?.(); for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
     o.items.forEach((it: LevelItem, i) => {
       const dear = o.money !== undefined && (it.cost ?? 0) > o.money, off = !!it.locked || dear
-      const b = plain ? S.button(it.label, undefined, () => {}, i ? '' : 'lead') : this.card(it, o, dear, shots); b.dataset.f = ''; b.dataset.id = it.id; b.style.setProperty('--i', String(Math.min(i, 12))); b.classList.toggle('off', off); b.addEventListener('pick', () => close(it.id)); box.appendChild(b)
+      const b = plain ? S.button(it.label, undefined, () => {}, i ? '' : 'lead') : this.card(it, o, dear, shots); b.dataset.f = ''; b.dataset.id = it.id; b.style.setProperty('--i', String(Math.min(i, 12))); b.classList.toggle('off', off); b.addEventListener('pick', () => { if (o.stay?.(it.id)) redo(); else close(it.id) }); box.appendChild(b)
     })
+    // After buying or putting on, only what has changed is written again: the previews go on turning.
+    const redo = () => { const now = o.again!(), money = o.purse?.(), coins = el.querySelector('.ui-purse>span:last-child'); if (coins && money !== undefined) coins.textContent = money.toLocaleString('en'); [...box.children].forEach((b, i) => { const it = now[i], dear = money !== undefined && (it.cost ?? 0) > money, tmp = this.words(it, { ...o, money }, dear); b.querySelector('.ui-say')!.replaceWith(tmp); b.classList.toggle('off', !!it.locked || dear); b.classList.toggle('worn', it.note === S.word('using')) }) }
     if (plain) { const p = div('ui-panel ui-slim'); p.appendChild(box); el.appendChild(p) } else el.appendChild(box)
     const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'sub ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
-    ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); under?.classList.add('under'); if (stop) g.paused = true
+    ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); ui.flow(el); under?.classList.add('under')
+    // Too many for the room there is: first the cards get smaller, then they scroll, and fade where they go on.
+    const over = () => box.scrollHeight > box.clientHeight + 4, unfit = plain ? undefined : ui.onFit(() => { box.classList.remove('tight', 'over'); if (over() && !ui.short) box.classList.add('tight'); box.classList.toggle('over', over()) })
     const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined }, want = o.start ?? o.at
     ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(String(want))}"]:not(.off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.off)')); S.hints(); return { el, close }
   }
   private card(it: LevelItem, o: Show, dear: boolean, shots: Shot[]) {
     const { ui } = this, b = div('ui-card', '', 'button') as HTMLButtonElement; b.type = 'button'
     let pic = ''; if (it.image) pic = '<div class="pic live photo"></div>'; else if (it.model) pic = `<div class="pic live ${ui.studio.living(it.model) ? 'body' : ''}"></div>`; else if (o.level && !it.icon) pic = `<div class="num">${it.num}</div>`; else if (it.icon) pic = `<div class="pic">${ui.icon(it.icon)}</div>`
-    const stars = it.stars !== undefined && it.done ? `<div class="rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
-    b.innerHTML = `${pic}<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="best">${esc(it.best)}</span>` : ''}${typeof it.locked === 'string' ? `<p class="why">${ui.rich(it.locked)}</p>` : it.text ? `<p>${ui.rich(it.text)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
+    b.innerHTML = pic; b.appendChild(this.words(it, o, dear)); if (it.note === ui.shell.word('using')) b.classList.add('worn')
     if (it.model) { const s = ui.studio.show(b.querySelector<HTMLElement>('.pic')!, it.model); shots.push(s); b.addEventListener('light', () => { for (const x of shots) x.spin = x === s }) }
     if (it.image) ui.studio.picture(b.querySelector<HTMLElement>('.pic')!, it.image)
     return b
+  }
+  /** All of a card but its picture. */
+  private words(it: LevelItem, o: Show, dear: boolean) {
+    const { ui } = this, stars = it.stars !== undefined && it.done ? `<div class="rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
+    return div('ui-say', `<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="best">${ui.rich(it.best)}</span>` : ''}${typeof it.locked === 'string' ? `<p class="why">${ui.rich(it.locked)}</p>` : it.text ? `<p>${ui.rich(it.text)}</p>` : ''}${it.facts?.length ? `<dl class="facts">${it.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${ui.rich(v)}</dd></div>`).join('')}</dl>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : it.note === ui.shell.word('using') ? `<span class="bolt">${ui.icon('check')}</span>` : ''}`)
   }
   private stats(s?: Record<string, number>) { return s ? `<div class="stats">${Object.entries(s).map(([k, v]) => `<div><span>${esc(k)}</span><i></i><u style="--v:${clamp(v).toFixed(2)}"></u></div>`).join('')}</div>` : '' }
 
@@ -117,7 +170,7 @@ export class MenuBox {
     g.paused = true
     const shots: (Shot | undefined)[] = [], shown: string[] = [], item = (k: string, n: number) => o.picks[k].items[n], free = (k: string, n: number, me: Person) => o.picks[k].same || !people.some((p) => p !== me && p.pick[k] === n)
     const boxes = Array.from({ length: o.max }, (_, i) => {
-      const b = div('ui-seat'); b.setAttribute('role', 'button'); b.style.setProperty('--c', COLORS[i % COLORS.length]); row.appendChild(b)
+      const b = div('ui-seat'); b.setAttribute('role', 'button'); b.style.setProperty('--c', COLORS[i % COLORS.length]); b.style.setProperty('--ct', legible(COLORS[i % COLORS.length], ui.plain)); row.appendChild(b)
       b.addEventListener('click', (e) => { const me = people[i], side = (e.target as Element).closest<HTMLElement>('[data-d]'); if (me) { if (side) turn(me, +side.dataset.d!, +side.dataset.r!) } else if (o.bots) { bots = i < bots ? Math.max(i, o.min, people.length) : i + 1; ui.sound('ui_move'); draw() } }); return b
     })
     // Something locked can be looked at, with the reason, but not taken.
