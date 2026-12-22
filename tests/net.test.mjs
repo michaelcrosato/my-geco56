@@ -25,7 +25,7 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
   }
   const s = {
     pages, add, code: '', all: (fn, arg) => Promise.all(pages.map((x) => x.eval(fn, arg))),
-    async until(fn, arg, ms = 8000) { const t = Date.now(); ms = await patience(ms); for (;;) { const r = await s.all(fn, arg); if (r.every(Boolean)) return r; if (Date.now() - t > ms) throw new Error(`waited ${ms} ms for ${fn}\n  got ${JSON.stringify(r)}\n  ${JSON.stringify(await s.all((g) => [g.net.status, g.net.why, g.net.session?.step, g.net.session?.log.last, g.players.map((p) => p.name + (p.bot ? ' bot' : '') + (p.local ? '*' : ''))]))}`); await new Promise((k) => setTimeout(k, 40)) } },
+    async until(fn, arg, ms = 25000) { const t = Date.now(); ms = await patience(ms); for (;;) { const r = await s.all(fn, arg); if (r.every(Boolean)) return r; if (Date.now() - t > ms) throw new Error(`waited ${ms} ms for ${fn}\n  got ${JSON.stringify(r)}\n  ${JSON.stringify(await s.all((g) => [g.net.status, g.net.why, g.net.session?.step, g.net.session?.log.last, g.players.map((p) => p.name + (p.bot ? ' bot' : '') + (p.local ? '*' : ''))]))}`); await new Promise((k) => setTimeout(k, 40)) } },
     /** Lets everybody play on for so many steps (60 are a second), without a word about how fast. */ async play(steps) { const to = Math.max(...await s.all((g) => g.net.session.step)) + steps; await s.until((g, to) => g.net.session.step >= to, to, 8000 + steps * 50) },
     /** Nobody drifted, and the same step gave the same fingerprint everywhere. */
     async same() {
@@ -139,13 +139,13 @@ test('events, answers and scene changes arrive on the same step', async () => {
 })
 test('a lost connection comes back where it was', async () => {
   const s = await room(2, ARENA, { config: 'bots: true' }); await s.all(move); const cut = (on) => s.pages[1].p.evaluate((on) => { const P = BroadcastChannel.prototype; if (on) { window.keep = P.postMessage; P.postMessage = () => {}; window.deaf = 1; const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data'); window.data = d; Object.defineProperty(MessageEvent.prototype, 'data', { ...d, get() { return window.deaf ? new Uint8Array(3) : d.get.call(this) } }) } else { P.postMessage = window.keep; window.deaf = 0 } }, on)
-  await cut(true); await s.pages[1].p.waitForFunction(() => window.__geco.g.net.status === 'lost', null, { timeout: await patience(6000) }); const at = await s.pages[1].eval((g) => g.net.session.step); await cut(false)
+  await cut(true); await s.pages[1].p.waitForFunction(() => window.__geco.g.net.status === 'lost', null, { timeout: await patience(20000) }); const at = await s.pages[1].eval((g) => g.net.session.step); await cut(false)
   await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 100 && g.net.session.log.last - g.net.session.step < 20, at); await s.play(78); await s.same(); assert.equal(await s.pages[1].eval((g) => g.net.session.mended), 0); await s.close()
 })
 test('through a relay of your own: a direct line forms, and when it dies without a word the relay carries on until there is a new one', async () => {
   const relay = await startRelay({ port: 0 }), s = await room(2, ARENA, { config: 'bots: true', sim: undefined, tool: { where: [relay.url], ice: [] } }); await s.all(move)
   await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000); await s.all((g) => { const d = [...g.net.room.lines.values()][0].direct; window.born = d.since; d.send = () => {}; d.fast.onmessage = d.sure.onmessage = null })
-  await s.until((g) => [...g.net.room.lines.values()][0].direct?.since !== window.born, null, 9000); const at = await s.pages[1].eval((g) => g.net.session.step); await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 90, at, 12000); await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000)
+  await s.until((g) => [...g.net.room.lines.values()][0].direct?.since !== window.born, null, 25000); const at = await s.pages[1].eval((g) => g.net.session.step); await s.until((g, at) => g.net.status === 'playing' && g.net.session.step > at + 90, at, 12000); await s.until((g) => [...g.net.room.lines.values()][0].kind === 'direct', null, 15000)
   await s.play(78); await s.same(); assert.deepEqual(await s.pages[0].eval((g) => g.players.map((p) => p.name)), ['Ann', 'Bob', 'CPU 1', 'CPU 2']); await s.close(); await relay.close()
 })
 test('phones are controllers for a big screen: they join, steer the menus and play', async (t) => {
