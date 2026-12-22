@@ -16,7 +16,7 @@ game({
     const put = (model: string, at: [number, number], name: string, voice: any, text: string) => g.character(model, { pos: at, rot: Math.PI, name, voice, tag: 'actor', data: { text } })
     Object.entries(CHOIR).forEach(([id, [model, text]], i) => put(model, [(i % 10 - 4.5) * 1.75 + (i > 9 ? 0.4 : -0.4), i > 9 ? 5.2 : 2.6], id[0].toUpperCase() + id.slice(1), id, text))
     Object.entries(BEINGS).forEach(([as, [model, voice, text]], i) => { const x = (i - 2.5) * 2.3; put(model, [x, -2], `${voice} as ${as}`, { voice, as }, text); g.cylinder({ pos: [x, 0.03, -2], r: 0.75, h: 0.06, mat: '#ffb84a', body: 'none' }) })
-    let first = true; g.on('click', 'actor', (e) => { first = false; e.play('wave', { upper: true }); void g.speak(e, e.data.text); g.hud.text('who', () => e.name, { at: 'top', size: 'big' }) })
+    let first = true; g.on('click', 'actor', (e) => { first = false; e.play('wave', { upper: true }); void g.speak(e, e.data.text); g.hud.text('who', { value: e.name, size: 'big' }) })
     g.every(9, () => { if (first && !g.demo) { const e = g.pick(g.all('actor')); void g.speak(e, e.data.text) } })
   },
 })

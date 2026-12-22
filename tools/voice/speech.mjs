@@ -98,10 +98,13 @@ export class Speaker {
     const pieces = [], starts = words.map(() => -1); let at = 0
     for (const chunk of chunks) {
       const signs = chunk.filter(([c]) => c in this.vocab && c !== '$'), ids = [0, ...signs.map(([c]) => this.vocab[c]), 0], { Tensor } = this.ort
-      const out = await this.session.run({ input_ids: new Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]), style: new Tensor('float32', this.style(id, Math.max(this.least ?? 0, ids.length - 2)), [1, 256]), speed: new Tensor('float32', Float32Array.of(speed), [1]) })
-      const x = Float32Array.from(out.waveform.data), long = Array.from(out.durations.data, (d) => Math.max(1, Math.round(Number(d))) * FRAME), [from, to] = edges(x); if (pieces.length) { pieces.push(new Float32Array(Math.round(RATE * 0.22 / speed))); at += pieces.at(-1).length }
-      const last = signs.findLastIndex(([c]) => /\p{L}/u.test(c)); if (/[ptkbdɡ]/.test(signs[last]?.[0])) soften(x, long.slice(0, last + 1).reduce((a, b) => a + b, 0), /[bdɡ]/.test(signs[last][0]) ? 0.5 : 0.75)
-      const when = []; let t = long[0]; signs.forEach(([c], k) => { when.push(t); t += long[k + 1] }); const rests = pauses(x, signs, when, speed), later = (k) => rests.reduce((a, r) => a + (r.next <= k ? r.add : 0), 0)
+      const out = await this.session.run({ input_ids: new Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]), style: new Tensor('float32', this.style(id, ids.length - 2), [1, 256]), speed: new Tensor('float32', Float32Array.of(speed), [1]) })
+      const x = Float32Array.from(out.waveform.data), long = Array.from(out.durations.data, (d) => Math.max(1, Math.round(Number(d))) * FRAME), when = []; let t = long[0]; signs.forEach((_, k) => { when.push(t); t += long[k + 1] })
+      // What is heard runs ahead of the model's own timing, by a tenth of a second, and by three tenths when it speaks slowly.
+      const letter = (c) => /\p{L}/u.test(c), first = Math.max(0, signs.findIndex(([c]) => letter(c))), ahead = Math.min(RATE * 0.5, Math.max(0, when[first] - firm(x))); for (let k = 0; k < when.length; k++) when[k] = Math.max(0, when[k] - ahead)
+      const last = signs.findLastIndex(([c]) => letter(c)); if (/[ptkbdɡ]/.test(signs[last]?.[0])) soften(x, when[last], /[bdɡ]/.test(signs[last][0]) ? 0.5 : 0.75)
+      const [from, to] = edges(x); if (pieces.length) { pieces.push(new Float32Array(Math.round(RATE * 0.3 / speed))); at += pieces.at(-1).length }
+      const rests = pauses(x, signs, when, speed), later = (k) => rests.reduce((a, r) => a + (r.next <= k ? r.add : 0), 0)
       signs.forEach(([c, w], k) => { if (starts[w] < 0 && !/[\s.,;:!?…—]/.test(c)) starts[w] = Math.max(0, at + when[k] + later(k) - from) / RATE })
       let done = from; for (const r of rests) { if (r.at <= from || r.at >= to) continue; const part = x.slice(done, r.at), f = Math.min(part.length, 360); for (let i = 0; i < f; i++) part[part.length - 1 - i] *= i / f; pieces.push(part, new Float32Array(r.add)); at += part.length + r.add; done = r.at; for (let i = 0; i < 240 && done + i < to; i++) x[done + i] *= i / 240 }
       pieces.push(x.slice(done, to)); at += to - done
@@ -130,6 +133,8 @@ function soften(x, from, by) {
   let low = 0; for (let i = 1; i < Math.min(e.length, 45); i++) if (e[i] < e[low]) low = i; let on = low; while (on < e.length && e[on] < e[low] * 6 + 1e-4) on++
   if (on >= e.length || on - low > 30) return; const start = a + on * w; for (let i = start; i < x.length; i++) x[i] *= (1 - (1 - by) * Math.min(1, (i - start) / 120)) * Math.exp(-Math.max(0, i - start - RATE * 0.03) / (RATE * 0.02))
 }
+/** Where the first word is clearly heard. */
+function firm(x) { const w = 240, e = []; for (let i = 0; i + w <= x.length; i += w) { let s = 0; for (let k = i; k < i + w; k++) s += x[k] * x[k]; e.push(s) } const top = Math.max(...e, 1e-9); return Math.max(0, e.findIndex((v) => v > top * 0.0036)) * w }
 /** Where the sound begins and ends. */
 function edges(x) {
   const w = 120, e = []; for (let i = 0; i + w <= x.length; i += w) { let s = 0; for (let k = i; k < i + w; k++) s += x[k] * x[k]; e.push(Math.sqrt(s / w)) }

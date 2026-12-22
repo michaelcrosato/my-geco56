@@ -14,7 +14,7 @@ await g.cutscene(async () => {
 })
 ```
 - A cutscene hides the HUD, adds bars, takes the controls and can be skipped by holding any button. Keep it under 15 seconds. A line with a recorded voice goes on by itself there.
-- `g.say('Radio', '…')` needs no character, `''` is a narrator. Without boxes: `g.hud.banner('Hollowmere', 'the drowned village')`.
+- `g.say('Radio', '…')` needs no character, `''` is the narrator (`narrator` in the cast). Without boxes: `g.hud.banner('Hollowmere', 'the drowned village')`.
 - Waits: `await g.wait(1.5)`, `await g.until(() => door.open)`, `await g.tween(gate.pos, { y: 5 }, 2)`, `await hero.play('bow')`.
 - Changing place: `g.go('cave', { from: 'village' })`; the scene reads it as its second argument. Keep progress in `g.session` (this visit) or `g.save` (for good).
 
@@ -59,3 +59,4 @@ What has no recording babbles in a voice that fits, and `./geco check` tells whi
 - A name it says wrongly: `spoken: 'Kay-lith has fallen.'`
 - `await g.speak(…)` goes on when the line has been said. Voices without a place take turns; a character's new line cuts off their old one.
 - Long scripts go into tables: `[['Juno', 'On your left.'], ['Old Tom', 'Aye.']]` or `{ who: 'Juno', text: '…' }` with names from the cast, or `{ voice: 'nova', text: '…' }`.
+- Tests see what was said: `g.audio.log` has `{ name: 'voice nova', text: 'Aye.' }`. To hear all voices, build `voices` from the examples and open it.
