@@ -19,6 +19,7 @@ General-purpose 3D game engine for AI agents (almost always Opus 5.6). Every gam
 - Clean machine test: `scratchpad/clean/run.sh '<command>'` runs a clone in bwrap with an empty HOME, no Node, no Chrome (`/tmp/claude-1000/s/794481970017/scratchpad/clean/repo` is an old clone: delete and clone again). `./setup` took 10 s there.
 
 **Running**
+- Agent ab2cdbc40d021a4f5 in `.wt/ci` (branch mod/ci): tests on machines without a graphics card (GitHub's runners fail: software drawing too slow). Merge when green there.
 - Workflow wf_e606cfc1-b53 (task wi146jtnb): three readers of the t1 transcripts and a merged list of at most 25 changes; apply the best ones. Trial runs label t2: platformer (bkr154i22) and farm (bm77mdb05).
 - Agent a23e2cb30e41237f0 builds spoken dialogue (Kokoro-82M, Apache-2.0) in `.wt/voice`, branch mod/voice: `g.say(who, 'text', { voice: 'nova' })` gets a recorded voice at build time; tools/voice; cast in game(); `as: 'radio'`. Merge when it reports: `scratchpad/mergemod.sh voice`, then `scratchpad/commit.sh "message"` (does npm run gen), run all tests, add its line to GUIDE.md.
 - Three trial runs, label t1, briefs in eval/trials (platformer bqcz6jnuy, squadron bljkoj4rl, crawler bv35govf3): results in `.eval/t1/engine-*/usage.json`, transcript digest: `node eval/digest.mjs .eval/t1/engine-crawler --from 60`. They run on an older commit.
