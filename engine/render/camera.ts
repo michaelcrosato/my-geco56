@@ -45,7 +45,7 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
   top: { distance: 20, height: 0.5, pitch: 1.15, fov: 42, lag: 7, turn: false, lead: 1.5, collide: false },
   iso: { distance: 34, height: 0.5, pitch: 0.7, fov: 24, lag: 7, turn: false, lead: 1, collide: false },
   side: { distance: 15, height: 1.8, pitch: 0.12, fov: 40, lag: 7, turn: false, lead: 2, collide: false },
-  chase: { distance: 6.2, height: 1.3, pitch: 0.24, fov: 64, lag: 10, turn: false, lead: 0, collide: true },
+  chase: { distance: 5, height: 1.3, pitch: 0.21, fov: 62, lag: 10, turn: false, lead: 0, collide: true },
   orbit: { distance: 12, height: 1, pitch: 0.35, fov: 45, lag: 6, turn: false, lead: 0, collide: false },
   group: { distance: 12, height: 0.5, pitch: 0.75, fov: 42, lag: 4, turn: false, lead: 0, collide: false },
   fixed: { distance: 0, height: 1, pitch: 0, fov: 50, lag: 8, turn: false, lead: 0, collide: false },
@@ -53,6 +53,8 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 }
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), UP = new Vector3(0, 1, 0)
 
+/** What the chase view reads from the thing it follows, if it is there. */
+interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean }
 /** A camera that knows how to follow, frame, shake and cut. */
 export class CameraRig {
   /** The three.js camera. In mode 'free' it is all yours. */
@@ -70,6 +72,8 @@ export class CameraRig {
   roll = 0
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
+  // The chase view keeps its own up and forward, so it can follow a road through hills and loops.
+  private cu = new Vector3(0, 1, 0); private cf = new Vector3(0, 0, 1); private rise = 0; private stretch = 0; private wide = 0; private lean = 0
   private film?: { t: number; dur: number; a: Vector3; b: Vector3; la: Vector3; lb: Vector3; done: () => void }
   /** Seconds a cutscene shot has left, or 0. */
   get inShot() { return this.film ? this.film.dur - this.film.t : 0 }
@@ -131,6 +135,7 @@ export class CameraRig {
       this.finish(dt, 42); return
     }
     if (this.mode === 'free') { this.finish(dt, cam.fov); return }
+    if (this.mode === 'chase' && this.target instanceof Entity) { this.chase(dt, this.target as Entity & ChaseTarget, fov); return }
     const T = this.target; let speed = 0
     const at = _a
     if (T instanceof Entity) { at.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); speed = Math.hypot(T.vel.x, T.vel.z) }
@@ -156,16 +161,12 @@ export class CameraRig {
     }
     if (this.mode === 'fixed') { cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.fresh = false; this.finish(dt, fov); return }
     if (this.mode === 'orbit') this.yaw += (o.spin ?? 0.12) * dt
-    if (this.mode === 'chase' && T instanceof Entity) {
-      const back = (T as any).lookBack ? Math.PI : 0, v = _b.copy(T.vel).setY(0), along = v.length() > 3 ? Math.atan2(v.x, v.z) : T.yaw, want = T.yaw + angleTo(T.yaw, along) * 0.35 + back
-      this.yaw = this.fresh || back ? want : dampAngle(this.yaw, want, 5.5, dt); fov += Math.min(16, speed * 0.42)
-    }
     if (this.mode === 'third' && T instanceof Entity) {
       if (this.locked?.alive) { const d = _b.copy(this.locked._ob.position).sub(at); this.yaw = dampAngle(this.yaw, Math.atan2(d.x, d.z), 6, dt); this.pitch = damp(this.pitch, clamp(0.3 - d.y * 0.05, 0.05, 0.7), 3, dt) }
       else if (this.idle > 1.2 && speed > 1.5 && o.turn !== false) { const go = Math.atan2(T.vel.x, T.vel.z), off = angleTo(this.yaw, go); if (Math.abs(off) < 2.4) this.yaw += off * (1 - Math.exp(-0.9 * dt * Math.min(1, this.idle - 1.2))) }
     }
     const dir = _b.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch))
-    let dist = this.mode === 'group' ? this.near : this.distance * (this.mode === 'chase' ? 1 + Math.min(0.25, speed * 0.006) : 1)
+    let dist = this.mode === 'group' ? this.near : this.distance
     if (this.locked?.alive && this.mode === 'third') dist *= 1.2
     const side = o.shoulder ?? 0; if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
     if (o.collide ?? D.collide) {
@@ -176,6 +177,25 @@ export class CameraRig {
     const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
     cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.fresh = false; this.finish(dt, fov)
+  }
+  /** Behind something fast: looks where it is going rather than where it points, tilts with the ground, drops back on a boost. */
+  private chase(dt: number, T: Entity & ChaseTarget, fov: number) {
+    const cam = this.three, o = this.o, D = DEFAULTS.chase, q = T._ob.quaternion, fresh = this.fresh, k = (rate: number) => fresh ? 1 : 1 - Math.exp(-rate * dt), quick = (o.lag ?? D.lag) / D.lag
+    const nose = _a.set(0, 0, 1).applyQuaternion(q), up = _b.set(0, 1, 0).applyQuaternion(q), speed = T.vel.length(), flies = T.kind === 'plane' || T.kind === 'ship', back = !!T.lookBack, slow = T.spinning ? 0.15 : 1, air = !!T.airTime && T.airTime > 0.12
+    if (flies) up.lerp(UP, 0.45 * (1 - nose.y ** 4)).normalize(); else if (up.y > 0.35) up.lerp(UP, 0.12).normalize()
+    this.cu.lerp(up, k(air ? 1.6 : 5.5)).normalize()
+    if (speed > 3 && T.vel.dot(nose) > 0) nose.lerp(_c.copy(T.vel).divideScalar(speed), (flies ? 0.25 : 0.62) * clamp((speed - 3) / 6))
+    if (!flies) nose.addScaledVector(this.cu, -nose.dot(this.cu)); if (nose.lengthSq() < 1e-6) nose.copy(this.cf); nose.normalize()
+    if (this.cf.dot(nose) < -0.98) this.cf.applyAxisAngle(this.cu, 0.1); this.cf.lerp(nose, k((flies ? 5 : 6.5) * quick * slow)); if (!flies) this.cf.addScaledVector(this.cu, -this.cf.dot(this.cu)); this.cf.normalize()
+    const boost = T.boosting && T.boosting > 0 ? 1 : 0, rate = clamp(speed / 45); this.stretch += (boost - this.stretch) * k(boost ? 7 : 2.4); this.wide += (rate - this.wide) * k(3)
+    // Its height is followed softly, so hops, bumps and jumps are seen instead of felt.
+    const at = _c.copy(T._ob.position), h = at.dot(this.cu); this.rise = fresh || Math.abs(h - this.rise) > 6 ? h : clamp(this.rise + (h - this.rise) * k(air ? 9 : 13), h - 0.7, h + 0.55); at.addScaledVector(this.cu, this.rise - h + (o.height ?? D.height))
+    const pitch = (o.pitch ?? D.pitch) + (air ? 0.05 : 0), dir = this.aim.copy(this.cf).multiplyScalar(back ? 1 : -1).multiplyScalar(Math.cos(pitch)).addScaledVector(this.cu, Math.sin(pitch)); let dist = this.distance * (1 + this.wide * 0.16 + this.stretch * 0.2)
+    if (o.collide ?? D.collide) { const hit = this.g.physics.sweep(at, dir, 0.25, { max: dist, ignore: [T], tag: '\u0000none' }), want = hit ? Math.max(0.35, hit.dist / dist) : 1; this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly }
+    cam.position.copy(at).addScaledVector(dir, dist); const floor = this.cu.y > 0.5 ? this.g.terrainHeight?.(cam.position.x, cam.position.z) : undefined; if (floor !== undefined && cam.position.y < floor + 0.5) cam.position.y = floor + 0.5
+    this.lean += (clamp((T.steer ?? 0) * (T.kind === 'bike' || T.kind === 'hover' ? 0.075 : 0.03) * clamp(speed / 14), -0.1, 0.1) - this.lean) * k(4)
+    cam.up.copy(this.cu); cam.lookAt(this.seat.copy(at).addScaledVector(this.cf, back ? -1.5 : 1.5)); cam.up.copy(UP); cam.rotateZ(-this.lean)
+    if (this.kickP) cam.rotateX(this.kickP); this.yaw = Math.atan2(this.cf.x, this.cf.z) + (back ? Math.PI : 0); this.pitch = pitch; this.focus = dist; this.aim.copy(at); this.finish(dt, fov + this.wide * 13 + this.stretch * 11); this.fresh = false
   }
   /** Shake, lean and field of view, shared by every mode. */
   private finish(dt: number, fov: number) {

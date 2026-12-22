@@ -1,0 +1,45 @@
+// What a vehicle makes you hear and feel: engine and tyres, thumps and scrapes, the kick of a boost.
+import { Vector3 } from 'three'
+import type { Game } from '../../game'
+import { clamp, damp, smooth } from '../../core/math'
+import type { Vehicle, VehicleKind } from '../vehicle'
+import { DRIFT_COLORS, type WheelFx } from './fx'
+
+const MOTOR: Record<VehicleKind, string | null> = { kart: 'kart', car: 'car', racer: 'sport', truck: 'truck', buggy: 'car', bike: 'bike', hover: 'hover', board: null, tank: 'tank', boat: 'boat', plane: 'prop', heli: 'heli', ship: 'spaceship' }
+const GEARS: Partial<Record<VehicleKind, number>> = { car: 5, racer: 7, truck: 6, bike: 6, buggy: 4 }
+interface Loop { stop(fade?: number): void; set(o: { volume?: number; pitch?: number }): void }
+const _a = new Vector3(), _b = new Vector3()
+
+export class Juice {
+  private motor?: { set(rpm: number, load?: number): void; stop(fade?: number): void }; private skid?: Loop; private wind?: Loop; private rpm = 0; private squeal = 0; private quiet = 0; private started = false
+  constructor(readonly v: Vehicle, readonly fx: () => WheelFx) {
+    const near = () => v.player?.local ? v.player : undefined, cam = () => near()?.camera, say = (name: string, volume = 1, pitch = 1) => { if (volume > 0.03) this.g.sfx?.(name, { at: v, volume, pitch }) }, single = () => v.g.render.rigs.length === 1
+    v.on('hop', () => say('jump', 0.32, 1.35)); v.on('jump', () => say('jump', 0.6)); v.on('trick', () => { say('whoosh', 0.8, 1.2); near()?.input.rumble(0.3, 0.12) })
+    v.on('land', ({ speed, air }) => { if (speed < 2.5) return; const k = clamp(speed / 14); say('land', 0.35 + k * 0.8, 1.1 - k * 0.3); this.at(0, 0.02, 0); if (air > 0.25) fx().burst('dust', _a, { n: Math.round(6 + k * 14), size: 0.6 + k * 0.7, color: this.dust, vel: v.vel }); if (air > 0.35) cam()?.shake(0.1 + k * 0.32); near()?.input.rumble(0.25 + k * 0.5, 0.14) })
+    v.on('charge', ({ level }) => { say('charge', 0.4, 0.85 + level * 0.22); for (const s of [1, -1]) { this.at(s * v.half.x * 0.8, 0.12, -v.half.z * 0.62); fx().burst('charge', _a, { color: DRIFT_COLORS[level - 1], n: 10 + level * 4, vel: v.vel, size: 0.8 }) } near()?.input.rumble(0.2 + level * 0.12, 0.1) })
+    v.on('boost', ({ seconds, power }) => { if (seconds < 0.2) return; say('boost', 0.75, 1.1 - Math.min(0.3, seconds * 0.08)); cam()?.punch(4 + power * 16); if (near() && single()) this.g.rush?.(0.55, Math.min(seconds, 1.4)); near()?.input.rumble(0.5, 0.2) })
+    v.on('crash', ({ speed, square, normal }) => { const k = clamp(speed / 22); say(square > 0.5 ? 'impact_metal' : 'impact_soft', 0.3 + k, 1.15 - k * 0.3); _a.copy(v.pos).addScaledVector(normal, -Math.min(v.half.x, v.half.z)).addScaledVector(v.up, v.half.y * 0.7); fx().burst('sparks', _a, { n: Math.round(5 + k * 22), dir: normal, vel: v.vel, size: 0.7 + k * 0.5 }); cam()?.shake(0.08 + k * 0.5); near()?.input.rumble(0.3 + k * 0.7, 0.16 + k * 0.14) })
+    v.on('bump', ({ other, speed }) => { const k = clamp(speed / 12); say('impact_soft', 0.35 + k * 0.7); _a.copy(v.pos).add(other.pos).multiplyScalar(0.5).addScaledVector(v.up, 0.5); fx().burst('sparks', _a, { n: Math.round(4 + k * 10), vel: v.vel, size: 0.7 }); cam()?.shake(0.1 + k * 0.22); near()?.input.rumble(0.3 + k * 0.4, 0.12) })
+    v.on('spinout', () => { say('skid', 1, 0.9); say('hit_heavy', 0.7); this.at(0, v.half.y, 0); fx().burst('sparks', _a, { n: 18, color: '#ffe08a', size: 1 }); if (this.g.fx) this.g.fx('stars', v, { seconds: 1.1 }); cam()?.shake(0.55); near()?.input.rumble(1, 0.4) })
+    v.on('slipstream', () => say('whoosh', 0.7)); v.on('reset', () => { say('teleport', 0.5); cam()?.cut() }); v.on('splash', () => say('splash', 1)); v.on('remove', () => this.stop())
+  }
+  private get g(): any { return this.v.g }
+  private get dust() { const s = this.v.surface; return s === 'grass' ? '#8f9a62' : s === 'sand' || s === 'packed' ? '#e2c892' : s === 'snow' || s === 'piste' ? '#f4f8ff' : s === 'dirt' || s === 'path' ? '#b08a62' : '#c9c6c2' }
+  /** A point of the vehicle in the world, into _a. */
+  private at(x: number, y: number, z: number) { const v = this.v; _a.copy(v.pos).addScaledVector(v.up, y); _b.set(x, 0, z).applyQuaternion(v.quat); _a.add(_b) }
+  frame(dt: number) {
+    const v = this.v, a = this.g.audio, kind = MOTOR[v.kind]; if (typeof a?.engine !== 'function') return
+    if (!this.started) { this.started = true; if (kind) this.motor = a.engine(kind, { at: v, volume: v.player ? 0.55 : 0.34, pitch: 0.95 + (v.id * 37 % 11) * 0.011 }) }
+    // Parked and forgotten: switch off.
+    const live = !!v.player || v.controls.gas > 0 || v.vel.lengthSq() > 1 || v._rev > 0; this.quiet = live ? 0 : this.quiet + dt; if (this.quiet > 4) { this.stop(); return } if (!live && !this.motor && kind) return
+    const top = v.tune.speed, u = clamp(Math.abs(v.speed) / top, 0, 1.25), n = GEARS[v.kind] ?? 1; let r = u
+    if (n > 1) { const g = Math.min(n - 1, Math.floor(u ** 0.8 * n)), lo = (g / n) ** 1.25, hi = ((g + 1) / n) ** 1.25; r = 0.34 + 0.62 * clamp((u - lo) / (hi - lo)) + g * 0.01; if (u < 0.02) r = 0 } else if (v.kind === 'heli') r = 0.55 + u * 0.45
+    if (v._rev > 0) r = 0.5 + 0.35 * Math.abs(Math.sin(v.g.clock.time * 9 + v.id)); if (!v.grounded && v.controls.gas > 0.3 && !(v.kind === 'plane' || v.kind === 'heli' || v.kind === 'ship')) r = Math.min(1.1, r + 0.22); if (v.boosting > 0) r = Math.min(1.12, r + 0.12); if (v.drifting) r = Math.min(1.05, r + 0.06)
+    this.rpm = damp(this.rpm, r, r < this.rpm - 0.2 ? 22 : 9, dt); this.motor?.set(this.rpm, Math.max(v.controls.gas, v.boosting > 0 ? 1 : 0, v._rev))
+    // Tyres: heard for people, and for others only close by.
+    const hard = v.surface === 'road' || v.surface === 'boards', slide = !v.grounded || v.kind === 'hover' || v.kind === 'boat' || v.kind === 'tank' || v.kind === 'ship' ? 0 : v.drifting ? 0.55 : smooth(0.16, 0.45, Math.abs(v.slip)) * smooth(5, 14, v.vel.length()) + (v.controls.brake > 0.5 && v.speed > 7 ? 0.45 : 0); this.squeal = damp(this.squeal, clamp(slide) * (hard ? 1 : 0.35), 12, dt)
+    if (this.squeal > 0.04 && !this.skid && (v.player || v.kind !== 'board')) this.skid = this.g.sfx?.('skid', { at: v, loop: true, volume: 0.01, range: v.player ? 60 : 28 }); if (this.skid) { if (this.squeal < 0.02) { this.skid.stop(0.1); this.skid = undefined } else this.skid.set({ volume: this.squeal * (v.player ? 0.42 : 0.26), pitch: 0.82 + u * 0.32 }) }
+  }
+  stop() { this.motor?.stop(0.3); this.motor = undefined; this.started = false; this.skid?.stop(0.1); this.skid = undefined; this.quiet = 5 }
+}
+export type { Game }
