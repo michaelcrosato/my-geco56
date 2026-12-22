@@ -196,7 +196,7 @@ uniform vec4 gTint;
     ${shiny ? 'gpool = smoothstep( 0.66, 0.74, gn.x * 0.72 + gn.y * 0.28 + gCover.y * 0.13 ) * smoothstep( 0.965, 0.992, gup ) * smoothstep( 0.35, 0.8, gwet ) * smoothstep( 130.0, 35.0, vViewPosition.z );' : ''}
     diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.6 ), sqrt( max( diffuseColor.rgb, vec3( 0.0 ) ) ), 0.35 ), gwet * saturate( gup * 0.7 + 0.6 ) ) * ( 1.0 - 0.35 * gpool );
     normal = normalize( mix( normal, nonPerturbedNormal, max( gdrift * 0.7, gwet * saturate( gup ) * 0.55 ) ) ); // snow and a film of water fill the small dents
-    ${shiny ? `roughnessFactor = mix( mix( roughnessFactor, 0.72, gdrift ), min( roughnessFactor, 0.4 ), gwet * saturate( gup + 0.5 ) ); roughnessFactor = mix( roughnessFactor, 0.03, gpool ); metalnessFactor *= 1.0 - gdrift;
+    ${shiny ? `roughnessFactor = mix( mix( roughnessFactor, 0.72, gdrift ), min( roughnessFactor, 0.4 ), gwet * saturate( gup + 0.5 ) ); roughnessFactor = mix( roughnessFactor, mix( 0.03, 0.16, gRain ), gpool ); metalnessFactor *= 1.0 - gdrift;
     if ( gpool > 0.0 ) {
       vec2 gr = vec2( 0.0 ); float gfar = smoothstep( 0.05, 0.012, fwidth( vGWorld.x ) + fwidth( vGWorld.z ) );
       if ( gRain * gfar > 0.0 ) for ( int i = 0; i < 3; i ++ ) { // rings where drops fall

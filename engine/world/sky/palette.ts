@@ -94,14 +94,15 @@ export type WeatherName = keyof typeof WEATHER
 
 const lum = (c: RGB) => c[0] * 0.25 + c[1] * 0.65 + c[2] * 0.1
 const toward = (c: RGB, t: RGB, k: number, l = lum(c)): RGB => mixRGB(c, [t[0] * l, t[1] * l, t[2] * l], k)
-const COOL: RGB = [0.9, 1.01, 1.14], DUST: RGB = hex('e0a05a', 1.9), ASH: RGB = hex('b08a7c', 3.2)
+const COOL: RGB = [0.9, 1.01, 1.14], MOONLIT: RGB = [0.64, 0.97, 2], DUST: RGB = hex('e0a05a', 1.9), ASH: RGB = hex('b08a7c', 3.2)
 /** The mood of an hour under a weather, and an optional tint over the whole sky. */
 export function weathered(m: Mood, w: Weather, tint: RGB | null): Mood {
-  const o: any = { ...m }, g = w.grey, dark = 1 - w.dark * (1 - 0.65 * m.night), all = lum(m.zen) * 0.25 + lum(m.midA) * 0.3 + lum(m.midS) * 0.2 + lum(m.horA) * 0.25
+  // By day clouds take light away. At night they hide the moon but spread its light, so the land stays bright enough to play in.
+  const o: any = { ...m }, g = w.grey, deep = m.night * m.night, dark = lerp(1 - w.dark, (1 + 0.8 * g) * (1 - 0.25 * w.dark), deep), grey = mixRGB(COOL, MOONLIT, deep), all = lum(m.zen) * 0.25 + lum(m.midA) * 0.3 + lum(m.midS) * 0.2 + lum(m.horA) * 0.25
   // Under a closed sky colour and direction fade: everything moves towards one soft grey, lighter overhead by day.
-  for (const [k, v] of [['zen', 1.02], ['midA', 1.0], ['midS', 1.08], ['horA', 0.98], ['horS', 1.06]] as const) o[k] = toward(m[k], COOL, g * 0.9, lerp(lum(m[k]), all * 1.18 * v, g)).map((x) => x * dark)
-  for (const k of ['lit', 'litA', 'hi', 'lo'] as const) o[k] = toward(m[k], COOL, g * 0.75, lum(m[k])).map((x) => x * lerp(1, dark, k === 'lo' ? 1.25 : 0.9))
-  o.light = toward(m.light, COOL, g * 0.6); o.power = m.power * w.sun; o.glowP = m.glowP * lerp(1, 0.25, g); o.amb = m.amb * w.sky; o.fog = m.fog * w.haze; o.mist = m.mist * w.mist; o.night = m.night * (1 - smooth(0.3, 0.9, g))
+  for (const [k, v] of [['zen', 1.02], ['midA', 1.0], ['midS', 1.08], ['horA', 0.98], ['horS', 1.06]] as const) o[k] = toward(m[k], grey, g * 0.9, lerp(lum(m[k]), all * 1.18 * v, g)).map((x) => x * dark)
+  for (const k of ['lit', 'litA', 'hi', 'lo'] as const) o[k] = toward(m[k], grey, g * 0.75, lum(m[k])).map((x) => x * lerp(1, dark, k === 'lo' ? 1.25 : 0.9))
+  o.light = toward(m.light, grey, g * 0.6); o.power = m.power * w.sun * (1 - 0.6 * deep * g); o.glowP = m.glowP * lerp(1, 0.25, g); o.amb = m.amb * lerp(w.sky, 1 + 0.25 * g, deep); o.fog = m.fog * w.haze; o.mist = m.mist * w.mist; o.night = m.night * (1 - smooth(0.3, 0.9, g))
   if (w.dust > 0) for (const k of ['zen', 'midA', 'midS', 'horA', 'horS', 'glow', 'light', 'lit', 'litA', 'hi', 'lo']) o[k] = toward(o[k], DUST, w.dust * (k === 'zen' ? 0.6 : 0.85))
   if (w.ash > 0) for (const k of ['zen', 'midA', 'midS', 'horA', 'horS', 'glow', 'light', 'lit', 'litA', 'hi', 'lo']) o[k] = toward(o[k], ASH, w.ash * 0.75, lum(o[k]) * lerp(1, 0.7, w.ash))
   if (tint) { const l = Math.max(0.05, lum(tint)), t: RGB = [tint[0] / l, tint[1] / l, tint[2] / l]; for (const k of ['zen', 'midA', 'midS', 'horA', 'horS', 'hi', 'lo', 'glow']) o[k] = toward(o[k], t, k === 'glow' ? 0.4 : 0.72); o.light = toward(o.light, t, 0.25) }
