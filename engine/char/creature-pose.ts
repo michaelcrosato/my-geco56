@@ -25,7 +25,7 @@ export class Pose {
   readonly plays: Playing[] = []
   /** The look on its face. */ face: Face = FACES.neutral; faceName = 'neutral'
   talking = 0; time = fxRng.range(0, 9); /** Holds still: no blinking, no looking about. */ still = false
-  /** Extra things a kind does with its body. */ waddle = 1; wag = 0
+  /** Extra things a kind does with its body. */ waddle = 1; wag = 0; hunch = 0
   private kind: Uint8Array; private lq: Float32Array; private lt: Float32Array; private sc: Float32Array; private rest: Float32Array
   private legAt = new Map<number, number>(); private segs: { chain: Chain; k: number; dir: [number, number, number]; len: number }[] = []; private segAt = new Map<number, number>(); private sp: Float32Array
   private legGeo: { l1: number; l2: number; d1: [number, number, number]; d2: [number, number, number] }[]
@@ -36,7 +36,7 @@ export class Pose {
     const n = rig.at.length; this.q = new Float32Array(n * 4); this.p = new Float32Array(n * 3); this.lq = new Float32Array(n * 4); this.lt = new Float32Array(n * 3); this.sc = new Float32Array(n).fill(1); this.kind = new Uint8Array(n); this.rest = new Float32Array(rig.at.flat())
     rig.legs.forEach((l, i) => { this.kind[l.up] = LEG; this.kind[l.low] = this.kind[l.foot] = HELD; this.legAt.set(l.up, i) })
     for (const c of rig.chains) c.bones.forEach((b, k) => { const a = rig.at[b], z = k + 1 < c.bones.length ? rig.at[c.bones[k + 1]] : c.tip, d = [z[0] - a[0], z[1] - a[1], z[2] - a[2]], len = Math.hypot(d[0], d[1], d[2]) || 0.05; this.kind[b] = CHAIN; this.segAt.set(b, this.segs.length); this.segs.push({ chain: c, k, dir: [d[0] / len, d[1] / len, d[2] / len], len: Math.max(0.06, len) }) })
-    this.sp = new Float32Array(this.segs.length * 6)
+    this.sp = new Float32Array(this.segs.length * 6); this.hunch = look0.extra.includes('hunched') ? look0.head === 'none' ? 0.45 : look0.material === 'stone' ? 0.6 : 1 : 0
     this.legGeo = rig.legs.map((l) => { const a = [l.knee[0] - l.hip[0], l.knee[1] - l.hip[1], l.knee[2] - l.hip[2]], b = [l.ankle[0] - l.knee[0], l.ankle[1] - l.knee[1], l.ankle[2] - l.knee[2]], l1 = Math.hypot(a[0], a[1], a[2]), l2 = Math.hypot(b[0], b[1], b[2]); return { l1, l2, d1: [a[0] / l1, a[1] / l1, a[2] / l1], d2: [b[0] / l2, b[1] / l2, b[2] / l2] } })
   }
   /** Makes the body bounce: below 0 squashes, above 0 stretches. */
@@ -53,6 +53,8 @@ export class Pose {
     // ---- breathing and standing ----
     c[S] += 0.007 * breath * I; this.sc[rig.chest] = 1 + 0.012 * breath; c[LR] += 0.03 * breath * I; c[RR] += 0.03 * breath * I; c[BX] += Math.sin(t * 0.63) * 0.006 * I * (legs ? 1 : 0); c[BR] += Math.sin(t * 0.63) * -0.018 * I; c[HR] += Math.sin(t * 0.47 + 1) * 0.035 * I; c[HP] += Math.sin(t * 1.2 + 0.6) * 0.012
     c[TW] += this.wag * Math.sin(t * 9) * (0.5 + 0.5 * Math.sin(t * 0.7)) * I + Math.sin(t * 1.3) * 0.14
+    // Shoulders forward, arms hanging: for things with bad intentions.
+    if (this.hunch) { const a = this.hunch; c[BP] += 0.2 * a; c[CP] += 0.16 * a; c[HP] -= 0.34 * a; c[HZ] += 0.02 * a; c[LP] += 0.34 * a; c[RP] += 0.34 * a; c[LR] += 0.1 * a; c[RR] += 0.1 * a; c[LE] += 0.25 * a; c[RE] += 0.25 * a; c[BR] += Math.sin(t * 0.9) * 0.03 * a * I }
     // ---- getting about ----
     const f = cadence(v, plan); let duty = 0.6, reach = 0
     if (plan === 'biped') {

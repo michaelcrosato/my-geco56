@@ -146,7 +146,7 @@ export class Creature extends Entity {
   }
   push(v: Vector3) { super.push(v); if (this.walker && v.x * v.x + v.z * v.z > 1) this.walker.knock() }
   /** Sends it flying, tumbling head over heels until it has landed and got up again. */
-  launch(v: { x: number; y: number; z: number }, seconds = 0.9) { this.vel.set(v.x, v.y, v.z); this.walker?.knock(seconds); if (this.walker) this.walker.grounded = false; this.tumble = seconds; const l = Math.hypot(v.x, v.z) || 1; this.spin.set(v.z / l * 9, 0, -v.x / l * 9); this.express('dizzy', seconds + 0.6); return this }
+  launch(v: { x: number; y: number; z: number }, seconds = 0.9) { this.vel.set(v.x, v.y, v.z); this.walker?.knock(seconds); if (this.walker) this.walker.grounded = false; this.tumble = seconds; const l = Math.hypot(v.x, v.z) || 1; this.spin.set(v.z / l * 9, 0, -v.x / l * 9); this.expression('dizzy', seconds + 0.6); return this }
   /** Goes limp and tumbles, then gets up. */
   ragdoll(seconds = 1.2) { return this.launch({ x: this.vel.x, y: Math.max(this.vel.y, 2.5), z: this.vel.z }, seconds) }
   /** Grows or shrinks to a new height in metres, for power-ups and curses. Its weight, reach and jump follow. */
@@ -205,13 +205,13 @@ export class Creature extends Entity {
   /** Looks at a place or an entity with head and eyes for as long as you like. Pass nothing to let it look about by itself. */
   lookAt(target?: Place | null) { this.gazeAt = target ?? null; if (target) toVec(target); return this }
   /** Puts a feeling on its face: 'happy', 'sad', 'angry', 'surprised', 'scared', 'sleepy', 'love', 'dizzy', 'smug', 'worried' …, for some seconds or until you change it. */
-  express(name: Expression, seconds?: number) {
-    if (!(name in FACES)) fail(`${this.label}.express('${name}'): there is no such expression.`, suggest(name, Object.keys(FACES))); this._pose.face = FACES[name] as Face; this._pose.faceName = name; this.mood++
-    if (seconds) { const m = this.mood; this.g.after(seconds, () => { if (m === this.mood) this.express('neutral') }) } return this
+  expression(name: Expression, seconds?: number) {
+    if (!(name in FACES)) fail(`${this.label}.expression('${name}'): there is no such expression.`, suggest(name, Object.keys(FACES))); this._pose.face = FACES[name] as Face; this._pose.faceName = name; this.mood++
+    if (seconds) { const m = this.mood; this.g.after(seconds, () => { if (m === this.mood) this.expression('neutral') }) } return this
   }
   private mood = 0
   /** Shows a feeling with face and body: 'cheer', 'sad', 'angry', 'love', 'laugh', 'scared', 'surprised' …. */
-  emote(name: string, seconds = 1.6) { const face = { cheer: 'joy', laugh: 'joy', dance: 'joy', wave: 'happy', clap: 'happy', cry: 'sad', roar: 'furious' }[name] ?? name; if (face in FACES) this.express(face, seconds); else if (!this.moves.includes(name)) fail(`${this.label}.emote('${name}'): there is no such feeling.`, suggest(name, [...Object.keys(FACES), ...this.moves])); if (findMove(ALIAS[name] ?? name, false, this.own)) { this.play(name); const a = this.acts[this.acts.length - 1]; this.g.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }) } return this }
+  emote(name: string, seconds = 1.6) { const face = { cheer: 'joy', laugh: 'joy', dance: 'joy', wave: 'happy', clap: 'happy', cry: 'sad', roar: 'furious' }[name] ?? name; if (face in FACES) this.expression(face, seconds); else if (!this.moves.includes(name)) fail(`${this.label}.emote('${name}'): there is no such feeling.`, suggest(name, [...Object.keys(FACES), ...this.moves])); if (findMove(ALIAS[name] ?? name, false, this.own)) { this.play(name); const a = this.acts[this.acts.length - 1]; this.g.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }) } return this }
   /** Moves its mouth for some seconds, as if talking. */
   talk(seconds = 1.5) { this._pose.talking = seconds; return this }
   /** Says something in a speech box (see docs: ui) and moves its mouth. */
@@ -239,7 +239,7 @@ export class Creature extends Entity {
   // ---- in the engine ----
   private flinch(i: Hurt) { this.flash = 0.13; this._pose.bump(-4.5); this._pose.flick(1.5); const a = this.acting; if (this.alive && this.hp > 0 && (!a || a === 'hit')) this.play(i.amount > this.maxHp * 0.34 ? 'hit_big' : 'hit') }
   _afterDeath() {
-    this.addTag('corpse'); this.stop(); this.express('dead'); this.play('die', { fade: 0.05 }); this.walker?.move(0, 0, false); for (const c of this.body?.colliders ?? []) c.setCollisionGroups(GROUPS.ghost)
+    this.addTag('corpse'); this.stop(); this.expression('dead'); this.play('die', { fade: 0.05 }); this.walker?.move(0, 0, false); for (const c of this.body?.colliders ?? []) c.setCollisionGroups(GROUPS.ghost)
     this.g.after(1.7, () => { this.play('vanish'); this.g.after(0.36, () => this.remove()) })
   }
   /** @internal one step of the rules */
@@ -318,7 +318,7 @@ export interface PortraitOptions extends CreatureLookOptions {
   /** Colour behind it. Default one that suits it. */
   background?: Tint
   /** How it feels: 'happy', 'angry' …. */
-  express?: string
+  expression?: string
   /** A move to catch it in, half way through: 'wave', 'cheer'. */
   move?: string
   /** Turned this far away from you, in radians. */
@@ -327,10 +327,10 @@ export interface PortraitOptions extends CreatureLookOptions {
 const pictures = new Map<string, string>()
 /** Takes a creature's picture with the game's own light. It is only a picture: nothing is added to the world. */
 function portrait(g: Game, of: Creature | CreatureKind | CreatureLookOptions, o: PortraitOptions): string {
-  const { size = 256, view = 'face', background, express = 'happy', move, turn = 0.42, ...look } = o, m = of instanceof Creature ? of.made : resolve(of, look), key = JSON.stringify([m.look, m.colors, size, view, String(background), express, move, turn, g.render.lookName]); const had = pictures.get(key); if (had) return had
-  if (!(express in FACES)) fail(`g.portrait(): there is no expression '${express}'.`, suggest(express, Object.keys(FACES)))
+  const { size = 256, view = 'face', background, expression = 'happy', move, turn = 0.42, ...look } = o, m = of instanceof Creature ? of.made : resolve(of, look), key = JSON.stringify([m.look, m.colors, size, view, String(background), expression, move, turn, g.render.lookName]); const had = pictures.get(key); if (had) return had
+  if (!(expression in FACES)) fail(`g.portrait(): there is no expression '${expression}'.`, suggest(expression, Object.keys(FACES)))
   const h = g.herd, { plant, grown } = grownFor(g, m), R = plant.rig, row = h.join(grown), r = g.render, gl = r.gl, scene = g.scene, { coat } = dress(h, row, m, plant, 1), pose = new Pose(R, m.look), mv = move ? findMove(ALIAS[move] ?? move, m.look.plan === 'quadruped') : undefined
-  pose.face = FACES[express]; if (mv) pose.plays.push({ move: mv, t: mv.dur * (mv.hit > 0 ? mv.hit : 0.42), speed: 1, w: 1, ending: false, upper: false, fade: 1, loop: false }); pose.still = true
+  pose.face = FACES[expression]; if (mv) pose.plays.push({ move: mv, t: mv.dur * (mv.hit > 0 ? mv.hit : 0.42), speed: 1, w: 1, ending: false, upper: false, fade: 1, loop: false }); pose.still = true
   const drive: Drive = { side: 0, ahead: 0, turn: 0, up: 0, grounded: true, phase: 0, run: 0, sx: 0, sz: 0, yaw: 0, px: 0, py: 0, pz: 0, unit: 1, jumped: true, wet: false, gaze: { x: Math.sin(-turn) * 4, y: 0.1, z: Math.cos(turn) * 4 } }; for (let i = 0; i < 40; i++) { pose.update(1 / 30, drive); drive.jumped = false } pose.send(h.data, row)
   // Everything else steps aside for a moment.
   const info = (h.mesh as any)._instanceInfo as { visible: boolean }[], seen = info.map((x) => x.visible), kids = scene.children.map((x) => x.visible), Q = pose.root, far = -900; scene.children.forEach((x) => { x.visible = (x as any).isLight || x === h.mesh || x === h.fur }); r.pipeline.late.visible = false; info.forEach((x) => { x.visible = false })
@@ -355,7 +355,7 @@ declare module '../game' {
      * g.creature('fox', { pos: [2, 3], color: 'plum' }), g.creature({ body: 'pear', eyes: 'big', eyeCount: 3, horns: 'ram', color: 'teal' }, { pos: [0, 5] }).
      */
     creature(spec: CreatureKind | CreatureLookOptions, o?: CreatureOptions): Creature
-    /** A picture of a creature for menus, cards and speech boxes, as the src of an image: g.portrait('panda', { express: 'joy' }). */
+    /** A picture of a creature for menus, cards and speech boxes, as the src of an image: g.portrait('panda', { expression: 'joy' }). */
     portrait(of: Creature | CreatureKind | CreatureLookOptions, o?: PortraitOptions): string
   }
 }

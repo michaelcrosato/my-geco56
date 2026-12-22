@@ -26,7 +26,7 @@ Walks, gallops, hops, flies or swims at the speed it really moves, plants its fe
 | `await play(name, { at: [[0.3, fn]], loop, upper, speed })` | true when over, false if replaced. `stop()` |
 | `await strike({ power, range, push, move })` | its own attack; hurts what is in front at the right moment, never its own `team`; gives the list it hit |
 | `charge(0..1)` | winds up, trembling; 0 lets go |
-| `lookAt(target)` · `express('angry', seconds?)` · `emote('cheer')` · `talk(seconds)` · `say(text)` | face and feelings |
+| `lookAt(target)` · `expression('angry', seconds?)` · `emote('cheer')` · `talk(seconds)` · `say(text)` | face and feelings |
 | `launch(velocity)` · `ragdoll()` · `push(v)` | knocked about |
 | `resize(3)` · `restyle({ color, hat })` · `wear('crown')` · `tint(color)` | change it while it lives |
 | `hold('right', 'sword_iron')` · `socket('hat')` | carries models; sockets: right left back hat face neck |
@@ -35,7 +35,7 @@ Walks, gallops, hops, flies or swims at the speed it really moves, plants its fe
 
 **Expressions** neutral happy joy sad angry furious surprised scared sleepy love dizzy dead star smug wink worried cheeky bored
 
-`g.portrait('panda', { express: 'joy', hat: 'crown' })` gives a picture for menus and speech boxes, ready for an image's `src`.
+`g.portrait('panda', { expression: 'joy', hat: 'crown' })` gives a picture for menus and speech boxes, ready for an image's `src`.
 
 Events: `step`, `jump`, `land` ({ speed }), `dash`, `strike` (list), `hurt`, `death`. Read `speed run height r eye grounded acting made.kind`.
 
@@ -66,7 +66,7 @@ g.camera.follow(g.all('player'), 'group')
 ```
 
 ## Good to know
-- Make bosses bigger and slower: `tall: 4, speed: 1.2`, `express('furious')`, `play('roar')`, then `strike({ move: 'heavy', range: 3 })` or `'slam'`, `'spin'`, `'stomp'`.
+- Make bosses bigger and slower: `tall: 4, speed: 1.2`, `expression('furious')`, `play('roar')`, then `strike({ move: 'heavy', range: 3 })` or `'slam'`, `'spin'`, `'stomp'`.
 - `physics: 'none'` makes a model you move yourself: riders, statues, shop windows. For a driver: `kart.attach(c); c.play('drive')`.
 - A new form takes about 30 ms, once; colours are free. Make unusual ones when the scene starts.
 - Looping moves such as `dance` run until `stop()` or the next `play()`; do not await them.

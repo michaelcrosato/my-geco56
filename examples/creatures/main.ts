@@ -23,7 +23,7 @@ game({
     seeds(g) { stage(g); rows(g, Array.from({ length: 36 }, (_, i) => [{ seed: i + 1 }]), { across: 12 }) },
     colors(g) { stage(g); rows(g, (['cat', 'dragon', 'rabbit', 'monster'] as const).flatMap((k) => ['tomato', 'orange', 'gold', 'yellowgreen', 'turquoise', 'dodgerblue', 'mediumpurple', 'hotpink', 'ivory', '#5a4a48'].map((color) => [k, { color }] as [CreatureKind, CreatureOptions])), { across: 10 }) },
     hats(g) { stage(g); rows(g, (['crown', 'party', 'top', 'wizard', 'cap', 'beanie', 'cowboy', 'viking', 'halo', 'bow', 'flower', 'chef', 'helmet', 'headphones'] as const).map((hat, i) => [kinds[i], { hat }]), { across: 7 }) },
-    faces(g) { stage(g); const f = ['happy', 'joy', 'sad', 'angry', 'surprised', 'scared', 'sleepy', 'love', 'dizzy', 'star', 'wink', 'smug']; rows(g, (['bear', 'monster', 'robot'] as const).flatMap((k) => f.map(() => [k] as [CreatureKind])), { across: 12 }).forEach((c, i) => c.express(f[i % 12])) },
+    faces(g) { stage(g); const f = ['happy', 'joy', 'sad', 'angry', 'surprised', 'scared', 'sleepy', 'love', 'dizzy', 'star', 'wink', 'smug']; rows(g, (['bear', 'monster', 'robot'] as const).flatMap((k) => f.map(() => [k] as [CreatureKind])), { across: 12 }).forEach((c, i) => c.expression(f[i % 12])) },
     /** Film strips: every copy is a little further into the same move. */
     moves(g) {
       stage(g); const list: [CreatureKind, string, number][] = [['fox', 'cheer', 1], ['bear', 'attack', 0.5], ['slime', 'attack', 0.8], ['dinosaur', 'attack', 0.55], ['cow', 'attack', 0.6], ['penguin', 'dance', 1.8], ['pig', 'die', 1], ['cat', 'wave', 1.3]], n = 10
@@ -33,7 +33,7 @@ game({
     crowd(g) { stage(g, 'storybook'); g.camera.look([0, 10, 19], [0, 0, 0], 42); for (let i = 0; i < 60; i++) wander(g, g.creature(g.pick(kinds), { pos: [g.range(-12, 12), g.range(-9, 7)], seed: i })) },
     play(g) {
       stage(g); for (let i = 0; i < 5; i++) g.box({ pos: [g.range(-9, 9), 0.25 + i * 0.12, g.range(-9, 9)], size: [2.4, 0.5 + i * 0.24, 2.4], mat: g.pick(['#e07a5f', '#81b29a', '#f2cc8f']) })
-      for (let i = 0; i < 16; i++) { const c = wander(g, g.creature(g.pick(kinds), { pos: [g.range(-12, 12), g.range(-12, 12)], seed: i, tag: 'friend', hp: 30 })); c.on('hurt', () => c.express('sad', 2)) }
+      for (let i = 0; i < 16; i++) { const c = wander(g, g.creature(g.pick(kinds), { pos: [g.range(-12, 12), g.range(-12, 12)], seed: i, tag: 'friend', hp: 30 })); c.on('hurt', () => c.expression('sad', 2)) }
       let at = 0; const hero = g.creature('panda', { pos: [0, 0], control: true, camera: 'third' })
       g.update(() => {
         if (g.input.pressed('next')) { at = (at + 1) % kinds.length; hero.restyle({ kind: kinds[at] }); hero.play('appear') }

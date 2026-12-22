@@ -291,8 +291,8 @@ function crown(m: Maker, rig: Rig, s: Look, c: Top) {
   const e = S('ears') * h
   if (s.ears !== 'none') m.both(() => {
     const one = (at: V3) => m.pair('ear', head, at)
-    if (s.ears === 'round' || s.ears === 'mouse' || s.ears === 'fluffy') {
-      const big = s.ears === 'mouse' ? 1.65 : s.ears === 'fluffy' ? 1.45 : 1, a = s.ears === 'round' ? 0.78 : 0.95, p = spot(a, -0.1), d: V3 = [Math.sin(a), Math.cos(a), 0], r = 0.082 * e * big, q = add(p, d, r * 0.5), b = one(add(p, d, -0.02))
+    if (s.ears === 'round' || s.ears === 'mouse' || s.ears === 'fluffy' || s.ears === 'monkey') {
+      const big = s.ears === 'mouse' ? 1.65 : s.ears === 'fluffy' ? 1.45 : 1.1, a = s.ears === 'round' ? 0.78 : s.ears === 'monkey' ? 1.42 : 0.95, p = spot(a, -0.1), d: V3 = [Math.sin(a), Math.cos(a), 0], r = 0.082 * e * big, q = add(p, d, r * 0.5), b = one(add(p, d, -0.02))
       m.ball(b[0], q, [r, r, r * (big > 1.5 ? 0.3 : 0.5)], { k: 0.028, rot: [0, big > 1 ? -0.25 : -0.12, 0] }); m.ball(b[0], add(q, [r * 0.02, 0, r * 0.52]), [r * 0.66, r * 0.66, r * 0.36], { carve: true, fine: true, k: 0.02, rot: [0, -0.12, 0] }); m.tone(ACCENT, 'ball', add(q, [0, 0, r * 0.42]), [r * 0.68, r * 0.68, r * 0.5]); rig.chains.push({ bones: [b[0]], side: 1, tip: add(q, d, r), soft: 0.35, heavy: 0, what: 'ear' }, { bones: [b[1]], side: -1, tip: flip(add(q, d, r)), soft: 0.35, heavy: 0, what: 'ear' })
     } else if (s.ears === 'cat' || s.ears === 'fox' || s.ears === 'horse' || s.ears === 'pig') {
       const f = s.ears === 'fox', ho = s.ears === 'horse', pig = s.ears === 'pig', a = ho ? 0.5 : pig ? 0.72 : 0.66, len = (f ? 0.17 : ho ? 0.13 : pig ? 0.125 : 0.125) * e, r0 = (f ? 0.082 : ho ? 0.045 : pig ? 0.07 : 0.08) * e, p = spot(a, -0.05, -0.03), d = norm([Math.sin(a) * 0.72, 0.9, pig ? 0.35 : 0.02]), tip = add(p, d, len + 0.03), b = one(p)

@@ -299,7 +299,7 @@
      "doc": ""
     },
     "ears": {
-     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
+     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"monkey\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
      "optional": true,
      "doc": ""
     },
@@ -406,7 +406,7 @@
     "extra": {
      "type": "string[]",
      "optional": true,
-     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail'."
+     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail', 'hunched'."
     },
     "seed": {
      "type": "number",
@@ -599,7 +599,7 @@
      "doc": ""
     },
     "ears": {
-     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
+     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"monkey\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
      "optional": true,
      "doc": ""
     },
@@ -706,7 +706,7 @@
     "extra": {
      "type": "string[]",
      "optional": true,
-     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail'."
+     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail', 'hunched'."
     },
     "seed": {
      "type": "number",
@@ -1233,7 +1233,7 @@
      "optional": true,
      "doc": "Colour behind it. Default one that suits it."
     },
-    "express": {
+    "expression": {
      "type": "string",
      "optional": true,
      "doc": "How it feels: 'happy', 'angry' …."
@@ -1299,7 +1299,7 @@
      "doc": ""
     },
     "ears": {
-     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
+     "type": "\"none\" | \"pig\" | \"cat\" | \"cow\" | \"fox\" | \"elephant\" | \"mouse\" | \"monkey\" | \"horse\" | \"round\" | \"long\" | \"fluffy\" | \"floppy\"",
      "optional": true,
      "doc": ""
     },
@@ -1406,7 +1406,7 @@
     "extra": {
      "type": "string[]",
      "optional": true,
-     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail'."
+     "doc": "Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail', 'hunched'."
     },
     "seed": {
      "type": "number",
@@ -2019,8 +2019,8 @@
   },
   {
    "on": "Creature",
-   "name": "express",
-   "sig": "express(name: Expression, seconds?: number)",
+   "name": "expression",
+   "sig": "expression(name: Expression, seconds?: number)",
    "doc": "Puts a feeling on its face: 'happy', 'sad', 'angry', 'surprised', 'scared', 'sleepy', 'love', 'dizzy', 'smug', 'worried' …, for some seconds or until you change it.",
    "file": "engine/char/creature.ts"
   },
@@ -2609,7 +2609,7 @@
    "on": "Game",
    "name": "portrait",
    "sig": "portrait(of: Creature | CreatureKind | CreatureLookOptions, o?: PortraitOptions): string",
-   "doc": "A picture of a creature for menus, cards and speech boxes, as the src of an image: g.portrait('panda', { express: 'joy' }).",
+   "doc": "A picture of a creature for menus, cards and speech boxes, as the src of an image: g.portrait('panda', { expression: 'joy' }).",
    "file": "engine/char/creature.ts"
   },
   {
