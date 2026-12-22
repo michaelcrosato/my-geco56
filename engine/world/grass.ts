@@ -7,6 +7,8 @@ import { GLOBALS } from '../render/chunks'
 import { GRID_GLSL } from './terrain'
 
 export type GrassKind = 'grass' | 'wheat' | 'reed' | 'flower' | 'daisy' | 'tulip' | 'lavender' | 'bell' | 'clover' | 'sprout'
+/** Petals, ears and heads when nobody asks for a colour. */
+const PETALS: Partial<Record<GrassKind, string[]>> = { wheat: ['#e8b64a', '#f4cf74', '#d99a34', '#ffe09a'], flower: ['#ff4d4d', '#ffb03a', '#ff6f9c', '#8a5cf0'], tulip: ['#ff3d4f', '#ffc21f', '#ff7ab8', '#ffffff'], lavender: ['#8a5cf0', '#a77bff', '#6f7bff', '#c07af0'], bell: ['#5f78ff', '#8a68ff', '#7d9bff', '#a98cff'], clover: ['#ffffff', '#ffd6ea', '#ffffff', '#f7b8d8'], reed: ['#7a5230', '#8c6238', '#6b4526', '#96703f'], sprout: ['#b8e070', '#d8f08a', '#a4d45c', '#e6f7a0'] }
 export interface GrassLayer {
   kind: GrassKind
   /** Metres tall. */ tall?: number
@@ -38,6 +40,8 @@ const bells = (n: number, r: number, from: number): Piece => { const v: number[]
 const ear = (rings: number, r: number, from: number, sides = 3): Piece => { const v: number[][] = [], i: number[] = []; for (let k = 0; k <= rings; k++) { const t = k / rings, w = r * Math.sin(Math.PI * (0.12 + t * 0.86)); for (let s = 0; s < sides; s++) { const a = s / sides * 6.283 + k * 0.6; v.push([Math.cos(a) * w, from + (1 - from) * t, Math.sin(a) * w, 1]) } } for (let k = 0; k < rings; k++) for (let s = 0; s < sides; s++) { const a = k * sides + s, b = k * sides + (s + 1) % sides; i.push(a, b, a + sides, a + sides, b, b + sides) } return { v, i } }
 /** Florets in rings up a spike. */
 const spike = (rings: number, r: number, from: number): Piece => { const v: number[][] = [], i: number[] = []; for (let k = 0; k <= rings; k++) { const t = k / rings, w = r * (1 - t * 0.7) * (k % 2 ? 1 : 0.5) * (k === rings ? 0 : 1); for (let s = 0; s < 4; s++) v.push([Math.cos(s * 1.571 + k * 0.5) * w, from + (1 - from) * t, Math.sin(s * 1.571 + k * 0.5) * w, k % 2 ? 1 : 1.2]) } for (let k = 0; k < rings; k++) for (let s = 0; s < 4; s++) { const a = k * 4 + s, b = k * 4 + (s + 1) % 4; i.push(a, b, a + 4, a + 4, b, b + 4) } return { v, i } }
+/** The closed cup of a tulip with pointed petals. */
+const cup = (r: number, from: number, sides = 6): Piece => { const v: number[][] = [], i: number[] = [], h = 1 - from; for (let s = 0; s < sides; s++) { const a = s / sides * 6.283, c = Math.cos(a), d = Math.sin(a), tip = s % 2 === 0; v.push([c * r * 0.3, from, d * r * 0.3, 1.25], [c * r, from + h * 0.42, d * r, tip ? 1 : 1.12], [c * r * (tip ? 0.72 : 0.62), from + h * (tip ? 1.04 : 0.78), d * r * (tip ? 0.72 : 0.62), tip ? 1 : 1.2]) } for (let s = 0; s < sides; s++) { const a = s * 3, b = (s + 1) % sides * 3; i.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2) } return { v, i } }
 const stem = (top = 1): Piece => ({ v: [[-0.35, 0, 0, 0], [0.35, 0, 0, 0], [0, top, 0, 0]], i: [0, 1, 2] })
 const leafAt = (a: number, y: number, l: number, w: number): Piece => { const c = Math.cos(a), s = Math.sin(a); return { v: [[0, y, 0, 0], [c * l * 0.5 - s * w, y + 0.12, s * l * 0.5 + c * w, 0], [c * l * 0.5 + s * w, y + 0.12, s * l * 0.5 - c * w, 0], [c * l, y + 0.1, s * l, 0]], i: [0, 1, 2, 2, 1, 3] } }
 /** From afar a flower is two coloured triangles on a stalk. */
@@ -46,7 +50,7 @@ const PLANTS: Record<GrassKind, (lod: number) => Piece> = {
   grass: (l) => blade([4, 2, 1][l]), sprout: (l) => join(blade(l ? 1 : 2), leafAt(0.4, 0.25, 3, 0.8), leafAt(2.6, 0.35, 3, 0.8), leafAt(4.6, 0.3, 3, 0.8)),
   wheat: (l) => l ? join(stem(0.8), { v: [[-0.9, 0.7, 0, 1], [0.9, 0.7, 0, 1], [0, 1, 0, 1]], i: [0, 1, 2] }) : join(stem(0.78), ear(l ? 1 : 2, 1.25, 0.7), leafAt(1, 0.3, 6, 0.7)),
   reed: (l) => l > 1 ? join(blade(1), stem(1)) : join(stem(0.8), ear(2, 1.5, 0.72, 4), blade(3)),
-  flower: (l) => l ? join(stem(), petals(l > 1 ? 2 : 4, 4.6, 2, 1, 0)) : join(stem(), petals(5, 4.4, 3), leafAt(0.7, 0.3, 4, 0.9)), daisy: (l) => l ? join(stem(), petals(l > 1 ? 2 : 4, 4.4, 0, 1, 0)) : join(stem(), petals(8, 4.2, 0, 1, 0.34)), tulip: (l) => l ? join(stem(0.8), dot2(3, 0.7)) : join(stem(0.8), ear(2, 2.6, 0.72, 4), leafAt(1, 0.05, 5, 1.1)),
+  flower: (l) => l ? join(stem(), petals(l > 1 ? 2 : 4, 4.6, 2, 1, 0)) : join(stem(), petals(5, 4.4, 3), leafAt(0.7, 0.3, 4, 0.9)), daisy: (l) => l ? join(stem(), petals(l > 1 ? 2 : 4, 4.4, 0, 1, 0)) : join(stem(), petals(8, 4.2, 0, 1, 0.34)), tulip: (l) => l > 1 ? join(stem(0.8), dot2(3, 0.7)) : join(stem(0.78), cup(3.1, 0.72, l ? 4 : 6), leafAt(1, 0.05, 6, 1.3), leafAt(4, 0.08, 5, 1.2)),
   lavender: (l) => l ? join(stem(0.55), dot2(1.5, 0.42)) : join(stem(0.55), spike(7, 1.7, 0.36)), bell: (l) => l ? join(stem(), bells(l > 1 ? 1 : 3, 3.4, 0.66)) : join(stem(), bells(6, 2.6, 0.52), leafAt(1.2, 0.1, 6, 0.9)), clover: () => join(leafAt(0, 0.8, 5, 1.8), leafAt(2.1, 0.8, 5, 1.8), leafAt(4.2, 0.8, 5, 1.8), stem(0.8)),
 }
 
@@ -63,7 +67,7 @@ export class GrassField {
     const q = g.render.quality, k = Math.min(1.4, q.grass), tiny = o.kind === 'grass' || o.kind === 'wheat', tall = o.tall ?? 0.42
     const far = this.far = (tiny ? 62 + 40 * Math.min(1, k) : 34 + 26 * k) * (tall > 0.7 ? 1.25 : 1) * (q.name === 'low' ? 0.62 : 1), density = (o.density ?? (tiny ? 62 : 1.5)) * (tiny ? 0.18 + 0.82 * k : 0.4 + 0.6 * k), per = Math.max(3, Math.min(5200, Math.round(CELL * CELL * density)))
     const thin = tiny ? [1, 0.32, 0.1] : [1, 0.5, 0.22], wide = Math.sqrt(1 / (0.18 + 0.82 * Math.min(1, k))), cuts = tiny ? [0, far * 0.16, far * 0.44, far] : [0, far * 0.2, far * 0.5, far]
-    const cols = (o.colors ?? [o.tip ?? '#ffffff']).map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % Math.max(1, (o.colors ?? [1]).length)].clone())
+    const own = o.colors ?? PETALS[o.kind] ?? [o.tip ?? '#ffffff'], cols = own.map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % own.length].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
     this.uniforms = { ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(cuts[1], cuts[2], far, tiny ? 1 : 0) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, 0) } }
     const m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind

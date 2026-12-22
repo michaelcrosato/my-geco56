@@ -160,8 +160,10 @@ class World extends Scenery {
     this.fence(); lap('water', timing)
     if (o.sky !== false) this.light(o)
     if (o.ambience !== false) (g as any).ambience?.(b.ambience)
-    lap('sky', timing)
+    const audio = (g as any).audio; if (audio) audio.surface = this.underfoot; lap('sky', timing)
   }
+  /** What footsteps sound like: the ground, unless someone stands on a thing above it. */
+  private underfoot = (x: number, z: number, e?: Entity) => { if (e && e.pos.y > this.height(x, z) + 0.6) return undefined; const s = this.g.surfaceAt!(x, z); return s === 'ash' ? 'dirt' : s === 'crystal' ? 'stone' : s }
   /** Grass and flowers. */
   private sow(details: number) {
     for (const l of this.def.grass) { const k = l.kind === 'grass' || l.kind === 'wheat' ? this.grassAmount : this.grassAmount * details; if (k <= 0) continue; const toy = this.plants.toy, blade = l.kind === 'grass' || l.kind === 'wheat', f = new GrassField(this.g, this.source, { ...l, density: (l.density ?? (l.kind === 'grass' ? 62 : 2)) * k * (toy && blade ? 0.3 : 1), ...(toy ? { width: (l.width ?? 0.017) * (blade ? 2.6 : 1.7), tall: (l.tall ?? 0.42) * (blade ? 0.75 : 1) } : {}) }); this.fields.push(f); this.root.add(f.root) }
@@ -256,12 +258,12 @@ class World extends Scenery {
     this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(1) }
   }
-  dispose() { for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
+  dispose() { const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
 }
 /** The biome's ground with some layers taken from the material library. */
 function dressed(g: Game, spec: GroundSpec, m: GroundOptions): GroundSpec {
   const L = { ...spec.layers }; for (const [k, name] of [['a', m.ground], ['path', m.path], ['cliff', m.cliff], ['shore', m.shore]] as const) if (name) { const lib = g.assets.need('material', name, 'g.world materials'); L[k] = { ...(L[k] ?? L.a), mat: name, raw: true, tile: lib.tile ?? 3, bump: lib.bump ?? 1, rough: undefined } }
-  return { ...spec, layers: L, ...(m.cliff ? { bands: 0 } : {}), ...(m.ground ? { grass: undefined } : {}) }
+  return { ...spec, layers: L, ...(m.cliff ? { bands: 0 } : {}), ...(m.ground ? { grass: /grass|moss|lawn|meadow/.test(m.ground) ? g.assets.meta('material', m.ground)?.avg : undefined } : {}) }
 }
 const EDGES: Record<Edge, Edge> = { mountains: 'mountains', cliffs: 'cliffs', forest: 'forest', water: 'water', none: 'none' }
 
@@ -312,6 +314,7 @@ export const worldPlugin: Plugin = {
     if (!live && !loose && !waters.length && !fields.length) return
     const cams = g.render.rigs.map((r) => r.three); eyes.length = 0
     g.render.rects().forEach(([, , w, h], i) => { const c = cams[i]; if (!c) return; c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(); eyes.push(c.position); (F[i] ??= new Frustum()).setFromProjectionMatrix(PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) })
+    for (const s of (g.render as any).spots ?? []) s.shadow?.camera.layers.enable(1) // plants cast their shadows from a layer of their own
     press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F)
     if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); for (const w of waters) w.frame(alpha, ripples) }
   },

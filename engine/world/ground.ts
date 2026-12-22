@@ -96,6 +96,46 @@ vec3 bigTint( Spot s, float hollow ) { float v = s.a.r * 0.65 + s.a.g * 0.15 + s
 vec3 rockBands( float y, vec2 xz, Spot s ) { float v = y * 0.42 + ( s.a.r - 0.5 ) * 5.0 + ( s.b.r - 0.5 ) * 0.7; float f = texture( tNoise, vec2( v * 0.061, 0.37 ) ).r, k = texture( tNoise, vec2( v * 0.27, 0.71 ) ).g; return mix( vec3( 1.0 ), mix( vec3( 0.74, 0.62, 0.6 ), vec3( 1.24, 1.13, 1.0 ), smoothstep( 0.3, 0.7, f * 0.65 + k * 0.35 ) ), uTop.w ); }
 `
 
+/** A colour as a vector for shaders. */
+const col = (s: string) => { const c = new Color(s); return new Vector3(c.r, c.g, c.b) }
+/** Paints layers of ground into two stacks of pictures: colour with height, and slope with roughness and shade. */
+export function paintLayers(g: Game, L: (Layer | undefined)[], toy = false): { a: Texture; b: Texture } {
+  const q = g.render.quality, size = q.name === 'low' ? 256 : 512, none = L[0]!
+  const lib = L.map((l) => l?.mat && g.assets.has('texture', `${l.mat}/color`) ? { c: g.assets.texture(`${l.mat}/color`), n: g.assets.has('texture', `${l.mat}/normal`) ? g.assets.texture(`${l.mat}/normal`) : null, o: g.assets.has('texture', `${l.mat}/orm`) ? g.assets.texture(`${l.mat}/orm`) : null } : null)
+  const paint = paintGlsl(L.map((l) => (l ?? none).paint))
+  const a = bakeArray(g, {
+    w: size, layers: L.length, repeat: true, mips: true, aniso: q.anisotropy,
+    uniforms: { uKind: { value: 0 }, c0: { value: new Vector3() }, c1: { value: new Vector3() }, c2: { value: new Vector3() }, c3: { value: new Vector3() }, tMap: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uToy: { value: toy ? 1 : 0 } },
+    each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.c0.value.copy(col(l.colors[0])); u.c1.value.copy(col(l.colors[1])); u.c2.value.copy(col(l.colors[2])); u.c3.value.copy(col(l.accent ?? l.colors[2])); u.tMap.value = m?.c ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m ? 1 : 0, l.keep ?? 0.35, m?.o ? 1 : 0, l.raw ? 1 : 0) },
+    frag: paint + /* glsl */`uniform int uKind; uniform vec3 c0, c1, c2, c3; uniform sampler2D tMap; uniform sampler2D tO; uniform vec4 uLib; uniform float uToy;
+vec3 ramp( float t ) { return t < 0.5 ? mix( c0, c1, t * 2.0 ) : mix( c1, c2, t * 2.0 - 1.0 ); }
+void main() { Ink i = paintGround( uKind, vUv ); vec3 c = mix( ramp( i.t ), c3 * ( 0.6 + 0.6 * i.t ), clamp( i.k, 0.0, 1.0 ) ); float h = i.h;
+  if ( uLib.x > 0.5 ) { vec4 t = texture( tMap, vUv ), av = textureLod( tMap, vUv, 12.0 ); float l = dot( t.rgb, vec3( 0.3, 0.6, 0.1 ) ), la = dot( av.rgb, vec3( 0.3, 0.6, 0.1 ) ); vec3 own = t.rgb / max( av.rgb, vec3( 0.02 ) ) * c1; c = mix( ramp( clamp( 0.5 + ( l - la ) / max( la, 0.05 ) * 0.55, 0.0, 1.0 ) ), own, uLib.y ); if ( uLib.w > 0.5 ) c = t.rgb; h = uLib.z > 0.5 ? texture( tO, vUv ).b : clamp( 0.5 + ( l - la ) * 1.5, 0.0, 1.0 ); }
+  if ( uToy > 0.5 ) { c = mix( c1, c, 0.12 ); h = 0.5; }
+  o = vec4( sqrt( c ), h ); }`,
+  })
+  const b = bakeArray(g, {
+    w: size, layers: L.length, repeat: true, mips: true, aniso: q.anisotropy,
+    uniforms: { uDry: { value: new Vector2() }, tA: { value: a }, tN: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uSize: { value: size }, uRough: { value: 0 }, uTile: { value: 1 }, uToy: { value: toy ? 1 : 0 } },
+    each: (i, u) => { const l = L[i] ?? none, m = lib[i], wet = WET[l.paint]; u.uDry.value.set(...(wet ?? [0.9, 0.9])); u.tN.value = m?.n ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m?.n ? 1 : 0, m?.o ? 1 : 0, l.bump ?? 1, 0); u.uRough.value = l.rough ?? -1; u.uTile.value = l.tile ?? 4 },
+    frag: /* glsl */`uniform int uLayer; uniform vec2 uDry; uniform sampler2DArray tA; uniform sampler2D tN, tO; uniform vec4 uLib; uniform float uSize, uRough, uTile, uToy;
+float H( vec2 q, float lod ) { return textureLod( tA, vec3( q, float( uLayer ) ), lod ).a; }
+void main() { float e = 1.0 / uSize; vec2 d = vec2( H( vUv + vec2( e, 0 ), 0.0 ) - H( vUv - vec2( e, 0 ), 0.0 ), H( vUv + vec2( 0, e ), 0.0 ) - H( vUv - vec2( 0, e ), 0.0 ) ) * uSize * 0.0275;
+  vec2 n = -d * uLib.z; float h = H( vUv, 0.0 ), r = mix( uDry.x, uDry.y, smoothstep( 0.3, 0.42, h ) ), ao = clamp( 1.0 - ( H( vUv, 3.5 ) - h ) * 1.6, 0.35, 1.0 );
+  if ( uLib.x > 0.5 ) { n = ( texture( tN, vUv ).xy * 2.0 - 1.0 ) * uLib.z; } if ( uLib.y > 0.5 ) { vec3 m = texture( tO, vUv ).rgb; r = m.g; ao = m.r; }
+  if ( uRough >= 0.0 ) r = uRough; if ( uToy > 0.5 ) { n = vec2( 0.0 ); ao = 1.0; r = 0.9; }
+  n = n / max( 1.0, length( n ) / 0.92 ); o = vec4( n * 0.5 + 0.5, r, ao ); }`,
+  })
+  return { a, b }
+}
+
+const stones = new WeakMap<Game, { uniforms: Record<string, { value: any }>; loose: true }>()
+/** What rocks are made of where there is no landscape. */
+export function looseStone(g: Game) {
+  let s = stones.get(g); if (!s) { const { a, b } = paintLayers(g, [{ paint: 'rock', colors: ['#57554f', '#858178', '#b4afa1'], accent: '#7b8f4a', surface: 'rock' }]); stones.set(g, s = { uniforms: { tGroundA: { value: a }, tGroundB: { value: b }, tNoise: { value: worldNoise(g) } }, loose: true }) }
+  return s
+}
+
 export class Ground {
   readonly material: MeshStandardMaterial
   /** What the ground looks like from above, in one picture: grass, rocks and the minimap take their colours from it. */
@@ -104,32 +144,8 @@ export class Ground {
   private a: Texture; private b: Texture; private pass?: Pass; private target: WebGLRenderTarget
   readonly layers: (Layer | undefined)[]
   constructor(readonly g: Game, readonly terrain: Terrain, readonly spec: GroundSpec, level: number, toy = false) {
-    const L = this.layers = ORDER.map((k) => spec.layers[k]), q = g.render.quality, size = q.name === 'low' ? 256 : 512, col = (s: string) => { const c = new Color(s); return new Vector3(c.r, c.g, c.b) }, none = L[0]!
-    const lib = L.map((l) => l?.mat && g.assets.has('texture', `${l.mat}/color`) ? { c: g.assets.texture(`${l.mat}/color`), n: g.assets.has('texture', `${l.mat}/normal`) ? g.assets.texture(`${l.mat}/normal`) : null, o: g.assets.has('texture', `${l.mat}/orm`) ? g.assets.texture(`${l.mat}/orm`) : null } : null)
-    const paint = paintGlsl(L.map((l) => (l ?? none).paint))
-    this.a = bakeArray(g, {
-      w: size, layers: 6, repeat: true, mips: true, aniso: q.anisotropy,
-      uniforms: { uKind: { value: 0 }, c0: { value: new Vector3() }, c1: { value: new Vector3() }, c2: { value: new Vector3() }, c3: { value: new Vector3() }, tMap: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uToy: { value: toy ? 1 : 0 } },
-      each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.c0.value.copy(col(l.colors[0])); u.c1.value.copy(col(l.colors[1])); u.c2.value.copy(col(l.colors[2])); u.c3.value.copy(col(l.accent ?? l.colors[2])); u.tMap.value = m?.c ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m ? 1 : 0, l.keep ?? 0.35, m?.o ? 1 : 0, l.raw ? 1 : 0) },
-      frag: paint + /* glsl */`uniform int uKind; uniform vec3 c0, c1, c2, c3; uniform sampler2D tMap; uniform sampler2D tO; uniform vec4 uLib; uniform float uToy;
-vec3 ramp( float t ) { return t < 0.5 ? mix( c0, c1, t * 2.0 ) : mix( c1, c2, t * 2.0 - 1.0 ); }
-void main() { Ink i = paintGround( uKind, vUv ); vec3 c = mix( ramp( i.t ), c3 * ( 0.6 + 0.6 * i.t ), clamp( i.k, 0.0, 1.0 ) ); float h = i.h;
-  if ( uLib.x > 0.5 ) { vec4 t = texture( tMap, vUv ), av = textureLod( tMap, vUv, 12.0 ); float l = dot( t.rgb, vec3( 0.3, 0.6, 0.1 ) ), la = dot( av.rgb, vec3( 0.3, 0.6, 0.1 ) ); vec3 own = t.rgb / max( av.rgb, vec3( 0.02 ) ) * c1; c = mix( ramp( clamp( 0.5 + ( l - la ) / max( la, 0.05 ) * 0.55, 0.0, 1.0 ) ), own, uLib.y ); if ( uLib.w > 0.5 ) c = t.rgb; h = uLib.z > 0.5 ? texture( tO, vUv ).b : clamp( 0.5 + ( l - la ) * 1.5, 0.0, 1.0 ); }
-  if ( uToy > 0.5 ) { c = mix( c1, c, 0.12 ); h = 0.5; }
-  o = vec4( sqrt( c ), h ); }`,
-    })
-    this.b = bakeArray(g, {
-      w: size, layers: 6, repeat: true, mips: true, aniso: q.anisotropy,
-      uniforms: { uDry: { value: new Vector2() }, tA: { value: this.a }, tN: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uSize: { value: size }, uRough: { value: 0 }, uTile: { value: 1 }, uToy: { value: toy ? 1 : 0 } },
-      each: (i, u) => { const l = L[i] ?? none, m = lib[i], wet = WET[l.paint]; u.uDry.value.set(...(wet ?? [0.9, 0.9])); u.tN.value = m?.n ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m?.n ? 1 : 0, m?.o ? 1 : 0, l.bump ?? 1, 0); u.uRough.value = l.rough ?? -1; u.uTile.value = l.tile ?? 4 },
-      frag: /* glsl */`uniform int uLayer; uniform vec2 uDry; uniform sampler2DArray tA; uniform sampler2D tN, tO; uniform vec4 uLib; uniform float uSize, uRough, uTile, uToy;
-float H( vec2 q, float lod ) { return textureLod( tA, vec3( q, float( uLayer ) ), lod ).a; }
-void main() { float e = 1.0 / uSize; vec2 d = vec2( H( vUv + vec2( e, 0 ), 0.0 ) - H( vUv - vec2( e, 0 ), 0.0 ), H( vUv + vec2( 0, e ), 0.0 ) - H( vUv - vec2( 0, e ), 0.0 ) ) * uSize * 0.0275;
-  vec2 n = -d * uLib.z; float h = H( vUv, 0.0 ), r = mix( uDry.x, uDry.y, smoothstep( 0.3, 0.42, h ) ), ao = clamp( 1.0 - ( H( vUv, 3.5 ) - h ) * 1.6, 0.35, 1.0 );
-  if ( uLib.x > 0.5 ) { n = ( texture( tN, vUv ).xy * 2.0 - 1.0 ) * uLib.z; } if ( uLib.y > 0.5 ) { vec3 m = texture( tO, vUv ).rgb; r = m.g; ao = m.r; }
-  if ( uRough >= 0.0 ) r = uRough; if ( uToy > 0.5 ) { n = vec2( 0.0 ); ao = 1.0; r = 0.9; }
-  n = n / max( 1.0, length( n ) / 0.92 ); o = vec4( n * 0.5 + 0.5, r, ao ); }`,
-    })
+    const L = this.layers = ORDER.map((k) => spec.layers[k]), q = g.render.quality
+    const { a, b } = paintLayers(g, L, toy); this.a = a; this.b = b
     const tile = L.map((l) => 1 / (l?.tile ?? 4)), cl = spec.cliff ?? [0.62, 0.95], tints = spec.tints ?? ['#e6f0d8', '#fff4dc'], top = spec.top ?? [1e4, 1], gr = spec.grass ? col(spec.grass) : new Vector3(-1, 0, 0)
     this.uniforms = {
       ...terrain.uniforms, tNoise: { value: worldNoise(g) }, tGroundA: { value: this.a }, tGroundB: { value: this.b }, tColor: { value: null },

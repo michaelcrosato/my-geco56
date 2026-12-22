@@ -108,6 +108,10 @@ export class Water {
     this.run = { d, N }; const m = new DataTexture(d, N, N, RGBAFormat); m.magFilter = m.minFilter = LinearFilter; m.needsUpdate = true; const u = this.material.uniforms; u.tFlow.value = m; u.uFlow.value.set(this.flow, 0); this.material.defines.RUNS = 1; this.material.needsUpdate = true
   }
   private run?: { d: Uint8Array; N: number }
+  /** [minX, minZ, maxX, maxZ] around all of it. A sea without an area has no end. */
+  get bounds(): [number, number, number, number] { if (this.line) { const w = this.wide / 2, X = this.line.map((p) => p.x), Z = this.line.map((p) => p.z); return [Math.min(...X) - w, Math.min(...Z) - w, Math.max(...X) + w, Math.max(...Z) + w] } return this.box ?? [-1e6, -1e6, 1e6, 1e6] }
+  /** Its colour where it is shallow. */
+  get tint(): string { const c = this.material.uniforms.uShallow.value; return `rgb(${[c.x, c.y, c.z].map((v: number) => Math.round(Math.sqrt(v) * 255)).join()})` }
   /** Is there water of this body over a place? */
   covers(x: number, z: number) { if (this.line) return this.nearest(x, z).d <= this.wide / 2; const b = this.box; if (!b) return true; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false; if (!this.round) return true; const r = (b[2] - b[0]) / 2, dx = x - b[0] - r, dz = z - b[1] - r; return dx * dx + dz * dz <= r * r }
   private nearest(x: number, z: number) { let d = 1e9, y = 0, dx = 0, dz = 0; const l = this.line!; for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], ex = b.x - a.x, ez = b.z - a.z, q = ex * ex + ez * ez, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (q || 1)), px = a.x + ex * t - x, pz = a.z + ez * t - z, e = Math.sqrt(px * px + pz * pz); if (e < d) { d = e; y = a.y + (b.y - a.y) * t; const s = Math.sqrt(q) || 1; dx = ex / s; dz = ez / s } } return { d, y, dx, dz } }

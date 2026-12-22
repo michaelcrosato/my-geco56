@@ -159,7 +159,7 @@ export function palm(seed: number, o: { tall: number; r: number; trunk: number; 
   for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push([Math.cos(a0) * b * t ** 1.8, k ? H * t : -0.3, Math.sin(a0) * b * t ** 1.8]); rad.push(o.trunk * (1 + 0.8 * Math.max(0, 1 - t * 7)) * lerp(1, 0.62, t)) }
   s.tube(pts, rad, [8, 6, 4][lod], (t, a) => bc(t, a), 'scale', 2, 0.9, 0.1); const top = pts[seg], cols = [rgb(o.leaf.dark), rgb(o.leaf.mid), rgb(o.leaf.light)], n = [o.fronds ?? 13, 10, 7][lod]
   for (let k = 0; k < n; k++) {
-    const dead = k >= n - 2 && lod < 2, a = k / n * 6.283 * 2.0 + r.range(-0.2, 0.2), up = dead ? -0.9 : lerp(0.95, 0.05, k / n), L = o.r * r.range(0.85, 1.1), c = Math.cos(a), d = Math.sin(a), K = [6, 4, 2][lod], w = L * (lod === 2 ? 0.3 : 0.23), q: number[] = []; let x = 0.05, y = top[1] + 0.05, th = up
+    const dead = k >= n - 2 && lod < 2 && !Shape.toy, a = k / n * 6.283 * 2.0 + r.range(-0.2, 0.2), up = dead ? -0.9 : lerp(0.95, 0.05, k / n), L = o.r * r.range(0.85, 1.1), c = Math.cos(a), d = Math.sin(a), K = [6, 4, 2][lod], w = L * (lod === 2 ? 0.3 : 0.23), q: number[] = []; let x = 0.05, y = top[1] + 0.05, th = up
     for (let e = 0; e <= K; e++) {
       const t = e / K, ww = w * Math.sin(Math.PI * clamp(0.16 + t * 0.8)) ** 0.6, col = dead ? ramp([rgb('#6b5430'), rgb('#a08450')], t) : ramp(cols, 0.22 + t * 0.45 + (1 - k / n) * 0.35)
       for (const m of [-1, 0, 1]) { const p: P3 = [top[0] + c * x - d * ww * m, y - Math.abs(m) * ww * 0.42, top[2] + d * x + c * ww * m]; q.push(s.v(p, norm([c * 0.5 - d * m * 0.5, 0.9, d * 0.5 + c * m * 0.5]), m ? col : mixc(col, rgb(o.leaf.light), 0.25), m * 0.5 + 0.5, t, PIC.frond, 1, 0.22 + t * t * 0.42)) }
@@ -359,7 +359,7 @@ export function floraMaterial(g: Game, shine = 0): { material: Material; depth: 
   const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.defines = { ...m.defines, GECO_WIND: '1.0' }
   const vert = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPic; varying vec4 vPic;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPic = aPic;') }
   // Twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun.
-  const lift = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nuniform vec3 gSunDir;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0\nvSunShadowWorldPosition.xyz += ( gSunDir * 0.55 + normalize( shadowWorldNormal ) * 0.6 ) * mix( 0.08, min( 1.0, 0.2 * length( position ) ), min( aPic.w, 1.0 ) );\n#endif') }
+  const lift = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nuniform vec3 gSunDir;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0\nvSunShadowWorldPosition.xyz += ( gSunDir * 0.55 + normalize( shadowWorldNormal ) * 0.6 ) * mix( 0.08, min( 1.0, 0.2 * length( position ) ), abs( aPic.z - ${PIC.plain.toFixed(1)} ) < 0.5 ? 0.4 : min( aPic.w, 1.0 ) );\n#endif`) }
   m.onBeforeCompile = (s: any) => {
     Object.assign(s.uniforms, GLOBALS, uniforms); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }; vert(s); lift(s)
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FLORA_PARS + `\n#ifdef USE_FOG\n${COVER_GLSL}\n#endif`).replace('#include <map_fragment>', FLORA_MAP).replace('#include <color_fragment>', FLORA_COVER)
@@ -368,31 +368,36 @@ export function floraMaterial(g: Game, shine = 0): { material: Material; depth: 
   }
   m.customProgramCacheKey = () => 'geco-flora'
   const d = new MeshDepthMaterial(); d.side = DoubleSide; d.defines = { GECO_WIND: '1.0' }
-  d.onBeforeCompile = (s: any) => { Object.assign(s.uniforms, { tPic: uniforms.tPic, gTime: GLOBALS.gTime, gWind: GLOBALS.gWind, gPush: GLOBALS.gPush }); vert(s); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvDeep = mvPosition.xyz;').replace('vPic = aPic;', 'vPic = aPic; transformed -= normal * ( aPic.w < 0.2 ? 0.05 : min( 0.45, 0.08 * length( position ) ) );').replace('#include <common>', '#include <common>\nuniform float gTime; uniform vec4 gWind; uniform vec4 gPush[4]; attribute float gSway; varying vec3 vDeep;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tPic; varying vec4 vPic; varying vec3 vDeep;').replace('#include <map_fragment>', 'if ( texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ).a < 0.45 || ( vPic.w > 0.9 && abs( normalize( cross( dFdx( vDeep ), dFdy( vDeep ) ) ).z ) < 0.4 ) ) discard;') }
+  d.onBeforeCompile = (s: any) => { Object.assign(s.uniforms, { tPic: uniforms.tPic, gTime: GLOBALS.gTime, gWind: GLOBALS.gWind, gPush: GLOBALS.gPush }); vert(s); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvDeep = mvPosition.xyz;').replace('vPic = aPic;', `vPic = aPic; transformed -= normal * ( abs( aPic.z - ${PIC.plain.toFixed(1)} ) < 0.5 ? min( 0.3, 0.05 * length( position ) ) : aPic.w < 0.2 ? 0.05 : min( 0.45, 0.08 * length( position ) ) );`).replace('#include <common>', '#include <common>\nuniform float gTime; uniform vec4 gWind; uniform vec4 gPush[4]; attribute float gSway; varying vec3 vDeep;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tPic; varying vec4 vPic; varying vec3 vDeep;').replace('#include <map_fragment>', 'if ( texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ).a < 0.45 || ( vPic.w > 0.9 && abs( normalize( cross( dFdx( vDeep ), dFdy( vDeep ) ) ).z ) < 0.4 ) ) discard;') }
   d.customProgramCacheKey = () => 'geco-flora-depth'
   return { material: m, depth: d }
 }
 /** Stone that belongs to its ground: painted like the cliffs, with moss, sand or snow from the ground on top. */
-export function rockMaterial(ground: { uniforms: Record<string, { value: any }> } | null, o: { color?: string; top?: number; tile?: number } = {}): Material {
+export function rockMaterial(ground: { uniforms: Record<string, { value: any }>; loose?: boolean } | null, o: { color?: string; top?: number; tile?: number } = {}): Material {
   const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'stone'; if (!ground) { m.color.set(o.color ?? '#8b877d'); m.flatShading = true; return m }
-  const own = { uRock: { value: new Vector4(o.top ?? 0.6, 1 / (o.tile ?? 3.4), 0, 0) }, uRockTint: { value: new Color(o.color ?? '#ffffff') } }
+  if (ground.loose) m.defines = { ...m.defines, LOOSE: 1 }; const layer = ground.loose ? '0.0' : '2.0', own = { uRock: { value: new Vector4(o.top ?? 0.6, 1 / (o.tile ?? 3.4), 0, 0) }, uRockTint: { value: new Color(o.color ?? '#ffffff') } }
   m.onBeforeCompile = (s: any) => {
     Object.assign(s.uniforms, GLOBALS, ground.uniforms, own); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GRID_GLSL}\nattribute vec3 color; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver;`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vWear = color; mat4 im = modelMatrix;\n#ifdef USE_INSTANCING\nim = im * instanceMatrix;\n#endif\nvAt = ( im * vec4( transformed, 1.0 ) ).xyz; vN = normalize( mat3( im ) * objectNormal ); vOver = vAt.y - groundY( vAt.xz ); }')
-    s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${GRID_GLSL}\nprecision highp sampler2DArray; uniform sampler2DArray tGroundA; uniform sampler2DArray tGroundB; uniform sampler2D tColor; uniform sampler2D tNoise; uniform vec4 uRock; uniform vec3 uRockTint; uniform vec3 uTintA; uniform vec3 uTintB; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver; vec3 rockN; float rockAo;`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#ifndef LOOSE\n${GRID_GLSL}\n#endif\nattribute vec3 color; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver;`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vWear = color; mat4 im = modelMatrix;\n#ifdef USE_INSTANCING\nim = im * instanceMatrix;\n#endif\nvAt = ( im * vec4( transformed, 1.0 ) ).xyz; vN = normalize( mat3( im ) * objectNormal );\n#ifdef LOOSE\nvOver = ( im * vec4( transformed, 1.0 ) - im[ 3 ] ).y;\n#else\nvOver = vAt.y - groundY( vAt.xz );\n#endif\n}')
+    s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n#ifndef LOOSE\n${GRID_GLSL}\n#endif\nprecision highp sampler2DArray; uniform sampler2DArray tGroundA; uniform sampler2DArray tGroundB; uniform sampler2D tColor; uniform sampler2D tNoise; uniform vec4 uRock; uniform vec3 uRockTint; uniform vec3 uTintA; uniform vec3 uTintB; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver; vec3 rockN; float rockAo;`)
       .replace('#include <map_fragment>', /* glsl */`{
-  vec3 n0 = normalize( vN ), w = pow( abs( n0 ), vec3( 4.0 ) ); w /= w.x + w.y + w.z; vec3 q = vAt * uRock.y; vec4 a = texture( tGroundA, vec3( q.zy, 2.0 ) ) * w.x + texture( tGroundA, vec3( q.xz + 0.3, 2.0 ) ) * w.y + texture( tGroundA, vec3( q.xy + 0.6, 2.0 ) ) * w.z; vec3 c = a.rgb * a.rgb * uRockTint;
+  vec3 n0 = normalize( vN ), w = pow( abs( n0 ), vec3( 4.0 ) ); w /= w.x + w.y + w.z; vec3 q = vAt * uRock.y; vec4 a = texture( tGroundA, vec3( q.zy, ${layer} ) ) * w.x + texture( tGroundA, vec3( q.xz + 0.3, ${layer} ) ) * w.y + texture( tGroundA, vec3( q.xy + 0.6, ${layer} ) ) * w.z; vec3 c = a.rgb * a.rgb * uRockTint;
   #ifndef GROUND_LOW
-    vec4 bx = texture( tGroundB, vec3( q.zy, 2.0 ) ), by = texture( tGroundB, vec3( q.xz + 0.3, 2.0 ) ), bz = texture( tGroundB, vec3( q.xy + 0.6, 2.0 ) ); rockN = normalize( n0 + ( vec3( 0.0, bx.y, bx.x ) * 2.0 - vec3( 0.0, 1.0, 1.0 ) ) * w.x * 0.8 + ( vec3( by.x, 0.0, by.y ) * 2.0 - vec3( 1.0, 0.0, 1.0 ) ) * w.y * 0.8 + ( vec3( bz.x, bz.y, 0.0 ) * 2.0 - vec3( 1.0, 1.0, 0.0 ) ) * w.z * 0.8 );
+    vec4 bx = texture( tGroundB, vec3( q.zy, ${layer} ) ), by = texture( tGroundB, vec3( q.xz + 0.3, ${layer} ) ), bz = texture( tGroundB, vec3( q.xy + 0.6, ${layer} ) ); rockN = normalize( n0 + ( vec3( 0.0, bx.y, bx.x ) * 2.0 - vec3( 0.0, 1.0, 1.0 ) ) * w.x * 0.8 + ( vec3( by.x, 0.0, by.y ) * 2.0 - vec3( 1.0, 0.0, 1.0 ) ) * w.y * 0.8 + ( vec3( bz.x, bz.y, 0.0 ) * 2.0 - vec3( 1.0, 1.0, 0.0 ) ) * w.z * 0.8 );
   #else
     rockN = n0;
   #endif
   float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.8, 1.6, smoothstep( 0.42, 0.92, vWear.r + ( g1 - 0.5 ) * 0.35 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
-  vec4 gr = texture( tColor, gridUv( vAt.xz ) ); float cap = smoothstep( 0.55, 0.86, rockN.y * 0.5 + n0.y * 0.5 + ( g1 - 0.5 ) * 0.5 ) * uRock.x; float foot = smoothstep( 0.42, 0.0, vOver + ( g1 - 0.5 ) * 0.45 ); c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c; rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
+  #ifdef LOOSE
+    vec4 gr = vec4( 0.0 ); float cap = 0.0, foot = 0.0;
+  #else
+    vec4 gr = texture( tColor, gridUv( vAt.xz ) ); float cap = smoothstep( 0.55, 0.86, rockN.y * 0.5 + n0.y * 0.5 + ( g1 - 0.5 ) * 0.5 ) * uRock.x, foot = smoothstep( 0.42, 0.0, vOver + ( g1 - 0.5 ) * 0.45 );
+  #endif
+  c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c; rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( rockN, 0.0 ) ).xyz );').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rockAo; reflectedLight.indirectSpecular *= rockAo;')
   }
-  m.customProgramCacheKey = () => 'geco-stone'; return m
+  m.customProgramCacheKey = () => 'geco-stone' + (ground.loose ? '-loose' : ''); return m
 }
 /** Clear glowing stone. */
 export function crystalMaterial(colors: [string, string, string], power = 1): Material {

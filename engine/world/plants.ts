@@ -8,7 +8,7 @@ import { partsOf, type Part } from '../render/batch'
 import { Prop } from './props'
 import { Crowd, type CrowdItem, type CrowdKind } from './crowd'
 import { crystalMaterial, floraMaterial, rockMaterial, Shape } from './flora'
-import type { Ground } from './ground'
+import { looseStone, type Ground } from './ground'
 import type { Land } from './land'
 import { SPECIES, type Species } from './species'
 import type { Terrain } from './terrain'
@@ -31,14 +31,17 @@ const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = ne
 
 export class Plants {
   readonly crowd: Crowd; readonly taken: Taken[] = []
-  readonly flora: { material: Material; depth: Material }; readonly stone: Material; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean; /** Weak devices get one shape of each kind: fewer things to draw. */ private plain: boolean
+  readonly flora: { material: Material; depth: Material }; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean; /** Weak devices get one shape of each kind: fewer things to draw. */ private plain: boolean
   private grid = new Map<number, Taken[]>(); private mats: Material[] = []
   constructor(readonly g: Game, readonly terrain: Pick<Terrain, 'height' | 'gradient'>, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number; toy?: boolean } = {}) {
     this.toy = !!o.toy; this.plain = g.render.quality.name === 'low'
-    this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.stone = rockMaterial(o.toy ? null : ground, { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff'], 0.95); this.mats.push(this.flora.material, this.flora.depth, this.stone, this.crystal)
+    this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.rock = () => rockMaterial(o.toy ? null : ground ?? looseStone(g), { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff'], 0.95); this.mats.push(this.flora.material, this.flora.depth, this.crystal)
     // Shadows are cast by copies of their own that only the lamps see.
     g.render.sun.shadow.camera.layers.enable(1)
   }
+  private rock: () => Material; private _stone?: Material
+  /** What rocks are made of. */
+  get stone() { if (!this._stone) this.mats.push(this._stone = this.rock()); return this._stone }
   /** One plant's geometry, in the style of this world. */
   shape(sp: Species, variant: number, lod: number) { Shape.toy = this.toy; try { return sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod) } finally { Shape.toy = false } }
   private kind(sp: Species, variant: number): CrowdKind {
@@ -62,7 +65,7 @@ export class Plants {
     const sp = SPECIES[name]; if (sp && !o.tag) return this.put(name, x, z, rng, o)
     if (sp) {
       const v = rng.int(0, (sp.variants ?? 1) - 1), k = this.kind(sp, v), p = k.lods[0][0], parts = (): Part[] => [{ lods: k.lods.map((l) => l[0].geo), material: p.material, local: new Matrix4(), shadow: sp.shadow !== false }], real = () => { const h = new Object3D(), m = new Mesh(p.geo, p.material); m.castShadow = m.receiveShadow = true; if (p.depth) m.customDepthMaterial = p.depth; h.add(m); return h }
-      const e = new Prop(this.g, { pos: [x, this.terrain.height(x, z) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${this.stone.uuid}`, parts, real)
+      const e = new Prop(this.g, { pos: [x, this.terrain.height(x, z) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${p.material.uuid}`, parts, real)
       if (o.solid !== false && (sp.solid || sp.hull)) { const s = (o.scale ?? 1), h = (sp.high ?? 1.5) * s, body = new Mesh(sp.hull ? this.shape(sp, v, 2) : new CylinderGeometry(sp.solid!, sp.solid!, h / s, 8).translate(0, h / s / 2, 0)); const hold = new Object3D(); hold.add(body); this.g.physics.add(e, { body: 'static', shape: sp.hull ? 'hull' : 'cylinder' }, hold) }
       e._batch(); return this.take({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, tree: !!sp.solid })
     }
