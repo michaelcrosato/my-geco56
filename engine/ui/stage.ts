@@ -10,18 +10,21 @@ const _at = new Vector3(), _dir = new Vector3(), _aim = new Vector3()
 const way = (yaw: number, pitch: number, out: Vector3) => out.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
 const tallOf = (e: Entity) => clamp((e as any).height ?? 1.7, 0.5, 6), ease = (k: number) => k * k * (3 - 2 * k)
 
+interface Stand { e: Entity; yaw: number; last: number }
 export class Stage {
   /** Set false to leave the camera alone in every conversation. */
   camera = true
   private rig?: CameraRig; private by?: Entity; private hero?: Entity; private on = false; private k = 0; private rest = 0; private hp = 0; private away = false
   /** The view they get: the middle, the way it looks, and how far off. */ private mid = new Vector3(); private yaw = 0; private pitch = 0; private dist = 1
-  /** Who turned, and how they stood before. */ private turned?: { e: Entity; yaw: number; last: number }
+  /** Who turned, and how they stood before. */ private turned?: Stand; private mine?: Stand
   constructor(readonly ui: Ui) {}
   /** Somebody begins to speak. */
   begin(who: Entity | undefined, player: Player | undefined, camera: boolean) {
     this.rest = 0; const { g } = this.ui, p = player ?? g.player, hero = p?.entity; if (!who || !hero || who === hero || !hero.alive || (g as any).filming || !who.alive) return
     const by: any = who, far = who.dist(hero); if (!(by.actor || typeof by.play === 'function') || by.player || far > 9 || far < 0.3) return
-    if (by !== this.by) { this.back(); if (!this.ui.shell.online && !by.parent && !by.legs?.moving && (by.vel?.lengthSq() ?? 0) < 0.04) this.turned = { e: who, yaw: who.yaw, last: who.yaw } } this.by = who; this.hero = hero
+    // Spoken to again while turning back: what counts is how they stood at first.
+    const stood = (e: Entity): Stand => { const i = this.homes.findIndex((h) => h.e === e), yaw = i < 0 ? e.yaw : this.homes.splice(i, 1)[0].yaw; return { e, yaw, last: e.yaw } }; if (!this.mine) this.mine = stood(hero)
+    if (by !== this.by) { this.back(); if (!this.ui.shell.online && !by.parent && !by.legs?.moving && (by.vel?.lengthSq() ?? 0) < 0.04) this.turned = stood(who) } this.by = who; this.hero = hero
     if (by.actor && !by.watching) { by.look?.(hero); this.away = true }
     const rigs = g.render.rigs, rig = rigs[Math.min(p.view, rigs.length - 1)]
     if (!camera || !this.camera || hero.parent || !['third', 'iso', 'top', 'side'].includes(rig.mode) || rigs.length === 1 && g.players.filter((x) => x.local && !x.bot).length > 1 || this.danger()) { this.on = false; return }
@@ -48,12 +51,14 @@ export class Stage {
   end() { this.rest = 0.45 }
   /** Everybody stands as they did before. */
   private back() { const t = this.turned; if (this.away && this.by?.alive) (this.by as any).look?.(); this.away = false; this.turned = undefined; if (t && t.e.alive && Math.abs(angleTo(t.e.yaw, t.last)) < 0.02) this.homes.push({ e: t.e, yaw: t.yaw, t: 0.9 }) }
+  /** The hero looks where they looked, unless the player has turned them. */
+  private free() { const m = this.mine; this.mine = undefined; if (m?.e.alive && Math.abs(angleTo(m.e.yaw, m.last)) < 0.02) this.homes.push({ e: m.e, yaw: m.yaw, t: 0.9 }) }
   private homes: { e: Entity; yaw: number; t: number }[] = []
   /** @internal turning is part of the game, so it happens on its steps */
   tick(dt: number) {
-    if (this.rest > 0 && (this.rest -= dt) <= 0) { this.on = false; this.back(); this.by = undefined }
+    if (this.rest > 0 && (this.rest -= dt) <= 0) { this.on = false; this.back(); this.free(); this.by = undefined }
     if (this.on && this.danger()) this.on = false
-    const { by, hero, turned } = this; if (by?.alive && hero?.alive && !this.ui.shell.online && !this.rest) { if (turned) { by.face(hero, 5, dt); turned.last = by.yaw } if (!hero.parent && (hero.vel?.lengthSq() ?? 0) < 0.04) hero.face(by, 7, dt) }
+    const { by, hero, turned } = this; if (by?.alive && hero?.alive && !this.ui.shell.online && !this.rest) { if (turned) { by.face(hero, 5, dt); turned.last = by.yaw } if (!hero.parent && (hero.vel?.lengthSq() ?? 0) < 0.04) { hero.face(by, 7, dt); if (this.mine) this.mine.last = hero.yaw } }
     for (let i = this.homes.length - 1; i >= 0; i--) { const h = this.homes[i]; if ((h.t -= dt) <= 0 || !h.e.alive || h.e === by || (h.e.vel?.lengthSq() ?? 0) > 0.04) { this.homes.splice(i, 1); continue } h.e.yaw += angleTo(h.e.yaw, h.yaw) * (1 - Math.exp(-6 * dt)) }
   }
   /** @internal after the camera has moved, before it draws */
@@ -66,5 +71,5 @@ export class Stage {
     cam.lookAt(_aim); rig.focus = dist
   }
   /** Is a view being held or given back? */ get busy() { return this.k > 0 }
-  clear() { this.rig = this.by = this.hero = this.turned = undefined; this.on = this.away = false; this.k = this.rest = 0; this.homes = [] }
+  clear() { this.rig = this.by = this.hero = this.turned = this.mine = undefined; this.on = this.away = false; this.k = this.rest = 0; this.homes = [] }
 }

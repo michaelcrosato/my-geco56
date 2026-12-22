@@ -118,6 +118,8 @@ const BASE = /* css */`
 .ui-controls .k{min-width:88u;display:flex;gap:4u;justify-content:center;align-items:center;flex:none;font-size:24t}
 .ui-controls small{display:block;font-size:13t;opacity:.7;line-height:1.2}
 .ui-lines p{margin:0 0 8u}
+/* A phone on its side has room beside the words, not below them. */
+.short .ui-howto .ui-panel{width:min(100%,860u)!important}.short .ui-howto .body{display:grid;grid-template-columns:1.35fr 1fr;gap:4u 26u;align-items:start}.short .ui-howto .ui-controls{margin:0;gap:3u;grid-template-columns:1fr}.short .ui-howto .ui-controls>div{min-height:36u}.short .ui-howto .ui-controls .k{min-width:62u;font-size:20t}.short .ui-howto .ui-lines{font-size:15t;line-height:1.4}
 .ui-credits p{margin:0 0 7u;font-size:14t;line-height:1.35}.ui-credits b{font-size:15t}
 .ui-credits h3{margin:16u 0 6u;font:700 13t/1 var(--g-font);letter-spacing:.08em;text-transform:uppercase;opacity:.62}
 
@@ -160,7 +162,7 @@ const BASE = /* css */`
 .ui-card.worn{outline:2.5u solid var(--g-good);outline-offset:-2.5u}.ui-card.worn .bolt{color:var(--g-good)}
 .ui-cards.level .ui-card{width:124u;padding:12u 8u}.ui-cards.told .ui-card{width:164u;padding:14u 12u 10u}.ui-cards.level .num{font:400 44t/1 var(--g-title)}
 .short .ui-card{padding:10u 10u;width:158u;gap:3u}.short .ui-card>.pic{height:74u;font-size:44u}.short .ui-card>.pic.body{height:118u}
-.short .ui-cards.many{flex-wrap:nowrap;justify-content:safe center;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;max-width:none;margin:0 calc(var(--g-right)*-1) 0 calc(var(--g-left)*-1);padding:12u var(--g-right) 12u var(--g-left);width:calc(100% + var(--g-left) + var(--g-right));flex:none}
+.short .ui-cards.many{flex-wrap:nowrap;justify-content:safe center;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;max-width:none;margin:0 calc(var(--g-right)*-1) 0 calc(var(--g-left)*-1);padding:12u var(--g-right) 12u var(--g-left);width:calc(100% + var(--g-left) + var(--g-right))!important;flex:none}
 .short .ui-cards.many .ui-card{flex:none}
 /* Levels that only have a number stand close together. */
 .ui-cards.grid{max-width:min(100%,700u);gap:10u}.ui-cards.grid .ui-card{width:92u;min-height:88u;padding:10u 6u;justify-content:center;gap:5u}.ui-cards.grid .num{font-size:36t}.ui-cards.grid .rank{font-size:15u}
@@ -169,6 +171,8 @@ const BASE = /* css */`
 .tall .ui-cards{align-content:flex-start}.tall .ui-cards:not(.level) .ui-card:only-child{width:176u}
 .tall .ui-cards:not(.level):not(.small) .ui-card:not(:only-child),.tall .ui-cards.told .ui-card:not(:only-child){width:calc(50% - 7u);max-width:200u}
 
+.ui-cards.tight{gap:10u}.ui-cards.tight .ui-card{width:142u;padding:11u 9u}.ui-cards.tight .ui-card>.pic{height:84u;font-size:48u}.ui-cards.tight .ui-card>.pic.body{height:128u}
+.ui-cards.over{padding-bottom:34u;-webkit-mask-image:linear-gradient(#000 calc(100% - 34u),transparent);mask-image:linear-gradient(#000 calc(100% - 34u),transparent)}
 .ui-stack{display:flex;flex-direction:column;align-items:stretch;gap:9u;min-width:280u}
 .ui-stack .ui-btn{justify-content:center}
 .ui-slim{width:auto;padding:18u}

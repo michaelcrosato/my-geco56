@@ -416,7 +416,7 @@ export class Shell {
     const { g, ui } = this, I = g.inputs as any, rows: { label: string; glyph: string; how?: string }[] = I.help?.() ?? []
     if (!I.help) { if (I.usesMove) rows.push({ label: this.word('move'), glyph: ui.glyph('move') }); if (I.usesLook) rows.push({ label: this.word('lookaround'), glyph: ui.glyph('look') }); if (I.usesPointer) rows.push({ label: this.word('point'), glyph: ui.glyph('tap') }); for (const a of g.inputs.actions) rows.push({ label: a.label, glyph: ui.glyph(a.name) }) }
     const extra = [this.o.howto ?? []].flat(), html = `${extra.length ? `<div class="ui-lines">${extra.map((t) => `<p>${ui.rich(t)}</p>`).join('')}</div>` : ''}<div class="ui-controls">${rows.map((r) => `<div><span class="k">${r.glyph}</span><span>${esc(r.label)}${r.how ? `<small>${esc(r.how)}</small>` : ''}</span></div>`).join('')}</div>`
-    const s = this.sheet(this.word('how'), html, { wide: true }); this.redo = { el: s.el, hand: ui.nav.hand, fn: () => { s.close(); this.howto() } }; return s
+    const s = this.sheet(this.word('how'), html, { wide: true, cls: extra.length ? 'ui-howto' : '' }); this.redo = { el: s.el, hand: ui.nav.hand, fn: () => { s.close(); this.howto() } }; return s
   }
   /** What to draw again when another device is picked up. */ private redo?: { el: HTMLElement; hand: string; fn: () => void }
   /** Lets the player change the buttons. The input module keeps and applies them. */

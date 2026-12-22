@@ -329,7 +329,9 @@ export class Hud {
     if (hold && !stop) for (const p of g.players) { const e: any = p.entity; if (!e || e.steers === false) continue; e.steers = false; e.move?.({ x: 0, z: 0 }); e.safe = Math.max(e.safe ?? 0, seconds); g.after(seconds, () => { e.steers = true }) }
     const show = () => {
       const free = !hold && !(g as any).filming, big = free ? Math.min(seconds, text ? 1.15 : 0.95) : seconds, later = stop ? (s: number, fn: () => void) => void ui.later(s, fn) : (s: number, fn: () => void) => this.later(s, fn); if (stop) g.paused = true
-      this.banned = true; const el = div('ui-banner'), [, , w, h] = this.rect, W = w * this.ui.w, H = h * this.ui.h; el.appendChild(this.ui.shell.letters(title, Math.min(W * 0.78, 720 * this.u), Math.min(H * 0.2, 104 * this.u), { rows: 2, align: 'center', arc: 0 }).el); if (text) el.appendChild(div('', this.ui.rich(text, this.player ?? undefined), 'p')); this.el.appendChild(el); this.under()
+      this.banned = true; const el = div('ui-banner'), [, , w, h] = this.rect, W = w * this.ui.w, H = h * this.ui.h; const letters = (wide: number) => this.ui.shell.letters(title, Math.min(wide, 720 * this.u), Math.min(H * 0.2, 104 * this.u), { rows: 2, align: 'center', arc: 0 }).el; el.appendChild(letters(W * 0.78)); if (text) el.appendChild(div('', this.ui.rich(text, this.player ?? undefined), 'p')); this.el.appendChild(el)
+      // Where so much stands on a small screen that it fits nowhere, it goes between the corners.
+      if (!this.under()) { el.firstElementChild!.replaceWith(letters(Math.max(W * 0.32, parseFloat(this.el.style.getPropertyValue('--mid')) || 0))); this.under() }
       const next = () => { this.banned = false; this.banners.shift()?.() }, leave = () => { el.classList.add('out'); later(0.24, () => { el.remove(); if (stop) { if (!ui.shell.halted) g.paused = false; ui.boxes.answer(told) } next() }) }
       later(big, () => { if (seconds - big < 0.3 || (g as any).filming) leave(); else { this.strip(el, title, text, Math.max(1.4, seconds - big)); next() } })
     }
@@ -347,19 +349,23 @@ export class Hud {
     const spare = r.width - (e - l); if (spare > 6 && l < e) el.style.width = `${Math.ceil(el.offsetWidth - spare + 1)}px`
   }
   /** The highest free place for something this wide in the middle, from a height on down. */
-  private room(from: number, w: number, h: number, more?: Box) {
-    const gap = 8 * this.u, l = (this.W - w) / 2 - gap, r = (this.W + w) / 2 + gap; let y = from
+  private room(from: number, w: number, h: number, more?: Box, mid = this.W / 2) {
+    const gap = 8 * this.u, l = mid - w / 2 - gap, r = mid + w / 2 + gap; let y = from
     for (let i = 0; i < 12; i++) { let hit: Box | undefined; for (const s of more ? [...this.solid, more] : this.solid) if (s.l < r && s.r > l && s.t < y + h + gap && s.b > y - gap) { hit = s; break } if (!hit) return y; y = hit.b + gap + 1 }
     return -1
   }
   /** Messages stand under what is at the top, big lettering below the messages and off the hero. */
-  private under() {
+  private under(): boolean {
     for (const c of this.toasts.children) if (!c.classList.contains('ui-strip')) this.snug(c as HTMLElement)
     const { toasts, u, H } = this, base = parseFloat(getComputedStyle(this.el).paddingTop) || 0; let low = base
-    if (toasts.childElementCount) { let w = 0; for (const c of toasts.children) w = Math.max(w, (c as HTMLElement).offsetWidth); const h = toasts.offsetHeight, y = this.room(base, w, h); low = y < 0 || y > H * 0.62 ? base : y; toasts.style.top = `${low.toFixed(0)}px`; this.said.l = (this.W - w) / 2; this.said.r = (this.W + w) / 2; this.said.t = low; this.said.b = low + h; low += h + 12 * u } else this.said.b = -1e4
-    const b = this.el.querySelector<HTMLElement>(':scope>.ui-banner:not(.out)'); if (!b) return
+    if (toasts.childElementCount) {
+      const wide = () => { let w = 0; for (const c of toasts.children) w = Math.max(w, (c as HTMLElement).offsetWidth); return w }, S = toasts.style; S.left = S.right = ''; let w = wide(), h = toasts.offsetHeight, mid = this.W / 2, y = this.room(base, w, h)
+      // Where the middle is taken, beside it: from the display on one side to the display on the other.
+      if (y < 0 || y > H * 0.4) { let a = 0, b = this.W; for (const s of this.solid) if (s.t < base + 70 * u) { if (s.l + s.r < this.W * 1.1) a = Math.max(a, s.r); else b = Math.min(b, s.l) } a += 10 * u; b -= 10 * u; if (b - a > 180 * u) { S.left = `${a.toFixed(0)}px`; S.right = `${(this.W - b).toFixed(0)}px`; w = wide(); h = toasts.offsetHeight; const z = this.room(base, w, Math.min(h, 80 * u), undefined, (a + b) / 2); if (z >= 0 && (y < 0 || z < y)) { y = z; mid = (a + b) / 2 } else S.left = S.right = '' } }
+      low = y < 0 || y > H * 0.62 ? base : y; S.top = `${low.toFixed(0)}px`; this.said.l = mid - w / 2; this.said.r = mid + w / 2; this.said.t = low; this.said.b = low + h; low += h + 12 * u } else this.said.b = -1e4
+    const b = this.el.querySelector<HTMLElement>(':scope>.ui-banner:not(.out)'); if (!b) return true
     let w = 0; for (const c of b.children) w = Math.max(w, (c as HTMLElement).offsetWidth); const h = b.offsetHeight, from = Math.max(low, H * (this.ui.short ? 0.16 : 0.24)), hero = this.heroBox(), clear = (y: number) => y >= 0 && y + h < H * 0.86
-    const y = [this.room(from, w, h, hero), this.room(low, w, h, hero)].filter(clear).sort((a, c) => Math.abs(a - from) - Math.abs(c - from))[0] ?? from; b.style.top = `${y.toFixed(0)}px`
+    const y = [this.room(from, w, h, hero), this.room(low, w, h, hero), this.room(low, w, h)].filter(clear).sort((a, c) => Math.abs(a - from) - Math.abs(c - from))[0]; b.style.top = `${(y ?? from).toFixed(0)}px`; return y !== undefined
   }
   /** Where the hero is on the screen. */
   private heroBox(): Box | undefined {
