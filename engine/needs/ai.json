@@ -7,7 +7,7 @@
     "swarm": ["attack", "idle_fight"],
     "zombie": ["zombie_idle", "zombie_walk", "zombie_run", "zombie_attack"],
     "ambusher": ["attack", "attack2", "crouch", "jump_attack", "idle_fight"],
-    "sniper": ["shoot", "crouch", "idle_look"],
+    "sniper": ["crouch", "idle_look", "shoot", "rifle_aim", "rifle_shoot", "reload"],
     "healer": ["cast", "cast_loop", "idle_look"],
     "coward": ["attack", "scared", "idle_fight"],
     "hunter": ["attack", "roar", "idle_look"],
@@ -15,6 +15,17 @@
     "animal": ["eat"],
     "villager": ["wave", "talk", "scared"],
     "companion": ["attack", "attack2", "shoot", "idle_fight"],
-    "boss": ["attack", "attack2", "heavy", "spin", "roar", "cast", "summon", "stun", "ground_pound", "jump_attack", "idle_fight"]
+    "boss": ["attack", "attack2", "heavy", "spin", "roar", "cast", "summon", "stun", "ground_pound", "jump_attack", "idle_fight"],
+    "flyer": ["fly", "hover", "glide"],
+    "pistol": ["aim", "shoot", "reload"],
+    "revolver": ["aim", "shoot", "reload"],
+    "rifle": ["rifle_aim", "rifle_shoot", "reload"],
+    "smg": ["rifle_aim", "rifle_shoot", "reload"],
+    "shotgun": ["rifle_aim", "rifle_shoot", "reload"],
+    "launcher": ["rifle_aim", "rifle_shoot", "reload"],
+    "laser": ["rifle_aim", "rifle_shoot", "reload"],
+    "plasma": ["rifle_aim", "rifle_shoot", "reload"],
+    "flame": ["rifle_aim", "rifle_shoot", "reload"],
+    "crossbow": ["rifle_aim", "rifle_shoot", "reload"]
   }
 }

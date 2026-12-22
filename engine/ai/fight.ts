@@ -25,10 +25,16 @@ export class Ring {
     this.on.set(b, shot); this.waiting.delete(b); this.last[k] = now; return true
   }
   leave(b: Brain) { this.on.delete(b); this.waiting.delete(b) }
+  private near: Brain[] = []; private angles: number[] = []; private seen = -1
+  /** Who stands around the target, and where. Looked up ten times a second for all of them together. */
+  private look() {
+    const T = this.target.pos, now = this.ai.g.clock.tick; if (now - this.seen < 6 && now >= this.seen) return; this.seen = now; this.near.length = this.angles.length = 0
+    for (const x of this.ai.brains) { if (!x.on || x.target !== this.target || x.level !== 'alert') continue; const dx = x.e.pos.x - T.x, dz = x.e.pos.z - T.z; if (dx * dx + dz * dz < 81) { this.near.push(x); this.angles.push(Math.atan2(dx, dz)) } }
+  }
   /** Which way round to go to stand where there is most room: above 0 to the left, below 0 to the right, near 0 when it is well spread. */
   side(b: Brain): number {
-    const T = this.target.pos, a = Math.atan2(b.e.pos.x - T.x, b.e.pos.z - T.z); let left = 1.8, right = 1.8
-    for (const x of this.ai.brains) if (x !== b && x.on && x.target === this.target && x.level === 'alert' && x.e.dist(this.target) < 9) { const d = wrap(Math.atan2(x.e.pos.x - T.x, x.e.pos.z - T.z) - a); if (d >= 0) left = Math.min(left, d); if (d <= 0) right = Math.min(right, -d) }
+    this.look(); const T = this.target.pos, a = Math.atan2(b.e.pos.x - T.x, b.e.pos.z - T.z); let left = 1.8, right = 1.8
+    for (let i = 0; i < this.near.length; i++) if (this.near[i] !== b) { const d = wrap(this.angles[i] - a); if (d >= 0) left = Math.min(left, d); if (d <= 0) right = Math.min(right, -d) }
     return left - right
   }
   private lands: number[] = []
@@ -88,7 +94,7 @@ export function shoot(ai: Ai, b: Brain, T: any, o: Record<string, any>): boolean
     else if (Math.abs(off) < b.size(T) + 0.2 && g.physics.clear(from, at)) T.hurt(o.damage ?? O.damage, { from: e, push: O.push * 0.5 })
     if (!gun) ai.noise(e, 28, e); e.emit('attack', T)
   }
-  b.face(T, 60); b.play('shoot', { upper: 0.9, seconds: Math.max(0.35, lands + rest) }); const all = lands + pause * (many - 1)
+  b.face(T, 60); if (!gun) b.play('shoot', { upper: 0.9, seconds: Math.max(0.35, lands + rest) }); const all = lands + pause * (many - 1)
   b.act = { hit: now + lands, until: now + all + rest, done: false, run: () => { fire(); for (let i = 1; i < many; i++) b.after(i * pause, fire) } }; b.warn(lands, { name: o.name })
   b.cool('attack', all + rest + O.cooldown * (o.cooldown ?? 1) * (1.4 - 0.7 * b.skill) * g.range(0.8, 1.25)); return true
 }

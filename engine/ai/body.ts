@@ -55,6 +55,16 @@ export function swing(e: any, o: Swing): number {
   const t = e.timing?.(o.move) ?? { hit: 0.3 }, speed = clamp(t.hit / o.lands, 0.42, 1.9), lands = Math.max(0.12, t.hit / speed); e.target = o.target
   return e.strike({ damage: o.damage, range: o.range + radiusOf(o.target), push: o.push, arc: o.arc, lunge: 0.7, ...o.more, move: o.move, speed, at: lands, recover: lands + o.rest }) ? lands : 0
 }
+/** Keeps the gun up while it is on the alert: the arms aim, the legs go on walking. Pass in what it returned the last time. */
+export function level(e: any, on: boolean, was?: any): any {
+  if (!on) { if (was && !was.ending) e.anim.stop(was, 0.25); return undefined }
+  const kind = e.gun?.o?.kind, A = e.anim?.actions; if (!A || !kind || kind === 'melee' || !e.can || (was && !was.ending) || A.some((a: any) => !a.ending)) return was
+  const move = kind === 'pistol' || kind === 'revolver' ? 'aim' : 'rifle_aim'; return e.can(move) ? e.play(move, { upper: 1, loop: true, fade: 0.15 }).action : undefined
+}
+/** Characters that fly or swim show it, in place of falling. */
+export function wings(e: any, water = false) { if (!e.opts || !e.clipOf || !e.can || e.opts.moves?.fall) return; const up = (water ? ['swim'] : ['fly', 'hover', 'glide']).find((m) => e.can(m)); if (up) { e.opts.moves = { ...e.opts.moves, jump: up, fall: up }; e.clipOf.clear() } }
+/** Shuffles like the dead, unless the game gave it moves of its own. */
+export function shamble(e: any) { if (e.opts && e.clipOf && !e.opts.moves) { e.opts.moves = { idle: 'zombie_idle', walk: 'zombie_walk', run: 'zombie_walk', sprint: 'zombie_run', attack: 'zombie_attack' }; e.clipOf.clear() } }
 /** Sees stars for some seconds. */
 export function daze(e: any, seconds: number) { if (typeof e.stun === 'function') e.stun(seconds); else if (beast(e)) e.emote?.('dizzy', seconds) }
 /** Low behind cover, or up again. */

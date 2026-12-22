@@ -2,7 +2,7 @@
 import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
-import { check, fail, guard, suggest } from '../core/errors'
+import { check, fail, guard, suggest, warn } from '../core/errors'
 import { angleTo, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { Nav, type NavPathOptions } from './nav'
 import { Crowd, giveLegs, Legs } from './legs'
@@ -11,7 +11,7 @@ import { Brain, type BrainKind, type BrainOptions, type BrainState, type Full, t
 import { KINDS } from './kinds'
 import { Ring, shoot, strike } from './fight'
 import { Cones, Marks, Show, Signs } from './show'
-import { setRun } from './body'
+import { setRun, wings } from './body'
 import { installWaves } from './waves'
 import { installBots } from './bots'
 
@@ -85,7 +85,7 @@ export class Ai {
     const def = KINDS[o.kind ?? 'custom'], full = { ...BASE, ...def.set } as Full; for (const k in o) if ((o as any)[k] !== undefined) (full as any)[k] = (o as any)[k]
     if (e.brain) e.brain.end(); if (!def.peaceful) e.team ??= 'enemy'
     const legs = o.kind === 'turret' ? undefined : this.legs(e)
-    if (legs) { if (full.speed) { if (legs.walker) setRun(e, full.speed); legs.speed = full.speed; legs.walkSpeed = full.speed * 0.45 } if (full.jump) { const n = full.jump === true ? 3 : full.jump; legs.can = { ...legs.can, jump: n } } if (full.fly) legs.fly = full.fly }
+    if (legs) { if (full.speed) { if (legs.walker) setRun(e, full.speed); legs.speed = full.speed; legs.walkSpeed = full.speed * 0.45 } if (full.jump) { const n = full.jump === true ? 3 : full.jump; legs.can = { ...legs.can, jump: n } } if (full.fly) legs.fly = full.fly; if (full.swim) { legs.dive = full.swim === true ? 0.4 : full.swim; if (!(this.g as any).water?.height) warn(`${e.label} was told to swim, but there is no water.`, 'Make some first: g.water({ level: 0 }).') } if (legs.floating) wings(e, legs.dive > 0) }
     // Everything faces +Z until told otherwise. Somebody who is here to fight should not start with their back to the player.
     if (!def.peaceful && !def.keeps && e.yaw === 0 && !o.patrol) { const p = this.g.players.map((q) => q.entity).filter((x): x is Entity => !!x && x.alive && x !== e).sort((x, y) => x.dist(e) - y.dist(e))[0]; if (p) e.face(p) }
     const states: Record<string, BrainState> = { ...(o.kind ? KINDS.custom.states : {}), ...def.states, ...o.states }, b = new Brain(this, e, full, states, def), start = o.start ?? (o.kind ? def.start ?? 'idle' : Object.keys(o.states!)[0])
@@ -95,7 +95,10 @@ export class Ai {
     this.nav.tick(); const g = this.g, L = this.crowd.legs
     this.bots.tick(dt); for (const b of [...this.brains]) b.tick(dt)
     if (g.clock.tick % 60 === 0) { for (let i = L.length - 1; i >= 0; i--) if (!g.entities.includes(L[i].e)) { L[i].end(); L.splice(i, 1) } for (const t of [...this.rings.keys()]) if (!t.alive) this.rings.delete(t) }
-    if (L.length) { this.crowd.sort(); for (let i = 0; i < L.length; i++) { const l = L[i]; guard(`${l.e.label} walking`, () => l.tick(dt)) } }
+    if (!L.length) return
+    // In a horde each one plans its steps less often; between plans it keeps its speed.
+    this.crowd.sort(); const n = this.crowd.lazy = L.length > 240 ? 3 : L.length > 120 ? 2 : 1
+    for (let i = 0; i < L.length; i++) { const l = L[i]; if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
   }
   reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.rings.clear(); this.lists.clear(); this.level = undefined; this.marks.clear(); this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset() }
 }

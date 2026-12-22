@@ -64,7 +64,7 @@ interface Mark { x: number; y: number; z: number; vx: number; vz: number; r: num
 
 /** Everyone who walks, sorted by place, so that each can see who is near without looking at all of them. */
 export class Crowd {
-  readonly legs: Legs[] = []; private marks: Mark[] = []; private cells = new Map<number, Mark[]>(); private used: Mark[][] = []; private still: Entity[] = []
+  readonly legs: Legs[] = []; /** Steps between two plans of each walker: 1, or more in a horde. */ lazy = 1; private marks: Mark[] = []; private cells = new Map<number, Mark[]>(); private used: Mark[][] = []; private still: Entity[] = []
   constructor(readonly g: Game, readonly nav: Nav) {}
   private put(e: Entity, r: number, walks: boolean, left: number, n: number) {
     const m = this.marks[n] ??= {} as Mark; m.x = e.pos.x; m.y = e.pos.y; m.z = e.pos.z; m.vx = e.vel.x; m.vz = e.vel.z; m.r = r; m.e = e; m.walks = walks; m.left = left
@@ -92,6 +92,7 @@ export class Legs {
   /** What it can do besides walking: jump over gaps, drop off ledges, swim. */
   can: Can
   /** Height it flies at above the ground, or 0 to walk. */ fly = 0
+  /** Depth it swims at under the surface, or 0. It then never leaves the water. */ dive = 0
   /** Metres per second when no speed is asked for. */ speed: number; walkSpeed: number
   /** Keeps facing this whatever way it goes. */ look?: Place
   /** Set by the autopilot: it presses this player's buttons instead of moving the entity itself. */ pilot?: Player
@@ -130,7 +131,7 @@ export class Legs {
 
   goTo(to: Place, o: GoOptions = {}): Trip {
     const now = this.order; if (now?.kind === 'goTo' && (now.to === to || (!(to instanceof Entity) && toVec(to, _v, (x, z) => this.g.groundAt(x, z)).distanceToSquared(this.goalOf(now.to!)) < 0.09))) { now.o = o; this.look = o.look; return now.trip }
-    const at = to instanceof Entity ? to : toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z), 'goTo'), p = toVec(at, _v); if (!now && !this.fly && Math.hypot(p.x - this.e.pos.x, p.z - this.e.pos.z) <= (o.near ?? 0.4) && Math.abs(p.y - this.e.pos.y + this.foot) < 1.6) { this.look = o.look; return this.arrived }
+    const at = to instanceof Entity ? to : toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z), 'goTo'), p = toVec(at, _v); if (!now && !this.floating && Math.hypot(p.x - this.e.pos.x, p.z - this.e.pos.z) <= (o.near ?? 0.4) && Math.abs(p.y - this.e.pos.y + this.foot) < 1.6) { this.look = o.look; return this.arrived }
     const trip = this.begin('goTo', o, () => { const o = this.order!.o, r = this.travel(at, o.near ?? 0.4, this.pace(o, false), undefined); if (r === 'there') this.finish(true); else if (r === 'none') this.finish(false); else this.gain() }, to); this.order!.to = at; return trip
   }
   /** Gives up when it has not come any closer for a while; standing next to a crowded goal counts as being there. */
@@ -159,7 +160,7 @@ export class Legs {
     const home = toVec(o.at ?? this.e, new Vector3(), (x, z) => this.g.groundAt(x, z)), rest = o.rest ?? [1.5, 5]; let to: Vector3 | null = null, wait = this.g.range(0, rest[1])
     return this.begin('wander', { ...o, r }, (dt) => {
       if (wait > 0) { wait -= dt; return this.halt() }
-      to ??= this.nav.random(home, r, { as: this.e }); if (!to) { wait = 2; return }
+      to ??= this.some(home, r); if (!to) { wait = 2; return }
       const s = this.travel(to, 0.4, this.pace(o, true), undefined); if (s !== 'on') { to = null; wait = this.g.range(rest[0], rest[1]) }
     })
   }
@@ -206,7 +207,7 @@ export class Legs {
       const s = Math.hypot(_spot.x - x, _spot.z - z) + run * 0.6 + (ok ? 2 : 0) - i * 0.15; if (run > 1 && s > top) { top = s; best = new Vector3(_spot.x, _spot.y, _spot.z) }
     }
     // Cornered: look for a way out somewhere further off.
-    if (!best || top < Math.hypot(p.x - x, p.z - z) + 1.5) for (let i = 0; i < 5; i++) { const q = this.nav.random(p, 16, { as: this.e }); if (q) { const s = Math.hypot(q.x - x, q.z - z) - 2; if (s > top) { top = s; best = q } } }
+    if (!best || top < Math.hypot(p.x - x, p.z - z) + 1.5) for (let i = 0; i < 5; i++) { const q = this.some(p, 16); if (q) { const s = Math.hypot(q.x - x, q.z - z) - 2; if (s > top) { top = s; best = q } } }
     return best
   }
 
@@ -214,7 +215,7 @@ export class Legs {
   /** Heads for a place. 'there' when near enough, 'none' when there is no way at all. target is set for a moving goal. */
   private travel(to: Place, stop: number, speed: number, target: Entity | undefined): 'there' | 'on' | 'none' {
     const e = this.e, p = toVec(to, _v), d = Math.hypot(p.x - e.pos.x, p.z - e.pos.z), dy = p.y - (e.pos.y - this.foot)
-    if (this.fly) { if (d <= stop) { this.halt(); return 'there' } this.left = d; this.toward(p.x, p.z, speed, 0); return 'on' }
+    if (this.floating) { if (d <= stop) { this.halt(); return 'there' } this.left = d; this.toward(p.x, p.z, speed, 0); return 'on' }
     this.there = d <= stop + (this.there ? 0.35 : 0) && Math.abs(dy) < Math.max(1.6, this.h); if (this.there) { this.halt(); this.left = 0; return 'there' }
     if (!this.here) { this.toward(p.x, p.z, speed, 0); this.left = d; return 'on' }
     this.redo--
@@ -328,7 +329,7 @@ export class Legs {
   /** @internal */ tick(dt: number) {
     const e = this.e, x = e as any, p = e.pos; if (!e.alive) { const t = this.order?.trip; this.order = this.air = null; this.forget(); t?.end(false) } if (!e.alive || e.parent) return
     if (this.hopping > 0) this.hopping--
-    if (!this.fly) { const s = this.nav.spot(this.L, p.x, p.y - this.foot, p.z, 1.1, this.spot); this.here = s }
+    if (this.floating) this.here = null; else { const s = this.nav.spot(this.L, p.x, p.y - this.foot, p.z, 1.1, this.spot); this.here = s }
     const o = this.order
     // Held up by others for a while, it makes itself thin; so no crowd locks up for good.
     this.squeeze = clamp(this.squeeze + (this.crowded && this.moving && Math.hypot(e.vel.x, e.vel.z) < 0.35 * Math.hypot(this.want.x, this.want.z) ? dt * 1.4 : -dt * 0.7))
@@ -336,13 +337,13 @@ export class Legs {
     else if (o) { o.t += dt; if (o.o.seconds && o.t > o.o.seconds) this.finish(false); else { o.run(dt); if (this.nav.doors.length) this.doors() } } else { this.want.x = this.want.z = 0 }
     const wx = this.want.x, wz = this.want.z, s = Math.hypot(wx, wz); this.moving = s > 0.05
     if (this.air || this.runup || o?.kind === 'rush') { this.steer.x = wx; this.steer.z = wz } else { this.avoid(wx, wz, s, dt); if (s > 0.3 && !(x.rooted > 0)) this.watch(dt, s); else if (s <= 0.3) this.stuck = 0 }
-    if (this.pilot) this.press(); else if (this.fly) this.hover(dt); else if (this.walker) this.drive(dt); else this.carry(dt)
+    if (this.pilot) this.press(); else if (this.floating) this.hover(dt); else if (this.walker) this.drive(dt); else this.carry(dt)
   }
   /** Keeps out of others' way: lines up behind those who go the same way, and steps round those who do not. */
   private avoid(wx: number, wz: number, s: number, dt: number) {
-    const e = this.e, st = this.steer, p = e.pos; if (s < 0.05) { st.x = st.z = 0; this.crowded = false; return }
+    const e = this.e, st = this.steer, p = e.pos; if (s < 0.05) { st.x = st.z = 0; this.crowded = false; if (this.dive) this.shore(); return }
     if (this.dodge.t > 0) { this.dodge.t -= dt; st.x = this.dodge.x * s; st.z = this.dodge.z * s; this.edge(); return }
-    if ((this.g.clock.tick + e.id) % 3) { if (!this.crowded) { st.x = wx; st.z = wz } this.edge(); return }
+    if (Math.floor((this.g.clock.tick + e.id) / this.crowd.lazy) % 3) { if (!this.crowded) { st.x = wx; st.z = wz } this.edge(); return }
     this.crowd.near(p.x, p.y, p.z, 1.6 + s * 0.55 + this.r, e, this.order?.e, near)
     this.crowded = near.length > 0; if (!this.crowded) { st.x = wx; st.z = wz; this.side = 0; this.edge(); return }
     const ux = wx / s, uz = wz / s, cx = e.vel.x, cz = e.vel.z, T = 1.15, tight = 1 - 0.36 * this.squeeze; let cap = s, others = 0, lead = Infinity, lx = 0, lz = 0
@@ -373,14 +374,30 @@ export class Legs {
     const l = Math.hypot(bx, bz); if (l > cap) { bx *= cap / l; bz *= cap / l }
     st.x = bx; st.z = bz; if (ba) this.side = Math.sign(ba); this.edge()
   }
-  private open(vx: number, vz: number) { return !this.here || this.fly > 0 || this.here.x !== this.e.pos.x || this.nav.line(this.L, this.here, this.e.pos.x + vx * 0.3, this.e.pos.z + vz * 0.3, this.can) }
+  private open(vx: number, vz: number) { return !this.here || this.here.x !== this.e.pos.x || this.nav.line(this.L, this.here, this.e.pos.x + vx * 0.3, this.e.pos.z + vz * 0.3, this.can) }
   /** Never walks off a ledge or into a wall by accident: slides along it instead. */
   private edge() {
-    const st = this.steer, p = this.e.pos, h = this.here; if (!h || this.fly || h.x !== p.x || h.z !== p.z || (st.x === 0 && st.z === 0)) return
+    const st = this.steer, p = this.e.pos, h = this.here; if (this.dive) return this.shore(); if (!h || h.x !== p.x || h.z !== p.z || (st.x === 0 && st.z === 0)) return
     // It looks a fifth of a second ahead, but not beyond the corner it is going to, which may well be a ledge.
     const k = clamp(this.left / (Math.hypot(st.x, st.z) || 1), 0.02, 0.22), go = (x: number, z: number) => this.nav.line(this.L, h, p.x + x * k, p.z + z * k, this.can); if (go(st.x, st.z)) return
     const X = Math.abs(st.x) > 0.05 && go(st.x, 0), Z = Math.abs(st.z) > 0.05 && go(0, st.z)
     if (X && (!Z || Math.abs(st.x) >= Math.abs(st.z))) st.z = 0; else if (Z) st.x = 0; else st.x = st.z = 0
+  }
+  /** Goes where neither ground nor map matter: in the air or in the water. */ get floating() { return this.fly > 0 || this.dive > 0 }
+  /** Is the water here deep enough for it to swim in? */
+  private wet(x: number, z: number) { const top = (this.g as any).water?.height?.(x, z) ?? -Infinity; if (!(top > -1e6)) return false; const need = Math.max(this.dive, this.h * 0.6) + 0.25; return !this.g.physics.ray([x, top, z], DOWN, { max: need, tag: '\u0000none' }) }
+  /** Swimmers follow the shore instead of leaving the water, and turn back when something pushed them out of it. */
+  private shore() {
+    const st = this.steer, p = this.e.pos, s = Math.hypot(st.x, st.z)
+    if (!this.wet(p.x, p.z)) { const v = Math.max(1.5, this.top * 0.6); for (let i = 0; i < 24; i++) { const a = i * 0.785, d = this.r + 0.5 + (i >> 3) * 1.2, x = Math.sin(a), z = Math.cos(a); if (this.wet(p.x + x * d, p.z + z * d)) { st.x = x * v; st.z = z * v; this.gone.x = st.x; this.gone.z = st.z; return } } }
+    if (s < 0.05) return; const k = Math.max(0.35, (this.r + 0.6) / s)
+    for (const a of ANGLES) { const c = Math.cos(a), n = Math.sin(a), x = st.x * c + st.z * n, z = -st.x * n + st.z * c; if (this.wet(p.x + x * k, p.z + z * k)) { const slow = Math.abs(a) > 1.3 ? 0.6 : 1; st.x = x * slow; st.z = z * slow; return } }
+    st.x = st.z = 0
+  }
+  /** Somewhere to stroll to. */
+  private some(home: Vector3, r: number): Vector3 | null {
+    if (!this.dive) return this.nav.random(home, r, { as: this.e })
+    for (let i = 0; i < 16; i++) { const a = this.g.range(0, Math.PI * 2), d = Math.sqrt(this.g.rng.next()) * r, x = home.x + Math.sin(a) * d, z = home.z + Math.cos(a) * d; if (this.wet(x, z)) return new Vector3(x, this.e.pos.y, z) } return null
   }
   /** Notices that it does not get anywhere, and tries one thing after another. */
   private watch(dt: number, s: number) {
@@ -446,12 +463,14 @@ export class Legs {
     if (!this.turn(dt, 10) && this.moving && vx * vx + vz * vz > 0.05) e.yaw = dampAngle(e.yaw, yawOf(this.gone.x, this.gone.z), 10, dt)
   }
   private gone = { x: 0, z: 0 }
-  /** Things that fly: steer in the air, keep their height, rise over what is in the way. */
+  /** Things that fly or swim: steer freely, keep their height or depth, rise over what is in the way. */
   private hover(dt: number) {
     const e = this.e, x = e as any, p = e.pos, v = e.vel, a = 1 - Math.exp(-3.2 * dt), st = this.steer, s = Math.hypot(st.x, st.z)
-    if ((this.g.clock.tick + e.id) % 6 === 0) { const ground = this.g.physics.ground(p.x, p.z, p.y + 0.5, e)?.y ?? this.g.groundAt(p.x, p.z), hit = s > 0.3 ? this.g.physics.ray([p.x, p.y, p.z], { x: st.x, y: 0, z: st.z }, { max: 1.5 + s * 0.7, ignore: e, tag: '\u0000none' }) : undefined; this.base = ground; this.flyV = hit ? 1 : Math.max(0, this.flyV - 0.25) }
-    if (float(e, Math.max(0.15, this.fly + this.lower + this.flyV * 3))) return this.drive(dt)
-    const want = this.base + this.fly + Math.sin(this.g.time * 2.1 + e.id) * 0.16 + this.lower, up = clamp((want - p.y) * 2.4, -6, 6) + this.flyV * 4
+    if ((this.g.clock.tick + e.id) % 6 === 0) { const ground = this.g.physics.ground(p.x, p.z, p.y + 0.5, e)?.y ?? this.g.groundAt(p.x, p.z), hit = s > 0.3 && !this.dive ? this.g.physics.ray([p.x, p.y, p.z], { x: st.x, y: 0, z: st.z }, { max: 1.5 + s * 0.7, ignore: e, tag: '\u0000none' }) : undefined; this.base = ground; this.flyV = hit ? 1 : Math.max(0, this.flyV - 0.25) }
+    // Below the surface, and never on top of a rock.
+    const top = this.dive ? (this.g as any).water?.height?.(p.x, p.z) ?? -Infinity : 0, high = this.dive ? (isFinite(top) ? top - this.dive - this.h * 0.5 : p.y) - this.base : this.fly + this.lower
+    if (float(e, this.dive ? high : Math.max(0.15, high + this.flyV * 3))) return this.drive(dt)
+    const want = this.base + high + (this.walker ? 0 : this.foot) + Math.sin(this.g.time * 2.1 + e.id) * (this.dive ? 0.06 : 0.16), up = clamp((want - p.y) * 2.4, -6, 6) + this.flyV * 4
     this.shove.x += v.x - this.set.x; this.shove.y += v.y - this.set.y; this.shove.z += v.z - this.set.z; this.shove.multiplyScalar(Math.exp(-3 * dt)); if (this.shove.lengthSq() < 0.001) this.shove.set(0, 0, 0)
     const k = this.flyV > 0 ? 0.35 : 1; this.gone.x += (st.x * k - this.gone.x) * a; this.gone.z += (st.z * k - this.gone.z) * a; this.vy += (up - this.vy) * Math.min(1, dt * 6)
     v.set(this.gone.x + this.shove.x, this.vy + this.shove.y, this.gone.z + this.shove.z); this.set.copy(v); if (x.body?.kind === 'dynamic') x.body.rb.setGravityScale(0, false)
@@ -463,7 +482,7 @@ export class Legs {
   /** Metres it dips below its usual height, for swooping. */ lower = 0
   /** @internal */ end() { this.order?.trip.end(false); this.order = null; if (this.ask) this.nav.forget(this.ask); (this.e as any)._legs = undefined }
 }
-const ZERO = new Vector3()
+const ZERO = new Vector3(), DOWN = { x: 0, y: -1, z: 0 }
 
 declare module '../core/entity' {
   interface Entity {

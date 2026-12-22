@@ -5,7 +5,7 @@ import { TAU, clamp } from '../core/math'
 import type { Entity } from '../core/entity'
 import type { BossPhaseOptions, Brain, BrainState, KindDef } from './brain'
 import { armed, blow } from './fight'
-import { crouch, daze, gaze, walkOf } from './body'
+import { crouch, daze, gaze, shamble, walkOf } from './body'
 
 type States = Record<string, BrainState>
 const _v = new Vector3()
@@ -200,8 +200,7 @@ export const KINDS: Record<string, KindDef> = {
   },
   zombie: {
     about: 'Slow, deaf to danger, never lets go. Lurches when it is close.', set: { speed: 1.7, sight: 14, notice: 0.9, memory: 14, range: 0.8, cooldown: 1, damage: 12, windup: 0.65, roam: 4, aggression: 1, calls: 6, hearing: 1.4 },
-    // A character shuffles like one, unless the game gave it moves of its own.
-    init(b) { const x = b.e as any; if (x.opts && x.clipOf && !x.opts.moves) { x.opts.moves = { idle: 'zombie_idle', walk: 'zombie_walk', run: 'zombie_walk', sprint: 'zombie_run', attack: 'zombie_attack' }; x.clipOf.clear() } },
+    init: (b) => shamble(b.e),
     states: { fight(b) { const out = over(b); if (out) return out; if (b.dist < b.o.range * 0.9 && b.attack()) return 'swing'; if (b.dist < 3.2 && b.dist > 1 && b.every('lurch', 3.5)) b.mem.lurch = b.g.time + 0.6; pursue(b, b.o.range * 0.4, b.e.legs.speed * (b.mem.lurch > b.g.time ? 2.6 : 1)) }, swing(b) { if (!b.busy) return 'fight' } },
   },
   ambusher: {

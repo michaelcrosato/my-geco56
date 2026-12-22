@@ -288,6 +288,11 @@
      "optional": true,
      "doc": "Hovers at this height above the ground, in metres."
     },
+    "swim": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Lives in the water and never leaves it: swims this deep under the surface, in metres. true is 0.4. For fish and sharks."
+    },
     "shot": {
      "type": "Record<string, any>",
      "optional": true,
