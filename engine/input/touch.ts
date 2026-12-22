@@ -55,7 +55,9 @@ export interface TouchButtonOptions {
   ready?: number
   /** A small number on it: shots, potions. '' takes it away. */
   count?: number | string
+  /** Another picture for now. undefined goes back to its own. */
   icon?: string
+  /** Another word for now: 'Open', 'Talk'. undefined goes back to its own. */
   label?: string
   /** Lights up its rim: use me now. */
   glow?: boolean
@@ -157,6 +159,7 @@ export class Touch {
     this.touchedAt = performance.now(); const d = this.d, p = d.touchPlayer; if (!p) return
     d.heard(p, 'touch'); if (!this.ours(e.target) || !d.playing(p)) return
     e.preventDefault(); try { window.focus() } catch { /* in a frame we may not */ }
+    if (document.activeElement !== document.body) (document.activeElement as HTMLElement | null)?.blur?.()
     const x = e.clientX - d.box.left, y = e.clientY - d.box.top, f: Finger = { id: e.pointerId, role: 'done', x0: x, y0: y, x, y, t: performance.now(), far: false }
     this.fingers.set(e.pointerId, f)
     // In a cutscene the controls are away, and a finger anywhere is just a finger.

@@ -2,13 +2,14 @@
 import { Vector3 } from 'three'
 import type { Player } from './input'
 import type { Devices, Seat } from './devices'
-import type { Entity } from '../core/entity'
+import { Entity } from '../core/entity'
 import { angleTo, clamp, damp } from '../core/math'
 import { look, onPlane } from './pointer'
 import { PAD } from './gamepad'
 
 const MOUSE = 0.0024, FINGER = 0.0062
-const CURSOR = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="15" fill="none" stroke="#0b0e14" stroke-opacity=".55" stroke-width="8"/><circle cx="24" cy="24" r="15" fill="none" stroke="#fff" stroke-width="4"/><circle cx="24" cy="24" r="4.5" fill="currentColor" stroke="#fff" stroke-width="2"/></svg>'
+/** A white ring with a dark rim, seen on any ground, and a dot in the player's colour. */
+const CURSOR = ['r="15" fill="none" stroke="#0b0e14" stroke-opacity=".55" stroke-width="8"', 'r="15" fill="none" stroke="#fff" stroke-width="4"', 'r="4.5" fill="currentColor" stroke="#fff" stroke-width="2"'].map((c) => `<circle cx="24" cy="24" ${c}/>`).join('')
 const _a = new Vector3(), _b = new Vector3(), _g = new Vector3(), at = { x: 0, y: 0, moved: false }
 const edge = (v: number, size: number, rim: number) => v < rim ? -(1 - v / rim) : v > size - rim ? 1 - (size - v) / rim : 0
 
@@ -17,6 +18,8 @@ export class View {
   constructor(private d: Devices) {}
   /** Does this player's camera turn by hand? */
   turns(p: Player) { const r = p.camera, i = this.d.inputs; return (i.usesLook || (i.usesPointer && i.mayLook)) && !!r && (r.o.turn ?? (r.mode === 'third' || r.mode === 'first')) }
+  /** Who the player is: the entity they control, or else the one their camera follows. */
+  self(p: Player): Entity | undefined { const t = p.camera.target; return p.entity ?? (t instanceof Entity ? t : undefined) }
   /** Seen from above or the side, looking means pointing: the right stick and the right thumb aim around the character. */
   aims(p: Player) { return this.d.inputs.usesLook && !this.d.inputs.usesPointer && !this.turns(p) }
 
@@ -138,7 +141,7 @@ export class View {
       if (Math.abs(closer) > 0.1) { s.point.zoom += closer * dt * 9; s.zoomLeft -= closer * dt * 1.4; s.zoomX = show ? s.point.x : 0.5; s.zoomY = show ? s.point.y : 0.5 }
     }
     if (!show) return
-    if (!s.cursor) { s.cursor = d.g.root.appendChild(document.createElement('div')); s.cursor.className = 'g-cursor on'; s.cursor.style.color = p.color; s.cursor.innerHTML = CURSOR }
+    if (!s.cursor) { s.cursor = d.g.root.appendChild(document.createElement('div')); s.cursor.className = 'g-cursor on'; s.cursor.style.color = p.color; s.cursor.innerHTML = `<svg viewBox="0 0 48 48">${CURSOR}</svg>` }
     // A key is all or nothing, so on a remote the cursor starts slowly and speeds up.
     if (s.kind === 'remote') { x = +on.is('ArrowRight') - +on.is('ArrowLeft'); y = +on.is('ArrowUp') - +on.is('ArrowDown'); s.ramp = x || y ? Math.min(1, s.ramp + dt * 1.6) : 0; x *= 0.35 + s.ramp * 0.75; y *= 0.35 + s.ramp * 0.75 }
     if (x || y) {
@@ -166,7 +169,7 @@ export class View {
 
   /** A little help for thumbs: the view turns slower over a target, and drifts along with it when it moves. */
   private assist(p: Player, s: Seat, eye: Vector3, dt: number, busy: boolean) {
-    const d = this.d, set = d.inputs.settings, me = p.entity; let best: Entity | undefined, off = 0.05
+    const d = this.d, set = d.inputs.settings, me = this.self(p); let best: Entity | undefined, off = 0.05
     if (set.assist && (s.kind === 'gamepad' || s.kind === 'touch') && d.inputs.aimed && this.turns(p)) for (const e of d.g.entities) {
       if (!(e.maxHp > 0) || !e.alive || e === me || (me?.team && e.team === me.team) || !e._ob.visible) continue
       _a.copy(e._ob.position).sub(eye); _a.y += ((e as any).height ?? 1.6) * 0.55; const l = _a.length(); if (l > 60 || l < 0.5) continue
@@ -188,12 +191,12 @@ export class View {
     else if (this.aims(p) && s.kind !== 'keyboard') {
       point.active = now < s.aimUntil
       if (point.active || !point.down) {
-        const e = p.entity; _a.copy(e ? e._ob.position : rig.target instanceof Vector3 ? rig.target : _b.set(0, 0, 0)); if (e) _a.y += 0.9
+        const e = this.self(p); _a.copy(e ? e._ob.position : rig.target instanceof Vector3 ? rig.target : _b.set(0, 0, 0)); if (e) _a.y += 0.9
         const c = d.g.render.toScreen(_a, p.view), l = 0.34 * s.rect.h; point.x = clamp((c.x - s.rect.x + s.aimX * l) / s.rect.w); point.y = clamp((c.y - s.rect.y - s.aimY * l) / s.rect.h)
       }
     } else point.active = on && (s.kind === 'keyboard' ? k.inside && (d.inputs.usesPointer || now - k.movedAt < 6000 || point.down) : s.kind === 'touch' ? point.down : !d.inputs.stepping)
     point.write(v, at); if (!on) return
-    const over = look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : p.entity, high: s.rect.h }, _g)
+    const over = look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
     s.overThing = !!over && (over.maxHp > 0 || over._has('click') || over._has('interact'))
     v.setFloat32(24, _g.x, true); v.setFloat32(28, _g.y, true); v.setFloat32(32, _g.z, true); v.setUint16(22, d.inputs.refOf(over), true)
     const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }

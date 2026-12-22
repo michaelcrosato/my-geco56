@@ -5,7 +5,7 @@ import type { Entity } from '../core/entity'
 import type { Device, Inputs, Player } from './input'
 import { fail, guard } from '../core/errors'
 import { clamp, wrapAngle } from '../core/math'
-import { byWeight, HALF, WALK, type Action, type PadButton } from './actions'
+import { byThumb, HALF, WALK, type Action, type PadButton } from './actions'
 import { Keyboard } from './keyboard'
 import { PAD, Pads, type Pad } from './gamepad'
 import { Touch } from './touch'
@@ -48,6 +48,8 @@ const PAD_MENU: Record<string, MenuKey> = { a: 'ok', b: 'back', x: 'alt', lb: 'p
 const WAYS: MenuKey[] = ['up', 'down', 'left', 'right']
 /** Keys of the right half of a keyboard two people share; all the others are on the left. */
 const onRight = (code: string) => WALK.right.includes(code) || HALF.right.slice(0, 5).includes(code) || /^Numpad|Right$/.test(code)
+/** Volume keys and the like: pressing them says nothing about what someone plays with. */
+const NOT_PLAYING = /^(Audio|Media|Browser|Launch|Power|Print|Caps|NumLock|Alt|Control|F\d)/
 /** Keys that let someone into a lobby. The arrows do not: they are for choosing. */
 const LETS_IN = { left: HALF.left, right: ['Enter', 'ShiftRight', 'Numpad0', 'NumpadEnter'] }
 
@@ -55,7 +57,7 @@ const LETS_IN = { left: HALF.left, right: ['Enter', 'ShiftRight', 'Numpad0', 'Nu
 export class Devices {
   readonly canvas: HTMLElement; readonly tv = isTv(); readonly keys: Keyboard; readonly pads: Pads; readonly touch: Touch; readonly view: View; readonly menus: Menus
   /** Where the game is on the page. */ box = { left: 0, top: 0, width: 1, height: 1 }
-  /** The actions, the most important first. */ order: Action[] = []
+  /** The actions, in the order of the touch buttons. */ order: Action[] = []
   /** Forward and back are gas and brake. */ drives = false
   /** An action uses the direction pad. */ padWays = false
   private mix = new Mix(); private list = new Map<Player, Seat>(); private bound = new Set<string>()
@@ -84,7 +86,7 @@ export class Devices {
   }
   /** Takes in the list of actions. Called again after the player changes a button. */
   bind() {
-    const acts = this.inputs.actions; this.order = byWeight(acts); this.drives = acts.some((a) => a.name === 'gas'); this.padWays = acts.some((a) => a.pads.some((b) => PAD[b] >= PAD.up))
+    const acts = this.inputs.actions; this.order = byThumb(acts); this.drives = acts.some((a) => a.name === 'gas'); this.padWays = acts.some((a) => a.pads.some((b) => PAD[b] >= PAD.up))
     // Keys the page would otherwise scroll, search or leave with are ours too.
     this.bound = new Set([...acts.flatMap((a) => [...a.keys, ...a.left, ...a.right, ...(this.tv ? a.remote : [])]), ...WALK.left, ...WALK.right, 'Space', 'Tab', 'Slash', 'Quote', 'Backspace', 'mouse1', 'mouse3', 'mouse4', 'ok', 'back'])
     this.keys.bind(); this.measure(); this.touch.build(); this.relabel()
@@ -150,19 +152,7 @@ export class Devices {
     if (taken) this.seat(taken).claim = undefined
     p ??= this.people().find((x) => !this.seat(x).claim) ?? g.players.find((x) => x.local && x.bot)
     if (!p) { if (g.players.length >= this.inputs.most) return; this.inputs.setPlayers(g.players.length + 1); p = g.players[g.players.length - 1] }
-    p.bot = false; p.think = undefined; this.seat(p).claim = c; this.sum = -1; this.deal(); this.heard(p, c.kind); return p
-  }
-  /** Who plays with what, in the order of g.players. */
-  assign(list: (Controller | { hand: string; unit: number; device?: Controller } | undefined)[]) {
-    const id = (c: Controller | { hand: string; unit: number; device?: Controller }) => 'id' in c ? c.id : c.device?.id ?? (c.hand === 'gamepad' ? `pad:${c.unit}` : c.hand === 'touch' || c.hand === 'remote' ? c.hand : c.unit === 1 ? 'keys:right' : 'keys:left')
-    for (const s of this.list.values()) s.claim = undefined
-    list.forEach((c, i) => { const p = this.g.players[i]; if (p && c) this.seat(p).claim = this.controller(id(c)) })
-    this.sum = -1; this.deal()
-  }
-  /** Is this the device of that player? unit is the number of the controller, or 0 and 1 for the halves of the keyboard. */
-  owns(p: Player, hand: string, unit: number) {
-    this.deal(); const s = this.seat(p)
-    return hand === 'gamepad' ? s.pads.some((x) => x.index === unit) : hand === 'touch' ? s.touch : hand === 'mouse' ? s.mouse : s.keys === 'keys' || s.keys === (unit === 1 ? 'right' : 'left')
+    p.bot = false; p.think = undefined; p.device = c.kind; this.seat(p).claim = c; this.sum = -1; this.deal(); this.heard(p, c.kind); return p
   }
   leave(p: Player) {
     const n = this.g.players.length; this.seat(p).claim = undefined; this.sum = -1
@@ -203,7 +193,7 @@ export class Devices {
     if (this.waiting) { if (!repeat && (this.waiting.slot === 'key' || code === 'Escape')) this.caught(code === 'Escape' || code === 'back' ? null : code); return 'taken' }
     const people = this.people(), half = onRight(code) ? 'right' : 'left', p = (people.length > 1 && !mouse && people.find((x) => this.seat(x).keys === half)) || this.mousePlayer || people[0]
     if (!repeat && !mouse && (remote ? code === 'ok' : LETS_IN[half].includes(code)) && !people.some((x) => this.seat(x).claim?.id === 'keys') && this.offer(remote ? 'remote' : `keys:${half}`)) return 'taken'
-    if (!repeat && !mouse) this.heard(p, kind)
+    if (!repeat && !mouse && (remote || !NOT_PLAYING.test(code))) this.heard(p, kind)
     if (this.menus.holds(p)) {
       const say = remote ? REMOTE_MENU[code] : code === 'Tab' && shift ? 'prev' : KEY_MENU[code]; if (mouse || !say) return false
       if (!repeat || WAYS.includes(say)) this.menus.send(say, p, this.controller(remote ? 'remote' : `keys:${half}`))

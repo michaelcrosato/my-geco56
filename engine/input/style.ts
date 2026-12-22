@@ -110,13 +110,5 @@ export const STYLE = `
 .g-cursor svg { width: 100%; height: 100%; display: block; transition: transform .12s; filter: drop-shadow(0 2px 4px rgba(0,0,0,.45)) }
 .g-cursor.down svg { transform: scale(.72) }
 /* menus */
-.g-binds { display: grid; gap: .4em }
-.g-binds > div { display: grid; grid-template-columns: 1fr minmax(6.5em,auto) minmax(6.5em,auto); gap: .5em; align-items: center }
-.g-bind {
-  font: inherit; color: inherit; min-height: 2.6em; padding: .2em .8em; border-radius: var(--g-round,8px); border: 1px solid var(--g-line,rgba(255,255,255,.3)); background: transparent;
-  cursor: pointer
-}
-.g-bind.on, .g-bind.wait { background: var(--g-accent,#ffc34d); color: var(--g-accent-ink,#1d1503) }
-.g-undo { margin-top: 1em }
 .g-focus { outline: 3px solid var(--g-accent,#ffc34d)!important; outline-offset: 3px }
 `

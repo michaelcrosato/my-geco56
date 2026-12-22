@@ -30,6 +30,7 @@ export interface Action {
   touch: 'big' | 'small' | 'stick' | false
   analog: boolean; aim: boolean; toggle: boolean
   /** Rarely needed: kept away from the thumb on touch. */ quiet: boolean
+  /** Pressed all the time: gets the corner under the thumb. */ lead: boolean
   /** The game chose the icon itself. */ ownIcon: boolean
 }
 
@@ -37,17 +38,17 @@ export interface Action {
 type Row = [string, string, string, string, ('big' | 'small' | 'stick')?, string?]
 export const KNOWN: Record<string, Row> = {
   jump: ['a', 'Space', 'Jump', 'jump', 'big'],
-  attack: ['x / rb', 'mouse0 KeyJ / KeyF', 'Attack', 'sword', 'big'],
+  attack: ['x / rb', 'mouse0 KeyJ / KeyF', 'Attack', 'sword', 'big', 'lead'],
   heavy: ['y / rt', 'mouse2 KeyK / KeyR KeyG', 'Heavy attack', 'mallet'],
-  punch: ['x / y', 'mouse0 KeyJ / KeyF', 'Punch', 'fist', 'big'],
+  punch: ['x / y', 'mouse0 KeyJ / KeyF', 'Punch', 'fist', 'big', 'lead'],
   kick: ['b / y', 'mouse2 KeyK / KeyG', 'Kick', 'boot'],
-  shove: ['x / rb', 'mouse0 KeyJ / KeyF', 'Shove', 'push', 'big'],
+  shove: ['x / rb', 'mouse0 KeyJ / KeyF', 'Shove', 'push', 'big', 'lead'],
   slam: ['y / rt', 'mouse2 KeyK / KeyG', 'Slam', 'mallet'],
   melee: ['r3 / b x', 'KeyV / KeyF', 'Melee', 'fist'],
-  fire: ['rt / rb', 'mouse0 KeyJ / KeyF', 'Fire', 'crosshair', 'big', 'analog aim'],
+  fire: ['rt / rb', 'mouse0 KeyJ / KeyF', 'Fire', 'crosshair', 'big', 'analog aim lead'],
   aim: ['lt / lb', 'mouse2 KeyK / KeyQ', 'Aim', 'aim', 'small', 'analog aim toggle'],
-  shoot: ['b / rt', 'mouse0 KeyJ / KeyF', 'Shoot', 'ball', 'big', 'aim'],
-  throw: ['rt / rb lb', 'mouse0 KeyJ / KeyG KeyF', 'Throw', 'throw', 'big', 'aim'],
+  shoot: ['b / rt', 'mouse0 KeyJ / KeyF', 'Shoot', 'ball', 'big', 'aim lead'],
+  throw: ['rt / rb lb', 'mouse0 KeyJ / KeyG KeyF', 'Throw', 'throw', 'big', 'aim lead'],
   grenade: ['rb / lb down', 'KeyG / KeyT', 'Grenade', 'bomb', 'small', 'aim'],
   cast: ['rb / y', 'mouse2 KeyK / KeyQ KeyR', 'Cast', 'wand', 'small', 'aim'],
   reload: ['x / b', 'KeyR', 'Reload', 'reload'],
@@ -73,7 +74,7 @@ export const KNOWN: Record<string, Row> = {
   heal: ['up / y', 'KeyH / KeyQ', 'Heal', 'heal'],
   hide: ['b / x', 'KeyF / KeyC', 'Hide', 'hide'],
   lock: ['r3 / l3', 'Tab mouse1 / KeyT', 'Lock on', 'scan'],
-  light: ['up / down', 'KeyF / KeyL KeyT', 'Light', 'torch'],
+  light: ['up / down', 'KeyF / KeyL KeyT', 'Light', 'torch', 'small', 'quiet'],
   gas: ['rt a', 'KeyW ArrowUp', 'Drive', 'gauge', 'stick', 'analog'],
   brake: ['lt b', 'KeyS ArrowDown', 'Brake', 'brake', 'stick', 'analog'],
   drift: ['rb / lb x', 'Space / ShiftLeft', 'Drift', 'tire', 'big'],
@@ -182,7 +183,7 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     const a: Action = {
       name: n, label: opt.label ?? label ?? n[0].toUpperCase() + n.slice(1).replace(/([A-Z\d]+)/g, ' $1').toLowerCase(), icon: opt.icon ?? icon ?? n, ownIcon: !!opt.icon,
       pads: [], keys: [], left: [], right: [], remote: [], touch: opt.touch ?? touch ?? 'small',
-      analog: opt.analog ?? extra.includes('analog'), aim: opt.aim ?? extra.includes('aim'), toggle: opt.toggle ?? extra.includes('toggle'), quiet: extra.includes('quiet'),
+      analog: opt.analog ?? extra.includes('analog'), aim: opt.aim ?? extra.includes('aim'), toggle: opt.toggle ?? extra.includes('toggle'), quiet: extra.includes('quiet'), lead: extra.includes('lead'),
     }
     out.push(a); pads.set(a, wish(changed.pads.length ? changed.pads : saidPads, padRow)); keys.set(a, wish(changed.keys.length ? changed.keys : saidKeys, keyRow))
   }
@@ -199,11 +200,15 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
   const bare = out.filter((a) => !a.pads.length).map((a) => a.name)
   if (bare.length) warn(`There is no controller button left for ${bare.join(', ')}.`, 'A controller has 15 buttons. Combine some actions: one interact action can do different things in different places.')
   for (const a of out) a.pad = a.pads[0]
+  // On touch, next goes round and round, so previous would only be in the way.
+  const back = out.find((a) => a.name === 'prev'); if (back && o.next && o.prev === true) back.touch = false
   halve(out); remotes(out, uses.pointer)
   return out
 }
 /** The action that matters most comes first: it gets the best place everywhere. */
 export const byWeight = (actions: Action[]) => [...actions].sort((a, b) => weight(a) - weight(b))
+/** On touch the button pressed most, attack or fire, sits in the corner, whatever the list says first. */
+export const byThumb = (actions: Action[]) => { const all = byWeight(actions); return [...all.filter((a) => a.lead && a.touch === 'big'), ...all.filter((a) => !(a.lead && a.touch === 'big'))] }
 const weight = (a: Action) => a.touch === 'big' ? 0 : a.touch === 'stick' ? 3 : a.quiet ? 2 : a.touch === false ? 4 : 1
 
 /** Finds everyone who shares a keyboard keys on their own half: those an action has already, then the handiest that are left. */

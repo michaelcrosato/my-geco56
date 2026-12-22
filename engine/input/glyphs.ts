@@ -21,7 +21,10 @@ export function iconHtml(g: Game, name: string, ours = false): string | undefine
 const safe = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const key = (text: string) => `<kbd class="g-key${text.length > 1 ? ' wide' : ''}">${safe(text)}</kbd>`
 /** Four keys as they lie on the keyboard: up above left, down, right. */
-const cluster = (t: string[]) => svg('0 0 66 44', t.map((k, i) => { const x = i ? (i - 1) * 22 + 1 : 23, y = i ? 23 : 1; return `<rect x="${x}" y="${y}" width="20" height="20" rx="4.6" fill="#b9c2d2" stroke="#141924" stroke-opacity=".55"/><rect x="${x + 0.5}" y="${y + 0.5}" width="19" height="16.6" rx="4.2" fill="#fff"/><text x="${x + 10}" y="${y + 13}" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${safe(k)}</text>` }).join(''), 'g-keys')
+const cluster = (t: string[]) => svg('0 0 66 44', t.map((k, i) => {
+  const x = i ? (i - 1) * 22 + 1 : 23, y = i ? 23 : 1, cap = `<rect x="${x}" y="${y}" width="20" height="20" rx="4.6" fill="#b9c2d2" stroke="#141924" stroke-opacity=".55"/><rect x="${x + 0.5}" y="${y + 0.5}" width="19" height="16.6" rx="4.2" fill="#fff"/>`
+  return `${cap}<text x="${x + 10}" y="${y + 13}" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${safe(k)}</text>`
+}).join(''), 'g-keys')
 const LEFT = 'M12 3.5A9.5 9.5 0 0 0 3.5 13v2.4H12z'
 /** What is filled in on the picture of a mouse. */
 const MOUSE: Record<string, string> = {
@@ -29,7 +32,10 @@ const MOUSE: Record<string, string> = {
   wheel: 'M13 5.2l4.4 5.2H8.6zM13 20.2l4.4-5.2H8.6z', wheelup: 'M13 6l5 6.4H8z', wheeldown: 'M13 18.4L18 12H8z',
   look: 'M5.4 17l4.4-4v8zM20.6 17l-4.4-4v8zM13 9.2l3.4 3.6H9.6zM13 24.8l3.4-3.6H9.6z', drag: LEFT + 'M5.4 23l3.8-3.4v6.8zM20.6 23l-3.8-3.4v6.8z',
 }
-const mouse = (part: string) => svg('0 0 26 34', `<rect x="2" y="2" width="22" height="30" rx="11" fill="#fff" stroke="${INK}" stroke-width="2.6"/>${MOUSE[part] ? `<path fill="${INK}" d="${MOUSE[part]}"/>` : `<text x="13" y="22" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${+part.slice(-1) + 1}</text>`}`, 'g-mouse')
+const mouse = (part: string) => {
+  const mark = MOUSE[part] ? `<path fill="${INK}" d="${MOUSE[part]}"/>` : `<text x="13" y="22" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${+part.slice(-1) + 1}</text>`
+  return svg('0 0 26 34', `<rect x="2" y="2" width="22" height="30" rx="11" fill="#fff" stroke="${INK}" stroke-width="2.6"/>${mark}`, 'g-mouse')
+}
 /** Cross, circle, square and triangle. */
 const SHAPES: Record<string, string> = {
   a: '<path d="M9 9l14 14M23 9L9 23" stroke="#8ab4ff"/>', b: '<circle cx="16" cy="16" r="8" stroke="#ff7b86"/>',

@@ -107,12 +107,14 @@ test('controllers: plugged in any time, dead zone, triggers, direction pad, spri
 
 test('controllers no browser knows are put in order, and look like themselves', async () => {
   const s = await start(`{ jump: true, attack: true, roll: true }`), pad = await pads(s)
+  /** Pulls the plug, which pauses the game, and plugs another one in. */
+  const swap = async (o) => { await pad(0, null); await s.eval((g) => { g.resume?.() }); await pad(0, o) }
   const family = () => s.eval((g) => g.inputs.devices.pads.connected[0].family), glyph = (a) => s.eval((g, x) => g.glyph(x), a)
   await pad(0, { id: '045e-028e-Microsoft X-Box 360 pad', mapping: '', count: 11, axes: [0, -1, -1, 0, 0, -1, 0, 0] }); await steps(s, 2); assert.equal(await s.eval((g) => g.input.move.y), 1); assert.deepEqual(await s.eval((g) => { const v = g.inputs.devices.pads.connected[0].v; return [v[6], v[7]] }), [0, 0], 'triggers rest at -1')
   await pad(0, { count: 11, axes: [0, 0, -1, 0, 0, 1, 1, 0], buttons: { 0: 1 } }); await steps(s, 2); assert.deepEqual(await s.eval((g) => { const v = g.inputs.devices.pads.connected[0].v; return [v[0], v[7], v[15]] }), [1, 1, 1])
-  await pad(0, null); await pad(0, { id: '054c-0ce6-DualSense Wireless Controller', mapping: '', count: 13, axes: [0, 0, 0, 0, 0, 0, 0, 0], buttons: { 3: 1 } }); await steps(s, 2); assert.equal(await family(), 'playstation'); assert.equal(await s.eval((g) => g.input.down('attack')), true, 'the square button is 3 on Linux'); assert.match(await glyph('jump'), /stroke="#8ab4ff"/)
-  await pad(0, null); await pad(0, { id: 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', mapping: 'standard', count: 17, buttons: { 0: 1 } }); await steps(s, 2); assert.equal(await family(), 'nintendo'); assert.match(await glyph('jump'), />B</, 'the bottom button says B'); assert.match(await glyph('ok'), />A</)
-  await pad(0, null); await pad(0, { id: 'USB Gamepad (Vendor: 1234 Product: abcd)', mapping: '', count: 12, axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, -1], buttons: { 1: 1 } }); await steps(s, 2); assert.deepEqual(await s.eval((g) => { const v = g.inputs.devices.pads.connected[0].v; return [v[0], v[12], v[13]] }), [1, 1, 0], 'direction pad on one axis'); await fine(s)
+  await swap({ id: '054c-0ce6-DualSense Wireless Controller', mapping: '', count: 13, axes: [0, 0, 0, 0, 0, 0, 0, 0], buttons: { 3: 1 } }); await steps(s, 2); assert.equal(await family(), 'playstation'); assert.equal(await s.eval((g) => g.input.down('attack')), true, 'the square button is 3 on Linux'); assert.match(await glyph('jump'), /stroke="#8ab4ff"/)
+  await swap({ id: 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', mapping: 'standard', count: 17, buttons: { 0: 1 } }); await steps(s, 2); assert.equal(await family(), 'nintendo'); assert.match(await glyph('jump'), />B</, 'the bottom button says B'); assert.match(await glyph('ok'), />A</)
+  await swap({ id: 'USB Gamepad (Vendor: 1234 Product: abcd)', mapping: '', count: 12, axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, -1], buttons: { 1: 1 } }); await steps(s, 2); assert.deepEqual(await s.eval((g) => { const v = g.inputs.devices.pads.connected[0].v; return [v[0], v[12], v[13]] }), [1, 1, 0], 'direction pad on one axis'); await fine(s)
 })
 
 test('touch: stick where the thumb lands, looking on the right, buttons at the same time, taps on panels left alone', async () => {
@@ -216,6 +218,13 @@ test('the touch button says what can be used, and steps aside in cutscenes', asy
   await s.eval((g) => g.emit('usable', g.player, { label: 'Open', action: 'interact' })); assert.equal(await text(), 'Open'); await s.eval((g) => g.emit('usable', g.player, null)); assert.equal(await text(), 'Use')
   await s.eval((g) => { g.filming = true }); await steps(s, 1); assert.equal(await shown(), false); const t = await fingers(s), [x, y] = [700, 320]; await t.down(1, x, y); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.pointer.down, g.input._now]), [true, 0], 'holding a finger anywhere can skip'); await t.up(1); await steps(s, 2)
   await s.eval((g) => { g.filming = false; g.inputs.button('interact', { show: false }) }); await steps(s, 1); assert.equal(await shown(), true); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 2); await s.eval((g) => g.restart(0)); await steps(s, 3); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 3, 'a new scene has all its buttons'); await fine(s)
+})
+
+test('on touch the free space is a button when there is nothing to look at', async () => {
+  const tap = async (s, x, y) => { await s.page.touchscreen.tap(x, y); await steps(s, 4); return (await log(s)).filter((l) => l[0] === '+') }
+  const one = await start(`{ move: false, look: false, jump: true }`, { device: 'phone', camera: `'side'` }); await steps(one, 2); assert.deepEqual([await tap(one, 100, 80), await tap(one, 500, 300)], [['+jump'], ['+jump']]); await fine(one)
+  const two = await start(`{ move: false, look: false, left: { label: 'Left' }, right: { label: 'Right' } }`, { device: 'portrait', camera: `'fixed'` }); await steps(two, 2); assert.deepEqual([await tap(two, 60, 300), await tap(two, 330, 300)], [['+left'], ['+right']]); await fine(two)
+  const side = await start(`{ jump: true, attack: true }`, { device: 'phone', camera: `'side'` }), t = await fingers(side); await steps(side, 2); assert.deepEqual(await tap(side, 560, 120), ['+attack'], 'the button in the corner'); await t.down(1, 150, 250); await t.move(1, 200, 250); await steps(side, 2); assert.ok(await side.eval((g) => g.input.move.x) > 0.8); await t.up(1); await fine(side)
 })
 
 test('seen from above, mouse, right stick and right thumb all aim around the hero', async () => {

@@ -9,7 +9,6 @@ import { Devices, KINDS, type Controller } from './devices'
 import type { MenuFn } from './menu'
 import type { TouchButtonOptions } from './touch'
 import { bindingHtml, glyph, help, type HelpRow } from './glyphs'
-import { bindingPanel, type PanelMaker } from './rebind'
 
 export type { ActionOptions, PadButton, Controller, HelpRow, TouchButtonOptions }
 export type { MenuKey } from './menu'
@@ -72,8 +71,9 @@ export interface InputSetOptions {
   move?: [number, number]
   /** Direction to walk in the world, whatever the camera does. null stands still. */
   dir?: { x: number; z: number } | null
-  /** Where to look, in radians. */
+  /** Where to look, in radians. 0 looks along +Z. */
   yaw?: number
+  /** Up or down, in radians: + looks down. */
   pitch?: number
   /** Actions held down until you set hold again: ['sprint', 'fire']. */
   hold?: string[]
@@ -275,8 +275,6 @@ export class Inputs {
   join(device: Controller, player?: Player): Player | undefined { return this.devices.join(device, player) }
   /** Takes a player's device back, so that someone else can have it. */
   leave(player: Player) { this.devices.leave(player) }
-  /** Who plays with what, in the order of g.players: for a lobby that keeps its own list. Someone alone always has every device. */
-  assign(devices: (Controller | undefined)[]) { this.devices.assign(devices) }
   /** The settings worth showing for the device in use: sliders have min, max and step. Read and write g.inputs.settings[id]. */
   options(player: Player = this.g.player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number }[] {
     const kind = this.devices.kind(player), look = this.usesLook, out: any[] = []
@@ -285,11 +283,8 @@ export class Inputs {
     if (kind === 'touch' || kind === 'gamepad') { out.push({ id: 'rumble', label: 'Vibration' }); if (this.aimed && look) out.push({ id: 'assist', label: 'Aim help' }) }
     return out
   }
-  /** Every action and what it is on now, for changing it: [{ action, label, key, pad }]. key and pad are HTML. Given g.ui it also opens a panel where the player can change them. */
-  bindings(ui?: PanelMaker) {
-    if (ui?.panel) bindingPanel(this, ui)
-    return this.actions.map((a) => ({ action: a.name, label: a.label, key: bindingHtml(this.devices, a, 'key', this.g.player), pad: bindingHtml(this.devices, a, 'pad', this.g.player) }))
-  }
+  /** Every action and what it is on now, for a screen to change it: [{ action, label, key, pad }]. key and pad are HTML. */
+  bindings() { return this.actions.map((a) => ({ action: a.name, label: a.label, key: bindingHtml(this.devices, a, 'key', this.g.player), pad: bindingHtml(this.devices, a, 'pad', this.g.player) })) }
   /** Waits for the next key ('key', mouse buttons too) or controller button ('pad') and gives it to an action. An action that had it gets the old one in return. Resolves to false when cancelled with Escape or Start. */
   async rebind(action: string, slot: 'key' | 'pad' = 'key'): Promise<boolean> {
     const i = this.index.get(action); if (i === undefined) fail(`g.inputs.rebind('${action}'): the game has no action called "${action}".`, suggest(action, this.index.keys()))
