@@ -93,6 +93,7 @@ export class Entity {
   /** Runs on every step while it lives: e.update = (dt) => { … }. */ update?: (dt: number, self: any) => void
   /** What carries it. */ parent?: Entity
   /** What it carries. */ readonly children: Entity[] = []
+  /** @internal For things that are neither upright nor small: how far along a line a shot of radius r meets it, -1 for not at all, 0 to let the shape of its body decide. */ _struck?(from: Vector3, dir: Vector3, dist: number, r: number): number
   /** @internal previous step, for smooth drawing between steps */
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
   private handlers = new Map<string, ((a: any, b: any) => void)[]>()

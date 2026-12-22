@@ -1,10 +1,11 @@
 // Fighting, throwing, picking up and using things: the verbs most games share.
-import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, type Hurt } from '../core/entity'
 import { check, fail } from '../core/errors'
-import { angleTo, clamp, toVec, yawOf, type Place, type Tint } from '../core/math'
+import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
+import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 
 // ---- melee ----
@@ -127,38 +128,56 @@ export interface ShootOptions {
   fx?: string | false
   /** Sound when fired. */
   sfx?: string | false
+  /** A name for your own rules, passed on to hurt handlers as info.kind. Default 'shot'. */
+  kind?: string
   /** Runs when it hits something. target is undefined for the ground and walls. */
   hit?: (target: any, point: Vector3, shot: any) => void
   /** Trail behind it. Default true. */
   trail?: boolean
+  /** Metres its streak of light is long. Default from its speed. */
+  length?: number
 }
 /** Something flying: an arrow, a bolt, a grenade. */
 export class Shot extends Entity {
-  dir = new Vector3(); left: number; hits = new Set<Entity>(); spin = 0
+  dir = new Vector3(); left: number; hits = new Set<Entity>(); spin = 0; /** @internal */ readonly _hue = new Color(); _thick = 0.12; _long = 1
+  /** The object that flies. A streak of light has none until you ask for it. */
+  get object() { if (!this._ob.parent && this.alive) this.g.scene.add(this._ob); return this._ob }
   constructor(g: Game, readonly o: ShootOptions, pos: Vector3, vel: Vector3, object: Object3D) { super(g, { pos: [pos.x, pos.y, pos.z], life: o.life ?? 3, tag: 'shot', team: o.from?.team }, object); this.vel.copy(vel); this.left = o.pierce ?? 0; this.aimAlong() }
   private aimAlong() { if (this.vel.lengthSq() > 1e-6) { this._yaw = null; this.quat.setFromUnitVectors(_w.set(0, 0, 1), _v.copy(this.vel).normalize()) } }
   /** @internal */ _move(dt: number) {
     const o = this.o, g = this.g, v = this.vel; if (o.gravity) v.y -= g.physics.gravity * o.gravity * dt
-    const aim: any = o.at; if (o.homing && aim?.pos && aim.alive !== false) { const want = _v.copy(aim.pos); want.y += (aim.height ?? 1) * 0.55; want.sub(this.pos).normalize(); const s = v.length(), now = _w.copy(v).divideScalar(s || 1), a = now.angleTo(want), k = Math.min(1, o.homing * dt / Math.max(1e-4, a)); now.lerp(want, k).normalize(); v.copy(now).multiplyScalar(s) }
+    const aim: any = o.at; if (o.homing && aim?.pos && aim.alive !== false) { const want = _v.copy(aim.pos); if (!aim._struck) want.y += (aim.height ?? 1) * 0.55; want.sub(this.pos).normalize(); const s = v.length(), now = _w.copy(v).divideScalar(s || 1), a = now.angleTo(want), k = Math.min(1, o.homing * dt / Math.max(1e-4, a)); now.lerp(want, k).normalize(); v.copy(now).multiplyScalar(s) }
     let step = v.length() * dt; const dir = _v.copy(v).normalize().clone()
     for (let i = 0; i < 4 && step > 1e-5 && this.alive; i++) {
-      const hit = strikeAlong(g, this.pos, dir, step, o.r ?? 0.12, o, this.hits); if (!hit) { this.pos.addScaledVector(dir, step); break }
+      const hit = strikeAlong(g, this.pos, dir, step, o.r ?? 0.12, o, this.hits, this._ign ??= [o.from]); if (!hit) { this.pos.addScaledVector(dir, step); break }
       this.pos.addScaledVector(dir, Math.max(0, hit.dist)); step -= Math.max(1e-3, hit.dist)
-      if (hit.entity && hit.entity.maxHp > 0 && !hit.solid) { this.land(hit.entity, hit.point, dir); this.hits.add(hit.entity); if (this.left-- > 0) continue; this.end(hit.point, hit.normal); return }
+      if (hit.entity && hit.entity.maxHp > 0 && !hit.solid) { this.land(hit.entity, hit.point, dir); this.hits.add(hit.entity); this._ign!.push(hit.entity); if (this.left-- > 0) continue; this.end(hit.point, hit.normal); return }
       if ((o.bounces ?? 0) > (this.data.bounced ?? 0)) { this.data.bounced = (this.data.bounced ?? 0) + 1; const n = hit.normal; v.addScaledVector(n, -2 * v.dot(n)).multiplyScalar(0.72); dir.copy(v).normalize(); this.pos.addScaledVector(n, 0.03); step *= 0.72; this.emit('bounce'); continue }
       o.hit?.(hit.entity, hit.point, this); this.end(hit.point, hit.normal); return
     }
     this.aimAlong()
   }
-  private land(e: Entity, p: Vector3, dir: Vector3) { const o = this.o; if (!o.blast) { const push = o.push ?? 3; e.hurt(o.damage ?? 10, { from: o.from, push: 0, point: p, kind: 'shot' }); e.push(new Vector3(dir.x, 0.15, dir.z).multiplyScalar(push)) } o.hit?.(e, p, this) }
+  private _ign?: Entity[]
+  private land(e: Entity, p: Vector3, dir: Vector3) { const o = this.o; if (!o.blast) { const push = o.push ?? 3; e.hurt(o.damage ?? 10, { from: o.from, push: 0, point: p, kind: o.kind ?? 'shot' }); if (push && !e._struck) e.push(new Vector3(dir.x, 0.15, dir.z).multiplyScalar(push)) } o.hit?.(e, p, this) }
   private end(p: Vector3, n: Vector3) { const o = this.o; if (o.blast) (this.g as any).explode?.(p, { r: o.blast, damage: o.damage ?? 30, push: o.push ?? 10, from: o.from }); else if (o.fx !== false) this.g.fx?.(o.fx ?? 'hit_spark', p, { dir: n, color: o.color }); this.remove() }
 }
-function strikeAlong(g: Game, pos: Vector3, dir: Vector3, dist: number, r: number, o: ShootOptions, skip: Set<Entity>) {
-  const ignore = [o.from, ...skip].filter(Boolean) as Entity[], wall = g.physics.ray(pos, dir, { max: dist + r, ignore: [...ignore, ...g.all('shot')] }); let best: { dist: number; point: Vector3; normal: Vector3; entity?: Entity; solid: boolean } | undefined
-  if (wall && !(wall.entity && (wall.entity.actor || wall.entity.maxHp > 0))) best = { dist: Math.max(0, wall.dist - r), point: wall.point, normal: wall.normal, entity: wall.entity, solid: true }
+/** What can be hurt now, listed once per step for all shots. */
+const preys = new WeakMap<Game, { tick: number; n: number; last?: Entity; list: Entity[] }>()
+function preyOf(g: Game) {
+  const E = g.entities, last = E[E.length - 1]; let p = preys.get(g); if (!p) preys.set(g, p = { tick: -1, n: 0, list: [] })
+  if (p.tick !== g.clock.tick || p.n !== E.length || p.last !== last) { p.tick = g.clock.tick; p.n = E.length; p.last = last; p.list.length = 0; for (const e of E) if (e.maxHp > 0 && e.alive) p.list.push(e) } return p.list
+}
+const RAY: { max: number; ignore: Entity[] } = { max: 0, ignore: [] }
+function strikeAlong(g: Game, pos: Vector3, dir: Vector3, dist: number, r: number, o: ShootOptions, skip: Set<Entity>, ignore: Entity[]) {
+  RAY.max = dist + r; RAY.ignore = ignore; const wall = g.physics.ray(pos, dir, RAY); let best: { dist: number; point: Vector3; normal: Vector3; entity?: Entity; solid: boolean } | undefined
+  const W = wall?.entity, able = (e: Entity) => !(o.tag && !e.is(o.tag)) && !(o.from?.team && e.team === o.from.team)
+  if (wall && !(W && (W.actor || W.maxHp > 0))) best = { dist: Math.max(0, wall.dist - r), point: wall.point, normal: wall.normal, entity: wall.entity, solid: true }
+  // Big things are met where their surface is.
+  else if (wall && W && !W.actor && W.alive && W !== o.from && !skip.has(W) && wall.dist <= dist && able(W) && (W._struck?.(pos, dir, dist, r) ?? 0) === 0) best = { dist: wall.dist, point: wall.point, normal: wall.normal, entity: W, solid: false }
   // Living things are tested as upright capsules, a little generous, because near misses feel unfair.
-  for (const e of g.entities) {
-    if (!e.alive || e.maxHp <= 0 || skip.has(e) || e === o.from || (o.tag && !e.is(o.tag)) || (o.from?.team && e.team === o.from.team)) continue
+  for (const e of preyOf(g)) {
+    if (!e.alive || e.maxHp <= 0 || skip.has(e) || e === o.from || !able(e)) continue
+    if (e._struck) { const d = e._struck(pos, dir, dist, r); if (d > 0 && (!best || d < best.dist)) best = { dist: d, point: pos.clone().addScaledVector(dir, d), normal: dir.clone().negate(), entity: e, solid: false }; continue }
     const c: any = e, rad = (c.radius ?? c.data.radius ?? 0.5) + r + 0.08, h = c.height ?? 1.2, t = clamp((e.pos.x - pos.x) * dir.x + (e.pos.z - pos.z) * dir.z + clamp(pos.y, e.pos.y, e.pos.y + h) * dir.y - pos.y * dir.y, 0, dist)
     const x = pos.x + dir.x * t - e.pos.x, z = pos.z + dir.z * t - e.pos.z, y = pos.y + dir.y * t; if (x * x + z * z > rad * rad || y < e.pos.y - r - 0.1 || y > e.pos.y + h + r) continue
     const d = Math.max(0, t - Math.sqrt(Math.max(0, rad * rad - x * x - z * z)) * 0.8); if (!best || d < best.dist) best = { dist: d, point: new Vector3(pos.x + dir.x * d, y, pos.z + dir.z * d), normal: dir.clone().negate(), entity: e, solid: false }
@@ -247,8 +266,11 @@ declare module '../game' {
 /** Is a hittable b? */
 const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 
+const streaks = new WeakMap<Game, Streaks>()
 export const combatPlugin: Plugin = {
   name: 'combat', order: 3,
+  frame(g, _dt, alpha) { streaks.get(g)?.frame(alpha) },
+  sceneEnd(g) { streaks.get(g)?.clear() },
   install(g) {
     const C = Character.prototype as Character
     C.strike = function (this: Character, o: StrikeOptions = {}) {
@@ -307,12 +329,14 @@ export const combatPlugin: Plugin = {
       if (o.spread) { dir.x += g.rng.bell() * o.spread; dir.y += g.rng.bell() * o.spread; dir.z += g.rng.bell() * o.spread; dir.normalize() }
       if (o.sfx !== false) g.sfx?.(o.sfx ?? 'shot', { at: f ?? start!, volume: 0.6 })
       if (!speed || !isFinite(speed)) { // at once, like a bullet
-        const skip = new Set<Entity>(); let left = o.pierce ?? 0, end = start!.clone().addScaledVector(dir, 150)
-        for (;;) { const h = strikeAlong(g, start!, dir, 150, o.r ?? 0.05, o, skip); if (!h) break; end = h.point; if (h.entity && !h.solid) { h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: 'shot' }); h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }) } break }
+        const skip = new Set<Entity>(), ign = o.from ? [o.from] : []; let left = o.pierce ?? 0, end = start!.clone().addScaledVector(dir, 150)
+        for (;;) { const h = strikeAlong(g, start!, dir, 150, o.r ?? 0.05, o, skip, ign); if (!h) break; end = h.point; if (h.entity && !h.solid) { h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: o.kind ?? 'shot' }); if (!h.entity._struck) h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); ign.push(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }) } break }
         if (o.trail !== false) (g as any).beam?.(start!, end, { color: o.color ?? '#ffe9b0', width: 0.03, seconds: 0.07 }); if (o.blast) (g as any).explode?.(end, { r: o.blast, damage: o.damage ?? 30, from: f }); return
       }
-      const ob = new Object3D(); if (o.model) { const m = g.assets.model(o.model, 'g.shoot model').root.clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) } else { const r = (o.r ?? 0.12) * (o.scale ?? 1), m = new Mesh(bolt(), g.mat({ color: o.color ?? '#ffd27a', glow: o.color ?? '#ffb347', power: 6 })); m.scale.set(r, r, r * 3.2); ob.add(m) }
-      const s = new Shot(g, o, start!, dir.multiplyScalar(speed), ob); if (o.trail !== false) (g as any).trail?.(s, { color: o.color ?? (o.model ? '#ffffff' : '#ffb347'), width: (o.r ?? 0.12) * 1.4, seconds: 0.18 }); return s
+      const ob = new Object3D(); const curved = !!(o.homing || o.gravity || o.bounces); if (o.model) { const m = g.assets.model(o.model, 'g.shoot model').root.clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) }
+      const s = new Shot(g, o, start!, dir.multiplyScalar(speed), ob)
+      if (!o.model) { ob.removeFromParent(); const r = (o.r ?? 0.12) * (o.scale ?? 1); s._thick = r; s._long = o.length ?? (curved || o.trail === false ? r * 4 : clamp(speed * 0.045, r * 5, 14)); toColor(o.color ?? '#ffb347', s._hue); (streaks.get(g) ?? streaks.set(g, new Streaks(g)).get(g)!).list.push(s as Streak) }
+      if (o.trail !== false && (o.model || curved)) (g as any).trail?.(s, { color: o.color ?? (o.model ? '#ffffff' : '#ffb347'), width: (o.r ?? 0.12) * 1.4, seconds: 0.18 }); return s
     }
 
     g.pickup = (o) => {
@@ -381,7 +405,6 @@ export const combatPlugin: Plugin = {
 }
 const lockable = (g: Game, c: Character): Entity | undefined => { const f = c.player!.camera.forward; let best: Entity | undefined, bs = Infinity; for (const e of g.entities) { if (!foe(c, e) || e.is('nolock')) continue; const d = c.dist(e); if (d > 22) continue; const s = d * (1.6 - f.dot(c.dirTo(e))); if (s < bs) { bs = s; best = e } } return best }
 
-let _bolt: BufferGeometry; const bolt = () => _bolt ??= new SphereGeometry(1, 12, 8)
 export const SHAPE_COLOR: Record<string, string> = { coin: '#ffc62e', gem: '#38d6ff', heart: '#ff4d6d', star: '#ffd93b', orb: '#8affc1', key: '#ffcf4a', crystal: '#b57bff' }
 const geos = new Map<string, BufferGeometry>()
 function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
