@@ -218,7 +218,7 @@ export interface CupOptions {
   done?: (standings: Standing[]) => void
 }
 export interface Standing { place: number; name: string; points: number; color: string; player: boolean; /** Which player, or -1. */ who: number; kind: string; style: string; accent: string; driver: string }
-/** Several races for points. It lives in g.session, so it carries on from race to race. */
+/** Several races for points. It is kept from scene to scene, until the last race is over. */
 export class Cup {
   /** Which race this is, from 0. */ index = 0
   readonly points: number[]; private total = new Map<string, Standing>()

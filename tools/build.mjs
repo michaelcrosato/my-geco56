@@ -43,6 +43,8 @@ const engine = {
 export function wordsIn(files) {
   const words = new Set()
   for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) { words.add(m[2]); for (const w of m[2].split(/[\s,]+/)) if (w && w !== m[2]) words.add(w) }
+  // Getting into a vehicle needs the seated moves, which the engine names, not the game.
+  if (files.some((f) => /\.enter\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['drive', 'ride']) words.add(w)
   return words
 }
 /** Works out which library assets a game needs. */

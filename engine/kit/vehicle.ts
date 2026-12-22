@@ -205,7 +205,7 @@ export class Vehicle extends Entity {
   /** @internal */ _accF = 0; _accR = 0; _landed = 0; _spun = 0; _trick = 0; _trickDir = 1; _flash = 0; _hint = -1; _contact = 0
   private corners: [number, number][] = []; private corr = 0; private normal = new Vector3(0, 1, 0); private sent = new Vector3(); private yawRate = 0
   private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
-  private dazed = 0; private padT = 0; private sunk = 0; private wall = new Vector3()
+  private dazed = 0; private padT = 0; private inside = 0; private hips?: Object3D; private fit = 1; private sunk = 0; private wall = new Vector3()
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
   private safeSpots: [Vector3, number][] = []; private safeAt = 0
 
@@ -227,7 +227,9 @@ export class Vehicle extends Entity {
   setModel(model: Object3D) {
     this._ob.clear(); this._ob.add(model)
     const rig = this.rig = model.userData.rig ?? rigOf(model, this.kind), s = rig.size; this.look = model.userData.look ?? {}
-    this._chassis = rig.chassis
+    this._chassis = rig.chassis; const paint = rig.paint, size = Math.max(s.x, s.z) / 2
+    // Whoever drives between a chase camera and its own vehicle is seen through.
+    if (rig.mesh && paint) rig.mesh.onBeforeRender = (_r, _s, cam, _g, mat: any) => { const eye = this.g.render.rigs.find((x) => x.three === cam), k = eye?.mode === 'chase' && (eye as any).target !== this ? smooth(size + 0.5, size + 2.3, cam.position.distanceTo(this._ob.position)) : 1; if (paint.uFade.value !== k) { paint.uFade.value = k; mat.uniformsNeedUpdate = true } }
     // Where the wheels meet the ground, and the slippery box that meets everything else.
     const hx = Math.max(0.24, s.x * 0.36), hz = s.z * 0.34, w = rig.wheels, zs = w.map((x) => x.z), front = zs.length ? Math.max(...zs) : hz, back = zs.length ? Math.min(...zs) : -hz, side = Math.max(0.24, ...w.map((x) => Math.abs(x.x)))
     this.corners = front - back > 0.3 ? [[side, front], [-side, front], [side, back], [-side, back]] : [[hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz]]
@@ -293,19 +295,25 @@ export class Vehicle extends Entity {
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
     this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); this._snap(); this.emit('reset'); return this
   }
-  /** Puts a character in the seat, and gives a player the wheel. */
+  /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
   enter(who: Entity, player?: Player | boolean) {
-    this.leave(); this.rider = who; const s = this.rig.seat, x = who as any
+    this.leave(); this.rider = who; this.inside = 0; const s = this.rig.seat, x = who as any, p = player ?? this.g.players.find((q) => q.entity === who)
     if (this.rig.driver) this.rig.driver.visible = false
-    who.body?.rb.setEnabled(false); x._move = () => {}; who.pos.set(0, 0, 0); who.yaw = 0; who.vel.set(0, 0, 0); who.parent = this; if (!this.children.includes(who)) this.children.push(who)
-    s.add(who._ob); who._ob.position.set(0, 0, 0); who._ob.quaternion.identity(); guard('vehicle rider', () => x.play?.(this.rig.pose, { loop: true }))
-    if (player !== undefined) this.control(player); this.emit('enter', who); return this
+    // Big heads and long backs are fitted under the roof: how much of it stands above the hips.
+    const hips = this.rig.pose === 'board' ? undefined : named(who._ob, /hips|pelvis/i), tall = hips ? (x.height ?? 1.8) - (hips.getWorldPosition(A).y - who._ob.getWorldPosition(B).y) : 0
+    this.hips = hips; this.fit = tall > 0.2 ? clamp((this.rig.size.y - s.position.y - 0.14) / tall, this.kind === 'kart' || this.kind === 'bike' || this.kind === 'boat' || this.kind === 'racer' ? 0.85 : 0.42, 1) : 1; who._ob.scale.multiplyScalar(this.fit)
+    // Carried along: its own walking rests, its animation goes on.
+    who.body?.rb.setEnabled(false); x._move = (dt: number) => x.anim?.advance?.(dt, 0); who.pos.set(0, 0, 0); who.yaw = 0; who.vel.set(0, 0, 0); who.parent = this; if (!this.children.includes(who)) this.children.push(who)
+    s.add(who._ob); who._ob.position.set(0, 0, 0); who._ob.quaternion.identity(); if (typeof x.play === 'function' && (this.rig.pose !== 'board' || x.can?.('board'))) guard('vehicle rider', () => x.play(this.rig.pose, { loop: true }))
+    if (p) this.control(p); this.emit('enter', who); return this
   }
-  /** Lets the character out beside it. Returns the character. */
+  /** Lets them out beside it, back under their player's control. Returns who it was. */
   leave() {
-    const who = this.rider; if (!who) return
-    this.rider = undefined; const i = this.children.indexOf(who); if (i >= 0) this.children.splice(i, 1)
-    who.parent = undefined; delete (who as any)._move; who.body?.rb.setEnabled(true); who.pos.copy(this.local(this.half.x + 0.7, 0.1, 0)); who.yaw = this.yaw; this.g.scene.add(who._ob); who._snap(); this.controls.gas = this.controls.steer = 0; this.controls.brake = 1; this.emit('exit', who); return who
+    const who = this.rider, x = who as any, p = this.player; if (!who) return
+    this.rider = undefined; const i = this.children.indexOf(who); if (i >= 0) this.children.splice(i, 1); if (this.rig.driver) this.rig.driver.visible = true
+    who.parent = undefined; delete x._move; who._ob.scale.divideScalar(this.fit); this.hips = undefined; who.body?.rb.setEnabled(true); who.pos.copy(this.local(this.half.x + 0.7, 0.1, 0)); who.yaw = this.yaw; this.g.scene.add(who._ob); who._snap(); guard('vehicle rider', () => x.stop?.(this.rig.pose))
+    if (p) { this.control(false); if (typeof x.possess === 'function') x.possess(p); else { p.entity = who; if (p.local && !p.bot) p.camera.follow(who) } }
+    this.controls.brake = 1; this.emit('exit', who); return who
   }
   /** Hands the controls to a player (true for the one at this device), or takes them away (false). */
   control(p: Player | boolean, camera?: CameraMode | CameraOptions | false) {
@@ -325,7 +333,7 @@ export class Vehicle extends Entity {
     const p = this.player; if (!p) return
     const i = p.input, c = this.controls, has = this.g.inputs.index, down = (a: string) => has.has(a) && i.down(a), val = (a: string) => has.has(a) ? i.value(a) : 0
     const { x, y } = i.move, m = Math.max(Math.abs(x), Math.abs(y)), sq = m > 0 ? Math.min(1, Math.hypot(x, y) / m) : 0, sx = clamp(x * sq, -1, 1), sy = clamp(y * sq, -1, 1)
-    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
+    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && i.pressed('interact', 0.05)) { this.leave(); return } c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
     const flying = this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship'
     if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
     else {
@@ -336,7 +344,7 @@ export class Vehicle extends Entity {
   }
   /** @internal the engine calls this on every step */
   _move(dt: number) {
-    if (this.player) this.readPlayer()
+    this.inside += dt; if (this.player) this.readPlayer()
     const c = this.controls
     // Parked cars cost nothing.
     if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0
@@ -537,7 +545,7 @@ export class Vehicle extends Entity {
   private detail() {
     const { mesh, lods } = this.rig; if (!mesh || !lods) return
     let d = Infinity; const rigs = this.g.render.rigs; for (const r of rigs) d = Math.min(d, r.three.position.distanceTo(this._ob.position) * r.three.fov / 60)
-    if (rigs.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [14], k = far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k] }
+    if (rigs.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [11], k = far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k] }
   }
   /** @internal springs, wheels and other moving parts, once per drawn frame */
   _frame(dt: number) {
@@ -560,6 +568,8 @@ export class Vehicle extends Entity {
     ch.rotation.set(s.p + (this._trick > 0 && !side ? -flip : 0), this._spun + (side ? flip * this._trickDir : 0) * (this._trick > 0 ? 1 : 0), s.r); ch.position.z = 0
     if (this._trick > 0) { const p = rig.size.y * 0.5, a = side ? 0 : flip; ch.position.y += Math.sin((1 - this._trick) * Math.PI) * 0.35 + p * (1 - Math.cos(a)); ch.position.z = p * Math.sin(a) }
     const squash = rig.squash === false ? 0 : s.sq; ch.scale.set(1 - squash * 0.42, 1 + squash, 1 - squash * 0.42)
+    // Whoever sits in it has their hips on the seat, however their moves were made.
+    if (this.hips && this.rider) { const o = this.rider._ob; this.hips.getWorldPosition(A); rig.seat.worldToLocal(A); o.position.x -= A.x; o.position.y += 0.1 * this.fit - A.y; o.position.z -= A.z }
     // Wheels: steer, spin and reach for the ground.
     const c = this.corners, h = this._h, zf = c[0][1], zb = c[2][1], turnBy = -this.steer * (rig.bars ? 0.24 : this.drifting && !flying ? 0.32 : 0.46), drag = this.controls.brake > 0.3 && speed > 2 && this.grounded ? 0.25 : 1
     for (const w of rig.wheels) {
@@ -578,6 +588,8 @@ export class Vehicle extends Entity {
     const blink = this.safe > 0 && this.spinT <= 0 && !rig.paint?.uShine.value; if (rig.mesh) rig.mesh.visible = !blink || Math.sin(t * 38) > -0.35
   }
 }
+/** The first part of a model whose name fits. */
+function named(o: Object3D, like: RegExp): Object3D | undefined { if (like.test(o.name)) return o; for (const c of o.children) { const f = named(c, like); if (f) return f } }
 /** Rolls a flying thing upright again. */
 function tiltLevel(q: Quaternion, dt: number) { axes(q); const b = Math.atan2(R.y, U.y); spin(q, F, b * (1 - Math.exp(-2.5 * dt))) }
 const lists = new WeakMap<Game, Vehicle[]>()
