@@ -1,4 +1,4 @@
-# Flying and fighting in the air
+# Flying: dogfights, space battles, armed vehicles
 > `g.vehicle('ship', { control: true, arms: ['pulse', 'missile'], hp: 100, shield: 60 })` with `controls: flightControls('ship')`: mouse, pad or thumb point the nose, and guns, lock-on, brackets, lead mark, radar and gauges are there.
 
 ```ts
