@@ -44,7 +44,7 @@ export interface GunOptions {
   push?: number
   /** Colour of the shot and its light. */
   color?: Tint
-  sfx?: string
+  sfx?: string | false
   /** Metres it reaches. */
   range?: number
   /** Runs for everything it hits. */

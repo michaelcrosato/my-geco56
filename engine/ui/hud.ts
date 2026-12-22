@@ -249,18 +249,20 @@ export class Hud {
   /** A short message at the top that goes away by itself. */
   toast(text: string, o: HudToastOptions = {}): void {
     check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo) return
-    const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info'], el = div(`ui-toast ${o.kind ?? ''}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.toasts.appendChild(el); while (this.toasts.children.length > 3) this.toasts.firstElementChild!.remove()
+    const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info'], el = div(`ui-toast ${o.kind ?? ''}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.toasts.appendChild(el); while (this.toasts.children.length > 3) this.toasts.firstElementChild!.remove(); this.under()
     this.later(o.seconds ?? 2.8, () => { el.classList.add('out'); this.later(0.2, () => el.remove()) })
   }
   /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). Several wait for each other. */
   banner(title: string, text = '', seconds = 2.2): void {
     if (this.g.demo) return
     const show = () => {
-      this.banned = true; const el = div('ui-banner'), [, , w, h] = this.rect, W = w * this.ui.w, H = h * this.ui.h; el.appendChild(this.ui.shell.letters(title, Math.min(W * 0.78, 720 * this.u), Math.min(H * 0.2, 104 * this.u), { rows: 2, align: 'center', arc: 0 }).el); if (text) el.appendChild(div('', this.ui.rich(text, this.player ?? undefined), 'p')); this.el.appendChild(el)
+      this.banned = true; const el = div('ui-banner'), [, , w, h] = this.rect, W = w * this.ui.w, H = h * this.ui.h; el.appendChild(this.ui.shell.letters(title, Math.min(W * 0.78, 720 * this.u), Math.min(H * 0.2, 104 * this.u), { rows: 2, align: 'center', arc: 0 }).el); if (text) el.appendChild(div('', this.ui.rich(text, this.player ?? undefined), 'p')); this.el.appendChild(el); this.under()
       this.later(seconds, () => { el.classList.add('out'); this.later(0.24, () => { el.remove(); this.banned = false; this.banners.shift()?.() }) })
     }
     if (this.banned) this.banners.push(show); else show()
   }
+  /** Big lettering stands below the messages, never over them. */
+  private under() { const b = this.el.querySelector<HTMLElement>(':scope>.ui-banner:not(.out)'); if (b) b.style.top = `${Math.max(this.H * (this.ui.short ? 0.16 : 0.24), this.toasts.offsetTop + this.toasts.offsetHeight + 12 * this.u).toFixed(0)}px` }
   private later(s: number, fn: () => void) { this.timed.push({ t: s, fn }) } private timed: { t: number; fn: () => void }[] = []
   /** The big bar of a boss at the top. It leaves when the boss does. */
   boss(e: Entity, name?: string): HTMLElement {
@@ -399,7 +401,7 @@ export class Hud {
     const { g, ui, el } = this, W0 = ui.w, H0 = ui.h, r = this.player && g.render.rigs.length > 1 ? g.render.rects()[this.view] : [0, 0, W0, H0], [x, y, w, h] = r, top = H0 - y - h, left = x; this.k = this.player ? clamp(Math.min(w / ui.u / 600, h / ui.u / 400), 0.66, 1) : 1; const u = this.u, inner = `${9 * u}px`
     this.W = w; this.H = h; this.rect = [x / W0, top / H0, w / W0, h / H0]; el.style.cssText = `--u:calc(var(--g-u)*${this.k.toFixed(3)}px);left:${left}px;top:${top}px;width:${w}px;height:${h}px;--l:${left <= 1 ? 'var(--g-left)' : inner};--t:${top <= 1 ? 'var(--g-top)' : inner};--r:${left + w >= W0 - 1 ? 'var(--g-right)' : inner};--b:${top + h >= H0 - 1 ? 'var(--g-bottom)' : inner}`
     const shut: { l: number; t: number; r: number; b: number }[] = [], base = el.getBoundingClientRect(), box = (e: Element) => { const b = e.getBoundingClientRect(); return { l: b.left - base.left, t: b.top - base.top, r: b.right - base.left, b: b.bottom - base.top } }
-    for (const t of guard('touch controls', () => (g.inputs as any).touchRects?.()) as any[] ?? []) shut.push({ l: t.x - left, t: t.y - top, r: t.x + t.w - left, b: t.y + t.h - top }); const pause = ui.huds[0]?.el.querySelector('.ui-pause'); if (pause) shut.push(box(pause))
+    for (const t of guard('touch controls', () => (g.inputs as any).touchRects?.()) as any[] ?? []) shut.push({ l: t.x - left, t: t.y - top, r: t.x + t.w - left, b: t.y + t.h - top }); const touch = shut.length, pause = ui.huds[0]?.el.querySelector('.ui-pause'); if (pause) shut.push(box(pause))
     // What everybody shares lies over all parts, so the players' own things make room for it.
     if (this.player) { for (const s of ui.huds[0].stacks.values()) if (s.childElementCount) shut.push(box(s)) } else for (const x of ui.huds) if (x !== this) x.dirty = true
     this.floor = 0; const gap = 8 * u, order: HudAnchor[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'top', 'bottom', 'left', 'right']
@@ -408,6 +410,7 @@ export class Hud {
     const size = new Map(order.map((a) => { const s = this.stacks.get(a); return [a, s && s.childElementCount ? box(s) : null] })), wide = (a: HudAnchor) => { const b = size.get(a); return b ? b.r - b.l + gap * 2 : 0 }, moves = new Map<HudAnchor, string>()
     // Where three do not fit side by side, as on a phone held upright, the middle one goes first and the corners make room.
     for (const row of ['top', 'bottom'] as const) if (wide(row) && wide(row) + wide(`${row}-left`) + wide(`${row}-right`) > w && w < h) { order.splice(order.indexOf(row), 1); order.unshift(row) }
+    let low = 0 // messages start under what stands at the top: beside the corners, or below them where the screen is narrow
     for (const a of order) {
       const b = size.get(a); if (!b || b.r - b.l < 1) continue
       const hits = (x: number, y: number) => shut.some((s) => b.l + x < s.r + gap && b.r + x > s.l - gap && b.t + y < s.b + gap && b.b + y > s.t - gap), mid = a === 'top' || a === 'bottom'; let dx = 0, dy = 0
@@ -415,10 +418,18 @@ export class Hud {
       if (hits(0, 0)) { let least = Infinity; for (const x of [0, ...shut.flatMap((s) => [s.r + gap - b.l + 1, s.l - gap - b.r - 1])]) for (const y of [0, ...shut.flatMap((s) => [s.b + gap - b.t + 1, s.t - gap - b.b - 1])]) { const far = Math.abs(x) * (mid ? 1 : 1.15) + Math.abs(y) * (mid ? 1.5 : 1); if (far < least && b.l + x >= 0 && b.r + x <= w && b.t + y >= 0 && b.b + y <= h && !hits(x, y)) { least = far; dx = x; dy = y } } }
       shut.push({ l: b.l + dx, t: b.t + dy, r: b.r + dx, b: b.b + dy }); if (dx || dy) moves.set(a, `translate(${dx.toFixed(0)}px,${dy.toFixed(0)}px)`)
       if (a === 'bottom') this.floor = h - b.t - dy + gap
-      if (a === 'top') el.style.setProperty('--ty', `${(b.b + dy - parseFloat(getComputedStyle(this.toasts).top || '0') + parseFloat(el.style.getPropertyValue('--ty') || '0') + gap).toFixed(0)}px`)
+      if (a === 'top' || (ui.tall && a.startsWith('top'))) low = Math.max(low, b.b + dy)
     }
+    if (low) el.style.setProperty('--ty', `${(low - parseFloat(getComputedStyle(this.toasts).top || '0') + parseFloat(el.style.getPropertyValue('--ty') || '0') + gap).toFixed(0)}px`)
     for (const [a, m] of moves) this.stacks.get(a)!.style.transform = m
-    if (!this.player) ui.el.style.setProperty('--by', `${this.floor.toFixed(0)}px`)
+    if (!this.player) {
+      // Remarks in passing stand between the thumbs, or above them where the screen is narrow.
+      const S = ui.el.style, low = ui.touch ? shut.slice(0, touch).filter((s) => s.b > h * 0.55) : [], l = Math.max(0, ...low.filter((s) => s.l + s.r < w).map((s) => s.r + gap)), r = Math.max(0, ...low.filter((s) => s.l + s.r >= w).map((s) => w - s.l + gap)), both = Math.max(l, r), least = Math.min(300 * u, w * 0.6)
+      const [sl, sr] = !low.length ? [0, 0] : w - 2 * both >= least ? [both, both] : w - l - r >= least ? [l, r] : [-1, -1]
+      if (sl < 0) this.floor = Math.max(this.floor, h - Math.min(...low.map((s) => s.t)) + gap)
+      S.setProperty('--by', `${this.floor.toFixed(0)}px`); for (const [k, v] of [['--sl', sl], ['--sr', sr]] as const) if (v > 0) S.setProperty(k, `${v.toFixed(0)}px`); else S.removeProperty(k)
+    }
+    this.under()
   }
   /** @internal */ dispose() { this.watch.disconnect(); this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = [] }
 }

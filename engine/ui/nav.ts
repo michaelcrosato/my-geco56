@@ -19,6 +19,7 @@ export interface Layer {
   /** Chosen from by scripts that press actions. */ picks?: boolean
   /** Seconds in which nothing can be chosen yet. */ calm?: number
   /** @internal ends the input module's menu */ stop?: () => void
+  /** @internal the step it was opened on */ born?: number
 }
 const DIR: Partial<Record<Move, [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
 
@@ -44,6 +45,12 @@ export class Nav {
       const t = e.target as Element, el = t.closest?.<HTMLElement>('[data-f]'), l = this.layerOf(el ?? t); if (!l || l.ears || !this.active().includes(l) || (l.calm! > 0 && e.isTrusted)) return
       if (el) { this.focus(el, true); this.activate(el) } else l.press?.('other', { hand: this.hand, id: this.hand === 'touch' ? 'touch' : 'keys' })
     })
+    // Someone speaks: a tap or click anywhere reads on, not only on the box.
+    ui.g.root.addEventListener('pointerdown', (e) => {
+      const t = e.target as Element; if (!e.isPrimary || e.button > 0 || !this.top?.light || this.top.ears || t.closest?.('[data-f],.ui-pause,.ui-box,.ui-screen')) return
+      const r = root.getBoundingClientRect(), l = this.active().find((x) => { if (!x.player || !x.light) return !!x.light; const [vx, vy, vw, vh] = ui.g.render.rects()[Math.min(x.player.view, ui.g.render.rigs.length - 1)], px = e.clientX - r.left, py = r.height - (e.clientY - r.top); return px >= vx && px < vx + vw && py >= vy && py < vy + vh })
+      if (l) { const mouse = e.pointerType === 'mouse'; this.use(mouse ? 'mouse' : 'touch'); l.press?.('other', { hand: this.hand, id: mouse ? 'keys' : 'touch' }, l.player) }
+    })
     root.addEventListener('pointerdown', (e) => { const mouse = e.pointerType === 'mouse'; this.use(mouse ? 'mouse' : 'touch'); this.from = mouse ? { hand: 'mouse', id: 'keys' } : { hand: 'touch', id: 'touch' } }, true)
     root.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse' || (Math.abs(e.clientX - this.mx) < 2 && Math.abs(e.clientY - this.my) < 2)) return
@@ -58,7 +65,7 @@ export class Nav {
   /** @internal */ use(h: Hand) { if (h !== this.hand) { this.hand = h; this.ui.el.dataset.hand = h; this.ui.shell.hints() } }
 
   open(layer: Layer, first?: HTMLElement | null) {
-    this.layers.push(layer)
+    this.layers.push(layer); layer.born = this.ui.g.clock.tick
     if (!layer.loose) layer.stop = (this.ui.g.inputs as any).menu?.((key: string, p: Player | undefined, device: any) => { const id = String(device?.id ?? 'keys'); this.press(key === 'alt' ? 'other' : key as Move, { id, hand: id.startsWith('pad') ? 'gamepad' : id === 'touch' || id === 'remote' ? id : 'keyboard' }, false, p) }, { player: layer.player })
     this.ui.gate(); const el = first ?? layer.el.querySelector<HTMLElement>('[data-first]') ?? this.items(layer)[0]; if (el) this.focus(el, true)
     return layer
@@ -68,7 +75,7 @@ export class Nav {
 
   focus(el: HTMLElement, quiet = false) {
     const l = this.layerOf(el); if (!l) return
-    if (l.at && l.at !== el) l.at.classList.remove('on')
+    if (l.at && l.at !== el) { l.at.classList.remove('on'); l.at.dispatchEvent(new CustomEvent('dark')) }
     const fresh = l.at !== el; l.at = el; el.classList.add('on')
     if (!l.player) el.focus?.({ preventScroll: true })
     // Bring it into view inside its own list only; the page itself never scrolls.
@@ -98,14 +105,18 @@ export class Nav {
   }
   /** @internal controllers, for layers with ears; and scripts, which press actions rather than keys: they read on, or take what is lit */
   frame() {
+    if (this.ui.g.paused) this.typed()
     const l = this.top; if (!l?.ears) { this.buttons = -1; return } let now = 0
     try { for (const p of navigator.getGamepads?.() ?? []) p?.buttons.forEach((b, i) => { if (b.pressed && i !== 9) now |= 1 << i }) } catch { /* not allowed in this frame */ }
     const fresh = this.buttons >= 0 && now & ~this.buttons; this.buttons = now; if (fresh) l.ears()
   }
   /** @internal */ tick() {
-    const l = this.top; if (!this.ui.g.tool.hold || !l || !(l.ears || l.light || l.picks)) return
-    if ((l.player ? [l.player] : this.ui.g.players).some((p) => (p.input as any).forced && p.input._now & ~p.input._was)) l.ears ? l.ears() : this.press('ok', { hand: this.hand, id: 'keys' }, false, l.player)
+    const l = this.top, { g } = this.ui; if (!g.tool.hold || !l) return
+    // The press that opened something does not answer it as well.
+    if (l.ears) { if (l.born !== g.clock.tick && g.players.some((p) => p.input.isForced && p.input._now & ~p.input._was)) l.ears() } else this.typed()
   }
+  /** What scripts pressed while a menu was open: they read on, or take what is lit. */
+  private typed() { for (const p of this.ui.g.players) if (p.input._typed()) { const l = this.active().find((x) => !x.player || x.player === p); if (l && (l.light || l.picks)) this.press('ok', { hand: this.hand, id: 'keys' }, false, p) } }
   private move(l: Layer, dx: number, dy: number, repeat: boolean) {
     const list = this.items(l); if (!list.length) return
     if (!l.at || !list.includes(l.at)) { this.focus(list[0]); return }

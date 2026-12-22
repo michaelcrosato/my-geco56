@@ -102,7 +102,7 @@ export class Talk {
       const go = () => {
         const { ui } = this, l = this.now = this.show(o.who ?? '', question, { portrait: o.portrait, player: o.player }, () => {}, true), row = div('ui-choices'), pick = (i: number) => { l.end(); this.due.push(() => done(i)); this.next() }
         answers.forEach((a, i) => row.appendChild(ui.shell.button(a, undefined, () => pick(i)))); l.box.querySelector('.say')!.appendChild(row)
-        l.layer.press = (m) => { if (!l.done && (m === 'ok' || m === 'other')) { this.finish(l); return true } }; if (o.cancel !== undefined) l.layer.back = () => pick(o.cancel!); l.box.classList.add('asks'); ui.nav.focus(row.firstElementChild as HTMLElement, true)
+        l.layer.press = (m) => { if (!l.done && (m === 'ok' || m === 'next' || m === 'other')) { this.finish(l); return true } }; if (o.cancel !== undefined) l.layer.back = () => pick(o.cancel!); l.box.classList.add('asks'); ui.nav.focus(row.firstElementChild as HTMLElement, true)
       }
       if (this.now) this.queue.push(go); else go()
     })
@@ -123,7 +123,7 @@ export class Talk {
     if (!plain && o.portrait !== false && (o.portrait || (e && typeof (e as any).play === 'function'))) { const f = div('face'); box.insertBefore(f, box.firstChild); if (typeof o.portrait === 'string') f.innerHTML = ui.icon(o.portrait); else if (e) shot = ui.studio.face(f, e); else f.innerHTML = ui.icon('user') }
     // In a cutscene the buttons stay with the game, which skips the scene when one is held.
     const v = o.voice === false ? undefined : voiced(g, who, o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken ?? text, rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
-    const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'other') l.read(); return true } }, end: () => { l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove() } }
+    const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, end: () => { l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove() } }
     if (o.seconds === undefined) { ui.nav.open(l.layer); ui.el.classList.add('talking') } else { const stop = l.end; l.end = () => { stop(); after() } }
     if (plain && o.seconds !== undefined) { l.done = true } else this.split(l)
     if (rec) this.follow(l, aloud === text ? wordTimes(rec.w) : undefined)

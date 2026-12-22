@@ -2,7 +2,7 @@
 import type { Game, Plugin, SceneFn } from '../game'
 import type { Entity } from '../core/entity'
 import { Player } from '../input/input'
-import { check, fail, guard, pickNamed } from '../core/errors'
+import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import { hasIcon, iconSvg } from './icons'
 import { Hud } from './hud'
@@ -13,11 +13,12 @@ import { Studio } from './studio'
 import { stylesheet } from './style'
 import { Talk, type SayOptions, type SpeakOptions, type AskOptions } from './talk'
 import { THEMES, bright, dark, fadeTo, light, onPaper, type Theme, type ThemeName } from './themes'
+import { contrast, hex, legible, recolour, rgbOf } from './tint'
 
 export { Hud } from './hud'
 export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, SlotOptions, Crosshair } from './hud'
 export type { MenuOptions, MenuItemOptions } from './menu'
-export type { EndOptions, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem } from './shell'
+export type { ChoiceOptions, EndOptions, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem } from './shell'
 export type { SayOptions, SpeakOptions, AskOptions } from './talk'
 export type { ThemeName } from './themes'
 export { iconSvg } from './icons'
@@ -71,6 +72,8 @@ declare module '../game' {
     win(o?: EndOptions): void
     /** The round is lost: shows the losing panel with another try. */
     lose(o?: EndOptions): void
+    /** The record kept by g.win({ best }) or g.lose({ best }): g.best('Time') of what is being played, g.best('Time', 'level_2') of another level or mode ('endless/2' for a level that belongs to a mode). */
+    best(name: string, of?: string | number): number | undefined
     /** Opens the pause menu. Escape, Start and the touch button do this by themselves. */
     pause(): void
     /** Closes the pause menu and goes on. */
@@ -104,7 +107,7 @@ export class Ui {
   tall = false; short = false
   /** The heads-up displays of this scene: the shared one first. */
   huds: Hud[] = []
-  private css = document.createElement('style'); private fit = new Set<() => void>(); private due: { t: number; fn: () => void }[] = []; private extra = ''
+  private css = document.createElement('style'); private fit = new Set<() => void>(); private due: { t: number; fn: () => void }[] = []; private extra = ''; /** Themes whose fonts were missed, to say so once. */ private lost = new Set<string>()
   constructor(readonly g: Game) {
     this.tv = (g.inputs as any).devices?.tv ?? (g.tool.device === 'tv' || TV.test(navigator.userAgent)); this.touch = !this.tv && (navigator.maxTouchPoints > 0 && (matchMedia('(pointer: coarse)').matches || !!g.tool.device?.match(/phone|portrait|tablet/)))
     this.css.id = 'geco-ui'; document.head.appendChild(this.css)
@@ -118,15 +121,19 @@ export class Ui {
   /** Changes the theme: a name, or your own colours and fonts on top of one. */
   theme(t: ThemeName | ThemeOptions) {
     const o: ThemeOptions = typeof t === 'string' ? { base: t } : check(t, 'ThemeOptions', 'g.ui.theme') ?? {}, base = o.base ?? (this.current ? this.themeName : this.g.render.look.ui as ThemeName)
-    const def = pickNamed(THEMES, base, 'theme', 'g.ui.theme'), c = this.current = { ...def, ...Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && k !== 'base' && k !== 'css')) } as Theme; this.themeName = base; this.extra = o.css ?? ''
-    for (const k of ['accent', 'accentInk', 'ink', 'good', 'warn', 'bad', 'hud'] as const) if (!/^#[0-9a-f]{6}$/i.test(c[k])) fail(`g.ui.theme(): ${k} is "${c[k]}".`, 'Write colours as #rrggbb, for example #ff8800.')
-    const face = (n: string, where: string) => { const m = this.g.assets.meta('font', n); if (m) return `'${m.family ?? n}'`; if (n !== def.font && n !== def.title) throw this.g.assets.missing('font', n, where); return `'${n}'` }
+    const def = pickNamed(THEMES, base, 'theme', 'g.ui.theme'), own = Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && k !== 'base' && k !== 'css')) as Partial<Theme>
+    for (const k of ['accent', 'accentInk', 'ink', 'good', 'warn', 'bad', 'hud'] as const) if (own[k] !== undefined && !/^#[0-9a-f]{6}$/i.test(own[k])) fail(`g.ui.theme(): ${k} is "${own[k]}".`, 'Write colours as #rrggbb, for example #ff8800.')
+    if (own.paper !== undefined && !/^(#[0-9a-f]{6}|rgba?\([\d.,\s]+\))$/i.test(own.paper)) fail(`g.ui.theme(): paper is "${own.paper}".`, 'Write it as #rrggbb, or rgba(20,10,30,.85) to let the picture shine through.')
+    const c = this.current = recolour(def, own), plain = hex(rgbOf(c.paper)), mine = !!(own.accent || own.paper); this.themeName = base; this.extra = o.css ?? ''
+    const face = (n: string, where: string) => { const m = this.g.assets.meta('font', n); if (m) return `'${m.family ?? n}'`; if (n !== def.font && n !== def.title) throw this.g.assets.missing('font', n, where); if (!this.lost.has(base)) { this.lost.add(base); warn(`The theme "${base}" is written in fonts that are not in this build ("${n}").`, `The build packs it when the theme's name stands in quotes in your code; for a name that is put together while running add game({ assets: ['${def.font}', '${def.title}'] }).`) } return `'${n}'` }
     const s = this.g.root.style, set = (k: string, v: string) => s.setProperty(`--g-${k}`, v), back = /mono|vt323|press|pixel/.test(c.font) ? 'monospace' : /alegreya|playfair|cormorant|elite/.test(c.font) ? 'Georgia,serif' : "'Trebuchet MS',system-ui,sans-serif"
-    if (o.accent && !o.accentInk) c.accentInk = parseInt(o.accent.slice(1, 3), 16) * 0.3 + parseInt(o.accent.slice(3, 5), 16) * 0.59 + parseInt(o.accent.slice(5, 7), 16) * 0.11 > 150 ? '#15151c' : '#ffffff'
-    for (const [k, v] of Object.entries({ ink: c.ink, paper: c.paper, line: c.line, accent: c.accent, 'accent-ink': c.accentInk, 'accent-dark': dark(c.accent), 'accent-light': light(c.accent), glow: fadeTo(c.accent, 0.5), hot: o.accent || !c.hot ? bright(c.accent) : c.hot, strong: onPaper(c.accent, c.paper), good: c.good, warn: c.warn, bad: c.bad, hud: c.hud, shade: c.shade, stage: c.stage, lift: c.lift, font: `${face(c.font, 'theme font')},${back}`, title: `${face(c.title, 'theme title')},${back}` })) set(k, v)
+    for (const [k, v] of Object.entries({ ink: c.ink, paper: c.paper, line: c.line, accent: c.accent, 'accent-ink': c.accentInk, 'accent-dark': dark(c.accent), 'accent-light': light(c.accent), glow: fadeTo(c.accent, 0.5), hot: o.accent || !c.hot ? bright(c.accent) : c.hot, strong: mine ? legible(c.accent, plain) : onPaper(c.accent, c.paper), mark: legible(c.accent, plain, 2.6), fill: contrast(c.accent, plain) < 1.4 ? legible(c.accent, plain, 2) : c.accent, dear: legible(c.bad, plain, 3), good: c.good, warn: c.warn, bad: c.bad, hud: c.hud, shade: c.shade, stage: c.stage, lift: c.lift, font: `${face(c.font, 'theme font')},${back}`, title: `${face(c.title, 'theme title')},${back}` })) set(k, v)
+    for (const [k, v] of [['own', legible(c.accent, plain, 4)], ['lit', bright(c.accent)]]) if (mine) set(k, v); else s.removeProperty(`--g-${k}`)
+    if (c.secondInk) set('second-ink', c.secondInk); else s.removeProperty('--g-second-ink')
+    if (own.accent) set('lit-ink', c.accentInk); else s.removeProperty('--g-lit-ink')
     s.setProperty('--spring', c.spring)
     for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d')!, 256); set(k, `url(${el.toDataURL()})`) }
-    this.css.textContent = stylesheet(this.extra ? { ...c, css: (x) => def.css(x) + this.extra } : c); this.el.dataset.theme = base
+    this.css.textContent = stylesheet(this.extra ? { ...c, css: (x) => c.css(x) + this.extra } : c); this.el.dataset.theme = base
     this.measure(); this.shell.repaint()
   }
   /** Sizes everything for this display. */
@@ -160,7 +167,7 @@ export class Ui {
   // ---- who gets the buttons ----
   /** True while a screen or a conversation takes the players' buttons. */
   get busy() { return this.g.demo || this.nav.layers.some((l) => !l.loose) }
-  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming; this.g.root.classList.toggle('ui-open', b); this.el.classList.toggle('film', film); for (const h of this.huds) h.el.classList.toggle('away', this.g.demo || this.shell.covers || film) }
+  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, still = this.nav.layers.some((l) => l.el.matches('.ui-screen:not(.part,.live)')); this.g.root.classList.toggle('ui-open', b); this.el.classList.toggle('film', film); this.el.classList.toggle('covered', this.shell.covers && !this.g.demo); for (const h of this.huds) h.el.classList.toggle('away', this.g.demo || this.shell.covers || film || still) }
   /** Shows a panel of your own HTML over the game, which waits. Anything in it with data-f can be chosen with every device and sends a 'pick' event. */
   panel(html: string, o: { title?: string; wide?: boolean; back?: () => void } = {}): { el: HTMLElement; close(): void } {
     const s = this.shell.sheet(o.title ?? '', html, { back: o.back, wide: o.wide }); return { el: s.body, close: s.close }
@@ -199,7 +206,7 @@ export const uiPlugin: Plugin = {
     const ui = g.ui = new Ui(g), s = ui.shell
     g.option = (id) => s.option(id)
     g.win = (o) => s.end(true, check(o, 'EndOptions', 'g.win') ?? {}); g.lose = (o) => s.end(false, check(o, 'EndOptions', 'g.lose') ?? {})
-    g.pause = () => s.pause(); g.resume = () => s.resume()
+    g.best = (name, of) => s.best(name, of); g.pause = () => s.pause(); g.resume = () => s.resume()
     g.menu = (o) => ui.boxes.open(check(o, 'MenuOptions', 'g.menu'))
     g.say = (who, text, o) => ui.talk.say(who, text, check(o, 'SayOptions', 'g.say') ?? {})
     g.speak = (who, text, o) => ui.talk.speak(who, text, check(o, 'SpeakOptions', 'g.speak') ?? {})

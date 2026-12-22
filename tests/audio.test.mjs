@@ -113,3 +113,13 @@ test('library sounds are found by family and place, and loops join up in this br
   const seam = await s.page.evaluate(async () => { const g = window.__geco.g, b = await g.assets.bytes('ambience', 'dungeon'), a = await g.audio.ctx.decodeAudioData(b.slice().buffer), m = g.assets.meta('ambience', 'dungeon'), x = a.getChannelData(0), i = Math.round(m.loopStart * a.sampleRate), j = Math.round(m.loopEnd * a.sampleRate); let ab = 0, aa = 0, bb = 0; for (let k = 0; k < 1500; k++) { ab += x[i + k] * x[j + k]; aa += x[i + k] ** 2; bb += x[j + k] ** 2 } return [ab / Math.sqrt(aa * bb), a.duration - m.loopEnd] })
   assert.ok(seam[0] > 0.6, `the seam matches only ${seam[0].toFixed(2)}`); assert.ok(seam[1] > 0.01); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('range carries a sound: far guns are heard, near ones are not louder; false plays nothing', async () => {
+  const s = await play(`g.box({ pos: [0, 0, 0] }); g.camera.look([0, 2, -6], [0, 1, 0])`), v = await s.eval(async (g) => {
+    await __geco.run(0.3); const at = async (d, range) => { g.sfx('shot', { at: [0, 1, d], range, vary: 0 }); const h = g.audio.log.at(-1); await __geco.run(0.4); return h.volume }
+    const out = { near: await at(0, 120), wide: await at(0, 3000), far: await at(900, 3000), short: await at(900, 900), mid: await at(100, 3000) }; const n = g.audio.log.length, x = g.sfx(false); x.stop(); out.none = g.audio.log.length - n; return out })
+  assert.ok(Math.abs(v.near - v.wide) < 0.05); assert.ok(v.far > 0.15 * v.near, `a gun 900 m away: ${v.far}`); assert.equal(v.short, 0); assert.ok(v.mid > 0.9 * v.near); assert.equal(v.none, 0); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a sound asked for on every step is reported, many hits in a fight are not', async () => {
+  const s = await play(`g.box({ pos: [0, 0, 0] }); g.update(() => { for (let i = 0; i < 3; i++) if (g.rng.next() < 0.1) g.sfx('hit') })`); await s.run(12); assert.deepEqual(await s.errors(true), []); await s.close()
+  const t = await play(`g.box({ pos: [0, 0, 0] }); g.update(() => { g.sfx('hit') })`); await t.run(4); assert.match((await t.errors(true)).join('\n'), /called on every step/); await t.close()
+})

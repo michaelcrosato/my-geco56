@@ -105,7 +105,7 @@ export interface CreatureStrikeOptions {
   /** Turns to the nearest one it may hit. Default true. */
   aim?: boolean
   /** Sound of the swing. */
-  sfx?: string
+  sfx?: string | false
   /** Colour of the swing's trail, or false for none. */
   trail?: Tint | false
   /** Stamina it costs. Creatures have none; this is for sharing options with characters. */
@@ -183,7 +183,7 @@ export class Creature extends Entity {
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input, c = Math.cos(pitch); return new Vector3(Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c) } return this.forward }
   /** How it sounds when it has no recorded voice. */
   get babble() { const { kind, look } = this.made; return { voice: look.material === 'metal' ? 'robot' : kind === 'alien' ? 'alien' : look.material === 'glow' || kind === 'shade' || kind === 'stalker' ? 'ghost' : this.height > 1.9 ? 'giant' : 'critter', pitch: clamp(1.15 / Math.sqrt(this.height), 0.75, 1.4) } }
-  private sound(name: string, volume: number) { (this.g as any).sfx?.(name, { at: this, volume, pitch: clamp(1.2 / Math.sqrt(this.height), 0.6, 1.7) }) }
+  private sound(name: string | false, volume: number) { (this.g as any).sfx?.(name, { at: this, volume, pitch: clamp(1.2 / Math.sqrt(this.height), 0.6, 1.7) }) }
   /** The noise it makes when something happens to it. */
   private get cry() { const l = this.made.look; return l.material === 'metal' ? 'beep' : l.snout === 'beak' || l.snout === 'bill' ? 'chirp' : this.height > 1.7 || l.lids < -0.3 ? 'growl' : 'squeak' }
 

@@ -13,21 +13,21 @@ export interface MenuItemOptions {
   id: string
   /** Default: the id. */
   label?: string
-  /** One or two lines about it. */
-  text?: string
+  /** One or two lines about it, or (save) => a text. */
+  text?: string | ((save: any) => string | undefined)
   icon?: string
   /** Price. With money set, things that cost more cannot be chosen. */
   cost?: number
-  /** Shown but cannot be chosen. A text says why. */
-  locked?: boolean | string
+  /** Shown but cannot be chosen. A text says why. Or (save) => save.stars >= 5 ? false : 'Needs 5 stars'. */
+  locked?: boolean | string | ((save: any) => boolean | string | undefined)
   /** Library model shown in 3D, a kind of creature, or a function that gives a three.js object. */
   model?: string | (() => any)
   /** Library texture shown as a picture, or what g.portrait('fox') gives. */
   image?: string
   /** Bars from 0 to 1 by name: { Speed: 0.8, Weight: 0.3 }. */
   stats?: Record<string, number>
-  /** A short remark beside the name, such as 'Level 2'. */
-  note?: string
+  /** A short remark beside the name, such as 'Level 2', or (save) => a remark. */
+  note?: string | ((save: any) => string | undefined)
 }
 export interface MenuOptions {
   title?: string
@@ -49,11 +49,13 @@ export interface MenuOptions {
   player?: Player
   /** The world goes on meanwhile. Default false: the game waits. */
   live?: boolean
+  /** How much the scene behind is darkened and blurred: 0 leaves it clear, 1 all but hides it. Default 0.5, with live 0.2. */
+  veil?: number
 }
-export type Item = MenuItemOptions & { label: string }
-type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean }
+export type Item = Omit<MenuItemOptions, 'text' | 'note' | 'locked'> & { label: string; text?: any; note?: any; locked?: any }
+type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean; /** Records kept for it. */ best?: string }
 interface Show extends Omit<MenuOptions, 'items'> { items: LevelItem[]; level?: boolean; at?: any }
-interface Person { from: From; pick: Record<string, number>; row: number; ready: boolean }
+interface Person { from: From; pick: Record<string, number>; row: number; /** Locked things it is only looking at. */ look?: Record<string, number>; ready: boolean }
 
 export class MenuBox {
   private due: (() => void)[] = []; private seatsLive?: (dt: number) => void
@@ -64,7 +66,7 @@ export class MenuBox {
     if (!Array.isArray(o?.items) || !o.items.length) fail('g.menu() has no items.', "Example: await g.menu({ title: 'Shop', items: [{ id: 'sword', label: 'Sword', icon: 'sword', cost: 20 }], money: g.state.coins }).")
     const items = entries<MenuItemOptions>(o.items, 'MenuItemOptions', 'g.menu() → items')
     if (g.demo) return new Promise(() => { /* the backdrop of the title never gets further */ })
-    return new Promise((done) => { this.show({ ...o, items }, (id) => { this.due.push(() => done(id)) }) })
+    return new Promise((done) => { this.show({ ...o, items: this.ui.shell.ready(items) }, (id) => { this.due.push(() => done(id)) }) })
   }
   /** @internal answers arrive at the start of a step, so what follows runs in game time */
   tick() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
@@ -73,7 +75,7 @@ export class MenuBox {
 
   /** Shows cards and calls back with the id, or null. */
   show(o: Show, then: (id: string | null) => void) {
-    const { ui } = this, { g } = ui, S = ui.shell, el = div('ui-screen ui-pickscreen'), under = ui.nav.top?.el.closest('.ui-screen'), veil = ![...ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')); if (veil) el.appendChild(div('ui-veil'))
+    const { ui } = this, { g } = ui, S = ui.shell, el = div(`ui-screen ui-pickscreen ${o.live ? 'live' : ''}`), under = ui.nav.top?.el.closest('.ui-screen'), veil = ![...ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')); if (veil) { const v = div('ui-veil'), much = o.veil ?? (o.live ? 0.2 : undefined); if (much !== undefined) v.style.setProperty('--v', String(clamp(much))); el.appendChild(v) }
     const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) { el.classList.add('part'); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('short', view[3] / ui.u / k < 520); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto` }
     if (o.title) el.appendChild(div('', esc(o.title), 'h2')); if (o.text) el.appendChild(div('txt', ui.rich(o.text, o.player), 'p'))
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
@@ -95,7 +97,7 @@ export class MenuBox {
     const { ui } = this, b = div('ui-card', '', 'button') as HTMLButtonElement; b.type = 'button'
     let pic = ''; if (it.image) pic = '<div class="pic live photo"></div>'; else if (it.model) pic = `<div class="pic live ${ui.studio.living(it.model) ? 'body' : ''}"></div>`; else if (o.level && !it.icon) pic = `<div class="num">${it.num}</div>`; else if (it.icon) pic = `<div class="pic">${ui.icon(it.icon)}</div>`
     const stars = it.stars !== undefined && it.done ? `<div class="rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
-    b.innerHTML = `${pic}<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.text ? `<p>${ui.rich(typeof it.locked === 'string' ? it.locked : it.text)}</p>` : typeof it.locked === 'string' ? `<p>${ui.rich(it.locked)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
+    b.innerHTML = `${pic}<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="best">${esc(it.best)}</span>` : ''}${typeof it.locked === 'string' ? `<p class="why">${ui.rich(it.locked)}</p>` : it.text ? `<p>${ui.rich(it.text)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
     if (it.model) { const s = ui.studio.show(b.querySelector<HTMLElement>('.pic')!, it.model); shots.push(s); b.addEventListener('light', () => { for (const x of shots) x.spin = x === s }) }
     if (it.image) ui.studio.picture(b.querySelector<HTMLElement>('.pic')!, it.image)
     return b
@@ -118,7 +120,9 @@ export class MenuBox {
       const b = div('ui-seat'); b.setAttribute('role', 'button'); b.style.setProperty('--c', COLORS[i % COLORS.length]); row.appendChild(b)
       b.addEventListener('click', (e) => { const me = people[i], side = (e.target as Element).closest<HTMLElement>('[data-d]'); if (me) { if (side) turn(me, +side.dataset.d!, +side.dataset.r!) } else if (o.bots) { bots = i < bots ? Math.max(i, o.min, people.length) : i + 1; ui.sound('ui_move'); draw() } }); return b
     })
-    const turn = (p: Person, d: number, r = p.row) => { if (p.ready || !keys.length) return; const k = keys[r], n = o.picks[k].items.length; p.row = r; for (let i = 1; i <= n; i++) { const next = (p.pick[k] + d * i + n * i) % n; if (free(k, next, p) && !item(k, next).locked) { p.pick[k] = next; break } } ui.sound('ui_move'); draw() }
+    // Something locked can be looked at, with the reason, but not taken.
+    const seen = (p: Person, k: string) => p.look?.[k] ?? p.pick[k], barred = (l: Person[]) => { const p = l.find((x) => keys.some((k) => x.look?.[k] !== undefined)); if (p) ui.nav.refuse(boxes[people.indexOf(p)]); return !!p }
+    const turn = (p: Person, d: number, r = p.row) => { if (p.ready || !keys.length) return; const k = keys[r], n = o.picks[k].items.length; p.row = r; for (let i = 1; i <= n; i++) { const next = (seen(p, k) + d * i + n * i) % n; if (!free(k, next, p)) continue; if (item(k, next).locked) p.look = { ...p.look, [k]: next }; else { p.pick[k] = next; delete p.look?.[k] } break } ui.sound('ui_move'); draw() }
     const claim = () => { if (!I.join) return; for (const p of [...g.players].reverse()) I.leave(p); g.inputs.setPlayers(Math.max(1, people.length)); people.forEach((p, i) => I.join(I.devices.controller(p.from.id), g.players[i])) }
     const join = (from: From) => {
       if (!open || people.length >= o.max || people.some((p) => p.from.id === from.id)) return
@@ -127,15 +131,15 @@ export class MenuBox {
     }
     const close = () => { if (!open) return; open = false; stop?.(); this.seatsLive = undefined; for (const s of shots) s?.stop(); ui.nav.close(layer); under?.classList.remove('under'); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
     const leave = (p: Person) => { ui.sound('ui_back'); if (p.ready) { p.ready = false; soon = 0; draw(); return } people.splice(people.indexOf(p), 1); if (people.length) { claim(); draw() } else { close(); g.paused = false } }
-    const total = () => Math.max(people.length, bots), start = () => { if (total() < o.min) { ui.nav.refuse(foot); return } close(); this.seat(people, total(), o.picks); go() }
-    const ready = (p: Person) => { if (people.length === 1) { start(); return } p.ready = true; ui.sound('ui_ok'); if (people.every((x) => x.ready)) soon = 0.9; draw() }
+    const total = () => Math.max(people.length, bots), start = () => { if (barred(people)) return; if (total() < o.min) { ui.nav.refuse(foot); return } close(); this.seat(people, total(), o.picks); go() }
+    const ready = (p: Person) => { if (barred([p])) return; if (people.length === 1) { start(); return } p.ready = true; ui.sound('ui_ok'); if (people.every((x) => x.ready)) soon = 0.9; draw() }
     const btn = S.button(S.word('start'), 'play', start, 'lead'); foot.appendChild(btn)
     const draw = () => boxes.forEach((b, i) => {
-      const p = people[i], cpu = !p && i < bots, k = keys[0], pick = p && k ? item(k, p.pick[k]) : undefined, me = `${p ? `p${i}` : cpu ? 'c' : 'e'}|${pick?.id ?? ''}`, rows = p ? keys.map((key, r) => `<div class="pick ${keys.length > 1 && r === p.row ? 'lit' : ''}"><button type="button" data-d="-1" data-r="${r}" tabindex="-1">${ui.icon('chevron_left')}</button><span>${esc(item(key, p.pick[key]).label)}</span><button type="button" data-d="1" data-r="${r}" tabindex="-1">${ui.icon('chevron_right')}</button></div>`).join('') : ''
-      const what = `${me}|${rows}|${p?.ready}`; if (shown[i] === what) return; const pic = shown[i]?.startsWith(me + '|') ? b.querySelector('.pic') : null; shown[i] = what; b.classList.toggle('empty', !p); b.classList.toggle('ready', !!p?.ready)
+      const p = people[i], cpu = !p && i < bots, k = keys[0], pick = p && k ? item(k, seen(p, k)) : undefined, shut = p && keys.map((x) => item(x, seen(p, x)).locked).find((x) => x), me = `${p ? `p${i}` : cpu ? 'c' : 'e'}|${pick?.id ?? ''}`, rows = p ? keys.map((key, r) => `<div class="pick ${keys.length > 1 && r === p.row ? 'lit' : ''}"><button type="button" data-d="-1" data-r="${r}" tabindex="-1">${ui.icon('chevron_left')}</button><span>${item(key, seen(p, key)).locked ? ui.icon('lock') : ''}${esc(item(key, seen(p, key)).label)}</span><button type="button" data-d="1" data-r="${r}" tabindex="-1">${ui.icon('chevron_right')}</button></div>`).join('') : ''
+      const what = `${me}|${rows}|${p?.ready}`; if (shown[i] === what) return; const pic = shown[i]?.startsWith(me + '|') ? b.querySelector('.pic') : null; shown[i] = what; b.classList.toggle('empty', !p); b.classList.toggle('shut', !!shut); b.classList.toggle('ready', !!p?.ready)
       b.innerHTML = `<b>${esc(cpu ? S.word('computer') : `${S.word('player')} ${i + 1}`)}</b>`
       if (pic) b.appendChild(pic); else { shots[i]?.stop(); shots[i] = undefined; const f = div('pic', pick ? pick.model ? '' : ui.icon(pick.icon ?? 'user') : ui.icon(p ? { gamepad: 'gamepad', touch: 'touch', remote: 'tv', keyboard: 'keyboard', mouse: 'mouse' }[p.from.hand] : cpu ? 'robot' : 'plus')); b.appendChild(f); if (pick?.model) { shots[i] = ui.studio.show(f, pick.model); shots[i]!.spin = true } }
-      b.insertAdjacentHTML('beforeend', `${rows}${p ? this.stats(pick?.stats) : ''}<div class="tail">${p ? p.ready ? `${ui.icon('check')}${esc(S.word('ready'))}` : hands(p.from) : cpu ? '' : esc(S.word('join'))}</div>`)
+      b.insertAdjacentHTML('beforeend', `${rows}${typeof shut === 'string' ? `<p>${ui.rich(shut)}</p>` : p ? this.stats(pick?.stats) : ''}<div class="tail">${p ? p.ready ? `${ui.icon('check')}${esc(S.word('ready'))}` : hands(p.from) : cpu ? '' : esc(S.word('join'))}</div>`)
     })
     const hands = (f: From) => f.id === 'keys:right' ? `${ui.icon('keyboard')}${esc(S.word('arrows'))}` : f.id === 'keys:left' ? `${ui.icon('keyboard')}W A S D` : f.hand === 'gamepad' ? `${ui.icon('gamepad')}${+f.id.slice(4) + 1}` : ''
     const layer: Layer = { el, at: btn, press: (m: Move, from: From) => {

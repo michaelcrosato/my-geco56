@@ -149,13 +149,13 @@ export interface FxRecipeOptions {
   /** Seconds that rates run for when it does not loop. Default 0.5. */
   seconds?: number
   /** A flash of light, or a steady one for lasting effects. */
-  light?: FxLightOptions
+  light?: FxLightOptions | false
   /** Shakes the camera, 0..1, less from far away. */
-  shake?: number
+  shake?: number | false
   /** Bends the picture behind it in a growing ring: radius in metres. */
   bend?: number
   /** Sound to play. */
-  sfx?: string
+  sfx?: string | false
   /** Where it sits when it is given an entity instead of a place. Default 'middle'. */
   where?: 'feet' | 'middle' | 'head'
   /** Moves along with the entity it was given. */

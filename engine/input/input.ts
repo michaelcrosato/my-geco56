@@ -157,9 +157,12 @@ export class Input {
   /** Gives control back to the person. */
   free() { this.forced = null }
   get isForced() { return !!this.forced }
+  /** A menu or a conversation has this player's buttons. */ private get inMenu() { return this.player.local && !this.player.bot && this.g.inputs.devices.menus.holds(this.player) }
+  /** @internal Did a script press something while a menu was open? That is meant for the menu, as with real buttons. */
+  _typed() { const f = this.forced; if (!f?.press.size || !this.inMenu) return false; f.press.clear(); return true }
   /** @internal writes what set() asked for into a frame */
   _force(v: DataView) {
-    const f = this.forced, { index } = this.g.inputs; if (!f) return
+    const f = this.forced, { index } = this.g.inputs; if (!f || this.inMenu) return
     let bits = 0; for (const n of f.hold) bits |= 1 << index.get(n)!; for (const n of f.press) bits |= 1 << index.get(n)!
     f.press.clear(); v.setUint32(0, bits >>> 0, true)
     const yaw = f.yaw ?? this.yaw, s = Math.sin(yaw), c = Math.cos(yaw), move = f.dir ? [-f.dir.x * c + f.dir.z * s, f.dir.x * s + f.dir.z * c] : f.move

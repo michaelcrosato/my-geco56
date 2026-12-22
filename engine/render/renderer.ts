@@ -86,6 +86,7 @@ export class Render {
   setLook(name: LookName, post: Partial<PostSettings> = {}) {
     const l = this.look = pickNamed(LOOKS, name, 'look', 'look'); this.lookName = name
     Object.assign(this.pipeline.post, structuredClone(POST_DEFAULTS), structuredClone(l.post), post)
+    this.pipeline.lamplight = l.lamplight && { to: Object.fromEntries(Object.entries(l.lamplight).filter(([k]) => !(k in post))), from: structuredClone(this.pipeline.post) }
     GLOBALS.gStyle.value.set(l.style?.[0] ?? 0, l.style?.[1] ?? 0, l.style?.[2] ?? 3, 1); setColor(GLOBALS.gRim, new Color(l.rim ?? '#ffffff'))
     this.g.emit('look', name)
   }

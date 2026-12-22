@@ -178,3 +178,33 @@ test('mistakes inside lists are found before anything is shown', async () => {
     const s = await play(`g.plane({ size: 20 })`, { config: `menu: { ${menu} } as any` }); assert.equal(s.state, 'failed'); assert.match((await s.errors()).join('\n'), what); await s.close()
   }
 })
+test('cards and choices say what the save knows, and records are kept for each level', async () => {
+  const s = await title({ config: `controls: { jump: true }, save: { gems: 2 }, menu: { levels: [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two', text: (save: any) => save.gems + ' gems', note: 'New', locked: (save: any) => save.gems >= 5 ? false : 'Find 5 gems' }],
+    options: { paint: { choices: ['Red', { id: 'gold', label: 'Gold', locked: (save: any) => save.gems >= 5 ? false : 'Needs 5 gems' }] } }, picks: { hat: { items: [{ id: 'cap' }, { id: 'crown', locked: (save: any) => save.gems < 5 && 'Needs 5 gems' }] } } }` })
+  const card = (id) => s.eval((g, id) => { const c = document.querySelector(`.ui-card[data-id="${id}"]`); return [c.textContent.replace(/\s+/g, ' ').trim(), c.classList.contains('off')] }, id)
+  await s.run(0.5); await s.eval((g) => g.ui.shell.begin()); await s.run(0.5); assert.deepEqual(await card('two'), ['2Two NewFind 5 gems', true]); assert.deepEqual(await card('one'), ['1One', false])
+  // Play it: a time, a better one, a worse one.
+  const play = async (time, win = true) => { await s.eval(async (g) => { g.ui.shell.start(undefined, g.config.menu.levels[0]); await __geco.run(1.2) }); await s.eval((g, [t, w]) => { g[w ? 'win' : 'lose']({ best: { Time: t, Score: 100 * t }, delay: 0 }) }, [time, win]); await wait(s); return s.eval((g) => [g.best('Time'), g.best('Score'), document.querySelectorAll('.ui-stat.fresh').length, document.querySelector('.ui-stat.best').textContent]) }
+  assert.deepEqual(await play(24.6), [24.6, 2460, 0, '24.6 sTime']); assert.deepEqual(await play(83.25), [24.6, 8325, 1, '1:23.2TimeBest 24.6 s']); assert.deepEqual((await play(21)).slice(0, 3), [21, 8325, 1]); assert.deepEqual((await play(3, false)).slice(0, 3), [21, 8325, 0])
+  await s.eval((g) => { g.save.gems = 6; return g.ui.shell.quit() }); await wait(s, 4); await s.eval((g) => g.ui.shell.begin()); await s.run(0.5)
+  assert.match((await card('one'))[0], /One ?21\.0 s · Score 8,325/); assert.deepEqual(await card('two'), ['2Two New6 gems', false]); await s.close()
+  // A locked choice can be looked at and is not taken.
+  const t = await title({ config: `controls: { jump: true }, save: { gems: 2 }, menu: { options: { paint: { choices: ['Red', { id: 'gold', label: 'Gold', locked: (save: any) => save.gems >= 5 ? false : 'Needs 5 gems' }] } } }` }), pick = () => t.eval(() => document.querySelector('.ui-pick>span').textContent)
+  await t.run(0.5); await t.eval((g) => g.ui.shell.settings()); await t.run(0.3); await key(t, 'ArrowRight'); assert.equal(await pick(), 'GoldNeeds 5 gems'); assert.equal(await t.eval((g) => g.option('paint')), 'Red'); await key(t, 'ArrowDown'); assert.equal(await pick(), 'Red')
+  await t.eval((g) => { g.ui.shell.saved.gems = 5 }); await key(t, 'ArrowUp', 'ArrowRight'); assert.equal(await t.eval((g) => g.option('paint')), 'gold'); assert.deepEqual(await t.errors(), []); await t.close()
+})
+test('the first win replaces the times that defeats have left, and a wrong record ends nothing', async () => {
+  const d = await play(`g.plane({ size: 9 }); g.state.end = (w: boolean, best: any) => { g[w ? 'win' : 'lose']({ best, delay: 0 }); return [g.best('Time'), g.best('Time left')] }`), end = (won, best) => d.eval((g, [w, b]) => { const r = g.state.end(w, b); g.over = false; return r }, [won, best])
+  assert.deepEqual(await end(false, { Time: 5 }), [5, undefined]); assert.deepEqual(await end(false, { Time: 9 }), [9, undefined]); assert.deepEqual(await end(true, { Time: 40, 'Time left': 20 }), [40, 20]); assert.deepEqual(await end(false, { Time: 90 }), [40, 20]); assert.deepEqual(await end(true, { Time: 30, 'Time left': 30 }), [30, 30])
+  await d.eval((g) => { try { g.win({ best: { Time: NaN } }) } catch { /* said below */ } }); assert.equal(await d.eval((g) => g.over), false); await d.close()
+})
+test('big lettering stands below the messages, remarks clear of the thumbs, and touch buttons show whole names', async () => {
+  for (const device of ['phone', 'portrait', 'desktop']) {
+    const s = await play(BODY, { device, config: `controls: { jump: { label: 'Jump, glide' }, attack: { label: 'Dash through' }, roll: true, use: { icon: 'hand' } }` }); await s.run(0.5)
+    await s.eval((g) => { g.hud.timer('t'); g.hud.toast('Checkpoint reached', { kind: 'good' }); g.hud.banner('Wave 3', 'Fliers incoming', 6); g.hud.toast('The bridge is out', { kind: 'warn' }); g.say('Radio', 'Did you hear that? Something moved behind the mill, and it was not the wind.', { seconds: 6 }) }); await wait(s, 4)
+    const r = await s.eval((g) => { const b = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } }, sub = b('.ui-sub'); return { toasts: b('.ui-toasts'), banner: b('.ui-banner'), sub, hit: g.inputs.touchRects().filter((x) => sub.l < x.x + x.w && sub.r > x.x && sub.t < x.y + x.h && sub.b > x.y).length, labels: [...document.querySelectorAll('.g-btn>span')].map((e) => e.textContent), W: innerWidth } })
+    assert.ok(r.banner.t >= r.toasts.b, `${device}: the banner starts at ${r.banner.t}, the messages end at ${r.toasts.b}`); assert.equal(r.hit, 0, `${device}: words under a thumb`); assert.ok(r.sub.l >= 0 && r.sub.r <= r.W)
+    if (device !== 'desktop') { assert.ok(r.labels.includes('Jump,\nglide') && r.labels.includes('Dash\nthrough'), r.labels.join('|')) }
+    assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})

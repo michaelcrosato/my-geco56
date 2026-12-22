@@ -38,7 +38,7 @@ export interface StrikeOptions {
   /** A name for your own rules, passed on to hurt handlers. */
   kind?: string
   /** Sound of the swing. */
-  sfx?: string
+  sfx?: string | false
   /** Effect where it lands: any name from g.fx, or false for none. */
   fx?: string | false
   /** Runs for each thing it hits. */

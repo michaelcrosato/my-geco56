@@ -75,3 +75,18 @@ test('five thousand particles stay within a handful of draw calls', async () => 
   })
   assert.ok(r.live >= 4500 && r.calls >= 2 && r.calls <= 6, JSON.stringify(r)); assert.deepEqual(s.complaints, []); await s.close()
 })
+test('after-images of people glow in their colour: no black holes, no glare', async () => {
+  const sharp = (await import('sharp')).default, raw = async (s) => (await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer())
+  for (const who of ['toy_knight', 'ranger_f']) {
+    const s = await play(`g.box({ size: [30, 1, 30], pos: [0, -0.5, 0], mat: '#8a8f98' }); const c = g.character('${who}', { pos: [0, 0], rot: 0.6 }); g.camera.look([0, 1.4, 4], [0, 0.9, 0]); g.state.go = () => { c.pos.x = 1.1; g.ghost(c, { color: '#20d8ff', seconds: 60 }) }; g.state.back = () => { c.pos.x = -1.1 }`, { tool: { quality: 'medium' } })
+    await s.run(0.5); await s.eval((g) => g.state.back()); await s.run(0.1); const a = await raw(s); await s.eval((g) => g.state.go()); await s.run(0.1); await s.eval((g) => g.state.back()); await s.run(0.1); const b = await raw(s)
+    // The right half shows the empty floor before, and only the after-image now.
+    let black = 0, white = 0, blue = 0; for (let y = 0; y < 720; y++) for (let x = 680; x < 1280; x++) { const i = (y * 1280 + x) * 3, d = b[i + 2] - a[i + 2], sum = b[i] + b[i + 1] + b[i + 2], was = a[i] + a[i + 1] + a[i + 2]; if (sum < was * 0.55) black++; if (sum > 740 && was < 700) white++; if (d > 12 && b[i + 2] > b[i]) blue++ }
+    assert.ok(blue > 6000, `${who}: the after-image is hardly there (${blue})`); assert.ok(black < 200, `${who}: ${black} black pixels`); assert.ok(white < 400, `${who}: ${white} glaring pixels`); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
+test('an own effect of rates without an end is reported once, and not when its length is known', async () => {
+  const s = await play(`g.plane({ size: 20 }); const L = [{ sprite: 'puff', rate: 20, size: 0.3 }]; g.fx.define('a', { loop: true, layers: L }); g.fx.define('b', { seconds: 2, layers: L }); g.fx.define('c', { layers: [...L, { sprite: 'puff', count: 4 }] }); g.fx.define('d', { layers: L })
+    for (const n of ['a', 'b', 'c']) g.fx(n, [0, 1, 0]); g.fx('d', [0, 1, 0], { loop: true }); g.fx('d', [0, 1, 0], { seconds: 1 }); g.state.go = () => { g.fx('d', [0, 1, 0]); g.fx('d', [0, 1, 0]) }`)
+  await s.run(0.5); assert.deepEqual(await s.errors(true), []); await s.eval((g) => g.state.go()); const told = await s.errors(true); assert.equal(told.length, 1); assert.match(told[0], /ends after half a second[^]*loop: true/); await s.close()
+})

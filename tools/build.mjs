@@ -6,7 +6,7 @@ import zlib from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { addByCalls, callsIn } from './calls.mjs'
 import { ASSETS, loadCatalog } from './catalog.mjs'
-import { may, namesIn } from './names.mjs'
+import { heard, may, namesIn } from './names.mjs'
 import { recordGame } from './voice.mjs'
 
 export const ROOT = path.resolve(import.meta.dirname, '..')
@@ -64,8 +64,8 @@ export function chooseAssets(words, catalog, extra = []) {
   for (const k of needs.always) add(k, 'the engine')
   const list = [...words, ...extra]
   for (const w of list) {
-    for (const kind of catalog.kinds) if (catalog.has(kind, w) && may(words, w, kind)) add(`${kind}:${w}`, `"${w}"`)
-    if (needs.words[w] && may(words, w, 'needs')) for (const k of needs.words[w]) add(k, `"${w}"`)
+    for (const kind of catalog.kinds) if (catalog.has(kind, w) && (kind === 'ambience' ? heard(words, w) : may(words, w, kind))) add(`${kind}:${w}`, `"${w}"`)
+    if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, `"${w}"`)
   }
   addByCalls(needs.words, words.calls ?? new Set(), (w) => list.includes(w) && may(words, w, 'needs'), add)
   for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }

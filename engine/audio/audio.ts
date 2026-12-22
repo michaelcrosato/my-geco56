@@ -33,8 +33,8 @@ declare module '../game' {
     cast?: Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>
   }
   interface Game {
-    /** Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one. Returns { stop(fade?), set({ volume, pitch }) }. */
-    sfx(name: string | RecipeOptions, o?: SfxOptions): Sound
+    /** Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one, false plays nothing. Returns { stop(fade?), set({ volume, pitch }) }. */
+    sfx(name: string | RecipeOptions | false, o?: SfxOptions): Sound
     /** Changes the music with a cross-fade: g.music('track'), g.music({ style: 'orchestral' }), g.music(null). g.music.mood(0..1) follows the action. */
     music: MusicPlayer
     /** The background sound of a place: g.ambience('forest'), g.ambience(['rain', 'city']), g.ambience(null). */
@@ -165,7 +165,7 @@ export const audioPlugin: Plugin = {
     for (const [k, v] of Object.entries(a.mixer.bank.custom)) if (v && typeof v === 'object' && !Array.isArray(v)) check(v, 'RecipeOptions', `game({ sounds: { ${k} } })`)
     for (const [k, v] of Object.entries(g.config.cast ?? {})) { const where = `game({ cast: { ${JSON.stringify(k)} } })`; if (v && typeof v === 'object') check(v, 'CastOptions', where); voiced(g, k, {}, where) }
     const m = g.config.music as any; if (m && typeof m === 'object') { if (typeof m.style === 'string') check(m, 'MusicOptions', 'game({ music })'); else for (const [scene, v] of Object.entries(m)) { if (v && typeof v === 'object') check(v, 'MusicOptions', `game({ music: { ${scene} } })`); if (!g.sceneTable()[scene] && scene !== 'title') warn(`game({ music }) names a scene "${scene}" that does not exist.`, `${suggest(scene, ['title', ...Object.keys(g.sceneTable())])} For one kind of music everywhere: music: { style: 'folk' }.`) } }
-    g.sfx = (name, o = {}) => { if (name === undefined || name === null) fail('g.sfx() was given no sound.', "Example: g.sfx('explosion', { at: enemy }). Search names with ./geco find explosion"); if (typeof name === 'object') check(name, 'RecipeOptions', 'g.sfx')
+    g.sfx = (name, o = {}) => { if (name === false) return a.mixer.silent(''); if (name === undefined || name === null) fail('g.sfx() was given no sound.', "Example: g.sfx('explosion', { at: enemy }). Search names with ./geco find explosion"); if (typeof name === 'object') check(name, 'RecipeOptions', 'g.sfx')
       const jingle = typeof name === 'string' && o.at === undefined && !a.mixer.bank.custom[name] ? ({ win: 'win', victory: 'win', complete: 'win', lose: 'lose', defeat: 'lose', game_over: 'lose' } as Record<string, string>)[name] : undefined
       if (jingle && !a.mixer.bank.has(jingle) && music.can(jingle)) { music.stinger(jingle); return a.mixer.silent(name as string) }
       return a.mixer.play(name, check(o, 'SfxOptions', 'g.sfx') ?? {}) }

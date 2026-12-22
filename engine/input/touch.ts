@@ -107,9 +107,9 @@ export class Touch {
   reset() { this.release(); this.offered = undefined; for (const b of this.buttons) { b.look = {}; this.draw(b) } }
   private draw(b: Button) {
     const { icon, label, count, ready, glow, show } = b.look, word = label ?? b.a.label, pic = iconHtml(this.d.g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
-    // Only as much of a long name as fits under the picture.
-    const brief = word.length > 9 && word.includes(' ') ? word.slice(0, word.indexOf(' ')) : word, small = word.length > 7 ? ' small' : ''
-    const face = pic ? `${pic}<span>${esc(brief)}</span>` : `<em class="word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
+    // A long name goes on two lines under the picture.
+    const brief = word.length > 9 && word.includes(' ') ? halves(word) : word, two = brief.includes('\n'), small = word.length > 7 ? ' small' : ''
+    const face = pic ? `${pic}<span${two ? ' class="two"' : ''}>${esc(brief)}</span>` : `<em class="word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
     if (b.html !== face + badge) b.el.innerHTML = (b.html = face + badge) + '<u></u>'
     const { style, classList } = b.el; style.setProperty('--c', String(ready === undefined ? 0 : 1 - clamp(ready)))
     classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('off', show === false)
@@ -157,8 +157,8 @@ export class Touch {
   private start(e: PointerEvent) {
     if (e.pointerType === 'mouse') return
     this.touchedAt = performance.now(); const d = this.d, p = d.touchPlayer; if (!p) return
-    d.heard(p, 'touch'); if (!this.ours(e.target) || !d.playing(p)) return
-    e.preventDefault(); try { window.focus() } catch { /* in a frame we may not */ }
+    d.heard(p, 'touch'); if (!(this.filming || this.ours(e.target)) || !d.playing(p)) return
+    if (!this.filming) e.preventDefault(); try { window.focus() } catch { /* in a frame we may not */ }
     if (document.activeElement !== document.body) (document.activeElement as HTMLElement | null)?.blur?.()
     const x = e.clientX - d.box.left, y = e.clientY - d.box.top, f: Finger = { id: e.pointerId, role: 'done', x0: x, y0: y, x, y, t: performance.now(), far: false }
     this.fingers.set(e.pointerId, f)
@@ -274,8 +274,10 @@ export class Touch {
     for (const f of this.fingers.values()) {
       if (f.role === 'aim' || (f.role === 'button' && f.b!.a.aim)) { const s = d.seat(p!); if (f.far && s.aimUntil) s.aimUntil = now + 250 }
       // A finger held still is the second mouse button.
-      if (f.role === 'point' && !f.far && !this.pinch && now - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
+      if (f.role === 'point' && !this.filming && !f.far && !this.pinch && now - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
     }
   }
 }
+/** Breaks a text where both lines come out about as long, and shortens what still does not fit on a button. */
+const halves = (s: string) => { const w = s.split(/\s+/), cut = w.slice(1).map((_, i) => [w.slice(0, i + 1).join(' '), w.slice(i + 1).join(' ')]).sort((a, b) => Math.max(a[0].length, a[1].length) - Math.max(b[0].length, b[1].length))[0]; return cut.map((x) => x.length > 11 ? x.slice(0, 10).trimEnd() + '…' : x).join('\n') }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)

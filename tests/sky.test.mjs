@@ -109,3 +109,13 @@ test('mistakes say how to fix them', async () => {
 test('a scene that never mentions the sky still has light', async () => {
   const s = await see(`g.box({ pos: [0, 1, 0] }); g.camera.look([0, 3, -8], [0, 1, 0])`); await s.run(0.2); assert.ok((await shoot(s)).mean() > 0.25); assert.equal(await s.eval((g) => g.sky.now.hour), 15); await s.close()
 })
+test('evening light leaves grey things grey: no magenta ground seen from above, no orange rooms', async () => {
+  const sharp = (await import('sharp')).default, mean = async (s) => (await sharp(await s.page.screenshot()).extract({ left: 340, top: 160, width: 600, height: 400 }).stats()).channels.slice(0, 3).map((c) => c.mean)
+  for (const look of ['natural', 'storybook', 'cinematic']) {
+    const s = await play(`g.sky({ time: g.sceneParams.time ?? 'dusk', weather: 'clear' }); g.plane({ size: 200, mat: '#8a8a8a' }); g.camera.look([0, 14, -9], [0, 0, 0])`, { config: `look: '${look}'`, tool: { quality: 'medium' } })
+    for (const time of ['sunset', 'dusk']) { await s.eval(async (g, time) => { await g._enter('play', { time }); await __geco.run(1.5) }, time); const [r, gr, b] = await mean(s); assert.ok(gr > (time === 'dusk' ? 0.9 : 0.66) * r && b > 0.7 * r, `${look} at ${time}: ${[r, gr, b].map(Math.round)}`) }
+    await s.close()
+  }
+  const room = await play(`g.sky({ indoor: '#2a2a30' }); g.plane({ size: 30, mat: '#8a8a8a' }); g.light({ pos: [0, 3, 0], color: '#ff9b4a', power: 2 }); g.camera.look([0, 9, -6], [0, 0, 0])`, { config: `look: 'storybook'`, tool: { quality: 'medium' } }); await room.run(1.5)
+  const [r, , b] = await mean(room); assert.ok(b > 0.36 * r, `a storybook room by lamplight: ${await mean(room)}`); await room.close()
+})
