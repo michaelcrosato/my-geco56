@@ -24,6 +24,11 @@ export class Painter {
     const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2))
     this.quad = new Mesh(g); this.quad.frustumCulled = false; this.holder.add(this.quad)
   }
+  /** Hands shaders to the driver ahead of time; it translates them side by side while the game loads. */
+  warm(list: ShaderMaterial[]) {
+    const { gl } = this, back = gl.getRenderTarget(), s = new Scene(), t = new WebGLRenderTarget(1, 1, { depthBuffer: false }); for (const m of list) { const q = new Mesh(this.quad.geometry, m); q.frustumCulled = false; s.add(q) }
+    gl.setRenderTarget(t); gl.compile(s, this.cam); gl.setRenderTarget(back); t.dispose()
+  }
   run(m: ShaderMaterial, to: WebGLRenderTarget | WebGLCubeRenderTarget | WebGL3DRenderTarget, layer = 0, mip = 0, box?: [number, number, number, number]) {
     const { gl } = this, back = gl.getRenderTarget(), auto = gl.autoClear, size = to.width >> mip
     if (mip || (to as any).isWebGLCubeRenderTarget) to.viewport.set(0, 0, size, size)
@@ -47,13 +52,13 @@ const FACES = [[0, 0, -1, 0, -1, 0, 1, 0, 0], [0, 0, 1, 0, -1, 0, -1, 0, 0], [1,
 
 export class Bakery {
   readonly paint: Painter
-  private noise?: WebGL3DRenderTarget; private march: ShaderMaterial; private job?: { to: WebGLRenderTarget; at: number }; private raw?: WebGLRenderTarget; private smoothMat = passMaterial('cloud smooth', SMOOTH_FRAG, { tMap: u<any>(null), uTexel: u(new Vector2()) })
+  private noise?: WebGL3DRenderTarget; private noiseMat = passMaterial('noise', NOISE_FRAG, { uZ: u(0), uOne: u(1) }); private shadeMat = passMaterial('cloud shadows', SHADE_FRAG, { tNoise: u<any>(null), uCover: u(0) }); private march: ShaderMaterial; private job?: { to: WebGLRenderTarget; at: number }; private raw?: WebGLRenderTarget; private smoothMat = passMaterial('cloud smooth', SMOOTH_FRAG, { tMap: u<any>(null), uTexel: u(new Vector2()) })
   readonly clouds: WebGLRenderTarget[] = []
   readonly air: WebGLRenderTarget; private airMat: ShaderMaterial
   private src: WebGLCubeRenderTarget; private srcMat: ShaderMaterial; private env: WebGLCubeRenderTarget[]; private envMat: ShaderMaterial; private envAt = 0; private envStep = -1; readonly levels: number
   constructor(readonly gl: WebGLRenderer, readonly size: BakeSize, readonly sky: SkyUniforms) {
     this.paint = new Painter(gl)
-    this.march = passMaterial('clouds', MARCH_FRAG, { tNoise: u<any>(null), uSunDir: u(new Vector3()), uShift: u(new Vector3()), uCloud: u(new Vector4()), uMore: u(new Vector4()) }, { STEPS: size.steps, LIGHT: size.light, SPREAD: size.light > 6 ? 1.55 : 1.8, LEAP: size.steps > 150 ? '1.0' : size.steps > 80 ? '1.6' : '2.3' })
+    this.march = passMaterial('clouds', MARCH_FRAG, { uSteps: u(new Vector2(size.steps, size.light)), tNoise: u<any>(null), uSunDir: u(new Vector3()), uShift: u(new Vector3()), uCloud: u(new Vector4()), uMore: u(new Vector4()) }, { SPREAD: size.light > 6 ? 1.55 : 1.8, LEAP: size.steps > 150 ? '1.0' : size.steps > 80 ? '1.6' : '2.3' })
     this.air = new WebGLRenderTarget(64, 64, { type: HalfFloatType, depthBuffer: false })
     this.airMat = passMaterial('air', /* glsl */`${HEAD} ${SKY_PARS} ${SKY_GLSL} ${CLOUDS_GLSL}
 void main() { vec2 q = ( vUv - 0.5 ) / 0.48; float r = length( q ), lo = 0.0, hi = 1.0; for ( int i = 0; i < 12; i ++ ) { float s = 0.5 * ( lo + hi ), p = sqrt( 1.0 - s * s * s * s ); if ( p / ( p + s ) > r ) lo = s; else hi = s; }
@@ -71,13 +76,13 @@ void main() { vec3 d = normalize( uFace * vec3( vUv * 2.0 - 1.0, 1.0 ) ), air = 
   if ( uMode.z > 0.0 && d.y > 0.05 ) { vec2 p = d.xz / d.y; vec2 a = smoothstep( vec2( 0.55, 0.4 ), vec2( 0.35, 0.24 ), abs( p - vec2( 0.75, -0.5 ) ) ), b = smoothstep( vec2( 0.3, 1.3 ), vec2( 0.18, 0.9 ), abs( p - vec2( -1.7, 0.4 ) ) ); col += ( uZen * 1.5 + 0.004 ) * ( a.x * a.y * 7.0 + b.x * b.y * 3.5 ) * uMode.z; }
   o = vec4( col, 1.0 ); }`, { ...sky, uFace: u(FACES[0]) })
     // The same filter three.js uses for surroundings, with fewer samples, because nothing here is small and bright.
-    this.envMat = passMaterial('sky light', /* glsl */`${HEAD} uniform samplerCube tMap; uniform mat3 uFace; uniform float uRough; uniform float uSize;
+    this.envMat = passMaterial('sky light', /* glsl */`${HEAD} uniform samplerCube tMap; uniform mat3 uFace; uniform float uRough; uniform float uSize; uniform int uCount;
 float vdc( uint b ) { b = ( b << 16u ) | ( b >> 16u ); b = ( ( b & 0x55555555u ) << 1u ) | ( ( b & 0xAAAAAAAAu ) >> 1u ); b = ( ( b & 0x33333333u ) << 2u ) | ( ( b & 0xCCCCCCCCu ) >> 2u ); b = ( ( b & 0x0F0F0F0Fu ) << 4u ) | ( ( b & 0xF0F0F0F0u ) >> 4u ); b = ( ( b & 0x00FF00FFu ) << 8u ) | ( ( b & 0xFF00FF00u ) >> 8u ); return float( b ) * 2.3283064365386963e-10; }
 void main() { vec3 n = normalize( uFace * vec3( vUv * 2.0 - 1.0, 1.0 ) ); if ( uRough < 0.01 ) { o = vec4( textureLod( tMap, n, 0.0 ).rgb, 1.0 ); return; }
-  float a = uRough * uRough, a2 = a * a; vec3 up = abs( n.z ) < 0.999 ? vec3( 0, 0, 1 ) : vec3( 1, 0, 0 ), tx = normalize( cross( up, n ) ), ty = cross( n, tx ), sum = vec3( 0.0 ); float w = 0.0, bias = log2( uSize ) + 0.5 * log2( 6.0 / ( float( SAMPLES ) * a2 ) ) + 0.5;
-  for ( int i = 0; i < SAMPLES; i ++ ) { float x = ( float( i ) + 0.5 ) / float( SAMPLES ), f = 6.283185307 * vdc( uint( i ) ), q = 1.0 / ( 1.0 - x + a2 * x ), nl = ( 1.0 - x - a2 * x ) * q; if ( nl <= 0.0 ) continue;
+  float a = uRough * uRough, a2 = a * a; vec3 up = abs( n.z ) < 0.999 ? vec3( 0, 0, 1 ) : vec3( 1, 0, 0 ), tx = normalize( cross( up, n ) ), ty = cross( n, tx ), sum = vec3( 0.0 ); float w = 0.0, bias = log2( uSize ) + 0.5 * log2( 6.0 / ( float( uCount ) * a2 ) ) + 0.5;
+  for ( int i = 0; i < uCount; i ++ ) { float x = ( float( i ) + 0.5 ) / float( uCount ), f = 6.283185307 * vdc( uint( i ) ), q = 1.0 / ( 1.0 - x + a2 * x ), nl = ( 1.0 - x - a2 * x ) * q; if ( nl <= 0.0 ) continue;
     vec3 l = n * nl + ( tx * cos( f ) + ty * sin( f ) ) * 2.0 * a * sqrt( x * ( 1.0 - x ) ) * q; sum += textureLod( tMap, l, max( log2( a2 * q ) + bias, 0.0 ) ).rgb * nl; w += nl; }
-  o = vec4( sum / w, 1.0 ); }`, { tMap: u<any>(this.src.texture), uFace: u(FACES[0]), uRough: u(0), uSize: u(size.env) }, { SAMPLES: size.samples })
+  o = vec4( sum / w, 1.0 ); }`, { tMap: u<any>(this.src.texture), uFace: u(FACES[0]), uRough: u(0), uSize: u(size.env), uCount: u(size.samples) })
   }
   /** The block of noise, for others who need some. */
   get volume() { return this.needNoise().texture as any as Data3DTexture }
@@ -87,9 +92,8 @@ void main() { vec3 n = normalize( uFace * vec3( vUv * 2.0 - 1.0, 1.0 ) ); if ( u
     if (this.noise) return this.noise
     const n = this.size.noise, t = this.noise = new WebGL3DRenderTarget(n, n, n, { type: UnsignedByteType, format: RGBAFormat, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, wrapS: RepeatWrapping, wrapT: RepeatWrapping })
     ;(t.texture as any).wrapR = RepeatWrapping; t.texture.mipmapsAutoUpdate = false
-    const m = passMaterial('noise', NOISE_FRAG, { uZ: u(0) })
-    for (let z = 0; z < n; z++) { if (z === n - 1) t.texture.mipmapsAutoUpdate = true; m.uniforms.uZ.value = (z + 0.5) / n; this.paint.run(m, t, z) }
-    m.dispose(); return t
+    for (let z = 0; z < n; z++) { if (z === n - 1) t.texture.mipmapsAutoUpdate = true; this.noiseMat.uniforms.uZ.value = (z + 0.5) / n; this.paint.run(this.noiseMat, t, z) }
+    return t
   }
   /** A picture to paint clouds into: 0 or 1. */
   target(i: number) { return this.clouds[i] ??= this.picture(true) }
@@ -118,7 +122,7 @@ void main() { vec3 n = normalize( uFace * vec3( vUv * 2.0 - 1.0, 1.0 ) ); if ( u
   /** The shadows clouds throw on the land. */
   shade(cover: number) {
     const t = this.shadeMap ??= new WebGLRenderTarget(256, 256, { type: UnsignedByteType, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 4 })
-    const m = passMaterial('cloud shadows', SHADE_FRAG, { tNoise: u<any>(this.needNoise().texture), uCover: u(cover) }); this.paint.run(m, t); m.dispose(); return t.texture
+    const m = this.shadeMat; m.uniforms.tNoise.value = this.needNoise().texture; m.uniforms.uCover.value = cover; this.paint.run(m, t); return t.texture
   }
   space(seed: Vector3, gas: [Vector3, Vector3, Vector3], dense: number) {
     const t = this.spaceMap ??= new WebGLCubeRenderTarget(this.size.space, { type: HalfFloatType, colorSpace: LinearSRGBColorSpace, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false })
@@ -134,5 +138,8 @@ void main() { vec3 n = normalize( uFace * vec3( vUv * 2.0 - 1.0, 1.0 ) ); if ( u
     if (this.envStep < total) return null
     this.envStep = -1; this.envAt ^= 1; return to.texture
   }
-  dispose() { for (const t of [this.noise, this.raw, this.shadeMap, this.spaceMap, ...this.clouds, this.air, this.src, ...this.env]) t?.dispose(); for (const m of [this.march, this.smoothMat, this.airMat, this.srcMat, this.envMat]) m.dispose() }
+  /** Every shader needed for a first picture. */
+  warm() { this.paint.warm(this.all) }
+  private get all() { return [this.noiseMat, this.shadeMat, this.march, this.smoothMat, this.airMat, this.srcMat, this.envMat] }
+  dispose() { for (const t of [this.noise, this.raw, this.shadeMap, this.spaceMap, ...this.clouds, this.air, this.src, ...this.env]) t?.dispose(); for (const m of this.all) m.dispose() }
 }

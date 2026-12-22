@@ -49,21 +49,19 @@ uvec3 pcg( uvec3 v ) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += 
 vec3 hash3( ivec3 p, int m ) { return vec3( pcg( uvec3( ( p % m + m ) % m ) + 7u ) ) * ( 1.0 / 4294967295.0 ); }
 `
 /** Fills one slice of a tiling block of noise: billows on waves, then billows at three sizes. */
-export const NOISE_FRAG = /* glsl */`precision highp float; precision highp int; in vec2 vUv; out vec4 o; uniform float uZ;
+export const NOISE_FRAG = /* glsl */`precision highp float; precision highp int; in vec2 vUv; out vec4 o; uniform float uZ; uniform int uOne; // 1: a loop bound the compiler cannot see, which keeps it from unrolling everything
 ${HASH}
 float cells( vec3 p, int m ) { p *= float( m ); ivec3 i = ivec3( floor( p ) ); vec3 f = p - vec3( i ); float d = 1.0;
-  for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ ) for ( int z = -1; z <= 1; z ++ ) { ivec3 g = ivec3( x, y, z ); vec3 r = vec3( g ) + hash3( i + g, m ) - f; d = min( d, dot( r, r ) ); } return 1.0 - sqrt( d ); }
+  for ( int x = -uOne; x <= uOne; x ++ ) for ( int y = -uOne; y <= uOne; y ++ ) for ( int z = -uOne; z <= uOne; z ++ ) { ivec3 g = ivec3( x, y, z ); vec3 r = vec3( g ) + hash3( i + g, m ) - f; d = min( d, dot( r, r ) ); } return 1.0 - sqrt( d ); }
 float waves( vec3 p, int m ) { p *= float( m ); ivec3 i = ivec3( floor( p ) ); vec3 f = p - vec3( i ), u = f * f * f * ( f * ( f * 6.0 - 15.0 ) + 10.0 );
   #define G( a ) dot( hash3( i + ivec3 a, m ) * 2.0 - 1.0, f - vec3 a )
   return mix( mix( mix( G( ( 0, 0, 0 ) ), G( ( 1, 0, 0 ) ), u.x ), mix( G( ( 0, 1, 0 ) ), G( ( 1, 1, 0 ) ), u.x ), u.y ), mix( mix( G( ( 0, 0, 1 ) ), G( ( 1, 0, 1 ) ), u.x ), mix( G( ( 0, 1, 1 ) ), G( ( 1, 1, 1 ) ), u.x ), u.y ), u.z ); }
-void main() { vec3 p = vec3( vUv, uZ );
-  float a = cells( p, 4 ), b = cells( p, 8 ), c = cells( p, 16 ), d = cells( p, 32 );
-  float w = waves( p, 4 ) + 0.5 * waves( p, 8 ) + 0.25 * waves( p, 16 ) + 0.125 * waves( p, 32 );
-  o = vec4( clamp( 0.5 + w * 0.62, 0.0, 1.0 ), a * 0.625 + b * 0.25 + c * 0.125, b * 0.625 + c * 0.25 + d * 0.125, c * 0.65 + d * 0.35 ); }`
+void main() { vec3 p = vec3( vUv, uZ ); vec4 c; float w = 0.0; for ( int i = 0, m = 4; i < 4 * uOne; i ++, m *= 2 ) { c[ i ] = cells( p, m ); w += waves( p, m ) * 4.0 / float( m ); }
+  o = vec4( clamp( 0.5 + w * 0.62, 0.0, 1.0 ), c.x * 0.625 + c.y * 0.25 + c.z * 0.125, c.y * 0.625 + c.z * 0.25 + c.w * 0.125, c.z * 0.65 + c.w * 0.35 ); }`
 
 /** Marches through the clouds once for every direction. */
 export const MARCH_FRAG = /* glsl */`precision highp float; precision highp sampler3D; in vec2 vUv; out vec4 o;
-uniform sampler3D tNoise; uniform vec3 uSunDir; uniform vec3 uShift; uniform vec4 uCloud; /* cover, thickness, tallness, thin high cloud */ uniform vec4 uMore; /* flatness, noise lod bias, softness, 0 */
+uniform sampler3D tNoise; uniform ivec2 uSteps; /* through the clouds, towards the sun */ uniform vec3 uSunDir; uniform vec3 uShift; uniform vec4 uCloud; /* cover, thickness, tallness, thin high cloud */ uniform vec4 uMore; /* flatness, noise lod bias, softness, 0 */
 ${CLOUD_MAP_GLSL}
 const float R = 2600.0, BASE = 1.3, SPAN = 5.2;
 float reach( float y, float h ) { float b = R * y, c = h * ( 2.0 * R + h ); return c / ( b + sqrt( b * b + c ) ); }
@@ -89,7 +87,7 @@ void main() {
   float t = reach( y, BASE ), end = min( reach( y, BASE + SPAN ), t + 70.0 ), noise = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
   float ph0 = mix( hg( c, 0.78 ), hg( c, -0.15 ), 0.45 ), ph1 = mix( hg( c, 0.5 ), hg( c, -0.1 ), 0.5 );
   float T = 1.0, sun = 0.0, amb = 0.0, dist = 0.0, w = 0.0, last = t; bool inside = false; t += noise * 0.1;
-  for ( int i = 0; i < STEPS; i ++ ) {
+  for ( int i = 0; i < uSteps.x; i ++ ) {
     if ( t > end || T < 0.015 ) break;
     float hk = rise( y, t ), h = ( hk - BASE ) / SPAN; vec3 p = vec3( d.x * t, hk, d.z * t ); float lod = log2( 1.0 + t * 0.035 ) + uMore.y, m = body( p, h, lod, 1.0 ), fineStep = 0.022 + t * 0.0046;
     if ( m > 0.0 ) {
@@ -98,7 +96,7 @@ void main() {
         inside = true; t = hi + fineStep * 0.5; hk = rise( y, t ); h = ( hk - BASE ) / SPAN; p = vec3( d.x * t, hk, d.z * t ); m = max( body( p, h, lod, 1.0 ), 0.001 );
       }
       float soft = uMore.z + t * 0.0006, dens = smoothstep( 0.0, soft, m ) * uCloud.y * ( 0.5 + 0.5 * smoothstep( 0.0, 0.3, h ) ) * 24.0, tau = 0.0, s = 0.055, at = -0.03 * noise;
-      for ( int j = 0; j < LIGHT; j ++ ) { at += s; vec3 q = p + uSunDir * ( at - s * 0.4 ); float hq = ( q.y - BASE ) / SPAN; if ( hq > 1.0 || hq < -0.02 ) break; float mq = body( q, hq, lod + 0.4 + float( j ) * 0.4, j < 3 ? 1.0 : 0.0 ); tau += smoothstep( 0.0, soft, mq ) * s; s *= SPREAD; }
+      for ( int j = 0; j < uSteps.y; j ++ ) { at += s; vec3 q = p + uSunDir * ( at - s * 0.4 ); float hq = ( q.y - BASE ) / SPAN; if ( hq > 1.0 || hq < -0.02 ) break; float mq = body( q, hq, lod + 0.4 + float( j ) * 0.4, j < 3 ? 1.0 : 0.0 ); tau += smoothstep( 0.0, soft, mq ) * s; s *= SPREAD; }
       tau *= uCloud.y * 24.0;
       float open = body( p + vec3( 0.0, 0.3, 0.0 ), h + 0.3 / SPAN, lod + 0.8, 1.0 ), lift = smoothstep( -0.05, 0.5, h / max( 0.25, uCloud.z ) );
       float a = clamp( 1.0 - smoothstep( -0.08, 0.1, open ), 0.0, 1.0 ) * 0.55 + lift * 0.45;

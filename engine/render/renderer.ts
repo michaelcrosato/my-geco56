@@ -173,6 +173,7 @@ export class Render {
     this.rigs.forEach((r) => r.update(dt))
   }
   /** @internal */ draw(dt: number) {
+    this.measure(dt) // before drawing: changing the size empties the canvas
     const { gl, pipeline } = this
     gl.info.reset(); const post = pipeline.post
     this.rects().forEach(([x, y, w, h], i) => {
@@ -182,7 +183,6 @@ export class Render {
       if (post.dof > 0) post.focus = rig.focus
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0)
     })
-    this.measure(dt)
   }
   private measure(dt: number) {
     if (dt <= 0 || this.g.tool.hold) return

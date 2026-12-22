@@ -69,7 +69,12 @@ void main() {
   #endif
   vec4 air = gecoAir( p, cameraPosition );
   TINT
-  a *= smoothstep( 0.25, 0.9, dist ); vCol = vec4( mix( col, air.rgb, LIT * air.a ), a * ( 1.0 - ( 1.0 - LIT * 0.5 ) * air.a ) );
+  #ifdef STREAK
+    a *= smoothstep( 0.7, 2.4, dist );
+  #else
+    a *= smoothstep( 0.25, 0.9, dist );
+  #endif
+  vCol = vec4( mix( col, air.rgb, LIT * air.a ), a * ( 1.0 - ( 1.0 - LIT * 0.5 ) * air.a ) );
   vec4 mv = viewMatrix * vec4( q, 1.0 ); vZ = -mv.z; gl_Position = projectionMatrix * mv; if ( a < 0.004 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
 }`
 const TINTS: Record<Kind, string> = {
@@ -82,7 +87,7 @@ const TINTS: Record<Kind, string> = {
   embers: 'col *= 5.5 * ( 0.55 + 0.45 * sin( t * ( 5.0 + 7.0 * seed.w ) + seed.x * 80.0 ) );', leaves: '', petals: '',
 }
 const DEFINES: Record<Kind, Record<string, any>> = {
-  rain: { STREAK: 0.028, SEEN: 0.1 }, splash: { SPLASH: 1, SEEN: 0.2 }, snow: { FLOAT: 0.22, STREAK: 0.012, SEEN: 0.35 }, snowflakes: { FLOAT: 0.35, SEEN: 0.35 }, ash: { FLOAT: 0.3, SEEN: 0.3 }, grit: { FLOAT: 0.3, STREAK: 0.016, SEEN: 0.3 }, sheet: { SHEET: 1, SEEN: '1.0', LOW: 1 },
+  rain: { STREAK: 0.028, SEEN: 0.1 }, splash: { SPLASH: 1, SEEN: 0.2 }, snow: { FLOAT: 0.22, STREAK: 0.012, ROUND: 1, SEEN: 0.35 }, snowflakes: { FLOAT: 0.35, SEEN: 0.35 }, ash: { FLOAT: 0.3, SEEN: 0.3 }, grit: { FLOAT: 0.3, STREAK: 0.016, ROUND: 1, SEEN: 0.3 }, sheet: { SHEET: 1, SEEN: '1.0', LOW: 1 },
   dust: { FLOAT: 0.35, SEEN: 0.25 }, pollen: { FLOAT: 0.6, SEEN: 0.3 }, fireflies: { FLOAT: 1.3, SEEN: '1.0', GLOW: 1, LOW: 1 }, spores: { FLOAT: 0.7, SEEN: 0.6, GLOW: 1 }, embers: { FLOAT: 0.4, SEEN: 0.6, STREAK: 0.012 }, leaves: { FLOAT: 0.7, SPIN: 1, SEEN: '1.0', LEAF: 1 }, petals: { FLOAT: 0.6, SPIN: 1, SEEN: '1.0', PETAL: 1 },
 }
 const FRAG = /* glsl */`varying vec2 vQ; varying vec4 vCol; varying float vZ; varying vec2 vS; uniform highp sampler2D tDepth; uniform vec2 uRes, uNearFar; uniform sampler2D gCloudMap; uniform float gTime;
@@ -93,7 +98,7 @@ void main() { float r = length( vQ ), a;
   #elif defined( SPLASH )
     float k = vS.x, up = 2.6 * k * ( 1.2 - k ); vec2 q = vec2( vQ.x, vQ.y + 0.8 ); float ring = abs( length( q * vec2( 1.0, 3.0 ) ) - ( 0.25 + 0.6 * k ) );
     float crown = abs( abs( q.x ) - ( 0.12 + 0.35 * k ) * ( 0.6 + 0.5 * q.y ) ); a = smoothstep( 0.14, 0.0, ring ) * 0.55 + smoothstep( 0.1, 0.0, crown ) * smoothstep( up, up * 0.3, q.y ) * smoothstep( 0.0, 0.1, q.y ) + smoothstep( 0.09, 0.0, length( q - vec2( ( vS.y - 0.5 ) * 0.5, up * 1.25 ) ) );
-  #elif defined( STREAK )
+  #elif defined( STREAK ) && ! defined( ROUND )
     a = ( 1.0 - vQ.x * vQ.x ) * smoothstep( 1.0, 0.4, abs( vQ.y ) );
   #elif defined( LEAF )
     vec2 q = vQ; float w = 0.62 * sqrt( max( 0.0, 1.0 - q.y * q.y ) ) * ( 1.0 - 0.28 * q.y ); a = smoothstep( w, w - 0.12, abs( q.x ) ) * ( 1.0 - 0.3 * smoothstep( 0.07, 0.0, abs( q.x ) ) ); if ( a < 0.3 ) discard;
@@ -104,12 +109,12 @@ void main() { float r = length( vQ ), a;
   #else
     a = smoothstep( 1.0, 0.25, r );
   #endif
-  a *= vCol.a; gl_FragColor = vec4( vCol.rgb, a ); }`
+  a = clamp( a, 0.0, 1.0 ) * vCol.a; gl_FragColor = vec4( vCol.rgb, a ); }` // clamped: at the rim of a multisampled quad vQ may lie a little outside
 
 let crowd: { corners: BufferAttribute; index: BufferAttribute; seeds: InstancedBufferAttribute } | undefined
 /** One kind of small thing filling the air around every camera. */
 class Swarm {
-  readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>; private move = new Vector3(); amount = 0; readonly r: Recipe
+  readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>; private move = new Vector3(); amount = 0; /** Where a mote's amount is heading. */ want = -1; readonly r: Recipe
   constructor(readonly g: Game, readonly kind: Kind, share: number) {
     if (!crowd) { const r = new Rng('swarm'), s = new Float32Array(6500 * 4); for (let i = 0; i < s.length; i++) s[i] = r.next(); crowd = { corners: new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), index: new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1), seeds: new InstancedBufferAttribute(s, 4) } }
     const r = this.r = RECIPES[kind], geo = new InstancedBufferGeometry(); geo.setAttribute('position', crowd.corners); geo.setIndex(crowd.index); geo.setAttribute('seed', crowd.seeds); geo.instanceCount = Math.ceil(r.n * share)
@@ -119,7 +124,7 @@ class Swarm {
   }
   color(c: Color | null) { const x = this.mesh.material.uniforms; if (c) { x.uA.value.copy(c); x.uB.value.copy(c).lerp(new Color(1, 1, 1), 0.35) } else { x.uA.value.set(this.r.colors[0]); x.uB.value.set(this.r.colors[1]) } }
   frame(dt: number, wind: Vector3, pull = 1) {
-    const x = this.mesh.material.uniforms, v = x.uVel.value as Vector3, rig = this.g.render.rigs[0], cam = rig.three; this.mesh.visible = this.amount > 0.002; if (!this.mesh.visible) return
+    const x = this.mesh.material.uniforms, v = x.uVel.value as Vector3, rig = this.g.render.rigs[0], cam = rig.three; if (this.want >= 0) this.amount += clamp(this.want - this.amount, -dt * 0.4, dt * 0.4); this.mesh.visible = this.amount > 0.002; if (!this.mesh.visible) return
     v.copy(wind).multiplyScalar(this.r.wind); v.y = this.r.fall * pull; this.move.addScaledVector(v, dt); x.uAmount.value = this.amount
     x.uLook.value.z = Math.min(this.r.ahead, Math.max(1, rig.focus)); if (rig.focus > 18) { const k = rig.focus / 14; x.uBox.value.set(this.r.box[0] * k, this.r.box[1] * k, this.r.box[2] * k); x.uLook.value.z = rig.focus * 0.8 } else x.uBox.value.set(...this.r.box)
     x.uLook.value.w = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(300, this.g.render.height * this.g.render.gl.getPixelRatio()) / 1
@@ -130,28 +135,34 @@ class Swarm {
 const REACH = 96
 /** Looks straight down on the land around the camera and remembers how high everything reaches: roofs keep things dry, and trees and walls keep out light from the sky. */
 export class Roof {
-  private top: WebGLRenderTarget; private soft: WebGLRenderTarget[]; private cam = new OrthographicCamera(-REACH / 2, REACH / 2, REACH / 2, -REACH / 2, 0, 200); private flat: Material = new MeshBasicMaterial({ colorWrite: false, side: 2 }); private at = new Vector3(1e9, 0, 0); private age = 9; private blur: ShaderMaterial
+  private top: WebGLRenderTarget; private hard: WebGLRenderTarget; private soft: WebGLRenderTarget[]; private cam = new OrthographicCamera(-REACH / 2, REACH / 2, REACH / 2, -REACH / 2, 0, 200); private flat: Material = new MeshBasicMaterial({ colorWrite: false, side: 2 }); private at = new Vector3(1e9, 0, 0); private age = 9; private runs = 0; private blur: ShaderMaterial
   constructor(readonly g: Game, readonly paint: Painter, size = 256) {
-    this.top = new WebGLRenderTarget(size, size); const d = this.top.depthTexture = new DepthTexture(size, size, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter; this.cam.up.set(0, 0, -1)
+    const map = () => { const t = new WebGLRenderTarget(size, size), d = t.depthTexture = new DepthTexture(size, size, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter; return t }; this.top = map(); this.hard = map(); this.cam.up.set(0, 0, -1)
     this.soft = [0, 1].map(() => new WebGLRenderTarget(size, size, { type: HalfFloatType, depthBuffer: false }))
-    this.blur = passMaterial('roof', /* glsl */`precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tMap; uniform vec2 uStep; uniform float uFirst;
-vec3 at( vec2 q ) { if ( uFirst < 0.5 ) return textureLod( tMap, q, 0.0 ).rgb; float d = textureLod( tMap, q, 0.0 ).r, h = d > 0.999 ? -40.0 : 90.0 - d * 200.0; return vec3( h, h * h, h ); }
-void main() { vec3 c = at( vUv ), s = c, k; float w = 1.0; for ( int i = 1; i < 8; i ++ ) { float g = exp( -float( i * i ) / 26.0 ); s += ( at( vUv + uStep * float( i ) ) + at( vUv - uStep * float( i ) ) ) * g; w += 2.0 * g; } o = vec4( s.rg / w, c.b, 1.0 ); }`, { tMap: u<any>(null), uStep: u(new Vector2()), uFirst: u(1) })
+    this.blur = passMaterial('roof', /* glsl */`precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tMap, tHard; uniform vec2 uStep; uniform float uFirst;
+float height( sampler2D t, vec2 q ) { float d = textureLod( t, q, 0.0 ).r; return d > 0.999 ? -40.0 : 90.0 - d * 200.0; }
+float roof( vec2 q ) { float h = 1e3; for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ ) h = min( h, height( tHard, q + vec2( x, y ) * uStep.x ) ); return h; } // thin things are no roof
+vec2 at( vec2 q ) { if ( uFirst < 0.5 ) return textureLod( tMap, q, 0.0 ).rg; float h = height( tMap, q ); return vec2( h, h * h ); }
+void main() { vec2 s = at( vUv ); float w = 1.0; for ( int i = 1; i < 8; i ++ ) { float g = exp( -float( i * i ) / 26.0 ); s += ( at( vUv + uStep * float( i ) ) + at( vUv - uStep * float( i ) ) ) * g; w += 2.0 * g; } o = vec4( s / w, uFirst > 0.5 ? roof( vUv ) : textureLod( tMap, vUv, 0.0 ).b, 1.0 ); }`, { tMap: u<any>(null), tHard: u<any>(null), uStep: u(new Vector2()), uFirst: u(1) })
   }
   frame(dt: number) {
     this.age += dt; const rig = this.g.render.rigs[0], p = _a.copy(rig.three.position).addScaledVector(rig.three.getWorldDirection(_b), Math.min(24, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
-    if (this.age < 0.35 || (this.age < 3 && Math.hypot(p.x - this.at.x, p.z - this.at.z) < 11 && Math.abs(p.y - this.at.y) < 25)) return
-    this.age = 0; this.at.copy(p); const { gl } = this.g.render, scene = this.g.scene, cam = this.cam; cam.position.set(p.x, p.y + 90, p.z); cam.lookAt(p.x, p.y, p.z); cam.updateMatrixWorld()
-    // Only what stands still: things that move would leave a dark patch behind.
-    const hidden: Object3D[] = [], hide = (o: Object3D) => { if (o.visible) { o.visible = false; hidden.push(o) } }
+    if (this.age < 0.35 || (this.age < 3 && this.runs > 3 && Math.hypot(p.x - this.at.x, p.z - this.at.z) < 11 && Math.abs(p.y - this.at.y) < 25)) return
+    this.age = 0; this.runs++; this.at.copy(p); const { gl } = this.g.render, scene = this.g.scene, cam = this.cam; cam.position.set(p.x, p.y + 90, p.z); cam.lookAt(p.x, p.y, p.z); cam.updateMatrixWorld()
+    // Only what stands still: things that move would leave a dark patch behind. Leaves darken the ground below them but let rain and snow through.
+    const hidden: Object3D[] = [], leaves: Object3D[] = [], hide = (o: Object3D) => { if (o.visible) { o.visible = false; hidden.push(o) } }
     for (const e of this.g.entities) if ((e.body && e.body.kind !== 'static') || e.vel.lengthSq() > 0) hide(e._ob)
-    scene.traverseVisible((o: any) => { if (!o.isMesh ? o.isPoints || o.isLine || o.isSprite : o.userData.noRoof || o.isSkinnedMesh || o.material?.transparent || o.material?.isShaderMaterial || (o.isInstancedMesh && (!o.castShadow || (!o.frustumCulled && o.name.startsWith('batch:'))))) hidden.push(o) }); for (const o of hidden) o.visible = false
-    const old = gl.getRenderTarget(), auto = gl.shadowMap.autoUpdate, om = scene.overrideMaterial; scene.overrideMaterial = this.flat; gl.shadowMap.autoUpdate = false; gl.setRenderTarget(this.top); gl.clear(); gl.render(scene, cam); gl.setRenderTarget(old); gl.shadowMap.autoUpdate = auto; scene.overrideMaterial = om
-    for (const o of hidden) o.visible = true
-    const x = this.blur.uniforms, n = this.top.width; x.tMap.value = this.top.depthTexture; x.uFirst.value = 1; x.uStep.value.set(1 / n, 0); this.paint.run(this.blur, this.soft[0]); x.tMap.value = this.soft[0].texture; x.uFirst.value = 0; x.uStep.value.set(0, 1 / n); this.paint.run(this.blur, this.soft[1])
+    scene.traverseVisible((o: any) => {
+      if (!o.isMesh) { if (o.isPoints || o.isLine || o.isSprite) hidden.push(o); return }
+      const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.userData.noRoof || o.isSkinnedMesh || m?.transparent || m?.isShaderMaterial || (o.isInstancedMesh && (!o.castShadow || (!o.frustumCulled && o.name.startsWith('batch:'))))) hidden.push(o); else if (m?.alphaTest > 0 || m?.alphaToCoverage) leaves.push(o)
+    }); for (const o of hidden) o.visible = false
+    const old = gl.getRenderTarget(), auto = gl.shadowMap.autoUpdate, om = scene.overrideMaterial; scene.overrideMaterial = this.flat; gl.shadowMap.autoUpdate = false
+    for (const t of [this.hard, this.top]) { if (t === this.hard) for (const o of leaves) o.visible = false; gl.setRenderTarget(t); gl.clear(); gl.render(scene, cam); for (const o of leaves) o.visible = true; if (!leaves.length) break }
+    gl.setRenderTarget(old); gl.shadowMap.autoUpdate = auto; scene.overrideMaterial = om; for (const o of hidden) o.visible = true
+    const x = this.blur.uniforms, n = this.top.width; x.tHard.value = this.hard.depthTexture; x.tMap.value = (leaves.length ? this.top : this.hard).depthTexture; x.uFirst.value = 1; x.uStep.value.set(1 / n, 0); this.paint.run(this.blur, this.soft[0]); x.tMap.value = this.soft[0].texture; x.uFirst.value = 0; x.uStep.value.set(0, 1 / n); this.paint.run(this.blur, this.soft[1])
     GLOBALS.gRoof.value = this.soft[1].texture; GLOBALS.gRoofBox.value.set(p.x, p.z, 1 / REACH, p.y); GLOBALS.gShade.value.x = 1
   }
-  dispose() { this.top.depthTexture?.dispose(); for (const t of [this.top, ...this.soft]) t.dispose(); this.flat.dispose(); this.blur.dispose(); GLOBALS.gShade.value.x = 0 }
+  dispose() { for (const t of [this.top, this.hard, ...this.soft]) { t.depthTexture?.dispose(); t.dispose() } this.flat.dispose(); this.blur.dispose(); GLOBALS.gShade.value.x = 0 }
 }
 
 /** A branching stroke of lightning: ribbons that bend with the stroke, a white core in a wide glow. */
@@ -186,19 +197,19 @@ export class WeatherView {
   private swarms = new Map<Kind, Swarm>(); private roof?: Roof; private bolt?: Bolt; private wind = new Vector3(); /** Brightness of a flash right now. */ flash = 0; private flicker = 0
   constructor(readonly g: Game) {}
   private swarm(k: Kind) { let s = this.swarms.get(k); if (!s) this.swarms.set(k, s = new Swarm(this.g, k, clamp(0.35 + 0.65 * this.g.render.quality.grass, 0.3, 1.3) * (this.g.render.quality.name === 'low' ? 0.6 : 1))); return s }
-  motes(list: { kind: Mote; amount: number; color: Color | null }[]) {
-    for (const s of this.swarms.values()) if (!['rain', 'snow', 'splash', 'sheet', 'grit'].includes(s.kind)) s.amount = 0
-    for (const m of list) { const s = this.swarm(m.kind); s.amount = Math.min(1, m.amount * (m.kind === 'ash' ? 0.5 : 1)); s.color(m.color) }
+  /** Small drifting things. They appear at once in a new scene and slowly later on. */
+  motes(list: { kind: Mote; amount: number; color: Color | null }[], now: boolean) {
+    for (const s of this.swarms.values()) if (s.want >= 0) s.want = 0
+    for (const m of list) { const s = this.swarm(m.kind); s.want = Math.min(1, m.amount); if (now) s.amount = s.want; s.color(m.color) }
   }
   strike(at: Vector3, high: number) { (this.bolt ??= new Bolt(this.g)).strike(at, high); this.flash = 1; this.flicker = 0 }
   frame(dt: number, f: Falling, roofs: boolean, paint: Painter) {
     const w = GLOBALS.gWind.value; this.wind.set(w.x * w.z * 2.2, 0, w.y * w.z * 2.2)
     if (roofs) (this.roof ??= new Roof(this.g, paint)).frame(dt); else if (this.roof) { this.roof.dispose(); this.roof = undefined }
     const set = (k: Kind, a: number) => { if (a > 0.002 || this.swarms.has(k)) this.swarm(k).amount = a }
-    set('rain', f.rain); set('splash', f.rain); set('snow', f.snow); if (f.ash > 0.002) set('ash', f.ash); set('sheet', Math.max(f.dust, f.mist)); set('grit', f.dust); GLOBALS.gRain.value = clamp(f.rain * 1.5)
+    set('rain', f.rain); set('splash', f.rain); set('snow', f.snow); if (f.ash > 0.002 && !(this.swarms.get('ash')?.want! >= 0)) set('ash', f.ash); set('sheet', Math.max(f.dust, f.mist)); set('grit', f.dust); GLOBALS.gRain.value = clamp(f.rain * 1.5)
     for (const s of this.swarms.values()) s.frame(dt, this.wind, s.kind === 'rain' ? 0.8 + 0.4 * f.rain : 1)
     this.bolt?.frame(dt); this.flicker += dt; if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.6) * (Math.sin(this.flicker * 70) > -0.4 ? 1 : 0.86)
   }
   dispose() { for (const s of this.swarms.values()) s.dispose(); this.roof?.dispose(); this.bolt?.dispose(); GLOBALS.gRain.value = 0 }
 }
-void Vector2

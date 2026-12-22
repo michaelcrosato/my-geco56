@@ -1,0 +1,60 @@
+# Sky, light, air and weather
+
+```ts
+g.sky()                                        // a sunny afternoon with big clouds
+g.sky({ time: 'sunset', weather: 'clear' })    // one line sets sky, sun, shadows, ambient light, reflections and haze
+```
+Without a call you get `g.sky()`. `g.world()` calls it for you: give `time` and `weather` there. A later `g.sky({ … })` in the same scene starts a new sky but keeps the ground colour and motes of the land.
+
+## Times
+`dawn` 5.9 · `morning` 8.5 · `noon` · `afternoon` 15 · `golden` 17.6 · `sunset` 18.5 · `dusk` 19.4 · `night` 22 · `midnight` 0, or any hour with decimals.
+The sun suits a camera looking along +Z: it rises ahead on the right, passes behind you at noon and sets ahead on the left. `sunYaw` moves it. For drama look towards a low sun (`golden`, `sunset`, `dawn`); for clear colours keep it behind you (`morning` to `afternoon`).
+
+## Weathers
+| | |
+|---|---|
+| `clear` `fair` `cloudy` | sun with few, some, many clouds and their moving shadows |
+| `overcast` `fog` | soft light, no hard shadows |
+| `rain` `storm` | streaks, splashes, puddles that mirror the sky; storms add wind and lightning |
+| `snow` `blizzard` | flakes, and snow that settles on everything facing up |
+| `dust` `ash` | sand storm; grey fall with glowing specks |
+
+Roofs work by themselves: under them it stays dry and gets darker. `amount: 0.4` weakens a weather. `clouds`, `wind` and `haze` override single parts.
+
+## Changing it while playing
+```ts
+g.sky.set({ weather: 'storm' }, 15)     // over 15 seconds; clouds gather, then the rain starts
+g.sky.set({ time: 'night' }, 30)        // the sun sets, the moon rises
+g.sky({ time: 7, cycle: 12 })           // a whole day takes 12 minutes
+g.sky.strike([4, 0, 9])                 // lightning, there
+```
+Rules may read `g.sky.now`: `hour`, `dark` (0 day … 1 night), `weather`, `rain`, `snow`, `wind`, `windYaw`, `wet`, `white` (snow cover). Events: `g.on('lightning', (pos) => …)`, `g.on('weather', (name, seconds) => …)`.
+
+## Other places
+```ts
+g.sky({ indoor: true })                 // a bright studio lamp: board games, puzzles, product views
+g.sky({ indoor: '#1c1822' })            // a dark room of that colour: your g.light() lamps do the work
+g.sky({ space: true, planets: [{ kind: 'gas', rings: true, yaw: 0.3, pitch: 0.2, size: 0.5 }] })
+g.sky({ time: 'dusk', tint: '#b060ff', planets: [{ kind: 'ice', yaw: -0.4, size: 0.3 }] })   // an alien world
+g.sky({ hdri: 'env_forest' })           // a photographed place: ./geco find --kind hdri
+```
+Planets: `gas rock ice lava earth moon`. The nebula follows the game's seed and `tint`.
+
+## Motes
+`motes: 'fireflies' | 'pollen' | 'leaves' | 'petals' | 'embers' | 'dust' | 'snowflakes' | 'spores' | 'ash'` (or a list), with `moteAmount` and `moteColor`. They cost almost nothing and make a scene feel alive: pollen in a sunny meadow, fireflies at night, embers near lava, dust in an old hall.
+
+## A night that matters
+```ts
+play(g) {
+  g.sky({ time: 'golden', cycle: 8, motes: 'fireflies', moteAmount: 0.7 })
+  const lamp = g.light({ pos: [2, 3, 5], color: '#ffb066', power: 1.6, glow: true })
+  g.update(() => { lamp.enabled = g.sky.now.dark > 0.4 })
+  g.every(20, () => { if (g.sky.now.dark > 0.8) spawnGhost() })
+}
+```
+
+## Good to know
+- Your own shaders: `...globalUniforms()` and `GLOBAL_PARS` give `gSunDir`, `gSunColor`, `gTime`, `gWind`, `gecoAir(worldPos, cameraPos)` (haze that matches the sky), `gecoOpen(worldPos)` (0 under a roof).
+- `material.defines.GECO_NO_COVER` keeps snow and rain off a material; `object.userData.noRoof = true` makes an object no roof.
+- `look` grades the picture on top of the sky (`./geco docs looks`). Change the time for the mood first, then the look.
+- Lamps hardly show in daylight. Use `time: 'dusk'` or later, or `indoor`.

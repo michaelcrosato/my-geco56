@@ -1,5 +1,6 @@
 // What hangs in the sky: the dome with sun and clouds, the stars, the moon and other worlds.
-import { AdditiveBlending, BufferGeometry, Color, CustomBlending, Float32BufferAttribute, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector3, Vector4, type Data3DTexture } from 'three'
+import { AdditiveBlending, BufferGeometry, Color, CustomBlending, Float32BufferAttribute, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector3, Vector4, WebGLRenderTarget, type Data3DTexture } from 'three'
+import type { Game } from '../../game'
 import { Rng, toColor, type Tint } from '../../core/math'
 import { AIR_MAP_GLSL } from '../../render/chunks'
 import { u, type SkyUniforms } from './bake'
@@ -120,6 +121,9 @@ void main() { vec3 p = position; p = vec3( p.x, p.y * uTurn.x - p.z * uTurn.y, p
     this.stars.frustumCulled = false; this.stars.renderOrder = 901; this.stars.name = 'stars'; this.root.add(this.dome, this.stars); this.root.name = 'heavens'
     for (const m of [this.dome, this.stars]) m.userData.noCollide = true
   }
+  private warmed = false
+  /** Lets the driver translate the shaders while the clouds are being painted. */
+  warm(g: Game) { if (this.warmed) return; this.warmed = true; const { gl } = g.render, back = gl.getRenderTarget(), t = new WebGLRenderTarget(1, 1); gl.setRenderTarget(t); gl.compile(this.root, g.render.rigs[0].three, g.scene); gl.setRenderTarget(back); t.dispose() }
   planets(list: PlanetOptions[]) {
     for (const w of this.worlds) w.dispose()
     this.worlds = list.map((o, i) => { const w = new World(o, this.own, this.sky, this.noise(), this.quad), y = o.yaw ?? 0.5 - i * 0.9, p = o.pitch ?? 0.32 + i * 0.12; w.dir.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); w.mesh.renderOrder = 903 + i; this.root.add(w.mesh); return w })

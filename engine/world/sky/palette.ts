@@ -1,6 +1,6 @@
 // What the sky, the light and the air look like at every hour and in every weather. Everything here is paint: change a colour and look.
 import { Color, Vector3 } from 'three'
-import { clamp, lerp, smooth, TAU } from '../../core/math'
+import { lerp, smooth, TAU } from '../../core/math'
 
 export type RGB = [number, number, number]
 /** Everything the picture needs to know about the air at one moment. Colours are linear light; 1 is a white wall in the sun. */
@@ -18,8 +18,8 @@ const hex = (s: string, k = 1): RGB => { const c = new Color('#' + s); return [c
 type Row = [h: number, sky: string, k: number, glow: string, glowP: number, light: string, power: number, clouds: string, ck: number, amb: number, fog: number, mist: number, night: number]
 // hour | zenith, middle away, middle sun side, horizon away, horizon sun side | × | glow × | light × | clouds: lit, lit far, shaded top, shaded base | × | sky light | haze | mist | stars
 const ROWS: Row[] = [
-  [0.0, '0e1f4a 1b3568 1f3d74 2f4f80 385b8c', 0.42, '9db8ff', 0.22, 'a9c4ff', 1.5, 'b9ccf5 9fb4e6 4c639a 24345f', 0.34, 1.45, 1.0, 0.7, 1],
-  [3.8, '0f2150 1d386e 23407a 32527f 3d5f90', 0.42, '9db8ff', 0.2, 'a9c4ff', 1.25, 'b4c8f5 9ab0e4 4a6198 233360', 0.34, 1.45, 1.1, 1.2, 1],
+  [0.0, '0e1f4a 1b3568 1f3d74 2f4f80 385b8c', 0.42, '9db8ff', 0.22, 'a9c4ff', 1.8, 'b9ccf5 9fb4e6 4c639a 24345f', 0.34, 1.75, 1.0, 0.7, 1],
+  [3.8, '0f2150 1d386e 23407a 32527f 3d5f90', 0.42, '9db8ff', 0.2, 'a9c4ff', 1.5, 'b4c8f5 9ab0e4 4a6198 233360', 0.34, 1.75, 1.1, 1.2, 1],
   [4.7, '1b3164 3a4a7e 6f6590 58658f b98a92', 0.55, 'ffa98c', 0.25, 'b7a9e0', 0.35, 'e2a3b4 a493c8 5b659c 343f70', 0.5, 1.8, 1.2, 1.8, 0.55],
   [5.4, '3a5a9c 8b86b6 e3a0a8 8f9cc4 ffb08a', 0.8, 'ffa070', 0.6, 'ff9f86', 0.9, 'ff9e8c e79ab6 7f86bb 5a6199', 0.85, 1.3, 1.2, 2.2, 0.1],
   [6.0, '4b78bc a9a6d0 f6bcae b3b5d6 ffc592', 0.92, 'ffb27a', 1.0, 'ffa679', 4.0, 'ffc4a0 f7b3c0 97a0cf 777fb2', 1.0, 1.0, 1.15, 2.0, 0],
@@ -32,7 +32,7 @@ const ROWS: Row[] = [
   [18.5, '324f96 a87aa4 f6964e a0809f ffa640', 0.9, 'ff923c', 1.5, 'ff8238', 5.2, 'ff9a50 e8708a 74689c 4d4478', 1.02, 1.0, 1.2, 1.0, 0],
   [19.1, '273c7e 7a5590 d9645c 6a5b90 ff7c3a', 0.68, 'ff6a34', 1.0, 'ff6f56', 1.05, 'ff6f48 c4568c 594f8c 37306a', 0.86, 1.35, 1.2, 1.2, 0.12],
   [19.8, '1a2b66 40407f 85508c 444a80 d9705c', 0.55, 'ff7a58', 0.4, 'b58ad8', 0.4, 'c55c80 8a5596 474680 2a2a5c', 0.62, 2.0, 1.15, 1.2, 0.5],
-  [20.8, '11224f 223a70 34437c 33507f 565f8e', 0.45, 'a8b4ff', 0.2, 'a9b8f8', 1.2, 'a8b8ec 8d9fd8 44588f 222f5a', 0.4, 1.6, 1.05, 0.9, 0.95],
+  [20.8, '11224f 223a70 34437c 33507f 565f8e', 0.45, 'a8b4ff', 0.2, 'a9b8f8', 1.4, 'a8b8ec 8d9fd8 44588f 222f5a', 0.4, 1.8, 1.05, 0.9, 0.95],
 ]
 const KEYS: (Mood & { h: number })[] = ROWS.map(([h, sky, k, glow, glowP, light, power, clouds, ck, amb, fog, mist, night]) => {
   const s = sky.split(' ').map((c) => hex(c, k)), c = clouds.split(' ').map((x) => hex(x, ck))
@@ -108,4 +108,3 @@ export function weathered(m: Mood, w: Weather, tint: RGB | null): Mood {
   return o
 }
 export const luminance = lum
-export const sat = clamp

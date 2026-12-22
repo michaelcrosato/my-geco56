@@ -1,7 +1,7 @@
 // The sky and everything it does to a scene: sun, moon, clouds, air, light and weather.
 import { ClampToEdgeWrapping, Color, Vector3, type Texture } from 'three'
 import type { Game, Plugin } from '../game'
-import { check, fail, guard, pickNamed, warn } from '../core/errors'
+import { check, fail, guard, pickNamed } from '../core/errors'
 import type { AssetMeta } from '../core/assets'
 import { clamp, lerp, Rng, smooth, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS } from '../render/chunks'
@@ -62,17 +62,17 @@ export interface SkyNow {
   /** 0 in daylight, 1 at night. */ dark: number
   weather: WeatherName
   /** How hard it rains or snows, 0 to 1. */ rain: number; snow: number
-  /** 1 is a breeze, 3 a gale. */ wind: number
+  /** 1 is a breeze, 3 a gale; and the direction it blows towards, in radians. */ wind: number; windYaw: number
   /** How wet and how snow-covered the ground is, 0 to 1. */ wet: number; white: number
 }
 interface Picture { name: string; light: Texture; back: Texture; meta: AssetMeta; mood: Mood }
 /** Everything that moves smoothly from one sky to the next. */
 interface State { w: Weather; haze: number; turn: number; tint: RGB; tinted: number; ground: RGB; stars: number; moon: number; full: number; space: number; room: number; wall: RGB; picture: number }
 
-const _v = new Vector3(), _w = new Vector3(), _c = new Color(), V = (c: RGB) => new Vector3(...c), GRASS: RGB = [0.115, 0.15, 0.06]
+const _v = new Vector3(), _w = new Vector3(), _c = new Color(), GRASS: RGB = [0.115, 0.15, 0.06], BREEZE = 0.93
 export class Sky {
   /** Hour, darkness, wind and what is falling. Rules may read it. */
-  readonly now: SkyNow = { hour: 15, dark: 0, weather: 'fair', rain: 0, snow: 0, wind: 1, wet: 0, white: 0 }
+  readonly now: SkyNow = { hour: 15, dark: 0, weather: 'fair', rain: 0, snow: 0, wind: 1, windYaw: BREEZE, wet: 0, white: 0 }
   /** Direction towards the sun, also when it is below the horizon, and towards the moon. */
   readonly sun = new Vector3(); readonly moon = new Vector3()
   private o: SkyOptions = {}; private a!: State; private b!: State; private s!: State; private t = 1; private dur = 0; private hourA = 15; private hourB = 15; private cycle = 0
@@ -82,12 +82,14 @@ export class Sky {
   constructor(readonly g: Game) { this.view = new WeatherView(g) }
 
   // ---- what games call ----
+  /** @internal What belongs to the land rather than the sky: a second g.sky() in a scene keeps it. */
+  world(): SkyOptions { const { ground, motes, moteAmount, moteColor } = this.o; return { ground, motes, moteAmount, moteColor } }
   /** @internal Starts over with a new sky, at once. */
   start(o: SkyOptions) {
     const { g } = this; this.ready(); this.o = o; this.live = true; this.rng.seed(`${g.seed}/sky`); this.offset.set(this.rng.range(-40, 40), 0, this.rng.range(-40, 40)); this.nextBolt = 2.5; this.widest = 0
     this.hourA = this.hourB = this.now.hour = this.hour(o.time ?? 15, 'g.sky'); this.cycle = o.cycle ?? 0; this.a = this.b = this.s = this.read(o); this.t = 1; this.dur = 0
-    this.now.wet = this.s.w.wet; this.now.white = this.s.w.cover; this.settle(); g.scene.add(this.heavens.root); this.extras(o)
-    this.shown = this.coming = undefined; this.seen.hour = this.seen.light = -99; this.seen.shade = -1; this.spaced = false; this.paint(0, true)
+    this.now.wet = this.s.w.wet; this.now.white = this.s.w.cover; this.settle(); g.scene.add(this.heavens.root); this.heavens.warm(g); this.extras(o, true)
+    this.shown = this.coming = undefined; this.seen.hour = this.seen.light = -99; this.seen.shade = -1; this.spaced = false; this.paint(0, true); g.emit('weather', this.now.weather, 0)
   }
   /** Changes the sky smoothly over some seconds. Give only what changes: g.sky.set({ weather: 'storm' }, 20). */
   set(o: SkyOptions, seconds = 0) {
@@ -99,7 +101,7 @@ export class Sky {
     this.a = structuredClone(this.s); this.hourA = this.now.hour; let to = o.time !== undefined ? this.hour(o.time, 'g.sky.set') : this.hourA + (this.cycle ? seconds / 60 / this.cycle * 24 : 0)
     if (o.time !== undefined) { to = this.hourA + ((to - this.hourA) % 24 + 24) % 24; if (to - this.hourA > 21) to -= 24 } // forwards in time, except for small steps back
     this.o = { ...old, ...o }; if (o.time === undefined) delete this.o.time; if (o.cycle !== undefined) this.cycle = o.cycle
-    this.hourB = to; this.b = this.read(this.o); this.t = 0; this.dur = seconds; if (o.motes !== undefined || o.moteAmount !== undefined || o.moteColor !== undefined || o.planets) this.extras(this.o); this.now.weather = this.o.weather ?? 'fair'
+    this.hourB = to; this.b = this.read(this.o); this.t = 0; this.dur = seconds; if (o.motes !== undefined || o.moteAmount !== undefined || o.moteColor !== undefined || o.planets) this.extras(this.o); this.now.weather = this.o.weather ?? 'fair'; if (o.weather) this.g.emit('weather', this.now.weather, seconds)
   }
   /** Lightning strikes: at a place, or somewhere in the distance. */
   strike(at?: Place) {
@@ -119,9 +121,9 @@ export class Sky {
     if (o.hdri) { this.g.assets.need('hdri', o.hdri, 'g.sky hdri'); this.picture = this.pictures.get(o.hdri) ?? fail(`g.sky(): "${o.hdri}" is not a sky by itself.`, `Use "${o.hdri.split('/')[0]}".`); const d = this.picture.meta.sunDir as RGB; turn = (o.sunYaw ?? (d[1] < 0.35 ? 0.9 : 2.2)) - Math.atan2(d[0], d[2]) }
     return { w, haze: Math.max(0, o.haze ?? 1), turn, tint: o.tint !== undefined ? c(o.tint) : [1, 1, 1], tinted: o.tint !== undefined ? 1 : 0, ground: o.ground !== undefined ? c(o.ground) : GRASS, stars: o.stars ?? 1, moon: o.moon === false ? 0 : 1, full: typeof o.moon === 'number' ? clamp(o.moon) : 0.86, space: o.space ? 1 : 0, room: room ? 1 : 0, wall, picture: o.hdri ? 1 : 0 }
   }
-  private extras(o: SkyOptions) {
+  private extras(o: SkyOptions, now = false) {
     const kinds = o.motes ? Array.isArray(o.motes) ? o.motes : [o.motes] : [], color = o.moteColor !== undefined ? toColor(o.moteColor, new Color()) : null
-    this.view.motes(kinds.map((kind) => ({ kind, amount: (o.moteAmount ?? 1) * 0.6, color }))); for (const p of o.planets ?? []) check(p, 'PlanetOptions', 'g.sky planets'); this.heavens.planets(o.planets ?? [])
+    this.view.motes(kinds.map((kind) => ({ kind, amount: (o.moteAmount ?? 1) * 0.6, color })), now); for (const p of o.planets ?? []) check(p, 'PlanetOptions', 'g.sky planets'); this.heavens.planets(o.planets ?? [])
   }
   /** @internal Pictures in this file, decoded before the first scene. */
   readonly pictures = new Map<string, Picture>()
@@ -138,14 +140,14 @@ export class Sky {
     n.wet = go(n.wet, w.wet, 14, 50); n.white = go(n.white, w.cover, 45, 60); this.settle()
     if (w.bolts > 0.5 && (this.nextBolt -= dt * w.bolts / 9) <= 0) { this.nextBolt = this.rng.range(2, 11); this.strike() }
   }
-  private settle() { const n = this.now, h = n.hour, w = this.s.w, out = (1 - this.s.space) * (1 - this.s.room); n.dark = clamp(Math.max(h < 12 ? 1 - smooth(4.7, 6.4, h) : smooth(18.4, 20.2, h), w.dark * 0.7) * out); n.rain = w.rain * out; n.snow = w.snow * out; n.wind = w.wind * out }
+  private settle() { const n = this.now, h = n.hour, w = this.s.w, out = (1 - this.s.space) * (1 - this.s.room); n.dark = clamp(Math.max(h < 12 ? 1 - smooth(4.7, 6.4, h) : smooth(18.4, 20.2, h), w.dark * 0.7) * out); n.rain = w.rain * out; n.snow = w.snow * out; n.wind = w.wind * out; n.windYaw = this.o.windYaw ?? BREEZE }
   private mix(a: State, b: State, t: number): State { const o: any = {}; for (const k in a) { const x: any = (a as any)[k], y: any = (b as any)[k]; o[k] = typeof x === 'number' ? lerp(x, y, t) : Array.isArray(x) ? x.map((v, i) => lerp(v, y[i], t)) : blend(x, y, t) } for (const f of ['rain', 'snow', 'ash', 'bolts'] as const) { const x = a.w[f], y = b.w[f]; o.w[f] = lerp(x, y, y > x ? smooth(0.4, 1, t) : smooth(0, 0.65, t)) } /* rain waits for its clouds */ if (!a.tinted) o.tint = b.tint; if (!a.room) o.wall = b.wall; else if (!b.room) o.wall = a.wall; return o }
 
   // ---- looks ----
   /** Makes the picture-painting parts fit the current quality. */
-  private ready() {
+  /** @internal */ ready() {
     const { g } = this, q = g.render.quality.name; if (q === this.quality) return
-    this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.bakery = new Bakery(g.render.gl, BAKES[q] ?? BAKES.high, this.u); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800); this.shown = this.coming = undefined; this.spaced = false
+    this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.bakery = new Bakery(g.render.gl, BAKES[q] ?? BAKES.high, this.u); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800); this.shown = this.coming = undefined; this.spaced = false; this.bakery.warm()
   }
   private widest = 0
   /** @internal */ frame(dt: number) {
@@ -153,7 +155,7 @@ export class Sky {
     // Under a lamp the scene may be a table top: follow how far the camera has ever been from what it looks at.
     this.widest = Math.max(this.widest, g.render.rigs[0].focus); g.render.size = s.room > 0.5 ? clamp(this.widest / 9, 0.06, 1) : 1
     if (g.render.quality.name !== this.quality) { this.heavens.root.removeFromParent(); this.ready(); g.scene.add(this.heavens.root); this.extras(this.o); this.seen.hour = -99; this.paint(dt, true) } else this.paint(dt, false)
-    const wind = GLOBALS.gWind.value, yaw = this.o.windYaw ?? 0.93, k = s.w.wind * (1 - s.room) * (1 - s.space); wind.set(Math.sin(yaw), Math.cos(yaw), k, 0.7 + 0.35 * k)
+    const wind = GLOBALS.gWind.value, yaw = now.windYaw, k = s.w.wind * (1 - s.room) * (1 - s.space); wind.set(Math.sin(yaw), Math.cos(yaw), k, 0.7 + 0.35 * k)
     this.offset.x += wind.x * k * dt * 0.012; this.offset.z += wind.y * k * dt * 0.012; GLOBALS.gCloudShift.value.set(-wind.x, -wind.y).multiplyScalar(g.time * 0.016 * Math.min(2, s.w.wind))
     const out = (1 - s.space) * (1 - s.room); this.view.frame(dt, { rain: now.rain, snow: now.snow, ash: s.w.ash * out, dust: s.w.dust * out, mist: smooth(4, 12, s.w.haze) * 0.7 * out }, out > 0.5 && (g.render.quality.ao || now.wet + now.white + now.rain + now.snow > 0.02), this.bakery.paint); GLOBALS.gShade.value.y = g.render.quality.ao ? 0.72 : 0
     GLOBALS.gCover.value.set(now.white * out, now.wet * out, s.w.shade * (1 - smooth(0.6, 1, this.mood.night)) * out, 0.0042)
@@ -216,7 +218,6 @@ export class Sky {
   }
   /** @internal */ stop() { if (!this.live) return; this.live = false; this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.coming = undefined; const G = GLOBALS; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.z = 0; G.gCover.value.set(0, 0, 0, 0.0042); G.gRain.value = 0 }
 }
-void V; void warn; void luminance
 
 declare module '../game' {
   interface Game {
@@ -231,7 +232,7 @@ let sky: Sky | undefined, asked = false
 export const skyPlugin: Plugin = {
   name: 'sky',
   async install(g) {
-    const s = sky = new Sky(g); await s.decode(); const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; if (s.live) s.stop(); s.start(o); return s }
+    const s = sky = new Sky(g); s.ready(); await s.decode(); const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; const w = s.live ? s.world() : {}; if (s.live) s.stop(); s.start({ ...w, ...o }); return s }
     f.set = (o: SkyOptions, seconds?: number) => s.set(o, seconds); f.strike = (at?: Place) => s.strike(at); Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
   sceneStart() { asked = false; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0 },
