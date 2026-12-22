@@ -349,7 +349,8 @@ export class Character extends Entity {
   /** World position of a hand, the head, or a bone by name. */
   part(name: string, out = new Vector3()) { const i = this.rig.bones[name === 'right' ? 'handR' : name === 'left' ? 'handL' : name] ?? this.rig.index.get(name) ?? -1; if (i < 0) return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); return this.anim.bones[i].getWorldPosition(out) }
   /** Shows or hides a named part of the model, such as a cape or helmet. */
-  wear(part: string, on = true) {
+  wear(part: string | number, on = true) {
+    if (typeof part === 'number') return super.wear(part)
     const names: string[] = [], src = this.g.assets.model(this.modelName).root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.parent !== src && (x.parent as any)?.isGroup ? x.parent!.name : x.name) })
     const hits = [...new Set(names.map((n) => n.replace(/_lod\d$/, '')))].filter((n) => n.toLowerCase().includes(part.toLowerCase())); if (!hits.length) { warn(`${this.label} has no part called "${part}".`, `Its parts: ${names.join(', ')}.`); return this }
     for (const n of hits) on ? this.off.delete(n) : this.off.add(n)

@@ -150,7 +150,7 @@ vec3 paintHard( int slot, float flavour ) {
 const MAP = /* glsl */`
   hAo = vUvAo.z; hMetal = 0.0; hSheen = 0.0; hInner = 0.0; hGlow = vec3( 0.0 ); hSpec = 1.0;
   if ( vPart.x < 0.5 ) diffuseColor.rgb = paintSkin(); else if ( vPart.x < 1.5 ) diffuseColor.rgb = paintEye( vUvAo.xy, vPart.z ); else diffuseColor.rgb = paintHard( int( vPart.y ), vPart.z );
-  totalEmissiveRadiance += hGlow;
+  totalEmissiveRadiance += hGlow; { vec4 ht = row( ${SLOT.tint} ); if ( ht.a > 0.0 && ht.a < 1.5 ) diffuseColor.rgb = mix( diffuseColor.rgb, gecoTinted( diffuseColor.rgb, ht.rgb ), ht.a ); }
   #ifdef HERD_FUR
     if ( vShell < 0.0 || vPaint.z > 0.0 ) discard; float strand = noise3( vRest * 105.0 ) * 0.62 + noise3( vRest * 231.0 ) * 0.38, bar = mix( 0.33, 0.78, vShell ), sharp = fwidth( strand ) * 0.8 + 0.02;
     diffuseColor.a = smoothstep( bar - sharp, bar + sharp, strand ); if ( diffuseColor.a < 0.05 ) discard; diffuseColor.rgb *= mix( 0.8, 1.14, vShell ); hAo *= mix( 0.75, 1.0, vShell );
@@ -178,7 +178,7 @@ const LIGHT = /* glsl */`
       outgoingLight += lit * hg.rgb * heart * mix( 0.25, 0.16, jelly );
       if ( jelly < 0.5 ) outgoingLight = mix( outgoingLight, hc * ( 0.5 + 0.35 * lit ) + hg.rgb * ( 0.1 + 0.9 * hf2 ), 0.62 ) * mix( 0.82, 1.0, smoothstep( 0.0, 0.3, y ) );
     }
-    outgoingLight = mix( outgoingLight, row( ${SLOT.tint} ).rgb, row( ${SLOT.tint} ).a );
+    vec4 hf4 = row( ${SLOT.tint} ); if ( hf4.a > 1.5 ) outgoingLight = mix( outgoingLight, hf4.rgb, hf4.a - 2.0 ); // a flash lies over the light, a tint under it
   }
 `
 /** Stone shows its facets. */

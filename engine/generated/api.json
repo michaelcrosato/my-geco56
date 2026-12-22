@@ -1401,7 +1401,7 @@
     },
     {
      "name": "wear",
-     "sig": "wear(part: string, on?: boolean): this",
+     "sig": "wear(part: string | number, on?: boolean): this",
      "doc": "Shows or hides a named part of the model, such as a cape or helmet."
     },
     {
@@ -1599,6 +1599,11 @@
      "name": "eyes",
      "sig": "eyes: Vector3",
      "doc": "Where the eyes are."
+    },
+    {
+     "name": "flash",
+     "sig": "flash(c?: Tint | null, amount?: number, seconds?: number): this",
+     "doc": "Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it."
     },
     {
      "name": "grounded",
@@ -1827,7 +1832,7 @@
     },
     {
      "name": "wear",
-     "sig": "wear(hat: NonNullable<CreatureLookOptions['hat']>, on?: boolean): this",
+     "sig": "wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on?: boolean): this",
      "doc": "Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off."
     },
     {
@@ -2226,6 +2231,11 @@
      "doc": "Turns to look at a place. With a rate it turns smoothly; call it every step (10 is quick, 3 is slow)."
     },
     {
+     "name": "flash",
+     "sig": "flash(c?: Tint | null, amount?: number, seconds?: number): this",
+     "doc": "Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it."
+    },
+    {
      "name": "flee",
      "sig": "flee(from: Place, o?: FleeOptions): Trip",
      "doc": "Runs from something, and is done when it is far enough away."
@@ -2398,7 +2408,7 @@
     {
      "name": "tint",
      "sig": "tint(c: Tint | null, amount?: number): this",
-     "doc": "Tints everything it is made of. Pass null to undo."
+     "doc": "Gives its surface another colour: light, shade, texture and night stay as they are. Pass null to undo."
     },
     {
      "name": "turret",
@@ -2429,6 +2439,11 @@
      "name": "wander",
      "sig": "wander(r?: number, o?: WanderOptions): Trip",
      "doc": "Strolls about within some metres of where it stands."
+    },
+    {
+     "name": "wear",
+     "sig": "wear(amount: number): this",
+     "doc": "How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin. Bleached and flaking paint, streaks, dirt, moss, rust on metal."
     },
     {
      "name": "yaw",
@@ -3487,6 +3502,11 @@
      "doc": ""
     },
     {
+     "name": "material",
+     "sig": "material: MeshLambertMaterial",
+     "doc": ""
+    },
+    {
      "name": "root",
      "sig": "root: Object3D<Object3DEventMap>",
      "doc": ""
@@ -4402,13 +4422,13 @@
     },
     {
      "name": "lakes",
-     "sig": "lakes: { x: number; z: number; r: number }[]",
+     "sig": "lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[]",
      "doc": ""
     },
     {
      "name": "level",
-     "sig": "level(x: number, z: number, r: number, reach: number, y: number)",
-     "doc": "Makes a round place level, easing into the land around it."
+     "sig": "level(x: number, z: number, r: number, reach: number, y: number, keep?: number)",
+     "doc": "Makes a round place level, easing into the land around it. keep spares what is much higher or lower."
     },
     {
      "name": "mean",
@@ -5130,6 +5150,11 @@
    "doc": "",
    "members": [
     {
+     "name": "flash",
+     "sig": "flash(e: Entity, c: Tint | null, amount: number, seconds: number)",
+     "doc": ""
+    },
+    {
      "name": "get",
      "sig": "get(m: MaterialLike, where?: string): Material",
      "doc": "Turns any description into a material. The same description always gives the same material, so it is cheap to repeat."
@@ -5142,6 +5167,11 @@
     {
      "name": "tint",
      "sig": "tint(e: Entity, c: Tint | null, amount: number)",
+     "doc": ""
+    },
+    {
+     "name": "wear",
+     "sig": "wear(e: Entity, amount: number)",
      "doc": ""
     }
    ]
@@ -5870,6 +5900,11 @@
    "file": "engine/render/pipeline.ts",
    "doc": "Draws one view of the scene with every effect.",
    "members": [
+    {
+     "name": "backdrop",
+     "sig": "backdrop: number",
+     "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."
+    },
     {
      "name": "cut",
      "sig": "cut()",
@@ -6971,6 +7006,47 @@
     }
    ]
   },
+  "Shore": {
+   "file": "engine/world/basin.ts",
+   "doc": "The outline of a pool: round or square as asked, bent as nature would.",
+   "members": [
+    {
+     "name": "edge",
+     "sig": "edge(x: number, z: number): number",
+     "doc": "Metres from the water's edge: below 0 in the water."
+    },
+    {
+     "name": "far",
+     "sig": "far: number",
+     "doc": ""
+    },
+    {
+     "name": "near",
+     "sig": "near: number",
+     "doc": "Shortest and longest way from the middle to the water's edge."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "reach",
+     "sig": "reach(a: number): number",
+     "doc": "From the middle to the edge along an angle (0 is +X, a quarter turn +Z)."
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    }
+   ]
+  },
   "Shot": {
    "file": "engine/kit/combat.ts",
    "doc": "Something flying: an arrow, a bolt, a grenade.",
@@ -7611,7 +7687,7 @@
     {
      "name": "finish",
      "sig": "finish()",
-     "doc": "Call after changing heights or masks: collider, normals, hollows, and the pictures the shaders read."
+     "doc": "Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read."
     },
     {
      "name": "gradient",
@@ -7654,6 +7730,16 @@
      "doc": "One of the masks at a place, 0..1."
     },
     {
+     "name": "sea",
+     "sig": "sea: Float32Array",
+     "doc": "Height of the water that a point belongs to; -1000 where there is none near."
+    },
+    {
+     "name": "seaAt",
+     "sig": "seaAt(x: number, z: number): number",
+     "doc": "Height of the water near a place, -1000 where there is none."
+    },
+    {
      "name": "size",
      "sig": "size: number",
      "doc": ""
@@ -7685,7 +7771,7 @@
     },
     {
      "name": "uniforms",
-     "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 } }",
+     "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** Light on the ground from things that glow. */ tShine: { value: DataTexture | null } }",
      "doc": "Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top."
     },
     {
@@ -8582,6 +8668,11 @@
      "doc": ""
     },
     {
+     "name": "light",
+     "sig": "light: Color",
+     "doc": "Colour of the light it gives."
+    },
+    {
      "name": "material",
      "sig": "material: ShaderMaterial",
      "doc": ""
@@ -8595,6 +8686,11 @@
      "name": "remove",
      "sig": "remove()",
      "doc": ""
+    },
+    {
+     "name": "shore",
+     "sig": "shore: Shore",
+     "doc": "Where it meets the land, when it dug its own bed."
     },
     {
      "name": "terrain",
@@ -8789,6 +8885,11 @@
      "name": "normal",
      "sig": "normal(x: number, z: number, out?: Vector3): Vector3",
      "doc": "The way the ground faces."
+    },
+    {
+     "name": "open",
+     "sig": "open(yaw: number, pitch?: number): this",
+     "doc": "Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself."
     },
     {
      "name": "path",
@@ -15503,6 +15604,11 @@
      "optional": false,
      "doc": ""
     },
+    "backdrop": {
+     "type": "number",
+     "optional": false,
+     "doc": "Fades what lies well behind the focus: paler, greyer, softer, so that play stands out. 0 off, 1 strong. By itself (-1) it is 0.5 for the 'side' camera and takes the place of dof where a device cannot blur."
+    },
     "rush": {
      "type": "number",
      "optional": false,
@@ -19100,7 +19206,7 @@
     "level": {
      "type": "number",
      "optional": true,
-     "doc": "Height of the surface in metres. Default 0."
+     "doc": "Height of the surface in metres. Default: a pool or stream in a landscape lies just below the ground around it; otherwise 0."
     },
     "kind": {
      "type": "WaterKind",
@@ -19110,17 +19216,32 @@
     "area": {
      "type": "WaterArea",
      "optional": true,
-     "doc": "Where it is: { at, r } or { at, size: [w, d] }. Everywhere if left out."
+     "doc": "Where it is: { at, r } or { at, size: [w, d] }. Everywhere if left out. In a landscape it digs its own bed and gets a shore."
     },
     "path": {
      "type": "Place[]",
      "optional": true,
-     "doc": "Makes a stream along these points instead, following their heights."
+     "doc": "Makes a stream along these points instead. [x, z] lies in the ground and runs downhill, [x, y, z] is exact; steep parts fall."
     },
     "width": {
      "type": "number",
      "optional": true,
      "doc": "Width of the stream. Default 5."
+    },
+    "depth": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres of water in the middle of the bed that a pool or stream digs. Default: what suits its size, up to 2.2."
+    },
+    "dig": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false to leave the land as it is, for a basin you built yourself."
+    },
+    "plants": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for a bare shore: no reeds, stones or lilies."
     },
     "waves": {
      "type": "number",
@@ -19353,7 +19474,7 @@
     "flat": {
      "type": "FlatOptions[]",
      "optional": true,
-     "doc": "Places to make level, for buildings and arenas. Nothing grows on them."
+     "doc": "Places to make level, for buildings and arenas. Nothing grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
     },
     "paths": {
      "type": "false | Place[][]",
@@ -19869,7 +19990,7 @@
    "doc": "Starts your game. Call it once."
   },
   "globalUniforms": {
-   "sig": "globalUniforms: () => { gTint: { value: Vector4; }; gFill: { value: number; }; gTime: { value: number; }; gSunDir: { value: Vector3; }; gSunColor: { value: Vector3; }; gFog: { value: Vector4; }; gFogColor: { value: V",
+   "sig": "globalUniforms: () => { gTint: { value: Vector4; }; gFlash: { value: Vector4; }; gFill: { value: number; }; gTime: { value: number; }; gSunDir: { value: Vector3; }; gSunColor: { value: Vector3; }; gFog: { value: Vect",
    "doc": "Uniforms for a hand-written ShaderMaterial that wants the engine's sun, wind and air."
   },
   "iconSvg": {

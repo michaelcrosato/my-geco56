@@ -36,7 +36,7 @@ export const RUSH: FxRecipeOptions = { layers: [{ sprite: 'spark', size: 0.045, 
 export const PRESETS = {
   // ---- blasts ----
   explosion: {
-    about: 'A fiery blast about 3 m across, with smoke, debris and a scorch mark', sfx: 'explosion', color: '#ff8a2a', light: { color: '#ff9a4a', power: 5, range: 15, seconds: 0.45, h: 1 }, shake: 0.55, bend: 3.4,
+    about: 'A fiery blast about 3 m across, with smoke, debris and a scorch mark', sfx: 'explosion', color: '#ff8a2a', light: { color: '#ffb472', power: 5, range: 15, seconds: 0.45, h: 1 }, shake: 0.55, bend: 3.4,
     layers: [
       scorch(3.6), flash('#ff8a34', 6, 2.4, 0.2, { core: '#ffd9a0' }), flare('#ffa94a', 5, 4, 0.13, { core: '#fff6e0' }), blast(15, 2.2, [3, 8.5]), smoke(10, 3.1, [1.2, 3.4]),
       sparks(HOT, 26, [7, 17], { life: [0.35, 0.95], gravity: 16, drag: 1.4, size: [[0, 0.11], [1, 0.03]], stretch: 0.05, power: [[0, 6], [0.6, 4], [1, 0.5]], bounce: 0.35 }), sweep('#a08c74', 12, 1.7, [6, 10], { r: 0.5, keep: true }),
@@ -50,11 +50,11 @@ export const PRESETS = {
     ],
   },
   explosion_small: {
-    about: 'A quick pop of fire: a grenade, a barrel, a downed drone', sfx: 'explosion_small', color: '#ff8a2a', light: { color: '#ff9a4a', power: 2.6, range: 8, seconds: 0.3, h: 0.5 }, shake: 0.25, bend: 1.5,
+    about: 'A quick pop of fire: a grenade, a barrel, a downed drone', sfx: 'explosion_small', color: '#ff8a2a', light: { color: '#ffb472', power: 2.6, range: 8, seconds: 0.3, h: 0.5 }, shake: 0.25, bend: 1.5,
     layers: [flash('#ff8a34', 2.8, 2.4, 0.16, { core: '#ffd9a0' }), flare('#ffa94a', 2.2, 4, 0.11), blast(9, 1.05, [1.6, 4.4], { life: [0.35, 0.7] }), smoke(5, 1.5, [0.6, 1.7], { life: [0.9, 1.5] }), sparks(HOT, 14, [5, 11], { bounce: 0.35 }), pieces('metal', '#5a5552', 4, 0.12, [3, 6])],
   },
   explosion_huge: {
-    about: 'A huge blast in several bursts with a rising column: tanks, ships, bosses', sfx: 'explosion_big', color: '#ff8a2a', light: { color: '#ff9a4a', power: 9, range: 34, seconds: 0.9, h: 3 }, shake: 0.95, bend: 9,
+    about: 'A huge blast in several bursts with a rising column: tanks, ships, bosses', sfx: 'explosion_big', color: '#ff8a2a', light: { color: '#ffb472', power: 9, range: 34, seconds: 0.9, h: 3 }, shake: 0.95, bend: 9,
     layers: [
       scorch(8.5, 20), flash('#ff8a34', 16, 2.4, 0.3, { core: '#ffe0b0' }), flare('#ffa94a', 12, 4, 0.18), blast(18, 4.6, [6, 15], { life: [0.8, 1.6] }), blast(6, 3, [2, 5], { delay: [0.12, 0.4], shape: 'shell', r: 2.6, life: [0.6, 1.1] }), blast(10, 3.4, [1, 3], { delay: [0.1, 0.35], go: 'up', spread: 0.5, speed: [6, 13], drag: 2.4, life: [1, 1.7] }),
       smoke(16, 6.5, [2, 6], { life: [2.4, 4.2], delay: [0.15, 0.5], lift: [1, 5] }), sweep('#a08c74', 22, 4, [13, 21], { r: 1.2, life: [0.9, 1.8], keep: true }), sparks(HOT, 46, [12, 30], { life: [0.6, 1.6], gravity: 16, drag: 1, size: [[0, 0.2], [1, 0.04]], bounce: 0.35 }),
@@ -97,7 +97,7 @@ export const PRESETS = {
   },
   // ---- fire and smoke ----
   fire: {
-    about: 'A steady fire about 1.3 m high', sfx: 'fire', color: '#ff8a2a', loop: true, light: { color: '#ff8a3a', power: 1.1, range: 9, h: 0.8 }, where: 'feet',
+    about: 'A steady fire about 1.3 m high', sfx: 'fire', color: '#ff8a2a', loop: true, light: { color: '#ffb066', power: 1.1, range: 9, h: 0.8 }, where: 'feet',
     layers: [
       { sprite: 'glow', rate: 7, life: 0.5, size: [2.1, 2.5], power: 0.3, color: '#ff5e14', alpha: [0, 1, 0], h: 0.55, core: '#ff6a1a', stick: 1 },
       ...flames(17, 0.95, 0.28),
@@ -106,11 +106,11 @@ export const PRESETS = {
     ],
   },
   torch: {
-    about: 'A small flame for torches, candles (scale 0.3) and lamps', color: '#ff8a2a', loop: true, light: { color: '#ff8a3a', power: 0.7, range: 7, h: 0.25 }, where: 'head',
+    about: 'A small flame for torches, candles (scale 0.3) and lamps', color: '#ff8a2a', loop: true, light: { color: '#ffb066', power: 0.7, range: 7, h: 0.25 }, where: 'head',
     layers: [{ sprite: 'glow', rate: 7, life: 0.5, size: [0.8, 1], power: 0.3, color: '#ff5e14', alpha: [0, 1, 0], h: 0.18, core: '#ff6a1a', stick: 1 }, ...flames(16, 0.36, 0.05), embers(2.5, 0.05, { h: 0.15, size: [0.03, 0.012] })],
   },
   bonfire: {
-    about: 'A roaring fire 3 m high', sfx: 'fire', color: '#ff8a2a', loop: true, light: { color: '#ff8a3a', power: 2.6, range: 17, h: 1.6 }, where: 'feet',
+    about: 'A roaring fire 3 m high', sfx: 'fire', color: '#ff8a2a', loop: true, light: { color: '#ffb066', power: 2.6, range: 17, h: 1.6 }, where: 'feet',
     layers: [
       { sprite: 'glow', rate: 6, life: 0.6, size: [5, 5.8], power: 0.3, color: '#ff5e14', alpha: [0, 1, 0], h: 1.4, core: '#ff6a1a', stick: 1 },
       ...flames(24, 2, 0.75),
@@ -119,7 +119,7 @@ export const PRESETS = {
     ],
   },
   burn: {
-    about: 'Flames all over a body: something on fire', sfx: 'fire', color: '#ff8a2a', loop: true, follow: true, light: { color: '#ff8a3a', power: 0.8, range: 6, h: 0 },
+    about: 'Flames all over a body: something on fire', sfx: 'fire', color: '#ff8a2a', loop: true, follow: true, light: { color: '#ffb066', power: 0.8, range: 6, h: 0 },
     layers: [
       ...flames(38, 0.6, 0).map((x) => ({ ...x, shape: 'body' as const, stick: 0.7, near: 0.2 })),
       embers(12, 0, { shape: 'body' }),
@@ -127,7 +127,7 @@ export const PRESETS = {
     ],
   },
   flamethrower: {
-    about: 'A roaring jet of fire. Give dir', sfx: 'fire', color: '#ff8a2a', loop: true, dir: [0, 0, 1], light: { color: '#ff8a3a', power: 2, range: 10, h: 0.2 },
+    about: 'A roaring jet of fire. Give dir', sfx: 'fire', color: '#ff8a2a', loop: true, dir: [0, 0, 1], light: { color: '#ffb066', power: 2, range: 10, h: 0.2 },
     layers: [
       { sprite: 'puff', rate: 46, life: [0.5, 0.85], go: 'dir', spread: 0.24, speed: [8, 11], drag: 1.5, gravity: -2.2, size: [[0, 0.16], [0.4, 0.85], [1, 1.7]], color: ['#4a2a1a', '#2a2120', '#3f3836'], heat: [[0, 1.35], [0.35, 0.95], [0.7, 0.5], [1, 0]], core: '#ffa51f', deep: '#ee2c06', wear: [[0, 0], [0.6, 0.1], [1, 1]], alpha: 1, spin: 2 },
       { sprite: 'glow', rate: 14, life: 0.16, size: [0.5, 0.9], power: 1.4, color: '#ff7a1c', core: '#fff0c0', stick: 1 },
@@ -135,7 +135,7 @@ export const PRESETS = {
     ],
   },
   fireball: {
-    about: 'A burning projectile. Follows its entity', color: '#ff8a2a', loop: true, follow: true, light: { color: '#ff8a3a', power: 1.6, range: 8, h: 0 },
+    about: 'A burning projectile. Follows its entity', color: '#ff8a2a', loop: true, follow: true, light: { color: '#ffb066', power: 1.6, range: 8, h: 0 },
     layers: [
       { tail: 'glow', size: 0.62, life: 0.28, power: 1.7, color: '#ff5a0a' },
       { sprite: 'glow', rate: 18, life: 0.14, size: 1.7, power: 0.9, color: '#ff5a0a', stick: 1, alpha: [0.7, 0.7] },
@@ -170,7 +170,7 @@ export const PRESETS = {
     ],
   },
   jet: {
-    about: 'Flame and a thick trail of smoke: rockets and missiles', sfx: 'rocket', color: '#ff8a2a', loop: true, dir: [0, 0, -1], light: { color: '#ff9a4a', power: 1.4, range: 7, h: 0 },
+    about: 'Flame and a thick trail of smoke: rockets and missiles', sfx: 'rocket', color: '#ff8a2a', loop: true, dir: [0, 0, -1], light: { color: '#ffb472', power: 1.4, range: 7, h: 0 },
     layers: [
       { sprite: 'flame', rate: 42, life: [0.07, 0.13], go: 'dir', spread: 0.14, speed: [3, 5], turn: 'along', stretch: 0, tall: 1.9, size: [0.95, 0.5], power: [1.5, 0.9], color: ['#ff9a1c', '#ff4a0a'], core: '#ffd25a', stick: 1, alpha: 1, add: 0.2, near: 0.05 },
       { sprite: 'flame', rate: 34, life: [0.05, 0.09], go: 'dir', spread: 0.08, speed: [3, 5], turn: 'along', stretch: 0, tall: 2, size: [0.55, 0.32], power: 2.4, color: '#ffd98a', core: '#ffffff', stick: 1, alpha: 1, near: 0.1 },

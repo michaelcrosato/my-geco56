@@ -1,26 +1,33 @@
 // Draws many copies of a model in a few draw calls: one instanced mesh per model part and patch of ground,
 // with simpler geometry further away.
-import { BufferGeometry, InstancedMesh, Material, Matrix4, Mesh, Object3D, Sphere, Vector3, DynamicDrawUsage, StaticDrawUsage } from 'three'
+import { BufferGeometry, InstancedBufferAttribute, InstancedMesh, Material, Matrix4, Mesh, Object3D, Sphere, Vector3, DynamicDrawUsage, StaticDrawUsage } from 'three'
 import type { Game, Plugin } from '../game'
+import { Veil, crownOf, fading, type Crown } from './veil'
 
 export interface Part { lods: BufferGeometry[]; /** How far each simpler version is from the first, in metres. */ off?: number[]; material: Material | Material[]; local: Matrix4; shadow: boolean }
 /** One copy in a batch. */
-export interface Slot { cell: Cell | null; index: number; matrix: Matrix4 }
+export interface Slot { cell: Cell | null; index: number; matrix: Matrix4; /** How much of its crown is left while it makes way for the camera. */ left?: number }
 const CELL = 36, _m = new Matrix4(), _v = new Vector3()
 
 class Cell {
   slots: Slot[] = []; meshes: InstancedMesh[] = []; cap = 0; dirty = true; center = new Vector3(); radius = 1; level = 0; shown = true
-  constructor(readonly kind: Kind, readonly key: string, readonly moving: boolean) {}
+  constructor(readonly kind: Kind, readonly key: string, readonly moving: boolean, /** Holds the trees whose crowns make way. */ readonly aside = false) {}
   grow() {
-    this.cap = Math.max(4, this.cap * 2, this.slots.length)
-    for (const m of this.meshes) { m.removeFromParent(); m.dispose() }
+    this.cap = Math.max(4, this.cap * 2, this.slots.length); this.fade = undefined
+    for (const m of this.meshes) { m.removeFromParent(); if (this.aside) m.geometry.dispose(); m.dispose() }
     this.meshes = this.kind.parts.map((p) => {
-      const m = new InstancedMesh(p.lods[Math.min(this.level, p.lods.length - 1)], p.material as Material, this.cap)
+      const m = new InstancedMesh(this.geo(p), p.material as Material, this.cap); if (this.aside) { const fine = this.kind.batcher.g.render.quality.msaa > 2; (m as Mesh).material = Array.isArray(p.material) ? p.material.map((x) => fading(x, fine)) : fading(p.material, fine) }
       m.instanceMatrix.setUsage(this.moving ? DynamicDrawUsage : StaticDrawUsage); m.castShadow = p.shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = !this.moving; m.name = 'batch:' + this.kind.name; m.userData.noCollide = true
       this.kind.batcher.root.add(m); return m
     })
     this.dirty = true
   }
+  /** The geometry for the present level; those that make way carry their fade in a copy of it. */
+  geo(p: Part) {
+    const g = p.lods[Math.min(this.level, p.lods.length - 1)]; if (!this.aside) return g
+    const o = new BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) o.setAttribute(n, a); o.setIndex(g.index); for (const x of g.groups) o.addGroup(x.start, x.count, x.materialIndex); o.boundingSphere = g.boundingSphere; o.setAttribute('aFade', this.fade ??= new InstancedBufferAttribute(new Float32Array(this.cap * 2), 2)); return o
+  }
+  private fade?: InstancedBufferAttribute
   write() {
     this.dirty = false
     if (!this.slots.length && !this.meshes.length) return
@@ -30,29 +37,31 @@ class Cell {
       const m = this.meshes[k]; m.count = this.slots.length
       this.slots.forEach((s, i) => { _m.multiplyMatrices(s.matrix, p.local); _m.toArray(m.instanceMatrix.array as any, i * 16) }); m.instanceMatrix.needsUpdate = true
     })
+    if (this.fade) { this.slots.forEach((s, i) => { const l = s.left ?? 1, e = s.matrix.elements; this.fade!.setXY(i, l * l * (3 - 2 * l), e[13] + this.kind.crown!.base * Math.hypot(e[4], e[5], e[6])) }); this.fade.needsUpdate = true }
     for (const s of this.slots) { _v.setFromMatrixPosition(s.matrix); lo.min(_v); hi.max(_v); big = Math.max(big, this.kind.radius * s.matrix.getMaxScaleOnAxis()) }
     if (this.slots.length) { this.center.copy(lo).add(hi).multiplyScalar(0.5); this.radius = hi.distanceTo(lo) / 2 + big } else this.radius = 0
     for (const m of this.meshes) m.boundingSphere = new Sphere(this.center.clone(), this.radius)
   }
 }
 class Kind {
-  cells = new Map<string, Cell>(); radius = 1; off: number[] = []
-  constructor(readonly batcher: Batcher, readonly name: string, readonly parts: Part[], readonly far: number) {
+  cells = new Map<string, Cell>(); radius = 1; off: number[] = []; /** Of trees: the crown that makes way when it hides the player. */ crown: Crown | null
+  constructor(readonly batcher: Batcher, readonly name: string, readonly parts: Part[], readonly far: number, tree: boolean) {
+    this.crown = tree ? crownOf(parts.map((p) => ({ geo: p.lods[0], local: p.local, material: p.material }))) : null
     for (const p of parts) { const g = p.lods[0]; g.computeBoundingSphere(); this.radius = Math.max(this.radius, (g.boundingSphere!.center.length() + g.boundingSphere!.radius) * p.local.getMaxScaleOnAxis()); p.off?.forEach((e, i) => { this.off[i] = Math.max(this.off[i] ?? 0, e) }) }
   }
 }
 export class Batcher {
   readonly root = new Object3D()
-  private kinds = new Map<string, Kind>(); private turn = 0
-  constructor(readonly g: Game) { this.root.name = 'batches'; this.root.matrixAutoUpdate = false }
-  /** Adds a copy. key names the kind; parts() is only called the first time. far is how many metres away it may still be seen. */
-  add(key: string, parts: () => Part[], matrix: Matrix4, moving = false, far = 400): Slot {
-    let k = this.kinds.get(key); if (!k) this.kinds.set(key, k = new Kind(this, key, parts(), far))
+  private kinds = new Map<string, Kind>(); private turn = 0; private veil: Veil
+  constructor(readonly g: Game) { this.root.name = 'batches'; this.root.matrixAutoUpdate = false; this.veil = new Veil(g) }
+  /** Adds a copy. key names the kind; parts() is only called the first time. far is how many metres away it may still be seen. The crown of a tree fades when it hides the player. */
+  add(key: string, parts: () => Part[], matrix: Matrix4, moving = false, far = 400, tree = false): Slot {
+    let k = this.kinds.get(key); if (!k) this.kinds.set(key, k = new Kind(this, key, parts(), far, tree))
     const slot: Slot = { cell: null, index: 0, matrix: matrix.clone() }; this.put(k, slot, moving); return slot
   }
   private put(k: Kind, s: Slot, moving: boolean) {
-    _v.setFromMatrixPosition(s.matrix); const id = moving ? 'moving' : `${Math.floor(_v.x / CELL)},${Math.floor(_v.z / CELL)}`
-    let c = k.cells.get(id); if (!c) k.cells.set(id, c = new Cell(k, id, moving))
+    _v.setFromMatrixPosition(s.matrix); const aside = s.left !== undefined, id = aside ? 'aside' : moving ? 'moving' : `${Math.floor(_v.x / CELL)},${Math.floor(_v.z / CELL)}`
+    let c = k.cells.get(id); if (!c) k.cells.set(id, c = new Cell(k, id, moving || aside, aside))
     s.cell = c; s.index = c.slots.length; c.slots.push(s); c.dirty = true
   }
   move(s: Slot, matrix: Matrix4) {
@@ -63,17 +72,27 @@ export class Batcher {
     c.dirty = true
   }
   remove(s: Slot) { const c = s.cell; if (!c) return; const last = c.slots.pop()!; if (last !== s) { c.slots[s.index] = last; last.index = s.index } s.cell = null; c.dirty = true }
-  /** @internal */ frame() {
-    const q = this.g.render.quality, eye = this.g.render.rigs[0].three.position; this.turn++
+  /** Crowns in the way go, others come back. */
+  private yield(dt: number) {
+    let looked = false; for (const k of this.kinds.values()) if (k.crown) {
+      if (!looked) { looked = true; this.veil.look(this.g.render.rigs.map((r) => r.three)) }
+      for (const c of [...k.cells.values()]) if (c.slots.length && (c.aside || this.veil.near(c.center.x, c.center.y, c.center.z, c.radius))) for (const s of [...c.slots]) {
+        const away = this.veil.hides(s.matrix.elements, 0, k.crown), now = s.left ?? 1; if (!away && now >= 1) continue
+        const next = this.veil.step(now, away, dt), was = c.aside; if (next >= 1) { this.remove(s); s.left = undefined; this.put(k, s, false) } else { s.left = next; if (!was) { this.remove(s); this.put(k, s, false) } else if (next !== now) c.dirty = true }
+      }
+    }
+  }
+  /** @internal */ frame(dt = 0) {
+    const q = this.g.render.quality, eye = this.g.render.rigs[0].three.position; this.turn++; this.yield(dt)
     for (const k of this.kinds.values()) for (const c of k.cells.values()) {
       if (c.dirty) c.write()
-      if (c.moving || (this.turn + c.kind.name.length) % 6 !== 0) continue
+      if (c.moving && !c.aside || (this.turn + c.kind.name.length) % 6 !== 0) continue
       const d = Math.max(0, c.center.distanceTo(eye) - c.radius), size = k.radius, zoom = 60 / Math.max(10, this.g.render.rigs[0].three.fov), across = size * this.g.render.height * zoom * 0.87 / Math.max(0.1, d) // its radius on the screen
       const shown = c.slots.length > 0 && d < k.far * Math.max(1, zoom) && across > (q.view < 1 ? 2.4 : 1.4)
       if (shown !== c.shown) { c.shown = shown; for (const m of c.meshes) m.visible = shown }
       // a simpler version is drawn when it is less than about a pixel off; without that number the size decides
       const pixel = 1.2 * d / (Math.max(400, this.g.render.gl.domElement.height) * zoom * 0.87 * q.view), lv = k.off.length ? (k.off[2] && k.off[2] < pixel ? 2 : k.off[1] < pixel ? 1 : 0) : d < size * 14 * q.view * zoom ? 0 : d < size * 38 * q.view * zoom ? 1 : 2
-      if (lv !== c.level) { c.level = lv; c.meshes.forEach((m, i) => { const p = k.parts[i]; m.geometry = p.lods[Math.min(lv, p.lods.length - 1)] }) }
+      if (lv !== c.level) { c.level = lv; c.meshes.forEach((m, i) => { const p = k.parts[i]; m.geometry = c.geo(p) }) }
       const cast = d < q.shadowFar + 10; c.meshes.forEach((m, i) => { m.castShadow = cast && k.parts[i].shadow })
     }
   }
@@ -94,5 +113,5 @@ export function partsOf(root: Object3D, shadow = true): Part[] {
 }
 declare module '../game' { interface Game { /** Draws many copies cheaply. g.prop and g.scatter use it. */ batches: Batcher } }
 export const batchPlugin: Plugin = {
-  name: 'batches', order: 55, install(g) { g.batches = new Batcher(g) }, sceneStart(g) { g.scene.add(g.batches.root) }, frame(g) { g.batches.frame() }, sceneEnd(g) { g.batches.clear() },
+  name: 'batches', order: 55, install(g) { g.batches = new Batcher(g) }, sceneStart(g) { g.scene.add(g.batches.root) }, frame(g, dt) { g.batches.frame(dt) }, sceneEnd(g) { g.batches.clear() },
 }

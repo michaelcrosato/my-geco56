@@ -1,8 +1,9 @@
-import { Color, DoubleSide, FrontSide, Material, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, RepeatWrapping, Texture, Vector2, Vector4 } from 'three'
+import { Box3, Color, DoubleSide, FrontSide, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
 import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
 import { check, fail, closest } from '../core/errors'
-import { toColor, type Tint } from '../core/math'
+import { clamp, toColor, type Tint } from '../core/math'
+import { worldNoise } from '../world/bake'
 
 /** How a surface looks. */
 export interface MaterialOptions {
@@ -37,7 +38,7 @@ export interface MaterialOptions {
 /** A colour, a library material name, options, or your own three.js material. */
 export type MaterialLike = Tint | MaterialOptions | Material
 
-const NAMED = /^(#|rgb|hsl)/i
+const NAMED = /^(#|rgb|hsl)/i, _c = new Color(), _b = new Box3(), _m = new Matrix4().makeScale(0, 0, 0), _p = new Vector3(), _q = new Quaternion(), _s = new Vector3()
 export class Materials {
   private cache = new Map<string, Material>()
   constructor(readonly g: Game) {}
@@ -82,19 +83,35 @@ export class Materials {
   /** Gives a thing its own copy of its materials, so it can be tinted alone. */
   own(object: Object3D) {
     if (object.userData.ownMaterials) return; object.userData.ownMaterials = true; const seen = new Map<Material, Material>()
-    const copy = (m: Material) => { let c = seen.get(m); if (!c) { c = m.clone(); c.userData = { ...m.userData, gTint: { value: new Vector4(0, 0, 0, 0) } }; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; if ((m as any).defines) (c as any).defines = { ...(m as any).defines }; seen.set(m, c) } return c }
+    const copy = (m: Material) => { let c = seen.get(m); if (!c) { c = m.clone(); c.userData = { ...m.userData, gTint: { value: new Vector4(0, 0, 0, 0) }, gFlash: { value: new Vector4(0, 0, 0, 0) } }; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; if ((m as any).defines) (c as any).defines = { ...(m as any).defines }; seen.set(m, c) } return c }
     object.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(copy) : copy(m.material) })
   }
-  tint(e: Entity, c: Tint | null, amount: number) {
-    this.own(e.object); const col = c === null ? null : toColor(c, new Color())
-    e.object.traverse((o) => { const m = (o as Mesh).material as any; if (!m) return; for (const x of Array.isArray(m) ? m : [m]) x.userData.gTint?.value.set(col?.r ?? 0, col?.g ?? 0, col?.b ?? 0, col ? amount : 0) })
+  private each(e: Entity, fn: (m: any) => void) { e.object.traverse((o) => { const m = (o as Mesh).material as any; if (m) for (const x of Array.isArray(m) ? m : [m]) fn(x) }) }
+  private paint(e: Entity, key: 'gTint' | 'gFlash', c: Tint | null, amount: number) { this.own(e.object); const col = c === null ? null : toColor(c, _c); this.each(e, (x) => x.userData[key]?.value.set(col?.r ?? 0, col?.g ?? 0, col?.b ?? 0, col ? amount : 0)) }
+  tint(e: Entity, c: Tint | null, amount: number) { this.paint(e, 'gTint', c, amount) }
+  private lit = new Map<Entity, { left: number; seconds: number; amount: number }>()
+  flash(e: Entity, c: Tint | null, amount: number, seconds: number) { this.paint(e, 'gFlash', c, amount); if (c === null) this.lit.delete(e); else this.lit.set(e, { left: seconds, seconds, amount }) }
+  private worn = new Map<Entity, Matrix4>()
+  wear(e: Entity, amount: number) {
+    if (!(amount >= 0 && amount <= 1)) fail(`${e.label}.wear(${amount}) is out of range.`, '0 is new, 0.5 weathered, 1 a ruin.'); if (!amount && !this.worn.has(e)) return
+    const was = this.worn.get(e); if (was) { this.each(e, (x) => { if (x.userData.gWear) x.userData.gWear.value.x = amount }); return }
+    const M = new Matrix4(); this.own(e.object); this.worn.set(e, M); e.object.updateWorldMatrix(true, true); this.place(e, M)
+    const box = _b.setFromObject(e.object), tall = Math.max(0.1, box.max.y - box.min.y), wide = Math.max(tall, box.max.x - box.min.x, box.max.z - box.min.z), noise = { value: worldNoise(this.g) }, wear = { value: new Vector4(amount, clamp(tall * 0.22, 0.05, 1), clamp(5 / wide, 0.5, 6), (e.id * 0.37) % 7) }
+    this.each(e, (x) => { if (x.isMeshBasicMaterial || x.isShaderMaterial) return; x.userData.gWear = wear; x.userData.gWearM = { value: M }; x.userData.gWearN = noise; x.defines = { ...x.defines, GECO_WEAR: 1 }; x.needsUpdate = true })
   }
+  /** Its stains stay on it when it moves. */
+  private place(e: Entity, M: Matrix4) { e._ob.matrixWorld.decompose(_p, _q, _s); M.compose(_p, _q, _s.set(1, 1, 1)).invert() }
+  /** @internal */ frame(dt: number) {
+    for (const [e, f] of this.lit) { f.left -= dt; const a = !e.alive && !e._ob.parent || f.left <= 0 ? 0 : f.amount * Math.min(1, f.left / f.seconds * 2.5 || 1); if (f.seconds !== Infinity || !a) this.each(e, (x) => { if (x.userData.gFlash) x.userData.gFlash.value.w = a }); if (!a) this.lit.delete(e) }
+    for (const [e, M] of this.worn) if (e._ob.parent) { e._ob.updateWorldMatrix(true, false); if (!e._ob.matrixWorld.equals(e._ob.userData.wornAt ?? _m)) { (e._ob.userData.wornAt ??= new Matrix4()).copy(e._ob.matrixWorld); this.place(e, M) } } else if (!e.alive) this.worn.delete(e)
+  }
+  /** @internal */ clear() { this.lit.clear(); this.worn.clear() }
 }
 declare module '../game' { interface Game { materials: Materials; /** Makes a material from a colour, a library name or options. */ mat(m: MaterialLike): Material } }
 export const materialsPlugin: Plugin = {
   name: 'materials',
   install(g) {
-    g.materials = new Materials(g); g.mat = (m) => g.materials.get(m, 'g.mat'); g._tint = (e, c, a) => g.materials.tint(e, c, a)
+    g.materials = new Materials(g); g.mat = (m) => g.materials.get(m, 'g.mat'); g._tint = (e, c, a) => g.materials.tint(e, c, a); g._flash = (e, c, a, s) => g.materials.flash(e, c, a, s); g._wear = (e, a) => g.materials.wear(e, a)
     // Models of a kit share one texture, so they can share one material and be drawn together.
     const shared = new Map<string, Material>()
     g.assets.eachModel((md) => {
@@ -120,4 +137,5 @@ export const materialsPlugin: Plugin = {
       })
     })
   },
+  frame(g, dt) { g.materials.frame(dt) }, sceneEnd(g) { g.materials.clear() },
 }

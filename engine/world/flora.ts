@@ -3,7 +3,7 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry, MeshDepthMaterial, MeshLambertMaterial, MeshStandardMaterial, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { Rng, clamp, lerp, noise3, smooth } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS, ownPaint } from '../render/chunks'
 import { bakeArray, COVER_GLSL, NOISE_GLSL } from './bake'
 import { LEAF_LIGHT } from './grass'
 import { GRID_GLSL } from './terrain'
@@ -48,7 +48,12 @@ export class Shape {
   }
   /** A round lump. */
   ball(at: P3, r: P3, detail: number, col: (p: P3, n: P3) => P3, pic: Pic, leaf = 0, wob = 0, seed = 0, uv = 1) {
-    const g = ico(detail), s = this.count; for (let k = 0; k < g.v.length; k++) { const n = g.v[k], w = 1 + (wob ? noise3(n[0] * 1.7 + seed, n[1] * 1.7, n[2] * 1.7) * wob : 0), p: P3 = [at[0] + n[0] * r[0] * w, at[1] + n[1] * r[1] * w, at[2] + n[2] * r[2] * w], m = norm([n[0] / r[0], n[1] / r[1], n[2] / r[2]]); this.v(p, m, col(p, m), (Math.atan2(n[0], n[2]) / 6.283 + 0.5) * 3 * uv, n[1] * 1.2 * uv, PIC[pic], leaf) } for (const f of g.f) this.tri(s + f[0], s + f[1], s + f[2])
+    const g = ico(detail), s = this.count
+    if (pic === 'foliage') { // the picture is laid on face by face: wrapped round, it would smear along the seam
+      const at3 = (k: number): P3 => { const n = g.v[k], w = 1 + (wob ? noise3(n[0] * 1.7 + seed, n[1] * 1.7, n[2] * 1.7) * wob : 0); return [at[0] + n[0] * r[0] * w, at[1] + n[1] * r[1] * w, at[2] + n[2] * r[2] * w] }
+      for (const f of g.f) { const a = add(add(g.v[f[0]], g.v[f[1]]), g.v[f[2]]).map(Math.abs), ax = a[0] > a[1] && a[0] > a[2] ? [2, 1] : a[1] > a[2] ? [0, 2] : [0, 1], i = f.map((k) => { const n = g.v[k], p = at3(k), m = norm([n[0] / r[0], n[1] / r[1], n[2] / r[2]]); return this.v(p, m, col(p, m), n[ax[0]] * 1.1 * uv + seed, n[ax[1]] * 1.1 * uv, PIC[pic], leaf) }); this.tri(i[0], i[1], i[2]) } return
+    }
+    for (let k = 0; k < g.v.length; k++) { const n = g.v[k], w = 1 + (wob ? noise3(n[0] * 1.7 + seed, n[1] * 1.7, n[2] * 1.7) * wob : 0), p: P3 = [at[0] + n[0] * r[0] * w, at[1] + n[1] * r[1] * w, at[2] + n[2] * r[2] * w], m = norm([n[0] / r[0], n[1] / r[1], n[2] / r[2]]); this.v(p, m, col(p, m), (Math.atan2(n[0], n[2]) / 6.283 + 0.5) * 3 * uv, n[1] * 1.2 * uv, PIC[pic], leaf) } for (const f of g.f) this.tri(s + f[0], s + f[1], s + f[2])
   }
   /** Spins an outline of [radius, height] around the up axis. */
   lathe(at: P3, line: [number, number][], sides: number, col: (t: number, a: number) => P3, pic: Pic, tile = 1, lobes = 0, count = 8, tilt: P3 = [0, 1, 0]) {
@@ -83,12 +88,12 @@ type BarkName = keyof typeof BARKS
 const barkCol = (b: Bark, r: Rng) => { const d = rgb(b.dark), l = rgb(b.light), k = r.range(0.35, 0.6); return (t: number, a = 0) => mixc(d, l, clamp(k * 0.5 + t * 0.45 + 0.22 * Math.cos(a - 0.8))) }
 
 /** A puff of leaves: pictures of twigs around a dark heart. */
-function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, size: number, leaf: LeafColors, pic: Pic, crown: P3, lift: [number, number], core: number, jit = 0.5) {
+function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, size: number, leaf: LeafColors, pic: Pic, crown: P3, lift: [number, number], core: number, jit = 0.5, slim = false, heart = 0.72) {
   const cols = [rgb(leaf.dark), rgb(leaf.mid), rgb(leaf.light)], hue = r.range(-0.12, 0.12), turn = r.range(0, 6)
-  const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * 0.36 + up * 0.42 + out * 0.2 + hue)) }
-  const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(add(p, crown, -1)), 0.75), [0, 1, 0], 0.32))
+  const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * (slim ? 0.5 : 0.36) + up * (slim ? 0.2 : 0.42) + out * 0.2 + hue * (slim ? 0.5 : 1))) }
+  const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(slim ? [p[0] - crown[0], 0, p[2] - crown[2]] : add(p, crown, -1)), slim ? 1.5 : 0.75), [0, 1, 0], 0.32))
   if (Shape.toy) { s.ball(at, [rad, rad * squash, rad], core > 0 ? 2 : core + 1, (p) => mixc(shade(p), cols[1], 0.35), 'plain', 0.15, 0.1, r.range(0, 9)); return }
-  if (core >= 0) { const dk = mixc(cols[0], cols[1], pic === 'blossom' ? 0.6 : 0.18); s.ball(at, [rad * 0.72, rad * 0.72 * squash, rad * 0.72], core, (p) => mixc(dk, shade(p), 0.6), pic === 'blossom' ? 'plain' : 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
+  if (core >= 0) { const dk = mixc(cols[0], cols[1], pic === 'blossom' ? 0.6 : 0.18); s.ball(at, [rad * heart, rad * heart * squash, rad * heart], core, (p) => mixc(dk, shade(p), heart > 0.8 ? 0.85 : 0.6), pic === 'blossom' ? 'plain' : 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
   for (let k = 0; k < n; k++) {
     const d = sphereDir(k, n, turn), c = add(at, [d[0], d[1] * squash, d[2]], rad * r.range(0.6, 0.86)), nrm = norm(add(d, [r.range(-jit, jit), r.range(-jit, jit) + 0.15, r.range(-jit, jit)])), a = r.range(0, 6.283), z = Math.abs(nrm[1]) > 0.9 ? [1, 0, 0] as P3 : [0, 1, 0] as P3, x0 = norm(cross(z, nrm)), y0 = cross(nrm, x0), w = size * r.range(0.8, 1.2)
     const x: P3 = add([x0[0] * Math.cos(a) * w, x0[1] * Math.cos(a) * w, x0[2] * Math.cos(a) * w], y0, Math.sin(a) * w), y: P3 = add([y0[0] * Math.cos(a) * w, y0[1] * Math.cos(a) * w, y0[2] * Math.cos(a) * w], x0, -Math.sin(a) * w); s.card(c, x, y, pic, shade, bend, 1, k)
@@ -107,12 +112,13 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
   for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push(k ? axis(t) : [0, -0.25, 0]); rad.push(o.trunk * (1 + 0.75 * Math.max(0, 1 - t * 6)) * lerp(1, 0.42, t)) }
   s.tube(pts, rad, sides, (t, a) => bc(t, a), tubePic, Math.max(1, Math.round(o.trunk * 4)), 1.6, o.roots ?? 0.35, form === 'bare')
   const top = pts[pts.length - 1], base = o.from * H, crown: P3 = [top[0], lerp(base, H, 0.42), top[2]], lift: [number, number] = [base - o.puffR * 0.6, H], heads: { at: P3; r: number }[] = []
-  // Where the leaves sit.
+  // Where the leaves sit: slim crowns follow the bend of their trunk.
+  const mid = (y: number): P3 => form === 'tall' ? axis(clamp(y / (H * trunkTop))) : crown
   if (form !== 'bare') {
     heads.push({ at: [top[0] * 1.05, H - o.puffR * q, top[2] * 1.05], r: o.puffR })
     for (let k = 1; k < o.puffs; k++) {
-      const u = (k - 0.5) / (o.puffs - 1), a = k * 2.39996 + lean, h = form === 'flat' ? lerp(0.8, 0.97, r.next()) : form === 'tall' ? lerp(0.02, 0.86, u) : lerp(0.05, 0.72, u * 0.7 + r.next() * 0.3), wide = form === 'flat' ? Math.sqrt(u) : form === 'tall' ? Math.sin(Math.PI * (0.25 + h * 0.62)) : Math.sin(Math.PI * clamp(0.28 + h * 0.62)), rr = (o.r - o.puffR * 0.55) * wide * r.range(0.72, 1.05)
-      heads.push({ at: [crown[0] + Math.cos(a) * rr, lerp(base, H - o.puffR * q, h), crown[2] + Math.sin(a) * rr], r: o.puffR * r.range(0.72, 1.08) * (form === 'tall' ? lerp(1.05, 0.7, h) : 1) })
+      const u = (k - 0.5) / (o.puffs - 1), a = k * 2.39996 + lean, h = form === 'flat' ? lerp(0.8, 0.97, r.next()) : form === 'tall' ? lerp(0.03, 0.9, u) + r.range(-0.03, 0.03) : lerp(0.05, 0.72, u * 0.7 + r.next() * 0.3), wide = form === 'flat' ? Math.sqrt(u) : form === 'tall' ? Math.sin(Math.PI * (0.25 + h * 0.62)) : Math.sin(Math.PI * clamp(0.28 + h * 0.62)), rr = (o.r - o.puffR * 0.55) * wide * (form === 'tall' ? r.range(0.05, 0.6) : r.range(0.72, 1.05))
+      const y = lerp(base, H - o.puffR * q, h), c = mid(y); heads.push({ at: [c[0] + Math.cos(a) * rr, y, c[2] + Math.sin(a) * rr], r: o.puffR * r.range(0.72, 1.08) * (form === 'tall' ? lerp(1.2, 0.62, h) : 1) })
     }
   }
   // Branches reach for them.
@@ -122,7 +128,7 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
       if (lod < 2) for (let j = 0; j < (lod ? 1 : 3); j++) { const u = r.range(0.4, 0.85), g = add(f, add(e, f, -1), u), b = a + (j - 1) * 1.1 + r.range(-0.4, 0.4), ll = l * r.range(0.35, 0.6); g[1] -= l * 0.14 * Math.sin(u * Math.PI); limb(g, [g[0] + Math.cos(b) * ll, g[1] + ll * r.range(0.3, 1), g[2] + Math.sin(b) * ll], o.trunk * 0.13, 2, 3, 0.15) } }
   } else if (lod < 2) heads.slice(1, lod ? 5 : 9).forEach((h) => { const t = clamp((h.at[1] - o.puffR * 0.8) / (H * trunkTop) * 0.82, 0.3, 0.95); limb(axis(t), add(h.at, [0, -h.r * 0.3, 0]), o.trunk * lerp(0.45, 0.24, t), lod ? 2 : 3, lod ? 3 : 5) })
   const n = [16, 6, 3][lod], size = (o.card ?? 0.62) * [1, 1.45, 1.6][lod], core = [1, 0, 0][lod]
-  if (o.leaf && form !== 'bare') (lod === 2 && heads.length > 5 ? heads.filter((_, k) => k % 2 === 0).map((h) => ({ at: h.at, r: h.r * 1.22 })) : heads).forEach((h) => puff(s, r, h.at, h.r, q, n, h.r * size, o.leaf!, pic, crown, lift, core))
+  if (o.leaf && form !== 'bare') (lod === 2 && heads.length > 5 ? heads.filter((_, k) => k % 2 === 0).map((h) => { const k = form === 'tall' ? 0.5 : 0.16, c = mid(h.at[1]); return { at: [lerp(h.at[0], c[0], k), form === 'round' ? lerp(h.at[1], c[1], 0.14) : h.at[1], lerp(h.at[2], c[2], k)] as P3, r: h.r * 1.22 } }) : heads).forEach((h) => puff(s, r, h.at, h.r, form === 'tall' ? q * 1.45 : q, n, h.r * size, o.leaf!, pic, crown, lift, core, 0.5, form === 'tall', lod === 2 ? 0.98 : 0.72)) // far off the leaves are too small to draw, so the heart fills the whole puff
   // Curtains of leaves, for willows and jungle giants.
   const veil = form === 'weep' ? { n: [46, 20, 9][lod], c: o.leaf!, l: H * 0.52, p: 'strand' as Pic } : o.vines && lod < 2 && !Shape.toy ? { n: lod ? 5 : 12, c: o.vines, l: H * 0.42, p: 'ivy' as Pic } : null
   if (veil && !Shape.toy) { const cs = [rgb(veil.c.light), rgb(veil.c.mid), rgb(veil.c.dark)]; for (let k = 0; k < veil.n; k++) { const a = k * 2.39996, rr = o.r * r.range(0.62, 1.02), y = lerp(base, H, 0.55) - rr / o.r * H * 0.1, l = Math.min(veil.l * r.range(0.6, 1.1), y - 0.5), x: P3 = [-Math.sin(a) * 0.62 * [1, 1.6, 2.6][lod], 0, Math.cos(a) * 0.62 * [1, 1.6, 2.6][lod]], at: P3 = [crown[0] + Math.cos(a) * rr, y - l / 2, crown[2] + Math.sin(a) * rr]; s.card(at, x, [0, l / 2, 0], veil.p, (p) => ramp(cs, clamp((y - p[1]) / l)), (p) => norm([p[0] - crown[0], 1.6, p[2] - crown[2]]), 1, k & 1) } }
@@ -137,7 +143,7 @@ export function pine(seed: number, o: { tall: number; r: number; trunk: number; 
     const n = lod === 2 ? 3 : 4; for (let k = 0; k < n; k++) { const u = k / n, y = lerp(from * H, H * 0.8, u), w = o.r * (1 - u * 0.72), h = H * lerp(0.4, 0.27, u), c = mixc(cols[0], cols[1], 0.3 + u * 0.7); s.lathe([tilt * u * u, y, 0], [[w * 0.2, h * 0.1], [w * 0.97, -h * 0.05], [w, 0.02], [w * 0.52, h * 0.5], [0.01, h]], [14, 9, 6][lod], (t) => { const k2 = mixc(c, cols[2], clamp(t * 0.7 - 0.1)); return o.snow ? mixc(k2, white, clamp(o.snow * smooth(0.3, 0.75, t) * 1.2)) : k2 }, 'plain') }
     return s.build()
   }
-  const tiers = [Math.round(8 + H * 0.5), Math.round(6 + H * 0.3), 6][lod], arms = [8, 6, 5][lod]
+  const tiers = [Math.round(9 + H * 0.62), Math.round(7 + H * 0.42), 7][lod], arms = [8, 6, 5][lod]
   for (let k = 0; k < tiers; k++) {
     const u = k / (tiers - 1), y = lerp(from * H, H * 0.965, u ** 0.8), L = o.r * ((1 - u) ** 0.86 * r.range(0.9, 1.08) + 0.1), a0 = r.range(0, 6.283), n = Math.max(4, Math.round(arms * (1 - u * 0.4)))
     for (let j = 0; j < n; j++) {
@@ -228,6 +234,20 @@ export function bamboo(seed: number, o: { tall: number; canes: number; r: number
 export function reeds(seed: number, o: { tall: number; n: number; r: number; col: [string, string]; head?: string }, lod: number): BufferGeometry {
   const r = new Rng(`reeds${seed}`), s = new Shape(o.tall, 1.4), c0 = rgb(o.col[0]), c1 = rgb(o.col[1])
   for (let k = 0; k < Math.round(o.n * [1, 0.6, 0.35][lod]); k++) { const a = k * 2.4, d = o.r * Math.sqrt((k + 0.5) / o.n) * r.range(0.8, 1.2), h = o.tall * r.range(0.6, 1.05), x = Math.cos(a) * d, z = Math.sin(a) * d, b = r.range(0, 6.283), w = 0.022 * [1, 1.6, 2.6][lod] * (1 + o.tall * 0.2), lx = Math.cos(b) * h * 0.22, lz = Math.sin(b) * h * 0.22, sx = -Math.sin(b + 0.5) * w, sz = Math.cos(b + 0.5) * w, n = norm([Math.cos(a) * 0.4, 0.9, Math.sin(a) * 0.4]), q: number[] = []; for (const t of lod === 2 ? [0, 1] : [0, 0.55, 1]) { const ww = 1 - t * 0.9; for (const m of [-1, 1]) q.push(s.v([x + lx * t * t + sx * m * ww, h * t - 0.05, z + lz * t * t + sz * m * ww], n, mixc(c0, c1, t), m * 0.5 + 0.5, t, PIC.plain, 0.8)) } for (let e = 0; e + 3 < q.length; e += 2) s.quad(q[e], q[e + 1], q[e + 3], q[e + 2]); if (o.head && k % 3 === 0 && lod < 2) { const c = rgb(o.head); s.tube([[x + lx * 0.8, h * 0.86, z + lz * 0.8], [x + lx * 0.92, h * 0.96, z + lz * 0.92], [x + lx, h * 1.08, z + lz]], [0.028, 0.034, 0.02], 5, () => c, 'plain', 1, 1, 0, true) } }
+  return s.build()
+}
+/** Water lilies: round pads, each with a notch, and a flower between them. */
+export function lily(seed: number, o: { r: number; n: number; leaf: LeafColors; bloom?: string }, lod: number): BufferGeometry {
+  const r = new Rng(`lily${seed}`), s = new Shape(9, 0), cols = [rgb(o.leaf.dark), rgb(o.leaf.mid), rgb(o.leaf.light)], m = [12, 8, 6][lod]
+  for (let k = 0; k < o.n; k++) {
+    const a = k * 2.39996 + r.next(), d = o.r * Math.sqrt((k + 0.15) / o.n), w = o.r * r.range(0.24, 0.42), x = Math.cos(a) * d, z = Math.sin(a) * d, y = 0.012 * k, turn = r.range(0, 6.283), tone = r.range(-0.16, 0.16), mid = s.v([x, y, z], [0, 1, 0], ramp(cols, 0.3 + tone), 0, 0, PIC.plain, 0.3, 0)
+    for (let q = 0; q <= m; q++) { const b = turn + 0.3 + q / m * 5.683, c = Math.cos(b), e = Math.sin(b); s.v([x + c * w, y + 0.018, z + e * w], norm([c * 0.3, 1, e * 0.3]), ramp(cols, 0.72 + tone + 0.18 * Math.cos(q * 2.1)), 0, 0, PIC.plain, 0.3, 0); if (q) s.tri(mid, s.count - 1, s.count - 2) }
+  }
+  if (o.bloom && lod < 2) {
+    const c = rgb(o.bloom), at: P3 = [o.r * 0.2, 0.03, -o.r * 0.24]
+    for (const [n, l, up, off] of lod ? [[7, 0.19, 0.5, 0]] : [[9, 0.2, 0.3, 0], [7, 0.16, 0.85, 0.4]]) for (let k = 0; k < n; k++) { const a = off + k / n * 6.283, x = Math.cos(a), z = Math.sin(a), h = Math.sin(up), f = Math.cos(up), w = l * 0.3, p = (t: number, q: number): P3 => [at[0] + x * f * l * t - z * w * q, at[1] + h * l * t, at[2] + z * f * l * t + x * w * q], nr = norm([-x * h, f, -z * h]), i = [p(0, 0), p(0.55, 1), p(1, 0), p(0.55, -1)].map((v, j) => s.v(v, nr, mixc(c, [1, 1, 1], j === 2 ? 0.05 : j ? 0.35 : 0.6), 0, 0, PIC.plain, 0.6, 0)); s.quad(i[0], i[1], i[2], i[3]) }
+    s.ball([at[0], at[1] + 0.05, at[2]], [0.035, 0.03, 0.035], 0, () => [1, 0.72, 0.12], 'plain')
+  }
   return s.build()
 }
 /** A fallen trunk or a stump. */
@@ -337,20 +357,12 @@ void main() {
   o = vec4( clamp( col, 0.02, 1.0 ), clamp( col, 0.02, 1.0 ), 0.0, a ); }`,
 })
 
-const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; uniform vec4 gPush[4]; varying vec4 vPic; float leafTone;`
+const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; varying vec4 vPic; float leafTone;`
 const FLORA_MAP = /* glsl */`
-{ vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); diffuseColor.a *= smoothstep( 0.06, 0.34, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes */
+{ vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); float rough = step( float( textureSize( tPic, 0 ).x ), 200.0 ); diffuseColor.a *= smoothstep( 0.06 + 0.16 * rough, 0.34 + 0.24 * rough, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes, all the more where weak devices filter less */
   if ( diffuseColor.a < 0.45 ) discard; diffuseColor.a = 1.0;
-  /* leaves right before the eye, and between the eye and the player, thin out; so do limbs above the player's head */
-  bool limb = false;
-  #ifdef USE_FOG
-    limb = gPush[ 0 ].w > 0.0 && vGWorld.y > gPush[ 0 ].y + mix( 0.6, 1.9, smoothstep( 1.6, 3.2, length( vViewPosition ) ) ) && distance( cameraPosition, gPush[ 0 ].xyz ) < 16.0;
-  #endif
-  if ( vPic.w > 0.1 || limb ) { float see = smoothstep( 0.6, 2.6, length( vViewPosition ) );
-    #ifdef USE_FOG
-      if ( gPush[ 0 ].w > 0.0 ) { vec3 a = cameraPosition, b = gPush[ 0 ].xyz + vec3( 0.0, 1.1, 0.0 ) - a; float l = dot( b, b ), t = dot( vGWorld - a, b ) / l; if ( t > 0.0 && t < 0.93 ) see = min( see, smoothstep( 0.6, 1.0, distance( vGWorld, a + b * t ) / ( 0.5 + 0.55 * t * sqrt( l ) ) ) ); }
-    #endif
-    if ( see < 1.0 && see < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
+  /* a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts) */
+  if ( vPic.w > 0.1 ) { float see = smoothstep( 0.3, 0.9, length( vViewPosition ) ); if ( see < 1.0 && see < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
   leafTone = px.r / 0.55; diffuseColor.rgb *= mix( leafTone, leafTone * leafTone, 0.35 ); }`
 const FLORA_COVER = /* glsl */`#include <color_fragment>
 #ifdef USE_FOG
@@ -361,11 +373,11 @@ const FLORA_COVER = /* glsl */`#include <color_fragment>
 export function floraMaterial(g: Game, shine = 0): { material: Material; depth: Material } {
   const uniforms: Record<string, any> = { tPic: { value: leafPictures(g) }, uLeaf: { value: new Vector4(0.9, 0, 0, shine) } }
   const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.defines = { ...m.defines, GECO_WIND: '1.0' }
-  const vert = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPic; varying vec4 vPic;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPic = aPic;') }
+  const vert = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPic; varying vec4 vPic;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPic = aPic;').replace('#include <fog_vertex>', '#include <fog_vertex>\n#if defined( GECO_FADE ) && defined( USE_FOG )\nif ( aPic.w > 0.1 ) { vFade = aFade.x; if ( vFade < 0.004 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }\n#endif') }
   // Twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun.
   const lift = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nuniform vec3 gSunDir;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0\nvSunShadowWorldPosition.xyz += ( gSunDir * 0.55 + normalize( shadowWorldNormal ) * 0.6 ) * mix( 0.08, min( 1.0, 0.2 * length( position ) ), aPic.w > 0.2 ? 1.0 : aPic.w > 0.1 ? 0.8 : 0.0 );\n#endif`) }
   m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, uniforms); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }; vert(s); lift(s)
+    Object.assign(s.uniforms, GLOBALS, uniforms, ownPaint(m)); vert(s); lift(s)
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FLORA_PARS + `\n#ifdef USE_FOG\n${COVER_GLSL}\n#endif`).replace('#include <map_fragment>', FLORA_MAP).replace('#include <color_fragment>', FLORA_COVER)
       .replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT.replace(/uLeaf\.x/g, '( uLeaf.x * min( vPic.w, 1.0 ) )'))
       .replace('float faceDirection', 'float unusedFace').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); if ( vPic.w < 0.2 && ! gl_FrontFacing ) normal = - normal; vec3 nonPerturbedNormal = normal; totalEmissiveRadiance += diffuseColor.rgb * max( 0.0, vPic.w - 1.0 ) * uLeaf.w;')
@@ -381,7 +393,7 @@ export function rockMaterial(ground: { uniforms: Record<string, { value: any }>;
   const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'stone'; if (!ground) { m.color.set(o.color ?? '#8b877d'); m.flatShading = true; return m }
   if (ground.loose) m.defines = { ...m.defines, LOOSE: 1 }; const layer = ground.loose ? '0.0' : '2.0', own = { uRock: { value: new Vector4(o.top ?? 0.6, 1 / (o.tile ?? 3.4), 0, 0) }, uRockTint: { value: new Color(o.color ?? '#ffffff') } }
   m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, ground.uniforms, own); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }
+    Object.assign(s.uniforms, GLOBALS, ground.uniforms, own, ownPaint(m))
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#ifndef LOOSE\n${GRID_GLSL}\n#endif\nattribute vec3 color; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver;`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vWear = color; mat4 im = modelMatrix;\n#ifdef USE_INSTANCING\nim = im * instanceMatrix;\n#endif\nvAt = ( im * vec4( transformed, 1.0 ) ).xyz; vN = normalize( mat3( im ) * objectNormal );\n#ifdef LOOSE\nvOver = ( im * vec4( transformed, 1.0 ) - im[ 3 ] ).y;\n#else\nvOver = vAt.y - groundY( vAt.xz );\n#endif\n}')
     s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n#ifndef LOOSE\n${GRID_GLSL}\n#endif\nprecision highp sampler2DArray; uniform sampler2DArray tGroundA; uniform sampler2DArray tGroundB; uniform sampler2D tColor; uniform sampler2D tNoise; uniform vec4 uRock; uniform vec3 uRockTint; uniform vec3 uTintA; uniform vec3 uTintB; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver; vec3 rockN; float rockAo;`)
@@ -392,13 +404,17 @@ export function rockMaterial(ground: { uniforms: Record<string, { value: any }>;
   #else
     rockN = n0;
   #endif
-  float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.8, 1.6, smoothstep( 0.42, 0.92, vWear.r + ( g1 - 0.5 ) * 0.35 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
+  float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.84, 1.42, smoothstep( 0.46, 0.95, vWear.r + ( g1 - 0.5 ) * 0.2 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
   #ifdef LOOSE
     vec4 gr = vec4( 0.0 ); float cap = 0.0, foot = 0.0;
   #else
     vec4 gr = texture( tColor, gridUv( vAt.xz ) ); float cap = smoothstep( 0.55, 0.86, rockN.y * 0.5 + n0.y * 0.5 + ( g1 - 0.5 ) * 0.5 ) * uRock.x, foot = smoothstep( 0.42, 0.0, vOver + ( g1 - 0.5 ) * 0.45 );
   #endif
-  c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c; rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
+  c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c;
+  #if defined( GROUND_SHINE ) && ! defined( LOOSE )
+    totalEmissiveRadiance += ( c + 0.012 ) * shineAt( gridUv( vAt.xz + n0.xz * 0.8 ) ) * exp( - max( 0.0, vOver ) * 0.7 );
+  #endif
+  rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( rockN, 0.0 ) ).xyz );').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rockAo; reflectedLight.indirectSpecular *= rockAo;')
   }
   m.customProgramCacheKey = () => 'geco-stone' + (ground.loose ? '-loose' : ''); return m
@@ -407,7 +423,7 @@ export function rockMaterial(ground: { uniforms: Record<string, { value: any }>;
 export function crystalMaterial(colors: [string, string, string], power = 1): Material {
   const m = new MeshStandardMaterial({ roughness: 0.12, metalness: 0, flatShading: true }); m.name = 'crystal'; const c = colors.map((x) => ({ value: new Color(x) })), u = { uC0: c[0], uC1: c[1], uC2: c[2], uPow: { value: power } }
   m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, u); s.uniforms.gTint = m.userData.gTint ?? { value: new Vector4(0, 0, 0, 0) }
+    Object.assign(s.uniforms, GLOBALS, u, ownPaint(m))
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color; varying vec3 vCry; varying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCry = color; vLoc = position;')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uC0, uC1, uC2; uniform float uPow; varying vec3 vCry; varying vec3 vLoc;').replace('#include <emissivemap_fragment>', /* glsl */`{ float rimc = 1.0 - abs( dot( normalize( vViewPosition ), normal ) ); vec3 cc = mix( mix( uC0, uC1, 0.35 + 0.65 * vCry.g ), uC2, smoothstep( 0.45, 1.05, vCry.r ) * 0.75 ); float inner = 0.5 + 0.5 * sin( vLoc.y * 1.7 + vCry.g * 19.0 + sin( vLoc.x * 2.3 + vLoc.z * 1.9 + vLoc.y * 0.9 ) * 1.4 ); diffuseColor.rgb = cc * 0.45; totalEmissiveRadiance += cc * uPow * ( 0.22 + 0.55 * vCry.r * vCry.r + 0.9 * pow( rimc, 2.5 ) + 0.16 * inner ) * ( 0.9 + 0.1 * sin( gTime * 1.1 + vCry.g * 20.0 ) ); }`)
   }

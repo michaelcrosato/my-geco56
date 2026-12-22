@@ -4,6 +4,7 @@ import { BufferAttribute, DataTexture, DataUtils, DynamicDrawUsage, FloatType, H
 import type { Game } from '../game'
 import { clamp } from '../core/math'
 import { GROUPS, type Touch } from '../physics/physics'
+import { SHINE_GLSL } from './glow'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085
 const NEAR = new Vector3()
@@ -28,9 +29,10 @@ export class Terrain {
   /** World x (and z) of each grid line. */ readonly xs: Float64Array
   /** Heights, row by row: h[z * N + x]. */ readonly h: Float32Array
   /** Masks per point: 0 variation, 1 path, 2 wetness, 3 grass (0..255 each). */ readonly mask: Uint8Array
+  /** Height of the water that a point belongs to; -1000 where there is none near. */ readonly sea: Float32Array
   readonly tHeight: DataTexture; readonly tNormal: DataTexture; readonly tMask: DataTexture
   /** Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top. */
-  readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 } }
+  readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** Light on the ground from things that glow. */ tShine: { value: DataTexture | null } }
   mesh?: Mesh
   private patches!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry
   private normals: Uint16Array; private body?: any; private stale = true; private key = ''
@@ -39,10 +41,10 @@ export class Terrain {
     const T = this.T = size <= 84 ? 128 : size <= 220 ? 256 : size <= 360 ? 384 : 512, N = this.N = T + 1
     this.cells = T - 2 * MARGIN; this.half = size / 2; this.step = size / this.cells
     this.xs = new Float64Array(N); for (let i = 0; i < N; i++) this.xs[i] = this.coord(i)
-    this.h = new Float32Array(N * N); this.mask = new Uint8Array(N * N * 4); this.normals = new Uint16Array(N * N * 4)
+    this.h = new Float32Array(N * N); this.mask = new Uint8Array(N * N * 4); this.normals = new Uint16Array(N * N * 4); this.sea = new Float32Array(N * N).fill(-1000)
     const tex = (d: any, format: any, type: any, filter: any) => { const t = new DataTexture(d, N, N, format, type); t.magFilter = t.minFilter = filter; t.needsUpdate = true; return t }
     this.tHeight = tex(this.h, RedFormat, FloatType, NearestFilter); this.tNormal = tex(this.normals, RGBAFormat, HalfFloatType, LinearFilter); this.tMask = tex(this.mask, RGBAFormat, undefined, LinearFilter)
-    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) } }
+    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) }, tShine: { value: null } }
   }
   private beyond(k: number) { let s = 0, c = 1; const n = Math.floor(k); for (let i = 0; i < n; i++) { s += c; c *= GROW } return (s + c * (k - n)) * this.step }
   private coord(i: number) { const { M, T, half, step } = this as any; return i < M ? -half - this.beyond(M - i) : i > T - M ? half + this.beyond(i - T + M) : -half + (i - M) * step }
@@ -69,6 +71,8 @@ export class Terrain {
     const T = this.T, N = this.N, m = this.mask, u = clamp(this.at(x), 0, T - 1e-6), v = clamp(this.at(z), 0, T - 1e-6), i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * N + i) * 4 + channel
     return ((m[k] * (1 - a) + m[k + 4] * a) * (1 - b) + (m[k + N * 4] * (1 - a) + m[k + N * 4 + 4] * a) * b) / 255
   }
+  /** Height of the water near a place, -1000 where there is none. */
+  seaAt(x: number, z: number) { return this.sea[Math.round(clamp(this.at(z), 0, this.T)) * this.N + Math.round(clamp(this.at(x), 0, this.T))] }
   /** Runs fn on every grid point within a rectangle: index, x, z. */
   each(x0: number, z0: number, x1: number, z1: number, fn: (k: number, x: number, z: number) => void) {
     const N = this.N, i0 = Math.max(0, Math.floor(this.at(x0))), i1 = Math.min(this.T, Math.ceil(this.at(x1))), j0 = Math.max(0, Math.floor(this.at(z0))), j1 = Math.min(this.T, Math.ceil(this.at(z1)))
@@ -108,7 +112,7 @@ export class Terrain {
     }
     return hit
   }
-  /** Call after changing heights or masks: collider, normals, hollows, and the pictures the shaders read. */
+  /** Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read. */
   finish() {
     this.collide(); const { N, T, h, xs } = this, out = this.normals, half = DataUtils.toHalfFloat
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
@@ -116,7 +120,7 @@ export class Terrain {
       const gx = (h[k + r] - h[k - l]) / (xs[i + r] - xs[i - l]), gz = (h[k + d] - h[k - u]) / (xs[j + (d ? 1 : 0)] - xs[j - (u ? 1 : 0)]), q = 1 / Math.sqrt(1 + gx * gx + gz * gz)
       // How sunken the place is compared with its surroundings: hollows are darker and greener.
       const w = 4, i0 = i > w ? w : i, i1 = i < T - w ? w : T - i, j0 = j > w ? w : j, j1 = j < T - w ? w : T - j, curve = (h[k - i0] + h[k + i1] + h[k - j0 * N] + h[k + j1 * N]) * 0.25 - h[k]
-      out[k * 4] = half(-gx * q); out[k * 4 + 1] = half(-gz * q); out[k * 4 + 2] = half(clamp(curve / (xs[i + i1] - xs[i - i0]) * 2.2, -1, 1)); out[k * 4 + 3] = 0x3c00
+      out[k * 4] = half(-gx * q); out[k * 4 + 1] = half(-gz * q); out[k * 4 + 2] = half(clamp(curve / (xs[i + i1] - xs[i - i0]) * 2.2, -1, 1)); out[k * 4 + 3] = half(this.sea[k])
     }
     this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true
   }
@@ -155,7 +159,7 @@ export class Terrain {
 }
 
 /** Reads the ground in a vertex shader: grid position to world, world to grid, height, normal. */
-export const GRID_GLSL = /* glsl */`
+export const GRID_GLSL = SHINE_GLSL + /* glsl */`
 uniform highp sampler2D tHeight; uniform sampler2D tNormal; uniform sampler2D tMask; uniform vec4 uGrid; uniform vec4 uGrow; uniform vec2 uGridAt;
 float gridH( ivec2 q ) { return texelFetch( tHeight, clamp( q, ivec2( 0 ), ivec2( int( uGrow.w ) ) ), 0 ).r; }
 float gridOut( float k ) { return uGrow.x * ( pow( uGrow.y, k ) - 1.0 ) / ( uGrow.y - 1.0 ); }

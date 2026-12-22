@@ -22,6 +22,7 @@ export interface PostSettings {
   vignette: number; grain: number; fringe: number; sharpen: number
   /** Dark lines around things, in pixels at 1080p. */ ink: number; inkColor: [number, number, number]
   /** Blur away from the focus distance: 0 off, 1 strong. */ dof: number; focus: number; focusRange: number
+  /** Fades what lies well behind the focus: paler, greyer, softer, so that play stands out. 0 off, 1 strong. By itself (-1) it is 0.5 for the 'side' camera and takes the place of dof where a device cannot blur. */ backdrop: number
   /** Blur towards the edges, for speed. */ rush: number
   /** Screen pixels per picture pixel, 0 for full detail. */ pixel: number
   /** Colours per channel, 0 for all. */ palette: number
@@ -30,7 +31,7 @@ export interface PostSettings {
 const _tint = new Vector3()
 export const POST_DEFAULTS: PostSettings = {
   exposure: 1, auto: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
-  bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
+  bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
 export interface Quality { name: string; scale: number; maxPixels: number; msaa: number; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** Samples for the edge of a sun shadow; above 6 they soften with distance. */ taps: number; lights: number; grass: number; view: number; anisotropy: number }
@@ -72,7 +73,7 @@ export class Pipeline {
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
   /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
-  sun?: Object3D; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1
+  sun?: Object3D; /** How strongly this view's backdrop fades, worked out from post.backdrop and the camera. */ backdrop = 0; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1
   private quad: Mesh; private cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1); private holder = new Scene()
   private sets = new Map<string, Targets>()
   private m: Record<string, ShaderMaterial> = {}
@@ -162,7 +163,7 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     // Where ink lines would be. Its smaller copies tell how crowded they are, so ink does not clot in leaves and far detail.
     m.ink = mat('ink', /* glsl */`${DEPTH}${BEND} uniform vec2 uTexel; void main() { o = vec4( smoothstep( 0.012, 0.05, bend( vUv, uTexel ) ), 0.0, 0.0, 1.0 ); }`, { ...depth(), uTexel: u(new Vector2()) })
     m.final = mat('final', FINAL, {
-      ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tInk: u(null), tBeams: u(null), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
+      ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tInk: u(null), tBeams: u(null), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uBack: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
       uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
     })
   }
@@ -204,8 +205,8 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
       if (!Q.msaa) { m.depth.uniforms.tDepth.value = T.scene.depthTexture; this.pass(m.depth, T.needDepth()) }
       L.tScene.value = T.copy.texture; L.tDepth.value = Q.msaa ? T.scene.depthTexture : T.needDepth().depthTexture; L.uRes.value.set(w, h); L.uNearFar.value.set(cam.near, cam.far)
       gl.setRenderTarget(T.scene)
-      // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines fade with it.
-      if (P.ink > 0) { const c = gl.getContext(); c.colorMask(false, false, false, true); c.clearColor(0, 0, 0, 1); c.clear(c.COLOR_BUFFER_BIT); c.colorMask(true, true, true, true); gl.state.buffers.color.reset() }
+      // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines and the faded backdrop with it.
+      if (P.ink > 0 || this.backdrop > 0) { const c = gl.getContext(); c.colorMask(false, false, false, true); c.clearColor(0, 0, 0, 1); c.clear(c.COLOR_BUFFER_BIT); c.colorMask(true, true, true, true); gl.state.buffers.color.reset() }
       gl.render(this.late, cam)
     }
     const src = T.scene.texture, F = m.final.uniforms
@@ -246,7 +247,7 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     setDepth(m.final); F.tMap.value = src; F.uRes.value.set(w, h); F.uTime.value = GLOBALS.gTime.value % 100
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
     F.uA.value.set(P.exposure, P.auto * (F.tLum.value ? 1 : 0), P.contrast, num('saturation')); F.uB.value.set(num('warmth'), P.tintShift, num('split'), P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
-    col('shadows', F.uShadows.value); col('highlights', F.uHighlights.value); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
+    F.uBack.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.uShadows.value); col('highlights', F.uHighlights.value); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
     this.quad.material = m.final; gl.setRenderTarget(out)
     if (!out) { gl.setViewport(view.x, view.y, view.w, view.h); gl.setScissor(view.x, view.y, view.w, view.h); gl.setScissorTest(true) }
     gl.render(this.holder, this.cam)
@@ -275,13 +276,15 @@ class Targets {
 }
 
 const FINAL = /* glsl */`${DEPTH}${BEND}
-uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams; uniform vec2 uRes, uBeams; uniform vec3 uSunlight; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
+uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams; uniform vec2 uRes, uBeams; uniform vec3 uSunlight, uBack; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
 ${AIR_PARS}
 ${AIR_GLSL}
 float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
 // Leaves the middle as it was painted, rounds off the darks a little and rolls bright light off to white, keeping most of its hue.
 vec3 roll( vec3 x ) { const float M = 0.22, S = 0.53; vec3 toe = M * pow( x / M, vec3( 1.28 ) ), top = 1.0 - ( 1.0 - S ) * exp( ( S - x ) / ( 1.0 - S ) ); return mix( mix( toe, x, smoothstep( 0.0, M, x ) ), top, step( S, x ) ); }
-vec3 film( vec3 x ) { x = max( x, vec3( 1e-5 ) ); float m = max( x.r, max( x.g, x.b ) ); vec3 t = roll( vec3( m ) ), keep = mix( x * ( t.x / m ), t, smoothstep( 1.2, 14.0, m ) * 0.85 ); return clamp( mix( keep, roll( x ), 0.5 ), 0.0, 1.0 ); }
+// Firelight on red and brown things would end in plain red. The brighter such an orange gets, the more it leans towards yellow, as to the eye and on film; reds without orange in them stay red.
+vec3 ember( vec3 x ) { float g = x.g / x.r, k = smoothstep( 0.3, 2.2, x.r ) * smoothstep( 0.012, 0.07, ( x.g - x.b ) / x.r ) * ( 1.0 - smoothstep( 0.3, 0.62, g ) ); x.g += x.r * max( 0.0, 0.44 - g ) * 0.58 * k; return x; }
+vec3 film( vec3 x ) { x = ember( max( x, vec3( 1e-5 ) ) ); float m = max( x.r, max( x.g, x.b ) ); vec3 t = roll( vec3( m ) ), keep = mix( x * ( t.x / m ), t, smoothstep( 1.2, 14.0, m ) * 0.85 ); return clamp( mix( keep, roll( x ), 0.5 ), 0.0, 1.0 ); }
 vec3 agx( vec3 c ) { const mat3 I = mat3( 0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104 ), O = mat3( 1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116 );
   c = I * max( c, vec3( 1e-10 ) ); c = clamp( ( log2( c ) + 12.47393 ) / 16.5, 0.0, 1.0 ); vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
   float l = lum( c ); c = l + 1.35 * ( pow( max( c, vec3( 0.0 ) ), vec3( 1.2 ) ) - l ); c = O * c; return pow( max( c, vec3( 0.0 ) ), vec3( 2.2 ) ); }
@@ -290,11 +293,12 @@ vec3 punch( vec3 x ) { x *= 1.12; float l = lum( x ); return film( max( l + ( x 
 vec3 scene( vec2 q ) { vec3 c = texture( tMap, q ).rgb; if ( uOn.x > 0.5 ) { vec2 e = 1.6 / uRes; vec4 d = 0.25 * ( texture( tDof, q + e * vec2( 0.4, 1.0 ) ) + texture( tDof, q + e * vec2( -1.0, 0.4 ) ) + texture( tDof, q + e * vec2( -0.4, -1.0 ) ) + texture( tDof, q + e * vec2( 1.0, -0.4 ) ) ); c = mix( c, d.rgb, smoothstep( 0.04, 0.3, d.a ) ); } return c; }
 void main() {
   vec2 q = uOn.z > 0.5 ? ( floor( vUv * uRes ) + 0.5 ) / uRes : vUv, c = q - 0.5; // whole pixels for the old-console look
-  float asp = uRes.x / uRes.y, r2 = dot( c, c ); vec3 col;
+  float asp = uRes.x / uRes.y, r2 = dot( c, c ), back = 0.0; vec3 col;
+  if ( uBack.x > 0.0 ) { float z = -viewZ( texture( tDepth, q ).r ); back = uBack.x * smoothstep( uBack.y + uBack.z * 0.25, uBack.y * 1.25 + uBack.z * 1.7, z ) * ( z > uNearFar.y * 0.98 ? 0.4 : 1.0 ) * mix( 1.0, smoothstep( 0.35, 1.0, texture( tMap, q ).a ), uOn.y ); }
   if ( uD.z > 0.0 ) { col = vec3( 0.0 ); float n = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); float k = uD.z * 0.09 * smoothstep( 0.02, 0.4, r2 ); for ( int i = 0; i < 9; i ++ ) col += scene( q - c * k * ( float( i ) + n ) / 9.0 ); col /= 9.0; }
   else if ( uD.x > 0.0 ) { vec2 e = c * r2 * uD.x * 0.05; col = vec3( scene( q + e ).r, scene( q ).g, scene( q - e ).b ); }
   else col = scene( q );
-  if ( uD.y > 0.0 ) { vec2 t = 1.0 / uRes; vec3 a = texture( tMap, q + vec2( t.x, 0 ) ).rgb, b = texture( tMap, q - vec2( t.x, 0 ) ).rgb, d = texture( tMap, q + vec2( 0, t.y ) ).rgb, e = texture( tMap, q - vec2( 0, t.y ) ).rgb; vec3 av = ( a + b + d + e ) * 0.25; vec3 lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); col = clamp( col + ( col - av ) * uD.y, min( lo, col ), max( hi, col ) ); }
+  if ( uD.y + back > 0.0 ) { vec2 t = ( 1.0 + back * 1.4 ) / uRes; vec3 a = texture( tMap, q + vec2( t.x, 0 ) ).rgb, b = texture( tMap, q - vec2( t.x, 0 ) ).rgb, d = texture( tMap, q + vec2( 0, t.y ) ).rgb, e = texture( tMap, q - vec2( 0, t.y ) ).rgb; vec3 av = ( a + b + d + e ) * 0.25; vec3 lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); col = mix( clamp( col + ( col - av ) * uD.y, min( lo, col ), max( hi, col ) ), col * 0.2 + av * 0.8, min( 1.0, back * 1.6 ) ); }
   if ( uInk.w > 0.0 ) {
     float d0 = texture( tDepth, q ).r, k = bend( q, uInk.w / uRes ), crowd = textureLod( tInk, q, uOn.w ).r, edge = smoothstep( 0.012, 0.05, k ) * max( smoothstep( 0.42, 0.2, crowd ), smoothstep( 0.35, 0.9, k ) );
     vec3 p = viewPos( q, min( d0, 0.9999 ) ); float air = gecoAirAmount( ( uCamWorld * vec4( p, 1.0 ) ).xyz, uCamWorld[ 3 ].xyz ); col = mix( col, uInk.rgb, edge * ( 1.0 - air ) * 0.92 * mix( 1.0, texture( tMap, q ).a, uOn.y ) );
@@ -302,7 +306,8 @@ void main() {
   if ( uSunlight.r > 0.0 ) { float z = -viewZ( texture( tDepth, q ).r ), s = 0.0, w = 0.0; for ( int x = 0; x < 2; x ++ ) for ( int y = 0; y < 2; y ++ ) { vec2 t = texture( tBeams, q + ( vec2( x, y ) - 0.5 ) * uBeams ).rg; float k = 1e-3 + exp( -abs( t.g - z ) / ( 0.05 * z + 0.05 ) ); s += t.r * k; w += k; } col += uSunlight * s / w; }
   if ( uC.x > 0.0 ) { vec3 b = texture( tBloom, q ).rgb; col += b * uC.x * 0.22; }
   if ( uC.y > 0.0 ) col += texture( tRays, q ).rgb * uC.y * 0.55;
-  float ex = uA.x; if ( uA.y > 0.0 ) { float l = texture( tLum, vec2( 0.5 ) ).r; ex *= pow( clamp( 0.36 / l, 0.3, 14.0 ), uA.y ); }
+  float ex = uA.x, mean = uA.y > 0.0 ? texture( tLum, vec2( 0.5 ) ).r : 0.25; if ( uA.y > 0.0 ) ex *= pow( clamp( 0.36 / mean, 0.3, 14.0 ), uA.y );
+  if ( back > 0.0 ) { vec3 haze = gFogColor + 1e-4; haze = mix( vec3( 1.0 ), haze / lum( haze ), 0.55 ) * mean * 1.15; float l = lum( col ); back *= 1.0 - 0.72 * smoothstep( 1.6, 6.0, l / mean ); col = mix( mix( col, vec3( l ), back * 0.6 ), haze * ( 0.75 + 0.25 * l / ( l + mean ) ), back * 0.62 ); } // the backdrop: less colour, less contrast, towards the haze; fire and lamps keep theirs
   float vg = smoothstep( 1.02, 0.2, length( c * vec2( mix( 1.0, asp, 0.35 ), 1.0 ) ) * 1.15 ); col *= ex * ( 1.0 - min( uC.z * 1.3, 0.96 ) * ( 1.0 - vg * vg ) );
   col *= vec3( 1.0 + uB.x * 0.12, 1.0 - abs( uB.x ) * 0.01 - uB.y * 0.07, 1.0 - uB.x * 0.14 );
   if ( uTone < 0.5 ) col = film( col ); else if ( uTone < 1.5 ) col = agx( col ); else if ( uTone < 2.5 ) col = neutral( col ); else if ( uTone < 3.5 ) col = punch( col );

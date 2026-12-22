@@ -334,7 +334,7 @@ export const combatPlugin: Plugin = {
     }
     const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const d = c.dist(e) - ((e as any).radius ?? 0.5), off = Math.abs(angleTo(c.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
     // What every hit looks like
-    g.flashEntity = (e, info) => { if (info.amount <= 0) return; (e as any).player ? e._dye('#ff3a26', 0.55) : e._dye('#ffffff', 0.85); g.after((e as any).player ? 0.12 : 0.07, () => dye(e)) }
+    g.flashEntity = (e, info) => { if (info.amount > 0) (e as any).player ? e.flash('#ff3a26', 0.55) : e.flash() }
     const make = g.character
     g.character = (model, o = {}) => {
       const c = make(model, o), f = o.fight; c.stamina = c.maxStamina = 0; c._fightT = { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0, broke: 0 }

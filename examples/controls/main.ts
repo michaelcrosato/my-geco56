@@ -11,7 +11,7 @@ game({
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4 - y; x++) g.box({ pos: [(x - (3 - y) / 2) * 1.15, 0.6 + y * 1.05, 7], size: 1, mat: g.pick(['#c98a4b', '#d79a58', '#b87a40']), body: 'dynamic', tag: 'crate' })
     for (const x of [-6, 6]) {
       const post = g.cylinder({ pos: [x, 0.7, 3], r: 0.22, h: 1.4, mat: '#5b4a3c', tag: 'lamp' }), glass = g.ball({ pos: [x, 1.62, 3], r: 0.3, mat: { color: '#ffe2a0', glow: '#ffb648', power: 0.2 } })
-      const light = g.light({ pos: [x, 1.7, 3], color: '#ffb35c', power: 0, range: 11 }); post.data.use = () => { light.power = light.power ? 0 : 1.6; glass.tint('#fff2c8', light.power ? 1 : 0) }
+      const light = g.light({ pos: [x, 1.7, 3], color: '#ffb35c', power: 0, range: 11 }); post.data.use = () => { light.power = light.power ? 0 : 1.6; glass.flash(light.power ? '#fff2c8' : null, 1, Infinity) }
     }
 
     const hero = g.capsule({ pos: [0, 0.85, -4], r: 0.42, h: 1.6, mat: '#3f7fd0', body: 'kinematic', tag: 'hero' })
