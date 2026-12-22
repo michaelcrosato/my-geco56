@@ -83,7 +83,7 @@ export class Ai {
   /** Gives an entity a mind. */
   brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), more?: BrainOptions): Brain {
     if (!(e instanceof Entity)) fail('g.brain() needs an entity first.', "Example: g.brain(g.character('toy_barbarian', { pos: [4, 6], hp: 40 }), 'melee').")
-    const o: BrainOptions = typeof what === 'string' ? { ...more, kind: what } : typeof what === 'function' ? { ...more, states: { think: what }, start: 'think' } : { ...what, ...more }; check(o, 'BrainOptions', 'g.brain')
+    let o: BrainOptions = typeof what === 'string' ? { ...more, kind: what } : typeof what === 'function' ? { ...more, states: { think: what }, start: 'think' } : { ...what, ...more }; check(o, 'BrainOptions', 'g.brain')
     const KINDS: Record<string, KindDef> = (e as any)._minds ?? FEET, wheels = KINDS !== FEET // vehicles have minds of their own
     if (o.kind && !KINDS[o.kind]) fail(`g.brain(): there is no behaviour called "${o.kind}"${wheels ? ' for a vehicle' : FLY.includes(o.kind) ? ' on foot: it is for vehicles' : ''}.`, `${suggest(o.kind, Object.keys(KINDS))} Or write your own: g.brain(e, { states: { … } }).`)
     if (!o.kind && !o.states && o.attacks) o = { ...o, kind: 'melee' } // who has attacks fights
