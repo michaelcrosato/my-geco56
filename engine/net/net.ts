@@ -85,6 +85,17 @@ export class Net {
     if (say) g.say = (who: any, text: string, o: any) => on() ? this.choose(o?.player ?? 'all', (done) => { say(who, text, o).then(() => done(1)); return () => g.ui?.talk?.skip?.() }).then(() => {}) : say(who, text, o)
   }
 
+  /**
+   * Computer players made with g.bot() while an online scene is built: a person stays a person, and the computer only plays for them once
+   * they have left. Whoever leaves without having got one is played like the others.
+   */
+  lendBots() {
+    const g = this.g as any, was = g.bot; if (typeof was !== 'function' || was.lent) return
+    g.bot = Object.assign((p: Player, how: any, o?: any) => {
+      const s = this.session, person = s?.on && p?.input && s.step < s.scene.at && s.seats[p.index]?.bot === false, { device } = p ?? {}, made = was(p, how, o)
+      if (s?.on) s.standIn = [how, o]; if (person) { p.bot = false; p.device = device } return made
+    }, { lent: true })
+  }
   private takeInput() { this.g.inputs.source = (local) => { this.pads?.fill(local); return this.session?.on ? this.session.frames(local) : local } }
   private get setup() { return { where: this.where, ice: this.ice, sim: this.sim, max: this.rules.max, version: this.print ??= this.version() } }
   /** @internal */ get padSetup() { return this.setup }
@@ -236,7 +247,7 @@ export const netPlugin: Plugin = {
   install(g) {
     const n = g.net = new Net(g); if (isPad()) { runPad(n, n.padSetup); return } if (!n.enabled) { exactMath(false); return }
     // Other parts may rearrange the players when a scene starts; online they sit where the host put them.
-    g.plugins.push({ name: 'net seats', order: 999, sceneStart() { const s = n.session; if (s) s.partsListen = s.listening; if (s?.on && (g.players.length !== s.seats.length || g.players.some((p, i) => p.bot !== s.seats[i].bot || p.name !== s.seats[i].name))) { warn('Something changed g.players while an online scene was starting.', 'Online, the lobby decides who plays. Leave g.players and g.inputs.setPlayers alone while g.net.status is not "off".'); s.sit() } } })
+    g.plugins.push({ name: 'net seats', order: 999, sceneStart() { const s = n.session; if (s) s.partsListen = s.listening; n.lendBots(); if (s?.on && (g.players.length !== s.seats.length || g.players.some((p, i) => p.bot !== s.seats[i].bot || p.name !== s.seats[i].name))) { warn('Something changed g.players while an online scene was starting.', 'Online, the lobby decides who plays. Leave g.players and g.inputs.setPlayers alone while g.net.status is not "off".'); s.sit() } } })
   },
   sceneStart(g) { g.net.session?.sceneStart() },
   sceneReady(g) { if (!isPad()) g.net.lobby.sceneReady(); g.net.pads?.seat() },

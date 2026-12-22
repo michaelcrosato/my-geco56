@@ -92,6 +92,14 @@ test('someone who comes late builds the scene for their own character; without a
   const eve = await u.add('Eve'); await eve.eval((g, c) => g.net.join(c), u.code); await u.until((g) => g.net.status === 'playing' && g.net.session.waiting.length === 1); assert.deepEqual(await eve.eval((g) => [g.players.length, g.players.some((p) => p.local)]), [2, false])
   await u.pages[1].eval((g) => g.restart(0)); await u.until((g) => g.players.length === 3 && g.players[2].name === 'Eve' && g.time < 9); assert.equal(await eve.eval((g) => g.state.mine), 2); await u.close()
 })
+test('g.bot() for everyone leaves people their characters, and the computer plays on for those who leave', async () => {
+  for (const who of ['for (const p of g.players)', 'for (const p of g.players) if (p.bot)']) {
+    const s = await room(2, `for (const p of g.players) p.entity = g.ball({ pos: [p.index * 3, 1, 0], body: 'dynamic' })\n${who} (g as any).bot?.(p, 'runner', { skill: 1 })`, { config: 'bots: true', start: false }), [ann, bob] = s.pages
+    await s.all((g) => { g.bot = (p, how, o) => { p.bot = true; p.device = 'bot'; p.think = () => p.input.set({ dir: { x: o.skill, z: 0 } }); p.how = how } }); await ann.eval((g) => g.net.start()); await s.until((g) => g.net.status === 'playing' && g.net.session.step > 30)
+    assert.deepEqual(await bob.eval((g) => g.players.map((p) => [p.bot, p.device])), [[false, 'online'], [false, 'keyboard'], [true, 'bot'], [true, 'bot']]); await bob.eval((g) => g.net.leave()); s.pages.splice(1, 1)
+    await s.until((g) => g.players[1].bot && g.players[1].how === 'runner' && g.players[1].input.dir.x > 0.9); assert.deepEqual(await s.problems(), [[]]); await s.close()
+  }
+})
 test('a new host that had received less than others gets the rest from them', async () => {
   const s = await room(3, ARENA, { config: 'bots: true' }); await s.all(move); const [ann, bob, cy] = s.pages
   await bob.eval((g) => { const s = g.net.session, read = s.steps.bind(s); s.steps = (r) => { if (g.net.host) read(r) }; s.wasDeaf = true }); await new Promise((r) => setTimeout(r, 900)); const [b, c] = await Promise.all([bob, cy].map((x) => x.eval((g) => g.net.session.step))); assert.ok(c > b + 20, `${c} ${b}`)

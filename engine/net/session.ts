@@ -131,7 +131,7 @@ export class Session {
   /** From the plugin whenever a scene starts, before the game's own function builds it. */
   sceneStart() {
     if (!this.on) return
-    const s = this.entering, g = this.g; this.entering = undefined; this.asks = 0; this.open.clear(); this.prints.clear(); this.orders = this.orders.filter((o) => o.o !== 'go' && o.o !== 'tell')
+    const s = this.entering, g = this.g; this.entering = undefined; this.asks = 0; this.standIn = undefined; this.open.clear(); this.prints.clear(); this.orders = this.orders.filter((o) => o.o !== 'go' && o.o !== 'tell')
     if (s) {
       this.scene = s; this.seats = copy(s.seats); this.waiting = []; g.session = copy(s.session); for (const [k, v] of Object.entries(s.shared)) this.h.rules.shared.get(k)?.set(copy(v))
       // Online, everyone reads the host's saved values.
@@ -182,6 +182,7 @@ export class Session {
     if (!this.on || !this.scene || this.step >= this.scene.at) return []
     return this.leads ? this.others.filter((m) => this.guests.get(m.id)?.ready === false).map((m) => m.name) : this.entering || this.starting ? [] : [this.room.member(this.room.host)?.name ?? '']
   }
+  /** How the game last had the computer play for somebody, for those who leave. */ standIn?: [any, any]
   /** How many wait for g.on('join'), and how many of them are parts of the engine: only a game that waits for it makes characters for newcomers. */
   get listening(): number { return (this.g as any).listeners.get('join')?.length ?? 0 } partsListen = 0
   private get going() { return this.on && !this.starting }
@@ -262,7 +263,7 @@ export class Session {
     else if (o.o === 'unwait') this.waiting = this.waiting.filter((w) => w.peer !== o.peer)
     else if (o.o === 'leave') {
       const s = this.seats[o.i], p = g.players[o.i]; if (!s || s.gone) return
-      s.gone = s.bot = true; this.place(p, s); if (this.h.rules.leave === 'remove' && p.entity) { p.entity.remove(); p.entity = undefined }
+      s.gone = s.bot = true; this.place(p, s); if (!p.think && this.standIn) (g as any).bot?.(p, ...this.standIn); if (this.h.rules.leave === 'remove' && p.entity) { p.entity.remove(); p.entity = undefined }
       for (const [id, a] of this.open) if (a.who === o.i) this.answer(id, undefined)
       g.emit('leave', p); this.h.event('leave', p)
     } else if (o.o === 'go') this.h.go(o.name, o.params, o.fade)
