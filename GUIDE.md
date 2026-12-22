@@ -64,7 +64,7 @@ game({
 | | |
 |---|---|
 | Landscapes `g.world`, plants, water: **world** · rooms, dungeons, houses, cities, courses `g.level` `g.dungeon`: **levels** · sky, time, weather, light: **sky** | the art direction `look`: **looks** · boxes, props, surfaces, lamps: **shapes** · *your own models* `g.model`: **models** · searching and adding files: **assets** |
-| People and their moves: **characters** · animals, monsters, mascots from words `g.creature`: **creatures** · minds, enemies, bosses, waves: **ai** · walking there, crowds, bots: **nav** | melee, shooting, pickups, using, zones, checkpoints: **combat** · guns, torches: **guns** · routes, towers, building, picking: **strategy** · grids, tactics, puzzles: **boards** |
+| People and their moves: **characters** · your own model as hero, platform games, ladders, time trials: **heroes** · animals, monsters, mascots from words `g.creature`: **creatures** · minds, enemies, bosses, waves: **ai** · walking there, crowds, bots: **nav** | melee, shooting, pickups, using, zones, checkpoints: **combat** · guns, torches: **guns** · routes, towers, building, picking: **strategy** · grids, tactics, puzzles: **boards** |
 | Cars, karts, planes, boats, tanks: **vehicles** · circuits, races, cups: **racing** · bodies, forces, rays: **physics** | talking, choices, cutscenes: **story** · title, HUD, menus, shops, levels, results: **ui** · effects, marks, screen feel: **fx** · sound, music: **audio** |
 | Actions, pointing, several players at one machine: **controls** · **camera** · rooms and play over the internet: **online** | playing and testing by script: **testing** · plugins, three.js underneath, replacing parts: **engine** |
 

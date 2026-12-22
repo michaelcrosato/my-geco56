@@ -1,15 +1,15 @@
 {
  "up": {
   "GecoError": "Error",
-  "MeshSolid": "Solid",
-  "GroundSolid": "Solid",
   "Nimble": "Entity",
   "Character": "Entity",
+  "Drawn": "Entity",
+  "Rope": "Entity",
   "Creature": "Entity",
   "Hero": "Prop",
   "Prop": "Entity",
-  "Drawn": "Entity",
-  "Rope": "Entity",
+  "MeshSolid": "Solid",
+  "GroundSolid": "Solid",
   "LevelLight": "Light",
   "Door": "Entity",
   "Dungeon": "Level",
@@ -2505,7 +2505,7 @@
      "doc": "Walls protect what is behind them. Default false."
     },
     "fx": {
-     "type": "false | (string & {}) | \"alert\" | \"frost\" | \"block\" | \"muzzle\" | \"puff\" | \"shell\" | \"feathers\" | \"drip\" | \"splash\" | \"crack\" | \"lightning\" | \"smoke\" | \"wind\" | \"swing\" | \"explosion\" | \"explosion_small\" | \"explosion_huge\" | \"explosion_magic\" | \"shockwave\" | \"pulse\" | \"slam\" | \"emp\" | \"fire\" | \"torch\" | \"bonfire\" | \"burn\" | \"flamethrower\" | \"fireball\" | \"embers\" | \"steam\" | \"exhaust\" | \"boost\" | \"jet\" | \"dust\" | \"land\" | \"step\" | \"skid\" | \"dash\" | \"debris\" | \"dig\" | \"hit\" | \"hit_slash\" | \"hit_blunt\" | \"hit_crit\" | \"hit_magic\" | \"sparks\" | \"hit_wall\" | \"blood\" | \"goo\" | \"hit_spark\" | \"parry\" | \"hit_laser\" | \"ripple\" | \"bubbles\" | \"wake\" | \"fountain\" | \"leaves\" | \"petals\" | \"snow\" | \"motes\" | \"fireflies\" | \"mist\" | \"confetti\" | \"fireworks\" | \"coins\" | \"gems\" | \"sparkle\" | \"stars\" | \"pickup\" | \"hearts\" | \"notes\" | \"heal\" | \"levelup\" | \"buff\" | \"debuff\" | \"aura\" | \"shield\" | \"portal\" | \"teleport\" | \"summon\" | \"magic\" | \"freeze\" | \"poison\" | \"holy\" | \"charge\" | \"vortex\" | \"sleep\" | \"dizzy\" | \"question\" | \"glitch\" | \"appear\" | \"vanish\" | \"loot\"",
+     "type": "false | (string & {}) | \"alert\" | \"frost\" | \"muzzle\" | \"puff\" | \"shell\" | \"feathers\" | \"drip\" | \"block\" | \"splash\" | \"crack\" | \"lightning\" | \"smoke\" | \"wind\" | \"swing\" | \"explosion\" | \"explosion_small\" | \"explosion_huge\" | \"explosion_magic\" | \"shockwave\" | \"pulse\" | \"slam\" | \"emp\" | \"fire\" | \"torch\" | \"bonfire\" | \"burn\" | \"flamethrower\" | \"fireball\" | \"embers\" | \"steam\" | \"exhaust\" | \"boost\" | \"jet\" | \"dust\" | \"land\" | \"step\" | \"skid\" | \"dash\" | \"debris\" | \"dig\" | \"hit\" | \"hit_slash\" | \"hit_blunt\" | \"hit_crit\" | \"hit_magic\" | \"sparks\" | \"hit_wall\" | \"blood\" | \"goo\" | \"hit_spark\" | \"parry\" | \"hit_laser\" | \"ripple\" | \"bubbles\" | \"wake\" | \"fountain\" | \"leaves\" | \"petals\" | \"snow\" | \"motes\" | \"fireflies\" | \"mist\" | \"confetti\" | \"fireworks\" | \"coins\" | \"gems\" | \"sparkle\" | \"stars\" | \"pickup\" | \"hearts\" | \"notes\" | \"heal\" | \"levelup\" | \"buff\" | \"debuff\" | \"aura\" | \"shield\" | \"portal\" | \"teleport\" | \"summon\" | \"magic\" | \"freeze\" | \"poison\" | \"holy\" | \"charge\" | \"vortex\" | \"sleep\" | \"dizzy\" | \"question\" | \"glitch\" | \"appear\" | \"vanish\" | \"loot\"",
      "optional": true,
      "doc": "The effect to show. Default 'explosion'."
     },
@@ -2685,7 +2685,7 @@
    "doc": "One layer of an effect: a kind of particle, how many, how they start and how they change.",
    "props": {
     "sprite": {
-     "type": "\"ball\" | \"square\" | \"heart\" | (string & {}) | \"rays\" | \"ring\" | \"drop\" | \"paw\" | \"claw\" | \"dot\" | \"glow\" | \"puff\" | \"wisp\" | \"splash\" | \"spark\" | \"glint\" | \"flare\" | \"pillar\" | \"burst\" | \"wave\" | \"slash\" | \"arc\" | \"cut\" | \"bolt\" | \"swirl\" | \"flame\" | \"bubble\" | \"flake\" | \"star\" | \"plus\" | \"note\" | \"skull\" | \"zed\" | \"arrow\" | \"bang\" | \"what\" | \"rune\" | \"shard\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"orb\" | \"cage\"",
+     "type": "\"ball\" | \"square\" | \"heart\" | (string & {}) | \"rays\" | \"drop\" | \"paw\" | \"claw\" | \"dot\" | \"glow\" | \"puff\" | \"ring\" | \"wisp\" | \"splash\" | \"spark\" | \"glint\" | \"flare\" | \"pillar\" | \"burst\" | \"wave\" | \"slash\" | \"arc\" | \"cut\" | \"bolt\" | \"swirl\" | \"flame\" | \"bubble\" | \"flake\" | \"star\" | \"plus\" | \"note\" | \"skull\" | \"zed\" | \"arrow\" | \"bang\" | \"what\" | \"rune\" | \"shard\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"orb\" | \"cage\"",
      "optional": true,
      "doc": "Its picture. Clouds: puff ball wisp flame. Light: glow dot spark glint flare rays pillar bolt. Force: burst ring wave slash arc cut swirl. Things: drop splash bubble flake shard star heart plus note skull zed arrow bang what rune hex square. 'orb' and 'cage' are balls of energy. Or a library flipbook."
     },
@@ -2695,7 +2695,7 @@
      "doc": "Small solid pieces instead of a picture: rock splinter metal glass ice gem coin leaf petal feather paper shell bone."
     },
     "decal": {
-     "type": "\"square\" | \"heart\" | \"rays\" | \"ring\" | \"paw\" | \"claw\" | \"glow\" | \"halo\" | \"circle\" | \"burst\" | \"wave\" | \"swirl\" | \"flake\" | \"star\" | \"plus\" | \"skull\" | \"arrow\" | \"rune\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"target\"",
+     "type": "\"square\" | \"heart\" | \"rays\" | \"paw\" | \"claw\" | \"glow\" | \"halo\" | \"ring\" | \"circle\" | \"burst\" | \"wave\" | \"swirl\" | \"flake\" | \"star\" | \"plus\" | \"skull\" | \"arrow\" | \"rune\" | \"hex\" | \"crack\" | \"scorch\" | \"splat\" | \"blob\" | \"foot\" | \"hole\" | \"target\"",
      "optional": true,
      "doc": "A mark on the ground instead: scorch crack splat ring wave blob … (docs: fx)."
     },
@@ -2795,7 +2795,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "\"box\" | \"ball\" | \"line\" | \"ring\" | \"shell\" | \"body\" | \"disc\"",
+     "type": "\"box\" | \"ball\" | \"shell\" | \"body\" | \"line\" | \"ring\" | \"disc\"",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -3174,6 +3174,16 @@
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
     },
+    "look": {
+     "type": "LookName",
+     "optional": true,
+     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
+    },
+    "post": {
+     "type": "Partial<PostSettings>",
+     "optional": true,
+     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
+    },
     "controls": {
      "type": "string[] | ControlsOptions",
      "optional": true,
@@ -3198,16 +3208,6 @@
      "type": "Record<string, VoiceKind | \"heart\" | \"sarah\" | \"sky\" | \"bella\" | \"aoede\" | \"nova\" | \"kore\" | \"nicole\" | \"emma\" | \"isabella\" | \"michael\" | \"puck\" | \"fenrir\" | \"echo\" | \"onyx\" | \"santa\" | \"george\" | \"fable\" | \"daniel\" | \"lewis\" | (string & {}) | CastOptions>",
      "optional": true,
      "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
-    },
-    "look": {
-     "type": "LookName",
-     "optional": true,
-     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
-    },
-    "post": {
-     "type": "Partial<PostSettings>",
-     "optional": true,
-     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
     "menu": {
      "type": "false | ShellOptions",
@@ -12598,7 +12598,7 @@
   {
    "on": "Game",
    "name": "add",
-   "sig": "add(object: Object3D, o?: EntityOptions & BodyOptions): Entity",
+   "sig": "add(object: Object3D, o: PropOptions & Steered): Hero",
    "doc": "Puts your own three.js object in the world as an entity, with a body if you ask for one.",
    "file": "engine/game.ts"
   },
@@ -19152,6 +19152,13 @@
    "name": "glide",
    "sig": "glide: boolean | number",
    "doc": "Press jump again in the air and hold it: sails down slowly. A number is the most seconds for each flight.",
+   "file": "engine/char/skills.ts"
+  },
+  {
+   "on": "Skills",
+   "name": "glider",
+   "sig": "glider: Tint | false",
+   "doc": "Colour of the cloth it glides under. People have one by themselves (false: none); your own models get one when you set a colour.",
    "file": "engine/char/skills.ts"
   },
   {

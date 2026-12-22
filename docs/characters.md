@@ -1,5 +1,5 @@
 # Characters
-> `g.character(name, { control: true })` is a finished player: runs, jumps, climbs stairs, animates, and the camera follows.
+> `g.character(name, { control: true })` is a finished player: runs, jumps, climbs stairs, animates, and the camera follows. Anything can be one: `g.model(…).put({ control: true })`; that, and wall jumps, ledges, gliding, ladders, ropes, rails: docs heroes.
 
 ```ts
 const hero = g.character('ranger_f', { pos: [0, 0], control: true, hp: 100, hold: 'sword_1', fight: true })
@@ -9,7 +9,7 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 
 **Controls work by naming actions** in `game({ controls: ['jump', 'sprint', 'roll', 'dash', 'crouch', 'attack', 'heavy', 'block', 'lock'] })`. Those you list do the right thing by themselves; leave one out and it does not exist. Set `hero.steers = false` to take over.
 
-**Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), tall, turn`.
+**Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), tall, turn`. `skills: ['wall', 'ledge', 'glide']` adds moves of platform games.
 
 **Camera**: `camera: 'third' | 'first' | 'top' | 'iso' | 'side' | false` or options (docs: camera). `strafe: true` keeps facing where the camera looks.
 

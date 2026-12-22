@@ -347,7 +347,7 @@ export const combatPlugin: Plugin = {
     }
     g.checkpoint = (at, yaw) => { const p = toVec(at, new Vector3(), (x, z) => g.groundAt(x, z)); g.state.$checkpoint = [p.x, p.y, p.z, yaw ?? null] }
     g.respawn = (e) => {
-      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { e.player.camera.yaw = e.yaw; e.player.camera.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
+      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
     }
   },
   sceneStart(g) { (this as any).usable.length = 0; void g },

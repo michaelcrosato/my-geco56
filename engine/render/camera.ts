@@ -119,7 +119,7 @@ export class CameraRig {
     const same = this.mode === mode && this.target === target, was = this.mode, cam = this.three
     this.mode = mode; this.o = opt; this.target = target instanceof Entity || (Array.isArray(target) && target[0] instanceof Entity) ? target as any : toVec(target as Place, new Vector3(), (x, z) => this.g.groundAt(x, z))
     if (mode === 'rail') this.lay(opt.path); else this.track = undefined
-    const tall = (target as any).height as number | undefined; this.distance = opt.distance ?? (mode === 'side' && target instanceof Entity && tall ? 9 + 3.4 * clamp(tall, 0.4, 3) : DEFAULTS[mode].distance); if (!same) this.dolly = 1
+    const tall = (target as any).height as number | undefined; this.distance = opt.distance ?? (mode === 'side' && target instanceof Entity && tall ? 8.2 + 3.4 * clamp(tall, 0.4, 3) : DEFAULTS[mode].distance); if (!same) this.dolly = 1
     // From one way of looking to another it glides, unless there was nothing to look at before.
     if (!same && was !== 'free' && !this.fresh && (opt.blend ?? 0.7) > 0 && !this.film) this.from = { p: cam.position.clone(), q: cam.quaternion.clone(), t: 0, s: opt.blend ?? 0.7, at: this.aim.clone(), fov: cam.fov }
     if (!same) { this.pitch = opt.pitch ?? DEFAULTS[mode].pitch; this.yaw = opt.yaw ?? (mode === 'iso' ? Math.PI * 0.75 : mode === 'side' ? (target as any).skills?.plane === 'z' ? Math.PI / 2 : Math.PI : target instanceof Entity && (mode === 'third' || mode === 'first' || mode === 'chase') ? target.yaw : 0); this.fresh = true }
@@ -243,8 +243,8 @@ export class CameraRig {
     const side = o.shoulder ?? 0.62 * this.brawl; if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
     if (o.collide ?? D.collide) {
       // What it aims at may lag behind or lie beside the hero: it must not be on the other side of a wall.
-      if (T instanceof Entity) { _h.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); _h.y += h; const gap = _k.copy(this.seat).sub(_h).length(); if (gap > 0.05) { const w = this.g.physics.sweep(_h, _k, 0.2, { max: gap, ignore: [T], tag: '\u0000none' }); if (w) this.seat.copy(_h).addScaledVector(_k, Math.max(0, w.dist - 0.02) / gap) } }
-      const ask = { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }, free = (d: Vector3) => this.g.physics.sweep(this.seat, d, 0.22, ask)?.dist ?? dist, room = free(dir), want = room < dist ? Math.max(0.12, room - 0.05) / dist : 1
+      if (T instanceof Entity) { _h.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); _h.y += h; const gap = _k.copy(this.seat).sub(_h).length(); if (gap > 0.05) { const w = this.g.physics.sweep(_h, _k, 0.24, { max: gap, ignore: [T], tag: '\u0000none' }); if (w) this.seat.copy(_h).addScaledVector(_k, Math.max(0, w.dist - 0.03) / gap) } }
+      const ask = { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }, thin = Math.min(0.18, ((T as any)?.radius ?? 0.4) * 0.8), free = (d: Vector3) => this.g.physics.sweep(this.seat, d, thin, ask)?.dist ?? dist, room = free(dir), want = room < dist ? Math.max(0.12, room - 0.05) / dist : 1
       // With a wall right behind, it looks down from higher up instead of into the back of a head.
       let up = 0; if (this.mode === 'third') { const base = rise - this.over, at0 = (p: number) => { _k.set(-Math.sin(way) * Math.cos(p), Math.sin(p), -Math.cos(way) * Math.cos(p)); return free(_k) }, low = this.over > 0.02 ? at0(base) : room; if (low < Math.min(2, dist * 0.42)) { let best = low * 1.35 + 0.3; for (const x of [0.45, 0.9]) if (base + x < 1.45) { const q = at0(base + x); if (q > best) { best = q * 1.25; up = x } } } } this.over = this.fresh ? up : damp(this.over, up, up > this.over ? 5 : 1.6, dt)
       this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly

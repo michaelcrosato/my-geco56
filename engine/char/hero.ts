@@ -134,5 +134,5 @@ export const heroPlugin: Plugin = {
   },
   sceneStart(g) { const x = gearOf(g); x.climb.length = x.rails.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
   postTick(g, dt) { if (loadsOf(g).length) stepLoads(g, dt); for (const r of runsOf(g)) r.tick(dt) },
-  frame(g, dt) { for (const p of g.players) if (p.entity instanceof Character && p.entity.skills.glide) showGlider(g, p.entity, g.paused ? 0 : dt); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
+  frame(g, dt) { for (const p of g.players) if (p.entity && (p.entity as any).skills?.glide && (p.entity instanceof Character || (p.entity as Hero).skills.glider && p.entity instanceof Hero)) showGlider(g, p.entity, g.paused ? 0 : dt); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
 }

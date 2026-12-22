@@ -83,7 +83,7 @@ const _a = new Vector3(), _b = new Vector3(), _n = new Vector3(), _t = new Vecto
 
 export class Skills implements SkillsOptions {
   wall = false; ledge = false; glide: boolean | number = false; pound: boolean | number = false; slide = false; stomp: boolean | number = false
-  /** Colour of the cloth people glide under. false: none. */ glider?: Tint | false
+  /** Colour of the cloth it glides under. People have one by themselves (false: none); your own models get one when you set a colour. */ glider?: Tint | false
   /** Dashes before it must land again. */ dashes = 1
   /** The special move it is making, or nothing. */ state: Doing | '' = ''
   /** Seconds since that began. */ t = 0
@@ -207,7 +207,7 @@ export class Skills implements SkillsOptions {
     for (const c of list) {
       if (!c.e.alive) continue; const mid = e.pos.y + e.height * 0.62, p = c.e.pos
       if (c.kind === 'rope') {
-        const s = clamp(p.y - mid, 0.3, c.h), at = c.at(s, _a); if (Math.abs(p.y - mid - s) > 0.6 || m.grounded && this.my < 0.5) continue; const dx = e.pos.x - at.x, dz = e.pos.z - at.z; if (dx * dx + dz * dz > (e.radius + 0.4) ** 2) continue
+        const s = clamp(p.y - mid, 0.3, c.h), at = c.at(s, _a); if (Math.abs(p.y - mid - s) > 0.75 || m.grounded && this.my < 0.5) continue; const dx = e.pos.x - at.x, dz = e.pos.z - at.z; if (dx * dx + dz * dz > (e.radius + 0.4) ** 2) continue
         const w = c.swing!; if (w.rider?.alive) continue; w.rider = e; this.s = clamp(c.h > s ? s : c.h, 0.4, c.h - 0.1); w.vx += e.vel.x / Math.max(1.5, this.s) * 0.85; w.vz += e.vel.z / Math.max(1.5, this.s) * 0.85; this.climb = c; this.set('rope'); this.climb = c
       } else {
         const up = e.pos.y - p.y; if (up < -0.6 || up > c.h + 0.12) continue; const dx = e.pos.x - p.x, dz = e.pos.z - p.z, o = c.out, d = dx * o.x + dz * o.z, side = Math.abs(dx * o.z - dz * o.x); if (side > c.w / 2 + e.radius * 0.6 || Math.abs(d) > e.radius + 0.75) continue
@@ -221,13 +221,14 @@ export class Skills implements SkillsOptions {
   }
   /** Lands on a rail under its feet, or catches a line over its head. */
   private mount(): boolean {
-    const e = this.e, list = gearOf(e.g).rails, p = e.pos; if (!list.length || this.again > 0) return false
+    const e = this.e, m0 = e.mover!, list = gearOf(e.g).rails, p = e.pos; if (!list.length || this.again > 0) return false
     for (const r of list) {
-      if (!r.e.alive) continue; const y = p.y + (r.hang ? e.height * e._reach : 0); if (p.x < r.lo.x - 1 || p.x > r.hi.x + 1 || p.z < r.lo.z - 1 || p.z > r.hi.z + 1 || y < r.lo.y - 1 || y > r.hi.y + 1 || !r.hang && e.vel.y > 1) continue
-      let best = 0.75, k = -1; const near = 0.42 + e.radius * 0.5; for (let i = 0; i < r.points.length; i++) { const q = r.points[i], dy = q.y - y, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < near + r.step && Math.abs(dy) < 0.5 + Math.max(0, -e.vel.y / 60) && d + Math.abs(dy) < best + r.step) { best = d + Math.abs(dy) - r.step; k = i } }
+      if (!r.e.alive) continue; const y = p.y + (r.hang ? e.height * e._reach : 0); if (p.x < r.lo.x - 1 || p.x > r.hi.x + 1 || p.z < r.lo.z - 1 || p.z > r.hi.z + 1 || y < r.lo.y - 1 || p.y > r.hi.y + 1 || !r.hang && e.vel.y > 1) continue
+      let best = 0.75, k = -1; const near = 0.42 + e.radius * 0.5; for (let i = 0; i < r.points.length; i++) { const q = r.points[i], dy = r.hang ? q.y - clamp(q.y, p.y + e.height * 0.4, y) : q.y - y, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < near + r.step && Math.abs(dy) < 0.5 + Math.max(0, -e.vel.y / 60) && d + Math.abs(dy) < best + r.step) { best = d + Math.abs(dy) - r.step; k = i } }
       if (k < 0) continue; this.s = k * r.step; r.along(this.s, _t); let v = e.vel.x * _t.x + e.vel.z * _t.z; if (Math.abs(v) < 1) v = (e.wish.x * _t.x + e.wish.z * _t.z || Math.sin(e.yaw) * _t.x + Math.cos(e.yaw) * _t.z) >= 0 ? 1 : -1
-      if (!r.closed && (this.s <= 0.3 && v < 0 || this.s >= r.length - 0.3 && v > 0)) continue
-      this.rail = r; this.rate = 0; this.set(r.hang ? 'zip' : 'rail'); this.rail = r; this.rate = Math.sign(v) * Math.max(Math.abs(v), r.speed * 0.75); this.v.copy(_t).multiplyScalar(this.rate); e._fresh(); this.left = this.dashes; this.air = 0; this.armed = false; this.same.set(0, 0, 0); e.g.sfx?.('clank', { at: e, volume: 0.35 }); return true
+      // Nobody means to leave by the end they have just come on at.
+      if (!r.closed && (v < 0 ? this.s < 2.5 : this.s > r.length - 2.5) && r.length > 5) { if (Math.abs(v) > r.speed * 1.2) continue; v = -v }
+      this.rail = r; this.rate = 0; this.set(r.hang ? 'zip' : 'rail'); this.rail = r; if (r.hang) m0.lift = clamp(p.y - (r.points[k].y - e.height * e._reach), -0.7, 0.7); this.rate = Math.sign(v) * Math.max(Math.abs(v), r.speed * 0.75); this.v.copy(_t).multiplyScalar(this.rate); e._fresh(); this.left = this.dashes; this.air = 0; this.armed = false; this.same.set(0, 0, 0); e.g.sfx?.('clank', { at: e, volume: 0.35 }); return true
     }
     return false
   }
@@ -300,7 +301,7 @@ export class Skills implements SkillsOptions {
       }
       case 'glide': {
         const most = typeof this.glide === 'number' ? this.glide : Infinity; this.air += dt; if (m.grounded || this.air > most || !this.hold) { this.set(''); return false }
-        const s = e.speed * 1.1, x = e.wish.x * s - v.x, z = e.wish.z * s - v.z, l = Math.hypot(x, z), a = Math.min(l, (e.wish.lengthSq() > 0.05 ? 16 : 4) * dt); if (l > 1e-5) { v.x += x / l * a; v.z += z / l * a }
+        const s = e.speed * 1.1, x = e.wish.x * s - v.x, z = e.wish.z * s - v.z, l = Math.hypot(x, z), a = Math.min(l, (e.wish.lengthSq() > 0.05 ? 16 : 7) * dt); if (l > 1e-5) { v.x += x / l * a; v.z += z / l * a }
         const want = this.lift || -1.9; v.y += clamp(want - v.y, -26 * dt, (this.lift ? 40 : 55) * dt); this.lift = 0; m.move(dt); if (m.grounded) { this.set(''); e.emit('land', 2) } else if (this.ledge && this.again <= 0 && this.edge()) return true; if (!e.strafe && e.wish.lengthSq() > 0.02) this.turn(e.wish.x, e.wish.z, dt, 7); return true
       }
       case 'pound': {

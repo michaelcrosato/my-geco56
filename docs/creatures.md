@@ -8,7 +8,7 @@ const foe = g.creature('slime', { pos: [6, 0], seed: 4, hp: 30, team: 'wild' }) 
 const odd = g.creature({ body: 'pear', eyes: 'big', eyeCount: 3, horns: 'ram', arms: 'long', color: 'teal' })
 const newcomer = g.creature({ seed: 77 })                                  // nobody has seen this one; any number works
 ```
-No download; one draw call for all of them.
+No download; one draw call.
 
 ## Kinds
 **Animals** panda pig cat dog bear rabbit frog penguin chick cow fox koala tiger elephant sheep mouse monkey duck owl lion wolf horse deer raccoon squirrel hedgehog turtle giraffe unicorn dinosaur dragon · **small and wet** bee ladybug spider crab fish shark octopus bat · **monsters** slime ghost monster imp golem alien robot · **scary** shade stalker lurker · **things** mushroom cactus pumpkin snowman strawberry carrot egg
@@ -18,7 +18,7 @@ Ask for another (zebra, goblin, boar, whale, yeti, bird, zombie …) and the err
 Change anything on a kind, or combine from nothing: `body plan legs feet arms head neck snout nose ears horns antennae tail wings fins spikes tuft eyes eyeCount lids mouth teeth cheeks belly pattern material hat sizes extra`. `plan`: biped quadruped hop fly float swim crawl. `material`: soft smooth fuzzy slimy metal glow stone. `sizes: { head: 1.3, arms: 1.5 }` multiplies parts. `lids: -0.8` looks mean.
 
 ## Playing and moving
-With `control: true` these work if `controls` lists them: jump sprint dash roll attack heavy block. Numbers: `speed` (running), `walk`, `sprint`, `jump` (metres), `jumps: 2`, `strafe`, `mass`.
+With `control: true` these work if `controls` lists them: jump sprint dash roll attack heavy block. Numbers: `speed` (running), `walk`, `sprint`, `jump` (metres), `jumps: 2`, `strafe`, `mass`. `skills`, ladders, ropes: docs heroes.
 
 By itself it walks, gallops, hops or flies as fast as it really moves, paddles in deep water, flinches when hurt, and falls and vanishes when its `hp` run out.
 
