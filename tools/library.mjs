@@ -36,6 +36,27 @@ export function describeAsset({ kind, name, m, more = [], who }) {
   if (who) s.push('for ' + who.join(', '))
   return `${name.padEnd(24)} ${s.join(', ')}${more.length ? `   also ${more.slice(0, 14).join(' ')}${more.length > 14 ? ' …' : ''}` : ''}`
 }
+/** A search that begins with one of these words means that kind of thing: "icon moth", "sound of rain". */
+const LEAD = { icon: 'icon', icons: 'icon', sound: 'sfx', sounds: 'sfx', sfx: 'sfx', model: 'model', models: 'model' }
+/** Names of icons: those with all the words, or, where no icon has them all, with any. */
+function iconsFor(q) {
+  const w = q.toLowerCase().split(/[\s_]+/).filter(Boolean), all = Object.keys(loadCatalog().icons), has = (n, x) => n.split('_').some((p) => p.startsWith(x)) || n.includes(x), rank = (n) => (n === w.join('_') ? 0 : w.some((x) => n.split('_')[0] === x) ? 1 : 2)
+  const hits = all.filter((n) => w.every((x) => has(n, x))); return (hits.length ? hits : w.length > 1 ? all.filter((n) => w.some((x) => n.split('_').includes(x))) : []).sort((a, b) => rank(a) - rank(b) || a.length - b.length)
+}
+/** ./geco find */
+export function find(text, flags) {
+  const style = flags.style && String(flags.style), kit = flags.kit && String(flags.kit), many = text.includes(','); let kind = flags.kind ? LEAD[flags.kind] ?? String(flags.kind) : undefined
+  if (!text.trim() && !kind && !kit) { const c = loadCatalog(), n = {}; for (const [k, m] of c.map) { const x = m.type && m.type !== 'prop' ? m.type : k.split(':')[0]; if (x !== 'texture') n[x] = (n[x] ?? 0) + 1 } console.log(`The library has ${Object.entries(n).map(([k, v]) => `${v} ${k}`).join(', ')}, ${Object.keys(c.icons).length} icons.\nSearch: ./geco find wooden barrel`); return }
+  // The first word sets the kind for all that follow, until another one does.
+  const asks = text.split(',').map((x) => x.trim()).filter(Boolean).map((q) => { const [first, ...rest] = q.split(/\s+/), lead = !flags.kind && rest.length ? LEAD[first.toLowerCase()] : undefined; if (lead) { kind = lead; q = rest.join(' ').replace(/^of /, '') } return { q, kind } }); if (!asks.length) asks.push({ q: '', kind })
+  const hitsOf = ({ q, kind }) => kind === 'icon' ? [] : foldVariants(searchLibrary(q, { kind, style, kit }))
+  if (many) { // one line each
+    for (const a of asks) { const by = new Map(); for (const h of hitsOf(a)) { const l = by.get(h.kind) ?? []; if (l.length < 6) l.push(h.name + (h.more?.length ? ` (${h.more.slice(0, 5).join(' ')}${h.more.length > 5 ? ' …' : ''})` : '')); by.set(h.kind, l) } if (!a.kind || a.kind === 'icon') { const l = iconsFor(a.q).slice(0, a.kind ? 8 : 5); if (l.length) by.set('icon', l) } console.log(`${a.q}: ${[...by].slice(0, 6).map(([k, l]) => `${k} ${l.join(', ')}`).join(' · ') || 'nothing'}`) } return
+  }
+  const a = asks[0], hits = hitsOf(a), max = +(flags.max ?? 24), kinds = [...new Set(hits.slice(0, max).map((h) => h.kind))], icons = a.q && (!a.kind || a.kind === 'icon') ? iconsFor(a.q).slice(0, a.kind ? 40 : 12) : []
+  for (const k of kinds) { console.log(`${k}:`); for (const h of hits.slice(0, max)) if (h.kind === k) console.log('  ' + describeAsset(h)) } if (icons.length) console.log(`icon:\n  ${icons.join(' ')}`)
+  if (!hits.length && !icons.length) throw new UsageError(`The library has no${a.kind ? ` ${a.kind}` : 'thing'} for "${a.q}".`, 'Try a broader word, or build it: ./geco docs shapes, ./geco docs creatures.'); if (hits.length > max) console.log(`… ${hits.length - max} more; narrow it with --kind or --style, or --max 60`)
+}
 /** Renders assets side by side with their names. */
 export async function lookAt(names, file, { moves = [] } = {}) {
   const c = loadCatalog(), items = []

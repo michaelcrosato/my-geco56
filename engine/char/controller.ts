@@ -48,7 +48,7 @@ export class Mover {
         let hit = false
         for (let b = 0; b < balls; b++) {
           _c.copy(e.pos); _c.y += balls === 1 ? bottom : bottom + (top - bottom) * b / (balls - 1)
-          const p = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, own, skip); if (!p) continue
+          const p = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip); if (!p) continue
           _n.set(_c.x - p.point.x, _c.y - p.point.y, _c.z - p.point.z); let dist = _n.length()
           if (!p.isInside && dist >= r - 1e-4) continue
           if (dist < 1e-6) { _n.copy(e.vel).multiplyScalar(-1).setY(0); if (_n.lengthSq() < 1e-6) _n.set(0, 1, 0); _n.normalize(); dist = 0 } else _n.divideScalar(p.isInside ? -dist : dist)

@@ -276,6 +276,20 @@ export class Shell {
     this.run = { mode, level, list }; this.g.save.$last = { mode: mode?.id, level: level?.id }
     this.go(level?.scene ?? mode?.scene ?? 'play', { ...mode?.params, ...level?.params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) })
   }
+  /** @internal A scene started by a script begins as if chosen in the menus, so stars, unlocking and Next work: params.mode and params.level name the entries, a value for one of menu.options sets that option, and players says how many people play at this machine. Returns what the scene gets. */
+  chosen(scene: string, params: any = {}) {
+    const { g } = this, { players: n } = params, p = g.config.players, most = typeof p === 'number' ? p : p?.max ?? 1
+    if (typeof n === 'number') { if (!(n >= 1 && n <= most)) fail(`players: ${n} is not possible, ${most} can play at one machine.`, `Set players: { max: ${Math.max(2, Math.round(n) || 2)} } in game().`); this.acted = false; g.inputs.setPlayers(n); for (const x of g.players) { x.bot = false; x.name = `${this.word('player')} ${x.index + 1}` } }
+    const people = g.players.filter((x) => !x.bot).length; for (const x of g.players) if (x.bot) x.name = `CPU ${x.index + 1 - people}`
+    if (g.config.menu === false) return params
+    const same = (a: unknown, b: unknown) => String(a) === String(b), at = (m?: Mode, l?: Level) => (l?.scene ?? m?.scene ?? 'play') === scene, has = (m?: Mode) => this.levelsOf(m).find((l) => same(l.id, params.level) && at(m, l)), { modes, options } = this.o
+    const mode = modes.find((m) => params.mode !== undefined ? same(m.id, params.mode) && (at(m) || has(m)) : params.level !== undefined && has(m)), level = mode || !modes.length ? has(mode) : undefined
+    const known = (k: string, list: { id: unknown }[]) => { if (params[k] !== undefined && list.length && !list.some((x) => same(x.id, params[k]))) warn(`The menu has no ${k} "${params[k]}".`, `It has: ${[...new Set(list.map((x) => x.id))].join(', ')}.`) }
+    known('level', [this.o.levels, ...modes.map((m) => m.levels || [])].flat()); known('mode', modes)
+    for (const [k, v] of Object.entries(params)) if (options[k]) { const all = options[k].choices ?? [true, false]; if (all.includes(v as never)) this.setOption(k, v); else warn(`The option ${k} cannot be ${JSON.stringify(v)}.`, `Choices: ${all.join(', ')}.`) }
+    this.run = { mode, level, list: level ? this.levelsOf(mode) : [] }; if (mode || level) this.g.save.$last = { mode: mode?.id, level: level?.id }
+    return { ...mode?.params, ...level?.params, ...params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) }
+  }
   /** Changes scene from a menu: closes it and lets time run so the fade can finish. */
   go(name: string, params: any = {}) {
     if (this.leaving) return

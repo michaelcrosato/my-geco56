@@ -2,8 +2,11 @@ import type { Game, Player } from './index'
 /** Plays the game in a test or in ./geco play. All times are game time, which runs as fast as the computer can. */
 export interface Pilot {
   g: Game; p: Player; hero: any
-  /** Enters a scene at once, as if chosen from the menu. */ start(scene?: string, params?: any): Promise<void>
+  /** Which player the script steers. 0 is the first, 1 the second. */ who: number
+  /** What --each gave this run: { level: 2 }. */ arg: any
+  /** Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine. */ start(scene?: string, params?: any): Promise<void>
   wait(seconds?: number): Promise<void>
+  /** Presses everything at random, like an impatient player; the same way every time. */ mash(seconds?: number, seed?: number): Promise<void>
   /** Lets time pass until fn() is true; fails after timeout seconds of game time. */ until(fn: () => any, timeout?: number, what?: string): Promise<boolean>
   /** Presses actions for one step. */ press(...actions: string[]): void
   hold(...actions: string[]): void; release(...actions: string[]): void
@@ -17,8 +20,16 @@ export interface Pilot {
   drag(x0: number, y0: number, x1: number, y1: number): Promise<void>
   /** Moves the camera for the next pictures; view() gives it back. */ view(from?: any, at?: any, fov?: number): void
   shot(label?: string): Promise<void>
+  /** Saves the picture without the display as assets/<name>.jpg of the game, for level cards: image: 'name'. */ picture(name: string, o?: { size?: [number, number] }): Promise<void>
   log(...values: any[]): void
   expect(value: any, message?: string): void; equal(a: any, b: any, message?: string): void; near(a: number, b: number, by?: number, message?: string): void
 }
-/** A test. Files in the game's tests folder are run by ./geco test. */
-export function test(name: string, fn: (t: Pilot, g: Game) => any, o?: { device?: 'desktop' | 'phone' | 'portrait' | 'tablet' | 'tv'; seed?: number }): void
+export interface TestOptions {
+  device?: 'desktop' | 'phone' | 'portrait' | 'tablet' | 'tv'
+  seed?: number | string
+  /** Scene to begin in, and what it gets. Default 'play'. */ scene?: string; params?: any
+  quality?: 'low' | 'medium' | 'high' | 'ultra'
+  /** Seconds of real time until it is given up. Default 150. */ limit?: number
+}
+/** A test. Files in the game's tests folder are run by ./geco test. They may import the game's own files, and see the values the running game uses. */
+export function test(name: string, fn: (t: Pilot, g: Game) => any, o?: TestOptions): void

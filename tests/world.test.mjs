@@ -102,3 +102,8 @@ test('a landscape is solid in the same places every time it is built, and online
   }
   assert.ok(all[0].length > 100); for (const x of all.slice(1)) assert.deepEqual(x, all[0])
 })
+test('nobody walks off the end of a landscape', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 80, trees: 0, grass: 0 }); g.character('ranger_f', { pos: [0, 25], control: true })`, { config: `controls: ['sprint']` })
+  for (const move of [[0, 1], [1, 1]]) { await s.eval((g, m) => { g.player.input.set({ move: m, hold: ['sprint'] }) }, move); await s.run(8); const p = await s.eval((g) => g.player.entity.pos.toArray()); assert.ok(Math.abs(p[0]) < 41 && Math.abs(p[2]) < 41 && p[1] > -5, `stands at ${p}`) }
+  await s.close()
+})

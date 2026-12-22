@@ -42,6 +42,10 @@ export class Clock {
   /** Set when a wait finished on this step, so the loop lets async code run before the next one. */
   woke = false
 
+  private sleeping = 0
+  /** @internal Some code waits for game time to pass. */
+  get waiting() { return this.sleeping > 0 || this.untils.length > 0 || this.tweens.some((t) => t.resolve) }
+
   /** Calls fn once after some seconds. */
   after(seconds: number, fn: () => void): Handle { return this.add(seconds, 0, fn) }
   /** Calls fn again and again, first after one interval. */
@@ -57,7 +61,7 @@ export class Clock {
     return { cancel() { job.dead = true }, get done() { return job.dead } }
   }
   /** For async code: await g.wait(1). Never finishes if the scene ends first. */
-  wait(seconds: number): Promise<void> { return new Promise((r) => { this.after(seconds, () => { this.woke = true; r() }) }) }
+  wait(seconds: number): Promise<void> { this.sleeping++; return new Promise((r) => { this.after(seconds, () => { this.sleeping--; this.woke = true; r() }) }) }
   /** For async code: waits until test() is true, and gives back its value. */
   until<T>(test: () => T): Promise<T> { return new Promise((r) => { this.untils.push({ test, resolve: r, dead: false }) }) }
 
@@ -119,5 +123,5 @@ export class Clock {
     this.untils = this.untils.filter((u) => !u.dead)
   }
   /** Forgets everything scheduled. The scene calls this when it ends. */
-  clear() { for (const j of this.jobs) j.dead = true; for (const t of this.tweens) t.dead = true; this.jobs = []; this.tweens = []; this.untils = []; this.time = 0; this.tick = 0 }
+  clear() { for (const j of this.jobs) j.dead = true; for (const t of this.tweens) t.dead = true; this.jobs = []; this.tweens = []; this.untils = []; this.sleeping = 0; this.time = 0; this.tick = 0 }
 }

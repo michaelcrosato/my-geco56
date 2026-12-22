@@ -7608,6 +7608,41 @@
     }
    }
   },
+  "TestOptions": {
+   "doc": "",
+   "props": {
+    "device": {
+     "type": "\"portrait\" | \"desktop\" | \"phone\" | \"tablet\" | \"tv\"",
+     "optional": true,
+     "doc": ""
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": ""
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to begin in, and what it gets. Default 'play'."
+    },
+    "params": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    },
+    "quality": {
+     "type": "\"low\" | \"high\" | \"medium\" | \"ultra\"",
+     "optional": true,
+     "doc": ""
+    },
+    "limit": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of real time until it is given up. Default 150."
+    }
+   }
+  },
   "ThemeOptions": {
    "doc": "Your own colours and fonts on top of a theme.",
    "props": {
@@ -16579,6 +16614,13 @@
   },
   {
    "on": "Pilot",
+   "name": "arg",
+   "sig": "arg: any",
+   "doc": "What --each gave this run: { level: 2 }.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
    "name": "click",
    "sig": "click(text: string): Promise<void>",
    "doc": "Clicks a button by its text.",
@@ -16607,9 +16649,23 @@
   },
   {
    "on": "Pilot",
+   "name": "mash",
+   "sig": "mash(seconds?: number, seed?: number): Promise<void>",
+   "doc": "Presses everything at random, like an impatient player; the same way every time.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
    "name": "move",
    "sig": "move(x?: number, y?: number): void",
    "doc": "Pushes the move stick: x right, y forward.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "picture",
+   "sig": "picture(name: string, o?: { size?: [number, number] }): Promise<void>",
+   "doc": "Saves the picture without the display as assets/<name>.jpg of the game, for level cards: image: 'name'.",
    "file": "engine/test.d.ts"
   },
   {
@@ -16623,7 +16679,7 @@
    "on": "Pilot",
    "name": "start",
    "sig": "start(scene?: string, params?: any): Promise<void>",
-   "doc": "Enters a scene at once, as if chosen from the menu.",
+   "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine.",
    "file": "engine/test.d.ts"
   },
   {
@@ -16652,6 +16708,13 @@
    "name": "view",
    "sig": "view(from?: any, at?: any, fov?: number): void",
    "doc": "Moves the camera for the next pictures; view() gives it back.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "who",
+   "sig": "who: number",
+   "doc": "Which player the script steers. 0 is the first, 1 the second.",
    "file": "engine/test.d.ts"
   },
   {
