@@ -35,6 +35,21 @@
     }
    }
   },
+  "AutopilotOptions": {
+   "doc": "",
+   "props": {
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Close enough, in metres. Default 0.7."
+    },
+    "timeout": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives up after this many seconds of game time. Default 60."
+    }
+   }
+  },
   "BodyOptions": {
    "doc": "How something takes part in physics.",
    "props": {
@@ -92,6 +107,251 @@
      "type": "boolean",
      "optional": true,
      "doc": "Passes through characters."
+    }
+   }
+  },
+  "BossPhaseOptions": {
+   "doc": "",
+   "props": {
+    "below": {
+     "type": "number",
+     "optional": false,
+     "doc": "Starts when health falls to this share, 1 to 0."
+    },
+    "pattern": {
+     "type": "BossAttack[]",
+     "optional": false,
+     "doc": "What it does, one after another, over and over: combo, slam, charge, leap, spin, volley, fan, summon, rest, or functions of your own."
+    },
+    "pace": {
+     "type": "number",
+     "optional": true,
+     "doc": "Multiplies speed and shortens pauses. Default 1."
+    },
+    "enter": {
+     "type": "((b: Brain) => void)",
+     "optional": true,
+     "doc": "Runs when the phase begins."
+    }
+   }
+  },
+  "BotOptions": {
+   "doc": "",
+   "props": {
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 clumsy to 1 sharp. Default from the player's difficulty option, else 0.5."
+    },
+    "foe": {
+     "type": "string",
+     "optional": true,
+     "doc": "Whom it goes for: a tag. Default everybody it can hurt."
+    },
+    "collect": {
+     "type": "string",
+     "optional": true,
+     "doc": "What a collector picks up: a tag. Default 'pickup'."
+    },
+    "dir": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Which way a runner runs: [x, z]. Default ahead, [0, 1]."
+    },
+    "middle": {
+     "type": "Place",
+     "optional": true,
+     "doc": "For a brawler: the middle of the arena, which it stays close to. Default the middle of the players."
+    }
+   }
+  },
+  "BrainOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "BrainKind",
+     "optional": true,
+     "doc": "The ready-made behaviour to start from."
+    },
+    "sight": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it sees, in metres."
+    },
+    "fov": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it sees, in radians. Default 2.3. Once alarmed it looks all round."
+    },
+    "hearing": {
+     "type": "number",
+     "optional": true,
+     "doc": "How well it hears: 1 is normal, 0 deaf, 2 twice as far."
+    },
+    "foe": {
+     "type": "string | Entity | ((e: any) => boolean)",
+     "optional": true,
+     "doc": "Whom it goes for: a tag, an entity or a test. Default: everybody with health on another team, which includes the players."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far its attack reaches, in metres."
+    },
+    "cooldown": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between its attacks."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health one hit takes."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Knock-back of a hit, in metres per second."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed, in metres per second."
+    },
+    "aggression": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 hangs back, 1 is always at you."
+    },
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 clumsy to 1 deadly: how fast it reacts, how well it aims, how many attack at once. Default from the player's difficulty option, else 0.5."
+    },
+    "windup": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of warning before a blow lands. Never shorter than 0.25."
+    },
+    "home": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where it belongs: it returns there when it is calm. Default where it stands."
+    },
+    "leash": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it may stray from home before it gives up a chase. Default no limit."
+    },
+    "patrol": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Its round while it is calm."
+    },
+    "roam": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it strolls about while it is calm. 0 stands still."
+    },
+    "notice": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it takes to be sure of somebody at middle distance. Raise it for sneaking games. Default 0.35."
+    },
+    "memory": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it goes on hunting somebody it no longer sees. Default 5."
+    },
+    "cone": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows on the ground what it sees, stopped by walls and coloured by its mood. For sneaking games."
+    },
+    "signs": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows ? over its head when it grows suspicious and ! when it has seen somebody."
+    },
+    "calls": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which its shout brings others of its team. Default 12, 0 keeps quiet."
+    },
+    "jump": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Jumps over gaps up to this wide, in metres. true is 3."
+    },
+    "fly": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hovers at this height above the ground, in metres."
+    },
+    "shot": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to g.shoot, on top of its own settings: { model: 'arrow', speed: 30, color: 'cyan' }."
+    },
+    "strike": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to the character's strike(), on top of its own settings: { move: 'punch', arc: 1.5 }."
+    },
+    "moves": {
+     "type": "Record<string, string>",
+     "optional": true,
+     "doc": "Moves a character plays: { idle, windup, shoot, eat, taunt … }: your own names for them."
+    },
+    "leader": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "For companions: whom it stays with. Default the player."
+    },
+    "places": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "For villagers: places it visits."
+    },
+    "phases": {
+     "type": "BossPhaseOptions[]",
+     "optional": true,
+     "doc": "For bosses: what it does at which health."
+    },
+    "states": {
+     "type": "Record<string, BrainState>",
+     "optional": true,
+     "doc": "Your own states, added to the ready-made ones or used alone."
+    },
+    "start": {
+     "type": "string",
+     "optional": true,
+     "doc": "The state it begins in."
+    },
+    "onAttack": {
+     "type": "((target: any, b: Brain) => void)",
+     "optional": true,
+     "doc": "Does the attack itself in place of the built-in blow or shot."
+    },
+    "onSee": {
+     "type": "((target: any, b: Brain) => void)",
+     "optional": true,
+     "doc": "It has just become sure of somebody."
+    },
+    "onLose": {
+     "type": "((target: any, b: Brain) => void)",
+     "optional": true,
+     "doc": "It has just lost track of its target."
+    },
+    "onAlert": {
+     "type": "((level: Alert, b: Brain) => void)",
+     "optional": true,
+     "doc": "Its mood changed: 'calm', 'suspicious', 'alert' or 'lost'. Good for marks over its head and for music."
+    },
+    "tick": {
+     "type": "((b: Brain, dt: number) => void)",
+     "optional": true,
+     "doc": "Runs on every step, whatever state it is in."
     }
    }
   },
@@ -177,6 +437,76 @@
      "type": "[number, number]",
      "optional": true,
      "doc": "Lowest and highest the player can look, in radians: [down, up]."
+    }
+   }
+  },
+  "ChaseOptions": {
+   "doc": "",
+   "props": {
+    "lead": {
+     "type": "number",
+     "optional": true,
+     "doc": "Runs to where the target will be in this many seconds, to cut it off. Default 0."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default: running for goTo, chase and flee, walking for wander and patrol."
+    },
+    "walk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walks instead of running."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Close enough, in metres. Default 0.4, or touching for chase."
+    },
+    "look": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Keeps facing this while it moves, stepping sideways or backwards."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives up after this many seconds. Default never."
+    }
+   }
+  },
+  "CircleOptions": {
+   "doc": "",
+   "props": {
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 goes round to the left, -1 to the right. Default whichever is free."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default: running for goTo, chase and flee, walking for wander and patrol."
+    },
+    "walk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walks instead of running."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Close enough, in metres. Default 0.4, or touching for chase."
+    },
+    "look": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Keeps facing this while it moves, stepping sideways or backwards."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives up after this many seconds. Default never."
     }
    }
   },
@@ -267,6 +597,46 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself."
+    },
+    "brain": {
+     "type": "BrainKind | BrainOptions",
+     "optional": true,
+     "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai"
+    }
+   }
+  },
+  "FleeOptions": {
+   "doc": "",
+   "props": {
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far away is safe, in metres. Default 14."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default: running for goTo, chase and flee, walking for wander and patrol."
+    },
+    "walk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walks instead of running."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Close enough, in metres. Default 0.4, or touching for chase."
+    },
+    "look": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Keeps facing this while it moves, stepping sideways or backwards."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives up after this many seconds. Default never."
     }
    }
   },
@@ -318,16 +688,6 @@
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
     },
-    "look": {
-     "type": "LookName",
-     "optional": true,
-     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
-    },
-    "post": {
-     "type": "Partial<PostSettings>",
-     "optional": true,
-     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
-    },
     "controls": {
      "type": "string[] | ControlsOptions",
      "optional": true,
@@ -337,6 +697,46 @@
      "type": "number | PlayersOptions",
      "optional": true,
      "doc": "One player if left out."
+    },
+    "look": {
+     "type": "LookName",
+     "optional": true,
+     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
+    },
+    "post": {
+     "type": "Partial<PostSettings>",
+     "optional": true,
+     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
+    }
+   }
+  },
+  "GoOptions": {
+   "doc": "",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default: running for goTo, chase and flee, walking for wander and patrol."
+    },
+    "walk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walks instead of running."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Close enough, in metres. Default 0.4, or touching for chase."
+    },
+    "look": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Keeps facing this while it moves, stepping sideways or backwards."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives up after this many seconds. Default never."
     }
    }
   },
@@ -510,6 +910,161 @@
     }
    }
   },
+  "NavDoorOptions": {
+   "doc": "",
+   "props": {
+    "open": {
+     "type": "((by: Entity) => void)",
+     "optional": true,
+     "doc": "Called by a walker that wants to pass. Default: the door's own open(), or an 'interact' event on it."
+    },
+    "locked": {
+     "type": "(() => boolean)",
+     "optional": true,
+     "doc": "True while nobody can pass. Default: the door's own locked."
+    }
+   }
+  },
+  "NavLinkOptions": {
+   "doc": "",
+   "props": {
+    "both": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Can be used in both directions. Default true."
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it seems, in metres. Default the distance."
+    },
+    "use": {
+     "type": "((who: Entity, to: Vector3) => void)",
+     "optional": true,
+     "doc": "Moves the walker from one end to the other, for lifts, ladders and portals. Without it the walker hops across."
+    }
+   }
+  },
+  "NavShowOptions": {
+   "doc": "",
+   "props": {
+    "map": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The ground that can be walked on. Default true."
+    },
+    "ways": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The ways that walkers follow. Default true."
+    },
+    "minds": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "What brains see, their state and mood. Default true."
+    }
+   }
+  },
+  "NavZoneOptions": {
+   "doc": "",
+   "props": {
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much walkers dislike it: 1 is normal ground, 5 is only worth it when the way round is five times as long, 0.5 draws them in."
+    },
+    "block": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Nobody walks here."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Metres: [width, depth], for a rectangle instead of a circle."
+    }
+   }
+  },
+  "PathOptions": {
+   "doc": "",
+   "props": {
+    "as": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Takes the size and the abilities of this entity."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Half as wide as the walker, in metres. Default 0.35."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "How tall the walker is. Default 1.8."
+    },
+    "jump": {
+     "type": "number",
+     "optional": true,
+     "doc": "Widest gap it can jump over, in metres. Default 0: it only walks."
+    },
+    "drop": {
+     "type": "number",
+     "optional": true,
+     "doc": "Deepest it may drop down, in metres. Default 0."
+    },
+    "swim": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "May cross deep water."
+    },
+    "partial": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "When there is no way, gives the way to the nearest place it can reach instead of null."
+    }
+   }
+  },
+  "PatrolOptions": {
+   "doc": "",
+   "props": {
+    "wait": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it waits at each point. Default 1."
+    },
+    "back": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Goes back the way it came at the end instead of starting over."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default: running for goTo, chase and flee, walking for wander and patrol."
+    },
+    "walk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walks instead of running."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Close enough, in metres. Default 0.4, or touching for chase."
+    },
+    "look": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Keeps facing this while it moves, stepping sideways or backwards."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives up after this many seconds. Default never."
+    }
+   }
+  },
   "PlayersOptions": {
    "doc": "",
    "props": {
@@ -622,6 +1177,11 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself."
+    },
+    "brain": {
+     "type": "BrainKind | BrainOptions",
+     "optional": true,
+     "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai"
     },
     "body": {
      "type": "BodyKind",
@@ -803,6 +1363,11 @@
      "optional": true,
      "doc": "Seconds until it removes itself."
     },
+    "brain": {
+     "type": "BrainKind | BrainOptions",
+     "optional": true,
+     "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai"
+    },
     "body": {
      "type": "BodyKind",
      "optional": true,
@@ -867,6 +1432,91 @@
      "type": "number",
      "optional": true,
      "doc": "Hour of the day, 0 to 24. Default 14."
+    }
+   }
+  },
+  "SpawnPlaceOptions": {
+   "doc": "Where newcomers appear.",
+   "props": {
+    "at": {
+     "type": "Place | Place[] | \"around\"",
+     "optional": true,
+     "doc": "A place, a list of places to choose from, or 'around': near the player but out of sight. Default 'around'."
+    },
+    "distance": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "For 'around': metres from the player, [least, most]. Default [13, 24]."
+    },
+    "most": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most of them alive at once; the others wait their turn. Default 14."
+    }
+   }
+  },
+  "SpawnerOptions": {
+   "doc": "",
+   "props": {
+    "spawn": {
+     "type": "(at: [number, number, number], n: number) => Entity | void",
+     "optional": false,
+     "doc": "Makes one: (at) => entity."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between them. Default 3."
+    },
+    "total": {
+     "type": "number",
+     "optional": true,
+     "doc": "Stops after this many. Default never."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Only works while a player is within this many metres of its place."
+    },
+    "when": {
+     "type": "(() => boolean)",
+     "optional": true,
+     "doc": "Only works while this is true."
+    },
+    "onDone": {
+     "type": "(() => void)",
+     "optional": true,
+     "doc": "The last one of total is beaten."
+    },
+    "at": {
+     "type": "Place | Place[] | \"around\"",
+     "optional": true,
+     "doc": "A place, a list of places to choose from, or 'around': near the player but out of sight. Default 'around'."
+    },
+    "distance": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "For 'around': metres from the player, [least, most]. Default [13, 24]."
+    },
+    "most": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most of them alive at once; the others wait their turn. Default 14."
+    }
+   }
+  },
+  "SquadOptions": {
+   "doc": "",
+   "props": {
+    "formation": {
+     "type": "\"line\" | \"column\" | \"wedge\" | \"block\" | \"ring\"",
+     "optional": true,
+     "doc": "How they stand: side by side, one behind the other, in a wedge, in a block, or in a ring. Default 'block'."
+    },
+    "gap": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres between them. Default 1.6."
     }
    }
   },
@@ -942,6 +1592,126 @@
      "type": "(() => void)",
      "optional": true,
      "doc": "Called once at the end."
+    }
+   }
+  },
+  "WanderOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle of the area. Default where it stands now."
+    },
+    "rest": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Seconds it stands still between strolls: [least, most]. Default [1.5, 5]."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default: running for goTo, chase and flee, walking for wander and patrol."
+    },
+    "walk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walks instead of running."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Close enough, in metres. Default 0.4, or touching for chase."
+    },
+    "look": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Keeps facing this while it moves, stepping sideways or backwards."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives up after this many seconds. Default never."
+    }
+   }
+  },
+  "WaveOptions": {
+   "doc": "",
+   "props": {
+    "enemies": {
+     "type": "string | Record<string, number>",
+     "optional": false,
+     "doc": "Who comes, by the names that are handed to spawn: '5 bandit_m, 2 hunter_m', or { grunt: 5, archer: 2 }."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between one and the next. Default 0.6."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of calm before it comes. Default 4, the first 1.5."
+    },
+    "group": {
+     "type": "number",
+     "optional": true,
+     "doc": "This many arrive together at one place. Default 1."
+    },
+    "data": {
+     "type": "any",
+     "optional": true,
+     "doc": "Your own values, handed to onWave."
+    }
+   }
+  },
+  "WavesOptions": {
+   "doc": "",
+   "props": {
+    "spawn": {
+     "type": "((name: string, at: [number, number, number], wave: number) => Entity | void)",
+     "optional": true,
+     "doc": "Makes one of them: (name, at) => { const e = g.character(name, { pos: at, hp: 30, tag: 'enemy' }); g.brain(e, 'melee'); return e }."
+    },
+    "left": {
+     "type": "number",
+     "optional": true,
+     "doc": "The next wave comes when this many are left. Default 0: all must be beaten first."
+    },
+    "endless": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "After the last wave they start again, each time with this many times as many. true is 1.3."
+    },
+    "onWave": {
+     "type": "((n: number, wave: WaveOptions) => void)",
+     "optional": true,
+     "doc": "A wave begins. n counts from 1."
+    },
+    "onClear": {
+     "type": "((n: number) => void)",
+     "optional": true,
+     "doc": "Everybody of a wave is beaten."
+    },
+    "onDone": {
+     "type": "(() => void)",
+     "optional": true,
+     "doc": "The last wave is beaten."
+    },
+    "at": {
+     "type": "Place | Place[] | \"around\"",
+     "optional": true,
+     "doc": "A place, a list of places to choose from, or 'around': near the player but out of sight. Default 'around'."
+    },
+    "distance": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "For 'around': metres from the player, [least, most]. Default [13, 24]."
+    },
+    "most": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most of them alive at once; the others wait their turn. Default 14."
     }
    }
   }
@@ -1075,6 +1845,20 @@
   },
   {
    "on": "Entity",
+   "name": "chase",
+   "sig": "chase(target: Entity, o?: ChaseOptions): Trip",
+   "doc": "Keeps after something that moves until you say otherwise.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "circle",
+   "sig": "circle(target: Place, r?: number, o?: CircleOptions): Trip",
+   "doc": "Goes round something at a distance, facing it.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
    "name": "die",
    "sig": "die(info?: Hurt)",
    "doc": "Ends its life: runs death handlers, then removes it. Characters fall first.",
@@ -1103,6 +1887,13 @@
   },
   {
    "on": "Entity",
+   "name": "flee",
+   "sig": "flee(from: Place, o?: FleeOptions): Trip",
+   "doc": "Runs from something, and is done when it is far enough away.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
    "name": "forward",
    "sig": "forward",
    "doc": "The way it looks, as a unit vector.",
@@ -1110,10 +1901,24 @@
   },
   {
    "on": "Entity",
+   "name": "goTo",
+   "sig": "goTo(to: Place, o?: GoOptions): Trip",
+   "doc": "Goes to a place or up to a thing, around whatever is in the way. Await it: true when it got there, false when it could not.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
    "name": "hurt",
    "sig": "hurt(amount: number, o?: HurtOptions): number",
    "doc": "Takes health away, with knock-back and effects. Returns the damage done.",
    "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "legs",
+   "sig": "legs: Legs",
+   "doc": "The part that carries out orders: size, speeds, what it can jump. Made when first used.",
+   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Entity",
@@ -1135,6 +1940,13 @@
    "sig": "on(event: EntityEvent, fn: (a: any, b: any) => void)",
    "doc": "Runs fn whenever the event happens to this entity. Returns a function that stops it.",
    "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "patrol",
+   "sig": "patrol(points: Place[], o?: PatrolOptions): Trip",
+   "doc": "Walks from point to point, over and over.",
+   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Entity",
@@ -1173,6 +1985,13 @@
   },
   {
    "on": "Entity",
+   "name": "stop",
+   "sig": "stop(): void",
+   "doc": "Stands still and forgets its order. For characters it also ends the move being played.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Entity",
    "name": "tint",
    "sig": "tint(c: Tint | null, amount?)",
    "doc": "Tints everything it is made of. Pass null to undo.",
@@ -1191,6 +2010,13 @@
    "sig": "visible",
    "doc": "Shows or hides it.",
    "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Entity",
+   "name": "wander",
+   "sig": "wander(r?: number, o?: WanderOptions): Trip",
+   "doc": "Strolls about within some metres of where it stands.",
+   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Entity",
@@ -1215,6 +2041,13 @@
   },
   {
    "on": "Game",
+   "name": "ai",
+   "sig": "ai: Ai",
+   "doc": "Everything that thinks: g.ai.skill, g.ai.brains.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Game",
    "name": "all",
    "sig": "all(tag: string): any[]",
    "doc": "Every living entity with a tag.",
@@ -1229,6 +2062,13 @@
   },
   {
    "on": "Game",
+   "name": "autopilot",
+   "sig": "autopilot(player?: Player): Autopilot",
+   "doc": "Plays for a person, for tests: await g.autopilot().goTo(door); .attack(enemy); .use(chest). It presses the player's own buttons.",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Game",
    "name": "ball",
    "sig": "ball(o: ShapeOptions): Prop",
    "doc": "A ball, centred on pos.",
@@ -1236,10 +2076,24 @@
   },
   {
    "on": "Game",
+   "name": "bot",
+   "sig": "bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot",
+   "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower; or your own function, which calls p.input.set({ … }).",
+   "file": "engine/ai/bots.ts"
+  },
+  {
+   "on": "Game",
    "name": "box",
    "sig": "box(o: ShapeOptions): Prop",
    "doc": "A box, centred on pos.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Game",
+   "name": "brain",
+   "sig": "brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), o?: BrainOptions): Brain",
+   "doc": "Gives an entity a mind: g.brain(orc, 'melee', { damage: 12 }). It sees, hears, hunts and fights by itself.",
+   "file": "engine/ai/ai.ts"
   },
   {
    "on": "Game",
@@ -1348,6 +2202,13 @@
   },
   {
    "on": "Game",
+   "name": "nav",
+   "sig": "nav: Nav",
+   "doc": "The walkable map: ways, random places, zones, doors, links. g.nav.show() draws it.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Game",
    "name": "near",
    "sig": "near(at: Place, radius: number, tag: string, except?: any): any[]",
    "doc": "Living entities with a tag within a distance, nearest first.",
@@ -1359,6 +2220,13 @@
    "sig": "nearest(at: Place, tag: string, radius?, except?: any): any | undefined",
    "doc": "The nearest living entity with a tag, within a distance.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "noise",
+   "sig": "noise(at: Place, loud?: number, by?: Entity): number",
+   "doc": "Makes a sound that brains can hear: loud is the distance in metres at which it carries (steps 8, a door 12, a shot 30). Walls muffle it.",
+   "file": "engine/ai/ai.ts"
   },
   {
    "on": "Game",
@@ -1380,6 +2248,13 @@
    "sig": "over",
    "doc": "True once the round has been won or lost, until the next scene.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "path",
+   "sig": "path(from: Place, to: Place, o?: PathOptions): Vector3[] | null",
+   "doc": "The way from one place to another as a list of corners, or null when there is none. Works over everything that was built, on all storeys.",
+   "file": "engine/ai/ai.ts"
   },
   {
    "on": "Game",
@@ -1509,10 +2384,24 @@
   },
   {
    "on": "Game",
+   "name": "spawner",
+   "sig": "spawner(o: SpawnerOptions): Spawner",
+   "doc": "Makes something again and again, never more at once than most: g.spawner({ spawn: (at) => …, every: 2, most: 6 }).",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Game",
    "name": "speed",
    "sig": "speed",
    "doc": "1 is normal speed, 0.3 is slow motion.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "squad",
+   "sig": "squad(members: Entity[], o?: SquadOptions): Squad",
+   "doc": "Lets several move together and stand in order: g.squad(soldiers, { formation: 'wedge' }).goTo([10, 4]).",
+   "file": "engine/ai/waves.ts"
   },
   {
    "on": "Game",
@@ -1555,6 +2444,13 @@
    "sig": "wait(seconds: number)",
    "doc": "For async code: await g.wait(1).",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "waves",
+   "sig": "waves(list: WaveOptions[], o?: WavesOptions): Waves",
+   "doc": "Sends enemies in waves: g.waves([{ enemies: '4 bandit_m' }, …], { spawn: (name, at) => entity, onClear }). They appear out of the player's sight and come for them.",
+   "file": "engine/ai/waves.ts"
   },
   {
    "on": "Input",
