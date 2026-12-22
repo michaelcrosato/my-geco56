@@ -12,7 +12,7 @@ export const loading = {
   font(family: string) { const h = el('h1'); if (h) h.style.fontFamily = `'${family}',system-ui,sans-serif` },
   /** The first scene is built next, in one go. took: how many seconds that took on this machine the last time. */
   async building(took?: number) {
-    if (!el('b')) return; began = performance.now(); to(SHADERS, took ? took * 1.1 : Math.max(1, began / 1000 * 1.5), took ? 'linear' : 'cubic-bezier(.1,.7,.4,1)')
+    if (!el('b')) return; began = performance.now(); to(SHADERS, took ? took * 1.1 : Math.max(2, began / 1000 * 4), took ? 'linear' : 'cubic-bezier(.1,.6,.3,1)' /* nobody knows yet: ever slower */)
     await new Promise<void>((r) => { const go = () => setTimeout(r); requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(r, 120) }) // the browser has to see the bar start
   },
   /** The scene stands. Gives the seconds it took, or 0 if nobody watched. */
