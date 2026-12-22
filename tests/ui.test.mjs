@@ -187,7 +187,7 @@ test('cards and choices say what the save knows, and records are kept for each l
   await s.eval((g) => { g.save.gems = 6; return g.ui.shell.quit() }); await wait(s, 4); await s.eval((g) => g.ui.shell.begin()); await s.run(0.5)
   assert.match((await card('one'))[0], /One ?21\.0 s · 8,325/); assert.deepEqual(await card('two'), ['2Two New6 gems', false]); await s.close()
   // A locked choice can be looked at and is not taken.
-  const t = await title({ config: `save: { gems: 2 }, menu: { options: { paint: { choices: ['Red', { id: 'gold', label: 'Gold', locked: (save: any) => save.gems >= 5 ? false : 'Needs 5 gems' }] } } }` }), pick = () => t.eval(() => document.querySelector('.ui-pick>span').textContent)
+  const t = await title({ config: `controls: { jump: true }, save: { gems: 2 }, menu: { options: { paint: { choices: ['Red', { id: 'gold', label: 'Gold', locked: (save: any) => save.gems >= 5 ? false : 'Needs 5 gems' }] } } }` }), pick = () => t.eval(() => document.querySelector('.ui-pick>span').textContent)
   await t.run(0.5); await t.eval((g) => g.ui.shell.settings()); await t.run(0.3); await key(t, 'ArrowRight'); assert.equal(await pick(), 'GoldNeeds 5 gems'); assert.equal(await t.eval((g) => g.option('paint')), 'Red'); await key(t, 'ArrowDown'); assert.equal(await pick(), 'Red')
   await t.eval((g) => { g.ui.shell.saved.gems = 5 }); await key(t, 'ArrowUp', 'ArrowRight'); assert.equal(await t.eval((g) => g.option('paint')), 'gold'); assert.deepEqual(await t.errors(), []); await t.close()
 })
