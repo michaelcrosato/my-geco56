@@ -71,6 +71,7 @@ float body( vec3 p, float h, float lod, float fine ) {
   vec3 q = p + uShift;
   float big = textureLod( tNoise, vec3( q.x * 0.0083, 0.31, q.z * 0.0083 ), 0.0 ).r, mid = textureLod( tNoise, vec3( q.z * 0.041, 0.77, q.x * 0.041 ), 0.0 ).r, puff = textureLod( tNoise, vec3( q.x * 0.083, 0.11, q.z * 0.083 ), 0.0 ).g;
   float c = ( big - 0.5 ) * 0.55 + ( mid - 0.5 ) * 1.35 + ( puff - 0.45 ) * 1.9 * ( 1.0 - uMore.x ) + 0.5;
+  c -= 0.27 * smoothstep( 12.0, 0.5, length( p.xz ) ) * smoothstep( 0.8, 0.5, uCloud.x ); // fair weather keeps the sky overhead open
   float in0 = ( c - 1.06 + uCloud.x * 1.06 ) * 1.5 + max( uCloud.x - 0.85, 0.0 ) * 9.0;
   if ( in0 <= 0.0 ) return min( in0 * 0.4, -0.015 );
   float tower = smoothstep( 0.42, 0.7, big ) * smoothstep( 0.35, 0.75, mid ), top = pow( min( in0 * 1.5, 1.0 ), 0.42 ) * mix( mix( 0.13, 0.3, tower ), mix( 0.25, 1.0, tower ), uCloud.z ) - 0.03;

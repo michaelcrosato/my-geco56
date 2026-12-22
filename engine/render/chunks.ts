@@ -75,11 +75,11 @@ const SUN_SHADOW = /* glsl */`
     vec3 p = ( M * vec4( vSunShadowWorldPosition.xyz + N * texel * ( 0.4 + 1.6 * sn ), 1.0 ) ).xyz; if ( p.z > 1.0 ) return 1.0; p.z -= texel * 0.35 * per.z;
     float phi = noise * PI2, wide = texel * 1.1; int n = int( gSoft.x );
     if ( n > 6 ) { // lift the point towards the sun until it leaves the shadow: that is how far away the thing is that casts it
-      float gap = 0.0, last = 0.0, lift = 0.35 * gSoft.w; for ( int i = 0; i < 6; i ++ ) { vec2 o = vogelDiskSample( i, 6, phi ) * min( gSoft.z, 0.12 * gSoft.w + lift * gSoft.y * 2.0 ); gap += ( lift - last ) * ( 1.0 - texture( shadowMap, vec3( p.xy + o * per.xy, p.z + ( clamp( dot( o, slope ), -1.0, 1.0 ) - last - 0.05 * gSoft.w ) * per.z ) ) ); last = lift; lift *= 2.1; }
+      float gap = 0.0, last = 0.0, lift = 0.35 * gSoft.w; for ( int i = 0; i < 6; i ++ ) { vec2 o = vogelDiskSample( i, 6, phi ) * min( gSoft.z, 0.12 * gSoft.w + lift * gSoft.y * 2.0 ); gap += ( lift - last ) * ( 1.0 - textureLod( shadowMap, vec3( p.xy + o * per.xy, p.z + ( clamp( dot( o, slope ), -1.0, 1.0 ) - last - 0.05 * gSoft.w ) * per.z ), 0.0 ) ); last = lift; lift *= 2.1; }
       wide = clamp( gap * gSoft.y, wide, gSoft.z ) ;
     }
     // A few samples decide whether this is an edge at all; only edges get the rest.
-    #define GTAP( i ) { vec2 o = vogelDiskSample( i, n, phi ) * wide; s += texture( shadowMap, vec3( p.xy + o * per.xy, p.z + dot( o, slope ) * per.z ) ); }
+    #define GTAP( i ) { vec2 o = vogelDiskSample( i, n, phi ) * wide; s += textureLod( shadowMap, vec3( p.xy + o * per.xy, p.z + dot( o, slope ) * per.z ), 0.0 ); }
     float s = 0.0, c = 0.0; int m = max( 1, n / 6 ); for ( int i = 0; i < n; i += m ) { GTAP( i ) c += 1.0; }
     if ( m > 1 && s > 0.01 && s < c - 0.01 ) { for ( int i = 0; i < n; i ++ ) if ( i % m != 0 ) GTAP( i ) c = float( n ); }
     return mix( 1.0, s / c, sunLightShadow.shadowIntensity * ( 1.0 - smoothstep( c1.z, c1.y, depth ) ) );
