@@ -3,7 +3,7 @@ import type { Game, Plugin } from '../game'
 import { armsTick, armVehicle } from './flight/arms'
 import { feel, Wakes } from './flight/feel'
 import { Glass } from './flight/glass'
-import './flight/minds'
+import { leaderOf } from './flight/minds'
 import { mount } from './flight/mounts'
 import { asteroids } from './flight/rocks'
 import type { Player } from '../input/input'
@@ -18,7 +18,7 @@ export type { AsteroidOptions } from './flight/rocks'
 const glass = new Map<Player, Glass>(); let wakes: Wakes | undefined
 /** The wing answers to one button: attack what I aim at, and pressed again, back to me. */
 function order(g: Game, v: Vehicle) {
-  const mine = g.ai.brains.filter((b) => b.on && b.kind === 'wingman' && (b.o.leader ?? g.player.entity) === v); if (!mine.length) return; const attack = !!v.target && !mine.some((b) => b.mem.order === 'attack' && b.mem.mark === v.target)
+  const mine = g.ai.brains.filter((b) => b.on && b.kind === 'wingman' && leaderOf(b) === v); if (!mine.length) return; const attack = !!v.target && !mine.some((b) => b.mem.order === 'attack' && b.mem.mark === v.target)
   for (const b of mine) attack ? b.order('attack', v.target) : b.order('cover'); if (v.player?.local && !v.player.bot) v.player.hud?.toast(attack ? 'Wing: attack my target' : 'Wing: cover me', { icon: 'wings', seconds: 1.6 })
 }
 export const flightPlugin: Plugin = {

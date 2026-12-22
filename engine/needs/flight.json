@@ -1,0 +1,13 @@
+{
+ "words": {
+  "pulse": ["sfx:laser_shot_1", "sfx:laser_shot_2", "sfx:metal_clang_1"],
+  "cannon": ["sfx:shot_smg_1", "sfx:shot_smg_2"],
+  "beam": ["sfx:plasma_cannon_blast"],
+  "rocket": ["sfx:rocket_small_launch"],
+  "missile": ["sfx:rocket_small_launch"],
+  "fighter": ["sfx:laser_shot_1", "sfx:laser_shot_2", "sfx:shot_smg_1", "sfx:explosion_1", "sfx:explosion_2"],
+  "wingman": ["sfx:laser_shot_1", "sfx:laser_shot_2"],
+  "sniper": ["sfx:plasma_cannon_blast"],
+  "bomber": ["sfx:rocket_small_launch"]
+ }
+}

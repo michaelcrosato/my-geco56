@@ -4,12 +4,12 @@ import type { Game } from '../../game'
 import { clamp } from '../../core/math'
 import type { Vehicle } from '../vehicle'
 
-const _v = new Vector3()
+const _v = new Vector3(), told = new Map<string, number>()
 /** Hangs effects and sounds on the events of a craft. */
 export function feel(v: Vehicle) {
   const g = v.g as any, near = () => v.player?.local && !v.player.bot ? v.player : undefined, say = (n: string, o: any = {}) => g.sfx?.(n, { at: near() ? undefined : v, range: 420, ...o })
   v.on('fire', ({ arms, from, dir, shot, speed }: any) => {
-    const k = arms.o.kind, p = near(), size = clamp(v.half.x * 0.28, 0.5, 2.2); if (k !== 'bomb') g.fx?.('muzzle', from, { dir, color: arms.o.color, scale: size * (k === 'cannon' ? 0.8 : 1.1) }); say(arms.o.sfx, { volume: (p ? 0.42 : 0.5) * (k === 'cannon' ? 0.7 : 1), pitch: k === 'pulse' ? (p ? 1.1 : 0.85) : 1 })
+    const k = arms.o.kind, p = near(), size = clamp(v.half.x * 0.28, 0.5, 2.2); if (k !== 'bomb') g.fx?.('muzzle', from, { dir, color: arms.o.color, scale: size * (k === 'cannon' ? 0.8 : 1.1) }); const now = g.clock.time, was = told.get(arms.o.sfx) ?? -9; if (p || now - was > 0.09 || now < was) { told.set(arms.o.sfx, now); say(arms.o.sfx, { volume: (p ? 0.42 : 0.5) * (k === 'cannon' ? 0.7 : 1), pitch: k === 'pulse' ? (p ? 1.1 : 0.85) : 1 }) } // a whole squadron does not need a sound per round
     if (k === 'beam') { const end = from.clone().addScaledVector(dir, arms.o.range); g.beam?.(from, g.ray(from, dir, { max: arms.o.range, ignore: v })?.point ?? end, { color: arms.o.color, width: 0.7, seconds: 0.35, power: 3 }) }
     if (shot && (k === 'missile' || k === 'rocket')) g.trail?.(shot, { color: '#cfd6e0', kind: 'smoke', width: 0.55, seconds: 0.9 }); if (p) { const c = p.camera; c.kick(k === 'pulse' ? 0.0012 : k === 'cannon' ? 0.0008 : 0.004); if (k !== 'cannon' && k !== 'pulse') c.shake(0.16); p.input.rumble(k === 'cannon' ? 0.15 : 0.25, 0.05) } void speed
   })
@@ -33,7 +33,7 @@ export class Wakes {
         if (jet) for (const e of v.rig.exhausts.slice(0, v.big ? 4 : 2)) w.jets.push(g.trail(v, { at: [e.x, e.y, e.z - 0.4], color: v.arms.length && v.team === 'enemy' ? '#ff7a5a' : c, width: v.big ? size * 1.6 : size * 0.7, seconds: v.big ? 1.2 : v.player ? 0.13 : 0.4, power: 1.1 })); else if (v.kind === 'plane') for (const s of [1, -1]) w.tips.push(g.trail(v, { at: [s * v.half.x * 0.96, v.mid.y, -0.3], kind: 'wind', color: '#ffffff', width: 0.12, seconds: 0.55, power: 1 }))
       }
       const fast = v.vel.length() / v.tune.speed; for (const t of w.jets) { t.on = v.alive && fast > 0.25 && !v.sliding; t.power = v.boosting > 0 ? 2.6 : 1.1 } const hard = Math.abs(v.steer) > 0.55 || v.rolling > 0 || v.sliding > 0 || v.boosting > 0; for (const t of w.tips) t.on = v.alive && !v.grounded && hard
-      const hurt = v.maxHp > 0 && v.hp < v.maxHp * 0.35 || !v.alive; if (hurt && !w.smoke) { w.smoke = g.trail(v, { at: [0, v.mid.y, -v.half.z * 0.4], kind: 'smoke', color: v.alive ? '#4a4a50' : '#2a2422', width: Math.max(0.5, v.half.y * 0.9), seconds: 1.3 }); if (!v.alive) g.fx?.('fire', v, { on: v, seconds: 4, scale: Math.max(1, v.half.y) }) } else if (!hurt && w.smoke) { w.smoke.stop(); w.smoke = undefined }
+      const hurt = v.maxHp > 0 && v.hp < v.maxHp * 0.35 || !v.alive; if (hurt && !w.smoke) { w.smoke = g.trail(v, { at: [0, v.mid.y, -v.half.z * 0.4], kind: 'smoke', color: v.alive ? '#4a4a50' : '#2a2422', width: Math.max(0.5, v.half.y * 0.9), seconds: 1.3 }); if (!v.alive) g.fx?.('fire', v, { on: v, seconds: 4, sfx: false, scale: Math.max(1, v.half.y) }) } else if (!hurt && w.smoke) { w.smoke.stop(); w.smoke = undefined }
       if (v._hunted.length && v.player?.local && !v.player.bot) { let d = 999; for (const s of v._hunted) d = Math.min(d, _v.copy(s.pos).distanceTo(v.pos)); if ((w.beep -= dt) <= 0) { w.beep = clamp(d / 700, 0.07, 0.45); g.sfx?.('beep', { volume: 0.6, pitch: 1.9 }) } }
     }
   }

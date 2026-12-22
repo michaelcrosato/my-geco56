@@ -155,8 +155,8 @@ export class Maker {
   wing(span: number, root: number, tip = root * 0.5, o: WingOptions = {}) {
     check(o, 'WingOptions', 'm.wing'); const T = o.thick ?? root * 0.1, ts = [0, 0.35, 0.7, 0.93, 1], ring = 14, pos: number[] = [], idx: number[] = []
     ts.forEach((t, i) => { const c = (root + (tip - root) * t) * (i === 4 ? 0.82 : 1), th = T * (1 - 0.62 * t) * (i === 4 ? 0.3 : 1), z0 = -(o.sweep ?? 0) * t; for (let j = 0; j < ring; j++) { const a = j / ring * Math.PI * 2, x = Math.cos(a), nose = 0.5 + 0.5 * x; pos.push(t * span, (o.rise ?? 0) * t + Math.sin(a) * th * 0.5 * (0.35 + 0.65 * Math.sqrt(Math.max(0, nose))) * 1.15, z0 + x * c / 2) } })
-    for (let i = 0; i < ts.length - 1; i++) for (let j = 0; j < ring; j++) { const a = i * ring + j, b = i * ring + (j + 1) % ring; idx.push(a, b, a + ring, b, b + ring, a + ring) }
-    for (const [k, out] of [[0, false], [ts.length - 1, true]] as const) { const v = pos.length / 3; let y = 0, z = 0; for (let j = 0; j < ring; j++) { y += pos[(k * ring + j) * 3 + 1] / ring; z += pos[(k * ring + j) * 3 + 2] / ring } pos.push(ts[k] * span, y, z); for (let j = 0; j < ring; j++) { const a = k * ring + j, b = k * ring + (j + 1) % ring; out ? idx.push(v, a, b) : idx.push(v, b, a) } }
+    for (let i = 0; i < ts.length - 1; i++) for (let j = 0; j < ring; j++) { const a = i * ring + j, b = i * ring + (j + 1) % ring; idx.push(a, a + ring, b, b, a + ring, b + ring) }
+    for (const [k, out] of [[0, false], [ts.length - 1, true]] as const) { const v = pos.length / 3; let y = 0, z = 0; for (let j = 0; j < ring; j++) { y += pos[(k * ring + j) * 3 + 1] / ring; z += pos[(k * ring + j) * 3 + 2] / ring } pos.push(ts[k] * span, y, z); for (let j = 0; j < ring; j++) { const a = k * ring + j, b = k * ring + (j + 1) % ring; out ? idx.push(v, b, a) : idx.push(v, a, b) } }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); return this.add(g, 0.8)
   }
   /** A stone: rough, faceted, never the same twice. */

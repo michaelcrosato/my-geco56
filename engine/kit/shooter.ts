@@ -89,7 +89,7 @@ export class Gun {
     this.cool = 1 / o.rate; if (o.mag > 0) this.loaded--
     const wide = (o.spread * (aiming ? 0.3 : 1) * (1 + this.heat * 1.6) * (w.pacing > 3 && !aiming ? 1.5 : 1)); this.heat = Math.min(1, this.heat + 0.12 * Math.max(0.4, o.recoil * 0.5))
     if (o.kind === 'melee') { w.strike({ damage: o.damage, range: o.range, arc: 1.4, push: o.push, at: 0.13, recover: 0.4, lunge: 0.3, sfx: o.sfx, hit: (e) => o.hit?.(e, e.pos) }); w.emit('fire', this); return true }
-    for (let i = 0; i < o.pellets; i++) g.shoot({ from: w, pos: from, dir: aim, spread: wide, damage: o.damage, push: o.push / Math.sqrt(o.pellets), speed: o.speed ?? 0, blast: o.blast, color: o.color, life: o.speed ? o.range / o.speed : undefined, gravity: o.kind === 'launcher' ? 0.25 : o.kind === 'crossbow' ? 0.18 : 0, r: o.speed ? (o.kind === 'flame' ? 0.4 : 0.1) : 0.03, fx: o.kind === 'flame' ? 'fire_hit' : undefined, sfx: i ? false : o.sfx, hit: o.hit, model: undefined })
+    for (let i = 0; i < o.pellets; i++) g.shoot({ from: w, pos: from, dir: aim, spread: wide, damage: o.damage, push: o.push / Math.sqrt(o.pellets), speed: o.speed ?? 0, range: o.range, blast: o.blast, color: o.color, life: o.speed ? o.range / o.speed : undefined, gravity: o.kind === 'launcher' ? 0.25 : o.kind === 'crossbow' ? 0.18 : 0, r: o.speed ? (o.kind === 'flame' ? 0.4 : 0.1) : 0.03, fx: o.kind === 'flame' ? 'fire_hit' : undefined, sfx: i ? false : o.sfx, hit: o.hit, model: undefined })
     w.emit('fire', this); g.emit('noise', w.pos, o.kind === 'crossbow' ? 6 : 34, w); return true
   }
   /** Reloads if there is something to put in. */
@@ -191,7 +191,7 @@ export const shooterPlugin: Plugin = {
   sceneStart(g) {
     g.on('view', (rig: CameraRig) => { for (const e of g.entities) { const f = (e as Character)._fp; if (f) f.root.visible = f.on && (e as Character).player?.camera === rig } })
     // Somebody takes over a character in the middle of a game, or leaves it to the computer.
-    for (const what of ['join', 'leave']) g.on(what, (p: Player) => { const c = p.entity as Character | undefined; if (c?.gun) c._carry() })
+    for (const what of ['join', 'leave']) g.on(what, (p: Player) => { const c = p.entity as Character | undefined; if (c instanceof Character && c.gun) c._carry() })
     g.on('fire', (c: Character, gun: Gun) => { if (!(gun instanceof Gun)) return; const f = c._fp?.on ? c._fp : undefined, o = gun.o; if (f) f.kick = Math.min(1.6, f.kick + 0.35 + o.recoil * 0.25); if (o.kind === 'melee') return; const p = f ? _v.set(0, 0.05, gun.muzzle).applyQuaternion(f.root.quaternion).add(f.root.position).clone() : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: 0.6 + o.recoil * 0.2 }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right }); if (!f && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) })
   },
 }

@@ -21,7 +21,7 @@ export interface MountOptions {
   name?: string
   /** Metres it shoots. Default 420. */
   range?: number
-  /** Per shot. Default 4. */
+  /** Per shot. Default 3. */
   damage?: number
   /** Shots per second in a burst. Default 5. */
   rate?: number
@@ -59,9 +59,9 @@ export class Mount extends Entity {
     const T = this.target; if (!T?.alive) return; const d = middle(T, _a).distanceTo(this.pos), t = d / speed; _a.addScaledVector(T.vel, t).sub(this.pos).normalize(); const L = _b.copy(_a).applyQuaternion(_q.copy(this.quat).invert()), want = Math.atan2(L.x, L.z), rate = 2.6 * dt, off = Math.atan2(Math.sin(want - this.yaw_), Math.cos(want - this.yaw_)); this.yaw_ += clamp(off, -rate, rate); this.pitch_ += clamp(-Math.asin(clamp(L.y, -0.15, 1)) - this.pitch_, -rate, rate)
     if (this.cool <= 0 && Math.abs(off) < 0.12 && d - sizeOf(T) < range && a_dot(_a, up)) {
       if (this.left <= 0) { // Not all at once: a few speak while the others follow.
-        let busy = 0; for (const e of g.all('turret')) if (e !== this && e.hull === this.hull && e.target === T && e.left > 0) busy++; if (busy > 1 + skill * 2.4) { this.cool = g.range(0.3, 0.9); return } this.left = 4 + Math.round(skill * 3); this.bursts++; const e = 0.02 + (1 - skill) * 0.035 + 0.04 / this.bursts; this.err.set(g.rng.bell(), g.rng.bell(), g.rng.bell()).multiplyScalar(e) } this.left--; this.cool = this.left > 0 ? 1 / (o.rate ?? 5) : g.range(1.1, 2.4) * (1.35 - skill * 0.6); this.side = -this.side
+        let busy = 0; for (const e of g.all('turret')) if (e !== this && e.hull === this.hull && e.target === T && e.left > 0) busy++; if (busy > 1 + skill * 2.4) { this.cool = g.range(0.3, 0.9); return } this.left = 4 + Math.round(skill * 3); this.bursts++; const e = 0.006 + (1 - skill) * 0.03 + 0.04 / this.bursts ** 1.7; this.err.set(g.rng.bell(), g.rng.bell(), g.rng.bell()).multiplyScalar(e) } this.left--; this.cool = this.left > 0 ? 1 / (o.rate ?? 5) : g.range(1.1, 2.4) * (1.35 - skill * 0.6); this.side = -this.side
       const y = this.yaw_, p = this.pitch_, dir = new Vector3(Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p)), from = new Vector3(0.3 * this.side, 0.75, 0).multiplyScalar(this.r).addScaledVector(dir, this.r * 2.2).applyQuaternion(this.quat).add(this.pos); dir.applyQuaternion(this.quat).add(this.err).normalize()
-      g.shoot({ from: this.hull, pos: from, dir, speed, damage: o.damage ?? 4, r: 0.16, push: 0, color: o.color ?? '#ff4a5e', life: range * 1.3 / speed, sfx: false, length: 7, kind: 'turret' }); this.emit('fire', { from, dir }); if (this.side > 0) g.sfx?.('laser', { at: this, volume: 0.4, pitch: 0.75, range: 260 })
+      g.shoot({ from: this.hull, pos: from, dir, speed, damage: o.damage ?? 3, r: 0.16, push: 0, color: o.color ?? '#ff4a5e', life: range * 1.3 / speed, sfx: false, length: 7, kind: 'turret' }); this.emit('fire', { from, dir }); if (this.side > 0) g.sfx?.('laser', { at: this, volume: 0.4, pitch: 0.75, range: 260 })
     }
   }
   /** @internal */ _place(alpha: number) { super._place(alpha); if (this.gun) { this.gun.rotation.order = 'YXZ'; this.gun.rotation.y = this.yaw_; this.gun.rotation.x = this.pitch_ } }

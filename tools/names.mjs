@@ -61,6 +61,8 @@ export function namesIn(files, known = () => false) {
   if (files.some((f) => /\.enter\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['drive', 'ride']) add(w, ANY)
   // Where there may be deep water, people swim.
   if (files.some((f) => /\bg\.(world|water|track|level)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['swim', 'swim_idle']) add(w, none)
+  // The buttons of a pilot and the weapons that pilots bring with them are named by the engine.
+  if (files.some((f) => /\b(flightControls|vehicleControls)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['missile', 'wings', 'wind', 'scan']) add(w, S('icon'))
   // People move their hands when they speak.
   if (files.some((f) => /\.(say|speak)\(/.test(fs.readFileSync(f, 'utf8')))) add('talk', none)
   return words

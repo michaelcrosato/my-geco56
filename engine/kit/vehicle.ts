@@ -274,6 +274,7 @@ export class Vehicle extends Entity {
   /** Seconds it has been sliding sideways through a drift in the air; 0 when it flies straight. */
   get sliding() { return this.slide }
   /** @internal */ _beforeHurt(i: Hurt) { this.calm = 0; if (this.shield <= 0 || i.amount <= 0) return; const took = Math.min(this.shield, i.amount); this.shield -= took; i.amount -= took; this.emit('shield', { amount: took, point: i.point, left: this.shield, from: i.from }) }
+  /** @internal One's own craft fills the picture: it does not flash white, the glass and the shaking say enough. */ _afterHurt(i: Hurt) { if (!this.flies || !this.player) super._afterHurt(i) }
   /** @internal a box as large as the hull, a little generous */ _struck(from: Vector3, dir: Vector3, dist: number, r: number) {
     if (this.rolling > 0.08) return -1; if (this.big) return 0; const h = this.half, w = r + 0.25; A.copy(this.mid).applyQuaternion(this.quat).add(this.pos).sub(from); const reach = h.x + h.y + h.z + w, t = clamp(A.dot(dir), 0, dist); if (A.lengthSq() - t * t > reach * reach && A.distanceToSquared(B.copy(dir).multiplyScalar(t)) > reach * reach) return -1
     _q.copy(this.quat).invert(); A.negate().applyQuaternion(_q); B.copy(dir).applyQuaternion(_q); let lo = 0, hi = dist

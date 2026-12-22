@@ -67,7 +67,7 @@ export class Arms {
   /** 0 cool, 1 overheated. */ hot = 0
   /** Too hot to fire. */ jammed = false
   /** How far the trigger has charged it, 0..1. */ charged = 0
-  private cool = 0; private back = 0; private turn = 0; private held = false
+  private cool = 0; private back = 0; private turn = 0; private held = false; private quiet = 9
   constructor(readonly v: Vehicle, o: ArmsOptions) { const kind = o.kind ?? 'pulse'; this.o = { ...pickNamed(ARMS, kind, 'weapon', `${v.label}.arm()`), ...o, kind } as Full; this.loaded = this.o.ammo; this.name = this.o.name! }
   /** Follows a target it has locked on to. */ get seeks() { return this.o.homing > 0 }
   /** Could it fire now? */ get ready() { return this.cool <= 0 && !this.jammed && this.loaded >= 1 && this.v.alive }
@@ -81,18 +81,18 @@ export class Arms {
   fire(at?: Entity, dir?: Vector3): boolean {
     const { o, v } = this, g = v.g; if (!this.ready || v.held) return false
     if (o.charge > 0) { this.held = true; if (this.charged < 1) return false; this.charged = 0 }
-    this.cool = Math.max(this.cool, -1 / 60) + 1 / o.rate; if (isFinite(o.ammo)) this.loaded--; if (o.heat) { this.hot += o.heat; if (this.hot >= 1) { this.hot = 1; this.jammed = true; v.emit('overheat', this) } }
+    this.cool = Math.max(this.cool, -1 / 60) + 1 / o.rate; if (isFinite(o.ammo)) this.loaded--; if (o.heat) { this.hot += o.heat; this.quiet = 0; if (this.hot >= 1) { this.hot = 1; this.jammed = true; v.emit('overheat', this) } }
     const from = this.mouth(new Vector3()), way = dir ? _d.copy(dir) : o.kind === 'bomb' ? _d.set(0, -1, 0).applyQuaternion(v.quat) : v.bore(this, from, new Vector3()); this.turn++; if (o.spread) way.add(_a.set(g.rng.bell(), g.rng.bell(), g.rng.bell()).multiplyScalar(o.spread)); way.normalize()
     // Shots carry the speed of whoever fires them, so that one never catches up with one's own.
     const own = Math.max(0, v.vel.dot(way)), speed = o.kind === 'bomb' ? Math.max(1, v.vel.length()) : o.speed ? o.speed + own * 0.8 : 0
-    const s = g.shoot({ from: v, pos: from, dir: o.kind === 'bomb' ? _a.copy(v.vel).addScaledVector(way, 3) : way, speed, damage: o.damage, r: o.r, push: 0, blast: o.blast || undefined, color: o.color, life: speed ? o.range / Math.max(speed, o.kind === 'bomb' ? 40 : 1) + (o.kind === 'bomb' ? 12 : 0) : undefined, sfx: false, model: o.model, gravity: o.kind === 'bomb' ? 0.9 : 0, homing: this.seeks && at ? o.homing : undefined, at: this.seeks ? at : undefined, trail: speed ? this.seeks || o.kind === 'rocket' ? false : undefined : false, kind: o.kind, hit: o.hit, length: this.seeks || o.kind === 'rocket' ? 1.6 : o.kind === 'cannon' ? 9 : 7 })
+    const s = g.shoot({ from: v, pos: from, dir: o.kind === 'bomb' ? _a.copy(v.vel).addScaledVector(way, 3) : way, speed, range: o.range, damage: o.damage, r: o.r, push: 0, blast: o.blast || undefined, color: o.color, life: speed ? o.range / Math.max(speed, o.kind === 'bomb' ? 40 : 1) + (o.kind === 'bomb' ? 12 : 0) : undefined, sfx: false, model: o.model, gravity: o.kind === 'bomb' ? 0.9 : 0, homing: this.seeks && at ? o.homing : undefined, at: this.seeks ? at : undefined, trail: speed ? this.seeks || o.kind === 'rocket' ? false : undefined : false, kind: o.kind, hit: o.hit, length: this.seeks || o.kind === 'rocket' ? 1.6 : o.kind === 'cannon' ? 9 : 7 })
     if (s && o.kind === 'bomb') s.vel.copy(v.vel).addScaledVector(way, 3)
     if (s && this.seeks) { s.addTag('missile'); if (at instanceof Vehicle) { at._hunted.push(s); at.emit('missile', { from: v, shot: s }) } s.update = (dt) => { const top = o.speed * 1.45, n = s.vel.length(); if (n < top) s.vel.multiplyScalar(Math.min(top, n + o.speed * 0.8 * dt) / n); if (at instanceof Vehicle && at.rolling > 0.2 && s.pos.distanceTo(at.pos) < 130) (s.o as any).homing = 0 } }
     v.emit('fire', { arms: this, from, dir: way.clone(), shot: s, speed }); return true
   }
   /** Adds rounds. */ give(n: number) { this.loaded = Math.min(this.o.ammo, this.loaded + n) }
   /** @internal */ tick(dt: number) {
-    const o = this.o; this.cool -= dt; if (this.hot > 0) { this.hot = Math.max(0, this.hot - dt * (this.jammed ? 0.45 : 0.22)); if (this.jammed && this.hot <= 0.25) this.jammed = false }
+    const o = this.o; this.cool -= dt; this.quiet += dt; if (this.hot > 0 && (this.jammed || this.quiet > 0.3)) { this.hot = Math.max(0, this.hot - dt * (this.jammed ? 0.45 : 0.5)); if (this.jammed && this.hot <= 0.25) this.jammed = false }
     if (o.charge) { this.charged = this.held ? Math.min(1, this.charged + dt / o.charge) : Math.max(0, this.charged - dt * 2); this.held = false }
     if (o.refill && this.loaded < o.ammo) { this.back += dt; if (this.back >= o.refill) { this.back = 0; this.loaded++ } } else this.back = 0
   }

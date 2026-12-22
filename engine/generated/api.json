@@ -4921,7 +4921,7 @@
     "damage": {
      "type": "number",
      "optional": true,
-     "doc": "Per shot. Default 4."
+     "doc": "Per shot. Default 3."
     },
     "rate": {
      "type": "number",
@@ -7242,6 +7242,11 @@
      "type": "number",
      "optional": true,
      "doc": "Metres per second. Default 28. 0 or Infinity hits at once, like a bullet."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that a shot which hits at once reaches. Default 150."
     },
     "damage": {
      "type": "number",
@@ -11886,6 +11891,13 @@
    "sig": "skill: number",
    "doc": "0..1: how close to the ideal line and speed, how well it drifts.",
    "file": "engine/kit/race/driver.ts"
+  },
+  {
+   "on": "Duel",
+   "name": "keen",
+   "sig": "keen: number",
+   "doc": "Bursts it has behind it when a pass begins: a person needs no warning shots.",
+   "file": "engine/kit/flight/minds.ts"
   },
   {
    "on": "Dungeon",
@@ -20902,6 +20914,13 @@
    "sig": "signal(line: Line, box: Uint8Array): void",
    "doc": "Sends sealed bytes that help to set up a direct connection, by any way there is.",
    "file": "engine/net/link.ts"
+  },
+  {
+   "on": "Wish",
+   "name": "slide",
+   "sig": "slide: boolean",
+   "doc": "Slide on while the nose turns round.",
+   "file": "engine/kit/flight/minds.ts"
   },
   {
    "on": "WorldMap",

@@ -97,6 +97,8 @@ export interface ShootOptions {
   lead?: boolean
   /** Metres per second. Default 28. 0 or Infinity hits at once, like a bullet. */
   speed?: number
+  /** Metres that a shot which hits at once reaches. Default 150. */
+  range?: number
   /** Default 10. */
   damage?: number
   /** Pull of gravity: 0 flies straight, 1 falls like a stone. */
@@ -329,8 +331,8 @@ export const combatPlugin: Plugin = {
       if (o.spread) { dir.x += g.rng.bell() * o.spread; dir.y += g.rng.bell() * o.spread; dir.z += g.rng.bell() * o.spread; dir.normalize() }
       if (o.sfx !== false) g.sfx?.(o.sfx ?? 'shot', { at: f ?? start!, volume: 0.6 })
       if (!speed || !isFinite(speed)) { // at once, like a bullet
-        const skip = new Set<Entity>(), ign = o.from ? [o.from] : []; let left = o.pierce ?? 0, end = start!.clone().addScaledVector(dir, 150)
-        for (;;) { const h = strikeAlong(g, start!, dir, 150, o.r ?? 0.05, o, skip, ign); if (!h) break; end = h.point; if (h.entity && !h.solid) { h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: o.kind ?? 'shot' }); if (!h.entity._struck) h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); ign.push(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }) } break }
+        const skip = new Set<Entity>(), ign = o.from ? [o.from] : []; let left = o.pierce ?? 0, far = o.range ?? 150, end = start!.clone().addScaledVector(dir, far)
+        for (;;) { const h = strikeAlong(g, start!, dir, far, o.r ?? 0.05, o, skip, ign); if (!h) break; end = h.point; if (h.entity && !h.solid) { h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: o.kind ?? 'shot' }); if (!h.entity._struck) h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); ign.push(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }) } break }
         if (o.trail !== false) (g as any).beam?.(start!, end, { color: o.color ?? '#ffe9b0', width: 0.03, seconds: 0.07 }); if (o.blast) (g as any).explode?.(end, { r: o.blast, damage: o.damage ?? 30, from: f }); return
       }
       const ob = new Object3D(); const curved = !!(o.homing || o.gravity || o.bounces); if (o.model) { const m = g.assets.model(o.model, 'g.shoot model').root.clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) }
