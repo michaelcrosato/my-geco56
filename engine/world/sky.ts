@@ -194,7 +194,7 @@ export class Sky {
     this.widest = Math.max(this.widest, r.rigs[0].focus); r.size = s.room > 0.5 ? clamp(this.widest / 9, 0.06, 1) : 1; G.gFogMix.value.y = r.rigs[0].three.far * 0.96
     if (r.quality.name !== this.quality) { this.heavens.root.removeFromParent(); this.ready(); g.scene.add(this.heavens.root); this.extras(this.o, true); this.fresh = true }
     const all = this.fresh, moving = all || this.t < 1 || this.paintedLook !== r.lookName || Math.abs(now.hour - this.paintedHour) > 0.002; this.fresh = false
-    if (moving) this.paint()
+    if (all) r.pipeline.cut(); if (moving) this.paint()
     set(u.uHi, this.mood.hi); set(u.uLo, this.mood.lo); this.clouds(dt, all)
     u.uAir.value.set(this.mood.glowP, this.shown ? out * (1 - s.picture) : 0, 1.1 * Math.sqrt(this.mood.fog * Math.max(0.2, s.haze)), this.mood.night * (1 - s.picture))
     if (moving || this.coming) { this.bakery.paintAir(); G.gAirMap.value = this.bakery.air.texture }

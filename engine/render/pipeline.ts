@@ -150,7 +150,7 @@ void main() { float d = texture( tDepth, vUv ).r; vec3 p = viewPos( vUv, min( d,
     float lit = z > uSunC[ 1 ].y || s.z > 1.0 ? 1.0 : textureLod( tSun, s, 0.0 ), dens = uDust.x + gFog.x * exp( clamp( -up * gFog.y, -10.0, 1.0 ) ) + gFogMix.z * exp( clamp( -up * gFogMix.w, -10.0, 1.0 ) ), dt = t - last; last = t; sum += lit * dens * dt * T; T *= exp( -dens * dt ); }
   float c = max( dot( dir, gSunDir ), 0.0 ); o = vec4( sum * ( 0.12 + 0.35 * c * c + 0.9 * pow( c, 9.0 ) ) * ( d >= 0.99999 ? 0.4 : 1.0 ), -p.z, 0.0, 1.0 ); }`, { ...depth(), tSun: u(null), uSunM: u([new Matrix4(), new Matrix4()]), uSunC: u([new Vector4(), new Vector4()]), uCamWorld: u(new Matrix4()), uDust: u(new Vector2()) })
     m.lum = mat('lum', /* glsl */`uniform sampler2D tMap; uniform sampler2D tPrev; uniform float uK;
-void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 5; x ++ ) for ( int y = 0; y < 5; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 5.0; float k = 1.2 - length( q - vec2( 0.5, 0.42 ) ); s += texture( tMap, q ).a * k; w += k; } float l = clamp( exp( s / w ), 0.004, 20.0 ); o = vec4( mix( texture( tPrev, vec2( 0.5 ) ).r, l, uK ), 0.0, 0.0, 1.0 ); }`, { tMap: u(null), tPrev: u(null), uK: u(1) })
+void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 5; x ++ ) for ( int y = 0; y < 5; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 5.0; float k = 1.2 - length( q - vec2( 0.5, 0.42 ) ); s += texture( tMap, q ).a * k; w += k; } float l = clamp( exp( s / w ), 0.004, 20.0 ); o = vec4( exp( mix( log( max( texture( tPrev, vec2( 0.5 ) ).r, 1e-4 ) ), log( l ), uK ) ), 0.0, 0.0, 1.0 ); }`, { tMap: u(null), tPrev: u(null), uK: u(1) })
     m.dof = mat('dof', /* glsl */`${DEPTH} uniform sampler2D tMap; uniform vec2 uTexel; uniform vec3 uFocus; uniform float uAspect;
 float coc( float d ) { float z = -viewZ( d ); return clamp( ( abs( z - uFocus.x ) - uFocus.y * 0.35 ) / ( uFocus.y + z * 0.35 ), 0.0, 1.0 ) * uFocus.z; }
 void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap, vUv ).rgb; float w = 1.0; float a = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.28;
@@ -203,7 +203,7 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
       T.bloom.forEach((b, i) => { const x = m.down.uniforms; x.tMap.value = from; x.uTexel.value.set(1 / fw, 1 / fh); x.uFirst.value = i ? 0 : 1; x.uFrom.value = P.bloomFrom; this.pass(m.down, b); from = b.texture; fw = b.width; fh = b.height })
       if (P.bloom > 0) for (let i = T.bloom.length - 2; i >= 0; i--) { const a = i === T.bloom.length - 2 ? T.bloom[i + 1] : T.bloomUp[i + 1], x = m.up.uniforms; x.tMap.value = a.texture; x.tBase.value = T.bloom[i].texture; x.uTexel.value.set(1 / a.width, 1 / a.height); x.uMix.value = 0.85; this.pass(m.up, T.bloomUp[i]) }
       F.tBloom.value = T.bloomUp[0].texture
-      const x = m.lum.uniforms, prev = this.lum[this.lumIndex], next = this.lum[this.lumIndex ^= 1]; x.tMap.value = T.bloom[Math.min(3, T.bloom.length - 1)].texture; x.tPrev.value = prev.texture; x.uK.value = this.lumFresh ? 1 : 1 - Math.exp(-dt * 1.6); this.lumFresh = false; this.pass(m.lum, next); F.tLum.value = next.texture
+      const x = m.lum.uniforms, prev = this.lum[this.lumIndex], next = this.lum[this.lumIndex ^= 1]; x.tMap.value = T.bloom[Math.min(3, T.bloom.length - 1)].texture; x.tPrev.value = prev.texture; x.uK.value = this.lumFresh ? 1 : 1 - Math.exp(-dt * 2.2); this.lumFresh = false; this.pass(m.lum, next); F.tLum.value = next.texture
     }
     // 5. shafts of light
     let rays = 0
