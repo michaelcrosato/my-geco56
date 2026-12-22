@@ -35,7 +35,7 @@
     async tap(x, y) { const g = G(); if (typeof x === 'object') { const at = x.pos ?? x, v = new (g.camera.three.position.constructor)(at.x ?? at[0], at.y ?? (at.length === 3 ? at[1] : g.groundAt(at[0], at[1])), at.z ?? at.at(-1)); if (x.height) v.y += x.height / 2; const s = g.render.toScreen(v); x = s.x / g.render.width; y = s.y / g.render.height } await window.__gecoPointer('tap', x, y); await run(0.12) }
     async drag(x0, y0, x1, y1) { await window.__gecoPointer('drag', x0, y0, x1, y1); await run(0.1) }
     /** Puts the camera somewhere for the next pictures. view() gives it back. */
-    view(from, at, fov) { const g = G(), c = g.camera; if (!from) { if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.look(from, at ?? [0, 1, 0], fov) }
+    view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
     /** Takes a picture; all pictures of a run come back on one sheet. */
     async shot(label = '') { G()._frame(1 / 60, 1); await window.__gecoShot(String(label || `${G().time.toFixed(1)} s`)) }
     log(...a) { this.lines.push(a.map(words).join(' ')) }

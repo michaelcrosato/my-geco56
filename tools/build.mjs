@@ -90,6 +90,8 @@ export function ownAssets(dir) {
   return out
 }
 
+/** Writes a file in one go, so that another run that is reading it never sees half of it. */
+const whole = (file, data) => { const own = `${file}.${process.pid}`; fs.writeFileSync(own, data); fs.renameSync(own, file) }
 export async function buildGame(game, { minify = true, write = true } = {}) {
   const t0 = performance.now(), catalog = loadCatalog(), warnings = []
   let out
@@ -132,8 +134,8 @@ ${parts.join('\n')}
   const html = head + '\n' + js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '\n</script></body></html>\n'
   const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words, voice }
   if (write) {
-    const dir = path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${game.name}.html`); fs.writeFileSync(res.file, html)
-    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}.map`); fs.writeFileSync(res.map, map)
+    const dir = path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${game.name}.html`); whole(res.file, html)
+    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}.map`); whole(res.map, map)
   }
   return res
 }

@@ -30,7 +30,7 @@ const COMMANDS = {
   shot: { use: 'shot <game> [--at 1,5,20] [--device phone] [--scene play] [--view x,y,z:x,y,z] [--out file.jpg]', about: 'pictures at moments of an untouched run', async run() {
     const b = await buildGame(findGame(args[0])), devices = String(flags.device ?? 'desktop').split(','), shots = [], times = String(flags.at ?? '2').split(',').map(Number); let all = []
     for (const device of devices) {
-      const s = await openPlay(b, { device, tool: { scene: 'play', ...tool() } }); await need(s); let t = 0
+      const s = await openPlay(b, { device, tool: { scene: 'play', lenient: true, ...tool() } }); await need(s); let t = 0
       for (const at of times) { await s.page.evaluate((n) => window.__geco.run(n), Math.max(0, at - t)); t = at; if (flags.view) { const [a, c] = String(flags.view).split(':').map((v) => v.split(',').map(Number)); await s.page.evaluate(([a, c]) => { window.__geco.g.camera.look(a, c ?? [0, 1, 0]); window.__geco.draw() }, [a, c]) } if (flags.eval) console.log(JSON.stringify(await s.page.evaluate(String(flags.eval)))); shots.push({ png: await s.page.screenshot(), label: `${devices.length > 1 ? device + ' ' : ''}${at} s` }) }
       for (const l of s.log) if (!l.startsWith('PAGE ERROR')) console.log(l); all.push(...await s.problems()); await s.close()
     }
@@ -39,7 +39,7 @@ const COMMANDS = {
   play: { use: "play <game> '<script>' | --file script.js [--device phone] [--limit 90] [--out file.jpg]", about: 'plays the game by a script with t and g; t.shot() takes pictures', async run() {
     const b = await buildGame(findGame(args[0])), src = flags.file ? fs.readFileSync(String(flags.file), 'utf8') : args[1]; if (!src) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Methods: ./geco docs testing`)
     const js = (await esbuild({ stdin: { contents: `async function body(t, g) {\n${src}\n}`, loader: 'ts' }, write: false, logLevel: 'silent' }).catch((e) => { throw new UsageError(`The script does not parse: ${e.errors?.[0]?.text ?? e.message} (line ${(e.errors?.[0]?.location?.line ?? 2) - 1})`, 'Correct it. It is the inside of an async function with t and g.') })).outputFiles[0].text
-    const s = await openPlay(b, { device: String(flags.device ?? 'desktop'), tool: { scene: 'play', ...tool() } }); await need(s)
+    const s = await openPlay(b, { device: String(flags.device ?? 'desktop'), tool: { scene: 'play', lenient: true, ...tool() } }); await need(s)
     const r = await s.pilot(`${js}\nawait body(t, g)`, +(flags.limit ?? 90)); for (const l of r.lines) console.log(l); for (const l of s.log) if (!l.startsWith('PAGE ERROR')) console.log(l)
     if (r.error) { console.log(`The script stopped: ${r.error.message}`); await s.shoot('where it stopped'); process.exitCode = 1 } else if (!s.shots.length) await s.shoot('end')
     if (printProblems(await s.problems())) process.exitCode = 1; console.log(await summary(s)); console.log(rel(await sheet(s.shots, shotFile(b, String(flags.name ?? 'play')))))
@@ -89,7 +89,7 @@ async function check() {
   for (const w of b.warnings) notes.push(w)
   const shots = [], all = [], audits = [], note = (what, fix) => notes.push(fix ? `${what}\n  Fix: ${fix}` : what), hasTitle = !flags.scene
   const visit = async (device, secs, label) => {
-    const s = await openPlay(b, { device, tool: { ...tool(), scene: undefined } }); if (s.state !== 'ready') { await need(s) }
+    const s = await openPlay(b, { device, tool: { lenient: true, ...tool(), scene: undefined } }); if (s.state !== 'ready') { await need(s) }
     const first = await s.page.evaluate(() => window.__geco.g.sceneName); await s.page.evaluate(() => window.__geco.run(1)); if (first !== 'play') { await s.shoot(`${label} title`); audits.push([label, 'title', await s.page.evaluate(() => window.__gecoAudit())]) }
     await s.pilot(`await t.start(${JSON.stringify(flags.scene ? String(flags.scene) : 'play')}, ${flags.params ?? '{}'})`); await s.page.evaluate(() => window.__geco.run(1.5)); await s.shoot(`${label} 1.5 s`); audits.push([label, 'start', await s.page.evaluate(() => window.__gecoAudit())])
     let still = shotsOf(s).at(-1).png
@@ -123,4 +123,4 @@ try {
   if (!cmd || cmd === 'help' || flags.help) console.log(help())
   else if (!COMMANDS[cmd]) { const { closest } = await import('./words.mjs'); throw new UsageError(`There is no command "${cmd}".`, `${closest(cmd, Object.keys(COMMANDS)).map((c) => `Did you mean ./geco ${c}? `).join('')}Commands: ${Object.keys(COMMANDS).join(', ')}.`) }
   else await COMMANDS[cmd].run()
-} catch (e) { console.error(e.name === 'UsageError' ? e.message : e.stack); process.exitCode = 1 } finally { await closeBrowser() }
+} catch (e) { console.error(e.name === 'UsageError' ? e.message : e.stack); process.exitCode = 1 } finally { await closeBrowser(true) }

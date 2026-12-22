@@ -267,8 +267,12 @@ export class Shell {
   private leaving = false
 
   // ---- the camera behind the title ----
+  private looked = 0; private driven = 0
   private aim(cam: PerspectiveCamera, dt: number) {
     const g = this.g, rig = g.render.rigs[0]; if (!rig) return
+    // A game that places its camera on every frame keeps it, behind the title too.
+    if (rig.looks > this.looked + 1) this.looked = rig.looks
+    else if (rig.looks > this.looked) { this.looked = rig.looks; if (++this.driven > 1) { this.eye = undefined; cam.setViewOffset(this.ui.w, this.ui.h, 0, -0.05 * this.ui.h, this.ui.w, this.ui.h); return } } else this.driven = 0
     if (!this.eye) {
       const target = rig.target, hero = target instanceof Entity && ['third', 'chase', 'side'].includes(rig.mode) ? target : undefined, dir = cam.getWorldDirection(new Vector3()), yaw = Math.atan2(dir.x, dir.z), pitch = -Math.asin(clamp(dir.y, -1, 1))
       if (rig.mode === 'first') this.eye = { yaw, pitch: 0, dist: 0, at: cam.position.clone(), mode: 'still', swing: 0.32, t: 0, h: 0 }

@@ -115,12 +115,16 @@ function refIn(t: TypeSpec, v: any): string | undefined {
   if ('ref' in t) return t.ref
   if ('any' in t && typeof v === 'object' && v && !Array.isArray(v)) for (const x of t.any) { const r = refIn(x, v); if (r) return r }
 }
+/** The options that the entries of a list are made of. */
+const refOf = (t: TypeSpec): string | undefined => typeof t === 'string' ? undefined : 'arr' in t ? (typeof t.arr === 'object' && 'ref' in t.arr ? t.arr.ref : undefined) : 'any' in t ? t.any.map(refOf).find(Boolean) : undefined
 const literals = (t: TypeSpec): any[] => typeof t === 'string' ? [] : 'lit' in t ? t.lit : 'any' in t ? t.any.flatMap(literals) : []
 
 /**
  * Checks an options object against the interface it is typed with, by name.
  * Unknown options, wrong types and NaN stop with a message that names the option and the fix.
  */
+/** In check, shot and play a wrong option is reported and left out, so that one run finds them all. Everywhere else it stops the game. */
+const wrong = (what: string, fix: string) => { if ((globalThis as any).__GECO_TOOL?.lenient) report(new GecoError(what, fix)); else fail(what, fix) }
 export function check<T>(value: T, type: string, where: string): T {
   const schema = (SCHEMAS as Record<string, Schema>)[type]
   if (!schema) return value
@@ -134,16 +138,17 @@ export function check<T>(value: T, type: string, where: string): T {
     if (!p) {
       if (schema.open) continue
       const names = Object.keys(schema.props), also = (ALSO[key] ?? ALSO[key.toLowerCase()] ?? []).find((n) => names.includes(n))
-      fail(`${where}: unknown option "${key}".`, also ? `Use "${also}"${schema.props[also].d ? `: ${schema.props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`)
+      { wrong(`${where}: unknown option "${key}".`, also ? `Use "${also}"${schema.props[also].d ? `: ${schema.props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`); delete (value as any)[key]; continue }
     }
     if (!matches(v, p.t)) {
-      if (typeof v === 'number' && Number.isNaN(v)) fail(`${where}: option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.')
+      if (typeof v === 'number' && Number.isNaN(v)) { wrong(`${where}: option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.'); delete (value as any)[key]; continue }
       const lits = literals(p.t).filter((x) => typeof x === 'string') as string[]
-      if (typeof v === 'string' && lits.length) fail(`${where}: "${key}" cannot be "${v}".`, suggest(v, lits) || `Use one of: ${lits.join(', ')}.`)
-      fail(`${where}: option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`)
+      if (typeof v === 'string' && lits.length) { wrong(`${where}: "${key}" cannot be "${v}".`, suggest(v, lits) || `Use one of: ${lits.join(', ')}.`); delete (value as any)[key]; continue }
+      { wrong(`${where}: option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`); delete (value as any)[key]; continue }
     }
     const ref = refIn(p.t, v)
     if (ref) check(v, ref, `${where} → ${key}`)
+    else if (Array.isArray(v)) { const each = refOf(p.t); if (each) v.forEach((x, i) => { if (x && typeof x === 'object' && !Array.isArray(x)) check(x, each, `${where} → ${key}[${i}]`) }) }
   }
   for (const [key, p] of Object.entries(schema.props)) if (!p.o && (value as any)[key] === undefined) fail(`${where}: "${key}" is missing.`, p.d ? `${key}: ${p.d}` : `Add ${key}: ${describe(p.t)}.`)
   return value
