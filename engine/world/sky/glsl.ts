@@ -74,7 +74,7 @@ float body( vec3 p, float h, float lod, float fine ) {
   c -= 0.27 * smoothstep( 12.0, 0.5, length( p.xz ) ) * smoothstep( 0.8, 0.5, uCloud.x ); // fair weather keeps the sky overhead open
   float in0 = ( c - 1.06 + uCloud.x * 1.06 ) * 1.5 + max( uCloud.x - 0.85, 0.0 ) * 9.0; in0 += ( 0.04 - clamp( 0.62 - puff.y, 0.0, 0.5 ) * 0.7 ) * smoothstep( 0.4, 0.0, abs( in0 ) ) * ( 1.0 - uMore.x ); // thin rims are torn
   if ( in0 <= 0.0 ) return min( in0 * 0.4, -0.015 );
-  float tower = smoothstep( 0.42, 0.7, big ) * smoothstep( 0.35, 0.75, mid ), top = pow( min( in0 * 1.5, 1.0 ), 0.42 ) * mix( mix( 0.13, 0.3, tower ), mix( 0.25, 1.0, tower ), uCloud.z ) - 0.03;
+  float tower = smoothstep( 0.42, 0.7, big ) * smoothstep( 0.35, 0.75, mid ), top = pow( min( in0 * 1.5, 1.0 ), 0.42 ) * mix( mix( 0.13, 0.3, tower ), mix( 0.25, 1.0, tower ), uCloud.z ) - 0.03; top = max( top, uMore.x * 0.28 ); // a closed deck has no thin spots
   vec4 n = textureLod( tNoise, q * vec3( 0.17, 0.21, 0.17 ), lod );
   float grow = 0.3 + 0.7 * smoothstep( 0.0, uMore.x > 0.0 ? 0.16 : clamp( top * 0.4, 0.03, 0.16 ), h ); // flat below, billows above, whatever the size of the cloud; a closed deck stays whole
   float m = top - h - ( ( 1.0 - n.g ) * ( 0.1 + 0.26 * top ) + ( 1.0 - n.b ) * 0.13 + ( 1.0 - n.a ) * 0.04 ) * grow;

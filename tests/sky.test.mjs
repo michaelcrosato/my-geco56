@@ -23,6 +23,15 @@ for (const quality of ['low', 'high']) test(`every hour and weather gives a soun
   for (const o of list) { const broken = await sky(s, o), m = (await shoot(s)).mean(), [lo, hi] = o.space ? [0.03, 0.6] : o.indoor === '#1c1822' ? [0.03, 0.4] : o.time > 19 || o.time < 5 ? [0.07, 0.6] : [0.2, 0.86]; if (broken || m < lo || m > hi) bad.push({ ...o, broken, m: +m.toFixed(3) }) }
   assert.deepEqual(bad, []); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('closed skies have no holes, fair ones leave room for the blue', async () => {
+  const s = await play(SCENE, { page: small, tool: { quality: 'low' } })
+  const open = await s.page.evaluate(async (weathers) => { const g = __geco.g, out = {}
+    for (const weather of weathers) for (const seed of [1, 7, 42]) { g.seed = seed; const k = g.sky({ weather }); await __geco.run(0.05); const t = k.bakery.clouds[k.slot], n = t.width, b = new Uint16Array(n * n * 4); g.render.gl.readRenderTargetPixels(t, 0, 0, n, n, b)
+      let holes = 0, all = 0; for (let y = 0; y < n; y += 6) for (let x = 0; x < n; x += 6) if (Math.hypot(x / n - 0.5, y / n - 0.5) < 0.4) { all++; if (b[(y * n + x) * 4 + 3] < 0x3666) holes++ } out[weather] = Math.max(out[weather] ?? 0, holes / all) } // 0x3666 is 0.4
+    return out }, ['overcast', 'fog', 'rain', 'storm', 'snow', 'blizzard', 'ash', 'fair', 'clear'])
+  for (const [w, k] of Object.entries(open)) if (w === 'fair' || w === 'clear') assert.ok(k > 0.35, `${w} is ${(k * 100).toFixed()}% open`); else assert.ok(k < 0.08, `${w} has holes: ${(k * 100).toFixed()}%`)
+  await s.close()
+})
 test('a stormy night is dark, but never too dark to play in', async () => {
   const s = await play(SCENE, { page: small }), bad = [], land = (p) => { let n = 0; for (let y = 0.72; y < 0.96; y += 0.06) for (let x = 0.05; x < 1; x += 0.1) n += p.at(p.w * x, p.h * y).reduce((a, b) => a + b) / 3 / 40; return n }
   for (const time of [19.8, 20.3, 21, 22, 0, 3.5]) { const seen = {}; for (const weather of ['fair', 'overcast', 'rain', 'storm']) { await sky(s, { time, weather }); seen[weather] = land(await shoot(s)) } for (const w of ['overcast', 'rain', 'storm']) { const k = seen[w] / seen.fair; if (k < 0.7 || k > 1.5) bad.push(`${w} at ${time}: ${k.toFixed(2)}`) } }
