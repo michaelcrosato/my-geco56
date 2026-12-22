@@ -70,9 +70,9 @@ export class CameraRig {
   roll = 0
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
-  private film?: { t: number; dur: number; a: Vector3; b: Vector3; la: Vector3; lb: Vector3; done: () => void }
-  /** Seconds a cutscene shot has left, or 0. */
-  get inShot() { return this.film ? this.film.dur - this.film.t : 0 }
+  private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place }
+  /** Is a cutscene shot running? */
+  get inShot() { return !!this.film }
   constructor(readonly g: Game) { this.three.position.set(0, 6, -12); this.three.lookAt(0, 0, 0) }
 
   /** Follows an entity (or several, or a place) in one of the camera modes. */
@@ -94,7 +94,9 @@ export class CameraRig {
   }
   /** A moving shot for cutscenes: glides from one view to another. Await it; the old camera comes back after. */
   shot(from: Place, to: Place, lookFrom: Place, lookTo: Place = lookFrom, seconds = 3): Promise<void> {
-    return new Promise((r) => { this.film = { t: 0, dur: seconds, a: toVec(from).clone(), b: toVec(to).clone(), la: toVec(lookFrom).clone(), lb: toVec(lookTo).clone(), done: r } })
+    const f = this.film = { start: this.g.time, dur: Math.max(0.01, seconds), a: toVec(from, new Vector3(), (x, z) => this.g.groundAt(x, z)), b: toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)), la: lookFrom, lb: lookTo }
+    return this.g.wait(seconds).then(() => { // The next shot may follow at once; if none does, the old camera comes back.
+      this.g.after(0.05, () => { if (this.film === f) { this.film = undefined; this.fresh = true } }) })
   }
   /** Shakes the view: 0.2 a step, 0.5 a hit, 1 an explosion. */
   shake(amount = 0.5) { this.trauma = Math.min(1.2, this.trauma + amount) }
@@ -125,9 +127,8 @@ export class CameraRig {
     this.t += dt; this.idle += dt
     let fov = o.fov ?? D.fov
     if (this.film) {
-      const f = this.film; f.t += dt; const k0 = clamp(f.t / f.dur), k = k0 * k0 * (3 - 2 * k0)
-      cam.position.lerpVectors(f.a, f.b, k); this.aim.lerpVectors(f.la, f.lb, k); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim)
-      if (f.t >= f.dur) { this.film = undefined; this.fresh = true; f.done() }
+      const f = this.film, k0 = clamp((this.g.time + this.g.alpha / 60 - f.start) / f.dur), k = k0 * k0 * (3 - 2 * k0), look = (p: Place, v: Vector3) => { toVec((p as any)._ob ? (p as any)._ob.position : p, v, (x, z) => this.g.groundAt(x, z)); if ((p as any).height) v.y += (p as any).height * 0.7; return v }
+      cam.position.lerpVectors(f.a, f.b, k); this.aim.lerpVectors(look(f.la, _a), look(f.lb, _b), k); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim)
       this.finish(dt, 42); return
     }
     if (this.mode === 'free') { this.finish(dt, cam.fov); return }

@@ -10,7 +10,7 @@ export async function sheet(shots, file, { width = 1536, columns } = {}) {
   const metas = await Promise.all(shots.map((s) => sharp(s.png).metadata())), items = shots.map((s, i) => ({ ...s, a: metas[i].width / metas[i].height })), rows = [], comp = []; let y = 0
   // Rows of equal height that fill the width, so wide and tall screens sit side by side.
   if (columns) for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns))
-  else { const want = items.length <= 2 ? 1.2 : items.length <= 4 ? 3.4 : items.length <= 9 ? 5.2 : 6.9; let row = [], sum = 0; for (const it of items) { if (row.length && sum + it.a / 2 > want) { rows.push(row); row = []; sum = 0 } row.push(it); sum += it.a } if (row.length) rows.push(row) }
+  else { const want = items.length <= 4 ? 3.4 : items.length <= 9 ? 5.2 : 6.9; let row = [], sum = 0; for (const it of items) { if (row.length && sum + it.a / 2 > want) { rows.push(row); row = []; sum = 0 } row.push(it); sum += it.a } if (row.length) rows.push(row) }
   const full = Math.max(...rows.map((r) => r.reduce((t, i) => t + i.a, 0)))
   for (const row of rows) {
     const sum = row.reduce((t, i) => t + i.a, 0), h = Math.round(Math.min(width / sum, width / full * 1.25)); let x = 0

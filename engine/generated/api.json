@@ -585,6 +585,71 @@
     }
    }
   },
+  "GridOptions": {
+   "doc": "",
+   "props": {
+    "cols": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "rows": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "cell": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across one cell. Default 1."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle of the board. Default the origin."
+    },
+    "hex": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Hexagons instead of squares."
+    },
+    "lines": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of the lines between cells, or false for none."
+    },
+    "pick": {
+     "type": "((cell: Cell) => void)",
+     "optional": true,
+     "doc": "Runs when a cell is chosen by click, tap, confirm button or key."
+    },
+    "hover": {
+     "type": "((cell: Cell) => void)",
+     "optional": true,
+     "doc": "Runs when the highlighted cell changes."
+    },
+    "drop": {
+     "type": "((piece: Entity, from: Cell, to: Cell) => boolean | void)",
+     "optional": true,
+     "doc": "Lets the player drag things from cell to cell; return false to send it back."
+    },
+    "can": {
+     "type": "((cell: Cell) => boolean)",
+     "optional": true,
+     "doc": "Which cells can be highlighted. Default all."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the highlight."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "Action that chooses with a controller or keyboard. Default 'confirm'."
+    }
+   }
+  },
   "GunOptions": {
    "doc": "",
    "props": {
@@ -1452,6 +1517,41 @@
      "type": "boolean",
      "optional": true,
      "doc": "Passes through characters."
+    }
+   }
+  },
+  "ShatterOptions": {
+   "doc": "",
+   "props": {
+    "pieces": {
+     "type": "number",
+     "optional": true,
+     "doc": "About how many pieces. Default 10."
+    },
+    "force": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard they fly apart, in metres per second. Default 4."
+    },
+    "from": {
+     "type": "{ x: number; y: number; z: number; }",
+     "optional": true,
+     "doc": "Where the blow came from."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the pieces. Default the thing's own."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the pieces lie around. Default 2.5."
+    },
+    "sfx": {
+     "type": "string",
+     "optional": true,
+     "doc": "Sound name. Default 'break_wood'."
     }
    }
   },
@@ -2590,6 +2690,13 @@
   },
   {
    "on": "Game",
+   "name": "cutscene",
+   "sig": "cutscene(script: () => Promise<void> | void, o?: { skip?: boolean; bars?: boolean }): Promise<void>",
+   "doc": "Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding a button. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }).",
+   "file": "engine/kit/story.ts"
+  },
+  {
+   "on": "Game",
    "name": "emit",
    "sig": "emit(event: string, data: any[])",
    "doc": "Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …).",
@@ -2601,6 +2708,13 @@
    "sig": "every(seconds: number, fn: () => void): Handle",
    "doc": "Runs fn again and again, every so many seconds.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "filming",
+   "sig": "filming: boolean",
+   "doc": "True while a cutscene plays.",
+   "file": "engine/kit/story.ts"
   },
   {
    "on": "Game",
@@ -2867,6 +2981,13 @@
    "sig": "session: Record<string, any>",
    "doc": "Your values for this session. Kept from scene to scene.",
    "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
+   "name": "shatter",
+   "sig": "shatter(e: Entity, o?: ShatterOptions): void",
+   "doc": "Breaks a thing into tumbling pieces and removes it.",
+   "file": "engine/kit/story.ts"
   },
   {
    "on": "Game",

@@ -106,7 +106,7 @@ ${parts.join('\n')}
 <script>(function(){var r=document.getElementById('geco'),l=document.getElementById('geco-load'),done=0;r.addEventListener('geco-ready',function(){done=1;if(window.__GECO_TOOL)return l.remove();l.style.opacity=0;setTimeout(function(){l.remove()},600)});function bad(m){if(done)return;done=1;l.innerHTML='<h1>This game could not start</h1><p></p>';l.lastChild.textContent=m}r.addEventListener('geco-fatal',function(e){bad(e.detail)});addEventListener('error',function(e){if(!window.__geco)bad(String(e.message||e))})})()</script>
 <script>`
   const html = head + '\n' + js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '\n</script></body></html>\n'
-  const res = { game, html, warnings, sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words }
+  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words }
   if (write) {
     const dir = path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${game.name}.html`); fs.writeFileSync(res.file, html)
     const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${game.name}.map`); fs.writeFileSync(res.map, map)

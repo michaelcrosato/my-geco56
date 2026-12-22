@@ -78,6 +78,7 @@ export class Game {
   sceneParams: any = {}
   /** 1 is normal speed, 0.3 is slow motion. */
   speed = 1
+  /** @internal how many times faster than real time steps run, for skipping cutscenes */ hurry = 1
   /** True while the game is stopped by the pause menu. */
   paused = false
   /** True once the round has been won or lost, until the next scene. */
@@ -326,10 +327,10 @@ async function start(g: Game) {
     busy = true
     const real = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now
     if (!g.paused) {
-      acc += real * g.speed
-      let n = 0
-      while (acc >= STEP && n < 6) { acc -= STEP; n++; await g._tick() }
-      if (n === 6) acc = 0
+      acc += real * g.speed * g.hurry
+      let n = 0; const most = 6 * g.hurry
+      while (acc >= STEP && n < most) { acc -= STEP; n++; await g._tick() }
+      if (n === most) acc = 0
     }
     g._frame(real, g.paused ? 1 : acc / STEP)
     busy = false
