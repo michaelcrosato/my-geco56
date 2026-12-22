@@ -66,7 +66,7 @@ export class Autopilot {
     for (const [x] of l.slice(0, 24)) if (this.can(x)) return x
   }
   /** Can it get to somebody or something, or hit it from afar? */
-  can(x: Entity) { return !x._legs?.floating ? this.ai.nav.reachable(this.e, x, { as: this.e }) || (!!this.legs.can.jump && this.ai.nav.reachable(this.e, x, { as: this.e, jump: this.legs.can.jump, drop: 3 })) : true }
+  can(x: Entity) { return !this.e.flies && !(x as any).flies && !x._legs?.floating ? this.ai.nav.reachable(this.e, x, { as: this.e }) || (!!this.legs.can.jump && this.ai.nav.reachable(this.e, x, { as: this.e, jump: this.legs.can.jump, drop: 3 })) : true }
   /** Why there is no way: the locked door in between, if that is it. */
   why(x: Place): string {
     const nav = this.ai.nav, e = this.e, o = { as: e }; for (const d of nav.doors) if (d.locked()) { const q: any = d.e, b = d.box, m = [(b[0] + b[3]) / 2, b[1], (b[2] + b[5]) / 2], long = b[3] - b[0] > b[5] - b[2], s = [-1, 1].map((k) => [m[0] + (long ? 0 : k * 1.3), m[1], m[2] + (long ? k * 1.3 : 0)] as [number, number, number]); for (const [a, c] of [[0, 1], [1, 0]]) if (nav.reachable(e, s[a], o) && nav.reachable(s[c], x, o)) return `the locked door ${q.key ? `"${q.key}"` : `at (${m.map((n) => +n.toFixed(1)).join(', ')})`} is in the way` }

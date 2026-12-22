@@ -3,8 +3,21 @@
 import { BufferAttribute, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, MeshDepthMaterial, NearestFilter, RedFormat, RGBAFormat, Vector2, Vector3, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { clamp } from '../core/math'
+import { GROUPS, type Touch } from '../physics/physics'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085
+const NEAR = new Vector3()
+/** The point of a triangle nearest to p, into NEAR. Returns the square of the distance. */
+function closest(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number): number {
+  const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, d1 = ux * (px - ax) + uy * (py - ay) + uz * (pz - az), d2 = vx * (px - ax) + vy * (py - ay) + vz * (pz - az); let s = 0, t = 0
+  if (d1 > 0 || d2 > 0) {
+    const d3 = ux * (px - bx) + uy * (py - by) + uz * (pz - bz), d4 = vx * (px - bx) + vy * (py - by) + vz * (pz - bz), d5 = ux * (px - cx) + uy * (py - cy) + uz * (pz - cz), d6 = vx * (px - cx) + vy * (py - cy) + vz * (pz - cz), A = d3 * d6 - d5 * d4, B = d5 * d2 - d1 * d6, C = d1 * d4 - d3 * d2
+    if (d3 >= 0 && d4 <= d3) s = 1; else if (d6 >= 0 && d5 <= d6) t = 1
+    else if (C <= 0 && d1 >= 0 && d3 <= 0) s = d1 / (d1 - d3); else if (B <= 0 && d2 >= 0 && d6 <= 0) t = d2 / (d2 - d6)
+    else if (A <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { t = (d4 - d3) / (d4 - d3 + (d5 - d6)); s = 1 - t } else { const q = 1 / (A + B + C); s = B * q; t = C * q }
+  }
+  NEAR.set(ax + ux * s + vx * t, ay + uy * s + vy * t, az + uz * s + vz * t); return (px - NEAR.x) ** 2 + (py - NEAR.y) ** 2 + (pz - NEAR.z) ** 2
+}
 /** Heights are rounded, so every machine agrees on them to the last bit. */
 export const snap = (h: number) => Math.round(h * 1024) / 1024
 
@@ -81,7 +94,19 @@ export class Terrain {
     for (let i = 0; i < h.length; i++) h[i] = snap(h[i])
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) H[j + i * (n + 1)] = h[(j + M) * N + i + M]
     if (this.body) w.removeCollider(this.body, false)
-    this.body = this.g.physics.addWorld(R.ColliderDesc.heightfield(n, n, H, { x: this.size, y: 1, z: this.size }, R.HeightFieldFlags.FIX_INTERNAL_EDGES))
+    this.body = this.g.physics.addWorld(R.ColliderDesc.heightfield(n, n, H, { x: this.size, y: 1, z: this.size }, R.HeightFieldFlags.FIX_INTERNAL_EDGES)); this.body.setCollisionGroups(GROUPS.land); this.g.physics.land = this
+  }
+  /** @internal The nearest point of the ground, if it is closer than r. Under the ground, but not deep, it is the point straight above. */
+  touch(x: number, y: number, z: number, r: number, out: Touch): boolean {
+    const g = this.height(x, z), P = out.point; out.isInside = false
+    if (y < g) { if (g - y > r * 1.5) return false; out.isInside = true; P.set(x, g, z); return true }
+    const { T, N, h, xs } = this, i0 = Math.max(0, Math.floor(this.at(x - r))), i1 = Math.min(T - 1, Math.floor(this.at(x + r))), j0 = Math.max(0, Math.floor(this.at(z - r))), j1 = Math.min(T - 1, Math.floor(this.at(z + r))); let best = r * r, hit = false
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = j * N + i, a = h[k], b = h[k + 1], c = h[k + N], d = h[k + N + 1]; if (y - Math.max(a, b, c, d) >= r) continue; const X = xs[i], X1 = xs[i + 1], Z = xs[j], Z1 = xs[j + 1]
+      let q = closest(x, y, z, X, a, Z, X, c, Z1, X1, b, Z); if (q < best) { best = q; hit = true; P.copy(NEAR) }
+      q = closest(x, y, z, X1, d, Z1, X1, b, Z, X, c, Z1); if (q < best) { best = q; hit = true; P.copy(NEAR) }
+    }
+    return hit
   }
   /** Call after changing heights or masks: collider, normals, hollows, and the pictures the shaders read. */
   finish() {

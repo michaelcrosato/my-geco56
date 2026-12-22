@@ -45,13 +45,14 @@ export interface RayOptions {
 }
 
 // membership << 16 | filter
-const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32 }
+const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64 }
 const groups = (m: number, f: number) => ((m << 16) | f) >>> 0
 export const GROUPS = {
   world: groups(L.world, 0xffff), body: groups(L.body, 0xffff), character: groups(L.character, 0xffff & ~L.ghost),
-  sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor),
+  sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor | L.land), land: groups(L.land, 0xffff),
   /** For queries: everything solid that holds a character up. */
-  solidQuery: groups(0xffff, L.world | L.body), /** What a walker cannot pass: also the unseen walls around a landscape. */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost),
+  solidQuery: groups(0xffff, L.world | L.body | L.land), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body),
+  /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
 }
 
 const _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()
@@ -126,6 +127,8 @@ export class Body {
   }
 }
 
+/** Where something touches the land. isInside: it is under the ground, and the point is straight above it. */
+export interface Touch { point: Vector3; isInside: boolean }
 export class Physics {
   world!: RAPIER.World
   readonly R = RAPIER
@@ -134,6 +137,7 @@ export class Physics {
   readonly bodies = new Set<Body>()
   /** @internal those that have not been through a step yet */ readonly fresh = new Set<Body>()
   dirty = false
+  /** @internal The landscape. The physics library would look at every one of its triangles to find the nearest point, so walkers ask the land itself. */ land?: { touch(x: number, y: number, z: number, r: number, out: Touch): boolean }
   private touching = new Map<string, [Entity, Entity]>()
   private hulls = new WeakMap<BufferGeometry, { points: Float32Array; index: Uint32Array }>()
   constructor(readonly g: Game) { this.reset() }
@@ -141,7 +145,7 @@ export class Physics {
   reset() {
     this.events?.free(); this.world?.free()
     this.world = new RAPIER.World({ x: 0, y: -this.gravityValue, z: 0 }); this.world.timestep = 1 / 60
-    this.events = new RAPIER.EventQueue(true); this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false
+    this.events = new RAPIER.EventQueue(true); this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false; this.land = undefined
   }
   private gravityValue = 20
   /** Metres per second squared, downwards. 20 by default, which feels better in games than the real 9.8. */
@@ -250,7 +254,7 @@ export class Physics {
     this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
     for (let y = 500, i = 0; i < 24 && y > -500; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
     // A surface counts when nothing hangs too low above it.
-    const buried = (y: number) => { let on = false; this.world.intersectionsWithPoint({ x, y: y + 0.25, z }, () => { on = true; return false }, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); return on }
+    const buried = (y: number) => { let on = false; this.world.intersectionsWithPoint({ x, y: y + 0.25, z }, () => { on = true; return false }, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, skip); return on }
     for (const t of [...tops].sort((a, b) => a - b)) if (!buried(t) && !tops.some((o) => o > t + 0.01 && o < t + room) && !bottoms.some((o) => o > t + 0.01 && o < t + room)) return t
     return tops.length ? Math.max(...tops) : undefined
   }
