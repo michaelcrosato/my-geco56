@@ -2,12 +2,14 @@
 
 You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, every device (touch, keyboard, mouse, controllers, TV remotes), split screen and online play. This page is enough to start.
 
+**Do not read `engine/`, `tools/` or `examples/` to learn it.** That is 300,000 tokens of dense code, more than a whole game costs to make. Everything it can do is in `./geco docs`, every option with its meaning in `./geco docs g.sky`, and what you get wrong is answered by the error. Trust the parts: movement, cameras, touch controls, combat, menus and bots are tuned and tested on every device, so do not write your own versions unless your idea needs one.
+
 ## Commands
 ```
 ./geco new my-game                    a small working game to change
 ./geco check my-game                  after every change: types, crashes, problems, random play, your tests; writes ONE picture of computer, phone, TV. Look at it.
 ./geco play my-game '<script>'        play it yourself: t.goTo('chest'); await t.fight('enemy'); await t.shot('boss')
-./geco docs combat ui                 one page per topic, several at once · docs g: everything on g · docs g.character: one call with all options
+./geco docs combat ui                 one page per topic, several at once · docs g: everything on g · docs g.character Maker: calls and classes with all options
 ./geco find old wooden door           4,000 models, 370 characters, 190 surfaces, 1,700 sounds · ./geco look <names>: pictures of them
 ./geco build my-game --out game.html  the file to ship: everything inside, works offline
 ```
@@ -23,7 +25,7 @@ game({
   play(g) {
     const NEED = 5, s = g.state; s.embers = 0
     const world = g.world({ biome: 'autumn', time: 'golden', size: 160, flat: [{ at: [0, 0], r: 9 }] })
-    g.music?.({ style: 'orchestral' })
+    g.music({ style: 'orchestral' })
 
     const hero = g.character('ranger_f', { pos: [0, -5], control: true, hp: 100, hold: { right: 'sword_1', left: 'shield_round' }, fight: true })
     const beacon = g.model((m) => {                                    // your own models are what makes a game yours
@@ -52,7 +54,7 @@ game({
     g.hud.minimap({ range: 45, icons: { enemy: '#ff5a4a', pickup: '#ffb347' } })
     g.on('death', 'enemy', (e) => g.pickup({ shape: 'heart', pos: e.pos, magnet: 3, life: 12, get: () => hero.heal(15) }))
     hero.on('death', () => g.lose({ text: 'The night took the wood.' }))
-    g.update(() => g.music?.mood(g.near(hero, 14, 'enemy').length ? 1 : 0.2))
+    g.update(() => g.music.mood(g.near(hero, 14, 'enemy').length ? 1 : 0.2))
     void hermitAt
   },
 })
