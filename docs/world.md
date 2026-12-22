@@ -3,7 +3,7 @@
 ```ts
 const world = g.world({ biome: 'forest' })     // hills, ground, trees, grass, river, landmarks, sky, birdsong
 ```
-One line is a finished place: 200 × 200 m to play in, level and open around `[0, 0]`, with a view to the horizon. It adds nothing to the file, and nobody can walk out of it.
+One line is a finished place: 200 × 200 m to play in, level and open around `[0, 0]`, with a view to the horizon. It adds only its background sound to the file, and nobody can walk out of it.
 
 ## Biomes
 | | |
