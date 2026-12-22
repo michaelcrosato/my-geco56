@@ -44,7 +44,7 @@ export function curve(h: { s0: number; s1: number; y0: number; y1: number; top: 
 const at = (r: Run, s: number, y: number, d: number): P3 => [r.x + r.dx * s + r.nx * d, y, r.z + r.dz * s + r.nz * d]
 
 export class Shell {
-  readonly lattices: Lattice[]; readonly runs: Run[][] = []; readonly boxes: Box[] = []; readonly bays: Bay[] = []; readonly flights: Flight[] = []; readonly rects: Rect[][] = []; readonly pools: Rect[] = []
+  readonly lattices: Lattice[]; readonly runs: Run[][] = []; readonly boxes: Box[] = []; readonly bays: Bay[] = []; readonly flights: Flight[] = []; readonly rects: Rect[][] = []; readonly pools: Rect[] = []; /** Stairwells that lead out of the top storey, and how high they reach. */ readonly exits: { x0: number; z0: number; x1: number; z1: number; top: number }[] = []
   readonly rise: number; readonly slab = 0.35
   constructor(readonly read: Read, readonly skin: Skin, readonly stills: Stills, readonly o: { /** Has a roof at all; places under the sky never do. */ ceil: boolean; outside: boolean; y0: number; /** By room. */ paint: (Paint | undefined)[]; /** Walls, walls and ceilings, or everything but water is drawn by somebody else. */ bare?: 'walls' | 'all' | 'every' }) {
     const { storeys } = read, k = skin; this.rise = storeys.length > 1 ? k.tall + this.slab : k.tall; Lighting.gaps.clear()
@@ -148,8 +148,10 @@ export class Shell {
     for (const r of L.rects((x) => x === POOL)) { if (!every) this.sheet(k.pool.s, r.room).slab(r.x0, r.z0, r.x1, r.z1, y - k.pool.depth, true); this.pools.push(r); this.stills.sheetOf(liquid(k.pool.kind), 1, r.room).slab(r.x0, r.z0, r.x1, r.z1, y - k.pool.level, true); this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y - k.pool.depth - 0.5, y1: y - k.pool.depth, what: 'floor' }) }
     // Steps in height: the sides of basins, and the edges of the floor around stairs.
     if (!every) this.edges(L, (a, b) => a === FLOOR && b === POOL, y - k.pool.depth, y, k.pool.s); if (f > 0) this.edges(L, (a, b) => (a === FLOOR || a === POOL) && b === HOLE, y - this.slab, y, k.wall[0].s)
-    if (k.ceil && this.o.bare !== 'all' && !every) for (const r of L.rects((x) => x === FLOOR || x === POOL || x === HOLE || (x === STAIRS && last))) if (r.kind === HOLE || this.roofed(r.room)) this.sheet(this.paint(r.room)?.ceil ?? k.ceil, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, y + k.tall, false)
-    if (k.ceil) for (const r of L.rects((x) => x >= FLOOR && !(x === STAIRS && !last), !this.o.ceil)) if (r.kind === HOLE || this.roofed(r.room)) this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y + k.tall, y1: y + k.tall + 0.3, what: 'ceil' })
+    if (k.ceil && this.o.bare !== 'all' && !every) for (const r of L.rects((x) => x === FLOOR || x === POOL || x === HOLE)) if (r.kind === HOLE || this.roofed(r.room)) this.sheet(this.paint(r.room)?.ceil ?? k.ceil, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, y + k.tall, false)
+    if (k.ceil) for (const r of L.rects((x) => x >= FLOOR && x !== STAIRS, !this.o.ceil)) if (r.kind === HOLE || this.roofed(r.room)) this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y + k.tall, y1: y + k.tall + 0.3, what: 'ceil' })
+    // Stairs on the top storey lead out: a shaft goes up to where daylight falls in.
+    if (last && k.ceil) { const h = 2.3, top = y + k.tall + h; let any = false; for (const r of L.rects((x) => x === STAIRS)) if (this.roofed(r.room)) { any = true; this.sheet({ tint: '#dfeaff', glow: '#dfeaff', power: 1.5, plain: true }, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, top, false); this.exits.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, top }); for (const [x0, z0, x1, z1] of [[r.x0 - 0.3, r.z0 - 0.3, r.x0, r.z1 + 0.3], [r.x1, r.z0 - 0.3, r.x1 + 0.3, r.z1 + 0.3], [r.x0, r.z0 - 0.3, r.x1, r.z0], [r.x0, r.z1, r.x1, r.z1 + 0.3]]) this.boxes.push({ x0, z0, x1, z1, y0: y + k.tall, y1: top, what: 'ceil' }) } if (any) this.edges(L, (a, b) => a !== STAIRS && b === STAIRS, y + k.tall, top, k.wall[k.wall.length - 1].s) }
   }
   /** Upright faces between two kinds of ground at different heights. */
   private edges(L: Lattice, step: (high: number, low: number) => boolean, y0: number, y1: number, s: Surf) {

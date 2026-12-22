@@ -19,7 +19,7 @@ export const FIXTURES: Record<string, Fixture> = {
   candle: { model: 'candle_2', at: [0, 0.36, 0], color: '#ffc283', power: 0.45, range: 5, size: 0.06, flicker: 0.35, flames: [[0.02, 0.23, 0, 0.075]], halo: 0.6 },
   brazier: { model: 'brazier', at: [0, 1.45, 0], color: '#ffb06a', power: 4.2, range: 14, size: 0.3, flicker: 0.35, flames: [[0, 0.9, 0, 0.55], [0.16, 0.88, 0.08, 0.36], [-0.15, 0.88, -0.06, 0.4]], halo: 2.6, solid: true },
   fire: { model: 'fireplace', at: [0, 0.75, 0.95], color: '#ffa65e', power: 5, range: 13, size: 0.4, flicker: 0.4, flames: [[0, 0.24, 0.36, 0.5], [0.24, 0.2, 0.36, 0.34], [-0.24, 0.2, 0.36, 0.38]], halo: 2, solid: true },
-  campfire: { at: [0, 0.8, 0], color: '#ffad66', power: 5, range: 14, size: 0.35, flicker: 0.4, flames: [[0, 0.1, 0, 0.6], [0.2, 0.06, 0.1, 0.4], [-0.18, 0.06, -0.08, 0.42]], halo: 2.6 },
+  campfire: { model: 'campfire', at: [0, 0.8, 0], color: '#ffad66', power: 5, range: 14, size: 0.35, flicker: 0.4, flames: [[0, 0.1, 0, 0.6], [0.2, 0.06, 0.1, 0.4], [-0.18, 0.06, -0.08, 0.42]], halo: 2.6 },
   panel: { model: 'lamp_panel', at: [0, -0.12, 0], color: '#f4f6ff', power: 4.2, range: 11, size: 0.6, down: true, halo: 1.5, top: true },
   tube: { model: 'lamp_tube', at: [0, -0.16, 0], color: '#eef6ff', power: 3.6, range: 11, size: 0.6, down: true, halo: 1.4, top: true },
   bay: { model: 'lamp_bay', at: [0, -1.35, 0], color: '#ffe2b4', power: 8, range: 17, size: 0.25, down: true, halo: 2.4, top: true },

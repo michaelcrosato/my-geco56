@@ -134,7 +134,7 @@ export class Lighting {
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
         const px = X(x), pz = Z(z), dx = l.pos.x - px, dz = l.pos.z - pz, h2 = dx * dx + dz * dz; if (h2 > R * R || !ok[id(x, l.floor * up, z)]) continue
         const v = this.sees(w, px, pz, l.pos.x, l.pos.z, 0.5); if (v <= 0) continue; const rest = 1 - this.share((l.floor * rows + Math.floor(z / per)) * cols + Math.floor(x / per), li, (x % per + 0.5) / per, (z % per + 0.5) / per)
-        for (let y = 0; y < up; y++) { const dy = l.pos.y - Y(l.floor * up + y), d2 = h2 + dy * dy, d = Math.sqrt(d2), win = 1 - (d2 / (R * R)) ** 2; if (win <= 0) continue; const uy = dy / d, E = P * win * win / (d2 + 0.5) * v * (l.down ? shine(uy) : 1), i = id(x, l.floor * up + y, z); if (E < 1e-4) continue; add(F, i, E, l.color, dx / d, uy, dz / d); if (rest > 0) add(U, i, E * rest, l.color, dx / d, uy, dz / d) }
+        for (let y = 0; y < up; y++) { const dy = l.pos.y - Y(l.floor * up + y), d2 = h2 + dy * dy, d = Math.sqrt(d2), win = 1 - (d2 / (R * R)) ** 2; if (win <= 0) continue; const uy = dy / d, E = P * win * win / (d2 + 1) * v * (l.down ? shine(uy) : 1), i = id(x, l.floor * up + y, z); if (E < 1e-4) continue; add(F, i, E, l.color, dx / d, uy, dz / d); if (rest > 0) add(U, i, E * rest, l.color, dx / d, uy, dz / d) }
       }
     }
     for (const a of p.panes) {

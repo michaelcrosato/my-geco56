@@ -24,6 +24,11 @@ export class Glow {
     const sheet = (a: [number, number], b: [number, number], k: number) => { const i = pos.length / 3; P(...a, 0); P(...b, 0); P(...b, end(b[1])); P(...a, end(a[1])); q.push(-1, 0, 1, 0, 1, 1, -1, 1); for (let c = 0; c < 4; c++) col.push(color.r * k, color.g * k, color.b * k); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
     for (let i = 0; i < n; i++) { const v = (i + 0.5) / n, y = w.y0 + h * v, u = w.half * (v * 2 - 1) * 0.9; sheet([-w.half, y], [w.half, y], power * h / 1.4); sheet([u, w.y0], [u, w.y1], power * w.half / 0.7) }
   }
+  /** Daylight that falls through an opening in the ceiling: crossed sheets from top to bottom. */
+  fall(x: number, z: number, w: number, d: number, top: number, low: number, color: Color, power: number) {
+    const { pos, q, col, idx } = this.rays, sheet = (ax: number, az: number, bx: number, bz: number) => { const i = pos.length / 3; pos.push(x + ax, top, z + az, x + bx, top, z + bz, x + bx * 1.25, low, z + bz * 1.25, x + ax * 1.25, low, z + az * 1.25); q.push(-1, 0, 1, 0, 1, 1, -1, 1); for (let c = 0; c < 4; c++) col.push(color.r * power, color.g * power, color.b * power); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
+    for (const k of [-0.6, 0, 0.6]) { sheet(-w, d * k, w, d * k); sheet(w * k, -d, w * k, d) }
+  }
   /** Strength of all halos: they fade by day. */ readonly shine = { value: 1 }
   finish(root: Object3D) {
     const { g } = this
@@ -52,8 +57,8 @@ export class Glow {
             float sway = ( n( vec2( y * 1.6 - t * 1.4, vC.a * 17.0 ) ) - 0.5 ) * y * 1.1, lick = n( vec2( q.x * 2.6 + vC.a * 9.0, y * 2.4 - t * 2.3 ) ) * 0.62 + n( vec2( q.x * 5.7, y * 5.0 - t * 3.9 + vC.a * 5.0 ) ) * 0.38; q.x += sway;
             float wide = 0.62 * pow( max( y, 0.0 ), 0.34 ) * pow( max( 1.0 - y, 0.0 ), 0.72 ) * 1.55, body = 1.0 - abs( q.x ) / max( wide, 0.02 ) - ( lick - 0.42 ) * ( 0.5 + 1.7 * y );
             float a = smoothstep( 0.0, 0.42, body ) * smoothstep( 0.0, 0.07, y ), core = smoothstep( 0.28, 0.95, body + ( 0.42 - y ) * 0.55 ); if ( a < 0.004 ) discard;
-            vec3 c = mix( vC.rgb * vec3( 1.5, 0.62, 0.34 ), mix( vC.rgb * vec3( 1.9, 1.35, 0.8 ), vec3( 2.2, 2.0, 1.6 ), core ), smoothstep( 0.05, 0.75, core * 0.75 + ( 1.0 - y ) * 0.35 ) );
-            c = mix( c, c * vec3( 0.45, 0.6, 1.2 ), smoothstep( 0.2, 0.02, y ) * 0.6 ); gl_FragColor = vec4( c * a * 2.6, 1.0 ); }`,
+            vec3 c = mix( vC.rgb * vec3( 1.7, 0.5, 0.16 ), mix( vC.rgb * vec3( 2.0, 1.25, 0.5 ), mix( vC.rgb * 2.6, vec3( 2.4, 1.9, 1.05 ), 0.6 ), core ), smoothstep( 0.05, 0.75, core * 0.75 + ( 1.0 - y ) * 0.35 ) );
+            c = mix( c, c * vec3( 0.5, 0.5, 0.8 ), smoothstep( 0.16, 0.02, y ) * 0.5 ); gl_FragColor = vec4( c * a * 1.9, 1.0 ); }`,
       })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'flames'; root.add(m); this.meshes.push(m)
     }
     if (this.halos.length) {

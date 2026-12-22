@@ -40,7 +40,7 @@ export function addPieces(level: Level, p: Pieces) {
         // Under a wall each quarter belongs to the room on its side.
         if (!wall) lay(c.room?.theme, x, z, C, false); else for (const a of [-1, 1]) for (const b of [-1, 1]) lay(rooms[L.room[L.id(c.col, c.row, a, b)]]?.theme ?? rooms[L.room[L.id(c.col, c.row, a, 0)]]?.theme ?? rooms[L.room[L.id(c.col, c.row, 0, b)]]?.theme, x + a * C / 4, z + b * C / 4, C / 2, true)
       }
-      if (p.ceil && !wall && level.shell.o.ceil) { const b = boundsOf(g, p.ceil); put(p.ceil, x, y + tall - b.min.y, z, 0, room, C / (b.max.x - b.min.x), true) }
+      if (p.ceil && !inner && level.shell.o.ceil && !(c.kind === 'stairs' && f === level.read.storeys.length - 1)) { const b = boundsOf(g, p.ceil), k = C / (b.max.x - b.min.x), r = wall ? -1 : room; put(p.ceil, x, y + tall - b.min.y, z, 0, r, k, true); stills.sheet(level.skin.ceil!, r, true, false).slab(x - C / 2, z - C / 2, x + C / 2, z + C / 2, y + tall - b.min.y * 0.6, false) }
       if (K && wall && !inner) {
         const want = DIRS.reduce((m, [a, b], i) => m | (W(c, a, b) ? 1 << i : 0), 0), n = count(want), open = c.kind !== 'wall', k = C / 4
         let name = open ? c.kind === 'window' ? K.window : K.door : n === 4 ? K.cross : n === 3 ? K.tee : n === 2 ? want === 5 || want === 10 ? rng.pick(K.straight) : K.corner : n === 1 ? K.end : K.post, r = 0

@@ -9,6 +9,8 @@ import type { Level } from './level'
 import { FURNITURE } from './furniture'
 
 const WALL = 1, WAY = 2, TAKEN = 4
+/** Tools that lie on the floor, for nobody stands them on their head. */
+const LONG = /^(pickaxe|axe|sword|spear|shovel|hammer|torch)/
 /** Which parts of a storey's floor are free, in squares of a quarter metre. */
 export class Space {
   readonly k = 4; readonly nx: number; readonly nz: number; readonly x0: number; readonly z0: number; readonly a: Uint8Array
@@ -16,16 +18,27 @@ export class Space {
     this.x0 = L.xs[0]; this.z0 = L.zs[0]; this.nx = Math.ceil((L.xs[L.N] - this.x0) * 4); this.nz = Math.ceil((L.zs[L.M] - this.z0) * 4); this.a = new Uint8Array(this.nx * this.nz).fill(WALL)
     for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) if (L.kind[j * L.N + i] === FLOOR) for (let z = Math.round((L.zs[j] - this.z0) * 4); z < Math.round((L.zs[j + 1] - this.z0) * 4); z++) for (let x = Math.round((L.xs[i] - this.x0) * 4); x < Math.round((L.xs[i + 1] - this.x0) * 4); x++) this.a[z * this.nx + x] = 0
   }
-  /** Runs fn on every square a turned rectangle touches; returns everything found there. */
+  /** Everything found in the squares a turned rectangle touches. Walls count only where it really reaches into them, for squares are coarse and things stand close to walls. */
   box(x: number, z: number, hx: number, hz: number, yaw: number, mark = 0): number {
-    const c = Math.cos(yaw), s = Math.sin(yaw), ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c), e = 0.06; let got = 0
+    const c = Math.cos(yaw), s = Math.sin(yaw), ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c), e = 0.06; let got = this.at(x, z) & WALL
     for (let j = Math.floor((z - ez - this.z0) * 4 + e); j <= Math.ceil((z + ez - this.z0) * 4 - e) - 1; j++) for (let i = Math.floor((x - ex - this.x0) * 4 + e); i <= Math.ceil((x + ex - this.x0) * 4 - e) - 1; i++) {
-      const px = this.x0 + (i + 0.5) / 4 - x, pz = this.z0 + (j + 0.5) / 4 - z; if (Math.abs(px * c - pz * s) > hx + 0.13 || Math.abs(px * s + pz * c) > hz + 0.13) continue
-      if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) { got |= WALL; continue } const n = j * this.nx + i; got |= this.a[n]; if (mark) this.a[n] |= mark
+      const px = this.x0 + (i + 0.5) / 4 - x, pz = this.z0 + (j + 0.5) / 4 - z, u = Math.abs(px * c - pz * s), v = Math.abs(px * s + pz * c), mask = u > hx || v > hz ? WAY | TAKEN : 7; if (u > hx + 0.13 || v > hz + 0.13) continue
+      if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) { got |= WALL & mask; continue } const n = j * this.nx + i; got |= this.a[n] & mask; if (mark) this.a[n] |= mark
     }
     return got
   }
   at(x: number, z: number) { const i = Math.floor((x - this.x0) * 4), j = Math.floor((z - this.z0) * 4); return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? WALL : this.a[j * this.nx + i] }
+  /** Keeps the ways through a corridor clear, as far from its walls as they can be: there things may stand. */
+  middle(ends: Vector3[], lo: Vector3, hi: Vector3, width: number) {
+    const i0 = Math.max(0, Math.floor((lo.x - this.x0) * 2) - 2), j0 = Math.max(0, Math.floor((lo.z - this.z0) * 2) - 2), W = Math.min(this.nx >> 1, Math.ceil((hi.x - this.x0) * 2) + 2) - i0, H = Math.min(this.nz >> 1, Math.ceil((hi.z - this.z0) * 2) + 2) - j0, n = W * H, far = new Float32Array(n).fill(99), at = (v: Vector3) => clamp(Math.floor((v.z - this.z0) * 2) - j0, 0, H - 1) * W + clamp(Math.floor((v.x - this.x0) * 2) - i0, 0, W - 1), near = (k: number) => { const x = k % W; return [x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k >= W ? k - W : -1, k < n - W ? k + W : -1] }
+    let q: number[] = []; for (let k = 0; k < n; k++) { const x = (i0 + k % W) * 2, z = (j0 + Math.floor(k / W)) * 2; if (this.a[z * this.nx + x] & WALL || this.a[(z + 1) * this.nx + x + 1] & WALL) { far[k] = 0; q.push(k) } } for (let i = 0; i < q.length; i++) for (const m of near(q[i])) if (m >= 0 && far[m] > far[q[i]] + 1) { far[m] = far[q[i]] + 1; q.push(m) }
+    const on = new Set([at(ends[0])]), left = new Set(ends.slice(1).map(at)); for (const k of on) left.delete(k)
+    while (left.size) {
+      const cost = new Float32Array(n).fill(1e9), from = new Int32Array(n).fill(-1); q = [...on]; for (const k of q) cost[k] = 0; let best = -1
+      for (let i = 0; i < q.length && i < 60000; i++) { const k = q[i]; for (const m of near(k)) { if (m < 0 || (!far[m] && !left.has(m))) continue; const c = cost[k] + 1 + 9 / (far[m] + 0.3) ** 2; if (c < cost[m] - 1e-4) { cost[m] = c; from[m] = k; q.push(m) } } } for (const k of left) if (from[k] >= 0 && (best < 0 || cost[k] < cost[best])) best = k
+      if (best < 0) return; for (let k = best; k >= 0; k = from[k]) { on.add(k); left.delete(k); this.box(this.x0 + (i0 + k % W + 0.5) / 2, this.z0 + (j0 + Math.floor(k / W) + 0.5) / 2, width / 2, width / 2, 0, WAY) } left.delete(best)
+    }
+  }
   /** Keeps a strip clear from one place to another, going round walls. */
   way(a: Vector3, b: Vector3, width: number) {
     const d = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z); if (d < 0.1) return
@@ -36,7 +49,7 @@ export class Space {
     if (from[t] < 0) return; for (let n = t; n !== s; n = from[n]) this.box(this.x0 + (n % W + 0.5) / 2, this.z0 + (Math.floor(n / W) + 0.5) / 2, width / 2, width / 2, 0, WAY)
   }
 }
-export interface ThingOptions { y?: number; scale?: number; /** Do not take up floor. */ free?: boolean; solid?: boolean; far?: number; tint?: Color; /** Put it even where a way is kept clear. */ force?: boolean; /** Belongs to what stands there already, as a chair does to its table. */ with?: boolean; /** false: a lamp stands in it, so it casts no shadow. */ shade?: boolean; gap?: number }
+export interface ThingOptions { y?: number; scale?: number; /** Lies on its side. */ lie?: boolean; /** Do not take up floor. */ free?: boolean; solid?: boolean; far?: number; tint?: Color; /** Put it even where a way is kept clear. */ force?: boolean; /** Belongs to what stands there already, as a chair does to its table. */ with?: boolean; /** false: a lamp stands in it, so it casts no shadow. */ shade?: boolean; gap?: number }
 /** What a theme has in its hands while it furnishes one room. */
 export class Dresser {
   readonly rng: Rng; readonly bays: Bay[]; readonly corners: { x: number; z: number; yaw: number }[]; readonly w: number; readonly d: number; readonly y: number; used = new Set<Bay>()
@@ -54,7 +67,7 @@ export class Dresser {
   put(name: string, x: number, z: number, yaw = 0, o: ThingOptions = {}): boolean {
     if (!this.has(name)) return false; const k = o.scale ?? 1, [w, h, d] = this.size(name), gap = o.gap ?? 0.02
     if (!o.free && !o.y) { const hit = this.space.box(x, z, w * k / 2 + gap, d * k / 2 + gap, yaw); if (hit & (o.force ? WALL | TAKEN : o.with ? WALL | WAY : WALL | WAY | TAKEN)) return false; this.space.box(x, z, w * k / 2, d * k / 2, yaw, TAKEN) }
-    this.level.place(name, x, this.y + (o.y ?? 0), z, yaw, { room: this.room.id, scale: k, solid: o.solid ?? (!o.free && !o.y && h * k > 0.3), low: o.shade !== false && !o.y && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
+    this.level.place(name, x, this.y + (o.y ?? 0) + (o.lie ? w * k / 2 : 0), z, yaw, { room: this.room.id, scale: k, roll: o.lie ? Math.PI / 2 : 0, solid: o.solid ?? (!o.free && !o.y && h * k > 0.3), low: o.shade !== false && !o.y && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
   }
   /** Bays of wall nobody has used, longest free stretch from doors first or in random order. */
   free(want: (b: Bay) => boolean = () => true) { return this.rng.shuffle(this.bays.filter((b) => !b.hole && !b.pool && !this.used.has(b) && want(b))) }
@@ -85,7 +98,7 @@ export class Dresser {
   }
   /** Small things strewn over the floor; nobody stumbles over them. */
   strew(names: string[], n: number, o: ThingOptions & { edge?: boolean } = {}) {
-    for (let i = 0, got = 0; i < n * 6 && got < n; i++) { const c = this.rng.pick(this.room.cells), C = this.level.cell, x = c.pos.x + this.rng.range(-C, C) / 2, z = c.pos.z + this.rng.range(-C, C) / 2, name = this.rng.pick(names); if (!this.has(name)) continue; const [w, , d] = this.size(name), hit = this.space.box(x, z, w / 2, d / 2, 0); if (hit & (WALL | TAKEN) || (o.edge && hit & WAY)) continue; this.put(name, x, z, this.rng.range(0, 6.28), { free: true, solid: false, far: 40, ...o }); got++ }
+    for (let i = 0, got = 0; i < n * 6 && got < n; i++) { const c = this.rng.pick(this.room.cells), C = this.level.cell, x = c.pos.x + this.rng.range(-C, C) / 2, z = c.pos.z + this.rng.range(-C, C) / 2, name = this.rng.pick(names); if (!this.has(name)) continue; const [w, , d] = this.size(name), hit = this.space.box(x, z, w / 2, d / 2, 0); if (hit & (WALL | TAKEN) || (o.edge && hit & WAY)) continue; this.put(name, x, z, this.rng.range(0, 6.28), { free: true, solid: false, far: 40, lie: LONG.test(name) || (/^bottle/.test(name) && this.rng.chance(0.45)), ...o }); got++ }
   }
   /** Sets things out on a flat top: w × d metres around x, z at height y. */
   top(names: string[], n: number, x: number, z: number, yaw: number, w: number, d: number, y: number) {
@@ -106,5 +119,5 @@ export function clearWays(level: Level, f: number, space: Space, marks: LevelCel
     if (c.room) for (const [dx, dz] of [DIRS[1], DIRS[2]]) { const n = s.at(c.col + dx, c.row + dz); if (n?.room && n.room !== c.room) { const p = new Vector3((c.pos.x + n.pos.x) / 2, c.pos.y, (c.pos.z + n.pos.z) / 2); space.box(p.x, p.z, dx ? 1 : wide / 2, dx ? wide / 2 : 1, 0, WAY); add(c.room, p.clone()); add(n.room, p) } }
   }
   for (const m of marks) if (m.floor === f) { space.box(m.pos.x, m.pos.z, 0.95, 0.95, 0, WAY); add(m.room, m.pos) }
-  for (const l of exits.values()) { const done = [l[0]], left = l.slice(1); while (left.length) { let bi = 0, bj = 0, bd = Infinity; left.forEach((p, i) => done.forEach((q, j) => { const d = p.distanceToSquared(q); if (d < bd) { bd = d; bi = i; bj = j } })); space.way(done[bj], left[bi], wide); done.push(left.splice(bi, 1)[0]) } }
+  for (const [r, l] of exits) { if (r.kind === 'corridor' && l.length > 1) { space.middle(l, r.min, r.max, Math.min(wide, 1.1)); continue } const done = [l[0]], left = l.slice(1); while (left.length) { let bi = 0, bj = 0, bd = Infinity; left.forEach((p, i) => done.forEach((q, j) => { const d = p.distanceToSquared(q); if (d < bd) { bd = d; bi = i; bj = j } })); space.way(done[bj], left[bi], wide); done.push(left.splice(bi, 1)[0]) } }
 }

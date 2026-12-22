@@ -96,7 +96,7 @@ const LAMPS = /* glsl */`
       if ( float( i ) >= gLvSet.z || lvIds[ i ] < 0.5 ) break; int e = int( lvEdge[ i ] + 0.5 ); if ( e == 0 ) continue; float own = mix( mix( float( e & 1 ), float( ( e >> 1 ) & 1 ), lvU.x ), mix( float( ( e >> 2 ) & 1 ), float( ( e >> 3 ) & 1 ), lvU.x ), lvU.y );
       int k = int( lvIds[ i ] + 0.5 ) * 2 - 2; vec4 a = LV_AT( k, lvL0 ), b = LV_AT( k + 1, lvL0 );
       vec3 L = a.xyz - lvQ; float D = length( L ), range = abs( a.w ), size = fract( b.w ) * 2.0; L /= D; float win = 1.0 - pow2( pow2( min( D / range, 1.0 ) ) ); if ( win <= 0.0 ) continue;
-      float power = own * win * win / ( D * D + 0.4 ) * gLvSet.x * ( a.w < 0.0 ? smoothstep( -0.14, 0.6, L.y ) : 1.0 ); // lamps in a ceiling shine down
+      float power = own * win * win / ( D * D + 1.0 ) * gLvSet.x * ( a.w < 0.0 ? smoothstep( -0.14, 0.6, L.y ) : 1.0 ); // lamps in a ceiling shine down
       float flick = floor( b.w ) * 0.1; if ( flick > 0.0 ) power *= 1.0 - flick * ( 0.5 + 0.28 * sin( gTime * 9.1 + float( k ) * 2.4 ) + 0.22 * sin( gTime * 23.7 + float( k ) * 5.1 ) );
       directLight.color = b.rgb * power; if ( max( directLight.color.r, max( directLight.color.g, directLight.color.b ) ) < 0.006 ) continue;
       directLight.direction = normalize( ( viewMatrix * vec4( L, 0.0 ) ).xyz ); directLight.visible = true; if ( dot( geometryNormal, directLight.direction ) <= 0.0 ) continue;

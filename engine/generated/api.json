@@ -1687,6 +1687,11 @@
      "type": "Color",
      "optional": true,
      "doc": ""
+    },
+    "roll": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -2730,6 +2735,11 @@
     },
     "scale": {
      "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "lie": {
+     "type": "boolean",
      "optional": true,
      "doc": ""
     },

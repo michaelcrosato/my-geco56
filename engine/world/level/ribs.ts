@@ -10,7 +10,7 @@ export interface Post { s: Surf; w: number; d: number; base?: number; cap?: numb
 export interface Ribs {
   s: Surf; kind: 'beam' | 'arch'; /** Width and height of the beam. */ w: number; h: number; /** Cells from one to the next. */ every: number
   /** Cross each other instead of all lying the short way. */ both?: boolean; /** Longest span in metres. */ max?: number
-  /** Posts against the walls below their ends: width, depth. */ post?: Post
+  /** Posts against the walls below their ends: width, depth. */ post?: Post; /** How far posts stand off the wall and beams hang below the ceiling, where rock bulges. */ inset?: number; drop?: number
   /** Pillars in halls: half width, round or square, cells between them. */ pillar?: { s: Surf; r: number; round?: boolean; every: number; base?: number; cap?: number }
 }
 interface Line { x0: number; z0: number; x1: number; z1: number; room: number; /** What each end meets. */ a: 'wall' | 'pillar' | 'none'; b: 'wall' | 'pillar' | 'none' }
@@ -49,11 +49,11 @@ function layOut(L: Lattice, r: LevelRoom, o: Ribs, cell: number): { lines: Line[
 export function addRibs(shell: Shell, o: Ribs, tall: number): { x: number; z: number; r: number; round: boolean; floor: number }[] {
   const { stills } = shell, tile = stills.surfaces.tile(o.s), shapes = new Map<string, BufferGeometry>(), out: { x: number; z: number; r: number; round: boolean; floor: number }[] = [], P = o.pillar, spring = tall * 0.56
   for (const room of shell.read.rooms) {
-    const L = shell.lattices[room.floor], y = shell.o.y0 + room.floor * shell.rise, { lines, pillars } = layOut(L, room, o, shell.skin.cell), H = o.kind === 'arch' ? spring : tall - o.h
+    const L = shell.lattices[room.floor], y = shell.o.y0 + room.floor * shell.rise, { lines, pillars } = layOut(L, room, o, shell.skin.cell), H = o.kind === 'arch' ? spring : tall - o.h - (o.drop ?? 0)
     for (const l of lines) {
       const len = Math.hypot(l.x1 - l.x0, l.z1 - l.z0), alongX = l.x1 > l.x0, x = (l.x0 + l.x1) / 2, z = (l.z0 + l.z1) / 2, yaw = alongX ? 0 : Math.PI / 2
-      if (o.kind === 'arch') { const foot = Math.min(0.3, len * 0.06), key = len.toFixed(2); let g = shapes.get(key); if (!g) shapes.set(key, g = archRib(len, o.w, o.h, tall - spring, tile, foot)); stills.geometry(o.s, g, stills.matrix(x, y + spring, z, yaw), { room: room.id, top: true }) } else stills.box(o.s, len + 0.1, o.h, o.w, x, y + tall - o.h / 2, z, { yaw, room: room.id, top: true })
-      if (o.post) for (const [end, e] of [[l.a, -1], [l.b, 1]] as const) { if (end !== 'wall') continue; const p = o.post, put = (d: number, w: number, h: number, py: number) => { const m = e * (len / 2 - d / 2); stills.box(p.s, alongX ? d : w, h, alongX ? w : d, x + (alongX ? m : 0), y + py, z + (alongX ? 0 : m), { room: room.id }) }; put(p.d, p.w, H, H / 2); if (p.base) put(p.d + 0.1, p.w + 0.18, p.base, p.base / 2); if (p.cap) { put(p.d + 0.06, p.w + 0.1, p.cap * 0.45, H - p.cap * 0.78); put(p.d + 0.14, p.w + 0.22, p.cap * 0.5, H - p.cap * 0.25) } }
+      if (o.kind === 'arch') { const foot = Math.min(0.3, len * 0.06), key = len.toFixed(2); let g = shapes.get(key); if (!g) shapes.set(key, g = archRib(len, o.w, o.h, tall - spring, tile, foot)); stills.geometry(o.s, g, stills.matrix(x, y + spring, z, yaw), { room: room.id, top: true }) } else stills.box(o.s, len + 0.1, o.h, o.w, x, y + tall - (o.drop ?? 0) - o.h / 2, z, { yaw, room: room.id, top: true })
+      if (o.post) for (const [end, e] of [[l.a, -1], [l.b, 1]] as const) { if (end !== 'wall') continue; const p = o.post, put = (d: number, w: number, h: number, py: number) => { const m = e * (len / 2 - d / 2 - (o.inset ?? 0)); stills.box(p.s, alongX ? d : w, h, alongX ? w : d, x + (alongX ? m : 0), y + py, z + (alongX ? 0 : m), { room: room.id }) }; put(p.d, p.w, H, H / 2); if (p.base) put(p.d + 0.1, p.w + 0.18, p.base, p.base / 2); if (p.cap) { put(p.d + 0.06, p.w + 0.1, p.cap * 0.45, H - p.cap * 0.78); put(p.d + 0.14, p.w + 0.22, p.cap * 0.5, H - p.cap * 0.25) } }
     }
     if (P) for (const q of pillars) { pillar(shell, P, q.x, y, q.z, o.kind === 'arch' ? tall : tall - 0.02, room.id, o.kind === 'arch' ? spring : H); out.push({ ...q, r: P.r, round: !!P.round, floor: room.floor }) }
   }

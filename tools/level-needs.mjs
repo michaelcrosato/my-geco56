@@ -21,7 +21,7 @@ for (const [name, s] of Object.entries(STYLES)) {
   const names = new Set(maps(s)), strict = new Set(names), say = (f) => { if (f) for (const q of quoted(f.toString())) names.add(q) }
   for (const d of [s.door, s.locked]) for (const a of DOORS[d] ?? []) names.add(a); say(s.light); say(s.extra); say(s.build)
   for (const t of [...Object.keys(s.rooms), s.corridor].filter(Boolean)) { if (!themes.THEMES[t]) { console.error(`style "${name}" has the unknown room "${t}"`); process.exitCode = 1; continue } for (const q of quoted(themes.THEMES[t].toString())) if (!(s.era !== 'old' && s.era && isOld(q)) && !((s.era ?? 'old') === 'old' && isNew(q))) names.add(q) }
-  for (const a of NEEDS?.styles?.[name] ?? []) names.add(a)
+  names.add(s.star ?? 'brazier'); for (const a of NEEDS?.styles?.[name] ?? []) names.add(a)
   const l = collect(names, strict); if (s.ambience && cat.has('ambience', s.ambience)) l.push('ambience:' + s.ambience)
   const call = name === 'city' ? '.level|.city' : name === 'village' ? '.level' : '.level|.dungeon'; words[`${call}+${name}`] = l; if (name === 'dungeon') words['.level|.dungeon+'] = l; if (name === 'city') words['.city+'] = l
   const k = s.skin, part = new Set(['fabric_canvas', k.floor.map, k.wall[0].s.map, k.wall[k.wall.length - 1].s.map, k.moldings[0]?.s.map].filter(Boolean)), a = collect(part, part); words[`.arena+${name}`] = a; if (name === 'dungeon') words['.arena+'] = a
