@@ -1,10 +1,10 @@
 import { game, type Place } from 'geco'
 // Every piece of a playground in one course: collect the coins, reach the flag on the far island.
 game({
-  title: 'Skyline Dash', look: 'candy', controls: ['jump', 'sprint'],
+  title: 'Skyline Dash', tagline: 'Mind the gap.', look: 'candy', controls: ['jump', 'sprint'],
   play(g) {
-    g.sky({ time: 16 })
-    const coin = (...l: Place[]) => { for (const pos of l) g.pickup({ shape: 'coin', pos, r: 1.1, get: () => { g.state.coins = (g.state.coins ?? 0) + 1 } }) }, save = (at: Place, yaw: number) => g.zone({ pos: at, r: 3.4, enter: () => g.checkpoint(at, yaw) })
+    const s = g.state; s.coins = 0; g.sky({ time: 16 })
+    const coin = (...l: Place[]) => { for (const pos of l) g.pickup({ shape: 'coin', pos, r: 1.1, get: () => { s.coins++ } }) }, save = (at: Place, yaw: number) => g.zone({ pos: at, r: 3.4, enter: () => g.checkpoint(at, yaw) })
     // Meadow, steps, and a ride.
     g.island({ at: [0, 0, 0], r: 6 }); g.platform({ at: [0, 0.6, 8.6], size: [3, 3] }); g.platform({ at: [0, 1.4, 12.6], size: [3, 3], color: '#4a90e2' }); g.platform({ move: [[0, 1.8, 16.8], [6, 3, 20]], size: [3, 3], color: '#f2b233', wait: 0.8 }); coin([0, 1.4, 8.6], [0, 2.2, 12.6], [3, 4, 18.4])
     // Spikes that take turns, then a bridge with a swinging blade.
@@ -19,6 +19,7 @@ game({
     g.island({ at: [-6, 12, 29], r: 5.4 }); g.hazard('roller', { at: [-3.6, 12, 29], rot: Math.PI / 2, size: 4 }); g.hazard('fire', { at: [-7, 12, 26.4] }); g.fence([[-9, 12, 25], [-10.6, 12, 29], [-9, 12, 33]], 'picket')
     const hero = g.character('toy_knight', { pos: [0, 0, -3], tall: 1.5, control: true, camera: 'third', hp: 3, jumps: 2, jump: 1.8 }); g.checkpoint([0, 0, -3], 0)
     g.update(() => { if (hero.pos.y < -9) hero.hurt(1, { kind: 'fall', force: true }), hero.alive && g.respawn(hero) }); hero.on('death', () => g.after(1.2, () => g.respawn(hero)))
-    g.pickup({ shape: 'star', pos: [-8, 13, 29], scale: 2, r: 1.4, get: () => (g as any).win?.({ text: `${g.state.coins ?? 0} coins` }) })
+    g.pickup({ shape: 'star', pos: [-8, 13, 29], scale: 2, r: 1.4, get: () => g.win({ stats: { Coins: s.coins, Time: `${Math.round(g.time)} s` }, stars: s.coins > 11 ? 3 : s.coins > 7 ? 2 : 1 }) })
+    g.hud.bar('health', hero); g.hud.count('coins', { value: () => s.coins, icon: 'coin' })
   },
 })

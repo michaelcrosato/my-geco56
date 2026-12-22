@@ -1,6 +1,6 @@
 // The exact ground plan of a storey: every cell is cut into 3 × 3 parts, so that walls thinner than a cell have straight faces,
 // clean corners and no gaps. From it come the wall faces, the floors and the boxes that things collide with.
-import { DIRS, isOpen, type LevelCell, type LevelRoom, type Storey } from './map'
+import { DIRS, isOpen, type LevelCell, type Storey } from './map'
 
 export const VOID = 0, SOLID = 1, FLOOR = 2, POOL = 3, STAIRS = 4, HOLE = 5
 export interface Rect { x0: number; z0: number; x1: number; z1: number; kind: number; room: number; other: boolean }

@@ -25,6 +25,7 @@ import { Door, type DoorLook } from './doors'
 import { clearWays, Dresser, Space } from './dress'
 import { CEILING, FURNITURE, WALL } from './furniture'
 import { addFixture, FIXTURES } from './fixtures'
+import { landOf, siteOf } from './land'
 import { THEMES } from './themes'
 import { STYLES, type LevelStyle, type Style } from './styles'
 
@@ -34,7 +35,7 @@ export interface LevelMapOptions {
   /** What kind of place it is. Default 'dungeon'. */
   style?: LevelStyle
   /** What your own letters in the map mean: { P: (at) => …, B: 'barrel', E: { model: 'skeleton', hp: 20, tag: 'enemy' }, S: 'mark' }. */
-  legend?: Record<string, any>
+  legend?: Record<string, LegendEntry>
   /** What rooms are for, by a letter you put anywhere inside: { L: 'library', T: 'treasure' }. The rest is chosen to suit the style. */
   rooms?: Record<string, string>
   /** Metres per cell. The style decides unless you do. */
@@ -90,14 +91,15 @@ export class Level {
   constructor(readonly g: Game, map: MapText, readonly o: LevelMapOptions) {
     const S0 = surfacesOf(g), style = this.style = pickNamed(STYLES, o.style ?? 'dungeon', 'style', 'g.level'), t0 = performance.now(), T = (name: string) => { const t = performance.now(); this.ms[name] = Math.round(t - last); last = t }; let last = t0
     const lack = [style.skin.floor, style.skin.wall[0].s].find((x) => !S0.has(x)); if (lack) fail(`g.level: the style '${o.style ?? 'dungeon'}' is not in this build.`, `The build packs the styles it finds in quotes in your code. Write g.level(map, { style: '${o.style ?? 'dungeon'}' }), or list the styles you choose from: const STYLES = ['${o.style ?? 'dungeon'}', …].`)
-    this.seed = o.seed ?? g.seed; if (o.at) toVec(o.at, this.origin, (x, z) => g.groundAt(x, z), 'g.level at'); const S = S0, k = this.skin = this.reskin(style.skin), C = this.cell = k.cell, legend = o.legend ?? {}, themes = o.rooms ?? {}; if (Array.isArray(themes)) fail('g.level rooms: needs a letter for each room, not a list.', "Write a letter anywhere inside the room on the map and say what it is for: rooms: { L: 'library' }.")
+    this.seed = o.seed ?? g.seed; const S = S0, k = this.skin = this.reskin(style.skin), C = this.cell = k.cell, legend = o.legend ?? {}, themes = o.rooms ?? {}; if (Array.isArray(themes)) fail('g.level rooms: needs a letter for each room, not a list.', "Write a letter anywhere inside the room on the map and say what it is for: rooms: { L: 'library' }.")
     for (const l of [...Object.keys(legend), ...Object.keys(themes)]) if ([...l].length !== 1) fail(`g.level: "${l}" in the legend is not a single letter.`, `Use one character per meaning, such as { ${l[0]?.toUpperCase() ?? 'A'}: … }.`)
     for (const [l, t] of Object.entries(themes)) if (!THEMES[t]) fail(`g.level: rooms.${l}: there is no kind of room called "${t}".`, suggest(t, Object.keys(style.rooms ?? {})) || `This style has: ${Object.keys(style.rooms ?? {}).join(', ')}.`)
-    this.read = readMap(rowsOf(map), { cell: C, rise: k.tall + 0.35, at: this.origin, known: (ch) => ch in legend ? legend[ch] && typeof legend[ch] === 'object' && legend[ch].door ? 'door' : 'floor' : ch in themes ? 'floor' : undefined, closed: !style.outdoors, town: !!style.town }); this.rooms = this.read.rooms; this.cells = this.read.storeys.flatMap((s) => s.cells.filter((c) => c.kind !== 'void'))
+    const rows = rowsOf(map), how: Parameters<typeof readMap>[1] = { cell: C, rise: k.tall + 0.35, at: this.origin, known: (ch) => ch in legend ? legend[ch] && typeof legend[ch] === 'object' && legend[ch].door ? 'door' : 'floor' : ch in themes ? 'floor' : undefined, closed: !style.outdoors, town: !!style.town }; if (o.at !== undefined || landOf(g)) { const q = landOf(g) ? readMap(rows, how) : undefined; this.origin.copy(siteOf(g, o.at, q ? Math.hypot(q.cols, q.rows) * C / 2 + 0.5 : 1, 'g.level at')) }
+    this.read = readMap(rows, how); this.rooms = this.read.rooms; this.cells = this.read.storeys.flatMap((s) => s.cells.filter((c) => c.kind !== 'void'))
     this.stills = new Stills(g, S); this.glow = new Glow(g); const roofed = o.ceiling ?? !style.outdoors; this.outdoors = this.stills.sun = !roofed; if (!roofed && !style.outdoors) for (const r of this.rooms) r.outside = true; this.theme(themes)
     this.shell = new Shell(this.read, k, this.stills, { ceil: roofed, outside: true, y0: this.origin.y, paint: this.rooms.map((r) => o.wall !== undefined || o.floor !== undefined ? undefined : style.paint?.[r.outside && style.town ? 'outside' : r.main.theme]), bare: style.rock ? 'all' : k.pieces ? 'every' : k.panels ? 'walls' : undefined }); this.size = { cols: this.read.cols, rows: this.read.rows, floors: this.read.storeys.length, w: this.read.cols * C, d: this.read.rows * C, h: this.shell.rise * this.read.storeys.length }
     if (k.ribs) this.posts.push(...addRibs(this.shell, k.ribs, k.tall)); this.pillars(); if (k.panels) addPanels(this, k.panels); if (k.pieces) addPieces(this, k.pieces); if (style.town) buildTown(this, style.town); if (style.rock) this.rock = addRock(this.shell, style.rock, g.render.quality.name === 'low' ? 0.65 : 0.42); style.build?.(this); T('walls')
-    this.solids(roofed); this.hangDoors(legend); this.openings(); this.furnish(themes); T('furniture')
+    this.solids(); this.hangDoors(legend); this.openings(); this.furnish(themes); T('furniture')
     this.glaze(); this.lightUp(roofed); T('light')
     this.stills.finish(); this.glow.finish(this.stills.root); g.scene.add(this.stills.root); T('batches'); this.mood(); this.reflect(); T('reflections'); this.ms.all = Math.round(performance.now() - t0)
     for (const c of this.read.marks) if (c.ch in legend) this.spawn(c, legend[c.ch])
@@ -136,7 +138,7 @@ export class Level {
     const own = (m: MaterialLike | undefined, was: Surf): Surf => m === undefined ? was : typeof m === 'string' && surfacesOf(this.g).g.assets.has('material', m) ? { ...was, map: m, tile: undefined, tint: undefined } : typeof m === 'object' && !(m as any).isColor ? { ...was, map: (m as any).base, tile: (m as any).tile, tint: (m as any).color, rough: (m as any).rough, metal: (m as any).metal } : (this.g.mat(m), { ...was, map: undefined, tint: m as Tint })
     if (o.wall !== undefined) { k.wall = s.wall.map((b) => ({ ...b, s: own(o.wall, b.s) })); k.panels = undefined } if (o.floor !== undefined) k.floor = own(o.floor, s.floor); if (o.roof !== undefined && s.ceil) k.ceil = own(o.roof, s.ceil); return k
   }
-  private solids(roofed: boolean) {
+  private solids() {
     const { g } = this, R = g.physics.R, make = (what: string, surface: string) => { const list = this.shell.boxes.filter((b) => b.what === what); if (!list.length) return; const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: what === 'ceil' ? 'ceiling' : what, data: { surface } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.8 }, list.map((b) => R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2).setTranslation((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2))); this.solid.push(e); return e }
     make('wall', this.style.ground); make('floor', this.style.ground); if (!this.style.rock) this.roof = make('ceil', this.style.ground)
     for (const r of this.rock) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'rock', data: { surface: 'stone' } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.8 }, [R.ColliderDesc.trimesh(r.points, r.index)]); this.solid.push(e) }
@@ -278,8 +280,8 @@ export class Level {
   /** @internal */ tick(dt: number) { this.wade(dt); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */
   distanceTo(p: Vector3) { const o = this.origin, s = this.size; return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - s.w / 2 - this.cell), Math.max(0, Math.abs(p.z - o.z) - s.d / 2 - this.cell), Math.max(0, p.y - o.y - s.h, o.y - 1 - p.y) * 0.5) }
-  /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(dt: number, active = true) {
-    const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; const high = eye.y > this.origin.y + this.size.h - 0.1; this.above = high && (!this.outdoors || !!this.inside()); void dt
+  /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true) {
+    const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; const high = eye.y > this.origin.y + this.size.h - 0.1; this.above = high && (!this.outdoors || !!this.inside())
     const cams = g.render.rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); this.stills.frame(cams.map((c) => c.position), this.above, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return; if (lit !== this) { lit = this; g.scene.add(carrier!); this.light.use(carrier!, this.reflections) }
     if (!this.outdoors) { this.air(); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
     this.light.lampData()

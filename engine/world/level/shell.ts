@@ -1,7 +1,6 @@
 // Turns ground plans into architecture: walls with openings, mouldings that run round every corner, floors, ceilings, stairs and basins,
 // and the plain boxes they are solid with.
-import { Color, Vector3 } from 'three'
-import { DIRS, isOpen, type LevelCell, type LevelRoom, type Read } from './map'
+import { DIRS, isOpen, type LevelCell, type Read } from './map'
 import { cutHoles, FLOOR, HOLE, Lattice, POOL, SOLID, STAIRS, VOID, type Hole, type HoleTop, type Rect, type Run } from './lattice'
 import { Lighting } from './light'
 import type { P3, Sheet, Stills } from './mesh'
@@ -200,5 +199,3 @@ export class Shell {
     if (k.open || k.side) for (const e of [-1, 1]) this.stills.box(k.side ?? k.s, 0.1, 0.34, L, q.x + dx * q.len / 2 + side[0] * e * (q.w / 2 - 0.05), q.y + q.rise / 2 - 0.12, q.z + dz * q.len / 2 + side[1] * e * (q.w / 2 - 0.05), { yaw, pitch: -slope, room })
   }
 }
-export const roomsOf = (r: Read): LevelRoom[] => r.rooms
-void VOID; void Color; void Vector3

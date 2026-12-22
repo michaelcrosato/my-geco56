@@ -61,7 +61,7 @@ export class Door extends Entity {
     const two = w >= 1.7 && SLIDES[look] !== 'rise', top = o.top ?? 'flat', lw = two ? w / 2 : w, hue = o.color ?? '', thick = look === 'wall' ? o.wall?.thick ?? 0.4 : look === 'stone' ? 0.32 : 0.09
     for (const side of two ? [-1, 1] : [1]) {
       const key = `door:${look},${lw.toFixed(2)},${h.toFixed(2)},${top},${two ? side : 0},${String(hue)},${o.lock ?? ''}${o.wall ? JSON.stringify(o.wall) : ''}`, x = two ? side * w / 2 : SLIDES[look] === 'swing' ? w / 2 : 0
-      this.leaves.push({ slot: poolOf(g).add(key, () => leafParts(g, surfaces, look, lw, h, w, top, two ? side : 0, o), _m.identity(), { far: 110 }), side, x })
+      this.leaves.push({ slot: poolOf(g).add(key, () => leafParts(g, surfaces, look, h, w, top, two ? side : 0, o), _m.identity(), { far: 110 }), side, x })
     }
     const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
     this.deep = thick; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } if (o.lock) { this.locked = true; this.key = o.lock }
@@ -71,11 +71,13 @@ export class Door extends Entity {
   get isOpen() { return this.t > 0.5 }
   /** Opens it, away from whoever opens it. A locked door only rattles. */
   open(by?: Entity) {
-    if (this.locked) { if (this.g.time > this.told) { this.told = this.g.time + 1.2; this.shakeT = 0.35; (this.g as any).sfx?.('locked', { at: this, volume: 0.6 }); this.emit('locked', by) } return false }
+    if (this.locked) { if (this.g.time > this.told) { this.told = this.g.time + 1.2; this.shakeT = 0.35; (this.g as any).sfx?.(this.look === 'wood' || this.look === 'planks' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.5 }); this.emit('locked', by) } return false }
     this.stayT = 1.4; if (this.want) return true; this.want = 1; if (by) { _p.copy(by.pos).sub(this.pos).applyQuaternion(_q.copy(this.quat).invert()); this.side = _p.z > 0 ? 1 : -1 }
-    (this.g as any).sfx?.(SLIDES[this.look] === 'swing' ? 'door_open' : this.look === 'stone' || this.look === 'bars' || this.look === 'wall' ? 'door_gate' : 'door_tech', { at: this, volume: 0.7 }); this.emit('open', by); return true
+    this.creak('door_open'); this.emit('open', by); return true
   }
-  close() { if (this.want) { this.want = 0; (this.g as any).sfx?.(SLIDES[this.look] === 'swing' ? 'door_close' : 'door_tech', { at: this, volume: 0.55 }); this.emit('close') } }
+  close() { if (this.want) { this.want = 0; this.creak('door_close'); this.emit('close') } }
+  /** Hinges creak, gates clank, stone grinds, sliding doors hiss. */
+  private creak(name: string) { const heavy = this.look === 'stone' || this.look === 'wall', [sound, pitch] = SLIDES[this.look] === 'swing' ? [name, 1] : heavy ? ['impact_stone', 0.55] : this.look === 'bars' ? ['impact_metal', 0.7] : ['door_tech', 1]; (this.g as any).sfx?.(sound, { at: this, volume: name === 'door_open' ? 0.7 : 0.55, pitch }) }
   /** Takes the lock off. */
   unlock() { if (!this.locked) return this; this.locked = false; (this.g as any).sfx?.('unlock', { at: this }); this.emit('unlock'); return this }
   /** Locks it, with a key's name if you like. */
@@ -102,7 +104,7 @@ export class Door extends Entity {
   /** @internal */ _dispose() { for (const l of this.leaves) poolOf(this.g).remove(l.slot); this.leaves = [] }
 }
 /** One leaf. Swinging leaves have their hinge at the origin, others stand where they close. */
-function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, lw: number, h: number, w: number, top: HoleTop, side: number, o: DoorOptions): Part[] {
+function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, h: number, w: number, top: HoleTop, side: number, o: DoorOptions): Part[] {
   const swing = SLIDES[look] === 'swing', gap = look === 'wall' ? 0.002 : 0.012, out: Part[] = [], add = (geo: BufferGeometry, material: Material) => out.push({ lods: [geo], material, local: new Matrix4(), shadow: true })
   // Outline in doorway space: x from -w/2 to w/2. The leaf covers its half, or all of it.
   const x0 = (side ? (side < 0 ? -w / 2 : 0) : -w / 2) + gap, x1 = (side ? (side < 0 ? 0 : w / 2) : w / 2) - gap, hinge = side < 0 ? -w / 2 : w / 2, shift = swing ? -hinge : side ? -side * w / 2 : 0

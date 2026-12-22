@@ -63,7 +63,8 @@ float lvBodies( vec3 p, vec3 d, float D, float size ) {
 float lvCreases( vec3 p, vec3 n, float f ) {
   float side = length( n.xz ), h = p.y - gLvBox.w - f * gLvGrid.w; vec4 m = lvAt( p.xz + n.xz * 0.36, f );
   float a = mix( 0.42, 1.0, smoothstep( -0.02, 1.0, m.r / mix( 0.7, 0.36, side ) ) ) * mix( 0.62, 1.0, smoothstep( 0.0, 0.5, h + saturate( n.y ) * 0.5 ) ) * mix( 0.68, 1.0, smoothstep( 0.0, 0.7, gLvSet.w - h + saturate( - n.y ) * 0.7 ) );
-  if ( h < m.b && ( m.g > 0.0 || ( h < 0.1 && n.y > 0.5 ) ) ) a *= mix( 0.42, 1.0, smoothstep( 0.0, 0.42, m.g ) );
+  // Next to things and on the wall behind them, fading towards their top.
+  if ( h < m.b && ( m.g > 0.0 || ( h < 0.1 && n.y > 0.5 ) || ( side > 0.5 && m.r < 0.42 ) ) ) a *= mix( 1.0, mix( 0.45, 1.0, smoothstep( 0.0, 0.42, m.g ) ), saturate( ( m.b - h ) * 2.4 + step( 0.5, n.y ) * 0.4 ) );
   if ( n.y > 0.5 ) { int c = int( gLvMore.y ); for ( int i = 0; i < 8; i ++ ) { if ( i >= c ) break; vec4 b = gLvBody[ i ]; float up = b.y - p.y; if ( up > -0.4 && up < 1.2 ) a *= mix( mix( 0.4, 1.0, saturate( up * 0.8 ) ), 1.0, smoothstep( b.w * 0.15, b.w * 1.7, distance( p.xz, b.xz ) ) ); } }
   return a;
 }

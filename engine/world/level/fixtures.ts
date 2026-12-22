@@ -42,8 +42,9 @@ export const FIXTURES: Record<string, Fixture> = {
 /** Puts a fixture into a level. y is where it is mounted. */
 export function addFixture(level: Level, kind: string, x: number, y: number, z: number, yaw: number, room: LevelRoom | undefined, o: { power?: number; color?: string; model?: false }) {
   const f = FIXTURES[kind], c = Math.cos(yaw), s = Math.sin(yaw), g = kind === 'chandelier' ? Math.min(1, (level.skin.tall - 2.2) / 1.2) : 1, P = (a: number, b: number, d: number): [number, number, number] => [x + (a * c + d * s) * g, y + b * g, z + (d * c - a * s) * g], id = room?.id ?? -1, floor = room?.floor ?? 0, tone = level.style.lamps?.tone, k = level.style.lamps?.power ?? 1
-  if (f.model && o.model !== false && level.canPlace(f.model)) level.place(f.model, x, y, z, yaw, { room: id, floor, scale: g, top: f.top, solid: f.solid, low: f.solid && kind !== 'street' && kind !== 'post', far: f.top ? 90 : 70 })
-  const color = new Color(o.color ?? (tone && !f.flames ? tone : f.color)), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k, f.range * (level.style.lamps?.range ?? 1), f.size, f.flicker ?? 0, !!f.down, floor, room?.outside ?? false); level.lamps.push(l)
+  // Close walls throw much light back: strong lamps burn lower in small rooms.
+  const dim = room && f.power > 2 ? Math.min(1, Math.max(0.58, Math.sqrt(room.size[0] * room.size[1]) / 7)) : 1; if (f.model && o.model !== false && level.canPlace(f.model)) level.place(f.model, x, y, z, yaw, { room: id, floor, scale: g, top: f.top, solid: f.solid, low: f.solid && kind !== 'street' && kind !== 'post', far: f.top ? 90 : 70 })
+  const color = new Color(o.color ?? (tone && !f.flames ? tone : f.color)), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k * dim, f.range * (level.style.lamps?.range ?? 1), f.size, f.flicker ?? 0, !!f.down, floor, room?.outside ?? false); level.lamps.push(l)
   if (f.flames) { const hot = new Color(o.color ?? '#ff8a30'); for (const [a, b, d, size] of f.flames) level.glow.flame(...P(a, b, d), size * g, hot, l) }
   if (f.halo) level.glow.halo(...P(...f.at), f.halo, color, f.down ? 0.55 : 1, l)
   return l

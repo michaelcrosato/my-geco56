@@ -1274,7 +1274,7 @@
      "doc": "What kind of place it is. Default 'dungeon'."
     },
     "legend": {
-     "type": "Record<string, any>",
+     "type": "Record<string, LegendEntry>",
      "optional": true,
      "doc": "What your own letters in the map mean: { P: (at) => …, B: 'barrel', E: { model: 'skeleton', hp: 20, tag: 'enemy' }, S: 'mark' }."
     },

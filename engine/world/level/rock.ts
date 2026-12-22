@@ -1,6 +1,6 @@
 // Rough rock instead of straight walls, for caves and mines: one smooth surface that bulges out of the walls and closes over the rooms.
 import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } from 'three'
-import { clamp, noise2, noise3, Rng } from '../../core/math'
+import { clamp, noise2, noise3 } from '../../core/math'
 import { surfaceNets } from '../../render/sculpt'
 import { DIRS } from './map'
 import { Distance, HOLE } from './lattice'

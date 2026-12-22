@@ -9,6 +9,7 @@ import { finishSculpt, Maker } from '../../render/sculpt'
 import { boxGeometry } from '../props'
 import { Door } from './doors'
 import { Glow } from './glow'
+import { siteOf } from './land'
 import { darkness, surfacesOf } from './level'
 import { Sheet } from './mesh'
 import { Drawn, Rig } from './pool'
@@ -95,7 +96,7 @@ export class Platform extends Drawn {
     if (o.falls) {
       if (this.gone > 0) { this.gone -= dt; this.vel.y -= 22 * dt; this.pos.y += this.vel.y * dt; if (this.gone <= 0) { this.pos.copy(this.home); this.vel.set(0, 0, 0); this._snap(); this.shake = -1; for (const c of this.body!.colliders) c.setEnabled(true); this.g.physics.dirty = true; this.visible = true; this.scale.setScalar(0.01); this.g.tween(this.scale, { x: 1, y: 1, z: 1 }, 0.35) } else if (this.gone < 1.6) this.visible = false }
       else if (this.shake < 0) { if (this.ridden) { this.shake = o.falls === true ? 0.7 : o.falls as number; this.emit('crumble') } }
-      else { this.shake -= dt; this._ob.userData.shake = 0.03; if (this.shake <= 0) { this.gone = 3; this.vel.y = 0; this._ob.userData.shake = 0; for (const c of this.body!.colliders) c.setEnabled(false); this.g.physics.dirty = true; (this.g as any).sfx?.('crumble', { at: this, volume: 0.6 }) } }
+      else { this.shake -= dt; this._ob.userData.shake = 0.03; if (this.shake <= 0) { this.gone = 3; this.vel.y = 0; this._ob.userData.shake = 0; for (const c of this.body!.colliders) c.setEnabled(false); this.g.physics.dirty = true; (this.g as any).sfx?.(o.style === 'wood' ? 'break_wood' : 'break_stone', { at: this, volume: 0.6 }) } }
     }
   }
 }
@@ -163,7 +164,7 @@ export function makeSpring(g: Game, o: SpringOptions): Entity {
   e.update = (dt) => {
     t += dt; cool -= dt; const k = t < 0.06 ? -0.34 * t / 0.06 : Math.exp(-t * 5) * Math.cos((t - 0.06) * 26) * (t < 3 ? 0.42 : 0); top.position.y = 0.5 + k; wire.scale.y = (0.5 + k - 0.05) / 0.45
     for (const p of g.entities as any[]) { if (!p.alive || !p.vel || p === e || (!p.mover && p.body?.kind !== 'dynamic')) continue; const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, r = w * 0.5 + (p.radius ?? 0.3) * 0.5, foot = p.pos.y - e.pos.y - (p.mover ? 0 : p.radius ?? 0.4); if (dx * dx + dz * dz > r * r || foot < 0.3 || foot > 0.85 || p.vel.y > 1 || cool > 0) continue
-      const v = Math.sqrt(2 * g.physics.gravity * (p.mover ? 1.15 : 1) * (o.height ?? 5)); p.vel.y = v; if (o.push) { p.vel.x = o.push[0]; p.vel.z = o.push[1] } if (p.mover) { p.mover.free = 0.2; p.mover.grounded = false; p.jumpsLeft !== undefined && (p.jumpsLeft = p.jumps ?? p.jumpsLeft) } t = 0; cool = 0.15; (g as any).sfx?.('spring', { at: e }); p.emit?.('spring', e); o.bounce?.(p); e.emit('bounce', p) }
+      const v = Math.sqrt(2 * g.physics.gravity * (p.mover ? 1.15 : 1) * (o.height ?? 5)); p.vel.y = v; if (o.push) { p.vel.x = o.push[0]; p.vel.z = o.push[1] } if (p.mover) { p.mover.free = 0.2; p.mover.grounded = false; p.jumpsLeft !== undefined && (p.jumpsLeft = p.jumps ?? p.jumpsLeft) } t = 0; cool = 0.15; (g as any).sfx?.('bounce', { at: e }); p.emit?.('spring', e); o.bounce?.(p); e.emit('bounce', p) }
   }; return e
 }
 
@@ -207,7 +208,7 @@ const IRON = '#aeb6be', DARKIRON = '#4a5058', seg = (v: Vector3, h: number, x: n
 }
 /** A trap: g.hazard('spikes', { at: [0, 12], phase: 0.5 }). */
 export class Hazard extends Rigged {
-  /** Turns it on and off. */ armed = true; /** How far it is out, 0 to 1. */ out = 0; private t: number; private parts: Object3D[]; private walk = 0; private way = 1; private readonly pts: Vector3[]; private readonly len: number; private glow?: Glow; private flame = { value: 1 }
+  /** Turns it on and off. */ armed = true; /** How far it is out, 0 to 1. */ out = 0; private t: number; private parts: Object3D[]; private walk = 0; private way = 1; private readonly pts: Vector3[]; private readonly len: number; private glow?: Glow
   constructor(g: Game, readonly kind: HazardKind, readonly o: HazardOptions) {
     const T = pickNamed(TRAPS, kind, 'hazard', 'g.hazard'), s = o.size ?? T.size, root = new Object3D(); super(g, { pos: o.at, rot: o.rot ?? 0, tag: ['hazard', kind, ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: kind }, `hazard:${kind},${s},${String(o.color ?? '')}`, root, (() => { let n = 0; const l = T.build(() => new Maker(++n), s, toColor(o.color ?? '#ff3b30', new Color())); root.add(...l); return l })()); this.parts = this.moving; const cycle = this.cycle(T)
     this.t = (o.phase ?? 0) * (cycle || o.seconds || T.seconds || 1); this.pts = [this.pos.clone(), ...(o.move ?? []).map((p) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z), 'g.hazard move'))]; this.len = this.pts.reduce((a, p, i) => a + (i ? p.distanceTo(this.pts[i - 1]) : 0), 0); this.walk = this.len * (o.phase ?? 0)
@@ -218,7 +219,7 @@ export class Hazard extends Rigged {
   private cycle(T: Trap) { const on = this.o.on ?? T.on ?? 0, off = this.o.off ?? T.off ?? 0; return off > 0 ? on + off : 0 }
   private run(dt: number) {
     const T = TRAPS[this.kind], { o, g } = this, s = o.size ?? T.size; if (!this.armed) { this.out = Math.max(0, this.out - dt * 4); T.pose(this.parts, this.out, this.t, s, o); this.burn(); return } this.t += dt; const cycle = this.cycle(T), was = this.out
-    if (cycle) { const on = o.on ?? T.on!, q = this.t % cycle, w = T.warn ?? 0, off = cycle - on; this.out = this.kind === 'crusher' ? (q < off ? 1 - clamp(q / Math.min(off * 0.7, 1.1)) : clamp((q - off) / 0.13) ** 2) : q < off ? (q < 0.25 ? 1 - q / 0.25 : off - q < w ? 0.18 * Math.min(1, (w - off + q) / 0.1) : 0) : clamp((q - off) / 0.09); if (was < 0.5 && this.out >= 0.5 && dt) { (g as any).sfx?.(({ crusher: 'thud', fire: 'fire_burst', laser: 'laser_on' } as any)[this.kind] ?? 'spikes', { at: this, volume: 0.6 }); if (this.kind === 'crusher') (g as any).camera?.shake?.(0.12) } } else this.out = 1
+    if (cycle) { const on = o.on ?? T.on!, q = this.t % cycle, w = T.warn ?? 0, off = cycle - on; this.out = this.kind === 'crusher' ? (q < off ? 1 - clamp(q / Math.min(off * 0.7, 1.1)) : clamp((q - off) / 0.13) ** 2) : q < off ? (q < 0.25 ? 1 - q / 0.25 : off - q < w ? 0.18 * Math.min(1, (w - off + q) / 0.1) : 0) : clamp((q - off) / 0.09); if (was < 0.5 && this.out >= 0.5 && dt) { (g as any).sfx?.(({ crusher: 'impact_stone', fire: 'flame', laser: 'laser' } as any)[this.kind] ?? 'impact_metal', { at: this, volume: 0.6 }); if (this.kind === 'crusher') (g as any).camera?.shake?.(0.12) } } else this.out = 1
     if (this.len) { const V = this.len / Math.max(0.2, o.seconds ?? this.len / 3); this.walk += this.way * V * dt; if (this.walk > this.len) { this.walk = this.len; this.way = -1 } else if (this.walk < 0) { this.walk = 0; this.way = 1 } let a = this.walk; for (let i = 1; i < this.pts.length; i++) { const l = this.pts[i].distanceTo(this.pts[i - 1]); if (a <= l || i === this.pts.length - 1) { this.pos.lerpVectors(this.pts[i - 1], this.pts[i], l ? clamp(a / l) : 0); break } a -= l } }
     T.pose(this.parts, this.out, this.t, s, o); if (this.kind === 'crusher') { const c = this.body!.colliders[0]; c.setTranslationWrtParent({ x: 0, y: 0.05 + (1 - this.out) * 3 + s * 0.45, z: 0 }); g.physics.dirty = true } this.burn()
     for (const e of people(g, o.by ?? 'player')) {
@@ -325,7 +326,7 @@ export interface ArenaOptions {
 }
 export interface Arena { at: Vector3; r: number; gates: Door[]; /** In front of every gate, inside. */ doors: Vector3[]; /** Where cover stands. */ cover: Vector3[]; /** A place on its floor, away from walls and cover. */ random(margin?: number): Vector3; inside(p: Place): boolean; remove(): void }
 export function makeArena(g: Game, o: ArenaOptions = {}): Arena {
-  const sides = pickNamed({ round: 24, square: 4, hex: 6, octagon: 8 }, o.shape ?? 'round', 'shape', 'g.arena'), style = pickNamed(STYLES, o.style ?? 'dungeon', 'style', 'g.arena'), k = style.skin, r = o.r ?? 14, H = o.tall ?? 3.6, C = toVec(o.at ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.arena at'), S = surfacesOf(g), B = new Bits(S), R = g.physics.R, shapes: any[] = [], T = 0.9, base = k.wall[0].s, face = k.wall[k.wall.length - 1].s, trim = k.moldings[0]?.s ?? { ...base }, glow = new Glow(g), gates: Door[] = [], doors: Vector3[] = [], cover: Vector3[] = [], rng = new Rng(`${g.seed}/arena`); if (!(r >= 3)) fail(`g.arena: r is ${o.r}.`, 'Give at least 3 metres.')
+  const sides = pickNamed({ round: 24, square: 4, hex: 6, octagon: 8 }, o.shape ?? 'round', 'shape', 'g.arena'), style = pickNamed(STYLES, o.style ?? 'dungeon', 'style', 'g.arena'), k = style.skin, r = o.r ?? 14, H = o.tall ?? 3.6, C = siteOf(g, o.at, r + 3 + (o.stands ?? 4) * 1.05, 'g.arena at'), S = surfacesOf(g), B = new Bits(S), R = g.physics.R, shapes: any[] = [], T = 0.9, base = k.wall[0].s, face = k.wall[k.wall.length - 1].s, trim = k.moldings[0]?.s ?? { ...base }, glow = new Glow(g), gates: Door[] = [], doors: Vector3[] = [], cover: Vector3[] = [], rng = new Rng(`${g.seed}/arena`); if (!(r >= 3)) fail(`g.arena: r is ${o.r}.`, 'Give at least 3 metres.')
   const lights: any[] = [], tiers = o.stands ?? (style.era === undefined || style.era === 'old' ? 4 : 0), cloth: Surf = { map: 'fabric_canvas', plain: true, tile: 1, tint: o.banners || '#a8342c', rough: 0.9, both: true }, half = Math.PI / sides, w = 2 * (r + T / 2) * Math.tan(half), poly: [number, number][] = Array.from({ length: sides }, (_, i) => { const a = (i + 0.5) * 2 * half; return [Math.sin(a) * (r + 0.4) / Math.cos(half), Math.cos(a) * (r + 0.4) / Math.cos(half)] }), F = B.sheet(k.floor), mid = F.vert(0, 0.03, 0, 0, 1, 0, 0, 0), ids = poly.map(([x, z]) => F.vert(x, 0.03, z, 0, 1, 0, x, -z)); ids.forEach((q, i) => F.idx.push(mid, q, ids[(i + 1) % sides])); const hull: number[] = []; for (const [x, z] of poly) hull.push(x, 0.03, z, x, -0.6, z); shapes.push(R.ColliderDesc.convexHull(new Float32Array(hull))!)
   const n = clamp(o.gates ?? 2, 0, sides), at = new Set(Array.from({ length: n }, (_, i) => Math.round(i * sides / n) % sides)), GW = Math.min(3, w - 1.4), GH = Math.min(3, H - 0.4), torch = o.lamps !== false, every = Math.max(1, Math.round(9 / w)), root = new Object3D(); g.scene.add(root)
   for (let i = 0; i < sides; i++) {

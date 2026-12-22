@@ -2,6 +2,7 @@
 // plants parks, puts roofs on houses that can be entered, and adds land or a skyline beyond the edge of the map.
 import type { Vector3 } from 'three'
 import { clamp, Rng } from '../../core/math'
+import { landOf } from './land'
 import type { Level } from './level'
 import { DIRS, isOpen, isWall, type LevelCell } from './map'
 import { VOID } from './lattice'
@@ -24,7 +25,7 @@ function rects(cells: LevelCell[]): Rc[] {
   return out
 }
 export function buildTown(level: Level, t: Town) {
-  const { g, shell, stills } = level, C = level.cell, h = C / 2, y = level.origin.y, rng = new Rng(`${level.seed}/town`), s = level.read.storeys[0], city = t.kind === 'city', K = t.kerb, at = (c: number, r: number) => s.at(c, r)
+  const { shell, stills } = level, C = level.cell, h = C / 2, y = level.origin.y, rng = new Rng(`${level.seed}/town`), s = level.read.storeys[0], city = t.kind === 'city', K = t.kerb, at = (c: number, r: number) => s.at(c, r)
   const kind = new Map<LevelCell, Ground>(), wallish = (c?: LevelCell) => !!c && (isWall(c.kind) || (!!c.room && !c.room.outside))
   for (const c of s.cells) {
     if (c.kind === 'mass') { kind.set(c, 'walk'); continue } if (!c.room?.outside || !isOpen(c.kind)) { kind.set(c, 'none'); continue }
@@ -70,7 +71,7 @@ export function buildTown(level: Level, t: Town) {
     if (rng.chance(0.13 * C / 3)) { const name = some(trees); if (name) { const k = rng.range(0.85, 1.15); level.place(name, x, y, z, rng.range(0, 6), { scale: k, far: 300 }); shell.boxes.push({ x0: x - 0.22, x1: x + 0.22, z0: z - 0.22, z1: z + 0.22, y0: y, y1: y + 3, what: 'wall' }) } } else if (rng.chance(0.2)) { const n = some(['bush_1', 'bush_3', 'bush_flowers']); if (n) level.place(n, x, y, z, rng.range(0, 6), { scale: rng.range(0.6, 0.9), far: 120 }) } else if (city && rng.chance(0.06)) solid('bench', x, z, rng.int(0, 3) * Math.PI / 2, { scale: 0.75 })
     for (let i = 0; i < 2; i++) { const [a, b] = spot(), n = some(['flower_cream_group', 'flower_yellow_group', 'flower_violet_group', 'flower_red_group']); if (rng.chance(0.35) && n) level.place(n, a, y, b, rng.range(0, 6), { far: 45, scale: 0.8 }) }
   }
-  if (level.o.around !== false) beyond(level, t, rng)
+  if (level.o.around !== false && !landOf(level.g)) beyond(level, t, rng)
 }
 /** Stone edges between road and pavement. */
 function kerbs(level: Level, t: Town, road: (c: number, r: number) => boolean, high: (c: number, r: number) => boolean) {
@@ -109,7 +110,7 @@ function timber(level: Level, t: Town) {
 }
 /** Roofs for houses that can be entered: a gable over every wing, or a flat roof with a parapet. */
 function roofs(level: Level, t: Town) {
-  const { stills, skin: k } = level, C = level.cell, T = k.thick / 2, top = level.read.storeys.length - 1, s = level.read.storeys[top], y = level.origin.y + top * level.shell.rise + k.tall, cells = s.cells.filter((c) => c.house || c.kind === 'hole' || (c.room && !c.room.outside)), rng = new Rng(`${level.seed}/roofs`)
+  const { stills, skin: k } = level, T = k.thick / 2, top = level.read.storeys.length - 1, s = level.read.storeys[top], y = level.origin.y + top * level.shell.rise + k.tall, cells = s.cells.filter((c) => c.house || c.kind === 'hole' || (c.room && !c.room.outside)), rng = new Rng(`${level.seed}/roofs`)
   for (const q of rects(cells).sort((a, b) => (b.c1 - b.c0) * (b.r1 - b.r0) - (a.c1 - a.c0) * (a.r1 - a.r0))) {
     if (q.c1 === q.c0 || q.r1 === q.r0) continue; const a = s.at(q.c0, q.r0)!.pos, b = s.at(q.c1, q.r1)!.pos, x0 = a.x - T, z0 = a.z - T, x1 = b.x + T, z1 = b.z + T, W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
     if (t.roof === 'flat') {

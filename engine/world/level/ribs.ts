@@ -37,9 +37,9 @@ function layOut(L: Lattice, r: LevelRoom, o: Ribs, cell: number): { lines: Line[
   const walk = (alongX: boolean, at: number, stops: number[]) => {
     const p = alongX ? (r0 + 1 + at) * 3 : (c0 + 1 + at) * 3, Q = alongX ? L.N : L.M, qs = alongX ? L.xs : L.zs, id = (d: number, q: number) => alongX ? (p + d) * L.N + q : q * L.N + p + d, ok = (q: number) => open(L, id(0, q)) && open(L, id(-1, q)) && L.room[id(0, q)] === r.id && L.room[id(-1, q)] === r.id, w = alongX ? L.zs[p] : L.xs[p]
     for (let q = 0; q < Q; q++) {
-      if (!ok(q)) continue; const q0 = q; while (q < Q && ok(q)) q++; const lo = qs[q0], hi = qs[q], len = hi - lo, solid = (k: number) => k >= 0 && k < Q && L.kind[id(0, k)] === SOLID && L.kind[id(-1, k)] === SOLID
+      if (!ok(q)) continue; const q0 = q; while (q < Q && ok(q)) q++; const lo = qs[q0], hi = qs[q], solid = (k: number) => k >= 0 && k < Q && L.kind[id(0, k)] === SOLID && L.kind[id(-1, k)] === SOLID
       const cut = hall ? stops.map((s) => alongX ? X(s) : Z(s)).filter((v) => v > lo + 1 && v < hi - 1 && pillars.some((t) => Math.abs((alongX ? t.x : t.z) - v) < 0.01 && Math.abs((alongX ? t.z : t.x) - w) < 0.01)) : []
-      const pts = [lo, ...cut, hi]; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1]; if (b - a > (o.max ?? 13) || b - a < 1.5) continue; const A = i ? 'pillar' : solid(q0 - 1) ? 'wall' : 'none', B = i + 2 < pts.length ? 'pillar' : solid(q) ? 'wall' : 'none'; if (A === 'none' && B === 'none') continue; lines.push(alongX ? { x0: a, x1: b, z0: w, z1: w, room: r.id, a: A, b: B } : { x0: w, x1: w, z0: a, z1: b, room: r.id, a: A, b: B }) } void len
+      const pts = [lo, ...cut, hi]; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1]; if (b - a > (o.max ?? 13) || b - a < 1.5) continue; const A = i ? 'pillar' : solid(q0 - 1) ? 'wall' : 'none', B = i + 2 < pts.length ? 'pillar' : solid(q) ? 'wall' : 'none'; if (A === 'none' && B === 'none') continue; lines.push(alongX ? { x0: a, x1: b, z0: w, z1: w, room: r.id, a: A, b: B } : { x0: w, x1: w, z0: a, z1: b, room: r.id, a: A, b: B }) }
     }
   }
   // Without halls or crossing ribs, beams lie the short way of the room.

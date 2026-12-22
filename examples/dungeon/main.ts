@@ -22,6 +22,6 @@ game({
     g.hud.bar('health', hero); g.hud.count('gold', { value: () => s.gold, icon: 'coin' }); g.hud.goal(d.keys.length ? 'Find the *keys*' : 'Find the *king*')
     let left = d.keys.length; g.on('key', (name: string) => g.hud.goal(--left ? `The ${name} gate is open` : 'Face the *Drowned King*'))
     g.on('death', 'enemy', (e) => { if (g.chance(0.4)) g.pickup({ shape: 'heart', pos: e.pos, magnet: 3, life: 15, get: () => hero.heal(20) }) })
-    hero.on('death', () => g.lose({ text: 'The water closes over you.' })); (g as any).lv = d
+    hero.on('death', () => g.lose({ text: 'The water closes over you.' }))
   },
 })
