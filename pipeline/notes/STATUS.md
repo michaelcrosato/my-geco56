@@ -22,6 +22,8 @@ General-purpose 3D game engine for AI agents (almost always Opus 5.6). Every gam
 - Agent a23e2cb30e41237f0 builds spoken dialogue (Kokoro-82M, Apache-2.0) in `.wt/voice`, branch mod/voice: `g.say(who, 'text', { voice: 'nova' })` gets a recorded voice at build time; tools/voice; cast in game(); `as: 'radio'`. Merge when it reports: `scratchpad/mergemod.sh voice`, then `scratchpad/commit.sh "message"` (does npm run gen), run all tests, add its line to GUIDE.md.
 - Three trial runs, label t1, briefs in eval/trials (platformer bqcz6jnuy, squadron bljkoj4rl, crawler bv35govf3): results in `.eval/t1/engine-*/usage.json`, transcript digest: `node eval/digest.mjs .eval/t1/engine-crawler --from 60`. They run on an older commit.
 
+**Trial results so far (label t1, effort high)**: platformer "Windup": 173k output, 13.0M total (12.45M of it cache reads over 98 turns, 360k cache writes), $8.84, 36.5 min, 18.5 MB file. Superb looks (own tin hero, workshop, five courses, ghost, stars); played its title, menu and first course: works. Output is 45% below the baselines, but the total is only average: **next lever is total tokens** = turns x context. Ideas: fewer and shorter turns (guide: bundle commands, one `check` per round), smaller docs and tool outputs, smaller pictures by default (sheet 1536 px wide costs about 1,600 tokens; agents read 43 pictures), no reading of examples and tools. Its title took about 5 s to appear: look at start time of big files (music decoding?).
+
 **Found in the trials and already fixed**: ring triangles, model shading time (17 s to 0.3 s), endless scripts, pad 'back', numeric music mood, effect names, 'incoming' event for armour, tree limbs before the camera, fight camera.
 
 ## Next
