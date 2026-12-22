@@ -17,6 +17,26 @@ const FIXES = [
   [/^g\.(player|input) /, 'That is a different person on every machine. Go through g.players and use each p.input and p.entity.'], [/camera read/, 'Every machine has its own camera. Use p.input.dir, or p.input.yaw and p.input.pitch.'], [/^(inner|devicePixel)/, 'Screens differ. Use it for the picture only.'],
   [/dice/, 'In drawing code use Math.random(), which has its own source.'], [/outside a step/, 'Change the game only in g.update, an entity\'s update, timers and events. A click in your own HTML goes through g.net.send(…).'],
 ]
+/** The game's variables outside its scenes that change while it is played: they still have their value in the next round, but not on the machine of someone who joins later. */
+async function leftovers(dir) {
+  const { transform } = await import('esbuild'), list = { let: [], const: [] }
+  for (const f of fs.readdirSync(dir, { recursive: true })) {
+    if (!/(?<!\.d)\.ts$/.test(f) || /(^|\/)(dist|tests|node_modules)\//.test(f)) continue
+    const src = fs.readFileSync(path.join(dir, f), 'utf8').split('\n'), js = (await transform(src.join('\n'), { loader: 'ts', format: 'esm', target: 'esnext' })).code // now everything outside of functions begins at the edge
+    for (const m of js.matchAll(/^(?:export )?(let|var|const) /gm)) {
+      const names = []; let depth = 0, from = m.index + m[0].length, quote = ''
+      for (let i = from; i < js.length; i++) { const c = js[i]; if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue } if (/["'`]/.test(c)) quote = c; else if (/[([{]/.test(c)) depth++; else if (/[)\]}]/.test(c)) depth--; else if (!depth && (c === ',' || c === ';')) { names.push(js.slice(from, i)); from = i + 1; if (c === ';') break } }
+      for (const n of names) {
+        const [, id, value = ''] = /^\s*([\w$]+)\s*(?:=\s*([^]*))?$/.exec(n) ?? []; if (!id) continue; const me = `(?<![\\w$.])${id.replace(/\$/g, '\\$')}`, box = m[1] === 'const'
+        if (box && !/^(\[|\{|new (Map|Set|Array)\b)/.test(value)) continue
+        const change = new RegExp(box ? `${me}(\\.(push|pop|shift|unshift|splice|set|add|delete|clear)\\(|(\\[[^\\]]*\\]|\\.\\w+)\\s*(\\+\\+|--|[-+*/]?=(?!=)))` : `${me}\\s*(\\+\\+|--|(\\*\\*|\\?\\?|\\|\\||&&|[-+*/%&|^])?=(?![=>]))|(\\+\\+|--)${id.replace(/\$/g, '\\$')}\\b`, 'g')
+        if (![...js.matchAll(change)].some((c) => js[c.index - 1] !== '\n' && !(c.index >= m.index && c.index < m.index + m[0].length + names.join().length))) continue
+        const line = src.findIndex((l) => new RegExp(`(^|[;}]\\s*|export\\s+)(let|var|const)\\b.*${me}\\b`).test(l)); list[box ? 'const' : 'let'].push(`${m[1]} ${id}, at ${path.relative(process.cwd(), path.join(dir, f))}:${line + 1}`)
+      }
+    }
+  }
+  return list.let.length ? list.let : list.const
+}
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), sec = (ms) => `${(ms / 1000).toFixed(1)} s`, short = (v) => typeof v === 'number' ? String(+v.toPrecision(12)) : v === undefined ? 'missing' : JSON.stringify(v)
 
 export async function net(name, flags = {}) {
@@ -61,24 +81,27 @@ export async function net(name, flags = {}) {
       end.forEach((e, i) => { const f = from[i]; if (!f || f.name !== e.name) return; if (e.delay) feel.push(e.delay); if (e.sent > f.sent) sent.push([e.host, (e.sent - f.sent) / s / Math.max(1, e.lines) / 1024]) }); return true
     }
     const same = async (what, f) => { if (await watch(at(f))) return true; failed = true; void what; return false }
+    let late, rest = []
     /** The first difference, found by comparing what two machines wrote down. */
     const explain = async () => {
       const s = await Promise.all(alive().map((x) => x.status())), host = alive()[Math.max(0, s.findIndex((x) => x.host))], hd = await host.p.evaluate(() => window.__geco_net.digest()), sums = new Map(hd.sums); let first
       for (const x of alive()) { if (x === host) continue; const d = await x.p.evaluate(() => window.__geco_net.digest()); if (d.scene !== hd.scene) continue; for (const [k, v] of d.sums) if (sums.has(k) && sums.get(k) !== v) { if (!first || k < first.step) first = { step: k, x }; break } }
       console.log(''); if (!first) { console.log('OUT OF STEP, but the machines had already forgotten where it began. Try again with fewer --seconds.'); return }
-      const [a, c] = await Promise.all([host, first.x].map((x) => x.p.evaluate((k) => window.__geco_net.step(k), first.step))), fields = await host.p.evaluate(() => window.__geco_net.fields), began = first.step === hd.scene
+      const [a, c] = await Promise.all([host, first.x].map((x) => x.p.evaluate((k) => window.__geco_net.step(k), first.step))), fields = await host.p.evaluate(() => window.__geco_net.fields), began = first.step < hd.scene
       console.log(`OUT OF STEP: ${host.name}'s machine and ${first.x.name}'s differ ${began ? 'as soon as the scene is built' : `from step ${first.step - hd.scene + 1}, ${((first.step - hd.scene + 1) / 60).toFixed(2)} s into the scene`}.`)
       const rows = [], bm = new Map((c?.ents ?? []).map((e) => [e[0], e])), am = new Map((a?.ents ?? []).map((e) => [e[0], e]))
       for (const [id, label, now] of a?.ents ?? []) { const o = bm.get(id); if (!o) rows.push([label, 'changed only here', '', 'unchanged']); else if (!now !== !o[2]) rows.push([label, 'exists', now ? 'yes' : 'no', o[2] ? 'yes' : 'no']); else if (now) { if (label !== o[1]) rows.push([`#${id}`, 'is', label, o[1]]); now.forEach((v, i) => { if (!Object.is(v, o[2][i]) && !(v === 0 && o[2][i] === 0)) rows.push([label, fields[i], short(v), short(o[2][i])]) }) } }
       for (const [id, label] of c?.ents ?? []) if (!am.has(id)) rows.push([label, 'changed only there', 'unchanged', ''])
       const as = new Map(a?.state), cs = new Map(c?.state); for (const k of new Set([...as.keys(), ...cs.keys()])) if (!Object.is(as.get(k), cs.get(k))) rows.push([k, '', as.has(k) ? short(as.get(k)) : 'unchanged', cs.has(k) ? short(cs.get(k)) : 'unchanged'])
       if (a?.rng !== c?.rng) rows.push(['the dice (g.rng)', 'position', 'differs', 'differs'])
-      for (const r of rows.slice(0, 7)) console.log(`  ${r[0]}  ${r[1]}  ${r[2]} | ${r[3]}`); if (rows.length > 7) console.log(`  and ${rows.length - 7} more`); return began
+      for (const r of rows.slice(0, 7)) console.log(`  ${r[0]}  ${r[1]}  ${r[2]} | ${r[3]}`); if (rows.length > 7) console.log(`  and ${rows.length - 7} more`)
+      if (late && (host === late || first.x === late)) { rest = await leftovers(game.dir); if (rest.length) console.log(`\n${late.name}'s machine built the scene for the first time, the others had played a round before. So first of all look at what outlives a round:\n${rest.slice(0, 5).map((l) => `  ${l}`).join('\n')}\n    Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.`) }
+      return began
     }
     const why = async (always, began = false) => {
       const found = new Map(); for (const x of pages) for (const s of x.found ?? (x.open ? await x.p.evaluate(() => [...window.__geco_net.suspects.values()]).catch(() => []) : [])) { const text = mapStack(built, { text: s.kind, stack: s.stack }), at = /\n {2}At: (.*)/.exec(text)?.[1] ?? '', k = s.kind + at; if (!found.has(k)) found.set(k, { ...s, at, own: !!at && !/^(engine|node_modules)\//.test(at) }) }
-      const all = [...found.values()].filter((s) => !/^engine\/net\//.test(s.at) && (!s.soft || began || !/^g\./.test(s.kind))), list = all.filter((s) => (always || s.own && !s.soft) && !(!s.at && all.some((o) => o.own && s.kind.split(' of ')[1] === o.kind.split(' of ')[1]))).sort((p, q) => p.soft - q.soft || q.own - p.own || p.step - q.step); if (!list.length) return false
-      console.log(always ? '\nSeen while it ran, most likely first:' : '\nThe game stayed the same here, but this may differ between real devices:')
+      const all = [...found.values()].filter((s) => !/^engine\/net\//.test(s.at) && (!s.soft || !/camera read/.test(s.kind) && (began || !/^g\./.test(s.kind)))), mine = !!rest.length || all.some((o) => o.own), list = all.filter((s) => (s.own || always && !mine) && (always || !s.soft) && !(!s.at && all.some((o) => o.own && s.kind.split(' of ')[1] === o.kind.split(' of ')[1]))).sort((p, q) => p.soft - q.soft || q.own - p.own || p.step - q.step); if (!list.length) return false
+      console.log(always ? mine ? '\nSeen while it ran, most likely first:' : '\nNothing suspicious in the code of the game. In the engine:' : '\nThe game stayed the same here, but this may differ between real devices:')
       for (const s of list.slice(0, 6)) { const fix = FIXES.find(([r]) => r.test(s.kind)); console.log(`  ${s.kind}${s.at ? `, at ${s.at}` : ''}${fix ? `\n    Fix: ${fix[1]}` : ''}`) } return list.some((s) => !s.soft || began)
     }
     const close = async (x) => { x.found = await x.p.evaluate(() => [...window.__geco_net.suspects.values()]).catch(() => []); x.open = false; await x.p.close({ runBeforeUnload: false }) }
@@ -86,7 +109,7 @@ export async function net(name, flags = {}) {
     // ---- starting again keeps nothing but g.session and player.data; whoever joins after this shows whether that is true ----
     if (good) { const s0 = await ann.status(); await ann.p.evaluate(() => window.__geco.g.restart(0.1)); const s = await until(ann, (s) => s.scene > s0.scene, 6000); line('restart', s ? 'everyone started again together' : 'the scene did not start again'); good = await same('restart', 0.34) }
     if (good && n > 2) { const x = pages[n - 1], i = (await ann.status()).players.findIndex((p) => p.name === x.name); await close(x); const s = await until(ann, (s) => i < 0 || s.players[i]?.bot, 12000); line('leaver', s ? `the computer took over ${x.name}'s place` : `${x.name}'s place was not taken over`); if (!s) failed = true; good = await same('leaver', 0.5) }
-    let late; if (good) {
+    if (good) {
       late = await open(); const t = Date.now(), ok = await late.p.evaluate((c) => window.__geco.g.net.join(c), code), had = (await ann.status()).time
       if (!ok) { line('late joiner', `not let in: ${(await late.status()).why}`) } else { machines++; const s = await until(late, (s) => s.status === 'playing' && s.scene > 0 && s.last - s.step < 30 && s.name === (flags.scene ?? 'play') || s.differ, 30000), took = sec(Date.now() - t); if (s && !s.players.some((p) => p.local)) await wait(1200); if (s) s.players = (await late.status()).players; line('late joiner', s ? `ran through ${had.toFixed(1)} s of play and was in after ${took}${s.players.some((p) => p.local) ? '' : '; watches until the next scene, because no computer player had a place to give and the game has no g.on(\'join\')'}` : 'did not catch up in 30 s: the rules may be too slow to run'); if (!s) failed = true }
       good = await same('late joiner', 0.75)
@@ -96,10 +119,11 @@ export async function net(name, flags = {}) {
     const med = (l) => l.sort((p, q) => p - q)[l.length >> 1], up = sent.filter((x) => x[0]).map((x) => x[1]), down = sent.filter((x) => !x[0]).map((x) => x[1])
     if (feel.length) line('feels like', `${med(feel)} ms from a button to its effect for a guest`)
     if (up.length || down.length) line('traffic', `${up.length ? `the host sends ${med(up).toFixed(1)} KB/s to each guest` : ''}${down.length ? `, a guest sends ${med(down).toFixed(1)} KB/s` : ''}`)
-    if (!good) { const began = await explain(); if (!await why(true, began)) console.log('\nIf no line above explains it, look for a variable outside play() that still has its value from an earlier round:\n  Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.\nOther reasons: a value that depends on the device (picture quality, touch, language), or awaiting something other than g.wait, g.until and g.tween.') }
+    if (!good) { const began = await explain(); if (!await why(true, began) && !rest.length) console.log('\nIf no line above explains it, look for a variable outside play() that still has its value from an earlier round:\n  Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.\nOther reasons: a value that depends on the device (picture quality, touch, language), or awaiting something other than g.wait, g.until and g.tween.') }
     else line('in step', `${steps.toLocaleString('en')} steps on ${machines} machines, compared ${checks} times: no difference`)
     const p = await problems(alive()); if (p.length) { console.log(`\nProblems the game reported:`); for (const t of p.slice(0, 10)) console.log('  ' + t.replace(/\n/g, '\n    ')) }
-    if (good && !failed) { await why(false); console.log(`\nOK: ${game.name} plays the same on every machine.`) } else console.log(`\nNOT OK: ${game.name} cannot be played online yet.`)
+    if (good && !failed) console.log(await why(false) ? `\nOK here, but correct the lines above: with other players' devices ${game.name} may not stay the same.` : `\nOK: ${game.name} plays the same on every machine.`)
+    else console.log(`\nNOT OK: ${game.name} cannot be played online yet.`)
     return good && !failed
   } finally { await ctx.close() }
 }

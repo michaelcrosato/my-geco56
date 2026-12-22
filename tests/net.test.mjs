@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser } from '../tools/browser.mjs'
+import { net } from '../tools/net.mjs'
 import { startRelay } from '../tools/relay.mjs'
 
 const dirs = []; after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -143,4 +144,13 @@ test('a game without online play says how to add it', async () => {
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), p = await (await browser()).newPage(); await p.goto(pathToFileURL(built.file).href); await p.waitForFunction(() => window.__geco?.ready)
   assert.equal(await p.evaluate(() => window.__geco.g.net.create().catch((e) => e.message)), 'This game is not set up for online play.\n  Fix: Add it: game({ players: { max: 4, online: true } }).')
   await p.evaluate(() => window.__geco.g.net.send('hello', [1])); await p.waitForFunction(() => window.__geco.g.state.got); assert.deepEqual(await p.evaluate(() => window.__geco.g.state.got), ['Player 1', [1]]); assert.equal(await p.evaluate(() => String(Math.sin).includes('native')), true); await p.close()
+})
+test('./geco net passes a sound game, and names the variable that outlived a round in one that is not', async () => {
+  const run = async (code) => {
+    const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-${dirs.length}`), out = [], log = console.log; fs.mkdirSync(dir, { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'main.ts'), code)
+    console.log = (...a) => out.push(a.join(' ')); try { return [await net({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }, { seconds: 7, players: 3 }), out.join('\n')] } finally { console.log = log }
+  }
+  const make = (before, body) => `import { game } from 'geco'\n${before}\ngame({ title: 'Tool test', controls: ['jump'], players: { max: 4, online: true, bots: true }, play(g) {\n${body}\n} })\n`
+  const [good, text] = await run(make('', ARENA)); assert.equal(good, true, text); assert.match(text, /restart +everyone.*\n +leaver +the computer took over.*\n +late joiner +ran through.*\n +host left +someone else led on/); assert.match(text, /no difference\n[^]*OK: test plays the same/)
+  const [bad, why] = await run(make('let wave = 0, best = 0', ARENA + `\n  g.every(1, () => { wave++; g.box({ pos: [wave, 8, 0], body: 'dynamic' }) }); void best`)); assert.equal(bad, false); assert.match(why, /let wave, at .*main\.ts:2\n    Fix: set it at the top of play/); assert.doesNotMatch(why, /let best/)
 })

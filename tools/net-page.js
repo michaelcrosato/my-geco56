@@ -2,12 +2,13 @@
 // afterwards, and catches the usual reasons for differences in the act: rules that read a clock, the screen or the camera, and
 // drawing code that changes the game.
 (() => {
-  const FIELDS = ['pos.x', 'pos.y', 'pos.z', 'vel.x', 'vel.y', 'vel.z', 'quat.x', 'quat.y', 'quat.z', 'quat.w', 'hp', 'alive', 'team', 'body']
-  const T = window.__geco_net = { steps: new Map(), sums: new Map(), first: 0, suspects: new Map(), names: new Map() }
+  const FIELDS = ['pos.x', 'pos.y', 'pos.z', 'vel.x', 'vel.y', 'vel.z', 'quat.x', 'quat.y', 'quat.z', 'quat.w', 'hp', 'alive', 'team', 'body', 'model', 'tags', 'scale.x', 'scale.y', 'scale.z', 'mass', 'volume of its body']
+  const T = window.__geco_net = { steps: new Map(), sums: new Map(), suspects: new Map(), names: new Map() }
   const num = new Float64Array(1), int = new Int32Array(num.buffer)
   const mix = (h, v) => { num[0] = v === 0 ? 0 : v; h = Math.imul(h ^ int[0], 0x85ebca6b); h = h << 13 | h >>> 19; h = Math.imul(h ^ int[1], 0xc2b2ae35); return h ^ h >>> 16 }
   const word = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0 }
-  const read = (e) => [e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.y, e.vel.z, e.quat.x, e.quat.y, e.quat.z, e.quat.w, e.hp, e.alive ? 1 : 0, e.team ? word(String(e.team)) : 0, e.body ? 1 : 0]
+  const volumes = new WeakMap(), volume = (b) => { if (!b) return 0; let v = volumes.get(b); if (v === undefined) volumes.set(b, v = b.colliders.reduce((n, c) => n + c.volume(), 0)); return v }
+  const read = (e) => [e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.y, e.vel.z, e.quat.x, e.quat.y, e.quat.z, e.quat.w, e.hp, e.alive, e.team ?? '', !!e.body, e.modelName ?? '', [...e.tags].join(' '), e.scale.x, e.scale.y, e.scale.z, e.body?.mass ?? 0, volume(e.body)]
   let g, prev = new Map(), prevState = new Map(), prevRng = '', inside = false, quiet = 0, bytes = 0, scene = -1, setup = false
   /** Notes a likely reason once per place in the code. */
   const suspect = (kind, stack = new Error().stack, soft = setup) => {
@@ -34,7 +35,7 @@
     const flat = new Map(); flatten(g.state, 'g.state', flat, 0); flatten(g.session, 'g.session', flat, 0); g.players.forEach((p, i) => { flat.set(`g.players[${i}].score`, p.score); flatten(p.data, `g.players[${i}].data`, flat, 0) }); flat.set('g.speed', g.speed); flat.set('g.over', g.over); flat.set('number of entities', g.entities.length)
     for (const [k, v] of flat) if (!Object.is(prevState.get(k), v)) state.push([k, v, prevState.get(k)])
     const rng = g.rng.save().join(); if (keep) { prevState = flat }
-    for (const [id, now] of ents) { sum = mix(sum, id); if (now) for (const v of now) sum = mix(sum, v) }
+    for (const [id, now] of ents) { sum = mix(sum, id); if (now) for (const v of now) sum = mix(sum, typeof v === 'string' ? word(v) : +v) }
     for (const [k, v] of state) { sum = mix(sum, word(k)); sum = mix(sum, typeof v === 'number' ? v : word(String(v))) }
     for (const n of g.rng.save()) sum = mix(sum, n)
     return { ents, state, rng, sum: sum >>> 0 }
@@ -46,13 +47,16 @@
   }
   T.install = () => {
     g = window.__geco.g; const tick = g._tick.bind(g), enter = g._enter.bind(g)
+    const note = (step) => { const c = changes(true); bytes += c.ents.length * 260 + c.state.length * 60 + 120; T.steps.set(step, c); T.sums.set(step, c.sum) }
+    // A new scene: writes down all there is, as the step before its first one, on machines that built it at a restart and on those that joined.
+    const begin = (s) => { scene = s.scene.at; prev = new Map(); prevState = new Map(); T.names = new Map(); T.steps.clear(); T.sums.clear(); bytes = 0; note(scene - 1) }
     g._tick = async () => {
       const s = g.net.session
-      if (s?.on && scene === s.scene?.at) for (const [id, now, was] of changes(false).ents) { const e = g.entities.find((x) => x.id === id), name = T.names.get(id) ?? e?.label ?? '#' + id; if (!was) suspect(`${name} was made outside a step`, ''); else if (!now) suspect(`${name} was removed outside a step`, ''); else { const i = now.findIndex((v, k) => v !== was[k]); suspect(`${FIELDS[i]} of ${name} was changed outside a step`, ''); if (e) trap(e, i) } }
+      if (s?.on && s.scene && scene !== s.scene.at && !s.starting) begin(s)
+      else if (s?.on && scene === s.scene?.at) for (const [id, now, was] of changes(false).ents) { const e = g.entities.find((x) => x.id === id), name = T.names.get(id) ?? e?.label ?? '#' + id; if (!was) suspect(`${name} was made outside a step`, ''); else if (!now) suspect(`${name} was removed outside a step`, ''); else { const i = now.findIndex((v, k) => v !== was[k]); suspect(`${FIELDS[i]} of ${name} was changed outside a step`, ''); if (e) trap(e, i) } }
       inside = true; try { await tick() } finally { inside = false }
       if (!s?.on) return
-      if (scene !== s.scene.at) { scene = s.scene.at; prev = new Map(); prevState = new Map(); T.names = new Map(); T.steps.clear(); T.sums.clear(); bytes = 0; T.first = s.step }
-      const c = changes(true), size = c.ents.length * 260 + c.state.length * 60 + 120; bytes += size; T.steps.set(s.step, c); T.sums.set(s.step, c.sum)
+      if (scene !== s.scene.at) begin(s); else note(s.step)
       while (bytes > 9e7 && T.steps.size > 200) { const k = T.steps.keys().next().value; bytes -= T.steps.get(k).ents.length * 260; T.steps.delete(k) }
     }
     g._enter = async (...a) => { setup = true; const was = inside; inside = true; try { await enter(...a) } finally { inside = was; setup = false } }
@@ -81,7 +85,7 @@
       else p.input.set({ move: [m.x, m.y], yaw: p.input.yaw + m.turn, hold: m.hold, press: names.filter(() => dice() < 0.02) })
     }
   }
-  /** First step of the scene, last step, and a sum for each step. */
+  /** First step of the scene, and a sum for each step; the one before the first stands for the scene as it was built. */
   T.digest = () => ({ scene, sums: [...T.sums] })
   T.step = (n) => { const c = T.steps.get(n); return c && { ents: c.ents.map(([id, now]) => [id, T.names.get(id) ?? '#' + id, now]), state: c.state.map(([k, v]) => [k, v]), rng: c.rng } }
   T.fields = FIELDS
