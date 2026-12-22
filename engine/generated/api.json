@@ -245,6 +245,31 @@
     }
    }
   },
+  "CreatureHoldOptions": {
+   "doc": "",
+   "props": {
+    "right": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "left": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "back": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "head": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "CreatureLookOptions": {
    "doc": "What a creature looks like. Start from a kind and change what you like, or describe a new one.",
    "props": {
@@ -431,27 +456,52 @@
     "speed": {
      "type": "number",
      "optional": true,
-     "doc": "Metres per second at a walk and at a run."
+     "doc": "Metres per second when it runs. Default suits its size."
     },
-    "run": {
+    "walk": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "Metres per second when it walks. Default 0.42 times speed."
+    },
+    "sprint": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second while the sprint action is held. Default 1.5 times speed."
     },
     "jump": {
      "type": "number",
      "optional": true,
-     "doc": "Metres it can jump."
+     "doc": "Metres it can jump. 0 for no jumping."
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Jumps before it must land again. 2 is a double jump."
     },
     "control": {
      "type": "boolean | Player",
      "optional": true,
-     "doc": "Played by the person at this device (true) or by one player: walks, runs, jumps, dashes and attacks with whichever of those controls the game has, and the camera follows."
+     "doc": "true: the player at this device steers it. Or pass one of g.players. It runs, jumps, dashes, rolls, blocks and attacks with whichever of those controls the game has."
     },
     "camera": {
      "type": "false | CameraOptions | CameraMode",
      "optional": true,
-     "doc": "How the camera follows it when it is played. False leaves the camera alone."
+     "doc": "How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone."
+    },
+    "strafe": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Always faces where the camera looks and steps sideways, as in shooters."
+    },
+    "fight": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Attack, heavy and block do something when a player presses them. Default true."
+    },
+    "hold": {
+     "type": "string | CreatureHoldOptions",
+     "optional": true,
+     "doc": "Library models to carry: a name for the right hand, or { right, left, back, head }."
     },
     "physics": {
      "type": "\"none\" | \"ball\" | \"walk\"",
@@ -477,6 +527,11 @@
      "type": "string",
      "optional": true,
      "doc": "Which move play('attack') and strike() use: 'swipe', 'bite', 'butt', 'slam', 'sting', 'snap', 'shoot', 'kick', 'peck' …."
+    },
+    "corpse": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the body stays after death. Default 1.7."
     },
     "moves": {
      "type": "Record<string, MoveDef>",
@@ -715,6 +770,46 @@
     }
    }
   },
+  "CreaturePlayOptions": {
+   "doc": "",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is twice as fast."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Make the move last this many seconds instead."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Go on until stopped or replaced. Default: whatever suits the move."
+    },
+    "upper": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Only the upper body, so it can walk at the same time."
+    },
+    "hold": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stay in the last pose."
+    },
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to blend in."
+    },
+    "at": {
+     "type": "[number, () => void][]",
+     "optional": true,
+     "doc": "Things to do at moments of the move, in seconds: [[0.3, () => hit()]]."
+    }
+   }
+  },
   "CreatureSizesOptions": {
    "doc": "Multiplies the size of parts: { head: 1.3, ears: 0.8 }.",
    "props": {
@@ -842,6 +937,96 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "CreatureStrikeOptions": {
+   "doc": "",
+   "props": {
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "The move to make. Default its own attack."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 10."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it reaches from the body's middle, in metres. Default suits its size and what it holds."
+    },
+    "arc": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it sweeps, in radians. Default 2. Use TAU for a spin."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it knocks back, in metres per second. Default 5."
+    },
+    "lift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lifts what it hits."
+    },
+    "at": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it lands. Default comes from the move."
+    },
+    "recover": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds before the next strike may begin. Default shortly after it lands."
+    },
+    "lunge": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it steps forward. Default half its height."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Playing speed of the move."
+    },
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Only things with this tag. Default: everything with health that is not on the same team."
+    },
+    "kind": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name for your own rules, passed on to hurt handlers."
+    },
+    "aim": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Turns to the nearest one it may hit. Default true."
+    },
+    "sfx": {
+     "type": "string",
+     "optional": true,
+     "doc": "Sound of the swing."
+    },
+    "trail": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of the swing's trail, or false for none."
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Stamina it costs. Creatures have none; this is for sharing options with characters."
+    },
+    "hit": {
+     "type": "((target: any, damage: number) => void)",
+     "optional": true,
+     "doc": "Runs for each thing it hits."
     }
    }
   },
@@ -1152,36 +1337,6 @@
      "type": "boolean",
      "optional": true,
      "doc": "Draw both sides."
-    }
-   }
-  },
-  "PlayOptions": {
-   "doc": "",
-   "props": {
-    "speed": {
-     "type": "number",
-     "optional": true,
-     "doc": "2 is twice as fast."
-    },
-    "loop": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "Go on until stopped or replaced. Default: whatever suits the move."
-    },
-    "upper": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "Only the upper body, so it can walk at the same time."
-    },
-    "fade": {
-     "type": "number",
-     "optional": true,
-     "doc": "Seconds to blend in."
-    },
-    "at": {
-     "type": "[number, () => void][]",
-     "optional": true,
-     "doc": "Things to do on the way: [[0.3, () => …]] with seconds from the start."
     }
    }
   },
@@ -1745,61 +1900,6 @@
     }
    }
   },
-  "StrikeOptions": {
-   "doc": "",
-   "props": {
-    "move": {
-     "type": "string",
-     "optional": true,
-     "doc": "The move to make. Default its own attack."
-    },
-    "power": {
-     "type": "number",
-     "optional": true,
-     "doc": "Health it takes."
-    },
-    "range": {
-     "type": "number",
-     "optional": true,
-     "doc": "Metres it reaches in front of its body."
-    },
-    "arc": {
-     "type": "number",
-     "optional": true,
-     "doc": "Width of the blow in radians. Default 2."
-    },
-    "push": {
-     "type": "number",
-     "optional": true,
-     "doc": "Metres per second it throws them back."
-    },
-    "lift": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "tag": {
-     "type": "string",
-     "optional": true,
-     "doc": "Only hits things with this tag. Things on the same team are never hit."
-    },
-    "kind": {
-     "type": "string",
-     "optional": true,
-     "doc": "A name such as 'fire', for your own rules."
-    },
-    "speed": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "aim": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "Turns to the nearest one it may hit, if one is close. Default true."
-    }
-   }
-  },
   "ToolOptions": {
    "doc": "What the command-line tools set before the page loads.",
    "props": {
@@ -1998,6 +2098,41 @@
   },
   {
    "on": "Creature",
+   "name": "aim",
+   "sig": "aim",
+   "doc": "The way it aims: along the camera for a player, ahead for others.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "blocking",
+   "sig": "blocking",
+   "doc": "Has its guard up: blows from the front do a tenth.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "busy",
+   "sig": "busy",
+   "doc": "Is a move playing that takes the whole body?",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "can",
+   "sig": "can(move: string)",
+   "doc": "Can it do this move?",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "center",
+   "sig": "center",
+   "doc": "Middle of the body, for aiming and effects.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "charge",
    "sig": "charge(amount: number)",
    "doc": "Winds up: 0 is relaxed, 1 is ready to burst. It crouches and trembles. Let go with 0, then dash or strike.",
@@ -2006,15 +2141,15 @@
   {
    "on": "Creature",
    "name": "dash",
-   "sig": "dash(dir?: { x: number; z: number } | null, o?: { speed?: number; seconds?: number; rest?: number })",
-   "doc": "Bursts forward, or along a direction. Cannot be hurt for the first moment. Returns false while it still recovers.",
+   "sig": "dash(o?: { dir?: { x: number; z: number } | null; speed?: number; seconds?: number; move?: string; safe?: number; rest?: number; drag?: number } | { x: number; z: number })",
+   "doc": "Bursts forward, or along dir. Returns false while it still recovers. safe: 0.3 protects it for that long, move: 'roll' makes it a roll.",
    "file": "engine/char/creature.ts"
   },
   {
    "on": "Creature",
    "name": "emote",
    "sig": "emote(name: string, seconds?)",
-   "doc": "Shows a feeling with face and body: 'cheer', 'sad', 'angry', 'love', 'laugh', 'scared', 'surprised' ….",
+   "doc": "Shows a feeling with face and body for a moment: 'cheer', 'sad', 'angry', 'love', 'laugh', 'scared', 'surprised' ….",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2028,14 +2163,14 @@
    "on": "Creature",
    "name": "eye",
    "sig": "eye",
-   "doc": "Height of its eyes, for cameras and sight.",
+   "doc": "Height of its eyes in metres.",
    "file": "engine/char/creature.ts"
   },
   {
    "on": "Creature",
-   "name": "facing",
-   "sig": "facing: Place | null",
-   "doc": "Turns to face a place while it moves another way. Pass nothing to look where it goes again.",
+   "name": "eyes",
+   "sig": "eyes",
+   "doc": "Where the eyes are.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2054,23 +2189,37 @@
   },
   {
    "on": "Creature",
-   "name": "hitTime",
-   "sig": "hitTime(name?)",
-   "doc": "Seconds into a move at which it strikes.",
+   "name": "hold",
+   "sig": "hold(slot: 'right' | 'left' | 'back' | 'head' | (string & {}), what?: string | Object3D | Entity | null, o?: { scale?: number; rot?: [number, number, number]; pos?: [number, number, number] }): Object3D | undefined",
+   "doc": "Puts a library model, an entity or a three.js object in its hand, on its 'back' or on its 'head': creature.hold('right', 'sword_bronze'). Pass nothing to empty it. Library models are sized to fit it. Returns the three.js object, which you may move and turn.",
    "file": "engine/char/creature.ts"
   },
   {
    "on": "Creature",
-   "name": "hold",
-   "sig": "hold(slot: 'right' | 'left' | 'back' | 'hat' | (string & {}), what?: string | Object3D | Entity | null, o?: { scale?: number; rot?: [number, number, number]; pos?: [number, number, number] })",
-   "doc": "Puts a library model, an entity or a three.js object in its hand (or on another place). Pass nothing to let go.",
+   "name": "holding",
+   "sig": "holding(slot: string): Object3D | undefined",
+   "doc": "What it holds in a place, as a three.js object.",
    "file": "engine/char/creature.ts"
   },
   {
    "on": "Creature",
    "name": "jump",
    "sig": "jump()",
-   "doc": "Jumps if it stands, or lands within a moment.",
+   "doc": "Jumps if it stands, or as soon as it lands within a moment. Returns true if it left the ground.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "jumpHeight",
+   "sig": "jumpHeight: number",
+   "doc": "Metres it jumps, and how often before it must land.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "jumpUp",
+   "sig": "jumpUp(height?)",
+   "doc": "Leaps up at once, this many metres high.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2082,8 +2231,8 @@
   },
   {
    "on": "Creature",
-   "name": "lookAt",
-   "sig": "lookAt(target?: Place | null)",
+   "name": "look",
+   "sig": "look(at?: Place | null)",
    "doc": "Looks at a place or an entity with head and eyes for as long as you like. Pass nothing to let it look about by itself.",
    "file": "engine/char/creature.ts"
   },
@@ -2098,7 +2247,14 @@
    "on": "Creature",
    "name": "move",
    "sig": "move(dir?: { x: number; z: number } | null, run?)",
-   "doc": "Walks along a direction (length 0 to 1) until told otherwise. Call it on every step, or once with nothing to stop. It turns to where it is going.",
+   "doc": "Runs along a direction (length 0 to 1) until told otherwise; pass false to walk. Call it on every step, or once, and with nothing to stop. It turns to where it is going.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "mover",
+   "sig": "mover",
+   "doc": "What keeps it out of walls and on the ground.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2110,15 +2266,29 @@
   },
   {
    "on": "Creature",
-   "name": "obey",
-   "sig": "obey(p: Player, camera?: CameraMode | CameraOptions | false)",
-   "doc": "Lets a person play it.",
+   "name": "pace",
+   "sig": "pace",
+   "doc": "Multiplies its speed, for mud, haste or heavy loads.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "pacing",
+   "sig": "pacing",
+   "doc": "Flat speed in metres per second.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "part",
+   "sig": "part(name: string, out?)",
+   "doc": "World position of a hand, the head, or a bone by name.",
    "file": "engine/char/creature.ts"
   },
   {
    "on": "Creature",
    "name": "play",
-   "sig": "play(name: string, o?: PlayOptions): Promise<boolean>",
+   "sig": "play(name: string, o?: CreaturePlayOptions): Promise<boolean>",
    "doc": "Plays a move: await creature.play('wave'). Resolves to true when it is over, false if something else took its place. Walking, jumping, falling and standing happen by themselves; playing 'walk' or 'run' acts them out on the spot.",
    "file": "engine/char/creature.ts"
   },
@@ -2131,6 +2301,13 @@
   },
   {
    "on": "Creature",
+   "name": "possess",
+   "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false)",
+   "doc": "Lets a player steer it, and points their camera at it.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "push",
    "sig": "push(v: Vector3)",
    "doc": "Adds speed, whatever moves it.",
@@ -2138,8 +2315,8 @@
   },
   {
    "on": "Creature",
-   "name": "r",
-   "sig": "r",
+   "name": "radius",
+   "sig": "radius",
    "doc": "Metres from its middle to its side.",
    "file": "engine/char/creature.ts"
   },
@@ -2159,6 +2336,13 @@
   },
   {
    "on": "Creature",
+   "name": "rest",
+   "sig": "rest",
+   "doc": "What it does while it stands about: any move, such as 'guard', 'sit' or 'dance'.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "restyle",
    "sig": "restyle(look: CreatureLookOptions)",
    "doc": "Changes its looks at any time: creature.restyle({ color: 'gold', hat: 'crown' }).",
@@ -2166,9 +2350,23 @@
   },
   {
    "on": "Creature",
+   "name": "revive",
+   "sig": "revive(hp?)",
+   "doc": "Brings it back to life.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "rooted",
+   "sig": "rooted",
+   "doc": "Seconds it cannot walk, during strikes and after a stun.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "say",
    "sig": "say(text: string, o?: any): Promise<any>",
-   "doc": "Says something in a speech box (see docs: ui) and moves its mouth.",
+   "doc": "Says something in a speech box with its own voice (docs: ui) and moves its mouth.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2182,7 +2380,14 @@
    "on": "Creature",
    "name": "speed",
    "sig": "speed: number",
-   "doc": "Metres per second at a walk and at a run. Change them at any time.",
+   "doc": "Metres per second when it runs.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "steers",
+   "sig": "steers",
+   "doc": "Set false to stop the engine from steering it by the player's controls.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2195,15 +2400,29 @@
   {
    "on": "Creature",
    "name": "stop",
-   "sig": "stop(name?: string)",
+   "sig": "stop(name?: string | number)",
    "doc": "Ends what it is doing: everything, or one move by name.",
    "file": "engine/char/creature.ts"
   },
   {
    "on": "Creature",
+   "name": "strafe",
+   "sig": "strafe: boolean",
+   "doc": "Never turns by itself: a played one faces where the camera looks, others the way you turn them with face().",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "strike",
-   "sig": "strike(o?: StrikeOptions): Promise<Entity[]>",
-   "doc": "Attacks what is in front of it: plays its attack and, at the moment it lands, hurts everything within reach that is not on its team. Resolves to what it hit.",
+   "sig": "strike(o?: CreatureStrikeOptions): Promise<Entity[]> | false",
+   "doc": "Attacks what is in front of it: steps in, plays its attack and, at the moment it lands, hurts everything within reach that is not on its team. Returns false while it is not ready. Await it for the list of what it hit.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "stun",
+   "sig": "stun(seconds?)",
+   "doc": "Cannot act for some seconds, seeing stars.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2215,6 +2434,13 @@
   },
   {
    "on": "Creature",
+   "name": "timing",
+   "sig": "timing(move?)",
+   "doc": "Seconds a move takes, and the moment it strikes.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "tint",
    "sig": "tint(c: Tint | null, amount?)",
    "doc": "Tints everything it is made of. Pass null to undo.",
@@ -2222,9 +2448,30 @@
   },
   {
    "on": "Creature",
+   "name": "voice",
+   "sig": "voice",
+   "doc": "How it sounds when it talks, for g.say and g.audio.voice.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "walkSpeed",
+   "sig": "walkSpeed: number",
+   "doc": "Metres per second when it walks, and while the sprint action is held.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
    "name": "walker",
    "sig": "walker: Walker",
-   "doc": "Moves it about.",
+   "doc": "Carries out where it wants to go.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "watching",
+   "sig": "watching: Place | undefined",
+   "doc": "What it looks at.",
    "file": "engine/char/creature.ts"
   },
   {
@@ -2232,6 +2479,13 @@
    "name": "wear",
    "sig": "wear(hat: NonNullable<CreatureLookOptions['hat']>, on?)",
    "doc": "Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off.",
+   "file": "engine/char/creature.ts"
+  },
+  {
+   "on": "Creature",
+   "name": "weight",
+   "sig": "weight: number",
+   "doc": "How hard it is to push aside. A grown person is 1.",
    "file": "engine/char/creature.ts"
   },
   {

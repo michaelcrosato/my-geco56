@@ -129,7 +129,7 @@ vec3 paintSkin() {
   paintMouth( p, col );
   // Brows show up when it is cross or sad: a stroke over each eye, low on the inside or on the outside.
   float mood = row( ${SLOT.lids} ).x, show = smoothstep( 0.12, 0.5, abs( mood ) ); vec4 at = row( ${SLOT.extra} );
-  if ( show > 0.0 && at.w > 0.0 && p.z > 0.0 ) { vec2 q = ( vec2( abs( p.x ), p.y ) - vec2( at.y, at.z + at.w * ( 1.6 - 0.28 * max( mood, 0.0 ) ) ) ) / at.w; float h = clamp( q.x / 0.85, - 1.0, 1.0 ), up = mood * 0.42 * h - 0.12 * h * h, d = length( vec2( q.x - h * 0.85, q.y - up ) ), w = 0.2 - 0.05 * abs( h ), aa = fwidth( q.y ) + 0.01; col = mix( col, row( ${SLOT.lash} ).rgb, show * ( 1.0 - smoothstep( w - aa, w + aa, d ) ) ); }
+  if ( show > 0.0 && at.w > 0.0 && p.z > 0.0 ) { vec2 q = ( vec2( abs( p.x ), p.y ) - vec2( at.y, at.z + at.w * ( 1.6 - 0.28 * max( mood, 0.0 ) ) ) ) / at.w; float h = clamp( q.x / 0.85, - 1.0, 1.0 ), up = mood * 0.42 * h - 0.12 * h * h, d = length( vec2( q.x - h * 0.85, q.y - up ) ), w = 0.2 - 0.05 * abs( h ), aa = fwidth( q.y ) + 0.01; col = mix( col, dot( col, vec3( 0.3, 0.6, 0.1 ) ) < 0.06 ? row( ${SLOT.lash} ).rgb : row( ${SLOT.pupil} ).rgb, show * ( 1.0 - smoothstep( w - aa, w + aa, d ) ) ); }
   return col;
 }
 vec3 paintHard( int slot, float flavour ) {

@@ -18,7 +18,7 @@ export interface Rig {
   name: string[]; parent: number[]; at: V3[]; hips: number; chest: number; neck: number; head: number; jaw: number; belly: number
   legs: Leg[]; arms: Arm[]; chains: Chain[]; wings: { bones: number[]; side: number; kind: string }[]; brows: number[]
   /** Top of the head. */ top: number; /** Half width and half depth of the body. */ wide: number; deep: number; /** Height of the eyes. */ eye: number
-  /** Where things are worn or held: bone and point. */ sockets: Record<string, { bone: number; at: V3; tilt?: V3 }>
+  /** Where things are worn or held: bone and point. */ sockets: Record<string, { bone: number; at: V3; turn?: V3 }>
   /** Numbers the face needs. */ face: { mouth: [number, number, number, number]; cheek: [number, number, number, number]; mid: V3; /** Colour of the skin round the eyes. */ under: 'main' | 'belly' | 'second'; /** Where the eyes are, for the brows: across, up, size. */ eyes: [number, number, number] }
 }
 export interface Plant { rig: Rig; shape: Shape }
@@ -271,9 +271,10 @@ function limbs(m: Maker, rig: Rig, s: Look, c: Ctx & { legL: number; side: (y: n
     if (kind === 'claw') m.twin((l) => [1, -1].map((q) => { const b = add(mid, d2, L2 * 0.95); return tube(hard(SLOT.main), low[0], [add(b, [0, q * 0.028 * aw, -0.01]), add(b, [0.012, q * 0.062 * aw, 0.065 * aw]), add(b, [0.0, q * 0.012 * aw, 0.135 * aw])], [0.042 * aw, 0.036 * aw, 0.008], seg(l, 9), { steps: 6 }) }))
     if (robot) m.twin((l) => [orb(hard(SLOT.second, METAL), up[0], at, [r * 1.35, r * 1.35, r * 1.35], undefined, seg(l, 12)), ...[-0.7, 0.5].map((q) => tube(hard(SLOT.second, METAL), low[0], [add(end, [0, q * 0.03, 0.0]), add(end, [0.03, -0.035 + q * 0.035, 0.012]), add(end, [0.026, -0.075 + q * 0.012, 0.016])], [0.015, 0.014, 0.009], seg(l, 6)))])
     if (s.extra.includes('claws')) m.twin((l) => l > 1 ? [] : [-1, 0, 1].map((i) => { const p = add(end, [0.018, -r * 0.9, i * r * 0.62]); return tube(hard(SLOT.horn, HORN), low[0], [add(p, [-0.004, 0.02, 0]), add(p, [0.012, -0.02, 0.004]), add(p, [0.006, -0.048, 0.016])], [0.0125, 0.01, 0.002], seg(l, 6)) }))
-    rig.sockets.left = { bone: low[0], at: add(end, [0, 0, 0.01]) }; rig.sockets.right = { bone: low[1], at: flip(add(end, [0, 0, 0.01])) }
+    // The arm hangs down, so a fist held out in front is turned by a right angle; a little less points a blade up and ahead.
+    rig.sockets.left = { bone: low[0], at: add(end, [0, 0, 0.01]), turn: [1.0, 0, 0] }; rig.sockets.right = { bone: low[1], at: flip(add(end, [0, 0, 0.01])), turn: [1.0, 0, 0] }
   }
-  if (s.arms === 'none' || four || fish) { const p: V3 = [0, c.low ?? c.C[1] - c.hh * 0.4, c.C[2] + c.hd]; rig.sockets.right = rig.sockets.left = { bone: c.head, at: p } }
+  if (s.arms === 'none' || four || fish) { const p: V3 = [0, c.low ?? c.C[1] - c.hh * 0.4, c.C[2] + c.hd]; rig.sockets.right = rig.sockets.left = { bone: c.head, at: p, turn: [0, 0, -Math.PI / 2] } }
 }
 interface Ctx { low?: number }
 /** A webbed foot, flat on the ground. */
@@ -414,7 +415,7 @@ function crown(m: Maker, rig: Rig, s: Look, c: Top) {
   if (s.extra.includes('tusks')) { const mo = rig.face.mouth, p = s.snout === 'trunk' ? c.face(0.088 * c.fs, c.low - 0.055) : c.face(mo[2] * 0.95, mo[0] - 0.008); m.twin((l) => l > 1 ? [] : [tube(hard(SLOT.white, GLOSS), head, s.snout === 'trunk' ? [add(p, [0, 0.012, -0.02]), add(p, [0.012, -0.022, 0.045]), add(p, [0.014, 0.006, 0.1])] : [add(p, [0, -0.012, -0.012]), add(p, [0.012, 0.008, 0.024]), add(p, [0.01, 0.052 * S('teeth'), 0.02])], [0.016 * S('teeth'), 0.013 * S('teeth'), 0.002], seg(l, 7), { steps: 5 })]) }
   if (s.extra.includes('whiskers')) { const y = c.low + 0.012; m.twin((l) => l ? [] : [0.16, -0.12].map((a) => { const p = c.face(0.075 * c.fs, y + a * 0.09); return tube(hard(SLOT.dark), head, [add(p, [0, 0, -0.004]), add(p, [0.06 * c.fs, a * 0.09, 0.012]), add(p, [0.125 * c.fs, a * 0.11, -0.012])], [0.0032, 0.0026, 0.001], 4) })) }
   // where things are worn
-  const crownAt = c.noHead && s.extra.includes('cap') ? ([0, rig.top, 0] as V3) : spot(0, s.horns === 'unicorn' ? -0.45 : -0.02); rig.sockets.hat = { bone: head, at: crownAt, tilt: [0, hw, 0] }; rig.sockets.back = { bone: chest, at: four ? [0, by + bh, 0] : [0, by + bh * 0.3, -bd] }; rig.sockets.face = { bone: head, at: c.face(0, c.ey) }; rig.sockets.neck = { bone: rig.neck || chest, at: c.noHead ? [0, by - bh * 0.35, 0] : [0, C[1] - hh * 0.86, four ? C[2] - hd * 0.4 : 0], tilt: [0, c.noHead ? bw : 0.15, 0] }
+  const crownAt = c.noHead && s.extra.includes('cap') ? ([0, rig.top, 0] as V3) : spot(0, s.horns === 'unicorn' ? -0.45 : -0.02); rig.sockets.hat = { bone: head, at: crownAt }; rig.sockets.back = { bone: chest, at: four ? [0, by + bh, 0] : [0, by + bh * 0.3, -bd] }; rig.sockets.face = { bone: head, at: c.face(0, c.ey) }; rig.sockets.neck = { bone: rig.neck || chest, at: c.noHead ? [0, by - bh * 0.35, 0] : [0, C[1] - hh * 0.86, four ? C[2] - hd * 0.4 : 0] }
   hats(m, rig, s, c, crownAt)
 }
 function leaf(code: V3, bone: number, at: V3, k: number, level: number, sides: number[]): Piece[] {

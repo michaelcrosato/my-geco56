@@ -38,7 +38,7 @@ game({
       g.update(() => {
         if (g.input.pressed('next')) { at = (at + 1) % kinds.length; hero.restyle({ kind: kinds[at] }); hero.play('appear') }
         if (g.input.pressed('taunt')) { hero.play(g.pick(['wave', 'dance', 'cheer', 'laugh', 'roar'])); for (const f of g.near(hero, 5, 'friend')) f.play('cheer', { loop: false }) }
-        for (const f of g.all('friend')) f.lookAt(f.dist(hero) < 4 ? hero : null)
+        for (const f of g.all('friend')) f.look(f.dist(hero) < 4 ? hero : null)
       })
     },
   },

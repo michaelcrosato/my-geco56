@@ -23,10 +23,11 @@ class Cell {
   }
   write() {
     this.dirty = false
+    if (!this.slots.length && !this.meshes.length) return
     if (this.slots.length > this.cap) this.grow(), this.dirty = false
     const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity); let big = 0
     this.kind.parts.forEach((p, k) => {
-      const m = this.meshes[k]; if (!m) return; m.count = this.slots.length
+      const m = this.meshes[k]; m.count = this.slots.length
       this.slots.forEach((s, i) => { _m.multiplyMatrices(s.matrix, p.local); _m.toArray(m.instanceMatrix.array as any, i * 16) }); m.instanceMatrix.needsUpdate = true
     })
     for (const s of this.slots) { _v.setFromMatrixPosition(s.matrix); lo.min(_v); hi.max(_v); big = Math.max(big, this.kind.radius * s.matrix.getMaxScaleOnAxis()) }
