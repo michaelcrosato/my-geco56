@@ -175,18 +175,21 @@ uniform vec4 gTint;
 	if ( gStyle.x > 0.0 ) { float gb = gStyle.x; float gx = dotNL * gb; dotNL = ( floor( gx ) + smoothstep( 0.42, 0.58, fract( gx ) ) ) / gb; }`)
   }
   // Snow and rain on whatever faces up and is not under a roof: snow fills in from the flattest places, water darkens, then stands in puddles.
-  // This comes last before the light, so it also covers materials that make their own colours and normals. Plants keep some of their colour.
+  // This comes last before the light, so it also covers materials that make their own colours and normals.
+  // Plants keep some of their colour, and characters only get a dusting on head and shoulders (gkeep: share of snow, share of water, how flat it must be).
   const cover = (shiny: boolean) => /* glsl */`
 #if defined( USE_FOG ) && ! defined( GECO_NO_COVER )
   if ( gCover.x + gCover.y > 0.0 ) {
     float gup = dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ), gopen = gecoOpen( vGWorld ), gdrift = 0.0, gpool = 0.0; vec2 gn = texture2D( gCloudMap, vGWorld.xz * 0.037 ).gb;
-    #ifdef GECO_WIND
-      const vec2 gkeep = vec2( 0.72, 0.35 );
+    #if defined( GECO_SKINNED )
+      const vec3 gkeep = vec3( 0.65, 0.7, 0.5 );
+    #elif defined( GECO_WIND )
+      const vec3 gkeep = vec3( 0.72, 0.35, 0.0 );
     #else
-      const vec2 gkeep = vec2( 1.0 );
+      const vec3 gkeep = vec3( 1.0, 1.0, 0.0 );
     #endif
     if ( gCover.x > 0.0 ) {
-      gdrift = smoothstep( 0.0, 0.28, gup * 1.5 - 1.32 + gCover.x * 1.05 + ( gn.x - 0.5 ) * 0.5 + ( gn.y - 0.5 ) * 0.25 ) * smoothstep( 0.0, 0.12, gCover.x ) * gopen * gkeep.x;
+      gdrift = smoothstep( 0.0, 0.28, gup * 1.5 - 1.32 - gkeep.z + gCover.x * 1.05 + ( gn.x - 0.5 ) * 0.5 + ( gn.y - 0.5 ) * 0.25 ) * smoothstep( 0.0, 0.12, gCover.x ) * gopen * gkeep.x;
       diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.74, 0.795, 0.875 ), gdrift );
     }
     float gwet = gCover.y * gopen * ( 1.0 - gdrift ) * gkeep.y;
@@ -232,6 +235,8 @@ uniform vec4 gTint;
   const none = v4()
   Material.prototype.onBeforeCompile = function (this: any, shader: any) { Object.assign(shader.uniforms, GLOBALS); shader.uniforms.gTint = this.userData.gTint ?? none }
   Material.prototype.customProgramCacheKey = function () { return 'geco' }
+  const plain = Material.prototype.onBeforeCompile // skinned things know that they are, so snow can treat them kindly
+  Material.prototype.onBeforeCompile = function (this: any, shader: any, gl: any) { plain.call(this, shader, gl); if (shader.skinning) shader.fragmentShader = '#define GECO_SKINNED\n' + shader.fragmentShader }
 }
 /** Uniforms for a hand-written ShaderMaterial that wants the engine's sun, wind and air. */
 export const globalUniforms = () => ({ ...GLOBALS, gTint: v4() })
