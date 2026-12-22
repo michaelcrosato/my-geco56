@@ -59,7 +59,7 @@ for (const sf of program.getSourceFiles()) {
       for (const m of n.members) {
         if (!m.name || ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Private) continue
         const nm = m.name.getText(sf); if (nm.startsWith('_') || nm.startsWith('#')) continue
-        const sym = ck.getSymbolAtLocation(m.name); if (!sym) continue; const doc = docOf(sym); if ((!doc && !['Maker', 'Piece'].includes(n.name.text)) || /@internal/.test(m.getFullText(sf).split('*/')[0])) continue
+        const sym = ck.getSymbolAtLocation(m.name); if (!sym) continue; const doc = docOf(sym); if ((!doc && !(['Maker', 'Piece'].includes(n.name.text) && ts.isMethodDeclaration(m))) || /@internal/.test(m.getFullText(sf).split('*/')[0])) continue
         const key = `${n.name.text}.${nm}`; if (seenM.has(key)) continue; seenM.add(key)
         const sig = ts.isMethodDeclaration(m) || ts.isMethodSignature(m) ? `${nm}(${m.parameters.map((p) => p.name.getText(sf) + (p.questionToken || p.initializer ? '?' : '') + (p.type ? ': ' + p.type.getText(sf) : p.initializer ? '' : '')).join(', ')})${m.type ? ': ' + m.type.getText(sf) : ''}` : `${nm}${m.type ? ': ' + m.type.getText(sf) : ''}`
         api.methods.push({ on: n.name.text, name: nm, sig: sig.replace(/\s+/g, ' '), doc, file: path.relative(ROOT, sf.fileName) })

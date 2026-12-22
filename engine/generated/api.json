@@ -12368,31 +12368,10 @@
   },
   {
    "on": "Piece",
-   "name": "bone",
-   "sig": "bone: number",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "bone2",
-   "sig": "bone2: number",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
-  },
-  {
-   "on": "Piece",
    "name": "bulge",
    "sig": "bulge(k: number)",
    "doc": "Bulges the middle outwards (or in, below 0).",
    "file": "engine/render/sculpt.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "code",
-   "sig": "code: V3",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
   },
   {
    "on": "Piece",
@@ -12403,13 +12382,6 @@
   },
   {
    "on": "Piece",
-   "name": "drop",
-   "sig": "drop: number",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
-  },
-  {
-   "on": "Piece",
    "name": "facets",
    "sig": "facets()",
    "doc": "Flat facets, as if cut with a knife.",
@@ -12417,52 +12389,10 @@
   },
   {
    "on": "Piece",
-   "name": "i",
-   "sig": "i: number[]",
-   "doc": "",
-   "file": "engine/world/grass.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "idx",
-   "sig": "idx: number[]",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "mix",
-   "sig": "mix: number[]",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
-  },
-  {
-   "on": "Piece",
    "name": "noise",
    "sig": "noise(amount?, detail?, seed?)",
    "doc": "Roughens it: amount in metres, detail in bumps per metre.",
    "file": "engine/render/sculpt.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "nor",
-   "sig": "nor: number[]",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "pos",
-   "sig": "pos: number[]",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "root",
-   "sig": "root: V3",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
   },
   {
    "on": "Piece",
@@ -12498,20 +12428,6 @@
    "sig": "twist(a: number)",
    "doc": "Twists the top by some radians.",
    "file": "engine/render/sculpt.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "uv",
-   "sig": "uv: number[]",
-   "doc": "",
-   "file": "engine/char/creature-mesh.ts"
-  },
-  {
-   "on": "Piece",
-   "name": "v",
-   "sig": "v: number[][]",
-   "doc": "",
-   "file": "engine/world/grass.ts"
   },
   {
    "on": "Player",
