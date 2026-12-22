@@ -235,9 +235,10 @@ export class Physics {
   /** The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. */
   floor(x: number, z: number, room = 1.2): number | undefined {
     this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
-    for (let y = 500, i = 0; i < 24 && y > -500; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; (h.normal.y > 0.02 ? tops : bottoms).push(at); y = at - 0.004 }
+    for (let y = 500, i = 0; i < 24 && y > -500; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
     // A surface counts when nothing hangs too low above it.
-    for (const t of [...tops].sort((a, b) => a - b)) if (!tops.some((o) => o > t + 0.01 && o < t + room) && !bottoms.some((o) => o > t + 0.01 && o < t + room)) return t
+    const buried = (y: number) => { let on = false; this.world.intersectionsWithPoint({ x, y: y + 0.25, z }, () => { on = true; return false }, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); return on }
+    for (const t of [...tops].sort((a, b) => a - b)) if (!buried(t) && !tops.some((o) => o > t + 0.01 && o < t + room) && !bottoms.some((o) => o > t + 0.01 && o < t + room)) return t
     return tops.length ? Math.max(...tops) : undefined
   }
   /** Every entity whose body overlaps a ball. */

@@ -3650,6 +3650,71 @@
     }
    }
   },
+  "MatchOptions": {
+   "doc": "",
+   "props": {
+    "to": {
+     "type": "number",
+     "optional": true,
+     "doc": "Round wins needed to take the match. Default 3."
+    },
+    "rounds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Plays exactly this many rounds instead; whoever won most of them wins."
+    },
+    "round": {
+     "type": "(n: number, match: Match) => void",
+     "optional": false,
+     "doc": "Sets a round up: put everybody in place, reset the arena. Runs before the countdown. n counts from 1."
+    },
+    "still": {
+     "type": "false | ((p: Player, match: Match) => boolean)",
+     "optional": true,
+     "doc": "Is this player still in? Default: their entity is alive. When one is left (or one team), the round is theirs. Pass false when nobody can be out and only points count."
+    },
+    "points": {
+     "type": "number",
+     "optional": true,
+     "doc": "First to this many points wins the round. Give points with match.point(player)."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Longest a round may take. Then late() runs once; without it the round goes to whoever has most points in it."
+    },
+    "late": {
+     "type": "((match: Match) => void)",
+     "optional": true,
+     "doc": "Sudden death: make the arena shrink, the water rise … The round goes on until somebody wins it."
+    },
+    "countdown": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of \"3, 2, 1\" before each round. Default 3. 0 starts at once."
+    },
+    "team": {
+     "type": "((p: Player) => string)",
+     "optional": true,
+     "doc": "Plays in teams: gives the name of a player's team."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What a round is called on the screen. Default 'Round'."
+    },
+    "board": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows everybody's wins at the top. Default true."
+    },
+    "done": {
+     "type": "((winner: Player, match: Match) => void)",
+     "optional": true,
+     "doc": "Runs at the end instead of the winner's circle and the result panel."
+    }
+   }
+  },
   "MaterialOptions": {
    "doc": "How a surface looks.",
    "props": {
@@ -8641,6 +8706,13 @@
    "sig": "lose(o?: EndOptions): void",
    "doc": "The round is lost: shows the losing panel with another try.",
    "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
+   "name": "match",
+   "sig": "match(o: MatchOptions): Match",
+   "doc": "Rounds for party and versus games, with countdown, wins, sudden death, a winner's circle and a rematch: g.match({ to: 3, round: (n, m) => m.place(spots, (p, at) => …) }).",
+   "file": "engine/kit/match.ts"
   },
   {
    "on": "Game",

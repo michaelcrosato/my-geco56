@@ -27,3 +27,8 @@ test('input can be played by code', async () => {
   await s.eval((g) => g.input.set({ dir: { x: 0, z: 1 }, press: ['jump'] })); await s.run(0.5)
   assert.equal(await s.eval((g) => g.state.jumps), 1); assert.ok(await s.eval((g) => g.input.dir.z) > 0.98); await s.close()
 })
+
+test('[x, z] stands on top of thick ground, on the floor of a room and on a rock', async () => {
+  const s = await play(`g.box({ pos: [0, -1, 0], size: [18, 2, 18] }); g.cylinder({ pos: [30, -3, 0], r: 6, h: 6 }); g.plane({ pos: [60, 0, 0], size: 20 }); g.box({ pos: [60, 3, 0], size: [8, 0.4, 8] }); g.ball({ pos: [66, 0.5, 6], r: 1.5 })`)
+  const r = await s.eval((g) => [g.groundAt(3, 3), g.groundAt(31, 1), g.groundAt(60, 0), g.groundAt(66, 6)].map((v) => +v.toFixed(2))); assert.deepEqual(r, [0, 0, 0.01, 2]); await s.close()
+})
