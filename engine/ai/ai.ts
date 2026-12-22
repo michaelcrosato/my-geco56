@@ -1,4 +1,5 @@
 // The minds of everything that is not a person: finding ways, moving, senses, behaviours, waves, players played by the computer.
+import { Taps } from './tap'
 import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
@@ -96,16 +97,18 @@ export class Ai {
     const states: Record<string, BrainState> = { ...(o.kind && !wheels ? FEET.custom.states : {}), ...def.states, ...o.states }, b = new Brain(this, e, full, states, def), start = o.start ?? (o.kind ? def.start ?? 'idle' : Object.keys(o.states!)[0])
     b.asked = o; e.brain = b; this.brains.push(b); def.init?.(b); if (!states[start]) fail(`g.brain(): start is "${start}", but there is no such state.`, suggest(start, Object.keys(states))); b.go(start); return b
   }
+  /** @internal */ taps?: Taps
   /** @internal */ tick(dt: number) {
-    this.nav.tick(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)
+    this.nav.tick(); this.taps?.before(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)
     this.bots.tick(dt); for (const b of [...this.brains]) b.tick(dt)
     if (g.clock.tick % 60 === 0) { for (let i = L.length - 1; i >= 0; i--) if (!g.entities.includes(L[i].e)) { L[i].end(); L.splice(i, 1) } for (const t of [...this.rings.keys()]) if (!t.alive) this.rings.delete(t) }
-    if (!L.length) return
+    if (!L.length) { this.taps?.after(dt); return }
     // In a horde each one plans its steps less often; between plans it keeps its speed.
     this.crowd.sort(); const n = this.crowd.lazy = L.length > 240 ? 3 : L.length > 120 ? 2 : 1
     for (let i = 0; i < L.length; i++) { const l = L[i]; if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
+    this.taps?.after(dt)
   }
-  reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset() }
+  reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset(); this.taps?.reset() }
 }
 const FLY = ['fighter', 'bomber', 'drone', 'wingman', 'escort', 'cruiser']
 const BASE: Partial<BrainOptions> = { sight: 16, fov: 2.3, hearing: 1, range: 1.5, cooldown: 1.6, damage: 10, push: 5, aggression: 0.5, windup: 0.5, notice: 0.35, memory: 5, calls: 12, roam: 0 }
@@ -135,7 +138,7 @@ let said = false
 export const aiPlugin: Plugin = {
   name: 'ai', order: -5,
   install(g) {
-    const ai = g.ai = new Ai(g); g.nav = ai.nav; g.path = (a, b, o) => ai.nav.path(a, b, o); g.brain = (e, what, o) => ai.brain(e, what, o)
+    const ai = g.ai = new Ai(g); if (g.inputs?.taps) ai.taps = new Taps(ai); g.nav = ai.nav; g.path = (a, b, o) => ai.nav.path(a, b, o); g.brain = (e, what, o) => ai.brain(e, what, o)
     g.noise = (at, loud = 10, by) => { if (at === undefined) fail('g.noise() was given no place.', 'Example: g.noise(bottle.pos, 15, hero).'); by ??= at instanceof Entity ? at : undefined; const n = ai.noise(at, loud, by); said = true; g.emit('noise', at, loud, by); said = false; return n }
     // Whatever makes an entity takes the brain option.
     for (const name of ['character', 'creature', 'model', 'prop', 'add', 'mesh', 'box', 'ball', 'cylinder', 'cone', 'capsule']) { const make = (g as any)[name]; if (typeof make === 'function') (g as any)[name] = Object.assign((...a: any[]) => { const last = a[a.length - 1]; if (!last?.brain || last instanceof Entity) return make.apply(g, a); const { brain, ...o } = last, e = make.apply(g, [...a.slice(0, -1), o]); if (e instanceof Entity) ai.brain(e, brain); return e }, make) }
@@ -143,6 +146,6 @@ export const aiPlugin: Plugin = {
   // Guns and explosions tell of their noise by an event.
   sceneStart(g) { g.on('noise', (at: Place, loud: number, by?: Entity) => { if (!said) g.ai.noise(at, loud, by) }) },
   tick(g, dt) { g.ai.tick(dt) },
-  frame(g, dt) { g.ai.frame(dt) },
+  frame(g, dt) { g.ai.frame(dt); g.ai.taps?.frame(dt) },
   sceneEnd(g) { g.ai.reset() },
 }

@@ -4319,6 +4319,11 @@
      "doc": "A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers and remotes get a cursor."
     },
     {
+     "name": "taps",
+     "sig": "taps: boolean",
+     "doc": "Taps on the ground send the hero there."
+    },
+    {
      "name": "touchRects",
      "sig": "touchRects(): { x: number; y: number; w: number; h: number; }[]",
      "doc": "Where the touch controls are, in page pixels, so that nothing important is drawn under them: [{ x, y, w, h }]. Empty while there are none. g.on('controls', fn) tells when they change."
@@ -10158,7 +10163,7 @@
     "tall": {
      "type": "number",
      "optional": true,
-     "doc": "Metres tall. Default is the model's own height."
+     "doc": "Metres tall. Default is the model's own height: people 1.7 to 1.9 m, toys 1.6 to 1.9 with their hats."
     },
     "hold": {
      "type": "string | HoldOptions",
@@ -10533,6 +10538,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Point, tap, drag and pinch at things instead of steering: strategy, puzzles, board games."
+    },
+    "tapToWalk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Beside stick and keys, a tap or click on the ground sends the hero there, round what stands in the way; on something usable it goes and uses it, on a foe it goes and attacks, if the game has attack. The stick takes over at once. For views from above or from the side; in third person for fingers only. The left mouse button then belongs to this."
     }
    }
   },

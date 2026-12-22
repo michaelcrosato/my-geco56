@@ -292,7 +292,7 @@ export class Nav {
   }
   /** Things that walk by themselves are not part of the ground. */
   private walks(e: Entity) { const x = e as any; return !!x._legs || typeof x.move === 'function' || x.mover || this.g.players?.some((p) => p.entity === e) }
-  private counts(c: RAPIER.Collider) { return !c.isSensor() && ((c.collisionGroups() >>> 16) & 3) > 0 }
+  /** The world, bodies and landscapes. */ private counts(c: RAPIER.Collider) { return !c.isSensor() && ((c.collisionGroups() >>> 16) & 67) > 0 }
   private solids(c: RAPIER.Collider, out: Solid[]) {
     const R = this.g.physics.R; solidsOf(R, c.shape, c.translation(), c.rotation(), out, () => { c.clearShapeCache(); return c.shape })
     if (c.shape.type === R.ShapeType.HeightField || (!c.parent() && out[out.length - 1] instanceof MeshSolid && (c.shape as any).indices.length > 12000)) this.fields++

@@ -1,0 +1,87 @@
+// Walking by tap, beside stick and keys: controls: { tapToWalk: true }. A tap on the ground sends the hero there round what stands in
+// the way, a tap on something usable uses it, a tap on a foe goes and fights it. It reads nothing but the players' own bytes and
+// answers through input.dir and their buttons, so it is the same on every machine and works for heroes of any kind.
+import { Vector3 } from 'three'
+import type { Game } from '../game'
+import { Entity } from '../core/entity'
+import { damp, type Tint } from '../core/math'
+import type { Player } from '../input/input'
+import type { Decal } from '../fx/decals'
+import type { Ai } from './ai'
+import type { Legs, Trip } from './legs'
+import { radiusOf } from './body'
+
+type Why = 'walk' | 'use' | 'fight'
+interface Goal { why: Why; at: Vector3; e?: Entity; trip?: Trip; ok?: boolean; /** Seconds since the tap, and since it got there. */ t: number; there: number; /** Straight on, without a map: for side-scrollers. */ line: boolean; stuck: number; x: number; z: number }
+/** The blow a tap on a foe strikes with. */
+const BLOWS = ['attack', 'punch', 'melee', 'swing', 'hit']
+const _v = new Vector3()
+
+class Walk {
+  goal?: Goal; readonly dir = new Vector3(); private legs?: Legs; private press?: string; private held = 0; private mark?: Decal; private of?: Goal; private big = 0
+  /** Takes the place of the player's buttons while the legs find the way. */
+  private readonly hands = { input: { set: (o: { dir?: { x: number; z: number } | null }) => { if (o.dir !== undefined) this.dir.set(o.dir?.x ?? 0, 0, o.dir?.z ?? 0) }, _thumb() {} } } as unknown as Player
+  constructor(readonly ai: Ai, readonly p: Player) {}
+  get g(): Game { return this.ai.g }
+  private action(names: string[]) { return names.find((n) => this.g.inputs.index.has(n)) }
+  private usable(e: Entity, who: Entity) { return ((this.g as any)._usable as { e: Entity; o: any; done: boolean }[] | undefined)?.find((u) => u.e === e && !u.done && (!u.o.when || u.o.when(who))) }
+
+  /** Before the legs: hears taps, and gives up when the player does something else. */
+  before() {
+    const { p, g } = this, e: any = p.entity, i = p.input, q = i.pointer; this.press = undefined; this.dir.set(0, 0, 0)
+    if (this.goal && (!e?.alive || e.steers === false || e.parent || g.filming || g.over || Math.hypot(i.move.x, i.move.y) > 0.25 || this.legs?.e !== e || (this.goal.e && !this.goal.e.alive))) this.end()
+    if (!e?.alive || p.bot || e.steers === false || e.parent || g.filming || e._legs?.pilot === p && e._legs.order) return
+    // Where the hand turns the view, a click is not a place. A finger is.
+    const turns = p.camera.mode === 'third' || p.camera.mode === 'first'; if (q.taken || turns && p.device !== 'touch') return
+    if (q.tap) { this.held = 0; this.go(q.over, q.ground) } else if (q.down) { this.held += 1 / 60; if (this.held > 0.25 && g.clock.tick % 8 === 0) this.go(undefined, q.ground) } else this.held = 0
+  }
+  private go(over: Entity | undefined, ground: Vector3) {
+    const { p, g } = this, e: any = p.entity, near = over && over !== e && over.parent !== e ? over : undefined; if (near?._has('click')) return
+    const use = near && this.usable(near, e), foe = !use && near && near.maxHp > 0 && near.alive && !(e.team && near.team === e.team) && !(near.is('player') && !near.team) && !!this.action(BLOWS)
+    const loose = near && (near.is('pickup') || near.body?.kind === 'sensor' || !near.body && near.tags.size > 0), at = use || foe || loose ? near!.pos.clone() : ground.clone(), why: Why = use ? 'use' : foe ? 'fight' : 'walk'
+    const line = !!(e.skills?.plane ?? e.mover?.plane); if (!line && why === 'walk') { const f = g.nav.floor(at, 2.5, { as: e }); if (f) at.copy(f) }
+    if (why === 'walk' && Math.hypot(at.x - e.pos.x, at.z - e.pos.z) < 0.3) return; this.end()
+    const goal: Goal = this.goal = { why, at, e: why === 'walk' ? undefined : near, t: 0, there: 0, line, stuck: 0, x: e.pos.x, z: e.pos.z }, l = this.legs = this.ai.legs(e)
+    l.pilot = this.hands; l.can = { jump: 0, drop: 2.2, swim: true }; if (line) return
+    goal.trip = foe ? l.chase(near!, { near: this.reach(e, near!) }) : l.goTo(use ? near! : at, { near: use ? this.reach(e, near!) : 0.25 }); void goal.trip.then((ok) => { goal.ok = ok })
+  }
+  /** How near is near enough, from middle to middle. */
+  private reach(e: any, x: Entity, far = 0.62) { const use = this.usable(x, e); return use ? Math.max(0.6, (use.o.r ?? 2.2) * far + (x.data.radius ?? 0)) : radiusOf(e) + radiusOf(x) + 0.75 }
+  end() { const l = this.legs; this.goal = undefined; this.p.data.$want = undefined; this.legs = undefined; if (l?.pilot === this.hands) { l.stop(); l.pilot = undefined } }
+
+  /** After the legs: tells the hero where to go and presses its buttons. */
+  after(dt: number) {
+    const G = this.goal, e: any = this.p.entity, i = this.p.input; if (!G || !e) return; G.t += dt
+    if (G.e) G.at.copy(G.e.pos); const dx = G.at.x - e.pos.x, dz = G.at.z - e.pos.z, d = Math.hypot(dx, dz), near = G.why !== 'walk' && G.e && d <= (G.line || G.ok !== undefined || G.stuck > 0.2 ? this.reach(e, G.e, 0.94) : this.reach(e, G.e) + 0.25) && Math.abs(G.at.y - e.pos.y) < 2.4
+    if (G.line) {
+      const k = e.skills?.plane === 'z' ? 'z' : 'x', far = k === 'x' ? dx : dz; if (Math.abs(far) > (G.why === 'walk' ? 0.2 : 0.7) && !near) this.dir.set(0, 0, 0)[k] = Math.sign(far) * Math.min(1, 0.45 + Math.abs(far)); else G.ok = true
+      if (Math.abs(e.pos.x - G.x) + Math.abs(e.pos.z - G.z) > 0.02) { G.x = e.pos.x; G.z = e.pos.z; G.stuck = 0 } else if ((G.stuck += dt) > 0.6) G.ok = false
+    }
+    if (near || G.ok !== undefined && G.why !== 'fight') {
+      if (G.why === 'walk' || !near) { this.end(); return }
+      // There: it turns to the thing, and then presses the button.
+      this.dir.set(0, 0, 0); G.there += dt; if (d > 0.05) e.face(G.e, 16, dt); if (G.why === 'use') { const u = this.usable(G.e!, e); if (!u) { this.end(); return } this.p.data.$want = G.e; if (G.there > 0.1) this.hold(u.o.action ?? 'interact', G.there < 0.2 + (u.o.hold ?? 0)); if (G.there > 0.3 + (u.o.hold ?? 0)) this.end() }
+      else if (G.there > 0.08 && !(e.rooted > 0.1) && this.g.clock.tick % 6 === 0) this.hold(this.action(BLOWS)!, true)
+    } else G.there = 0
+    if (this.dir.lengthSq() > 0) i.dir.copy(this.dir)
+  }
+  private hold(action: string, on: boolean) { const i = this.p.input as any, n = this.g.inputs.index.get(action); if (n === undefined || !on) return; if (!(i._was >>> n & 1)) i._since[n] = i._last[n] = this.g.time; i._now |= 1 << n }
+
+  /** The mark at the goal, on the screen of whoever tapped. */
+  frame(dt: number) {
+    const G = this.goal, g = this.g, p = this.p; if (!p.local || p.bot) return
+    if (G !== this.of) { this.of = G; if (!G) { this.mark?.remove(0.25); this.mark = undefined } else if (this.mark?.alive && !G.e && !this.mark._on) this.big = Math.min(this.big, 0.35); else { this.mark?.remove(0.1); this.mark = undefined } }
+    if (!G) return; const size = G.e ? radiusOf(G.e) * 1.35 + 0.1 : 0.34
+    if (!this.mark?.alive) { const color: Tint = G.why === 'fight' ? '#ff6a4a' : g.players.length > 1 ? p.color : '#fff1c9'; this.mark = g.decal('halo', G.e ?? G.at, { size: size * 2, color, seconds: 0, glow: 0.9, rot: 0 }); this.big = 0.7 }
+    if (!G.e) this.mark.pos.set(G.at.x, G.at.y, G.at.z); this.big = damp(this.big, 0, 9, dt); this.mark.w = this.mark.l = size * (1 + this.big + 0.05 * Math.sin(g.time * 7))
+  }
+}
+/** All who walk by tap. */
+export class Taps {
+  private readonly of = new Map<Player, Walk>()
+  constructor(readonly ai: Ai) {}
+  before() { for (const p of this.ai.g.players) { let w = this.of.get(p); if (!w) this.of.set(p, w = new Walk(this.ai, p)); w.before() } }
+  after(dt: number) { for (const w of this.of.values()) w.after(dt) }
+  frame(dt: number) { for (const w of this.of.values()) w.frame(dt) }
+  reset() { this.of.clear() }
+}

@@ -58,7 +58,7 @@ export class Walker {
     else {
       // Reaches its speed within a tenth of a second on the ground, slower in the air; a ball keeps more of its swing.
       const grip = o.ball ? (eager ? 2.6 : was ? 1.5 : 0) * (was ? 1 : 0.5) : was || o.hover > 0 || this.swimming ? 11 : eager ? 5 : 1.2, dx = want.x - v.x, dz = want.z - v.z, l = Math.hypot(dx, dz)
-      if (l > 1e-5) { const k = Math.min(1, grip * (this.slide > 0 ? 0.12 : 1) * this.top * dt / l); v.x += dx * k; v.z += dz * k }
+      if (l > 1e-5) { const k = Math.min(1, grip * (this.slide > 0 ? 0.12 : 1) * Math.max(3, this.top) * dt / l); v.x += dx * k; v.z += dz * k }
     }
     this.slide = Math.max(0, this.slide - dt); if (this.early > 0) this.spring(); if (v.y <= -1.7) this.rising = false
     if (o.ball) { m.grounded = feel(m, e, o.height, o.radius * 0.4 + 0.06) && v.y < 2.5; const f = this.fell; this.fell = v.y; return m.grounded && !was ? Math.max(0, -f) : 0 }
