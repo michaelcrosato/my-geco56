@@ -71,6 +71,15 @@ test('roofs keep the ground dry and the height map knows how high they are', asy
   assert.ok(Math.abs(open) < 0.3, `open ground at ${open}`); assert.ok(Math.abs(roof - 4.2) < 0.3, `roof at ${roof}`)
   assert.ok(await s.eval((g) => g.sky.now.wet) > 0.8); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('snow settles on every lit material, and stays off where a material says so', async () => {
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [60, 1, 60], mat: '#a02020' }); const own: any = new THREE.MeshLambertMaterial({ color: '#a02020' }); own.defines = { GECO_NO_COVER: 1 }
+    const kinds = [new THREE.MeshStandardMaterial({ color: '#a02020' }), new THREE.MeshLambertMaterial({ color: '#a02020' }), new THREE.MeshPhongMaterial({ color: '#a02020' }), new THREE.MeshToonMaterial({ color: '#a02020' }), own]
+    kinds.forEach((m, i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1, 1.6), m); b.position.set((i - 2) * 2, 0.5, 0); g.scene.add(b) }); g.camera.look([0, 11, -0.1], [0, 0, 0], 55)`, { page: small })
+  const reds = async () => { const p = await shoot(s); return [2, 1, 0, -1, -2].map((i) => { const [r, , b] = p.at(p.w * (0.5 + i * 0.105), p.h * 0.5); return r - b }) }
+  await s.page.evaluate(async () => { __geco.g.sky({ time: 12, weather: 'overcast' }); await __geco.run(0.2) }); const before = await reds(); assert.ok(before.every((d) => d > 0.2), `red without snow: ${before.map((d) => d.toFixed(2))}`)
+  await s.page.evaluate(async () => { __geco.g.sky({ time: 12, weather: 'snow' }); await __geco.run(0.2) }); const after = await reds()
+  assert.ok(after.slice(0, 4).every((d) => d < 0.05), `white under snow: ${after.map((d) => d.toFixed(2))}`); assert.ok(after[4] > 0.15, `this one stays red: ${after[4].toFixed(2)}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('scenes come and go without leaving anything on the graphics card', async () => {
   const s = await play(`const n = (g.session.n = (g.session.n ?? 0) + 1); g.sky({ weather: (['rain', 'snow', 'fair'] as const)[n % 3], motes: 'pollen', planets: [{ kind: 'ice' }] }); g.light({ pos: [0, 2, 2], glow: true })`)
   const count = async () => { for (let i = 0; i < 3; i++) await s.page.evaluate(async () => { __geco.g.restart(0); await __geco.run(0.6) }); return s.eval((g) => ({ ...g.render.gl.info.memory, late: g.render.pipeline.late.children.length })) }

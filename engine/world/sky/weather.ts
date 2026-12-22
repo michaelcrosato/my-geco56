@@ -59,6 +59,9 @@ void main() {
   vec3 right = vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ), up = vec3( viewMatrix[ 0 ][ 1 ], viewMatrix[ 1 ][ 1 ], viewMatrix[ 2 ][ 1 ] ), q;
   #if defined( STREAK )
     vec3 along = normalize( uVel * vec3( vary, 1.0, vary ) ), side = normalize( cross( along, to ) ); float len = max( w, length( uVel ) * STREAK * ( 0.6 + 0.8 * seed.w ) ); q = p + side * position.x * w + along * position.y * len;
+    #ifdef ROUND
+      a *= mix( 1.0, sqrt( w / len ), LIT * 0.85 * smoothstep( 9.0, 2.0, dist ) ); // close by, speed spreads a flake out and makes it fainter
+    #endif
   #elif defined( SPIN )
     mat3 R = turn( vec3( t * ( 0.8 + 1.7 * seed.x ) + seed.y * 6.3, t * ( 0.5 + seed.z ) + seed.x * 6.3, t * ( 1.1 + seed.y ) + seed.w * 6.3 ) ); q = p + R * vec3( position.xy * w * vec2( 0.62, 1.0 ), 0.12 * w * position.y * position.y );
     float nl = dot( R[ 2 ], gSunDir ); col *= day * 1.1 + sun * ( 0.25 + 0.75 * abs( nl ) ); 

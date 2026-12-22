@@ -85,8 +85,8 @@ export const WEATHER = {
   fog: { ...FAIR, clouds: 0.85, thick: 0.4, tall: 0.2, high: 0, grey: 0.7, dark: 0.02, sun: 0.4, sky: 1.05, haze: 9, mist: 4, wind: 0.4, shade: 0, wet: 0.15 },
   rain: { ...FAIR, clouds: 1, thick: 0.8, tall: 0.35, high: 0, grey: 0.82, dark: 0.36, sun: 0.14, sky: 0.95, haze: 3, mist: 1.5, wind: 1.5, shade: 0, rain: 0.65, wet: 0.9 },
   storm: { ...FAIR, clouds: 1, thick: 1, tall: 0.6, high: 0, grey: 0.8, dark: 0.58, sun: 0.08, sky: 0.8, haze: 3.4, mist: 1, wind: 2.6, shade: 0, rain: 1, wet: 1, bolts: 9 },
-  snow: { ...FAIR, clouds: 1, thick: 0.5, tall: 0.2, high: 0, grey: 0.7, dark: 0.06, sun: 0.3, sky: 1.1, haze: 3.2, mist: 1, wind: 0.7, shade: 0, snow: 0.55, cover: 0.9 },
-  blizzard: { ...FAIR, clouds: 1, thick: 0.7, tall: 0.2, high: 0, grey: 0.85, dark: 0.14, sun: 0.12, sky: 1.05, haze: 14, mist: 3, wind: 3, shade: 0, snow: 1, cover: 1 },
+  snow: { ...FAIR, clouds: 1, thick: 0.5, tall: 0.2, high: 0, grey: 0.7, dark: 0.1, sun: 0.32, sky: 0.86, haze: 3.2, mist: 1, wind: 0.7, shade: 0, snow: 0.55, cover: 0.9 },
+  blizzard: { ...FAIR, clouds: 1, thick: 0.7, tall: 0.2, high: 0, grey: 0.85, dark: 0.13, sun: 0.13, sky: 1.02, haze: 14, mist: 3, wind: 3, shade: 0, snow: 1, cover: 1 },
   dust: { ...FAIR, clouds: 0.12, thick: 0.4, tall: 0.3, high: 0, grey: 0.2, dark: 0.12, sun: 0.5, sky: 0.95, haze: 9, mist: 2, wind: 2.4, shade: 0, dust: 1 },
   ash: { ...FAIR, clouds: 0.95, thick: 0.8, tall: 0.4, high: 0, grey: 0.9, dark: 0.4, sun: 0.25, sky: 1.0, haze: 4.5, mist: 1.5, wind: 0.8, shade: 0, ash: 0.8 },
 } satisfies Record<string, Weather>

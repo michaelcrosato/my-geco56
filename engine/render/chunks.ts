@@ -175,22 +175,25 @@ uniform vec4 gTint;
 	if ( gStyle.x > 0.0 ) { float gb = gStyle.x; float gx = dotNL * gb; dotNL = ( floor( gx ) + smoothstep( 0.42, 0.58, fract( gx ) ) ) / gb; }`)
   }
   // Snow and rain on whatever faces up and is not under a roof: snow fills in from the flattest places, water darkens, then stands in puddles.
-  // This comes last before the light, so it also covers materials that make their own colours and normals.
-  C.lights_physical_fragment = /* glsl */`
+  // This comes last before the light, so it also covers materials that make their own colours and normals. Plants keep some of their colour.
+  const cover = (shiny: boolean) => /* glsl */`
 #if defined( USE_FOG ) && ! defined( GECO_NO_COVER )
   if ( gCover.x + gCover.y > 0.0 ) {
     float gup = dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ), gopen = gecoOpen( vGWorld ), gdrift = 0.0, gpool = 0.0; vec2 gn = texture2D( gCloudMap, vGWorld.xz * 0.037 ).gb;
+    #ifdef GECO_WIND
+      const vec2 gkeep = vec2( 0.72, 0.35 );
+    #else
+      const vec2 gkeep = vec2( 1.0 );
+    #endif
     if ( gCover.x > 0.0 ) {
-      gdrift = smoothstep( 0.0, 0.28, gup * 1.5 - 1.32 + gCover.x * 1.05 + ( gn.x - 0.5 ) * 0.5 + ( gn.y - 0.5 ) * 0.25 ) * smoothstep( 0.0, 0.12, gCover.x ) * gopen;
-      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.84, 0.89, 0.96 ), gdrift ); roughnessFactor = mix( roughnessFactor, 0.72, gdrift ); metalnessFactor *= 1.0 - gdrift;
+      gdrift = smoothstep( 0.0, 0.28, gup * 1.5 - 1.32 + gCover.x * 1.05 + ( gn.x - 0.5 ) * 0.5 + ( gn.y - 0.5 ) * 0.25 ) * smoothstep( 0.0, 0.12, gCover.x ) * gopen * gkeep.x;
+      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.74, 0.795, 0.875 ), gdrift );
     }
-    float gwet = gCover.y * gopen * ( 1.0 - gdrift );
-    if ( gwet > 0.0 ) {
-      gpool = smoothstep( 0.66, 0.74, gn.x * 0.72 + gn.y * 0.28 + gCover.y * 0.13 ) * smoothstep( 0.965, 0.992, gup ) * smoothstep( 0.35, 0.8, gwet ) * smoothstep( 130.0, 35.0, vViewPosition.z );
-      diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.6 ), sqrt( max( diffuseColor.rgb, vec3( 0.0 ) ) ), 0.35 ), gwet * saturate( gup * 0.7 + 0.6 ) ) * ( 1.0 - 0.35 * gpool );
-      roughnessFactor = mix( mix( roughnessFactor, min( roughnessFactor, 0.4 ), gwet * saturate( gup + 0.5 ) ), 0.03, gpool );
-    }
+    float gwet = gCover.y * gopen * ( 1.0 - gdrift ) * gkeep.y;
+    ${shiny ? 'gpool = smoothstep( 0.66, 0.74, gn.x * 0.72 + gn.y * 0.28 + gCover.y * 0.13 ) * smoothstep( 0.965, 0.992, gup ) * smoothstep( 0.35, 0.8, gwet ) * smoothstep( 130.0, 35.0, vViewPosition.z );' : ''}
+    diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.6 ), sqrt( max( diffuseColor.rgb, vec3( 0.0 ) ) ), 0.35 ), gwet * saturate( gup * 0.7 + 0.6 ) ) * ( 1.0 - 0.35 * gpool );
     normal = normalize( mix( normal, nonPerturbedNormal, max( gdrift * 0.7, gwet * saturate( gup ) * 0.55 ) ) ); // snow and a film of water fill the small dents
+    ${shiny ? `roughnessFactor = mix( mix( roughnessFactor, 0.72, gdrift ), min( roughnessFactor, 0.4 ), gwet * saturate( gup + 0.5 ) ); roughnessFactor = mix( roughnessFactor, 0.03, gpool ); metalnessFactor *= 1.0 - gdrift;
     if ( gpool > 0.0 ) {
       vec2 gr = vec2( 0.0 ); float gfar = smoothstep( 0.05, 0.012, fwidth( vGWorld.x ) + fwidth( vGWorld.z ) );
       if ( gRain * gfar > 0.0 ) for ( int i = 0; i < 3; i ++ ) { // rings where drops fall
@@ -198,10 +201,12 @@ uniform vec4 gTint;
         vec2 d = fract( q ) - 0.5 - ( vec2( h2, fract( h2 * 57.7 ) ) - 0.5 ) * 0.5; float l = length( d ), w = l - k * 0.42; gr += d / max( l, 1e-3 ) * sin( w * 60.0 ) * smoothstep( 0.07, 0.0, abs( w ) ) * ( 1.0 - k ) * gRain * gfar;
       }
       normal = normalize( mix( normal, ( viewMatrix * vec4( gr.x * 0.35, 1.0, gr.y * 0.35, 0.0 ) ).xyz, gpool ) );
-    }
+    }` : ''}
   }
 #endif
-` + C.lights_physical_fragment
+`
+  C.lights_physical_fragment = cover(true) + C.lights_physical_fragment
+  for (const kind of ['lambert', 'phong', 'toon']) C[`lights_${kind}_fragment`] = cover(false) + C[`lights_${kind}_fragment`]
   // Wind: anything with a gSway attribute (0 at the root, 1 at the tip) moves; grass also bends away from things.
   C.begin_vertex = C.begin_vertex + /* glsl */`
 #ifdef GECO_WIND

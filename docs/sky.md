@@ -17,7 +17,7 @@ The sun suits a camera looking along +Z: it rises ahead on the right, passes beh
 | `clear` `fair` `cloudy` | sun with few, some, many clouds and their moving shadows |
 | `overcast` `fog` | soft light, no hard shadows |
 | `rain` `storm` | streaks, splashes, puddles that mirror the sky; storms add wind and lightning |
-| `snow` `blizzard` | flakes, and snow that settles on everything facing up |
+| `snow` `blizzard` | flakes, and snow that settles on everything facing up: ground, roofs, tree crowns, grass |
 | `dust` `ash` | sand storm; grey fall with glowing specks |
 
 Roofs work by themselves: under them it stays dry and gets darker. `amount: 0.4` weakens a weather. `clouds`, `wind` and `haze` override single parts.
