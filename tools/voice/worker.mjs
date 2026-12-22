@@ -13,7 +13,7 @@ export async function record(speaker, job) {
   const own = 1 + (job.speed - 1) * Math.min(1, Math.max(0, (job.text.length - 14) / 26)), said = await speaker.speak(script(job.text), job.id, Math.min(2, Math.max(0.45, own * pace / pitch)))
   // Played slower it is deeper, and the model speaks that much faster to make up for it.
   const x = resample(said.x, pitch), made = fx ? fx.make(x, RATE, dice(job.text)) : x, [y, late] = Array.isArray(made) ? made : [made, 0], out = level(y, RATE)
-  return { x: out, kbps: fx?.kbps ?? 48, starts: said.starts.map((t) => t / pitch + late), dur: Math.min(late + x.length / RATE - 0.03, out.length / RATE), all: out.length / RATE, mouth: '0'.repeat(Math.round(late * 20)) + mouth(x, RATE, x.length / RATE) }
+  return { x: out, kbps: fx?.kbps ?? 48, starts: said.starts.map((t) => Math.max(0, t / pitch + late - 0.07)), /* a word is read a moment before it is heard */ dur: Math.min(late + x.length / RATE - 0.03, out.length / RATE), all: out.length / RATE, mouth: '0'.repeat(Math.round(late * 20)) + mouth(x, RATE, x.length / RATE) }
 }
 export const encoder = (home) => import(pathToFileURL(path.join(home, 'node_modules/@breezystack/lamejs/dist/lamejs.js')).href)
 const write = (file, data) => { const own = `${file}.${process.pid}`; fs.writeFileSync(own, data); fs.renameSync(own, file) }

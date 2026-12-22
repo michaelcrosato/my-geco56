@@ -112,6 +112,12 @@ test('voices from nowhere take turns, take as long as the build says, and a film
   // the credits name the makers of the voices, and the settings have a volume for them
   const [credits, settings] = await s.eval((g) => { g.ui.shell.credits(); const c = g.ui.el.textContent; g.ui.shell.settings(); return [c, g.ui.el.textContent] }); assert.match(credits, /Kokoro/); assert.match(settings, /Voices/); await s.close()
 })
+test('skipping a film cuts its voices off', async () => {
+  voices.record = fake
+  const s = await play(STAGE + `const e = g.creature('fox', { pos: [0, 2], voice: 'kore' }); g.after(0.2, async () => { await g.cutscene(async () => { await g.say(e, 'a b c d e f g h i j k l m n o p q r s t'); await g.speak(e, 'u v w x y z u v w x y z') }); log.push(+g.time.toFixed(1)) })`, { config: `controls: ['jump']` }); voices.record = undefined
+  await s.run(1); assert.equal(await s.eval((g) => g.audio.mixer.talk.size), 1); await s.eval((g) => g.input.set({ hold: ['jump'] })); await s.run(1); assert.equal(await s.eval((g) => g.hurry), 14); assert.equal(await s.eval((g) => g.audio.mixer.talk.size), 0)
+  await s.run(5); assert.equal((await s.eval((g) => g.state.log)).length, 1); assert.equal(await s.eval((g) => g.filming), false); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('in a crowd only three are heard, and somebody far away not at all', async () => {
   voices.record = fake
   const s = await play(STAGE + `for (let i = 0; i < 5; i++) g.speak(g.box({ pos: [0, 1, 8 - i], voice: 'puck' }), 'Over here!'); g.speak(g.box({ pos: [0, 1, 300], voice: 'puck' }), 'Over here!')`); voices.record = undefined
