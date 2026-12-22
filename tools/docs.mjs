@@ -4,7 +4,7 @@ import path from 'node:path'
 import { ROOT, UsageError } from './build.mjs'
 const dir = path.join(ROOT, 'docs')
 /** An agent's shell shows 30,000 characters of a command and of a longer answer only the first 2,000. */
-export const LIMIT = 28000
+export const LIMIT = 29000
 let made
 const api = () => made ??= Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/generated/api.json'), 'utf8'))).map(([k, v]) => [k, Object.assign(Object.create(null), v)])) // without the names every object has: constructor, toString
 const text = (name) => fs.readFileSync(path.join(dir, name + '.md'), 'utf8').trim()

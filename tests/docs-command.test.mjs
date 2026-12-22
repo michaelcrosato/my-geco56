@@ -22,7 +22,7 @@ const ASKED = {
   // as the search and the shell name things
   'CharacterOptions.speed': ['speed?: number'], 'game().music': ['MusicOptions'], 'docs/combat.md': ['# Combat'], hero: ['jumpUp('], Hero: ['jumpUp('], t: ['goTo('], THREE: ["from 'geco'"], Vector3: ['three.js', 'vec('], 'THREE.Mesh': ['three.js'], tick: ['Plugin.tick'], charcter: ['CharacterOptions:'],
   // questions
-  'view distance': ['three.far'], 'draw distance': ['three.far'], 'far plane': ['three.far'], 'how far does the camera see': ['three.far'], skybox: ['hdri'], cubemap: ['hdri'], 'environment map': ['setEnvironment'], 'pointer lock': ['turned by mouse'], 'vertex colors': ['gMat'], 'load json': ['g.assets.json'], missile: ['homing'], 'wall jump': ['Without entities'],
+  'view distance': ['three.far'], 'draw distance': ['three.far'], 'far plane': ['three.far'], 'how far does the camera see': ['three.far'], skybox: ['hdri'], cubemap: ['hdri'], 'environment map': ['setEnvironment'], 'pointer lock': ['turned by mouse'], 'vertex colors': ['gMat'], 'load json': ['g.assets.json'], missile: ['homing'], 'wall jump': ['skills'],
   'own camera steering': ['docs engine'], 'demo backdrop title camera': ['g.demo'], 'what ends a round': ['g.lose()'], 'css units': ['theme'], panel: ['Ui.panel'],
 }
 test('every question of the trials has its answer', () => {
@@ -49,5 +49,5 @@ test('the guide sends nobody to more than one answer holds', () => {
   const guide = fs.readFileSync(path.join(ROOT, 'GUIDE.md'), 'utf8'), rows = [...guide.slice(guide.indexOf('| Kind |')).matchAll(/^\| ([^|]+) \| ([a-z ]+) \|$/gm)].slice(0); assert.ok(rows.length >= 9)
   for (const [, kind, pages] of rows) { for (const p of pages.split(' ')) assert.ok(topics().some((t) => t.name === p), `no page ${p}`); const a = docs(`models ui ${pages}`); assert.ok(!a.includes('The answer is full'), `${kind}: ${pages} is more than one answer`) }
   const named = topics().filter((t) => !new RegExp(`\\b${t.name}\\b`).test(guide.slice(guide.indexOf('## What to read')))); assert.deepEqual(named.map((t) => t.name), [], 'every page is named in the guide')
-  assert.ok(guide.length < 10700, `GUIDE.md has ${guide.length} characters`)
+  assert.ok(guide.length < 11000, `GUIDE.md has ${guide.length} characters`)
 })

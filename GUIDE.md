@@ -88,6 +88,7 @@ More pages: `heroes` your own model as hero, wall jumps, ladders, rails, time tr
 - **Time**: `g.update(dt)` for rules (always 60 a second), `g.frame` for looks. `g.after(2, fn)`, `g.every(1, fn)`, `await g.wait(1)`, `g.tween(door.pos, { y: 3 }, 0.6)`. Never `setTimeout` or `Date.now`.
 - **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Not in variables outside `play`: they survive a restart.
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
+- **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, mark targets with `g.hud.goal('Wind the keys', { of: 'key' })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
 - **Library names pack themselves** when they stand in quotes in your code. Names put together while running go into `assets: ['tree_*']`.
 - **More files**: `import { THREE, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never type `g` as `any`: with `Game`, one check names every wrong option in all files at once, with the right ones. So do not look option lists up in advance; guess.
 - Any part can be bypassed: `g.scene` and `THREE` are three.js (page `engine`).
@@ -103,10 +104,14 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 7. **Reasons to come back**: levels with stars, difficulty, records, unlocks, a second player.
 
 ## How to work
-**Every call sends your whole conversation again**, so forty calls cost half of eighty, and what you print or read is paid for in every later call. Ask for everything you know you need in one command: several pages, several searches, several plays. Send a command and the Read of its picture in one message: they run in order. Write whole files, change many things between two checks.
+**Every call sends your whole conversation again.** The first version costs about a tenth of a game, the calls after it the rest. Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship. (Two agents made the same game with 35 and with 52 calls; judges found them equally good.)
+- One command does many things: several pages, several searches, several plays. Read its picture in the same message: they run in order.
+- Collect: write whole files, and look again when ten things are repaired, not one.
 
 1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
-2. Write the whole game at once in a few files, with numbers in tables at the top. `./geco check` until it says "All good", one look at `./geco tour`, repair what is broken. Write `games/my-game/NOTES.md`: ten lines on the idea, what is finished, what is weak.
-3. **Hand over the polishing.** In past games eight to nine tenths of all tokens went into the calls after this point, because each sent a long conversation again. A helper's is empty and its eyes are fresh. Start three, one after the other, with your Agent tool (general-purpose) and this prompt: *"In <this folder> run `./geco brief my-game --job player` and do what it says."* Then `--job tester`, then `--job designer`. Do not repeat their work.
-4. One last `./geco tour`. Send a helper back for what does not convince you. Then `./geco build my-game --out game.html`, which also proves the file: no scripts of your own for that.
-5. Done when `check` says "All good", a test wins the whole game, and you would be proud of every picture: title, play, phone, TV.
+2. Write the whole game at once in a few files, with numbers in tables at the top. `./geco check` until it says "All good".
+3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again. Two or three such rounds make the difference.
+4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
+5. `./geco build my-game --out game.html` also proves the file: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone, TV.
+
+Somebody who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page.
