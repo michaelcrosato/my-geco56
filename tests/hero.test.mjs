@@ -123,3 +123,15 @@ test('hands and feet are where the hero holds on: walls, edges, rails and lines,
     const line = await hold(31, 7 - rail.H, [1, 0], 'zip'); assert.equal(line.doing, 'zip'); const low = line.top - Math.max(...line.hands.map((p) => p[1])); assert.ok(low < line.H * (who === 'toy_knight' ? 0.6 : 0.16), `${who}: hangs by its hands, ${low}`); assert.deepEqual(await s.errors(), []); await s.close()
   }
 })
+test('a throw reaches its height without a button, a pressed jump that is let go does not', async () => {
+  const s = await play(`g.plane({ size: [40, 0, 40] }); const h = g.model((m) => { m.paint('#c84'); m.capsule(0.3, 1.2).at(0, 0.6) }).put({ pos: [0, 0], control: true, jump: 2, tag: 'h' }), k = g.character('knight_m', { pos: [3, 0], tag: 'k' })`, { config: `controls: ['jump']` }); await s.run(0.3)
+  const top = (tag, go) => s.eval(async (g, [tag, go]) => { const e = g.find(tag); let y = 0; if (go) e.jumpUp(go, 'spring'); else g.player.input.set({ press: ['jump'] }); for (let i = 0; i < 90; i++) { await __geco.tick(1); y = Math.max(y, e.pos.y) } return y }, [tag, go])
+  for (const t of ['h', 'k']) { const y = await top(t, 5); assert.ok(y > 4.5 && y < 5.6, `${t} thrown 5 m up reached ${y}`) } assert.ok(await top('h') < 1.5, 'a tap on jump is a small hop'); await s.close()
+})
+test('a stunned glider falls, and nothing goes round in circles', async () => {
+  const s = await play(`g.plane({ size: [40, 0, 40] }); g.model((m) => { m.paint('#c84'); m.capsule(0.3, 1.2).at(0, 0.6) }).put({ pos: [0, 12, 0], control: true, skills: ['glide'], tag: 'h' })`, { config: `controls: ['jump']` })
+  await s.run(0.4); await s.eval(async (g) => { g.player.input.set({ press: ['jump'], hold: ['jump'] }); await __geco.run(0.8) }); assert.equal(await s.eval((g) => g.find('h').doing), 'glide'); await s.eval(async (g) => { g.find('h').rooted = 1; await __geco.run(0.5) }); assert.notEqual(await s.eval((g) => g.find('h').doing), 'glide'); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('things that keep turning are not taken for degrees, degrees are', async () => {
+  const s = await play(`const a = g.box({ pos: [0, 1, 0] }); g.update(() => a.setRot(g.clock.tick * 0.2))`); await s.run(6); assert.deepEqual(await s.errors(true), []); await s.eval((g) => g.box({ pos: [2, 1, 0], rot: 90 })); assert.match((await s.errors(true)).join(' '), /looks like degrees/); await s.close()
+})

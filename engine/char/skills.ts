@@ -10,6 +10,8 @@ import { fail, suggest, warn } from '../core/errors'
 import { clamp, dampAngle, wrapAngle, yawOf, type Tint } from '../core/math'
 import { GROUPS } from '../physics/physics'
 import type { Mover } from './controller'
+/** Leaps that came from the player's button: let go early and they end lower. Whoever is thrown by the game or a spring gets all of it. */
+export const PRESSED = new Set(['air', 'wall', 'slide', 'rail', 'rope', 'ladder'])
 
 /** Views in which walls may stand between the camera and the hero. */
 export const ABOVE = new Set(['top', 'iso', 'group', 'side'])
@@ -335,7 +337,7 @@ export class Skills implements SkillsOptions {
         if (this.wall && v.y < 0.5 && m.air > 0.12) { const n = m.wallNormal, h = this.cast(e.pos.x, e.pos.y + e.height * 0.75, e.pos.z, -n.x, 0, -n.z, e.radius + 0.25), l = this.cast(e.pos.x, e.pos.y + e.height * 0.25, e.pos.z, -n.x, 0, -n.z, e.radius + 0.25); if (h && l && !this.owner(h)?.is('slippery')) { this.n.copy(n); this.stick = 0; this.set('wall'); this.was.copy(n); this.armed = false; e.vel.y = Math.max(e.vel.y, -4); return true } }
       }
     }
-    if (this.glide && this.armed && this.hold && (v.y < 0.4 || this.lift) && this.air < (typeof this.glide === 'number' ? this.glide : Infinity)) { this.set('glide'); e.g.sfx?.('whoosh', { at: e, volume: 0.3 }); return this.step(0) || true }
+    if (this.glide && this.armed && this.hold && !(e.rooted > 0.3 && e.player) && (v.y < 0.4 || this.lift) && this.air < (typeof this.glide === 'number' ? this.glide : Infinity)) { this.set('glide'); e.g.sfx?.('whoosh', { at: e, volume: 0.3 }); return this.step(0) || true }
     this.lift = 0; return false
   }
   /** Set on a step by a rising wind: metres per second a glider goes up. */ lift = 0

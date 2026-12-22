@@ -15,7 +15,7 @@ import { hiddenBody, mergeSkinned, shadowBody, showHidden, recolor } from './mer
 import { Face } from './face'
 import { madePose } from './poses'
 import { plantFeet, type FootState } from './ik'
-import { Skills, type HeroOptions } from './skills'
+import { PRESSED, Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
 import { Perch } from './perch'
 
@@ -194,7 +194,7 @@ export class Character extends Entity {
   /** Jumps, if it can. height in metres. how is passed on to on('jump'): 'ground', 'air', 'wall' …. */
   jumpUp(height = this.jumpHeight, how = 'ground') {
     if (height <= 0) return false; const m = this.mover
-    this.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; this.lastGround = 1; this.rising = how !== 'stomp'; this.squash = 0.16; this.emit('jump', how); if (how !== 'stomp') this.g.sfx?.('jump', { at: this, volume: 0.5 }); return true
+    this.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; this.lastGround = 1; this.rising = PRESSED.has(how); this.squash = 0.16; this.emit('jump', how); if (how !== 'stomp') this.g.sfx?.('jump', { at: this, volume: 0.5 }); return true
   }
   /** A quick burst of speed: a dash, or a roll that cannot be hurt. */
   dash(o: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number } = {}) {
@@ -212,7 +212,7 @@ export class Character extends Entity {
     if (this.rooted > 0 || own) return
     if (has('jump') && this.jumpHeight > 0) {
       const ready = this.mover.grounded || this.lastGround < 0.1
-      if (ready ? i.pressed('jump', 0.13) : this.jumpsLeft > 0 && i.pressed('jump')) { if (!ready) this.jumpsLeft--; else this.jumpsLeft = this.jumps - 1; this.jumpUp(this.jumpHeight * this.skills.spring, ready ? 'ground' : 'air'); if (!ready && this.can('roll') && this.jumps > 1) this.play('roll', { seconds: 0.5, fade: 0.08 }) }
+      if (ready ? i.pressed('jump', 0.13) : this.jumpsLeft > 0 && i.pressed('jump')) { if (!ready) this.jumpsLeft--; else this.jumpsLeft = this.jumps - 1; this.rising = this.jumpUp(this.jumpHeight * this.skills.spring, ready ? 'ground' : 'air'); if (!ready && this.can('roll') && this.jumps > 1) this.play('roll', { seconds: 0.5, fade: 0.08 }) }
       // Letting go early makes a smaller hop.
       if (this.rising && !i.down('jump')) { this.rising = false; this.vel.y = Math.min(this.vel.y, this.mover.rise(this.jumpHeight) * 0.62) }
     }

@@ -5,6 +5,7 @@ import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { clamp } from '../core/math'
 import { GROUPS } from '../physics/physics'
+import { PRESSED } from './skills'
 import { Mover } from './controller'
 
 /** Gap the capsule keeps from the world. */
@@ -37,12 +38,12 @@ export class Walker {
     this.early = 0.13; if (this.spring()) return true
     if (this.left <= 0 || this.mover.grounded || this.o.hover > 0) return false; this.left--; this.early = 0; return this.leap(this.e.jumpHeight, 'air')
   }
-  private spring() { if (this.o.hover > 0 || this.early <= 0 || !(this.mover.grounded || this.late > 0 || this.swimming)) return false; this.early = this.late = 0; return this.leap(this.e.jumpHeight * this.boost * (this.swimming ? 0.5 : 1)) }
+  private spring() { if (this.o.hover > 0 || this.early <= 0 || !(this.mover.grounded || this.late > 0 || this.swimming)) return false; this.early = this.late = 0; return this.rising = this.leap(this.e.jumpHeight * this.boost * (this.swimming ? 0.5 : 1)) }
   /** Has all its jumps again. */ fresh() { this.left = this.e.jumps - 1; this.late = this.early = 0; this.rising = false; this.burst = undefined }
   /** Makes the next jump from the ground higher. */ boost = 1; /** Is the jump still held? */ held = false
   /** Leaves the ground at once, to rise this many metres. */
   leap(height: number, how = 'ground') {
-    if (!(height > 0)) return false; const { e, mover: m } = this; e.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; this.rising = how !== 'stomp'; e.emit('jump', how); return true
+    if (!(height > 0)) return false; const { e, mover: m } = this; e.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; this.rising = PRESSED.has(how); e.emit('jump', how); return true
   }
   /** The jump button was let go: a smaller hop. */
   ease() { if (this.rising) { this.rising = false; this.e.vel.y = Math.min(this.e.vel.y, this.mover.rise(this.e.jumpHeight) * 0.62) } }

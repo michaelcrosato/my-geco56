@@ -128,10 +128,12 @@ export class Entity {
   /** Heading in radians. 0 looks along +Z. */
   get yaw() { if (this._yaw !== null) return this._yaw; _v.set(0, 0, 1).applyQuaternion(this.quat); return yawOf(_v.x, _v.z) }
   set yaw(v: number) { if (Number.isNaN(v)) fail(`${this.label}.yaw was set to NaN.`, 'Check the values you pass to Math.atan2, or use e.face(target).'); this._yaw = v; this.quat.setFromAxisAngle(UP, v) }
+  private _big = 0
   setRot(r: number | [number, number, number]) {
     const big = typeof r === 'number' ? Math.abs(r) : Math.max(...r.map(Math.abs))
-    if (big > 6.4 * 4) warn(`rot ${JSON.stringify(r)} looks like degrees.`, 'Angles are radians: use deg(90) or Math.PI / 2.')
-    if (typeof r === 'number') this.yaw = r
+    // Things that keep turning get there by small steps; degrees come at once.
+    if (big > 6.4 * 4 && Math.abs(big - this._big) > 6.4) warn(`rot ${JSON.stringify(r)} looks like degrees.`, 'Angles are radians: use deg(90) or Math.PI / 2.')
+    this._big = big; if (typeof r === 'number') this.yaw = r
     else { this._yaw = null; this.quat.setFromEuler(_e.set(r[0], r[1], r[2], 'YXZ')) }
     return this
   }
