@@ -10,7 +10,7 @@ import { LAYER, SPRITES, type SpriteName } from './atlas'
 import { AIR, DEPTH_FRAG } from './particles'
 
 /** Shapes the shader draws itself, sharp at any size. */
-const SHAPES = { warn_circle: 1, warn_ring: 2, warn_cone: 3, warn_line: 4, circle: 5, target: 6, halo: 7 } as const
+const SHAPES = { warn_circle: 1, warn_ring: 2, warn_cone: 3, warn_line: 4, circle: 5, target: 6, halo: 7, drop: 8 } as const
 /** Marks by name: which picture, and whether it paints or glows. */
 const MARKS = { scorch: 0, crack: 0, splat: 0, foot: 0, paw: 0, claw: 0, hole: 0, blob: 0, ring: 1, wave: 1, burst: 1, rays: 1, swirl: 1, rune: 1, star: 1, heart: 1, plus: 1, arrow: 1, skull: 1, flake: 1, hex: 1, square: 0, glow: 1, circle: 1, target: 1, halo: 1 }
 export type DecalName = keyof typeof MARKS
@@ -131,6 +131,7 @@ void main() {
   if ( kind >= 1 && kind <= 4 ) { vec2 m = vec2( p.x * v2.x, kind >= 3 ? ( u.y * 0.5 + 0.5 ) * v2.y * 2.0 : p.y * v2.y ); col = warnAs( m, kind, kind >= 3 ? v2.y * 2.0 : v2.x, v4.y ); }
   else if ( kind == 5 ) col = circleAs( p, v4.z ); else if ( kind == 6 ) col = targetAs( p );
   else if ( kind == 7 ) { float r = length( p ), g = smoothstep( 1.0, 0.72, r ) * smoothstep( 0.2, 0.78, r ), l = line( r - 0.8, 0.02 ); col = vec4( v3.rgb * ( g * 0.75 + l * 1.1 ) + l * 0.12, clamp( g * 0.65 + l * 0.6, 0.0, 1.0 ) ); }
+  else if ( kind == 8 ) { float r = length( p ), a = smoothstep( 1.0, 0.42, r ), l = smoothstep( 1.0, 0.93, r ) * smoothstep( 0.74, 0.9, r ); col = vec4( vec3( 0.03 * l ), a ); } // where somebody will land: dark, with a breath of light around it that shows on black ground
   else {
     vec4 s = v2.w < 0.0 ? vec4( 0.5, 0.5, 0.0, 0.0 ) : texture( uAtlas, vec3( p * 0.5 + 0.5, v2.w ) ); vec3 base = v3.rgb; float f = s.a;
     #ifdef PICTURE

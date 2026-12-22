@@ -1,6 +1,6 @@
 // Creatures grown from a description: g.creature('panda', { pos: [2, 3] }). See creature-kinds.ts for what they can be,
 // creature-grow.ts for how a description becomes a body, creature-moves.ts for what they can do.
-import { BackSide, BufferGeometry, Color, Euler, Float32BufferAttribute, Frustum, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Quaternion, Sphere, SphereGeometry, Vector3, WebGLRenderTarget } from 'three'
+import { BackSide, BufferGeometry, Color, Euler, Float32BufferAttribute, Frustum, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Quaternion, Sphere, SphereGeometry, Vector3, Vector4, WebGLRenderTarget } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
@@ -18,7 +18,8 @@ import { cadence, Pose, type Drive, type Playing } from './creature-pose'
 import { GROUPS } from '../physics/physics'
 import { Walker } from './creature-walk'
 import { leave, type Leaves } from '../kit/status'
-import { ABOVE, Skills, type HeroOptions } from './skills'
+import { Skills, type HeroOptions } from './skills'
+import { Veil } from './veil'
 export { KINDS, type CreatureKind, type CreatureLookOptions, type CreatureColorsOptions, type CreatureSizesOptions } from './creature-kinds'
 export type { MoveDef } from './creature-moves'
 
@@ -145,7 +146,7 @@ export class Creature extends Entity {
   /** Carries out where it wants to go. */ walker?: Walker
   /** @internal */ _pose!: Pose; _row = -1; _phase = 0; _pp = 0
   private plant!: Plant; private grown!: Grown; private unit = 1; private look0: CreatureLookOptions; private own?: Record<string, MoveDef>; private acts: Act[] = []; private odd = false; private fights: boolean; private stay: number; private tall?: number
-  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: creature.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach = 0.92; private acted = ''; /** How quickly it turns to the way it walks. Default by its build. */ turnRate?: number; private wide?: number
+  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: creature.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach = 0.92; private acted = ''; private veil = new Veil(this); /** How quickly it turns to the way it walks. Default by its build. */ turnRate?: number; private wide?: number
   private gait = -1; private quarry?: Entity; private tired = 0; private ready = 0; private lull?: Act; private lullName = 'idle'; private grow?: { from: number; to: number; t: number; s: number }; private riding = false
   private blink = 0; private blinkBy = 0; private blinkIn = new Color(); private paint = new Color(); private paintBy = 0; private sockets = new Map<string, Object3D>(); private mime: Partial<Drive> | null = null; private wait = 0; private level = 0; private charging = 0; private tumble = 0; private spin = new Vector3(); private mood = 0; private rosy = 0; private coat = 0
   private watched?: Place; private glance = 0; private curious = false; private gaze = { x: 0, y: 0, z: 1 }; private lastYaw = 0; private drive: Drive = { side: 0, ahead: 0, turn: 0, up: 0, grounded: true, phase: 0, run: 0, sx: 0, sz: 0, yaw: 0, px: 0, py: 0, pz: 0, unit: 1, jumped: true, wet: false, gaze: null }
@@ -174,7 +175,7 @@ export class Creature extends Entity {
     const d = dress(herd, this._row, m, p, this.height); this.rosy = d.rosy; this.coat = d.coat; for (const n of this.sockets.values()) n.userData.at = undefined
   }
   /** @internal */ _fur(herd: Herd, share: number) { herd.data[(this._row * WIDTH + SLOT.extra) * 4] = this.coat * share; herd.mesh.getMatrixAt(this._row, _m); herd.fur.wrap(this._row, this.grown.ids[this.furry > 330 ? 0 : 1], _m) }
-  /** @internal shows it behind walls to its player */ _hide(herd: Herd) { const p = this.player; if (!p || p.bot || !this.alive || !this.visible || !ABOVE.has(p.camera.mode) || !herd.mesh.getVisibleAt(this._row)) return; herd.mesh.getMatrixAt(this._row, _m); herd.behind.add1(this._row, this.grown.ids[1], _m, _c.set(p.color).lerp(_white, 0.25)) }
+  /** @internal shows it behind walls to its player */ _hide(herd: Herd, dt: number) { const k = this.veil.update(dt); if (!k || !herd.mesh.getVisibleAt(this._row)) return; herd.mesh.getMatrixAt(this._row, _m); _c.set(this.veil.color); herd.behind.add1(this._row, this.grown.ids[1], _m, _c4.set(_c.r, _c.g, _c.b, k)) }
   /** Middle of the body, for aiming and effects. */
   get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z) }
   /** Where the eyes are. */
@@ -432,7 +433,7 @@ export class Creature extends Entity {
 }
 /** Moves that go with what it does. */
 const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
-const _white = new Color('#ffffff'), _c = new Color(), frusta: Frustum[] = []
+const _c = new Color(), _c4 = new Vector4(), frusta: Frustum[] = []
 /** Writes colours, materials and face into a creature's row. */
 function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number) {
   const c = made.colors, l = made.look, f = plant.rig.face, [rough, sheen, fuzz] = MATERIALS[l.material] ?? MATERIALS.soft, eye = l.eyes, style = eye === 'big' || eye === 'slit' ? 1 : eye === 'glow' ? 2 : eye === 'led' ? 3 : 0, marked = !['plain', 'socks', 'eyes'].includes(l.pattern), soft = l.material === 'fuzzy' ? 0.05 : 0
@@ -512,7 +513,7 @@ export const creaturePlugin: Plugin = {
   frame(g, dt, alpha) {
     const rigs = g.render.rigs; frusta.length = rigs.length; rigs.forEach((r, i) => { r.three.updateMatrixWorld(); (frusta[i] ??= new Frustum()).setFromProjectionMatrix(_m.multiplyMatrices(r.three.projectionMatrix, r.three.matrixWorldInverse)) })
     const turn = ++count; let any = false; for (const e of g.entities) if (e instanceof Creature) { e.furry = 0; e._show(g.paused ? 0 : dt * g.speed, alpha, turn); any = true; if (e.furry > 105) coats.push(e) } g.herd.mesh.visible = any; if (any) g.herd.upload()
-    const B = g.herd.behind; B.begin(); if (any) for (const p of g.players) if (p.entity instanceof Creature && p.entity._row >= 0) p.entity._hide(g.herd); B.end()
+    const B = g.herd.behind; B.begin(); if (any) for (const p of g.players) if (p.entity instanceof Creature && p.entity._row >= 0) p.entity._hide(g.herd, dt); B.end()
     // Real fur for the nearest few, where the device can afford it.
     const f = g.herd.fur, post = g.render.pipeline.post; f.begin(); if (g.render.quality.msaa >= 4 && !post.ink && !post.pixel) { coats.sort((a, b) => b.furry - a.furry); const from = Math.max(105, coats[f.most]?.furry ?? 0); for (const e of coats) if (e.furry > from) e._fur(g.herd, smooth(from, from * 1.4, e.furry)) } f.end(); coats.length = 0
   },

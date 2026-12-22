@@ -89,6 +89,8 @@ export class Entity {
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** Seconds during which it cannot be hurt. */
   safe = 0
+  /** A soft round shadow straight below it while it is in the air, to show where it comes down. Heroes, and enemies near by that jump, always have it. */
+  dropShadow = false
   /** Seconds since it appeared. */
   age = 0
   /** Seconds after which it goes away by itself. */ life = Infinity

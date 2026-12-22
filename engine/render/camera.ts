@@ -8,6 +8,8 @@ export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 
 export interface CameraOptions {
   /** 'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'rail' runs along a path with the target, 'fixed' stays put and watches, 'free' is moved by your code. */
   mode?: CameraMode
+  /** For 'side', 'iso' and 'top': metres of the world seen from the top of the picture to its bottom, instead of a distance. 10 shows a person at a sixth of its height. Small screens show a fifth less, so that people stay big enough. Default suits the size of the hero. */
+  tall?: number
   /** Metres from what it follows. */
   distance?: number
   /** How far above the target's feet it aims. */
@@ -80,8 +82,8 @@ export interface CameraHintOptions {
 const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'height' | 'pitch' | 'fov' | 'lag' | 'turn' | 'lead' | 'collide'>>> = {
   third: { distance: 5.2, height: 1.5, pitch: 0.28, fov: 58, lag: 14, turn: true, lead: 0.55, collide: true },
   first: { distance: 0, height: 1.62, pitch: 0, fov: 74, lag: 60, turn: true, lead: 0, collide: false },
-  top: { distance: 20, height: 0.5, pitch: 1.15, fov: 42, lag: 7, turn: false, lead: 1.5, collide: false },
-  iso: { distance: 34, height: 0.5, pitch: 0.7, fov: 24, lag: 7, turn: false, lead: 1, collide: false },
+  top: { distance: 20, height: 0.5, pitch: 1.08, fov: 42, lag: 7, turn: false, lead: 2, collide: false },
+  iso: { distance: 34, height: 0.5, pitch: 0.7, fov: 24, lag: 7, turn: false, lead: 1.5, collide: false },
   side: { distance: 15, height: 1.6, pitch: 0.12, fov: 40, lag: 11, turn: false, lead: 2.4, collide: false },
   chase: { distance: 5, height: 1.3, pitch: 0.21, fov: 62, lag: 10, turn: false, lead: 0, collide: true },
   orbit: { distance: 12, height: 1, pitch: 0.35, fov: 45, lag: 6, turn: false, lead: 0, collide: false },
@@ -90,6 +92,8 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
   fixed: { distance: 0, height: 1, pitch: 0, fov: 50, lag: 8, turn: false, lead: 0, collide: false },
   free: { distance: 0, height: 0, pitch: 0, fov: 55, lag: 100, turn: false, lead: 0, collide: false },
 }
+/** Metres of view for a hero of some height: a grown person fills 12 to 18 % of the picture, small ones are seen closer, but with room to jump. */
+const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
 
 /** What the chase view reads from the thing it follows, if it is there. */
@@ -110,6 +114,7 @@ export class CameraRig {
   /** Radians the view leans to one side. */
   roll = 0
   /** @internal 1 while its hero fights at close quarters: steps back and to the side, so that the foe is not hidden behind the hero. */ duel = 0; private brawl = 0
+  /** The view is given in metres, so small screens may see less of it. */ private fits = false
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
   private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; private over = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
@@ -127,7 +132,9 @@ export class CameraRig {
     const same = this.mode === mode && this.target === target, was = this.mode, cam = this.three
     this.mode = mode; this.o = opt; this.target = target instanceof Entity || (Array.isArray(target) && target[0] instanceof Entity) ? target as any : toVec(target as Place, new Vector3(), (x, z) => this.g.groundAt(x, z))
     if (mode === 'rail') this.lay(opt.path); else this.track = undefined
-    const tall = (target as any).height as number | undefined; this.distance = opt.distance ?? (mode === 'side' && target instanceof Entity && tall ? 8.2 + 3.4 * clamp(tall, 0.4, 3) : DEFAULTS[mode].distance); if (!same) this.dolly = 1
+    const high = target instanceof Entity ? (target as any).height as number | undefined : undefined, see = opt.tall ?? (opt.distance === undefined && high ? VIEW[mode]?.(clamp(high, 0.4, 6)) : undefined); this.fits = see !== undefined && !!VIEW[mode]
+    if (opt.tall !== undefined && (!VIEW[mode] || opt.distance !== undefined || !(opt.tall > 0))) { warn(`g.camera.follow(): tall ${!(opt.tall > 0) ? `cannot be ${opt.tall}` : VIEW[mode] ? 'and distance say the same thing' : `does nothing in mode '${mode}'`}.`, VIEW[mode] ? 'Give tall alone: metres of the world from the top of the picture to its bottom, such as 10.' : "It is for 'side', 'iso' and 'top'. Use distance."); if (!(opt.tall > 0)) this.fits = false }
+    this.distance = this.fits ? see! / 2 / Math.tan((opt.fov ?? DEFAULTS[mode].fov) * Math.PI / 360) : opt.distance ?? DEFAULTS[mode].distance; if (!same) this.dolly = 1
     // From one way of looking to another it glides, unless there was nothing to look at before.
     if (!same && was !== 'free' && !this.fresh && (opt.blend ?? 0.7) > 0 && !this.film) this.from = { p: cam.position.clone(), q: cam.quaternion.clone(), t: 0, s: opt.blend ?? 0.7, at: this.aim.clone(), fov: cam.fov }
     if (!same) { this.pitch = opt.pitch ?? DEFAULTS[mode].pitch; this.yaw = opt.yaw ?? (mode === 'iso' ? Math.PI * 0.75 : mode === 'side' ? (target as any).skills?.plane === 'z' ? Math.PI / 2 : Math.PI : target instanceof Entity && (mode === 'third' || mode === 'first' || mode === 'chase') ? target.yaw : 0); this.fresh = true }
@@ -247,7 +254,7 @@ export class CameraRig {
     }
     at.y += h
     // Parts of the level may ask for another view.
-    let far = this.mode === 'side' && cam.aspect < 1 ? 1.2 : 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
+    let far = cam.aspect < 1 ? this.mode === 'side' ? 1.2 : 1 : this.fits && this.g.render.height < 500 && !this.g.inputs?.devices.tv ? 0.82 : 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
       const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
       if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) tilt += (q.pitch - this.pitch) * k; if (q.yaw !== undefined) swing += angleTo(this.yaw, q.yaw) * k; if (q.fov) fov += (q.fov - fov) * k
     } }

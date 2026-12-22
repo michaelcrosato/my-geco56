@@ -11,10 +11,11 @@ import type { Player } from '../input/input'
 import { GROUPS } from '../physics/physics'
 import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from './anim'
 import { Mover } from './controller'
-import { hiddenBody, mergeSkinned, shadowBody, recolor } from './merge'
+import { hiddenBody, mergeSkinned, shadowBody, showHidden, recolor } from './merge'
 import { Face } from './face'
 import { plantFeet, type FootState } from './ik'
-import { ABOVE, Skills, type HeroOptions } from './skills'
+import { Skills, type HeroOptions } from './skills'
+import { Veil } from './veil'
 
 export interface HoldOptions { /** Library model in the right hand. */ right?: string; /** In the left hand, such as a shield or a torch. */ left?: string; /** On the back. */ back?: string; /** On the head. */ head?: string }
 export interface CharacterOptions extends EntityOptions, HeroOptions {
@@ -119,7 +120,7 @@ export class Character extends Entity {
 
   /** Metres of walking per metre of the recorded walk: long legs take long steps. */ private stride = 1
   /** Its expression, for the painted people. */ mood: Face
-  private hidden?: SkinnedMesh; private ghosted?: Object3D
+  private hidden: SkinnedMesh[] = []; private ghosted?: Object3D; private veil = new Veil(this)
   private levels: Object3D[] = []; private lv = 0; /** What casts the shadow at each level of detail. */ private shades: (Object3D | null)[] = []
   /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
   private dress(from: Object3D) {
@@ -307,10 +308,10 @@ export class Character extends Entity {
     this.pivot.rotation.set(this.pitch, 0, this.lean); const q = 1 + this.squash; this.pivot.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q))
     const Q = this.g.render.quality, d = this._ob.position.distanceTo(eye), near = d < (Q.view < 1 ? 26 : 55); this.far = d
     // Nobody pays for those who cannot be seen. Their shadow may still fall into the picture when they stand close by.
-    // Seen from above, a player who steps behind a wall stays visible as a silhouette.
-    const above = !!this.player && !this.player.bot && ABOVE.has(this.player.camera.mode), from = this.shades[0] as SkinnedMesh | null
-    if (above && from && this.ghosted !== from) { this.hidden?.removeFromParent(); this.ghosted = from; this.hidden = hiddenBody(from, this.player!.color); this.model.add(this.hidden); this._ob.traverse((x) => { if ((x as Mesh).isMesh && x !== this.hidden) x.renderOrder = 2 }) }
-    if (this.hidden) this.hidden.visible = above && this.alive
+    // Seen from above, a player who steps behind a wall stays visible as a soft shape.
+    const veil = this.player ? this.veil.update(dt) : 0, from = this.shades[0] as SkinnedMesh | null
+    if (veil && from && this.ghosted !== from) { this.hidden[0]?.removeFromParent(); this.ghosted = from; this.model.add(this.hidden[0] = hiddenBody(from)); this._ob.traverse((x) => { if ((x as Mesh).isMesh && x !== this.hidden[0]) x.renderOrder = 2 }) }
+    if (this.hidden.length) showHidden(this.hidden, veil, this.veil.color)
     this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen) return
     const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
     this.gaze(dt * every); this.anim.pose(); if (far < 9) this.mood.update(dt * every)

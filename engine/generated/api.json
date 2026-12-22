@@ -2221,6 +2221,11 @@
      "doc": "Metres to a place, ignoring height unless full is true."
     },
     {
+     "name": "dropShadow",
+     "sig": "dropShadow: boolean",
+     "doc": "A soft round shadow straight below it while it is in the air, to show where it comes down. Heroes, and enemies near by that jump, always have it."
+    },
+    {
      "name": "emit",
      "sig": "emit(event: EntityEvent, a?: any)",
      "doc": ""
@@ -9955,6 +9960,11 @@
      "optional": true,
      "doc": "'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'rail' runs along a path with the target, 'fixed' stays put and watches, 'free' is moved by your code."
     },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "For 'side', 'iso' and 'top': metres of the world seen from the top of the picture to its bottom, instead of a distance. 10 shows a person at a sixth of its height. Small screens show a fifth less, so that people stay big enough. Default suits the size of the hero."
+    },
     "distance": {
      "type": "number",
      "optional": true,
@@ -12217,7 +12227,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "'box' | 'ball' | 'ring' | 'body' | 'shell' | 'line' | 'disc'",
+     "type": "'box' | 'ball' | 'ring' | 'body' | 'line' | 'shell' | 'disc'",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -15640,9 +15650,9 @@
      "doc": "Recolours or replaces the surface."
     },
     "shadow": {
-     "type": "boolean",
+     "type": "boolean | 'drop'",
      "optional": true,
-     "doc": "Casts a shadow. Default true."
+     "doc": "Casts a shadow. Default true. 'drop' adds a soft round one straight below, for what flies, falls or hovers."
     },
     "tall": {
      "type": "number",
@@ -16850,9 +16860,9 @@
      "doc": "Rounds the edges by this many metres. Default a little, which catches the light."
     },
     "shadow": {
-     "type": "boolean",
+     "type": "boolean | 'drop'",
      "optional": true,
-     "doc": ""
+     "doc": "Casts a shadow. Default true. 'drop' adds a soft round one straight below."
     },
     "pos": {
      "type": "Place",
@@ -19652,11 +19662,11 @@
    "doc": ""
   },
   "Crosshair": {
-   "is": "'none' | 'dot' | 'circle' | 'cross' | 'brackets'",
+   "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
    "doc": ""
   },
   "DecalName": {
-   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'paw' | 'claw' | 'glow' | 'halo' | 'circle' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole' | 'target'",
+   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole' | 'target'",
    "doc": ""
   },
   "Device": {

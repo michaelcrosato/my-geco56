@@ -1,7 +1,7 @@
 // From the scene to the picture: HDR scene → ambient occlusion → water and effects → glow, light shafts, focus → grade.
 import {
-  AlwaysDepth, BufferGeometry, DataTexture, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
-  UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
+  AlwaysDepth, BufferGeometry, DataTexture, DepthStencilFormat, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
+  UnsignedByteType, UnsignedInt248Type, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three'
 import { AIR_GLSL, AIR_PARS, GLOBALS } from './chunks'
 import { solidTexture } from '../core/assets'
@@ -263,8 +263,8 @@ class Targets {
   scene: WebGLRenderTarget; copy: WebGLRenderTarget; ao: WebGLRenderTarget[]; beams: WebGLRenderTarget[]; bloom: WebGLRenderTarget[] = []; bloomUp: WebGLRenderTarget[] = []; rays: WebGLRenderTarget[]; dof: WebGLRenderTarget
   constructor(w: number, h: number, q: Quality) {
     const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (a: number, b: number) => new WebGLRenderTarget(a, b, { type: HalfFloatType, depthBuffer: false })
-    this.scene = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: q.msaa, depthBuffer: true, stencilBuffer: false })
-    const d = this.scene.depthTexture = new DepthTexture(w, h, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter
+    this.scene = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: q.msaa, depthBuffer: true, stencilBuffer: true }) // the stencil keeps heroes behind walls from being painted twice where their limbs overlap
+    const d = this.scene.depthTexture = new DepthTexture(w, h, UnsignedInt248Type); d.format = DepthStencilFormat; d.minFilter = d.magFilter = NearestFilter
     this.copy = hdr(half(w, 2), half(h, 2)); this.ao = [0, 1].map(() => hdr(half(w, 2), half(h, 2))); this.beams = [0, 1].map(() => q.rays ? hdr(half(w, 2), half(h, 2)) : hdr(1, 1))
     for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr(a, b)); this.bloomUp.push(hdr(a, b)) }
     this.rays = [0, 1].map(() => hdr(half(w, 4), half(h, 4))); this.dof = hdr(half(w, 2), half(h, 2))
