@@ -5833,8 +5833,8 @@
     },
     {
      "name": "fight",
-     "sig": "fight(tag?: any, o?: { timeout?: number }): Promise<void>",
-     "doc": "Fights the nearest thing with a tag until it is gone."
+     "sig": "fight(tag?: any, o?: { timeout?: number }): Promise<boolean>",
+     "doc": "Fights the nearest thing with a tag. True when it is gone, false when the hero died first."
     },
     {
      "name": "goTo",
@@ -5890,6 +5890,11 @@
      "name": "press",
      "sig": "press(...actions: string[])",
      "doc": "Presses actions for one step."
+    },
+    {
+     "name": "read",
+     "sig": "read(...answers: (number | string)[]): Promise<string[]>",
+     "doc": "Reads a conversation to its end and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one."
     },
     {
      "name": "release",
@@ -6014,8 +6019,8 @@
     },
     {
      "name": "warm",
-     "sig": "warm(scene: Scene, view: View): Promise<void>",
-     "doc": "Translates the shaders of everything in sight while the loading screen still moves, so that the first pictures do not stutter."
+     "sig": "warm(scene: Scene, view: View, told?: (done: number) => void): Promise<void>",
+     "doc": "Translates the shaders of everything in sight while the loading screen still moves, all of them at the same time, so that the first pictures do not stutter. A shader is made for its lights, its surroundings and its target: whatever is asked for here has to be just what drawing asks for, or it is translated twice."
     }
    ]
   },
@@ -7070,7 +7075,7 @@
     {
      "name": "root",
      "sig": "root: Object3D",
-     "doc": ""
+     "doc": "The finished model as a three.js object. Copies share its shapes."
     }
    ]
   },

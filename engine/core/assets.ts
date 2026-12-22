@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import type { Game } from '../game'
 import { machine } from './device'
 import { closest, fail } from './errors'
+import { loading } from './loading'
 
 /** Kinds of library assets. Names are unique within a kind. */
 export type AssetKind = 'model' | 'clip' | 'texture' | 'material' | 'hdri' | 'sfx' | 'music' | 'ambience' | 'voice' | 'font' | 'icon' | 'flipbook' | 'data'
@@ -39,8 +40,19 @@ function unbase64(s: string): Uint8Array {
   const bin = atob(s), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out
 }
 async function inflate(b: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream === 'function') return new Uint8Array(await new Response(new Blob([b as any]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  // Hundreds of small files: opening a stream for each costs more than unpacking it here.
+  if (b.length > 48e3 && typeof DecompressionStream === 'function') return new Uint8Array(await new Response(new Blob([b as any]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   const { gunzipSync } = await import('fflate'); return gunzipSync(b)
+}
+
+/** Width and height of a picture, from its first bytes. 0 where they are not so easy to find. */
+function sizeOf(b: Uint8Array): [number, number] {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), kind = b.length > 30 ? v.getUint32(12) : 0
+  if (kind === 0x49484452) return [v.getUint32(16), v.getUint32(20)] // png
+  if (kind === 0x56503820) return [v.getUint16(26, true) & 0x3fff, v.getUint16(28, true) & 0x3fff] // webp, three ways
+  if (kind === 0x5650384c) { const n = v.getUint32(21, true); return [(n & 0x3fff) + 1, (n >> 14 & 0x3fff) + 1] }
+  if (kind === 0x56503858) return [(v.getUint32(24, true) & 0xffffff) + 1, (v.getUint32(26, true) >> 8) + 1]
+  return [0, 0]
 }
 
 /** Everything packed inside the HTML file. All models and textures are decoded before the first scene, so using them never waits. */
@@ -49,9 +61,9 @@ export class Assets {
   private models = new Map<string, ModelData>()
   private textures = new Map<string, Texture>()
   private clips = new Map<string, AnimationClip>()
-  private raw = new Map<string, Promise<Uint8Array>>()
+  private raw = new Map<string, Promise<Uint8Array>>(); private packed?: Map<string, HTMLElement>
   /** Called with 0..1 while loading. */
-  onProgress: (p: number) => void = (p) => { const bar = document.querySelector<HTMLElement>('#geco-load b'); if (bar) bar.style.width = `${4 + 96 * p}%` }
+  onProgress: (p: number) => void = (p) => loading.unpacked(p)
   constructor(readonly g: Game) {
     const el = document.getElementById('geco-manifest')
     this.manifest = el ? JSON.parse(el.textContent || '{}') : {}
@@ -65,7 +77,7 @@ export class Assets {
     const key = `${kind}:${name}`
     let p = this.raw.get(key)
     if (!p) {
-      const el = document.querySelector(`script[data-asset="${CSS.escape(key)}"]`)
+      const el = (this.packed ??= new Map([...document.querySelectorAll<HTMLElement>('script[data-asset]')].map((x) => [x.dataset.asset!, x]))).get(key)
       if (!el) return Promise.reject(this.missing(kind, name))
       const b = unbase64(el.textContent!.trim()); p = el.hasAttribute('data-z') ? inflate(b) : Promise.resolve(b)
       this.raw.set(key, p)
@@ -92,30 +104,32 @@ export class Assets {
     const tex = keys.filter((k) => k.startsWith('texture:')), glb = keys.filter((k) => k.startsWith('model:') || k.startsWith('clip:')), fonts = keys.filter((k) => k.startsWith('font:'))
     const total = tex.length + glb.length + fonts.length || 1; let n = 0
     const step = () => this.onProgress(++n / total)
-    await Promise.all(tex.map(async (k) => { const name = k.slice(8); this.textures.set(name, await this.decodeTexture('texture', name)); step() }))
+    const face = async (k: string) => {
+      const name = k.slice(5), m = this.manifest[k]
+      try { const face = new FontFace(m.family ?? name, await this.bytes('font', name) as any, { weight: m.weight ?? '400', style: m.italic ? 'italic' : 'normal' }); await face.load(); (document as any).fonts.add(face); if (name === lead) loading.font(m.family ?? name) } catch { /* the fallback font is used */ }
+      step()
+    }, lead = document.getElementById('geco-load')?.dataset.font, first = fonts.filter((k) => k.slice(5) === lead)
+    await Promise.all(first.map(face)) // the loading screen wears it
+    const pictures = Promise.all(tex.map(async (k) => { const name = k.slice(8); this.textures.set(name, await this.decodeTexture('texture', name)); step() }))
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder as any)
-    await Promise.all(glb.map(async (k) => {
+    await Promise.all([pictures, ...fonts.filter((k) => !first.includes(k)).map(face), ...glb.map(async (k) => {
       const [kind, name] = [k.slice(0, k.indexOf(':')) as AssetKind, k.slice(k.indexOf(':') + 1)], bytes = await this.bytes(kind, name)
       const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '')
       if (kind === 'clip') { const c = gltf.animations[0]; if (c) { c.name = name; this.clips.set(name, c) } }
       else this.models.set(name, { name, root: gltf.scene, clips: gltf.animations, meta: this.manifest[k] })
       this.raw.delete(k); step()
-    }))
-    await Promise.all(fonts.map(async (k) => {
-      const name = k.slice(5), m = this.manifest[k]
-      try { const face = new FontFace(m.family ?? name, await this.bytes('font', name) as any, { weight: m.weight ?? '400', style: m.italic ? 'italic' : 'normal' }); await face.load(); (document as any).fonts.add(face) } catch { /* the fallback font is used */ }
-      step()
-    }))
+    })])
     this.onProgress(1)
   }
   /** Decodes an image asset into a texture. */
   async decodeTexture(kind: AssetKind, name: string): Promise<Texture> {
     const m = this.need(kind, name, 'texture'), bytes = await this.bytes(kind, name)
     const blob = new Blob([bytes as any], { type: m.t === 'png' ? 'image/png' : m.t === 'jpg' ? 'image/jpeg' : 'image/webp' })
-    let bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-    // Weak devices have little graphics memory: a surface of 1024 pixels takes 13 MB there, one of 512 a quarter.
-    const q = this.g.tool.quality ?? this.g.save?.$quality ?? machine().name, cap = (kind !== 'texture' ? Infinity : q === 'low' ? 512 : q === 'medium' ? 1024 : Infinity) * (bmp.width === bmp.height * 2 && bmp.width >= 2048 ? 4 : 1) /* a panorama of the sky fills the whole view */, big = Math.max(bmp.width, bmp.height)
-    if (big > cap) try { const k = cap / big, small = await createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); bmp.close(); bmp = small } catch { /* this browser cannot: keep the big one */ }
+    // Weak devices have little graphics memory: a surface of 1024 pixels takes 13 MB there, one of 512 a quarter. The browser shrinks it beside the game when it is told so at once.
+    const q = this.g.tool.quality ?? this.g.save?.$quality ?? machine().name, most = kind !== 'texture' ? Infinity : q === 'low' ? 512 : q === 'medium' ? 1024 : Infinity, plain = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as ImageBitmapOptions
+    const fit = (w: number, h: number) => { const k = most * (w === h * 2 && w >= 2048 ? 4 : 1) /* a panorama of the sky fills the whole view */ / Math.max(w, h, 1); return k < 1 ? { ...plain, resizeWidth: Math.max(1, Math.round(w * k)), resizeHeight: Math.max(1, Math.round(h * k)), resizeQuality: 'medium' } as ImageBitmapOptions : undefined }
+    let bmp: ImageBitmap; try { bmp = await createImageBitmap(blob, fit(...sizeOf(bytes)) ?? plain) } catch { bmp = await createImageBitmap(blob, plain) /* this browser cannot: keep the big one */ }
+    const less = fit(bmp.width, bmp.height); if (less) try { const small = await createImageBitmap(bmp, less); bmp.close(); bmp = small } catch { /* the same */ }
     const t = new Texture(bmp as any); t.name = name; t.flipY = false
     t.colorSpace = m.linear ? LinearSRGBColorSpace : SRGBColorSpace
     t.wrapS = t.wrapT = m.clamp ? ClampToEdgeWrapping : RepeatWrapping

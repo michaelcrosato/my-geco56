@@ -1,7 +1,7 @@
 // From the scene to the picture: HDR scene → ambient occlusion → water and effects → glow, light shafts, focus → grade.
 import {
-  AlwaysDepth, BufferGeometry, DataTexture, DepthStencilFormat, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
-  UnsignedByteType, UnsignedInt248Type, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
+  AlwaysDepth, BufferGeometry, DataTexture, DepthStencilFormat, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, MeshDepthMaterial, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
+  UnsignedByteType, UnsignedInt248Type, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Material, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three'
 import { AIR_GLSL, AIR_PARS, GLOBALS } from './chunks'
 import { solidTexture } from '../core/assets'
@@ -174,11 +174,32 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
   }
   private pass(m: ShaderMaterial, to: WebGLRenderTarget | null) { this.quad.material = m; this.gl.setRenderTarget(to); this.gl.render(this.holder, this.cam) }
 
-  /** Translates the shaders of everything in sight while the loading screen still moves, so that the first pictures do not stutter. */
-  async warm(scene: Scene, view: View) {
-    const { gl, post: P } = this, px = P.pixel > 0 ? P.pixel : 1, pr = gl.getPixelRatio(), T = this.targets(Math.max(2, Math.round(Math.max(2, Math.round(view.w * pr)) / px)), Math.max(2, Math.round(Math.max(2, Math.round(view.h * pr)) / px))), was = gl.getRenderTarget()
-    gl.setRenderTarget(T.scene); const ready = [gl.compileAsync(scene, view.camera), ...(this.late.children.length ? [gl.compileAsync(this.late, view.camera, scene)] : [])]; gl.setRenderTarget(was)
-    await Promise.race([Promise.all(ready), new Promise((r) => setTimeout(r, 6000))])
+  private casts: Material[] = []
+  /**
+   * Translates the shaders of everything in sight while the loading screen still moves, all of them at the same time, so that the first pictures do not stutter.
+   * A shader is made for its lights, its surroundings and its target: whatever is asked for here has to be just what drawing asks for, or it is translated twice.
+   */
+  async warm(scene: Scene, view: View, told?: (done: number) => void) {
+    const { gl, post: P, quality: Q, m } = this, px = P.pixel > 0 ? P.pixel : 1, pr = gl.getPixelRatio(), size = (n: number) => Math.max(2, Math.round(Math.max(2, Math.round(n * pr)) / px)), T = this.targets(size(view.w), size(view.h)), was = gl.getRenderTarget(), old = this.casts
+    gl.setRenderTarget(T.scene); gl.compile(scene, view.camera); if (this.late.children.length) gl.compile(this.late, view.camera)
+    const shadows = this.shadowsOf(scene); if (shadows) gl.compile(shadows, view.camera, _bare); for (const x of old) x.dispose()
+    const passes = [m.down, m.up, m.lum, m.depth, m.copy, ...(Q.ao && P.ao > 0 ? [m.ao, m.aoBlur, m.aoMix] : []), ...(Q.rays && P.rays > 0 ? [m.rayMask, m.rayBlur, m.beams, m.aoBlur] : []), ...(Q.dof && P.dof > 0 ? [m.dof] : []), ...(P.ink > 0 ? [m.ink] : [])]
+    for (const x of passes) { this.quad.material = x; gl.compile(this.holder, this.cam) } gl.setRenderTarget(null); this.quad.material = m.final; gl.compile(this.holder, this.cam); gl.setRenderTarget(was)
+    const all = [...gl.info.programs ?? []] as any[], start = performance.now(); let left = all, n = 0
+    while ((left = left.filter((p) => !p.isReady())).length && performance.now() - start < 15000) { if (n !== left.length) told?.(1 - (n = left.length) / all.length); await new Promise((r) => setTimeout(r, 8)) }
+  }
+  /** Everything that casts a shadow, once for each kind of shader, wearing what three.js puts on it for that (WebGLShadowMap, getDepthMaterial). */
+  private shadowsOf(scene: Scene): Scene | undefined {
+    const lights: Object3D[] = [], kinds = new Map<string, Object3D>(); this.casts = []
+    scene.traverseVisible((o: any) => {
+      if (o.isLight) lights.push(o); if (!o.isMesh || !o.castShadow) return
+      for (const w of [o.material].flat() as any[]) {
+        const cut = w.alphaTest > 0 && (w.map || w.alphaMap) || w.alphaToCoverage, side = w.shadowSide ?? TURNED[w.side as 0 | 1 | 2], key = [o.customDepthMaterial?.uuid, side, cut && w.uuid, o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, Object.keys(o.geometry.morphAttributes).length, o.isBatchedMesh].join(); if (kinds.has(key)) continue
+        const wear = { side, alphaTest: w.alphaToCoverage ? 0.5 : w.alphaTest, map: w.map, alphaMap: w.alphaMap }, own = o.customDepthMaterial, d = own ? Object.create(own, Object.getOwnPropertyDescriptors(wear)) : Object.assign(new MeshDepthMaterial(), cut ? wear : { side }); if (!own) this.casts.push(d)
+        kinds.set(key, Object.create(o, { material: { value: d }, children: { value: [] } }))
+      }
+    })
+    if (!lights.some((l) => l.castShadow)) return; const all = new Scene(); all.children = [...lights, ...kinds.values()]; return all
   }
   /** Draws a view onto the screen (or into a target). */
   render(scene: Scene, view: View, dt: number, sunVisible: number, out: WebGLRenderTarget | null = null) {
@@ -257,6 +278,8 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
   /** Forget brightness adaptation, for a hard cut. */
   cut() { this.lumFresh = true }
 }
+/** The other side casts the shadow, as in three.js. */
+const TURNED = [1, 0, 2] as const, _bare = new Scene()
 const _v = new Vector3(), _v2 = new Vector3(), _v3 = new Vector3()
 
 class Targets {

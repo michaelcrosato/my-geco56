@@ -59,8 +59,8 @@ const engine = {
 }
 /** Works out which library assets a game needs. */
 export function chooseAssets(words, catalog, extra = []) {
-  const chosen = new Map(), missing = []
-  const add = (key, why) => { if (chosen.has(key)) return; const m = catalog.get(key); if (!m) { missing.push([key, why]); return } chosen.set(key, m); for (const n of m.needs ?? []) add(n, key) }
+  const chosen = new Map(), missing = [], whys = new Map()
+  const add = (key, why) => { if (chosen.has(key)) return; const m = catalog.get(key); if (!m) { missing.push([key, why]); return } chosen.set(key, m); whys.set(key, why); for (const n of m.needs ?? []) add(n, key) }
   const needs = catalog.needs
   for (const k of needs.always) add(k, 'the engine')
   const list = [...words, ...extra]
@@ -80,7 +80,7 @@ export function chooseAssets(words, catalog, extra = []) {
     // a zombie walks its own way
     for (const [move, clip] of Object.entries(m.instead ?? {})) if (rig.base.includes(move) || want.has(move)) add(`clip:${m.rig}/${rig.moves[clip] ?? clip}`, move)
   }
-  return { chosen, missing }
+  return { chosen, missing, whys }
 }
 const TYPES = { glb: 'glb', gltf: 'glb', png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', mp3: 'mp3', ogg: 'ogg', wav: 'wav', m4a: 'm4a', woff2: 'woff2', ttf: 'ttf', json: 'json', svg: 'svg', hdr: 'hdr' }
 const KIND = { glb: 'model', gltf: 'model', png: 'texture', jpg: 'texture', jpeg: 'texture', webp: 'texture', mp3: 'sfx', ogg: 'sfx', wav: 'sfx', m4a: 'sfx', woff2: 'font', ttf: 'font', json: 'data', svg: 'data', hdr: 'hdri' }
@@ -91,10 +91,33 @@ export function ownAssets(dir) {
   return out
 }
 
+/** Above this a page takes long on a phone, and some places refuse it. */
+const HEAVY = 25 * 1048576
+/** What makes a file big and what helps, or nothing while it is not. Sizes as they are in the file, a third more than the asset's own. */
+export function weight(b, most = HEAVY) {
+  if (b.html.length <= most) return []
+  const mb = (n) => `${(n / 1048576).toFixed(1)} MB`, kinds = new Map(), roots = new Map(), sum = b.sizes.reduce((n, x) => n + x[1] * 4 / 3, 0), add = (m, k, n) => { const x = m.get(k) ?? { n: 0, size: 0 }; x.n++; x.size += n * 4 / 3; m.set(k, x) }, by = (m) => [...m].sort((x, y) => y[1].size - x[1].size)
+  for (const [key, n] of b.sizes) { add(kinds, key.split(/[: ]/)[0], n); let why = b.whys.get(key); while (b.whys.has(why)) why = b.whys.get(why); add(roots, why ?? (/^data:/.test(key) ? 'the engine' : `your own file ${key}`), n) }
+  const cure = {
+    music: 'a recorded track is about 1 MB. Keep two or three; music: { style: … } is played by the engine itself and costs nothing.', texture: 'fewer different surfaces and models; pictures of your own as webp or jpg, 1024 pixels at most.', model: 'leave out what nobody sees. A pattern such as tree_* brings everything that fits: name the ones you use.', clip: 'moves come with every kind of skeleton: use people of one family.', voice: 'record only the lines that matter: voice: false on the others.', ambience: 'one or two are enough for a place.', sfx: 'name sounds instead of patterns.',
+  }
+  return [`${mb(b.html.length)} is heavy: over ${mb(most)} a phone waits long, and some places refuse the file.`, `  Inside: ${by(kinds).slice(0, 6).map(([k, x]) => `${k} ${mb(x.size)} (${x.n})`).join(', ')}, code ${mb(b.html.length - sum)}.`,
+    `  Brought in by: ${by(roots).filter(([k, x]) => k !== 'the engine' && x.size > b.html.length * 0.01).slice(0, 8).map(([k, x]) => { const in_ = /^"\.([\w]+).*\+(\w+)"$/.exec(k), at = whereIs(b.files, in_?.[2] ?? k.replace(/^"|"$/g, '')); return `${in_ ? `"${in_[2]}" in g.${in_[1]}` : k}${at ? ` (${at})` : ''} ${mb(x.size)}` }).join(', ')}.`,
+    ...by(kinds).filter(([k, x]) => cure[k] && x.size > b.html.length * 0.12).slice(0, 3).map(([k]) => `  Fix, ${k}: ${cure[k]}`), '  All of it, largest first: ./geco build ' + b.game.name + ' --assets']
+}
 /** file:line of a word that stands in quotes in the game's code. */
 export function whereIs(files, word) { for (const f of files) { const i = fs.readFileSync(f, 'utf8').split('\n').findIndex((l) => ["'", '"', '`'].some((q) => l.includes(q + word + q))); if (i >= 0) return `${path.relative(process.cwd(), f)}:${i + 1}` } return '' }
 /** Writes a file in one go, so that another run that is reading it never sees half of it. */
 const whole = (file, data) => { const own = `${file}.${process.pid}`; fs.writeFileSync(own, data); fs.renameSync(own, file) }
+let painted
+/** Colours and title font of the loading screen: those of the game's theme, as far as its main file says them in plain words. Until the game itself runs nobody else knows. */
+async function loadingLook(code) {
+  painted ??= esbuild({ stdin: { contents: "export { THEMES } from './ui/themes'; export { LOOKS } from './render/looks'", resolveDir: path.join(ROOT, 'engine'), loader: 'ts' }, bundle: true, write: false, format: 'esm', target: 'node20', logLevel: 'silent' }).then((r) => import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].contents).toString('base64')))
+  const { THEMES, LOOKS } = await painted, word = (k, text) => new RegExp(`\\b${k}:\\s*(['"\`])([^'"\`]*)\\1`).exec(text)?.[2], own = /\btheme:\s*(\{[^}]*|'[^']*'|"[^"]*")/.exec(code)?.[1] ?? '', T = THEMES[own[0] === '{' ? word('base', own) : own.slice(1, -1)] ?? THEMES[LOOKS[word('look', code)]?.ui] ?? THEMES.clean
+  const is = (c) => /^#[0-9a-f]{6}$/i.test(c ?? '') && c, rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t)), accent = rgb(is(word('accent', own)) || T.accent), shade = T.shade.split(',').map(Number)
+  let bar = accent; while (bar[0] * 0.3 + bar[1] * 0.59 + bar[2] * 0.11 < 130) bar = mix(bar, [255, 244, 220], 0.18)
+  return { font: word('title', own) ?? T.title, ink: is(word('hud', own)) || T.hud, bar: `rgb(${bar})`, back: `radial-gradient(120% 90% at 50% 38%,rgb(${mix(mix(shade, accent, 0.07), [255, 255, 255], 0.12)}),rgb(${mix(shade, [0, 0, 0], 0.35)}) 78%)`, edge: `rgb(${mix(shade, [0, 0, 0], 0.35)})`, weight: T.weight }
+}
 /** tests: the game's test files, bundled into the same program, so that they can import the game's own files and see the very values the running game uses. */
 export async function buildGame(game, { minify = true, write = true, tests } = {}) {
   const t0 = performance.now(), catalog = loadCatalog(), warnings = []
@@ -108,9 +131,11 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
     const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)
     throw new UsageError(`The ${tests ? 'tests do' : 'code does'} not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
   }
-  const js = out.outputFiles.find((f) => f.path.endsWith('.js')).text, map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
+  // Only the names of classes are ever read (Entity.label). esbuild names every little function again each time it is made, thousands of times a second.
+  const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, bundle = out.outputFiles.find((f) => f.path.endsWith('.js')).text; if (!NAMER.test(bundle)) throw new Error('esbuild changed: its helper for names was not found.')
+  const js = bundle.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
   const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules') && !(tests && f.startsWith(path.join(game.dir, 'tests') + path.sep)) && fs.existsSync(f))
-  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
+  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing, whys } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) { const at = whereIs(files, why.replace(/^"|"$/g, '')); warnings.push(`The library has no ${k}, needed by ${why}${at ? ` (${at})` : ''}.`) }
   const voice = await recordGame(files); if (voice) warnings.push(...voice.warnings)
   const parts = [], manifest = {}, sizes = []
@@ -123,20 +148,22 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].map((m) => m.src))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
-  const title = /title:\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(game.entry, 'utf8'))?.[2] ?? game.name
+  const text = fs.readFileSync(game.entry, 'utf8'), main = text.slice(Math.max(0, text.search(/\bgame\s*(<[^>]*>)?\(\s*\{/))), L = await loadingLook(main), title = /title:\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(main)?.[2] ?? game.name
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  // While the file comes in over a slow line, the bar follows it: a third of the way for all of it.
+  const told = [], bytes = parts.reduce((n, p) => n + p.length, 0); let sum = 0, step = 0; for (const p of parts) { told.push(p); sum += p.length; if (sum / bytes > step + 0.04) { step = sum / bytes; told.push(`<script>document.querySelector('#geco-load b').style.transform='scaleX(${(0.02 + step * 0.32).toFixed(3)})'</script>`) } }
   const head = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101318">
-<style>html,body{margin:0;height:100%;background:#101318;color:#eef;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}#geco{position:fixed;inset:0;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}.geco-canvas{position:absolute;inset:0;display:block;outline:none}#geco-load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:radial-gradient(circle at 50% 40%,#263042,#101318 70%);transition:opacity .5s;z-index:99;text-align:center;padding:24px}#geco-load h1{margin:0;font-size:clamp(26px,6vmin,58px);font-weight:800;letter-spacing:.01em}#geco-load i{display:block;width:min(260px,50vw);height:5px;border-radius:9px;background:#ffffff22;overflow:hidden}#geco-load b{display:block;height:100%;width:4%;border-radius:9px;background:#fff;transition:width .2s}#geco-load p{max-width:60ch;white-space:pre-wrap;text-align:left;font:14px/1.5 ui-monospace,monospace;color:#ffd0c8}</style></head>
-<body><div id="geco"><div id="geco-load"><h1>${esc(title)}</h1><i><b></b></i></div></div>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="${L.edge}">
+<style>html,body{margin:0;height:100%;background:${L.edge};color:${L.ink};overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}#geco{position:fixed;inset:0;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}.geco-canvas{position:absolute;inset:0;display:block;outline:none}#geco-load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:clamp(16px,4vmin,34px);background:${L.back};transition:opacity .5s;z-index:99;text-align:center;padding:24px}#geco-load h1{margin:0;max-width:min(90vw,16em);font-size:clamp(30px,13vmin,120px);font-weight:${L.weight};line-height:1.05;text-wrap:balance}#geco-load i{position:relative;display:block;width:min(340px,56vw);height:clamp(5px,1vmin,9px);border-radius:9px;background:rgba(255,255,255,.16);overflow:hidden}#geco-load b,#geco-load i::after{position:absolute;inset:0;border-radius:9px;background:${L.bar};transform:scaleX(.02);transform-origin:0 0;will-change:transform}#geco-load i::after{content:'';background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);width:40%;animation:geco-load 1.6s linear infinite}@keyframes geco-load{from{transform:translateX(-100%)}to{transform:translateX(250%)}}#geco-load p{max-width:60ch;white-space:pre-wrap;text-align:left;font:14px/1.5 ui-monospace,monospace;color:#ffd0c8}</style></head>
+<body><div id="geco"><div id="geco-load" data-font="${esc(L.font)}"><h1>${esc(title)}</h1><i><b></b></i></div></div>
 <script type="application/json" id="geco-manifest">${JSON.stringify(manifest).replace(/</g, '\\u003c')}</script>
-${parts.join('\n')}
+${told.join('\n')}
 <script>(function(){var r=document.getElementById('geco'),l=document.getElementById('geco-load'),done=0;r.addEventListener('geco-ready',function(){done=1;if(window.__GECO_TOOL)return l.remove();l.style.pointerEvents='none';l.style.opacity=0;setTimeout(function(){l.remove()},600)});function bad(m){if(done)return;done=1;l.innerHTML='<h1>This game could not start</h1><p></p>';l.lastChild.textContent=m}r.addEventListener('geco-fatal',function(e){bad(e.detail)});addEventListener('error',function(e){if(!window.__geco)bad(String(e.message||e))})})()</script>
 <script>`
   const html = head + '\n' + js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '\n</script></body></html>\n'
-  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words, voice }
+  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, whys, files, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words, voice }
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
     const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map)

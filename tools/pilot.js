@@ -1,9 +1,11 @@
 // Runs inside the page: lets a script or a test play the game. t is the pilot, g is the game.
 (() => {
-  const G = () => window.__geco.g, run = (s, draw = true) => window.__geco.run(s, draw), sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const G = () => window.__geco.g, run = (s, draw = true) => window.__geco.run(s, draw), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), port = new MessageChannel(), waits = []; port.port1.onmessage = () => waits.shift()?.()
+  /** Lets everything that is ready to run go first. */
+  const soon = () => new Promise((r) => { waits.push(r); port.port2.postMessage(0) })
   const words = (v) => { try { return typeof v === 'string' ? v : v?.isVector3 ? `(${v.toArray().map((x) => +x.toFixed(2)).join(', ')})` : JSON.stringify(v, (k, x) => x?.isVector3 ? x.toArray().map((n) => +n.toFixed(2)) : typeof x === 'number' ? +x.toFixed(3) : x && typeof x === 'object' && x.constructor?.name !== 'Object' && !Array.isArray(x) && k ? `<${x.label ?? x.constructor?.name}>` : x) } catch { return String(v) } }
   class Pilot {
-    lines = []; held = new Set()
+    lines = []; held = new Set(); /** @internal Cutscenes are watched, not skipped. */ films = false
     /** Which player the script steers: 1 is the second. */ who = 0
     /** What --each gave this run. */ arg = {}
     get g() { return G() }
@@ -11,12 +13,24 @@
     get hero() { return this.p.entity }
     /** Enters a scene at once, as if chosen from the menu: params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
     async start(scene = 'play', params = {}) { await window.__gecoStart(scene, params); this.held.clear(); this.who = 0; await run(1 / 60) }
+    // What a script awaits is either one of these methods, or something of the game itself (await g.camera.portrait(boss)). In the second case nobody would let time pass: then it passes by itself, step by step.
+    busy = 0; on() { this.busy++ } off() { if (!--this.busy) this.free?.() }
+    /** Some steps, also while a menu or a conversation holds the game still. */
+    async beat(n = 1) { for (let i = 0; i < n; i++) { if (window.__geco.halt) throw new Error(window.__geco.halt); const g = G(); if (!g.paused) await window.__geco.tick(1); this.beats = (this.beats ?? 0) + 1; if (g.paused || this.beats % 2 === 0) g._frame(1 / 30, 1, false); await soon() } }
+    async alongside() {
+      let shut = 0
+      for (;;) {
+        if (this.busy) { await new Promise((r) => { this.free = r }); await soon(); continue } if (this.naps) { await sleep(5); continue }
+        await this.beat(); if (this.busy) continue; const g = G(), l = g.ui?.talk?.now, top = g.ui?.nav?.top, asks = l?.box.classList.contains('asks')
+        if (l && !asks) { if (++shut > 40) { shut = 0; l.read() } } else if (asks || (g.paused && top)) { if (++shut > 120) throw new Error(`${asks ? `The question "${l.box.querySelector('.words')?.textContent.trim()}"` : 'A menu'} is open, and the script waits for it to be answered. Start it without await, then answer: ${asks ? 'await t.read(0)' : "await t.click('…')"}.`) } else shut = 0
+      }
+    }
     /** Lets some seconds of game time pass. */
     async wait(seconds = 1) { await run(seconds, false) }
     /** Presses everything at random, like an impatient player; the same way every time. */
     async mash(seconds = 20, seed) { await window.__gecoMonkey(seconds, seed) }
     /** Lets time pass until fn() is true; fails after timeout seconds of game time. */
-    async until(fn, timeout = 30, what = String(fn)) { for (let t = 0; t < timeout; t += 0.1) { if (await fn()) return true; await run(0.1, false) } await run(0); throw new Error(`Waited ${timeout} s of game time, but this never happened: ${what}`) }
+    async until(fn, timeout = 30, what = String(fn)) { for (let t = 0; t < timeout; t += 0.1) { let v = fn(); if (typeof v?.then === 'function') { this.off(); try { v = await v } finally { this.on() } } if (v) return true; await run(0.1, false) } await run(0); throw new Error(`Waited ${timeout} s of game time, but this never happened: ${what}`) }
     send(o) { this.p.input.set(o) }
     /** Presses an action for one step. */
     press(...a) { this.send({ press: a }) }
@@ -29,8 +43,26 @@
     look(yaw, pitch) { const c = this.p.camera; if (yaw && typeof yaw === 'object') { const at = yaw.pos ?? yaw, h = this.hero, dx = (at.x ?? at[0]) - h.pos.x, dz = (at.z ?? at.at(-1)) - h.pos.z, dy = (at.y ?? 0) + (yaw.height ?? 0) * 0.6 - (h.pos.y + (h.eye ?? 1.6)); yaw = Math.atan2(dx, dz); pitch = pitch ?? -Math.atan2(dy, Math.hypot(dx, dz)) } c.yaw = yaw; if (pitch !== undefined) c.pitch = pitch; this.send({ yaw, ...(pitch !== undefined ? { pitch } : {}) }) }
     /** Walks the player's character to a place, an entity or the nearest thing with a tag, around obstacles. */
     async goTo(to, o = {}) { const g = G(), at = typeof to === 'string' ? g.nearest(this.hero.pos, to) : to; if (!at) throw new Error(`goTo('${to}'): nothing has that tag. Tags in use: ${[...new Set(g.entities.flatMap((e) => [...e.tags]))].join(', ')}`); const a = g.autopilot?.(this.p); if (!a) throw new Error('goTo needs the ai module.'); let done = false, bad; a.goTo(at, o).then(() => { done = true }, (e) => { bad = e }); await this.until(() => { if (bad) throw bad; return done }, o.timeout ?? 60, `reach ${typeof to === 'string' ? to : words(at.pos ?? at)}`); this.move(0, 0) }
-    /** Fights the nearest thing with a tag that can be reached until it is gone. Fails at once with the reason when none can. */
-    async fight(tag = 'enemy', o = {}) { const g = G(), a = g.autopilot(this.p), foe = typeof tag === 'string' ? a.reach(tag) ?? g.nearest(this.hero.pos, tag) : tag; if (!foe) throw new Error(`fight('${tag}'): nothing has that tag.`); let done = false, bad; a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); await this.until(() => { if (bad && this.hero.alive && foe.alive) throw bad; return done || !foe.alive || !this.hero.alive }, o.timeout ?? 60, `beat ${foe.label}`); this.move(0, 0) }
+    /** Fights the nearest thing with a tag that can be reached. True when it is gone, false when the hero died first. Fails at once with the reason when none can be reached. */
+async fight(tag = 'enemy', o = {}) {
+      const g = G(), a = g.autopilot(this.p), h = this.hero, foe = typeof tag === 'string' ? a.reach(tag) ?? g.nearest(h.pos, tag) : tag; if (!foe) throw new Error(`fight('${tag}'): nothing has that tag. Tags in use: ${[...new Set(g.entities.flatMap((e) => [...e.tags]))].join(', ')}`); let done = false, bad
+      a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); const over = () => done || !foe.alive || !h.alive || G().over || g.time < from, from = g.time
+      try { await this.until(() => { if (over()) return true; if (bad) throw bad }, o.timeout ?? 60, `beat ${foe.label}, which has ${Math.ceil(foe.hp)} of ${foe.maxHp} health left`) } finally { if (h.alive) a.stop(); this.release(); this.move(0, 0) } return !foe.alive
+    }
+    /** Reads a conversation to its end and gives what was said, a list of lines. Every answer (its number from 0, or its text) is for one question; it stops at the first question without one. */
+    async read(...answers) {
+      const said = [], now = () => G().ui?.talk?.now, plain = (e) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim(); let last, quiet = 0
+      for (let i = 0; i < 3000; i++) {
+        const l = now(); if (!l) { const top = G().ui?.nav?.top; if (top && !top.loose) break; if ((quiet += 0.1) > (G().filming ? 20 : 1)) break; await run(0.1, false); continue } quiet = 0
+        if (l !== last) { last = l; const who = plain(l.box.querySelector('.who,b')), text = plain(l.box.querySelector('.words')); said.push(who ? `${who}: ${text}` : text) }
+        if (l.box.classList.contains('asks')) {
+          const all = [...l.box.querySelectorAll('.ui-choices > *')], answer = answers.shift(); if (answer === undefined) return said
+          const e = typeof answer === 'number' ? all[answer] : all.find((x) => plain(x).toLowerCase().includes(String(answer).toLowerCase())); if (!e) throw new Error(`read(${JSON.stringify(answer)}): the question "${plain(l.box.querySelector('.words'))}" has no such answer. Answers: ${all.map(plain).join(' | ')}`); e.click()
+        } else l.read()
+        await this.beat(6)
+      }
+      if (!said.length) throw new Error(`read(): nobody says anything. ${G().ui?.nav?.top ? 'A menu is open: use click().' : 'Start the conversation first, for example with await t.use(somebody).'}`); return said
+    }
     /**
      * Plays by itself: fights what it can reach, takes what lies about, uses each thing once, answers menus and dialogues, visits the rooms, looks for the way on. Stops with a reason.
      * until: a scene, an event or a tag it should get to, or a test. seconds: game time, default 300.
@@ -56,7 +88,7 @@
         if (g.ui?.busy) {
           goal = null; const l = g.ui.nav.top; if (l) { if (l.ears) l.ears(); else { const key = l.el.textContent.slice(0, 60), n = menus.get(key) ?? 0; menus.set(key, n + 1); const items = [...l.el.querySelectorAll('[data-f]')].filter((x) => !x.disabled && x.getAttribute('aria-disabled') !== 'true' && x.getClientRects().length); if (n < 3 && items.length) items[n % items.length].click(); else g.ui.nav.press('back', { hand: 'key', id: 'keys' }); if (n > 12) items[items.length - 1]?.click() } } await sleep(5); await run(0.1, false); spent += 0.1; continue
         }
-        if (g.filming || !h) { if (g.filming) this.press(g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? 'confirm'); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }
+        if (g.filming || !h) { if (g.filming && !this.films) this.press(g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? 'confirm'); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }
         if (!h.alive) { goal = null; if ((dead += STEP) > 12) return out('stuck', { killedBy: lastHit, stuckAt: `${h.label} died, but the round goes on and nobody comes back` }); continue } dead = 0
         const a = g.autopilot(this.p), near = (e) => e.dist(h) + Math.abs(e.pos.y - h.pos.y) * 2, tried = (x) => tries.get(x) ?? 0, L = g._levels?.() ?? [], use = g._usable ?? []
         for (const e of g.entities) if (rival(e) && !met.has(e) && near(e) < 11 && g.physics.clear([h.pos.x, h.pos.y + 1.4, h.pos.z], [e.pos.x, e.pos.y + (e.height ?? 1) * 0.7, e.pos.z])) row(e)
@@ -113,15 +145,18 @@
     near(a, b, by = 0.1, message) { if (!(Math.abs(a - b) <= by)) throw new Error(`${message ? message + ': ' : ''}expected about ${b} (± ${by}), got ${a}.`) }
   }
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
-  const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => k !== 'constructor' && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
-  for (const k of METHODS) { const f = Pilot.prototype[k]; Pilot.prototype[k] = function (...a) { if (!this.inside) { const e = {}; Error.captureStackTrace?.(e); this.at = e; this.inside = true; try { return f.apply(this, a) } finally { this.inside = false } } return f.apply(this, a) } }
+  const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
+  for (const k of METHODS) { const f = Pilot.prototype[k]; Pilot.prototype[k] = function (...a) { if (!this.inside) { const e = {}; Error.captureStackTrace?.(e); this.at = e; this.inside = true; try { const r = f.apply(this, a); if (typeof r?.then !== 'function') return r; this.on(); return r.finally(() => this.off()) } finally { this.inside = false } } return f.apply(this, a) } }
   window.__gecoStart = async (scene, params = {}) => { const g = G(); g.paused = false; for (const p of g.players) if (!p.bot) p.input.free(); await g._enter(scene, g.ui?.shell?.chosen?.(scene, params) ?? params); document.querySelector('.ui-wipe')?.replaceChildren() /* pictures do not wait for the curtain */ }
   window.__gecoPilot = async (body, arg) => {
     const t = new Pilot(); if (arg !== undefined) t.arg = arg
-    try { await body(t, window.__geco.g); await run(0); await sleep(0); await sleep(0); return { lines: t.lines } } catch (e) {
+    // The script's own pauses in real time: nothing happens in the game meanwhile, so that it plays out the same way every time.
+    const later = window.setTimeout; t.naps = 0; window.setTimeout = (fn, ms, ...a) => { if (t.busy || (G()._inTick && !/geco-script-/.test(new Error().stack))) return later(fn, ms, ...a); t.naps++; return later(() => { try { fn(...a) } finally { t.naps-- } }, ms) }
+    let watch; const stop = new Promise((_, no) => { watch = setInterval(() => { if (window.__geco.halt) no(new Error(window.__geco.halt)) }, 200) }), work = (async () => { await body(t, window.__geco.g) })(); work.catch(() => {})
+    try { await Promise.race([work, stop, t.alongside()]); t.busy++; await run(0); await sleep(0); await sleep(0); return { lines: t.lines } } catch (e) {
       window.__geco.halt = ''; G()._frame(1 / 60, 1); const no = /\bt\.(\w+) is not a function/.exec(e?.message)
       return { lines: t.lines, error: { message: no && !(no[1] in t) ? `t.${no[1]}(): there is no such method. t has: ${METHODS.join(', ')}.` : `${!e?.name || e.name === 'Error' || e.name === 'GecoError' ? '' : e.name + ': '}${e?.message ?? e}`, stack: e?.stack, at: t.at?.stack } }
-    }
+    } finally { t.busy = 1; clearInterval(watch); window.setTimeout = later }
   }
 
   // ---- looking for things a player would complain about ----
@@ -157,16 +192,16 @@
     }).filter((x) => !x.drawn && x.alpha > 0.3)
     const css = document.head.appendChild(document.createElement('style')); css.id = id; css.textContent = '#geco * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; transition: none !important }'; return list
   }
-  /** Mashes buttons like an impatient player, repeatably. Whatever menu opens is left again after two seconds. Returns the milliseconds a step took. */
+  /** Mashes buttons like an impatient player, repeatably. Whatever menu opens is left again after two seconds. Returns the milliseconds an ordinary step took: a world that is built in between does not count. */
   window.__gecoMonkey = async (seconds, seed = 12345) => {
-    const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0, calls = 0, spent = 0; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav
+    const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0; const costs = []; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav
     const leave = () => { const l = nav?.top; if (!l) g.paused = false; else if (l.back) l.back(); else nav.press('ok', { hand: nav.hand, id: 'keys' }, false, l.player); if (nav?.top === l && l && held > 5) { nav.close(l); l.el.remove(); g.paused = false } }
     for (let t = 0, i = 0; t < seconds; t += 0.4, i++) {
       if (g.paused || (nav?.top && !nav.top.loose)) { if ((held += 0.4) > 2) leave() } else held = 0
       const a = rnd() * 6.28, fwd = rnd() < 0.65; p.input.set({ move: !fwd ? [Math.sin(a), Math.cos(a)] : i % 12 < 6 ? [Math.sin(a) * 0.4, 1] : [1, Math.sin(a) * 0.4], hold: acts.filter((n) => rnd() < (/gas|sprint/.test(n) ? 0.8 : 0.12)), press: acts.length ? [acts[Math.floor(rnd() * acts.length)]] : [] })
       if (g.inputs.usesPointer) await window.__gecoPointer('tap', 0.15 + rnd() * 0.7, 0.15 + rnd() * 0.7)
-      const t0 = performance.now(), n = window.__geco.played; if (g.paused) g._frame(0.4, 1, false); else await run(0.4, false); spent += performance.now() - t0; calls += (window.__geco.played - n) * 60
+      const t0 = performance.now(), n = window.__geco.played; if (g.paused) g._frame(0.4, 1, false); else await run(0.4, false); const steps = (window.__geco.played - n) * 60; if (steps > 1) costs.push((performance.now() - t0) / steps)
     }
-    p.input.free(); for (let i = 0; i < 4 && held > 0 && !g.over && (g.paused || (nav?.top && !nav.top.loose)); i++) { held = 9; leave(); await run(0.1, false) } await run(1 / 60); return spent / Math.max(1, calls)
+    p.input.free(); for (let i = 0; i < 4 && held > 0 && !g.over && (g.paused || (nav?.top && !nav.top.loose)); i++) { held = 9; leave(); await run(0.1, false) } await run(1 / 60); return costs.sort((a, b) => a - b)[costs.length >> 1] ?? 0
   }
 })()
