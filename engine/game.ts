@@ -83,6 +83,8 @@ export class Game {
   paused = false
   /** True once the round has been won or lost, until the next scene. */
   over = false
+  /** Was the last round won? */
+  won = false
   /** Seconds the drawing is ahead of the last step, 0..1 of a step. */
   alpha = 1
   readonly entities: Entity[] = []
@@ -191,7 +193,7 @@ export class Game {
   private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
     const first = !this.sceneName; if (!first) this._leave()
-    this.sceneName = name; this.sceneParams = params; this.over = false; this.speed = 1; this.state = {}
+    this.sceneName = name; this.sceneParams = params; this.over = this.won = false; this.speed = 1; this.state = {}
     this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
     this.rng.seed(`${this.seed}/${name}`)
     this.inTick = true

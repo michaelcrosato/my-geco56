@@ -9115,6 +9115,13 @@
   },
   {
    "on": "Game",
+   "name": "won",
+   "sig": "won",
+   "doc": "Was the last round won?",
+   "file": "engine/game.ts"
+  },
+  {
+   "on": "Game",
    "name": "world",
    "sig": "world(o?: WorldOptions): World",
    "doc": "Makes a landscape in one line: g.world({ biome: 'forest' }). Hills, ground, water, trees, grass, landmarks, sky.",

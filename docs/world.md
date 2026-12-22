@@ -1,4 +1,5 @@
 # Landscapes, plants and water
+> `g.world({ biome: 'forest' })` is a finished landscape in one line; `g.scatter`, `g.grass` and `g.water` add plants and water anywhere.
 
 ```ts
 const world = g.world({ biome: 'forest' })     // hills, ground, trees, grass, river, landmarks, sky, birdsong

@@ -19,7 +19,7 @@ import { test } from 'geco/test'
 test('the first beacon can be lit', async (t, g) => {
   await t.use('beacon'); t.equal(g.state.lit, 1)
 })
-test('a careless player loses', async (t, g) => { await t.until(() => g.over, 240); t.expect(!g.state.won) })
+test('a careless player loses', async (t, g) => { await t.until(() => g.over, 240); t.expect(!g.won) })
 test('fits an upright phone', async (t) => { await t.wait(2); await t.shot('phone') }, { device: 'portrait' })
 ```
 Write one test that plays the whole game from start to win; it finds more than any amount of reading. To reach late parts quickly, set the state: `g.go('play', { level: 3 })`, `g.state.gold = 500`, `t.hero.hp = 1e4`. To balance a game, play it many times with a simple bot in `update` and log the results.

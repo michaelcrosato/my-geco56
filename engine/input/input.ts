@@ -152,6 +152,8 @@ export class Input {
     if (o.down !== undefined) f.down = o.down
     if (o.tap) f.tap = 2
   }
+  /** @internal Holds one action or lets it go, and leaves the others as they are. */
+  _thumb(action: string, on: boolean) { const f: Forced = this.forced ??= { hold: new Set(), press: new Set(), down: false, tap: 0 }; if (on) { this.bit(action, 'set'); f.hold.add(action) } else f.hold.delete(action) }
   /** Gives control back to the person. */
   free() { this.forced = null }
   get isForced() { return !!this.forced }

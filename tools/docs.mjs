@@ -8,6 +8,9 @@ export const topics = () => fs.readdirSync(dir).filter((f) => f.endsWith('.md'))
 const optionLines = (o) => Object.entries(o.props).map(([k, p]) => `  ${k}${p.optional ? '?' : ''}: ${p.type.length > 110 ? p.type.slice(0, 107) + '…' : p.type}${p.doc ? `   ${p.doc}` : ''}`)
 export function docs(what) {
   const all = topics()
+  // Several at once: ./geco docs camera sky g.character
+  const parts = (what ?? '').trim().split(/[\s,]+/).filter(Boolean); if (parts.length > 1) { const a = api(), known = (x) => all.some((t) => t.name === x.toLowerCase()) || a.options[x] || /^[a-z]+\.\w+/i.test(x); if (parts.every(known)) return parts.map((x) => docs(x)).join('\n\n--------\n\n') }
+  if (what === 'g' || what === 'Game') { const list = api().methods.filter((m) => m.on === "Game"), short = (t) => t.split(/(?<=[.])\s/)[0].slice(0, 100); return `Everything on g. One in full: ./geco docs g.character\n${list.map((m) => `  g.${m.sig.replace(/: void$/, '').slice(0, 120)}   ${short(m.doc)}`).join('\n')}` }
   if (!what) return `Topics (./geco docs <topic>):\n${all.map((t) => `  ${t.name.padEnd(12)} ${t.line}`).join('\n')}\n\nAlso: ./geco docs g.character   one method and all its options\n      ./geco docs Character     everything on a class\n      ./geco docs <any words>   search`
   const t = all.find((x) => x.name === what.toLowerCase()); if (t) return fs.readFileSync(path.join(dir, t.name + '.md'), 'utf8').trim()
   const a = api(), q = what.replace(/^(g|hero|e|self|player)\./, '').replace(/\(.*$/, '')

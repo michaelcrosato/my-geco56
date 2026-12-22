@@ -381,7 +381,7 @@ export class Shell {
   // ---- winning and losing ----
   end(won: boolean, o: EndOptions) {
     const { g } = this; if (g.over || g.demo) return
-    g.over = true; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9
+    g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9
     const { level, mode } = this.run, id = level && this.name(level, mode); if (won && id) { const was = g.save.$won?.[id]?.stars ?? 0; g.save.$won = { ...g.save.$won, [id]: { stars: Math.max(was, o.stars ?? 0) } } }
     g.after(o.delay ?? 1.2, () => this.showEnd(won, o))
   }

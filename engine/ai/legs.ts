@@ -310,7 +310,7 @@ export class Legs {
     if (this.walker) { e.vel.x = this.air.vx; e.vel.z = this.air.vz; spring(e, H); this.air.lands = T } else { this.vy = Math.sqrt(2 * G * H); e.emit('jump') }
   }
   private runup: { x: number; z: number; t: number; back: boolean } | null = null
-  private off(h: Hop, fall: boolean) { const d = Math.hypot(h.b.x - this.e.pos.x, h.b.z - this.e.pos.z) || 1; this.runup = null; this.air = { h, t: 0, vx: (h.b.x - this.e.pos.x) / d * this.top, vz: (h.b.z - this.e.pos.z) / d * this.top, fall }; if (!fall && this.g.inputs.index.has('jump')) this.pilot!.input.set({ press: ['jump'], hold: ['jump'] }) }
+  private off(h: Hop, fall: boolean) { const d = Math.hypot(h.b.x - this.e.pos.x, h.b.z - this.e.pos.z) || 1; this.runup = null; this.air = { h, t: 0, vx: (h.b.x - this.e.pos.x) / d * this.top, vz: (h.b.z - this.e.pos.z) / d * this.top, fall }; if (!fall && this.g.inputs.index.has('jump')) { this.pilot!.input.set({ press: ['jump'] }); this.pilot!.input._thumb('jump', true) } }
   /** One step in the air. True while it is still on its way. */
   private flying(dt: number): boolean {
     const a = this.air!, e = this.e as any, p = this.e.pos, b = a.h.b, d = Math.hypot(b.x - p.x, b.z - p.z); a.t += dt; this.stuck = 0
@@ -319,11 +319,11 @@ export class Legs {
     if ((a.t > 0.18 && down && (Math.abs(y - b.y) < 0.6 || !a.fall)) || a.t > 4) { this.landed(d < 1.4 && Math.abs(y - b.y) < 0.9); return false }
     if (this.pilot && !a.fall && this.g.inputs.index.has('jump')) {
       // Let go at the top; a second jump, if there is one, when the first will not reach.
-      const falling = e.vel.y < -0.5, short = d > 0.6 && falling && y < b.y + d * 0.55; this.pilot.input.set(short && !a.again && (e.jumps ?? 1) > 1 ? { press: ['jump'], hold: ['jump'] } : { hold: falling && !a.again ? [] : ['jump'] }); if (short) a.again = true
+      const falling = e.vel.y < -0.5, short = d > 0.6 && falling && y < b.y + d * 0.55; const again = short && !a.again && (e.jumps ?? 1) > 1; if (again) this.pilot.input.set({ press: ['jump'] }); this.pilot.input._thumb('jump', again || !(falling && !a.again)); if (short) a.again = true
     }
     const l = d > 0.15 ? Math.hypot(a.vx, a.vz) / d : 0; this.want.x = (b.x - p.x) * l; this.want.z = (b.z - p.z) * l; if (this.walker && !this.pilot && !a.fall && !down) { e.vel.x = this.want.x; e.vel.z = this.want.z } return true
   }
-  private landed(ok: boolean) { if (this.pilot && this.g.inputs.index.has('jump')) this.pilot.input.set({ hold: [] }); this.air = null; this.k++; if (!ok) { this.route = null; this.redo = 0; this.goal.set(Infinity, 0, 0) } }
+  private landed(ok: boolean) { if (this.pilot && this.g.inputs.index.has('jump')) this.pilot.input._thumb('jump', false); this.air = null; this.k++; if (!ok) { this.route = null; this.redo = 0; this.goal.set(Infinity, 0, 0) } }
 
   // ---- one step ----
   /** @internal */ tick(dt: number) {

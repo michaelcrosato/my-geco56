@@ -19,9 +19,11 @@ export async function openPlay(built, o = {}) {
   return s
 }
 /** Prints problems, errors first, each with its place in the game's code. */
-export function printProblems(list, max = 10) {
-  const errors = list.filter((p) => p.level === 'error'), warns = list.filter((p) => p.level !== 'error')
+export function printProblems(given, max = 8) {
+  // The same mistake turns up on every device and in every scene: say it once.
+  const once = new Map(); for (const p of given) { const key = p.level + p.text.replace(/^scene "[^"]*": /, '').split('\n  At:')[0], was = once.get(key); if (was) was.count = Math.max(was.count ?? 1, p.count ?? 1); else once.set(key, { ...p }) }
+  const list = [...once.values()], errors = list.filter((p) => p.level === 'error'), warns = list.filter((p) => p.level !== 'error')
   for (const p of [...errors, ...warns].slice(0, max)) console.log(`${p.level === 'error' ? 'ERROR' : 'warning'}${p.count > 1 ? ` (${p.count} times)` : ''}: ${p.text}`)
-  if (list.length > max) console.log(`… and ${list.length - max} more`)
+  if (list.length > max) console.log(`… and ${list.length - max} more; the first ones usually cause the rest`)
   return errors.length
 }
