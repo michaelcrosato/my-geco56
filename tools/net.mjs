@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildGame, findGame, UsageError, ROOT } from './build.mjs'
-import { browser, closeBrowser, mapStack } from './browser.mjs'
+import { browser, closeBrowser, mapStack, unseen } from './browser.mjs'
 
 const PAGES = [ // Machines that differ in everything the rules must not depend on.
   { name: 'Ann', size: [960, 540], quality: 'high', fps: 60 }, { name: 'Bob', size: [390, 844], quality: 'low', fps: 30 }, { name: 'Cy', size: [1280, 720], quality: 'medium', fps: 47 }, { name: 'Dee', size: [640, 360], quality: 'low', fps: 60 },
@@ -46,7 +46,7 @@ export async function net(name, flags = {}) {
   const built = await buildGame(game); for (const w of built.warnings) console.log('warning:', w)
   const b = await browser(), ctx = await b.newContext(), pages = [], script = fs.readFileSync(path.join(ROOT, 'tools', 'net-page.js'), 'utf8'), where = flags.public ? ['public'] : flags.relay ? [String(flags.relay)] : ['tabs']
   let made = 0; const open = async () => {
-    const nr = made++, o = PAGES[nr % PAGES.length], p = await ctx.newPage(), log = []; await p.setViewportSize({ width: o.size[0], height: o.size[1] }); p.on('pageerror', (e) => log.push({ level: 'error', text: e.message, stack: e.stack }))
+    const nr = made++, o = PAGES[nr % PAGES.length], p = await ctx.newPage(), log = []; await p.setViewportSize({ width: o.size[0], height: o.size[1] }); p.on('pageerror', (e) => log.push({ level: 'error', text: e.message, stack: e.stack })); await unseen(p)
     await p.addInitScript(([t, fps]) => {
       window.__GECO_TOOL = t; const raf = requestAnimationFrame.bind(window); if (fps >= 60) return
       let left = 0, last = 0; const due = []; window.requestAnimationFrame = (f) => due.push(f) // draws less often, and not evenly

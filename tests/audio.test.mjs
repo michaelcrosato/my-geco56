@@ -5,6 +5,7 @@ import path from 'node:path'
 import { build } from 'esbuild'
 import { play } from './harness.mjs'
 import { ROOT } from '../tools/build.mjs'
+import { patience } from '../tools/browser.mjs'
 
 // The synthesiser and the composer hold no Web Audio, so they are tested here directly.
 const tmp = path.join(ROOT, '.cache', 'tests', `audio-${process.pid}.mjs`); fs.mkdirSync(path.dirname(tmp), { recursive: true })
@@ -92,16 +93,18 @@ test('composed music comes out at a good level, moves with the mood, and changes
 })
 test('a recorded track runs across its loop without a hole, and drums join it in time when the action rises', { skip: !library['music:chip_stage_2'] }, async () => {
   const s = await play(`g.box({ pos: [0, 1, 0] }); g.state.track = 'chip_stage_2'`, { live: true, tool: { mute: false } })
-  const r = await s.page.evaluate(async () => {
+  const r = await s.page.evaluate(async (longest) => {
     const g = window.__geco.g, a = g.audio, c = a.ctx, m = g.assets.meta('music', 'chip_stage_2'), wait = (ms) => new Promise((r) => setTimeout(r, ms)); await wait(300); if (c.state !== 'running') return
-    const tap = c.createScriptProcessor(2048, 1, 1), heard = []; tap.onaudioprocess = (e) => heard.push(...e.inputBuffer.getChannelData(0)); a.mixer.graph.bus.music.connect(tap); tap.connect(c.destination)
-    g.music('chip_stage_2', { from: m.loopEnd - 2.5, fade: 0.01 }); for (let i = 0; i < 80 && !g.music.beat; i++) await wait(50); await wait(5200); const beat = g.music.beat; g.music.mood(1); await wait(2600)
+    // Listens on the thread of the sound, where nothing is lost while the page is busy.
+    await c.audioWorklet.addModule(URL.createObjectURL(new Blob([`registerProcessor('tap', class extends AudioWorkletProcessor { process([i]) { this.port.postMessage(i[0]?.slice() ?? new Float32Array(128)); return true } })`], { type: 'text/javascript' })))
+    const tap = new AudioWorkletNode(c, 'tap', { channelCount: 1, channelCountMode: 'explicit' }), heard = []; tap.port.onmessage = (e) => { for (const v of e.data) heard.push(v) }; a.mixer.graph.bus.music.connect(tap); tap.connect(c.destination)
+    g.music('chip_stage_2', { from: m.loopEnd - 2.5, fade: 0.01 }); for (let i = 0; i < 80 && !g.music.beat; i++) await wait(50); await wait(5200); const beat = g.music.beat; g.music.mood(1); for (let t = 0; t < longest && !a.music.drums?.start; t += 50) await wait(50); await wait(300)
     const file = (await c.decodeAudioData((await g.assets.bytes('music', 'chip_stage_2')).slice().buffer)).getChannelData(0), at = (t) => Math.round(t * c.sampleRate), want = [...file.subarray(at(m.loopEnd - 2.5), at(m.loopEnd)), ...file.subarray(at(m.loopStart), at(m.loopStart + 2.2))]
     const w = at(0.02), env = (x) => Array.from({ length: Math.floor(x.length / w) }, (_, i) => { let e = 0; for (let j = 0; j < w; j++) e += x[i * w + j] ** 2; return Math.log10(e / w + 1e-5) }), A = env(want), B = env(heard); let best = 0
     for (let d = 0; d + A.length < B.length; d++) { let ma = 0, mb = 0, ab = 0, aa = 0, bb = 0; for (let i = 0; i < A.length; i++) { ma += A[i] / A.length; mb += B[d + i] / A.length } for (let i = 0; i < A.length; i++) { const p = A[i] - ma, q = B[d + i] - mb; ab += p * q; aa += p * p; bb += q * q } best = Math.max(best, ab / Math.sqrt(aa * bb)) }
-    const off = a.music.drums && ((a.music.drums.start - a.music.nextBar(a.music.cur, a.music.drums.start - 0.02)) * m.bpm / 60); return { best, beat, bpm: g.music.bpm, off }
-  })
-  if (r) { assert.ok(r.best > 0.85, `what was heard is like the file only to ${r.best.toFixed(2)}`); assert.equal(r.bpm, 154); assert.ok(r.beat > 11 && r.beat < 17, `beat ${r.beat}`); assert.ok(Math.abs(r.off) < 0.05, `the drums are ${r.off} beats off`) }
+    const start = a.music.drums?.start, off = start ? (start - a.music.nextBar(a.music.cur, start - 0.02)) * m.bpm / 60 : undefined; return { best, beat, bpm: g.music.bpm, off }
+  }, await patience(2600))
+  if (r) { assert.ok(r.best > 0.85, `what was heard is like the file only to ${r.best.toFixed(2)}`); assert.equal(r.bpm, 154); assert.ok(r.beat > 11 && r.beat < 17, `beat ${r.beat}`); assert.ok(Math.abs(r.off) < 0.05, r.off === undefined ? 'no drums came' : `the drums are ${r.off} beats off`) }
   assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('library sounds are found by family and place, and loops join up in this browser', { skip: !library['ambience:dungeon'] }, async () => {

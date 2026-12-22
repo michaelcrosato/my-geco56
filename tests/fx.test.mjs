@@ -7,7 +7,7 @@ import { play } from './harness.mjs'
 const listen = (s) => { const bad = []; s.page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) bad.push(m.text().slice(0, 300)) }); return bad }
 
 for (const look of ['natural', 'toon']) test(`every effect plays without a complaint in the ${look} look, and leaves nothing behind`, async () => {
-  const s = await play(`g.plane({ size: 60 }); g.capsule({ pos: [0, 0.9, 0], h: 1.8, tag: 'dummy', body: 'none' }); g.camera.look([0, 4, -12], [0, 1, 0])`, { config: `look: '${look}'` }), bad = listen(s)
+  const s = await play(`g.plane({ size: 60 }); g.capsule({ pos: [0, 0.9, 0], h: 1.8, tag: 'dummy', body: 'none' }); g.camera.look([0, 4, -12], [0, 1, 0])`, { sees: true, config: `look: '${look}'` }), bad = listen(s)
   const out = await s.eval(async (g) => {
     const quiet = [], sys = g.fx.system; await __geco.run(0.2)
     for (const n of g.fx.names()) {
@@ -71,7 +71,7 @@ test('the guide names every effect and marks the lasting ones', async () => {
   assert.deepEqual(table.sort(), Object.entries(all).map(([n, lasts]) => n + (lasts ? '∞' : '')).sort(), 'Correct the table in docs/fx.md.')
 })
 test('five thousand particles stay within a handful of draw calls', async () => {
-  const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 8, -22], [0, 1, 6])`, { tool: { quality: 'high' } }), bad = listen(s)
+  const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 8, -22], [0, 1, 6])`, { sees: true, tool: { quality: 'high' } }), bad = listen(s)
   const r = await s.eval(async (g) => {
     const names = ['fire', 'smoke', 'aura', 'snow', 'fountain', 'portal'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 200; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2 }); if (k % 3 === 2) await __geco.run(0.4) }
     g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const gl = g.render.gl, late = g.render.pipeline.late, draw = gl.render; let calls = 0; gl.render = function (sc, cam) { const n = gl.info.render.calls; draw.call(gl, sc, cam); if (sc === late) calls = gl.info.render.calls - n }; __geco.draw(); gl.render = draw; return { live: P.n, calls }

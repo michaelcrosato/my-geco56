@@ -1,12 +1,12 @@
 name: test
-on: [workflow_dispatch]
+on: [push, pull_request]
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -15,4 +15,4 @@ jobs:
       - uses: actions/checkout@v4
       # one command, on a machine that has nothing of ours
       - run: ./setup
-      - run: npm test -- --shard ${{ matrix.part }}/10
+      - run: npm test -- --shard ${{ matrix.part }}/10 --log

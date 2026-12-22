@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { buildGame, ROOT } from '../tools/build.mjs'
-import { browser, closeBrowser } from '../tools/browser.mjs'
+import { browser, closeBrowser, unseen } from '../tools/browser.mjs'
 import { net } from '../tools/net.mjs'
 import { play } from './harness.mjs'
 import { startRelay } from '../tools/relay.mjs'
@@ -19,7 +19,7 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
   fs.writeFileSync(path.join(dir, 'main.ts'), /\bgame\s*\(/.test(body) ? body : `import { game } from 'geco'\ngame({ title: 'Net test ${dirs.length}', controls: ['jump'], players: { max: 4, online: true, ${config} }, play(g, params) {\n${body}\n} })\n`)
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), ctx = await (await browser()).newContext({ viewport: { width: 320, height: 180 } }), pages = []
   const add = async (name, hash = '') => {
-    const p = await ctx.newPage(), x = { p, name, eval: (fn, arg) => p.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) }; p.on('pageerror', (e) => { x.crash = e.message })
+    const p = await ctx.newPage(), x = { p, name, eval: (fn, arg) => p.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) }; p.on('pageerror', (e) => { x.crash = e.message }); await unseen(p)
     await p.addInitScript((t) => { window.__GECO_TOOL = t }, { quality: 'low', mute: true, net: { where: ['tabs'], sim, ...tool } }); await p.goto(pathToFileURL(built.file).href + hash); await p.waitForFunction(() => window.__geco?.ready || window.__geco?.failed)
     await x.eval((g, n) => { if (g?.net) g.net.name = n }, name); pages.push(x); return x
   }
@@ -142,8 +142,8 @@ test('phones are controllers for a big screen: they join, steer the menus and pl
   fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'\ngame({ title: 'Pads', controls: ['jump'], players: { max: 2, bots: true }, play(g) { g.plane({ size: 40, mat: 'olive' }); g.state.jumps = [0, 0]; for (const p of g.players) p.entity = g.ball({ pos: [p.index * 3, 1, 0] }); g.update(() => { g.players.forEach((p) => { if (p.input.pressed('jump')) g.state.jumps[p.index]++; g.state.moved ||= p.input.move.y > 0.5 }) }) } })\n`)
   const relay = await startRelay({ port: 0, file: (await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' })).file }), url = `http://localhost:${relay.port}/`, br = await browser(), tv = await (await br.newContext({ viewport: { width: 640, height: 360 } })).newPage(), until = (p, fn) => p.waitForFunction(fn, null, { timeout: 9000 }); let other
   try {
-    await tv.addInitScript(() => { window.__GECO_TOOL = { quality: 'low', mute: true, scene: 'play' } }); await tv.goto(url); await until(tv, () => window.__geco?.ready); if (!await tv.evaluate(() => window.__geco.g.net.canPads)) return t.skip('needs the finished input module')
-    const code = await tv.evaluate(() => window.__geco.g.net.openPads()), phone = await (other = await br.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })).newPage(); await phone.goto(`${url}#pad=${code}`)
+    await unseen(tv); await tv.addInitScript(() => { window.__GECO_TOOL = { quality: 'low', mute: true, scene: 'play' } }); await tv.goto(url); await until(tv, () => window.__geco?.ready); if (!await tv.evaluate(() => window.__geco.g.net.canPads)) return t.skip('needs the finished input module')
+    const code = await tv.evaluate(() => window.__geco.g.net.openPads()), phone = await (other = await br.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })).newPage(); await unseen(phone); await phone.goto(`${url}#pad=${code}`)
     await until(tv, () => window.__geco.g.net.pads.phones.size === 1); await until(phone, () => document.querySelector('.pad') && !document.querySelector('.pad.menu')) // the game runs, so it shows sticks and buttons
     const at = await phone.evaluate(() => { const r = document.querySelector('.g-touch .g-btn').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }), cdp = await phone.context().newCDPSession(phone), touch = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y], id) => ({ x, y, id })) })
     await phone.touchscreen.tap(...at); await until(tv, () => window.__geco.g.state.jumps[0] === 1); await touch('touchStart', [90, 300]); for (let y = 290; y >= 240; y -= 10) await touch('touchMove', [90, y]); await until(tv, () => window.__geco.g.state.moved); await touch('touchEnd')
@@ -173,7 +173,7 @@ test('values that cannot travel are named', async () => {
 })
 test('a game without online play says how to add it', async () => {
   const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-off`); fs.mkdirSync(dir, { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'\ngame({ title: 'Alone', play(g) { const two = g.players.length + 1; g.state.roots = [Math.pow(two, 0.5), two ** 0.5, Math.sin(two)]; g.on('hello', (p, x) => { g.state.got = [p.name, x] }) } })\n`)
-  const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), p = await (await browser()).newPage(); await p.goto(pathToFileURL(built.file).href); await p.waitForFunction(() => window.__geco?.ready)
+  const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), p = await (await browser()).newPage(); await unseen(p); await p.goto(pathToFileURL(built.file).href); await p.waitForFunction(() => window.__geco?.ready)
   assert.equal(await p.evaluate(() => window.__geco.g.net.create().catch((e) => e.message)), 'This game is not set up for online play.\n  Fix: Add it: game({ players: { max: 4, online: true } }).')
   await p.evaluate(() => window.__geco.g.net.send('hello', [1])); await p.waitForFunction(() => window.__geco.g.state.got); assert.deepEqual(await p.evaluate(() => window.__geco.g.state.got), ['Player 1', [1]]); assert.equal(await p.evaluate(() => String(Math.sin).includes('native')), true)
   assert.deepEqual(await p.evaluate(async () => { const { g } = window.__geco; await g._enter('play', {}); return [...g.state.roots, window.__geco.reports.length] }), [Math.SQRT2, Math.SQRT2, Math.sin(2), 0]); await p.close() // with the browser's own functions
