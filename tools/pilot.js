@@ -3,13 +3,14 @@
   const G = () => window.__geco.g, run = (s, draw = true) => window.__geco.run(s, draw), sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const words = (v) => { try { return typeof v === 'string' ? v : v?.isVector3 ? `(${v.toArray().map((x) => +x.toFixed(2)).join(', ')})` : JSON.stringify(v, (k, x) => x?.isVector3 ? x.toArray().map((n) => +n.toFixed(2)) : typeof x === 'number' ? +x.toFixed(3) : x && typeof x === 'object' && x.constructor?.name !== 'Object' && !Array.isArray(x) && k ? `<${x.label ?? x.constructor?.name}>` : x) } catch { return String(v) } }
   class Pilot {
-    lines = []; who = 0; held = new Set()
+    lines = []; held = new Set()
+    /** Which player the script steers: 1 is the second. */ who = 0
     /** What --each gave this run. */ arg = {}
     get g() { return G() }
-    get p() { return G().players[this.who] }
-    get hero() { return this.p?.entity }
-    /** Enters a scene at once, as if chosen from the menu: params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option. */
-    async start(scene = 'play', params = {}) { await window.__gecoStart(scene, params); this.held.clear(); await run(1 / 60) }
+    get p() { const all = G().players; return all[this.who] ?? (() => { throw new Error(`t.who = ${this.who}: ${all.length === 1 ? 'only one person plays' : `there are ${all.length} players, counted from 0`}. Seat more: await t.start('play', { players: 2 })`) })() }
+    get hero() { return this.p.entity }
+    /** Enters a scene at once, as if chosen from the menu: params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
+    async start(scene = 'play', params = {}) { await window.__gecoStart(scene, params); this.held.clear(); this.who = 0; await run(1 / 60) }
     /** Lets some seconds of game time pass. */
     async wait(seconds = 1) { await run(seconds, false) }
     /** Presses everything at random, like an impatient player; the same way every time. */
@@ -56,7 +57,7 @@
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
   const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => k !== 'constructor' && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
   for (const k of METHODS) { const f = Pilot.prototype[k]; Pilot.prototype[k] = function (...a) { if (!this.inside) { const e = {}; Error.captureStackTrace?.(e); this.at = e; this.inside = true; try { return f.apply(this, a) } finally { this.inside = false } } return f.apply(this, a) } }
-  window.__gecoStart = async (scene, params = {}) => { const g = G(); g.paused = false; for (const p of g.players) if (!p.bot) p.input.free(); await g._enter(scene, g.ui?.shell?.chosen?.(scene, params) ?? params) }
+  window.__gecoStart = async (scene, params = {}) => { const g = G(); g.paused = false; for (const p of g.players) if (!p.bot) p.input.free(); await g._enter(scene, g.ui?.shell?.chosen?.(scene, params) ?? params); document.querySelector('.ui-wipe')?.replaceChildren() /* pictures do not wait for the curtain */ }
   window.__gecoPilot = async (body, arg) => {
     const t = new Pilot(); if (arg !== undefined) t.arg = arg
     try { await body(t, window.__geco.g); await run(0); await sleep(0); await sleep(0); return { lines: t.lines } } catch (e) {

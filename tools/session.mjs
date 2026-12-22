@@ -64,7 +64,7 @@ export async function openPlay(built, o = {}) {
       const stack = s.log.splice(i, 1)[0]; return { ...r, error: { message: `${stack.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, '')}\nIs an await missing before it?`, ...places(built, script, { stack }) } } } finally { clearTimeout(stop); clearTimeout(kill) }
   }
   /** Problems whose place is in the script itself say so. */
-  const problems = s.problems; s.problems = async () => (await problems()).map((p) => { const at = script && p.stack?.includes(script.nr) ? places(built, script, p).script : undefined; return at ? { ...p, text: `${p.text.split('\n  At:')[0].replace(/^PAGE ERROR /, '')}\n  At: ${at}` } : p })
+  const problems = s.problems; s.problems = async () => (await problems()).map((p) => { const at = script && p.stack?.includes(script.nr) ? places(built, script, p) : {}; return at.script ? { ...p, text: `${p.text.split('\n  At:')[0].replace(/^PAGE ERROR /, '')}\n  At: ${at.game ? `${at.game}\n  Called at: ` : ''}${at.script}` } : p })
   s.shoot = async (label) => { if (!s.dead) shots.push({ png: await s.page.screenshot(), label }) }
   /** Seconds of play so far, in all scenes. */
   s.played = async () => s.dead ? 0 : s.page.evaluate(() => window.__geco.played)

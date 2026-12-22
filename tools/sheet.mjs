@@ -39,7 +39,7 @@ export async function sheet(shots, file, o = {}) {
   const { width, height, places } = plan(items, o), comp = []
   for (const { s, x, y, w, h } of places) {
     comp.push((async () => ({ input: await sharp(s.png).resize(w - 4, h - 4, { fit: 'fill' }).toBuffer(), left: x + 2, top: y + STRIP }))())
-    const all = String(s.label ?? ''), room = Math.max(3, Math.floor((w - 6) / 7.2)), t = esc(all.length > room ? all.slice(0, room - 1) + '…' : all); if (t) comp.push({ input: Buffer.from(`<svg width="${w}" height="${STRIP}"><text x="4" y="15" font-family="sans-serif" font-size="13" font-weight="600" fill="#e9edf5">${t}</text></svg>`), left: x, top: y })
+    const all = String(s.label ?? ''), room = Math.max(3, Math.floor((w - 6) / 7.2)), bare = all.length > room ? all.replace(/\bportrait\b(: | · | )?/, '') : all /* an upright picture shows that it is one */, t = esc(bare.length > room ? bare.slice(0, Math.floor(room / 2) - 1) + '…' + bare.slice(-Math.ceil(room / 2)) : bare); if (t) comp.push({ input: Buffer.from(`<svg width="${w}" height="${STRIP}"><text x="4" y="15" font-family="sans-serif" font-size="13" font-weight="600" fill="#e9edf5">${t}</text></svg>`), left: x, top: y })
   }
   await sharp({ create: { width, height, channels: 3, background: '#16181d' } }).composite(await Promise.all(comp)).jpeg({ quality: 84 }).toFile(file); return file
 }

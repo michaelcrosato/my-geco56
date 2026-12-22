@@ -7,7 +7,7 @@ import { closeBrowser, DEVICES } from './browser.mjs'
 import { voices, voiceSummary } from './voice.mjs'
 import { hint, prepare, rel, size } from './run.mjs'
 
-const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast']
+const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine']
 Object.assign(voices, { install: true, tell: (t) => console.log(t) })
 process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0) }) // ./geco … | head
 for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split(/=(.*)/s); flags[k] = v ?? (!SWITCHES.includes(k) && rest[i + 1] !== undefined && !rest[i + 1].startsWith('--') ? rest[++i] : true) } else args.push(rest[i]) }
@@ -17,8 +17,9 @@ const TEST = `import { test } from 'geco/test'
 // Holds for any game. Add one that plays yours from start to win: ./geco docs testing
 test('a minute of random play breaks nothing', async (t, g) => { await t.mash(60); t.expect(g.entities.length > 0, 'something is there') })
 `
+/** takes: the flags it knows. */
 const COMMANDS = {
-  new: { use: 'new <name> [--from <example>]', about: 'start a game in games/<name>/main.ts' , run() {
+  new: { takes: 'from', use: 'new <name> [--from <example>]', about: 'start a game in games/<name>/main.ts' , run() {
     const name = args[0]; if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new UsageError('Give the game a short name.', 'Lower case letters, digits and dashes: ./geco new star-farm')
     const dir = path.join(ROOT, 'games', name); if (fs.existsSync(dir)) throw new UsageError(`games/${name} exists already.`, 'Pick another name, or edit that game.')
     const from = path.join(ROOT, 'examples', String(flags.from ?? 'starter')); if (!fs.existsSync(path.join(from, 'main.ts'))) throw new UsageError(`There is no example called "${flags.from}".`, `Examples: ${fs.readdirSync(path.join(ROOT, 'examples')).filter((f) => fs.existsSync(path.join(ROOT, 'examples', f, 'main.ts'))).join(', ')}.`)
@@ -26,28 +27,36 @@ const COMMANDS = {
     fs.mkdirSync(path.join(dir, 'tests')); fs.writeFileSync(path.join(dir, 'tests', 'play.ts'), TEST)
     console.log(`Made ${rel(path.join(dir, 'main.ts'))}. Edit it, then: ./geco check ${name}`)
   } },
-  check: { use: 'check <game>', about: 'types, build, a run on computer, phone and TV, problems, your tests, one sheet of pictures', async run() { await (await import('./check.mjs')).check(args, flags) } },
-  tour: { use: 'tour <game> [--device desktop,phone]', about: 'one sheet with every screen: title, modes, levels, how to play, settings, each level at its start and after 5 s, pause, win, lose', async run() { await (await import('./tour.mjs')).tour(args, flags) } },
-  play: { use: "play <game> '<script>' | a.js b.js … | --auto  [--device desktop,phone] [--each '[{\"level\":1},{\"level\":2}]' | --each levels] [--seeds 1,2,3]", about: 'plays by scripts with t and g, every script with every device, params and seed at the same time; t.shot() takes pictures, all on one sheet. --auto: the computer plays, for the balance', async run() { await (await import('./play.mjs')).play(args, flags) } },
-  shot: { use: 'shot <game> [--at 1,5,20] [--view x,y,z:x,y,z] [--eval "g.time"]', about: 'pictures at moments of an untouched run; --device, --each and --seeds as in play', async run() { await (await import('./play.mjs')).shot(args, flags) } },
-  test: { use: 'test <game> [name]', about: "runs the game's own tests (games/<name>/tests/*.ts)", async run() { if (await (await import('./check.mjs')).test(args, flags)) process.exitCode = 1 } },
-  build: { use: 'build <game> --out file.html [--assets] [--fast]', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys and touch (--fast: only writes it)', async run() {
+  check: { takes: 'out scene params seed quality limit', use: 'check <game>', about: 'types, build, a run on computer, phone and TV, problems, your tests, one sheet of pictures', async run() { await (await import('./check.mjs')).check(args, flags) } },
+  tour: { takes: 'out device seed quality', use: 'tour <game> [--device desktop,phone]', about: 'one sheet with every screen: title, modes, levels, how to play, settings, each level at its start and after 5 s, pause, win, lose', async run() { await (await import('./tour.mjs')).tour(args, flags) } },
+  play: { takes: 'out name file device each seeds seed params scene quality limit auto seconds', use: "play <game> '<script>' | a.js b.js … | --auto  [--device desktop,phone] [--each '[{\"level\":1},{\"level\":2}]' | --each levels] [--seeds 1,2,3]", about: 'plays by scripts with t and g, every script with every device, params and seed at the same time; t.shot() takes pictures, all on one sheet. --auto: the computer plays, for the balance', async run() { await (await import('./play.mjs')).play(args, flags) } },
+  shot: { takes: 'out name at view eval device each seeds seed params scene quality', use: 'shot <game> [--at 1,5,20] [--view x,y,z:x,y,z] [--eval "g.time"]', about: 'pictures at moments of an untouched run; --device, --each and --seeds as in play', async run() { await (await import('./play.mjs')).shot(args, flags) } },
+  test: { takes: 'limit', use: 'test <game> [name]', about: "runs the game's own tests (games/<name>/tests/*.ts)", async run() { if (await (await import('./check.mjs')).test(args, flags)) process.exitCode = 1 } },
+  build: { takes: 'out assets fast', use: 'build <game> --out file.html [--assets] [--fast]', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys and touch (--fast: only writes it)', async run() {
     const game = findGame(args[0]), b = await prepare(game), out = flags.out ? path.resolve(String(flags.out)) : b.file; if (flags.out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.copyFileSync(b.file, out) }
     console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w)
     if (flags.out && !flags.fast && !await (await import('./ship.mjs')).prove(b, out, path.join(game.dir, 'dist', 'shots', 'build.jpg'))) process.exitCode = 1
   } },
-  find: { use: 'find [icon|sound|model|music|character|…] <words> [--style hero|toy|low|real]', about: 'searches the asset library; with commas several things at once: ./geco find old door, lantern, wolf howl · ./geco find icon bell, bone, candle', async run() { (await import('./library.mjs')).find(args.join(' '), flags) } },
-  look: { use: 'look <asset> [asset…] [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials and moves side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); await hint(); console.log(rel(await lookAt(args.slice(0, 30), flags.out ? path.resolve(String(flags.out)) : path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
-  docs: { use: 'docs [topic | g.method | words]', about: 'explains a topic, or one method with all its options', async run() { const { docs } = await import('./docs.mjs'); console.log(docs(args.join(' '))) } },
-  net: { use: 'net <game> [--players 3] [--ping 80]', about: 'plays online with itself and checks that everyone sees the same game', async run() { const { net } = await import('./net.mjs'); process.exitCode = await net(findGame(args[0]), flags) ? 0 : 1 } },
-  serve: { use: 'serve <game> [--port 8017]', about: 'serves the built game to phones and other computers on this network', async run() {
+  find: { takes: 'kind kit style max', use: 'find [icon|sound|model|music|character|…] <words> [--style hero|toy|low|real]', about: 'searches the asset library; with commas several things at once: ./geco find old door, lantern, wolf howl · ./geco find icon bell, bone, candle', async run() { (await import('./library.mjs')).find(args.join(' '), flags) } },
+  look: { takes: 'out moves', use: 'look <asset> [asset…] [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials and moves side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); await hint(); console.log(rel(await lookAt(args.slice(0, 30), flags.out ? path.resolve(String(flags.out)) : path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
+  docs: { takes: '', use: 'docs [topic | g.method | words]', about: 'explains a topic, or one method with all its options', async run() { const { docs } = await import('./docs.mjs'); console.log(docs(args.join(' '))) } },
+  net: { takes: 'players ping jitter loss seconds public relay scene engine', use: 'net <game> [--players 3] [--ping 80]', about: 'plays online with itself and checks that everyone sees the same game', async run() { const { net } = await import('./net.mjs'); process.exitCode = await net(findGame(args[0]), flags) ? 0 : 1 } },
+  serve: { takes: 'port', use: 'serve <game> [--port 8017]', about: 'serves the built game to phones and other computers on this network', async run() {
     const g = findGame(args[0]), port = +(flags.port ?? 8017); http.createServer(async (q, r) => { try { const b = await buildGame(g); r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(b.html) } catch (e) { r.statusCode = 500; r.end(String(e.message)) } }).listen(port, () => { for (const l of Object.values(os.networkInterfaces()).flat()) if (l.family === 'IPv4') console.log(`http://${l.address}:${port}/`) }); await new Promise(() => {})
   } },
 }
 
-const help = () => `geco: make 3D games that ship as one HTML file. Start with GUIDE.md.\n\n${Object.values(COMMANDS).map((c) => `  ./geco ${c.use}\n      ${c.about}`).join('\n')}\n\nFor check, tour, play, shot: --scene name --params '{"level":3}' --seed 7 --quality low --out file.jpg --large (a bigger picture). play, test: --limit 90 (seconds of real time).\nGames: ${listGames().join(', ') || 'none yet'}. Devices: ${Object.keys(DEVICES).join(', ')}.`
+/** A flag that is misspelt or lacks its value would otherwise do nothing, and nobody would know. */
+async function known(takes) {
+  for (const [k, v] of Object.entries(flags)) {
+    if (k !== 'large' && !takes.includes(k)) { const { closest } = await import('./words.mjs'); throw new UsageError(`./geco ${cmd} has no --${k}.`, `${closest(k, takes).slice(0, 1).map((x) => `Did you mean --${x}? `).join('')}${takes.length ? `It takes: ${takes.map((x) => '--' + x).join(' ')}.` : 'It takes no flags.'}`) }
+    if (v === true && !SWITCHES.includes(k)) throw new UsageError(`--${k} needs a value.`, 'All flags with examples: ./geco help')
+    if (['limit', 'seconds', 'max', 'port'].includes(k) && !(+v > 0)) throw new UsageError(`--${k} ${v} is not a number above 0.`, `Example: --${k} ${{ limit: 90, seconds: 180, max: 40, port: 8017 }[k]}`)
+  }
+}
+const help = () => `geco: make 3D games that ship as one HTML file. Start with GUIDE.md.\n\n${Object.values(COMMANDS).map((c) => `  ./geco ${c.use}\n      ${c.about}`).join('\n')}\n\nFor check, play, shot: --scene name --params '{"level":3}'. With tour too: --seed 7 --quality low --out file.jpg --large (a bigger picture). play, test: --limit 90 (seconds of real time).\nGames: ${listGames().join(', ') || 'none yet'}. Devices: ${Object.keys(DEVICES).join(', ')}.`
 try {
   if (!cmd || cmd === 'help' || flags.help) console.log(help())
   else if (!COMMANDS[cmd]) { const { closest } = await import('./words.mjs'); throw new UsageError(`There is no command "${cmd}".`, `${closest(cmd, Object.keys(COMMANDS)).map((c) => `Did you mean ./geco ${c}? `).join('')}Commands: ${Object.keys(COMMANDS).join(', ')}.`) }
-  else await COMMANDS[cmd].run()
+  else { await known(COMMANDS[cmd].takes.split(' ').filter(Boolean)); await COMMANDS[cmd].run() }
 } catch (e) { console.error(e.name === 'UsageError' ? e.message : e.stack); process.exitCode = 1 } finally { await closeBrowser(true) }

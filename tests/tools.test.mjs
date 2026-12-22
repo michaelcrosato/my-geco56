@@ -97,3 +97,24 @@ test('find: a leading word sets the kind; a reader that stops early is no error'
   assert.match((await geco('find', 'icon', 'bell,', 'bone,', 'sound', 'door', 'creak')).out, /^bell: icon bell[\s\S]*^bone: icon bone[\s\S]*^door creak: sfx door_creak/m); assert.match((await geco('find', 'icon', 'zzzz')).out, /no icon for "zzzz"/)
   const out = await new Promise((res) => { const p = spawn('bash', ['-c', `"${process.execPath}" tools/cli.mjs find wood --max 400 | head -1`], { cwd: ROOT }); let s = ''; p.stdout.on('data', (d) => { s += d }); p.stderr.on('data', (d) => { s += d }); p.on('close', () => res(s)) }); assert.equal(out.trim().split('\n').length, 1, out)
 })
+test('two people at one machine: a script seats them and steers either', async () => {
+  const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Two', controls: ['jump'], players: { max: 4, bots: true, split: true }, play(g) { g.plane({ size: [40, 0, 40], mat: 'olive' }); for (const p of g.players) g.character('ranger_f', { pos: [p.index * 2, 0], control: p }) } })\n`))
+  assert.equal(await s.page.evaluate(() => window.__geco.g.players[1].name), 'CPU 1')
+  const out = await run(s, `const who = () => g.players.map((p) => p.name + (p.bot ? '' : '!')).join(' '), at = () => t.hero.pos.z
+    await t.start('play', { players: 2 }); t.log(who()); t.who = 1; const z = at(); t.move(0, 1); await t.wait(1); t.log(at() - z > 1); t.who = 0; t.log(Math.abs(at()) < 0.5); await t.start('play', { players: 1 }); t.log(who())`)
+  assert.deepEqual(out, ['Player 1! Player 2! CPU 1 CPU 2', 'true', 'true', 'Player 1! CPU 1 CPU 2 CPU 3'])
+  assert.match((await s.pilot(await compile('await t.start("play", { players: 7 })', 'x.js'))).error.message, /players: 7 is not possible, 4 can play/); await s.close()
+})
+test('wrong scenes, levels, options and flags are named', async () => {
+  const dir = make(LEVELS, DATA), s = await open(dir), stop = async (src, o) => (await s.pilot(await compile(src, 'x.js'), o)).error
+  assert.match((await stop("await t.start('shpo')")).message, /no scene called "shpo"[\s\S]*Did you mean "shop"/); assert.match((await stop('t.who = 1; t.hero')).message, /only one person plays/)
+  await run(s, "await t.start('play', { level: 'three', pace: 'Medium' })"); const said = (await s.problems()).map((p) => p.text).join('\n'); assert.match(said, /no level "three"[\s\S]*one, two/); assert.match(said, /option pace cannot be "Medium"[\s\S]*Slow, Fast/)
+  const slow = await stop('await t.wait(0.1)\nawait t.until(() => false, 1e7)', { limit: 1 }); assert.match(slow.message, /still running after 1 sec/); assert.match(slow.script, /^x\.js:2/); await s.close()
+  assert.match((await geco('play', dir, 't.log(1)', '--devices', 'phone')).out, /no --devices[\s\S]*Did you mean --device\?/); assert.match((await geco('play', dir, 't.log(1)', '--limit', 'long')).out, /--limit long is not a number/); assert.match((await geco('tour', dir, '--device')).out, /--device needs a value/)
+})
+test('--each levels: every level, every mode without levels, each in its own scene; seeds as a range', async () => {
+  const dir = make(`import { game } from 'geco'\ngame({ title: 'Modes', menu: { levels: ['one', { id: 'two', scene: 'cave' }], modes: ['story', { id: 'endless', levels: false }, { id: 'race', levels: 2, scene: 'track' }] }, play(g) { g.plane({ size: 9 }) }, scenes: { cave(g) { g.plane({ size: 9 }) }, track(g) { g.plane({ size: 9 }) } } })\n`)
+  const { out, code } = await geco('play', dir, "t.log(g.sceneName, g.sceneParams.mode, g.sceneParams.level)", '--each', 'levels', '--quality', 'low'); assert.equal(code, 0, out)
+  for (const x of ['play story one', 'cave story two', 'play endless ', 'track race 1', 'track race 2']) assert.ok(out.includes(`     ${x}\n`), `${x} in\n${out}`)
+  const seeds = (await geco('play', dir, "t.log('the same words from every run, which are long enough to be worth it')", '--seeds', '1-3', '--quality', 'low')).out; assert.match(seeds, /3 of 3/); assert.equal(seeds.match(/the same words/g).length, 1); assert.equal(seeds.match(/as in seed 1/g).length, 2)
+})

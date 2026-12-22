@@ -11,13 +11,13 @@ export function devices(flags, otherwise = 'desktop') { const l = String(flags.d
 /** Which runs the flags ask for: [{ device, seed, params, name }]. name tells a run from the others; it is empty when there is only one. */
 async function runs(built, flags) {
   let each = [undefined]
-  if (flags.each === 'levels') { const s = await need(built, { tool: { scene: 'title', lenient: true, quality: 'low' } }); each = await s.page.evaluate(LEVELS); await s.close(); if (!each.length) throw new UsageError('--each levels: this game has no menu.levels.', `Give the params yourself: --each '[{"level":1},{"level":2}]'`) }
-  else if (flags.each) { each = json(flags.each, '--each', '[{"level":1},{"level":2}]'); if (!Array.isArray(each) || !each.length) throw new UsageError('--each needs a list, one entry for each run.', `Example: --each '[{"level":1},{"level":2}]', or --each levels for all of the menu.`); each = each.map((x) => x && typeof x === 'object' ? x : { level: x }) }
-  const base = flags.params ? json(flags.params, '--params', '{"level":3}') : undefined, seeds = flags.seeds ?? flags.seed ? String(flags.seeds ?? flags.seed).split(',') : [undefined], on = devices(flags), out = []
-  for (const e of each) for (const seed of seeds) for (const device of on) out.push({ device, seed, params: base || e ? { ...base, ...e } : undefined, name: [each.length > 1 && say(e), seeds.length > 1 && `seed ${seed}`, on.length > 1 && device].filter(Boolean).join(' · ') })
+  if (flags.each === 'levels') { const s = await need(built, { tool: { scene: 'title', lenient: true, quality: 'low' } }); each = await s.page.evaluate(LEVELS); await s.close(); if (!each.length) throw new UsageError('--each levels: this game has no levels or modes in its menu.', `Give the params yourself: --each '[{"level":1},{"level":2}]'`) }
+  else if (flags.each) { each = json(flags.each, '--each', '[{"level":1},{"level":2}]'); if (!Array.isArray(each) || !each.length) throw new UsageError('--each needs a list, one entry for each run.', `Example: --each '[{"level":1},{"level":2}]', or --each levels for all of the menu.`); each = each.map((x) => ({ params: x && typeof x === 'object' ? x : { level: x } })) }
+  const base = flags.params ? json(flags.params, '--params', '{"level":3}') : undefined, seeds = flags.seeds ?? flags.seed ? String(flags.seeds ?? flags.seed).split(',').flatMap((x) => { const m = /^(\d+)-(\d+)$/.exec(x); return m && +m[2] >= +m[1] && m[2] - m[1] < 100 ? Array.from({ length: m[2] - m[1] + 1 }, (_, i) => String(+m[1] + i)) : [x] }) : [undefined], on = devices(flags), out = []
+  for (const { scene, params: e } of each.map((x) => x ?? {})) for (const seed of seeds) for (const device of on) out.push({ device, seed, scene, params: base || e ? { ...base, ...e } : undefined, name: [each.length > 1 && say(e), seeds.length > 1 && `seed ${seed}`, on.length > 1 && device].filter(Boolean).join(' · ') })
   return out
 }
-const open = (b, run, flags) => need(b, { device: run.device, tool: { scene: String(flags.scene ?? 'play'), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}) } })
+const open = (b, run, flags) => need(b, { device: run.device, tool: { scene: String(flags.scene ?? run.scene ?? 'play'), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}) } })
 
 /** The scripts of a command line: files and text, in any mixture. */
 async function scripts(given, flags) {
@@ -31,13 +31,14 @@ export async function play(args, flags) {
   const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(game.dir, 'dist', 'shots', `${flags.name ?? 'play'}.jpg`); forget(file)
   const list = await scripts(args.slice(1), flags); if (!list.length && !flags.auto) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Or let the computer play: ./geco play ${args[0]} --auto   Methods: ./geco docs testing`)
   const [, b] = await Promise.all([hint(), prepare(game)]), limit = +(flags.limit ?? 90), ways = await runs(b, flags); if (flags.auto) return auto(b, ways, list[0], flags, file)
-  const jobs = list.flatMap((script) => ways.map((run) => ({ ...run, script, name: [list.length > 1 && script.name, run.name].filter(Boolean).join(' · ') }))), many = jobs.length > 1; let bad = 0
+  const jobs = list.flatMap((script) => ways.map((run) => ({ ...run, script, name: [list.length > 1 && script.name, run.name].filter(Boolean).join(' · ') }))), many = jobs.length > 1, told = new Map(); let bad = 0
   const done = await pool(jobs, async (job) => {
     const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length) await s.shoot(many ? '' : 'end')
     const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, ms: Date.now() - t0 }; await s.close(); return x
   }, ({ r, text, out, ms }, job) => {
     if (r.error) bad++; if (many) console.log(`${r.error ? 'STOP' : 'ok  '} ${job.name}  ${text}  (${(ms / 1000).toFixed(1)} s)`); const pad = many ? '     ' : ''
-    for (const l of out) console.log(pad + l); if (r.error) { const [first, ...rest] = stopped(r.error); console.log(pad + (many ? first : `The script ${first}`)); for (const l of rest) console.log(pad + l) } if (!many) console.log(text)
+    const all = [...out, ...(r.error ? stopped(r.error).map((l, i) => i || many ? l : `The script ${l}`) : [])], key = all.join('\n'), was = told.get(key)
+    if (was && key.length > 60) console.log(`${pad}as in ${was}`); else { told.set(key, job.name); for (const l of all) console.log(pad + l) } if (!many) console.log(text)
   })
   if (printProblems(done.flatMap((d, i) => d.problems.map((p) => ({ ...p, run: jobs[i].name }))), 8, jobs.length) || bad) process.exitCode = 1
   if (many) console.log(`${jobs.length - bad} of ${jobs.length} runs finished.`)
@@ -46,7 +47,7 @@ export async function play(args, flags) {
 
 /** The computer plays: one line for every run, one for every kind of enemy. */
 async function auto(b, ways, script, flags, file) {
-  const seconds = +(flags.seconds ?? 180), limit = +(flags.limit ?? 120); if (!(seconds > 0)) throw new UsageError(`--seconds ${flags.seconds} is no time.`, 'Give the seconds of play a run may take: --seconds 180')
+  const seconds = +(flags.seconds ?? 180), limit = +(flags.limit ?? 120)
   const body = `async (t, g) => { ${script ? 'await window.__body(t, g); ' : ''}if (!t.explore) return; const r = await t.explore({ seconds: ${seconds} }); t.found = r; window.__found = r }`
   const done = await pool(ways, async (run) => {
     const s = await open(b, run, flags); if (script) await s.page.evaluate(script.js); const able = await s.pilot('async (t) => { t.expect(t.explore, "none") }')

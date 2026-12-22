@@ -16605,7 +16605,7 @@
    "on": "Pilot",
    "name": "start",
    "sig": "start(scene?: string, params?: any): Promise<void>",
-   "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option.",
+   "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine.",
    "file": "engine/test.d.ts"
   },
   {
@@ -16634,6 +16634,13 @@
    "name": "view",
    "sig": "view(from?: any, at?: any, fov?: number): void",
    "doc": "Moves the camera for the next pictures; view() gives it back.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "who",
+   "sig": "who: number",
+   "doc": "Which player the script steers. 0 is the first, 1 the second.",
    "file": "engine/test.d.ts"
   },
   {

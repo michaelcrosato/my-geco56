@@ -40,11 +40,11 @@ async function one(built, file, device) {
 }
 /** Opens the file on a computer and a phone, one after the other so that the frame rate is honest. Returns whether all is well. */
 export async function prove(built, file, picture) {
-  const shots = []; let fine = true
+  const shots = [], told = new Set(); let fine = true
   for (const device of ['desktop', 'phone']) {
     const r = await one(built, file, device), errors = [...new Set(r.broken.filter((p) => p.level === 'error').map((p) => mapStack(built, p)))], lost = r.did.some((x) => /NOT|does not end/.test(x)); if (errors.length || r.asked.size || lost) fine = false; shots.push(...r.shots)
     console.log(`Opened offline (${device === 'desktop' ? 'computer' : device}): title after ${r.start.toFixed(1)} s, ${r.fps ? r.soft ? 'no graphics card here to measure speed, ' : `${r.fps.toFixed(0)} fps${r.fps < 45 && os.loadavg()[0] > os.cpus().length * 0.6 ? ' (this machine is busy with other things)' : ''}, ` : ''}${errors.length ? `${errors.length} error${errors.length > 1 ? 's' : ''}` : 'no errors'}, ${r.asked.size ? `${r.asked.size} request${r.asked.size > 1 ? 's' : ''} to the network: ${[...r.asked].slice(0, 3).join(' ')}` : 'no requests'}. ${r.did.filter(Boolean).join(', ')}.`)
-    for (const e of errors.slice(0, 4)) console.log('ERROR: ' + e)
+    for (const e of errors.slice(0, 4)) { const same = e.replace(/^scene "[^"]*": /, ''); if (!told.has(same)) console.log('ERROR: ' + e); told.add(same) }
   }
   for (const f of await sheets(shots, picture)) console.log(rel(path.resolve(f))); return fine
 }
