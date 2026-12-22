@@ -69,7 +69,7 @@ export class Crowd {
     cams.forEach((c, i) => { const e = c.matrixWorld.elements, k = i * 7; const v = [e[12], e[13], e[14], e[8], e[9], e[10], c.fov * c.aspect]; if (moved || Math.abs(L[k] - v[0]) + Math.abs(L[k + 1] - v[1]) + Math.abs(L[k + 2] - v[2]) > 0.35 || Math.abs(L[k + 3] - v[3]) + Math.abs(L[k + 4] - v[4]) + Math.abs(L[k + 5] - v[5]) > 0.02 || Math.abs(L[k + 6] - v[6]) > 0.5) { moved = true; v.forEach((x, j) => { L[k + j] = x }) } })
     if (L[31] !== cams.length + q.shadowFar) { L[31] = cams.length + q.shadowFar; moved = true }
     if (!moved) return
-    this.stale = false; const shadows = q.name === 'low' ? 2 : 1, dark = q.shadowFar + 6
+    this.stale = false; const least = q.name === 'low' ? 1 : 0, shadows = q.name === 'low' ? 2 : 1, dark = q.shadowFar + 6
     for (const g of this.groups.values()) {
       if (!g.n) { for (const l of g.meshes) for (const m of l) m.visible = false; for (const m of g.shade) m.visible = false; continue }
       if (!g.sorted) g.sort(); if (g.size < g.n || g.low !== shadows) g.build(shadows)
@@ -82,7 +82,7 @@ export class Crowd {
           const k = i * 16, x = src[k + 12], y = src[k + 13], z = src[k + 14], r = g.rad[i]; let d = 1e9, vis = false
           for (let v = 0; v < top; v++) { const p = cams[v].position, dx = x - p.x, dy = y - p.y, dz = z - p.z, e = Math.sqrt(dx * dx + dy * dy + dz * dz) * cams[v].fov / 60; if (e < d) d = e; if (seen && !vis) { _s.center.set(x, y + r * 0.8, z); _s.radius = r * 1.5 + 0.6 + e * 0.02; vis = frustums[v].intersectsSphere(_s) } }
           const size = r / K.radius
-          if (vis && d < far * (0.75 + 0.25 * size)) { let l = d < near * size ? 0 : d < mid * size ? 1 : 2; if (l >= nl) l = nl - 1; const j = count[l]++; for (const m of g.meshes[l]) { const a = m.instanceMatrix.array as Float32Array, o = j * 16; for (let q = 0; q < 16; q++) a[o + q] = src[k + q]; if (col) { const t = m.instanceColor!.array as Float32Array; t[j * 3] = col[i * 3]; t[j * 3 + 1] = col[i * 3 + 1]; t[j * 3 + 2] = col[i * 3 + 2] } } }
+          if (vis && d < far * (0.75 + 0.25 * size)) { let l = d < near * size ? 0 : d < mid * size ? 1 : 2; if (l < least) l = least; if (l >= nl) l = nl - 1; const j = count[l]++; for (const m of g.meshes[l]) { const a = m.instanceMatrix.array as Float32Array, o = j * 16; for (let q = 0; q < 16; q++) a[o + q] = src[k + q]; if (col) { const t = m.instanceColor!.array as Float32Array; t[j * 3] = col[i * 3]; t[j * 3 + 1] = col[i * 3 + 1]; t[j * 3 + 2] = col[i * 3 + 2] } } }
           if (dim && d < dark + r) { const o = cast++ * 16; for (let q = 0; q < 16; q++) shade![o + q] = src[k + q] }
         }
       }

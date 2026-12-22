@@ -31,10 +31,10 @@ const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = ne
 
 export class Plants {
   readonly crowd: Crowd; readonly taken: Taken[] = []
-  readonly flora: { material: Material; depth: Material }; readonly stone: Material; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean
+  readonly flora: { material: Material; depth: Material }; readonly stone: Material; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean; /** Weak devices get one shape of each kind: fewer things to draw. */ private plain: boolean
   private grid = new Map<number, Taken[]>(); private mats: Material[] = []
   constructor(readonly g: Game, readonly terrain: Pick<Terrain, 'height' | 'gradient'>, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number; toy?: boolean } = {}) {
-    this.toy = !!o.toy
+    this.toy = !!o.toy; this.plain = g.render.quality.name === 'low'
     this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.stone = rockMaterial(ground, { top: o.mossy ?? 0.6 }); this.crystal = crystalMaterial(o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff'], 1.6); this.mats.push(this.flora.material, this.flora.depth, this.stone, this.crystal)
     // Shadows are cast by copies of their own that only the lamps see.
     g.render.sun.shadow.camera.layers.enable(1)
@@ -73,7 +73,7 @@ export class Plants {
   /** Sets one plant or rock down. */
   put(name: string, x: number, z: number, rng: Rng, o: { scale?: number; yaw?: number; solid?: boolean; variant?: number; y?: number } = {}): Taken {
     const sp = SPECIES[name]; if (!sp) fail(`There is no plant called "${name}".`, 'See ./geco docs world for the list.')
-    const v = o.variant ?? rng.int(0, (sp.variants ?? 1) - 1), scale = o.scale ?? 1, y = o.y ?? this.terrain.height(x, z), yaw = o.yaw ?? Math.round(rng.next() * 6283) / 1000
+    const luck = o.variant ?? rng.int(0, (sp.variants ?? 1) - 1), v = this.plain ? 0 : luck, scale = o.scale ?? 1, y = o.y ?? this.terrain.height(x, z), yaw = o.yaw ?? Math.round(rng.next() * 6283) / 1000
     _q.setFromAxisAngle(UP, yaw); if (sp.tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - sp.tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) }
     const w = scale * (1 + (rng.next() - 0.5) * 0.12); _m.compose(_p.set(x, y - (sp.sink ?? 0) * scale, z), _q, _s.set(w, scale, w))
     const k = sp.vary ?? 0, a = rng.next() - 0.5, b = rng.next() - 0.5, tint: [number, number, number] = [1 + (a * 2 + b * 0.8) * k, 1 + a * 1.6 * k, 1 + (a - b * 1.2) * k]

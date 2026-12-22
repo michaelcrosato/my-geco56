@@ -1,6 +1,6 @@
 // The ground's surface: up to six painted layers (two grounds, cliff, path, shore, heights) blended by slope, height,
 // water, paths and noise. Library materials can take the place of any painted layer.
-import { Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, Vector3, Vector4, WebGLRenderTarget, type Texture } from 'three'
+import { Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget, type Texture } from 'three'
 import type { Game } from '../game'
 import { GLOBALS } from '../render/chunks'
 import { bakeArray, freeTexture, NOISE_GLSL, Pass, worldNoise } from './bake'
@@ -26,9 +26,11 @@ export interface GroundSpec {
   /** Coloured bands across the cliffs, 0..1. */ bands?: number
   /** Colour of the grass seen from afar, where grass grows. */ grass?: string
 }
+/** Roughness of the low and the high parts of shiny grounds. */
+const WET: Partial<Record<Paint, [number, number]>> = { mud: [0.12, 0.75], ice: [0.14, 0.2], facets: [0.35, 0.35], snow: [0.6, 0.6], rock: [0.85, 0.85], strata: [0.88, 0.88], cellular: [0.6, 0.6], basalt: [0.8, 0.8], cobble: [0.85, 0.75] }
 const ORDER = ['a', 'b', 'cliff', 'path', 'shore', 'top'] as const
 
-const PAINT_GLSL = NOISE_GLSL + /* glsl */`
+const INK_GLSL = NOISE_GLSL + /* glsl */`
 struct Ink { float h, t, k, r; }; /* height, tone (dark to light), accent, roughness */
 void over( inout Ink i, float m, float h, float t, float k, float r ) { if ( m > 0.0 ) { i.h = mix( i.h, h, m ); i.t = mix( i.t, t, m ); i.k = mix( i.k, k, m ); i.r = mix( i.r, r, m ); } }
 /* scattered brush strokes or leaves: long, wide, pointed */
@@ -46,30 +48,35 @@ void stones( inout Ink ink, vec2 x, float p, float amount, float size, float acc
     float an = atan( q.y, q.x ), rad = size * ( 0.5 + 0.5 * r.y ) * ( 1.0 + 0.1 * sin( an * 3.0 + s.x * 9.0 ) + 0.06 * sin( an * 5.0 + s.y * 9.0 ) ), d = length( q ) / rad, m = smoothstep( 1.0, 0.86, d );
     float dome = sqrt( max( 0.0, 1.0 - d * d * 0.9 ) ); over( ink, m, 0.35 + 0.6 * dome * ( 0.6 + 0.4 * r.y ), 0.35 + 0.5 * s.y + 0.2 * ( q.x + q.y ) / rad * -0.5, acc, 0.7 ); over( ink, smoothstep( 1.5, 1.0, d ) * ( 1.0 - m ) * 0.55, ink.h * 0.7, ink.t * 0.6, ink.k, 0.9 ); } }
 float plates( vec2 x, float p, out float id, out float edge ) { vec4 c = cells( x, p, 0.95 ); id = h1( c.zw + 5.0 ); edge = c.y - c.x; vec2 g = h2( c.zw + 19.0 ) - 0.5; vec2 rel = fract( x ) - 0.5; return id * 0.5 + 0.25 + dot( g, rel ) * 0.5; }
-Ink paintGround( int kind, vec2 u ) {
-  float n = gfbm( u * 4.0, 4.0, 5 ), m = gfbm( u * 12.0 + 5.0, 12.0, 4 ), g = h1( floor( u * 512.0 ) ); Ink i = Ink( 0.4 + n * 0.3, 0.5 + n * 0.5, 0.0, 0.92 );
-  if ( kind == 0 ) { i.h = 0.15 + n * 0.1; i.t = 0.22 + n * 0.3; for ( int l = 0; l < 5; l ++ ) { float f = float( l ); strokes( i, u * ( 13.0 + f * 2.0 ) + f * 3.7, 13.0 + f * 2.0, 0.62, 0.085, 0.8, 0.35 + f * 0.13, 0.0, 0.35 ); } i.t = i.t * 0.75 + 0.15 + n * 0.35; }
-  else if ( kind == 1 ) { i.h = 0.42 + n * 0.35 + m * 0.16; i.t = 0.5 + n * 0.75 + m * 0.25; stones( i, u * 22.0, 22.0, 0.3, 0.3, 0.6 ); stones( i, u * 9.0 + 4.0, 9.0, 0.22, 0.3, 0.8 ); i.t += ( g - 0.5 ) * 0.06; }
-  else if ( kind == 2 ) { vec2 w = u * 5.0 + vec2( n, gfbm( u * 4.0 + 8.0, 4.0, 4 ) ) * 0.5; float id, e, id2, e2, a = plates( w, 5.0, id, e ), b = plates( w * 3.0 + 2.0, 15.0, id2, e2 ); i.h = a * 0.7 + b * 0.22 + m * 0.08; i.h -= ( 1.0 - smoothstep( 0.0, 0.07, e ) ) * 0.28; i.t = 0.35 + a * 0.5 + ( b - 0.5 ) * 0.3 + n * 0.25; i.t += smoothstep( 0.12, 0.05, e ) * smoothstep( 0.0, 0.05, e ) * 0.3; i.t -= ( 1.0 - smoothstep( 0.0, 0.035, e ) ) * 0.4; i.r = 0.85; }
-  else if ( kind == 3 ) { float y = u.y * 7.0 + n * 0.55 + m * 0.12, l = floor( y ), f = y - l, r = h1( vec2( wrap( vec2( l ), 7.0 ).x, 3.0 ) ), r2 = h1( vec2( wrap( vec2( l ), 7.0 ).x, 9.0 ) ); vec4 c = cells( vec2( u.x * 4.0 + r * 3.0, l + 0.5 ), 4.0, 0.9 ); float crack = smoothstep( 0.0, 0.06, c.y - c.x );
-    i.h = ( 0.35 + r * 0.45 ) * smoothstep( 0.0, 0.12, f ) * ( 0.75 + 0.25 * smoothstep( 1.0, 0.7, f ) ) * mix( 0.72, 1.0, crack ) + m * 0.12; i.t = 0.28 + r2 * 0.5 + n * 0.3 + smoothstep( 0.72, 0.95, f ) * 0.25 - ( 1.0 - smoothstep( 0.0, 0.1, f ) ) * 0.35 - ( 1.0 - crack ) * 0.2; i.k = step( 0.75, r ) * 0.7; i.r = 0.88; }
-  else if ( kind == 4 ) { float y = u.y * 13.0 + gfbm( u * 3.0, 3.0, 4 ) * 1.9, f = fract( y ), rip = f < 0.7 ? f / 0.7 : ( 1.0 - f ) / 0.3; rip = rip * rip * ( 3.0 - 2.0 * rip ); float s = smoothstep( -0.35, 0.35, gfbm( u * 2.0 + 4.0, 2.0, 4 ) ); i.h = 0.35 + n * 0.25 + rip * 0.3 * s; i.t = 0.45 + n * 0.45 + rip * 0.28 * s - 0.1 + ( g - 0.5 ) * 0.1; i.r = 0.95; }
-  else if ( kind == 5 ) { i.h = 0.5 + gfbm( u * 3.0, 3.0, 4 ) * 0.6 + m * 0.06; i.t = 0.62 + n * 0.5 + m * 0.12; i.k = step( 0.985, g ); i.r = 0.62 - i.k * 0.3; }
-  else if ( kind == 6 ) { i.h = 0.15 + n * 0.12; i.t = 0.18 + n * 0.3; for ( int l = 0; l < 5; l ++ ) { float f = float( l ); strokes( i, u * ( 8.0 + f ) + f * 5.3, 8.0 + f, 0.34, 0.2, 1.0, 0.3 + f * 0.14, 0.3, 1.0 ); } }
-  else if ( kind == 7 ) { vec4 a = cells( u * 9.0 + n * 0.8, 9.0, 0.9 ), b = cells( u * 26.0 + 3.0, 26.0, 0.9 ); float c = 1.0 - a.x * a.x * 0.9, d = 1.0 - b.x * b.x; i.h = c * 0.55 + d * 0.3 + m * 0.1; i.t = c * 0.45 + d * 0.3 + n * 0.35; i.k = step( 0.93, h1( b.zw ) ) * smoothstep( 0.35, 0.2, b.x ); }
-  else if ( kind == 8 ) { i.h = 0.45 + gfbm( u * 3.0, 3.0, 4 ) * 0.7 + m * 0.1; float w = smoothstep( 0.42, 0.3, i.h ); i.t = 0.5 + n * 0.5 - w * 0.25; i.r = mix( 0.75, 0.12, w ); i.h = mix( i.h, 0.32, w ); stones( i, u * 11.0, 11.0, 0.16, 0.26, 0.7 ); }
-  else if ( kind == 9 ) { vec2 w = u * 6.0 + vec2( m, n ) * 0.3; vec4 c = cells( w, 6.0, 0.95 ), d = cells( w * 3.0, 18.0, 0.95 ); float e = c.y - c.x, e2 = d.y - d.x, big = smoothstep( 0.015, 0.1, e ), sm = mix( 1.0, smoothstep( 0.0, 0.08, e2 ), 0.4 * step( 0.5, h1( c.zw ) ) ); i.h = ( 0.4 + 0.3 * h1( c.zw ) + 0.25 * smoothstep( 0.35, 0.05, e ) ) * big * sm + m * 0.06; i.t = ( 0.4 + 0.35 * h1( c.zw + 2.0 ) + n * 0.4 + 0.12 * smoothstep( 0.3, 0.08, e ) ) * mix( 0.3, 1.0, big * sm ); }
-  else if ( kind == 10 ) { i.h = 0.12; i.t = 0.2 + n * 0.2; stones( i, u * 24.0 + 7.0, 24.0, 0.9, 0.5, 0.0 ); stones( i, u * 13.0, 13.0, 0.75, 0.52, 0.25 ); stones( i, u * 7.0 + 2.0, 7.0, 0.35, 0.5, 0.0 ); }
-  else if ( kind == 11 ) { vec2 w = u * 4.0 + vec2( n, m ) * 0.7; float id, e, id2, e2, a = plates( w, 4.0, id, e ), b = plates( w * 4.0, 16.0, id2, e2 ); float c = smoothstep( 0.0, 0.09, e ), por = smoothstep( 0.25, 0.05, cells( u * 40.0, 40.0, 0.9 ).x ); i.h = ( 0.35 + a * 0.4 + b * 0.12 ) * mix( 0.2, 1.0, c ) - por * 0.05 + m * 0.1; i.t = 0.3 + a * 0.35 + b * 0.2 + n * 0.3 - por * 0.15; i.k = 1.0 - smoothstep( 0.0, 0.05, e ); i.r = 0.8; }
-  else if ( kind == 12 ) { vec2 w = u * 9.0; w.x += 0.5 * mod( floor( w.y ), 2.0 ) * 0.0; vec4 c = cells( w + vec2( m, n ) * 0.12, 9.0, 0.55 ); float e = c.y - c.x, s = smoothstep( 0.04, 0.2, e ), id = h1( c.zw ); i.h = mix( 0.12, 0.5 + 0.3 * id + 0.18 * smoothstep( 0.1, 0.45, e ), s ) + m * 0.08; i.t = mix( 0.1, 0.35 + id * 0.45 + smoothstep( 0.15, 0.3, e ) * 0.1 + n * 0.25, s ); i.k = ( 1.0 - s ); i.r = 0.8; }
-  else if ( kind == 13 ) { i.h = 0.15 + n * 0.15; i.t = 0.25 + n * 0.4; for ( int l = 0; l < 6; l ++ ) { float f = float( l ); strokes( i, u * ( 11.0 + f * 2.0 ) + f * 2.9, 11.0 + f * 2.0, 0.6, 0.028, 0.6, 0.3 + f * 0.1, 0.18, 1.0 ); } }
-  else if ( kind == 14 ) { i.h = 0.45 + n * 0.4 + m * 0.12; i.t = 0.5 + n * 0.6 + m * 0.2 + ( g - 0.5 ) * 0.08; stones( i, u * 17.0, 17.0, 0.18, 0.24, 0.9 ); i.r = 0.95; }
-  else if ( kind == 15 ) { vec2 w = u * 5.0 + vec2( n, m ) * 0.25; float id, e, id2, e2, a = plates( w, 5.0, id, e ), b = plates( w * 2.0 + 0.5, 10.0, id2, e2 ); i.h = a * 0.65 + b * 0.35; i.t = 0.2 + a * 0.6 + b * 0.25 + smoothstep( 0.06, 0.0, e ) * 0.35; i.k = smoothstep( 0.05, 0.0, e ); i.r = 0.35; }
-  else if ( kind == 16 ) { vec4 c = cells( u * 7.0 + vec2( n, m ) * 0.5, 7.0, 0.9 ), d = cells( u * 21.0, 21.0, 0.9 ); float b = 1.0 - c.x; i.h = b * 0.7 + ( 1.0 - d.x ) * 0.15; i.t = b * 0.6 + n * 0.4 + 0.1; i.k = smoothstep( 0.22, 0.12, c.x ) * step( 0.6, h1( c.zw ) ); i.r = 0.6; }
-  else if ( kind == 17 ) { float y = u.x * 6.0 + n * 0.12, f = abs( fract( y ) - 0.5 ) * 2.0, rid = 1.0 - f * f; i.h = rid * 0.6 + m * 0.2 + 0.1; i.t = 0.3 + rid * 0.4 + n * 0.3 + m * 0.2; stones( i, u * 24.0, 24.0, 0.25, 0.3, 0.2 ); }
-  else { float id, e, a = plates( u * 3.0 + vec2( n, m ) * 0.6, 3.0, id, e ); i.h = 0.5 + n * 0.12; i.t = 0.55 + n * 0.5 + id * 0.15; i.k = smoothstep( 0.03, 0.0, e ) * 0.8 + smoothstep( 0.72, 0.9, gnoise( u * 9.0, 9.0 ) * 0.5 + 0.5 ); i.r = 0.12 + m * 0.1 + i.k * 0.4; }
-  i.h = clamp( i.h, 0.0, 1.0 ); i.t = clamp( i.t, 0.0, 1.0 ); return i;
+`
+// u runs 0..1 over one tile. n and m are soft and fine blotches, g is grain; i.h height, i.t tone, i.k accent, i.r roughness.
+const PAINT_CODE: Record<Paint, string> = {
+  turf: `i.h = 0.2 + n * 0.12; i.t = 0.3 + n * 0.4; for ( int l = 0; l < 5; l ++ ) { float f = float( l ); strokes( i, u * ( 23.0 + f * 3.0 ) + f * 3.7, 23.0 + f * 3.0, 0.6, 0.075, 0.9, 0.3 + f * 0.1, 0.0, 0.55 ); } i.h = mix( 0.4 + n * 0.3, i.h, 0.6 ); i.t = i.t * 0.62 + 0.2 + n * 0.5 + m * 0.12;`,
+  soil: `i.h = 0.42 + n * 0.35 + m * 0.16; i.t = 0.5 + n * 0.75 + m * 0.25; stones( i, u * 22.0, 22.0, 0.3, 0.3, 0.6 ); stones( i, u * 9.0 + 4.0, 9.0, 0.22, 0.3, 0.8 ); i.t += ( g - 0.5 ) * 0.06;`,
+  rock: `vec2 w = u * 5.0 + vec2( n, gfbm( u * 4.0 + 8.0, 4.0, 4 ) ) * 0.5; float id, e, id2, e2, a = plates( w, 5.0, id, e ), b = plates( w * 3.0 + 2.0, 15.0, id2, e2 ); i.h = a * 0.7 + b * 0.22 + m * 0.08; i.h -= ( 1.0 - smoothstep( 0.0, 0.07, e ) ) * 0.28; i.t = 0.35 + a * 0.5 + ( b - 0.5 ) * 0.3 + n * 0.25; i.t += smoothstep( 0.12, 0.05, e ) * smoothstep( 0.0, 0.05, e ) * 0.3; i.t -= ( 1.0 - smoothstep( 0.0, 0.035, e ) ) * 0.4; i.r = 0.85;`,
+  strata: `float warp = gfbm( u * vec2( 2.0, 2.0 ) + 6.0, 2.0, 4 ), y = u.y * 7.0 + warp * 1.1 + m * 0.14, l = floor( y ), f = y - l, r = h1( vec2( wrap( vec2( l ), 7.0 ).x, 3.0 ) ), r2 = h1( vec2( wrap( vec2( l ), 7.0 ).x, 9.0 ) ); vec4 c = cells( vec2( u.x * 5.0 + r * 5.0 + ( f - 0.5 ) * ( r2 - 0.5 ) * 1.2 + m * 0.3, l * 1.0 + 0.5 + ( f - 0.5 ) * 0.15 ), 35.0, 1.0 ); float crack = mix( 1.0, smoothstep( 0.0, 0.05, c.y - c.x ), step( 0.42, h1( c.zw + 3.0 ) ) ), half_ = smoothstep( 0.0, 0.05, abs( f - 0.35 - r2 * 0.3 + n * 0.1 ) );
+    i.h = ( 0.35 + r * 0.45 ) * smoothstep( 0.0, 0.14, f ) * ( 0.75 + 0.25 * smoothstep( 1.0, 0.7, f ) ) * mix( 0.8, 1.0, crack ) * mix( 0.9, 1.0, half_ ) + m * 0.14 + n * 0.08; i.t = 0.28 + r2 * 0.5 + n * 0.32 + m * 0.12 + smoothstep( 0.72, 0.95, f ) * 0.2 - ( 1.0 - smoothstep( 0.0, 0.1, f ) ) * 0.32 - ( 1.0 - crack ) * 0.16 - ( 1.0 - half_ ) * 0.08; i.k = step( 0.75, r ) * 0.7; i.r = 0.88;`,
+  sand: `float y = u.y * 13.0 + gfbm( u * 3.0, 3.0, 4 ) * 1.9, f = fract( y ), rip = f < 0.7 ? f / 0.7 : ( 1.0 - f ) / 0.3; rip = rip * rip * ( 3.0 - 2.0 * rip ); float s = smoothstep( -0.35, 0.35, gfbm( u * 2.0 + 4.0, 2.0, 4 ) ); i.h = 0.35 + n * 0.25 + rip * 0.26 * s; i.t = 0.45 + n * 0.45 + rip * 0.2 * s - 0.06 + ( g - 0.5 ) * 0.1; i.r = 0.95;`,
+  snow: `i.h = 0.5 + gfbm( u * 3.0, 3.0, 4 ) * 0.6 + m * 0.06; i.t = 0.62 + n * 0.5 + m * 0.12; i.k = step( 0.985, g ); i.r = 0.62 - i.k * 0.3;`,
+  litter: `i.h = 0.15 + n * 0.12; i.t = 0.18 + n * 0.3; for ( int l = 0; l < 5; l ++ ) { float f = float( l ); strokes( i, u * ( 13.0 + f ) + f * 5.3, 13.0 + f, 0.36, 0.2, 1.0, 0.3 + f * 0.14, 0.3, 1.0 ); }`,
+  moss: `vec4 b = cells( u * 34.0 + vec2( n, m ) * 1.2, 34.0, 0.95 ); float s = gfbm( u * 7.0 + 2.0, 7.0, 4 ), d = 1.0 - b.x * b.x; i.h = 0.4 + s * 0.55 + d * 0.16 + m * 0.12; i.t = 0.42 + s * 0.55 + d * 0.16 + n * 0.3; i.k = step( 0.94, h1( b.zw ) ) * smoothstep( 0.35, 0.2, b.x );`,
+  mud: `i.h = 0.45 + gfbm( u * 3.0, 3.0, 4 ) * 0.7 + m * 0.1; float w = smoothstep( 0.42, 0.3, i.h ); i.t = 0.5 + n * 0.5 - w * 0.25; i.r = mix( 0.75, 0.12, w ); i.h = mix( i.h, 0.32, w ); stones( i, u * 11.0, 11.0, 0.16, 0.26, 0.7 );`,
+  cracked: `vec2 w = u * 6.0 + vec2( m, n ) * 0.3; vec4 c = cells( w, 6.0, 0.95 ), d = cells( w * 3.0, 18.0, 0.95 ); float e = c.y - c.x, e2 = d.y - d.x, big = smoothstep( 0.015, 0.1, e ), sm = mix( 1.0, smoothstep( 0.0, 0.08, e2 ), 0.4 * step( 0.5, h1( c.zw ) ) ); i.h = ( 0.4 + 0.3 * h1( c.zw ) + 0.25 * smoothstep( 0.35, 0.05, e ) ) * big * sm + m * 0.06; i.t = ( 0.4 + 0.35 * h1( c.zw + 2.0 ) + n * 0.4 + 0.12 * smoothstep( 0.3, 0.08, e ) ) * mix( 0.3, 1.0, big * sm );`,
+  pebbles: `i.h = 0.12; i.t = 0.2 + n * 0.2; stones( i, u * 24.0 + 7.0, 24.0, 0.9, 0.5, 0.0 ); stones( i, u * 13.0, 13.0, 0.75, 0.52, 0.25 ); stones( i, u * 7.0 + 2.0, 7.0, 0.35, 0.5, 0.0 );`,
+  basalt: `vec2 w = u * 4.0 + vec2( n, m ) * 0.7; float id, e, id2, e2, a = plates( w, 4.0, id, e ), b = plates( w * 4.0, 16.0, id2, e2 ); float c = smoothstep( 0.0, 0.09, e ), por = smoothstep( 0.25, 0.05, cells( u * 40.0, 40.0, 0.9 ).x ); i.h = ( 0.35 + a * 0.4 + b * 0.12 ) * mix( 0.2, 1.0, c ) - por * 0.05 + m * 0.1; i.t = 0.3 + a * 0.35 + b * 0.2 + n * 0.3 - por * 0.15; i.k = 1.0 - smoothstep( 0.0, 0.05, e ); i.r = 0.8;`,
+  cobble: `vec4 c = cells( u * 9.0 + vec2( m, n ) * 0.12, 9.0, 0.55 ); float e = c.y - c.x, s = smoothstep( 0.04, 0.2, e ), id = h1( c.zw ); i.h = mix( 0.12, 0.5 + 0.3 * id + 0.18 * smoothstep( 0.1, 0.45, e ), s ) + m * 0.08; i.t = mix( 0.1, 0.35 + id * 0.45 + smoothstep( 0.15, 0.3, e ) * 0.1 + n * 0.25, s ); i.k = ( 1.0 - s ); i.r = 0.8;`,
+  needles: `i.h = 0.15 + n * 0.15; i.t = 0.25 + n * 0.4; for ( int l = 0; l < 6; l ++ ) { float f = float( l ); strokes( i, u * ( 13.0 + f * 2.0 ) + f * 2.9, 13.0 + f * 2.0, 0.6, 0.026, 0.6, 0.3 + f * 0.1, 0.18, 1.0 ); }`,
+  ash: `i.h = 0.45 + n * 0.4 + m * 0.12; i.t = 0.5 + n * 0.6 + m * 0.2 + ( g - 0.5 ) * 0.08; stones( i, u * 17.0, 17.0, 0.18, 0.24, 0.9 ); i.r = 0.95;`,
+  facets: `vec2 w = u * 5.0 + vec2( n, m ) * 0.25; float id, e, id2, e2, a = plates( w, 5.0, id, e ), b = plates( w * 2.0 + 0.5, 10.0, id2, e2 ); i.h = a * 0.65 + b * 0.35; i.t = 0.2 + a * 0.6 + b * 0.25 + smoothstep( 0.06, 0.0, e ) * 0.35; i.k = smoothstep( 0.05, 0.0, e ); i.r = 0.35;`,
+  cellular: `vec4 c = cells( u * 7.0 + vec2( n, m ) * 0.5, 7.0, 0.9 ), d = cells( u * 21.0, 21.0, 0.9 ); float b = 1.0 - c.x; i.h = b * 0.7 + ( 1.0 - d.x ) * 0.15; i.t = b * 0.6 + n * 0.4 + 0.1; i.k = smoothstep( 0.22, 0.12, c.x ) * step( 0.6, h1( c.zw ) ); i.r = 0.6;`,
+  furrows: `float y = u.x * 6.0 + n * 0.12, f = abs( fract( y ) - 0.5 ) * 2.0, rid = 1.0 - f * f; i.h = rid * 0.6 + m * 0.2 + 0.1; i.t = 0.3 + rid * 0.4 + n * 0.3 + m * 0.2; stones( i, u * 24.0, 24.0, 0.25, 0.3, 0.2 );`,
+  ice: `float id, e, a = plates( u * 3.0 + vec2( n, m ) * 0.6, 3.0, id, e ); i.h = 0.5 + n * 0.12; i.t = 0.55 + n * 0.5 + id * 0.15; i.k = smoothstep( 0.03, 0.0, e ) * 0.8 + smoothstep( 0.72, 0.9, gnoise( u * 9.0, 9.0 ) * 0.5 + 0.5 ); i.r = 0.12 + m * 0.1 + i.k * 0.4;`,
 }
+/** @internal the painter for a few kinds of ground; leaving the others out keeps it quick to compile */
+export const paintGlsl = (kinds: Iterable<Paint>) => `${INK_GLSL}Ink paintGround( int kind, vec2 u ) {
+  float n = gfbm( u * 4.0, 4.0, 5 ), m = gfbm( u * 12.0 + 5.0, 12.0, 4 ), g = h1( floor( u * 512.0 ) ); Ink i = Ink( 0.4 + n * 0.3, 0.5 + n * 0.5, 0.0, 0.92 );
+  ${[...new Set(kinds)].map((k) => `if ( kind == ${PAINTS.indexOf(k)} ) { ${PAINT_CODE[k]} }`).join('\n  else ')}
+  i.h = clamp( i.h, 0.0, 1.0 ); i.t = clamp( i.t, 0.0, 1.0 ); return i; }
 `
 /** Weights of the layers at a place. Shared by the ground, its colour map and nothing else, so both always agree. */
 export const RULES_GLSL = /* glsl */`
@@ -99,11 +106,12 @@ export class Ground {
   constructor(readonly g: Game, readonly terrain: Terrain, readonly spec: GroundSpec, level: number, toy = false) {
     const L = this.layers = ORDER.map((k) => spec.layers[k]), q = g.render.quality, size = q.name === 'low' ? 256 : 512, col = (s: string) => { const c = new Color(s); return new Vector3(c.r, c.g, c.b) }, none = L[0]!
     const lib = L.map((l) => l?.mat && g.assets.has('texture', `${l.mat}/color`) ? { c: g.assets.texture(`${l.mat}/color`), n: g.assets.has('texture', `${l.mat}/normal`) ? g.assets.texture(`${l.mat}/normal`) : null, o: g.assets.has('texture', `${l.mat}/orm`) ? g.assets.texture(`${l.mat}/orm`) : null } : null)
+    const paint = paintGlsl(L.map((l) => (l ?? none).paint))
     this.a = bakeArray(g, {
       w: size, layers: 6, repeat: true, mips: true, aniso: q.anisotropy,
       uniforms: { uKind: { value: 0 }, c0: { value: new Vector3() }, c1: { value: new Vector3() }, c2: { value: new Vector3() }, c3: { value: new Vector3() }, tMap: { value: null }, uLib: { value: new Vector4() }, uToy: { value: toy ? 1 : 0 } },
       each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.c0.value.copy(col(l.colors[0])); u.c1.value.copy(col(l.colors[1])); u.c2.value.copy(col(l.colors[2])); u.c3.value.copy(col(l.accent ?? l.colors[2])); u.tMap.value = m?.c ?? null; u.uLib.value.set(m ? 1 : 0, l.keep ?? 0.35, 0, 0) },
-      frag: PAINT_GLSL + /* glsl */`uniform int uKind; uniform vec3 c0, c1, c2, c3; uniform sampler2D tMap; uniform vec4 uLib; uniform float uToy;
+      frag: paint + /* glsl */`uniform int uKind; uniform vec3 c0, c1, c2, c3; uniform sampler2D tMap; uniform vec4 uLib; uniform float uToy;
 vec3 ramp( float t ) { return t < 0.5 ? mix( c0, c1, t * 2.0 ) : mix( c1, c2, t * 2.0 - 1.0 ); }
 void main() { Ink i = paintGround( uKind, vUv ); vec3 c = mix( ramp( i.t ), c3 * ( 0.6 + 0.6 * i.t ), clamp( i.k, 0.0, 1.0 ) ); float h = i.h;
   if ( uLib.x > 0.5 ) { vec4 t = texture( tMap, vUv ), av = textureLod( tMap, vUv, 12.0 ); float l = dot( t.rgb, vec3( 0.3, 0.6, 0.1 ) ), la = dot( av.rgb, vec3( 0.3, 0.6, 0.1 ) ); vec3 own = t.rgb / max( av.rgb, vec3( 0.02 ) ) * c1; c = mix( ramp( clamp( 0.5 + ( l - la ) / max( la, 0.05 ) * 0.55, 0.0, 1.0 ) ), own, uLib.y ); h = t.a < 0.999 ? t.a : clamp( 0.5 + ( l - la ) * 1.5, 0.0, 1.0 ); }
@@ -112,12 +120,12 @@ void main() { Ink i = paintGround( uKind, vUv ); vec3 c = mix( ramp( i.t ), c3 *
     })
     this.b = bakeArray(g, {
       w: size, layers: 6, repeat: true, mips: true, aniso: q.anisotropy,
-      uniforms: { uKind: { value: 0 }, tA: { value: this.a }, tN: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uSize: { value: size }, uRough: { value: 0 }, uTile: { value: 1 }, uToy: { value: toy ? 1 : 0 } },
-      each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.tN.value = m?.n ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m?.n ? 1 : 0, m?.o ? 1 : 0, l.bump ?? 1, 0); u.uRough.value = l.rough ?? -1; u.uTile.value = l.tile ?? 4 },
-      frag: PAINT_GLSL + /* glsl */`uniform int uKind; uniform int uLayer; uniform sampler2DArray tA; uniform sampler2D tN, tO; uniform vec4 uLib; uniform float uSize, uRough, uTile, uToy;
+      uniforms: { uDry: { value: new Vector2() }, tA: { value: this.a }, tN: { value: null }, tO: { value: null }, uLib: { value: new Vector4() }, uSize: { value: size }, uRough: { value: 0 }, uTile: { value: 1 }, uToy: { value: toy ? 1 : 0 } },
+      each: (i, u) => { const l = L[i] ?? none, m = lib[i], wet = WET[l.paint]; u.uDry.value.set(...(wet ?? [0.9, 0.9])); u.tN.value = m?.n ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m?.n ? 1 : 0, m?.o ? 1 : 0, l.bump ?? 1, 0); u.uRough.value = l.rough ?? -1; u.uTile.value = l.tile ?? 4 },
+      frag: /* glsl */`uniform int uLayer; uniform vec2 uDry; uniform sampler2DArray tA; uniform sampler2D tN, tO; uniform vec4 uLib; uniform float uSize, uRough, uTile, uToy;
 float H( vec2 q, float lod ) { return textureLod( tA, vec3( q, float( uLayer ) ), lod ).a; }
 void main() { float e = 1.0 / uSize; vec2 d = vec2( H( vUv + vec2( e, 0 ), 0.0 ) - H( vUv - vec2( e, 0 ), 0.0 ), H( vUv + vec2( 0, e ), 0.0 ) - H( vUv - vec2( 0, e ), 0.0 ) ) * uSize * 0.0275;
-  vec2 n = -d * uLib.z; float r = paintGround( uKind, vUv ).r, h = H( vUv, 0.0 ), ao = clamp( 1.0 - ( H( vUv, 3.5 ) - h ) * 1.6, 0.35, 1.0 );
+  vec2 n = -d * uLib.z; float h = H( vUv, 0.0 ), r = mix( uDry.x, uDry.y, smoothstep( 0.3, 0.42, h ) ), ao = clamp( 1.0 - ( H( vUv, 3.5 ) - h ) * 1.6, 0.35, 1.0 );
   if ( uLib.x > 0.5 ) { n = ( texture( tN, vUv ).xy * 2.0 - 1.0 ) * uLib.z; } if ( uLib.y > 0.5 ) { vec3 m = texture( tO, vUv ).rgb; r = m.g; ao = m.r; }
   if ( uRough >= 0.0 ) r = uRough; if ( uToy > 0.5 ) { n = vec2( 0.0 ); ao = 1.0; r = 0.9; }
   n = n / max( 1.0, length( n ) / 0.92 ); o = vec4( n * 0.5 + 0.5, r, ao ); }`,

@@ -36,12 +36,14 @@ const petals = (n: number, r: number, cup: number, y = 1): Piece => { const v: n
 const ear = (rings: number, r: number, from: number, sides = 3): Piece => { const v: number[][] = [], i: number[] = []; for (let k = 0; k <= rings; k++) { const t = k / rings, w = r * Math.sin(Math.PI * (0.12 + t * 0.86)); for (let s = 0; s < sides; s++) { const a = s / sides * 6.283 + k * 0.6; v.push([Math.cos(a) * w, from + (1 - from) * t, Math.sin(a) * w, 1]) } } for (let k = 0; k < rings; k++) for (let s = 0; s < sides; s++) { const a = k * sides + s, b = k * sides + (s + 1) % sides; i.push(a, b, a + sides, a + sides, b, b + sides) } return { v, i } }
 const stem = (top = 1): Piece => ({ v: [[-0.35, 0, 0, 0], [0.35, 0, 0, 0], [0, top, 0, 0]], i: [0, 1, 2] })
 const leafAt = (a: number, y: number, l: number, w: number): Piece => { const c = Math.cos(a), s = Math.sin(a); return { v: [[0, y, 0, 0], [c * l * 0.5 - s * w, y + 0.12, s * l * 0.5 + c * w, 0], [c * l * 0.5 + s * w, y + 0.12, s * l * 0.5 - c * w, 0], [c * l, y + 0.1, s * l, 0]], i: [0, 1, 2, 2, 1, 3] } }
+/** From afar a flower is two coloured triangles on a stalk. */
+const dot2 = (w: number, from: number, to = 1): Piece => ({ v: [[-w, from, 0, 1], [w, from, 0, 1], [0, to, 0, 1], [0, from, -w, 1], [0, from, w, 1], [0, to, 0, 1]], i: [0, 1, 2, 3, 4, 5] })
 const PLANTS: Record<GrassKind, (lod: number) => Piece> = {
   grass: (l) => blade([4, 2, 1][l]), sprout: (l) => join(blade(l ? 1 : 2), leafAt(0.4, 0.25, 3, 0.8), leafAt(2.6, 0.35, 3, 0.8), leafAt(4.6, 0.3, 3, 0.8)),
-  wheat: (l) => l > 1 ? join(stem(0.8), { v: [[-0.9, 0.7, 0, 1], [0.9, 0.7, 0, 1], [0, 1, 0, 1]], i: [0, 1, 2] }) : join(stem(0.78), ear(l ? 1 : 2, 1.25, 0.7), leafAt(1, 0.3, 6, 0.7)),
+  wheat: (l) => l ? join(stem(0.8), { v: [[-0.9, 0.7, 0, 1], [0.9, 0.7, 0, 1], [0, 1, 0, 1]], i: [0, 1, 2] }) : join(stem(0.78), ear(l ? 1 : 2, 1.25, 0.7), leafAt(1, 0.3, 6, 0.7)),
   reed: (l) => l > 1 ? join(blade(1), stem(1)) : join(stem(0.8), ear(2, 1.5, 0.72, 4), blade(3)),
-  flower: (l) => join(stem(), petals(l ? 4 : 6, 4.6, 1), leafAt(0.7, 0.3, 4, 0.9)), daisy: (l) => join(stem(), petals(l ? 5 : 9, 4.2, -0.3)), tulip: (l) => join(stem(0.8), ear(l ? 2 : 3, 2.4, 0.74, 4), leafAt(1, 0.05, 5, 1.1)),
-  lavender: (l) => join(stem(0.55), ear(l ? 2 : 5, 1.5, 0.45, 3)), bell: (l) => join(stem(), petals(l ? 4 : 5, 3.2, -5, 0.98), petals(l ? 4 : 5, 2.6, -5, 0.78)), clover: () => join(leafAt(0, 0.8, 5, 1.8), leafAt(2.1, 0.8, 5, 1.8), leafAt(4.2, 0.8, 5, 1.8), stem(0.8)),
+  flower: (l) => l ? join(stem(), petals(3, 5.6, 1)) : join(stem(), petals(6, 5, 1), leafAt(0.7, 0.3, 4, 0.9)), daisy: (l) => l ? join(stem(), petals(3, 5.2, -0.3)) : join(stem(), petals(8, 4.8, -0.3)), tulip: (l) => l ? join(stem(0.8), dot2(3, 0.7)) : join(stem(0.8), ear(2, 2.6, 0.72, 4), leafAt(1, 0.05, 5, 1.1)),
+  lavender: (l) => l ? join(stem(0.55), dot2(1.9, 0.42)) : join(stem(0.55), ear(3, 1.7, 0.42, 3)), bell: (l) => l ? join(stem(), dot2(3, 0.66)) : join(stem(), petals(5, 3.4, -5, 0.98), petals(5, 2.8, -5, 0.78)), clover: () => join(leafAt(0, 0.8, 5, 1.8), leafAt(2.1, 0.8, 5, 1.8), leafAt(4.2, 0.8, 5, 1.8), stem(0.8)),
 }
 
 export interface GroundSource { uniforms: Record<string, { value: any }>; height(x: number, z: number): number; /** Half the size of the area it covers, and its middle. */ half: number; x?: number; z?: number }
@@ -56,7 +58,7 @@ export class GrassField {
   constructor(readonly g: Game, readonly source: GroundSource, readonly o: GrassLayer) {
     const q = g.render.quality, k = Math.min(1.4, q.grass), tiny = o.kind === 'grass' || o.kind === 'wheat', tall = o.tall ?? 0.42
     const far = this.far = (tiny ? 62 + 40 * Math.min(1, k) : 34 + 26 * k) * (tall > 0.7 ? 1.25 : 1) * (q.name === 'low' ? 0.62 : 1), density = (o.density ?? (tiny ? 62 : 1.5)) * (tiny ? 0.3 + 0.7 * k : 0.5 + 0.5 * k), per = Math.max(3, Math.min(5200, Math.round(CELL * CELL * density)))
-    const thin = tiny ? [1, 0.34, 0.11] : [1, 0.75, 0.5], wide = Math.sqrt(1 / (0.3 + 0.7 * Math.min(1, k))), cuts = tiny ? [0, far * 0.17, far * 0.45, far] : [0, far * 0.3, far * 0.6, far]
+    const thin = tiny ? [1, 0.32, 0.1] : [1, 0.5, 0.22], wide = Math.sqrt(1 / (0.3 + 0.7 * Math.min(1, k))), cuts = tiny ? [0, far * 0.16, far * 0.44, far] : [0, far * 0.2, far * 0.5, far]
     const cols = (o.colors ?? [o.tip ?? '#ffffff']).map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % Math.max(1, (o.colors ?? [1]).length)].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
     this.uniforms = { ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(cuts[1], cuts[2], far, tiny ? 1 : 0) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, 0) } }
@@ -124,11 +126,10 @@ void growBlade() {
   float want = uLeaf.z > 0.5 ? texture2D( tMask, uv ).b * 1.4 - 0.25 : col.a; float patchy = smoothstep( 0.5, 0.62, spots.g * 0.6 + spots.r * 0.4 ); want *= mix( 1.0, patchy, uBlade.w );
   /* fewer, wider blades further off */
   float few = dist < uRing.x ? mix( uThin.x, uThin.y, dist / uRing.x ) : dist < uRing.y ? mix( uThin.y, uThin.z, ( dist - uRing.x ) / ( uRing.y - uRing.x ) ) : mix( uThin.z, uThin.z * 0.6, ( dist - uRing.y ) / ( uRing.z - uRing.y ) );
-  if ( uRing.w < 0.5 ) few = 1.0;
   float grow = smoothstep( aRank, aRank + 0.1 * few, few * 1.1 ) * ( 1.0 - smoothstep( uRing.z * 0.62, uRing.z * 0.98, dist + ( k - 0.5 ) * 9.0 ) ) * smoothstep( k * 0.75, k * 0.75 + 0.22, want );
   float tall = uBlade.x * ( 0.62 + 0.62 * r2 * r2 + 0.2 * aRoot.w ) * grow * mix( 1.0, 0.65 + 0.8 * spots.r, uRing.w );
   if ( tall < 0.012 ) { gBladeP = vec3( root.x, root.y - 0.5, root.z ); gBladeN = vec3( 0.0, 1.0, 0.0 ); vInk = vec4( 0.0 ); return; }
-  float t = aPart.y, wide = uBlade.y * ( 0.75 + 0.5 * r1 ) * ( uRing.w > 0.5 ? clamp( inversesqrt( max( few, 0.05 ) ), 1.0, 3.4 ) + dist * 0.012 : 1.0 + dist * 0.006 );
+  float t = aPart.y, wide = uBlade.y * ( 0.75 + 0.5 * r1 ) * ( uRing.w > 0.5 ? clamp( inversesqrt( max( few, 0.05 ) ), 1.0, 3.4 ) + dist * 0.012 : inversesqrt( max( few, 0.1 ) ) * ( 1.0 + dist * 0.012 ) );
   float a = ( k + aRoot.w * 0.6 ) * 6.2832; vec2 dir = vec2( cos( a ), sin( a ) ), side = vec2( -dir.y, dir.x );
   /* blades turn a little towards the eye so none is seen edge on */
   vec2 look = normalize( cameraPosition.xz - root.xz + 1e-4 ), across = vec2( -look.y, look.x ); if ( uRing.w > 0.5 ) side = normalize( side + across * sign( dot( side, across ) + 1e-4 ) * 0.9 );

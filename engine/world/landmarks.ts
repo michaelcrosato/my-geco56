@@ -47,7 +47,7 @@ export function archRock(seed: number, span: number, tall: number, thick: number
 }
 const WOOD: [P3, P3] = [[0.16, 0.09, 0.05], [0.42, 0.27, 0.15]]
 /** A beam between two points. */
-const beam = (s: Shape, a: P3, b: P3, r: number, c = WOOD, sides = 6) => s.tube([a, b], [r, r * 0.94], sides, (t, q) => mixc(c[0], c[1], 0.45 + 0.3 * Math.cos(q) + t * 0.1), 'bark', 1, 1, 0, true)
+const beam = (s: Shape, a: P3, b: P3, r: number, c = WOOD, sides = 6) => s.tube([a, b], [r, r * 0.94], sides, (t, q) => mixc(c[0], c[1], 0.45 + 0.3 * Math.cos(q) + t * 0.1), c === WOOD ? 'bark' : 'skin', 1, 1, 0, true)
 const board = (s: Shape, at: P3, size: P3, col: P3, yaw = 0, pitch = 0) => { const g = new BoxGeometry(...size), P = g.attributes.position, N = g.attributes.normal, m = _m.compose(_v.set(...at), _q.setFromEuler(_e.set(pitch, yaw, 0, 'YXZ')), _n.set(1, 1, 1)).clone(), b = s.count; for (let k = 0; k < P.count; k++) { const y = P.getY(k) / size[1] + 0.5; _v.fromBufferAttribute(P as any, k).applyMatrix4(m); _n.fromBufferAttribute(N as any, k).transformDirection(m); const c = 0.78 + 0.22 * y; s.v([_v.x, _v.y, _v.z], [_n.x, _n.y, _n.z], [col[0] * c, col[1] * c, col[2] * c], (P.getX(k) + P.getZ(k)) * 1.2, P.getY(k) * 1.2, 10, 0, 0) } for (const x of g.index!.array as any) s.i.push(x + b) }
 
 export interface Landmark { name: string; x: number; z: number; r: number }

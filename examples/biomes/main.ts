@@ -5,6 +5,7 @@ game({
   title: 'Biomes', controls: ['next', 'prev'],
   play(g, { biome = g.tool.biome ?? 'meadow', view = g.tool.view ?? 'eye' }) {
     const w = g.world({ biome, ...g.tool.world }), y = g.groundAt(0, 0), half = w.size / 2, go = (d: number) => g.go('play', { biome: BIOMES[(BIOMES.indexOf(biome) + d + BIOMES.length) % BIOMES.length], view })
+    g.state.w = w
     const [s] = w.landmarks, a = g.tool.yaw ?? 0, at = (d: number, h: number): [number, number, number] => [Math.sin(a) * d, h, Math.cos(a) * d]
     if (view === 'eye') g.camera.look(at(-2, y + 1.8), at(30, y + 2.2), 60)
     else if (view === 'hill') g.camera.look([-half * 0.6, y + 26, -half * 0.6], [10, y - 2, 10], 55)

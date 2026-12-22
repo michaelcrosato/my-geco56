@@ -240,7 +240,7 @@ class World extends Scenery {
   /** A picture of the world from above, for a minimap. */
   get map(): WorldMap { this.settle(); return this.image ??= mapImage(this) }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
-    this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 26 : q === 'medium' ? 40 : 56); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60
+    this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 24 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(1) }
   }
   dispose() { for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }); void freeTexture }
