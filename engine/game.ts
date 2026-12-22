@@ -206,6 +206,7 @@ export class Game {
     } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
     this.inTick = false
+    if (!this.tool.hold) await this.render?.warm()
     if (!first) this.emit('fade', 'in', 0.45) // the loading screen has its own way out
   }
   private _leave() {

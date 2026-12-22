@@ -170,6 +170,12 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
   }
   private pass(m: ShaderMaterial, to: WebGLRenderTarget | null) { this.quad.material = m; this.gl.setRenderTarget(to); this.gl.render(this.holder, this.cam) }
 
+  /** Translates the shaders of everything in sight while the loading screen still moves, so that the first pictures do not stutter. */
+  async warm(scene: Scene, view: View) {
+    const { gl, post: P } = this, px = P.pixel > 0 ? P.pixel : 1, pr = gl.getPixelRatio(), T = this.targets(Math.max(2, Math.round(Math.max(2, Math.round(view.w * pr)) / px)), Math.max(2, Math.round(Math.max(2, Math.round(view.h * pr)) / px))), was = gl.getRenderTarget()
+    gl.setRenderTarget(T.scene); const ready = [gl.compileAsync(scene, view.camera), ...(this.late.children.length ? [gl.compileAsync(this.late, view.camera, scene)] : [])]; gl.setRenderTarget(was)
+    await Promise.race([Promise.all(ready), new Promise((r) => setTimeout(r, 6000))])
+  }
   /** Draws a view onto the screen (or into a target). */
   render(scene: Scene, view: View, dt: number, sunVisible: number, out: WebGLRenderTarget | null = null) {
     const { gl, m, post: P, quality: Q } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1

@@ -100,6 +100,8 @@ export class Render {
     while (this.points.length > n) this.points.pop()!.removeFromParent()
     for (const p of this.points) this.g.scene.add(p)
   }
+  /** @internal gets the shaders of the scene ready before it is shown */
+  async warm() { if (this.software) return; try { this.resize(); const cam = this.rigs[0].three; cam.updateMatrixWorld(); await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any) } catch { /* then they are translated when first drawn */ } }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
