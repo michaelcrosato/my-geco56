@@ -62,6 +62,10 @@ async function sheets(what) {
     const only = what.slice(1), list = Object.values(read(`${DONE}/materials.json`)).filter((r) => !only.length || only.includes(r.name) || only.includes(r.use)).map((r) => ({ name: r.name, dir: `/assets/textures/materials/${r.name}`, kb: Math.round(Object.values(r.sizes).reduce((a, b) => a + b, 0) / 1024), ...r.meta }))
     for (const f of await S.materialSheets(list, dir, { name: only.length ? 'materials-some' : 'materials' })) console.log(f)
   }
+  if (!what.length || what[0] === 'hdris') {
+    const only = what.slice(1), list = Object.values(read(`${DONE}/hdris.json`)).filter((r) => !only.length || only.includes(r.name)).map((r) => { const m = r.assets[`hdri:${r.name}`], b = r.assets[`hdri:${r.name}/backdrop`]; return { name: r.name, ...m, url: `/assets/${m.f}`, back: b && `/assets/${b.f}`, backHdr: b?.hdr, kb: Math.round(r.files.reduce((a, f) => a + fs.statSync(path.join(A, 'hdris', f)).size, 0) / 1024) } })
+    for (const f of await S.lightSheets(list, dir, { name: only.length ? 'lights-some' : 'lights' })) console.log(f)
+  }
 }
 
 if (cmd === 'all') { for (const p of Object.keys(PARTS)) await make(p, []); catalog(); await sheets([]) }

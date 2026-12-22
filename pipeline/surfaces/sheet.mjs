@@ -34,3 +34,14 @@ export async function materialSheets(list, dir, { W = 500, H = 300, cols = 4, ro
   })
   return out
 }
+
+/** Every environment with its sun: three balls seen towards the light and away from it. */
+export async function lightSheets(list, dir, { W = 480, H = 270, name = 'lights', ground = '/assets/textures/materials/paving_slabs' } = {}) {
+  const out = []
+  await withPage('page-lights.ts', { width: W, height: H }, async (page) => {
+    await page.evaluate((o) => window.S.init(o), { W, H, ground }); const cells = []
+    for (const m of list) { const two = await page.evaluate((x) => window.S.show(x), m); const pair = two.map((u) => Buffer.from(u.slice(u.indexOf(',') + 1), 'base64')); cells.push([`${m.name}  ·  ${m.kb} KB  ·  sun ${m.sunPower}`, await sharp({ create: { width: W * 2, height: H, channels: 3, background: '#000' } }).composite([{ input: pair[0], left: 0, top: 0 }, { input: pair[1], left: W, top: 0 }]).png().toBuffer()]) }
+    for (let i = 0; i * 12 < cells.length; i++) out.push(await grid(path.join(dir, `${name}-${i + 1}.jpg`), cells.slice(i * 12, i * 12 + 12), W * 2, H, 2))
+  })
+  return out
+}

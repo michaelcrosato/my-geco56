@@ -2104,7 +2104,7 @@
    "on": "CameraRig",
    "name": "inShot",
    "sig": "inShot",
-   "doc": "Seconds a cutscene shot has left, or 0.",
+   "doc": "Is a cutscene shot running?",
    "file": "engine/render/camera.ts"
   },
   {

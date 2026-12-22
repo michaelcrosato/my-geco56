@@ -35,8 +35,8 @@ export class Pack {
     const t = m?.getBaseColorTexture(), c = m?.getBaseColorFactor() ?? [1, 1, 1, 1]
     if (!t) { // a plain colour
       if (m?.getAlphaMode() === 'BLEND' && c[3] < 0.9) { g.mat = this.glass(); g.col = null; return g }
-      await this.useFlat(); const e = m?.getEmissiveFactor() ?? [0, 0, 0], glow = Math.max(...e) > 0.05, metal = /metal|steel|iron|gold|silver|chrome|copper|bronze|gun/i.test(name) && !/dark_?wood/i.test(name)
-      this.paint(g, glow ? e : this.def.tone?.(c.slice(0, 3), name) ?? c.slice(0, 3), glow ? 'glow' : (this.def.finish?.(name, c) ?? (metal ? 'metal' : (m?.getRoughnessFactor() ?? 1) < 0.35 ? 'satin' : 'matte'))); g.mat = 'flat'; g.col = null; return g
+      await this.useFlat(); const e = m?.getEmissiveFactor() ?? [0, 0, 0], glow = Math.max(...e) > 0.05, metal = /metal|steel|iron|gold|coin|silver|chrome|copper|bronze|gun/i.test(name) && !/dark_?wood/i.test(name)
+      this.paint(g, glow ? e : /gold|coin/i.test(name) ? c.slice(0, 3).map((x) => Math.min(1, x * 1.55)) : this.def.tone?.(c.slice(0, 3), name) ?? c.slice(0, 3), glow ? 'glow' : (this.def.finish?.(name, c) ?? (metal ? 'metal' : (m?.getRoughnessFactor() ?? 1) < 0.35 ? 'satin' : 'matte'))); g.mat = 'flat'; g.col = null; return g
     }
     const uri = t.getURI(), key = uri ? path.join(path.dirname(file), decodeURIComponent(uri)) : t, img = uri ? path.join(path.dirname(file), decodeURIComponent(uri)) : Buffer.from(t.getImage()), base = snake(path.basename(uri || t.getName() || name, path.extname(uri || '')).replace(/_?(BaseColor|Diffuse|diff|texture|_png)\b/gi, ''))
     const alpha = m.getAlphaMode(), short = this.def.rename?.(base, file) ?? base, id = short + (alpha === 'BLEND' ? '_clear' : '') + (m.getEmissiveTexture() && !m.getNormalTexture() ? '_glow' : '')
@@ -143,7 +143,7 @@ async function plain(pack, def) {
       const { geos, nodes } = await pack.load(file), pivots = {}
       for (const g of geos) {
         g.part = undefined
-        for (let i = g.path.length - 1; i >= 0; i--) { const p = o.part?.(g.path[i], src) ?? def.part?.(g.path[i], src, o.name); if (p) { g.part = p; const up = g.path.slice(0, i).reverse().map((n) => o.part?.(n, src) ?? def.part?.(n, src, o.name)).find(Boolean); pivots[p] = { at: nodes[g.path[i]].slice(12, 15), parent: up }; break } }
+        for (let i = g.path.length - 1; i >= 0; i--) { const p = o.part?.(g.path[i], src) ?? def.part?.(g.path[i], src, o.name); if (p) { g.part = p; const up = g.path.slice(0, i).reverse().map((n) => o.part?.(n, src) ?? def.part?.(n, src, o.name)).find((x) => x && x !== p); pivots[p] = { at: nodes[g.path[i]].slice(12, 15), parent: up }; break } }
       }
       for (const [p, v] of Object.entries(pivots)) { // things that turn, turn about their middle; hinges must touch what they hold
         const b = M.bounds(geos.filter((g) => g.part === p)), out = v.at.some((x, k) => x < b.lo[k] - 0.05 * Math.max(...b.size) || x > b.hi[k] + 0.05 * Math.max(...b.size))
