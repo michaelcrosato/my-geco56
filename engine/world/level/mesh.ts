@@ -27,8 +27,8 @@ export class Sheet {
 }
 /** One drawable piece: its shapes from near to far, and what it is made of. */
 interface Shape3 { lods: BufferGeometry[]; mat: Material }
-interface Still { shape: Shape3; m: Matrix4; room: number; top: boolean; far: number; tint?: Color }
-export interface PutOptions { /** Room it is hidden with. -1 is never hidden. */ room?: number; /** Belongs to the ceiling: hidden when the camera looks in from above. */ top?: boolean; /** Metres away it may still be seen. */ far?: number; tint?: Color }
+interface Still { shape: Shape3; m: Matrix4; room: number; top: boolean; far: number; fine: number; tint?: Color }
+export interface PutOptions { /** Room it is hidden with. -1 is never hidden. */ room?: number; /** Belongs to the ceiling: hidden when the camera looks in from above. */ top?: boolean; /** Metres away it may still be seen. */ far?: number; /** How long it keeps its finest shape, 1 is normal. */ fine?: number; tint?: Color }
 
 /** Everything in a level that never moves. */
 export class Stills {
@@ -48,15 +48,15 @@ export class Stills {
   /** Any geometry with a surface. The key lets copies share memory. */
   geometry(s: Surf | Material, g: BufferGeometry, m: Matrix4, o: PutOptions = {}, key = g.uuid) { const mat = s instanceof Material ? s : this.surfaces.get(s), k = `${key}|${mat.uuid}`; let sh = this.shapes.get(k); if (!sh) this.shapes.set(k, sh = [{ lods: [plain(g)], mat }]); this.put(sh, m, o) }
   /** A library model. */
-  model(name: string, m: Matrix4, o: PutOptions = {}) { let sh = this.shapes.get(name); if (!sh) this.shapes.set(name, sh = this.split(partsOf(this.g.assets.model(name, 'level').root))); this.put(sh, m, o) }
+  model(name: string, m: Matrix4, o: PutOptions = {}, skip?: RegExp) { const key = skip ? name + skip : name; let sh = this.shapes.get(key); if (!sh) { const root = this.g.assets.model(name, 'level').root; if (skip) root.traverse((x) => { if (skip.test(x.name)) x.userData.skipped = true }); this.shapes.set(key, sh = this.split(partsOf(skip ? without(root) : root))) } this.put(sh, m, o) }
   /** A model made in code, or any three.js object. */
   object(key: string, make: () => Object3D, m: Matrix4, o: PutOptions = {}) { let sh = this.shapes.get(key); if (!sh) this.shapes.set(key, sh = this.split(partsOf(make()))); this.put(sh, m, o) }
   private split(parts: Part[]): Shape3[] { return parts.map((p) => ({ lods: p.lods.map((g) => plain(g, p.local)), mat: (Array.isArray(p.material) ? p.material[0] : p.material) as Material })) }
-  private put(shapes: Shape3[], m: Matrix4, o: PutOptions) { for (const shape of shapes) this.list.push({ shape, m: m.clone(), room: o.room ?? -1, top: !!o.top, far: o.far ?? 200, tint: o.tint }) }
+  private put(shapes: Shape3[], m: Matrix4, o: PutOptions) { for (const shape of shapes) this.list.push({ shape, m: m.clone(), room: o.room ?? -1, top: !!o.top, far: o.far ?? 200, fine: o.fine ?? 1, tint: o.tint }) }
 
   /** Builds the batched meshes. Nothing can be added after this. */
   finish() {
-    for (const { s, mat, room, top } of this.sheets.values()) if (s.idx.length) this.list.push({ shape: { lods: [s.geometry()], mat }, m: new Matrix4(), room, top, far: 400 })
+    for (const { s, mat, room, top } of this.sheets.values()) if (s.idx.length) this.list.push({ shape: { lods: [s.geometry()], mat }, m: new Matrix4(), room, top, far: 400, fine: 1 })
     const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${s.shape.mat.uuid}|${s.top}|${s.tint ? 1 : 0}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
     for (const list of groups.values()) {
       const mat = list[0].shape.mat, geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
@@ -77,7 +77,7 @@ export class Stills {
       const n = d.items.length; for (let k = this.turn % every; k < n; k += every) {
         const it = d.items[k], room = it.still.room, dist = Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z) - it.r, shown = (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(18, it.r * 130)) * zoom
         if (shown !== it.shown) { it.shown = shown; d.mesh.setVisibleAt(it.id, shown) }
-        if (it.geo.length > 1) { const lod = Math.min(it.geo.length - 1, dist < it.r * 14 * zoom ? 0 : dist < it.r * 34 * zoom ? 1 : 2); if (lod !== it.lod) { it.lod = lod; d.mesh.setGeometryIdAt(it.id, it.geo[lod]) } }
+        if (it.geo.length > 1) { const lod = Math.min(it.geo.length - 1, dist < it.r * 14 * zoom * it.still.fine ? 0 : dist < it.r * 34 * zoom * it.still.fine ? 1 : 2); if (lod !== it.lod) { it.lod = lod; d.mesh.setGeometryIdAt(it.id, it.geo[lod]) } }
       }
     }
   }
@@ -86,8 +86,10 @@ export class Stills {
   dispose() { this.root.removeFromParent(); for (const d of this.drawn) d.mesh.dispose(); this.drawn = []; for (const g of this.boxes.values()) g.dispose() }
   get calls() { return this.drawn.length }
 }
+/** A copy of a model without the parts marked to be left out. */
+function without(root: Object3D): Object3D { const c = root.clone(true), out: Object3D[] = [], walk = (a: Object3D, b: Object3D) => { if (a.userData.skipped) { out.push(b); return } a.children.forEach((x, i) => walk(x, b.children[i])) }; walk(root, c); for (const o of out) o.removeFromParent(); return c }
 /** The same shape with plain numbers and only what every surface needs, so that all shapes fit into one batch. */
-function plain(g: BufferGeometry, local?: Matrix4): BufferGeometry {
+export function plain(g: BufferGeometry, local?: Matrix4): BufferGeometry {
   const out = new BufferGeometry(), n = g.attributes.position.count, flip = !!local && local.determinant() < 0
   for (const name of ['position', 'normal', 'uv', 'color', 'gMat']) {
     const a = g.attributes[name]; if (!a) { if (name === 'uv' && !g.attributes.gMat) out.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2)); continue }

@@ -1,8 +1,8 @@
 // Flames, halos around lamps and the glass of lamps: everything about a fixture that shines. One draw call for all flames, one for all halos.
-import { BufferAttribute, Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, OneFactor, ShaderMaterial, ZeroFactor } from 'three'
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, OneFactor, ShaderMaterial, Vector3, ZeroFactor } from 'three'
 import type { Game } from '../../game'
 import { globalUniforms } from '../../render/chunks'
-import type { LevelLamp } from './light'
+import type { LevelLamp, SunWindow } from './light'
 
 interface Flame { x: number; y: number; z: number; size: number; color: Color; lamp?: LevelLamp }
 interface Halo { x: number; y: number; z: number; size: number; color: Color; lamp?: LevelLamp; power: number }
@@ -14,12 +14,31 @@ const quad = (list: { x: number; y: number; z: number; size: number; color: Colo
   g.setAttribute('aAt', new InstancedBufferAttribute(at, 4)); g.setAttribute('aCol', new InstancedBufferAttribute(col, 4)); g.instanceCount = list.length; return g
 }
 export class Glow {
-  flames: Flame[] = []; halos: Halo[] = []; private meshes: Mesh[] = []; private late: Object3D[] = []
+  flames: Flame[] = []; halos: Halo[] = []; private rays: { pos: number[]; q: number[]; col: number[]; idx: number[] } = { pos: [], q: [], col: [], idx: [] }; private meshes: Mesh[] = []; private late: Object3D[] = []
   constructor(readonly g: Game) {}
   flame(x: number, y: number, z: number, size: number, color: Color, lamp?: LevelLamp) { this.flames.push({ x, y, z, size, color, lamp }) }
   halo(x: number, y: number, z: number, size: number, color: Color, power = 1, lamp?: LevelLamp) { this.halos.push({ x, y, z, size, color, power, lamp }) }
+  /** Dusty air that a window's sun lights up: a few thin sheets along the beam. */
+  shaft(w: SunWindow, sun: Vector3, floor: number, color: Color, power: number) {
+    const { pos, q, col, idx } = this.rays, P = (u: number, y: number, t: number) => { pos.push(w.x + (w.alongX ? u : 0) - sun.x * t, y - sun.y * t, w.z + (w.alongX ? 0 : u) - sun.z * t) }, end = (y: number) => (y - floor) / sun.y, n = 4, h = w.y1 - w.y0
+    const sheet = (a: [number, number], b: [number, number], k: number) => { const i = pos.length / 3; P(...a, 0); P(...b, 0); P(...b, end(b[1])); P(...a, end(a[1])); q.push(-1, 0, 1, 0, 1, 1, -1, 1); for (let c = 0; c < 4; c++) col.push(color.r * k, color.g * k, color.b * k); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
+    for (let i = 0; i < n; i++) { const v = (i + 0.5) / n, y = w.y0 + h * v, u = w.half * (v * 2 - 1) * 0.9; sheet([-w.half, y], [w.half, y], power * h / 1.4); sheet([u, w.y0], [u, w.y1], power * w.half / 0.7) }
+  }
+  /** Strength of all halos: they fade by day. */ readonly shine = { value: 1 }
   finish(root: Object3D) {
     const { g } = this
+    if (this.rays.idx.length) {
+      const L = g.render.pipeline.lateUniforms, b = new BufferGeometry(), r = this.rays; b.setAttribute('position', new BufferAttribute(new Float32Array(r.pos), 3)); b.setAttribute('aQ', new BufferAttribute(new Float32Array(r.q), 2)); b.setAttribute('aCol', new BufferAttribute(new Float32Array(r.col), 3)); b.setIndex(r.idx)
+      const m = new Mesh(b, new ShaderMaterial({
+        name: 'sunbeams', uniforms: { ...globalUniforms(), tDepth: L.tDepth, uRes: L.uRes, uNearFar: L.uNearFar }, ...ADD, depthTest: false, side: 2,
+        vertexShader: /* glsl */`attribute vec2 aQ; attribute vec3 aCol; varying vec2 vQ; varying vec3 vC, vP; varying float vZ; void main() { vQ = aQ; vC = aCol; vP = position; vec4 v = viewMatrix * vec4( position, 1.0 ); vZ = - v.z; gl_Position = projectionMatrix * v; }`,
+        fragmentShader: /* glsl */`uniform sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNearFar; uniform float gTime; varying vec2 vQ; varying vec3 vC, vP; varying float vZ;
+          float h( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1137, 0.0973 ) ); p += dot( p, p.yzx + 33.33 ); return fract( ( p.x + p.y ) * p.z * 13.7 ); }
+          float n( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( h( i ), h( i + vec3( 1, 0, 0 ) ), f.x ), mix( h( i + vec3( 0, 1, 0 ) ), h( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( h( i + vec3( 0, 0, 1 ) ), h( i + vec3( 1, 0, 1 ) ), f.x ), mix( h( i + vec3( 0, 1, 1 ) ), h( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+          void main() { float d = texture2D( tDepth, gl_FragCoord.xy / uRes ).r, z = ( uNearFar.x * uNearFar.y ) / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * d ), a = smoothstep( 0.0, 0.7, z - vZ ) * smoothstep( 0.3, 1.6, vZ ); if ( a <= 0.0 ) discard;
+            a *= smoothstep( 1.0, 0.55, abs( vQ.x ) ) * ( 1.0 - vQ.y ) * ( 0.55 + 0.45 * ( 1.0 - vQ.y ) ) * ( 0.45 + 0.9 * n( vP * 1.1 + vec3( gTime * 0.12, - gTime * 0.07, gTime * 0.05 ) ) ); gl_FragColor = vec4( vC * a * 0.055, 1.0 ); }`,
+      })); m.frustumCulled = false; m.name = 'sunbeams'; g.render.pipeline.late.add(m); this.meshes.push(m)
+    }
     if (this.flames.length) {
       const m = new Mesh(quad(this.flames, (i) => (i * 0.618) % 1), new ShaderMaterial({
         name: 'flames', uniforms: globalUniforms(), ...ADD,
@@ -39,12 +58,12 @@ export class Glow {
     }
     if (this.halos.length) {
       const L = g.render.pipeline.lateUniforms, m = new Mesh(quad(this.halos, (i) => this.halos[i].power), new ShaderMaterial({
-        name: 'halos', uniforms: { ...globalUniforms(), tDepth: L.tDepth, uRes: L.uRes, uNearFar: L.uNearFar }, ...ADD, depthTest: false,
+        name: 'halos', uniforms: { ...globalUniforms(), uShine: this.shine, tDepth: L.tDepth, uRes: L.uRes, uNearFar: L.uNearFar }, ...ADD, depthTest: false,
         vertexShader: /* glsl */`attribute vec4 aAt; attribute vec4 aCol; varying vec2 vQ; varying vec4 vC; varying float vZ;
           void main() { vQ = position.xy; vC = aCol; vec4 v = viewMatrix * vec4( aAt.xyz, 1.0 ); vZ = - v.z; vC.a *= smoothstep( 0.3, 2.0, vZ ); v.xy += position.xy * aAt.w; gl_Position = projectionMatrix * v; }`,
-        fragmentShader: /* glsl */`uniform sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNearFar; varying vec2 vQ; varying vec4 vC; varying float vZ;
+        fragmentShader: /* glsl */`uniform sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNearFar; uniform float uShine; varying vec2 vQ; varying vec4 vC; varying float vZ;
           void main() { float r = length( vQ ); if ( r > 1.0 ) discard; float d = texture2D( tDepth, gl_FragCoord.xy / uRes ).r, z = ( uNearFar.x * uNearFar.y ) / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * d );
-            float f = pow( 1.0 - r, 2.4 ) * smoothstep( -0.25, 0.9, z - vZ + 0.35 ); gl_FragColor = vec4( vC.rgb * f * vC.a * 0.16, 1.0 ); }`,
+            float f = pow( 1.0 - r, 2.4 ) * smoothstep( -0.25, 0.9, z - vZ + 0.35 ); gl_FragColor = vec4( vC.rgb * f * vC.a * 0.16 * uShine, 1.0 ); }`,
       })); m.frustumCulled = false; m.name = 'halos'; g.render.pipeline.late.add(m); this.late.push(m); this.meshes.push(m)
     }
   }

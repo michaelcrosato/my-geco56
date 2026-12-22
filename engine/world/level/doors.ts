@@ -1,5 +1,5 @@
 // Doors that open by themselves when somebody comes, or with a key, or when told to.
-import { BufferGeometry, Color, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3, type Material } from 'three'
+import { Box3, BufferGeometry, Color, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
 import { check, pickNamed } from '../../core/errors'
@@ -8,7 +8,7 @@ import { Body } from '../../physics/physics'
 import { partsOf, type Part, type Slot } from '../../render/batch'
 import { finishSculpt, Maker } from '../../render/sculpt'
 import type { HoleTop } from './lattice'
-import { Sheet } from './mesh'
+import { plain, Sheet } from './mesh'
 import { curve } from './shell'
 import type { Surfaces } from './surface'
 
@@ -116,7 +116,7 @@ function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, lw: number, h: n
     m.paint('#4a4b50', 'metal'); const n = Math.max(3, Math.round(W / 0.17)); for (let i = 0; i <= n; i++) { const x = x0 + W * i / n; m.cylinder(0.022, yAt(x) - 0.12, { sides: 8, bevel: 0.004 }).at(x + shift, (yAt(x) - 0.12) / 2 + 0.1, 0); m.cone(0.024, 0.1, 8).turn(Math.PI, 0, 0).at(x + shift, 0.05, 0) } for (const y of [0.45, h * 0.42, h * 0.7]) m.box(W, 0.06, 0.03, 0.006).at(mid, y, 0); badge(h * 0.42, 0.035); sculpt()
   } else if (look === 'scifi' || look === 'scifi_white') {
     const name = look === 'scifi' ? (g.assets.has('model', 'door_scifi_metal') ? 'door_scifi_metal' : 'door_scifi_dark') : 'door_scifi_white'
-    if (g.assets.has('model', name)) { const sz = g.assets.meta('model', name)!.size!; const fit = new Matrix4().makeTranslation(mid, 0, 0).multiply(new Matrix4().makeScale(W / sz[0] * (side > 0 ? -1 : 1), h / sz[1], 1)); for (const p of partsOf(g.assets.model(name).root)) { const geo = p.lods[0].clone(); geo.applyMatrix4(new Matrix4().multiplyMatrices(fit, p.local)); if (side > 0) { const I = geo.index!; for (let i = 0; i < I.count; i += 3) { const a = I.getX(i); I.setX(i, I.getX(i + 1)); I.setX(i + 1, a) } } out.push({ ...p, lods: [geo], local: new Matrix4() }) } }
+    if (g.assets.has('model', name)) { const root = g.assets.model(name).root, b = new Box3().setFromObject(root), fit = new Matrix4().makeTranslation(mid, 0, 0).multiply(new Matrix4().makeScale(W / (b.max.x - b.min.x) * (side > 0 ? -1 : 1), h / b.max.y, 1)).multiply(new Matrix4().makeTranslation(-(b.min.x + b.max.x) / 2, 0, 0)); for (const p of partsOf(root)) out.push({ ...p, lods: [plain(p.lods[0], new Matrix4().multiplyMatrices(fit, p.local))], local: new Matrix4() }) }
     else { m.paint(look === 'scifi' ? '#4b535d' : '#dfe4e8', 'paint'); m.box(W, h, 0.09, 0.015).at(mid, h / 2, 0) }
     m.paint(lock || '#5fe0ff', 'neon'); for (const s of [-1, 1]) m.box(0.035, h * 0.24, 0.012, 0.003).at((side > 0 ? x0 + 0.05 : x1 - 0.05) + shift, h * 0.45, s * 0.075); badge(h * 0.42, 0.08); sculpt()
   } else if (look === 'glass') {

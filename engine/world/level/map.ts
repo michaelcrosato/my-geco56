@@ -69,10 +69,11 @@ export function readMap(storeys: string[][], o: { cell: number; rise: number; at
   if (o.closed) for (const s of out) for (const c of s.cells) if (c.kind === 'void') for (let k = 0; k < 9; k++) if (((k) => isOpen(k) || k === 'hole')(s.kind(c.col - 1 + k % 3, c.row - 1 + (k / 3 | 0)))) { c.kind = 'wall'; break }
   for (const s of out) for (const c of s.cells) {
     if (c.kind === 'door' || c.kind === 'arch' || c.kind === 'window') {
-      const ew = s.wall(c.col - 1, c.row) && s.wall(c.col + 1, c.row), ns = s.wall(c.col, c.row - 1) && s.wall(c.col, c.row + 1), open = (d: number) => isOpen(s.kind(c.col + DIRS[d][0], c.row + DIRS[d][1]))
+      const ew = s.wall(c.col - 1, c.row) && s.wall(c.col + 1, c.row), ns = s.wall(c.col, c.row - 1) && s.wall(c.col, c.row + 1), open = (d: number) => isOpen(s.kind(c.col + DIRS[d % 4][0], c.row + DIRS[d % 4][1]))
       c.dir = ew ? 0 : ns ? 1 : -1
       if (c.dir < 0) { c.dir = open(0) || open(2) ? 0 : 1; if (o.closed || c.kind !== 'window') { warn(`${where}: the ${c.kind} at column ${c.col}, row ${c.row} does not stand in a wall.`, 'Put # on both sides of it: #+# in a row, or one above the other.'); c.kind = 'floor' } }
-      else if (c.kind !== 'window' && !(open(c.dir) && open(c.dir + 2))) { const ends = [c.dir, c.dir + 2].filter(open).length; if (!ends || o.closed) { if (!ends) warn(`${where}: the door at column ${c.col}, row ${c.row} leads nowhere.`, 'A door needs open floor in front of it and behind it.') } }
+      else if (c.kind === 'window') { if (o.closed && !open(c.dir) && !open(c.dir + 2)) c.kind = 'wall' }
+      else if (!(open(c.dir) && open(c.dir + 2))) { const ends = [c.dir, c.dir + 2].filter((d) => open(d)).length; if (!ends || o.closed) { if (!ends) warn(`${where}: the door at column ${c.col}, row ${c.row} leads nowhere.`, 'A door needs open floor in front of it and behind it.') } }
     }
   }
   return { storeys: out, rooms: findRooms(out, o.cell), marks, cols, rows }

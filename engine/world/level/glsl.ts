@@ -3,41 +3,51 @@
 //  - light that has bounced around the rooms comes from a small 3D picture made once when the level is built;
 //  - corners, feet and the space under tables are darker.
 // Three only compiles it while a level is in the scene (it counts as a light probe grid), so other games pay nothing.
-import { DataTexture, FloatType, RGBAFormat, ShaderChunk, Vector4, type Texture } from 'three'
+import { Color, DataTexture, FloatType, RGBAFormat, ShaderChunk, Vector4, type Texture } from 'three'
 import { GLOBALS } from '../../render/chunks'
 
 const one = () => { const t = new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType); t.needsUpdate = true; return t }
 /** What the shaders read about the level in the scene. */
 export const LV = {
-  /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors. Below that the lamps of each cell, then the lamps. */ gLvMap: { value: one() as Texture },
+  /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps. */ gLvMap: { value: one() as Texture },
   /** corner x, corner z, texels per metre, height of the lowest floor */ gLvBox: { value: new Vector4() },
   /** texels across, texels down (one storey), storeys, metres from storey to storey */ gLvGrid: { value: new Vector4(1, 1, 1, 4) },
   /** first row of the lists, cells across, cells down, metres per cell */ gLvData: { value: new Vector4() },
   /** strength of the lamps, strength of the soft light, lamps per place, height of the ceiling */ gLvSet: { value: new Vector4(1, 1, 0, 4) },
-  /** steps of a shadow, people that cast shadows, brightness reflections were taken at, how open the sky is */ gLvMore: { value: new Vector4(8, 0, 1, 0) },
+  /** steps of a shadow, people that cast shadows, brightness reflections were taken at */ gLvMore: { value: new Vector4(8, 0, 1, 0) },
+  /** Towards the sun, 1 while it shines through windows; and its light */ gLvSun: { value: new Vector4(0, 1, 0, 0) }, gLvSunC: { value: new Color() },
   /** The people nearest to the camera: feet x, y, z and radius. */ gLvBody: { value: Array.from({ length: 8 }, () => new Vector4()) },
 }
 Object.assign(GLOBALS, LV)
 
 const PARS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
-uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvBody[ 8 ];
+uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ];
 float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
 vec4 lvAt( vec2 p, float f ) { vec2 t = clamp( ( p - gLvBox.xy ) * gLvBox.z, vec2( 0.5 ), gLvGrid.xy - 0.5 ); return textureLod( gLvMap, vec2( t.x, t.y + f * gLvGrid.y ) / vec2( textureSize( gLvMap, 0 ) ), 0.0 ); }
 float lvGrain() { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
-// How much of a lamp of some size a point sees: walks towards it in steps as long as the way is surely free.
+// How much of a lamp of some size a point sees: walks towards it in steps as long as the way is surely free. What a lamp stands in does not hide it. Walls may be a little thinner than the plan says.
 float lvClear( vec3 p, vec3 d, float D, float f, float size ) {
-  float run = length( d.xz ); if ( run * D < 0.25 ) return 1.0;
-  float base = gLvBox.w + f * gLvGrid.w, t = 0.07 + 0.08 * lvGrain(), r = 1.0, left = 0.0, end = D - 0.32; int n = int( gLvMore.x );
+  float run = length( d.xz ); if ( run * D < 0.25 ) { vec4 m = lvAt( p.xz, f ); return m.g < 0.0 && p.y < gLvBox.w + f * gLvGrid.w + 0.12 ? 0.0 : 1.0; }
+  float base = gLvBox.w + f * gLvGrid.w, t = 0.07 + 0.08 * lvGrain(), r = 1.0, left = step( p.y - base, 0.12 ), end = D - 0.32, own = 0.3 + size * 1.7, out_ = 0.0; int n = int( gLvMore.x );
   for ( int i = 0; i < 16; i ++ ) {
     if ( i >= n || t > end ) break;
-    vec3 q = p + d * t; vec4 m = lvAt( q.xz, f ); float w = ( 0.012 + size * t / D ) * max( run, 0.3 ), over = max( q.y - base - m.b, 0.0 ), low = m.g > 0.0 ? length( vec2( m.g, over ) ) : max( over, m.g );
-    if ( low > 0.05 ) left = 1.0; // a thing does not shade itself
-    r = min( r, m.r / w ); if ( left > 0.5 ) r = min( r, 0.5 + low / w * 0.5 );
+    vec3 q = p + d * t; vec4 m = lvAt( q.xz, f ); float w = ( 0.012 + size * t / D ) * max( run, 0.3 ), over = max( q.y - base - m.b, 0.0 ), low = m.g > 0.0 ? length( vec2( m.g, over ) ) : over > 0.0 ? over : m.g;
+    if ( low > 0.05 ) left = 1.0; // a thing does not shade itself, only the floor it stands on
+    if ( out_ > 0.5 ) r = min( r, m.r / w ); else if ( m.r > 0.1 || t > 0.45 ) out_ = 1.0; if ( left > 0.5 && t < D - own ) r = min( r, 0.5 + low / w * 0.5 );
     if ( r < 0.03 ) return 0.0;
-    t += clamp( left > 0.5 ? min( m.r, max( low, 0.06 ) ) : min( m.r, 0.2 ), 0.07, 1.6 ) / max( run, 0.25 );
+    t += clamp( left > 0.5 ? min( m.r, max( low, 0.06 ) ) : min( m.r, 0.2 ), 0.07 + t * 0.05, 1.6 ) / max( run, 0.25 );
   }
   return r * r * ( 3.0 - 2.0 * r );
+}
+// How much sun a window lets through to a point: its opening, its bars, and what stands in between.
+float lvWindow( vec3 p, vec4 a, vec4 b, float f ) {
+  vec3 L = gLvSun.xyz; bool x = b.x > 0.0; float hw = abs( b.x ), n = x ? L.z : L.x, t = ( x ? a.y - p.z : a.x - p.x ) / n; if ( t <= 0.0 ) return 0.0;
+  vec3 q = p + L * t; float u = x ? q.x - a.x : q.z - a.y, deep = 0.35 * b.w / abs( n ), du = abs( x ? L.x : L.z ) * deep, dy = L.y * deep, k = 0.012 + t * 0.011, high = a.w, e = min( abs( u ) / hw, 1.0 );
+  if ( b.y > 1.5 ) high -= min( hw * 1.6, ( a.w - a.z ) * 0.5 ) * pow( e, 1.6 ); else if ( b.y > 0.5 ) high -= min( hw, ( a.w - a.z ) * 0.45 ) * ( 1.0 - sqrt( 1.0 - e * e ) );
+  float s = smoothstep( - k, k, hw - du - abs( u ) ) * smoothstep( - k, k, q.y - dy - a.z ) * smoothstep( - k, k, high - dy - q.y ); if ( s <= 0.0 ) return 0.0;
+  float w = 2.0 * hw / max( b.z, 1.0 ), v = ( q.y - a.z ) / ( a.w - a.z ), bar = min( abs( fract( ( u + hw ) / w + 0.5 ) - 0.5 ) * w, min( abs( v - 0.42 ), abs( v - 0.78 ) ) * ( a.w - a.z ) ); s *= mix( 0.12 + min( t * 0.05, 0.4 ), 1.0, smoothstep( 0.022 - k * 0.4, 0.03 + k, bar ) );
+  return s * lvClear( p, L, max( t - b.w * 0.5 / abs( n ), 0.1 ), f, 0.02 );
 }
 // People are upright capsules about five times as tall as they are wide.
 float lvBodies( vec3 p, vec3 d, float D, float size ) {
@@ -53,7 +63,7 @@ float lvBodies( vec3 p, vec3 d, float D, float size ) {
 float lvCreases( vec3 p, vec3 n, float f ) {
   float side = length( n.xz ), h = p.y - gLvBox.w - f * gLvGrid.w; vec4 m = lvAt( p.xz + n.xz * 0.36, f );
   float a = mix( 0.42, 1.0, smoothstep( -0.02, 1.0, m.r / mix( 0.7, 0.36, side ) ) ) * mix( 0.62, 1.0, smoothstep( 0.0, 0.5, h + saturate( n.y ) * 0.5 ) ) * mix( 0.68, 1.0, smoothstep( 0.0, 0.7, gLvSet.w - h + saturate( - n.y ) * 0.7 ) );
-  if ( m.g > 0.0 && h < m.b ) a *= mix( 0.42, 1.0, smoothstep( 0.0, 0.42, m.g ) );
+  if ( h < m.b && ( m.g > 0.0 || ( h < 0.1 && n.y > 0.5 ) ) ) a *= mix( 0.42, 1.0, smoothstep( 0.0, 0.42, m.g ) );
   if ( n.y > 0.5 ) { int c = int( gLvMore.y ); for ( int i = 0; i < 8; i ++ ) { if ( i >= c ) break; vec4 b = gLvBody[ i ]; float up = b.y - p.y; if ( up > -0.4 && up < 1.2 ) a *= mix( mix( 0.4, 1.0, saturate( up * 0.8 ) ), 1.0, smoothstep( b.w * 0.15, b.w * 1.7, distance( p.xz, b.xz ) ) ); } }
   return a;
 }
@@ -67,8 +77,8 @@ vec3 lvSoft( vec3 p, vec3 off, vec3 n ) {
 const BEGIN = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
   vec3 lvP = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, lvN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), lvG = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
-  float lvIn = 0.0, lvF = lvStorey( lvP.y ), lvA = 1.0; vec3 lvQ = lvP + lvG * 0.05;
-  if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { lvIn = step( 0.5, lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
+  float lvIn = 0.0, lvRoof = 0.0, lvF = lvStorey( lvP.y ), lvA = 1.0; vec3 lvQ = lvP + lvG * 0.05;
+  if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
 #endif
 `
 const POINT = /* glsl */`
@@ -78,20 +88,27 @@ const POINT = /* glsl */`
 `
 const LAMPS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0 && defined( RE_Direct )
+  #define LV_AT( i, row ) texelFetch( gLvMap, ivec2( ( i ) % lvS.x, ( row ) + ( i ) / lvS.x ), 0 )
   if ( lvIn > 0.5 && gLvSet.z > 0.5 ) {
-    ivec2 lvS = textureSize( gLvMap, 0 ); vec2 lvC = clamp( floor( ( lvP.xz + lvG.xz * 0.05 - gLvBox.xy ) / gLvData.w ), vec2( 0.0 ), gLvData.yz - 1.0 ); int lvI = int( lvC.x + ( lvC.y + lvF * gLvData.z ) * gLvData.y ), lvR = int( gLvData.x );
-    vec4 lvIds = texelFetch( gLvMap, ivec2( lvI % lvS.x, lvR + lvI / lvS.x ), 0 ); int lvL0 = lvR + ( int( gLvData.y * gLvData.z * gLvGrid.z ) + lvS.x - 1 ) / lvS.x;
+    ivec2 lvS = textureSize( gLvMap, 0 ); vec2 lvU = ( lvP.xz + lvG.xz * 0.05 - gLvBox.xy ) / gLvData.w, lvC = clamp( floor( lvU ), vec2( 0.0 ), gLvData.yz - 1.0 ); lvU = clamp( lvU - lvC, 0.0, 1.0 ); int lvI = 3 * int( lvC.x + ( lvC.y + lvF * gLvData.z ) * gLvData.y ), lvR = int( gLvData.x );
+    vec4 lvIds = LV_AT( lvI, lvR ), lvEdge = LV_AT( lvI + 1, lvR ); int lvL0 = lvR + ( 3 * int( gLvData.y * gLvData.z * gLvGrid.z ) + lvS.x - 1 ) / lvS.x;
     for ( int i = 0; i < 4; i ++ ) {
-      if ( float( i ) >= gLvSet.z || lvIds[ i ] < 0.5 ) break; int k = int( lvIds[ i ] + 0.5 ) * 2 - 2; vec4 a = texelFetch( gLvMap, ivec2( k % lvS.x, lvL0 + k / lvS.x ), 0 ), b = texelFetch( gLvMap, ivec2( ( k + 1 ) % lvS.x, lvL0 + ( k + 1 ) / lvS.x ), 0 );
+      if ( float( i ) >= gLvSet.z || lvIds[ i ] < 0.5 ) break; int e = int( lvEdge[ i ] + 0.5 ); if ( e == 0 ) continue; float own = mix( mix( float( e & 1 ), float( ( e >> 1 ) & 1 ), lvU.x ), mix( float( ( e >> 2 ) & 1 ), float( ( e >> 3 ) & 1 ), lvU.x ), lvU.y );
+      int k = int( lvIds[ i ] + 0.5 ) * 2 - 2; vec4 a = LV_AT( k, lvL0 ), b = LV_AT( k + 1, lvL0 );
       vec3 L = a.xyz - lvQ; float D = length( L ), range = abs( a.w ), size = fract( b.w ) * 2.0; L /= D; float win = 1.0 - pow2( pow2( min( D / range, 1.0 ) ) ); if ( win <= 0.0 ) continue;
-      float power = win * win / ( D * D + 0.4 ) * gLvSet.x * ( a.w < 0.0 ? smoothstep( -0.05, 0.65, L.y ) : 1.0 ); // lamps in a ceiling shine down
+      float power = own * win * win / ( D * D + 0.4 ) * gLvSet.x * ( a.w < 0.0 ? smoothstep( -0.14, 0.6, L.y ) : 1.0 ); // lamps in a ceiling shine down
       float flick = floor( b.w ) * 0.1; if ( flick > 0.0 ) power *= 1.0 - flick * ( 0.5 + 0.28 * sin( gTime * 9.1 + float( k ) * 2.4 ) + 0.22 * sin( gTime * 23.7 + float( k ) * 5.1 ) );
       directLight.color = b.rgb * power; if ( max( directLight.color.r, max( directLight.color.g, directLight.color.b ) ) < 0.006 ) continue;
       directLight.direction = normalize( ( viewMatrix * vec4( L, 0.0 ) ).xyz ); directLight.visible = true; if ( dot( geometryNormal, directLight.direction ) <= 0.0 ) continue;
       directLight.color *= lvClear( lvQ, L, D, lvF, size ) * mix( 1.0, lvA, 0.55 ); if ( gLvMore.y > 0.5 ) directLight.color *= lvBodies( lvQ, L, D, size );
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }
+    if ( gLvSun.w > 0.5 && dot( lvG, gLvSun.xyz ) > 0.0 ) {
+      vec4 q = LV_AT( lvI + 2, lvR ); float sunny = 0.0; for ( int i = 0; i < 4; i ++ ) { if ( q[ i ] < 0.5 ) break; int k = int( q[ i ] + 0.5 ) * 2 - 2; sunny = max( sunny, lvWindow( lvQ, LV_AT( k, lvL0 ), LV_AT( k + 1, lvL0 ), lvF ) ); }
+      if ( sunny > 0.003 ) { if ( gLvMore.y > 0.5 ) sunny *= lvBodies( lvQ, gLvSun.xyz, 12.0, 0.1 ); directLight.color = gLvSunC * sunny; directLight.direction = normalize( ( viewMatrix * vec4( gLvSun.xyz, 0.0 ) ).xyz ); directLight.visible = true; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+    }
   }
+  #undef LV_AT
 #endif
 `
 const SOFT = /* glsl */`if ( probesIntensity[ 0 ] < 0.0 ) { if ( lvIn > 0.5 ) irradiance += lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA; } else {`
@@ -108,12 +125,12 @@ export function patchLights() {
   C.lights_fragment_begin = C.lights_fragment_begin.slice(0, at) + '#if NUM_LIGHT_PROBE_GRIDS > 0\n' + SOFT + own + '}\n' + C.lights_fragment_begin.slice(to)
   // Indoors the sky does not reach, and reflections are as bright as the place they are seen in.
   swap('lights_fragment_maps', 'irradiance += getIBLIrradiance( geometryNormal );', `#if NUM_LIGHT_PROBE_GRIDS > 0
-				float lvSky = 1.0 - lvIn * ( 1.0 - gLvMore.w ); if ( lvSky > 0.0 ) irradiance += getIBLIrradiance( geometryNormal ) * lvSky;
+				if ( lvRoof < 0.5 ) irradiance += getIBLIrradiance( geometryNormal ) * lvA;
 			#else
 				irradiance += getIBLIrradiance( geometryNormal );
 			#endif`)
   swap('lights_fragment_maps', 'radiance += iblRadiance;', `#if NUM_LIGHT_PROBE_GRIDS > 0
-			if ( lvIn > 0.5 ) { float lvB = dot( irradiance, vec3( 0.3, 0.55, 0.15 ) ); iblRadiance *= mix( vec3( 1.0 ), irradiance / max( lvB, 1e-4 ), 0.5 ) * clamp( lvB / max( gLvMore.z, 1e-3 ), 0.04, 2.5 ); }
+			if ( lvRoof > 0.5 ) { float lvB = dot( irradiance, vec3( 0.3, 0.55, 0.15 ) ); iblRadiance *= mix( vec3( 1.0 ), irradiance / max( lvB, 1e-4 ), 0.5 ) * clamp( lvB / max( gLvMore.z, 1e-3 ), 0.04, 2.5 ); }
 		#endif
 		radiance += iblRadiance;`)
 }

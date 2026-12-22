@@ -36,7 +36,7 @@ export class Space {
     if (from[t] < 0) return; for (let n = t; n !== s; n = from[n]) this.box(this.x0 + (n % W + 0.5) / 2, this.z0 + (Math.floor(n / W) + 0.5) / 2, width / 2, width / 2, 0, WAY)
   }
 }
-export interface ThingOptions { y?: number; scale?: number; /** Do not take up floor. */ free?: boolean; solid?: boolean; far?: number; tint?: Color; /** Put it even where a way is kept clear. */ force?: boolean; gap?: number }
+export interface ThingOptions { y?: number; scale?: number; /** Do not take up floor. */ free?: boolean; solid?: boolean; far?: number; tint?: Color; /** Put it even where a way is kept clear. */ force?: boolean; /** Belongs to what stands there already, as a chair does to its table. */ with?: boolean; gap?: number }
 /** What a theme has in its hands while it furnishes one room. */
 export class Dresser {
   readonly rng: Rng; readonly bays: Bay[]; readonly corners: { x: number; z: number; yaw: number }[]; readonly w: number; readonly d: number; readonly y: number; used = new Set<Bay>()
@@ -53,7 +53,7 @@ export class Dresser {
   /** Stands something on the floor (or at height y) if there is room for it. */
   put(name: string, x: number, z: number, yaw = 0, o: ThingOptions = {}): boolean {
     if (!this.has(name)) return false; const k = o.scale ?? 1, [w, h, d] = this.size(name), gap = o.gap ?? 0.02
-    if (!o.free && !o.y) { const hit = this.space.box(x, z, w * k / 2 + gap, d * k / 2 + gap, yaw); if (hit & (o.force ? WALL | TAKEN : WALL | WAY | TAKEN)) return false; this.space.box(x, z, w * k / 2, d * k / 2, yaw, TAKEN) }
+    if (!o.free && !o.y) { const hit = this.space.box(x, z, w * k / 2 + gap, d * k / 2 + gap, yaw); if (hit & (o.force ? WALL | TAKEN : o.with ? WALL | WAY : WALL | WAY | TAKEN)) return false; this.space.box(x, z, w * k / 2, d * k / 2, yaw, TAKEN) }
     this.level.place(name, x, this.y + (o.y ?? 0), z, yaw, { room: this.room.id, scale: k, solid: o.solid ?? (!o.free && !o.y && h * k > 0.3), low: !o.y && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
   }
   /** Bays of wall nobody has used, longest free stretch from doors first or in random order. */
@@ -68,6 +68,8 @@ export class Dresser {
   }
   /** Hangs something on a wall, its origin y metres up. */
   hang(name: string, b: Bay, y: number, shift = 0, o: ThingOptions = {}) { if (!this.has(name)) return false; this.level.place(name, b.x + b.dx * shift + b.nx * 0.01, this.y + y, b.z + b.dz * shift + b.nz * 0.01, b.yaw, { room: this.room.id, scale: o.scale, far: o.far ?? 70, tint: o.tint, floor: this.room.floor }); return true }
+  /** Hangs a toy kit's banner or shelf, whose origin is the middle of the wall it hangs on. */
+  onWall(name: string, b: Bay, o: ThingOptions = {}) { if (!this.has(name)) return false; const t = this.level.skin.thick / 2; this.level.place(name, b.x - b.nx * t, this.y + (o.y ?? 0), b.z - b.nz * t, b.yaw, { room: this.room.id, far: o.far ?? 90, scale: o.scale, floor: this.room.floor }); return true }
   /** A heap of things in a corner: the largest first, the rest beside it. */
   corner(names: string[], n: number, o: ThingOptions = {}) {
     for (const c of this.rng.shuffle(this.corners.slice())) {

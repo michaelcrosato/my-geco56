@@ -3,19 +3,22 @@ import { Box3, Color, Object3D, PMREMGenerator, Scene, Vector3, type WebGLCubeRe
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
 import { check, fail, guard, pickNamed, suggest, warn } from '../../core/errors'
-import { Rng, toColor, toVec, type Place, type Tint } from '../../core/math'
+import { clamp, Rng, toColor, toVec, type Place, type Tint } from '../../core/math'
 import { Body } from '../../physics/physics'
 import { GLOBALS, setColor } from '../../render/chunks'
+import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
 import { finishSculpt, Maker } from '../../render/sculpt'
 import { DIRS, isOpen, readMap, rowsOf, type LevelCell, type LevelRoom, type MapText, type Read } from './map'
 import { Shell, type Skin } from './shell'
 import { Stills } from './mesh'
-import { Surfaces, type Surf } from './surface'
+import { spaceView, Surfaces, type Surf } from './surface'
 import { Glow } from './glow'
 import { addRibs, pillar } from './ribs'
 import { addRock } from './rock'
-import { Lighting, LevelLamp, LevelLight, type Low, type SkyPane } from './light'
+import { addPanels } from './panels'
+import { addPieces } from './pieces'
+import { Lighting, LevelLamp, LevelLight, type Low, type SkyPane, type SunWindow } from './light'
 import { LV } from './glsl'
 import { Door, type DoorLook } from './doors'
 import { clearWays, Dresser, Space } from './dress'
@@ -47,6 +50,8 @@ export interface LevelOptions {
   light?: number
   /** Colour of the lamps. Flames keep theirs. */
   lamps?: Tint
+  /** Night outside the windows, with moonlight in place of the sun. */
+  night?: boolean
   /** Other surfaces: a library material or a colour for walls, floor and ceiling. */
   wall?: MaterialLike
   floor?: MaterialLike
@@ -72,15 +77,16 @@ export class Level {
   /** @internal */ readonly read: Read; readonly shell: Shell; readonly stills: Stills; readonly glow: Glow; readonly skin: Skin
   light!: Lighting; private solid: Entity[] = []; private lows: Low[] = []; private panes: SkyPane[] = []; private things: { shape: 'box' | 'drum'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }[] = []; private env?: WebGLCubeRenderTarget; private reflections = 0.3; private roof?: Entity; private used: Set<string> = new Set(); /** @internal Milliseconds it took to build. */ ms: Record<string, number> = {}
 
+  /** Under the open sky. */ readonly outdoors: boolean
   constructor(readonly g: Game, map: MapText, readonly o: LevelOptions) {
     const style = this.style = pickNamed(STYLES, o.style ?? 'dungeon', 'style', 'g.level'), t0 = performance.now(), T = (name: string) => { const t = performance.now(); this.ms[name] = Math.round(t - last); last = t }; let last = t0
     this.seed = o.seed ?? g.seed; if (o.at) toVec(o.at, this.origin, (x, z) => g.groundAt(x, z), 'g.level at'); const S = surfacesOf(g), k = this.skin = this.reskin(style.skin), C = this.cell = k.cell, legend = o.legend ?? {}, themes = o.rooms ?? {}
     for (const l of [...Object.keys(legend), ...Object.keys(themes)]) if ([...l].length !== 1) fail(`g.level: "${l}" in the legend is not a single letter.`, `Use one character per meaning, such as { ${l[0]?.toUpperCase() ?? 'A'}: … }.`)
     for (const [l, t] of Object.entries(themes)) if (!THEMES[t]) fail(`g.level: rooms.${l}: there is no kind of room called "${t}".`, suggest(t, Object.keys(style.rooms ?? {})) || `This style has: ${Object.keys(style.rooms ?? {}).join(', ')}.`)
     this.read = readMap(rowsOf(map), { cell: C, rise: k.tall + 0.35, at: this.origin, known: (ch) => ch in legend ? legend[ch] && typeof legend[ch] === 'object' && legend[ch].door ? 'door' : 'floor' : ch in themes ? 'floor' : undefined, closed: !style.outdoors }); this.rooms = this.read.rooms; this.cells = this.read.storeys.flatMap((s) => s.cells.filter((c) => c.kind !== 'void'))
-    this.stills = new Stills(g, S); this.glow = new Glow(g); const roofed = o.ceiling ?? !style.outdoors; this.theme(themes)
-    this.shell = new Shell(this.read, k, this.stills, { ceil: roofed, outside: true, y0: this.origin.y, paint: this.rooms.map((r) => o.wall !== undefined || o.floor !== undefined ? undefined : style.paint?.[r.theme]), bare: !!style.rock }); this.size = { cols: this.read.cols, rows: this.read.rows, floors: this.read.storeys.length, w: this.read.cols * C, d: this.read.rows * C, h: this.shell.rise * this.read.storeys.length }
-    if (k.ribs) this.posts.push(...addRibs(this.shell, k.ribs, k.tall)); this.pillars(); if (style.rock) this.rock = addRock(this.shell, style.rock, g.render.quality.name === 'low' ? 0.65 : 0.42); style.build?.(this); T('walls')
+    this.stills = new Stills(g, S); this.glow = new Glow(g); const roofed = o.ceiling ?? !style.outdoors; this.outdoors = !roofed; this.theme(themes)
+    this.shell = new Shell(this.read, k, this.stills, { ceil: roofed, outside: true, y0: this.origin.y, paint: this.rooms.map((r) => o.wall !== undefined || o.floor !== undefined ? undefined : style.paint?.[r.theme]), bare: style.rock ? 'all' : k.pieces ? 'every' : k.panels ? 'walls' : undefined }); this.size = { cols: this.read.cols, rows: this.read.rows, floors: this.read.storeys.length, w: this.read.cols * C, d: this.read.rows * C, h: this.shell.rise * this.read.storeys.length }
+    if (k.ribs) this.posts.push(...addRibs(this.shell, k.ribs, k.tall)); this.pillars(); if (k.panels) addPanels(this, k.panels); if (k.pieces) addPieces(this, k.pieces); if (style.rock) this.rock = addRock(this.shell, style.rock, g.render.quality.name === 'low' ? 0.65 : 0.42); style.build?.(this); T('walls')
     this.solids(roofed); this.hangDoors(legend); this.furnish(themes); T('furniture')
     this.glaze(); this.lightUp(roofed); T('light')
     this.stills.finish(); this.glow.finish(this.stills.root); g.scene.add(this.stills.root); T('batches'); this.mood(); this.reflect(); T('reflections'); this.ms.all = Math.round(performance.now() - t0)
@@ -115,7 +121,7 @@ export class Level {
     const o = this.o, k: Skin = { ...s, cell: o.cell ?? s.cell, tall: o.tall ?? s.tall }; if (!(k.cell >= 1 && k.cell <= 12)) fail(`g.level: cell is ${k.cell}.`, 'Use 1.5 to 8 metres.'); if (k.thick > k.cell) k.thick = k.cell
     if (o.cell && s.thick < s.cell) k.thick = Math.min(s.thick, k.cell * 0.6); k.door = { ...s.door, h: Math.min(s.door.h, k.tall - 0.25), w: Math.min(s.door.w, k.cell * 2 - k.thick - 0.5) }; k.window = { ...s.window, h: Math.min(s.window.h, k.tall - 0.25) }
     const own = (m: MaterialLike | undefined, was: Surf): Surf => m === undefined ? was : typeof m === 'string' && surfacesOf(this.g).g.assets.has('material', m) ? { ...was, map: m, tile: undefined, tint: undefined } : typeof m === 'object' && !(m as any).isColor ? { ...was, map: (m as any).base, tile: (m as any).tile, tint: (m as any).color, rough: (m as any).rough, metal: (m as any).metal } : (this.g.mat(m), { ...was, map: undefined, tint: m as Tint })
-    if (o.wall !== undefined) k.wall = s.wall.map((b) => ({ ...b, s: own(o.wall, b.s) })); if (o.floor !== undefined) k.floor = own(o.floor, s.floor); if (o.roof !== undefined && s.ceil) k.ceil = own(o.roof, s.ceil); return k
+    if (o.wall !== undefined) { k.wall = s.wall.map((b) => ({ ...b, s: own(o.wall, b.s) })); k.panels = undefined } if (o.floor !== undefined) k.floor = own(o.floor, s.floor); if (o.roof !== undefined && s.ceil) k.ceil = own(o.roof, s.ceil); return k
   }
   private solids(roofed: boolean) {
     const { g } = this, R = g.physics.R, make = (what: string, surface: string) => { const list = this.shell.boxes.filter((b) => b.what === what); if (!list.length) return; const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: what === 'ceil' ? 'ceiling' : what, data: { surface } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.8 }, list.map((b) => R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2).setTranslation((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2))); this.solid.push(e); return e }
@@ -154,20 +160,29 @@ export class Level {
     if (o.solid) this.things.push({ shape: round ? 'drum' : 'box', x, y, z, w: w * k, h: h * k, d: d * k, yaw })
   }
   /** @internal */ fixture(kind: string, x: number, y: number, z: number, yaw: number, room: LevelRoom | undefined, o: { power?: number; color?: string; model?: false } = {}) { return addFixture(this, kind, x, y, z, yaw, room, o) }
-  /** Panes for the windows, and the daylight that comes through them. */
+  private sun: { dir: Vector3; color: Color } | null = null; private suns: SunWindow[] = []
+  /** Panes for the windows, and the daylight that comes through them. The sun stands where most windows can see it. */
   private glaze() {
-    const k = this.skin, w = k.window, day = this.style.windows, bar = day?.bar ?? { tint: '#3a3c40', rough: 0.6 }
+    const k = this.skin, w = k.window, day = this.style.windows, night = this.o.night, bar = day?.bar ?? { tint: '#3a3c40', rough: 0.6 }, outer: { c: LevelCell; nx: number; nz: number; along: boolean; y: number; h: number }[] = []
+    const glow = night ? '#28406e' : day?.glow, power = night ? 0.5 : day?.power ?? 1.2, light = night ? '#5f84d0' : day?.light, strength = night ? 0.35 : day?.strength ?? 3
     for (const s of this.read.storeys) for (const c of s.cells) {
-      if (c.kind !== 'window') continue; const along = c.dir % 2 === 0, y = c.pos.y + (w.sill ?? 0), h = w.h - (w.sill ?? 0), sides = [c.dir, c.dir + 2].map((d) => { const [x, z] = DIRS[d]; return { x, z, room: s.at(c.col + x, c.row + z)?.room } }), lit = sides.filter((q) => q.room), outer = lit.length < 2
-      this.stills.box({ tint: day?.glass ?? '#cfe6f2', rough: 0.06, opacity: outer ? 0.35 : 0.18, ...(outer && day?.glow ? { glow: day.glow, power: day.power ?? 1.2, opacity: 0.94 } : {}) }, along ? w.w : 0.03, h, along ? 0.03 : w.w, c.pos.x, y + h / 2, c.pos.z, { round: 0 })
-      const n = Math.max(1, Math.round(w.w / 0.55)); for (let i = 1; i < n; i++) { const q = -w.w / 2 + i * w.w / n; this.stills.box(bar, along ? 0.05 : 0.07, h, along ? 0.07 : 0.05, c.pos.x + (along ? q : 0), y + h / 2, c.pos.z + (along ? 0 : q)) } for (const v of h > 1.3 ? [0.42, 0.78] : [0.5]) this.stills.box(bar, along ? w.w : 0.06, 0.045, along ? 0.06 : w.w, c.pos.x, y + h * v, c.pos.z)
-      if (outer && day?.light) for (const q of lit) this.panes.push({ pos: new Vector3(c.pos.x + q.x * (k.thick / 2 + 0.05), y + h / 2, c.pos.z + q.z * (k.thick / 2 + 0.05)), n: [q.x, 0, q.z], area: w.w * h, color: toColor(day.light, new Color()).multiplyScalar(day.strength ?? 3), floor: c.floor })
+      if (c.kind !== 'window') continue; const along = c.dir % 2 === 0, y = c.pos.y + (w.sill ?? 0), h = w.h - (w.sill ?? 0), sides = [c.dir, c.dir + 2].map((d) => { const [x, z] = DIRS[d % 4]; return { x, z, room: s.at(c.col + x, c.row + z)?.room } }), lit = sides.filter((q) => q.room), out = lit.length < 2
+      if (out && day?.space) this.stills.geometry(spaceView(), boxGeometry(along ? w.w + 0.6 : 0.03, h + 0.6, along ? 0.03 : w.w + 0.6, 0, 1), this.stills.matrix(c.pos.x - (sides[0].room ? sides[0].x : sides[1].x) * 0.32, y + h / 2, c.pos.z - (sides[0].room ? sides[0].z : sides[1].z) * 0.32)); if (k.panels?.window) continue
+      this.stills.box({ tint: day?.glass ?? '#cfe6f2', rough: 0.06, opacity: out ? 0.35 : 0.18, ...(out && glow ? { glow, power, opacity: 0.94 } : {}) }, along ? w.w : 0.03, h, along ? 0.03 : w.w, c.pos.x, y + h / 2, c.pos.z, { round: 0 })
+      const n = this.bars; for (let i = 1; i < n; i++) { const q = -w.w / 2 + i * w.w / n; this.stills.box(bar, along ? 0.05 : 0.07, h, along ? 0.07 : 0.05, c.pos.x + (along ? q : 0), y + h / 2, c.pos.z + (along ? 0 : q)) } for (const v of h > 1.3 ? [0.42, 0.78] : [0.5]) this.stills.box(bar, along ? w.w : 0.06, 0.045, along ? 0.06 : w.w, c.pos.x, y + h * v, c.pos.z)
+      if (out && light) for (const q of lit) { outer.push({ c, nx: -q.x, nz: -q.z, along, y, h }); this.panes.push({ pos: new Vector3(c.pos.x + q.x * (k.thick / 2 + 0.05), y + h / 2, c.pos.z + q.z * (k.thick / 2 + 0.05)), n: [q.x, 0, q.z], area: w.w * h, color: toColor(light, new Color()).multiplyScalar(strength), floor: c.floor }) }
     }
+    const sun = night ? { color: '#8fb0ff', power: 1.6, high: 0.75 } : day?.sun; if (!sun || !outer.length) return
+    let best = 0, yaw = 0; for (let q = 0; q < 8; q++) { const a = Math.floor(q / 2) * Math.PI / 2 + (q % 2 ? 0.5 : -0.5), v = outer.reduce((m, o) => m + Math.max(0, o.nx * Math.sin(a) + o.nz * Math.cos(a)), 0); if (v > best + 0.01) { best = v; yaw = a } }
+    const e = sun.high ?? 0.62, dir = new Vector3(Math.sin(yaw) * Math.cos(e), Math.sin(e), Math.cos(yaw) * Math.cos(e)); this.sun = { dir, color: toColor(sun.color, new Color()).multiplyScalar(sun.power) }
+    for (const { c, nx, nz, along, y, h } of outer) if (nx * dir.x + nz * dir.z > 0.12) { const q: SunWindow = { x: c.pos.x, z: c.pos.z, y0: y, y1: y + h, half: w.w / 2, alongX: along, top: w.top, bars: this.bars, thick: k.thick, floor: c.floor }; this.suns.push(q); if (day?.shafts !== 0) this.glow.shaft(q, dir, c.pos.y, toColor(sun.color, new Color()), (day?.shafts ?? 0.5) * (night ? 0.35 : 1)) }
   }
+  /** Panes side by side in a window. */
+  private get bars() { return Math.max(1, Math.round(this.skin.window.w / 0.55)) }
   private lightUp(roofed: boolean) {
     const { g, style, skin: k } = this, S = surfacesOf(g), R = g.physics.R, bounce = style.mood.bounce ?? 1.6, soft = (s: Surf) => { const c = S.color(s).multiplyScalar(bounce); c.r = Math.min(0.92, c.r); c.g = Math.min(0.92, c.g); c.b = Math.min(0.92, c.b); return c }; if (this.o.light !== undefined) for (const l of this.lamps) l.power *= this.o.light
     if (this.things.length) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'furniture' }); e.body = new Body(g.physics, e, { body: 'static' }, this.things.map((t) => (t.shape === 'drum' ? R.ColliderDesc.cylinder(t.h / 2, t.w / 2) : R.ColliderDesc.cuboid(t.w / 2, t.h / 2, t.d / 2)).setTranslation(t.x, t.y + t.h / 2, t.z).setRotation({ x: 0, y: Math.sin(t.yaw / 2), z: 0, w: Math.cos(t.yaw / 2) }))); this.solid.push(e) }
-    this.light = new Lighting({ lattices: this.shell.lattices, cell: k.cell, tall: k.tall, rise: this.shell.rise, y0: this.origin.y, lamps: this.lamps, panes: this.panes, lows: this.lows, posts: this.posts, colors: this.rooms.length ? this.rooms.map((r) => { const p = this.shell.paint(r.id), w = p?.wall ?? k.wall; return [soft(p?.floor ?? k.floor), soft(w[w.length - 1].s), soft(p?.ceil ?? k.ceil ?? w[0].s)] }) : [[_c, _c, _c]], sky: roofed ? null : toColor(style.mood.sky ?? '#8fb0d8', new Color()), open: !roofed, fill: toColor(style.mood.fill, new Color()).multiplyScalar(style.mood.fillPower) }, g.render.quality)
+    this.light = new Lighting({ lattices: this.shell.lattices, cell: k.cell, tall: k.tall, rise: this.shell.rise, y0: this.origin.y, lamps: this.lamps, panes: this.panes, lows: this.lows, posts: this.posts, colors: this.rooms.length ? this.rooms.map((r) => { const p = this.shell.paint(r.id), w = p?.wall ?? k.wall; return [soft(p?.floor ?? k.floor), soft(w[w.length - 1].s), soft(p?.ceil ?? k.ceil ?? w[0].s)] }) : [[_c, _c, _c]], open: !roofed, fill: toColor(style.mood.fill, new Color()).multiplyScalar(roofed ? style.mood.fillPower * (this.o.night ? 0.25 : 1) : 0), sun: this.sun, suns: this.suns }, g.render.quality)
     for (const d of this.doors) { const c = this.under(d.pos, undefined); if (c && !d.isOpen) this.light.door(c, 0) }
   }
   /** Runs what the legend says about a letter. */
@@ -184,27 +199,29 @@ export class Level {
 
   // ---- light and air ----
   private mood() {
-    const { g, style } = this, sky = (g as any).sky; carrier ??= new LevelLight(); g.scene.add(carrier); this.light.use(carrier, this.reflections, 0)
+    const { g, style } = this, sky = (g as any).sky; carrier ??= new LevelLight(); g.scene.add(carrier); this.light.use(carrier, this.reflections)
     // The sky's own indoor mood, where it has one, keeps rain and clouds out; the lamps are ours.
-    if (sky && !style.outdoors) guard('level sky', () => { if (typeof sky.set === 'function') sky({ indoor: style.mood.air }) })
+    if (sky && !this.outdoors) guard('level sky', () => { if (typeof sky.set === 'function') sky({ indoor: style.mood.air }) })
     guard('level ambience', () => { if (style.ambience) (g as any).ambience?.(style.ambience) })
   }
   /** Takes a picture of the largest room for shiny things to reflect. An empty picture stands in meanwhile, so that every shader is made only once. */
   private reflect() {
-    const { g } = this, room = [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)[0]; if (!room || this.style.outdoors) return
+    const { g } = this, room = [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)[0]; if (!room || this.outdoors) return
     const r = g.render, sun = r.sun.visible, p = new PMREMGenerator(r.gl), at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z); r.sun.visible = false; if (!blank || blankFor !== g) { blank = p.fromScene(new Scene()) as any; blankFor = g } g.scene.environment = blank!.texture; this.air()
     this.stills.all(); g.scene.updateMatrixWorld(true); this.env = p.fromScene(g.scene, 0, 0.1, 120, { position: at }) as any; g.scene.environment = this.env!.texture; p.dispose(); r.sun.visible = sun; this.reflections = Math.max(0.01, this.light.glow(at.x, at.y, at.z) * 1.5); LV.gLvMore.value.z = this.reflections
   }
   private air() { const M = this.style.mood, G = GLOBALS, c = toColor(M.air, _c), above = this.above; setColor(G.gFogColor, c); setColor(G.gFogSun, c); G.gFog.value.set(above ? 0 : M.haze, 0.0001, this.origin.y, 2); G.gFogMix.value.x = 0.9 }
+  /** How dark it is outside, 0 to 1: lamps under the open sky burn at night. */
+  private get dark() { if (!this.outdoors) return 1; const now = (this.g as any).sky?.now?.dark; if (typeof now === 'number') return now; const s = this.g.render.sun.position; return clamp(1.4 - s.y / Math.max(1e-3, s.length()) * 5) }
   /** Is the camera looking in from above the ceiling? */
   private above = false
   /** @internal */ tick() { const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** @internal */ frame(dt: number) {
-    const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; this.above = eye.y > this.origin.y + this.size.h - 0.1; void dt
-    if (!this.style.outdoors) { this.air(); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
+    const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; this.above = !this.outdoors && eye.y > this.origin.y + this.size.h - 0.1; void dt
+    if (!this.outdoors) { this.air(); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
     this.stills.frame(eye, this.above, null, 60 / Math.max(10, cam.fov) * g.render.quality.view); this.light.lampData()
     const B = LV.gLvBody.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
-    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = LV.gLvSet.value.y = this.power
+    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = LV.gLvSet.value.y = this.power * this.dark; this.glow.shine.value = this.dark
   }
   /** Takes the whole place out of the world. */
   remove() { for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); this.dispose() }

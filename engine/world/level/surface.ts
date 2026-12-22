@@ -6,13 +6,14 @@ import { toColor, type Tint } from '../../core/math'
 export interface Surf {
   /** Library material ('stone_blocks'), a kit's texture ('village/brick'), or nothing for plain paint. */ map?: string
   /** Metres one repeat covers. */ tile?: number
-  tint?: Tint; rough?: number; metal?: number; /** Strength of the relief. */ bump?: number
+  tint?: Tint; /** Makes the whole surface lighter, 1 is as it is. */ light?: number; rough?: number; metal?: number; /** Strength of the relief. */ bump?: number
   glow?: Tint; power?: number
   /** Dirt that gathers low down and in corners, 0..1. */ grime?: number
   /** Large soft differences of tone, 0..1. */ tone?: number
   /** Puddles and damp on floors, 0..1. */ wet?: number
   /** Moss in the damp places, 0..1. */ moss?: number
   opacity?: number; both?: boolean
+  /** Only the relief of the map, not its colours: smooth paint on plaster. */ plain?: boolean
   /** Laid on from three sides, for rock without a flat side. */ solid?: boolean
 }
 const EXTRA_PARS = /* glsl */`
@@ -35,15 +36,15 @@ export class Surfaces {
   /** Metres one repeat covers. */
   tile(s: Surf) { return s.tile ?? (s.map ? this.g.assets.meta('material', s.map)?.tile : undefined) ?? 2 }
   /** Its average colour, for light that bounces off it. */
-  color(s: Surf): Color { const c = toColor(s.tint ?? '#ffffff', new Color()), avg = s.map ? this.g.assets.meta('material', s.map)?.avg ?? KIT[s.map] : undefined; if (avg) c.multiply(new Color(avg)); return c }
+  color(s: Surf): Color { const c = toColor(s.tint ?? '#ffffff', new Color()), avg = s.map && !s.plain ? this.g.assets.meta('material', s.map)?.avg ?? KIT[s.map] : undefined; if (avg) c.multiply(new Color(avg)); return c.multiplyScalar(s.light ?? 1) }
   has(s: Surf) { return !s.map || this.g.assets.has('material', s.map) || this.g.assets.has('texture', s.map) }
   private build(s: Surf): MeshStandardMaterial {
-    const a = this.g.assets, m = new MeshStandardMaterial({ color: toColor(s.tint ?? '#ffffff', new Color()), roughness: s.rough ?? 0.85, metalness: s.metal ?? 0 }), T = (n: string) => a.has('texture', n) ? a.texture(n) : null; m.name = s.map ?? 'paint'
+    const a = this.g.assets, m = new MeshStandardMaterial({ color: toColor(s.tint ?? '#ffffff', new Color()).multiplyScalar(s.light ?? 1), roughness: s.rough ?? 0.85, metalness: s.metal ?? 0 }), T = (n: string) => a.has('texture', n) ? a.texture(n) : null; m.name = s.map ?? 'paint'
     const tri = s.solid && s.map ? { triMap: { value: null as any }, triNor: { value: null as any }, triK: { value: new Vector2(1 / this.tile(s), 1) } } : null
     if (s.map) {
       const lib = a.meta('material', s.map), kit = !lib && a.has('texture', s.map); if (!lib && !kit) a.need('material', s.map, 'level style')
       const [c, n, r] = lib ? ['/color', '/normal', '/orm'] : ['', '_n', '_orm']; if (tri) { tri.triMap.value = T(s.map + c); tri.triNor.value = T(s.map + n); tri.triK.value.y = (lib?.bump ?? 1) * (s.bump ?? 1); m.roughness = s.rough ?? lib?.rough ?? 0.9 } else {
-      m.map = T(s.map + c); m.normalMap = T(s.map + n); const orm = T(s.map + r), metal = s.metal ?? lib?.metal ?? 0
+      if (!s.plain) m.map = T(s.map + c); m.normalMap = T(s.map + n); const orm = T(s.map + r), metal = s.metal ?? lib?.metal ?? 0
       if (orm) { m.roughnessMap = m.aoMap = orm; m.roughness = s.rough ?? 1; if (metal) { m.metalnessMap = orm } } m.metalness = metal; m.normalScale = new Vector2(1, 1).multiplyScalar((lib?.bump ?? 1) * (s.bump ?? 1)) }
     }
     if (s.glow !== undefined) { toColor(s.glow, m.emissive); m.emissiveIntensity = s.power ?? 2 }
@@ -98,6 +99,22 @@ export function liquid(kind: Liquid): MeshStandardMaterial {
 #endif`)
   }
   m.customProgramCacheKey = () => `geco-liquid-${hot ? 'hot' : L.wave}`; liquids.set(kind, m); return m
+}
+let stars: MeshStandardMaterial | undefined
+/** What one sees through a window in space: stars, a band of milky light and a far nebula, all endlessly far away. */
+export function spaceView(): MeshStandardMaterial {
+  if (stars) return stars; const m = stars = new MeshStandardMaterial({ color: 0, roughness: 1 }); m.name = 'space'; const base = m.onBeforeCompile
+  m.onBeforeCompile = function (this: any, sh: any, r: any) {
+    base.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + EXTRA_PARS)
+      .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+#ifdef USE_FOG
+  { vec3 d = normalize( vGWorld - cameraPosition ), a = abs( d ); vec2 p = a.x > a.y && a.x > a.z ? d.yz / d.x : a.y > a.z ? d.xz / d.y : d.xy / d.z; vec3 sky = vec3( 0.004, 0.006, 0.014 );
+    float n = sfNoise( p * 2.1 + 3.0 ) * 0.55 + sfNoise( p * 5.3 ) * 0.3 + sfNoise( p * 13.0 ) * 0.15; sky += vec3( 0.1, 0.03, 0.17 ) * pow( n, 3.2 ) * 1.6 + vec3( 0.02, 0.09, 0.15 ) * pow( 1.0 - n, 3.0 );
+    for ( int i = 0; i < 3; i ++ ) { float k = 34.0 * exp2( float( i ) ); vec2 c = floor( p * k ), f = fract( p * k ) - 0.5; float h = sfHash( c + float( i ) * 17.0 ); vec2 o = ( vec2( sfHash( c + 3.1 ), sfHash( c + 7.7 ) ) - 0.5 ) * 0.6; sky += mix( vec3( 1.0, 0.82, 0.62 ), vec3( 0.7, 0.85, 1.0 ), sfHash( c + 5.0 ) ) * smoothstep( 0.16, 0.0, length( f - o ) ) * step( 0.8, h ) * ( h - 0.78 ) * 9.0; }
+    totalEmissiveRadiance = sky * 1.7; }
+#endif`)
+  }
+  m.customProgramCacheKey = () => 'geco-space'; return m
 }
 /** Average colours of the kits' own textures. */
 const KIT: Record<string, string> = { 'village/brick': '#857868', 'village/cobble': '#7d7159', 'village/plaster': '#a89a78', 'village/brick_red': '#a9683c', 'village/roof_tiles': '#b04f30', 'city/concrete': '#6d6a66', 'city/brick': '#6b4a40', 'city/limestone': '#b9b190', 'city/marble': '#cbb592', 'city/slate': '#4a4c50', 'scifi/smooth': '#dedcd6' }

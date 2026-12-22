@@ -5,14 +5,14 @@ import type { Dresser } from './dress'
 import type { Level } from './level'
 import type { Band, Molding, Paint, Skin } from './shell'
 import type { Surf } from './surface'
-import { ceilingLights, wallLights } from './themes'
+import { ceilingLights, clouds, panelLights, wallLights } from './themes'
 
 export interface Mood { /** Haze per metre, and the colour of the air. */ haze: number; air: Tint; /** Light that is everywhere. */ fill: Tint; fillPower: number; /** How strongly surfaces pass light on; 1 is as in nature. */ bounce?: number; /** Colour of an open sky above. */ sky?: Tint }
 export interface Style {
-  about: string; /** Furniture of what time. */ era?: 'old' | 'new' | 'next'; skin: Skin; mood: Mood; /** What footsteps sound like. */ ground: string; ambience?: string
+  about: string; /** Furniture of what time. */ era?: 'old' | 'new' | 'next' | 'toy'; skin: Skin; mood: Mood; /** What footsteps sound like. */ ground: string; ambience?: string
   door?: DoorLook; doorColor?: Tint; /** Doors that need a key. */ locked?: DoorLook
   lamps?: { tone?: Tint; power?: number; range?: number }
-  windows?: { glass?: Tint; glow?: Tint; power?: number; /** Daylight that comes in. */ light?: Tint; strength?: number; bar?: Surf }
+  windows?: { glass?: Tint; glow?: Tint; power?: number; /** Daylight that comes in. */ light?: Tint; strength?: number; bar?: Surf; /** Sunbeams: colour, strength, height of the sun in radians. */ sun?: { color: Tint; power: number; high?: number }; /** How dusty the air in them is. */ shafts?: number; /** Stars outside. */ space?: boolean }
   light(d: Dresser): void
   /** Kinds of rooms and how common they are. */ rooms: Record<string, number>; corridor?: string
   /** Kinds of rooms that have surfaces of their own. */ paint?: Record<string, Paint>
@@ -24,7 +24,8 @@ export interface Style {
 const brick = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'village/brick', tile: 2.2, tint, grime: 0.7, tone: 0.5, ...o })
 const cobble = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'village/cobble', tile: 2.6, tint, grime: 0.5, tone: 0.5, bump: 0.7, ...o })
 const stone = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'concrete_worn', tile: 2.6, tint, tone: 0.45, grime: 0.5, ...o })
-const plaster = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'plaster_white', tile: 3, tint, tone: 0.12, grime: 0.25, bump: 0.5, ...o })
+const rough = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'plaster_white', tile: 3, tint, tone: 0.3, grime: 0.5, bump: 0.6, ...o })
+const plaster = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'stucco', plain: true, tile: 1.8, tint, tone: 0.08, bump: 0.28, rough: 0.92, ...o })
 const paint = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ tint, rough: 0.55, ...o })
 const wood = (tint: Tint, o: Partial<Surf> = {}): Surf => ({ map: 'wood_dark', tile: 1.6, tint, tone: 0.3, ...o })
 const plinth = (s: Surf, h: number, out: number): Molding => ({ s, pts: [[-0.1, h], [out * 0.5, h], [out, h - out * 0.6], [out, 0]] })
@@ -32,7 +33,9 @@ const corbel = (s: Surf, h: number, out: number): Molding => ({ s, pts: [[out, -
 const skirting = (s: Surf, h: number, out = 0.02): Molding => ({ s, pts: [[-0.02, h], [out * 0.6, h], [out, h - 0.012], [out, 0]] })
 const crown = (s: Surf, h: number): Molding => ({ s, smooth: true, pts: [[h, -0], [h, -h * 0.16], [h * 0.62, -h * 0.42], [h * 0.26, -h * 0.74], [h * 0.2, -h], [-0.02, -h]] })
 const rail = (s: Surf, y: number, h: number, out: number): Molding => ({ s, pts: [[-0.02, y + h / 2], [out, y + h / 2], [out, y - h / 2], [-0.02, y - h / 2]] })
-const BLACK: Surf = { tint: '#121317', rough: 1 }, DAY = { light: '#e6f0ff', glow: '#cfe4ff', power: 1.5, strength: 5 }
+const BLACK: Surf = { tint: '#121317', rough: 1 }, DAY = { light: '#dcebff', glow: '#cfe4ff', power: 1.6, strength: 4, sun: { color: '#ffe6bf', power: 15 }, shafts: 0.35 }
+const METAL: Surf = { map: 'scifi_wall', tile: 3, tint: '#59626d', rough: 0.6 }, WHITE: Surf = { map: 'scifi/smooth', tile: 3, tint: '#e4e9ee', rough: 0.45 }, LINE: Surf = { tint: '#4a545f', metal: 0.4, rough: 0.5 }
+const TOYSTONE: [string[], string[]] = [['toy_floor_stone_large', 'toy_floor_stone_large', 'toy_floor_stone_large', 'toy_floor_stone_large_rocks'], ['toy_floor_stone_small']], TOYWOOD: [string[], string[]] = [['toy_floor_wood_large'], ['toy_floor_wood_small']]
 const two = (low: Surf, to: number, high: Surf, out = 0.02): Band[] => [{ s: low, to, out }, { s: high }]
 
 const table = {
@@ -46,7 +49,7 @@ const table = {
     light(d) { wallLights(d, 'torch', 1.9, 5.5, { power: 0.85 }); if (d.big > 11) ceilingLights(d, 'chandelier', 9) }, rooms: { store: 2, guard: 2, library: 1, prison: 1.5, ritual: 1, smithy: 0.7, sleep: 0.7, treasure: 0.7, hall: 1, ruin: 1.5 }, corridor: 'bare', extra(d) { d.strew(['stone_block_1', 'stone_block_2', 'stone_block_4'], Math.round(d.w * d.d / 60), { edge: true }) },
   },
   castle: {
-    about: 'Bright halls of pale stone with banners, carpets and timber ceilings.', ground: 'stone', ambience: 'castle', door: 'wood', locked: 'bars', mood: { haze: 0.005, air: '#3a3530', fill: '#aab4d0', fillPower: 0.42, bounce: 1.7 }, windows: { ...DAY, glow: '#ffe9c4', light: '#fff0d6', bar: { tint: '#2f2a26', rough: 0.7 } },
+    about: 'Bright halls of pale stone with banners, carpets and timber ceilings.', ground: 'stone', ambience: 'castle', door: 'wood', locked: 'bars', mood: { haze: 0.005, air: '#3a3530', fill: '#aab4d0', fillPower: 0.42, bounce: 1.7 }, windows: { ...DAY, glow: '#ffe9c4', light: '#fff0d6', sun: { color: '#ffd9a0', power: 20, high: 0.7 }, shafts: 1, bar: { tint: '#2f2a26', rough: 0.7 } },
     skin: {
       cell: 3, thick: 1.2, tall: 5.6, wallGap: 0.16, wall: two(brick('#e8e2d6', { grime: 0.3 }), 1.15, { map: 'stone_blocks', tile: 3, tint: '#f1e9da', grime: 0.3, tone: 0.3 }, 0.07), cap: { map: 'stone_blocks', tint: '#8a867e' }, floor: { map: 'paving_slabs', tile: 3, tint: '#e6dccb', grime: 0.25, tone: 0.3, rough: 0.7 }, other: { map: 'velvet_red', tile: 1, tint: '#ffd6cc' }, ceil: { map: 'planks_dark', tile: 2.6, tint: '#d8b48e' },
       moldings: [plinth(stone('#d8d0c0'), 0.4, 0.13), rail(stone('#e0d8c8'), 1.18, 0.12, 0.1), corbel(stone('#d8d0c0'), 0.36, 0.2)], door: { w: 1.9, h: 3, top: 'point', frame: { s: stone('#e6decd'), w: 0.32, out: 0.1 } }, window: { w: 1.2, h: 4.3, sill: 1.7, top: 'point', frame: { s: stone('#e6decd'), w: 0.2, out: 0.07 } }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: brick('#d8d2c4') }, stairs: { s: stone('#d9d1c2') },
@@ -64,7 +67,7 @@ const table = {
     light(d) { wallLights(d, 'torch', 1.75, 7, { power: 0.75 }); for (const c of d.corners) if (d.rng.chance(0.6)) d.lamp('candelabra', c.x + Math.sin(c.yaw) * 0.9, 0, c.z + Math.cos(c.yaw) * 0.9, 0, { power: 0.9 }) }, rooms: { tomb: 3, ossuary: 1.5, chapel: 1, ritual: 0.8, ruin: 1 }, corridor: 'niches', extra(d) { d.strew(['skulls', 'candle_1', 'vase_broken', 'stone_block_1'], Math.round(d.w * d.d / 45), { edge: true }) },
   },
   temple: {
-    about: 'Sandstone halls with columns, gold and pools.', ground: 'stone', ambience: 'temple', door: 'stone', locked: 'stone', mood: { haze: 0.007, air: '#4a3f30', fill: '#c8d0e0', fillPower: 0.55, bounce: 1.4 }, windows: { ...DAY, glow: '#ffdf9e', light: '#ffe6b8', strength: 8 },
+    about: 'Sandstone halls with columns, gold and pools.', ground: 'stone', ambience: 'temple', door: 'stone', locked: 'stone', mood: { haze: 0.007, air: '#4a3f30', fill: '#c8d0e0', fillPower: 0.55, bounce: 1.4 }, windows: { ...DAY, glow: '#ffdf9e', light: '#ffe6b8', strength: 7, sun: { color: '#ffd48a', power: 26, high: 0.85 }, shafts: 1.4 },
     skin: {
       cell: 3, thick: 1.6, tall: 6.4, wallGap: 0.2, wall: [{ s: { map: 'sandstone_blocks', tile: 3, tint: '#fbf6ea', grime: 0.4, tone: 0.35 } }], cap: { map: 'sandstone_blocks', tint: '#a08a68' }, floor: { map: 'paving_slabs', tile: 3, tint: '#f6e4c8', grime: 0.3, tone: 0.35 }, other: { map: 'tiles_victorian', tile: 1.8 }, ceil: { map: 'sandstone_blocks', tile: 3, tint: '#d8c4a2' },
       moldings: [plinth(stone('#e6cfa6'), 0.6, 0.2), { s: { tint: '#e8b04a', metal: 1, rough: 0.35 }, pts: [[-0.02, 0.72], [0.05, 0.72], [0.05, 0.62], [-0.02, 0.62]] }, corbel(stone('#e6cfa6'), 0.6, 0.34)], door: { w: 1.9, h: 3.2, top: 'flat', frame: { s: stone('#f0dab4'), w: 0.42, out: 0.14 } }, window: { w: 0.9, h: 5, sill: 2.6, top: 'flat', frame: { s: stone('#f0dab4'), w: 0.2, out: 0.08 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'tiles_pool', tile: 1.8 } }, stairs: { s: stone('#efd9b2') },
@@ -99,55 +102,115 @@ const table = {
     light(d) { const n = Math.max(1, Math.round(d.w * d.d / 45)); for (const b of d.free().slice(0, n)) { d.used.add(b); const k = d.rng.chance(0.55) ? 'crystals' : 'mushrooms', q = 0.95; d.lamp(k, b.x + b.nx * q, 0, b.z + b.nz * q, b.yaw, k === 'crystals' ? { color: d.rng.pick(['#7fb4ff', '#b48cff', '#6fe0ff']) } : {}); } }, rooms: { cavern: 3, den: 1, camp: 0.8 }, corridor: 'cavern',
   },
   tavern: {
-    about: 'Timber and plaster, a long bar, a fire and many candles.', ground: 'wood', ambience: 'tavern', door: 'wood', mood: { haze: 0.008, air: '#38281a', fill: '#c0a080', fillPower: 0.3, bounce: 1.7 }, windows: { ...DAY, glow: '#8fb0d8', power: 0.7, light: '#a8c4e8', strength: 1.6, bar: wood('#a87c54') },
+    about: 'Timber and plaster, a long bar, a fire and many candles.', ground: 'wood', ambience: 'tavern', door: 'wood', mood: { haze: 0.008, air: '#38281a', fill: '#c0a080', fillPower: 0.3, bounce: 1.7 }, windows: { ...DAY, glow: '#ffc07a', power: 1.5, light: '#ffc890', strength: 2, sun: { color: '#ff9a4e', power: 14, high: 0.42 }, shafts: 0.8, bar: wood('#a87c54') },
     skin: {
-      cell: 2.5, thick: 0.4, tall: 3.3, wallGap: 0.06, wall: two({ map: 'village/cobble', tile: 2, tint: '#d0c4b0', grime: 0.5 }, 0.95, plaster('#f0dfc0', { grime: 0.5, tone: 0.3 }), 0.06), cap: wood('#6a4a30'), floor: { map: 'planks_worn', tile: 2.6, tint: '#e0b890', grime: 0.4, tone: 0.3 }, other: { map: 'fabric_tartan', tile: 1.2, tint: '#d8a0a0' }, ceil: { map: 'planks_dark', tile: 2.6, tint: '#d8b080' },
+      cell: 2.5, thick: 0.4, tall: 3.3, wallGap: 0.06, wall: two({ map: 'village/cobble', tile: 2, tint: '#d0c4b0', grime: 0.5 }, 0.95, rough('#f0dfc0'), 0.06), cap: wood('#6a4a30'), floor: { map: 'planks_worn', tile: 2.6, tint: '#e0b890', grime: 0.4, tone: 0.3 }, other: { map: 'fabric_tartan', tile: 1.2, tint: '#d8a0a0' }, ceil: { map: 'planks_dark', tile: 2.6, tint: '#d8b080' },
       moldings: [rail(wood('#c08a58'), 1, 0.13, 0.1), rail(wood('#c08a58'), 3.18, 0.24, 0.09)], door: { w: 1.25, h: 2.35, top: 'arch', frame: { s: wood('#c08a58'), w: 0.17, out: 0.06 } }, window: { w: 1.3, h: 2.35, sill: 1.1, top: 'flat', frame: { s: wood('#c08a58'), w: 0.13, out: 0.05 } }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: { map: 'village/cobble', tint: '#b8a88c' } }, stairs: { s: { map: 'planks_worn', tint: '#e0b890' }, side: wood('#a87a50'), open: true },
       ribs: { s: wood('#c08a58'), kind: 'beam', w: 0.24, h: 0.26, every: 1, max: 11, post: { s: wood('#c08a58'), w: 0.22, d: 0.12 }, pillar: { s: wood('#b88454'), r: 0.13, every: 2.6, base: 0.25, cap: 0.25 } },
     },
     light(d) { if (d.big > 4) ceilingLights(d, 'chandelier', 6, { power: 0.8 }); wallLights(d, 'torch', 1.65, 6, { power: 0.55 }) }, rooms: { taproom: 3, kitchen: 0.9, sleep: 1, cellar: 0.9 }, corridor: 'gallery',
   },
   house: {
-    era: 'new', about: 'A home with daylight: living room, kitchen, bedrooms, bath.', ground: 'wood', ambience: 'house', door: 'panel', mood: { haze: 0, air: '#c8d0d8', fill: '#dfe8f4', fillPower: 0.7, bounce: 1.1 }, windows: { ...DAY, bar: paint('#f2f0ea') },
+    era: 'new', about: 'A home with daylight: living room, kitchen, bedrooms, bath.', ground: 'wood', ambience: 'house', door: 'panel', mood: { haze: 0, air: '#c8d0d8', fill: '#dfe8f4', fillPower: 0.95, bounce: 1.2 }, windows: { ...DAY, strength: 6, bar: paint('#d8d6cf') },
     skin: {
-      cell: 2, thick: 0.24, tall: 2.7, wallGap: 0.03, wall: [{ s: plaster('#e9e4d8') }], cap: paint('#d9d6cf'), floor: { map: 'parquet_oak', tile: 2.4, tint: '#f4dcc0', tone: 0.15 }, other: { map: 'carpet', tint: '#b8c4cc' }, ceil: plaster('#f6f5f1', { grime: 0 }), moldings: [skirting(paint('#f6f4ee'), 0.12), crown(paint('#f6f4ee'), 0.08)],
-      door: { w: 0.95, h: 2.1, top: 'flat', frame: { s: paint('#f6f4ee'), w: 0.09, out: 0.025 } }, window: { w: 1.4, h: 2.2, sill: 0.85, top: 'flat', frame: { s: paint('#f6f4ee'), w: 0.08, out: 0.03 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'tiles_pool' } }, stairs: { s: { map: 'parquet_oak', tint: '#e8c8a4' }, side: paint('#f2efe8') }, pillar: { s: paint('#f2efe8'), r: 0.14, every: 3, base: 0.15, cap: 0.12 },
+      cell: 1.6, thick: 0.22, tall: 2.7, wallGap: 0.03, wall: [{ s: plaster('#e9e4d8') }], cap: paint('#d9d6cf'), floor: { map: 'parquet_oak', tile: 2.4, tint: '#f4dcc0', tone: 0.15 }, other: { map: 'carpet', tint: '#b8c4cc' }, ceil: plaster('#f6f5f1', { grime: 0 }), moldings: [skirting(paint('#f6f4ee'), 0.12), crown(paint('#f6f4ee'), 0.08)],
+      door: { w: 0.95, h: 2.1, top: 'flat', frame: { s: paint('#f6f4ee'), w: 0.09, out: 0.025 } }, window: { w: 1.25, h: 2.2, sill: 0.85, top: 'flat', frame: { s: paint('#f6f4ee'), w: 0.08, out: 0.03 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'tiles_pool' } }, stairs: { s: { map: 'parquet_oak', tint: '#e8c8a4' }, side: paint('#f2efe8') }, pillar: { s: paint('#f2efe8'), r: 0.14, every: 3, base: 0.15, cap: 0.12 },
     },
-    light(d) { ceilingLights(d, 'pendant', 4.5, { power: 0.8 }) }, rooms: { living: 2, kitchen: 1.6, bedroom: 2, bathroom: 1, study: 0.9, dining: 1 }, corridor: 'hallway',
-    paint: { kitchen: { floor: { map: 'tiles_checker', tile: 2.4, tint: '#ffffff', rough: 0.5 }, wall: two({ map: 'tiles_bathroom', tile: 1.8 }, 1.5, plaster('#dfe8e0'), 0.012) }, bathroom: { floor: { map: 'tiles_bathroom', tile: 1.8, tint: '#b8d4d8' }, wall: two({ map: 'tiles_bathroom', tile: 1.8, tint: '#d8eef0' }, 1.9, plaster('#eef3f2'), 0.012) }, bedroom: { floor: { map: 'carpet', tint: '#d8d4cc' }, wall: [{ s: plaster('#c4d0dc') }] }, study: { wall: [{ s: plaster('#5f7a6c') }] }, living: { wall: [{ s: plaster('#ece2cf') }] }, dining: { wall: [{ s: plaster('#d9b89a') }] } },
+    light(d) { ceilingLights(d, 'pendant', 6, { power: 0.8 }) }, rooms: { living: 2, kitchen: 1.6, bedroom: 2, bathroom: 1, study: 0.9, dining: 1 }, corridor: 'hallway',
+    paint: { kitchen: { floor: { map: 'tiles_checker', tile: 2.4, tint: '#ffffff', rough: 0.5 }, wall: two({ map: 'tiles_bathroom', tile: 1.8 }, 1.5, plaster('#dfe8e0'), 0.012) }, bathroom: { floor: { map: 'tiles_bathroom', tile: 1.8, tint: '#b8d4d8' }, wall: two({ map: 'tiles_bathroom', tile: 1.8, tint: '#d8eef0' }, 1.9, plaster('#eef3f2'), 0.012) }, bedroom: { floor: { map: 'fabric_wool', tile: 1.6, tint: '#e4ded2' }, wall: [{ s: plaster('#c4d0dc') }] }, study: { wall: [{ s: plaster('#5f7a6c') }] }, living: { wall: [{ s: plaster('#ece2cf') }] }, dining: { wall: [{ s: plaster('#d9b89a') }] } },
   },
   office: {
-    era: 'new', about: 'Open-plan desks, meeting rooms and a server room under ceiling panels.', ground: 'carpet', ambience: 'office', door: 'office', mood: { haze: 0, air: '#c4ccd4', fill: '#e2eaf4', fillPower: 0.5, bounce: 1.1 }, windows: { ...DAY, strength: 4, bar: paint('#4a4f56') },
+    era: 'new', about: 'Open-plan desks, meeting rooms and a server room under ceiling panels.', ground: 'carpet', ambience: 'office', door: 'office', mood: { haze: 0, air: '#c4ccd4', fill: '#e2eaf4', fillPower: 0.5, bounce: 1.1 }, windows: { ...DAY, bar: paint('#4a4f56'), shafts: 0 },
     skin: {
-      cell: 2, thick: 0.2, tall: 2.9, wallGap: 0.03, wall: [{ s: plaster('#e6e8e8') }], cap: paint('#b8bcc0'), floor: { map: 'fabric_wool', tile: 1.8, tint: '#a8b4c4', tone: 0.2 }, other: { map: 'terrazzo', tile: 2 }, ceil: { map: 'ceiling_office', tile: 4.8, tint: '#f4f6f6', bump: 0.6 }, moldings: [skirting(paint('#5a6068'), 0.1)],
-      door: { w: 1, h: 2.15, top: 'flat', frame: { s: paint('#5a6068', { metal: 0.4, rough: 0.4 }), w: 0.06, out: 0.02 } }, window: { w: 1.9, h: 2.5, sill: 0.4, top: 'flat', frame: { s: paint('#4a4f56'), w: 0.05, out: 0.02 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'granite' } }, stairs: { s: { map: 'terrazzo' }, side: paint('#8a9098') }, pillar: { s: plaster('#dfe2e2'), r: 0.2, every: 3, base: 0.12, cap: 0 },
+      cell: 1.8, thick: 0.2, tall: 2.9, wallGap: 0.03, wall: [{ s: plaster('#e6e8e8') }], cap: paint('#b8bcc0'), floor: { map: 'fabric_wool', tile: 1.8, tint: '#a8b4c4', tone: 0.2 }, other: { map: 'terrazzo', tile: 2 }, ceil: { map: 'ceiling_office', tile: 4.8, tint: '#f4f6f6', bump: 0.6 }, moldings: [skirting(paint('#5a6068'), 0.1)],
+      door: { w: 1, h: 2.15, top: 'flat', frame: { s: paint('#5a6068', { metal: 0.4, rough: 0.4 }), w: 0.06, out: 0.02 } }, window: { w: 1.7, h: 2.5, sill: 0.4, top: 'flat', frame: { s: paint('#4a4f56'), w: 0.05, out: 0.02 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'granite' } }, stairs: { s: { map: 'terrazzo' }, side: paint('#8a9098') }, pillar: { s: plaster('#dfe2e2'), r: 0.2, every: 3, base: 0.12, cap: 0 },
     },
-    light(d) { ceilingLights(d, 'panel', 3.2, { power: 0.72 }) }, rooms: { desks: 3, meeting: 1.4, boss: 0.8, servers: 0.7, lounge: 1, archive: 0.8 }, corridor: 'office_hall', paint: { meeting: { wall: [{ s: plaster('#4f6f8a') }] }, boss: { floor: { map: 'parquet_oak', tint: '#d8b48c' }, wall: [{ s: wood('#d8b088', { tile: 1.6 }) }] }, servers: { floor: { map: 'metal_perforated', tile: 0.7, tint: '#9aa4ae' }, wall: [{ s: paint('#3a424c') }], ceil: paint('#2a3038') }, lounge: { floor: { map: 'parquet_oak', tint: '#f0d4b0' }, wall: [{ s: plaster('#e8a860') }] } },
+    light(d) { panelLights(d, 0.8) }, rooms: { desks: 3, meeting: 1.4, boss: 0.8, servers: 0.7, lounge: 1, archive: 0.8 }, corridor: 'office_hall', paint: { meeting: { wall: [{ s: plaster('#4f6f8a') }] }, boss: { floor: { map: 'parquet_oak', tint: '#d8b48c' }, wall: [{ s: { map: 'wood_oak', tint: '#d8b48c', tone: 0.2 } }] }, servers: { floor: { map: 'metal_perforated', tile: 0.7, tint: '#9aa4ae' }, wall: [{ s: paint('#3a424c') }], ceil: paint('#2a3038') }, lounge: { floor: { map: 'parquet_oak', tint: '#f0d4b0' }, wall: [{ s: plaster('#e8a860') }] } },
   },
   school: {
-    era: 'new', about: 'Classrooms, lockers and long corridors.', ground: 'stone', ambience: 'school', door: 'office', doorColor: '#4f7f9c', mood: { haze: 0, air: '#cfd4d0', fill: '#e8eee8', fillPower: 0.5, bounce: 1.1 }, windows: { ...DAY, bar: paint('#e8ebe8') },
+    era: 'new', about: 'Classrooms, lockers and long corridors.', ground: 'stone', ambience: 'school', door: 'office', doorColor: '#4f7f9c', mood: { haze: 0, air: '#cfd4d0', fill: '#e8eee8', fillPower: 0.5, bounce: 1.1 }, windows: { ...DAY, bar: paint('#b9c4c0') },
     skin: {
-      cell: 2, thick: 0.26, tall: 3.2, wallGap: 0.03, wall: two(paint('#7fa88f', { rough: 0.4, tone: 0.1 }), 1.25, plaster('#f0ecdc'), 0.006), cap: paint('#b8b8b0'), floor: { map: 'terrazzo', tile: 2, tint: '#e8e2d4', rough: 0.55 }, other: { map: 'parquet_oak', tint: '#e8c08c' }, ceil: { map: 'ceiling_office', tile: 4.8, bump: 0.6 }, moldings: [skirting(paint('#4a5a50'), 0.14), rail(paint('#5f8a74'), 1.26, 0.05, 0.014)],
+      cell: 2, thick: 0.26, tall: 3.2, wallGap: 0.03, wall: two(paint('#7fa88f', { rough: 0.4, tone: 0.1 }), 1.25, plaster('#f0ecdc'), 0.006), cap: paint('#b8b8b0'), floor: { map: 'terrazzo', tile: 2, tint: '#e8e2d4', rough: 0.55 }, other: { map: 'parquet_oak', tint: '#e8c08c' }, ceil: plaster('#efeee6', { grime: 0 }), moldings: [skirting(paint('#4a5a50'), 0.14), rail(paint('#5f8a74'), 1.26, 0.05, 0.014)],
       door: { w: 1.05, h: 2.15, top: 'flat', frame: { s: paint('#e8e6dc'), w: 0.08, out: 0.025 } }, window: { w: 1.8, h: 2.7, sill: 1, top: 'flat', frame: { s: paint('#e8ebe8'), w: 0.07, out: 0.03 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'tiles_pool' } }, stairs: { s: { map: 'terrazzo', tint: '#d8d0c0' }, side: paint('#7fa88f') }, pillar: { s: plaster('#f0ecdc'), r: 0.2, every: 3, base: 0.14, cap: 0 },
     },
     light(d) { ceilingLights(d, 'tube', 3.4, { power: 0.85 }) }, rooms: { classroom: 4, library: 1, science: 1, staff: 0.8, canteen: 0.8 }, corridor: 'lockerhall', paint: { library: { floor: { map: 'carpet', tint: '#8fa8b8' } }, science: { wall: two({ map: 'tiles_bathroom', tile: 1.8 }, 1.25, plaster('#dfe8ec'), 0.01) } },
   },
   hospital: {
-    era: 'new', about: 'Clean wards with beds, monitors and curtains.', ground: 'stone', ambience: 'hospital', door: 'office', doorColor: '#8fb8b8', mood: { haze: 0, air: '#cfdadc', fill: '#e4f2f4', fillPower: 0.55, bounce: 1.1 }, windows: { ...DAY, bar: paint('#e8f0f0') },
+    era: 'new', about: 'Clean wards with beds, monitors and curtains.', ground: 'stone', ambience: 'hospital', door: 'office', doorColor: '#8fb8b8', mood: { haze: 0, air: '#cfdadc', fill: '#e4f2f4', fillPower: 0.55, bounce: 1.1 }, windows: { ...DAY, bar: paint('#aebcc0') },
     skin: {
-      cell: 2, thick: 0.24, tall: 3, wallGap: 0.03, wall: two(paint('#8fc0c0', { rough: 0.35 }), 1.1, plaster('#f0f5f4', { grime: 0 }), 0.006), cap: paint('#b4bcbc'), floor: { map: 'tiles_bathroom', tile: 3.6, tint: '#dfeae8', rough: 0.4 }, other: paint('#7fb4b4'), ceil: { map: 'ceiling_office', tile: 4.8, bump: 0.6 }, moldings: [skirting(paint('#5f8a8c'), 0.12), rail(paint('#d8c4a0', { rough: 0.4 }), 0.95, 0.12, 0.05)],
-      door: { w: 1.2, h: 2.2, top: 'flat', frame: { s: paint('#c8d4d4', { metal: 0.5, rough: 0.35 }), w: 0.07, out: 0.02 } }, window: { w: 1.8, h: 2.5, sill: 0.95, top: 'flat', frame: { s: paint('#e8f0f0'), w: 0.06, out: 0.025 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'tiles_pool' } }, stairs: { s: { map: 'terrazzo' }, side: paint('#8fc0c0') }, pillar: { s: plaster('#f0f5f4'), r: 0.2, every: 3, base: 0.12, cap: 0 },
+      cell: 1.8, thick: 0.24, tall: 3, wallGap: 0.03, wall: two(paint('#8fc0c0', { rough: 0.35 }), 1.1, plaster('#f0f5f4', { grime: 0 }), 0.006), cap: paint('#b4bcbc'), floor: { map: 'tiles_bathroom', tile: 3.6, tint: '#dfeae8', rough: 0.4 }, other: paint('#7fb4b4'), ceil: { map: 'ceiling_office', tile: 4.8, bump: 0.6 }, moldings: [skirting(paint('#5f8a8c'), 0.12), rail(paint('#d8c4a0', { rough: 0.4 }), 0.95, 0.12, 0.05)],
+      door: { w: 1.2, h: 2.2, top: 'flat', frame: { s: paint('#c8d4d4', { metal: 0.5, rough: 0.35 }), w: 0.07, out: 0.02 } }, window: { w: 1.6, h: 2.5, sill: 0.95, top: 'flat', frame: { s: paint('#e8f0f0'), w: 0.06, out: 0.025 } }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: { map: 'tiles_pool' } }, stairs: { s: { map: 'terrazzo' }, side: paint('#8fc0c0') }, pillar: { s: plaster('#f0f5f4'), r: 0.2, every: 3, base: 0.12, cap: 0 },
     },
-    light(d) { ceilingLights(d, 'panel', 3.4, { power: 0.78 }) }, rooms: { ward: 3, surgery: 1, reception: 1, medstore: 0.9, waiting: 0.9 }, corridor: 'ward_hall',
+    light(d) { panelLights(d, 0.85) }, rooms: { ward: 3, surgery: 1, reception: 1, medstore: 0.9, waiting: 0.9 }, corridor: 'ward_hall',
   },
   warehouse: {
-    era: 'new', about: 'High racks, pallets, a forklift and steel trusses.', ground: 'stone', ambience: 'warehouse', door: 'shutter', doorColor: '#c8a83c', mood: { haze: 0.006, air: '#2c3036', fill: '#a8b8cc', fillPower: 0.36, bounce: 1.4 }, windows: { ...DAY, strength: 6, bar: paint('#3a4048') },
+    era: 'new', about: 'High racks, pallets, a forklift and steel trusses.', ground: 'stone', ambience: 'warehouse', door: 'shutter', doorColor: '#c8a83c', mood: { haze: 0.006, air: '#2c3036', fill: '#a8b8cc', fillPower: 0.36, bounce: 1.4 }, windows: { ...DAY, strength: 6, bar: paint('#3a4048'), sun: { color: '#ffe6bf', power: 18, high: 0.75 }, shafts: 1 },
     skin: {
       cell: 3, thick: 0.36, tall: 7, wallGap: 0.06, wall: two({ map: 'cinder_block', tile: 2.4, tint: '#c8ccd0', grime: 0.5, tone: 0.3 }, 2.6, { map: 'metal_corrugated', tile: 2.6, tint: '#a8b4c0', metal: 0.6, rough: 0.55, grime: 0.2, tone: 0.2 }, 0.05), cap: paint('#5a626a'), floor: { map: 'concrete_worn', tile: 3, tint: '#c4c0b8', tone: 0.4, grime: 0.4, wet: 0.2, rough: 0.7 }, other: { map: 'metal_diamond' }, ceil: { map: 'metal_corrugated', tile: 2.6, tint: '#6d7680', metal: 0.6, rough: 0.6 },
       moldings: [{ s: paint('#e0b02c'), pts: [[-0.02, 0.34], [0.012, 0.34], [0.012, 0.18], [-0.02, 0.18]] }], door: { w: 2.6, h: 3, top: 'flat', frame: { s: paint('#e0b02c'), w: 0.14, out: 0.06 } }, window: { w: 2.4, h: 6, sill: 4.6, top: 'flat' }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: { map: 'concrete_worn' } }, stairs: { s: { map: 'metal_diamond' }, side: paint('#e0b02c'), open: true },
       ribs: { s: paint('#5f6a78', { metal: 0.6, rough: 0.5 }), kind: 'beam', w: 0.22, h: 0.5, every: 2, max: 30, post: { s: paint('#5f6a78', { metal: 0.6, rough: 0.5 }), w: 0.3, d: 0.3 } }, pillar: { s: paint('#e0b02c', { rough: 0.5 }), r: 0.16, every: 3, base: 0.4, cap: 0.2 },
     },
     light(d) { ceilingLights(d, 'bay', 7.5, { power: 1.1 }) }, rooms: { racks: 4, loading: 2, workshop: 1 }, corridor: 'racks',
+  },
+  scifi: {
+    era: 'next', about: 'An outpost of grey panels, red stripes and warm signal lamps.', ground: 'metal', ambience: 'spaceship', door: 'scifi', locked: 'scifi', mood: { haze: 0.006, air: '#1c232c', fill: '#8fa8c8', fillPower: 0.42, bounce: 1.7 }, windows: { space: true, glass: '#9fd0ff' },
+    skin: {
+      cell: 4, thick: 0.5, tall: 5, wallGap: 0.1, wall: [{ s: METAL }], cap: { tint: '#23282f' }, floor: { map: 'scifi_floor', tile: 2.7, tint: '#b8c0c8', rough: 0.55, tone: 0.25, grime: 0.3 }, other: { map: 'scifi_hex', tile: 2 }, ceil: { map: 'scifi_hull', tile: 6, tint: '#7d8791', rough: 0.7 }, moldings: [],
+      door: { w: 2.8, h: 3.53, top: 'cut' }, window: { w: 3.1, h: 2.72, sill: 0.95, top: 'flat' }, pool: { kind: 'acid', depth: 0.4, level: 0.12, s: { map: 'scifi_wall', tint: '#8a929a' } }, stairs: { s: { map: 'metal_diamond' }, side: { tint: '#c03a30', rough: 0.5 }, open: true }, pillar: { s: METAL, r: 0.4, every: 3, base: 0.4, cap: 0.4 },
+      panels: { wide: 4, rows: [[['wall_scifi_dark'], 0], [['wall_top_scifi_cables', 'wall_top_scifi_smooth', 'wall_top_scifi_smooth'], 0]], door: ['door_frame_scifi', 1, 2.4], window: 'wall_scifi_window', corner: 'column_scifi', fill: METAL },
+    },
+    light(d) { ceilingLights(d, 'bar', 5.5, { power: 1 }); wallLights(d, 'step', 0.35, 8, { color: '#ff9a4a' }) }, rooms: { cargo: 2, bridge: 1, crew: 1, core: 1, armory: 1, medbay: 0.8, servers: 0.6, mess: 0.6 }, corridor: 'airway',
+  },
+  station: {
+    era: 'next', about: 'A bright white space station with rounded panels and stars outside.', ground: 'metal', ambience: 'spaceship', door: 'scifi_white', locked: 'scifi_white', mood: { haze: 0.002, air: '#8fa2b8', fill: '#dfeaf8', fillPower: 0.6, bounce: 1.2 }, windows: { space: true, glass: '#bfe0ff' },
+    skin: {
+      cell: 4, thick: 0.5, tall: 5, wallGap: 0.1, wall: [{ s: WHITE }], cap: { tint: '#aab2ba' }, floor: { map: 'scifi_panel', tile: 4, metal: 0, light: 1.15, tint: '#e8eef4', rough: 0.3, tone: 0.1 }, other: { map: 'scifi_hex', tile: 2 }, ceil: { map: 'scifi_wall', tile: 4, metal: 0, light: 1.35, tint: '#e6ebf0', rough: 0.6 }, moldings: [],
+      door: { w: 2.8, h: 3.53, top: 'cut' }, window: { w: 3.1, h: 2.72, sill: 0.95, top: 'flat' }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: WHITE }, stairs: { s: { map: 'scifi_panel' }, side: WHITE, open: true }, pillar: { s: WHITE, r: 0.4, round: true, every: 3, base: 0.3, cap: 0.3 },
+      panels: { wide: 4, rows: [[['wall_scifi_plain'], 0], [['wall_top_scifi_smooth', 'wall_top_scifi_padded', 'wall_top_scifi_smooth'], 0]], door: ['door_frame_scifi', 1, 2.4], window: 'wall_scifi_window', corner: 'column_scifi_round', fill: WHITE },
+    },
+    light(d) { ceilingLights(d, 'bar', 5, { power: 0.95 }); wallLights(d, 'step', 0.35, 9) }, rooms: { crew: 1.4, medbay: 1.2, bridge: 1, mess: 1.2, biolab: 1, cargo: 0.8, servers: 0.5 }, corridor: 'airway',
+  },
+  spaceship: {
+    era: 'next', about: 'A dark, narrow ship of riveted plates and blue light.', ground: 'metal', ambience: 'spaceship', door: 'scifi', locked: 'scifi', mood: { haze: 0.012, air: '#10161f', fill: '#5f86b8', fillPower: 0.42, bounce: 1.9 }, windows: { space: true, glass: '#9fd0ff' }, lamps: { tone: '#a8d4ff' },
+    skin: {
+      cell: 3, thick: 0.42, tall: 3.2, wallGap: 0.06, wall: [{ s: METAL }], cap: { tint: '#1c2026' }, floor: { map: 'metal_diamond', tile: 1.6, tint: '#8a929c', rough: 0.6, tone: 0.3, grime: 0.4 }, other: { map: 'metal_grate' }, ceil: { map: 'scifi_wall', tile: 3, tint: '#59626d', rough: 0.7 }, moldings: [],
+      door: { w: 1.8, h: 2.26, top: 'cut' }, window: { w: 2, h: 2.2, sill: 0.8, top: 'cut', frame: { s: { tint: '#5a6470', metal: 0.7, rough: 0.45 }, w: 0.16, out: 0.06 } }, pool: { kind: 'acid', depth: 0.4, level: 0.12, s: METAL }, stairs: { s: { map: 'metal_grate' }, side: METAL, open: true }, pillar: { s: METAL, r: 0.24, every: 3, base: 0.3, cap: 0.3 },
+      ribs: { s: { map: 'scifi_wall', tile: 3, tint: '#6d7782', rough: 0.55 }, kind: 'beam', w: 0.34, h: 0.24, every: 2, max: 12, post: { s: { map: 'scifi_wall', tile: 3, tint: '#6d7782', rough: 0.55 }, w: 0.34, d: 0.2 } },
+      panels: { wide: 4, scale: 0.8, rows: [[['wall_low_scifi_metal', 'wall_low_scifi_metal', 'wall_low_scifi_dark'], 0], [['wall_low_scifi_dark', 'wall_low_scifi_band'], 2]], door: ['door_frame_scifi', 0.64, 1.54], fill: METAL },
+    },
+    light(d) { ceilingLights(d, 'bar', 4.5, { power: 0.62 }); wallLights(d, 'step', 0.3, 5, { color: '#3f9cff' }) }, rooms: { bridge: 1.2, crew: 1.4, core: 1, cargo: 1.2, armory: 1, medbay: 0.8, servers: 0.6 }, corridor: 'airway',
+  },
+  lab: {
+    era: 'next', about: 'White research rooms with tanks, screens and cyan light lines.', ground: 'stone', ambience: 'lab', door: 'scifi_white', locked: 'scifi_white', mood: { haze: 0, air: '#aebccc', fill: '#d4e8fa', fillPower: 0.35, bounce: 1.1 }, windows: { ...DAY, strength: 2, bar: { tint: '#9aa4ae' }, shafts: 0 },
+    skin: {
+      cell: 3, thick: 0.4, tall: 3.2, wallGap: 0.05, wall: [{ s: LINE, to: 0.14, out: 0.03 }, { s: { tint: '#dfe5ea', rough: 0.4 }, to: 0.9, out: 0.03 }, { s: { tint: '#6fe0ff', glow: '#48c8ff', power: 2.6 }, to: 0.94, out: -0.01 }, { s: { tint: '#dce4ea', rough: 0.5 } }], cap: { tint: '#b4bcc4' }, floor: { map: 'scifi/smooth', tile: 3, tint: '#8fa3b5', rough: 0.2, tone: 0.1 }, other: { map: 'scifi_hex', tile: 1.5 }, ceil: { map: 'ceiling_office', tile: 4.8, bump: 0.6 }, moldings: [{ s: { tint: '#e8edf0', rough: 0.5 }, pts: [[0.26, -0], [0.26, -0.12], [-0.02, -0.12]] }],
+      door: { w: 1.7, h: 2.4, top: 'cut', frame: { s: { tint: '#7d8894', metal: 0.5, rough: 0.4 }, w: 0.16, out: 0.05 } }, window: { w: 2.3, h: 2.3, sill: 0.95, top: 'flat', frame: { s: { tint: '#c4ccd4', metal: 0.3, rough: 0.4 }, w: 0.08, out: 0.03 } }, pool: { kind: 'acid', depth: 0.4, level: 0.1, s: { tint: '#c8d0d8' } }, stairs: { s: { map: 'terrazzo' }, side: { tint: '#dfe5ea' } }, pillar: { s: { tint: '#e8edf0', rough: 0.4 }, r: 0.24, round: true, every: 3, base: 0.14, cap: 0.1 },
+    },
+    light(d) { panelLights(d, 0.62) }, rooms: { biolab: 3, servers: 1, medbay: 1, bridge: 0.7, meeting: 0.6, crew: 0.4 }, corridor: 'office_hall',
+  },
+  toy: {
+    era: 'toy', about: 'A cute toy dungeon of chunky stone pieces with torches and treasure.', ground: 'stone', ambience: 'dungeon', door: 'wood', doorColor: '#d98a5a', locked: 'bars', mood: { haze: 0.004, air: '#2b2f45', fill: '#b9c4f4', fillPower: 2.2, bounce: 2 },
+    skin: {
+      cell: 4, thick: 1, tall: 4, wallGap: 0.1, wall: [{ s: { tint: '#8fa0b4' } }], cap: { tint: '#39465c' }, floor: { tint: '#a39a96' }, other: { tint: '#b0705c' }, ceil: { tint: '#4c4656' }, moldings: [], door: { w: 1.9, h: 2.75, top: 'arch' }, window: { w: 2.2, h: 2.9, sill: 1, top: 'arch' }, pool: { kind: 'water', depth: 0.6, level: 0.25, s: { tint: '#6f7d92' } }, stairs: { s: { tint: '#a3aec0' } }, pillar: { s: { tint: '#9aa8bc' }, r: 0.55, round: true, every: 3, base: 0.4, cap: 0.4 },
+      pieces: { walls: { straight: ['toy_wall', 'toy_wall', 'toy_wall', 'toy_wall', 'toy_wall_cracked', 'toy_wall_arched', 'toy_wall_pillar'], corner: 'toy_wall_corner', tee: 'toy_wall_tee', cross: 'toy_wall_cross', end: 'toy_wall_half_endcap', post: 'toy_pillar', door: 'toy_wall_doorway', window: 'toy_wall_window_arched_open', skip: /^door/, light: 1.7 }, floors: { '': TOYSTONE, _: TOYWOOD, toytavern: TOYWOOD, toylibrary: TOYWOOD, toysleep: TOYWOOD }, ceil: 'toy_ceiling_tile' },
+    },
+    light(d) { wallLights(d, 'toytorch', 2, 6, { power: 1.25 }) }, rooms: { toytavern: 1.5, toystore: 2, toylibrary: 1, toysleep: 1, toyarms: 1.2, toytreasure: 0.8, toycrypt: 1 }, corridor: 'toyhall',
+  },
+  blocks: {
+    era: 'toy', about: 'A sunny world of big cubes: grass, stone, wood and water.', ground: 'grass', ambience: 'meadow', door: 'planks', outdoors: true, mood: { haze: 0, air: '#bcd9f2', fill: '#ffffff', fillPower: 0 },
+    skin: {
+      cell: 2, thick: 2, tall: 4, wallGap: 0.1, wall: [{ s: { tint: '#9aa6b2' } }], cap: { tint: '#8f9ba8' }, floor: { tint: '#2fa060' }, other: { tint: '#c89a62' }, ceil: { tint: '#8a6a4a' }, moldings: [], door: { w: 1.4, h: 2, top: 'flat' }, window: { w: 2, h: 4, sill: 2, top: 'flat' }, pool: { kind: 'water', depth: 2, level: 0.3, s: { tint: '#c9a26a' } }, stairs: { s: { tint: '#b98a5c' } }, pillar: { s: { tint: '#b0785a' }, r: 0.7, every: 3, base: 0, cap: 0 },
+      pieces: { blocks: { size: 2, ground: ['toy_block_grass'], other: ['toy_block_wood'], edge: ['toy_block_dirt_grass'], below: ['toy_block_dirt', 'toy_block_dirt', 'toy_block_stone'], deep: 2, walls: [['toy_block_stone', 'toy_block_stone', 'toy_block_bricks_1'], ['toy_block_stone', 'toy_block_bricks_1', 'toy_block_bricks_2']], top: ['toy_block_dirt_grass', 'toy_block_stone', 'toy_block_dirt_grass'] } },
+    },
+    light() {}, rooms: { blockmeadow: 1 }, corridor: 'blockmeadow',
+  },
+  platformer: {
+    era: 'toy', about: 'Bright floating platforms with springs, flags and clouds below.', ground: 'wood', ambience: 'meadow', door: 'panel', outdoors: true, mood: { haze: 0, air: '#bcd9f2', fill: '#ffffff', fillPower: 0 },
+    skin: {
+      cell: 4, thick: 4, tall: 2, wallGap: 0.1, wall: [{ s: { tint: '#7fc4e8' } }], cap: { tint: '#7fc4e8' }, floor: { tint: '#2fb060' }, other: { tint: '#e8b83a' }, moldings: [], door: { w: 2, h: 1.8, top: 'flat' }, window: { w: 2, h: 1.6, sill: 0.8, top: 'flat' }, pool: { kind: 'water', depth: 1.2, level: 0.35, s: { tint: '#d8dfe6' } }, stairs: { s: { tint: '#e8b83a' } }, pillar: { s: { tint: '#dfe6ee' }, r: 0.6, round: true, every: 3, base: 0.3, cap: 0.3 },
+      pieces: { blocks: { size: 4, high: 2, ground: ['toy_platform_4x4x1_green'], other: ['toy_platform_4x4x1_blue'], walls: [['toy_platform_4x4x2_yellow']] } },
+    },
+    light() {}, rooms: { course: 1 }, corridor: 'course', extra(d) { if (d.room.id === 0) clouds(d) },
   },
 } satisfies Record<string, Style>
 export type LevelStyle = 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'
