@@ -1,6 +1,6 @@
 // From the scene to the picture: HDR scene → ambient occlusion → water and effects → glow, light shafts, focus → grade.
 import {
-  AlwaysDepth, BufferGeometry, DataTexture, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, Matrix4, Mesh, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
+  AlwaysDepth, BufferGeometry, DataTexture, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
   UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three'
 import { AIR_GLSL, AIR_PARS, GLOBALS } from './chunks'
@@ -46,6 +46,13 @@ const DEPTH = /* glsl */`
 uniform sampler2D tDepth; uniform vec4 uProj; uniform vec2 uNearFar;
 float viewZ( float d ) { return ( uNearFar.x * uNearFar.y ) / ( ( uNearFar.y - uNearFar.x ) * d - uNearFar.y ); }
 vec3 viewPos( vec2 uv, float d ) { float z = viewZ( d ); return vec3( ( uv * 2.0 - 1.0 + uProj.zw ) / uProj.xy * -z, z ); }
+`
+// How sharply the depth bends at a place, as a share of its distance: 0 on flat ground, large at the rim of a thing.
+const BEND = /* glsl */`
+float bend( vec2 q, vec2 t ) {
+  float z = -viewZ( texture( tDepth, q ).r ); vec4 d = -vec4( viewZ( texture( tDepth, q + vec2( t.x, 0 ) ).r ), viewZ( texture( tDepth, q - vec2( t.x, 0 ) ).r ), viewZ( texture( tDepth, q + vec2( 0, t.y ) ).r ), viewZ( texture( tDepth, q - vec2( 0, t.y ) ).r ) );
+  return min( z, min( min( d.x, d.y ), min( d.z, d.w ) ) ) < uNearFar.y * 0.98 ? ( abs( d.x + d.y - 2.0 * z ) + abs( d.z + d.w - 2.0 * z ) ) / z : 0.0;
+}
 `
 const mat = (name: string, frag: string, uniforms: Record<string, any>, defines: Record<string, any> = {}) => new ShaderMaterial({ name, glslVersion: GLSL3, vertexShader: VERT, fragmentShader: HEAD + frag, uniforms, defines, depthTest: false, depthWrite: false, blending: NoBlending })
 const u = <T>(value: T) => ({ value })
@@ -149,8 +156,10 @@ float coc( float d ) { float z = -viewZ( d ); return clamp( ( abs( z - uFocus.x 
 void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap, vUv ).rgb; float w = 1.0; float a = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.28;
   for ( int i = 1; i < 40; i ++ ) { float t = float( i ), rr = sqrt( t / 40.0 ); a += 2.39996; vec2 q = vUv + vec2( cos( a ), sin( a ) * uAspect ) * rr * 0.014; float c = coc( texture( tDepth, q ).r ); float k = smoothstep( rr - 0.15, rr + 0.05, max( c, min( c0, c + 0.35 ) ) ) + 1e-4; r += min( texture( tMap, q ).rgb, vec3( 24.0 ) ) * k; w += k; }
   o = vec4( r / w, c0 ); }`, { ...depth(), tMap: u(null), uTexel: u(new Vector2()), uFocus: u(new Vector3(10, 6, 1)), uAspect: u(1) })
+    // Where ink lines would be. Its smaller copies tell how crowded they are, so ink does not clot in leaves and far detail.
+    m.ink = mat('ink', /* glsl */`${DEPTH}${BEND} uniform vec2 uTexel; void main() { o = vec4( smoothstep( 0.012, 0.05, bend( vUv, uTexel ) ), 0.0, 0.0, 1.0 ); }`, { ...depth(), uTexel: u(new Vector2()) })
     m.final = mat('final', FINAL, {
-      ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tBeams: u(null), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
+      ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tInk: u(null), tBeams: u(null), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
       uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
     })
   }
@@ -218,10 +227,13 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     // 6. focus
     const dof = Q.dof && P.dof > 0 && persp
     if (dof) { setDepth(m.dof); m.dof.uniforms.tMap.value = src; m.dof.uniforms.uTexel.value.set(1 / w, 1 / h); m.dof.uniforms.uFocus.value.set(P.focus, P.focusRange, P.dof); m.dof.uniforms.uAspect.value = w / h; this.pass(m.dof, T.dof); F.tDof.value = T.dof.texture }
-    // 7. the grade
+    // 7. ink
+    const ink = persp ? P.ink * Math.max(1, h / 1080) : 0
+    if (ink > 0) { const t = T.needInk(); setDepth(m.ink); m.ink.uniforms.uTexel.value.set(ink / w, ink / h); this.pass(m.ink, t); F.tInk.value = t.texture }
+    // 8. the grade
     setDepth(m.final); F.tMap.value = src; F.uRes.value.set(w, h); F.uTime.value = GLOBALS.gTime.value % 100
     F.uA.value.set(P.exposure, P.auto * (F.tLum.value ? 1 : 0), P.contrast, P.saturation); F.uB.value.set(P.warmth, P.tintShift, P.split, P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
-    F.uShadows.value.fromArray(P.shadows); F.uHighlights.value.fromArray(P.highlights); F.uInk.value.set(...P.inkColor, P.ink * Math.max(1, h / 1080)); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, persp ? 1 : 0, px > 1 ? 1 : 0, 0); F.uCamWorld.value.copy(cam.matrixWorld)
+    F.uShadows.value.fromArray(P.shadows); F.uHighlights.value.fromArray(P.highlights); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, persp ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
     this.quad.material = m.final; gl.setRenderTarget(out)
     if (!out) { gl.setViewport(view.x, view.y, view.w, view.h); gl.setScissor(view.x, view.y, view.w, view.h); gl.setScissorTest(true) }
     gl.render(this.holder, this.cam)
@@ -243,13 +255,14 @@ class Targets {
     for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr(a, b)); this.bloomUp.push(hdr(a, b)) }
     this.rays = [0, 1].map(() => hdr(half(w, 4), half(h, 4))); this.dof = hdr(half(w, 2), half(h, 2))
   }
-  private depth?: WebGLRenderTarget
+  private depth?: WebGLRenderTarget; private ink?: WebGLRenderTarget
   needDepth() { if (!this.depth) { const { width: w, height: h } = this.scene; this.depth = new WebGLRenderTarget(w, h); const d = this.depth.depthTexture = new DepthTexture(w, h, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter } return this.depth }
-  dispose() { this.depth?.depthTexture?.dispose(); this.depth?.dispose(); for (const t of [this.scene, this.copy, this.dof, ...this.ao, ...this.beams, ...this.bloom, ...this.bloomUp, ...this.rays]) t.dispose(); this.scene.depthTexture?.dispose() }
+  needInk() { return this.ink ??= new WebGLRenderTarget(this.copy.width, this.copy.height, { format: RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }) }
+  dispose() { this.ink?.dispose(); this.depth?.depthTexture?.dispose(); this.depth?.dispose(); for (const t of [this.scene, this.copy, this.dof, ...this.ao, ...this.beams, ...this.bloom, ...this.bloomUp, ...this.rays]) t.dispose(); this.scene.depthTexture?.dispose() }
 }
 
-const FINAL = /* glsl */`${DEPTH}
-uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tBeams; uniform vec2 uRes, uBeams; uniform vec3 uSunlight; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
+const FINAL = /* glsl */`${DEPTH}${BEND}
+uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams; uniform vec2 uRes, uBeams; uniform vec3 uSunlight; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
 ${AIR_PARS}
 ${AIR_GLSL}
 float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
@@ -269,9 +282,8 @@ void main() {
   else if ( uD.x > 0.0 ) { vec2 e = c * r2 * uD.x * 0.05; col = vec3( scene( q + e ).r, scene( q ).g, scene( q - e ).b ); }
   else col = scene( q );
   if ( uD.y > 0.0 ) { vec2 t = 1.0 / uRes; vec3 a = texture( tMap, q + vec2( t.x, 0 ) ).rgb, b = texture( tMap, q - vec2( t.x, 0 ) ).rgb, d = texture( tMap, q + vec2( 0, t.y ) ).rgb, e = texture( tMap, q - vec2( 0, t.y ) ).rgb; vec3 av = ( a + b + d + e ) * 0.25; vec3 lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); col = clamp( col + ( col - av ) * uD.y, min( lo, col ), max( hi, col ) ); }
-  if ( uInk.w > 0.0 && uOn.y > 0.5 ) {
-    vec2 t = uInk.w / uRes; float d0 = texture( tDepth, q ).r; float z = -viewZ( d0 ); vec4 dz; dz.x = -viewZ( texture( tDepth, q + vec2( t.x, 0 ) ).r ); dz.y = -viewZ( texture( tDepth, q - vec2( t.x, 0 ) ).r ); dz.z = -viewZ( texture( tDepth, q + vec2( 0, t.y ) ).r ); dz.w = -viewZ( texture( tDepth, q - vec2( 0, t.y ) ).r );
-    float e1 = abs( dz.x + dz.y - 2.0 * z ) + abs( dz.z + dz.w - 2.0 * z ); float edge = smoothstep( 0.012, 0.05, e1 / z ) * ( min( z, min( min( dz.x, dz.y ), min( dz.z, dz.w ) ) ) < uNearFar.y * 0.98 ? 1.0 : 0.0 );
+  if ( uInk.w > 0.0 ) {
+    float d0 = texture( tDepth, q ).r, k = bend( q, uInk.w / uRes ), crowd = textureLod( tInk, q, uOn.w ).r, edge = smoothstep( 0.012, 0.05, k ) * max( smoothstep( 0.42, 0.2, crowd ), smoothstep( 0.35, 0.9, k ) );
     vec3 p = viewPos( q, min( d0, 0.9999 ) ); float air = gecoAirAmount( ( uCamWorld * vec4( p, 1.0 ) ).xyz, uCamWorld[ 3 ].xyz ); col = mix( col, uInk.rgb, edge * ( 1.0 - air ) * 0.92 );
   }
   if ( uSunlight.r > 0.0 ) { float z = -viewZ( texture( tDepth, q ).r ), s = 0.0, w = 0.0; for ( int x = 0; x < 2; x ++ ) for ( int y = 0; y < 2; y ++ ) { vec2 t = texture( tBeams, q + ( vec2( x, y ) - 0.5 ) * uBeams ).rg; float k = 1e-3 + exp( -abs( t.g - z ) / ( 0.05 * z + 0.05 ) ); s += t.r * k; w += k; } col += uSunlight * s / w; }
