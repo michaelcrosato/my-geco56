@@ -6,9 +6,9 @@ import { Speaker, RATE, script } from './speech.mjs'
 import { EFFECTS, level, mouth, mp3, resample } from './sound.mjs'
 
 const dice = (text) => { let s = 7; for (const c of text) s = Math.imul(s ^ c.charCodeAt(0), 16777619); return () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
-/** Speaks a line: { text, id, speed, as, pace, pitch } → { x, starts, dur, all, mouth }. */
+/** Speaks a line: { text, id, hz, speed, as, pace, pitch } → { x, starts, dur, all, mouth }. */
 export async function record(speaker, job) {
-  const fx = EFFECTS[job.as], pitch = (job.pitch ?? 1) * (fx?.rate ?? 1), pace = (job.pace ?? 1) * (fx?.pace ?? 1)
+  const fx = EFFECTS[job.as], pitch = (job.pitch ?? 1) * (fx ? fx.rate(job.hz ?? 150) : 1), pace = (job.pace ?? 1) * (fx?.pace ?? 1)
   // Most voices hurry, so they are slowed down to three words a second; but a shout of a word or two is clearest as the model says it.
   const own = 1 + (job.speed - 1) * Math.min(1, Math.max(0, (job.text.length - 14) / 26)), said = await speaker.speak(script(job.text), job.id, Math.min(2, Math.max(0.45, own * pace / pitch)))
   // Played slower it is deeper, and the model speaks that much faster to make up for it.
@@ -23,7 +23,7 @@ if (process.send) {
   let speaker, lame, cache; process.on('disconnect', () => process.exit(0))
   process.on('message', async (m) => {
     try {
-      if (m.home) { cache = m.cache; lame = await encoder(m.home); speaker = await Speaker.load(m.home, m.threads); return process.send({ ready: true }) }
+      if (m.home) { cache = m.cache; lame = await encoder(m.home); speaker = await Speaker.load(m.home, m.threads, m.others); return process.send({ ready: true }) }
       const r = await record(speaker, m.job); write(path.join(cache, m.job.key + '.mp3'), mp3(r.x, RATE, r.kbps, lame)); write(path.join(cache, m.job.key + '.json'), JSON.stringify({ text: m.job.text, dur: +r.dur.toFixed(2), all: +r.all.toFixed(2), starts: r.starts.map((t) => +t.toFixed(2)), mouth: r.mouth })); process.send({ done: m.job.key, seconds: r.all })
     } catch (e) { process.send({ done: m.job?.key, error: String(e?.message ?? e).split('\n')[0] }) }
   })

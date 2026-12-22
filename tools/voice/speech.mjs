@@ -53,12 +53,12 @@ const known = (p) => { for (const [a, b] of SIGNS) p = p.replace(a, b); return p
 
 export class Speaker {
   constructor(ort, session, phonemize, vocab, folder) { Object.assign(this, { ort, session, phonemize, vocab, folder }); this.styles = new Map() }
-  /** Loads the model from the folder ./setup filled. */
-  static async load(dir, threads) {
+  /** Loads the model from the folder ./setup filled. With others at work beside it, idle threads sleep instead of waiting awake. */
+  static async load(dir, threads, others = false) {
     const need = createRequire(path.join(dir, 'x.js')), ort = need('onnxruntime-node'), quiet = ['uncaughtException', 'unhandledRejection'].map((e) => [e, process.listeners(e)]), { phonemize } = await import(pathToFileURL(need.resolve('phonemizer')).href)
     // eSpeak's wrapper answers every error with its whole source.
     for (const [e, l] of quiet) for (const f of process.listeners(e)) if (!l.includes(f)) process.off(e, f)
-    const session = await ort.InferenceSession.create(path.join(dir, 'model', 'model_quantized.onnx'), { intraOpNumThreads: threads, interOpNumThreads: 1, graphOptimizationLevel: 'all', logSeverityLevel: 3 })
+    const session = await ort.InferenceSession.create(path.join(dir, 'model', 'model_quantized.onnx'), { intraOpNumThreads: threads, interOpNumThreads: 1, graphOptimizationLevel: 'all', logSeverityLevel: 3, ...(others ? { extra: { session: { intra_op: { allow_spinning: '0' } } } } : {}) })
     return new Speaker(ort, session, phonemize, JSON.parse(fs.readFileSync(path.join(dir, 'model', 'tokenizer.json'), 'utf8')).model.vocab, path.join(dir, 'model'))
   }
   style(id, length) { let s = this.styles.get(id); if (!s) { const b = fs.readFileSync(path.join(this.folder, 'voices', id + '.bin')); this.styles.set(id, s = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))) } const n = Math.min(509, Math.max(0, length)) * 256; return s.slice(n, n + 256) }
@@ -101,12 +101,26 @@ export class Speaker {
       const out = await this.session.run({ input_ids: new Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]), style: new Tensor('float32', this.style(id, Math.max(this.least ?? 0, ids.length - 2)), [1, 256]), speed: new Tensor('float32', Float32Array.of(speed), [1]) })
       const x = Float32Array.from(out.waveform.data), long = Array.from(out.durations.data, (d) => Math.max(1, Math.round(Number(d))) * FRAME), [from, to] = edges(x); if (pieces.length) { pieces.push(new Float32Array(Math.round(RATE * 0.22 / speed))); at += pieces.at(-1).length }
       const last = signs.findLastIndex(([c]) => /\p{L}/u.test(c)); if (/[ptkbdɡ]/.test(signs[last]?.[0])) soften(x, long.slice(0, last + 1).reduce((a, b) => a + b, 0), /[bdɡ]/.test(signs[last][0]) ? 0.5 : 0.75)
-      let t = long[0]; signs.forEach(([c, w], k) => { if (starts[w] < 0 && !/[\s.,;:!?…—]/.test(c)) starts[w] = Math.max(0, at + t - from) / RATE; t += long[k + 1] }); pieces.push(x.slice(from, to)); at += to - from
+      const when = []; let t = long[0]; signs.forEach(([c], k) => { when.push(t); t += long[k + 1] }); const rests = pauses(x, signs, when, speed), later = (k) => rests.reduce((a, r) => a + (r.next <= k ? r.add : 0), 0)
+      signs.forEach(([c, w], k) => { if (starts[w] < 0 && !/[\s.,;:!?…—]/.test(c)) starts[w] = Math.max(0, at + when[k] + later(k) - from) / RATE })
+      let done = from; for (const r of rests) { if (r.at <= from || r.at >= to) continue; const part = x.slice(done, r.at), f = Math.min(part.length, 360); for (let i = 0; i < f; i++) part[part.length - 1 - i] *= i / f; pieces.push(part, new Float32Array(r.add)); at += part.length + r.add; done = r.at; for (let i = 0; i < 240 && done + i < to; i++) x[done + i] *= i / 240 }
+      pieces.push(x.slice(done, to)); at += to - done
     }
     const x = new Float32Array(at); at = 0; for (const p of pieces) { x.set(p, at); at += p.length }
     // A picture or a silent word begins with the word after it.
     let next = x.length / RATE; for (let i = starts.length - 1; i >= 0; i--) if (starts[i] < 0) starts[i] = next; else next = starts[i] = Math.min(next, starts[i]); return { x, starts }
   }
+}
+/** Seconds of silence a sign asks for at least. The model hurries over most of them: Get down! Grenade! */
+const REST = { '.': 0.32, '!': 0.32, '?': 0.32, '…': 0.5, '—': 0.24, ';': 0.2, ':': 0.2, ',': 0.1 }
+/** Where silence has to be put in, and how much: at the quietest moment between two words. */
+function pauses(x, signs, when, speed) {
+  const w = 120, loud = (i) => { let s = 0; for (let k = i * w; k < Math.min(x.length, (i + 1) * w); k++) s += x[k] * x[k]; return Math.sqrt(s / w) }, n = Math.floor(x.length / w), e = Array.from({ length: n }, (_, i) => loud(i)), top = Math.max(...e, 1e-6), out = []
+  signs.forEach(([c], k) => {
+    const next = signs.findIndex(([d], j) => j > k && /\p{L}|ˈ|ˌ/u.test(d)); if (!REST[c] || next < 0 || signs.slice(k + 1, next).some(([d]) => REST[d] >= REST[c])) return
+    const a = Math.max(0, Math.floor((when[k] - 1200) / w)), b = Math.min(n - 1, Math.ceil((when[next] + 600) / w)); let low = a; for (let i = a; i <= b; i++) if (e[i] < e[low]) low = i
+    let i = low, j = low; while (i > 0 && e[i - 1] < top * 0.03) i--; while (j < n - 1 && e[j + 1] < top * 0.03) j++; const add = Math.round(REST[c] / speed * RATE) - (e[low] < top * 0.03 ? (j - i + 1) * w : 0); if (add > 500) out.push({ at: Math.round((i + j + 1) / 2 * w), add, next })
+  }); return out
 }
 /** A sentence too long for the model, in parts that end at a pause. */
 function cut(s, most = 420) { const out = []; while (s.length > most) { let k = most; while (k > 40 && !/[,;:—]/.test(s[k][0])) k--; if (k <= 40) { k = most; while (k > 40 && s[k][0] !== ' ') k-- } out.push(s.slice(0, k + 1)); s = s.slice(k + 1) } out.push(s); return out }

@@ -57,16 +57,16 @@ export function melody(x, sr, lo = 60, hi = 420) {
 }
 
 // ---- characters ----
-/** Every way a line can sound beside plain: how it changes voice and pace (rate: 0.8 is a fifth deeper), how much it is packed, and what is done to it. make gives the samples, or [samples, seconds the speech begins later]. */
+/** Every way a line can sound beside plain: how it changes the voice (rate: 0.8 is a fifth deeper; hz is the usual pitch of the speaker) and the pace, how much it is packed, and what is done to it. make gives the samples, or [samples, seconds the speech begins later]. */
 export const EFFECTS = {
   // A headset: no lows, no highs, driven hard, with a click and a breath of noise at both ends.
-  radio: { rate: 1, pace: 1, kbps: 40, make(x, sr, rnd) {
+  radio: { rate: () => 1, pace: 1, kbps: 40, make(x, sr, rnd) {
     let v = chain(x, sr, ['high', 340, 0.8], ['high', 340, 0.8], ['low', 3300, 0.8], ['peak', 1700, 0.9, 5]); v = press(v, sr, { over: -10, ratio: 5, release: 0.06 }); const p = peak(v); for (let i = 0; i < v.length; i++) v[i] /= p; v = chain(drive(v, 2.3), sr, ['low', 3500, 0.8], ['low', 3500, 0.8], ['high', 300])
     const lead = Math.round(0.09 * sr), tail = Math.round(0.13 * sr), n = lead + v.length + tail, hiss = Float32Array.from({ length: n }, () => rnd() * 2 - 1), h = chain(hiss, sr, ['high', 700], ['low', 3000]), y = new Float32Array(n)
     for (let i = 0; i < n; i++) { const a = i / lead, b = (i - lead - v.length) / tail, burst = a < 1 ? 0.34 * Math.exp(-a * 3.2) * Math.min(1, a * 30) : b > 0 ? 0.4 * Math.exp(-((b - 0.25) ** 2) * 14) * Math.min(1, (1 - b) * 12) : 0; y[i] = h[i] * (burst + 0.018) } for (let i = 0; i < v.length; i++) y[i + lead] += v[i] * 0.7; return [y, 0.09]
   } },
   // A machine that sings its sentences: the mouth of the speaker over a buzz that moves in whole notes, with the ring of a metal body.
-  robot: { rate: 1, pace: 0.96, make(x, sr, rnd) {
+  robot: { rate: () => 1, pace: 0.96, make(x, sr, rnd) {
     const f = melody(x, sr), voiced = f.filter((v) => v).sort((a, b) => a - b), mid = voiced[voiced.length >> 1] || 120, base = mid * 0.92, hop = sr * 0.005, note = []; let hold = 0
     for (let i = 0; i < f.length; i++) { const near = f.slice(Math.max(0, i - 8), i + 9).filter((v) => v).sort((a, b) => a - b); if (near.length > 5) { const s = 12 * Math.log2(near[near.length >> 1] / mid) * 0.8, want = Math.max(-5, Math.min(7, Math.round(s / 2) * 2)); if (Math.abs(s - hold) > 1.35) hold = want } note.push(hold) }
     const buzz = new Float32Array(x.length); let a = 0, b = 0, c = 0; for (let i = 0; i < x.length; i++) { const hz = base * 2 ** ((note[Math.min(note.length - 1, Math.floor(i / hop))] ?? 0) / 12), saw = (p) => 2 * p - 1; a = (a + hz / sr) % 1; b = (b + hz * 1.006 / sr) % 1; c = (c + hz * 1.4983 / sr) % 1; buzz[i] = saw(a) * 0.5 + saw(b) * 0.4 + saw(c) * 0.22 }
@@ -76,19 +76,19 @@ export const EFFECTS = {
     // the body rings
     const d = Math.round(sr * 0.0062), r = longer(y, Math.round(sr * 0.06)); for (let i = d; i < r.length; i++) r[i] += r[i - d] * 0.32; return mix([chain(r, sr, ['high', 110], ['peak', 2300, 1.2, 3], ['low', 9000]), 1], [x, 0.12])
   } },
-  // Twice as large: a deeper throat, slow, with the air of a big chest moving.
-  giant: { rate: 0.77, pace: 0.9, make(x, sr) { const v = chain(x, sr, ['bass', 170, 0.7, 5], ['peak', 420, 0.9, -2], ['air', 3200, 0.7, 3]), p = peak(v); for (let i = 0; i < v.length; i++) v[i] /= p; const d = drive(v, 1.9), e = room(filter(d, sr, 'low', 2400), sr, { seconds: 0.75, size: 0.8, damp: 0.55, wait: 0.012 }); return mix([longer(d, 0), 0.8], [e, 0.42]) } },
+  // Twice as large: a deeper throat, slow, with the air of a big chest moving. A voice that is deep already goes down less, or nobody could follow.
+  giant: { rate: (hz) => Math.max(0.77, 72 / hz), pace: 0.9, make(x, sr) { const v = chain(x, sr, ['bass', 170, 0.7, 5], ['peak', 420, 0.9, -2], ['air', 3200, 0.7, 3]), p = peak(v); for (let i = 0; i < v.length; i++) v[i] /= p; const d = drive(v, 1.9), e = room(filter(d, sr, 'low', 2400), sr, { seconds: 0.75, size: 0.8, damp: 0.55, wait: 0.012 }); return mix([longer(d, 0), 0.8], [e, 0.42]) } },
   // Half as large: goblins, fairies, children of any kind of creature.
-  small: { rate: 1.36, pace: 1.04, make: (x, sr) => chain(x, sr, ['high', 190], ['peak', 3000, 0.8, 1.5], ['air', 7000, 0.7, -2]) },
+  small: { rate: (hz) => Math.min(1.6, Math.max(1.36, 240 / hz)), pace: 1.04, make: (x, sr) => chain(x, sr, ['high', 190], ['peak', 3000, 0.8, 1.5], ['air', 7000, 0.7, -2]) },
   // Not quite here: breath instead of voice, two selves a little apart, and echoes that come before the words as well as after.
-  ghost: { rate: 0.97, pace: 0.9, make(x, sr, rnd) {
+  ghost: { rate: () => 0.97, pace: 0.9, make(x, sr, rnd) {
     const lead = Math.round(0.45 * sr), v = filter(x, sr, 'high', 170), breath = spectral(v, 512, 128, (re, im) => { for (let i = 1; i < 256; i++) { const m = Math.hypot(re[i], im[i]) * (i * sr / 512 > 900 ? 1.5 : 0.8), p = rnd() * TAU; re[i] = re[512 - i] = m * Math.cos(p); im[i] = m * Math.sin(p); im[512 - i] = -im[i] } })
     const other = (rate, depth, delay) => { const y = new Float32Array(v.length); for (let i = 0; i < v.length; i++) { const c = i - sr * (delay + depth * (1 + Math.sin(TAU * rate * i / sr))), k = Math.floor(c), u = c - k; if (k >= 0 && k + 1 < v.length) y[i] = v[k] * (1 - u) + v[k + 1] * u } return y }
     const body = mix([v, 0.42], [other(0.31, 0.0034, 0.011), 0.4], [other(0.23, 0.0041, 0.019), 0.34], [breath, 0.75]), back = Float32Array.from(body).reverse(), swell = room(filter(back, sr, 'high', 300), sr, { seconds: 1.1, size: 1.2, damp: 0.3 }).reverse(), before = swell.length - body.length
     const pre = swell.slice(Math.max(0, before - lead)), after = room(body, sr, { seconds: 1.9, size: 1.5, damp: 0.3, wait: 0.03 }), y = mix([body, 0.8, lead], [after, 0.42, lead], [pre, 0.5]); for (let i = 0; i < lead; i++) y[i] *= (i / lead) ** 1.5; return [y, lead / sr]
   } },
   // Loudspeakers in a stadium, a king in his cathedral.
-  hall: { rate: 1, pace: 0.95, make(x, sr) { const v = chain(x, sr, ['high', 130], ['peak', 2400, 0.9, 2.5]); return mix([v, 0.85], [room(chain(v, sr, ['high', 220], ['low', 5200]), sr, { seconds: 1.5, size: 1.6, damp: 0.42, wait: 0.028, slaps: [[0.105, 0.3], [0.21, 0.17], [0.33, 0.09]] }), 0.4]) } },
+  hall: { rate: () => 1, pace: 0.95, make(x, sr) { const v = chain(x, sr, ['high', 130], ['peak', 2400, 0.9, 2.5]); return mix([v, 0.85], [room(chain(v, sr, ['high', 220], ['low', 5200]), sr, { seconds: 1.5, size: 1.6, damp: 0.42, wait: 0.028, slaps: [[0.105, 0.3], [0.21, 0.17], [0.33, 0.09]] }), 0.4]) } },
 }
 
 // ---- loudness ----

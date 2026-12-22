@@ -28,10 +28,10 @@ async function speak(jobs) {
     // Long lines first, so that nobody waits for the last one.
     todo.sort((a, b) => b.text.length - a.text.length); let next = 0
     await Promise.all(Array.from({ length: crew }, () => new Promise((done) => {
-      const p = fork(path.join(VOICE, 'worker.mjs'), [], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], execArgv: [] }); let now, noise = ''; p.stderr.on('data', (d) => { noise = (noise + d).slice(-400) })
+      const p = fork(path.join(VOICE, 'worker.mjs'), [], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], execArgv: [] }); let now, noise = ''; try { os.setPriority(p.pid, 5) } catch { /* not allowed here */ } p.stderr.on('data', (d) => { noise = (noise + d).slice(-400) })
       const more = () => { now = todo[next++]; if (now) p.send({ job: now }); else p.disconnect() }
       p.on('message', (m) => { if (m.error) errors.push(m.done ? `"${now?.text.slice(0, 50)}": ${m.error}` : m.error); if (m.error && !m.done) { now = undefined; return p.disconnect() } now = undefined; more() })
-      p.on('exit', () => { if (now) errors.push(`"${now.text.slice(0, 50)}": the recorder stopped. ${noise.trim().split('\n').at(-1) ?? ''}`.trim()); done() }); p.on('error', () => done()); p.send({ home: HOME, cache: CACHE, threads })
+      p.on('exit', () => { if (now) errors.push(`"${now.text.slice(0, 50)}": the recorder stopped. ${noise.trim().split('\n').at(-1) ?? ''}`.trim()); done() }); p.on('error', () => done()); p.send({ home: HOME, cache: CACHE, threads, others: crew > 1 })
     })))
     if (Date.now() - t0 > 8000) voices.tell(`${todo.length - errors.length} lines recorded in ${Math.round((Date.now() - t0) / 1000)} s.`)
   }, () => voices.tell('Another build is recording; waiting for it …')); return errors
@@ -41,11 +41,15 @@ const at = (n) => `${path.relative(process.cwd(), n.at.file)}:${n.at.line}`, sho
 const few = (l) => `${l.slice(0, 4).join(', ')}${l.length > 4 ? ` and ${l.length - 4} more` : ''}`
 /** What the author should know, each kind once. */
 function advice(notes, S, suggest) {
-  const out = [], of = (k) => notes.filter((n) => n.kind === k), made = of('made'), who = of('who'), odd = of('odd')
+  const out = [], of = (k) => notes.filter((n) => n.kind === k), made = of('made'), who = of('who'), odd = of('odd'), deep = of('deep')
   for (const n of of('voice')) out.push([`${at(n)} names a voice "${n.name}", which does not exist.`, `${suggest(n.name)}Recorded voices: ${S.VOICE_NAMES.join(', ')}.`])
-  if (made.length) out.push([`${made.length > 1 ? `${made.length} texts are` : 'A text is'} put together while running, so ${made.length > 1 ? 'they babble' : 'it babbles'} instead of being recorded: ${few(made.map((n) => `${at(n)}${n.code ? ' ' + short(n.code) : ''}${n.many ? ` (${n.many} different texts)` : ''}`))}.`, `If it can only become a few texts, list them in the cast: cast: { Name: { voice: '${made[0].voice}', lines: ['Wave {1-9}'] } }. Or let something fixed be heard: g.say(who, text, { spoken: 'The next wave!' }).`])
+  if (made.length) {
+    const { who: name, spec, code } = made[0], can = /^`[^`]*`$/.test(code) && (code.match(/\$\{/g) ?? []).length < 3 ? code.slice(1, -1).replace(/\$\{[^}]*\}/g, '{1-9}').replace(/'/g, "\\'") : 'Wave {1-9}'
+    out.push([`${made.length > 1 ? `${made.length} texts are` : 'A text is'} put together while running, so ${made.length > 1 ? 'they babble' : 'it babbles'} instead of being recorded: ${few(made.map((n) => `${at(n)}${n.code ? ' ' + short(n.code) : ''}${n.many ? ` (${n.many} different texts)` : ''}`))}.`, `If it can only become a few texts, list them in the cast: ${JSON.stringify(name || 'Name')}: { voice: '${spec.voice}'${spec.as ? `, as: '${spec.as}'` : ''}, lines: ['${can}'] }. Or show the text and let something fixed be heard: g.say(who, text, { spoken: 'The next wave!' }).`])
+  }
   if (who.length) out.push([`It cannot be seen in the code who speaks here, so nothing is recorded: ${few(who.map((n) => `${at(n)} "${short(n.text, 40)}"`))}.`, `Name the voice there: g.say(who, '…', { voice: 'nova' }), or give the speaker by name and list the name in the cast.`])
   if (odd.length) out.push([`${few(odd.map((n) => `${at(n)} (${n.name})`))}: the voice changes while running, so the line is not recorded.`, 'Give fixed values: as, pace and pitch are part of the recording.'])
+  if (deep.length) out.push([`It is too tangled to see what is said here, so some lines may not be recorded: ${few(deep.map(at))}.`, "Put the texts in a table of [who, text] rows, or list them in the cast: lines: ['…']."])
   for (const n of of('silent')) out.push([`The cast has "${n.name}", but nobody by that name, model or tag says anything.`, 'Write the name exactly as the speaker has it, or take the entry out.'])
   return out.map((x) => x.join('\n  Fix: '))
 }
@@ -62,13 +66,13 @@ export async function recordGame(files) {
   for (const l of found.lines) {
     if (l.as !== undefined && !S.VOICE_EFFECTS.includes(l.as)) { warnings.push(`${at(l)}: "as" cannot be "${l.as}".\n  Fix: Use one of: ${S.VOICE_EFFECTS.join(', ')}.`); continue }
     if ([l.pace, l.pitch].some((n) => n !== undefined && !(typeof n === 'number' && n >= 0.4 && n <= 2.5))) continue // the game says so when it runs
-    const name = S.lineName(l, l.text), v = MODEL.voices[l.voice], job = { text: l.text.trim().replace(/\s+/g, ' ').slice(0, 1500), id: v.id, speed: v.speed, as: l.as, pace: l.pace ?? 1, pitch: l.pitch ?? 1 }; jobs.set(name, { ...job, name, voice: l.voice, key: createHash('sha1').update(sure + JSON.stringify(job)).digest('hex').slice(0, 24) })
+    const name = S.lineName(l, l.text), v = MODEL.voices[l.voice], job = { text: l.text.trim().replace(/\s+/g, ' ').slice(0, 1500), id: v.id, hz: v.hz, speed: v.speed, as: l.as, pace: l.pace ?? 1, pitch: l.pitch ?? 1 }; jobs.set(name, { ...job, name, voice: l.voice, key: createHash('sha1').update(sure + JSON.stringify(job)).digest('hex').slice(0, 24) })
   }
   const odd = [...jobs.values()].filter((j) => (j.text.match(/[^\p{Script=Latin}\P{L}]|[ßñøåäöüœęłşžčř]/giu) ?? []).length > j.text.length * 0.04); if (odd.length) warnings.push(`The recorded voices speak English, but ${odd.length > 1 ? `${odd.length} lines are` : 'a line is'} in another language: "${short(odd[0].text)}".\n  Fix: use a babbling voice there: { voice: 'woman' }.`)
   const CACHE = voices.cache, missing = [...jobs.values()].filter((j) => !fs.existsSync(path.join(CACHE, j.key + '.json')))
   if (missing.length) {
     let how = voices.record ? 'ready' : state(); if (how === 'missing' && voices.install) how = await install(voices.tell)
-    if (how === 'ready') { const errors = await (voices.record ?? speak)(missing, CACHE); if (errors.length) warnings.push(`${errors.length} line${errors.length > 1 ? 's' : ''} could not be recorded, and babble: ${errors[0]}.\n  Fix: run ./geco again; if it stays, change the wording.`) }
+    if (how === 'ready') { const errors = await (voices.record ?? speak)(missing, CACHE), left = missing.filter((j) => !fs.existsSync(path.join(CACHE, j.key + '.json'))).length; if (left) warnings.push(`${left} line${left > 1 ? 's' : ''} could not be recorded, and only babble${left > 1 ? '' : 's'}: ${errors[0] ?? 'the recorder stopped'}.\n  Fix: build again. If it stays, change the wording, or run ./setup after deleting .tools/voice.`) }
     else if (how !== 'switched off with GECO_VOICE=off') warnings.push(`${missing.length} line${missing.length > 1 ? 's' : ''} with a recorded voice only babble${missing.length > 1 ? '' : 's'}, because the voices are not installed${how === 'missing' ? '' : `: ${how}`}.\n  Fix: run ./setup. It needs registry.npmjs.org and huggingface.co, once.`)
   }
   for (const j of jobs.values()) {

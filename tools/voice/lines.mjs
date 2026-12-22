@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript5'
 
-const K = ts.SyntaxKind, ANY = { any: true }, MOST = 600
+const K = ts.SyntaxKind, ANY = { any: true }, MOST = 600, /** Looked at for one line, then it is given up. */ ENOUGH = 300000
 class Obj { constructor(node, scope) { this.node = node; this.scope = scope } }
 class Arr { constructor(parts) { this.parts = parts } }
 class Fn { constructor(node, scope) { this.node = node; this.scope = scope } }
@@ -176,7 +176,7 @@ class Reader {
   ident(n, scope, world) { if (n.text === 'undefined') return [[undefined, world]]; const picked = got(world, this.choice(n, scope)); if (picked) return [[picked.value, world]]; const d = this.find(n); return d ? this.declared(d, scope, world) : [[ANY, world]] }
   /** Everything an expression can be: a list of [value, world]. */
   ev(node, scope, world) {
-    if (++this.steps > 400000 || this.depth > 70) return [[ANY, world]]
+    if (++this.steps > ENOUGH || this.depth > 70) return [[ANY, world]]
     this.depth++; try { const out = this.see(bare(node), scope, world); return out.length > MOST ? out.slice(0, MOST) : out } finally { this.depth-- }
   }
   see(n, scope, world) {
@@ -320,17 +320,17 @@ export function findLines(files, people, kinds = []) {
     })
   }
   const everyone = () => { const all = new Map(); for (const s of cast.values()) all.set(JSON.stringify(s), s); for (const n of r.makers()) for (const [v, w] of r.ev(n, null, null)) if (v instanceof Who && v.opts) for (const [x, y] of r.prop(v.opts, 'voice', w)) for (const [s] of specs(r, x, y)) if (s && s !== ANY && s.voice) all.set(JSON.stringify(s), s); return [...all.values()].filter((s) => known.has(s.voice)) }
-  const strangers = []
+  const strangers = [], nameFor = (who, w) => typeof who === 'string' ? who : who instanceof Who ? r.named(who, w).find((n) => typeof n === 'string') : undefined
   const heard = (n, who, text, opts, world, what) => {
     for (const [s, w] of voiceOf(who, opts, world, what)) {
       const said = opts instanceof Obj ? r.prop(opts, 'spoken', w).filter(([v]) => v !== undefined) : []; let all = said.length ? said : text(w)
       // Five tales with twenty names in them would be a hundred recordings: that is a text made while running.
-      const mixed = new Set(all.filter(([t]) => typeof t === 'string' && !literal.has(t)).map(([t]) => t)); if (mixed.size > 24) { all = all.filter(([t]) => !mixed.has(t)); lost++; if (s && s !== ANY && s.voice) note('made', n, { code: dynamic(r, n, what) ?? '', voice: s.voice, many: mixed.size }) }
-      for (const [t, y] of all) if (s === ANY) { if (typeof t === 'string') strangers.push([n, t]) } else if (s && s.voice && !babble.has(s.voice)) { if (typeof t === 'string') { if (s.odd) { lost++; note('odd', n, { name: s.odd }) } else add(s, t, n) } else if (t === ANY) { lost++; const x = dynamic(r, n, what); if (x) note('made', n, { code: x, voice: s.voice }) } }
+      const mixed = new Set(all.filter(([t]) => typeof t === 'string' && !literal.has(t)).map(([t]) => t)); if (mixed.size > 24) { all = all.filter(([t]) => !mixed.has(t)); lost++; if (s && s !== ANY && s.voice) note('made', n, { code: dynamic(r, n, what) ?? '', spec: s, who: nameFor(who, w), many: mixed.size }) }
+      for (const [t, y] of all) if (s === ANY) { if (typeof t === 'string') strangers.push([n, t]) } else if (s && s.voice && !babble.has(s.voice)) { if (typeof t === 'string') { if (s.odd) { lost++; note('odd', n, { name: s.odd }) } else add(s, t, n) } else if (t === ANY) { lost++; const x = dynamic(r, n, what); if (x) note('made', n, { code: x, spec: s, who: nameFor(who, y) }) } }
     }
   }
-  for (const n of r.says) {
-    r.steps = 0; const c = bare(n.expression), m = c.name.text, on = c.expression, args = [...n.arguments], spreadAt = args.findIndex(ts.isSpreadElement), arg = (i) => (w) => { if (spreadAt >= 0 && i >= spreadAt) return r.ev(args[spreadAt].expression, null, w).flatMap(([l, y]) => l instanceof Arr ? r.item(l, i - spreadAt, y) : [[ANY, y]]); return args[i] ? r.ev(args[i], null, w) : [[undefined, w]] }
+  for (const [i, n] of r.says.entries()) {
+    if (i && r.steps > ENOUGH) note('deep', r.says[i - 1]); r.steps = 0; const c = bare(n.expression), m = c.name.text, on = c.expression, args = [...n.arguments], spreadAt = args.findIndex(ts.isSpreadElement), arg = (i) => (w) => { if (spreadAt >= 0 && i >= spreadAt) return r.ev(args[spreadAt].expression, null, w).flatMap(([l, y]) => l instanceof Arr ? r.item(l, i - spreadAt, y) : [[ANY, y]]); return args[i] ? r.ev(args[i], null, w) : [[undefined, w]] }
     if (m === 'voice') { if (!/(^|\.)audio$/.test(on.getText().replace(/[?!]/g, ''))) continue; for (const [o, w] of arg(1)(null)) heard(n, '', arg(0), o, w, 'kind'); continue }
     if (m === 'ask') { if (args.length < 2) continue; for (const [o, w] of arg(2)(null)) if (o instanceof Obj) for (const [who, y] of r.prop(o, 'who', w)) if (who !== undefined) heard(n, who, arg(0), o, y); continue }
     const self = isGame(on) ? [] : r.ev(on, null, null).filter(([v]) => v instanceof Who)
@@ -338,6 +338,7 @@ export function findLines(files, people, kinds = []) {
     if (args.length < 2 && spreadAt < 0) continue
     for (const [who, w] of arg(0)(null)) for (const [o, y] of arg(2)(w)) heard(n, who === null || who === undefined ? '' : who, arg(1), o, y)
   }
+  if (r.steps > ENOUGH) note('deep', r.says.at(-1))
   // Tables: a row that has a voice and a text, or a name from the cast and a text.
   for (const o of r.objects) {
     const names = o.properties.map((p) => nameOf(p.name)), has = TEXTS.filter((k) => names.includes(k)); if (!has.length) continue; r.steps = 0; const v = new Obj(o, null)
