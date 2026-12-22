@@ -1,0 +1,144 @@
+// What stands on the screen while playing: lessons, goals, signs, messages, reports, staged conversations, shops, and questions before something is lost.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+const PEOPLE = `g.plane({ size: 60, mat: 'olive' }); const hero = g.character('ranger_f', { pos: [0, 0], control: true, hp: 100 }), wren = g.character('monk', { pos: [1.6, 0.6], rot: 1.2, name: 'Wren', tag: 'npc' }); Object.assign(g.state, { hero, wren }); `
+const BOX = `g.plane({ size: 60, mat: 'olive' }); const hero = g.box({ pos: [0, 1, 0], hp: 100, body: 'none' }); g.player.entity = hero; g.camera.follow(hero, 'iso'); `
+const fine = async (s) => { assert.deepEqual(await s.errors(true), []); await s.close() }
+const rect = (s, q) => s.eval((_g, q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height } }, q)
+const apart = (a, b) => a.l >= b.r - 1 || a.r <= b.l + 1 || a.t >= b.b - 1 || a.b <= b.t + 1
+
+test('buttons in running text stand on their line, touch no word and no other line, on every device', async () => {
+  for (const device of [undefined, 'phone', 'portrait', 'tv']) {
+    const s = await play(BOX, { device, config: `controls: ['jump', 'dash', 'interact']` }); await s.run(0.2)
+    await s.eval((g) => { const t = 'Use [move] to walk, [jump] to jump and [dash] to dash past a blow, then [jump] again for a long leap over the wide gaps'; g.hud.hint(t, { seconds: 60 }); g.hud.toast(t, { seconds: 60 }); g.hud.text('t', { value: t, at: 'left' }); g.hud.html('h', `<p style="width:20em">Press ${g.glyph('jump')} to jump over the wide gap and ${g.glyph('dash')} to go on quickly</p>`, { at: 'right' }) }); await s.run(0.6)
+    const bad = await s.eval(() => { const out = []; for (const root of document.querySelectorAll('.h-hint,.ui-toast,.h-text,.h-html')) {
+      const words = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const n = walk.currentNode; if (n.parentElement.closest('.g-glyph')) continue; for (const m of n.data.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); words.push([m[0], r.getBoundingClientRect()]) } }
+      for (const c of root.querySelectorAll('.g-glyph')) { const g = c.getBoundingClientRect(), mid = (g.top + g.bottom) / 2, line = words.filter(([, w]) => Math.abs((w.top + w.bottom) / 2 - mid) < w.height * 0.5); if (!line.length) continue
+        const w = line[0][1]; if (Math.abs((w.top + w.bottom) / 2 - mid) > w.height * 0.17) out.push(`${root.className}: ${c.dataset.g} is ${Math.round(mid - (w.top + w.bottom) / 2)} px off its line`)
+        for (const [t, w] of words) { const letters = { top: w.top + w.height * 0.25, bottom: w.bottom - w.height * 0.2 }; if (g.left < w.right - 0.5 && g.right > w.left + 0.5 && g.top < letters.bottom && g.bottom > letters.top) out.push(`${root.className}: ${c.dataset.g} on "${t}"`) } } } return out })
+    assert.deepEqual(bad, [], String(device)); await fine(s)
+  }
+})
+
+test('text breaks at the dots between parts first, and the dot at the end of a line goes', async () => {
+  const s = await play(BOX); await s.run(0.2)
+  const r = await s.eval((g) => { const e = document.createElement('div'); e.style.cssText = 'width:150px;font-size:16px'; e.innerHTML = g.ui.rich('Not run yet · Star time 0:48 · Jewels 0/3'); g.ui.el.append(e); g.ui.flow(e); const tops = [...e.querySelectorAll('.bit')].map((x) => x.offsetTop), ends = [...e.querySelectorAll('.dot')].map((x) => x.classList.contains('end')); e.style.width = '900px'; g.ui.flow(e); return { tops, ends, wide: [...e.querySelectorAll('.dot.end')].length } })
+  assert.equal(new Set(r.tops).size, 3); assert.deepEqual(r.ends, [true, true]); assert.equal(r.wide, 0); await fine(s)
+})
+
+test('a lesson goes when its buttons were used, comes before older ones, and can be awaited', async () => {
+  const s = await play(BOX + `const log: string[] = (g.state.log = []); g.state.ok = false
+    void (async () => { await g.hud.hint('[jump] to jump'); log.push('jumped'); await g.hud.hint('Wake the bell', { done: () => g.state.ok }); log.push('woken') })()`, { config: `controls: ['jump', 'dash']` })
+  const text = () => s.eval(() => document.querySelector('.h-hint:not(.out)')?.textContent ?? ''), press = (a) => s.eval((g, a) => { g.input.set({ press: [a] }) }, a)
+  await s.run(3); assert.match(await text(), /to jump/); await press('dash'); await s.run(0.5); assert.deepEqual(await s.eval((g) => g.state.log), [])
+  await press('jump'); await s.run(0.1); assert.deepEqual(await s.eval((g) => g.state.log), ['jumped']); await s.run(1); assert.equal(await text(), 'Wake the bell')
+  await s.eval((g) => { g.hud.hint('Low on health', { seconds: 1 }) }); await s.run(0.2); assert.equal(await text(), 'Low on health'); await s.run(2); assert.equal(await text(), 'Wake the bell', 'the older one comes back')
+  await s.eval((g) => { g.state.ok = true }); await s.run(1.5); assert.deepEqual(await s.eval((g) => g.state.log), ['jumped', 'woken']); assert.equal(await text(), '')
+  // Called on every step, as in a zone: it goes when done, and does not come back until the player has been away.
+  await s.eval((g) => { g.state.in = true; g.update(() => { if (g.state.in) g.hud.hint('Dash with [dash]') }) }); await s.run(2); assert.match(await text(), /Dash/); await press('dash'); await s.run(3); assert.equal(await text(), ''); await s.eval((g) => { g.state.in = false }); await s.run(1); await s.eval((g) => { g.state.in = true }); await s.run(0.5); assert.match(await text(), /Dash/)
+  assert.equal(await s.eval(() => document.querySelectorAll('.h-hint').length), 1); await fine(s)
+})
+
+test('a goal about things marks what is left, points at the nearest from the edge, counts, and ends with the last', async () => {
+  const s = await play(BOX + `for (const x of [-3, 3, 60]) g.box({ pos: [x, 1, 2], tag: 'key', data: { wound: false } }); g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound })`)
+  const see = () => s.eval(() => ({ signs: [...document.querySelectorAll('.w-mark')].filter((e) => e.style.visibility !== 'hidden').length, edge: document.querySelectorAll('.w-mark.edge').length, text: document.querySelector('.h-goal:not(.done) b')?.textContent })), wind = (i) => s.eval((g, i) => { g.all('key')[i].data.wound = true }, i)
+  await s.run(0.5); assert.deepEqual(await see(), { signs: 2, edge: 0, text: '0 / 3' }); await wind(0); await wind(1); await s.run(0.5); assert.deepEqual(await see(), { signs: 1, edge: 1, text: '2 / 3' }); await wind(2); await s.run(0.5); assert.deepEqual(await see(), { signs: 0, edge: 0, text: '3 / 3' })
+  await s.eval((g) => { g.hud.goal('Take the gems', { of: 'gem' }); g.box({ pos: [2, 1, 0], tag: 'gem' }) }); await s.run(0.5); assert.equal((await see()).signs, 1); await s.eval((g) => { g.hud.goal(null) }); await s.run(0.3); assert.equal((await see()).signs, 0); await fine(s)
+})
+
+test('signs: one for one place, readable ink, beside the display and never on it, away while somebody talks', async () => {
+  const s = await play(BOX + `g.hud.bar('health', hero); g.hud.goal('A goal that takes some room on the screen'); const e = g.box({ pos: [3, 1, 3], body: 'none' }); g.state.at = (x: number, z: number) => { e.pos.x = x; e.pos.z = z }
+    g.hud.marker(e, { icon: 'flag', color: '#fff6dc' }); g.hud.marker(e, { icon: 'star', color: '#1a2a6a' }); g.hud.marker([3, 0, 3], { icon: 'heart' })`)
+  await s.run(0.3); const marks = () => s.eval(() => [...document.querySelectorAll('.w-mark')].map((e) => ({ on: e.style.visibility !== 'hidden', ink: getComputedStyle(e.querySelector('.dot')).color, b: e.querySelector('.dot').getBoundingClientRect() })))
+  const m = await marks(); assert.equal(m.filter((x) => x.on).length, 1); assert.equal(m[0].ink, 'rgb(32, 36, 44)'); assert.equal(m[1].ink, 'rgb(255, 255, 255)')
+  const panel = await rect(s, '.at-tl'); for (let a = 0; a < 6.3; a += 0.3) { await s.eval((g, a) => { g.state.at(Math.cos(a) * 30, Math.sin(a) * 30) }, a); await s.run(0.1); for (const x of await marks()) if (x.on) assert.ok(apart({ l: x.b.left, t: x.b.top, r: x.b.right, b: x.b.bottom }, panel), `a sign on the display at ${a.toFixed(1)}`) }
+  await s.eval((g) => { g.say('Old man', 'Hello there.') }); await s.run(0.5); assert.equal(await s.eval(() => getComputedStyle(document.querySelector('.ui-world')).visibility), 'hidden'); await fine(s)
+})
+
+test('html items get a plate unless they bring their own, and messages keep clear of what is really drawn', async () => {
+  const s = await play(BOX + `g.hud.html('plain', '<b>0:12</b>'); g.hud.html('own', '<div style="background:#222;padding:4px">1 / 3</div>'); g.hud.html('dial', '<svg width="80" height="80"></svg>'); g.hud.html('off', 'x', { plate: false })
+    g.hud.html('tip', '<div style="position:relative;width:0;height:0"><div style="position:absolute;left:-150px;top:0;width:300px;height:50px">Read me</div></div>', { at: 'top' }); g.hud.toast('Jewel 1 of 3', { seconds: 30 })`)
+  await s.run(0.6); assert.deepEqual(await s.eval(() => [...document.querySelectorAll('.at-tl .h-html')].map((e) => e.classList.contains('plate'))), [true, false, false, false])
+  assert.ok(apart(await rect(s, '.ui-toast'), await rect(s, '.at-t .h-html div div'))); const told = await s.errors(true); assert.equal(told.length, 1); assert.match(told[0], /'tip'\) has no size[^]*g\.hud\.hint/); await s.close()
+})
+
+test('a banner with hold stops the game until it has gone; without it the game goes on', async () => {
+  const s = await play(BOX + `g.state.go = async (hold: boolean) => { g.state.back = 0; await g.hud.banner('Marmalade', 'She is awake', { hold, seconds: 2 }); g.state.back = g.time }`); await s.run(0.3)
+  await s.eval((g) => { void g.state.go(true) }); const t = await s.eval((g) => [g.paused, g.time]); assert.equal(t[0], true); for (let i = 0; i < 6; i++) await s.run(0.4); const r = await s.eval((g) => [g.paused, g.state.back]); assert.equal(r[0], false); assert.ok(r[1] > 0 && r[1] - t[1] < 2, String(r))
+  await s.eval((g) => { void g.state.go(false) }); await s.run(1.6); assert.equal(await s.eval((g) => g.paused), false); assert.ok(await rect(s, '.ui-strip')); await s.run(1); assert.ok(await s.eval((g) => g.state.back > 0)); await fine(s)
+})
+
+test('the same words and the same effect at the same place do not pile up, and it is said once', async () => {
+  const s = await play(BOX + `g.state.live = () => [...document.querySelectorAll('.w-pop')].filter((e: any) => e.style.display !== 'none').length`); await s.run(0.2)
+  await s.eval((g) => { g.state.spam = g.update(() => { g.hud.popup(g.player.entity, 'Golden!'); g.fx('levelup', g.player.entity) }) }); await s.run(1)
+  const r = await s.eval((g) => ({ pops: g.state.live(), fx: g.fx.system.live.filter((e) => e.name === 'levelup').length })); assert.equal(r.pops, 1); assert.ok(r.fx <= 3, `${r.fx} effects`)
+  const told = await s.errors(true); assert.equal(told.length, 2, told.join('\n')); assert.match(told.join('\n'), /popup\('Golden!'\)[^]*Call it on the change/); assert.match(told.join('\n'), /g\.fx\('levelup'\)[^]*Call it on the change/)
+  await s.eval((g) => { g.state.spam() }); await s.run(3); await s.eval((g) => { for (let i = 0; i < 3; i++) g.hud.popup(g.player.entity, '-8'); g.hud.popup([5, 1, 0], '-8'); for (let i = 0; i < 3; i++) g.fx('sparks', [i * 2, 1, 0]) }); await s.run(0.1); const q = await s.eval((g) => [g.state.live(), g.fx.system.live.filter((e) => e.name === 'sparks').length]); assert.deepEqual(q, [4, 3], 'blows and other places stay'); await s.close()
+})
+
+test('a report counts row by row over the scene, waits for a press, and hurries when asked', async () => {
+  const s = await play(BOX + `g.state.done = 0; g.state.go = async () => { await g.report({ title: 'Spring 3', rows: [{ icon: 'coin', label: 'Sold', value: 1240, kind: 'good' }, { label: 'Best', value: '1:23.4' }, { label: 'Thirsty', value: 1, kind: 'bad' }, { label: 'Harvest', value: '7 / 20' }], next: 'Good morning' }); g.state.done++ }`); await s.run(0.2)
+  const rows = () => s.eval(() => [...document.querySelectorAll('.ui-line')].map((e) => e.classList.contains('wait') ? '' : e.lastElementChild.textContent))
+  await s.eval((g) => { g.tool.hold = false; void g.state.go() }); const frame = (dt) => s.eval((g, dt) => { g.ui.frame(dt) }, dt); await frame(0.4); await frame(0.1); let r = await rows(); assert.equal(await s.eval((g) => g.paused), true); assert.ok(r[0] !== '' && r[0] !== '1,240', r[0]); assert.deepEqual(r.slice(1), ['', '', ''])
+  await s.eval((g) => { g.ui.nav.press('ok', { hand: 'keyboard', id: 'keys' }) }); assert.deepEqual(await rows(), ['1,240', '1:23.4', '1', '7 / 20']); await s.eval((g) => { g.ui.nav.press('ok', { hand: 'keyboard', id: 'keys' }); g.tool.hold = true }); await s.run(0.2); assert.deepEqual(await s.eval((g) => [g.state.done, g.paused]), [1, false]); await fine(s)
+})
+
+test('own title buttons: a shop over the title, the real save, and what the buttons say follows it', async () => {
+  const s = await play(BOX, { config: `save: { gems: 25, coat: '' }, menu: { items: [{ id: 'coats', label: 'Paint box', icon: 'gem', note: (s) => s.gems + ' gems', run: (g) => g.shop({ keep: 'coat', title: 'Paint box', money: 'gems', items: [{ id: 'red', icon: 'heart' }, { id: 'gold', icon: 'star', cost: 20 }, { id: 'sky', icon: 'sun', cost: 20 }, { id: 'king', icon: 'crown', locked: (s) => s.wins ? false : 'Win once' }] }) }] }`, tool: { scene: 'title' } }); await s.run(0.5)
+  const click = (t) => s.eval((_g, t) => { [...document.querySelectorAll('.ui-screen:not(.out) [data-f]')].find((e) => e.textContent.includes(t)).click() }, t), cards = () => s.eval(() => [...document.querySelectorAll('.ui-card')].map((e) => `${e.querySelector('.ui-say').textContent}${e.classList.contains('off') ? ' off' : ''}`))
+  await click('Paint box'); await s.run(0.5); assert.deepEqual(await cards(), ['Red In use', 'Gold20', 'Sky20', 'KingWin once off']); await click('Gold'); await s.run(0.3); assert.deepEqual(await cards(), ['Red', 'Gold In use', 'Sky20 off', 'KingWin once off']); await click('Red'); await click('Sky'); await s.run(0.2); assert.deepEqual(await cards(), ['Red In use', 'Gold Yours', 'Sky20 off', 'KingWin once off'])
+  await click('Back'); await s.run(0.5); assert.deepEqual(await s.eval((g) => ({ demo: g.demo, paused: g.paused, note: document.querySelector('[data-id=coats] small').textContent, saved: g.ui.shell.saved.coat, gems: g.ui.shell.saved.gems, copy: g.save !== g.ui.shell.saved })), { demo: true, paused: false, note: '5 gems', saved: 'red', gems: 5, copy: true })
+  await s.eval((g) => { g.ui.shell.start() }); await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.sceneName, g.save.coat, g.save.gems]), ['play', 'red', 5]); await fine(s)
+})
+
+test('a round that has gone on for a while is not thrown away without a question', async () => {
+  const s = await play(BOX + `g.state.mine = 1`, { config: `menu: { words: { lose: 'The last {n} minutes on the farm are lost.' } }` }), click = (t) => s.eval((_g, t) => { [...document.querySelectorAll('.ui-screen:not(.out):not(.under) [data-f]')].filter((e) => e.textContent.includes(t)).at(-1).click() }, t)
+  await s.run(5); await s.eval((g) => g.pause()); await s.run(0.3); await click('Restart'); await s.run(1.5); assert.ok(await s.eval((g) => g.time < 2), 'a young round starts again at once')
+  await s.run(125); await s.eval((g) => { g.save.day = 3; g.state.mine = 2; g.pause() }); await s.run(0.3); await click('Restart'); await s.run(0.3); assert.match(await s.eval(() => document.querySelector('.ui-sure').textContent), /The last 2 minutes on the farm are lost\. What has been saved stays\./)
+  await click('Keep playing'); await s.run(1); assert.deepEqual(await s.eval((g) => [g.paused, g.state.mine]), [false, 2]); await s.eval((g) => g.pause()); await s.run(0.3); await click('Quit'); await s.run(0.3); await click('Quit'); await s.run(1.5); assert.equal(await s.eval((g) => g.sceneName), 'title'); await fine(s)
+})
+
+test('level cards show facts, and the records of g.win take their place', async () => {
+  const s = await play(BOX, { config: `save: { jewels: 1 }, menu: { levels: [{ id: 'a', label: 'One', facts: { Best: '–', Star: '0:48', Jewels: (s) => s.jewels + ' / 3' } }, { id: 'b', label: 'Two', facts: { Star: 48 } }] }`, tool: { scene: 'title' } }); await s.run(0.4)
+  const facts = () => s.eval(() => [...document.querySelectorAll('.ui-screen:not(.out) .ui-card')].map((e) => [...e.querySelectorAll('.facts>div')].map((d) => [...d.children].map((x) => x.textContent).join(' ')).join(', ')))
+  await s.eval((g) => { g.save.$best = { a: { Time: 21.5 }, b: { Time: 60, Score: 1200 } }; g.ui.shell.begin() }); await s.run(0.3); assert.deepEqual(await facts(), ['Best 0:21.5, Star 0:48, Jewels 1 / 3', 'Time 1:00.0, Score 1,200, Star 48']); await fine(s)
+})
+
+test('a conversation is staged: the camera comes near, both are seen, they turn to each other, and all goes back', async () => {
+  for (const [mode, device] of [['iso'], ['third'], ['top'], ['iso', 'portrait']]) {
+    const s = await play(PEOPLE + `g.camera.follow(hero, '${mode}')`, { device }); await s.run(1)
+    const look = () => s.eval((g) => { const c = g.camera.three, { hero, wren } = g.state, on = (e) => { const p = e.pos.clone(); p.y += e.height * 0.85; return g.render.toScreen(p) }, a = on(hero), b = on(wren); return { d: c.position.distanceTo(wren.pos), a: [a.x / innerWidth, a.y / innerHeight], b: [b.x / innerWidth, b.y / innerHeight], yaw: wren.yaw, faces: Math.abs(Math.atan2(Math.sin(wren.yaw - Math.atan2(hero.pos.x - wren.pos.x, hero.pos.z - wren.pos.z)), Math.cos(wren.yaw - Math.atan2(hero.pos.x - wren.pos.x, hero.pos.z - wren.pos.z)))) } })
+    const before = await look(); await s.eval((g) => { g.say(g.state.wren, 'Good morning. The dew settles on flowers.') }); await s.run(1.6); const during = await look(); assert.ok(during.d < before.d * 0.85, `${mode}: ${before.d} → ${during.d}`)
+    for (const [x, y] of [during.a, during.b]) assert.ok(x > 0.05 && x < 0.95 && y > 0.03 && y < 0.6, `${mode}: a face at ${x.toFixed(2)}, ${y.toFixed(2)}`); assert.ok(Math.abs(during.a[0] - during.b[0]) > (device ? 0.1 : 0.05), `${mode}: one hides the other`); assert.ok(during.faces < 0.25, `turned away by ${during.faces}`)
+    await s.eval((g) => { g.ui.talk.skip() }); await s.run(3); const after = await look(); assert.ok(Math.abs(after.d - before.d) < 0.3, `${mode}: back at ${after.d} instead of ${before.d}`); assert.ok(Math.abs(after.yaw - before.yaw) < 0.1, 'stands as before'); await fine(s)
+  }
+})
+
+test('no staging with camera: false, while something attacks, or for remarks in passing', async () => {
+  const s = await play(PEOPLE + `g.camera.follow(hero, 'iso'); g.state.orc = () => { hero.hp = 1e5; g.character('orc', { pos: [4, 4], hp: 500, tag: 'enemy', brain: { kind: 'melee', damage: 1 } }) }`); await s.run(1); const far = () => s.eval((g) => g.camera.three.position.distanceTo(g.state.hero.pos)), was = await far()
+  const say = async (o) => { await s.eval((g, o) => { g.say(g.state.wren, 'Hello.', o) }, o); await s.run(1.5); const d = await far(); await s.eval((g) => { g.ui.talk.skip() }); await s.run(3); return Math.abs(d - was) }
+  assert.ok(await say({ camera: false }) < 0.3); assert.ok(await say({ seconds: 1 }) < 0.3); assert.ok(await say({}) > 5)
+  await s.eval((g) => { g.state.orc() }); await s.run(3); assert.ok(await say({}) < 2.5); await s.close()
+})
+
+test('moving is drawn as it is used: A D or the arrows, four keys in a row, a two-way pad', async () => {
+  const seen = (s) => s.eval((g) => { const e = document.createElement('div'); e.innerHTML = g.glyph('move'); return [...e.querySelectorAll('.g-key')].map((k) => k.textContent).join(' ') })
+  const s = await play(PEOPLE + `g.camera.follow(hero, 'side')`); await s.run(0.3); assert.equal(await seen(s), 'A D'); await s.page.keyboard.press('ArrowRight'); await s.run(0.1); assert.equal(await seen(s), '← →'); await s.eval((g) => { g.camera.follow(g.state.hero, 'third') }); assert.equal(await seen(s), '↑ ← ↓ →'); await s.page.keyboard.press('KeyD'); await s.run(0.1); assert.equal(await seen(s), 'W A S D'); await fine(s)
+  const t = await play(BOX, { config: `controls: { move: 'sideways', jump: true }`, device: 'phone' }); await t.run(0.3); assert.equal(await t.eval(() => document.querySelector('.g-stick').classList.contains('two')), true); assert.ok(await t.eval((g) => { const r = g.inputs.touchRects()[0]; return r.w > r.h * 1.3 && r.x > 0 })); await fine(t)
+})
+
+test('in a divided display the touch buttons lie over the half of whoever has them', async () => {
+  for (const device of ['phone', 'portrait']) {
+    const s = await play(`g.plane({ size: 40, mat: 'olive' }); for (const p of g.players) { p.entity = g.box({ pos: [p.index * 3, 1, 0], body: 'none' }); p.camera.follow(p.entity, 'third') }`, { device, config: `controls: ['jump', 'fire', 'interact'], players: { min: 2, max: 2, split: true }` }); await s.run(0.5)
+    const r = await s.eval((g) => { const p = g.inputs.devices.touchPlayer, [x, y, w, h] = g.render.rects()[p.view], top = g.render.height - y - h; return { n: g.inputs.touchRects().length, out: g.inputs.touchRects().filter((r) => r.x < x - 1 || r.x + r.w > x + w + 1 || r.y < top - 1 || r.y + r.h > top + h + 1).length } }); assert.ok(r.n >= 4); assert.equal(r.out, 0, device); await fine(s)
+  }
+})
+
+test('lobby texts can be read in every theme', async () => {
+  const s = await play(BOX, { config: `players: { max: 4 }, assets: ['font:*']`, tool: { scene: 'title' } }); await s.run(0.3)
+  const bad = await s.eval((g, themes) => { const lum = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map((x) => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] }, hex = (h) => `${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)}`, out = []
+    for (const t of themes) { g.ui.theme(t); g.ui.shell.play(); for (const e of document.querySelectorAll('.ui-screen:not(.out) .ui-seat>b')) { const a = lum(getComputedStyle(e).color) + 0.05, b = lum(hex(g.ui.plain)) + 0.05, k = a > b ? a / b : b / a; if (k < 3) out.push(`${t}: ${e.textContent} ${k.toFixed(1)}`) } g.ui.nav.top.press('back', g.ui.nav.from) } return out }, ['clean', 'storybook', 'cinematic', 'comic', 'candy', 'craft', 'neon', 'horror', 'noir', 'western', 'scifi', 'soft', 'pixel', 'tech'])
+  assert.deepEqual(bad, []); await s.close()
+})

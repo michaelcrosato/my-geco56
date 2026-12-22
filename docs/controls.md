@@ -8,9 +8,9 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
   g.update((dt) => { const i = g.input; hero.pos.addScaledVector(i.dir, 6 * dt); if (i.pressed('attack')) hero.scale.y = 1.2 })
 } })
 ```
-`g.character(…, { control: true })` and vehicles read all this for you.
+`g.character(…, { control: true })` and vehicles do this for you.
 
-**Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms such as dodge, use, run, sneak, shield, push and bomb work too. Each brings a key, a controller button, a touch button with icon, and a label. Clashes sort themselves out.
+**Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms such as dodge, use, run, sneak, shield, push and bomb work too. Each brings a key, controller button, touch button with icon, and label. Clashes sort themselves out.
 
 **Your own, or a change:** `controls: { fireball: { label: 'Fireball', icon: 'fireball', key: 'Q', pad: 'y' }, attack: { label: 'Bite' } }`. All fields: `./geco docs ActionOptions`. Escape and Start always pause.
 
@@ -32,6 +32,7 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 - `'third'`, `'first'`: mouse, right stick or right thumb turn the view. `pointer.ground` is where the crosshair meets the world, `pointer.over` the entity there.
 - `'top'`, `'iso'`: they aim around the hero. For twin-stick shooting: `if (p.active) hero.face(p.ground); else if (i.dir.lengthSq()) hero.face(hero.pos.clone().add(i.dir))`.
 - `controls: { pointer: true }`: point, tap, drag, pinch. No stick on touch. Controllers and remotes get a cursor, unless your code reads `i.move` to step from thing to thing, as `g.grid` and `g.picker` do; then `confirm` chooses.
+- `'side'`: two-way pad, A D in hints; with your own camera `controls: { move: 'sideways' }`.
 - `{ move: false, look: false, jump: true }`: on touch the whole screen is the button.
 
 ## Pointing: strategy, puzzles, boards
@@ -62,7 +63,7 @@ game({ title: 'Couch', controls: ['jump'], players: { min: 1, max: 4, bots: true
   g.camera.follow(g.all('ball'), 'group')
 } })
 ```
-The lobby hands out controllers and the two halves of the keyboard. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
+The lobby hands out controllers and keyboard halves. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
 
 ## Touch buttons and prompts
 
@@ -76,7 +77,7 @@ The lobby hands out controllers and the two halves of the keyboard. With `split:
 
 ## Pitfalls
 
-- Read input in `g.update`, not `g.frame`: a press lasts one step.
+- Read input in `g.update`: a press lasts one step.
 - Walk by `dir`, not `move`, or the camera is ignored.
 - Do not listen to `keydown` yourself: bots, tests and online players would go unheard.
-- Your own overlay: `const close = g.inputs.menu(null, { inside: element })` lets every device use its buttons and keeps the game from hearing them.
+- Your own overlay: `const close = g.inputs.menu(null, { inside: element })` lets every device use its buttons and stops the game from hearing.
