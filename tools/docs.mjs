@@ -3,27 +3,177 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT, UsageError } from './build.mjs'
 const dir = path.join(ROOT, 'docs')
-const api = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/generated/api.json'), 'utf8'))
-export const topics = () => fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => ({ name: f.slice(0, -3), line: fs.readFileSync(path.join(dir, f), 'utf8').split('\n').find((l) => l.startsWith('> '))?.slice(2) ?? '' }))
-const optionLines = (o) => Object.entries(o.props).map(([k, p]) => `  ${k}${p.optional ? '?' : ''}: ${p.type.length > 110 ? p.type.slice(0, 107) + '…' : p.type}${p.doc ? `   ${p.doc}` : ''}`)
+/** An agent's shell shows 30,000 characters of a command and of a longer answer only the first 2,000. */
+export const LIMIT = 28000
+let made
+const api = () => made ??= Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/generated/api.json'), 'utf8'))).map(([k, v]) => [k, Object.assign(Object.create(null), v)])) // without the names every object has: constructor, toString
+const text = (name) => fs.readFileSync(path.join(dir, name + '.md'), 'utf8').trim()
+export const topics = () => fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => ({ name: f.slice(0, -3), line: text(f.slice(0, -3)).split('\n').find((l) => l.startsWith('> '))?.slice(2) ?? '' }))
+
+// ---- Types: short lists of words stand in place, longer ones once at the end, the ones everybody knows are left out.
+const KNOWN = new Set(['Place', 'Tint', 'MaterialLike', 'V3', 'XZ', 'Report'])
+const wordList = (t) => /^'[^']*'( \| '[^']*')*$/.test(t)
+const inPlace = (t) => t.replace(/\b[A-Z]\w+\b/g, (n) => { const x = api().types[n]; return x && wordList(x.is) && x.is.length <= 64 ? x.is : n }).replace(/ \| \(string & \{\}\)/g, ' | string').replace(/\(string & \{\}\)/g, 'string').replace(/\): this$/, ')')
+const typeLine = (n) => { const t = api().types[n]; return `${n}: ${t.is.replace(/ \| \(string & \{\}\)/g, ' | string')}${t.doc ? `   ${t.doc}` : ''}` }
+/** The named types in a printed text that the reader cannot guess. */
+function feet(body, done) {
+  const names = [...new Set([...body.matchAll(/\b[A-Z]\w+\b/g)].map((m) => m[0]))].filter((n) => api().types[n] && !KNOWN.has(n) && !done.has(n) && new RegExp(`^  .*[:|(<] ?${n}\\b`, 'm').test(body))
+  return names.map((n) => { done.add(n); const { is } = api().types[n]; return is.length > 260 ? `${n}: ${is.split(' | ').length} names, ./geco docs ${n}` : typeLine(n) }).map((l) => '\n' + l).join('')
+}
+
+// ---- Option lists and classes
+const optionLine = ([k, p]) => `  ${k}${p.optional ? '?' : ''}: ${inPlace(p.type)}${p.doc ? `   ${p.doc}` : ''}`
+function optionList(name, done) {
+  const o = api().options[name], title = name === 'GameConfig' ? 'game({ … })' : name; if (done.has(name)) return `${title}: above`
+  done.add(name); const all = Object.entries(o.props), own = all.filter(([, p]) => !p.from), more = {}
+  for (const [k, p] of all) if (p.from) (more[p.from] ??= []).push(k)
+  return [`${title}:${o.doc && name !== 'GameConfig' ? ' ' + o.doc : ''}`, ...own.map(optionLine), ...Object.entries(more).map(([n, l]) => `  + ${n}${done.has(n) ? ' (above)' : ` (./geco docs ${n})`}: ${l.join(', ')}`)].join('\n')
+}
+const memberLine = (m) => `  ${inPlace(m.sig)}${m.doc ? `   ${m.doc}` : ''}`
+const alsoLine = (l) => l.length ? `\n  Also: ${l.map((m) => inPlace(m.sig)).join('; ')}` : ''
+function classBody(name) {
+  const c = api().classes[name], up = c.up && api().classes[c.up]
+  return `${c.members.filter((m) => m.doc).map(memberLine).join('\n')}${alsoLine(c.members.filter((m) => !m.doc))}${up ? `\n  + everything of ${c.up} (./geco docs ${c.up})${c.up === 'Entity' ? '' : ': ' + up.members.map((m) => m.name).join(', ')}` : ''}`.replace(/^\n/, '')
+}
+function classList(name, done) { if (done.has(name)) return `${name}: above`; done.add(name); return `${name}${api().classes[name].doc ? ': ' + api().classes[name].doc : ''}\n${classBody(name)}` }
+/** The classes named in the type of a member: what a call gives back, what a part is. */
+const kinds = (sig) => { const t = /^\w+\(/.test(sig) ? /.*\)\s*:\s*(.*)$/.exec(sig)?.[1] ?? '' : sig.slice(sig.indexOf(':') + 1); return [...t.matchAll(/\b[A-Z]\w+\b/g)].map((m) => m[0]).filter((n) => api().classes[n]) }
+const member = (cls, name) => { for (let c = cls; c; c = api().classes[c]?.up) { const m = api().classes[c]?.members.find((x) => x.name === name); if (m) return { on: c, ...m } } }
+const shown = (on) => on === 'Game' ? 'g' : on === 'Pilot' ? 't' : on
+function memberText(m, done) {
+  const refs = [...new Set([...m.sig.matchAll(/\b[A-Z]\w+\b/g)].map((x) => x[0]))].filter((n) => api().options[n]), call = /^\w+\(|=>/.test(m.sig)
+  let out = `${shown(m.on)}.${inPlace(m.sig)}${m.doc ? '\n  ' + m.doc : ''}`
+  for (const r of refs) out += '\n' + optionList(r, done)
+  for (const n of new Set(kinds(m.sig))) {
+    if (['Game', m.on].includes(n) || call && n === 'Entity') continue
+    if (['Entity', 'Player'].includes(n)) { out += `\n  (./geco docs ${n})`; continue }
+    const head = call ? `Gives back ${n}` : n
+    if (done.has(n)) { out += `\n${head}: above`; continue }
+    const body = classBody(n), whole = !call || body.length < 1500; if (whole) done.add(n)
+    out += whole ? `\n${head}:\n${body}` : `\n${head} (./geco docs ${n}): ${api().classes[n].members.map((x) => x.name).join(', ')}${api().classes[n].up ? `, and everything of ${api().classes[n].up}` : ''}`
+  }
+  return out
+}
+
+// ---- g by topic
+const GROUPS = [['Rules and time', /^game\.ts/], ['Things (shapes)', /props|physics|materials/], ['Models (models)', /sculpt/], ['People, creatures (characters, creatures)', /char\//], ['Minds, ways (ai, nav)', /ai\//], ['Fighting, taking, using (combat, guns)', /combat|shooter/], ['Strategy, boards (strategy, boards)', /defense|grid/], ['Vehicles, races (vehicles, racing)', /vehicle|racing|track/], ['Land (world)', /world\/world/], ['Built places (levels)', /world\/level/], ['Light, camera (sky, camera, looks)', /sky|renderer/], ['Effects (fx)', /fx\//], ['Sound (audio)', /audio\//], ['Display, talk, scenes (ui, story)', /ui\/|story|match/], ['Players (controls, online)', /input|net/]]
+function index() {
+  const args = (sig) => /^\w+\(/.test(sig) ? '(' + [...sig.split('  or  ')[0].replace(/^\w+\(/, '').replace(/\)(:.*)?$/, '').replace(/\([^()]*\)|\{[^{}]*\}|\[[^[\]]*\]|<[^<>]*>/g, '').matchAll(/(?:^|, )(\.{0,3}\w+)\??:/g)].map((m) => m[1]).join(', ') + ')' : /=>/.test(sig) ? '(…)' : ''
+  const left = [...api().classes.Game.members], lines = GROUPS.map(([title, re]) => { const own = left.filter((m) => re.test(m.file.replace('engine/', ''))); for (const m of own) left.splice(left.indexOf(m), 1); return `${title}: ${own.map((m) => m.name + args(m.sig)).join(', ')}` }); if (left.length) lines.push(`More: ${left.map((m) => m.name + args(m.sig)).join(', ')}`)
+  return `Everything on g, with the pages about it. In full, with all options: ./geco docs g.pickup g.hud\n${lines.join('\n')}`
+}
+
+// ---- Names
+const VARS = { g: 'Game', game: 'Game', t: 'Pilot', m: 'Maker', hero: 'Character', enemy: 'Character', npc: 'Character', boss: 'Character', self: 'Character', e: 'Character', player: 'Player', p: 'Player', car: 'Vehicle', kart: 'Vehicle', v: 'Vehicle', b: 'Brain', world: 'World', level: 'Level', pilot: 'Pilot' }
+const same = (o, name) => name in o ? name : Object.keys(o).find((k) => k.toLowerCase() === name.toLowerCase())
+/** g.hud.marker, hero.arm, Level.free, g.render.pipeline.post: from class to class. */
+function follow(name, done) {
+  const steps = name.split('.'), first = steps.shift(), a = api(); let cls = VARS[first] ?? same(a.classes, first), m
+  if (!cls && a.classes.Game.members.some((x) => x.name === first)) { cls = 'Game'; steps.unshift(first) }
+  if (!cls) return
+  while (steps.length) {
+    const s = steps.shift(), next = member(cls, s)
+    if (!next) {
+      const inside = m && new RegExp(`\\b${s}\\??\\s*\\([^;}]*`).exec(m.sig)
+      if (inside) return memberText({ on: `${shown(m.on)}.${m.name}`, name: s, sig: inside[0].trim(), doc: m.doc }, done)
+      const list = [...new Set(function* () { for (let c = cls; c; c = a.classes[c]?.up) yield* a.classes[c].members.map((x) => x.name) }())], near = closest(s, list)
+      return near ? `${cls} has no "${s}"; this is ${near}:\n${memberText(member(cls, near), done)}` : `${cls} has no "${s}". It has: ${list.join(', ')}`
+    }
+    m = next; if (steps.length) { const k = kinds(m.sig); cls = k.find((c) => member(c, steps[0])) ?? k[0]; if (!cls) { const o = [...m.sig.matchAll(/\b[A-Z]\w+\b/g)].map((x) => x[0]).find((n) => a.options[n]); return o ? `${name}: one of ${optionList(o, done)}` : memberText(m, done) } }
+  }
+  return m ? memberText(m, done) : classList(cls, done)
+}
+function distance(a, b) { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let was = row[0]; row[0] = i; for (let j = 1; j <= b.length; j++) { const up = row[j]; row[j] = Math.min(up + 1, row[j - 1] + 1, was + (a[i - 1] === b[j - 1] ? 0 : 1)); was = up } } return row[b.length] }
+function closest(name, list) { const n = name.toLowerCase(); let best, d = Math.max(1, Math.floor(n.length / 4)) + 0.5; for (const x of list) { const y = distance(n, x.toLowerCase()); if (y < d) { d = y; best = x } } return best ?? list.find((x) => n.length > 3 && x.toLowerCase().startsWith(n)) }
+/** Words that say nothing about which thing is meant: WinOptions is about winning. */
+const FILLER = /^(options?|opts?|config|settings?|props|params?|item|like|kind|name|type|rig|plugin|interface|data|spec|def|object|class|the)$/
+const parts = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+const core = (name) => { const p = parts(name), l = p.filter((x) => !FILLER.test(x)); return l.length ? l : p }
+/** What somebody most likely means by a name that does not exist. */
+function guess(name) {
+  const a = api(), want = core(name), options = /(options?|opts|config|settings|item|params|props)$/i.test(name), all = []
+  const add = (id, words, bonus = 0) => { const hit = want.filter((w) => words.includes(w)).length; if (hit) all.push({ id, all: hit === want.length, score: hit / (want.length + words.length - hit) + bonus }) }
+  for (const n of Object.keys(a.options)) add(n, core(n), options ? 0.2 : 0.1)
+  for (const n of Object.keys(a.types)) add(n, core(n), 0.12)
+  for (const n of Object.keys(a.classes)) add(n, core(n), 0.12)
+  for (const n of Object.keys(a.exports)) add(n, core(n))
+  for (const [c, x] of Object.entries(a.classes)) for (const m of x.members) add(`${shown(c)}.${m.name}`, c === 'Game' ? core(m.name) : [...new Set([...core(c), ...core(m.name)])], c === 'Game' ? 0.15 : ['Hud', 'Ui', 'CameraRig'].includes(c) ? 0.1 : -0.1)
+  const low = name.toLowerCase(); for (const x of all) if (x.id.toLowerCase().includes(low)) x.score += 0.3
+  all.sort((x, y) => y.score - x.score || x.id.length - y.id.length); return all
+}
+
+// ---- Search
+/** Other words for the same thing. */
+const ALIKE = { materials: 'surfaces colours', surfaces: 'surfaces colours', 'own camera': 'moving it yourself', skybox: 'hdri panorama', cubemap: 'hdri panorama', panorama: 'hdri panorama', envmap: 'environment map surroundings', 'environment map': 'environment map surroundings', reflection: 'surroundings reflects', 'far plane': 'view distance', 'near plane': 'view distance', 'draw distance': 'view distance', 'render distance': 'view distance', 'how far': 'view distance', 'pointer lock': 'turned by mouse', pointerlock: 'turned by mouse', mouselook: 'turned by mouse', 'mouse look': 'turned by mouse', 'vertex colors': 'attributes gMat', 'vertex colours': 'attributes gMat', 'load json': 'json assets folder', 'load file': 'own files assets folder', fetch: 'own files assets folder', upload: 'own files assets folder', import: 'import npm libraries', gltf: 'glb', missile: 'homing', rocket: 'homing blast', projectile: 'shoot flies', bullet: 'shoot pellets', lasso: 'beam', 'wall jump': 'without entities plain arrays', walljump: 'without entities plain arrays', 'double jump': 'jumps', 'coyote time': 'pressed early jump', hitbox: 'body shape', collider: 'body shape', collision: 'touch body', raycast: 'ray', gamepad: 'controller', joystick: 'stick', localstorage: 'save visits', highscore: 'record best', leaderboard: 'record best', fog: 'haze', postprocessing: 'final picture', 'post processing': 'final picture', shader: 'ShaderMaterial onBeforeCompile', tooltip: 'popup label', subtitle: 'say speak', dialog: 'say talk', dialogue: 'say talk', quest: 'goal', inventory: 'slots', navmesh: 'path nav', pathfinding: 'path nav', npc: 'villager', 'third person': 'third', 'first person': 'first', platformer: 'platform side', ragdoll: 'knockdown', multiplayer: 'online players', coop: 'players', animation: 'move play clip', settimeout: 'after every wait', timer: 'timer every', random: 'range pick seed', 'game over': 'lose round ends', backdrop: 'behind title demo', cinematic: 'cutscene shot', boost: 'boost', knockback: 'push', respawn: 'respawn checkpoint', 'line renderer': 'beam trail', instancing: 'InstancedMesh', decal: 'decal mark', css: 'css theme', stylesheet: 'css theme', html: 'html panel', resolution: 'quality pixel', 'frame rate': 'fps' }
+const root = (w) => { const r = w.replace(/(ings?|ies|ed|es|s|y)$/, ''); return r.length > 3 ? r : w }
+const rows = () => { const a = api(), out = []; for (const t of topics()) for (const l of text(t.name).split('\n')) if (l.length > 8 && !/^[-|\s]+$|^```|^> |^import /.test(l)) out.push({ at: `docs ${t.name}`, l: l.replace(/^[-|]\s*/, '').trim(), k: 1.15 })
+  for (const [c, x] of Object.entries(a.classes)) for (const m of x.members) if (m.doc || c === 'Game') out.push({ at: `${shown(c)}.${m.name}`, l: m.doc || m.sig, name: [c, m.name], k: c === 'Game' ? 1.2 : 1 })
+  for (const [n, o] of Object.entries(a.options)) for (const [k, p] of Object.entries(o.props)) if (!p.from) out.push({ at: `${n === 'GameConfig' ? 'game()' : n}.${k}`, l: p.doc || p.type, name: [n, k], k: 1 })
+  return out }
+function search(what) {
+  let q = ` ${what.toLowerCase().replace(/[^a-z0-9.]+/g, ' ')} `; const phrases = [q.trim()], also = []
+  for (const [k, v] of Object.entries(ALIKE).sort((a, b) => b[0].length - a[0].length)) if (q.includes(` ${k} `)) { if (k.includes(' ')) q = q.replace(` ${k} `, ' '); phrases.push(k, v); also.push(...v.split(' ')) }
+  const small = /^(the|how|to|do|an?|of|in|on|for|and|with|my|own|as|is|are|it|does|can|make|use|using|what|which|when|where|get|set|from|by|or|i|you|your|not|no|geco|game)$/, words = [...new Set([...q.split(' '), ...also].filter((w) => w.length > 1 && !small.test(w)).map((w) => root(w.toLowerCase())))]; if (!words.length) return []
+  const list = rows().map((r) => ({ ...r, low: ` ${(r.name ? r.name.flatMap(parts).join(' ') + ' ' : '')}${r.l.toLowerCase()}` })), like = words.map((w) => new RegExp(`[^a-z0-9]${w.replace(/[^a-z0-9]/g, '.')}`)), rare = like.map((re) => Math.log(list.length / (1 + list.filter((r) => re.test(r.low)).length)))
+  for (const r of list) {
+    const hits = words.map((_, i) => like[i].test(r.low)), named = r.name && words.includes(root(r.name[1].toLowerCase()))
+    r.score = hits.reduce((n, h, i) => n + (h ? rare[i] : 0), 0) * (0.5 + 0.5 * hits.filter(Boolean).length / words.length) * r.k * (named ? 1.4 : 1) * (phrases.some((p) => p.includes(' ') && r.low.includes(p)) ? 1.5 : 1)
+  }
+  list.sort((a, b) => b.score - a.score); const best = list[0].score, told = new Set(); if (!(best > 0)) return []
+  return list.filter((r) => r.score > best * 0.55 && !told.has(r.l) && told.add(r.l)).slice(0, 8).map((r) => {
+    const low = r.l.toLowerCase(), i = Math.min(...words.map((w) => low.indexOf(w)).filter((x) => x >= 0), 9999), from = r.l.length < 280 || i > 9000 ? 0 : Math.max(0, r.l.lastIndexOf('. ', i) + 1)
+    return `  ${r.at}: ${(from ? '…' : '') + r.l.slice(from, from + 280).trim()}${r.l.length > from + 280 ? '…' : ''}`
+  })
+}
+
+// ---- The command
+/** One option, as the search names it: CharacterOptions.speed, game().music. */
+function field(q) {
+  const [first, k, more] = q.split('.'), o = first === 'game' ? 'GameConfig' : same(api().options, first), p = o && !more && api().options[o].props[k]
+  return p && `${o === 'GameConfig' ? 'game({ … })' : o}:\n${optionLine([k, p])}`
+}
+/** Names that belong to three.js. */
+const isThree = (x) => /^(THREE\.)?[A-Z]\w+$/.test(x) && new RegExp(`^class ${x.replace('THREE.', '')}\\b`, 'm').test(fs.readFileSync(path.join(ROOT, 'node_modules/three/build/three.core.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'node_modules/three/build/three.module.js'), 'utf8'))
+function answer(name, done) {
+  const a = api(), q = name.replace(/\(.*$/, '').replace(/[;,.]+$/, '').replace(/^(?:docs\/)?(\w+)\.md$/, '$1')
+  if (q === 'g' || q === 'Game') return index()
+  if (/^(game|GameOptions|options|config|GameConfig)$/i.test(q)) return optionList('GameConfig', done)
+  const lower = q === q.toLowerCase(), page = topics().find((t) => t.name === q.toLowerCase())
+  if (lower && page) return text(page.name)
+  if (q === 'THREE') return `import { THREE } from 'geco'\n  All of three.js. What the engine does with your own objects, materials and shaders: ./geco docs engine`
+  if (q.includes('.')) return field(q) ?? follow(q, done)
+  const o = !lower && same(a.options, q); if (o) return optionList(o, done)
+  const c = !lower && same(a.classes, q); if (c) return classList(c, done)
+  if (a.types[q]) return typeLine(q)
+  if (lower) { const m = member('Game', q); if (m?.doc) return memberText(m, done) }
+  if (['hero', 't', 'm', 'b'].includes(q.toLowerCase())) return classList(VARS[q.toLowerCase()], done)
+  const x = q in a.exports ? q : !lower && same(a.exports, q); if (x) return `import { ${x} } from 'geco'\n  ${a.exports[x].sig}${a.exports[x].doc ? '   ' + a.exports[x].doc : ''}`
+  if (lower) return
+  const m = member('Game', q.toLowerCase()); if (m) return memberText(m, done)
+  if (page) return text(page.name)
+}
 export function docs(what) {
-  const all = topics()
-  // Several at once: ./geco docs camera sky g.character
-  const parts = (what ?? '').trim().split(/[\s,]+/).filter(Boolean); if (parts.length > 1) { const a = api(), known = (x) => all.some((t) => t.name === x.toLowerCase()) || a.options[x] || /^[a-z]+\.\w+/i.test(x) || a.methods.some((m) => m.on === x); if (parts.every(known)) return parts.map((x) => docs(x)).join('\n\n--------\n\n') }
-  if (what === 'g' || what === 'Game') { const list = api().methods.filter((m) => m.on === "Game"), short = (t) => t.split(/(?<=[.])\s/)[0].slice(0, 100); return `Everything on g. One in full: ./geco docs g.character\n${list.map((m) => `  g.${m.sig.replace(/: void$/, '').slice(0, 120)}   ${short(m.doc)}`).join('\n')}` }
-  if (!what) return `Topics (./geco docs <topic>):\n${all.map((t) => `  ${t.name.padEnd(12)} ${t.line}`).join('\n')}\n\nAlso: ./geco docs g.character   one method and all its options\n      ./geco docs Character     everything on a class\n      ./geco docs <any words>   search`
-  const t = all.find((x) => x.name === what.toLowerCase()); if (t) return fs.readFileSync(path.join(dir, t.name + '.md'), 'utf8').trim()
-  if (/^(game|game\(\)|GameOptions|options|config)$/i.test(what)) what = 'GameConfig'
-  const a = api(), q = what.replace(/^(g|hero|e|self|player)\./, '').replace(/\(.*$/, '')
-  if (a.options[what]) return `${what}: ${a.options[what].doc}\n${optionLines(a.options[what]).join('\n')}`
-  const cls = a.methods.filter((m) => m.on.toLowerCase() === what.toLowerCase()); if (cls.length) return `${cls[0].on}\n${cls.map((m) => `  ${m.sig}   ${m.doc}`).join('\n')}`
-  const exact = /^g\.\w+/.test(what) && a.methods.some((m) => m.on === 'Game' && m.name === q)
-  const ms = exact ? a.methods.filter((m) => m.on === 'Game' && m.name === q) : a.methods.filter((m) => m.name === q || `${m.on}.${m.name}`.toLowerCase() === what.toLowerCase())
-  // What a call gives back, so that nobody has to look for it in the source.
-  const back = (m) => { const name = /\)\s*:\s*(?:Promise<)?(\w+)/.exec(m.sig)?.[1] ?? (/^\w+: \(*\(.*=>\s*(\w+)/.exec(m.sig)?.[1]), list = name && !['Game', 'Entity', 'Vector3', 'Object3D', 'Prop', 'void', 'string', 'number', 'boolean'].includes(name) ? a.methods.filter((x) => x.on === name) : []; const up = a.up?.[name]; return list.length ? `\nReturns ${name}${up ? ` (with everything of ${up}: ./geco docs ${up})` : ''}:\n${list.slice(0, 34).map((x) => `  ${x.sig}   ${x.doc}`).join('\n')}` : '' }
-  if (ms.length) return ms.map((m) => { const on = m.on === 'Game' ? 'g.' : m.on + '.', refs = [...m.sig.matchAll(/\b(\w+Options)\b/g)].map((x) => x[1]).filter((n, i, l) => l.indexOf(n) === i && a.options[n]); return `${on}${m.sig}\n  ${m.doc}${refs.map((r) => `\n${r}:\n${optionLines(a.options[r]).join('\n')}`).join('')}${back(m)}` }).join('\n\n')
-  const w = what.toLowerCase().split(/\s+/), hit = (s) => w.every((x) => s.toLowerCase().includes(x)), found = [...a.methods.filter((m) => hit(`${m.on} ${m.name} ${m.doc}`)).slice(0, 14).map((m) => `  ${m.on === 'Game' ? 'g' : m.on}.${m.sig}   ${m.doc}`), ...Object.entries(a.options).flatMap(([n, o]) => Object.entries(o.props).filter(([k, p]) => hit(`${k} ${p.doc}`)).map(([k, p]) => `  ${n}.${k}   ${p.doc}`)).slice(0, 14)]
-  for (const x of all) { const lines = fs.readFileSync(path.join(dir, x.name + '.md'), 'utf8').split('\n'); const i = lines.findIndex((l) => hit(l)); if (i >= 0) found.push(`  docs ${x.name}: ${lines[i].trim().slice(0, 160)}`) }
-  if (!found.length) throw new UsageError(`Nothing about "${what}".`, `Topics: ${all.map((x) => x.name).join(', ')}.`)
-  return found.slice(0, 30).join('\n')
+  const all = topics(), q = (what ?? '').trim()
+  if (!q) return `Pages (./geco docs combat ui: several at once):\n${all.map((t) => `  ${t.name.padEnd(11)} ${t.line.length > 104 ? t.line.slice(0, t.line.lastIndexOf(' ', 100)).replace(/[,;:.]$/, '') + ' …' : t.line}`).join('\n')}\n\nAlso ./geco docs g (every call by topic) · g.character (one call, its options and what it gives back) · Character (a class) · any words (search)`
+  const list = [...new Set(q.replace(/\([^)]*\)/g, '').split(/[\s,]+/).filter(Boolean))], done = new Set(), out = [], rest = [], unknown = []
+  const isName = (x) => /[A-Z.]/.test(x), isPage = (x) => all.some((t) => t.name === x) || ['g', 'game'].includes(x), pages = list.filter(isPage).length, words = list.filter((x) => !isName(x) && !isPage(x))
+  // Plain words beside pages are a question ("own camera steering") unless most of the list is pages.
+  const ask = list.length > 1 && words.length && words.length >= pages && !list.some(isName)
+  let size = 0; const put = (x, body) => { if (!body) return; const t = body + feet(body, done); if (rest.length || size && size + t.length > LIMIT - 600) rest.push(x); else { size += t.length + 6; out.push(t) } }
+  if (!ask) for (const x of list) {
+    if (rest.length) { rest.push(x); continue }
+    const got = answer(x, done); if (got) { put(x, got); continue }
+    if (isThree(x)) { put(x, `${x.replace('THREE.', '')} is a class of three.js: import { THREE } from 'geco', then new THREE.${x.replace('THREE.', '')}(…).${/Vector3$/.test(x) ? ' vec(x, y, z), also from geco, makes one too.' : ''} More: ./geco docs engine`); continue }
+    if (!isName(x) && search(x).length) { unknown.push([x, []]); continue }
+    const near = isName(x) ? guess(x) : [], a = near[0]
+    if (a?.all) { const t = answer(a.id.replace(/^g\./, 'g.'), done); if (t) { put(x, `There is no ${x}; this is ${a.id}:\n${t}`); continue } }
+    const typo = closest(x, [...isName(x) ? [...Object.keys(api().options), ...Object.keys(api().classes), ...Object.keys(api().types)] : [], ...all.map((t) => t.name), ...api().classes.Game.members.map((m) => m.name)]); if (typo) { const t = answer(typo, done); if (t) { put(x, `There is no ${x}; this is ${typo}:\n${t}`); continue } }
+    unknown.push([x, near.slice(0, 5).map((n) => n.id)])
+  }
+  const open = ask ? [[q, []]] : unknown.filter(([x]) => isName(x)).concat(unknown.some(([x]) => !isName(x)) ? [[unknown.filter(([x]) => !isName(x)).map(([x]) => x).join(' '), []]] : [])
+  let found = out.length
+  for (const [x, near] of open) { const hits = search(isName(x) ? core(x).join(' ') : x); if (hits.length || near.length) found++; put(x, `${isName(x) ? `Nothing is called ${x}.${near.length ? ` Close: ${near.join(', ')}.` : ''}${hits.length ? ' Lines about it:' : ''}` : hits.length ? `Lines about "${x}" (a page: ./geco docs <name>):` : `Nothing about "${x}".`}${hits.length ? '\n' + hits.join('\n') : ''}`) }
+  if (!found) throw new UsageError(`Nothing about "${q}".`, `Pages: ${all.map((x) => x.name).join(', ')}. Every call: ./geco docs g`)
+  let body = out.join('\n\n---\n\n'); if (body.length > LIMIT) { body = body.slice(0, body.lastIndexOf('\n', LIMIT - 200)); body += '\n(cut here: ask for its parts one by one)' }
+  return rest.length ? `${body}\n\n---\n\nThe answer is full. The rest: ./geco docs ${rest.join(' ')}` : body
 }

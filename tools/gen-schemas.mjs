@@ -8,7 +8,9 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === 'generated' ? [] : walk(path.join(d, e.name))) : e.name.endsWith('.ts') ? [path.join(d, e.name)] : [])
 const files = walk(path.join(ROOT, 'engine'))
 const program = ts.createProgram(files, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, noEmit: true, skipLibCheck: true, strict: true, types: [], baseUrl: ROOT, typeRoots: [] })
-const ck = program.getTypeChecker(), schemas = {}, api = { options: {}, methods: [], up: {} }
+const ck = program.getTypeChecker(), schemas = {}, api = { classes: {}, options: {}, types: {}, exports: {} }, owner = new Map(), twice = [], wanted = new Map()
+const FLAGS = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope
+const clean = (t) => t.replace(/import\("[^"]+"\)\./g, '').replace(/ \| undefined/g, '').replace(/"([^"']*)"/g, "'$1'").replace(/\s+/g, ' ').trim()
 const isWanted = (n) => /(Options|Opts|Item)$/.test(n) || n === "GameConfig" || n === "PostSettings"
 const docOf = (sym) => ts.displayPartsToString(sym.getDocumentationComment(ck)).replace(/\s+/g, ' ').trim()
 
@@ -37,7 +39,7 @@ function spec(type, node, depth = 0) {
 }
 function collect(type, name) {
   if (schemas[name]) return
-  const s = schemas[name] = { props: {} }, doc = type.symbol ? docOf(type.symbol) : ''; api.options[name] = { doc, props: {} }
+  const s = schemas[name] = { props: {} }, doc = type.symbol ? docOf(type.symbol) : ''; api.options[name] = { doc, props: {} }; wanted.set(name, type)
   if (type.getStringIndexType()) s.open = 1
   for (const p of type.getProperties()) {
     const d = p.valueDeclaration ?? p.declarations?.[0]; if (!d || p.name.startsWith('_')) continue
@@ -45,38 +47,96 @@ function collect(type, name) {
     if (p.flags & ts.SymbolFlags.Optional) o.o = 1
     if (text) o.d = text
     s.props[p.name] = o
-    api.options[name].props[p.name] = { type: ck.typeToString(t, d, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope).replace(/ \| undefined/g, '').replace(/import\("[^"]+"\)\./g, ''), optional: !!o.o, doc: text }
+    api.options[name].props[p.name] = { type: shorter(clean(ck.typeToString(t, d, FLAGS)), d.type), optional: !!o.o, doc: text }; const from = d.parent?.name?.text; if (from && from !== name && isWanted(from)) api.options[name].props[p.name].from = from
   }
 }
-/** What calls give back: every member is listed, also those whose name says it all. */
-const SHAPES = new Set(['Dungeon', 'City', 'Village', 'Arena', 'Building', 'LevelRoom', 'LevelCell', 'RayHit', 'TrackSpot', 'TrackNear', 'Standing', 'Hurt', 'HelpRow', 'WorldMap', 'SkyNow'])
-/** Files whose classes are nobody's business outside them. */
-const INNER = /creature-(grow|mesh|draw|pose|moves|walk)|char\/(anim|merge|ik|face)|audio\/(dsp|instruments|band|recipes)|render\/(pipeline|batch)|ui\/(style|themes|letters|motes|studio)|generated/
-const seenM = new Set(), owner = new Map(), twice = []
+// ---- What ./geco docs prints: every class, option list and type a game can reach from g, and nothing else.
+/** The first type of a name keeps it; another one of the same name is written out wherever it is used. */
+const kept = new Map()
+const aliasOf = (n) => { let s = ck.getSymbolAtLocation(n.typeName); if (s && s.flags & ts.SymbolFlags.Alias) s = ck.getAliasedSymbol(s); return s?.flags & ts.SymbolFlags.TypeAlias ? s : undefined }
+const wordsOf = (sym) => { const d = sym.declarations[0], type = ck.getDeclaredTypeOfSymbol(sym); return clean(type.isUnion() && type.types.every((t) => t.isStringLiteral() || t.isNumberLiteral()) ? type.types.map((t) => JSON.stringify(t.value)).join(' | ') : /keyof typeof|\[number\]/.test(d.type.getText()) ? ck.typeToString(type, d, FLAGS | ts.TypeFormatFlags.InTypeAlias) : d.type.getText()) }
+let swapped = false
+function written(node) {
+  swapped = false; let out = clean(node.getText()); const visit = (n) => { if (ts.isTypeReferenceNode(n)) { const s = aliasOf(n); if (s && mine(s.declarations?.[0])) { if (!kept.has(s.name)) kept.set(s.name, s); else if (kept.get(s.name) !== s) swapped = true, out = out.replace(new RegExp(`\\b${s.name}\\b`), () => wordsOf(s)) } } ts.forEachChild(n, visit) }; visit(node); return out
+}
+const shorter = (said, node) => { const w = node && written(node); return w && (swapped || w.length < said.length) ? w : said }
+/** Parts of the engine a game may hold in its hand but never works with: no page, no list of members. */
+const INNER = /generated|char\/(creature-|anim|merge|ik|face|controller)|audio\/(dsp|instruments|band|recipes|compose|styles|names|lines)|render\/(batch|halos)|ui\/(style|themes|letters|motes|studio|shell|nav|talk)|net\/(?!net)|input\/(?!input|pointer|glyphs)|fx\/(atlas|particles|screen|ghosts|recipe)|world\/(sky|track|ground|flora|horizon|bake|patch|ripples|terrain|plants|landmarks)\/|world\/(ground|flora|horizon|bake|patch|ripples|plants|landmarks|species|crowd)\.|world\/level\/(mesh|pieces|shell|ribs|lattice|glow|light|panels|pool|surface|plans|dress|town|styles)|kit\/garage|kit\/race\/(driver|hud)|ai\/(solids|show|fight|sense)/
+const NEVER = new Set(['GecoError', 'Full', 'Goo', 'Hop', 'Take', 'Def', 'Mark', 'Link', 'KindDef', 'Emitter', 'Heard', 'Graph', 'Bank', 'Mixer', 'ModelData', 'GroundSource', 'Patch', 'Report'])
+const mine = (d) => d && files.includes(path.resolve(d.getSourceFile().fileName))
+const at = (d) => path.relative(ROOT, d.getSourceFile().fileName)
+const inner = (d) => INNER.test(at(d).replace(/^engine\//, ''))
+const seen = new Set(), queue = []
+/** Notes what a named type stands for. */
+function alias(sym) {
+  const d = sym.declarations?.[0]; if (!mine(d) || NEVER.has(sym.name) || !ts.isTypeAliasDeclaration(d) || d.typeParameters || api.types[sym.name] || isWanted(sym.name)) return
+  if (!kept.has(sym.name)) kept.set(sym.name, sym); if (kept.get(sym.name) !== sym) return
+  api.types[sym.name] = { is: wordsOf(sym), doc: docOf(sym) }; named(d.type)
+}
+/** Notes every type that is named in a piece of source. */
+function named(node) { if (!node) return; const visit = (n) => { if (ts.isTypeReferenceNode(n)) { const s = aliasOf(n); if (s) alias(s) } ts.forEachChild(n, visit) }; visit(node) }
+/** Follows a type to everything of the engine that is named in it. */
+function reach(type, depth = 0) {
+  if (!type || depth > 6) return
+  if (type.aliasSymbol) alias(type.aliasSymbol)
+  if (type.isUnionOrIntersection()) { for (const t of type.types) reach(t, depth + 1); return }
+  for (const s of type.getCallSignatures()) { for (const p of s.parameters) if (p.valueDeclaration) reach(ck.getTypeOfSymbolAtLocation(p, p.valueDeclaration), depth + 1); reach(s.getReturnType(), depth + 1) }
+  for (const t of type.aliasTypeArguments ?? []) reach(t, depth + 1)
+  if (type.flags & ts.TypeFlags.Object && type.objectFlags & ts.ObjectFlags.Reference) for (const t of ck.getTypeArguments(type)) reach(t, depth + 1)
+  const d = type.symbol?.declarations?.find((x) => ts.isClassDeclaration(x) || ts.isInterfaceDeclaration(x)); if (!mine(d)) return
+  if (isWanted(type.symbol.name)) { collect(type, type.symbol.name); return }
+  if (!seen.has(type.symbol)) { seen.add(type.symbol); queue.push([type, type.symbol, d]) }
+}
+const nameOf = (type, node) => clean(ck.typeToString(type, node, FLAGS))
+function signature(m, nm, type) {
+  const f = ts.isMethodDeclaration(m) || ts.isMethodSignature(m); if (!f && !ts.isGetAccessor(m)) return `${nm}: ${m.type ? written(m.type) : nameOf(type, m)}`
+  if (!f) return `${nm}: ${m.type ? written(m.type) : nameOf(type, m)}`
+  const s = ck.getSignatureFromDeclaration(m), back = m.type ? written(m.type) : s ? nameOf(s.getReturnType(), m) : 'void'
+  return `${nm}(${m.parameters.map((p) => `${p.dotDotDotToken ? '...' : ''}${clean(p.name.getText())}${p.questionToken || p.initializer ? '?' : ''}: ${p.type ? written(p.type) : nameOf(ck.getTypeAtLocation(p), p)}`).join(', ')})${back === 'void' ? '' : ': ' + back}`
+}
+const oldDoc = (m) => { const sf = m.getSourceFile(); return (/\/\*\*([^*]*(?:\*(?!\/)[^*]*)*)\*\/\s*(?:readonly\s+)?$/.exec(sf.text.slice(m.pos, m.getStart(sf)))?.[1] ?? '').replace(/\s+/g, ' ').trim() }
+function describe(type, sym, d) {
+  if (inner(d) || NEVER.has(sym.name)) return
+  const declared = ck.getDeclaredTypeOfSymbol(sym), base = declared.getBaseTypes?.()?.[0], up = base?.symbol, over = new Set(base ? base.getProperties().map((p) => p.name) : [])
+  if (api.classes[sym.name]) { if (api.classes[sym.name].file !== at(d)) clash.push(`${sym.name}: ${api.classes[sym.name].file}, ${at(d)}`); return }
+  const c = api.classes[sym.name] = { file: at(d), doc: docOf(sym), members: [] }; if (up && mine(up.declarations?.[0])) { c.up = up.name; reach(base) }
+  for (const p of declared.getProperties()) {
+    const m = p.valueDeclaration ?? p.declarations?.[0]; if (!m || !mine(m) || p.name.startsWith('_') || p.name.startsWith('#') || ts.isConstructorDeclaration(m)) continue
+    if (ts.getCombinedModifierFlags(m) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected | ts.ModifierFlags.Static)) continue
+    if (/@internal/.test(m.getSourceFile().text.slice(m.pos, m.getStart()))) continue
+    const doc = docOf(p) || p.declarations.map(oldDoc).find(Boolean) || '', t = ck.getTypeOfSymbolAtLocation(p, m); if (over.has(p.name) && !(doc && m.parent === d)) continue
+    if (!doc && (p.name === 'g' || t.symbol?.declarations?.some((x) => mine(x) && ts.isClassDeclaration(x) && inner(x)))) continue
+    const over2 = p.declarations.filter((x) => (ts.isMethodDeclaration(x) || ts.isMethodSignature(x)) && !x.body), ways = over2.length > 1 || over2.length && m.body ? over2 : [m]
+    c.members.push({ name: p.name, sig: ways.map((x) => signature(x, p.name, t)).join('  or  '), doc, ...(sym.name === 'Game' ? { file: at(m) } : {}) })
+    if (doc || ts.isInterfaceDeclaration(d) || sym.name === 'Game') { reach(t); for (const x of p.declarations) if (mine(x)) { named(x.type); x.parameters?.forEach((q) => named(q.type)) } }
+  }
+  c.members.sort((a, b) => a.name < b.name ? -1 : 1)
+}
+const clash = []
 for (const sf of program.getSourceFiles()) {
   if (!files.includes(path.resolve(sf.fileName))) continue
   const visit = (n) => {
     if (ts.isInterfaceDeclaration(n) && isWanted(n.name.text) && n.parent === sf) { const at = path.relative(ROOT, sf.fileName), was = owner.get(n.name.text); if (was && was !== at) twice.push(`${n.name.text} is declared in ${was} and in ${at}`); owner.set(n.name.text, at) }
     if (ts.isInterfaceDeclaration(n) && isWanted(n.name.text)) { const sym = ck.getSymbolAtLocation(n.name); collect(ck.getDeclaredTypeOfSymbol(sym), n.name.text) }
     if (ts.isModuleDeclaration(n) && n.body) ts.forEachChild(n.body, visit)
-    const open = (n.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword) || n.name?.text === 'Game' || ts.isModuleBlock(n.parent)
-    if ((ts.isInterfaceDeclaration(n) || ts.isClassDeclaration(n)) && n.name && open && !isWanted(n.name.text) && !INNER.test(path.relative(ROOT, sf.fileName)) && !/^(Plugin|View|Quality|Baked|Rig|Part|Slot|Cell|Kind|Raw|Def|SkinSpec)$/.test(n.name.text)) {
-      const up = n.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]?.expression.getText(sf); if (up) api.up[n.name.text] = up
-      for (const m of n.members) {
-        if (!m.name || ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Private) continue
-        const nm = m.name.getText(sf); if (nm.startsWith('_') || nm.startsWith('#')) continue
-        const sym = ck.getSymbolAtLocation(m.name); if (!sym) continue; const doc = docOf(sym) || (/\/\*\*([^*]*(?:\*(?!\/)[^*]*)*)\*\/\s*(?:readonly\s+)?$/.exec(sf.text.slice(m.pos, m.getStart(sf)))?.[1] ?? '').replace(/\s+/g, ' ').trim(); if ((!doc && !(['Maker', 'Piece'].includes(n.name.text) && ts.isMethodDeclaration(m)) && !(ts.isInterfaceDeclaration(n) && SHAPES.has(n.name.text))) || /@internal/.test(m.getFullText(sf).split('*/')[0])) continue
-        const key = `${n.name.text}.${nm}`; if (seenM.has(key)) continue; seenM.add(key)
-        const sig = ts.isMethodDeclaration(m) || ts.isMethodSignature(m) ? `${nm}(${m.parameters.map((p) => p.name.getText(sf) + (p.questionToken || p.initializer ? '?' : '') + (p.type ? ': ' + p.type.getText(sf) : p.initializer ? '' : '')).join(', ')})${m.type ? ': ' + m.type.getText(sf) : ''}` : `${nm}${m.type ? ': ' + m.type.getText(sf) : ''}`
-        api.methods.push({ on: n.name.text, name: nm, sig: sig.replace(/\s+/g, ' '), doc, file: path.relative(ROOT, sf.fileName) })
-      }
-    }
   }
   ts.forEachChild(sf, visit)
 }
+const source = (f) => program.getSourceFile(path.join(ROOT, f)), index = ck.getExportsOfModule(ck.getSymbolAtLocation(source('engine/index.ts')))
+for (const [f, names] of [['engine/game.ts', ['Game', 'GameConfig', 'Plugin']], ['engine/test.d.ts', ['Pilot']], ['engine/render/pipeline.ts', ['Pipeline', 'Quality']]]) for (const s of ck.getExportsOfModule(ck.getSymbolAtLocation(source(f)))) if (names.includes(s.name)) reach(ck.getDeclaredTypeOfSymbol(s))
+for (const s of index) { const r = s.flags & ts.SymbolFlags.Alias ? ck.getAliasedSymbol(s) : s; if (r.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) reach(ck.getDeclaredTypeOfSymbol(r)) }
+for (const o of Object.keys(schemas)) { const d = [...program.getSourceFiles()].length && wanted.get(o); if (d) for (const p of d.getProperties()) { const v = p.valueDeclaration ?? p.declarations?.[0]; if (v) { reach(ck.getTypeOfSymbolAtLocation(p, v)); named(v.type) } } }
+while (queue.length) describe(...queue.shift())
+// Members without a comment whose type is a part nobody can look up say nothing to a game.
+const own = new Set(files.flatMap((f) => source(path.relative(ROOT, f)).statements.filter((n) => ts.isClassDeclaration(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)).map((n) => n.name?.text))), told = (n) => n in api.classes || n in api.options || n in api.types
+for (const c of Object.values(api.classes)) c.members = c.members.filter((m) => m.doc || ![...m.sig.matchAll(/\b[A-Z]\w*\b/g)].some(([n]) => own.has(n) && !told(n)))
+// What a game can import besides types: import { vec, clamp } from 'geco'
+for (const s of index) { const r = s.flags & ts.SymbolFlags.Alias ? ck.getAliasedSymbol(s) : s, d = r.valueDeclaration; if (!mine(d) || !(ts.isFunctionDeclaration(d) || ts.isVariableDeclaration(d)) || /Plugin$/.test(s.name)) continue; api.exports[s.name] = { sig: ts.isFunctionDeclaration(d) ? signatureOf(d, s.name) : `${s.name}: ${nameOf(ck.getTypeOfSymbolAtLocation(r, d), d).slice(0, 200)}`, doc: docOf(r) } }
+function signatureOf(d, name) { const s = ck.getSignatureFromDeclaration(d); return `${name}(${d.parameters.map((p) => `${clean(p.name.getText())}${p.questionToken || p.initializer ? '?' : ''}: ${p.type ? written(p.type) : nameOf(ck.getTypeAtLocation(p), p)}`).join(', ')}): ${d.type ? written(d.type) : nameOf(s.getReturnType(), d)}` }
+if (process.env.GECO_GEN_DEBUG) console.error('same names:', clash)
 if (twice.length) { console.error(`Two parts of the engine use the same option name, so one would be checked with the other's rules:\n  ${twice.join('\n  ')}\n  Fix: rename one of each pair.`); process.exit(1) }
 const sorted = Object.fromEntries(Object.entries(schemas).sort(([a], [b]) => a < b ? -1 : 1))
 const text = `// Written by tools/gen-schemas.mjs from the option interfaces. Do not edit: run npm run gen.\nexport const SCHEMAS: Record<string, any> = ${JSON.stringify(sorted)}\n`
-const out = path.join(ROOT, 'engine/generated/schemas.ts'), apiOut = path.join(ROOT, 'engine/generated/api.json'), apiText = JSON.stringify({ up: api.up, options: Object.fromEntries(Object.entries(api.options).sort(([a], [b]) => a < b ? -1 : 1)), methods: api.methods.sort((a, b) => a.on === b.on ? (a.name < b.name ? -1 : 1) : a.on < b.on ? -1 : 1) }, null, 1)
+const out = path.join(ROOT, 'engine/generated/schemas.ts'), apiOut = path.join(ROOT, 'engine/generated/api.json'), byName = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1)), apiText = JSON.stringify({ classes: byName(api.classes), options: byName(api.options), types: byName(api.types), exports: byName(api.exports) }, null, 1)
 if (process.argv.includes('--check')) { const same = fs.existsSync(out) && fs.readFileSync(out, 'utf8') === text && fs.existsSync(apiOut) && fs.readFileSync(apiOut, 'utf8') === apiText; if (!same) { console.error('engine/generated is out of date.\n  Fix: npm run gen'); process.exit(1) } console.log('generated files are up to date') }
-else { fs.writeFileSync(out, text); fs.writeFileSync(apiOut, apiText); console.log(`${Object.keys(sorted).length} option types, ${api.methods.length} documented members`) }
+else { fs.writeFileSync(out, text); fs.writeFileSync(apiOut, apiText); console.log(`${Object.keys(sorted).length} option types, ${Object.keys(api.classes).length} classes, ${Object.keys(api.types).length} types`) }

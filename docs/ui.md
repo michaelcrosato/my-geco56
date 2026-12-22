@@ -54,7 +54,7 @@ if (id === 'tonic') { coins -= 15; hero.heal(40) }                  // null: the
 The game waits while a menu is open (`live: true`: it goes on). `veil: 0` leaves the scene behind clear, `1` hides it. `items: ['North', 'South']` will do for plain choices. In all texts `*word*` stands out, `[jump]` is the button for that action, `:coin:` an icon.
 
 ## Icons
-5,700 names, a thousand of them everyday words: `heart coin gem key sword shield star clock skull chest …` (`./geco find icon boat`). Only names in quotes in your code are packed.
+5,700 names, a thousand of them everyday words: `heart coin gem key sword shield star clock skull chest …` (`./geco find --kind icon boat, bell, bone`). Only names in quotes in your code are packed.
 
 ## Mind
 - The first `g.win` or `g.lose` decides; the panel changes the scene.

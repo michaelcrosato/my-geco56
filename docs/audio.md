@@ -1,4 +1,5 @@
 # Sound and music
+> `g.sfx('coin')`, `g.music({ style: 'folk' })`, `g.ambience('forest')`: one line each.
 
 ```ts
 game({ title: 'Emberfall', music: { title: 'heroic_adventure', play: { style: 'orchestral' } }, play(g) { … } })
