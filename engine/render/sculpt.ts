@@ -261,7 +261,7 @@ export class Sculpture {
   put(o: PropOptions & Steered): Hero
   put(o?: PropOptions): Prop
   put(o: PropOptions = {}): Prop {
-    check(o, 'PropOptions', 'model.put'); const real = () => this.root.clone(true); if (o.control !== undefined) return this.g._hero(o, real, 'model.put'); const e = new Prop(this.g, o, this.id + (o.shadow === false ? 'n' : ''), () => partsOf(this.root, o.shadow !== false), real), sh = this.o.shape ?? 'hull'
+    check(o, 'PropOptions', 'model.put'); const real = () => this.root.clone(true); const mind = (o as any).brain; if (mind) { o = { ...o }; delete (o as any).brain; const x = this.put(o); (this.g as any).brain(x, mind); return x } if (o.control !== undefined) return this.g._hero(o, real, 'model.put'); const e = new Prop(this.g, o, this.id + (o.shadow === false ? 'n' : ''), () => partsOf(this.root, o.shadow !== false), real), sh = this.o.shape ?? 'hull'
     if (o.body !== 'none' && !(o.body === undefined && sh === 'none')) this.g.physics.add(e, { shape: (sh === 'none' ? 'box' : sh) as any, ...o }, real()); e._batch(); return e
   }
   /** A plain three.js copy, to attach to something or use as a pickup. */

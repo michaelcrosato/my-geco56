@@ -1,6 +1,7 @@
 // Anything can be a hero, and every hero can do the moves of platform games.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { play } from './harness.mjs'
 
 const cfg = { config: `controls: ['jump', 'dash', 'crouch', 'interact'], assets: ['toy_knight', 'ranger_f']` }
@@ -48,8 +49,9 @@ test('treads on enemies, lifts things and throws them', async () => {
 })
 test('without a player it goes where the code says, and mistakes are answered', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 40] }); const e = g.box({ pos: [0, 0, 0], size: [0.6, 1, 0.6], control: false, jump: 1, tag: 'e' }); e.update = () => { e.move({ x: 1, z: 0 }) }; g.after(0.5, () => { e.jump() })
+    g.character('toy_knight', { pos: [0, -14], tag: 'prey', hp: 100, control: true, camera: false }); g.model((m) => { m.paint('red'); m.box(0.6, 1, 0.5).at(0, 0.5, 0) }).put({ pos: [0, -7], rot: Math.PI, control: false, hp: 20, tag: 'foe', brain: 'melee' })
     g.box({ pos: [0, 0, 5], size: 1, control: true, skills: ['wal' as any], camera: false })`, cfg)
-  await s.run(1); const e = await s.eval((g) => { const e = g.find('e'); return [e.pos.x, e.pos.y, e.doing] }); assert.ok(e[0] > 4 && e[1] > 0.1, `${e}`); assert.match((await s.errors()).join('\n'), /no skill "wal"[\s\S]*"wall"/); await s.close()
+  await s.run(1); const e = await s.eval((g) => { const e = g.find('e'); return [e.pos.x, e.pos.y, e.doing] }); assert.ok(e[0] > 4 && e[1] > 0.1, `${e}`); await s.run(4); assert.ok(await s.eval((g) => g.find('prey').hp < 100 || g.find('foe').dist(g.find('prey')) < 4), 'a mind can use its legs'); assert.match((await s.errors()).join('\n'), /no skill "wal"[\s\S]*"wall"/); await s.close()
 })
 test('the clock keeps the best run, its splits and its ghost, and changes nothing in the world', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [90, 1, 90] }); const h = g.character('toy_knight', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 } }); g.state.h = h; const r = g.state.r = g.run(h, { name: 'test' }); g.update(() => { if (h.pos.z > 4) r.split('gate'); if (h.pos.z > 9 && !r.over) g.state.end = r.finish() })`, cfg)
@@ -69,5 +71,12 @@ test('every kind of hero shows behind walls when seen from above', async () => {
   for (const body of Object.values(BODY)) {
     const s = await play(yard(body).replace(`camera: 'side'`, `camera: 'iso'`), cfg); await s.run(0.2); await s.eval(() => __geco.draw())
     assert.ok(await s.eval((g) => { let n = 0; g.scene.traverseVisible((x) => { if (x.name === 'hidden') n++ }); return n > 0 })); await s.close()
+  }
+})
+test('both courses of the example can be won', async () => {
+  const dir = new URL('../examples/climb/', import.meta.url), files = Object.fromEntries(['models', 'bot', 'course', 'ridge', 'peak'].map((f) => [f + '.ts', fs.readFileSync(new URL(f + '.ts', dir), 'utf8')])), main = fs.readFileSync(new URL('main.ts', dir), 'utf8')
+  for (const level of [1, 2]) {
+    const s = await play(main, { files, tool: { params: { level, auto: true } } }); const end = await s.eval(async (g) => { for (let i = 0; i < 150 && !g.over; i++) await __geco.run(1, false); return { won: g.won, time: g.time, letters: g.state.letters } })
+    assert.ok(end.won, `level ${level}: ${JSON.stringify(end)}`); assert.deepEqual(await s.errors(), []); await s.close()
   }
 })

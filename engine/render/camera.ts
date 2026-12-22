@@ -204,7 +204,7 @@ export class CameraRig {
     // The point it aims at: eased, with height eased more, so steps and hops do not jolt the picture.
     const h = o.height ?? ((T as any)?.eye && this.mode !== 'top' && this.mode !== 'iso' && this.mode !== 'group' ? (T as any).eye * (this.mode === 'first' ? 1 : 0.92) : D.height)
     const leadLen = o.lead ?? D.lead, foot = at.y
-    if (leadLen && T instanceof Entity) { const top = (T as any).speed ?? 5, k = Math.min(this.mode === 'side' ? 1.5 : 1, speed / Math.max(2, top)); this.lead.lerp(_b.copy(T.vel).setY(0).normalize().multiplyScalar(speed > 0.3 ? leadLen * k : 0), 1 - Math.exp(-(this.mode === 'side' ? speed > 0.3 ? 1.9 : 0.8 : 2.5) * dt)); if (this.fresh) this.lead.set(0, 0, 0); at.add(this.lead) }
+    if (leadLen && T instanceof Entity) { const top = (T as any).speed ?? 5, k = Math.min(this.mode === 'side' ? 1.5 : 1, speed / Math.max(2, top)); this.lead.lerp(_b.copy(T.vel).setY(0).normalize().multiplyScalar(speed > 0.3 ? Math.min(leadLen * k, this.mode === 'side' ? 0.36 * this.distance * Math.tan(cam.fov * Math.PI / 360) * cam.aspect : Infinity) : 0), 1 - Math.exp(-(this.mode === 'side' ? speed > 0.3 ? 1.9 : 0.8 : 2.5) * dt)); if (this.fresh) this.lead.set(0, 0, 0); at.add(this.lead) }
     if (this.mode === 'rail' && this.track) { this.ride(dt, at, h, T instanceof Entity ? speed : 0, lag, fov); return }
     // Seen from the side, small jumps leave the picture alone: it rises when the hero has landed higher up, and at once only when he leaves its middle.
     if (this.mode === 'side' && T instanceof Entity) {
@@ -214,7 +214,7 @@ export class CameraRig {
     }
     at.y += h
     // Parts of the level may ask for another view.
-    let far = 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
+    let far = this.mode === 'side' && cam.aspect < 1 ? 1.2 : 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
       const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
       if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) tilt += (q.pitch - this.pitch) * k; if (q.yaw !== undefined) swing += angleTo(this.yaw, q.yaw) * k; if (q.fov) fov += (q.fov - fov) * k
     } }
