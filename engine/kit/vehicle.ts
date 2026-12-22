@@ -372,10 +372,11 @@ export class Vehicle extends Entity {
   /** Shallow water slows it and sprays; deep water sends it back to dry land. */
   private wade(dt: number) {
     const water = waterOf(this.g); if (!water) return
-    const deep = water(this.pos.x, this.pos.z) - this.pos.y, was = this.surface === 'water' || this.sunk > 0; if (!(deep > 0.12)) { this.sunk = 0; return }
-    if (!was && Math.abs(this.vel.y) + this.vel.length() * 0.4 > 3) this.emit('splash', { speed: this.vel.length() })
-    if (this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship') { this.pos.y += Math.min(deep, 0.6); if (this.vel.y < 0) this.vel.y *= -0.35; if (this.kind === 'plane' && !this.grounded) spin(this.quat, R, 0.12); return }
-    this.surface = 'water'; this.sunk = deep > this.half.y * 1.5 ? this.sunk + dt : Math.min(this.sunk, 1e-3) || 1e-3; if (this.sunk > 0.9) { this.sunk = 0; this.reset() }
+    const level = water(this.pos.x, this.pos.z), deep = level - this.pos.y, wet = deep > 0.12, was = this.sunk > 0; if (!wet && !(was && deep > -0.7)) { this.sunk = 0; return }
+    if (!was) { this.sunk = 1e-3; if (Math.abs(this.vel.y) + this.vel.length() * 0.4 > 3) this.emit('splash', { speed: this.vel.length() }) }
+    if (this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship') { if (!wet) return; this.pos.y += Math.min(deep, 0.6); if (this.vel.y < 0) this.vel.y *= -0.35; if (this.kind === 'plane' && !this.grounded) spin(this.quat, R, 0.12); return }
+    // Out of its depth: under water, or bobbing on it with nothing below the wheels.
+    this.surface = 'water'; if (deep > this.half.y * 1.5 || (!this.grounded && level - this.g.groundAt(this.pos.x, this.pos.z) > this.half.y * 2)) { this.sunk += dt; if (this.sunk > 1.1) { this.sunk = 0; this.reset() } }
   }
   /** Finds the ground under each corner, where the next step will bring them. Returns how far it lies above the wheels, or NaN. */
   private probe(dt: number, f: number, r: number) {

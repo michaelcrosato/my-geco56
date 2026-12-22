@@ -25,7 +25,7 @@ Ask it: `track.at(t, side)` gives `{ pos, dir, right, up, width, bank }` (`t` 0 
 | option | |
 |---|---|
 | `racers` | how many (default 8), or a list: `{ name, color, driver: 'fox', style: 'bolt', skill: 0.9, nerve: 0.4 }`; `player: true` marks yours |
-| `kind` | any that drives: `'car'`, `'bike'`, `'hover'`, `'truck'` … cars want `width: 16` and `length: 1400` |
+| `kind` | any that drives: `'car'`, `'bike'`, `'hover'`, `'truck'` … Without a `track` each gets one that suits it; your own should be `width: 16` and `length: 1400` for cars |
 | `laps`, `difficulty`, `countdown`, `hud` | `difficulty` follows a menu option of that name |
 | `items` | `false`, `true`, or `{ only: ['boost', 'shot'], add: { … } }` |
 | `ghost: 'name'` | saves the best run and races it against you; with `racers: 1, items: false` a time trial |

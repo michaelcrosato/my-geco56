@@ -866,7 +866,7 @@
     "track": {
      "type": "Track",
      "optional": true,
-     "doc": "Made with g.track(). Default: a new one."
+     "doc": "Made with g.track(). Default: a new one that suits the kind."
     },
     "laps": {
      "type": "number",
@@ -2689,7 +2689,7 @@
    "on": "Vehicle",
    "name": "enter",
    "sig": "enter(who: Entity, player?: Player | boolean)",
-   "doc": "Puts a character in the seat, and gives a player the wheel.",
+   "doc": "Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody.",
    "file": "engine/kit/vehicle.ts"
   },
   {
@@ -2717,7 +2717,7 @@
    "on": "Vehicle",
    "name": "leave",
    "sig": "leave()",
-   "doc": "Lets the character out beside it. Returns the character.",
+   "doc": "Lets them out beside it, back under their player's control. Returns who it was.",
    "file": "engine/kit/vehicle.ts"
   },
   {

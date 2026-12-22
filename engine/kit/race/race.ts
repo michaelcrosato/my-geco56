@@ -6,7 +6,7 @@ import { check, fail, pickNamed, warn } from '../../core/errors'
 import { clamp, lerp, Rng, type Tint } from '../../core/math'
 import { Player } from '../../input/input'
 import { iconSvg } from '../../ui/icons'
-import type { Track, TrackStyle } from '../../world/track'
+import type { Track, TrackOptions } from '../../world/track'
 import { Vehicle, type TuningOptions, type VehicleKind } from '../vehicle'
 import { Driver } from './driver'
 import { clock, ordinal, RaceHud } from './hud'
@@ -35,7 +35,7 @@ export interface RacerOptions extends TuningOptions {
 }
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export interface RaceOptions {
-  /** Made with g.track(). Default: a new one. */
+  /** Made with g.track(). Default: a new one that suits the kind. */
   track?: Track
   /** Default 3. */
   laps?: number
@@ -82,6 +82,8 @@ const CAST: [name: string, driver: string, style: string, color: string, accent:
 ]
 /** Skill, pace and how far the field may stretch, for each difficulty. */
 const LEVELS: Record<Difficulty, { pace: number; skill: number; band: [number, number] }> = { easy: { pace: 0.83, skill: -0.28, band: [0.13, 0.03] }, normal: { pace: 0.905, skill: 0, band: [0.12, 0.055] }, hard: { pace: 0.965, skill: 0.18, band: [0.08, 0.07] } }
+/** A circuit that suits each kind, when the game brings none. */
+const CIRCUIT: Partial<Record<VehicleKind, TrackOptions>> = { car: { style: 'city', width: 16, generate: { length: 1400 } }, racer: { width: 18, generate: { length: 2000 } }, truck: { style: 'dirt', width: 18, generate: { length: 1100 } }, buggy: { style: 'desert', width: 15, generate: { length: 1000 } }, bike: { style: 'castle', width: 12, generate: { length: 1100 } }, hover: { style: 'neon', width: 18, generate: { length: 1500 } }, board: { style: 'snow', width: 11, generate: { length: 600, hills: 1.2 }, ramps: 2 }, tank: { style: 'dirt', width: 16, generate: { length: 500 } } }
 const GO = 3.3, _v = new Vector3()
 
 export class Race {
@@ -94,9 +96,9 @@ export class Race {
   /** @internal */ readonly root = new Object3D(); readonly huds: RaceHud[] = []
   readonly difficulty: Difficulty; private rng: Rng; private count = 4; private overT = 0; private ghost?: Ghost
   constructor(readonly g: Game, readonly o: RaceOptions) {
-    const T = this.track = o.track ?? g.track(), G = g as any, demo = !!G.demo; this.laps = o.laps ?? (T.closed ? 3 : 1); this.rng = new Rng(`race/${g.seed}`)
+    const T = this.track = o.track ?? g.track(CIRCUIT[o.kind ?? 'kart'] ?? {}), G = g as any, demo = !!G.demo; this.laps = o.laps ?? (T.closed ? 3 : 1); this.rng = new Rng(`race/${g.seed}`)
     if (!(this.laps >= 1 && Number.isInteger(this.laps))) fail(`g.race: laps is ${o.laps}.`, 'Use a whole number from 1 up.'); const wish = o.difficulty ?? (() => { try { return G.option?.('difficulty') } catch { return undefined } })(), level = String(wish ?? 'normal').toLowerCase(); this.difficulty = level in LEVELS ? level as Difficulty : 'normal'; if (o.difficulty) pickNamed(LEVELS, o.difficulty, 'difficulty', 'g.race')
-    this.root.name = 'race'; g.scene.add(this.root); const kind = o.kind ?? 'kart', people = g.players.filter((p) => !demo && (!p.bot || p.think === undefined)).filter((p) => !p.bot), given = Array.isArray(o.racers) ? o.racers : undefined, total = given ? given.length : Math.max(people.length, o.racers === undefined ? 8 : o.racers as number)
+    this.root.name = 'race'; g.scene.add(this.root); const kind = o.kind ?? 'kart', people = g.players.filter((p) => !demo && !p.bot), given = Array.isArray(o.racers) ? o.racers : undefined, total = given ? given.length : Math.max(people.length, o.racers === undefined ? 8 : o.racers as number)
     if (!(total >= 1 && total <= 24)) fail(`g.race: ${total} racers is out of range.`, 'Use 1 to 24; 8 or 12 make a good field.'); const cast = this.rng.shuffle(CAST.map((_, i) => i)), used = new Set<string>()
     // People start at the back, so that there is something to overtake.
     const seats: (RacerOptions & { p?: Player })[] = []; for (let i = 0; i < total; i++) { const r: RacerOptions = given ? check(given[i], 'RacerOptions', `g.race → racers[${i}]`) : {}; seats.push({ ...r, p: demo ? undefined : r.player instanceof Player ? r.player : r.player === true ? g.player : undefined }) }
@@ -161,6 +163,8 @@ export class Race {
       }
       if (n.dist > T.limit || v.pos.y < T.level(n) - 2.6) { r._wish += dt; if (r._wish > 0.9) this.bring(r) } else r._wish = 0
       // Computer drivers: a gentle hand on the pace keeps the field together.
+      // Someone who left an online race is played on by the computer.
+      if (r.player?.bot && !r.driver) { r.driver = new Driver(v, T, { skill: 0.6, nerve: 0.4, lane: 0 }, `left/${r.index}`); v.control(false) }
       if (r.driver) {
         let pace = r._pace; if (lead && !lead.done && r !== lead) { const ahead = this.gap(lead, r) - (14 - r.index * 7); pace *= ahead > 0 ? 1 - L.band[0] * clamp(ahead / 130) : 1 + L.band[1] * clamp(-ahead / 90) } if (r.player) pace = 0.8; v.pace = pace * (r.star > 0 ? 1.14 : 1); scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); if (idle > 3.6) this.bring(r)
         if (r.item && !r.done && r.heldFor > r._delay * 0.4) { const def = this.items.defs[r.item]; if (def.when ? def.when(this, r) || r.heldFor > 14 : r.heldFor > r._delay) { this.items.use(r); r._delay = this.rng.range(1.2, 4.5) } }
@@ -235,4 +239,4 @@ export class Cup {
   }
   reset() { this.index = 0; this.total.clear() }
 }
-export type { ItemOptions, ItemsOptions, TrackStyle }
+export type { ItemOptions, ItemsOptions }
