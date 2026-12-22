@@ -86,6 +86,7 @@ export class Ai {
     const o: BrainOptions = typeof what === 'string' ? { ...more, kind: what } : typeof what === 'function' ? { ...more, states: { think: what }, start: 'think' } : { ...what, ...more }; check(o, 'BrainOptions', 'g.brain')
     const KINDS: Record<string, KindDef> = (e as any)._minds ?? FEET, wheels = KINDS !== FEET // vehicles have minds of their own
     if (o.kind && !KINDS[o.kind]) fail(`g.brain(): there is no behaviour called "${o.kind}"${wheels ? ' for a vehicle' : FLY.includes(o.kind) ? ' on foot: it is for vehicles' : ''}.`, `${suggest(o.kind, Object.keys(KINDS))} Or write your own: g.brain(e, { states: { … } }).`)
+    if (!o.kind && !o.states && o.attacks) o = { ...o, kind: 'melee' } // who has attacks fights
     if (!o.kind && !o.states) fail('g.brain() was not told how to behave.', `Pass one of: ${Object.keys(KINDS).join(', ')}, or { states: { … } }, or a function that runs on every step.`)
     const def = KINDS[o.kind ?? 'custom'] ?? FEET.custom, full = { ...BASE, ...def.set } as Full; for (const k in o) if ((o as any)[k] !== undefined) (full as any)[k] = (o as any)[k]
     if (e.brain) e.brain.end(); const L = wheels && (o.leader ?? (o.kind === 'wingman' ? this.g.players.find((p) => p.entity?.alive)?.entity : undefined)); if (L && !e.team) e.team = L.team ??= 'us'; if (!def.peaceful) e.team ??= 'enemy'

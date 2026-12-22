@@ -177,3 +177,14 @@ export function docs(what) {
   let body = out.join('\n\n---\n\n'); if (body.length > LIMIT) { body = body.slice(0, body.lastIndexOf('\n', LIMIT - 200)); body += '\n(cut here: ask for its parts one by one)' }
   return rest.length ? `${body}\n\n---\n\nThe answer is full. The rest: ./geco docs ${rest.join(' ')}` : body
 }
+
+// ---- how much was read ----
+const TALLY = path.join(ROOT, '.cache', 'docs-read.json')
+/** Somebody new begins to read. */
+export function unread() { fs.rmSync(TALLY, { force: true }) }
+/** Counts what was printed. Whoever has read a lot is told what it costs: agents pay for it again with every later call. */
+export function tally(chars) {
+  let all = 0; try { all = JSON.parse(fs.readFileSync(TALLY, 'utf8')).chars } catch { /* the first page */ }
+  const now = all + chars; fs.mkdirSync(path.dirname(TALLY), { recursive: true }); fs.writeFileSync(TALLY, JSON.stringify({ chars: now }))
+  return now > 40000 && Math.floor(now / 15000) > Math.floor(all / 15000) ? `\n(${Math.round(now / 1000)},000 characters of docs read so far, about ${Math.round(now * 0.45 / 1000)},000 tokens, and each of your next calls sends them again. The pages for your kind of game, models and ui are enough to write a whole first version; guess the rest, ./geco check names every wrong option with the right one.)` : ''
+}

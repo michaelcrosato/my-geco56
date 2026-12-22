@@ -28,3 +28,8 @@ test('rooms, streets and liquids draw', async () => {
   await fine('levels', `g.sky(); const l = ['dungeon', 'house', 'scifi', 'cave', 'city'].map((style, i) => g.level(${JSON.stringify(MAP)}, { style: style as any, at: [i * 60, 0, 0], liquid: (['water', 'lava', 'acid', 'pit', 'water'] as const)[i] })); g.state.views = l.map((x) => [x.at(7, 6).setY(1.8).toArray(), x.at(3, 5).toArray()])`)
 })
 test('a race track draws', async () => { for (const style of ['neon', 'ice']) await fine(style, `g.sky({ time: 21 }); g.track({ seed: 4, style: '${style}' }); ${CAST}`, [[[0, 40, -60], [0, 0, 0]], [[0, 3, 0], [30, 1, 30]]]) })
+test('a level seen from above draws everything in it: the hero behind walls, unlit things, effects, marks', async () => {
+  const s = await play(`const l = g.level(['#########', '#...#...#', '#...+...#', '#...#...#', '#########'], { style: 'cave' }); const h = g.character('toy_knight', { pos: l.at(2, 2), control: true, camera: 'top', tag: 'h' }); g.character('orc', { pos: l.at(6, 2), tag: 'enemy', brain: { attacks: ['ring'] } }); g.creature('slime', { pos: l.at(2, 3) })
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#fff' })); m.position.copy(l.at(3, 1)); g.scene.add(m); g.fx('fire', l.at(1, 1)); g.ghost?.(h); h.wear?.(0.2)`, { sees: true, page: { width: 320, height: 200 } })
+  for (let i = 0; i < 4; i++) { await s.run(0.4); await s.eval(() => window.__geco.draw()) } assert.deepEqual(s.complaints.slice(0, 2), []); await s.close()
+})

@@ -103,13 +103,10 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 7. **Reasons to come back**: levels with stars, difficulty, records, unlocks, a second player.
 
 ## How to work
-**Every call sends your whole conversation again**, so forty calls cost half of eighty, and what you print or read is paid for in every later call. Ask for everything you know you need in one command: several pages, several searches, several plays. Send a command and the Read of its picture in one message: they run in order. Write whole files, change many things between two checks. A sheet of pictures costs about 2,000 tokens.
+**Every call sends your whole conversation again**, so forty calls cost half of eighty, and what you print or read is paid for in every later call. Ask for everything you know you need in one command: several pages, several searches, several plays. Send a command and the Read of its picture in one message: they run in order. Write whole files, change many things between two checks.
 
-1. Read the pages for your kind of game in one go. Decide idea, look, levels and finale before you type.
-2. Write the whole game at once in a few files, with numbers in tables at the top. `./geco check` until it says "All good", then look at `./geco tour`.
-3. **Then let fresh helpers polish it.** Your conversation is heavy by now; a helper's is empty, and its eyes are fresh. Write `games/my-game/NOTES.md` (ten lines: the idea, what is finished, what is weak) and start helpers with your Agent tool, one after the other, each with one job: *"Read GUIDE.md, run `./geco brief my-game`, then … Repair what you find. Answer in ten lines."*
-   - A demanding player: plays every level, lists the fifteen weakest things in looks, feel and sound, repairs them.
-   - A tester: tests that win and lose the whole game, difficulty (`play --auto`), the ending, reasons to come back.
-   - A designer: title, menus, display, help and results on computer, phone, upright phone and TV; controller and touch.
-4. Look at the last `tour` yourself, send back what does not convince you, then `./geco build my-game --out game.html`.
+1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
+2. Write the whole game at once in a few files, with numbers in tables at the top. `./geco check` until it says "All good", one look at `./geco tour`, repair what is broken. Write `games/my-game/NOTES.md`: ten lines on the idea, what is finished, what is weak.
+3. **Hand over the polishing.** In past games eight to nine tenths of all tokens went into the calls after this point, because each sent a long conversation again. A helper's is empty and its eyes are fresh. Start three, one after the other, with your Agent tool (general-purpose) and this prompt: *"In <this folder> run `./geco brief my-game --job player` and do what it says."* Then `--job tester`, then `--job designer`. Do not repeat their work.
+4. One last `./geco tour`. Send a helper back for what does not convince you. Then `./geco build my-game --out game.html`, which also proves the file: no scripts of your own for that.
 5. Done when `check` says "All good", a test wins the whole game, and you would be proud of every picture: title, play, phone, TV.
