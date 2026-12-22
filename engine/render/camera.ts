@@ -72,8 +72,6 @@ export class CameraRig {
   roll = 0
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
-  // The chase view keeps its own up and forward, so it can follow a road through hills and loops.
-  private cu = new Vector3(0, 1, 0); private cf = new Vector3(0, 0, 1); private rise = 0; private stretch = 0; private wide = 0; private lean = 0
   private film?: { t: number; dur: number; a: Vector3; b: Vector3; la: Vector3; lb: Vector3; done: () => void }
   /** Seconds a cutscene shot has left, or 0. */
   get inShot() { return this.film ? this.film.dur - this.film.t : 0 }
@@ -178,6 +176,8 @@ export class CameraRig {
     cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.fresh = false; this.finish(dt, fov)
   }
+  // The chase view keeps its own up and forward, so it can follow a road through hills and loops.
+  private cu = new Vector3(0, 1, 0); private cf = new Vector3(0, 0, 1); private rise = 0; private stretch = 0; private wide = 0; private lean = 0
   /** Behind something fast: looks where it is going rather than where it points, tilts with the ground, drops back on a boost. */
   private chase(dt: number, T: Entity & ChaseTarget, fov: number) {
     const cam = this.three, o = this.o, D = DEFAULTS.chase, q = T._ob.quaternion, fresh = this.fresh, k = (rate: number) => fresh ? 1 : 1 - Math.exp(-rate * dt), quick = (o.lag ?? D.lag) / D.lag
