@@ -7,6 +7,7 @@ import { build } from 'esbuild'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser } from '../tools/browser.mjs'
 import { net } from '../tools/net.mjs'
+import { play } from './harness.mjs'
 import { startRelay } from '../tools/relay.mjs'
 
 const dirs = []; after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -60,6 +61,12 @@ test('only what changed travels, and the log gives back every step', async () =>
   const copy = new Log(100); for (let from = 100; copy.last < 399;) { const p = new Writer(); from = log.write(p, copy.last + 1, 300) + 1; copy.read(new Reader(p.done())); copy.read(new Reader(p.done())) }
   let now = new Uint8Array(FRAME_BYTES); for (let i = 0; i < 300; i++) { getChange(new Reader(copy.get(100 + i)), now); assert.deepEqual([...now], [...frames[i]]) }
   copy.drop(250); assert.equal(copy.first, 250); assert.deepEqual([...copy.get(399)], [...log.get(399)]); copy.cut(300); assert.equal(copy.last, 299); assert.deepEqual([...copy.get(299)], [...log.get(299)]); const gap = new Writer(); log.write(gap, 310, 1e6); copy.read(new Reader(gap.done())); assert.equal(copy.last, 299)
+})
+test('drawing never moves the physics on; what stands in a zone from the start touches it, what was only made there does not', async () => {
+  const s = await play(`const log: string[] = (g.state.log = []); const zone = g.box({ pos: [0, 1, 0], size: 2, body: 'sensor' }); zone.on('touch', (o) => log.push('in ' + o.name)); zone.on('untouch', (o) => log.push('out ' + o.name))
+    g.box({ pos: [0, 0, 0], size: [30, 0.2, 30] }); g.box({ pos: [0, 0.6, 0], size: 0.5, body: 'dynamic', name: 'stands' }); const m = g.box({ pos: [0.5, 1, 0], size: 0.4, body: 'kinematic', name: 'made here' }); g.ray([0, 9, 0], { x: 0, y: -1, z: 0 }); m.pos.set(9, 1, 0)
+    g.frame(() => { if (!g.state.wall && g.time > 0.5) { g.state.wall = 1; const w = g.box({ pos: [0, 5, 0], body: 'static' }); g.state.seen = [g.ray([0, 9, 0], { x: 0, y: -1, z: 0 })!.entity!.name || 'box', g.time]; w.remove() } })`)
+  await s.run(1); assert.deepEqual(await s.eval((g) => g.state.log), ['in stands']); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('three machines play the same game, with physics, dice, timers and computer players', async () => {
   const s = await room(3, ARENA, { config: 'bots: true' }); await s.all(move); await new Promise((r) => setTimeout(r, 3500)); await s.same()
