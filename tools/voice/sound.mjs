@@ -60,7 +60,7 @@ export function melody(x, sr, lo = 60, hi = 420) {
 /** Every way a line can sound beside plain: how it changes voice and pace (rate: 0.8 is a fifth deeper), how much it is packed, and what is done to it. make gives the samples, or [samples, seconds the speech begins later]. */
 export const EFFECTS = {
   // A headset: no lows, no highs, driven hard, with a click and a breath of noise at both ends.
-  radio: { rate: 1, pace: 1, kbps: 32, make(x, sr, rnd) {
+  radio: { rate: 1, pace: 1, kbps: 40, make(x, sr, rnd) {
     let v = chain(x, sr, ['high', 340, 0.8], ['high', 340, 0.8], ['low', 3300, 0.8], ['peak', 1700, 0.9, 5]); v = press(v, sr, { over: -10, ratio: 5, release: 0.06 }); const p = peak(v); for (let i = 0; i < v.length; i++) v[i] /= p; v = chain(drive(v, 2.3), sr, ['low', 3500, 0.8], ['low', 3500, 0.8], ['high', 300])
     const lead = Math.round(0.09 * sr), tail = Math.round(0.13 * sr), n = lead + v.length + tail, hiss = Float32Array.from({ length: n }, () => rnd() * 2 - 1), h = chain(hiss, sr, ['high', 700], ['low', 3000]), y = new Float32Array(n)
     for (let i = 0; i < n; i++) { const a = i / lead, b = (i - lead - v.length) / tail, burst = a < 1 ? 0.34 * Math.exp(-a * 3.2) * Math.min(1, a * 30) : b > 0 ? 0.4 * Math.exp(-((b - 0.25) ** 2) * 14) * Math.min(1, (1 - b) * 12) : 0; y[i] = h[i] * (burst + 0.018) } for (let i = 0; i < v.length; i++) y[i + lead] += v[i] * 0.7; return [y, 0.09]
@@ -113,8 +113,8 @@ export function mouth(x, sr, seconds, from = 0) {
   const top = [...e].sort((a, b) => a - b)[Math.floor(e.length * 0.92)] || 1; return e.map((v) => Math.min(9, Math.round(9 * (Math.max(0, v / top - 0.06) ** 0.8)))).join('')
 }
 
-/** An mp3 file, mono, at a fixed number of kilobits per second. */
+/** An mp3 file, mono, at a fixed number of kilobits per second: 40 or more. Below that the encoder changes the sample rate, and does it wrong: what comes out is silence. */
 export function mp3(x, sr, kbps, lame) {
   const e = new lame.Mp3Encoder(1, sr, kbps), s = Int16Array.from(x, (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32767)))), out = [], add = (b) => { if (b.length) out.push(Buffer.from(b.buffer, b.byteOffset, b.byteLength)) }
-  for (let i = 0; i < s.length; i += 1152) add(e.encodeBuffer(s.subarray(i, i + 1152))); add(e.flush()); return Buffer.concat(out)
+  for (let i = 0; i < s.length; i += 1152) add(e.encodeBuffer(s.subarray(i, i + 1152))); add(e.flush()); const file = Buffer.concat(out); if (sr === 24000 && (file[2] >> 2 & 3) !== 1) throw new Error(`the mp3 encoder changed the sample rate at ${kbps} kbps`); return file
 }

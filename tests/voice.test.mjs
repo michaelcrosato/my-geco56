@@ -131,11 +131,15 @@ test('mistakes explain themselves', async () => {
 test('a machine without the recorder is told once how to get it, and fetches nothing', () => {
   const f = path.join(tmp, 'needs.ts'); fs.writeFileSync(f, `g.say('A', 'Hello.', { voice: 'nova' }); g.say('A', 'Good bye.', { voice: 'nova' })`)
   const r = spawnSync(process.execPath, ['-e', `import('${path.join(ROOT, 'tools/voice.mjs')}').then(async (m) => { m.voices.cache = '${path.join(tmp, 'none')}'; const v = await m.recordGame(['${f}']); console.log(JSON.stringify([v.assets.length, v.warnings, v.about.on])) })`], { encoding: 'utf8', env: { ...process.env, GECO_VOICE_HOME: path.join(tmp, 'home'), GECO_VOICE: '' } })
-  const [n, warnings, on] = JSON.parse(r.stdout); assert.equal(n, 0); assert.equal(on, false); assert.equal(warnings.length, 1); assert.match(warnings[0], /2 recorded lines babble[\s\S]*Fix: run \.\/setup/); assert.ok(!fs.existsSync(path.join(tmp, 'home')))
+  const [n, warnings, on] = JSON.parse(r.stdout); assert.equal(n, 0); assert.equal(on, false); assert.equal(warnings.length, 1); assert.match(warnings[0], /2 lines with a recorded voice only babble[\s\S]*Fix: run \.\/setup/); assert.ok(!fs.existsSync(path.join(tmp, 'home')))
 })
-test('the recorder speaks a line, levelled and small', { skip: state() !== 'ready' && 'the recorder is not installed' }, async () => {
-  const f = path.join(tmp, 'real.ts'); fs.writeFileSync(f, `g.say('A', 'Red Two, break left!', { voice: 'nova' })`); const t0 = Date.now(), r = await recordGame([f]), [[key, mp3, meta, label]] = r.assets
-  assert.deepEqual(r.warnings, []); assert.equal(key, 'voice:' + S.lineName({ voice: 'nova' }, 'Red Two, break left!')); assert.match(label, /nova.*Red Two/); assert.ok(meta.dur > 0.8 && meta.dur < 3 && meta.all >= meta.dur, JSON.stringify(meta)); assert.ok(mp3.length / meta.all < 8200, `${(mp3.length / meta.all / 1000).toFixed(1)} KB a second`)
-  const times = S.wordTimes(meta.w); assert.equal(times.length, 4); assert.ok(times.every((t, i) => t < meta.dur && (!i || t > times[i - 1])), times.join(' ')); assert.ok(meta.m.length >= Math.floor(meta.dur * 20) - 1)
-  const t1 = Date.now(); await recordGame([f]); assert.ok(Date.now() - t1 < Math.min(1500, t1 - t0), 'the second time it is taken from the cache')
+test('the recorder speaks lines, small and as loud in the browser as they should be', { skip: state() !== 'ready' && 'the recorder is not installed' }, async () => {
+  const f = path.join(tmp, 'real.ts'); fs.writeFileSync(f, `g.say('A', 'Red Two, break left!', { voice: 'nova' }); g.say('A', 'Red Two, break left!', { voice: 'nova', as: 'radio' })`); const t0 = Date.now(), r = await recordGame([f]); assert.deepEqual(r.warnings, []); assert.equal(r.assets.length, 2)
+  const s = await play(''); for (const [i, [key, mp3, meta, label]] of r.assets.entries()) {
+    assert.equal(key, 'voice:' + S.lineName({ voice: 'nova', as: i ? 'radio' : undefined }, 'Red Two, break left!')); assert.match(label, /nova.*Red Two/); assert.ok(meta.dur > 0.8 && meta.dur < 3 && meta.all >= meta.dur, JSON.stringify(meta)); assert.ok(mp3.length / meta.all < 8200, `${(mp3.length / meta.all / 1000).toFixed(1)} KB a second`)
+    const times = S.wordTimes(meta.w); assert.equal(times.length, 4); assert.ok(times.every((t, i) => t < meta.dur && (!i || t > times[i - 1])), times.join(' ')); assert.ok(meta.m.length >= Math.floor(meta.dur * 20) - 1)
+    const [x, sr] = await s.page.evaluate(async (b) => { const a = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer); return [Array.from(a.getChannelData(0)), a.sampleRate] }, mp3.toString('base64'))
+    assert.ok(Math.abs(loudness(Float32Array.from(x), sr) + 17) < 2, `${loudness(Float32Array.from(x), sr).toFixed(1)} dB`); assert.ok(Math.abs(x.length / sr - meta.all) < 0.25)
+  }
+  await s.close(); const t1 = Date.now(); await recordGame([f]); assert.ok(Date.now() - t1 < Math.min(1500, t1 - t0), 'the second time they are taken from the cache')
 })

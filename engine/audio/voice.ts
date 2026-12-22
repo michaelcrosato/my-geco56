@@ -4,7 +4,7 @@ import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { Rng, toVec, type Place } from '../core/math'
-import { fail, suggest, warn } from '../core/errors'
+import { fail, report, suggest, warn } from '../core/errors'
 import { cook, polish, type RecipeOptions } from './dsp'
 import { SPEAKERS, VOICE_EFFECTS, VOICE_NAMES, lineName, type LineMeta, type Voiced, type VoiceEffect, type VoiceName } from './lines'
 import { Emitter, soft, type Mixer } from './mixer'
@@ -109,7 +109,7 @@ const unpacked = new WeakMap<Mixer, Map<string, Promise<AudioBuffer | undefined>
 /** The samples of a recording. A few are kept, since people repeat themselves; all of them would fill a phone. */
 function unpack(m: Mixer, name: string) {
   let kept = unpacked.get(m); if (!kept) unpacked.set(m, kept = new Map()); let p = kept.get(name)
-  if (!p) { p = m.g.assets.bytes('voice', name).then((b) => m.bank.decode(b, 24000)).catch(() => undefined); if (kept.size > 7) kept.delete(kept.keys().next().value!) } else kept.delete(name)
+  if (!p) { p = m.g.assets.bytes('voice', name).then((b) => m.bank.decode(b, 24000)).catch((e) => { report(new Error(`The recording "${name}" could not be decoded (${e?.message ?? e}).\n  Fix: delete .cache/voice and build again.`)); return undefined }); if (kept.size > 7) kept.delete(kept.keys().next().value!) } else kept.delete(name)
   kept.set(name, p); return p
 }
 /** The silence an mp3 begins with depends on the browser; the recording itself begins at once. */

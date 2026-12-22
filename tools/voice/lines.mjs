@@ -13,6 +13,8 @@ class Fn { constructor(node, scope) { this.node = node; this.scope = scope } }
 /** Somebody or something in the world, with the options it was made with. */
 class Who { constructor(model, opts, scope) { this.model = model; this.opts = opts; this.scope = scope } }
 class Mod { constructor(file) { this.file = file } }
+/** Calls of the game that give or do something else than make a thing. */
+const LOOK = /^(find|all|near|nearest|count|pick|shuffle|say|speak|ask|menu|wait|until|tween|option|int|range|chance|after|every|update|frame|on|emit|go|win|lose|use|music|sfx|fx|cutscene|onEnd|shake|flash|camera|sky)$/
 const TEXTS = ['text', 'say', 'line', 'lines', 'spoken'], NAMES = ['who', 'by', 'name', 'speaker', 'from', 'actor', 'character']
 const isFn = (n) => ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) || ts.isConstructorDeclaration(n) || ts.isGetAccessor(n) || ts.isSetAccessor(n)
 const bare = (n) => { while (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isSatisfiesExpression?.(n) || ts.isNonNullExpression(n) || ts.isTypeAssertionExpression?.(n) || ts.isAwaitExpression(n)) n = n.expression; return n }
@@ -23,7 +25,7 @@ const nameOf = (n) => !n ? undefined : ts.isIdentifier(n) || ts.isStringLiteralL
 
 class Reader {
   constructor(files) {
-    this.files = new Map(); this.locals = new Map(); this.sets = new Map(); this.fields = new Map(); this.calls = new Map(); this.methods = new Map(); this.passed = new Map(); this.ids = new Map(); this.objects = []; this.arrays = []; this.says = []; this.made = []; this.busy = new Set(); this.steps = 0; this.frame = 0; this.depth = 0
+    this.files = new Map(); this.locals = new Map(); this.sets = new Map(); this.fields = new Map(); this.calls = new Map(); this.methods = new Map(); this.passed = new Map(); this.ids = new Map(); this.byTag = new Map(); this.objects = []; this.arrays = []; this.says = []; this.made = []; this.busy = new Set(); this.steps = 0; this.frame = 0; this.depth = 0
     for (const f of files) { const code = f.code ?? fs.readFileSync(f.path, 'utf8'), json = f.path.endsWith('.json'); this.files.set(f.path, ts.createSourceFile(f.path, json ? `export default ${code}` : code, ts.ScriptTarget.ES2022, true, json ? ts.ScriptKind.TS : undefined)) }
     for (const s of this.files.values()) this.declare(s); for (const s of this.files.values()) this.index(s)
   }
@@ -137,10 +139,13 @@ class Reader {
     if (m === 'on' && isGame(c.expression)) { const tag = call.arguments[i + 1]; if (tag && i + 1 < back) return this.ev(tag, null, world).flatMap(([t, w]) => typeof t === 'string' ? this.tagged(t, w) : [[t, w]]) }
     return [[ANY, world]]
   }
-  /** Everybody who was made with a tag. */
+  /** Everybody who was made with a tag. Worked out once; what a loop chose for each of them joins the world that asks. */
   tagged(tag, world) {
-    const out = []; for (const n of this.made) for (const [v, w] of this.ev(n, null, world)) if (v instanceof Who && this.tags(v, w).includes(tag)) out.push([v, w]); return out.length ? out.slice(0, MOST) : [[ANY, world]]
+    let l = this.byTag.get(tag); if (!l) { this.byTag.set(tag, l = []); const all = []; for (const n of this.makers()) for (const [v, w] of this.ev(n, null, null)) if (v instanceof Who && this.tags(v, w).includes(tag)) all.push([v, w]); this.byTag.set(tag, l = all.slice(0, MOST)) }
+    return l.length ? l.map(([v, w]) => { let out = world; for (let x = w; x; x = x.up) if (!got(out, x.key)) out = put(out, x.key, x.value); return [v, out] }) : [[ANY, world]]
   }
+  /** Calls that put something into the world. */
+  makers() { return this.made.filter((n) => !LOOK.test(bare(n.expression).name.text)) }
   tags(who, world) { if (!who.opts) return []; return this.prop(who.opts, 'tag', world).flatMap(([t, w]) => t instanceof Arr ? this.items(t, w).map(([x]) => x) : [t]).filter((t) => typeof t === 'string') }
 
   keys(o, world) { if (this.depth > 70) return []; if (o instanceof Arr) return this.items(o, world).map((_, i) => i); return o.node.properties.flatMap((p) => ts.isSpreadAssignment(p) ? this.ev(p.expression, o.scope, world).flatMap(([x, w]) => x instanceof Obj ? this.keys(x, w) : []) : nameOf(p.name) ?? []) }
@@ -229,7 +234,7 @@ class Reader {
     if (isGame(on)) {
       if (m === 'pick') return first().flatMap(([l, w]) => { const key = this.choice(n, scope); void key; return this.items(l, w) }); if (m === 'shuffle') return first()
       if (/^(find|all|near|nearest)$/.test(m)) { const t = args[m === 'near' ? 2 : m === 'nearest' ? 1 : 0]; return t ? this.ev(t, scope, world).flatMap(([tag, w]) => { const who = typeof tag === 'string' ? this.tagged(tag, w) : [[ANY, w]]; return /^(all|near)$/.test(m) ? [[new Arr([{ make: () => who }]), w]] : who }) : [[ANY, world]] }
-      if (/^(say|speak|ask|menu|wait|until|tween|option|int|range|chance|after|every|music|sfx|fx)$/.test(m)) return [[ANY, world]]
+      if (LOOK.test(m)) return [[ANY, world]]
       const o = [...args].reverse().find((a) => ts.isObjectLiteralExpression(bare(a)) || ts.isIdentifier(bare(a)) || ts.isPropertyAccessExpression(bare(a)) || ts.isCallExpression(bare(a))); if (!o) return [[new Who(nameOf(args[0] && bare(args[0])), undefined, scope), world]]
       return this.ev(o, scope, world).flatMap(([v, w]) => (args[0] && args[0] !== o ? this.ev(args[0], scope, w) : [[undefined, w]]).map(([model, y]) => [new Who(typeof model === 'string' ? model : undefined, v instanceof Obj ? v : undefined, scope), y]))
     }
@@ -286,11 +291,10 @@ function specs(r, v, world, what = 'voice', deep = 0) {
 /**
  * Every line of a game that a recorded voice speaks.
  * files: [{ path, code? }]. people: the names of the recorded voices. kinds: the babbling ones.
- * Gives { lines: [{ text, voice, as, pace, pitch, at }], notes: [{ kind, at, code }] }, or nothing when the game names no voice.
+ * Gives { lines: [{ text, voice, as, pace, pitch, at }], notes: [{ kind, at, … }] }.
  */
 export function findLines(files, people, kinds = []) {
-  const code = files.map((f) => f.code ?? fs.readFileSync(f.path, 'utf8')); if (!code.some((c) => /\b(voice|cast|kind|speak)\b/.test(c)) || !code.some((c) => people.some((p) => new RegExp(`(['"\`])${p}\\1`).test(c)))) if (!code.some((c) => /\bcast\s*:|\bvoice\s*:\s*['"`{]/.test(c))) return { lines: [], notes: [] }
-  const r = new Reader(files.map((f, i) => ({ path: f.path, code: code[i] }))), lines = new Map(), notes = [], cast = new Map(), literal = new Set(), known = new Set(people), babble = new Set(kinds), spoke = new Set(); let lost = 0
+  const r = new Reader(files), lines = new Map(), notes = [], cast = new Map(), literal = new Set(), known = new Set(people), babble = new Set(kinds), spoke = new Set(); let lost = 0
   for (const s of r.files.values()) { const visit = (n) => { if (ts.isStringLiteralLike(n)) literal.add(n.text); ts.forEachChild(n, visit) }; visit(s) }
   const note = (kind, node, more = {}) => { const at = r.where(node); if (!notes.some((n) => n.kind === kind && n.name === more.name && n.at.file === at.file && n.at.line === at.line)) notes.push({ kind, at, ...more }) }
   const add = (spec, text, node) => {
@@ -315,7 +319,7 @@ export function findLines(files, people, kinds = []) {
       return own.flatMap(([b, z]) => (b === undefined ? typeof who === 'string' || who instanceof Who ? inCast(who, z) : [undefined] : [typeof b === 'object' && cast.has(b.voice) ? cast.get(b.voice) : b]).map((x) => [x && x !== ANY ? { ...x, ...Object.fromEntries(Object.entries(s).filter(([, q]) => q !== undefined)) } : x, z]))
     })
   }
-  const everyone = () => { const all = new Map(); for (const s of cast.values()) all.set(JSON.stringify(s), s); for (const n of r.made) for (const [v, w] of r.ev(n, null, null)) if (v instanceof Who && v.opts) for (const [x, y] of r.prop(v.opts, 'voice', w)) for (const [s] of specs(r, x, y)) if (s && s !== ANY && s.voice) all.set(JSON.stringify(s), s); return [...all.values()].filter((s) => known.has(s.voice)) }
+  const everyone = () => { const all = new Map(); for (const s of cast.values()) all.set(JSON.stringify(s), s); for (const n of r.makers()) for (const [v, w] of r.ev(n, null, null)) if (v instanceof Who && v.opts) for (const [x, y] of r.prop(v.opts, 'voice', w)) for (const [s] of specs(r, x, y)) if (s && s !== ANY && s.voice) all.set(JSON.stringify(s), s); return [...all.values()].filter((s) => known.has(s.voice)) }
   const strangers = []
   const heard = (n, who, text, opts, world, what) => {
     for (const [s, w] of voiceOf(who, opts, world, what)) {

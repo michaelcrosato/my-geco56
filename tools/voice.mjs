@@ -69,7 +69,7 @@ export async function recordGame(files) {
   if (missing.length) {
     let how = voices.record ? 'ready' : state(); if (how === 'missing' && voices.install) how = await install(voices.tell)
     if (how === 'ready') { const errors = await (voices.record ?? speak)(missing, CACHE); if (errors.length) warnings.push(`${errors.length} line${errors.length > 1 ? 's' : ''} could not be recorded, and babble: ${errors[0]}.\n  Fix: run ./geco again; if it stays, change the wording.`) }
-    else if (how !== 'switched off with GECO_VOICE=off') warnings.push(`${missing.length === jobs.size ? 'All' : missing.length} ${missing.length} recorded lines babble, because the voices are not installed${how === 'missing' ? '' : `: ${how}`}.\n  Fix: run ./setup. It needs registry.npmjs.org and huggingface.co, once.`.replace(/^All (\d+)/, 'All $1').replace(/^(\d+) \1/, '$1'))
+    else if (how !== 'switched off with GECO_VOICE=off') warnings.push(`${missing.length} line${missing.length > 1 ? 's' : ''} with a recorded voice only babble${missing.length > 1 ? '' : 's'}, because the voices are not installed${how === 'missing' ? '' : `: ${how}`}.\n  Fix: run ./setup. It needs registry.npmjs.org and huggingface.co, once.`)
   }
   for (const j of jobs.values()) {
     let info, sound; try { info = JSON.parse(fs.readFileSync(path.join(CACHE, j.key + '.json'), 'utf8')); sound = fs.readFileSync(path.join(CACHE, j.key + '.mp3')) } catch { continue }
