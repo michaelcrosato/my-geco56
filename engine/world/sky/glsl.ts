@@ -76,7 +76,7 @@ float body( vec3 p, float h, float lod, float fine ) {
   if ( in0 <= 0.0 ) return min( in0 * 0.4, -0.015 );
   float tower = smoothstep( 0.42, 0.7, big ) * smoothstep( 0.35, 0.75, mid ), top = pow( min( in0 * 1.5, 1.0 ), 0.42 ) * mix( mix( 0.13, 0.3, tower ), mix( 0.25, 1.0, tower ), uCloud.z ) - 0.03;
   vec4 n = textureLod( tNoise, q * vec3( 0.17, 0.21, 0.17 ), lod );
-  float grow = 0.3 + 0.7 * smoothstep( 0.0, clamp( top * 0.4, 0.03, 0.16 ), h ); // flat below, billows above, whatever the size of the cloud
+  float grow = 0.3 + 0.7 * smoothstep( 0.0, uMore.x > 0.0 ? 0.16 : clamp( top * 0.4, 0.03, 0.16 ), h ); // flat below, billows above, whatever the size of the cloud; a closed deck stays whole
   float m = top - h - ( ( 1.0 - n.g ) * ( 0.1 + 0.26 * top ) + ( 1.0 - n.b ) * 0.13 + ( 1.0 - n.a ) * 0.04 ) * grow;
   if ( fine > 0.0 && m > -0.07 ) { float l2 = log2( 1.0 + length( p.xz ) * 0.17 ); vec4 e = textureLod( tNoise, q * 0.79 + n.gba * 0.1, l2 ); m -= ( ( 1.0 - e.g ) * 0.062 + ( 1.0 - e.b ) * 0.03 ) * fine * grow; if ( l2 < 2.0 ) m -= ( 1.0 - textureLod( tNoise, q * 3.7 + e.gba * 0.07, l2 ).b ) * 0.022 * fine * ( 1.0 - l2 * 0.5 ); }
   float base = ( n.a - 0.5 ) * 0.03 + ( 1.0 - mid ) * 0.04; return min( m, ( h - base ) * 1.6 );

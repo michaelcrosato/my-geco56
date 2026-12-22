@@ -82,7 +82,7 @@ export const WEATHER = {
   fair: FAIR,
   cloudy: { ...FAIR, clouds: 0.66, thick: 0.75, high: 0.5, grey: 0.12, sun: 0.92, haze: 1.1, wind: 1.2, shade: 0.7 },
   overcast: { ...FAIR, clouds: 1, thick: 0.55, tall: 0.25, high: 0, grey: 0.75, dark: 0.18, sun: 0.22, sky: 1.05, haze: 1.7, wind: 1.1, shade: 0 },
-  fog: { ...FAIR, clouds: 0.85, thick: 0.4, tall: 0.2, high: 0, grey: 0.7, dark: 0.02, sun: 0.4, sky: 1.05, haze: 9, mist: 4, wind: 0.4, shade: 0, wet: 0.15 },
+  fog: { ...FAIR, clouds: 0.95, thick: 0.45, tall: 0.2, high: 0, grey: 0.7, dark: 0.02, sun: 0.4, sky: 1.05, haze: 9, mist: 4, wind: 0.4, shade: 0, wet: 0.15 },
   rain: { ...FAIR, clouds: 1, thick: 0.8, tall: 0.35, high: 0, grey: 0.82, dark: 0.36, sun: 0.14, sky: 0.95, haze: 3, mist: 1.5, wind: 1.5, shade: 0, rain: 0.65, wet: 0.9 },
   storm: { ...FAIR, clouds: 1, thick: 1, tall: 0.6, high: 0, grey: 0.8, dark: 0.58, sun: 0.08, sky: 0.8, haze: 3.4, mist: 1, wind: 2.6, shade: 0, rain: 1, wet: 1, bolts: 9 },
   snow: { ...FAIR, clouds: 1, thick: 0.5, tall: 0.2, high: 0, grey: 0.7, dark: 0.1, sun: 0.32, sky: 0.86, haze: 3.2, mist: 1, wind: 0.7, shade: 0, snow: 0.55, cover: 0.9 },
