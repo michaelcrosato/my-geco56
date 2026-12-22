@@ -157,7 +157,7 @@ void growBlade() {
   float own = aPart.w; vec3 green = col.rgb * mix( 0.42, 1.32, smoothstep( 0.0, 0.95, t ) ) * ( 0.86 + 0.28 * r2 ); green = mix( green, uTip.rgb * ( 0.5 + dot( col.rgb, vec3( 0.6 ) ) ), uTip.a * t * t ); green *= 1.0 + 0.22 * wave * t * gWind.z;
   green = mix( green, col.rgb, smoothstep( uRing.z * 0.35, uRing.z * 0.9, dist ) * 0.75 );
   vec3 petal = uPetal[ int( floor( fract( r1 * 3.7 + spots.b ) * 3.999 ) ) ].rgb * ( 0.82 + 0.3 * r2 ); if ( own > 1.01 ) petal = own > 1.8 ? vec3( 1.0, 0.62, 0.08 ) : petal * mix( 1.0, 0.55, ( own - 1.0 ) * 2.5 );
-  vec3 ink = mix( green, petal, step( 0.5, own ) ); ink *= mix( vec3( 1.0 ), mix( vec3( 0.86 ), sqrt( ink ), 0.2 ), gCover.y ); ink = mix( ink, vec3( 0.84, 0.89, 0.96 ), smoothstep( 0.0, 0.6, gCover.x ) * max( smoothstep( 0.1, 0.9, t + ( r1 - 0.5 ) * 0.7 ) * 0.85, smoothstep( uRing.z * 0.25, uRing.z * 0.8, dist ) * 0.9 ) );
+  vec3 ink = mix( green, petal, step( 0.5, own ) ); ink = mix( ink, ink * 1.05 + vec3( 0.05, 0.07, 0.07 ) * smoothstep( 0.15, 1.0, t ), gCover.y ); ink = mix( ink, vec3( 0.84, 0.89, 0.96 ), smoothstep( 0.0, 0.6, gCover.x ) * max( smoothstep( 0.1, 0.9, t + ( r1 - 0.5 ) * 0.7 ) * 0.85, smoothstep( uRing.z * 0.25, uRing.z * 0.8, dist ) * 0.9 ) );
   vInk = vec4( ink, step( 0.5, own ) * ( uLeaf.y + 0.1 ) );
 }
 `
