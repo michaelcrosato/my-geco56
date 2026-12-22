@@ -96,5 +96,5 @@ export class Crowd {
 g.shade.forEach((l, f) => l.forEach((m, i) => { m.count = cast[f]; m.visible = cast[f] > 0; if (!cast[f]) return; if (i) (m.instanceMatrix.array as Float32Array).set(shade![f].subarray(0, cast[f] * 16)); m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, cast[f] * 16); m.instanceMatrix.needsUpdate = true }))
     }
   }
-  clear() { for (const g of this.groups.values()) g.drop(); this.groups.clear(); this.stale = true }
+  clear() { for (const g of this.groups.values()) { g.drop(); for (const p of g.kind.lods.flat()) p.geo.dispose() } this.groups.clear(); this.stale = true }
 }

@@ -138,7 +138,7 @@ export class Water {
     this.veil.visible = g.render.rigs.some((r) => { const p = r.three.position; return p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 })
     u.uEnv.value = env?.isCubeTexture ? env : null; u.uEnvLod.value = env?.mipmaps?.length ? env.mipmaps.length - 1 : 5
   }
-  remove() { if (!this.alive) return; this.alive = false; this.veil.removeFromParent(); this.veil.geometry.dispose(); (this.veil.material as ShaderMaterial).dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); if (this.late) this.g.render.pipeline.needsCopy = Math.max(0, this.g.render.pipeline.needsCopy - 1) }
+  remove() { if (!this.alive) return; this.alive = false; this.material.uniforms.tFlow.value?.dispose(); this.veil.removeFromParent(); this.veil.geometry.dispose(); (this.veil.material as ShaderMaterial).dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); if (this.late) this.g.render.pipeline.needsCopy = Math.max(0, this.g.render.pipeline.needsCopy - 1) }
 }
 const round = (v: number) => Math.round(v * 4096) / 4096
 /** Rings of points that grow with distance; the shader keeps them around the camera. */
