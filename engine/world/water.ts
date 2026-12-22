@@ -80,7 +80,7 @@ export class Water {
     }
     const m = this.material = new ShaderMaterial({ name: 'water ' + kind, uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: kind !== 'lava', blending: NormalBlending, depthWrite: kind === 'lava', side: DoubleSide, defines: { WAVES, ...(late ? { LATE: 1 } : {}), ...(ssr ? { SSR: 1 } : {}), ...(terrain ? { BED: 1 } : {}), ...(o.path ? { STREAM: 1 } : this.box ? (this.round ? { POOL: 1, ROUND: 1 } : { POOL: 1 }) : { SEA: 1 }), ...(kind === 'lava' ? { LAVA: 1 } : {}) } })
     m.extensions = { ...m.extensions } as any
-    this.mesh = new Mesh(o.path ? this.stream(o) : this.box ? this.pool() : sea(q.name === 'low' ? 48 : 96, q.name === 'low' ? 26 : 52), m); this.mesh.name = m.name; this.mesh.frustumCulled = !!(this.box || o.path); this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = -10; this.mesh.userData.noCollide = true
+    this.mesh = new Mesh(o.path ? this.stream(o) : this.box ? this.pool() : sea(q.name === 'low' ? 48 : 96, q.name === 'low' ? 26 : 52), m); this.mesh.name = m.name; this.mesh.frustumCulled = !!(this.box || o.path); this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = -10; this.mesh.userData.noCollide = this.mesh.userData.noRoof = true
     if (late) { g.render.pipeline.late.add(this.mesh); g.render.pipeline.needsCopy++ } else g.scene.add(this.mesh)
     this.late = late
   }

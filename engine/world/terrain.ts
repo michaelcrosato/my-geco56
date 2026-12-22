@@ -103,7 +103,7 @@ export class Terrain {
     for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = j * (Q + 1) + i, b = a + 1, c = a + Q + 1, d = c + 1; idx.push(a, c, b, b, c, d) }
     const geo = this.geo = new InstancedBufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setIndex(idx)
     this.patches = new InstancedBufferAttribute(new Float32Array((this.T / Q) ** 2 * 3), 3); this.patches.setUsage(DynamicDrawUsage); geo.setAttribute('iPatch', this.patches); geo.instanceCount = 0
-    const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = this.g.render.quality.name !== 'low'; m.userData.noCollide = true
+    const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = this.g.render.quality.name !== 'low'; m.userData.noCollide = m.userData.noRoof = true
     const depth = new MeshDepthMaterial(); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + TERRAIN_VERT).replace('#include <begin_vertex>', 'vec3 transformed = terrainVertex();') }; depth.customProgramCacheKey = () => 'geco-terrain-depth'
     m.customDepthMaterial = depth; return m
   }

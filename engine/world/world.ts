@@ -1,6 +1,6 @@
 // g.world({ biome: 'meadow' }) makes a landscape: land, ground, water, plants, landmarks, light and air. The parts are
 // in the files beside this one; this one holds the options, the World object and what a game calls.
-import { Frustum, Matrix4, Mesh, Object3D, Vector3 } from 'three'
+import { Frustum, Matrix4, Object3D, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
@@ -15,7 +15,6 @@ import { horizon } from './horizon'
 import { LANDMARKS, plainStone, type Landmark } from './landmarks'
 import { Land, type Edge, type XZ } from './land'
 import { mapImage, type WorldMap } from './map'
-import { motes } from './motes'
 import { patchSource } from './patch'
 import { Plants, type PlantRule, type Taken } from './plants'
 import { SPECIES } from './species'
@@ -132,7 +131,7 @@ class World extends Scenery {
   /** Where the landmarks stand. */ readonly landmarks: Landmark[] = []
   /** Objects that belong to the landscape. */ readonly root = new Object3D()
   /** Milliseconds each part took to make. */ readonly timing: Record<string, number> = {}
-  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null; private air?: Mesh
+  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null
 
   constructor(readonly g: Game, o: WorldOptions) {
     const name = o.biome ?? 'meadow', b = pickNamed(BIOMES, name, 'biome', 'g.world'), clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
@@ -151,7 +150,6 @@ class World extends Scenery {
     this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode })); lap('horizon', timing)
     this.sow(o.details ?? 1)
     if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, waves: b.waves }, terrain); waters.push(this.sea); if (b.water !== 'lava') ground.uniforms.uCaustic.value.x = 1; if (land.river) this.sea.course(land.river, land.o.river!.width) }
-    if (b.motes && o.motes !== false) this.air = motes(g, b.motes, terrain)
     this.fence(); lap('water', timing)
     if (o.sky !== false) this.light(o)
     if (o.ambience !== false) (g as any).ambience?.(b.ambience)
@@ -164,7 +162,7 @@ class World extends Scenery {
   }
   private get source(): GroundSource { return { uniforms: this.ground.uniforms, height: this.height, half: this.terrain.half + 30 } }
   private light(o: WorldOptions) {
-    const g = this.g, s = this.def.sky, grass = this.def.ground.grass ?? this.def.ground.layers.a.colors[1], want = { ground: grass, ...s, ...(o.time !== undefined ? { time: o.time } : {}), ...(o.weather !== undefined ? { weather: o.weather } : {}) }
+    const g = this.g, s = this.def.sky, grass = this.def.ground.grass ?? this.def.ground.layers.a.colors[1], want = { ground: grass, ...s, ...(o.time !== undefined ? { time: o.time } : {}), ...(o.weather !== undefined ? { weather: o.weather, amount: undefined } : {}), ...(o.motes === false ? { motes: [] } : {}) }
     const sky = (g as any).sky; if (typeof sky !== 'function') return
     try { sky(want) } catch (e) { if (o.time !== undefined || o.weather !== undefined) throw e; sky() }
   }
@@ -249,10 +247,9 @@ class World extends Scenery {
   get map(): WorldMap { this.settle(); return this.image ??= mapImage(this) }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
     this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60
-    if (this.air) { const u = (this.air.material as any).uniforms, env: any = this.g.scene.environment; u.uEnv.value = env?.isCubeTexture ? env : null; u.uEnvLod.value = env?.mipmaps?.length ? env.mipmaps.length - 1 : 5 }
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(1) }
   }
-  dispose() { if (this.air) { this.air.removeFromParent(); this.air.geometry.dispose(); (this.air.material as any).dispose() } for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }); void freeTexture }
+  dispose() { for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }); void freeTexture }
 }
 const EDGES: Record<Edge, Edge> = { mountains: 'mountains', cliffs: 'cliffs', forest: 'forest', water: 'water', none: 'none' }
 

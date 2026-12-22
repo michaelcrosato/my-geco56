@@ -37,7 +37,7 @@ class Group {
     this.drop(); this.size = Math.max(4, this.mat.length / 16); this.low = shadows
     const make = (p: CrowdPart, layer: number) => {
       const m = new InstancedMesh(p.geo, p.material, 0); m.instanceMatrix = new InstancedBufferAttribute(new Float32Array(this.size * 16), 16); m.instanceMatrix.setUsage(DynamicDrawUsage); if (this.tint && layer === 0) { m.instanceColor = new InstancedBufferAttribute(new Float32Array(this.size * 3), 3); m.instanceColor.setUsage(DynamicDrawUsage) }
-      m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.name = 'crowd:' + this.name; m.userData.noCollide = true; if (p.depth) m.customDepthMaterial = p.depth
+      m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.name = 'crowd:' + this.name; m.userData.noCollide = m.userData.noRoof = true; if (p.depth) m.customDepthMaterial = p.depth
       if (layer) { m.layers.set(1); m.castShadow = true } else m.receiveShadow = true; m.visible = false; this.crowd.root.add(m); return m
     }
     this.meshes = this.kind.lods.map((l) => l.map((p) => make(p, 0))); const top = this.kind.lods.length - 1; this.shade = this.kind.shadow === false ? [] : [shadows, 2].map((l) => this.kind.lods[Math.min(top, l)].map((p) => make(p, 1)))

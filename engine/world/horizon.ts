@@ -41,5 +41,5 @@ export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook):
       .replace('#include <normal_fragment_maps>', '{ vec2 e = texture2D( tNoise, vAt.xz * 0.02 + vAt.y * 0.011 ).rg - 0.5; normal = normalize( normal + ( viewMatrix * vec4( e.x, 0.0, e.y, 0.0 ) ).xyz * ( 0.35 + 0.9 * vWood ) ); }')
   }
   m.customProgramCacheKey = () => 'geco-horizon'
-  const mesh = new Mesh(geo, m); mesh.name = 'horizon'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.noCollide = true; mesh.receiveShadow = false; return mesh
+  const mesh = new Mesh(geo, m); mesh.name = 'horizon'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.noCollide = mesh.userData.noRoof = true; mesh.receiveShadow = false; return mesh
 }

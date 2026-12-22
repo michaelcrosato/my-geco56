@@ -59,7 +59,7 @@ export class Land {
       if (horizon === 'peaks') { const m = T.ridge(x, z, 330, 6, 3), n = T.n(x, z, 200, 3, 4) * 0.5 + 0.5; h += k * (m * m * 0.8 + m * 0.25) * (90 + 130 * n) * far + kk * 6 }
       else if (horizon === 'hills') h += k * (22 + T.n(x, z, 170, 4, 3) * 26 + T.n(x, z, 60, 3, 4) * 6) * far
       else if (horizon === 'mesas') { const m = T.n(x, z, 170, 3, 3); h += k * (T.terrace((smooth(-0.05, 0.3, m) * 62 + smooth(0.25, 0.4, T.n(x, z, 70, 2, 5)) * 24), 21, 0.72)) * far }
-      else if (horizon === 'dunes') h += k * (16 + T.n(x, z, 150, 3, 3) * 16) * far + duneRidge(T, x, z, 95, 6) * 15 * kk * far
+      else if (horizon === 'dunes') { h += k * (16 + T.n(x, z, 150, 3, 3) * 16) * far + duneRidge(T, x, z, 95, 6) * 15 * kk * far; const m = T.n(x, z, 210, 3, 16); if (m > 0.1) h += k * T.terrace(smooth(0.12, 0.34, m) * 84, 28, 0.8) * far }
       else if (horizon === 'spires') { const m = T.n(x, z, 80, 2, 3); h += k * (smooth(0.12, 0.5, m) ** 2 * 120 + T.n(x, z, 150, 3, 4) * 16) * far }
       else if (horizon === 'craters') h += k * (10 + T.ridge(x, z, 260, 4, 3) * 48) * far
       else if (horizon === 'islands') { const m = T.n(x, z, 230, 5, 3); h = Math.max(h, low - 6 + smooth(0.16, 0.6, m) * 78 * smooth(120, 260, r) * far) }

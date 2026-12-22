@@ -89,7 +89,7 @@ export class GrassField {
       const geo = new InstancedBufferGeometry(); geo.setAttribute('aRoot', new BufferAttribute(A, 4)); geo.setAttribute('aPart', new BufferAttribute(V, 4)); geo.setAttribute('aRank', new BufferAttribute(R, 1)); geo.setIndex(new BufferAttribute(I, 1))
       geo.setAttribute('position', new BufferAttribute(new Float32Array(n * nv * 3), 3)); geo.setAttribute('normal', geo.attributes.position)
       const cells = new InstancedBufferAttribute(new Float32Array(2400), 3); cells.setUsage(DynamicDrawUsage); geo.setAttribute('iCell', cells); geo.instanceCount = 0
-      const mesh = new Mesh(geo, this.material); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = `${this.material.name} ${l}`; mesh.userData.noCollide = true; this.root.add(mesh)
+      const mesh = new Mesh(geo, this.material); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = `${this.material.name} ${l}`; mesh.userData.noCollide = mesh.userData.noRoof = true; this.root.add(mesh)
       this.rings.push({ from: cuts[l], to: cuts[l + 1], geo, cells, n: 0, mesh })
     }
   }
