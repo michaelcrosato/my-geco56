@@ -1,11 +1,10 @@
 import { Object3D, Scene, Vector3 } from 'three'
 import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
-import { Entity, resetIds, type EntityEvent, type EntityOptions } from './core/entity'
+import { Entity, type EntityEvent, type EntityOptions } from './core/entity'
 import { check, fail, guard, report, reports, setReportClock, suggest, warn } from './core/errors'
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
-import type { CameraRig } from './render/camera'
 import type { BodyOptions } from './physics/physics'
 
 /**
@@ -30,8 +29,6 @@ export interface Plugin {
   frame?(g: Game, dt: number, alpha: number): void
   /** Draws the frame. The renderer does this; other parts rarely need it. */
   draw?(g: Game, dt: number): void
-  /** Before the view of each camera is drawn, several times a frame on a split screen: show or hide what only one player may see. */
-  view?(g: Game, rig: CameraRig): void
   /** When a scene ends: clean up everything that belonged to it. */
   sceneEnd?(g: Game): void
 }
@@ -188,15 +185,14 @@ export class Game {
   restart(fade = 0.35) { this.go(this.sceneName, this.sceneParams, fade) }
   /** @internal */ sceneTable(): Record<string, SceneFn> { return { ...this.builtin, ...(this.config.play ? { play: this.config.play } : {}), ...this.config.scenes } }
   /** @internal scenes supplied by plugins, such as the title screen */ builtin: Record<string, SceneFn> = {}
-  /** @internal A seed for a scene that was given none. Online play shares one. */ newSeed = (): number | string => Math.floor(realRandom() * 1e9)
   /** @internal Set while playing online: runs the steps that are due, in time with the other machines, and returns how far the picture is between the last two (0..1). */ pace?: (real: number) => Promise<number>
 
   private byOrder?: Plugin[]
-  /** @internal */ hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
+  private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
     if (this.sceneName) this._leave()
     this.sceneName = name; this.sceneParams = params; this.over = false; this.speed = 1; this.state = {}
-    this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? this.newSeed(); resetIds()
+    this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
     this.rng.seed(`${this.seed}/${name}`)
     this.inTick = true
     this.hook('sceneStart')

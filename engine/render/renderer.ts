@@ -174,7 +174,7 @@ export class Render {
     const { gl, pipeline } = this
     gl.info.reset(); const post = pipeline.post
     this.rects().forEach(([x, y, w, h], i) => {
-      const rig = this.rigs[i], cam = rig.three; this.g.hook('view', rig)
+      const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld()
       if (post.dof > 0) post.focus = rig.focus

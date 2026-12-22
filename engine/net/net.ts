@@ -1,5 +1,6 @@
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
+import { resetIds } from '../core/entity'
 import { fail, warn } from '../core/errors'
 import { Print } from './codec'
 import { exactMath } from './dmath'
@@ -69,8 +70,11 @@ export class Net {
     this.where = t.where ?? ['tabs', ...(near ? [near] : o.relay ? [o.relay].flat() : ['public'])]; this.ice = t.ice ?? [...STUN, ...(o.ice as any ?? [])]
     this.rules = { max: o.max ?? 1, bots: !!o.bots, leave: o.leave ?? 'bot', shared: new Map(), keep: t.keep, outfit: (seats, seed) => this.outfit(seats, seed) }
     this.go = g.go.bind(g); g.go = (name, params = {}, fade = 0.35) => this.goOnline(name, params, fade)
-    const seed = g.newSeed
-    g.newSeed = () => this.session?.on ? this.session.seed() : seed()
+    // A scene that was given no seed gets one that all machines share.
+    const enter = g._enter.bind(g); g._enter = (name, params) => {
+      if (!this.session?.on) return enter(name, params)
+      const { tool } = g, own = tool.seed; tool.seed = this.session.seed(); const done = enter(name, params); if (own === undefined) delete tool.seed; else tool.seed = own; return done
+    }
     if (this.enabled) this.takeInput()
     // The person at this device has a place before the computer hands it over, so that camera and displays are made for them.
     const own = Object.getOwnPropertyDescriptor(g, 'player')?.get; if (this.enabled && own) Object.defineProperty(g, 'player', { get: () => this.session?.on && this.session.seats.length ? this.session.player : own.call(g), configurable: true })
@@ -249,7 +253,7 @@ export const netPlugin: Plugin = {
     // Other parts may rearrange the players when a scene starts; online they sit where the host put them.
     g.plugins.push({ name: 'net seats', order: 999, sceneStart() { const s = n.session; if (s) s.partsListen = s.listening; n.lendBots(); if (s?.on && (g.players.length !== s.seats.length || g.players.some((p, i) => p.bot !== s.seats[i].bot || p.name !== s.seats[i].name))) { warn('Something changed g.players while an online scene was starting.', 'Online, the lobby decides who plays. Leave g.players and g.inputs.setPlayers alone while g.net.status is not "off".'); s.sit() } } })
   },
-  sceneStart(g) { g.net.session?.sceneStart() },
+  sceneStart(g) { resetIds(); g.net.session?.sceneStart() },
   sceneReady(g) { if (!isPad()) g.net.lobby.sceneReady(); g.net.pads?.seat() },
   tick(g) { g.net._tick() },
   frame(g, dt) { g.net.lobby.frame(dt); g.net.pads?.frame(dt) },
