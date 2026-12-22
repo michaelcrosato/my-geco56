@@ -53,3 +53,19 @@ test('wear ages things of every make, stays on them when they move, and can be u
   const spot = () => s.eval((g) => { const m = g.find('own'), u = []; m.object.traverse((o) => { if (o.material?.userData.gWearM) u.push(o.material.userData.gWearM.value) }); const v = new (m.pos.constructor)(m.pos.x + 0.5, 1, m.pos.z).applyMatrix4(u[0]); return v.toArray().map((x) => Math.round(x * 100) / 100) }); const a = await spot(); await s.eval((g) => { g.find('own').pos.x += 7 }); await s.run(0.1); assert.deepEqual(await spot(), a)
   await s.eval((g) => { g.find('own').pos.x -= 7; g.find('own').wear(0) }); await s.run(0.2); const again = await patch(s, 270, 130, 100, 100); assert.ok(Math.abs(again.vary - fresh.vary) < 0.01); assert.match((await s.eval((g) => g.state.says))[0], /0 is new/); assert.deepEqual(await s.errors(), []); await s.close()
 })
+
+test('what a scene does to the picture ends with the scene; the look and the settings of the game stay', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Post', look: 'storybook', post: { bloom: 0.77 }, play(g) { const p = g.render.pipeline.post; g.state.start = [p.saturation, p.vignette, p.bloom, p.warmth]; g.update(() => { p.saturation = 0.2; p.vignette = 0.9; p.bloom = 0.1; p.shadows[0] = 1 }) }, scenes: { cave(g) { g.look('horror', { vignette: 0.33 }) }, hill() {} } })`)
+  const post = () => s.eval((g) => { const p = g.render.pipeline.post; return [p.saturation, p.vignette, p.bloom, p.warmth, p.shadows[0]].map((v) => Math.round(v * 100) / 100) }), go = (n) => s.eval(async (g, n) => { await g._enter(n, {}); await __geco.run(0.05) }, n)
+  const start = (await s.eval((g) => g.state.start)).map((v) => Math.round(v * 100) / 100); assert.equal(start[2], 0.77); await s.run(0.1); assert.equal((await post())[0], 0.2)
+  await go('hill'); assert.deepEqual((await post()).slice(0, 4), start); assert.equal((await post())[4], 0.47); await go('cave'); assert.equal((await post())[1], 0.33); await go('hill'); assert.deepEqual((await post()).slice(0, 4), start); assert.equal(await s.eval((g) => g.render.lookName), 'storybook'); await s.close()
+})
+
+test('the backdrop fades by itself for the side camera and where a device cannot blur, and leaves the play layer alone', async () => {
+  const body = (extra) => `g.sky({ time: 'noon', weather: 'clear', haze: 0 }); g.plane({ size: [200, 0, 200], mat: '#888' }); const h = g.ball({ pos: [0, 1.4, 0], r: 0.1, body: 'none' }); ${extra}; g.after(0.2, () => { const c = g.camera, s = Math.sin(c.yaw), z = Math.cos(c.yaw); g.box({ pos: [-z * 2, 1.8, s * 2], size: 1.6, mat: '#d02020', tag: 'near' }); g.box({ pos: [s * 24 + z * 7, 7, z * 24 - s * 7], size: 12, mat: '#d02020', tag: 'far' }) })`
+  const take = async (extra, config = '', quality = 'low') => { const s = await play(body(extra), { config, page: { width: 640, height: 360 }, tool: { quality } }); await s.run(0.6); const r = await s.eval((g) => ({ back: g.render.pipeline.backdrop, at: ['near', 'far'].map((n) => { const p = g.render.toScreen(g.find(n).pos); return [Math.round(p.x) - 6, Math.round(p.y) - 6] }) })), [near, far] = [await patch(s, ...r.at[0], 12, 12), await patch(s, ...r.at[1], 12, 12)]; assert.deepEqual(await s.errors(), []); await s.close(); return { back: r.back, near: near.r - near.b, far: far.r - far.b } }
+  const side = await take(`g.camera.follow(h, 'side')`), off = await take(`g.camera.follow(h, 'side')`, `post: { backdrop: 0 }`); assert.equal(side.back, 0.5); assert.equal(off.back, 0)
+  assert.ok(off.far > 0.12 && side.far < off.far * 0.8, `behind: ${side.far} of ${off.far}`); assert.ok(Math.abs(side.near - off.near) < 0.03, `in the play layer: ${side.near} of ${off.near}`)
+  const view = `g.camera.look([0, 2, -14], [0, 1.4, 0], 40)`, blur = `post: { dof: 0.6 }`; assert.ok((await take(view, blur)).back > 0.6); assert.equal((await take(view, blur, 'medium')).back, 0); assert.equal((await take(view)).back, 0)
+})

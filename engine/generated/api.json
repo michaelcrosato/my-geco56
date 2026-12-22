@@ -5641,6 +5641,11 @@
      "optional": false,
      "doc": ""
     },
+    "backdrop": {
+     "type": "number",
+     "optional": false,
+     "doc": "Fades what lies well behind the focus: paler, greyer, softer, so that play stands out. 0 off, 1 strong. By itself (-1) it is 0.5 for the 'side' camera and takes the place of dof where a device cannot blur."
+    },
     "rush": {
      "type": "number",
      "optional": false,

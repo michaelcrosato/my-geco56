@@ -82,10 +82,12 @@ export class Render {
     this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null
     GLOBALS.gSoft.value.x = q.taps; this.setLamps(q.lights); this.scale = 1; this.resize()
   }
+  /** Puts every number of the picture back to what the look says, with changes on top. */
+  private repaint(post?: Partial<PostSettings>) { Object.assign(this.pipeline.post, structuredClone(POST_DEFAULTS), structuredClone(this.look.post), structuredClone(post ?? {})) }
   /** The art direction. Pass a name, and changes on top if you like. */
   setLook(name: LookName, post: Partial<PostSettings> = {}) {
     const l = this.look = pickNamed(LOOKS, name, 'look', 'look'); this.lookName = name
-    Object.assign(this.pipeline.post, structuredClone(POST_DEFAULTS), structuredClone(l.post), post)
+    this.repaint(post)
     GLOBALS.gStyle.value.set(l.style?.[0] ?? 0, l.style?.[1] ?? 0, l.style?.[2] ?? 3, 1); setColor(GLOBALS.gRim, new Color(l.rim ?? '#ffffff'))
     this.g.emit('look', name)
   }
@@ -109,7 +111,7 @@ export class Render {
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.sun.shadow.camera.layers.enable(1) /* bodies that only cast shadows live there */; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun, this.hemi, ...this.points)
     for (const sp of this.spots) { sp.intensity = 0; s.add(sp, sp.target) }
-    this.pipeline.post.flash = [0, 0, 0, 0]; this.pipeline.post.rush = 0
+    this.repaint(this.g.config.post) // what a scene did to the picture ends with it
     this.rigs.length = 0; this.rigs.push(new CameraRig(this.g)); this.split(1)
   }
   /** Divides the display between players: 1, 2, 3 or 4 cameras. */
@@ -177,7 +179,8 @@ export class Render {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld()
-      if (post.dof > 0) post.focus = rig.focus
+      const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
+      if (post.dof > 0 || back > 0) post.focus = rig.focus
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0)
