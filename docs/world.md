@@ -17,7 +17,7 @@ One line is a finished place: 200 × 200 m to play in, level and open around `[0
 Change what you need: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'snow', water: false, edge: 'cliffs' }`. Any biome takes any weather: `'snow'` settles on ground, trees and far hills. `style: 'toy'` makes everything round and plain, for `toy_` and `low_` models. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks`.
 
 ## Placing things
-`[x, z]` always means "on the ground". Ask the world for good places instead of guessing numbers:
+`[x, z]` always means "on the ground". Ask for good places instead of guessing numbers:
 ```ts
 const [camp, ...caches] = world.spots(6, { from: 25, apart: 30, room: 3 })   // walkable, dry, no tree in the way
 const jetty = world.spots(1, { shore: true })[0]
@@ -27,7 +27,7 @@ world.flatten([30, 20], 9)                           // level and bare, returns 
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)                              // no plants here
 ```
-Known building sites and roads belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them.
+Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them.
 
 Questions: `g.groundAt(x, z)` or `world.height`, `world.normal`, `world.slope` (rise per metre; people walk up to about 1), `world.surface(x, z)` → `'grass' 'path' 'rock' 'sand' 'water' …`, `world.inside(x, z)`.
 
@@ -72,4 +72,4 @@ g.world({ biome: 'island', size: 160, landmarks: false, trees: 0.6,
 - One `g.world` per scene. It calls `g.sky` itself; pass `time` and `weather`, or `sky: false`.
 - Tagged plants are entities: hundreds, not thousands.
 - The map for a minimap is `g.worldMap` (`image, x, z, w, h` in metres); `g.hud.minimap` uses it by itself.
-- Library ground instead of the painted one: `materials: { path: 'cobblestone', ground: 'grass_dry' }`.
+- Ground from the library: `materials: { path: 'cobblestone', ground: 'grass_dry' }`.
