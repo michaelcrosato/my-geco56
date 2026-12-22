@@ -1,4 +1,4 @@
-import { type Bone, Box3, Mesh, Object3D, Quaternion, Vector3, Frustum, Matrix4, Sphere } from 'three'
+import { type Bone, Box3, Mesh, Object3D, Quaternion, Vector3, Frustum, Matrix4, Sphere, type SkinnedMesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
@@ -11,7 +11,7 @@ import type { Player } from '../input/input'
 import { GROUPS } from '../physics/physics'
 import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from './anim'
 import { Mover } from './controller'
-import { mergeSkinned, shadowBody, recolor } from './merge'
+import { hiddenBody, mergeSkinned, shadowBody, recolor } from './merge'
 import { Face } from './face'
 import { plantFeet, type FootState } from './ik'
 
@@ -84,6 +84,8 @@ const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _q2 = new Quaternion(), UP = new Vector3(0, 1, 0), _f = new Frustum(), _m = new Matrix4(), _s = new Sphere()
 
 /** Somebody with a skeleton: walks, runs, jumps, fights, talks. */
+/** Views in which walls may stand between the camera and the hero. */
+const ABOVE = new Set(['top', 'iso', 'group', 'side'])
 export class Character extends Entity {
   override actor = true
   /** Metres tall, and the height of the eyes. */
@@ -136,6 +138,7 @@ export class Character extends Entity {
 
   /** Metres of walking per metre of the recorded walk: long legs take long steps. */ private stride = 1
   /** Its expression, for the painted people. */ mood: Face
+  private hidden?: SkinnedMesh; private ghosted?: Object3D
   private levels: Object3D[] = []; private lv = 0; /** What casts the shadow at each level of detail. */ private shades: (Object3D | null)[] = []
   /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
   private dress(from: Object3D) {
@@ -311,6 +314,10 @@ export class Character extends Entity {
     this.pivot.rotation.set(this.pitch, 0, this.lean); const q = 1 + this.squash; this.pivot.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q))
     const Q = this.g.render.quality, d = this._ob.position.distanceTo(eye), near = d < (Q.view < 1 ? 26 : 55); this.far = d
     // Nobody pays for those who cannot be seen. Their shadow may still fall into the picture when they stand close by.
+    // Seen from above, a player who steps behind a wall stays visible as a silhouette.
+    const above = !!this.player && !this.player.bot && ABOVE.has(this.player.camera.mode), from = this.shades[0] as SkinnedMesh | null
+    if (above && from && this.ghosted !== from) { this.hidden?.removeFromParent(); this.ghosted = from; this.hidden = hiddenBody(from, this.player!.color); this.model.add(this.hidden); this._ob.traverse((x) => { if ((x as Mesh).isMesh && x !== this.hidden) x.renderOrder = 2 }) }
+    if (this.hidden) this.hidden.visible = above && this.alive
     this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen) return
     const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
     this.gaze(dt * every); this.anim.pose(); if (far < 9) this.mood.update(dt * every)

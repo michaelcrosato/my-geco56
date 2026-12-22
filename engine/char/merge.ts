@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, type ColorRepresentation, Material, Matrix4, MeshBasicMaterial, Object3D, SkinnedMesh, Vector3 } from 'three'
+import { AddEquation, BufferAttribute, BufferGeometry, Color, type ColorRepresentation, CustomBlending, GreaterDepth, Material, Matrix4, MeshBasicMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, ZeroFactor, Object3D, SkinnedMesh, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 const cache = new Map<string, BufferGeometry>(), _v = new Vector3()
 /** Joins the skinned meshes of a character that share a material into one, so it costs one draw call instead of nine. key names the model and the parts shown. */
@@ -65,4 +65,13 @@ export function shadowBody(box: Object3D, key: string): SkinnedMesh | null {
   const m = new SkinnedMesh(geo, unseen); m.name = 'shade'; m.bind(all[0].skeleton, new Matrix4()); m.layers.set(1); m.castShadow = true; m.frustumCulled = false; m.userData.noRoof = m.userData.noCollide = true
   for (const x of all) x.castShadow = false
   return m
+}
+
+/**
+ * The same plain body once more, drawn only where something solid stands before it: from above, walls and doorways would swallow the
+ * hero. It is drawn after the world and before the body itself (render orders 1 and 2), so that the body never shines through itself.
+ */
+export function hiddenBody(shade: SkinnedMesh, color: ColorRepresentation): SkinnedMesh {
+  const mat = new MeshBasicMaterial({ color: new Color(color).lerp(new Color('#ffffff'), 0.25), opacity: 0.5, depthFunc: GreaterDepth, depthWrite: false, fog: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }); mat.name = 'hidden'
+  const m = new SkinnedMesh(shade.geometry, mat); m.name = 'hidden'; m.bind(shade.skeleton, new Matrix4()); m.frustumCulled = false; m.renderOrder = 1; m.userData.noRoof = m.userData.noCollide = true; return m
 }
