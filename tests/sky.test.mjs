@@ -43,6 +43,10 @@ test('far land melts into the sky behind it, in every direction', async () => {
   }
   assert.deepEqual(bad, []); await s.close()
 })
+test('low mist stays low, also when seen from high above', async () => {
+  const s = await play(SCENE, { page: small }); await s.page.evaluate(async () => { const g = __geco.g; g.sky({ time: 12, clouds: 0 }); g.camera.look([0, 160, -60], [0, 0, 4], 40); await __geco.run(0.1) })
+  const p = await shoot(s), [r, gr, b] = p.at(p.w * 0.3, p.h * 0.5); assert.ok(gr > r && gr > b + 0.1, `the meadow is still green from above: ${[r, gr, b].map((v) => v.toFixed(2))}`); await s.close()
+})
 test('the day, the weather and lightning are the same for everyone, however often the picture is drawn', async () => {
   const run = async (draws) => {
     const s = await play(`g.sky({ time: 17, cycle: 2 }); const log: any[] = (g.state.log = []); g.on('lightning', (p: any) => log.push([+g.time.toFixed(3), p.x, p.z])); g.after(1, () => g.sky.set({ weather: 'storm' }, 3)); g.every(1, () => log.push({ ...g.sky.now }))`)

@@ -1,7 +1,7 @@
 // The sky and everything it does to a scene: sun, moon, clouds, air, light and weather.
 import { ClampToEdgeWrapping, Color, Vector3, type Texture } from 'three'
 import type { Game, Plugin } from '../game'
-import { check, fail, guard, pickNamed } from '../core/errors'
+import { check, fail, pickNamed } from '../core/errors'
 import type { AssetMeta } from '../core/assets'
 import { clamp, lerp, Rng, smooth, TAU, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS } from '../render/chunks'
@@ -122,8 +122,7 @@ export class Sky {
     const { g } = this, near = g.player?.entity?.pos ?? new Vector3(), a = this.rng.range(0, 6.283), d = this.rng.range(140, 420), p = new Vector3(near.x + Math.sin(a) * d, 0, near.z + Math.cos(a) * d)
     if (at) toVec(at, p, (x, z) => g.groundAt(x, z), 'g.sky.strike'); else p.y = g.terrainHeight?.(p.x, p.z) ?? near.y
     g.emit('lightning', p); this.view.strike(p, at ? 170 : 240)
-    const far = p.distanceTo(near), sound = ['thunder', 'thunder_1', 'thunder_far'].find((n) => g.assets.has('sfx', n))
-    if (sound) g.after(Math.min(4, far / 200), () => guard('thunder', () => (g as any).sfx?.(sound, { volume: clamp(1.2 - far / 600, 0.3, 1) })))
+    const far = p.distanceTo(near); g.after(Math.min(4, far / 200), () => { try { (g as any).sfx?.('thunder', { volume: clamp(1.2 - far / 600, 0.3, 1) }) } catch { /* a build without that sound */ } })
   }
 
   // ---- reading options ----

@@ -48,7 +48,7 @@ export const AIR_MAP_GLSL = /* glsl */`vec2 gecoAirUv( vec3 d ) { return 0.5 + 0
 export const AIR_GLSL = /* glsl */`
 ${AIR_MAP_GLSL}
 vec3 gecoAirColor( vec3 dir ) { return mix( texture2D( gAirMap, gecoAirUv( dir ) ).rgb, gFogColor, clamp( -dir.y * 1.3, 0.0, 1.0 ) ); }
-float gecoLayer( float y, float dy, float L, float k ) { float f = dy * L * k; return L * exp( clamp( -y * k, -12.0, 1.5 ) ) * ( abs( f ) > 1e-3 ? ( 1.0 - exp( clamp( -f, -20.0, 20.0 ) ) ) / f : 1.0 ); }
+float gecoLayer( float y, float dy, float L, float k ) { float f = dy * L * k, a = exp( clamp( -y * k, -60.0, 1.5 ) ), b = exp( clamp( -y * k - f, -60.0, 1.5 ) ); return abs( f ) > 1e-3 ? L * ( a - b ) / f : L * a; }
 float gecoAirAmount( vec3 wpos, vec3 cam ) {
   vec3 d = wpos - cam; float len = max( length( d ), 1e-4 ), start = min( gFog.w, len ), L = len - start, dy = d.y / len, y = cam.y + dy * start - gFog.z;
   float path = gecoLayer( y, dy, L, gFog.y ) * gFog.x; if ( gFogMix.z > 0.0 ) path += gecoLayer( y, dy, L, gFogMix.w ) * gFogMix.z;
@@ -65,11 +65,10 @@ const SUN_SHADOW = /* glsl */`
     if ( smoothstep( c0.z, c0.y, depth ) > fract( noise * 7.0 ) ) k ++;
     mat4 M = sunShadowMatrix[ k ]; vec3 X = vec3( M[ 0 ][ 0 ], M[ 1 ][ 0 ], M[ 2 ][ 0 ] ), Y = vec3( M[ 0 ][ 1 ], M[ 1 ][ 1 ], M[ 2 ][ 1 ] ), Z = vec3( M[ 0 ][ 2 ], M[ 1 ][ 2 ], M[ 2 ][ 2 ] );
     vec3 per = vec3( length( X ), length( Y ), length( Z ) ); X /= per.x; Y /= per.y; Z /= per.z; // shadow map units per metre, and the light's own axes
-    float texel = 1.0 / ( per.y * float( textureSize( shadowMap, 0 ).y ) ), len = length( vSunShadowWorldNormal ); vec3 N = len > 0.0 ? vSunShadowWorldNormal / len : -Z; 
+    float texel = 1.0 / ( per.y * float( textureSize( shadowMap, 0 ).y ) ), len = length( vSunShadowWorldNormal ); vec3 N = len > 0.0 ? vSunShadowWorldNormal / len : -Z;
     #ifdef DOUBLE_SIDED
       if ( dot( N, Z ) > 0.0 ) N = -N;
     #endif
-   
     float nl = saturate( -dot( N, Z ) ), sn = sqrt( 1.0 - nl * nl ); G = dot( G, N ) < 0.0 ? -G : G; G /= max( length( G ), 1e-9 ); // the true slope of the surface, for a filter that lies flat on it
     vec2 slope = clamp( vec2( dot( G, X ), dot( G, Y ) ) / max( -dot( G, Z ), 0.08 ), -8.0, 8.0 );
     vec3 p = ( M * vec4( vSunShadowWorldPosition.xyz + N * texel * ( 0.4 + 1.6 * sn ), 1.0 ) ).xyz; if ( p.z > 1.0 ) return 1.0; p.z -= texel * 0.35 * per.z;
