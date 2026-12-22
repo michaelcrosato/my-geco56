@@ -1,4 +1,27 @@
 {
+ "up": {
+  "GecoError": "Error",
+  "MeshSolid": "Solid",
+  "GroundSolid": "Solid",
+  "Character": "Entity",
+  "Creature": "Entity",
+  "Prop": "Entity",
+  "LevelLight": "Light",
+  "Drawn": "Entity",
+  "Door": "Entity",
+  "Dungeon": "Level",
+  "City": "Level",
+  "Building": "Entity",
+  "Rigged": "Entity",
+  "Platform": "Drawn",
+  "Hazard": "Rigged",
+  "Shot": "Entity",
+  "Vehicle": "Entity",
+  "Menu": "Omit",
+  "Mode": "ModeOptions",
+  "Level": "LevelOptions",
+  "Pick": "PickOptions"
+ },
  "options": {
   "ActionOptions": {
    "doc": "",
@@ -8748,6 +8771,293 @@
  },
  "methods": [
   {
+   "on": "Action",
+   "name": "keys",
+   "sig": "keys: string[]",
+   "doc": "Keys and mouse buttons for someone with the keyboard to themselves. The first is the one shown.",
+   "file": "engine/input/actions.ts"
+  },
+  {
+   "on": "Action",
+   "name": "lead",
+   "sig": "lead: boolean",
+   "doc": "Pressed all the time: gets the corner under the thumb.",
+   "file": "engine/input/actions.ts"
+  },
+  {
+   "on": "Action",
+   "name": "left",
+   "sig": "left: string[]",
+   "doc": "The same when two people share the keyboard: around W A S D, and around the arrows.",
+   "file": "engine/input/actions.ts"
+  },
+  {
+   "on": "Action",
+   "name": "ownIcon",
+   "sig": "ownIcon: boolean",
+   "doc": "The game chose the icon itself.",
+   "file": "engine/input/actions.ts"
+  },
+  {
+   "on": "Action",
+   "name": "pads",
+   "sig": "pads: PadButton[]",
+   "doc": "Controller buttons. The first, also as pad, is the one shown.",
+   "file": "engine/input/actions.ts"
+  },
+  {
+   "on": "Action",
+   "name": "quiet",
+   "sig": "quiet: boolean",
+   "doc": "Rarely needed: kept away from the thumb on touch.",
+   "file": "engine/input/actions.ts"
+  },
+  {
+   "on": "Action",
+   "name": "remote",
+   "sig": "remote: string[]",
+   "doc": "Keys of a TV remote.",
+   "file": "engine/input/actions.ts"
+  },
+  {
+   "on": "Ai",
+   "name": "brain",
+   "sig": "brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), more?: BrainOptions): Brain",
+   "doc": "Gives an entity a mind.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Ai",
+   "name": "foesOf",
+   "sig": "foesOf(b: Brain): Entity[]",
+   "doc": "Everybody a brain would harm.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Ai",
+   "name": "inView",
+   "sig": "inView(target: Entity, e: Entity): boolean",
+   "doc": "Can the player who steers this entity see that one? Worked out from their view angle, not from the picture, so that it is the same on every machine.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Ai",
+   "name": "mark",
+   "sig": "mark(at: Place, r: number, seconds: number, color?: Tint)",
+   "doc": "A warning on the ground: a circle that fills up until something lands there.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Ai",
+   "name": "shout",
+   "sig": "shout(b: Brain, t: Entity, far: number)",
+   "doc": "Brings others of the same team within earshot.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Ai",
+   "name": "skill",
+   "sig": "skill: number",
+   "doc": "How good computer opponents are, 0..1. From the player's difficulty option, else 0.5. Set it to change them all; new brains use it.",
+   "file": "engine/ai/ai.ts"
+  },
+  {
+   "on": "Ambience",
+   "name": "now",
+   "sig": "now: string[]",
+   "doc": "What is playing now.",
+   "file": "engine/audio/ambience.ts"
+  },
+  {
+   "on": "Arena",
+   "name": "at",
+   "sig": "at: Vector3",
+   "doc": "",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Arena",
+   "name": "cover",
+   "sig": "cover: Vector3[]",
+   "doc": "Where cover stands.",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Arena",
+   "name": "doors",
+   "sig": "doors: Vector3[]",
+   "doc": "In front of every gate, inside.",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Arena",
+   "name": "gates",
+   "sig": "gates: Door[]",
+   "doc": "",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Arena",
+   "name": "inside",
+   "sig": "inside(p: Place): boolean",
+   "doc": "",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Arena",
+   "name": "r",
+   "sig": "r: number",
+   "doc": "",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Arena",
+   "name": "random",
+   "sig": "random(margin?: number): Vector3",
+   "doc": "A place on its floor, away from walls and cover.",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Arena",
+   "name": "remove",
+   "sig": "remove(): void",
+   "doc": "",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "b",
+   "sig": "b: number",
+   "doc": "Bytes.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "clips",
+   "sig": "clips: string[]",
+   "doc": "Moves the model carries itself.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "col",
+   "sig": "col: string",
+   "doc": "Best collision shape.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "dur",
+   "sig": "dur: number",
+   "doc": "Seconds.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "f",
+   "sig": "f: string",
+   "doc": "File inside assets/, or inside the game's own assets folder.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "needs",
+   "sig": "needs: string[]",
+   "doc": "Other assets it needs, as \"kind:name\".",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "parts",
+   "sig": "parts: string[]",
+   "doc": "Named parts that can be moved or hidden.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "rig",
+   "sig": "rig: string",
+   "doc": "Skeleton family; decides which shared clips fit.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "size",
+   "sig": "size: [number, number, number]",
+   "doc": "Metres: width, height, depth.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "src",
+   "sig": "src: string",
+   "doc": "Pack it came from, for the credits.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "t",
+   "sig": "t: string",
+   "doc": "File type: glb, webp, mp3, woff2, json, svg…",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "tags",
+   "sig": "tags: string",
+   "doc": "Words to search by.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "AssetMeta",
+   "name": "type",
+   "sig": "type: 'prop' | 'character' | 'creature' | 'vehicle' | 'weapon' | 'tile'",
+   "doc": "'character' has the shared human skeleton and all shared moves, 'creature' has moves of its own.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "Assets",
+   "name": "bytes",
+   "sig": "bytes(kind: AssetKind, name: string): Promise<Uint8Array>",
+   "doc": "The bytes of an asset, unpacked.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "Assets",
+   "name": "clip",
+   "sig": "clip(name: string): AnimationClip | undefined",
+   "doc": "A shared move for a skeleton family, stored as \"rig/name\".",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "Assets",
+   "name": "decodeTexture",
+   "sig": "decodeTexture(kind: AssetKind, name: string): Promise<Texture>",
+   "doc": "Decodes an image asset into a texture.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "Assets",
+   "name": "names",
+   "sig": "names(kind: AssetKind): string[]",
+   "doc": "Names of every asset of a kind in this file.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "Assets",
+   "name": "need",
+   "sig": "need(kind: AssetKind, name: string, where: string): AssetMeta",
+   "doc": "Stops with a message that says which names exist.",
+   "file": "engine/core/assets.ts"
+  },
+  {
+   "on": "Assets",
+   "name": "onProgress",
+   "sig": "onProgress: (p: number) => void",
+   "doc": "Called with 0..1 while loading.",
+   "file": "engine/core/assets.ts"
+  },
+  {
    "on": "Audio",
    "name": "duck",
    "sig": "duck(seconds?, amount?)",
@@ -8909,11 +9219,249 @@
    "file": "engine/ai/bots.ts"
   },
   {
+   "on": "BakeSize",
+   "name": "tile",
+   "sig": "tile: number",
+   "doc": "Edge of the square painted at a time, in pixels.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "begin",
+   "sig": "begin(i: number, c: CloudLook)",
+   "doc": "Starts painting clouds. Call step() until it says true.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "light",
+   "sig": "light(all: boolean, again?)",
+   "doc": "Works out the light the surroundings give, all at once or a part at a time. Returns the finished picture when it is done.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "lighting",
+   "sig": "lighting",
+   "doc": "Is it in the middle of working out the light?",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "shade",
+   "sig": "shade(cover: number)",
+   "doc": "The shadows clouds throw on the land.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "step",
+   "sig": "step(tiles: number): boolean",
+   "doc": "Paints some tiles. True when the picture is finished.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "target",
+   "sig": "target(i: number)",
+   "doc": "A picture to paint clouds into: 0 or 1.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "tiles",
+   "sig": "tiles",
+   "doc": "How many tiles one picture takes.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "volume",
+   "sig": "volume",
+   "doc": "The block of noise, for others who need some.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
+   "name": "warm",
+   "sig": "warm()",
+   "doc": "Every shader needed for a first picture.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "custom",
+   "sig": "custom: Record<string, string | string[] | RecipeOptions | null>",
+   "doc": "The game's own names for sounds.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "decode",
+   "sig": "decode(data: Uint8Array, rate?): Promise<AudioBuffer>",
+   "doc": "Decodes a file. Smaller devices keep long sounds at a lower rate, which saves most of the memory.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "def",
+   "sig": "def(name: string | RecipeOptions, where?, loop?): Def | undefined",
+   "doc": "What a name stands for: the game's own table, then the library, then the synthesiser.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "dress",
+   "sig": "dress(set: string)",
+   "doc": "Interface sounds come in sets that suit the look of a game: '', 'retro', 'tech', 'wood', 'soft', 'dark'.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "family",
+   "sig": "family(name: string)",
+   "doc": "sword_hit stands for sword_hit_1, sword_hit_2 …",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "has",
+   "sig": "has(name: string)",
+   "doc": "Is there a recording of it in the build?",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "load",
+   "sig": "load(t: Take, now?, idle?): Promise<void> | undefined",
+   "doc": "Makes a take ready to play.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "looped",
+   "sig": "looped(t: Take): AudioBuffer",
+   "doc": "A sound that was not made to loop, folded so that it can.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "queue",
+   "sig": "queue(it: Generator<void, T>, done: (s: T) => void, first?)",
+   "doc": "Adds other synthesis to the queue, such as the instruments of the music.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bank",
+   "name": "work",
+   "sig": "work(ms: number, until?: Take)",
+   "doc": "Synthesises for some milliseconds.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Bay",
+   "name": "left",
+   "sig": "left: number",
+   "doc": "Free metres to the left and right of its middle.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
    "on": "Beam",
    "name": "set",
    "sig": "set(from: Place | Entity, to: Place | Entity)",
    "doc": "Moves its ends.",
    "file": "engine/fx/ribbons.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "extra",
+   "sig": "extra: (w: { g: Game; land: Land; size: number }) => void",
+   "doc": "Whatever else belongs to this landscape.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "frame",
+   "sig": "frame: string[]",
+   "doc": "Tall things that stand around the first view.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "glow",
+   "sig": "glow: number",
+   "doc": "Light of glowing plants.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "level",
+   "sig": "level: number | null",
+   "doc": "Water height, or null when dry.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "mossy",
+   "sig": "mossy: number",
+   "doc": "How much moss, sand or snow lies on rocks.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "plants",
+   "sig": "plants: PlantRule[]",
+   "doc": "What grows, in order of size.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "sights",
+   "sig": "sights: string[]",
+   "doc": "What may stand at the ends of the trails.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "BiomeDef",
+   "name": "wood",
+   "sig": "wood: number",
+   "doc": "Forest on the far hills, 0..1, and its colours.",
+   "file": "engine/world/biomes.ts"
+  },
+  {
+   "on": "Body",
+   "name": "force",
+   "sig": "force(v: Vector3, at?: Vector3)",
+   "doc": "Pushes steadily for this step (newtons).",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Body",
+   "name": "impulse",
+   "sig": "impulse(v: Vector3, at?: Vector3)",
+   "doc": "Pushes a dynamic body with an instant kick (kg·m/s), at a point if given.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Body",
+   "name": "twist",
+   "sig": "twist(x: number, y: number, z: number)",
+   "doc": "Adds spin in radians per second.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Book",
+   "name": "kind",
+   "sig": "kind: 0 | 1 | 2",
+   "doc": "Smoke in greys, flames as heat, or smoke with fire in it.",
+   "file": "engine/fx/atlas.ts"
+  },
+  {
+   "on": "BookInfo",
+   "name": "loops",
+   "sig": "loops: number",
+   "doc": "Runs through per second, 0 to play once over the particle's life.",
+   "file": "engine/fx/recipe.ts"
   },
   {
    "on": "Brain",
@@ -9092,6 +9640,13 @@
   },
   {
    "on": "Brain",
+   "name": "t",
+   "sig": "t",
+   "doc": "Seconds in this state.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Brain",
    "name": "turn",
    "sig": "turn(shot?): boolean",
    "doc": "Asks for a turn to attack, so that a few strike while the others wait. Give it back with done().",
@@ -9117,6 +9672,27 @@
    "sig": "watched",
    "doc": "Is it in the target's view, or near the middle of the screen of the player who steers the target?",
    "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Building",
+   "name": "door",
+   "sig": "door: Vector3",
+   "doc": "In front of its door.",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Building",
+   "name": "size",
+   "sig": "size: [number, number, number]",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Built",
+   "name": "bars",
+   "sig": "bars: boolean",
+   "doc": "Handlebars that turn about the up axis.",
+   "file": "engine/kit/garage/parts.ts"
   },
   {
    "on": "CameraRig",
@@ -9238,25 +9814,39 @@
    "file": "engine/render/camera.ts"
   },
   {
+   "on": "Can",
+   "name": "drop",
+   "sig": "drop: number",
+   "doc": "Deepest it drops down.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Can",
+   "name": "jump",
+   "sig": "jump: number",
+   "doc": "Widest gap in metres.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Can",
+   "name": "swim",
+   "sig": "swim: boolean",
+   "doc": "Crosses deep water.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Can",
+   "name": "up",
+   "sig": "up: number",
+   "doc": "Highest it jumps up. Default a little under half of jump, 1.5 at most.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
    "on": "Character",
    "name": "aim",
    "sig": "aim",
    "doc": "The way it aims: along the camera for a player, ahead for others.",
    "file": "engine/char/character.ts"
-  },
-  {
-   "on": "Character",
-   "name": "aiming",
-   "sig": "aiming: number",
-   "doc": "Looking down the sights, 0..1.",
-   "file": "engine/kit/shooter.ts"
-  },
-  {
-   "on": "Character",
-   "name": "arm",
-   "sig": "arm(o: GunOptions | GunKind): Gun",
-   "doc": "Gives it a gun. A player's fire, aim, reload, next and prev actions then work by themselves.",
-   "file": "engine/kit/shooter.ts"
   },
   {
    "on": "Character",
@@ -9288,13 +9878,6 @@
   },
   {
    "on": "Character",
-   "name": "draw",
-   "sig": "draw(gun: Gun | number): void",
-   "doc": "Takes another of its guns in hand.",
-   "file": "engine/kit/shooter.ts"
-  },
-  {
-   "on": "Character",
    "name": "eyes",
    "sig": "eyes",
    "doc": "Where the eyes are.",
@@ -9306,13 +9889,6 @@
    "sig": "feel(expression: string, seconds?)",
    "doc": "Shows a feeling: calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it.",
    "file": "engine/char/character.ts"
-  },
-  {
-   "on": "Character",
-   "name": "guns",
-   "sig": "guns: Gun[]",
-   "doc": "The guns it carries, and the one in its hands.",
-   "file": "engine/kit/shooter.ts"
   },
   {
    "on": "Character",
@@ -9435,13 +10011,6 @@
   },
   {
    "on": "Character",
-   "name": "stamina",
-   "sig": "stamina: number",
-   "doc": "Left to spend on attacks and rolls.",
-   "file": "engine/kit/combat.ts"
-  },
-  {
-   "on": "Character",
    "name": "steers",
    "sig": "steers",
    "doc": "Set false to stop the engine from steering it by the player's sticks.",
@@ -9456,20 +10025,6 @@
   },
   {
    "on": "Character",
-   "name": "strike",
-   "sig": "strike(o?: StrikeOptions): boolean",
-   "doc": "Swings a weapon or a fist. Returns false if it is not ready.",
-   "file": "engine/kit/combat.ts"
-  },
-  {
-   "on": "Character",
-   "name": "stun",
-   "sig": "stun(seconds?: number): void",
-   "doc": "Cannot act for some seconds, seeing stars.",
-   "file": "engine/kit/combat.ts"
-  },
-  {
-   "on": "Character",
    "name": "swimming",
    "sig": "swimming",
    "doc": "Is it swimming? Deep water carries it with its head out; pressing jump leaps out of it.",
@@ -9477,24 +10032,10 @@
   },
   {
    "on": "Character",
-   "name": "target",
-   "sig": "target: Entity",
-   "doc": "The enemy it is locked on to.",
-   "file": "engine/kit/combat.ts"
-  },
-  {
-   "on": "Character",
    "name": "timing",
    "sig": "timing(move: string)",
    "doc": "Seconds a move takes, and the moment it strikes.",
    "file": "engine/char/character.ts"
-  },
-  {
-   "on": "Character",
-   "name": "torch",
-   "sig": "torch(o?: TorchOptions): Torch",
-   "doc": "Gives it a torch that shines where it looks; the light action switches it.",
-   "file": "engine/kit/shooter.ts"
   },
   {
    "on": "Character",
@@ -9516,6 +10057,202 @@
    "sig": "weight",
    "doc": "How hard it is to push aside.",
    "file": "engine/char/character.ts"
+  },
+  {
+   "on": "Chord",
+   "name": "bass",
+   "sig": "bass: number",
+   "doc": "Pitch class in the bass.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "Chord",
+   "name": "root",
+   "sig": "root: number",
+   "doc": "Pitch class of the root.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "Chord",
+   "name": "t",
+   "sig": "t: number",
+   "doc": "Beat it starts on.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "Chord",
+   "name": "tones",
+   "sig": "tones: number[]",
+   "doc": "Semitones above the root.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "City",
+   "name": "parks",
+   "sig": "parks: Vector3[]",
+   "doc": "Middle of every park.",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "City",
+   "name": "streets",
+   "sig": "streets: Vector3[]",
+   "doc": "Middle of every stretch of street, on the road.",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "City",
+   "name": "traffic",
+   "sig": "traffic: Entity[]",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "advance",
+   "sig": "advance(dt: number)",
+   "doc": "Advances one step.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "after",
+   "sig": "after(seconds: number, fn: () => void): Handle",
+   "doc": "Calls fn once after some seconds.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "clear",
+   "sig": "clear()",
+   "doc": "Forgets everything scheduled. The scene calls this when it ends.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "every",
+   "sig": "every(seconds: number, fn: () => void): Handle",
+   "doc": "Calls fn again and again, first after one interval.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "time",
+   "sig": "time",
+   "doc": "Seconds of game time since the scene started.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "tween",
+   "sig": "tween(obj: any, to: Record<string, any>, seconds: number, o?: TweenOptions): Handle & PromiseLike<void>",
+   "doc": "Changes numbers, vectors and colours smoothly: tween(entity.pos, { y: 3 }, 0.5). Await it, or keep the handle to cancel it.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "until",
+   "sig": "until(test: () => T): Promise<T>",
+   "doc": "For async code: waits until test() is true, and gives back its value.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "wait",
+   "sig": "wait(seconds: number): Promise<void>",
+   "doc": "For async code: await g.wait(1). Never finishes if the scene ends first.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Clock",
+   "name": "woke",
+   "sig": "woke",
+   "doc": "Set when a wait finished on this step, so the loop lets async code run before the next one.",
+   "file": "engine/core/time.ts"
+  },
+  {
+   "on": "Columns",
+   "name": "cap",
+   "sig": "cap(d: number)",
+   "doc": "How much a round body gives way at this distance from its middle.",
+   "file": "engine/ai/solids.ts"
+  },
+  {
+   "on": "Columns",
+   "name": "first",
+   "sig": "first(v: number, o: number)",
+   "doc": "First and last square whose middle lies between two places.",
+   "file": "engine/ai/solids.ts"
+  },
+  {
+   "on": "Columns",
+   "name": "r",
+   "sig": "r",
+   "doc": "Radius of the body, cosine of the steepest slope.",
+   "file": "engine/ai/solids.ts"
+  },
+  {
+   "on": "Columns",
+   "name": "tri",
+   "sig": "tri(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, facing: number)",
+   "doc": "One triangle of a mesh; facing is -1 when the mesh is inside out. Call meshDone() after the last one.",
+   "file": "engine/ai/solids.ts"
+  },
+  {
+   "on": "ControlSettings",
+   "name": "assist",
+   "sig": "assist: boolean",
+   "doc": "Thumbs get a little help with aiming.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "ControlSettings",
+   "name": "invert",
+   "sig": "invert: boolean",
+   "doc": "Moving up looks down.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "ControlSettings",
+   "name": "lefty",
+   "sig": "lefty: boolean",
+   "doc": "Touch: stick on the right, buttons on the left.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "ControlSettings",
+   "name": "rumble",
+   "sig": "rumble: boolean",
+   "doc": "Controllers and phones may shake.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "ControlSettings",
+   "name": "sensitivity",
+   "sig": "sensitivity: number",
+   "doc": "1 is normal, 2 turns twice as fast.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "ControlSettings",
+   "name": "touchSize",
+   "sig": "touchSize: number",
+   "doc": "Touch: 0.7 to 1.5 times the normal size.",
+   "file": "engine/input/input.ts"
+  },
+  {
+   "on": "Controller",
+   "name": "id",
+   "sig": "id: string",
+   "doc": "'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'remote'.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Controller",
+   "name": "name",
+   "sig": "name: string",
+   "doc": "For the lobby: 'Controller 2', 'Keyboard, arrow keys'.",
+   "file": "engine/input/devices.ts"
   },
   {
    "on": "Creature",
@@ -9917,6 +10654,69 @@
    "file": "engine/char/creature.ts"
   },
   {
+   "on": "Crowd",
+   "name": "add",
+   "sig": "add(name: string, kind: () => CrowdKind, matrix: Matrix4, tint?: [number, number, number]): CrowdItem",
+   "doc": "Adds a copy. kind() is only called for a name that is new.",
+   "file": "engine/world/crowd.ts"
+  },
+  {
+   "on": "Crowd",
+   "name": "lazy",
+   "sig": "lazy",
+   "doc": "Steps between two plans of each walker: 1, or more in a horde.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Crowd",
+   "name": "lift",
+   "sig": "lift(it: CrowdItem, y: number)",
+   "doc": "Moves a copy to another height, after the ground under it changed.",
+   "file": "engine/world/crowd.ts"
+  },
+  {
+   "on": "Crowd",
+   "name": "sort",
+   "sig": "sort()",
+   "doc": "Once per step.",
+   "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "CrowdKind",
+   "name": "detail",
+   "sig": "detail: number",
+   "doc": "Moves the switch between levels: 2 keeps detail twice as far.",
+   "file": "engine/world/crowd.ts"
+  },
+  {
+   "on": "CrowdKind",
+   "name": "far",
+   "sig": "far: number",
+   "doc": "Metres at which it disappears.",
+   "file": "engine/world/crowd.ts"
+  },
+  {
+   "on": "CrowdKind",
+   "name": "lods",
+   "sig": "lods: CrowdPart[][]",
+   "doc": "Parts for each level of detail, nearest first.",
+   "file": "engine/world/crowd.ts"
+  },
+  {
+   "on": "CrowdKind",
+   "name": "radius",
+   "sig": "radius: number",
+   "doc": "Radius of a ball around one copy at scale 1.",
+   "file": "engine/world/crowd.ts"
+  },
+  {
+   "on": "CrowdKind",
+   "name": "tinted",
+   "sig": "tinted: boolean",
+   "doc": "Each copy has its own tint.",
+   "file": "engine/world/crowd.ts"
+  },
+  {
    "on": "Cup",
    "name": "index",
    "sig": "index",
@@ -9959,6 +10759,419 @@
    "file": "engine/fx/decals.ts"
   },
   {
+   "on": "Decals",
+   "name": "clear",
+   "sig": "clear()",
+   "doc": "Takes everything away, and with it what was made for textures of the game's own.",
+   "file": "engine/fx/decals.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "bind",
+   "sig": "bind()",
+   "doc": "Takes in the list of actions. Called again after the player changes a button.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "box",
+   "sig": "box",
+   "doc": "Where the game is on the page.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "clear",
+   "sig": "clear()",
+   "doc": "Menus and lobbies end with their scene.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "drives",
+   "sig": "drives",
+   "doc": "Forward and back are gas and brake.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "freePad",
+   "sig": "freePad(b: PadButton)",
+   "doc": "Is no action on this controller button?",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "heard",
+   "sig": "heard(p: Player | undefined, kind: Device)",
+   "doc": "Someone used a device: prompts and touch buttons follow.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "join",
+   "sig": "join(c: Controller, p?: Player): Player | undefined",
+   "doc": "Gives a device to a player: the one named, or the first person without one of their own, or a computer player's place, or a new one.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "key",
+   "sig": "key(code: string, down: boolean, repeat: boolean, kind: Device, shift: boolean): 'taken' | boolean",
+   "doc": "A key, mouse button or remote button changed. 'taken' means nothing else on the page should see it, true that the game uses it.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "listen",
+   "sig": "listen(slot: 'key' | 'pad'): Promise<string | null>",
+   "doc": "Waits for the next key or button. Null when it was cancelled.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "mouseIdle",
+   "sig": "mouseIdle",
+   "doc": "Keys in the hand of someone who has not used the mouse for a while: show them the key, not the mouse button.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "mousePlayer",
+   "sig": "mousePlayer: Player",
+   "doc": "Has the keyboard and mouse.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "order",
+   "sig": "order: Action[]",
+   "doc": "The actions, in the order of the touch buttons.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "pad",
+   "sig": "pad(pad: Pad, name: PadButton | 'start', down: boolean)",
+   "doc": "A controller button changed.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "padOf",
+   "sig": "padOf(p: Player): Pad | undefined",
+   "doc": "The controller a player used last.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "padWays",
+   "sig": "padWays",
+   "doc": "An action uses the direction pad.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "playing",
+   "sig": "playing(p?: Player)",
+   "doc": "True while the game itself gets this player's input: not in a menu, on the title or paused.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "rumble",
+   "sig": "rumble(p: Player, strength: number, seconds: number)",
+   "doc": "Shakes the controller or the phone of a player at this machine.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "touchPlayer",
+   "sig": "touchPlayer: Player",
+   "doc": "Has the touch screen.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Devices",
+   "name": "wantsMouse",
+   "sig": "wantsMouse()",
+   "doc": "Should the browser hold the mouse, because moving it looks around?",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Distance",
+   "name": "at",
+   "sig": "at(x: number, z: number)",
+   "doc": "Distance at the nearest square.",
+   "file": "engine/world/level/lattice.ts"
+  },
+  {
+   "on": "Distance",
+   "name": "box",
+   "sig": "box(cx: number, cz: number, hx: number, hz: number, round?)",
+   "doc": "Adds something that stands in the way: a box, turned if you like, or a drum.",
+   "file": "engine/world/level/lattice.ts"
+  },
+  {
+   "on": "Distance",
+   "name": "smooth",
+   "sig": "smooth(x: number, z: number)",
+   "doc": "Distance, evened out between squares.",
+   "file": "engine/world/level/lattice.ts"
+  },
+  {
+   "on": "Door",
+   "name": "key",
+   "sig": "key: string",
+   "doc": "Name of the key it needs.",
+   "file": "engine/world/level/doors.ts"
+  },
+  {
+   "on": "Door",
+   "name": "lock",
+   "sig": "lock(key?: string)",
+   "doc": "Locks it, with a key's name if you like.",
+   "file": "engine/world/level/doors.ts"
+  },
+  {
+   "on": "Door",
+   "name": "locked",
+   "sig": "locked",
+   "doc": "Nobody gets through until it is unlocked.",
+   "file": "engine/world/level/doors.ts"
+  },
+  {
+   "on": "Door",
+   "name": "open",
+   "sig": "open(by?: Entity)",
+   "doc": "Opens it, away from whoever opens it. A locked door only rattles.",
+   "file": "engine/world/level/doors.ts"
+  },
+  {
+   "on": "Door",
+   "name": "shut",
+   "sig": "shut: boolean",
+   "doc": "Was it locked at the last step?",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Door",
+   "name": "t",
+   "sig": "t",
+   "doc": "0 shut, 1 open.",
+   "file": "engine/world/level/doors.ts"
+  },
+  {
+   "on": "Door",
+   "name": "unlock",
+   "sig": "unlock()",
+   "doc": "Takes the lock off.",
+   "file": "engine/world/level/doors.ts"
+  },
+  {
+   "on": "Drawn",
+   "name": "object",
+   "sig": "object: Object3D",
+   "doc": "The three.js object that shows it. Yours to change: add children, swap materials, anything.",
+   "file": "engine/world/level/pool.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "back",
+   "sig": "back(name: string, b: Bay, shift?, o?: ThingOptions & { off?: number }): boolean",
+   "doc": "Puts a thing with its back to a wall, somewhere along a bay.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "corner",
+   "sig": "corner(names: string[], n: number, o?: ThingOptions)",
+   "doc": "A heap of things in a corner: the largest first, the rest beside it.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "era",
+   "sig": "era",
+   "doc": "Old: stone and timber. New: made in our time. Next: of the future.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "free",
+   "sig": "free(want?: (b: Bay) => boolean)",
+   "doc": "Bays of wall nobody has used, longest free stretch from doors first or in random order.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "hang",
+   "sig": "hang(name: string, b: Bay, y: number, shift?, o?: ThingOptions)",
+   "doc": "Hangs something on a wall, its origin y metres up.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "lamp",
+   "sig": "lamp(kind: string, x: number, y: number, z: number, yaw?, o?: { power?: number; color?: string; model?: false })",
+   "doc": "A lamp of a kind the style knows.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "middle",
+   "sig": "middle(w: number, d: number): { x: number; z: number; yaw: number } | undefined",
+   "doc": "Free middle of the room, or undefined when a way leads through it.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "onWall",
+   "sig": "onWall(name: string, b: Bay, o?: ThingOptions)",
+   "doc": "Hangs a toy kit's banner or shelf, whose origin is the middle of the wall it hangs on.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "put",
+   "sig": "put(name: string, x: number, z: number, yaw?, o?: ThingOptions): boolean",
+   "doc": "Stands something on the floor (or at height y) if there is room for it.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "size",
+   "sig": "size(name: string): [number, number, number]",
+   "doc": "Width, height and depth of a thing.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "strew",
+   "sig": "strew(names: string[], n: number, o?: ThingOptions & { edge?: boolean })",
+   "doc": "Small things strewn over the floor; nobody stumbles over them.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "top",
+   "sig": "top(names: string[], n: number, x: number, z: number, yaw: number, w: number, d: number, y: number)",
+   "doc": "Sets things out on a flat top: w × d metres around x, z at height y.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Dresser",
+   "name": "wall",
+   "sig": "wall(names: string[], n: number, o?: ThingOptions & { off?: number; keep?: boolean; then?: (b: Bay, name: string, x: number, z: number) => void })",
+   "doc": "Tries names on free bays until n of them stand.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Driver",
+   "name": "mood",
+   "sig": "mood: 'race' | 'pass' | 'block' | 'back up' | 'slip'",
+   "doc": "What it is up to, for tools and tests.",
+   "file": "engine/kit/race/driver.ts"
+  },
+  {
+   "on": "Driver",
+   "name": "think",
+   "sig": "think(dt: number, scene: Scene): number",
+   "doc": "Decides this step's controls and writes them to the vehicle. Returns seconds it has been stuck.",
+   "file": "engine/kit/race/driver.ts"
+  },
+  {
+   "on": "DriverTraits",
+   "name": "lane",
+   "sig": "lane: number",
+   "doc": "-1..1: the side of the road it likes.",
+   "file": "engine/kit/race/driver.ts"
+  },
+  {
+   "on": "DriverTraits",
+   "name": "nerve",
+   "sig": "nerve: number",
+   "doc": "0..1: how hard it fights for its place.",
+   "file": "engine/kit/race/driver.ts"
+  },
+  {
+   "on": "DriverTraits",
+   "name": "skill",
+   "sig": "skill: number",
+   "doc": "0..1: how close to the ideal line and speed, how well it drifts.",
+   "file": "engine/kit/race/driver.ts"
+  },
+  {
+   "on": "Dungeon",
+   "name": "end",
+   "sig": "end: Vector3",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Dungeon",
+   "name": "keys",
+   "sig": "keys: { name: string; at: Vector3 }[]",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Dungeon",
+   "name": "map",
+   "sig": "map: string[]",
+   "doc": "The map as text, to read or to keep.",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Dungeon",
+   "name": "order",
+   "sig": "order: LevelRoom[]",
+   "doc": "Rooms in the order one gets to them.",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Dungeon",
+   "name": "secrets",
+   "sig": "secrets: Vector3[]",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Dungeon",
+   "name": "spots",
+   "sig": "spots: { at: Vector3; depth: number; room: LevelRoom }[]",
+   "doc": "Places for enemies.",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Dungeon",
+   "name": "start",
+   "sig": "start: Vector3",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Dungeon",
+   "name": "treasures",
+   "sig": "treasures: Vector3[]",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "DungeonPlan",
+   "name": "locks",
+   "sig": "locks: Record<string, string>",
+   "doc": "Name of the key for each letter of a locked door.",
+   "file": "engine/world/level/plans.ts"
+  },
+  {
+   "on": "DungeonPlan",
+   "name": "x0",
+   "sig": "x0: number",
+   "doc": "Left column and top row of the drawing.",
+   "file": "engine/world/level/plans.ts"
+  },
+  {
    "on": "Effect",
    "name": "alive",
    "sig": "alive",
@@ -9985,6 +11198,83 @@
    "sig": "stop(seconds?: number)",
    "doc": "Lets it end: no new particles, and what is in the air dies out. Give seconds to fade it all away in that time.",
    "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effects",
+   "name": "floorAt",
+   "sig": "floorAt(p: Vector3, up?): number",
+   "doc": "Height of the ground just under a place, without disturbing the simulation.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effects",
+   "name": "gentle",
+   "sig": "gentle",
+   "doc": "Looks where blood would be out of place.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effects",
+   "name": "play",
+   "sig": "play(name: string, at: Place | Entity, o?: FxOptions): Effect",
+   "doc": "Starts an effect. Nothing here may touch the rules of the game, so it only takes notes; the rest happens before the next drawing.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effects",
+   "name": "plenty",
+   "sig": "plenty",
+   "doc": "Multiplies how many particles there are.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effects",
+   "name": "shake",
+   "sig": "shake(amount: number, at?: Vector3)",
+   "doc": "Shakes the cameras that are close enough to feel it.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effects",
+   "name": "shapeOf",
+   "sig": "shapeOf(e: Entity): Shape",
+   "doc": "How big a thing is, measured once.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effects",
+   "name": "streaks",
+   "sig": "streaks(dt: number, amount: number)",
+   "doc": "Lines of rushing air around the edge of the view.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Effects",
+   "name": "warmUp",
+   "sig": "warmUp()",
+   "doc": "Lets lasting effects burn for a while unseen, so a scene opens on a fire and not on a spark.",
+   "file": "engine/fx/effects.ts"
+  },
+  {
+   "on": "Emitter",
+   "name": "doppler",
+   "sig": "doppler",
+   "doc": "Pitch change from flying towards or away from the ear.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Emitter",
+   "name": "loudness",
+   "sig": "loudness(m: Mixer, p: Vector3, range: number)",
+   "doc": "How loud a place is, before it is set up: 0 when out of earshot.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Emitter",
+   "name": "walls",
+   "sig": "walls",
+   "doc": "Walls between it and the ear, 0..1.",
+   "file": "engine/audio/mixer.ts"
   },
   {
    "on": "Engine",
@@ -10016,31 +11306,10 @@
   },
   {
    "on": "Entity",
-   "name": "along",
-   "sig": "along: number",
-   "doc": "Metres travelled along its route.",
-   "file": "engine/kit/defense.ts"
-  },
-  {
-   "on": "Entity",
    "name": "attach",
    "sig": "attach(child: Entity, offset?: [number, number, number])",
    "doc": "Carries another entity along with this one.",
    "file": "engine/core/entity.ts"
-  },
-  {
-   "on": "Entity",
-   "name": "chase",
-   "sig": "chase(target: Entity, o?: ChaseOptions): Trip",
-   "doc": "Keeps after something that moves until you say otherwise.",
-   "file": "engine/ai/legs.ts"
-  },
-  {
-   "on": "Entity",
-   "name": "circle",
-   "sig": "circle(target: Place, r?: number, o?: CircleOptions): Trip",
-   "doc": "Goes round something at a distance, facing it.",
-   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Entity",
@@ -10072,20 +11341,6 @@
   },
   {
    "on": "Entity",
-   "name": "flee",
-   "sig": "flee(from: Place, o?: FleeOptions): Trip",
-   "doc": "Runs from something, and is done when it is far enough away.",
-   "file": "engine/ai/legs.ts"
-  },
-  {
-   "on": "Entity",
-   "name": "follow",
-   "sig": "follow(route: Route, o?: FollowOptions): this",
-   "doc": "Moves along a route by itself. entity.along is how far it has come.",
-   "file": "engine/kit/defense.ts"
-  },
-  {
-   "on": "Entity",
    "name": "forward",
    "sig": "forward",
    "doc": "The way it looks, as a unit vector.",
@@ -10093,31 +11348,10 @@
   },
   {
    "on": "Entity",
-   "name": "goTo",
-   "sig": "goTo(to: Place, o?: GoOptions): Trip",
-   "doc": "Goes to a place or up to a thing, around whatever is in the way. Await it: true when it got there, false when it could not.",
-   "file": "engine/ai/legs.ts"
-  },
-  {
-   "on": "Entity",
-   "name": "haste",
-   "sig": "haste: number",
-   "doc": "Multiplies its speed on a route: 0.5 is slowed, 0 is held.",
-   "file": "engine/kit/defense.ts"
-  },
-  {
-   "on": "Entity",
    "name": "hurt",
    "sig": "hurt(amount: number, o?: HurtOptions): number",
    "doc": "Takes health away, with knock-back and effects. Returns the damage done.",
    "file": "engine/core/entity.ts"
-  },
-  {
-   "on": "Entity",
-   "name": "legs",
-   "sig": "legs: Legs",
-   "doc": "The part that carries out orders: size, speeds, what it can jump. Made when first used.",
-   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Entity",
@@ -10139,13 +11373,6 @@
    "sig": "on(event: EntityEvent, fn: (a: any, b: any) => void)",
    "doc": "Runs fn whenever the event happens to this entity. Returns a function that stops it.",
    "file": "engine/core/entity.ts"
-  },
-  {
-   "on": "Entity",
-   "name": "patrol",
-   "sig": "patrol(points: Place[], o?: PatrolOptions): Trip",
-   "doc": "Walks from point to point, over and over.",
-   "file": "engine/ai/legs.ts"
   },
   {
    "on": "Entity",
@@ -10184,24 +11411,10 @@
   },
   {
    "on": "Entity",
-   "name": "stop",
-   "sig": "stop(): void",
-   "doc": "Stands still and forgets its order. For characters it also ends the move being played.",
-   "file": "engine/ai/legs.ts"
-  },
-  {
-   "on": "Entity",
    "name": "tint",
    "sig": "tint(c: Tint | null, amount?)",
    "doc": "Tints everything it is made of. Pass null to undo.",
    "file": "engine/core/entity.ts"
-  },
-  {
-   "on": "Entity",
-   "name": "turret",
-   "sig": "turret(o: TurretOptions): Turret",
-   "doc": "Shoots at what comes near.",
-   "file": "engine/kit/defense.ts"
   },
   {
    "on": "Entity",
@@ -10219,17 +11432,66 @@
   },
   {
    "on": "Entity",
-   "name": "wander",
-   "sig": "wander(r?: number, o?: WanderOptions): Trip",
-   "doc": "Strolls about within some metres of where it stands.",
-   "file": "engine/ai/legs.ts"
-  },
-  {
-   "on": "Entity",
    "name": "yaw",
    "sig": "yaw",
    "doc": "Heading in radians. 0 looks along +Z.",
    "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Flight",
+   "name": "dir",
+   "sig": "dir: number",
+   "doc": "Way up.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Furniture",
+   "name": "arch",
+   "sig": "arch(w: number)",
+   "doc": "The arch over the start line: w is the clear width.",
+   "file": "engine/world/track/furniture.ts"
+  },
+  {
+   "on": "Furniture",
+   "name": "arrowBoard",
+   "sig": "arrowBoard()",
+   "doc": "Boards with arrows for sharp corners, pointing to the right.",
+   "file": "engine/world/track/furniture.ts"
+  },
+  {
+   "on": "Furniture",
+   "name": "many",
+   "sig": "many(geo: BufferGeometry, spots: Spot[], o?: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean; chunk?: number })",
+   "doc": "Many copies in few draw calls: cut into stretches, so that those out of sight cost nothing.",
+   "file": "engine/world/track/furniture.ts"
+  },
+  {
+   "on": "Furniture",
+   "name": "pillar",
+   "sig": "pillar()",
+   "doc": "A pillar one metre high, stretched to fit.",
+   "file": "engine/world/track/furniture.ts"
+  },
+  {
+   "on": "Furniture",
+   "name": "shape",
+   "sig": "shape(make: (s: Shop) => void, detail?): BufferGeometry",
+   "doc": "Makes geometry with the body shop.",
+   "file": "engine/world/track/furniture.ts"
+  },
+  {
+   "on": "Furniture",
+   "name": "stand",
+   "sig": "stand()",
+   "doc": "A stand 9 m wide with five rows, facing +z.",
+   "file": "engine/world/track/furniture.ts"
+  },
+  {
+   "on": "Furniture",
+   "name": "startLamp",
+   "sig": "startLamp()",
+   "doc": "One lamp of the start lights, a glowing disc.",
+   "file": "engine/world/track/furniture.ts"
   },
   {
    "on": "Game",
@@ -10534,6 +11796,13 @@
   },
   {
    "on": "Game",
+   "name": "grid",
+   "sig": "grid(o: GridOptions): Grid",
+   "doc": "A board of squares or hexagons for tactics, puzzles, farms and city builders.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Game",
    "name": "groundAt",
    "sig": "groundAt(x: number, z: number): number",
    "doc": "Height of the ground at x, z: where something would stand. In a building, the lowest floor.",
@@ -10629,6 +11898,13 @@
    "sig": "lose(o?: EndOptions): void",
    "doc": "The round is lost: shows the losing panel with another try.",
    "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Game",
+   "name": "mat",
+   "sig": "mat(m: MaterialLike): Material",
+   "doc": "Makes a material from a colour, a library name or options.",
+   "file": "engine/render/materials.ts"
   },
   {
    "on": "Game",
@@ -11191,6 +12467,125 @@
    "file": "engine/kit/combat.ts"
   },
   {
+   "on": "Ghosts",
+   "name": "ask",
+   "sig": "ask(e: Entity, o?: GhostOptions)",
+   "doc": "Takes a note; the copy is made before the next drawing.",
+   "file": "engine/fx/ghosts.ts"
+  },
+  {
+   "on": "Glow",
+   "name": "fall",
+   "sig": "fall(x: number, z: number, w: number, d: number, top: number, low: number, color: Color, power: number)",
+   "doc": "Daylight that falls through an opening in the ceiling: crossed sheets from top to bottom.",
+   "file": "engine/world/level/glow.ts"
+  },
+  {
+   "on": "Glow",
+   "name": "shaft",
+   "sig": "shaft(w: SunWindow, sun: Vector3, floor: number, color: Color, power: number)",
+   "doc": "Dusty air that a window's sun lights up: a few thin sheets along the beam.",
+   "file": "engine/world/level/glow.ts"
+  },
+  {
+   "on": "Glow",
+   "name": "shine",
+   "sig": "shine",
+   "doc": "Strength of all halos: they fade by day.",
+   "file": "engine/world/level/glow.ts"
+  },
+  {
+   "on": "Graph",
+   "name": "end",
+   "sig": "end: AudioNode",
+   "doc": "The last thing before the speaker.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Graph",
+   "name": "roof",
+   "sig": "roof: BiquadFilterNode",
+   "doc": "What is dulled under a roof: rain and wind.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Graph",
+   "name": "world",
+   "sig": "world: BiquadFilterNode",
+   "doc": "Sounds of the world pass here: pause and being under water work on it.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "colors",
+   "sig": "colors: string[]",
+   "doc": "Colours of heads, tips or petals; each plant takes one.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "density",
+   "sig": "density: number",
+   "doc": "Plants per square metre where it is densest.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "glow",
+   "sig": "glow: number",
+   "doc": "Shines in the dark.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "patch",
+   "sig": "patch: number",
+   "doc": "Moves the patches, so different flowers do not share them.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "patchy",
+   "sig": "patchy: number",
+   "doc": "0 grows evenly, 1 only in patches.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "soft",
+   "sig": "soft: number",
+   "doc": "How easily it bends.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "tall",
+   "sig": "tall: number",
+   "doc": "Metres tall.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "tip",
+   "sig": "tip: string",
+   "doc": "Colour of the tips of grass, mixed into the ground's own colour.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "where",
+   "sig": "where: 'meadow' | 'shore'",
+   "doc": "Grows only near water, or anywhere the mask allows.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GrassLayer",
+   "name": "width",
+   "sig": "width: number",
+   "doc": "Width of a blade in metres.",
+   "file": "engine/world/grass.ts"
+  },
+  {
    "on": "Grid",
    "name": "at",
    "sig": "at(c: number, r: number): Cell | undefined",
@@ -11209,6 +12604,13 @@
    "name": "dist",
    "sig": "dist(a: Cell, b: Cell)",
    "doc": "Steps between two cells, ignoring what is in the way.",
+   "file": "engine/kit/grid.ts"
+  },
+  {
+   "on": "Grid",
+   "name": "enabled",
+   "sig": "enabled",
+   "doc": "Set false to ignore the player.",
    "file": "engine/kit/grid.ts"
   },
   {
@@ -11275,6 +12677,76 @@
    "file": "engine/kit/grid.ts"
   },
   {
+   "on": "Ground",
+   "name": "paintMap",
+   "sig": "paintMap()",
+   "doc": "Paints the picture from above again, after paths or heights changed.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "Ground",
+   "name": "tColor",
+   "sig": "tColor: Texture",
+   "doc": "What the ground looks like from above, in one picture: grass, rocks and the minimap take their colours from it.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "GroundSource",
+   "name": "half",
+   "sig": "half: number",
+   "doc": "Half the size of the area it covers, and its middle.",
+   "file": "engine/world/grass.ts"
+  },
+  {
+   "on": "GroundSpec",
+   "name": "bands",
+   "sig": "bands: number",
+   "doc": "Coloured bands across the cliffs, 0..1.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "GroundSpec",
+   "name": "cliff",
+   "sig": "cliff: [number, number]",
+   "doc": "Where cliffs begin and are complete, as rise per metre.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "GroundSpec",
+   "name": "grass",
+   "sig": "grass: string",
+   "doc": "Colour of the grass seen from afar, where grass grows.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "GroundSpec",
+   "name": "layers",
+   "sig": "layers: { a: Layer; b?: Layer; cliff: Layer; path?: Layer; shore?: Layer; top?: Layer }",
+   "doc": "a and b share the open ground, cliff covers slopes, path the paths, shore the water's edge, top the heights.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "GroundSpec",
+   "name": "shore",
+   "sig": "shore: number",
+   "doc": "Metres above the water that the shore reaches.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "GroundSpec",
+   "name": "tints",
+   "sig": "tints: [string, string]",
+   "doc": "Tints of the large patches that hide repeats.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "GroundSpec",
+   "name": "top",
+   "sig": "top: [number, number]",
+   "doc": "Height where the top layer begins, and over how many metres it takes over.",
+   "file": "engine/world/ground.ts"
+  },
+  {
    "on": "Gun",
    "name": "cool",
    "sig": "cool",
@@ -11315,6 +12787,97 @@
    "sig": "reloading",
    "doc": "Seconds left of reloading.",
    "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Hazard",
+   "name": "armed",
+   "sig": "armed",
+   "doc": "Turns it on and off.",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Hazard",
+   "name": "out",
+   "sig": "out",
+   "doc": "How far it is out, 0 to 1.",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Heard",
+   "name": "lost",
+   "sig": "lost: string",
+   "doc": "Why it was not heard: 'far', 'busy', 'off'.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Heard",
+   "name": "time",
+   "sig": "time: number",
+   "doc": "Seconds since the scene began.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Heard",
+   "name": "volume",
+   "sig": "volume: number",
+   "doc": "What the player hears, after distance: 0 is nothing.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Heavens",
+   "name": "frame",
+   "sig": "frame(sun: Vector3, moonDir: Vector3, night: number, space: number, room: number, moon: { size: number; full: number; show: number })",
+   "doc": "Sets how bright other worlds are, and where their light comes from.",
+   "file": "engine/world/sky/heavens.ts"
+  },
+  {
+   "on": "Heavens",
+   "name": "warm",
+   "sig": "warm(g: Game)",
+   "doc": "Lets the driver translate the shaders while the clouds are being painted.",
+   "file": "engine/world/sky/heavens.ts"
+  },
+  {
+   "on": "HelpRow",
+   "name": "action",
+   "sig": "action: string",
+   "doc": "Action, or 'move', 'look', 'tap', 'zoom' …",
+   "file": "engine/input/glyphs.ts"
+  },
+  {
+   "on": "HelpRow",
+   "name": "glyph",
+   "sig": "glyph: string",
+   "doc": "HTML chip for the device in use.",
+   "file": "engine/input/glyphs.ts"
+  },
+  {
+   "on": "HelpRow",
+   "name": "how",
+   "sig": "how: string",
+   "doc": "How, in words, where the picture alone does not say it.",
+   "file": "engine/input/glyphs.ts"
+  },
+  {
+   "on": "HelpRow",
+   "name": "label",
+   "sig": "label: string",
+   "doc": "What it does.",
+   "file": "engine/input/glyphs.ts"
+  },
+  {
+   "on": "HorizonLook",
+   "name": "leaf",
+   "sig": "leaf: [string, string]",
+   "doc": "Colour of that forest, from shade to light.",
+   "file": "engine/world/horizon.ts"
+  },
+  {
+   "on": "HorizonLook",
+   "name": "wood",
+   "sig": "wood: number",
+   "doc": "How much forest covers the far hills, 0..1.",
+   "file": "engine/world/horizon.ts"
   },
   {
    "on": "Hud",
@@ -11462,6 +13025,55 @@
    "sig": "toast(text: string, o?: HudToastOptions): void",
    "doc": "A short message at the top that goes away by itself.",
    "file": "engine/ui/hud.ts"
+  },
+  {
+   "on": "Hurt",
+   "name": "amount",
+   "sig": "amount: number",
+   "doc": "",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Hurt",
+   "name": "blocked",
+   "sig": "blocked: boolean",
+   "doc": "",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Hurt",
+   "name": "crit",
+   "sig": "crit: boolean",
+   "doc": "",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Hurt",
+   "name": "dir",
+   "sig": "dir: Vector3",
+   "doc": "",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Hurt",
+   "name": "from",
+   "sig": "from: Entity",
+   "doc": "",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Hurt",
+   "name": "kind",
+   "sig": "kind: string",
+   "doc": "",
+   "file": "engine/core/entity.ts"
+  },
+  {
+   "on": "Hurt",
+   "name": "point",
+   "sig": "point: Vector3",
+   "doc": "",
+   "file": "engine/core/entity.ts"
   },
   {
    "on": "Input",
@@ -11688,6 +13300,384 @@
    "file": "engine/input/input.ts"
   },
   {
+   "on": "Items",
+   "name": "drop",
+   "sig": "drop(r: Racer)",
+   "doc": "Leaves a puddle of goo behind.",
+   "file": "engine/kit/race/items.ts"
+  },
+  {
+   "on": "Items",
+   "name": "give",
+   "sig": "give(r: Racer, name?: string)",
+   "doc": "Gives a racer an item: by name, or drawn by lot after a moment's suspense.",
+   "file": "engine/kit/race/items.ts"
+  },
+  {
+   "on": "Items",
+   "name": "goo",
+   "sig": "goo: Goo[]",
+   "doc": "What lies on the road.",
+   "file": "engine/kit/race/items.ts"
+  },
+  {
+   "on": "Items",
+   "name": "hazards",
+   "sig": "hazards",
+   "doc": "Which hazards drivers can see.",
+   "file": "engine/kit/race/items.ts"
+  },
+  {
+   "on": "Items",
+   "name": "lot",
+   "sig": "lot(r: Racer): string",
+   "doc": "Draws lots: those behind get the stronger things.",
+   "file": "engine/kit/race/items.ts"
+  },
+  {
+   "on": "Items",
+   "name": "swap",
+   "sig": "swap(r: Racer)",
+   "doc": "Changes places with the racer in front.",
+   "file": "engine/kit/race/items.ts"
+  },
+  {
+   "on": "Items",
+   "name": "use",
+   "sig": "use(r: Racer)",
+   "doc": "Uses what the racer holds.",
+   "file": "engine/kit/race/items.ts"
+  },
+  {
+   "on": "Keyboard",
+   "name": "bind",
+   "sig": "bind()",
+   "doc": "Works out which keys walk: all of W A S D and the arrows, less those the game uses for something else.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Keyboard",
+   "name": "dx",
+   "sig": "dx",
+   "doc": "Mouse movement that has not turned the view yet, in mouse counts.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Keyboard",
+   "name": "free",
+   "sig": "free",
+   "doc": "Turn the view without holding the mouse. Tools do this, and pages that may not hold it.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Keyboard",
+   "name": "lock",
+   "sig": "lock(again?)",
+   "doc": "Asks the browser to hold the mouse. It only agrees just after a click or a key press.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Keyboard",
+   "name": "locked",
+   "sig": "locked",
+   "doc": "The browser holds the mouse for us: it is hidden and can turn for ever.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Keyboard",
+   "name": "mx",
+   "sig": "mx",
+   "doc": "Where the mouse is on the page, and whether it is over the game (not over a panel or outside).",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Keyboard",
+   "name": "name",
+   "sig": "name(code: string)",
+   "doc": "What is printed on a key of this player's keyboard.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Keyboard",
+   "name": "read",
+   "sig": "read(m: Mix, half: 'keys' | 'left' | 'right', kind: string)",
+   "doc": "Adds what these keys say to a player's step.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "KindDef",
+   "name": "keeps",
+   "sig": "keeps: boolean",
+   "doc": "Keeps the way it was made to look.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "KindDef",
+   "name": "peaceful",
+   "sig": "peaceful: boolean",
+   "doc": "Harms nobody by itself.",
+   "file": "engine/ai/brain.ts"
+  },
+  {
+   "on": "Land",
+   "name": "cover",
+   "sig": "cover()",
+   "doc": "Fills the masks that follow from the shape: which ground, how wet, how much grass.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Land",
+   "name": "full",
+   "sig": "full",
+   "doc": "Height anywhere, out to the horizon.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Land",
+   "name": "level",
+   "sig": "level(x: number, z: number, r: number, reach: number, y: number)",
+   "doc": "Makes a round place level, easing into the land around it.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Land",
+   "name": "mean",
+   "sig": "mean(x: number, z: number, r: number)",
+   "doc": "Average height near a place.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Land",
+   "name": "out",
+   "sig": "out",
+   "doc": "Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Land",
+   "name": "sculpt",
+   "sig": "sculpt()",
+   "doc": "Works out every height and mask.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Land",
+   "name": "sights",
+   "sig": "sights: XZ[]",
+   "doc": "Good places for something worth finding, far apart, at the ends of the trails.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Land",
+   "name": "trail",
+   "sig": "trail(raw: XZ[], width: number, mark?)",
+   "doc": "Presses a path into the land: level across, gentle along, marked in the mask.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Land",
+   "name": "valley",
+   "sig": "valley(x: number, z: number, h: number): number",
+   "doc": "The river's valley beyond the grid, where only the far hills are.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "cover",
+   "sig": "cover: number",
+   "doc": "How much of the ground grass covers, 0..1, and how patchy it is.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "dry",
+   "sig": "dry: number",
+   "doc": "Metres above the water where it begins.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "erode",
+   "sig": "erode: number",
+   "doc": "Gullies on steep ground, 0..1.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "far",
+   "sig": "far: number",
+   "doc": "Metres of the far relief.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "height",
+   "sig": "height: (x: number, z: number, natural: number) => number",
+   "doc": "The game's own height, given x, z and the natural height.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "ice",
+   "sig": "ice: boolean",
+   "doc": "The lakes are frozen: level with the shore, to walk on.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "level",
+   "sig": "level: number | null",
+   "doc": "Water height, or null for a dry world.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "paths",
+   "sig": "paths: XZ[][]",
+   "doc": "Points of paths given by the game.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "LandSpec",
+   "name": "trails",
+   "sig": "trails: number",
+   "doc": "How many trails lead away from the middle, and how wide they are.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Lattice",
+   "name": "rects",
+   "sig": "rects(want: (kind: number) => boolean, byRoom?, where?: (k: number) => boolean): Rect[]",
+   "doc": "Joins parts into as few rectangles as possible.",
+   "file": "engine/world/level/lattice.ts"
+  },
+  {
+   "on": "Lattice",
+   "name": "runs",
+   "sig": "runs(): Run[]",
+   "doc": "Every wall face, inside and (with room -1) outside.",
+   "file": "engine/world/level/lattice.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "accent",
+   "sig": "accent: string",
+   "doc": "Colour of its details: pebbles, leaves, glowing cracks.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "at",
+   "sig": "at: HTMLElement | null",
+   "doc": "The thing that is lit.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "back",
+   "sig": "back: () => void",
+   "doc": "What Back does. Without it Back does nothing.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "big",
+   "sig": "big: number",
+   "doc": "Largest size over its life, for bounces and fading.",
+   "file": "engine/fx/recipe.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "bump",
+   "sig": "bump: number",
+   "doc": "Depth of the relief.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "calm",
+   "sig": "calm: number",
+   "doc": "Seconds in which nothing can be chosen yet.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "deaths",
+   "sig": "deaths",
+   "doc": "Counts patches thrown away, so that neighbours know when to look again.",
+   "file": "engine/ai/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "ears",
+   "sig": "ears: () => void",
+   "doc": "Hears any key, click or controller button while the game has them too: lines spoken in a cutscene. Goes with loose.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "glow",
+   "sig": "glow: number",
+   "doc": "Strength of glowing details.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "light",
+   "sig": "light: boolean",
+   "doc": "Can be interrupted by the pause menu.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "loose",
+   "sig": "loose: boolean",
+   "doc": "Does not take the players' buttons away from the game.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "mat",
+   "sig": "mat: string",
+   "doc": "Library material to use when the file has it, and how much of its own colour to keep.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "picks",
+   "sig": "picks: boolean",
+   "doc": "Chosen from by scripts that press actions.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "player",
+   "sig": "player: Player",
+   "doc": "Only this player's devices move it.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "press",
+   "sig": "press: (m: Move, from: From, p?: Player) => boolean | void",
+   "doc": "Hears every press first. Return true to keep it.",
+   "file": "engine/ui/nav.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "raw",
+   "sig": "raw: boolean",
+   "doc": "Keep its own colours altogether.",
+   "file": "engine/world/ground.ts"
+  },
+  {
+   "on": "Layer",
+   "name": "tile",
+   "sig": "tile: number",
+   "doc": "Metres per repeat.",
+   "file": "engine/world/ground.ts"
+  },
+  {
    "on": "Legs",
    "name": "can",
    "sig": "can: Can",
@@ -11912,6 +13902,307 @@
    "file": "engine/world/level/level.ts"
   },
   {
+   "on": "LevelCell",
+   "name": "ch",
+   "sig": "ch: string",
+   "doc": "The letter in the map.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelCell",
+   "name": "col",
+   "sig": "col: number",
+   "doc": "",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelCell",
+   "name": "dir",
+   "sig": "dir: number",
+   "doc": "For stairs the way up, for doors the way through: 0 to -Z (up in the map), 1 to +X, 2 to +Z, 3 to -X.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelCell",
+   "name": "floor",
+   "sig": "floor: number",
+   "doc": "Storey, counted from 0.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelCell",
+   "name": "kind",
+   "sig": "kind: CellKind",
+   "doc": "",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelCell",
+   "name": "pos",
+   "sig": "pos: Vector3",
+   "doc": "Middle of the cell, on the floor.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelCell",
+   "name": "room",
+   "sig": "room: LevelRoom",
+   "doc": "",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelCell",
+   "name": "row",
+   "sig": "row: number",
+   "doc": "",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelLamp",
+   "name": "power",
+   "sig": "power",
+   "doc": "1 is a room lamp, 0.3 a candle.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "LevelRoom",
+   "name": "main",
+   "sig": "main: LevelRoom",
+   "doc": "The largest of the rooms it opens into without a door; they share their walls' colours.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelRoom",
+   "name": "min",
+   "sig": "min",
+   "doc": "Lowest and highest corner in metres.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelRoom",
+   "name": "next",
+   "sig": "next: LevelRoom[]",
+   "doc": "Rooms one can walk to from here.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelRoom",
+   "name": "outside",
+   "sig": "outside",
+   "doc": "Under the open sky.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelRoom",
+   "name": "size",
+   "sig": "size: [number, number]",
+   "doc": "Width and depth in metres.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LevelRoom",
+   "name": "theme",
+   "sig": "theme",
+   "doc": "What it is furnished as, such as 'library'.",
+   "file": "engine/world/level/map.ts"
+  },
+  {
+   "on": "LightPlan",
+   "name": "closed",
+   "sig": "closed: boolean",
+   "doc": "No sky above anything.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "LightPlan",
+   "name": "colors",
+   "sig": "colors: [Color, Color, Color][]",
+   "doc": "Average colours of floor, walls and ceiling, room by room.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "LightPlan",
+   "name": "fill",
+   "sig": "fill: Color",
+   "doc": "Extra light everywhere, so that no corner is black.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "LightPlan",
+   "name": "outside",
+   "sig": "outside: boolean[]",
+   "doc": "Rooms under the sky, which lights them itself: only their lamps are worked out here.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "LightPlan",
+   "name": "sun",
+   "sig": "sun: { dir: Vector3; color: Color } | null",
+   "doc": "Towards the sun, its light, and the windows it shines through.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "LightPlan",
+   "name": "tall",
+   "sig": "tall: number",
+   "doc": "Floor to ceiling, and floor to the next floor.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "Lighting",
+   "name": "door",
+   "sig": "door(c: LevelCell, open: number)",
+   "doc": "A door shuts out the light of the next room, more or less as it opens.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "Lighting",
+   "name": "gaps",
+   "sig": "gaps: Map<LevelCell, number>",
+   "doc": "Doorways by cell and how wide they are, left here by the builder.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "Lighting",
+   "name": "glow",
+   "sig": "glow(x: number, y: number, z: number)",
+   "doc": "Average brightness of the bounced light at a place.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "Lighting",
+   "name": "night",
+   "sig": "night",
+   "doc": "How dark it is outside.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "Lighting",
+   "name": "use",
+   "sig": "use(carrier: LevelLight, reflections: number)",
+   "doc": "Puts this level's light into the shaders.",
+   "file": "engine/world/level/light.ts"
+  },
+  {
+   "on": "Line",
+   "name": "rise",
+   "sig": "rise: Float64Array",
+   "doc": "Rise per metre.",
+   "file": "engine/world/track/line.ts"
+  },
+  {
+   "on": "LineReport",
+   "name": "clash",
+   "sig": "clash: XYZ",
+   "doc": "Places where two stretches lie on top of each other side by side.",
+   "file": "engine/world/track/line.ts"
+  },
+  {
+   "on": "LineReport",
+   "name": "over",
+   "sig": "over: [number, number][]",
+   "doc": "Samples where the road runs over itself.",
+   "file": "engine/world/track/line.ts"
+  },
+  {
+   "on": "LineReport",
+   "name": "tight",
+   "sig": "tight: number",
+   "doc": "The points were moved apart in corners this tight.",
+   "file": "engine/world/track/line.ts"
+  },
+  {
+   "on": "LineSetup",
+   "name": "clear",
+   "sig": "clear: number",
+   "doc": "Metres a road must pass above another.",
+   "file": "engine/world/track/line.ts"
+  },
+  {
+   "on": "LineSetup",
+   "name": "ground",
+   "sig": "ground: (x: number, z: number) => number",
+   "doc": "Ground under the road, when there is some.",
+   "file": "engine/world/track/line.ts"
+  },
+  {
+   "on": "LineSetup",
+   "name": "hills",
+   "sig": "hills: number",
+   "doc": "Height rise and fall without a ground, 0..2.",
+   "file": "engine/world/track/line.ts"
+  },
+  {
+   "on": "LoftSetup",
+   "name": "arc",
+   "sig": "arc: [number, number]",
+   "doc": "Keep only part of the way round, in turns from the left side over the top: [0, 0.5] is the upper half.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "LoftSetup",
+   "name": "cap",
+   "sig": "cap: [number | null, number | null]",
+   "doc": "How far the rounded ends stick out: [front (largest z), back]. 0 closes it flat, null leaves it open.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "LoftSetup",
+   "name": "grow",
+   "sig": "grow: number",
+   "doc": "Lifts it off its own surface, for stripes and shells.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "LoftSetup",
+   "name": "part",
+   "sig": "part: [number, number]",
+   "doc": "Keep only part of the way along, 0 (back) to 1.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "LoftSetup",
+   "name": "ring",
+   "sig": "ring: number",
+   "doc": "Corners around, and steps between slices.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "LookDef",
+   "name": "sky",
+   "sig": "sky: [string, number]",
+   "doc": "Leans the colours of the sky towards one, by this much.",
+   "file": "engine/render/looks.ts"
+  },
+  {
+   "on": "LookDef",
+   "name": "snap",
+   "sig": "snap: number",
+   "doc": "Wobbly vertices, as on old consoles.",
+   "file": "engine/render/looks.ts"
+  },
+  {
+   "on": "LookDef",
+   "name": "style",
+   "sig": "style: [number, number, number]",
+   "doc": "Toon bands (0 is smooth), rim light strength, rim power.",
+   "file": "engine/render/looks.ts"
+  },
+  {
+   "on": "LookDef",
+   "name": "sun",
+   "sig": "sun: number",
+   "doc": "Multiplies the strength of the sun, the sky light and the air.",
+   "file": "engine/render/looks.ts"
+  },
+  {
+   "on": "LookDef",
+   "name": "ui",
+   "sig": "ui: string",
+   "doc": "Interface theme that suits it (docs: ui).",
+   "file": "engine/render/looks.ts"
+  },
+  {
    "on": "Maker",
    "name": "around",
    "sig": "around(n: number, r: number, fn: (i: number) => void, from?, to?)",
@@ -12045,6 +14336,13 @@
    "file": "engine/render/sculpt.ts"
   },
   {
+   "on": "Marks",
+   "name": "add",
+   "sig": "add(at: Vector3, r: number, seconds: number, color?: Tint)",
+   "doc": "Steps only note it down. The mesh is made while drawing: anything of three.js draws random numbers when it is made, and those belong to the rules.",
+   "file": "engine/ai/show.ts"
+  },
+  {
    "on": "Match",
    "name": "end",
    "sig": "end(by?: Player)",
@@ -12120,6 +14418,321 @@
    "sig": "wins(p: Player)",
    "doc": "Rounds won by a player, or by their team.",
    "file": "engine/kit/match.ts"
+  },
+  {
+   "on": "Materials",
+   "name": "get",
+   "sig": "get(m: MaterialLike | undefined, where?): Material",
+   "doc": "Turns any description into a material. The same description always gives the same material, so it is cheap to repeat.",
+   "file": "engine/render/materials.ts"
+  },
+  {
+   "on": "Materials",
+   "name": "own",
+   "sig": "own(object: Object3D)",
+   "doc": "Gives a thing its own copy of its materials, so it can be tinted alone.",
+   "file": "engine/render/materials.ts"
+  },
+  {
+   "on": "MenuBox",
+   "name": "lobby",
+   "sig": "lobby(o: { max: number; min: number; bots: boolean; picks: Record<string, Pick>; first: From }, go: () => void)",
+   "doc": "Everyone joins with their own device, chooses, and says when they are ready.",
+   "file": "engine/ui/menu.ts"
+  },
+  {
+   "on": "MenuBox",
+   "name": "open",
+   "sig": "open(o: MenuOptions): Promise<string | null>",
+   "doc": "g.menu",
+   "file": "engine/ui/menu.ts"
+  },
+  {
+   "on": "MenuBox",
+   "name": "pickAll",
+   "sig": "pickAll(picks: Record<string, Pick>, go: () => void)",
+   "doc": "One player makes every choice of menu.picks in turn.",
+   "file": "engine/ui/menu.ts"
+  },
+  {
+   "on": "MenuBox",
+   "name": "show",
+   "sig": "show(o: Show, then: (id: string | null) => void)",
+   "doc": "Shows cards and calls back with the id, or null.",
+   "file": "engine/ui/menu.ts"
+  },
+  {
+   "on": "Menus",
+   "name": "fake",
+   "sig": "fake(key: MenuKey)",
+   "doc": "Nobody listens to controllers here, so press the matching key, and if that does nothing move through the page's own buttons.",
+   "file": "engine/input/menu.ts"
+  },
+  {
+   "on": "Menus",
+   "name": "holds",
+   "sig": "holds(p?: Player)",
+   "doc": "Is this player in a menu? Without a player: is everybody?",
+   "file": "engine/input/menu.ts"
+  },
+  {
+   "on": "Mix",
+   "name": "steer",
+   "sig": "steer(x: number, y: number)",
+   "doc": "Several devices may steer at once: the strongest wins.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Mix",
+   "name": "v",
+   "sig": "v",
+   "doc": "0..1 for each action.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Mixer",
+   "name": "cover",
+   "sig": "cover",
+   "doc": "1 when the ear is under a roof.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Mixer",
+   "name": "duck",
+   "sig": "duck(seconds?, amount?)",
+   "doc": "Turns the music down for a moment, to make room for something.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Mixer",
+   "name": "ear",
+   "sig": "ear(p: Vector3, local?: Vector3): [number, number, number, number]",
+   "doc": "Distance, near radius, side -1..1 and how far behind 0..1 of a place, for the nearest screen. local gets its direction as seen by the camera.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Mixer",
+   "name": "earAt",
+   "sig": "earAt: Vector3",
+   "doc": "Where the first player listens from.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Mixer",
+   "name": "listen",
+   "sig": "listen()",
+   "doc": "Where the players listen from: a little in front of the camera, near what it looks at.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Mixer",
+   "name": "silent",
+   "sig": "silent(name: string)",
+   "doc": "A handle for a sound that something else plays.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Mixer",
+   "name": "slow",
+   "sig": "slow",
+   "doc": "Playback speed in slow motion.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Mixer",
+   "name": "time",
+   "sig": "time",
+   "doc": "Real seconds, or game seconds when the tools run the game.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Mode",
+   "name": "label",
+   "sig": "label: string",
+   "doc": "Default: the id.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Mode",
+   "name": "levels",
+   "sig": "levels: Level[] | false",
+   "doc": "Levels of this mode only, or false for a mode without levels. Default: menu.levels.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Molding",
+   "name": "outside",
+   "sig": "outside: boolean",
+   "doc": "Also outside.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "amb",
+   "sig": "amb: number",
+   "doc": "Strength of the light from the sky.",
+   "file": "engine/world/sky/palette.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "bounce",
+   "sig": "bounce: number",
+   "doc": "How strongly surfaces pass light on; 1 is as in nature.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "fill",
+   "sig": "fill: Tint",
+   "doc": "Light that is everywhere.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "fog",
+   "sig": "fog: number",
+   "doc": "Haze, and mist lying low.",
+   "file": "engine/world/sky/palette.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "glow",
+   "sig": "glow: RGB",
+   "doc": "Light spread around the sun by haze, and its strength.",
+   "file": "engine/world/sky/palette.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "haze",
+   "sig": "haze: number",
+   "doc": "Haze per metre, and the colour of the air.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "light",
+   "sig": "light: RGB",
+   "doc": "The sun's or moon's own light and strength.",
+   "file": "engine/world/sky/palette.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "lit",
+   "sig": "lit: RGB",
+   "doc": "Clouds: lit near the sun, lit far from it, and their shaded tops and bases.",
+   "file": "engine/world/sky/palette.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "night",
+   "sig": "night: number",
+   "doc": "0 by day, 1 when stars are out.",
+   "file": "engine/world/sky/palette.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "sky",
+   "sig": "sky: Tint",
+   "doc": "Colour of an open sky above.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Mood",
+   "name": "zen",
+   "sig": "zen: RGB",
+   "doc": "Straight up; a third of the way up and at the horizon, away from the sun and on its side.",
+   "file": "engine/world/sky/palette.ts"
+  },
+  {
+   "on": "Mover",
+   "name": "air",
+   "sig": "air",
+   "doc": "Seconds since it last stood on something.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "Mover",
+   "name": "free",
+   "sig": "free",
+   "doc": "Stops it from sticking to the ground for a moment, set when jumping.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "Mover",
+   "name": "ground",
+   "sig": "ground: Entity",
+   "doc": "What it stands on, if that is an entity.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "Mover",
+   "name": "lift",
+   "sig": "lift",
+   "doc": "Height the model still has to catch up after a step, so stairs look smooth.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "Mover",
+   "name": "move",
+   "sig": "move(dt: number)",
+   "doc": "Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "Mover",
+   "name": "strength",
+   "sig": "strength",
+   "doc": "Heaviest loose thing it can shove, in kilograms.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "Mover",
+   "name": "wall",
+   "sig": "wall",
+   "doc": "Pressing against a wall now, and that wall's direction.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "MoverShape",
+   "name": "height",
+   "sig": "height: number",
+   "doc": "Feet to top.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "MoverShape",
+   "name": "radius",
+   "sig": "radius: number",
+   "doc": "Half as wide as it is.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "MoverShape",
+   "name": "slope",
+   "sig": "slope: number",
+   "doc": "Steepest slope it can stand on, in radians.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "MoverShape",
+   "name": "step",
+   "sig": "step: number",
+   "doc": "Highest step it walks up.",
+   "file": "engine/char/controller.ts"
+  },
+  {
+   "on": "Music",
+   "name": "can",
+   "sig": "can(kind: string)",
+   "doc": "True when a flourish can take the place of a plain sound: its instruments are there.",
+   "file": "engine/audio/music.ts"
+  },
+  {
+   "on": "Music",
+   "name": "practise",
+   "sig": "practise()",
+   "doc": "Gets the instruments of the flourishes ready while nothing else is going on.",
+   "file": "engine/audio/music.ts"
   },
   {
    "on": "MusicPlayer",
@@ -12353,6 +14966,391 @@
    "file": "engine/ai/nav.ts"
   },
   {
+   "on": "Note",
+   "name": "d",
+   "sig": "d: number",
+   "doc": "Length in beats.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "Note",
+   "name": "p",
+   "sig": "p: number",
+   "doc": "MIDI pitch, 0 for drums.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "Note",
+   "name": "t",
+   "sig": "t: number",
+   "doc": "Beats from the start of the piece.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "Note",
+   "name": "v",
+   "sig": "v: number",
+   "doc": "How hard, 0..1.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "Opening",
+   "name": "frame",
+   "sig": "frame: { s: Surf; w: number; out: number }",
+   "doc": "Trim around it: surface, width, how far it stands out.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Pad",
+   "name": "flip",
+   "sig": "flip: boolean[]",
+   "doc": "Stick clicks switched on.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Pad",
+   "name": "left",
+   "sig": "left: { x: number; y: number }",
+   "doc": "Left stick, right stick: x right, y up.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Pad",
+   "name": "usedAt",
+   "sig": "usedAt: number",
+   "doc": "When it was last used.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Pad",
+   "name": "v",
+   "sig": "v: Float32Array",
+   "doc": "0..1 for each button, in PAD order.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Pads",
+   "name": "poll",
+   "sig": "poll()",
+   "doc": "Reads every controller, and tells the menus and the device switch about new presses.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Pads",
+   "name": "rumble",
+   "sig": "rumble(p: Pad, strength: number, seconds: number)",
+   "doc": "Shakes a controller. A weaker shake does not cut off a stronger one.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Pads",
+   "name": "settle",
+   "sig": "settle()",
+   "doc": "A button pressed just now chose something in a menu: it counts again once it is let go.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Pads",
+   "name": "step",
+   "sig": "step(m: Mix, p: Pad)",
+   "doc": "Adds what this controller says to a player's step.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Pads",
+   "name": "version",
+   "sig": "version",
+   "doc": "Goes up whenever one comes or goes.",
+   "file": "engine/input/gamepad.ts"
+  },
+  {
+   "on": "Paint",
+   "name": "ground",
+   "sig": "ground: boolean",
+   "doc": "The ground is drawn by somebody else.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Paint",
+   "name": "yard",
+   "sig": "yard: Band[]",
+   "doc": "Walls that belong to no house.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "PaintUniforms",
+   "name": "uFade",
+   "sig": "uFade: { value: number }",
+   "doc": "1 whole, 0 gone, in between a fine grid of holes.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "Painter",
+   "name": "warm",
+   "sig": "warm(list: ShaderMaterial[])",
+   "doc": "Hands shaders to the driver ahead of time; it translates them side by side while the game loads.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Panels",
+   "name": "corner",
+   "sig": "corner: string",
+   "doc": "Post that stands where a wall turns away from you.",
+   "file": "engine/world/level/panels.ts"
+  },
+  {
+   "on": "Panels",
+   "name": "door",
+   "sig": "door: [string, number, number]",
+   "doc": "Piece that frames a door, its scale, and how many metres of wall it covers to each side of the middle.",
+   "file": "engine/world/level/panels.ts"
+  },
+  {
+   "on": "Panels",
+   "name": "fill",
+   "sig": "fill: Surf",
+   "doc": "What is behind the pieces and in gaps too narrow for one.",
+   "file": "engine/world/level/panels.ts"
+  },
+  {
+   "on": "Panels",
+   "name": "rows",
+   "sig": "rows: [string[], number][]",
+   "doc": "Pieces from the floor up: names to choose from (repeat one to see it more often) and the height they stand at.",
+   "file": "engine/world/level/panels.ts"
+  },
+  {
+   "on": "Panels",
+   "name": "wide",
+   "sig": "wide: number",
+   "doc": "Metres a piece is wide, and how much all pieces are scaled.",
+   "file": "engine/world/level/panels.ts"
+  },
+  {
+   "on": "Panels",
+   "name": "window",
+   "sig": "window: string",
+   "doc": "Piece that frames a window.",
+   "file": "engine/world/level/panels.ts"
+  },
+  {
+   "on": "PartDef",
+   "name": "cut",
+   "sig": "cut: [number, number]",
+   "doc": "A filter that opens with the mood: [Hz at 0, Hz at 1].",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "PartDef",
+   "name": "gain",
+   "sig": "gain: number",
+   "doc": "Loudness, side, how much goes to the room and to the echo.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "PartDef",
+   "name": "hum",
+   "sig": "hum: number",
+   "doc": "Seconds of unevenness in time.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "PartDef",
+   "name": "late",
+   "sig": "late: number",
+   "doc": "Only from the second (1), third … time a section comes round; or only before that time.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "PartDef",
+   "name": "mood",
+   "sig": "mood: [number, number]",
+   "doc": "Heard between these moods, 0 calm to 1 fierce.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "PartDef",
+   "name": "on",
+   "sig": "on: string",
+   "doc": "Sections it plays in. Default all.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "PartDef",
+   "name": "pump",
+   "sig": "pump: boolean",
+   "doc": "Ducks under the kick drum.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "add",
+   "sig": "add(): number",
+   "doc": "Makes room for one more particle and says where it starts in d, or -1 when there is no room.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "addRow",
+   "sig": "addRow(v: Visual, motion: ArrayLike<number>, row?): number",
+   "doc": "Writes one row of the table and gives its number.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "d",
+   "sig": "d: Float32Array",
+   "doc": "All particles, P numbers each; the first n are alive.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "drawn",
+   "sig": "drawn",
+   "doc": "How many were drawn in the last view.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "em",
+   "sig": "em",
+   "doc": "What each emitter did since the last frame, EM numbers each: dx, dy, dz, opacity, its place, 1 if there is a goal, the goal, the axis things circle around.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "motion",
+   "sig": "motion",
+   "doc": "How each row moves, PH numbers each.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "sheds",
+   "sig": "sheds: { rate: number; fn: Shed }[]",
+   "doc": "Functions called while particles live or when they end. Rows point at them by number + 1.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "step",
+   "sig": "step(dt: number)",
+   "doc": "Moves everything.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Particles",
+   "name": "view",
+   "sig": "view(cam: Camera)",
+   "doc": "Sorts from far to near for a camera and hands the result to the graphics card.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "add",
+   "sig": "add(e: Entity, o: BodyOptions, shapeObject?: Object3D): Body | undefined",
+   "doc": "Gives an entity a body. shapeObject is what the shape is measured from (default: its model).",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "addWorld",
+   "sig": "addWorld(desc: RAPIER.ColliderDesc)",
+   "doc": "Adds level geometry that belongs to no entity.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "clear",
+   "sig": "clear(a: Place, b: Place, ignore?: Entity[])",
+   "doc": "Is there nothing solid between two places?",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "floor",
+   "sig": "floor(x: number, z: number, room?): number | undefined",
+   "doc": "The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "gravity",
+   "sig": "gravity",
+   "doc": "Metres per second squared, downwards. 20 by default, which feels better in games than the real 9.8.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "ground",
+   "sig": "ground(x: number, z: number, fromY?, ignore?: Entity): { y: number; normal: Vector3; entity?: Entity } | undefined",
+   "doc": "Height of the ground at x, z, looking down from fromY.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "isTouching",
+   "sig": "isTouching(a: Entity, b: Entity)",
+   "doc": "Is a touching b now?",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "overlap",
+   "sig": "overlap(at: Place, radius: number): Entity[]",
+   "doc": "Every entity whose body overlaps a ball.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "ray",
+   "sig": "ray(from: Place, dir: { x: number; y: number; z: number }, o?: RayOptions): RayHit | undefined",
+   "doc": "The first thing a line from a place in a direction meets.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "shapesOf",
+   "sig": "shapesOf(object: Object3D, shape: BodyShape, scale: Vector3, dynamic: boolean): RAPIER.ColliderDesc[]",
+   "doc": "Builds collision shapes for a model as it stands in its own space.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Physics",
+   "name": "sweep",
+   "sig": "sweep(from: Place, dir: { x: number; y: number; z: number }, radius: number, o?: RayOptions): RayHit | undefined",
+   "doc": "Like ray, but as thick as a ball.",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Pick",
+   "name": "items",
+   "sig": "items: Item[]",
+   "doc": "What to choose from: like the items of g.menu, with model for a 3D preview.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Pick",
+   "name": "label",
+   "sig": "label: string",
+   "doc": "Heading: 'Choose your racer'. Default: its name.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Picker",
+   "name": "hovered",
+   "sig": "hovered: Entity",
+   "doc": "The highlighted one.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Picker",
+   "name": "stop",
+   "sig": "stop(): void",
+   "doc": "Stops it.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
    "on": "Piece",
    "name": "at",
    "sig": "at(x: number, y?, z?)",
@@ -12430,6 +15428,300 @@
    "file": "engine/render/sculpt.ts"
   },
   {
+   "on": "Pieces",
+   "name": "blocks",
+   "sig": "blocks: { size: number; high?: number; ground: Names; /** Where the map says _. */ other?: Names; /** At the edge of the world. */ edge?: Names; below?: Names; /** How many lie below the edge. */ deep?: number; walls: Names[]; top?: Names }",
+   "doc": "Stacks of blocks: how wide and how high a block is, what the ground and what walls are made of, from the bottom up.",
+   "file": "engine/world/level/pieces.ts"
+  },
+  {
+   "on": "Pieces",
+   "name": "floors",
+   "sig": "floors: Record<string, [Names, Names]>",
+   "doc": "Floor pieces for rooms by theme, '' for the rest: as large as a cell, and as large as a quarter of one for the edges.",
+   "file": "engine/world/level/pieces.ts"
+  },
+  {
+   "on": "Pieces",
+   "name": "walls",
+   "sig": "walls: { straight: Names; corner: string; tee: string; cross: string; end: string; post: string; door: string; window: string; /** Parts of the door piece to leave out. */ skip?: RegExp; /** Makes the walls lighter. */ light?: number }",
+   "doc": "Walls as wide as a cell. Which way a piece reaches is read from its shape.",
+   "file": "engine/world/level/pieces.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "click",
+   "sig": "click(text: string): Promise<void>",
+   "doc": "Clicks a button by its text.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "fight",
+   "sig": "fight(tag?: any, o?: { timeout?: number }): Promise<void>",
+   "doc": "Fights the nearest thing with a tag until it is gone.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "goTo",
+   "sig": "goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>",
+   "doc": "Walks to a tag, an entity or a place, around obstacles.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "look",
+   "sig": "look(yaw: any, pitch?: number): void",
+   "doc": "Turns the view: yaw, pitch in radians, or something to look at.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "move",
+   "sig": "move(x?: number, y?: number): void",
+   "doc": "Pushes the move stick: x right, y forward.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "press",
+   "sig": "press(actions: string[]): void",
+   "doc": "Presses actions for one step.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "start",
+   "sig": "start(scene?: string, params?: any): Promise<void>",
+   "doc": "Enters a scene at once, as if chosen from the menu.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "tap",
+   "sig": "tap(x: any, y?: number): Promise<void>",
+   "doc": "Taps a place in the world, or the screen at x, y in 0..1.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "until",
+   "sig": "until(fn: () => any, timeout?: number, what?: string): Promise<boolean>",
+   "doc": "Lets time pass until fn() is true; fails after timeout seconds of game time.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "use",
+   "sig": "use(tag: any, action?: string): Promise<void>",
+   "doc": "Walks to a thing and uses it.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "Pilot",
+   "name": "view",
+   "sig": "view(from?: any, at?: any, fov?: number): void",
+   "doc": "Moves the camera for the next pictures; view() gives it back.",
+   "file": "engine/test.d.ts"
+  },
+  {
+   "on": "PlanRoom",
+   "name": "depth",
+   "sig": "depth: number",
+   "doc": "Doors away from the start.",
+   "file": "engine/world/level/plans.ts"
+  },
+  {
+   "on": "PlanRoom",
+   "name": "zone",
+   "sig": "zone: number",
+   "doc": "Locks between it and the start.",
+   "file": "engine/world/level/plans.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "beyond",
+   "sig": "beyond: number",
+   "doc": "Density beyond the border of the play area, compared with inside: 0 none.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "by",
+   "sig": "by: 'tree' | 'rock'",
+   "doc": "Only close to one of these.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "clear",
+   "sig": "clear: number",
+   "doc": "Metres to keep from the middle, where players start.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "clump",
+   "sig": "clump: [number, number]",
+   "doc": "Grows in clumps: metres from clump to clump, and how much stays bare, 0..1.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "only",
+   "sig": "only: 'edge' | 'inside'",
+   "doc": "Only beyond the border, or only within.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "path",
+   "sig": "path: number",
+   "doc": "Metres to keep from paths. Default 1.2.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "per",
+   "sig": "per: number",
+   "doc": "How many to a hectare (100 by 100 metres) where they like it best.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "reach",
+   "sig": "reach: number",
+   "doc": "Within this many metres of it.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "set",
+   "sig": "set: number",
+   "doc": "Shares its clumps with others of the same number.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "slope",
+   "sig": "slope: [number, number]",
+   "doc": "Steepest and least steep ground, as rise per metre. Default [0, 0.55].",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "up",
+   "sig": "up: [number, number]",
+   "doc": "Metres above the water: [lowest, highest]. Default [0.5, 1000].",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "PlantRule",
+   "name": "what",
+   "sig": "what: string | string[]",
+   "doc": "Species, or a list to mix.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "clear",
+   "sig": "clear(x: number, z: number, r: number)",
+   "doc": "Takes away everything in a circle.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "frame",
+   "sig": "frame(names: string[], n: number, land: Land, seed: number)",
+   "doc": "A few tall ones around the middle, so the first view has something to look past.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "free",
+   "sig": "free(x: number, z: number, r: number, sites?)",
+   "doc": "Is a circle of ground free? Building sites count as taken unless sites is false.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "grow",
+   "sig": "grow(rules: PlantRule[], land: Land, seed: number, amount: number)",
+   "doc": "Grows a list of rules over the land, in order: later ones find room between earlier ones.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "model",
+   "sig": "model(name: string): CrowdKind",
+   "doc": "A library model as a crowd: its nodes flattened, its simpler versions as levels of detail.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "put",
+   "sig": "put(name: string, x: number, z: number, rng: Rng, o?: { scale?: number; yaw?: number; solid?: boolean; variant?: number; y?: number }): Taken",
+   "doc": "Sets one plant or rock down.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "set",
+   "sig": "set(name: string, x: number, z: number, rng: Rng, o?: { scale?: number; solid?: boolean; tilt?: number; tag?: string; hp?: number }): Taken",
+   "doc": "Sets down one of the plants, or a library model. With a tag it becomes an entity.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "settle",
+   "sig": "settle(x: number, z: number, r: number)",
+   "doc": "Brings what stands in a circle back onto the ground after it changed.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "shape",
+   "sig": "shape(sp: Species, variant: number, lod: number)",
+   "doc": "One plant's geometry, in the style of this world.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "stone",
+   "sig": "stone",
+   "doc": "What rocks are made of.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "take",
+   "sig": "take(t: Taken)",
+   "doc": "Marks ground as taken.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Plants",
+   "name": "toy",
+   "sig": "toy: boolean",
+   "doc": "Plain rounded shapes instead of leaves.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Platform",
+   "name": "moving",
+   "sig": "moving",
+   "doc": "Stops and starts it.",
+   "file": "engine/world/level/course.ts"
+  },
+  {
+   "on": "Platform",
+   "name": "ridden",
+   "sig": "ridden",
+   "doc": "Is somebody standing on it?",
+   "file": "engine/world/level/course.ts"
+  },
+  {
    "on": "Player",
    "name": "bot",
    "sig": "bot",
@@ -12479,6 +15771,69 @@
    "file": "engine/input/input.ts"
   },
   {
+   "on": "Point",
+   "name": "active",
+   "sig": "active",
+   "doc": "There is something to point with now.",
+   "file": "engine/input/pointer.ts"
+  },
+  {
+   "on": "Point",
+   "name": "alt",
+   "sig": "alt(x?, y?)",
+   "doc": "The second kind of click: right mouse button, or a finger held still.",
+   "file": "engine/input/pointer.ts"
+  },
+  {
+   "on": "Point",
+   "name": "dragX",
+   "sig": "dragX",
+   "doc": "Gathered since the last step: drags as a part of the screen, zoom in wheel notches (+ is closer), turn in radians.",
+   "file": "engine/input/pointer.ts"
+  },
+  {
+   "on": "Point",
+   "name": "release",
+   "sig": "release(tap: boolean)",
+   "doc": "tap: it was short and did not move.",
+   "file": "engine/input/pointer.ts"
+  },
+  {
+   "on": "Point",
+   "name": "slack",
+   "sig": "slack",
+   "doc": "How far beside a thing still counts as on it, in pixels: fingers are thicker than mouse pointers.",
+   "file": "engine/input/pointer.ts"
+  },
+  {
+   "on": "Point",
+   "name": "tap",
+   "sig": "tap(x: number, y: number)",
+   "doc": "A tap that is not part of holding or dragging.",
+   "file": "engine/input/pointer.ts"
+  },
+  {
+   "on": "Point",
+   "name": "write",
+   "sig": "write(v: DataView, at: { x: number; y: number; moved: boolean })",
+   "doc": "Writes this step's part into a frame, and says where on the screen it is about.",
+   "file": "engine/input/pointer.ts"
+  },
+  {
+   "on": "Pool",
+   "name": "add",
+   "sig": "add(key: string, make: () => Object3D | Part[], m: Matrix4, o?: { far?: number; shadow?: boolean }): PoolSlot",
+   "doc": "Adds a thing. The key names its shape, so that copies share memory; make is asked only once for each key.",
+   "file": "engine/world/level/pool.ts"
+  },
+  {
+   "on": "Pool",
+   "name": "frame",
+   "sig": "frame(eye: Vector3, zoom: number)",
+   "doc": "Simpler shapes further away.",
+   "file": "engine/world/level/pool.ts"
+  },
+  {
    "on": "Prop",
    "name": "close",
    "sig": "close(seconds?): Promise<unknown>",
@@ -12519,6 +15874,20 @@
    "sig": "spin(speed?)",
    "doc": "Keeps the blades of a windmill, a fan or a saw turning, in radians per second. 0 stops them.",
    "file": "engine/world/props.ts"
+  },
+  {
+   "on": "Put",
+   "name": "mirror",
+   "sig": "mirror: boolean",
+   "doc": "Adds a second one on the other side.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "Put",
+   "name": "to",
+   "sig": "to: [string, (x: number, y: number, z: number) => number]",
+   "doc": "A second bone, and how much of each point follows it (0..1), for arms that reach for a wheel.",
+   "file": "engine/kit/garage/bodyshop.ts"
   },
   {
    "on": "Race",
@@ -12584,6 +15953,328 @@
    "file": "engine/kit/race/race.ts"
   },
   {
+   "on": "RaceHud",
+   "name": "big",
+   "sig": "big(text: string, go?)",
+   "doc": "A big word in the middle.",
+   "file": "engine/kit/race/hud.ts"
+  },
+  {
+   "on": "RaceHud",
+   "name": "call",
+   "sig": "call(text: string, seconds?, bad?)",
+   "doc": "A line across the upper part for a moment.",
+   "file": "engine/kit/race/hud.ts"
+  },
+  {
+   "on": "RaceHud",
+   "name": "table",
+   "sig": "table(title: string, rows: { place: number; name: string; color: string; time?: string; points?: string; me: boolean }[])",
+   "doc": "A table of names, times and points.",
+   "file": "engine/kit/race/hud.ts"
+  },
+  {
+   "on": "Racer",
+   "name": "done",
+   "sig": "done",
+   "doc": "Crossed the line for the last time.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Racer",
+   "name": "item",
+   "sig": "item: string | null",
+   "doc": "The item held, how many uses are left, seconds held, and seconds of the draw left.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Racer",
+   "name": "lap",
+   "sig": "lap",
+   "doc": "1 in the first lap.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Racer",
+   "name": "progress",
+   "sig": "progress",
+   "doc": "Laps done as a number: 1.25 is a quarter into the second lap.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Racer",
+   "name": "shield",
+   "sig": "shield",
+   "doc": "Seconds of protection left.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Racer",
+   "name": "time",
+   "sig": "time",
+   "doc": "Seconds when they finished, best lap, and all laps.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Racer",
+   "name": "wrong",
+   "sig": "wrong",
+   "doc": "Seconds driven the wrong way.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "RayHit",
+   "name": "dist",
+   "sig": "dist: number",
+   "doc": "",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "RayHit",
+   "name": "entity",
+   "sig": "entity: Entity",
+   "doc": "",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "RayHit",
+   "name": "normal",
+   "sig": "normal: Vector3",
+   "doc": "",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "RayHit",
+   "name": "point",
+   "sig": "point: Vector3",
+   "doc": "",
+   "file": "engine/physics/physics.ts"
+  },
+  {
+   "on": "Render",
+   "name": "fps",
+   "sig": "fps",
+   "doc": "Average frames per second.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "hemi",
+   "sig": "hemi",
+   "doc": "Light from the sky and ground when there is no environment picture.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "measureObject",
+   "sig": "measureObject(o: any)",
+   "doc": "Size of a three.js object in metres.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "rects",
+   "sig": "rects(): [number, number, number, number][]",
+   "doc": "Rectangles for each screen, in page pixels from the bottom left.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "setEnvironment",
+   "sig": "setEnvironment(source: Texture | Scene | null, intensity?)",
+   "doc": "Lights and reflects the world with a picture of its surroundings.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "setLook",
+   "sig": "setLook(name: LookName, post?: Partial<PostSettings>)",
+   "doc": "The art direction. Pass a name, and changes on top if you like.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "setQuality",
+   "sig": "setQuality(name: string)",
+   "doc": "'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "size",
+   "sig": "size",
+   "doc": "How big the scene is: 1 for people, 0.2 for things on a table. Shadows and contact darkening follow it. The sky sets it indoors.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "software",
+   "sig": "software",
+   "doc": "True when there is no graphics card and the processor draws.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "split",
+   "sig": "split(n: number)",
+   "doc": "Divides the display between players: 1, 2, 3 or 4 cameras.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "sun",
+   "sig": "sun",
+   "doc": "The sun or moon.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "sunPower",
+   "sig": "sunPower",
+   "doc": "Sun strength and sky light as the sky set them, before the look changes them.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "toScreen",
+   "sig": "toScreen(p: Vector3, view?)",
+   "doc": "Is a place on the screen? Gives page pixels, and whether it is in front of the camera.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Render",
+   "name": "views",
+   "sig": "views: View[]",
+   "doc": "How many screens share the display.",
+   "file": "engine/render/renderer.ts"
+  },
+  {
+   "on": "Ribs",
+   "name": "both",
+   "sig": "both: boolean",
+   "doc": "Cross each other instead of all lying the short way.",
+   "file": "engine/world/level/ribs.ts"
+  },
+  {
+   "on": "Ribs",
+   "name": "every",
+   "sig": "every: number",
+   "doc": "Cells from one to the next.",
+   "file": "engine/world/level/ribs.ts"
+  },
+  {
+   "on": "Ribs",
+   "name": "inset",
+   "sig": "inset: number",
+   "doc": "How far posts stand off the wall and beams hang below the ceiling, where rock bulges.",
+   "file": "engine/world/level/ribs.ts"
+  },
+  {
+   "on": "Ribs",
+   "name": "max",
+   "sig": "max: number",
+   "doc": "Longest span in metres.",
+   "file": "engine/world/level/ribs.ts"
+  },
+  {
+   "on": "Ribs",
+   "name": "pillar",
+   "sig": "pillar: { s: Surf; r: number; round?: boolean; every: number; base?: number; cap?: number }",
+   "doc": "Pillars in halls: half width, round or square, cells between them.",
+   "file": "engine/world/level/ribs.ts"
+  },
+  {
+   "on": "Ribs",
+   "name": "post",
+   "sig": "post: Post",
+   "doc": "Posts against the walls below their ends: width, depth.",
+   "file": "engine/world/level/ribs.ts"
+  },
+  {
+   "on": "Ribs",
+   "name": "w",
+   "sig": "w: number",
+   "doc": "Width and height of the beam.",
+   "file": "engine/world/level/ribs.ts"
+  },
+  {
+   "on": "Ring",
+   "name": "ask",
+   "sig": "ask(b: Brain, shot?): boolean",
+   "doc": "Blows and shots have turns of their own, so archers do not wait for swordsmen.",
+   "file": "engine/ai/fight.ts"
+  },
+  {
+   "on": "Ring",
+   "name": "room",
+   "sig": "room(b: Brain)",
+   "doc": "How many may attack at once.",
+   "file": "engine/ai/fight.ts"
+  },
+  {
+   "on": "Ring",
+   "name": "side",
+   "sig": "side(b: Brain): number",
+   "doc": "Which way round to go to stand where there is most room: above 0 to the left, below 0 to the right, near 0 when it is well spread.",
+   "file": "engine/ai/fight.ts"
+  },
+  {
+   "on": "Ring",
+   "name": "slot",
+   "sig": "slot(at: number): number | undefined",
+   "doc": "A free moment for a blow, at the wanted time or a little later: two at once cannot be dodged. Nothing when that moment is taken too; then it has to go on waiting.",
+   "file": "engine/ai/fight.ts"
+  },
+  {
+   "on": "Ripples",
+   "name": "add",
+   "sig": "add(x: number, z: number, r?, power?)",
+   "doc": "A drop at x, z: radius in metres, strength about 0..1.",
+   "file": "engine/world/ripples.ts"
+  },
+  {
+   "on": "Ripples",
+   "name": "box",
+   "sig": "box",
+   "doc": "The square it covers: middle x, z, 1 / size, on.",
+   "file": "engine/world/ripples.ts"
+  },
+  {
+   "on": "Rng",
+   "name": "bell",
+   "sig": "bell()",
+   "doc": "Rough bell curve around 0, mostly within -1..1.",
+   "file": "engine/core/math.ts"
+  },
+  {
+   "on": "Rng",
+   "name": "int",
+   "sig": "int(lo: number, hi: number)",
+   "doc": "A whole number from lo to hi, both included.",
+   "file": "engine/core/math.ts"
+  },
+  {
+   "on": "Rng",
+   "name": "next",
+   "sig": "next",
+   "doc": "0 up to but not including 1.",
+   "file": "engine/core/math.ts"
+  },
+  {
+   "on": "Rng",
+   "name": "weighted",
+   "sig": "weighted(weights: Record<K, number>): K",
+   "doc": "Picks a key of { name: weight }.",
+   "file": "engine/core/math.ts"
+  },
+  {
+   "on": "RockSpec",
+   "name": "taper",
+   "sig": "taper: number",
+   "doc": "1 stands like a tooth, 0 lies.",
+   "file": "engine/world/flora.ts"
+  },
+  {
    "on": "Route",
    "name": "at",
    "sig": "at(d: number, out?)",
@@ -12605,11 +16296,25 @@
    "file": "engine/kit/defense.ts"
   },
   {
+   "on": "Run",
+   "name": "left",
+   "sig": "left: End",
+   "doc": "What happens at the left and right end: the wall turns towards you, away from you, or just goes on.",
+   "file": "engine/world/level/lattice.ts"
+  },
+  {
    "on": "Scatter",
    "name": "remove",
    "sig": "remove(at?: Place, r?)",
    "doc": "Takes away those within a circle, or all of them.",
    "file": "engine/world/world.ts"
+  },
+  {
+   "on": "Screen",
+   "name": "tick",
+   "sig": "tick()",
+   "doc": "Slow motion changes how often steps run, and its length is counted in steps, so every machine of an online game slows down on the same ones.",
+   "file": "engine/fx/screen.ts"
   },
   {
    "on": "Sculpture",
@@ -12624,6 +16329,496 @@
    "sig": "put(o?: PropOptions): Prop",
    "doc": "Puts a copy in the world. It stands on pos, and is solid unless body is 'none'.",
    "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Seat",
+   "name": "assisted",
+   "sig": "assisted: Entity",
+   "doc": "What aiming is helped towards, and where it was.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Seat",
+   "name": "cursor",
+   "sig": "cursor: HTMLElement",
+   "doc": "The cursor of a controller in games made for pointing: its picture, whether this press became a drag, the page's button it pressed and the one it is on.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Seat",
+   "name": "lookX",
+   "sig": "lookX",
+   "doc": "Looking, aiming, zooming and sliding that has not been used yet.",
+   "file": "engine/input/devices.ts"
+  },
+  {
+   "on": "Section",
+   "name": "nth",
+   "sig": "nth: number",
+   "doc": "Which time this letter comes round, from 0.",
+   "file": "engine/audio/compose.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "ahead",
+   "sig": "ahead(seconds: number, out?)",
+   "doc": "Where the target will be in some seconds, if it goes on as it did.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "canSee",
+   "sig": "canSee(t: any, range?): boolean",
+   "doc": "Could it see this entity now? Looks at distance, angle and what stands between.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "heading",
+   "sig": "heading",
+   "doc": "Which way the target was going then.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "hear",
+   "sig": "hear(at: Vector3, loud: number, by?: Entity): boolean",
+   "doc": "Something made a noise. Returns true when it was heard.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "heard",
+   "sig": "heard: { at: Vector3; time: number; loud: number; by?: Entity }",
+   "doc": "The last sound it noticed.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "last",
+   "sig": "last",
+   "doc": "Where it last saw, heard or felt the target.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "seenAt",
+   "sig": "seenAt",
+   "doc": "Game time at which it last saw the target.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "sees",
+   "sig": "sees",
+   "doc": "Sees the target at this moment.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "since",
+   "sig": "since",
+   "doc": "Game time when the level last changed.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "sure",
+   "sig": "sure",
+   "doc": "0..1: how sure it is that something is there.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "target",
+   "sig": "target: Entity",
+   "doc": "Whom it minds now.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "tell",
+   "sig": "tell(t: Entity, sure?)",
+   "doc": "Learns where somebody is, from a blow, a shout or a touch.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "tick",
+   "sig": "tick(dt: number)",
+   "doc": "Once per step.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Senses",
+   "name": "unseen",
+   "sig": "unseen",
+   "doc": "Seconds since it last saw the target.",
+   "file": "engine/ai/sense.ts"
+  },
+  {
+   "on": "Shape",
+   "name": "ball",
+   "sig": "ball(at: P3, r: P3, detail: number, col: (p: P3, n: P3) => P3, pic: Pic, leaf?, wob?, seed?, uv?)",
+   "doc": "A round lump.",
+   "file": "engine/world/flora.ts"
+  },
+  {
+   "on": "Shape",
+   "name": "card",
+   "sig": "card(at: P3, x: P3, y: P3, pic: Pic, col: (p: P3) => P3, bend: (p: P3) => P3, leaf?, flip?)",
+   "doc": "A flat picture standing at a place: x and y are half its width and height. Normals come from bend, so many of them shade like one round thing.",
+   "file": "engine/world/flora.ts"
+  },
+  {
+   "on": "Shape",
+   "name": "lathe",
+   "sig": "lathe(at: P3, line: [number, number][], sides: number, col: (t: number, a: number) => P3, pic: Pic, tile?, lobes?, count?, tilt?: P3)",
+   "doc": "Spins an outline of [radius, height] around the up axis.",
+   "file": "engine/world/flora.ts"
+  },
+  {
+   "on": "Shape",
+   "name": "toy",
+   "sig": "toy",
+   "doc": "Toy style: smooth plain shapes, no painted leaves. Set while a toy world builds its plants.",
+   "file": "engine/world/flora.ts"
+  },
+  {
+   "on": "Shape",
+   "name": "tube",
+   "sig": "tube(pts: P3[], rad: number[], sides: number, col: (t: number, a: number) => P3, pic: Pic, wrap?, tile?, lobes?, cap?)",
+   "doc": "A bent tube through points with a radius at each.",
+   "file": "engine/world/flora.ts"
+  },
+  {
+   "on": "Sheet",
+   "name": "add",
+   "sig": "add(g: BufferGeometry, m: Matrix4)",
+   "doc": "Adds other geometry as it stands.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Sheet",
+   "name": "quad",
+   "sig": "quad(a: P3, b: P3, c: P3, d: P3, n: P3, uv: [number, number, number, number, number, number, number, number], nb?: P3)",
+   "doc": "Four corners in order, seen from the front, with the place of each on the texture in metres.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Sheet",
+   "name": "slab",
+   "sig": "slab(x0: number, z0: number, x1: number, z1: number, y: number, up: boolean)",
+   "doc": "A flat rectangle that faces up or down, its texture laid over the world.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "begin",
+   "sig": "begin(mode?: Mode)",
+   "doc": "Goes on from a mode: levels, players, choices, then the scene.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "behind",
+   "sig": "behind(r: Run)",
+   "doc": "The wall cell a face belongs to.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "covers",
+   "sig": "covers",
+   "doc": "A screen lies over the game that also hides its display.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "exits",
+   "sig": "exits: { x0: number; z0: number; x1: number; z1: number; top: number }[]",
+   "doc": "Stairwells that lead out of the top storey, and how high they reach.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "face",
+   "sig": "face(r: Run, a: number, b: number, y0: number, y1: number, d: number, s: Surf)",
+   "doc": "A piece of wall with its openings left out.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "go",
+   "sig": "go(name: string, params?: any)",
+   "doc": "Changes scene from a menu: closes it and lets time run so the fade can finish.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "items",
+   "sig": "items: TitleItem[]",
+   "doc": "Entries other parts add to the title screen. Push to it before the title is shown.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "o",
+   "sig": "o: Menu",
+   "doc": "What the game wrote in menu, with short forms written out.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "online",
+   "sig": "online",
+   "doc": "Set by the online module: the game cannot be stopped, so the pause menu lies over a running game.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "quit",
+   "sig": "quit()",
+   "doc": "Leaves the round for the title.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "repaint",
+   "sig": "repaint()",
+   "doc": "Rebuilds the title after the theme changed.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "roofed",
+   "sig": "roofed(room: number)",
+   "doc": "Under a roof?",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "run",
+   "sig": "run: { mode?: Mode; level?: Level; list: Level[] }",
+   "doc": "The mode and level being played.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "start",
+   "sig": "start(mode?: Mode, level?: Level, list?: Level[])",
+   "doc": "Starts a mode and level at once, as if they had been chosen in the menus.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "vocabulary",
+   "sig": "vocabulary",
+   "doc": "The words that menu.words can change. Other parts of the engine add theirs.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "wipe",
+   "sig": "wipe(way: 'in' | 'out', seconds: number)",
+   "doc": "Covers the picture, or uncovers it.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "word",
+   "sig": "word(k: Word)",
+   "doc": "A word of the interface, in the game's own language if it gave one.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shop",
+   "name": "digits",
+   "sig": "digits(text: string, h: number, o?: Put, lay?: (g: Geo) => Geo)",
+   "doc": "Digits of a racing number, h tall. lay puts each flat digit onto the body; without it they stay flat.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "Shop",
+   "name": "on",
+   "sig": "on",
+   "doc": "Parts go to this bone unless they say otherwise.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "Shop",
+   "name": "turn",
+   "sig": "turn(from: number, angle: number)",
+   "doc": "Turns everything added since a mark (this.p.length / 3) about the up axis.",
+   "file": "engine/kit/garage/bodyshop.ts"
+  },
+  {
+   "on": "Site",
+   "name": "along",
+   "sig": "along(step: number, away: number): { x: number; z: number; yaw: number }[]",
+   "doc": "Places beside the road, about every so many metres on both sides, this far from its edge.",
+   "file": "engine/world/track/scenery.ts"
+  },
+  {
+   "on": "Site",
+   "name": "clear",
+   "sig": "clear(x: number, z: number): number",
+   "doc": "Metres to the nearest edge of the road.",
+   "file": "engine/world/track/scenery.ts"
+  },
+  {
+   "on": "Skin",
+   "name": "cap",
+   "sig": "cap: Surf",
+   "doc": "Top of the walls, seen from above.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Skin",
+   "name": "cell",
+   "sig": "cell: number",
+   "doc": "Metres per cell, thickness of walls, floor to ceiling.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Skin",
+   "name": "panels",
+   "sig": "panels: Panels",
+   "doc": "Walls covered with pieces of a kit.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Skin",
+   "name": "pieces",
+   "sig": "pieces: Pieces",
+   "doc": "Everything made of whole pieces.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Skin",
+   "name": "pillar",
+   "sig": "pillar: Ribs['pillar']",
+   "doc": "Pillars drawn with o, where there are no ribs.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Skin",
+   "name": "pool",
+   "sig": "pool: { kind: Liquid; depth: number; level: number; s: Surf }",
+   "doc": "Basins: what fills them, how deep they are, how far the surface lies below the floor, and what their sides are made of.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Skin",
+   "name": "wallGap",
+   "sig": "wallGap: number",
+   "doc": "Metres that mouldings and posts keep furniture from the wall.",
+   "file": "engine/world/level/shell.ts"
+  },
+  {
+   "on": "Sky",
+   "name": "now",
+   "sig": "now: SkyNow",
+   "doc": "Hour, darkness, wind and what is falling. Rules may read it.",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "Sky",
+   "name": "set",
+   "sig": "set(o: SkyOptions, seconds?)",
+   "doc": "Changes the sky smoothly over some seconds. Give only what changes: g.sky.set({ weather: 'storm' }, 20).",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "Sky",
+   "name": "strike",
+   "sig": "strike(at?: Place)",
+   "doc": "Lightning strikes: at a place, or somewhere in the distance.",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "Sky",
+   "name": "sun",
+   "sig": "sun",
+   "doc": "Direction towards the sun, also when it is below the horizon, and towards the moon.",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "dark",
+   "sig": "dark: number",
+   "doc": "0 in daylight, 1 at night.",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "hour",
+   "sig": "hour: number",
+   "doc": "0 to 24.",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "rain",
+   "sig": "rain: number",
+   "doc": "How hard it rains or snows, 0 to 1.",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "snow",
+   "sig": "snow: number",
+   "doc": "",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "weather",
+   "sig": "weather: WeatherName",
+   "doc": "",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "wet",
+   "sig": "wet: number",
+   "doc": "How wet and how snow-covered the ground is, 0 to 1.",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "white",
+   "sig": "white: number",
+   "doc": "",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "wind",
+   "sig": "wind: number",
+   "doc": "1 is a breeze, 3 a gale; and the direction it blows towards, in radians.",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SkyNow",
+   "name": "windYaw",
+   "sig": "windYaw: number",
+   "doc": "",
+   "file": "engine/world/sky.ts"
+  },
+  {
+   "on": "SolidIndex",
+   "name": "near",
+   "sig": "near(x0: number, z0: number, x1: number, z1: number, fn: (s: Solid) => void)",
+   "doc": "Runs fn for every solid that touches a rectangle seen from above.",
+   "file": "engine/ai/solids.ts"
+  },
+  {
+   "on": "Song",
+   "name": "meter",
+   "sig": "meter: number",
+   "doc": "Beats in a bar.",
+   "file": "engine/audio/compose.ts"
   },
   {
    "on": "Sound",
@@ -12645,6 +16840,671 @@
    "sig": "stop(fade?)",
    "doc": "Ends it, fading over some seconds so that it does not click.",
    "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Space",
+   "name": "box",
+   "sig": "box(x: number, z: number, hx: number, hz: number, yaw: number, mark?): number",
+   "doc": "Everything found in the squares a turned rectangle touches. Walls count only where it really reaches into them, for squares are coarse and things stand close to walls.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Space",
+   "name": "middle",
+   "sig": "middle(ends: Vector3[], lo: Vector3, hi: Vector3, width: number)",
+   "doc": "Keeps the ways through a corridor clear, as far from its walls as they can be: there things may stand.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Space",
+   "name": "way",
+   "sig": "way(a: Vector3, b: Vector3, width: number)",
+   "doc": "Keeps a strip clear from one place to another, going round walls.",
+   "file": "engine/world/level/dress.ts"
+  },
+  {
+   "on": "Spawner",
+   "name": "pause",
+   "sig": "pause(v?)",
+   "doc": "Pauses and goes on.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Species",
+   "name": "high",
+   "sig": "high: number",
+   "doc": "Its height.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "hull",
+   "sig": "hull: boolean",
+   "doc": "Solid in its real shape (rocks).",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "make",
+   "sig": "make: (variant: number, lod: number) => BufferGeometry",
+   "doc": "Builds one variant at one level of detail (0 is nearest).",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "room",
+   "sig": "room: number",
+   "doc": "Radius of ground it needs for itself.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "sink",
+   "sig": "sink: number",
+   "doc": "Metres it sits in the ground.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "skin",
+   "sig": "skin: 'flora' | 'stone' | 'crystal'",
+   "doc": "Which surface: 'flora', 'stone' (like the cliffs around it) or 'crystal'.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "solid",
+   "sig": "solid: number",
+   "doc": "Radius of the part that stops people, 0 for none.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "tilt",
+   "sig": "tilt: number",
+   "doc": "Leans with the ground: 0 upright, 1 flat on it.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "variants",
+   "sig": "variants: number",
+   "doc": "How many different shapes there are.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Species",
+   "name": "vary",
+   "sig": "vary: number",
+   "doc": "How much copies differ in tone.",
+   "file": "engine/world/species.ts"
+  },
+  {
+   "on": "Specks",
+   "name": "add",
+   "sig": "add(k: Kind, p: Vector3, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, c: Color, a: number, weight?, drag?, floor?)",
+   "doc": "Adds one: place, speed, seconds, size at birth and death, colour, strength, kind, weight, drag.",
+   "file": "engine/kit/garage/fx.ts"
+  },
+  {
+   "on": "Squad",
+   "name": "goTo",
+   "sig": "goTo(at: Place, o?: GoOptions): Trip[]",
+   "doc": "Sends all of them, each to its own place; nobody crosses the others if it can be helped.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Squad",
+   "name": "places",
+   "sig": "places(at: Place, yaw: number, n?): [number, number][]",
+   "doc": "Places for n around a point, facing yaw.",
+   "file": "engine/ai/waves.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "accent",
+   "sig": "accent: string",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "color",
+   "sig": "color: string",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "driver",
+   "sig": "driver: string",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "kind",
+   "sig": "kind: string",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "name",
+   "sig": "name: string",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "place",
+   "sig": "place: number",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "player",
+   "sig": "player: boolean",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "points",
+   "sig": "points: number",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "style",
+   "sig": "style: string",
+   "doc": "",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Standing",
+   "name": "who",
+   "sig": "who: number",
+   "doc": "Which player, or -1.",
+   "file": "engine/kit/race/race.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "all",
+   "sig": "all(top?)",
+   "doc": "Shows everything, whatever the camera sees. Used while light and reflections are taken.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "box",
+   "sig": "box(s: Surf, w: number, h: number, d: number, x: number, y: number, z: number, o?: PutOptions & { yaw?: number; round?: number; pitch?: number; roll?: number })",
+   "doc": "A box with bevelled edges, centred on x, y, z.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "finish",
+   "sig": "finish()",
+   "doc": "Builds the batched meshes. Nothing can be added after this.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "frame",
+   "sig": "frame(eyes: Vector3[], above: boolean, seen: Uint8Array | null, zoom: number, now?)",
+   "doc": "Shows what can be seen: rooms in view, small things only when near, simpler shapes further away.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "geometry",
+   "sig": "geometry(s: Surf | Material, g: BufferGeometry, m: Matrix4, o?: PutOptions, key?)",
+   "doc": "Any geometry with a surface. The key lets copies share memory.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "lit",
+   "sig": "lit: any[]",
+   "doc": "Windows and signs of towns, which shine at night.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "matrix3",
+   "sig": "matrix3(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number)",
+   "doc": "The same with a scale of its own for every axis.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "model",
+   "sig": "model(name: string, m: Matrix4, o?: PutOptions, skip?: RegExp)",
+   "doc": "A library model.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "object",
+   "sig": "object(key: string, make: () => Object3D, m: Matrix4, o?: PutOptions)",
+   "doc": "A model made in code, or any three.js object.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "sheet",
+   "sig": "sheet(s: Surf, room: number, top?, cast?): Sheet",
+   "doc": "The sheet that gathers a surface in a room.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "sun",
+   "sig": "sun",
+   "doc": "Is there a sun that throws shadows?",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Stills",
+   "name": "tris",
+   "sig": "tris",
+   "doc": "Triangles in the nearest shapes of everything.",
+   "file": "engine/world/level/mesh.ts"
+  },
+  {
+   "on": "Style",
+   "name": "build",
+   "sig": "build(l: Level): void",
+   "doc": "Adds to the architecture, before anything is furnished.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "era",
+   "sig": "era: 'old' | 'new' | 'next' | 'toy'",
+   "doc": "Furniture of what time.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "first",
+   "sig": "first: number",
+   "doc": "Which piece is played when nobody asks for one.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "form",
+   "sig": "form: string",
+   "doc": "i intro, A verse, B chorus, C bridge.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "gain",
+   "sig": "gain: number",
+   "doc": "Loudness of the whole, measured so that all styles are equal.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "ground",
+   "sig": "ground: string",
+   "doc": "What footsteps sound like.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "locked",
+   "sig": "locked: DoorLook",
+   "doc": "Doors that need a key.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "out",
+   "sig": "out: number",
+   "doc": "Loudness after pressing.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "outdoors",
+   "sig": "outdoors: boolean",
+   "doc": "Under the sky, with walls only where they are drawn.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "paint",
+   "sig": "paint: Record<string, Paint>",
+   "doc": "Kinds of rooms that have surfaces of their own.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "press",
+   "sig": "press: [number, number]",
+   "doc": "How firmly the finished mix is pressed together: [threshold in dB, ratio]. Default [-18, 2].",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "rock",
+   "sig": "rock: { bulge: number; ceil: boolean }",
+   "doc": "Rough rock instead of straight walls: how far it bulges, in metres.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "rooms",
+   "sig": "rooms: Record<string, number>",
+   "doc": "Kinds of rooms and how common they are.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "star",
+   "sig": "star: string",
+   "doc": "The lamp that * stands for. Default 'brazier'.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "swing",
+   "sig": "swing: [number, number]",
+   "doc": "The off-beat unit in beats and where it falls: 0.5 is straight, 0.66 is a triplet.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "tone",
+   "sig": "tone: [number, number]",
+   "doc": "Lows and highs of the finished mix, in dB.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "town",
+   "sig": "town: Town",
+   "doc": "Streets and houses: rooms behind doors get roofs, thick walls become whole buildings.",
+   "file": "engine/world/level/styles.ts"
+  },
+  {
+   "on": "Style",
+   "name": "wide",
+   "sig": "wide: number",
+   "doc": "How far the sides stand out, 1 as mixed.",
+   "file": "engine/audio/styles.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "a",
+   "sig": "a: string",
+   "doc": "Two colours the surface wanders between, its grain, and how rough it is.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "biome",
+   "sig": "biome: string",
+   "doc": "Landscape to make when the game has none: a biome for g.world, or none for a road in the air.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "closed",
+   "sig": "closed: boolean",
+   "doc": "All the way round, or only where a driver would fly off.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "deck",
+   "sig": "deck: string",
+   "doc": "What holds up a bridge.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "glow",
+   "sig": "glow: number",
+   "doc": "Light given off by lines and edges.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "kerb",
+   "sig": "kerb: [string, string]",
+   "doc": "Kerbs in two colours, or none.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "lamps",
+   "sig": "lamps: 'post' | 'neon' | 'torch' | 'cane'",
+   "doc": "Lamps along the road.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "line",
+   "sig": "line: string",
+   "doc": "Edge lines and middle line: colour, or none.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "on",
+   "sig": "on: string",
+   "doc": "Name in SURFACES: how it drives, and beside it.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "side",
+   "sig": "side: [string, string]",
+   "doc": "Ground beside it when there is no landscape, and between road and barrier.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "soil",
+   "sig": "soil: [string, string]",
+   "doc": "Bare earth at the road's edge, where it meets a landscape.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "trim",
+   "sig": "trim: [string, string, string]",
+   "doc": "Colours of arches, boards, stands and flags.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "verge",
+   "sig": "verge: number",
+   "doc": "Metres of ground between the road and the barrier.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "StyleDef",
+   "name": "wear",
+   "sig": "wear: number",
+   "doc": "Strength of the dark band tyres leave on the racing line.",
+   "file": "engine/world/track/style.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "bump",
+   "sig": "bump: number",
+   "doc": "Strength of the relief.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "cut",
+   "sig": "cut: boolean",
+   "doc": "Holes where the map is empty.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "grime",
+   "sig": "grime: number",
+   "doc": "Dirt that gathers low down and in corners, 0..1.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "light",
+   "sig": "light: number",
+   "doc": "Makes the whole surface lighter, 1 is as it is.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "map",
+   "sig": "map: string",
+   "doc": "Library material ('stone_blocks'), a kit's texture ('village/brick'), or nothing for plain paint.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "moss",
+   "sig": "moss: number",
+   "doc": "Moss in the damp places, 0..1.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "plain",
+   "sig": "plain: boolean",
+   "doc": "Only the relief of the map, not its colours: smooth paint on plaster.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "solid",
+   "sig": "solid: boolean",
+   "doc": "Laid on from three sides, for rock without a flat side.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "tile",
+   "sig": "tile: number",
+   "doc": "Metres one repeat covers.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "tone",
+   "sig": "tone: number",
+   "doc": "Large soft differences of tone, 0..1.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "wet",
+   "sig": "wet: number",
+   "doc": "Puddles and damp on floors, 0..1.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surf",
+   "name": "windows",
+   "sig": "windows: [number, number, number, number, number, number]",
+   "doc": "Windows of a facade that light up at night: columns and rows in one repeat, the middle of the first one, and half their size as part of a cell.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surfaces",
+   "name": "color",
+   "sig": "color(s: Surf): Color",
+   "doc": "Its average colour, for light that bounces off it.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surfaces",
+   "name": "split",
+   "sig": "split(s: Surf): [MeshStandardMaterial, Color | undefined]",
+   "doc": "The same surface as a material that others share, and its tint apart, so that all colours of one kind are drawn together.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Surfaces",
+   "name": "tile",
+   "sig": "tile(s: Surf)",
+   "doc": "Metres one repeat covers.",
+   "file": "engine/world/level/surface.ts"
+  },
+  {
+   "on": "Switches",
+   "name": "at",
+   "sig": "at(code: string)",
+   "doc": "When it last went down.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Switches",
+   "name": "pulse",
+   "sig": "pulse(code: string)",
+   "doc": "Down and up at once, for things without an up of their own, such as the wheel.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Switches",
+   "name": "release",
+   "sig": "release()",
+   "doc": "Lets go of everything, as when the window loses the keyboard.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Switches",
+   "name": "settle",
+   "sig": "settle()",
+   "doc": "Forgets what happened while nobody was playing. A button pressed just now chose something in a menu: it counts again once it is let go.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Switches",
+   "name": "step",
+   "sig": "step()",
+   "doc": "Moves on by one step.",
+   "file": "engine/input/keyboard.ts"
+  },
+  {
+   "on": "Take",
+   "name": "from",
+   "sig": "from: number",
+   "doc": "Seconds of silence to skip.",
+   "file": "engine/audio/mixer.ts"
+  },
+  {
+   "on": "Taken",
+   "name": "sink",
+   "sig": "sink: number",
+   "doc": "How far below the ground it stands.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Taken",
+   "name": "site",
+   "sig": "site: boolean",
+   "doc": "Kept free for a building: only what the game itself puts there may stand on it.",
+   "file": "engine/world/plants.ts"
+  },
+  {
+   "on": "Talk",
+   "name": "skip",
+   "sig": "skip()",
+   "doc": "Takes away what is being said, as if it had been read. Questions stay.",
+   "file": "engine/ui/talk.ts"
   },
   {
    "on": "Telegraph",
@@ -12673,6 +17533,258 @@
    "sig": "then(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null)",
    "doc": "Attaches callbacks for the resolution and/or rejection of the Promise.",
    "file": "engine/fx/decals.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "T",
+   "sig": "T: number",
+   "doc": "Cells along one side including the part beyond the play area, and points along one side.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "along",
+   "sig": "along(pts: { x: number; z: number }[], reach: number, fn: (k: number, d: number, s: number, x: number, z: number) => void)",
+   "doc": "Runs fn on every grid point near a line of points: index, distance from the line, how far along it (metres), x, z.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "at",
+   "sig": "at(x: number)",
+   "doc": "Grid position of a world x or z.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "build",
+   "sig": "build(material: Material)",
+   "doc": "Makes the drawn ground.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "collide",
+   "sig": "collide()",
+   "doc": "Rounds the heights and builds the collider from them: enough for the game's rules.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "each",
+   "sig": "each(x0: number, z0: number, x1: number, z1: number, fn: (k: number, x: number, z: number) => void)",
+   "doc": "Runs fn on every grid point within a rectangle: index, x, z.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "finish",
+   "sig": "finish()",
+   "doc": "Call after changing heights or masks: collider, normals, hollows, and the pictures the shaders read.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "gradient",
+   "sig": "gradient(x: number, z: number, out?)",
+   "doc": "Rise per metre towards +X and +Z.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "h",
+   "sig": "h: Float32Array",
+   "doc": "Heights, row by row: h[z * N + x].",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "height",
+   "sig": "height(x: number, z: number): number",
+   "doc": "Height of the drawn ground, the same triangles as the picture and the collider.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "mask",
+   "sig": "mask: Uint8Array",
+   "doc": "Masks per point: 0 variation, 1 path, 2 wetness, 3 grass (0..255 each).",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "reach",
+   "sig": "reach",
+   "doc": "How far the grid reaches from the middle.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "read",
+   "sig": "read(channel: number, x: number, z: number)",
+   "doc": "One of the masks at a place, 0..1.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "uniforms",
+   "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 } }",
+   "doc": "Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Terrain",
+   "name": "xs",
+   "sig": "xs: Float64Array",
+   "doc": "World x (and z) of each grid line.",
+   "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Tools",
+   "name": "n",
+   "sig": "n",
+   "doc": "Smooth hills, -1..1. metres is the distance from one hill to the next.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Tools",
+   "name": "ridge",
+   "sig": "ridge",
+   "doc": "Sharp ridges, 0..1.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Tools",
+   "name": "terrace",
+   "sig": "terrace",
+   "doc": "Steps with steep faces: sharp 0..1.",
+   "file": "engine/world/land.ts"
+  },
+  {
+   "on": "Torch",
+   "name": "bounce",
+   "sig": "bounce: Lamp",
+   "doc": "Light thrown back by whatever it shines on.",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Torch",
+   "name": "charge",
+   "sig": "charge: number",
+   "doc": "0..1",
+   "file": "engine/kit/shooter.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "build",
+   "sig": "build()",
+   "doc": "Makes the buttons. Called again when the controls or their size change.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "look",
+   "sig": "look(name: string, o: TouchButtonOptions)",
+   "doc": "Changes how the button of an action looks: hide it, show a cooldown, a number, another icon or word.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "offer",
+   "sig": "offer(what: { action: string; label: string } | null)",
+   "doc": "Something can be used just now: its button lights up and says what for.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "place",
+   "sig": "place()",
+   "doc": "Finds the room there is and puts everything in it.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "read",
+   "sig": "read(m: Mix)",
+   "doc": "Adds what the thumbs say to a player's step.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "recent",
+   "sig": "recent()",
+   "doc": "Was the screen touched just now? Browsers pretend that the mouse did it too.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "rects",
+   "sig": "rects(): { x: number; y: number; w: number; h: number }[]",
+   "doc": "Where the controls are, in page pixels, for others to stay clear of. Empty while they are hidden.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "release",
+   "sig": "release()",
+   "doc": "Lets go of everything.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Touch",
+   "name": "reset",
+   "sig": "reset()",
+   "doc": "A new scene starts with every button there and ready.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "TouchRoom",
+   "name": "light",
+   "sig": "light: boolean",
+   "doc": "The picture itself is what fingers are for, so the buttons stay small.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "TouchRoom",
+   "name": "size",
+   "sig": "size: number",
+   "doc": "The player's own size setting, 1 is normal.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "TouchRoom",
+   "name": "top",
+   "sig": "top: number",
+   "doc": "Notches and rounded corners.",
+   "file": "engine/input/touch.ts"
+  },
+  {
+   "on": "Town",
+   "name": "houses",
+   "sig": "houses: string[]",
+   "doc": "Whole buildings that thick walls turn into.",
+   "file": "engine/world/level/town.ts"
+  },
+  {
+   "on": "Town",
+   "name": "kerb",
+   "sig": "kerb: number",
+   "doc": "How far roads lie below the pavement.",
+   "file": "engine/world/level/town.ts"
+  },
+  {
+   "on": "Town",
+   "name": "lot",
+   "sig": "lot: number",
+   "doc": "Metres of street each one takes.",
+   "file": "engine/world/level/town.ts"
+  },
+  {
+   "on": "Town",
+   "name": "walk",
+   "sig": "walk: Surf",
+   "doc": "Pavement, road, grass, and the land all round.",
+   "file": "engine/world/level/town.ts"
   },
   {
    "on": "Track",
@@ -12794,6 +17906,83 @@
    "file": "engine/world/track.ts"
   },
   {
+   "on": "TrackNear",
+   "name": "cut",
+   "sig": "cut: number",
+   "doc": "On a shortcut: its number, else -1.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackNear",
+   "name": "dist",
+   "sig": "dist: number",
+   "doc": "Metres beyond the edge of the road, 0 on it.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackNear",
+   "name": "i",
+   "sig": "i: number",
+   "doc": "Nearest sample. Pass it back as the hint next time.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackNear",
+   "name": "side",
+   "sig": "side: number",
+   "doc": "Metres right of the middle.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackNear",
+   "name": "t",
+   "sig": "t: number",
+   "doc": "0 at the start line, up to 1.",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackSpot",
+   "name": "bank",
+   "sig": "bank: number",
+   "doc": "",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackSpot",
+   "name": "dir",
+   "sig": "dir: Vector3",
+   "doc": "",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackSpot",
+   "name": "pos",
+   "sig": "pos: Vector3",
+   "doc": "",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackSpot",
+   "name": "right",
+   "sig": "right: Vector3",
+   "doc": "",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackSpot",
+   "name": "up",
+   "sig": "up: Vector3",
+   "doc": "",
+   "file": "engine/world/track.ts"
+  },
+  {
+   "on": "TrackSpot",
+   "name": "width",
+   "sig": "width: number",
+   "doc": "",
+   "file": "engine/world/track.ts"
+  },
+  {
    "on": "Trail",
    "name": "on",
    "sig": "on",
@@ -12808,11 +17997,151 @@
    "file": "engine/fx/ribbons.ts"
   },
   {
+   "on": "Traits",
+   "name": "once",
+   "sig": "once: number",
+   "doc": "Seconds it lasts when nobody asked for a loop.",
+   "file": "engine/audio/names.ts"
+  },
+  {
+   "on": "TreeSpec",
+   "name": "form",
+   "sig": "form: 'round' | 'flat' | 'tall' | 'weep' | 'bare'",
+   "doc": "round, flat like an acacia, tall like a poplar, hanging like a willow.",
+   "file": "engine/world/flora.ts"
+  },
+  {
+   "on": "TreeSpec",
+   "name": "from",
+   "sig": "from: number",
+   "doc": "0..1: where the crown begins.",
+   "file": "engine/world/flora.ts"
+  },
+  {
+   "on": "TreeSpec",
+   "name": "trunk",
+   "sig": "trunk: number",
+   "doc": "Radius of the trunk at the ground.",
+   "file": "engine/world/flora.ts"
+  },
+  {
    "on": "Trip",
    "name": "then",
    "sig": "then(yes?: ((v: boolean) => A | PromiseLike<A>) | null, no?: ((e: any) => B | PromiseLike<B>) | null): Promise<A | B>",
    "doc": "Attaches callbacks for the resolution and/or rejection of the Promise.",
    "file": "engine/ai/legs.ts"
+  },
+  {
+   "on": "Turret",
+   "name": "total",
+   "sig": "total: number",
+   "doc": "Damage done so far.",
+   "file": "engine/kit/defense.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "busy",
+   "sig": "busy",
+   "doc": "True while a screen or a conversation takes the players' buttons.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "current",
+   "sig": "current: Theme",
+   "doc": "The theme in use, with its colours.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "el",
+   "sig": "el: HTMLDivElement",
+   "doc": "The element everything of the interface is in. Style it, or add your own to it.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "glyph",
+   "sig": "glyph(action: string, p?: Player): string",
+   "doc": "The button for an action, drawn for the device in use.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "hudOf",
+   "sig": "hudOf(p: Player): Hud",
+   "doc": "The display of a player: the shared one for somebody playing alone, their part of a divided screen, or a corner of a shared one.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "huds",
+   "sig": "huds: Hud[]",
+   "doc": "The heads-up displays of this scene: the shared one first.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "later",
+   "sig": "later(seconds: number, fn: () => void)",
+   "doc": "Runs fn some real seconds from now, also while the game is paused.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "measure",
+   "sig": "measure()",
+   "doc": "Sizes everything for this display.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "onFit",
+   "sig": "onFit(fn: () => void)",
+   "doc": "Runs fn now and whenever the size of the display changes, until the returned function is called.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "panel",
+   "sig": "panel(html: string, o?: { title?: string; wide?: boolean; back?: () => void }): { el: HTMLElement; close(): void }",
+   "doc": "Shows a panel of your own HTML over the game, which waits. Anything in it with data-f can be chosen with every device and sends a 'pick' event.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "rich",
+   "sig": "rich(text: string, p?: Player)",
+   "doc": "Turns *stars* into emphasis, [jump] into the button for that action, and :coin: into an icon. Everything else is shown as it is written.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "sound",
+   "sig": "sound(name: string, o?: any)",
+   "doc": "Plays an interface sound: ui_move, ui_ok, ui_back, ui_error.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "tall",
+   "sig": "tall",
+   "doc": "Longer than wide; and little height, as a phone on its side.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "theme",
+   "sig": "theme(t: ThemeName | ThemeOptions)",
+   "doc": "Changes the theme: a name, or your own colours and fonts on top of one.",
+   "file": "engine/ui/ui.ts"
+  },
+  {
+   "on": "Ui",
+   "name": "u",
+   "sig": "u",
+   "doc": "One interface unit in pixels, and the size of the display in units.",
+   "file": "engine/ui/ui.ts"
   },
   {
    "on": "Vehicle",
@@ -13088,6 +18417,97 @@
    "file": "engine/kit/vehicle.ts"
   },
   {
+   "on": "VehicleRig",
+   "name": "exhausts",
+   "sig": "exhausts: Vector3[]",
+   "doc": "Where smoke comes out, from the vehicle's middle.",
+   "file": "engine/kit/garage/model.ts"
+  },
+  {
+   "on": "VehicleRig",
+   "name": "lods",
+   "sig": "lods: BufferGeometry[]",
+   "doc": "Simpler geometry for farther away, nearest first.",
+   "file": "engine/kit/garage/model.ts"
+  },
+  {
+   "on": "VehicleRig",
+   "name": "seat",
+   "sig": "seat: Object3D",
+   "doc": "Put a character here; pose is the move it should play.",
+   "file": "engine/kit/garage/model.ts"
+  },
+  {
+   "on": "VehicleRig",
+   "name": "size",
+   "sig": "size: Vector3",
+   "doc": "Width, height, length.",
+   "file": "engine/kit/garage/model.ts"
+  },
+  {
+   "on": "Village",
+   "name": "center",
+   "sig": "center: Vector3",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Village",
+   "name": "doors",
+   "sig": "doors: Vector3[]",
+   "doc": "In front of every door.",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Village",
+   "name": "houses",
+   "sig": "houses: Building[]",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Village",
+   "name": "r",
+   "sig": "r: number",
+   "doc": "",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Village",
+   "name": "spots",
+   "sig": "spots: Vector3[]",
+   "doc": "Good places for people: the square, the well, the stalls.",
+   "file": "engine/world/level/places.ts"
+  },
+  {
+   "on": "Visual",
+   "name": "anchor",
+   "sig": "anchor: number",
+   "doc": "Part of its height it is moved along its own upright: 0.5 stands it on its place.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Visual",
+   "name": "clear",
+   "sig": "clear: number",
+   "doc": "How clear a liquid is.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Visual",
+   "name": "shine",
+   "sig": "shine: number",
+   "doc": "For flat pictures: how much of their brightness comes from the light around them.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
+   "on": "Visual",
+   "name": "wet",
+   "sig": "wet: number",
+   "doc": "1 for liquids: shiny. 2 for little pictures: a darker rim. 3 for flipbooks with fire in them.",
+   "file": "engine/fx/particles.ts"
+  },
+  {
    "on": "Water",
    "name": "bounds",
    "sig": "bounds: [number, number, number, number]",
@@ -13128,6 +18548,62 @@
    "sig": "tint: string",
    "doc": "Its colour where it is shallow.",
    "file": "engine/world/water.ts"
+  },
+  {
+   "on": "WaterArea",
+   "name": "at",
+   "sig": "at: Place",
+   "doc": "The middle.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "WaterArea",
+   "name": "r",
+   "sig": "r: number",
+   "doc": "Radius of a round pool.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "WaterArea",
+   "name": "size",
+   "sig": "size: [number, number]",
+   "doc": "Width and depth of a square one.",
+   "file": "engine/world/water.ts"
+  },
+  {
+   "on": "WaterCall",
+   "name": "all",
+   "sig": "all: Water[]",
+   "doc": "All of them.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "WaterCall",
+   "name": "at",
+   "sig": "at(x: number, z: number): Water | undefined",
+   "doc": "The body of water at x, z.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "WaterCall",
+   "name": "depth",
+   "sig": "depth(x: number, z: number): number",
+   "doc": "Metres of water above the ground at x, z. 0 where it is dry.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "WaterCall",
+   "name": "height",
+   "sig": "height(x: number, z: number, t?: number): number",
+   "doc": "Height of the water's surface at x, z, waves included. -Infinity where there is none.",
+   "file": "engine/world/world.ts"
+  },
+  {
+   "on": "WaterCall",
+   "name": "splash",
+   "sig": "splash(at: Place, power?: number): void",
+   "doc": "Rings, spray and sound where something falls in. power is 0.2 for a pebble, 1 for a person, 2 for a boulder.",
+   "file": "engine/world/world.ts"
   },
   {
    "on": "Waves",
@@ -13186,137 +18662,137 @@
    "file": "engine/ai/waves.ts"
   },
   {
-   "on": "World",
-   "name": "clear",
-   "sig": "clear(at: Place, r: number)",
-   "doc": "Takes away the plants, rocks and grass in a circle.",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "bolts",
+   "sig": "bolts: number",
+   "doc": "Lightning strikes per minute.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "flatten",
-   "sig": "flatten(at: Place, r: number, height?: number)",
-   "doc": "Makes a round place level and bare, for a building or an arena. Gives back its height.",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "clouds",
+   "sig": "clouds: number",
+   "doc": "How much of the sky clouds cover, how thick they are, how tall, and how much thin high cloud there is.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "ground",
-   "sig": "ground: Ground",
-   "doc": "The ground's material and colours.",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "grey",
+   "sig": "grey: number",
+   "doc": "How far the sky's colour goes to grey, and how dark it gets.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "height",
-   "sig": "height",
-   "doc": "Height of the ground.",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "haze",
+   "sig": "haze: number",
+   "doc": "Haze and low mist, times the hour's own.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "inside",
-   "sig": "inside(x: number, z: number, margin?)",
-   "doc": "Is this inside the part people can reach?",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "rain",
+   "sig": "rain: number",
+   "doc": "How fast things fall, 0..1 each.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "land",
-   "sig": "land: Land",
-   "doc": "The shape of the land: river, lakes, trails.",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "shade",
+   "sig": "shade: number",
+   "doc": "Strength of cloud shadows moving over the land.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "landmarks",
-   "sig": "landmarks: Landmark[]",
-   "doc": "Where the landmarks stand.",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "sun",
+   "sig": "sun: number",
+   "doc": "Share of the sun that comes through, and strength of the sky's light.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "level",
-   "sig": "level",
-   "doc": "Height of the water, or null when the world has none.",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "wet",
+   "sig": "wet: number",
+   "doc": "Where wet and snow cover are heading.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "map",
-   "sig": "map: WorldMap",
-   "doc": "A picture of the world from above, for a minimap.",
-   "file": "engine/world/world.ts"
+   "on": "Weather",
+   "name": "wind",
+   "sig": "wind: number",
+   "doc": "Wind strength; 1 is a breeze.",
+   "file": "engine/world/sky/palette.ts"
   },
   {
-   "on": "World",
-   "name": "normal",
-   "sig": "normal(x: number, z: number, out?)",
-   "doc": "The way the ground faces.",
-   "file": "engine/world/world.ts"
+   "on": "WeatherView",
+   "name": "flash",
+   "sig": "flash",
+   "doc": "Brightness of a flash right now.",
+   "file": "engine/world/sky/weather.ts"
   },
   {
-   "on": "World",
-   "name": "path",
-   "sig": "path(points: Place[], o?: PathOptions)",
-   "doc": "Adds a path along some points, pressed into the land.",
-   "file": "engine/world/world.ts"
+   "on": "WeatherView",
+   "name": "motes",
+   "sig": "motes(list: { kind: Mote; amount: number; color: Color | null }[], now: boolean)",
+   "doc": "Small drifting things. They appear at once in a new scene and slowly later on.",
+   "file": "engine/world/sky/weather.ts"
   },
   {
-   "on": "World",
-   "name": "random",
-   "sig": "random(o?: SpotOptions): Vector3",
-   "doc": "A free, walkable place, picked with the game's own chance.",
-   "file": "engine/world/world.ts"
+   "on": "WheelFx",
+   "name": "burst",
+   "sig": "burst(kind: 'sparks' | 'dust' | 'spray' | 'charge', at: Vector3, o?: { color?: string; n?: number; size?: number; dir?: Vector3; vel?: Vector3 })",
+   "doc": "A burst at a place: sparks from a scrape, dust from a landing.",
+   "file": "engine/kit/garage/fx.ts"
   },
   {
-   "on": "World",
-   "name": "root",
-   "sig": "root",
-   "doc": "Objects that belong to the landscape.",
-   "file": "engine/world/world.ts"
+   "on": "WorldMap",
+   "name": "bounds",
+   "sig": "bounds: [number, number, number, number]",
+   "doc": "[minX, minZ, maxX, maxZ].",
+   "file": "engine/world/map.ts"
   },
   {
-   "on": "World",
-   "name": "sea",
-   "sig": "sea: Water",
-   "doc": "The biome's own water.",
-   "file": "engine/world/world.ts"
+   "on": "WorldMap",
+   "name": "canvas",
+   "sig": "canvas: HTMLCanvasElement",
+   "doc": "",
+   "file": "engine/world/map.ts"
   },
   {
-   "on": "World",
-   "name": "slope",
-   "sig": "slope(x: number, z: number)",
-   "doc": "Rise per metre: 0 is level, 1 is 45 degrees. People walk up to about 1.",
-   "file": "engine/world/world.ts"
+   "on": "WorldMap",
+   "name": "h",
+   "sig": "h: number",
+   "doc": "",
+   "file": "engine/world/map.ts"
   },
   {
-   "on": "World",
-   "name": "spots",
-   "sig": "spots(n: number, o?: SpotOptions): Vector3[]",
-   "doc": "Several free, walkable places, well apart: for coins, camps, enemies.",
-   "file": "engine/world/world.ts"
+   "on": "WorldMap",
+   "name": "image",
+   "sig": "image: HTMLCanvasElement",
+   "doc": "The picture: x runs to the right, z runs down.",
+   "file": "engine/world/map.ts"
   },
   {
-   "on": "World",
-   "name": "surface",
-   "sig": "surface(x: number, z: number): Surface",
-   "doc": "What the ground is made of: 'grass', 'rock', 'sand', 'snow', 'path', 'water', 'mud', 'dirt', 'leaves', 'gravel' …",
-   "file": "engine/world/world.ts"
+   "on": "WorldMap",
+   "name": "w",
+   "sig": "w: number",
+   "doc": "",
+   "file": "engine/world/map.ts"
   },
   {
-   "on": "World",
-   "name": "terrain",
-   "sig": "terrain: Terrain",
-   "doc": "Height grid, drawn ground and collider.",
-   "file": "engine/world/world.ts"
+   "on": "WorldMap",
+   "name": "x",
+   "sig": "x: number",
+   "doc": "Corner with the smallest x and z, and the size, in metres.",
+   "file": "engine/world/map.ts"
   },
   {
-   "on": "World",
-   "name": "timing",
-   "sig": "timing: Record<string, number>",
-   "doc": "Milliseconds each part took to make.",
-   "file": "engine/world/world.ts"
+   "on": "WorldMap",
+   "name": "z",
+   "sig": "z: number",
+   "doc": "",
+   "file": "engine/world/map.ts"
   }
  ]
 }

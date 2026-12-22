@@ -12,7 +12,7 @@ import { typecheck } from './typecheck.mjs'
 const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = []
 for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split(/=(.*)/s); flags[k] = v ?? (rest[i + 1] !== undefined && !rest[i + 1].startsWith('--') ? rest[++i] : true) } else args.push(rest[i]) }
 const rel = (f) => path.relative(process.cwd(), f) || '.', size = (n) => n > 1e6 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'
-const shotFile = (b, name) => path.join(b.game.dir, 'dist', 'shots', `${name}.jpg`)
+const shotFile = (b, name) => flags.out && name !== 'test' && cmd !== 'build' ? path.resolve(String(flags.out)) : path.join(b.game.dir, 'dist', 'shots', `${name}.jpg`)
 const need = async (session) => { if (session.state === 'ready') return; const p = await session.problems(); printProblems(p); if (!p.length) console.log(session.state); throw new UsageError('The game did not start.', 'Correct the error above.') }
 const tool = () => ({ ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...(flags.scene ? { scene: String(flags.scene) } : {}), ...(flags.params ? { params: JSON.parse(flags.params) } : {}) })
 
@@ -25,7 +25,7 @@ const COMMANDS = {
     console.log(`Made ${rel(path.join(dir, 'main.ts'))}. Edit it, then: ./geco check ${name}`)
   } },
   check: { use: 'check <game>', about: 'types, build, a run on computer, phone and TV, problems, one sheet of pictures', run: check },
-  shot: { use: 'shot <game> [--at 1,5,20] [--device phone] [--scene play] [--view x,y,z:x,y,z]', about: 'pictures at moments of an untouched run', async run() {
+  shot: { use: 'shot <game> [--at 1,5,20] [--device phone] [--scene play] [--view x,y,z:x,y,z] [--out file.jpg]', about: 'pictures at moments of an untouched run', async run() {
     const b = await buildGame(findGame(args[0])), devices = String(flags.device ?? 'desktop').split(','), shots = [], times = String(flags.at ?? '2').split(',').map(Number); let all = []
     for (const device of devices) {
       const s = await openPlay(b, { device, tool: { scene: 'play', ...tool() } }); await need(s); let t = 0
@@ -34,7 +34,7 @@ const COMMANDS = {
     }
     if (printProblems(all)) process.exitCode = 1; console.log(rel(await sheet(shots, shotFile(b, String(flags.name ?? 'shot')))))
   } },
-  play: { use: "play <game> '<script>' | --file script.js [--device phone]", about: 'plays the game by a script with t and g; t.shot() takes pictures', async run() {
+  play: { use: "play <game> '<script>' | --file script.js [--device phone] [--out file.jpg]", about: 'plays the game by a script with t and g; t.shot() takes pictures', async run() {
     const b = await buildGame(findGame(args[0])), src = flags.file ? fs.readFileSync(String(flags.file), 'utf8') : args[1]; if (!src) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Methods: ./geco docs testing`)
     const js = (await esbuild({ stdin: { contents: `async function body(t, g) {\n${src}\n}`, loader: 'ts' }, write: false, logLevel: 'silent' }).catch((e) => { throw new UsageError(`The script does not parse: ${e.errors?.[0]?.text ?? e.message} (line ${(e.errors?.[0]?.location?.line ?? 2) - 1})`, 'Correct it. It is the inside of an async function with t and g.') })).outputFiles[0].text
     const s = await openPlay(b, { device: String(flags.device ?? 'desktop'), tool: { scene: 'play', ...tool() } }); await need(s)
@@ -46,15 +46,17 @@ const COMMANDS = {
   build: { use: 'build <game> [--assets] [--out file.html]', about: 'writes the one HTML file to ship', async run() {
     const b = await buildGame(findGame(args[0])); if (flags.out) fs.copyFileSync(b.file, String(flags.out)); console.log(`${rel(flags.out ? String(flags.out) : b.file)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); for (const w of b.warnings) console.log('warning:', w)
   } },
-  find: { use: 'find <words> [--kind character|creature|material|sfx|music|clip|…] [--style hero|toy|low|real]', about: 'searches the asset library', async run() {
+  find: { use: 'find <words> [--kind character|creature|material|sfx|music|clip|…] [--style hero|toy|low|real]', about: 'searches the asset library; with commas several things at once: ./geco find old door, lantern, wolf howl', async run() {
     const { searchLibrary, describeAsset, foldVariants } = await import('./library.mjs'), { loadCatalog } = await import('./catalog.mjs')
     if (!args.length && !flags.kind && !flags.kit) { const c = loadCatalog(), n = {}; for (const [k, m] of c.map) { const kind = m.type && m.type !== 'prop' ? m.type : k.split(':')[0]; if (kind !== 'texture') n[kind] = (n[kind] ?? 0) + 1 } console.log(`The library has ${Object.entries(n).map(([k, v]) => `${v} ${k}`).join(', ')}, ${Object.keys(c.icons).length} icons.\nSearch: ./geco find wooden barrel`); return }
+    if (args.join(' ').includes(',')) { // several searches at once, one line each
+      for (const q of args.join(' ').split(',').map((x) => x.trim()).filter(Boolean)) { const hits = foldVariants(searchLibrary(q, { kind: flags.kind && String(flags.kind), style: flags.style && String(flags.style), kit: flags.kit && String(flags.kit) })), by = new Map(); for (const h of hits) { const l = by.get(h.kind) ?? []; if (l.length < 6) l.push(h.name + (h.more?.length ? ` (${h.more.slice(0, 5).join(' ')}${h.more.length > 5 ? ' …' : ''})` : '')); by.set(h.kind, l) } if (!flags.kind || flags.kind === 'icon') { const w = q.toLowerCase().split(/\s+/), all = Object.keys(loadCatalog().icons), l = [...all.filter((n) => n === w.join('_')), ...all.filter((n) => n !== w.join('_') && w.every((x) => n.split('_').some((p) => p.startsWith(x))))].slice(0, 5); if (l.length) by.set('icon', l) } console.log(`${q}: ${[...by].slice(0, 6).map(([k, l]) => `${k} ${l.join(', ')}`).join(' · ') || 'nothing'}`) } return }
     const q = args.join(' '), hits = foldVariants(searchLibrary(q, { kind: flags.kind && String(flags.kind), style: flags.style && String(flags.style), kit: flags.kit && String(flags.kit) })), max = +(flags.max ?? 24), kinds = [...new Set(hits.slice(0, max).map((h) => h.kind))]
     for (const k of kinds) { console.log(`${k}:`); for (const h of hits.slice(0, max)) if (h.kind === k) console.log('  ' + describeAsset(h)) }
     const icons = !flags.kind || flags.kind === 'icon' ? Object.keys(loadCatalog().icons).filter((n) => args.every((w) => n.includes(w.toLowerCase()))).slice(0, 12) : []; if (icons.length && q) console.log(`icon:\n  ${icons.join(' ')}`)
     if (!hits.length && !icons.length) throw new UsageError(`The library has nothing for "${q}".`, 'Try a broader word, or build it: ./geco docs shapes, ./geco docs creatures.'); if (hits.length > max) console.log(`… ${hits.length - max} more; narrow it with --kind or --style, or --max 60`)
   } },
-  look: { use: 'look <asset> [asset…] [--moves attack,roll]', about: 'pictures of models, materials and moves side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); console.log(rel(await lookAt(args.slice(0, 30), path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
+  look: { use: 'look <asset> [asset…] [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials and moves side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); console.log(rel(await lookAt(args.slice(0, 30), flags.out ? path.resolve(String(flags.out)) : path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
   docs: { use: 'docs [topic | g.method | words]', about: 'explains a topic, or one method with all its options', async run() { const { docs } = await import('./docs.mjs'); console.log(docs(args.join(' '))) } },
   net: { use: 'net <game> [--players 3] [--ping 80]', about: 'plays online with itself and checks that everyone sees the same game', async run() { const { net } = await import('./net.mjs'); process.exitCode = await net(findGame(args[0]), flags) ? 0 : 1 } },
   serve: { use: 'serve <game> [--port 8017]', about: 'serves the built game to phones and other computers on this network', async run() {
