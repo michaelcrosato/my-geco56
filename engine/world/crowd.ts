@@ -2,6 +2,7 @@
 // one instanced draw per shape and level of detail. A forest costs some thirty draw calls, however many trees it has.
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Object3D, Sphere, Vector3, type BufferGeometry, type Frustum, type Material, type PerspectiveCamera } from 'three'
 import type { Game } from '../game'
+import { GLOBALS } from '../render/chunks'
 
 export interface CrowdPart { geo: BufferGeometry; material: Material; depth?: Material; local?: Matrix4 }
 export interface CrowdKind {
@@ -17,7 +18,7 @@ const CELL = 24, _s = new Sphere()
 class Group {
   n = 0; mat = new Float32Array(16 * 64); tint?: Float32Array; rad = new Float32Array(64); items: CrowdItem[] = []
   cells: { from: number; to: number; x: number; y: number; z: number; r: number }[] = []; sorted = false
-  meshes: InstancedMesh[][] = []; /** Copies that only cast shadows: the near ones, and simpler ones for further off. */ shade: InstancedMesh[][] = []; size = 0; low = -1
+  meshes: InstancedMesh[][] = []; /** Copies that only cast shadows: those whose shade can fall into the sharp map near the camera, and simpler ones for the rest. */ shade: InstancedMesh[][] = []; size = 0; low = -1
   constructor(readonly crowd: Crowd, readonly name: string, readonly kind: CrowdKind) { if (kind.tinted) this.tint = new Float32Array(3 * 64) }
   push(m: Matrix4, tint?: [number, number, number]): CrowdItem {
     if (this.n * 16 === this.mat.length) { const g = (a: Float32Array) => { const b = new Float32Array(a.length * 2); b.set(a); return b }; this.mat = g(this.mat); this.rad = g(this.rad); if (this.tint) this.tint = g(this.tint) }
@@ -41,7 +42,7 @@ class Group {
       if (layer) { m.layers.set(1); m.castShadow = true } else m.receiveShadow = true; m.visible = false; this.crowd.root.add(m); return m
     }
     this.meshes = this.kind.lods.map((l) => l.map((p) => make(p, 0))); const top = this.kind.lods.length - 1; this.shade = this.kind.shadow === false ? [] : [shadows, 2].map((l) => this.kind.lods[Math.min(top, l)].map((p) => make(p, 1)))
-    for (const m of this.shade[1] ?? []) { let n = 0; m.onBeforeShadow = (_r, _o, _c, cam: any) => { n = m.count; if (this.crowd.high && cam === this.crowd.first) m.count = 0 }; m.onAfterShadow = () => { m.count = n } }
+    for (const m of this.shade[1] ?? []) { let n = 0; m.onBeforeShadow = (_r, _o, _c, cam: any) => { n = m.count; if (cam === this.crowd.first) m.count = 0 }; m.onAfterShadow = () => { m.count = n } }
   }
   drop() { for (const m of [...this.meshes.flat(), ...this.shade.flat()]) { m.removeFromParent(); m.dispose() } this.meshes = []; this.shade = [] }
 }
@@ -49,7 +50,7 @@ class Group {
 export class Crowd {
   readonly root = new Object3D()
   readonly groups = new Map<string, Group>()
-  /** @internal the sharp shadow map near the camera, and whether the sun stands high enough for far things not to reach into it */ first: any; high = true
+  /** @internal camera of the sharp shadow map near the eye */ first: any
   private last = new Float32Array(32); private stale = true
   constructor(readonly g: Game) { this.root.name = 'crowd'; this.root.matrixAutoUpdate = false }
   /** Adds a copy. kind() is only called for a name that is new. */
@@ -70,8 +71,10 @@ export class Crowd {
     const q = this.g.render.quality, L = this.last; let moved = this.stale
     cams.forEach((c, i) => { const e = c.matrixWorld.elements, k = i * 7; const v = [e[12], e[13], e[14], e[8], e[9], e[10], c.fov * c.aspect]; if (moved || Math.abs(L[k] - v[0]) + Math.abs(L[k + 1] - v[1]) + Math.abs(L[k + 2] - v[2]) > 0.35 || Math.abs(L[k + 3] - v[3]) + Math.abs(L[k + 4] - v[4]) + Math.abs(L[k + 5] - v[5]) > 0.02 || Math.abs(L[k + 6] - v[6]) > 0.5) { moved = true; v.forEach((x, j) => { L[k + j] = x }) } })
     if (L[31] !== cams.length + q.shadowFar) { L[31] = cams.length + q.shadowFar; moved = true }
-    const sun = this.g.render.sun; this.first = (sun.shadow as any).getCamera?.(0); this.high = sun.position.y / sun.position.length() > 0.42
+    const shadow = this.g.render.sun.shadow as any; this.first = shadow.getCamera?.(0)
     if (!moved) return
+    // The sharp map ends at a certain depth. What stands behind that still belongs in it when its shade falls towards the eye.
+    const s = GLOBALS.gSunDir.value, sharp = (shadow._cascadeData?.[0]?.y || 29) + 2, look = cams.map((c) => { const e = c.matrixWorld.elements; return { x: -e[8], y: -e[9], z: -e[10], back: 2 * Math.min(0, (s.x * e[8] + s.z * e[10]) / Math.max(s.y, 0.2)) } })
     this.stale = false; const least = q.name === 'low' ? 1 : 0, shadows = q.name === 'low' ? 2 : 1, dark = q.shadowFar + 6
     for (const g of this.groups.values()) {
       if (!g.n) { for (const l of g.meshes) for (const m of l) m.visible = false; for (const m of g.shade.flat()) m.visible = false; continue }
@@ -82,11 +85,11 @@ export class Crowd {
         let seen = false, close = 1e9; for (let i = 0; i < top; i++) { const p = cams[i].position, z = 60 / Math.max(12, cams[i].fov), d = Math.max(0, Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) - c.r) / z; if (d < close) close = d; if (d < far && !seen) { _s.center.set(c.x, c.y, c.z); _s.radius = c.r + 1; seen = frustums[i].intersectsSphere(_s) } }
         const dim = shade && close < dark; if (!seen && !dim) continue
         for (let i = c.from; i < c.to; i++) {
-          const k = i * 16, x = src[k + 12], y = src[k + 13], z = src[k + 14], r = g.rad[i]; let d = 1e9, vis = false
-          for (let v = 0; v < top; v++) { const p = cams[v].position, dx = x - p.x, dy = y - p.y, dz = z - p.z, e = Math.sqrt(dx * dx + dy * dy + dz * dz) * cams[v].fov / 60; if (e < d) d = e; if (seen && !vis) { _s.center.set(x, y + r * 0.8, z); _s.radius = r * 1.5 + 0.6 + e * 0.02; vis = frustums[v].intersectsSphere(_s) } }
+          const k = i * 16, x = src[k + 12], y = src[k + 13], z = src[k + 14], r = g.rad[i]; let d = 1e9, vis = false, deep = 1e9
+          for (let v = 0; v < top; v++) { const p = cams[v].position, f = look[v], dx = x - p.x, dy = y - p.y, dz = z - p.z; deep = Math.min(deep, dx * f.x + dy * f.y + dz * f.z + r * f.back - r); const e = Math.sqrt(dx * dx + dy * dy + dz * dz) * cams[v].fov / 60; if (e < d) d = e; if (seen && !vis) { _s.center.set(x, y + r * 0.8, z); _s.radius = r * 1.5 + 0.6 + e * 0.02; vis = frustums[v].intersectsSphere(_s) } }
           const size = r / K.radius
           if (vis && d < far * (0.75 + 0.25 * size) && !(least && d > 90 && i & 1)) { let l = d < near * size ? 0 : d < mid * size ? 1 : 2; if (l < least) l = least; if (l >= nl) l = nl - 1; const j = count[l]++; for (const m of g.meshes[l]) { const a = m.instanceMatrix.array as Float32Array, o = j * 16; for (let q = 0; q < 16; q++) a[o + q] = src[k + q]; if (col) { const t = m.instanceColor!.array as Float32Array; t[j * 3] = col[i * 3]; t[j * 3 + 1] = col[i * 3 + 1]; t[j * 3 + 2] = col[i * 3 + 2] } } }
-          if (dim && d < dark + r) { const f = d < 24 + r ? 0 : 1, o = cast[f]++ * 16, a = shade![f]; for (let q = 0; q < 16; q++) a[o + q] = src[k + q] }
+          if (dim && d < dark + r) { const f = deep < sharp ? 0 : 1, o = cast[f]++ * 16, a = shade![f]; for (let q = 0; q < 16; q++) a[o + q] = src[k + q] }
         }
       }
       g.meshes.forEach((l, i) => l.forEach((m) => { m.count = count[i]; m.visible = count[i] > 0; if (count[i]) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, count[i] * 16); m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, count[i] * 3); m.instanceColor.needsUpdate = true } } }))
