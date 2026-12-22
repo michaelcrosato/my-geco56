@@ -150,7 +150,7 @@ export class Ui {
   later(seconds: number, fn: () => void) { const j = { t: seconds, fn }; this.due.push(j); return () => { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1) } }
   /** Turns *stars* into emphasis, [jump] into the button for that action, and :coin: into an icon. Everything else is shown as it is written. */
   rich(text: string, p?: Player) {
-    return esc(text).replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/\[(\w+)\]/g, (all, n) => n === 'move' || n === 'look' || this.g.inputs.index.has(n) ? this.glyph(n, p) : all).replace(/:(\w+):/g, (all, n) => this.has(n) ? this.icon(n) : all).replace(/\n/g, '<br>')
+    return esc(text).replace(/\*([^*\n]+)\*/g, '<em data-layer>$1</em>').replace(/\[(\w+)\]/g, (all, n) => n === 'move' || n === 'look' || this.g.inputs.index.has(n) ? this.glyph(n, p) : all).replace(/:(\w+):/g, (all, n) => this.has(n) ? this.icon(n) : all).replace(/\n/g, '<br>')
   }
   /** The button for an action, drawn for the device in use. */
   glyph(action: string, p?: Player): string { const own = (this.g as any).glyph; return own ? guard('g.glyph', () => own.call(this.g, action, p ?? this.g.player)) ?? '' : this.nav.standin?.glyph(action, p) ?? '' }

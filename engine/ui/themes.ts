@@ -36,6 +36,8 @@ export const light = (c: string, t = 0.3) => mix(c, '#ffffff', t)
 export const bright = (c: string) => { let v = c; for (let i = 0; i < 12; i++) { const [r, g, b] = rgb(v); if (r * 0.3 + g * 0.59 + b * 0.11 > 178) break; v = mix(v, '#fff4dc', 0.18) } return v }
 /** The same colour, strong enough to be read on a panel. */
 export const onPaper = (c: string, paper: string) => { const p = paper[0] === '#' ? rgb(paper) : paper.match(/[\d.]+/g)!.map(Number), pale = p[0] + p[1] + p[2] > 380; let v = c; for (let i = 0; i < 14; i++) { const [r, g, b] = rgb(v), l = r * 0.3 + g * 0.59 + b * 0.11; if (pale ? l < 118 : l > 128) break; v = pale ? mix(v, '#5a1e00', 0.14) : mix(v, '#ffffff', 0.12) } return v }
+/** Keeps text readable over any picture without a box: a fine dark edge, and a soft shadow round it. */
+const halo = (tone: string) => `0 0 1px rgba(${tone},.95),0 1px 2px rgba(${tone},.95),0 0 4px rgba(${tone},.85),0 0 9px rgba(${tone},.6),0 0 18px rgba(${tone},.4)`
 export const fadeTo = (c: string, a: number) => `rgba(${rgb(c).join(',')},${a})`
 const svg = (w: number, h: number, body: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w * 2}" height="${h * 2}" viewBox="0 0 ${w} ${h}">${body}</svg>`)}")`
 /** A frame that stretches in the middle and keeps its corners. */
@@ -55,7 +57,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     about: 'White, round and sunny, with one warm colour. Sits well on any natural scene.',
     ink: '#17253a', paper: '#ffffff', line: '#d9e0e8', accent: '#ffc22e', accentInk: '#17253a', good: '#2fb667', warn: '#ffb020', bad: '#f0444b', hud: '#ffffff', shade: '14,28,48', stage: '#dfe9f2',
     font: 'outfit', title: 'outfit', weight: 800, round: 16, layout: 'left', letters: { layers: 2, track: -0.018, lead: 0.92, lines: 'even', align: 'left', rows: 3 },
-    wipe: 'fade', motes: { kind: 'dust', color: ['#ffffff'], n: 26 }, party: ['#ffc22e', '#ffffff', '#2fb667', '#3aa0ff', '#ff6b57'], spring: gentle, lift: '0 1px 3px rgba(10,24,44,.55),0 0 14px rgba(10,24,44,.35)',
+    wipe: 'fade', motes: { kind: 'dust', color: ['#ffffff'], n: 26 }, party: ['#ffc22e', '#ffffff', '#2fb667', '#3aa0ff', '#ff6b57'], spring: gentle, lift: halo('10,24,44'),
     css: (t) => `
 .ui{--head:800;--ht:-.02em;--num:800}
 .tl i{font-weight:800}
@@ -85,7 +87,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     about: 'Parchment, gilded frames and old letters. Tales, quests, farms and villages.',
     ink: '#4a2c17', paper: '#f7e8c9', line: '#b8894a', accent: '#b3361f', accentInk: '#fff0d0', good: '#5a8f34', warn: '#e2a02c', bad: '#c0341d', hud: '#fff5de', hot: '#ffd27a', shade: '46,24,10', stage: '#e6cf9f',
     font: 'alegreya', title: 'grenze_gotisch', weight: 800, round: 8, layout: 'center', letters: { layers: 4, track: 0.005, lead: 0.86, small: true, arc: 0.12, rows: 3 },
-    wipe: 'iris', motes: { kind: 'fireflies', color: ['#ffe9a0', '#ffd060'], n: 34 }, party: ['#f0c050', '#b3361f', '#fff0d0', '#5a8f34', '#3f6fa8'], spring: gentle, lift: '0 1.5px 2px rgba(46,24,10,.85),0 0 12px rgba(46,24,10,.5)',
+    wipe: 'iris', motes: { kind: 'fireflies', color: ['#ffe9a0', '#ffd060'], n: 34 }, party: ['#f0c050', '#b3361f', '#fff0d0', '#5a8f34', '#3f6fa8'], spring: gentle, lift: halo('46,24,10'),
     texture(c, s) { c.fillStyle = '#f4e3c1'; c.fillRect(0, 0, s, s); blotches(c, s, 14, 'rgba(206,154,84,.13)', 110); blotches(c, s, 40, 'rgba(255,248,226,.2)', 34); fibres(c, s, 240, 'rgba(150,104,50,.1)', 13); fibres(c, s, 130, 'rgba(255,252,240,.2)', 11); speckle(c, s, 700, ['rgba(110,66,24,.12)', 'rgba(255,255,255,.22)'], 1.2) },
     css: (t) => {
       const scoop = (r: number, o: number) => `M${r + o} ${o}H${96 - r - o}A${r} ${r} 0 0 0 ${96 - o} ${r + o}V${96 - r - o}A${r} ${r} 0 0 0 ${96 - r - o} ${96 - o}H${r + o}A${r} ${r} 0 0 0 ${o} ${96 - r - o}V${r + o}A${r} ${r} 0 0 0 ${r + o} ${o}Z`
@@ -110,6 +112,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-home .ui-frame::before{content:'';position:absolute;inset:26u;box-shadow:inset 0 0 30u rgba(46,24,10,.75),inset 0 0 0 2u #7d5320}
 .ui-home .ui-tagline{position:relative;font-size:20t;padding:5u 40u 7u;color:#fff0d0;background:linear-gradient(180deg,${light(t.accent, 0.12)},${dark(t.accent, 0.14)} 60%,${dark(t.accent, 0.24)});clip-path:polygon(0 0,100% 0,calc(100% - 15u) 50%,100% 100%,0 100%,15u 50%);text-shadow:0 1u 1u rgba(46,10,0,.8);margin-top:4u}
 .tall .ui-home .ui-tagline{font-size:17t;padding:5u 26u 7u}
+.ui-home>.ui-hints{right:calc(var(--g-right) + 64u);bottom:calc(var(--g-bottom) + 18u)}
 .ui-home .ui-tagline::after{content:'';position:absolute;left:0;right:0;top:3.5u;bottom:3.5u;border:solid #f2c96a;border-width:1.2u 0;opacity:.8}
 .ui-home .ui-scrim{background:radial-gradient(ellipse 90% 60% at 50% 20%,rgba(46,24,10,.5),transparent 70%),linear-gradient(0deg,rgba(46,24,10,.6),transparent 40%)}
 .ui-btn{${frame(plaque('#f3dcae', '#c99a45', '#b98638'), 26, 17)};padding:0 12u;border-radius:0}
@@ -138,9 +141,9 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   cinematic: {
     about: 'Letterbox, wide roman capitals and thin gold. Epics, action and drama.',
-    ink: '#efe8da', paper: 'rgba(13,14,17,.88)', line: '#5d4f35', accent: '#dcb56b', accentInk: '#17120a', good: '#93b86a', warn: '#e0a94a', bad: '#c9452f', hud: '#f6f0e4', shade: '6,7,10', stage: '#24221f',
+    ink: '#efe8da', paper: 'rgba(13,14,17,.88)', line: '#5d4f35', accent: '#dcb56b', accentInk: '#17120a', good: '#93b86a', warn: '#e0a94a', bad: '#c9452f', hud: '#f6f0e4', hot: '#ffdf9e', shade: '6,7,10', stage: '#24221f',
     font: 'barlow_condensed', title: 'cinzel', weight: 700, round: 2, layout: 'center', letters: { layers: 3, track: 0.09, lead: 1.02, small: true, upper: true, rows: 2 },
-    wipe: 'fade', motes: { kind: 'embers', color: ['#ffb45a', '#ff7a2a', '#ffe0a8'], n: 46 }, party: ['#dcb56b', '#fff4da', '#a8792f'], spring: 'cubic-bezier(.2,.8,.2,1)', lift: '0 1px 3px rgba(0,0,0,.85),0 0 16px rgba(0,0,0,.55)',
+    wipe: 'fade', motes: { kind: 'embers', color: ['#ffb45a', '#ff7a2a', '#ffe0a8'], n: 46 }, party: ['#dcb56b', '#fff4da', '#a8792f'], spring: 'cubic-bezier(.2,.8,.2,1)', lift: halo('0,0,0'),
     css: (t) => `
 .ui{--head:600;--ht:.1em;--hc:uppercase;--btn:600;--num:600;--card:600;letter-spacing:.03em}
 .tl i{font-weight:700}
@@ -251,9 +254,9 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   candy: {
     about: 'Glossy sweets that squash and bounce. Party games, puzzles, anything for all ages.',
-    ink: '#6a2370', paper: '#fff6fd', line: '#ffb6e1', accent: '#ff4da6', accentInk: '#ffffff', good: '#3ccf6a', warn: '#ffb21e', bad: '#ff4766', hud: '#ffffff', shade: '88,20,110', stage: '#ffd9f0',
+    ink: '#6a2370', paper: '#fff6fd', line: '#ffb6e1', accent: '#ff4da6', accentInk: '#ffffff', good: '#3ccf6a', warn: '#ffb21e', bad: '#ff4766', hud: '#ffffff', hot: '#ffd0ec', shade: '88,20,110', stage: '#ffd9f0',
     font: 'baloo', title: 'titan_one', weight: 400, round: 26, layout: 'center', letters: { layers: 4, track: 0.015, lead: 0.9, jitter: 3.4, arc: 0.1, rows: 3 },
-    wipe: 'iris', motes: { kind: 'bubbles', color: ['#ffffff', '#ffd6f2', '#d6f4ff'], n: 22 }, party: ['#ff4da6', '#ffc21e', '#3ccf6a', '#36b9ff', '#a55cff', '#ffffff'], spring: bouncy, lift: '0 2px 0 rgba(88,20,110,.8),0 0 3px rgba(88,20,110,.9),0 0 8px rgba(88,20,110,.6)',
+    wipe: 'iris', motes: { kind: 'bubbles', color: ['#ffffff', '#ffd6f2', '#d6f4ff'], n: 22 }, party: ['#ff4da6', '#ffc21e', '#3ccf6a', '#36b9ff', '#a55cff', '#ffffff'], spring: bouncy, lift: halo('88,20,110'),
     css: (t) => `
 .ui{--btn:800;--num:800;--card:800;font-weight:600}
 .tl .ch{--h:#ff5cae;--k:#e01482}
@@ -303,7 +306,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     about: 'Cut paper, cardboard, tape and stitches. Dioramas, builders, board games.',
     ink: '#4c3826', paper: '#fbf3e3', line: '#b99368', accent: '#e4573d', accentInk: '#fff9ec', good: '#5fa648', warn: '#eda12f', bad: '#d8402f', hud: '#fffaf0', hot: '#ffd674', shade: '52,34,18', stage: '#e9d6b4',
     font: 'shantell', title: 'luckiest_guy', weight: 400, round: 7, layout: 'center', letters: { layers: 3, track: 0.05, lead: 0.98, jitter: 4.5, upper: true, rows: 3 },
-    wipe: 'slide', party: ['#e4573d', '#f2b134', '#5fa648', '#4c9fc4', '#fbf3e3'], spring: bouncy, lift: '0 1.5px 2px rgba(52,34,18,.8),0 0 10px rgba(52,34,18,.45)',
+    wipe: 'slide', party: ['#e4573d', '#f2b134', '#5fa648', '#4c9fc4', '#fbf3e3'], spring: bouncy, lift: halo('52,34,18'),
     texture(c, s) { c.fillStyle = '#cda273'; c.fillRect(0, 0, s, s); blotches(c, s, 18, 'rgba(255,232,196,.16)', 60); blotches(c, s, 18, 'rgba(110,70,30,.12)', 60); for (let y = 0; y < s; y += 4) { c.fillStyle = `rgba(90,54,20,${0.03 + Math.random() * 0.04})`; c.fillRect(0, y, s, 1.4) } fibres(c, s, 240, 'rgba(90,56,24,.16)', 12); fibres(c, s, 120, 'rgba(255,240,214,.2)', 10); speckle(c, s, 700, ['rgba(80,46,16,.16)', 'rgba(255,246,224,.22)'], 1.5) },
     css: (t) => `
 .ui{--btn:800;--num:800;--card:800;font-weight:600}
@@ -356,9 +359,9 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   neon: {
     about: 'Glass tubes humming in the dark. Night cities, arcade racing, synthwave.',
-    ink: '#f4ecff', paper: 'rgba(17,7,40,.86)', line: '#7a3cff', accent: '#ff2fd0', accentInk: '#1a0322', good: '#4dffa6', warn: '#ffd23a', bad: '#ff3b62', hud: '#f7f0ff', shade: '12,4,30', stage: '#1d0d3d',
+    ink: '#f4ecff', paper: 'rgba(17,7,40,.86)', line: '#7a3cff', accent: '#ff2fd0', accentInk: '#1a0322', good: '#4dffa6', warn: '#ffd23a', bad: '#ff3b62', hud: '#f7f0ff', hot: '#ffb3f0', shade: '12,4,30', stage: '#1d0d3d',
     font: 'rajdhani_bold', title: 'monoton', weight: 400, round: 12, layout: 'center', letters: { layers: 3, track: 0.035, lead: 1.02, upper: true, rows: 2 },
-    wipe: 'gate', motes: { kind: 'sparks', color: ['#ff2fd0', '#21e6ff', '#ffffff'], n: 26 }, party: ['#ff2fd0', '#21e6ff', '#ffe94a', '#7a3cff', '#ffffff'], spring: firm, lift: '0 0 6px rgba(12,4,30,.95),0 0 16px rgba(12,4,30,.8)',
+    wipe: 'gate', motes: { kind: 'sparks', color: ['#ff2fd0', '#21e6ff', '#ffffff'], n: 26 }, party: ['#ff2fd0', '#21e6ff', '#ffe94a', '#7a3cff', '#ffffff'], spring: firm, lift: halo('12,4,30'),
     css: (t) => `
 .ui{--ht:.03em;--hc:uppercase;--btn:700;font-weight:700;letter-spacing:.02em;--b2:#21e6ff}
 .tl .ln{--h:var(--g-accent);--j:#ff9be9;--k:255,47,208}.tl .ln:nth-child(2){--h:#21e6ff;--j:#8af3ff;--k:33,230,255}
@@ -385,9 +388,9 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-stat,.ui-table div{box-shadow:inset 0 0 0 1.5u var(--c,#7a3cff),0 0 14u rgba(122,60,255,.45)}
 .ui-box .who{text-transform:uppercase;letter-spacing:.12em;text-shadow:0 0 9u ${fadeTo(t.accent, 0.8)}}
 .ui-toast{border-radius:8u;box-shadow:inset 0 0 0 1.5u #21e6ff,0 0 16u rgba(33,230,255,.5)}
-.h-bar .track{border-radius:4u;height:calc(var(--h,15)*.85*var(--u));background:rgba(12,4,30,.75);box-shadow:0 0 0 1.5u var(--c),0 0 12u var(--c)}
+.h-bar .track{border-radius:4u;height:calc(var(--h,15)*.85*var(--u));background:rgba(12,4,30,.8);box-shadow:0 0 0 1.5u var(--c),0 0 0 3.5u rgba(12,4,30,.8),0 0 14u var(--c)}
 .h-bar .fill{background:var(--c);box-shadow:0 0 10u var(--c)}
-.h-bar .ic,.h-count .ic{filter:drop-shadow(0 0 5u currentColor)}
+.h-bar .ic,.h-count .ic{filter:drop-shadow(0 0 1.5u rgba(12,4,30,.95)) drop-shadow(0 0 5u currentColor)}
 .h-slot{box-shadow:inset 0 0 0 1.5u rgba(33,230,255,.65)}.h-slot.sel{box-shadow:inset 0 0 0 2.5u var(--g-accent),0 0 16u ${fadeTo(t.accent, 0.8)}}
 .h-prompt{box-shadow:inset 0 0 0 1.5u #21e6ff;border-radius:9u}
 .h-map{box-shadow:0 0 0 2u #21e6ff,0 0 16u rgba(33,230,255,.7)}
@@ -397,7 +400,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     about: 'A worn typewriter, dirty glass and a light that will not stay on.',
     ink: '#d9d3c6', paper: 'rgba(11,12,12,.93)', line: '#3c3a35', accent: '#a51f1f', accentInk: '#f7ede1', good: '#7f9d74', warn: '#c9974a', bad: '#b32222', hud: '#e2dccf', hot: '#f0a591', shade: '4,5,6', stage: '#1a1c1c',
     font: 'special_elite', title: 'special_elite', weight: 400, round: 0, layout: 'left', letters: { layers: 3, track: 0.02, lead: 0.9, upper: true, lines: 'even', align: 'left', rows: 3 },
-    wipe: 'fade', motes: { kind: 'ash', color: ['#9a958a', '#5c5952'], n: 46 }, party: ['#a51f1f', '#d9d3c6'], spring: 'ease-out', lift: '0 0 3px #000,0 0 12px rgba(0,0,0,.9)',
+    wipe: 'fade', motes: { kind: 'ash', color: ['#9a958a', '#5c5952'], n: 46 }, party: ['#a51f1f', '#d9d3c6'], spring: 'ease-out', lift: halo('0,0,0'),
     worn(c, s) { c.fillStyle = '#000'; c.fillRect(0, 0, s, s); c.globalCompositeOperation = 'destination-out'; speckle(c, s, 900, ['rgba(0,0,0,.9)', 'rgba(0,0,0,.6)'], 3.2); blotches(c, s, 26, 'rgba(0,0,0,.75)', 26); c.lineWidth = 1.4; fibres(c, s, 70, 'rgba(0,0,0,.95)', 70); c.globalCompositeOperation = 'source-over' },
     texture(c, s) { c.clearRect(0, 0, s, s); fibres(c, s, 60, 'rgba(230,222,205,.1)', 60); blotches(c, s, 9, 'rgba(0,0,0,.14)', 90); speckle(c, s, 420, ['rgba(230,222,205,.13)', 'rgba(0,0,0,.4)'], 1.8) },
     css: (t) => `
@@ -436,9 +439,9 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   noir: {
     about: 'Black, white and one red. Blinds, film titles and long shadows.',
-    ink: '#f5f1e8', paper: '#0d0d0f', line: '#f5f1e8', accent: '#f5f1e8', accentInk: '#0d0d0f', good: '#f5f1e8', warn: '#d9d2c2', bad: '#d8202e', hud: '#ffffff', hot: '#ff7a80', shade: '4,4,6', stage: '#2a2a2d',
+    ink: '#f5f1e8', paper: '#0d0d0f', line: '#f5f1e8', accent: '#f5f1e8', accentInk: '#0d0d0f', good: '#f5f1e8', warn: '#d9d2c2', bad: '#d8202e', hud: '#ffffff', hot: '#ff9a9f', shade: '4,4,6', stage: '#2a2a2d',
     font: 'playfair', title: 'limelight', weight: 400, round: 0, layout: 'left', letters: { layers: 3, track: 0.03, lead: 0.98, lines: 'even', align: 'left', rows: 3, small: true },
-    wipe: 'strips', motes: { kind: 'rain', color: ['#ffffff'], n: 90 }, party: ['#ffffff', '#d8202e', '#8a8a8f'], spring: firm, lift: '0 1px 3px #000,0 0 14px rgba(0,0,0,.8)',
+    wipe: 'strips', motes: { kind: 'rain', color: ['#ffffff'], n: 90 }, party: ['#ffffff', '#d8202e', '#8a8a8f'], spring: firm, lift: halo('0,0,0'),
     css: (t) => `
 .ui{--btn:700;--num:800;font-weight:600}
 .tl .l0 i{color:#000;text-shadow:.02em .02em 0 #000,.05em .06em .05em rgba(0,0,0,.9),.16em .2em .22em rgba(0,0,0,.8)}
@@ -465,7 +468,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-stat,.ui-toast,.ui-table div{border-radius:0;box-shadow:inset 0 0 0 1.5u rgba(245,241,232,.6)}
 .ui-box .who{color:#f5f1e8;font:400 21t/1 var(--g-title)}
 .ui-box .face{filter:grayscale(1) contrast(1.25);border-radius:0}
-.h-bar .track{border-radius:0;height:calc(var(--h,15)*.75*var(--u));background:#000;box-shadow:0 0 0 2u #fff}
+.h-bar .track{border-radius:0;height:calc(var(--h,15)*.75*var(--u));background:#000;box-shadow:0 0 0 2u #fff,0 0 0 4u #0d0d0f,0 0 8u rgba(0,0,0,.6)}
 .h-bar .fill{background:#fff}.h-bar.low .fill{background:var(--g-bad)}.h-bar .trail{background:var(--g-bad)}.h-bar .ic,.h-count .ic{color:#fff}
 .h-slot{border-radius:0;background:rgba(0,0,0,.7);box-shadow:inset 0 0 0 1.5u rgba(255,255,255,.6)}.h-slot.sel{background:#fff;color:#000;box-shadow:none}
 .h-prompt{border-radius:0;background:#000}.h-map{border-radius:0;box-shadow:0 0 0 2u #fff;filter:grayscale(1)}
@@ -478,7 +481,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     about: 'Wood type, wanted posters and planks. Frontiers, deserts, saloons.',
     ink: '#3d2413', paper: '#eed9aa', line: '#8a5a2c', accent: '#a93c1b', accentInk: '#fdeecb', good: '#6b8a39', warn: '#d9902a', bad: '#a62a16', hud: '#fff1d0', hot: '#ffd27a', shade: '40,20,6', stage: '#d8b880',
     font: 'alegreya', title: 'rye', weight: 400, round: 3, layout: 'center', letters: { layers: 3, track: 0.03, lead: 1.02, small: true, arc: 0.16, upper: true, rows: 3 },
-    wipe: 'fade', motes: { kind: 'dust', color: ['#ffdfa8', '#d9a660'], n: 50 }, party: ['#a93c1b', '#fdeecb', '#d9902a', '#5c3a1c'], spring: gentle, lift: '0 1.5px 2px rgba(40,20,6,.9),0 0 12px rgba(40,20,6,.55)',
+    wipe: 'fade', motes: { kind: 'dust', color: ['#ffdfa8', '#d9a660'], n: 50 }, party: ['#a93c1b', '#fdeecb', '#d9902a', '#5c3a1c'], spring: gentle, lift: halo('40,20,6'),
     texture(c, s) { c.fillStyle = '#7a4d28'; c.fillRect(0, 0, s, s); for (let p = 0; p < 4; p++) { const y = p * s / 4; c.fillStyle = `rgba(${p % 2 ? '40,18,4' : '255,214,150'},${0.05 + Math.random() * 0.08})`; c.fillRect(0, y, s, s / 4); for (let i = 0; i < 26; i++) { const yy = y + Math.random() * s / 4, k = Math.random() * 6; c.strokeStyle = `rgba(${i % 3 ? '45,20,5' : '220,165,100'},${0.08 + Math.random() * 0.16})`; c.lineWidth = 0.5 + Math.random() * 1.6; c.beginPath(); c.moveTo(0, yy); c.bezierCurveTo(s * 0.33, yy + k, s * 0.66, yy - k, s, yy); c.stroke() } c.fillStyle = 'rgba(26,10,0,.75)'; c.fillRect(0, y, s, 2.2); c.fillStyle = 'rgba(255,214,150,.22)'; c.fillRect(0, y + 2.2, s, 1.2) } },
     css: (t) => {
       const star = (x: number, y: number, r: number) => `<path d="${Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * 0.42 : r; return `${i ? 'L' : 'M'}${(x + Math.cos(a) * q).toFixed(1)} ${(y + Math.sin(a) * q).toFixed(1)}` }).join('')}Z"/>`
@@ -524,7 +527,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     about: 'Glass panels, cut corners and light lines. Ships, labs, machines.',
     ink: '#e2f5ff', paper: 'rgba(8,22,36,.86)', line: '#2f6f92', accent: '#4fd8ff', accentInk: '#03141e', good: '#55f0b4', warn: '#ffc34f', bad: '#ff5b4d', hud: '#eefaff', shade: '3,12,22', stage: '#0f2b40',
     font: 'oxanium', title: 'michroma', weight: 400, round: 0, layout: 'left', letters: { layers: 3, track: 0.05, lead: 1.02, upper: true, lines: 'fill', align: 'left', rows: 3 },
-    wipe: 'gate', motes: { kind: 'dust', color: ['#9fe6ff'], n: 30 }, party: ['#4fd8ff', '#ffffff', '#55f0b4', '#ffc34f'], spring: firm, lift: '0 0 4px rgba(3,12,22,.95),0 0 14px rgba(3,12,22,.75)',
+    wipe: 'gate', motes: { kind: 'dust', color: ['#9fe6ff'], n: 30 }, party: ['#4fd8ff', '#ffffff', '#55f0b4', '#ffc34f'], spring: firm, lift: halo('3,12,22'),
     css: (t) => {
       const cut = (n: number) => `clip-path:polygon(${n}u 0,100% 0,100% calc(100% - ${n}u),calc(100% - ${n}u) 100%,0 100%,0 ${n}u)`
       return `
@@ -560,7 +563,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-table div{box-shadow:inset 6u 0 0 var(--c,var(--g-accent))}
 .ui-box .who{text-transform:uppercase;letter-spacing:.12em}
 .ui-toast{border-radius:0}
-.h-bar .track{border-radius:0;height:calc(var(--h,15)*.8*var(--u));transform:skewX(-24deg);background:rgba(3,12,22,.72);box-shadow:0 0 0 1.5u ${fadeTo(t.accent, 0.6)}}
+.h-bar .track{border-radius:0;height:calc(var(--h,15)*.8*var(--u));transform:skewX(-24deg);background:rgba(3,12,22,.72);box-shadow:0 0 0 1.5u ${fadeTo(t.accent, 0.8)},0 0 0 3u rgba(3,12,22,.7)}
 .h-bar .fill{background:repeating-linear-gradient(90deg,transparent 0 9u,rgba(3,12,22,.55) 9u 11u),linear-gradient(180deg,rgba(255,255,255,.4),transparent 60%),var(--c)}
 .h-bar .n{transform:skewX(24deg)}.h-bar .track{margin-left:5u}
 .h-slot{border-radius:0;${cut(8)};box-shadow:inset 0 0 0 1.5u ${fadeTo(t.accent, 0.55)}}.h-slot.sel{background:${fadeTo(t.accent, 0.4)};box-shadow:inset 0 0 0 2.5u var(--g-accent)}
@@ -571,9 +574,9 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   soft: {
     about: 'Clay pillows in pastel. Calm, dreamy and cosy games.',
-    ink: '#5d4d78', paper: '#fff9f6', line: '#ecdff2', accent: '#9277e6', accentInk: '#ffffff', good: '#58bd86', warn: '#f2ad5c', bad: '#ea6f7e', hud: '#ffffff', shade: '96,72,132', stage: '#f0e4f7',
+    ink: '#5d4d78', paper: '#fff9f6', line: '#ecdff2', accent: '#9277e6', accentInk: '#ffffff', good: '#58bd86', warn: '#f2ad5c', bad: '#ea6f7e', hud: '#ffffff', hot: '#efe6ff', shade: '96,72,132', stage: '#f0e4f7',
     font: 'nunito', title: 'fredoka', weight: 600, round: 24, layout: 'center', letters: { layers: 4, track: 0.01, lead: 0.92, rows: 3, arc: 0.06 },
-    wipe: 'iris', motes: { kind: 'petals', color: ['#ffd3e2', '#ffffff', '#e6d9ff'], n: 24 }, party: ['#9277e6', '#ffb3c7', '#ffe0a3', '#9fe0c0', '#a9d8ff'], spring: bouncy, lift: '0 1px 3px rgba(72,50,110,.7),0 0 14px rgba(72,50,110,.45)',
+    wipe: 'iris', motes: { kind: 'petals', color: ['#ffd3e2', '#ffffff', '#e6d9ff'], n: 24 }, party: ['#9277e6', '#ffb3c7', '#ffe0a3', '#9fe0c0', '#a9d8ff'], spring: bouncy, lift: halo('58,38,92'),
     css: (t) => `
 .ui{--head:600;--btn:800;--num:800;--card:800;font-weight:700}
 .tl i{font-weight:600}
@@ -656,7 +659,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .h-map{border-radius:0;box-shadow:0 0 0 3u #0a0c22,0 0 0 6u #fff1e8,0 0 0 9u #0a0c22}.h-map canvas{image-rendering:pixelated}
 .w-pop{--g-pop:var(--g-title);font-weight:400;font-size:15u;text-shadow:2u 0 0 #0a0c22,-2u 0 0 #0a0c22,0 2u 0 #0a0c22,0 -2u 0 #0a0c22,2u 2u 0 #0a0c22}
 .w-hp{border-radius:0;height:8u;box-shadow:0 0 0 2u #0a0c22}.w-hp i,.w-hp u{border-radius:0}
-.ui-boss .nm{font-size:16t}
+.h-boss .nm{font-size:16t}
 .ui-key{border-radius:0;box-shadow:0 3u 0 #83769c}.ui-key.pad{border-radius:50%}
 .ui-pips i{border-radius:0;width:10u;height:18u}.ui-toast{border-radius:0;padding:14u 22u 14u 18u}
 .ui-turn .ic{animation-timing-function:steps(6)}`
@@ -666,7 +669,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     about: 'White lines on a blue plan, with measures and hatching. Tactics, simulations, engineering.',
     ink: '#eef6ff', paper: 'rgba(9,40,92,.93)', line: '#8fc0f5', accent: '#ffb224', accentInk: '#0a2350', good: '#7dffb4', warn: '#ffd35a', bad: '#ff705c', hud: '#f3f9ff', shade: '5,26,66', stage: '#123b7a',
     font: 'jetbrains_mono', title: 'tektur', weight: 800, round: 0, layout: 'left', letters: { layers: 3, track: 0.01, lead: 0.96, upper: true, lines: 'fill', align: 'left', rows: 3 },
-    wipe: 'gate', party: ['#ffffff', '#ffb224', '#8fc0f5'], spring: firm, lift: '0 0 4px rgba(5,26,66,.95),0 0 12px rgba(5,26,66,.7)',
+    wipe: 'gate', party: ['#ffffff', '#ffb224', '#8fc0f5'], spring: firm, lift: halo('5,26,66'),
     css: (t) => {
       const grid = 'linear-gradient(rgba(190,220,255,.13) 1px,transparent 1px) 0 0/24u 24u,linear-gradient(90deg,rgba(190,220,255,.13) 1px,transparent 1px) 0 0/24u 24u'
       return `
@@ -699,7 +702,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-card>.pic:not(.live){color:#eef6ff}
 .ui-box .who{text-transform:uppercase}
 .ui-table div{border-radius:0;box-shadow:inset 6u 0 0 var(--c,var(--g-accent)),inset 0 0 0 1.5u #8fc0f5}
-.h-bar .track{border-radius:0;height:calc(var(--h,15)*.9*var(--u));background:rgba(5,30,78,.7);box-shadow:0 0 0 1.5u #eef6ff}
+.h-bar .track{border-radius:0;height:calc(var(--h,15)*.9*var(--u));background:rgba(5,30,78,.7);box-shadow:0 0 0 1.5u #eef6ff,0 0 0 3u rgba(5,30,78,.75)}
 .h-bar .fill{border-radius:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 2u,transparent 2u 6u),var(--c)}
 .h-slot{border-radius:0;background:rgba(5,30,78,.72);box-shadow:inset 0 0 0 1.5u rgba(190,220,255,.6)}.h-slot.sel{box-shadow:inset 0 0 0 3u var(--g-accent)}
 .h-prompt{border-radius:0;box-shadow:inset 0 0 0 1.5u rgba(190,220,255,.7);background:rgba(5,30,78,.8)}

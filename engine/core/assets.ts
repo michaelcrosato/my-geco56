@@ -50,7 +50,7 @@ export class Assets {
   private clips = new Map<string, AnimationClip>()
   private raw = new Map<string, Promise<Uint8Array>>()
   /** Called with 0..1 while loading. */
-  onProgress: (p: number) => void = () => {}
+  onProgress: (p: number) => void = (p) => { const bar = document.querySelector<HTMLElement>('#geco-load b'); if (bar) bar.style.width = `${4 + 96 * p}%` }
   constructor(readonly g: Game) {
     const el = document.getElementById('geco-manifest')
     this.manifest = el ? JSON.parse(el.textContent || '{}') : {}
