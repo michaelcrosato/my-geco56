@@ -21,7 +21,7 @@ export interface HoldOptions { /** Library model in the right hand. */ right?: s
 export interface CharacterOptions extends EntityOptions, HeroOptions {
   /** Control in the air, 0..1. Default 0.55. */
   air?: number
-  /** Metres tall. Default is the model's own height. */
+  /** Metres tall. Default is the model's own height: people 1.7 to 1.9 m, toys 1.6 to 1.9 with their hats. */
   tall?: number
   /** Library models to carry: a name for the right hand, or { right, left, back, head }. */
   hold?: string | HoldOptions
@@ -91,14 +91,15 @@ export class Character extends Entity {
     super(g, o, new Object3D())
     this.opts = o; this.modelName = model; const md = g.assets.model(model, 'g.character')
     this.model = cloneSkinned(md.root); this.pivot.add(this.model); this._ob.add(this.pivot)
-    const own = md.meta.tall ?? md.meta.size?.[1] ?? new Box3().setFromObject(this.model).getSize(new Vector3()).y, k = o.tall ? o.tall / own : 1
-    this.model.scale.multiplyScalar(k); this.height = o.tall ?? own; this.eye = (md.meta.eye ?? own * 0.92) * k; this.radius = o.radius ?? clamp(this.height * 0.19, 0.2, 0.9)
+    const own = md.meta.tall ?? md.meta.size?.[1] ?? new Box3().setFromObject(this.model).getSize(new Vector3()).y, fam = md.meta.rig, k = o.tall ? o.tall / own : (fam && (g.assets.manifest[`data:rig/${fam}`] as any)?.fit) || 1 // toys are made for a world of their own, a third larger than life
+    this.model.scale.multiplyScalar(this.fit = k); this.height = own * k; this.eye = (md.meta.eye ?? own * 0.92) * k; this.radius = o.radius ?? clamp(this.height * 0.19, 0.2, 0.9)
     this.stride = (md.meta.stride ?? 1) * k; this.dress(this.model); this.mood = new Face(g, this.model, md.meta.rig ?? '', this.id); if (md.meta.face) this.mood.usual = md.meta.face
     if (o.mat !== undefined) { const mat = g.materials.get(o.mat, 'g.character mat'); this.model.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }) }
     g.materials.own(this._ob); if (o.color !== undefined) this.model.traverse((x) => { const m = (x as Mesh).material as any; if (m?.color) m.color.set(o.color) })
     this.rig = rigFor(g, model, md.root, md.meta.rig); this.anim = new Animator(this.rig, this.model)
     this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
-    this.mover = new Mover(g, this, { radius: this.radius, height: this.height, step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
+    // Plumes, ears and pointed hats do not keep anybody out of a door.
+    this.mover = new Mover(g, this, { radius: this.radius, height: Math.max(this.radius * 2.02, Math.min(this.height, this.eye * (fam?.startsWith('toy') ? 1.36 : 1.16))), step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
     this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`); this._reach = md.meta.rig === 'universal' ? 1.17 : 0.98
     if (o.hold) { const h = typeof o.hold === 'string' ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, name] of Object.entries(h)) if (name) this.hold(slot as any, name) }
     if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
@@ -118,6 +119,7 @@ export class Character extends Entity {
     return this
   }
 
+  /** Its size, beside the model's own. */ private fit = 1
   /** Metres of walking per metre of the recorded walk: long legs take long steps. */ private stride = 1
   /** Its expression, for the painted people. */ mood: Face
   private hidden: SkinnedMesh[] = []; private ghosted?: Object3D; private veil = new Veil(this)
@@ -342,7 +344,7 @@ export class Character extends Entity {
     const meta = this.g.assets.meta('model', this.modelName)!, at = slot === 'right' && (how === 'gun' || how === 'long') || slot === 'left' && (how === 'bow' || how === 'shield') ? how : slot, so = meta.sockets?.[at] ?? meta.sockets?.[slot], B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
     if (i < 0) { warn(`${this.label} has no ${slot === 'back' ? 'back' : slot + ' hand'} to hold "${name}".`, 'Pick another character or leave it out.'); return }
     if (so?.pos) item.position.fromArray(so.pos); if (so?.rot) item.quaternion.fromArray(so.rot)
-    const bone = this.anim.bones[i]; bone.updateWorldMatrix(true, false); const k = bone.getWorldScale(_v).x / this._ob.getWorldScale(_w).x || 1; item.scale.setScalar(so?.scale ?? 1 / k)
+    const bone = this.anim.bones[i]; bone.updateWorldMatrix(true, false); const k = bone.getWorldScale(_v).x / this._ob.getWorldScale(_w).x || 1; item.scale.setScalar(so?.scale ?? (/^toy/.test(name) && /^toy/.test(meta.rig ?? '') ? this.fit / k : 1 / k)) // toy things were made for toy hands
     item.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = true; m.frustumCulled = false } }); item.name = name; bone.add(item); this.held.set(slot, item); return item
   }
   /** What it holds in a place, as a three.js object. */

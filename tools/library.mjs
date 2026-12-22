@@ -29,9 +29,11 @@ export function foldVariants(hits) {
   const by = new Map(); for (const h of hits) { const base = h.kind + ':' + (h.kind === 'clip' ? h.name : h.name.replace(TAIL, '')), l = by.get(base); l ? l.push(h) : by.set(base, [h]) }
   return [...by.values()].map((l) => ({ ...l[0], more: l.slice(1).map((h) => h.name.slice(l[0].name.replace(TAIL, '').length) || h.name) }))
 }
+/** Metres it has in a game: some families of people stand smaller than their models. */
+const sizeOf = (m) => { const k = loadCatalog().rigs[m.rig]?.fit ?? 1; return m.size.map((v) => v * k) }
 export function describeAsset({ kind, name, m, more = [], who }) {
   const s = [], kb = (m.needs ?? []).reduce((a, n) => a + (loadCatalog().get(n)?.b ?? 0), m.b ?? 0)
-  if (m.size) s.push(m.size.map((v) => +v.toFixed(v < 10 ? 1 : 0)).join('×') + ' m'); if (m.tris) s.push(m.tris + ' tris'); if (m.dur) s.push(m.dur.toFixed(1) + ' s'); if (m.bpm) s.push(m.bpm + ' bpm'); if (m.loop) s.push('loops'); if (kb) s.push(Math.max(1, Math.round(kb / 1024)) + ' KB')
+  if (m.size) s.push(sizeOf(m).map((v) => +v.toFixed(v < 10 ? 1 : 0)).join('×') + ' m'); if (m.tris) s.push(m.tris + ' tris'); if (m.dur) s.push(m.dur.toFixed(1) + ' s'); if (m.bpm) s.push(m.bpm + ' bpm'); if (m.loop) s.push('loops'); if (kb) s.push(Math.max(1, Math.round(kb / 1024)) + ' KB')
   if (m.type && m.type !== 'prop') s.push(m.type); if (m.style && m.style !== 'hero') s.push(m.style); if (m.parts?.length) s.push('parts: ' + m.parts.join(' ')); if (kind === 'model' && m.type === 'creature' && m.clips?.length) s.push('moves: ' + m.clips.join(' ')); if (m.kit) s.push('kit ' + m.kit); if (m.mood || m.genre) s.push([m.mood, m.genre].filter(Boolean).join(', '))
   if (who) s.push('for ' + who.join(', '))
   return `${name.padEnd(24)} ${s.join(', ')}${more.length ? `   also ${more.slice(0, 14).join(' ')}${more.length > 14 ? ' …' : ''}` : ''}`
@@ -64,7 +66,7 @@ export async function lookAt(names, file, { moves = [] } = {}) {
   if (!items.length) throw new UsageError('None of these can be looked at.', 'Search first: ./geco find old door, lantern')
   const dir = path.join(ROOT, '.cache', 'look', String(process.pid)); fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'main.ts'), `import { game, THREE } from 'geco'
-const items: any[] = ${JSON.stringify(items.map(({ n, k, m }) => ({ n, k, t: m.type, size: m.size, rig: m.rig })))}, moves: string[] = ${JSON.stringify(moves)}
+const items: any[] = ${JSON.stringify(items.map(({ n, k, m }) => ({ n, k, t: m.type, size: m.size && sizeOf(m), rig: m.rig })))}, moves: string[] = ${JSON.stringify(moves)}
 game({ title: 'Library', assets: items.map((x) => x.n).concat(moves), play(g) {
   const x = items[(g.tool.params?.i ?? 0)], move = g.tool.params?.move
   g.sky?.({ time: 14.5, clouds: 0.2 }); g.plane({ size: [60, 0, 60], mat: '#7f8791', pos: [0, 0, 0] })
@@ -74,7 +76,7 @@ game({ title: 'Library', assets: items.map((x) => x.n).concat(moves), play(g) {
   const r = Math.max(s[1], Math.hypot(s[0], s[2]) * 0.75, 0.25), d = r * 2.15 + 0.2; g.camera.look([d * 0.35, s[1] * 0.55 + r * 0.55, d], [0, s[1] * 0.46, 0], 38)
 } })`)
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'look' }), shots = [], jobs = []
-  items.forEach((it, i) => { if (moves.length && it.m.rig) for (const mv of moves) for (const t of [0.15, 0.4, 0.7]) jobs.push({ i, mv, t, label: `${it.n} ${mv} ${t}s` }); else jobs.push({ i, t: 0.4, label: `${it.n}${it.m.size ? '  ' + it.m.size.map((v) => +v.toFixed(1)).join('×') + ' m' : ''}` }) })
+  items.forEach((it, i) => { if (moves.length && it.m.rig) for (const mv of moves) for (const t of [0.15, 0.4, 0.7]) jobs.push({ i, mv, t, label: `${it.n} ${mv} ${t}s` }); else jobs.push({ i, t: 0.4, label: `${it.n}${it.m.size ? '  ' + sizeOf(it.m).map((v) => +v.toFixed(1)).join('×') + ' m' : ''}` }) })
   const run = async (job) => { const s = await openGame(built, { page: { width: 512, height: 420 }, tool: { params: { i: job.i, move: job.mv }, scene: 'play', quality: 'medium' } }); if (s.state === 'ready') await s.page.evaluate((t) => window.__geco.run(t), job.t); const png = await s.page.screenshot(), bad = (await s.problems()).filter((p) => p.level === 'error'); await s.close(); if (bad.length) console.log(bad[0].text); return { png, label: job.label } }
   for (let i = 0; i < jobs.length; i += 6) shots.push(...await Promise.all(jobs.slice(i, i + 6).map(run)))
   fs.rmSync(dir, { recursive: true, force: true })
