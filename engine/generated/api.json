@@ -10353,7 +10353,7 @@
    "on": "Entity",
    "name": "voice",
    "sig": "voice: EntityOptions['voice']",
-   "doc": "How it speaks in g.say and g.speak.",
+   "doc": "How it speaks in g.say and g.speak: a recorded voice by first name, or { voice, as, pace, pitch }.",
    "file": "engine/core/entity.ts"
   },
   {

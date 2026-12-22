@@ -67,12 +67,12 @@ let nextId = 1
 export class Entity {
   readonly id = nextId++
   name: string
-  /** How it speaks in g.say and g.speak. */ voice?: EntityOptions['voice']
   readonly tags = new Set<string>()
   /** Where it is. Write to it to move it: e.pos.x += 1, e.pos.set(0, 0, 5). */
   readonly pos = new Vector3()
   readonly quat = new Quaternion()
   readonly scale = new Vector3(1, 1, 1)
+  /** How it speaks in g.say and g.speak: a recorded voice by first name, or { voice, as, pace, pitch }. */ voice?: EntityOptions['voice']
   /** Metres per second. Moves anything with a body; you may set it. */
   readonly vel = new Vector3()
   /** @internal the drawn object; read e.object instead */
