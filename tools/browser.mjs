@@ -28,7 +28,7 @@ const BASE = ['--autoplay-policy=no-user-gesture-required', '--disable-backgroun
 /** Is there a graphics card to look for? Linux has a file for each. */
 const card = () => { if (FORCED || process.platform !== 'linux') return !FORCED; try { return ['/dev/nvidia0', '/dev/dxg', '/dev/mali0', '/dev/kgsl-3d0'].some((f) => fs.existsSync(f)) || fs.readdirSync('/dev/dri').some((f) => f.startsWith('renderD')) } catch { return false } }
 const CARD = process.platform === 'linux' ? [['--use-angle=gl-egl', '--ignore-gpu-blocklist'], ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist']] : [['--ignore-gpu-blocklist']]
-// Every Chromium brings SwiftShader along. The software OpenGL of Linux, which --use-angle=gl-egl may end in, takes ten times as long to translate the shaders of a game.
+// Every Chromium brings SwiftShader along. The software OpenGL of Linux, which --use-angle=gl-egl may end in, takes several times as long to translate the shaders of a game.
 const SOFT = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 let shared
