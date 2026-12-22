@@ -3488,6 +3488,36 @@
     }
    }
   },
+  "HoleOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide its shadow looks, in radians. Default 0.16; the glowing disc is five times as wide."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the disc of hot gas."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it stands, in radians: 0 is along +Z."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "How high, in radians."
+    },
+    "tilt": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far its disc is tipped, in radians. Default 0.2: seen almost from the edge."
+    }
+   }
+  },
   "HudBarOptions": {
    "doc": "",
    "props": {
@@ -7147,9 +7177,14 @@
      "doc": "Other worlds in the sky."
     },
     "space": {
-     "type": "boolean",
+     "type": "boolean | SpaceOptions | SpaceName",
      "optional": true,
-     "doc": "Outer space: stars, nebulae and a hard sun. tint colours the nebulae."
+     "doc": "Outer space instead of air: true, a ready-made sky by name, or { gas, density, dust, star, hole, belt … }."
+    },
+    "picture": {
+     "type": "string",
+     "optional": true,
+     "doc": "A panorama of your own, twice as wide as high, from the game's assets folder: sky, light and haze come from it. Its middle is along +Z. With space: true it is a sky without air."
     },
     "indoor": {
      "type": "boolean | Tint",
@@ -7190,6 +7225,61 @@
      "type": "boolean",
      "optional": true,
      "doc": "Shown faded."
+    }
+   }
+  },
+  "SpaceOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "SpaceName",
+     "optional": true,
+     "doc": "A ready-made sky to start from. Without one, the seed picks one for you."
+    },
+    "gas": {
+     "type": "Tint | Tint[]",
+     "optional": true,
+     "doc": "One to three colours of the gas: the wide clouds, their other half, and the hot folds."
+    },
+    "density": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much of the sky the gas fills, 0 to 1. Default 0.5."
+    },
+    "dust": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dark lanes of dust in front of it, 0 to 1. Default 0.5."
+    },
+    "glow": {
+     "type": "number",
+     "optional": true,
+     "doc": "Brightness of the gas; 1 is normal."
+    },
+    "star": {
+     "type": "boolean | StarOptions",
+     "optional": true,
+     "doc": "A star so near that it shows a disc and flares. It becomes the sun of the scene."
+    },
+    "hole": {
+     "type": "boolean | HoleOptions",
+     "optional": true,
+     "doc": "A black hole that bends the sky around it."
+    },
+    "belt": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A belt of far rocks across the sky. Rocks to fly between: g.asteroids."
+    },
+    "specks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Specks that rush past and show how fast you fly: 1 is normal, 0 none."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Another number, other clouds. Default the seed of the game."
     }
    }
   },
@@ -7420,6 +7510,31 @@
      "type": "boolean",
      "optional": true,
      "doc": "Handrails. Default false."
+    }
+   }
+  },
+  "StarOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it looks, in radians. Default 0.22; the real sun is 0.01."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it stands, in radians: 0 is along +Z. All light comes from there."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "How high, in radians."
     }
    }
   },
@@ -9414,6 +9529,13 @@
   },
   {
    "on": "Bakery",
+   "name": "space",
+   "sig": "space(seed: Vector3, gas: [Vector3, Vector3, Vector3], deep?: SpaceLook, star?)",
+   "doc": "What lies behind the air: the thin veils of a clear night, or the thick gas of deep space when it is given a look.",
+   "file": "engine/world/sky/bake.ts"
+  },
+  {
+   "on": "Bakery",
    "name": "step",
    "sig": "step(tiles: number): boolean",
    "doc": "Paints some tiles. True when the picture is finished.",
@@ -11021,6 +11143,13 @@
    "sig": "clear()",
    "doc": "Takes everything away, and with it what was made for textures of the game's own.",
    "file": "engine/fx/decals.ts"
+  },
+  {
+   "on": "Deep",
+   "name": "frame",
+   "sig": "frame(dt: number, cam: PerspectiveCamera, show: number)",
+   "doc": "Measures how fast the eye moves. A cut is not a flight.",
+   "file": "engine/world/sky/space.ts"
   },
   {
    "on": "Devices",

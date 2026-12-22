@@ -7,10 +7,11 @@ import { clamp, lerp, Rng, smooth, TAU, toColor, toVec, type Place, type Tint } 
 import { GLOBALS } from '../render/chunks'
 import { Bakery, BAKES, skyUniforms, type CloudLook } from './sky/bake'
 import { Heavens, type PlanetOptions } from './sky/heavens'
-import { indoorMood, LAMP, pictureMood, SPACE, STAR } from './sky/modes'
+import { indoorMood, LAMP, pictureMood, readPicture, SPACE, STAR } from './sky/modes'
 import { blend, luminance, moodAt, moonAt, moonlit, sunAt, weathered, WEATHER, type Mood, type RGB, type Weather, type WeatherName } from './sky/palette'
+import { Deep, spaceLook, type HoleOptions, type SpaceLook, type SpaceName, type SpaceOptions, type StarOptions } from './sky/space'
 import { WeatherView, type Mote } from './sky/weather'
-export type { Mote, PlanetOptions, WeatherName }
+export type { HoleOptions, Mote, PlanetOptions, SpaceName, SpaceOptions, StarOptions, WeatherName }
 
 const TIMES = { dawn: 5.9, morning: 8.5, noon: 12.3, afternoon: 15, golden: 17.6, sunset: 18.5, dusk: 19.4, night: 22, midnight: 0 }
 export type SkyTime = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'dusk' | 'night' | 'midnight'
@@ -49,8 +50,10 @@ export interface SkyOptions {
   moon?: number | false
   /** Other worlds in the sky. */
   planets?: PlanetOptions[]
-  /** Outer space: stars, nebulae and a hard sun. tint colours the nebulae. */
-  space?: boolean
+  /** Outer space instead of air: true, a ready-made sky by name, or { gas, density, dust, star, hole, belt … }. */
+  space?: boolean | SpaceName | SpaceOptions
+  /** A panorama of your own, twice as wide as high, from the game's assets folder: sky, light and haze come from it. Its middle is along +Z. With space: true it is a sky without air. */
+  picture?: string
   /** A room or a table under a soft lamp instead of a sky. Give the colour of the walls: light for a studio, dark to leave the light to your lamps. */
   indoor?: boolean | Tint
   /** A photographed sky from the library, for its light and view: ./geco find --kind hdri */
@@ -83,7 +86,7 @@ export class Sky {
   private o: SkyOptions = {}; private a!: State; private b!: State; private s!: State; private t = 1; private dur = 0; private hourA = 15; private hourB = 15; private cycle = 0
   private rng = new Rng('bolts'); private nextBolt = 0; private picture?: Picture
   // What draws it.
-  private u = skyUniforms(); private bakery!: Bakery; private heavens!: Heavens; private view: WeatherView; private quality = ''; private mood!: Mood; private key = new Vector3()
+  private u = skyUniforms(); private bakery!: Bakery; private heavens!: Heavens; private deep = new Deep(); private look?: SpaceLook; private readonly star = STAR.clone(); private view: WeatherView; private quality = ''; private mood!: Mood; private key = new Vector3()
   private shown?: Clouds; private coming?: Clouds; private slot = 0; private offset = new Vector3(); private shade = -1; private spaced = false
   private paintedHour = -99; private paintedLook = ''; private lightAge = 0; private stale = false; private lum = 1; private lumNext = 1; private lumLit = 1; private widest = 0
   /** Nothing is painted before the first frame, so a sky that is replaced while the scene is being built costs nothing. */
@@ -109,12 +112,13 @@ export class Sky {
     if (!seconds) { this.start({ ...this.o, time: this.now.hour, ...o }); return }
     // A new weather brings its own clouds and wind, unless they are given again.
     const old = { ...this.o }; if (o.weather && o.weather !== old.weather) { delete old.clouds; delete old.wind; delete old.amount }
-    if (['space', 'indoor', 'hdri', 'time', 'weather'].some((k) => (o as any)[k] !== undefined)) for (const k of ['space', 'indoor', 'hdri'] as const) if (o[k] === undefined) delete old[k]
+    if (['space', 'indoor', 'hdri', 'picture', 'time', 'weather'].some((k) => (o as any)[k] !== undefined)) for (const k of ['space', 'indoor', 'hdri', 'picture'] as const) if (o[k] === undefined) delete old[k]
+    if (o.space !== undefined) this.spaced = false
     this.a = structuredClone(this.s); this.hourA = this.now.hour; let to = this.hourA + (this.cycle ? seconds / 60 / this.cycle * 24 : 0)
     if (o.time !== undefined) { to = this.hourA + ((this.hour(o.time, 'g.sky.set') - this.hourA) % 24 + 24) % 24; if (to - this.hourA > 21) to -= 24 } // forwards in time, except for small steps back
     this.o = { ...old, ...o }; if (o.time === undefined) delete this.o.time; if (o.cycle !== undefined) this.cycle = o.cycle
     this.hourB = to; this.b = this.read(this.o); this.t = 0; this.dur = seconds
-    if (['motes', 'moteAmount', 'moteColor', 'planets'].some((k) => (o as any)[k] !== undefined)) this.extras(this.o)
+    if (['motes', 'moteAmount', 'moteColor', 'planets', 'space'].some((k) => (o as any)[k] !== undefined)) this.extras(this.o)
     if (o.weather) this.g.emit('weather', this.now.weather, seconds)
   }
   /** Lightning strikes: at a place, or somewhere in the distance. */
@@ -136,16 +140,24 @@ export class Sky {
       this.g.assets.need('hdri', o.hdri, 'g.sky hdri'); this.picture = this.pictures.get(o.hdri) ?? fail(`g.sky(): "${o.hdri}" is not a sky by itself.`, `Use "${o.hdri.split('/')[0]}".`)
       const d = this.picture.meta.sunDir as RGB; turn = (o.sunYaw ?? (d[1] < 0.35 ? 0.9 : 2.2)) - Math.atan2(d[0], d[2]) // a low sun ahead to the left, a high one behind to the left
     }
-    const room = o.indoor !== undefined && o.indoor !== false
+    const room = o.indoor !== undefined && o.indoor !== false, airless = !!o.space && !!o.picture
+    if (o.picture) {
+      if (!this.g.assets.has('texture', o.picture) && !this.g.assets.has('hdri', o.picture)) fail(`g.sky picture: there is no picture "${o.picture}" in this game.`, `Put ${o.picture}.jpg, a panorama twice as wide as high, into the game's assets folder. Library skies: g.sky({ hdri: 'env_forest' }).`)
+      const t = this.g.assets.texture(o.picture, 'g.sky picture'); this.picture = this.pictures.get('own:' + o.picture); if (!this.picture) { const meta = readPicture(t) as any; this.pictures.set('own:' + o.picture, this.picture = { name: o.picture, light: t, back: t, meta, mood: pictureMood(meta) }) }
+      const d = this.picture.meta.sunDir as RGB; turn = o.sunYaw !== undefined ? o.sunYaw - Math.atan2(d[0], d[2]) : -Math.PI / 2; if (airless) { w.clouds = w.high = 0; w.wind = 0 }
+    }
+    this.look = o.space ? spaceLook(o.space, o.tint, this.g.seed) : undefined
+    if (this.look) { const s = this.look.star, y = s?.yaw ?? o.sunYaw ?? Math.atan2(STAR.x, STAR.z), p = s?.pitch ?? Math.asin(STAR.y); this.star.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); if (!airless) turn = 0; else this.look = { ...this.look, star: undefined, hole: undefined, belt: false } }
     return {
-      w, turn, haze: Math.max(0, o.haze ?? 1), tint: o.tint !== undefined ? rgb(o.tint) : [1, 1, 1], tinted: o.tint !== undefined ? 1 : 0, ground: o.ground !== undefined ? rgb(o.ground) : GRASS, stars: o.stars ?? 1,
-      moon: o.moon === false ? 0 : 1, full: typeof o.moon === 'number' ? clamp(o.moon) : 0.86, space: o.space ? 1 : 0, room: room ? 1 : 0, wall: room && o.indoor !== true ? rgb(o.indoor as Tint) : [0.36, 0.33, 0.3], picture: o.hdri ? 1 : 0,
+      w, turn, haze: airless ? 0 : Math.max(0, o.haze ?? 1), tint: o.tint !== undefined ? rgb(o.tint) : [1, 1, 1], tinted: o.tint !== undefined ? 1 : 0, ground: o.ground !== undefined ? rgb(o.ground) : GRASS, stars: o.stars ?? 1,
+      moon: o.moon === false ? 0 : 1, full: typeof o.moon === 'number' ? clamp(o.moon) : 0.86, space: o.space && !airless ? 1 : 0, room: room ? 1 : 0, wall: room && o.indoor !== true ? rgb(o.indoor as Tint) : [0.36, 0.33, 0.3], picture: o.hdri || o.picture ? 1 : 0,
     }
   }
   private extras(o: SkyOptions, now = false) {
     const kinds = o.motes ? Array.isArray(o.motes) ? o.motes : [o.motes] : [], color = o.moteColor !== undefined ? toColor(o.moteColor, new Color()) : null
     this.view.motes(kinds.map((kind) => ({ kind, amount: (o.moteAmount ?? 1) * 0.6, color })), now)
     for (const p of o.planets ?? []) check(p, 'PlanetOptions', 'g.sky planets'); this.heavens.planets(o.planets ?? [])
+    const L = o.space ? this.look : undefined, q = this.g.render.quality.name; this.deep.set(L, this.heavens.quad, { sun: this.star, noise: () => this.bakery.volume, space: this.u.tSpace, time: GLOBALS.gTime, size: this.heavens.stars.material.uniforms.uSize, steps: q === 'low' ? 48 : q === 'medium' ? 72 : 110, weak: q === 'low' }); if (L) this.heavens.root.add(this.deep.root)
   }
   /** @internal Photographed skies in this file, decoded before the first scene. */
   readonly pictures = new Map<string, Picture>()
@@ -204,6 +216,7 @@ export class Sky {
     this.offset.x += x * k * dt * 0.012; this.offset.z += z * k * dt * 0.012; G.gCloudShift.value.x -= x * Math.min(2, k) * dt * 0.016; G.gCloudShift.value.y -= z * Math.min(2, k) * dt * 0.016
     const roofs = out > 0.5 && (r.quality.ao || now.wet + now.white + now.rain + now.snow > 0.02); G.gShade.value.y = r.quality.ao ? 0.72 : 0
     this.view.frame(dt, { rain: now.rain, snow: now.snow, ash: s.w.ash * out, dust: s.w.dust * out, mist: smooth(4, 12, s.w.haze) * 0.7 * out }, roofs, this.bakery.paint)
+    this.deep.frame(dt, r.rigs[0].three, Math.max(s.space, s.picture))
     G.gCover.value.set(now.white * out, now.wet * out, s.w.shade * (1 - smooth(0.6, 1, this.mood.night)) * out, 0.0042)
     const f = this.view.flash; if (f > 0) { r.ambient *= 1 + f * 4; u.uAir.value.x += f * 0.6; u.uHi.value.multiplyScalar(1 + f * 2.5); u.uLo.value.multiplyScalar(1 + f * 2.5) } // lightning lights the clouds from inside
   }
@@ -211,10 +224,10 @@ export class Sky {
   private paint() {
     const { u, g, s, sun, moon, key } = this, r = g.render, h = this.now.hour, look = r.look, G = GLOBALS, out = 1 - s.room, seen = 1 - s.picture; this.paintedHour = h; this.paintedLook = r.lookName
     const clear = moodAt(h), tint = s.tinted ? s.tint : look.sky ? rgb(look.sky[0]) : null, k = s.tinted || (look.sky?.[1] ?? 0); let m = weathered(clear, s.w, k ? tint : null); if (k > 0 && k < 1) m = blend<Mood>(weathered(clear, s.w, null), m, k)
-    if (s.picture && this.picture) m = blend(m, this.picture.mood, s.picture); if (s.space) m = blend(m, SPACE, s.space); if (s.room) m = blend(m, indoorMood(s.wall), s.room); this.mood = m
+    if (s.picture && this.picture) m = blend(m, this.picture.mood, s.picture); if (s.space) m = blend(m, this.look ? { ...SPACE, light: this.look.light.toArray() as RGB, glow: (this.look.star?.color ?? this.look.light).toArray() as RGB, glowP: this.look.star ? 0.12 : SPACE.glowP } : SPACE, s.space); if (s.room) m = blend(m, indoorMood(s.wall), s.room); this.mood = m
 
     // Where the light comes from.
-    sunAt(h, s.turn, sun); moonAt(h, s.turn, moon); if (s.space) sun.lerp(_v.copy(STAR).applyAxisAngle(UP, s.turn), s.space).normalize()
+    sunAt(h, s.turn, sun); moonAt(h, s.turn, moon); if (s.space) sun.lerp(this.star, s.space).normalize()
     key.copy(moonlit(h) && !s.room && !s.space ? moon : sun); if (s.picture && this.picture) key.lerp(_v.fromArray(this.picture.meta.sunDir).applyAxisAngle(UP, s.turn), s.picture).normalize(); if (s.room) key.lerp(LAMP, s.room).normalize()
     // Sun and moon hand over while neither shines. A low sun lights the land from a little higher than it stands, so shadows do not run away.
     const swap = Math.min(1, Math.min(Math.abs(h - 4.7), Math.abs(h - 19.8)) / 0.3), dir = _v.copy(key); if (dir.y < 0.34 && !s.space) { dir.y = Math.max(0.14, lerp(dir.y, 0.34, 0.45)); dir.normalize() }
@@ -231,8 +244,8 @@ export class Sky {
     const rim = rgb(look.rim ?? '#ffffff'), glint = clamp(this.lum * 3.2, 0.04, 1.15); set(G.gRim, each((i) => rim[i] * glint))
 
     const H = this.heavens, own = H.own, blue = 1 - s.w.grey, turn = h / 24 * TAU, stars = H.stars.material.uniforms
-    own.uDisc.value.set(30 * smooth(-0.09, 0, sun.y) * blue * blue * out * seen * (1 + s.space), lerp(0.021, 0.012, s.space), s.space, 0.13 * Math.max(0, thick - 1.7)); own.uTurn.value.set(Math.cos(turn), Math.sin(turn), 0)
-    stars.uSize.value = r.gl.getPixelRatio() * Math.max(0.85, r.height / 900); stars.uMany.value = s.stars * out * seen; H.stars.visible = m.night > 0.01 && stars.uMany.value > 0
+    own.uDisc.value.set(30 * smooth(-0.09, 0, sun.y) * blue * blue * out * seen * (1 + s.space) * (this.look?.star ? 0 : 1), lerp(0.021, 0.012, s.space), s.space * (this.look?.star ? 0 : 1), 0.13 * Math.max(0, thick - 1.7)); own.uTurn.value.set(Math.cos(turn), Math.sin(turn), 0)
+    stars.uSize.value = r.gl.getPixelRatio() * Math.max(0.85, r.height / 900); stars.uMany.value = s.stars * out * (this.look && s.picture ? 0 : seen); H.stars.visible = m.night > 0.01 && stars.uMany.value > 0
     H.frame(sun, moon, m.night, s.space, s.room, { size: 0.066, full: s.full, show: s.moon * Math.max(m.night, 0.22 * blue) * this.open * seen })
     if (!this.spaced && (m.night > 0.02 || this.cycle || s.space)) this.paintSpace()
     if (this.picture) { const p = this.picture, a = p.meta.hdr, b = p.back === p.light ? a : g.assets.meta('hdri', p.meta.backdrop)!.hdr; u.tPicture.value = p.light; u.tBackdrop.value = p.back; u.uPicture.value.set(a[0], a[1], b[0], b[1]); own.uSoft.value = p.back === p.light ? 4.5 : 0 }
@@ -267,10 +280,11 @@ export class Sky {
   private paintSpace() {
     this.spaced = true; const r = new Rng(`${this.g.seed}/space`), s = this.b.space || this.b.tinted ? this.b : this.s, hue = r.next(), col = (h: number, sat: number, l: number) => { _c.setHSL((h % 1 + 1) % 1, sat, l); return new Vector3(_c.r, _c.g, _c.b) }
     const base = s.tinted ? _c.setRGB(...s.tint).getHSL({ h: 0, s: 0, l: 0 }).h : hue < 0.4 ? 0.58 : hue < 0.7 ? 0.78 : 0.95
-    this.u.tSpace.value = this.bakery.space(new Vector3(r.next(), r.next(), r.next()), [col(base, 0.85, 0.3), col(base + r.range(0.05, 0.1), 0.75, 0.42), col(base + r.pick([0.45, 0.32, -0.12]), 0.6, 0.68)], s.space)
+    const L = this.b.space ? this.look : undefined; if (L) { const q = new Rng(L.seed + '/gas'), c = (x: Color) => new Vector3(x.r, x.g, x.b); this.u.tSpace.value = this.bakery.space(new Vector3(q.next(), q.next(), q.next()), [c(L.gas[0]), c(L.gas[1]), c(L.gas[2])], L, this.star); return }
+    this.u.tSpace.value = this.bakery.space(new Vector3(r.next(), r.next(), r.next()), [col(base, 0.85, 0.3), col(base + r.range(0.05, 0.1), 0.75, 0.42), col(base + r.pick([0.45, 0.32, -0.12]), 0.6, 0.68)])
   }
   /** @internal */ stop() {
-    if (!this.live) return; this.live = false; this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.coming = undefined
+    if (!this.live) return; this.live = false; this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.deep.dispose(); this.coming = undefined
     const G = GLOBALS; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.z = 0; G.gCover.value.set(0, 0, 0, 0.0042); G.gRain.value = 0
   }
 }

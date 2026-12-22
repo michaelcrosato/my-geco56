@@ -19,7 +19,7 @@ export interface PlanetOptions {
   /** Rings around it, or their colour. */
   rings?: boolean | Tint
 }
-const KINDS = { gas: 0, rock: 1, ice: 2, lava: 3, earth: 4, moon: 5 }, COLORS: Record<string, [string, string, string]> = { gas: ['#d9b48a', '#a8674a', '#f1e2c6'], rock: ['#9a7458', '#5c4334', '#c7a586'], ice: ['#bfe0ee', '#6fa5c9', '#ffffff'], lava: ['#3a2a28', '#1a1212', '#ff5a1a'], earth: ['#2d62a8', '#4f8a4a', '#ffffff'], moon: ['#d8d4cb', '#8f8b86', '#ffffff'] }
+const KINDS = { gas: 0, rock: 1, ice: 2, lava: 3, earth: 4, moon: 5 }, COLORS: Record<string, [string, string, string]> = { gas: ['#d9b48a', '#a8674a', '#f1e2c6'], rock: ['#9a7458', '#5c4334', '#c7a586'], ice: ['#bfe0ee', '#6fa5c9', '#ffffff'], lava: ['#3a2a28', '#1a1212', '#ff5a1a'], earth: ['#164a86', '#3f6238', '#ffffff'], moon: ['#d8d4cb', '#8f8b86', '#ffffff'] }
 const FAR_VERT = /* glsl */`varying vec3 vDir; void main() { vec2 p = position.xy; gl_Position = vec4( p, 1.0, 1.0 ); vDir = vec3( ( p.x + projectionMatrix[ 2 ][ 0 ] ) / projectionMatrix[ 0 ][ 0 ], ( p.y + projectionMatrix[ 2 ][ 1 ] ) / projectionMatrix[ 1 ][ 1 ], -1.0 ) * mat3( viewMatrix ); }`
 
 /** A ball far away, with weather, craters or fire, and rings if it has them. */
@@ -42,22 +42,22 @@ void main() {
   vec3 tilt = normalize( vec3( 0.34, 0.92, 0.18 ) );
   if ( r < 1.0 ) {
     vec3 n = vec3( vQ, sqrt( max( 0.0, 1.0 - r2 ) ) ), e1 = normalize( cross( tilt, vec3( 0.0, 0.0, 1.0 ) ) ), e2 = cross( tilt, e1 ), p = vec3( dot( n, e1 ), dot( n, tilt ), dot( n, e2 ) ); float s = gTime * 0.002; p.xz = mat2( cos( s ), sin( s ), -sin( s ), cos( s ) ) * p.xz;
-    vec3 col, glow = vec3( 0.0 ); float bump = 0.0, wet = 0.0;
+    vec3 col, glow = vec3( 0.0 ); float bump = 0.0, wet = 0.0, city = 0.0;
     #if KIND == 0
       float w = ( N( p * vec3( 0.25, 0.7, 0.25 ) ).r - 0.5 ) * 0.22 + ( N( p * 0.9 ).r - 0.5 ) * 0.07; float b = p.y + w; vec4 t = N( vec3( 0.1, b * 0.9, 0.3 ) ), t2 = N( vec3( p.x * 0.35, b * 3.0, p.z * 0.35 ) ); float m = t.r * 0.7 + t2.r * 0.3; col = mix( uC2, uC1, smoothstep( 0.32, 0.56, m ) ); col = mix( col, uC3, smoothstep( 0.52, 0.72, t2.r * 0.55 + t.g * 0.5 ) * 0.85 );
       vec2 sp = ( vec2( atan( p.z, p.x ) - 1.9, p.y + 0.32 ) ) * vec2( 2.2, 5.5 ); col = mix( col, uC2 * 1.1, smoothstep( 1.0, 0.7, length( sp ) ) * 0.7 );
     #elif KIND == 3
       vec4 t = N( p * 0.45 ), t2 = N( p * 1.7 ); col = mix( uC2, uC1, t.r ); float crack = smoothstep( 0.60, 0.42, t.g * 0.6 + t2.g * 0.4 ) * smoothstep( 0.35, 0.6, t.r ); glow = uC3 * crack * 5.0; bump = t2.g;
     #elif KIND == 4
-      vec4 t = N( p * 0.33 ), t2 = N( p * 1.3 ), t3 = N( p * 4.0 ); float h = t.r * 0.62 + t2.r * 0.28 + t3.r * 0.1, land = smoothstep( 0.5, 0.52, h ); col = mix( uC1 * mix( 0.55, 1.15, smoothstep( 0.38, 0.5, h ) ), mix( uC2, vec3( 0.55, 0.47, 0.3 ), smoothstep( 0.45, 0.62, t2.g + abs( p.y ) * 0.1 ) ), land ); wet = 1.0 - land; bump = h * land; col = mix( col, vec3( 0.95 ), smoothstep( 0.8, 0.88, abs( p.y ) + ( t2.r - 0.5 ) * 0.2 ) );
-      float cl = smoothstep( 0.5, 0.74, N( p * vec3( 0.4, 0.9, 0.4 ) + ( t2.rgb - 0.5 ) * 0.12 + 0.3 ).r * 0.6 + t3.g * 0.25 + t2.b * 0.2 ); col = mix( col, uC3, cl * 0.9 ); wet *= 1.0 - cl;
+      vec4 t = N( p * 0.4 ), t2 = N( p * 1.7 ), t3 = N( p * 6.0 ); float h = t.r * 0.56 + t2.r * 0.29 + t3.r * 0.15, land = smoothstep( 0.5, 0.52, h ); col = mix( uC1 * mix( 0.55, 1.15, smoothstep( 0.38, 0.5, h ) ), mix( uC2, vec3( 0.36, 0.27, 0.15 ), smoothstep( 0.42, 0.66, t2.g + ( t3.r - 0.5 ) * 0.5 ) ), land ) * ( 0.75 + 0.5 * t3.r ); wet = 1.0 - land; bump = h * land; col = mix( col, vec3( 0.95 ), smoothstep( 0.8, 0.88, abs( p.y ) + ( t2.r - 0.5 ) * 0.2 ) );
+      vec3 cp = p * vec3( 0.7, 1.3, 0.7 ) + ( t.rgb - 0.5 ) * 0.5 + ( t2.rgb - 0.5 ) * 0.12; float cl = smoothstep( 0.46, 0.72, N( cp + 0.3 ).r * 0.55 + N( cp * 3.1 + 0.3 ).r * 0.3 + N( cp * 9.0 ).r * 0.15 ); col = mix( col, uC3, cl * 0.9 ); wet *= 1.0 - cl; city = land * ( 1.0 - cl ) * smoothstep( 0.6, 0.8, N( p * 9.0 ).b ) * smoothstep( 0.45, 0.6, t2.r );
     #else
       vec4 t = N( p * 0.4 ), t2 = N( p * 1.4 ), t3 = N( p * 4.6 ); float seas = smoothstep( 0.44, 0.6, t.r ); col = mix( uC2, uC1, seas ); float pits = smoothstep( 0.62, 0.78, t2.b ) * 0.6 + smoothstep( 0.6, 0.8, t3.b ) * 0.35; col *= 0.86 + 0.3 * t3.r; col = mix( col, uC3, smoothstep( 0.72, 0.8, t2.b ) * 0.25 ); bump = -pits * 0.7 + t2.r * 0.5;
       #if KIND == 2
         col = mix( col, uC2 * 0.8, smoothstep( 0.06, 0.0, abs( t2.r - 0.5 ) ) * 0.6 ); wet = 0.4;
       #endif
     #endif
-    float nl = dot( n, L ), day = smoothstep( -0.06, 0.32, nl + ( bump - 0.35 ) * 0.12 * ( 1.0 - max( nl, 0.0 ) ) ); vec3 lit = col * ( day * ( 0.35 + 0.65 * max( nl, 0.0 ) ) * 1.15 + 0.012 ) + glow * ( 1.0 - 0.6 * day );
+    float nl = dot( n, L ), day = smoothstep( -0.06, 0.32, nl + ( bump - 0.35 ) * 0.12 * ( 1.0 - max( nl, 0.0 ) ) ); vec3 lit = col * ( day * ( 0.35 + 0.65 * max( nl, 0.0 ) ) * 1.15 + 0.012 ) + glow * ( 1.0 - 0.6 * day ) + vec3( 1.0, 0.62, 0.25 ) * city * smoothstep( 0.05, -0.12, nl ) * 0.9;
     lit += wet * vec3( 1.0, 0.95, 0.85 ) * pow( max( dot( reflect( -L, n ), vec3( 0.0, 0.0, 1.0 ) ), 0.0 ), 28.0 ) * 0.9 * day;
     float rim = pow( 1.0 - n.z, 3.0 ); lit = mix( lit, uC3 * vec3( 0.75, 0.9, 1.1 ) * smoothstep( -0.25, 0.5, nl ), rim * uShow.z );
     #ifdef RINGS
@@ -82,14 +82,14 @@ void main() {
 export class Heavens {
   readonly root = new Object3D(); readonly dome: Mesh<BufferGeometry, ShaderMaterial>; readonly stars: Points<BufferGeometry, ShaderMaterial>; private worlds: World[] = []; private moon?: World
   readonly own = { uDisc: u(new Vector4(1, 0.02, 0, 0)), uTurn: u(new Vector3(1, 0, 0)), uSoft: u(0) }
-  private quad = new BufferGeometry()
+  /** @internal */ readonly quad = new BufferGeometry()
   constructor(readonly sky: SkyUniforms, readonly noise: () => Data3DTexture, stars = 2600) {
     const tri = new BufferGeometry(); tri.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); this.quad.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); this.quad.setIndex([0, 1, 2, 0, 2, 3])
     this.dome = new Mesh(tri, new ShaderMaterial({
       name: 'sky', depthWrite: false, uniforms: { ...sky, ...this.own }, vertexShader: FAR_VERT,
       fragmentShader: /* glsl */`varying vec3 vDir; uniform vec4 uDisc; /* strength, size, rays, how much thick air hides */ uniform vec3 uTurn; uniform float uSoft; uniform vec3 gFogColor; uniform sampler2D gAirMap; ${AIR_MAP_GLSL} ${SKY_PARS} ${SKY_GLSL} ${CLOUDS_GLSL}
 void main() {
-  vec3 d = normalize( vDir ), air = skyAir( d ), col = uMode.y > 0.0 ? mix( air, ( exp2( textureLod( tBackdrop, pictureUv( d ), uSoft ).rgb * uPicture.z ) - 1.0 ) * uPicture.w, uMode.y ) : air;
+  vec3 d = normalize( vDir ), air = skyAir( d ), col = uMode.y > 0.0 ? mix( air, unpack( textureLod( tBackdrop, pictureUv( d ), uSoft ).rgb, uPicture.zw ), uMode.y ) : air;
   if ( uMode.x + uAir.w > 0.0 ) { vec3 s = vec3( d.x, d.y * uTurn.x + d.z * uTurn.y, d.z * uTurn.x - d.y * uTurn.y ), sp = textureLod( tSpace, s, 0.0 ).rgb; float grey = dot( sp, vec3( 0.3, 0.5, 0.2 ) ); col = mix( col + mix( vec3( grey ), sp, 0.35 ) * uAir.w * smoothstep( 0.03, 0.45, d.y ) * vec3( 0.34, 0.37, 0.46 ), sp, uMode.x ); }
   col += skyGlow( d, 1.0 );
   if ( uDisc.x > 0.0 ) { // the sun: a soft disc that burns out to white, with long rays where there is no air
@@ -126,7 +126,7 @@ void main() { vec3 p = position; p = vec3( p.x, p.y * uTurn.x - p.z * uTurn.y, p
   warm(g: Game) { if (this.warmed) return; this.warmed = true; const { gl } = g.render, back = gl.getRenderTarget(), t = new WebGLRenderTarget(1, 1); gl.setRenderTarget(t); gl.compile(this.root, g.render.rigs[0].three, g.scene); gl.setRenderTarget(back); t.dispose() }
   planets(list: PlanetOptions[]) {
     for (const w of this.worlds) w.dispose()
-    this.worlds = list.map((o, i) => { const w = new World(o, this.own, this.sky, this.noise(), this.quad), y = o.yaw ?? 0.5 - i * 0.9, p = o.pitch ?? 0.32 + i * 0.12; w.dir.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); w.mesh.renderOrder = 903 + i; this.root.add(w.mesh); return w })
+    this.worlds = list.map((o, i) => { const w = new World(o, this.own, this.sky, this.noise(), this.quad), y = o.yaw ?? -0.55 + i * 0.95, p = o.pitch ?? 0.32 + i * 0.12; w.dir.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); w.mesh.renderOrder = 903 + i; this.root.add(w.mesh); return w })
   }
   /** Sets how bright other worlds are, and where their light comes from. */
   frame(sun: Vector3, moonDir: Vector3, night: number, space: number, room: number, moon: { size: number; full: number; show: number }) {
