@@ -1,0 +1,203 @@
+// A mind: what it knows (senses), what it is doing (one state of a small state machine), and the verbs its states use.
+import { Vector3 } from 'three'
+import type { Game } from '../game'
+import { Entity } from '../core/entity'
+import { fail, guard, suggest } from '../core/errors'
+import { angleTo, clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
+import type { Ai } from './ai'
+import { Senses, type Alert } from './sense'
+import { act, gaze, level, radiusOf, wear } from './body'
+
+/** What a state may be: a function that runs on every step, or an object with enter, tick and exit. Return another state's name to go there. */
+export type BrainState = ((b: Brain, dt: number) => unknown) | { enter?: (b: Brain) => unknown; tick?: (b: Brain, dt: number) => unknown; exit?: (b: Brain) => unknown }
+/** One of a boss's attacks: the name of a built-in one, or your own. It may be async: use b.wait(seconds) to let time pass. */
+export type BossAttack = string | ((b: Brain) => void | Promise<void>)
+export interface BossPhaseOptions {
+  /** Starts when health falls to this share, 1 to 0. */
+  below: number
+  /** What it does, one after another, over and over: combo, slam, charge, leap, spin, volley, fan, summon, rest, or functions of your own. */
+  pattern: BossAttack[]
+  /** Multiplies speed and shortens pauses. Default 1. */
+  pace?: number
+  /** Runs when the phase begins. */
+  enter?: (b: Brain) => void
+}
+export type BrainKind = 'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee'
+export interface BrainOptions {
+  /** The ready-made behaviour to start from. */
+  kind?: BrainKind
+  /** How far it sees, in metres. */
+  sight?: number
+  /** How wide it sees, in radians. Default 2.3. Once alarmed it looks all round. */
+  fov?: number
+  /** How well it hears: 1 is normal, 0 deaf, 2 twice as far. */
+  hearing?: number
+  /** Whom it goes for: a tag, an entity or a test. Default: everybody with health on another team, which includes the players. */
+  foe?: string | Entity | ((e: any) => boolean)
+  /** How far its attack reaches, in metres. */
+  range?: number
+  /** Seconds between its attacks. */
+  cooldown?: number
+  /** Health one hit takes. */
+  damage?: number
+  /** Knock-back of a hit, in metres per second. */
+  push?: number
+  /** Running speed, in metres per second. */
+  speed?: number
+  /** 0 hangs back, 1 is always at you. */
+  aggression?: number
+  /** 0 clumsy to 1 deadly: how fast it reacts, how well it aims, how many attack at once. Default from the player's difficulty option, else 0.5. */
+  skill?: number
+  /** Seconds of warning before a blow lands. Never shorter than 0.25. */
+  windup?: number
+  /** Where it belongs: it returns there when it is calm. Default where it stands. */
+  home?: Place
+  /** Metres it may stray from home before it gives up a chase. Default no limit. */
+  leash?: number
+  /** Its round while it is calm. */
+  patrol?: Place[]
+  /** Metres it strolls about while it is calm. 0 stands still. */
+  roam?: number
+  /** Seconds it takes to be sure of somebody at middle distance. Raise it for sneaking games. Default 0.35. */
+  notice?: number
+  /** Seconds it goes on hunting somebody it no longer sees. Default 5. */
+  memory?: number
+  /** Shows on the ground what it sees, stopped by walls and coloured by its mood. For sneaking games. */
+  cone?: boolean
+  /** Shows ? over its head when it grows suspicious and ! when it has seen somebody. */
+  signs?: boolean
+  /** Metres at which its shout brings others of its team. Default 12, 0 keeps quiet. */
+  calls?: number
+  /** Jumps over gaps up to this wide, in metres. true is 3. */
+  jump?: boolean | number
+  /** Hovers at this height above the ground, in metres. */
+  fly?: number
+  /** Lives in the water and never leaves it: swims this deep under the surface, in metres. true is 0.4. For fish and sharks. */
+  swim?: boolean | number
+  /** Passed on to g.shoot, on top of its own settings: { model: 'arrow', speed: 30, color: 'cyan' }. */
+  shot?: Record<string, any>
+  /** Passed on to the character's strike(), on top of its own settings: { move: 'punch', arc: 1.5 }. */
+  strike?: Record<string, any>
+  /** Moves a character plays: { idle, windup, shoot, eat, taunt … }: your own names for them. */
+  moves?: Record<string, string>
+  /** For companions: whom it stays with. Default the player. */
+  leader?: Entity
+  /** For villagers: places it visits. */
+  places?: Place[]
+  /** For bosses: what it does at which health. */
+  phases?: BossPhaseOptions[]
+  /** Your own states, added to the ready-made ones or used alone. */
+  states?: Record<string, BrainState>
+  /** The state it begins in. */
+  start?: string
+  /** Does the attack itself in place of the built-in blow or shot. */
+  onAttack?: (target: any, b: Brain) => void
+  /** It has just become sure of somebody. */
+  onSee?: (target: any, b: Brain) => void
+  /** It has just lost track of its target. */
+  onLose?: (target: any, b: Brain) => void
+  /** Its mood changed: 'calm', 'suspicious', 'alert' or 'lost'. Good for marks over its head and for music. */
+  onAlert?: (level: Alert, b: Brain) => void
+  /** Runs on every step, whatever state it is in. */
+  tick?: (b: Brain, dt: number) => void
+}
+/** Settings of a behaviour after defaults. */
+export type Full = Required<Pick<BrainOptions, 'sight' | 'fov' | 'hearing' | 'range' | 'cooldown' | 'damage' | 'push' | 'aggression' | 'windup' | 'notice' | 'memory' | 'calls' | 'roam'>> & BrainOptions
+export interface KindDef { about: string; set: Partial<BrainOptions>; start?: string; /** Harms nobody by itself. */ peaceful?: boolean; /** Keeps the way it was made to look. */ keeps?: boolean; states: Record<string, BrainState>; init?: (b: Brain) => void }
+
+/** Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state'). */
+export class Brain {
+  readonly g: Game; readonly senses: Senses
+  state = ''; /** Seconds in this state. */ t = 0
+  /** Your own values. */ mem: Record<string, any> = {}
+  readonly home = new Vector3(); homeYaw = 0
+  /** 0..1. */ skill: number
+  /** The kind it was made from. */ kind: string
+  on = true
+  /** The options the game gave, without the defaults. */ asked: BrainOptions = {}
+  private was = ''; private timers = new Map<string, number>(); private dazed = 0; private waits: { at: number; go: () => void; state: string }[] = []
+  /** @internal */ act: { until: number; hit: number; done: boolean; run: () => void } | null = null
+  /** @internal */ ringAngle = 0; ringSince = -1; seen = false
+  constructor(readonly ai: Ai, readonly e: Entity, readonly o: Full, private states: Record<string, BrainState>, readonly def: KindDef) {
+    const g = this.g = ai.g; this.kind = o.kind ?? 'custom'; this.skill = clamp(o.skill ?? ai.skill); toVec(o.home ?? e, this.home, (x, z) => g.groundAt(x, z)); this.homeYaw = e.yaw
+    this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now) => this.mood(now))
+    e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.hostile(x)) this.senses.tell(x) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
+  }
+
+  // ---- what it knows ----
+  get target(): any { return this.senses.target }
+  /** Sees its target now. */ get sees() { return this.senses.sees }
+  /** 'calm', 'suspicious', 'alert' or 'lost'. */ get level() { return this.senses.level }
+  /** Where the target was last seen, heard or felt. */ get last() { return this.senses.last }
+  /** The last noise, if it is less than some seconds old. */ get heard() { const h = this.senses.heard; return h && this.g.time - h.time < 4 ? h : undefined }
+  /** Metres to its target, from edge to edge. */
+  get dist() { const t = this.target; return t ? this.gap(t) : Infinity }
+  gap(t: any) { return this.e.dist(t) - this.size(t) - this.size(this.e) }
+  size(t: any): number { return radiusOf(t) }
+  /** Would it harm this entity? */
+  hostile(x: any) { return this.ai.foesOf(this).includes(x) }
+  /** Is it in the target's view, or near the middle of the screen of the player who steers the target? */
+  get watched() { const t = this.target; return !t || this.ai.inView(t, this.e) }
+
+  // ---- states ----
+  /** Changes to another state. */
+  go(name: string): void {
+    const next = this.states[name]; if (!next) fail(`The brain of ${this.e.label} has no state "${name}".`, suggest(name, Object.keys(this.states)))
+    const old: any = this.states[this.state]; if (old?.exit) guard(`state ${this.state}`, () => old.exit(this))
+    this.was = this.state; this.state = name; this.t = 0; for (const w of this.waits) w.state === '*' || (w.at = Infinity); this.waits = this.waits.filter((w) => w.at < Infinity)
+    this.e.emit('state', name); if (typeof next === 'object' && next.enter) { const to = guard(`state ${name}`, () => next.enter!(this)); if (typeof to === 'string' && this.state === name) this.go(to) }
+  }
+  /** The state before this one. */ get before() { return this.was }
+  has(state: string) { return !!this.states[state] }
+  /** For async attacks: await b.wait(0.5). Never comes back if the brain dies or changes its state first. */
+  wait(seconds: number): Promise<void> { return new Promise((r) => { this.waits.push({ at: this.g.time + seconds, state: this.state, go: () => { this.g.clock.woke = true; r() } }) }) }
+  /** Has this timer run out? Starts it again if so: if (b.every('roar', 5)) … */
+  every(name: string, seconds: number) { const t = this.timers.get(name) ?? -Infinity; if (this.g.time < t) return false; this.timers.set(name, this.g.time + seconds); return true }
+  /** Seconds until a timer runs out. */ left(name: string) { return Math.max(0, (this.timers.get(name) ?? 0) - this.g.time) }
+  /** Starts a timer. */ cool(name: string, seconds: number) { this.timers.set(name, this.g.time + seconds) }
+
+  // ---- doing things ----
+  /** Turns towards its target, or a place. */
+  face(at: Place | undefined = this.target, rate = 9) { if (!at) return; const p = toVec(at, _v), dx = p.x - this.e.pos.x, dz = p.z - this.e.pos.z; if (dx * dx + dz * dz > 0.01 && !((this.e as any).rooted > 0.3)) this.e.yaw = dampAngle(this.e.yaw, yawOf(dx, dz), rate, 1 / 60) }
+  /** Radians between where it looks and a place. */ off(at: Place) { const p = toVec(at, _v); return Math.abs(angleTo(this.e.yaw, yawOf(p.x - this.e.pos.x, p.z - this.e.pos.z))) }
+  /** Plays a move if its body knows it. Returns the seconds it takes, or 0. */
+  play(name: string, o?: { seconds?: number; speed?: number; upper?: number; fade?: number }): number { return act(this.e, this.o.moves?.[name] ?? name, o) }
+  /** Says "watch out": seconds before something lands, and where, for marks on the ground and sounds. */
+  warn(seconds: number, more: { at?: Vector3; r?: number; name?: string } = {}) { this.e.emit('windup', { seconds, target: this.target, ...more }) }
+  /** True while a blow or a shot is under way. */ get busy() { return !!this.act }
+  /** May it attack again? */ get ready() { return !this.act && this.g.time >= (this.timers.get('attack') ?? 0) && !(this.dazed > 0) && !((this.e as any).rooted > 0.05) }
+  /** Strikes at its target: warns, hits after the wind-up if the target is still in reach, recovers. Returns false when it cannot now. */
+  attack(o: Record<string, any> = {}): boolean { return this.ready && !!this.target && this.ai.strike(this, this.target, o) }
+  /** Shoots at its target, leading it as well as its skill allows. */
+  shoot(o: Record<string, any> = {}): boolean { return this.ready && !!this.target && this.ai.shoot(this, this.target, o) }
+  /** Asks for a turn to attack, so that a few strike while the others wait. Give it back with done(). */
+  turn(shot = false): boolean { const t = this.target; return !!t && this.ai.ring(t).ask(this, shot) }
+  done() { this.ai.release(this) }
+  /** Runs something later, unless the brain dies first. */ after(seconds: number, fn: () => void) { this.g.after(seconds, () => { if (this.on) fn() }) }
+  /** Cannot act for some seconds. */ daze(seconds: number) { this.dazed = Math.max(this.dazed, seconds) }
+
+  // ---- inside ----
+  private mood(now: Alert) {
+    const e = this.e, o = this.o, T = this.target; this.look = wear(e, now, !!this.def.peaceful, this.look); gaze(e, now === 'calm' ? undefined : T && now === 'alert' ? T : this.last); e.emit('alert', now); if (o.onAlert) guard(`${e.label} onAlert`, () => o.onAlert!(now, this))
+    if (now === 'alert') { this.cool('attack', (0.75 - 0.5 * this.skill) * (this.watched ? 1 : 1.5)); if (T) { e.emit('see', T); if (o.onSee) guard(`${e.label} onSee`, () => o.onSee!(T, this)) } if (o.calls && T) this.ai.shout(this, T, o.calls) }
+    if (now === 'lost') { e.emit('lose', T); if (o.onLose) guard(`${e.label} onLose`, () => o.onLose!(T, this)) }
+  }
+  private look?: string; private arms?: any
+  private hurt(i: any) {
+    if (!this.on) return; const by = i.from as Entity | undefined; this.dazed = Math.max(this.dazed, Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
+    if (by?.alive && by !== this.e && by.maxHp + (this.hostile(by) ? 1 : 0) > 0 && !(by.team && by.team === this.e.team)) { if (!this.sees || this.e.dist(by) < this.dist) this.senses.tell(by) } else if (this.level === 'calm' && i.dir) { this.last.copy(this.e.pos).addScaledVector(i.dir, -8); this.senses.set('suspicious') }
+  }
+  /** @internal */ tick(dt: number) {
+    const e = this.e; if (!this.on || !e.alive || e.parent) return
+    this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt; if ((this.g.clock.tick + e.id) % 40 === 0) this.look = wear(e, this.level, !!this.def.peaceful, this.look)
+    if ((e as any).gun) this.arms = level(e, this.level === 'alert' && !this.def.peaceful || !!this.act, this.arms)
+    if (this.act) { const a = this.act; if (!a.done && this.g.time >= a.hit) { a.done = true; guard(`${e.label} attack`, a.run) } if (this.g.time >= a.until) this.act = null }
+    if (this.waits.length) { const due = this.waits.filter((w) => w.at <= this.g.time + 1e-9); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); for (const w of due) w.go() } }
+    if (this.o.tick) guard(`${e.label} brain`, () => this.o.tick!(this, dt)); if (!this.on) return
+    const s = this.states[this.state], fn = typeof s === 'function' ? s : s?.tick; if (!fn) return
+    let to: unknown; try { to = fn(this, dt) } catch (x) { guard(`state "${this.state}" of ${e.label}`, () => { throw x }) } if (typeof to === 'string' && to !== this.state && this.on) this.go(to)
+  }
+  /** Stops thinking for good. The entity stays. */
+  end() { if (!this.on) return; this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); gaze(this.e); wear(this.e, 'calm', true, this.look) } }
+}
+const _v = new Vector3()

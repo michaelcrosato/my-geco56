@@ -1,0 +1,150 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+const FLOOR = `
+  g.plane({ size: [90, 0, 90], mat: 'olive' })
+  const wall = (x: number, z: number, w: number, d: number, h = 3, y = 0) => g.box({ pos: [x, y + h / 2, z], size: [w, h, d], mat: '#aaa' })
+  const guy = (x: number, z: number, o: any = {}) => g.capsule({ pos: [x, 0.9, z], r: 0.35, h: 1.8, body: 'kinematic', hp: 50, tag: 'guy', mat: 'tomato', ...o })\n`
+/** A two-storey house at x, z: a door on the near side, stairs inside. */
+const HOUSE = `
+  const house = (x: number, z: number) => {
+    wall(x, z + 4, 10, 0.2); wall(x - 2.8, z - 4, 4.4, 0.2); wall(x + 2.8, z - 4, 4.4, 0.2); wall(x - 5, z, 0.2, 8); wall(x + 5, z, 0.2, 8)
+    for (let i = 0; i < 15; i++) g.box({ pos: [x - 3.5 + i * 0.28, 0.1 * (i + 1), z + 3.2], size: [0.28, 0.2 * (i + 1), 1.2] })
+    g.box({ pos: [x, 2.9, z - 0.8], size: [10, 0.2, 6.4] }); g.box({ pos: [x + 2.8, 2.9, z + 3.3], size: [4.4, 0.2, 1.4] })
+  }\n`
+/** The smallest body a player can steer: runs, jumps, falls, is stopped by walls. */
+const HERO = `
+  const hero: any = g.capsule({ pos: [0, 0.9, 0], r: 0.35, h: 1.8, body: 'kinematic', tag: 'player', hp: 500, mat: 'royalblue' }); g.player.entity = hero; Object.assign(hero, { speed: 5.5, jumpHeight: 1.5, grounded: true })
+  g.update((dt) => {
+    const i = g.input, v = hero.vel, p = hero.pos; v.x += (i.dir.x * 5.5 - v.x) * 0.25; v.z += (i.dir.z * 5.5 - v.z) * 0.25
+    if (hero.grounded && g.inputs.index.has('jump') && i.pressed('jump')) { v.y = 8.3; hero.grounded = false }
+    for (let k = 0; k < 2; k++) { const s = Math.hypot(v.x, v.z), hit = s > 0.1 ? g.physics.sweep([p.x, p.y + 0.12, p.z], { x: v.x, y: 0, z: v.z }, 0.33, { max: s * dt + 0.06, ignore: hero, tag: '-' }) : undefined; if (hit) { const n = v.x * hit.normal.x + v.z * hit.normal.z; if (n < 0) { v.x -= hit.normal.x * n; v.z -= hit.normal.z * n } } }
+    const floor = g.physics.ground(p.x + v.x * dt, p.z + v.z * dt, p.y - 0.4, hero)?.y ?? -50; if (hero.grounded || v.y <= 0) { if (floor > p.y - 0.9 - (hero.grounded ? 0.45 : 0) + v.y * dt) { p.y = floor + 0.9; v.y = 0; hero.grounded = true; return } hero.grounded = false }
+    v.y -= (v.y > 0 ? 23 : 29) * dt
+  })\n`
+const len = (p) => p.slice(1).reduce((s, v, i) => s + Math.hypot(v[0] - p[i][0], v[1] - p[i][1], v[2] - p[i][2]), 0)
+const path = (s, a, b, o) => s.eval((g, x) => g.path(x.a, x.b, x.o)?.map((p) => p.toArray()) ?? null, { a, b, o })
+const clean = async (s) => { assert.deepEqual(await s.errors(true), []); await s.close() }
+
+test('finds the short way round walls, and says so when there is none', async () => {
+  const s = await play(FLOOR + `wall(0, 5, 20, 0.5); wall(30, 0, 6, 0.4); wall(30, 6, 6, 0.4); wall(27, 3, 0.4, 6); wall(33, 3, 0.4, 6)`)
+  const p = await path(s, [0, 0], [0, 10]); assert.ok(p && p.length >= 3); const best = 2 * Math.hypot(10.3, 5); assert.ok(len(p) < best * 1.03, `${len(p)} m, the best is about ${best}`)
+  assert.equal((await path(s, [0, 0], [5, 0])).length, 2); assert.equal(await path(s, [0, 0], [30, 3]), null); assert.equal(await s.eval((g) => g.nav.reachable([0, 0], [30, 3])), false)
+  const near = await path(s, [0, 0], [30, 3], { partial: true }); assert.ok(Math.hypot(near.at(-1)[0] - 30, near.at(-1)[2] - 3) < 5, 'stops close to it')
+  assert.ok(await s.eval((g) => Array.from({ length: 40 }, () => g.nav.random([0, 0, 0], 8)).every((q) => q && Math.hypot(q.x, q.z) <= 8.01 && g.nav.reachable([0, 0, 0], q)))); await clean(s)
+})
+test('goes up stairs to another storey; every storey has ground of its own', async () => {
+  const s = await play(FLOOR + HOUSE + `house(0, 0); const a = guy(0, -10); g.state.done = null; a.goTo([-3, 3, -2]).then((ok) => { g.state.done = ok })`)
+  assert.deepEqual(await s.eval((g) => [g.nav.floor([2, 3, 0]).y, g.nav.floor([2, 0, 0]).y].map((v) => Math.round(v * 10) / 10)), [3, 0]); const p = await path(s, [0, 0, -10], [-3, 3, -2]); assert.ok(p && Math.abs(p.at(-1)[1] - 3) < 0.05 && len(p) > 16)
+  await s.run(9); assert.equal(await s.eval((g) => g.state.done), true); assert.ok(Math.abs(await s.eval((g) => g.find('guy').pos.y) - 3.9) < 0.05, 'stands upstairs'); await clean(s)
+})
+test('notices walls that come and go, gates that move, doors, zones and links', async () => {
+  const s = await play(FLOOR + `wall(-11, 5, 20, 0.5); wall(11, 5, 20, 0.5); const gate = g.box({ pos: [0, 1.5, 5], size: [2.2, 3, 0.4], body: 'kinematic', tag: 'gate' }); g.box({ pos: [30, 2, 0], size: [6, 4, 6] })`), way = () => path(s, [0, 0], [0, 10]).then((p) => p && len(p))
+  assert.ok(await way() > 40, 'the gate is shut'); await s.eval((g) => { g.find('gate').pos.y = 6 }); await s.run(0.6); assert.ok(await way() < 11, 'raised, it lets you through')
+  await s.eval((g) => { g.state.block = g.box({ pos: [0, 1.5, 6], size: [2.4, 3, 0.4] }) }); assert.ok(await way() > 40, 'a new wall is noticed at once'); await s.eval((g) => g.state.block.remove()); assert.ok(await way() < 11)
+  await s.eval((g) => { const d = g.state.door = g.box({ pos: [0, 1.2, 5], size: [2, 2.4, 0.2], tag: 'door' }); d.opened = 0; d.open = () => { d.opened++; d.remove() }; const a = g.capsule({ pos: [0, 0.9, 0], r: 0.35, h: 1.8, body: 'kinematic', tag: 'guest' }); a.goTo([0, 10]) }); await s.run(0.1); assert.ok(await way() < 11, 'ways lead through doors')
+  await s.eval((g) => { g.state.door.locked = true }); assert.ok(await way() > 40, 'but not through locked ones'); await s.eval((g) => { g.state.door.locked = false }); await s.run(4); assert.ok(await s.eval((g) => g.state.door.opened === 1 && g.find('guest').pos.z > 9), 'and walkers open them')
+  await s.eval((g) => { g.state.zone = g.nav.zone([0, 0, 5], 2, { block: true }) }); assert.ok(await way() > 40); await s.eval((g) => g.state.zone.remove()); assert.ok(await way() < 11)
+  assert.equal(await path(s, [20, 0, 0], [30, 4, 0]), null); await s.eval((g) => { g.state.link = g.nav.link([26, 0, 0], [28, 4, 0]) }); assert.ok(await path(s, [20, 0, 0], [30, 4, 0]), 'a ladder leads up'); await clean(s)
+})
+test('jumps and drops only for those who can', async () => {
+  const s = await play(FLOOR + `g.box({ pos: [10, 0.55, 0], size: [2, 1.1, 2] }); g.box({ pos: [13.5, 1.1, 0], size: [4, 2.2, 4] }); g.box({ pos: [20.5, 1.1, 0], size: [4, 2.2, 4] })`)
+  assert.equal(await path(s, [0, 0, 0], [20.5, 2.2, 0]), null); const up = await path(s, [0, 0, 0], [20.5, 2.2, 0], { jump: 4 }); assert.ok(up && up.at(-1)[1] > 2.1, 'by the crates and over the gap'); assert.equal(await path(s, [20.5, 2.2, 0], [20.5, 0, 9]), null); assert.ok(await path(s, [20.5, 2.2, 0], [20.5, 0, 9], { drop: 3 })); await clean(s)
+})
+test('plain entities follow orders: go, chase, flee, circle, patrol, wander, stop', async () => {
+  const s = await play(FLOOR + `wall(0, 5, 12, 0.5); const a = guy(0, 0), b = guy(12, 0, { tag: 'b' }), c = guy(-20, -20, { tag: 'c' }), d = guy(20, -20, { tag: 'd' }), w = guy(-20, 20, { tag: 'w' }), r = guy(24, 20, { tag: 'r' }); g.state.log = [] as any[]
+    a.goTo([0, 9]).then((ok) => { g.state.log.push(ok); return a.goTo(b, { near: 2 }) }).then((ok) => g.state.log.push(ok, a.dist(b) < 2.5)); c.patrol([[-20, -20], [-14, -20]], { speed: 4, wait: 0.2 }); d.flee([20, -22], { far: 10 }); w.wander(5, { rest: [0, 0.2] }); r.circle([20, 20], 4)
+    const seen = { c: [9, -99], w: 0, r: [99, 0] }; g.state.seen = seen; g.update(() => { seen.c = [Math.min(seen.c[0], c.pos.x), Math.max(seen.c[1], c.pos.x)]; seen.w = Math.max(seen.w, w.dist([-20, 20])); if (g.time > 2) seen.r = [Math.min(seen.r[0], r.dist([20, 20])), Math.max(seen.r[1], r.dist([20, 20]))] })`)
+  await s.run(9); const r = await s.eval((g) => ({ log: g.state.log, seen: g.state.seen, d: g.find('d').dist([20, -22]) })); assert.deepEqual(r.log, [true, true, true]); assert.ok(r.seen.c[0] < -19 && r.seen.c[1] > -15, `patrol ${r.seen.c}`); assert.ok(r.d >= 9.9 && r.d < 12); assert.ok(r.seen.w > 1 && r.seen.w < 5.6, `wander ${r.seen.w}`); assert.ok(r.seen.r[0] > 3 && r.seen.r[1] < 5, `circle ${r.seen.r}`)
+  await s.eval((g) => { const w = g.find('w'); w.stop(); g.state.at = w.pos.clone() }); await s.run(1); assert.ok(await s.eval((g) => g.find('w').pos.distanceTo(g.state.at)) < 0.2, 'stop() stops'); await clean(s)
+})
+test('crowds do not jam: forty through one door, and two groups head on in a corridor', async () => {
+  const s = await play(FLOOR + `wall(-7.7, 0, 14, 0.4); wall(7.7, 0, 14, 0.4); for (let i = 0; i < 40; i++) guy(-7 + (i % 10) * 1.5, -5 - Math.floor(i / 10) * 1.5).goTo([-7 + (i % 10) * 1.5, 6 + Math.floor(i / 10) * 1.5])
+    wall(25, 27.8, 40, 0.4); wall(25, 32.2, 40, 0.4); for (let i = 0; i < 20; i++) { const left = i < 10; guy(left ? 12 + (i % 5) : 34 + (i % 5), 29.3 + Math.floor(i % 10 / 5) * 1.4, { tag: 'half' }).data.want = left ? 1 : -1 } for (const e of g.all('half')) e.goTo([e.data.want > 0 ? 38 : 12, 30])`)
+  await s.run(12); assert.ok(await s.eval((g) => g.all('guy').filter((e) => e.pos.z > 0.6).length) >= 39, 'through the door in 12 s'); assert.ok(await s.eval((g) => g.all('half').filter((e) => (e.pos.x - 25) * e.data.want > 0).length) >= 18, 'past each other'); await clean(s)
+})
+test('sees with a cone and not through walls, hears, remembers, forgets', async () => {
+  const s = await play(FLOOR + HERO + `hero.pos.set(0, 0.9, -8); const a = guy(0, 0), b = guy(20, 0, { rot: Math.PI }); wall(20, -4, 6, 0.4); g.state.log = [] as string[]
+    for (const [n, e] of [['a', a], ['b', b]] as const) { g.brain(e, 'guard', { notice: 0.4, sight: 14, memory: 1.5 }); e.on('alert', (l) => g.state.log.push(n + ' ' + l)); e.on('hear', () => g.state.heard = (g.state.heard ?? 0) + 1) }`)
+  await s.run(1); assert.deepEqual(await s.eval((g) => g.state.log), [], 'behind its back and behind a wall it notices nothing')
+  assert.equal(await s.eval((g) => g.noise([0, 0, 40], 12)), 0, 'too far to hear'); assert.equal(await s.eval((g) => g.noise([20, 0, -8], 12)), 0, 'a wall muffles it'); assert.equal(await s.eval((g) => g.noise([20, 0, -8], 20)), 1, 'unless it is loud'); assert.equal(await s.eval((g) => g.ai.brains[1].level), 'suspicious')
+  await s.eval((g) => { g.player.entity.pos.set(20, 0.9, -8) }); await s.eval((g) => { g.ai.brains[0].homeYaw = g.ai.brains[0].e.yaw = Math.PI; g.player.entity.pos.set(0, 0.9, -8) }); await s.run(1); assert.ok((await s.eval((g) => g.state.log)).includes('a alert'), 'in front it sees')
+  await s.eval((g) => g.player.entity.pos.set(-40, 0.9, -40)); await s.run(2.6); const log = await s.eval((g) => g.state.log); assert.ok(log.includes('a lost')); await s.run(6); assert.equal(await s.eval((g) => g.ai.brains[0].level), 'calm'); await clean(s)
+})
+test('fights fairly: a few at a time, announced, blows apart, the first shot goes past', async () => {
+  const s = await play(FLOOR + HERO + `hero.legs; const st = g.state as any; Object.assign(st, { most: 0, hits: [], warned: 0, early: 0, shots: [] }); for (let i = 0; i < 6; i++) { const e: any = guy(i * 1.4 - 3.5, 8, { rot: Math.PI, tag: 'enemy' }); let at = -1; g.brain(e, 'melee', { skill: 0.5, damage: 1 }); e.on('windup', () => { at = g.time; st.warned++ }); e.on('attack', () => { if (g.time - at < 0.24) st.early++ }) }
+    const bow = guy(0, 14, { rot: Math.PI, tag: 'archer' }); g.brain(bow, 'ranged', { skill: 0.5, damage: 2 }); bow.on('attack', () => st.shots.push(hero.hp)); let was = hero.hp; hero.on('hurt', (i: any) => { if (i.from !== bow) st.hits.push(g.time) })
+    g.update(() => { st.most = Math.max(st.most, g.all('enemy').filter((e) => e.brain.busy).length) }); void was`)
+  await s.run(20); const r = await s.eval((g) => ({ ...g.state, hp: g.player.entity.hp })); assert.ok(r.most <= 2, `${r.most} struck at once`); assert.ok(r.hits.length > 6, `${r.hits.length} hits`); assert.equal(r.early, 0); assert.ok(Math.min(...r.hits.slice(1).map((t, i) => t - r.hits[i])) > 0.25, 'no two at the same moment'); assert.ok(r.shots.length > 2); await clean(s)
+})
+test('every behaviour runs, and difficulty changes how good they are', async () => {
+  const s = await play(FLOOR + HERO + `hero.hp = hero.maxHp = 1e6; const kinds = ['melee', 'ranged', 'charger', 'swarm', 'zombie', 'ambusher', 'guard', 'sniper', 'healer', 'coward', 'flyer', 'hunter', 'stalker', 'turret', 'animal', 'villager', 'companion', 'boss', 'wander', 'flee'] as const
+    for (let i = 0; i < 12; i++) wall(Math.sin(i) * 15, Math.cos(i * 1.7) * 15, 2.4, 1); g.state.seen = {} as any; kinds.forEach((k, i) => { const a = i / kinds.length * 6.283, e = guy(Math.sin(a) * 9, Math.cos(a) * 9, { rot: a + Math.PI }); g.brain(e, k); g.state.seen[k] = new Set(); e.on('state', (x: string) => g.state.seen[k].add(x)); e.on('stuck', () => 0) }); hero.legs; g.autopilot().goTo([6, 6]).then(() => g.autopilot().goTo([-7, 2]))`, { config: `controls: ['jump', 'attack']` })
+  await s.run(16); const seen = await s.eval((g) => Object.fromEntries(Object.entries(g.state.seen).map(([k, v]) => [k, [...v]]))); for (const k of ['melee', 'charger', 'swarm', 'flyer', 'guard']) assert.ok(seen[k].length >= 3, `${k} only did ${seen[k]}`); assert.ok(await s.eval((g) => g.player.entity.hp) < 1e6)
+  assert.deepEqual(await s.eval((g) => { const a = g.ai; const out = []; for (const v of ['Easy', 'Normal', 'Hard', 'Nightmare', undefined]) { g.option = () => v; a.level = undefined; out.push(a.skill) } return out }), [0.2, 0.5, 0.8, 1, 0.5]); await clean(s)
+})
+test('brains of your own: states, a function, and mistakes that say what to do', async () => {
+  const s = await play(FLOOR + HERO + `const e = guy(0, 6), f = guy(6, 6, { tag: 'f' }); g.state.log = [] as string[]
+    g.brain(e, { sight: 0, states: { sleep: (b) => { if (b.heard) return 'wake' }, wake: { enter: (b) => { g.state.log.push('wake'); b.e.goTo(b.heard!.at) }, tick: (b) => { if (b.t > 1) return 'sleep' } } } }); let n = 0; g.brain(f, (b) => { n++; g.state.n = n; b.e.chase(hero) }); g.after(0.5, () => g.noise([0, 0], 10))
+    const t = (fn: () => void) => { try { fn(); g.state.log.push('nothing') } catch (x: any) { g.state.log.push(x.message) } }; t(() => g.brain(guy(1, 1), 'mele' as any)); t(() => g.brain(guy(1, 1), 'melee', { rang: 3 } as any)); t(() => e.brain!.go('slep')); t(() => (e as any).goTo()); t(() => g.waves([] as any)); t(() => g.path([0, 0], [1, NaN] as any)); t(() => g.bot(g.player, 'figther' as any))`)
+  await s.run(3); const log = await s.eval((g) => g.state.log); assert.match(log[0], /"mele"[\s\S]*Fix: Did you mean "melee"/); assert.match(log[1], /unknown option "rang"[\s\S]*range/); assert.match(log[2], /no state "slep"[\s\S]*sleep/); assert.match(log[3], /nowhere to go[\s\S]*Fix/); assert.match(log[4], /list of waves[\s\S]*Example/); assert.match(log[5], /NaN/); assert.match(log[6], /"figther"[\s\S]*fighter/); assert.ok(log.includes('wake')); assert.ok(await s.eval((g) => g.state.n) > 150); await clean(s)
+})
+test('waves come out of sight, wait for each other, and end', async () => {
+  const s = await play(FLOOR + HERO + `for (let i = 0; i < 10; i++) wall(Math.sin(i) * 12, Math.cos(i * 1.3) * 12, 3, 1); g.state.log = [] as any[]; g.state.far = 99
+    const w = g.waves([{ enemies: { grunt: 5 }, delay: 0.5 }, { enemies: '3 grunt, brute', delay: 1, group: 2 }], { most: 3, spawn: (name, at) => { g.state.far = Math.min(g.state.far, hero.dist(at)); const e = guy(at[0], at[2], { hp: 10, tag: 'enemy', name }); g.brain(e, 'zombie'); return e }, onWave: (n) => g.state.log.push('wave ' + n), onClear: (n) => g.state.log.push('clear ' + n), onDone: () => g.state.log.push('done') }); g.state.most = 0; g.update(() => { g.state.most = Math.max(g.state.most, g.count('enemy')); g.state.left = w.left }); g.every(0.7, () => g.find('enemy')?.hurt(99))`)
+  await s.run(14); assert.deepEqual(await s.eval((g) => g.state.log), ['wave 1', 'clear 1', 'wave 2', 'clear 2', 'done']); assert.ok(await s.eval((g) => g.state.most) <= 3); assert.ok(await s.eval((g) => g.state.far) > 9); await clean(s)
+})
+test('the autopilot plays a level by the player\'s own buttons, and says why when it cannot', async () => {
+  const s = await play(FLOOR + HOUSE + HERO + `house(0, 12); for (let i = 0; i < 5; i++) g.box({ pos: [14, 0.15 + i * 0.3, -4 + i * 0.5], size: [3, 0.3, 0.5] }); g.box({ pos: [14, 0.75, 0], size: [3, 1.5, 3.4] }); g.box({ pos: [14, 0.75, 5.6], size: [3, 1.5, 2.6] }); g.box({ pos: [14, 1.1, 10.6], size: [3, 2.2, 2.6] })
+    const foe = guy(-14, -6, { hp: 30, tag: 'enemy' }); g.brain(foe, 'melee', { sight: 7, calls: 0 }); g.update(() => { if (g.input.pressed('attack')) for (const e of g.near(hero.pos, 2.2, 'enemy')) e.hurt(10, { from: hero, push: 3 }); if (g.input.pressed('interact') && hero.dist([-3, 9]) < 2.4) g.state.used = true })
+    const chest = g.box({ pos: [-3, 3.35, 9], size: [1, 0.7, 0.6], mat: 'gold' }), a = g.autopilot(); g.state.log = [] as string[]; (async () => { const step = async (n: string, p: Promise<any>) => { try { await p; g.state.log.push(n + ' ok') } catch (e: any) { g.state.log.push(n + ' ' + e.message) } }
+      await step('upstairs', a.goTo([3, 3, 11])); await step('chest', a.use(chest)); await step('over the gaps', a.goTo([14, 2.2, 10.6])); await step('fight', a.attack(foe)); await step('sky', a.goTo([0, 30, 0])); g.state.end = true })()`, { config: `controls: ['jump', 'attack', 'interact']` })
+  for (let i = 0; i < 40 && !await s.eval((g) => g.state.end); i++) await s.run(2); const log = await s.eval((g) => g.state.log)
+  assert.deepEqual(log.slice(0, 4), ['upstairs ok', 'chest ok', 'over the gaps ok', 'fight ok']); assert.match(log[4], /could not reach[\s\S]*too low[\s\S]*Fix/); assert.equal(await s.eval((g) => g.state.used), true); await clean(s)
+})
+test('bots play for absent players; the same seed plays out the same way', async () => {
+  const code = FLOOR + `const team = g.players.map((p, i) => { const e: any = guy(i * 6 - 6, 0, { hp: 60, tag: 'p' + i }); p.entity = e; Object.assign(e, { speed: 5, grounded: true }); g.update(() => { const d = p.input.dir; e.vel.set(d.x * 5, 0, d.z * 5); if (p.input.pressed('attack')) for (const x of g.players) if (x.entity !== e && x.entity!.alive && e.dist(x.entity) < 2) x.entity!.hurt(5, { from: e }) }); return e })
+    for (let i = 0; i < 8; i++) { const c = g.ball({ pos: [i * 3 - 10, 0.4, 9], r: 0.3, body: 'none', tag: 'pickup' }); g.update(() => { if (c.alive && team[2].dist(c) < 1) { c.remove(); g.state.got = (g.state.got ?? 0) + 1 } }) }
+    g.bot(g.players[0], 'fighter'); g.bot(g.players[1], 'fighter'); g.bot(g.players[2], 'collector')`, out = []
+  // The second run draws at another rate, shows the map and asks for ways from outside the rules. None of that may change what happens.
+  for (let i = 0; i < 2; i++) { const s = await play(code, { config: `controls: ['attack'], players: { min: 3, max: 3 }`, tool: { seed: 11 } }); await s.eval(async (g, odd) => { for (let k = 0; k < 720; k++) { await window.__geco.tick(1); if (odd ? k % 2 : k % 9 === 0) g._frame(odd ? 0.004 : 0.03, 0.4, false); if (odd && k % 60 === 0) { g.nav.show(k % 120 === 0); g.path([k % 30, 0, 4], [-20, 0, k % 25]); g.ai.mark([3, 0, 3], 2, 0.5) } if (!odd && k % 60 === 0) g.ai.mark([3, 0, 3], 2, 0.5) } }, i); out.push(await s.eval((g) => [g.state.got, ...g.players.flatMap((p) => [p.entity.hp, p.entity.pos.x, p.entity.pos.z])])); await clean(s) }
+  assert.ok(out[0][0] >= 4, `collected ${out[0][0]}`); assert.ok(out[0][1] < 60 || out[0][4] < 60, 'the fighters fought'); assert.deepEqual(out[0], out[1])
+})
+test('sixty minds cost little', async () => {
+  const s = await play(FLOOR + HERO + `hero.hp = hero.maxHp = 1e6; hero.legs; for (let i = 0; i < 80; i++) { const x = g.range(-40, 40), z = g.range(-40, 40); if (Math.hypot(x, z) > 4) wall(x, z, g.range(0.6, 4), g.range(0.6, 3)) } const kinds = ['melee', 'ranged', 'swarm', 'guard'] as const; for (let i = 0; i < 60; i++) { const p = g.nav.random([0, 0, 0], 32)!, e = guy(p.x, p.z, { tag: 'enemy' }); g.brain(e, kinds[i % 4], { sight: 60, memory: 99 }).senses.tell(hero) }`)
+  await s.run(2); const ms = await s.eval(async (g) => { const l = [], a = g.ai, tick = a.tick.bind(a); a.tick = (dt) => { const t = performance.now(); tick(dt); l.push(performance.now() - t) }; await window.__geco.tick(300); return l.sort((x, y) => x - y)[150] }); console.log(`    60 minds: ${ms.toFixed(2)} ms per step`); assert.ok(ms < 1.5, `${ms.toFixed(2)} ms`); await clean(s)
+})
+test('anything can be given a mind by its brain option', async () => {
+  const s = await play(FLOOR + HERO + `const a: any = g.capsule({ pos: [0, 0.9, 6], r: 0.35, h: 1.8, body: 'kinematic', hp: 20, brain: 'melee' }), b: any = g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), g.mat('red')), { pos: [5, 0.5, 6], body: 'kinematic', hp: 20, brain: { kind: 'guard', sight: 9 } }); g.state.kinds = [a.brain.kind, b.brain.kind, b.brain.o.sight, a.team]
+    try { g.box({ pos: [0, 5, 0], brain: 'mele' as any }) } catch (e: any) { g.state.err = e.message }; g.emit('noise', hero.pos, 30, hero); g.state.heard = a.brain.level`)
+  assert.deepEqual(await s.eval((g) => g.state.kinds), ['melee', 'guard', 9, 'enemy']); assert.match(await s.eval((g) => g.state.err), /brain[\s\S]*"melee"/); assert.equal(await s.eval((g) => g.state.heard), 'suspicious', 'hears the noise event of guns'); await clean(s)
+})
+test('a plain prop that is given orders comes loose from the ground; the dead let go of theirs', async () => {
+  const s = await play(FLOOR + `const b = g.box({ pos: [0, 0.5, 0], size: 1, mat: 'red', hp: 5 }), c = guy(5, 0); g.state.log = []; b.goTo([0, 6]).then((ok) => g.state.log.push(ok)); g.state.b = b; c.goTo([5, 30]).then((ok) => g.state.log.push(ok)); g.after(1, () => { c.alive = false }); for (let i = 0; i < 300; i++) { const z = g.nav.zone([20, 0, 20], 1, { cost: 3 }); z.remove() }`)
+  await s.run(3); assert.ok(await s.eval((g) => g.state.b.pos.z) > 5.5); assert.deepEqual(await s.eval((g) => g.state.log), [false, true]); await clean(s)
+})
+test('bodies with ways of their own: creatures walk, wind up, dash and show moods; characters aim, stand ready and look', async () => {
+  const s = await play(FLOOR + HERO + `const log: any[] = g.state.log = []; const at = (n: string) => (...a: any[]) => { log.push([n, ...a.map((x) => typeof x === 'object' && x ? JSON.parse(JSON.stringify(x, (k, v) => typeof v === 'function' || k === 'target' ? undefined : v?.isVector3 ? [v.x, v.z] : v)) : x)]) }
+    // Two stand-ins that behave like g.creature and g.character: the same names, the same meanings.
+    const beast: any = guy(-3, 7, { tag: 'enemy' }); Object.assign(beast, { speed: 2, run: 4.6, r: 0.3, height: 0.9, eye: 0.7, facing: null, moves: ['attack', 'roar', 'dizzy'], hitTime: () => 0.2, want: { x: 0, z: 0, run: false }, stop: Object.assign(() => {}, { legs: true }), _pose: { faceName: 'neutral' },
+      move(d: any, run = false) { this.want = { x: d?.x ?? 0, z: d?.z ?? 0, run } }, play: at('play'), charge: at('charge'), dash(d: any, o: any) { at('dash')(d, o); return true }, strike(o: any) { at('strike')(o); return Promise.resolve([]) }, expression(n: string) { this._pose.faceName = n; log.push(['face', n]) }, lookAt: (x: any) => log.push(['look', !!x]) })
+    g.update((dt) => { if (!beast.alive) return; const w = beast.want, v = w.run ? beast.run : beast.speed; beast.pos.x += w.x * v * dt; beast.pos.z += w.z * v * dt; beast.vel.set(0, 0, 0) })
+    g.brain(beast, 'melee', { speed: 5, windup: 0.6 }); g.state.beast = beast
+    const man: any = guy(4, 9, { tag: 'enemy' }); const act = (n: string) => ({ ending: false, n }); Object.assign(man, { speed: 5, walkSpeed: 2, radius: 0.35, height: 1.8, rest: 'idle', gun: { o: { kind: 'rifle', mag: 0, rate: 5 }, spare: 9, fire: () => { log.push(['fire']) } }, anim: { actions: [] as any[], stop: (a: any) => { a.ending = true } }, can: (n: string) => ['idle_fight', 'idle_look', 'rifle_aim'].includes(n), watching: undefined, look(x: any) { this.watching = x },
+      move() {}, play(n: string, o: any) { log.push(['man plays', n]); const a = act(n); this.anim.actions = [a]; return { action: a } } }); g.brain(man, 'ranged'); g.state.man = man; hero.hp = hero.maxHp = 1e6`)
+  await s.run(5); const { log, run, walk, rest, watching } = await s.eval((g) => ({ log: g.state.log, run: g.state.beast.run, walk: g.state.beast.speed, rest: g.state.man.rest, watching: !!g.state.man.watching })), names = log.map((l) => l[0])
+  assert.deepEqual([run, walk], [5, 2], 'speed sets the run and leaves the walk'); assert.ok(names.includes('charge') && names.includes('strike'), 'crouches, then strikes'); const c = names.indexOf('charge'), k = names.indexOf('strike'); assert.ok(c < k); assert.deepEqual(log[c], ['charge', 1]); assert.deepEqual(log[k - 1], ['charge', 0])
+  assert.equal(log[k][1].power, 10, 'damage arrives as power'); assert.ok(log.some((l) => l[0] === 'face' && l[1] === 'angry')); assert.ok(log.some((l) => l[0] === 'look' && l[1])); assert.equal(rest, 'idle_fight'); assert.ok(watching); assert.ok(log.some((l) => l[0] === 'man plays' && l[1] === 'rifle_aim'), 'holds the rifle up'); assert.ok(names.includes('fire')); assert.ok(!log.some((l) => l[1] === 'shoot'), 'no other pose while it aims')
+  await clean(s)
+})
+test('swimmers keep to the water, and a horde of three hundred stays affordable', async () => {
+  const s = await play(`const G = g as any; G.water = { height: (x: number) => (x > -20 ? 0 : -Infinity) }; g.plane({ pos: [0, -4, 0], size: [60, 0, 60], mat: 'olive' }); g.box({ pos: [0, -2, 0], size: [8, 4.4, 8], mat: '#aaa' })
+    const hero = g.capsule({ pos: [0, 1.1, 0], r: 0.35, h: 1.8, body: 'kinematic', hp: 1e6, tag: 'player' }); g.player.entity = hero; g.state.dry = 0
+    const fish = Array.from({ length: 6 }, (_, i) => g.capsule({ pos: [i * 3 - 8, -1, 14], r: 0.3, h: 0.8, body: 'kinematic', hp: 5, tag: 'enemy', brain: i < 3 ? { kind: 'melee', swim: true, sight: 60 } : { kind: 'animal', swim: 1, foe: 'nobody', roam: 12 } })); g.state.fish = fish
+    g.update(() => { for (const e of fish) if (e.pos.x < -20 || (Math.abs(e.pos.x) < 3.7 && Math.abs(e.pos.z) < 3.7) || e.pos.y > 0 || e.pos.y < -4) g.state.dry++ })`)
+  await s.run(12); const r = await s.eval((g) => ({ dry: g.state.dry, near: Math.min(...g.state.fish.slice(0, 3).map((e) => e.dist(g.player.entity))), moved: g.state.fish.slice(3).some((e) => Math.abs(e.pos.z - 14) > 1.5), y: g.state.fish.map((e) => e.pos.y) })); assert.equal(r.dry, 0, 'never on land'); assert.ok(r.near < 7.5, `came as near as the shore allows: ${r.near}`); assert.ok(r.moved); assert.ok(r.y[0] > -0.7 && r.y[4] < -0.85, `keep their depth: ${r.y}`); await clean(s)
+  const h = await play(FLOOR + HERO + `hero.hp = hero.maxHp = 1e9; for (let i = 0; i < 300; i++) { const a = i / 300 * 6.28, r = g.range(14, 38); g.brain(guy(Math.sin(a) * r, Math.cos(a) * r, { tag: 'enemy' }), 'swarm', { sight: 60 }) } g.state.bites = 0; hero.on('hurt', () => g.state.bites++); g.update(() => { hero.vel.x = Math.sin(g.time) * 3 })`)
+  await h.run(3); const ms = await h.eval(async (g) => { const l = [], a = g.ai, tick = a.tick.bind(a); a.tick = (dt) => { const t = performance.now(); tick(dt); l.push(performance.now() - t) }; await window.__geco.tick(240); return l.sort((x, y) => x - y)[120] }); console.log(`    300 minds: ${ms.toFixed(2)} ms per step`); assert.ok(ms < 5, `${ms.toFixed(2)} ms`)
+  await h.run(5); const [close, bites] = await h.eval((g) => [g.all('enemy').filter((e) => e.dist(g.player.entity) < 14).length, g.state.bites]); assert.ok(close > 200, `they get there: ${close}`); assert.ok(bites > 4, `and bite somebody who keeps moving: ${bites}`); await clean(h)
+})

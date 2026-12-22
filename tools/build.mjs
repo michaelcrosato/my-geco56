@@ -61,7 +61,8 @@ export function chooseAssets(words, catalog, extra = []) {
   }
   for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }
   // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
-  for (const m of [...chosen.values()]) if (m.rig && catalog.rigs[m.rig]) { const rig = catalog.rigs[m.rig]; for (const [move, clip] of Object.entries(rig.moves)) if (rig.base.includes(move) || words.has(move)) add(`clip:${m.rig}/${clip}`, move) ; for (const w of words) if (catalog.has('clip', `${m.rig}/${w}`)) add(`clip:${m.rig}/${w}`, w) }
+  const moves = new Set(words); for (const w of words) for (const m of needs.moves[w] ?? []) moves.add(m)
+  for (const m of [...chosen.values()]) if (m.rig && catalog.rigs[m.rig]) { const rig = catalog.rigs[m.rig]; for (const [move, clip] of Object.entries(rig.moves)) if (rig.base.includes(move) || moves.has(move)) add(`clip:${m.rig}/${clip}`, move) ; for (const w of moves) if (catalog.has('clip', `${m.rig}/${w}`)) add(`clip:${m.rig}/${w}`, w) }
   return { chosen, missing }
 }
 const TYPES = { glb: 'glb', gltf: 'glb', png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', mp3: 'mp3', ogg: 'ogg', wav: 'wav', m4a: 'm4a', woff2: 'woff2', ttf: 'ttf', json: 'json', svg: 'svg', hdr: 'hdr' }
