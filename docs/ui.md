@@ -25,14 +25,14 @@ game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'Three beacons. One n
 
 **Cards know the save**: `text`, `note` and `locked` of levels, modes, picks and choices may be functions: `locked: (save) => save.gems >= 5 ? false : 'Find 5 gems'`, `` note: (save) => `${save.rubies ?? 0} / 3` ``. `best: { Time: 24.6 }` keeps the level's record and shows it on the card (less is better for times, moves, tries …); `g.best('Time')` reads it.
 
-With `players: { max: 4 }` Play opens a lobby where people join, each with their own device; `bots: true` fills the rest. Behind the title `g.demo` is true: bots play, and nothing is saved.
+`players: { max: 4 }`: Play opens a lobby where people join, each with a device; `bots: true` fills the rest. Behind the title `g.demo` is true: bots play, and nothing is saved.
 
 ## Themes
 The look picks one: natural, frost → `clean` · storybook → `storybook` · cinematic → `cinematic` · toon → `comic` · candy → `candy` · diorama → `craft` · neon → `neon` · horror → `horror` · noir → `noir` · dusty → `western` · scifi → `scifi` · dream, clay → `soft` · retro → `pixel` · blueprint → `tech`.
 `theme: 'candy'` picks another. `theme: { accent: '#2f8f6b', paper: '#10231f', title: 'bangers' }` makes one your own: buttons, cards, lines and letters follow the two colours (`./geco find font`). `base: 'scifi'` starts from another.
 
 ## On the display (g.hud)
-Places (`at`): `top-left top top-right left right bottom-left bottom bottom-right center`. Things stack there and keep clear of each other, notches and touch buttons.
+Places (`at`): `top-left top top-right left right bottom-left bottom bottom-right center`. Things stack there, clear of notches and touch buttons.
 
 `text(id, () => '…', …)`, `size: 'small' | 'big' | 'huge'` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `banner('Wave 3', 'Fliers incoming')` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot' | 'cross' | 'circle' | 'brackets')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
 
@@ -57,8 +57,7 @@ The game waits while a menu is open (`live: true`: it goes on). `veil: 0` leaves
 5,700 names, a thousand of them everyday words: `heart coin gem key sword shield star clock skull chest …` (`./geco find icon boat`). Only names in quotes in your code are packed.
 
 ## Mind
-- Values that change are functions: `() => hero.hp`.
 - The first `g.win` or `g.lose` decides; the panel changes the scene.
 - Results of several players: `g.win({ title: 'Red wins!', scores: g.players })`.
 - `g.menu({ player })` lets the others play on; without it everyone waits.
-- Something else? `g.ui.panel(html, { title })` shows your HTML in the theme's frame; what has `data-f` can be chosen with every device and sends `'pick'`. `theme: { css }` adds rules. `scenes: { title(g) { … } }` or `menu: false` replaces the title.
+- `g.ui.panel(html, { title })` shows your HTML in the theme's frame; what has `data-f` can be chosen and sends `'pick'`. `theme: { css }` adds rules. `scenes: { title(g) { … } }` or `menu: false` replaces the title.

@@ -27,6 +27,8 @@ export interface ExplodeOptions {
   sfx?: string | false
   /** Camera shake, 0..1. */
   shake?: number | false
+  /** False leaves out its light. */
+  light?: boolean
 }
 const _v = new Vector3(), _c = new Color(), _rgb = { r: 0, g: 0, b: 0 }
 
@@ -65,6 +67,6 @@ export function explode(g: Game, at: Place, o: ExplodeOptions = {}): Entity[] {
     if (push && (e.body?.kind === 'dynamic' || typeof (e as any)._move === 'function')) { const heavy = e.body?.kind === 'dynamic' ? Math.min(1, Math.max(0.25, 60 / Math.max(1, e.body.mass))) : 1, v = push * k * heavy; e.push(new Vector3(dir.x * v, v * 0.55, dir.z * v)); if (e.body?.kind === 'dynamic') e.body.twist(dir.z * v * 0.8, 0, -dir.x * v * 0.8) }
     if (o.damage) e.hurt(Math.max(1, Math.round(o.damage * k)), { from: o.from, point: p.clone(), kind: 'explosion' })
   }
-  if (o.fx !== false) g.fx(o.fx ?? 'explosion', [p.x, p.y, p.z], { scale: r / 4, color: o.color, sfx: o.sfx, shake: o.shake }); (g as any).noise?.(p, r * 6)
+  if (o.fx !== false) g.fx(o.fx ?? 'explosion', [p.x, p.y, p.z], { scale: r / 4, color: o.color, sfx: o.sfx, shake: o.shake, light: o.light }); (g as any).noise?.(p, r * 6)
   return hit
 }

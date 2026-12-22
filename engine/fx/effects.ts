@@ -157,7 +157,7 @@ export class Effects {
     for (const l of x.layers) if (l.o.tail) (e._tails ??= []).push(this.ribbons.trail(() => e.pos, { kind: l.o.tail, width: l.big * e.scale, seconds: l.life[1], power: l.powers[0] || undefined, color: l.colors[0] }))
     e._floor = this.floorAt(e.pos); const away = g.camera.three.position.distanceTo(e.pos)
     const li = r.light; if (li && e._o.light !== false) { const l = e._lamp = g.light({ pos: [e.pos.x, e.pos.y + (li.h ?? 0.4) * e.scale, e.pos.z], color: e._o.color ?? li.color ?? r.color ?? '#ffffff', power: 0, range: (li.range ?? 8) * e.scale ** 0.6, flicker: e._loop ? 0.5 : 0 }); l._level = 1; e._lit = (li.power ?? 2) * Math.min(3, e.scale ** 0.8) }
-    const shake = e._o.shake === false ? 0 : e._o.shake ?? (r.shake ?? 0) * Math.min(1.6, e.scale ** 0.5); if (shake) this.shake(shake, e.pos)
+    const shake = e._o.shake === false ? 0 : e._o.shake ?? (r.shake || 0) * Math.min(1.6, e.scale ** 0.5); if (shake) this.shake(shake, e.pos)
     const sound = e._o.sfx === false ? undefined : e._o.sfx ?? r.sfx; if (sound && away < 90) this.sound(sound, e)
     if (r.bend) this.bends.add(e.pos, r.bend * e.scale, 0.42 * e.scale ** 0.3)
   }
@@ -213,7 +213,7 @@ export class Effects {
       }
       e._again = false; if (e._loop && !e._stopped && e._beat > 0 && (e._next -= dt) <= 0) { e._next = e._beat; e._again = true }
       if (e._lamp) {
-        const l = e._lamp, r = e._r.light!, lasts = e._until > 0.5; l.pos.set(e.pos.x, e.pos.y + (r.h ?? 0.4) * e.scale, e.pos.z)
+        const l = e._lamp, r = e._r.light || {}, lasts = e._until > 0.5; l.pos.set(e.pos.x, e.pos.y + (r.h ?? 0.4) * e.scale, e.pos.z)
         if (e._loop || (lasts && !e._stopped && e._t < e._until)) l.power = e._lit * Math.min(1, e._t * 5)
         else {
           if (e._stopped) e._lit = Math.max(0, e._lit - dt * e._lit * 5 - dt * 0.2)
