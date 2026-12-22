@@ -246,10 +246,10 @@ void main() {
     #ifdef STREAM
       vec2 lq = vec2( vUvS.x * 7.0, ( vUvS.y - uTurn * ( 0.5 + vRun.z * 1.5 ) ) * 0.6 ); float edge = smoothstep( 0.5, 0.95, abs( vUvS.x * 2.0 - 1.0 ) );
     #else
-      vec2 lq = q; float edge = 1.0 - smoothstep( 0.05, 0.75, bedDepth( q ) );
+      vec2 lq = q; float edge = 1.0 - smoothstep( 0.02, 0.42, bedDepth( q ) );
     #endif
     float cr = texture2D( tRip, lq * 0.05 + uScroll.xy * 0.25 + r.xy * 0.012 ).b, cs = texture2D( tRip, lq * 0.021 - uScroll.zw * 0.12 ).a, hot = pow( clamp( cr * 0.9 + cs * 0.75 - 0.32, 0.0, 1.0 ), 1.7 );
-    hot = max( mix( hot, 0.5, smoothstep( 50.0, 180.0, dist ) ) + vRun.z * 0.2, 0.0 ); hot = max( hot, edge * 0.85 ); vec3 crust = uDeep * ( 0.6 + 0.8 * r.x + 0.4 ); vec3 heat = mix( vec3( 0.55, 0.03, 0.0 ), mix( uGlowCol, vec3( 1.0, 0.72, 0.2 ), smoothstep( 0.55, 1.0, hot ) ), smoothstep( 0.05, 0.6, hot ) );
+    hot = max( mix( hot, 0.5, smoothstep( 50.0, 180.0, dist ) ) + vRun.z * 0.2, 0.0 ); hot = max( hot, edge * 0.7 ); vec3 crust = uDeep * ( 0.6 + 0.8 * r.x + 0.4 ); vec3 heat = mix( vec3( 0.55, 0.03, 0.0 ), mix( uGlowCol, vec3( 1.0, 0.72, 0.2 ), smoothstep( 0.55, 1.0, hot ) ), smoothstep( 0.05, 0.6, hot ) );
     vec3 lcol = mix( crust * 0.6, heat * uClear.z * ( 0.25 + hot * 1.15 ) * ( 0.9 + 0.1 * sin( uTurn * 1.7 + q.x * 0.3 ) ), smoothstep( 0.06, 0.32, hot ) ); vec4 la = gecoAir( vPos, cameraPosition ); gl_FragColor = vec4( mix( lcol, la.rgb, la.a ), 1.0 ); return;
   #endif
   vec3 ambient = skyAt( vec3( 0.0, 1.0, 0.0 ), uEnvLod ), sun = gSunColor * max( gSunDir.y, 0.0 ); float cloud = mix( 1.0, texture2D( gCloudMap, q * gCover.w + gCloudShift ).r, gCover.z ); vec3 light = ambient * 0.95 + sun * 0.3 * cloud;

@@ -104,8 +104,8 @@ export class Land {
     this.river = pts; const h = this.t.h, w = r.width / 2
     this.t.along(pts, w + 34, (k, d, run, x, z) => {
       const ww = w * (1 + 0.3 * noise2(run / 23, 1.7, 5)), e = d + noise2(x / 9, z / 9, 3) * 1.4
-      if (e < ww) { const v = e / ww; h[k] = Math.min(h[k], low - r.depth * (1 - v * v) - 0.12) }
-      else h[k] = lerpTo(low + 0.15 + (e - ww) * 0.12, h[k], smooth(ww + 1, ww + 30, e))
+      if (e < ww) { const v = e / ww; h[k] = Math.min(h[k], low - 0.1 - r.depth * (1 - v * v)) }
+      else h[k] = lerpTo(low - 0.1 + (e - ww) * 0.17, h[k], smooth(ww + 2, ww + 30, e)) // an even slope across the water's edge draws a smooth shoreline
     })
   }
   private carveLakes(l: { r: number; depth: number; count: number }, low: number) {
