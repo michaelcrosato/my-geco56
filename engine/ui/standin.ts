@@ -61,7 +61,7 @@ export class Standin {
   private padCap(b: PadButton | 'start') { const way = /^(up|down|left|right)$/.test(b); return way ? this.cap(this.ui.icon(`arrow_${b}`), 'pad') : b.length === 1 ? this.cap(b.toUpperCase(), `pad ${b}`) : this.cap({ select: 'View', start: 'Menu' }[b as string] ?? b.toUpperCase(), 'pad wide') }
   glyph(action: string, p?: Player): string {
     const { ui } = this, h = ui.nav.hand, pad = p?.device === 'gamepad' || h === 'gamepad', touch = h === 'touch', tap = this.cap(ui.icon('touch'), 'pad'), a = ui.g.inputs.actions.find((x) => x.name === action)
-    if (a) return pad ? (a.pad ? this.padCap(a.pad) : '') : touch ? this.cap(ui.icon(a.icon), 'pad') : a.keys[0] ? this.keyCap(a.keys[0]) : ''
+    if (a) return pad ? (a.pad ? this.padCap(a.pad) : '') : touch ? ui.has(a.icon) ? this.cap(ui.icon(a.icon), 'pad') : tap : a.keys[0] ? this.keyCap(a.keys[0]) : ''
     switch (action) {
       case 'move': return pad ? this.cap('L', 'pad') : touch ? tap : ['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((k) => this.keyCap(k)).join('')
       case 'look': return pad ? this.cap('R', 'pad') : touch ? tap : this.cap(ui.icon('mouse'))

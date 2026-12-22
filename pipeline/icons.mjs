@@ -1,5 +1,4 @@
-// Builds assets/icons.json: { name: { v: viewBox, d: path, by: author } } from game-icons.net (CC BY 3.0) and Phosphor (MIT),
-// and the icons part of engine/needs/ui.json, so that naming an action such as 'attack' packs its icon.
+// Builds assets/icons.json: { name: { v: viewBox, d: path, by: author } } from game-icons.net (CC BY 3.0) and Phosphor (MIT).
 // Run: node pipeline/icons.mjs [source folder] [assets folder]
 import fs from 'node:fs'
 import path from 'node:path'
@@ -95,10 +94,7 @@ for (const n of Object.keys(all)) if (!all[n]) delete all[n]
 if (bad.length) { console.error('Not found: ' + bad.join(', ')); process.exitCode = 1 }
 fs.writeFileSync(path.join(OUT, 'icons.json'), '{\n' + Object.keys(all).sort().map((n) => `${JSON.stringify(n)}:${JSON.stringify(all[n])}`).join(',\n') + '\n}\n')
 
-// ---- which icon each known action needs ----
-const file = path.join(ROOT, 'engine/needs/ui.json'), needs = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}, lost = []
-needs.iconWords = Object.fromEntries(Object.entries(KNOWN).map(([action, row]) => { if (!all[row[3]]) lost.push(`${action}: ${row[3]}`); return [action, [row[3]]] }))
+// The touch buttons and prompts of every action the engine knows look for these.
+const lost = Object.entries(KNOWN).filter(([, row]) => !all[row[3]]).map(([action, row]) => `${action}: ${row[3]}`)
 if (lost.length) { console.error('Actions whose icon does not exist: ' + lost.join(', ')); process.exitCode = 1 }
-fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, '{\n' + Object.entries(needs).map(([k, v]) => ` ${JSON.stringify(k)}: ${k === 'words' ? `{\n${Object.entries(v).map(([w, l]) => `  ${JSON.stringify(w)}: ${JSON.stringify(l)}`).join(',\n')}\n }` : JSON.stringify(v)}`).join(',\n') + '\n}\n')
-fs.mkdirSync(path.join(ROOT, '.cache'), { recursive: true }); fs.writeFileSync(path.join(ROOT, '.cache/icon-words.json'), JSON.stringify(Object.keys(words)))
 console.log(`${Object.keys(all).length} icons (${Object.keys(words).length} everyday words), ${(fs.statSync(path.join(OUT, 'icons.json')).size / 1048576).toFixed(1)} MB, ${Math.round(Object.values(all).reduce((s, i) => s + i.d.length, 0) / Object.keys(all).length)} bytes each`)
