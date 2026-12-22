@@ -100,7 +100,9 @@ async function check() {
   if (pocket.calls > 260) note(`${pocket.calls} draw calls on a phone.`, 'Aim for under 200. Use g.prop and g.scatter for repeated things (they are drawn together), and fewer different people at once.'); if (pocket.tris > 1.2e6) note(`${(pocket.tris / 1e6).toFixed(1)} million triangles on a phone.`, 'Aim for under a million. Use fewer or simpler models, or a smaller world.')
   if (desk.ms > 7) note(`One step of the game takes ${desk.ms.toFixed(1)} ms; it must stay well under 16.`, 'Look for loops over all entities inside loops over all entities; use g.near and g.nearest.')
   if (desk.sounds === 0) note('No sound was played.', "Add g.sfx('…') to the things that happen, and g.music('…'). Search: ./geco find --kind sfx jump"); if (desk.music === '' || desk.music === null && desk.sounds !== null) note('There is no music.', "Add music: { play: '…' } to game({ … }). Search: ./geco find --kind music calm")
-  const code = fs.readdirSync(game.dir).filter((f) => f.endsWith('.ts')).map((f) => fs.readFileSync(path.join(game.dir, f), 'utf8')).join('\n'); if (!/\b(win|lose)\s*\(/.test(code)) note('The game never calls g.win() or g.lose().', 'Give it an ending; the engine shows the result and offers to play again.')
+  const code = fs.readdirSync(game.dir).filter((f) => f.endsWith('.ts')).map((f) => fs.readFileSync(path.join(game.dir, f), 'utf8')).join('\n'), bare = code.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ''))
+  for (const [re, what, fix] of FOREIGN) { const m = re.exec(bare); if (m) note(`Your code uses ${what} (line ${bare.slice(0, m.index).split('\n').length} of the code).`, fix) }
+  if (!/\b(win|lose)\s*\(/.test(code)) note('The game never calls g.win() or g.lose().', 'Give it an ending; the engine shows the result and offers to play again.')
   const errors = printProblems(all); for (const n of notes) console.log('note: ' + n)
   console.log(`${rel(b.file)}  ${size(b.html.length)}. Biggest: ${b.sizes.filter(([k]) => k !== 'data:rapier').slice(0, 4).map(([k, n]) => `${k} ${size(n)}`).join(', ')}.`); console.log(`Played ${desk.time?.toFixed(0) ?? 0} s: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step. Drawn: ${desk.calls} calls and ${(desk.tris / 1000).toFixed(0)}k triangles, ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k on a phone.`)
   console.log(`${rel(await sheet(shots, shotFile(b, 'check')))}   (look at it)`)
@@ -109,6 +111,8 @@ async function check() {
   console.log(`${process.exitCode ? 'NOT READY: correct the errors above.' : notes.length ? 'No errors. Consider the notes above.' : 'All good.'}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
 }
 const shotsOf = (s) => s.shots
+/** What works in other engines and breaks here: pausing, bots, replays and online play all count in the game's own time. */
+const FOREIGN = [[/\bset(Timeout|Interval)\s*\(/, 'setTimeout or setInterval', 'Use g.after(seconds, fn), g.every(seconds, fn) or await g.wait(seconds): they stop with the pause menu and the scene.'], [/\b(Date\.now|performance\.now|new Date)\b/, 'the clock of the computer', 'Use g.time, the seconds since the scene started.'], [/\brequestAnimationFrame\s*\(/, 'requestAnimationFrame', 'Use g.frame((dt) => …) for looks and g.update((dt) => …) for rules.'], [/addEventListener\(\s*['"](key|mouse|pointer|touch|click|gamepad)/, 'its own listeners for keys, mouse or touch', 'List the actions in controls and read g.input: then controllers, phones, bots and online players work too.'], [/\blocalStorage\b/, 'localStorage', 'Write to g.save instead: g.save.best = 12. It is kept between visits.']]
 
 const help = () => `geco: make 3D games that ship as one HTML file. Start with GUIDE.md.\n\n${Object.values(COMMANDS).map((c) => `  ./geco ${c.use}\n      ${c.about}`).join('\n')}\n\nGames: ${listGames().join(', ') || 'none yet'}. Devices: ${Object.keys(DEVICES).join(', ')}.`
 try {

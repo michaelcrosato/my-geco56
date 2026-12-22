@@ -54,6 +54,10 @@ export interface HurtOptions {
 }
 export type EntityEvent = 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
 
+/** Events people often expect under another name. Events of your own may be called anything else. */
+const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }
+/** @internal says so when an event will never come under this name */
+export function misheard(event: string, where: string) { const to = EVENT_ALSO[String(event).toLowerCase()]; if (to) warn(`${where}('${event}'): the engine sends no event called "${event}".`, `It is called "${to}". (If it is an event of your own, give it another name.)`) }
 let nextId = 1
 /** Anything in the world. Change pos, yaw, vel or scale at any time and the engine keeps the model and physics in step. */
 export class Entity {
@@ -141,7 +145,7 @@ export class Entity {
   /** Runs fn whenever the event happens to this entity. Returns a function that stops it. */
   on(event: EntityEvent, fn: (a: any, b: any) => void) {
     if (typeof fn !== 'function') fail(`${this.label}.on('${event}') was given no function.`, `Example: e.on('${event}', (info) => …).`)
-    let l = this.handlers.get(event); if (!l) this.handlers.set(event, l = []); l.push(fn)
+    misheard(event, `${this.label}.on`); let l = this.handlers.get(event); if (!l) this.handlers.set(event, l = []); l.push(fn)
     return () => { const i = l!.indexOf(fn); if (i >= 0) l!.splice(i, 1) }
   }
   emit(event: EntityEvent, a?: any) {

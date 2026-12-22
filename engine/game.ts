@@ -1,6 +1,6 @@
 import { Object3D, Scene, Vector3 } from 'three'
 import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
-import { Entity, type EntityEvent, type EntityOptions } from './core/entity'
+import { Entity, misheard, type EntityEvent, type EntityOptions } from './core/entity'
 import { check, fail, guard, report, reports, setReportClock, suggest, warn } from './core/errors'
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
@@ -164,6 +164,7 @@ export class Game {
   on(event: EntityEvent, ...rest: any[]): () => void {
     const fn = rest.pop()
     if (typeof fn !== 'function') fail(`g.on('${event}', …) was given no function.`, `Example: g.on('touch', 'player', 'coin', (player, coin) => …).`)
+    if (rest.length) misheard(event, 'g.on')
     const l = { a: rest[0], b: rest[1], fn }
     let list = this.listeners.get(event); if (!list) this.listeners.set(event, list = []); list.push(l)
     return () => { const i = list!.indexOf(l); if (i >= 0) list!.splice(i, 1) }

@@ -56,6 +56,8 @@ export function closest(word: string, names: Iterable<string>, max = 3): string[
     const l = n.toLowerCase()
     let s = distance(w, l)
     if ((w.length > 2 && l.includes(w)) || (l.length > 2 && w.includes(l))) s = Math.min(s, 2)
+    // explode → explosion, vanishing → vanish: the same beginning
+    let same = 0; while (same < w.length && w[same] === l[same]) same++; if (same >= 4 && same >= w.length * 0.6) s = Math.min(s, 2)
     const shared = parts.filter((p) => l.includes(p)).length
     if (shared) s = Math.min(s, 4 - shared)
     if (s <= Math.max(2, Math.floor(w.length / 3))) scored.push([s, n])
