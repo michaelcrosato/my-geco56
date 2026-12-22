@@ -16,20 +16,24 @@ export function searchLibrary(query, { kind, style, kit } = {}) {
     const nameWords = name.toLowerCase().split(/[_/\d]+/).filter(Boolean).map(stem), tags = `${m.tags ?? ''} ${m.type ?? ''} ${m.kit ?? ''} ${m.style ?? ''} ${m.mood ?? ''} ${k}`.toLowerCase().split(/[\s,]+/).map(stem); let score = 0, all = true
     for (const w of words) { let s = 0; if (name === query.replace(/\s+/g, '_')) s = 12; if (nameWords[0] === w) s = Math.max(s, 8); else if (nameWords.includes(w)) s = Math.max(s, 6); else if (nameWords.some((x) => x.startsWith(w) || (x.length > 3 && w.startsWith(x)))) s = Math.max(s, 4); if (tags.includes(w)) s = Math.max(s, 4); else if (tags.some((x) => x.startsWith(w))) s = Math.max(s, 2.5); if (!s) for (const a of (SAME[w] ?? '').split(' ')) if (a && (nameWords.includes(a) || tags.includes(a))) s = 2; if (!s) all = false; score += s }
     if (words.length && !score) continue
-    out.push({ key, kind: k, name, m, score: score * (all ? 2 : 1) + (m.style === 'hero' ? 0.3 : 0) })
+    out.push({ key, kind: k, name, m, score: score * (all ? 2 : 1) + (m.style === 'hero' ? 0.3 : 0) + (m.best ? 1.2 : 0) })
   }
   const top = Math.max(0, ...out.map((x) => x.score)); return out.filter((x) => !words.length || x.score >= top * 0.34).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'en', { numeric: true }))
 }
 const TAIL = /_(\d+|[a-z]|red|blue|green|yellow|orange|purple|pink|white|black|brown|grey|gray|gold|silver|small|medium|large|big|long|short|left|right|dark|light)$/
 /** Folds variants of one thing into one line: barrel_1 (also _2 _3 _red). */
 export function foldVariants(hits) {
-  const by = new Map(); for (const h of hits) { const base = h.kind + ':' + h.name.replace(TAIL, ''), l = by.get(base); l ? l.push(h) : by.set(base, [h]) }
+  // A move is one thing, whichever bodies have it: hero.play('wave').
+  const RIG = { universal: 'people and mascots', toy: 'toy_ people', toy_large: 'big toys' }, moves = new Map(), rest = []
+  for (const h of hits) { const i = h.kind === 'clip' ? h.name.indexOf('/') : -1; if (i < 0) { rest.push(h); continue } const n = h.name.slice(i + 1), rig = h.name.slice(0, i), was = moves.get(n); if (was) was.who.push(RIG[rig] ?? rig); else { const x = { ...h, name: n, who: [RIG[rig] ?? rig] }; moves.set(n, x); rest.push(x) } } hits = rest
+  const by = new Map(); for (const h of hits) { const base = h.kind + ':' + (h.kind === 'clip' ? h.name : h.name.replace(TAIL, '')), l = by.get(base); l ? l.push(h) : by.set(base, [h]) }
   return [...by.values()].map((l) => ({ ...l[0], more: l.slice(1).map((h) => h.name.slice(l[0].name.replace(TAIL, '').length) || h.name) }))
 }
-export function describeAsset({ kind, name, m, more = [] }) {
+export function describeAsset({ kind, name, m, more = [], who }) {
   const s = [], kb = (m.needs ?? []).reduce((a, n) => a + (loadCatalog().get(n)?.b ?? 0), m.b ?? 0)
   if (m.size) s.push(m.size.map((v) => +v.toFixed(v < 10 ? 1 : 0)).join('×') + ' m'); if (m.tris) s.push(m.tris + ' tris'); if (m.dur) s.push(m.dur.toFixed(1) + ' s'); if (m.bpm) s.push(m.bpm + ' bpm'); if (m.loop) s.push('loops'); if (kb) s.push(Math.max(1, Math.round(kb / 1024)) + ' KB')
   if (m.type && m.type !== 'prop') s.push(m.type); if (m.style && m.style !== 'hero') s.push(m.style); if (m.parts?.length) s.push('parts: ' + m.parts.join(' ')); if (kind === 'model' && m.type === 'creature' && m.clips?.length) s.push('moves: ' + m.clips.join(' ')); if (m.kit) s.push('kit ' + m.kit); if (m.mood || m.genre) s.push([m.mood, m.genre].filter(Boolean).join(', '))
+  if (who) s.push('for ' + who.join(', '))
   return `${name.padEnd(24)} ${s.join(', ')}${more.length ? `   also ${more.slice(0, 14).join(' ')}${more.length > 14 ? ' …' : ''}` : ''}`
 }
 /** Renders assets side by side with their names. */
