@@ -20,7 +20,7 @@ function fight(g: any, spot: () => Place, hero: any, over: () => void) {
 game({
   title: 'Six Ways to Hurt', tagline: 'Read the floor.', look: 'cinematic', controls: ['attack', 'heavy', 'block', 'roll', 'interact'],
   scenes: {
-    play(g: any, p: any) {
+    play(g: any, p: any) { void 'dungeon'
       const l = g.level(['###########', '#.........#', '#.........#', '#..o...o..#', '#.........+', '#.........#', '#..o...o..#', '#.........#', '#.........#', '####+######'], { style: p.style ?? 'castle', dress: 0.4 })
       const hero = g.character('knight_m', { pos: l.at(5, 5), control: true, camera: 'top', hp: 100, hold: { right: 'sword_long', left: 'shield_round' }, fight: true }); g.music({ style: 'battle' })
       const f = fight(g, () => l.random({ from: hero, away: 6 }), hero, () => g.go('meadow')); if (p.foe) f.spawn(p.foe, l.random({ from: hero, away: 4 })); else if (!p.none) g.after(1, f.next); g.F = f

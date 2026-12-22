@@ -37,17 +37,19 @@ const l = g.level(`
 
 **Options**: `dress` 0 to 2 (furniture), `light`, `lamps: '#f88'`, `night`, `wall`, `floor`, `roof` (materials), `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
 
-**You get** `l.at(col, row, floor)`, `l.find('E')` (places), `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power` (dims all: `g.tween(l, { power: 0.1 }, 2)`), `l.size`, `l.remove()`.
+**You get** `l.at(col, row, floor)`, `l.find('E')` (places), `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)` (not behind walls), `l.nearest(p)` (place to stand), `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power` (dims all: `g.tween(l, { power: 0.1 }, 2)`), `l.size`, `l.remove()`.
 
-Light, shadows and reflections are done; use `g.light` only for what moves. From above, ceilings vanish.
+Light is done; use `g.light` only for what moves. **From above** (`'top'`, `'iso'`) ceilings vanish, walls that hide the floor are cut low, other rooms are quieter (`cut: false`: not). Whoever lands behind a wall comes back.
 
-**Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })` stands anywhere: `.open() .close() .lock() .unlock()`, `on('open')`. People up to 2.5 m fit through doors of old, sci-fi and toy styles, 2.1 m elsewhere.
+**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until no `enemy` is left there. Whole dungeon: `g.dungeon({ hold: true })`.
+
+**Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })` stands anywhere: `.open() .close() .lock() .unlock()`, `on('open')`. They let people of 2.5 m through, modern ones 2.1 m.
 
 **Drawn for you** (`at: [x, z]` levels the ground of a `g.world`):
 ```ts
 const d = g.dungeon({ style: 'crypt', rooms: 10, keys: 2, secrets: 1, seed: 7,
   enemy: (at, depth) => spawn(at, 20 + depth * 40), treasure: (at, value) => chest(at, value), exit: (at) => boss(at) })
-// d.start d.end d.order (rooms) d.keys d.spots d.map; keys work by themselves: g.on('key', (name) => …)
+// d.start d.end d.order (rooms) d.keys d.spots d.map; keys work by themselves
 g.city({ blocks: [4, 3], cars: 10, parks: 0.2, shops: 2 })         // .streets .parks .traffic
 g.village({ houses: 12, at: [40, -20] })                           // .houses .doors .spots
 g.building({ style: 'village', size: [14, 10], floors: 2, enterable: true, at: [0, 30] })   // or closed: { model: 'tavern' }
@@ -59,19 +61,14 @@ const a = g.arena({ shape: 'round', r: 16, style: 'temple', gates: 3, cover: 5 }
 **A crawl**
 ```ts
 import { game } from 'geco'
-game({ title: 'Keep', look: 'cinematic', controls: ['attack', 'block', 'roll'], play(g) {
-  const d = g.dungeon({ rooms: 8, exit: (at) => g.pickup({ shape: 'star', pos: at, get: () => g.win() }),
+game({ title: 'Keep', controls: ['attack', 'block', 'roll'], play(g) {
+  const d = g.dungeon({ rooms: 8, hold: true, exit: (at) => g.pickup({ shape: 'star', pos: at, get: () => g.win() }),
     enemy: (at) => { g.character('goblin', { pos: at, hp: 20, tag: 'enemy', brain: 'melee' }) } })
   g.character('knight_m', { pos: d.start, control: true, hp: 100, fight: true })
 } })
 ```
 **A climb**
 ```ts
-import { game } from 'geco'
-game({ title: 'Climb', look: 'candy', controls: ['jump'], play(g) {
-  g.sky({ time: 15 }); g.island({ at: [0, 0, 0], r: 6 })
-  for (let i = 0; i < 12; i++) { const x = Math.sin(i) * 3, y = 1 + i, z = 8 + i * 4; g.platform({ at: [x, y, z], move: i % 3 ? undefined : [[x + 4, y, z]] }) }
-  g.character('toy_knight', { pos: [0, 0, 0], control: true })
-} })
+g.island({ at: [0, 0, 0], r: 6 }); g.character('toy_knight', { pos: [0, 0, 0], control: true })
+for (let i = 0; i < 12; i++) g.platform({ at: [Math.sin(i) * 3, 1 + i, 8 + i * 4] })
 ```
-More: `examples/dungeon`, `examples/course`.

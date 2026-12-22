@@ -18,7 +18,7 @@ g.camera.look([12, 8, 12], [0, 1, 0], 40)                                    // 
 | fixed | security cameras | stays, turns to the target |
 
 - **Feel**: `g.camera.shake(0.4)`, `punch(8)` widens for a moment, `kick(0.02)` recoil, `lock(enemy)` keeps both in view, `cut()` jumps instead of gliding, `lag` how tightly it follows.
-- **Cutscenes**: `await g.camera.shot(from, to, lookFrom, lookTo, seconds)` (docs: story).
+- **Cutscenes**: `await g.camera.shot(from, to, lookFrom, lookTo, seconds)` (docs: story). An entrance: `await g.camera.portrait(boss, { seconds: 3 })` films a face, or the whole of anything big, from a free place in front of it, without walls or ceilings between.
 - **Focus**: `g.render.pipeline.post.dof = 0.7` blurs what is nearer or farther than the target.
 - **Split screen**: `players: { max: 2, split: true }`, then `player.camera` for each.
 - **Your own**: after `g.camera.look(…)` the three.js camera is yours: `g.frame(() => { g.camera.three.position.lerp(…) })`.

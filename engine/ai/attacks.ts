@@ -81,7 +81,7 @@ const MOVES: Record<AttackKind, Move> = {
   async cone(b, a, T) {
     const d = aimed(b, T), r = a.r + b.size(b.e), t = show(b, a, { shape: 'cone', at: flat(b.e, d, 0), dir: [d.x, 0, d.z], size: r, angle: a.arc }); ready(b.e, a.move ?? 'attack', a.windup, a.rest)
     await b.wait(Math.max(0, a.windup - 0.1)); b.shove(d, 5.5, 0.16); (b.g as any).sfx?.('whoosh', { at: b.e, volume: 0.8 }); await t
-    ;(b.g as any).fx?.(a.fx ?? 'swing', _v.copy(flat(b.e, d, r * 0.42)).setY(b.e.pos.y - (b.e._legs?.foot ?? 0) + Math.min(1.1, ((b.e as any).height ?? 1.6) * 0.55)).clone(), { dir: d, scale: r * 0.4, color: a.color ?? '#c9b8a4', sfx: false, shake: false, light: false }); land(b, a, t)
+    ;(b.g as any).fx?.(a.fx ?? 'swing', _v.copy(flat(b.e, d, r * 0.34)).setY(b.e.pos.y - (b.e._legs?.foot ?? 0) + Math.min(1.1, ((b.e as any).height ?? 1.6) * 0.55)).clone(), { dir: d, scale: r * 0.35, color: a.color ?? '#c9b8a4', sfx: false, shake: false, light: false }); land(b, a, t)
   },
   async slam(b, a, T) {
     const d = aimed(b, T), at = flat(b.e, d, clamp(b.e.dist(T), 0.2, b.size(b.e) + a.r * 0.75)), t = show(b, a, { shape: 'circle', at, size: a.r }); for (const m of a.move ? [a.move] : ['ground_pound', 'slam', 'heavy', 'attack']) if (ready(b.e, m, a.windup, a.rest)) break
@@ -92,7 +92,7 @@ const MOVES: Record<AttackKind, Move> = {
     await t; boom(b, a, at, 'shockwave', a.r / 5, 'explosion_small', 0.35); land(b, a, t); b.e.emit('slam', { at, r: a.r })
   },
   async charge(b, a, T) {
-    const e = b.e, d = aimed(b, T), size = b.size(e), w = Math.max(a.w!, size * 2 + 0.35), far = lane(b, d, a.r, size * 0.8), speed = a.speed || Math.max(11, e.legs.speed * 2.9), t = show(b, a, { shape: 'line', at: flat(e, d, 0), dir: [d.x, 0, d.z], size: [w, far + size] })
+    const e = b.e, d = aimed(b, T), size = b.size(e), w = Math.max(a.w!, size * 2 + 0.35), far = lane(b, d, a.r, size * 0.8), speed = a.speed || Math.max(11, e.legs.speed * 2.9), t = show(b, a, { shape: 'line', at: flat(e, d, 0), dir: [d.x, 0, d.z], size: [w, far + size] }); t.stay((far + 0.6) / speed)
     b.play('angry', { seconds: a.windup }) || b.play('roar', { seconds: a.windup }) || (e as any).charge?.(1); (b.g as any).sfx?.('growl', { at: e, volume: 0.7 }); await t; (e as any).charge?.(0); b.play(a.move ?? 'dash_attack', { seconds: Math.max(0.35, far / speed) }); (b.g as any).sfx?.('dash', { at: e, pitch: 0.75 }); (b.g as any).fx?.('dash', e.pos, { dir: { x: -d.x, y: 0, z: -d.z } })
     const x0 = e.pos.x, z0 = e.pos.z, hit = new Set<any>(); let lx = x0, lz = z0, slow = 0, crash = false; e.legs.rush(d.x, d.z, speed, (far + 0.6) / speed)
     for (let i = 0; i < 180; i++) {
@@ -116,7 +116,7 @@ const MOVES: Record<AttackKind, Move> = {
     await b.wait(Math.max(0, a.windup - 0.34) + 0.02)
   },
   async shot(b, a, T) {
-    const d = aimed(b, T), t = show(b, a, { shape: 'line', at: flat(b.e, d, b.size(b.e)), dir: [d.x, 0, d.z], size: [a.w!, lane(b, d, a.r)] }); const [up, go] = hands(b.e); if (!(a.move ? ready(b.e, a.move, a.windup, a.rest) : up && b.play(up, { seconds: a.windup }))) ready(b.e, 'cast', a.windup, a.rest); (b.g as any).sfx?.('reload', { at: b.e, volume: 0.3 })
+    const d = aimed(b, T), t = show(b, a, { shape: 'line', at: flat(b.e, d, b.size(b.e)), dir: [d.x, 0, d.z], size: [a.w!, lane(b, d, a.r)] }); t.stay(a.r / a.speed! * 0.8); const [up, go] = hands(b.e); if (!(a.move ? ready(b.e, a.move, a.windup, a.rest) : up && b.play(up, { seconds: a.windup }))) ready(b.e, 'cast', a.windup, a.rest); (b.g as any).sfx?.('reload', { at: b.e, volume: 0.3 })
     await t; if (!a.move && go) b.play(go, { speed: 1.4 }); fire(b, a, d.x, d.z); b.e.emit('attack', T)
   },
   async fan(b, a, T) {

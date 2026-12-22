@@ -72,6 +72,8 @@ export class Decal {
 export class Telegraph implements PromiseLike<void> {
   readonly pos = new Vector3(); readonly dir = new Vector3(0, 0, 1); done = false; cancelled = false
   /** When it lands, in g.time. */ readonly until: number; from?: Entity
+  /** @internal seconds after landing during which something still comes through here */ _stay = 0
+  /** @internal keeps the mark on the ground, fading, while a charge or a shot goes through */ stay(seconds: number) { this._stay = seconds; this._decal._life = Math.max(this._decal._life, this.seconds + seconds) }
   /** @internal */ _wait: Promise<void>; _r = 3; _w = 1; _half = 0.6; _hole = 0; _on?: Entity; _decal!: Decal
   constructor(readonly g: Game, readonly shape: string, readonly seconds: number) { this.until = g.time + seconds; this._wait = g.wait(seconds).then(() => { this.done = true }) }
   then<A = void, B = never>(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null) { return this._wait.then(() => this.cancelled ? new Promise<A>(() => {}) : ok ? ok() : undefined as any, bad) as Promise<A | B> }

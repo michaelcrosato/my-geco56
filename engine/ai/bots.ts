@@ -75,7 +75,7 @@ export class Autopilot {
   // ---- marks on the ground ----
   private minds = new Map<Telegraph, number>(); private out: { x: number; z: number; until: number; at: number } | null = null
   /** Marks of others that will land where it stands, or where it is about to step. */
-  private marks(x: number, z: number, more: number) { const e = this.e, now = this.g.time; let n = 0; for (const t of this.ai.dangers) if (!t.done && t._on !== e && t.from !== e && !(t.from?.team && t.from.team === e.team) && t.until - now < 2.2 && (this.minds.get(t) ?? 0) <= now && t.has([x, e.pos.y, z], more)) n++; return n }
+  private marks(x: number, z: number, more: number) { const e = this.e, now = this.g.time; let n = 0; for (const t of this.ai.dangers) if (t._on !== e && t.from !== e && !(t.from?.team && t.from.team === e.team) && t.until - now < 2.2 && (this.minds.get(t) ?? 0) <= now && t.has([x, e.pos.y, z], more)) n++; return n }
   /** Steps out of what is about to land. True while it does. */
   dodge(): boolean {
     const D = this.ai.dangers; if (!D.length) { if (this.minds.size) this.minds.clear(); this.out = null; return false } const e = this.e, g = this.g, now = g.time, k = this.skill, size = radiusOf(e)
@@ -87,7 +87,7 @@ export class Autopilot {
       for (const r of [0.6, 1.1, 1.6, 2.2, 3, 4, 5.2, 6.5]) { for (let j = 0; j < 16; j++) { const a = j / 16 * Math.PI * 2 + 0.1, dx = Math.sin(a), dz = Math.cos(a), x = e.pos.x + dx * r, z = e.pos.z + dz * r; if (this.marks(x, z, size + 0.2)) continue; const s = (this.out ? this.out.x * dx + this.out.z * dz : 0) * 0.5 - (foe ? (foe.pos.x - e.pos.x) * dx * 0.08 + (foe.pos.z - e.pos.z) * dz * 0.08 : 0); if ((!best || s > best.s) && this.ai.nav.straight(e, [x, e.pos.y, z], { as: e })) best = { x: dx, z: dz, s } } if (best) { this.out = { x: best.x, z: best.z, until: r, at: now }; break } }
       if (!best) { if (this.has('block')) { this.hold(['block']); this.guard = 0.3 } this.out = null; return false }
     }
-    let left = Infinity; for (const t of D) if (!t.done && t.has(e, size)) left = Math.min(left, t.until - now); const late = this.out!.until / Math.max(2, runOf(e) ?? 5) + 0.12 > left, roll = this.first('roll', 'dash', 'dodge', 'evade')
+    let left = Infinity; for (const t of D) if (t.has(e, size)) left = Math.min(left, Math.max(0.05, t.until - now)); const late = this.out!.until / Math.max(2, runOf(e) ?? 5) + 0.12 > left, roll = this.first('roll', 'dash', 'dodge', 'evade')
     if (this.hands.length) this.hold([]); this.legs.stop(); i.set({ dir: { x: this.out!.x, z: this.out!.z }, press: late && roll && g.clock.tick % 12 === 0 ? [roll] : [] }); return true
   }
   /** Somebody close by who is after it and can be reached. */

@@ -22,7 +22,7 @@ day()
 g.squad(g.all('soldier'), { formation: 'wedge' }).goTo([20, 6])     // line, column, wedge, block, ring
 ```
 
-**Asking the map**: `g.path(a, b)` corners or null · `g.nav.random(at, r)` a place that can be reached · `g.nav.reachable(a, b)` · `g.nav.floor(at)` nearest ground · `g.nav.straight(a, b)` · `g.nav.cover(at, from)` a hiding place. Options `{ as: entity }` or `{ r, h, jump, drop, swim }`.
+**Asking the map**: `g.path(a, b)` corners or null (to an entity: ends beside it) · `g.nav.random(at, r)` a place that can be reached · `g.nav.reachable(a, b)` · `g.nav.floor(at)` nearest ground · `g.nav.straight(a, b)` · `g.nav.cover(at, from)` a hiding place. Options `{ as: entity }` or `{ r, h, jump, drop, swim }`.
 
 **Telling the map**
 - **Doors** of a level are known. For your own: tag an entity `door` and give it `open(by)`, and `locked` if it can be. Ways lead through it, and walkers open it. Or `g.nav.door(gate, { open: () => gate.lift(), locked: () => !g.state.key })`.
@@ -39,7 +39,9 @@ for (const p of g.players) if (p.bot) g.bot(p, 'fighter', { skill: 0.6 })
 ```
 `fighter` `shooter` (any game with attack or fire) · `collector` (goes for the tag `pickup`) · `runner` (ahead, over gaps and hurdles) · `brawler` (pushes others off a platform and stays on it) · `follower`. They press the same buttons as people do, so your rules need nothing extra. Your own: `g.bot(p, (p, pilot, dt) => { pilot.legs.goTo(flag); if (p.entity.dist(foe) < 2) p.input.set({ press: ['attack'] }) })`.
 
-**In tests** the pilot's `goTo`, `fight` and `use` do this for the player's own character: they walk, take run-ups, jump gaps, open doors, block and dodge, and fail with the reason: *"could not reach (14, 2, 10): there is no way on. It got as far as (9.1, 0.0, 4.2)"*. In game code: `await g.autopilot().goTo(exit)`.
+**In tests** the pilot's `goTo`, `fight` and `use` do this for the player's own character: they walk, take run-ups, jump gaps, open doors, block, parry, step out of marks on the ground, choose what can be reached, and fail with the reason: *"could not beat orc: the locked door "gold" is in the way"*. `goTo(exit, { fight: true })` beats whoever attacks on the way. In game code: `await g.autopilot().goTo(exit)`, `.attack('enemy')`, `.reach('chest')`.
+
+`await t.explore({ until: 'boss', seconds: 300 })` plays by itself: fights, takes, uses, answers, visits the rooms and finds the exit. It gives `{ end: 'won' | 'lost' | 'stuck' | 'time' | until, seconds, killedBy, stuckAt, foes: { orc: { met, beaten, seconds, dealt, taken } } }`, which is all you need for balancing: run it over several seeds and log one line each. `until` is a scene, an event, a tag to get to, or a test.
 
 ## Pitfalls
 - Somebody 0.35 m wide needs a gap of about 0.8 m. Steps up to 0.4 m and slopes up to 50° can be walked.

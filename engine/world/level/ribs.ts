@@ -1,5 +1,5 @@
 // What gives a room its rhythm: pillars in halls, posts along the walls, and ribs or beams that cross the ceiling between them.
-import { CylinderGeometry, type BufferGeometry } from 'three'
+import { Color, CylinderGeometry, type BufferGeometry } from 'three'
 import type { LevelRoom } from './map'
 import { FLOOR, POOL, SOLID, type Lattice } from './lattice'
 import { Sheet } from './mesh'
@@ -8,6 +8,8 @@ import type { Surf } from './surface'
 
 /** Metres that are left of a pillar when it is seen from above. */
 export const STUMP = 0.95
+/** Freshly cut stone is lighter. */
+const CUT = new Color(2.1, 2.05, 1.95)
 export interface Post { s: Surf; w: number; d: number; base?: number; cap?: number }
 export interface Ribs {
   s: Surf; kind: 'beam' | 'arch'; /** Width and height of the beam. */ w: number; h: number; /** Cells from one to the next. */ every: number
@@ -65,7 +67,7 @@ export function addRibs(shell: Shell, o: Ribs, tall: number): { x: number; z: nu
 export function pillar(shell: Shell, P: NonNullable<Ribs['pillar']>, x: number, y: number, z: number, tall: number, room: number, capAt: number) {
   const { stills } = shell, w = P.r * 2, base = P.base ?? 0.5, cap = P.cap ?? 0.4, o = { room }
   // Hidden inside: its top when it is cut low, seen from above.
-  if (P.round) stills.geometry(P.s, (shell as any).stump ??= new CylinderGeometry(P.r * 0.95, P.r * 0.95, 0.06, 20), stills.matrix(x, y + STUMP - 0.04, z), o); else stills.box(P.s, w - 0.03, 0.06, w - 0.03, x, y + STUMP - 0.04, z, { ...o, round: 0 })
+  if (P.round) stills.geometry(P.s, (shell as any).stump ??= new CylinderGeometry(P.r * 0.95, P.r * 0.95, 0.06, 20), stills.matrix(x, y + STUMP - 0.04, z), { ...o, tint: CUT }); else stills.box(P.s, w - 0.03, 0.06, w - 0.03, x, y + STUMP - 0.04, z, { ...o, round: 0, tint: CUT })
   if (P.round) { const g = (shell as any).drum ??= roundPillar(P.r, tall, base, cap, capAt, stills.surfaces.tile(P.s)); stills.geometry(P.s, g, stills.matrix(x, y, z), o) }
   else { stills.box(P.s, w, tall, w, x, y + tall / 2, z, o); stills.box(P.s, w + 0.3, base * 0.55, w + 0.3, x, y + base * 0.275, z, o); stills.box(P.s, w + 0.14, base, w + 0.14, x, y + base / 2, z, o); stills.box(P.s, w + 0.14, cap * 0.5, w + 0.14, x, y + capAt - cap * 0.75, z, o); stills.box(P.s, w + 0.3, cap * 0.5, w + 0.3, x, y + capAt - cap * 0.25, z, o) }
 }
