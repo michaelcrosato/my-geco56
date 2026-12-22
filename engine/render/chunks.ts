@@ -140,7 +140,7 @@ uniform vec4 gTint, gFlash; uniform float gFill, gWhite;
   varying float vFade;
 #endif
 #ifdef GECO_WEAR
-  varying vec3 vGWear; uniform vec4 gWear;
+  varying vec3 vGWear; uniform vec4 gWear; uniform sampler2D gWearN; vec2 gecoStain( vec2 q ) { return ( texture2D( gWearN, q ).rg - 0.5 ) * 1.8 + 0.5; }
 #endif
 // Another colour with the light and dark of the surface kept.
 vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, vec3( 0.0 ) ), vec3( 0.25, 0.65, 0.1 ) ) / 0.18 ), 0.3, 1.75 ), vec3( 1.0 ) ); }
@@ -236,7 +236,7 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
 #ifdef GECO_WEAR
   if ( gWear.x > 0.0 ) {
     float w = gWear.x, wup = dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ), wall = smoothstep( 0.75, 0.3, abs( wup ) ), across = vGWear.x + vGWear.z; vec2 wq = ( abs( wup ) > 0.6 ? vGWear.xz : vec2( across, vGWear.y ) ) * gWear.z + gWear.w;
-    vec2 wa = texture2D( gCloudMap, wq * 0.09 ).gb, wb = texture2D( gCloudMap, wq * 0.41 + 0.3 ).gb, wc = texture2D( gCloudMap, wq * 1.3 + 0.7 ).gb; float wn = wa.x * 0.6 + wb.y * 0.4, foot = smoothstep( 1.0, 0.0, vGWear.y / gWear.y + ( wn - 0.5 ) * 1.6 ), run = texture2D( gCloudMap, vec2( across * 0.5, vGWear.y * 0.035 ) * gWear.z + 0.6 ).g * 0.65 + texture2D( gCloudMap, vec2( across * 1.7, vGWear.y * 0.06 ) * gWear.z ).g * 0.35;
+    vec2 wa = gecoStain( wq * 0.09 ), wb = gecoStain( wq * 0.41 + 0.3 ), wc = gecoStain( wq * 1.3 + 0.7 ); float wn = wa.x * 0.6 + wb.y * 0.4, foot = smoothstep( 1.0, 0.0, vGWear.y / gWear.y + ( wn - 0.5 ) * 1.6 ), run = gecoStain( vec2( across * 0.5, vGWear.y * 0.035 ) * gWear.z + 0.6 ).x * 0.65 + gecoStain( vec2( across * 1.7, vGWear.y * 0.06 ) * gWear.z ).x * 0.35;
     vec3 raw = diffuseColor.rgb; float wl = dot( raw, vec3( 0.25, 0.65, 0.1 ) );
     raw = mix( raw, mix( vec3( wl ), raw, 0.4 ) * 0.8 + vec3( 0.036, 0.032, 0.025 ), w * ( 0.55 + 0.45 * smoothstep( 0.38, 0.62, wn ) ) );
     float bare = smoothstep( 0.0, 0.05, wb.x * 0.5 + wc.y * 0.3 + wa.y * 0.2 - 0.79 + w * 0.22 ) * smoothstep( 0.25, 0.6, w ); raw = mix( raw, mix( vec3( 0.2, 0.15, 0.11 ), vec3( 0.34, 0.29, 0.23 ), wc.x ) * mix( 0.75, 1.15, wl ), 0.7 * bare );
@@ -307,7 +307,7 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
 }
 const none = v4(), noFill = { value: 0 }
 /** What a material may have of its own: tint, flash, light of its own and age. Whoever writes onBeforeCompile for a built-in material adds these too. */
-export const ownPaint = (m: { userData: Record<string, any> }) => { const u = m.userData; return { gTint: u.gTint ?? none, gFlash: u.gFlash ?? none, gFill: u.gFill ?? noFill, ...(u.gWear ? { gWear: u.gWear, gWearM: u.gWearM } : {}) } }
+export const ownPaint = (m: { userData: Record<string, any> }) => { const u = m.userData; return { gTint: u.gTint ?? none, gFlash: u.gFlash ?? none, gFill: u.gFill ?? noFill, ...(u.gWear ? { gWear: u.gWear, gWearM: u.gWearM, gWearN: u.gWearN } : {}) } }
 /** Uniforms for a hand-written ShaderMaterial that wants the engine's sun, wind and air. */
 export const globalUniforms = () => ({ ...GLOBALS, gTint: v4(), gFlash: v4(), gFill: { value: 0 } })
 export const GLOBAL_PARS = PARS + AIR_GLSL

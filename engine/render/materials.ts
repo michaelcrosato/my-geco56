@@ -3,6 +3,7 @@ import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
 import { check, fail, closest } from '../core/errors'
 import { clamp, toColor, type Tint } from '../core/math'
+import { worldNoise } from '../world/bake'
 
 /** How a surface looks. */
 export interface MaterialOptions {
@@ -95,8 +96,8 @@ export class Materials {
     if (!(amount >= 0 && amount <= 1)) fail(`${e.label}.wear(${amount}) is out of range.`, '0 is new, 0.5 weathered, 1 a ruin.'); if (!amount && !this.worn.has(e)) return
     const was = this.worn.get(e); if (was) { this.each(e, (x) => { if (x.userData.gWear) x.userData.gWear.value.x = amount }); return }
     const M = new Matrix4(); this.own(e.object); this.worn.set(e, M); e.object.updateWorldMatrix(true, true); this.place(e, M)
-    const box = _b.setFromObject(e.object), tall = Math.max(0.1, box.max.y - box.min.y), wide = Math.max(tall, box.max.x - box.min.x, box.max.z - box.min.z), wear = { value: new Vector4(amount, clamp(tall * 0.22, 0.05, 1), clamp(5 / wide, 0.5, 6), (e.id * 0.37) % 7) }
-    this.each(e, (x) => { if (x.isMeshBasicMaterial || x.isShaderMaterial) return; x.userData.gWear = wear; x.userData.gWearM = { value: M }; x.defines = { ...x.defines, GECO_WEAR: 1 }; x.needsUpdate = true })
+    const box = _b.setFromObject(e.object), tall = Math.max(0.1, box.max.y - box.min.y), wide = Math.max(tall, box.max.x - box.min.x, box.max.z - box.min.z), noise = { value: worldNoise(this.g) }, wear = { value: new Vector4(amount, clamp(tall * 0.22, 0.05, 1), clamp(5 / wide, 0.5, 6), (e.id * 0.37) % 7) }
+    this.each(e, (x) => { if (x.isMeshBasicMaterial || x.isShaderMaterial) return; x.userData.gWear = wear; x.userData.gWearM = { value: M }; x.userData.gWearN = noise; x.defines = { ...x.defines, GECO_WEAR: 1 }; x.needsUpdate = true })
   }
   /** Its stains stay on it when it moves. */
   private place(e: Entity, M: Matrix4) { e._ob.matrixWorld.decompose(_p, _q, _s); M.compose(_p, _q, _s.set(1, 1, 1)).invert() }
