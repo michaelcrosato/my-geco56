@@ -1,12 +1,12 @@
-import { PerspectiveCamera, Quaternion, Vector3, Euler, Matrix4 } from 'three'
+import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Euler, Matrix4 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest } from '../core/errors'
 import { angleTo, clamp, damp, dampAngle, fxRng, noise2, toVec, wrapAngle, type Place } from '../core/math'
 
-export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'fixed' | 'free'
+export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'
 export interface CameraOptions {
-  /** 'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'fixed' stays put and watches, 'free' is moved by your code. */
+  /** 'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'rail' runs along a path with the target, 'fixed' stays put and watches, 'free' is moved by your code. */
   mode?: CameraMode
   /** Metres from what it follows. */
   distance?: number
@@ -26,12 +26,20 @@ export interface CameraOptions {
   zoom?: [number, number]
   /** Lets the player drag or push the edge to move the view (strategy games). */
   pan?: boolean
-  /** Keeps the view inside [minX, minZ, maxX, maxZ]. */
+  /** Keeps the view inside [minX, minZ, maxX, maxZ]. With 'side' it is [left, bottom, right, top] of what may be seen, along its line and in height. */
   bounds?: [number, number, number, number]
   /** Radians per second for 'orbit'. */
   spin?: number
   /** Looks this far ahead of a moving target, in metres. */
   lead?: number
+  /** Metres a target may jump before a 'side' view follows it up. Default 1.9. Landing somewhere higher or lower always moves the view. */
+  slack?: number
+  /** For 'rail': the line the target walks along, at least two places. The view stays distance behind it on that line and height above, and turns with it. */
+  path?: Place[]
+  /** For 'rail': 'left' or 'right' looks at the line from that side, for side-scrollers that bend. Default from behind. */
+  from?: 'behind' | 'left' | 'right'
+  /** Seconds to glide over from the view before. Default 0.7. 0 cuts. */
+  blend?: number
   /** Set false to let it pass through walls. */
   collide?: boolean
   /** Lets the player turn it. Default true for 'third' and 'first'. */
@@ -39,19 +47,42 @@ export interface CameraOptions {
   /** Lowest and highest the player can look, in radians: [down, up]. */
   pitchLimits?: [number, number]
 }
+/** A change of view for a part of the level. */
+export interface CameraHintOptions {
+  /** Middle of the place where it holds. */
+  at: Place
+  /** Radius of that place. */
+  r?: number
+  /** Or [width, height, depth] of it. */
+  size?: [number, number, number]
+  /** Moves the view towards this: a door, a boss, a view. An entity or a place. */
+  look?: Place
+  /** How far towards it, 0 to 1. Default 0.4. */
+  share?: number
+  /** Metres from the target, instead of the usual ones. */
+  distance?: number
+  /** Moves what it aims at up or down, in metres. */
+  height?: number
+  /** Looks down by this much, in radians. */
+  pitch?: number
+  /** Direction it looks along, in radians. */
+  yaw?: number
+  fov?: number
+}
 const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'height' | 'pitch' | 'fov' | 'lag' | 'turn' | 'lead' | 'collide'>>> = {
-  third: { distance: 5.2, height: 1.5, pitch: 0.28, fov: 58, lag: 14, turn: true, lead: 0, collide: true },
+  third: { distance: 5.2, height: 1.5, pitch: 0.28, fov: 58, lag: 14, turn: true, lead: 0.55, collide: true },
   first: { distance: 0, height: 1.62, pitch: 0, fov: 74, lag: 60, turn: true, lead: 0, collide: false },
   top: { distance: 20, height: 0.5, pitch: 1.15, fov: 42, lag: 7, turn: false, lead: 1.5, collide: false },
   iso: { distance: 34, height: 0.5, pitch: 0.7, fov: 24, lag: 7, turn: false, lead: 1, collide: false },
-  side: { distance: 15, height: 1.8, pitch: 0.12, fov: 40, lag: 7, turn: false, lead: 2, collide: false },
+  side: { distance: 15, height: 1.6, pitch: 0.12, fov: 40, lag: 11, turn: false, lead: 2.4, collide: false },
   chase: { distance: 5, height: 1.3, pitch: 0.21, fov: 62, lag: 10, turn: false, lead: 0, collide: true },
   orbit: { distance: 12, height: 1, pitch: 0.35, fov: 45, lag: 6, turn: false, lead: 0, collide: false },
   group: { distance: 12, height: 0.5, pitch: 0.75, fov: 42, lag: 4, turn: false, lead: 0, collide: false },
+  rail: { distance: 7, height: 2.6, pitch: 0, fov: 52, lag: 7, turn: false, lead: 0, collide: false },
   fixed: { distance: 0, height: 1, pitch: 0, fov: 50, lag: 8, turn: false, lead: 0, collide: false },
   free: { distance: 0, height: 0, pitch: 0, fov: 55, lag: 100, turn: false, lead: 0, collide: false },
 }
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), UP = new Vector3(0, 1, 0)
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
 
 /** What the chase view reads from the thing it follows, if it is there. */
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean }
@@ -73,6 +104,7 @@ export class CameraRig {
   /** @internal 1 while its hero fights at close quarters: steps back and to the side, so that the foe is not hidden behind the hero. */ duel = 0; private brawl = 0
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
+  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; private over = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place }
   /** Is a cutscene shot running? */
   get inShot() { return !!this.film }
@@ -84,10 +116,13 @@ export class CameraRig {
     if (!target) fail('g.camera.follow() was given nothing to follow.', 'Pass an entity, a list of entities or a place: g.camera.follow(hero, "third").')
     const mode = opt.mode ?? (Array.isArray(target) && target[0] instanceof Entity ? 'group' : 'third')
     if (!DEFAULTS[mode]) fail(`g.camera.follow(): there is no mode "${mode}".`, suggest(mode, Object.keys(DEFAULTS)))
-    const same = this.mode === mode && this.target === target
+    const same = this.mode === mode && this.target === target, was = this.mode, cam = this.three
     this.mode = mode; this.o = opt; this.target = target instanceof Entity || (Array.isArray(target) && target[0] instanceof Entity) ? target as any : toVec(target as Place, new Vector3(), (x, z) => this.g.groundAt(x, z))
-    this.distance = opt.distance ?? DEFAULTS[mode].distance; this.dolly = 1
-    if (!same) { this.pitch = opt.pitch ?? DEFAULTS[mode].pitch; this.yaw = opt.yaw ?? (mode === 'iso' ? Math.PI * 0.75 : mode === 'side' ? Math.PI : target instanceof Entity && (mode === 'third' || mode === 'first' || mode === 'chase') ? target.yaw : 0); this.fresh = true }
+    if (mode === 'rail') this.lay(opt.path); else this.track = undefined
+    const tall = (target as any).height as number | undefined; this.distance = opt.distance ?? (mode === 'side' && target instanceof Entity && tall ? 9 + 3.4 * clamp(tall, 0.4, 3) : DEFAULTS[mode].distance); if (!same) this.dolly = 1
+    // From one way of looking to another it glides, unless there was nothing to look at before.
+    if (!same && was !== 'free' && !this.fresh && (opt.blend ?? 0.7) > 0 && !this.film) this.from = { p: cam.position.clone(), q: cam.quaternion.clone(), t: 0, s: opt.blend ?? 0.7, at: this.aim.clone(), fov: cam.fov }
+    if (!same) { this.pitch = opt.pitch ?? DEFAULTS[mode].pitch; this.yaw = opt.yaw ?? (mode === 'iso' ? Math.PI * 0.75 : mode === 'side' ? (target as any).skills?.plane === 'z' ? Math.PI / 2 : Math.PI : target instanceof Entity && (mode === 'third' || mode === 'first' || mode === 'chase') ? target.yaw : 0); this.fresh = true }
     return this
   }
   /** @internal How often the game has placed the view itself, and whether a test holds it. */ looks = 0; held = false
@@ -109,7 +144,21 @@ export class CameraRig {
   /** Widens the view for a moment. */
   punch(degrees = 6) { this.punchFov = Math.max(this.punchFov, degrees) }
   /** Jumps to the right place at once, without gliding. */
-  cut() { this.fresh = true; this.g.render.pipeline.cut() }
+  cut() { this.fresh = true; this.from = undefined; this.g.render.pipeline.cut() }
+  /**
+   * Changes the view while its target is in a part of the level: g.camera.hint({ at: [40, 3, 0], r: 8, look: boss, distance: 20 }). It glides there and back.
+   * Gives back a function that takes the hint away.
+   */
+  hint(o: CameraHintOptions): () => void {
+    check(o, 'CameraHintOptions', 'g.camera.hint'); if (!o.r && !o.size) fail('g.camera.hint() needs the size of the place.', 'Give r, a radius, or size: [width, height, depth].')
+    const h = { o, at: toVec(o.at, new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.camera.hint at'), k: 0 }; this.hints.push(h); return () => { const i = this.hints.indexOf(h); if (i >= 0) this.hints.splice(i, 1) }
+  }
+  private lay(path?: Place[]) {
+    if (!Array.isArray(path) || path.length < 2) fail("g.camera.follow(): mode 'rail' needs a path of at least two places.", "Give the line the hero walks along: { mode: 'rail', path: [[0, 0], [0, 40], [30, 60]] }.")
+    const c = new CatmullRomCurve3(path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z), 'camera path')), false, 'centripetal'), length = c.getLength(), n = Math.max(2, Math.ceil(length / 0.5)); c.arcLengthDivisions = n * 2; c.updateArcLengths(); this.track = { points: Array.from({ length: n + 1 }, (_, i) => c.getPointAt(i / n)), step: length / n, length, s: -1 }
+  }
+  /** A place on the path; beyond its ends it goes on straight. */
+  private onPath(s: number, out: Vector3) { const { points: p, step } = this.track!, n = p.length - 1, u = s / step, i = clamp(Math.floor(u), 0, n - 1); return out.copy(p[i]).lerp(_g.copy(p[i + 1]), u - i) }
   /** Keeps another entity in view with the target. Pass nothing to let go. */
   lock(e?: Entity) { this.locked = e }
   /** Turns the view by the player's look input (radians). Called by the input system. */
@@ -145,7 +194,7 @@ export class CameraRig {
     if (this.mode === 'chase' && this.target instanceof Entity) { this.chase(dt, this.target as Entity & ChaseTarget, fov); return }
     const T = this.target; let speed = 0
     const at = _a
-    if (T instanceof Entity) { at.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); speed = Math.hypot(T.vel.x, T.vel.z) }
+    if (T instanceof Entity) { at.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); speed = Math.hypot(T.vel.x, T.vel.z); if ((T as any).pivot && !T.parent) at.y += (T as any).mover?.lift ?? 0 }
     else if (Array.isArray(T)) {
       const alive = T.filter((e) => e.alive); const list = alive.length ? alive : T; const lo = _b.set(Infinity, Infinity, Infinity), hi = _c.set(-Infinity, -Infinity, -Infinity)
       for (const e of list) { lo.min(e._ob.position); hi.max(e._ob.position) }
@@ -154,12 +203,25 @@ export class CameraRig {
     } else if (T) at.copy(T)
     // The point it aims at: eased, with height eased more, so steps and hops do not jolt the picture.
     const h = o.height ?? ((T as any)?.eye && this.mode !== 'top' && this.mode !== 'iso' && this.mode !== 'group' ? (T as any).eye * (this.mode === 'first' ? 1 : 0.92) : D.height)
-    const leadLen = o.lead ?? D.lead
-    if (leadLen && T instanceof Entity) { const k = Math.min(1, speed / 5); this.lead.lerp(_b.copy(T.vel).setY(0).normalize().multiplyScalar(leadLen * k), 1 - Math.exp(-2.5 * dt)); at.add(this.lead) }
+    const leadLen = o.lead ?? D.lead, foot = at.y
+    if (leadLen && T instanceof Entity) { const top = (T as any).speed ?? 5, k = Math.min(this.mode === 'side' ? 1.5 : 1, speed / Math.max(2, top)); this.lead.lerp(_b.copy(T.vel).setY(0).normalize().multiplyScalar(speed > 0.3 ? leadLen * k : 0), 1 - Math.exp(-(this.mode === 'side' ? speed > 0.3 ? 1.9 : 0.8 : 2.5) * dt)); if (this.fresh) this.lead.set(0, 0, 0); at.add(this.lead) }
+    if (this.mode === 'rail' && this.track) { this.ride(dt, at, h, T instanceof Entity ? speed : 0, lag, fov); return }
+    // Seen from the side, small jumps leave the picture alone: it rises when the hero has landed higher up, and at once only when he leaves its middle.
+    if (this.mode === 'side' && T instanceof Entity) {
+      const on = (T as any).grounded !== false || ['climb', 'rope', 'hang', 'rail', 'zip'].includes((T as any).doing), up = o.slack ?? 1.9, d = foot - this.level; if (this.fresh || Math.abs(d) > 14) this.level = foot
+      else if (on) this.level += d * (1 - Math.exp(-4.2 * dt)); else if (d > up) this.level += (d - up) * (1 - Math.exp(-9 * dt)); else if (d < -0.4) this.level += (d + 0.4) * (1 - Math.exp(-10 * dt))
+      this.look1 = damp(this.look1, !on && T.vel.y < -9 ? clamp((T.vel.y + 9) * 0.16, -2.4, 0) : 0, 3, dt); at.y = this.level + this.look1
+    }
     at.y += h
+    // Parts of the level may ask for another view.
+    let far = 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
+      const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
+      if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) tilt += (q.pitch - this.pitch) * k; if (q.yaw !== undefined) swing += angleTo(this.yaw, q.yaw) * k; if (q.fov) fov += (q.fov - fov) * k
+    } }
     if (this.fresh) this.aim.copy(at)
-    else { const k = 1 - Math.exp(-lag * dt); this.aim.x += (at.x - this.aim.x) * k; this.aim.z += (at.z - this.aim.z) * k; this.aim.y = damp(this.aim.y, at.y, this.mode === 'first' ? 30 : Math.abs(at.y - this.aim.y) > 1.5 ? 14 : 8, dt) }
-    if (o.bounds) { this.aim.x = clamp(this.aim.x, o.bounds[0], o.bounds[2]); this.aim.z = clamp(this.aim.z, o.bounds[1], o.bounds[3]) }
+    else { const k = 1 - Math.exp(-lag * dt); this.aim.x += (at.x - this.aim.x) * k; this.aim.z += (at.z - this.aim.z) * k; this.aim.y = damp(this.aim.y, at.y, this.mode === 'first' ? 30 : this.mode === 'side' ? 14 : 7 + 8 * clamp(Math.abs(at.y - this.aim.y) - 0.8), dt) }
+    if (o.bounds && this.mode === 'side') { const b = o.bounds, z = Math.abs(Math.cos(this.yaw)) > 0.7 ? 'x' : 'z', hh = Math.tan(fov * Math.PI / 360) * this.distance * far, hw = hh * cam.aspect, fit = (v: number, a: number, c: number, r: number) => c - a < 2 * r ? (a + c) / 2 : clamp(v, a + r, c - r); this.aim[z] = fit(this.aim[z], b[0], b[2], hw); this.aim.y = fit(this.aim.y, b[1], b[3], hh) }
+    else if (o.bounds) { this.aim.x = clamp(this.aim.x, o.bounds[0], o.bounds[2]); this.aim.z = clamp(this.aim.z, o.bounds[1], o.bounds[3]) }
 
     if (this.mode === 'first') {
       const e = T as Entity; cam.position.copy(this.aim); this.focus = 12
@@ -172,13 +234,19 @@ export class CameraRig {
       if (this.locked?.alive) { const d = _b.copy(this.locked._ob.position).sub(at); this.yaw = dampAngle(this.yaw, Math.atan2(d.x, d.z), 6, dt); this.pitch = damp(this.pitch, clamp(0.3 - d.y * 0.05, 0.05, 0.7), 3, dt) }
       else if (this.idle > 1.2 && speed > 1.5 && o.turn !== false) { const go = Math.atan2(T.vel.x, T.vel.z), off = angleTo(this.yaw, go); if (Math.abs(off) < 2.4) this.yaw += off * (1 - Math.exp(-0.9 * dt * Math.min(1, this.idle - 1.2))) }
     }
-    this.brawl = this.mode === 'third' ? damp(this.brawl, this.duel, 2.6, dt) : 0; const rise = this.pitch + 0.11 * this.brawl
-    const dir = _b.set(-Math.sin(this.yaw) * Math.cos(rise), Math.sin(rise), -Math.cos(this.yaw) * Math.cos(rise))
-    let dist = this.mode === 'group' ? this.near : this.distance
+    this.brawl = this.mode === 'third' ? damp(this.brawl, this.duel, 2.6, dt) : 0; const rise = Math.min(1.45, this.pitch + tilt + this.over + 0.11 * this.brawl), way = this.yaw + swing
+    const dir = _b.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise))
+    let dist = (this.mode === 'group' ? this.near : this.distance) * far
+    // Whoever runs towards the view needs more room before them.
+    if (this.mode === 'third' && T instanceof Entity) { const to = speed > 1 ? clamp((T.vel.x * dir.x + T.vel.z * dir.z) / Math.max(3, (T as any).speed ?? 5)) : 0; this.look1 = damp(this.look1, to, 1.8, dt); dist *= 1 + 0.16 * this.look1 }
     if (this.locked?.alive && this.mode === 'third') dist *= 1.2; dist *= 1 + 0.14 * this.brawl
     const side = o.shoulder ?? 0.62 * this.brawl; if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
     if (o.collide ?? D.collide) {
-      const hit = this.g.physics.sweep(this.seat, dir, 0.22, { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }), want = hit ? Math.max(0.55, hit.dist - 0.05) / dist : 1
+      // What it aims at may lag behind or lie beside the hero: it must not be on the other side of a wall.
+      if (T instanceof Entity) { _h.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); _h.y += h; const gap = _k.copy(this.seat).sub(_h).length(); if (gap > 0.05) { const w = this.g.physics.sweep(_h, _k, 0.2, { max: gap, ignore: [T], tag: '\u0000none' }); if (w) this.seat.copy(_h).addScaledVector(_k, Math.max(0, w.dist - 0.02) / gap) } }
+      const ask = { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }, free = (d: Vector3) => this.g.physics.sweep(this.seat, d, 0.22, ask)?.dist ?? dist, room = free(dir), want = room < dist ? Math.max(0.12, room - 0.05) / dist : 1
+      // With a wall right behind, it looks down from higher up instead of into the back of a head.
+      let up = 0; if (this.mode === 'third') { const base = rise - this.over, at0 = (p: number) => { _k.set(-Math.sin(way) * Math.cos(p), Math.sin(p), -Math.cos(way) * Math.cos(p)); return free(_k) }, low = this.over > 0.02 ? at0(base) : room; if (low < Math.min(2, dist * 0.42)) { let best = low * 1.35 + 0.3; for (const x of [0.45, 0.9]) if (base + x < 1.45) { const q = at0(base + x); if (q > best) { best = q * 1.25; up = x } } } } this.over = this.fresh ? up : damp(this.over, up, up > this.over ? 5 : 1.6, dt)
       this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly
     }
     cam.position.copy(this.seat).addScaledVector(dir, dist)
@@ -187,6 +255,18 @@ export class CameraRig {
     const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
     cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.finish(dt, fov); this.fresh = false
+  }
+  /** Runs along a line with its target: behind it, or beside it. */
+  private ride(dt: number, at: Vector3, h: number, speed: number, lag: number, fov: number) {
+    const t = this.track!, cam = this.three, o = this.o, fresh = this.fresh, k = fresh ? 1 : 1 - Math.exp(-lag * dt), p = t.points; let best = Infinity, s = 0
+    // The nearest place on the line, near where it was, so that lines that cross themselves do not confuse it.
+    const a = fresh || t.s < 0 ? 0 : Math.max(0, Math.floor(t.s / t.step) - 24), z = fresh || t.s < 0 ? p.length - 1 : Math.min(p.length - 1, a + 48); for (let i = a; i < z; i++) { const u = _b.copy(p[i + 1]).sub(p[i]), l = u.lengthSq() || 1, f = clamp(_c.copy(at).sub(p[i]).dot(u) / l), d = _c.addScaledVector(u, -f).lengthSq(); if (d < best) { best = d; s = (i + f) * t.step } }
+    // Beyond the ends it goes on straight.
+    if (s < 0.01) s = Math.min(0, _c.copy(at).sub(p[0]).dot(_b.copy(p[1]).sub(p[0]).normalize())); else if (s > t.length - 0.01) s = t.length + Math.max(0, _c.copy(at).sub(p[p.length - 1]).dot(_b.copy(p[p.length - 1]).sub(p[p.length - 2]).normalize()))
+    t.s = fresh || t.s < 0 ? s : t.s + (s - t.s) * k; const mid = this.onPath(t.s, new Vector3()), high = this.level = fresh ? at.y : damp(this.level, at.y, (this.target as any)?.grounded === false && Math.abs(at.y - this.level) < 1.9 ? 0.6 : 5, dt), side = o.from === 'left' ? 1 : o.from === 'right' ? -1 : 0, dist = this.distance
+    if (side) { this.onPath(t.s + 1.5, _b); this.onPath(t.s - 1.5, _c); const along = _b.sub(_c).setY(0).normalize(), ahead = o.lead ?? 1.5; this.aim.copy(mid).setY(high + h * 0.55).addScaledVector(along, ahead); cam.position.copy(this.aim).add(_c.set(along.z * side, 0.14, -along.x * side).multiplyScalar(dist)) }
+    else { this.onPath(t.s - dist, cam.position); cam.position.y += high - mid.y + h; this.onPath(t.s + (o.lead || dist * 0.75), this.aim); this.aim.y += high - mid.y + 0.7; _c.copy(at).sub(mid).setY(0); cam.position.addScaledVector(_c, 0.55); this.aim.addScaledVector(_c, 0.4) }
+    cam.lookAt(this.aim); this.syncAngles(); this.focus = cam.position.distanceTo(at); void speed; this.finish(dt, fov); this.fresh = false
   }
   // The chase view keeps its own up and forward, so it can follow a road through hills and loops.
   private cu = new Vector3(0, 1, 0); private cf = new Vector3(0, 0, 1); private rise = 0; private stretch = 0; private wide = 0; private lean = 0
@@ -211,7 +291,10 @@ export class CameraRig {
   }
   /** Shake, lean and field of view, shared by every mode. */
   private finish(dt: number, fov: number) {
-    const cam = this.three
+    const cam = this.three, f = this.from
+    if (f) { // gliding over from the view before, which goes along with what is looked at
+      f.t += dt; const u = clamp(f.t / f.s), k = u * u * u * (u * (u * 6 - 15) + 10); f.p.add(_g.copy(this.aim).sub(f.at).multiplyScalar(f.t > dt * 1.5 ? 1 : 0)); f.at.copy(this.aim); cam.position.lerp(f.p, 1 - k); cam.quaternion.slerp(f.q, 1 - k); fov = f.fov + (fov - f.fov) * k; cam.fov = fov; if (u >= 1) this.from = undefined
+    }
     if (this.trauma > 0) { const k = this.trauma * this.trauma, t = this.t * 22; _e.set(noise2(t, 1.3) * 0.07 * k, noise2(t, 7.7) * 0.07 * k, noise2(t, 13.1) * 0.09 * k); cam.quaternion.multiply(_q.setFromEuler(_e)); cam.position.add(_c.set(noise2(t, 21) * 0.25 * k, noise2(t, 29) * 0.25 * k, 0).applyQuaternion(cam.quaternion)); this.trauma = Math.max(0, this.trauma - dt * 1.5) }
     if (this.roll) cam.rotateZ(this.roll)
     this.kickP = damp(this.kickP, 0, 9, dt); this.punchFov = damp(this.punchFov, 0, 5, dt)
@@ -220,4 +303,4 @@ export class CameraRig {
     const want = Math.min(105, (fov + this.punchFov) * tall); if (Math.abs(cam.fov - want) > 0.01) cam.fov = this.fresh ? want : damp(cam.fov, want, 10, dt)
   }
 }
-void fxRng; void _m; void UP
+void fxRng

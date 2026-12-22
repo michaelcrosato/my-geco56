@@ -636,13 +636,68 @@
     }
    }
   },
+  "CameraHintOptions": {
+   "doc": "A change of view for a part of the level.",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Middle of the place where it holds."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of that place."
+    },
+    "size": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Or [width, height, depth] of it."
+    },
+    "look": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Moves the view towards this: a door, a boss, a view. An entity or a place."
+    },
+    "share": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far towards it, 0 to 1. Default 0.4."
+    },
+    "distance": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the target, instead of the usual ones."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Moves what it aims at up or down, in metres."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Looks down by this much, in radians."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Direction it looks along, in radians."
+    },
+    "fov": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "CameraOptions": {
    "doc": "",
    "props": {
     "mode": {
      "type": "CameraMode",
      "optional": true,
-     "doc": "'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'fixed' stays put and watches, 'free' is moved by your code."
+     "doc": "'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'rail' runs along a path with the target, 'fixed' stays put and watches, 'free' is moved by your code."
     },
     "distance": {
      "type": "number",
@@ -692,7 +747,7 @@
     "bounds": {
      "type": "[number, number, number, number]",
      "optional": true,
-     "doc": "Keeps the view inside [minX, minZ, maxX, maxZ]."
+     "doc": "Keeps the view inside [minX, minZ, maxX, maxZ]. With 'side' it is [left, bottom, right, top] of what may be seen, along its line and in height."
     },
     "spin": {
      "type": "number",
@@ -703,6 +758,26 @@
      "type": "number",
      "optional": true,
      "doc": "Looks this far ahead of a moving target, in metres."
+    },
+    "slack": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres a target may jump before a 'side' view follows it up. Default 1.9. Landing somewhere higher or lower always moves the view."
+    },
+    "path": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "For 'rail': the line the target walks along, at least two places. The view stays distance behind it on that line and height above, and turns with it."
+    },
+    "from": {
+     "type": "\"behind\" | \"left\" | \"right\"",
+     "optional": true,
+     "doc": "For 'rail': 'left' or 'right' looks at the line from that side, for side-scrollers that bend. Default from behind."
+    },
+    "blend": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to glide over from the view before. Default 0.7. 0 cuts."
     },
     "collide": {
      "type": "boolean",
@@ -10425,6 +10500,13 @@
    "name": "forward",
    "sig": "forward",
    "doc": "Flat direction the camera looks along.",
+   "file": "engine/render/camera.ts"
+  },
+  {
+   "on": "CameraRig",
+   "name": "hint",
+   "sig": "hint(o: CameraHintOptions): () => void",
+   "doc": "Changes the view while its target is in a part of the level: g.camera.hint({ at: [40, 3, 0], r: 8, look: boss, distance: 20 }). It glides there and back. Gives back a function that takes the hint away.",
    "file": "engine/render/camera.ts"
   },
   {

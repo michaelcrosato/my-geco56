@@ -7,7 +7,7 @@ import type { Entity } from '../core/entity'
 import type { Player } from '../input/input'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import { fail, suggest, warn } from '../core/errors'
-import { clamp, dampAngle, wrapAngle, yawOf } from '../core/math'
+import { clamp, dampAngle, wrapAngle, yawOf, type Tint } from '../core/math'
 import { GROUPS } from '../physics/physics'
 import type { Mover } from './controller'
 
@@ -83,6 +83,7 @@ const _a = new Vector3(), _b = new Vector3(), _n = new Vector3(), _t = new Vecto
 
 export class Skills implements SkillsOptions {
   wall = false; ledge = false; glide: boolean | number = false; pound: boolean | number = false; slide = false; stomp: boolean | number = false
+  /** Colour of the cloth people glide under. false: none. */ glider?: Tint | false
   /** Dashes before it must land again. */ dashes = 1
   /** The special move it is making, or nothing. */ state: Doing | '' = ''
   /** Seconds since that began. */ t = 0
@@ -173,7 +174,7 @@ export class Skills implements SkillsOptions {
   /** Jumps off a wall. */
   private kick() {
     const e = this.e, n = this.n, g = e.g, again = this.same.dot(n) > 0.9; this.set(''); this.same.copy(n); e._fresh(); this.left = this.dashes; this.air = 0
-    e.jumpUp(e.jumpHeight * (again ? 0.5 : 0.95), 'wall'); const v = Math.max(6, e.speed * 1.12); e.vel.x = n.x * v; e.vel.z = n.z * v; if (!e.strafe) e.yaw = yawOf(n.x, n.z); this.lock = 0.2; this.again = 0.1; this.wallAt = -9
+    e.jumpUp(e.jumpHeight * (again ? 0.5 : 0.95), 'wall'); const v = Math.max(6, e.speed * 1.12); e.vel.x = n.x * v; e.vel.z = n.z * v; if (!e.strafe) e.yaw = yawOf(n.x, n.z); this.lock = 0.25; this.again = 0.1; this.wallAt = -9
     g.fx?.('step', _a.set(e.pos.x - n.x * e.radius, e.pos.y + e.height * 0.2, e.pos.z - n.z * e.radius), { amount: 1.5 })
   }
   /** Looks for an edge at the height of its hands and takes hold of it. */
@@ -210,7 +211,7 @@ export class Skills implements SkillsOptions {
         const w = c.swing!; if (w.rider?.alive) continue; w.rider = e; this.s = clamp(c.h > s ? s : c.h, 0.4, c.h - 0.1); w.vx += e.vel.x / Math.max(1.5, this.s) * 0.85; w.vz += e.vel.z / Math.max(1.5, this.s) * 0.85; this.climb = c; this.set('rope'); this.climb = c
       } else {
         const up = e.pos.y - p.y; if (up < -0.6 || up > c.h + 0.12) continue; const dx = e.pos.x - p.x, dz = e.pos.z - p.z, o = c.out, d = dx * o.x + dz * o.z, side = Math.abs(dx * o.z - dz * o.x); if (side > c.w / 2 + e.radius * 0.6 || Math.abs(d) > e.radius + 0.75) continue
-        const towards = this.plane ? this.my > 0.5 : -e.wish.dot(o), atTop = up > c.h - 0.4
+        const towards = this.plane ? this.my > 0.5 : -e.wish.dot(o), atTop = up > c.h - 0.4; if (!this.plane && !m.grounded && d < -0.1) continue
         if (m.grounded ? !(atTop ? this.my < -0.5 && (this.plane || e.wish.dot(o) > 0.4) : this.plane ? this.my > 0.5 : (towards as number) > 0.5 && d > 0) : !(this.plane ? this.my > 0.4 || this.my < -0.4 && up > 0.8 : (towards as number) > 0.3 || atTop && e.vel.y < 0 && up > 0.5)) continue
         this.s = clamp(up, 0, c.h - 0.05); this.climb = c; this.set('climb'); this.climb = c; if (atTop && m.grounded) this.s = c.h - 0.35
       }
@@ -226,7 +227,7 @@ export class Skills implements SkillsOptions {
       let best = 0.75, k = -1; const near = 0.42 + e.radius * 0.5; for (let i = 0; i < r.points.length; i++) { const q = r.points[i], dy = q.y - y, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < near + r.step && Math.abs(dy) < 0.5 + Math.max(0, -e.vel.y / 60) && d + Math.abs(dy) < best + r.step) { best = d + Math.abs(dy) - r.step; k = i } }
       if (k < 0) continue; this.s = k * r.step; r.along(this.s, _t); let v = e.vel.x * _t.x + e.vel.z * _t.z; if (Math.abs(v) < 1) v = (e.wish.x * _t.x + e.wish.z * _t.z || Math.sin(e.yaw) * _t.x + Math.cos(e.yaw) * _t.z) >= 0 ? 1 : -1
       if (!r.closed && (this.s <= 0.3 && v < 0 || this.s >= r.length - 0.3 && v > 0)) continue
-      this.rail = r; this.rate = 0; this.set(r.hang ? 'zip' : 'rail'); this.rail = r; this.rate = Math.sign(v) * Math.max(Math.abs(v), r.speed * 0.75); e._fresh(); this.left = this.dashes; this.air = 0; this.armed = false; this.same.set(0, 0, 0); e.g.sfx?.('clank', { at: e, volume: 0.35 }); return true
+      this.rail = r; this.rate = 0; this.set(r.hang ? 'zip' : 'rail'); this.rail = r; this.rate = Math.sign(v) * Math.max(Math.abs(v), r.speed * 0.75); this.v.copy(_t).multiplyScalar(this.rate); e._fresh(); this.left = this.dashes; this.air = 0; this.armed = false; this.same.set(0, 0, 0); e.g.sfx?.('clank', { at: e, volume: 0.35 }); return true
     }
     return false
   }
@@ -266,7 +267,7 @@ export class Skills implements SkillsOptions {
       }
       case 'pull': {
         const h = this.host; if (h?.alive) { _a.copy(h.pos).sub(this.hostAt); this.from.add(_a); this.to.add(_a); this.hostAt.copy(h.pos) }
-        const k = clamp(this.t / this.span), y = clamp(k / 0.72), f = clamp((k - 0.4) / 0.6); e.pos.set(this.from.x + (this.to.x - this.from.x) * f * f, this.from.y + (this.to.y - this.from.y) * (1 - (1 - y) ** 2), this.from.z + (this.to.z - this.from.z) * f * f); v.set(0, 0, 0); m.air = 0; m.grounded = k >= 1; if (k >= 1) { e.pos.copy(this.to); this.set(''); v.copy(e.wish).multiplyScalar(e.speed * 0.5) } return true
+        const k = clamp(this.t / this.span), y = clamp(k / 0.72), f = clamp((k - 0.4) / 0.6); e.pos.set(this.from.x + (this.to.x - this.from.x) * f * f, this.from.y + (this.to.y - this.from.y) * (1 - (1 - y) ** 2), this.from.z + (this.to.z - this.from.z) * f * f); v.set(0, 0, 0); m.air = 0; m.grounded = k >= 1; if (k >= 1) { m.free = 0; e.pos.copy(this.to); this.set(''); v.copy(e.wish).multiplyScalar(e.speed * 0.5) } return true
       }
       case 'climb': {
         const c = this.climb!, o = c.out; if (!c.e.alive) { this.set(''); return false } let go = Math.abs(this.my) > 0.3 ? this.my : this.plane ? 0 : -e.wish.dot(o); if (Math.abs(go) < 0.25) go = 0; const rate = go * (go > 0 ? 3.4 : 4.6); this.rate = rate; this.s += rate * dt
@@ -290,6 +291,7 @@ export class Skills implements SkillsOptions {
         if (r.closed) this.s = (this.s % r.length + r.length) % r.length
         else if (this.s >= r.length || this.s <= 0) { this.v.copy(_t).multiplyScalar(a); this.set(''); e.vel.copy(this.v); if (e.vel.y > -1) e.vel.y += 2.5; m.free = 0.1; m.grounded = false; this.again = 0.4; return false }
         this.rate = a; r.at(this.s, _a); this.v.copy(_t).multiplyScalar(a); v.copy(this.v); const y = _a.y - (r.hang ? e.height * e._reach : 0), k = 1 - Math.exp(-26 * dt); e.pos.x = _a.x + (e.pos.x + v.x * dt - _a.x) * (1 - k); e.pos.z = this.plane === 'x' ? e.pos.z : _a.z + (e.pos.z + v.z * dt - _a.z) * (1 - k); e.pos.y = y + (e.pos.y + v.y * dt - y) * (1 - k); m.grounded = false; m.air = 0.2; this.settle(dt)
+        if (r.hang) { const f = this.cast(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z, 0, -1, 0, e.height * 0.6 + 0.02); if (f && this.t > 0.2) { e.pos.y += e.height * 0.6 - f.timeOfImpact; this.set(''); return false } }
         this.tilt += (clamp(e.wish.x * v.z - e.wish.z * v.x, -1, 1) - this.tilt) * 0.15; this.turn(v.x, v.z, dt, 20); if (!r.hang && e.g.clock.tick % 3 === 0) e.g.fx?.('sparks', e.pos, { scale: 0.5, amount: 0.35, sfx: false, light: false }); return true
       }
       case 'dash': {
@@ -318,7 +320,7 @@ export class Skills implements SkillsOptions {
     if (e.crouching) { if (!this.duck(true)) e.crouching = false } else if (this.tall && this.duck(false)) e.crouching = true
     if (m.grounded || !e.player && !this.wall) return false
     // Just after a leap the way it goes counts more than the stick.
-    if (this.lock > 0 && e.player) { const f = clamp(1 - this.lock / 0.25) ** 2, k = (1 - f) / Math.max(e.speed, 0.1); e.wish.multiplyScalar(f); e.wish.x += v.x * k; e.wish.z += v.z * k }
+    if (this.lock > 0 && e.player) { const f = clamp(1 - this.lock / 0.27) ** 5, k = (1 - f) / Math.max(e.speed, 0.1); e.wish.multiplyScalar(f); e.wish.x += v.x * k; e.wish.z += v.z * k }
     if (this.mount()) return true
     if (this.stomp && v.y < -1 && this.tread()) return false
     if (this.again <= 0) {

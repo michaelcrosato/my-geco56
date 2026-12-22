@@ -9,11 +9,12 @@ import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { Player } from '../input/input'
 import { Prop } from '../world/props'
+import { Character } from './character'
 import { Walker } from './creature-walk'
 import { Lively } from './lively'
 import { hiddenTwins } from './merge'
 import { ABOVE, gearOf, Skills, type HeroOptions } from './skills'
-import { loadsOf, makeCarry, makeLadder, makeRail, makeUpdraft, Rope, stepLoads, type CarryOptions, type LadderOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
+import { loadsOf, makeCarry, makeLadder, makeRail, makeUpdraft, Rope, showGlider, stepLoads, type CarryOptions, type LadderOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
 import { makeRun, runsOf, type Run, type RunOptions } from './run'
 export { Rope } from './gear'
 export { Run, clockText } from './run'
@@ -133,5 +134,5 @@ export const heroPlugin: Plugin = {
   },
   sceneStart(g) { const x = gearOf(g); x.climb.length = x.rails.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
   postTick(g, dt) { if (loadsOf(g).length) stepLoads(g, dt); for (const r of runsOf(g)) r.tick(dt) },
-  frame(g, dt) { for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
+  frame(g, dt) { for (const p of g.players) if (p.entity instanceof Character && p.entity.skills.glide) showGlider(g, p.entity, g.paused ? 0 : dt); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
 }

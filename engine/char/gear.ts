@@ -1,5 +1,5 @@
 // Things to climb, swing on, grind along and rise in: ladders, ropes, rails and updrafts; and things to lift and throw.
-import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Mesh, Vector3 } from 'three'
+import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Mesh, Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { fail, pickNamed } from '../core/errors'
@@ -121,13 +121,32 @@ export interface UpdraftOptions {
 }
 export function makeUpdraft(g: Game, o: UpdraftOptions): Entity {
   const h = o.h ?? 8, r = o.r ?? 1.6, power = o.power ?? 6, e = new Entity(g, { pos: o.at, tag: tags(o.tag, 'updraft'), name: 'updraft' }), count = 22, geo = new BufferGeometry(), pos = new Float32Array(count * 12), idx: number[] = [], rnd = Array.from({ length: count }, (_, i) => [i * 2.399, Math.sqrt((i + 0.5) / count), (i * 0.618) % 1, 0.8 + (i * 0.37) % 0.5]); for (let i = 0; i < count; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3)
-  geo.setIndex(idx); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); const mat = g.mat({ color: o.color ?? '#ffffff', glow: o.color ?? '#e8f7ff', power: 0.8, clear: 0.72 } as any).clone(); mat.side = 2; mat.depthWrite = false; const m = new Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; e._ob.add(m); let blow = 1, t = 0
+  geo.setIndex(idx); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); const mat = g.mat({ color: o.color ?? '#ffffff', glow: o.color ?? '#e8f7ff', power: 0.8, opacity: 0.32 } as any).clone(); mat.side = 2; mat.depthWrite = false; const m = new Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; e._ob.add(m); let blow = 1, t = 0
   e.update = (dt) => {
     if (o.off) { const c = (o.on ?? 2) + o.off; blow = g.time % c < (o.on ?? 2) ? 1 : 0 } if (!blow) return
     for (const w of g.entities as any[]) { if (!w.alive || !w.mover || w.parent) continue; const x = w.pos.x - e.pos.x, z = w.pos.z - e.pos.z, y = w.pos.y - e.pos.y; if (x * x + z * z > r * r || y < -0.5 || y > h) continue; const k = clamp((h - y) / 1.5, 0.05); if (w.skills?.glide) w.skills.lift = power * k; if (w.doing !== 'glide' && !w.grounded) w.vel.y += g.physics.gravity * 0.55 * dt }
   }
   g.frame((dt) => { t += dt; m.visible = blow > 0 && e.alive; if (!m.visible) return; const cam = g.camera.three.position, a = Math.atan2(cam.x - e.pos.x, cam.z - e.pos.z), cx = Math.cos(a) * 0.02, cz = -Math.sin(a) * 0.02, p = geo.attributes.position.array as Float32Array; rnd.forEach(([q, d, f, s], i) => { const u = (f + t * power * 0.12 * s) % 1, x = Math.sin(q + u * 1.2) * d * r * 0.9, z = Math.cos(q + u * 1.2) * d * r * 0.9, y = u * h, l = Math.min(0.9, h * 0.12) * Math.sin(u * Math.PI); const k = i * 12; p[k] = x - cx; p[k + 1] = y; p[k + 2] = z - cz; p[k + 3] = x + cx; p[k + 4] = y; p[k + 5] = z + cz; p[k + 6] = x - cx; p[k + 7] = y + l; p[k + 8] = z - cz; p[k + 9] = x + cx; p[k + 10] = y + l; p[k + 11] = z + cz }); geo.attributes.position.needsUpdate = true })
   return e
+}
+
+let canopy: BufferGeometry | undefined
+/** The cloth people glide under: seven bowed panels, 1 metre wide, held by its ends. */
+function cloth() {
+  if (canopy) return canopy; const pos: number[] = [], col: number[] = [], idx: number[] = [], n = 14, m = 4
+  for (let i = 0; i < n; i++) { const light = (i >> 1) % 2, base = pos.length / 3; for (const u of [i / n, (i + 1) / n]) for (let j = 0; j <= m; j++) { const x = u * 2 - 1, v = j / m - 0.5, y = 0.3 * (1 - x * x) - 0.32 * v * v * (1 + x * x) - 0.05 * v - (Math.abs(x) > 0.99 ? 0.03 : 0); pos.push(x * 0.5, y, v * 0.5 * (1 - 0.35 * x * x)); col.push(light ? 1 : 0.0, light ? 1 : 0, light ? 1 : 0) } for (let j = 0; j < m; j++) { const a = base + j, b = base + m + 1 + j; idx.push(a, b, a + 1, b, b + 1, a + 1) } }
+  canopy = new BufferGeometry(); canopy.setAttribute('position', new Float32BufferAttribute(pos, 3)); canopy.setAttribute('color', new Float32BufferAttribute(col, 3)); canopy.setIndex(idx); canopy.computeVertexNormals(); return canopy
+}
+interface Glider { mesh: Mesh; open: number }
+const gliders = new WeakMap<Entity, Glider>()
+/** Opens and folds the glider of a person. Only for looks. */
+export function showGlider(g: Game, e: any, dt: number) {
+  const on = e.skills.state === 'glide' && e.skills.glider !== false; let x = gliders.get(e); if (!on && !x) return
+  if (!x) {
+    const geo = cloth().clone(), c = new Color(e.skills.glider ?? e.player?.color ?? '#ff8a4c'), w = new Color('#fff6e2'), a = geo.attributes.color; for (let i = 0; i < a.count; i++) { const k = a.getX(i) > 0.5 ? w : c; a.setXYZ(i, k.r, k.g, k.b) }
+    const mat = (g.mat({ color: '#ffffff', rough: 0.85 }) as any).clone(); mat.vertexColors = true; mat.side = 2; const mesh = new Mesh(geo, mat); mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.name = 'glider'; e.pivot.add(mesh); gliders.set(e, x = { mesh, open: 0 })
+  }
+  x.open += ((on ? 1 : 0) - x.open) * (1 - Math.exp(-(on ? 13 : 20) * dt)); const k = x.open, H = e.height, t = g.time; x.mesh.visible = k > 0.03; x.mesh.scale.set(H * 1.35 * k, H * (1.1 + Math.sin(t * 9) * 0.03) * (0.4 + 0.6 * k), H * 1.5 * k); x.mesh.position.set(0, H * e._reach * 0.99, 0.08 * H); x.mesh.rotation.set(-0.12 + Math.sin(t * 2.6) * 0.03, 0, Math.sin(t * 1.9) * 0.04)
 }
 
 export interface CarryOptions {
@@ -158,7 +177,7 @@ function lift(g: Game, e: Entity, who: any, o: CarryOptions) {
 /** Holds what is carried in front of or above its bearer. Runs after everything has moved. */
 export function stepLoads(g: Game, dt: number) {
   const list = loadsOf(g); for (let i = list.length - 1; i >= 0; i--) {
-    const l = list[i], { e, who: w } = l; l.t += dt; const p = w.player, front = !!w.can?.('carry'), gone = !w.alive || !e.alive || w.parent, go = !gone && l.t > 0.15 && p && !p.data.$use && g.inputs.index.has('interact') && p.input.pressed('interact')
+    const l = list[i], { e, who: w } = l; l.t += dt; const p = w.player, front = !!w.can?.('carry'), gone = !w.alive || !e.alive || w.parent, go = !gone && l.t > 0.15 && p && !p.data.$use && g.inputs.index.has('interact') && p.input.pressed('interact', 0.15)
     if (p && !l.told && l.t > 0.05 && !p.data.$use) { l.told = true; g.emit('usable', p, { entity: e, label: l.o.throw === 0 ? 'Put down' : 'Throw', action: 'interact' }) }
     const f = _v.set(Math.sin(w.yaw), 0, Math.cos(w.yaw)), k = Math.min(1, l.t / 0.16)
     if (!gone && !go) { const r = front ? w.radius + l.size * 0.9 : 0, y = front ? w.height * 0.52 : w.height + l.size + 0.05 + (w.mover?.lift ?? 0); e.pos.set(e.pos.x + (w.pos.x + f.x * r - e.pos.x) * k, e.pos.y + (w.pos.y + y - e.pos.y) * k, e.pos.z + (w.pos.z + f.z * r - e.pos.z) * k); e.yaw = w.yaw; e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0); continue }

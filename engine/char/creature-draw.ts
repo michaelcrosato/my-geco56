@@ -2,6 +2,7 @@
 // its bones. One material reads the row and paints skin, eyes, lids and mouth, so all of them can blink and grin at once.
 import { BatchedMesh, BufferGeometry, Color, DataTexture, FloatType, Material, Matrix4, MeshDepthMaterial, MeshStandardMaterial, NearestFilter, RGBAFormat, Vector2, type WebGLRenderer } from 'three'
 import type { Game } from '../game'
+import { hiddenMaterial } from './merge'
 
 /** Texels before the bones, most bones, texels per row. */
 export const PARAMS = 25, MAX_BONES = 48, WIDTH = PARAMS + MAX_BONES * 3
@@ -234,12 +235,25 @@ class Fur extends BatchedMesh {
   wrap(row: number, geometry: number, m: Matrix4) { if (this.used >= FURRY) return; const k = this.used++; this.rows.value[k] = row; for (let i = 0; i < SHELLS; i++) { const id = k * SHELLS + i, x = (this as any)._instanceInfo[id]; x.visible = true; x.geometryIndex = geometry; this.setMatrixAt(id, m) } }
   end() { for (let i = this.used * SHELLS; i < FURRY * SHELLS; i++) (this as any)._instanceInfo[i].visible = false; (this as any)._visibilityChanged = true; this.visible = this.used > 0 }
 }
+/** Players behind walls, seen from above or from the side: their shape in their colour, drawn only where something solid stands before them. */
+class Behind extends BatchedMesh {
+  readonly rows = { value: new Int32Array(8) }; used = 0
+  constructor(readonly skin: Batch, tex: { value: DataTexture }) {
+    const m = hiddenMaterial('#ffffff'), rows = { value: new Int32Array(8) }; m.color.set('#ffffff'); m.defines = { HERD_DEPTH: '' }; m.onBeforeCompile = function (s) { base().call(this, s); s.uniforms.tHerd = tex; s.uniforms.uRows = rows; s.uniforms.uBias = { value: new Vector2() }; s.vertexShader = s.vertexShader.replace('#include <clipping_planes_pars_vertex>', '#include <clipping_planes_pars_vertex>\nuniform int uRows[ 8 ];\n' + VERT_PARS).replace('#include <begin_vertex>', 'herdSkin( uRows[ int( getIndirectIndex( gl_DrawID ) ) ], batchingMatrix );\nvec3 transformed = herdPos;') }; m.customProgramCacheKey = () => 'geco-creature-behind'
+    super(8, 1, 1, m); this.rows = rows; this.name = 'hidden'; this.frustumCulled = this.perObjectFrustumCulled = this.sortObjects = false; this.userData.noCollide = true; this.matrixAutoUpdate = false; this.visible = false; this.renderOrder = 1
+    const me = this as any; me._instanceInfo = Array.from({ length: 8 }, () => ({ visible: false, active: true, geometryIndex: 0 })); for (let i = 0; i < 8; i++) this.setColorAt(i, new Color('#ffffff')); this.share()
+  }
+  share() { const me = this as any, h = this.skin as any; this.geometry = h.geometry; me._geometryInfo = h._geometryInfo; me._geometryCount = h._geometryCount; me._geometryInitialized = true }
+  begin() { this.used = 0 }
+  add1(row: number, geometry: number, m: Matrix4, color: Color) { if (this.used >= 8) return; const k = this.used++, x = (this as any)._instanceInfo[k]; this.rows.value[k] = row; x.visible = true; x.geometryIndex = geometry; this.setMatrixAt(k, m); this.setColorAt(k, color) }
+  end() { for (let i = this.used; i < 8; i++) (this as any)._instanceInfo[i].visible = false; (this as any)._visibilityChanged = true; this.visible = this.used > 0; this.skin.renderOrder = this.used ? 2 : 0 }
+}
 export class Herd {
-  readonly mesh: Batch; readonly fur: Fur; data = new Float32Array(0)
+  readonly mesh: Batch; readonly fur: Fur; readonly behind: Behind; data = new Float32Array(0)
   private bias = { value: new Vector2() }; private tex = { value: null as unknown as DataTexture }; private rows = 0; private grown = new Map<string, Grown>(); private verts = 24000; private inds = 140000
   constructor(readonly g: Game) {
     this.resize(32); this.mesh = new Batch(32, this.verts, this.inds, skinMaterial(this.tex)); this.mesh.name = 'creatures'; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.userData.noCollide = true
-    this.mesh.customDepthMaterial = depthMaterial(this.tex, this.bias); this.mesh.matrixAutoUpdate = false; this.fur = new Fur(this.mesh, this.tex)
+    this.mesh.customDepthMaterial = depthMaterial(this.tex, this.bias); this.mesh.matrixAutoUpdate = false; this.fur = new Fur(this.mesh, this.tex); this.behind = new Behind(this.mesh, this.tex)
   }
   private resize(rows: number) {
     const d = new Float32Array(rows * WIDTH * 4); d.set(this.data.subarray(0, Math.min(d.length, this.data.length))); this.data = d; this.rows = rows; this.tex.value?.dispose()
@@ -252,7 +266,7 @@ export class Herd {
       const geos = make(), m = this.mesh, v = geos.reduce((s, g) => s + g.attributes.position.count, 0), n = geos.reduce((s, g) => s + g.index!.count, 0)
       if (m.unusedVertexCount < v || m.unusedIndexCount < n) { for (const [k, x] of [...this.grown]) if (!x.users) { for (const id of x.ids) m.deleteGeometry(id); this.grown.delete(k) } m.optimize() }
       if (m.unusedVertexCount < v || m.unusedIndexCount < n) { this.verts = Math.ceil((this.verts + v) * 1.6); this.inds = Math.ceil((this.inds + n) * 1.6); m.setGeometrySize(this.verts, this.inds) }
-      this.grown.set(key, f = { ids: geos.map((g) => m.addGeometry(g)), users: 0, tris: geos[0].index!.count / 3 }); this.fur.share()
+      this.grown.set(key, f = { ids: geos.map((g) => m.addGeometry(g)), users: 0, tris: geos[0].index!.count / 3 }); this.fur.share(); this.behind.share()
     }
     return f
   }
