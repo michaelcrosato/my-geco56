@@ -5,7 +5,7 @@
   const soon = () => new Promise((r) => { waits.push(r); port.port2.postMessage(0) })
   const words = (v) => { try { return typeof v === 'string' ? v : v?.isVector3 ? `(${v.toArray().map((x) => +x.toFixed(2)).join(', ')})` : JSON.stringify(v, (k, x) => x?.isVector3 ? x.toArray().map((n) => +n.toFixed(2)) : typeof x === 'number' ? +x.toFixed(3) : x && typeof x === 'object' && x.constructor?.name !== 'Object' && !Array.isArray(x) && k ? `<${x.label ?? x.constructor?.name}>` : x) } catch { return String(v) } }
   class Pilot {
-    lines = []; held = new Set()
+    lines = []; held = new Set(); /** @internal Cutscenes are watched, not skipped. */ films = false
     /** Which player the script steers: 1 is the second. */ who = 0
     /** What --each gave this run. */ arg = {}
     get g() { return G() }
@@ -88,7 +88,7 @@ async fight(tag = 'enemy', o = {}) {
         if (g.ui?.busy) {
           goal = null; const l = g.ui.nav.top; if (l) { if (l.ears) l.ears(); else { const key = l.el.textContent.slice(0, 60), n = menus.get(key) ?? 0; menus.set(key, n + 1); const items = [...l.el.querySelectorAll('[data-f]')].filter((x) => !x.disabled && x.getAttribute('aria-disabled') !== 'true' && x.getClientRects().length); if (n < 3 && items.length) items[n % items.length].click(); else g.ui.nav.press('back', { hand: 'key', id: 'keys' }); if (n > 12) items[items.length - 1]?.click() } } await sleep(5); await run(0.1, false); spent += 0.1; continue
         }
-        if (g.filming || !h) { if (g.filming) this.press(g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? 'confirm'); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }
+        if (g.filming || !h) { if (g.filming && !this.films) this.press(g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? 'confirm'); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }
         if (!h.alive) { goal = null; if ((dead += STEP) > 12) return out('stuck', { killedBy: lastHit, stuckAt: `${h.label} died, but the round goes on and nobody comes back` }); continue } dead = 0
         const a = g.autopilot(this.p), near = (e) => e.dist(h) + Math.abs(e.pos.y - h.pos.y) * 2, tried = (x) => tries.get(x) ?? 0, L = g._levels?.() ?? [], use = g._usable ?? []
         for (const e of g.entities) if (rival(e) && !met.has(e) && near(e) < 11 && g.physics.clear([h.pos.x, h.pos.y + 1.4, h.pos.z], [e.pos.x, e.pos.y + (e.height ?? 1) * 0.7, e.pos.z])) row(e)

@@ -5,7 +5,7 @@ import sharp from 'sharp'
 import { build as esbuild } from 'esbuild'
 import { findPlace, openGame, readMap } from './browser.mjs'
 import { UsageError } from './build.mjs'
-const pilot = fs.readFileSync(path.join(import.meta.dirname, 'pilot.js'), 'utf8')
+const pilot = ['pilot.js', 'watch.js'].map((f) => fs.readFileSync(path.join(import.meta.dirname, f), 'utf8')).join(';\n')
 const rel = (f) => path.relative(process.cwd(), f) || '.'
 
 /** Makes a script (the inside of an async function with t and g) ready to run. name is what errors call it. */
@@ -37,7 +37,8 @@ function places(built, script, error) {
 export async function openPlay(built, o = {}) {
   const s = await openGame(built, o), shots = [], slow = s.gpu === 'software' ? 3 : 1; s.shots = shots
   if (s.state !== 'ready') return s
-  const full = s.page.viewportSize()
+  const full = s.page.viewportSize(), rolls = []; s.films = []
+  await s.page.exposeFunction('__gecoFilm', async (what, t, id) => { if (what === 'shot') { if (rolls.length < 8) rolls.push({ t, png: await s.page.screenshot() }) } else { const mid = rolls.sort((a, b) => Math.abs(a.t - t / 2) - Math.abs(b.t - t / 2))[0]; if (mid) s.films.push({ id, png: mid.png, label: `cutscene, ${mid.t.toFixed(0)} of ${t.toFixed(0)} s` }); rolls.length = 0 } })
   await s.page.exposeFunction('__gecoShot', async (label) => { shots.push({ png: await s.page.screenshot(), label }) })
   await s.page.exposeFunction('__gecoPointer', async (kind, x0, y0, x1, y1) => {
     const v = s.page.viewportSize(), m = s.page.mouse
@@ -64,11 +65,19 @@ export async function openPlay(built, o = {}) {
       const stack = s.log.splice(i, 1)[0]; return { ...r, error: { message: `${stack.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, '')}\nIs an await missing before it?`, ...places(built, script, { stack }) } } } finally { clearTimeout(stop); clearTimeout(kill) }
   }
   /** Problems whose place is in the script itself say so. */
-  const problems = s.problems; s.problems = async () => (await problems()).map((p) => { const at = script && p.stack?.includes(script.nr) ? places(built, script, p) : {}; return at.script ? { ...p, text: `${p.text.split('\n  At:')[0].replace(/^PAGE ERROR /, '')}\n  At: ${at.game ? `${at.game}\n  Called at: ` : ''}${at.script}` } : p })
+  const problems = s.problems; s.problems = async () => [...await problems(), ...drawing(s.complaints)].map((p) => { const at = script && p.stack?.includes(script.nr) ? places(built, script, p) : {}; return at.script ? { ...p, text: `${p.text.split('\n  At:')[0].replace(/^PAGE ERROR /, '')}\n  At: ${at.game ? `${at.game}\n  Called at: ` : ''}${at.script}` } : p })
   s.shoot = async (label) => { if (!s.dead) shots.push({ png: await s.page.screenshot(), label }) }
   /** Seconds of play so far, in all scenes. */
   s.played = async () => s.dead ? 0 : s.page.evaluate(() => window.__geco.played)
   return s
+}
+/** What the browser itself says about the drawing, in short: shaders that do not translate, draws that are not allowed. The rest of its console is the game's own and told elsewhere. */
+export function drawing(complaints) {
+  const out = new Map(); for (const c of complaints) {
+    const shader = /Shader Error/.test(c), name = /Material Name: *(\S.*)/.exec(c)?.[1], type = /Material Type: *(\S.*)/.exec(c)?.[1], what = /^ERROR: .*$/m.exec(c)?.[0].replace(/^ERROR: \d+:/, 'line '), gl = /GL_INVALID_\w+:?[^\n]*|WebGL: INVALID_\w+:?[^\n]*/.exec(c)?.[0], three = /^THREE\.\S+ [^\n]*/.exec(c)?.[0]
+    const text = shader ? `A shader does not translate, so what wears it is not drawn: ${name ? `material "${name}"` : 'a material without a name'}${type ? ` (${type})` : ''}. ${what ?? ''}\n  Fix: if the shader is yours, correct that line. If not, draw this thing with g.mat(…) or a library material.` : gl ? `The graphics card refuses a draw: ${gl.replace(/\[\.WebGL[^\]]*\]\s*/g, '').slice(0, 200)}\n  Fix: look at what you draw with three.js yourself: attributes of different lengths, a texture that is drawn into and read at the same time.` : three ? `three.js says: ${three.slice(0, 260)}` : ''
+    if (text) out.set(text, { level: shader || gl ? 'error' : 'warn', text, count: (out.get(text)?.count ?? 0) + 1 })
+  } return [...out.values()]
 }
 /** The lines that tell why a script stopped. */
 export const stopped = (e) => [`stopped at ${e.script ?? 'an unknown line'}`, ...e.message.split('\n').map((l) => '  ' + l), ...(e.game ? [`  In the game: ${e.game}`] : [])]

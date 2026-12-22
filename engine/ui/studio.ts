@@ -1,11 +1,10 @@
 // Small 3D pictures for menus and conversations: turning models, and the face of whoever is speaking.
 // They are drawn into a corner of the game's own canvas just before the real picture, then copied out, so nothing is loaded twice.
-import { AnimationMixer, BackSide, Box3, BoxGeometry, Color, DirectionalLight, Euler, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, NeutralToneMapping, Object3D, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SkinnedMesh, Vector3, Vector4, type BufferGeometry, type WebGLRenderer } from 'three'
+import { AnimationMixer, BackSide, Box3, BoxGeometry, CanvasTexture, Color, DirectionalLight, Euler, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, NeutralToneMapping, Object3D, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SkinnedMesh, Vector3, Vector4, type BufferGeometry, type WebGLRenderer } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Entity } from '../core/entity'
 import { guard } from '../core/errors'
 import { GLOBALS } from '../render/chunks'
-import { solidTexture } from '../core/assets'
 import type { Ui } from './ui'
 
 /** A picture that is being kept up to date. */
@@ -21,7 +20,7 @@ export class Studio {
   constructor(readonly ui: Ui) {
     const s = this.scene; s.add(new HemisphereLight('#f4f7ff', '#9a8c84', 0.6), this.key, this.rim, this.holder); this.holder.rotation.order = 'ZYX'
     const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d')!, gr = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, n, n)
-    const t = solidTexture(0, 0, 0); t.image = c as any; t.needsUpdate = true; this.shadow = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); this.shadow.rotation.x = -Math.PI / 2; s.add(this.shadow)
+    const t = new CanvasTexture(c); this.shadow = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); this.shadow.rotation.x = -Math.PI / 2; s.add(this.shadow)
   }
   /** What shiny things mirror: a grey room with a soft lamp in front, a cool one behind and a skylight. */
   private room(gl: WebGLRenderer) {

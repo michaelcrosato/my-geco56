@@ -54,6 +54,8 @@ const split = (list, n) => { const per = Math.ceil(list.length / n); return Arra
 export function forget(file) { for (let i = 0; i < 9; i++) fs.rmSync(part(file, i), { force: true }) }
 /** Brightness facts of a picture, 0..1. */
 export async function light(png) { const { data, info } = await sharp(png).resize(96, 54, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let sum = 0, dark = 0, bright = 0; const n = info.width * info.height; for (let i = 0; i < data.length; i += 3) { const l = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255; sum += l; if (l < 0.03) dark++; if (l > 0.97) bright++ } return { mean: sum / n, dark: dark / n, bright: bright / n } }
+/** Is there next to nothing in a picture: a wall, or open sky? */
+export async function empty(png) { const d = await sharp(png).resize(64, 36, { fit: 'fill' }).greyscale().raw().toBuffer(), m = d.reduce((a, b) => a + b, 0) / d.length; return Math.sqrt(d.reduce((a, b) => a + (b - m) ** 2, 0) / d.length) < 11 }
 /** How different two pictures are, 0..1. */
 export async function change(a, b) { const r = (p) => sharp(p).resize(64, 36, { fit: 'fill' }).removeAlpha().raw().toBuffer(), [x, y] = await Promise.all([r(a), r(b)]); let d = 0; for (let i = 0; i < x.length; i++) d += Math.abs(x[i] - y[i]); return d / x.length / 255 }
 
@@ -69,4 +71,16 @@ export async function faint(page, min = 2.5) {
     if (best < min) out.push({ text: t, contrast: best })
   }
   return out
+}
+const lab = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }, h = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; r = f(r); g = f(g); b = f(b); const x = h((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), y = h(0.2126 * r + 0.7152 * g + 0.0722 * b), z = h((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089); return [116 * y - 16, 500 * (x - y), 200 * (y - z)] }
+/**
+ * How the hero stands in the picture: { size: 0..1 of its height, stands: how far its colours are from those behind it }. The picture is taken twice, with and without the hero.
+ * 100 is black on white; under about 10 a figure is hard to find while it moves. null when there is no hero to see.
+ */
+export async function stand(page) {
+  const h = await page.evaluate(() => window.__gecoBody()); if (!h) return null; const { width: W, height: H } = page.viewportSize(), x0 = Math.max(0, h.box.x - h.box.w / 2), y0 = Math.max(0, h.box.y), clip = { x: x0, y: y0, width: Math.min(W - x0, h.box.w), height: Math.min(H - y0, h.box.h) }; if (clip.width < 4 || clip.height < 6) return h
+  await page.evaluate(() => { document.head.appendChild(Object.assign(document.createElement('style'), { id: 'geco-bare', textContent: '#geco > :not(canvas) { visibility: hidden !important }' })); window.__geco.g._frame(0, 1) }); const a = await page.screenshot({ clip }); await page.evaluate(() => window.__gecoHide(true)); const b = await page.screenshot({ clip }); await page.evaluate(() => { window.__gecoHide(false); document.getElementById('geco-bare')?.remove() })
+  const raw = (p) => sharp(p).resize(24, 48, { fit: 'fill' }).removeAlpha().raw().toBuffer(), [p, q] = await Promise.all([raw(a), raw(b)]), far = []
+  for (let i = 0; i < p.length; i += 3) { const [l, m, n] = lab(p[i], p[i + 1], p[i + 2]), [u, v, w] = lab(q[i], q[i + 1], q[i + 2]); far.push(Math.hypot(l - u, m - v, n - w)) }
+  far.sort((x, y) => y - x); return { ...h, stands: far.slice(0, far.length >> 1).reduce((s, v) => s + v, 0) / (far.length >> 1) } // the better half: the box holds some of the background too
 }
