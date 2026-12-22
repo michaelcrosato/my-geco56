@@ -197,7 +197,7 @@ export class Legs {
     this.air = { h: { from: null as any, to: null as any, a: p.clone(), b, gap: 0, cost: 0 }, t: 0, vx: dx / seconds, vz: dz / seconds, fall: false, lands: seconds }
     if (this.walker) { const [up, down] = heft(e), q = seconds / (1 / Math.sqrt(up * G) + 1 / Math.sqrt(down * G)), H = Math.max(0.2, q * q / 2 + dy * 0.5); e.vel.x = this.air.vx; e.vel.z = this.air.vz; spring(e, H) } else { this.vy = (dy + G * seconds * seconds / 2) / seconds; e.emit('jump') }
   }
-  private sees(p: Vector3) { return !!this.here && this.nav.line(this.L, this.here, p.x, p.z, this.can) }
+  private sees(p: Vector3) { return this.floating || !!this.here && this.nav.line(this.L, this.here, p.x, p.z, this.can) }
   private halt() { this.want.x = this.want.z = 0; this.stuck = 0 }
   /** The best place to run to from a danger: far from it, and not into a corner. */
   private away(x: number, z: number): Vector3 | null {

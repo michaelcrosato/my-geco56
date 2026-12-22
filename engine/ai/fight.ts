@@ -4,7 +4,7 @@ import type { Entity } from '../core/entity'
 import { clamp } from '../core/math'
 import type { Ai } from './ai'
 import type { Brain } from './brain'
-import { swing } from './body'
+import { knock, swing } from './body'
 
 /** Those who are after the same target take turns, and spread out around it while they wait. */
 export class Ring {
@@ -38,8 +38,8 @@ export class Ring {
     return left - right
   }
   private lands: number[] = []
-  /** Moves a blow a little later when another one would land at the same moment: two at once cannot be dodged. */
-  apart(at: number) { this.lands = this.lands.filter((t) => t > this.ai.g.time - 0.3); for (let i = 0; i < 3; i++) if (this.lands.some((t) => Math.abs(t - at) < 0.3)) at += 0.3; this.lands.push(at); return at }
+  /** A free moment for a blow, at the wanted time or a little later: two at once cannot be dodged. Nothing when that moment is taken too; then it has to go on waiting. */
+  slot(at: number): number | undefined { this.lands = this.lands.filter((t) => t > this.ai.g.time - 0.3); for (let i = 0; i < 2; i++, at += 0.15) if (!this.lands.some((t) => Math.abs(t - at) < 0.3)) { this.lands.push(at); return at } return undefined }
 }
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI }
 
@@ -48,7 +48,7 @@ const warning = (b: Brain, seconds: number) => Math.max(0.25, seconds * (1.3 - 0
 
 /** One blow. A character swings with its own strike(); anything else leans back, lunges and hits what is in front of it. */
 export function strike(ai: Ai, b: Brain, T: any, o: Record<string, any>): boolean {
-  const g = ai.g, e = b.e as any, O = b.o, now = g.time, damage = o.damage ?? O.damage, range = o.range ?? O.range, push = o.push ?? O.push, rest = (o.recover ?? 0.35) + (1 - b.skill) * 0.35; let lands = ai.ring(T).apart(now + warning(b, o.windup ?? O.windup)) - now
+  const g = ai.g, e = b.e as any, O = b.o, now = g.time, damage = o.damage ?? O.damage, range = o.range ?? O.range, push = o.push ?? O.push, rest = (o.recover ?? 0.35) + (1 - b.skill) * 0.35, at = ai.ring(T).slot(now + warning(b, o.windup ?? O.windup)); if (at === undefined) return false; let lands = at - now
   if (typeof e.strike === 'function' && !O.onAttack) {
     const more = { ...O.strike, ...o.strike }; if (!(lands = swing(e, { move: o.move ?? more.move ?? 'attack', lands, rest, damage, range, push, arc: o.arc ?? 1.5, more, target: T, later: (s, fn) => b.after(s, fn) }))) return false
     b.act = { hit: now + lands, until: now + lands + rest, done: false, run: () => e.emit('attack', T) }
@@ -56,8 +56,8 @@ export function strike(ai: Ai, b: Brain, T: any, o: Record<string, any>): boolea
     b.face(T, 60); const s0 = e.scale.clone(), yaw = e.yaw, flat = !e.move
     if (flat && lands > 0.2) { g.tween(e.scale, { x: s0.x * 1.12, y: s0.y * 0.84, z: s0.z * 1.12 }, lands * 0.8, { ease: 'out' }); g.after(lands * 0.85, () => { if (e.alive) g.tween(e.scale, { x: s0.x, y: s0.y, z: s0.z }, 0.12, { ease: 'back' }) }) }
     b.act = { hit: now + lands, until: now + lands + rest, done: false, run: () => {
-      e.scale.copy(s0); if (O.onAttack) O.onAttack(T, b); else blow(b, T, { damage, range, push, arc: o.arc ?? 1.7, yaw })
-      if (flat && !b.o.fly) e.vel.addScaledVector(_v.set(Math.sin(yaw), 0, Math.cos(yaw)), 3.2); e.emit('attack', T)
+      e.scale.copy(s0); if (O.onAttack) O.onAttack(T, b); else blow(b, T, { damage, range, push, arc: o.arc ?? 1.7, yaw: o.track ? undefined : yaw })
+      if (flat && !b.o.fly && !o.track) e.vel.addScaledVector(_v.set(Math.sin(yaw), 0, Math.cos(yaw)), 3.2); e.emit('attack', T)
     } }
     b.play(o.move ?? 'attack', { seconds: lands + rest })
   }
@@ -70,7 +70,7 @@ export function blow(b: Brain, T: any, o: { damage: number; range: number; push:
     if (!t?.alive || Math.abs(t.pos.y - e.pos.y) > 2.2) continue
     if (o.at) { if (Math.hypot(t.pos.x - o.at.x, t.pos.z - o.at.z) > o.range + b.size(t)) continue }
     else { if (b.gap(t) > o.range) continue; const a = Math.abs(wrap(Math.atan2(t.pos.x - e.pos.x, t.pos.z - e.pos.z) - (o.yaw ?? e.yaw))); if (b.gap(t) > 0.25 && a > (o.arc ?? 1.7) / 2 + Math.asin(clamp(b.size(t) / Math.max(0.2, e.dist(t))))) continue }
-    if (t.hurt(o.damage, { from: e, push: o.push }) > 0) any = true
+    if (t.hurt(o.damage, { from: e, push: knock(t, o.push) }) > 0) any = true
   }
   return any
 }
@@ -91,7 +91,7 @@ export function shoot(ai: Ai, b: Brain, T: any, o: Record<string, any>): boolean
       if (gun.spare < gun.o.mag) gun.give(gun.o.mag * 4); const full = gun.o.damage; gun.o.damage = b.asked.damage ?? full * 0.3; gun.fire(at.sub(from).normalize(), from, true); gun.o.damage = full
     }
     else if ((g as any).shoot) (g as any).shoot({ from: e, pos: [from.x, from.y, from.z], at: [at.x, at.y, at.z], damage: o.damage ?? O.damage, push: o.push ?? O.push * 0.5, speed: fast, ...shot })
-    else if (Math.abs(off) < b.size(T) + 0.2 && g.physics.clear(from, at)) T.hurt(o.damage ?? O.damage, { from: e, push: O.push * 0.5 })
+    else if (Math.abs(off) < b.size(T) + 0.2 && g.physics.clear(from, at)) T.hurt(o.damage ?? O.damage, { from: e, push: knock(T, O.push * 0.5) })
     if (!gun) ai.noise(e, 28, e); e.emit('attack', T)
   }
   b.face(T, 60); if (!gun) b.play('shoot', { upper: 0.9, seconds: Math.max(0.35, lands + rest) }); const all = lands + pause * (many - 1)

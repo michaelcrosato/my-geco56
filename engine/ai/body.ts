@@ -67,6 +67,8 @@ export function wings(e: any, water = false) { if (!e.opts || !e.clipOf || !e.ca
 export function shamble(e: any) { if (e.opts && e.clipOf && !e.opts.moves) { e.opts.moves = { idle: 'zombie_idle', walk: 'zombie_walk', run: 'zombie_walk', sprint: 'zombie_run', attack: 'zombie_attack' }; e.clipOf.clear() } }
 /** Sees stars for some seconds. */
 export function daze(e: any, seconds: number) { if (typeof e.stun === 'function') e.stun(seconds); else if (beast(e)) e.emote?.('dizzy', seconds) }
+/** Knock-back for whoever can cope with it. A plain thing without weight or legs would drift away for ever. */
+export const knock = (t: any, push: number): number => t.body?.kind === 'dynamic' || t.mover || t.walker || t._legs || t._move ? push : 0
 /** Low behind cover, or up again. */
 export function crouch(e: any, on: boolean) { if ('crouching' in e) e.crouching = on }
 

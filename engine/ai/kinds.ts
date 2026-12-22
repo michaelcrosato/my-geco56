@@ -5,7 +5,7 @@ import { TAU, clamp } from '../core/math'
 import type { Entity } from '../core/entity'
 import type { BossPhaseOptions, Brain, BrainState, KindDef } from './brain'
 import { armed, blow } from './fight'
-import { crouch, daze, gaze, shamble, walkOf } from './body'
+import { crouch, daze, gaze, knock, shamble, walkOf } from './body'
 
 type States = Record<string, BrainState>
 const _v = new Vector3()
@@ -20,6 +20,8 @@ const over = (b: Brain): string | undefined => {
 /** After the target while it is known where it is, else to where it was last seen. */
 const pursue = (b: Brain, gap: number, speed?: number) => { const T = b.target; if (b.sees || b.senses.unseen < 1) b.e.legs.chase(T, { near: Math.max(0.1, gap) + b.size(T) + b.size(b.e), speed, lead: b.e.id % 3 * 0.55 * b.skill * 2 }); /* some run to cut it off */ else b.e.goTo(b.last, { near: 0.7, speed }) }
 const walking = (b: Brain) => walkOf(b.e) || b.e.legs.walkSpeed
+/** Metres per second at which it and its target come together. */
+const closing = (b: Brain) => { const T = b.target, d = b.e.dirTo(T); return (b.e.vel.x - T.vel.x) * d.x + (b.e.vel.z - T.vel.z) * d.z }
 /** Steps away from the target, still facing it. */
 const backOff = (b: Brain, metres: number, speed?: number) => {
   const p = b.e.pos, t = b.target.pos, a = Math.atan2(p.x - t.x, p.z - t.z), nav = b.g.nav
@@ -140,7 +142,7 @@ const gun: States = {
 const rush = (b: Brain, x: number, z: number, speed: number, metres: number, o: { damage: number; push: number; range: number }): 'run' | 'hit' | 'wall' | 'end' => {
   const m = b.mem, l = b.e.legs; if (!m.rush) { m.rush = { x: b.e.pos.x, z: b.e.pos.z, hit: new Set(), slow: 0, lx: b.e.pos.x, lz: b.e.pos.z }; l.rush(x, z, speed, metres / speed + 0.1) }
   const r = m.rush, p = b.e.pos, went = Math.hypot(p.x - r.x, p.z - r.z), step = Math.hypot(p.x - r.lx, p.z - r.lz); r.lx = p.x; r.lz = p.z; let hit = false
-  for (const t of b.ai.foesOf(b) as any[]) if (!r.hit.has(t) && b.gap(t) < o.range && Math.abs(t.pos.y - p.y) < 2) { r.hit.add(t); if (t.hurt(o.damage, { from: b.e, push: o.push }) > 0) { hit = true; b.e.emit('attack', t) } }
+  for (const t of b.ai.foesOf(b) as any[]) if (!r.hit.has(t) && b.gap(t) < o.range && Math.abs(t.pos.y - p.y) < 2) { r.hit.add(t); if (t.hurt(o.damage, { from: b.e, push: knock(t, o.push) }) > 0) { hit = true; b.e.emit('attack', t) } }
   r.slow = b.t > 0.2 && step < speed / 60 * 0.35 ? r.slow + 1 : 0; const end = (v: 'wall' | 'end') => { m.rush = null; l.stop(); return v }
   if (r.slow > 5) return end('wall'); if (went >= metres || b.t > metres / speed + 0.6) return end('end'); return hit ? 'hit' : 'run'
 }
@@ -189,19 +191,20 @@ export const KINDS: Record<string, KindDef> = {
     states: {
       fight(b) {
         const out = over(b); if (out) return out; const d = b.dist
-        if (d < b.o.range * 0.85 && b.attack({ recover: 0.1 })) return 'swing'
+        if (d < b.o.range * 0.85 + 0.25 * Math.max(0, closing(b)) && b.attack({ recover: 0.1, track: true })) return 'swing'
         // From afar each takes its own curve, so that they arrive on all sides.
         if (d > 2.5 && d < 9 && b.sees && b.e.id % 4) { const T = b.target, a = Math.atan2(b.e.pos.x - T.pos.x, b.e.pos.z - T.pos.z) + (b.e.id % 2 ? 1 : -1) * 0.75, r = d * 0.55; b.e.goTo([T.pos.x + Math.sin(a) * r, T.pos.y, T.pos.z + Math.cos(a) * r], { near: 0.3 }); if (!b.e.legs.short) return }
         pursue(b, b.o.range * 0.5)
       },
-      swing(b) { if (!b.busy) return b.target && backOff(b, 1.6, b.e.legs.speed) ? 'hop' : 'fight' },
+      // It bites on the run, or nobody who keeps moving would ever feel it.
+      swing(b) { if (b.busy) { if (b.target) b.e.chase(b.target, { near: 0.1, speed: b.e.legs.speed * 1.1 }); return } return b.target && backOff(b, 1.6, b.e.legs.speed) ? 'hop' : 'fight' },
       hop(b) { const out = over(b); if (out) return out; if (b.t > 0.35) return 'fight' },
     },
   },
   zombie: {
     about: 'Slow, deaf to danger, never lets go. Lurches when it is close.', set: { speed: 1.7, sight: 14, notice: 0.9, memory: 14, range: 0.8, cooldown: 1, damage: 12, windup: 0.65, roam: 4, aggression: 1, calls: 6, hearing: 1.4 },
     init: (b) => shamble(b.e),
-    states: { fight(b) { const out = over(b); if (out) return out; if (b.dist < b.o.range * 0.9 && b.attack()) return 'swing'; if (b.dist < 3.2 && b.dist > 1 && b.every('lurch', 3.5)) b.mem.lurch = b.g.time + 0.6; pursue(b, b.o.range * 0.4, b.e.legs.speed * (b.mem.lurch > b.g.time ? 2.6 : 1)) }, swing(b) { if (!b.busy) return 'fight' } },
+    states: { fight(b) { const out = over(b); if (out) return out; if (b.dist < b.o.range * 0.9 + 0.3 * clamp(closing(b), 0, 3) && b.attack({ track: true })) return 'swing'; if (b.dist < 3.2 && b.dist > 1 && b.every('lurch', 3.5)) b.mem.lurch = b.g.time + 0.6; pursue(b, b.o.range * 0.4, b.e.legs.speed * (b.mem.lurch > b.g.time ? 2.6 : 1)) }, swing(b) { if (!b.busy) return 'fight' } },
   },
   ambusher: {
     keeps: true, about: 'Waits without a sound, pounces when you come close, then slips away to hide again.', start: 'hide', set: { speed: 6, sight: 12, fov: TAU, range: 1.3, damage: 16, cooldown: 1.2, windup: 0.4, calls: 0, notice: 0.1, memory: 6 },
@@ -253,7 +256,7 @@ export const KINDS: Record<string, KindDef> = {
         if (b.sees && !armed(b) && b.dist < 11 && b.turn()) return 'swoop'
         if (b.dist > 10) pursue(b, 6); else { const a = Math.atan2(b.e.pos.x - T.pos.x, b.e.pos.z - T.pos.z) + (b.e.id % 2 ? 0.5 : -0.5), r = 6 + b.e.id % 3; b.e.goTo([T.pos.x + Math.sin(a) * r, T.pos.y, T.pos.z + Math.cos(a) * r], { near: 0.3 }); b.e.legs.look = T }
       },
-      swoop: { enter(b) { b.e.legs.stop(); b.warn(b.o.windup, { name: 'swoop' }); b.mem.hit = false }, tick(b) { const T = b.target, l = b.e.legs; if (!T || b.t > 3.2) return 'rise'; if (b.t < b.o.windup) { l.lower = 0.6; b.face(undefined, 12); return } l.lower = -(l.fly - (T.height ?? 1.6) * 0.6); b.e.chase(T, { near: 0.1, speed: l.speed * 1.7 }); if (b.dist < b.o.range && Math.abs(b.e.pos.y - T.pos.y - (T.height ?? 1.6) * 0.5) < 1.5) { if (T.hurt(b.o.damage, { from: b.e, push: b.o.push }) > 0) b.e.emit('attack', T); return 'rise' } } },
+      swoop: { enter(b) { b.e.legs.stop(); b.warn(b.o.windup, { name: 'swoop' }); b.mem.hit = false }, tick(b) { const T = b.target, l = b.e.legs; if (!T || b.t > 3.2) return 'rise'; if (b.t < b.o.windup) { l.lower = 0.6; b.face(undefined, 12); return } l.lower = -(l.fly - (T.height ?? 1.6) * 0.6); b.e.chase(T, { near: 0.1, speed: l.speed * 1.7 }); if (b.dist < b.o.range && Math.abs(b.e.pos.y - T.pos.y - (T.height ?? 1.6) * 0.5) < 1.5) { if (T.hurt(b.o.damage, { from: b.e, push: knock(T, b.o.push) }) > 0) b.e.emit('attack', T); return 'rise' } } },
       rise: { enter(b) { b.done(); b.cool('attack', b.o.cooldown); b.e.legs.lower = 0; if (b.target) b.e.flee(b.target, { far: 7 }) }, tick(b) { if (b.t > 1.1) return 'fight' } },
     },
   },

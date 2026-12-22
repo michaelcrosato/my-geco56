@@ -11,7 +11,7 @@ Works for characters, creatures and any plain entity. The map of the ground make
 | `e.patrol([places], { wait, back })` | over and over |
 | `e.stop()` | |
 
-A new order replaces the old one, and giving the same order on every step is fine. Crowds queue at doors, pass on the right and do not lock up. `e.legs` has the details: `speed`, `can.jump`, `fly = 3` (hovers at that height), `leapTo(place, seconds)`.
+A new order replaces the old one, and giving the same order on every step is fine. Crowds queue at doors, pass on the right and do not lock up. `e.legs` has the details: `speed`, `can.jump`, `fly = 3` (hovers at that height), `dive = 0.5` (swims that deep), `leapTo(place, seconds)`.
 
 ```ts
 const smith = g.character('blacksmith', { pos: [0, 0] })
@@ -25,7 +25,7 @@ g.squad(g.all('soldier'), { formation: 'wedge' }).goTo([20, 6])     // line, col
 **Asking the map**: `g.path(a, b)` corners or null · `g.nav.random(at, r)` a place that can be reached · `g.nav.reachable(a, b)` · `g.nav.floor(at)` nearest ground · `g.nav.straight(a, b)` · `g.nav.cover(at, from)` a hiding place. Options `{ as: entity }` or `{ r, h, jump, drop, swim }`.
 
 **Telling the map**
-- **Doors**: tag an entity `door` and give it `open(by)`, and `locked` if it can be. Ways lead through it, and walkers open it. Or `g.nav.door(gate, { open: () => gate.lift(), locked: () => !g.state.key })`.
+- **Doors** of a level are known. For your own: tag an entity `door` and give it `open(by)`, and `locked` if it can be. Ways lead through it, and walkers open it. Or `g.nav.door(gate, { open: () => gate.lift(), locked: () => !g.state.key })`.
 - **Ladders, lifts, portals**: `g.nav.link(foot, top, { use: (who, to) => climb(who, to) })`. Without `use` they hop across.
 - **Dear or forbidden ground**: `g.nav.zone([4, 0, 9], 3, { cost: 5 })` or `{ block: true }`; returns `{ remove() }`.
 - Changes made straight in the physics world: `g.nav.dirty(place, r)`.
