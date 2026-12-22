@@ -4388,6 +4388,46 @@
     }
    }
   },
+  "LoftOptions": {
+   "doc": "How m.loft skins its slices. Turns run from 0, the left side, over the top (0.25) round to 1.",
+   "props": {
+    "square": {
+     "type": "number",
+     "optional": true,
+     "doc": "How square its slices are: 2 is round, 6 a box with soft corners. Default 2.4."
+    },
+    "belly": {
+     "type": "number",
+     "optional": true,
+     "doc": "The same for the half below its middle, for keels and flat bellies."
+    },
+    "cap": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Metres its rounded ends stick out: one number, or [back, front]. Default 0, flat."
+    },
+    "part": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Skins only this stretch, 0 (back) to 1 (front): canopies, bands, engine rings."
+    },
+    "arc": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Skins only this way round, in turns: [0.1, 0.4] is the top."
+    },
+    "grow": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lifts the skin off the body, in metres, so that a stripe or a canopy lies on the same slices."
+    },
+    "sides": {
+     "type": "number",
+     "optional": true,
+     "doc": "Corners all the way round. Default 24."
+    }
+   }
+  },
   "MatchOptions": {
    "doc": "",
    "props": {
@@ -6560,6 +6600,16 @@
      "type": "number",
      "optional": true,
      "doc": "Changes the random details."
+    },
+    "plates": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres between the seams of 'hull' and 'windows'. Default from the size of the model."
+    },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "How worn 'hull' looks, 0 fresh from the yard to 1. Default 0.5."
     },
     "shape": {
      "type": "\"none\" | \"box\" | \"ball\" | \"cylinder\" | \"hull\" | \"mesh\"",
@@ -8865,6 +8915,26 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "WingOptions": {
+   "doc": "",
+   "props": {
+    "sweep": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres the tip lies further back than the root. Default 0."
+    },
+    "rise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres the tip lies higher. Default 0."
+    },
+    "thick": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres thick at the root. Default a tenth of the root."
     }
    }
   },
@@ -15122,6 +15192,13 @@
   },
   {
    "on": "Maker",
+   "name": "loft",
+   "sig": "loft(slices: number[][], o?: LoftOptions)",
+   "doc": "A smooth body through slices from back to front: [[z, width, height, y], …]. Hulls of ships, boats and cars, fish, handles, helmets. m.loft([[-3, 1, 0.8], [0, 1.4, 1], [3, 0.2, 0.2, -0.2]], { square: 3 }).",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
    "name": "paint",
    "sig": "paint(c: Tint, surface?: string)",
    "doc": "Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both.",
@@ -15132,6 +15209,13 @@
    "name": "part",
    "sig": "part(name: string, pivot: V3, fn: () => void)",
    "doc": "A named part that can turn and move by itself later: entity.part('door'). pivot is its hinge.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "pipe",
+   "sig": "pipe(points: V3[], r: number, bend?, sides?)",
+   "doc": "A straight pipe with bends of radius bend: exhausts, rails, hoses, frames. For soft curves use tube.",
    "file": "engine/render/sculpt.ts"
   },
   {
@@ -15174,6 +15258,13 @@
    "name": "tube",
    "sig": "tube(points: V3[], r: number | ((t: number) => number), sides?)",
    "doc": "A pipe, rope, branch or tentacle through points. r may be a function of 0..1 along it.",
+   "file": "engine/render/sculpt.ts"
+  },
+  {
+   "on": "Maker",
+   "name": "wing",
+   "sig": "wing(span: number, root: number, tip?, o?: WingOptions)",
+   "doc": "One wing from its root at x = 0 to its tip at x = span; root and tip are metres from its front edge to its back edge. Put it in m.both(…) for a pair, turn it by z = π/2 for a fin.",
    "file": "engine/render/sculpt.ts"
   },
   {

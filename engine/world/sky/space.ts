@@ -95,8 +95,8 @@ void main() {
     float dust = smoothstep( 0.52, 0.68, N( p * 1.45 + 0.27, 0.0 ).r * 0.62 + b.g * 0.2 + c.g * 0.18 + dens * 0.05 ); T *= exp( -( dust * uLook.y * 11.0 + dens * 0.7 ) * ( 1.0 - k * 0.4 ) / float( STEPS ) );
   }
   sum *= 1.75 * uLook.z * ( 0.5 + 0.8 * near * near ); float l = max( sum.r, max( sum.g, sum.b ) ); sum *= ( 0.22 + 1.1 * l ) / ( 1.0 + 1.5 * l * l ); // contrast and shoulder on brightness alone
-  float grain = 0.0; vec3 g = d * 190.0; for ( int i = 0; i < 2; i ++ ) { vec3 c = floor( g ), f = fract( g ) - 0.5; float h = hash( c + uSeed * 91.0 ); grain += step( 1.0 - 0.035 - band * 0.13, h ) * smoothstep( 0.42, 0.04, length( f ) ) * ( 0.2 + fract( h * 77.0 ) ); g *= 1.73; }
-  sum += mix( uGas1, uGas2, 0.5 ) * 0.006 + vec3( 1.0, 0.94, 0.88 ) * ( band * band * 0.012 * T + grain * ( 0.05 + band * 0.12 ) * ( 0.12 + 0.88 * T ) );
+  float grain = 0.0; vec3 g = d * 190.0; for ( int i = 0; i < 2; i ++ ) { vec3 c = floor( g ), f = fract( g ) - 0.5; float h = hash( c + uSeed * 91.0 ); grain += step( 1.0 - 0.03 - band * 0.06, h ) * smoothstep( 0.42, 0.04, length( f ) ) * ( 0.2 + fract( h * 77.0 ) ); g *= 1.73; }
+  sum += mix( uGas1, uGas2, 0.5 ) * 0.006 + vec3( 1.0, 0.94, 0.88 ) * ( band * band * 0.012 * T + grain * ( 0.05 + band * 0.07 ) * ( 0.12 + 0.88 * T ) );
   o = vec4( sum, 1.0 ); }`
 
 const AT = /* glsl */`varying vec2 vQ; varying vec3 vD; uniform vec3 uDir; uniform float uSize;
