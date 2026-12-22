@@ -31,8 +31,13 @@
     },
     {
      "name": "mark",
-     "sig": "mark(at: Place, r: number, seconds: number, color?: Tint)",
+     "sig": "mark(at: Place, r: number, seconds: number, color?: Tint): Telegraph",
      "doc": "A warning on the ground: a circle that fills up until something lands there."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "How many may attack the same target at once. Default by skill, 1 to 3."
     },
     {
      "name": "nav",
@@ -376,13 +381,23 @@
     },
     {
      "name": "attack",
-     "sig": "attack(target: Entity, o?: AutopilotOptions): Promise<void>",
-     "doc": "Fights something until it is gone."
+     "sig": "attack(who: Entity | string, o?: AutopilotOptions): Promise<void>",
+     "doc": "Fights something until it is gone: an entity, or the nearest one with a tag that can be reached. Fails at once with the reason when there is no way to it."
     },
     {
      "name": "busy",
      "sig": "busy: boolean",
      "doc": "Is it doing something?"
+    },
+    {
+     "name": "can",
+     "sig": "can(x: Entity): boolean",
+     "doc": "Can it get to somebody or something, or hit it from afar?"
+    },
+    {
+     "name": "dodge",
+     "sig": "dodge(): boolean",
+     "doc": "Steps out of what is about to land. True while it does."
     },
     {
      "name": "e",
@@ -415,6 +430,11 @@
      "doc": ""
     },
     {
+     "name": "reach",
+     "sig": "reach(what: string | Entity[]): Entity",
+     "doc": "The nearest of those with a tag (or in a list) that it can get to, or nothing."
+    },
+    {
      "name": "skill",
      "sig": "skill: number",
      "doc": ""
@@ -433,6 +453,11 @@
      "name": "use",
      "sig": "use(e: Entity, o?: AutopilotOptions): Promise<void>",
      "doc": "Goes up to a thing, looks at it and presses the use button."
+    },
+    {
+     "name": "why",
+     "sig": "why(x: Place): string",
+     "doc": "Why there is no way: the locked door in between, if that is it."
     }
    ]
   },
@@ -553,6 +578,11 @@
    "doc": "Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state').",
    "members": [
     {
+     "name": "able",
+     "sig": "able: boolean",
+     "doc": "Neither stunned nor frozen."
+    },
+    {
      "name": "after",
      "sig": "after(seconds: number, fn: () => void)",
      "doc": "Runs something later, unless the brain dies first."
@@ -581,6 +611,11 @@
      "name": "busy",
      "sig": "busy: boolean",
      "doc": "True while a blow or a shot is under way."
+    },
+    {
+     "name": "cancel",
+     "sig": "cancel()",
+     "doc": "Breaks off whatever attack is under way: its marks vanish and nothing lands."
     },
     {
      "name": "cool",
@@ -643,6 +678,11 @@
      "doc": "The last noise, if it is less than some seconds old."
     },
     {
+     "name": "hit",
+     "sig": "hit(t: Telegraph, o?: { damage?: number; push?: number; lift?: number; afflict?: Leaves; each?: (target: any, b: Brain) => void }): number",
+     "doc": "Hurts every foe that stands in a mark, but not through walls. Returns how many."
+    },
+    {
      "name": "home",
      "sig": "home: Vector3",
      "doc": ""
@@ -676,6 +716,11 @@
      "name": "level",
      "sig": "level: Alert",
      "doc": "'calm', 'suspicious', 'alert' or 'lost'."
+    },
+    {
+     "name": "mark",
+     "sig": "mark(o: TelegraphOptions): Telegraph",
+     "doc": "Marks the ground for an attack of your own; it vanishes when the attacker is stunned or dies, and code waiting for it never goes on: const t = b.mark({ shape: 'circle', at: b.target, size: 3, seconds: 1 }); await t; b.hit(t, { damage: 20 })"
     },
     {
      "name": "mem",
@@ -723,6 +768,11 @@
      "doc": "Shoots at its target, leading it as well as its skill allows."
     },
     {
+     "name": "shove",
+     "sig": "shove(d: { x: number; z: number }, speed: number, seconds: number)",
+     "doc": "Steps forward by some speed for a moment."
+    },
+    {
      "name": "size",
      "sig": "size(t: any): number",
      "doc": ""
@@ -751,6 +801,11 @@
      "name": "turn",
      "sig": "turn(shot?: boolean): boolean",
      "doc": "Asks for a turn to attack, so that a few strike while the others wait. Give it back with done()."
+    },
+    {
+     "name": "use",
+     "sig": "use(what: Attack, then?: () => void): boolean",
+     "doc": "Begins one marked attack now, whatever its brain had in mind: b.use('leap'), b.use({ kind: 'ring', r: 7 }). b.busy is true until it is over."
     },
     {
      "name": "wait",
@@ -864,6 +919,11 @@
      "name": "pitch",
      "sig": "pitch: number",
      "doc": ""
+    },
+    {
+     "name": "portrait",
+     "sig": "portrait(e: Entity, o?: CameraPortraitOptions): Promise<void>",
+     "doc": "Films somebody's face, or a whole boss, from a free place in front of it: await g.camera.portrait(boss, { seconds: 3 }). Finds an angle without walls or a ceiling between and moves in slowly; the old camera comes back after."
     },
     {
      "name": "punch",
@@ -1655,11 +1715,6 @@
      "doc": "Seconds a move takes, and the moment it strikes."
     },
     {
-     "name": "tint",
-     "sig": "tint(c: Tint | null, amount?: number): this",
-     "doc": "Tints everything it is made of. Pass null to undo."
-    },
-    {
      "name": "walkSpeed",
      "sig": "walkSpeed: number",
      "doc": "Metres per second when it walks, and while the sprint action is held."
@@ -1985,6 +2040,16 @@
      "doc": ""
     },
     {
+     "name": "afflict",
+     "sig": "afflict(what: StatusName, o?: AfflictOptions): boolean",
+     "doc": "Leaves something behind on it, with look, sound and damage: e.afflict('burn'), 'poison', 'slow', 'freeze', 'stun', { seconds, damage, from }. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun three times as fast."
+    },
+    {
+     "name": "afflicted",
+     "sig": "afflicted(what?: StatusName): boolean",
+     "doc": "Does it suffer from this, or from anything?"
+    },
+    {
      "name": "age",
      "sig": "age: number",
      "doc": "Seconds since it appeared."
@@ -2028,6 +2093,11 @@
      "name": "circle",
      "sig": "circle(target: Place, r?: number, o?: CircleOptions): Trip",
      "doc": "Goes round something at a distance, facing it."
+    },
+    {
+     "name": "cure",
+     "sig": "cure(what?: StatusName)",
+     "doc": "Takes one of them away, or all."
     },
     {
      "name": "data",
@@ -2103,6 +2173,11 @@
      "name": "id",
      "sig": "id: number",
      "doc": ""
+    },
+    {
+     "name": "immune",
+     "sig": "immune: StatusName[]",
+     "doc": "What cannot be done to it: ['freeze', 'stun']."
     },
     {
      "name": "is",
@@ -2692,6 +2767,12 @@
      "sig": "look(name: LookName, post?: Partial<PostSettings>)",
      "doc": "Changes the art direction while playing.",
      "file": "engine/render/renderer.ts"
+    },
+    {
+     "name": "loot",
+     "sig": "loot(at: Place, what: Partial<Record<PickupShape | (string & {}), number>>, get: (what: string, who: any) => void, o?: LootOptions)",
+     "doc": "Scatters things around a place that then fly to the player: g.loot(enemy, { coin: 5, heart: 1 }, (what) => { if (what === 'coin') g.state.gold++ }). Names are shapes of g.pickup or library models.",
+     "file": "engine/kit/combat.ts"
     },
     {
      "name": "lose",
@@ -3668,6 +3749,11 @@
      "name": "point",
      "sig": "point: Vector3",
      "doc": ""
+    },
+    {
+     "name": "soft",
+     "sig": "soft: boolean",
+     "doc": ""
     }
    ]
   },
@@ -4277,9 +4363,24 @@
      "doc": "Is there room to stand at a place?"
     },
     {
+     "name": "hold",
+     "sig": "hold(room: LevelRoom, o?: LevelHoldOptions): LevelHold",
+     "doc": "Shuts the doors of a room as soon as every player is in it, and opens them when nobody with the tag is left there. Give enter to begin the fight, and clear for the reward."
+    },
+    {
+     "name": "inside",
+     "sig": "inside(p: Place): boolean",
+     "doc": "Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls."
+    },
+    {
      "name": "lamps",
      "sig": "lamps: LevelLamp[]",
      "doc": "Every lamp that belongs to the place. Change power, color or on."
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(p: Place, r?: number): Vector3",
+     "doc": "The closest place to stand, on the inside of the walls: for landing after a leap or a throw."
     },
     {
      "name": "o",
@@ -4396,6 +4497,47 @@
      "name": "row",
      "sig": "row: number",
      "doc": ""
+    }
+   ]
+  },
+  "LevelHold": {
+   "file": "engine/world/level/hold.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "foes",
+     "sig": "foes: Entity[]",
+     "doc": "Whoever has to be beaten and is in the room."
+    },
+    {
+     "name": "level",
+     "sig": "level: Level",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: LevelHoldOptions",
+     "doc": ""
+    },
+    {
+     "name": "open",
+     "sig": "open()",
+     "doc": "Opens the doors, whether or not the fight is won."
+    },
+    {
+     "name": "room",
+     "sig": "room: LevelRoom",
+     "doc": ""
+    },
+    {
+     "name": "shut",
+     "sig": "shut()",
+     "doc": "Shuts the doors now."
+    },
+    {
+     "name": "state",
+     "sig": "state: 'open' | 'shut' | 'clear'",
+     "doc": "'open' before the fight, 'shut' during it, 'clear' when it is won."
     }
    ]
   },
@@ -6500,6 +6642,11 @@
      "name": "stop",
      "sig": "stop()",
      "doc": ""
+    },
+    {
+     "name": "total",
+     "sig": "total: number",
+     "doc": ""
     }
    ]
   },
@@ -6723,6 +6870,11 @@
      "doc": ""
     },
     {
+     "name": "from",
+     "sig": "from: Entity",
+     "doc": ""
+    },
+    {
      "name": "has",
      "sig": "has(p: Place, extra?: number): boolean",
      "doc": "Is a place inside the marked area?"
@@ -6751,6 +6903,11 @@
      "name": "then",
      "sig": "then(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null): Promise<A | B>",
      "doc": "Attaches callbacks for the resolution and/or rejection of the Promise."
+    },
+    {
+     "name": "until",
+     "sig": "until: number",
+     "doc": "When it lands, in g.time."
     }
    ]
   },
@@ -8041,6 +8198,31 @@
     }
    }
   },
+  "AfflictOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it lasts. Default burn 3, poison 6, slow 2.5, freeze 1.6, stun 1.2."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes per second. Default burn 4, poison 2 (a second dose adds to the first, up to three)."
+    },
+    "pace": {
+     "type": "number",
+     "optional": true,
+     "doc": "For slow: share of its speed that is left. Default 0.5."
+    },
+    "from": {
+     "type": "any",
+     "optional": true,
+     "doc": "Who did it: their own team is spared."
+    }
+   }
+  },
   "AmbienceOptions": {
    "doc": "",
    "props": {
@@ -8060,7 +8242,7 @@
    "doc": "",
    "props": {
     "shape": {
-     "type": "'square' | 'round' | 'hex' | 'octagon'",
+     "type": "'square' | 'hex' | 'round' | 'octagon'",
      "optional": true,
      "doc": "'round', 'square', 'hex' or 'octagon'. Default 'round'."
     },
@@ -8136,6 +8318,106 @@
     }
    }
   },
+  "AttackOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "AttackKind",
+     "optional": false,
+     "doc": "'cone' a wide swing, 'slam' a heavy blow in front, 'ring' a wave with a safe middle, 'charge' runs down a lane, 'leap' jumps on you, 'volley' strikes several places one after another, 'shot' aims along a line and fires, 'fan' fires a spread, 'burst' runs up and blows itself up."
+    },
+    "windup": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the mark takes to fill before it lands."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health one hit takes. Default the brain's damage, more for the heavy ones."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres: radius of the round ones, length of a cone, a charge, a shot or a fan."
+    },
+    "arc": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of a cone or fan, in radians."
+    },
+    "hole": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of the safe middle of a ring."
+    },
+    "w": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the lane of a charge or shot."
+    },
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "Places a volley strikes, or bolts in a fan."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second of a charge or of what is fired."
+    },
+    "cooldown": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds before its next attack. Default the brain's cooldown."
+    },
+    "rest": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it stands open afterwards: the moment to hit back."
+    },
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": "From how far away it starts, in metres from edge to edge."
+    },
+    "afflict": {
+     "type": "Leaves",
+     "optional": true,
+     "doc": "What it leaves behind: 'burn', 'poison', 'slow', 'freeze', 'stun', or ['burn', { seconds: 5 }]."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the mark. Default red, icy or poisonous to suit afflict."
+    },
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "The move it plays."
+    },
+    "fx": {
+     "type": "string",
+     "optional": true,
+     "doc": "Effect where it lands."
+    },
+    "shot": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to g.shoot: { model: 'arrow', color: 'cyan' }."
+    },
+    "hit": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "Runs for each one it hits."
+    }
+   }
+  },
   "AutopilotOptions": {
    "doc": "",
    "props": {
@@ -8148,6 +8430,11 @@
      "type": "number",
      "optional": true,
      "doc": "Gives up after this many seconds of game time. Default 60."
+    },
+    "fight": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "goTo: beats whoever attacks on the way before it goes on."
     }
    }
   },
@@ -8290,9 +8577,9 @@
      "doc": "Starts when health falls to this share, 1 to 0."
     },
     "pattern": {
-     "type": "BossAttack[]",
+     "type": "(AttackOptions | BossAttack)[]",
      "optional": false,
-     "doc": "What it does, one after another, over and over: combo, slam, charge, leap, spin, volley, fan, summon, rest, or functions of your own."
+     "doc": "What it does, one after another, over and over: combo, spin, summon, rest, any of the marked attacks (cone, slam, ring, charge, leap, volley, shot, fan) by name or with options { kind: 'ring', r: 8 }, or functions of your own."
     },
     "pace": {
      "type": "number",
@@ -8368,6 +8655,16 @@
      "type": "number",
      "optional": true,
      "doc": "How far its attack reaches, in metres."
+    },
+    "attacks": {
+     "type": "Attack[]",
+     "optional": true,
+     "doc": "Attacks that show on the ground before they land, in place of the plain blow or shot: ['cone', 'charge', { kind: 'ring', r: 6, hole: 2 }]. It picks what suits the distance; whatever stuns it calls them off. Names: cone, slam, ring, charge, leap, volley, shot, fan, burst; or your own async function."
+    },
+    "poise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of its full health that one hit must take to break off a marked attack, 0 to 1. Default 0.25; a boss cannot be broken but by a stun."
     },
     "cooldown": {
      "type": "number",
@@ -8688,6 +8985,26 @@
      "type": "[number, number]",
      "optional": true,
      "doc": "Lowest and highest the player can look, in radians: [down, up]."
+    }
+   }
+  },
+  "CameraPortraitOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it stays. Default 3."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "From its left (-1), from its right (1) or straight ahead (0). Default whichever side is free."
+    },
+    "of": {
+     "type": "'face' | 'body'",
+     "optional": true,
+     "doc": "What fills the picture. Default the face of people, the whole body of anything taller than 2.4 m."
     }
    }
   },
@@ -9160,7 +9477,7 @@
      "doc": "Start from this kind."
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'drop' | 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'berry'",
      "optional": true,
      "doc": "Form of the body."
     },
@@ -9175,12 +9492,12 @@
      "doc": "How many legs: 0, 2, 4, 6 or 8."
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": ""
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'none' | 'claw' | 'long' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": ""
     },
@@ -9200,7 +9517,7 @@
      "doc": ""
     },
     "nose": {
-     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'none' | 'dot' | 'big' | 'carrot' | 'button' | 'triangle' | 'nostrils' | 'red'",
      "optional": true,
      "doc": ""
     },
@@ -9215,12 +9532,12 @@
      "doc": ""
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
+     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
      "optional": true,
      "doc": ""
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": ""
     },
@@ -9235,17 +9552,17 @@
      "doc": ""
     },
     "spikes": {
-     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
+     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
      "optional": true,
      "doc": ""
     },
     "tuft": {
-     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head."
     },
     "eyes": {
-     "type": "'big' | 'glow' | 'bead' | 'slit' | 'led' | 'stalk'",
+     "type": "'glow' | 'big' | 'bead' | 'slit' | 'led' | 'stalk'",
      "optional": true,
      "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks."
     },
@@ -9275,7 +9592,7 @@
      "doc": "Rosy cheeks, 0 to 1."
     },
     "belly": {
-     "type": "'none' | 'patch' | 'face'",
+     "type": "'none' | 'face' | 'patch'",
      "optional": true,
      "doc": "A light patch on the belly, or on the belly and round the face."
     },
@@ -9300,7 +9617,7 @@
      "doc": "What it seems to be made of."
     },
     "hat": {
-     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'none' | 'top' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": ""
     },
@@ -9516,7 +9833,7 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'drop' | 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
@@ -9534,13 +9851,13 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'none' | 'claw' | 'long' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -9564,7 +9881,7 @@
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'none' | 'dot' | 'big' | 'carrot' | 'button' | 'triangle' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -9582,13 +9899,13 @@
      "from": "CreatureLookOptions"
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
+     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -9606,19 +9923,19 @@
      "from": "CreatureLookOptions"
     },
     "spikes": {
-     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
+     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tuft": {
-     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head.",
      "from": "CreatureLookOptions"
     },
     "eyes": {
-     "type": "'big' | 'glow' | 'bead' | 'slit' | 'led' | 'stalk'",
+     "type": "'glow' | 'big' | 'bead' | 'slit' | 'led' | 'stalk'",
      "optional": true,
      "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks.",
      "from": "CreatureLookOptions"
@@ -9654,7 +9971,7 @@
      "from": "CreatureLookOptions"
     },
     "belly": {
-     "type": "'none' | 'patch' | 'face'",
+     "type": "'none' | 'face' | 'patch'",
      "optional": true,
      "doc": "A light patch on the belly, or on the belly and round the face.",
      "from": "CreatureLookOptions"
@@ -9684,7 +10001,7 @@
      "from": "CreatureLookOptions"
     },
     "hat": {
-     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'none' | 'top' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -9941,6 +10258,11 @@
      "type": "string",
      "optional": true,
      "doc": "A name for your own rules, passed on to hurt handlers."
+    },
+    "afflict": {
+     "type": "Leaves",
+     "optional": true,
+     "doc": "What it leaves behind: 'burn', 'poison', 'slow', 'freeze', 'stun', or ['burn', { seconds: 5 }]."
     },
     "aim": {
      "type": "boolean",
@@ -10211,6 +10533,11 @@
      "type": "(at: Vector3, depth: number, room: LevelRoom) => void",
      "optional": true,
      "doc": "Runs at places where enemies could stand, with how deep they are (0 to 1) and the room."
+    },
+    "hold": {
+     "type": "boolean | LevelHoldOptions",
+     "optional": true,
+     "doc": "Rooms with enemies shut behind the player until all of them are beaten. true, or what happens then: { clear: (room) => … }. Default false."
     },
     "treasure": {
      "type": "(at: Vector3, value: number, room: LevelRoom) => void",
@@ -10718,7 +11045,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "'box' | 'ball' | 'line' | 'ring' | 'shell' | 'body' | 'disc'",
+     "type": "'box' | 'ball' | 'ring' | 'line' | 'body' | 'shell' | 'disc'",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -10738,7 +11065,7 @@
      "doc": "Metres per second at the start."
     },
     "go": {
-     "type": "'in' | 'out' | 'any' | 'up' | 'flat' | 'dir'",
+     "type": "'in' | 'out' | 'any' | 'dir' | 'up' | 'flat'",
      "optional": true,
      "doc": "Which way: 'out' from the middle, 'dir' along the effect's direction, 'up', 'in' towards the middle (arriving at the end of its life), 'flat' outwards along the ground, 'any'."
     },
@@ -10788,7 +11115,7 @@
      "doc": "Spaces a ring evenly instead of at random."
     },
     "turn": {
-     "type": "'up' | 'flat' | 'face' | 'along' | 'level'",
+     "type": "'face' | 'up' | 'flat' | 'along' | 'level'",
      "optional": true,
      "doc": "'face' the camera, 'along' its motion, 'flat' across the effect's direction, 'level' with its top towards the direction, 'up'right."
     },
@@ -11097,6 +11424,16 @@
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
     },
+    "look": {
+     "type": "LookName",
+     "optional": true,
+     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
+    },
+    "post": {
+     "type": "Partial<PostSettings>",
+     "optional": true,
+     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
+    },
     "controls": {
      "type": "string[] | ControlsOptions",
      "optional": true,
@@ -11121,16 +11458,6 @@
      "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
      "optional": true,
      "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
-    },
-    "look": {
-     "type": "LookName",
-     "optional": true,
-     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
-    },
-    "post": {
-     "type": "Partial<PostSettings>",
-     "optional": true,
-     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
     "menu": {
      "type": "false | ShellOptions",
@@ -11961,6 +12288,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Hurt it even while it is protected or on the same team."
+    },
+    "soft": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Takes health without a flinch, a flash or a sound, as fire and poison do."
     }
    }
   },
@@ -12234,6 +12566,31 @@
     }
    }
   },
+  "LevelHoldOptions": {
+   "doc": "",
+   "props": {
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who has to be beaten: a tag. Default 'enemy'."
+    },
+    "enter": {
+     "type": "(room: LevelRoom) => unknown",
+     "optional": true,
+     "doc": "The doors have just shut: the moment to let enemies appear, also with g.waves or after some words (async): the room stays shut until all of that has come and is beaten."
+    },
+    "clear": {
+     "type": "(room: LevelRoom) => void",
+     "optional": true,
+     "doc": "Everybody is beaten and the doors open again."
+    },
+    "look": {
+     "type": "DoorLook",
+     "optional": true,
+     "doc": "What closes archways without a door. Default 'bars'."
+    }
+   }
+  },
   "LevelMapOptions": {
    "doc": "",
    "props": {
@@ -12281,6 +12638,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false for no roof: courtyards and ruins under the sky. From above, ceilings are never drawn."
+    },
+    "cut": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Seen from above, walls that hide the floor are cut low and the rooms nobody is in step back. Default true."
     },
     "light": {
      "type": "number",
@@ -12441,6 +12803,31 @@
      "type": "boolean",
      "optional": true,
      "doc": "Shows a soft glow at the source."
+    }
+   }
+  },
+  "LootOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it scatters, in metres. Default 1.7."
+    },
+    "magnet": {
+     "type": "number",
+     "optional": true,
+     "doc": "Flies to the player from this distance. Default 5."
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds before what nobody took is gone. Default 25."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who may take it: a tag. Default 'player'."
     }
    }
   },
@@ -13141,6 +13528,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Floats and turns. Default true."
+    },
+    "toss": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Is thrown from this place in an arc and lands at pos, as out of a chest. It can be taken once it has landed."
     }
    }
   },
@@ -13454,7 +13846,7 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'drop' | 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
@@ -13472,13 +13864,13 @@
      "from": "CreatureLookOptions"
     },
     "feet": {
-     "type": "'none' | 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot'",
+     "type": "'none' | 'paw' | 'claw' | 'round' | 'hoof' | 'web' | 'bird' | 'boot'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'none' | 'claw' | 'long' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -13502,7 +13894,7 @@
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'none' | 'dot' | 'big' | 'carrot' | 'button' | 'triangle' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -13520,13 +13912,13 @@
      "from": "CreatureLookOptions"
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
+     "type": "'none' | 'ball' | 'glow' | 'thin' | 'single'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tail": {
-     "type": "'none' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'puff' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
+     "type": "'none' | 'puff' | 'cat' | 'cow' | 'fish' | 'horse' | 'bird' | 'stub' | 'thin' | 'bushy' | 'curl' | 'lizard' | 'beaver' | 'stinger'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -13544,19 +13936,19 @@
      "from": "CreatureLookOptions"
     },
     "spikes": {
-     "type": "'back' | 'none' | 'plates' | 'needles' | 'quills' | 'shell'",
+     "type": "'back' | 'none' | 'shell' | 'plates' | 'needles' | 'quills'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
     },
     "tuft": {
-     "type": "'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'",
+     "type": "'none' | 'leaf' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'stem' | 'flower' | 'drip'",
      "optional": true,
      "doc": "Something on top of the head.",
      "from": "CreatureLookOptions"
     },
     "eyes": {
-     "type": "'big' | 'glow' | 'bead' | 'slit' | 'led' | 'stalk'",
+     "type": "'glow' | 'big' | 'bead' | 'slit' | 'led' | 'stalk'",
      "optional": true,
      "doc": "'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks.",
      "from": "CreatureLookOptions"
@@ -13592,7 +13984,7 @@
      "from": "CreatureLookOptions"
     },
     "belly": {
-     "type": "'none' | 'patch' | 'face'",
+     "type": "'none' | 'face' | 'patch'",
      "optional": true,
      "doc": "A light patch on the belly, or on the belly and round the face.",
      "from": "CreatureLookOptions"
@@ -13622,7 +14014,7 @@
      "from": "CreatureLookOptions"
     },
     "hat": {
-     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'none' | 'top' | 'halo' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -15231,6 +15623,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Trail behind it. Default true."
+    },
+    "afflict": {
+     "type": "Leaves",
+     "optional": true,
+     "doc": "What it leaves behind: 'burn', 'poison', 'slow', 'freeze', 'stun', or ['burn', { seconds: 5 }]."
     }
    }
   },
@@ -15591,7 +15988,7 @@
    "doc": "",
    "props": {
     "formation": {
-     "type": "'line' | 'column' | 'wedge' | 'block' | 'ring'",
+     "type": "'ring' | 'line' | 'column' | 'wedge' | 'block'",
      "optional": true,
      "doc": "How they stand: side by side, one behind the other, in a wedge, in a block, or in a ring. Default 'block'."
     },
@@ -15718,7 +16115,12 @@
     "hit": {
      "type": "(target: any, damage: number) => void",
      "optional": true,
-     "doc": "Runs for each thing it hits."
+     "doc": "Runs for each thing it reaches: after the harm, with the health it took, and also when that is 0 (damage: 0, a relic, a raised shield). Whoever is safe, rolling or of the same team is not reached."
+    },
+    "afflict": {
+     "type": "Leaves",
+     "optional": true,
+     "doc": "What it leaves behind: 'burn', 'poison', 'slow', 'freeze', 'stun', or ['burn', { seconds: 5 }]."
     }
    }
   },
@@ -15726,7 +16128,7 @@
    "doc": "",
    "props": {
     "shape": {
-     "type": "'cone' | 'line' | 'ring' | 'circle'",
+     "type": "'cone' | 'ring' | 'circle' | 'line'",
      "optional": true,
      "doc": "Default 'circle'."
     },
@@ -15769,6 +16171,11 @@
      "type": "Entity",
      "optional": true,
      "doc": "Stays with this entity."
+    },
+    "from": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Whose attack it is: computer players of other teams step out of it, its own do not mind."
     }
    }
   },
@@ -17221,6 +17628,14 @@
    "is": "'sfx' | 'voice' | 'ambience' | 'music' | 'model' | 'clip' | 'texture' | 'material' | 'hdri' | 'font' | 'icon' | 'flipbook' | 'data'",
    "doc": "Kinds of library assets. Names are unique within a kind."
   },
+  "Attack": {
+   "is": "AttackKind | AttackOptions | Exclude<BossAttack, string>",
+   "doc": ""
+  },
+  "AttackKind": {
+   "is": "'cone' | 'slam' | 'ring' | 'charge' | 'leap' | 'volley' | 'shot' | 'fan' | 'burst'",
+   "doc": ""
+  },
   "Barrier": {
    "is": "'none' | 'wall' | 'blocks' | 'tyres' | 'rail' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
    "doc": ""
@@ -17230,7 +17645,7 @@
    "doc": ""
   },
   "BitName": {
-   "is": "'metal' | 'glass' | 'coin' | 'shell' | 'leaf' | 'rock' | 'splinter' | 'ice' | 'gem' | 'bone' | 'petal' | 'feather' | 'paper'",
+   "is": "'metal' | 'glass' | 'coin' | 'rock' | 'splinter' | 'ice' | 'gem' | 'shell' | 'bone' | 'leaf' | 'petal' | 'feather' | 'paper'",
    "doc": ""
   },
   "BodyKind": {
@@ -17278,11 +17693,11 @@
    "doc": ""
   },
   "Crosshair": {
-   "is": "'none' | 'dot' | 'circle' | 'cross' | 'brackets'",
+   "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
    "doc": ""
   },
   "DecalName": {
-   "is": "'square' | 'heart' | 'rays' | 'ring' | 'paw' | 'claw' | 'glow' | 'halo' | 'circle' | 'burst' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole' | 'target'",
+   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'circle' | 'glow' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole' | 'target' | 'halo'",
    "doc": ""
   },
   "Device": {
@@ -17322,7 +17737,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'alert' | 'frost' | 'block' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'pulse' | 'slam' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'burn' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'snow' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'freeze' | 'poison' | 'holy' | 'charge' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'puff' | 'splash' | 'crack' | 'shell' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'block' | 'muzzle' | 'feathers' | 'drip' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'pulse' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'snow' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -17342,12 +17757,16 @@
    "doc": ""
   },
   "HoleTop": {
-   "is": "'flat' | 'cut' | 'arch' | 'point'",
+   "is": "'cut' | 'flat' | 'arch' | 'point'",
    "doc": ""
   },
   "HudAnchor": {
    "is": "'top' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'center'",
    "doc": ""
+  },
+  "Leaves": {
+   "is": "StatusName | [StatusName, AfflictOptions]",
+   "doc": "What strikes, shots and attacks may leave behind: a name, or a name with options."
   },
   "LegendEntry": {
    "is": "string | null | ((at: Vector3, cell: LevelCell) => any) | { /** Library model, character or piece of furniture. */ model?: string; /** A door that needs this key. */ door?: string | boolean; [option: string]: any }",
@@ -17394,7 +17813,7 @@
    "doc": ""
   },
   "PadButton": {
-   "is": "'back' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select'",
+   "is": "'back' | 'up' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select'",
    "doc": ""
   },
   "PickupShape": {
@@ -17418,7 +17837,11 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'ball' | 'square' | 'heart' | 'rays' | 'ring' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole'",
+   "is": "'ball' | 'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'puff' | 'wisp' | 'splash' | 'drop' | 'glow' | 'dot' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole'",
+   "doc": ""
+  },
+  "StatusName": {
+   "is": "'burn' | 'poison' | 'slow' | 'freeze' | 'stun'",
    "doc": ""
   },
   "Surface": {
@@ -17462,7 +17885,7 @@
    "doc": "Recorded voices, by first name."
   },
   "WaterKind": {
-   "is": "'slime' | 'ice' | 'river' | 'lava' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
+   "is": "'ice' | 'slime' | 'river' | 'lava' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
    "doc": ""
   },
   "Wave": {

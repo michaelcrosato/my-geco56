@@ -5,6 +5,7 @@ import { TAU, clamp } from '../core/math'
 import type { Entity } from '../core/entity'
 import type { BossPhaseOptions, Brain, BrainState, KindDef } from './brain'
 import { armed, blow } from './fight'
+import { ATTACKS, attackOf, perform, type Attack, type AttackKind, type AttackOptions } from './attacks'
 import { crouch, daze, gaze, knock, shamble, walkOf } from './body'
 
 type States = Record<string, BrainState>
@@ -73,7 +74,7 @@ const search: BrainState = {
 const base: States = { idle, look, search }
 
 // ---- with a blade: close in, take turns, strike, step back ----
-const ringOf = (b: Brain) => b.o.range + 1.5 + (1 - b.o.aggression) * 1.6 + b.e.id % 3 * 0.35
+const ringOf = (b: Brain) => (b.o.attacks ? Math.min(b.o.range, 1.8) : b.o.range) + 1.5 + (1 - b.o.aggression) * 1.6 + b.e.id % 3 * 0.35
 const blade: States = {
   fight(b) {
     const out = over(b); if (out) return out
@@ -138,29 +139,18 @@ const gun: States = {
     exit(b) { crouch(b.e, false); b.mem.sat = false },
   },
 }
-/** Runs straight ahead and hits what it meets. Returns when it is done, or true while it runs. */
-const rush = (b: Brain, x: number, z: number, speed: number, metres: number, o: { damage: number; push: number; range: number }): 'run' | 'hit' | 'wall' | 'end' => {
-  const m = b.mem, l = b.e.legs; if (!m.rush) { m.rush = { x: b.e.pos.x, z: b.e.pos.z, hit: new Set(), slow: 0, lx: b.e.pos.x, lz: b.e.pos.z }; l.rush(x, z, speed, metres / speed + 0.1) }
-  const r = m.rush, p = b.e.pos, went = Math.hypot(p.x - r.x, p.z - r.z), step = Math.hypot(p.x - r.lx, p.z - r.lz); r.lx = p.x; r.lz = p.z; let hit = false
-  for (const t of b.ai.foesOf(b) as any[]) if (!r.hit.has(t) && b.gap(t) < o.range && Math.abs(t.pos.y - p.y) < 2) { r.hit.add(t); if (t.hurt(o.damage, { from: b.e, push: knock(t, o.push) }) > 0) { hit = true; b.e.emit('attack', t) } }
-  r.slow = b.t > 0.2 && step < speed / 60 * 0.35 ? r.slow + 1 : 0; const end = (v: 'wall' | 'end') => { m.rush = null; l.stop(); return v }
-  if (r.slow > 5) return end('wall'); if (went >= metres || b.t > metres / speed + 0.6) return end('end'); return hit ? 'hit' : 'run'
-}
-
 // ---- a boss: attacks in a pattern, new ones as its health falls ----
 const reach = async (b: Brain, gap: number, seconds: number) => { for (let t = 0; t < seconds; t += 0.1) { if (!b.target || b.dist <= gap) break; pursue(b, gap * 0.8); await b.wait(0.1) } b.e.legs.stop() }
 const settled = async (b: Brain) => { do await b.wait(0.05); while (b.busy) }
 const BOSS: Record<string, (b: Brain) => Promise<void>> = {
   async combo(b) { await reach(b, b.o.range * 0.8, 3); for (const [move, windup, damage] of [['attack', 1, 1], ['attack2', 0.7, 1], ['heavy', 1.35, 1.5]] as const) { if (!b.target || b.dist > b.o.range + 3) break; if (b.dist > b.o.range) await reach(b, b.o.range * 0.8, 0.6); b.cool('attack', 0); b.attack({ move, windup: b.o.windup * windup, damage: b.o.damage * damage, recover: 0.12, cooldown: 0 }); await settled(b) } },
-  async slam(b) { await reach(b, 3, 2.5); const at = b.e.pos.clone(), s = 0.95 / b.mem.pace, r = b.size(b.e) + 3.6; b.ai.mark(at, r, s); b.warn(s, { at, r, name: 'slam' }); b.play('ground_pound', { seconds: s + 0.5 }) || b.play('slam', { seconds: s + 0.4 }) || b.play('heavy', { seconds: s + 0.4 }); await b.wait(s); blow(b, b.target, { at, range: r, damage: b.o.damage * 1.3, push: 9 }); b.e.emit('slam', { at, r }) },
-  async charge(b) { const T = b.target; if (!T) return; const s = 0.85 / b.mem.pace; b.warn(s, { name: 'charge' }); b.play('roar', { seconds: s }); for (let t = 0; t < s; t += 0.05) { b.face(T, 8); await b.wait(0.05) } const d = b.e.dirTo(T), m = b.e.dist(T) + 5; b.t = 0; let r: string; do { r = rush(b, d.x, d.z, b.e.legs.speed * 2.6, m, { damage: b.o.damage * 1.2, push: 12, range: 0.7 }); await b.wait(0.001) } while (r === 'run' || r === 'hit'); if (r === 'wall') { b.e.emit('crash'); daze(b.e, 1.6); await b.wait(1.7) } },
-  async leap(b) { const T = b.target; if (!T) return; const at = b.g.nav.floor(T.pos.clone().addScaledVector(T.vel, 0.35), 4) ?? T.pos.clone(), s = 0.5, r = b.size(b.e) + 2.4; b.ai.mark(at, r, s + 0.75); b.warn(s + 0.75, { at, r, name: 'leap' }); await b.wait(s); b.e.legs.leapTo(at, 0.75); await b.wait(0.75); blow(b, T, { at, range: r, damage: b.o.damage * 1.3, push: 9 }); b.e.emit('slam', { at, r }) },
-  async spin(b) { await reach(b, b.o.range + 1, 2); const s = 0.6 / b.mem.pace; b.warn(s, { at: b.e.pos.clone(), r: b.o.range + 1.4, name: 'spin' }); await b.wait(s); b.play('spin', { seconds: 1.7 }); for (let i = 0; i < 5; i++) { if (b.target) pursue(b, 0.2, b.e.legs.speed * 0.8); blow(b, b.target, { range: b.o.range + 0.5, arc: TAU, damage: b.o.damage * 0.6, push: 6 }); if (!b.e.legs.walker) b.e.yaw += 1.3; await b.wait(0.32) } b.e.legs.stop() },
-  async volley(b) { const T = b.target; if (!T) return; b.play('cast', {}); b.face(); for (let i = 0; i < 6 && T.alive; i++) { const at = b.g.nav.floor(new Vector3(T.pos.x + T.vel.x * 0.5 + (i ? b.g.range(-3.5, 3.5) : 0), T.pos.y, T.pos.z + T.vel.z * 0.5 + (i ? b.g.range(-3.5, 3.5) : 0)), 3); if (at) { b.ai.mark(at, 1.9, 1); b.warn(1, { at, r: 1.9, name: 'volley' }); b.after(1, () => { blow(b, T, { at, range: 1.9, damage: b.o.damage, push: 5 }); b.e.emit('strike_ground', { at, r: 1.9 }) }) } await b.wait(0.26 / b.mem.pace) } await b.wait(0.9) },
-  async fan(b) { const T = b.target; if (!T) return; for (let k = 0; k < 2; k++) { b.warn(0.6, { name: 'fan' }); b.face(T, 60); await b.wait(0.6 / b.mem.pace); b.play('cast', {}); const d = b.e.dirTo(T), p = b.e.pos, y = p.y - b.e.legs.foot + Math.min(1.1, b.e.legs.h * 0.5); for (let i = -3; i <= 3; i++) { const a = Math.atan2(d.x, d.z) + (i + k * 0.5) * 0.24; (b.g as any).shoot?.({ from: b.e, pos: [p.x + Math.sin(a) * (b.size(b.e) + 0.3), y, p.z + Math.cos(a) * (b.size(b.e) + 0.3)], dir: { x: Math.sin(a), y: 0, z: Math.cos(a) }, speed: 11, r: 0.22, damage: b.o.damage * 0.7, ...b.o.shot }) } b.e.emit('attack', T); await b.wait(0.45) } },
+  async spin(b) { await reach(b, b.o.range + 1, 2); const s = 0.6 / b.mem.pace, t = b.mark({ shape: 'circle', at: b.e.pos, on: b.e, size: b.o.range + b.size(b.e) + 0.6, seconds: s }); b.warn(s, { at: b.e.pos.clone(), r: b.o.range + 1.4, name: 'spin' }); await t; b.play('spin', { seconds: 1.7 }); for (let i = 0; i < 5; i++) { if (b.target) pursue(b, 0.2, b.e.legs.speed * 0.8); blow(b, b.target, { range: b.o.range + 0.5, arc: TAU, damage: b.o.damage * 0.6, push: 6 }); (b.g as any).sfx?.('whoosh', { at: b.e }); if (!b.e.legs.walker) b.e.yaw += 1.3; await b.wait(0.32) } b.e.legs.stop() },
   async summon(b) { b.warn(1, { name: 'summon' }); b.play('summon', { seconds: 1.4 }); await b.wait(1); b.e.emit('summon', b.target); await b.wait(0.7) },
   async rest(b) { b.e.legs.stop(); b.e.emit('rest'); for (let t = 0; t < 1.8 / b.mem.pace; t += 0.1) { b.face(undefined, 2); await b.wait(0.1) } },
 }
+/** The marked attacks in a boss's size: it comes close enough first. */
+const GROW: Partial<Record<AttackKind, (b: Brain) => Partial<AttackOptions>>> = { slam: (b) => ({ r: 2.6 + b.size(b.e) }), leap: (b) => ({ r: 2.2 + b.size(b.e), far: 11 }), charge: () => ({ r: 14, far: 13 }), volley: () => ({ count: 6, r: 1.9, far: 16 }), ring: (b) => ({ r: 6.5 + b.size(b.e) }), fan: () => ({ count: 7, arc: 1.6, r: 6.5, far: 14 }) }
+const big = async (b: Brain, what: Attack) => { const a = attackOf(what, `The pattern of ${b.e.label}`); if (typeof a === 'function') return a(b); const q = typeof what === 'string' ? attackOf({ kind: a.kind, ...GROW[a.kind]?.(b) }, '') as typeof a : a; if (b.target && b.dist > q.far) await reach(b, q.far * 0.9, 2.5); await perform(b, { ...q, rest: q.rest * 0.6 }, 1 / b.mem.pace, b.mem.pace) }
 const PHASES: BossPhaseOptions[] = [{ below: 1, pattern: ['combo', 'charge', 'rest'] }, { below: 0.6, pattern: ['slam', 'combo', 'leap', 'rest'], pace: 1.12 }, { below: 0.3, pattern: ['volley', 'spin', 'charge', 'slam', 'rest'], pace: 1.3 }]
 const phaseOf = (b: Brain) => { const l = b.o.phases ?? PHASES, h = b.e.hp / Math.max(1, b.e.maxHp); let i = 0; l.forEach((p, k) => { if (h <= p.below + 1e-6 && p.below <= l[i].below) i = k }); return i }
 
@@ -173,17 +163,15 @@ export const KINDS: Record<string, KindDef> = {
   melee: { about: 'Closes in, circles, and strikes when it is its turn. Steps back after a blow.', set: { speed: 4.2, sight: 18 }, states: blade },
   ranged: { about: 'Keeps its distance, moves sideways, leads its shots, runs for cover when hit.', set: { speed: 4, sight: 24, range: 15, cooldown: 1.5, damage: 8, windup: 0.45, push: 4 }, states: gun },
   charger: {
-    about: 'Paws the ground, then runs straight at you. Sidestep it, and it hits the wall and sees stars.', set: { speed: 3.4, sight: 22, range: 0.6, damage: 22, push: 12, cooldown: 1.8, windup: 0.85 },
+    about: 'Paws the ground, then runs straight at you. Sidestep it, and it hits the wall and sees stars.', set: { speed: 3.4, sight: 22, range: 0.6, damage: 18, push: 12, cooldown: 1.8, attacks: [{ kind: 'charge', r: 13 }] },
     states: {
       fight(b) {
-        const out = over(b); if (out) return out; const d = b.dist
+        const out = over(b); if (out) return out; const d = b.dist; if (b.busy) return
         if (!b.sees) { pursue(b, 4); return }
-        if (b.ready && d > 2 && d < 15 && b.g.nav.straight(b.e, b.target, { as: b.e }) && b.turn()) return 'aim'
+        if (b.ready && d > 2 && d < 13 && b.g.nav.straight(b.e, b.target, { as: b.e }) && b.attack()) return 'swing'
         if (d < 4 && b.every('back', 1)) backOff(b, 4, b.e.legs.speed); else if (d > 11) pursue(b, 8); else if (b.left('back') <= 0) b.e.circle(b.target, d + 1.5, { speed: walking(b) })
       },
-      aim: { enter(b) { b.e.legs.stop(); b.mem.aim = Math.max(0.35, b.o.windup * (1.3 - 0.6 * b.skill)); b.warn(b.mem.aim, { name: 'charge' }); b.play('angry', { seconds: b.mem.aim }) }, tick(b) { const out = over(b); if (out) return out; if (b.t < b.mem.aim - 0.12) b.face(undefined, 12); if (b.t >= b.mem.aim) { const f = b.e.forward; b.mem.dir = [f.x, f.z]; b.mem.far = b.e.dist(b.target) + 4.5; return 'rush' } } },
-      rush: { enter(b) { b.mem.rush = null }, tick(b) { const r = rush(b, b.mem.dir[0], b.mem.dir[1], b.e.legs.speed * 2.9, b.mem.far, b.o); if (r === 'wall') { b.e.emit('crash'); daze(b.e, 1.6); b.mem.rest = 1.7 } else if (r === 'end') b.mem.rest = 0.7; else return; b.done(); b.cool('attack', b.mem.rest + b.o.cooldown); return 'rest' }, exit(b) { b.e.legs.stop() } },
-      rest(b) { if (b.t > b.mem.rest) return 'fight' },
+      swing(b) { if (!b.busy) return 'fight' },
     },
   },
   swarm: {
@@ -197,7 +185,7 @@ export const KINDS: Record<string, KindDef> = {
         pursue(b, b.o.range * 0.5)
       },
       // It bites on the run, or nobody who keeps moving would ever feel it.
-      swing(b) { if (b.busy) { if (b.target) b.e.chase(b.target, { near: 0.1, speed: b.e.legs.speed * 1.1 }); return } return b.target && backOff(b, 1.6, b.e.legs.speed) ? 'hop' : 'fight' },
+      swing(b) { if (b.busy) { if (b.target && !b.run) b.e.chase(b.target, { near: 0.1, speed: b.e.legs.speed * 1.1 }); return } return b.target && backOff(b, 1.6, b.e.legs.speed) ? 'hop' : 'fight' },
       hop(b) { const out = over(b); if (out) return out; if (b.t > 0.35) return 'fight' },
     },
   },
@@ -212,7 +200,7 @@ export const KINDS: Record<string, KindDef> = {
       ...blade,
       hide: { enter(b) { b.done(); b.e.legs.stop(); b.e.emit('hide') }, tick(b) { if (b.target && b.level === 'alert') { b.face(undefined, 4); if (b.dist < 4.6 && b.sees) return 'pounce'; if (b.t > 14) return 'stalk' } if (b.g.time - (b.mem.hurtAt ?? -9) < 0.3) return 'fight' } },
       stalk(b) { const out = over(b); if (out) return 'hide'; if (b.dist < 4.6 && b.sees) return 'pounce'; if (b.watched && b.dist < 12) return 'slip'; pursue(b, 3, walking(b)) },
-      pounce: { enter(b) { b.e.legs.stop(); b.warn(b.o.windup, { name: 'pounce' }); b.mem.air = false }, tick(b) { const T = b.target; if (!T) return 'slip'; if (b.t < b.o.windup) { b.face(undefined, 14); return } if (!b.mem.air) { b.mem.air = true; const d = Math.max(0.3, b.dist - 0.2), dir = b.e.dirTo(T); b.e.legs.leapTo(_v.copy(b.e.pos).addScaledVector(dir, Math.min(6, d + b.size(T))), 0.42) } if (b.t > b.o.windup + 0.42) { if (blow(b, T, b.o)) b.e.emit('attack', T); b.cool('attack', 0.8); b.mem.jumps = (b.mem.jumps ?? 0) + 1; return b.mem.jumps % 3 ? 'slip' : 'fight' } } },
+      pounce: { enter(b) { b.e.legs.stop(); if (!b.use({ kind: 'leap', windup: b.o.windup, r: 1.5, damage: b.o.damage, push: b.o.push, rest: 0.1 })) return 'fight' }, tick(b) { if (b.busy) return; b.cool('attack', 0.8); b.mem.jumps = (b.mem.jumps ?? 0) + 1; return b.mem.jumps % 3 && b.target ? 'slip' : 'fight' } },
       slip: { enter(b) { const c = b.target && b.g.nav.cover(b.e, b.target, 16, { as: b.e }); b.mem.cover = c ?? null; if (!c) runAway(b, 13) }, tick(b) { if (b.mem.cover) { b.e.goTo(b.mem.cover); if (b.e.dist(b.mem.cover) < 0.8 || b.t > 6) return 'hide' } else if (!b.e.legs.order || b.t > 5) return 'hide' } },
     },
   },
@@ -346,13 +334,18 @@ export const KINDS: Record<string, KindDef> = {
   },
   boss: {
     about: 'Attacks in patterns you can learn: combo, slam, charge, leap, spin, volley, fan, summon, rest. New ones as its health falls.', set: { speed: 4.4, sight: 60, fov: TAU, notice: 0.1, memory: 999, range: 2.2, damage: 16, push: 8, windup: 0.6, cooldown: 0.4, calls: 0 },
-    init(b) { b.mem.phase = 0; b.mem.step = 0; b.mem.pace = 1 },
+    init(b) { if (b.o.attacks && !b.o.phases) b.o.phases = [{ below: 1, pattern: [...b.o.attacks as any[], 'rest'] }, { below: 0.5, pace: 1.25, pattern: [...b.o.attacks as any[], 'rest'] }]; b.mem.phase = 0; b.mem.step = 0; b.mem.pace = 1
+      for (const p of b.o.phases ?? []) for (const a of p.pattern) if (typeof a !== 'string' || !(a in BOSS)) attackOf(a as Attack, `The pattern of ${b.e.label}`, Object.keys(BOSS)) },
     states: {
       fight(b) {
         const l = b.o.phases ?? PHASES, p = phaseOf(b); if (p !== b.mem.phase || !b.mem.begun) return 'phase'; if (!b.target) { b.e.legs.stop(); return b.level === 'calm' ? 'idle' : undefined }
-        if (!b.mem.busy) { const list = l[p].pattern, a = list[b.mem.step++ % list.length], fn = typeof a === 'function' ? a : BOSS[a]; if (!fn) { b.mem.busy = true; b.g.after(1, () => { b.mem.busy = false }); throw new Error(`There is no boss attack called "${a}".\n  Fix: use ${Object.keys(BOSS).join(', ')}, or a function (b) => { … }.`) } b.mem.busy = true; b.e.emit('attack_begin', typeof a === 'string' ? a : 'own'); Promise.resolve(fn(b)).then(() => b.wait(0.35 / b.mem.pace)).then(() => { b.mem.busy = false }) }
+        if (!b.mem.busy && b.able) {
+          const list = l[p].pattern, a = list[b.mem.step++ % list.length], name = typeof a === 'string' ? a : typeof a === 'function' ? 'own' : a.kind; b.mem.busy = true
+          if (typeof a === 'string' && !BOSS[a] && !ATTACKS.includes(a)) { b.g.after(1, () => { b.mem.busy = false }); throw new Error(`There is no boss attack called "${a}".\n  Fix: use ${[...Object.keys(BOSS), ...ATTACKS].join(', ')}, or a function (b) => { … }.`) }
+          b.e.emit('attack_begin', name); void b.begin(async () => { await (typeof a === 'string' && BOSS[a] ? BOSS[a](b) : big(b, a as Attack)); await b.wait(0.35 / b.mem.pace) }, false).then(() => { b.mem.busy = false })
+        }
       },
-      phase: { enter(b) { const l = b.o.phases ?? PHASES; b.mem.phase = phaseOf(b); b.mem.step = 0; b.mem.busy = false; b.mem.rush = null; b.mem.pace = l[b.mem.phase].pace ?? 1; const first = !b.mem.begun; b.mem.begun = true; if (first) { l[0].enter?.(b); return 'fight' } b.act = null; b.e.legs.stop(); b.e.safe = Math.max(b.e.safe, 1.5); b.play('roar', { seconds: 1.4 }); b.e.emit('phase', b.mem.phase + 1); l[b.mem.phase].enter?.(b) }, tick(b) { b.face(undefined, 4); if (b.t > 1.5) return 'fight' } },
+      phase: { enter(b) { const l = b.o.phases ?? PHASES; b.mem.phase = phaseOf(b); b.mem.step = 0; b.mem.busy = false; b.mem.pace = l[b.mem.phase].pace ?? 1; const first = !b.mem.begun; b.mem.begun = true; if (first) { l[0].enter?.(b); return 'fight' } b.cancel(); b.act = null; b.e.legs.stop(); b.e.safe = Math.max(b.e.safe, 1.5); b.play('roar', { seconds: 1.4 }); b.e.emit('phase', b.mem.phase + 1); l[b.mem.phase].enter?.(b) }, tick(b) { b.face(undefined, 4); if (b.t > 1.5) return 'fight' } },
     },
   },
   wander: { about: 'Strolls about and minds nobody.', peaceful: true, set: { roam: 9, sight: 0, hearing: 0 }, states: { idle(b) { b.e.wander(b.o.roam, { at: b.home }) } } },

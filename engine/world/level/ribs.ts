@@ -1,11 +1,15 @@
 // What gives a room its rhythm: pillars in halls, posts along the walls, and ribs or beams that cross the ceiling between them.
-import type { BufferGeometry } from 'three'
+import { Color, CylinderGeometry, type BufferGeometry } from 'three'
 import type { LevelRoom } from './map'
 import { FLOOR, POOL, SOLID, type Lattice } from './lattice'
 import { Sheet } from './mesh'
 import type { Shell } from './shell'
 import type { Surf } from './surface'
 
+/** Metres that are left of a pillar when it is seen from above. */
+export const STUMP = 0.95
+/** Freshly cut stone is lighter. */
+const CUT = new Color(2.1, 2.05, 1.95)
 export interface Post { s: Surf; w: number; d: number; base?: number; cap?: number }
 export interface Ribs {
   s: Surf; kind: 'beam' | 'arch'; /** Width and height of the beam. */ w: number; h: number; /** Cells from one to the next. */ every: number
@@ -52,8 +56,8 @@ export function addRibs(shell: Shell, o: Ribs, tall: number): { x: number; z: nu
     const L = shell.lattices[room.floor], y = shell.o.y0 + room.floor * shell.rise, { lines, pillars } = layOut(L, room, o, shell.skin.cell), H = o.kind === 'arch' ? spring : tall - o.h - (o.drop ?? 0)
     for (const l of lines) {
       const len = Math.hypot(l.x1 - l.x0, l.z1 - l.z0), alongX = l.x1 > l.x0, x = (l.x0 + l.x1) / 2, z = (l.z0 + l.z1) / 2, yaw = alongX ? 0 : Math.PI / 2
-      if (o.kind === 'arch') { const foot = Math.min(0.3, len * 0.06), key = len.toFixed(2); let g = shapes.get(key); if (!g) shapes.set(key, g = archRib(len, o.w, o.h, tall - spring, tile, foot)); stills.geometry(o.s, g, stills.matrix(x, y + spring, z, yaw), { room: room.id, top: true }) } else stills.box(o.s, len + 0.1, o.h, o.w, x, y + tall - (o.drop ?? 0) - o.h / 2, z, { yaw, room: room.id, top: true })
-      if (o.post) for (const [end, e] of [[l.a, -1], [l.b, 1]] as const) { if (end !== 'wall') continue; const p = o.post, put = (d: number, w: number, h: number, py: number) => { const m = e * (len / 2 - d / 2 - (o.inset ?? 0)); stills.box(p.s, alongX ? d : w, h, alongX ? w : d, x + (alongX ? m : 0), y + py, z + (alongX ? 0 : m), { room: room.id }) }; put(p.d, p.w, H, H / 2); if (p.base) put(p.d + 0.1, p.w + 0.18, p.base, p.base / 2); if (p.cap) { put(p.d + 0.06, p.w + 0.1, p.cap * 0.45, H - p.cap * 0.78); put(p.d + 0.14, p.w + 0.22, p.cap * 0.5, H - p.cap * 0.25) } }
+      if (!shell.o.ceil) { /* no roof, no beams */ } else if (o.kind === 'arch') { const foot = Math.min(0.3, len * 0.06), key = len.toFixed(2); let g = shapes.get(key); if (!g) shapes.set(key, g = archRib(len, o.w, o.h, tall - spring, tile, foot)); stills.geometry(o.s, g, stills.matrix(x, y + spring, z, yaw), { room: room.id, top: true }) } else stills.box(o.s, len + 0.1, o.h, o.w, x, y + tall - (o.drop ?? 0) - o.h / 2, z, { yaw, room: room.id, top: true })
+      if (o.post) for (const [end, e] of [[l.a, -1], [l.b, 1]] as const) { if (end !== 'wall') continue; const p = o.post, put = (d: number, w: number, h: number, py: number) => { const m = e * (len / 2 - d / 2 - (o.inset ?? 0)); stills.box(p.s, alongX ? d : w, h, alongX ? w : d, x + (alongX ? m : 0), y + py, z + (alongX ? 0 : m), { room: room.id }) }; put(p.d, p.w, H, H / 2); { const m = e * (len / 2 - p.d / 2 - (o.inset ?? 0)); shell.studs.push({ x: x + (alongX ? m : 0), z: z + (alongX ? 0 : m), hx: (alongX ? p.d + 0.24 : p.w + 0.24) / 2, hz: (alongX ? p.w + 0.24 : p.d + 0.24) / 2, floor: room.floor }) } if (p.base) put(p.d + 0.1, p.w + 0.18, p.base, p.base / 2); if (p.cap) { put(p.d + 0.06, p.w + 0.1, p.cap * 0.45, H - p.cap * 0.78); put(p.d + 0.14, p.w + 0.22, p.cap * 0.5, H - p.cap * 0.25) } }
     }
     if (P) for (const q of pillars) { pillar(shell, P, q.x, y, q.z, o.kind === 'arch' ? tall : tall - 0.02, room.id, o.kind === 'arch' ? spring : H); out.push({ ...q, r: P.r, round: !!P.round, floor: room.floor }) }
   }
@@ -62,6 +66,8 @@ export function addRibs(shell: Shell, o: Ribs, tall: number): { x: number; z: nu
 /** One pillar from floor to ceiling, with a base and a capital at the height where the ribs begin. */
 export function pillar(shell: Shell, P: NonNullable<Ribs['pillar']>, x: number, y: number, z: number, tall: number, room: number, capAt: number) {
   const { stills } = shell, w = P.r * 2, base = P.base ?? 0.5, cap = P.cap ?? 0.4, o = { room }
+  // Hidden inside: its top when it is cut low, seen from above.
+  if (P.round) stills.geometry(P.s, (shell as any).stump ??= new CylinderGeometry(P.r * 0.95, P.r * 0.95, 0.06, 20), stills.matrix(x, y + STUMP - 0.04, z), { ...o, tint: CUT }); else stills.box(P.s, w - 0.03, 0.06, w - 0.03, x, y + STUMP - 0.04, z, { ...o, round: 0, tint: CUT })
   if (P.round) { const g = (shell as any).drum ??= roundPillar(P.r, tall, base, cap, capAt, stills.surfaces.tile(P.s)); stills.geometry(P.s, g, stills.matrix(x, y, z), o) }
   else { stills.box(P.s, w, tall, w, x, y + tall / 2, z, o); stills.box(P.s, w + 0.3, base * 0.55, w + 0.3, x, y + base * 0.275, z, o); stills.box(P.s, w + 0.14, base, w + 0.14, x, y + base / 2, z, o); stills.box(P.s, w + 0.14, cap * 0.5, w + 0.14, x, y + capAt - cap * 0.75, z, o); stills.box(P.s, w + 0.3, cap * 0.5, w + 0.3, x, y + capAt - cap * 0.25, z, o) }
 }

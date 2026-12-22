@@ -1,0 +1,78 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { play } from './harness.mjs'
+
+const FLOOR = `g.plane({ size: [90, 0, 90], mat: 'olive' })\n`, near = (a, b, by = 0.05) => assert.ok(Math.abs(a - b) <= by, `${a} is not about ${b}`)
+/** Runs a script with the pilot, as ./geco play does. */
+const PILOT = fs.readFileSync(new URL('../tools/pilot.js', import.meta.url), 'utf8')
+const pilot = (s, fn, arg) => s.page.evaluate(PILOT).then(() => s.page.evaluate(async ([code, arg]) => { let out; const r = await window.__gecoPilot(async (t, g) => { out = await (0, eval)(`(${code})`)(t, g, arg) }); if (r.error) throw new Error(r.error.message); return out }, [String(fn), arg]))
+
+test('strike: hit runs after the harm, also when it is 0, and not for whoever is safe or was missed', async () => {
+  const s = await play(FLOOR + `
+    const log: any[] = g.state.log = []; const a = g.character('knight_m', { pos: [0, 0], team: 'a' }), b = g.box({ pos: [0, 0.5, 1.4], hp: 50, name: 'b' }), c = g.box({ pos: [0.9, 0.5, 1.1], hp: 50, name: 'c' }); g.box({ pos: [0, 0.5, -1.6], hp: 50, name: 'behind' }); c.safe = 9
+    b.on('incoming', (i) => log.push('incoming ' + i.amount)); b.on('hurt', (i) => log.push('hurt ' + i.amount)); const hit = (e: any, n: number) => log.push('hit ' + e.name + ' ' + n)
+    a.strike({ damage: 10, hit }); g.after(2, () => a.strike({ damage: 0, hit, afflict: 'slow' })); g.after(4, () => { a.strike({ damage: 9, hit }); a.stun(0.5) })`)
+  await s.run(5); assert.deepEqual(await s.eval((g) => g.state.log), ['incoming 10', 'hurt 10', 'hit b 10', 'incoming 0', 'hit b 0']); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('fire and poison take health without a flinch, ice stops, stun breaks a blow, bosses shake it off, everything ends', async () => {
+  const s = await play(FLOOR + `
+    const make = (x: number, o: any = {}) => g.creature('slime', { pos: [x, 6], hp: 100, tag: 'foe', ...o }), [burn, poison, slow, ice, boss] = [0, 3, 6, 9, 12].map((x) => make(x)); g.brain(boss, 'boss'); Object.assign(g.state, { burn, poison, slow, ice, boss }); g.state.log = []
+    const plain = g.box({ pos: [-6, 0.5, 0], hp: 40, body: 'kinematic' }); g.state.plain = plain; plain.immune = ['burn']
+    g.after(0.1, () => { burn.afflict('burn', { seconds: 2, damage: 10 }); poison.afflict('poison'); poison.afflict('poison'); slow.afflict('slow'); ice.afflict('freeze', { seconds: 1 }); boss.afflict('stun', { seconds: 3 }); g.state.immune = [plain.afflict('burn'), plain.afflict('poison')] })
+    burn.on('hurt', (i) => g.state.log.push(i.kind + i.soft)); ice.on('cure', (k) => g.state.log.push('cure ' + k)); g.update(() => { ice.move({ x: 1, z: 0 }); slow.move({ x: 1, z: 0 }) })`)
+  await s.run(0.6); assert.deepEqual(await s.eval((g) => [g.state.immune, g.state.ice.vel.x, g.state.boss.afflicted('stun'), g.state.boss.afflict('freeze')]), [[false, true], 0, true, false])
+  const x = await s.eval((g) => g.state.ice.pos.x); await s.run(0.4); near(await s.eval((g) => g.state.ice.pos.x), x, 0.01); assert.equal(await s.eval((g) => g.state.boss.afflicted()), true); await s.run(0.3); assert.equal(await s.eval((g) => g.state.boss.afflicted()), false)
+  await s.run(6); const r = await s.eval((g) => ({ burn: g.state.burn.hp, poison: g.state.poison.hp, all: g.state.poison.afflicted(), log: g.state.log, ice: g.state.ice.pos.x })); near(r.burn, 80, 0.1); near(r.poison, 76, 4.1); assert.equal(r.all, false); assert.ok(r.log.includes('firetrue') && r.log.includes('cure freeze')); assert.ok(r.ice > x + 1); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('loot scatters, lands inside the room and flies to the player', async () => {
+  const s = await play(`const l = g.level(['#####', '#...#', '#...#', '#####'], { style: 'dungeon', dress: 0 }); g.state.l = l; const hero = g.character('knight_m', { pos: l.at(1, 1), control: true, hp: 10 }); g.state.got = []; g.loot(l.at(3, 2), { coin: 9, heart: 1 }, (what) => g.state.got.push(what), { magnet: 0.1 }); void hero`)
+  await s.run(1.2); assert.equal(await s.eval((g) => g.all('pickup').length), 10); assert.ok(await s.eval((g) => g.all('pickup').every((p) => g.state.l.inside([p.pos.x, 0, p.pos.z])))); await s.eval((g) => { const p = g.state.l.at(3, 2); g.player.entity.pos.set(p.x, 0, p.z) }); await s.run(0.2)
+  await pilot(s, async (t) => { await t.explore({ seconds: 20, until: () => !t.g.count('pickup') }) }); assert.equal(await s.eval((g) => g.state.got.length), 10); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+const ARENA = `const hero = g.character('knight_m', { pos: [0, 0], control: true, hp: 1000 }); g.state.hero = hero; const log: any[] = g.state.log = []
+  const foe = (attacks: any, o: any = {}, b: any = {}) => { const e = g.creature('slime', { pos: [0, 7], hp: 100, tag: 'enemy', ...o }); g.brain(e, { kind: 'melee', attacks, damage: 10, cooldown: 0.5, ...b }); for (const n of ['windup', 'attack', 'broken', 'crash']) e.on(n, (x: any) => log.push([n, g.time, x?.name ?? null])); return e }\n`
+for (const kind of ['cone', 'slam', 'ring', 'charge', 'leap', 'volley', 'shot', 'fan', 'burst']) test(`${kind}: marks the ground first, hurts who stays and spares who steps out`, async () => {
+  const s = await play(FLOOR + ARENA + `foe(['${kind}']); let was = 1000; g.state.early = 0; g.update(() => { if (hero.hp < was) { if (!g.state.marked) g.state.early++; was = hero.hp } if (g.ai.dangers.length) g.state.marked = true })`, { config: `controls: ['attack', 'roll']` })
+  await s.run(9); const r = await s.eval((g) => ({ hp: g.state.hero.hp, early: g.state.early, log: g.state.log.map((x) => x[0]) })); assert.ok(r.hp < 1000, `it never hit: ${r.log}`); assert.equal(r.early, 0); assert.ok(r.log.includes('windup') && r.log.includes('attack')); assert.deepEqual(await s.errors(), [])
+  await s.close()
+})
+test('a stun, a heavy blow and death call off a marked attack; the mark goes and nothing lands', async () => {
+  const s = await play(FLOOR + ARENA + `const e = foe([{ kind: 'slam', windup: 1.5 }]); g.state.e = e; g.state.how = 'stun'; let done = 0
+    g.update(() => { const m = g.ai.dangers[0]; if (!m || m.until - g.time > 0.6 || done > 2) return; done++; if (done === 1) e.afflict('stun'); else if (done === 2) e.hurt(30, { from: hero }); else e.die(); g.state.left = g.ai.dangers.filter((t: any) => !t.cancelled).length })`)
+  await s.run(16); const r = await s.eval((g) => ({ hp: g.state.hero.hp, left: g.state.left, broken: g.state.log.filter((x) => x[0] === 'broken').length, dead: !g.state.e.alive })); assert.deepEqual(r, { hp: 1000, left: 0, broken: 2, dead: true }); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('not more than g.ai.most attack at once, and an own attack uses the same marks', async () => {
+  const s = await play(FLOOR + ARENA + `g.ai.most = 1; let most = 0; for (let i = 0; i < 5; i++) foe([async (b: any) => { const t = b.mark({ shape: 'circle', at: b.target, size: 1.5, seconds: 0.6 }); await t; g.state.hits = (g.state.hits ?? 0) + b.hit(t, { damage: 5 }) }], { pos: [i * 2 - 4, 5] }); g.update(() => { most = Math.max(most, g.ai.dangers.filter((t: any) => !t.done).length); g.state.most = most })`)
+  await s.run(8); const r = await s.eval((g) => [g.state.most, g.state.hits, g.state.hero.hp]); assert.equal(r[0], 1); assert.ok(r[1] >= 2); assert.equal(r[2], 1000 - r[1] * 5); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a wrong attack, option or status is answered with the right names', async () => {
+  const s = await play(FLOOR + `const e = g.box({ pos: [0, 1], hp: 5 }), say = g.state.say = [] as string[], wrong = (fn: () => void) => { try { fn(); say.push('') } catch (x: any) { say.push(x.message) } }
+    wrong(() => g.brain(e, { kind: 'melee', attacks: ['slamm' as any] })); wrong(() => g.brain(e, { kind: 'melee', attacks: [{ kind: 'ring', radius: 4 } as any] })); wrong(() => g.brain(e, 'boss', { phases: [{ below: 1, pattern: ['combo', 'spni' as any] }] }))
+    wrong(() => e.afflict('burning' as any)); wrong(() => e.cure('poisn' as any)); wrong(() => { e.immune = ['ice'] as any; e.afflict('burn') })`)
+  const say = await s.eval((g) => g.state.say); [/"slamm"[\s\S]*slam/, /ring[\s\S]*"radius"[\s\S]*"r"/, /"spni"[\s\S]*spin/, /burning[\s\S]*burn/, /cure[\s\S]*poison/, /immune[\s\S]*"ice"/].forEach((r, i) => assert.match(say[i], r)); await s.close()
+  const t = await play(FLOOR + `g.box({ pos: [0, 1] })`); assert.match(await pilot(t, async (t) => { try { await t.explore({ secnds: 5 }) } catch (e) { return e.message } }), /secnds.*seconds/); await t.close()
+})
+test('a mark does not hurt through a wall', async () => {
+  const s = await play(`const l = g.level(['#######', '#..#..#', '#..#..#', '#######'], { style: 'dungeon', dress: 0 }), w = l.at(3, 1), z = w.z + 1.5, hero = g.character('knight_m', { pos: [w.x + 1.3, 0, z], control: true, hp: 100 }), orc = g.character('orc', { pos: [w.x - 1.6, 0, z], hp: 300, tag: 'enemy' }), b = g.brain(orc, { kind: 'melee', attacks: [async () => {}] }); g.state.hero = hero
+    const blow = async () => { const t = g.telegraph({ from: orc, at: orc, size: 5, seconds: 0.4 }); await t; return [t.has(hero), b.hit(t, { damage: 30 })] }; void (async () => { await g.wait(0.3); g.state.wall = await blow(); hero.pos.set(w.x - 3, 0, z); await g.wait(0.2); g.state.open = await blow() })()`, { config: `controls: ['jump']` })
+  await s.run(2); assert.deepEqual(await s.eval((g) => [g.state.wall, g.state.open]), [[true, 0], [true, 1]]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+const LOCKED = `const l = g.level(['#########', '#...#...#', '#...G...#', '#...#...#', '#########'], { style: 'dungeon', dress: 0, legend: { G: { door: 'gold' } } }); g.state.l = l; const hero = g.character('knight_m', { pos: l.at(1, 2), control: true, hp: 300, fight: true, hold: { right: 'sword_long', left: 'shield_round' } }); g.state.hero = hero\n`
+test('the autopilot fights whom it can reach, and says at once which door is in the way', async () => {
+  const s = await play(LOCKED + `g.box({ pos: [l.at(5, 2).x, 0.5, 0], hp: 10, tag: 'enemy', name: 'far' }); g.box({ pos: [l.at(1, 1).x, 0.5, l.at(1, 1).z], hp: 10, tag: 'enemy', name: 'near' })`, { config: `controls: ['attack', 'block']` })
+  const r = await pilot(s, async (t, g) => { const far = g.all('enemy').find((e) => e.name === 'far'), a = g.autopilot(); const out = [a.reach('enemy').name]; await t.fight('enemy'); out.push(g.count('enemy')); const t0 = g.time; try { await t.fight(far) } catch (e) { out.push(e.message) } out.push(g.time - t0 < 4); try { await t.goTo(far) } catch (e) { out.push(e.message) } g.state.l.unlock('gold'); await t.fight('enemy'); out.push(g.count('enemy')); return out })
+  assert.equal(r[0], 'near'); assert.equal(r[1], 1); assert.match(r[2], /locked door "gold"/); assert.equal(r[3], true); assert.match(r[4], /locked door "gold"/); assert.equal(r[5], 0); await s.close()
+})
+test('the autopilot steps out of marks, and fights on its way when asked', async () => {
+  const s = await play(FLOOR + `const hero = g.character('knight_m', { pos: [0, 0], control: true, hp: 100, fight: true, hold: { right: 'sword_long' } }); g.state.hero = hero; hero.team = 'a'; g.every(1.5, () => { const t = g.telegraph({ shape: 'circle', at: hero.pos, size: 2, seconds: 1 }); t.then(() => { g.state.n = (g.state.n ?? 0) + 1; if (t.has(hero)) g.state.hit = (g.state.hit ?? 0) + 1 }) }); g.character('orc', { pos: [2, 9], hp: 20, tag: 'enemy', brain: { kind: 'melee', damage: 1 } })`, { config: `controls: ['attack', 'roll']` })
+  const r = await pilot(s, async (t, g) => { await t.goTo([0, 18], { fight: true }); return [g.count('enemy'), g.state.n, g.state.hit ?? 0] }); assert.equal(r[0], 0); assert.ok(r[1] >= 2, 'marks landed'); assert.equal(r[2], 0); await s.close()
+})
+test('explore wins a small dungeon by itself: key, locked door, chest, fights, menu and the exit; and says why it is stuck', async () => {
+  const s = await play(`const d = g.dungeon({ rooms: 7, keys: 1, secrets: 0, seed: 3, hold: true, enemy: (at) => { g.character('goblin', { pos: at, hp: 12, tag: 'enemy', brain: { kind: 'melee', damage: 2, attacks: ['cone'] } }) }, exit: (at) => { g.use(g.box({ pos: [at.x, at.y + 0.4, at.z], size: 0.8, tag: 'way' }), { label: 'Leave', when: () => g.state.read === 0, run: () => g.win() }) }, treasure: (at) => { const c = g.box({ pos: [at.x, at.y + 0.4, at.z], size: 0.7 }); g.use(c, { label: 'Read', once: true, run: async () => { g.state.read = await g.ask('Take the seal?', ['Yes', 'No']) } }) } })
+    g.character('knight_m', { pos: d.start, control: true, hp: 400, fight: true, hold: { right: 'sword_long', left: 'shield_round' } })`, { config: `controls: ['attack', 'block', 'roll', 'interact']` })
+  const r = await pilot(s, async (t) => t.explore({ seconds: 400 })), foe = Object.values(r.foes)[0]; assert.equal(r.end, 'won', JSON.stringify(r)); assert.ok(r.seconds > 5 && r.seconds < 400); assert.ok(foe.met > 0 && foe.beaten > 0 && foe.dealt > 0 && foe.seconds > 0); assert.deepEqual(await s.errors(), []); await s.close()
+  const q = await play(LOCKED + `g.use(g.box({ pos: [l.at(5, 2).x, 0.5, 0] }), { label: 'Out', run: () => g.win() })`, { config: `controls: ['attack', 'interact']` }); const w = await pilot(q, async (t) => t.explore({ seconds: 60 })); assert.equal(w.end, 'stuck'); assert.match(w.stuckAt, /locked door "gold"/); await q.close()
+})

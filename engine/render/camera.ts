@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Quaternion, Vector3, Euler, Matrix4 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
-import { check, fail, suggest } from '../core/errors'
+import { check, fail, suggest, warn } from '../core/errors'
 import { angleTo, clamp, damp, dampAngle, fxRng, noise2, toVec, wrapAngle, type Place } from '../core/math'
 
 export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'fixed' | 'free'
@@ -39,6 +39,14 @@ export interface CameraOptions {
   /** Lowest and highest the player can look, in radians: [down, up]. */
   pitchLimits?: [number, number]
 }
+export interface CameraPortraitOptions {
+  /** How long it stays. Default 3. */
+  seconds?: number
+  /** From its left (-1), from its right (1) or straight ahead (0). Default whichever side is free. */
+  side?: number
+  /** What fills the picture. Default the face of people, the whole body of anything taller than 2.4 m. */
+  of?: 'face' | 'body'
+}
 const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'height' | 'pitch' | 'fov' | 'lag' | 'turn' | 'lead' | 'collide'>>> = {
   third: { distance: 5.2, height: 1.5, pitch: 0.28, fov: 58, lag: 14, turn: true, lead: 0, collide: true },
   first: { distance: 0, height: 1.62, pitch: 0, fov: 74, lag: 60, turn: true, lead: 0, collide: false },
@@ -73,7 +81,7 @@ export class CameraRig {
   /** @internal 1 while its hero fights at close quarters: steps back and to the side, so that the foe is not hidden behind the hero. */ duel = 0; private brawl = 0
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
-  private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place }
+  private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
   /** Is a cutscene shot running? */
   get inShot() { return !!this.film }
   constructor(readonly g: Game) { this.three.position.set(0, 6, -12); this.three.lookAt(0, 0, 0) }
@@ -98,9 +106,32 @@ export class CameraRig {
   }
   /** A moving shot for cutscenes: glides from one view to another. Await it; the old camera comes back after. */
   shot(from: Place, to: Place, lookFrom: Place, lookTo: Place = lookFrom, seconds = 3): Promise<void> {
-    const f = this.film = { start: this.g.time, dur: Math.max(0.01, seconds), a: toVec(from, new Vector3(), (x, z) => this.g.groundAt(x, z)), b: toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)), la: lookFrom, lb: lookTo }
+    const f: NonNullable<CameraRig['film']> = this.film = { start: this.g.time, dur: Math.max(0.01, seconds), a: toVec(from, new Vector3(), (x, z) => this.g.groundAt(x, z)), b: toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)), la: lookFrom, lb: lookTo }; this.blind(f.a, lookFrom, 'starts'); if (f.b.distanceToSquared(f.a) > 0.04) this.blind(f.b, lookTo, 'ends')
+    return this.filmed(f, seconds)
+  }
+  private filmed(f: NonNullable<CameraRig['film']>, seconds: number): Promise<void> {
     return this.g.wait(seconds).then(() => { // The next shot may follow at once; if none does, the old camera comes back.
       this.g.after(0.05, () => { if (this.film === f) { this.film = undefined; this.fresh = true } }) })
+  }
+  /** Says so when a shot stands inside something solid or looks at a wall. */
+  private blind(from: Vector3, look: Place, when: string) {
+    const P = this.g.physics; if (!P?.world) return; const e = look instanceof Entity ? look : undefined, to = toVec(look, _c, (x, z) => this.g.groundAt(x, z)); if (e) to.y += ((e as any).height ?? 1) * 0.7
+    const still = (x?: Entity) => !!x && x !== e && !x.actor && x.body?.kind === 'static', inside = P.overlap([from.x, from.y, from.z], 0.05).find(still), d = _b.copy(to).sub(from), far = d.length(), at = `(${from.toArray().map((n) => +n.toFixed(1)).join(', ')})`, fix = 'Move it, or let the camera find a free place by itself: await g.camera.portrait(boss).'
+    if (inside) { warn(`g.camera.shot() ${when} at ${at}, inside ${inside.name || inside.label}.`, fix); return }
+    const hit = far > 1 ? P.ray(from, d.divideScalar(far), { max: far - 0.6 }) : undefined; if (hit && still(hit.entity)) warn(`g.camera.shot() ${when} at ${at}, where ${hit.entity!.name || hit.entity!.label} hides what it looks at.`, fix)
+  }
+  /** Films somebody's face, or a whole boss, from a free place in front of it: await g.camera.portrait(boss, { seconds: 3 }). Finds an angle without walls or a ceiling between and moves in slowly; the old camera comes back after. */
+  portrait(e: Entity, o: CameraPortraitOptions = {}): Promise<void> {
+    if (!(e instanceof Entity)) fail('g.camera.portrait() needs an entity.', 'Example: await g.camera.portrait(boss, { seconds: 3 }).'); check(o, 'CameraPortraitOptions', 'g.camera.portrait')
+    const x = e as any, H = Math.max(0.3, x.height ?? 1.6), wide = (x.radius ?? 0.4) * 2.6, face = (o.of ?? (H > 2.4 ? 'body' : 'face')) === 'face', up = face ? Math.min(H * 0.92, x.eye ?? H * 0.88) - H * 0.03 : H * 0.54, see = face ? Math.max(H * 0.6, wide * 0.95) : Math.max(H * 1.3, wide / Math.min(1.4, this.three.aspect)), foot = e.pos.y - (e._legs?.foot ?? 0), at = new Vector3(e.pos.x, foot + up, e.pos.z)
+    const roof = (this.g as any).roofAt?.(e.pos) ?? Infinity, sides = o.side === 0 ? [0, 0.35, -0.35] : o.side ? [0.5 * Math.sign(o.side), 0.8 * Math.sign(o.side), 0.25 * Math.sign(o.side)] : [0.4, -0.4, 0.2, -0.2, 0.75, -0.75, 0, 1.2, -1.2]
+    let best: { a: number; p: number; d: number } | undefined, room = 0; const D = see / 2 / Math.tan(17 * Math.PI / 180) + (x.radius ?? 0.4) * 0.6, dir = (a: number, p: number, v: Vector3) => v.set(Math.sin(e.yaw - a) * Math.cos(p), Math.sin(p), Math.cos(e.yaw - a) * Math.cos(p))
+    look: for (const p of [face ? 0.04 : -0.12, 0.16, 0.32]) for (const a of sides) {
+      const v = dir(a, p, _b), most = D * 1.15, hit = this.g.physics.sweep(at, v, 0.22, { max: most, ignore: e, tag: '\u0000none' }); let free = hit ? hit.dist : most; if (v.y > 0.01) free = Math.min(free, (roof - 0.35 - at.y) / v.y); if (v.y < -0.01) free = Math.min(free, (at.y - foot - 0.3) / -v.y)
+      if (free > room + 0.2) { room = free; best = { a, p, d: Math.min(D, free / 1.15) } } if (free >= most - 0.05) break look
+    }
+    const q = best ?? { a: 0, p: 0.1, d: D }, d = Math.max(0.5, q.d), from = dir(q.a + 0.12 * Math.sign(q.a || 1), q.p, new Vector3()).multiplyScalar(d * 1.12).add(at), to = dir(q.a, q.p, new Vector3()).multiplyScalar(d * 0.94).add(at), seconds = o.seconds ?? 3
+    this.film = { start: this.g.time, dur: Math.max(0.01, seconds), a: from, b: to, la: e, lb: e, up, fov: Math.min(75, 2 * Math.atan(see / 2 / d) * 180 / Math.PI), on: e, x: e._ob.position.x, z: e._ob.position.z }; this.three.fov = this.film.fov!; this.g.render.pipeline.cut(); return this.filmed(this.film, seconds)
   }
   /** Shakes the view: 0.2 a step, 0.5 a hit, 1 an explosion. */
   shake(amount = 0.5) { this.trauma = Math.min(1.2, this.trauma + amount * (this.g.save.$shake ?? 1)) }
@@ -137,9 +168,9 @@ export class CameraRig {
     this.t += dt; this.idle += dt
     let fov = o.fov ?? D.fov
     if (this.film) {
-      const f = this.film, k0 = clamp((this.g.time + this.g.alpha / 60 - f.start) / f.dur), k = k0 * k0 * (3 - 2 * k0), look = (p: Place, v: Vector3) => { toVec((p as any)._ob ? (p as any)._ob.position : p, v, (x, z) => this.g.groundAt(x, z)); if ((p as any).height) v.y += (p as any).height * 0.7; return v }
-      cam.position.lerpVectors(f.a, f.b, k); this.aim.lerpVectors(look(f.la, _a), look(f.lb, _b), k); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim)
-      this.finish(dt, 42); return
+      const f = this.film, k0 = clamp((this.g.time + this.g.alpha / 60 - f.start) / f.dur), k = k0 * k0 * (3 - 2 * k0), look = (p: Place, v: Vector3) => { toVec((p as any)._ob ? (p as any)._ob.position : p, v, (x, z) => this.g.groundAt(x, z)); if ((p as any).height) v.y += f.up ?? (p as any).height * 0.7; return v }
+      cam.position.lerpVectors(f.a, f.b, k); if (f.on) { cam.position.x += f.on._ob.position.x - f.x!; cam.position.z += f.on._ob.position.z - f.z! } this.aim.lerpVectors(look(f.la, _a), look(f.lb, _b), k); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim)
+      this.finish(dt, f.fov ?? 42); return
     }
     if (this.mode === 'free') { this.finish(dt, cam.fov); return }
     if (this.mode === 'chase' && this.target instanceof Entity) { this.chase(dt, this.target as Entity & ChaseTarget, fov); return }

@@ -84,6 +84,8 @@ export class Stills {
       }
     }
   }
+  /** Backs of walls are drawn too, so that what is cut through looks filled. */
+  bare() { for (const d of this.drawn) if (!d.top) { const m = d.mesh.material as Material; if (m.side !== 2 && !m.transparent) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.userData = m.userData; c.side = 2; (c as any).defines = { ...(m as any).defines, LV_BARE: 1 }; d.mesh.material = c } } }
   /** Shows everything, whatever the camera sees. Used while light and reflections are taken. */
   all(top = true) { for (const d of this.drawn) { d.mesh.visible = top || !d.top; for (const it of d.items) if (!it.shown) { it.shown = true; d.mesh.setVisibleAt(it.id, true) } } }
   dispose() { this.root.removeFromParent(); for (const d of this.drawn) d.mesh.dispose(); this.drawn = []; for (const g of this.boxes.values()) g.dispose() }

@@ -41,7 +41,7 @@ g.shake(0.4, pos); g.flash('white', 0.5, 0.2); g.hitstop(0.08); g.slowmo(0.3, 0.
 **Warn before a big attack**, then strike whoever stayed:
 ```ts
 async function pound(boss: any) {
-  const t = g.telegraph({ shape: 'circle', at: boss.pos, size: 4, seconds: 1.1 })   // cone: size, angle, dir · line: size [w, length], dir · ring: size, hole
+  const t = g.telegraph({ shape: 'circle', at: boss.pos, size: 4, seconds: 1.1 })   // from: boss lets bots step out of it · cone: size, angle, dir · line: size [w, length], dir · ring: size, hole
   await t
   g.fx('slam', boss.pos, { scale: 1.4 }); g.hitstop(0.06)
   for (const p of t.inside('player')) p.hurt(25, { from: boss, push: 9 })

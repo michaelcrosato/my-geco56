@@ -8,6 +8,7 @@ import { GecoError, check, fail, guard, suggest } from '../core/errors'
 import { clamp, toVec, type Place } from '../core/math'
 import type { Ai } from './ai'
 import type { Trip } from './legs'
+import type { Telegraph } from '../fx/decals'
 import { heft, jumpOf, radiusOf, runOf } from './body'
 
 export interface AutopilotOptions {
@@ -15,6 +16,8 @@ export interface AutopilotOptions {
   near?: number
   /** Gives up after this many seconds of game time. Default 60. */
   timeout?: number
+  /** goTo: beats whoever attacks on the way before it goes on. */
+  fight?: boolean
 }
 export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower'
 export interface BotOptions {
@@ -34,7 +37,7 @@ const _v = new Vector3(), _w = new Vector3()
 
 /** Plays for one player through that player's own controls. */
 export class Autopilot {
-  private task: Task | null = null; private hands: string[] = []; private aimErr = { x: 0, y: 0, t: 0 }; private guard = 0; private strafe = 1; private turnT = 0
+  private dodged = false; private facing?: Entity; private task: Task | null = null; private hands: string[] = []; private aimErr = { x: 0, y: 0, t: 0 }; private guard = 0; private strafe = 1; private turnT = 0
   skill = 1
   constructor(readonly ai: Ai, readonly player: Player) {}
   get g(): Game { return this.ai.g }
@@ -57,6 +60,41 @@ export class Autopilot {
   stop() { const t = this.task; this.task = null; if (t || this.player.entity?._legs?.pilot) this.release() }
   /** Gives the controls back to the person. */
   free() { this.stop(); const e = this.player.entity; if (e?._legs) e._legs.pilot = undefined; this.player.input.free() }
+  /** The nearest of those with a tag (or in a list) that it can get to, or nothing. */
+  reach(what: string | Entity[]): Entity | undefined {
+    const e = this.e, l = (typeof what === 'string' ? this.g.all(what) : what).filter((x) => x.alive && x !== e).map((x) => [x, e.dist(x) + Math.abs(x.pos.y - e.pos.y) * 2] as const).sort((a, b) => a[1] - b[1])
+    for (const [x] of l.slice(0, 24)) if (this.can(x)) return x
+  }
+  /** Can it get to somebody or something, or hit it from afar? */
+  can(x: Entity) { return !x._legs?.floating ? this.ai.nav.reachable(this.e, x, { as: this.e }) || (!!this.legs.can.jump && this.ai.nav.reachable(this.e, x, { as: this.e, jump: this.legs.can.jump, drop: 3 })) : true }
+  /** Why there is no way: the locked door in between, if that is it. */
+  why(x: Place): string {
+    const nav = this.ai.nav, e = this.e, o = { as: e }; for (const d of nav.doors) if (d.locked()) { const q: any = d.e, b = d.box, m = [(b[0] + b[3]) / 2, b[1], (b[2] + b[5]) / 2], long = b[3] - b[0] > b[5] - b[2], s = [-1, 1].map((k) => [m[0] + (long ? 0 : k * 1.3), m[1], m[2] + (long ? k * 1.3 : 0)] as [number, number, number]); for (const [a, c] of [[0, 1], [1, 0]]) if (nav.reachable(e, s[a], o) && nav.reachable(s[c], x, o)) return `the locked door ${q.key ? `"${q.key}"` : `at (${m.map((n) => +n.toFixed(1)).join(', ')})`} is in the way` }
+    const p = nav.path(e, x, { ...o, partial: true })?.at(-1); return `there is no way to it from ${this.at()}${p ? `; the nearest place it can reach is (${p.toArray().map((n) => +n.toFixed(1)).join(', ')})` : ''}`
+  }
+  // ---- marks on the ground ----
+  private minds = new Map<Telegraph, number>(); private out: { x: number; z: number; until: number; at: number } | null = null
+  /** Marks of others that will land where it stands, or where it is about to step. */
+  private marks(x: number, z: number, more: number) { const e = this.e, now = this.g.time; let n = 0; for (const t of this.ai.dangers) if (t._on !== e && t.from !== e && !(t.from?.team && t.from.team === e.team) && t.until - now < 2.2 && (this.minds.get(t) ?? 0) <= now && t.has([x, e.pos.y, z], more)) n++; return n }
+  /** Steps out of what is about to land. True while it does. */
+  dodge(): boolean {
+    const D = this.ai.dangers; if (!D.length) { if (this.minds.size) this.minds.clear(); this.out = null; return false } const e = this.e, g = this.g, now = g.time, k = this.skill, size = radiusOf(e)
+    // The clumsy see it late, or not at all.
+    for (const t of D) if (!this.minds.has(t)) this.minds.set(t, g.rng.next() < (1 - k) * 0.45 ? Infinity : now + (1 - k) * 0.45 * g.rng.next()); if (e._ice || e.rooted > 0.3) return false
+    if (!this.marks(e.pos.x, e.pos.z, size + 0.12)) { this.out = null; return false } const i = this.player.input
+    if (!this.out || now - this.out.at > 0.15) {
+      let best: { x: number; z: number; s: number } | null = null; const foe = g.near(e, 5, 'enemy')[0]
+      for (const r of [0.6, 1.1, 1.6, 2.2, 3, 4, 5.2, 6.5]) { for (let j = 0; j < 16; j++) { const a = j / 16 * Math.PI * 2 + 0.1, dx = Math.sin(a), dz = Math.cos(a), x = e.pos.x + dx * r, z = e.pos.z + dz * r; if (this.marks(x, z, size + 0.2)) continue; const s = (this.out ? this.out.x * dx + this.out.z * dz : 0) * 0.5 - (foe ? (foe.pos.x - e.pos.x) * dx * 0.08 + (foe.pos.z - e.pos.z) * dz * 0.08 : 0); if ((!best || s > best.s) && this.ai.nav.straight(e, [x, e.pos.y, z], { as: e })) best = { x: dx, z: dz, s } } if (best) { this.out = { x: best.x, z: best.z, until: r, at: now }; break } }
+      if (!best) { if (this.has('block')) { this.hold(['block']); this.guard = 0.3 } this.out = null; return false }
+    }
+    let left = Infinity; for (const t of D) if (t.has(e, size)) left = Math.min(left, Math.max(0.05, t.until - now)); const late = this.out!.until / Math.max(2, runOf(e) ?? 5) + 0.12 > left, roll = this.first('roll', 'dash', 'dodge', 'evade')
+    if (this.hands.length) this.hold([]); this.legs.stop(); i.set({ dir: { x: this.out!.x, z: this.out!.z }, press: late && roll && g.clock.tick % 12 === 0 ? [roll] : [] }); return true
+  }
+  /** Somebody close by who is after it and can be reached. */
+  private nuisance(): Entity | undefined {
+    const m = this.annoy; if (m.foe?.alive && this.g.time < m.until && this.e.dist(m.foe) < 13) return m.foe; if (this.g.clock.tick % 15) return; m.foe = this.reach(foes(this, {}).filter((x) => this.e.dist(x) < 9 && (m.skip.get(x) ?? 0) < this.g.time && (!x.brain || x.brain.level === 'alert' || this.e.dist(x) < 4))); m.until = this.g.time + 25; if (m.foe) m.skip.set(m.foe, m.until + 12); return m.foe
+  }
+  private annoy: { foe?: Entity; until: number; skip: Map<Entity, number> } = { until: 0, skip: new Map() }
   private at() { const p = this.e.pos; return `(${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})` }
 
   // ---- what a test asks for ----
@@ -65,20 +103,25 @@ export class Autopilot {
     check(o, 'AutopilotOptions', 'autopilot.goTo'); const near = o.near ?? 0.7, name = to instanceof Entity ? to.label : `(${toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)).toArray().map((n) => +n.toFixed(1)).join(', ')})`; let trip: Trip | null = null, tries = 0, wait = 0, best = Infinity
     return this.begin((dt) => {
       const e = this.e, t = this.task!; if (!e.alive) return t.done(false, 'the character died on the way')
+      if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }
       if (this.driving(e, to)) { if (e.dist(to) <= Math.max(near, 2.5)) t.done(true); return }
       const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if (d <= near && Math.abs(_v.y - e.pos.y) < 2.2) return t.done(true)
       if (wait > 0) { wait -= dt; return }
       if (!trip || trip.done) {
-        if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (++tries > 4) return t.done(false, `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
+        if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (tries === 0 && !this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 }) && this.ai.nav.doors.some((q) => q.locked())) { const why = this.why(to); if (/locked/.test(why)) return t.done(false, why) } if (++tries > 4) return t.done(false, `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
         trip = this.legs.goTo(to, { near })
       }
       this.see(dt)
     }, o.timeout ?? 60, () => `The autopilot could not reach ${name}`)
   }
-  /** Fights something until it is gone. */
-  attack(target: Entity, o: AutopilotOptions = {}): Promise<void> {
-    if (!(target instanceof Entity)) fail('autopilot.attack() needs an entity.', "Example: await g.autopilot().attack(g.find('enemy')).")
-    return this.begin((dt) => { const t = this.task!; if (!target.alive) return t.done(true); if (!this.e.alive) return t.done(false, 'the player died first'); this.fight(target, dt) }, o.timeout ?? 60, () => `The autopilot could not beat ${target.label}`)
+  /** Fights something until it is gone: an entity, or the nearest one with a tag that can be reached. Fails at once with the reason when there is no way to it. */
+  attack(who: Entity | string, o: AutopilotOptions = {}): Promise<void> {
+    check(o, 'AutopilotOptions', 'autopilot.attack'); const target = typeof who === 'string' ? this.reach(who) ?? this.g.nearest(this.e.pos, who) : who; if (!(target instanceof Entity)) fail(typeof who === 'string' ? `autopilot.attack('${who}'): nothing has that tag.` : 'autopilot.attack() needs an entity or a tag.', "Example: await g.autopilot().attack('enemy').")
+    const far = () => !this.first('fire', 'shoot', 'throw') || !this.g.physics.clear([this.e.pos.x, this.e.pos.y + (this.e.eye ?? 1.5), this.e.pos.z], [target.pos.x, target.pos.y + ((target as any).height ?? 1) * 0.6, target.pos.z]); let cut = 0
+    return this.begin((dt) => {
+      const t = this.task!; if (!target.alive) return t.done(true); if (!this.e.alive) return t.done(false, 'the player died first')
+      if (this.g.clock.tick % 30 === 0) { cut = this.can(target) || !far() ? 0 : cut + 1; if (cut > 2) return t.done(false, this.why(target)) } this.fight(target, dt)
+    }, o.timeout ?? 60, () => `The autopilot could not beat ${target.label}`)
   }
   /** Goes up to a thing, looks at it and presses the use button. */
   async use(e: Entity, o: AutopilotOptions = {}): Promise<void> {
@@ -107,8 +150,10 @@ export class Autopilot {
   }
   /** One step of fighting somebody, with whatever the game's controls offer. */
   fight(T: any, dt: number) {
+    if (this.dodge()) return
     const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = radiusOf(e) + radiusOf(T), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z])
-    this.guard -= dt; const b = T.brain, threat = b?.busy && b.act.hit - this.g.time < 0.45 && d < (b.o.range ?? 2) + 1.5
+    this.guard -= dt; const med = e.hp < e.maxHp * 0.4 && this.g.clock.tick % 90 === 0 ? this.first('heal', 'potion', 'drink') : undefined; if (med) this.tap(med); // The blow that lands first, whoever strikes it. A sharp player raises the shield at the last moment, which parries.
+    let from: any, soon = 0.8; for (const b of this.ai.brains) if (b.on && b.act && !b.run && b.target === e && b.act.hit - this.g.time < soon && b.act.hit > this.g.time && this.e.dist(b.e) < (b.o.range ?? 2) + 2.6) { soon = b.act.hit - this.g.time; from = b.e } const threat = from && soon < 0.15 + (1 - k) * 0.3, wait = !!from && k > 0.6 && this.has('block')
     if (gun && (!blade || d > 3)) {
       // Aim, with a hand that shakes a little; stay at a distance and keep moving.
       const A = this.aimErr; if ((A.t -= dt) < 0) { A.t = 0.4; A.x = this.g.rng.bell() * (1 - k) * 1.1; A.y = this.g.rng.bell() * (1 - k) * 0.6 }
@@ -119,11 +164,13 @@ export class Autopilot {
     }
     if (!blade) { l.chase(T, { near: 0.2 }); return }
     // Blades: get close, hit in a rhythm, and get out of the way of what is coming.
-    if (threat && this.guard <= 0 && this.g.rng.next() < 0.04 + k * 0.3) { const away = this.first('roll', 'dash'); if (this.has('block') && k > 0.3) { this.hold(['block']); this.guard = 0.5 } else if (away) { const a = Math.atan2(e.pos.x - T.pos.x, e.pos.z - T.pos.z) + this.g.pick([-1.2, 1.2]); this.player.input.set({ dir: { x: Math.sin(a), z: Math.cos(a) }, press: [away] }); this.guard = 0.7 } }
-    if (this.guard > 0 && this.hands.includes('block')) { l.stop(); this.turnTo(T, 0.3, dt); return } if (this.hands.includes('block')) this.hold([])
+    if (threat && this.guard <= 0 && this.g.rng.next() < 0.04 + k * 0.5) { const away = this.first('roll', 'dash', 'dodge', 'evade'); if (this.has('block') && k > 0.3 && (!e.maxStamina || e.stamina > 15)) { this.facing = from; this.hold(['block']); this.guard = 0.3 } else if (away) { const a = Math.atan2(e.pos.x - from.pos.x, e.pos.z - from.pos.z) + this.g.pick([-1.2, 1.2]); this.player.input.set({ dir: { x: Math.sin(a), z: Math.cos(a) }, press: [away] }); this.guard = 0.7 } }
+    if (this.guard > 0 && this.hands.includes('block')) { l.stop(); const at = this.facing?.alive ? this.facing : T; this.turnTo(at, 0.5, dt); if (!e.strafe) e.face?.(at, 25, dt); return } if (this.hands.includes('block')) this.hold([])
     if (this.guard > 0.35) return
+    // Not into a mark that is about to land: wait at its edge.
+    const go = e.dirTo(T); if (d > 0.4 && this.marks(e.pos.x + go.x * 0.9, e.pos.z + go.z * 0.9, 0.3)) { l.stop(); this.player.input.set({ dir: { x: 0, z: 0 } }); this.turnTo(T, 0.2, dt); if (d < 1.5 && this.g.clock.tick % 16 === 0) this.tap(blade); return }
     const near = 1.15; if (this.has('sprint')) this.hold(d > 6 ? ['sprint'] : []); if (d > near) l.chase(T, { near: near * 0.7 + size }); else { l.stop(); this.player.input.set({ dir: { x: (T.pos.x - e.pos.x) / (d + size) * 0.3, z: (T.pos.z - e.pos.z) / (d + size) * 0.3 } }) }
-    if (this.g.inputs.usesLook) this.turnTo(T, 0.12, dt); if (d < near + 0.35 && (this.g.clock.tick % Math.round(14 + (1 - k) * 26)) === 0) this.tap(this.has('heavy') && this.g.rng.next() < 0.15 ? 'heavy' : blade)
+    if (this.g.inputs.usesLook) this.turnTo(T, 0.12, dt); if (!wait && d < near + 0.35 && (this.g.clock.tick % Math.round(14 + (1 - k) * 26)) === 0) this.tap(this.has('heavy') && this.g.rng.next() < 0.15 ? 'heavy' : blade)
   }
   /** @internal */ tick(dt: number) {
     const t = this.task; if (!t) return; if (this.g.time > t.until) return t.done(false); guard('autopilot', () => t.tick(dt))
@@ -135,7 +182,7 @@ type Think = (a: Autopilot, o: BotOptions, dt: number, mem: Record<string, any>)
 const foes = (a: Autopilot, o: BotOptions): Entity[] => { const g = a.g, e = a.e; if (o.foe) return g.all(o.foe).filter((x) => x !== e); const rivals = g.players.map((p) => p.entity).filter((x): x is Entity => !!x && x !== e && x.alive && !(e.team && x.team === e.team)); const other = g.entities.filter((x) => x.alive && x !== e && x.maxHp > 0 && ((x.team && x.team !== e.team) || x.is('enemy')) && !rivals.includes(x)); return other.length ? other.concat(e.team ? rivals : []) : rivals }
 const nearest = (a: Autopilot, list: Entity[]) => { let best: Entity | undefined, d = Infinity; for (const x of list) { const q = a.e.dist(x) + Math.abs(x.pos.y - a.e.pos.y); if (q < d) { d = q; best = x } } return best }
 const BOTS: Record<BotKind, Think> = {
-  fighter(a, o, dt, m) { if (a.g.clock.tick % 20 === 0 || !m.foe?.alive) m.foe = nearest(a, foes(a, o)); if (m.foe) a.fight(m.foe, dt); else BOTS.collector(a, o, dt, m) },
+  fighter(a, o, dt, m) { if (a.g.clock.tick % 30 === 0 || !m.foe?.alive) { const l = foes(a, o); m.foe = l.length > 1 ? a.reach(l) ?? nearest(a, l) : l[0] } if (m.foe) a.fight(m.foe, dt); else BOTS.collector(a, o, dt, m) },
   shooter(a, o, dt, m) { BOTS.fighter(a, o, dt, m) },
   collector(a, o, dt, m) {
     const g = a.g, tag = o.collect ?? 'pickup'; if (!m.item?.alive || m.item.visible === false || a.legs.short) { const skip = a.legs.short ? m.item : undefined; m.item = nearest(a, g.all(tag).filter((x) => x !== skip && x.visible !== false)) }

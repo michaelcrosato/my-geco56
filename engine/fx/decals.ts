@@ -54,6 +54,8 @@ export interface TelegraphOptions {
   color?: Tint
   /** Stays with this entity. */
   on?: Entity
+  /** Whose attack it is: computer players of other teams step out of it, its own do not mind. */
+  from?: Entity
 }
 
 /** A mark you can move, change or take away. */
@@ -69,8 +71,11 @@ export class Decal {
 /** A warning on the ground. Wait for it, then strike whoever is still inside. */
 export class Telegraph implements PromiseLike<void> {
   readonly pos = new Vector3(); readonly dir = new Vector3(0, 0, 1); done = false; cancelled = false
+  /** When it lands, in g.time. */ readonly until: number; from?: Entity
+  /** @internal seconds after landing during which something still comes through here */ _stay = 0
+  /** @internal keeps the mark on the ground, fading, while a charge or a shot goes through */ stay(seconds: number) { this._stay = seconds; this._decal._life = Math.max(this._decal._life, this.seconds + seconds) }
   /** @internal */ _wait: Promise<void>; _r = 3; _w = 1; _half = 0.6; _hole = 0; _on?: Entity; _decal!: Decal
-  constructor(readonly g: Game, readonly shape: string, readonly seconds: number) { this._wait = g.wait(seconds).then(() => { this.done = true }) }
+  constructor(readonly g: Game, readonly shape: string, readonly seconds: number) { this.until = g.time + seconds; this._wait = g.wait(seconds).then(() => { this.done = true }) }
   then<A = void, B = never>(ok?: ((v: void) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null) { return this._wait.then(() => this.cancelled ? new Promise<A>(() => {}) : ok ? ok() : undefined as any, bad) as Promise<A | B> }
   /** Calls it off. Code waiting for it never goes on. */
   cancel() { this.cancelled = true; this._decal.remove(0.15) }
@@ -142,7 +147,7 @@ void main() {
   if ( o.a + o.r + o.g + o.b < 0.002 ) discard;
 }`
 
-const INST = 20, _q = new Quaternion(), _y = new Quaternion(), UP = new Vector3(0, 1, 0)
+const RIM = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]], INST = 20, _q = new Quaternion(), _y = new Quaternion(), UP = new Vector3(0, 1, 0)
 class Group {
   readonly mesh: Mesh; readonly geo = new InstancedBufferGeometry(); readonly buf: InstancedInterleavedBuffer; n = 0
   constructor(cap: number, glow: boolean, uniforms: Record<string, any>, map?: Texture) {
@@ -179,7 +184,7 @@ export class Decals {
   }
   telegraph(o: TelegraphOptions): Telegraph {
     const g = this.g; check(o, 'TelegraphOptions', 'g.telegraph'); const shape = o.shape ?? 'circle', at = o.at ?? o.on; if (!at) fail('g.telegraph() was not told where.', "Example: await g.telegraph({ shape: 'circle', at: hero, size: 3, seconds: 1.2 }).")
-    const t = new Telegraph(g, shape, o.seconds ?? 1), s = o.size ?? (shape === 'line' ? [1.6, 8] : 3); toVec(at as Place, t.pos, (x, z) => g.groundAt(x, z), 'g.telegraph at'); t._on = o.on
+    const t = new Telegraph(g, shape, o.seconds ?? 1), s = o.size ?? (shape === 'line' ? [1.6, 8] : 3); toVec(at as Place, t.pos, (x, z) => g.groundAt(x, z), 'g.telegraph at'); t._on = o.on; t.from = o.from; (g as any).ai?.dangers.push(t)
     t._r = typeof s === 'number' ? s : s[1]; t._w = typeof s === 'number' ? 1.6 : s[0]; t._half = (o.angle ?? 1.2) / 2; t._hole = o.hole ?? t._r / 2
     if (o.dir) { if (o.dir instanceof Entity) t.dir.copy(o.dir.pos).sub(t.pos); else toVec(o.dir, t.dir); t.dir.y = 0; if (t.dir.lengthSq() < 1e-8) t.dir.set(0, 0, 1); t.dir.normalize() } else if (o.on) { t.dir.copy(o.on.forward).setY(0).normalize() }
     const d = t._decal = new Decal(), long = shape === 'cone' || shape === 'line', wide = shape === 'line' ? t._w / 2 : shape === 'cone' ? (t._half > 1.5 ? t._r : t._r * Math.sin(t._half)) + 0.1 : t._r
@@ -200,6 +205,11 @@ export class Decals {
     const t = this.g.terrainHeight, h = this.g.physics.ground(d.pos.x, d.pos.z, d.pos.y + 1), y = t?.(d.pos.x, d.pos.z)
     if (h && !(y !== undefined && y > h.y) && h.y > d.pos.y - 3) { d.pos.y = h.y; d.normal.copy(h.normal) } else if (t && y !== undefined && y > d.pos.y - 3) { const e = Math.max(0.3, Math.min(1.5, d.w)); d.pos.y = y; d.normal.set(t(d.pos.x - e, d.pos.z) - t(d.pos.x + e, d.pos.z), 2 * e, t(d.pos.x, d.pos.z - e) - t(d.pos.x, d.pos.z + e)).normalize() }
     if (d.normal.y < 0.3 || d.w > 2.5) d.normal.copy(UP)
+    // Warnings lie on the ground and not on whoever stands in them: no deeper than the ground is uneven.
+    if (d._deep && d._kind && !d._on) {
+      let most = 0; const s = Math.sin(d.rot), c = Math.cos(d.rot), n = d.normal; for (const [u, v] of RIM) { const x = u * d.w * c + v * d.l * s, z = v * d.l * c - u * d.w * s, X = d.pos.x + x, Z = d.pos.z + z, a = t?.(X, Z), b = this.g.physics.ground(X, Z, d.pos.y + 1.2)?.y, g = b === undefined ? a : a === undefined ? b : Math.max(a, b); if (g === undefined) continue; const off = Math.abs((g - d.pos.y) * n.y + x * n.x + z * n.z); if (off < d._deep) most = Math.max(most, off) }
+      d._deep = Math.min(d._deep, most * 1.25 + 0.3)
+    }
   }
   view(cam: Camera) {
     const pm = (cam as PerspectiveCamera).projectionMatrix.elements, c = cam.matrixWorld.elements; this.own.uCamWorld.value.copy(cam.matrixWorld); this.own.uProj.value.set(pm[0], pm[5], pm[8], pm[9]); for (const g of this.groups.values()) g.n = 0

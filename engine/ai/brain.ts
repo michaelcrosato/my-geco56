@@ -6,7 +6,10 @@ import { fail, guard, suggest } from '../core/errors'
 import { angleTo, clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import type { Ai } from './ai'
 import { Senses, type Alert } from './sense'
-import { act, gaze, level, radiusOf, wear } from './body'
+import { act, gaze, knock, level, lunge, radiusOf, wear } from './body'
+import { attackOf, isShot, perform, type Attack, type AttackOptions } from './attacks'
+import type { Telegraph, TelegraphOptions } from '../fx/decals'
+import { dye, leave, type Leaves } from '../kit/status'
 
 /** What a state may be: a function that runs on every step, or an object with enter, tick and exit. Return another state's name to go there. */
 export type BrainState = ((b: Brain, dt: number) => unknown) | { enter?: (b: Brain) => unknown; tick?: (b: Brain, dt: number) => unknown; exit?: (b: Brain) => unknown }
@@ -15,8 +18,8 @@ export type BossAttack = string | ((b: Brain) => void | Promise<void>)
 export interface BossPhaseOptions {
   /** Starts when health falls to this share, 1 to 0. */
   below: number
-  /** What it does, one after another, over and over: combo, slam, charge, leap, spin, volley, fan, summon, rest, or functions of your own. */
-  pattern: BossAttack[]
+  /** What it does, one after another, over and over: combo, spin, summon, rest, any of the marked attacks (cone, slam, ring, charge, leap, volley, shot, fan) by name or with options { kind: 'ring', r: 8 }, or functions of your own. */
+  pattern: (BossAttack | AttackOptions)[]
   /** Multiplies speed and shortens pauses. Default 1. */
   pace?: number
   /** Runs when the phase begins. */
@@ -36,6 +39,10 @@ export interface BrainOptions {
   foe?: string | Entity | ((e: any) => boolean)
   /** How far its attack reaches, in metres. */
   range?: number
+  /** Attacks that show on the ground before they land, in place of the plain blow or shot: ['cone', 'charge', { kind: 'ring', r: 6, hole: 2 }]. It picks what suits the distance; whatever stuns it calls them off. Names: cone, slam, ring, charge, leap, volley, shot, fan, burst; or your own async function. */
+  attacks?: Attack[]
+  /** Share of its full health that one hit must take to break off a marked attack, 0 to 1. Default 0.25; a boss cannot be broken but by a stun. */
+  poise?: number
   /** Seconds between its attacks. */
   cooldown?: number
   /** Health one hit takes. */
@@ -115,12 +122,15 @@ export class Brain {
   /** The kind it was made from. */ kind: string
   on = true
   /** The options the game gave, without the defaults. */ asked: BrainOptions = {}
-  private was = ''; private timers = new Map<string, number>(); private dazed = 0; private waits: { at: number; go: () => void; state: string }[] = []
+  private was = ''; private timers = new Map<string, number>(); private dazed = 0; private waits: { at: number; go: () => void; state: string; run: unknown }[] = []
   /** @internal */ act: { until: number; hit: number; done: boolean; run: () => void } | null = null
   /** @internal */ ringAngle = 0; ringSince = -1; seen = false
+  /** The marked attacks it has. */ private arts: ReturnType<typeof attackOf>[]; private next = -1; private lastArt = -1
+  /** @internal the attack under way: marks and waits end with it */ run: { marks: Telegraph[]; at: number } | null = null
   constructor(readonly ai: Ai, readonly e: Entity, readonly o: Full, private states: Record<string, BrainState>, readonly def: KindDef) {
     const g = this.g = ai.g; this.kind = o.kind ?? 'custom'; this.skill = clamp(o.skill ?? ai.skill); toVec(o.home ?? e, this.home, (x, z) => g.groundAt(x, z)); this.homeYaw = e.yaw
     this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now) => this.mood(now))
+    this.arts = (o.attacks ?? []).map((a) => attackOf(a, `The brain of ${e.label}`)); e.on('stun', (s) => { this.cancel(); this.daze(typeof s === 'number' ? s : 1) })
     e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.hostile(x)) this.senses.tell(x) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
   }
 
@@ -150,7 +160,7 @@ export class Brain {
   /** The state before this one. */ get before() { return this.was }
   has(state: string) { return !!this.states[state] }
   /** For async attacks: await b.wait(0.5). Never comes back if the brain dies or changes its state first. */
-  wait(seconds: number): Promise<void> { return new Promise((r) => { this.waits.push({ at: this.g.time + seconds, state: this.state, go: () => { this.g.clock.woke = true; r() } }) }) }
+  wait(seconds: number): Promise<void> { return new Promise((r) => { this.waits.push({ at: this.g.time + seconds, state: this.run ? '*' : this.state, run: this.run, go: () => { this.g.clock.woke = true; r() } }) }) }
   /** Has this timer run out? Starts it again if so: if (b.every('roar', 5)) … */
   every(name: string, seconds: number) { const t = this.timers.get(name) ?? -Infinity; if (this.g.time < t) return false; this.timers.set(name, this.g.time + seconds); return true }
   /** Seconds until a timer runs out. */ left(name: string) { return Math.max(0, (this.timers.get(name) ?? 0) - this.g.time) }
@@ -165,13 +175,50 @@ export class Brain {
   /** Says "watch out": seconds before something lands, and where, for marks on the ground and sounds. */
   warn(seconds: number, more: { at?: Vector3; r?: number; name?: string } = {}) { this.e.emit('windup', { seconds, target: this.target, ...more }) }
   /** True while a blow or a shot is under way. */ get busy() { return !!this.act }
-  /** May it attack again? */ get ready() { return !this.act && this.g.time >= (this.timers.get('attack') ?? 0) && !(this.dazed > 0) && !((this.e as any).rooted > 0.05) }
+  /** May it attack again? */ get ready() { return !this.act && this.g.time >= (this.timers.get('attack') ?? 0) && this.able && !((this.e as any).rooted > 0.05) }
   /** Strikes at its target: warns, hits after the wind-up if the target is still in reach, recovers. Returns false when it cannot now. */
-  attack(o: Record<string, any> = {}): boolean { return this.ready && !!this.target && this.ai.strike(this, this.target, o) }
+  attack(o: Record<string, any> = {}): boolean { return this.ready && !!this.target && (this.arts.length && !this.run ? this.art() : this.ai.strike(this, this.target, o)) }
   /** Shoots at its target, leading it as well as its skill allows. */
-  shoot(o: Record<string, any> = {}): boolean { return this.ready && !!this.target && this.ai.shoot(this, this.target, o) }
+  shoot(o: Record<string, any> = {}): boolean { return this.ready && !!this.target && (this.arts.length && !this.run ? this.art() : this.ai.shoot(this, this.target, o)) }
+  /** Marks the ground for an attack of your own; it vanishes when the attacker is stunned or dies, and code waiting for it never goes on: const t = b.mark({ shape: 'circle', at: b.target, size: 3, seconds: 1 }); await t; b.hit(t, { damage: 20 }) */
+  mark(o: TelegraphOptions): Telegraph { const t = this.g.telegraph({ from: this.e, ...o }); this.run?.marks.push(t); return t }
+  /** Hurts every foe that stands in a mark, but not through walls. Returns how many. */
+  hit(t: Telegraph, o: { damage?: number; push?: number; lift?: number; afflict?: Leaves; each?: (target: any, b: Brain) => void } = {}): number {
+    let n = 0; const c = t._on ? t._on.pos : t.pos, y = c.y, own = this.e, open = (x: any) => this.g.physics.clear([c.x, y + 1, c.z], [x.pos.x, x.pos.y + 1, x.pos.z], [own, x, ...(t._on ? [t._on] : [])])
+    for (const x of new Set<any>([this.target, ...this.ai.foesOf(this)])) { if (!x?.alive || Math.abs(x.pos.y - y) > 2.2 || !t.has(x, 0.12) || x.safe > 0 || !open(x)) continue; n++; const did = x.hurt(o.damage ?? this.o.damage, { from: this.e, push: knock(x, o.push ?? this.o.push), lift: o.lift, kind: 'strike' }); if (did > 0) this.e.emit('attack', x); o.each?.(x, this); if (!x.blocking) leave(x, o.afflict, this.e) }
+    return n
+  }
+  /** Steps forward by some speed for a moment. */
+  shove(d: { x: number; z: number }, speed: number, seconds: number) { lunge(this.e, d.x, d.z, speed, seconds) }
+  /** Breaks off whatever attack is under way: its marks vanish and nothing lands. */
+  cancel() {
+    if (this.act && !this.act.done) this.act = null; const r = this.run; if (!r) return; this.run = null; this.act = null; for (const t of r.marks) if (!t.done) t.cancel(); this.waits = this.waits.filter((w) => w.run !== r)
+    const e = this.e as any; e._legs?.stop(); if (e.charging > 0) e.charge(0); e._broke = (e._broke ?? 0) + 1; if (e.alive) { e.stop?.(); this.g.after(0.02, () => dye(e)) } this.done(); this.mem.busy = false; this.cool('attack', Math.max(0.8, this.o.cooldown * 0.6)); if (e.alive) e.emit('broken')
+  }
+  /** @internal Runs an attack so that a stun can end it. busy keeps its states from doing anything else meanwhile. */
+  begin(fn: () => unknown, busy = true): Promise<void> {
+    const r = this.run = { marks: [] as Telegraph[], at: this.g.time }; if (busy) this.act = { hit: Infinity, until: Infinity, done: true, run: () => {} }
+    return Promise.resolve(fn()).then(() => { if (this.run !== r) return new Promise<void>(() => {}); this.run = null; if (busy) this.act = null })
+  }
+  /** Which marked attack suits the distance: sets how close it wants to be. */
+  private choose() {
+    const A = this.arts, d = this.dist, w = A.map((a, i) => typeof a === 'function' ? 1.5 : (d <= a.far ? 3 : 1 / (1 + (d - a.far) * 0.4)) * (d < 1.6 && a.far > 5 ? 0.35 : 1) * (i === this.lastArt && A.length > 1 ? 0.3 : 1)); let v = this.g.rng.next() * w.reduce((s, x) => s + x, 0), i = 0; while (i < w.length - 1 && (v -= w[i]) > 0) i++
+    this.next = i; const a = A[i]; this.o.range = typeof a === 'function' ? Math.max(this.asked.range ?? 2, 2) : a.far / 0.82
+  }
+  private art(): boolean {
+    if (this.next < 0) this.choose(); const a = this.arts[this.next]; if (!this.turn(isShot(a)) || (typeof a !== 'function' && this.ai.ring(this.target).slot(this.g.time + a.windup * this.pressure) === undefined)) return false
+    const cool = typeof a !== 'function' && a.cooldown !== undefined ? a.cooldown : this.o.cooldown * (1.35 - 0.6 * this.skill) * this.g.range(0.85, 1.2); this.lastArt = this.next; this.next = -1
+    return this.use(a as Attack, () => { this.done(); this.cool('attack', cool) })
+  }
+  /** Begins one marked attack now, whatever its brain had in mind: b.use('leap'), b.use({ kind: 'ring', r: 7 }). b.busy is true until it is over. */
+  use(what: Attack, then?: () => void): boolean {
+    if (this.busy || this.run || !this.target || !this.able) return false; const a = attackOf(what, `The brain of ${this.e.label}`)
+    guard(`${this.e.label} attack`, () => { this.begin(() => typeof a === 'function' ? a(this) : perform(this, a, this.pressure)).then(() => then?.()) }); return true
+  }
+  /** How much longer than normal it warns: for beginners, and when it comes from behind the player's back. */ private get pressure() { return (1.25 - 0.5 * this.skill) * (this.watched ? 1 : 1.5) }
   /** Asks for a turn to attack, so that a few strike while the others wait. Give it back with done(). */
   turn(shot = false): boolean { const t = this.target; return !!t && this.ai.ring(t).ask(this, shot) }
+  /** Neither stunned nor frozen. */ get able() { return !(this.dazed > 0) && !this.e._ice && !(this.e._slow <= 0) }
   done() { this.ai.release(this) }
   /** Runs something later, unless the brain dies first. */ after(seconds: number, fn: () => void) { this.g.after(seconds, () => { if (this.on) fn() }) }
   /** Cannot act for some seconds. */ daze(seconds: number) { this.dazed = Math.max(this.dazed, seconds) }
@@ -184,7 +231,8 @@ export class Brain {
   }
   private look?: string; private arms?: any
   private hurt(i: any) {
-    if (!this.on) return; const by = i.from as Entity | undefined; this.dazed = Math.max(this.dazed, Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
+    if (!this.on) return; const by = i.from as Entity | undefined; this.dazed = Math.max(this.dazed, i.soft ? 0 : Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
+    if (this.run && !i.soft && this.kind !== 'boss' && i.amount >= (this.o.poise ?? 0.25) * this.e.maxHp && this.e.hp > 0) { this.cancel(); this.daze(0.45) }
     if (by?.alive && by !== this.e && by.maxHp + (this.hostile(by) ? 1 : 0) > 0 && !(by.team && by.team === this.e.team)) { if (!this.sees || this.e.dist(by) < this.dist) this.senses.tell(by) } else if (this.level === 'calm' && i.dir) { this.last.copy(this.e.pos).addScaledVector(i.dir, -8); this.senses.set('suspicious') }
   }
   /** @internal */ tick(dt: number) {
@@ -193,11 +241,12 @@ export class Brain {
     if ((e as any).gun) this.arms = level(e, this.level === 'alert' && !this.def.peaceful || !!this.act, this.arms)
     if (this.act) { const a = this.act; if (!a.done && this.g.time >= a.hit) { a.done = true; guard(`${e.label} attack`, a.run) } if (this.g.time >= a.until) this.act = null }
     if (this.waits.length) { const due = this.waits.filter((w) => w.at <= this.g.time + 1e-9); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); for (const w of due) w.go() } }
+    if (this.arts.length && this.kind !== 'boss' && !this.act && this.level === 'alert' && this.target && (this.next < 0 || (this.g.clock.tick + e.id) % 90 === 0)) this.choose()
     if (this.o.tick) guard(`${e.label} brain`, () => this.o.tick!(this, dt)); if (!this.on) return
     const s = this.states[this.state], fn = typeof s === 'function' ? s : s?.tick; if (!fn) return
     let to: unknown; try { to = fn(this, dt) } catch (x) { guard(`state "${this.state}" of ${e.label}`, () => { throw x }) } if (typeof to === 'string' && to !== this.state && this.on) this.go(to)
   }
   /** Stops thinking for good. The entity stays. */
-  end() { if (!this.on) return; this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); gaze(this.e); wear(this.e, 'calm', true, this.look) } }
+  end() { if (!this.on) return; if (this.run) this.cancel(); this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); gaze(this.e); wear(this.e, 'calm', true, this.look) } }
 }
 const _v = new Vector3()

@@ -8,7 +8,7 @@ import type { Player } from '../input/input'
 import { check, fail } from '../core/errors'
 import { clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import { GROUPS } from '../physics/physics'
-import { burst, facing, float, floats, heft, jumpOf, radiusOf, runOf, spring, walkOf } from './body'
+import { burst, float, floats, heft, jumpOf, radiusOf, runOf, spring, walkOf } from './body'
 import { Spot, WALK, type Ask, type Can, type Hop, type Layer, type Nav, type Route } from './nav'
 import { solidsOf, type Solid } from './solids'
 
@@ -419,7 +419,7 @@ export class Legs {
   private free() { if (this.pilot) { this.pilot.input.set({ dir: { x: 0, z: 0 } }); return } const x = this.e as any; this.strafing(false); if (this.walker && this.e.alive) x.move(ZERO, false) }
   /** Walks sideways and backwards while it looks at something. */
   private strafing(on: boolean) {
-    const x = this.e as any; if (this.walker && facing(x, on ? this.look : undefined)) return
+    const x = this.e as any;
     if (on && this.strafed === undefined) { this.strafed = x.strafe ?? false; x.strafe = true } else if (!on && this.strafed !== undefined) { x.strafe = this.strafed; this.strafed = undefined }
   }
   private turn(dt: number, rate: number) { const l = this.look; if (!l) return false; const p = toVec(l, _v), dx = p.x - this.e.pos.x, dz = p.z - this.e.pos.z; if (dx * dx + dz * dz > 0.01) this.e.yaw = dampAngle(this.e.yaw, yawOf(dx, dz), rate, dt); return true }
@@ -439,7 +439,7 @@ export class Legs {
   }
   /** Plain entities: moves them along the ground, lets them fall, and keeps them out of walls. */
   private carry(dt: number) {
-    const e = this.e, v = e.vel, st = this.steer, p = e.pos
+    const e = this.e, v = e.vel, st = e._slow < 1 ? { x: this.steer.x * e._slow, z: this.steer.z * e._slow } : this.steer, p = e.pos
     if (e.body?.kind === 'dynamic') { const a = 1 - Math.exp(-10 * dt); if (this.moving || this.order) { v.x += (st.x - v.x) * a; v.z += (st.z - v.z) * a } if (!this.turn(dt, 10) && this.moving) e.yaw = dampAngle(e.yaw, yawOf(v.x, v.z), 9, dt); return }
     // Whatever changed its speed since the last step was a push.
     this.shove.x += v.x - this.set.x; this.shove.z += v.z - this.set.z; if (v.y - this.set.y > 0.5) this.vy = v.y - this.set.y
@@ -465,7 +465,7 @@ export class Legs {
   private gone = { x: 0, z: 0 }
   /** Things that fly or swim: steer freely, keep their height or depth, rise over what is in the way. */
   private hover(dt: number) {
-    const e = this.e, x = e as any, p = e.pos, v = e.vel, a = 1 - Math.exp(-3.2 * dt), st = this.steer, s = Math.hypot(st.x, st.z)
+    const e = this.e, x = e as any, p = e.pos, v = e.vel, a = 1 - Math.exp(-3.2 * dt), st = e._slow < 1 && !this.walker ? { x: this.steer.x * e._slow, z: this.steer.z * e._slow } : this.steer, s = Math.hypot(st.x, st.z)
     if ((this.g.clock.tick + e.id) % 6 === 0) { const ground = this.g.physics.ground(p.x, p.z, p.y + 0.5, e)?.y ?? this.g.groundAt(p.x, p.z), hit = s > 0.3 && !this.dive ? this.g.physics.ray([p.x, p.y, p.z], { x: st.x, y: 0, z: st.z }, { max: 1.5 + s * 0.7, ignore: e, tag: '\u0000none' }) : undefined; this.base = ground; this.flyV = hit ? 1 : Math.max(0, this.flyV - 0.25) }
     // Below the surface, and never on top of a rock.
     const top = this.dive ? (this.g as any).water?.height?.(p.x, p.z) ?? -Infinity : 0, high = this.dive ? (isFinite(top) ? top - this.dive - this.h * 0.5 : p.y) - this.base : this.fly + this.lower

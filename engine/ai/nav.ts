@@ -545,15 +545,16 @@ export class Nav {
   /** Where to go to be at a place: the place itself, or the free ground around a thing that stands there. */
   goalsAt(L: Layer, to: Place, from: Spot | null = null): Map<Rect, Vector3> | null {
     const p = toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)), e = (to as any).pos ? to as unknown as Entity : undefined, s = this.spot(L, p.x, p.y, p.z, 0.3), out = new Map<Rect, Vector3>()
-    let big = 0; if (e?.body && this.recs.has(e.body)) for (const q of this.recs.get(e.body)!.solids) big = Math.max(big, q.x1 - p.x, p.x - q.x0, q.z1 - p.z, p.z - q.z0)
+    let big = 0, base = p.y; if (e?.body && this.recs.has(e.body)) for (const q of this.recs.get(e.body)!.solids) { base = Math.min(base, q.y0); big = Math.max(big, q.x1 - p.x, p.x - q.x0, q.z1 - p.z, p.z - q.z0) }
     // The top of a chest is no place to walk to; the top of a platform is.
     const island = s && (big > 0 ? big < 1.3 : this.edgesOf(L, s.rect).length === 0 && (s.rect.i1 - s.rect.i0 + 1) * (s.rect.j1 - s.rect.j0 + 1) * L.s * L.s < 2)
     if (s && !island && Math.abs(s.y - p.y) < 2.5) { out.set(s.rect, new Vector3(s.x, s.y, s.z)); return out }
     // It stands in something solid: try all around, nearest first, but not behind a wall.
     const seen: [number, Spot][] = []; big = Math.min(big, 12)
-    for (let k = 0; k < 16; k++) {
+    // On the floor beside it, not on its rim; higher ground only when there is no other.
+    for (const high of [0.5, 1.6]) if (!seen.length) for (let k = 0; k < 16; k++) {
       const a = k / 16 * Math.PI * 2, X = Math.cos(a), Z = Math.sin(a)
-      for (let d = 0.3; d < big + L.r + 1.4; d += L.s) { const q = this.spot(L, p.x + X * d, p.y, p.z + Z * d, 0); if (!q || Math.abs(q.y - p.y) > 1.6) continue; if (e ? !this.touches(e, p, q) : !this.g.physics.clear([p.x, p.y + 0.8, p.z], [q.x, q.y + 0.8, q.z]) && d > 0.8) break; seen.push([d + (from ? Math.hypot(q.x - from.x, q.z - from.z) * 0.02 : 0), q]); break }
+      for (let d = 0.3; d < big + L.r + 1.4; d += L.s) { const q = this.spot(L, p.x + X * d, p.y, p.z + Z * d, 0); if (!q || q.y - base > high || p.y - q.y > 1.6) continue; if (e ? !this.touches(e, p, q) : !this.g.physics.clear([p.x, p.y + 0.8, p.z], [q.x, q.y + 0.8, q.z]) && d > 0.8) break; seen.push([d + (from ? Math.hypot(q.x - from.x, q.z - from.z) * 0.02 : 0), q]); break }
     }
     if (!seen.length) { if (s) { out.set(s.rect, new Vector3(s.x, s.y, s.z)); return out } const q = this.spot(L, p.x, p.y, p.z, 2.5); if (q) out.set(q.rect, new Vector3(q.x, q.y, q.z)); return out.size ? out : null }
     seen.sort((a, b) => a[0] - b[0]); for (const [, q] of seen) if (!out.has(q.rect)) out.set(q.rect, new Vector3(q.x, q.y, q.z))

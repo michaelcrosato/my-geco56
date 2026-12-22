@@ -16,13 +16,15 @@ export const LV = {
   /** strength of the lamps, strength of the soft light, lamps per place, height of the ceiling */ gLvSet: { value: new Vector4(1, 1, 0, 4) },
   /** steps of a shadow, people that cast shadows, brightness reflections were taken at, how dark it is outside or -1 where nothing is */ gLvMore: { value: new Vector4(8, 0, 1, 0) },
   /** Towards the sun, 1 while it shines through windows; and its light */ gLvSun: { value: new Vector4(0, 1, 0, 0) }, gLvSunC: { value: new Color() },
+  /** Seen from above: how high things may stand and how bright they are, square by square, before and after a change (cut.ts). */ gLvCutMap: { value: one() as Texture },
+  /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ gLvCut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ gLvCutTop: { value: new Vector4(0, 0, 0, 1e6) },
   /** The people nearest to the camera: feet x, y, z and radius. */ gLvBody: { value: Array.from({ length: 8 }, () => new Vector4()) },
 }
 Object.assign(GLOBALS, LV)
 
 const PARS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
-uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ];
+uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; float lvShown = 1.0; bool lvSolid = false;
 float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
 vec4 lvAt( vec2 p, float f ) { vec2 t = clamp( ( p - gLvBox.xy ) * gLvBox.z, vec2( 0.5 ), gLvGrid.xy - 0.5 ); return textureLod( gLvMap, vec2( t.x, t.y + f * gLvGrid.y ) / vec2( textureSize( gLvMap, 0 ) ), 0.0 ); }
 float lvGrain() { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
@@ -79,6 +81,15 @@ const BEGIN = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
   vec3 lvP = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, lvN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), lvG = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
   float lvIn = 0.0, lvRoof = 0.0, lvF = lvStorey( lvP.y ), lvA = 1.0; vec3 lvQ = lvP + lvG * 0.05;
+  if ( probesIntensity[ 0 ] < 0.0 && gLvCut.x > 0.5 ) {
+    float h = lvP.y - gLvCut.z; if ( h > gLvCutTop.w ) discard; vec2 u = ( lvP.xz - gLvBox.xy ) * gLvBox.z / gLvGrid.xy;
+    if ( all( greaterThan( u, vec2( 0.0 ) ) ) && all( lessThan( u, vec2( 1.0 ) ) ) ) { vec4 c = textureLod( gLvCutMap, u, 0.0 ); float top = mix( c.r, c.b, gLvCut.y ); if ( top < 0.99 ) { if ( h > top * gLvCut.w ) discard; float in_ = lvAt( lvP.xz, lvF ).r; if ( ! gl_FrontFacing && in_ > 0.35 && h > 1.2 ) discard; lvSolid = h > -0.3 && ( ! gl_FrontFacing || ( h < 0.06 && in_ < -0.03 ) ); }
+      #ifdef LV_BARE
+        else if ( ! gl_FrontFacing || ( h > gLvSet.w * 0.78 && lvAt( lvP.xz, lvF ).r > 0.3 ) ) discard; // the undersides of ceilings, beams and what hangs from them
+      #endif
+      lvShown = mix( c.g, c.a, gLvCut.y ); }
+    if ( ( h > gLvSet.w - 0.03 && lvG.y > 0.5 ) || ( gLvMore.w < 0.0 && lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a < 0.25 ) ) lvSolid = true;
+  }
   if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; if ( gLvMore.w >= 0.0 && lvP.y > gLvBox.w + lvF * gLvGrid.w + gLvSet.w + 0.04 ) a = min( a, 0.5 ); lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
 #endif
 `
@@ -119,6 +130,7 @@ export function patchLights() {
   if (done) return; done = true; const C = ShaderChunk as Record<string, string>, swap = (chunk: string, a: string, b: string) => { if (!C[chunk].includes(a)) throw new Error(`three.js has changed: "${a.slice(0, 60)}" is no longer in ${chunk}.`); C[chunk] = C[chunk].replace(a, () => b) }
   // Declared after three's own probe grid, whose texture and box carry the soft light.
   C.lightprobes_pars_fragment += PARS
+  C.opaque_fragment = '#if NUM_LIGHT_PROBE_GRIDS > 0\n  outgoingLight = mix( vec3( dot( outgoingLight, vec3( 0.3, 0.59, 0.11 ) ) ), outgoingLight, 0.45 + 0.55 * lvShown ) * lvShown; if ( lvSolid ) outgoingLight = gLvCutTop.rgb;\n#endif\n' + C.opaque_fragment
   swap('lights_fragment_begin', 'IncidentLight directLight;', 'IncidentLight directLight;\n' + BEGIN)
   swap('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight );' + POINT)
   swap('lights_fragment_begin', '#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', LAMPS + '\n#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )')
