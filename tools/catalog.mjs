@@ -2,10 +2,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 const ROOT = path.resolve(import.meta.dirname, '..')
+export const ASSETS = process.env.GECO_ASSETS ? path.resolve(process.env.GECO_ASSETS) : path.join(ROOT, 'assets')
 let cached
 export function loadCatalog() {
   if (cached) return cached
-  const map = new Map(), byKind = new Map(), rigs = {}, sources = {}, dir = path.join(ROOT, 'assets', 'catalog')
+  const map = new Map(), byKind = new Map(), rigs = {}, sources = {}, dir = path.join(ASSETS, 'catalog')
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort() : []) {
     const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
     Object.assign(rigs, j.rigs ?? {}); Object.assign(sources, j.sources ?? {})
@@ -13,7 +14,7 @@ export function loadCatalog() {
   }
   const needs = { always: [], words: {} }, nd = path.join(ROOT, 'engine', 'needs')
   for (const f of fs.existsSync(nd) ? fs.readdirSync(nd).filter((x) => x.endsWith('.json')).sort() : []) { const j = JSON.parse(fs.readFileSync(path.join(nd, f), 'utf8')); needs.always.push(...j.always ?? []); for (const [w, l] of Object.entries(j.words ?? {})) (needs.words[w] ??= []).push(...l) }
-  const iconFile = path.join(ROOT, 'assets', 'icons.json'), icons = fs.existsSync(iconFile) ? JSON.parse(fs.readFileSync(iconFile, 'utf8')) : {}
+  const iconFile = path.join(ASSETS, 'icons.json'), icons = fs.existsSync(iconFile) ? JSON.parse(fs.readFileSync(iconFile, 'utf8')) : {}
   return cached = {
     map, rigs, sources, needs, icons, kinds: [...byKind.keys()],
     get: (k) => map.get(k), has: (kind, n) => byKind.get(kind)?.has(n) ?? false, names: (kind) => [...byKind.get(kind) ?? []],

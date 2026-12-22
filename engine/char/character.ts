@@ -1,2 +1,366 @@
-import type { Plugin } from '../game'
-export const characterPlugin: Plugin = { name: 'character', order: 5 }
+import { Box3, Mesh, Object3D, Quaternion, Vector3, Frustum, Matrix4, Sphere } from 'three'
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
+import type { Game, Plugin } from '../game'
+import { Entity, type EntityOptions, type Hurt } from '../core/entity'
+import { check, closest, fail, warn } from '../core/errors'
+import { angleTo, clamp, damp, dampAngle, toVec, yawOf, type Place, type Tint } from '../core/math'
+import type { CameraMode, CameraOptions } from '../render/camera'
+import type { MaterialLike } from '../render/materials'
+import type { Player } from '../input/input'
+import { GROUPS } from '../physics/physics'
+import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from './anim'
+import { Mover } from './controller'
+import { mergeSkinned } from './merge'
+
+export interface HoldOptions { /** Library model in the right hand. */ right?: string; /** In the left hand, such as a shield or a torch. */ left?: string; /** On the back. */ back?: string; /** On the head. */ head?: string }
+export interface CharacterOptions extends EntityOptions {
+  /** true: the player at this device steers it. Or pass one of g.players. */
+  control?: boolean | Player
+  /** How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone. */
+  camera?: CameraMode | CameraOptions | false
+  /** Running speed in metres per second. Default 5.5. */
+  speed?: number
+  /** Walking speed, used for a half-pushed stick. Default 2. */
+  walk?: number
+  /** Speed while the sprint action is held. Default 1.5 times speed. */
+  sprint?: number
+  /** Jump height in metres. Default 1.5. 0 for no jumping. */
+  jump?: number
+  /** Jumps before it must land again. 2 is a double jump. */
+  jumps?: number
+  /** Control in the air, 0..1. Default 0.55. */
+  air?: number
+  /** How quickly it turns to the way it walks. Default 14. */
+  turn?: number
+  /** Metres tall. Default is the model's own height. */
+  tall?: number
+  /** Library models to carry: a name for the right hand, or { right, left, back, head }. */
+  hold?: string | HoldOptions
+  /** Always faces where the camera looks and steps sideways, as in shooters. */
+  strafe?: boolean
+  /** Recolours the whole body: a colour, a material name or options. */
+  mat?: MaterialLike
+  /** Tints clothes and skin towards a colour, keeping the texture. */
+  color?: Tint
+  /** Other moves in place of the usual ones: { idle: 'guard', run: 'sprint' }. */
+  moves?: Record<string, string>
+  /** Half its width for collisions, in metres. */
+  radius?: number
+  /** Highest step it walks up. Default 0.4. */
+  step?: number
+  /** Seconds the body stays after death. Default 4. */
+  corpse?: number
+  /** Metres per second a fall may reach without harm; faster falls hurt. Default never. */
+  fallSafe?: number
+}
+export interface PlayOptions {
+  /** 1 is as recorded. */
+  speed?: number
+  /** Repeat until stop() or another move. */
+  loop?: boolean
+  /** Only the upper body, so it can keep walking. true, or 0..1. */
+  upper?: boolean | number
+  /** Seconds to blend in and out. */
+  fade?: number
+  /** Stay in the last pose. */
+  hold?: boolean
+  /** Things to do at moments of the move, in seconds: [[0.3, () => hit()]]. */
+  at?: [number, () => void][]
+  /** Make the move last this many seconds. */
+  seconds?: number
+}
+/** Fallbacks when a skeleton has no such move. */
+const INSTEAD: Record<string, string[]> = {
+  idle_alert: ['idle'], sprint: ['run'], run: ['walk'], walk: ['run'], back: ['walk', 'run'], strafe_left: ['walk', 'run'], strafe_right: ['walk', 'run'], crouch: ['idle'], crouch_walk: ['walk'], jump: ['fall', 'idle'], fall: ['jump', 'idle'], land: [], roll: ['dodge'], dodge: ['roll'], attack2: ['attack'], attack3: ['attack2', 'attack'], heavy: ['attack3', 'attack'], punch: ['attack'], punch2: ['punch', 'attack'], spin: ['heavy', 'attack'], stab: ['attack'], dash_attack: ['attack3', 'attack'], kick: ['punch', 'attack'],
+  hit_big: ['hit'], knockdown: ['die'], die2: ['die'], stun: ['idle'], swim: ['walk'], swim_idle: ['idle'], climb: ['walk'], carry: ['walk'], push: ['walk'], cast_big: ['cast'], shoot: ['cast', 'attack'], rifle_shoot: ['shoot'], rifle_aim: ['aim'], bow_shoot: ['shoot'], throw: ['attack'], block: ['idle_alert', 'idle'], cheer: ['wave'], dance2: ['dance'], zombie_walk: ['walk'], zombie_idle: ['idle'], zombie_attack: ['attack'],
+}
+/** Finds the shared names among a model's own clip names. */
+const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
+const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _q2 = new Quaternion(), UP = new Vector3(0, 1, 0), _f = new Frustum(), _m = new Matrix4(), _s = new Sphere()
+
+/** Somebody with a skeleton: walks, runs, jumps, fights, talks. */
+export class Character extends Entity {
+  /** Metres tall, and the height of the eyes. */
+  readonly height: number; readonly eye: number; readonly radius: number
+  speed: number; walkSpeed: number; sprintSpeed: number; jumpHeight: number; jumps: number; airControl: number; turnRate: number; strafe: boolean
+  readonly mover: Mover
+  readonly anim: Animator; readonly rig: Rig
+  /** Who steers it. */ player?: Player
+  /** Set false to stop the engine from steering it by the player's sticks. */ steers = true
+  /** Seconds it cannot walk, during attacks and rolls. */ rooted = 0
+  crouching = false; blocking = false
+  /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
+  /** Entity or place its head turns to. */ watching?: Place
+  /** Move used when standing still, such as 'guard' or 'sit_idle'. */ rest = 'idle'
+  modelName: string
+  /** @internal */ pivot = new Object3D(); model: Object3D
+  private wish = new Vector3(); private run = true; private jumpsLeft = 0; private lastGround = 0; private rising = false; private mix = new Map<string, number>(); private lean = 0; private pitch = 0; private squash = 0; private lookQ = { yaw: 0, pitch: 0 }; private far = 0; private clipOf = new Map<string, Baked | null>(); private held = new Map<string, Object3D>(); private vyMax = 0; private stepT = 0; private opts: CharacterOptions; private burst?: { v: Vector3; t: number; total: number; drag: number }
+
+  constructor(g: Game, model: string, o: CharacterOptions) {
+    super(g, o, new Object3D())
+    this.opts = o; this.modelName = model; const md = g.assets.model(model, 'g.character')
+    this.model = cloneSkinned(md.root); this.pivot.add(this.model); this._ob.add(this.pivot)
+    for (const c of [...this.model.children]) if (/_lod\d$/.test(c.name)) this.model.remove(c)
+    const own = md.meta.tall ?? md.meta.size?.[1] ?? new Box3().setFromObject(this.model).getSize(new Vector3()).y, k = o.tall ? o.tall / own : 1
+    this.model.scale.multiplyScalar(k); this.height = o.tall ?? own; this.eye = (md.meta.eye ?? own * 0.92) * k; this.radius = o.radius ?? clamp(this.height * 0.19, 0.2, 0.9)
+    this.model.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false } })
+    if (o.mat !== undefined) { const mat = g.materials.get(o.mat, 'g.character mat'); this.model.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }) }
+    mergeSkinned(this.model, model); g.materials.own(this._ob); if (o.color !== undefined) this.model.traverse((x) => { const m = (x as Mesh).material as any; if (m?.color) m.color.set(o.color) })
+    this.rig = rigFor(g, model, md.root, md.meta.rig); this.anim = new Animator(this.rig, this.model)
+    this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
+    this.mover = new Mover(g, this, { radius: this.radius, height: this.height, step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
+    this.addBody()
+    if (o.hold) { const h = typeof o.hold === 'string' ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, name] of Object.entries(h)) if (name) this.hold(slot as any, name) }
+    if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
+    this.layer(0); this.anim.pose()
+  }
+  private addBody() {
+    const R = this.g.physics.R, h = this.height, r = this.radius, P = this.g.physics
+    const b = P.add(this, { body: 'kinematic', shape: 'capsule' }, new Object3D())!
+    for (const c of b.colliders) { P.owners.delete(c.handle); P.world.removeCollider(c, false) } b.colliders.length = 0
+    const d = R.ColliderDesc.capsule(Math.max(0.01, h / 2 - r), r).setTranslation(0, h / 2 + 0.02, 0).setCollisionGroups(GROUPS.character).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS).setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC)
+    const c = P.world.createCollider(d, b.rb); b.colliders.push(c); P.owners.set(c.handle, this)
+  }
+  /** Lets a player steer it, and points their camera at it. */
+  possess(p: Player, camera?: CameraMode | CameraOptions | false) {
+    this.player = p; p.entity = this; this.addTag('player')
+    if (camera !== false) { const rig = p.camera; rig.follow(this, (camera ?? 'third') as any); if (rig.mode === 'first') { this.strafe = true; this.model.visible = false } }
+    return this
+  }
+
+  // ---- moves ----
+  private clip(move: string, must = false): Baked | null {
+    let b = this.clipOf.get(move); if (b !== undefined) return b
+    const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, info: any = fam ? a.manifest[`data:rig/${fam}`] : undefined, named = this.opts.moves?.[move] ?? move
+    const load = (n: string): Baked | null => {
+      if (fam) { const k = `${fam}/${info?.moves?.[n] ?? n}`, c = a.clip(k); if (c) return this.rig.bake(c, a.meta('clip', k)) }
+      const own = md.clips.find((c) => c.name === n) ?? md.clips.find((c) => c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') === n) ?? md.clips.find((c) => { const o = OWN.find(([k]) => k === n); return o ? o[1].test(c.name) : false })
+      return own ? this.rig.bake(own, md.meta.moves?.[own.name] ?? {}) : null
+    }
+    b = load(named); if (!b && !must) for (const alt of INSTEAD[named] ?? []) if ((b = load(alt))) break
+    if (!b && must) {
+      const have = [...new Set([...Object.keys(info?.moves ?? {}).filter((m) => a.clip(`${fam}/${info.moves[m]}`)), ...md.clips.map((c) => c.name)])], lib: string[] = (this.g.tool.catalog?.clip ?? []).filter((c: string) => c.startsWith(fam + '/')).map((c: string) => c.slice(fam!.length + 1)), all = Object.keys(info?.moves ?? {})
+      if (all.includes(named) || lib.includes(named)) fail(`${this.label}.play('${named}'): that move is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${named}'], … }).`)
+      const near = closest(named, [...all, ...lib, ...have], 5); for (const alt of INSTEAD[named] ?? []) if ((b = load(alt))) { this.clipOf.set(move, b); return b }
+      fail(`${this.label}.play('${named}'): "${this.modelName}" has no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}It can: ${have.slice(0, 40).join(', ')}.`)
+    }
+    this.clipOf.set(move, b); return b
+  }
+  /** Can it do this move? */
+  can(move: string) { return !!this.clip(move) }
+  /** Seconds a move takes, and the moment it strikes. */
+  timing(move: string) { const c = this.clip(move); return c ? { seconds: c.dur, hit: c.hit ?? c.dur * 0.4 } : { seconds: 0.5, hit: 0.2 } }
+  /** Plays a move once (or in a loop). Await it to do something after: await hero.play('wave'). */
+  play(move: string, o: PlayOptions = {}): Promise<void> & { action: Action } {
+    check(o, 'PlayOptions', `${this.label}.play`); const c = this.clip(move, true)!, speed = o.seconds ? c.dur / o.seconds : o.speed ?? 1
+    let done!: () => void; const p = new Promise<void>((r) => { done = () => { this.g.clock.woke = true; r() } }) as Promise<void> & { action: Action }
+    p.action = this.anim.play({ clip: c, speed, loop: !!o.loop, hold: !!o.hold, upper: o.upper === true ? 1 : o.upper || 0, fadeIn: o.fade ?? 0.1, fadeOut: o.fade ?? 0.18, done, marks: (o.at ?? []).map(([t, fn]) => ({ t: t * speed, fn, hit: false })) }); return p
+  }
+  /** Ends the move being played. */
+  stop(fade = 0.15) { this.anim.stop(undefined, fade) }
+  /** Is a whole-body move playing? */
+  get busy() { return this.anim.actions.some((a) => !a.ending && a.upper < 0.5 && !a.loop) }
+
+  // ---- walking ----
+  /** Walks or runs in a direction for this step. Call it on every step; length 0..1 sets how fast. */
+  move(dir: { x: number; z: number }, run = true) { this.wish.set(dir.x, 0, dir.z); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.run = run }
+  get grounded() { return this.mover.grounded }
+  /** Flat speed in metres per second. */
+  get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
+  /** Jumps, if it can. height in metres. */
+  jumpUp(height = this.jumpHeight, sound = true) {
+    if (height <= 0) return false
+    this.vel.y = Math.sqrt(2 * this.g.physics.gravity * 1.15 * height); this.mover.free = 0.12; this.mover.grounded = false; this.lastGround = 1; this.rising = true; this.squash = 0.16; this.emit('jump'); if (sound) this.g.sfx?.('jump', { at: this, volume: 0.5 }); return true
+  }
+  /** A quick burst of speed: a dash, or a roll that cannot be hurt. */
+  dash(o: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number } = {}) {
+    const d = o.dir ? _v.set(o.dir.x, 0, o.dir.z) : this.wish.lengthSq() > 0.01 ? _v.copy(this.wish) : _v.copy(this.forward); d.y = 0; if (d.lengthSq() < 1e-6) return false; d.normalize()
+    const seconds = o.seconds ?? 0.42, speed = o.speed ?? Math.max(9, this.speed * 1.9); this.burst = { v: d.clone().multiplyScalar(speed), t: 0, total: seconds, drag: o.drag ?? 1.6 }; this.rooted = Math.max(this.rooted, seconds); if (o.safe) this.safe = Math.max(this.safe, o.safe)
+    if (!this.strafe || o.move === 'roll') this.yaw = yawOf(d.x, d.z)
+    if (o.move) this.play(o.move, { seconds: seconds * 1.15, fade: 0.06 }); this.emit('dash'); return true
+  }
+  private steer(dt: number) {
+    const p = this.player!, i = p.input, has = (a: string) => this.g.inputs.index.has(a)
+    if (this.strafe) this.yaw = i.yaw
+    this.crouching = has('crouch') && i.down('crouch')
+    const fast = has('sprint') && i.down('sprint') && !this.crouching
+    this.wish.copy(i.dir); const len = this.wish.length(); this.run = len > 0.55; this.sprinting = fast && len > 0.55
+    if (this.rooted > 0) return
+    if (has('jump') && this.jumpHeight > 0) {
+      const ready = this.mover.grounded || this.lastGround < 0.1
+      if (ready ? i.pressed('jump', 0.13) : this.jumpsLeft > 0 && i.pressed('jump')) { if (!ready) this.jumpsLeft--; else this.jumpsLeft = this.jumps - 1; this.jumpUp(); if (!ready && this.can('roll') && this.jumps > 1) this.play('roll', { seconds: 0.5, fade: 0.08 }) }
+      // Letting go early makes a smaller hop.
+      if (this.rising && !i.down('jump')) { this.rising = false; this.vel.y = Math.min(this.vel.y, Math.sqrt(2 * this.g.physics.gravity * 1.15 * this.jumpHeight) * 0.62) }
+    }
+    if (has('roll') && i.pressed('roll', 0.15) && this.mover.grounded) this.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, this.speed * 1.45), safe: 0.4, drag: 1.1 })
+    if (has('dash') && i.pressed('dash', 0.15)) this.dash({ seconds: 0.22, speed: Math.max(15, this.speed * 2.8), safe: 0.18, move: this.can('dodge') ? 'dodge' : undefined })
+  }
+  sprinting = false
+  /** @internal */ _move(dt: number) {
+    if (this.parent) return
+    const v = this.vel, m = this.mover, g = this.g.physics.gravity
+    if (this.player && this.steers && this.alive) this.steer(dt)
+    if (!this.alive) this.wish.set(0, 0, 0)
+    if (this.rooted > 0) this.rooted -= dt
+    const top = (this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace * (this.blocking ? 0.45 : 1), stopped = this.rooted > 0
+    if (this.burst) { const b = this.burst; b.t += dt; const k = Math.pow(Math.max(0, 1 - b.t / b.total), 1 / Math.max(0.2, b.drag)) ; v.x = b.v.x * k; v.z = b.v.z * k; if (b.t >= b.total) this.burst = undefined }
+    else {
+      const wx = stopped ? 0 : this.wish.x * top, wz = stopped ? 0 : this.wish.z * top, want = Math.hypot(wx, wz), now = Math.hypot(v.x, v.z)
+      let a = want > 0.05 ? (now > want * 1.15 ? 26 : 9 * Math.max(5, top)) : 8.5 * Math.max(4, this.speed); if (!m.grounded) a *= want > 0.05 ? this.airControl : 0.12
+      const dx = wx - v.x, dz = wz - v.z, d = Math.hypot(dx, dz), s = Math.min(d, a * dt); if (d > 1e-6) { v.x += dx / d * s; v.z += dz / d * s }
+    }
+    if (!m.grounded) { v.y -= g * (v.y < 0 ? 1.45 : 1.15) * dt; v.y = Math.max(v.y, -45); if (v.y <= 0) this.rising = false; this.vyMax = Math.min(this.vyMax, v.y) }
+    const flew = m.air, before = m.grounded
+    m.move(dt)
+    this.lastGround = m.grounded ? 0 : this.lastGround + dt
+    if (m.grounded && !before && flew > 0.12) {
+      this.jumpsLeft = this.jumps - 1; const hard = -this.vyMax; this.squash = -clamp(hard / 45, 0.04, 0.3); this.emit('land', hard)
+      this.g.sfx?.('land', { at: this, volume: clamp(hard / 18, 0.15, 0.9) }); if (hard > 9) { this.g.fx?.('land', this.pos, { scale: clamp(hard / 14, 0.6, 1.6) }); if (!this.busy && hard > 13 && this.can('land') && this.wish.lengthSq() < 0.1) this.play('land', { speed: 1.3, fade: 0.05 }) }
+      if (this.opts.fallSafe && hard > this.opts.fallSafe) this.hurt((hard - this.opts.fallSafe) * 6, { kind: 'fall', force: true })
+    }
+    if (m.grounded) this.vyMax = 0
+    // Facing
+    if (!this.strafe && !this.burst && !stopped && this.wish.lengthSq() > 0.01) this.yaw = dampAngle(this.yaw, yawOf(this.wish.x, this.wish.z), this.turnRate, dt)
+    this.layer(dt); this.steps(dt)
+  }
+  /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
+    const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, r = (this.radius + o.radius) * 0.94, d2 = dx * dx + dz * dz
+    if (d2 >= r * r || Math.abs(this.pos.y - o.pos.y) > Math.max(this.height, o.height) * 0.8) return
+    const d = Math.sqrt(d2) || 1e-3, push = (r - d) * 0.35, a = this.weight, b = o.weight, k = b / (a + b), x = d2 < 1e-8 ? 1 : dx / d, z = d2 < 1e-8 ? 0 : dz / d
+    this.pos.x += x * push * k; this.pos.z += z * push * k; o.pos.x -= x * push * (1 - k); o.pos.z -= z * push * (1 - k)
+  }
+  /** How hard it is to push aside. */ weight = 1
+  private steps(dt: number) {
+    const s = this.pacing; if (!this.mover.grounded || s < 1.2 || this.burst) return
+    this.stepT += dt * s; const stride = this.crouching ? 1.4 : clamp(1.05 + s * 0.17, 1.2, 2.6) * (this.height / 1.8)
+    if (this.stepT > stride) { this.stepT = 0; const surface = (this.mover.ground?.data.surface as string) ?? this.g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', surface); if (this.player || this.g.player?.entity && this.dist(this.g.player.entity) < 14) this.g.sfx?.('footstep_' + surface, { at: this, volume: this.crouching ? 0.12 : this.sprinting ? 0.5 : 0.32 }); if (s > 5 && this.player) this.g.fx?.('step', this.pos, { amount: 0.6 }) }
+  }
+
+  // ---- what the body does while it moves ----
+  private want(w: Map<string, number>, k: string, v: number) { if (v > 0) w.set(k, (w.get(k) ?? 0) + v) }
+  private layer(dt: number) {
+    const s = this.pacing, target = new Map<string, number>(), m = this.mover; let cycle = 0
+    const move = (name: string) => { const o = this.opts.moves?.[name]; return o ?? name }
+    if (!m.grounded && m.air > 0.09 && dt > 0) this.want(target, this.vel.y > 1 ? 'jump' : 'fall', 1)
+    else if (s < 0.25) this.want(target, this.crouching ? 'crouch' : this.blocking ? 'block' : this.rest, 1)
+    else {
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), ahead = (this.vel.x * fx + this.vel.z * fz) / s, side = (-this.vel.x * fz + this.vel.z * fx) / s
+      const gait = (n: string, w: number, natural?: number) => { const c = this.clip(n); if (!c || w <= 0) return; this.want(target, n, w); const sp = (natural ?? c.speed) || 2.5; cycle += w * clamp(s / (sp * (this.height / 1.8 || 1)), 0.55, 1.9) / c.dur * (n === 'back' || ahead >= -0.3 || !this.strafe ? 1 : 1) }
+      if (this.crouching) gait('crouch_walk', 1)
+      else if (this.strafe && (ahead < 0.75)) {
+        const f = clamp(ahead), b = clamp(-ahead), l = clamp(-side), r = clamp(side), t = f + b + l + r || 1; gait(s > this.walkSpeed * 1.6 ? 'run' : 'walk', f / t); gait('back', b / t); gait('strafe_left', l / t); gait('strafe_right', r / t)
+      } else {
+        const a = this.walkSpeed, b = this.speed, c = Math.max(this.sprintSpeed, b + 0.1)
+        if (s <= a) { gait('walk', clamp(s / Math.max(0.1, a) * 1.4)); this.want(target, this.rest, 1 - clamp(s / Math.max(0.1, a) * 1.4)) } else if (s <= b) { const k = clamp((s - a) / Math.max(0.1, (b - a) * 0.8)); gait('walk', 1 - k); gait('run', k) } else { const k = clamp((s - b) / (c - b)); gait('run', 1 - k); gait('sprint', k) }
+      }
+      if (this.blocking) { for (const [k, v] of target) target.set(k, v) }
+    }
+    const rate = dt ? 1 - Math.exp(-(m.grounded ? 13 : 17) * dt) : 1; let sum = 0
+    for (const k of target.keys()) if (!this.mix.has(k)) this.mix.set(k, 0)
+    for (const [k, w] of this.mix) { const n = w + ((target.get(k) ?? 0) - w) * rate; if (n < 0.004 && !target.has(k)) this.mix.delete(k); else { this.mix.set(k, n); sum += n } }
+    const base = this.anim.base; base.length = 0; for (const [k, w] of this.mix) { const c = this.clip(move(k)); if (c) base.push({ clip: c, w: w / (sum || 1) }) }
+    this.anim.advance(dt, cycle)
+  }
+  /** Turns its head to a place or an entity. Pass nothing to look ahead again. */
+  look(at?: Place) { this.watching = at }
+  /** @internal */ _place(alpha: number) { super._place(alpha); this.pivot.position.y = this.mover.lift }
+  /** @internal draws the pose: often when close, rarely when far, never when out of sight */
+  _animate(dt: number, eye: Vector3, seen: boolean, frame: number) {
+    // Leaning into turns and squashing on landing
+    const s = this.pacing, turn = angleTo(this.yaw, s > 0.5 ? yawOf(this.vel.x, this.vel.z) : this.yaw)
+    this.lean = damp(this.lean, this.strafe ? 0 : clamp(-turn * s * 0.035, -0.2, 0.2), 8, dt); this.pitch = damp(this.pitch, this.sprinting && s > 4 ? 0.09 : 0, 6, dt); this.squash = damp(this.squash, 0, 11, dt)
+    this.pivot.rotation.set(this.pitch, 0, this.lean); const q = 1 + this.squash; this.pivot.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q))
+    if (!seen) return
+    const d = this._ob.position.distanceTo(eye); this.far = d; const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
+    this.gaze(dt * every); this.anim.pose()
+  }
+  private gaze(dt: number) {
+    const B = this.rig.bones; if (B.head < 0) return; let yaw = 0, pitch = 0
+    if (this.watching && this.alive) { toVec(this.watching, _v); const e: any = (this.watching as any).height ? this.watching : null; _v.y += e ? e.eye ?? e.height * 0.9 : 0; _w.copy(this.pos); _w.y += this.eye; _v.sub(_w); yaw = clamp(angleTo(this.yaw, yawOf(_v.x, _v.z)), -1.25, 1.25); pitch = clamp(-Math.atan2(_v.y, Math.hypot(_v.x, _v.z)), -0.6, 0.6); if (Math.abs(angleTo(this.yaw, yawOf(_v.x, _v.z))) > 2.2) yaw = pitch = 0 }
+    else if (this.strafe && this.player) pitch = clamp(this.player.input.pitch, -0.9, 0.9)
+    const l = this.lookQ; l.yaw = damp(l.yaw, yaw, 7, dt); l.pitch = damp(l.pitch, pitch, 10, dt); const E = this.anim.extra; E.clear(); if (Math.abs(l.yaw) + Math.abs(l.pitch) < 0.01) return
+    const share: [number, number][] = this.strafe ? [[B.spine, 0.35], [B.chest, 0.35], [B.head, 0.3]] : [[B.chest, 0.2], [B.neck, 0.25], [B.head, 0.55]]
+    for (const [b, k] of share) { if (b < 0 || E.has(b)) continue; const parent = this.anim.bones[b].parent; if (!parent) continue; parent.getWorldQuaternion(_q).invert(); const up = _v.copy(UP).applyQuaternion(_q), right = _w.set(1, 0, 0).applyQuaternion(this._ob.quaternion).applyQuaternion(_q); E.set(b, new Quaternion().setFromAxisAngle(up, l.yaw * k).multiply(_q2.setFromAxisAngle(right, l.pitch * k))) }
+  }
+
+  // ---- hands ----
+  /** Puts a library model in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Pass nothing to empty it. */
+  hold(slot: 'right' | 'left' | 'back' | 'head', name?: string): Object3D | undefined {
+    if (!['right', 'left', 'back', 'head'].includes(slot)) fail(`${this.label}.hold('${slot}'): there is no such place.`, "Use 'right', 'left', 'back' or 'head'.")
+    const old = this.held.get(slot); if (old) { old.removeFromParent(); this.held.delete(slot) } if (!name) return
+    const md = this.g.assets.model(name, 'hold'), item = new Object3D(), mesh = md.root.clone(true); item.add(mesh); for (const c of [...mesh.children]) if (/_lod\d$/.test(c.name)) mesh.remove(c)
+    const meta = this.g.assets.meta('model', this.modelName)!, so = meta.sockets?.[slot], B = this.rig.bones, i = so?.bone !== undefined ? this.rig.index.get(so.bone) ?? -1 : slot === 'right' ? B.handR : slot === 'left' ? B.handL : slot === 'head' ? B.head : B.chest
+    if (i < 0) { warn(`${this.label} has no ${slot === 'back' ? 'back' : slot + ' hand'} to hold "${name}".`, 'Pick another character or leave it out.'); return }
+    if (so?.pos) item.position.fromArray(so.pos); if (so?.rot) item.quaternion.fromArray(so.rot)
+    const bone = this.anim.bones[i]; bone.updateWorldMatrix(true, false); const k = bone.getWorldScale(_v).x / this._ob.getWorldScale(_w).x || 1; item.scale.setScalar(so?.scale ?? 1 / k)
+    item.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = true; m.frustumCulled = false } }); item.name = name; bone.add(item); this.held.set(slot, item); return item
+  }
+  /** What it holds in a place, as a three.js object. */
+  holding(slot: 'right' | 'left' | 'back' | 'head') { return this.held.get(slot) }
+  /** World position of a hand, the head, or a bone by name. */
+  part(name: string, out = new Vector3()) { const i = this.rig.bones[name === 'right' ? 'handR' : name === 'left' ? 'handL' : name] ?? this.rig.index.get(name) ?? -1; if (i < 0) return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); return this.anim.bones[i].getWorldPosition(out) }
+  /** Shows or hides a named part of the model, such as a cape or helmet. */
+  wear(part: string, on = true) {
+    const names: string[] = [], src = this.g.assets.model(this.modelName).root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.name) })
+    const hits = names.filter((n) => n.toLowerCase().includes(part.toLowerCase())); if (!hits.length) { warn(`${this.label} has no part called "${part}".`, `Its parts: ${names.join(', ')}.`); return this }
+    for (const n of hits) on ? this.off.delete(n) : this.off.add(n)
+    // Put the wanted parts of a fresh copy onto the same skeleton.
+    const copy = cloneSkinned(src), bones = new Map(this.anim.bones.map((b) => [b.name, b])), old = skinnedIn(this.model), mats = new Map<string, any>(); for (const m of old) { mats.set((m.material as any).name, m.material); m.removeFromParent() }
+    for (const m of skinnedIn(copy)) { if (this.off.has(m.name) || /_lod\d$/.test(m.name)) continue; m.skeleton.bones = m.skeleton.bones.map((b) => (bones.get(b.name) as any) ?? b); m.material = mats.get((m.material as any).name) ?? m.material; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.model.add(m) }
+    mergeSkinned(this.model, this.modelName + '|' + [...this.off].sort().join()); return this
+  }
+  private off = new Set<string>()
+  /** Middle of the body, for aiming and effects. */
+  get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.55, this.pos.z) }
+  /** Where the eyes are. */
+  get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye * (this.crouching ? 0.65 : 1), this.pos.z) }
+  /** The way it aims: along the camera for a player, ahead for others. */
+  get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input; return new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)) } return this.forward }
+
+  // ---- harm ----
+  /** Adds speed, whatever moves it. */
+  push(v: Vector3) { this.burst = undefined; this.vel.add(v); if (v.y > 1) { this.mover.free = 0.1; this.mover.grounded = false } }
+  /** @internal */ _flinch(info: Hurt) {
+    this.g.flashEntity?.(this, info); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
+    if (this.can('hit')) this.play(info.amount > this.maxHp * 0.3 ? 'hit_big' : 'hit', { upper: this.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
+  }
+  /** @internal */ _afterDeath() {
+    this.addTag('corpse'); this.wish.set(0, 0, 0); this.rooted = 1e9; this.anim.stop(undefined, 0.08); this.watching = undefined
+    if (this.body) for (const c of this.body.colliders) c.setEnabled(false)
+    const stay = this.opts.corpse ?? 4; if (this.can('die')) this.play('die', { hold: true, fade: 0.08 })
+    if (stay <= 0) { this.remove(); return }
+    this.g.after(stay, () => { if (!this.alive) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!this.alive) this.remove() } }) })
+  }
+  /** Brings it back to life. */
+  revive(hp = this.maxHp) { this.removeTag('corpse'); this.model.position.y = 0; this.alive = true; this.hp = hp; this.rooted = 0; this.anim.stop(undefined, 0.2); if (this.body) for (const c of this.body.colliders) c.setEnabled(true); return this }
+}
+
+declare module '../game' {
+  interface Game {
+    /** A person or animal with a skeleton: walks, runs, jumps, fights, talks. With control: true the player steers it and the camera follows. */
+    character(model: string, o?: CharacterOptions): Character
+    /** @internal */ flashEntity?(e: Entity, info: Hurt): void
+    /** What the ground is made of at a place, for footsteps. */ surfaceAt?(x: number, z: number): string
+  }
+}
+export const characterPlugin: Plugin = {
+  name: 'character', order: 5,
+  install(g) {
+    let frame = 0
+    g.character = (model, o = {}) => {
+      if (typeof model !== 'string') fail('g.character() needs a model name first.', "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
+      check(o, 'CharacterOptions', `g.character('${model}')`); return new Character(g, model, o)
+    }
+    ;(this as Plugin).postTick = (gg) => {
+      const list = gg.entities.filter((e) => e instanceof Character && e.alive && !e.parent) as Character[]
+      if (list.length < 2) return
+      const cells = new Map<number, Character[]>()
+      for (const c of list) { const k = Math.floor(c.pos.x / 2.5) * 73856093 ^ Math.floor(c.pos.z / 2.5) * 19349663; const l = cells.get(k); l ? l.push(c) : cells.set(k, [c]) }
+      for (const c of list) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get((Math.floor(c.pos.x / 2.5) + i) * 73856093 ^ (Math.floor(c.pos.z / 2.5) + j) * 19349663); if (l) for (const o of l) if (o.id > c.id) c._apart(o) }
+    }
+    ;(this as Plugin).frame = (gg, dt) => {
+      frame++; const cams = gg.render.rigs.map((r) => { const c = r.three; return { f: _f.clone().setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)), p: c.position } })
+      for (const e of gg.entities) if (e instanceof Character) { _s.center.copy(e._ob.position); _s.center.y += e.height / 2; _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); e._animate(dt, cams[0].p, seen, frame) }
+    }
+  },
+}

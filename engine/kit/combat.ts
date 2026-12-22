@@ -1,2 +1,405 @@
-import type { Plugin } from '../game'
-export const combatPlugin: Plugin = { name: 'combat', order: 3 }
+// Fighting, throwing, picking up and using things: the verbs most games share.
+import { Color, Mesh, Object3D, Quaternion, Vector3 } from 'three'
+import type { Game, Plugin } from '../game'
+import { Entity, type Hurt } from '../core/entity'
+import { check, fail, warn } from '../core/errors'
+import { angleTo, clamp, toVec, yawOf, type Place, type Tint } from '../core/math'
+import { Character } from '../char/character'
+import type { Player } from '../input/input'
+import type { Prop } from '../world/props'
+
+// ---- melee ----
+export interface StrikeOptions {
+  /** The move to play: 'attack', 'heavy', 'kick', 'punch' …. */
+  move?: string
+  /** Default 10. */
+  damage?: number
+  /** How far it reaches from the body's middle, in metres. Default 2.1. */
+  range?: number
+  /** How wide it sweeps, in radians. Default 2. Use TAU for a spin. */
+  arc?: number
+  /** How hard it knocks back, in metres per second. Default 5. */
+  push?: number
+  /** Lifts what it hits. */
+  lift?: number
+  /** Seconds until it lands. Default comes from the move. */
+  at?: number
+  /** Seconds before the next strike may begin. Default shortly after it lands. */
+  recover?: number
+  /** Metres it steps forward. Default 0.8. */
+  lunge?: number
+  /** Playing speed of the move. Default 1.25. */
+  speed?: number
+  /** Only things with this tag. Default: everything with health that is not on the same team. */
+  tag?: string
+  /** Stamina it costs. */
+  cost?: number
+  /** Colour of the swing's trail, or false for none. */
+  trail?: Tint | false
+  /** A name for your own rules, passed on to hurt handlers. */
+  kind?: string
+  /** Sound of the swing. */
+  sfx?: string
+  /** Runs for each thing it hits. */
+  hit?: (target: any, damage: number) => void
+}
+export interface FightOptions {
+  /** What pressing attack again and again does, one strike after another. */
+  combo?: StrikeOptions[]
+  /** What the heavy action does. */
+  heavy?: StrikeOptions
+  /** Multiplies all damage. */
+  damage?: number
+  /** Most stamina. Leave out for none. Attacks, rolls and blocking use it. */
+  stamina?: number
+  /** Stamina regained per second. Default 28. */
+  regain?: number
+  /** Share of damage stopped while blocking. Default 0.9. */
+  block?: number
+  /** Seconds after raising the shield in which a hit is parried: no damage, and the attacker is stunned. Default 0.18. */
+  parry?: number
+  /** Turns to the nearest enemy when attacking, within this many metres. Default 4. */
+  assist?: number
+}
+declare module '../char/character' {
+  interface CharacterOptions {
+    /** How it fights when a player presses attack, heavy, block or lock. true uses good defaults. */
+    fight?: boolean | FightOptions
+  }
+  interface Character {
+    fight?: Required<Pick<FightOptions, 'combo' | 'heavy' | 'damage' | 'regain' | 'block' | 'parry' | 'assist'>> & { stamina?: number }
+    /** Left to spend on attacks and rolls. */ stamina: number
+    maxStamina: number
+    /** The enemy it is locked on to. */ target?: Entity
+    /** Swings a weapon or a fist. Returns false if it is not ready. */
+    strike(o?: StrikeOptions): boolean
+    /** Cannot act for some seconds, seeing stars. */ stun(seconds?: number): void
+    /** @internal */ _fightT: { next: number; combo: number; comboAt: number; blockAt: number; rest: number }
+  }
+}
+const COMBO: StrikeOptions[] = [{ move: 'attack' }, { move: 'attack2' }, { move: 'attack3', damage: 16, push: 8, lunge: 1.2, arc: 2.2 }]
+const HEAVY: StrikeOptions = { move: 'heavy', damage: 26, push: 11, lift: 4, range: 2.5, arc: 2.6, lunge: 1.1, speed: 1.1, cost: 26 }
+const _v = new Vector3(), _w = new Vector3()
+
+// ---- things that fly ----
+export interface ShootOptions {
+  /** Who fires it. Its aim is used if you give no direction, and it cannot be hit by it. */
+  from?: any
+  /** Where it starts. Default: the shooter's hand or chest. */
+  pos?: Place
+  /** Which way it flies. */
+  dir?: { x: number; y: number; z: number }
+  /** Fly towards this place or entity instead of dir. Leads moving targets when lead is set. */
+  at?: Place
+  /** Aim ahead of a moving target. */
+  lead?: boolean
+  /** Metres per second. Default 28. 0 or Infinity hits at once, like a bullet. */
+  speed?: number
+  /** Default 10. */
+  damage?: number
+  /** Pull of gravity: 0 flies straight, 1 falls like a stone. */
+  gravity?: number
+  /** Half its thickness in metres. Default 0.12. */
+  r?: number
+  /** Knock-back, in metres per second. Default 3. */
+  push?: number
+  /** Library model that flies. Leave out for a glowing bolt. */
+  model?: string
+  scale?: number
+  /** Colour of the bolt and its trail. */
+  color?: Tint
+  /** Turns towards its target by this many radians per second. */
+  homing?: number
+  /** Goes through this many targets. */
+  pierce?: number
+  /** Bounces off walls this many times. */
+  bounces?: number
+  /** Random spread in radians. */
+  spread?: number
+  /** Seconds before it vanishes. Default 3. */
+  life?: number
+  /** Explodes with this radius when it lands. */
+  blast?: number
+  /** Only hurts things with this tag. */
+  tag?: string
+  /** Effect where it lands (docs: fx). */
+  fx?: string | false
+  /** Sound when fired. */
+  sfx?: string | false
+  /** Runs when it hits something. target is undefined for the ground and walls. */
+  hit?: (target: any, point: Vector3, shot: any) => void
+  /** Trail behind it. Default true. */
+  trail?: boolean
+}
+/** Something flying: an arrow, a bolt, a grenade. */
+export class Shot extends Entity {
+  dir = new Vector3(); left: number; hits = new Set<Entity>(); spin = 0
+  constructor(g: Game, readonly o: ShootOptions, pos: Vector3, vel: Vector3, object: Object3D) { super(g, { pos: [pos.x, pos.y, pos.z], life: o.life ?? 3, tag: 'shot', team: o.from?.team }, object); this.vel.copy(vel); this.left = o.pierce ?? 0; this.aimAlong() }
+  private aimAlong() { if (this.vel.lengthSq() > 1e-6) { this._yaw = null; this.quat.setFromUnitVectors(_w.set(0, 0, 1), _v.copy(this.vel).normalize()) } }
+  /** @internal */ _move(dt: number) {
+    const o = this.o, g = this.g, v = this.vel; if (o.gravity) v.y -= g.physics.gravity * o.gravity * dt
+    const aim: any = o.at; if (o.homing && aim?.pos && aim.alive !== false) { const want = _v.copy(aim.pos); want.y += (aim.height ?? 1) * 0.55; want.sub(this.pos).normalize(); const s = v.length(), now = _w.copy(v).divideScalar(s || 1), a = now.angleTo(want), k = Math.min(1, o.homing * dt / Math.max(1e-4, a)); now.lerp(want, k).normalize(); v.copy(now).multiplyScalar(s) }
+    let step = v.length() * dt; const dir = _v.copy(v).normalize().clone()
+    for (let i = 0; i < 4 && step > 1e-5 && this.alive; i++) {
+      const hit = strikeAlong(g, this.pos, dir, step, o.r ?? 0.12, o, this.hits); if (!hit) { this.pos.addScaledVector(dir, step); break }
+      this.pos.addScaledVector(dir, Math.max(0, hit.dist)); step -= Math.max(1e-3, hit.dist)
+      if (hit.entity && hit.entity.maxHp > 0 && !hit.solid) { this.land(hit.entity, hit.point, dir); this.hits.add(hit.entity); if (this.left-- > 0) continue; this.end(hit.point, hit.normal); return }
+      if ((o.bounces ?? 0) > (this.data.bounced ?? 0)) { this.data.bounced = (this.data.bounced ?? 0) + 1; const n = hit.normal; v.addScaledVector(n, -2 * v.dot(n)).multiplyScalar(0.72); dir.copy(v).normalize(); this.pos.addScaledVector(n, 0.03); step *= 0.72; this.emit('bounce'); continue }
+      o.hit?.(hit.entity, hit.point, this); this.end(hit.point, hit.normal); return
+    }
+    this.aimAlong()
+  }
+  private land(e: Entity, p: Vector3, dir: Vector3) { const o = this.o; if (!o.blast) { const push = o.push ?? 3; e.hurt(o.damage ?? 10, { from: o.from, push: 0, point: p, kind: 'shot' }); e.push(new Vector3(dir.x, 0.15, dir.z).multiplyScalar(push)) } o.hit?.(e, p, this) }
+  private end(p: Vector3, n: Vector3) { const o = this.o; if (o.blast) (this.g as any).explode?.(p, { r: o.blast, damage: o.damage ?? 30, push: o.push ?? 10, from: o.from }); else if (o.fx !== false) this.g.fx?.(o.fx ?? 'hit_spark', p, { dir: n, color: o.color }); this.remove() }
+}
+function strikeAlong(g: Game, pos: Vector3, dir: Vector3, dist: number, r: number, o: ShootOptions, skip: Set<Entity>) {
+  const ignore = [o.from, ...skip].filter(Boolean) as Entity[], wall = g.physics.ray(pos, dir, { max: dist + r, ignore: [...ignore, ...g.all('shot')] }); let best: { dist: number; point: Vector3; normal: Vector3; entity?: Entity; solid: boolean } | undefined
+  if (wall && !(wall.entity && (wall.entity instanceof Character || wall.entity.maxHp > 0))) best = { dist: Math.max(0, wall.dist - r), point: wall.point, normal: wall.normal, entity: wall.entity, solid: true }
+  // Living things are tested as upright capsules, a little generous, because near misses feel unfair.
+  for (const e of g.entities) {
+    if (!e.alive || e.maxHp <= 0 || skip.has(e) || e === o.from || (o.tag && !e.is(o.tag)) || (o.from?.team && e.team === o.from.team)) continue
+    const c: any = e, rad = (c.radius ?? c.data.radius ?? 0.5) + r + 0.08, h = c.height ?? 1.2, t = clamp((e.pos.x - pos.x) * dir.x + (e.pos.z - pos.z) * dir.z + clamp(pos.y, e.pos.y, e.pos.y + h) * dir.y - pos.y * dir.y, 0, dist)
+    const x = pos.x + dir.x * t - e.pos.x, z = pos.z + dir.z * t - e.pos.z, y = pos.y + dir.y * t; if (x * x + z * z > rad * rad || y < e.pos.y - r - 0.1 || y > e.pos.y + h + r) continue
+    const d = Math.max(0, t - Math.sqrt(Math.max(0, rad * rad - x * x - z * z)) * 0.8); if (!best || d < best.dist) best = { dist: d, point: new Vector3(pos.x + dir.x * d, y, pos.z + dir.z * d), normal: dir.clone().negate(), entity: e, solid: false }
+  }
+  return best && best.dist <= dist ? best : undefined
+}
+
+// ---- things to pick up and use ----
+export interface PickupOptions {
+  pos?: Place
+  /** Library model, or your own three.js object. */
+  model?: string | Object3D
+  /** A shape instead of a model: 'coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'. */
+  shape?: PickupShape
+  color?: Tint
+  scale?: number
+  /** Who may take it: a tag. Default 'player'. */
+  by?: string
+  /** How close they must come, in metres. Default 1. */
+  r?: number
+  /** Flies to them from this distance. */
+  magnet?: number
+  /** Runs when it is taken. */
+  get?: (who: any, self: any) => void
+  tag?: string | string[]
+  /** Comes back after this many seconds. */
+  respawn?: number
+  sfx?: string | false
+  fx?: string | false
+  /** Seconds before it vanishes on its own. */
+  life?: number
+  /** Floats and turns. Default true. */
+  float?: boolean
+}
+export type PickupShape = 'coin' | 'gem' | 'heart' | 'star' | 'orb' | 'key' | 'crystal'
+export interface UseOptions {
+  /** Said on the prompt: 'Open', 'Talk', 'Pull the lever'. */
+  label?: string
+  /** Metres. Default 2.2. */
+  r?: number
+  /** Which action uses it. Default 'interact'. */
+  action?: string
+  /** Hold it down for this many seconds. */
+  hold?: number
+  /** Works once only. */
+  once?: boolean
+  /** Return false to say it cannot be used now. */
+  when?: (who: any) => boolean
+  /** What happens. */
+  run: (who: any, self: any) => void
+}
+export interface ZoneOptions {
+  pos?: Place
+  /** Radius, for a round zone. */
+  r?: number
+  /** [width, height, depth], for a box. */
+  size?: [number, number, number]
+  /** Who sets it off. Default 'player'. */
+  by?: string
+  enter?: (who: any, self: any) => void
+  leave?: (who: any, self: any) => void
+  /** Runs on every step while they are inside. */
+  stay?: (who: any, dt: number) => void
+  /** Works once only. */
+  once?: boolean
+  tag?: string | string[]
+}
+interface Usable { e: Entity; o: UseOptions; done: boolean }
+
+declare module '../game' {
+  interface Game {
+    /** Fires something: g.shoot({ from: hero, damage: 12, speed: 30 }). It flies, hits, hurts and shows it. */
+    shoot(o: ShootOptions): Shot | undefined
+    /** Something to walk into and take, with sparkle and sound: g.pickup({ shape: 'coin', pos: [3, 4], get: () => coins++ }). */
+    pickup(o: PickupOptions): Entity
+    /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). */
+    use(e: Entity, o: UseOptions): void
+    /** A place that notices who comes and goes. */
+    zone(o: ZoneOptions): Entity
+    /** Remembers where a character comes back. Call with a place when they reach it. */
+    checkpoint(at: Place, yaw?: number): void
+    /** Puts a character back at the last checkpoint with full health. */
+    respawn(e: any): void
+  }
+}
+/** Is a hittable b? */
+const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
+
+export const combatPlugin: Plugin = {
+  name: 'combat', order: 3,
+  install(g) {
+    const C = Character.prototype as Character
+    C.strike = function (this: Character, o: StrikeOptions = {}) {
+      check(o, 'StrikeOptions', `${this.label}.strike`); const g = this.g, T = this._fightT ??= { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0 }
+      if (!this.alive || g.time < T.next || (o.cost && this.maxStamina && this.stamina < Math.min(o.cost, this.maxStamina * 0.2))) return false
+      const move = o.move ?? 'attack', t = this.timing(move), speed = o.speed ?? 1.25, lands = o.at ?? t.hit / speed, recover = o.recover ?? Math.min(t.seconds / speed, lands + 0.26), F = this.fight
+      if (o.cost) { this.stamina = Math.max(0, this.stamina - o.cost); T.rest = 0.7 }
+      T.next = g.time + recover; this.rooted = Math.max(this.rooted, recover); this.blocking = false
+      const near = this.target?.alive ? this.target : F?.assist ? closestFoe(this, F.assist, o.tag) : undefined
+      if (near) this.face(near); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
+      const lunge = o.lunge ?? 0.8, gap = near ? this.dist(near) - ((near as any).radius ?? 0.5) - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
+      if (this.can(move)) this.play(move, { speed, fade: 0.07 })
+      g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
+      g.after(lands, () => {
+        if (!this.alive || g.time - this._fightT.blockAt < 0) return
+        const range = o.range ?? 2.1, half = (o.arc ?? 2) / 2; let any = false
+        for (const e of g.entities) {
+          if (!foe(this, e, o.tag)) continue; const r = (e as any).radius ?? 0.5, d = this.dist(e); if (d - r > range || Math.abs(e.pos.y - this.pos.y) > Math.max(this.height, 2)) continue
+          if (d > r + 0.4 && Math.abs(angleTo(this.yaw, yawOf(e.pos.x - this.pos.x, e.pos.z - this.pos.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
+          const p = new Vector3(e.pos.x, this.pos.y + this.height * 0.6, e.pos.z).lerp(_v.set(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z), clamp(r / Math.max(d, 0.1)))
+          const dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike' }); if (dmg > 0) { any = true; o.hit?.(e, dmg) }
+        }
+        if (any && this.player) { const big = (o.damage ?? 10) >= 16; (g as any).hitstop?.(big ? 0.09 : 0.05); this.player.camera.shake(big ? 0.35 : 0.2); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
+        this.emit('strike', any)
+      })
+      return true
+    }
+    C.stun = function (this: Character, seconds = 1) { this.rooted = Math.max(this.rooted, seconds); if (this._fightT) this._fightT.next = Math.max(this._fightT.next, this.g.time + seconds); this.g.fx?.('dizzy', this, { on: this, seconds }); if (this.can('stun')) this.play('stun', { seconds }) }
+    // Blocking and parrying
+    C._beforeHurt = function (this: Character, info: Hurt) {
+      const F = this.fight; if (!F || !this.blocking || !info.from) return
+      if (Math.abs(angleTo(this.yaw, yawOf(info.from.pos.x - this.pos.x, info.from.pos.z - this.pos.z))) > 1.4) return
+      info.blocked = true; const T = this._fightT
+      if (this.g.time - T.blockAt <= F.parry) { info.amount = 0; (info.from as Character).stun?.(1.4); this.emit('parry', info.from); this.g.fx?.('parry', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('parry', { at: this }); (this.g as any).slowmo?.(0.3, 0.25); this.player?.camera.punch(8) }
+      else { if (this.maxStamina) { this.stamina -= info.amount * 1.1; T.rest = 0.6; if (this.stamina <= 0) { this.stamina = 0; this.blocking = false; this.stun(0.9); return } } info.amount *= 1 - F.block; this.g.fx?.('block', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('block', { at: this }); if (this.can('block_hit')) this.play('block_hit', { speed: 1.4 }) }
+    }
+    const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const d = c.dist(e) - ((e as any).radius ?? 0.5), off = Math.abs(angleTo(c.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
+    // What every hit looks like
+    g.flashEntity = (e, info) => { if (info.amount <= 0) return; g._tint(e, '#ffffff', 0.85); g.after(0.07, () => g._tint(e, null, 0)) }
+    g.on = g.on
+    const make = g.character
+    g.character = (model, o = {}) => {
+      const c = make(model, o), f = o.fight; c.stamina = c.maxStamina = 0; c._fightT = { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0 }
+      if (f) { const x = f === true ? {} : check(f, 'FightOptions', 'g.character fight'); c.fight = { combo: x.combo ?? COMBO, heavy: { ...HEAVY, ...x.heavy }, damage: x.damage ?? 1, regain: x.regain ?? 28, block: x.block ?? 0.9, parry: x.parry ?? 0.18, assist: x.assist ?? 4 }; c.stamina = c.maxStamina = x.stamina ?? 0 }
+      return c
+    }
+
+    g.shoot = (o) => {
+      check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f instanceof Character ? f.eyes.setY(f.pos.y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : f ? toVec(f).setY(f.pos.y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
+      const dir = new Vector3(), speed = o.speed ?? 28
+      if (o.at !== undefined) { const t: any = o.at; toVec(o.at, dir); if (t.pos) dir.y += (t.height ?? 1) * 0.55; if (o.lead && t.vel && isFinite(speed) && speed > 0) dir.addScaledVector(t.vel, dir.distanceTo(start!) / speed); dir.sub(start!); if (o.gravity && isFinite(speed) && speed > 0) { const flat = Math.hypot(dir.x, dir.z), time = flat / speed; dir.y += 0.5 * g.physics.gravity * o.gravity * time * time } }
+      else if (o.dir) dir.set(o.dir.x, o.dir.y ?? 0, o.dir.z)
+      else if (f instanceof Character && f.player && !f.player.bot && f.strafe) { // Aim at what the middle of the screen shows, not past it.
+        const eye = f.player.camera.three.position, far = g.physics.ray(f.eyes, f.aim, { max: 120, ignore: [f] }); dir.copy(far ? far.point : _w.copy(f.eyes).addScaledVector(f.aim, 120)).sub(start!); void eye
+      } else if (f) dir.copy((f as any).aim ?? f.forward); else fail('g.shoot() does not know which way to fire.', 'Give it at: a target, or dir: a direction.')
+      if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1); dir.normalize()
+      if (o.spread) { dir.x += g.rng.bell() * o.spread; dir.y += g.rng.bell() * o.spread; dir.z += g.rng.bell() * o.spread; dir.normalize() }
+      if (o.sfx !== false) g.sfx?.(o.sfx ?? 'shot', { at: f ?? start!, volume: 0.6 })
+      if (!speed || !isFinite(speed)) { // at once, like a bullet
+        const skip = new Set<Entity>(); let left = o.pierce ?? 0, end = start!.clone().addScaledVector(dir, 150)
+        for (;;) { const h = strikeAlong(g, start!, dir, 150, o.r ?? 0.05, o, skip); if (!h) break; end = h.point; if (h.entity && !h.solid) { h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: 'shot' }); h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }) } break }
+        if (o.trail !== false) (g as any).beam?.(start!, end, { color: o.color ?? '#ffe9b0', width: 0.03, seconds: 0.07 }); if (o.blast) (g as any).explode?.(end, { r: o.blast, damage: o.damage ?? 30, from: f }); return
+      }
+      const ob = new Object3D(); if (o.model) { const m = g.assets.model(o.model, 'g.shoot model').root.clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) } else { const r = (o.r ?? 0.12) * (o.scale ?? 1), m = new Mesh(bolt(), g.mat({ color: o.color ?? '#ffd27a', glow: o.color ?? '#ffb347', power: 6 })); m.scale.set(r, r, r * 3.2); ob.add(m) }
+      const s = new Shot(g, o, start!, dir.multiplyScalar(speed), ob); if (o.trail !== false) (g as any).trail?.(s, { color: o.color ?? (o.model ? '#ffffff' : '#ffb347'), width: (o.r ?? 0.12) * 1.4, seconds: 0.18 }); return s
+    }
+
+    g.pickup = (o) => {
+      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color
+      if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : o.model; ob.add(m) } else ob.add(gem(g, o.shape ?? 'coin', color))
+      const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model, base = pos.y + (shape ? 0.75 : 0.15), holder = new Object3D(); holder.add(ob); ob.scale.setScalar(o.scale ?? 1)
+      const e = new Entity(g, { pos: [pos.x, base, pos.z], tag: o.tag ?? 'pickup', life: o.life }, holder), r = o.r ?? 1, by = o.by ?? 'player', phase = (pos.x * 7 + pos.z * 3) % 6; let away = 0
+      e.data.pickup = true
+      g.update((dt) => {
+        if (!g.entities.includes(e)) return; if (away > 0) { away -= dt; if (away <= 0) { e.visible = true; g.fx?.('appear', e.pos) } return }
+        if (o.float !== false) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
+        for (const w of g.all(by)) {
+          const d = Math.hypot(w.pos.x - e.pos.x, w.pos.z - e.pos.z), dy = e.pos.y - (w.pos.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
+          if (d < r + (w.radius ?? 0.4)) { if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : 'pickup'), { at: w }); if (o.fx !== false) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'] }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); return }
+          if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (w.pos.x - e.pos.x) * k; e.pos.z += (w.pos.z - e.pos.z) * k }
+        }
+      })
+      return e
+    }
+
+    const usable: Usable[] = []; g.onEnd
+    ;(this as any).usable = usable
+    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); usable.push({ e, o, done: false }) }
+    g.zone = (o) => {
+      check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
+      g.update((dt) => {
+        if (!e.alive) return
+        const now = g.all(by).filter((w) => s ? Math.abs(w.pos.x - e.pos.x) <= s[0] / 2 && Math.abs(w.pos.z - e.pos.z) <= s[2] / 2 && Math.abs(w.pos.y - e.pos.y) <= s[1] : w.pos.distanceTo(e.pos) <= r)
+        for (const w of now) { if (!inside.has(w)) { inside.add(w); o.enter?.(w, e); if (o.once) { e.remove(); return } } o.stay?.(w, dt) }
+        for (const w of [...inside]) if (!now.includes(w)) { inside.delete(w); o.leave?.(w, e) }
+      })
+      return e
+    }
+    g.checkpoint = (at, yaw) => { const p = toVec(at, new Vector3(), (x, z) => g.groundAt(x, z)); g.state.$checkpoint = [p.x, p.y, p.z, yaw ?? null] }
+    g.respawn = (e) => {
+      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { e.player.camera.yaw = e.yaw; e.player.camera.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
+    }
+  },
+  sceneStart(g) { (this as any).usable.length = 0; void g },
+  tick(g, dt) {
+    const usable: Usable[] = (this as any).usable
+    for (const e of g.entities) {
+      if (!(e instanceof Character)) continue
+      if (e.age === 0) { e.data.$home ??= [e.pos.x, e.pos.y, e.pos.z, e.yaw] }
+      const T = e._fightT; if (!T) continue
+      if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
+      const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) continue
+      const i = p.input, has = (a: string) => g.inputs.index.has(a)
+      if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
+      if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }
+      if (e.target) { e.watching = e.target; if (e.rooted <= 0 && !e.sprinting && e.grounded) { e.strafe = false; const d = e.target.pos; if (e.pacing < e.walkSpeed + 0.6 || e.blocking) e.face(d, 12, dt) } } else if (e.watching instanceof Entity && !e.watching.alive) e.watching = undefined
+      if (has('block')) { const on = i.down('block') && e.rooted <= 0 && e.grounded; if (on && !e.blocking) T.blockAt = g.time; e.blocking = on }
+      if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
+      else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
+    }
+    // Which thing would the button use? The nearest one in front.
+    for (const p of g.players) {
+      const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
+      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = w.dist(u.e) - (u.e.data.radius ?? 0); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0); if (s < bs) { bs = s; best = u } }
+      const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact' } : null) }
+      if (!best) continue; const a = best.o.action ?? 'interact', go = best.o.hold ? p.input.held(a) >= best.o.hold && p.input.held(a) - dt < best.o.hold : p.input.pressed(a, 0.15)
+      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); best.o.run(w, best.e); best.e.emit('interact', w) }
+    }
+  },
+}
+const lockable = (g: Game, c: Character): Entity | undefined => { const f = c.player!.camera.forward; let best: Entity | undefined, bs = Infinity; for (const e of g.entities) { if (!foe(c, e) || e.is('nolock')) continue; const d = c.dist(e); if (d > 22) continue; const s = d * (1.6 - f.dot(c.dirTo(e))); if (s < bs) { bs = s; best = e } } return best }
+
+import { ExtrudeGeometry, IcosahedronGeometry, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, CylinderGeometry, BoxGeometry, BufferGeometry } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+let _bolt: BufferGeometry; const bolt = () => _bolt ??= new SphereGeometry(1, 12, 8)
+export const SHAPE_COLOR: Record<string, string> = { coin: '#ffc62e', gem: '#38d6ff', heart: '#ff4d6d', star: '#ffd93b', orb: '#8affc1', key: '#ffcf4a', crystal: '#b57bff' }
+const geos = new Map<string, BufferGeometry>()
+function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
+  let geo = geos.get(kind)
+  if (!geo) {
+    const ex = (s: Shape, d: number, b: number) => { const x = new ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 4, curveSegments: 18 }); x.center(); return x }
+    const poly = (n: number, f: (i: number) => [number, number]) => { const s = new Shape(); for (let i = 0; i < n; i++) { const [x, y] = f(i); i ? s.lineTo(x, y) : s.moveTo(x, y) } s.closePath(); return s }
+    if (kind === 'coin') { const rim = new TorusGeometry(0.3, 0.045, 12, 36), face = new CylinderGeometry(0.3, 0.3, 0.06, 36).rotateX(Math.PI / 2), mark = new BoxGeometry(0.09, 0.28, 0.1); geo = mergeGeometries([rim, face, mark].map((x) => x.toNonIndexed()))! }
+    else if (kind === 'heart') { const s = new Shape(); s.moveTo(0, -0.3); s.bezierCurveTo(-0.5, 0.05, -0.32, 0.42, 0, 0.16); s.bezierCurveTo(0.32, 0.42, 0.5, 0.05, 0, -0.3); geo = ex(s, 0.08, 0.07) }
+    else if (kind === 'star') geo = ex(poly(10, (i) => { const r = i % 2 ? 0.16 : 0.34, a = i / 10 * Math.PI * 2 + Math.PI / 2; return [Math.cos(a) * r, Math.sin(a) * r] }), 0.06, 0.06)
+    else if (kind === 'gem') { const top = new CylinderGeometry(0.17, 0.3, 0.13, 8, 1), bottom = new CylinderGeometry(0.3, 0.001, 0.36, 8, 1); top.translate(0, 0.245, 0); geo = mergeGeometries([top, bottom].map((x) => x.toNonIndexed()))!; geo.computeVertexNormals() }
+    else if (kind === 'crystal') { geo = new OctahedronGeometry(0.24, 0); geo.scale(0.8, 1.7, 0.8) }
+    else if (kind === 'key') { const ring = new TorusGeometry(0.13, 0.04, 10, 24).translate(0, 0.2, 0), stem = new CylinderGeometry(0.035, 0.035, 0.4, 10).translate(0, -0.12, 0), a = new BoxGeometry(0.13, 0.05, 0.05).translate(0.07, -0.28, 0), b = new BoxGeometry(0.1, 0.05, 0.05).translate(0.06, -0.18, 0); geo = mergeGeometries([ring, stem, a, b].map((x) => x.toNonIndexed()))! }
+    else geo = new IcosahedronGeometry(0.24, 3)
+    geos.set(kind, geo)
+  }
+  const c = color ?? SHAPE_COLOR[kind], hard = kind === 'gem' || kind === 'crystal', m = new Mesh(geo, g.mat(kind === 'orb' ? { color: c, glow: c, power: 2.4, rough: 0.3 } : { color: c, rough: hard ? 0.08 : 0.25, metal: kind === 'coin' || kind === 'key' || kind === 'star' ? 0.9 : 0, glow: c, power: hard ? 0.7 : 0.35, facets: hard, coat: kind === 'heart' ? 1 : 0 }))
+  m.castShadow = true; return m
+}
+void Color; void Quaternion; void warn; type _P = Player | Prop

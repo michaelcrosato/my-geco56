@@ -169,7 +169,7 @@ export class CameraRig {
     if (this.locked?.alive && this.mode === 'third') dist *= 1.2
     const side = o.shoulder ?? 0; if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
     if (o.collide ?? D.collide) {
-      const hit = this.g.physics.sweep(this.seat, dir, 0.22, { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }), want = hit ? Math.max(0.5, hit.dist / dist) : 1
+      const hit = this.g.physics.sweep(this.seat, dir, 0.22, { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }), want = hit ? Math.max(0.55, hit.dist - 0.05) / dist : 1
       this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly
     }
     cam.position.copy(this.seat).addScaledVector(dir, dist)

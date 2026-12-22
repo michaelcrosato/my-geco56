@@ -80,7 +80,7 @@ export class Materials {
   /** Gives a thing its own copy of its materials, so it can be tinted alone. */
   own(object: Object3D) {
     if (object.userData.ownMaterials) return; object.userData.ownMaterials = true; const seen = new Map<Material, Material>()
-    const copy = (m: Material) => { let c = seen.get(m); if (!c) { c = m.clone(); c.userData = { ...m.userData, gTint: { value: new Vector4() } }; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; if ((m as any).defines) (c as any).defines = { ...(m as any).defines }; seen.set(m, c) } return c }
+    const copy = (m: Material) => { let c = seen.get(m); if (!c) { c = m.clone(); c.userData = { ...m.userData, gTint: { value: new Vector4(0, 0, 0, 0) } }; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; if ((m as any).defines) (c as any).defines = { ...(m as any).defines }; seen.set(m, c) } return c }
     object.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(copy) : copy(m.material) })
   }
   tint(e: Entity, c: Tint | null, amount: number) {

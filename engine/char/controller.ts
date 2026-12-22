@@ -1,0 +1,97 @@
+// Moves an upright body through the world: walks up steps and slopes, slides along walls, rides platforms, pushes loose things.
+import { Quaternion, Vector3 } from 'three'
+import type { Game } from '../game'
+import type { Entity } from '../core/entity'
+import { GROUPS } from '../physics/physics'
+import { clamp } from '../core/math'
+
+export interface MoverShape { /** Half as wide as it is. */ radius: number; /** Feet to top. */ height: number; /** Highest step it walks up. */ step: number; /** Steepest slope it can stand on, in radians. */ slope: number }
+const _d = new Vector3(), _c = new Vector3(), _n = new Vector3(), _q = new Quaternion(), RING = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const
+
+export class Mover {
+  grounded = false
+  /** Seconds since it last stood on something. */
+  air = 0
+  readonly normal = new Vector3(0, 1, 0)
+  /** What it stands on, if that is an entity. */
+  ground?: Entity
+  /** Pressing against a wall now, and that wall's direction. */
+  wall = false; readonly wallNormal = new Vector3()
+  /** Height the model still has to catch up after a step, so stairs look smooth. */
+  lift = 0
+  /** Heaviest loose thing it can shove, in kilograms. */
+  strength = 90
+  /** Stops it from sticking to the ground for a moment, set when jumping. */
+  free = 0
+  /** @internal */ ignore?: (e: Entity) => boolean
+  private cosSlope: number
+  constructor(readonly g: Game, readonly e: Entity, readonly s: MoverShape) { this.cosSlope = Math.cos(s.slope) }
+
+  /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
+  move(dt: number) {
+    const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, y0 = e.pos.y
+    P.flush(); this.wall = false; if (this.free > 0) this.free -= dt
+    _d.copy(e.vel).multiplyScalar(dt)
+    const plat = was ? this.ground : undefined
+    if (plat?.alive && plat.body && plat.body.kind !== 'static') {
+      _d.x += plat.pos.x - plat._p0.x; _d.z += plat.pos.z - plat._p0.z; _d.y += plat.pos.y - plat._p0.y
+      const turn = 2 * Math.atan2(plat.quat.y * plat._q0.w - plat.quat.w * plat._q0.y, plat.quat.w * plat._q0.w + plat.quat.y * plat._q0.y)
+      if (Math.abs(turn) > 1e-5 && Math.abs(turn) < 0.5) { const x = e.pos.x - plat.pos.x, z = e.pos.z - plat.pos.z, c = Math.cos(turn), k = Math.sin(turn); _d.x += x * c + z * k - x; _d.z += -x * k + z * c - z; e.yaw += turn }
+    }
+    const own = e.body?.rb, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10); _d.divideScalar(n)
+    const skip = (c: any) => { const o = P.owners.get(c.handle); return !o || (o !== e && !this.ignore?.(o)) }
+    for (let i = 0; i < n; i++) {
+      e.pos.add(_d)
+      const low = was && this.free <= 0 ? s.step : 0.06, bottom = Math.min(s.height - r, low + r), top = s.height - r, balls = Math.max(1, Math.ceil((top - bottom) / (r * 1.3)) + 1)
+      for (let it = 0; it < 4; it++) {
+        let hit = false
+        for (let b = 0; b < balls; b++) {
+          _c.copy(e.pos); _c.y += balls === 1 ? bottom : bottom + (top - bottom) * b / (balls - 1)
+          const p = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, own, skip); if (!p) continue
+          _n.set(_c.x - p.point.x, _c.y - p.point.y, _c.z - p.point.z); let dist = _n.length()
+          if (!p.isInside && dist >= r - 1e-4) continue
+          if (dist < 1e-6) { _n.copy(e.vel).multiplyScalar(-1).setY(0); if (_n.lengthSq() < 1e-6) _n.set(0, 1, 0); _n.normalize(); dist = 0 } else _n.divideScalar(p.isInside ? -dist : dist)
+          let push = p.isInside ? dist + r : r - dist; hit = true
+          const body = p.collider.parent(), loose = body?.isDynamic(), mass = loose ? body!.mass() : Infinity
+          if (loose && mass < this.strength) {
+            // Loose things give way: shove them and give a little ourselves.
+            const into = -(e.vel.x * _n.x + e.vel.z * _n.z), bv = body!.linvel(), rel = into + bv.x * _n.x + bv.z * _n.z
+            if (rel > 0) { const k = Math.min(rel, 4) * mass * 0.55; body!.applyImpulseAtPoint({ x: -_n.x * k, y: 0, z: -_n.z * k }, p.point, true) }
+            push *= clamp(mass / this.strength, 0.15, 1)
+          }
+          if (_n.y > this.cosSlope) { if (e.vel.y < 0) e.vel.y = 0; e.pos.y += push * _n.y }
+          else if (_n.y < -0.35) { if (e.vel.y > 0) e.vel.y = 0; if (was) { _n.y = 0; if (_n.lengthSq() > 1e-4) e.pos.addScaledVector(_n.normalize(), push) } else e.pos.addScaledVector(_n, push) }
+          else {
+            const flat = Math.hypot(_n.x, _n.z); _n.y = 0; _n.divideScalar(flat || 1); push = Math.min(push / Math.max(0.25, flat), r * 1.5); e.pos.addScaledVector(_n, push)
+            if (!loose) { this.wall = true; this.wallNormal.copy(_n) }
+          }
+          const vn = e.vel.x * _n.x + e.vel.z * _n.z; if (vn < 0 && (!loose || mass >= this.strength)) { e.vel.x -= _n.x * vn; e.vel.z -= _n.z * vn }
+        }
+        if (!hit) break
+      }
+    }
+    this.stand(was, own, dt, skip)
+    this.air = this.grounded ? 0 : this.air + dt
+    // A step up or down moves the body at once and the picture smoothly.
+    if (this.grounded && was && !(plat && plat.body?.kind !== 'static')) { const dy = e.pos.y - y0 - e.vel.y * dt; if (Math.abs(dy) > 0.06) this.lift = clamp(this.lift - dy, -s.step * 1.2, s.step * 1.2) }
+    this.lift *= Math.exp(-14 * dt); if (Math.abs(this.lift) < 0.002) this.lift = 0
+  }
+  private stand(was: boolean, own: any, dt: number, skip: (c: any) => boolean) {
+    const { e, s, g } = this, P = g.physics, R = P.R, up = s.step + 0.08, reach = up + (was && this.free <= 0 ? s.step : 0.03 + Math.max(0, -e.vel.y * dt))
+    this.grounded = false; this.ground = undefined; if (this.free > 0 || e.vel.y > 0.5 + (was ? 3 : 0)) return
+    let best = -Infinity, steep: Vector3 | null = null, owner: Entity | undefined
+    for (let i = 0; i < RING.length; i++) {
+      const x = e.pos.x + RING[i][0] * s.radius, z = e.pos.z + RING[i][1] * s.radius
+      const h = P.world.castRayAndGetNormal(new R.Ray({ x, y: e.pos.y + up, z }, { x: 0, y: -1, z: 0 }), reach, true, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, own, skip)
+      if (!h || h.timeOfImpact <= 1e-4) continue
+      const y = e.pos.y + up - h.timeOfImpact
+      if (h.normal.y < this.cosSlope) { if (i === 0) steep = new Vector3(h.normal.x, h.normal.y, h.normal.z); continue }
+      // The middle decides; the ring only helps at edges.
+      if (i === 0) { best = y; owner = P.owners.get(h.collider.handle); this.normal.set(h.normal.x, h.normal.y, h.normal.z); break }
+      if (y > best && (!was || y - e.pos.y < s.step * 0.6)) { best = y; owner = P.owners.get(h.collider.handle); this.normal.set(0, 1, 0) }
+    }
+    if (best > -Infinity) { e.pos.y = best; e.vel.y = 0; this.grounded = true; this.ground = owner }
+    else if (steep) { const k = 18 * dt; e.vel.x += steep.x * k; e.vel.z += steep.z * k; if (e.vel.y > -6) e.vel.y = Math.min(e.vel.y, -2) }
+  }
+}
+void _q

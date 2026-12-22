@@ -3,7 +3,7 @@ import { build as esbuild } from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { loadCatalog } from './catalog.mjs'
+import { ASSETS, loadCatalog } from './catalog.mjs'
 
 export const ROOT = path.resolve(import.meta.dirname, '..')
 const TARGET = ['chrome87', 'safari15', 'firefox100']
@@ -88,8 +88,9 @@ export async function buildGame(game, { minify = true, write = true } = {}) {
   for (const [k, why] of missing) warnings.push(`The library has no ${k}, needed by ${why}.`)
   const parts = [], manifest = {}, sizes = []
   const put = (key, buf, meta) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([key, data.length]) }
-  for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ROOT, 'assets', m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
+  for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
   for (const [k, m] of own) put(k, fs.readFileSync(m.abs), m)
+  for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
   const icon = catalog.iconsFor(words); if (icon) manifest['data:icons'] = { inline: icon }
   put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
   const title = /title:\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(game.entry, 'utf8'))?.[2] ?? game.name
