@@ -114,4 +114,4 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` also proves the file: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone, TV.
 
-Somebody who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page.
+Somebody who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page. With `--job player`, `tester` or `designer` it also tells a helper what to polish.

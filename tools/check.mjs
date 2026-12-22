@@ -1,7 +1,7 @@
 // ./geco check and ./geco test.
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildGame, findGame, ROOT, UsageError } from './build.mjs'
+import { buildGame, findGame, UsageError } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
 import { namedIn, told, unknownOf } from './strangers.mjs'
 import { DEVICES } from './browser.mjs'
@@ -107,10 +107,4 @@ export async function check(args, flags) {
   if (testing) { const t = await testing; if (t instanceof Error) throw t; if (await runTests(game, files, t, flags)) process.exitCode = 1 } else console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
   if (errors || types.length) process.exitCode = 1
   console.log(`${process.exitCode ? 'NOT READY: correct the errors above.' : notes.length ? 'No errors. Consider the notes above.' : 'All good.'}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
-  if (!process.exitCode) handOver(game)
-}
-/** The first time a game runs without errors is the moment to stop polishing it in a long conversation. Said once for each game. */
-function handOver(game) {
-  const mark = path.join(game.dir, 'dist', 'handed'); if (!game.dir.startsWith(path.join(ROOT, 'games')) || fs.existsSync(mark)) return; fs.writeFileSync(mark, '')
-  console.log(`\nThe first version stands. From here on each of your calls sends everything again that you have read and written so far. Helpers with an empty conversation polish it for a third of that, with fresh eyes. Write games/${game.name}/NOTES.md (the idea, what is finished, what is weak), then start three with your Agent or Task tool (general-purpose), one after the other:\n  "In ${ROOT} run ./geco brief ${game.name} --job player and do what it says."   then --job tester, then --job designer`)
 }
