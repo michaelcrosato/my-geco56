@@ -28,7 +28,10 @@ void herdSkin( int row, mat4 im ) {
   vec4 a = vec4( 0.0 ), b = vec4( 0.0 ), c = vec4( 0.0 );
   for ( int i = 0; i < 4; i ++ ) { float w = aWeight[ i ]; if ( w <= 0.0 ) continue; int x = ${PARAMS} + int( aBone[ i ] ) * 3; a += texelFetch( tHerd, ivec2( x, row ), 0 ) * w; b += texelFetch( tHerd, ivec2( x + 1, row ), 0 ) * w; c += texelFetch( tHerd, ivec2( x + 2, row ), 0 ) * w; }
   vec4 p = vec4( position, 1.0 ); herdPos = vec3( dot( a, p ), dot( b, p ), dot( c, p ) );
-#ifndef HERD_DEPTH
+#ifdef HERD_DEPTH
+  // Shadows are looked up a little above the ground, which would leave a bright gap under small feet: lift the feet as much.
+  float up = 0.05 / length( im[ 1 ].xyz ); herdPos.y += up * ( 1.0 - smoothstep( 0.02, 0.24, herdPos.y ) );
+#else
   herdNor = normalize( vec3( dot( cross( b.xyz, c.xyz ), normal ), dot( cross( c.xyz, a.xyz ), normal ), dot( cross( a.xyz, b.xyz ), normal ) ) );
 #ifdef HERD_FUR
   // Shells: the same skin again and again, a little further out each time; bare round the eyes, nose and mouth.
@@ -157,14 +160,14 @@ const LIGHT = /* glsl */`
     float through = pow( saturate( dot( hv, - hs ) * 0.5 + 0.5 ), 3.0 ) * hf2 + 0.25 * saturate( dot( hn, - hs ) );
     if ( vPart.x < 0.5 ) outgoingLight += hc * gSunColor * through * 0.05 * ( 1.0 + hSheen );
     if ( hInner > 0.0 ) {
-      vec4 hg = row( ${SLOT.glow} ); vec3 lv = normalize( vLook ); float top = row( ${SLOT.size} ).x, y = vRest.y / top, lit = 0.2 + 0.8 * saturate( dot( hl, vec3( 1.1 ) ) ), jelly = hInner > 0.75 ? 1.0 : 0.0, spark = 0.0;
+      vec4 hg = row( ${SLOT.glow} ); vec3 lv = normalize( vLook ); float top = row( ${SLOT.size} ).x, y = vRest.y / top, lit = 0.2 + 0.8 * saturate( dot( reflectedLight.indirectDiffuse, vec3( 1.7 ) ) + 0.12 * dot( gSunColor, vec3( 0.33 ) ) ), jelly = hInner > 0.75 ? 1.0 : 0.0, spark = 0.0;
       // The heart: how close the line of sight passes to the middle of the body.
       vec3 to = vec3( 0.0, top * 0.42, 0.0 ) - vRest; float along = dot( to, - lv ), miss = sqrt( max( 0.0, dot( to, to ) - along * along ) ) / top, heart = smoothstep( 0.34, 0.0, miss );
       if ( jelly > 0.5 ) for ( int i = 0; i < 3; i ++ ) { // bubbles at three depths, sliding as you look from elsewhere
         float dep = float( i ), sc = 9.0 - dep * 1.7; vec3 q = vRest - lv * ( 0.04 + 0.07 * dep ); q.y -= gTime * ( 0.012 + 0.01 * dep ); q *= sc; vec3 id = floor( q ), f = fract( q ) - 0.5; float n = hash3( id * 1.31 + dep * 7.0 );
         if ( n > 0.62 ) { vec3 o = ( vec3( fract( n * 5.1 ), fract( n * 7.3 ), fract( n * 13.7 ) ) - 0.5 ) * 0.45; float rr = 0.09 + 0.15 * fract( n * 31.0 ), dd = length( f - o ) / rr; spark += ( 1.0 - smoothstep( 0.86, 1.0, dd ) ) * ( 0.12 + 0.75 * smoothstep( 0.55, 1.0, dd ) ) * ( 1.0 - hf ) * ( 1.0 - dep * 0.25 ); }
       }
-      vec3 deepc = hc * hc * 0.62 + hc * 0.1, pale = mix( hc, vec3( 1.0 ), 0.3 + 0.12 * smoothstep( 0.2, 0.6, y ) ) * 1.18, arrive = ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.3 * smoothstep( 0.0, 0.4, dot( hn, hs ) ) ) / max( hc, vec3( 0.05 ) ) + gSunColor * 0.09 * ( 0.5 + 0.5 * dot( hn, hs ) );
+      vec3 deepc = hc * hc * 0.62 + hc * 0.1, pale = mix( hc, vec3( 1.0 ), 0.3 + 0.12 * smoothstep( 0.2, 0.6, y ) ) * 1.18, arrive = ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.3 * smoothstep( 0.1, 0.5, dot( hn, hs ) ) ) / max( hc, vec3( 0.05 ) ) + gSunColor * 0.09 * ( 0.5 + 0.5 * dot( hn, hs ) );
       // Deep in the middle, bright where the body is thin and where light gathers at the foot.
       float g = saturate( 0.06 + 1.15 * hf * hf + 0.75 * smoothstep( 0.52, 0.02, y ) + 0.35 * saturate( dot( hn, - hs ) ) ); vec3 body = mix( deepc, mix( hc, pale, smoothstep( 0.45, 1.0, g ) ), smoothstep( 0.0, 0.62, g ) );
       if ( jelly > 0.5 && vPart.x < 0.5 ) outgoingLight = body * mix( arrive * 0.85 + 0.12 * lit, vec3( 0.66 * lit ), 0.8 * smoothstep( 0.42, 0.12, y ) ) + ( reflectedLight.directSpecular + reflectedLight.indirectSpecular ) * 1.4 + pale * spark * lit;

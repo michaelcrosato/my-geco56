@@ -9,7 +9,7 @@ test('every kind grows: feet on the ground, head at the asked height, within the
   const s = await play(`${floor} void KINDS; for (const [i, k] of Object.keys(KINDS).entries()) g.creature(k as any, { pos: [(i % 8) * 3, Math.floor(i / 8) * 3], tall: 1.5, tag: 'c' })`, { ...KIT, tool: { quality: 'high' } })
   await s.run(0.6); assert.deepEqual(await s.errors(true), [])
   const list = await s.eval((g) => g.all('c').map((c) => { const P = c._pose, r = c.plant.rig, sh = g.herd.shape(c.grown, 0); let lo = 9, hi = -9; for (let i = 0; i < sh.pos.length; i += 3) { lo = Math.min(lo, sh.pos[i + 1]); hi = Math.max(hi, sh.pos[i + 1]) } return { k: c.made.kind, tris: c.grown.tris, bones: r.name.length, lo, hi: hi / r.top, plan: c.made.look.plan, height: c.height, bad: P.out.some((x) => !Number.isFinite(x)) } }))
-  assert.equal(list.length, 35)
+  assert.equal(list.length, 56)
   for (const c of list) { assert.ok(c.tris > 2500 && c.tris < 16000, `${c.k} has ${c.tris} triangles`); assert.ok(c.bones <= 48, `${c.k} has ${c.bones} bones`); assert.ok(c.hi > 0.97, `${c.k} is only ${c.hi} of its height`); if (!['fly', 'swim'].includes(c.plan)) assert.ok(Math.abs(c.lo) < 0.05, `${c.k} starts at ${c.lo}`); near(c.height, 1.5, 1e-6, c.k); assert.ok(!c.bad, `${c.k} has a broken pose`) }
   assert.ok(await s.eval((g) => g.render.gl.info.render.calls) < 40, 'one draw call for all'); await s.close()
 })
@@ -59,6 +59,16 @@ test('looks can change, things can be held, scenes can restart, seeds repeat', a
   await s.run(0.3); const r = await s.eval((g) => { const c = g.find('c'), v = g.state.hat.getWorldPosition(c.pos.clone()); c.restyle({ color: 'gold', hat: 'crown' }); const m = c.still(), n = g.all('n').map((x) => JSON.stringify(x.made.look)); return { hand: [v.x, v.y, v.z], hat: c.made.look.hat, main: c.made.colors.main.getHexString(), still: m.geometry.attributes.position.count, same: n[0] === n[1], h: c.height, rows: g.herd.mesh.instanceCount } })
   assert.ok(Math.abs(r.hand[0]) > 0.1 && r.hand[1] > 0.1 && r.hand[1] < 1, JSON.stringify(r.hand)); assert.equal(r.hat, 'crown'); assert.equal(r.main, 'ffd700'); assert.ok(r.still > 500); assert.ok(r.same); near(r.h, 0.85 * 1.2, 1e-6); assert.equal(r.rows, 4)
   await s.eval((g) => { g.restart(0) }); await s.run(0.5); assert.equal(await s.eval((g) => g.herd.mesh.instanceCount), 4); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('portraits are pictures and leave the world alone; sizes, moods and hats change on the fly', async () => {
+  const s = await play(`${floor} const c = g.creature('pig', { pos: [0, 0], tall: 1, tag: 'c' }), d = g.creature('cat', { pos: [3, 0], tag: 'd' }); d.emote('love', 0.6); g.after(0.2, () => { c.resize(2); c.wear('party') })`)
+  await s.run(0.4); const before = await s.eval((g) => [g.entities.length, g.herd.mesh.instanceCount, g.render.pipeline.post.auto, g.scene.children.map((x) => x.visible).join()]), url = await s.eval((g) => [g.portrait('fox'), g.portrait('fox'), g.portrait({ seed: 9 }, { view: 'body', move: 'cheer', express: 'joy' })]); assert.deepEqual(await s.eval((g) => [g.entities.length, g.herd.mesh.instanceCount, g.render.pipeline.post.auto, g.scene.children.map((x) => x.visible).join()]), before)
+  for (const u of url) assert.match(u, /^data:image\/(webp|png);base64,.{800,}/); assert.equal(url[0], url[1]); assert.notEqual(url[0], url[2]); await s.run(1)
+  const r = await s.eval((g) => { const c = g.find('c'), d = g.find('d'); return { h: c.height, r: c.r, top: c.body.colliders[0].halfHeight() + c.body.colliders[0].radius(), hat: c.made.look.hat, on: c.grounded, y: c.pos.y, act: d.acting ?? '', face: d._pose.faceName } }); assert.equal(r.h, 2); assert.ok(r.r > 0.5 && r.top > 0.9 && r.top < 1.05, JSON.stringify(r)); assert.equal(r.hat, 'party'); assert.ok(r.on); near(r.y, 0, 0.05); assert.equal(r.act, ''); assert.equal(r.face, 'neutral'); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('it paddles where water is deep and walks out again', async () => {
+  const s = await play(`${floor} (g as any).water = { height: (x: number) => x < 4 ? 2 : -9 }; const c = g.creature('dog', { pos: [0, 0], tag: 'c', speed: 3 }); g.after(1.5, () => c.move({ x: 1, z: 0 }))`)
+  await s.run(1.4); const a = await s.eval((g) => { const c = g.find('c'); return [c.walker.swimming, c.pos.y + c.height] }); assert.ok(a[0]); assert.ok(a[1] > 2.1, `head at ${a[1]}`); await s.run(3); const b = await s.eval((g) => { const c = g.find('c'); return [c.walker.swimming, c.pos.x, c.pos.y, c.grounded] }); assert.ok(!b[0] && b[3] && b[1] > 4.5, JSON.stringify(b)); near(b[2], 0, 0.05); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('forty of them are cheap', async () => {
   const s = await play(`${floor} void KINDS; const k = Object.keys(KINDS); for (let i = 0; i < 40; i++) g.creature(k[i % k.length] as any, { pos: [(i % 8) * 2 - 8, Math.floor(i / 8) * 2 - 5], tag: 'c' }); g.update(() => { for (const c of g.all('c')) c.move({ x: Math.sin(g.time + c.id), z: Math.cos(g.time + c.id) }) }); g.camera.look([0, 12, 18], [0, 0, 0])`, { ...KIT, tool: { quality: 'high' } })

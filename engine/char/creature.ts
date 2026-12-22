@@ -4,7 +4,7 @@ import { BackSide, BufferGeometry, Color, Float32BufferAttribute, Frustum, Matri
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail, suggest } from '../core/errors'
-import { angleTo, clamp, dampAngle, EASES, smooth, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
+import { angleTo, clamp, dampAngle, EASES, fxRng, smooth, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import { GLOBALS } from '../render/chunks'
@@ -194,7 +194,7 @@ export class Creature extends Entity {
       this.emit('strike', hits)
     }]] }); this.quarry = undefined; return hits
   }
-  private quarry?: Entity
+  private quarry?: Entity; private glance = 0; private curious = false
   /** Winds up: 0 is relaxed, 1 is ready to burst. It crouches and trembles. Let go with 0, then dash or strike. */
   charge(amount: number) { const a = clamp(amount); if (a > 0 && this.charging <= 0) this.play('charge'); else if (a <= 0 && this.charging > 0) this.stop('charge'); this.charging = a; return this }
 
@@ -266,7 +266,9 @@ export class Creature extends Entity {
     d.side = mi?.side ?? vx * c - vz * s; d.ahead = mi?.ahead ?? vx * s + vz * c; d.turn = dt > 0 ? clamp(angleTo(this.lastYaw, this.yaw) / dt, -8, 8) : 0; this.lastYaw = this.yaw; d.up = mi?.up ?? this.vel.y; d.grounded = mi?.grounded ?? (this.grounded || !w); d.run = mi?.run ?? clamp((Math.hypot(d.side, d.ahead) - 2.1) / 1.9); d.phase = this._pp + (this._phase - this._pp) * alpha; if (d.phase < 0) d.phase += 1
     const n = w?.normal; if (n && d.grounded && n.y > 0.4) { const nx = n.x * c - n.z * s, nz = n.x * s + n.z * c; d.sx = -nx / n.y; d.sz = -nz / n.y } else d.sx = d.sz = 0
     d.yaw = this.yaw; d.px = ob.position.x; d.py = ob.position.y; d.pz = ob.position.z; d.unit = u; d.jumped = this._jump; d.wet = w?.swimming ?? false
-    if (this.gazeAt) { toVec(this.gazeAt, _a); if ((this.gazeAt as any).eye) _a.y += (this.gazeAt as any).eye; _a.sub(ob.position); _a.y -= this.eye; d.gaze = { x: _a.x * c - _a.z * s, y: _a.y, z: _a.x * s + _a.z * c } } else d.gaze = null
+    // With nothing else to look at, it takes an interest in whoever comes near.
+    if ((this.glance -= dt) < 0) { this.curious = !this.curious && fxRng.next() < 0.7; this.glance = 1.2 + fxRng.next() * 2.4 } const who = this.curious && !this.player ? this.g.player?.entity : undefined, look = this.gazeAt ?? (who && who !== this && who.alive && this.alive && who.pos.distanceTo(this.pos) < 3.5 + this.height * 2 ? who : null)
+    if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; d.gaze = { x: _a.x * c - _a.z * s, y: _a.y, z: _a.x * s + _a.z * c } } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
     const fl = this.flash > 0 ? 0.75 : 0; if (fl) herd.put(this._row, SLOT.tint, 1.4, 1.4, 1.4, fl); else herd.put(this._row, SLOT.tint, this.paint.r, this.paint.g, this.paint.b, this.paintBy); if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.data[(this._row * WIDTH + SLOT.cheekColor) * 4 + 3] = Math.min(0.9, this.rosy + P.paint.blush)
