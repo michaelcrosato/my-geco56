@@ -70,6 +70,7 @@ const BASE = /* css */`
 /* ---- buttons ---- */
 .ui-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10u;min-height:46u;padding:0 22u;font:var(--btn,700) 17t/1 var(--g-font);color:var(--g-ink);white-space:nowrap;border-radius:var(--g-round);isolation:isolate;transition:transform .18s var(--spring),background-color .14s,color .14s,box-shadow .18s,opacity .14s,filter .14s}
 .ui-btn .ic{font-size:1.15em}
+.ui-btn small{font:600 max(var(--g-min),.62em)/1 var(--g-font);letter-spacing:0;text-transform:none;opacity:.8;margin-left:.8em}
 .ui-btn.main{font-size:23t;min-height:62u;min-width:230u;padding:0 34u}
 .ui-btn.sub{font-size:15t;min-height:42u;padding:0 16u}
 .ui-btn:active{transform:scale(.96)}
@@ -104,6 +105,7 @@ const BASE = /* css */`
 .ui-pips i.y{opacity:1}
 .ui-pick{display:inline-flex;align-items:center;gap:4u;min-width:150u;justify-content:space-between}
 .ui-pick>span{flex:1;text-align:center;font-weight:700}
+.ui-pick>span .ic{font-size:.85em;margin-right:5u}.ui-pick>span small{font-weight:500;margin-top:2u}.ui-pick.shut>span{opacity:.75}
 .ui-pick>button{width:34u;height:38u;display:grid;place-items:center;font-size:15u;opacity:.75}
 .ui-pick>button:hover{opacity:1}
 .ui-controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210u,1fr));gap:4u 18u;margin:4u 0 10u}
@@ -136,6 +138,7 @@ const BASE = /* css */`
 .ui-card>.pic canvas,.ui-card>.pic img{width:100%;height:100%;object-fit:contain;display:block}
 .ui-card>.pic.photo canvas,.ui-card>.pic.photo img{object-fit:cover}.ui-card>.pic.live{background:var(--g-stage)}.ui-card>.pic.body{height:176u}
 .ui-card>b{font:var(--card,700) 18t/1.15 var(--g-font)}
+.ui-card>b small{font-weight:600;font-size:.78em;opacity:.7}.ui-cards.level .ui-card>b small{display:block;margin-top:2u}.ui-card>.best{font:700 13t/1.1 var(--g-font);color:var(--g-strong)}.ui-card.on>.best{color:inherit}
 .ui-card>p{font-size:14t;line-height:1.3;opacity:.82}
 .ui-card .cost{display:inline-flex;align-items:center;gap:5u;font-weight:800;margin-top:auto;padding-top:4u}
 .ui-card .cost.dear{color:var(--g-dear)}
@@ -201,6 +204,7 @@ const BASE = /* css */`
 .ui-stat{min-width:104u;padding:10u 16u;text-align:center;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);animation:ui-rise .3s var(--spring) both}
 .ui-stat b{display:block;font:var(--num,800) 28t/1.1 var(--g-font)}
 .ui-stat span{font-size:13t;opacity:.75}
+.ui-stat i{display:block;font:600 13t/1.2 var(--g-font);opacity:.75;margin-top:3u}.ui-stat i:empty{display:none}.ui-stat.fresh i{opacity:1;color:var(--g-strong);font-weight:800}.ui-stat.fresh i .ic{margin-right:4u;vertical-align:-.1em}.ui-stat.fresh{outline:2.5u solid var(--g-accent);outline-offset:3u}
 .ui-end .ui-btns{display:flex;flex-wrap:wrap;gap:12u;justify-content:center;padding-top:4u}
 .ui-end .ui-btns .ui-btn{min-height:54u}
 .ui-table{display:grid;gap:5u;width:440u;max-width:100%;min-height:0;overflow-y:auto}

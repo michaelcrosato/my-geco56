@@ -75,7 +75,7 @@ export class Nav {
 
   focus(el: HTMLElement, quiet = false) {
     const l = this.layerOf(el); if (!l) return
-    if (l.at && l.at !== el) l.at.classList.remove('on')
+    if (l.at && l.at !== el) { l.at.classList.remove('on'); l.at.dispatchEvent(new CustomEvent('dark')) }
     const fresh = l.at !== el; l.at = el; el.classList.add('on')
     if (!l.player) el.focus?.({ preventScroll: true })
     // Bring it into view inside its own list only; the page itself never scrolls.

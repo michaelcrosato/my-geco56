@@ -968,6 +968,26 @@
     }
    }
   },
+  "ChoiceOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "What g.option gives."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Default: the id."
+    },
+    "locked": {
+     "type": "string | boolean | ((save: any) => boolean | string)",
+     "optional": true,
+     "doc": "True, or a text that says why it cannot be chosen yet: (save) => save.stars >= 9 ? false : 'Needs 9 stars'."
+    }
+   }
+  },
   "CircleOptions": {
    "doc": "",
    "props": {
@@ -2190,6 +2210,11 @@
      "type": "number",
      "optional": true,
      "doc": "0 to 3. Kept for the level that was played."
+    },
+    "best": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "Records to keep, for this level (or mode, or the game): { Time: 24.6 } in seconds, { Score: 1200 }. Shown here, on the level's card and by g.best('Time'). After a win less is better for times, laps, moves, turns, steps, strokes, tries, falls and deaths; everything else, and everything after a loss, is better when it is more."
     },
     "scores": {
      "type": "any[]",
@@ -4272,9 +4297,14 @@
      "doc": "Default: the id."
     },
     "text": {
-     "type": "string",
+     "type": "string | ((save: any) => string)",
      "optional": true,
-     "doc": "One line about it."
+     "doc": "One line about it, or (save) => a line that says what the save knows."
+    },
+    "note": {
+     "type": "string | ((save: any) => string)",
+     "optional": true,
+     "doc": "A short remark under the name: 'New', or (save) => `${save.rubies ?? 0} / 3`. Records from g.win({ best }) are shown by themselves."
     },
     "icon": {
      "type": "string",
@@ -4297,9 +4327,9 @@
      "doc": "Values passed to the scene."
     },
     "locked": {
-     "type": "((save: any) => boolean)",
+     "type": "string | boolean | ((save: any) => boolean | string)",
      "optional": true,
-     "doc": "Return true while it cannot be chosen yet. Gets g.save."
+     "doc": "Return true while it cannot be chosen yet, or better a text that says why: (save) => save.coins >= 10 ? false : 'Find 10 coins'."
     }
    }
   },
@@ -4512,9 +4542,9 @@
      "doc": "Default: the id."
     },
     "text": {
-     "type": "string",
+     "type": "string | ((save: any) => string)",
      "optional": true,
-     "doc": "One or two lines about it."
+     "doc": "One or two lines about it, or (save) => a text."
     },
     "icon": {
      "type": "string",
@@ -4527,9 +4557,9 @@
      "doc": "Price. With money set, things that cost more cannot be chosen."
     },
     "locked": {
-     "type": "string | boolean",
+     "type": "string | boolean | ((save: any) => boolean | string)",
      "optional": true,
-     "doc": "Shown but cannot be chosen. A text says why."
+     "doc": "Shown but cannot be chosen. A text says why. Or (save) => save.stars >= 5 ? false : 'Needs 5 stars'."
     },
     "model": {
      "type": "string | (() => any)",
@@ -4547,9 +4577,9 @@
      "doc": "Bars from 0 to 1 by name: { Speed: 0.8, Weight: 0.3 }."
     },
     "note": {
-     "type": "string",
+     "type": "string | ((save: any) => string)",
      "optional": true,
-     "doc": "A short remark beside the name, such as 'Level 2'."
+     "doc": "A short remark beside the name, such as 'Level 2', or (save) => a remark."
     }
    }
   },
@@ -4605,6 +4635,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "The world goes on meanwhile. Default false: the game waits."
+    },
+    "veil": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much the scene behind is darkened and blurred: 0 leaves it clear, 1 all but hides it. Default 0.5, with live 0.2."
     }
    }
   },
@@ -4622,9 +4657,14 @@
      "doc": "Default: the id."
     },
     "text": {
-     "type": "string",
+     "type": "string | ((save: any) => string)",
      "optional": true,
-     "doc": "One line about it."
+     "doc": "One line about it, or (save) => a line that says what the save knows."
+    },
+    "note": {
+     "type": "string | ((save: any) => string)",
+     "optional": true,
+     "doc": "A short remark beside the name: 'New', or (save) => `${save.rubies ?? 0} / 3`."
     },
     "icon": {
      "type": "string",
@@ -4642,9 +4682,9 @@
      "doc": "Values passed to the scene."
     },
     "locked": {
-     "type": "((save: any) => boolean)",
+     "type": "string | boolean | ((save: any) => boolean | string)",
      "optional": true,
-     "doc": "Return true while it cannot be chosen yet. Gets g.save."
+     "doc": "Return true while it cannot be chosen yet, or better a text that says why: (save) => save.coins >= 10 ? false : 'Find 10 coins'."
     },
     "hidden": {
      "type": "((save: any) => boolean)",
@@ -6547,9 +6587,9 @@
      "doc": "Shown in the settings. Default: its name."
     },
     "choices": {
-     "type": "string[]",
+     "type": "(string | ChoiceOptions)[]",
      "optional": true,
-     "doc": "The choices, for example ['Easy', 'Normal', 'Hard']. Leave out for an on/off switch."
+     "doc": "The choices, for example ['Easy', 'Normal', 'Hard'], or with options: [{ id: 'gold', label: 'Gold paint', locked: (save) => save.wins ? false : 'Win a race' }]. Leave out for an on/off switch."
     },
     "value": {
      "type": "string | boolean",
@@ -6842,7 +6882,7 @@
      "doc": "Each level opens when the one before it has been won."
     },
     "options": {
-     "type": "Record<string, string[] | SettingOptions>",
+     "type": "Record<string, SettingOptions | (string | ChoiceOptions)[]>",
      "optional": true,
      "doc": "Your own settings, shown first: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty')."
     },
@@ -7714,6 +7754,11 @@
     "run": {
      "type": "() => void",
      "optional": false,
+     "doc": ""
+    },
+    "note": {
+     "type": "string",
+     "optional": true,
      "doc": ""
     },
     "order": {
@@ -12039,6 +12084,13 @@
    "sig": "beam(from: Place | Entity, to: Place | Entity, o?: BeamOptions): Beam",
    "doc": "A laser, a lightning bolt or a stream between two places or entities.",
    "file": "engine/fx/fx.ts"
+  },
+  {
+   "on": "Game",
+   "name": "best",
+   "sig": "best(name: string, of?: string | number): number | undefined",
+   "doc": "The record kept by g.win({ best }) or g.lose({ best }): g.best('Time') of what is being played, g.best('Time', 'level_2') of another level or mode.",
+   "file": "engine/ui/ui.ts"
   },
   {
    "on": "Game",
@@ -17964,6 +18016,13 @@
   },
   {
    "on": "Shell",
+   "name": "best",
+   "sig": "best(name: string, of?: string | number): number | undefined",
+   "doc": "A record of what is being played, or of a level or mode by id.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
    "name": "covers",
    "sig": "covers",
    "doc": "A screen lies over the game that also hides its display.",
@@ -17999,6 +18058,13 @@
   },
   {
    "on": "Shell",
+   "name": "live",
+   "sig": "live(v: T | ((save: any) => T)): T | undefined",
+   "doc": "What a card says now: a text, or what the game works out from the save.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
    "name": "o",
    "sig": "o: Menu",
    "doc": "What the game wrote in menu, with short forms written out.",
@@ -18009,6 +18075,13 @@
    "name": "online",
    "sig": "online",
    "doc": "Set by the online module: the game cannot be stopped, so the pause menu lies over a running game.",
+   "file": "engine/ui/shell.ts"
+  },
+  {
+   "on": "Shell",
+   "name": "picks",
+   "sig": "picks: Record<string, Pick>",
+   "doc": "The things to pick, as they are with this save.",
    "file": "engine/ui/shell.ts"
   },
   {
@@ -19095,6 +19168,55 @@
    "sig": "xs: Float64Array",
    "doc": "World x (and z) of each grid line.",
    "file": "engine/world/terrain.ts"
+  },
+  {
+   "on": "Tones",
+   "name": "accent",
+   "sig": "accent: string",
+   "doc": "Shades of the accent. Those of its own hue are found without being named.",
+   "file": "engine/ui/tint.ts"
+  },
+  {
+   "on": "Tones",
+   "name": "focus",
+   "sig": "focus: string",
+   "doc": "What is lit where a theme lights things in a colour of its own. The first is the one that becomes the accent.",
+   "file": "engine/ui/tint.ts"
+  },
+  {
+   "on": "Tones",
+   "name": "keep",
+   "sig": "keep: string",
+   "doc": "Shades that stay as they are, whatever they look like.",
+   "file": "engine/ui/tint.ts"
+  },
+  {
+   "on": "Tones",
+   "name": "line",
+   "sig": "line: string",
+   "doc": "Fine lines.",
+   "file": "engine/ui/tint.ts"
+  },
+  {
+   "on": "Tones",
+   "name": "paper",
+   "sig": "paper: string",
+   "doc": "Shades of panels. Backgrounds as good as equal to the paper are found without being named.",
+   "file": "engine/ui/tint.ts"
+  },
+  {
+   "on": "Tones",
+   "name": "second",
+   "sig": "second: string",
+   "doc": "The colours that go with the accent, and keep their distance from it. The first is what white text stands on.",
+   "file": "engine/ui/tint.ts"
+  },
+  {
+   "on": "Tones",
+   "name": "texture",
+   "sig": "texture: boolean",
+   "doc": "What --g-tex shows is made of paper.",
+   "file": "engine/ui/tint.ts"
   },
   {
    "on": "Tools",

@@ -13,21 +13,21 @@ export interface MenuItemOptions {
   id: string
   /** Default: the id. */
   label?: string
-  /** One or two lines about it. */
-  text?: string
+  /** One or two lines about it, or (save) => a text. */
+  text?: string | ((save: any) => string | undefined)
   icon?: string
   /** Price. With money set, things that cost more cannot be chosen. */
   cost?: number
-  /** Shown but cannot be chosen. A text says why. */
-  locked?: boolean | string
+  /** Shown but cannot be chosen. A text says why. Or (save) => save.stars >= 5 ? false : 'Needs 5 stars'. */
+  locked?: boolean | string | ((save: any) => boolean | string | undefined)
   /** Library model shown in 3D, a kind of creature, or a function that gives a three.js object. */
   model?: string | (() => any)
   /** Library texture shown as a picture, or what g.portrait('fox') gives. */
   image?: string
   /** Bars from 0 to 1 by name: { Speed: 0.8, Weight: 0.3 }. */
   stats?: Record<string, number>
-  /** A short remark beside the name, such as 'Level 2'. */
-  note?: string
+  /** A short remark beside the name, such as 'Level 2', or (save) => a remark. */
+  note?: string | ((save: any) => string | undefined)
 }
 export interface MenuOptions {
   title?: string
@@ -52,8 +52,8 @@ export interface MenuOptions {
   /** How much the scene behind is darkened and blurred: 0 leaves it clear, 1 all but hides it. Default 0.5, with live 0.2. */
   veil?: number
 }
-export type Item = MenuItemOptions & { label: string }
-type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean }
+export type Item = Omit<MenuItemOptions, 'text' | 'note' | 'locked'> & { label: string; text?: any; note?: any; locked?: any }
+type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean; /** Records kept for it. */ best?: string }
 interface Show extends Omit<MenuOptions, 'items'> { items: LevelItem[]; level?: boolean; at?: any }
 interface Person { from: From; pick: Record<string, number>; row: number; ready: boolean }
 
@@ -66,7 +66,7 @@ export class MenuBox {
     if (!Array.isArray(o?.items) || !o.items.length) fail('g.menu() has no items.', "Example: await g.menu({ title: 'Shop', items: [{ id: 'sword', label: 'Sword', icon: 'sword', cost: 20 }], money: g.state.coins }).")
     const items = entries<MenuItemOptions>(o.items, 'MenuItemOptions', 'g.menu() → items')
     if (g.demo) return new Promise(() => { /* the backdrop of the title never gets further */ })
-    return new Promise((done) => { this.show({ ...o, items }, (id) => { this.due.push(() => done(id)) }) })
+    return new Promise((done) => { this.show({ ...o, items: this.ui.shell.ready(items) }, (id) => { this.due.push(() => done(id)) }) })
   }
   /** @internal answers arrive at the start of a step, so what follows runs in game time */
   tick() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
@@ -97,7 +97,7 @@ export class MenuBox {
     const { ui } = this, b = div('ui-card', '', 'button') as HTMLButtonElement; b.type = 'button'
     let pic = ''; if (it.image) pic = '<div class="pic live photo"></div>'; else if (it.model) pic = `<div class="pic live ${ui.studio.living(it.model) ? 'body' : ''}"></div>`; else if (o.level && !it.icon) pic = `<div class="num">${it.num}</div>`; else if (it.icon) pic = `<div class="pic">${ui.icon(it.icon)}</div>`
     const stars = it.stars !== undefined && it.done ? `<div class="rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
-    b.innerHTML = `${pic}<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.text ? `<p>${ui.rich(typeof it.locked === 'string' ? it.locked : it.text)}</p>` : typeof it.locked === 'string' ? `<p>${ui.rich(it.locked)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
+    b.innerHTML = `${pic}<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="best">${esc(it.best)}</span>` : ''}${it.text ? `<p>${ui.rich(typeof it.locked === 'string' ? it.locked : it.text)}</p>` : typeof it.locked === 'string' ? `<p>${ui.rich(it.locked)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
     if (it.model) { const s = ui.studio.show(b.querySelector<HTMLElement>('.pic')!, it.model); shots.push(s); b.addEventListener('light', () => { for (const x of shots) x.spin = x === s }) }
     if (it.image) ui.studio.picture(b.querySelector<HTMLElement>('.pic')!, it.image)
     return b

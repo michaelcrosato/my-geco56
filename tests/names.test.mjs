@@ -23,3 +23,13 @@ test('the same words elsewhere are only words', () => {
 })
 test('a game that names nothing stays small', () => { const got = packed(`g.box({ size: 1, mat: '#c33' })`), always = packed(''); assert.deepEqual(got, always) })
 test('patterns and quotes in comments do not confuse it', () => { const got = packed("const re = /it's \"/g, t = `a ${ on ? 'x' : \"barrel\" } b` // don't\ng.prop('crate_wood')"); assert.ok(got.includes('model:crate_wood')); assert.ok(got.includes('model:barrel')); assert.ok(packed("const s = `${a}`; g.prop('barrel'); g.hud.toast(`Ember ${n} of ${N}`, { icon: 'fire' }); g.prop('chest')").includes('model:chest')) })
+test('fonts of a theme are packed under every option they can be given with', () => {
+  const got = packed(`game({ title: 'X', theme: { title: 'bangers', font: 'nunito', accent: '#ff0000' }, play(g) { g.ui.theme({ base: 'scifi' }) } })`)
+  for (const k of ['font:bangers', 'font:nunito', 'font:oxanium', 'font:michroma']) assert.ok(got.includes(k), `${k} is missing`)
+  assert.deepEqual(got.filter((k) => /footstep|ambience/.test(k)), [], 'a theme brings no sounds')
+})
+test('background sounds are packed where they are heard, not wherever the word stands', () => {
+  const quiet = packed(`const PLANETS = [{ kind: 'lava', seed: 3 }, 'station', 'fan', 'mine']; b.add('station', 1, C, { name: 'Toll' }); g.ambience('spaceship_interior'); sky(['harbour'])`)
+  assert.deepEqual(quiet.filter((k) => k.startsWith('ambience:')), ['ambience:spaceship_interior'])
+  for (const [code, k] of [[`g.world({ biome: 'volcano' })`, 'ambience:lava'], [`g.ambience(['rain', 'city'])`, 'ambience:rain_light'], [`g.sky({ weather: 'storm' })`, 'ambience:rain_heavy'], [`g.sfx('campfire', { loop: true })`, 'ambience:campfire'], [`const L = [{ biome: 'autumn' }]; g.world({ biome: L[0].biome })`, 'ambience:wind_reeds'], [`const PLACES = ['tavern']; g.ambience(PLACES[0])`, 'ambience:tavern'], [`for (const biome of ['lava', 'volcano']) g.world({ biome, size: 9 })`, 'ambience:lava']]) assert.ok(packed(code).includes(k), `${k} is missing for ${code}`)
+})

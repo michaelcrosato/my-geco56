@@ -2,7 +2,7 @@
 import type { Game, Plugin, SceneFn } from '../game'
 import type { Entity } from '../core/entity'
 import { Player } from '../input/input'
-import { check, fail, guard, pickNamed } from '../core/errors'
+import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import { hasIcon, iconSvg } from './icons'
 import { Hud } from './hud'
@@ -18,7 +18,7 @@ import { hex, legible, recolour, rgbOf } from './tint'
 export { Hud } from './hud'
 export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, SlotOptions, Crosshair } from './hud'
 export type { MenuOptions, MenuItemOptions } from './menu'
-export type { EndOptions, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem } from './shell'
+export type { ChoiceOptions, EndOptions, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem } from './shell'
 export type { SayOptions, SpeakOptions, AskOptions } from './talk'
 export type { ThemeName } from './themes'
 export { iconSvg } from './icons'
@@ -72,6 +72,8 @@ declare module '../game' {
     win(o?: EndOptions): void
     /** The round is lost: shows the losing panel with another try. */
     lose(o?: EndOptions): void
+    /** The record kept by g.win({ best }) or g.lose({ best }): g.best('Time') of what is being played, g.best('Time', 'level_2') of another level or mode. */
+    best(name: string, of?: string | number): number | undefined
     /** Opens the pause menu. Escape, Start and the touch button do this by themselves. */
     pause(): void
     /** Closes the pause menu and goes on. */
@@ -105,7 +107,7 @@ export class Ui {
   tall = false; short = false
   /** The heads-up displays of this scene: the shared one first. */
   huds: Hud[] = []
-  private css = document.createElement('style'); private fit = new Set<() => void>(); private due: { t: number; fn: () => void }[] = []; private extra = ''
+  private css = document.createElement('style'); private fit = new Set<() => void>(); private due: { t: number; fn: () => void }[] = []; private extra = ''; /** Fonts that were missed, to say so once. */ private lost = new Set<string>()
   constructor(readonly g: Game) {
     this.tv = (g.inputs as any).devices?.tv ?? (g.tool.device === 'tv' || TV.test(navigator.userAgent)); this.touch = !this.tv && (navigator.maxTouchPoints > 0 && (matchMedia('(pointer: coarse)').matches || !!g.tool.device?.match(/phone|portrait|tablet/)))
     this.css.id = 'geco-ui'; document.head.appendChild(this.css)
@@ -123,7 +125,7 @@ export class Ui {
     for (const k of ['accent', 'accentInk', 'ink', 'good', 'warn', 'bad', 'hud'] as const) if (own[k] !== undefined && !/^#[0-9a-f]{6}$/i.test(own[k])) fail(`g.ui.theme(): ${k} is "${own[k]}".`, 'Write colours as #rrggbb, for example #ff8800.')
     if (own.paper !== undefined && !/^(#[0-9a-f]{6}|rgba?\([\d.,\s]+\))$/i.test(own.paper)) fail(`g.ui.theme(): paper is "${own.paper}".`, 'Write it as #rrggbb, or rgba(20,10,30,.85) to let the picture shine through.')
     const c = this.current = recolour(def, own), plain = hex(rgbOf(c.paper)), mine = !!(own.accent || own.paper); this.themeName = base; this.extra = o.css ?? ''
-    const face = (n: string, where: string) => { const m = this.g.assets.meta('font', n); if (m) return `'${m.family ?? n}'`; if (n !== def.font && n !== def.title) throw this.g.assets.missing('font', n, where); return `'${n}'` }
+    const face = (n: string, where: string) => { const m = this.g.assets.meta('font', n); if (m) return `'${m.family ?? n}'`; if (n !== def.font && n !== def.title) throw this.g.assets.missing('font', n, where); if (!this.lost.has(n)) { this.lost.add(n); warn(`The theme "${base}" is written in the font "${n}", which is not in this build.`, `The build packs it when the theme's name stands in quotes in your code; for a name that is put together while running add game({ assets: ['${def.font}', '${def.title}'] }).`) } return `'${n}'` }
     const s = this.g.root.style, set = (k: string, v: string) => s.setProperty(`--g-${k}`, v), back = /mono|vt323|press|pixel/.test(c.font) ? 'monospace' : /alegreya|playfair|cormorant|elite/.test(c.font) ? 'Georgia,serif' : "'Trebuchet MS',system-ui,sans-serif"
     for (const [k, v] of Object.entries({ ink: c.ink, paper: c.paper, line: c.line, accent: c.accent, 'accent-ink': c.accentInk, 'accent-dark': dark(c.accent), 'accent-light': light(c.accent), glow: fadeTo(c.accent, 0.5), hot: o.accent || !c.hot ? bright(c.accent) : c.hot, strong: mine ? legible(c.accent, plain) : onPaper(c.accent, c.paper), mark: legible(c.accent, plain, 2.6), dear: legible(c.bad, plain, 3), good: c.good, warn: c.warn, bad: c.bad, hud: c.hud, shade: c.shade, stage: c.stage, lift: c.lift, font: `${face(c.font, 'theme font')},${back}`, title: `${face(c.title, 'theme title')},${back}` })) set(k, v)
     for (const [k, v] of [['own', legible(c.accent, plain, 4)], ['lit', bright(c.accent)]]) if (mine) set(k, v); else s.removeProperty(`--g-${k}`)
@@ -204,7 +206,7 @@ export const uiPlugin: Plugin = {
     const ui = g.ui = new Ui(g), s = ui.shell
     g.option = (id) => s.option(id)
     g.win = (o) => s.end(true, check(o, 'EndOptions', 'g.win') ?? {}); g.lose = (o) => s.end(false, check(o, 'EndOptions', 'g.lose') ?? {})
-    g.pause = () => s.pause(); g.resume = () => s.resume()
+    g.best = (name, of) => s.best(name, of); g.pause = () => s.pause(); g.resume = () => s.resume()
     g.menu = (o) => ui.boxes.open(check(o, 'MenuOptions', 'g.menu'))
     g.say = (who, text, o) => ui.talk.say(who, text, check(o, 'SayOptions', 'g.say') ?? {})
     g.speak = (who, text, o) => ui.talk.speak(who, text, check(o, 'SpeakOptions', 'g.speak') ?? {})
