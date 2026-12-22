@@ -45,16 +45,18 @@ export class Ghosts {
     toColor(o.color ?? '#7fc8ff', mat.uniforms.uColor.value); mat.uniforms.uFade.value = { x: 1, y: o.power ?? 1 }
     const x = e as any, batched = !!x.slot, ob: Object3D = batched ? x.real() : e._ob, ghost: Ghost = { meshes: [], age: 0, life: o.seconds ?? 0.35, mat, bones: [] }; if (!batched) ob.updateWorldMatrix(true, false)
     ob.traverseVisible((n) => {
-      const m = n as SkinnedMesh; if (!m.isMesh || /_lod\d$/.test(m.name)) return; const a = m.material as any; if (!Array.isArray(a) && (a.transparent || a.visible === false)) return
+      const m = n as SkinnedMesh; if (!m.isMesh || /_lod\d$/.test(m.name) || !(m.layers.mask & 1) || !m.geometry.attributes.normal) return; const a = m.material as any; if (!Array.isArray(a) && (a.transparent || a.visible === false)) return
       let c: Mesh
       if (m.isSkinnedMesh) { m.skeleton.update(); const s = new Skeleton(m.skeleton.bones, m.skeleton.boneInverses); (s.boneMatrices as Float32Array).set(m.skeleton.boneMatrices!.subarray(0, s.boneMatrices!.length)); s.computeBoneTexture(); s.update = () => {}; const k = new SkinnedMesh(m.geometry, mat); k.bindMode = m.bindMode; k.bind(s, m.bindMatrix); k.bindMatrixInverse.copy(m.bindMatrixInverse); ghost.bones.push(s); c = k }
       else c = new Mesh(m.geometry, mat)
       if (batched) { m.updateMatrixWorld(); e._ob.updateMatrix(); c.matrix.multiplyMatrices(e._ob.matrix, m.matrixWorld) } else c.matrix.copy(m.matrixWorld)
       c.matrixAutoUpdate = false; c.matrixWorldNeedsUpdate = true; c.frustumCulled = false; c.renderOrder = 40; this.scene.add(c); ghost.meshes.push(c)
     })
+    // Creatures are drawn all together: a still copy of one stands in for it.
+    if (!ghost.meshes.length && x.still) { const c = x.still(mat) as Mesh; c.castShadow = false; c.renderOrder = 40; c.frustumCulled = false; c.userData.own = true; this.scene.add(c); ghost.meshes.push(c) }
     if (ghost.meshes.length) this.live.push(ghost); else this.spare.push(mat)
   }
-  private end(x: Ghost) { for (const m of x.meshes) m.removeFromParent(); for (const b of x.bones) b.dispose(); if (this.spare.length < 16) this.spare.push(x.mat) }
+  private end(x: Ghost) { for (const m of x.meshes) { m.removeFromParent(); if (m.userData.own) m.geometry.dispose() } for (const b of x.bones) b.dispose(); if (this.spare.length < 16) this.spare.push(x.mat) }
   frame(dt: number) {
     for (let i = this.orders.length - 1; i >= 0; i--) {
       const q = this.orders[i]; if (!q.e.alive) { this.orders.splice(i, 1); continue }

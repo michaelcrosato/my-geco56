@@ -14,33 +14,16 @@ import { Mover } from './controller'
 import { hiddenBody, mergeSkinned, shadowBody, recolor } from './merge'
 import { Face } from './face'
 import { plantFeet, type FootState } from './ik'
+import { ABOVE, Skills, type HeroOptions } from './skills'
 
 export interface HoldOptions { /** Library model in the right hand. */ right?: string; /** In the left hand, such as a shield or a torch. */ left?: string; /** On the back. */ back?: string; /** On the head. */ head?: string }
-export interface CharacterOptions extends EntityOptions {
-  /** true: the player at this device steers it. Or pass one of g.players. */
-  control?: boolean | Player
-  /** How the camera follows it when a player steers it. Default 'third'. false leaves the camera alone. */
-  camera?: CameraMode | CameraOptions | false
-  /** Running speed in metres per second. Default 5.5. */
-  speed?: number
-  /** Walking speed, used for a half-pushed stick. Default 2. */
-  walk?: number
-  /** Speed while the sprint action is held. Default 1.5 times speed. */
-  sprint?: number
-  /** Jump height in metres. Default 1.5. 0 for no jumping. */
-  jump?: number
-  /** Jumps before it must land again. 2 is a double jump. */
-  jumps?: number
+export interface CharacterOptions extends EntityOptions, HeroOptions {
   /** Control in the air, 0..1. Default 0.55. */
   air?: number
-  /** How quickly it turns to the way it walks. Default 14. */
-  turn?: number
   /** Metres tall. Default is the model's own height. */
   tall?: number
   /** Library models to carry: a name for the right hand, or { right, left, back, head }. */
   hold?: string | HoldOptions
-  /** Always faces where the camera looks and steps sideways, as in shooters. */
-  strafe?: boolean
   /** Recolours the whole body: a colour, a material name or options. */
   mat?: MaterialLike
   /** Tints clothes and skin towards a colour, keeping the texture. */
@@ -49,10 +32,6 @@ export interface CharacterOptions extends EntityOptions {
   colors?: Record<string, Tint>
   /** Other moves in place of the usual ones: { idle: 'guard', run: 'sprint' }. */
   moves?: Record<string, string>
-  /** Half its width for collisions, in metres. */
-  radius?: number
-  /** Highest step it walks up. Default 0.4. */
-  step?: number
   /** Seconds the body stays after death. Default 4. */
   corpse?: number
   /** Metres per second a fall may reach without harm; faster falls hurt. Default never. */
@@ -77,15 +56,16 @@ export interface PlayOptions {
 /** Fallbacks when a skeleton has no such move. */
 const INSTEAD: Record<string, string[]> = {
   idle_alert: ['idle'], sprint: ['run'], run: ['walk'], walk: ['run'], back: ['walk', 'run'], strafe_left: ['walk', 'run'], strafe_right: ['walk', 'run'], crouch: ['idle'], crouch_walk: ['walk'], jump: ['fall', 'idle'], fall: ['jump', 'idle'], land: [], roll: ['dodge'], dodge: ['roll'], attack2: ['attack'], attack3: ['attack2', 'attack'], heavy: ['attack3', 'attack'], punch: ['attack'], punch2: ['punch', 'attack'], spin: ['heavy', 'attack'], stab: ['attack'], dash_attack: ['attack3', 'attack'], kick: ['punch', 'attack'],
-  hit_big: ['hit'], knockdown: ['die'], die2: ['die'], stun: ['idle'], swim: ['walk'], swim_idle: ['idle'], climb: ['walk'], carry: ['walk'], push: ['walk'], cast_big: ['cast'], shoot: ['cast', 'attack'], rifle_shoot: ['shoot'], rifle_aim: ['aim'], bow_shoot: ['shoot'], throw: ['attack'], block: ['idle_alert', 'idle'], cheer: ['wave'], dance2: ['dance'], zombie_walk: ['walk'], zombie_idle: ['idle'], zombie_attack: ['attack'],
+  hit_big: ['hit'], knockdown: ['die'], die2: ['die'], stun: ['idle'], swim: ['walk'], swim_idle: ['idle'], climb: ['walk'], climb_idle: ['climb', 'idle'], ledge_hang: ['glide', 'climb_idle'], ledge_up: ['climb_up', 'jump'], rope_hang: ['glide', 'climb_idle'], glide: ['fall'], slide_loop: ['crouch', 'idle'], carry: ['walk'], push: ['walk'], cast_big: ['cast'], shoot: ['cast', 'attack'], rifle_shoot: ['shoot'], rifle_aim: ['aim'], bow_shoot: ['shoot'], throw: ['attack'], block: ['idle_alert', 'idle'], cheer: ['wave'], dance2: ['dance'], zombie_walk: ['walk'], zombie_idle: ['idle'], zombie_attack: ['attack'],
 }
 /** Finds the shared names among a model's own clip names. */
 const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _q2 = new Quaternion(), UP = new Vector3(0, 1, 0), _f = new Frustum(), _m = new Matrix4(), _s = new Sphere()
 
+/** What it looks like while it does something special. */
+export const POSES: Record<string, string> = { wall: 'climb_idle', hang: 'ledge_hang', pull: 'jump', climb: 'climb', rope: 'climb', rail: 'crouch', zip: 'rope_hang', glide: 'glide', pound: 'slide_loop', slide: 'slide_loop' }
+
 /** Somebody with a skeleton: walks, runs, jumps, fights, talks. */
-/** Views in which walls may stand between the camera and the hero. */
-const ABOVE = new Set(['top', 'iso', 'group', 'side'])
 export class Character extends Entity {
   override actor = true
   /** Metres tall, and the height of the eyes. */
@@ -103,7 +83,8 @@ export class Character extends Entity {
   modelName: string
   /** @internal */ pivot = new Object3D(); model: Object3D
   /** Seconds it keeps sliding after a push. */ private slip = 0
-  private wish = new Vector3(); private run = true; private jumpsLeft = 0; private lastGround = 0; private rising = false; private mix = new Map<string, number>(); private lean = 0; private pitch = 0; private squash = 0; private lookQ = { yaw: 0, pitch: 0 }; private far = 0; private clipOf = new Map<string, Baked | null>(); private held = new Map<string, Object3D>(); private vyMax = 0; private stepT = 0; private opts: CharacterOptions; private burst?: { v: Vector3; t: number; total: number; drag: number }
+  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number;
+  private run = true; private jumpsLeft = 0; private lastGround = 0; private rising = false; private mix = new Map<string, number>(); private lean = 0; private pitch = 0; private squash = 0; private lookQ = { yaw: 0, pitch: 0 }; private far = 0; private clipOf = new Map<string, Baked | null>(); private held = new Map<string, Object3D>(); private vyMax = 0; private stepT = 0; private opts: CharacterOptions; private burst?: { v: Vector3; t: number; total: number; drag: number }
 
   constructor(g: Game, model: string, o: CharacterOptions) {
     super(g, o, new Object3D())
@@ -117,7 +98,7 @@ export class Character extends Entity {
     this.rig = rigFor(g, model, md.root, md.meta.rig); this.anim = new Animator(this.rig, this.model)
     this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     this.mover = new Mover(g, this, { radius: this.radius, height: this.height, step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
-    this.addBody()
+    this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`); this._reach = md.meta.rig === 'universal' ? 1.17 : 0.98
     if (o.hold) { const h = typeof o.hold === 'string' ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, name] of Object.entries(h)) if (name) this.hold(slot as any, name) }
     if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
     this.layer(0); this.anim.pose()
@@ -148,6 +129,7 @@ export class Character extends Entity {
     for (const g2 of groups) if (!g2.children.length) g2.removeFromParent(); for (const m of rigid) { if (/_lod\d$/.test(m.name)) m.removeFromParent(); m.castShadow = m.receiveShadow = true; m.frustumCulled = false }
   }
   // ---- moves ----
+  /** @internal */ _clip(move: string) { return this.clip(move) }
   private clip(move: string, must = false): Baked | null {
     let b = this.clipOf.get(move); if (b !== undefined) return b
     const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, info: any = fam ? a.manifest[`data:rig/${fam}`] : undefined, named = this.opts.moves?.[move] ?? md.meta.instead?.[move] ?? move
@@ -194,10 +176,13 @@ export class Character extends Entity {
   get grounded() { return this.mover.grounded }
   /** Flat speed in metres per second. */
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
-  /** Jumps, if it can. height in metres. */
-  jumpUp(height = this.jumpHeight, sound = true) {
-    if (height <= 0) return false
-    this.vel.y = Math.sqrt(2 * this.g.physics.gravity * 1.15 * height); this.mover.free = 0.12; this.mover.grounded = false; this.lastGround = 1; this.rising = true; this.squash = 0.16; this.emit('jump'); if (sound) this.g.sfx?.('jump', { at: this, volume: 0.5 }); return true
+  /** What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …. */
+  get doing() { return this.skills.doing }
+  /** @internal */ _fresh() { this.jumpsLeft = this.jumps - 1; this.rising = false; this.vyMax = 0 }
+  /** Jumps, if it can. height in metres. how is passed on to on('jump'): 'ground', 'air', 'wall' …. */
+  jumpUp(height = this.jumpHeight, how = 'ground') {
+    if (height <= 0) return false; const m = this.mover
+    this.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; this.lastGround = 1; this.rising = how !== 'stomp'; this.squash = 0.16; this.emit('jump', how); if (how !== 'stomp') this.g.sfx?.('jump', { at: this, volume: 0.5 }); return true
   }
   /** A quick burst of speed: a dash, or a roll that cannot be hurt. */
   dash(o: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number } = {}) {
@@ -211,25 +196,25 @@ export class Character extends Entity {
     if (this.strafe) this.yaw = i.yaw
     this.crouching = has('crouch') && i.down('crouch')
     const fast = has('sprint') && i.down('sprint') && !this.crouching
-    this.wish.copy(i.dir); const len = this.wish.length(); this.run = len > 0.55; this.sprinting = fast && len > 0.55
-    if (this.rooted > 0) return
+    this.wish.copy(i.dir); const own = this.skills.read(p), len = this.wish.length(); this.run = len > 0.55; this.sprinting = fast && len > 0.55
+    if (this.rooted > 0 || own) return
     if (has('jump') && this.jumpHeight > 0) {
       const ready = this.mover.grounded || this.lastGround < 0.1
-      if (ready ? i.pressed('jump', 0.13) : this.jumpsLeft > 0 && i.pressed('jump')) { if (!ready) this.jumpsLeft--; else this.jumpsLeft = this.jumps - 1; this.jumpUp(); if (!ready && this.can('roll') && this.jumps > 1) this.play('roll', { seconds: 0.5, fade: 0.08 }) }
+      if (ready ? i.pressed('jump', 0.13) : this.jumpsLeft > 0 && i.pressed('jump')) { if (!ready) this.jumpsLeft--; else this.jumpsLeft = this.jumps - 1; this.jumpUp(this.jumpHeight * this.skills.spring, ready ? 'ground' : 'air'); if (!ready && this.can('roll') && this.jumps > 1) this.play('roll', { seconds: 0.5, fade: 0.08 }) }
       // Letting go early makes a smaller hop.
-      if (this.rising && !i.down('jump')) { this.rising = false; this.vel.y = Math.min(this.vel.y, Math.sqrt(2 * this.g.physics.gravity * 1.15 * this.jumpHeight) * 0.62) }
+      if (this.rising && !i.down('jump')) { this.rising = false; this.vel.y = Math.min(this.vel.y, this.mover.rise(this.jumpHeight) * 0.62) }
     }
     if (has('roll') && i.pressed('roll', 0.15) && this.mover.grounded) this.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, this.speed * 1.45), safe: 0.4, drag: 1.1 })
-    if (has('dash') && i.pressed('dash', 0.15)) this.dash({ seconds: 0.22, speed: Math.max(15, this.speed * 2.8), safe: 0.18, move: this.can('dodge') ? 'dodge' : undefined })
   }
   sprinting = false
   /** @internal */ _move(dt: number) {
     if (this.parent) return
     if (this._route && this.alive) { this.mover.grounded = true; this.mover.air = 0; this.layer(dt); return }
-    const v = this.vel, m = this.mover, g = this.g.physics.gravity
+    const v = this.vel, m = this.mover
     if (this.player && this.steers && this.alive) this.steer(dt)
     if (!this.alive) this.wish.set(0, 0, 0)
     if (this.rooted > 0) this.rooted -= dt
+    const was = this.skills.state; if (this.skills.step(dt)) { this.burst = undefined; this.vyMax = 0; this.lastGround = this.mover.grounded ? 0 : 1; if (this.skills.state === 'dash' && was !== 'dash' && this.can('dodge')) this.play('dodge', { seconds: 0.3, fade: 0.05 }); else if (this.skills.state === 'pull' && was !== 'pull') this.play('ledge_up', { seconds: this.skills.span + 0.12, fade: 0.05 }); else if (this.skills.state && was !== this.skills.state) this.stop(0.06); this.layer(dt); return } if (was && this.mover.grounded) { this.squash = -0.1 }
     const top = (this.swimming ? (this.sprinting ? this.speed * 0.75 : this.speed * 0.52) : this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace * (this.blocking ? 0.45 : 1), stopped = this.rooted > 0
     if (this.burst) { const b = this.burst; b.t += dt; const k = Math.pow(Math.max(0, 1 - b.t / b.total), 1 / Math.max(0.2, b.drag)) ; v.x = b.v.x * k; v.z = b.v.z * k; if (b.t >= b.total) this.burst = undefined }
     else {
@@ -239,7 +224,7 @@ export class Character extends Entity {
     }
     const flew = m.air, before = m.grounded
     if (this.afloat(dt)) { m.move(dt); m.air = 0; if (!this.strafe && this.wish.lengthSq() > 0.01) this.yaw = dampAngle(this.yaw, yawOf(this.wish.x, this.wish.z), 5, dt); this.vyMax = 0; this.layer(dt); return }
-    if (!m.grounded) { v.y -= g * (v.y < 0 ? 1.45 : 1.15) * dt; v.y = Math.max(v.y, -45); if (v.y <= 0) this.rising = false; this.vyMax = Math.min(this.vyMax, v.y) }
+    if (!m.grounded) { m.fall(dt, this.rising); if (v.y <= -1.7) this.rising = false; this.vyMax = Math.min(this.vyMax, v.y) }
     m.move(dt)
     this.lastGround = m.grounded ? 0 : this.lastGround + dt
     if (m.grounded && !before && flew > 0.12) {
@@ -249,7 +234,7 @@ export class Character extends Entity {
     }
     if (m.grounded) this.vyMax = 0
     // Facing
-    if (!this.strafe && !this.burst && !stopped && this.wish.lengthSq() > 0.01) this.yaw = dampAngle(this.yaw, yawOf(this.wish.x, this.wish.z), this.turnRate, dt)
+    if (!this.strafe && !this.burst && !stopped && this.wish.lengthSq() > 0.01) this.skills.turn(this.wish.x, this.wish.z, dt, this.turnRate)
     this.layer(dt); this.steps(dt)
   }
   /** Is it swimming? Deep water carries it with its head out; pressing jump leaps out of it. */ swimming = false
@@ -287,7 +272,9 @@ export class Character extends Entity {
   private layer(dt: number) {
     const s = this.pacing, target = new Map<string, number>(), m = this.mover; let cycle = 0
     const move = (name: string) => { const o = this.opts.moves?.[name]; return o ?? name }
-    if (this.swimming) { const k = clamp(s / Math.max(0.5, this.walkSpeed)), c = this.clip('swim'); this.want(target, 'swim_idle', 1 - k); this.want(target, 'swim', k); if (c) cycle = clamp(s / ((c.speed || 2) * this.stride), 0.7, 1.7) / c.dur }
+    const act = this.skills.state, pose = POSES[act]; this.anim.rate = 1
+    if (pose) { const S = this.skills, moving = Math.abs(S.rate) > 0.3; this.want(target, act === 'climb' || act === 'rope' ? moving ? 'climb' : act === 'rope' && s > 1.5 ? 'rope_hang' : 'climb_idle' : pose, 1); if (act === 'climb' || act === 'rope') this.anim.rate = moving ? S.rate * 0.42 : 1 }
+    else if (this.swimming) { const k = clamp(s / Math.max(0.5, this.walkSpeed)), c = this.clip('swim'); this.want(target, 'swim_idle', 1 - k); this.want(target, 'swim', k); if (c) cycle = clamp(s / ((c.speed || 2) * this.stride), 0.7, 1.7) / c.dur }
     else if (!m.grounded && m.air > 0.09 && dt > 0) this.want(target, this.vel.y > 1 ? 'jump' : 'fall', 1)
     else if (s < 0.25) this.want(target, this.crouching ? 'crouch' : this.blocking ? 'block' : this.rest, 1)
     else {

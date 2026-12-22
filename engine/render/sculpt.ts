@@ -3,7 +3,8 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullR
 import type { Game, Plugin } from '../game'
 import { check, fail, suggest } from '../core/errors'
 import { clamp, fbm, noise3, Rng, toColor, type Tint } from '../core/math'
-import { boxGeometry, Prop, type PropOptions } from '../world/props'
+import { boxGeometry, Prop, type PropOptions, type Steered } from '../world/props'
+import type { Hero } from '../char/hero'
 import { partsOf } from './batch'
 
 export interface SculptOptions {
@@ -256,9 +257,11 @@ function smoothNormals(r: Raw) {
 /** A model made with g.model. Place it as often as you like: tower.put({ pos: [3, 4] }). */
 export class Sculpture {
   constructor(readonly g: Game, readonly root: Object3D, readonly o: SculptOptions, readonly id: string) {}
-  /** Puts a copy in the world. It stands on pos, and is solid unless body is 'none'. */
+  /** Puts a copy in the world. It stands on pos, and is solid unless body is 'none'. With control: true a player steers it: it walks, jumps, has the skills you give it, and looks alive by itself (docs: characters). */
+  put(o: PropOptions & Steered): Hero
+  put(o?: PropOptions): Prop
   put(o: PropOptions = {}): Prop {
-    check(o, 'PropOptions', 'model.put'); const real = () => this.root.clone(true), e = new Prop(this.g, o, this.id + (o.shadow === false ? 'n' : ''), () => partsOf(this.root, o.shadow !== false), real), sh = this.o.shape ?? 'hull'
+    check(o, 'PropOptions', 'model.put'); const real = () => this.root.clone(true); if (o.control !== undefined) return this.g._hero(o, real, 'model.put'); const e = new Prop(this.g, o, this.id + (o.shadow === false ? 'n' : ''), () => partsOf(this.root, o.shadow !== false), real), sh = this.o.shape ?? 'hull'
     if (o.body !== 'none' && !(o.body === undefined && sh === 'none')) this.g.physics.add(e, { shape: (sh === 'none' ? 'box' : sh) as any, ...o }, real()); e._batch(); return e
   }
   /** A plain three.js copy, to attach to something or use as a pickup. */

@@ -162,7 +162,7 @@ export class Input {
     const f = this.forced, { index } = this.g.inputs; if (!f) return
     let bits = 0; for (const n of f.hold) bits |= 1 << index.get(n)!; for (const n of f.press) bits |= 1 << index.get(n)!
     f.press.clear(); v.setUint32(0, bits >>> 0, true)
-    const yaw = f.yaw ?? this.yaw, s = Math.sin(yaw), c = Math.cos(yaw), move = f.dir ? [-f.dir.x * c + f.dir.z * s, f.dir.x * s + f.dir.z * c] : f.move
+    const rig = this.player.camera, yaw = f.yaw ?? (rig.mode === 'side' ? rig.yaw : this.yaw), s = Math.sin(yaw), c = Math.cos(yaw), move = f.dir ? [-f.dir.x * c + f.dir.z * s, f.dir.x * s + f.dir.z * c] : f.move
     v.setUint16(10, Math.round((wrapAngle(yaw) / Math.PI * 0.5 + 0.5) * 65535), true); v.setInt16(12, Math.round((f.pitch ?? this.pitch) * 10000), true)
     if (move) for (const i of [0, 1]) v.setInt8(8 + i, Math.round(clamp(move[i], -1, 1) * 127))
     if (!f.point && !f.tap && !f.down) return

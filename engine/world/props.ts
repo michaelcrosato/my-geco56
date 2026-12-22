@@ -7,8 +7,11 @@ import type { MaterialLike } from '../render/materials'
 import type { BodyOptions } from '../physics/physics'
 import type { Lamp } from '../render/renderer'
 import type { Tint } from '../core/math'
+import type { HeroOptions } from '../char/skills'
+import type { Hero } from '../char/hero'
+import type { Player } from '../input/input'
 
-export interface PropOptions extends EntityOptions, BodyOptions {
+export interface PropOptions extends EntityOptions, BodyOptions, HeroOptions {
   /** Recolours or replaces the surface. */
   mat?: MaterialLike
   /** Casts a shadow. Default true. */
@@ -18,7 +21,7 @@ export interface PropOptions extends EntityOptions, BodyOptions {
   /** Lights the lamp, candle or torch: true, or a colour. Its place comes from the model. */
   lit?: boolean | Tint
 }
-export interface ShapeOptions extends EntityOptions, BodyOptions {
+export interface ShapeOptions extends EntityOptions, BodyOptions, HeroOptions {
   /** Metres: one number, or [width, height, depth]. */
   size?: number | [number, number, number]
   /** Radius, for round shapes. */
@@ -31,6 +34,8 @@ export interface ShapeOptions extends EntityOptions, BodyOptions {
   round?: number
   shadow?: boolean
 }
+/** Something with legs: control says who steers it. */
+export type Steered = { control: boolean | Player }
 const _m = new Matrix4()
 
 /** A thing drawn in a batch with its copies until you touch its object. */
@@ -105,13 +110,15 @@ const shapes: Record<string, (o: ShapeOptions, tile: number) => { geo: BufferGeo
 }
 declare module '../game' {
   interface Game {
+    /** @internal gives a model legs */ _hero(o: PropOptions, real: () => Object3D, where: string): Hero
+    prop(name: string, o: PropOptions & Steered): Hero
     /** Places a library model. It stands on pos and is solid unless you say body: 'none'. Search names with ./geco find */
     prop(name: string, o?: PropOptions): Prop
-    /** A box, centred on pos. */ box(o: ShapeOptions): Prop
-    /** A ball, centred on pos. */ ball(o: ShapeOptions): Prop
-    cylinder(o: ShapeOptions): Prop
-    cone(o: ShapeOptions): Prop
-    capsule(o: ShapeOptions): Prop
+    /** A box, centred on pos. */ box(o: ShapeOptions & Steered): Hero; box(o: ShapeOptions): Prop
+    /** A ball, centred on pos. */ ball(o: ShapeOptions & Steered): Hero; ball(o: ShapeOptions): Prop
+    cylinder(o: ShapeOptions & Steered): Hero; cylinder(o: ShapeOptions): Prop
+    cone(o: ShapeOptions & Steered): Hero; cone(o: ShapeOptions): Prop
+    capsule(o: ShapeOptions & Steered): Hero; capsule(o: ShapeOptions): Prop
     /** A ring standing upright: r is its radius, h its thickness. */ ring(o: ShapeOptions): Prop
     /** A slope rising towards +Z. */ ramp(o: ShapeOptions): Prop
     /** A flat sheet facing up. */ plane(o: ShapeOptions): Prop
@@ -130,6 +137,7 @@ export const propsPlugin: Plugin = {
     const finish = (opt: ShapeOptions, geo: BufferGeometry, key: string, mat: any, body: BodyOptions['shape'], half: number, where: string) => {
       const o = { ...opt }; if (Array.isArray(o.pos) && o.pos.length === 2) o.pos = [o.pos[0], g.groundAt(o.pos[0], o.pos[1]) + half, o.pos[1]]
       const mesh = () => { const m = new Mesh(geo, mat); m.castShadow = opt.shadow !== false && !mat.transparent; m.receiveShadow = true; const h = new Object3D(); h.add(m); return h }
+      if (opt.control !== undefined) return g._hero(opt, mesh, where)
       const e = new Prop(g, o, key, () => partsOf(mesh(), opt.shadow !== false), mesh)
       if (opt.body !== 'none') { const h = mesh(); g.physics.add(e, { shape: body, ...opt }, h) }
       void where; e._batch(); return e
@@ -140,13 +148,14 @@ export const propsPlugin: Plugin = {
       check(o, 'ShapeOptions', 'g.mesh'); const mat = g.materials.get(o.mat, 'g.mesh mat'); geometry.computeBoundingBox()
       return finish(o, geometry, `${geometry.uuid}|${mat.uuid}`, mat, o.shape ?? 'auto', -geometry.boundingBox!.min.y, 'g.mesh')
     }
-    g.prop = (name, o = {}) => {
+    g.prop = ((name: string, o: PropOptions = {}) => {
       if (typeof name !== 'string') fail('g.prop() needs a model name first.', "Example: g.prop('barrel', { pos: [2, 3] }). Search names with: ./geco find barrel")
       check(o, 'PropOptions', `g.prop('${name}')`); const md = g.assets.model(name, 'g.prop'), opt = { ...o }
       if (opt.tall && md.meta.size) opt.scale = opt.tall / md.meta.size[1]
       if (!opt.name) opt.name = name; delete opt.lit
       const mat = o.mat !== undefined ? g.materials.get(o.mat, `g.prop('${name}') mat`) : null
       const real = () => { const c = md.root.clone(true); for (const k of [...c.children]) if (/_lod\d$/.test(k.name)) c.remove(k); if (mat) c.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }); return c }
+      if (o.control !== undefined) return g._hero(opt, real, `g.prop('${name}')`)
       const e = new Prop(g, opt, `${name}|${mat?.uuid ?? ''}|${o.shadow !== false}`, () => { const p = partsOf(md.root, o.shadow !== false); if (mat) for (const x of p) x.material = mat; return p }, real)
       const col = md.meta.col ?? 'auto'
       if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (col === 'trunk' ? 'cylinder' : o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, col === 'trunk' && !o.shape ? trunkOf(md.meta.trunk) : real())
@@ -156,6 +165,6 @@ export const propsPlugin: Plugin = {
         e.lamp = g.light({ pos: [p.x, p.y, p.z], color: o.lit === true ? fire ? '#ffb066' : '#ffe9c4' : o.lit, power: 1, range: /candle\b|candle_/.test(name) ? 5 : 9, flicker: fire ? 0.35 : 0, glow: true })
       }
       return e
-    }
+    }) as Game['prop']
   },
 }

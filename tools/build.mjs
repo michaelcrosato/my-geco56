@@ -70,7 +70,7 @@ export function chooseAssets(words, catalog, extra = []) {
   addByCalls(needs.words, words.calls ?? new Set(), (w) => list.includes(w) && may(words, w, 'needs'), add)
   for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }
   // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
-  const moves = new Set(words); for (const w of words) for (const m of needs.moves[w] ?? []) moves.add(m)
+  const moves = new Set(words); for (const w of [...words, ...words.calls ?? []]) for (const m of needs.moves[w] ?? []) moves.add(m)
   for (const m of [...chosen.values()]) {
     const rig = m.rig && catalog.rigs[m.rig]; if (!rig) continue
     const want = new Set(moves); for (const w of moves) if (rig.also && Object.hasOwn(rig.also, w)) for (const x of rig.also[w]) want.add(x)
