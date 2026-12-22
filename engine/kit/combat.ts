@@ -147,7 +147,7 @@ export interface ShootOptions {
 }
 /** Something flying: an arrow, a bolt, a grenade. */
 export class Shot extends Entity {
-  dir = new Vector3(); left: number; hits = new Set<Entity>(); spin = 0; /** @internal */ readonly _hue = new Color(); _thick = 0.12; _long = 1
+  dir = new Vector3(); left: number; hits = new Set<Entity>(); spin = 0; /** @internal */ readonly _glow = new Color(); _thick = 0.12; _long = 1
   /** The object that flies. A streak of light has none until you ask for it. */
   get object() { if (!this._ob.parent && this.alive) this.g.scene.add(this._ob); return this._ob }
   constructor(g: Game, readonly o: ShootOptions, pos: Vector3, vel: Vector3, object: Object3D) { super(g, { pos: [pos.x, pos.y, pos.z], life: o.life ?? 3, tag: 'shot', team: o.from?.team }, object); this.vel.copy(vel); this.left = o.pierce ?? 0; this.aimAlong() }
@@ -360,7 +360,7 @@ export const combatPlugin: Plugin = {
       }
       const ob = new Object3D(); const curved = !!(o.homing || o.gravity || o.bounces); if (o.model) { const m = g.assets.model(o.model, 'g.shoot model').root.clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) }
       const s = new Shot(g, o, start!, dir.multiplyScalar(speed), ob)
-      if (!o.model) { ob.removeFromParent(); const r = (o.r ?? 0.12) * (o.scale ?? 1); s._thick = r; s._long = o.length ?? (curved || o.trail === false ? r * 4 : clamp(speed * 0.045, r * 5, 14)); toColor(o.color ?? '#ffb347', s._hue); (streaks.get(g) ?? streaks.set(g, new Streaks(g)).get(g)!).list.push(s as Streak) }
+      if (!o.model) { ob.removeFromParent(); const r = (o.r ?? 0.12) * (o.scale ?? 1); s._thick = r; s._long = o.length ?? (curved || o.trail === false ? r * 4 : clamp(speed * 0.045, r * 5, 14)); toColor(o.color ?? '#ffb347', s._glow); (streaks.get(g) ?? streaks.set(g, new Streaks(g)).get(g)!).list.push(s as Streak) }
       if (o.trail !== false && (o.model || curved)) (g as any).trail?.(s, { color: o.color ?? (o.model ? '#ffffff' : '#ffb347'), width: (o.r ?? 0.12) * 1.4, seconds: 0.18 }); return s
     }
 

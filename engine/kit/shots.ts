@@ -5,7 +5,7 @@ import type { Entity } from '../core/entity'
 import { LIGHT } from './garage/bodyshop'
 
 /** A shot as the layer sees it. */
-export interface Streak extends Entity { _hue: Color; _thick: number; _long: number }
+export interface Streak extends Entity { _glow: Color; _thick: number; _long: number }
 export class Streaks {
   readonly list: Streak[] = []; private mesh?: Mesh<InstancedBufferGeometry, ShaderMaterial>; private a!: InstancedBufferAttribute; private b!: InstancedBufferAttribute; private c!: InstancedBufferAttribute; private room = 0
   constructor(readonly g: Game) {}
@@ -32,7 +32,7 @@ void main() { float y = vQ.y < 0.0 ? vQ.y : max( 0.0, vQ.y - vL ), r = length( v
     const A = this.a.array as Float32Array, B = this.b.array as Float32Array, C = this.c.array as Float32Array
     for (const s of L) {
       const v = s.vel, speed = v.length() || 1, k = s._jump ? 1 : alpha, x = s._p0.x + (s.pos.x - s._p0.x) * k, y = s._p0.y + (s.pos.y - s._p0.y) * k, z = s._p0.z + (s.pos.z - s._p0.z) * k, len = Math.min(s._long, speed * Math.max(0, s.age - (1 - k) / 60)) / speed, o = n++ * 4
-      A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = s._thick * s.scale.x; B[o] = x - v.x * len; B[o + 1] = y - v.y * len; B[o + 2] = z - v.z * len; C[o] = s._hue.r; C[o + 1] = s._hue.g; C[o + 2] = s._hue.b; C[o + 3] = s.visible ? 1 : 0
+      A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = s._thick * s.scale.x; B[o] = x - v.x * len; B[o + 1] = y - v.y * len; B[o + 2] = z - v.z * len; C[o] = s._glow.r; C[o + 1] = s._glow.g; C[o + 2] = s._glow.b; C[o + 3] = s.visible ? 1 : 0
     }
     const m = this.mesh!, r = this.g.render; if (m.parent !== this.g.scene) this.g.scene.add(m); m.visible = true; m.geometry.instanceCount = n; m.material.uniforms.uPixel.value = 2 * Math.tan(r.rigs[0].three.fov * Math.PI / 360) / Math.max(200, r.height)
     for (const a of [this.a, this.b, this.c]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true }
