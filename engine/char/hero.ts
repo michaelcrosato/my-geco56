@@ -12,9 +12,11 @@ import { Prop } from '../world/props'
 import { Character } from './character'
 import { Walker } from './creature-walk'
 import { Lively } from './lively'
-import { hiddenTwins } from './merge'
-import { ABOVE, gearOf, Skills, type HeroOptions } from './skills'
-import { loadsOf, makeCarry, makeLadder, makeRail, makeUpdraft, Rope, showGlider, stepLoads, type CarryOptions, type LadderOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
+import { hiddenTwins, showHidden } from './merge'
+import { Veil } from './veil'
+import { gearOf, Skills, type HeroOptions } from './skills'
+import { loadsOf, makeCarry, makeLadder, makeRail, makeUpdraft, Rope, showGlider, showStrap, stepLoads, type CarryOptions, type LadderOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
+import { clearDrops, dropShadows } from './drop'
 import { makeRun, runsOf, type Run, type RunOptions } from './run'
 export { Rope } from './gear'
 export { Run, clockText } from './run'
@@ -40,7 +42,7 @@ export class Hero extends Prop {
   /** How hard it is to push aside. A grown person is 1. */ weight: number
   /** How much it squashes, stretches, leans and bobs by itself: 1 is normal, 0 leaves all of that to you. */ lively = 1
   /** @internal */ readonly wish = new Vector3(); readonly _reach = 1; readonly walker: Walker; readonly model: Object3D
-  private run = true; private pivot = new Object3D(); private life2: Lively; private drawn = 0; private stepped = 0; private twins?: Mesh[]; private gone = 0
+  private run = true; private pivot = new Object3D(); private life2: Lively; private drawn = 0; private stepped = 0; private twins?: Mesh[]; private veil = new Veil(this); private gone = 0
 
   constructor(g: Game, o: EntityOptions & HeroOptions & { name?: string }, real: () => Object3D, where: string) {
     const model = real(); super(g, { ...o, tag: o.tag }, 'hero', () => [], () => new Object3D())
@@ -101,7 +103,7 @@ export class Hero extends Prop {
     super._place(alpha); const M = this.walker?.mover; if (!M || !this.life2) return; if (!this.parent) this._ob.position.y += M.lift; const now = this.g.time + alpha * STEP, dt = clamp(now - this.drawn, 0, 0.1); this.drawn = now
     if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw, grounded: M.grounded, doing: this.doing, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }
     else if (!this.alive) { this.gone = Math.min(1, this.gone + dt * 5); this.pivot.scale.set(1 + this.gone * 0.5, Math.max(0.04, 1 - this.gone), 1 + this.gone * 0.5) }
-    const p = this.player, above = !!p && !p.bot && ABOVE.has(p.camera.mode); if (above && !this.twins) this.twins = hiddenTwins(this.model, p!.color); if (this.twins) for (const t of this.twins) t.visible = above && this.alive
+    const k = this.player ? this.veil.update(dt) : 0; if (k && !this.twins) this.twins = hiddenTwins(this.model); if (this.twins) showHidden(this.twins, k, this.veil.color)
   }
   /** @internal */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
   /** @internal */ _afterDeath() { this.addTag('corpse'); this.skills.stop(); this.wish.set(0, 0, 0); this.gone = 0; for (const c of this.body?.colliders ?? []) c.setEnabled(false); this.g.fx?.('puff', this.center, { scale: this.height }); this.g.after(4, () => { if (!this.alive) this.remove() }) }
@@ -132,7 +134,7 @@ export const heroPlugin: Plugin = {
     g.ladder = (o) => makeLadder(g, check(o, 'LadderOptions', 'g.ladder')); g.rope = (o) => { check(o, 'RopeOptions', 'g.rope'); const h = o.h ?? 5, r = new Rope(g, o, h); gearOf(g).climb.push({ e: r, kind: 'rope', h, out: new Vector3(0, 0, 1), w: 0.2, swing: r.swing, at: (s, out) => r.at(s, out) }); return r }
     g.rail = (points, o = {}) => makeRail(g, points, check(o, 'RailOptions', 'g.rail')); g.updraft = (o) => makeUpdraft(g, check(o, 'UpdraftOptions', 'g.updraft')); g.carry = (e, o = {}) => makeCarry(g, e, check(o, 'CarryOptions', 'g.carry')); g.run = (who, o = {}) => makeRun(g, who, check(o, 'RunOptions', 'g.run'))
   },
-  sceneStart(g) { const x = gearOf(g); x.climb.length = x.rails.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
+  sceneStart(g) { clearDrops(g); const x = gearOf(g); x.climb.length = x.rails.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
   postTick(g, dt) { if (loadsOf(g).length) stepLoads(g, dt); for (const r of runsOf(g)) r.tick(dt) },
-  frame(g, dt) { for (const p of g.players) if (p.entity && (p.entity as any).skills?.glide && (p.entity instanceof Character || (p.entity as Hero).skills.glider && p.entity instanceof Hero)) showGlider(g, p.entity, g.paused ? 0 : dt); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
+  frame(g, dt) { if (!g.paused) dropShadows(g); for (const p of g.players) if (p.entity && (p.entity as any).skills?.glide && (p.entity instanceof Character || (p.entity as Hero).skills.glider && p.entity instanceof Hero)) showGlider(g, p.entity, g.paused ? 0 : dt); for (const p of g.players) if ((p.entity as any)?._strap) showStrap(g, p.entity); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
 }

@@ -171,6 +171,7 @@ export class Touch {
     else if (usesPointer) { f.role = 'point'; this.points(p) }
     else if (looks) { f.role = 'look'; if (this.count('look') === 2) this.pinch = null }
     else if (aims) f.role = 'aim'
+    else if (d.inputs.taps) f.role = 'done'
     else {
       // Nothing to look at or aim at: the free space belongs to the buttons. Without a stick, two buttons share the screen.
       const b = !usesMove && this.buttons.length === 2 ? this.buttons[across < w / 2 ? 0 : 1] : this.near(x, y, 2.4, 40) ?? this.buttons[0]
@@ -217,9 +218,11 @@ export class Touch {
     const f = this.fingers.get(e.pointerId), d = this.d, p = d.touchPlayer; if (!f) return
     this.touchedAt = performance.now(); this.fingers.delete(e.pointerId); if (!p) return
     const { point } = d.seat(p), short = !lost && !f.far, held = performance.now() - f.t
-    if (f.role === 'stick') { this.sx = this.sy = 0; this.rim = false; this.home() }
+    // A short touch that went nowhere is a tap on the world, unless it was on the stick itself.
+    const tap = d.inputs.taps && short && held < 260 && !d.inputs.usesPointer && !this.filming && Math.hypot(f.x - this.rest.x, f.y - this.rest.y) > this.rest.r * 1.15
+    if (f.role === 'stick') { if (tap) point.tap(...d.view.spot(p, f.x, f.y)); this.sx = this.sy = 0; this.rim = false; this.home() }
     else if (f.role === 'button') { const b = f.b!; if (!b.a.toggle && b.finger === f.id) this.let(b); if (b.a.aim) this.aimEl.classList.remove('on') }
-    else if (f.role === 'aim') this.aimEl.classList.remove('on')
+    else if (f.role === 'aim' || f.role === 'done') { this.aimEl.classList.remove('on'); if (tap && !this.filming) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'look') { this.pinch = null; if (short && held < 260) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'point' && !this.pinch) point.release(short && held < 450)
     else if (f.role === 'point') {

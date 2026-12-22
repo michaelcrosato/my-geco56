@@ -67,11 +67,27 @@ test('the side view stays calm in small jumps, the view from behind stays out of
   const bad = await s.eval(async (g) => { let bad = 0; for (const [x, z, n] of [[0, 1, 120], [1, 0, 90], [-1, 0, 60], [0, -1, 90]]) { g.player.input.set({ dir: { x, z } }); for (let i = 0; i < n; i++) { await __geco.tick(1); __geco.draw(1 / 60); if (g.physics.overlap(g.camera.three.position, 0.08).some((e) => e.is('block'))) bad++ } } return bad }); assert.equal(bad, 0, 'never inside a wall')
   await s.eval((g) => g.camera.follow(g.state.hero, { mode: 'rail', path: [[0, 0, 40], [0, 0, 80]] })); await put(s, { dir: { x: 0, z: 0 } }); await film(1.5); const d = await s.eval((g) => g.camera.three.position.z - g.state.hero.pos.z); assert.ok(Math.abs(d + 7) < 0.8, `follows behind on the line: ${d}`); assert.deepEqual(await s.errors(), []); await s.close()
 })
-test('every kind of hero shows behind walls when seen from above', async () => {
+test('every kind of hero shows behind a wall when seen from above, but not behind a post, over a low wall, at once or in a film', async () => {
+  const look = (g, at) => { const [wall] = g.all(at), h = g.state.hero, y = g.camera.yaw; h.pos.set(wall.pos.x + Math.sin(y) * 0.9, 0, wall.pos.z + Math.cos(y) * 0.9); h.vel.set(0, 0, 0); h._snap() }, seen = (g) => { let n = 0; g.scene.traverseVisible((x) => { if (x.name === 'hidden') n++ }); return n > 0 }
   for (const body of Object.values(BODY)) {
-    const s = await play(yard(body).replace(`camera: 'side'`, `camera: 'iso'`), cfg); await s.run(0.2); await s.eval(() => __geco.draw())
-    assert.ok(await s.eval((g) => { let n = 0; g.scene.traverseVisible((x) => { if (x.name === 'hidden') n++ }); return n > 0 })); await s.close()
+    const s = await play(yard(body).replace(`camera: 'side'`, `camera: 'iso'`) + `; const W = (x: number, w: number, h: number, tag: string) => g.box({ pos: [x, h / 2, -40], size: [w, h, 0.3], tag }); g.box({ pos: [0, -0.5, -40], size: [90, 1, 30] }); W(0, 6, 4, 'wall'); W(20, 0.2, 4, 'post'); W(-20, 6, 0.3, 'low')`, cfg)
+    const at = async (tag, frames) => { await s.eval(look, tag); return s.eval(async (g, [n, f]) => { for (let i = 0; i < n; i++) { await __geco.tick(1); __geco.draw(1 / 60) } return eval(f)(g) }, [frames, String(seen)]) }
+    assert.equal(await at('wall', 5), false, 'not at once'); assert.equal(await at('wall', 40), true, 'behind a wall'); assert.equal(await at('post', 40), false, 'not behind a post'); assert.equal(await at('low', 40), false, 'not for its feet')
+    await s.eval((g) => { g.filming = true }); assert.equal(await at('wall', 40), false, 'not in a film'); await s.close()
   }
+})
+test('a round shadow lies below whoever is in the air, on the first thing there, and goes when it lands', async () => {
+  for (const body of Object.values(BODY)) {
+    const s = await play(yard(body) + `; g.box({ pos: [30, 1, 0], size: [4, 2, 4] }); g.box({ pos: [30, -0.5, 0], size: [40, 1, 9] }); g.ball({ pos: [36, 3, 0], r: 0.3, body: 'none', shadow: 'drop' })`, cfg); await s.run(0.5)
+    const marks = () => s.eval(async (g) => { __geco.draw(1 / 60); return g.fx.system.decals.list.filter((d) => d._kind === 8 && d._life === Infinity).map((d) => [d.pos.x, d.pos.y, d.w, d.opacity]) }), go = (y) => s.eval(async (g, y) => { const h = g.state.hero; h.pos.set(30, y, 0); h.vel.set(0, 0, 0); await __geco.tick(5); h.vel.set(0, 0, 0) }, y)
+    assert.equal((await marks()).length, 1, 'only the ball, which asked for it'); await go(4); const low = (await marks()).find((m) => Math.abs(m[0] - 30) < 0.5); await go(9); const high = (await marks()).find((m) => Math.abs(m[0] - 30) < 0.5)
+    assert.ok(low && high && Math.abs(low[1] - 2) < 0.02 && high[2] < low[2] && high[3] < low[3], JSON.stringify([low, high])); await s.run(3); assert.equal((await marks()).length, 1, 'gone after landing'); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
+test('a hero fills a good part of the picture from the side and from above, more on a phone; tall says how many metres are seen', async () => {
+  const share = async (device, camera) => { const s = await play(`g.box({ pos: [0, -0.5, 0], size: [90, 1, 90] }); g.state.h = g.character('ranger_f', { pos: [0, 0], control: true, camera: ${JSON.stringify(camera)} })`, { ...cfg, device }); await s.run(0.5); const k = await s.eval((g) => { __geco.draw(1 / 60); const h = g.state.h, c = g.camera.three; c.updateMatrixWorld(); const a = h.pos.clone().project(c), p = h.pos.clone(); p.y += h.height; return (p.project(c).y - a.y) / 2 }); assert.deepEqual(await s.errors(true), []); await s.close(); return k }
+  const side = await share('desktop', 'side'), iso = await share('desktop', 'iso'), phone = await share('phone', 'side'), own = await share('desktop', { mode: 'side', tall: 18 })
+  assert.ok(side > 0.14 && side < 0.19, `side ${side}`); assert.ok(iso > 0.1 && iso < 0.18, `iso ${iso}`); assert.ok(phone > side * 1.15, `phone ${phone}`); assert.ok(Math.abs(own - 1.79 / 18) < 0.012, `tall ${own}`)
 })
 test('both courses of the example can be won', async () => {
   const dir = new URL('../examples/climb/', import.meta.url), files = Object.fromEntries(['models', 'bot', 'course', 'ridge', 'peak'].map((f) => [f + '.ts', fs.readFileSync(new URL(f + '.ts', dir), 'utf8')])), main = fs.readFileSync(new URL('main.ts', dir), 'utf8')
@@ -93,4 +109,17 @@ test('things without legs, ropes without a height and lines without a length are
     g.state.r = [t(() => g.rope({ at: [5, 5] })), t(() => g.rope({ at: [5, 9, 0], h: -3 })), t(() => g.rail([[0, 0, 0], [0, 0, 0]])), t(() => g.updraft({ at: [0, 0], r: -1 })), t(() => g.camera.follow(h, { mode: 'rail', path: [[0, 0], [0, 0]] }))]; g.box({ pos: [0, 5], skills: true })`, cfg)
   const r = await s.eval((g) => g.state.r); for (const [i, like] of [/how high/, /h is -3/, /0\.00 metres/, /r is -1/, /no length/].entries()) assert.match(r[i], like, `mistake ${i}: ${r[i]}`)
   assert.match(JSON.stringify(await s.errors(true)), /has no legs[\s\S]*control: true/); await s.close()
+})
+test('hands and feet are where the hero holds on: walls, edges, rails and lines, on long and on short limbs', async () => {
+  for (const who of ['toy_knight', 'ranger_f', 'toon_tiger']) {
+    const s = await play(yard(`g.character('${who}', o)`) + `; g.rail([[30, 7, 0], [46, 5, 0]], { hang: true })`, { ...cfg, config: cfg.config.replace("'ranger_f'", "'ranger_f', 'toon_tiger'") })
+    const hold = (x, y, move, doing) => s.eval(async (g, [x, y, move, doing]) => {
+      const h = g.state.hero, V = h.pos.constructor; g.player.input.set({ move: [0, 0], hold: [] }); h.skills.stop(); h.skills.again = 0; h.vel.set(0, 0, 0); h.pos.set(x, y, 0); h._snap(); g.player.input.set({ move })
+      for (let i = 0; i < 90 && h.doing !== doing; i++) await __geco.tick(1); if (doing === 'hang') g.player.input.set({ move: [0, 0] }); for (let i = 0; i < 18; i++) { await __geco.tick(1); if (i === 0) g.camera.cut(); __geco.draw(1 / 60) } const p = (n) => h.part(n).toArray(); return { doing: h.doing, H: h.height, top: h.pos.y + h.height * (h._strap ?? h._reach), hands: [p('left'), p('right')], feet: [p('footL'), p('footR')], pos: h.pos.toArray() }
+    }, [x, y, move, doing])
+    const wall = await hold(11.4, 6, [1, 0], 'wall'); assert.equal(wall.doing, 'wall'); for (const [x] of wall.hands) assert.ok(Math.abs(x - 12.5) < 0.24, `${who}: hands on the wall, ${x}`)
+    const edge = await hold(6.5, who === 'toy_knight' ? 1.8 : 1.2, [1, 0], 'hang'); assert.equal(edge.doing, 'hang'); for (const [x, y] of edge.hands) assert.ok(Math.abs(y - 3) < 0.22 && Math.abs(x - 7) < 0.4, `${who}: hands on the edge, ${x} ${y}`)
+    const rail = await hold(-29, 2.4, [-1, 0], 'rail'); assert.equal(rail.doing, 'rail'); const f = rail.feet; assert.ok(Math.abs(f[0][0] - f[1][0]) > rail.H * 0.07, `${who}: one foot before the other`); for (const [, y] of f) assert.ok(y - rail.pos[1] < rail.H * 0.13, `${who}: feet on the rail, ${y - rail.pos[1]}`)
+    const line = await hold(31, 7 - rail.H, [1, 0], 'zip'); assert.equal(line.doing, 'zip'); const low = line.top - Math.max(...line.hands.map((p) => p[1])); assert.ok(low < line.H * (who === 'toy_knight' ? 0.6 : 0.16), `${who}: hangs by its hands, ${low}`); assert.deepEqual(await s.errors(), []); await s.close()
+  }
 })

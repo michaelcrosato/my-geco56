@@ -70,6 +70,7 @@ export interface Nimble extends Entity {
   /** Leaves the ground. */ jumpUp(height?: number, how?: string): boolean
   /** Has all its jumps again. */ _fresh(): void
   /** How high its hands reach, in body heights. */ readonly _reach: number
+  /** The same for a line it hangs from by a strap, where its arms are shorter than its head. */ readonly _strap?: number
 }
 /** Something to climb: a ladder or a rope. */
 export interface Climbable { e: Entity; kind: 'climb' | 'rope'; /** Metres of it. */ h: number; /** The way it faces. */ out: Vector3; w: number; /** A place on it, so far from its foot (ladder) or its top (rope). */ at(s: number, out: Vector3): Vector3; swing?: { x: number; z: number; vx: number; vz: number; rider?: Entity; pushX: number; pushZ: number } }
@@ -112,6 +113,7 @@ export class Skills implements SkillsOptions {
     const s = e.pacing; return e.crouching ? 'crouch' : s < 0.25 ? 'stand' : s > (e.walkSpeed + e.speed) / 2 ? 'run' : 'walk'
   }
   /** @internal Balls and those that hover have no use for walls and ledges. */ get floats() { const o = (this.e as any).walker?.o; return !!o && (o.ball || o.hover > 0) }
+  /** @internal The way up along the rope it hangs on, for show. */ _up(out: Vector3) { const w = this.climb?.swing; return w ? out.set(-Math.sin(w.x), Math.sqrt(Math.max(0.05, 1 - Math.sin(w.x) ** 2 - Math.sin(w.z) ** 2)), -Math.sin(w.z)) : out.set(0, 1, 0) }
   /** Lets go of whatever it holds on to. */
   stop() { if (this.state) this.set('') }
   private set(s: Doing | '') {
@@ -223,12 +225,12 @@ export class Skills implements SkillsOptions {
   private mount(): boolean {
     const e = this.e, m0 = e.mover!, list = gearOf(e.g).rails, p = e.pos; if (!list.length || this.again > 0) return false
     for (const r of list) {
-      if (!r.e.alive) continue; const y = p.y + (r.hang ? e.height * e._reach : 0); if (p.x < r.lo.x - 1 || p.x > r.hi.x + 1 || p.z < r.lo.z - 1 || p.z > r.hi.z + 1 || y < r.lo.y - 1 || p.y > r.hi.y + 1 || !r.hang && e.vel.y > 1) continue
+      if (!r.e.alive) continue; const y = p.y + (r.hang ? e.height * (e._strap ?? e._reach) : 0); if (p.x < r.lo.x - 1 || p.x > r.hi.x + 1 || p.z < r.lo.z - 1 || p.z > r.hi.z + 1 || y < r.lo.y - 1 || p.y > r.hi.y + 1 || !r.hang && e.vel.y > 1) continue
       let best = 0.75, k = -1; const near = 0.42 + e.radius * 0.5; for (let i = 0; i < r.points.length; i++) { const q = r.points[i], dy = r.hang ? q.y - clamp(q.y, p.y + e.height * 0.4, y) : q.y - y, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < near + r.step && Math.abs(dy) < 0.5 + Math.max(0, -e.vel.y / 60) && d + Math.abs(dy) < best + r.step) { best = d + Math.abs(dy) - r.step; k = i } }
       if (k < 0) continue; this.s = k * r.step; r.along(this.s, _t); let v = e.vel.x * _t.x + e.vel.z * _t.z; if (Math.abs(v) < 1) v = (e.wish.x * _t.x + e.wish.z * _t.z || Math.sin(e.yaw) * _t.x + Math.cos(e.yaw) * _t.z) >= 0 ? 1 : -1
       // Nobody means to leave by the end they have just come on at.
       if (!r.closed && (v < 0 ? this.s < 2.5 : this.s > r.length - 2.5) && r.length > 5) { if (Math.abs(v) > r.speed * 1.2) continue; v = -v }
-      this.rail = r; this.rate = 0; this.set(r.hang ? 'zip' : 'rail'); this.rail = r; if (r.hang) m0.lift = clamp(p.y - (r.points[k].y - e.height * e._reach), -0.7, 0.7); this.rate = Math.sign(v) * Math.max(Math.abs(v), r.speed * 0.75); this.v.copy(_t).multiplyScalar(this.rate); e._fresh(); this.left = this.dashes; this.air = 0; this.armed = false; this.same.set(0, 0, 0); e.g.sfx?.('clank', { at: e, volume: 0.35 }); return true
+      this.rail = r; this.rate = 0; this.set(r.hang ? 'zip' : 'rail'); this.rail = r; if (r.hang) m0.lift = clamp(p.y - (r.points[k].y - e.height * (e._strap ?? e._reach)), -0.7, 0.7); this.rate = Math.sign(v) * Math.max(Math.abs(v), r.speed * 0.75); this.v.copy(_t).multiplyScalar(this.rate); e._fresh(); this.left = this.dashes; this.air = 0; this.armed = false; this.same.set(0, 0, 0); e.g.sfx?.('clank', { at: e, volume: 0.35 }); return true
     }
     return false
   }
@@ -291,7 +293,7 @@ export class Skills implements SkillsOptions {
         const r = this.rail!; if (!r.e.alive) { this.set(''); return false } r.along(this.s, _t); let a = this.rate; const G = e.g.physics.gravity; a -= G * 0.75 * _t.y * dt; const base = r.speed, d = Math.sign(a) || 1; if (Math.abs(a) < base) a += d * 9 * dt; else if (Math.abs(a) > base * 1.05) a -= d * (Math.abs(a) - base) * 0.35 * dt; if (_t.y * d > 0.1 && Math.abs(a) < base * 0.6) a = d * base * 0.6; a = clamp(a, -26, 26); this.s += a * dt
         if (r.closed) this.s = (this.s % r.length + r.length) % r.length
         else if (this.s >= r.length || this.s <= 0) { this.v.copy(_t).multiplyScalar(a); this.set(''); e.vel.copy(this.v); if (e.vel.y > -1) e.vel.y += 2.5; m.free = 0.1; m.grounded = false; this.again = 0.4; return false }
-        this.rate = a; r.at(this.s, _a); this.v.copy(_t).multiplyScalar(a); v.copy(this.v); const y = _a.y - (r.hang ? e.height * e._reach : 0), k = 1 - Math.exp(-26 * dt); e.pos.x = _a.x + (e.pos.x + v.x * dt - _a.x) * (1 - k); e.pos.z = this.plane === 'x' ? e.pos.z : _a.z + (e.pos.z + v.z * dt - _a.z) * (1 - k); e.pos.y = y + (e.pos.y + v.y * dt - y) * (1 - k); m.grounded = false; m.air = 0.2; this.settle(dt)
+        this.rate = a; r.at(this.s, _a); this.v.copy(_t).multiplyScalar(a); v.copy(this.v); const y = _a.y - (r.hang ? e.height * (e._strap ?? e._reach) : 0), k = 1 - Math.exp(-26 * dt); e.pos.x = _a.x + (e.pos.x + v.x * dt - _a.x) * (1 - k); e.pos.z = this.plane === 'x' ? e.pos.z : _a.z + (e.pos.z + v.z * dt - _a.z) * (1 - k); e.pos.y = y + (e.pos.y + v.y * dt - y) * (1 - k); m.grounded = false; m.air = 0.2; this.settle(dt)
         if (r.hang) { const f = this.cast(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z, 0, -1, 0, e.height * 0.6 + 0.02); if (f && this.t > 0.2) { e.pos.y += e.height * 0.6 - f.timeOfImpact; this.set(''); return false } }
         this.tilt += (clamp(e.wish.x * v.z - e.wish.z * v.x, -1, 1) - this.tilt) * 0.15; this.turn(v.x, v.z, dt, 20); if (!r.hang && e.g.clock.tick % 3 === 0) e.g.fx?.('sparks', e.pos, { scale: 0.5, amount: 0.35, sfx: false, light: false }); return true
       }

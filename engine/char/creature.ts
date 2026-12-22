@@ -1,6 +1,6 @@
 // Creatures grown from a description: g.creature('panda', { pos: [2, 3] }). See creature-kinds.ts for what they can be,
 // creature-grow.ts for how a description becomes a body, creature-moves.ts for what they can do.
-import { BackSide, BufferGeometry, Color, Euler, Float32BufferAttribute, Frustum, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Quaternion, Sphere, SphereGeometry, Vector3, WebGLRenderTarget } from 'three'
+import { BackSide, BufferGeometry, Color, Euler, Float32BufferAttribute, Frustum, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Quaternion, Sphere, SphereGeometry, Vector3, Vector4, WebGLRenderTarget } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
@@ -14,11 +14,15 @@ import { mesh } from './creature-mesh'
 import { Herd, SLOT, WIDTH, type Grown } from './creature-draw'
 import { blush, KINDS, resolve, shift, unknown, type CreatureKind, type CreatureLookOptions, type Resolved } from './creature-kinds'
 import { ALIAS, CH, FACES, findMove, GAITS, moveName, MOVES, type Face, type MoveDef } from './creature-moves'
-import { cadence, Pose, type Drive, type Playing } from './creature-pose'
+import { cadence, Pose, type Drive, type Playing, type Reach } from './creature-pose'
+import type { Telegraph } from '../fx/decals'
 import { GROUPS } from '../physics/physics'
 import { Walker } from './creature-walk'
 import { leave, type Leaves } from '../kit/status'
-import { ABOVE, Skills, type HeroOptions } from './skills'
+import { openAt } from '../ai/body'
+import { Skills, type HeroOptions } from './skills'
+import { Veil } from './veil'
+import { Perch } from './perch'
 export { KINDS, type CreatureKind, type CreatureLookOptions, type CreatureColorsOptions, type CreatureSizesOptions } from './creature-kinds'
 export type { MoveDef } from './creature-moves'
 
@@ -111,6 +115,33 @@ export interface CreatureStrikeOptions {
   /** Runs for each thing it hits. */
   hit?: (target: any, damage: number) => void
 }
+export interface CreatureReachOptions {
+  /** What it stretches: 'arm' or 'paw' (the nearer one), 'left', 'right', 'tentacle', 'tail' or 'neck'. Default the first of these it has. */
+  limb?: 'arm' | 'paw' | 'left' | 'right' | 'tail' | 'neck' | 'tentacle'
+  /** Seconds of warning, with a mark on the ground, before it comes down. Default 1. */
+  warn?: number
+  /** Seconds it lies there, open to blows as if it were the body, before it draws back. Default 0.6. */
+  seconds?: number
+  /** Default 15. */
+  damage?: number
+  /** Radius of the blow in metres. Default suits its size. */
+  size?: number
+  /** How hard it knocks away, in metres per second. Default 7. */
+  push?: number
+  /** Lifts what it hits. Default 4. */
+  lift?: number
+  /** Only things with this tag. Default: everything with health that is not on the same team. */
+  tag?: string
+  /** Colour of the mark, or false for none. */
+  mark?: Tint | false
+  /** Sound of the blow, or false for none. */
+  sfx?: string | false
+  /** Runs for each thing it hits. */
+  hit?: (target: any, damage: number) => void
+}
+/** A limb that is out: where it is going, whether it lies there now, and which one. */
+export interface Reaching { at: Vector3; down: boolean; limb: string; /** Half its width in metres. */ r: number }
+interface Grab { limb: Reach['limb']; to: Vector3; t: number; warn: number; stay: number; landed: boolean; back: number; size: number; o: CreatureReachOptions; mark?: Telegraph; hits: Entity[]; done: (l: Entity[]) => void; now: Reach }
 export type Expression = keyof typeof FACES | (string & {})
 
 const plants = new Map<string, Plant>(), _m = new Matrix4(), _r = new Matrix4(), _q = new Quaternion(), _t = new Quaternion(), _p = new Vector3(), _s = new Vector3(), _a = new Vector3(), _up = new Vector3(0, 1, 0), _e = new Euler(), _sphere = new Sphere()
@@ -120,6 +151,8 @@ const MATERIALS: Record<string, [number, number, number]> = { soft: [0.72, 0.4, 
 /** How the body acts out getting about on the spot. */
 const MIMED: Record<typeof GAITS[number], Partial<Drive>> = { idle: {}, walk: { ahead: 1.5 }, run: { ahead: 4, run: 1 }, sprint: { ahead: 5.5, run: 1 }, fall: { up: -9, grounded: false }, fly: { ahead: 3 }, back: { ahead: -1.4 }, strafe: { side: 1.6 } }
 interface Act { play: Playing; t: number; marks: [number, () => void][]; next: number; done: (finished: boolean) => void; over: boolean }
+/** Seconds in which a limb falls on its place, and draws back again. */
+const FALL = 0.14, BACK = 0.55
 /** May a strike b? */
 const foe = (a: Entity, b: Entity, tag?: string) => b !== a && b.alive && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 const girth = (e: Entity): number => (e as any).radius ?? 0.5
@@ -145,7 +178,7 @@ export class Creature extends Entity {
   /** Carries out where it wants to go. */ walker?: Walker
   /** @internal */ _pose!: Pose; _row = -1; _phase = 0; _pp = 0
   private plant!: Plant; private grown!: Grown; private unit = 1; private look0: CreatureLookOptions; private own?: Record<string, MoveDef>; private acts: Act[] = []; private odd = false; private fights: boolean; private stay: number; private tall?: number
-  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: creature.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach = 0.92; private acted = ''; /** How quickly it turns to the way it walks. Default by its build. */ turnRate?: number; private wide?: number
+  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: creature.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach = 0.92; private acted = ''; private veil = new Veil(this); private perch?: Perch; private clings?: Playing; /** How quickly it turns to the way it walks. Default by its build. */ turnRate?: number; private wide?: number
   private gait = -1; private quarry?: Entity; private tired = 0; private ready = 0; private lull?: Act; private lullName = 'idle'; private grow?: { from: number; to: number; t: number; s: number }; private riding = false
   private blink = 0; private blinkBy = 0; private blinkIn = new Color(); private paint = new Color(); private paintBy = 0; private sockets = new Map<string, Object3D>(); private mime: Partial<Drive> | null = null; private wait = 0; private level = 0; private charging = 0; private tumble = 0; private spin = new Vector3(); private mood = 0; private rosy = 0; private coat = 0
   private watched?: Place; private glance = 0; private curious = false; private gaze = { x: 0, y: 0, z: 1 }; private lastYaw = 0; private drive: Drive = { side: 0, ahead: 0, turn: 0, up: 0, grounded: true, phase: 0, run: 0, sx: 0, sz: 0, yaw: 0, px: 0, py: 0, pz: 0, unit: 1, jumped: true, wet: false, gaze: null }
@@ -174,7 +207,7 @@ export class Creature extends Entity {
     const d = dress(herd, this._row, m, p, this.height); this.rosy = d.rosy; this.coat = d.coat; for (const n of this.sockets.values()) n.userData.at = undefined
   }
   /** @internal */ _fur(herd: Herd, share: number) { herd.data[(this._row * WIDTH + SLOT.extra) * 4] = this.coat * share; herd.mesh.getMatrixAt(this._row, _m); herd.fur.wrap(this._row, this.grown.ids[this.furry > 330 ? 0 : 1], _m) }
-  /** @internal shows it behind walls to its player */ _hide(herd: Herd) { const p = this.player; if (!p || p.bot || !this.alive || !this.visible || !ABOVE.has(p.camera.mode) || !herd.mesh.getVisibleAt(this._row)) return; herd.mesh.getMatrixAt(this._row, _m); herd.behind.add1(this._row, this.grown.ids[1], _m, _c.set(p.color).lerp(_white, 0.25)) }
+  /** @internal shows it behind walls to its player */ _hide(herd: Herd, dt: number) { const k = this.veil.update(dt); if (!k || !herd.mesh.getVisibleAt(this._row)) return; herd.mesh.getMatrixAt(this._row, _m); _c.set(this.veil.color); herd.behind.add1(this._row, this.grown.ids[1], _m, _c4.set(_c.r, _c.g, _c.b, k)) }
   /** Middle of the body, for aiming and effects. */
   get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z) }
   /** Where the eyes are. */
@@ -210,7 +243,8 @@ export class Creature extends Entity {
     this.tired = s.rest ?? seconds + 0.35; if (s.safe) this.safe = Math.max(this.safe, s.safe); if (!this.strafe || s.move) this.yaw = yawOf(d.x, d.z); this.walker.dash(d.x / l, d.z / l, s.speed ?? this.speed * 2.3, seconds, s.drag)
     this.play(s.move ?? 'dash', s.move ? { fade: 0.03, seconds: seconds * 1.15 } : { fade: 0.03 }); this._pose.bump(2.5); this.sound('dash', 0.4); this.emit('dash'); return true
   }
-  push(v: Vector3) { super.push(v); const w = this.walker; if (!w) return; if (v.x * v.x + v.z * v.z > 1) w.knock(); if (v.y > 1) { w.mover.free = Math.max(w.mover.free, 0.1); w.mover.grounded = false } }
+  /** Nothing for physics: 'none': the game moves it, and nothing would stop it again. */
+  push(v: Vector3) { const w = this.walker; if (!w) return; super.push(v); if (v.x * v.x + v.z * v.z > 1) w.knock(); if (v.y > 1) { w.mover.free = Math.max(w.mover.free, 0.1); w.mover.grounded = false } }
   /** Sends it flying, tumbling head over heels until it has landed and got up again. */
   launch(v: { x: number; y: number; z: number }, seconds = 0.9) { this.vel.set(v.x, v.y, v.z); this.walker?.knock(seconds); if (this.mover) { this.mover.grounded = false; this.mover.free = Math.max(0.12, this.walker!.o.hover > 0 ? seconds * 0.7 : 0) } this.tumble = seconds; const l = Math.hypot(v.x, v.z) || 1; this.spin.set(v.z / l * 9, 0, -v.x / l * 9); this.expression('dizzy', seconds + 0.6); return this }
   /** Goes limp and tumbles, then gets up. */
@@ -264,26 +298,66 @@ export class Creature extends Entity {
    */
   strike(o: CreatureStrikeOptions = {}): Promise<Entity[]> | false {
     check(o, 'CreatureStrikeOptions', `${this.label}.strike`); const g = this.g as any; if (!this.alive || this.tumble > 0 || g.time < this.ready) return false
-    const name = o.move ?? 'attack', t = this.timing(name), speed = o.speed ?? 1, lands = o.at ?? t.hit / speed, recover = o.recover ?? Math.min(t.seconds / speed, lands + 0.2), range = o.range ?? this.radius + 0.75 * this.height + this.reach, cos = Math.cos((o.arc ?? 2) / 2)
+    const name = o.move ?? 'attack', t = this.timing(name), speed = o.speed ?? 1, lands = o.at ?? t.hit / speed, recover = o.recover ?? Math.min(t.seconds / speed, lands + 0.2), range = o.range ?? this.radius + 0.75 * this.height + this.longer, cos = Math.cos((o.arc ?? 2) / 2)
     this.ready = g.time + recover; this.rooted = Math.max(this.rooted, lands + 0.08); this.blocking = false; let near: Entity | undefined, best = range * 1.7 + 0.5
-    if (o.aim !== false) for (const e of this.g.entities) if (foe(this, e, o.tag) && Math.abs(e.pos.y - this.pos.y) < this.height + 1) { const d = this.dist(e) - girth(e); if (d < best && (!this.player || Math.abs(angleTo(this.yaw, yawOf(e.pos.x - this.pos.x, e.pos.z - this.pos.z))) < 1.9)) { best = d; near = e } }
+    if (o.aim !== false) for (const e of this.g.entities) if (foe(this, e, o.tag)) { const r = openAt(e, this.pos, _at); if (Math.abs(_at.y - this.pos.y) > this.height + 1) continue; const d = Math.hypot(_at.x - this.pos.x, _at.z - this.pos.z) - r; if (d < best && (!this.player || Math.abs(angleTo(this.yaw, yawOf(_at.x - this.pos.x, _at.z - this.pos.z))) < 1.9)) { best = d; near = e } }
     this.quarry = near; const gap = near ? Math.max(0, best - this.radius - 0.15 * this.height) : Infinity, go = Math.min(o.lunge ?? 0.5 * this.height, gap)
-    if (go > 0.05 && this.walker && this.walker.o.hover <= 0) { const d = near ? this.dirTo(near) : this.forward; this.walker.dash(d.x, d.z, go / Math.max(0.1, lands) * (this.walker.o.ball ? 0.6 : 1), lands, 3) }
+    if (go > 0.05 && this.walker && this.walker.o.hover <= 0) { if (near) openAt(near, this.pos, _at); const d = near ? this.dirTo(_at) : this.forward; this.walker.dash(d.x, d.z, go / Math.max(0.1, lands) * (this.walker.o.ball ? 0.6 : 1), lands, 3) }
     this.sound(o.sfx ?? 'whoosh', 0.4); if (o.trail !== false && this.plant.rig.arms.length) g.trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.2, reach: range, delay: Math.max(0, lands - 0.12) })
     const hits: Entity[] = [], blow = () => {
       this.quarry = undefined; if (!this.alive) return; const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw)
       for (const e of [...this.g.entities]) {
-        if (!foe(this, e, o.tag) || Math.abs(e.pos.y - this.pos.y) > this.height + 0.6) continue
-        const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1e-3, er = girth(e); if (d - er > range || d > er + this.radius && (dx * fx + dz * fz) / d < cos) continue
-        const safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind ?? 'strike', point: new Vector3(e.pos.x - dx / d * er, e.pos.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, e.pos.z - dz / d * er) }); if (did > 0) hits.push(e); if (!safe) { o.hit?.(e, did); if (o.afflict && (did > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this) }
+        if (!foe(this, e, o.tag)) continue; const er = openAt(e, this.pos, _at); if (Math.abs(_at.y - this.pos.y) > this.height + 0.6) continue
+        const dx = _at.x - this.pos.x, dz = _at.z - this.pos.z, d = Math.hypot(dx, dz) || 1e-3; if (d - er > range || d > er + this.radius && (dx * fx + dz * fz) / d < cos) continue
+        const safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind ?? 'strike', point: new Vector3(_at.x - dx / d * er, _at.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, _at.z - dz / d * er) }); if (did > 0) hits.push(e); if (!safe) { o.hit?.(e, did); if (o.afflict && (did > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this) }
       }
       if (hits.length && this.player) { const big = (o.damage ?? 10) >= 16; g.hitstop?.(big ? 0.09 : 0.05); this.player.camera.shake(big ? 0.35 : 0.2); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
       this.emit('strike', hits.length > 0)
     }
     return this.play(name, { speed, at: [[lands, blow]] }).then(() => { if (this.quarry === near) this.quarry = undefined; return hits })
   }
+  private grab?: Grab
+  /** The limb it has out now, or nothing: while down is true it lies there and strike() hits it. */
+  get reaching(): Reaching | undefined { const g = this.grab; return g && !g.back ? { at: g.to, down: g.landed, limb: g.limb, r: g.size * 0.6 } : undefined }
+  /** Which of its limbs a name means. */
+  private limbFor(name: string | undefined, to: Vector3): Reach['limb'] {
+    const R = this.plant.rig, s = Math.sin(this.yaw), c = Math.cos(this.yaw), near = (to.x - this.pos.x) * c - (to.z - this.pos.z) * s >= 0 ? 'left' : 'right', arms = R.arms.length > 0 || this.made.look.plan === 'quadruped' && R.legs.length > 0, has: Record<string, boolean> = { arm: arms, paw: arms, left: arms, right: arms, tail: R.chains.some((x) => x.what === 'tail'), neck: R.neck > 0, tentacle: R.chains.some((x) => x.what === 'tentacle') }, all = Object.keys(has).filter((k) => has[k])
+    if (name && !(name in has)) fail(`${this.label}.reach(): there is no limb called '${name}'.`, suggest(name, Object.keys(has))); if (name && !has[name] || !all.length) fail(`${this.label}.reach(): it has no ${name ?? 'limb'} to reach with.`, all.length ? `It has: ${all.join(', ')}.` : "Give it arms: g.creature('slime', { arms: 'long' }), or use strike({ move: 'slam' }).")
+    const l = name ?? (arms ? 'arm' : ['tentacle', 'tail', 'neck'].find((k) => has[k])!); return l === 'arm' || l === 'paw' ? near : l as Reach['limb']
+  }
+  /**
+   * Stretches a limb to a place, however far, and strikes there: a giant's paw that comes down on the stage. A mark on the ground warns, the limb rises, falls, stays a moment and draws back.
+   * await boss.reach(hero, { limb: 'paw', warn: 1.1, damage: 20 }) gives the list of what it hit. The place is fixed when it begins. Returns false while a limb is out.
+   */
+  reach(place: Place, o: CreatureReachOptions = {}): Promise<Entity[]> | false {
+    check(o, 'CreatureReachOptions', `${this.label}.reach`); if (place === undefined) fail(`${this.label}.reach() was not told where.`, 'Pass an entity or a place: await boss.reach(hero, { warn: 1 }).'); if (!this.alive || this.grab || this._ice) return false
+    const to = toVec(place, new Vector3(), (x, z) => this.g.groundAt(x, z), 'creature.reach'), limb = this.limbFor(o.limb, to), g = this.g, floor = g.physics.ground(to.x, to.z, to.y + 0.6, place instanceof Entity ? place : this); if (floor && to.y - floor.y < 2.5) to.y = floor.y
+    const warn = Math.max(0.05, o.warn ?? 1), size = o.size ?? clamp(this.height * 0.2, 0.5, 4), mark = o.mark === false ? undefined : g.telegraph({ shape: 'circle', at: to, size, seconds: warn + FALL, from: this, ...(o.mark ? { color: o.mark } : {}) })
+    this.rooted = Math.max(this.rooted, warn + FALL + (o.seconds ?? 0.6)); this.ready = Math.max(this.ready, g.time + warn + FALL + (o.seconds ?? 0.6)); if (this.walker && !this.strafe && Math.abs(angleTo(this.yaw, yawOf(to.x - this.pos.x, to.z - this.pos.z))) > 0.9) this.face(to)
+    this.sound(this.cry, 0.4); return new Promise((done) => { this.grab = { limb, to, t: 0, warn, stay: o.seconds ?? 0.6, landed: false, back: 0, size, o, mark, hits: [], done, now: { limb, x: 0, y: 0, z: 0, up: 0, hit: 0, back: 0 } } })
+  }
+  /** One step of a limb that is out. */
+  private reached(dt: number) {
+    const G = this.grab!, g = this.g as any, o = G.o; if (!G.back && (!this.alive || this.tumble > 0)) { if (!G.landed) G.mark?.cancel(); G.back = 1e-6 }
+    G.t += dt; if (G.back) { if ((G.back += dt) >= BACK) { this.grab = undefined; this.g.clock.woke = true; G.done(G.hits) } return }
+    if (!G.landed && G.t >= G.warn - 0.02 && G.t - dt < G.warn - 0.02) this.sound('whoosh', 0.6)
+    if (!G.landed && G.t >= G.warn + FALL) {
+      G.landed = true; const p = G.to; if (o.sfx !== false) g.sfx?.(o.sfx ?? 'impact_stone', { at: p, volume: 0.7, pitch: clamp(1.6 / Math.sqrt(G.size + 0.6), 0.6, 1.3) }); g.fx?.('slam', p, { scale: G.size / 2.4, sfx: false }); g.shake?.(clamp(G.size * 0.14, 0.12, 0.6), p); this._pose.bump(-1.5)
+      for (const e of [...this.g.entities]) {
+        if (!foe(this, e, o.tag)) continue; const dx = e.pos.x - p.x, dz = e.pos.z - p.z, d = Math.hypot(dx, dz) || 1e-3; if (d > G.size + girth(e) * 0.8 || Math.abs(e.pos.y - p.y) > Math.max(1, G.size * 0.8)) continue
+        const did = e.hurt(o.damage ?? 15, { from: this, push: 0, lift: o.lift ?? 4, kind: 'reach' }); if (did > 0) { G.hits.push(e); const v = (o.push ?? 7) / d; if (e.alive) e.push(new Vector3(dx * v, 0, dz * v)) } o.hit?.(e, did)
+      }
+      this.emit('strike', G.hits.length > 0)
+    }
+    if (G.landed && G.t >= G.warn + FALL + G.stay) G.back = 1e-6
+  }
+  /** Where the limb is on this frame. */
+  private reachNow(alpha: number, ob: Object3D, u: number, s: number, c: number): Reach {
+    const G = this.grab!, t = G.t + (this.g.paused ? 0 : alpha * STEP), r = G.now, x = G.to.x - ob.position.x, z = G.to.z - ob.position.z; r.x = (x * c - z * s) / u; r.y = (G.to.y - ob.position.y) / u; r.z = (x * s + z * c) / u
+    r.up = clamp(t / Math.min(0.75, G.warn * 0.8)); r.hit = clamp((t - G.warn) / FALL); r.back = G.back ? clamp((G.back + alpha * STEP) / BACK) : 0; return r
+  }
   /** How much further it reaches with what it holds. */
-  private get reach() { let l = 0; for (const s of ['right', 'left']) { const o = this.holding(s), m = typeof o?.userData.model === 'string' ? this.g.assets.meta('model', o.userData.model) as any : undefined; if (o && m?.size && m.hold !== 'shield') l = Math.max(l, Math.max(...m.size) * o.scale.x * 0.55) } return Math.min(l, this.height) }
+  private get longer() { let l = 0; for (const s of ['right', 'left']) { const o = this.holding(s), m = typeof o?.userData.model === 'string' ? this.g.assets.meta('model', o.userData.model) as any : undefined; if (o && m?.size && m.hold !== 'shield') l = Math.max(l, Math.max(...m.size) * o.scale.x * 0.55) } return Math.min(l, this.height) }
   /** Winds up: 0 is relaxed, 1 is ready to burst. It crouches and trembles. Let go with 0, then dash or strike. */
   charge(amount: number) { const a = clamp(amount); if (a > 0 && this.charging <= 0) this.play('charge'); else if (a <= 0 && this.charging > 0) this.stop('charge'); this.charging = a; return this }
   /** @internal a raised guard takes most of a blow from the front */
@@ -372,12 +446,12 @@ export class Creature extends Entity {
     const on = this.grounded, u = this.unit * this.scale.x, v = v0 / u, ahead = this.mime?.ahead ?? this.mime?.side ?? 0, speed = Math.abs(ahead) || (hop ? Math.max(v, want / u) : v), old = this._phase; this._pp = old
     if (speed > 0.12 && (on || w && (w.o.hover > 0 || w.swimming)) || hop && old > 0.02) { this._phase += cadence(speed, plan) * dt * (ahead < 0 ? -1 : 1); const p = this._phase; if (p >= 1 || p < 0) { this._phase = hop && speed <= 0.12 ? 0 : p - Math.floor(p); this._pp = this._phase - (p - old); if (on) this.tread(speed) } else if (old < 0.5 && p >= 0.5 && !hop && on) this.tread(speed) } else if (!hop && speed <= 0.12) this._pp = this._phase
     // Turn towards what it strikes, or where it goes.
-    if (this.alive && this.tumble <= 0 && !this.riding) { const q = this.quarry, to = q ? yawOf(q.pos.x - this.pos.x, q.pos.z - this.pos.z) : !this.strafe && !still && this.wish.lengthSq() > 1e-4 ? yawOf(this.wish.x, this.wish.z) : null; if (to !== null && !moved) { if (q) this.yaw = dampAngle(this.yaw, to, 13, dt); else this.skills.turn(this.wish.x, this.wish.z, dt, this.turnRate ?? (plan === 'crawl' ? 9 : 13)) } }
+    if (this.alive && this.tumble <= 0 && !this.riding) { const q = this.quarry; if (q) openAt(q, this.pos, _at); const to = q ? yawOf(_at.x - this.pos.x, _at.z - this.pos.z) : !this.strafe && !still && this.wish.lengthSq() > 1e-4 ? yawOf(this.wish.x, this.wish.z) : null; if (to !== null && !moved) { if (q) this.yaw = dampAngle(this.yaw, to, 13, dt); else this.skills.turn(this.wish.x, this.wish.z, dt, this.turnRate ?? (plan === 'crawl' ? 9 : 13)) } }
     for (let i = this.acts.length - 1; i >= 0; i--) { const a = this.acts[i]; if (!a) continue; a.play.t = a.t += dt * a.play.speed; while (a.next < a.marks.length && a.marks[a.next][0] * a.play.speed <= a.t + 1e-6 && !a.over) { const f = a.marks[a.next++][1]; f() } if (!a.play.loop && a.t >= a.play.move.dur) this.end(a, true) }
     // Standing about.
     const idle = this.rest !== 'idle' && this.alive && on && !still && !want && !this.mime; if (this.lull && (!idle || this.lullName !== this.rest)) this.end(this.lull, false)
     if (idle && !this.acts.length) { this.lullName = this.rest; this.play(this.rest, { loop: true, fade: 0.25 }); this.lull = this.acts[this.acts.length - 1] }
-    if (this._pose.talking > 0) this._pose.talking -= dt
+    if (this._pose.talking > 0) this._pose.talking -= dt; if (this.grab) this.reached(dt)
   }
   /** A foot comes down. */
   private tread(speed: number) {
@@ -394,18 +468,21 @@ export class Creature extends Entity {
   }
   /** @internal drawn once per frame */
   _show(dt: number, alpha: number, turn: number) {
-    const herd = this.g.herd, ob = this._ob, P = this._pose, R = this.plant.rig, M = this.walker?.mover; if (M?.lift && !this.parent) ob.position.y += M.lift; if (this.parent) ob.updateWorldMatrix(true, false); else ob.updateMatrix(); let seen = ob.visible; for (let x = ob.parent; seen && x && this.parent; x = x.parent) seen = x.visible
+    const herd = this.g.herd, ob = this._ob, P = this._pose, R = this.plant.rig, M = this.walker?.mover; if (M?.lift && !this.parent) ob.position.y += M.lift; // Moved by the game itself: it stands on what is near below it, or holds on to an edge.
+    const plan = this.made.look.plan, led = !M && !this.parent && this.alive && !this.grab && plan !== 'fly' && plan !== 'float' && plan !== 'swim' && this.mime?.grounded !== false; if (led || this.perch) { const p = this.perch ??= new Perch(this, () => this.height, () => this.radius, () => this._reach); p.update(dt, led, this.acting); ob.position.add(p.off); if (p.turn) ob.quaternion.multiply(_q.setFromAxisAngle(_up, p.turn)); const on = p.kind === 'hang'; if (on !== !!this.clings) { if (on) this._pose.plays.push(this.clings = { move: findMove('hang', false)!, t: 0, speed: 1, w: 0, ending: false, upper: false, fade: 0.2, loop: true }); else { this.clings!.ending = true; this.clings = undefined } } if (this.clings) this.clings.t += dt }
+    if (this.parent) ob.updateWorldMatrix(true, false); else ob.updateMatrix(); let seen = ob.visible; for (let x = ob.parent; seen && x && this.parent; x = x.parent) seen = x.visible
     _m.copy(this.parent ? ob.matrixWorld : ob.matrix); const views = this.g.render.rigs; let inView = false, px = 0
-    if (seen) { _sphere.center.setFromMatrixPosition(_m); _sphere.center.y += this.height * 0.5; _sphere.radius = Math.max(this.height * 1.15, this.radius * 2.6); for (let i = 0; i < views.length; i++) { const cam = views[i].three, d = Math.max(0.1, cam.position.distanceTo(_sphere.center)); px = Math.max(px, this.height / d / Math.tan(cam.fov * 0.00873) * 0.5 * this.g.render.height / (views.length > 2 ? 2 : 1)); if (d < this.height * 2 || frusta[i]?.intersectsSphere(_sphere)) inView = true } if (px < 2.5) seen = false }
+    if (seen) { _sphere.center.setFromMatrixPosition(_m); _sphere.center.y += this.height * 0.5; _sphere.radius = Math.max(this.height * 1.15, this.radius * 2.6) + (this.grab ? this.grab.to.distanceTo(ob.position) : 0); for (let i = 0; i < views.length; i++) { const cam = views[i].three, d = Math.max(0.1, cam.position.distanceTo(_sphere.center)); px = Math.max(px, this.height / d / Math.tan(cam.fov * 0.00873) * 0.5 * this.g.render.height / (views.length > 2 ? 2 : 1)); if (d < this.height * 2 || frusta[i]?.intersectsSphere(_sphere)) inView = true } if (px < 2.5) seen = false }
     herd.place(this._row, _m, seen); if (!seen) return
     // Those out of sight or far away move less often.
     this.wait += dt; const pace = !inView ? 5 : px < 26 ? 3 : px < 60 ? 2 : 1; if (P.out && (turn + this._row) % pace) { this.put(herd, P, false); return } dt = Math.min(0.12, this.wait); this.wait = 0
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), u = this.unit * this.scale.x, d = this.drive, mi = this.mime, vx = this.vel.x / u, vz = this.vel.z / u, w = this.walker
-    d.side = mi?.side ?? vx * c - vz * s; d.ahead = mi?.ahead ?? vx * s + vz * c; d.turn = dt > 0 ? clamp(angleTo(this.lastYaw, this.yaw) / dt, -8, 8) : 0; this.lastYaw = this.yaw; d.up = mi?.up ?? this.vel.y; d.grounded = mi?.grounded ?? (this.grounded || !w); d.run = mi?.run ?? clamp((Math.hypot(d.side, d.ahead) - 2.1) / 1.9); d.phase = this._pp + (this._phase - this._pp) * alpha; if (d.phase < 0) d.phase += 1
+    d.side = mi?.side ?? vx * c - vz * s; d.ahead = mi?.ahead ?? vx * s + vz * c; d.turn = dt > 0 ? clamp(angleTo(this.lastYaw, this.yaw) / dt, -8, 8) : 0; this.lastYaw = this.yaw; d.up = mi?.up ?? this.vel.y; d.grounded = mi?.grounded ?? (w ? this.grounded : this.perch?.kind !== 'air'); if (!w && !d.grounded) d.up = -5; d.run = mi?.run ?? clamp((Math.hypot(d.side, d.ahead) - 2.1) / 1.9); d.phase = this._pp + (this._phase - this._pp) * alpha; if (d.phase < 0) d.phase += 1
     const n = M?.normal; if (n && d.grounded && n.y > 0.4) { const nx = n.x * c - n.z * s, nz = n.x * s + n.z * c; d.sx = -nx / n.y; d.sz = -nz / n.y } else d.sx = d.sz = 0
     d.yaw = this.yaw; d.px = ob.position.x; d.py = ob.position.y; d.pz = ob.position.z; d.unit = u; d.jumped = this._jump; d.wet = w?.swimming ?? false
+    d.reach = this.grab ? this.reachNow(alpha, ob, u, s, c) : null
     // With nothing else to look at, it takes an interest in whoever comes near.
-    if ((this.glance -= dt) < 0) { this.curious = !this.curious && fxRng.next() < 0.7; this.glance = 1.2 + fxRng.next() * 2.4 } const who = this.curious && !this.player ? this.g.player?.entity : undefined, look = this.watched ?? (who && who !== this && who.alive && this.alive && who.pos.distanceTo(this.pos) < 3.5 + this.height * 2 ? who : null)
+    if ((this.glance -= dt) < 0) { this.curious = !this.curious && fxRng.next() < 0.7; this.glance = 1.2 + fxRng.next() * 2.4 } const who = this.curious && !this.player ? this.g.player?.entity : undefined, look = this.grab?.to ?? this.watched ?? (who && who !== this && who.alive && this.alive && who.pos.distanceTo(this.pos) < 3.5 + this.height * 2 ? who : null)
     if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; const e = this.gaze; e.x = _a.x * c - _a.z * s; e.y = _a.y; e.z = _a.x * s + _a.z * c; d.gaze = e } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(this._ice && this.alive ? 0 : dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
@@ -432,7 +509,7 @@ export class Creature extends Entity {
 }
 /** Moves that go with what it does. */
 const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
-const _white = new Color('#ffffff'), _c = new Color(), frusta: Frustum[] = []
+const _c = new Color(), _c4 = new Vector4(), _at = new Vector3(), frusta: Frustum[] = []
 /** Writes colours, materials and face into a creature's row. */
 function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number) {
   const c = made.colors, l = made.look, f = plant.rig.face, [rough, sheen, fuzz] = MATERIALS[l.material] ?? MATERIALS.soft, eye = l.eyes, style = eye === 'big' || eye === 'slit' ? 1 : eye === 'glow' ? 2 : eye === 'led' ? 3 : 0, marked = !['plain', 'socks', 'eyes'].includes(l.pattern), soft = l.material === 'fuzzy' ? 0.05 : 0
@@ -512,7 +589,7 @@ export const creaturePlugin: Plugin = {
   frame(g, dt, alpha) {
     const rigs = g.render.rigs; frusta.length = rigs.length; rigs.forEach((r, i) => { r.three.updateMatrixWorld(); (frusta[i] ??= new Frustum()).setFromProjectionMatrix(_m.multiplyMatrices(r.three.projectionMatrix, r.three.matrixWorldInverse)) })
     const turn = ++count; let any = false; for (const e of g.entities) if (e instanceof Creature) { e.furry = 0; e._show(g.paused ? 0 : dt * g.speed, alpha, turn); any = true; if (e.furry > 105) coats.push(e) } g.herd.mesh.visible = any; if (any) g.herd.upload()
-    const B = g.herd.behind; B.begin(); if (any) for (const p of g.players) if (p.entity instanceof Creature && p.entity._row >= 0) p.entity._hide(g.herd); B.end()
+    const B = g.herd.behind; B.begin(); if (any) for (const p of g.players) if (p.entity instanceof Creature && p.entity._row >= 0) p.entity._hide(g.herd, dt); B.end()
     // Real fur for the nearest few, where the device can afford it.
     const f = g.herd.fur, post = g.render.pipeline.post; f.begin(); if (g.render.quality.msaa >= 4 && !post.ink && !post.pixel) { coats.sort((a, b) => b.furry - a.furry); const from = Math.max(105, coats[f.most]?.furry ?? 0); for (const e of coats) if (e.furry > from) e._fur(g.herd, smooth(from, from * 1.4, e.furry)) } f.end(); coats.length = 0
   },

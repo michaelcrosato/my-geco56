@@ -54,3 +54,14 @@ test('nobody falls out of the world for good: players come back, others are gone
   const r = await s.eval((g) => ({ y: g.find('h').pos.y, x: g.find('h').pos.x, fell: g.state.fell, foes: g.all('enemy').length })); assert.equal(r.fell, 1); assert.ok(Math.abs(r.y) < 0.1 && Math.abs(r.x) < 4, JSON.stringify(r)); assert.equal(r.foes, 0)
   assert.match((await s.errors(true)).join(' '), /fell out of the world/); await s.close()
 })
+test('is led round posts and corners, and stopped by a wall', async () => {
+  const s = await play(HERO + `g.box({ pos: [0, 1, 5], size: [0.2, 2, 0.2] }); g.box({ pos: [20, 1, 5], size: [4, 2, 1] }); g.box({ pos: [40, 2.5, 5], size: [0.8, 1, 14] }); g.box({ pos: [40, 4, 5], size: [0.4, 2, 0.3] }); hero.strafe = false`, cfg)
+  const walk = async (x, y = 0) => { await s.eval((g, [x, y]) => { const h = g.player.entity; h.pos.set(x, y, 2); h.vel.set(0, 0, 0) }, [x, y]); await go(s, 0, 1); await s.run(1.6); return (await pos(s))[2] }
+  assert.ok(await walk(0) > 7, 'round a thin post, head on'); assert.ok(await walk(22) > 7, 'round a corner'); assert.ok(await walk(20) < 4.4, 'a wall is a wall'); assert.ok(await walk(40, 3) < 5, 'not over the edge of a narrow bridge'); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('people and toys fit through doors, and toy weapons fit toys of every size', async () => {
+  const s = await play(`g.plane({ size: [40, 0, 40] }); g.state.who = ['ranger_m', 'toy_knight', 'toy_witch', 'toy_villager_f', 'toon_bunny'].map((n, i) => g.character(n, { pos: [i * 2, 0] })); g.state.small = g.character('toy_knight', { tall: 0.915, hold: 'toy_sword_knight' }); g.state.big = g.character('toy_knight', { hold: 'toy_sword_knight' })
+    for (const x of [-1.1, 1.1]) g.box({ pos: [x, 1.05, 6], size: [1, 2.1, 0.3] }); g.box({ pos: [0, 2.6, 6], size: [3.2, 1, 0.3] })`, { config: `assets: ['toy_sword_knight']` })
+  const r = await s.eval(async (g) => { const out = []; for (const w of g.state.who) { w.pos.set(0, 0, 3); for (let i = 0; i < 90; i++) { w.move({ x: 0, z: 1 }); await __geco.tick(1) } out.push([w.modelName, w.height, w.pos.z]); w.pos.set(18, 0, 0); w.move({ x: 0, z: 0 }) } const V = g.state.big.pos.constructor, k = (c) => { const h = c.holding('right'); h.updateWorldMatrix(true, false); return h.getWorldScale(new V()).x }; return { out, k: k(g.state.small) / k(g.state.big) } })
+  for (const [n, h, z] of r.out) assert.ok(z > 7, `${n}, ${h} m, got to ${z}`); for (const [n, h] of r.out.slice(0, 4)) assert.ok(h > 1.5 && h < 2, `${n} is ${h} m tall`); assert.ok(Math.abs(r.k - 0.5) < 0.02, `sword ${r.k}`); await s.close()
+})

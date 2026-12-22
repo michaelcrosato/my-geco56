@@ -330,3 +330,24 @@ test('the examples of the guide run as written, and the example games play', asy
   assert.ok(await table.eval((g) => Math.hypot(g.find('pawn').pos.x, g.find('pawn').pos.z - 7)) > 2, 'the pawn was dragged'); assert.deepEqual(await look(), was, 'and the table was not'); await fine(table)
   const couch = await example('couch'), pad = await pads(couch); await couch.run(1); await pad(0, {}); await steps(couch, 1); await pad(0, { buttons: { 0: 1 } }); await steps(couch, 1); await pad(0, {}); await couch.page.keyboard.press('Space'); await couch.run(1); assert.deepEqual(await couch.eval((g) => g.players.map((p) => p.bot)), [false, false, true, true]); await fine(couch)
 })
+const TAPS = (camera = `'iso'`) => `
+  g.plane({ size: [90, 0, 90], mat: 'olive' }); const s = g.state; s.used = 0; const h = s.hero = g.character('toy_knight', { pos: [0, 0], control: true, camera: ${camera}, hp: 100, team: 'us', fight: true })
+  g.box({ pos: [0, 1, 3], size: [7, 2, 0.5] }); s.chest = g.box({ pos: [3, 0.4, 7], size: 0.8, tag: 'chest' }); g.use(s.chest, { label: 'Open', hold: 0.3, run: () => { s.used++ } })
+  s.foe = g.creature('slime', { pos: [-4, 6], hp: 20, tag: 'enemy', team: 'wild', speed: 0 })`
+const aim = (s, at) => s.eval((g, a) => { const V = g.state.hero.pos.constructor, c = g.render.toScreen(Array.isArray(a) ? new V(a[0], 0, a[1]) : g.state[a].pos.clone().setY(0.4)); return [c.x, c.y] }, at)
+test('tapToWalk: a finger or a click sends the hero round walls, uses and fights; buttons, the stick and drags never do; the stick takes over', async () => {
+  const s = await start(`{ jump: true, attack: true, interact: true, tapToWalk: true }`, { code: TAPS(), device: 'phone' }), t = await fingers(s), at = () => s.eval((g) => { const p = g.state.hero.pos; return [p.x, p.z] })
+  const tap = async (x, y) => { await t.down(1, x, y); await steps(s, 2); await t.up(1); await steps(s, 2) }; await steps(s, 5)
+  await tap(...await aim(s, [0, 5])); await steps(s, 20); assert.ok(await s.eval((g) => g.fx.system.decals.list.some((d) => d._kind === 7)), 'a mark shows where'); await steps(s, 220); let p = await at(); near(p[0], 0, 0.5, 'x'); near(p[1], 5, 0.5, 'round the wall')
+  assert.ok(!await s.eval((g) => g.fx.system.decals.list.some((d) => d._kind === 7 && d._life === Infinity)), 'the mark goes')
+  await tap(...await aim(s, 'chest')); await steps(s, 150); assert.equal(await s.eval((g) => g.state.used), 1, 'uses what was tapped, holding the button if it must'); await tap(...await aim(s, 'foe')); await steps(s, 420); assert.equal(await s.eval((g) => g.state.foe.alive), false, 'fights')
+  p = await at(); const jump = await spot(s, 'jump'); await tap(...jump); await steps(s, 60); let q = await at(); assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05, 'a button is not the ground'); const rest = await s.eval((g) => { const r = g.inputs.touchRects()[0]; return [r.x + r.w / 2, r.y + r.h / 2] }); await tap(...rest); await steps(s, 60); q = await at(); assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05, 'nor is the stick')
+  await tap(...await aim(s, [p[0] + 3, p[1] - 1])); await steps(s, 10); await t.down(2, rest[0], rest[1]); await t.move(2, rest[0] + 40, rest[1]); await steps(s, 30); await t.up(2); await steps(s, 40); p = await at(); await steps(s, 60); q = await at(); assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05, 'the stick ends the walk'); await fine(s)
+})
+test('tapToWalk with the mouse: click, hold to be led, keys take over; attack moves to a key; scripts can tap; from the side it goes along its line', async () => {
+  const s = await start(`{ jump: true, attack: true, interact: true, tapToWalk: true }`, { code: TAPS() }), m = s.page.mouse, x = () => s.eval((g) => g.state.hero.pos.toArray()); await steps(s, 5)
+  assert.ok(await s.eval((g) => !g.inputs.actions.some((a) => a.keys.includes('mouse0')) && g.inputs.actions.find((a) => a.name === 'attack').keys.length > 0))
+  await m.move(...await aim(s, [2, 0])); await m.down(); await steps(s, 2); await m.up(); await steps(s, 60); near((await x())[0], 2, 0.45, 'clicked'); await m.down(); await steps(s, 40); await m.move(...await aim(s, [-3, 0])); await steps(s, 90); await m.up(); near((await x())[0], -3, 0.8, 'led'); await steps(s, 60)
+  await s.eval((g) => g.input.set({ point: [0, 0, 1], tap: true })); await steps(s, 90); const p = await x(); near(p[0], 0, 0.4, 'by script'); near(p[2], 1, 0.4); await s.eval((g) => g.input.free()); await fine(s)
+  const f = await start(`{ jump: true, interact: true, tapToWalk: true }`, { code: TAPS(`'side'`).replace('[0, 1, 3]', '[0, 1, 9]') }); await steps(f, 5); await f.eval((g) => g.input.set({ point: [4, 0, 0], tap: true })); await steps(f, 90); near(await f.eval((g) => g.state.hero.pos.x), 4, 0.5, 'along the line'); await fine(f)
+})

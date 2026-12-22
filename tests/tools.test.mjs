@@ -45,6 +45,7 @@ test('a stopped script tells its own line and the line of the game', async () =>
   const a = await stop('const n = 1\nawait t.wait(0.1)\ng.state.go({})'); assert.match(a.script, /^x\.js:3 {2}g\.state\.go/); assert.match(a.game, /main\.ts:4 {2}return x\.deep\.down/)
   assert.match((await stop('await t.wait(0.1)\nawait t.goTo("chest")')).script, /^x\.js:2/); assert.match((await stop('t.fly()')).message, /t\.fly\(\): there is no such method\. t has: .*goTo/)
   const late = await stop('t.click("Play")\nawait t.wait(0.5)'); assert.match(late.message, /no such button[\s\S]*scene "play"; the title is one step away: await t\.start\('title'\)[\s\S]*Is an await missing/); assert.match(late.script, /^x\.js:1/)
+  assert.match((await stop('await t.tap("nobody")')).message, /nothing has that tag/); assert.match((await stop('await t.tap([0, 900, 0])')).message, /outside the picture/)
   const loop = await stop('await t.wait(0.1)\ng.after(0.1, g.state.spin); await t.wait(1)', { limit: 1 }); assert.match(loop.message, /endless loop/); assert.match(loop.script, /main\.ts:6/); await s.close()
 })
 test('a level started by a script counts like one from the menu', async () => {

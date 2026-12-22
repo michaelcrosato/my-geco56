@@ -1,6 +1,6 @@
 // Draws every creature of a scene in one draw call. Each creature is a row in a texture: colours and face first, then
 // its bones. One material reads the row and paints skin, eyes, lids and mouth, so all of them can blink and grin at once.
-import { BatchedMesh, BufferGeometry, Color, DataTexture, FloatType, Material, Matrix4, MeshDepthMaterial, MeshStandardMaterial, NearestFilter, RGBAFormat, Vector2, type WebGLRenderer } from 'three'
+import { BatchedMesh, BufferGeometry, Color, DataTexture, FloatType, Material, Matrix4, MeshDepthMaterial, MeshStandardMaterial, NearestFilter, RGBAFormat, Vector2, type Vector4, type WebGLRenderer } from 'three'
 import type { Game } from '../game'
 import { hiddenMaterial } from './merge'
 
@@ -235,17 +235,17 @@ class Fur extends BatchedMesh {
   wrap(row: number, geometry: number, m: Matrix4) { if (this.used >= FURRY) return; const k = this.used++; this.rows.value[k] = row; for (let i = 0; i < SHELLS; i++) { const id = k * SHELLS + i, x = (this as any)._instanceInfo[id]; x.visible = true; x.geometryIndex = geometry; this.setMatrixAt(id, m) } }
   end() { for (let i = this.used * SHELLS; i < FURRY * SHELLS; i++) (this as any)._instanceInfo[i].visible = false; (this as any)._visibilityChanged = true; this.visible = this.used > 0 }
 }
-/** Players behind walls, seen from above or from the side: their shape in their colour, drawn only where something solid stands before them. */
+/** Players behind walls, seen from above or from the side: their shape, drawn only where something solid stands before them. */
 class Behind extends BatchedMesh {
   readonly rows = { value: new Int32Array(8) }; used = 0
   constructor(readonly skin: Batch, tex: { value: DataTexture }) {
-    const m = hiddenMaterial('#ffffff'), rows = { value: new Int32Array(8) }; m.color.set('#ffffff'); m.defines = { HERD_DEPTH: '' }; m.onBeforeCompile = function (s) { base().call(this, s); s.uniforms.tHerd = tex; s.uniforms.uRows = rows; s.uniforms.uBias = { value: new Vector2() }; s.vertexShader = s.vertexShader.replace('#include <clipping_planes_pars_vertex>', '#include <clipping_planes_pars_vertex>\nuniform int uRows[ 8 ];\n' + VERT_PARS).replace('#include <begin_vertex>', 'herdSkin( uRows[ int( getIndirectIndex( gl_DrawID ) ) ], batchingMatrix );\nvec3 transformed = herdPos;') }; m.customProgramCacheKey = () => 'geco-creature-behind'
+    const m = hiddenMaterial(), rows = { value: new Int32Array(8) }; m.opacity = 1; m.defines = { HERD_DEPTH: '' }; m.onBeforeCompile = function (s) { base().call(this, s); s.uniforms.tHerd = tex; s.uniforms.uRows = rows; s.uniforms.uBias = { value: new Vector2() }; s.vertexShader = s.vertexShader.replace('#include <clipping_planes_pars_vertex>', '#include <clipping_planes_pars_vertex>\nuniform int uRows[ 8 ];\n' + VERT_PARS).replace('#include <begin_vertex>', 'herdSkin( uRows[ int( getIndirectIndex( gl_DrawID ) ) ], batchingMatrix );\nvec3 transformed = herdPos;') }; m.customProgramCacheKey = () => 'geco-creature-behind'
     super(8, 1, 1, m); this.rows = rows; this.name = 'hidden'; this.frustumCulled = this.perObjectFrustumCulled = this.sortObjects = false; this.userData.noCollide = true; this.matrixAutoUpdate = false; this.visible = false; this.renderOrder = 1
     const me = this as any; me._instanceInfo = Array.from({ length: 8 }, () => ({ visible: false, active: true, geometryIndex: 0 })); for (let i = 0; i < 8; i++) this.setColorAt(i, new Color('#ffffff')); this.share()
   }
   share() { const me = this as any, h = this.skin as any; this.geometry = h.geometry; me._geometryInfo = h._geometryInfo; me._geometryCount = h._geometryCount; me._geometryInitialized = true }
   begin() { this.used = 0 }
-  add1(row: number, geometry: number, m: Matrix4, color: Color) { if (this.used >= 8) return; const k = this.used++, x = (this as any)._instanceInfo[k]; this.rows.value[k] = row; x.visible = true; x.geometryIndex = geometry; this.setMatrixAt(k, m); this.setColorAt(k, color) }
+  add1(row: number, geometry: number, m: Matrix4, color: Vector4) { if (this.used >= 8) return; const k = this.used++, x = (this as any)._instanceInfo[k]; this.rows.value[k] = row; x.visible = true; x.geometryIndex = geometry; this.setMatrixAt(k, m); this.setColorAt(k, color) }
   end() { for (let i = this.used; i < 8; i++) (this as any)._instanceInfo[i].visible = false; (this as any)._visibilityChanged = true; this.visible = this.used > 0; this.skin.renderOrder = this.used ? 2 : 0 }
 }
 export class Herd {

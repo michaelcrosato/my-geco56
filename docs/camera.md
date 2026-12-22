@@ -10,8 +10,8 @@ g.camera.look([12, 8, 12], [0, 1, 0], 40)                                    // 
 |---|---|---|
 | third | action, adventure | `distance 5.2, height, pitch, shoulder: 0.6` over the shoulder; stays out of walls |
 | first | shooters, horror | `height` of the eyes, `fov 74` |
-| top, iso | twin-stick, strategy, puzzles | `distance, pitch, yaw`, `pan: true` lets the player drag it, `zoom: [near, far]`, `bounds` |
-| side | side-scrollers | looks ahead by speed (`lead 2.4`), stays calm in jumps up to `slack 1.9` m, `bounds: [left, bottom, right, top]` of what may be seen |
+| top, iso | twin-stick, strategy, puzzles | `tall 11` metres seen from top to bottom (suits the hero, less on phones) or `distance`, `pitch, yaw`, `pan: true` lets the player drag it, `zoom: [near, far]`, `bounds` |
+| side | side-scrollers | `tall` as above; looks ahead by speed (`lead 2.4`), stays calm in jumps up to `slack 1.9` m, `bounds: [left, bottom, right, top]` of what may be seen |
 | rail | corridors, bends | `path: [[0, 0], [0, 40], [30, 60]]` the hero's way; behind it, or `from: 'left'` for a side-scroller round corners |
 | chase | vehicles | widens with speed |
 | group | several players on one screen | pass a list: `g.camera.follow(g.players.map((p) => p.entity!), 'group')` |

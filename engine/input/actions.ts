@@ -166,10 +166,10 @@ const many = <T>(x: T | T[] | undefined): T[] => x === undefined ? [] : Array.is
 const wish = (said: string[], row = ''): Wish => { const [wanted, other = ''] = row.split('/'); return said.length ? { wanted: said, other: [], asked: true } : { wanted: list(wanted), other: list(other), asked: false } }
 
 /** Turns the controls option into a full list in which no two actions share a button, unless the game asked for that. */
-export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean }, mine: Bindings = {}): Action[] {
+export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean; taps?: boolean }, mine: Bindings = {}): Action[] {
   const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>()
   for (const n of Object.keys(o)) {
-    const v = o[n], where = `controls.${n}`; if (n === 'move' || n === 'look' || n === 'pointer' || v === false || v === undefined) continue
+    const v = o[n], where = `controls.${n}`; if (n === 'move' || n === 'look' || n === 'pointer' || n === 'tapToWalk' || v === false || v === undefined) continue
     if (n === 'pause' || n === 'menu') { warn(`${where} is not needed.`, 'Every game has a pause menu already: Escape, Start or the pause button opens it.'); continue }
     const opt: ActionOptions = v === true ? {} : typeof v === 'string' ? (PAD_BUTTONS.includes(v as PadButton) ? { pad: v as PadButton } : { key: v }) : check(v, 'ActionOptions', where)
     if (typeof opt !== 'object') fail(`${where} is ${JSON.stringify(v)}.`, `Use true, a button such as 'x', a key such as 'KeyE', or { key, pad, label, icon, touch }.`)
@@ -196,7 +196,7 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     for (const a of free) a[field] = owned(a, owner, likes(a)) as any
   }
   // In pointer games the bottom button and the left mouse button point and click, and the wheel zooms.
-  assign('pads', pads, SPARE_PADS, uses.pointer ? ['a'] : []); assign('keys', keys, SPARE_KEYS, uses.pointer ? ['mouse0', 'wheelup', 'wheeldown'] : [])
+  assign('pads', pads, SPARE_PADS, uses.pointer ? ['a'] : []); assign('keys', keys, SPARE_KEYS, uses.pointer ? ['mouse0', 'wheelup', 'wheeldown'] : uses.taps ? ['mouse0'] : [])
   const bare = out.filter((a) => !a.pads.length).map((a) => a.name)
   if (bare.length) warn(`There is no controller button left for ${bare.join(', ')}.`, 'A controller has 15 buttons. Combine some actions: one interact action can do different things in different places.')
   for (const a of out) a.pad = a.pads[0]

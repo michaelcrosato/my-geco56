@@ -20,6 +20,8 @@ export interface ControlsOptions {
   look?: boolean
   /** Point, tap, drag and pinch at things instead of steering: strategy, puzzles, board games. */
   pointer?: boolean
+  /** Beside stick and keys, a tap or click on the ground sends the hero there, round what stands in the way; on something usable it goes and uses it, on a foe it goes and attacks, if the game has attack. The stick takes over at once. For views from above or from the side; in third person for fingers only. The left mouse button then belongs to this. */
+  tapToWalk?: boolean
   [action: string]: boolean | string | ActionOptions | undefined
 }
 export interface PlayersOptions {
@@ -230,7 +232,7 @@ const SETTINGS: ControlSettings = { sensitivity: 1, invert: false, rumble: true,
 export class Inputs {
   actions: Action[] = []; readonly index = new Map<string, number>(); readonly analog: string[]
   readonly devices: Devices
-  readonly usesMove: boolean; readonly usesLook: boolean; readonly usesPointer: boolean; /** @internal */ readonly mayLook: boolean
+  readonly usesMove: boolean; readonly usesLook: boolean; readonly usesPointer: boolean; /** @internal */ readonly mayLook: boolean; /** Taps on the ground send the hero there. */ readonly taps: boolean
   /** The game has something to aim: fire, shoot, throw … */ readonly aimed: boolean
   /** @internal the step on which game code last read the stick */ readAt = -1e9
   /** A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers and remotes get a cursor. */
@@ -243,7 +245,7 @@ export class Inputs {
   private buffers: Uint8Array[] = []; private wanted: Record<string, any>; private firstId = 0
   constructor(readonly g: Game) {
     const c = g.config.controls, o: ControlsOptions = this.wanted = Array.isArray(c) ? Object.fromEntries(c.map((n) => [n, true])) : check(c, 'ControlsOptions', 'game({ controls })') ?? {}
-    this.usesPointer = !!o.pointer; this.usesMove = o.move ?? !o.pointer; this.usesLook = o.look ?? !o.pointer; this.mayLook = o.look !== false
+    this.usesPointer = !!o.pointer; this.taps = !!o.tapToWalk; if (this.taps && this.usesPointer) warn('controls: tapToWalk and pointer are both on.', 'With pointer every tap is yours. Leave it out: tapToWalk keeps the stick and walks by tap.'); this.usesMove = o.move ?? !o.pointer; this.usesLook = o.look ?? !o.pointer; this.mayLook = o.look !== false
     for (const k of Object.keys(SETTINGS) as (keyof ControlSettings)[]) Object.defineProperty(this.settings, k, {
       enumerable: true, get: () => g.save.$controls?.[k] ?? (k === 'rumble' ? g.save.$rumble : undefined) ?? SETTINGS[k],
       set: (v) => { if (typeof v !== typeof SETTINGS[k] || Number.isNaN(v)) fail(`g.inputs.settings.${k} was set to ${v}.`, `It is a ${typeof SETTINGS[k]}, such as ${SETTINGS[k]}.`); (g.save.$controls ??= {})[k] = v },
@@ -254,7 +256,7 @@ export class Inputs {
     this.devices = new Devices(g, this)
   }
   private resolve() {
-    const mine: Bindings | undefined = this.g.save.$controls; this.actions = resolveActions(this.wanted, { move: this.usesMove, pointer: this.usesPointer }, mine)
+    const mine: Bindings | undefined = this.g.save.$controls; this.actions = resolveActions(this.wanted, { move: this.usesMove, pointer: this.usesPointer, taps: this.taps }, mine)
     this.actions.forEach((a, i) => this.index.set(a.name, i))
   }
   /** Changes who plays. Usually the lobby does this. */

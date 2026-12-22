@@ -8,6 +8,7 @@ import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '..
 import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { installStatus, leave, type Leaves } from './status'
+import { openAt } from '../ai/body'
 export type { AfflictOptions, StatusName } from './status'
 
 // ---- melee ----
@@ -85,7 +86,7 @@ declare module '../char/character' {
 }
 const COMBO: StrikeOptions[] = [{ move: 'attack' }, { move: 'attack2' }, { move: 'attack3', damage: 16, push: 8, lunge: 1.2, arc: 2.2 }]
 const HEAVY: StrikeOptions = { move: 'heavy', damage: 26, push: 11, lift: 4, range: 2.5, arc: 2.6, lunge: 1.1, speed: 1.1, cost: 26 }
-const _v = new Vector3(), _w = new Vector3()
+const _v = new Vector3(), _w = new Vector3(), _at = new Vector3()
 
 // ---- things that fly ----
 export interface ShootOptions {
@@ -303,8 +304,8 @@ export const combatPlugin: Plugin = {
       if (o.cost) { this.stamina = Math.max(0, this.stamina - o.cost); T.rest = 0.7 }
       T.next = g.time + recover; this.rooted = Math.max(this.rooted, recover); this.blocking = false
       const near = this.target?.alive ? this.target : F?.assist ? closestFoe(this, F.assist, o.tag) : undefined
-      if (near) this.face(near); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
-      const lunge = o.lunge ?? 0.8, gap = near ? this.dist(near) - ((near as any).radius ?? 0.5) - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
+      const wide = near ? openAt(near, this.pos, _at) : 0; if (near) this.face(_at); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
+      const lunge = o.lunge ?? 0.8, gap = near ? Math.hypot(_at.x - this.pos.x, _at.z - this.pos.z) - wide - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
       if (this.can(move)) this.play(move, { speed, fade: 0.07 })
       g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
       const broke = T.broke
@@ -312,9 +313,9 @@ export const combatPlugin: Plugin = {
         if (!this.alive || T.broke !== broke) return
         const range = o.range ?? 2.1, half = (o.arc ?? 2) / 2; let any = false, fell = false
         for (const e of g.entities) {
-          if (!foe(this, e, o.tag)) continue; const r = (e as any).radius ?? 0.5, d = this.dist(e); if (d - r > range || Math.abs(e.pos.y - this.pos.y) > Math.max(this.height, 2)) continue
-          if (d > r + 0.4 && Math.abs(angleTo(this.yaw, yawOf(e.pos.x - this.pos.x, e.pos.z - this.pos.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
-          const p = new Vector3(e.pos.x, this.pos.y + this.height * 0.6, e.pos.z).lerp(_v.set(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z), clamp(r / Math.max(d, 0.1)))
+          if (!foe(this, e, o.tag)) continue; const r = openAt(e, this.pos, _at), d = Math.hypot(_at.x - this.pos.x, _at.z - this.pos.z); if (d - r > range || Math.abs(_at.y - this.pos.y) > Math.max(this.height, 2)) continue
+          if (d > r + 0.4 && Math.abs(angleTo(this.yaw, yawOf(_at.x - this.pos.x, _at.z - this.pos.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
+          const p = new Vector3(_at.x, this.pos.y + this.height * 0.6, _at.z).lerp(_v.set(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z), clamp(r / Math.max(d, 0.1)))
           const safe = e.safe > 0, dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike' }); if (dmg > 0) { any = true; if (!e.alive) fell = true; if (o.fx !== false) g.fx?.(o.fx ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }) }
           if (safe) continue; o.hit?.(e, dmg); if (o.afflict && (dmg > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this)
         }
@@ -332,7 +333,7 @@ export const combatPlugin: Plugin = {
       if (this.g.time - T.blockAt <= F.parry) { info.amount = 0; (info.from as Character).stun?.(1.4); this.emit('parry', info.from); this.g.fx?.('parry', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('parry', { at: this }); (this.g as any).slowmo?.(0.3, 0.25); this.player?.camera.punch(8) }
       else { if (this.maxStamina) { this.stamina -= info.amount * 1.1; T.rest = 0.6; if (this.stamina <= 0) { this.stamina = 0; this.blocking = false; this.stun(0.9); return } } info.amount *= 1 - F.block; this.g.fx?.('block', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('block', { at: this }); if (this.can('block_hit')) this.play('block_hit', { speed: 1.4 }) }
     }
-    const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const d = c.dist(e) - ((e as any).radius ?? 0.5), off = Math.abs(angleTo(c.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
+    const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const wide = openAt(e, c.pos, _at), d = Math.hypot(_at.x - c.pos.x, _at.z - c.pos.z) - wide, off = Math.abs(angleTo(c.yaw, yawOf(_at.x - c.pos.x, _at.z - c.pos.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
     // What every hit looks like
     g.flashEntity = (e, info) => { if (info.amount > 0) (e as any).player ? e.flash('#ff3a26', 0.55) : e.flash() }
     const make = g.character
@@ -437,7 +438,7 @@ export const combatPlugin: Plugin = {
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {
       const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
-      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = w.dist(u.e) - (u.e.data.radius ?? 0); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0); if (s < bs) { bs = s; best = u } }
+      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = w.dist(u.e) - (u.e.data.radius ?? 0); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact' } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact', go = best.o.hold ? p.input.held(a) >= best.o.hold && p.input.held(a) - dt < best.o.hold : p.input.pressed(a, 0.15)
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); best.o.run(w, best.e); best.e.emit('interact', w) }

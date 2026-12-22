@@ -149,6 +149,14 @@ export function showGlider(g: Game, e: any, dt: number) {
   x.open += ((on ? 1 : 0) - x.open) * (1 - Math.exp(-(on ? 13 : 20) * dt)); const k = x.open, H = e.height, t = g.time; x.mesh.visible = k > 0.03; x.mesh.scale.set(H * 1.35 * k, H * (1.1 + Math.sin(t * 9) * 0.03) * (0.4 + 0.6 * k), H * 1.5 * k); x.mesh.position.set(0, H * e._reach * 0.99, 0.08 * H); x.mesh.rotation.set(-0.12 + Math.sin(t * 2.6) * 0.03, 0, Math.sin(t * 1.9) * 0.04)
 }
 
+const straps = new WeakMap<Entity, Mesh>()
+/** Somebody whose arms are shorter than its head hangs from a line by a strap with a wheel on it, which it holds before its face. */
+export function showStrap(g: Game, e: any) {
+  const on = e._strap !== undefined && e.skills.state === 'zip' && e.alive; let m = straps.get(e); if (!on) { if (m) m.visible = false; return }
+  if (!m) { const k = new Maker(3); k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) k.tube([[s * 0.012, 0, 0], [s * 0.05, -0.5, 0], [s * 0.012, -1, 0]], 0.02, 6); k.paint('#d8b04a', 'metal'); k.cylinder(0.075, 0.05, { sides: 14 }).turn(0, 0, Math.PI / 2).at(0, 0, 0); m = finishSculpt(k, {}, 4) as unknown as Mesh; m.name = 'strap'; m.userData.noCollide = true; e.pivot.add(m); straps.set(e, m) }
+  const a = e.pivot.worldToLocal(e.part('left', _v)), up = e.height * e._strap; m.visible = true; m.position.set(0, up, a.z); m.scale.set(1, Math.max(0.05, up - a.y + 0.1), 1)
+}
+
 export interface CarryOptions {
   /** Said on the prompt. Default 'Lift'. */
   label?: string

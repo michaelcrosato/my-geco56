@@ -107,3 +107,28 @@ test('forty of them are cheap', async () => {
   const s = await play(`${floor} void KINDS; const k = Object.keys(KINDS); for (let i = 0; i < 40; i++) g.creature(k[i % k.length] as any, { pos: [(i % 8) * 2 - 8, Math.floor(i / 8) * 2 - 5], tag: 'c' }); g.update(() => { for (const c of g.all('c')) c.move({ x: Math.sin(g.time + c.id), z: Math.cos(g.time + c.id) }) }); g.camera.look([0, 12, 18], [0, 0, 0])`, { ...KIT, tool: { quality: 'high' } })
   await s.run(0.5); const ms = await s.eval(async (g) => { const f = g.plugins.find((p) => p.name === 'creature').frame, t = performance.now(); for (let i = 0; i < 120; i++) f(g, 1 / 60, 1); return (performance.now() - t) / 120 }); console.log(`40 creatures: ${ms.toFixed(2)} ms of animation per frame`); assert.ok(ms < 6, `${ms} ms`); await s.close()
 })
+test('reach: a limb stretches to a place, warns, strikes whoever still stands there, stays and draws back', async () => {
+  for (const [kind, limb, part] of [['cat', 'arm', 'right'], ['horse', 'paw', 'footL'], ['dinosaur', 'tail', 'tail2'], ['giraffe', 'neck', 'head'], ['octopus', undefined, undefined]]) {
+    const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 12] }); const s = g.state; s.boss = g.creature('${kind}', { pos: [0, 0, -4], tall: 6, physics: 'none', team: 'foe', hp: 100 }); s.a = g.character('toy_knight', { pos: [1, 5], hp: 100, team: 'us' }); s.b = g.character('toy_knight', { pos: [-6, 5], hp: 100, team: 'us' })`)
+    const r = await s.eval(async (g, limb) => {
+      const { boss, a, b } = g.state, out = {}; await __geco.run(0.2); let hits; const go = boss.reach(a, { limb, warn: 0.8, damage: 20, seconds: 0.4, lift: 0, push: 0 }); go.then((h) => { hits = h }); out.twice = boss.reach(b); await __geco.run(0.7); out.early = a.hp; await __geco.run(0.3); __geco.draw(1 / 60)
+      out.hp = [a.hp, b.hp]; out.down = boss.reaching?.down; out.wide = Math.max(...boss._pose.p.map(Math.abs)); const u = boss.height / boss._pose.rig.top, P = boss._pose, ends = []; for (const n of ['armLowL', 'armLowR']) void n; for (let i = 0; i < P.p.length; i += 3) ends.push(Math.hypot(P.p[i] * u + boss.pos.x - 1, P.p[i + 2] * u + boss.pos.z - 5)); out.near = Math.min(...ends)
+      await __geco.run(1.2); out.hits = hits?.length; out.over = boss.reaching === undefined; return out
+    }, limb)
+    assert.equal(r.twice, false, kind); assert.equal(r.early, 100, 'a warning first'); assert.deepEqual(r.hp, [80, 100], kind); assert.equal(r.down, true); assert.ok(r.near < 3, `${kind}: it got there, ${r.near} m off`); assert.equal(r.hits, 1); assert.ok(r.over); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+  const s = await play(`g.state.s = g.creature('slime', { pos: [0, 0] })`); const m = await s.eval((g) => { try { g.state.s.reach([3, 0]) } catch (e) { return e.message } }); assert.match(m, /limb/); await s.close()
+})
+test('a limb that lies on the stage can be struck by people and creatures, and the giant stays where it was put', async () => {
+  for (const make of [`g.character('toy_knight', { pos: [2.6, 5], hp: 500, fight: true, team: 'us' })`, `g.creature('fox', { pos: [2.6, 5], hp: 500, team: 'us' })`]) {
+    const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 12] }); g.state.boss = g.creature('cat', { pos: [0, -2, -6], tall: 8, physics: 'none', team: 'foe', hp: 100 }); const h = g.state.h = ${make}; h.face([0, 5])`)
+    const r = await s.eval(async (g) => { const { boss, h } = g.state; const hit = async () => { h.strike({ damage: 10 }); await __geco.run(0.7); return boss.hp }, out = []; out.push(await hit()); boss.reach([0, 5], { warn: 0.5, damage: 0, seconds: 1.5 }); await __geco.run(0.75); out.push(await hit(), boss.pos.toArray()); await __geco.run(2.5); h.pos.set(2.6, 0, 5); out.push(await hit()); return out })
+    assert.deepEqual(r, [100, 90, [0, -2, -6], 90]); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
+test('those a game moves by hand stand on what is near, hold on to edges and fall where there is nothing', async () => {
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [60, 1, 30] }); g.box({ pos: [0, 1.5, 0], size: [16, 3, 2] }); const st = g.state, put = (e: any, x: number, y: number, z: number) => { e.update = () => { e.pos.set(x, y, z); e.yaw = 0.3 }; return e }
+    st.a = put(g.creature('fox', { physics: 'none', tall: 1.2 }), -6, 1.9, 1.6); st.b = put(g.creature('cat', { physics: 'none', tall: 1.5 }), -3, 0.4, 5); st.c = put(g.creature('panda', { physics: 'none', tall: 1.4 }), 0, 3, 9); st.d = put(g.character('ranger_f'), 3, 1.2, 1.6); st.e = put(g.character('ranger_f'), 6, 0.5, 5); st.big = put(g.creature('cat', { physics: 'none', tall: 7 }), 0, 1, 4)`, { config: `assets: ['ranger_f']` })
+  const r = await s.eval(async (g) => { for (let i = 0; i < 60; i++) { await __geco.tick(1); __geco.draw(1 / 60) } const o = {}; for (const k of 'abcde') { const e = g.state[k]; o[k] = [e.perch?.kind, e._ob.position.y - e.pos.y, e._ob.position.z] } o.big = g.state.big.perch.off.length(); o.pos = g.state.a.pos.toArray(); return o })
+  assert.equal(r.a[0], 'hang'); assert.ok(Math.abs(r.a[1] + 1.9 + 1.2 * 0.92 - 3) < 0.1 && r.a[2] < 1.6, `fox ${r.a}`); assert.deepEqual(r.pos, [-6, 1.9, 1.6], 'where it is stays as it was'); assert.ok(r.b[0] === 'stand' && Math.abs(r.b[1] + 0.4) < 0.03, `cat ${r.b}`); assert.equal(r.c[0], 'air'); assert.equal(r.d[0], 'hang'); assert.ok(r.e[0] === 'stand' && Math.abs(r.e[1] + 0.5) < 0.05, `woman ${r.e}`); assert.ok(r.big < 0.01, 'giants stay where they were put'); assert.deepEqual(await s.errors(), []); await s.close()
+})

@@ -1,5 +1,5 @@
 # Characters
-> `g.character(name, { control: true })` is a finished player: runs, jumps, climbs stairs, animates, and the camera follows. Anything can be one: `g.model(…).put({ control: true })`; that, and wall jumps, ledges, gliding, ladders, ropes, rails: docs heroes.
+> `g.character(name, { control: true })` is a finished player: runs, jumps, climbs stairs, animates, and the camera follows. Anything can be one: `g.model(…).put({ control: true })`; that, and wall jumps, ledges, ladders, rails: docs heroes.
 
 ```ts
 const hero = g.character('ranger_f', { pos: [0, 0], control: true, hp: 100, hold: 'sword_1', fight: true })
@@ -7,9 +7,9 @@ const guard = g.character('guard_m_1', { pos: [6, 4], team: 'foe', tag: 'enemy',
 ```
 Find people: `./geco find --kind character villager`; look at them: `./geco look ranger_f guard_m_1 --moves attack,roll`.
 
-**Controls work by naming actions** in `game({ controls: ['jump', 'sprint', 'roll', 'dash', 'crouch', 'attack', 'heavy', 'block', 'lock'] })`. Those you list do the right thing by themselves; leave one out and it does not exist. Set `hero.steers = false` to take over.
+**Controls work by naming actions** in `game({ controls: ['jump', 'sprint', 'roll', 'dash', 'crouch', 'attack', 'heavy', 'block', 'lock'] })`. Those you list work by themselves, others do not exist. `hero.steers = false` to take over.
 
-**Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), tall, turn`. `skills: ['wall', 'ledge', 'glide']` adds moves of platform games.
+**Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), turn, tall` (people and toys are 1.6 to 1.9 m). `skills: ['wall', 'ledge', 'glide']` adds moves of platform games.
 
 **Camera**: `camera: 'third' | 'first' | 'top' | 'iso' | 'side' | false` or options (docs: camera). `strafe: true` keeps facing where the camera looks.
 
@@ -19,9 +19,10 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 
 **Events**: `hero.on('land' | 'jump' | 'step' | 'hurt' | 'death' | 'strike' | 'fell', fn)`. `fell`: dropped out of the world and was put back to where they last stood; others who do that die.
 
-**Other bodies**: animals, monsters and mascots are `g.creature` (docs: creatures). Any `.glb` with a skeleton in your game's `assets/` folder works by its file name; its own clips are matched to the shared names.
+**Other bodies**: animals, monsters: `g.creature` (docs: creatures). Any `.glb` with a skeleton in your game's `assets/` works by its file name, its clips by the shared names.
 
 ## Pitfalls
 - Set `team` on both sides, or enemies hurt each other.
-- `hero.vel` and `hero.pos` may be written at any time; `hero.push(vec(0, 8, 0))` throws it.
+- `hero.vel` and `hero.pos` may be written any time; `hero.push(vec(0, 8, 0))` throws it.
+- A round shadow shows where a hero in the air will land; `shadow: 'drop'` gives props one. Behind walls heroes show as a silhouette (iso, top, side).
 - A dead character stays for 4 s (`corpse`) but no longer counts in `g.all('enemy')`.

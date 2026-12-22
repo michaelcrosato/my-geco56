@@ -89,6 +89,8 @@ export class Entity {
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** Seconds during which it cannot be hurt. */
   safe = 0
+  /** @internal a round shadow straight below it while it is in the air: see char/drop.ts */
+  dropShadow = false
   /** Seconds since it appeared. */
   age = 0
   /** Seconds after which it goes away by itself. */ life = Infinity

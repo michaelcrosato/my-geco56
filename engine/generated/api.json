@@ -1708,7 +1708,7 @@
     {
      "name": "push",
      "sig": "push(v: Vector3)",
-     "doc": "Adds speed, whatever moves it."
+     "doc": "Nothing for physics: 'none': the game moves it, and nothing would stop it again."
     },
     {
      "name": "radius",
@@ -1719,6 +1719,16 @@
      "name": "ragdoll",
      "sig": "ragdoll(seconds?: number): this",
      "doc": "Goes limp and tumbles, then gets up."
+    },
+    {
+     "name": "reach",
+     "sig": "reach(place: Place, o?: CreatureReachOptions): Promise<Entity[]> | false",
+     "doc": "Stretches a limb to a place, however far, and strikes there: a giant's paw that comes down on the stage. A mark on the ground warns, the limb rises, falls, stays a moment and draws back. await boss.reach(hero, { limb: 'paw', warn: 1.1, damage: 20 }) gives the list of what it hit. The place is fixed when it begins. Returns false while a limb is out."
+    },
+    {
+     "name": "reaching",
+     "sig": "reaching: Reaching",
+     "doc": "The limb it has out now, or nothing: while down is true it lies there and strike() hits it."
     },
     {
      "name": "resize",
@@ -4314,6 +4324,11 @@
      "doc": "A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers and remotes get a cursor."
     },
     {
+     "name": "taps",
+     "sig": "taps: boolean",
+     "doc": "Taps on the ground send the hero there."
+    },
+    {
      "name": "touchRects",
      "sig": "touchRects(): { x: number; y: number; w: number; h: number; }[]",
      "doc": "Where the touch controls are, in page pixels, so that nothing important is drawn under them: [{ x, y, w, h }]. Empty while there are none. g.on('controls', fn) tells when they change."
@@ -5867,7 +5882,7 @@
     {
      "name": "tap",
      "sig": "tap(x: any, y?: number): Promise<void>",
-     "doc": "Taps a place in the world, or the screen at x, y in 0..1."
+     "doc": "Taps the nearest thing with a tag, a place in the world, or the screen at x, y in 0..1."
     },
     {
      "name": "until",
@@ -6510,6 +6525,32 @@
      "name": "point",
      "sig": "point: Vector3",
      "doc": ""
+    }
+   ]
+  },
+  "Reaching": {
+   "file": "engine/char/creature.ts",
+   "doc": "A limb that is out: where it is going, whether it lies there now, and which one.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "down",
+     "sig": "down: boolean",
+     "doc": ""
+    },
+    {
+     "name": "limb",
+     "sig": "limb: string",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Half its width in metres."
     }
    ]
   },
@@ -9955,6 +9996,11 @@
      "optional": true,
      "doc": "'third' behind a character, 'first' through its eyes, 'top' and 'iso' from above, 'side' for side-scrollers, 'chase' behind a vehicle, 'orbit' circles slowly, 'group' keeps several things in view, 'rail' runs along a path with the target, 'fixed' stays put and watches, 'free' is moved by your code."
     },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "For 'side', 'iso' and 'top': metres of the world seen from the top of the picture to its bottom, instead of a distance. 10 shows a person at a sixth of its height. Small screens show a fifth less, so that people stay big enough. Default suits the size of the hero."
+    },
     "distance": {
      "type": "number",
      "optional": true,
@@ -10148,7 +10194,7 @@
     "tall": {
      "type": "number",
      "optional": true,
-     "doc": "Metres tall. Default is the model's own height."
+     "doc": "Metres tall. Default is the model's own height: people 1.7 to 1.9 m, toys 1.6 to 1.9 with their hats."
     },
     "hold": {
      "type": "string | HoldOptions",
@@ -10523,6 +10569,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Point, tap, drag and pinch at things instead of steering: strategy, puzzles, board games."
+    },
+    "tapToWalk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Beside stick and keys, a tap or click on the ground sends the hero there, round what stands in the way; on something usable it goes and uses it, on a foe it goes and attacks, if the game has attack. The stick takes over at once. For views from above or from the side; in third person for fingers only. The left mouse button then belongs to this."
     }
    }
   },
@@ -11230,6 +11281,66 @@
      "type": "[number, () => void][]",
      "optional": true,
      "doc": "Things to do at moments of the move, in seconds: [[0.3, () => hit()]]."
+    }
+   }
+  },
+  "CreatureReachOptions": {
+   "doc": "",
+   "props": {
+    "limb": {
+     "type": "'left' | 'right' | 'paw' | 'arm' | 'tail' | 'neck' | 'tentacle'",
+     "optional": true,
+     "doc": "What it stretches: 'arm' or 'paw' (the nearer one), 'left', 'right', 'tentacle', 'tail' or 'neck'. Default the first of these it has."
+    },
+    "warn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of warning, with a mark on the ground, before it comes down. Default 1."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it lies there, open to blows as if it were the body, before it draws back. Default 0.6."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 15."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of the blow in metres. Default suits its size."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it knocks away, in metres per second. Default 7."
+    },
+    "lift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lifts what it hits. Default 4."
+    },
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Only things with this tag. Default: everything with health that is not on the same team."
+    },
+    "mark": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of the mark, or false for none."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Sound of the blow, or false for none."
+    },
+    "hit": {
+     "type": "(target: any, damage: number) => void",
+     "optional": true,
+     "doc": "Runs for each thing it hits."
     }
    }
   },
@@ -12217,7 +12328,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "'box' | 'ball' | 'ring' | 'body' | 'shell' | 'line' | 'disc'",
+     "type": "'box' | 'ball' | 'ring' | 'body' | 'line' | 'shell' | 'disc'",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -15640,9 +15751,9 @@
      "doc": "Recolours or replaces the surface."
     },
     "shadow": {
-     "type": "boolean",
+     "type": "boolean | 'drop'",
      "optional": true,
-     "doc": "Casts a shadow. Default true."
+     "doc": "Casts a shadow. Default true. 'drop' adds a soft round one straight below, for what flies, falls or hovers."
     },
     "tall": {
      "type": "number",
@@ -16850,9 +16961,9 @@
      "doc": "Rounds the edges by this many metres. Default a little, which catches the light."
     },
     "shadow": {
-     "type": "boolean",
+     "type": "boolean | 'drop'",
      "optional": true,
-     "doc": ""
+     "doc": "Casts a shadow. Default true. 'drop' adds a soft round one straight below."
     },
     "pos": {
      "type": "Place",
@@ -19652,11 +19763,11 @@
    "doc": ""
   },
   "Crosshair": {
-   "is": "'none' | 'dot' | 'circle' | 'cross' | 'brackets'",
+   "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
    "doc": ""
   },
   "DecalName": {
-   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'paw' | 'claw' | 'glow' | 'halo' | 'circle' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole' | 'target'",
+   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole' | 'target'",
    "doc": ""
   },
   "Device": {

@@ -26,7 +26,7 @@ await t.fight('enemy'); t.view([0, 12, 10], t.hero.pos); await t.shot('after the
 - **Time**: `await t.wait(s)`, `await t.until(() => cond, timeout)`.
 - **Buttons**: `press('jump', …)` one step, `hold` / `release`, `move(x, y)` the stick, `look(yaw, pitch | entity)`.
 - **Errands**: `await goTo(tag | entity | place)` around obstacles, `await fight(tag)`, `await use(tag)`; `t.hero` is the player's character.
-- **Screen**: `await click('Settings')` any button by its text, `await tap(place | x, y)`, `await drag(x0, y0, x1, y1)` with 0..1 across the screen.
+- **Screen**: `await click('Settings')` any button by its text, `await tap(tag | place | x, y)`, `await drag(x0, y0, x1, y1)` with 0..1 across the screen.
 - **Scenes**: `await t.start('play', { level: 3, difficulty: 'Hard' })` begins as if chosen in the menu: winning unlocks the next level, and a name from `menu.options` sets that option. `await t.start('title')` shows the title.
 - **Two at one machine**: `await t.start('play', { players: 2 })` (or in `--params`), then `t.who = 1` steers the second.
 - **By itself**: `await t.mash(20)` presses everything at random. `await t.explore({ until: 'boss', seconds: 120 })` plays with sense and tells how it went: `{ end, seconds, killedBy, stuckAt, foes }`.

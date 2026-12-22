@@ -51,7 +51,7 @@ export class Veil {
     for (let i = 0; i < this.n; i++) {
       const e = this.eyes[i], dx = x - e.at.x, dy = y - e.at.y, dz = z - e.at.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > e.reach + r + h) continue
       const inside = (px: number, py: number, pz: number, k: number) => { const u = (px - x) / (r * k), v = (py - y) / (h * k), w = (pz - z) / (r * k); return u * u + v * v + w * w < 1 }
-      if (inside(e.at.x, e.at.y, e.at.z, 1 + 0.5 / r)) return true
+      if (inside(e.at.x, e.at.y, e.at.z, 1 + (e.aside ? 3 : 0.5) / r)) return true // from above, leaves right beside the lens would hang into the picture as well
       for (const q of e.heroes) for (let t = 0.08; t < 0.97; t += 0.11) if (inside(e.at.x + (q.p.x - e.at.x) * t, e.at.y + (q.p.y - e.at.y) * t, e.at.z + (q.p.z - e.at.z) * t, 0.92)) return true
       if (!e.aside) continue
       // Seen from above or from the side: a crown well before the player that takes up much of the picture.

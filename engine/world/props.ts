@@ -14,8 +14,8 @@ import type { Player } from '../input/input'
 export interface PropOptions extends EntityOptions, BodyOptions, HeroOptions {
   /** Recolours or replaces the surface. */
   mat?: MaterialLike
-  /** Casts a shadow. Default true. */
-  shadow?: boolean
+  /** Casts a shadow. Default true. 'drop' adds a soft round one straight below, for what flies, falls or hovers. */
+  shadow?: boolean | 'drop'
   /** Makes it this many metres tall, whatever the model's own size. */
   tall?: number
   /** Lights the lamp, candle or torch: true, or a colour. Its place comes from the model. */
@@ -32,7 +32,8 @@ export interface ShapeOptions extends EntityOptions, BodyOptions, HeroOptions {
   mat?: MaterialLike
   /** Rounds the edges by this many metres. Default a little, which catches the light. */
   round?: number
-  shadow?: boolean
+  /** Casts a shadow. Default true. 'drop' adds a soft round one straight below. */
+  shadow?: boolean | 'drop'
 }
 /** Something with legs: control says who steers it. */
 export type Steered = { control: boolean | Player }
@@ -60,7 +61,7 @@ export class Prop extends Entity {
   }
   /** Keeps the blades of a windmill, a fan or a saw turning, in radians per second. 0 stops them. */
   spin(speed = 1) { const s = this.how?.spin; if (!s) fail(`${this.label} has nothing that spins.`, "Turn a part yourself: g.frame((dt) => { e.part('wheel').rotation.x += dt })."); const ob = this.part(s!.part) as any, was = this._ob.userData.spin; this._ob.userData.spin = speed; if (was === undefined) this.g.frame((dt) => { ob.rotation[s!.axis] += (this._ob.userData.spin ?? 0) * dt }) ; return this }
-  constructor(g: Game, o: EntityOptions, private key: string, private parts: () => Part[], private real: () => Object3D, readonly far = 400) { super(g, o, new Object3D()) }
+  constructor(g: Game, o: EntityOptions, private key: string, private parts: () => Part[], private real: () => Object3D, readonly far = 400) { super(g, o, new Object3D()); this.dropShadow = (o as PropOptions).shadow === 'drop' }
   /** @internal */ _batch() { this._place(1); this._ob.updateMatrix(); this.slot = this.g.batches.add(this.key, this.parts, this._ob.matrix, this.body?.kind === 'dynamic' || this.body?.kind === 'kinematic', this.far, this.tree) }
   /** Its own three.js object. Reading this takes it out of the batch, so change it freely. */
   get object(): Object3D {

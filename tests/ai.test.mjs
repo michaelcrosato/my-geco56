@@ -146,3 +146,8 @@ test('swimmers keep to the water, and a horde of three hundred stays affordable'
   await h.run(3); const ms = await h.eval(async (g) => { const l = [], a = g.ai, tick = a.tick.bind(a); a.tick = (dt) => { const t = performance.now(); tick(dt); l.push(performance.now() - t) }; await window.__geco.tick(240); return l.sort((x, y) => x - y)[120] }); console.log(`    300 minds: ${ms.toFixed(2)} ms per step`); assert.ok(ms < 5, `${ms.toFixed(2)} ms`)
   await h.run(5); const [close, bites] = await h.eval((g) => [g.all('enemy').filter((e) => e.dist(g.player.entity) < 14).length, g.state.bites]); assert.ok(close > 200, `they get there: ${close}`); assert.ok(bites > 4, `and bite somebody who keeps moving: ${bites}`); await clean(h)
 })
+test('finds its way over a landscape, round what stands on it', async () => {
+  const s = await play(`const w = g.world({ biome: 'meadow', size: 80, flat: [{ at: [0, 0], r: 12 }] }); void w; g.box({ pos: [0, g.groundAt(0, 3) + 1, 3], size: [7, 2.4, 0.5] }); g.state.v = g.character('toy_knight', { pos: [0, 0] })`)
+  await s.run(0.2); const r = await s.eval(async (g) => { const p = g.path([0, 0], [0, 6]); let ok; g.state.v.goTo([0, 6]).then((x) => { ok = x }); for (let i = 0; i < 20 && ok === undefined; i++) await __geco.run(0.25); return { n: p?.length, ok, z: g.state.v.pos.z } })
+  assert.ok(r.n > 2 && r.ok === true && r.z > 5, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})
