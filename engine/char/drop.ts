@@ -16,7 +16,7 @@ type Body = Entity & { mover?: { grounded: boolean; air: number }; doing?: strin
 export function dropShadows(g: Game) {
   let list = marks.get(g); if (!list) marks.set(g, list = new Map()); const eye = g.camera.three.position, flat = g.camera.mode === 'side' ? 1.25 : 1; let others = 0
   for (const e of g.entities as Body[]) {
-    const hero = g.players.some((p) => p.entity === e); if (!hero && !e.dropShadow && !(e.actor && e.mover)) continue
+    let hero = false; for (let i = 0; i < g.players.length; i++) if (g.players[i].entity === e) hero = true; if (!hero && !e.dropShadow && !(e.actor && e.mover)) continue
     const m = e.mover, air = e.alive && !e.parent && e.visible && !(m && (m.grounded || m.air < 0.03)) && !(e.doing && HELD.has(e.doing)), near = hero || air && others < OTHERS && e._ob.position.distanceToSquared(eye) < NEAR * NEAR
     let d = list.get(e); if (!air || !near) { if (d) { d.remove(0.12); list.delete(e) } continue } if (!hero) others++
     const at = e._ob.position, floor = g.physics.dirty ? undefined : g.physics.ground(at.x, at.z, at.y + 0.3, e), land = g.terrainHeight?.(at.x, at.z), y = Math.max(floor?.y ?? -Infinity, land !== undefined && land < at.y + 0.5 ? land : -Infinity), up = at.y - y, k = 1 - clamp(up / HIGH)

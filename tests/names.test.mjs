@@ -21,6 +21,7 @@ test('the same words elsewhere are only words', () => {
     g.sky({ weather: 'snow' }); if (kind === 'chest') x(); g.say(npc, 'The barrel fell into the snow and the chest broke'); g.on('death', 'chest', fn); i.pressed('fire'); g.creature('fox', { tag: 'chest' }); game({ controls: ['fire', 'aim'] }); g.hud.toast('chest')`)
   const extra = got.filter((k) => /barrel|snow|chest|fox|fire/.test(k)); assert.deepEqual(extra, [])
 })
+test('moves named as controls are packed, in a list and in a table', () => { for (const c of [`['roll']`, `{ tapToWalk: true, bite: { label: 'Bite', key: 'Q' }, roll: true }`]) assert.ok(packed(`game({ controls: ${c} }); g.character('ranger_f')`).some((k) => /^clip:.*roll/i.test(k)), c); assert.ok(!packed(`game({ controls: { roll: false } }); g.character('ranger_f')`).some((k) => /^clip:.*roll/i.test(k))) })
 test('a game that names nothing stays small', () => { const got = packed(`g.box({ size: 1, mat: '#c33' })`), always = packed(''); assert.deepEqual(got, always) })
 test('patterns and quotes in comments do not confuse it', () => { const got = packed("const re = /it's \"/g, t = `a ${ on ? 'x' : \"barrel\" } b` // don't\ng.prop('crate_wood')"); assert.ok(got.includes('model:crate_wood')); assert.ok(got.includes('model:barrel')); assert.ok(packed("const s = `${a}`; g.prop('barrel'); g.hud.toast(`Ember ${n} of ${N}`, { icon: 'fire' }); g.prop('chest')").includes('model:chest')) })
 test('fonts of a theme are packed under every option they can be given with', () => {

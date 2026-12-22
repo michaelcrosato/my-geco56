@@ -101,15 +101,16 @@ export class Mover {
     this.lift *= Math.exp(-14 * dt); if (Math.abs(this.lift) < 0.002) this.lift = 0
   }
   private aside = 0; private way = 0
-  /** Somebody who walks straight against a post or a corner that nearly lets them by is led round it, instead of running on the spot. */
+  /** Somebody who walks straight against a post or a corner that nearly lets them by is led round it, instead of running on the spot. Never over an edge. */
   private round(dt: number, own: any, skip: (c: any) => boolean) {
     const { e, s, g } = this, w = (e as any).wish as Vector3 | undefined, l = w ? Math.hypot(w.x, w.z) : 0; if (this.aside > 0) this.aside -= dt; if (l < 0.3) return
     const x = w!.x / l, z = w!.z / l, n = this.wallNormal; if (-(x * n.x + z * n.z) < 0.55) return
     const P = g.physics, R = P.R, r = s.radius, low = Math.min(s.height - r, s.step + r), top = s.height - r, free = (X: number, Z: number) => { for (let i = 0; i < 2; i++) { _c.set(X, e.pos.y + (i ? top : low), Z); const p = P.world.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip); if (p && (p.isInside || _c.distanceToSquared(p.point as Vector3) < r * r * 0.96)) return false; if (top - low < r * 0.5) break } return true }
+    const deep = e.pos.y - s.step - 0.4, firm = (X: number, Z: number) => (P.ground(X, Z, e.pos.y + s.step, e)?.y ?? -Infinity) > deep || (g.terrainHeight?.(X, Z) ?? -Infinity) > deep
     if (this.aside <= 0) this.way = 0
     // Along the wall: first a little to the side the wall already turns it to, then the other, then further.
     const tx = -n.z, tz = n.x, lean = x * tx + z * tz >= 0 ? 1 : -1
-    if (!this.way) look: for (const k of [0.5, 1, 1.5, 2]) for (const a of [lean, -lean]) { const X = e.pos.x + tx * a * r * k, Z = e.pos.z + tz * a * r * k; if (free(X + n.x * 0.03, Z + n.z * 0.03) && free(X + x * r * 1.1, Z + z * r * 1.1)) { this.way = a; break look } }
+    if (!this.way) look: for (const k of [0.5, 1, 1.5, 2]) for (const a of [lean, -lean]) { const X = e.pos.x + tx * a * r * k, Z = e.pos.z + tz * a * r * k; if (free(X + n.x * 0.03, Z + n.z * 0.03) && free(X + x * r * 1.1, Z + z * r * 1.1) && firm(X, Z) && firm(X + x * r * 1.1, Z + z * r * 1.1)) { this.way = a; break look } }
     if (this.way) { if (this.aside <= 0) this.aside = 0.3; const v = l * Math.min(3.2, (e as any).speed ?? 3) * this.way, now = e.vel.x * tx + e.vel.z * tz; if (now * this.way < Math.abs(v)) { e.vel.x += tx * (v - now); e.vel.z += tz * (v - now) } }
   }
   private stand(was: boolean, own: any, dt: number, skip: (c: any) => boolean) {

@@ -119,6 +119,13 @@ test('reach: a limb stretches to a place, warns, strikes whoever still stands th
   }
   const s = await play(`g.state.s = g.creature('slime', { pos: [0, 0] })`); const m = await s.eval((g) => { try { g.state.s.reach([3, 0]) } catch (e) { return e.message } }); assert.match(m, /limb/); await s.close()
 })
+test('a limb that lies on the stage can be struck by people and creatures, and the giant stays where it was put', async () => {
+  for (const make of [`g.character('toy_knight', { pos: [2.6, 5], hp: 500, fight: true, team: 'us' })`, `g.creature('fox', { pos: [2.6, 5], hp: 500, team: 'us' })`]) {
+    const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 12] }); g.state.boss = g.creature('cat', { pos: [0, -2, -6], tall: 8, physics: 'none', team: 'foe', hp: 100 }); const h = g.state.h = ${make}; h.face([0, 5])`)
+    const r = await s.eval(async (g) => { const { boss, h } = g.state; const hit = async () => { h.strike({ damage: 10 }); await __geco.run(0.7); return boss.hp }, out = []; out.push(await hit()); boss.reach([0, 5], { warn: 0.5, damage: 0, seconds: 1.5 }); await __geco.run(0.75); out.push(await hit(), boss.pos.toArray()); await __geco.run(2.5); h.pos.set(2.6, 0, 5); out.push(await hit()); return out })
+    assert.deepEqual(r, [100, 90, [0, -2, -6], 90]); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
 test('those a game moves by hand stand on what is near, hold on to edges and fall where there is nothing', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [60, 1, 30] }); g.box({ pos: [0, 1.5, 0], size: [16, 3, 2] }); const st = g.state, put = (e: any, x: number, y: number, z: number) => { e.update = () => { e.pos.set(x, y, z); e.yaw = 0.3 }; return e }
     st.a = put(g.creature('fox', { physics: 'none', tall: 1.2 }), -6, 1.9, 1.6); st.b = put(g.creature('cat', { physics: 'none', tall: 1.5 }), -3, 0.4, 5); st.c = put(g.creature('panda', { physics: 'none', tall: 1.4 }), 0, 3, 9); st.d = put(g.character('ranger_f'), 3, 1.2, 1.6); st.e = put(g.character('ranger_f'), 6, 0.5, 5); st.big = put(g.creature('cat', { physics: 'none', tall: 7 }), 0, 1, 4)`, { config: `assets: ['ranger_f']` })

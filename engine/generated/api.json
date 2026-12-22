@@ -1708,7 +1708,7 @@
     {
      "name": "push",
      "sig": "push(v: Vector3)",
-     "doc": "Adds speed, whatever moves it."
+     "doc": "Nothing for physics: 'none': the game moves it, and nothing would stop it again."
     },
     {
      "name": "radius",
@@ -1728,7 +1728,7 @@
     {
      "name": "reaching",
      "sig": "reaching: Reaching",
-     "doc": "The limb it has out now, or nothing: while down is true it lies there and can be struck."
+     "doc": "The limb it has out now, or nothing: while down is true it lies there and strike() hits it."
     },
     {
      "name": "resize",
@@ -5882,7 +5882,7 @@
     {
      "name": "tap",
      "sig": "tap(x: any, y?: number): Promise<void>",
-     "doc": "Taps a place in the world, or the screen at x, y in 0..1."
+     "doc": "Taps the nearest thing with a tag, a place in the world, or the screen at x, y in 0..1."
     },
     {
      "name": "until",
@@ -6546,6 +6546,11 @@
      "name": "limb",
      "sig": "limb: string",
      "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Half its width in metres."
     }
    ]
   },
@@ -11285,7 +11290,7 @@
     "limb": {
      "type": "'left' | 'right' | 'paw' | 'arm' | 'tail' | 'neck' | 'tentacle'",
      "optional": true,
-     "doc": "What it stretches: 'arm' or 'paw' (the nearer one), 'left', 'right', 'tail', 'neck' or 'tentacle'. Default whatever it has, in this order."
+     "doc": "What it stretches: 'arm' or 'paw' (the nearer one), 'left', 'right', 'tentacle', 'tail' or 'neck'. Default the first of these it has."
     },
     "warn": {
      "type": "number",
@@ -11295,7 +11300,7 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds it stays there, within reach of a counter-attack, before it draws back. Default 0.6."
+     "doc": "Seconds it lies there, open to blows as if it were the body, before it draws back. Default 0.6."
     },
     "damage": {
      "type": "number",

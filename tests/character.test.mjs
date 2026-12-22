@@ -49,9 +49,9 @@ test('two people looking through their characters\' eyes see each other and thei
   await s.run(0.3); await s.eval((g) => g._frame(1 / 60)); assert.deepEqual(await s.eval((g) => g.state.views), [[[false, true], [true, false], [true, false]], [[true, false], [false, true], [true, false]]]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('is led round posts and corners, and stopped by a wall', async () => {
-  const s = await play(HERO + `g.box({ pos: [0, 1, 5], size: [0.2, 2, 0.2] }); g.box({ pos: [20, 1, 5], size: [4, 2, 1] }); hero.strafe = false`, cfg)
-  const walk = async (x) => { await s.eval((g, x) => { const h = g.player.entity; h.pos.set(x, 0, 2); h.vel.set(0, 0, 0) }, x); await go(s, 0, 1); await s.run(1.6); return (await pos(s))[2] }
-  assert.ok(await walk(0) > 7, 'round a thin post, head on'); assert.ok(await walk(22) > 7, 'round a corner'); assert.ok(await walk(20) < 4.4, 'a wall is a wall'); assert.deepEqual(await s.errors(), []); await s.close()
+  const s = await play(HERO + `g.box({ pos: [0, 1, 5], size: [0.2, 2, 0.2] }); g.box({ pos: [20, 1, 5], size: [4, 2, 1] }); g.box({ pos: [40, 2.5, 5], size: [0.8, 1, 14] }); g.box({ pos: [40, 4, 5], size: [0.4, 2, 0.3] }); hero.strafe = false`, cfg)
+  const walk = async (x, y = 0) => { await s.eval((g, [x, y]) => { const h = g.player.entity; h.pos.set(x, y, 2); h.vel.set(0, 0, 0) }, [x, y]); await go(s, 0, 1); await s.run(1.6); return (await pos(s))[2] }
+  assert.ok(await walk(0) > 7, 'round a thin post, head on'); assert.ok(await walk(22) > 7, 'round a corner'); assert.ok(await walk(20) < 4.4, 'a wall is a wall'); assert.ok(await walk(40, 3) < 5, 'not over the edge of a narrow bridge'); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('people and toys fit through doors, and toy weapons fit toys of every size', async () => {
   const s = await play(`g.plane({ size: [40, 0, 40] }); g.state.who = ['ranger_m', 'toy_knight', 'toy_witch', 'toy_villager_f', 'toon_bunny'].map((n, i) => g.character(n, { pos: [i * 2, 0] })); g.state.small = g.character('toy_knight', { tall: 0.915, hold: 'toy_sword_knight' }); g.state.big = g.character('toy_knight', { hold: 'toy_sword_knight' })

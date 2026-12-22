@@ -7,7 +7,7 @@ const guard = g.character('guard_m_1', { pos: [6, 4], team: 'foe', tag: 'enemy',
 ```
 Find people: `./geco find --kind character villager`; look at them: `./geco look ranger_f guard_m_1 --moves attack,roll`.
 
-**Controls work by naming actions** in `game({ controls: ['jump', 'sprint', 'roll', 'dash', 'crouch', 'attack', 'heavy', 'block', 'lock'] })`. Those you list do the right thing by themselves. `hero.steers = false` to take over.
+**Controls work by naming actions** in `game({ controls: ['jump', 'sprint', 'roll', 'dash', 'crouch', 'attack', 'heavy', 'block', 'lock'] })`. Those you list work by themselves, others do not exist. `hero.steers = false` to take over.
 
 **Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), turn, tall` (people and toys are 1.6 to 1.9 m). `skills: ['wall', 'ledge', 'glide']` adds moves of platform games.
 
@@ -24,5 +24,5 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 ## Pitfalls
 - Set `team` on both sides, or enemies hurt each other.
 - `hero.vel` and `hero.pos` may be written any time; `hero.push(vec(0, 8, 0))` throws it.
-- A round shadow shows where a hero in the air will land; `shadow: 'drop'` gives props one.
+- A round shadow shows where a hero in the air will land; `shadow: 'drop'` gives props one. Behind walls heroes show as a silhouette (iso, top, side).
 - A dead character stays for 4 s (`corpse`) but no longer counts in `g.all('enemy')`.

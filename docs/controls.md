@@ -8,11 +8,11 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
   g.update((dt) => { const i = g.input; hero.pos.addScaledVector(i.dir, 6 * dt); if (i.pressed('attack')) hero.scale.y = 1.2 })
 } })
 ```
-`g.character(…, { control: true })` and vehicles read all this for you.
+`g.character(…, { control: true })` and vehicles read this for you.
 
 **Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms such as dodge, use, run, sneak, shield, push and bomb work too. Each brings key, controller button, touch button and label. Clashes sort themselves out.
 
-**Your own, or a change:** `controls: { fireball: { label: 'Fireball', icon: 'fireball', key: 'Q', pad: 'y' }, attack: { label: 'Bite' } }`. All fields: `./geco docs ActionOptions`. Escape and Start always pause.
+**Your own, or a change:** `controls: { fireball: { label: 'Fireball', icon: 'fireball', key: 'Q', pad: 'y' }, attack: { label: 'Bite' } }`. Fields: `./geco docs ActionOptions`. Escape and Start always pause.
 
 ## Reading
 
@@ -31,7 +31,7 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 
 - `'third'`, `'first'`: mouse, right stick or right thumb turn the view. `pointer.ground` is where the crosshair meets the world, `pointer.over` the entity there.
 - `'top'`, `'iso'`: they aim around the hero. For twin-stick shooting: `if (p.active) hero.face(p.ground); else if (i.dir.lengthSq()) hero.face(hero.pos.clone().add(i.dir))`.
-- `controls: { tapToWalk: true, … }`, for `'iso'`, `'top'` and `'side'`: beside stick and keys, a tap or click walks there, uses a thing, attacks a foe. The stick takes over. Attack moves from the mouse to a key.
+- `controls: { tapToWalk: true, … }`, for `'iso'`, `'top'` and `'side'`: a tap or click walks there, uses a thing, attacks a foe. Stick and keys go on working; attack moves from the mouse to a key.
 - `controls: { pointer: true }`: point, tap, drag, pinch. No stick on touch. Controllers and remotes get a cursor, unless your code reads `i.move` to step from thing to thing, as `g.grid` and `g.picker` do; then `confirm` chooses.
 - `{ move: false, look: false, jump: true }`: the whole touch screen is the button.
 
@@ -63,13 +63,13 @@ game({ title: 'Couch', controls: ['jump'], players: { min: 1, max: 4, bots: true
   g.camera.follow(g.all('ball'), 'group')
 } })
 ```
-The lobby hands out controllers and halves of the keyboard. With `split: true` everyone has their own view, `p.camera`. 
+The lobby hands out controllers and halves of the keyboard. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
 
 ## Touch buttons and prompts
 
-- `g.inputs.button('interact', { show: near, label: 'Open' })`, `g.inputs.button('skill1', { ready: 0.4, count: 3 })`: every step if you like.
+- `g.inputs.button('interact', { show: near, label: 'Open' })`, `g.inputs.button('skill1', { ready: 0.4, count: 3 })`.
 - `controls: { potion: { touch: false } }`: your HUD has a button for it.
-- `g.glyph('interact')` is HTML for the key or button in use and follows the device by itself.
+- `g.glyph('interact')` is HTML for the key or button in use.
 
 ## Playing by code
 
@@ -77,7 +77,7 @@ The lobby hands out controllers and halves of the keyboard. With `split: true` e
 
 ## Pitfalls
 
-- Read input in `g.update`, not `g.frame`.
-- Walk by `dir`, not `move`.
-- Do not listen to `keydown` or `pointerdown` yourself: bots, tests and online players would go unheard.
+- Read input in `g.update`, not `g.frame`: a press lasts one step.
+- Walk by `dir`, not `move`, or the camera is ignored.
+- Do not listen to `keydown` or `pointerdown` yourself: bots and online players would go unheard.
 - Your own overlay: `const close = g.inputs.menu(null, { inside: element })`: every device can use its buttons.

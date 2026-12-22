@@ -16,7 +16,7 @@ export interface Pilot {
   /** Fights the nearest thing with a tag until it is gone. */ fight(tag?: any, o?: { timeout?: number }): Promise<void>
   /** Walks to a thing and uses it. */ use(tag: any, action?: string): Promise<void>
   /** Clicks a button by its text. */ click(text: string): Promise<void>
-  /** Taps a place in the world, or the screen at x, y in 0..1. */ tap(x: any, y?: number): Promise<void>
+  /** Taps the nearest thing with a tag, a place in the world, or the screen at x, y in 0..1. */ tap(x: any, y?: number): Promise<void>
   drag(x0: number, y0: number, x1: number, y1: number): Promise<void>
   /** Moves the camera for the next pictures; view() gives it back. */ view(from?: any, at?: any, fov?: number): void
   shot(label?: string): Promise<void>
