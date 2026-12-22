@@ -98,6 +98,9 @@ uniform float gTime; uniform vec4 gWind; uniform vec4 gPush[4];
 #ifdef GECO_WIND
 attribute float gSway;
 #endif
+#ifdef GECO_FADE
+attribute vec2 aFade; varying float vFade;
+#endif
 `
   C.fog_vertex = /* glsl */`
 #ifdef USE_FOG
@@ -110,12 +113,22 @@ attribute float gSway;
       gw = instanceMatrix * gw;
     #endif
     vGWorld = ( modelMatrix * gw ).xyz;
+    #ifdef GECO_FADE // the crown goes, the trunk stays: see veil.ts
+      vFade = mix( 1.0, aFade.x, smoothstep( - 0.8, 0.5, vGWorld.y - aFade.y ) );
+      #ifdef GECO_LEAF
+        vFade = aFade.x;
+      #endif
+      if ( vFade < 0.004 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+    #endif
   }
 #endif
 `
   C.fog_pars_fragment = /* glsl */`
 ${PARS}
 uniform vec4 gTint; uniform float gFill;
+#ifdef GECO_FADE
+  varying float vFade;
+#endif
 #ifdef USE_FOG
   varying vec3 vGWorld; uniform vec3 fogColor; uniform float fogDensity;
   ${AIR_GLSL}
@@ -126,6 +139,17 @@ uniform vec4 gTint; uniform float gFill;
   #ifndef GECO_NO_AIR
   { vec4 air = gecoAir( vGWorld, cameraPosition ); gl_FragColor.rgb = mix( gl_FragColor.rgb, air.rgb, air.a ); }
   #endif
+#endif
+`
+  C.alphahash_fragment = C.alphahash_fragment + /* glsl */`
+#ifdef GECO_FADE
+  if ( vFade < 0.996 ) { float gq = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+    #ifdef ALPHA_TO_COVERAGE
+      diffuseColor.a *= clamp( vFade + ( gq - 0.5 ) * 0.26, 0.0, 1.0 ); if ( diffuseColor.a < 0.02 ) discard;
+    #else
+      if ( vFade <= gq ) discard;
+    #endif
+  }
 #endif
 `
   // Tint and flash, rim light, before tone mapping and air.

@@ -250,6 +250,15 @@ class World extends Scenery {
     const p = toVec(at, new Vector3(), undefined, 'world.flatten at'); if (!(r > 0)) fail(`world.flatten() needs a radius above 0, but got ${r}.`, 'Example: world.flatten([20, 10], 8).')
     const y = height ?? Math.max(this.land.mean(p.x, p.z, r), (this.levels ?? -1e9) + 0.6); this.land.level(p.x, p.z, r + 0.5, r * 1.4 + 5, y); this.plants.clear(p.x, p.z, r); this.plants.settle(p.x, p.z, r * 1.4 + 6); this.mow(p.x, p.z, r, 0); this.touch(true); return y
   }
+  /** Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself. */
+  open(yaw: number, pitch = 0.7) {
+    const dx = Math.sin(yaw), dz = Math.cos(yaw), far = 1 / Math.max(0.25, Math.tan(pitch)), sites = [{ x: 0, z: 0, r: 6 }, ...this.land.o.flat ?? []], seen = (x: number, z: number) => this.terrain.read(1, x, z) > 0.45 || sites.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r)
+    this.plants.cut((t) => {
+      const c = t.wild && t.item?.group.crown, m = t.item?.group.mat; if (!c || !m || c.y + c.h < 2.4) return false; const o = t.item!.index * 16, s = Math.hypot(m[o + 4], m[o + 5], m[o + 6])
+      // where the crown falls on the ground, as the camera sees it: from its lower rim to its top
+      for (const h of [c.base, c.y, c.y + c.h * 0.7]) for (const side of [-0.65, 0, 0.65]) { const k = h * s * far, w = side * c.r * s; if (seen(t.x + dx * k + dz * w, t.z + dz * k - dx * w)) return true } return false
+    }); this.touch(false); return this
+  }
   /** Adds a path along some points, pressed into the land. */
   path(points: Place[], o: PathOptions = {}) {
     check(o, 'PathOptions', 'world.path'); if (!Array.isArray(points) || points.length < 2) fail('world.path() needs a list of at least two points.', 'Example: world.path([[0, 0], [20, 10], [40, 0]], { width: 4 }).')
@@ -353,7 +362,7 @@ declare module '../game' {
     readonly worldMap?: WorldMap
   }
 }
-let live: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = [], eyes: Vector3[] = []; let ripples: Ripples | undefined
+let live: World | undefined, opened: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = [], eyes: Vector3[] = []; let ripples: Ripples | undefined
 const _v = new Vector3(), half = new WeakMap<Entity, number>()
 
 export const worldPlugin: Plugin = {
@@ -369,19 +378,24 @@ export const worldPlugin: Plugin = {
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })
     g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); return f }
   },
-  sceneReady() { live?.settle() },
-  tick(g, dt) { if (waters.length) { float(g, dt); plunge(g) } },
+  sceneReady(g) { overhead(g); live?.settle() },
+  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (waters.length) { float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     if (!live && !loose && !waters.length && !fields.length) return
     const cams = g.render.rigs.map((r) => r.three); eyes.length = 0
     g.render.rects().forEach(([, , w, h], i) => { const c = cams[i]; if (!c) return; c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(); eyes.push(c.position); (F[i] ??= new Frustum()).setFromProjectionMatrix(PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) })
     for (const s of (g.render as any).spots ?? []) s.shadow?.camera.layers.enable(1) // plants cast their shadows from a layer of their own
-    press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F)
+    press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F, dt); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F)
     if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); for (const w of waters) w.frame(alpha, ripples) }
   },
-  sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
+  sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
+/** A game seen from above opens its wood towards the camera once. Not online, where every machine must keep the same trees whatever its own view is. */
+function overhead(g: Game) {
+  const r = g.render.rigs[0]; if (!live || opened === live || g.net?.enabled || !r || (r.mode !== 'iso' && r.mode !== 'top')) return
+  opened = live; live.open(r.yaw, r.pitch)
+}
 /** Grass bends away from players and from characters near the camera. */
 function press(g: Game) {
   const P = GLOBALS.gPush.value, eye = eyes[0]; let n = 0; const add = (e: any) => { if (n < 4 && e?.alive) { const p = e._ob.position; P[n++].set(p.x, p.y, p.z, clamp((e.radius ?? e.r ?? 0.4) + 0.5, 0.5, 2.4)) } }

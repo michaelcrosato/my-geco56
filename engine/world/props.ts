@@ -39,6 +39,7 @@ export class Prop extends Entity {
   /** @internal how the model says it moves */ how?: { hinge?: { part?: string; axis: 'x' | 'y' | 'z'; open: number }; slide?: { part?: string; axis: 'x' | 'y' | 'z'; by: number }; press?: { part: string; down: number }; spin?: { part: string; axis: 'x' | 'y' | 'z' } }
   /** The lamp of a lantern made with lit: true. */ lamp?: Lamp
   /** Is its lid, door or gate open? */ isOpen = false
+  /** @internal A tree: its crown fades while it hides the player. */ tree = false
   private rest?: number
   /** Opens a chest, a door, a gate, or pushes a button down, as the model is made to. close() undoes it. Can be awaited. */
   open(seconds: number | unknown = 0.55): Promise<unknown> { return this.swing(true, typeof seconds === 'number' ? seconds : 0.55) }
@@ -55,7 +56,7 @@ export class Prop extends Entity {
   /** Keeps the blades of a windmill, a fan or a saw turning, in radians per second. 0 stops them. */
   spin(speed = 1) { const s = this.how?.spin; if (!s) fail(`${this.label} has nothing that spins.`, "Turn a part yourself: g.frame((dt) => { e.part('wheel').rotation.x += dt })."); const ob = this.part(s!.part) as any, was = this._ob.userData.spin; this._ob.userData.spin = speed; if (was === undefined) this.g.frame((dt) => { ob.rotation[s!.axis] += (this._ob.userData.spin ?? 0) * dt }) ; return this }
   constructor(g: Game, o: EntityOptions, private key: string, private parts: () => Part[], private real: () => Object3D, readonly far = 400) { super(g, o, new Object3D()) }
-  /** @internal */ _batch() { this._place(1); this._ob.updateMatrix(); this.slot = this.g.batches.add(this.key, this.parts, this._ob.matrix, this.body?.kind === 'dynamic' || this.body?.kind === 'kinematic', this.far) }
+  /** @internal */ _batch() { this._place(1); this._ob.updateMatrix(); this.slot = this.g.batches.add(this.key, this.parts, this._ob.matrix, this.body?.kind === 'dynamic' || this.body?.kind === 'kinematic', this.far, this.tree) }
   /** Its own three.js object. Reading this takes it out of the batch, so change it freely. */
   get object(): Object3D {
     if (this.slot) { this.g.batches.remove(this.slot); this.slot = null; for (const c of this.real().children.slice()) this._ob.add(c) }
@@ -148,7 +149,7 @@ export const propsPlugin: Plugin = {
       const mat = o.mat !== undefined ? g.materials.get(o.mat, `g.prop('${name}') mat`) : null
       const real = () => { const c = md.root.clone(true); for (const k of [...c.children]) if (/_lod\d$/.test(k.name)) c.remove(k); if (mat) c.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }); return c }
       const e = new Prop(g, opt, `${name}|${mat?.uuid ?? ''}|${o.shadow !== false}`, () => { const p = partsOf(md.root, o.shadow !== false); if (mat) for (const x of p) x.material = mat; return p }, real)
-      const col = md.meta.col ?? 'auto'
+      const col = md.meta.col ?? 'auto'; e.tree = col === 'trunk'
       if (o.body !== 'none' && !(o.body === undefined && col === 'none')) g.physics.add(e, { shape: (col === 'trunk' ? 'cylinder' : o.body === 'dynamic' && col === 'mesh' ? 'hull' : col === 'none' ? 'box' : col) as any, ...o }, col === 'trunk' && !o.shape ? trunkOf(md.meta.trunk) : real())
       e._batch(); e.how = md.meta as any
       if (o.lit) {

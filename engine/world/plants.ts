@@ -27,7 +27,7 @@ export interface PlantRule {
   /** Lies on the water instead of the ground. */ float?: boolean
 }
 /** A circle of ground that is taken. */
-export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean }
+export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean; /** Grew by itself; nobody placed it. */ wild?: boolean }
 const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _n = new Vector3()
 
 export class Plants {
@@ -47,12 +47,12 @@ export class Plants {
   shape(sp: Species, variant: number, lod: number) { Shape.toy = this.toy; try { return sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod) } finally { Shape.toy = false } }
   private kind(sp: Species, variant: number): CrowdKind {
     const m = sp.skin === 'stone' ? { material: this.stone } : sp.skin === 'crystal' ? { material: this.crystal } : this.flora
-    const lods = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary }
+    const lods = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }
   }
   /** A library model as a crowd: its nodes flattened, its simpler versions as levels of detail. */
   model(name: string): CrowdKind {
     const md = this.g.assets.model(name, 'g.scatter'), parts = partsOf(md.root), n = Math.max(1, ...parts.map((p) => p.lods.length)), lods = Array.from({ length: n }, (_, l) => parts.map((p) => ({ geo: flat(p.lods[Math.min(l, p.lods.length - 1)], p.local), material: p.material as Material })))
-    let r = 0.1; for (const p of lods[0]) { const b = p.geo.boundingSphere!; r = Math.max(r, b.center.length() * 0.5 + b.radius) } return { lods, radius: r }
+    let r = 0.1; for (const p of lods[0]) { const b = p.geo.boundingSphere!; r = Math.max(r, b.center.length() * 0.5 + b.radius) } return { lods, radius: r, yields: md.meta.col === 'trunk' }
   }
   private key(x: number, z: number) { return (Math.floor(x / 8) + 4096) * 8192 + Math.floor(z / 8) + 4096 }
   /** Marks ground as taken. */
@@ -68,7 +68,7 @@ export class Plants {
       const v = rng.int(0, (sp.variants ?? 1) - 1), k = this.kind(sp, v), p = k.lods[0][0], parts = (): Part[] => [{ lods: k.lods.map((l) => l[0].geo), material: p.material, local: new Matrix4(), shadow: sp.shadow !== false }], real = () => { const h = new Object3D(), m = new Mesh(p.geo, p.material); m.castShadow = m.receiveShadow = true; if (p.depth) m.customDepthMaterial = p.depth; h.add(m); return h }
       const e = new Prop(this.g, { pos: [x, this.terrain.height(x, z) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${p.material.uuid}`, parts, real)
       if (o.solid !== false && (sp.solid || sp.hull)) { const s = (o.scale ?? 1), h = (sp.high ?? 1.5) * s, body = new Mesh(sp.hull ? this.shape(sp, v, 2) : new CylinderGeometry(sp.solid!, sp.solid!, h / s, 8).translate(0, h / s / 2, 0)); const hold = new Object3D(); hold.add(body); this.g.physics.add(e, { body: 'static', shape: sp.hull ? 'hull' : 'cylinder' }, hold) }
-      e._batch(); return this.take({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, tree: !!sp.solid })
+      e.tree = !sp.skin; e._batch(); return this.take({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, tree: !!sp.solid })
     }
     const md = this.g.assets.model(name, 'g.scatter'), s = o.scale ?? 1, y = this.terrain.height(x, z), size = md.meta.size ?? [1, 1, 1], col = md.meta.col ?? 'hull', yaw = Math.round(rng.next() * 6283) / 1000, tilt = o.tilt ?? (col === 'trunk' || size[1] > 2.5 ? 0 : 0.5)
     _q.setFromAxisAngle(UP, yaw); if (tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) } _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))
@@ -106,7 +106,7 @@ export class Plants {
   /** A few tall ones around the middle, so the first view has something to look past. */
   frame(names: string[], n: number, land: Land, seed: number) {
     const rng = new Rng(`frame/${seed}`), t = this.terrain, low = land.o.level ?? -1e9, turn = rng.next() * 6.283
-    for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) { const a = turn + (i + rng.range(-0.35, 0.35)) / n * 6.283, d = rng.range(11, 19 + k * 0.4), x = Math.round(Math.cos(a) * d * 256) / 256, z = Math.round(Math.sin(a) * d * 256) / 256, name = rng.pick(names), sp = SPECIES[name], size = Math.round(rng.range(0.95, 1.3) * 256) / 256; if ((z > 0 && Math.abs(x) < 5) || t.height(x, z) < low + 0.7 || this.trodden(x, z, 2.2) || !this.free(x, z, (sp.room ?? 1) * size)) continue; this.put(name, x, z, rng, { scale: size }); break }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) { const a = turn + (i + rng.range(-0.35, 0.35)) / n * 6.283, d = rng.range(11, 19 + k * 0.4), x = Math.round(Math.cos(a) * d * 256) / 256, z = Math.round(Math.sin(a) * d * 256) / 256, name = rng.pick(names), sp = SPECIES[name], size = Math.round(rng.range(0.95, 1.3) * 256) / 256; if ((z > 0 && Math.abs(x) < 5) || t.height(x, z) < low + 0.7 || this.trodden(x, z, 2.2) || !this.free(x, z, (sp.room ?? 1) * size)) continue; this.put(name, x, z, rng, { scale: size }).wild = true; break }
   }
   /** Grows a list of rules over the land, in order: later ones find room between earlier ones. */
   grow(rules: PlantRule[], land: Land, seed: number, amount: number) {
@@ -127,7 +127,7 @@ export class Plants {
         const sp = SPECIES[name]; if (!sp) fail(`There is no plant called "${name}".`, 'Check the biome table.')
         const p = (r.path ?? 1.2) === 0 ? 0 : Math.max(r.path ?? 1.2, sp.skin === 'stone' ? (sp.room ?? 0) * size * 0.8 : 0); if (p > 0 && out < 4 && this.trodden(x, z, p)) continue
         if (!this.free(x, z, (sp.room ?? 0.4) * size * 0.9)) continue
-        this.put(name, x, z, rng, { scale: Math.round(size * 256) / 256, solid: out < 12, y: r.float ? low + 0.035 : undefined })
+        this.put(name, x, z, rng, { scale: Math.round(size * 256) / 256, solid: out < 12, y: r.float ? low + 0.035 : undefined }).wild = true
       }
     })
   }

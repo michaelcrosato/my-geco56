@@ -351,20 +351,12 @@ void main() {
   o = vec4( clamp( col, 0.02, 1.0 ), clamp( col, 0.02, 1.0 ), 0.0, a ); }`,
 })
 
-const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; uniform vec4 gPush[4]; varying vec4 vPic; float leafTone;`
+const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; varying vec4 vPic; float leafTone;`
 const FLORA_MAP = /* glsl */`
 { vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); diffuseColor.a *= smoothstep( 0.06, 0.34, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes */
   if ( diffuseColor.a < 0.45 ) discard; diffuseColor.a = 1.0;
-  /* leaves right before the eye, and between the eye and the player, thin out; so do limbs above the player's head */
-  bool limb = false;
-  #ifdef USE_FOG
-    limb = gPush[ 0 ].w > 0.0 && vGWorld.y > gPush[ 0 ].y + mix( 0.6, 1.9, smoothstep( 1.6, 3.2, length( vViewPosition ) ) ) && distance( cameraPosition, gPush[ 0 ].xyz ) < 16.0;
-  #endif
-  if ( vPic.w > 0.1 || limb ) { float see = smoothstep( 0.6, 2.6, length( vViewPosition ) );
-    #ifdef USE_FOG
-      if ( gPush[ 0 ].w > 0.0 ) { vec3 a = cameraPosition, b = gPush[ 0 ].xyz + vec3( 0.0, 1.1, 0.0 ) - a; float l = dot( b, b ), t = dot( vGWorld - a, b ) / l; if ( t > 0.0 && t < 0.93 ) see = min( see, smoothstep( 0.6, 1.0, distance( vGWorld, a + b * t ) / ( 0.5 + 0.55 * t * sqrt( l ) ) ) ); }
-    #endif
-    if ( see < 1.0 && see < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
+  /* a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts) */
+  if ( vPic.w > 0.1 ) { float see = smoothstep( 0.3, 0.9, length( vViewPosition ) ); if ( see < 1.0 && see < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
   leafTone = px.r / 0.55; diffuseColor.rgb *= mix( leafTone, leafTone * leafTone, 0.35 ); }`
 const FLORA_COVER = /* glsl */`#include <color_fragment>
 #ifdef USE_FOG
@@ -375,7 +367,7 @@ const FLORA_COVER = /* glsl */`#include <color_fragment>
 export function floraMaterial(g: Game, shine = 0): { material: Material; depth: Material } {
   const uniforms: Record<string, any> = { tPic: { value: leafPictures(g) }, uLeaf: { value: new Vector4(0.9, 0, 0, shine) } }
   const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.defines = { ...m.defines, GECO_WIND: '1.0' }
-  const vert = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPic; varying vec4 vPic;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPic = aPic;') }
+  const vert = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPic; varying vec4 vPic;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPic = aPic;').replace('#include <fog_vertex>', '#include <fog_vertex>\n#if defined( GECO_FADE ) && defined( USE_FOG )\nif ( aPic.w > 0.1 ) { vFade = aFade.x; if ( vFade < 0.004 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }\n#endif') }
   // Twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun.
   const lift = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nuniform vec3 gSunDir;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0\nvSunShadowWorldPosition.xyz += ( gSunDir * 0.55 + normalize( shadowWorldNormal ) * 0.6 ) * mix( 0.08, min( 1.0, 0.2 * length( position ) ), aPic.w > 0.2 ? 1.0 : aPic.w > 0.1 ? 0.8 : 0.0 );\n#endif`) }
   m.onBeforeCompile = (s: any) => {

@@ -172,14 +172,16 @@ export class Render {
   /** @internal */ draw(dt: number) {
     this.measure(dt) // before drawing: changing the size empties the canvas
     const { gl, pipeline } = this
-    gl.info.reset(); const post = pipeline.post
+    gl.info.reset(); const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     this.rects().forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld()
       if (post.dof > 0) post.focus = rig.focus
+      // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
+      fog.w = start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0)
-    })
+    }); fog.w = start
   }
   private measure(dt: number) {
     if (dt <= 0 || this.g.tool.hold) return
