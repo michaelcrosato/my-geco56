@@ -170,7 +170,7 @@ export class Hud {
   /** Height taken at the bottom, so that subtitles stay above it. */ private floor = 0
   private pv = new Matrix4(); private rect = [0, 0, 1, 1]; private aimEl?: HTMLElement; private watch: ResizeObserver; private wait = 0; private spare: Life[] = []
   constructor(readonly ui: Ui, readonly player: Player | null) {
-    this.el.dataset.layer = this.world.dataset.world = ''; this.el.append(this.world, this.toasts); ui.el.insertBefore(this.el, ui.el.querySelector(':scope>.ui-talk,:scope>.ui-screen,:scope>.ui-wipe'))
+    this.el.dataset.layer = this.world.dataset.world = this.world.dataset.off = ''; this.el.append(this.world, this.toasts); ui.el.insertBefore(this.el, ui.el.querySelector(':scope>.ui-talk,:scope>.ui-screen,:scope>.ui-wipe'))
     this.watch = new ResizeObserver(() => { this.dirty = true }); if (!player) { this.el.classList.add('all'); if (ui.touch) this.pauseButton() }
   }
   private get g() { return this.ui.g }
@@ -195,8 +195,8 @@ export class Hud {
 
   // ---- bars, counters, text ----
   /** A bar that follows a value, with a trail where it shrinks and a pulse when it is low. Give an entity instead of options to show its health. */
-  bar(id: string, o: HudBarOptions | Entity): HTMLElement {
-    if (o instanceof Entity) { const e = o; o = { value: () => e.hp, max: () => e.maxHp, icon: 'heart' } }
+  bar(id: string, o: HudBarOptions | Entity | (() => number)): HTMLElement {
+    if (typeof o === 'function') o = { value: o }; if (o instanceof Entity) { const e = o; o = { value: () => e.hp, max: () => e.maxHp, icon: 'heart' } }
     check(o, 'HudBarOptions', `g.hud.bar('${id}')`); const opt = o, col = o.color ?? (o.icon === 'heart' || !o.icon && /health|life|hp/i.test(id) ? 'var(--g-bad)' : 'var(--g-accent)')
     const el = div('h-it h-bar', `${this.ui.icon(o.icon)}${o.label ? `<span class="lab">${esc(o.label)}</span>` : ''}<div class="track"><div class="trail"></div><div class="fill"></div>${o.segments ? '<div class="seg"></div>' : ''}${o.number ? '<div class="n"></div>' : ''}</div>`), q = (c: string) => el.querySelector<HTMLElement>(c)!, fill = q('.fill'), trail = q('.trail'), num = o.number ? q('.n') : null
     el.style.setProperty('--c', col); if (o.width) el.style.setProperty('--w', String(o.width)); if (o.segments) el.style.setProperty('--s', String(o.segments))
@@ -211,8 +211,8 @@ export class Hud {
     } })
   }
   /** A number with an icon: coins, kills, ammunition. It hops when it changes. */
-  count(id: string, o: HudCountOptions): HTMLElement {
-    check(o, 'HudCountOptions', `g.hud.count('${id}')`); const el = div('h-it h-count', `${this.ui.icon(o.icon)}<span class="v"></span>${o.label ? `<span class="lab">${esc(o.label)}</span>` : ''}`), v = el.querySelector<HTMLElement>('.v')!; if (o.color) el.style.setProperty('--c', o.color)
+  count(id: string, o: HudCountOptions | (() => number | string)): HTMLElement {
+    if (typeof o === 'function') o = { value: o }; check(o, 'HudCountOptions', `g.hud.count('${id}')`); const el = div('h-it h-count', `${this.ui.icon(o.icon)}<span class="v"></span>${o.label ? `<span class="lab">${esc(o.label)}</span>` : ''}`), v = el.querySelector<HTMLElement>('.v')!; if (o.color) el.style.setProperty('--c', o.color)
     const text = document.createTextNode(''), more = document.createElement('small'); v.append(text, more); let was: any, shown = 0, s = '', m = ''
     return this.put(id, { el, at: o.at ?? 'top-right', update: (dt) => {
       const n = this.read(id, o.value), max = o.max === undefined ? undefined : this.read(id, () => call(o.max!))
@@ -223,13 +223,13 @@ export class Hud {
     } })
   }
   /** Words on the screen. *word* stands out, [jump] shows the button. */
-  text(id: string, o: HudTextOptions | string): HTMLElement {
-    const opt: HudTextOptions = typeof o === 'string' ? { value: o } : check(o, 'HudTextOptions', `g.hud.text('${id}')`), el = div(`h-it h-text ${opt.size ?? ''}`, `${this.ui.icon(opt.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; if (opt.color) el.style.color = opt.color; let s: string | undefined
+  text(id: string, o: HudTextOptions | string | (() => string)): HTMLElement {
+    const opt: HudTextOptions = typeof o === 'string' || typeof o === 'function' ? { value: o } : check(o, 'HudTextOptions', `g.hud.text('${id}')`), el = div(`h-it h-text ${opt.size ?? ''}`, `${this.ui.icon(opt.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; if (opt.color) el.style.color = opt.color; let s: string | undefined
     return this.put(id, { el, at: opt.at ?? 'top', update: () => { const t = String(typeof opt.value === 'function' ? this.read(id, opt.value) ?? '' : opt.value); if (t !== s) { v.innerHTML = this.ui.rich(s = t, this.player ?? undefined); el.classList.toggle('ui-hide', !t) } } })
   }
   /** A clock: counts up, or down with from. Taking it away, or starting it again, also calls off what it would have done. */
-  timer(id: string, o: HudTimerOptions = {}): HTMLElement {
-    check(o, 'HudTimerOptions', `g.hud.timer('${id}')`); const { g } = this, t0 = g.time, end = o.from !== undefined && o.done && !g.demo ? g.after(o.from, o.done) : undefined, el = div('h-it h-timer', `${this.ui.icon(o.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; let s = '', tick = -1, late = false
+  timer(id: string, o: HudTimerOptions | number = {}): HTMLElement {
+    if (typeof o === 'number') o = { from: o }; check(o, 'HudTimerOptions', `g.hud.timer('${id}')`); const { g } = this, t0 = g.time, end = o.from !== undefined && o.done && !g.demo ? g.after(o.from, o.done) : undefined, el = div('h-it h-timer', `${this.ui.icon(o.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; let s = '', tick = -1, late = false
     return this.put(id, { el, at: o.at ?? 'top', gone: () => end?.cancel(), update: () => {
       const down = o.from !== undefined, t = Math.max(0, o.value ? this.read(id, o.value) : down ? o.from! - (g.time - t0) : g.time - t0), whole = down ? Math.ceil(t) : Math.floor(t), last = down && t <= (o.warn ?? 10) && t > 0
       const x = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick') }
@@ -322,7 +322,7 @@ export class Hud {
   /** Words that jump up from a place and fade: damage, points, "Miss". */
   popup(at: Entity | Place, text: string | number, o: HudPopupOptions = {}): void {
     if (this.g.demo) return; check(o, 'HudPopupOptions', 'g.hud.popup'); const all = this.each(); if (all[0] !== this) { for (const h of all) h.popup(at, text, o); return }
-    let p = this.pops.find((x) => !x.live); if (!p) { if (this.pops.length > 40) p = this.pops.reduce((a, b) => a.t > b.t ? a : b); else { const el = div('w-it w-pop', '<span></span>'); el.dataset.world = ''; this.el.insertBefore(el, this.toasts); this.pops.push(p = { el, span: el.firstElementChild as HTMLElement, at: new Vector3() } as any as Pop) } }
+    let p = this.pops.find((x) => !x.live); if (!p) { if (this.pops.length > 40) p = this.pops.reduce((a, b) => a.t > b.t ? a : b); else { const el = div('w-it w-pop', '<span></span>'); el.dataset.world = el.dataset.off = ''; this.el.insertBefore(el, this.toasts); this.pops.push(p = { el, span: el.firstElementChild as HTMLElement, at: new Vector3() } as any as Pop) } }
     if (at instanceof Entity) { p!.at.copy(at._ob.position); p!.at.y += tallness(at) * 0.85 } else toVec(at, p!.at, undefined, 'g.hud.popup')
     p!.span.innerHTML = `${this.ui.icon(o.icon)}${esc(text)}`; p!.el.style.setProperty('--c', o.color ?? (o.crit ? 'var(--g-warn)' : '#fff')); p!.el.style.display = ''; Object.assign(p!, { t: 0, life: o.crit ? 1.05 : 0.85, dx: (fxRng.next() - 0.5) * 46, dy: -(52 + fxRng.next() * 18), size: (o.size ?? 1) * (o.crit ? 1.5 : 1), crit: !!o.crit, live: true })
   }

@@ -54,7 +54,7 @@ export function lettering(text: string, maxW: number, maxH: number, o: LetterOpt
     const score = Math.sqrt(least * Math.max(...sizes)) * (0.55 + 0.45 * even) * lonely * (1 - 0.04 * (k - 1))
     if (!best || score > best.score) best = { lines, sizes, score, h: tall * shrink }
   }
-  const { lines, sizes, h } = best!, w = Math.max(...lines.map((l, i) => l.w * sizes[i])), el = document.createElement('div'); el.className = 'tl'; el.setAttribute('role', 'heading'); el.setAttribute('aria-label', text)
+  const { lines, sizes, h } = best!, w = Math.max(...lines.map((l, i) => l.w * sizes[i])), el = document.createElement('div'); el.className = 'tl'; el.setAttribute('role', 'heading'); el.setAttribute('aria-label', text); el.dataset.off = ''
   let html = '', n = 0; const total = lines.reduce((s, l) => s + l.glyphs.length, 0)
   lines.forEach((line, li) => {
     const lw = line.w; html += `<div class="ln" style="font-size:${sizes[li].toFixed(1)}px;width:${lw.toFixed(3)}em;height:${lead}em;--l:${li}">`
@@ -63,11 +63,11 @@ export function lettering(text: string, maxW: number, maxH: number, o: LetterOpt
       // Each letter sits on the curve and leans along it.
       const y = arc * (p * p - 0.4), lean = Math.atan2(4 * arc * p, lw) * 57.3, wob = o.jitter ? Math.sin(n * 12.9898 + 4.1) * o.jitter : 0
       const turn = lean + wob, move = `${y ? `translateY(${y.toFixed(3)}em) ` : ''}${turn ? `rotate(${turn.toFixed(2)}deg)` : ''}`
-      html += `<span class="ch" style="left:${(gl.x / 1).toFixed(3)}em;--i:${n};--p:${p.toFixed(2)};--c:${n % 6}${move ? `;transform:${move}` : ''}"><i${gl.size !== 1 ? ` style="font-size:${gl.size}em;top:${o.upper ? -0.27 : -0.14}em"` : ''}>${gl.c.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</i></span>`; n++
+      html += `<span class="ch" data-layer style="left:${(gl.x / 1).toFixed(3)}em;--i:${n};--p:${p.toFixed(2)};--c:${n % 6}${move ? `;transform:${move}` : ''}"><i${gl.size !== 1 ? ` style="font-size:${gl.size}em;top:${o.upper ? -0.27 : -0.14}em"` : ''}>${gl.c.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</i></span>`; n++
     })
     html += '</div>'
   })
-  for (let l = 0; l < o.layers; l++) { const layer = document.createElement('div'); layer.className = `l l${l}`; layer.setAttribute('aria-hidden', 'true'); layer.dataset.layer = ''; layer.innerHTML = html; el.appendChild(layer) }
+  for (let l = 0; l < o.layers; l++) { const layer = document.createElement('div'); layer.className = `l l${l}`; layer.setAttribute('aria-hidden', 'true'); layer.innerHTML = html; el.appendChild(layer) }
   el.style.setProperty('--n', String(total)); el.style.setProperty('--fs', `${Math.max(...sizes).toFixed(1)}px`); el.style.width = `${Math.ceil(w)}px`; el.style.height = `${Math.ceil(h)}px`; if (o.align === 'left') el.classList.add('tl-left')
   return { el, w, h, size: Math.max(...sizes), lines: lines.length }
 }

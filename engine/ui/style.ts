@@ -134,7 +134,7 @@ const BASE = /* css */`
 .ui-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;width:176u;padding:16u 14u 14u;gap:6u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);transition:transform .2s var(--spring),box-shadow .18s,background-color .14s,color .14s;animation:ui-rise .3s var(--spring) both;animation-delay:calc(var(--i,0)*35ms)}
 .ui-card>.pic{position:relative;width:100%;height:112u;display:grid;place-items:center;font-size:62u;margin-bottom:2u;border-radius:calc(var(--g-round)*.6);overflow:hidden}
 .ui-card>.pic canvas,.ui-card>.pic img{width:100%;height:100%;object-fit:contain;display:block}
-.ui-card>.pic.live{background:var(--g-stage)}.ui-card>.pic.body{height:176u}
+.ui-card>.pic.photo canvas,.ui-card>.pic.photo img{object-fit:cover}.ui-card>.pic.live{background:var(--g-stage)}.ui-card>.pic.body{height:176u}
 .ui-card>b{font:var(--card,700) 18t/1.15 var(--g-font)}
 .ui-card>p{font-size:14t;line-height:1.3;opacity:.82}
 .ui-card .cost{display:inline-flex;align-items:center;gap:5u;font-weight:800;margin-top:auto;padding-top:4u}
@@ -151,6 +151,10 @@ const BASE = /* css */`
 .short .ui-card{padding:10u 10u;width:158u;gap:3u}.short .ui-card>.pic{height:74u;font-size:44u}.short .ui-card>.pic.body{height:118u}
 .short .ui-cards.many{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;max-width:none;margin:0 calc(var(--g-right)*-1) 0 calc(var(--g-left)*-1);padding:12u var(--g-right) 12u var(--g-left);width:calc(100% + var(--g-left) + var(--g-right));flex:none}
 .short .ui-cards.many .ui-card{flex:none}
+/* Levels that only have a number stand close together. */
+.ui-cards.grid{max-width:min(100%,700u);gap:10u}.ui-cards.grid .ui-card{width:92u;min-height:88u;padding:10u 6u;justify-content:center;gap:5u}.ui-cards.grid .num{font-size:36t}.ui-cards.grid .rank{font-size:15u}
+.short .ui-cards.many.grid{flex:0 1 auto;flex-wrap:wrap;justify-content:center;overflow-x:hidden;overflow-y:auto;touch-action:pan-y;margin:0;padding:8u;max-width:100%;width:auto}.short .ui-cards.grid .ui-card{width:76u;min-height:66u;padding:6u 4u}.short .ui-cards.grid .num{font-size:28t}.ui-cards.grid .bolt{right:7u;top:7u;font-size:17u}.short .ui-cards.grid .bolt{right:4u;top:4u;font-size:14u}
+.tall .ui-pickscreen{padding-top:calc(var(--g-top) + 14u)}.tall .ui-pickscreen>.ui-hints{display:none}
 .tall .ui-cards:not(.level):not(.small) .ui-card{width:calc(50% - 7u);max-width:200u}
 
 .ui-stack{display:flex;flex-direction:column;align-items:stretch;gap:9u;min-width:280u}
@@ -170,7 +174,7 @@ const BASE = /* css */`
 .ui-seat{position:relative;display:flex;flex-direction:column;align-items:center;gap:8u;width:214u;padding:14u 12u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);box-shadow:inset 0 6u 0 var(--c);transition:transform .2s var(--spring),box-shadow .2s}
 .ui-seat>b{font:800 18t/1.1 var(--g-font);color:var(--c)}
 .ui-seat>.pic{width:100%;height:150u;display:grid;place-items:center;font-size:70u;border-radius:calc(var(--g-round)*.6);overflow:hidden;background:var(--g-stage)}
-.ui-seat>.pic canvas{width:100%;height:100%;display:block}
+.ui-seat>.pic canvas,.ui-seat>.pic img{width:100%;height:100%;object-fit:contain;display:block}
 .ui-seat>.pick{display:flex;align-items:center;justify-content:space-between;width:100%;font:700 18t/1.1 var(--g-font);min-height:36u;text-align:center}
 .ui-seat>.pick button{width:40u;height:40u;display:grid;place-items:center;font-size:18u}
 .ui-seat.empty{opacity:.72;justify-content:center;text-align:center}
@@ -210,7 +214,7 @@ const BASE = /* css */`
 .ui-talk{position:absolute;left:0;right:0;bottom:0;padding:0 var(--g-right) var(--g-bottom) var(--g-left);display:flex;justify-content:center;pointer-events:none}
 .ui-box{position:relative;pointer-events:auto;display:flex;gap:16u;width:760u;max-width:100%;min-height:112u;padding:18u 22u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);animation:ui-up .24s var(--spring) both;cursor:pointer}
 .ui-box .face{flex:none;width:104u;height:104u;margin:-4u 0 -4u -8u;border-radius:calc(var(--g-round)*.7);overflow:hidden;background:var(--g-stage);display:grid;place-items:center;font-size:54u}
-.ui-box .face canvas{width:100%;height:100%;display:block}
+.ui-box .face canvas,.ui-box .face img{width:100%;height:100%;display:block}
 .ui-box .say{flex:1;min-width:0;display:flex;flex-direction:column;gap:4u}
 .ui-box .who{font:var(--who,800) 17t/1.1 var(--g-font);color:var(--g-strong)}
 .ui-box .words{font-size:19t;line-height:1.36;min-height:2.72em;overflow-wrap:break-word}

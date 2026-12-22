@@ -22,5 +22,5 @@
   "retro": ["font:pixelify", "font:press_start"],
   "blueprint": ["font:jetbrains_mono", "font:tektur"]
  },
- "icons": ["play", "pause", "restart", "home", "exit", "next", "back", "close", "check", "help", "info", "gear", "options", "lock", "star", "flag", "warning", "chevron_left", "chevron_right", "chevron_down", "sound", "music", "bell", "sensitivity", "invert", "vibrate", "gamepad", "keyboard", "mouse", "touch", "tv", "phone", "quality", "shake", "text", "fullscreen", "user", "robot", "plus", "coin", "mouse_left_click", "mouse_right_click", "mouse_middle_click", "arrow_up", "arrow_down", "arrow_left", "arrow_right", "move"]
+ "icons": ["play", "pause", "restart", "home", "exit", "next", "back", "close", "check", "help", "info", "gear", "options", "lock", "star", "flag", "warning", "heart", "chevron_left", "chevron_right", "chevron_down", "sound", "music", "bell", "sensitivity", "invert", "vibrate", "zoom", "hand", "crosshair", "gamepad", "keyboard", "mouse", "touch", "tv", "phone", "quality", "shake", "text", "fullscreen", "user", "robot", "plus", "coin", "mouse_left_click", "mouse_right_click", "mouse_middle_click", "arrow_up", "arrow_down", "arrow_left", "arrow_right", "move"]
 }

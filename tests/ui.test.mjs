@@ -93,11 +93,11 @@ test('two people on one keyboard join, choose different things, and bots fill th
 })
 
 test('titles of any length fit every screen in every theme, clear of the menu', async () => {
-  const names = ['Go', 'Emberfall', 'Sumo Skies', 'The Legend of the Seven Sleeping Mountains', 'Donaudampfschifffahrtsgesellschaft', 'Łódź Über Ænigma: a very long second line that goes on for a while']
+  const names = ['Go', 'Emberfall', 'Sumo Skies', 'The Legend of the Seven Sleeping Mountains', 'Donaudampfschifffahrtsgesellschaft', 'Łódź Über Ænigma: a very long second line that goes on for a while', 'Hollowmere: The Last Lamplighter of the Drowned Valley']
   const s = await title({ config: `theme: 'clean', assets: ['font:*']` })
   for (const [w, h] of SIZES) {
     await s.page.setViewportSize({ width: w, height: h }); await s.page.waitForTimeout(30)
-    const bad = await s.eval((g, [list, themes, W, H]) => { const out = []; themes.forEach((t, i) => { for (const n of [list[i % 3 * 2], list[3 + (i + W) % 3]]) { g.config.title = n; g.config.tagline = 'Relight the three beacons'; g.ui.theme(t); __geco.draw(1); const a = document.querySelector('.ui-home .tl').getBoundingClientRect(), m = document.querySelector('.ui-btn.main').getBoundingClientRect(); if (a.left < -2 || a.right > W + 2 || a.top < -4 || a.bottom > m.top + 6 || a.width < 40 || m.bottom > H) out.push(`${t} ${W}x${H} "${n.slice(0, 20)}": ${[a.left, a.top, a.right, a.bottom].map(Math.round)} menu ${Math.round(m.top)}-${Math.round(m.bottom)}`) } }); return out }, [names, Object.keys(LOOKS), w, h])
+    const bad = await s.eval((g, [list, themes, W, H]) => { const out = []; themes.forEach((t, i) => { for (const n of [list[i % 3], list[3 + (i + W) % 4]]) { g.config.title = n; g.config.tagline = 'Relight the three beacons'; g.ui.theme(t); __geco.draw(1); const m = document.querySelector('.ui-btn.main').getBoundingClientRect(); for (const e of document.querySelectorAll('.ui-logo>*')) { const a = e.getBoundingClientRect(); if (a.left < -2 || a.right > W + 2 || a.top < -4 || a.bottom > m.top + 6 || a.width < 40 || m.bottom > H) out.push(`${t} ${W}x${H} "${n.slice(0, 20)}" ${e.className}: ${[a.left, a.top, a.right, a.bottom].map(Math.round)} menu ${Math.round(m.top)}-${Math.round(m.bottom)}`) } } }); return out }, [names, Object.keys(LOOKS), w, h])
     assert.deepEqual(bad, [])
   }
   assert.deepEqual(await s.errors(), []); await s.close()
@@ -119,7 +119,7 @@ test('nothing on the display overlaps, with touch controls and a pause button, o
 
 test('text is never too small: 13 px on phones, 24 px at 1080p on a TV', async () => {
   for (const [device, least] of [['phone', 13], ['portrait', 13], ['tv', 24]]) {
-    const s = await title({ device }); await s.run(0.5); const small = () => s.eval((_g, m) => [...document.querySelectorAll('.ui *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < m - 0.1).map((e) => `${e.className} ${getComputedStyle(e).fontSize} ${e.textContent}`), least)
+    const s = await title({ device }); await s.run(0.5); const small = () => s.eval((_g, m) => { const px = (e) => parseFloat(getComputedStyle(e).fontSize) * (e.ownerSVGElement ? e.getScreenCTM().a : 1); return [...document.querySelectorAll('.ui *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && e.getClientRects().length && px(e) < m - 0.1).map((e) => `${e.getAttribute('class')} ${px(e).toFixed(1)} ${e.textContent}`) }, least)
     assert.deepEqual(await small(), []); for (const open of ['settings', 'howto', 'credits']) { await s.eval((g, o) => { g.ui.shell[o]() }, open); await s.run(0.3); assert.deepEqual(await small(), [], `${device} ${open}`); await key(s, 'Escape'); await s.run(0.2) } await s.close()
   }
 })
@@ -161,4 +161,18 @@ test('mistakes are explained', async () => {
     const say: string[] = g.state.say = [], t = (f: () => any) => { try { const r = f(); if (r?.catch) r.catch((e: any) => say.push(e.message)) } catch (e: any) { say.push(e.message) } }
     t(() => g.hud.bar('hp', { value: () => 1, colour: 'red' } as any)); t(() => g.hud.count('n', { value: () => 1, at: 'topleft' as any })); t(() => g.option('dificulty')); t(() => g.ui.theme('stroybook' as any)); t(() => g.menu({ title: 'x' } as any)); t(() => g.ask('x', [] as any)); t(() => g.hud.crosshair('dott' as any)); t(() => g.ui.theme({ accent: 'red' })); t(() => g.hud.show('hpp')); t(() => g.hud.bar('x', 5 as any))`, { config: CONFIG })
   await s.run(0.1); const say = await s.eval((g) => g.state.say); assert.equal(say.length, 10, say.join('\n---\n')); for (const m of say) assert.match(m, /Fix: ./); assert.match(say[0], /Use "color"/); assert.match(say[1], /top-left/); assert.match(say[2], /difficulty/); assert.match(say[3], /storybook/); await s.close()
+})
+
+test('short forms: a number of levels, plain words for modes, choices and things to pick', async () => {
+  const s = await play(`g.plane({ size: 20 }); g.state.got = g.sceneParams; g.state.pick = () => g.menu({ title: 'Which way?', items: ['North', 'South'] }).then((x) => { g.state.way = x }); let n = 3; g.hud.count('n', () => n); g.hud.bar('b', () => 0.5); g.hud.text('t', () => 'Seven'); g.hud.timer('c', 75)`, { tool: { scene: 'title' }, config: `menu: { levels: 12, inOrder: true, options: { difficulty: ['Easy', 'Normal'], bigHeads: {} }, picks: { hat: ['Crown', 'Cap'] } }` })
+  assert.deepEqual(await s.eval((g) => [g.option('difficulty'), g.option('bigHeads')]), ['Easy', false]); await s.run(0.3); await key(s, 'Enter'); await s.run(0.4)
+  assert.deepEqual(await s.eval(() => [document.querySelectorAll('.ui-card').length, document.querySelectorAll('.ui-card.off').length]), [12, 11]); await key(s, 'Enter'); await s.run(0.4); assert.match(await s.eval(() => [...document.querySelectorAll('.ui-pickscreen')].pop().textContent), /Hat.*Crown.*Cap/); await key(s, 'ArrowDown'); await key(s, 'Enter'); await s.run(1)
+  assert.deepEqual(await s.eval((g) => [g.sceneName, g.state.got.level, g.player.data.hat]), ['play', 1, 'Cap']); assert.match(await s.eval(() => document.querySelector('.ui-hud').textContent), /1:1[45]/); await s.eval((g) => { g.state.pick() }); await s.run(0.3); await key(s, 'ArrowDown'); await key(s, 'Enter'); await s.run(0.3); assert.equal(await s.eval((g) => g.state.way), 'South')
+  await s.eval((g) => { g.win({ stars: 2 }) }); await s.run(1.3); await s.run(0.9); assert.deepEqual(await s.eval((g) => g.save.$won), { 1: { stars: 2 } }); await key(s, 'Enter'); await s.run(1); assert.equal(await s.eval((g) => g.state.got.level), 2); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('mistakes inside lists are found before anything is shown', async () => {
+  for (const [menu, what] of [[`levels: [{ id: 'mill', name: 'Mill Lane' }]`, /levels\[0\]: unknown option "name".*Use "label"/s], [`modes: ['Story', 'Story']`, /two entries have the id "Story"/], [`options: { speed: { choices: ['Slow'], value: 'Fast' } }`, /speed: value is "Fast".*Choices: Slow/s], [`picks: { car: { items: [{ id: 'a', cots: 3 }] } }`, /car → items\[0\]: unknown option "cots".*cost/s]]) {
+    const s = await play(`g.plane({ size: 20 })`, { config: `menu: { ${menu} } as any` }); assert.equal(s.state, 'failed'); assert.match((await s.errors()).join('\n'), what); await s.close()
+  }
 })

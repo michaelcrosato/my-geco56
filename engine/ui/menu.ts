@@ -1,7 +1,7 @@
 // Choosing things: shops, upgrades, characters, levels, and players who join and choose side by side.
 import type { Player } from '../input/input'
 import type { From, Layer, Move } from './nav'
-import type { PickOptions } from './shell'
+import { entries, type Pick } from './shell'
 import type { Ui } from './ui'
 import type { Shot } from './studio'
 import { fail } from '../core/errors'
@@ -11,7 +11,8 @@ import { div, esc } from './ui'
 export interface MenuItemOptions {
   /** What g.menu gives back when this is chosen. */
   id: string
-  label: string
+  /** Default: the id. */
+  label?: string
   /** One or two lines about it. */
   text?: string
   icon?: string
@@ -19,9 +20,9 @@ export interface MenuItemOptions {
   cost?: number
   /** Shown but cannot be chosen. A text says why. */
   locked?: boolean | string
-  /** Library model shown in 3D, or a function that gives a three.js object. */
+  /** Library model shown in 3D, a kind of creature, or a function that gives a three.js object. */
   model?: string | (() => any)
-  /** Library texture shown as a picture. */
+  /** Library texture shown as a picture, or what g.portrait('fox') gives. */
   image?: string
   /** Bars from 0 to 1 by name: { Speed: 0.8, Weight: 0.3 }. */
   stats?: Record<string, number>
@@ -32,8 +33,8 @@ export interface MenuOptions {
   title?: string
   /** A line under the title. */
   text?: string
-  /** What to choose from. */
-  items: MenuItemOptions[]
+  /** What to choose from: words, or with options. */
+  items: (MenuItemOptions | string)[]
   /** Cards side by side. Default: as many as fit. */
   columns?: number
   /** Can be left without choosing; the result is then null. Default true. */
@@ -49,8 +50,9 @@ export interface MenuOptions {
   /** The world goes on meanwhile. Default false: the game waits. */
   live?: boolean
 }
-interface Show extends MenuOptions { level?: boolean; at?: string }
-type LevelItem = MenuItemOptions & { num?: number; stars?: number; done?: boolean }
+export type Item = MenuItemOptions & { label: string }
+type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean }
+interface Show extends Omit<MenuOptions, 'items'> { items: LevelItem[]; level?: boolean; at?: any }
 interface Person { from: From; pick: Record<string, number>; row: number; ready: boolean }
 
 export class MenuBox {
@@ -60,9 +62,9 @@ export class MenuBox {
   open(o: MenuOptions): Promise<string | null> {
     const { g } = this.ui
     if (!Array.isArray(o?.items) || !o.items.length) fail('g.menu() has no items.', "Example: await g.menu({ title: 'Shop', items: [{ id: 'sword', label: 'Sword', icon: 'sword', cost: 20 }], money: g.state.coins }).")
-    const seen = new Set<string>(); for (const i of o.items) { if (seen.has(i.id)) fail(`g.menu(): two items have the id "${i.id}".`, 'Give every item its own id.'); seen.add(i.id) }
+    const items = entries<MenuItemOptions>(o.items, 'MenuItemOptions', 'g.menu() → items')
     if (g.demo) return new Promise(() => { /* the backdrop of the title never gets further */ })
-    return new Promise((done) => { this.show(o, (id) => { this.due.push(() => done(id)) }) })
+    return new Promise((done) => { this.show({ ...o, items }, (id) => { this.due.push(() => done(id)) }) })
   }
   /** @internal answers arrive at the start of a step, so what follows runs in game time */
   tick() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
@@ -75,7 +77,7 @@ export class MenuBox {
     const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) { el.classList.add('part'); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('short', view[3] / ui.u / k < 520); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto` }
     if (o.title) el.appendChild(div('', esc(o.title), 'h2')); if (o.text) el.appendChild(div('txt', ui.rich(o.text, o.player), 'p'))
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
-    const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.items.length > 4 ? 'many' : ''}`), shots: Shot[] = []
+    const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.level && !o.items.some((i) => i.label) ? 'grid' : ''} ${o.items.length > 4 ? 'many' : ''}`), shots: Shot[] = []
     el.dataset.layer = box.dataset.off = ''; if (o.columns && !plain) box.style.width = `calc(var(--u)*${o.columns * 190 + 24})`
     const old = g.paused, stop = !o.live && !o.player && !S.online && !g.demo; let open = true
     const close = (id: string | null) => { if (!open) return; open = false; for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); if (stop) g.paused = old; el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
@@ -87,26 +89,26 @@ export class MenuBox {
     const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'sub ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
     ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); under?.classList.add('under'); if (stop) g.paused = true
     const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined }, want = o.start ?? o.at
-    ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(want)}"]:not(.off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.off)')); S.hints(); return { el, close }
+    ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(String(want))}"]:not(.off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.off)')); S.hints(); return { el, close }
   }
   private card(it: LevelItem, o: Show, dear: boolean, shots: Shot[]) {
     const { ui } = this, b = div('ui-card', '', 'button') as HTMLButtonElement; b.type = 'button'
-    let pic = ''; if (it.image) pic = '<div class="pic live"><canvas></canvas></div>'; else if (it.model) pic = `<div class="pic live ${ui.studio.living(it.model) ? 'body' : ''}"></div>`; else if (o.level && !it.icon) pic = `<div class="num">${it.num}</div>`; else if (it.icon) pic = `<div class="pic">${ui.icon(it.icon)}</div>`
+    let pic = ''; if (it.image) pic = '<div class="pic live photo"></div>'; else if (it.model) pic = `<div class="pic live ${ui.studio.living(it.model) ? 'body' : ''}"></div>`; else if (o.level && !it.icon) pic = `<div class="num">${it.num}</div>`; else if (it.icon) pic = `<div class="pic">${ui.icon(it.icon)}</div>`
     const stars = it.stars !== undefined && it.done ? `<div class="rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
-    b.innerHTML = `${pic}<b>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.text ? `<p>${ui.rich(typeof it.locked === 'string' ? it.locked : it.text)}</p>` : typeof it.locked === 'string' ? `<p>${ui.rich(it.locked)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
+    b.innerHTML = `${pic}<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.text ? `<p>${ui.rich(typeof it.locked === 'string' ? it.locked : it.text)}</p>` : typeof it.locked === 'string' ? `<p>${ui.rich(it.locked)}</p>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : ''}`
     if (it.model) { const s = ui.studio.show(b.querySelector<HTMLElement>('.pic')!, it.model); shots.push(s); b.addEventListener('light', () => { for (const x of shots) x.spin = x === s }) }
-    if (it.image) ui.studio.picture(b.querySelector('canvas')!, it.image)
+    if (it.image) ui.studio.picture(b.querySelector<HTMLElement>('.pic')!, it.image)
     return b
   }
   private stats(s?: Record<string, number>) { return s ? `<div class="stats">${Object.entries(s).map(([k, v]) => `<div><span>${esc(k)}</span><i></i><u style="--v:${clamp(v).toFixed(2)}"></u></div>`).join('')}</div>` : '' }
 
   /** One player makes every choice of menu.picks in turn. */
-  pickAll(picks: Record<string, PickOptions>, go: () => void) {
+  pickAll(picks: Record<string, Pick>, go: () => void) {
     const { g } = this.ui, keys = Object.keys(picks), one = (n: number) => { if (n >= keys.length) { go(); return } const k = keys[n], p = picks[k]; this.show({ title: p.label, items: p.items, cancel: true, start: g.save.$picks?.[k] }, (id) => { if (id === null) { if (n) one(n - 1); return } g.player.data[k] = id; g.save.$picks = { ...g.save.$picks, [k]: id }; one(n + 1) }) }; one(0)
   }
 
   /** Everyone joins with their own device, chooses, and says when they are ready. */
-  lobby(o: { max: number; min: number; bots: boolean; picks: Record<string, PickOptions>; first: From }, go: () => void) {
+  lobby(o: { max: number; min: number; bots: boolean; picks: Record<string, Pick>; first: From }, go: () => void) {
     const { ui } = this, { g } = ui, S = ui.shell, I = g.inputs as any, keys = Object.keys(o.picks), people: Person[] = [], el = div('ui-screen ui-pickscreen ui-lobby'), under = ui.nav.top?.el.closest('.ui-screen'); el.dataset.layer = ''; let bots = o.bots ? o.max : 0, soon = 0, open = true
     el.append(div('ui-veil'), div('', esc(keys.length ? o.picks[keys[0]].label : S.word('players')), 'h2')); const row = div(`ui-seats ${o.max > 4 ? 'lots' : ''}`), foot = div('ui-foot'); el.append(row, foot)
     // The world behind stands still: who plays is changing under it.
@@ -152,7 +154,7 @@ export class MenuBox {
     this.seatsLive = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
   }
   /** Gives everyone their place, their device and what they chose; computer players take what is left. */
-  private seat(people: Person[], total: number, picks: Record<string, PickOptions>) {
+  private seat(people: Person[], total: number, picks: Record<string, Pick>) {
     const { g } = this.ui; this.ui.shell.seated = true; g.inputs.setPlayers(total); g.save.$picks = Object.fromEntries(Object.entries(people[0].pick).map(([k, n]) => [k, picks[k].items[n].id]))
     g.players.forEach((p, i) => {
       const who = people[i]; p.local = true; p.bot = !who; p.name = who ? `${this.ui.shell.word('player')} ${i + 1}` : `CPU ${i + 1 - people.length}`; if (who) p.device = who.from.hand === 'mouse' ? 'keyboard' : who.from.hand; else p.device = 'bot'

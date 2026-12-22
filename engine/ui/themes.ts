@@ -109,6 +109,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-home .ui-frame::after{content:'';position:absolute;inset:20u;${frame(`<rect x="3.5" y="3.5" width="173" height="173" fill="none" stroke="#a9772f" stroke-width="1.6"/>${page}`, 62, 66, 180).replace(' fill /', ' /')};filter:drop-shadow(0 1u 1u rgba(60,30,0,.4))}
 .ui-home .ui-frame::before{content:'';position:absolute;inset:26u;box-shadow:inset 0 0 30u rgba(46,24,10,.75),inset 0 0 0 2u #7d5320}
 .ui-home .ui-tagline{position:relative;font-size:20t;padding:5u 40u 7u;color:#fff0d0;background:linear-gradient(180deg,${light(t.accent, 0.12)},${dark(t.accent, 0.14)} 60%,${dark(t.accent, 0.24)});clip-path:polygon(0 0,100% 0,calc(100% - 15u) 50%,100% 100%,0 100%,15u 50%);text-shadow:0 1u 1u rgba(46,10,0,.8);margin-top:4u}
+.tall .ui-home .ui-tagline{font-size:17t;padding:5u 26u 7u}
 .ui-home .ui-tagline::after{content:'';position:absolute;left:0;right:0;top:3.5u;bottom:3.5u;border:solid #f2c96a;border-width:1.2u 0;opacity:.8}
 .ui-home .ui-scrim{background:radial-gradient(ellipse 90% 60% at 50% 20%,rgba(46,24,10,.5),transparent 70%),linear-gradient(0deg,rgba(46,24,10,.6),transparent 40%)}
 .ui-btn{${frame(plaque('#f3dcae', '#c99a45', '#b98638'), 26, 17)};padding:0 12u;border-radius:0}
@@ -532,6 +533,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .tl .l1 i{-webkit-text-stroke:.03em transparent;background-image:linear-gradient(180deg,#fff 40%,#a8e9ff 62%,var(--g-accent) 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .tl .l1{-webkit-text-stroke:.02em rgba(255,255,255,.9)}
 .tl .l2 i{color:rgba(3,14,24,.0);background-image:linear-gradient(180deg,transparent 52.6%,rgba(4,16,28,.88) 52.7%,rgba(4,16,28,.88) 55%,transparent 55.1%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;-webkit-text-stroke:.05em transparent}
+.tl.sub .l2{display:none}.tl.sub .l1 i{background-image:linear-gradient(180deg,#fff 46%,#a8e9ff)}
 .tl.in{animation:ui-scan .9s ${firm} both}
 @keyframes ui-scan{from{clip-path:inset(-10% 100% -10% -5%);filter:brightness(3)}to{clip-path:inset(-10% -5% -10% -5%);filter:none}}
 .ui-home .ui-logo::after{content:'';order:1;height:2u;width:min(430u,100%);background:linear-gradient(90deg,var(--g-accent),${fadeTo(t.accent, 0.35)} 60%,transparent);box-shadow:0 0 12u var(--g-accent)}
@@ -673,6 +675,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .tl .l0 i{color:rgba(5,26,66,.72);text-shadow:0 0 .22em rgba(5,26,66,.85)}
 .tl .l1 i{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.72) 0 .018em,rgba(255,255,255,.08) .018em .075em);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .tl .l2 i{-webkit-text-fill-color:transparent;-webkit-text-stroke:.026em #fff}
+.tl.sub .l1{display:none}.tl.sub .l2 i{-webkit-text-fill-color:#fff;-webkit-text-stroke:0}
 .tl.in .l1{animation:ui-fade .9s .5s both}
 .tl.in .l2{animation:ui-plan 1.1s ${firm} both}
 @keyframes ui-plan{from{clip-path:inset(-10% 100% -10% -5%)}to{clip-path:inset(-10% -5% -10% -5%)}}

@@ -8,7 +8,7 @@ import { hasIcon, iconSvg } from './icons'
 import { Hud } from './hud'
 import { MenuBox, type MenuOptions } from './menu'
 import { Nav } from './nav'
-import { Shell, type EndOptions, type ShellOptions } from './shell'
+import { Shell, tidy, type EndOptions, type ShellOptions } from './shell'
 import { Studio } from './studio'
 import { stylesheet } from './style'
 import { Talk, type SayOptions, type AskOptions } from './talk'
@@ -192,7 +192,7 @@ export class Ui {
 export const uiPlugin: Plugin = {
   name: 'ui', order: 80,
   install(g) {
-    if (g.config.menu) check(g.config.menu, 'ShellOptions', 'game({ menu })')
+    if (g.config.menu) (g.config as any).menu = tidy(g.config.menu)
     g.demo = false
     const ui = g.ui = new Ui(g), s = ui.shell
     g.option = (id) => s.option(id)

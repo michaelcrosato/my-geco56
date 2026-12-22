@@ -28,7 +28,7 @@ game({
   play(g) {
     yard(g)
     const birds = g.players.map((p, i) => join(g, p, i))
-    g.camera.follow(birds, { mode: 'group', pitch: 0.85, distance: 17, zoom: [15, 24] })
+    g.camera.follow(birds, { mode: 'group', pitch: 0.85, distance: 17, zoom: g.ui.tall ? [26, 42] : [15, 24] })
     for (let i = 0; i < 14; i++) shiny(g)
     g.every(0.7, () => { if (g.count('shiny') < 22) shiny(g) })
     if (g.option('cat') !== 'Asleep') cat(g, g.option('cat') === 'Hungry' ? 5.6 : 4.4)
@@ -76,6 +76,6 @@ function cat(g: Game, speed: number) {
 }
 
 function finish(g: Game) {
-  const best = [...g.players].sort((a, b) => b.score - a.score), won = !best[0].bot
-  ;(won ? g.win : g.lose)({ title: won && g.players.filter((p) => !p.bot).length === 1 ? 'Finest thief!' : `${best[0].name} wins!`, scores: best })
+  const best = [...g.players].sort((a, b) => b.score - a.score), result = { title: `${best[0].name} wins!`, scores: best }
+  if (best[0].bot) g.lose(result); else g.win(g.players.filter((p) => !p.bot).length > 1 ? result : { ...result, title: 'Finest thief!' })
 }

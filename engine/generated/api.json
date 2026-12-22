@@ -884,14 +884,14 @@
    "doc": "",
    "props": {
     "id": {
-     "type": "string",
+     "type": "string | number",
      "optional": false,
      "doc": "Your name for it. The scene gets it as params.level."
     },
     "label": {
      "type": "string",
-     "optional": false,
-     "doc": ""
+     "optional": true,
+     "doc": "Default: the id."
     },
     "text": {
      "type": "string",
@@ -1065,8 +1065,8 @@
     },
     "label": {
      "type": "string",
-     "optional": false,
-     "doc": ""
+     "optional": true,
+     "doc": "Default: the id."
     },
     "text": {
      "type": "string",
@@ -1091,12 +1091,12 @@
     "model": {
      "type": "string | (() => any)",
      "optional": true,
-     "doc": "Library model shown in 3D, or a function that gives a three.js object."
+     "doc": "Library model shown in 3D, a kind of creature, or a function that gives a three.js object."
     },
     "image": {
      "type": "string",
      "optional": true,
-     "doc": "Library texture shown as a picture."
+     "doc": "Library texture shown as a picture, or what g.portrait('fox') gives."
     },
     "stats": {
      "type": "Record<string, number>",
@@ -1124,9 +1124,9 @@
      "doc": "A line under the title."
     },
     "items": {
-     "type": "MenuItemOptions[]",
+     "type": "(string | MenuItemOptions)[]",
      "optional": false,
-     "doc": "What to choose from."
+     "doc": "What to choose from: words, or with options."
     },
     "columns": {
      "type": "number",
@@ -1175,8 +1175,8 @@
     },
     "label": {
      "type": "string",
-     "optional": false,
-     "doc": ""
+     "optional": true,
+     "doc": "Default: the id."
     },
     "text": {
      "type": "string",
@@ -1209,7 +1209,7 @@
      "doc": "Return true to leave it out, for example \"Continue\" when there is nothing to continue. Gets g.save."
     },
     "levels": {
-     "type": "false | LevelOptions[]",
+     "type": "number | false | (string | LevelOptions)[]",
      "optional": true,
      "doc": "Levels of this mode only, or false for a mode without levels. Default: menu.levels."
     }
@@ -1220,11 +1220,11 @@
    "props": {
     "label": {
      "type": "string",
-     "optional": false,
-     "doc": "Heading: 'Choose your racer'."
+     "optional": true,
+     "doc": "Heading: 'Choose your racer'. Default: its name."
     },
     "items": {
-     "type": "MenuItemOptions[]",
+     "type": "(string | MenuItemOptions)[]",
      "optional": false,
      "doc": "What to choose from: like the items of g.menu, with model for a 3D preview."
     },
@@ -1470,8 +1470,8 @@
    "props": {
     "label": {
      "type": "string",
-     "optional": false,
-     "doc": "Shown in the settings."
+     "optional": true,
+     "doc": "Shown in the settings. Default: its name."
     },
     "choices": {
      "type": "string[]",
@@ -1481,7 +1481,7 @@
     "value": {
      "type": "string | boolean",
      "optional": true,
-     "doc": "Starting value."
+     "doc": "Starting value. Default: the first choice, or off."
     },
     "text": {
      "type": "string",
@@ -1654,14 +1654,14 @@
    "doc": "",
    "props": {
     "modes": {
-     "type": "ModeOptions[]",
+     "type": "(string | ModeOptions)[]",
      "optional": true,
-     "doc": "Ways to play. Up to three without levels stand on the title itself; more open from Play."
+     "doc": "Ways to play: ['Story', 'Endless'], or with options. Up to three without levels stand on the title itself; more open from Play."
     },
     "levels": {
-     "type": "LevelOptions[]",
+     "type": "number | (string | LevelOptions)[]",
      "optional": true,
-     "doc": "Levels to choose from. Stars given to g.win are kept and shown."
+     "doc": "Levels to choose from: how many (params.level is then 1, 2, 3 …), their names, or with options. Stars given to g.win are kept and shown."
     },
     "inOrder": {
      "type": "boolean",
@@ -1669,12 +1669,12 @@
      "doc": "Each level opens when the one before it has been won."
     },
     "options": {
-     "type": "Record<string, SettingOptions>",
+     "type": "Record<string, string[] | SettingOptions>",
      "optional": true,
-     "doc": "Your own settings, shown first: { difficulty: { label: 'Difficulty', choices: ['Easy', 'Normal', 'Hard'], value: 'Normal' } }. Read them with g.option('difficulty')."
+     "doc": "Your own settings, shown first: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty')."
     },
     "picks": {
-     "type": "Record<string, PickOptions>",
+     "type": "Record<string, PickOptions | (string | MenuItemOptions)[]>",
      "optional": true,
      "doc": "Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car."
     },
@@ -2583,7 +2583,7 @@
   {
    "on": "Hud",
    "name": "bar",
-   "sig": "bar(id: string, o: HudBarOptions | Entity): HTMLElement",
+   "sig": "bar(id: string, o: HudBarOptions | Entity | (() => number)): HTMLElement",
    "doc": "A bar that follows a value, with a trail where it shrinks and a pulse when it is low. Give an entity instead of options to show its health.",
    "file": "engine/ui/hud.ts"
   },
@@ -2597,7 +2597,7 @@
   {
    "on": "Hud",
    "name": "count",
-   "sig": "count(id: string, o: HudCountOptions): HTMLElement",
+   "sig": "count(id: string, o: HudCountOptions | (() => number | string)): HTMLElement",
    "doc": "A number with an icon: coins, kills, ammunition. It hops when it changes.",
    "file": "engine/ui/hud.ts"
   },
@@ -2688,14 +2688,14 @@
   {
    "on": "Hud",
    "name": "text",
-   "sig": "text(id: string, o: HudTextOptions | string): HTMLElement",
+   "sig": "text(id: string, o: HudTextOptions | string | (() => string)): HTMLElement",
    "doc": "Words on the screen. *word* stands out, [jump] shows the button.",
    "file": "engine/ui/hud.ts"
   },
   {
    "on": "Hud",
    "name": "timer",
-   "sig": "timer(id: string, o?: HudTimerOptions): HTMLElement",
+   "sig": "timer(id: string, o?: HudTimerOptions | number): HTMLElement",
    "doc": "A clock: counts up, or down with from. Taking it away, or starting it again, also calls off what it would have done.",
    "file": "engine/ui/hud.ts"
   },
