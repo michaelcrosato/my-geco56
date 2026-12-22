@@ -1678,7 +1678,7 @@
    "on": "Player",
    "name": "camera",
    "sig": "camera: CameraRig",
-   "doc": "Their camera.",
+   "doc": "Their camera. Whoever has no view on this screen, such as a computer player or somebody online, gets one that nobody looks through.",
    "file": "engine/input/input.ts"
   },
   {

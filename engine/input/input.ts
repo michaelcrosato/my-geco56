@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
-import type { CameraRig } from '../render/camera'
+import { CameraRig } from '../render/camera'
 import { check, fail, suggest } from '../core/errors'
 import { clamp, wrapAngle } from '../core/math'
 import { resolveActions, type Action, type ActionOptions, type PadButton } from './actions'
@@ -126,8 +126,15 @@ export class Player {
   think?: (p: Player, dt: number) => void
   /** @internal which screen shows them */ view = 0
   constructor(readonly g: Game, readonly index: number) { this.name = `Player ${index + 1}`; this.color = COLORS[index % COLORS.length]; this.input = new Input(g, this) }
-  /** Their camera. */
-  get camera(): CameraRig { return this.g.render.rigs[Math.min(this.view, this.g.render.rigs.length - 1)] }
+  private blind?: { of: CameraRig; rig: CameraRig }
+  /** Their camera. Whoever has no view on this screen, such as a computer player or somebody online, gets one that nobody looks through. */
+  get camera(): CameraRig {
+    const { rigs } = this.g.render, here = (p: Player) => p.local && !p.bot
+    if (here(this) || this === this.g.player && !this.g.players.some(here)) return rigs[Math.min(this.view, rigs.length - 1)]
+    if (this.blind?.of !== rigs[0]) this.blind = { of: rigs[0], rig: new CameraRig(this.g) }
+    const { rig } = this.blind!; if (!rig.target) rig.mode = rigs[0].mode
+    return rig
+  }
 }
 
 export class Inputs {

@@ -213,7 +213,8 @@ function hypot(a: number = 0, b: number = 0, c: number = 0, ...more: number[]): 
 
 /** The same bits in every browser. */
 export const exact = { sin, cos, tan, asin, acos, atan, atan2, exp, expm1, log, log1p, log2, log10, pow, sinh, cosh, tanh, asinh, acosh, atanh, cbrt, hypot }
-const native = Object.fromEntries(Object.keys(exact).map((k) => [k, (Math as any)[k]]))
+// The build has already put a detour into Math.pow; behind it lies the browser's own.
+const native = { ...Object.fromEntries(Object.keys(exact).map((k) => [k, (Math as any)[k]])), pow: (globalThis as any).__gecoPow ?? Math.pow }
 /**
  * Swaps the browser's own functions for the exact ones, for all code on the page, or puts them back.
  * a ** b goes through Math.pow as well: the build turns it into __gecoPow, which this sets.

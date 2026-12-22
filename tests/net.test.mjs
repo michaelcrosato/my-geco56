@@ -27,6 +27,7 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
     async until(fn, arg, ms = 8000) { const t = Date.now(); for (;;) { const r = await s.all(fn, arg); if (r.every(Boolean)) return r; if (Date.now() - t > ms) throw new Error(`waited ${ms} ms for ${fn}\n  got ${JSON.stringify(r)}\n  ${JSON.stringify(await s.all((g) => [g.net.status, g.net.why, g.net.session?.step, g.net.session?.log.last, g.players.map((p) => p.name + (p.bot ? ' bot' : '') + (p.local ? '*' : ''))]))}`); await new Promise((k) => setTimeout(k, 40)) } },
     /** Nobody drifted, and the same step gave the same fingerprint everywhere. */
     async same() {
+      assert.ok((await s.all((g) => !(g.camera.target?.tags && g.player.entity) || g.camera.target === g.player.entity)).every(Boolean), 'a camera looks at somebody else')
       const got = await s.all((g) => ({ differed: g.net.session.differed, prints: [...g.net.session.prints] })), first = new Map(got[0].prints); let n = 0
       for (const x of got) { assert.equal(x.differed, 0); for (const [k, v] of x.prints) if (first.has(k)) { n++; assert.equal(v, first.get(k), `step ${k}`) } } assert.ok(n > 1, 'nothing was compared')
     },
@@ -40,6 +41,7 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
 const ARENA = `
   g.plane({ size: 40, mat: 'olive' }); for (let i = 0; i < 10; i++) g.box({ pos: [g.range(-4, 4), 1 + i, g.range(-4, 4)], size: 0.8, body: 'dynamic', tag: 'crate' })
   for (const p of g.players) { const e = p.entity = g.ball({ pos: [p.index * 3 - 4, 1, -5], r: 0.6, body: 'dynamic', tag: 'hero' }); e.update = () => { e.vel.x += p.input.dir.x * 0.5; e.vel.z += p.input.dir.z * 0.5; if (p.input.pressed('jump')) { e.vel.y = 6; p.score++ } }; p.think = () => p.input.set({ dir: { x: Math.sin(g.time + p.index), z: Math.cos(g.time) } }) }
+  for (const p of g.players) p.camera.follow(p.entity)
   g.every(0.5, () => { g.pick(g.all('crate')).vel.y += g.range(2, 5) })`
 const move = (g) => { let t = 0; setInterval(() => { t++; g.player.input.set({ move: [Math.sin(t * 1.3), Math.cos(t)], press: t % 3 ? [] : ['jump'] }) }, 200) }
 
@@ -140,10 +142,11 @@ test('values that cannot travel are named', async () => {
   const p = (await s.problems())[0]; assert.ok(p.some((t) => /g\.session\.home cannot be sent to the other players: it is a Player/.test(t))); assert.ok(p.some((t) => /params\.where cannot be sent .* it is a Map/.test(t))); await s.close()
 })
 test('a game without online play says how to add it', async () => {
-  const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-off`); fs.mkdirSync(dir, { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'\ngame({ title: 'Alone', play(g) { g.on('hello', (p, x) => { g.state.got = [p.name, x] }) } })\n`)
+  const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-off`); fs.mkdirSync(dir, { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'\ngame({ title: 'Alone', play(g) { const two = g.players.length + 1; g.state.roots = [Math.pow(two, 0.5), two ** 0.5, Math.sin(two)]; g.on('hello', (p, x) => { g.state.got = [p.name, x] }) } })\n`)
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), p = await (await browser()).newPage(); await p.goto(pathToFileURL(built.file).href); await p.waitForFunction(() => window.__geco?.ready)
   assert.equal(await p.evaluate(() => window.__geco.g.net.create().catch((e) => e.message)), 'This game is not set up for online play.\n  Fix: Add it: game({ players: { max: 4, online: true } }).')
   await p.evaluate(() => window.__geco.g.net.send('hello', [1])); await p.waitForFunction(() => window.__geco.g.state.got); assert.deepEqual(await p.evaluate(() => window.__geco.g.state.got), ['Player 1', [1]]); assert.equal(await p.evaluate(() => String(Math.sin).includes('native')), true); await p.close()
+  assert.deepEqual(await p.evaluate(async () => { const { g } = window.__geco; await g._enter('play', {}); return [...g.state.roots, window.__geco.reports.length] }), [Math.SQRT2, Math.SQRT2, Math.sin(2), 0]) // with the browser's own functions
 })
 test('./geco net passes a sound game, and names the variable that outlived a round in one that is not', async () => {
   const run = async (code) => {
