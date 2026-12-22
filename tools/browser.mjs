@@ -39,18 +39,21 @@ async function launch() {
   const own = !!process.env.GECO_BROWSER; let saved, last = ''; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
   if (saved && fs.existsSync(saved.exe) && !own) try { return await start(saved) } catch { /* look again */ }
   const exes = candidates()
-  for (const ways of [card() ? CARD : [], [SOFT]]) for (const exe of exes) for (const args of ways) try {
-    const b = await start({ exe, args }), p = await b.newPage()
+  for (const ways of [card() ? CARD : [], [SOFT]]) for (const exe of exes) for (const args of ways) { let b; try {
+    b = await start({ exe, args }); const p = await b.newPage()
     const name = await p.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return ''; const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }), soft = /swiftshader|llvmpipe|software/i.test(name)
     await p.close(); if (!name || soft && args !== SOFT) { await b.close(); continue }
     b.gpu = soft ? 'software' : name.replace(/^ANGLE \(|\)$/g, ''); if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ exe, args, gpu: b.gpu })) } return b
-  } catch (e) { last = String(e).split('\n')[0] }
+  } catch (e) { last = String(e).split('\n')[0]; await b?.close().catch(() => {}) } }
   throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')
 }
 export async function closeBrowser() { const b = shared; shared = undefined; await (await b?.catch(() => null))?.close() }
 
 /** For pages whose pictures nobody looks at. Where there is no graphics card nothing is drawn in them, and a game starts ten times faster; elsewhere this changes nothing. */
-export async function unseen(page) { if ((await browser()).gpu === 'software') await page.addInitScript({ path: path.join(import.meta.dirname, 'blind.js') }) }
+export async function unseen(page, always = false) {
+  if (!always && (await browser()).gpu !== 'software') return; await page.addInitScript({ path: path.join(import.meta.dirname, 'blind.js') })
+  page.screenshot = async () => { throw new UsageError('Nothing is drawn on this page, because nobody said that they would look at it, and there is no graphics card.', 'In a test: play(code, { sees: true }).') }
+}
 let turn = Promise.resolve()
 /** Opens a page in a window of its own, for pages that play together: of the tabs in one window, Chrome lets only the front one draw as often as it likes. */
 export function newWindow(ctx) {
@@ -66,10 +69,10 @@ export const patience = async (time) => (await browser()).gpu === 'software' ? t
 
 /** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
 export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (!/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
-async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true } = {}) {
+async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false } = {}) {
   const b = await browser(), d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const ctx = await b.newContext({ viewport: size ?? { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
-  const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (!sees) await unseen(page)
+  const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
   page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))
   const cat = loadCatalog(), catalog = { ...Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)])), icon: Object.keys(cat.icons) }
   await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' || device === 'tv' ? 'high' : 'medium', catalog, ...tool })
