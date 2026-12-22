@@ -41,7 +41,7 @@ game({
       } })
       for (let i = 0; i < 2; i++) g.character(i ? 'orc' : 'goblin', { pos: world.random({ near: at, r: 5 }), hp: i ? 45 : 25, tag: 'enemy', brain: { kind: 'melee', damage: i ? 14 : 8, roam: 5, leash: 25, signs: true } })
     }
-    const hermit = g.character('monk', { pos: world.random({ near: [4, -3], r: 2 }), rot: 3 })
+    const hermit = g.character('monk', { name: 'Brother Ash', voice: 'george', pos: world.random({ near: [4, -3], r: 2 }), rot: 3 })   // the build records what he says
     g.use(hermit, { label: 'Talk', run: () => g.say(hermit, `The night takes what it can see. Bring me *${NEED} embers* and the beacon will burn again.`) })
 
     g.use(beacon, { label: 'Light the beacon', hold: 1, when: () => s.embers >= NEED, run: async () => {
@@ -74,6 +74,7 @@ game({
 - **Places**: `[x, z]` rests on the ground, `[x, y, z]` is exact; an entity or vector works too. Metres, seconds, radians. `yaw` 0 looks along +Z, the camera's usual direction.
 - **Time**: `g.update(dt)` for rules (always 60 a second), `g.frame` for looks. `g.after(2, fn)`, `g.every(1, fn)`, `await g.wait(1)`, `g.tween(door.pos, { y: 3 }, 0.6)`. Never `setTimeout` or `Date.now`.
 - **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Not in variables outside `play`: they survive a restart.
+- **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
 - **Library names pack themselves** when they stand in quotes in your code. Names put together while running go into `assets: ['tree_*']`.
 - **Mistakes** stop with a message that says how to fix them. If you are not sure about an option, guess: the message knows better than you.
 - Any part can be bypassed: `g.scene` and `THREE` are three.js.
