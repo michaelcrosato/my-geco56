@@ -157,7 +157,7 @@ class World extends Scenery {
     this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode })); lap('horizon', timing)
     this.sow(o.details ?? 1)
     if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, waves: b.waves }, terrain); waters.push(this.sea); if (b.water !== 'lava') ground.uniforms.uCaustic.value.x = 1; if (land.river) this.sea.course(land.river, land.o.river!.width) }
-    this.fence(); lap('water', timing)
+    b.extra?.(this); this.fence(); lap('water', timing)
     if (o.sky !== false) this.light(o)
     if (o.ambience !== false) (g as any).ambience?.(b.ambience)
     const audio = (g as any).audio; if (audio) audio.surface = this.underfoot; lap('sky', timing)

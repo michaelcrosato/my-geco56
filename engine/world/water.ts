@@ -94,6 +94,7 @@ export class Water {
     const at = o.path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z) + 0.25)), w = this.wide = o.width ?? 5, flat = smoothLine(at, at.some((p, i) => i && at[i - 1].y - p.y > 2) ? 0.16 : 0.8), line = this.line = [] as { x: number; y: number; z: number }[]; let q = 0, run = 0, total = 0
     const len = at.map((p, i) => i ? (total += Math.hypot(p.x - at[i - 1].x, p.z - at[i - 1].z)) : 0)
     for (let i = 0; i < flat.length; i++) { if (i) run += Math.hypot(flat[i].x - flat[i - 1].x, flat[i].z - flat[i - 1].z); while (q < len.length - 2 && len[q + 1] < run) q++; const f = clamp((run - len[q]) / Math.max(1e-6, len[q + 1] - len[q])); line.push({ x: flat[i].x, z: flat[i].z, y: at[q].y + (at[q + 1].y - at[q].y) * f }) }
+    const X = line.map((v) => v.x), Z = line.map((v) => v.z); this.box = [Math.min(...X) - w / 2, Math.min(...Z) - w / 2, Math.max(...X) + w / 2, Math.max(...Z) + w / 2]
     const n = line.length, K = 6, p = new Float32Array(n * (K + 1) * 3), uv = new Float32Array(n * (K + 1) * 2), fl = new Float32Array(n * (K + 1) * 3), idx: number[] = []; run = 0
     for (let i = 0; i < n; i++) {
       const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, drop = Math.max(0, a.y - b.y) / l; if (i) run += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y, line[i].z - line[i - 1].z)
@@ -109,11 +110,11 @@ export class Water {
   }
   private run?: { d: Uint8Array; N: number }
   /** [minX, minZ, maxX, maxZ] around all of it. A sea without an area has no end. */
-  get bounds(): [number, number, number, number] { if (this.line) { const w = this.wide / 2, X = this.line.map((p) => p.x), Z = this.line.map((p) => p.z); return [Math.min(...X) - w, Math.min(...Z) - w, Math.max(...X) + w, Math.max(...Z) + w] } return this.box ?? [-1e6, -1e6, 1e6, 1e6] }
+  get bounds(): [number, number, number, number] { return this.box ?? [-1e6, -1e6, 1e6, 1e6] }
   /** Its colour where it is shallow. */
   get tint(): string { const c = this.material.uniforms.uShallow.value; return `rgb(${[c.x, c.y, c.z].map((v: number) => Math.round(Math.sqrt(v) * 255)).join()})` }
   /** Is there water of this body over a place? */
-  covers(x: number, z: number) { if (this.line) return this.nearest(x, z).d <= this.wide / 2; const b = this.box; if (!b) return true; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false; if (!this.round) return true; const r = (b[2] - b[0]) / 2, dx = x - b[0] - r, dz = z - b[1] - r; return dx * dx + dz * dz <= r * r }
+  covers(x: number, z: number) { const b = this.box; if (!b) return true; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false; if (this.line) return this.nearest(x, z).d <= this.wide / 2; if (!this.round) return true; const r = (b[2] - b[0]) / 2, dx = x - b[0] - r, dz = z - b[1] - r; return dx * dx + dz * dz <= r * r }
   private nearest(x: number, z: number) { let d = 1e9, y = 0, dx = 0, dz = 0; const l = this.line!; for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], ex = b.x - a.x, ez = b.z - a.z, q = ex * ex + ez * ez, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (q || 1)), px = a.x + ex * t - x, pz = a.z + ez * t - z, e = Math.sqrt(px * px + pz * pz); if (e < d) { d = e; y = a.y + (b.y - a.y) * t; const s = Math.sqrt(q) || 1; dx = ex / s; dz = ez / s } } return { d, y, dx, dz } }
   /** Height of the surface at x, z, waves included; -Infinity where this body does not reach. t is in seconds of game time. */
   height(x: number, z: number, t = this.g.time): number {
@@ -242,8 +243,13 @@ void main() {
   #endif
   float NV = max( dot( N, V ), 0.02 );
   #ifdef LAVA
-    float cr = texture2D( tRip, q * 0.05 + uScroll.xy * 0.25 + r.xy * 0.012 ).b, cs = texture2D( tRip, q * 0.021 - uScroll.zw * 0.12 ).a, hot = pow( clamp( cr * 0.9 + cs * 0.75 - 0.32, 0.0, 1.0 ), 1.7 );
-    float edge = 1.0 - smoothstep( 0.05, 0.75, bedDepth( q ) ); hot = max( hot, edge * 0.85 ); vec3 crust = uDeep * ( 0.6 + 0.8 * r.x + 0.4 ); vec3 heat = mix( vec3( 0.55, 0.03, 0.0 ), mix( uGlowCol, vec3( 1.0, 0.72, 0.2 ), smoothstep( 0.55, 1.0, hot ) ), smoothstep( 0.05, 0.6, hot ) );
+    #ifdef STREAM
+      vec2 lq = vec2( vUvS.x * 7.0, ( vUvS.y - uTurn * ( 0.5 + vRun.z * 1.5 ) ) * 0.6 ); float edge = smoothstep( 0.5, 0.95, abs( vUvS.x * 2.0 - 1.0 ) );
+    #else
+      vec2 lq = q; float edge = 1.0 - smoothstep( 0.05, 0.75, bedDepth( q ) );
+    #endif
+    float cr = texture2D( tRip, lq * 0.05 + uScroll.xy * 0.25 + r.xy * 0.012 ).b, cs = texture2D( tRip, lq * 0.021 - uScroll.zw * 0.12 ).a, hot = pow( clamp( cr * 0.9 + cs * 0.75 - 0.32, 0.0, 1.0 ), 1.7 );
+    hot = max( mix( hot, 0.5, smoothstep( 50.0, 180.0, dist ) ) + vRun.z * 0.2, 0.0 ); hot = max( hot, edge * 0.85 ); vec3 crust = uDeep * ( 0.6 + 0.8 * r.x + 0.4 ); vec3 heat = mix( vec3( 0.55, 0.03, 0.0 ), mix( uGlowCol, vec3( 1.0, 0.72, 0.2 ), smoothstep( 0.55, 1.0, hot ) ), smoothstep( 0.05, 0.6, hot ) );
     vec3 lcol = mix( crust * 0.6, heat * uClear.z * ( 0.25 + hot * 1.15 ) * ( 0.9 + 0.1 * sin( uTurn * 1.7 + q.x * 0.3 ) ), smoothstep( 0.06, 0.32, hot ) ); vec4 la = gecoAir( vPos, cameraPosition ); gl_FragColor = vec4( mix( lcol, la.rgb, la.a ), 1.0 ); return;
   #endif
   vec3 ambient = skyAt( vec3( 0.0, 1.0, 0.0 ), uEnvLod ), sun = gSunColor * max( gSunDir.y, 0.0 ); float cloud = mix( 1.0, texture2D( gCloudMap, q * gCover.w + gCloudShift ).r, gCover.z ); vec3 light = ambient * 0.95 + sun * 0.3 * cloud;

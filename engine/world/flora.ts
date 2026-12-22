@@ -307,7 +307,7 @@ void main() {
       else if ( uLayer == 1 ) leaf( q + vec2( 0.0, 0.05 ), 0.14 + 0.04 * h.y, 0.045, tone, 0.9 );
       else if ( uLayer == 13 ) leaf( rot( 3.14 + ( g.x - 0.5 ) * 2.0 ) * ( p - c ), 0.24, 0.09, tone, 0.7 );
       else if ( uLayer == 9 ) { float rr = length( q ), an2 = atan( q.x, q.y ), lobes = 0.055 + 0.075 * pow( abs( cos( an2 * 2.5 ) ), 1.6 ) * step( abs( an2 ), 2.9 ); put( smoothstep( 0.006, - 0.004, rr - lobes ), tone + 0.12 * cos( an2 * 5.0 ) * step( 0.03, rr ) - 0.1 * step( abs( q.x ), 0.006 ) ); }
-      else { float rr = length( q ), an2 = atan( q.x, q.y ), pet = 0.042 + 0.042 * abs( cos( an2 * 2.5 ) ); put( smoothstep( 0.006, - 0.004, rr - pet ), rr < 0.013 ? 0.6 : 0.66 + 0.3 * t + rr * 0.8 - 0.05 ); }
+      else { q -= ( h2( vec2( k, 33.0 ) ) - 0.5 ) * 0.11; float rr = length( q ), an2 = atan( q.x, q.y ), pet = ( 0.044 + 0.046 * abs( cos( an2 * 2.5 ) ) ) * ( 0.8 + 0.5 * h.x ), tn = 0.56 + 0.24 * t + ( g.y - 0.5 ) * 0.26; put( smoothstep( 0.006, - 0.004, rr - pet ), rr < 0.013 ? tn - 0.14 * step( 0.5, h.y ) : tn + rr * 1.1 - 0.14 * smoothstep( pet * 0.72, pet, rr ) ); }
     }
     if ( uLayer == 13 ) put( smoothstep( 0.02, 0.01, abs( p.x + sin( p.y * 5.0 ) * 0.06 ) ) * step( a, 0.5 ), 0.25 );
   } else if ( uLayer == 2 ) { /* a spruce twig: out along +y */

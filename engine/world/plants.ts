@@ -103,7 +103,7 @@ export class Plants {
   /** A few tall ones around the middle, so the first view has something to look past. */
   frame(names: string[], n: number, land: Land, seed: number) {
     const rng = new Rng(`frame/${seed}`), t = this.terrain, low = land.o.level ?? -1e9, turn = rng.next() * 6.283
-    for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) { const a = turn + (i + rng.range(-0.35, 0.35)) / n * 6.283, d = rng.range(11, 19 + k * 0.4), x = Math.round(Math.cos(a) * d * 256) / 256, z = Math.round(Math.sin(a) * d * 256) / 256, name = rng.pick(names), sp = SPECIES[name], size = Math.round(rng.range(0.95, 1.3) * 256) / 256; if (t.height(x, z) < low + 0.7 || this.trodden(x, z, 2.2) || !this.free(x, z, (sp.room ?? 1) * size)) continue; this.put(name, x, z, rng, { scale: size }); break }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) { const a = turn + (i + rng.range(-0.35, 0.35)) / n * 6.283, d = rng.range(11, 19 + k * 0.4), x = Math.round(Math.cos(a) * d * 256) / 256, z = Math.round(Math.sin(a) * d * 256) / 256, name = rng.pick(names), sp = SPECIES[name], size = Math.round(rng.range(0.95, 1.3) * 256) / 256; if ((z > 0 && Math.abs(x) < 5) || t.height(x, z) < low + 0.7 || this.trodden(x, z, 2.2) || !this.free(x, z, (sp.room ?? 1) * size)) continue; this.put(name, x, z, rng, { scale: size }); break }
   }
   /** Grows a list of rules over the land, in order: later ones find room between earlier ones. */
   grow(rules: PlantRule[], land: Land, seed: number, amount: number) {

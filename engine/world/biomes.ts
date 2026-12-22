@@ -1,8 +1,9 @@
 // The 22 landscapes: the shape of the land, its ground, plants, water, light and air.
 import { smooth } from '../core/math'
+import type { Game } from '../game'
 import type { GroundSpec, Layer, Paint, Surface } from './ground'
 import type { GrassLayer } from './grass'
-import { duneRidge, type Edge, type Horizon, type ShapeFn } from './land'
+import { duneRidge, type Edge, type Horizon, type Land, type ShapeFn } from './land'
 import type { PlantRule } from './plants'
 
 export type BiomeName = 'meadow' | 'forest' | 'pinewood' | 'autumn' | 'jungle' | 'swamp' | 'desert' | 'canyon' | 'savanna' | 'beach' | 'island' | 'snow' | 'tundra' | 'volcano' | 'alien' | 'moon' | 'farmland' | 'graveyard' | 'wasteland' | 'mushroom' | 'crystal' | 'cherry'
@@ -21,6 +22,7 @@ export interface BiomeDef {
   /** What may stand at the ends of the trails. */ sights: string[]
   crystals?: [string, string, string]; /** How much moss, sand or snow lies on rocks. */ mossy?: number; /** Light of glowing plants. */ glow?: number
   sky: Record<string, any>; ambience: string
+  /** Whatever else belongs to this landscape. */ extra?: (w: { g: Game; land: Land; size: number }) => void
 }
 const L = (paint: Paint, colors: string, surface: Surface, more: Partial<Layer> = {}): Layer => ({ paint, colors: colors.split(' ') as [string, string, string], surface, ...more })
 /** Trees that close the view beyond the border. */
@@ -181,7 +183,7 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
       { what: 'heather', per: 700, clump: [26, 0.4], set: 3, beyond: 0.5 }, { what: 'bush_dry', per: 60, clump: [36, 0.5] }, { what: 'reeds_dry', per: 260, up: [-0.2, 0.35], clump: [18, 0.45] }, { what: 'stones', per: 130 }],
     grass: [{ kind: 'grass', tall: 0.34, tip: '#f0dc9a', tipMix: 0.35, density: 46, width: 0.013 }, { kind: 'daisy', colors: ['#ffffff', '#fff8e8', '#ffffff', '#f4f4ff'], tall: 0.34, density: 5, width: 0.01, patchy: 1 }],
     sights: ['stone_circle', 'cairn', 'arch', 'ruin'], mossy: 0.7,
-    sky: { time: 'morning', weather: 'cloudy', haze: 1.2, motes: 'snowflakes', moteAmount: 0.4 }, ambience: 'tundra',
+    sky: { time: 'morning', weather: 'fair', haze: 1.2, motes: 'snowflakes', moteAmount: 0.4 }, ambience: 'tundra',
   },
   volcano: {
     about: 'Black rock, ash and rivers of lava under a burning mountain.', shape: (t) => (x, z) => { const ox = x + 40, oz = z - t.half - 210, r = Math.sqrt(ox * ox + oz * oz) / 205; return 2.6 + (t.n(x, z, 60, 4) * 4.4 + t.ridge(x, z, 46, 3, 1) * 3.2 - 1) * t.hills + (r < 1 ? (1 - r) ** 1.7 * 185 * (1 + 0.1 * t.n(x, z, 40, 3, 6)) - (1 - smooth(0.06, 0.13, r)) * 60 : 0) }, edge: 'mountains', horizon: 'craters', far: 1.1, erode: 1.3, level: 0, water: 'lava', river: { width: 9, depth: 1 }, lakes: { r: 13, depth: 1.2, count: 1 }, trails: 3, trail: 3, cover: 0,
@@ -191,7 +193,9 @@ export const BIOMES: Record<BiomeName, BiomeDef> = {
       { what: ['cliff', 'spire', 'cliff'], per: 9, scale: [0.6, 1.2], slope: [0.3, 5], beyond: 1.4, clear: 20 }, { what: ['spire'], per: 3, scale: [0.35, 0.75], clear: 18 }, { what: ['rock_big', 'rock_tall'], per: 20, slope: [0, 1.6] }, { what: ['rock', 'rock_flat', 'rock_tall'], per: 60, slope: [0, 1.6], up: [0.2, 90] }, { what: 'tree_black', per: 14, clump: [60, 0.4], scale: [0.7, 1.1] }, { what: 'crystal_small', per: 14, clump: [40, 0.6] }, { what: 'stones', per: 120, slope: [0, 1.2] }],
     grass: [],
     sights: ['arch', 'crystal_heart', 'ruin', 'spires'], mossy: 0.35, crystals: ['#7a1408', '#ff5a1a', '#ffd070'],
-    sky: { time: 'sunset', weather: 'ash', amount: 0.45, haze: 1, tint: '#ff8a5a', motes: 'embers' }, ambience: 'volcano',
+    sky: { time: 'sunset', weather: 'ash', amount: 0.24, haze: 0.8, tint: '#ff9a6a', motes: 'embers' }, ambience: 'volcano',
+    // Streams of lava that find their way down the flank of the mountain.
+    extra: ({ g, land, size }) => { for (const [from, width] of [[-0.75, 7], [0.1, 10], [0.62, 6]]) { const path: [number, number, number][] = []; let a = from; for (let r = 24; r < 196; r += 7) { const at = (b: number) => ({ x: Math.sin(b) * r - 40, z: size / 2 + 210 - Math.cos(b) * r }); let low = 1e9, best = a; for (let k = -3; k <= 3; k++) { const p = at(a + k * 0.035), y = land.full(p.x, p.z) + Math.abs(k) * 0.25; if (y < low) { low = y; best = a + k * 0.035 } } a = best; const p = at(a); path.push([p.x, land.full(p.x, p.z) + (r < 165 ? 4 : 1.6), p.z]) } g.water({ kind: 'lava', path, width }) } },
   },
   alien: {
     about: 'Teal moss, glowing plants and stone spires under strange planets.', shape: (t) => (x, z) => { const s = t.n(x, z, 30, 2, 3), m = Math.sqrt(x * x + z * z) / t.half; return 3 + (t.n(x, z, 70, 3) * 5 + Math.abs(t.n(x, z, 34, 2, 1)) * 3.4) * t.hills + smooth(0.3, 0.5, s) * 15 * smooth(0.25, 0.5, m) }, edge: 'cliffs', horizon: 'spires', far: 1.2, erode: 0.7, level: 0, water: 'slime', lakes: { r: 18, depth: 2.4, count: 2 }, trails: 4, cover: 0.7, patchy: 0.6,
