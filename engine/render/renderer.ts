@@ -1,6 +1,7 @@
 import { Box3, Color, FogExp2, HemisphereLight, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { machine } from '../core/device'
+import { loading } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
@@ -106,7 +107,7 @@ export class Render {
     for (const p of this.points) this.g.scene.add(p)
   }
   /** @internal gets the shaders of the scene ready before it is shown */
-  async warm() { if (this.software) return; try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any) } catch { /* then they are translated when first drawn */ } }
+  async warm() { if (this.software) return; try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); const s = loading.built(); if (s) this.g.save.$build = s; await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any, loading.shaded) } catch { /* then they are translated when first drawn */ } }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1

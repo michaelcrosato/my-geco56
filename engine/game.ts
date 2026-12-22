@@ -5,6 +5,7 @@ import { check, fail, guard, report, reports, setReportClock, suggest, warn, leg
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
+import { loading } from './core/loading'
 import type { BodyOptions } from './physics/physics'
 import type { PropOptions, Steered } from './world/props'
 import type { Hero } from './char/hero'
@@ -343,8 +344,9 @@ async function start(g: Game) {
     draw(dt = 1 / 60) { g._frame(dt, 1) },
   }
   const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
+  if (!g.tool.hold) await loading.building(g.save.$build)
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
-  g._frame(1 / 60, 1)
+  g._frame(1 / 60, 1); loading.shaded(1)
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return
