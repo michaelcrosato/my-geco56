@@ -195,9 +195,8 @@ export class Game {
   /** @internal */ hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
     if (this.sceneName) this._leave()
-    resetIds()
     this.sceneName = name; this.sceneParams = params; this.over = false; this.speed = 1; this.state = {}
-    this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? this.newSeed()
+    this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? this.newSeed(); resetIds()
     this.rng.seed(`${this.seed}/${name}`)
     this.inTick = true
     this.hook('sceneStart')
