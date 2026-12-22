@@ -108,7 +108,9 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
     const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)
     throw new UsageError(`The ${tests ? 'tests do' : 'code does'} not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
   }
-  const js = out.outputFiles.find((f) => f.path.endsWith('.js')).text, map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
+  // Only the names of classes are ever read (Entity.label). esbuild names every little function again each time it is made, thousands of times a second.
+  const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, bundle = out.outputFiles.find((f) => f.path.endsWith('.js')).text; if (!NAMER.test(bundle)) throw new Error('esbuild changed: its helper for names was not found.')
+  const js = bundle.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
   const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules') && !(tests && f.startsWith(path.join(game.dir, 'tests') + path.sep)) && fs.existsSync(f))
   const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) { const at = whereIs(files, why.replace(/^"|"$/g, '')); warnings.push(`The library has no ${k}, needed by ${why}${at ? ` (${at})` : ''}.`) }

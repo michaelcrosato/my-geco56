@@ -166,7 +166,7 @@ export class Maker {
   blob(balls: [number, number, number, number][], blend = 0.25, detail = 22) {
     const lo = new Vector3(Infinity, Infinity, Infinity), hi = lo.clone().negate(); for (const [x, y, z, r] of balls) { lo.min(_v.set(x - r, y - r, z - r)); hi.max(_v.set(x + r, y + r, z + r)) } const pad = blend * 0.5 + 0.02; lo.addScalar(-pad); hi.addScalar(pad)
     const size = Math.max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z) / detail, nx = Math.ceil((hi.x - lo.x) / size) + 1, ny = Math.ceil((hi.y - lo.y) / size) + 1, nz = Math.ceil((hi.z - lo.z) / size) + 1, k = blend || 1e-3
-    const f = (x: number, y: number, z: number) => { let d = 1e9; for (const [a, b, c, r] of balls) { const e = Math.hypot(x - a, y - b, z - c) - r, h = clamp(0.5 + 0.5 * (e - d) / k); d = e + (d - e) * h - k * h * (1 - h) } return d }
+    const f = (x: number, y: number, z: number) => { let d = 1e9; for (const [a, b, c, r] of balls) { const X = x - a, Y = y - b, Z = z - c, e = Math.sqrt(X * X + Y * Y + Z * Z) - r, h = clamp(0.5 + 0.5 * (e - d) / k); d = e + (d - e) * h - k * h * (1 - h) } return d }
     return this.add(surfaceNets(nx, ny, nz, lo, size, f), 2)
   }
   /** Your own three.js geometry. */
@@ -184,19 +184,20 @@ export class Maker {
 }
 /** Meshes the zero surface of a distance function with smooth, even quads. */
 export function surfaceNets(nx: number, ny: number, nz: number, lo: Vector3, size: number, f: (x: number, y: number, z: number) => number): BufferGeometry {
-  const v = new Float32Array(nx * ny * nz), at = (x: number, y: number, z: number) => x + nx * (y + ny * z), id = new Int32Array(nx * ny * nz).fill(-1), pos: number[] = [], idx: number[] = []
-  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) v[at(x, y, z)] = f(lo.x + x * size, lo.y + y * size, lo.z + z * size)
+  const v = new Float32Array(nx * ny * nz), Y = nx, Z = nx * ny, id = new Int32Array(nx * ny * nz).fill(-1), pos: number[] = [], idx: number[] = [], OFF = [0, 1, Y, Y + 1, Z, Z + 1, Z + Y, Z + Y + 1]; let i = 0
+  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) v[i++] = f(lo.x + x * size, lo.y + y * size, lo.z + z * size)
   for (let z = 0; z < nz - 1; z++) for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {
-    let n = 0, sx = 0, sy = 0, sz = 0; const c = (i: number) => v[at(x + (i & 1), y + (i >> 1 & 1), z + (i >> 2 & 1))]
-    for (const [a, b] of EDGES) { const p = c(a), q = c(b); if (p < 0 === q < 0) continue; const t = p / (p - q); sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += (a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t; sz += (a >> 2 & 1) + ((b >> 2 & 1) - (a >> 2 & 1)) * t; n++ }
-    if (n) { id[at(x, y, z)] = pos.length / 3; pos.push(lo.x + (x + sx / n) * size, lo.y + (y + sy / n) * size, lo.z + (z + sz / n) * size) }
+    i = z * Z + y * Y + x; let inside = 0; for (let k = 0; k < 8; k++) if (v[i + OFF[k]] < 0) inside++; if (!inside || inside === 8) continue
+    let n = 0, sx = 0, sy = 0, sz = 0
+    for (let k = 0; k < 12; k++) { const a = EDGES[k][0], b = EDGES[k][1], p = v[i + OFF[a]], q = v[i + OFF[b]]; if (p < 0 === q < 0) continue; const t = p / (p - q); sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += (a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t; sz += (a >> 2 & 1) + ((b >> 2 & 1) - (a >> 2 & 1)) * t; n++ }
+    id[i] = pos.length / 3; pos.push(lo.x + (x + sx / n) * size, lo.y + (y + sy / n) * size, lo.z + (z + sz / n) * size)
   }
   const quad = (a: number, b: number, c: number, d: number, flip: boolean) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; flip ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d) }
   for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
-    const s = v[at(x, y, z)] < 0
-    if (s !== v[at(x + 1, y, z)] < 0) quad(id[at(x, y - 1, z - 1)], id[at(x, y, z - 1)], id[at(x, y, z)], id[at(x, y - 1, z)], !s)
-    if (s !== v[at(x, y + 1, z)] < 0) quad(id[at(x - 1, y, z - 1)], id[at(x - 1, y, z)], id[at(x, y, z)], id[at(x, y, z - 1)], !s)
-    if (s !== v[at(x, y, z + 1)] < 0) quad(id[at(x - 1, y - 1, z)], id[at(x, y - 1, z)], id[at(x, y, z)], id[at(x - 1, y, z)], !s)
+    i = z * Z + y * Y + x; const s = v[i] < 0
+    if (s !== v[i + 1] < 0) quad(id[i - Y - Z], id[i - Z], id[i], id[i - Y], !s)
+    if (s !== v[i + Y] < 0) quad(id[i - 1 - Z], id[i - 1], id[i], id[i - Z], !s)
+    if (s !== v[i + Z] < 0) quad(id[i - 1 - Y], id[i - Y], id[i], id[i - 1], !s)
   }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); return g
 }
@@ -204,19 +205,23 @@ const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [
 
 /** Finds out quickly whether a short line meets any triangle. */
 class Rays {
-  private cells = new Map<number, number[]>(); private size: number
+  private cells = new Map<number, number[]>(); private size: number; private last: Int32Array; private ray = 0
   constructor(private t: Float32Array, radius: number, private floor: number) {
-    const n = t.length / 9; this.size = Math.max(radius / 10, 1e-3)
-    for (let i = 0; i < n; i++) { const o = i * 9, s = this.size, a = [0, 1, 2].map((k) => Math.floor(Math.min(t[o + k], t[o + 3 + k], t[o + 6 + k]) / s)), b = [0, 1, 2].map((k) => Math.floor(Math.max(t[o + k], t[o + 3 + k], t[o + 6 + k]) / s)); if ((b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > 4000) continue; for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) { const k = this.key(x, y, z), l = this.cells.get(k); l ? l.push(i) : this.cells.set(k, [i]) } }
+    const n = t.length / 9, s = this.size = Math.max(radius / 10, 1e-3); this.last = new Int32Array(n)
+    for (let i = 0; i < n; i++) {
+      const o = i * 9, ax = Math.floor(Math.min(t[o], t[o + 3], t[o + 6]) / s), ay = Math.floor(Math.min(t[o + 1], t[o + 4], t[o + 7]) / s), az = Math.floor(Math.min(t[o + 2], t[o + 5], t[o + 8]) / s), bx = Math.floor(Math.max(t[o], t[o + 3], t[o + 6]) / s), by = Math.floor(Math.max(t[o + 1], t[o + 4], t[o + 7]) / s), bz = Math.floor(Math.max(t[o + 2], t[o + 5], t[o + 8]) / s)
+      if ((bx - ax + 1) * (by - ay + 1) * (bz - az + 1) > 4000) continue
+      for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = this.key(x, y, z), l = this.cells.get(k); l ? l.push(i) : this.cells.set(k, [i]) }
+    }
   }
   private key(x: number, y: number, z: number) { return (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512) }
   /** Distance to the first hit within max, or max. */
   cast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number) {
-    const s = this.size; let best = max; if (dy < -1e-6) { const g = (this.floor - oy) / dy; if (g > 0 && g < best) best = g }
+    const s = this.size, last = this.last, ray = ++this.ray; let best = max; if (dy < -1e-6) { const g = (this.floor - oy) / dy; if (g > 0 && g < best) best = g }
     let x = Math.floor(ox / s), y = Math.floor(oy / s), z = Math.floor(oz / s); const sx = Math.sign(dx) || 1, sy = Math.sign(dy) || 1, sz = Math.sign(dz) || 1, ix = Math.abs(s / (dx || 1e-9)), iy = Math.abs(s / (dy || 1e-9)), iz = Math.abs(s / (dz || 1e-9))
     let tx = ((sx > 0 ? x + 1 : x) * s - ox) / (dx || 1e-9 * sx), ty = ((sy > 0 ? y + 1 : y) * s - oy) / (dy || 1e-9 * sy), tz = ((sz > 0 ? z + 1 : z) * s - oz) / (dz || 1e-9 * sz), t0 = 0
     for (let i = 0; i < 40 && t0 < best; i++) {
-      const l = this.cells.get(this.key(x, y, z)); if (l) for (const k of l) { const h = this.hit(k * 9, ox, oy, oz, dx, dy, dz); if (h > 1e-4 && h < best) best = h }
+      const l = this.cells.get(this.key(x, y, z)); if (l) for (let j = 0; j < l.length; j++) { const k = l[j]; if (last[k] === ray) continue; last[k] = ray; const h = this.hit(k * 9, ox, oy, oz, dx, dy, dz); if (h > 1e-4 && h < best) best = h }
       if (tx < ty && tx < tz) { t0 = tx; x += sx; tx += ix } else if (ty < tz) { t0 = ty; y += sy; ty += iy } else { t0 = tz; z += sz; tz += iz }
     }
     return best
@@ -233,7 +238,7 @@ class Rays {
 class Pour {
   private levels: { n: [number, number, number]; v: Float32Array }[] = []; private lo: V3; private s: number
   constructor(t: Float32Array, private floor: number) {
-    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < t.length; i++) { const k = i % 3; if (t[i] < lo[k]) lo[k] = t[i]; if (t[i] > hi[k]) hi[k] = t[i] }
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) { const x = t[i + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x }
     const s = this.s = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-3) / 60; this.lo = lo.map((v) => v - s * 4) as V3; const n = lo.map((_, k) => (Math.ceil((hi[k] - lo[k]) / s / 8) + 2) * 8) as V3, v = new Float32Array(n[0] * n[1] * n[2])
     for (let i = 0; i < t.length; i += 9) {
       const ax = t[i], ay = t[i + 1], az = t[i + 2], ux = t[i + 3] - ax, uy = t[i + 4] - ay, uz = t[i + 5] - az, wx = t[i + 6] - ax, wy = t[i + 7] - ay, wz = t[i + 8] - az, long = Math.max(Math.abs(ux), Math.abs(uy), Math.abs(uz), Math.abs(wx), Math.abs(wy), Math.abs(wz)), k = Math.min(64, Math.ceil(long / s * 1.2) + 1)
@@ -242,17 +247,19 @@ class Pour {
     this.levels.push({ n, v }); for (let l = 0; l < 3; l++) { const A = this.levels[l], m = A.n.map((x) => x >> 1) as V3, w = new Float32Array(m[0] * m[1] * m[2]); for (let z = 0; z < m[2]; z++) for (let y = 0; y < m[1]; y++) for (let x = 0; x < m[0]; x++) { let c = 0; for (let i = 0; i < 8; i++) c += A.v[(((z << 1) + (i >> 2)) * A.n[1] + (y << 1) + (i >> 1 & 1)) * A.n[0] + (x << 1) + (i & 1)]; w[(z * m[1] + y) * m[0] + x] = Math.min(1, c / 8 * 1.5) } this.levels.push({ n: m, v: w }) }
   }
   private at(l: number, x: number, y: number, z: number) {
-    const { n, v } = this.levels[l], s = this.s * (1 << l), ground = y < this.floor ? Math.min(1, (this.floor - y) / s) : 0; x = (x - this.lo[0]) / s - 0.5; y = (y - this.lo[1]) / s - 0.5; z = (z - this.lo[2]) / s - 0.5; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); if (i < 0 || j < 0 || k < 0 || i >= n[0] - 1 || j >= n[1] - 1 || k >= n[2] - 1) return ground
-    const a = x - i, b = y - j, c = z - k, o = (k * n[1] + j) * n[0] + i, p = n[0], q = n[0] * n[1], f = (o: number) => (v[o] * (1 - a) + v[o + 1] * a) * (1 - b) + (v[o + p] * (1 - a) + v[o + p + 1] * a) * b; return Math.max(ground, f(o) * (1 - c) + f(o + q) * c)
+    const L = this.levels[l], n = L.n, v = L.v, s = this.s * (1 << l), ground = y < this.floor ? Math.min(1, (this.floor - y) / s) : 0; x = (x - this.lo[0]) / s - 0.5; y = (y - this.lo[1]) / s - 0.5; z = (z - this.lo[2]) / s - 0.5; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); if (i < 0 || j < 0 || k < 0 || i >= n[0] - 1 || j >= n[1] - 1 || k >= n[2] - 1) return ground
+    const a = x - i, b = y - j, c = z - k, o = (k * n[1] + j) * n[0] + i, p = n[0], r = o + n[0] * n[1], A = 1 - a, B = 1 - b
+    return Math.max(ground, ((v[o] * A + v[o + 1] * a) * B + (v[o + p] * A + v[o + p + 1] * a) * b) * (1 - c) + ((v[r] * A + v[r + 1] * a) * B + (v[r + p] * A + v[r + p + 1] * a) * b) * c)
   }
   /** 1 in the open, towards 0 in a corner. */
   open(x: number, y: number, z: number, n: Vector3) {
     const s = this.s; _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0
-    for (const [cx, cy, cz, w] of CONES) { _v.set(cx, cy, cz).applyQuaternion(_q); let see = 1; for (let l = 0; l < 4 && see > 0.02; l++) { const d = s * (1.7 * (1 << l) + 0.6); see *= 1 - Math.min(1, this.at(l, x + n.x * s * 0.8 + _v.x * d, y + n.y * s * 0.8 + _v.y * d, z + n.z * s * 0.8 + _v.z * d) * 1.1) * [1, 0.85, 0.65, 0.4][l] } sum += see * w }
+    for (let i = 0; i < CONES.length; i++) { const cone = CONES[i]; _v.set(cone[0], cone[1], cone[2]).applyQuaternion(_q); let see = 1; for (let l = 0; l < 4 && see > 0.02; l++) { const d = s * (1.7 * (1 << l) + 0.6); see *= 1 - Math.min(1, this.at(l, x + n.x * s * 0.8 + _v.x * d, y + n.y * s * 0.8 + _v.y * d, z + n.z * s * 0.8 + _v.z * d) * 1.1) * NEAR[l] } sum += see * cone[3] }
     return sum
   }
 }
 const CONES: [number, number, number, number][] = [[0, 0, 1, 0.28], [0.82, 0, 0.57, 0.18], [-0.82, 0, 0.57, 0.18], [0, 0.82, 0.57, 0.18], [0, -0.82, 0.57, 0.18]]
+const NEAR = [1, 0.85, 0.65, 0.4]
 const DIRS: V3[] = Array.from({ length: 28 }, (_, i) => { const z = 1 - (i + 0.5) / 28, r = Math.sqrt(1 - z * z), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r, z] })
 
 /** Plates, seams, stains and chipped edges in the model's own space, worked out per pixel: no pictures, no triangles. Gives changes of roughness and metal, light from windows and its hue. */
@@ -283,56 +290,103 @@ export function sculptMaterial(): MeshStandardMaterial {
   m.customProgramCacheKey = () => 'geco-sculpt'; return m
 }
 
-/** Joins the pieces of a maker into meshes, one per part, with shading painted in. */
-export function finishSculpt(m: Maker, o: SculptOptions, rays: number): Object3D {
-  const root = new Object3D(), rng = new Rng(`${o.seed ?? 1}v`), shade = o.shade ?? 0.8, fade = o.fade ?? 0.25, vary = o.vary ?? 0.12, tri: number[] = [], parts = new Map<string, Raw[]>(); let lo = Infinity, hi = -Infinity, rad = 0.01
+/** What the shading needs to know about the whole model: its lowest and highest point, how far it reaches, its corners. */
+interface Measured { lo: number; hi: number; rad: number; tri: Float32Array }
+/** Bends the pieces if asked, and stops at what cannot be drawn. */
+function measure(m: Maker, wobble = 0): Measured {
   if (!m.raws.length) fail('The model is empty.', "Add pieces in the function: g.model((m) => { m.paint('wood'); m.box(1).at(0, 0.5) }).")
-  for (const r of m.raws) {
-    if (o.wobble) for (let i = 0; i < r.pos.length; i += 3) { const x = r.pos[i], y = r.pos[i + 1], z = r.pos[i + 2]; r.pos[i] += noise3(x * 1.3, y * 1.3, z * 1.3 + 9) * o.wobble; r.pos[i + 1] += noise3(x * 1.3 + 7, y * 1.3, z * 1.3) * o.wobble; r.pos[i + 2] += noise3(x * 1.3, y * 1.3 + 5, z * 1.3) * o.wobble }
-    for (let i = 0; i < r.pos.length; i += 3) { if (Number.isNaN(r.pos[i] + r.pos[i + 1] + r.pos[i + 2])) fail('A piece of the model has NaN in it.', 'Check the numbers given to that shape, often undefined or 0 / 0.'); lo = Math.min(lo, r.pos[i + 1]); hi = Math.max(hi, r.pos[i + 1]); rad = Math.max(rad, Math.hypot(r.pos[i], r.pos[i + 1], r.pos[i + 2])) }
-    for (let i = 0; i < r.idx.length; i++) { const k = r.idx[i] * 3; tri.push(r.pos[k], r.pos[k + 1], r.pos[k + 2]) }
-    const l = parts.get(r.part); l ? l.push(r) : parts.set(r.part, [r])
+  let lo = Infinity, hi = -Infinity, rad = 0.0001, n = 0; for (const r of m.raws) n += r.idx.length; const tri = new Float32Array(n * 3); n = 0
+  for (const { pos, idx } of m.raws) {
+    if (wobble) for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1], z = pos[i + 2]; pos[i] += noise3(x * 1.3, y * 1.3, z * 1.3 + 9) * wobble; pos[i + 1] += noise3(x * 1.3 + 7, y * 1.3, z * 1.3) * wobble; pos[i + 2] += noise3(x * 1.3, y * 1.3 + 5, z * 1.3) * wobble }
+    for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1], z = pos[i + 2], d = x * x + y * y + z * z; if (Number.isNaN(d)) fail('A piece of the model has NaN in it.', 'Check the numbers given to that shape, often undefined or 0 / 0.'); if (y < lo) lo = y; if (y > hi) hi = y; if (d > rad) rad = d }
+    for (let i = 0; i < idx.length; i++) { const k = idx[i] * 3; tri[n++] = pos[k]; tri[n++] = pos[k + 1]; tri[n++] = pos[k + 2] }
   }
-  const floor = lo < -0.15 * (hi - lo) ? -1e9 : 0, plates = o.plates ?? Math.max(0.1, rad / 10), T = new Float32Array(tri), many = T.length / 9 > 1800, pour = shade > 0 && many ? new Pour(T, floor) : null, caster = shade > 0 && !many ? new Rays(T, rad, floor) : null, reach = rad * 0.55, seen = new Map<string, number>(), H = hi - lo || 1
-  const open = (x: number, y: number, z: number, n: Vector3) => {
-    if (pour) return pour.open(x, y, z, n); if (!caster) return 1; const key = `${(x * 200) | 0},${(y * 200) | 0},${(z * 200) | 0},${(n.x * 4) | 0},${(n.y * 4) | 0},${(n.z * 4) | 0}`, old = seen.get(key); if (old !== undefined) return old
-    _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0; const e = reach * 0.012; for (let i = 0; i < rays; i++) { const d = DIRS[(i * 28 / rays) | 0]; _v.set(d[0], d[1], d[2]).applyQuaternion(_q); const h = caster.cast(x + n.x * e, y + n.y * e, z + n.z * e, _v.x, _v.y, _v.z, reach); sum += h / reach } const a = Math.pow(sum / rays, 0.85); seen.set(key, a); return a
+  return { lo, hi, rad: Math.sqrt(rad), tri }
+}
+/** Joins the pieces of a maker into meshes, one per part, with shading painted in. */
+export function finishSculpt(m: Maker, o: SculptOptions, rays: number, { lo, hi, rad, tri }: Measured = measure(m, o.wobble)): Object3D {
+  const root = new Object3D(), rng = new Rng(`${o.seed ?? 1}v`), shade = o.shade ?? 0.8, fade = o.fade ?? 0.25, vary = o.vary ?? 0.12, parts = new Map<string, Raw[]>(); for (const r of m.raws) { const l = parts.get(r.part); l ? l.push(r) : parts.set(r.part, [r]) }
+  const floor = lo < -0.15 * (hi - lo) ? -1e9 : 0, plates = o.plates ?? Math.max(0.1, rad / 10), many = tri.length / 9 > 1800, pour = shade > 0 && many ? new Pour(tri, floor) : null, caster = shade > 0 && !many ? new Rays(tri, rad, floor) : null, reach = rad * 0.55, seen = new Places(caster ? tri.length / 3 : 0), known = new Float64Array(seen.most), H = hi - lo || 1, n = new Vector3()
+  const open = (x: number, y: number, z: number) => {
+    if (pour) return pour.open(x, y, z, n); if (!caster) return 1; const was = seen.count, at = seen.find((x * 200) | 0, (y * 200) | 0, (z * 200) | 0, ((n.x * 4) | 0) * 81 + ((n.y * 4) | 0) * 9 + ((n.z * 4) | 0)); if (at < was) return known[at]
+    _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0; const e = reach * 0.012; for (let i = 0; i < rays; i++) { const d = DIRS[(i * 28 / rays) | 0]; _v.set(d[0], d[1], d[2]).applyQuaternion(_q); sum += caster.cast(x + n.x * e, y + n.y * e, z + n.z * e, _v.x, _v.y, _v.z, reach) / reach } return known[at] = Math.pow(sum / rays, 0.85)
   }
   for (const [name, raws] of parts) {
-    const pos: number[] = [], nor: number[] = [], col: number[] = [], mat: number[] = [], idx: number[] = [], pivot = m.pivots.get(name) ?? new Vector3()
-    for (const r of raws) {
-      const c = smoothNormals(r), tint = 1 + (rng.next() - 0.5) * vary, base = pos.length / 3; let a = Infinity, b = -Infinity; for (let i = 1; i < c.pos.length; i += 3) { a = Math.min(a, c.pos[i]); b = Math.max(b, c.pos[i]) }
-      for (let i = 0; i < c.pos.length; i += 3) {
-        const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2], n = new Vector3(c.nor[i], c.nor[i + 1], c.nor[i + 2]), up = (y - a) / (b - a || 1), ao = r.glow ? 1 : 1 - (1 - open(x, y, z, n)) * shade, g = r.glow ? 1 : 1 + fade * ((y - lo) / H - 0.55) * 0.9
-        const k = tint * g, t = r.top; for (let j = 0; j < 3; j++) { const base = t ? r.color[j] + (t[j] - r.color[j]) * up : r.color[j]; col.push(clamp(base * k * (ao + (1 - ao) * [0.12, 0.07, 0.16][j]), 0, 1.5)) }
-        pos.push(x - pivot.x, y - pivot.y, z - pivot.z); nor.push(n.x, n.y, n.z); mat.push(r.rough, r.metal + (r.plated ? 2 * Math.round(clamp(o.wear ?? 0.5) * 10) : 0), r.plated ? -(plates + (r.plated > 1 ? 1000 : 0)) : r.glow)
+    const done = raws.map(smoothNormals), verts = done.reduce((a, c) => a + c.pos.length, 0), pos = new Float32Array(verts), nor = new Float32Array(verts), col = new Float32Array(verts), mat = new Float32Array(verts), idx = new Uint32Array(done.reduce((a, c) => a + c.idx.length, 0)), pivot = m.pivots.get(name) ?? new Vector3(); let v = 0, f = 0
+    raws.forEach((r, q) => {
+      const c = done[q], tint = 1 + (rng.next() - 0.5) * vary, base = v / 3, t = r.top ?? r.color, metal = r.metal + (r.plated ? 2 * Math.round(clamp(o.wear ?? 0.5) * 10) : 0), last = r.plated ? -(plates + (r.plated > 1 ? 1000 : 0)) : r.glow; let a = Infinity, b = -Infinity; for (let i = 1; i < c.pos.length; i += 3) { a = Math.min(a, c.pos[i]); b = Math.max(b, c.pos[i]) }
+      for (let i = 0; i < c.pos.length; i += 3, v += 3) {
+        const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2]; n.set(c.nor[i], c.nor[i + 1], c.nor[i + 2]); const up = (y - a) / (b - a || 1), ao = r.glow ? 1 : 1 - (1 - open(x, y, z)) * shade, k = tint * (r.glow ? 1 : 1 + fade * ((y - lo) / H - 0.55) * 0.9)
+        for (let j = 0; j < 3; j++) col[v + j] = clamp((r.color[j] + (t[j] - r.color[j]) * up) * k * (ao + (1 - ao) * DEEP[j]), 0, 1.5)
+        pos[v] = x - pivot.x; pos[v + 1] = y - pivot.y; pos[v + 2] = z - pivot.z; nor[v] = n.x; nor[v + 1] = n.y; nor[v + 2] = n.z; mat[v] = r.rough; mat[v + 1] = metal; mat[v + 2] = last
       }
-      for (const i of c.idx) idx.push(i + base)
-    }
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3)); g.setAttribute('gMat', new BufferAttribute(new Float32Array(mat), 3)); g.setIndex(idx)
+      for (let i = 0; i < c.idx.length; i++) idx[f++] = c.idx[i] + base
+    })
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setAttribute('gMat', new BufferAttribute(mat, 3)); g.setIndex(new BufferAttribute(verts / 3 < 65535 ? new Uint16Array(idx) : idx, 1))
     const mesh = new Mesh(g, sculptMaterial()); mesh.name = name || 'body'; mesh.position.copy(pivot); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh)
   }
   return root
 }
+/** The colour that is left in the deepest crease. */
+const DEEP = [0.12, 0.07, 0.16]
+/** Numbers places from 0 in the order they turn up; places with the same four whole numbers are one. */
+class Places {
+  count = 0; private table: Int32Array; private keys: Int32Array
+  constructor(readonly most: number) { let size = 16; while (size < most * 2) size *= 2; this.table = new Int32Array(size).fill(-1); this.keys = new Int32Array(most * 4) }
+  find(x: number, y: number, z: number, w = 0) {
+    const { table, keys } = this, mask = table.length - 1; let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(w, 50331653)) & mask
+    for (let i = table[h]; i >= 0; i = table[h = (h + 1) & mask]) { const k = i * 4; if (keys[k] === x && keys[k + 1] === y && keys[k + 2] === z && keys[k + 3] === w) return i }
+    const k = this.count * 4; keys[k] = x; keys[k + 1] = y; keys[k + 2] = z; keys[k + 3] = w; return table[h] = this.count++
+  }
+}
 /** Smooth shading that keeps corners sharp: faces share a normal only when they meet at a small angle. */
 function smoothNormals(r: Raw) {
-  const n = r.idx.length, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fn = new Float32Array(n), key = new Map<string, number[]>(), a = new Vector3(), b = new Vector3(), c = new Vector3()
-  for (let i = 0; i < n; i += 3) { a.fromArray(r.pos as any, r.idx[i] * 3); b.fromArray(r.pos as any, r.idx[i + 1] * 3); c.fromArray(r.pos as any, r.idx[i + 2] * 3); a.toArray(pos, i * 3); b.toArray(pos, i * 3 + 3); c.toArray(pos, i * 3 + 6); b.sub(a); c.sub(a); b.cross(c); b.toArray(fn, i); if (!r.flat) for (let k = 0; k < 3; k++) { const s = `${Math.round(pos[(i + k) * 3] * 2e3)},${Math.round(pos[(i + k) * 3 + 1] * 2e3)},${Math.round(pos[(i + k) * 3 + 2] * 2e3)}`, l = key.get(s); l ? l.push(i) : key.set(s, [i]) } }
-  const cos = Math.cos(r.crease), idx: number[] = [], outP: number[] = [], outN: number[] = [], made = new Map<string, number>()
-  for (let i = 0; i < n; i += 3) {
-    a.fromArray(fn, i); const la = a.length(); if (la < 1e-12) continue; a.divideScalar(la)
-    for (let k = 0; k < 3; k++) {
-      const o = (i + k) * 3; c.copy(a); let s = ''
-      if (!r.flat) { s = `${Math.round(pos[o] * 2e3)},${Math.round(pos[o + 1] * 2e3)},${Math.round(pos[o + 2] * 2e3)}`; c.set(0, 0, 0); for (const f of key.get(s)!) { b.fromArray(fn, f); const lb = b.length(); if (lb > 1e-12 && b.dot(a) / lb >= cos) c.add(b) } c.normalize() }
-      const id = `${s || (outP.length + 'f')}|${Math.round(c.x * 50)},${Math.round(c.y * 50)},${Math.round(c.z * 50)}`; let v = r.flat ? undefined : made.get(id); if (v === undefined) { v = outP.length / 3; outP.push(pos[o], pos[o + 1], pos[o + 2]); outN.push(c.x, c.y, c.z); if (!r.flat) made.set(id, v) } idx.push(v)
+  const src = r.pos, tri = r.idx, n = tri.length, faces = n / 3, fn = new Float32Array(n), len = new Float32Array(faces), cos = Math.cos(r.crease), idx = new Uint32Array(n), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let made = 0, used = 0
+  for (let f = 0; f < n; f += 3) {
+    const a = tri[f] * 3, b = tri[f + 1] * 3, c = tri[f + 2] * 3, ux = src[b] - src[a], uy = src[b + 1] - src[a + 1], uz = src[b + 2] - src[a + 2], wx = src[c] - src[a], wy = src[c + 1] - src[a + 1], wz = src[c + 2] - src[a + 2]
+    fn[f] = uy * wz - uz * wy; fn[f + 1] = uz * wx - ux * wz; fn[f + 2] = ux * wy - uy * wx; len[f / 3] = Math.sqrt(fn[f] * fn[f] + fn[f + 1] * fn[f + 1] + fn[f + 2] * fn[f + 2])
+  }
+  const put = (i: number, x: number, y: number, z: number) => { const s = tri[i] * 3, v = made++ * 3; pos[v] = src[s]; pos[v + 1] = src[s + 1]; pos[v + 2] = src[s + 2]; nor[v] = x; nor[v + 1] = y; nor[v + 2] = z }
+  if (r.flat) for (let i = 0; i < n; i++) { const f = i - (i % 3), l = len[f / 3]; if (l < 1e-12) continue; idx[used++] = made; put(i, fn[f] / l, fn[f + 1] / l, fn[f + 2] / l) }
+  else {
+    // Corners at the same place (half a millimetre) get the same number. Then the faces round every place, one after the other.
+    const places = new Places(n), at = new Int32Array(n); for (let i = 0; i < n; i++) { const v = tri[i] * 3; at[i] = places.find(Math.round(src[v] * 2e3), Math.round(src[v + 1] * 2e3), Math.round(src[v + 2] * 2e3)) }
+    const start = new Int32Array(places.count + 1), round = new Int32Array(n); for (let i = 0; i < n; i++) start[at[i] + 1]++; for (let i = 0; i < places.count; i++) start[i + 1] += start[i]; const fill = start.slice(0, places.count); for (let i = 0; i < n; i++) round[fill[at[i]]++] = i - (i % 3)
+    const head = new Int32Array(places.count).fill(-1), next = new Int32Array(n)
+    for (let i = 0; i < n; i++) {
+      const f = i - (i % 3), la = len[f / 3]; if (la < 1e-12) continue; const ax = fn[f] / la, ay = fn[f + 1] / la, az = fn[f + 2] / la, p = at[i]; let x = 0, y = 0, z = 0
+      for (let k = start[p]; k < start[p + 1]; k++) { const o = round[k], lb = len[o / 3]; if (lb > 1e-12 && (fn[o] * ax + fn[o + 1] * ay + fn[o + 2] * az) / lb >= cos) { x += fn[o]; y += fn[o + 1]; z += fn[o + 2] } }
+      const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; let v = head[p]
+      while (v >= 0 && !(Math.abs(nor[v * 3] - x) < 0.015 && Math.abs(nor[v * 3 + 1] - y) < 0.015 && Math.abs(nor[v * 3 + 2] - z) < 0.015)) v = next[v]
+      if (v < 0) { v = made; next[v] = head[p]; head[p] = v; put(i, x, y, z) } idx[used++] = v
     }
   }
-  void nor; return { pos: outP, nor: outN, idx }
+  return { pos: pos.subarray(0, made * 3), nor: nor.subarray(0, made * 3), idx: idx.subarray(0, used) }
 }
 
+/** The pieces of a model, joined and shaded when somebody first looks: a scene may make fifty models and show ten. */
+class Block {
+  private done?: Object3D
+  constructor(private make?: () => Object3D) {}
+  get root() { if (this.make) { this.done = this.make(); this.make = undefined } return this.done! }
+  /** Nobody has changed its shapes since they were made. */
+  get whole() { return !this.done || this.done.children.every((c) => Object.values((c as Mesh).geometry.attributes).every((a) => !(a as BufferAttribute).version)) }
+  get waiting() { return !!this.make }
+}
+/** What this scene has made, and the one before it: the title shows the first level, and a level that starts again makes the same models again. */
+let made = new Map<string, Block[]>(), before = new Map<string, Block[]>(), waiting: Block[] = [], turn = 0
+/** A name for what a maker has put together: the same pieces, the same name. */
+function nameOf(m: Maker, o: SculptOptions, rays: number) {
+  let a = 0x811c9dc5, b = 0x1b873593, n = 0; const eat = (x: number) => { a = Math.imul(a ^ x, 0x01000193); b = Math.imul((b << 13 | b >>> 19) ^ x, 0x85ebca6b) + n++ | 0 }
+  for (const r of m.raws) { const bits = new Int32Array(r.pos.buffer, r.pos.byteOffset, r.pos.length); for (let i = 0; i < bits.length; i++) eat(bits[i]); for (let i = 0; i < r.idx.length; i++) eat(r.idx[i]) }
+  return `${a}/${b}/${n}/${rays}/${JSON.stringify([o, m.raws.map((r) => [r.part, r.color, r.top, r.rough, r.metal, r.glow, r.plated, r.flat, r.crease]), [...m.pivots].map(([k, v]) => [k, v.x, v.y, v.z])])}`
+}
 /** A model made with g.model. Place it as often as you like: tower.put({ pos: [3, 4] }). */
 export class Sculpture {
-  constructor(readonly g: Game, readonly root: Object3D, readonly o: SculptOptions, readonly id: string) {}
+  private own?: Object3D
+  constructor(readonly g: Game, private block: { readonly root: Object3D }, readonly o: SculptOptions, readonly id: string) {}
+  /** The finished model as a three.js object. Copies share its shapes. */
+  get root(): Object3D { return this.own ??= this.block.root.clone(true) }
   /** Puts a copy in the world. It stands on pos, and is solid unless body is 'none'. With control: true a player steers it: it walks, jumps, has the skills you give it, and looks alive by itself (docs: characters). */
   put(o: PropOptions & Steered): Hero
   put(o?: PropOptions): Prop
@@ -354,7 +408,12 @@ let count = 0
 export const sculptPlugin: Plugin = {
   name: 'sculpt',
   install(g) {
-    g.model = (make, o = {}) => { check(o, 'SculptOptions', 'g.model'); if (typeof make !== 'function') fail('g.model() needs a function that builds the model.', "Example: g.model((m) => { m.paint('#c84'); m.box(1, 2, 1).at(0, 1) })."); const m = new Maker(o.seed ?? 1); make(m); return new Sculpture(g, finishSculpt(m, o, { low: 8, medium: 12, high: 20, ultra: 28 }[g.render.quality.name] ?? 14), o, `sculpt${count++}`) }
+    g.model = (make, o = {}) => { check(o, 'SculptOptions', 'g.model'); if (typeof make !== 'function') fail('g.model() needs a function that builds the model.', "Example: g.model((m) => { m.paint('#c84'); m.box(1, 2, 1).at(0, 1) })."); const m = new Maker(o.seed ?? 1); make(m)
+      const size = measure(m, o.wobble), rays = { low: 8, medium: 12, high: 20, ultra: 28 }[g.render.quality.name] ?? 14, name = nameOf(m, o, rays), old = before.get(name)?.pop(); let b = old?.whole ? old : undefined
+      if (!b) waiting.push(b = new Block(() => finishSculpt(m, o, rays, size))); const l = made.get(name); l ? l.push(b) : made.set(name, [b]); return new Sculpture(g, b, o, `sculpt${count++}`) }
     Prop.prototype.part = function (this: Prop, name: string) { let f: Object3D | undefined; const names: string[] = []; this.object.traverse((x) => { if (x.name === name) f ??= x; if (x.name) names.push(x.name) }); return f ?? fail(`${this.label} has no part called "${name}".`, `Its parts: ${[...new Set(names)].join(', ') || 'none'}.`) }
   },
+  // What nobody has asked for yet is finished bit by bit: at once behind the title, later so slowly that no frame is lost.
+  frame(g) { if (g.tool.hold || !waiting.length || (!g.demo && ++turn % 12)) return; let b = waiting.pop(); while (b && !b.waiting) b = waiting.pop(); void b?.root },
+  sceneEnd() { before = made; made = new Map() },
 }

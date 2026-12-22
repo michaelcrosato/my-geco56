@@ -163,5 +163,5 @@ void main() { vec2 p = vUv * 2.0 - 1.0; float s = uVar; vec4 c = vec4( 0.0 ); ${
     for (const [kind, t] of [[ctx.TEXTURE_2D_ARRAY, atlas.texture], [ctx.TEXTURE_2D, clouds.texture]] as const) { gl.state.bindTexture(kind, handle(t)); ctx.generateMipmap(kind) }
     for (const m of mats) m.dispose(); geo.dispose(); done(atlas.texture, clouds.texture)
   }
-  if (now) draw(); else void gl.compileAsync(scene, cam).then(draw)
+  if (now) draw(); else { const was = gl.getRenderTarget(), t = new WebGLRenderTarget(1, 1, { depthBuffer: false }) /* a program made for the screen is not the one for a texture */; gl.setRenderTarget(t); void gl.compileAsync(scene, cam).then(draw); gl.setRenderTarget(was); t.dispose() }
 }

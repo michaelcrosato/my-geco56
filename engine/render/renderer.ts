@@ -65,13 +65,13 @@ export class Render {
   private slow = 0; private scale = 1; private _v = new Vector3()
   constructor(readonly g: Game) {
     patchShaders()
-    this.canvas = document.createElement('canvas'); this.canvas.className = 'geco-canvas'; g.root.prepend(this.canvas)
+    const best = machine(); this.canvas = best.canvas; this.canvas.className = 'geco-canvas'; g.root.prepend(this.canvas)
     let gl: WebGLRenderer
-    try { gl = new WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!g.tool.hold }) }
+    try { gl = new WebGLRenderer({ canvas: this.canvas, context: best.gl! }) }
     catch { fail('This browser cannot draw 3D graphics (WebGL2 is missing or switched off).', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.') }
     this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false
     this.pipeline = new Pipeline(gl!); this.pipeline.sun = this.sun; this.halos = new Halos(this.pipeline); this.pmrem = new PMREMGenerator(gl!)
-    const best = machine(); this.software = best.software; this.setQuality(g.tool.quality ?? g.save.$quality ?? best.name)
+    this.software = best.software; this.setQuality(g.tool.quality ?? g.save.$quality ?? best.name)
     addEventListener('resize', () => this.resize()); this.resize()
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); warn('The graphics context was lost.', 'Usually too much memory: use fewer or smaller textures.') })
   }
@@ -106,7 +106,7 @@ export class Render {
     for (const p of this.points) this.g.scene.add(p)
   }
   /** @internal gets the shaders of the scene ready before it is shown */
-  async warm() { if (this.software) return; try { this.resize(); const cam = this.rigs[0].three; cam.updateMatrixWorld(); await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any) } catch { /* then they are translated when first drawn */ } }
+  async warm() { if (this.software) return; try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any) } catch { /* then they are translated when first drawn */ } }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
