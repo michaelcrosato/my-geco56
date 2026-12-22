@@ -8,7 +8,7 @@ import type { Player } from '../input/input'
 import { check, fail } from '../core/errors'
 import { clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import { GROUPS } from '../physics/physics'
-import { burst, facing, float, floats, heft, jumpOf, radiusOf, runOf, spring, walkOf } from './body'
+import { burst, float, floats, heft, jumpOf, radiusOf, runOf, spring, walkOf } from './body'
 import { Spot, WALK, type Ask, type Can, type Hop, type Layer, type Nav, type Route } from './nav'
 import { solidsOf, type Solid } from './solids'
 
@@ -419,7 +419,7 @@ export class Legs {
   private free() { if (this.pilot) { this.pilot.input.set({ dir: { x: 0, z: 0 } }); return } const x = this.e as any; this.strafing(false); if (this.walker && this.e.alive) x.move(ZERO, false) }
   /** Walks sideways and backwards while it looks at something. */
   private strafing(on: boolean) {
-    const x = this.e as any; if (this.walker && facing(x, on ? this.look : undefined)) return
+    const x = this.e as any;
     if (on && this.strafed === undefined) { this.strafed = x.strafe ?? false; x.strafe = true } else if (!on && this.strafed !== undefined) { x.strafe = this.strafed; this.strafed = undefined }
   }
   private turn(dt: number, rate: number) { const l = this.look; if (!l) return false; const p = toVec(l, _v), dx = p.x - this.e.pos.x, dz = p.z - this.e.pos.z; if (dx * dx + dz * dz > 0.01) this.e.yaw = dampAngle(this.e.yaw, yawOf(dx, dz), rate, dt); return true }

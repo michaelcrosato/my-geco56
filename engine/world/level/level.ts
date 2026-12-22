@@ -337,7 +337,7 @@ export class Level {
   private cutter?: Cutaway
   /** Cuts walls low where the camera looks in from above. */
   private slice(cams: any[], high: boolean, dt: number) {
-    const g = this.g, inside = !this.style.town || this.above, on = high && inside && this.o.cut !== false && cams.length === 1, C = this.cutter ??= on ? this.section() : undefined; if (!C) { LV.gLvCut.value.x = 0; return }
+    const g = this.g, m = g.render.rigs[0].mode, inside = !this.style.town || this.above, on = high && inside && m !== 'third' && m !== 'first' && m !== 'chase' && this.o.cut !== false && cams.length === 1, C = this.cutter ??= on ? this.section() : undefined; if (!C) { LV.gLvCut.value.x = 0; return }
     const e = cams[0].matrixWorld.elements, x = -e[8], z = -e[10], down = Math.asin(clamp(e[9], -1, 1)), rig = g.render.rigs[0], T = rig.target, who = g.players.filter((p) => p.local && p.entity?.pos).map((p) => p.entity!._ob.position)
     C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T._ob.position] : [], false)
   }

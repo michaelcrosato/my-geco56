@@ -130,7 +130,7 @@ export function patchLights() {
   if (done) return; done = true; const C = ShaderChunk as Record<string, string>, swap = (chunk: string, a: string, b: string) => { if (!C[chunk].includes(a)) throw new Error(`three.js has changed: "${a.slice(0, 60)}" is no longer in ${chunk}.`); C[chunk] = C[chunk].replace(a, () => b) }
   // Declared after three's own probe grid, whose texture and box carry the soft light.
   C.lightprobes_pars_fragment += PARS
-  C.opaque_fragment = '#if NUM_LIGHT_PROBE_GRIDS > 0\n  if ( lvSolid ) outgoingLight = gLvCutTop.rgb; outgoingLight = mix( vec3( dot( outgoingLight, vec3( 0.3, 0.59, 0.11 ) ) ), outgoingLight, 0.45 + 0.55 * lvShown ) * lvShown;\n#endif\n' + C.opaque_fragment
+  C.opaque_fragment = '#if NUM_LIGHT_PROBE_GRIDS > 0\n  outgoingLight = mix( vec3( dot( outgoingLight, vec3( 0.3, 0.59, 0.11 ) ) ), outgoingLight, 0.45 + 0.55 * lvShown ) * lvShown; if ( lvSolid ) outgoingLight = gLvCutTop.rgb;\n#endif\n' + C.opaque_fragment
   swap('lights_fragment_begin', 'IncidentLight directLight;', 'IncidentLight directLight;\n' + BEGIN)
   swap('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight );' + POINT)
   swap('lights_fragment_begin', '#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', LAMPS + '\n#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )')
