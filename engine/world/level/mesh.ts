@@ -1,0 +1,118 @@
+// Collects geometry room by room and draws all of it in a handful of calls: one batched mesh per surface.
+import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, Color, Euler, Material, Matrix4, Object3D, Quaternion, Sphere, Vector3 } from 'three'
+import type { Game } from '../../game'
+import { boxGeometry } from '../props'
+import { partsOf, type Part } from '../../render/batch'
+import type { Surf, Surfaces } from './surface'
+
+export type P3 = [number, number, number]
+const WHITE = new Color(1, 1, 1), _v = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), _one = new Vector3(1, 1, 1), _s = new Sphere(), _b = new Box3()
+
+/** Triangles of one surface in one room. */
+export class Sheet {
+  pos: number[] = []; nor: number[] = []; uv: number[] = []; idx: number[] = []
+  constructor(readonly tile: number) {}
+  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.uv.push(u / this.tile, v / this.tile); return this.pos.length / 3 - 1 }
+  /** Four corners in order, seen from the front, with the place of each on the texture in metres. */
+  quad(a: P3, b: P3, c: P3, d: P3, n: P3, uv: [number, number, number, number, number, number, number, number], nb: P3 = n) { const i = this.vert(...a, ...n, uv[0], uv[1]); this.vert(...b, ...nb, uv[2], uv[3]); this.vert(...c, ...nb, uv[4], uv[5]); this.vert(...d, ...n, uv[6], uv[7]); this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
+  /** A flat rectangle that faces up or down, its texture laid over the world. */
+  slab(x0: number, z0: number, x1: number, z1: number, y: number, up: boolean) { if (up) this.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [x0, -z1, x1, -z1, x1, -z0, x0, -z0]); else this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, -1, 0], [x0, z0, x1, z0, x1, z1, x0, z1]) }
+  /** Adds other geometry as it stands. */
+  add(g: BufferGeometry, m: Matrix4) {
+    const p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv, base = this.pos.length / 3, flip = m.determinant() < 0
+    for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p as any, i).applyMatrix4(m); this.pos.push(_v.x, _v.y, _v.z); _v.fromBufferAttribute(n as any, i).transformDirection(m); this.nor.push(_v.x, _v.y, _v.z); this.uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0) }
+    const c = g.index ? g.index.count : p.count, I = (i: number) => g.index ? g.index.getX(i) : i; for (let i = 0; i < c; i += 3) this.idx.push(base + I(i), base + I(i + (flip ? 2 : 1)), base + I(i + (flip ? 1 : 2)))
+  }
+  geometry() { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2)); g.setIndex(this.idx); return g }
+}
+/** One drawable piece: its shapes from near to far, and what it is made of. */
+interface Shape3 { lods: BufferGeometry[]; mat: Material }
+interface Still { shape: Shape3; m: Matrix4; room: number; top: boolean; far: number; fine: number; cast: boolean; tint?: Color }
+export interface PutOptions { /** Room it is hidden with. -1 is never hidden. */ room?: number; /** Belongs to the ceiling: hidden when the camera looks in from above. */ top?: boolean; /** Metres away it may still be seen. */ far?: number; /** How long it keeps its finest shape, 1 is normal. */ fine?: number; /** Casts a shadow in the sun. Small things do not. */ cast?: boolean; tint?: Color }
+
+/** Everything in a level that never moves. */
+export class Stills {
+  private sheets = new Map<string, { s: Sheet; mat: Material; room: number; top: boolean; cast: boolean; tint?: Color }>(); private list: Still[] = []; private shapes = new Map<string, Shape3[]>(); private boxes = new Map<string, BufferGeometry>()
+  readonly root = new Object3D(); private drawn: { mesh: BatchedMesh; items: { id: number; still: Still; geo: number[]; lod: number; r: number; x: number; y: number; z: number; shown: boolean }[]; top: boolean }[] = []; private turn = 0
+  /** Windows and signs of towns, which shine at night. */ readonly lit: any[] = []
+  /** Triangles in the nearest shapes of everything. */ tris = 0; /** Is there a sun that throws shadows? */ sun = true
+  constructor(readonly g: Game, readonly surfaces: Surfaces) { this.root.name = 'level'; this.root.matrixAutoUpdate = false }
+  /** The sheet that gathers a surface in a room. */
+  sheet(s: Surf, room: number, top = false, cast = true): Sheet { const [mat, tint] = this.surfaces.split(s); return this.sheetOf(mat, this.surfaces.tile(s), room, top, cast, tint) }
+  sheetOf(mat: Material, tile: number, room: number, top = false, cast = true, tint?: Color): Sheet { const key = `${mat.uuid}|${room}|${top}|${cast}|${tint ? tint.getHexString() + tint.r.toFixed(2) : ''}`; let x = this.sheets.get(key); if (!x) this.sheets.set(key, x = { s: new Sheet(tile), mat, room, top, cast, tint }); return x.s }
+  /** A box with bevelled edges, centred on x, y, z. */
+  box(s: Surf, w: number, h: number, d: number, x: number, y: number, z: number, o: PutOptions & { yaw?: number; round?: number; pitch?: number; roll?: number } = {}) {
+    const r = o.round ?? Math.min(0.035, Math.min(w, h, d) * 0.16), tile = this.surfaces.tile(s), key = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r.toFixed(3)},${tile}`; let g = this.boxes.get(key); if (!g) this.boxes.set(key, g = boxGeometry(w, h, d, r, tile))
+    this.geometry(s, g, this.matrix(x, y, z, o.yaw ?? 0, o.pitch ?? 0, o.roll ?? 0), o, 'box' + key)
+  }
+  matrix(x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, scale = 1) { return new Matrix4().compose(new Vector3(x, y, z), _q.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ')), scale === 1 ? _one : new Vector3(scale, scale, scale)) }
+  /** The same with a scale of its own for every axis. */
+  matrix3(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number) { return new Matrix4().compose(new Vector3(x, y, z), _q.setFromEuler(_e.set(0, yaw, 0, 'YXZ')), new Vector3(sx, sy, sz)) }
+  /** Any geometry with a surface. The key lets copies share memory. */
+  geometry(s: Surf | Material, g: BufferGeometry, m: Matrix4, o: PutOptions = {}, key = g.uuid) { const [mat, tint] = s instanceof Material ? [s, undefined] : this.surfaces.split(s), k = `${key}|${mat.uuid}`; let sh = this.shapes.get(k); if (!sh) this.shapes.set(k, sh = [{ lods: [plain(g)], mat }]); this.put(sh, m, tint && !o.tint ? { ...o, tint } : o) }
+  /** A library model. */
+  model(name: string, m: Matrix4, o: PutOptions = {}, skip?: RegExp) { const key = skip ? name + skip : name; let sh = this.shapes.get(key); if (!sh) { const root = this.g.assets.model(name, 'level').root; if (skip) root.traverse((x) => { if (skip.test(x.name)) x.userData.skipped = true }); this.shapes.set(key, sh = this.split(partsOf(skip ? without(root) : root))) } this.put(sh, m, o) }
+  /** A model made in code, or any three.js object. */
+  object(key: string, make: () => Object3D, m: Matrix4, o: PutOptions = {}) { let sh = this.shapes.get(key); if (!sh) this.shapes.set(key, sh = this.split(partsOf(make()))); this.put(sh, m, o) }
+  private split(parts: Part[]): Shape3[] { return parts.map((p) => ({ lods: p.lods.map((g) => plain(g, p.local)), mat: (Array.isArray(p.material) ? p.material[0] : p.material) as Material })) }
+  private put(shapes: Shape3[], m: Matrix4, o: PutOptions) { for (const shape of shapes) this.list.push({ shape, m: m.clone(), room: o.room ?? -1, top: !!o.top, far: o.far ?? 200, fine: o.fine ?? 1, cast: o.cast ?? (o.far ?? 200) >= 60, tint: o.tint }) }
+
+  /** Builds the batched meshes. Nothing can be added after this. */
+  finish() {
+    for (const { s, mat, room, top, cast, tint } of this.sheets.values()) if (s.idx.length) this.list.push({ shape: { lods: [s.geometry()], mat }, m: new Matrix4(), room, top, far: 400, fine: 1, cast, tint })
+    const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${kin(s.shape.mat)}|${s.top}|${s.cast && this.sun}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
+    for (const list of groups.values()) {
+      let mat = family(list.map((s) => s.shape.mat)); if (this.sun && (mat as any).emissiveMap) { mat = mat.clone(); mat.userData.glow = (mat as any).emissiveIntensity; this.lit.push(mat) } const geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { tone(g, (mat as any).vertexColors); geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
+      const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, mesh.addGeometry(g)); mesh.name = `level:${mat.name}`; mesh.castShadow = this.sun && list[0].cast && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.sortObjects = list.length < 900
+      const hued = list.some((s) => s.tint), items = list.map((still) => {
+        const id = mesh.addInstance(geos.get(still.shape.lods[0])!), g = still.shape.lods[0]; mesh.setMatrixAt(id, still.m); if (hued) mesh.setColorAt(id, still.tint ?? WHITE); g.boundingSphere ?? g.computeBoundingSphere(); _s.copy(g.boundingSphere!).applyMatrix4(still.m); this.tris += g.index!.count / 3
+        return { id, still, geo: still.shape.lods.map((x) => geos.get(x)!), lod: 0, r: _s.radius, x: _s.center.x, y: _s.center.y, z: _s.center.z, shown: true }
+      })
+      this.root.add(mesh); this.drawn.push({ mesh, items, top: list[0].top })
+    }
+    this.sheets.clear(); this.list = []; return this
+  }
+  /** Shows what can be seen: rooms in view, small things only when near, simpler shapes further away. */
+  frame(eyes: Vector3[], above: boolean, seen: Uint8Array | null, zoom: number, now = false) {
+    this.turn++; const every = now ? 1 : seen ? 3 : 6, eye = eyes[0], low = this.g.render.quality.name === 'low'
+    for (const d of this.drawn) {
+      d.mesh.visible = !(d.top && above); if (!d.mesh.visible) continue
+      const n = d.items.length; for (let k = this.turn % every; k < n; k += every) {
+        const it = d.items[k], room = it.still.room, dist = (eyes.length === 1 ? Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z) : Math.min(...eyes.map((e) => Math.hypot(it.x - e.x, it.y - e.y, it.z - e.z)))) - it.r, shown = (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(18, it.r * 130)) * zoom
+        if (shown !== it.shown) { it.shown = shown; d.mesh.setVisibleAt(it.id, shown) }
+        if (it.geo.length > 1) { const z = zoom * it.still.fine, lod = Math.min(it.geo.length - 1, dist < Math.min(it.r * 14, 24 + it.r * 2.6) * z && !(low && it.still.shape.lods[0].index!.count > 9000) ? 0 : dist < Math.min(it.r * 34, 48 + it.r * 6.5) * z ? 1 : 2); if (lod !== it.lod) { it.lod = lod; d.mesh.setGeometryIdAt(it.id, it.geo[lod]) } }
+      }
+    }
+  }
+  /** Shows everything, whatever the camera sees. Used while light and reflections are taken. */
+  all(top = true) { for (const d of this.drawn) { d.mesh.visible = top || !d.top; for (const it of d.items) if (!it.shown) { it.shown = true; d.mesh.setVisibleAt(it.id, true) } } }
+  dispose() { this.root.removeFromParent(); for (const d of this.drawn) d.mesh.dispose(); this.drawn = []; for (const g of this.boxes.values()) g.dispose() }
+  get calls() { return this.drawn.length }
+}
+/** Pure metal shows nothing but what it mirrors, and rooms are dark: gold would look like coal. */
+export const METAL = 0.7
+const names = new WeakMap<Material, string>(), families = new Map<string, Material>()
+/** What a material looks like, whatever copy of it a model came with. Colours at the corners and visible backs do not count: one can stand in for the other. */
+export function kin(m: Material): string {
+  let k = names.get(m); if (k) return k; const a = m as any; k = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') && !a.map ? m.uuid : [m.name, m.type, a.map?.uuid, a.normalMap?.uuid, a.emissiveMap?.uuid, a.color?.getHex(), a.emissive?.getHex(), a.emissiveIntensity, a.roughness, a.metalness, a.normalScale?.x, m.transparent, m.opacity, m.alphaTest, m.depthWrite, Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') ? m.uuid : ''].join(); names.set(m, k); return k
+}
+/** One material for all of them. */
+export function family(l: Material[]): Material {
+  const first = l[0] as any, tinted = l.some((m: any) => m.vertexColors), both = l.some((m) => m.side === 2), fits = (m: any) => !!m.vertexColors === tinted && (m.side === 2) === both; const own = l.find(fits), bare = first.metalness > METAL && first.metalnessMap && !Object.prototype.hasOwnProperty.call(first, 'onBeforeCompile'); if (own && !bare) return own; const key = `${kin(first)}|${tinted}|${both}`; let m = families.get(key); if (!m) { m = first.clone() as Material; (m as any).vertexColors = tinted; if (both) m.side = 2; if (bare) (m as any).metalness = METAL; families.set(key, m) } return m
+}
+/** Gives a shape white corners, or takes its colours away, to suit the material. */
+export function tone(g: BufferGeometry, tinted: boolean) { if (tinted && !g.attributes.color) g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); else if (!tinted && g.attributes.color) g.deleteAttribute('color') }
+/** A copy of a model without the parts marked to be left out. */
+function without(root: Object3D): Object3D { const c = root.clone(true), out: Object3D[] = [], walk = (a: Object3D, b: Object3D) => { if (a.userData.skipped) { out.push(b); return } a.children.forEach((x, i) => walk(x, b.children[i])) }; walk(root, c); for (const o of out) o.removeFromParent(); return c }
+/** The same shape with plain numbers and only what every surface needs, so that all shapes fit into one batch. */
+export function plain(g: BufferGeometry, local?: Matrix4): BufferGeometry {
+  const out = new BufferGeometry(), n = g.attributes.position.count, flip = !!local && local.determinant() < 0
+  for (const name of ['position', 'normal', 'uv', 'color', 'gMat']) {
+    const a = g.attributes[name]; if (!a) { if (name === 'uv' && !g.attributes.gMat) out.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2)); continue }
+    const size = name === 'color' ? 3 : a.itemSize, d = new Float32Array(n * size); for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) d[i * size + c] = a.getComponent(i, c); out.setAttribute(name, new BufferAttribute(d, size))
+  }
+  const count = g.index ? g.index.count : n, idx = new Uint32Array(count); for (let i = 0; i < count; i++) idx[i] = g.index ? g.index.getX(i) : i
+  if (flip) for (let i = 0; i < count; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t }
+  out.setIndex(new BufferAttribute(idx, 1)); if (local) out.applyMatrix4(local); if (!out.attributes.normal) out.computeVertexNormals(); return out
+}
+void _m; void _b

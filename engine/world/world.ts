@@ -298,6 +298,8 @@ declare module '../game' {
     water: WaterCall
     /** What the ground is made of at a place, for footsteps and rules. */
     surfaceAt?(x: number, z: number): string
+    /** The landscape of this scene, once g.world() has made it. */
+    readonly land?: World
     /** The landscape seen from above, for maps: { image, x, z, w, h } in metres. */
     readonly worldMap?: WorldMap
   }
@@ -315,6 +317,7 @@ export const worldPlugin: Plugin = {
     water.splash = (at, power = 1) => { const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }; g.water = water
     g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map })
+    Object.defineProperty(g, 'land', { configurable: true, get: () => live })
     g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); return f }
   },
   sceneReady() { live?.settle() },

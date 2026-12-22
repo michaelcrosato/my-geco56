@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { createHash } from 'node:crypto'
+import { addByCalls, callsIn } from './calls.mjs'
 import { ASSETS, loadCatalog } from './catalog.mjs'
 import { may, namesIn } from './names.mjs'
 
@@ -63,6 +64,7 @@ export function chooseAssets(words, catalog, extra = []) {
     for (const kind of catalog.kinds) if (catalog.has(kind, w) && may(words, w, kind)) add(`${kind}:${w}`, `"${w}"`)
     if (needs.words[w] && may(words, w, 'needs')) for (const k of needs.words[w]) add(k, `"${w}"`)
   }
+  addByCalls(needs.words, words.calls ?? new Set(), (w) => list.includes(w) && may(words, w, 'needs'), add)
   for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }
   // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
   const moves = new Set(words); for (const w of words) for (const m of needs.moves[w] ?? []) moves.add(m)
@@ -99,7 +101,7 @@ export async function buildGame(game, { minify = true, write = true } = {}) {
   }
   const js = out.outputFiles.find((f) => f.path.endsWith('.js')).text, map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
   const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules'))
-  const words = namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
+  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) warnings.push(`The library has no ${k}, needed by ${why}.`)
   const parts = [], manifest = {}, sizes = []
   const put = (key, buf, meta) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([key, data.length]) }
