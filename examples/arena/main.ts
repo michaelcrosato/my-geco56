@@ -14,7 +14,7 @@ game({
     const cake = g.cylinder({ pos: [0, -1.2, 0], r: 8.5, h: 2.4, mat: '#ffd98a', name: 'cake' })
     g.cylinder({ pos: [0, 0.03, 0], r: 8.6, h: 0.12, mat: '#ff9ec4', body: 'none' }).parent = cake
     g.camera.follow([0, 0, 0], { mode: 'group' })
-    g.match({
+    g.state.match = g.match({
       to: 3, seconds: 45,
       round(n, m) {
         cake.scale.setScalar(1)

@@ -1,11 +1,11 @@
 // The floor a round is fought on: who has left it, who pushed them, and the ring of light that closes in when nobody wants to end it.
-import { Box3, CylinderGeometry, Mesh, Vector3 } from 'three'
+import { Box3, CylinderGeometry, DoubleSide, Mesh, RingGeometry, ShaderMaterial, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
 import { clamp, toVec, type Place } from '../../core/math'
 import type { Player } from '../../input/input'
 import { radiusOf } from '../../ai/body'
-import { beamMaterial } from '../../world/track/furniture'
+import { GLOBALS } from '../../render/chunks'
 
 export interface MatchArenaOptions {
   /** Its middle, at the height of the floor. */
@@ -18,13 +18,19 @@ export interface MatchArenaOptions {
   drop?: number
 }
 const _b = new Box3(), _v = new Vector3()
+/** Flames that lick upwards, and the lost ground behind them, glowing. */
+const fire = (floor: boolean) => new ShaderMaterial({ name: 'closing ring', transparent: true, depthWrite: false, side: DoubleSide, uniforms: { gTime: GLOBALS.gTime, r: { value: 1 } },
+  vertexShader: 'varying vec2 q; varying vec3 p; void main() { q = uv; p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+  fragmentShader: floor ? 'varying vec3 p; uniform float gTime, r; void main() { float d = ( length( p.xz ) - 1.0 ) * r, s = 0.5 + 0.5 * sin( d * 5.0 + gTime * 5.0 ); float e = exp( - d * 5.0 ); gl_FragColor = vec4( mix( vec3( 0.75, 0.05, 0.03 ), vec3( 2.4, 1.1, 0.25 ), e ), clamp( ( 0.4 + 0.14 * s ) * exp( - d * 0.07 ) + e, 0.0, 1.0 ) ); }'
+    : `varying vec2 q; uniform float gTime, r; float h( vec2 x ) { return fract( sin( dot( x, vec2( 127.1, 311.7 ) ) ) * 43758.5 ); } float n( vec2 x ) { vec2 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+      void main() { float a = q.x * r * 6.28, k = n( vec2( a * 1.4, q.y * 2.2 - gTime * 2.6 ) ) * 0.6 + n( vec2( a * 3.4, q.y * 5.0 - gTime * 4.4 ) ) * 0.4, f = smoothstep( q.y * 1.15, q.y * 1.15 + 0.35, k + ( 1.0 - q.y ) * 0.28 ) * ( 1.0 - q.y ); gl_FragColor = vec4( mix( vec3( 1.5, 0.16, 0.03 ), vec3( 2.6, 1.5, 0.35 ), f * f ), clamp( f * 1.5, 0.0, 0.95 ) ); }` })
 
 export class Arena {
   /** The middle of the floor. */ readonly at = new Vector3()
   /** Metres from the middle to the farthest edge. */ r = 10
   /** Metres to the edge of the ring that closes, once there is one. */ ring = Infinity
   /** Known for sure, because the game said so or everybody began on it. */ sure = false
-  private floors: Entity[] = []; private shape?: { r?: number; w?: number; d?: number }; private drop: number; private low = 0; private rest = new Map<Player, number>(); private touch = new Map<Player, { by: Player; t: number }>(); private wall?: Mesh; private speed = 0
+  private floors: Entity[] = []; private shape?: { r?: number; w?: number; d?: number }; private drop: number; private low = 0; private rest = new Map<Player, number>(); private touch = new Map<Player, { by: Player; t: number }>(); private wall?: Mesh; private floor?: Mesh; private speed = 0; private grace = 0
   constructor(readonly g: Game, readonly o: Entity | MatchArenaOptions | undefined) { this.drop = o && !(o instanceof Entity) ? o.drop ?? 3 : 3 }
   /** Looks at what everybody stands on. Called when a round has been set up. */
   survey() {
@@ -35,7 +41,7 @@ export class Arena {
     if (this.floors.length) { this.bounds(); const s = _b.getSize(_v); this.r = Math.max(s.x, s.z) / 2; _b.getCenter(this.at); this.low = Infinity; for (const e of who) { const h = g.physics.ground(e.pos.x, e.pos.z, e.pos.y + 0.6, e); if (h) this.low = Math.min(this.low, h.y) } if (!Number.isFinite(this.low)) this.low = _b.max.y; this.at.y = this.low; if (this.r > 150) this.sure = false }
     if (!this.sure && who.length) { this.at.set(0, 0, 0); this.low = Infinity; for (const e of who) { this.at.addScaledVector(e.pos, 1 / who.length); this.low = Math.min(this.low, e.pos.y) } this.r = 8; for (const e of who) this.r = Math.max(this.r, e.dist(this.at) + 6); this.at.y = this.low }
   }
-  private bounds() { _b.makeEmpty(); for (const e of this.floors) if (e.alive) { e._ob.updateMatrixWorld(true); _b.expandByObject(e._ob) } return _b }
+  private bounds() { _b.makeEmpty(); for (const e of this.floors) if (e.alive) { const o = e.object; o.updateMatrixWorld(true); _b.expandByObject(o) } return _b }
   /** Is a place over the floor, or within a step of it? */
   private over(x: number, z: number, spare: number) { const s = this.shape, dx = Math.abs(x - this.at.x), dz = Math.abs(z - this.at.z); if (s) return s.r !== undefined ? Math.hypot(dx, dz) < s.r + spare : dx < s.w! + spare && dz < s.d! + spare; const b = this.bounds(); return x > b.min.x - spare && x < b.max.x + spare && z > b.min.z - spare && z < b.max.z + spare }
   /** Who touches whom, for the question who pushed them. */
@@ -57,13 +63,13 @@ export class Arena {
   }
   /** Begins to close the ring: it takes about this many seconds to the middle, faster and faster. */
   close(seconds = 20) {
-    if (this.ring < 1e6) return; const g = this.g; this.ring = Math.max(4, this.floors.length ? this.r * 1.02 : this.r); this.speed = this.ring / seconds
-    const m = this.wall = new Mesh(new CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0), beamMaterial('#ff5a3d')); m.userData.noCollide = true; m.renderOrder = 5; m.frustumCulled = false; m.name = 'closing ring'; g.scene.add(m); g.onEnd(() => this.open()); this.draw()
+    if (this.ring < 1e6) return; const g = this.g; this.ring = Math.max(4, this.floors.length ? this.r * 1.02 : this.r); this.speed = this.ring / seconds; this.grace = 1.5
+    const m = this.wall = new Mesh(new CylinderGeometry(1, 1, 1, 90, 1, true).translate(0, 0.5, 0), fire(false)), low = this.floor = new Mesh(new RingGeometry(1, 6, 90, 1).rotateX(-Math.PI / 2), fire(true)); for (const x of [m, low]) { x.userData.noCollide = true; x.renderOrder = 5; x.frustumCulled = false; x.name = 'closing ring'; g.scene.add(x) } g.onEnd(() => this.open()); this.draw()
   }
   /** The round is over: the ring stands still. */ stop() { this.speed = 0 }
-  tick(dt: number) { if (this.ring > 1e6 || !this.speed) return; this.speed *= 1 + 0.05 * dt; this.ring = Math.max(1.1, this.ring - this.speed * dt); this.draw() }
+  tick(dt: number) { if (this.ring > 1e6 || !this.speed || (this.grace -= dt) > 0) return; this.speed *= 1 + 0.05 * dt; this.ring = Math.max(1.1, this.ring - this.speed * dt); this.draw() }
   /** True once the ring cannot get any smaller. */
   get closed() { return this.ring <= 1.11 }
-  private draw() { const m = this.wall; if (m) { m.position.copy(this.at).y -= 0.4; m.scale.set(this.ring, clamp(this.ring * 0.35, 1.6, 4), this.ring) } }
-  private open() { this.ring = Infinity; if (this.wall) { this.wall.removeFromParent(); this.wall.geometry.dispose(); (this.wall.material as any).dispose(); this.wall = undefined } }
+  private draw() { const m = this.wall, f = this.floor; if (!m || !f) return; m.position.copy(this.at); m.scale.set(this.ring, clamp(this.ring * 0.3, 1.5, 3), this.ring); f.position.copy(this.at).y += 0.13; f.scale.setScalar(this.ring); for (const x of [m, f]) (x.material as ShaderMaterial).uniforms.r.value = this.ring }
+  private open() { this.ring = Infinity; this.speed = 0; for (const x of [this.wall, this.floor]) if (x) { x.removeFromParent(); x.geometry.dispose(); (x.material as ShaderMaterial).dispose() } this.wall = this.floor = undefined }
 }
