@@ -100,17 +100,18 @@ float smin( float a, float b, float k ) { float h = max( k - abs( a - b ), 0.0 )
 float edge( float d ) { return clamp( 0.45 - d * 3.2, 0.0, 1.0 ); }
 `
 const SOLID = LIB + /* glsl */`
+/* always 1, but the compiler does not know: written out one after the other these loops take a driver four seconds to translate, as loops a tenth of one */ uniform float uMany;
 /* distance to a heap of balls: big ones around the middle, small ones on top of them */
 float lump( vec3 p, float s, float fine ) {
-  float d = length( p ) - 0.38, n = fine > 0.5 ? 10.0 : 7.0;
+  float d = length( p ) - 0.38, n = ( fine > 0.5 ? 10.0 : 7.0 ) * uMany;
   for ( float i = 0.0; i < n; i ++ ) { float y = 1.0 - 2.0 * ( i + 0.5 ) / n, r = sqrt( 1.0 - y * y ), a = i * 2.39996 + s * 2.1 + h1( i + s * 31.0 ) * 1.3; d = smin( d, length( p - vec3( cos( a ) * r, y, sin( a ) * r ) * mix( 0.3, 0.52, h1( i * 3.0 + s * 7.0 ) ) ) - mix( 0.24, 0.4, h1( i * 5.0 + s * 3.0 ) ), 0.07 ); }
   if ( fine < 0.5 ) return d;
-  for ( float i = 0.0; i < 26.0; i ++ ) { float y = 1.0 - 2.0 * ( i + 0.5 ) / 26.0, r = sqrt( 1.0 - y * y ), a = i * 2.39996 + s * 4.7 + h1( i + s * 13.0 ) * 1.1; vec3 e = vec3( cos( a ) * r, y, sin( a ) * r ); d = smin( d, length( p - e * mix( 0.5, 0.7, h1( i * 3.0 + s * 17.0 ) ) ) - mix( 0.08, 0.21, h1( i * 5.0 + s * 23.0 ) ), 0.1 ); }
+  for ( float i = 0.0; i < 26.0 * uMany; i ++ ) { float y = 1.0 - 2.0 * ( i + 0.5 ) / 26.0, r = sqrt( 1.0 - y * y ), a = i * 2.39996 + s * 4.7 + h1( i + s * 13.0 ) * 1.1; vec3 e = vec3( cos( a ) * r, y, sin( a ) * r ); d = smin( d, length( p - e * mix( 0.5, 0.7, h1( i * 3.0 + s * 17.0 ) ) ) - mix( 0.08, 0.21, h1( i * 5.0 + s * 23.0 ) ), 0.1 ); }
   return d + ( vn( p * 4.2 + s * 9.0 ) - 0.5 ) * 0.1;
 }
 vec4 cloud( vec2 p, float s, float fine ) {
   float sum = 0.0, z = 0.0, w = 0.0; const int N = 32; float dz = 1.9 / float( N );
-  for ( int i = 0; i < N; i ++ ) { float h = 0.95 - ( float( i ) + 0.5 ) * dz, r = smoothstep( 0.04, -0.12, lump( vec3( p, h ), s, fine ) ), t = exp( -sum * 7.0 ); sum += r * dz; z += h * r * t; w += r * t; }
+  for ( float i = 0.0; i < float( N ) * uMany; i ++ ) { float h = 0.95 - ( i + 0.5 ) * dz, r = smoothstep( 0.04, -0.12, lump( vec3( p, h ), s, fine ) ), t = exp( -sum * 7.0 ); sum += r * dz; z += h * r * t; w += r * t; }
   if ( w < 1e-4 ) return vec4( 0.0 );
   vec3 q = vec3( p, z / w ); vec2 e = vec2( mix( 0.03, 0.075, fine ), 0.0 ); float d = lump( q, s, fine );
   vec3 g = normalize( vec3( lump( q + e.xyy, s, fine ), lump( q + e.yxy, s, fine ), lump( q + e.yyx, s, fine ) ) - d + 1e-5 );
@@ -143,10 +144,10 @@ const BOOK = /* glsl */`precision highp float; in vec2 vUv; out vec4 o; uniform 
 void main() { vec2 c = vec2( mod( uVar, uGrid.x ), floor( uVar / uGrid.x ) ); vec4 s = textureLod( uMap, ( c + vec2( vUv.x, 1.0 - vUv.y ) ) / uGrid, 0.0 ); float l = max( s.r, max( s.g, s.b ) ), k = l / max( s.a, 0.02 );
   o = uKind == 1 ? vec4( 0.5, 0.5, l * l, l ) : uKind == 0 ? vec4( 0.5, 0.5, clamp( 1.0 - k * 1.25, 0.0, 1.0 ), s.a ) : vec4( 0.5, 0.5, smoothstep( 0.12, 0.85, k ), s.a ); vec2 e = abs( vUv - 0.5 ); o.a *= smoothstep( 0.5, 0.48, max( e.x, e.y ) ); }`
 
-/** Draws every picture. size is the width of one, in pixels. The programs are compiled in the background first, unless now is true; done gets the pictures and the noise. */
-export function drawAtlas(gl: WebGLRenderer, size: number, books: Book[], done: (atlas: Texture, noise: Texture) => void, now = false) {
+/** Draws every picture. size is the width of one, in pixels. The programs are compiled in the background first, if later is there to say when to draw; done gets the pictures and the noise. */
+export function drawAtlas(gl: WebGLRenderer, size: number, books: Book[], done: (atlas: Texture, noise: Texture) => void, later?: (draw: () => void) => void) {
   const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); geo.setAttribute('uv', new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2))
-  const scene = new Scene(), cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1), mat = (frag: string) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: frag, uniforms: { uVar: { value: 0 }, uKind: { value: 0 }, uMap: { value: null }, uGrid: { value: new Vector2() } }, depthTest: false, depthWrite: false, blending: NoBlending })
+  const scene = new Scene(), cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1), mat = (frag: string) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: frag, uniforms: { uVar: { value: 0 }, uKind: { value: 0 }, uMap: { value: null }, uGrid: { value: new Vector2() }, uMany: { value: 1 } }, depthTest: false, depthWrite: false, blending: NoBlending })
   const names = Object.keys(SPRITES) as SpriteName[], main = (solid: boolean) => `\n${names.filter((k) => !!SPRITES[k].solid === solid).map((k) => `vec4 d_${k}( vec2 p, float s ) { ${SPRITES[k].draw} }`).join('\n')}
 void main() { vec2 p = vUv * 2.0 - 1.0; float s = uVar; vec4 c = vec4( 0.0 ); ${names.map((k, i) => !!SPRITES[k].solid === solid ? `if ( uKind == ${i} ) c = d_${k}( p, s );` : '').filter(Boolean).join(' else ')}
   c.a *= smoothstep( 1.0, 0.95, max( abs( p.x ), abs( p.y ) ) ); o = vec4( c.xy * 0.5 + 0.5, c.zw ); }`
@@ -163,5 +164,6 @@ void main() { vec2 p = vUv * 2.0 - 1.0; float s = uVar; vec4 c = vec4( 0.0 ); ${
     for (const [kind, t] of [[ctx.TEXTURE_2D_ARRAY, atlas.texture], [ctx.TEXTURE_2D, clouds.texture]] as const) { gl.state.bindTexture(kind, handle(t)); ctx.generateMipmap(kind) }
     for (const m of mats) m.dispose(); geo.dispose(); done(atlas.texture, clouds.texture)
   }
-  if (now) draw(); else { const was = gl.getRenderTarget(), t = new WebGLRenderTarget(1, 1, { depthBuffer: false }) /* a program made for the screen is not the one for a texture */; gl.setRenderTarget(t); void gl.compileAsync(scene, cam).then(draw); gl.setRenderTarget(was); t.dispose() }
+  // Drawn when all other shaders are there too: a question about one of them makes some drivers finish all that are waiting.
+  if (!later) draw(); else { const was = gl.getRenderTarget(), t = new WebGLRenderTarget(1, 1, { depthBuffer: false }) /* a program made for the screen is not the one for a texture */; gl.setRenderTarget(t); void gl.compileAsync(scene, cam).then(() => later(draw)); gl.setRenderTarget(was); t.dispose() }
 }

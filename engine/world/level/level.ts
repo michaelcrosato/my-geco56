@@ -321,9 +321,10 @@ export class Level {
   }
   /** Takes a picture of the largest room for shiny things to reflect. An empty picture stands in meanwhile, so that every shader is made only once. */
   private reflect() {
-    const { g } = this, room = [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)[0]; if (!room || this.outdoors) return
-    const r = g.render, sun = r.sun.visible, p = new PMREMGenerator(r.gl), at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z); r.sun.visible = false; if (!blank || blankFor !== g) { blank = p.fromScene(new Scene()) as any; blankFor = g } g.scene.environment = blank!.texture; this.air(); this.aged()
-    this.stills.all(); g.scene.updateMatrixWorld(true); this.env = p.fromScene(g.scene, 0, 0.1, 120, { position: at }) as any; g.scene.environment = this.env!.texture; p.dispose(); r.sun.visible = sun; this.reflections = Math.max(0.05, this.light.glow(at.x, at.y, at.z) * 1.5); LV.gLvMore.value.z = this.reflections
+    const { g } = this, r = g.render, room = [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)[0]; if (!room || this.outdoors) return
+    const at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z), take = (scene: Scene, ...o: [number?, number?, number?, any?]) => { const p = new PMREMGenerator(r.gl), t = p.fromScene(scene, ...o); p.dispose(); return t as any }
+    if (!blank || blankFor !== g) { blank = take(new Scene()); blankFor = g } g.scene.environment = blank!.texture; this.env = blank as any; this.air(); this.aged(); this.reflections = Math.max(0.05, this.light.glow(at.x, at.y, at.z) * 1.5); LV.gLvMore.value.z = this.reflections
+    r.due.push(() => { if (this.gone) return; const sun = r.sun.visible, away = (g.entities as any[]).filter((e) => e.mover && e._ob.visible).map((e) => e._ob); r.sun.visible = false; for (const o of away) o.visible = false; this.stills.all(); g.scene.updateMatrixWorld(true); const own = take(g.scene, 0, 0.1, 120, { position: at }); r.sun.visible = sun; for (const o of away) o.visible = true; if (g.scene.environment === this.env!.texture) g.scene.environment = own.texture; this.env = own })
   }
   private air() { const M = this.style.mood, G = GLOBALS, c = toColor(M.air, _c), above = this.above; setColor(G.gFogColor, c); setColor(G.gFogSun, c); G.gFog.value.set(above ? 0 : M.haze, 0.0001, this.origin.y, 2); G.gFogMix.value.x = 0.9 }
   /** How dark it is outside, 0 to 1: lamps under the open sky burn at night. */
@@ -377,6 +378,6 @@ export class Level {
   /** Takes the whole place out of the world. */
   remove() { if (this.gone) return; this.gone = true; for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
-  /** @internal */ dispose() { this.cutter?.dispose(); if (lit === this) { lit = undefined; carrier?.removeFromParent() } this.stills.dispose(); this.glow.dispose(); this.light?.dispose(); this.env?.dispose() }
+  /** @internal */ dispose() { this.cutter?.dispose(); if (lit === this) { lit = undefined; carrier?.removeFromParent() } this.stills.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env !== blank) this.env?.dispose() }
 }
 const _v = new Vector3(), _p = new Vector3(), _c = new Color()

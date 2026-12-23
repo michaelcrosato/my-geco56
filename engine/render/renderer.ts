@@ -4,7 +4,7 @@ import { machine } from '../core/device'
 import { loading } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
-import { check, fail, pickNamed, warn } from '../core/errors'
+import { guard, check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, damp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, patchShaders, setColor } from './chunks'
 import { LOOKS, type LookDef } from './looks'
@@ -73,6 +73,8 @@ export class Render {
     try { gl = new WebGLRenderer({ canvas: this.canvas, context: best.gl! }) }
     catch { fail('This browser cannot draw 3D graphics (WebGL2 is missing or switched off).', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.') }
     this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false
+    // Asking every shader for its errors makes a browser finish translating it at once. Whoever writes shaders sees them in check and play.
+    this.gl.debug.checkShaderErrors = Object.keys(g.tool).length > 0
     this.pipeline = new Pipeline(gl!); this.pipeline.sun = this.sun; this.halos = new Halos(this.pipeline); this.pmrem = new PMREMGenerator(gl!)
     this.software = best.software; this.setQuality(g.tool.quality ?? g.save.$quality ?? best.name)
     addEventListener('resize', () => this.resize()); this.resize()
@@ -117,7 +119,11 @@ export class Render {
     for (const p of this.points) this.g.scene.add(p)
   }
   /** @internal gets the shaders of the scene ready before it is shown */
-  async warm(first = false) { if (this.software) return; try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); const s = loading.built(); if (s) this.g.save.$build = s; await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any, loading.shaded, first ? 15000 : 6000) } catch { /* then they are translated when first drawn */ } }
+  /** @internal Work that draws the scene once and can wait until its shaders are there, such as what a room reflects: done sooner, every material would be translated twice. */ readonly due: (() => void)[] = []
+  private warming = false
+  private settle() { for (const f of this.due.splice(0)) guard('render', f) }
+  /** @internal */ async warm(first = false) { if (this.software) return; this.warming = true; try { await this.translate(first) } finally { this.warming = false; this.settle() } }
+  private async translate(first: boolean) { try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); const s = loading.built(); if (s) this.g.save.$build = s; await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any, loading.shaded, first ? 15000 : 6000) } catch { /* then they are translated when first drawn */ } }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
@@ -189,6 +195,7 @@ export class Render {
     this.halos.backed(); GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? 1.7 : 1, 5, dt)
   }
   /** @internal */ draw(dt: number) {
+    if (this.due.length && !this.warming) this.settle()
     this.measure(dt) // before drawing: changing the size empties the canvas
     const { gl, pipeline } = this
     gl.info.reset(); const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
