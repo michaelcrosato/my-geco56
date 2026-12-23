@@ -12,7 +12,7 @@ def near(at, p, r): return np.exp(-(np.linalg.norm(at.P - p, axis=1) / r) ** 2)
 
 def skin(at, o):
     """tex: the scanned-like picture. own: a colour of its own instead (creatures). Every other word is an amount, 0..1."""
-    g = lambda k, d=0: o.get(k, d); P, N, M, J, n = at.P, at.N, at.M, at.J, at.n; tex = o['tex']; t = sample(picture(tex, 2048), at.uv); s = sample(soft(tex), at.uv); det = np.clip(lum(t) / np.maximum(lum(s), 0.05), 0.35, 1.7); h = np.zeros(n); rough = np.full(n, g('rough', 0.6)); b = at.body; eyes, mouth = b.eye0, b.mouth0; ey = [eyes['l'], eyes['r']]
+    g = lambda k, d=0: o.get(k, d); P, N, M, J, n = at.P, at.N, at.M, at.J, at.n; tex = o['tex']; t = sample(picture(tex, 2048), at.uv); s = sample(soft(tex), at.uv); det = np.clip(lum(t) / np.maximum(lum(s), 0.05), 0.35, 1.7); h = np.zeros(n); rough = np.full(n, g('rough', 0.66)); b = at.body; eyes, mouth = b.eye0, b.mouth0; ey = [eyes['l'], eyes['r']]
     face = M['head'] * step(-0.02, 0.05, P[:, 2] - J['head'][2]); hf = np.clip(det - 1, -0.5, 0.25); h += hf * 0.0011 * (1 + face)  # painted wrinkles become real ones
     h += fbm(P, 520, 2, 3) * 0.00007 + fbm(P, [90, 90, 90], 3, 5) * 0.00018 * g('bumpy', 1)
     if 'own' in o:
@@ -72,7 +72,7 @@ def grime(at, o, c, h, rough):
     above = lambda f, share, soft: step(*(np.quantile(f, 1 - min(0.97, share)) + np.array([-soft, soft])), f)  # covers this share of the piece
     if g('dirt'): f = fbm(P, 9, 5, 151) + 0.35 * (1 - step(0, 0.6, P[:, 1])); k = above(f, 0.85 * g('dirt'), 0.6) * (0.35 + 0.65 * g('dirt')); c = mix(c, hexc(o.get('dirty', '#372c20')) * (0.85 + 0.25 * fbm(P, 80, 2, 152))[:, None], k * 0.7); rough = rough * (1 - k) + 0.88 * k
     if g('blood'):  # soaked from the throat down, smeared, spattered
-        J = at.J; q = P - (J['spine_03'] + [0, 0.02, 0.1]); f = fbm(P * [1, 0.4, 1], 8, 5, o.get('seed', 0) + 161) + 1.5 * np.exp(-(q[:, 0] / 0.1) ** 2 - (np.maximum(0, -q[:, 1]) / 0.34) ** 2 - (np.maximum(0, q[:, 1]) / 0.12) ** 2) * (at.N[:, 2] > -0.2) + 0.5 * at.M['hand']; k = above(f, 0.42 * g('blood'), 0.13); sp = step(0.72, 0.8, noise(P, 75, 162)) * above(f, 1.1 * g('blood'), 0.2); k = np.clip(np.maximum(k, sp), 0, 1); wetb = step(0.3, 0.9, 0.5 + 0.5 * fbm(P, 20, 3, 163)) * k; edge = 4 * k * (1 - k); c = mix(c, c * hexc('#7a2a20'), np.clip(k * 2, 0, 1)); c = mix(c, mix(OLD, BLOOD, wetb), k * (0.72 + 0.2 * wetb)); c = c * (1 - 0.25 * edge)[:, None]; rough = rough * (1 - k) + (0.66 - 0.36 * wetb) * k
+        J = at.J; q = P - (J['spine_03'] + [0, 0.02, 0.1]); f = fbm(P * [1, 0.4, 1], 8, 5, o.get('seed', 0) + 161) + 1.5 * np.exp(-(q[:, 0] / 0.1) ** 2 - (np.maximum(0, -q[:, 1]) / 0.34) ** 2 - (np.maximum(0, q[:, 1]) / 0.12) ** 2) * (at.N[:, 2] > -0.2) + 0.5 * at.M['hand']; k = above(f, 0.42 * g('blood'), 0.13); sp = step(0.72, 0.8, noise(P, 75, 162)) * above(f, 1.1 * g('blood'), 0.2); k = np.clip(np.maximum(k * (1 - 0.9 * at.M['head']), sp * (1 - 0.5 * at.M['head'])), 0, 1); wetb = step(0.3, 0.9, 0.5 + 0.5 * fbm(P, 20, 3, 163)) * k; edge = 4 * k * (1 - k); c = mix(c, c * hexc('#7a2a20'), np.clip(k * 2, 0, 1)); c = mix(c, mix(OLD, BLOOD, wetb), k * (0.86 + 0.08 * wetb)); c = c * (1 - 0.25 * edge)[:, None]; rough = rough * (1 - k) + (0.66 - 0.36 * wetb) * k
     return c, h, rough
 
 def cloth(at, o):

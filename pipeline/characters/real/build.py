@@ -1,5 +1,5 @@
 # python3 -I build.py <raw folder> <out folder> [name …]      raw: mpfb/ and packs/ (see ../real.mjs)
-import json, os, sys
+import json, os, sys; sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.environ.get('GECO_PYLIB') or os.path.join(HERE, '..', '..', '..', '.cache', 'pylib')]
 import numpy as np
 from bake import Body, bake, save, unit, picture
@@ -66,7 +66,7 @@ def make(name):
             b.hidden = {v for v in b.hidden if base.V[v, 1] * 0.1 < 0.35 or True}
         if s.get('hair'): b.add(s['hair'][0], 'hair', tint=s['hair'][1], share=0.6 if s.get('rags') else 0.9, hides=False)
     b.layers(); b.eye0 = {k: v.copy() for k, v in b.eye.items()}; b.mouth0 = dict(b.mouth); b.eyeR0 = b.eyeR; b.pose(s.get('bend')); b.ground(); cut2 = not pers and (s.get('rags') or s.get('robe')); size = 1536 if pers else 1024
-    d = bake(b, paint(o), size=size, cut=1024 if cut2 else 512, out=f'{out}/{name}', budget=(410, 230) if cut2 else (560, 90)); save(b, f'{out}/{name}', dict(name=name, tags=s['tags'] + (' person people human' if pers else ' monster horror creature scary enemy'), person=pers, sex='m' if shape['male'] > 0.5 else 'f', moves=s.get('moves', ''), face=s.get('face', ''), double=bool({'coat', 'trench', 'gown'} & set(o)), cutsize=1024 if cut2 else 512, skinc=s['skin'].get('own', '')))
+    d = bake(b, paint(o), size=size, cut=1024 if cut2 else 512, out=f'{out}/{name}', budget=(340, 180) if cut2 else (560, 90)); save(b, f'{out}/{name}', dict(name=name, tags=s['tags'] + (' person people human' if pers else ' monster horror creature scary enemy'), person=pers, sex='m' if shape['male'] > 0.5 else 'f', moves=s.get('moves', ''), face=s.get('face', ''), double=bool({'coat', 'trench', 'gown'} & set(o)), cutsize=1024 if cut2 else 512, skinc=s['skin'].get('own', '')))
     kb = sum(os.path.getsize(f'{out}/{f}') for f in os.listdir(out) if f.startswith((name + '_color', name + '_normal', name + '_orm', name + '_cut')) ) // 1024; print(f'{name:18} {sum(len(p.T3) for p in b.pieces):6} tris  {kb} KB  {d[0]:.0f} px/m  tall {max(p.P[:, 1].max() for p in b.pieces):.2f}', flush=True)
 if __name__ == '__main__':
     from multiprocessing import Pool
