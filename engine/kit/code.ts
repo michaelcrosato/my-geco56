@@ -9,6 +9,7 @@ export interface CodeOptions {
   /** A hint below. */ hint?: string
   /** wheels to turn, or keys to press (digits only). Default wheels. */ look?: 'wheels' | 'keys'
   /** Runs at every wrong try; online only on the machine of whoever tries, so for looks and sounds. */ wrong?: () => void
+  /** The world goes on meanwhile. Default: it waits for somebody who plays alone. */ live?: boolean
   /** Who is asked, when several play. */ player?: Player
 }
 declare module '../game' { interface Game {
@@ -23,14 +24,16 @@ export const CODE_CSS = `.ui-code .ui-panel{width:auto!important;min-width:min(8
 .ui-code .pad{display:grid;grid-template-columns:repeat(3,calc(var(--u)*72));gap:calc(var(--u)*8);justify-content:center}.ui-code .pad button{height:max(44px,calc(var(--u)*52));padding:0;justify-content:center;text-align:center;margin:0!important;min-width:0;width:100%;border:1.5px solid var(--g-line)!important;border-radius:calc(var(--u)*5)!important;background:rgba(150,145,130,.12)!important;font-size:calc(var(--u)*24)!important}.ui-code .pad button.on{border-color:var(--g-accent)!important;background:rgba(200,190,170,.26)!important}
 .ui-code .bad{animation:g-code .32s}@keyframes g-code{25%{transform:translateX(-9px)}60%{transform:translateX(9px)}80%{transform:translateX(-4px)}}.ui-code .hint{margin:.8em 0 0;opacity:.8}
 @media (max-height:480px){.ui-code .wheel i{height:calc(var(--u)*34)}.ui-code .pad button{height:44px}.ui-code.pads .body{display:grid;grid-template-columns:auto auto;gap:0 calc(var(--u)*22);align-items:center}.ui-code .set{margin-bottom:calc(var(--u)*8)}}`
+/** @internal What has to be entered, or a word about why nobody could. */
+export function codeOf(answer: unknown, where: (said: string) => string, name = 'answer') { const c = String(answer ?? '').toUpperCase(); return /^(\d{2,8}|[A-Z]{2,8})$/.test(c) ? c : fail(`${where(JSON.stringify(answer))} cannot be entered.`, `Two to eight digits or two to eight letters: { ${name}: '1934' } or { ${name}: 'RAVEN' }.`) }
 /** @internal */
 export const online = (g: Game) => !!g.net?.session?.on
 export function askCode(g: Game, o: CodeOptions, here = false): Promise<boolean> {
   if (!here && online(g)) return g.net.choose<boolean>(o.player, (done) => { void askCode(g, o, true).then(done) }).then((x) => !!x)
-  check(o, 'CodeOptions', 'g.code'); const right = String(o.answer ?? '').toUpperCase(), num = /^\d{2,8}$/.test(right); if (!num && !/^[A-Z]{2,8}$/.test(right)) fail(`g.code({ answer: ${JSON.stringify(o.answer)} }) cannot be entered.`, "Two to eight digits or two to eight letters: { answer: '1934' } or { answer: 'RAVEN' }.")
+  check(o, 'CodeOptions', 'g.code'); const right = codeOf(o.answer, (x) => `g.code({ answer: ${x} })`), num = /^\d/.test(right)
   if (g.demo) return Promise.resolve(false); const S = g.ui.shell, nav = g.ui.nav, SET = num ? '0123456789' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', keys = o.look === 'keys' && num, sound = (n: string, volume: number, pitch = 1) => g.sfx?.(n as any, { volume, pitch } as any)
   return new Promise((done) => {
-    let over = false; const s = S.sheet(o.title ?? '', '', { cls: `ui-code${keys ? ' pads' : ''}`, game: true, back: () => { if (!over) { over = true; done(false) } } }), box = document.createElement('div'); s.body.append(box); let try_ = () => {}
+    let over = false; const s = S.sheet(o.title ?? '', '', { cls: `ui-code${keys ? ' pads' : ''}`, game: true, live: o.live, back: () => { if (!over) { over = true; done(false) } } }), box = document.createElement('div'); s.body.append(box); let try_ = () => {}
     const judge = (said: string) => { if (over) return; if (said === right) { over = true; sound(keys ? 'beep_double' : 'door_unlock_open', 0.6); s.close(); done(true) } else { sound(keys ? 'spaceship_warning_beep' : 'door_lock', 0.5); box.classList.remove('bad'); void box.offsetWidth; box.classList.add('bad'); o.wrong?.() } }
     if (keys) {
       let said = ''; box.className = 'read'; const show = () => { box.textContent = (said + '–'.repeat(right.length)).slice(0, right.length).split('').join(' ') }, put = (k: string) => { if (said.length >= right.length) said = ''; said += k; sound('phone_keypad', 0.35, 0.9 + Number(k) * 0.03); show(); if (said.length === right.length) { judge(said); if (!over) { said = ''; g.ui.later(0.5, show) } } }, pad = document.createElement('div'); pad.className = 'pad'

@@ -356,7 +356,7 @@ export const inputPlugin: Plugin = {
   },
   sceneStart(g) {
     g.inputs.readAt = -1e9; g.on('usable', (p: Player, what: { action: string; label: string; hold?: number; got?: () => number } | null) => { g.inputs.devices.touchOf(p)?.offer(what) })
-    const here = g.players.every((p) => p.local); for (const p of g.players) { p.input._clear(); p.entity = undefined; p.think = undefined; p.score = 0; if (here) p.device = p.bot ? 'bot' : g.inputs.devices.kind(p) }
+    const here = g.players.every((p) => p.local); for (const p of g.players) { p.input._clear(); p.entity = undefined; p.think = undefined; p.score = 0; for (const k in p.data) if (k[0] === '$') delete p.data[k] /* notes of the engine, with times and things of the last round */; if (here) p.device = p.bot ? 'bot' : g.inputs.devices.kind(p) }
     g.inputs.devices.settle()
   },
   sceneReady(g) { g.inputs.sceneReady() },

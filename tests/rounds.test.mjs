@@ -1,0 +1,47 @@
+// What a round leaves behind when it is over: nothing on the graphics card, nothing in the page, no notes on the players.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+const ROOMS = `const l = g.level('#################\\n#.......#.......#\\n#.......#.......#\\n#.......#.......#\\n####+#######+####\\n#...............#\\n#...............#\\n########+########\\n#...............#\\n#...............#\\n#################', { style: 'asylum', dress: 0 }), S = g.state, hero = g.char = g.character('real_nurse_f', { pos: l.at(2, 2), rot: Math.PI / 2, control: true, camera: 'first', hp: 100 }); g.at = (c, r) => l.at(c, r); `
+const HORROR = { config: `look: 'horror', controls: ['interact', 'light', 'sprint', 'fire']` }
+const hold = (s, on) => s.eval((g, on) => { g.player.input.set({ hold: on ? ['interact'] : [] }) }, on)
+
+/** Every kind of kit in a few small scenes, each with something under way when it is left. */
+const KITS = `import { game, THREE } from 'geco'
+const ROAD = [[14, -4], [6, -4], [4, 0], [6, 4], [-2, 4], [-4, 0], [-8, 0], [-14, 0]] as any
+game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, cancel: true, interact: true, fire: true, jump: true, sprint: true }, players: { max: 2, bots: true }, play(g) { g.plane({ size: 20 }) }, scenes: {
+  ward(g: any) {
+    const l = g.level('#########\\n#...#...#\\n#...+...#\\n#...#...#\\n#########', { style: 'asylum' }), hero = g.character('real_nurse_f', { pos: l.at(2, 2), control: true, camera: 'first', hp: 100 }); hero.torch({ battery: 60 }); hero.arm('pistol'); hero.arm('shotgun')
+    for (const [k, c, r] of [['safe', 1, 1], ['lever', 6, 1], ['valve', 7, 3], ['generator', 5, 3], ['fusebox', 7, 1]] as const) g.device(k, { at: l.at(c, r), ...(k === 'safe' ? { code: '1934' } : {}) })
+    const h = g.hide({ at: l.at(1, 3) }); g.paper({ at: l.at(3, 3), title: 'A', text: 'Hello ' + g.time }); g.pickup({ shape: 'battery', pos: l.at(3, 2) }); g.pickup({ shape: 'medkit', pos: l.at(2, 3) }); g.pickup({ shape: 'coin', pos: l.at(3, 1) })
+    g.character('real_mannequin', { pos: l.at(6, 2) }).statue(); g.replay.keep(3); g.dread(0.5, 'cold'); g.after(0.3, () => { hero.hurt(20); g._usable.find((u: any) => u.e === h.entity).o.run(hero, h.entity) }); g.after(0.9, () => { void g.replay({ of: hero, seconds: 0.5 }) })
+  },
+  board(g: any) {
+    const board = g.board({ size: [24, 16], paths: [ROAD], plots: 7 }); g.state.gold = 900; const b = g.builder({ kinds: { archer: {}, cannon: {}, frost: {} } }), s = g.siege({ waves: ['14 grunt', '6 slime', '4 brute'] }); ['archer', 'cannon', 'frost'].forEach((k, i) => b.build(board.plots[i + 2], k, undefined, true))
+    const r = s.ride(), a = s.giant({ waves: [] }), t = s.train({ every: 0 }); s.storm({ waves: [] }); g.after(0.3, () => s.call()); g.after(1, () => { a.now(); t.now(); r.take(b.built[0]) })
+  },
+  track(g: any) { g.race({ track: g.track({ style: 'asphalt', seed: 1, width: 14 }), laps: 1 }) },
+  ring(g: any) { g.cylinder({ pos: [0, -1, 0], r: 7, h: 2 }); g.match({ to: 2, countdown: 0.2, round(n: number, m: any) { m.place([[-3, 0], [3, 0]], (p: any, at: any) => g.creature(p.index ? 'pig' : 'panda', { pos: at, control: p, camera: false, hp: 50 })) } }); g.vehicle('kart', { pos: [0, 1, 4] }) },
+  yard(g: any) {
+    g.world({ biome: 'meadow', size: 80 }); const hero = g.character('knight_m', { pos: [0, 0], control: true, hold: { right: 'sword_long' }, fight: true }); for (let i = 0; i < 9; i++) g.box({ pos: [i - 4, 3 + i, 6], size: 0.5 + i / 9, body: 'dynamic' }); g.foe = g.character('orc', { pos: [3, 3], brain: 'melee', hp: 9, corpse: 0.1 })
+    const mesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.2), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(document.createElement('canvas')) })); g.scene.add(mesh); const many = new THREE.InstancedMesh(new THREE.BoxGeometry(), mesh.material, 9); g.scene.add(many); g.after(0.3, () => { g.foe.die(); g.shatter(g.box({ pos: [2, 1, 2] })) })
+  },
+} })`
+test('six rounds of every kit leave as much behind as one: nothing', async () => {
+  const s = await play(KITS, { tool: { scene: 'ward' } })
+  const round = (name) => s.eval(async (g, name) => { g.over = false; g.go(name, {}, 0); await __geco.run(1.7); const m = g.render.gl.info.memory; let nodes = 0; g.scene.traverse(() => nodes++); return { geometries: m.geometries, textures: m.textures, entities: g.entities.length, nodes, bodies: g.physics.world.bodies.len(), lamps: g.render.lamps.length, page: document.querySelectorAll('*').length } }, name)
+  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'board', 'track', 'ring', 'yard'], bad = []
+  for (const name of names) { const r = []; for (let i = 0; i < 7; i++) r.push(await round(name)); const first = most(r.slice(1, 4)), last = most(r.slice(4)); for (const k in last) if (last[k] > first[k] + (k === 'nodes' || k === 'entities' || k === 'page' ? 6 : 0)) bad.push(`${name}: ${k} ${r.map((x) => x[k]).join(' ')}`) }
+  assert.deepEqual(bad, []); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('nothing the engine noted about a player lives on in the next round; what they chose does', async () => {
+  const s = await play(`${ROOMS} g.lever = g.device('lever', { at: l.at(6, 2), hold: 0.5, run: () => { S.n = (S.n ?? 0) + 1 } }); const e = g.lever; hero.pos.set(e.pos.x + Math.sin(e.yaw), 0, e.pos.z + Math.cos(e.yaw)); const c = hero.player.camera; c.yaw = hero.player.input.yaw = e.yaw + Math.PI; c.pitch = 0.2`, HORROR)
+  await s.eval((g) => { g.player.data.car = 'taxi' }); await s.run(5); await s.eval((g) => { g.char.safe = 0; g.char.hurt(20); g.player.data.$rides = true }); assert.ok(await s.eval((g) => g.player.data.$jolt) > 5)
+  await s.eval((g) => g.restart(0)); await s.run(0.4); await hold(s, true); await s.run(1.2); assert.deepEqual(await s.eval((g) => [g.state.n, g.player.data.car, g.player.data.$rides]), [1, 'taxi', undefined]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('whoever is taken out of the world takes torch, hands and gun along', async () => {
+  const s = await play(`${ROOMS} g.now = () => { const h = g.char = g.character('real_nurse_f', { pos: l.at(2, 2), control: true, camera: 'first', hp: 100 }); h.torch(); h.arm('pistol') }; hero.torch(); hero.arm('pistol')`, HORROR), look = () => s.eval((g) => [g.torches.size, g.render.lamps.filter((l) => l.enabled && l.beam).length, g.scene.children.filter((o) => o.name === 'first person').length])
+  await s.run(0.5); const was = await look(), mem = () => s.eval((g) => { const m = g.render.gl.info.memory; return [m.geometries, m.textures] }), swap = async () => { await s.eval((g) => { g.char.remove(); g.now() }); await s.run(0.4) }; assert.deepEqual(was, [1, 1, 1]); await swap(); assert.deepEqual(await look(), was)
+  await swap(); const a = await mem(); for (let i = 0; i < 3; i++) await swap(); const b = await mem(); assert.ok(b[1] <= a[1] && b[0] <= a[0] + 21, `${a} then ${b}`); assert.deepEqual(await s.errors(), []); await s.close()
+})

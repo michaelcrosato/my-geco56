@@ -49,7 +49,7 @@ export function plain(v: any, where: string, depth = 0): any {
 }
 /** Names that begin with $ are settings of the device, except the options of the game itself, such as the difficulty. */
 const mine = (k: string | symbol) => typeof k === 'string' && k[0] === '$' && k !== '$options'
-const saved = (o: Record<string, any>) => plain(Object.fromEntries(Object.keys(o).filter((k) => !mine(k)).map((k) => [k, o[k]])), 'g.save')
+const saved = (o: Record<string, any>, where = 'g.save') => plain(Object.fromEntries(Object.keys(o).filter((k) => !mine(k)).map((k) => [k, o[k]])), where)
 /** g.save for a guest: the host's values, kept in memory only, and the guest's own settings. */
 function guestSave(own: Record<string, any>, shared: Record<string, any>) {
   const at = (k: string | symbol) => mine(k) ? own : shared
@@ -142,7 +142,7 @@ export class Session {
       // The rules changed the scene, on the same step everywhere. Computer players keep their places, and those of people who left;
       // whoever waited gets one of these.
       this.room.busy()
-      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: plain(g.players[i]?.data, 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
+      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: saved(g.players[i]?.data ?? {}, 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
       for (const w of this.waiting) { const i = [(x: Seat) => x.bot && !x.peer, (x: Seat) => !!x.gone].map((f) => seats.findIndex(f)).find((k) => k >= 0); if (i !== undefined) seats[i] = { ...w, data: { ...seats[i].data, ...w.data } }; else if (seats.length < this.h.rules.max) seats.push(w) }
       this.waiting = []; this.fill(seats, this.step); this.seats = seats; this.places = []
       this.scene = { name: g.sceneName, params: plain(g.sceneParams, 'params') ?? {}, seed: g.seed, at: this.step + 1, session: plain(g.session, 'g.session') ?? {}, save: saved(g.save), shared: this.sharedNow(), seats: copy(seats) }

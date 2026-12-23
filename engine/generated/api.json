@@ -15537,6 +15537,11 @@
      "optional": true,
      "doc": "Runs at every wrong try; online only on the machine of whoever tries, so for looks and sounds."
     },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The world goes on meanwhile. Default: it waits for somebody who plays alone."
+    },
     "player": {
      "type": "Player",
      "optional": true,
@@ -16699,6 +16704,11 @@
      "type": "string",
      "optional": true,
      "doc": "What opens it: '1934' or 'RAVEN'. The player turns wheels or presses keys; a wrong try is heard. For safe and keypad."
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The world goes on while the code is entered. Default: it waits for somebody who plays alone."
     },
     "label": {
      "type": "string",
@@ -24199,7 +24209,7 @@
     "foes": {
      "type": "Record<string, FoeOptions>",
      "optional": true,
-     "doc": "Who may come, by name: { grunt: {}, wasp: { like: 'bat', hp: 50 } }. Default: all the ready ones."
+     "doc": "Who may come, by name: { grunt: {}, wasp: { like: 'bat', hp: 50 } }. Default: all the ready ones, and a list of waves may name those also when they are not here."
     },
     "waves": {
      "type": "number | (string | SiegeWaveOptions)[]",

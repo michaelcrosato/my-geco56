@@ -94,7 +94,7 @@ export class Arm {
   }
   /** Light that is always on them, so that they never vanish entirely in the dark. */
   fill(x: number) { this.root.traverse((n) => { const m = (n as Mesh).material as MeshStandardMaterial | undefined; if (m) (m.userData.gFill ??= { value: 0 }).value = x }) }
-  dispose() { this.root.removeFromParent(); this.root.traverse((n) => { const m = n as SkinnedMesh; if (m.isSkinnedMesh) { m.skeleton.dispose(); (m.material as MeshStandardMaterial).dispose() } }) }
+  dispose() { this.root.removeFromParent(); this.root.traverse((n) => { const m = n as SkinnedMesh; if (m.isSkinnedMesh) { m.skeleton.dispose(); m.geometry.dispose(); (m.material as MeshStandardMaterial).dispose() } }) }
 }
 /** Is a ball in touch with any of these triangles? */
 function hits(t: Float32Array, near: number[], p: Vector3, r: number) {

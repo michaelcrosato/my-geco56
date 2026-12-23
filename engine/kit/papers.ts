@@ -7,7 +7,7 @@ import { Box3, CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, 
 import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { toVec, type Place } from '../core/math'
-import { lay, wallNear } from './devices'
+import { lay, loose, wallNear } from './devices'
 import { askCode, CODE_CSS, online } from './code'
 import { glint } from './supplies'
 
@@ -92,7 +92,7 @@ export const papersPlugin: Plugin = {
       const [w, h] = look === 'newspaper' ? [0.36, 0.5] : look === 'photo' ? [0.15, 0.17] : look === 'note' ? [0.17, 0.22] : look === 'screen' ? [0.3, 0.2] : [0.21, 0.297], ob = new Group(), thing = page.model === undefined ? undefined : typeof page.model === 'string' ? g.assets.model(page.model, 'g.paper model').root.clone(true) : page.model(), sheet = new Mesh(new PlaneGeometry(w, h, 6, 6), new MeshStandardMaterial({ map: small(g, page as ReadOptions, w, h), color: '#817b6f', roughness: 0.95, side: 2 })), P = sheet.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) / w * 2, y = P.getY(i) / h * 2; P.setZ(i, (wall ? 0.002 : 0.004) + 0.018 * Math.max(0, x * y - 0.35) * (wall ? 1.2 : 1)) } sheet.geometry.computeVertexNormals(); sheet.castShadow = false; sheet.receiveShadow = true; ob.add(thing ?? sheet)
       const pos = new Vector3(); let turn = rot ?? ((String(o.text).length * 7) % 10 - 5) * 0.06
       if (on) { const T = on as any, y = T.top ?? T.pos.y + (T.height ?? 0.75), d = (T.size?.[2] ?? 0.4) * 0.5 - h * 0.7; pos.set(T.pos.x + Math.sin(T.yaw) * Math.max(0, d), y + 0.004, T.pos.z + Math.cos(T.yaw) * Math.max(0, d)); turn += rot === undefined ? T.yaw : 0 } else toVec(at!, pos, (x, z) => g.groundAt(x, z), 'g.paper at'); if (!on && !wall) lay(g, pos); if (thing && wall) fail('g.paper(): a thing cannot hang on the wall.', 'Leave wall out, or leave model out.')
-      const W = wall ? wallNear(g, pos, [w, h, 0.01], 1.5) : undefined; if (wall) { if (W) { pos.copy(W.pos); turn = W.rot } else if (pos.y - g.groundAt(pos.x, pos.z) < 0.5) pos.y += 1.5; sheet.rotation.z = rot === undefined ? 0.03 : 0 } else { sheet.rotation.x = -Math.PI / 2; pos.y += 0.003 }
+      const W = wall ? wallNear(g, pos, [w, h, 0.01], 1.5) : undefined; if (wall) { if (!W && rot === undefined) loose('g.paper({ wall: true })'); if (W) { pos.copy(W.pos); turn = W.rot } else if (pos.y - g.groundAt(pos.x, pos.z) < 0.5) pos.y += 1.5; sheet.rotation.z = rot === undefined ? 0.03 : 0 } else { sheet.rotation.x = -Math.PI / 2; pos.y += 0.003 }
       const e = g.add(ob, { pos: [pos.x, pos.y, pos.z], rot: turn, tag: ['paper', ...(typeof tag === 'string' ? [tag] : tag ?? [])] } as any); e.name = 'paper'; e.data.$bulk = [0, 0.16]; e.data.$at = wall ? w : 0; let first = true; const dull = g.ui.grave ? glint(g, e, wall ? 0 : 0.05, 0.2) : undefined
       g.use(e, { label: label ?? (thing ? 'Look at it' : 'Read'), r: 2.4, run: (who) => { if (online(g)) { if (who.player?.local) void g.read(page as ReadOptions); if (first) { first = false; dull?.(); then?.(who) } return } void g.read(page as ReadOptions).then(() => { if (first) { first = false; dull?.(); then?.(who) } }) } }); return e
     }

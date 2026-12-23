@@ -84,7 +84,9 @@ export class Character extends Entity {
   crouching = false; blocking = false
   /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
   /** Entity or place its head turns to. */ watching?: Place
-  /** Move used when standing still, such as 'guard' or 'sit_idle'. */ rest = 'idle'
+  private resting = 'idle'
+  /** Move used when standing still, such as 'guard' or 'sit_idle'. */ get rest(): string { return this.resting }
+  set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
   modelName: string
   /** @internal */ pivot = new Object3D(); model: Object3D
   /** Seconds it keeps sliding after a push. */ private slip = 0
@@ -156,12 +158,15 @@ export class Character extends Entity {
     }
     b = load(named); if (!b && !must) for (const alt of INSTEAD[named] ?? []) if ((b = load(alt))) break
     if (!b && must) {
-      const have = [...new Set([...Object.keys(info?.moves ?? {}).filter((m) => a.clip(`${fam}/${info.moves[m]}`)), ...md.clips.map((c) => c.name)])], lib: string[] = (this.g.tool.catalog?.clip ?? []).filter((c: string) => c.startsWith(fam + '/')).map((c: string) => c.slice(fam!.length + 1)), all = Object.keys(info?.moves ?? {})
-      if (all.includes(named) || lib.includes(named)) fail(`${this.label}.play('${named}'): that move is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${named}'], … }).`)
-      const near = closest(named, [...all, ...lib, ...have], 5); for (const alt of INSTEAD[named] ?? []) if ((b = load(alt))) { this.clipOf.set(move, b); return b }
-      fail(`${this.label}.play('${named}'): "${this.modelName}" has no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}It can: ${have.slice(0, 40).join(', ')}.`)
+      if (!info?.moves?.[named] && !this.g.tool.catalog?.clip?.includes(`${fam}/${named}`)) for (const alt of INSTEAD[named] ?? []) if ((b = load(alt))) { this.clipOf.set(move, b); return b } fail(...this.lacks(named, `play('${named}')`))
     }
     this.clipOf.set(move, b); return b
+  }
+  /** Why it cannot do a move, and what to do about it. */
+  private lacks(move: string, how: string): [string, string] {
+    const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, moves: Record<string, string> = (fam && (a.manifest[`data:rig/${fam}`] as any)?.moves) || {}, all = Object.keys(moves), have = [...new Set([...all.filter((m) => a.clip(`${fam}/${moves[m]}`)), ...md.clips.map((c) => c.name)])], lib: string[] = (this.g.tool.catalog?.clip ?? []).filter((c: string) => c.startsWith(fam + '/')).map((c: string) => c.slice(fam!.length + 1))
+    if (all.includes(move) || lib.includes(move)) return [`${this.label}.${how}: that move is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${move}'], … }).`]
+    const near = closest(move, [...all, ...lib, ...have], 5); return [`${this.label}.${how}: "${this.modelName}" has no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}It can: ${have.slice(0, 40).join(', ')}.`]
   }
   /** Can it do this move? */
   can(move: string) { return !!this.clip(move) }
@@ -422,6 +427,8 @@ export class Character extends Entity {
     if (stay <= 0) { this.remove(); return }
     this.g.after(stay, () => { if (!this.alive && !this.data.$stays) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!this.alive && !this.data.$stays) this.remove() } }) })
   }
+  /** @internal What it carried and what only it was drawn with goes with it. */
+  _dispose() { const { torches } = this.g; torches?.get(this)?.remove(); torches?.delete(this); this._fp?.dispose(); this._fp = undefined; this.model.traverse((x) => (x as SkinnedMesh).skeleton?.dispose()) }
   /** Brings it back to life. */
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.nerves?.rise(); this.model.position.y = 0; this.alive = true; this.hp = hp; this.rooted = 0; this.anim.stop(undefined, 0.2); if (this.body) for (const c of this.body.colliders) c.setEnabled(true); return this }
 }
@@ -437,7 +444,7 @@ declare module '../game' {
 export const characterPlugin: Plugin = {
   name: 'character', order: 5,
   // Nobody sees their own body when they look through its eyes, but everybody else does.
-  sceneStart(g) { g.on('view', (rig: CameraRig) => { for (const e of g.entities) if (e instanceof Character) e.model.visible = !(rig.mode === 'first' && rig.target === e && !rig.inShot) }) },
+  sceneStart(g) { g.on('view', (rig: CameraRig) => { for (const e of g.entities) if (e instanceof Character) e.model.visible = !(rig.mode === 'first' && rig.target === e && !rig.inShot && !g.replay?.playing) }) },
   install(g) {
     let frame = 0
     g.character = (model, o = {}) => {
