@@ -29,6 +29,7 @@ import { LevelHold } from './hold'
 import { clearWays, Dresser, Space } from './dress'
 import { moreLight, wayOut } from './hang'
 import { CEILING, FURNITURE, WALL } from './furniture'
+import { fitMaterial } from './fit'
 import { LevelThing, namedLike } from './things'
 import TOPS from './tops.json'
 import { addFixture, FIXTURES, type LampOptions } from './fixtures'
@@ -287,7 +288,7 @@ export class Level {
   canPlace(name: string) { return name in FURNITURE || this.g.assets.has('model', name) }
   /** @internal A piece of furniture made in code, once. */
   furniture(name: string) {
-    const key = name; let f = made.get(key); if (f) return f; const m = new Maker(name.length * 7 + name.charCodeAt(0)); m.lean = true; FURNITURE[name](m); const root = finishSculpt(m, { shade: 0.85, fade: 0.18, seed: 3 }, 6), s = new Box3().setFromObject(root), z = s.getSize(new Vector3())
+    const key = name; let f = made.get(key); if (f) return f; const m = new Maker(name.length * 7 + name.charCodeAt(0)); m.lean = true; m.worn = fitMaterial(this.g); FURNITURE[name](m); const root = finishSculpt(m, { shade: 0.85, fade: 0.18, seed: 3 }, 6), s = new Box3().setFromObject(root), z = s.getSize(new Vector3())
     if (!WALL.has(name) && !CEILING.has(name)) { z.x = 2 * Math.max(-s.min.x, s.max.x); z.z = 2 * Math.max(-s.min.z, s.max.z); z.y = s.max.y } 
     // Round things leave the corners of their box empty.
     let far = 0; const v = new Vector3(); root.traverse((o) => { const p = (o as Mesh).geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p as BufferAttribute, i).applyMatrix4(o.matrixWorld); far = Math.max(far, (2 * v.x / z.x) ** 2 + (2 * v.z / z.z) ** 2) } }); made.set(key, f = { root, size: [z.x, z.y, z.z], round: far < 1.3 && Math.abs(z.x - z.z) < 0.15 * z.x }); return f

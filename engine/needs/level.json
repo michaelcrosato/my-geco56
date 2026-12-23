@@ -522,7 +522,8 @@
    "model:real_tea_set",
    "model:real_television_2",
    "model:real_trash_bag",
-   "model:real_vase_3"
+   "model:real_vase_3",
+   "texture:worn_scans"
   ],
   ".arena+house": [
    "material:fabric_canvas",
@@ -566,6 +567,7 @@
    "model:real_table_coffee_round",
    "model:real_thermos",
    "model:real_trash_bag",
+   "texture:worn_scans",
    "ambience:lab"
   ],
   ".arena+office": [
@@ -612,7 +614,8 @@
    "model:real_stool_metal_2",
    "model:real_table_coffee_round",
    "model:real_table_plain",
-   "model:real_thermos"
+   "model:real_thermos",
+   "texture:worn_scans"
   ],
   ".arena+school": [
    "material:fabric_canvas",
@@ -647,6 +650,7 @@
    "model:real_stool_metal_2",
    "model:real_vase_3",
    "model:real_wheelchair",
+   "texture:worn_scans",
    "ambience:lab"
   ],
   ".arena+hospital": [
@@ -688,7 +692,8 @@
    "model:real_tool_chest",
    "model:real_toolbox",
    "model:real_tyre",
-   "model:real_wrench"
+   "model:real_wrench",
+   "texture:worn_scans"
   ],
   ".arena+warehouse": [
    "material:cinder_block",
@@ -741,6 +746,7 @@
    "model:wall_scifi_window",
    "model:wall_top_scifi_cables",
    "model:wall_top_scifi_smooth",
+   "texture:worn_scans",
    "ambience:spaceship"
   ],
   ".arena+scifi": [
@@ -783,7 +789,8 @@
    "model:wall_top_scifi_smooth",
    "texture:scifi/smooth",
    "texture:scifi/smooth_n",
-   "texture:scifi/smooth_orm"
+   "texture:scifi/smooth_orm",
+   "texture:worn_scans"
   ],
   ".arena+station": [
    "material:fabric_canvas",
@@ -833,6 +840,7 @@
    "model:wall_low_scifi_band",
    "model:wall_low_scifi_dark",
    "model:wall_low_scifi_metal",
+   "texture:worn_scans",
    "ambience:spaceship"
   ],
   ".arena+spaceship": [
@@ -879,6 +887,7 @@
    "texture:scifi/smooth",
    "texture:scifi/smooth_n",
    "texture:scifi/smooth_orm",
+   "texture:worn_scans",
    "ambience:lab"
   ],
   ".arena+lab": [
@@ -1338,6 +1347,7 @@
    "texture:city/slate",
    "texture:city/slate_n",
    "texture:city/slate_orm",
+   "texture:worn_scans",
    "ambience:city"
   ],
   ".city+": [
@@ -1390,6 +1400,7 @@
    "texture:city/slate",
    "texture:city/slate_n",
    "texture:city/slate_orm",
+   "texture:worn_scans",
    "ambience:city"
   ],
   ".arena+city": [
@@ -1411,7 +1422,8 @@
    "model:low_streetlight_single",
    "texture:city/slate",
    "texture:city/slate_n",
-   "texture:city/slate_orm"
+   "texture:city/slate_orm",
+   "texture:worn_scans"
   ],
   ".level|.dungeon+asylum": [
    "material:brick_old",
@@ -1476,6 +1488,7 @@
    "model:real_thermos",
    "model:real_vase_3",
    "model:real_wheelchair",
+   "texture:worn_scans",
    "ambience:dungeon"
   ],
   ".arena+asylum": [
@@ -1550,6 +1563,7 @@
    "model:real_toolbox",
    "model:real_tyre",
    "model:real_vase_3",
+   "texture:worn_scans",
    "ambience:dungeon"
   ],
   ".arena+bunker": [
@@ -1620,6 +1634,7 @@
    "model:real_tyre",
    "model:real_vase_brass",
    "model:real_welding_cart",
+   "texture:worn_scans",
    "ambience:wind"
   ],
   ".arena+outpost": [
@@ -1690,7 +1705,8 @@
    "model:real_tyre",
    "model:real_utility_box",
    "model:real_welding_cart",
-   "model:real_wrench"
+   "model:real_wrench",
+   "texture:worn_scans"
   ],
   ".arena+plant": [
    "material:brick_old",
@@ -1757,6 +1773,7 @@
    "model:real_vase_2",
    "model:real_vase_brass_2",
    "model:real_vase_ceramic",
+   "texture:worn_scans",
    "ambience:wind"
   ],
   ".arena+manor": [

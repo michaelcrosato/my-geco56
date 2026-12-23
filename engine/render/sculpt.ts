@@ -52,10 +52,10 @@ export interface WingOptions {
   thick?: number
 }
 /** Surfaces by name: roughness, metal, glow. Hull and windows get their seams, wear and lights from the shader. */
-const SURFACES: Record<string, { rough: number; metal: number; glow?: number; color?: string; plated?: number }> = {
+const SURFACES: Record<string, { rough: number; metal: number; glow?: number; color?: string; plated?: number; /** Which scan lies over it in a level (level/fit.ts). */ skin?: number }> = {
   hull: { rough: 0.52, metal: 0.25, color: '#a9adb3', plated: 1 }, windows: { rough: 0.5, metal: 0.25, color: '#6f757e', plated: 2 },
-  matte: { rough: 0.92, metal: 0 }, wood: { rough: 0.82, metal: 0, color: '#9a6a3c' }, stone: { rough: 0.95, metal: 0, color: '#9a9890' }, paint: { rough: 0.45, metal: 0 }, gloss: { rough: 0.18, metal: 0 }, plastic: { rough: 0.38, metal: 0 }, rubber: { rough: 0.95, metal: 0, color: '#26272b' }, cloth: { rough: 1, metal: 0 }, clay: { rough: 0.75, metal: 0 },
-  metal: { rough: 0.36, metal: 1, color: '#b9bec6' }, iron: { rough: 0.6, metal: 0.85, color: '#5b5f66' }, gold: { rough: 0.24, metal: 1, color: '#ffc64a' }, copper: { rough: 0.32, metal: 1, color: '#d98452' }, chrome: { rough: 0.06, metal: 1, color: '#eef2f6' }, glow: { rough: 0.6, metal: 0, glow: 1 }, neon: { rough: 0.6, metal: 0, glow: 2.6 }, lamp: { rough: 0.6, metal: 0, glow: 1.6, color: '#ffd98a' },
+  matte: { rough: 0.92, metal: 0, skin: 6 }, wood: { rough: 0.82, metal: 0, color: '#9a6a3c', skin: 3 }, stone: { rough: 0.95, metal: 0, color: '#9a9890', skin: 6 }, paint: { rough: 0.45, metal: 0, skin: 1 }, gloss: { rough: 0.18, metal: 0, skin: 9 }, plastic: { rough: 0.38, metal: 0, skin: 5 }, enamel: { rough: 0.24, metal: 0, skin: 7 }, leather: { rough: 0.55, metal: 0, color: '#3a2820', skin: 5 }, print: { rough: 0.95, metal: 0, color: '#c9c2ae', skin: 8 }, rubber: { rough: 0.95, metal: 0, color: '#26272b', skin: 5 }, cloth: { rough: 1, metal: 0, skin: 4 }, clay: { rough: 0.75, metal: 0, skin: 6 },
+  metal: { rough: 0.36, metal: 1, color: '#b9bec6', skin: 2 }, iron: { rough: 0.6, metal: 0.85, color: '#5b5f66', skin: 2 }, gold: { rough: 0.24, metal: 1, color: '#ffc64a' }, copper: { rough: 0.32, metal: 1, color: '#d98452', skin: 2 }, chrome: { rough: 0.06, metal: 1, color: '#eef2f6' }, glow: { rough: 0.6, metal: 0, glow: 1 }, neon: { rough: 0.6, metal: 0, glow: 2.6 }, lamp: { rough: 0.6, metal: 0, glow: 1.6, color: '#ffd98a' },
 }
 type V3 = [number, number, number]
 const _v = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), _c = new Color()
@@ -88,39 +88,50 @@ export class Piece {
   /** Flat facets, as if cut with a knife. */
   facets() { for (const g of this.geos) g.flat = true; return this }
 }
-interface Raw { pos: Float32Array; idx: Uint32Array | number[]; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; plated?: number; flat: boolean; moved: boolean; part: string; crease: number }
-const surfaceOf = (name: string, r: Raw) => { const s = SURFACES[name]; if (!s) fail(`There is no surface called "${name}".`, suggest(name, Object.keys(SURFACES))); r.rough = s.rough; r.metal = s.metal; r.glow = s.glow ?? 0; r.plated = s.plated ?? 0 }
+interface Raw { pos: Float32Array; idx: Uint32Array | number[]; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; plated?: number; skin: number; fit?: Float32Array; flat: boolean; moved: boolean; part: string; crease: number }
+const surfaceOf = (name: string, r: Raw) => { const s = SURFACES[name]; if (!s) fail(`There is no surface called "${name}".`, suggest(name, Object.keys(SURFACES))); r.rough = s.rough; r.metal = s.metal; r.glow = s.glow ?? 0; r.plated = s.plated ?? 0; r.skin = s.skin ?? 0 }
 
+/** For every corner its place on its face in metres, and how large the face is: across and up, the grain along the longer side. Nothing where a shape has no faces. */
+function metres(pos: Float32Array, g: BufferGeometry, shape: string): Float32Array {
+  const nor = g.attributes.normal, uv = g.attributes.uv
+  const n = pos.length / 3, out = new Float32Array(n * 4); if (!shape || !nor) return out; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3], pos[i]); hi[i % 3] = Math.max(hi[i % 3], pos[i]) }
+  const size = hi.map((v, i) => v - lo[i]), r = Math.max(size[0], size[2]) / 2, put = (i: number, u: number, v: number, w: number, h: number) => { out[i * 4] = u; out[i * 4 + 1] = v; out[i * 4 + 2] = w; out[i * 4 + 3] = h }
+  // The faces of a box come one after the other, each with corners of its own.
+  if (shape === 'box') for (const { start, count, materialIndex: f = 0 } of g.groups) for (let j = start; j < start + count; j++) { const k = g.index!.getX(j), a = f < 2 ? 2 : 0, b = f === 2 || f === 3 ? 2 : 1, [c, d] = size[a] >= size[b] ? [a, b] : [b, a]; put(k, pos[k * 3 + c] - lo[c], pos[k * 3 + d] - lo[d], size[c], size[d]) }
+  else for (let i = 0; i < n; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; if (Math.abs(nor.getY(i)) > 0.9 && size[1] < r * 6) put(i, x + r, z + r, 0, 0); else put(i, y - lo[1], uv.getX(i) * r * 6.2832 + 50, size[1], 1e3) }
+  return out
+}
 /** Hands you pieces to build with. Sizes are metres; new pieces are centred on the origin, so move them with .at(x, y, z). */
 export class Maker {
-  /** @internal */ raws: Raw[] = []; private cur = { color: [0.8, 0.8, 0.8] as V3, rough: 0.85, metal: 0, glow: 0, plated: 0 }; private stack: Raw[][] = []; private partName = ''; /** @internal */ pivots = new Map<string, Vector3>()
+  /** @internal */ raws: Raw[] = []; private cur = { color: [0.8, 0.8, 0.8] as V3, rough: 0.85, metal: 0, glow: 0, plated: 0, skin: 6 }; private stack: Raw[][] = []; private partName = ''; /** @internal */ pivots = new Map<string, Vector3>()
   /** Random numbers for this model; always the same for the same seed. */
   readonly rng: Rng
-  /** @internal Fewer triangles where nobody sees them: furniture, of which a level has hundreds. */ lean = false
+  /** @internal Fewer triangles where nobody sees them: furniture, of which a level has hundreds. */ lean = false; /** @internal Worn like the place it stands in: every piece knows its own metres, for the scans that lie over it (level/fit.ts). */ worn?: MeshStandardMaterial
   constructor(seed: number) { this.rng = new Rng(seed) }
   /** Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both. */
-  paint(c: Tint, surface?: string) { const s = typeof c === 'string' ? SURFACES[c] : undefined; if (s) { if (s.color) { toColor(s.color, _c); this.cur.color = [_c.r, _c.g, _c.b] } Object.assign(this.cur, { rough: s.rough, metal: s.metal, glow: s.glow ?? 0, plated: s.plated ?? 0 }) } else { toColor(c, _c); this.cur.color = [_c.r, _c.g, _c.b]; if (surface) { const x: any = {}; surfaceOf(surface, x); Object.assign(this.cur, x) } else if ((this.cur.glow || this.cur.metal) && !this.cur.plated) Object.assign(this.cur, { rough: 0.85, metal: 0, glow: 0 }) } return this }
-  private add(g: BufferGeometry, crease = 0.7): Piece {
-    const n = g.index ? g : g, p = n.attributes.position, idx = n.index ? Array.from(n.index.array) : Array.from({ length: p.count }, (_, i) => i), raw: Raw = { pos: new Float32Array(p.count * 3), idx, color: [...this.cur.color], rough: this.cur.rough, metal: this.cur.metal, glow: this.cur.glow, plated: this.cur.plated, flat: false, moved: true, part: this.partName, crease }
+  paint(c: Tint, surface?: string) { const s = typeof c === 'string' ? SURFACES[c] : undefined; if (s) { if (s.color) { toColor(s.color, _c); this.cur.color = [_c.r, _c.g, _c.b] } Object.assign(this.cur, { rough: s.rough, metal: s.metal, glow: s.glow ?? 0, plated: s.plated ?? 0, skin: s.skin ?? 0 }) } else { toColor(c, _c); this.cur.color = [_c.r, _c.g, _c.b]; if (surface) { const x: any = {}; surfaceOf(surface, x); Object.assign(this.cur, x) } else if ((this.cur.glow || this.cur.metal) && !this.cur.plated) Object.assign(this.cur, { rough: 0.85, metal: 0, glow: 0 }) } return this }
+  private add(g: BufferGeometry, crease = 0.7, shape = ''): Piece {
+    const n = g.index ? g : g, p = n.attributes.position, idx = n.index ? Array.from(n.index.array) : Array.from({ length: p.count }, (_, i) => i), raw: Raw = { pos: new Float32Array(p.count * 3), idx, color: [...this.cur.color], rough: this.cur.rough, metal: this.cur.metal, glow: this.cur.glow, plated: this.cur.plated, skin: this.cur.skin, flat: false, moved: true, part: this.partName, crease }
     for (let i = 0; i < p.count; i++) { raw.pos[i * 3] = p.getX(i); raw.pos[i * 3 + 1] = p.getY(i); raw.pos[i * 3 + 2] = p.getZ(i) }
+    if (this.worn) raw.fit = metres(raw.pos, n, shape)
     g.dispose(); this.raws.push(raw); for (const s of this.stack) s.push(raw); return new Piece([raw])
   }
   /** A box with bevelled edges. bevel in metres; 0 for sharp. */
-  box(w: number, h = w, d = w, bevel = Math.min(w, h, d) * 0.1) { const div = (x: number) => Math.min(6, Math.max(1, Math.round(x / Math.max(w, h, d) * 3))); if (this.lean && (bevel < 0.007 || Math.min(w, h, d) < 0.03)) { const long = Math.max(w, h, d) > 0.7, n = (x: number) => long && x > 0.3 ? Math.min(3, Math.round(x / 0.4)) || 1 : 1; return this.add(new BoxGeometry(w, h, d, n(w), n(h), n(d)), 0.6) } if (bevel > 0) return this.add(boxGeometry(w, h, d, bevel)); return this.add(new BoxGeometry(w, h, d, div(w), div(h), div(d)), 0.6) }
+  box(w: number, h = w, d = w, bevel = Math.min(w, h, d) * 0.1) { const div = (x: number) => Math.min(6, Math.max(1, Math.round(x / Math.max(w, h, d) * 3))); if (this.lean && (bevel < 0.007 || Math.min(w, h, d) < 0.03)) { const long = Math.max(w, h, d) > 0.7, n = (x: number) => long && x > 0.3 ? Math.min(3, Math.round(x / 0.4)) || 1 : 1; return this.add(new BoxGeometry(w, h, d, n(w), n(h), n(d)), 0.6, 'box') } if (bevel > 0) return this.add(boxGeometry(w, h, d, bevel), 0.7, 'box'); return this.add(new BoxGeometry(w, h, d, div(w), div(h), div(d)), 0.6, 'box') }
   ball(r: number, detail = r < 0.15 ? 10 : 20) { if (this.lean && r < 0.05) detail = Math.min(detail, 7); return this.add(new SphereGeometry(r, detail, Math.round(detail * 0.7)), 2) }
   /** A cylinder, prism (few sides) or cut cone (top smaller than r). */
   cylinder(r: number, h: number, o: { top?: number; sides?: number; bevel?: number } = {}) {
     const t = o.top ?? r, slim = this.lean && r < 0.06, sides = slim ? Math.min(o.sides ?? 9, r < 0.02 ? 6 : 9) : o.sides ?? Math.max(12, Math.min(this.lean ? 26 : 40, Math.round((this.lean ? 9 : 10) + r * 18))), b = slim ? 0 : Math.min(o.bevel ?? Math.min(r, h) * 0.12, r * 0.45, h * 0.45, t > 0.001 ? t * 0.9 : 1), pts: Vector2[] = [new Vector2(0, -h / 2)]
     const arc = (cx: number, cy: number, a0: number, a1: number) => { const k = this.lean ? 2 : 3; for (let i = 0; i <= k; i++) { const a = a0 + (a1 - a0) * i / k; pts.push(new Vector2(Math.max(0, cx + Math.cos(a) * b), cy + Math.sin(a) * b)) } }
     if (b > 0.0005) { arc(r - b, -h / 2 + b, -Math.PI / 2, 0); if (t > b * 1.01) arc(t - b, h / 2 - b, 0, Math.PI / 2); pts.push(new Vector2(0, h / 2)) } else pts.push(new Vector2(r, -h / 2), new Vector2(t, h / 2), new Vector2(0, h / 2))
-    return this.add(new LatheGeometry(pts, sides), sides < 11 ? 0.5 : 0.75)
+    return this.add(new LatheGeometry(pts, sides), sides < 11 ? 0.5 : 0.75, 'round')
   }
   cone(r: number, h: number, sides?: number) { return this.cylinder(r, h, { top: 0.0001, sides }) }
   capsule(r: number, h: number) { return this.add(new CapsuleGeometry(r, Math.max(0.001, h - 2 * r), 6, 18), 2) }
   /** A ring lying flat; t is half its thickness. */
   ring(r: number, t: number, arc = Math.PI * 2) { return this.add(new TorusGeometry(r, t, t < 0.02 ? (this.lean ? 5 : 6) : t < 0.08 ? (this.lean ? 6 : 8) : 12, Math.max(12, Math.min(this.lean ? 32 : 96, Math.round((10 + 20 * Math.sqrt(r)) * Math.min(1, arc / 6.283 + 0.1)))), arc).rotateX(Math.PI / 2), 2) }
   /** Spins an outline around the y axis: [[radius, height], …] from bottom to top. Vases, domes, bells, wheels. */
-  lathe(outline: [number, number][], sides = 28) { if (this.lean) sides = Math.min(sides, Math.round(12 + 30 * Math.max(...outline.map((p) => p[0])))); return this.add(new LatheGeometry(outline.map(([x, y]) => new Vector2(Math.max(0, x), y)), sides), 0.75) }
+  lathe(outline: [number, number][], sides = 28) { if (this.lean) sides = Math.min(sides, Math.round(12 + 30 * Math.max(...outline.map((p) => p[0])))); return this.add(new LatheGeometry(outline.map(([x, y]) => new Vector2(Math.max(0, x), y)), sides), 0.75, 'round') }
   /** Cuts a flat outline [[x, y], …] and gives it a thickness, with bevelled edges. Signs, gears, leaves, blades, roofs. */
   plate(outline: [number, number][], thick = 0.1, bevel = Math.min(0.04, thick * 0.3)) { const s = new Shape(outline.map(([x, y]) => new Vector2(x, y))), g = new ExtrudeGeometry(s, { depth: Math.max(0.001, thick - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -thick / 2 + bevel); return this.add(g, 0.6) }
   /** A pipe, rope, branch or tentacle through points. r may be a function of 0..1 along it. */
@@ -314,9 +325,9 @@ export function finishSculpt(m: Maker, o: SculptOptions, rays: number, { lo, hi,
     _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0; const e = reach * 0.012; for (let i = 0; i < rays; i++) { const d = DIRS[(i * 28 / rays) | 0]; _v.set(d[0], d[1], d[2]).applyQuaternion(_q); sum += caster.cast(x + n.x * e, y + n.y * e, z + n.z * e, _v.x, _v.y, _v.z, reach) / reach } return known[at] = Math.pow(sum / rays, 0.85)
   }
   for (const [name, raws] of parts) {
-    const done = raws.map(smoothNormals), verts = done.reduce((a, c) => a + c.pos.length, 0), pos = new Float32Array(verts), nor = new Float32Array(verts), col = new Float32Array(verts), mat = new Float32Array(verts), idx = new Uint32Array(done.reduce((a, c) => a + c.idx.length, 0)), pivot = m.pivots.get(name) ?? new Vector3(); let v = 0, f = 0
+    const done = raws.map(smoothNormals), verts = done.reduce((a, c) => a + c.pos.length, 0), pos = new Float32Array(verts), nor = new Float32Array(verts), col = new Float32Array(verts), mat = new Float32Array(verts), fit = m.worn && new Float32Array(verts / 3 * 4), idx = new Uint32Array(done.reduce((a, c) => a + c.idx.length, 0)), pivot = m.pivots.get(name) ?? new Vector3(); let v = 0, f = 0
     raws.forEach((r, q) => {
-      const c = done[q], tint = 1 + (rng.next() - 0.5) * vary, base = v / 3, t = r.top ?? r.color, metal = r.metal + (r.plated ? 2 * Math.round(clamp(o.wear ?? 0.5) * 10) : 0), last = r.plated ? -(plates + (r.plated > 1 ? 1000 : 0)) : r.glow; let a = Infinity, b = -Infinity; for (let i = 1; i < c.pos.length; i += 3) { a = Math.min(a, c.pos[i]); b = Math.max(b, c.pos[i]) }
+      const c = done[q]; if (fit && c.fit) fit.set(c.fit.subarray(0, c.pos.length / 3 * 4), v / 3 * 4); const tint = 1 + (rng.next() - 0.5) * vary, base = v / 3, t = r.top ?? r.color, metal = r.metal + (r.plated ? 2 * Math.round(clamp(o.wear ?? 0.5) * 10) : fit ? 2 * (r.skin + 16 * (q % 16)) : 0), last = r.plated ? -(plates + (r.plated > 1 ? 1000 : 0)) : r.glow; let a = Infinity, b = -Infinity; for (let i = 1; i < c.pos.length; i += 3) { a = Math.min(a, c.pos[i]); b = Math.max(b, c.pos[i]) }
       for (let i = 0; i < c.pos.length; i += 3, v += 3) {
         const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2]; n.set(c.nor[i], c.nor[i + 1], c.nor[i + 2]); const up = (y - a) / (b - a || 1), ao = r.glow ? 1 : 1 - (1 - open(x, y, z)) * shade, k = tint * (r.glow ? 1 : 1 + fade * ((y - lo) / H - 0.55) * 0.9)
         for (let j = 0; j < 3; j++) col[v + j] = clamp((r.color[j] + (t[j] - r.color[j]) * up) * k * (ao + (1 - ao) * DEEP[j]), 0, 1.5)
@@ -325,7 +336,7 @@ export function finishSculpt(m: Maker, o: SculptOptions, rays: number, { lo, hi,
       for (let i = 0; i < c.idx.length; i++) idx[f++] = c.idx[i] + base
     })
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setAttribute('gMat', new BufferAttribute(mat, 3)); g.setIndex(new BufferAttribute(verts / 3 < 65535 ? new Uint16Array(idx) : idx, 1))
-    const mesh = new Mesh(g, sculptMaterial()); mesh.name = name || 'body'; mesh.position.copy(pivot); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh)
+    if (fit) g.setAttribute('gFit', new BufferAttribute(fit, 4)); const mesh = new Mesh(g, m.worn ?? sculptMaterial()); mesh.name = name || 'body'; mesh.position.copy(pivot); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh)
   }
   return root
 }
@@ -343,7 +354,7 @@ class Places {
 }
 /** Smooth shading that keeps corners sharp: faces share a normal only when they meet at a small angle. */
 function smoothNormals(r: Raw) {
-  const src = r.pos, tri = r.idx, n = tri.length, faces = n / 3, fn = new Float32Array(n), len = new Float32Array(faces), cos = Math.cos(r.crease), idx = new Uint32Array(n), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let made = 0, used = 0
+  const src = r.pos, tri = r.idx, n = tri.length, faces = n / 3, fn = new Float32Array(n), len = new Float32Array(faces), cos = Math.cos(r.crease), idx = new Uint32Array(n), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fit = r.fit && new Float32Array(n * 4), same = (v: number, i: number) => { if (r.fit) for (let q = 0; q < 4; q++) if (Math.abs(fit![v * 4 + q] - r.fit[tri[i] * 4 + q]) > 0.002) return false; return true }; let made = 0, used = 0
   for (let f = 0; f < n; f += 3) {
     const a = tri[f] * 3, b = tri[f + 1] * 3, c = tri[f + 2] * 3, ux = src[b] - src[a], uy = src[b + 1] - src[a + 1], uz = src[b + 2] - src[a + 2], wx = src[c] - src[a], wy = src[c + 1] - src[a + 1], wz = src[c + 2] - src[a + 2]
     fn[f] = uy * wz - uz * wy; fn[f + 1] = uz * wx - ux * wz; fn[f + 2] = ux * wy - uy * wx; len[f / 3] = Math.sqrt(fn[f] * fn[f] + fn[f + 1] * fn[f + 1] + fn[f + 2] * fn[f + 2])
@@ -359,11 +370,11 @@ function smoothNormals(r: Raw) {
       const f = i - (i % 3), la = len[f / 3]; if (la < 1e-12) continue; const ax = fn[f] / la, ay = fn[f + 1] / la, az = fn[f + 2] / la, p = at[i]; let x = 0, y = 0, z = 0
       for (let k = start[p]; k < start[p + 1]; k++) { const o = round[k], lb = len[o / 3]; if (lb > 1e-12 && (fn[o] * ax + fn[o + 1] * ay + fn[o + 2] * az) / lb >= cos) { x += fn[o]; y += fn[o + 1]; z += fn[o + 2] } }
       const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; let v = head[p]
-      while (v >= 0 && !(Math.abs(nor[v * 3] - x) < 0.015 && Math.abs(nor[v * 3 + 1] - y) < 0.015 && Math.abs(nor[v * 3 + 2] - z) < 0.015)) v = next[v]
+      while (v >= 0 && !(Math.abs(nor[v * 3] - x) < 0.015 && Math.abs(nor[v * 3 + 1] - y) < 0.015 && Math.abs(nor[v * 3 + 2] - z) < 0.015 && same(v, i))) v = next[v]
       if (v < 0) { v = made; next[v] = head[p]; head[p] = v; put(i, x, y, z) } idx[used++] = v
     }
   }
-  return { pos: pos.subarray(0, made * 3), nor: nor.subarray(0, made * 3), idx: idx.subarray(0, used) }
+  return { pos: pos.subarray(0, made * 3), nor: nor.subarray(0, made * 3), idx: idx.subarray(0, used), fit }
 }
 
 /** The pieces of a model, joined and shaded when somebody first looks: a scene may make fifty models and show ten. */
