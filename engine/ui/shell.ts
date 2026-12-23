@@ -11,6 +11,7 @@ import { clamp, damp } from '../core/math'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
 import { Confetti, MoteField } from './motes'
+import type { StandingOptions } from './standings'
 import { Tally } from './tally'
 import { div, esc } from './ui'
 
@@ -135,8 +136,8 @@ export interface EndOptions {
   stars?: number
   /** Records to keep, for this level (or mode, or the game): { Time: 24.6 } in seconds, { Score: 1200 }. Shown here, on the level's card and by g.best('Time'). After a win less is better for times, laps, moves, turns, steps, strokes, tries, falls and deaths (not for 'Time left'); everything else is better when it is more. A game that only ever ends with g.lose keeps the longest time. */
   best?: Record<string, number>
-  /** Results of several players, best first: g.players, or { name, score, color }. */
-  scores?: any[]
+  /** Results of several players: g.players, or a list of { name, score, text, color, portrait }. They stand with their faces, best first; the people at this device stand out. */
+  scores?: (Player | StandingOptions)[]
   /** The button that leads on. Default: the next level, if the game was started from menu.levels. */
   next?: { label?: string; scene?: string; params?: any } | false
   /** Seconds until the panel comes, so the last moment can be seen. Default 1.2. */
@@ -208,6 +209,8 @@ export class Shell {
   live<T extends string | boolean | undefined>(v: T | ((save: any) => T)): T | undefined { return typeof v === 'function' ? guard('menu', () => (v as (save: any) => T)(this.kept)) : v }
   /** The things to pick, as they are with this save. */
   get picks(): Record<string, Pick> { return Object.fromEntries(Object.entries(this.o.picks).map(([k, p]) => [k, { ...p, items: this.ready(p.items) }])) }
+  /** What a player took from the first of menu.picks that shows somebody. */
+  chosenBy(p: Player): Item | undefined { let plain: Item | undefined; for (const [k, c] of Object.entries(this.o.picks)) { const it = c.items.find((x) => x.id === p.data[k]); if (it?.model || it?.image) return it; plain ??= it } return plain }
   ready(list: Item[]): Item[] { return list.map((i) => ({ ...i, text: this.live(i.text), note: this.live(i.note), locked: this.live(i.locked) })) }
   setOption(id: string, v: any) { this.g.save.$options = { ...this.g.save.$options, [id]: v }; this.g.emit('option', id, v) }
 
@@ -365,13 +368,13 @@ export class Shell {
   }
 
   // ---- sheets: panels over everything ----
-  sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string } = {}): Sheet {
+  sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean } = {}): Sheet {
     const ui = this.ui, under = ui.nav.top, el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
     el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*760)'
-    p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.el.insertBefore(el, this.wiper)
+    p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, !o.game)
     const body = p.querySelector<HTMLElement>('.body')!, had = under?.el.closest<HTMLElement>('.ui-screen'); had?.classList.add('under'); const go = !this.g.demo && !this.online ? ui.hold() : undefined
     let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
-    const layer: Layer = { el, at: null, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
+    const layer: Layer = { el, at: null, own: !o.game, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
     p.querySelector('.ui-x')!.addEventListener('pick', () => layer.back!())
     ui.nav.open(layer, ui.nav.items(layer)[1]); this.hints(); return { el, body, layer, close }
   }
@@ -446,9 +449,10 @@ export class Shell {
     const stack = div('ui-stack'), close = () => this.resume(), title = div('ui-headline'); el.append(title, stack); if (reason) el.insertBefore(div('txt', esc(reason), 'p'), stack)
     const undo = ui.onFit(() => { title.innerHTML = ''; title.appendChild(this.letters(this.word('paused'), Math.min(ui.w * 0.7, 460 * ui.u), Math.min(ui.h * 0.2, 96 * ui.u), { rows: 1, align: 'center', arc: 0 }).el) })
     stack.append(this.button(this.word('resume'), 'play', close, 'main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)), 'sub')]), this.button(this.word('how'), 'help', () => this.howto(), 'sub'), this.button(this.word('settings'), 'gear', () => this.settings(), 'sub'), ...(this.hasTitle ? [this.button(this.word('quit'), 'exit', () => this.online ? this.quit() : this.sure('quit', () => this.quit()), 'sub')] : []))
-    const layer: Layer = { el, at: null, back: close, press: (m) => { if (m === 'start') { close(); return true } } }; this.paused = { el, layer }; (layer as any).undo = undo
+    const layer: Layer = { el, at: null, own: true, back: close, press: (m) => { if (m === 'start') { close(); return true } } }; this.paused = { el, layer }; (layer as any).undo = undo
     ui.nav.open(layer); this.hints(); g.emit('pause', true)
   }
+  /** @internal the pause menu, while it is open */ get pausing() { return this.paused }
   /** Seconds played before this scene, and what the save was when the round began. */ private past = 0; private stock = ''
   private get goods() { return JSON.stringify(Object.entries(this.kept).filter(([k]) => k[0] !== '$')) }
   /** Asks before a round that has gone on for a while is thrown away, and says what is lost. */
@@ -500,22 +504,25 @@ export class Shell {
     return { facts: [...fresh, ...rows].filter((r): r is [string, string] => r[1] !== undefined && r[1] !== '') }
   }
   private showEnd(won: boolean, o: EndOptions) {
-    const { g, ui } = this, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; ui.sound(won ? 'win' : 'lose')
+    const { g, ui } = this, beside = g.render.rigs.length === 1, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'} ${beside ? 'beside' : ''} ${o.scores?.length ? 'many' : ''}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; ui.sound(won ? 'win' : 'lose')
     if (won && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
-    const head = div('ui-headline'); res.appendChild(head); const undo = ui.onFit(() => { head.innerHTML = ''; head.appendChild(this.letters(o.title ?? this.word(won ? 'won' : 'lost'), Math.min(ui.w * 0.8, 760 * ui.u), Math.min(ui.h * (ui.short ? 0.22 : 0.26), 170 * ui.u), { rows: 2, align: 'center' }).el) })
+    const head = div('ui-headline'); res.appendChild(head); let table: ReturnType<Ui['standings']['list']> | undefined
     if (o.stars !== undefined) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
     if (o.text) res.appendChild(div('txt', ui.rich(o.text), 'p'))
-    if (o.scores?.length) { const list = o.scores.map((s) => ({ name: s.name ?? s.label ?? '', score: s.score, color: s.color, text: s.text })).sort((a, b) => typeof a.score === 'number' && typeof b.score === 'number' ? b.score - a.score : 0); res.appendChild(div('ui-table', list.map((s, i) => `<div style="${s.color ? `--c:${esc(s.color)};` : ''}animation-delay:${0.15 + i * 0.07}s"><i>${i + 1}</i><span>${esc(s.name)}</span>${s.text ? `<small>${esc(s.text)}</small>` : ''}<b>${esc(s.score ?? '')}</b></div>`).join(''))) }
+    if (o.scores?.length) { const list = div(''); table = ui.standings.list(list, o.scores, won ? 'g.win' : 'g.lose'); res.appendChild(list) }
     const stats = Object.entries(o.stats ?? {}); if (stats.length || this.marks.length) { const box = div('ui-stats'), tally = new Tally(ui, 0.35 + (o.stars ? 0.45 + o.stars * 0.3 : 0)); res.appendChild(box); this.fx.push((dt) => { tally.frame(dt); return !tally.done }); for (const m of this.marks) box.appendChild(div(`ui-stat best ${m.fresh ? 'fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : `${esc(this.word('best'))} ${esc(amount(m.name, m.now))}`}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
       for (const [k, v] of stats) if (!this.marks.some((m) => m.name === k)) { const s = div('ui-stat', `<b></b><span>${esc(k)}</span>`); box.appendChild(s); tally.add(s, s.firstElementChild as HTMLElement, v) } }
     const at = this.run.level ? this.run.list.indexOf(this.run.level) : -1, after = at >= 0 ? this.run.list[at + 1] : undefined, nx = o.next === false ? undefined : o.next ?? (won && after ? { label: undefined } : undefined), btns = div('ui-btns')
     if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'lead'))
-    btns.append(this.button(this.word(won ? 'again' : 'retry'), 'restart', () => this.go(g.sceneName, g.sceneParams), nx ? '' : 'lead')); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.el.insertBefore(el, this.wiper)
+    btns.append(this.button(this.word(won ? 'again' : 'retry'), 'restart', () => this.go(g.sceneName, g.sceneParams), nx ? '' : 'lead')); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.put(el)
+    // On a wide screen it stands beside the picture, on an upright one below it: who won stays in view.
+    const undo = ui.onFit(() => { const side = beside && !ui.tall, W = side ? res.clientWidth : ui.w * (ui.tall ? 0.9 : 0.8); head.innerHTML = ''; head.appendChild(this.letters(o.title ?? this.word(won ? 'won' : 'lost'), Math.min(W, 760 * ui.u), Math.min(ui.h * (ui.short ? 0.2 : ui.tall ? 0.16 : 0.24), 170 * ui.u), { rows: 2, align: 'center' }).el); table?.fit() }); table?.slide(); if (beside) this.aside = 0
     // Whoever is still hammering the attack button must not leave by accident.
     const layer: Layer = { el, at: null, calm: 0.7 }; this.fx.push((dt) => (layer.calm! -= dt) > 0); (layer as any).undo = undo
     ui.nav.open(layer); this.ends = { el, layer }; ui.gate(); this.hints()
   }
   private ends?: { el: HTMLElement; layer: Layer }
+  /** How far the picture has made room for the panel at the end, 0 to 1. */ private aside = -1
 
   // ---- between scenes ----
   /** Covers the picture, or uncovers it. */
@@ -537,7 +544,7 @@ export class Shell {
     // Going on into another scene of the same round adds up; a menu that led here, or the end of a round, starts afresh.
     const ui = this.ui, { g } = this; this.past = this.leaving || g.demo || g.over ? 0 : this.past + g.time; this.acting = false; this.unshield?.(); this.unfit?.(); this.unfit = undefined; for (const l of ui.nav.layers.splice(0)) (l as any).undo?.()
     for (const s of [...ui.el.querySelectorAll('.ui-screen,.ui-talk')]) s.remove()
-    this.home = this.homeLayer = undefined; this.motes = undefined; this.burst = undefined; this.paused = undefined; this.ends = undefined; this.fx = []; this.redo = undefined; for (const r of this.g.render.rigs) r.three.clearViewOffset(); this.eye = undefined; ui.gate()
+    this.home = this.homeLayer = undefined; this.motes = undefined; this.burst = undefined; this.paused = undefined; this.ends = undefined; this.aside = -1; this.fx = []; this.redo = undefined; for (const r of this.g.render.rigs) r.three.clearViewOffset(); this.eye = undefined; ui.gate()
   }
   /** Rebuilds the title after the theme changed. */
   repaint() { if (this.home?.isConnected && this.homeLayer) { this.unfit?.(); this.ui.nav.close(this.homeLayer); this.showHome() } }
@@ -557,6 +564,7 @@ export class Shell {
   /** @internal */ frame(dt: number) {
     const { ui, g } = this; this.stepping = false; this.fx = this.fx.filter((f) => f(dt))
     if (g.demo && g.render.rigs[0]) { this.aim(g.render.rigs[0].three as PerspectiveCamera, dt); for (const p of g.players) if (p.entity) p.entity.safe = 1 }
+    if (this.aside >= 0 && g.render.rigs.length === 1) { this.aside = damp(this.aside, 1, 3.2, dt); const k = this.aside, r = g.render.rigs[0].three as PerspectiveCamera; r.setViewOffset(ui.w, ui.h, ui.tall ? 0 : 0.21 * ui.w * k, ui.tall ? 0.2 * ui.h * k : 0, ui.w, ui.h) }
     if (this.home) this.motes?.frame(dt, ui.w, ui.h, ui.u)
     if (this.burst && !this.burst.frame(dt, ui.w, ui.h, ui.u)) { this.burst.el.remove(); this.burst = undefined }
   }

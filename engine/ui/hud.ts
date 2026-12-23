@@ -1,6 +1,7 @@
 // What players see while playing: bars, counters, goals, markers, a map. Every element is written to only when its value changes.
 import { Box3, Matrix4, Vector3 } from 'three'
 import type { Player } from '../input/input'
+import type { StandingOptions } from './standings'
 import type { Ui } from './ui'
 import { Entity } from '../core/entity'
 import { check, fail, guard, report, suggest, warn } from '../core/errors'
@@ -347,6 +348,16 @@ export class Hud {
     const to = el.getBoundingClientRect(), k = Math.min(3, from.height / Math.max(1, to.height)); el.animate?.([{ transform: `translate(${(from.left + from.width / 2 - to.left - to.width / 2).toFixed(0)}px,${(from.top + from.height / 2 - to.top - to.height / 2).toFixed(0)}px) scale(${k.toFixed(2)})`, opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.3,.8,.3,1)' })
     this.later(seconds, () => { el.classList.add('out'); this.later(0.2, () => { el.remove(); this.under() }) })
   }
+  /**
+   * Who stands where, beside the scene that goes on: faces, places, scores, and what has changed since the last list. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }.
+   * It leaves after some seconds, with null, or when the next one comes. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round.
+   */
+  standings(title: string | null, scores: (Player | StandingOptions)[] = [], o: { /** Default 4. 0 stays until the next one or null. */ seconds?: number } = {}): void {
+    const old = this.board; this.board = undefined; this.g.root.classList.toggle('ui-boarded', title !== null && !this.g.demo); if (old) { old.classList.add('out'); this.later(0.2, () => old.remove()) } if (title === null || this.g.demo) return
+    const el = this.board = div('ui-board', title ? `<h2>${esc(title)}</h2>` : ''), list = el.appendChild(div('')), table = this.ui.standings.list(list, scores, 'g.hud.standings()'); this.el.appendChild(el); table.fit(); table.slide()
+    const { seconds = 4 } = o; if (seconds) this.later(seconds, () => { if (this.board === el) this.standings(null) })
+  }
+  private board?: HTMLElement
   /** Lines of even length leave air beside them: the box goes with the words. */
   private snug(el: HTMLElement) {
     const words = el.querySelector(':scope>span:last-child'); if (!words) return; el.style.width = ''; const s = document.createRange(); s.selectNodeContents(words); const r = words.getBoundingClientRect(); let l = Infinity, e = -Infinity; for (const q of s.getClientRects()) { l = Math.min(l, q.left); e = Math.max(e, q.right) }
@@ -418,7 +429,9 @@ export class Hud {
     } })
   }
   /** Your own HTML in one of the places. Gives the element, to change as you like. */
-  html(id: string, html: string, o: HudHtmlOptions = {}): HTMLElement { check(o, 'HudHtmlOptions', `g.hud.html('${id}')`); return this.put(id, { el: div(`h-it h-html ${o.plate ? 'plate' : ''}`, html), at: o.at ?? 'top-left', html: true, plate: o.plate }) }
+  html(id: string, html: string, o: HudHtmlOptions = {}): HTMLElement { check(o, 'HudHtmlOptions', `g.hud.html('${id}')`); return this.faces(this.put(id, { el: div(`h-it h-html ${o.plate ? 'plate' : ''}`, html), at: o.at ?? 'top-left', html: true, plate: o.plate })) }
+  /** Fills in <span class="face" data-who="0"></span>: the face of a player by number, or of anybody by name. */
+  private faces(el: HTMLElement) { for (const e of el.querySelectorAll<HTMLElement>('.face[data-who]')) { const n = e.dataset.who!, p = this.g.players[+n]; this.ui.face(e, p ?? n) } return el }
   /** Takes something off the screen until show(id). It keeps counting. */
   hide(id: string): void { this.set(id, true) }
   /** Puts back what hide(id) took off. */
@@ -589,7 +602,7 @@ export class Hud {
     }
     this.under()
   }
-  /** @internal */ dispose() { this.watch.disconnect(); this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = [] }
+  /** @internal */ dispose() { this.g.root.classList.remove('ui-boarded'); this.watch.disconnect(); this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = [] }
 }
 /** How tall something is, from its model. */
 function tallness(e: Entity): number { const own = (e as any).tall ?? (e as any).height; if (typeof own === 'number' && own > 0) return own; const size = e.g.assets.meta('model', e.name)?.size; if (size) return size[1] * e.scale.y; const b = _box.setFromObject(e._ob); return Number.isFinite(b.max.y) ? Math.max(0.3, b.max.y - e._ob.position.y) : 1.6 * e.scale.y }

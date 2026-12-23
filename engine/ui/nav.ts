@@ -15,6 +15,7 @@ export interface Layer {
   /** Hears every press first. Return true to keep it. */ press?: (m: Move, from: From, p?: Player) => boolean | void
   /** Does not take the players' buttons away from the game. */ loose?: boolean
   /** Can be interrupted by the pause menu. */ light?: boolean
+  /** The interface's own: the pause menu and all that is opened from it, which lie over what the game opens. */ own?: boolean
   /** Hears any key, click or controller button while the game has them too: lines spoken in a cutscene. Goes with loose. */ ears?: () => void
   /** Chosen from by scripts that press actions. */ picks?: boolean
   /** Seconds in which nothing can be chosen yet. */ calm?: number
@@ -65,7 +66,7 @@ export class Nav {
   /** @internal */ use(h: Hand) { if (h !== this.hand) { this.hand = h; this.ui.el.dataset.hand = h; this.ui.shell.hints() } }
 
   open(layer: Layer, first?: HTMLElement | null) {
-    this.layers.push(layer); layer.born = this.ui.g.clock.tick
+    const p = this.ui.shell.pausing?.layer, i = p && !layer.own ? this.layers.indexOf(p) : -1; if (i >= 0) this.layers.splice(i, 0, layer); else this.layers.push(layer); layer.born = this.ui.g.clock.tick
     if (!layer.loose) layer.stop = (this.ui.g.inputs as any).menu?.((key: string, p: Player | undefined, device: any) => { const id = String(device?.id ?? 'keys'); this.press(key === 'alt' ? 'other' : key as Move, { id, hand: id.startsWith('pad') ? 'gamepad' : id === 'touch' || id === 'remote' ? id : 'keyboard' }, false, p) }, { player: layer.player })
     this.ui.gate(); const el = first ?? layer.el.querySelector<HTMLElement>('[data-first]') ?? this.items(layer)[0]; if (el) this.focus(el, true)
     return layer
@@ -77,7 +78,7 @@ export class Nav {
     const l = this.layerOf(el); if (!l) return
     if (l.at && l.at !== el) { l.at.classList.remove('on'); l.at.dispatchEvent(new CustomEvent('dark')) }
     const fresh = l.at !== el; l.at = el; el.classList.add('on')
-    if (!l.player) el.focus?.({ preventScroll: true })
+    if (!l.player && l === this.top) el.focus?.({ preventScroll: true })
     // Bring it into view inside its own list only; the page itself never scrolls.
     const box = el.parentElement?.closest<HTMLElement>('.body,.ui-cards,.ui-table')
     if (box) { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), m = 14 * this.ui.u; if (a.top < b.top + m) box.scrollTop -= b.top + m - a.top; else if (a.bottom > b.bottom - m) box.scrollTop += a.bottom - b.bottom + m; if (a.left < b.left + m) box.scrollLeft -= b.left + m - a.left; else if (a.right > b.right - m) box.scrollLeft += a.right - b.right + m }
@@ -96,6 +97,8 @@ export class Nav {
     const open = this.active(), shell = this.ui.shell; if (!open.length || (this.top!.light && m === 'start')) { if (!repeat && (m === 'start' || m === 'back')) shell.pause(); return }
     const l = open.length === 1 && (!open[0].player || this.ui.g.players.length === 1) ? open[0] : open.find((x) => x.player === p); if (!l) return
     const d = DIR[m]; if (l.calm! > 0 && !d) return
+    // The pause button works over whatever the game shows, and so does Back where there is no way back.
+    if (!repeat && !l.own && !l.light && (m === 'start' || m === 'back' && !l.back) && !this.ui.g.demo && !this.ui.g.over) { shell.pause(); return }
     if (l.press?.(m, from, p)) return
     if (d) { if (l.at && (l.at as any)._adjust?.(d[0], d[1])) { this.ui.sound('ui_move'); return } this.move(l, d[0], d[1], repeat); return }
     if (repeat) return

@@ -181,6 +181,8 @@ const BASE = /* css */`
 .short .ui-pausescreen{gap:10u}.short .ui-stack{gap:5u}
 .ui-screen.under>*:not(.ui-veil):not(.ui-scrim):not(.ui-frame):not(.ui-motes){opacity:0!important;pointer-events:none}
 .ui-screen.under{pointer-events:none}
+/* Paused: what a game has put on the screen by itself is away, like the display. */
+.ui.paused>:not([class^="ui-"]),.ui-paused>[class]:not(canvas):not(.ui):not([class^=net]){visibility:hidden!important}
 .ui-foot{position:relative;display:flex;justify-content:center}
 
 /* ---- players choosing side by side ---- */
@@ -198,6 +200,10 @@ const BASE = /* css */`
 .ui-seat .pick.lit{background:var(--g-accent);color:var(--g-accent-ink);border-radius:var(--g-round)}
 .short .ui-seat{width:180u;padding:10u;gap:4u}.short .ui-seat>.pic{height:84u;font-size:48u}
 .tall .ui-seats{flex-wrap:wrap}.tall .ui-seat{width:calc(50% - 7u)}.tall .ui-seat>.pic{height:110u}
+
+/* ---- who somebody is: a face on their colour ---- */
+.face{position:relative;flex:none;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:var(--c,var(--g-stage));color:#fff;font-weight:800;line-height:1}
+.face img,.face canvas{width:100%;height:100%;object-fit:cover;display:block}.face>span{text-shadow:0 1u 3u rgba(0,0,0,.5)}
 
 /* ---- results ---- */
 .ui-reportscreen{gap:12u}.ui-reportscreen>.ui-headline{position:relative}
@@ -232,14 +238,36 @@ const BASE = /* css */`
 .ui-stat b{display:block;font:var(--num,800) 28t/1.1 var(--g-font)}
 .ui-stat span{font-size:13t;opacity:.75}
 .ui-stat i{display:block;font:600 13t/1.2 var(--g-font);opacity:.75;margin-top:3u}.ui-stat i:empty{display:none}.ui-stat.fresh i{opacity:1;color:var(--g-strong);font-weight:800}.ui-stat.fresh i .ic{margin-right:4u;vertical-align:-.1em}.ui-stat.fresh{outline:2.5u solid var(--g-accent);outline-offset:3u}
-.ui-end .ui-btns{display:flex;flex-wrap:wrap;gap:12u;justify-content:center;padding-top:4u}
+.ui-end .ui-btns{display:flex;flex-wrap:wrap;gap:12u;justify-content:center;padding-top:4u;flex:none}
 .ui-end .ui-btns .ui-btn{min-height:54u}
-.ui-table{display:grid;gap:5u;width:440u;max-width:100%;min-height:0;overflow-y:auto}
-.ui-table div{display:flex;align-items:center;gap:12u;min-height:40u;padding:0 16u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);box-shadow:inset 6u 0 0 var(--c,var(--g-line));animation:ui-rise .3s var(--spring) both;font-weight:700}
-.ui-table div:first-child{font-size:20t;min-height:48u}
-.ui-table div>i{font-style:normal;width:1.6em;opacity:.7}.ui-table div>span{flex:1}
+/* Beside the picture on a wide screen, below it on an upright one. */
+.ui-end.beside{align-items:flex-end;padding-right:calc(var(--g-right) + 2.5vw)}.ui-end.beside .ui-res{width:min(44vw,520u)}
+.ui-end.beside .ui-veil{background:linear-gradient(90deg,rgba(var(--g-shade),0) 34%,rgba(var(--g-shade),.66) 66%,rgba(var(--g-shade),.8));-webkit-backdrop-filter:none;backdrop-filter:none}
+.ui-end.beside.lost:not(.many) .ui-veil{background:linear-gradient(90deg,rgba(var(--g-shade),.3) 30%,rgba(var(--g-shade),.76) 66%,rgba(var(--g-shade),.9));-webkit-backdrop-filter:grayscale(.75);backdrop-filter:grayscale(.75)}
+.ui-end.beside.won .ui-res::before{opacity:.26}
+.tall .ui-end.beside{align-items:center;justify-content:flex-end;padding-right:var(--g-right);padding-bottom:calc(var(--g-bottom) + 18u)}.tall .ui-end.beside .ui-res{width:100%;max-height:64%}
+.tall .ui-end.beside .ui-veil{background:linear-gradient(180deg,rgba(var(--g-shade),0) 26%,rgba(var(--g-shade),.66) 56%,rgba(var(--g-shade),.84))}
+.ui-table{position:relative;display:flex;flex-direction:column;gap:6u;width:480u;max-width:100%;min-height:0;padding:3u;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;--row:54u}.ui-table::-webkit-scrollbar{display:none}
+.ui-table div{position:relative;display:flex;align-items:center;gap:11u;flex:none;min-height:var(--row);padding:4u 16u 4u 12u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);box-shadow:inset 6u 0 0 var(--c,var(--g-line));font-weight:700;font-size:19t;line-height:1.1}
+.ui-table .face{width:calc(var(--row) - 10u);height:calc(var(--row) - 10u);font-size:18u;box-shadow:0 0 0 2u var(--c,transparent)}
+.ui-table .pl{font:var(--num,800) 24t/1 var(--g-font);font-style:normal;width:1.35em;text-align:center;opacity:.6}.ui-table .p1,.ui-table .p2,.ui-table .p3{opacity:1;color:#3a2a08;background:#ffcf3f;border-radius:50%;height:1.35em;line-height:1.35em;flex:none}.ui-table .p2{background:#cfd8e4;color:#27313f}.ui-table .p3{background:#dd9a5f;color:#331a06}
+.ui-table .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ui-table .nm small{display:block;font-size:.72em;font-weight:600;opacity:.75;margin-top:2u;overflow:hidden;text-overflow:ellipsis}
+.ui-table em{display:inline-flex;align-items:center;gap:2u;font-size:.8em;--em:var(--g-fine)}.ui-table em.dn{--em:var(--g-dear)}.ui-table em .ic{font-size:.85em}
+.ui-table u{text-decoration:none;font-size:.82em;color:var(--g-fine);min-width:2em;text-align:right}.ui-table div>b{font:var(--num,800) 24t/1 var(--g-font);min-width:1.4em;text-align:right;white-space:nowrap}
+.ui-table div.me{position:sticky;top:0;bottom:0;z-index:1;outline:3.5u solid var(--g-accent);outline-offset:-1u}
+.ui-table.lots{--row:44u;gap:5u}.ui-table.tight{--row:36u;gap:4u}.ui-table.tight div{font-size:16t;padding-top:2u;padding-bottom:2u}.ui-table.tight .nm small{display:none}.ui-table.tight .face{width:calc(var(--row) - 4u);height:calc(var(--row) - 4u);font-size:14u}
+.ui-end .ui-table{flex:0 1 auto;width:100%}
 .short .ui-end{gap:8u}.short .ui-end .ui-res{gap:8u}.short .ui-stars{font-size:44u;height:48u}.short .ui-stat{padding:6u 12u;min-width:86u}.short .ui-stat b{font-size:21t}.short .ui-end .ui-btns .ui-btn{min-height:46u}
-.short .ui-table div{min-height:30u}.short .ui-table div:first-child{min-height:34u;font-size:17t}
+.short .ui-table{--row:40u;gap:4u}.short .ui-table.tight{--row:33u}
+/* Standings beside a scene that goes on. */
+.ui-boarded .g-touch{opacity:0}
+.ui-board{position:absolute;right:var(--r);top:0;bottom:0;margin:auto;height:max-content;max-height:86%;width:min(440u,46%);display:flex;flex-direction:column;gap:9u;padding:14u;border-radius:calc(var(--g-round) + 6u);background:rgba(var(--g-shade),.66);animation:ui-in .34s var(--spring) both}
+.ui-board>h2{font-size:30t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift)}.ui-board .ui-table{width:100%}.ui-board.out{animation:ui-fade .2s reverse both}
+.short .ui-board{padding:9u;gap:6u;max-height:94%;width:min(380u,48%)}.short .ui-board>h2{font-size:21t}
+.tall .ui-board{left:0;right:0;top:auto;bottom:calc(var(--b) + 12u);width:94%;max-height:52%}
+.ui-report.ranks{width:560u}.ui-report .ui-table{width:100%;padding:16u 20u 12u;flex:0 1 auto}
+.ui-line>.face{width:34u;height:34u;margin:0 -3u;font-size:15u}
+.chip{display:inline-flex;align-items:center;gap:6u;white-space:nowrap}.chip .face{width:28u;height:28u;font-size:13u;box-shadow:0 0 0 2.5u var(--c)}
 
 /* ---- talking ---- */
 .ui.covered .ui-talk{visibility:hidden}
@@ -365,6 +393,7 @@ const BASE = /* css */`
 
 @keyframes ui-fade{from{opacity:0}to{opacity:1}}
 @keyframes ui-rise{from{opacity:0;transform:translateY(22u) scale(.97)}to{opacity:1;transform:none}}
+@keyframes ui-in{from{opacity:0;transform:translateX(40u)}to{opacity:1;transform:none}}
 @keyframes ui-up{from{opacity:0;transform:translateY(26u)}to{opacity:1;transform:none}}
 @keyframes ui-drop{from{opacity:0;transform:translateY(-22u) scale(.9)}to{opacity:1;transform:none}}
 @keyframes ui-ban{from{opacity:0;transform:scale(.72)}to{opacity:1;transform:none}}

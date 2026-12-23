@@ -137,7 +137,7 @@ export class MenuBox {
     const redo = () => { const now = o.again!(), money = o.purse?.(), coins = el.querySelector('.ui-purse>span:last-child'); if (coins && money !== undefined) coins.textContent = money.toLocaleString('en'); [...box.children].forEach((b, i) => { const it = now[i], dear = money !== undefined && (it.cost ?? 0) > money, tmp = this.words(it, { ...o, money }, dear); b.querySelector('.ui-say')!.replaceWith(tmp); b.classList.toggle('off', !!it.locked || dear); b.classList.toggle('worn', it.note === S.word('using')) }) }
     if (plain) { const p = div('ui-panel ui-slim'); p.appendChild(box); el.appendChild(p) } else el.appendChild(box)
     const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'sub ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
-    ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); ui.flow(el); under?.classList.add('under')
+    ui.put(el); ui.flow(el); under?.classList.add('under')
     const unfit = plain ? undefined : ui.onFit(() => this.fill(el, box, o))
     const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined }, want = o.start ?? o.at
     ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(String(want))}"]:not(.off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.off)')); S.hints(); return { el, close }
@@ -215,7 +215,7 @@ export class MenuBox {
       else if (m === 'ok' || m === 'start') ready(p); else if (m === 'back') leave(p)
       return true
     } }
-    ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); under?.classList.add('under'); ui.nav.open(layer, btn); S.hints()
+    ui.put(el); under?.classList.add('under'); ui.nav.open(layer, btn); S.hints()
     const stop: (() => void) | undefined = I.joining?.((c: any) => join({ id: c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : c.id }))
     // Whoever pressed Play is in. A keyboard is taken by halves, so that two can share it: the half with the key that was pressed.
     const at = (k: string) => I.devices?.keys?.on?.at?.(k) ?? 0, f = o.first; join(f.id !== 'keys' ? f : { hand: 'keyboard', id: Math.max(at('Enter'), at('ArrowUp'), at('ArrowDown')) > at('Space') ? 'keys:right' : 'keys:left' })
