@@ -56,15 +56,18 @@ export function closest(word: string, names: Iterable<string>, max = 3): string[
   const w = String(word).toLowerCase(), parts = w.split(/[^a-z0-9]+/).filter((p) => p.length > 2)
   const scored: [number, string][] = []
   for (const n of names) {
-    const l = n.toLowerCase()
+    const l = n.toLowerCase(), words = l.split('_'), short = w.length < 5
     let s = distance(w, l)
-    if ((w.length > 2 && l.includes(w)) || (l.length > 2 && w.includes(l))) s = Math.min(s, 2)
-    if (w.length > 1 && l.split('_').includes(w)) s = Math.min(s, 0.5) // bow → bow_evil, not fox
+    if (w.length > 1 && words.includes(w)) s = Math.min(s, 0.5) // bow → bow_evil, not fox
+    else if (w.length > 2 && words.some((p) => p.startsWith(w))) s = Math.min(s, 1.5)
+    else if ((w.length > 3 && l.includes(w)) || (l.length > 2 && w.includes(l))) s = Math.min(s, 2)
+    // A slip in one word of several: oke → tree_oak_1. Short words with two slips have to begin alike.
+    if (words.length > 1) for (const p of words) if (p.length > 2) { const d = distance(w, p); if (d < 2 || d === 2 && (!short || p[0] === w[0])) s = Math.min(s, d + 0.4) }
     // explode → explosion, vanishing → vanish: the same beginning
     let same = 0; while (same < w.length && w[same] === l[same]) same++; if (same >= 4 && same >= w.length * 0.6) s = Math.min(s, 2)
     const shared = parts.filter((p) => l.includes(p)).length
-    if (shared) s = Math.min(s, 4 - shared)
-    if (s <= Math.max(w.length < 5 && !l.includes(w) ? 1 : 2, Math.floor(w.length / 3))) scored.push([s, n])
+    if (shared && (!short || shared > 1 || words.includes(parts[0]))) s = Math.min(s, 4 - shared)
+    if (s <= (short ? words.some((p) => p[0] === w[0]) ? 2.4 : 1.5 : Math.max(2.4, Math.floor(w.length / 3)))) scored.push([s, n])
   }
   return scored.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).slice(0, max).map((x) => x[1])
 }
