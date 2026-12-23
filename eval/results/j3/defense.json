@@ -1,0 +1,152 @@
+{
+  "brief": "defense",
+  "one": ".eval/base1/baseline-defense",
+  "two": ".eval/e3/engine-defense",
+  "judges": 2,
+  "prefer": {
+    "one": 1,
+    "two": 1
+  },
+  "clear": [
+    "slight",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 8.2,
+      "two": 7.45
+    },
+    "motion": {
+      "one": 7.5,
+      "two": 7.45
+    },
+    "play": {
+      "one": 7.75,
+      "two": 7.15
+    },
+    "content": {
+      "one": 7.95,
+      "two": 8.05
+    },
+    "sound": {
+      "one": 7,
+      "two": 7.55
+    },
+    "interface": {
+      "one": 7.65,
+      "two": 7.9
+    },
+    "devices": {
+      "one": 7.75,
+      "two": 7.75
+    },
+    "soundness": {
+      "one": 6.9,
+      "two": 7.85
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7.8,
+        "motion": 7.2,
+        "play": 7.5,
+        "content": 7.8,
+        "sound": 6.7,
+        "interface": 7.3,
+        "devices": 7.5,
+        "soundness": 6.3
+      },
+      "two": {
+        "looks": 7.9,
+        "motion": 7.9,
+        "play": 7.6,
+        "content": 8.1,
+        "sound": 7.6,
+        "interface": 8.2,
+        "devices": 7.7,
+        "soundness": 7.8
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "Both are polished, complete tower defence games, and [one] has the more convincing diorama and the better player-triggered map tricks. [two] has more personality and readability, with big expressive monsters, a staged boss entrance, voices, a field guide and richer settings. [two] also stayed free of visual faults where [one] sometimes lost its whole ground, so [two] is the safer one to recommend.",
+      "worst": {
+        "one": [
+          "The ground and road can turn fully black and stay so when graphics memory is tight, which hides the path",
+          "The upgrade ring opens with Sell already selected for mouse and touch players",
+          "Enemies are small and dark, so fights are hard to read at the normal zoom"
+        ],
+        "two": [
+          "The first map is very easy: all 20 lives were kept and the boss fell quickly",
+          "Start and the hero ignore touches while the build ring is open",
+          "The snow and volcano boards look sparse beside the first map"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] is a true tabletop diorama: a cut-earth slab with a brass nameplate, paint pots and candles around it, dense trees, tilt-shift blur and a strong meadow, desert and night-snow set; its enemies are small and dark on the road. [two] is brighter and more toy-like, with big, characterful, readable monsters and light that warms towards evening, but its snow and volcano boards are plainer.",
+        "motion": "[one] has a dragon that swoops in and burns a strip of road, a rising drawbridge, a sandstorm and freezing ice, though ordinary fights read small. [two] has a camera close-up entrance for the boss, a knight who crashes down with dust and cracks, flying coins, towers buried by the volcano and livelier foes.",
+        "play": "[one] has six towers with a two-way branch, soldiers, a banner hall and map tricks the player triggers; its first map was won with 5 of 20 hearts, and the desert and snow maps were lost at waves 7 and 4. [two] has six towers with branches, target choice, a market economy, a toll gate, thin ice and hot vents that get buried; its first map was won easily with all 20 lives and the volcano was lost at wave 9.",
+        "content": "[one] has three maps of 12, 14 and 15 waves, bosses, about ten enemy types and an endless mode after a win. [two] has three maps of 12, 14 and 16 waves, many enemy types with trait badges, a boss, a field guide, difficulty levels and story lines from a queen.",
+        "sound": "Measured only, not heard. [one] has continuous music with effects in battle (about -19 to -21 dB, up to 20 onsets in 4 s), but it drops to -28 to -37 dB on the result and pause screens. [two] has continuous, fuller music at about -20 to -28 dB, stingers on results and a separate voice volume for spoken lines.",
+        "interface": "[one] has clean dark panels, a map table that shows the real diorama, good tips and a helpful defeat screen, but its build and upgrade rings opened with the last option already selected, which on a built tower is Sell. [two] has a charming paper-and-tape style, level cards, field guide, wave preview with counts, damage per tower, button remapping, text size and difficulty; its How to play panel needs scrolling.",
+        "devices": "Both worked with mouse and keys, touch and controller, swapped the button hints, scaled to 1920x1080 and turned the board for portrait. [one] has large touch buttons and drag-to-aim. [two] has very large build icons, but Start and the hero did not respond to touch while the build ring was open.",
+        "soundness": "Both ran at 60 fps in the phone view and logged no script errors. In [one] the ground and road turned black on some loads (phone meadow and desktop snow map) and stayed black, because its painted canvas came back empty; this happened while the test GPU was heavily loaded, and six clean loads were fine. [two] never showed a visual fault under the same load."
+      },
+      "minutes": 20.5,
+      "tokens": 5560427
+    },
+    {
+      "one": {
+        "looks": 8.6,
+        "motion": 7.8,
+        "play": 8,
+        "content": 8.1,
+        "sound": 7.3,
+        "interface": 8,
+        "devices": 8,
+        "soundness": 7.5
+      },
+      "two": {
+        "looks": 7,
+        "motion": 7,
+        "play": 6.7,
+        "content": 8,
+        "sound": 7.5,
+        "interface": 7.6,
+        "devices": 7.8,
+        "soundness": 7.9
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "[one] looks like a crafted miniature world, with three strongly different maps and enemies that stay detailed up close. Its difficulty climbs fairly to a third map that beat me at the final boss, while [two] goes from an easy first map to a harsh second one. [two] is a solid, generous game with better settings, voices and a field guide, but [one] is the one I would recommend.",
+      "worst": {
+        "one": [
+          "Picture failed (black ground, white canvas) when graphics memory was short, at TV size and on the phone",
+          "On the phone the first tip covers the archer button it asks the player to tap",
+          "Fewer extras: no difficulty choice, field guide or button remapping, and the title is silent until input"
+        ],
+        "two": [
+          "Difficulty jumps sharply from the first map to the second",
+          "Enemies are nearly one flat colour and scenery is simple, so it looks less rich up close",
+          "Build and upgrade choices fan out far from the chosen ring and cover the board"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] is bright, clean and readable, but enemies are close to one flat colour with a ring under them, trees and rocks are simple blobs, and the Emberpeak map is sparse and drab. [one] looks like a real tabletop model: carved earth edge, brass name plate, waterfall, paint pots and candles, three distinct moods (meadow, desert, lamplit winter night) and detailed armoured, winged and boss enemies.",
+        "motion": "[two] has bouncy banners, coins flying to the counter, a leaping knight who smashes the lake ice, eruptions and a castle that bursts on defeat. [one] has a dragon that burns a strip of road, chunky shell blasts, beams, soldiers blocking the road, airships with shadows, a sandstorm that tints the board and ice that breaks and refreezes.",
+        "play": "[two] has six good towers, two final forms each, target choice and toll gate, thin ice and volcano twists, but the difficulty jumps: map 1 was won with all 20 lives, then map 2 took most lives by wave 2 or 3 in both early attempts. [one] ramps better: 20 hearts on map 1, 16 on map 2, then a loss to the final boss on map 3, with map tricks the player triggers and useful advice after a defeat.",
+        "content": "Both have three maps, six branching towers, an aimed hero power, bosses, fliers and armour over 12 to 16 waves. [two] adds a field guide, voiced lines, a mid-map boss and difficulty levels; [one] adds two-road maps, a separate named boss on each map and a keep-holding mode after a win. [two]'s third map was opened by editing the save, because its second map was not beaten.",
+        "sound": "Measured only, not heard. [two] plays from the title at -19 to -31 dB with music, effects and spoken lines, but readings lean heavily to bass (48 to 87 percent in play). [one] was silent on the title before any input, then ran at -22 to -35 dB with clear effect peaks up to -9 dB and a brighter balance.",
+        "interface": "[two] has a cheerful sticker style, a field guide, wave portraits with trait badges and rich settings (difficulty, voices, text size, button remapping), but build choices fan out far from the ring and no pause button is shown on the computer. [one] is calmer and clearer: labelled round buttons, a compact ring around the plot, a stat card, guided tips and a map table with the live diorama; its settings are plainer.",
+        "devices": "Both worked with touch, mouse, keys and controller, swapped button hints, and turned the board for a portrait phone. [two]'s phone pause, upgrade and sell controls are large and clear. [one]'s phone buttons are large and labelled, but its first tip covers the archer button it tells you to tap.",
+        "soundness": "No page errors were seen in either, and both ran at 60 fps on the computer. [two] never failed. [one] twice lost its picture to a white canvas and several times drew black ground, at TV size and once on the phone, while the test machine was nearly out of graphics memory; it drew correctly in other runs, so this is counted only lightly."
+      },
+      "minutes": 27.1,
+      "tokens": 6915310
+    }
+  ],
+  "total": {
+    "one": 7.59,
+    "two": 7.64
+  }
+}
