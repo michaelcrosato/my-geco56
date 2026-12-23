@@ -13,7 +13,7 @@ const IRON = M.iron(), ZINC: Surf = { tint: '#83878a', metal: 0.3, rough: 0.55 }
 /** A hole where a sheet is missing: what is behind it, and the sheet that hangs beside it by one corner. */
 export function gap(shell: Shell, q: Shell['gaps'][number]) {
   const { r, s0, s1, y0, y1, d, s } = q, rng = new Rng(`${r.x.toFixed(2)} ${r.z.toFixed(2)} ${s0.toFixed(2)}`), { stills } = shell, deep = 0.11, at = (a: number, v: number, o: number): [number, number, number] => [r.x + r.dx * a + r.nx * o, v, r.z + r.dz * a + r.nz * o], n: [number, number, number] = [r.nx, 0, r.nz], w = s1 - s0, h = y1 - y0
-  const back = stills.sheet(M.stained('#6a655c'), r.room), side = stills.sheet(IRON, r.room), yaw = Math.atan2(r.nx, r.nz), put = { room: r.room }
+  const back = stills.sheet(M.iron('#6f6c66', { tile: 1.8 }), r.room), side = stills.sheet(IRON, r.room), yaw = Math.atan2(r.nx, r.nz), put = { room: r.room }
   back.quad(at(s0, y0, d - deep), at(s1, y0, d - deep), at(s1, y1, d - deep), at(s0, y1, d - deep), n, [0, 0, w, 0, w, h, 0, h])
   for (const [a, b, u, v, e] of [[s0, s0, y0, y1, 1], [s1, s1, y1, y0, -1]] as const) side.quad(at(a, u, d), at(b, u, d - deep), at(b, v, d - deep), at(a, v, d), [r.dx * e, 0, r.dz * e], [0, u, deep, u, deep, v, 0, v])
   side.quad(at(s0, y0, d), at(s1, y0, d), at(s1, y0, d - deep), at(s0, y0, d - deep), [0, 1, 0], [0, 0, w, 0, w, deep, 0, deep]); side.quad(at(s0, y1, d - deep), at(s1, y1, d - deep), at(s1, y1, d), at(s0, y1, d), [0, -1, 0], [0, 0, w, 0, w, deep, 0, deep])

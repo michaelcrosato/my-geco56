@@ -46,8 +46,8 @@ export const SKINS = {
     ribs: { s: M.boarded('#b5b2a6'), kind: 'beam', w: 0.36, h: 0.2, every: 2, max: 9, post: { s: M.boarded('#b5b2a6'), w: 0.4, d: 0.11, base: 0, cap: 0 }, pillar: { s: M.stained('#b9b6aa'), r: 0.26, every: 3, base: 0, cap: 0 } }, frame: posts(IRON, { to: 1.22 }),
   },
   outpost: {
-    cell: 1.8, thick: 0.28, tall: 2.6, wallGap: 0.07, wall: two(sheets(M.pale('#8f9ba0'), 0.9), 1.05, sheets(M.white('#e6dfcc'), 0.9)), cap: DARK, floor: M.tread('#cfd0ca'), other: M.stained(), ceil: M.sheet('#a5a7a2'), moldings: [strip(IRON, 1.07, 0.09, 0.035), foot(IRON, 0.13, 0.03), head(IRON, 0.12, 0.06)],
-    door: { w: 1.1, h: 2.1, top: 'flat', frame: reveal(IRON, 0.11, 0.055), reveal: M.grey('#c9ccc4'), step: M.tread() }, window: { w: 1.3, h: 2.1, sill: 1.1, top: 'flat', frame: reveal(IRON, 0.09, 0.045) }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: M.stained() }, stairs: { s: M.tread(), side: TRIM, open: true },
+    cell: 1.8, thick: 0.28, tall: 2.6, wallGap: 0.07, wall: two(sheets(M.pale('#8f9ba0'), 0.9), 1.05, sheets(M.white('#e6dfcc'), 0.9)), cap: DARK, floor: M.tread('#cfd0ca'), other: M.grimy(), ceil: M.sheet('#a5a7a2'), moldings: [strip(IRON, 1.07, 0.09, 0.035), foot(IRON, 0.13, 0.03), head(IRON, 0.12, 0.06)],
+    door: { w: 1.1, h: 2.1, top: 'flat', frame: reveal(IRON, 0.11, 0.055), reveal: M.grey('#c9ccc4'), step: M.tread() }, window: { w: 1.3, h: 2.1, sill: 1.1, top: 'flat', frame: reveal(IRON, 0.09, 0.045) }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: M.grey() }, stairs: { s: M.tread(), side: TRIM, open: true },
     ribs: beam(IRON, 0.12, 0.15), frame: posts(IRON),
   },
   plant: {
@@ -89,7 +89,7 @@ export const BUILD: Record<string, Pick<Paint, 'wall' | 'floor' | 'ceil' | 'mold
   wetlab: { works: ['drain'], wall: one(sheets(M.white('#eceee6'), P11)), floor: M.grimy('#eef0ea', { wet: 0.4 }), ceil: M.office('#b0b2aa'), tall: 2.9, moldings: rails(1.0, TRIM), frame: posts(TRIM) },
   comms: { wall: two(sheets(M.grey('#e0e3dc'), P11), 1.25, M.cracked('#c9c6b8')), floor: M.carpet('#3d4244'), ceil: M.rivets('#5f6463'), tall: 2.5, moldings: rails(1.27) },
   coldshop: { wall: one(M.sheet('#cfccbf')), floor: M.floor('#b9b6ab', { wet: 0.5 }), ceil: M.sheet('#8a8982'), tall: 3.6, ribs: beam(IRON, 0.16, 0.3, 1), moldings: [strip(IRON, 1.3, 0.1, 0.05), foot(IRON, 0.14, 0.04), head(IRON, 0.14, 0.07)] },
-  coldstore: { wall: one(sheets(M.pale('#e6eef0', { frost: 1, runs: 0.2, hands: 0 }), P11)), floor: M.tread('#c4ccd0', { frost: 0.6 }), ceil: M.frost('#aebcc4'), tall: 3.1, ribs: beam(M.trim('#b4bcc0', { frost: 0.8 }), 0.14, 0.18, 1), moldings: rails(1.3, M.trim('#b4bcc0', { frost: 0.8 })), frame: posts(M.trim('#b4bcc0', { frost: 0.8 })) },
+  coldstore: { wall: one(sheets(M.pale('#e6eef0', { frost: 1, runs: 0.2, hands: 0 }), P11)), floor: M.tread('#c4ccd0', { frost: 0.6 }), ceil: M.sheet('#c4ccd0', { frost: 1 }), tall: 3.1, ribs: beam(M.trim('#b4bcc0', { frost: 0.8 }), 0.14, 0.18, 1), moldings: rails(1.3, M.trim('#b4bcc0', { frost: 0.8 })), frame: posts(M.trim('#b4bcc0', { frost: 0.8 })) },
   genshed: { wall: two(sheets(M.dark('#e0d6cc'), P11), 1.2, M.sheet('#a39c90')), floor: M.tread('#aaa59b', { wet: 0.3 }), ceil: M.sheet('#6f6a62'), tall: 4, ribs: beam(IRON, 0.2, 0.34, 2), moldings: rails(1.22) },
   leader: { wall: two(M.wood('#7e634c'), 1.2, M.boards('#b39d80')), floor: M.carpet('#54473f'), ceil: M.boards('#8b7a63'), tall: 2.8, ribs: timber('#5f4936', 0.14, 0.16), works: [], moldings: [WRAIL(1.22), foot(WOOD, 0.16, 0.03)], frame: { s: M.wood('#5f4936'), w: 0.08, d: 0.03, half: true } },
   // ---- plant: brick, steel and tiles ----
