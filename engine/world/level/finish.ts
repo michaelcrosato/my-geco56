@@ -25,7 +25,7 @@ const yard = (sky: Surf['view'], [wall, floor]: [Surf, Surf], air: string, o: Pa
 /** By kind of room. */
 export const FINISH: Record<string, Partial<Kind>> = {
   // ---- asylum ----
-  old_ward: { air: ['#14150f', 0.014] },
+  old_ward: { air: ['#14150f', 0.014], hall: ['set_bed', 2.3, 3.4] },
   operating: { air: ['#081210', 0.024], lamp: ['surgeon', 12, 1, '#f0f8e8'], hang: [['sinks', 0], ['catwalk', 3.05, 4], ['clock', 2.35]] },
   bathhall: { air: ['#071614', 0.032], lamp: ['bulkhead', 4.5, 0.95, '#ffbe78'], mid: 'plunge_pool' },
   isolation: { air: ['#120f08', 0.022], lamp: ['spot', 9, 1.1, '#ffe0a0'] },

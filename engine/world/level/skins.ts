@@ -48,7 +48,7 @@ export const SKINS = {
   outpost: {
     cell: 1.8, thick: 0.28, tall: 2.6, wallGap: 0.07, wall: two(sheets(M.pale('#8f9ba0'), 0.9), 1.05, sheets(M.white('#e6dfcc'), 0.9)), cap: DARK, floor: M.tread('#cfd0ca'), other: M.grimy(), ceil: M.sheet('#a5a7a2'), moldings: [strip(IRON, 1.07, 0.09, 0.035), foot(IRON, 0.13, 0.03), head(IRON, 0.12, 0.06)],
     door: { w: 1.1, h: 2.1, top: 'flat', frame: reveal(IRON, 0.11, 0.055), reveal: M.grey('#c9ccc4'), step: M.tread() }, window: { w: 1.3, h: 2.1, sill: 1.1, top: 'flat', frame: reveal(IRON, 0.09, 0.045) }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: M.grey() }, stairs: { s: M.tread(), side: TRIM, open: true },
-    ribs: beam(IRON, 0.12, 0.15), frame: posts(IRON),
+    ribs: beam(IRON, 0.12, 0.15), pillar: { s: IRON, r: 0.09, every: 3, base: 0.05, cap: 0 }, frame: posts(IRON),
   },
   plant: {
     cell: 2.2, thick: 0.4, tall: 3.8, wallGap: 0.07, wall: two(sheets(M.grey('#dfe0d0'), 1.1), 1.55, M.brick('#aaa197')), cap: DARK, floor: M.floor('#bdb9ae', { wet: 0.5 }), other: M.tread(), ceil: M.boarded('#8f8c82'), moldings: [strip(M.trim('#c49a45'), 1.58, 0.08, 0.035), foot(M.boarded('#7d7a72'), 0.2, 0.05)],

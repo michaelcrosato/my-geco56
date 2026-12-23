@@ -33,7 +33,7 @@ function archRib(span: number, w: number, h: number, top: number, tile: number, 
 const open = (L: Lattice, k: number) => L.kind[k] === FLOOR || L.kind[k] === POOL
 /** Where ribs lie in one room, and where pillars hold them. Everything is on cell borders. */
 function layOut(L: Lattice, r: LevelRoom, o: Ribs, cell: number): { lines: Line[]; pillars: { x: number; z: number }[] } {
-  const cs = r.cells.map((c) => c.col), rs = r.cells.map((c) => c.row), c0 = Math.min(...cs), r0 = Math.min(...rs), nx = Math.max(...cs) - c0 + 1, nz = Math.max(...rs) - r0 + 1, lines: Line[] = [], pillars: { x: number; z: number }[] = [], hall = !!o.pillar && Math.min(nx, nz) >= 5 && Math.min(nx, nz) * cell > 10 && r.kind === 'room'
+  const cs = r.cells.map((c) => c.col), rs = r.cells.map((c) => c.row), c0 = Math.min(...cs), r0 = Math.min(...rs), nx = Math.max(...cs) - c0 + 1, nz = Math.max(...rs) - r0 + 1, lines: Line[] = [], pillars: { x: number; z: number }[] = [], hall = !!o.pillar && Math.min(nx, nz) >= 5 && Math.min(nx, nz) * cell > 8.9 && r.kind === 'room'
   // Borders to use along one side: in halls a few wide bays, else every so many cells, but never right beside a wall.
   const cuts = (n: number) => { const out: number[] = []; if (hall) { const bays = Math.max(2, Math.round(n / o.pillar!.every)); for (let i = 1; i < bays; i++) out.push(Math.round(i * n / bays)) } else for (let i = 1; i < n; i++) if (i % o.every === 0) out.push(i); return out }, X = (i: number) => L.xs[(c0 + 1 + i) * 3], Z = (i: number) => L.zs[(r0 + 1 + i) * 3], cx = cuts(nx), cz = cuts(nz)
   const clear = (i: number, j: number) => { const p = (c0 + 1 + i) * 3, q = (r0 + 1 + j) * 3; return [[-1, -1], [0, -1], [-1, 0], [0, 0]].every(([a, b]) => { const k = (q + b) * L.N + p + a; return open(L, k) && L.room[k] === r.id }) }
@@ -53,7 +53,7 @@ function layOut(L: Lattice, r: LevelRoom, o: Ribs, cell: number): { lines: Line[
 export function addRibs(shell: Shell, base: Ribs | undefined): { x: number; z: number; r: number; round: boolean; floor: number }[] {
   const { stills } = shell, shapes = new Map<string, BufferGeometry>(), out: { x: number; z: number; r: number; round: boolean; floor: number }[] = []
   for (const room of shell.read.rooms) {
-    const own = shell.paint(room.id)?.ribs, o = own === false ? undefined : own ?? base; if (!o) continue; const tile = stills.surfaces.tile(o.s), P = o.pillar, tall = shell.tall(room.id), spring = tall * 0.56
+    const own = shell.paint(room.id)?.ribs, q = own === false ? undefined : own ?? base; if (!q) continue; const o = q.pillar ? q : { ...q, pillar: base?.pillar ?? shell.skin.pillar }; /* wide rooms need something to hold their beams, whatever these are */ const tile = stills.surfaces.tile(o.s), P = o.pillar, tall = shell.tall(room.id), spring = tall * 0.56
     const L = shell.lattices[room.floor], y = shell.o.y0 + room.floor * shell.rise, { lines, pillars } = layOut(L, room, o, shell.skin.cell), H = o.kind === 'arch' ? spring : tall - o.h - (o.drop ?? 0)
     for (const l of lines) {
       const len = Math.hypot(l.x1 - l.x0, l.z1 - l.z0), alongX = l.x1 > l.x0, x = (l.x0 + l.x1) / 2, z = (l.z0 + l.z1) / 2, yaw = alongX ? 0 : Math.PI / 2

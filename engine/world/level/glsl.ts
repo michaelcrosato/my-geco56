@@ -29,7 +29,7 @@ Object.assign(GLOBALS, LV)
 const v4 = (l: number[]) => l.slice(0, 4).map((x) => x.toFixed(3)).join(', ')
 const PARS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
-uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; uniform vec4 gLvShade; uniform vec3 gLvNight; float lvShown = 1.0; bool lvSolid = false;
+uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; uniform vec4 gLvShade; uniform vec3 gLvNight; float lvShown = 1.0; bool lvSolid = false; /* the night outside, which no power cut puts out */ bool lvSky = false;
 float lvCeil = 4.0;
 const vec4 lvFrom = vec4( ${v4(HOODS.from)} ), lvFull = vec4( ${v4(HOODS.full)} ), lvLeak = vec4( ${v4([...HOODS.leak, 0])} );
 float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
@@ -103,8 +103,8 @@ const BEGIN = /* glsl */`
   }
   if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvRoofA; if ( gLvMore.w >= 0.0 && lvP.y > gLvBox.w + lvF * gLvGrid.w + lvCeil + 0.04 ) a = min( a, 0.5 ); lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
   #if defined( USE_FOG ) && defined( RE_Direct )
-  if ( vLvStill > 0.5 && gLvWear.z < 1.0 && lvIn > 0.5 && ( totalEmissiveRadiance.g < totalEmissiveRadiance.r * 12.0 || totalEmissiveRadiance.g < totalEmissiveRadiance.b * 4.0 ) && /* signs over the way out have a battery */ lvAt( lvP.xz, lvF ).r > -0.02 ) totalEmissiveRadiance *= gLvWear.z;
-  if ( vLvStill > 0.5 && totalEmissiveRadiance.r > 0.2 && totalEmissiveRadiance.r > totalEmissiveRadiance.b * 9.0 && totalEmissiveRadiance.g < totalEmissiveRadiance.r * 0.12 && gLvWear.z > 0.5 ) totalEmissiveRadiance *= 0.25;
+  if ( vLvStill > 0.5 && gLvWear.z < 1.0 && lvIn > 0.5 && ! lvSky && ( totalEmissiveRadiance.g < totalEmissiveRadiance.r * 12.0 || totalEmissiveRadiance.g < totalEmissiveRadiance.b * 4.0 ) && /* signs over the way out have a battery */ lvAt( lvP.xz, lvF ).r > -0.02 ) totalEmissiveRadiance *= gLvWear.z;
+  if ( vLvStill > 0.5 && totalEmissiveRadiance.r > 0.2 && totalEmissiveRadiance.r > totalEmissiveRadiance.b * 9.0 && totalEmissiveRadiance.g < totalEmissiveRadiance.r * 0.12 && gLvWear.z > 0.5 ) totalEmissiveRadiance *= 0.05; // red lamps that wait for the power to fail are dark glass
   // Relief finer than a pixel would glitter: it becomes roughness.
   float lvPx = length( fwidth( lvP ) ); vec3 lvBump = max( abs( dFdx( geometryNormal ) ), abs( dFdy( geometryNormal ) ) );
   if ( lvIn > 0.5 && vLvStill > 0.5 ) { float k = smoothstep( 0.0035, 0.022, lvPx ); geometryNormal = normalize( mix( geometryNormal, nonPerturbedNormal, k * 0.85 ) );
@@ -164,6 +164,9 @@ const LAMPS = /* glsl */`
       directLight.color = b.rgb * power; if ( max( directLight.color.r, max( directLight.color.g, directLight.color.b ) ) < 0.006 ) continue;
       directLight.direction = normalize( ( viewMatrix * vec4( L, 0.0 ) ).xyz ); directLight.visible = true; if ( dot( geometryNormal, directLight.direction ) <= 0.0 ) continue;
       directLight.color *= ( gLvMore.x > 0.5 ? lvClear( lvQ, L, D, lvF, size ) : 1.0 ) * mix( 1.0, lvA, 0.55 ); if ( gLvMore.y > 0.5 ) directLight.color *= lvBodies( lvQ, L, D, size );
+      #ifdef USE_FOG
+        if ( vLvStill < 0.5 ) { float n = 0.7 * smoothstep( 1.3, 0.8, distance( lvP, cameraPosition ) ), g = dot( directLight.color, vec3( 0.3, 0.55, 0.15 ) ); directLight.color = mix( directLight.color, vec3( 1.08, 0.98, 0.94 ) * g, n ); } // one's own hands fill the view: in red light they would be all one sees
+      #endif
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }
     if ( gLvSun.w > 0.5 && dot( lvG, gLvSun.xyz ) > 0.0 ) {
