@@ -268,7 +268,7 @@ export class Vehicle extends Entity {
     const rig = this.rig = model.userData.rig ?? rigOf(model, this.kind), s = rig.size; this.look = model.userData.look ?? {}
     this._chassis = rig.chassis; const paint = rig.paint, size = Math.max(s.x, s.z) / 2
     // Whoever drives between a chase camera and its own vehicle is seen through.
-    if (rig.mesh && paint) rig.mesh.onBeforeRender = (_r, _s, cam, _g, mat: any) => { const eye = this.g.render.rigs.find((x) => x.three === cam), k = eye?.mode === 'chase' && (eye as any).target !== this ? smooth(size + 0.5, size + 2.3, cam.position.distanceTo(this._ob.position)) : 1; if (paint.uFade.value !== k) { paint.uFade.value = k; mat.uniformsNeedUpdate = true } }
+    if (rig.mesh && paint) rig.mesh.onBeforeRender = (_r, _s, cam, _g, mat: any) => { const eye = this.g.render.rigs.find((x) => x.three === cam), k = eye?.mode === 'chase' && (eye as any).target !== this ? smooth(size + 0.8, size + 3.2, cam.position.distanceTo(this._ob.position)) : 1; if (paint.uFade.value !== k) { paint.uFade.value = k; mat.uniformsNeedUpdate = true } }
     // Where the wheels meet the ground, and the slippery box that meets everything else.
     const hx = Math.max(0.24, s.x * 0.36), hz = s.z * 0.34, w = rig.wheels, zs = w.map((x) => x.z), front = zs.length ? Math.max(...zs) : hz, back = zs.length ? Math.min(...zs) : -hz, side = Math.max(0.24, ...w.map((x) => Math.abs(x.x)))
     this.corners = front - back > 0.3 ? [[side, front], [-side, front], [side, back], [-side, back]] : [[hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz]]

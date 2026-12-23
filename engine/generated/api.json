@@ -3713,6 +3713,11 @@
      "name": "stop",
      "sig": "stop(fade?: number)",
      "doc": ""
+    },
+    {
+     "name": "volume",
+     "sig": "volume: number",
+     "doc": "Loudness, 1 is natural: for stepping back while something else is to be heard."
     }
    ]
   },
@@ -11549,6 +11554,11 @@
      "name": "covered",
      "sig": "covered(s: number, by?: number): boolean",
      "doc": "Is this sample inside a tunnel?"
+    },
+    {
+     "name": "crowds",
+     "sig": "crowds: Vector3[]",
+     "doc": "Where people stand and watch."
     },
     {
      "name": "cutAt",
@@ -26138,10 +26148,15 @@
      "optional": true,
      "doc": "Covered stretches: how many. Default one on a circuit of 600 m and more."
     },
+    "time": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Hour of the day, as for g.sky: 'night', 'dusk', 'golden', 14.5 … By night the road is lit. Default: what suits the style."
+    },
     "scenery": {
      "type": "number",
      "optional": true,
-     "doc": "Arch, stands, flags, boards, lamps, something tall ahead of every big bend: 0 none, 1 normal."
+     "doc": "Arch, stands, people at the rail, gates, landmarks, things that fly, swim and roll beside the road: 0 none, 1 normal."
     },
     "ground": {
      "type": "boolean",
