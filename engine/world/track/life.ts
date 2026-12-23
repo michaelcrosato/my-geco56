@@ -16,8 +16,10 @@ export interface Stage {
   /** Metres from the middle to the end of the shoulder. */ out(i: number): number
   /** A place beside sample i. */ side(i: number, u: number, up?: number): P3
   foot(x: number, z: number): number; wet(p: P3): boolean
-  /** May something stand beside sample i, at this place, needing this much room? */ free(i: number, p: P3, r: number): boolean
+  /** May something stand beside sample i, at this place, needing this much room? */ free(i: number, p: P3, r: number, bridge?: boolean): boolean; /** Does the road stand on pillars there? */ high(i: number): boolean
   /** Metres to the nearest edge of the road, or to something tall. */ clear(x: number, z: number): number
+  /** Is there a barrier at sample i, right (1) or left (-1)? */ walled(i: number, m: number): boolean
+  /** Something solid: half its width, height and depth. */ block(p: P3, yaw: number, w: number, h: number, d: number): void
   /** Takes plants away. */ open(x: number, z: number, r: number): void
   /** Straight places along the lap, 0..1. */ straights(count: number, need: number, gap: number): number[]
 }
@@ -28,9 +30,12 @@ type GateKind = 'bunting' | 'gantry' | 'hoop' | 'canes' | 'bricks' | 'horns'
 const GATES: Partial<Record<TrackStyle, GateKind>> = { city: 'gantry', neon: 'hoop', space: 'hoop', rainbow: 'hoop', candy: 'canes', toy: 'bricks', lava: 'horns' }
 /** Something to drive under every few seconds: that is what makes speed felt. */
 export function gates(o: Stage) {
-  const { F, S, L } = o, kind = GATES[o.name] ?? 'bunting', at = o.straights(Math.round(o.length / 125 * Math.min(1.5, o.amount)), 8, 50).map((t) => Math.floor(t * L.n)); if (!at.length) return
-  const w = Math.max(...at.map((i) => o.out(i))) + 0.7, spots: Spot[] = []
-  for (const i of at) { const a = o.side(i, w), b = o.side(i, -w); if (!o.free(i, a, 1) || !o.free(i, b, 1)) continue; spots.push({ x: L.x[i], y: o.air ? L.y[i] : Math.min(L.y[i], a[1], b[1]) - 0.1, z: L.z[i], yaw: Math.atan2(-L.dx[i], -L.dz[i]) }) } if (!spots.length) return
+  const at = o.straights(Math.round(o.length / 125 * Math.min(1.5, o.amount)), 8, 50).map((t) => Math.floor(t * o.L.n))
+  for (const high of [false, true]) build(o, at.filter((i) => o.high(i) === high), high)
+}
+function build(o: Stage, at: number[], high: boolean) {
+  if (!at.length) return; const { F, S, L } = o, kind = GATES[o.name] ?? 'bunting', w = Math.max(...at.map((i) => o.out(i))) + (high ? 0.1 : 0.7), spots: Spot[] = []
+  for (const i of at) { const a = o.side(i, w), b = o.side(i, -w); if (!o.free(i, a, 1, high) || !o.free(i, b, 1, high)) continue; spots.push({ x: L.x[i], y: o.air || high ? L.y[i] : Math.min(L.y[i], a[1], b[1]) - 0.1, z: L.z[i], yaw: Math.atan2(-L.dx[i], -L.dz[i]) }) } if (!spots.length) return
   const H = 6.6
   if (kind === 'bunting') {
     F.many(F.shape((s) => { for (const m of [1, -1]) { s.put(tube([[m * w, -0.4, 0], [m * w, H, 0]], [0.11, 0.08], { seg: 8 }), 'white'); for (let k = 0; k < 4; k++) s.put(tube([[m * w, 0.7 + k * 1.5, 0], [m * w, 1.4 + k * 1.5, 0]], 0.115, { seg: 8, open: true }), 'paint'); s.put(egg(0.17, 0.17, 0.17, { seg: 10 }), 'gold', { at: [m * w, H + 0.1, 0] }) } }), spots)
@@ -61,13 +66,30 @@ export function gates(o: Stage) {
 // ---- people at the rail ----
 /** Groups of people behind the barrier, in bends and along straights, hopping, with a flag among them. */
 export function fans(o: Stage, tones: string[]) {
-  const { F, L, rng } = o, people: Spot[] = [], flags: Spot[] = [], every = Math.max(20, Math.round(54 / L.step / Math.max(0.4, o.amount)))
+  const { F, L, rng } = o, folk = new Rng('folk'), people: Spot[] = [], flags: Spot[] = [], boards: Spot[] = [], steps: Spot[] = [], every = Math.max(20, Math.round(54 / L.step / Math.max(0.4, o.amount)))
   for (let i = 9, k = 0; i < L.n - 8; i += every, k++) {
-    const m = Math.abs(L.bend[i]) > 1 / 90 ? (L.bend[i] > 0 ? -1 : 1) : rng.chance(0.5) ? 1 : -1, n = o.low ? 6 : rng.int(9, 14), d = o.out(i) + 2.1, mid = o.side(i, m * d); if (!o.free(i, mid, 3.4)) continue; o.open(mid[0], mid[2], 3.2); const yaw = Math.atan2(L.dz[i] * m, -L.dx[i] * m)
-    for (let q = 0; q < n; q++) { const back = q % 2 ? 1.05 : 0, a = ((q >> 1) - (n - 1) / 4) * 0.82 + rng.range(-0.16, 0.16) + back * 0.4, x = mid[0] + L.dx[i] * a + L.dz[i] * -m * back, z = mid[2] + L.dz[i] * a + L.dx[i] * m * back; people.push({ x, y: (o.air ? mid[1] : o.foot(x, z)) - 0.02, z, yaw: yaw + rng.range(-0.35, 0.35), s: rng.range(1.02, 1.26), color: rng.pick(tones) }) }
-    const x = mid[0] + L.dx[i] * n * 0.24, z = mid[2] + L.dz[i] * n * 0.24; flags.push({ x, y: o.foot(x, z) - 0.05, z, yaw: 0.5 + rng.range(-0.2, 0.2), s: 0.8, color: rng.pick(o.S.trim) })
+    const m = Math.abs(L.bend[i]) > 1 / 90 ? (L.bend[i] > 0 ? -1 : 1) : rng.chance(0.5) ? 1 : -1, n = o.low ? 6 : folk.int(9, 14), d = o.out(i) + 2.1, mid = o.side(i, m * d); if (!o.free(i, mid, 3.4)) continue; o.open(mid[0], mid[2], 3.2); const yaw = Math.atan2(L.dz[i] * m, -L.dx[i] * m)
+    // Where no barrier stands, a board does: people are never run through.
+    if (!o.walled(i, m)) { const p = o.side(i, m * (o.out(i) + 1)); boards.push({ x: p[0], y: p[1] - 0.05, z: p[2], yaw: yaw, s: 1.25, sy: 0.8 }); o.block(p, yaw, 3.2, 0.7, 0.2) }
+    const floor = o.air ? mid[1] : Math.max(...[-3, 0, 3].map((a) => o.foot(mid[0] + L.dx[i] * a, mid[2] + L.dz[i] * a))); steps.push({ x: mid[0], y: floor - 0.1, z: mid[2], yaw })
+    for (let q = 0; q < n; q++) { const back = q % 2 ? 1.05 : 0, a = ((q >> 1) - (n - 1) / 4) * 0.82 + folk.range(-0.16, 0.16) + back * 0.4, x = mid[0] + L.dx[i] * a + L.dz[i] * -m * back, z = mid[2] + L.dz[i] * a + L.dx[i] * m * back; people.push({ x, y: floor + (q % 2 ? 1 : 0.5), z, yaw: yaw + folk.range(-0.35, 0.35), s: folk.range(1.02, 1.26), color: folk.pick(tones) }) }
+    const x = mid[0] + L.dx[i] * n * 0.24, z = mid[2] + L.dz[i] * n * 0.24; flags.push({ x, y: o.foot(x, z) - 0.05, z, yaw: 0.5 + folk.range(-0.2, 0.2), s: 0.8, color: folk.pick(o.S.trim) })
   }
-  F.many(F.person(), people, { mat: 'crowd', shadow: false, far: F.person(true) }); F.many(F.flag(), flags, { mat: 'flag', shadow: false })
+  F.many(F.shape((s) => { for (const [h, z] of [[0.6, 0], [1.1, -1.05]]) { s.put(rbox(7.6, h, 1.05, 0.05), { c: '#b9bcc4', r: 0.85 }, { at: [0, h / 2, z] }); s.put(rbox(7.62, 0.12, 1.07, 0.03), 'paint', { at: [0, h - 0.05, z] }) } }), steps); F.many(F.banner(), boards); F.many(F.person(), people, { mat: 'crowd', shadow: false, far: F.person(true) }); F.many(F.flag(), flags, { mat: 'flag', shadow: false })
+}
+
+// ---- a street ----
+/** Behind the wall of a street: trees, parked cars, hoardings that shine at night. */
+export function street(o: Stage) {
+  const { F, L, S } = o, dice = new Rng('street'), trees: Spot[] = [], cars: Spot[] = [], boards: Spot[] = [], fit = (i: number, m: number, d: number, r: number): P3 | undefined => { const p = o.side(i, m * (o.out(i) + d)); return o.free(i, p, r, true) && o.clear(p[0], p[2]) > r * 0.6 ? [p[0], o.foot(p[0], p[2]), p[2]] : undefined }
+  for (const m of [1, -1]) for (let i = 5, k = 0; i < L.n - 4; i += 5, k++) {
+    const yaw = Math.atan2(L.dx[i], L.dz[i]); if (k % 2) { const p = fit(i, m, 1.9, 1); if (p) trees.push({ x: p[0], y: p[1], z: p[2], yaw: dice.range(0, 6), s: dice.range(0.85, 1.25), color: dice.pick(['#4f9a3e', '#63ab45', '#7ab648', '#3f8a48']) }) }
+    if (dice.chance(0.62)) { const p = fit(i, m, 4.9, 1.2); if (p) cars.push({ x: p[0], y: p[1], z: p[2], yaw: yaw + (m > 0 ? 0 : Math.PI), color: dice.pick(['#e8453a', '#2f7de0', '#f4c430', '#f2f2ee', '#2fa36b', '#ff8a3a', '#30343e']) }) }
+    if (k % 9 === 4) { const p = fit(i, m, 7.5, 3); if (p) boards.push({ x: p[0], y: p[1], z: p[2], yaw: Math.atan2(-L.dx[i] - L.dz[i] * -m * 0.45, -L.dz[i] + L.dx[i] * -m * 0.45), color: dice.pick(PAINTS) }) }
+  }
+  F.many(F.shape((s) => { s.put(tube([[0, 0, 0], [0.05, 1.5, 0], [0, 2.8, 0]], [0.17, 0.12, 0.09], { seg: 7 }), { c: '#6b4a32', r: 0.95 }); for (const [x, y, z, r] of [[0, 3.7, 0, 1.45], [0.75, 3.1, 0.4, 0.95], [-0.7, 3.2, -0.3, 1], [0.1, 4.7, -0.2, 0.95]]) s.put(warp(egg(r, r * 0.88, r, { seg: 11 }), (a, b, c) => { const k = 1 + 0.09 * Math.sin(a * 5 + b * 4) + 0.07 * Math.sin(c * 6); return [a * k, b * k, c * k] }), 'own', { at: [x, y, z] }); s.put(rbox(1.3, 0.5, 1.3, 0.1), { c: '#d8d2c6', r: 0.8 }, { at: [0, 0.25, 0] }) }), trees)
+  F.many(F.shape((s) => { s.put(warp(rbox(1.8, 0.62, 4.1, 0.24, 3), (x, y, z) => [x * (1 - Math.abs(z) * 0.03), y, z]), 'own', { at: [0, 0.62, 0] }); s.put(warp(rbox(1.56, 0.62, 2.2, 0.2, 3), (x, y, z) => [x * (y > 0 ? 0.86 : 1), y, z * (y > 0 ? 0.76 : 1)]), 'glass', { at: [0, 1.16, -0.15] }); s.put(rbox(1.3, 0.07, 1.4, 0.03), 'own', { at: [0, 1.48, -0.15] }); for (const x of [-0.8, 0.8]) { for (const z of [-1.25, 1.25]) s.put(lathe([[0.34, -0.11], [0.36, 0], [0.34, 0.11]], 14), 'rubber', { at: [x, 0.34, z], rot: [0, Math.PI / 2, 0] }); s.put(rbox(0.32, 0.14, 0.06, 0.02), 'lamp', { at: [x * 0.72, 0.68, 2.03] }); s.put(rbox(0.32, 0.12, 0.06, 0.02), { c: '#c81e1e', r: 0.3, g: 0.5 }, { at: [x * 0.72, 0.72, -2.03] }) } }), cars)
+  F.many(F.shape((s) => { for (const x of [-1.9, 1.9]) s.put(rbox(0.26, 4.2, 0.26, 0.04), 'dark', { at: [x, 2.1, -0.15] }); s.put(rbox(7, 3.6, 0.3, 0.1, 2), 'white', { at: [0, 5.6, 0] }); s.put(rbox(6.6, 3.2, 0.12, 0.05), 'own', { at: [0, 5.6, 0.13] }); for (let k = 0; k < 3; k++) s.put(plate([[-0.8, 1], [0.1, 1], [0.9, 0], [0.1, -1], [-0.8, -1], [0, 0]], 0.05, 0.01), { c: '#ffffff', r: 0.4, g: 0.9 }, { at: [-1.9 + k * 1.75, 5.6, 0.22] }); for (const x of [-2.4, 0, 2.4]) s.put(rbox(0.5, 0.12, 0.3, 0.04), 'lamp', { at: [x, 7.55, 0.4] }) }), boards)
 }
 
 // ---- things that move ----

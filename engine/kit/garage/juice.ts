@@ -26,7 +26,7 @@ export class Juice {
     v.on('honk', () => say('horn', 0.8, v.kind === 'truck' ? 0.7 : v.kind === 'kart' || v.kind === 'bike' ? 1.3 : 1)); v.on('slipstream', () => say('whoosh', 0.7)); v.on('reset', () => { say('teleport', 0.5); cam()?.cut() }); v.on('nearmiss', ({ side }: any) => { say('whoosh', 0.9, 1.35); near()?.input.rumble(0.22, 0.09); const c = cam(); if (c) { c.shake(0.09); c.punch(1.6) } void side }); v.on('splash', () => say('splash', 1)); v.on('remove', () => this.stop())
   }
   private get g(): any { return this.v.g }
-  private get dust() { const s = this.v.surface; return s === 'grass' ? '#8f9a62' : s === 'sand' || s === 'packed' ? '#e2c892' : s === 'snow' || s === 'piste' ? '#f4f8ff' : s === 'dirt' || s === 'path' ? '#b08a62' : '#c9c6c2' }
+  private get dust() { const s = this.v.surface; return s === 'grass' ? '#8f9a62' : s === 'sand' || s === 'packed' ? '#e2c892' : s === 'snow' || s === 'piste' ? '#dbe9ff' : s === 'dirt' || s === 'path' ? '#b08a62' : '#c9c6c2' }
   /** A point of the vehicle in the world, into _a. */
   private at(x: number, y: number, z: number) { const v = this.v; _a.copy(v.pos).addScaledVector(v.up, y); _b.set(x, 0, z).applyQuaternion(v.quat); _a.add(_b) }
   frame(dt: number) {

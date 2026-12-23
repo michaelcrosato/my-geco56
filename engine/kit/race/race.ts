@@ -139,6 +139,7 @@ export class Race {
     const local = this.racers.filter((r) => r.player?.local), n = Math.max(1, Math.min(4, local.length)); if (n > 1 || g.render.rigs.length > 1) g.render.split(n); local.forEach((r, i) => { r.player!.view = i; r.vehicle.view() }); if (o.hud !== false && !demo) for (const r of local) this.huds.push(new RaceHud(this, r.player!, r))
     if (!local.length) this.watch(); if (o.ghost) this.ghost = new Ghost(this, o.ghost); T.signal(0); if (o.countdown === false || demo) { this.time = 0; this.start() } else if (o.intro !== false && !(this.people < 1)) this.show.begin(); else this.state = 'count'
     if (o.lessons !== false && !demo) for (const h of this.huds) if (h.r.vehicle.tune.charge && h.r.vehicle.tune.drift > 0 && !g.save.$drift) this.teach(h)
+    if (o.lessons !== false && !demo && !g.save.$item && g.inputs.index.has('item')) for (const h of this.huds) this.hand(h)
     if (!demo) { this.answer(); if (this.people === 1) (g as any).replay?.keep?.(6) }
     g.onEnd(() => this.items._free())
   }
@@ -167,6 +168,11 @@ export class Race {
   async pause(seconds: number) { const t = this.g.time; let gone = false; this.g.onEnd(() => { gone = true }); await this.g.until(() => gone || this.g.time - t > seconds || this.g.time - t > 0.9 && this.anyPress()); return !gone }
   /** @internal the results are over: buttons and display come back */ curtain() { (this.g as any).filming = false; this.g.emit('filming', false) }
   /** @internal somebody's face in an element */ face(el: HTMLElement, r: Racer) { const ui = (this.g as any).ui; if (!ui?.studio || !(r.vehicle.rig.head || r.vehicle.rider)) return; guard('race faces', () => { r.vehicle._pose = 40; ui.studio.face(el, r.vehicle.rider ?? r.vehicle).spin = false }) }
+  /** Whoever holds something and does nothing with it is told which button uses it, until they have found it once. */
+  private hand(h: RaceHud) {
+    const { g } = this, hud = (h.player as any).hud ?? g.hud; let told = 0, used = false; g.on('item', (r: Racer) => { if (r === h.r) { used = true; g.save.$item = 1 } })
+    g.update(() => { const r = h.r; if (used || told > 2 || !r.item || r.done || r.heldFor < 1.4 + told * 4) return; told++; const d = this.items.defs[r.item]; hud?.hint?.(`[item] uses the *${d.label}*`, { seconds: 4, done: () => used || !r.item }) })
+  }
   /** Drifting is learned by doing it: a word before the first bend, another before the second, and never again once it has worked. */
   private teach(h: RaceHud) {
     const { g, track: T } = this, v = h.r.vehicle, hud = (h.player as any).hud ?? g.hud; if (!g.inputs.index.has('drift')) return; let step = 0, last = -99, stop = false

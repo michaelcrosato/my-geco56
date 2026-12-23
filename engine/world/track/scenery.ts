@@ -7,7 +7,7 @@ import type { Furniture, Spot } from './furniture'
 /** A place beside the road: how far it is from every stretch of it, and the ground there. */
 export interface Site { /** Places beside the road, about every so many metres on both sides, this far from its edge. */ along(step: number, away: number): { x: number; z: number; yaw: number }[]; /** Metres to the nearest edge of the road. */ clear(x: number, z: number): number; ground(x: number, z: number): number }
 export interface Tower { x: number; y: number; z: number; yaw: number; w: number; h: number; d: number; color: string }
-const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), Y = new Vector3(0, 1, 0), WALLS = ['#b9aa98', '#a8705a', '#8d9aa8', '#d3cbbd', '#7f6a5e', '#9fb0b8', '#c9a27c', '#6f7c8c']
+const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), Y = new Vector3(0, 1, 0), WALLS = ['#d8c4a0', '#c2694a', '#8fa8bd', '#eadfca', '#a5563f', '#9cc0c4', '#e0a868', '#7f93ad', '#d98d6a', '#f0d9a8']
 
 /** Rows of buildings: low ones near the road, towers behind. */
 export function skyline(site: Site, rng: Rng, neon: boolean): Tower[] {
