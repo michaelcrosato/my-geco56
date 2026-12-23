@@ -79,7 +79,7 @@ export class Animator {
   constructor(readonly rig: Rig, root: Object3D) {
     const by = new Map<string, Object3D>(); root.traverse((o) => { if ((o as Bone).isBone) by.set(o.name, o) })
     this.bones = rig.names.map((n) => by.get(n) ?? new Object3D()); const n = rig.names.length; this.q = new Float32Array(n * 4); this.p = new Float32Array(n * 3); this.touched = new Uint8Array(n)
-    const h = this.bones[rig.bones.hips]; this.scale = h && rig.restP[rig.bones.hips * 3 + 1] ? h.position.y / rig.restP[rig.bones.hips * 3 + 1] || 1 : 1; if (!isFinite(this.scale) || this.scale < 0.2 || this.scale > 5) this.scale = 1
+    const h = this.bones[rig.bones.hips], o = rig.bones.hips * 3; this.scale = h ? h.position.length() / Math.hypot(rig.restP[o], rig.restP[o + 1], rig.restP[o + 2]) || 1 : 1; if (!isFinite(this.scale) || this.scale < 0.2 || this.scale > 5) this.scale = 1
     this.restP = new Float32Array(n * 3); this.bones.forEach((b, i) => b.position.toArray(this.restP, i * 3))
   }
   private restP: Float32Array

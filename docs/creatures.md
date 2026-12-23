@@ -8,7 +8,7 @@ const foe = g.creature('slime', { pos: [6, 0], seed: 4, hp: 30, team: 'wild' }) 
 const odd = g.creature({ body: 'pear', eyes: 'big', eyeCount: 3, horns: 'ram', arms: 'long', color: 'teal' })
 const newcomer = g.creature({ seed: 77 })                                  // any number: somebody new
 ```
-No download, one draw call.
+One draw call.
 
 ## Kinds
 **Animals** panda pig cat dog bear rabbit frog penguin chick cow fox koala tiger elephant sheep mouse monkey duck owl lion wolf horse deer raccoon squirrel hedgehog turtle giraffe unicorn dinosaur dragon · **small and wet** bee ladybug spider crab fish shark octopus bat · **monsters** slime ghost monster imp golem alien robot · **scary** shade stalker lurker · **things** mushroom cactus pumpkin snowman strawberry carrot egg
@@ -69,8 +69,9 @@ g.camera.follow(g.all('player'), 'group')
 A shove by rules of your own: leave out `control`, and in its `update` call `c.move(p.input.dir, true)` and `if (p.input.pressed('dash')) c.dash({ dir: p.input.dir, speed: 12 })`. Rounds, falling off, winning: docs match.
 
 ## Good to know
+- Realistic horror: docs horror.
 - `physics: 'ball'` has momentum, `physics: 'none'` is a model you move yourself. It stands on ground close below and holds on to edges beside it (giants: `play('hang')`).
 - Riders: `kart.attach(c, [0, 0.4, 0])`.
 - Bosses: `tall: 4, speed: 1.5`, `expression('furious')`, `play('roar')`, `strike({ move: 'heavy' })`. Behind the stage: `tall: 9, physics: 'none'` and `await boss.reach(hero)`.
-- Do not await looping moves such as `dance`.
+- Never await looping moves (`dance`).
 - A new form takes 30 ms, once: make unusual ones when the scene starts.

@@ -19,7 +19,7 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 
 **Events**: `hero.on('land' | 'jump' | 'step' | 'hurt' | 'death' | 'strike' | 'fell', fn)`. `fell`: dropped out of the world and was put back to where they last stood; others who do that die.
 
-**Other bodies**: animals, monsters: `g.creature` (docs: creatures). Any `.glb` with a skeleton in your game's `assets/` works by its file name, its clips by the shared names.
+**Realistic people and horror creatures** (`real_nurse_f`, `gaunt`, 25 more): docs horror. **Other bodies**: animals, monsters: `g.creature` (docs: creatures). Any `.glb` with a skeleton in your game's `assets/` works by its file name, its clips by the shared names.
 
 ## Pitfalls
 - Set `team` on both sides, or enemies hurt each other.
