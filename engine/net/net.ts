@@ -165,7 +165,7 @@ export class Net {
       over: (why) => { this.why = why; session.stop(); if (this.room === room) this.room = this.session = undefined; this.mark(''); this.tell(why ? 'over' : 'left') },
     })
     const session: Session = this.session = new Session({ g: this.g, room, rules: this.rules, own: this.own, go: this.go, event: (kind, p) => {
-      if (kind === 'start' || kind === 'stop') { const on = kind === 'start', shell = (this.g as any).ui?.shell; this.g.pace = on ? () => session.advance() : undefined; if (shell) { shell.online = on; if (on) { shell.seated = true; shell.acted = false } } if (on) this.sayWhatRuns(shell); else this.alone(); room.facts = { playing: on }; if (room.leads) room.share() }
+      if (kind === 'start' || kind === 'stop') { const on = kind === 'start', shell = (this.g as any).ui?.shell; this.g.pace = on ? () => session.advance() : undefined; if (shell) { shell.online = on; if (on) { shell.seated = true; shell.acted = false } } if (on) this.sayWhatRuns(shell); else this.alone(); room.facts = { ...room.facts, playing: on }; if (room.leads) room.share() }
       this.tell(kind, p)
     } })
     return room
@@ -179,6 +179,8 @@ export class Net {
     if (code.length !== 4 || [...code].some((c) => !LETTERS.includes(c))) { this.leave(); this.why = `${code || 'That'} is not the code of a room. A code has four letters, and never A, E, I, L, O, Q, U or V.`; this.tell('over'); return false }
     const r = this.make(); await r.join(code); if (r.status === 'open') this.mark(code); return r.status === 'open'
   }
+  /** For the host: tells everybody what the room is about to play: whom the computer plays, and the rules in words. */
+  tellFacts(o: Record<string, any>) { const r = this.room; if (!r?.leads || Object.entries(o).every(([k, v]) => JSON.stringify(r.facts[k]) === JSON.stringify(v))) return; r.facts = { ...r.facts, ...o }; r.share() }
   /** Tells the others whether the people at this device are ready. */
   ready(on = true) { this.room?.update({ ready: on }) }
   /** For the host: starts the game for everyone in the room. */
@@ -197,7 +199,7 @@ export class Net {
     const code = /[#&]room=([a-z]{4})\b/i.exec(location.hash)?.[1]?.toUpperCase(); if (!code || !this.enabled) return
     let was: any; try { was = (performance.getEntriesByType('navigation')[0] as any)?.type === 'reload' && JSON.parse(sessionStorage.getItem(TAB) ?? 'null') } catch { /* no storage here */ }
     if (was?.code === code) this.id = was.id
-    this.lobby.open(); this.join(code).then((ok) => { if (!ok && was?.code === code && was.host) this.create(code) })
+    const back = was?.code === code; void this.lobby.enter(async () => { const ok = await this.join(code); if (!ok && back && was.host) await this.create(code) }, code, back)
   }
   /** Back to playing alone. In the middle of a scene the computer takes over for everybody else. */
   private alone() {
@@ -213,6 +215,8 @@ export class Net {
       const taken = new Set(seats.slice(0, i).map((x) => x.data?.[k])), fine = (id: any) => c.items.some((x: any) => x.id === id) && (c.same || !taken.has(id)); if (fine(s.data?.[k])) return
       const free = c.items.filter((x: any) => !x.locked && fine(x.id)), list = free.length ? free : c.items; s.data = { ...s.data, [k]: list[(seed + i * 7) % list.length].id }
     })
+    // The computer goes by the name of whom it plays, as in the lobby at home.
+    for (const s of seats) if (s.bot && /^CPU \d+$/.test(s.name)) for (const [k, c] of Object.entries((this.g.config as any).menu?.picks ?? {}) as [string, any][]) { const it = c.items.find((x: any) => x.id === s.data?.[k]); if (!it?.model && !it?.image) continue; let name = it.label; for (let i = 2; seats.some((x) => x !== s && x.name === name); i++) name = `${it.label} ${i}`; s.name = name; break }
   }
   /** The end screens want to know which mode and level this is, on every machine. */
   private sayWhatRuns(shell: any) { const p = this.session?.scene?.params ?? this.params, m = (this.g.config as any).menu; if (!shell?.run || !m) return; const mode = m.modes?.find((x: any) => x.id === p?.mode), list = mode?.levels === false ? [] : mode?.levels ?? m.levels ?? []; shell.run = { mode, level: list.find((x: any) => x.id === p?.level), list } }

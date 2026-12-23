@@ -164,6 +164,8 @@ export class Ui {
   onFit(fn: () => void) { this.fit.add(fn); fn(); return () => { this.fit.delete(fn) } }
 
   // ---- small services ----
+  /** The screen that one put now will lie over. */
+  under(own = false) { const l = this.nav.layers, p = this.shell.pausing, i = p && !own ? l.indexOf(p.layer) - 1 : l.length - 1; return l[i]?.el.closest<HTMLElement>('.ui-screen') ?? undefined }
   /** Puts a screen over the others. What the game opens while it is paused waits under the pause menu; own says that the pause menu opened it. */
   put(el: HTMLElement, own = false) { const p = this.shell.pausing; this.el.insertBefore(el, p && !own && p.el.isConnected ? p.el : this.el.querySelector(':scope>.ui-wipe')) }
   icon(name: string | undefined, cls = '') { return name ? `<span class="ic ${cls}">${/^\s*</.test(name) ? name : iconSvg(this.g, name)}</span>` : '' }

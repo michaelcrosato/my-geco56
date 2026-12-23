@@ -1,7 +1,7 @@
 // Choosing things: shops, upgrades, characters, levels, and players who join and choose side by side.
 import type { Player } from '../input/input'
 import type { Layer } from './nav'
-import { bars, lobby, type LobbyOptions } from './seats'
+import { bars, lobby, SeatCard, Strip, type LobbyOptions } from './seats'
 import { entries } from './shell'
 import type { Ui } from './ui'
 import type { Shot } from './studio'
@@ -120,7 +120,7 @@ export class MenuBox {
 
   /** Shows cards and calls back with the id, or null. */
   show(o: Show, then: (id: string | null) => void) {
-    const { ui } = this, { g } = ui, S = ui.shell, el = div(`ui-screen ui-pickscreen ${o.live ? 'live' : ''}`), under = ui.nav.top?.el.closest('.ui-screen'), veil = ![...ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')); if (veil) { const v = div('ui-veil'), much = o.veil ?? (o.live ? 0.2 : undefined); if (much !== undefined) v.style.setProperty('--v', String(clamp(much))); el.appendChild(v) }
+    const { ui } = this, { g } = ui, S = ui.shell, el = div(`ui-screen ui-pickscreen ${o.live ? 'live' : ''}`), under = ui.under(), veil = ![...ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')); if (veil) { const v = div('ui-veil'), much = o.veil ?? (o.live ? 0.2 : undefined); if (much !== undefined) v.style.setProperty('--v', String(clamp(much))); el.appendChild(v) }
     this.part(el, o.player)
     if (o.title) el.appendChild(div('', esc(o.title), 'h2')); if (o.text) el.appendChild(div('txt', ui.rich(o.text, o.player), 'p'))
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
@@ -166,6 +166,9 @@ export class MenuBox {
     return div('ui-say', `<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="best">${ui.rich(it.best)}</span>` : ''}${typeof it.locked === 'string' ? `<p class="why">${ui.rich(it.locked)}</p>` : it.text ? `<p>${ui.rich(it.text)}</p>` : ''}${it.facts?.length ? `<dl class="facts">${it.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${ui.rich(v)}</dd></div>`).join('')}</dl>` : ''}${bars(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : it.note === ui.shell.word('using') ? `<span class="bolt">${ui.icon('check')}</span>` : ''}`)
   }
 
+  /** @internal a seat and the strip of faces, for the lobby of the net module */
+  seat(i: number) { return new SeatCard(this.ui, i) }
+  /** @internal */ strip(pick: (i: number) => void) { return new Strip(this.ui, pick) }
   /** Everyone joins with their own device, chooses, and says when they are ready. */
   lobby(o: LobbyOptions, go: () => void) { this.seatsLive = lobby(this.ui, o, () => { this.seatsLive = undefined; go() }) }
 }

@@ -375,10 +375,10 @@ export class Shell {
 
   // ---- sheets: panels over everything ----
   sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean } = {}): Sheet {
-    const ui = this.ui, under = ui.nav.top, el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
+    const ui = this.ui, had = ui.under(!o.game), el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
     el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*880)'
     p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, !o.game)
-    const body = p.querySelector<HTMLElement>('.body')!, had = under?.el.closest<HTMLElement>('.ui-screen'); had?.classList.add('under'); const go = !this.g.demo && !this.online ? ui.hold() : undefined
+    const body = p.querySelector<HTMLElement>('.body')!; had?.classList.add('under'); const go = !this.g.demo && !this.online ? ui.hold() : undefined
     let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
     const layer: Layer = { el, at: null, own: !o.game, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
     p.querySelector('.ui-x')!.addEventListener('pick', () => layer.back!())

@@ -111,7 +111,7 @@ export class Session {
   }
   private seatFor(m: Member, sub: number): Seat { return { peer: m.id, sub, name: sub ? `${m.name} ${sub + 1}` : m.name, bot: false, data: copy(m.data?.[sub]) } }
   private fill(seats: Seat[], seed: number) {
-    if (this.h.rules.bots) for (let n = 1; seats.length < this.h.rules.max; n++) if (!seats.some((s) => s.name === `CPU ${n}`)) seats.push({ peer: '', sub: 0, name: `CPU ${n}`, bot: true })
+    if (this.h.rules.bots) for (let n = 1; seats.length < this.h.rules.max; n++) if (!seats.some((s) => s.name === `CPU ${n}`)) seats.push({ peer: '', sub: 0, name: `CPU ${n}`, bot: true, data: copy(this.room.facts.bots?.[n - 1]) })
     this.h.rules.outfit(seats, seed)
   }
   private sharedNow() { return Object.fromEntries([...this.h.rules.shared].map(([k, x]) => [k, plain(x.get(), k)])) }
