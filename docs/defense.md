@@ -41,7 +41,7 @@ const help = s.giant({ side: 'friend', look: 'foot', cloth: '#c0392b', label: 'G
 ## Balance
 `./geco play my-game --auto --each levels` plays every level on every difficulty with a careful, a casual and a clumsy builder and says `Fits`, `Too easy` or `Too hard: jump from level 1 to 2`, with the numbers to change. Go on until it fits:
 - **Level one** on Normal: the casual builder keeps half the lives or more, the clumsy one a third. **Level two**: the casual one wins just so. **Each later level** costs a little more. **The last one** on Normal leaves the careful builder about a third of the lives; Hard may beat both.
-- `waves: 10` follows that curve by itself through `menu.levels` (measured with six towers, 150 gold and 30 more a level, three seeds: casual keeps 84, 80, 51, 24 %, careful 100, 78, 73, 44 %). Your own lists: raise `hp` on late waves (1.2 to 1.6 in level one, up to 2.5 in the last), give 20 to 40 more gold per level.
+- `waves: 10` follows that curve by itself through `menu.levels` (six towers, 150 gold and 30 more a level, five seeds: careful keeps 100, 77, 87, 31 %, casual 96, 68, 72, 63 %, clumsy 79, 33, 49, 17 %). Your own lists: raise `hp` on late waves (1.2 to 1.6 in level one, up to 2.5 in the last), give 20 to 40 more gold per level.
 - One new thing per wave, the tower against it before.
 - Set pieces that help weigh as much as two towers: with a train or a friendly giant put `hp` 1.2 higher. A boss costs 10 lives: his `hp` decides the last wave alone, change it in steps of 0.2.
 
