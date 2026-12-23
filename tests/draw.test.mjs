@@ -14,7 +14,9 @@ const CAST = `g.character('knight_m', { pos: [0, 4], hold: 'sword_1' }); g.chara
 test('a game that nobody looks at does and counts the same as one that is drawn', async () => {
   const out = []; for (const blind of [false, true]) { const s = await play(`g.sky({ weather: 'rain' }); g.world({ biome: 'forest', size: 100, seed: 5 }); ${CAST}; g.water({ level: 0.4, area: { at: [15, 15], r: 4 } }); g.creature('cat', { pos: [4, 8] }).move({ x: 0, z: 1 })`, { sees: !blind, blind, page: { width: 240, height: 135 } }); await s.run(1); out.push(await s.eval((g) => ({ calls: g.render.gl.info.render.calls, triangles: g.render.gl.info.render.triangles, shaders: g.render.gl.info.programs.length, at: g.entities.map((e) => e.pos.toArray()) }))); assert.deepEqual(await s.errors(true), []); await s.close() }
   const [n, m] = out.map((x) => x.triangles); assert.ok(out[0].calls > 30 && n > 1e4 && Math.abs(n - m) < n * 0.002, `${n} triangles drawn, ${m} counted blind`) // a spark more or less is no mistake
-  assert.deepEqual({ ...out[1], triangles: n }, out[0])
+  // Where the processor draws, a last pass smooths the edges instead of several samples: one call and one shader more.
+  for (const k of ['calls', 'shaders']) assert.ok(Math.abs(out[0][k] - out[1][k]) <= 1, `${k}: ${out[0][k]} drawn, ${out[1][k]} blind`)
+  assert.deepEqual(out[1].at, out[0].at)
 })
 test('the listener hears a shader that is wrong', async () => {
   const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({ fragmentShader: 'void main() { gl_FragColor = nonsense; }' })), { pos: [0, 1, 0] })`, { sees: true, page: { width: 240, height: 135 } })
