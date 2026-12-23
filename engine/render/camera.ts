@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Vector4, Euler, Matrix4 } from 'three'
+import { Box3, CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Vector4, Euler, Matrix4 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
@@ -94,7 +94,7 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 }
 /** Metres of view for a hero of some height: a grown person fills 12 to 18 % of the picture, small ones are seen closer, but with room to jump. */
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
-const _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, -0.24, 0.3, 0.6, 0.9]
+const _box = new Box3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, -0.24, 0.3, 0.6, 0.9]
 
 /** What the chase view reads from the thing it follows, if it is there. */
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean }
@@ -137,7 +137,7 @@ export class CameraRig {
     this.distance = this.fits ? see! / 2 / Math.tan((opt.fov ?? DEFAULTS[mode].fov) * Math.PI / 360) : opt.distance ?? DEFAULTS[mode].distance; if (!same) this.dolly = 1
     // From one way of looking to another it glides, unless there was nothing to look at before.
     if (!same && was !== 'free' && !this.fresh && (opt.blend ?? 0.7) > 0 && !this.film) this.from = { p: cam.position.clone(), q: cam.quaternion.clone(), t: 0, s: opt.blend ?? 0.7, at: this.aim.clone(), fov: cam.fov }
-    if (!same) { this.pitch = opt.pitch ?? DEFAULTS[mode].pitch; this.yaw = opt.yaw ?? (mode === 'iso' ? Math.PI * 0.75 : mode === 'side' ? (target as any).skills?.plane === 'z' ? Math.PI / 2 : Math.PI : target instanceof Entity && (mode === 'third' || mode === 'first' || mode === 'chase') ? target.yaw : 0); this.fresh = true }
+    if (!same) { this.pitch = opt.pitch ?? DEFAULTS[mode].pitch + (mode === 'group' && cam.aspect < 1 ? 0.28 : 0); this.yaw = opt.yaw ?? (mode === 'iso' ? Math.PI * 0.75 : mode === 'side' ? (target as any).skills?.plane === 'z' ? Math.PI / 2 : Math.PI : target instanceof Entity && (mode === 'third' || mode === 'first' || mode === 'chase') ? target.yaw : 0); this.fresh = true }
     return this
   }
   /** @internal How often the game has placed the view itself, and whether a test holds it. */ looks = 0; held = false
@@ -236,10 +236,7 @@ export class CameraRig {
     const at = _a
     if (T instanceof Entity) { at.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); speed = Math.hypot(T.vel.x, T.vel.z); if ((T as any).pivot && !T.parent) at.y += (T as any).mover?.lift ?? 0 }
     else if (Array.isArray(T)) {
-      const alive = T.filter((e) => e.alive); const list = alive.length ? alive : T; const lo = _b.set(Infinity, Infinity, Infinity), hi = _c.set(-Infinity, -Infinity, -Infinity)
-      for (const e of list) { lo.min(e._ob.position); hi.max(e._ob.position) }
-      at.copy(lo).add(hi).multiplyScalar(0.5); const span = Math.max(hi.x - lo.x, (hi.z - lo.z) * 1.4, (hi.y - lo.y) * 1.6)
-      const want = clamp((span * 0.62 + 5) / Math.tan(fov * Math.PI / 360) / Math.min(1.35, Math.max(0.5, cam.aspect)), o.zoom?.[0] ?? this.distance, o.zoom?.[1] ?? 80); this.near = this.fresh ? want : damp(this.near, want, 2.5, dt)
+      const alive = T.filter((e) => e.alive), want = this.frame(alive.length ? alive : T, fov, at); this.near = this.fresh ? want : damp(this.near, want, want > this.near ? 4.5 : 1.8, dt)
     } else if (T) at.copy(T)
     // The point it aims at: eased, with height eased more, so steps and hops do not jolt the picture.
     const h = o.height ?? ((T as any)?.eye && this.mode !== 'top' && this.mode !== 'iso' && this.mode !== 'group' ? (T as any).eye * (this.mode === 'first' ? 1 : 0.92) : D.height)
@@ -252,7 +249,7 @@ export class CameraRig {
       else if (on) this.level += d * (1 - Math.exp(-4.2 * dt)); else if (d > up) this.level += (d - up) * (1 - Math.exp(-9 * dt)); else if (d < -0.4) this.level += (d + 0.4) * (1 - Math.exp(-10 * dt))
       this.look1 = damp(this.look1, !on && T.vel.y < -9 ? clamp((T.vel.y + 9) * 0.16, -2.4, 0) : 0, 3, dt); at.y = this.level + this.look1
     }
-    at.y += h
+    if (this.mode !== 'group') at.y += h; else at.y += o.height ?? 0
     // Parts of the level may ask for another view.
     let far = cam.aspect < 1 ? this.mode === 'side' ? 1.2 : 1 : this.fits && this.g.render.height < 500 && !this.g.inputs?.devices.tv ? 0.82 : 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
       const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
@@ -313,6 +310,32 @@ export class CameraRig {
     cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.finish(dt, fov); this.fresh = false
   }
+  // What several fight on: a platform, a ring, a deck.
+  private stage?: Entity; private stageT = 0; private ring = new Vector4(); private deck = 0; private round_ = false; /** Metres to the farthest thing that matters in a view of several. */ private deep = 0
+  private look4 = new Vector4()
+  /** The closest view that holds all of them, with air around them and room for what the display shows at the top and the bottom; and all of what they stand on when they are spread over it. Puts what it aims at into at and returns the distance. */
+  private frame(list: Entity[], fov: number, at: Vector3): number {
+    const cam = this.three, tall = cam.aspect < 1 ? Math.min(1.45, 1 + (1 - cam.aspect) * 0.75) : 1, ty = Math.tan(Math.min(105, fov * tall) * Math.PI / 360), tx = ty * cam.aspect * 0.93, up = ty * 0.78, down = ty * (cam.aspect < 1 ? 0.6 : 0.8), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch), W = this.look4
+    // Camera axes: right, up, forward. Each point pushes the four sides of the picture outwards.
+    const o = list[0]._ob.position; W.set(-1e9, 1e9, -1e9, 1e9); let far = 0, H = 0; const push = (x: number, y: number, z: number) => { x -= o.x; y -= o.y; z -= o.z; const r = -cy * x + sy * z, f0 = sy * x + cy * z, u = y * cp + f0 * sp, f = f0 * cp - y * sp; W.x = Math.max(W.x, r - f * tx); W.y = Math.min(W.y, r + f * tx); W.z = Math.max(W.z, u - f * up); W.w = Math.min(W.w, u + f * down); far = Math.max(far, f) }
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const e of list) { const p = e._ob.position, h = (e as any).height ?? 1.4, r = ((e as any).radius ?? 0.4) + h * 0.6; H = Math.max(H, h); for (const [a, b] of [[-r, -r], [r, -r], [-r, r], [r, r]]) { push(p.x + a, p.y, p.z + b); push(p.x + a, p.y + h * 1.3, p.z + b) } x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z) }
+    if (this.fresh || (this.stageT -= 1) <= 0) { this.stageT = 30; this.find(list) }
+    const z = this.o.zoom, least = z?.[0] ?? this.o.distance ?? Math.max(5, 4.4 * H / 2 / ty), most = z?.[1] ?? 80, fit = () => Math.max((W.x - W.y) / 2 / tx, (W.z - W.w) / (up + down)), high = (D: number) => (W.z - D * up + W.w + D * down) / 2
+    let D = clamp(fit(), least, most), r = (W.x + W.y) / 2, u = high(D); const R = this.ring
+    if (this.stage?.alive && (x1 - x0 > R.z * 0.6 || z1 - z0 > R.w * 0.6)) { // all of the stage, as long as that does not make them small
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, k = this.round_ ? 1 : 1 / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))); push(R.x + Math.sin(a) * R.z * k * 1.03, this.deck, R.y + Math.cos(a) * R.w * k * 1.03) }
+      const all = clamp(fit(), least, most), to = Math.min(all, D * 1.4), k = all > D + 0.01 ? (to - D) / (all - D) : 1; r += ((W.x + W.y) / 2 - r) * k; u += (high(all) - u) * k; D = to
+    } this.deep = far
+    // The aim lies at depth 0 on the middle of the picture.
+    at.set(o.x - cy * r + sy * sp * u, o.y + cp * u, o.z + sy * r + cy * sp * u); return D
+  }
+  private find(list: Entity[]) {
+    const P = this.g.physics; this.stage = undefined; for (const e of list) { const p = e._ob.position, on = P.ground(p.x, p.z, p.y + 0.4, e)?.entity; if (!on || on.actor || on.tags.has('level') || on === this.stage) continue
+      _box.makeEmpty(); for (const c of on.body?.colliders ?? []) { const q: any = c.shape, t = c.translation(), r = c.rotation(), hx = q.halfExtents?.x ?? q.radius, hy = q.halfExtents?.y ?? q.halfHeight, hz = q.halfExtents?.z ?? q.radius, k = 1 - 2 * r.y * r.y, l = 2 * r.w * r.y; if (!(hx > 0 && hy > 0)) { _box.makeEmpty(); break } const ex = q.radius ? hx : Math.abs(hx * k) + Math.abs(hz * l), ez = q.radius ? hz : Math.abs(hx * l) + Math.abs(hz * k); _box.expandByPoint(_a.set(t.x - ex, t.y - hy, t.z - ez)).expandByPoint(_a.set(t.x + ex, t.y + hy, t.z + ez)) }
+      if (_box.isEmpty()) _box.setFromObject(on._ob); if (_box.isEmpty()) continue; const w = _box.max.x - _box.min.x, d = _box.max.z - _box.min.z; if (!(w > 3 && d > 3 && Math.max(w, d) < 34)) continue; const shape = on.body?.colliders[0]?.shape as any; this.stage = on; this.ring.set((_box.min.x + _box.max.x) / 2, (_box.min.z + _box.max.z) / 2, w / 2, d / 2); this.deck = _box.max.y; this.round_ = shape?.radius > 0; return }
+  }
+  /** @internal Air that must stay clear: how far from the eye the play goes on. */
+  get play() { const m = this.mode; return m === 'group' ? this.focus + this.deep + 3 : m === 'top' || m === 'iso' || m === 'side' || m === 'rail' ? this.focus * 1.25 + 4 : 0 }
   /** @internal Somebody stands between the eye and the hero: how wide they open to show him, in metres, and where he is. */ readonly gap = new Vector4()
   private part(dt: number) {
     const T = this.target as any, on = (this.mode === 'third' || this.mode === 'chase') && T instanceof Entity && !this.film; let want = 0

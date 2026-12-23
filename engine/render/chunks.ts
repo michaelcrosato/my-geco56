@@ -21,7 +21,7 @@ export const GLOBALS = {
   /** How high things reach around the camera, seen from above: what is under a roof stays dry and gets less light from the sky. gecoOpen() and gecoSky() read it. */ gRoof: { value: solidTexture(0, 0, 0) as Texture }, gRoofBox: v4(),
   /** Is that picture there (0 or 1), and how much a roof darkens. */ gShade: { value: new Vector2(0, 0.7) },
   /** How hard it rains right now, for ripples. */ gRain: { value: 0 },
-  /** toon bands (0 = smooth), rim strength, rim power, ambient saturation */ gStyle: v4(0, 0, 3, 1),
+  /** toon bands (0 = smooth), rim strength, rim power, how much stronger the rim of people is */ gStyle: v4(0, 0, 3, 1),
   gRim: v3(1, 1, 1),
   /** Sun shadows: samples per pixel, how fast they soften with distance from what casts them, widest edge in metres, size of the scene (1 for people, 0.2 for a table) */ gSoft: v4(12, 0.045, 0.7, 1),
   gCamInv: { value: new Matrix4() },
@@ -177,7 +177,7 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
 #if defined( STANDARD ) || defined( LAMBERT ) || defined( TOON ) || defined( PHONG )
   float gEdge = gStyle.y; vec3 gLight = gRim;
   #ifdef GECO_SKINNED
-    gEdge = max( gEdge, 0.25 ) * ( 1.0 + 3.6 * ( 1.0 - gWhite ) ); gLight = max( gLight, vec3( 0.07, 0.08, 0.1 ) ); // people and creatures keep a bright edge in the dark
+    gEdge = max( gEdge, 0.25 ) * gStyle.w * ( 1.0 + 3.6 * ( 1.0 - gWhite ) ); gLight = max( gLight, vec3( 0.07, 0.08, 0.1 ) ); // people and creatures keep a bright edge in the dark
   #endif
   if ( gEdge > 0.0 ) { float gr = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), gStyle.z ) * ( 1.0 - 0.9 * smoothstep( 0.7, 0.98, dot( normal, viewMatrix[ 1 ].xyz ) ) ); outgoingLight += gLight * gr * gEdge * ( 0.35 + 0.65 * saturate( normal.y * 0.5 + 0.5 ) ) * ( diffuseColor.rgb * 0.7 + 0.3 ); }
 #endif
