@@ -8120,6 +8120,11 @@
    "doc": "Draws one view of the scene with every effect.",
    "members": [
     {
+     "name": "ahead",
+     "sig": "ahead(scene: Scene, view: View, done: () => void, most?: number): Promise<void>",
+     "doc": "Translates the shaders of a scene as it is now, calls done() to put it back as it was, and ends when they are there. The game goes on meanwhile."
+    },
+    {
      "name": "backdrop",
      "sig": "backdrop: number",
      "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."
@@ -14190,7 +14195,7 @@
     "shape": {
      "type": "BodyShape",
      "optional": true,
-     "doc": "The shape used for collisions. 'auto' picks a good one from the model."
+     "doc": "The shape used for collisions. 'auto' picks a good one from the model, 'none' is nothing solid."
     },
     "mass": {
      "type": "number",
@@ -22064,7 +22069,7 @@
     "shape": {
      "type": "BodyShape",
      "optional": true,
-     "doc": "The shape used for collisions. 'auto' picks a good one from the model.",
+     "doc": "The shape used for collisions. 'auto' picks a good one from the model, 'none' is nothing solid.",
      "from": "BodyOptions"
     },
     "mass": {
@@ -23655,7 +23660,7 @@
     "shape": {
      "type": "BodyShape",
      "optional": true,
-     "doc": "The shape used for collisions. 'auto' picks a good one from the model.",
+     "doc": "The shape used for collisions. 'auto' picks a good one from the model, 'none' is nothing solid.",
      "from": "BodyOptions"
     },
     "mass": {
@@ -27874,7 +27879,7 @@
    "doc": ""
   },
   "BodyShape": {
-   "is": "'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'",
+   "is": "'none' | 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {

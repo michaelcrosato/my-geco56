@@ -163,7 +163,7 @@ export class CameraRig {
     const P = this.g.physics; if (!P?.world) return; const e = look instanceof Entity ? look : undefined, to = toVec(look, _c, (x, z) => this.g.groundAt(x, z)); if (e) to.y += ((e as any).height ?? 1) * 0.7
     const still = (x?: Entity) => !!x && x !== e && !x.actor && x.body?.kind === 'static', inside = P.overlap([from.x, from.y, from.z], 0.05).find(still), d = _b.copy(to).sub(from), far = d.length(), at = `(${from.toArray().map((n) => +n.toFixed(1)).join(', ')})`, fix = 'Move it, or let the camera find a free place by itself: await g.camera.portrait(boss).'
     if (inside) { warn(`g.camera.shot() ${when} at ${at}, inside ${inside.name || inside.label}.`, fix); return }
-    const hit = far > 1 ? P.ray(from, d.divideScalar(far), { max: far - 0.6 }) : undefined; if (hit && still(hit.entity)) warn(`g.camera.shot() ${when} at ${at}, where ${hit.entity!.name || hit.entity!.label} hides what it looks at.`, fix)
+    const hit = far > 1 ? P.ray(from, d.divideScalar(far), { max: far - 0.6 }) : undefined; if (hit && still(hit.entity) && !(from.distanceTo(hit.point) > 1 && new Box3().setFromObject(hit.entity!.object).expandByScalar(0.5).containsPoint(to)) /* it is what the shot looks at */) warn(`g.camera.shot() ${when} at ${at}, where ${hit.entity!.name || hit.entity!.label} hides what it looks at.`, fix)
   }
   /** Films somebody's face, or a whole boss, from a free place in front of it: await g.camera.portrait(boss, { seconds: 3 }). Finds an angle without walls or a ceiling between and moves in slowly; the old camera comes back after. */
   portrait(e: Entity, o: CameraPortraitOptions = {}): Promise<void> {

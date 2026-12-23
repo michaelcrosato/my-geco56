@@ -56,11 +56,12 @@ export function closest(word: string, names: Iterable<string>, max = 3): string[
     const l = n.toLowerCase()
     let s = distance(w, l)
     if ((w.length > 2 && l.includes(w)) || (l.length > 2 && w.includes(l))) s = Math.min(s, 2)
+    if (w.length > 1 && l.split('_').includes(w)) s = Math.min(s, 0.5) // bow → bow_evil, not fox
     // explode → explosion, vanishing → vanish: the same beginning
     let same = 0; while (same < w.length && w[same] === l[same]) same++; if (same >= 4 && same >= w.length * 0.6) s = Math.min(s, 2)
     const shared = parts.filter((p) => l.includes(p)).length
     if (shared) s = Math.min(s, 4 - shared)
-    if (s <= Math.max(2, Math.floor(w.length / 3))) scored.push([s, n])
+    if (s <= Math.max(w.length < 5 && !l.includes(w) ? 1 : 2, Math.floor(w.length / 3))) scored.push([s, n])
   }
   return scored.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).slice(0, max).map((x) => x[1])
 }
