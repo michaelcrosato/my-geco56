@@ -18,10 +18,13 @@ Hands, torch, fear, papers, hiding places: docs guns. A place in five lines: doc
 
 **Moves**, for all of them and for people too: `twitch` `listen` `scream` `lunge` `lurch` `stalk` `rush` `doll_idle` `doll_walk` `fours_idle` `fours_walk` `fours_run` `fours_lunge`.
 They frighten when seen late, one at a time, nearer each time the light comes back.
+**Still ones**: `real_frozen` and `real_mannequin` without a brain, and anyone with `it.rest = 'frozen'`, are caught each in another pose, twitch at the edge of sight and have turned to the player when he looks back.
 
 ## Fair by itself
 - **Before a blow** its maker growls, louder behind you, and a pale arc points at it while it is out of view. **After it** a red arc shows the side, and nothing else lands for 0.8 s. Your own rules: `trap.emit('windup', { seconds: 0.6, target: hero })`, then `hero.hurt(20, { from: trap })`.
 - A shut door holds a hunter up for a second (`brain: { doors: 3 }`); a hit of a quarter of its health breaks off its blow (`poise`).
+- One strikes at a time, the others circle; hits throw them back, and from a third of their health on they limp.
+- **Captions** ([steps, behind you]) come from every `g.sfx(name, { at })` and creature: on in the look horror, a setting everywhere.
 - A menu option `difficulty` changes damage (0.7 to 1.2 times), hearing and warning: write the numbers for Normal.
 
 ## Checkpoints
@@ -37,7 +40,7 @@ game({ title: 'Ward 6', look: 'horror', controls: ['interact', 'light'], play(g)
   hero.on('death', () => g.lose())
 } })
 ```
-`g.win()` clears it.
+`g.win()` clears it. In dark looks it is a slow dark close; `g.win({ mood: 'bleak' | 'calm' | 'proud' })` decides in every look.
 
 ## People
 `g.character('real_nurse_f', { pos: [2, 3], voice: 'nova', name: 'Ada' })`. Same calls, same moves; mouths open when they speak.

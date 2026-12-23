@@ -426,13 +426,14 @@ export class Hud {
     const box = this.bar('boss', { value: () => e.alive ? e.hp : 0, max: () => e.maxHp, at: 'top', color: 'var(--g-bad)', low: 0 }); box.style.setProperty('--w', String(this.ui.tall ? 236 : this.ui.short ? 300 : 420)); box.classList.add('h-boss'); box.insertBefore(div('nm', esc(name ?? e.name)), box.firstChild)
     const item = this.items.get('boss')!, run = item.update!; let gone = 0; item.update = (dt) => { run(dt); if (!e.alive && (gone += dt) > 1.4) this.remove('boss') }; return box
   }
-  /** The button for something that can be done here: g.hud.prompt('Open', 'interact'). Pass null to take it away. */
-  prompt(text: string | null, action?: string): void {
-    const old = this.items.get('prompt') as any, key = `${text}|${action}`; if (old?.key === key) return
+  /** The button for something that can be done here: g.hud.prompt('Open', 'interact'). Pass null to take it away. hold says how far it has been held, 0 to 1: then it says so and a ring fills. */
+  prompt(text: string | null, action?: string, hold?: () => number): void {
+    const old = this.items.get('prompt') as any, key = `${text}|${action}|${!!hold}`; if (old?.key === key) return
     if (!text) { this.remove('prompt'); return }
     // Under a thumb the button itself lights up and says what it does.
     const d = this.g.inputs.devices, p = this.player ?? this.g.player; if (action && d.kind(p) === 'touch' && d.touchOf(p)?.offer({ action, label: text })) { this.put('prompt', { el: div('ui-hide'), key, gone: () => d.touchOf(p)?.offer(null) } as any); return }
-    const el = div('h-it h-prompt', `${action ? this.ui.glyph(action, this.player ?? undefined) : ''}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.put('prompt', { el, at: 'bottom', key } as any)
+    const face = action ? this.ui.glyph(action, this.player ?? undefined) : '', el = div(`h-it h-prompt ${hold ? 'holds' : ''}`, `${hold ? `<span class="hw">${esc(this.ui.shell.word('holdit'))}</span><span class="ring">${face}</span>` : face}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); let was = ''
+    this.put('prompt', { el, at: 'bottom', key, update: hold ? () => { const k = clamp(hold()).toFixed(2); if (k !== was) el.style.setProperty('--k', was = k) } : undefined } as any)
   }
   /** The mark in the middle that shows where shots go. 'none' takes it away. */
   crosshair(kind: Crosshair = 'dot', o: HudCrosshairOptions = {}): void {

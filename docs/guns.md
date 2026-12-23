@@ -2,7 +2,7 @@
 > `camera: 'first'` with `hero.arm('pistol')` and `hero.torch()` gives arms with fingers round what they hold, a view with weight, a beam in the dark. Guns work in third person too.
 
 ```ts
-game({ title: 'Dark Deck', look: 'horror', controls: ['fire', 'aim', 'reload', 'next', 'light', 'sprint', 'crouch', 'interact', 'journal'], play(g) {
+game({ title: 'Dark Deck', look: 'horror', controls: ['fire', 'aim', 'reload', 'next', 'light', 'sprint', 'crouch', 'interact', 'journal', 'map'], play(g) {
   const hero = g.character('soldier_m', { pos: [0, 0], control: true, camera: 'first', speed: 4, hp: 100 })
   hero.arm({ kind: 'pistol', ammo: 12, arms: { sleeve: '#4a5560', glove: '#26231f' } }); hero.torch({ battery: 180 })
   g.hide({ at: [3, 4], look: 'locker', rot: Math.PI })
@@ -16,7 +16,8 @@ game({ title: 'Dark Deck', look: 'horror', controls: ['fire', 'aim', 'reload', '
 - **Any model fits the hand**: a gun's barrel points along +Z, a blade or tool stands along +Y, the grip at the origin; library weapons are made so. `hero.arm({ kind: 'melee', model: 'real_crowbar' })` is a tool that chops, `model: 'sword_1'` a blade that cuts from side to side.
 - fire, aim, reload, next, prev, light and inspect work by themselves when they are in `controls`.
 - `hero.gun` is the one in hand: `loaded, spare, give(12), reloading`. `hero.guns` are all of them.
-- Shots make noise that creatures hear: `g.on('noise', (pos, loudness, by) => …)`.
+- Shots make noise that creatures hear: `g.on('noise', (pos, loudness, by) => …)`. In dark looks one lights the whole room, thunders and leaves smoke and a hole; `hero.on('last_shot')`.
+- `g.toss(hero, { look: 'bottle' | 'stone' | 'can' | 'flare' })` throws: it breaks, rolls or burns, and hunters go and look where it fell.
 - HUD: `g.hud.crosshair('dot')`, `g.hud.text('ammo', { value: () => `${hero.gun.loaded} / ${hero.gun.spare}`, at: 'bottom-right' })`.
 
 ## Arms
@@ -31,8 +32,9 @@ Sleeves, gloves and skin come from the character played; `arms: { sleeve, glove,
 - Dying in first person falls to the floor and turns to the killer. Blows and checkpoints: docs horror. The end screen names it if it has a `name`; `g.lose({ by: 'the cold', tip: '…' })` says it yourself.
 
 ## Papers
-`await g.read({ title, text, look, by, date, stamp, image, stained })`, look: letter, note, report, screen, photo, newspaper. The game stands still until it is put away (online it goes on). What was read is in the journal: action `journal`, or `g.journal()`. `keep: false` leaves it out.
+`await g.read({ title, text, look, by, date, stamp, image, stained })`, look: letter, note, report, screen, photo, newspaper. The game stands still until it is put away (online it goes on). Any length: it turns in parts. What was read is in the journal: action `journal`, or `g.journal()`. `keep: false` leaves it out.
+Action `map` (or `g.map()`) shows a `g.level` by itself: rooms seen, doors, locks with their keys, papers, hiding places, the goal.
 
 ## Hiding and leaning
-- `const h = g.hide({ at, look: 'locker' | 'bed' | 'crate', rot })`: interact gets in and out. Inside nobody sees you, unless a hunter saw you step in: then `hero.on('found', by => …)` and you are out. Breath is faintly heard; holding sprint holds it, `h.breath` 0..1. `hero.hiding` says where.
+- `const h = g.hide({ at, look: 'locker' | 'closet' | 'bed' | 'crate', rot })`, or your own thing: `g.hide({ model: wardrobe })`. Interact gets in and out; one looks out through slats, gaps or from under the bed. Inside nobody sees you, unless a hunter saw you step in, or stands before it and hears you breathe: then `hero.on('found', by => …)` and you are out. Holding sprint holds the breath, `h.breath` 0..1. `hero.hiding` says where.
 - `controls: ['lean_left', 'lean_right']` lean round corners; shots start from there.

@@ -1,4 +1,5 @@
 // The frame around every game: title over the live scene, modes and levels, players joining, pause, settings, help, credits, winning and losing.
+import { TOLL, type Mood } from './grave'
 import { pointName, resume } from '../kit/point'
 import { fallen } from '../kit/dread'
 import { PerspectiveCamera, Vector3 } from 'three'
@@ -140,6 +141,8 @@ export interface EndOptions {
   by?: { name?: string } | string
   /** A piece of advice for the next try, after g.lose. */
   tip?: string
+  /** How it feels: 'bleak' a slow dark close over the last picture, 'calm' the same in peace, 'proud' fanfare, rays and confetti. Default 'proud', in the looks horror, noir, cinematic and western (dusty) 'bleak'. */
+  mood?: Mood
   /** What to show for it, by name: { Time: '1:23', Coins: 40 }. They count up one after the other. */
   stats?: Record<string, string | number>
   /** 0 to 3. Kept for the level that was played. */
@@ -159,7 +162,7 @@ export interface TitleItem { id: string; label: string; icon?: string; run: () =
 const WORDS = {
   play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', continue: 'Continue', kept: 'Checkpoint', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', voices: 'Voices', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
-  by: 'Killed by {who}', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
+  by: 'Killed by {who}', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', holdit: 'Hold', captions: 'Captions', theend: 'The end', map: 'Map', nomap: 'There is no map of this place.', readon: 'Read on', putaway: 'Put away', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
 }
 export type Word = keyof typeof WORDS
 /** The menu options with every short form written out. */
@@ -430,7 +433,7 @@ export class Shell {
     const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), '', { cls: 'ui-settings' }), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; const part = div('part'); part.appendChild(div('ui-group', esc(w(k)))); for (const r of list) part.appendChild(this.row(r)); tall.push([part, list.length + 1]) }, tall: [HTMLElement, number][] = []
     const set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, num = (k: string, d: number) => ({ get: () => S[k] ?? d, set: (v: number) => set(k, v) }), yes: [any, string][] = [[true, w('on')], [false, w('off')]]
     group('game', this.rules())
-    group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, (!!g.assets.names('music').length || !!g.config.music || !!(g as any).audio?.music?.used) && { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), slide: num('$voice', S.$sfx ?? 1) }])
+    group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, (!!g.assets.names('music').length || !!g.config.music || !!(g as any).audio?.music?.used) && { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), slide: num('$voice', S.$sfx ?? 1) }, { icon: 'text', label: w('captions'), pick: { list: yes, get: () => S.$captions ?? g.render.lookName === 'horror', set: (v) => set('$captions', v) } }])
     // The input module knows what is worth changing for the device in use, and keeps it.
     const I = g.inputs as any, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }
     group('controls', I.options ? [...I.options().map((o: any): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, ...(o.min !== undefined ? { slide: scale(o.min, o.max, () => I.settings[o.id], (v) => { I.settings[o.id] = v }) } : { pick: { list: yes, get: () => !!I.settings[o.id], set: (v: any) => { I.settings[o.id] = v } } }) })), !!g.inputs.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), go: () => this.rebind() }]
@@ -530,10 +533,10 @@ export class Shell {
     return { facts: [...fresh, ...rows].filter((r): r is [string, string] => r[1] !== undefined && r[1] !== '') }
   }
   private showEnd(won: boolean, o: EndOptions) {
-    const { g, ui } = this, beside = g.render.rigs.length === 1, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'} ${beside ? 'beside' : ''} ${o.scores?.length ? 'many' : ''}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; ui.sound(won ? 'win' : 'lose')
-    if (won && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
+    const { g, ui } = this, mood: Mood = o.mood ?? (ui.grave ? 'bleak' : 'proud'), slow = mood !== 'proud' && (won || ui.grave || !!o.mood), beside = g.render.rigs.length === 1 && !slow, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'} ${slow ? `slow ${mood} ${won ? '' : 'quick'}` : ''} ${beside ? 'beside' : ''} ${o.scores?.length ? 'many' : ''}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; if (slow) { for (const s of TOLL[mood as 'bleak' | 'calm']) ui.sound(s as any, { volume: won ? 0.5 : 0.4 }) } else ui.sound(won ? 'win' : 'lose')
+    if (won && !slow && !ui.grave && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
     const head = div('ui-headline'); res.appendChild(head); let table: ReturnType<Ui['standings']['list']> | undefined
-    if (o.stars !== undefined) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
+    if (o.stars !== undefined && !(slow && ui.grave)) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
     const by = typeof o.by === 'string' ? o.by : o.by?.name; if (by) res.appendChild(div('txt', `<b>${esc(this.word('by').replace('{who}', by))}</b>`, 'p'))
     if (o.text) res.appendChild(div('txt', ui.rich(o.text), 'p')); if (o.tip) res.appendChild(div('txt', `<i>${ui.rich(o.tip)}</i>`, 'p'))
     if (o.scores?.length) { const list = div(''); table = ui.standings.list(list, o.scores, won ? 'g.win' : 'g.lose'); res.appendChild(list) }
@@ -543,9 +546,9 @@ export class Shell {
     if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'lead'))
     const point = won ? undefined : pointName(g), again = this.button(this.word(won ? 'again' : 'retry'), 'restart', () => point === undefined ? this.go(g.sceneName, g.sceneParams) : resume(g), nx ? '' : 'lead'); if (point) again.querySelector('.bt')!.appendChild(div('', esc(point), 'small')); btns.append(again); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.put(el)
     // On a wide screen it stands beside the picture, on an upright one below it: who won stays in view.
-    const undo = ui.onFit(() => { const side = beside && !ui.tall, W = side ? res.clientWidth : ui.w * (ui.tall ? 0.9 : 0.8); head.innerHTML = ''; head.appendChild(this.letters(o.title ?? this.word(won ? 'won' : 'lost'), Math.min(W, 760 * ui.u), Math.min(ui.h * (ui.short ? 0.2 : ui.tall ? 0.16 : 0.24), 170 * ui.u), { rows: 2, align: 'center' }).el); res.classList.remove('crowd'); if (table && !table.fit()) { res.classList.add('crowd'); table.fit() } }); table?.slide(); if (beside) this.aside = 0
+    const undo = ui.onFit(() => { const side = beside && !ui.tall, W = side ? res.clientWidth : ui.w * (ui.tall ? 0.9 : 0.8); head.innerHTML = ''; head.appendChild(this.letters(o.title ?? this.word(slow && won ? 'theend' : won ? 'won' : 'lost'), Math.min(W, 760 * ui.u), Math.min(ui.h * (slow ? 0.13 : ui.short ? 0.2 : ui.tall ? 0.16 : 0.24), (slow ? 96 : 170) * ui.u), { rows: 2, align: 'center' }).el); res.classList.remove('crowd'); if (table && !table.fit()) { res.classList.add('crowd'); table.fit() } }); table?.slide(); if (beside) this.aside = 0
     // Whoever is still hammering the attack button must not leave by accident.
-    const layer: Layer = { el, at: null, calm: 0.7 }; this.fx.push((dt) => (layer.calm! -= dt) > 0); (layer as any).undo = undo
+    const layer: Layer = { el, at: null, calm: slow && won ? 3.6 : 0.7 }; this.fx.push((dt) => (layer.calm! -= dt) > 0); (layer as any).undo = undo
     ui.nav.open(layer); this.ends = { el, layer }; ui.gate(); this.hints()
   }
   private ends?: { el: HTMLElement; layer: Layer }

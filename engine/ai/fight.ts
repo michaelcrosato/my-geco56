@@ -11,7 +11,7 @@ export class Ring {
   private on = new Map<Brain, boolean>(); private waiting = new Map<Brain, { since: number; at: number; shot: boolean }>(); private last = [-9, -9]
   constructor(readonly ai: Ai, readonly target: Entity) {}
   /** How many may attack at once. */
-  room(b: Brain) { return this.ai.most ?? (b.skill < 0.35 ? 1 : b.skill < 0.75 ? 2 : 3) }
+  room(b: Brain) { return this.ai.most ?? (eyes(b.target) && b.def.start !== 'shoot' && b.skill < 0.75 ? 1 : undefined) ?? (b.skill < 0.35 ? 1 : b.skill < 0.75 ? 2 : 3) }
   /** Blows and shots have turns of their own, so archers do not wait for swordsmen. */
   ask(b: Brain, shot = false): boolean {
     const now = this.ai.g.time, k = shot ? 1 : 0; if (this.on.has(b)) return true
@@ -39,7 +39,7 @@ export class Ring {
   }
   private lands: number[] = []
   /** A free moment for a blow, at the wanted time or a little later: two at once cannot be dodged. Nothing when that moment is taken too; then it has to go on waiting. */
-  slot(at: number): number | undefined { this.lands = this.lands.filter((t) => t > this.ai.g.time - 0.3); for (let i = 0; i < 2; i++, at += 0.15) if (!this.lands.some((t) => Math.abs(t - at) < 0.3)) { this.lands.push(at); return at } return undefined }
+  slot(at: number): number | undefined { this.lands = this.lands.filter((t) => t > this.ai.g.time - 0.7); for (let i = 0; i < 2; i++, at += 0.15) if (!this.lands.some((t) => Math.abs(t - at) < (eyes(this.target) ? 0.7 : 0.3))) { this.lands.push(at); return at } return undefined }
 }
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI }
 

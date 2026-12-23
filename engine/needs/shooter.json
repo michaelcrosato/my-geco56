@@ -52,11 +52,16 @@
   ],
   "real_mannequin": [
    "sfx:wood_creak"
+  ],
+  "map": [
+   "font:caveat"
   ]
  },
  "icons": [
   "flashlight",
   "paper",
-  "photo_camera"
+  "photo_camera",
+  "map",
+  "chevron_down"
  ]
 }

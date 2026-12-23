@@ -30,7 +30,7 @@ export class FirstPerson {
   held?: Held; right?: Arm; left?: Arm; lamp?: Object3D; private hold: { right?: Hold; left?: Hold; lamp?: Hold } = {}; private look?: SleeveOptions; private toy = false
   private yaw = 0; private pitch = 0; private walk = 0; private pace = 0; private raise = 1; private rush = 0; private wall = 0; private low = 0; private air = 0; private fell = 0; private was = true; private lampUp = 0
   private sx = new Spring(2.6, 0.55); private sy = new Spring(2.6, 0.55); private roll = new Spring(2.2, 0.5); private drop = new Spring(2.1, 0.42); private back = new Spring(5.2, 0.5); private up = new Spring(3.6, 0.42); private side = new Spring(4, 0.45); private slide = 0; private pump = 9
-  private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private reaching?: { t: number; at: Vector3; seconds: number; way: 'push' | 'take' | 'climb' }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
+  private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private reaching?: { t: number; at: Vector3; seconds: number; way: 'push' | 'take' | 'climb'; thing?: Object3D }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
   constructor(readonly g: Game, readonly who: Character) { this.root.add(this.rig); this.root.name = 'first person'; this.root.scale.setScalar(NEAR) }
   /** Dresses the arms. */
   wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { a.fill(this.toy ? 0.22 : 0.05); this.root.add(a.root) } }
@@ -70,11 +70,11 @@ export class FirstPerson {
   /** Turns the thing in the hand to look at it. */
   inspect() { if (this.look_ > 2.4) this.look_ = 0 }
   /** Stretches a hand out to something. */
-  reach(at: Vector3, way: 'push' | 'take' | 'climb' = 'take') { this.reaching = { t: 0, at: at.clone(), seconds: way === 'push' ? 0.75 : 0.6, way } }
+  reach(at: Vector3, way: 'push' | 'take' | 'climb' = 'take', thing?: Object3D) { this.reaching?.thing?.removeFromParent(); this.reaching = { t: 0, at: at.clone(), seconds: way === 'take' ? 0.95 : 0.75, way, thing }; if (thing) { thing.visible = false; this.root.add(thing) } }
   get busy() { return !!this.reaching }
   /** The front of the barrel in the world. */
   muzzle(out: Vector3) { this.rig.updateMatrix(); return out.copy(this.held?.muzzle ?? _v.set(0, 0, 0.3)).applyMatrix4(this.rig.matrix).applyQuaternion(this.root.quaternion).add(this.root.position) }
-  frame(dt: number, cam: CameraRig, s: { aim: number; reload: number; reloadFor: number; sprint: boolean; lampOn: boolean }) {
+  frame(dt: number, cam: CameraRig, s: { aim: number; reload: number; reloadFor: number; sprint: boolean; lampOn: boolean; empty?: boolean }) {
     const c = this.who, g = this.g, h = this.held, eye = cam.three, a = s.aim * s.aim * (3 - 2 * s.aim); if (dt > 0.1) dt = 0.1
     // Weight: turning and walking leave the hands behind, landing drops them.
     const dy = dt > 0 ? wrapAngle(cam.yaw - this.yaw) / dt : 0, dp = dt > 0 ? (cam.pitch - this.pitch) / dt : 0; this.yaw = cam.yaw; this.pitch = cam.pitch; const calm = 1 - a * 0.72; this.sx.step(dt, clamp(dy * 0.018, -0.13, 0.13) * calm); this.sy.step(dt, clamp(dp * 0.016, -0.1, 0.1) * calm)
@@ -88,7 +88,7 @@ export class FirstPerson {
     rx += -this.up.x * (0.62 - a * 0.25) - this.sy.x * 0.8 + breath * 0.004 - this.drop.x * 0.5 + Math.cos(w * 2 + 0.5) * 0.012 * P + noise2(T * 0.7, 3) * 0.006 * calm; ry += this.sx.x * 0.95 + this.side.x * 0.12 + Math.sin(w + 0.4) * 0.018 * P + noise2(T * 0.6, 9) * 0.007 * calm; rz += this.roll.x + Math.sin(w) * 0.022 * P - this.low * 0.14 * (1 - a) + this.side.x * 0.06
     // Running, standing at a wall, drawing.
     const R = this.rush, W = this.wall; if (h && h.way !== 'blade' && h.way !== 'tool') { rx += 0.42 * R - 0.95 * W; ry += 0.72 * R * (h.way === 'gun' ? 0.5 : 1); x += 0.02 * R + 0.03 * W; y += -0.045 * R - 0.05 * W; z -= 0.05 * R + 0.13 * W } else { rx -= 0.3 * W; z -= 0.12 * W; y -= 0.05 * W; rx += 0.25 * R } y -= 0.3 * raise; rx += 0.9 * raise; rz -= 0.35 * raise
-    let free = 0, mag = 0, slide = this.slide, pump = 0, magOn = true; const at = _w.set(0.03, -0.2, 0.05), t = reloading ? 1 - s.reload / s.reloadFor : 1; let fingers: Fingers = POSE.pinch
+    let free = 0, mag = 0, slide = s.empty ? Math.max(this.slide, 0.92) : this.slide, pump = 0, magOn = true; const at = _w.set(0.03, -0.2, 0.05), t = reloading ? 1 - s.reload / s.reloadFor : 1; let fingers: Fingers = POSE.pinch
     if (reloading && h) {
       const tilt = hump(0, 0.14, 0.84, 1, t); if (h.kind === 'shotgun' || h.kind === 'revolver') { // one shell after the other
         const n = h.kind === 'shotgun' ? Math.max(2, Math.min(5, Math.round(s.reloadFor / 0.42))) : 2, u = clamp((t - 0.14) / 0.68) * n, f = u % 1; rx -= 0.16 * tilt; rz += (h.kind === 'revolver' ? 0.7 : 0.55) * tilt; ry -= 0.18 * tilt; y += 0.025 * tilt; free = hump(0.05, 0.16, 0.84, 0.95, t); const close = u < n ? ease(0.15, 0.62, f) - ease(0.78, 1, f) * 0.6 : 0; at.set(0.012, -0.17 + close * 0.165, 0.02 + close * 0.08); if (f > 0.6 && f < 0.72 && t < 0.82) { rx -= 0.014; z -= 0.004 } if (h.kind === 'shotgun') pump = hump(0.88, 0.92, 0.94, 0.99, t)
@@ -107,8 +107,8 @@ export class FirstPerson {
     for (const [n, home] of this.homes) { n.position.copy(home); if (n.name === 'slide') n.position.z -= 0.036 * slide; else if (n.name === 'pump') n.position.z -= 0.075 * pump; else { n.visible = magOn; n.position.y -= 0.24 * mag; n.position.z -= 0.05 * mag } }
     const L = this.left, Rr = this.right; if (!L || !Rr) { this.root.updateMatrixWorld(true); return }
     // The right arm holds the thing, or reaches out.
-    const r = this.reaching; let show = !!h; if (r && (r.t += dt) > r.seconds) this.reaching = undefined
-    const out = r ? hump(0, 0.38, 0.55, 1, r.t / r.seconds) : 0, hand = h && !this.lamp && h.way !== 'blade' && h.way !== 'tool' ? L : h ? undefined : Rr, busy = !!r && out > 0.001
+    const r = this.reaching; let show = !!h; if (r && (r.t += dt) > r.seconds) { r.thing?.removeFromParent(); this.reaching = undefined }
+    const out = r ? r.way === 'take' ? hump(0, 0.36, 0.5, 1, r.t / r.seconds) : hump(0, 0.38, 0.55, 1, r.t / r.seconds) : 0, hand = h && !this.lamp && h.way !== 'blade' && h.way !== 'tool' ? L : h ? undefined : Rr, busy = !!r && out > 0.001
     if (h) { const H = this.hold.right!; rig.updateMatrix(); _m.compose(H.pos, H.quat, ONE).premultiply(rig.matrix).decompose(_v, _q, _w.clone()); Rr.place(_v, _q, new Vector3(-0.25 * (0.7 + 0.3 * wide) - (h.way === 'blade' || h.way === 'tool' ? 0.05 : 0), -0.52 + tall + rig.position.y * 0.2, 0.04 + deep), 0); Rr.aim(H.fingers) }
     // The left one: at the weapon, at the magazine, with the torch, or away.
     this.lampUp = to(this.lampUp, this.lamp ? 1 : 0, 6); let see = false
@@ -119,8 +119,9 @@ export class FirstPerson {
       if (!busy || hand !== L) L.place(this.leftPos, this.leftQuat, new Vector3(0.2 * (0.7 + 0.3 * wide), -0.58 + tall, (h.way === 'gun' ? 0.04 : 0.1) + deep), 0)
     }
     if (busy && hand) { // towards the thing itself, as far as an arm goes
-      const s_ = hand === L ? 1 : -1, goal = _v.copy(r!.at).applyMatrix4(_n.copy(this.root.matrixWorld.compose(this.root.position, this.root.quaternion, ONE)).invert()).clone(); goal.z = clamp(goal.z, 0.25, 0.62); goal.x = clamp(goal.x, -0.2, 0.2) + s_ * 0.05; goal.y = clamp(goal.y, -0.22, 0.05); const from = new Vector3(s_ * 0.24, -0.46, 0.15); from.lerp(goal, out); const flat = r!.way !== 'take', q = (hand === L ? turned([flat ? 0 : 0.5, flat ? 0.1 : 0.7, flat ? -1 : -0.2], [flat ? -1 : -0.8, flat ? 0.3 : 0.5, 0.1]) : turned([flat ? 0 : 0.5, flat ? -0.1 : -0.7, flat ? 1 : 0.2], [flat ? 1 : 0.8, flat ? 0.3 : 0.5, 0.1]))
-      hand.aim(r!.way === 'push' ? POSE.open : r!.t / r!.seconds < 0.42 ? POSE.open : r!.way === 'climb' ? POSE.fist : POSE.pinch); hand.place(from, q, new Vector3(s_ * 0.26, -0.5, -0.1)); if (hand === L) see = true; else show = true
+      const s_ = hand === L ? 1 : -1, goal = _v.copy(r!.at).applyMatrix4(_n.copy(this.root.matrixWorld.compose(this.root.position, this.root.quaternion, ONE)).invert()).clone(); goal.z = clamp(goal.z, 0.25, 0.5); goal.x = clamp(goal.x, -0.14, 0.14) + s_ * 0.075; goal.y = clamp(goal.y, -0.2, -0.05); const from = new Vector3(s_ * 0.24, -0.46, 0.15); from.lerp(goal, out); const flat = r!.way !== 'take', q = (hand === L ? turned([flat ? 0 : 0.5, flat ? 0.1 : 0.7, flat ? -1 : -0.2], [flat ? -1 : -0.8, flat ? 0.3 : 0.5, 0.1]) : turned([flat ? 0 : 0.5, flat ? -0.1 : -0.7, flat ? 1 : 0.2], [flat ? 1 : 0.8, flat ? 0.3 : 0.5, 0.1]))
+      if (r!.thing) { r!.thing.visible = r!.t / r!.seconds > 0.42; r!.thing.position.copy(from).add(_w.set(s_ * -0.022, 0.03, 0.085)) }
+      hand.aim(r!.way === 'push' ? POSE.open : r!.t / r!.seconds < 0.42 ? POSE.open : r!.way === 'climb' ? POSE.fist : POSE.pinch); hand.place(from, q, new Vector3(s_ * 0.44, -0.5, 0.12)); if (hand === L) see = true; else show = true
     }
     if (!h && !busy && !this.lamp && R > 0.02) { // empty hands swing along when it runs
       for (const [arm, s_] of [[Rr, -1], [L, 1]] as const) { const f = Math.sin(w + (s_ > 0 ? Math.PI : 0)); arm.aim(POSE.fist); arm.place(_v.set(s_ * (0.23 - Math.max(0, f) * 0.05) * (0.7 + 0.3 * wide), -0.5 + tall + R * (0.17 + f * 0.05) + this.drop.x * 0.4, 0.46 + f * 0.08), turned([1, -0.25, 0.1], [0.25, 0.85, 0.5]), new Vector3(s_ * 0.33, -0.62, 0.05), 0) } show = see = true
