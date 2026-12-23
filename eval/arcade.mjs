@@ -48,7 +48,7 @@ async function serve() {
     const out = [], num = (v, f = 0) => (Number.isFinite(+v) ? +v : f), sleep = (s) => page.waitForTimeout(s * 1000), seen = errors.length; shots.length = 0
     for (const raw of script.split(';')) {
       const [op, ...a] = raw.trim().split(/\s+/); if (!op) continue
-      try {
+      const act = async () => {
         if (op === 'key') await page.keyboard.press(a[0], { delay: 60 }); else if (op === 'hold') { for (const k of a[0].split('+')) await page.keyboard.down(k); await sleep(num(a[1], 1)); for (const k of a[0].split('+')) await page.keyboard.up(k) }
         else if (op === 'down') await page.keyboard.down(a[0]); else if (op === 'up') await page.keyboard.up(a[0]); else if (op === 'click') await page.mouse.click(num(a[0]), num(a[1]), { delay: 50 }); else if (op === 'rclick') await page.mouse.click(num(a[0]), num(a[1]), { button: 'right' }); else if (op === 'mdown') await page.mouse.down(); else if (op === 'mup') await page.mouse.up()
         else if (op === 'move') await page.mouse.move(num(a[0]), num(a[1]), { steps: Math.max(1, Math.round(num(a[2], 0) * 30)) }); else if (op === 'look') { for (let i = 0; i < 12; i++) { await page.evaluate(([x, y]) => { const t = document.pointerLockElement ?? document.body; t.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: x, movementY: y })); t.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, movementX: x, movementY: y, pointerType: 'mouse' })) }, [num(a[0]) / 12, num(a[1]) / 12]); await sleep(0.016) } }
@@ -57,10 +57,13 @@ async function serve() {
         else if (op === 'pad') { await page.evaluate((k) => window.__pad.set(k, 1), a[0]); await sleep(num(a[1], 0.12)); await page.evaluate((k) => window.__pad.set(k, 0), a[0]) } else if (op === 'stick') { await page.evaluate(([s, x, y]) => window.__pad.stick(s, x, y), [a[0], num(a[1]), num(a[2])]); await sleep(num(a[3], 1)); await page.evaluate((s) => window.__pad.stick(s, 0, 0), a[0]) }
         else if (op === 'text') await page.getByText(a.join(' ')).first().click({ timeout: 3000 }); else if (op === 'wait') await sleep(Math.min(60, num(a[0], 1))); else if (op === 'shot') shots.push({ png: await page.screenshot(), label: a.join(' ') || `${++n}` })
         else if (op === 'sound') out.push('sound: ' + await page.evaluate((s) => window.__listen(s), Math.min(20, num(a[0], 3)))); else if (op === 'size') await page.setViewportSize({ width: num(a[0]), height: num(a[1]) }); else if (op === 'reload') await page.reload({ waitUntil: 'commit' }); else if (op === 'js') out.push(String(await page.evaluate(raw.trim().slice(3)))); else if (op === 'quit') { setTimeout(async () => { await b.close(); process.exit(0) }, 50); return 'closed' } else out.push(`unknown step "${op}"`)
-      } catch (e) { out.push(`${raw.trim()}: ${String(e.message).split('\n')[0]}`) }
+      }
+      // A page that hangs must not hold up whoever plays it.
+      const most = 45 + (/^(wait|hold|pad|stick|sound|drag|touch|move)$/.test(op) ? Math.min(60, Math.max(...a.map((v) => num(v)), 0)) : 0); let late
+      try { const r = await Promise.race([act(), new Promise((_, no) => { late = setTimeout(() => no(new Error('the page has not answered for a long time')), most * 1000) })]); if (r) return r } catch (e) { out.push(`${raw.trim()}: ${String(e.message).split('\n')[0]}`) } finally { clearTimeout(late) }
     }
     const fresh = [...new Set(errors.slice(seen))]; if (fresh.length) out.push('errors in the game: ' + fresh.slice(0, 5).join(' | ').slice(0, 600)); if (shots.length) out.push(await sheet(shots, path.join(dir, `${name}-${Date.now()}.jpg`))); return out.join('\n') || 'done'
   }
-  let queue = Promise.resolve(); http.createServer((q, r) => { let s = ''; q.on('data', (c) => { s += c }); q.on('end', () => { queue = queue.then(async () => r.end(await run(s).catch((e) => 'failed: ' + e.message))) }) }).listen(0, '127.0.0.1', function () { fs.writeFileSync(info(name), JSON.stringify({ port: this.address().port, pid: process.pid, file })) })
+  let queue = Promise.resolve(); http.createServer((q, r) => { let s = ''; q.on('data', (c) => { s += c }); q.on('end', () => { if (s.trim() === 'quit') { r.end('closed'); setTimeout(() => process.exit(0), 4000); b.close().catch(() => {}).then(() => process.exit(0)); return } queue = queue.then(async () => r.end(await run(s).catch((e) => 'failed: ' + e.message))) }) }).listen(0, '127.0.0.1', function () { fs.writeFileSync(info(name), JSON.stringify({ port: this.address().port, pid: process.pid, file })) })
   setTimeout(() => process.exit(0), 3 * 3600e3)
 }
