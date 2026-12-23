@@ -5,7 +5,7 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, warn } from '../core/errors'
 import { STEP } from '../core/time'
-import { angleTo, clamp, toVec, type Place } from '../core/math'
+import { angleTo, clamp, damp, toVec, type Place } from '../core/math'
 import { PARAMS, WIDTH, type Grown } from '../char/creature-draw'
 
 export interface ReplayOptions {
@@ -23,7 +23,7 @@ export interface ReplayOptions {
   camera?: 'low' | 'high' | 'front' | Place
   /** The small mark in the corner, or false. Default 'Replay'. */
   label?: string | false
-  /** Any button ends it. Default true. */
+  /** Any button ends it, once more than half of the people who play have pressed one. Default true. */
   skip?: boolean
 }
 export interface ReplayCall {
@@ -60,20 +60,21 @@ class Track {
 }
 const turn = (d: Float32Array, a: number, b: number, k: number, q: Quaternion) => { const s = d[a] * d[b] + d[a + 1] * d[b + 1] + d[a + 2] * d[b + 2] + d[a + 3] * d[b + 3] < 0 ? -k : k; q.set(d[a] * (1 - k) + d[b] * s, d[a + 1] * (1 - k) + d[b + 1] * s, d[a + 2] * (1 - k) + d[b + 2] * s, d[a + 3] * (1 - k) + d[b + 3] * s).normalize() }
 
-interface Show { o: ReplayOptions; from: number; to: number; at: number; mark: number; slow: number; began: number; who: Track[]; done: (seen: boolean) => void; yaw: number; dist: number; rise: number; seat?: Vector3; drift: number; aim: Vector3; fresh: boolean; next: number; seconds: number; fov: number; last: number }
+interface Show { o: ReplayOptions; from: number; to: number; at: number; mark: number; slow: number; began: number; who: Track[]; done: (seen: boolean) => void; yaw: number; dist: number; rise: number; seat?: Vector3; drift: number; aim: Vector3; fresh: boolean; next: number; fov: number; last: number; /** Who wants to go on. */ enough: Set<number>; /** How near and how high the camera is now. */ near: number; up: number }
 /** What was taken from the living while the past is drawn. */
 interface Loan { o: Object3D; p?: Vector3; q?: Quaternion; s?: Vector3; v: boolean; out?: boolean }
 
 export class Recorder {
   private tracks = new Map<Entity, Track>(); private times: Float64Array = new Float64Array(0); private n = 0; private i = -1; private seen = new Map<Entity, number>(); private past: Past[] = []; private show?: Show; private loans: Loan[] = []; private el?: HTMLElement; private asked = false; private quiet = false; private since = 0
   constructor(readonly g: Game) {
-    const down = (e: Event) => { if (this.show && !(e as KeyboardEvent).repeat) this.asked = true }; for (const n of ['keydown', 'pointerdown']) window.addEventListener(n, down, true)
+    const down = (e: Event) => { const k = e as KeyboardEvent; if (this.show && !g.paused && !k.repeat && !['Escape', 'KeyP'].includes(k.code) && !k.ctrlKey && !k.metaKey) this.asked = true }; for (const n of ['keydown', 'pointerdown']) window.addEventListener(n, down, true)
   }
   get playing() { return !!this.show }
   get keeps() { return this.n > 0 }
   keep(seconds = 5) { if (!(seconds > 0 && seconds <= 20)) fail(`g.replay.keep(${seconds}) is not possible.`, 'Give seconds from 1 to 20: g.replay.keep(5).'); const n = Math.ceil(seconds * RATE); if (n <= this.n) return; this.forget(); this.n = n; this.since = this.g.time; this.times = new Float64Array(n) }
   private forget() { for (const t of this.tracks.values()) t.free(); this.tracks.clear(); this.seen.clear(); this.past.length = 0; this.i = -1 }
-  clear() { this.stop(false); this.forget(); this.n = 0 }
+  /** The scene is over: whoever waited for the end of a replay goes with it, like all that waits. */
+  clear() { if (this.show) this.show.done = () => {}; this.stop(false); this.forget(); this.n = 0 }
   /** An effect or a sound that was asked for. Gives false for those of the living while the past is shown. */
   note(name: any, at: any, o: any, sound: boolean): boolean {
     if (this.quiet) return true; if (this.show) return sound && (at === undefined || /^(ui_|countdown|go$)/.test(name)); if (!this.n || typeof name !== 'string' || o?.loop || name[0] === '_') return true
@@ -96,36 +97,42 @@ export class Recorder {
     if (this.show) this.stop(false); if (g.time - this.since < 0.5) return Promise.resolve(false)
     // The rules know only their own clock: how long this takes must not depend on which frames were drawn.
     const end = g.time - Math.max(0, o.cut ?? 0), seconds = Math.min(o.seconds ?? 2.5, this.n / RATE - 0.2, Math.max(0.3, end - 0.1)), slow = clamp(o.slow ?? 0.4, 0.05, 1), mark = clamp(o.at === undefined ? end - seconds / 3 : g.time - o.at, end - seconds, end)
-    return new Promise((done) => { this.asked = false; this.show = { o, from: end - seconds, to: end, at: end - seconds, mark, slow, began: g.time, who: [], done, yaw: 0, dist: 6, rise: 0.25, drift: 0, aim: new Vector3(), fresh: true, next: 0, seconds, fov: 36, last: 0 }; this.stage() })
+    return new Promise((done) => { this.asked = false; this.show = { o, from: end - seconds, to: end, at: end - seconds, mark, slow, began: g.time, who: [], done, yaw: 0, dist: 6, rise: 0.25, drift: 0, aim: new Vector3(), fresh: true, next: 0, fov: 36, last: end - seconds, enough: new Set(), near: 0, up: 0 }; this.stage() })
   }
   /** How fast the past goes by. */
   private pace(s: Show) { const d = s.at - s.mark, k = d < 0 ? clamp(1 + d / 0.45) : clamp(1.25 - d / 0.7); return s.slow * (1 + (Math.min(2, 1 / s.slow) - 1) * (1 - k * k * (3 - 2 * k))) }
   /** One step of the rules. */
   tick() {
     this.giveBack(); const s = this.show; if (!s) return; const { g } = this; s.last = s.at; s.at += STEP * this.pace(s); const age = g.time - s.began
-    if (s.at >= s.to) { this.stop(true); return } if (s.o.skip === false || age < 0.35) { this.asked = false; return }
-    const on = (g.net?.status ?? 'off') !== 'off'; let any = !on && this.asked; for (const p of g.players) if (!p.bot && (p.input._now & ~(p.input as any)._was || p.input.pointer.pressed)) any = true; if (any) this.stop(false)
+    if (s.at >= s.to) { this.stop(true); return } // Whoever is still hammering their button from the fight has not asked for anything yet.
+    if (s.o.skip === false || age < 0.7) { this.asked = false; return }
+    const people = g.players.filter((p) => !p.bot), rest = ~(1 << (g.inputs.index.get('pause') ?? 31)); for (const p of people) if (p.input._now & ~p.input._was & rest || p.input.pointer.pressed) s.enough.add(p.index)
+    if (this.asked && people.length < 2 && (g.net?.status ?? 'off') === 'off') s.enough.add(people[0]?.index ?? 0); const n = s.enough.size; if (n > people.length / 2) { this.stop(false); return }
+    const u = n ? this.el?.querySelector('u') : undefined; if (u) u.textContent = `${this.skip} ${n}/${Math.floor(people.length / 2) + 1}`
   }
   stop(seen: boolean) {
     const s = this.show; if (!s) return; this.giveBack(); this.show = undefined; const { g } = this, herd = (g as any).herd; for (const t of this.tracks.values()) { if (t.ghost >= 0) herd.leave(t.ghost, t.beast ?? { users: 1 }); t.ghost = -1 }
-    this.el?.remove(); this.el = undefined; g.root.classList.remove('g-replay'); g.fx?.system.clear(); for (const r of g.render.rigs) r.cut(); this.forget(); s.done(seen)
+    this.el?.remove(); this.el = undefined; g.render.whole = false; g.root.classList.remove('g-replay'); g.fx?.system.clear(); for (const r of g.render.rigs) r.cut(); this.forget(); s.done(seen)
   }
   private index(t: number): [number, number] { const { n } = this; let i = this.i; while (i > Math.max(0, this.i - n + 2) && this.times[i % n] > t) i--; const a = this.times[i % n], b = this.times[Math.min(i + 1, this.i) % n]; return [i, b > a ? clamp((t - a) / (b - a)) : 0] }
   private where(t: Track, at: number, out: Vector3) { const [i, k] = this.index(at); return t.place(i, k, out) }
+  private get skip() { return `${(this.g as any).ui?.shell.word('skip') ?? 'Skip'} ›` }
   /** Chooses whom to look at, and from where. Looks only. */
   private stage() {
     const s = this.show!, { g } = this, all = [...this.tracks.values()], asked = s.o.of === undefined ? [] : [s.o.of].flat(); s.who = asked.map((e) => this.tracks.get(e)).filter((t): t is Track => !!t)
-    const run = (t: Track, a = s.from, b = s.to) => this.where(t, a, _a).distanceTo(this.where(t, b, _d)); if (!s.who.length) s.who = all.sort((a, b) => run(b) - run(a)).slice(0, 2); const A = s.who[0]; g.fx?.system.clear(); g.root.classList.add('g-replay')
-    if (s.o.label !== false) { style(); const el = this.el = document.createElement('div'); el.className = 'g-rp'; el.innerHTML = `<b><i></i></b>${s.o.skip === false ? '' : '<u></u>'}`; el.firstElementChild!.append(s.o.label ?? 'Replay'); const u = el.querySelector('u'); if (u) u.textContent = `${(g as any).ui?.shell.word('skip') ?? 'Skip'} ›`; g.root.appendChild(el) }
-    g.sfx?.('whoosh', { volume: 0.5, pitch: 0.7 }); (g as any).audio?.duck(s.seconds / s.slow, 0.45); if (!A) return
-    const rig = g.render.rigs[0].three, tall = Math.max(...s.who.map((t) => t.tall)), aspect = rig.aspect; s.fov = aspect < 1 ? 52 : 36; const half = Math.tan(s.fov * Math.PI / 360) * Math.min(1, aspect); rig.getWorldDirection(_d); const now = Math.atan2(_d.x, _d.z)
+    const run = (t: Track, a = s.from, b = s.to) => this.where(t, a, _a).distanceTo(this.where(t, b, _d)); if (!s.who.length) s.who = all.sort((a, b) => run(b) - run(a)).slice(0, 2); const A = s.who[0]; if (!A) return; g.render.whole = true; g.fx?.system.clear(); g.root.classList.add('g-replay')
+    if (s.o.label !== false) { style(); const el = this.el = document.createElement('div'); el.className = 'g-rp'; el.innerHTML = `<b><i></i></b>${s.o.skip === false ? '' : '<u></u>'}`; el.firstElementChild!.append(s.o.label ?? 'Replay'); const u = el.querySelector('u'); if (u) u.textContent = this.skip; g.root.appendChild(el) }
+    g.sfx?.('whoosh', { volume: 0.5, pitch: 0.7 }); (g as any).audio?.duck((s.to - s.from) / s.slow, 0.45)
+    const rig = g.render.rigs[0].three, tall = Math.max(...s.who.map((t) => t.tall)), aspect = g.render.width / Math.max(1, g.render.height); s.fov = aspect < 1 ? 52 : 36; const half = Math.tan(s.fov * Math.PI / 360) * Math.min(1, aspect); rig.getWorldDirection(_d); const now = Math.atan2(_d.x, _d.z)
     let wide = 0; for (const t of [s.mark - 0.15, s.mark, s.mark + 0.15]) for (const x of s.who) wide = Math.max(wide, this.where(x, t, _a).distanceTo(this.where(A, t, _p))); s.dist = clamp((Math.min(wide, tall * 3) * 0.45 + tall * 0.78) / half, tall * 2.2, 26)
     this.where(A, s.mark - 0.1, _a); this.where(A, Math.min(s.to, s.mark + 0.6), _d).sub(_a).setY(0); const way = _d.length() > 0.4 ? Math.atan2(_d.x, _d.z) : now + 0.9, cam = s.o.camera ?? 'low'; s.rise = cam === 'high' ? 0.95 : cam === 'front' ? 0.2 : 0.3
     if (typeof cam !== 'string') { s.seat = toVec(cam, new Vector3(), (x, z) => g.groundAt(x, z), 'g.replay → camera'); return } if (!['low', 'high', 'front'].includes(cam)) fail(`g.replay: camera is "${cam}".`, "Use 'low', 'high', 'front' or a place.")
     // Beside them, a little from behind, so that whoever flies goes across the picture and away. The side with a free view wins, then the one nearest to the view of before.
     let best = 1e9; for (const turn of cam === 'front' ? [Math.PI, Math.PI - 0.5, Math.PI + 0.5] : [1.25, -1.25, 0.85, -0.85, 1.8, -1.8]) {
       const yaw = way + turn; let bad = Math.abs(angleTo(now, yaw)) * 0.12; for (const t of [s.mark - 0.3, s.mark, s.mark + 0.5]) { this.where(A, t, _a).y += tall * 0.6; _d.set(-Math.sin(yaw) * Math.cos(s.rise), Math.sin(s.rise), -Math.cos(yaw) * Math.cos(s.rise)); const h = g.physics.ray(_a, _d, { max: s.dist, tag: '\u0000none' }); if (h) bad += 1 - h.dist / s.dist
-        for (const o of all) if (!s.who.includes(o) && o.e.maxHp > 0) { this.where(o, t, _p).sub(_a).setY(0); const l = _p.x * _d.x + _p.z * _d.z; if (l > 0.5 && l < s.dist && Math.hypot(_p.x - _d.x * l, _p.z - _d.z * l) < o.tall * 0.6) bad += 0.35 } }
+        for (const o of all) if (!s.who.includes(o) && o.e.maxHp > 0) { this.where(o, t, _p).sub(_a).setY(0); const l = _p.x * _d.x + _p.z * _d.z; if (l > 0.5 && l < s.dist && Math.hypot(_p.x - _d.x * l, _p.z - _d.z * l) < o.tall * 0.6) bad += 0.35 }
+        // The one who struck does not stand before the one who was struck.
+        for (const o of s.who.slice(1)) { this.where(o, t, _p).sub(_a).setY(0); const l = _p.x * _d.x + _p.z * _d.z; if (l > 0.1 && Math.hypot(_p.x - _d.x * l, _p.z - _d.z * l) < tall * 0.35) bad += 0.45 } }
       if (bad < best) { best = bad; s.yaw = yaw; s.drift = Math.sign(turn) * -0.32 }
     }
   }
@@ -154,13 +161,17 @@ export class Recorder {
     const s = this.show; if (!s?.who.length) return; const { g } = this, t = s.last + (s.at - s.last) * alpha, u = clamp((t - s.from) / (s.to - s.from)), A = s.who[0], tall = A.tall, at = this.where(A, t, _p); at.y += tall * 0.55; const low = this.where(A, s.from, _a).y
     for (const x of s.who.slice(1, 3)) { this.where(x, t, _d).y += x.tall * 0.55; const d = _d.distanceTo(at); if (d < tall * 4.5) at.lerp(_d, 0.34 * clamp(1.6 - d / (tall * 2.8))) } if (at.y < low - tall * 0.6) at.y = low - tall * 0.6 + (at.y - low + tall * 0.6) * 0.55
     if (s.fresh) { s.aim.copy(at); s.fresh = false } else { const k = 1 - Math.exp(-9 * dt); s.aim.lerp(at, k) }
-    const yaw = s.yaw + s.drift * (u - 0.4), dist = s.dist * (1.1 - 0.16 * Math.min(1, u * 1.6) + 0.3 * Math.max(0, u - 0.62)); for (const r of g.render.rigs) {
-      const c = r.three; if (s.seat) c.position.copy(s.seat); else { c.position.set(-Math.sin(yaw) * Math.cos(s.rise), Math.sin(s.rise), -Math.cos(yaw) * Math.cos(s.rise)).multiplyScalar(dist).add(s.aim); const floor = Math.max(low + tall * 0.35, (g.terrainHeight?.(c.position.x, c.position.z) ?? -1e9) + 0.4); if (c.position.y < floor) c.position.y = floor }
+    const yaw = s.yaw + s.drift * (u - 0.4), dist = s.dist * (1.1 - 0.16 * Math.min(1, u * 1.6) + 0.3 * Math.max(0, u - 0.62)), way = (up: number) => _d.set(-Math.sin(yaw) * Math.cos(up), Math.sin(up), -Math.cos(yaw) * Math.cos(up))
+    // It keeps out of walls: nearer first, and over them where nearer would be too near.
+    if (!s.seat) { let near = 0, up = s.rise; for (const r of [s.rise, 0.8, 1.2]) { if (near && r <= s.rise) continue; const free = Math.min(dist, (g.physics.sweep(s.aim, way(r), 0.25, { max: dist + 0.3, tag: '\u0000none' })?.dist ?? 1e9) - 0.05); if (free > near + 0.3) { near = free; up = r } if (near > dist * 0.62) break } near = Math.max(near, tall * 0.8)
+      s.up = s.near ? damp(s.up, up, 5, dt) : up; const free = (g.physics.sweep(s.aim, way(s.up), 0.25, { max: dist + 0.3, tag: '\u0000none' })?.dist ?? 1e9) - 0.05; near = Math.max(tall * 0.8, Math.min(dist, free)); s.near = s.near ? damp(s.near, near, near < s.near ? 30 : 4, dt) : near }
+    for (const r of g.render.rigs) {
+      const c = r.three; if (s.seat) c.position.copy(s.seat); else { c.position.copy(way(s.up)).multiplyScalar(s.near).add(s.aim); const floor = Math.max(low + tall * 0.35, (g.terrainHeight?.(c.position.x, c.position.z) ?? -1e9) + 0.4); if (c.position.y < floor) c.position.y = floor }
       c.fov = s.seat ? clamp(Math.atan(tall * 2.4 / Math.max(1, c.position.distanceTo(s.aim))) * 114, 12, 50) : s.fov; c.near = 0.1; c.lookAt(s.aim); c.updateProjectionMatrix(); c.updateMatrixWorld(); r.focus = c.position.distanceTo(s.aim)
     }
   }
 }
-const CSS = `.g-replay .ui-hud,.g-replay .g-touch,.g-replay .ui-world,.g-replay .mt-tags{opacity:0!important;transition:none}.g-rp{--k:max(calc(1px*var(--g-u,1)),.86px);position:absolute;inset:0;z-index:18;pointer-events:none;animation:g-rp .32s ease-out;color:#fff;font:800 calc(24*var(--k))/1 var(--g-title,system-ui)}.g-rp::before,.g-rp::after{content:'';position:absolute;left:0;right:0;height:7%;background:#05060a}.g-rp::before{top:0}.g-rp::after{bottom:0}.g-rp b{position:absolute;left:calc(26*var(--k) + var(--g-left,0px));top:calc(7% + 16*var(--k));display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(8*var(--k)) calc(15*var(--k));border-radius:99px;background:#0b0d14b8;font-weight:800}.g-rp i{width:.6em;height:.6em;border-radius:50%;background:#ff3b30;animation:g-rpd 1s infinite}.g-rp u{position:absolute;right:calc(26*var(--k) + var(--g-right,0px));bottom:calc(7% + 16*var(--k));padding:calc(7*var(--k)) calc(13*var(--k));border-radius:99px;background:#0b0d14b8;text-decoration:none;font:700 calc(17*var(--k))/1 var(--g-font,system-ui)}@keyframes g-rp{from{background:#fff}to{background:#fff0}}@keyframes g-rpd{50%{opacity:.25}}`
+const CSS = `.g-replay .ui-cut{display:none}.g-replay .ui-hud,.g-replay .g-touch,.g-replay .ui-world,.g-replay .mt-tags{opacity:0!important;transition:none;pointer-events:none!important}.g-replay .ui-hud *,.g-replay .g-touch *{pointer-events:none!important}.g-rp{--k:max(calc(1px*var(--g-u,1)),.86px);position:absolute;inset:0;z-index:18;pointer-events:none;animation:g-rp .32s ease-out;color:#fff;font:800 calc(24*var(--k))/1 var(--g-title,system-ui)}.g-rp::before,.g-rp::after{content:'';position:absolute;left:0;right:0;height:7%;background:#05060a}.g-rp::before{top:0}.g-rp::after{bottom:0}.g-rp b{position:absolute;left:calc(26*var(--k) + var(--g-left,0px));top:calc(7% + 16*var(--k));display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(8*var(--k)) calc(15*var(--k));border-radius:99px;background:#0b0d14b8;font-weight:800}.g-rp i{width:.6em;height:.6em;border-radius:50%;background:#ff3b30;animation:g-rpd 1s infinite}.g-rp u{position:absolute;right:calc(26*var(--k) + var(--g-right,0px));bottom:calc(7% + 16*var(--k));padding:calc(7*var(--k)) calc(13*var(--k));border-radius:99px;background:#0b0d14b8;text-decoration:none;font:700 calc(17*var(--k))/1 var(--g-font,system-ui)}@keyframes g-rp{from{background:#fff}to{background:#fff0}}@keyframes g-rpd{50%{opacity:.25}}`
 const style = () => { if (document.getElementById('geco-replay')) return; const s = document.createElement('style'); s.id = 'geco-replay'; s.textContent = CSS; document.head.appendChild(s) }
 
 declare module '../game' {

@@ -150,6 +150,7 @@ export class Render {
     while (this.rigs.length < n) this.rigs.push(new CameraRig(this.g))
     this.rigs.length = n; this.g.emit('split', n)
   }
+  /** @internal For a while all of the display shows what the first camera sees: a replay for everybody. */ whole = false
   /** Rectangles for each screen, in page pixels from the bottom left. */
   rects(): [number, number, number, number][] {
     const w = this.width, h = this.height, n = this.rigs.length
@@ -213,7 +214,7 @@ export class Render {
     this.measure(dt) // before drawing: changing the size empties the canvas
     const { gl, pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1)
     gl.info.reset(); const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
-    this.rects().forEach(([x, y, w, h], i) => {
+    const views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); GLOBALS.gGap.value.copy(rig.gap)

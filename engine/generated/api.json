@@ -22682,7 +22682,7 @@
     "skip": {
      "type": "boolean",
      "optional": true,
-     "doc": "Any button ends it. Default true."
+     "doc": "Any button ends it, once more than half of the people who play have pressed one. Default true."
     }
    }
   },
@@ -24742,6 +24742,11 @@
      "type": "string",
      "optional": false,
      "doc": "Who it is. The name of somebody in g.players brings their face and colour along."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Whose row it is, where the name is another than theirs: { name: 'You', player: p }."
     },
     "score": {
      "type": "string | number",
