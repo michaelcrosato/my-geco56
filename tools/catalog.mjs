@@ -12,12 +12,12 @@ export function loadCatalog() {
     Object.assign(rigs, j.rigs ?? {}); Object.assign(sources, j.sources ?? {})
     for (const [key, m] of Object.entries(j.assets ?? {})) { map.set(key, m); const kind = key.slice(0, key.indexOf(':')); if (!byKind.has(kind)) byKind.set(kind, new Set()); byKind.get(kind).add(key.slice(kind.length + 1)) }
   }
-  const nd = path.join(ROOT, 'engine', 'needs'), needs = { always: [], words: Object.create(null), /* a behaviour or a gun → the character moves it plays */ moves: Object.create(null), icons: (fs.existsSync(nd) ? fs.readdirSync(nd) : []).filter((x) => x.endsWith('.json')).flatMap((f) => JSON.parse(fs.readFileSync(path.join(nd, f), 'utf8')).icons ?? []) }
-  for (const f of fs.existsSync(nd) ? fs.readdirSync(nd).filter((x) => x.endsWith('.json')).sort() : []) { const j = JSON.parse(fs.readFileSync(path.join(nd, f), 'utf8')); needs.always.push(...j.always ?? []); for (const [w, l] of Object.entries(j.words ?? {})) (needs.words[w] ??= []).push(...l); for (const [w, l] of Object.entries(j.moves ?? {})) (needs.moves[w] ??= []).push(...l) }
+  const nd = path.join(ROOT, 'engine', 'needs'), needs = { always: [], words: Object.create(null), /* a method the game calls → icons its display shows */ iconsOf: Object.create(null), /* a behaviour or a gun → the character moves it plays */ moves: Object.create(null), icons: (fs.existsSync(nd) ? fs.readdirSync(nd) : []).filter((x) => x.endsWith('.json')).flatMap((f) => JSON.parse(fs.readFileSync(path.join(nd, f), 'utf8')).icons ?? []) }
+  for (const f of fs.existsSync(nd) ? fs.readdirSync(nd).filter((x) => x.endsWith('.json')).sort() : []) { const j = JSON.parse(fs.readFileSync(path.join(nd, f), 'utf8')); needs.always.push(...j.always ?? []); for (const [w, l] of Object.entries(j.words ?? {})) (needs.words[w] ??= []).push(...l); Object.assign(needs.iconsOf, j.iconsOf ?? {}); for (const [w, l] of Object.entries(j.moves ?? {})) (needs.moves[w] ??= []).push(...l) }
   const iconFile = path.join(ASSETS, 'icons.json'), icons = fs.existsSync(iconFile) ? JSON.parse(fs.readFileSync(iconFile, 'utf8')) : {}
   return cached = {
     map, rigs, sources, needs, icons, kinds: [...byKind.keys()],
     get: (k) => map.get(k), has: (kind, n) => byKind.get(kind)?.has(n) ?? false, names: (kind) => [...byKind.get(kind) ?? []],
-    iconsFor(words) { const out = {}; for (const w of [...words, ...(needs.icons ?? [])]) if (Object.hasOwn(icons, w)) out[w] = icons[w]; return Object.keys(out).length ? out : null },
+    iconsFor(words, calls) { const out = {}; for (const w of [...words, ...(needs.icons ?? []), ...[...calls ?? []].flatMap((c) => needs.iconsOf[c] ?? [])]) if (Object.hasOwn(icons, w)) out[w] = icons[w]; return Object.keys(out).length ? out : null },
   }
 }

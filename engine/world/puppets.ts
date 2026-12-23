@@ -5,8 +5,9 @@ import { GLOBALS } from '../render/chunks'
 import { toColor, type Tint } from '../core/math'
 
 /** What a part does, by the name it has in the model. A name that ends in _dye takes the colour of its owner. */
-const LIMBS: Record<string, number> = { leg_l: 1, leg_r: 2, arm_l: 3, arm_r: 4, head: 5, wheel: 6, sail: 7, wing_l: 8, wing_r: 9, flag: 10, tail: 11 }
-const TURN = /* glsl */`
+const LIMBS: Record<string, number> = { leg_l: 1, leg_r: 2, arm_l: 3, arm_r: 4, head: 5, wheel: 6, sail: 7, wing_l: 8, wing_r: 9, flag: 10, tail: 11, spin: 12, leaf: 13 }
+/** @internal the town's houses and trees move the same way */
+export const TURN = /* glsl */`
 attribute vec4 aLimb; attribute vec4 iAct; uniform float uTicks;
 mat3 rX( float a ) { float s = sin( a ), c = cos( a ); return mat3( 1, 0, 0, 0, c, s, 0, -s, c ); }
 mat3 rY( float a ) { float s = sin( a ), c = cos( a ); return mat3( c, 0, -s, 0, 1, 0, s, 0, c ); }
@@ -20,10 +21,11 @@ mat3 limb() {
   if ( k == 5.0 ) return rY( sin( t * 0.7 ) * 0.45 * ( 1.0 - w ) ) * rX( max( 0.0, j ) * ( 0.35 + 0.1 * sin( t * 5.0 ) ) );
   if ( k == 6.0 ) return rX( iAct.x ); if ( k == 7.0 ) return rZ( t * 0.8 );
   if ( k == 8.0 ) return rZ( sin( t * 8.0 ) * 0.7 * w + 0.08 ); if ( k == 9.0 ) return rZ( -sin( t * 8.0 ) * 0.7 * w - 0.08 );
-  if ( k == 11.0 ) return rY( sin( t * 5.0 ) * 0.5 ); return mat3( 1.0 );
+  if ( k == 11.0 ) return rY( sin( t * 5.0 ) * 0.5 ); if ( k == 12.0 ) return rY( t * 0.7 ); return mat3( 1.0 );
 }
 vec3 wave( vec3 p ) { if ( floor( aLimb.w + 0.5 ) == 10.0 ) { float d = length( p.xz - aLimb.xz ), t = uTicks + iAct.w * 7.0; p.z += sin( t * 4.5 - d * 7.0 ) * d * 0.22; p.y += sin( t * 3.1 - d * 5.0 ) * d * 0.08; } return p; }`
-const MOVE = 'transformed = limb() * ( wave( transformed ) - aLimb.xyz ) + aLimb.xyz;'
+/** @internal */
+export const MOVE = 'transformed = limb() * ( wave( transformed ) - aLimb.xyz ) + aLimb.xyz;'
 
 /** One of them. Write to it as you like; it is drawn where it says. */
 export interface Puppet { x: number; y: number; z: number; yaw: number; roll: number; scale: number; /** Where in its stride it is. */ phase: number; /** 0 stands, 1 walks. */ walk: number; /** 1 works or grazes, -1 throws up its arms. */ work: number; seed: number; seen: boolean }

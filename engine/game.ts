@@ -320,7 +320,7 @@ export function game(config: GameConfig) {
   try {
     if (!config || typeof config !== 'object') fail('game() needs a description of your game.', "Example: game({ title: 'My game', play(g) { … } }).")
     check(config, 'GameConfig', 'game()')
-    if (!config.play && !config.scenes?.play) fail('game() has no play scene.', "Add play(g) { … }, the scene that starts when the player presses Play.")
+    if (!config.play && !config.scenes?.play && !(config as any).town) fail('game() has no play scene.', "Add play(g) { … }, the scene that starts when the player presses Play.")
   } catch (e) { fatal(e); return undefined as any as Game }
   const g = current = new Game(config, root)
   document.title = config.title
