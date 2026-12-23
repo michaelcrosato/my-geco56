@@ -61,6 +61,7 @@ export class Devices {
   /** Forward and back are gas and brake. */ drives = false
   /** An action uses the direction pad. */ padWays = false
   private mix = new Mix(); private list = new Map<Player, Seat>(); private bound = new Set<string>()
+  /** The half of the keyboard that was used last. */ private last: 'left' | 'right' = 'left'
   private joiners: ((c: Controller) => void)[] = []; private waiting: { slot: 'key' | 'pad'; done: (b: string | null) => void } | null = null
   private polled = false; private was = false; private sum = -1; private first: Device; private fresh = true; private lamp: any = null; private boxAge = 99; private trapped = false
   private held = new Map<Pad, { dir: MenuKey | '' | 'stale'; at: number }>()
@@ -192,7 +193,13 @@ export class Devices {
     if (!down) return this.playing() && this.bound.has(code)
     if (this.waiting) { if (!repeat && (this.waiting.slot === 'key' || code === 'Escape')) this.caught(code === 'Escape' || code === 'back' ? null : code); return 'taken' }
     const people = this.people(), half = onRight(code) ? 'right' : 'left', p = (people.length > 1 && !mouse && people.find((x) => this.seat(x).keys === half)) || this.mousePlayer || people[0]
-    if (!repeat && !mouse && (remote ? code === 'ok' : LETS_IN[half].includes(code)) && !people.some((x) => this.seat(x).claim?.id === 'keys') && this.offer(remote ? 'remote' : `keys:${half}`)) return 'taken'
+    if (!repeat && !mouse && this.joiners.length) {
+      // One person at the keyboard has all of it, so none of their keys brings in somebody else; J (or 2) does, on the half they do not use.
+      const typing = remote ? [] : people.map((x) => this.seat(x)).filter((x) => x.claim?.id.startsWith('keys')), one = typing.length === 1 ? typing[0] : undefined
+      if (one && (code === 'KeyJ' || code === 'Digit2') && !this.inputs.actions.some((a) => a.keys.includes(code))) { const own = one.claim!.id === 'keys' ? this.last : one.claim!.id.slice(5); if (one.claim!.id === 'keys') one.claim = this.controller(`keys:${own}`); if (this.offer(`keys:${own === 'left' ? 'right' : 'left'}`)) return 'taken' }
+      if ((remote ? code === 'ok' : !typing.length && LETS_IN[half].includes(code)) && this.offer(remote ? 'remote' : `keys:${half}`)) return 'taken'
+    }
+    if (!mouse && !remote) this.last = half
     if (!repeat && !mouse && (remote || !NOT_PLAYING.test(code))) this.heard(p, kind)
     if (this.menus.holds(p)) {
       const say = remote ? REMOTE_MENU[code] : code === 'Tab' && shift ? 'prev' : KEY_MENU[code]; if (mouse || !say) return false
