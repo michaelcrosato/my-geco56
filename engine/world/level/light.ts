@@ -51,7 +51,7 @@ export class Lighting {
     this.listRow = ny * S; this.lampRow = this.listRow + Math.ceil(cells * 3 / nx); const H = this.lampRow + Math.max(1, Math.ceil((p.lamps.length + p.suns.length) * 2 / nx))
     this.data = new Uint16Array(nx * H * 4)
     for (let f = 0; f < S; f++) this.plan(f)
-    this.lists = new Int16Array(cells * 4).fill(-1); this.edge = new Uint8Array(cells * 4); this.choose(); this.sunbeams(); this.bake(q)
+    const choose = (dark: boolean) => { this.lists = new Int16Array(cells * 4).fill(-1); this.edge = new Uint8Array(cells * 4); this.choose(dark); return this.data.slice(this.listRow * nx * 4, this.lampRow * nx * 4) }; this.out = p.lamps.some((l) => l.backup) ? choose(true) : null; this.lit = choose(false); this.sunbeams(); this.bake(q)
     this.map = new DataTexture(this.data, nx, H, RGBAFormat, HalfFloatType); this.map.minFilter = this.map.magFilter = LinearFilter; this.map.onUpdate = () => { this.sent = true }; this.lampData()
     this.soft = this.pack()
   }
@@ -81,10 +81,10 @@ export class Lighting {
   }
   // ---- which lamps shine on which cell ----
   /** Each place is lit by the few lamps that matter most there. Where the next cell has chosen others, a lamp fades out towards it and the soft light takes over, so nobody sees the seam. */
-  private choose() {
+  private choose(dark: boolean) {
     const { p, cols, rows, lists, edge, per, data, nx, listRow } = this, C = p.cell, S = p.lattices.length, want: Int16Array[] = new Array(cols * rows * S), none = new Int16Array(0)
     for (let f = 0; f < S; f++) {
-      const L = p.lattices[f], lamps = p.lamps.map((l, i) => ({ l, i })).filter(({ l }) => l.floor === f)
+      const L = p.lattices[f], lamps = p.lamps.map((l, i) => ({ l, i })).filter(({ l }) => l.floor === f && (dark ? l.backup || l.always : !l.backup))
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const id = (f * rows + r) * cols + c; want[id] = none; if (!per || !lamps.length) continue
         const pts: [number, number][] = []; for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) { const i = c * 3 + a, j = r * 3 + b, k = L.kind[j * L.N + i]; if (k > SOLID && L.xs[i + 1] - L.xs[i] > 1e-6 && L.zs[j + 1] - L.zs[j] > 1e-6) pts.push([(L.xs[i] + L.xs[i + 1]) / 2, (L.zs[j] + L.zs[j + 1]) / 2]) }
@@ -116,16 +116,25 @@ export class Lighting {
     })
     for (const [id, l] of touch) if (id < cells) for (let n = 0; n < Math.min(4, l.length); n++) data[(listRow * nx + id * 3 + 2) * 4 + n] = half(p.lamps.length + l[n] + 1)
   }
+  /** The lists of lamps while there is power, and while red lamps burn in place of the others: every place has its full number of them either way. */ private lit!: Uint16Array; private out: Uint16Array | null = null; private isOut = false
+  private swap(out: boolean) {
+    if (!this.out || out === this.isOut) return; this.isOut = out; const from = out ? this.out : this.lit, at = this.listRow * this.nx * 4, n = this.lists.length / 4
+    for (let i = 0; i < n; i++) for (let k = 0; k < 8; k++) this.data[at + i * 12 + k] = from[i * 12 + k]
+    this.send(at, from.length)
+  }
+  /** Uploads part of the plan, row by row: the graphics card takes no range that goes on in the next row. */
+  private send(at: number, count: number) { if (!this.map) return; const row = this.nx * 4; if (this.sent) for (let i = Math.floor(at / row); i * row < at + count; i++) this.map.addUpdateRange(i * row, row); this.map.needsUpdate = true }
   /** How dark it is outside. */ night = 1
   private was = 1; private shaky = -1
   /** @internal Writes the lamps again after they have changed. While the power falls or comes back every lamp stutters on its own. */
   lampData(power = 1, time = 0) {
+    this.swap(power < 0.45)
     if (power !== this.was) { if (Math.abs(power - this.was) > 1e-4) this.shaky = time + 0.3; this.was = power } const shaky = time < this.shaky && power < 1; this.p.lamps.forEach((l, i) => { l.live = l.always ? 1 : l.backup ? clamp(1 - power * 1.7) : power * (shaky && Math.abs(Math.sin(Math.floor(time * 17 + i * 3.7) * 12.9 + i * 78.2) * 43758.5) % 1 < 0.42 ? 0.12 : 1); if (l.flicker >= 0.9 && dice(Math.floor(time * 1.3 + i * 3.3), i) < 0.4 && dice(Math.floor(time * 19), i + 7) < 0.5) l.live *= 0.07 })
     const { p, data, nx, lampRow } = this; let same = this.seen.length === p.lamps.length * 4
     p.lamps.forEach((l, i) => { const v = l.on ? Math.max(0, l.power) * l.live * 14 * (l.outside ? Math.round(this.night * 32) / 32 : 1) : 0, o = i * 4; if (this.seen[o] !== v || this.seen[o + 1] !== l.color.r || this.seen[o + 2] !== l.color.g || this.seen[o + 3] !== l.color.b) { same = false; this.seen[o] = v; this.seen[o + 1] = l.color.r; this.seen[o + 2] = l.color.g; this.seen[o + 3] = l.color.b } })
     if (same) return; const o = lampRow * nx * 4
     p.lamps.forEach((l, i) => { const v = this.seen[i * 4], a = o + i * 8; data[a] = half(l.pos.x); data[a + 1] = half(l.pos.y); data[a + 2] = half(l.pos.z); data[a + 3] = half(l.down ? -l.range : l.range); data[a + 4] = half(l.color.r * v); data[a + 5] = half(l.color.g * v); data[a + 6] = half(l.color.b * v); data[a + 7] = half(Math.round(l.flicker >= 0.9 ? 0 : clamp(l.flicker) * 9) + clamp(l.size / 2, 0.02, 0.98)) })
-    if (this.map) { if (this.sent) this.map.addUpdateRange(o, Math.min(data.length - o, nx * 4 * Math.ceil((p.lamps.length + p.suns.length) * 2 / nx))); this.map.needsUpdate = true }
+    this.send(o, Math.min(data.length - o, nx * 4 * Math.ceil((p.lamps.length + p.suns.length) * 2 / nx)))
   }
   // ---- light that has bounced ----
   private bake(q: Quality) {
