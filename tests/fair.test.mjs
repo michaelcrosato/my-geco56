@@ -2,6 +2,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
+import { PLAY_SCREENS, TITLE_SCREENS } from '../tools/screens.mjs'
 const ROOMS = `const l = g.level('#################\\n#.......#.......#\\n#.......#.......#\\n#.......#.......#\\n####+#######+####\\n#...............#\\n#...............#\\n########+########\\n#...............#\\n#...............#\\n#################', { style: 'asylum', dress: 0 }), S = g.state, hero = g.char = g.character('real_nurse_f', { pos: l.at(2, 2), rot: Math.PI / 2, control: true, camera: 'first', hp: 100 }); g.at = (c, r) => l.at(c, r); `
 const config = `look: 'horror', controls: ['interact', 'light', 'sprint']`
 
@@ -44,4 +45,9 @@ test('what somebody looks at is offered, and a long pull goes on where it stoppe
 })
 test('credits open, whatever the parts of a game name as their source', async () => {
   const s = await play(`${ROOMS} g.assets.manifest['model:test_scan'] = { ...Object.values(g.assets.manifest)[0], src: ['motors', 'polyhaven'] }`, { config: config + `, menu: { credits: ['Me', { music: 'You' }] }` }); const text = await s.eval((g) => { const x = g.ui.shell.credits(); return x.el.textContent }); assert.match(text, /Polyhaven|Poly Haven/i); assert.match(text, /You/); await s.close()
+})
+test('check and tour open every screen of the menu, and name the one that breaks', async () => {
+  const s = await play(`${ROOMS}`, { config: config + `, menu: { items: [{ id: 'more', label: 'Endings', run: (g) => { g.ui.panel('<p>None yet</p>') } }], options: { difficulty: ['Easy', 'Normal'] } }`, tool: { scene: 'title' } }), told = () => s.eval(() => window.__geco.reports.filter((r) => /The screen/.test(r.text)).map((r) => r.text))
+  await s.run(0.5); await s.page.evaluate(`(${TITLE_SCREENS})()`); assert.deepEqual(await told(), []); await s.eval((g) => { g.ui.shell.credits = () => { throw new Error('d.replace is not a function') } }); await s.page.evaluate(`(${TITLE_SCREENS})()`); assert.match((await told()).join(), /"credits" of the menu does not open as it should: d\.replace/)
+  await s.eval((g) => { delete g.ui.shell.credits; window.__geco.reports.length = 0; return g._enter('play', {}) }); await s.run(0.5); await s.page.evaluate(`(${PLAY_SCREENS})()`); assert.deepEqual(await told(), []); assert.equal(await s.eval((g) => g.paused), false); await s.close()
 })

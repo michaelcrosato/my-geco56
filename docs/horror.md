@@ -21,17 +21,17 @@ Hands, torch, papers, hiding: docs guns. Rooms: docs levels. Outside: `g.world({
 
 ## What frightens
 - **Calm, sign, threat, calm.** In the look horror brains do it alone (else `brain: { hunts: true }`): a cry far off, a visit, 20 to 40 s of peace, one at a time. `relentless: true`: a chase you stage; so are bosses, `g.waves`, `g.spawner`. `g.on('hunt', (what, it) => …)`: `'sign' | 'visit' | 'leave'`.
-- **Hide it.** First a sound, a door left open, what it did to somebody; then a shape that goes away; whole and lit once, late.
+- **Hide it.** First a sound, a door left open; then a shape that goes away; whole and lit once, late.
 - **One new rule at a time**: shown where it cannot kill, then needed, then two together.
-- **Every aim costs** noise, light or a way back through a changed room. Five rooms crossed three times beat fifteen.
+- **Every aim costs** noise, light or a way back through a changed room. Better five rooms crossed thrice than fifteen.
 - **The end** uses the rule learnt first: a run or a choice of 60 to 90 s, then silence and one line that says what it cost: `g.win({ mood: 'bleak' | 'calm' | 'proud', text })`.
 
 ## Fair by itself
-Also for creatures you move yourself, if they strike with `hero.hurt(20, { from: it })`:
-- In first person one strikes at a time, from behind only 0.7 s after a growl and a mark; none takes over a third of the health (`hero.die({ amount: 0, from: it })` kills); then a second of safety. `game({ fair: false })` ends it.
+Also your own creatures, if they strike with `hero.hurt(20, { from: it })`:
+- In first person one strikes at a time, from behind only 0.7 s after a growl and a mark; none takes over a third of the health (`hero.die({ amount: 0, from: it })` kills); then a second of safety. `fair: false` in `game()` ends it.
 - The world waits for `g.ask`, `g.read`, `g.menu` (`{ live: true }`: not); death closes them.
-- **Checkpoints** come at each new `g.hud.goal` and room while nothing hunts. "Try again" goes on in the same world, after three deaths softer. `checkpoints: false`. Your own `g.checkpoint('Ward 6')` also gives *Continue* on the title. What your code changed at the death, set right in `g.on('resume', …)`.
-- `g.use(pump, { hold: 4 })` keeps how far it was. Option `difficulty`: write for Normal.
+- **Checkpoints** come at each new `g.hud.goal` and room while nothing hunts. "Try again" goes on in the same world, after three deaths softer. `checkpoints: false`. Your own `g.checkpoint('Ward 6')` also gives *Continue* on the title. `g.on('resume', …)`: set right what your code changed at the death.
+- `g.use(pump, { hold: 4 })` keeps how far it was.
 ```ts
 import { game } from 'geco'
 game({ title: 'Ward 6', look: 'horror', controls: ['interact', 'light'], play(g) {
