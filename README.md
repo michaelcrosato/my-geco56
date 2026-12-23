@@ -29,7 +29,7 @@ A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.t
 | `examples/` | small games; `./geco new x --from towers` copies one |
 | `pipeline/` | how the library was made; only needed to rebuild it |
 | `eval/` | how the engine is measured against agents working without it |
-| `tests/` | `npm test` |
+| `tests/` | `npm test`, or `./geco test --engine` on a machine without npm |
 
 ## Licences
 The code is MIT. The library is CC0, public domain, MIT, Apache-2.0 or OFL (fonts), by Quaternius, Kay Lousberg, Kenney, Poly Haven, ambientCG, Freesound's contributors, FreePD's composers and others: every source is listed in `assets/catalog/*.json`, and the credits screen of a game names those it uses.

@@ -23,7 +23,7 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 
 ## Tools while working
 - `./geco shot <example> --at 0,2,5 [--device phone|portrait|tv] [--quality low] [--eval "js expression"]` builds, runs that many seconds of game time and saves PNGs in `examples/<name>/dist/shots/`. LOOK at them with the Read tool, critically, as an art director would, and iterate until they are beautiful. Several people share this machine's GPU and CPU: keep runs short.
-- `npm test` runs everything, `npm test -- sky fx` some groups, `--log` shows all they say. `GECO_GPU=software npm test` shows what a machine without a graphics card sees, `taskset -c 0-3` in front of it what a small one takes. `GECO_BROWSER=/usr/bin/google-chrome` tries another browser: Chrome and the headless shell of Playwright are not alike in everything.
+- `npm test` (or `./geco test --engine`, on a machine without npm) runs everything, `npm test -- sky fx` some groups, `--log` shows all they say. `GECO_GPU=software npm test` shows what a machine without a graphics card sees, `taskset -c 0-3` in front of it what a small one takes. `GECO_BROWSER=/usr/bin/google-chrome` tries another browser: Chrome and the headless shell of Playwright are not alike in everything.
 - `npm run gen` after changing any Options interface or public JSDoc (writes engine/generated). `npx tsc -p tsconfig.json` type-checks everything.
 - Problems reported by the game are printed by the tools with file and line.
 - three.js r188 (WebGLRenderer), Rapier 0.21, TypeScript 7, esbuild. No new dependencies without saying why.
