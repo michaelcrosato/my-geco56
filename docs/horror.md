@@ -1,6 +1,8 @@
 # Horror: realistic people, frightening creatures
 > `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` stands twitching, hunts and strikes in its own way. `g.character('real_nurse_f')` is a realistic person. Everything of docs characters works for both.
 
+Through their own eyes, with hands, torch, fear, papers and hiding places: docs guns. Worn rooms: docs levels. A frightening place in five lines: docs looks.
+
 ## Creatures
 ```ts
 const it = g.character('real_gaunt', { pos: [0, 14], hp: 80, team: 'foe', tag: 'enemy', speed: 4.2, walk: 1, brain: { kind: 'melee', damage: 25 } })

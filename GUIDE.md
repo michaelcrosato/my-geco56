@@ -70,7 +70,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 |---|---|
 | adventure, survival, open land | world characters combat ai |
 | dungeon, stealth | levels characters combat ai |
-| horror, detective | levels characters horror ai |
+| horror, detective | levels horror guns ai |
 | shooter | levels combat guns ai |
 | platformer, mascots, party | heroes creatures fx |
 | racing | vehicles racing fx |
