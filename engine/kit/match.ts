@@ -41,9 +41,7 @@ export interface MatchOptions {
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-const CSS = `.mt{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;isolation:isolate;font:800 calc(24*var(--k))/1 var(--g-title,system-ui);color:#fff;transition:opacity .25s;text-shadow:0 calc(2*var(--k)) 0 #0007}.mt.out{opacity:0}.mt>div{display:grid;gap:calc(8*var(--k));width:calc(480*var(--k))}.mt h2{margin:0 0 calc(8*var(--k));font-size:calc(44*var(--k));text-align:center;-webkit-text-stroke:calc(3*var(--k)) #14161c;paint-order:stroke fill;animation:mt-in .3s both}
-.mt>div>div{display:flex;align-items:center;gap:calc(14*var(--k));height:calc(64*var(--k));padding:0 calc(18*var(--k)) 0 calc(6*var(--k));border-radius:calc(18*var(--k));background:#10131be0;box-shadow:inset 0 0 0 calc(1.5*var(--k)) #ffffff26;animation:mt-in .35s both}.mt .by{box-shadow:inset 0 0 0 calc(3*var(--k)) var(--c);background:#1b2030f0}.mt i{flex:none;width:calc(54*var(--k));height:calc(54*var(--k));border-radius:calc(14*var(--k));overflow:hidden;background:var(--c)}.mt i canvas,.mt i img{width:100%;height:100%;display:block;object-fit:cover}.mt span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mt small{font-size:.68em;opacity:.8}.mt b{display:flex;gap:calc(7*var(--k));font-size:1.3em}.mt u{width:calc(20*var(--k));height:calc(20*var(--k));border-radius:50%;box-shadow:inset 0 0 0 calc(3*var(--k)) var(--c)}.mt u.on{background:var(--c)}.mt u.new{animation:mt-pop .55s .45s both cubic-bezier(.2,2,.4,1)}
-.mt-news{position:absolute;left:50%;bottom:calc(7% + var(--g-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(6*var(--k)) calc(18*var(--k)) calc(6*var(--k)) calc(7*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:800 calc(22*var(--k))/1 var(--g-title,system-ui);white-space:nowrap;pointer-events:none;transition:opacity .25s;animation:mt-up .25s both}.mt-news.out{opacity:0}.mt-news i{width:calc(42*var(--k));height:calc(42*var(--k));border-radius:50%;overflow:hidden;background:var(--c)}.mt-news canvas,.mt-news img,.mt-snap canvas{width:100%;height:100%;display:block}.mt-news em{font-style:normal;opacity:.75;font-size:.8em}.mt-news b{color:#ffd95a;margin-left:calc(6*var(--k))}.mt-snap{position:absolute;left:0;top:0;width:128px;height:128px;opacity:0;pointer-events:none}
+const CSS = `.mt-news{position:absolute;left:50%;bottom:calc(7% + var(--g-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(6*var(--k)) calc(18*var(--k)) calc(6*var(--k)) calc(7*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:800 calc(22*var(--k))/1 var(--g-title,system-ui);white-space:nowrap;pointer-events:none;transition:opacity .25s;animation:mt-up .25s both}.mt-news.out{opacity:0}.mt-news i{width:calc(42*var(--k));height:calc(42*var(--k));border-radius:50%;overflow:hidden;background:var(--c)}.mt-news canvas,.mt-news img,.mt-snap canvas{width:100%;height:100%;display:block}.mt-news em{font-style:normal;opacity:.75;font-size:.8em}.mt-news b{color:#ffd95a;margin-left:calc(6*var(--k))}.mt-snap{position:absolute;left:0;top:0;width:128px;height:128px;opacity:0;pointer-events:none}
 @keyframes mt-up{from{opacity:0;transform:translate(-50%,60%)}to{opacity:1;transform:translate(-50%,0)}}@keyframes mt-in{from{transform:translateY(calc(18*var(--k)));opacity:0}to{transform:none;opacity:1}}@keyframes mt-pop{from{transform:scale(3.2);opacity:0}to{transform:none;opacity:1}}`
 const style = () => { if (document.getElementById('geco-match')) return; const s = document.createElement('style'); s.id = 'geco-match'; s.textContent = CSS; document.head.appendChild(s) }
 
@@ -55,10 +53,10 @@ export class Match {
   /** Who won the last round. */ last?: Player
   /** Who won it all. */ winner?: Player
   /** The floor, its middle and the ring that closes in at the end: arena.at, arena.r, arena.ring. */ readonly arena: Arena
-  private got = new Map<Player, number>(); private won = new Map<string, number>(); private kos = new Map<Player, number>(); private spirits = new Map<Player, Spirit>(); private spots = new Map<Player, Place>(); private lucky = new Set<Player>(); private ended: { by?: Player } | null = null; private lateAt = -1; private shut = -1; private ins = new Set<Player>(); private two = false; private card?: HTMLElement
+  private got = new Map<Player, number>(); private won = new Map<string, number>(); private kos = new Map<Player, number>(); private spirits = new Map<Player, Spirit>(); private spots = new Map<Player, Place>(); private lucky = new Set<Player>(); private ended: { by?: Player } | null = null; private lateAt = -1; private shut = -1; private ins = new Set<Player>(); private two = false
   constructor(readonly g: Game, readonly o: MatchOptions) {
     if (o.arena && !(o.arena instanceof Entity)) check(o.arena, 'MatchArenaOptions', 'g.match → arena'); if (o.out && !['cloud', 'ghost', 'bet'].includes(o.out)) fail(`g.match: out is "${o.out}".`, "Use 'cloud', 'ghost', 'bet' or false.")
-    this.arena = new Arena(g, o.arena || undefined); g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt) }); g.onEnd(() => { this.card?.remove(); this.told?.remove(); for (const s of this.spirits.values()) s.end() }); this.board(); g.after(0, () => void this.play())
+    this.arena = new Arena(g, o.arena || undefined); g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt) }); g.onEnd(() => { this.told?.remove(); for (const s of this.spirits.values()) s.end() }); this.board(); g.after(0, () => void this.play())
   }
   private side(p: Player) { return this.o.team?.(p) ?? 'p' + p.index }
   /** Rounds won by a player, or by their team. */ wins(p: Player) { return this.won.get(this.side(p)) ?? 0 }
@@ -137,7 +135,7 @@ export class Match {
       const best = Math.max(0, ...this.won.values()), over = o.rounds ? this.n >= o.rounds && [...this.won.values()].filter((v) => v === best).length < 2 : best >= to
       const e: any = by?.entity; if (e?.alive) { e.safe = 99; if (!over) g.fx?.('confetti', e, { scale: 0.8 }); if (e.can?.('cheer')) void e.play('cheer') } g.slowmo?.(0.35, 0.6)
       if (over) { await g.wait(1.1); this.finish([...g.players].sort((a, b) => this.wins(b) - this.wins(a))[0]); return }
-      await g.wait(0.8); this.scores(by, to); await g.wait(2.6); this.card?.classList.add('out')
+      await g.wait(0.7); g.hud?.standings(by ? `${o.team ? this.side(by) : by.name} takes it!` : 'A draw!', this.table(true, by), { seconds: 2.6 }); await g.wait(2.9)
     }
   }
   /** What is at stake: somebody needs one more. */
@@ -146,24 +144,21 @@ export class Match {
   private sweep() {
     const { g, arena: A } = this, rig = g.camera; if (!g.render || g.render.rigs.length > 1 || rig.inShot || rig.mode === 'free' || rig.mode === 'first' || !(A.r > 1)) return; const r = Math.min(40, A.r * 2.1 + 5), y = A.at.y, y0 = rig.three.position; void rig.shot([A.at.x + r * 0.9, y + r * 0.35, A.at.z - r * 0.55], [y0.x * 0.75 + A.at.x * 0.25, Math.max(y + 3, y0.y * 0.8), y0.z * 0.75 + A.at.z * 0.25], [A.at.x, y, A.at.z], [A.at.x, y + 0.5, A.at.z], 1.5)
   }
-  /** The table between two rounds: everybody's face, the wins, the one just added. */
-  private scores(by: Player | undefined, to: number) {
-    const { g, o } = this, ui = (g as any).ui; if (!ui) return; this.card?.remove(); this.told?.remove(); style(); const seen = new Set<string>(), rows = [...g.players].sort((a, b) => this.wins(b) - this.wins(a) || a.index - b.index).filter((p) => { const s = this.side(p); return !seen.has(s) && seen.add(s) }), e = this.card = document.createElement('div'); e.className = 'mt'
-    const u = parseFloat(getComputedStyle(g.root).getPropertyValue('--g-u')) || 1, k = Math.min(u, g.root.clientWidth / 520, g.root.clientHeight / (170 + rows.length * 74)); e.style.setProperty('--k', `${k}px`)
-    e.innerHTML = `<div><h2>${esc(by ? `${o.team ? this.side(by) : by.name} ${o.team ? 'take' : 'takes'} it!` : 'A draw!')}</h2>${rows.map((p, i) => { const w = this.wins(p), fresh = !!by && this.side(by) === this.side(p); return `<div class="${fresh ? 'by' : ''}" style="--c:${esc(p.color)};animation-delay:${i * 0.07}s"><i></i><span>${esc(o.team ? this.side(p) : p.name)}</span>${this.knocks(p) ? `<small>${this.knocks(p)} KO</small>` : ''}<b>${o.rounds || to > 5 ? w : Array.from({ length: to }, (_, j) => `<u class="${j < w ? 'on' : ''}${fresh && j === w - 1 ? ' new' : ''}"></u>`).join('')}</b></div>` }).join('')}</div>`
-    // Under the interface, so that a pause menu covers it.
-    g.root.insertBefore(e, ui.el); const faces = e.querySelectorAll('i'); rows.forEach((p, i) => { this.face(faces[i], p) }); g.sfx?.('checkpoint', { volume: 0.5 })
-  }
   private finish(w: Player) {
     const { g, o } = this; this.winner = w; g.emit('matchover', w); if (o.done) { o.done(w, this); return }
-    const e: any = w.entity, title = `${o.team ? this.side(w) : w.name} ${o.team ? 'win' : 'wins'}!`, scores = g.players.map((p) => ({ name: p.name, score: this.wins(p), color: p.color, player: p }))
+    const e: any = w.entity, title = `${o.team ? this.side(w) : w.name} ${o.team ? 'win' : 'wins'}!`, scores = this.table(false)
     if (e) { g.camera.follow(e, { mode: 'orbit', distance: Math.max(3.6, (e.height ?? 1.5) * 2.6), spin: 0.35 }); g.fx?.('fireworks', e); g.fx?.('confetti', e, { scale: 1.4 }); e.face?.(g.camera.three.position); if (e.can?.('dance')) void e.play('dance', { loop: true }); else if (e.can?.('cheer')) void e.play('cheer', { loop: true }) }
     const mine = g.players.filter((p) => p.local && !p.bot), won = mine.length !== 1 || (o.team ? this.side(mine[0]) === this.side(w) : mine[0] === w); g.after(1.2, () => won ? g.win({ title, scores, delay: 0.8 }) : g.lose({ title, scores, delay: 0.8 }))
+  }
+  /** Who has won how often, and what the last round has changed. */
+  private table(fresh: boolean, by?: Player) {
+    const { g } = this, all = g.players.map((p) => ({ p, score: this.wins(p), gain: by && this.side(p) === this.side(by) ? 1 : 0 })), place = (l: number[], x: number) => l.filter((y) => y > x).length + 1, now = all.map((x) => x.score), before = all.map((x) => x.score - x.gain)
+    return all.map(({ p, score, gain }, i) => ({ name: p.name, score, color: p.color, text: [this.o.team ? this.side(p) : '', this.knocks(p) ? `${this.knocks(p)} KO` : ''].filter(Boolean).join(' · '), place: place(now, score), ...(fresh ? { gain, was: place(before, before[i]) } : { was: place(now, score) }) }))
   }
   private board() {
     const out = (p: Player) => this.running && !this.ins.has(p) && this.o.still !== false
     if (this.o.board === false || !this.g.hud) return; const seen = new Set<string>(), to = this.o.to ?? 3
-    const chips = this.g.players.filter((p) => { const s = this.side(p); return !seen.has(s) && seen.add(s) }).map((p) => { const w = this.wins(p), pips = this.o.rounds ? `<b>${w}</b>` : Array.from({ length: to }, (_, i) => `<i style="display:inline-block;width:.62em;height:.62em;border-radius:50%;margin-left:.22em;background:${i < w ? p.color : 'transparent'};box-shadow:0 0 0 .1em ${p.color}"></i>`).join(''); return `<span style="display:inline-flex;align-items:center;gap:.35em;margin:0 .55em;white-space:nowrap${this.g.players.every((q) => this.side(q) !== this.side(p) || out(q)) ? ';opacity:.42;text-decoration:line-through' : ''}"><i style="width:.8em;height:.8em;border-radius:.25em;background:${p.color}"></i>${esc(this.o.team ? this.side(p) : p.name)}${pips}</span>` })
+    const chips = this.g.players.filter((p) => { const s = this.side(p); return !seen.has(s) && seen.add(s) }).map((p) => { const w = this.wins(p), pips = this.o.rounds ? `<b>${w}</b>` : Array.from({ length: to }, (_, i) => `<i style="display:inline-block;width:.62em;height:.62em;border-radius:50%;margin-left:.22em;background:${i < w ? p.color : 'transparent'};box-shadow:0 0 0 .1em ${p.color}"></i>`).join(''); return `<span class="chip" style="margin:0 .55em;--c:${p.color}${this.g.players.every((q) => this.side(q) !== this.side(p) || out(q)) ? ';opacity:.42;text-decoration:line-through' : ''}"><span class="face" data-who="${p.index}"></span>${esc(this.o.team ? this.side(p) : p.name)}${pips}</span>` })
     this.g.hud.html('match', `<div style="display:flex;flex-wrap:wrap;justify-content:center;row-gap:.2em">${chips.join('')}</div>`, { at: 'top' })
   }
 }

@@ -46,7 +46,23 @@ export function placeButtons(list: { big: boolean; quiet: boolean }[], o: TouchR
   return { buttons: out, stick, unit: u }
 }
 
-interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'done'; x0: number; y0: number; x: number; y: number; t: number; far: boolean; b?: Button }
+interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'done'; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; b?: Button }
+/** At most five buttons stand around the thumb and two above the stick; what is needed less often is folded behind one more. */
+export function foldButtons<T extends { quiet: boolean }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
+  const loud = all.filter((a) => !a.quiet), quiet = all.filter((a) => a.quiet); if (!loud.length && quiet.length) loud.push(quiet.shift()!)
+  if (loud.length > 5) return { shown: [...loud.slice(0, 4), ...quiet.slice(0, 2)], folded: [...loud.slice(4), ...quiet.slice(2)], more: 'loud' }
+  if (quiet.length > 2) return { shown: [...loud, quiet[0]], folded: quiet.slice(1), more: 'quiet' }
+  return { shown: all, folded: [] }
+}
+/** Places for n buttons that open around a point, inside a room: the nearest ones, towards its middle. */
+export function fan(n: number, from: Spot, r: number, o: { x: number; y: number; w: number; h: number }): Spot[] {
+  const out: Spot[] = [], gap = r * 0.32, mid = Math.atan2(o.y + o.h / 2 - from.y, o.x + o.w / 2 - from.x)
+  for (let ring = 0; out.length < n && ring < 6; ring++) {
+    const D = from.r + gap + r + ring * (2 * r + gap), step = 2 * Math.asin(Math.min(1, (r + gap / 2) / D)), k = Math.floor(Math.PI * 2 / step)
+    for (let i = 0; i < k && out.length < n; i++) { const a = mid + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step, x = from.x + Math.cos(a) * D, y = from.y + Math.sin(a) * D; if (x > o.x + r && x < o.x + o.w - r && y > o.y + r && y < o.y + o.h - r) out.push({ x, y, r }) }
+  }
+  while (out.length < n) out.push({ ...from, r }); return out
+}
 /** How the touch button of an action looks just now. */
 export interface TouchButtonOptions {
   /** False hides it, for something that cannot be done here. */
@@ -62,8 +78,8 @@ export interface TouchButtonOptions {
   /** Lights up its rim: use me now. */
   glow?: boolean
 }
-interface Button { a: Action; el: HTMLElement; spot: Spot; on: boolean; finger: number; uses: number; look: TouchButtonOptions; html: string }
-const RAD = Math.PI / 180, SIDES = '<svg viewBox="0 0 140 100"><path d="M10 50l15-13v26zM130 50l-15-13v26z"/></svg>', CHEVRONS = '<svg viewBox="0 0 100 100"><path d="M50 9l6 7h-12zM50 91l6-7h-12zM9 50l7-6v12zM91 50l-7-6v12z"/></svg>'
+interface Button { /** Opens the folded ones. */ more?: boolean; /** Lies folded away until it is asked for. */ fold?: boolean; a: Action; el: HTMLElement; spot: Spot; on: boolean; finger: number; uses: number; look: TouchButtonOptions; html: string }
+const RAD = Math.PI / 180, DOTS = '<svg viewBox="0 0 256 256"><circle cx="56" cy="128" r="26"/><circle cx="128" cy="128" r="26"/><circle cx="200" cy="128" r="26"/></svg>', SIDES = '<svg viewBox="0 0 140 100"><path d="M10 50l15-13v26zM130 50l-15-13v26z"/></svg>', CHEVRONS = '<svg viewBox="0 0 100 100"><path d="M50 9l6 7h-12zM50 91l6-7h-12zM9 50l7-6v12zM91 50l-7-6v12z"/></svg>'
 
 export class Touch {
   readonly on = new Switches()
@@ -74,7 +90,9 @@ export class Touch {
   private sx = 0; private sy = 0; private rim = false; private shown = false; private had = ''
   private pinch: { x: number; y: number; d: number; a: number } | null = null
   /** The page reports notches here. */ private safe = document.createElement('div')
-  constructor(private d: Devices) {
+  /** The fold is open. */ private open = false; private peek?: Spot
+  /** Whoever these controls belong to. */ private get who() { return this.d.touchers[this.which] }
+  constructor(private d: Devices, /** 0, or 1 for the second person at the same screen. */ readonly which = 0) {
     const root = d.g.root, listen = (t: EventTarget, type: string, fn: (e: any) => void) => t.addEventListener(type, fn, { passive: false })
     this.safe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'
     this.el.className = 'g-touch'; this.el.dataset.touch = this.el.dataset.layer = 'touch'; root.append(this.safe, this.el)
@@ -98,29 +116,43 @@ export class Touch {
     this.stickEl = make('g-stick', '<i></i><svg></svg>'); this.two = undefined; this.knob = this.stickEl.appendChild(document.createElement('b')); this.aimEl = make('g-aim')
     this.stickEl.style.display = this.hasStick ? '' : 'none'
     const acts = this.d.order.filter((a) => a.touch && !(a.touch === 'stick' && this.hasStick))
-    this.buttons = acts.map((a) => ({ a, el: make(a.quiet ? 'g-btn quiet' : 'g-btn'), spot: { x: 0, y: 0, r: 0 }, on: false, finger: 0, uses: 0, look: {}, html: '' }))
+    const { shown, folded, more } = foldButtons(acts), button = (a: Action, o: Partial<Button> = {}): Button => ({ a, el: make(`g-btn${a.quiet && !o.fold ? ' quiet' : ''}${o.fold ? ' fold' : ''}`), spot: { x: 0, y: 0, r: 0 }, on: false, finger: 0, uses: 0, look: {}, html: '', ...o }); this.open = false; this.el.classList.remove('open')
+    this.buttons = shown.map((a) => button(a)); if (more) { const b = button({ name: '$more', label: (this.d.g.config as any).menu?.words?.more ?? 'More', icon: 'more', touch: 'small', quiet: more === 'quiet', toggle: false, aim: false, ownIcon: false } as Action, { more: true }); if (more === 'loud') this.buttons.splice(4, 0, b); else this.buttons.push(b) }
+    this.buttons.push(...folded.map((a) => button(a, { fold: true })))
     for (const b of this.buttons) this.draw(b)
     this.place()
   }
   /** Is the stick drawn as a two-way pad? */ private two?: boolean
   /** The part of the page that belongs to whoever has the touch screen: all of it, or their half of a divided display. */
   private get area() {
-    const { box, g, touchPlayer: p } = this.d, r = g.render?.rigs.length > 1 && p ? g.render.rects()[p.view] : undefined
+    const { box, g } = this.d, p = this.who, r = g.render?.rigs.length > 1 && p ? g.render.rects()[p.view] : undefined
+    // Two people and one picture: each has a half, side by side, or above each other on an upright screen.
+    if (!r && this.d.touchers[1]) { const { width: w, height: h } = box, side = w > h; return { x: side ? this.which * w / 2 : 0, y: side ? 0 : (1 - this.which) * h / 2, w: side ? w / 2 : w, h: side ? h : h / 2 } }
     return r ? { x: r[0], y: box.height - r[1] - r[3], w: r[2], h: r[3] } : { x: 0, y: 0, w: box.width, h: box.height }
   }
   private get hasStick() { return this.d.inputs.usesMove }
   /** A new scene starts with every button there and ready. */
-  reset() { this.release(); this.offered = undefined; for (const b of this.buttons) { b.look = {}; this.draw(b) } }
+  reset() { this.release(); this.unfold(false); this.offered = undefined; for (const b of this.buttons) { b.look = {}; this.draw(b) } }
   private draw(b: Button) {
-    const { icon, label, count, ready, glow, show } = b.look, word = label ?? b.a.label, pic = iconHtml(this.d.g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
+    const { icon, label, count, ready, glow, show } = b.look, word = label ?? b.a.label, pic = b.more ? DOTS : iconHtml(this.d.g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
     // A long name goes on two lines under the picture.
     const brief = word.length > 9 && word.includes(' ') ? halves(word) : word, two = brief.includes('\n'), small = word.length > 7 ? ' small' : ''
     const face = pic ? `${pic}<span${two ? ' class="two"' : ''}>${esc(brief)}</span>` : `<em class="word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
     if (b.html !== face + badge) b.el.innerHTML = (b.html = face + badge) + '<u></u>'
     const { style, classList } = b.el; style.setProperty('--c', String(ready === undefined ? 0 : 1 - clamp(ready)))
     classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('off', show === false)
-    if (show === false && b.on) this.let(b)
+    if (show === false && b.on) this.let(b); if (b.fold) this.settle()
   }
+  /** Opens or closes the fold. */
+  private unfold(on: boolean) { if (this.open === on) return; this.open = on; this.el.classList.toggle('open', on); this.settle(); this.d.g.emit('controls') }
+  /** Can this button be seen? One that lies folded comes out alone when it can be used just now. */
+  private there(b: Button) { return b.look.show !== false && (!b.fold || this.open || b === this.out) }
+  private out?: Button; private fans: Spot[] = []
+  private settle() {
+    const list = this.buttons.filter((b) => b.fold), was = this.out; this.out = this.open ? undefined : list.find((b) => b.look.glow && b.look.show !== false); if (was !== this.out) this.d.g.emit('controls')
+    let i = 0; for (const b of list) { const s = this.open ? this.fans[i++] : b === this.out ? this.peek : undefined; b.el.classList.toggle('there', !!s && this.there(b)); if (s) this.stand(b, s) }
+  }
+  private stand(b: Button, s: Spot) { b.spot = s; Object.assign(b.el.style, { left: `${s.x - s.r}px`, top: `${s.y - s.r}px`, width: `${2 * s.r}px`, height: `${2 * s.r}px` }) }
   /** Changes how the button of an action looks: hide it, show a cooldown, a number, another icon or word. */
   look(name: string, o: TouchButtonOptions) {
     const b = this.buttons.find((x) => x.a.name === name); if (!b) return
@@ -136,16 +168,15 @@ export class Touch {
   /** Finds the room there is and puts everything in it. */
   place() {
     const c = getComputedStyle(this.safe), edge = (s: string) => parseFloat(s) || 0, { settings, usesPointer } = this.d.inputs, { width, height } = this.d.box, A = this.area
-    const { unit, stick, buttons } = placeButtons(this.buttons.map((x) => ({ big: x.a.touch === 'big', quiet: x.a.quiet })), {
+    const fixed = this.buttons.filter((b) => !b.fold), folds = this.buttons.length - fixed.length, list = fixed.map((x) => ({ big: x.a.touch === 'big', quiet: x.a.quiet })); if (folds) list.push({ big: false, quiet: false })
+    const { unit, stick, buttons } = placeButtons(list, {
       w: A.w, h: A.h, top: A.y > 1 ? 0 : edge(c.paddingTop), right: A.x + A.w < width - 1 ? 0 : edge(c.paddingRight), bottom: A.y + A.h < height - 1 ? 0 : edge(c.paddingBottom), left: A.x > 1 ? 0 : edge(c.paddingLeft), size: settings.touchSize, stick: this.hasStick, lefty: settings.lefty, light: usesPointer,
     })
     for (const s of [stick, ...buttons]) { s.x += A.x; s.y += A.y }
-    const p = this.d.touchPlayer, two = !!p && this.d.inputs.sideways(p); if (two !== this.two) { this.two = two; this.stickEl.classList.toggle('two', two); this.stickEl.querySelector('svg')!.outerHTML = two ? SIDES : CHEVRONS }
+    const p = this.who, two = !!p && this.d.inputs.sideways(p); if (two !== this.two) { this.two = two; this.stickEl.classList.toggle('two', two); this.stickEl.querySelector('svg')!.outerHTML = two ? SIDES : CHEVRONS }
     this.unit = unit; this.rest = stick; this.el.style.fontSize = `${10 * unit}px`
-    this.buttons.forEach((b, i) => {
-      const { x, y, r } = b.spot = buttons[i]; Object.assign(b.el.style, { left: `${x - r}px`, top: `${y - r}px`, width: `${2 * r}px`, height: `${2 * r}px` })
-      b.el.classList.toggle('main', i === 0 && !usesPointer)
-    })
+    fixed.forEach((b, i) => { this.stand(b, buttons[i]); b.el.classList.toggle('main', i === 0 && !usesPointer) })
+    if (folds) { this.peek = buttons[fixed.length]; this.fans = fan(folds, fixed.find((b) => b.more)!.spot, 29 * unit, { x: A.x + 8, y: A.y + 8, w: A.w - 16, h: A.h - 16 }); this.settle() }
     this.home(); this.d.g.emit('controls')
   }
   private home() { this.drawStick(this.rest.x, this.rest.y, 0, 0, false) }
@@ -158,13 +189,15 @@ export class Touch {
   rects(): { x: number; y: number; w: number; h: number }[] {
     if (!this.shown) return []
     const box = (s: Spot) => ({ x: s.x - s.r, y: s.y - s.r, w: 2 * s.r, h: 2 * s.r })
-    return [...(this.hasStick ? [this.two ? { ...box(this.rest), x: this.rest.x - this.rest.r * 1.4, w: this.rest.r * 2.8 } : box(this.rest)] : []), ...this.buttons.filter((b) => b.look.show !== false).map((b) => box(b.spot))]
+    return [...(this.hasStick ? [this.two ? { ...box(this.rest), x: this.rest.x - this.rest.r * 1.4, w: this.rest.r * 2.8 } : box(this.rest)] : []), ...this.buttons.filter((b) => this.there(b)).map((b) => box(b.spot))]
   }
 
   // ---- fingers ----
   private start(e: PointerEvent) {
     if (e.pointerType === 'mouse') return
-    this.touchedAt = performance.now(); const d = this.d, p = d.touchPlayer; if (!p) return
+    this.touchedAt = performance.now(); const d = this.d, p = this.who; if (!p) return
+    // The other half is somebody else's.
+    { const A = this.area, x = e.clientX - d.box.left, y = e.clientY - d.box.top; if (d.touchers[1] && (x < A.x || x > A.x + A.w || y < A.y || y > A.y + A.h)) return }
     d.heard(p, 'touch'); if (!(this.filming || this.ours(e.target)) || !d.playing(p)) return
     if (!this.filming) e.preventDefault(); try { window.focus() } catch { /* in a frame we may not */ }
     if (document.activeElement !== document.body) (document.activeElement as HTMLElement | null)?.blur?.()
@@ -174,7 +207,7 @@ export class Touch {
     if (this.filming) { f.role = 'point'; this.points(p); return }
     // In a divided display the other half is somebody else's.
     const A = this.area, { w, h } = A; if (x < A.x || x > A.x + w || y < A.y || y > A.y + h) return
-    const direct = this.near(x, y, 1.18, 7 * this.unit); if (direct) { this.press(direct, f); return }
+    const direct = this.near(x, y, 1.18, 7 * this.unit); if (this.open && !direct?.fold) { this.unfold(false); if (!direct || direct.more) return } if (direct) { this.press(direct, f); return }
     const { usesPointer, usesMove, settings } = d.inputs, tall = h > w, across = settings.lefty ? A.x + w - x : x - A.x
     const looks = d.view.turns(p), aims = d.view.aims(p) && (p.camera.mode === 'top' || p.camera.mode === 'iso'), alone = !this.buttons.length && !looks && !aims && !usesPointer
     if (usesMove && !this.has('stick') && (alone || across < w * (tall ? 0.5 : 0.45)) && y - A.y > h * (tall ? 0.38 : 0.2)) { f.role = 'stick'; this.steer(f) }
@@ -193,10 +226,11 @@ export class Touch {
   /** The button under or beside a finger: the closest one, measured by its size. */
   private near(x: number, y: number, times: number, extra: number) {
     let best: Button | undefined, least = 1
-    for (const b of this.buttons) { if (b.look.show === false) continue; const k = Math.hypot(x - b.spot.x, y - b.spot.y) / (b.spot.r * times + extra); if (k < least) { least = k; best = b } }
+    for (const b of this.buttons) { if (!this.there(b)) continue; const k = Math.hypot(x - b.spot.x, y - b.spot.y) / (b.spot.r * times + extra); if (k < least) { least = k; best = b } }
     return best
   }
   private press(b: Button, f: Finger) {
+    if (b.more) { f.role = 'button'; f.b = b; b.el.classList.add('on'); this.unfold(true); this.tick(); return }
     f.role = 'button'; f.b = b; b.finger = f.id; b.on = b.a.toggle ? !b.on : true; this.on.set(b.a.name, b.on); b.el.classList.toggle('on', b.on); if (++b.uses === 3) b.el.classList.add('known')
     this.tick()
   }
@@ -205,7 +239,7 @@ export class Touch {
   private tick(ms = 9) { if (this.d.inputs.settings.rumble) try { navigator.vibrate?.(ms) } catch { /* not allowed yet */ } }
 
   private move(e: PointerEvent) {
-    const f = this.fingers.get(e.pointerId), d = this.d, p = d.touchPlayer; if (!f || !p) return
+    const f = this.fingers.get(e.pointerId), d = this.d, p = this.who; if (!f || !p) return
     this.touchedAt = performance.now()
     const x = e.clientX - d.box.left, y = e.clientY - d.box.top, dx = x - f.x, dy = y - f.y; f.x = x; f.y = y
     if (!f.far && Math.hypot(x - f.x0, y - f.y0) > 9) f.far = true
@@ -216,6 +250,7 @@ export class Touch {
     }
     else if (f.role === 'look') { if (this.count('look') > 1 && p.camera.o.zoom) this.spread(p, 'look'); else if (f.far) d.view.swipe(p, dx, dy) }
     else if (f.role === 'aim') { if (f.far) this.aim(p, f) }
+    else if (f.role === 'button' && f.b!.more) { const n = this.near(x, y, 1.1, 0), over = n?.fold ? n : undefined; if (over !== f.over) { f.over?.el.classList.remove('on'); over?.el.classList.add('on'); f.over = over; if (over) this.tick() } }
     else if (f.role === 'button') {
       const b = f.b!, look = d.view.turns(p) && !d.inputs.usesPointer, dist = Math.hypot(x - f.x0, y - f.y0)
       if (look) { if (dist > (b.a.aim ? 6 : 16)) f.far = true; else f.far = false; if (f.far || (b.a.aim && dist > 6)) d.view.swipe(p, dx, dy) }
@@ -225,13 +260,15 @@ export class Touch {
     }
   }
   private end(e: PointerEvent, lost: boolean) {
-    const f = this.fingers.get(e.pointerId), d = this.d, p = d.touchPlayer; if (!f) return
+    const f = this.fingers.get(e.pointerId), d = this.d, p = this.who; if (!f) return
     this.touchedAt = performance.now(); this.fingers.delete(e.pointerId); if (!p) return
     const { point } = d.seat(p), short = !lost && !f.far, held = performance.now() - f.t
     // A short touch that went nowhere is a tap on the world, unless it was on the stick itself.
     const tap = d.inputs.taps && short && held < 260 && !d.inputs.usesPointer && !this.filming && Math.hypot(f.x - this.rest.x, f.y - this.rest.y) > this.rest.r * 1.15
     if (f.role === 'stick') { if (tap) point.tap(...d.view.spot(p, f.x, f.y)); this.sx = this.sy = 0; this.rim = false; this.home() }
-    else if (f.role === 'button') { const b = f.b!; if (!b.a.toggle && b.finger === f.id) this.let(b); if (b.a.aim) this.aimEl.classList.remove('on') }
+    // Out of the fold: slide onto one and let go, or let go and tap it.
+    else if (f.role === 'button' && f.b!.more) { f.b!.el.classList.remove('on'); const o = f.over; if (o) { o.el.classList.remove('on'); if (o.a.toggle) { o.on = !o.on; this.on.set(o.a.name, o.on) } else this.on.pulse(o.a.name); this.unfold(false) } else if (f.far) this.unfold(false) }
+    else if (f.role === 'button') { const b = f.b!; if (b.fold && this.open) this.unfold(false); if (!b.a.toggle && b.finger === f.id) this.let(b); if (b.a.aim) this.aimEl.classList.remove('on') }
     else if (f.role === 'aim' || f.role === 'done') { this.aimEl.classList.remove('on'); if (tap && !this.filming) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'look') { this.pinch = null; if (short && held < 260) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'point' && !this.pinch) point.release(short && held < 450)
@@ -282,10 +319,10 @@ export class Touch {
     if (held) m.steer(this.sx, this.sy)
   }
   /** @internal */ frame() {
-    const d = this.d, p = d.touchPlayer, on = !!p && d.kind(p) === 'touch' && d.playing(p) && !this.filming
-    if (on !== this.shown) { this.shown = on; this.el.classList.toggle('show', on); if (!on) this.release(); d.g.emit('controls') }
+    const d = this.d, p = this.who, on = !!p && d.kind(p) === 'touch' && d.playing(p) && !this.filming
+    if (on !== this.shown) { this.shown = on; this.el.classList.toggle('show', on); if (!on) { this.release(); this.unfold(false) } d.g.emit('controls') }
     if (!on && !this.filming) return
-    const now = performance.now(), wants = `${d.inputs.settings.touchSize}${d.inputs.settings.lefty}${d.g.render.rigs.length}${p?.view}${!!p && d.inputs.sideways(p)}`; if (wants !== this.had) { this.had = wants; this.place() }
+    const now = performance.now(), wants = `${d.inputs.settings.touchSize}${d.inputs.settings.lefty}${d.g.render.rigs.length}${p?.view}${!!p && d.inputs.sideways(p)}${!!d.touchers[1]}`; if (wants !== this.had) { this.had = wants; this.place() }
     for (const f of this.fingers.values()) {
       if (f.role === 'aim' || (f.role === 'button' && f.b!.a.aim)) { const s = d.seat(p!); if (f.far && s.aimUntil) s.aimUntil = now + 250 }
       // A finger held still is the second mouse button.

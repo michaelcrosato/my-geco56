@@ -4078,6 +4078,11 @@
      "doc": "A row of slots: items, weapons, skills."
     },
     {
+     "name": "standings",
+     "sig": "standings(title: string | null, scores?: (Player | StandingOptions)[], o?: { /** Default 4. 0 stays until the next one or null. */ seconds?: number; /** A line below the list: 'Press a button to go on'. */ note?: string })",
+     "doc": "Who stands where, beside the scene that goes on: faces, places, scores, and what has changed since the last list. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }. It leaves after some seconds, with null, or when the next one comes. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round."
+    },
+    {
      "name": "text",
      "sig": "text(id: string, o: HudTextOptions | string | (() => string)): HTMLElement",
      "doc": "Words on the screen. *word* stands out, [jump] shows the button."
@@ -4096,6 +4101,11 @@
      "name": "ui",
      "sig": "ui: Ui",
      "doc": ""
+    },
+    {
+     "name": "warning",
+     "sig": "warning(text: string | null, o?: HudWarningOptions)",
+     "doc": "Something the player must know now: g.hud.warning('Wrong way!'). It has a place of its own that nothing else covers, and hints step aside for it. Call it on every step for as long as it is true, or once. null takes it away. Low health and the last seconds of a clock warn by themselves."
     }
    ]
   },
@@ -5580,6 +5590,11 @@
      "name": "status",
      "sig": "status: NetStatus",
      "doc": "'off', 'connecting', in the 'lobby', 'playing', 'catching up' after joining late, or 'lost' while looking for the others."
+    },
+    {
+     "name": "tellFacts",
+     "sig": "tellFacts(o: Record<string, any>)",
+     "doc": "For the host: tells everybody what the room is about to play: whom the computer plays, and the rules in words."
     },
     {
      "name": "watch",
@@ -8252,6 +8267,11 @@
      "doc": "The element everything of the interface is in. Style it, or add your own to it."
     },
     {
+     "name": "face",
+     "sig": "face(el: HTMLElement, who: Player | Entity | string | (() => any), color?: string, name?: string)",
+     "doc": "Shows who somebody is in an element: a player's choice or character, a model, a kind of creature, somebody in the world. Until the picture is there, or without one, the first letter on their colour."
+    },
+    {
      "name": "flow",
      "sig": "flow(root?: Element)",
      "doc": "Takes away the dots that ended up at the end of a line."
@@ -8297,6 +8317,11 @@
      "doc": "Runs fn some real seconds from now, also while the game is paused."
     },
     {
+     "name": "lore",
+     "sig": "lore: Map<string, HowtoCardOptions>",
+     "doc": "What there is to find in the game, for How to play: other parts and the display add to it, by name."
+    },
+    {
      "name": "measure",
      "sig": "measure()",
      "doc": "Sizes everything for this display."
@@ -8312,9 +8337,19 @@
      "doc": "Shows a panel of your own HTML over the game, which waits. Anything in it with data-f can be chosen with every device and sends a 'pick' event."
     },
     {
+     "name": "phone",
+     "sig": "phone: boolean",
+     "doc": ""
+    },
+    {
      "name": "plain",
      "sig": "plain: string",
      "doc": "The colour of panels, as #rrggbb."
+    },
+    {
+     "name": "put",
+     "sig": "put(el: HTMLElement, own?: boolean)",
+     "doc": "Puts a screen over the others. What the game opens while it is paused waits under the pause menu; own says that the pause menu opened it."
     },
     {
      "name": "rich",
@@ -8334,7 +8369,7 @@
     {
      "name": "tall",
      "sig": "tall: boolean",
-     "doc": "Longer than wide; and little height, as a phone on its side."
+     "doc": "Longer than wide; little height, as a phone on its side; a phone, held either way."
     },
     {
      "name": "theme",
@@ -8360,6 +8395,11 @@
      "name": "u",
      "sig": "u: number",
      "doc": "One interface unit in pixels, and the size of the display in units."
+    },
+    {
+     "name": "under",
+     "sig": "under(own?: boolean): HTMLElement",
+     "doc": "The screen that one put now will lie over."
     },
     {
      "name": "w",
@@ -12028,9 +12068,9 @@
      "doc": "Records to keep, for this level (or mode, or the game): { Time: 24.6 } in seconds, { Score: 1200 }. Shown here, on the level's card and by g.best('Time'). After a win less is better for times, laps, moves, turns, steps, strokes, tries, falls and deaths (not for 'Time left'); everything else is better when it is more. A game that only ever ends with g.lose keeps the longest time."
     },
     "scores": {
-     "type": "any[]",
+     "type": "(Player | StandingOptions)[]",
      "optional": true,
-     "doc": "Results of several players, best first: g.players, or { name, score, color }."
+     "doc": "Results of several players: g.players, or a list of { name, score, text, color, portrait }. They stand with their faces, best first; the people at this device stand out."
     },
     "next": {
      "type": "{ label?: string; scene?: string; params?: any } | false",
@@ -13444,6 +13484,46 @@
     }
    }
   },
+  "HowtoCardOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "A word or two."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library texture, or what g.portrait gives."
+    },
+    "model": {
+     "type": "string | (() => any)",
+     "optional": true,
+     "doc": "Library model, a kind of creature, or a function that gives an object."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb behind the icon."
+    },
+    "art": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "HudBannerOptions": {
    "doc": "",
    "props": {
@@ -13630,7 +13710,7 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "Goes away after this long, done or not."
+     "doc": "Goes away after this long, done or not. Default: when it is done, at the latest after 12; who awaits it goes on waiting until it is done."
     },
     "icon": {
      "type": "string",
@@ -13864,6 +13944,21 @@
     }
    }
   },
+  "HudWarningOptions": {
+   "doc": "",
+   "props": {
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 1.6. Called on every step, it stays as long as it is called."
+    }
+   }
+  },
   "HurtOptions": {
    "doc": "",
    "props": {
@@ -14071,6 +14166,11 @@
      "type": "string",
      "optional": false,
      "doc": "Shown to players."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it does, in a few words, for How to play."
     },
     "icon": {
      "type": "string",
@@ -14476,6 +14576,36 @@
      "type": "boolean",
      "optional": true,
      "doc": "Shows a soft glow at the source."
+    }
+   }
+  },
+  "LobbyOptions": {
+   "doc": "",
+   "props": {
+    "max": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "min": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "bots": {
+     "type": "boolean",
+     "optional": false,
+     "doc": ""
+    },
+    "picks": {
+     "type": "Record<string, Pick>",
+     "optional": false,
+     "doc": ""
+    },
+    "first": {
+     "type": "From",
+     "optional": false,
+     "doc": ""
     }
    }
   },
@@ -16918,8 +17048,13 @@
     },
     "rows": {
      "type": "ReportRowOptions[]",
-     "optional": false,
+     "optional": true,
      "doc": "What there is to tell, in this order: { icon: 'carrot', label: 'Carrots sold', value: 12, kind: 'good' }."
+    },
+    "scores": {
+     "type": "(Player | StandingOptions)[]",
+     "optional": true,
+     "doc": "Who stands where after this round, with faces, places and what has changed: g.players, or a list of { name, score, text, color, portrait }."
     },
     "next": {
      "type": "string",
@@ -17653,9 +17788,9 @@
      "doc": "Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car."
     },
     "howto": {
-     "type": "string | string[]",
+     "type": "string | (string | HowtoCardOptions)[]",
      "optional": true,
-     "doc": "Extra lines for How to play. *word* stands out, [jump] shows the button."
+     "doc": "What it is about and what is good to know, for How to play. Moves, goal and finds have their cards already; a sentence with [jump] goes on the card of that button. *word* stands out. Cards of your own: { title: 'Shield', icon: 'shield', text: 'Holds one hit' }."
     },
     "items": {
      "type": "TitleItemOptions[]",
@@ -18389,6 +18524,56 @@
      "type": "boolean",
      "optional": true,
      "doc": "Handrails. Default false."
+    }
+   }
+  },
+  "StandingOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": false,
+     "doc": "Who it is. The name of somebody in g.players brings their face and colour along."
+    },
+    "score": {
+     "type": "string | number",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "Small words under the name: 'Best lap 0:41.20'."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb."
+    },
+    "portrait": {
+     "type": "string | Entity | (() => any)",
+     "optional": true,
+     "doc": "Their face: a library model, a kind of creature, a function that gives an object, or somebody in the world. Default: what the player of that name chose or plays."
+    },
+    "place": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default: by the score, best first; the same score is the same place."
+    },
+    "was": {
+     "type": "number",
+     "optional": true,
+     "doc": "Place before this round. Default: where they stood in the last list."
+    },
+    "gain": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Points of this round, shown as +3. Default: what was added since the last list."
+    },
+    "me": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stands out and always stays in view. Default: the people at this device."
     }
    }
   },

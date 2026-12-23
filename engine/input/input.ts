@@ -273,11 +273,11 @@ export class Inputs {
   /** Every control of the game for the device in use, for a How to play screen: [{ action, label, glyph, how }]. glyph is HTML. */
   help(player: Player = this.g.player): HelpRow[] { return help(this.devices, player) }
   /** Where the touch controls are, in page pixels, so that nothing important is drawn under them: [{ x, y, w, h }]. Empty while there are none. g.on('controls', fn) tells when they change. */
-  touchRects() { return this.devices.touch.rects() }
+  touchRects() { return [...this.devices.touch.rects(), ...this.devices.touch2.rects()] }
   /** Changes how the touch button of an action looks: g.inputs.button('interact', { show: near, label: 'Open' }), g.inputs.button('skill1', { ready: 0.4, count: 3 }). */
   button(action: string, o: TouchButtonOptions) {
     if (!this.index.has(action)) fail(`g.inputs.button('${action}'): the game has no action called "${action}".`, suggest(action, this.index.keys()))
-    this.devices.touch.look(action, check(o, 'TouchButtonOptions', `g.inputs.button('${action}')`))
+    check(o, 'TouchButtonOptions', `g.inputs.button('${action}')`); this.devices.touch.look(action, o); this.devices.touch2.look(action, o)
   }
   /**
    * Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears
@@ -293,10 +293,10 @@ export class Inputs {
   leave(player: Player) { this.devices.leave(player) }
   /** The settings worth showing for the device in use: sliders have min, max and step. Read and write g.inputs.settings[id]. */
   options(player: Player = this.g.player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number }[] {
-    const kind = this.devices.kind(player), look = this.usesLook, out: any[] = []
+    const kind = this.devices.kind(player), look = this.usesLook && this.devices.view.turned, out: any[] = []
     if (look) out.push({ id: 'sensitivity', label: 'Look speed', min: 0.3, max: 3, step: 0.1 }, { id: 'invert', label: 'Invert up and down' })
-    if (kind === 'touch') out.push({ id: 'touchSize', label: 'Button size', min: 0.7, max: 1.5, step: 0.1 }, { id: 'lefty', label: 'Left-handed' })
-    if (kind === 'touch' || kind === 'gamepad') { out.push({ id: 'rumble', label: 'Vibration' }); if (this.aimed && look) out.push({ id: 'assist', label: 'Aim help' }) }
+    if (kind === 'touch' && (this.usesMove || this.actions.some((a) => a.touch))) out.push({ id: 'lefty', label: 'Left-handed' }, { id: 'touchSize', label: 'Button size', min: 0.7, max: 1.5, step: 0.1 })
+    if (kind === 'touch' && typeof navigator.vibrate === 'function' && (this.usesMove || this.actions.some((a) => a.touch)) || kind === 'gamepad') out.push({ id: 'rumble', label: 'Vibration' }); if (kind === 'touch' || kind === 'gamepad') { if (this.aimed && look) out.push({ id: 'assist', label: 'Aim help' }) }
     return out
   }
   /** Every action and what it is on now, for a screen to change it: [{ action, label, key, pad }]. key and pad are HTML. */
@@ -352,7 +352,7 @@ export const inputPlugin: Plugin = {
     } })
   },
   sceneStart(g) {
-    g.inputs.readAt = -1e9; g.on('usable', (p: Player, what: { action: string; label: string } | null) => { if (p === g.inputs.devices.touchPlayer) g.inputs.devices.touch.offer(what) })
+    g.inputs.readAt = -1e9; g.on('usable', (p: Player, what: { action: string; label: string } | null) => { g.inputs.devices.touchOf(p)?.offer(what) })
     const here = g.players.every((p) => p.local); for (const p of g.players) { p.input._clear(); p.entity = undefined; p.think = undefined; p.score = 0; if (here) p.device = p.bot ? 'bot' : g.inputs.devices.kind(p) }
     g.inputs.devices.settle()
   },

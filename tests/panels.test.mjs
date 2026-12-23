@@ -129,24 +129,24 @@ test('moving is drawn as it is used: A D or the arrows, four keys in a row, a tw
   const t = await play(BOX, { config: `controls: { move: 'sideways', jump: true }`, device: 'phone' }); await t.run(0.3); assert.equal(await t.eval(() => document.querySelector('.g-stick').classList.contains('two')), true); assert.ok(await t.eval((g) => { const r = g.inputs.touchRects()[0]; return r.w > r.h * 1.3 && r.x > 0 })); await fine(t)
 })
 
-test('in a divided display the touch buttons lie over the half of whoever has them', async () => {
+test('in a divided display each of two people has touch buttons over their own half', async () => {
   for (const device of ['phone', 'portrait']) {
     const s = await play(`g.plane({ size: 40, mat: 'olive' }); for (const p of g.players) { p.entity = g.box({ pos: [p.index * 3, 1, 0], body: 'none' }); p.camera.follow(p.entity, 'third') }`, { device, config: `controls: ['jump', 'fire', 'interact'], players: { min: 2, max: 2, split: true }` }); await s.run(0.5)
-    const r = await s.eval((g) => { const p = g.inputs.devices.touchPlayer, [x, y, w, h] = g.render.rects()[p.view], top = g.render.height - y - h; return { n: g.inputs.touchRects().length, out: g.inputs.touchRects().filter((r) => r.x < x - 1 || r.x + r.w > x + w + 1 || r.y < top - 1 || r.y + r.h > top + h + 1).length } }); assert.ok(r.n >= 4); assert.equal(r.out, 0, device); await fine(s)
+    const r = await s.eval((g) => { const D = g.inputs.devices; let n = 0, out = 0; for (const [i, T] of [D.touch, D.touch2].entries()) { const [x, y, w, h] = g.render.rects()[D.touchers[i].view], top = g.render.height - y - h; for (const r of T.rects()) { n++; if (r.x < x - 1 || r.x + r.w > x + w + 1 || r.y < top - 1 || r.y + r.h > top + h + 1) out++ } } return { n, out } }); assert.ok(r.n >= 8); assert.equal(r.out, 0, device); await fine(s)
   }
 })
 
 test('lobby texts can be read in every theme', async () => {
   const s = await play(BOX, { config: `players: { max: 4 }, assets: ['font:*']`, tool: { scene: 'title' } }); await s.run(0.3)
   const bad = await s.eval((g, themes) => { const lum = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map((x) => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] }, hex = (h) => `${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)}`, out = []
-    for (const t of themes) { g.ui.theme(t); g.ui.shell.play(); for (const e of document.querySelectorAll('.ui-screen:not(.out) .ui-seat>b')) { const a = lum(getComputedStyle(e).color) + 0.05, b = lum(hex(g.ui.plain)) + 0.05, k = a > b ? a / b : b / a; if (k < 3) out.push(`${t}: ${e.textContent} ${k.toFixed(1)}`) } g.ui.nav.top.press('back', g.ui.nav.from) } return out }, ['clean', 'storybook', 'cinematic', 'comic', 'candy', 'craft', 'neon', 'horror', 'noir', 'western', 'scifi', 'soft', 'pixel', 'tech'])
+    for (const t of themes) { g.ui.theme(t); g.ui.shell.play(); for (const e of document.querySelectorAll('.ui-screen:not(.out) .ui-seat:not(.empty)>b')) { const a = lum(getComputedStyle(e).color) + 0.05, b = lum(hex(g.ui.plain)) + 0.05, k = a > b ? a / b : b / a; if (k < 3) out.push(`${t}: ${e.textContent} ${k.toFixed(1)}`) } g.ui.nav.top.press('back', g.ui.nav.from) } return out }, ['clean', 'storybook', 'cinematic', 'comic', 'candy', 'craft', 'neon', 'horror', 'noir', 'western', 'scifi', 'soft', 'pixel', 'tech'])
   assert.deepEqual(bad, []); await s.close()
 })
 
 test('messages and big lettering find a place beside a display that takes the middle, and cards that are too many shrink', async () => {
   const s = await play(BOX + `g.hud.html('radio', '<div style="background:#000;width:430px;height:60px">Radio</div>'); g.hud.toast('A hauler is hit, stay close to her', { seconds: 30 }); g.hud.toast('Stay close', { seconds: 30 })`, { device: 'phone', config: `controls: ['jump', 'fire', 'dash', 'interact', 'roll', 'reload']` }); await s.run(0.6)
   const radio = await rect(s, '.h-html'); for (const q of ['.ui-toast', '.ui-toast+.ui-toast']) assert.ok(apart(await rect(s, q), radio), q); assert.ok((await rect(s, '.ui-toast')).r <= 844); await fine(s)
-  const t = await play(BOX, { device: 'tv' }); await t.run(0.2); await t.eval((g) => { g.menu({ title: 'Coats', text: 'Pick one', items: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, text: 'A coat', cost: i })), money: 9 }) }); await t.run(0.6); assert.deepEqual(await t.eval(() => { const b = document.querySelector('.ui-cards'); return [b.classList.contains('tight'), b.scrollHeight <= b.clientHeight + 4] }), [true, true]); await fine(t)
+  const t = await play(BOX, { device: 'tv' }); await t.run(0.2); await t.eval((g) => { g.menu({ title: 'Coats', text: 'Pick one', items: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, text: 'A coat', cost: i })), money: 9 }) }); await t.run(0.6); assert.deepEqual(await t.eval(() => { const b = document.querySelector('.ui-cards'), r = b.getBoundingClientRect(); return [b.classList.contains('over'), b.scrollHeight <= b.clientHeight + 4, r.width > innerWidth * 0.75] }), [false, true, true]); await fine(t)
 })
 
 test('buttons and icons in a conversation can be seen on every device, also those that are only a drawing', async () => {

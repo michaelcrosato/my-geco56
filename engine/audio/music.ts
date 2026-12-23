@@ -104,7 +104,7 @@ type Playing = { kind: 'band'; band: Band } | { kind: 'track'; track: Track }
 /** What g.music talks to. */
 export class Music {
   readonly player: MusicPlayer; readonly kit: Kit
-  private cur?: Playing & { id: string; volume: number; t0: number; m0: number; fade: number; on: boolean }; private want = 0.5; private asked = false; private drums?: Band
+  private cur?: Playing & { id: string; volume: number; t0: number; m0: number; fade: number; on: boolean }; private want = 0.5; private asked = false; /** @internal the game has music of some kind */ used = false; private drums?: Band
   constructor(readonly g: Game, readonly m: Mixer) {
     this.kit = new Kit(m.bank, m.ctx); const self = this
     const f = ((name, o = {}) => { this.asked = true; this.set(name, check(o, 'MusicPlayOptions', 'g.music') ?? {}) }) as MusicPlayer
@@ -114,6 +114,7 @@ export class Music {
   }
   private apply(seconds?: number) { const c = this.cur; if (c?.kind === 'band') c.band.mood(this.want, seconds); else { c?.track.mood(this.want, seconds); this.drums?.mood(this.want, seconds) } }
   private set(name: string | MusicOptions | null, o: MusicPlayOptions) {
+    if (name) this.used = true
     const { g, m } = this, fade = o.fade ?? 1.5, c = m.ctx
     if (name === null || name === undefined) { this.end(c.currentTime, fade); this.cur = undefined; return }
     const style = typeof name === 'object' ? { ...name } : undefined; let id: string
