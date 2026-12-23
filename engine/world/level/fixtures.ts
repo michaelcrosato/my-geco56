@@ -31,7 +31,7 @@ export const FIXTURES: Record<string, Fixture> = {
   theatre: { eye: [0.4, 1, 0.1], model: 'lamp_theatre', at: [0.32, -1.08, 0], color: '#f6f3df', power: 4.4, range: 9, size: 0.34, down: true, halo: 1.5, top: true },
   desk: { model: 'lamp_desk', at: [0, 0.42, 0.14], color: '#ffc27c', power: 2.8, range: 8, size: 0.1, halo: 0.7 },
   emergency: { model: 'lamp_emergency', at: [0, 0, 0.3], color: '#ff2f1c', power: 1.9, range: 9, size: 0.1, halo: 1.4 },
-  exit: { model: 'sign_exit', at: [0, -0.02, 0.24], color: '#38ff86', power: 0.5, range: 5, size: 0.2, halo: 0.75 },
+  exit: { model: 'sign_exit', at: [0, -0.02, 0.24], color: '#38ff86', power: 0.26, range: 4.5, size: 0.2, halo: 0.55 },
   cage: { model: 'lamp_cage', at: [0, 0, 0.32], color: '#ffc873', power: 2.2, range: 10, size: 0.08, halo: 1.5 },
   lamp: { model: 'lamp_floor', at: [0, 1.6, 0], color: '#ffcb8a', power: 2.4, range: 9, size: 0.2, halo: 1.6, solid: true },
   nightstand: { model: 'nightstand', at: [0, 0.98, 0.05], color: '#ffc480', power: 1.3, range: 7, size: 0.12, halo: 1.1, solid: true },
