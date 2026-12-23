@@ -156,6 +156,11 @@ export class Recorder {
   private hide(e: Entity, herd: any) { const o = e._ob, c = e as any; if (o.visible) { this.loans.push({ o, v: true }); o.visible = false } if (c._row >= 0) herd.mesh.setVisibleAt(c._row, false); if (c.slot) this.g.batches.move(c.slot, _m.makeScale(0, 0, 0)) }
   /** Everybody gets their own place back. */
   giveBack() { for (let j = this.loans.length - 1; j >= 0; j--) { const l = this.loans[j]; if (l.p) l.o.position.copy(l.p); if (l.q) l.o.quaternion.copy(l.q); if (l.s) l.o.scale.copy(l.s); l.o.visible = l.v; if (l.out) l.o.removeFromParent() } this.loans.length = 0 }
+  /** Metres free of walls from a place in a direction. A post or a trunk may pass before the camera; a wall may not. */
+  private room(from: Vector3, way: Vector3, max: number) {
+    const P = this.g.physics, o = { max: max + 0.3, tag: '\u0000none' }, free = P.sweep(from, way, 0.25, o)?.dist ?? 1e9; if (free > max) return free; const back = _a.copy(from).addScaledVector(way, max); if (P.overlap(back, 0.3).some((e) => e.body?.kind === 'static')) return free - 0.05
+    const x = way.z, z = -way.x; for (const k of [-0.7, 0.7]) if (P.ray([from.x + x * k, from.y, from.z + z * k], way, o)) return free - 0.05; return max
+  }
   /** After the cameras have moved: all of them see it from the same place. */
   look(dt: number, alpha: number) {
     const s = this.show; if (!s?.who.length) return; const { g } = this, t = s.last + (s.at - s.last) * alpha, u = clamp((t - s.from) / (s.to - s.from)), A = s.who[0], tall = A.tall, at = this.where(A, t, _p); at.y += tall * 0.55; const low = this.where(A, s.from, _a).y
@@ -163,8 +168,8 @@ export class Recorder {
     if (s.fresh) { s.aim.copy(at); s.fresh = false } else { const k = 1 - Math.exp(-9 * dt); s.aim.lerp(at, k) }
     const yaw = s.yaw + s.drift * (u - 0.4), dist = s.dist * (1.1 - 0.16 * Math.min(1, u * 1.6) + 0.3 * Math.max(0, u - 0.62)), way = (up: number) => _d.set(-Math.sin(yaw) * Math.cos(up), Math.sin(up), -Math.cos(yaw) * Math.cos(up))
     // It keeps out of walls: nearer first, and over them where nearer would be too near.
-    if (!s.seat) { let near = 0, up = s.rise; for (const r of [s.rise, 0.8, 1.2]) { if (near && r <= s.rise) continue; const free = Math.min(dist, (g.physics.sweep(s.aim, way(r), 0.25, { max: dist + 0.3, tag: '\u0000none' })?.dist ?? 1e9) - 0.05); if (free > near + 0.3) { near = free; up = r } if (near > dist * 0.62) break } near = Math.max(near, tall * 0.8)
-      s.up = s.near ? damp(s.up, up, 5, dt) : up; const free = (g.physics.sweep(s.aim, way(s.up), 0.25, { max: dist + 0.3, tag: '\u0000none' })?.dist ?? 1e9) - 0.05; near = Math.max(tall * 0.8, Math.min(dist, free)); s.near = s.near ? damp(s.near, near, near < s.near ? 30 : 4, dt) : near }
+    if (!s.seat) { let near = 0, up = s.rise; for (const r of [s.rise, 0.8, 1.2]) { if (near && r <= s.rise) continue; const free = Math.min(dist, this.room(s.aim, way(r), dist)); if (free > near + 0.3) { near = free; up = r } if (near > dist * 0.62) break } near = Math.max(near, tall * 0.8)
+      s.up = s.near ? damp(s.up, up, 5, dt) : up; const free = this.room(s.aim, way(s.up), dist); near = Math.max(tall * 0.8, Math.min(dist, free)); s.near = s.near ? damp(s.near, near, near < s.near ? 30 : 4, dt) : near }
     for (const r of g.render.rigs) {
       const c = r.three; if (s.seat) c.position.copy(s.seat); else { c.position.copy(way(s.up)).multiplyScalar(s.near).add(s.aim); const floor = Math.max(low + tall * 0.35, (g.terrainHeight?.(c.position.x, c.position.z) ?? -1e9) + 0.4); if (c.position.y < floor) c.position.y = floor }
       c.fov = s.seat ? clamp(Math.atan(tall * 2.4 / Math.max(1, c.position.distanceTo(s.aim))) * 114, 12, 50) : s.fov; c.near = 0.1; c.lookAt(s.aim); c.updateProjectionMatrix(); c.updateMatrixWorld(); r.focus = c.position.distanceTo(s.aim)

@@ -26,6 +26,18 @@ game({
   },
 })
 ```
+## Blows and replays
+```ts
+g.update(() => { for (const p of g.players) if (m.running && p.entity?.alive && p.input.pressed('attack')) g.shove(p.entity, { power: 0.6 }) })
+g.blow(foe, { from: me, power: 0.9, damage: 10 })                       // one blow; power 0..1 sets push, sound, dust, stop and shake together
+g.replay.keep(4)                                                        // at the start of the scene; g.match does it by itself
+await g.replay({ of: [ball, scorer], at: 1, seconds: 2.5 })             // a goal, a photo finish, a last kill, one second ago
+```
+- **The last blow of a round** is shown once more: `replay: 'last'` only for the one that wins the match, `false` never, or options of `g.replay`. Any button ends it (more than half of the people, if there are several). The rules go on meanwhile: hold your own ball and clocks while `g.replay.playing`.
+- **Newcomers** are spared at first: computer players take turns, the first fall is forgiven, steps end at the edge. `gentle: false`, or a bot `skill` over 0.75, ends that.
+- **Rings and names** in the players' colours, and effects that keep off the fighters, come by themselves (`marks: false`). So do cards, news, score and the winner's circle: draw none of your own.
+
+## Rules
 - **The arena** is whatever everybody stands on when the round begins. Whoever falls off or lands on something else is out (`die()` is called), and the game says who pushed them. Several parts, or not found? `arena: entity`, `{ at, r }`, `{ at, size: [w, d] }`, `false`.
 - **Those who are out** drift over the fight as clouds and blow (`out: 'cloud'`, with more than two players), or `'ghost'`, `'bet'`, `false`.
 - **A round always ends**: after `seconds` comes `late`, then a ring of fire closes in.
