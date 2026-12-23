@@ -132,7 +132,7 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
   } }, null)
   layer.at?.classList.remove('on'); layer.at = null; on(-1)
   const listen = (n: string, f: (e: any) => void) => { addEventListener(n, f, true); bads.push(() => removeEventListener(n, f, true)) }, mine = () => p === g.inputs.devices.mousePlayer || g.players.length < 2
-  listen('keydown', (e: KeyboardEvent) => { const d = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (d && mine() && +d[1] <= n) { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; const k = +d[1] - 1; ui.nav.focus(beads[k].el); if (items[k].hold) holding = k; ui.nav.use('keyboard'); go(k) } else if (/Enter|Space/.test(e.code) && cur >= 0 && items[cur].hold && !beads[cur].why) holding = cur })
+  listen('keydown', (e: KeyboardEvent) => { const d = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (d && mine() && +d[1] <= n) { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; const k = +d[1] - 1; ui.nav.focus(beads[k].el); if (items[k].hold) holding = k; ui.nav.use('keyboard'); go(k) } else if (/Enter|Space/.test(e.code) && cur >= 0 && items[cur].hold && !beads[cur].why) holding = cur; else if (mine() && !e.repeat && !/Enter|Space|Escape|Tab|Arrow|Shift/.test(e.code) && g.inputs.actions.some((a) => a.keys.includes(e.code))) { end(null); g.inputs.devices.keys.on.pulse(e.code) } /* a key of the game closes the ring and does its work */ })
   listen('keyup', () => { holding = -1 }); listen('pointerup', () => { holding = -1 }); listen('pointercancel', () => { holding = -1 })
   // A press beside the ring closes it and does what it would have done without: a button of the display, a touch button, the next plot.
   listen('pointerdown', (e: PointerEvent) => {

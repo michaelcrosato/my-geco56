@@ -1,0 +1,152 @@
+{
+  "brief": "defense",
+  "one": ".eval/base1/baseline-defense",
+  "two": ".eval/e4/engine-defense",
+  "judges": 2,
+  "prefer": {
+    "one": 0,
+    "two": 2
+  },
+  "clear": [
+    "slight",
+    "slight"
+  ],
+  "scores": {
+    "looks": {
+      "one": 7.9,
+      "two": 8.25
+    },
+    "motion": {
+      "one": 7.55,
+      "two": 8.05
+    },
+    "play": {
+      "one": 7.75,
+      "two": 7.85
+    },
+    "content": {
+      "one": 7.95,
+      "two": 8.3
+    },
+    "sound": {
+      "one": 7.15,
+      "two": 7.2
+    },
+    "interface": {
+      "one": 7.9,
+      "two": 7.65
+    },
+    "devices": {
+      "one": 8,
+      "two": 7.8
+    },
+    "soundness": {
+      "one": 8,
+      "two": 7.2
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7.9,
+        "motion": 7.5,
+        "play": 7.8,
+        "content": 8,
+        "sound": 7.3,
+        "interface": 7.8,
+        "devices": 8.1,
+        "soundness": 8.5
+      },
+      "two": {
+        "looks": 8.2,
+        "motion": 8,
+        "play": 7.9,
+        "content": 8.4,
+        "sound": 7.2,
+        "interface": 7.7,
+        "devices": 7.9,
+        "soundness": 7.3
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "Both are complete, good-looking tower defence games of nearly equal depth, and [one] is the cleaner, more readable and more reliable of the two. [two] has the stronger idea: household-object towers, characterful foes and a giant cat that interferes with the board and then becomes the final boss. That personality makes [two] the one I would remember and recommend, though its small interface faults and one script error keep the margin slight.",
+      "worst": {
+        "one": [
+          "Foes are very small at the default zoom, so fights lack punch",
+          "The fantasy theme is familiar and has little story or personality",
+          "The first tutorial bubble covers the archer icon it tells phone players to tap"
+        ],
+        "two": [
+          "Unfinished details: empty Gold and Lives help cards, and a button hint over Menu on results",
+          "A script error when changing from controller to mouse and keyboard",
+          "The lava map is visually busy, and individual effects barely stand out from the music in fights"
+        ]
+      },
+      "evidence": {
+        "looks": "[one]: crisp, well composed wooden-table dioramas (meadow, desert, snowy night) with clean paths and towers, but a familiar fantasy style and very small foes. [two]: a more original toy-table world (cotton reels, cupcakes, teacup and pencil towers, a giant cat behind the board) with bigger, ringed foes and warm light; the lava map is busy and the cat's arm is crude.",
+        "motion": "[one]: the dragon sweeping fire down the road is excellent, with soldiers, bursts, falling snow and a sandstorm; ordinary fights look tiny at the default zoom. [two]: the cat watches, pins towers with a paw and slams the road, the owl buries towers in snow, Sir Pip leaps and cracks the ground, and coins fly to the purse.",
+        "play": "[one]: six distinct towers with stat previews, road-blocking soldiers, a drawbridge, sandstorm and breakable ice; casual play won map one with 18 of 20 hearts. [two]: tower combinations (chill then shatter or stun), targeting choice, a gate, and bosses that must be tapped off towers; casual play only just won map one with 3 of 20 hearts.",
+        "content": "[one]: 3 maps of 12, 14 and 15 waves, 6 towers with two branches each, 8 foes plus 3 bosses, and an endless mode. [two]: 3 maps of 12, 13 and 15 waves, 6 towers with two branches each, a similar range of foes plus toad, owl and cat bosses, difficulty choice and a small story. Later maps were reached with edited saves and extra gold in both.",
+        "sound": "[one]: music, ambience and lively effects, 18 to 25 onsets in 5 seconds of fighting, average -20 to -24 dB, though menus are quiet at -30 to -37 dB. [two]: fuller continuous music at -19 to -24 dB, but few distinct effects stood out in fights (1 to 8 onsets); it has separate effects and voices volumes.",
+        "interface": "[one]: consistent panels, clear build and upgrade cards with numbers, pointed tips and tidy results, if a bit plain; on the phone a tip covers the archer icon. [two]: lovely cut-paper lettering, wave preview with foe portraits and richer settings, but the Gold and Lives help cards are empty and the button hint covers Menu on the results screen.",
+        "devices": "[one]: touch, mouse and keys, and controller all built towers; the board turns for portrait phones and prompts follow the device. [two]: the same three inputs worked, with a portrait board and button remapping in settings; one script error appeared when going from controller to mouse and keyboard, and the phone build ring is crowded.",
+        "soundness": "[one]: no errors seen and 60 fps with a worst frame of 17 ms. [two]: also 60 fps with a worst frame of 17 ms and never stuck, but one TypeError in the button glyph code (play continued), empty help cards and overlapping hints."
+      },
+      "minutes": 11.3,
+      "tokens": 4656440
+    },
+    {
+      "one": {
+        "looks": 7.9,
+        "motion": 7.6,
+        "play": 7.7,
+        "content": 7.9,
+        "sound": 7,
+        "interface": 8,
+        "devices": 7.9,
+        "soundness": 7.5
+      },
+      "two": {
+        "looks": 8.3,
+        "motion": 8.1,
+        "play": 7.8,
+        "content": 8.2,
+        "sound": 7.2,
+        "interface": 7.6,
+        "devices": 7.7,
+        "soundness": 7.1
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "Both are polished, complete tower defense games that work on every device, and they are close in depth and difficulty. [two] has far more character: toy-box towers, combos, a chick knight and a giant cat that paws at your towers make it the one I would remember and recommend. [one] is a little clearer and cleaner to use, which keeps the difference slight.",
+      "worst": {
+        "one": [
+          "Familiar fantasy theme and towers with little personality of their own",
+          "Goblins walk over open water after the ice is broken on map three",
+          "First tutorial bubble on the phone covers part of the archer button it asks you to tap"
+        ],
+        "two": [
+          "Small enemies blend into very busy scenery at normal zoom",
+          "Script error on switching from controller to keyboard, and speed and next-wave keys are ignored while a tower ring is open",
+          "Untidy interface spots: a blank 'Gold' help card and the Enter hint sitting on the Menu button"
+        ]
+      },
+      "evidence": {
+        "looks": "[two]: a real toy world with thread-spool archers, an ice-cream tower, pencil ballistas, lantern-lit snow, lava and a huge ginger cat behind the board, though enemies are small and a bit lost among the dense props. [one]: a very handsome carved board with waterfall, desert and night-snow settings and tidy lighting, but the towers and goblins are familiar fantasy stock and small at normal zoom.",
+        "motion": "[two]: scaffolding on new towers, coins flying to the counter, ice shards and 'Shatter!' pops, the chick's leap with cracked ground, daylight turning to sunset, and a cat paw reaching onto the board. [one]: a big dragon flies over leaving a fire trail, the bridge lifts, cannon smoke and sandstorm read well, but ordinary hits are plainer.",
+        "play": "[two]: six towers unlocked gradually, two-way branches, chill-plus-blast combos, targeting choice, a gate, ice and a cat to shoo; I won map one with 14 of 20 hearts and lost on maps two and three. [one]: six towers including barracks and a support hall, clear branches, drawbridge, sandstorm and icebreaker; I won map one with 13 of 20 hearts and also lost on maps two and three, so both ramp firmly.",
+        "content": "[two]: three maps of 12, 13 and 15 waves, six towers, named boss, hero, combos, difficulty levels, button remapping and little story lines. [one]: three maps of 12, 14 and 15 waves, six towers, named boss with a stomp, dragon, enemy notes and an endless 'Keep holding' mode, but less of its own personality.",
+        "sound": "Measured only. [two]: continuous music at about -35 to -19 dB whose pitch centre differs by map and moment, with separate music, effects and voices volumes. [one]: continuous music at about -38 to -19 dB with clearer effect peaks in fights (up to -6 dB) and a working sound switch.",
+        "interface": "[two]: striking cut-paper titles and good results with a tip, but tower names only show on selection, one How to play card was blank under 'Gold', and the Enter hint covers the Menu button on results. [one]: the clearer one, with a card showing name, effect and before-and-after numbers, a live map table and tidy menus; its first phone tip partly covers the archer button.",
+        "devices": "Both played by mouse and keys, touch and controller, turn the board upright in portrait and swap button hints, and fit 1920x1080. [two]: big touch buttons and tap-to-preview, but speed and next-wave keys do nothing while a tower ring is open. [one]: tap-to-preview with a Build button and drag-to-aim dragon are slightly clearer.",
+        "soundness": "[two]: 60 fps, but one script error when going from controller back to keyboard (play carried on) and the speed button briefly read 0x. [one]: 60 fps and no script errors, but goblins crossed open water after I broke the ice; one session lost its 3D picture and did not recover while the graphics card was overloaded by my own sessions, so I counted that little."
+      },
+      "minutes": 16.7,
+      "tokens": 7220961
+    }
+  ],
+  "total": {
+    "one": 7.77,
+    "two": 7.79
+  }
+}

@@ -359,7 +359,7 @@ export const combatPlugin: Plugin = {
       } else if (f) dir.copy((f as any).aim ?? f.forward); else fail('g.shoot() does not know which way to fire.', 'Give it at: a target, or dir: a direction.')
       if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1); dir.normalize()
       if (o.spread) { dir.x += g.rng.bell() * o.spread; dir.y += g.rng.bell() * o.spread; dir.z += g.rng.bell() * o.spread; dir.normalize() }
-      if (o.sfx !== false) g.sfx?.(o.sfx ?? 'shot', { at: f ?? start!, volume: 0.6 })
+      if (o.sfx !== false) g.sfx?.(o.sfx ?? 'shot', { at: f ?? start!, volume: (f as any)?._tower ? 1 : 0.6 /* towers are heard from high above, through the music */ })
       if (!speed || !isFinite(speed)) { // at once, like a bullet
         const skip = new Set<Entity>(), ign = o.from ? [o.from] : []; let left = o.pierce ?? 0, far = o.range ?? 150, end = start!.clone().addScaledVector(dir, far)
         for (;;) { const h = strikeAlong(g, start!, dir, far, o.r ?? 0.05, o, skip, ign); if (!h) break; end = h.point; if (h.entity && !h.solid) { const safe = h.entity.safe > 0, did = h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: o.kind ?? 'shot' }); if (o.afflict && !safe && (did > 0 || o.damage === 0)) leave(h.entity, o.afflict, f); if (!h.entity._struck) h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? bleeds(h.entity) ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); ign.push(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) { g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }); if (!o.fx && !h.entity) g.emit('bullet', h.point, h.normal) } } break }

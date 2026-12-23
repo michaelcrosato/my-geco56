@@ -111,7 +111,7 @@ export const defensePlugin: Plugin = {
       const x = t.target; if (!x) continue; const yaw = yawOf(x.pos.x - e.pos.x, x.pos.z - e.pos.z)
       if (o.turns !== false) { if (typeof o.turns === 'string') { const p = (e as any).part(o.turns) as Object3D; p.rotation.y = dampAngle(p.rotation.y, yaw - e.yaw, 12, dt) } else e.yaw = dampAngle(e.yaw, yaw, 12, dt) }
       if (t.cool > 0) continue; t.cool = 1 / (o.rate * t.boost)
-      if (o.fire) o.fire(x, e); else { const m = o.muzzle ?? [0, ((e as any).height ?? e.data.height ?? 1.6), 0]; g.shoot({ from: e, pos: e.local(m[0], m[1], m[2]), at: x, damage: o.damage, tag, lead: true, speed: 16, homing: 6, push: 0, ...o.shot, hit: (target, p, s) => { if (target) t.total += o.damage; o.shot?.hit?.(target, p, s) } }) } e.emit('fire', x)
+      ;(e as any)._tower = true; if (o.fire) o.fire(x, e); else { const m = o.muzzle ?? [0, ((e as any).height ?? e.data.height ?? 1.6), 0]; g.shoot({ from: e, pos: e.local(m[0], m[1], m[2]), at: x, damage: o.damage, tag, lead: true, speed: 16, homing: 6, push: 0, ...o.shot, hit: (target, p, s) => { if (target) t.total += o.damage; o.shot?.hit?.(target, p, s) } }) } e.emit('fire', x)
     }
   },
 }

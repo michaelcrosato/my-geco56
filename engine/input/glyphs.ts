@@ -90,7 +90,7 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
   if (kind === 'touch') return { move: flat ? SIDES : finger('move'), look: finger('swipe'), pause: finger('pause'), ok: finger('tap'), back: finger('back'), tap: finger('tap'), alt: finger('tap', 'hold'), zoom: pinch, pan: finger('swipe') }[name]!
   if (kind === 'remote') return { move: flat ? cross('left') + cross('right') : cross(''), look: cross('left') + cross('right'), pause: REMOTE.back, ok: REMOTE.ok, back: REMOTE.back, tap: REMOTE.ok, alt: '', zoom: REMOTE.chup + REMOTE.chdown, pan: cross('') }[name]!
   // The keys they walk with: the ones used last, or the ones the game left free.
-  const { up, left, down, right } = d.keys.walk, n = half === 'right' || (half !== 'left' && (d.keys.arrows && left[1] || !left[0])) ? 1 : 0, walk = [up, left, down, right].map((k, i) => d.keys.name(k[n] || ['KeyW', 'KeyA', 'KeyS', 'KeyD'][i]))
+  const { up, left, down, right } = d.keys.walk, n = half === 'right' || (half !== 'left' && (d.keys.arrows && left?.[1] || !left?.[0])) ? 1 : 0, walk = [up, left, down, right].map((k, i) => d.keys.name(k?.[n] /* a game that is only pointed at has no keys to walk */ || ['KeyW', 'KeyA', 'KeyS', 'KeyD'][i]))
   return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="g-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
 }
 const keyChip = (d: Devices, code?: string) => !code ? '' : /^(mouse|wheel)/.test(code) ? mouse(code) : key(d.keys.name(code))
