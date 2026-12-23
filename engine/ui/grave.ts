@@ -3,7 +3,7 @@
 export const GRAVE = new Set(['horror', 'noir', 'cinematic', 'western'])
 export type Mood = 'bleak' | 'calm' | 'proud'
 /** Low bells and a breath of air, instead of a fanfare. */
-export const TOLL = { bleak: [{ wave: 'sine', freq: 55, to: 49, seconds: 6, attack: 0.05, fade: 2.5 }, { wave: 'triangle', freq: 82.4, to: 81, seconds: 5, attack: 1.4, fade: 2 }], calm: [{ wave: 'sine', freq: 220, seconds: 5, attack: 0.4, fade: 2.5 }, { wave: 'sine', freq: 329.6, seconds: 5, attack: 1.1, fade: 2.5 }] } as const
+export const TOLL = { bleak: [{ wave: 'sine', freq: 55, to: 49, seconds: 6, attack: 0.05, fade: 2.5 }, { wave: 'tri', freq: 82.4, to: 81, seconds: 5, attack: 1.4, fade: 2 }], calm: [{ wave: 'sine', freq: 220, seconds: 5, attack: 0.4, fade: 2.5 }, { wave: 'sine', freq: 329.6, seconds: 5, attack: 1.1, fade: 2.5 }] } as const
 
 export const GRAVE_CSS = /* css */`
 .grave{--bone:#cfc6b4;--bone2:rgba(207,198,180,.46)}

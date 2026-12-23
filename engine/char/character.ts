@@ -102,7 +102,7 @@ export class Character extends Entity {
     this.rig = rigFor(g, model, md.root, md.meta.rig); this.anim = new Animator(this.rig, this.model)
     this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     // Plumes, ears and pointed hats do not keep anybody out of a door.
-    this.mover = new Mover(g, this, { radius: this.radius, height: Math.max(this.radius * 2.02, Math.min(this.height, this.eye * (fam?.startsWith('toy') ? 1.36 : 1.13))), step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
+    this.mover = new Mover(g, this, { radius: this.radius, height: Math.max(this.radius * 2.02, Math.min(this.height, o.control ? 9 : 2.02 /* those who are not played stoop under a door */, this.eye * (fam?.startsWith('toy') ? 1.36 : 1.13))), step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
     this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`); this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
     if (o.hold) { const h = typeof o.hold === 'string' ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, name] of Object.entries(h)) if (name) this.hold(slot as any, name) }
     if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)

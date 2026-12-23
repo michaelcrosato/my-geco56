@@ -1,0 +1,24 @@
+{
+  "arm": "engine",
+  "brief": "station",
+  "label": "e4",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "exit": 0,
+  "ok": true,
+  "minutes": 27.1,
+  "turns": 75,
+  "outputTokens": 119346,
+  "thinkingTokens": 45597,
+  "inputTokens": 78,
+  "cacheWriteTokens": 309547,
+  "cacheReadTokens": 7811235,
+  "costUsd": 6.43,
+  "tools": {
+    "Bash": 47,
+    "Read": 27
+  },
+  "denials": 0,
+  "totalTokens": 8240206,
+  "gameBytes": 22514158
+}
