@@ -104,7 +104,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const pickFor = (n: number) => { const p = people[eye], k = keys[p?.row ?? 0]; if (p ? !p.ready && take(p, k, n) : give(eye - people.length, k, n)) ui.sound('ui_move'); else ui.nav.refuse(cards[eye]?.el ?? null); draw() }, strip = keys.length ? new Strip(ui, pickFor) : undefined
   const tapped = (i: number, t: Element) => {
     const p = people[i], side = t.closest<HTMLElement>('[data-d]'), cpu = !p && i < total(); if (t.closest('[data-out]')) { leave(p); return }
-    if (side) { eye = i; if (p) turn(p, +side.dataset.d!, +side.dataset.r!); else change(i - people.length, +side.dataset.d!, +side.dataset.r!) } else if (p) { eye = i; draw() }
+    if (side) { eye = i; if (p) turn(p, +side.dataset.d!, +side.dataset.r!); else change(i - people.length, +side.dataset.d!, +side.dataset.r!) } else if (p) { eye = i; if (ui.nav.hand === 'touch' && D.touchable && people.length > 1) { if (p.ready) { p.ready = false; soon = 0; draw() } else ready(p) } else draw() }
     // A finger on a seat nobody sits in is somebody who wants to play.
     else if (ui.nav.hand === 'touch' && D.touchable) touches(); else if (cpu) { eye = i; draw() } else if (o.bots) { bots = i + 1; ui.sound('ui_move'); draw() }
   }
@@ -113,7 +113,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   for (const r of S.rules().slice(0, o.max > 1 ? 4 : 5)) pills.append(S.pill(r)); rules.classList.toggle('many', pills.children.length > 4); const body = strip && solo ? div('ui-side') : undefined
   if (body) { const n = o.picks[keys[0]].items.length; strip!.el.style.setProperty('--mug', `calc(var(--u)*${n < 5 ? 150 : n < 7 ? 122 : n < 13 ? 92 : n < 21 ? 74 : 62}*${ui.short ? 0.62 : ui.tall ? 0.68 : 1})`); body.append(strip!.el); row.append(body) } el.append(row); if (strip && !body) el.append(strip.el); el.append(rules)
   /** Which button says that they are ready. */
-  const okKey = (f: From) => { const k = f.id === 'keys:left' ? 'Space' : f.id.startsWith('keys') ? 'Enter' : '', b = k ? `<kbd class="g-key">${k}</kbd>` : f.hand === 'gamepad' ? '<b class="g-pad a xbox">A</b>' : ''; return b && ` ${b}${esc(S.word('ready'))}` }
+  const okKey = (f: From) => { const k = f.id === 'keys:left' ? 'Space' : f.id === 'keys:right' ? 'J' : f.id.startsWith('keys') ? 'Enter' : '', b = f.hand === 'touch' ? ui.icon('touch') : k ? `<kbd class="g-key">${k}</kbd>` : f.hand === 'gamepad' ? '<b class="g-pad a xbox">A</b>' : ''; return b && ` ${b}${esc(S.word('ready'))}` }
   const hands = (f: From) => f.id === 'keys:right' ? `${ui.icon('keyboard')}${esc(S.word('arrows'))}` : f.id === 'keys:left' ? `${ui.icon('keyboard')}W A S D` : f.hand === 'gamepad' ? `${ui.icon('gamepad')}${+f.id.slice(4) + 1}` : f.hand === 'touch' && people.filter((x) => x.from.hand === 'touch').length > 1 ? `${ui.icon('touch')}${esc(S.word(f.id === 'touch' ? ui.tall ? 'below' : 'lefthalf' : ui.tall ? 'above' : 'righthalf'))}` : ''
   const how = () => ui.nav.hand === 'touch' && D.touchable ? `${ui.icon('touch')}${esc(S.word('tapjoin'))}` : `${typists().length < 2 ? '<kbd class="g-key">J</kbd>' : ''}<b class="g-pad a xbox">A</b>${esc(S.word('join'))}`
   const draw = () => {
@@ -130,7 +130,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const below = () => [...pills.children as any as HTMLElement[], begin], light = (e: HTMLElement | null) => { if (e) ui.nav.focus(e, true); else { layer.at?.classList.remove('on'); layer.at = null } }
   const to = (z: typeof zone) => { zone = z; ui.sound('ui_move'); if (z === 'rules') light(begin); else { light(null); eye = z === 'cpu' ? people.length : 0 } draw() }
   layer.press = (m: Move, from: From) => {
-    if (from.key === 'KeyJ' && from.hand === 'keyboard') { share(); return true } if (m === 'other') return true
+    if (from.key === 'KeyJ' && from.hand === 'keyboard') { const right = people.find((x) => x.from.id === 'keys:right'); /* the key that let them in also says that they are ready */ if (!right) share(); else if (right.ready) { right.ready = false; soon = 0; ui.sound('ui_back'); draw() } else ready(right); return true } if (m === 'other') return true
     const t = typists(), p = people.find((x) => x.from.id === from.id) ?? (from.hand === 'keyboard' && t.length === 1 ? t[0] : from.hand === 'mouse' || from.hand === 'touch' ? people[0] : undefined)
     if (!p) { if (m === 'ok' || m === 'start') join(from.hand === 'keyboard' ? { hand: 'keyboard', id: 'keys' } : from); return true }
     if (m === 'start') { ready(p); return true } if (m === 'back') { if (p === people[0] && zone !== 'me' && keys.length) to('me'); else leave(p); return true }

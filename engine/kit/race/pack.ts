@@ -5,8 +5,8 @@ import type { Track } from '../../world/track'
 import type { Tuning } from '../vehicle'
 import type { Race, Racer } from './race'
 
-/** On each difficulty: how fast the field goes, as a part of the vehicle's own speed; how much its best and its worst driver differ; how far it bends towards the person who plays, once, in the first lap; and the most that catching up gives or takes. */
-const FIELD = { easy: { pace: 0.83, spread: 0.2, bend: 0.07, help: 0.06 }, normal: { pace: 0.905, spread: 0.17, bend: 0.06, help: 0.04 }, hard: { pace: 0.965, spread: 0.11, bend: 0.03, help: 0.025 } }
+/** On each difficulty: how fast the field goes, as a part of the vehicle's own speed; how much its best and its worst driver differ; how far it slows down for a person who is slower, found out once, in the first lap; and the most that catching up gives or takes. */
+const FIELD = { easy: { pace: 0.875, spread: 0.11, bend: 0.17, help: 0.06 }, normal: { pace: 0.925, spread: 0.1, bend: 0.17, help: 0.045 }, hard: { pace: 0.965, spread: 0.1, bend: 0.05, help: 0.025 } }
 /** Seconds in which the field takes the measure of a person. After that it drives its own race. */
 const LEARN = 28
 
@@ -34,7 +34,7 @@ export class Pack {
       const w = m.who; if (w && !w.done) {
         // Being hit is bad luck, not bad driving.
         const v = w.vehicle, i = v.near.i, u = v.vel.x * T.line.dx[i] + v.vel.z * T.line.dz[i]; if (v.spinning <= 0 && v.safe <= 0 && race.time > 4) m.form = damp(m.form, clamp(u / par[i], 0.3, 1.1), 0.12, dt)
-        if (how !== 'none' && race.time > 4 && race.time < LEARN) m.shift = damp(m.shift, clamp((m.form - 0.86) * 0.7, -K.bend, K.bend * 0.6), 0.4, dt)
+        if (how !== 'none' && race.time > 4 && race.time < LEARN) m.shift = damp(m.shift, clamp((m.form - 0.98) * 1.15, -K.bend, 0.01), 0.6, dt)
       }
       for (const r of m.crew) {
         const o = this.own.get(r); if (!r.driver || !o) continue

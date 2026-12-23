@@ -50,7 +50,7 @@ export interface RaceOptions {
   kind?: VehicleKind
   /** How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'. */
   difficulty?: Difficulty
-  /** How much whoever is behind is helped and whoever is in front held back. Default 'mild': up to 6 % of speed on easy, 4 on normal, 2.5 on hard, half of it in the last lap. 'none': everybody drives as well as they can. 'strong': close until the end, whatever happens. */
+  /** How much whoever is behind is helped and whoever is in front held back. Default 'mild': up to 6 % of speed on easy, 4.5 on normal, 2.5 on hard, half of it in the last lap. 'none': everybody drives as well as they can. 'strong': close until the end, whatever happens. */
   catchup?: 'none' | 'mild' | 'strong'
   /** What it is called, in the fly-over and the tables. Default: a name that suits the track. */
   name?: string
