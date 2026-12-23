@@ -1,13 +1,13 @@
 // Choosing things: shops, upgrades, characters, levels, and players who join and choose side by side.
 import type { Player } from '../input/input'
-import type { From, Layer, Move } from './nav'
-import { entries, type Pick } from './shell'
+import type { Layer } from './nav'
+import { bars, lobby, type LobbyOptions } from './seats'
+import { entries } from './shell'
 import type { Ui } from './ui'
 import type { Shot } from './studio'
 import { closest, fail, guard, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import { div, esc } from './ui'
-import { legible } from './tint'
 
 export interface MenuItemOptions {
   /** What g.menu gives back when this is chosen. */
@@ -73,7 +73,6 @@ export interface MenuOptions {
 export type Item = Omit<MenuItemOptions, 'text' | 'note' | 'locked'> & { label: string; text?: any; note?: any; locked?: any }
 type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean; /** Records kept for it. */ best?: string; /** Short rows: what, how much. */ facts?: [string, string][] }
 interface Show extends Omit<MenuOptions, 'items'> { items: LevelItem[]; level?: boolean; at?: any; /** Stays open after a choice when it returns true, and shows what items() says now. */ stay?: (id: string) => boolean; again?: () => LevelItem[]; purse?: () => number | undefined }
-interface Person { from: From; pick: Record<string, number>; row: number; /** Locked things it is only looking at. */ look?: Record<string, number>; ready: boolean }
 
 export class MenuBox {
   private due: (() => void)[] = []; private seatsLive?: (dt: number) => void
@@ -164,70 +163,9 @@ export class MenuBox {
   /** All of a card but its picture. */
   private words(it: LevelItem, o: Show, dear: boolean) {
     const { ui } = this, stars = it.stars !== undefined && it.done ? `<div class="rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
-    return div('ui-say', `<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="best">${ui.rich(it.best)}</span>` : ''}${typeof it.locked === 'string' ? `<p class="why">${ui.rich(it.locked)}</p>` : it.text ? `<p>${ui.rich(it.text)}</p>` : ''}${it.facts?.length ? `<dl class="facts">${it.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${ui.rich(v)}</dd></div>`).join('')}</dl>` : ''}${this.stats(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : it.note === ui.shell.word('using') ? `<span class="bolt">${ui.icon('check')}</span>` : ''}`)
-  }
-  private stats(s?: Record<string, number>) { return s ? `<div class="stats">${Object.entries(s).map(([k, v]) => `<div><span>${esc(k)}</span><i></i><u style="--v:${clamp(v).toFixed(2)}"></u></div>`).join('')}</div>` : '' }
-
-  /** One player makes every choice of menu.picks in turn. */
-  pickAll(picks: Record<string, Pick>, go: () => void) {
-    const { g } = this.ui, keys = Object.keys(picks), one = (n: number) => { if (n >= keys.length) { go(); return } const k = keys[n], p = picks[k]; this.show({ title: p.label, items: p.items, cancel: true, start: g.save.$picks?.[k] }, (id) => { if (id === null) { if (n) one(n - 1); return } g.player.data[k] = id; g.save.$picks = { ...g.save.$picks, [k]: id }; one(n + 1) }) }; one(0)
+    return div('ui-say', `<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="best">${ui.rich(it.best)}</span>` : ''}${typeof it.locked === 'string' ? `<p class="why">${ui.rich(it.locked)}</p>` : it.text ? `<p>${ui.rich(it.text)}</p>` : ''}${it.facts?.length ? `<dl class="facts">${it.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${ui.rich(v)}</dd></div>`).join('')}</dl>` : ''}${bars(it.stats)}${it.cost !== undefined ? `<span class="cost ${dear ? 'dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="bolt">${ui.icon('lock')}</span>` : it.note === ui.shell.word('using') ? `<span class="bolt">${ui.icon('check')}</span>` : ''}`)
   }
 
   /** Everyone joins with their own device, chooses, and says when they are ready. */
-  lobby(o: { max: number; min: number; bots: boolean; picks: Record<string, Pick>; first: From }, go: () => void) {
-    const { ui } = this, { g } = ui, S = ui.shell, I = g.inputs as any, keys = Object.keys(o.picks), people: Person[] = [], el = div('ui-screen ui-pickscreen ui-lobby'), under = ui.nav.top?.el.closest('.ui-screen'); el.dataset.layer = ''; let bots = o.bots ? o.max : 0, soon = 0, open = true
-    el.append(div('ui-veil'), div('', esc(keys.length ? o.picks[keys[0]].label : S.word('players')), 'h2')); const row = div(`ui-seats ${o.max > 4 ? 'lots' : ''}`), foot = div('ui-foot'); el.append(row, foot)
-    // The world behind stands still: who plays is changing under it.
-    g.paused = true
-    const shots: (Shot | undefined)[] = [], shown: string[] = [], item = (k: string, n: number) => o.picks[k].items[n], free = (k: string, n: number, me: Person) => o.picks[k].same || !people.some((p) => p !== me && p.pick[k] === n)
-    const boxes = Array.from({ length: o.max }, (_, i) => {
-      const b = div('ui-seat'); b.setAttribute('role', 'button'); b.style.setProperty('--c', COLORS[i % COLORS.length]); b.style.setProperty('--ct', legible(COLORS[i % COLORS.length], ui.plain)); row.appendChild(b)
-      b.addEventListener('click', (e) => { const me = people[i], side = (e.target as Element).closest<HTMLElement>('[data-d]'); if (me) { if (side) turn(me, +side.dataset.d!, +side.dataset.r!) } else if (o.bots) { bots = i < bots ? Math.max(i, o.min, people.length) : i + 1; ui.sound('ui_move'); draw() } }); return b
-    })
-    // Something locked can be looked at, with the reason, but not taken.
-    const seen = (p: Person, k: string) => p.look?.[k] ?? p.pick[k], barred = (l: Person[]) => { const p = l.find((x) => keys.some((k) => x.look?.[k] !== undefined)); if (p) ui.nav.refuse(boxes[people.indexOf(p)]); return !!p }
-    const turn = (p: Person, d: number, r = p.row) => { if (p.ready || !keys.length) return; const k = keys[r], n = o.picks[k].items.length; p.row = r; for (let i = 1; i <= n; i++) { const next = (seen(p, k) + d * i + n * i) % n; if (!free(k, next, p)) continue; if (item(k, next).locked) p.look = { ...p.look, [k]: next }; else { p.pick[k] = next; delete p.look?.[k] } break } ui.sound('ui_move'); draw() }
-    const claim = () => { if (!I.join) return; for (const p of [...g.players].reverse()) I.leave(p); g.inputs.setPlayers(Math.max(1, people.length)); people.forEach((p, i) => I.join(I.devices.controller(p.from.id), g.players[i])) }
-    const join = (from: From) => {
-      if (!open || people.length >= o.max || people.some((p) => p.from.id === from.id)) return
-      const p: Person = { from, pick: {}, row: 0, ready: false }; for (const k of keys) { const own = people.length ? -1 : o.picks[k].items.findIndex((x) => x.id === g.save.$picks?.[k] && !x.locked); p.pick[k] = own >= 0 ? own : Math.max(0, o.picks[k].items.findIndex((x, i) => !x.locked && free(k, i, p))) }
-      people.push(p); for (const x of people) if (!keys.length) x.ready = false; bots = o.bots ? Math.max(bots, people.length) : 0; soon = 0; claim(); if (people.length > 1) ui.sound('ui_ok'); draw()
-    }
-    const close = () => { if (!open) return; open = false; stop?.(); this.seatsLive = undefined; for (const s of shots) s?.stop(); ui.nav.close(layer); under?.classList.remove('under'); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
-    const leave = (p: Person) => { ui.sound('ui_back'); if (p.ready) { p.ready = false; soon = 0; draw(); return } people.splice(people.indexOf(p), 1); if (people.length) { claim(); draw() } else { close(); g.paused = false } }
-    const total = () => Math.max(people.length, bots), start = () => { if (barred(people)) return; if (total() < o.min) { ui.nav.refuse(foot); return } close(); this.seat(people, total(), o.picks); go() }
-    const ready = (p: Person) => { if (barred([p])) return; if (people.length === 1) { start(); return } p.ready = true; ui.sound('ui_ok'); if (people.every((x) => x.ready)) soon = 0.9; draw() }
-    const btn = S.button(S.word('start'), 'play', start, 'lead'); foot.appendChild(btn)
-    const draw = () => boxes.forEach((b, i) => {
-      const p = people[i], cpu = !p && i < bots, k = keys[0], pick = p && k ? item(k, seen(p, k)) : undefined, shut = p && keys.map((x) => item(x, seen(p, x)).locked).find((x) => x), me = `${p ? `p${i}` : cpu ? 'c' : 'e'}|${pick?.id ?? ''}`, rows = p ? keys.map((key, r) => `<div class="pick ${keys.length > 1 && r === p.row ? 'lit' : ''}"><button type="button" data-d="-1" data-r="${r}" tabindex="-1">${ui.icon('chevron_left')}</button><span>${item(key, seen(p, key)).locked ? ui.icon('lock') : ''}${esc(item(key, seen(p, key)).label)}</span><button type="button" data-d="1" data-r="${r}" tabindex="-1">${ui.icon('chevron_right')}</button></div>`).join('') : ''
-      const what = `${me}|${rows}|${p?.ready}`; if (shown[i] === what) return; const pic = shown[i]?.startsWith(me + '|') ? b.querySelector('.pic') : null; shown[i] = what; b.classList.toggle('empty', !p); b.classList.toggle('shut', !!shut); b.classList.toggle('ready', !!p?.ready)
-      b.innerHTML = `<b>${esc(cpu ? S.word('computer') : `${S.word('player')} ${i + 1}`)}</b>`
-      if (pic) b.appendChild(pic); else { shots[i]?.stop(); shots[i] = undefined; const f = div('pic', pick ? pick.model ? '' : ui.icon(pick.icon ?? 'user') : ui.icon(p ? { gamepad: 'gamepad', touch: 'touch', remote: 'tv', keyboard: 'keyboard', mouse: 'mouse' }[p.from.hand] : cpu ? 'robot' : 'plus')); b.appendChild(f); if (pick?.model) { shots[i] = ui.studio.show(f, pick.model); shots[i]!.spin = true } }
-      b.insertAdjacentHTML('beforeend', `${rows}${typeof shut === 'string' ? `<p>${ui.rich(shut)}</p>` : p ? this.stats(pick?.stats) : ''}<div class="tail">${p ? p.ready ? `${ui.icon('check')}${esc(S.word('ready'))}` : hands(p.from) : cpu ? '' : esc(S.word('join'))}</div>`)
-    })
-    const hands = (f: From) => f.id === 'keys:right' ? `${ui.icon('keyboard')}${esc(S.word('arrows'))}` : f.id === 'keys:left' ? `${ui.icon('keyboard')}W A S D` : f.hand === 'gamepad' ? `${ui.icon('gamepad')}${+f.id.slice(4) + 1}` : ''
-    const layer: Layer = { el, at: btn, press: (m: Move, from: From) => {
-      const typing = people.filter((x) => x.from.hand === 'keyboard')
-      // Someone alone at a keyboard may use all of it; only OK on the other half lets a second person in, and only while there is something to choose.
-      const p = people.find((x) => x.from.id === from.id) ?? (from.hand === 'keyboard' && typing.length === 1 && (from.id === 'keys' || m !== 'ok' || people.length >= o.max) ? typing[0] : from.hand === 'mouse' || from.hand === 'touch' ? people[0] : undefined)
-      if (!p) { if (m === 'ok' || m === 'start') join(from); return true }
-      if (m === 'left' || m === 'right') turn(p, m === 'left' ? -1 : 1); else if (m === 'up' || m === 'down') { if (keys.length > 1 && !p.ready) { p.row = (p.row + (m === 'up' ? -1 : 1) + keys.length) % keys.length; ui.sound('ui_move'); draw() } }
-      else if (m === 'ok' || m === 'start') ready(p); else if (m === 'back') leave(p)
-      return true
-    } }
-    ui.put(el); under?.classList.add('under'); ui.nav.open(layer, btn); S.hints()
-    const stop: (() => void) | undefined = I.joining?.((c: any) => join({ id: c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : c.id }))
-    // Whoever pressed Play is in. A keyboard is taken by halves, so that two can share it: the half with the key that was pressed.
-    const at = (k: string) => I.devices?.keys?.on?.at?.(k) ?? 0, f = o.first; join(f.id !== 'keys' ? f : { hand: 'keyboard', id: Math.max(at('Enter'), at('ArrowUp'), at('ArrowDown')) > at('Space') ? 'keys:right' : 'keys:left' })
-    this.seatsLive = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
-  }
-  /** Gives everyone their place, their device and what they chose; computer players take what is left. */
-  private seat(people: Person[], total: number, picks: Record<string, Pick>) {
-    const { g } = this.ui; this.ui.shell.seated = true; g.inputs.setPlayers(total); g.save.$picks = Object.fromEntries(Object.entries(people[0].pick).map(([k, n]) => [k, picks[k].items[n].id]))
-    g.players.forEach((p, i) => {
-      const who = people[i]; p.local = true; p.bot = !who; p.name = who ? `${this.ui.shell.word('player')} ${i + 1}` : `CPU ${i + 1 - people.length}`; if (who) p.device = who.from.hand === 'mouse' ? 'keyboard' : who.from.hand; else p.device = 'bot'
-      for (const [k, o] of Object.entries(picks)) { const taken = new Set(g.players.slice(0, i).map((x) => x.data[k])), open = o.items.filter((x) => !x.locked && (o.same || !taken.has(x.id))), list = open.length ? open : o.items; p.data[k] = who ? o.items[who.pick[k]].id : list[Math.floor(Math.random() * list.length)].id }
-    })
-  }
+  lobby(o: LobbyOptions, go: () => void) { this.seatsLive = lobby(this.ui, o, () => { this.seatsLive = undefined; go() }) }
 }
-const COLORS = ['#ff5a4e', '#3f9bff', '#ffc53a', '#49cf73', '#b678ff', '#ff8fd0', '#5fe0e0', '#ff9a3f']

@@ -149,7 +149,7 @@ export interface TitleItem { id: string; label: string; icon?: string; run: () =
 const WORDS = {
   play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', voices: 'Voices', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
-  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Press to join', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
+  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
 }
 export type Word = keyof typeof WORDS
 /** The menu options with every short form written out. */
@@ -177,7 +177,7 @@ export function tidy(o: ShellOptions): Menu {
   }
 }
 interface Sheet { el: HTMLElement; body: HTMLElement; layer: Layer; close: () => void }
-interface Row { icon?: string; label: string; text?: string; slide?: { get: () => number; set: (v: number) => void }; pick?: { list: [any, string][]; get: () => any; set: (v: any) => void; /** True or why, for what cannot be chosen. */ shut?: (v: any) => boolean | string }; go?: () => void }
+export interface Row { icon?: string; label: string; text?: string; slide?: { get: () => number; set: (v: number) => void }; pick?: { list: [any, string][]; get: () => any; set: (v: any) => void; /** True or why, for what cannot be chosen. */ shut?: (v: any) => boolean | string }; go?: () => void }
 
 const NONE: Menu = { modes: [], levels: [], options: {}, picks: {} }
 
@@ -209,6 +209,11 @@ export class Shell {
   live<T extends string | boolean | undefined>(v: T | ((save: any) => T)): T | undefined { return typeof v === 'function' ? guard('menu', () => (v as (save: any) => T)(this.kept)) : v }
   /** The things to pick, as they are with this save. */
   get picks(): Record<string, Pick> { return Object.fromEntries(Object.entries(this.o.picks).map(([k, p]) => [k, { ...p, items: this.ready(p.items) }])) }
+  /** Computer players go by the name of whom they play, where that is somebody. */
+  nameBots() {
+    const { players } = this.g, had = new Set(players.filter((p) => !p.bot).map((p) => p.name)); let n = 0
+    for (const p of players) if (p.bot) { n++; const it = this.chosenBy(p); if (!it?.model && !it?.image) continue; let name = it.label; for (let i = 2; had.has(name); i++) name = `${it.label} ${i}`; had.add(name); if (/^CPU \d+$/.test(p.name) || p.data.$named === p.name) p.data.$named = p.name = name }
+  }
   /** What a player took from the first of menu.picks that shows somebody. */
   chosenBy(p: Player): Item | undefined { let plain: Item | undefined; for (const [k, c] of Object.entries(this.o.picks)) { const it = c.items.find((x) => x.id === p.data[k]); if (it?.model || it?.image) return it; plain ??= it } return plain }
   ready(list: Item[]): Item[] { return list.map((i) => ({ ...i, text: this.live(i.text), note: this.live(i.note), locked: this.live(i.locked) })) }
@@ -260,7 +265,7 @@ export class Shell {
     this.acted = false
     if (o.bots) { const had = show ? 0 : list().length; if (!this.seated && list().length < (o.max ?? 1)) g.inputs.setPlayers(o.max!); if (!this.seated || show) list().forEach((x, i) => { if (i >= had) { x.bot = true; x.device = 'bot'; x.name = `CPU ${i - had + 1}` } }); this.acted = show }
     list().forEach((x, i) => { for (const [k, c] of picks) if (show || !c.items.some((m) => m.id === x.data[k])) { const taken = list().slice(0, i).map((y) => y.data[k]), open = c.items.filter((m) => !m.locked && (c.same || !taken.includes(m.id))), own = !x.bot && c.items.find((m) => m.id === g.save.$picks?.[k] && !m.locked); x.data[k] = own ? own.id : (open.length ? open : c.items)[x.bot ? Math.floor(Math.random() * (open.length || c.items.length)) : 0].id } })
-    if (show) this.seated = false
+    if (show) this.seated = false; else this.nameBots()
   }
   /** The players were turned into computer players for the title. */ private acted = false
   /** @internal somebody chose who plays */ seated = false
@@ -307,8 +312,8 @@ export class Shell {
   }
   private seats(mode: Mode | undefined, level: Level | undefined, list: Level[]) {
     const go = () => this.start(mode, level, list), p = this.g.config.players, max = typeof p === 'number' ? p : p?.max ?? 1
-    if (max > 1) this.ui.boxes.lobby({ max, min: typeof p === 'number' ? 1 : p?.min ?? 1, bots: typeof p === 'object' && !!p.bots, picks: this.picks, first: this.ui.nav.from }, go)
-    else this.ui.boxes.pickAll(this.picks, go)
+    if (max > 1 || Object.keys(this.picks).length) this.ui.boxes.lobby({ max, min: typeof p === 'number' ? 1 : p?.min ?? 1, bots: typeof p === 'object' && !!p.bots, picks: this.picks, first: this.ui.nav.from }, go)
+    else go()
   }
   /** Starts a mode and level at once, as if they had been chosen in the menus. */
   start(mode?: Mode, level?: Level, list: Level[] = this.levelsOf(mode)) {
@@ -396,15 +401,23 @@ export class Shell {
       const draw = () => { const [v, label] = s.list[at] ?? [s.get(), String(s.get())], shut = s.shut?.(v); text.innerHTML = `${shut ? ui.icon('lock') : ''}${esc(label)}${typeof shut === 'string' ? `<small>${esc(shut)}</small>` : ''}`; box.classList.toggle('shut', !!shut) }, back = () => { at = Math.max(0, s.list.findIndex((x) => x[0] === s.get())); draw() }
       const step = (d: number) => { at = (at + d + s.list.length) % s.list.length; const v = s.list[at][0]; if (!s.shut?.(v)) s.set(v); draw() }; el.addEventListener('dark', back)
       ;[0, 2].forEach((i) => box.children[i].addEventListener('click', (e) => { e.stopPropagation(); ui.sound('ui_move'); step(i - 1) }));
-      (el as any)._adjust = (dx: number) => { if (!dx) return false; step(dx); return true }; el.addEventListener('pick', () => step(1)); el.appendChild(box); back()
+      (el as any)._adjust = (dx: number) => { if (!dx) return false; step(dx); return true }; (el as any).draw = back; el.addEventListener('pick', () => step(1)); el.appendChild(box); back()
     } else if (r.go) { el.appendChild(div('', ui.icon('chevron_right'), 'span')); el.addEventListener('pick', r.go) }
     return el
   }
 
+  /** The game's own settings, as lines of the settings or as part of the lobby. */
+  rules(): Row[] {
+    const yes: [any, string][] = [[true, this.word('on')], [false, this.word('off')]]
+    return Object.entries(this.o.options).map(([id, o]) => ({ icon: o.icon ?? 'options', label: o.label, text: o.text, pick: { list: o.choices ? o.choices.map((c) => [c.id, c.label] as [any, string]) : yes, get: () => this.option(id), set: (v: any) => this.setOption(id, v), shut: (v: any) => this.live(o.choices?.find((c) => c.id === v)?.locked) ?? false } }))
+  }
+  /** A line of the settings that stands upright: its name over what is chosen. */
+  pill(r: Row) { const el = this.row({ label: r.label, pick: r.pick }); el.classList.add('pill'); return el }
+
   settings() {
     const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), ''), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; b.appendChild(div('ui-group', esc(w(k)))); for (const r of list) b.appendChild(this.row(r)) }
     const set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, num = (k: string, d: number) => ({ get: () => S[k] ?? d, set: (v: number) => set(k, v) }), yes: [any, string][] = [[true, w('on')], [false, w('off')]]
-    group('game', Object.entries(this.o.options).map(([id, o]) => ({ icon: o.icon ?? 'options', label: o.label, text: o.text, pick: { list: o.choices ? o.choices.map((c) => [c.id, c.label] as [any, string]) : yes, get: () => this.option(id), set: (v: any) => this.setOption(id, v), shut: (v: any) => this.live(o.choices?.find((c) => c.id === v)?.locked) ?? false } })))
+    group('game', this.rules())
     group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), slide: num('$voice', S.$sfx ?? 1) }])
     // The input module knows what is worth changing for the device in use, and keeps it.
     const I = g.inputs as any, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }

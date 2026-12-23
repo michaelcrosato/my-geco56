@@ -27,7 +27,7 @@ export class Mix {
   steer(x: number, y: number) { if (x * x + y * y > this.x * this.x + this.y * this.y) { this.x = x; this.y = y } }
 }
 /** Something one person can play with: a controller, the keyboard or half of it, the touch screen, a TV remote. */
-export interface Controller { /** 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'remote'. */ id: string; kind: Device; /** For the lobby: 'Controller 2', 'Keyboard, arrow keys'. */ name: string; toString(): string }
+export interface Controller { /** 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch', 'touch:2' or 'remote'. */ id: string; kind: Device; /** For the lobby: 'Controller 2', 'Keyboard, arrow keys'. */ name: string; toString(): string }
 /** Everything the engine keeps for one person at this machine. */
 export class Seat {
   keys: 'keys' | 'left' | 'right' | '' = 'keys'; pads: Pad[] = []; touch = true; mouse = true; kind: Device; claim?: Controller
@@ -142,9 +142,10 @@ export class Devices {
   private ownerOf(pad: Pad) { return this.people().find((p) => this.seat(p).pads.includes(pad)) }
   /** Is no action on this controller button? */
   freePad(b: PadButton) { return !this.inputs.actions.some((a) => a.pads.includes(b)) }
+  /** Can people here play with their fingers? */ get touchable() { return this.first === 'touch' || navigator.maxTouchPoints > 0 }
   controller(id: string): Controller {
-    const n = +id.slice(4), name = id === 'keys' ? 'Keyboard' : id === 'keys:left' ? 'Keyboard, W A S D' : id === 'keys:right' ? 'Keyboard, arrow keys' : id === 'touch' ? 'Touch' : id === 'remote' ? 'TV remote' : `Controller ${n + 1}`
-    return { id, name, kind: id.startsWith('keys') ? 'keyboard' : id.startsWith('pad') ? 'gamepad' : id as Device, toString: () => name }
+    const n = +id.slice(4), name = id === 'keys' ? 'Keyboard' : id === 'keys:left' ? 'Keyboard, W A S D' : id === 'keys:right' ? 'Keyboard, arrow keys' : id === 'touch' ? 'Touch' : id === 'touch:2' ? 'Touch, second half' : id === 'remote' ? 'TV remote' : `Controller ${n + 1}`
+    return { id, name, kind: id.startsWith('keys') ? 'keyboard' : id.startsWith('pad') ? 'gamepad' : id.startsWith('touch') ? 'touch' : id as Device, toString: () => name }
   }
   /** Gives a device to a player: the one named, or the first person without one of their own, or a computer player's place, or a new one. */
   join(c: Controller, p?: Player): Player | undefined {

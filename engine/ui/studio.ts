@@ -11,6 +11,8 @@ import type { Ui } from './ui'
 export interface Shot { /** Moves, and is redrawn all the time. */ spin: boolean; stop(): void }
 interface Model { root: Object3D; mixer?: AnimationMixer }
 interface Live extends Shot { /** A still from close by, for the album, of this size. */ near?: number; taken?: () => void; canvas: HTMLCanvasElement; make?: () => Model | null; model?: Model; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
+interface Table { img: HTMLImageElement; kind: string; views: HTMLImageElement[]; t: number; at: number; wait: number }
+const VIEWS = 16
 /** The bone, and in its own space the box around all that moves with it. */
 interface Head { bone: Object3D; box: Box3 }
 const _vp = new Vector4(), _at = new Vector3(), _way = new Vector3(), _box = new Box3(), _turn = new Euler(0, 0, 0, 'ZYX'), _m = new Matrix4()
@@ -32,8 +34,21 @@ export class Studio {
     const canvas = document.createElement('canvas'); el.innerHTML = ''; el.appendChild(canvas)
     const live: Live = { canvas, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); live.model?.mixer?.stopAllAction() }, ...o }; this.shots.add(live); return live
   }
-  /** Keeps a turning model in an element. Creatures stand still for their picture. */
-  show(el: HTMLElement, model: string | (() => any)): Shot { const src = this.creature(model, 'body'); if (src) { el.innerHTML = `<img src="${src}" alt="">`; return { spin: false, stop: () => {} } } return this.open(el, { make: () => this.build(model), rocks: this.living(model) }) }
+  /** Keeps a turning model in an element. Creatures make their own pictures: on a stage they turn as well, otherwise they stand still. */
+  show(el: HTMLElement, model: string | (() => any), stage = false): Shot {
+    const src = this.creature(model, 'body'); if (!src) return this.open(el, { make: () => this.build(model), rocks: this.living(model) })
+    el.innerHTML = `<img src="${src}" alt="">`; if (!stage || this.ui.g.render.quality.name === 'low' || this.ui.g.tool.hold) return { spin: false, stop: () => {} }
+    const t: Table = { img: el.firstElementChild as HTMLImageElement, kind: model as string, views: [], t: 0, at: -1, wait: 0.3 }; this.tables.add(t); return { spin: true, stop: () => { this.tables.delete(t) } }
+  }
+  private tables = new Set<Table>()
+  /** Creatures on a stage look about: their pictures from many sides are taken one by one, and then shown to and fro. */
+  private sway(dt: number) {
+    let busy = false; const g = this.ui.g as any
+    for (const t of this.tables) {
+      if (!t.img.isConnected) continue; if (t.views.length < VIEWS) { if (!busy && (t.wait -= dt) < 0) { busy = true; t.wait = 0.03; const i = t.views.length, a = 0.42 - 0.95 * i / (VIEWS - 1), img = new Image(); img.src = guard('stage', () => g.portrait(t.kind, { view: 'body', turn: a, background: this.ui.current.stage })) ?? t.img.src; t.views.push(img) } continue }
+      t.t += dt; const at = Math.round((0.5 - 0.5 * Math.cos(t.t * 1.15)) * (VIEWS - 1)); if (at !== t.at && t.views[at].complete) { t.at = at; t.img.src = t.views[at].src }
+    }
+  }
   /** Keeps the face of someone in the world in an element. */
   face(el: HTMLElement, who: Entity): Shot { const src = this.creature(who, 'face'); if (src) { el.innerHTML = `<img src="${src}" alt="">`; return { spin: false, stop: () => {} } } return this.open(el, { face: who, spin: true }) }
   /** Pictures of faces that were taken once, and who is waiting for one. */ private album = new Map<unknown, { url?: string; wait: HTMLElement[] }>()
@@ -74,6 +89,7 @@ export class Studio {
   }
   /** @internal one or two pictures are drawn per frame; those that do not move only once */
   frame(dt: number) {
+    if (this.tables.size) this.sway(dt)
     if (!this.shots.size) return
     const list = [...this.shots].filter((s) => s.near || s.canvas.isConnected && s.canvas.clientWidth > 0), still = list.filter((s) => !s.spin && !s.drawn), moving = list.filter((s) => s.spin); for (const s of list) { s.wait += dt; if (s.spin) s.t += dt }
     const now = [...still.slice(0, 3)]; if (moving.length) { const max = this.ui.g.render.quality.name === 'low' ? 1 : 3; for (let i = 0; i < Math.min(max, moving.length); i++) now.push(moving[(this.turn + i) % moving.length]); this.turn = (this.turn + max) % moving.length }
@@ -125,7 +141,7 @@ export class Studio {
   }
   /** The lamps stand around the camera, wherever that is: one beside it, one behind the subject. */
   private lights(yaw: number) { const s = Math.sin(yaw), c = Math.cos(yaw); this.scene.environmentRotation.y = yaw; for (const [l, x, y, z] of [[this.key, 2.4, 3.2, 4], [this.rim, -3, 2.5, -3.5]] as const) { l.position.set(x * c + z * s, y, z * c - x * s); l.updateMatrixWorld() } }
-  clear() { for (const s of [...this.shots]) s.stop() }
+  clear() { for (const s of [...this.shots]) s.stop(); this.tables.clear() }
 }
 const boxes = new WeakMap<BufferGeometry, Box3>()
 /** The skin that moves with the head bone, hair and hat included. */

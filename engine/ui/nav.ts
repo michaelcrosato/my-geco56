@@ -4,8 +4,8 @@ import type { Ui } from './ui'
 
 export type Move = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'start' | 'prev' | 'next' | 'other'
 export type Hand = 'keyboard' | 'gamepad' | 'touch' | 'mouse' | 'remote'
-/** Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'remote', as the input module names them. */
-export interface From { hand: Hand; id: string }
+/** Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch', 'touch:2' or 'remote', as the input module names them. */
+export interface From { hand: Hand; id: string; /** The key, where it means nothing in menus. */ key?: string }
 /** One open screen, or one player's part of it. */
 export interface Layer {
   el: HTMLElement
@@ -37,7 +37,7 @@ export class Nav {
       if (!this.top || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       if (this.top.ears && e.code !== 'Escape') { this.top.ears(); return }
       if (e.defaultPrevented) return
-      const from: From = { hand: 'keyboard', id: 'keys' }, field = (e.target as Element)?.closest?.<HTMLElement>('input,textarea')
+      const from: From = { hand: 'keyboard', id: 'keys', key: e.code }, field = (e.target as Element)?.closest?.<HTMLElement>('input,textarea')
       if (field) { if (e.key === 'Escape') this.press('back', from); else if (e.key === 'Enter' && field.tagName === 'INPUT') { e.preventDefault(); field.dispatchEvent(new CustomEvent('pick')) } } else if (/^(Key|Digit|Numpad\d)/.test(e.code)) this.press('other', from)
     }, true)
     addEventListener('pointerdown', () => this.top?.ears?.(), true)
