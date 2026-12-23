@@ -88,3 +88,8 @@ test('papers are written in packed fonts on one sheet of their own', async () =>
     const r = await s.eval((_g, font) => { const t = document.querySelector('.ui-paper .txt'), c = document.querySelector('.ui-paper canvas'), l = document.querySelector('.leaf'); return [getComputedStyle(t).fontFamily.replace(/"/g, '').startsWith(font), [...document.fonts].some((f) => f.family.replace(/"/g, '') === font && f.status === 'loaded'), !c || Math.abs(c.width / c.height - l.offsetWidth / l.offsetHeight) < 0.02, parseFloat(getComputedStyle(t).fontSize) >= 17] }, font); assert.deepEqual(r, [true, true, true, true], look); await s.page.keyboard.press('Escape'); await s.run(0.4)
   }
 })
+test('taking the mouse does not throw the view at the ceiling', async () => {
+  const s = await play(ROOM, { config }); await s.run(0.2); const move = (y) => s.eval((_g, y) => { dispatchEvent(new MouseEvent('mousemove', { movementX: 0, movementY: y, bubbles: true })) }, y)
+  await s.eval((g) => { const k = g.inputs.devices.keys; k.started = true; Object.defineProperty(k, 'locked', { value: true, writable: true }); k.heldAt = performance.now() }); await move(-230); await s.run(0.05); assert.equal(await s.eval((g) => g.player.camera.pitch), 0)
+  await s.eval((g) => { g.inputs.devices.keys.heldAt = -1e4 }); await move(-30); await s.run(0.05); assert.ok(await s.eval((g) => g.player.camera.pitch) < 0, 'afterwards it looks')
+})

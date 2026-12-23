@@ -298,7 +298,10 @@ export class Hud {
     } }; return hunt
   }
 
-  /** @internal the goal as it can be written down, for a checkpoint */ get quest(): { text: string; of?: string } | undefined { const it = this.items.get('goal') as any, o = it?.hunt?.o; return !it?.say || o && (typeof o.of !== 'string' || o.done) ? undefined : { text: it.say, ...(o ? { of: o.of } : {}) } }
+  /** @internal the goal as it can be written down, for a checkpoint */ get quest(): { text: string; of?: string | number[][] } | undefined {
+    const it = this.items.get('goal') as any, o = it?.hunt?.o as HudGoalOptions | undefined; if (!it?.say) return; if (!o || o.done) return { text: it.say }
+    if (typeof o.of === 'string') return { text: it.say, of: o.of }; return o.of.some((x) => x instanceof Entity) ? { text: it.say } : { text: it.say, of: o.of.map((x) => toVec(x, new Vector3(), (a, b) => this.g.groundAt(a, b)).toArray()) }
+  }
   /** @internal what the player should do, for How to play */ get aim(): string | undefined { return (this.items.get('goal') as any)?.say }
 
   // ---- messages ----

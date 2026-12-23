@@ -23,7 +23,7 @@ declare module '../game' {
 interface GunNote { kind: string; name: string; loaded: number; spare: number; o: Record<string, unknown> }
 interface Who { hp: number; guns: GunNote[]; hand: number; torch?: { charge: number; on: boolean } }
 /** Everything in it is plain, so that it can be saved and sent. */
-interface Note { name: string; scene: string; params: any; seed: number | string; run: { mode?: string | number; level?: string | number }; at: [number, number, number]; yaw: number; who: Who[]; state: any; papers: unknown[]; built: string; gone: number[]; open: number[]; goal?: { text: string; of?: string } }
+interface Note { name: string; scene: string; params: any; seed: number | string; run: { mode?: string | number; level?: string | number }; at: [number, number, number]; yaw: number; who: Who[]; state: any; papers: unknown[]; built: string; gone: number[]; open: number[]; goal?: { text: string; of?: string | number[][] } }
 interface Book { note?: Note; /** The guns themselves, while the round lasts. */ guns: Map<Entity, Gun[]>; wait?: { name: string; o: CheckpointOptions }; built: Entity[]; sign: string; from?: Note; read?: boolean; coming?: number }
 const books = new WeakMap<Game, Book>(), bookOf = (g: Game) => { let b = books.get(g); if (!b) books.set(g, b = { guns: new Map(), built: [], sign: '' }); return b }
 const people = (g: Game) => g.players.filter((p) => p.entity instanceof Entity && !p.bot)
@@ -42,7 +42,7 @@ function pour(into: any, from: any) { for (const [k, x] of Object.entries(from))
 const hunted = (g: Game) => (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target?.player && !b.target.player.bot && b.e.dist(b.target) < 18)
 function keep(g: Game, name: string, o: CheckpointOptions) {
   const B = bookOf(g), first = people(g)[0]?.entity as Character | undefined; if (!first) return; const at = o.at === undefined ? first.pos.clone() : toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.checkpoint at'), S = g.ui?.shell; B.guns.clear()
-  const who = people(g).map((p): Who => { const c = p.entity as Character, t = g.torches?.get(c); if (c.guns?.length) B.guns.set(c, [...c.guns]); return { hp: c.hp, guns: (c.guns ?? []).map((x) => ({ kind: x.o.kind, name: x.name, loaded: x.loaded, spare: isFinite(x.spare) ? x.spare : -1, o: plain(x.o) })), hand: c.gun ? c.guns.indexOf(c.gun) : -1, torch: t && { charge: t.charge, on: t.on } } })
+  const who = people(g).map((p): Who => { const c = p.entity as Character, t = g.torches?.get(c); c.data.$stays = true /* its body waits, however long the end screen is read */; if (c.guns?.length) B.guns.set(c, [...c.guns]); return { hp: c.hp, guns: (c.guns ?? []).map((x) => ({ kind: x.o.kind, name: x.name, loaded: x.loaded, spare: isFinite(x.spare) ? x.spare : -1, o: plain(x.o) })), hand: c.gun ? c.guns.indexOf(c.gun) : -1, torch: t && { charge: t.charge, on: t.on } } })
   B.note = { name, scene: g.sceneName, params: plain(g.sceneParams ?? {}) ?? {}, seed: g.seed, run: { mode: S?.run.mode?.id, level: S?.run.level?.id }, at: [at.x, at.y, at.z], yaw: o.yaw ?? first.player?.camera.yaw ?? first.yaw, who, state: plain(g.state) ?? {}, papers: plain((g.session as any).$papers ?? []) ?? [], built: B.sign, gone: B.built.flatMap((e, i) => e.alive ? [] : [i]), open: B.built.flatMap((e, i) => (e as any).key && (e as any).locked === false ? [i] : []), goal: g.hud?.quest }
   g.state.$checkpoint = [at.x, at.y, at.z, B.note.yaw]; if (!g.demo) g.save.$point = B.note; g.hud?.toast(S?.word('kept') ?? 'Checkpoint', { icon: 'flag' }); g.sfx?.('checkpoint', { volume: 0.5 }); g.emit('checkpoint', name)
 }
@@ -81,7 +81,7 @@ export function pointsStart(g: Game) {
 export function pointsReady(g: Game) {
   const B = bookOf(g), N = B.from; B.built = g.entities.filter((e) => !(e as any).player && e.life === Infinity); B.sign = `${B.built.length}|${B.built.reduce((h, e) => { for (const ch of `${e.name}${[...e.tags][0] ?? ''}`) h = (h * 31 + ch.charCodeAt(0)) | 0; return h }, 7)}`; if (!N) return
   if (B.sign === N.built) { for (const i of N.open) (B.built[i] as any).locked = false; for (const i of N.gone) { const e = B.built[i]; if (g.entities.includes(e)) g._remove(e, true) } }
-  pour(g.state, N.state); give(g, N, false); B.note = N; for (const p of people(g)) if (p.entity && (p.entity as Character).guns) B.guns.set(p.entity, [...(p.entity as Character).guns]); g.state.$checkpoint = [...N.at, N.yaw]; if (N.goal && !B.read) g.hud?.goal(N.goal.text, N.goal.of ? { of: N.goal.of } : undefined); g.emit('resume', N.name)
+  pour(g.state, N.state); give(g, N, false); B.note = N; for (const p of people(g)) p.entity!.data.$stays = true; for (const p of people(g)) if (p.entity && (p.entity as Character).guns) B.guns.set(p.entity, [...(p.entity as Character).guns]); g.state.$checkpoint = [...N.at, N.yaw]; if (N.goal && !B.read) g.hud?.goal(N.goal.text, N.goal.of ? { of: N.goal.of as string } : undefined); g.emit('resume', N.name)
 }
 const follow = (g: Game, N: Note) => g.ui.shell.go(N.scene, { ...back(N.params), seed: N.seed, $from: N })
 /** @internal where "Try again" leads, if somewhere else than to the beginning */
