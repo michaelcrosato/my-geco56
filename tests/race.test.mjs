@@ -20,6 +20,16 @@ test('who cannot be told apart shares a place, and everything says so', async ()
   await clean(s)
 })
 
+test('one person\'s finish is shown once more and ends the race on the same step for whoever looks on from elsewhere', async () => {
+  const ends = []; for (const here of [true, false]) {
+    const s = await play(`g.state.r = g.race({ track: g.track(${toy}), laps: 1, racers: 3, countdown: false, items: false, done: () => { g.state.at = g.clock.tick } })`, small)
+    ends.push(await s.eval(async (g, here) => {
+      const r = g.state.r; await window.__geco.tick(60); g.players[0].local = here // as on the machine of somebody who came late
+      r.racers.forEach((x, i) => { const p = r.track.at(0.995 - i * 0.02, i - 1); x.vehicle.pos.copy(p.pos); x.vehicle.yaw = Math.atan2(p.dir.x, p.dir.z); x.vehicle.vel.copy(p.dir).multiplyScalar(20); r.track.nearest(x.vehicle.pos, -1, x.vehicle.near); x.vehicle._hint = x.vehicle.near.i; x._t = x.vehicle.near.t; x.progress = x.vehicle.near.t })
+      let shown = 0; for (let i = 0; i < 1800 && !g.state.at; i++) { await window.__geco.tick(1); if (g.replay.playing) shown++ } return [g.state.at, shown]
+    }, here)); assert.deepEqual(await s.errors(), []); await s.close()
+  } assert.ok(ends[0][0] > 0 && ends[0][1] > 100, `${ends}`); assert.deepEqual(ends[0], ends[1])
+})
 test('rivals race: help is mild, goes with one word, and the field takes the measure of the player once', async () => {
   const s = await play(`g.state.r = g.race({ track: g.track(${toy}), laps: 3, countdown: false, items: false })`, small)
   const r = await s.eval(async (g) => {

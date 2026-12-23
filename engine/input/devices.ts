@@ -2,7 +2,7 @@
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
-import type { Device, Inputs, Player } from './input'
+import type { InputDevice, Inputs, Player } from './input'
 import { fail, guard } from '../core/errors'
 import { clamp, wrapAngle } from '../core/math'
 import { byThumb, HALF, WALK, type Action, type PadButton } from './actions'
@@ -16,7 +16,7 @@ import { isTv, REMOTE_MENU, wantRemoteKeys } from './remote'
 import { refresh } from './glyphs'
 import { STYLE } from './style'
 
-export const KINDS: Device[] = ['keyboard', 'gamepad', 'touch', 'remote', 'bot', 'online']
+export const KINDS: InputDevice[] = ['keyboard', 'gamepad', 'touch', 'remote', 'bot', 'online']
 /** What the devices of one player say on one step. */
 export class Mix {
   /** 0..1 for each action. */ readonly v = new Float32Array(32)
@@ -27,10 +27,10 @@ export class Mix {
   steer(x: number, y: number) { if (x * x + y * y > this.x * this.x + this.y * this.y) { this.x = x; this.y = y } }
 }
 /** Something one person can play with: a controller, the keyboard or half of it, the touch screen, a TV remote. */
-export interface Controller { /** 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch', 'touch:2' or 'remote'. */ id: string; kind: Device; /** For the lobby: 'Controller 2', 'Keyboard, arrow keys'. */ name: string; toString(): string }
+export interface Controller { /** 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch', 'touch:2' or 'remote'. */ id: string; kind: InputDevice; /** For the lobby: 'Controller 2', 'Keyboard, arrow keys'. */ name: string; toString(): string }
 /** Everything the engine keeps for one person at this machine. */
 export class Seat {
-  keys: 'keys' | 'left' | 'right' | '' = 'keys'; pads: Pad[] = []; /** 1, or 2 for the second half of the screen. */ touch = 1; mouse = true; kind: Device; claim?: Controller
+  keys: 'keys' | 'left' | 'right' | '' = 'keys'; pads: Pad[] = []; /** 1, or 2 for the second half of the screen. */ touch = 1; mouse = true; kind: InputDevice; claim?: Controller
   readonly point = new Point(); readonly rect = { x: 0, y: 0, w: 1, h: 1 }
   /** Looking, aiming, zooming and sliding that has not been used yet. */
   lookX = 0; lookY = 0; aimX = 0; aimY = 0; aimUntil = 0; zoomLeft = 0; zoomX = 0.5; zoomY = 0.5; readonly spin = { x: 0, y: 0 }; hand: [number, number, number, number] | null = null
@@ -38,7 +38,7 @@ export class Seat {
   /** The cursor of a controller in games made for pointing: its picture, whether this press became a drag, the page's button it pressed and the one it is on. */
   cursor?: HTMLElement; cursorFar = false; cursorHtml: HTMLElement | null = null; under: HTMLElement | null = null; overThing = false
   /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
-  constructor(kind: Device) { this.kind = kind }
+  constructor(kind: InputDevice) { this.kind = kind }
 }
 const KEY_MENU: Record<string, MenuKey> = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -63,7 +63,7 @@ export class Devices {
   private mix = new Mix(); private list = new Map<Player, Seat>(); private bound = new Set<string>()
   /** The half of the keyboard that was used last. */ private last: 'left' | 'right' = 'left'
   private joiners: ((c: Controller) => void)[] = []; private waiting: { slot: 'key' | 'pad'; done: (b: string | null) => void } | null = null
-  private polled = false; private was = false; private sum = -1; private first: Device; private fresh = true; private lamp: any = null; private boxAge = 99; private trapped = false
+  private polled = false; private was = false; private sum = -1; private first: InputDevice; private fresh = true; private lamp: any = null; private boxAge = 99; private trapped = false
   private held = new Map<Pad, { dir: MenuKey | '' | 'stale'; at: number }>()
   constructor(readonly g: Game, readonly inputs: Inputs) {
     const style = document.createElement('style'); style.textContent = STYLE; g.root.append(style)
@@ -95,7 +95,7 @@ export class Devices {
 
   // ---- who has what ----
   seat(p: Player): Seat { let s = this.list.get(p); if (!s) this.list.set(p, s = new Seat(this.first)); return s }
-  kind(p?: Player): Device { return p ? this.seat(p).kind : this.first }
+  kind(p?: Player): InputDevice { return p ? this.seat(p).kind : this.first }
   /** Has the keyboard and mouse. */ mousePlayer?: Player
   /** Who plays with their fingers: one, or two who share the screen. */ readonly touchers: (Player | undefined)[] = [undefined, undefined]
   /** Has the touch screen, or the first half of it. */ get touchPlayer() { return this.touchers[0] }
@@ -132,7 +132,7 @@ export class Devices {
     seats.forEach((s, i) => { this.heard(people[i], s.claim?.kind ?? (s.pads.length && !s.keys ? 'gamepad' : s.kind === 'gamepad' && !s.pads.length ? 'keyboard' : s.kind)) })
   }
   /** Someone used a device: prompts and touch buttons follow. */
-  heard(p: Player | undefined, kind: Device) {
+  heard(p: Player | undefined, kind: InputDevice) {
     if (!p) return
     const s = this.seat(p); if (s.kind === kind) return
     s.kind = kind; if (!this.inputs.source && !p.bot) p.device = kind
@@ -149,7 +149,7 @@ export class Devices {
   /** Can people here play with their fingers? */ get touchable() { return this.first === 'touch' || navigator.maxTouchPoints > 0 }
   controller(id: string): Controller {
     const n = +id.slice(4), name = id === 'keys' ? 'Keyboard' : id === 'keys:left' ? 'Keyboard, W A S D' : id === 'keys:right' ? 'Keyboard, arrow keys' : id === 'touch' ? 'Touch' : id === 'touch:2' ? 'Touch, second half' : id === 'remote' ? 'TV remote' : `Controller ${n + 1}`
-    return { id, name, kind: id.startsWith('keys') ? 'keyboard' : id.startsWith('pad') ? 'gamepad' : id.startsWith('touch') ? 'touch' : id as Device, toString: () => name }
+    return { id, name, kind: id.startsWith('keys') ? 'keyboard' : id.startsWith('pad') ? 'gamepad' : id.startsWith('touch') ? 'touch' : id as InputDevice, toString: () => name }
   }
   /** Gives a device to a player: the one named, or the first person without one of their own, or a computer player's place, or a new one. */
   join(c: Controller, p?: Player): Player | undefined {
@@ -191,7 +191,7 @@ export class Devices {
 
   // ---- what devices report ----
   /** A key, mouse button or remote button changed. 'taken' means nothing else on the page should see it, true that the game uses it. */
-  key(code: string, down: boolean, repeat: boolean, kind: Device, shift: boolean): 'taken' | boolean {
+  key(code: string, down: boolean, repeat: boolean, kind: InputDevice, shift: boolean): 'taken' | boolean {
     const mouse = code.startsWith('mouse') || code.startsWith('wheel'), remote = kind === 'remote'
     if (!repeat) this.keys.on.set(code, down)
     if (!down) return this.playing() && this.bound.has(code)

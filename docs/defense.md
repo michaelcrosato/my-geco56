@@ -29,11 +29,11 @@ By itself: a ring of choices round the plot (on phones a tray at the thumb) with
 - Two roads: two `paths` on the board. `road: 1` in a wave takes the second only.
 
 ## Set pieces
-One call each, on what `g.siege` gives. Without options they come at good moments; `waves: 4` or `[3, 6]` says when, `waves: []` never by itself; `.now()` starts one, `.stop()` ends them.
+One call each, on what `g.siege` gives. Without options they come at good moments; for storm and giant `waves: 4` or `[3, 6]` says when, `waves: []` never by itself; `.now()` starts one, `.stop()` ends them.
 - `s.storm()` **moves the road** to another place, foes and all: towers that stood well may stand badly now. `look: 'rain' | 'sand' | 'snow' | 'quake' | 'magic'`, `to: [[x, z], …]` a road of your own. It needs free ground beside a bend (`far: 3.4` metres); free plots change places with the road.
 - `s.giant()` **reaches in** and grips the best tower until the players tap it away. `side: 'friend'` smashes the thickest crowd: a fine power, `run: () => help.now()`. `look: 'hand' | 'claw' | 'tentacle' | 'foot'`, `color`, `cloth`, or a `model` of yours.
-- `s.train()` **crosses** on rails and runs over every foe on the line, every 32 s. `look: 'train' | 'carts' | 'boulder' | 'herd'`, `line`, `cars`, `model`.
-- `s.ride()` adds **Take over** to the ring of a tower: a player aims it from right behind for 14 s.
+- `s.train()` **crosses** on rails and runs over every foe on the line, `every: 32` seconds (0: only with `.now()`). `look: 'train' | 'carts' | 'boulder' | 'herd'`, `line`, `cars`, `model`.
+- `s.ride()`, called after `g.builder`, adds **Ride** to the ring of a tower: a player aims it from right behind for 14 s.
 ```ts
 const help = s.giant({ side: 'friend', look: 'foot', cloth: '#c0392b', label: 'Grandpa helps' }); s.giant({ look: 'tentacle', waves: [5, 9], label: 'Something from the pond' })
 ```

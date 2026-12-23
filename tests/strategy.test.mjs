@@ -98,6 +98,10 @@ test('a press beside an open ring closes it and does what it hit: Start, pause',
 })
 
 const CROWD = `g.state.gold = 900; const b = g.builder({ kinds: { archer: {}, cannon: {}, frost: {} } }), s = g.siege({ level: 'normal', waves: ['14 grunt', '6 shell', '4 brute'] }); (g as any).b = b; (g as any).s = s; [2, 3, 4].forEach((i, n) => b.build(board.plots[i], ['archer', 'cannon', 'frost'][n], undefined, true));`
+test('a board on a table puts its houses in the same places on a weak device', async () => {
+  const seen = []; for (const quality of ['low', 'high']) { const s = await play(`g.state.b = g.board({ edge: 'table', paths: [[[-13, -4], [-4, -4], [-2, 2], [4, 4], [6, -3], [13, -2]]], plots: 9 })`, { config: CONTROLS, tool: { quality } }); seen.push(await s.eval((g) => [g.state.b.taken.map((t) => [t.x, t.z, t.r]), g.state.b.plots.map((p) => [p.pos.x, p.pos.z])])); await s.close() }
+  assert.ok(seen[0][0].length > 3); assert.deepEqual(seen[0], seen[1])
+})
 test('a storm moves the road: foes, plots and trees go along, and it is the same on every machine', async () => {
   const sums = []; for (const quality of ['low', 'high']) {
     const s = await play(`${BOARD} ${CROWD} (g as any).w = s.storm({ waves: [] })`, { config: CONTROLS, tool: { quality } }); await s.run(1.2)
@@ -117,6 +121,9 @@ test('a giant grabs the best tower until it is tapped away; as a friend it smash
     const f = S.spawn('brute', 0, 4), c = S.spawn('bat', 0, 4); const R = S.roads[0]; let d = 0, best = 9; const line = g.scene.children.filter((o) => o.name === 'rails').length; out.rails = line > 0; g.on('train', (way) => { for (let q = 0; q < R.length; q += 0.1) { const k = way.near(R.at(q).pos).dist; if (k < best) { best = k; d = q } } }); f.haste = c.haste = 0; out.goes = g.w.train.now(); f.along = c.along = d; await __geco.run(9); out.hurt = f.maxHp - f.hp > 100 || !f.alive; out.bat = c.hp === c.maxHp; out.done = !g.w.train.on; return out
   })
   assert.deepEqual({ ...r, smashed: r.smashed > 0 }, { grabs: true, held: true, free: true, paid: 15, gone: true, helps: true, smashed: true, rails: true, goes: true, hurt: true, bat: true, done: true }); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a ride asked for before there are towers says what is missing', async () => {
+  const s = await play(`g.board({ paths: [[[-13, 0], [13, 0]]], plots: 3 }); const s = g.siege({ waves: ['2 grunt'] }); s.ride(); g.builder({ kinds: { archer: {} } })`, { config: CONTROLS }); assert.match((await s.errors(true)).join(), /ride\(\): there are no towers yet[^]*Call g\.builder\(\) before/); await s.close()
 })
 test('a player takes over a tower: it shoots faster where he points, and gives the view back', async () => {
   const s = await play(`${BOARD} ${CROWD} (g as any).w = s.ride({ seconds: 5, every: 10 })`, { config: CONTROLS, page: { width: 1280, height: 720 } }); await s.run(1.2)

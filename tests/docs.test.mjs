@@ -38,5 +38,5 @@ test('the guide shows the starter as it is', () => { const guide = fs.readFileSy
 for (const [i, s] of samples.entries()) if (whole(s)) test(`${s.page}:${s.line} runs`, async () => {
   const at = path.join(dir, `g${i}`); fs.mkdirSync(at); fs.writeFileSync(path.join(at, 'main.ts'), s.code)
   const built = await buildGame({ dir: at, entry: path.join(at, 'main.ts'), name: `g${i}` }), t = await openGame(built, { sees: false, tool: { quality: 'low', scene: 'play' } })
-  try { const errors = async () => (await t.problems()).filter((p) => p.level === 'error').map((p) => p.text); assert.deepEqual(await errors(), []); assert.equal(t.state, 'ready'); await t.page.evaluate(() => window.__geco.run(4)); assert.deepEqual(await errors(), []) } finally { await t.close() }
+  try { const errors = async () => (await t.problems()).filter((p) => p.level === 'error').map((p) => p.text); assert.deepEqual(await errors(), []); assert.equal(t.state, 'ready'); await t.page.evaluate(() => window.__geco.run(4)); assert.deepEqual(await errors(), []); assert.deepEqual((await t.problems()).filter((p) => p.level === 'warn' && /fell out|no ground|unknown|not found/.test(p.text)).map((p) => p.text), []) } finally { await t.close() }
 })

@@ -193,7 +193,7 @@ export class Input {
     p.ground.set(v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true)); p.over = this.g.inputs.byRef(v.getUint16(22, true), p.over); if (!p.down && !p.released) p.taken = false
   }
   /** @internal */ _clear() {
-    this._now = this._was = 0; this._since = []; this._last = []; this._alt = false; this.forced = null; this.yaw = this.pitch = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
+    this._now = this._was = 0; this._since = []; this._last = []; this._alt = false; this.view = ''; this.forced = null; this.yaw = this.pitch = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
     Object.assign(this.pointer, { over: undefined, active: false, taken: false, down: false, pressed: false, released: false, tap: false, alt: false, dragX: 0, dragY: 0, zoom: 0, turn: 0 })
   }
 }
