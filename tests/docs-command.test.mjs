@@ -23,7 +23,7 @@ const ASKED = {
   // as the search and the shell name things
   'CharacterOptions.speed': ['speed?: number'], 'game().music': ['MusicOptions'], 'docs/combat.md': ['# Combat'], hero: ['jumpUp('], Hero: ['jumpUp('], t: ['goTo('], THREE: ["from 'geco'"], Vector3: ['three.js', 'vec('], 'THREE.Mesh': ['three.js'], tick: ['Plugin.tick'], charcter: ['CharacterOptions:'],
   // questions
-  'tower defence': ['g.siege:'], 'radial menu': ['g.wheel:'], 'g.board': ['BoardOptions:', "'volcano'"], 'g.builder': ['BuildKindOptions', 'purse'], 'g.siege': ['FoeOptions', 'waves'], 'city builder': ['g.builder('],
+  'tower defence': ['g.siege:'], 'radial menu': ['g.wheel:'], 'g.board': ['BoardOptions:', "'volcano'"], 'g.builder': ['BuildKindOptions', 'purse'], 'g.siege': ['FoeOptions', 'waves'], 'city builder': ['g.town'],
   'view distance': ['three.far'], 'draw distance': ['three.far'], 'far plane': ['three.far'], 'how far does the camera see': ['three.far'], skybox: ['hdri'], cubemap: ['hdri'], 'environment map': ['setEnvironment'], 'pointer lock': ['turned by mouse'], 'vertex colors': ['gMat'], 'load json': ['g.assets.json'], missile: ['homing'], 'wall jump': ['skills'],
   'own camera steering': ['docs engine'], 'demo backdrop title camera': ['g.demo'], 'what ends a round': ['g.lose()'], 'css units': ['theme'], panel: ['Ui.panel'],
 }

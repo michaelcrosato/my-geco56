@@ -76,7 +76,8 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | party, versus, arena | match creatures online |
 | racing | vehicles racing fx |
 | flying, space | flying sky models |
-| strategy, towers, building, towns | strategy boards |
+| strategy, towers | strategy boards |
+| city, colony, factory, shop, management | towns strategy |
 | puzzle, board, cards | boards shapes controls |
 | farm, life, story | world characters story |
 | your own rules and hero | engine controls fx |
