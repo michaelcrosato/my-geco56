@@ -23,7 +23,7 @@ export class Marks {
       const e = p.entity as any; let m = this.list.get(p); if (!m) { if (!e?._ob) continue; const r = new Mesh(this.geo, ring()); r.userData.noCollide = true; r.frustumCulled = false; r.name = 'player ring'; r.renderOrder = 3; g.scene.add(r); this.list.set(p, m = { p, ring: r, k: 0, tall: e.height ?? 1.4, said: '' }) }
       const live = on && !!e?.alive && e.visible !== false && !away && this.inside(p); m.k = damp(m.k, live ? 1 : 0, live ? 8 : 14, dt); m.ring.visible = m.k > 0.02 && !!e
       if (e?._ob && live) {
-        const at = e._ob.position, h = m.tall = e.height ?? 1.4, r = Math.max(e.radius ?? 0.4, h * 0.3) * 1.75, y = g.physics.ground(at.x, at.z, at.y + 0.4, e)?.y ?? at.y - 50, up = clamp((at.y - y) / 5)
+        const at = e._ob.position, h = m.tall = e.height ?? 1.4, r = Math.max(e.radius ?? 0.4, h * 0.32) * 1.95, y = g.physics.ground(at.x, at.z, at.y + 0.4, e)?.y ?? at.y - 50, up = clamp((at.y - y) / 5)
         m.ring.position.set(at.x, y + 0.03, at.z); m.ring.rotation.y = e.yaw ?? 0; m.ring.scale.setScalar(r * (1 + up * 0.25)); if (n < 8) clear[n++].set(at.x, at.y + h * 0.5, at.z, h * 0.62)
       }
       const U = (m.ring.material as ShaderMaterial).uniforms; U.k.value = m.k * 0.95; toColor(p.color, U.c.value); this.tag(m, live && one && !p.bot && (people > 1 || g.time < 9e9), people)
