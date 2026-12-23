@@ -13868,7 +13868,7 @@
     "push": {
      "type": "number",
      "optional": true,
-     "doc": "Metres per second it throws them. Default 5 to 14 by power."
+     "doc": "Metres per second it throws them. Default 4 to 12 by power."
     },
     "lift": {
      "type": "number",
@@ -19926,7 +19926,7 @@
     "countdown": {
      "type": "number",
      "optional": true,
-     "doc": "Counts down from this before the first round. Default 3. Later rounds begin after a short \"Ready\". 0 starts all of them at once."
+     "doc": "Counts down from this before the first round. Default 3. Later rounds begin right after their card. 0 starts all of them at once."
     },
     "replay": {
      "type": "boolean | ReplayOptions | 'last'",
@@ -19941,7 +19941,7 @@
     "gentle": {
      "type": "boolean",
      "optional": true,
-     "doc": "Computer players take it easy on whoever is new or has just lost twice, and never come two at a time. Sharp ones (skill over 0.75) do not. Default true."
+     "doc": "Computer players take it easy on whoever is new or has just lost twice, and never come two at a time; the first falls of a newcomer are forgiven. Sharp ones (skill over 0.75) do not. Default true."
     },
     "team": {
      "type": "(p: Player) => string",
@@ -22397,6 +22397,11 @@
      "optional": true,
      "doc": "Seconds ago when it happened: slowest there. Default a third before the end."
     },
+    "cut": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
+    },
     "camera": {
      "type": "'low' | 'high' | Place | 'front'",
      "optional": true,
@@ -23571,7 +23576,7 @@
     "lunge": {
      "type": "number",
      "optional": true,
-     "doc": "Metres per second it steps forward. Default 3 to 9 by power."
+     "doc": "Metres per second it steps forward. Default 3 to 9 by power, and none where the floor ends."
     },
     "push": {
      "type": "number",

@@ -43,8 +43,8 @@ export function blow(g: Game, who: Entity, o: BlowOptions = {}): void {
   if (o.damage) who.hurt(o.damage, { from: by, soft: true }); who.push(dir.clone().multiplyScalar((o.push ?? 4 + 8 * p) * ((by as any)?.player?.bot ? 1 - 0.5 * (e.data.$guest ?? 0) : 1)).setY(o.lift ?? 1 + 4 * p)); if ('rooted' in e) e.rooted = Math.max(e.rooted, 0.1 + 0.3 * p); g.emit('blow', who, by, p)
   // What it looks and sounds like. Nothing below here touches the rules.
   const at = who.pos.clone().setY(who.pos.y + tall * 0.5); if (by) at.addScaledVector(dir, -radiusOf(who)); const size = clamp(tall / 1.6, 0.6, 2)
-  g.fx?.(big ? 'blow_big' : 'blow', at, { dir, scale: size * (0.75 + 0.5 * p), sfx: false, shake: false, color: (by as any)?.player?.color }); if (big && e.grounded !== false) g.fx?.('land', who.pos, { scale: tall * (0.7 + 0.6 * p), sfx: false })
-  e._pose?.bump?.(-(3 + 7 * p)); e.life2?.bump?.(-(3 + 6 * p)); if (e.can?.(big ? 'hit_big' : 'hit')) void e.play(big ? 'hit_big' : 'hit'); who.flash('#fff4dc', 0.16 + 0.2 * p, 0.06 + 0.05 * p)
+  g.fx?.(big ? 'blow_big' : 'blow', at, { dir, scale: size * (0.75 + 0.5 * p), sfx: false, shake: false }); if (big && e.grounded !== false) g.fx?.('land', who.pos, { scale: tall * (0.7 + 0.6 * p), sfx: false })
+  e._pose?.bump?.(-(3 + 7 * p)); e.life2?.bump?.(-(3 + 6 * p)); if (e.can?.(big ? 'hit_big' : 'hit')) void e.play(big ? 'hit_big' : 'hit'); who.flash('#fff4dc', 0.1 + 0.08 * p, 0.05 + 0.03 * p)
   g.sfx?.('hit', { at: who, volume: 0.8 + 0.7 * p, pitch: 1.3 - 0.5 * p }); if (p > 0.3) g.sfx?.('hit_heavy', { at: who, volume: 0.35 + 1.15 * p, pitch: 1.25 - 0.45 * p }); if (big) g.sfx?.('land', { at: who, volume: 1.7 * p, pitch: 0.55 }); (g as any).audio?.duck(0.1 + 0.3 * p, 0.25 + 0.45 * p)
   g.hitstop?.(0.025 + 0.085 * p * p + (big ? 0.02 : 0)); for (const r of g.render?.rigs ?? []) { r.shake(0.08 + 0.34 * p * p); if (big) r.punch(1.5 + 3 * p) } for (const x of [who, by] as any[]) if (x?.player?.local && !x.player.bot) x.player.input.rumble(0.3 + 0.7 * p, 0.08 + 0.2 * p)
 }

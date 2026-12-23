@@ -6,7 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, warn } from '../core/errors'
 import { STEP } from '../core/time'
 import { angleTo, clamp, toVec, type Place } from '../core/math'
-import { WIDTH, type Grown } from '../char/creature-draw'
+import { PARAMS, WIDTH, type Grown } from '../char/creature-draw'
 
 export interface ReplayOptions {
   /** How many of the last seconds. Default 2.5. */
@@ -17,6 +17,8 @@ export interface ReplayOptions {
   of?: Entity | Entity[]
   /** Seconds ago when it happened: slowest there. Default a third before the end. */
   at?: number
+  /** Leaves out this many of the very last seconds, when nothing more happened. Default 0. */
+  cut?: number
   /** Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view. */
   camera?: 'low' | 'high' | 'front' | Place
   /** The small mark in the corner, or false. Default 'Replay'. */
@@ -93,7 +95,7 @@ export class Recorder {
     const { g } = this; if (!this.n) { warn('g.replay() has nothing to show: nothing was written down.', 'Call g.replay.keep() once when the scene begins. From now on it is kept.'); this.keep(Math.max(5, o.seconds ?? 0)); return Promise.resolve(false) }
     if (this.show) this.stop(false); if (g.time - this.since < 0.5) return Promise.resolve(false)
     // The rules know only their own clock: how long this takes must not depend on which frames were drawn.
-    const end = g.time, seconds = Math.min(o.seconds ?? 2.5, this.n / RATE - 0.2, Math.max(0.3, end - 0.1)), slow = clamp(o.slow ?? 0.4, 0.05, 1), mark = end - clamp(o.at ?? seconds / 3, 0, seconds)
+    const end = g.time - Math.max(0, o.cut ?? 0), seconds = Math.min(o.seconds ?? 2.5, this.n / RATE - 0.2, Math.max(0.3, end - 0.1)), slow = clamp(o.slow ?? 0.4, 0.05, 1), mark = clamp(o.at === undefined ? end - seconds / 3 : g.time - o.at, end - seconds, end)
     return new Promise((done) => { this.asked = false; this.show = { o, from: end - seconds, to: end, at: end - seconds, mark, slow, began: g.time, who: [], done, yaw: 0, dist: 6, rise: 0.25, drift: 0, aim: new Vector3(), fresh: true, next: 0, seconds, fov: 36, last: 0 }; this.stage() })
   }
   /** How fast the past goes by. */
@@ -136,7 +138,7 @@ export class Recorder {
       if (!e.parent || !live) { T.place(i, k, o.position); turn(d, a + 3, b + 3, k, o.quaternion); o.scale.set(d[a + 7] + (d[b + 7] - d[a + 7]) * k, d[a + 8] + (d[b + 8] - d[a + 8]) * k, d[a + 9] + (d[b + 9] - d[a + 9]) * k) }
       let p = ROOT; for (const x of T.nodes) { this.loans.push({ o: x, p: x.position.clone(), q: x.quaternion.clone(), v: x.visible }); x.position.set(d[a + p] + (d[b + p] - d[a + p]) * k, d[a + p + 1] + (d[b + p + 1] - d[a + p + 1]) * k, d[a + p + 2] + (d[b + p + 2] - d[a + p + 2]) * k); turn(d, a + p + 3, b + p + 3, k, x.quaternion); p += NODE }
       const c = e as any; if (c.levels?.[c.lv]) { this.loans.push({ o: c.levels[c.lv], v: c.levels[c.lv].visible }); c.levels[c.lv].visible = true } if (c.slot && live) { o.updateMatrix(); g.batches.move(c.slot, o.matrix) }
-      if (T.beast) { if (c._row >= 0) herd.mesh.setVisibleAt(c._row, false); const A = T.row![i % this.n], B = T.row![Math.min(i + 1, T.to) % this.n] ?? A; if (!A) continue; if (T.ghost < 0) T.ghost = herd.join(T.beast); const w = WIDTH * 4, at = T.ghost * w, D = herd.data as Float32Array; for (let j = 0; j < w; j++) D[at + j] = A[j] + (B[j] - A[j]) * k
+      if (T.beast) { if (c._row >= 0) herd.mesh.setVisibleAt(c._row, false); const A = T.row![i % this.n], B = T.row![Math.min(i + 1, T.to) % this.n] ?? A; if (!A) continue; if (T.ghost < 0) T.ghost = herd.join(T.beast); const w = WIDTH * 4, at = T.ghost * w, D = herd.data as Float32Array, skin = PARAMS * 4 /* colours and faces do not blend, bones do */; for (let j = 0; j < w; j++) D[at + j] = j < skin ? A[j] : A[j] + (B[j] - A[j]) * k
         const M = _m.elements, ma = (i % this.n) * 16, mb = (Math.min(i + 1, T.to) % this.n) * 16; for (let j = 0; j < 16; j++) M[j] = T.mats![ma + j] + (T.mats![mb + j] - T.mats![ma + j]) * k; herd.level(T.ghost, T.beast, 0); herd.place(T.ghost, _m, true); herd.mesh.visible = true }
     }
     for (const e of g.entities) if (!now.has(e) && (e.age < g.time - s.from || (e as any).actor)) this.hide(e, herd)

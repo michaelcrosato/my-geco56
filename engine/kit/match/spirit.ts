@@ -27,7 +27,7 @@ export class Spirit {
   /** The next one still in, for the bet. */
   private turn(d: number) { const l = this.m.left, i = l.indexOf(this.choice!); if (!l.length) return; this.choice = l[(Math.max(0, i) + d + l.length) % l.length]; if (this.p.local && !this.p.bot) { this.mark?.remove(); const hud = (this.p as any).hud ?? (this.m.g as any).hud, e = this.choice.entity; if (e) this.mark = hud?.marker?.(e, { icon: 'star', color: this.p.color }) } }
   tick(dt: number) {
-    const { p, m } = this, g = m.g as any; this.t += dt
+    const { p, m } = this, g = m.g as any; if (!m.running) { this.warn = 0; return } this.t += dt
     if (this.kind === 'bet') { if (this.t > 7) return; if (p.bot) { if (!this.pickAt) { this.pickAt = 1; this.turn(g.int(0, 3)) } return } const x = p.input.move.x; if (Math.abs(x) > 0.5 && this.pickAt <= 0) { this.pickAt = 0.3; this.turn(x > 0 ? 1 : -1) } else this.pickAt = Math.abs(x) < 0.2 ? 0 : this.pickAt - dt; return }
     const K = KINDS[this.kind], A = this.arena; let fire = false
     if (p.bot) { if (!this.target?.alive || this.pickAt < this.t) { this.pickAt = this.t + 3; const l = m.left; this.target = l.length ? g.pick(l).entity : undefined } const e = this.target; _d.set(0, 0, 0); if (e) { _d.copy(e.pos).sub(this.pos).setY(0); const l = _d.length(); if (l > 0.01) _d.multiplyScalar(Math.min(1, l / 1.5) / l); fire = l < 0.9 && this.rest < -1.6 } _d.multiplyScalar(0.6) }
