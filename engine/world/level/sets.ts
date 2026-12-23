@@ -28,12 +28,12 @@ export const SETS: Record<string, Group> = {
   set_crates: { main: ['real_crate_military', 'real_ammo_crate'], by: [['real_ammo_crate', 1, 0.05], [['real_jerrycan_steel', 'real_cardboard_box'], -1, 0.05]] },
   isle_crates: { main: ['real_crate_military', 'real_ammo_crate'], by: [['real_ammo_crate', 1, -0.1], [['real_ammo_crate_open', 'real_ammo_crate'], -1, 0.25]] },
   isle_boxes: { main: ['real_cardboard_box', 'real_crate_plastic_2'], by: [['real_cardboard_box', 1, 0.1], ['real_cardboard_box', -1, -0.08], ['real_crate_plastic_2', 1, 0]] },
-  isle_cargo: { main: 'pallet_boxes', by: [['real_hand_truck', 1, 0.2], ['real_cardboard_box', -1, 0.1]] },
+  isle_cargo: { main: 'real_hand_truck', by: [['real_cardboard_box', 1, 0.2], ['real_cardboard_box', -1, 0.1], ['real_cardboard_box', 1, 0.05]] },
   isle_ward: { main: 'gurney', by: [['trolley_tools', 1, 0.3], ['real_stool_metal_2', -1, 0.6]] },
   isle_desk: { main: ['real_desk_metal', 'desk_old'], seat: SEAT, lamp: ['pipe', 0.75], top: ['papers_pile', 'real_clipboard', 'real_binder', 'real_thermos', 'typewriter'], n: 4, by: [['real_cardboard_box', 0, 0.1]] },
   isle_table: { main: ['real_table_plain', 'real_table_wood'], by: [['real_stool_metal_2', 1, 0.1], ['real_stool_metal_2', -1, 0.2]] },
   isle_sofa: { main: 'real_sofa_antique', by: [['real_table_side_2', 1, 0.1], ['real_suitcase_1', -1, 0.1]] },
-  isle_chairs: { main: 'real_table_side_2', by: [['real_chair_green', 1, -0.2], [['real_chair_green', 'real_armchair'], -1, -0.1]] },
+  isle_chairs: { main: 'real_table_side_2', bears: ['real_lamp_oil'], n: 1, by: [['real_chair_green', 1, -0.2], [['real_chair_green', 'real_armchair'], -1, -0.1]] },
   isle_work: { main: 'real_tool_cart', top: ['real_toolbox', 'real_wrench', 'real_oil_can', 'real_oil_tin', 'real_spray_cans', 'real_multimeter'], n: 6, by: [['real_stool_metal_2', 1, 0.1]] },
   // ---- to sleep and to live ----
   set_bed: { main: ['bed_iron', 'bed_iron', 'real_bed_iron'], under: ['real_suitcase_1'], by: [['real_stool_metal_2', 1, 0.02], ['real_rubber_boots', -1, 0.9]] },
@@ -56,7 +56,7 @@ export const SETS: Record<string, Group> = {
   set_clean: { main: 'bucket', by: [['real_bottle_bleach', 1, 0.05], ['real_bottle_cleaner', 1, 0.12], ['real_rubber_boots', -1, 0.05]] },
   // ---- an old house ----
   set_mantel: { main: 'real_commode_gothic', bears: ['real_clock_mantel'], top: ['real_vase_brass_2', 'real_photo_1', 'real_vase_2'], n: 3, over: ['real_mirror_ornate', 1.95] },
-  set_tea: { main: 'real_table_round_2', bears: ['real_tea_set'], n: 0, by: [['real_chair_green', 1, 0], ['real_chair_green', -1, 0]] },
+  set_tea: { main: 'real_table_round_2', bears: ['real_tea_set'], top: ['real_lamp_oil'], n: 1, by: [['real_chair_green', 1, 0], ['real_chair_green', -1, 0]] },
   set_lounge: { main: ['real_sofa_antique', 'real_sofa_leather'], by: [['real_table_side_2', 1, 0.05]], over: [['real_picture_2', 'real_picture_1'], 1.95] },
   set_nook: { main: 'real_chair_green', by: [['real_table_side_2', 0, 0.05]] },
   set_trunk: { main: 'real_suitcase_1', by: [['real_cardboard_box', 0, 0.05], ['books_fallen', 0, 0.2]] },
@@ -92,12 +92,12 @@ export const KITS: Record<string, Kit> = {
     swap: { ...WORN, desk_old: 'real_desk_metal', ladder: 'real_ladder_step' }, wall: ['real_payphone', 'real_first_aid_box', 'real_fuse_box', 'real_clock_wall', 'real_camera_security_2'], isle: ['isle_work', 'isle_boxes', 'set_compressor'], side: ['set_fuel', 'set_gas', 'set_boxes', 'real_fire_extinguisher', 'ladder', 'set_stock', 'real_utility_box', 'real_tool_chest', 'set_welding', 'real_stool_metal_2'],
   },
   manor: {
-    desk: ['typewriter', 'papers_pile', 'real_photo_1', 'books_fallen', 'real_vase_2'], table: ['real_tea_set', 'real_vase_2', 'real_candelabra_3', 'books_fallen', 'real_pot_brass_1'], shelf: ['real_pot_brass_1', 'real_pan_brass', 'real_jug_clay', 'real_vase_2', 'real_books_encyclopedia', 'real_suitcase_1', 'real_bottle_wine_1'], bench: ['real_jug_clay', 'real_pot_brass_1'], stand: ['real_photo_1', 'real_vase_2', 'real_books_encyclopedia', 'real_vase_brass_2'],
+    desk: ['typewriter', 'papers_pile', 'real_photo_1', 'books_fallen', 'real_vase_2'], table: ['real_tea_set', 'real_vase_2', 'real_candelabra_3', 'books_fallen', 'real_lamp_oil'], shelf: ['real_pot_brass_1', 'real_pan_brass', 'real_jug_clay', 'real_vase_2', 'real_books_encyclopedia', 'real_suitcase_1', 'real_bottle_wine_1'], bench: ['real_jug_clay', 'real_pot_brass_1'], stand: ['real_lamp_oil', 'real_photo_1', 'real_vase_2', 'real_books_encyclopedia', 'real_vase_brass_2'],
     swap: { clock_tall: 'real_clock_grandfather', portrait: ['real_picture_2', 'real_picture_5', 'portrait', 'real_picture_1'], stove_iron: 'set_stove', bucket: 'real_bucket_wood_1' }, wall: ['real_picture_1', 'real_picture_5', 'real_mirror_ornate', 'real_picture_2'], isle: ['set_tea', 'isle_sofa', 'isle_chairs'], side: ['set_nook', 'set_trunk', 'real_commode_gothic', 'real_chair_white', 'real_chest_sea', 'real_table_side_2', 'sheeted', 'real_armchair'],
   },
   office: {
     desk: [...PAPER, 'real_thermos', 'real_photo_1'], table: ['real_clipboard', 'real_notepads', 'real_thermos', 'real_binder'], shelf: ['real_binder', 'real_cardboard_box', 'real_books_encyclopedia', 'real_photo_1'], stand: ['real_binder', 'real_plant_potted', 'papers_pile', 'real_photo_1'],
-    swap: { ...NEW, sofa: 'real_sofa_leather', armchair: 'real_armchair_modern', table_coffee: 'real_table_coffee_round', desk_teacher: 'real_desk_metal', box_card_1: 'real_cardboard_box' }, wall: ['real_picture_4', 'real_clock_wall', 'real_camera_security_1', 'real_first_aid_box'], isle: ['office_boxes'],
+    swap: { ...NEW, sofa: 'real_sofa_leather', armchair: 'real_armchair_modern', table_coffee: 'real_table_coffee_round', desk_teacher: 'real_desk_metal', shelf_files: 'real_shelf_steel_1', box_card_1: 'real_cardboard_box' }, wall: ['real_picture_4', 'real_clock_wall', 'real_camera_security_1', 'real_first_aid_box'], isle: ['office_boxes'],
   },
   hospital: {
     desk: PAPER, table: ['real_clipboard', 'real_notepads', 'real_vase_3'], shelf: ['real_cardboard_box', 'real_first_aid_box', 'real_bottle_cleaner', 'real_binder'], bench: ['real_microscope', 'real_clipboard'], stand: ['real_vase_3', 'real_clipboard', 'real_first_aid_box', 'real_binder'],
@@ -123,6 +123,7 @@ export const KITS: Record<string, Kit> = {
 /** What a room is like, and so what fills its bare walls and its empty middle, as far as the style has it. */
 export const LIKE: { rooms: RegExp; side: string[]; isle: string[] }[] = [
   { rooms: /^(boilers|pumps|valves|partstore|switchroom|coldshop|genshed|generators|garage|shaft|workshop|stores|arsenal|loading|racks|coldstore|plant_hall|bunker_hall|archive|medstore|shed)$/, side: ['set_fuel', 'set_gas', 'set_boxes', 'real_fire_extinguisher', 'ladder', 'set_stock', 'real_utility_box', 'real_tool_chest', 'set_crates', 'real_hand_truck', 'set_welding'], isle: ['isle_work', 'isle_crates', 'isle_cargo', 'isle_boxes', 'set_compressor'] },
+  { rooms: /^(waiting|reception|ward|surgery|canteen|lounge|staff|meeting|desks|boss)$/, side: ['plant_tall', 'cabinet_files', 'bench_waiting', 'set_wheelchair', 'office_boxes', 'real_fire_extinguisher', 'real_cabinet_painted_1', 'real_bookshelf_empty'], isle: ['isle_table'] },
   { rooms: /^(old_ward|operating|infirmary|morgue|dispensary|bathhall|washroom|laundry|asylum_hall|ward|surgery|waiting|reception)$/, side: ['set_clean', 'set_wheelchair', 'real_chair_white', 'real_stool_metal_2', 'trolley_tools', 'screen_folding', 'set_gas', 'real_fire_extinguisher'], isle: ['isle_ward', 'set_wheelchair'] },
   { rooms: /^(command|radio|records|controls|foreman|comms|leader|wetlab|outpost_hall|desks|servers|staff|science|biolab)$/, side: ['cabinet_files', 'set_boxes', 'real_fire_extinguisher', 'real_chair_white', 'real_bookshelf_empty', 'set_trunk', 'bag_rubbish'], isle: ['isle_desk', 'isle_boxes'] },
   { rooms: /^(dayroom|barracks|bunkroom|messhut|living|dining|bedroom|study|kitchen|lounge|canteen)$/, side: ['set_trunk', 'real_chair_white', 'real_armchair', 'set_boxes', 'real_cabinet_painted_1', 'real_fire_extinguisher'], isle: ['isle_table'] },
