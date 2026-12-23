@@ -23889,7 +23889,7 @@
     "words": {
      "type": "Record<string, string>",
      "optional": true,
-     "doc": "Your own words for the built-in ones, for other languages or to say it better: { play: 'Spielen', restart: 'Back to this morning', lose: 'The day since breakfast is lost.' }."
+     "doc": "Your own words for the built-in ones, for other languages or to say it better: { play: 'Spielen', restart: 'Back to this morning', won: 'Saved!', lost: 'The night won', sure: 'The day since breakfast is lost.' }."
     }
    }
   },
