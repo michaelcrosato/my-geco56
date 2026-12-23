@@ -1,6 +1,7 @@
 // What makes every room of a realistic place another film: walls, floor, ceiling, height, beams, air and lamps of its own, and one big
 // thing (landmarks.ts). Laid over the kinds in grim.ts and over the rooms of the modern styles; no two of a style share walls and ceiling.
 import { beams, KINDS, lit, paint, rail, S, skirt, vault, zone, type Kind } from './grim'
+import { BUILD, YARDS } from './skins'
 import type { Dresser } from './dress'
 import type { Style } from './styles'
 import type { Surf } from './surface'
@@ -11,67 +12,67 @@ const clean = (tint: string, o: Partial<Surf> = {}): Surf => ({ map: 'stucco', p
 const slate = (tint: string, wet = 0): Surf => of('tiles_slate', 2.4, tint, { rough: 0.45, wet }), pool = (tint: string): Surf => of('tiles_pool', 1.6, tint, { rough: 0.35 }), checker = (tint: string): Surf => of('tiles_checker', 2.4, tint, { rough: 0.5 }), terra = (tint: string): Surf => of('tiles_terracotta', 2, tint)
 const sheet = (tint: string): Surf => of('metal_corrugated', 2.4, tint, { metal: 0.4, rough: 0.6 }), rivets = (tint: string): Surf => of('metal_riveted', 2, tint, { metal: 0.15, rough: 0.8 }), office = (tint: string): Surf => of('ceiling_office', 4.8, tint, { bump: 0.6 }), panels = (tint: string): Surf => of('concrete_panels', 4, tint)
 const FROST: Surf = { map: 'metal_corrugated', tile: 2.4, tint: '#9fc0d0', rough: 0.35, tone: 0.5 }, ICE = '#9fd4ff', GROW = '#ff50d8', TOXIC = '#48ff9a', AMBER = '#ffb060', WARM = '#ffd29a', COLD = '#d4ecff', PALE = '#e2f4ea'
-const GREENHOUSE: Kind = { wall: zone(brick('#8a9a88'), 1, of('tiles_pool', 1.6, '#a8c4b4', { rough: 0.3 })), floor: { map: 'dirt', tile: 2.6, tint: '#8a7a68', wet: 0.7 }, ceil: rivets('#7a8a84'), tall: 4.2, ribs: beams(steel('#aab8b0'), 0.1, 0.24, 1), air: ['#1a0a1c', 0.03], lamp: ['grow', 3.4, 1, GROW], rows: ['grow_rack', 3.2, 2.4], back: [['bed_wild', 3], ['real_drum_blue', 1]], hang: [['vines', 3.1, 6], ['pipe_run', 2.9, 4]], corner: ['bucket'], over: ['vines_top', 0] }
-const SHAFT: Kind = { wall: zone(concrete('#7c8a80'), 2.4, rust('#6f8078')), floor: of('metal_diamond', 1.6, '#7a857c', { wet: 0.3 }), ceil: rivets('#4a5650'), tall: 6.4, ribs: beams(steel('#3a4640'), 0.26, 0.4, 2), air: ['#04150c', 0.03], lamp: ['bulkhead', 6, 0.35, '#b8ffd0'], mid: 'shaft_hoist', glow: [0, 0.7, 0, TOXIC, 2.4], back: [['switchgear', 1], ['real_tool_chest', 1]], hang: [['cables', 2.8, 4], ['pipe_big', 3.6, 6], ['catwalk', 3.1, 5]], corner: ['real_drum_blue', 'debris'], strew: [['debris'], 2] }
-const GARAGE: Kind = { wall: zone(of('cinder_block', 2.4, '#8f7a4a'), 1.3, of('cinder_block', 2.4, '#a8a89c')), floor: concrete('#6c6a64', { wet: 0.8 }), ceil: sheet('#5c6468'), tall: 4.4, ribs: beams(steel('#5a4a2a'), 0.2, 0.42, 2), air: ['#14110a', 0.014], lamp: ['bay', 5.5, 0.62, '#ffd890'], face: 'shutter_big', mid: 'real_pickup', back: [['workbench_steel', 1], ['real_tool_chest', 1], ['shelf_stores', 1]], corner: ['real_tyre', 'real_jerrycan', 'real_drum_blue', 'real_tyre'], hang: [['fuse_box', 1.5], ['cables', 2.8, 3]], strew: [['debris', 'papers'], 1] }
-const LAUNDRY: Kind = { wall: zone(tiles('#c8b48a'), 2, paint('#8f7f9a')), floor: terra('#a4705a'), ceil: sheet('#7c7a6c'), tall: 3.1, ribs: false, air: ['#171310', 0.03], lamp: ['tube', 3.6, 0.8, '#ffe9b8'], back: [['washers', 2], ['bench_waiting', 1]], rows: ['sheets_line', 4.2, 1.9], hang: [['pipe_big', 2.7, 7], ['pipe_run', 2.3, 5], ['sinks', 0]], corner: ['bucket', 'bag_rubbish'], strew: [['bucket', 'debris'], 1] }
-const CINEMA: Kind = { wall: zone(wood('#3a2018'), 1.2, of('velvet_red', 1.4, '#7a4a44')), floor: carpet('#4a1c20'), ceil: concrete('#2c2826'), tall: 4.6, ribs: false, moldings: [rail(steel('#8a6a34'), 1.22, 0.07, 0.04), skirt(wood('#2a1812'), 0.2, 0.04)], air: ['#0a0c10', 0.03], lamp: ['cage', 9, 0.35, '#ff9a50'], high: 2.1, face: 'cinema_screen', shine: [1.85, '#c4d4d0', 3.6], rows: ['seats_cinema', 2.9, 1.25], corner: ['debris'], strew: [['papers', 'debris'], 2] }
-const ORATORY: Kind = { wall: zone(brick('#8a8078'), 2.6, paint('#a89c84', { under: '#6f665a' })), floor: slate('#77706a'), ceil: planks('#4a3828'), tall: 6.2, ribs: vault(concrete('#a49a88'), 0.42, 0.3), air: ['#141018', 0.022], lamp: ['candelabra', 5, 1.1, '#ffb868'], face: 'altar_cross', shine: [1.5, '#ffb060', 1.8], rows: ['pew', 3, 1.35], hang: [['window_glass', 3.3, 6]], tint: ['#ffa078', '#8aa8ff', '#ffd07a'], corner: ['debris', 'books_fallen'], strew: [['books_fallen', 'debris', 'papers'], 2] }
-const GROTTO: Kind = { wall: [{ s: of('rock_slate', 3.2, '#8a969c', { tone: 0.5, bump: 1.6, wet: 0.2 }) }], floor: of('rock_slate', 3, '#6a7074', { wet: 1, tone: 0.5 }), ceil: of('rock_slate', 3.4, '#5c666c', { bump: 1.6 }), moldings: [], tall: 4.8, ribs: false, air: ['#04121a', 0.03], lamp: ['spot', 7, 0.6, '#8fe0ff'], back: [['boulders', 0.9]], over: ['stalactites', 3.4], corner: ['boulders', 'boulders'], strew: [['debris'], 1] }
-const yard = (sky: Surf['view'], wall: Surf, floor: Surf, air: string, o: Partial<Kind> = {}): Kind => ({ wall: [{ s: wall, to: 3.2, out: 0.06 }, { s: { view: sky } }], ceil: { view: sky }, floor, moldings: [], ribs: false, tall: 11, sky, air: [air, 0.02], lamp: ['mast', 9, 0.8, '#ffc27c'], ...o })
+const GREENHOUSE: Omit<Kind, 'wall'> = { air: ['#1a0a1c', 0.03], lamp: ['grow', 3.4, 1, GROW], rows: ['grow_rack', 3.2, 2.4], back: [['bed_wild', 3], ['real_drum_blue', 1]], hang: [['vines', 3.1, 6], ['pipe_run', 2.9, 4]], corner: ['bucket'], over: ['vines_top', 0] }
+const SHAFT: Omit<Kind, 'wall'> = { air: ['#04150c', 0.03], lamp: ['bulkhead', 6, 0.35, '#b8ffd0'], mid: 'shaft_hoist', glow: [0, 0.7, 0, TOXIC, 2.4], back: [['switchgear', 1], ['real_tool_chest', 1]], hang: [['cables', 2.8, 4], ['pipe_big', 3.6, 6], ['catwalk', 3.1, 5]], corner: ['real_drum_blue', 'debris'], strew: [['debris'], 2] }
+const GARAGE: Omit<Kind, 'wall'> = { air: ['#14110a', 0.014], lamp: ['bay', 5.5, 0.62, '#ffd890'], face: 'shutter_big', mid: 'real_pickup', back: [['workbench_steel', 1], ['real_tool_chest', 1], ['shelf_stores', 1]], corner: ['real_tyre', 'real_jerrycan', 'real_drum_blue', 'real_tyre'], hang: [['fuse_box', 1.5], ['cables', 2.8, 3]], strew: [['debris', 'papers'], 1] }
+const LAUNDRY: Omit<Kind, 'wall'> = { air: ['#171310', 0.03], lamp: ['tube', 3.6, 0.8, '#ffe9b8'], back: [['washers', 2], ['bench_waiting', 1]], rows: ['sheets_line', 4.2, 1.9], hang: [['pipe_big', 2.7, 7], ['pipe_run', 2.3, 5], ['sinks', 0]], corner: ['bucket', 'bag_rubbish'], strew: [['bucket', 'debris'], 1] }
+const CINEMA: Omit<Kind, 'wall'> = { air: ['#0a0c10', 0.03], lamp: ['cage', 9, 0.35, '#ff9a50'], high: 2.1, face: 'cinema_screen', shine: [1.85, '#c4d4d0', 3.6], rows: ['seats_cinema', 2.9, 1.25], corner: ['debris'], strew: [['papers', 'debris'], 2] }
+const ORATORY: Omit<Kind, 'wall'> = { air: ['#141018', 0.022], lamp: ['candelabra', 5, 1.1, '#ffb868'], face: 'altar_cross', shine: [1.5, '#ffb060', 1.8], rows: ['pew', 3, 1.35], hang: [['window_glass', 3.3, 6]], tint: ['#ffa078', '#8aa8ff', '#ffd07a'], corner: ['debris', 'books_fallen'], strew: [['books_fallen', 'debris', 'papers'], 2] }
+const GROTTO: Omit<Kind, 'wall'> = { air: ['#04121a', 0.03], lamp: ['spot', 7, 0.6, '#8fe0ff'], back: [['boulders', 0.9]], over: ['stalactites', 3.4], corner: ['boulders', 'boulders'], strew: [['debris'], 1] }
+const yard = (sky: Surf['view'], [wall, floor]: [Surf, Surf], air: string, o: Partial<Kind> = {}): Kind => ({ wall: [{ s: wall, to: 3.2, out: 0.06 }, { s: { view: sky } }], ceil: { view: sky }, floor, moldings: [], ribs: false, tall: 11, sky, air: [air, 0.02], lamp: ['mast', 9, 0.8, '#ffc27c'], ...o })
 
 /** By kind of room. */
 export const FINISH: Record<string, Partial<Kind>> = {
   // ---- asylum ----
-  old_ward: { wall: zone(paint('#7f9f8c'), 1.25, paint('#c9bb94')), floor: checker('#a8a48f'), ceil: paint('#b8b196'), tall: 4.3, ribs: vault(paint('#b8b196'), 0.4, 0.26), air: ['#14150f', 0.014] },
-  operating: { wall: zone(tiles('#b4c8bc'), 3, concrete('#59645e')), floor: slate('#74857f', 0.6), ceil: concrete('#39423f'), tall: 4.6, ribs: false, air: ['#081210', 0.024], lamp: ['surgeon', 12, 1, '#f0f8e8'], hang: [['sinks', 0], ['catwalk', 3.05, 4], ['clock', 2.35]] },
-  bathhall: { wall: zone(pool('#86c0b8'), 3.1, paint('#6c8a84')), floor: { ...broken('#7f9a92'), wet: 0.9 }, ceil: of('brick_white', 2.2, '#8fa49c'), tall: 4.8, ribs: vault(pool('#7ab0a8'), 0.5, 0.3), air: ['#071614', 0.032], lamp: ['bulkhead', 4.5, 0.95, '#ffbe78'], mid: 'plunge_pool' },
-  isolation: { wall: [{ s: of('leather_quilted', 1.5, '#b8ab8c', { bump: 1.6 }) }], floor: of('leather_quilted', 1.5, '#8d8268'), ceil: of('foam_acoustic', 1.4, '#7f7763'), moldings: [], tall: 3, ribs: false, air: ['#120f08', 0.022], lamp: ['spot', 9, 1.1, '#ffe0a0'] },
-  records: { lamp: ['desk', 5, 1.4, '#ffb468'], wall: zone(paint('#4a5a3e'), 1.1, brick('#9a7a5c')), floor: planks('#8a6a48'), ceil: of('planks_worn', 2.4, '#5a4632'), tall: 4.3, ribs: beams(wood('#4a3222'), 0.2, 0.3, 1), air: ['#17110a', 0.024], rows: ['shelf_archive', 2.6, 2.1], back: [['shelf_fallen', 2], ['cabinet_files', 4], ['shelf_archive', 2]] },
-  dispensary: { wall: zone(tiles('#8fc09c'), 1.7, paint('#c8b894')), floor: of('terrazzo', 1.4, '#a8a890'), ceil: office('#a8a890'), tall: 2.75, ribs: false, air: ['#0a140c', 0.012], lamp: ['tube', 5, 0.8, '#d2e8ff'] },
-  dayroom: { wall: zone(wood('#5e4028'), 1.1, paint('#b08a3c')), floor: parquet('#8a6440'), ceil: of('planks_worn', 2.4, '#a89c84'), tall: 3.4, air: ['#1a130a', 0.012], lamp: ['pendant', 4.6, 0.95, '#ffbe70'] },
-  morgue: { wall: [{ s: slate('#8fa6ae') }], floor: slate('#5a6a70', 0.8), ceil: panels('#58666c'), tall: 2.7, ribs: false, air: ['#06101a', 0.026], lamp: ['tube', 5, 0.7, '#a8d4ff'], rows: ['slab_body', 2.4, 3.1], back: [['morgue_drawers', 3], ['trolley_tools', 1]] },
+  old_ward: { air: ['#14150f', 0.014] },
+  operating: { air: ['#081210', 0.024], lamp: ['surgeon', 12, 1, '#f0f8e8'], hang: [['sinks', 0], ['catwalk', 3.05, 4], ['clock', 2.35]] },
+  bathhall: { air: ['#071614', 0.032], lamp: ['bulkhead', 4.5, 0.95, '#ffbe78'], mid: 'plunge_pool' },
+  isolation: { air: ['#120f08', 0.022], lamp: ['spot', 9, 1.1, '#ffe0a0'] },
+  records: { lamp: ['desk', 5, 1.4, '#ffb468'], air: ['#17110a', 0.024], rows: ['shelf_archive', 2.6, 2.1], back: [['shelf_fallen', 2], ['cabinet_files', 4], ['shelf_archive', 2]] },
+  dispensary: { air: ['#0a140c', 0.012], lamp: ['tube', 5, 0.8, '#d2e8ff'] },
+  dayroom: { air: ['#1a130a', 0.012], lamp: ['pendant', 4.6, 0.95, '#ffbe70'] },
+  morgue: { air: ['#06101a', 0.026], lamp: ['tube', 5, 0.7, '#a8d4ff'], rows: ['slab_body', 2.4, 3.1], back: [['morgue_drawers', 3], ['trolley_tools', 1]] },
   // ---- bunker ----
-  command: { wall: zone(paint('#4e5a40'), 1.3, panels('#8f907c')), floor: of('terrazzo', 1.4, '#6a6a58'), ceil: office('#6c6c5e'), tall: 3.6, ribs: false, air: ['#0c120e', 0.018], lamp: ['pendant', 5, 0.7, '#ffcf88'], face: 'screen_bank', shine: [1.6, '#58d8b8', 2.2] },
-  barracks: { wall: zone(paint('#6a5a3a'), 1.2, paint('#a49a78')), floor: planks('#7a6648'), ceil: sheet('#77705c'), tall: 3.3, ribs: vault(sheet('#8a8068'), 0.3, 0.2), air: ['#15110a', 0.014], lamp: ['bulb', 5, 0.9, '#ffc070'] },
-  radio: { wall: [{ s: of('foam_acoustic', 1.2, '#5a4a3c') }], floor: carpet('#3c3a30'), ceil: panels('#3c3630'), moldings: [], tall: 2.55, ribs: false, air: ['#120c06', 0.02], face: 'screen_bank', shine: [1.6, '#ff9a48', 1.6] },
-  arsenal: { wall: [{ s: rivets('#6a6e58') }], floor: of('metal_diamond', 1.6, '#66685a'), ceil: concrete('#55564c'), tall: 3.2, air: ['#120d06', 0.016], lamp: ['cage', 5, 1.1, '#ffa850'], high: 2.2, back: [['bars_cell', 1], ['shelf_stores', 3], ['lockers', 1], ['workbench_steel', 1]] },
-  generators: { shade: '#a8405a', wall: zone(rust('#a0603c'), 1.8, brick('#8a6a58')), floor: of('metal_diamond', 1.6, '#5c5850', { wet: 0.4 }), ceil: rivets('#4a4038'), tall: 5, ribs: beams(steel('#3a302a'), 0.26, 0.44, 2), air: ['#1c0c04', 0.03], lamp: ['cage', 6, 1.2, '#ff9040'], mid: 'turbine', glow: [0, 1.2, 1, '#ff7a30', 1.8], corner: ['real_drum_blue', 'real_jerrycan'], strew: [['cables_floor', 'cables_floor', 'debris'], 2] },
-  stores: { wall: [{ s: of('cinder_block', 2.4, '#8a8c80') }], floor: concrete('#6c6a60'), ceil: planks('#6a5a46'), tall: 3.7, ribs: beams(wood('#5a4632'), 0.18, 0.26, 1), air: ['#0f0f0a', 0.018], rows: ['shelf_archive', 2.7, 2.1] },
-  infirmary: { wall: zone(tiles('#c0d0c0'), 1.6, paint('#7a9aa0')), floor: checker('#94a49c'), ceil: paint('#a8b4ac'), tall: 3, ribs: false, air: ['#0a1414', 0.012], lamp: ['tube', 4.5, 0.85, PALE] },
-  holding: { shade: '#8a3a6a', wall: [{ s: slate('#5a5450') }], floor: concrete('#4c4a46', { wet: 0.9 }), ceil: rivets('#3a3634'), tall: 2.6, ribs: false, air: ['#160402', 0.028], lamp: ['emergency', 4.5, 2.1, '#ff4a2a'], back: [['bars_cell', 2], ['toilet', 1], ['bed_frame', 1]] },
+  command: { air: ['#0c120e', 0.018], lamp: ['pendant', 5, 0.7, '#ffcf88'], face: 'screen_bank', shine: [1.6, '#58d8b8', 2.2] },
+  barracks: { air: ['#15110a', 0.014], lamp: ['bulb', 5, 0.9, '#ffc070'] },
+  radio: { air: ['#120c06', 0.02], face: 'screen_bank', shine: [1.6, '#ff9a48', 1.6] },
+  arsenal: { air: ['#120d06', 0.016], lamp: ['cage', 5, 1.1, '#ffa850'], high: 2.2, back: [['bars_cell', 1], ['shelf_stores', 3], ['lockers', 1], ['workbench_steel', 1]] },
+  generators: { shade: '#a8405a', air: ['#1c0c04', 0.03], lamp: ['cage', 6, 1.2, '#ff9040'], mid: 'turbine', glow: [0, 1.2, 1, '#ff7a30', 1.8], corner: ['real_drum_blue', 'real_jerrycan'], strew: [['cables_floor', 'cables_floor', 'debris'], 2] },
+  stores: { air: ['#0f0f0a', 0.018], rows: ['shelf_archive', 2.7, 2.1] },
+  infirmary: { air: ['#0a1414', 0.012], lamp: ['tube', 4.5, 0.85, PALE] },
+  holding: { shade: '#8a3a6a', air: ['#160402', 0.028], lamp: ['emergency', 4.5, 2.1, '#ff4a2a'], back: [['bars_cell', 2], ['toilet', 1], ['bed_frame', 1]] },
   // ---- outpost ----
-  bunkroom: { wall: [{ s: of('planks_worn', 2.2, '#a87c50') }], floor: planks('#7f6244'), ceil: planks('#6a5038'), tall: 2.7, ribs: beams(wood('#6a4a30'), 0.16, 0.2, 1), air: ['#1a1008', 0.012], lamp: ['bulb', 5, 0.95, '#ffb868'] },
-  messhut: { wall: zone(wood('#7a4a30'), 1.05, paint('#4f7a78')), floor: checker('#a89c84'), ceil: of('planks_worn', 2.4, '#8a7a60'), tall: 3.2, air: ['#170f0a', 0.014], fairy: ['#ffb050', '#ff5a40', '#60d0a0'], lamp: ['pendant', 5, 0.7, AMBER] },
-  wetlab: { lamp: ['tube', 5, 0.55, '#dcefff'], wall: [{ s: gloss('#7f979c') }], floor: tiles('#8fa8ac'), ceil: office('#a4b4b4'), tall: 3, air: ['#06161a', 0.018], back: [['tank', 1], ['tank', 1], ['cabinet_glass', 1], ['freezer', 1]], glow: [1.4, 1.4, 1, '#40f0b8', 0.45, 'tank'] },
-  comms: { wall: zone(rust('#4a6a78'), 1.3, paint('#8a8c7c')), floor: carpet('#2f3c40'), ceil: rivets('#4c585c'), tall: 2.5, air: ['#08121a', 0.018], face: 'screen_bank', shine: [1.6, '#58b8e8', 2] },
-  coldshop: { wall: [{ s: sheet('#8a8468') }], floor: concrete('#77756c', { wet: 0.5 }), ceil: sheet('#5c5a4c'), tall: 3.8, ribs: beams(steel('#6a4a2a'), 0.16, 0.36, 1), air: ['#12100a', 0.014], lamp: ['bay', 6, 0.55, WARM] },
-  coldstore: { wall: [{ s: FROST }], floor: of('metal_diamond', 1.6, '#9ab4c0', { wet: 0.5 }), ceil: { ...FROST, tint: '#7fa4b8' }, moldings: [], tall: 3.3, ribs: false, air: ['#0c2434', 0.045], lamp: ['tube', 4.4, 0.85, ICE], mid: 'ice_figure', back: [['shelf_frost', 4], ['freezer', 1]], rows: undefined, over: ['meat_rail', 3.6] },
-  genshed: { shade: '#b83c4a', wall: [{ s: sheet('#8a4a34') }], floor: of('metal_diamond', 1.6, '#645c54'), ceil: sheet('#4a3a34'), tall: 4.2, ribs: beams(steel('#3a302a'), 0.2, 0.36, 2), air: ['#1c0503', 0.03], mid: 'turbine', glow: [0, 1.2, 1, '#ff6a28', 1.6], strew: [['cables_floor', 'debris'], 2] },
-  leader: { wall: [{ s: wood('#8a5a38') }], floor: carpet('#5a2c2c'), ceil: wood('#5a3c28'), tall: 2.9, air: ['#160d06', 0.012] },
+  bunkroom: { air: ['#1a1008', 0.012], lamp: ['bulb', 5, 0.95, '#ffb868'] },
+  messhut: { air: ['#170f0a', 0.014], fairy: ['#ffb050', '#ff5a40', '#60d0a0'], lamp: ['pendant', 5, 0.7, AMBER] },
+  wetlab: { lamp: ['tube', 5, 0.55, '#dcefff'], air: ['#06161a', 0.018], back: [['tank', 1], ['tank', 1], ['cabinet_glass', 1], ['freezer', 1]], glow: [1.4, 1.4, 1, '#40f0b8', 0.45, 'tank'] },
+  comms: { air: ['#08121a', 0.018], face: 'screen_bank', shine: [1.6, '#58b8e8', 2] },
+  coldshop: { air: ['#12100a', 0.014], lamp: ['bay', 6, 0.55, WARM] },
+  coldstore: { air: ['#0c2434', 0.045], lamp: ['tube', 4.4, 0.85, ICE], mid: 'ice_figure', back: [['shelf_frost', 4], ['freezer', 1]], rows: undefined, over: ['meat_rail', 3.6] },
+  genshed: { shade: '#b83c4a', air: ['#1c0503', 0.03], mid: 'turbine', glow: [0, 1.2, 1, '#ff6a28', 1.6], strew: [['cables_floor', 'debris'], 2] },
+  leader: { air: ['#160d06', 0.012] },
   // ---- plant ----
-  boilers: { shade: '#8a4a78', wall: zone(brick('#c88468'), 2.8, brick('#a07a6a')), floor: of('metal_diamond', 1.6, '#8c8274', { wet: 0.4 }), ceil: sheet('#7a6a5c'), tall: 5.4, air: ['#241006', 0.026], lamp: ['cage', 5, 1.7, '#ff9444'], hang: [['pipe_big', 4.6, 9], ['pipe_run', 2.65, 9], ['catwalk', 3.6, 6], ['valve_wall', 1.3, 2]], glow: [0, 1, 1.7, '#ff7a28', 1.5, 'boiler'] },
-  controls: { wall: zone(paint('#3c6a64'), 1.4, paint('#a8b498')), floor: checker('#7c8474'), ceil: office('#8f9484'), tall: 3.2, ribs: false, air: ['#081412', 0.014], lamp: ['pendant', 5, 0.75, '#ffbe78'], face: 'screen_bank', shine: [1.6, '#50d8c0', 2.6] },
-  pumps: { wall: zone(pool('#5c8a94'), 2.4, concrete('#6f7c7c')), floor: concrete('#5c6462', { wet: 1 }), ceil: panels('#4c5658'), tall: 5, air: ['#06141a', 0.024], lamp: ['hanging', 5.2, 0.95, '#ffc888'], hang: [['pipe_big', 3.6, 9], ['catwalk', 3, 4], ['valve_wall', 1.3, 3]] },
-  switchroom: { shade: '#8a3a6a', wall: [{ s: rivets('#5a5650') }], floor: of('scifi_wall', 2, '#4a4642'), ceil: rivets('#3c3834'), tall: 3, ribs: false, air: ['#1a0302', 0.026] },
-  washroom: { wall: zone(broken('#c8b890'), 2.3, paint('#7a9a94')), floor: { ...tiles('#8a7a68'), wet: 0.7 }, ceil: tiles('#8f9a90'), tall: 3.1, ribs: false, air: ['#10130e', 0.02], lamp: ['bulkhead', 4.5, 0.9, '#ffc27a'] },
-  foreman: { wall: zone(wood('#6a4428'), 1.1, paint('#b8964a')), floor: parquet('#7c5a3a'), ceil: planks('#8a7a60'), tall: 2.9, ribs: false, air: ['#171006', 0.012] },
-  valves: { wall: [{ s: rust('#a07a34') }], floor: of('metal_diamond', 1.6, '#6c6444'), ceil: concrete('#4c4838'), tall: 3.4, air: ['#141004', 0.024], lamp: ['bulkhead', 4.6, 0.9, '#ffc84a'] },
-  partstore: { wall: [{ s: of('cinder_block', 2.4, '#7a8a94') }], floor: concrete('#66665f'), ceil: planks('#5c4c3a'), tall: 4.4, air: ['#0c0f12', 0.016], lamp: ['hanging', 5, 0.85, '#ffd09a'], rows: ['shelf_archive', 2.7, 2.2] },
+  boilers: { shade: '#8a4a78', air: ['#241006', 0.026], lamp: ['cage', 5, 1.7, '#ff9444'], hang: [['pipe_big', 4.6, 9], ['pipe_run', 2.65, 9], ['catwalk', 3.6, 6], ['valve_wall', 1.3, 2]], glow: [0, 1, 1.7, '#ff7a28', 1.5, 'boiler'] },
+  controls: { air: ['#081412', 0.014], lamp: ['pendant', 5, 0.75, '#ffbe78'], face: 'screen_bank', shine: [1.6, '#50d8c0', 2.6] },
+  pumps: { air: ['#06141a', 0.024], lamp: ['hanging', 5.2, 0.95, '#ffc888'], hang: [['pipe_big', 3.6, 9], ['catwalk', 3, 4], ['valve_wall', 1.3, 3]] },
+  switchroom: { shade: '#8a3a6a', air: ['#1a0302', 0.026] },
+  washroom: { air: ['#10130e', 0.02], lamp: ['bulkhead', 4.5, 0.9, '#ffc27a'] },
+  foreman: { air: ['#171006', 0.012] },
+  valves: { air: ['#141004', 0.024], lamp: ['bulkhead', 4.6, 0.9, '#ffc84a'] },
+  partstore: { air: ['#0c0f12', 0.016], lamp: ['hanging', 5, 0.85, '#ffd09a'], rows: ['shelf_archive', 2.7, 2.2] },
   // ---- manor ----
-  drawing: { wall: zone(wood('#7c4e32'), 1.2, paint('#6a2c30', { under: '#a0937c' })), ceil: paint('#b4a684'), tall: 3.8, air: ['#170b07', 0.016] },
-  banquet: { wall: zone(wood('#6e4630'), 1.9, paint('#2f4a40', { under: '#a0937c' })), floor: checker('#a89880'), ceil: wood('#4a2f1e'), tall: 5.4, ribs: beams(wood('#4a2f1e'), 0.3, 0.38, 1), air: ['#150e07', 0.016], back: [['organ', 1], ['clock_tall', 1], ['cabinet_glass', 1]] },
-  master: { ceil: paint('#7a6a80'), wall: [{ s: paint('#3c5a5e', { under: '#a0937c' }) }], floor: carpet('#2c3a44'), tall: 3.5, air: ['#0a0e16', 0.016] },
-  nursery: { wall: zone(paint('#a8a48a'), 1, paint('#a87a80', { under: '#c0b098' })), ceil: paint('#8aa4b0'), tall: 3, air: ['#130e12', 0.014], mid: 'rock_horse', face: 'window_round', shine: [2, '#9ab8ff', 1.6], corner: ['doll', 'doll', 'real_cardboard_box'] },
-  library_old: { ceil: of('planks_worn', 2.4, '#5a3c28'), tall: 5, ribs: beams(wood('#3a2417'), 0.24, 0.34, 1), air: ['#140d06', 0.02], back: [['shelf_library', 7], ['real_bust_marble', 0], ['clock_tall', 1]] },
-  scullery: { wall: zone(pool('#c4c09c'), 1.9, paint('#8a8a5c')), floor: terra('#a8745a'), ceil: brick('#8a7c70'), tall: 2.9, ribs: vault(brick('#94857a'), 0.44, 0.24), air: ['#120f08', 0.018] },
-  attic: { tall: 3, ribs: beams(wood('#4a3424'), 0.18, 0.26, 1), air: ['#0c0c14', 0.034], face: 'window_round', shine: [1.8, '#8aacff', 2.6], hang: [['cables', 2.3, 1]] },
-  music: { wall: zone(wood('#6e4630'), 1.1, paint('#4a4478', { under: '#a0937c' })), ceil: paint('#c0b088'), floor: parquet('#8a5c38'), tall: 4.4, air: ['#0e0b16', 0.018], face: 'organ' },
+  drawing: { air: ['#170b07', 0.016] },
+  banquet: { air: ['#150e07', 0.016], back: [['organ', 1], ['clock_tall', 1], ['cabinet_glass', 1]] },
+  master: { air: ['#0a0e16', 0.016] },
+  nursery: { air: ['#130e12', 0.014], mid: 'rock_horse', face: 'window_round', shine: [2, '#9ab8ff', 1.6], corner: ['doll', 'doll', 'real_cardboard_box'] },
+  library_old: { air: ['#140d06', 0.02], back: [['shelf_library', 7], ['real_bust_marble', 0], ['clock_tall', 1]] },
+  scullery: { air: ['#120f08', 0.018] },
+  attic: { air: ['#0c0c14', 0.034], face: 'window_round', shine: [1.8, '#8aacff', 2.6], hang: [['cables', 2.3, 1]] },
+  music: { air: ['#0e0b16', 0.018], face: 'organ' },
   // ---- places of their own ----
   greenhouse: GREENHOUSE, shaft: SHAFT, garage: GARAGE, laundry: LAUNDRY, cinema: CINEMA, oratory: ORATORY, grotto: GROTTO,
-  snowyard: yard('snow', sheet('#6a7a80'), of('snow', 3, '#9fb4cc'), '#1a2836', { fall: 'snow', lamp: ['mast', 9, 0.42, '#ffbe74'], fairy: ['#ffb860', '#ff8a4a', '#ffd89a'], mid: 'real_snowcat', back: [['real_crate_military', 0.3], ['real_welding_cart', 0.2]], corner: ['real_drum_blue', 'real_jerrycan', 'real_gas_bottle'] }),
-  courtyard: yard('wood', brick('#6f6a64'), of('dirt', 2.6, '#6a6458', { wet: 1 }), '#101824', { fall: 'rain', fairy: ['#ffb860', '#ffd89a'], mid: 'tree_dead', corner: ['boulders', 'debris'], hang: [['vines', 3, 5]] }),
-  roofyard: yard('yard', of('cinder_block', 2.4, '#7a7670'), concrete('#5c5a56', { wet: 1 }), '#14161c', { fall: 'rain', back: [['switchgear', 0.5], ['real_aircon_unit', 0.6]], hang: [['pipe_run', 1.4, 5]], corner: ['real_drum_blue', 'debris'] }),
+  snowyard: yard('snow', YARDS.snowyard, '#1a2836', { fall: 'snow', lamp: ['mast', 9, 0.42, '#ffbe74'], fairy: ['#ffb860', '#ff8a4a', '#ffd89a'], mid: 'real_snowcat', back: [['real_crate_military', 0.3], ['real_welding_cart', 0.2]], corner: ['real_drum_blue', 'real_jerrycan', 'real_gas_bottle'] }),
+  courtyard: yard('wood', YARDS.courtyard, '#101824', { fall: 'rain', fairy: ['#ffb860', '#ffd89a'], mid: 'tree_dead', corner: ['boulders', 'debris'], hang: [['vines', 3, 5]] }),
+  roofyard: yard('yard', YARDS.roofyard, '#14161c', { fall: 'rain', back: [['switchgear', 0.5], ['real_aircon_unit', 0.6]], hang: [['pipe_run', 1.4, 5]], corner: ['real_drum_blue', 'debris'] }),
   // ---- hospital ----
   ward: { wall: zone(gloss('#7fb8b4'), 1.1, clean('#eef2e6')), ceil: office('#f2f4ee'), tall: 3, tone: '#fff2dc' }, surgery: { wall: [{ s: tiles('#a8d0b8') }], floor: slate('#8fb0a8'), ceil: clean('#c4d4cc'), tall: 3.4, tone: '#f0fff4' }, reception: { wall: zone(of('wood_oak', 1.8, '#d8b48c'), 1.2, clean('#f0e6d4')), floor: of('terrazzo', 1.4, '#e4dccc'), ceil: clean('#f4f0e6'), tall: 3.8, tone: '#ffe6c0' }, medstore: { wall: [{ s: clean('#c8b8dc') }], floor: checker('#c4c8d0'), ceil: panels('#b4b8bc'), tall: 2.7, tone: '#e4e8ff' }, waiting: { wall: zone(gloss('#e0a860'), 0.95, clean('#f4ead0')), floor: of('terrazzo', 1.4, '#d8c8a8'), ceil: office('#e8e0d0'), tall: 3.2, tone: '#ffe8c8' },
   // ---- office ----
@@ -84,6 +85,7 @@ export const FINISH: Record<string, Partial<Kind>> = {
   biolab: { floor: of('scifi_panel', 4, '#b8dcd0', { rough: 0.3 }), ceil: of('scifi_panel', 4, '#90b8ac'), wall: zone(gloss('#4a9a88'), 0.9, clean('#d8ece4')), tall: 3.8, air: ['#0a2a24', 0.01], tone: '#a8ffe0', back: [['tank', 2]], glow: [1.4, 1.4, 1, '#40f0b8', 0.45, 'tank'] },
   medbay: { floor: of('scifi_panel', 4, '#e4e0ec', { rough: 0.3 }), ceil: of('scifi_wall', 4, '#d4d0e0'), wall: zone(gloss('#b8a8d8'), 0.9, clean('#f0eef6')), tall: 3.2, tone: '#f0e4ff' }, bridge: { floor: of('scifi_wall', 3, '#3c4a5c'), ceil: of('scifi_wall', 3, '#2c3644'), wall: [{ s: gloss('#2f3f54') }], tall: 4, air: ['#06101e', 0.012], tone: '#70b8ff' }, crew: { floor: carpet('#a87a5c'), ceil: of('scifi_wall', 4, '#c8a888'), wall: zone(gloss('#b87a50'), 1, clean('#ecdcc4')), tall: 2.9, tone: '#ffcf98' }, core: { floor: rivets('#5a6470'), ceil: rivets('#3c4650'), air: ['#04182a', 0.02], tone: '#58c8ff' }, cargo: { floor: of('scifi_wall', 3, '#8a7a4c'), ceil: rivets('#5c5440'), air: ['#141006', 0.012], tone: '#ffc870' }, armory: { floor: rivets('#5c4a48'), ceil: of('scifi_wall', 3, '#4a3634'), air: ['#1a0806', 0.014], tone: '#ff8a68' }, mess: { floor: of('scifi_panel', 4, '#d8c8a0'), ceil: of('scifi_wall', 4, '#b8a47c'), tone: '#ffe0a0' },
 }
+for (const [n, b] of Object.entries(BUILD)) FINISH[n] = { ...FINISH[n], ...b }
 for (const [n, f] of Object.entries(FINISH)) if (KINDS[n]) Object.assign(KINDS[n], f); else if (f.lamp) KINDS[n] = f as Kind
 /** Rooms a style has beside its own, now and then. */
 const MORE: Record<string, string[]> = { asylum: ['laundry', 'oratory', 'greenhouse'], bunker: ['shaft', 'laundry', 'garage'], outpost: ['shaft', 'snowyard'], plant: ['shaft', 'garage', 'roofyard'], manor: ['oratory', 'courtyard'], warehouse: ['garage'] }
@@ -93,5 +95,5 @@ export const ANYWHERE = ['greenhouse', 'shaft', 'garage', 'laundry', 'cinema', '
 export function finish(name: string, s: Style) {
   if (!s.era || s.era === 'toy' || s.town) return; for (const r of MORE[name] ?? []) s.rooms[r] ??= /yard$/.test(r) ? 0.3 : 0.6
   const light = s.light; if (light !== lit) s.light = Object.assign((d: Dresser) => FINISH[d.room.theme]?.lamp ? lit(d) : light(d), { toString: () => light.toString() })
-  const own = s.paint ?? {}; s.paint = { ...own }; for (const r of [...Object.keys(s.rooms), s.corridor ?? '']) { const f = FINISH[r] ?? KINDS[r]; if (f) { const { wall, floor, ceil, moldings, tall, ribs, air, shade, tone, fall } = f; s.paint[r] = Object.fromEntries(Object.entries({ ...own[r], wall: wall ?? own[r]?.wall, floor: floor ?? own[r]?.floor, ceil, moldings, tall, ribs, air, shade, tone, fall }).filter(([, v]) => v !== undefined)) } }
+  const own = s.paint ?? {}; s.paint = { ...own }; for (const r of [...Object.keys(s.rooms), s.corridor ?? '']) { const f = FINISH[r] ?? KINDS[r]; if (f) { const { wall, floor, ceil, moldings, tall, ribs, frame, air, shade, tone, fall } = f; s.paint[r] = Object.fromEntries(Object.entries({ ...own[r], wall: wall ?? own[r]?.wall, floor: floor ?? own[r]?.floor, ceil, moldings, tall, ribs, frame, air, shade, tone, fall }).filter(([, v]) => v !== undefined)) } }
 }

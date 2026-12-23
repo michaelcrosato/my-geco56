@@ -9,6 +9,7 @@ import type { Style } from './styles'
 import type { Surf } from './surface'
 import { ceilingLights, wallLights } from './hang'
 import { MORE_SETS } from './sets'
+import { SKINS } from './skins'
 
 export type Names = string | string[]
 export interface Kind extends Paint {
@@ -95,40 +96,23 @@ const frame = (s: Surf, w = 0.09, out = 0.03) => ({ s, w, out })
 export const GRIM = {
   asylum: {
     era: 'new', spare: ['pendant', 5.4, 0.7], exits: true, star: 'pendant', wear: 0.7, about: 'An old clinic: wet tiles below, flaking plaster above, iron beds, baths and files.', ground: 'stone', ambience: 'dungeon', door: 'rusty', doorColor: '#8fa294', locked: 'rusty', mood: { haze: 0.008, air: '#0c1112', fill: '#8fa6b4', fillPower: 0.12, bounce: 1.5 }, windows: { ...NIGHT, view: 'wood', bar: S.steel('#77776a') },
-    skin: {
-      cell: 2.2, thick: 0.34, tall: 3.2, wallGap: 0.05, wall: zone(S.tiles('#a9bfb2'), 1.45, paint('#b5b095')), cap: S.steel('#0f1112'), floor: { ...S.tiles('#8d8f80'), wet: 0.35 }, other: S.concrete(), ceil: { map: 'planks_worn', tile: 2.4, tint: '#8d9288', tone: 0.3 }, moldings: [skirt(S.steel('#3c453f'), 0.14, 0.03), rail(DAMP, 1.47, 0.1, 0.045), rail(paint('#8f8b76'), 3.12, 0.16, 0.05)],
-      door: { w: 1.15, h: 2.2, top: 'flat', frame: frame(DAMP, 0.1, 0.035) }, window: { w: 1.5, h: 2.75, sill: 1.1, top: 'flat', frame: frame(paint('#a7a48f'), 0.08) }, pool: { kind: 'water', depth: 0.4, level: 0.1, s: S.broken() }, stairs: { s: S.concrete(), side: S.steel() }, pillar: { s: S.tiles('#a9b6aa'), r: 0.22, every: 3, base: 0.15, cap: 0.1 },
-    }, ...place('asylum_hall', ['old_ward', 'operating', 'bathhall', 'isolation', 'records', 'dispensary', 'dayroom', 'morgue']),
+    skin: SKINS.asylum, ...place('asylum_hall', ['old_ward', 'operating', 'bathhall', 'isolation', 'records', 'dispensary', 'dayroom', 'morgue']),
   },
   bunker: {
     era: 'new', spare: ['bulkhead', 5.4, 0.75], exits: true, star: 'bulkhead', wear: 0.6, about: 'Concrete under the earth: maps, bunks, radios, generators and stores.', ground: 'stone', ambience: 'dungeon', door: 'blast', doorColor: '#6d7560', locked: 'blast', mood: { haze: 0.012, air: '#0d0e0c', fill: '#a3a68f', fillPower: 0.12, bounce: 1.5 },
-    skin: {
-      cell: 2.4, thick: 0.6, tall: 2.9, wallGap: 0.05, wall: zone(paint('#56614b', { under: '#8b897f' }), 1.25, S.concrete('#a6a497')), cap: S.steel('#0f1010'), floor: S.concrete('#7f7d73', { wet: 0.4 }), other: S.rust(), ceil: S.concrete('#8a887d'), moldings: [rail(paint('#8f3a26'), 1.28, 0.055, 0.012), skirt(S.concrete('#5f5e57'), 0.16, 0.03)],
-      door: { w: 1.2, h: 2.15, top: 'cut', frame: frame(S.rust('#777d6c'), 0.16, 0.06) }, window: { w: 1.4, h: 2.1, sill: 1.1, top: 'flat', frame: frame(S.rust()) }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: S.concrete() }, stairs: { s: S.rust(), side: S.steel(), open: true },
-      ribs: { s: S.concrete('#8f8d82'), kind: 'beam', w: 0.36, h: 0.22, every: 2, max: 9, post: { s: S.concrete('#8f8d82'), w: 0.4, d: 0.1, base: 0, cap: 0 }, pillar: { s: S.concrete('#8f8d82'), r: 0.26, every: 3, base: 0, cap: 0 } },
-    }, ...place('bunker_hall', ['command', 'barracks', 'radio', 'arsenal', 'generators', 'stores', 'infirmary', 'holding']),
+    skin: SKINS.bunker, ...place('bunker_hall', ['command', 'barracks', 'radio', 'arsenal', 'generators', 'stores', 'infirmary', 'holding']),
   },
   outpost: {
     era: 'new', spare: ['bulb', 5.4, 0.75], star: 'bulb', wear: 0.5, about: 'Huts and labs in a hostile place: bunks, stoves, cold stores, and snow at the window.', ground: 'wood', ambience: 'wind', door: 'rusty', doorColor: '#9a5a3a', locked: 'blast', mood: { haze: 0.006, air: '#10161c', fill: '#9ab4d0', fillPower: 0.12, bounce: 1.5 }, windows: { ...NIGHT, light: '#a9c4ec', strength: 0.9, view: 'snow', bar: S.steel('#8a8d88') },
-    skin: {
-      cell: 2.2, thick: 0.28, tall: 2.7, wallGap: 0.05, wall: zone(paint('#5f7a80'), 1.1, paint('#a8a48e')), cap: S.steel('#101214'), floor: S.planks('#8b7a64'), other: S.concrete(), ceil: { map: 'metal_corrugated', tile: 2.4, tint: '#7d8886', tone: 0.3, metal: 0.3, rough: 0.6 }, moldings: [rail(S.steel('#4f5654'), 1.12, 0.06, 0.03), skirt(S.steel('#3f4442'), 0.12, 0.025), rail(S.steel('#4f5654'), 2.64, 0.12, 0.06)],
-      door: { w: 1.1, h: 2.1, top: 'flat', frame: frame(S.steel('#4f5654'), 0.1, 0.04) }, window: { w: 1.3, h: 2.1, sill: 1.1, top: 'flat', frame: frame(S.steel('#5f6664'), 0.09) }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: S.concrete() }, stairs: { s: S.rust(), side: S.steel(), open: true },
-    }, ...place('outpost_hall', ['bunkroom', 'messhut', 'wetlab', 'comms', 'coldshop', 'coldstore', 'genshed', 'leader']),
+    skin: SKINS.outpost, ...place('outpost_hall', ['bunkroom', 'messhut', 'wetlab', 'comms', 'coldshop', 'coldstore', 'genshed', 'leader']),
   },
   plant: {
     era: 'new', spare: ['bulkhead', 6.2, 0.8, '#ffb870'], exits: true, star: 'cage', wear: 0.75, about: 'Boilers, pumps, pipes on every wall and a control room above it all.', ground: 'stone', ambience: 'station', door: 'rusty', doorColor: '#7c6a3e', locked: 'blast', mood: { haze: 0.014, air: '#12100c', fill: '#a89a80', fillPower: 0.12, bounce: 1.5 }, windows: { ...NIGHT, view: 'yard', bar: S.steel('#4a4d49') },
-    skin: {
-      cell: 2.6, thick: 0.4, tall: 4, wallGap: 0.06, wall: zone(paint('#5e6d63'), 1.6, S.brick('#a39282')), cap: S.steel('#0f0f0e'), floor: S.concrete('#77736a', { wet: 0.5 }), other: { map: 'metal_diamond', tint: '#8a857a' }, ceil: S.concrete('#6f6b61'), moldings: [rail(paint('#a3862e'), 1.62, 0.07, 0.015), skirt(S.concrete('#55534b'), 0.2, 0.05)],
-      door: { w: 1.25, h: 2.3, top: 'flat', frame: frame(S.rust('#8a7a4c'), 0.12, 0.05) }, window: { w: 2, h: 3.5, sill: 1.9, top: 'flat', frame: frame(S.steel()) }, pool: { kind: 'water', depth: 0.5, level: 0.12, s: S.concrete('#6a665c') }, stairs: { s: S.rust(), side: S.steel('#8a7430'), open: true },
-      ribs: { s: S.steel('#4c4640'), kind: 'beam', w: 0.2, h: 0.3, every: 2, max: 12, post: { s: S.steel('#4c4640'), w: 0.2, d: 0.14, base: 0, cap: 0 }, pillar: { s: S.concrete('#7c776b'), r: 0.28, every: 3, base: 0, cap: 0 } },
-    }, ...place('plant_hall', ['boilers', 'controls', 'pumps', 'switchroom', 'washroom', 'foreman', 'valves', 'partstore']),
+    skin: SKINS.plant, ...place('plant_hall', ['boilers', 'controls', 'pumps', 'switchroom', 'washroom', 'foreman', 'valves', 'partstore']),
   },
   manor: {
     era: 'old', spare: ['bulb', 5.6, 0.95, '#ffc684'], star: 'candelabra', wear: 0.55, about: 'An old house left in a hurry: panelling, damp wallpaper, portraits, sheeted chairs.', ground: 'wood', ambience: 'wind', door: 'manor', locked: 'manor', mood: { haze: 0.007, air: '#0f0d0c', night: '#7590d8', lift: 0.5, fill: '#8d9ab8', fillPower: 0.2, bounce: 1.5 }, windows: { ...NIGHT, view: 'wood', strength: 0.7, bar: S.wood('#4a3324') },
-    skin: {
-      cell: 2.4, thick: 0.36, tall: 3.5, wallGap: 0.07, wall: zone(S.wood('#5a3c28'), 1.15, paint('#77705a', { peel: 0.7, under: '#a89c86' })), cap: S.steel('#0e0c0b'), floor: S.parquet('#7f5e42'), other: S.carpet('#5c2c28'), ceil: paint('#a39c88'), moldings: [{ s: S.wood('#4a2f1e'), pts: [[-0.02, 0.24], [0.02, 0.24], [0.035, 0.2], [0.035, 0]] }, { s: S.wood('#4a2f1e'), pts: [[-0.02, 1.24], [0.05, 1.22], [0.055, 1.18], [0.025, 1.12], [-0.02, 1.12]] }, { s: paint('#8f8872'), smooth: true, pts: [[0.16, -0], [0.16, -0.03], [0.1, -0.07], [0.04, -0.13], [0.03, -0.18], [-0.02, -0.18]] }],
-      door: { w: 1.15, h: 2.35, top: 'flat', frame: frame(S.wood('#4a2f1e'), 0.15, 0.045) }, window: { w: 1.4, h: 2.9, sill: 0.8, top: 'flat', frame: frame(S.wood('#4a2f1e'), 0.13, 0.05) }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: S.concrete() }, stairs: { s: S.wood('#5a3c28'), side: S.wood('#4a2f1e') }, pillar: { s: S.wood('#4a2f1e'), r: 0.16, every: 3, base: 0.3, cap: 0.2 },
-    }, ...place('manor_hall', ['drawing', 'banquet', 'master', 'nursery', 'library_old', 'scullery', 'attic', 'music']),
+    skin: SKINS.manor, ...place('manor_hall', ['drawing', 'banquet', 'master', 'nursery', 'library_old', 'scullery', 'attic', 'music']),
   },
 } satisfies Record<string, Style>
 

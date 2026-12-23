@@ -16,6 +16,7 @@ import { Shell, type Paint, type Skin } from './shell'
 import { Stills, type Still } from './mesh'
 import { nightView, spaceView, Surfaces, type Surf } from './surface'
 import { Glow } from './glow'
+import { addFrames } from './frames'
 import { addRibs, pillar } from './ribs'
 import { addRock, type Rock } from './rock'
 import { addPanels } from './panels'
@@ -114,7 +115,7 @@ export const surfacesOf = (g: Game) => surfaces?.g === g ? surfaces : surfaces =
 const made = new Map<string, { root: Object3D; size: [number, number, number]; round: boolean }>()
 
 /** The finish of a room that is not among those of the style, as far as the build has packed it. */
-function borrowed(g: Game, theme: string): Paint | undefined { const f = ANYWHERE.includes(theme) ? FINISH[theme] : undefined; if (!f) return; const S = surfacesOf(g), { wall, floor, ceil, moldings, tall, ribs, air, fall } = f, lack = [...(wall ?? []).map((b) => b.s), floor, ceil].find((s) => s && !S.has(s)); if (lack) { warn(`g.level: the surfaces of the room '${theme}' are not in this build.`, `Write its name in quotes in your code: rooms: { A: '${theme}' }.`); return } return { wall, floor, ceil, moldings, tall, ribs, air, fall } }
+function borrowed(g: Game, theme: string): Paint | undefined { const f = ANYWHERE.includes(theme) ? FINISH[theme] : undefined; if (!f) return; const S = surfacesOf(g), { wall, floor, ceil, moldings, tall, ribs, frame, air, fall } = f, lack = [...(wall ?? []).map((b) => b.s), floor, ceil].find((s) => s && !S.has(s)); if (lack) { warn(`g.level: the surfaces of the room '${theme}' are not in this build.`, `Write its name in quotes in your code: rooms: { A: '${theme}' }.`); return } return { wall, floor, ceil, moldings, tall, ribs, frame, air, fall } }
 
 export class Level {
   readonly style: Style; readonly rooms: LevelRoom[]; readonly cells: LevelCell[]; readonly doors: Door[] = []
@@ -138,7 +139,7 @@ export class Level {
     this.read = readMap(rows, how); this.rooms = this.read.rooms; this.cells = this.read.storeys.flatMap((s) => s.cells.filter((c) => c.kind !== 'void'))
     this.stills = new Stills(g, S); this.glow = new Glow(g); const roofed = o.ceiling ?? !style.outdoors; this.outdoors = this.stills.sun = !roofed; if (!roofed && !style.outdoors) for (const r of this.rooms) r.outside = true; this.theme(themes)
     this.shell = new Shell(this.read, k, this.stills, { ceil: roofed, outside: true, y0: this.origin.y, paint: this.painted(), bare: style.rock ? 'all' : k.pieces ? 'every' : k.panels ? 'walls' : undefined }); this.size = { cols: this.read.cols, rows: this.read.rows, floors: this.read.storeys.length, w: this.read.cols * C, d: this.read.rows * C, h: this.shell.rise * this.read.storeys.length }
-    this.posts.push(...addRibs(this.shell, k.ribs)); this.pillars(); if (k.panels) addPanels(this, k.panels); if (k.pieces) addPieces(this, k.pieces); if (style.town) buildTown(this, style.town); if (style.rock) this.rock = addRock(this.shell, style.rock, g.render.quality.name === 'low' ? 0.65 : 0.42); style.build?.(this); T('walls')
+    this.posts.push(...addRibs(this.shell, k.ribs)); addFrames(this.shell); this.pillars(); if (k.panels) addPanels(this, k.panels); if (k.pieces) addPieces(this, k.pieces); if (style.town) buildTown(this, style.town); if (style.rock) this.rock = addRock(this.shell, style.rock, g.render.quality.name === 'low' ? 0.65 : 0.42); style.build?.(this); T('walls')
     this.solids(); this.hangDoors(legend); this.openings(); this.furnish(themes); T('furniture')
     this.glaze(); this.lightUp(roofed); T('light')
     this.stills.finish(); this.glow.finish(this.stills.root); g.scene.add(this.stills.root); T('batches'); this.mood(); this.reflect(); T('reflections'); this.ms.all = Math.round(performance.now() - t0)
