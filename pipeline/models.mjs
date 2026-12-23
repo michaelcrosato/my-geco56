@@ -101,6 +101,7 @@ export class Pack {
     let list = [...groups.values()].map((gs) => M.weld(M.merge(gs))).filter((g) => g.idx.length); b = M.bounds(list); const extent = Math.max(...b.size), before = M.tris(list)
     for (const g of list) if (g.col && g.col.every((x) => x > 0.985)) g.col = null
     list = list.map((g) => g.col ? M.weld(g) : g)
+    for (const g of list) if (!this.materials[g.mat]) throw new Error(`${full}: there is no material ${g.mat}, only ${Object.keys(this.materials).join(' ')}`)
     // which materials need both sides
     const double = new Map(), hidden = M.backs(list, !!o.below); list.forEach((g, i) => { const cut = this.materials[g.mat].alphaMode === 'MASK'; if (cut || (o.double ?? hidden[i] > 0.02)) double.set(g.mat, true) })
     // too much detail for its size
@@ -229,7 +230,7 @@ function mergeCatalogs() {
 }
 const MAKERS = { quaternius: ['Quaternius', 'https://quaternius.com'], kaykit: ['Kay Lousberg', 'https://kaylousberg.com'], kenney: ['Kenney', 'https://kenney.nl'] }
 function credit(id, manifests) {
-  const m = Object.values(manifests).find((p) => p.id === id); if (!m) return id.startsWith('polyhaven') ? { name: 'Poly Haven models', author: 'Poly Haven', licence: 'CC0-1.0', url: 'https://polyhaven.com/models' } : id === 'mesh2motion' ? { name: 'Mesh2Motion props', author: 'Mesh2Motion', licence: 'CC0-1.0', url: 'https://github.com/scottpetrovic/mesh2motion-app' } : { name: id, author: 'Geco', licence: 'MIT', url: '' }
+  const m = Object.values(manifests).find((p) => p.id === id); if (!m) return id === 'woods' ? { name: 'Realistic trees, painted from scanned leaves and bark of ambientCG and Poly Haven', author: 'Geco; scans by Lennart Demes and Poly Haven', licence: 'CC0-1.0', url: 'https://ambientcg.com' } : id.startsWith('polyhaven') ? { name: 'Poly Haven models', author: 'Poly Haven', licence: 'CC0-1.0', url: 'https://polyhaven.com/models' } : id === 'mesh2motion' ? { name: 'Mesh2Motion props', author: 'Mesh2Motion', licence: 'CC0-1.0', url: 'https://github.com/scottpetrovic/mesh2motion-app' } : { name: id, author: 'Geco', licence: 'MIT', url: '' }
   return { name: m.name.replace(/\s*\[Standard\]|\(Superseded\)\s*|\(Legacy\)\s*/g, '').trim(), author: MAKERS[m.maker][0], licence: m.licence, url: m.page }
 }
 export const packs = () => fs.readdirSync(path.join(import.meta.dirname, 'packs')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).sort()
