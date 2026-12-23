@@ -112,7 +112,7 @@ export class MenuBox {
   /** Puts a screen over one player's part of a divided display. Gives that part. */
   part(el: HTMLElement, player?: Player) {
     const { ui } = this, { g } = ui, view = player && g.render.rigs.length > 1 ? g.render.rects()[player.view] : undefined; if (!view) return
-    el.classList.add('part'); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('short', view[3] / ui.u / k < 520); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto`; return view
+    el.classList.add('part'); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('short', view[3] / ui.u / k < 520); el.dataset.k = k.toFixed(3); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto`; return view
   }
   /** @internal answers arrive at the start of a step, so what follows runs in game time */
   tick() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
@@ -125,8 +125,8 @@ export class MenuBox {
     this.part(el, o.player)
     if (o.title) el.appendChild(div('', esc(o.title), 'h2')); if (o.text) el.appendChild(div('txt', ui.rich(o.text, o.player), 'p'))
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
-    const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level && !o.stay, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.level && !o.items.some((i) => i.label) ? 'grid' : ''} ${o.items.length > 4 ? 'many' : ''} ${o.items.some((i) => i.facts?.length) ? 'told' : ''}`), shots: Shot[] = []
-    el.dataset.layer = box.dataset.off = ''; if (o.columns && !plain) box.style.width = `calc(var(--u)*${o.columns * 190 + 24})`
+    const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level && !o.stay, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.level && !o.items.some((i) => i.label) ? 'grid' : ''} ${o.items.some((i) => i.facts?.length) ? 'told' : ''}`), shots: Shot[] = []
+    el.dataset.layer = box.dataset.off = ''
     const go = !o.live && !o.player && !S.online && !g.demo ? ui.hold() : undefined; let open = true
     const close = (id: string | null) => { if (!open) return; open = false; unfit?.(); for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
     o.items.forEach((it: LevelItem, i) => {
@@ -138,10 +138,20 @@ export class MenuBox {
     if (plain) { const p = div('ui-panel ui-slim'); p.appendChild(box); el.appendChild(p) } else el.appendChild(box)
     const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'sub ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
     ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); ui.flow(el); under?.classList.add('under')
-    // Too many for the room there is: first the cards get smaller, then they scroll, and fade where they go on.
-    const over = () => box.scrollHeight > box.clientHeight + 4, unfit = plain ? undefined : ui.onFit(() => { box.classList.remove('tight', 'over'); if (over() && !ui.short) box.classList.add('tight'); box.classList.toggle('over', over()) })
+    const unfit = plain ? undefined : ui.onFit(() => this.fill(el, box, o))
     const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined }, want = o.start ?? o.at
     ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(String(want))}"]:not(.off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.off)')); S.hints(); return { el, close }
+  }
+  /** Makes the cards as wide as the screen allows: in as few rows as they look good in, then smaller, and at last they scroll. */
+  private fill(el: HTMLElement, box: HTMLElement, o: Show) {
+    const { ui } = this, n = o.items.length, u = ui.u * +(el.dataset.k ?? 1), C = box.classList, grid = C.contains('grid'), short = ui.short || el.classList.contains('short'), gap = grid ? 10 : 14, s = getComputedStyle(el), room = (el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / u, W = room * (ui.phone || el.dataset.k ? 1 : 0.88) - 26
+    const wide = (c: number) => Math.min((W - gap * (c - 1)) / c, grid ? 150 : short ? 230 : n < 3 ? 330 : 300), over = () => { const e = [...box.children].reduce((m, c) => Math.max(m, (c as HTMLElement).offsetTop + (c as HTMLElement).offsetHeight), 0); return e + 8 * u > box.clientHeight + 2 }, least = grid ? 90 : o.level ? short ? 124 : 140 : 150
+    const put = (c: number, cls = '') => { C.remove('tight', 'over', 'strip', 'big'); if (cls) C.add(cls); const w = wide(c); C.toggle('big', w >= 230); box.style.setProperty('--cw', w.toFixed(1)); box.style.width = cls === 'strip' ? '' : `calc(var(--u)*${(w * c + gap * (c - 1) + 25).toFixed(1)})` }
+    const fits = (c: number) => { put(c); if (!over()) return true; if (short) return false; put(c, 'tight'); return !over() }, all = Array.from({ length: Math.min(n, 9) }, (_, i) => i + 1).filter((c) => !o.columns || c === Math.min(o.columns, n)), good = all.filter((c) => wide(c) >= least || c === 1)
+    for (const c of good.reverse()) if (Math.ceil(n / c) < Math.ceil(n / (c - 1)) || c === 1 || o.columns) if (fits(c)) return
+    if (short && !grid) { C.remove('tight', 'over', 'big'); box.style.width = ''; box.style.setProperty('--cw', '158'); C.add('strip'); return }
+    for (const c of all) if (wide(c) >= 112 && wide(c) < least && fits(c)) return
+    put(o.columns ?? Math.max(1, ...all.filter((c) => wide(c) >= Math.min(least, 170))), 'over')
   }
   private card(it: LevelItem, o: Show, dear: boolean, shots: Shot[]) {
     const { ui } = this, b = div('ui-card', '', 'button') as HTMLButtonElement; b.type = 'button'
