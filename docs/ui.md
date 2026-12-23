@@ -4,7 +4,7 @@
 ```ts
 g.hud.bar('health', hero)                                  // or { value, max, icon, color, segments }
 g.hud.count('coins', { value: () => coins, icon: 'coin' })
-g.hud.goal('Light the *beacons*', { of: 'beacon', done: (b) => b.data.lit })   // signs on what is left, 1 / 3; or () => `${lit} / 3`
+g.hud.goal('Wind up the *mills*', { of: 'mill', done: (m) => m.data.turns })   // signs on what is left, 1 / 3; or () => `${wound} / 3`
 g.hud.hint('[jump] twice to glide')                         // a lesson: goes once jump was used, or { done: () => glided }, or after 12 s
 g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose({ text })
 ```

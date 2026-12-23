@@ -53,7 +53,7 @@ g.sky({ space: { gas: ['#0a5c78', '#1fd1b0', '#fff0c2'], density: 0.6, dust: 0.7
 
 ## A night that matters
 ```ts
-game({ title: 'Vigil', play(g) {
+game({ title: 'Night Watch', play(g) {
   g.sky({ time: 'golden', cycle: 8, motes: 'fireflies', moteAmount: 0.7 })
   const lamp = g.light({ pos: [2, 3, 5], color: '#ffb066', power: 1.6, glow: true })
   g.update(() => { lamp.enabled = g.sky.now.dark > 0.4 })

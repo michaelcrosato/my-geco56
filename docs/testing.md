@@ -38,7 +38,7 @@ A script that stops names its line and shows a picture.
 ## Tests
 ```ts
 import { test } from 'geco/test'
-test('the first beacon can be lit', async (t, g) => { await t.use('beacon'); t.equal(g.state.lit, 1) })
+test('the first mill can be wound up', async (t, g) => { await t.use('mill'); t.equal(g.state.wound, 1) })
 test('a careless player loses', async (t, g) => { await t.until(() => g.over, 240); t.expect(!g.won) })
 test('winning opens level 2', async (t, g) => { await t.start('play', { level: 1 }); g.win({ stars: 3 }); await t.start('title'); await t.click('Play'); await t.shot('cards') })
 test('fits an upright phone', async (t) => { await t.wait(2); await t.shot('phone') }, { device: 'portrait', params: { level: 2 } })

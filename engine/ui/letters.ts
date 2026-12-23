@@ -71,5 +71,5 @@ export function lettering(text: string, maxW: number, maxH: number, o: LetterOpt
   el.style.setProperty('--n', String(total)); el.style.setProperty('--fs', `${Math.max(...sizes).toFixed(1)}px`); el.style.width = `${Math.ceil(w)}px`; el.style.height = `${Math.ceil(h)}px`; if (o.align === 'left') el.classList.add('tl-left')
   return { el, w, h, size: Math.max(...sizes), lines: lines.length }
 }
-/** Splits "Emberfall: The Last Beacon" into a main title and a second line. */
+/** Splits "Hollowmere: The Last Lamplighter" into a main title and a second line. */
 export function splitTitle(t: string): [string, string] { const m = /^(.{2,}?)\s*(?::|\s[–—-])\s+(.{2,})$/.exec(t); return m ? [m[1], m[2]] : [t, ''] }

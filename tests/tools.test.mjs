@@ -52,7 +52,7 @@ test('tests may import the files of the game and see its values; a failure names
   const { out, code } = await geco('test', dir); assert.equal(code, 1, out); assert.match(out, /ok {3}same file/); assert.match(out, /FAIL level two on a phone[\s\S]*tests\/play\.ts:7 {2}t\.expect\(false[\s\S]*on purpose/); assert.match(out, /1 of 2 tests passed/); assert.ok(!/type error/.test(out), out)
 })
 test('the first test of a new game holds for it', async () => {
-  const name = `zz-tools-${process.pid}`; dirs.push(path.join(ROOT, 'games', name)); assert.equal((await geco('new', name)).code, 0); const text = fs.readFileSync(path.join(ROOT, 'games', name, 'tests/play.ts'), 'utf8'); assert.ok(!/ember|beacon/.test(text)); const { out, code } = await geco('test', name); assert.equal(code, 0, out)
+  const name = `zz-tools-${process.pid}`; dirs.push(path.join(ROOT, 'games', name)); assert.equal((await geco('new', name)).code, 0); const text = fs.readFileSync(path.join(ROOT, 'games', name, 'tests/play.ts'), 'utf8'); assert.ok(!/found|kettle/.test(text)); const { out, code } = await geco('test', name); assert.equal(code, 0, out)
 })
 test('the audit: lists that scroll are fine, cut touch labels and faint texts are not', async () => {
   const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Looks', controls: { jump: { label: 'Dash through' }, dash: { label: 'Transmogrification' } }, play(g) { g.plane({ size: [40, 0, 40], mat: '#ffffff' })

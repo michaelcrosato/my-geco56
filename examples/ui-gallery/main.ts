@@ -2,14 +2,14 @@
 import { game, deg, THREE, type Game, type LookName, type ThemeName } from 'geco'
 
 const THEMES: Record<ThemeName, { look: LookName; time: number; ground: string; trees: string[]; hut: string; roof: string; hero: string; title: string; tag: string }> = {
-  clean: { look: 'natural', time: 15.5, ground: '#7fae58', trees: ['#4f8f3f', '#6aa64a'], hut: '#f3ead9', roof: '#c8573e', hero: '#ff8a3d', title: 'Little Kingdoms', tag: 'A quiet valley, and everything in it' },
-  storybook: { look: 'storybook', time: 17, ground: '#86a94f', trees: ['#5f8a34', '#8a9c3a', '#c98a35'], hut: '#ecd9b0', roof: '#8c4a2c', hero: '#b3361f', title: 'Emberfall', tag: 'Relight the three beacons' },
+  clean: { look: 'natural', time: 15.5, ground: '#7fae58', trees: ['#4f8f3f', '#6aa64a'], hut: '#f3ead9', roof: '#c8573e', hero: '#ff8a3d', title: 'Meadowmere', tag: 'A quiet valley, and everything in it' },
+  storybook: { look: 'storybook', time: 17, ground: '#86a94f', trees: ['#5f8a34', '#8a9c3a', '#c98a35'], hut: '#ecd9b0', roof: '#8c4a2c', hero: '#b3361f', title: 'Thornwood Tales', tag: 'Every path has a story' },
   cinematic: { look: 'cinematic', time: 17.6, ground: '#6d6a4a', trees: ['#3f4c33', '#55603a'], hut: '#8f8270', roof: '#4a3f38', hero: '#a3332a', title: 'Fall of the Ancients', tag: 'One blade remains' },
   comic: { look: 'toon', time: 14, ground: '#63c45a', trees: ['#2fa85a', '#8ad14a'], hut: '#ffe9a8', roof: '#f0483c', hero: '#18b4ff', title: 'Knockout City Kids', tag: 'Punch first, ask later' },
-  candy: { look: 'candy', time: 13, ground: '#8fe08a', trees: ['#ff8fc8', '#ffd36a', '#a4e4ff'], hut: '#fff3fb', roof: '#ff5fae', hero: '#8a3ff0', title: 'Sumo Skies', tag: 'Last one standing wins' },
+  candy: { look: 'candy', time: 13, ground: '#8fe08a', trees: ['#ff8fc8', '#ffd36a', '#a4e4ff'], hut: '#fff3fb', roof: '#ff5fae', hero: '#8a3ff0', title: 'Jelly Jamboree', tag: 'Everybody bounces' },
   craft: { look: 'diorama', time: 15, ground: '#8dbb5e', trees: ['#5a9a4c', '#7bb04e'], hut: '#f1e4c8', roof: '#d9603f', hero: '#4c9fc4', title: 'Paper Harbour', tag: 'Fold it. Float it. Trade it.' },
   neon: { look: 'neon', time: 19, ground: '#2a1f4f', trees: ['#6a2fd0', '#1f6fd0'], hut: '#3a2a66', roof: '#ff2fd0', hero: '#21e6ff', title: 'Night Drive', tag: 'Outrun the sunrise' },
-  horror: { look: 'horror', time: 18.4, ground: '#4a4d42', trees: ['#2c3029', '#383c33'], hut: '#5a564c', roof: '#33302c', hero: '#8c8578', title: 'Last Light', tag: 'Something else is awake' },
+  horror: { look: 'horror', time: 18.4, ground: '#4a4d42', trees: ['#2c3029', '#383c33'], hut: '#5a564c', roof: '#33302c', hero: '#8c8578', title: 'The Cold Ward', tag: 'Do not wake the others' },
   noir: { look: 'noir', time: 17.2, ground: '#6a6a6a', trees: ['#3a3a3a', '#4a4a4a'], hut: '#9a9a9a', roof: '#3a3a3a', hero: '#dddddd', title: 'The Long Rain', tag: 'Everybody in this town lies' },
   western: { look: 'dusty', time: 16.8, ground: '#c79a5c', trees: ['#7c8a45', '#8d9650'], hut: '#b98a56', roof: '#7a4a2a', hero: '#a93c1b', title: 'Gold of Red Rock', tag: 'Dead men dig no graves' },
   scifi: { look: 'scifi', time: 16, ground: '#8b949e', trees: ['#5b7c8c', '#6f93a3'], hut: '#d6dfe6', roof: '#3f6f8f', hero: '#4fd8ff', title: 'Orbital Drift', tag: 'Nine hours of air' },
@@ -48,28 +48,28 @@ function village(g: Game) {
 game({
   title: T.title, tagline: T.tag, look: T.look, theme: start, controls: { jump: true, attack: true, roll: true, interact: true, map: true },
   menu: {
-    levels: ['Mill Pond', 'Old Quarry', 'Beacon Hill', 'Salt Marsh', 'The Gate'].map((label, i) => ({ id: `l${i + 1}`, label })), inOrder: true,
+    levels: ['Mill Pond', 'Old Quarry', 'Windy Hill', 'Salt Marsh', 'The Gate'].map((label, i) => ({ id: `l${i + 1}`, label })), inOrder: true,
     options: { difficulty: { label: 'Difficulty', choices: ['Easy', 'Normal', 'Hard'], value: 'Normal' }, blood: { label: 'Gore', value: false } },
-    howto: ['Light the *three beacons* before nightfall.', 'Press [roll] just before a blow lands to slip past it.'], credits: 'A gallery of the interface',
+    howto: ['Wind up the *three mills* before nightfall.', 'Press [roll] just before a blow lands to slip past it.'], credits: 'A gallery of the interface',
   },
   play(g) {
     const { hero, foe, imp } = village(g); let coins = 128, t = 0
     g.hud.bar('health', { value: () => hero.hp, max: 100, icon: 'heart' }); g.hud.bar('stamina', { value: () => 0.62 + 0.3 * Math.sin(g.time), icon: 'lightning', color: '#54c26a', width: 150 })
-    g.hud.goal('Relight the *three beacons*', () => '1 / 3'); g.hud.count('coins', { value: () => coins, icon: 'coin' }); g.hud.count('keys', { value: () => 2, max: 5, icon: 'key' })
+    g.hud.goal('Wind up the *three mills*', () => '1 / 3'); g.hud.count('coins', { value: () => coins, icon: 'coin' }); g.hud.count('keys', { value: () => 2, max: 5, icon: 'key' })
     g.hud.minimap({ range: 26, icons: { coin: '#ffd23a', enemy: { color: '#ff4d4d', icon: 'skull' } } }); g.hud.boss(foe); g.hud.health(imp, { always: true })
-    g.hud.marker(foe, { icon: 'swords', color: '#e23c3c', distance: true }); g.hud.marker([40, 30], { icon: 'flag', label: 'Beacon', distance: true })
+    g.hud.marker(foe, { icon: 'swords', color: '#e23c3c', distance: true }); g.hud.marker([40, 30], { icon: 'flag', label: 'Mill', distance: true })
     g.hud.slots('bag', { items: () => [{ icon: 'sword', key: '1' }, { icon: 'bow', key: '2', count: 24 }, { icon: 'bomb', key: '3', count: 3, cooldown: 0.4 }, { icon: 'potion', key: '4', count: 2 }, null], selected: 0 })
     g.hud.prompt('Open the chest', 'interact')
     g.every(1.3, () => { foe.hurt(18); g.hud.popup(foe, 18, { crit: (t++ % 3) === 0 }); if (t % 2) hero.hurt(7) ; coins += 5; imp.hurt(4) })
     ;(g.state as any).show = (what: string) => {
-      if (what === 'say') void g.say(hero, 'The *beacons* went dark the night the bells stopped. Press [attack] when you are ready.', { portrait: true })
+      if (what === 'say') void g.say(hero, 'The *mills* stopped the night the bells fell silent. Press [attack] when you are ready.', { portrait: true })
       if (what === 'ask') void g.ask('Shall we open the old gate?', ['Open it', 'Leave it shut', 'Ask the miller'], { who: 'Old Tam', portrait: 'user' })
       if (what === 'sub') void g.say('Tam', 'Did you hear that? Something moved behind the mill.', { seconds: 6 })
       if (what === 'toast') { g.hud.toast('Checkpoint reached', { icon: 'flag', kind: 'good' }); g.hud.toast('The bridge is out', { kind: 'warn' }) }
       if (what === 'banner') g.hud.banner('Wave 3', 'Fliers incoming')
       if (what === 'shop') void g.menu({ title: 'The Blacksmith', text: 'Take your time. The iron is still warm.', money: coins, items: [{ id: 'sword', label: 'Long sword', text: 'Two hands, twice the reach.', icon: 'sword', cost: 80, stats: { Power: 0.8, Speed: 0.4 } }, { id: 'shield', label: 'Oak shield', text: 'Stops what you see coming.', icon: 'shield', cost: 45, stats: { Power: 0.1, Speed: 0.7 } }, { id: 'potion', label: 'Red tonic', text: 'Tastes of cherries. Mostly.', icon: 'potion', cost: 15 }, { id: 'crown', label: 'Crown', text: 'Heavy.', icon: 'crown', cost: 900 }] })
       if (what === 'win') g.win({ title: 'Victory!', text: 'The valley sees the morning again.', stars: 2, stats: { Time: '4:12', Coins: 248, Secrets: '2 / 3' }, delay: 0 })
-      if (what === 'lose') g.lose({ text: 'The dark took the last beacon.', stats: { Wave: 7, Kills: 41 }, delay: 0 })
+      if (what === 'lose') g.lose({ text: 'The last mill stands still.', stats: { Wave: 7, Kills: 41 }, delay: 0 })
       if (what === 'scores') g.win({ title: 'Red wins!', scores: [{ name: 'Player 1', score: 12, color: '#ff5a4e' }, { name: 'CPU 3', score: 9, color: '#ffc53a' }, { name: 'Player 2', score: 7, color: '#3f9bff' }, { name: 'CPU 4', score: 2, color: '#49cf73' }], delay: 0, next: { label: 'Next round' } })
     }
   },

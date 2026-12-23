@@ -101,11 +101,11 @@ test('a title button or a mode for one person starts a scene without lobby and c
 })
 
 test('titles of any length fit every screen in every theme, clear of the menu', async () => {
-  const names = ['Go', 'Emberfall', 'Sumo Skies', 'The Legend of the Seven Sleeping Mountains', 'Donaudampfschifffahrtsgesellschaft', 'Łódź Über Ænigma: a very long second line that goes on for a while', 'Hollowmere: The Last Lamplighter of the Drowned Valley']
+  const names = ['Go', 'Stormhold', 'Pogo Party', 'The Legend of the Seven Sleeping Mountains', 'Donaudampfschifffahrtsgesellschaft', 'Łódź Über Ænigma: a very long second line that goes on for a while', 'Hollowmere: The Last Lamplighter of the Drowned Valley']
   const s = await title({ config: `theme: 'clean', assets: ['font:*']` })
   for (const [w, h] of SIZES) {
     await resize(s, w, h); await s.page.waitForTimeout(30)
-    const bad = await s.eval((g, [list, themes, W, H]) => { const out = []; themes.forEach((t, i) => { for (const n of [list[i % 3], list[3 + (i + W) % 4]]) { g.config.title = n; g.config.tagline = 'Relight the three beacons'; g.ui.theme(t); __geco.draw(1); const m = document.querySelector('.ui-btn.main').getBoundingClientRect(); for (const e of document.querySelectorAll('.ui-logo>*')) { const a = e.getBoundingClientRect(); if (a.left < -2 || a.right > W + 2 || a.top < -4 || a.bottom > m.top + 6 || a.width < 40 || m.bottom > H) out.push(`${t} ${W}x${H} "${n.slice(0, 20)}" ${e.className}: ${[a.left, a.top, a.right, a.bottom].map(Math.round)} menu ${Math.round(m.top)}-${Math.round(m.bottom)}`) } } }); return out }, [names, Object.keys(LOOKS), w, h])
+    const bad = await s.eval((g, [list, themes, W, H]) => { const out = []; themes.forEach((t, i) => { for (const n of [list[i % 3], list[3 + (i + W) % 4]]) { g.config.title = n; g.config.tagline = 'Light the harbour lamps'; g.ui.theme(t); __geco.draw(1); const m = document.querySelector('.ui-btn.main').getBoundingClientRect(); for (const e of document.querySelectorAll('.ui-logo>*')) { const a = e.getBoundingClientRect(); if (a.left < -2 || a.right > W + 2 || a.top < -4 || a.bottom > m.top + 6 || a.width < 40 || m.bottom > H) out.push(`${t} ${W}x${H} "${n.slice(0, 20)}" ${e.className}: ${[a.left, a.top, a.right, a.bottom].map(Math.round)} menu ${Math.round(m.top)}-${Math.round(m.bottom)}`) } } }); return out }, [names, Object.keys(LOOKS), w, h])
     assert.deepEqual(bad, [])
   }
   assert.deepEqual(await s.errors(), []); await s.close()
@@ -114,7 +114,7 @@ test('titles of any length fit every screen in every theme, clear of the menu', 
 test('nothing on the display overlaps, with touch controls and a pause button, on any screen', async () => {
   const s = await play(BODY + `
     g.inputs.touchRects = () => { const w = g.ui.w, h = g.ui.h; return g.ui.touch ? [{ x: 20, y: h - 140, w: 120, h: 120 }, { x: w - 100, y: h - 100, w: 80, h: 80 }, { x: w - 190, y: h - 80, w: 60, h: 60 }, { x: w - 90, y: h - 180, w: 60, h: 60 }] : [] }
-    g.hud.bar('health', { value: () => hero.hp, max: 100, icon: 'heart' }); g.hud.bar('stamina', { value: () => 0.5, icon: 'lightning' }); g.hud.goal('Relight the three beacons before the night is over', () => '1 / 3')
+    g.hud.bar('health', { value: () => hero.hp, max: 100, icon: 'heart' }); g.hud.bar('stamina', { value: () => 0.5, icon: 'lightning' }); g.hud.goal('Wind up the three mills before the night is over', () => '1 / 3')
     g.hud.count('coins', { value: () => 1234, icon: 'coin' }); g.hud.minimap({ icons: {} }); g.hud.timer('time'); g.hud.boss(hero, 'The Guardian of the Gate'); g.hud.text('left', { value: 'Left side', at: 'left' }); g.hud.text('right', { value: 'Right side', at: 'right' })
     g.hud.count('ammo', { value: () => 24, max: 90, icon: 'bullets', at: 'bottom-right' }); g.hud.count('keys', { value: () => 2, icon: 'key', at: 'bottom-left' }); g.hud.slots('bag', { items: () => [{ icon: 'sword' }, { icon: 'bow' }, { icon: 'bomb' }, null] }); g.hud.prompt('Open the chest', 'attack')`, { config: CONFIG, device: 'phone' })
   for (const [w, h] of SIZES) {
