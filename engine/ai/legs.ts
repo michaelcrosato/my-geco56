@@ -280,7 +280,7 @@ export class Legs {
       const b = d.box; if (p.x < b[0] - 1.6 || p.x > b[3] + 1.6 || p.z < b[2] - 1.6 || p.z > b[5] + 1.6 || y < b[1] - 1.5 || y > b[4]) continue
       let ahead = false; for (let k = 0; k <= 1.5 && !ahead; k += 0.25) { const X = p.x + x * k, Z = p.z + z * k; ahead = X > b[0] - this.r && X < b[3] + this.r && Z > b[2] - this.r && Z < b[5] + this.r } if (!ahead) continue
       if (d.locked()) { this.route = null; this.direct = false; this.redo = 0; this.goal.set(Infinity, 0, 0); return }
-      const e = d.e as any, now = this.g.time; if (e.isOpen !== true && !(this.knock.e === e && now - this.knock.at < 1.2)) { this.knock.e = e; this.knock.at = now; d.open(this.e) } if (now - this.knock.at < 1.5) this.stuck = this.tried = 0; return
+      const e = d.e as any, now = this.g.time; if (e.isOpen !== true && !(this.knock.e === e && now - this.knock.at < (e.beaten ? 0.1 : 1.2))) { this.knock.e = e; this.knock.at = now; d.open(this.e) } if (now - this.knock.at < 1.5) this.stuck = this.tried = 0; return
     }
   }
   private knock: { e?: Entity; at: number } = { at: -9 }

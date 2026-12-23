@@ -44,7 +44,9 @@ export class Ring {
 const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI }
 
 /** Seconds of warning: longer for beginners and when it comes from behind the player's back. */
-const warning = (b: Brain, seconds: number) => Math.max(0.25, seconds * (1.3 - 0.6 * b.skill) * (b.watched ? 1 : 1.7))
+/** Through one's own eyes one sees less and turns slower: there is always time for a step back. */
+const eyes = (T: any) => T?.player?.camera.mode === 'first'
+const warning = (b: Brain, seconds: number) => Math.max(seconds >= 0.25 && eyes(b.target) ? 0.5 : 0.25, seconds * (1.3 - 0.6 * b.skill) * (b.watched ? 1 : 1.7))
 
 /** One blow. A character swings with its own strike(); anything else leans back, lunges and hits what is in front of it. */
 export function strike(ai: Ai, b: Brain, T: any, o: Record<string, any>): boolean {

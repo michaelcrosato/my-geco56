@@ -1,5 +1,11 @@
 {
  "words": {
+  ".door+planks": ["material:planks_dark"],
+  ".door+stone": ["material:concrete_worn"],
+  ".door+rusty": ["material:metal_painted_rusty"],
+  ".door+blast": ["material:metal_painted_rusty"],
+  ".door+manor": ["material:wood_dark"],
+  ".door+": ["material:planks_nailed"],
   ".level|.dungeon+dungeon": [
    "material:concrete_worn",
    "material:planks_nailed",

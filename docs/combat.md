@@ -22,7 +22,7 @@ Anyone can strike: `boss.strike({ move: 'heavy', damage: 30, range: 4, arc: 2.5,
 
 **Zones**: `g.zone({ pos: [0, 20], r: 4, enter: (who) => …, leave, stay, by: 'player' })` or `size: [w, h, d]`.
 
-**Checkpoints**: `g.checkpoint(shrine)` remembers the place; on death `g.after(2, () => g.respawn(hero))`.
+**Checkpoints**: `g.checkpoint('The bridge')` keeps everything for "Try again" and for Continue on the title (docs horror); `g.checkpoint(shrine)` only the place, for `g.after(2, () => g.respawn(hero))` on death.
 
 **Breaking**: `g.shatter(crate, { from: hero.pos })`. **Explosions**: `g.explode([x, y, z], { r: 5, damage: 40 })` (docs: fx).
 

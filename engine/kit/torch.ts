@@ -48,7 +48,8 @@ void main() { float z = vZ / uL, rim = pow( abs( dot( vN, vV ) ), 2.2 ), s = n( 
     const c = this.who, g = this.g, l = this.lamp, fp = c._fp?.on ? c._fp : undefined, aim = c.player && !c.player.bot ? c.aim : c.forward, eye = fp ? _w.copy(c.player!.camera.three.position) : _w.copy(c.eyes), lit = this.on && !c.hiding, by = c.alive ? undefined : fallen(g)?.by
     this.dir.lerp(aim, 1 - Math.exp(-13 * dt)).normalize(); const T = g.time; _v.copy(this.dir); if (fp) { _v.x += (noise2(T * 0.5, 1)) * 0.012; _v.y += noise2(T * 0.5, 7) * 0.012 }
     const h = g.physics.ray(eye, aim, { max: 14, ignore: [c] }), ahead = Math.min(7, h?.dist ?? 7); let wall = ahead
-    for (const side of [-0.16, 0.16]) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y, aim.x * Math.sin(side) + aim.z * Math.cos(side)); const d = g.physics.ray(eye, _s, { max: 7, ignore: [c] })?.dist ?? 7; wall = Math.min(wall, (ahead + d) / 2) } // somebody at the edge of the beam counts too this.near += (wall - this.near) * (1 - Math.exp(-7 * dt))
+    for (const side of [-0.16, 0.16]) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y, aim.x * Math.sin(side) + aim.z * Math.cos(side)); const d = g.physics.ray(eye, _s, { max: 7, ignore: [c] })?.dist ?? 7; wall = Math.min(wall, (ahead + d) / 2) } // somebody at the edge of the beam counts too
+    this.near += (wall - this.near) * (1 - Math.exp(-7 * dt))
     // A weak battery browns out and stutters; a full one never does.
     const low = isFinite(this.battery) ? clamp((0.2 - this.charge) / 0.2) : 0; if (low > 0 && this.stutter <= 0 && fxRng.next() < dt * (0.5 + low * 3)) this.stutter = 0.05 + fxRng.next() * 0.16; this.stutter -= dt; const want = lit ? (1 - low * 0.45) * (this.stutter > 0 ? 0.2 : 1) : 0; this.level = damp(this.level, want, lit ? 40 : 60, dt)
     // The eye gets used to a wall close by: without this it would be a white hole.

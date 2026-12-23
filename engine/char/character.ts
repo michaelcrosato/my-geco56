@@ -402,7 +402,7 @@ export class Character extends Entity {
     if (this.body) for (const c of this.body.colliders) c.setEnabled(false)
     const stay = this.opts.corpse ?? 4; if (this.can('die')) this.play('die', { hold: true, fade: 0.08 })
     if (stay <= 0) { this.remove(); return }
-    this.g.after(stay, () => { if (!this.alive) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!this.alive) this.remove() } }) })
+    this.g.after(stay, () => { if (!this.alive && !this.data.$stays) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!this.alive && !this.data.$stays) this.remove() } }) })
   }
   /** Brings it back to life. */
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.model.position.y = 0; this.alive = true; this.hp = hp; this.rooted = 0; this.anim.stop(undefined, 0.2); if (this.body) for (const c of this.body.colliders) c.setEnabled(true); return this }

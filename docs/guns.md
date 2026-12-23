@@ -18,18 +18,17 @@ game({ title: 'Dark Deck', look: 'horror', controls: ['fire', 'aim', 'reload', '
 - `hero.gun` is the one in hand: `loaded, spare, give(12), reloading`. `hero.guns` are all of them.
 - Shots make noise that creatures hear: `g.on('noise', (pos, loudness, by) => …)`.
 - HUD: `g.hud.crosshair('dot')`, `g.hud.text('ammo', { value: () => `${hero.gun.loaded} / ${hero.gun.spare}`, at: 'bottom-right' })`.
-- Others can shoot too: `robot.arm('laser')`, and a ranged brain uses it (docs: ai).
 
 ## Arms
-Sleeves, gloves and skin come from the character played; `arms: { sleeve, glove, skin }` or `hero.sleeves({…})` changes them, `false` leaves sleeve or glove away. Drawn looks (storybook, toon, candy …) get rounder, simpler hands. Without a gun the hands stay down and reach out for what is used; your own: `hero.reach(door, 'push')`, `'take'`, `'climb'`.
+Sleeves, gloves and skin come from the character played; `arms: { sleeve, glove, skin }` or `hero.sleeves({…})` changes them, `false` leaves sleeve or glove away. Without a gun the hands stay down and reach out for what is used; your own: `hero.reach(door, 'push')`, `'take'`, `'climb'`.
 
 ## Torch
 `hero.torch({ power, range, cone, color, battery, dust })` returns `{ on, charge, toggle() }`. With `battery` (seconds) it shows a gauge, stutters below a fifth and goes out; `charge = 1` for a new one, `hero.on('torch_empty', …)`. It is held in the left hand, also beside a pistol; two-handed guns are then held with one.
 
 ## Hurt and afraid
-- Low health shows by itself in first person and in the look horror: red edges, paler colours, heartbeat. Write no overlay of your own. `game({ pain: false })` turns it off.
+- Low health shows by itself in first person and in the look horror: red edges, paler colours, heartbeat. `game({ pain: false })` turns it off.
 - `g.dread(0..1, 'fear' | 'poison' | 'cold')` stays until you change it. All of it ends with healing, death, the end screen and the scene.
-- Dying in first person falls to the floor and turns to the killer. The end screen names it if it has a `name`; `g.lose({ by: 'the cold', tip: '…' })` says it yourself.
+- Dying in first person falls to the floor and turns to the killer. Blows and checkpoints: docs horror. The end screen names it if it has a `name`; `g.lose({ by: 'the cold', tip: '…' })` says it yourself.
 
 ## Papers
 `await g.read({ title, text, look, by, date, stamp, image, stained })`, look: letter, note, report, screen, photo, newspaper. The game stands still until it is put away (online it goes on). What was read is in the journal: action `journal`, or `g.journal()`. `keep: false` leaves it out.

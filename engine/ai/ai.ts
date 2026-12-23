@@ -44,9 +44,11 @@ export class Ai {
   /** How good computer opponents are, 0..1. From the player's difficulty option, else 0.5. Set it to change them all; new brains use it. */
   get skill(): number {
     if (this.level !== undefined) return this.level; let v: any; try { v = (this.g as any).option?.('difficulty') } catch { /* the game has no such option */ }
+    this.chosen = v !== undefined
     return this.level = typeof v === 'number' ? Math.min(1, Math.max(0, v > 1 ? v / 10 : v)) : typeof v !== 'string' ? 0.5 : /nightmare|insane|impossible|extreme|hell|master/i.test(v) ? 1 : /hard|expert|brutal|veteran|tough/i.test(v) ? 0.8 : /easy|relax|story|casual|begin|calm|kid/i.test(v) ? 0.2 : 0.5
   }
   set skill(v: number) { this.level = v }
+  /** @internal the player chose the difficulty in the menu */ chosen = false
 
   // ---- who is against whom ----
   /** Everybody a brain would harm. */
@@ -145,7 +147,10 @@ export const aiPlugin: Plugin = {
     for (const name of ['character', 'creature', 'model', 'prop', 'add', 'mesh', 'box', 'ball', 'cylinder', 'cone', 'capsule']) { const make = (g as any)[name]; if (typeof make === 'function') (g as any)[name] = Object.assign((...a: any[]) => { const last = a[a.length - 1]; if (!last?.brain || last instanceof Entity) return make.apply(g, a); const { brain, ...o } = last, e = make.apply(g, [...a.slice(0, -1), o]); if (e instanceof Entity) ai.brain(e, brain); return e }, make) }
   },
   // Guns and explosions tell of their noise by an event.
-  sceneStart(g) { g.on('noise', (at: Place, loud: number, by?: Entity) => { if (!said) g.ai.noise(at, loud, by) }) },
+  sceneStart(g) { g.on('noise', (at: Place, loud: number, by?: Entity) => { if (!said) g.ai.noise(at, loud, by) })
+    // Through one's own eyes a grab or a blow is a shock: whoever took one gets a moment to run before the next lands.
+    g.on('hurt', (e: Entity, i: any) => { const p = (e as any).player, by = i?.from as Entity | undefined; if (!p || p.bot || p.camera.mode !== 'first' || i.soft || !(i.amount > 0) || !by?.brain || by.dist(e) > 4) return; e.safe = Math.max(e.safe, 0.8); for (const b of g.ai.brains) if (b.target === e) b.spare((b.e === by ? 1.5 : 1.1) * (1.3 - 0.6 * b.skill)) })
+  },
   tick(g, dt) { g.ai.tick(dt) },
   frame(g, dt) { g.ai.frame(dt); g.ai.taps?.frame(dt) },
   sceneEnd(g) { g.ai.reset() },

@@ -56,7 +56,7 @@ export class Keyboard {
     on(document, 'pointerlockchange', (e) => {
       // Letting go on purpose, for a menu or another device, is nobody else's business.
       if (this.letting) e.stopImmediatePropagation()
-      const had = this.locked; this.locked = document.pointerLockElement === d.canvas; this.dx = this.dy = 0
+      const had = this.locked; this.locked = document.pointerLockElement === d.canvas; this.dx = this.dy = 0; this.heldAt = performance.now()
       if (this.locked) { this.ever = true; this.refusals = 0 } else if (had) { if (!this.letting) { this.lostAt = performance.now(); d.wantPause() } this.on.release() }
       this.letting = false
     })
@@ -102,13 +102,14 @@ export class Keyboard {
     if (d.key('mouse' + e.button, true, false, 'keyboard', false) !== 'taken') d.view.mouse(e.button, true)
   }
   private place(e: MouseEvent, ours: boolean) { const r = this.d.box; this.mx = e.clientX - r.left; this.my = e.clientY - r.top; this.inside = ours }
+  /** When the mouse was taken or let go. */ private heldAt = -1e4
   private moved(e: MouseEvent) {
     const d = this.d; if (d.touch.recent() || this.asking) return
     const x = e.movementX || 0, y = e.movementY || 0, first = !this.started; if (!x && !y && !first) return
     this.started = true
     if (!this.locked) this.place(e, e.target === d.canvas)
     // The very first movement is only the mouse arriving (in Chrome 159 and later it has no length), and now and then browsers report one huge jump.
-    if (!this.locked && !(this.free && d.wantsMouse())) d.view.mouseMove(); else if (!first && Math.abs(x) + Math.abs(y) < 900) { this.dx += x; this.dy += y }
+    if (!this.locked && !(this.free && d.wantsMouse())) d.view.mouseMove(); else if (!first && Math.abs(x) + Math.abs(y) < 900 && !(performance.now() - this.heldAt < 250 && Math.abs(x) + Math.abs(y) > 50) /* the pointer jumps when it is taken: nobody looked at the ceiling */) { this.dx += x; this.dy += y }
     this.movedAt = performance.now(); this.shift += Math.abs(x) + Math.abs(y); if (this.shift > 24) { this.shift = 0; d.heard(d.mousePlayer, 'keyboard') }
   }
   private wheel(e: WheelEvent) {

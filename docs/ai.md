@@ -26,7 +26,7 @@ g.brain(orc, { kind: 'melee', damage: 12, attacks: ['cone', 'charge', { kind: 'r
 
 **To show players**: `signs: true` puts ? and ! over its head, `cone: true` draws what it sees.
 **Shooting**: someone with `e.arm('rifle')` aims and fires that gun, at a third of its damage unless you set `damage`; otherwise `shot: { model: 'arrow', speed: 30 }`.
-**Difficulty** follows the menu option called `difficulty`, or set `g.ai.skill = 0.8`: quicker, better aim, one to three attackers at once. Fair by itself: every blow is announced, two never land together, the first shot misses.
+**Difficulty** follows the menu option called `difficulty`, or set `g.ai.skill = 0.8`: quicker, better aim, one to three attackers at once and, from the menu, damage and hearing. Fair by itself: every blow is announced, two never land together, the first shot misses.
 
 **Events** on the entity: `alert` (calm, suspicious, alert, lost) · `see` `lose` `hear` · `windup` ({ seconds, name, at, r }) then `attack` · `crash` `mend` `greet` `scared` `phase` `summon` `broken` (an attack was called off). **Now**: `e.brain.target`, `.sees`, `.dist`, `.level`, `.state`.
 **Noise**: running, shots and `g.noise(place, 15, hero)` are heard; walls muffle; `crouch` is nearly silent.

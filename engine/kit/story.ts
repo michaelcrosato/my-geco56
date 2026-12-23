@@ -5,6 +5,7 @@ import type { Word } from '../ui/shell'
 import { Entity } from '../core/entity'
 import { check, fail, report } from '../core/errors'
 import type { Tint } from '../core/math'
+import { installPoints, pointsReady, pointsStart, pointsTick, pointsWon } from './point'
 
 export interface ShatterOptions {
   /** About how many pieces. Default 10. */ pieces?: number
@@ -26,7 +27,7 @@ declare module '../game' {
 export const storyPlugin: Plugin = {
   name: 'story', order: -20,
   install(g) {
-    g.filming = false
+    g.filming = false; installPoints(g)
     const bars = document.createElement('div'); bars.className = 'g-bars'; bars.innerHTML = '<style>.g-bars{position:absolute;inset:0;pointer-events:none;z-index:19;overflow:hidden}.ui-open>.g-bars button{display:none}.g-bars i{position:absolute;left:0;right:0;height:11%;background:#000;transition:transform .5s ease}.g-bars i:nth-of-type(1){top:0;transform:translateY(-101%)}.g-bars i:nth-of-type(2){bottom:0;transform:translateY(101%)}.g-bars[data-on] i{transform:none}.g-bars button{--k:0;position:absolute;right:max(3%,env(safe-area-inset-right,0px));bottom:calc(5.5% - 1.2em);height:2.4em;padding:0 1.1em;border:0;border-radius:9em;font:700 max(13px,calc(15px*var(--g-u,1)))/1 var(--g-font,system-ui);color:#fff;background:linear-gradient(90deg,var(--g-accent,#fff),var(--g-accent,#fff)) 0 100%/calc(var(--k)*100%) 100% no-repeat,rgba(255,255,255,.16);visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s;cursor:pointer}.g-bars button::after{content:"";position:absolute;inset:-14px -20px}.g-bars[data-hint] button{visibility:visible;opacity:1;pointer-events:auto}.g-bars[data-go] button{color:var(--g-accent-ink,#111)}</style><i></i><i></i><button type="button" tabindex="-1"></button>'
     g.root.append(bars); const label = bars.querySelector('button')!
     // The button stands for a finger that is held long enough, so that everybody's machine hears of it when playing online.
@@ -55,6 +56,9 @@ export const storyPlugin: Plugin = {
         const d = g.box({ pos: [p.x, p.y, p.z], size: [s * g.range(0.5, 1.5), s * g.range(0.4, 1), s * g.range(0.5, 1.5)], mat: c, body: 'dynamic', mass: 1, rot: [g.range(0, 6), g.range(0, 6), 0], life: (o.seconds ?? 2.5) + g.range(0, 0.8), ghost: true, tag: 'debris', round: 0 }); d.vel.copy(v); d.body?.twist(g.range(-8, 8), g.range(-8, 8), g.range(-8, 8)); g.tween(d.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.3, { delay: Math.max(0, d.life - 0.32) }) }
     }
   },
+  sceneStart(g) { pointsStart(g); g.on('win', () => pointsWon(g)) },
+  sceneReady(g) { pointsReady(g) },
+  tick(g, dt) { pointsTick(g, dt) },
   sceneEnd(g) { g.filming = false; g.hurry = 1; const b = g.root.querySelector('.g-bars') as HTMLElement; for (const k of ['on', 'hint', 'go']) delete b.dataset[k] },
 }
 /** The colour a textured mesh mostly shows, read from its palette. */
