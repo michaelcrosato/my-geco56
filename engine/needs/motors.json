@@ -1,0 +1,106 @@
+{
+ "always": [],
+ "words": {
+  "real_sedan": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_police_car": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_pickup": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_van": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_ambulance": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_truck": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_jeep": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_bus": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_tractor": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_forklift": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_snowcat": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_motorbike": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_helicopter": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ],
+  "real_boat": [
+   "sfx:car_door_1",
+   "sfx:car_door_2"
+  ]
+ },
+ "icons": [],
+ "moves": {
+  "real_sedan": [
+   "drive"
+  ],
+  "real_police_car": [
+   "drive"
+  ],
+  "real_pickup": [
+   "drive"
+  ],
+  "real_van": [
+   "drive"
+  ],
+  "real_ambulance": [
+   "drive"
+  ],
+  "real_truck": [
+   "drive"
+  ],
+  "real_jeep": [
+   "drive"
+  ],
+  "real_bus": [
+   "drive"
+  ],
+  "real_tractor": [
+   "drive"
+  ],
+  "real_forklift": [
+   "drive"
+  ],
+  "real_snowcat": [
+   "drive"
+  ],
+  "real_motorbike": [
+   "ride"
+  ],
+  "real_helicopter": [
+   "drive"
+  ],
+  "real_boat": [
+   "drive"
+  ]
+ }
+}

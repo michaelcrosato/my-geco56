@@ -9,6 +9,7 @@ import { SHAPES } from './shapes'
 import type { Built } from './parts'
 import { DRIVERS } from './driver'
 import type { VehicleKind } from '../vehicle'
+import type { MotorModel } from './motor'
 
 export interface WheelRig { node: Object3D; r: number; x: number; y: number; z: number; steer: boolean; spin: number; drop: number; lean: boolean }
 /** The moving parts of a vehicle's model. */
@@ -19,7 +20,7 @@ export interface VehicleRig {
   rotors: { node: Object3D; axis: Vector3; speed: number }[]
   steering?: Object3D; driver?: Object3D; head?: Object3D; bars?: Object3D; turret?: Object3D; barrel?: Object3D; barrelZ: number
   muzzle?: { pivot: P3; length: number }; paint?: PaintUniforms; mesh?: SkinnedMesh; squash?: boolean
-  /** Simpler geometry for farther away, nearest first. */ lods?: BufferGeometry[]
+  /** Simpler geometry for farther away, nearest first. */ lods?: BufferGeometry[]; /** One of the library's realistic vehicles. */ motor?: MotorModel
 }
 export interface VehicleModelOptions {
   /** What to build. Default 'kart'. */

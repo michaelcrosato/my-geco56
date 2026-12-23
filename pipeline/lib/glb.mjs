@@ -71,7 +71,7 @@ export function write({ meshes, groups = [], materials }) {
   for (const m of meshes) {
     const g = m.geo, n = count(g), b = bounds([g, ...(m.lods ?? []).map((idx) => ({ ...g, idx }))]), half = Math.max(...b.size) / 2 || 1, s = half * 1.0001, mid = b.mid, q = (i, k) => Math.round((g.pos[i * 3 + k] - mid[k]) / s * 32767)
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = q(i, k); if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v }
-    const attributes = { POSITION: attribute(Int16Array, SHORT, 'VEC3', n, 8, q, { normalized: true, min: lo, max: hi }), NORMAL: attribute(Int8Array, BYTE, 'VEC3', n, 4, (i, k) => snorm8(g.nor[i * 3 + k]), { normalized: true }) }
+    const attributes = { POSITION: attribute(Int16Array, SHORT, 'VEC3', n, 8, q, { normalized: true, min: lo, max: hi }), NORMAL: m.fine /* lacquer shows every step of a rough one */ ? attribute(Int16Array, SHORT, 'VEC3', n, 8, (i, k) => Math.round(Math.max(-1, Math.min(1, g.nor[i * 3 + k])) * 32767), { normalized: true }) : attribute(Int8Array, BYTE, 'VEC3', n, 4, (i, k) => snorm8(g.nor[i * 3 + k]), { normalized: true }) }
     if (g.uv && m.uv !== false) {
       const uv = shiftUv(g, m.lods); let a = Infinity, z = -Infinity; for (const x of uv) { if (x < a) a = x; if (x > z) z = x }
       attributes.TEXCOORD_0 = a >= -1e-4 && z <= 1.0001 ? attribute(Uint16Array, USHORT, 'VEC2', n, 4, (i, k) => Math.round(clamp(uv[i * 2 + k], 0, 1) * 65535), { normalized: true })

@@ -3409,7 +3409,7 @@
     },
     {
      "name": "prop",
-     "sig": "prop(name: string, o: PropOptions & Steered): Hero  or  prop(name: string, o?: PropOptions): Prop",
+     "sig": "prop(name: string, o: PropOptions & Steered): Hero  or  prop(name: MotorName, o?: PropOptions): Motor  or  prop(name: string, o?: PropOptions): Prop",
      "doc": "Places a library model. It stands on pos and is solid unless you say body: 'none'. Search names with ./geco find",
      "file": "engine/world/props.ts"
     },
@@ -9086,6 +9086,11 @@
      "doc": ""
     },
     {
+     "name": "lights",
+     "sig": "lights(on?: boolean | MotorLights): this",
+     "doc": "Lamps of a realistic body: true for head and tail lights, or { head, tail, left, right, hazard, alarm, work }. v.lights(false) puts them out."
+    },
+    {
      "name": "lock",
      "sig": "lock: number",
      "doc": "How far missiles have locked on to the target, 0..1."
@@ -9111,6 +9116,11 @@
      "doc": "Metres from pos to the middle of the hull."
     },
     {
+     "name": "motor",
+     "sig": "motor: MotorModel",
+     "doc": "The realistic body it wears, if it has one."
+    },
+    {
      "name": "muzzle",
      "sig": "muzzle: { pos: Vector3; dir: Vector3 }",
      "doc": "Where shots leave it, and the way they go: the gun of a tank, the nose of anything else."
@@ -9129,6 +9139,11 @@
      "name": "off",
      "sig": "off(at: Vector3): number",
      "doc": "Radians between its nose and a place."
+    },
+    {
+     "name": "open",
+     "sig": "open(name?: string, on?: boolean, seconds?: number): Promise<unknown>",
+     "doc": "Opens a door, the bonnet or the boot of a realistic body: v.open('door_l'). open(name, false) shuts it."
     },
     {
      "name": "pace",
@@ -9264,6 +9279,11 @@
      "name": "view",
      "sig": "view(camera?: CameraMode | CameraOptions): this",
      "doc": "Points its player's camera at it."
+    },
+    {
+     "name": "wear",
+     "sig": "wear(amount: number): this",
+     "doc": "Rust, dirt and dents of a realistic body, 0 to 1."
     }
    ],
    "up": "Entity"
@@ -10818,7 +10838,7 @@
    "doc": "",
    "props": {
     "style": {
-     "type": "'village' | 'city'",
+     "type": "'city' | 'village'",
      "optional": true,
      "doc": "'village' for timber houses, 'city' for brick blocks. Default 'village'."
     },
@@ -16556,7 +16576,7 @@
    "doc": "",
    "props": {
     "kind": {
-     "type": "'rock' | 'ice' | 'gas' | 'lava' | 'earth' | 'moon'",
+     "type": "'rock' | 'ice' | 'lava' | 'gas' | 'earth' | 'moon'",
      "optional": true,
      "doc": "Default 'gas', a giant with bands of cloud."
     },
@@ -17202,6 +17222,31 @@
      "type": "boolean | Tint",
      "optional": true,
      "doc": "Lights the lamp, candle or torch: true, or a colour. Its place comes from the model."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Paint of a realistic vehicle (real_sedan, real_pickup …), and its second colour."
+    },
+    "accent": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rust, dirt and dents of a realistic vehicle: 0 is new, 0.5 in daily use, 1 a hulk."
+    },
+    "lights": {
+     "type": "boolean | MotorLights",
+     "optional": true,
+     "doc": "Lamps of a realistic vehicle: true for head and tail lights, or { head, tail, hazard, alarm … }."
+    },
+    "wreck": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A burnt-out vehicle without its glass."
     },
     "pos": {
      "type": "Place",
@@ -19326,7 +19371,7 @@
      "doc": "An hour from 0 to 24, or a name. Default 'afternoon'."
     },
     "weather": {
-     "type": "'dust' | 'snow' | 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
+     "type": "'snow' | 'dust' | 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
      "optional": true,
      "doc": "Default 'fair': sun and some big clouds."
     },
@@ -20893,6 +20938,21 @@
      "optional": true,
      "doc": "Shape of the built model: a name from ./geco docs vehicles, or leave it to the seed."
     },
+    "body": {
+     "type": "string",
+     "optional": true,
+     "doc": "A realistic vehicle of the library as its body, with springs, sound and speed to match: 'real_pickup', 'real_bus' …"
+    },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "Rust, dirt and dents of a realistic body: 0 is new, 1 a hulk."
+    },
+    "lights": {
+     "type": "boolean | MotorLights",
+     "optional": true,
+     "doc": "Lamps of a realistic body: true for head and tail lights, or { head, tail, hazard, alarm … }. Brake and reversing lights come by themselves."
+    },
     "number": {
      "type": "string | number",
      "optional": true,
@@ -21161,7 +21221,7 @@
      "doc": "Metres from the middle to the outermost houses. Default grows with the number of houses."
     },
     "style": {
-     "type": "'village' | 'city'",
+     "type": "'city' | 'village'",
      "optional": true,
      "doc": "'village' or 'city'. Default 'village'."
     },
@@ -21702,7 +21762,7 @@
    "doc": "calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches)."
   },
   "ArmsKind": {
-   "is": "'pulse' | 'rocket' | 'cannon' | 'beam' | 'missile' | 'bomb'",
+   "is": "'pulse' | 'cannon' | 'beam' | 'rocket' | 'missile' | 'bomb'",
    "doc": ""
   },
   "AssetKind": {
@@ -21718,11 +21778,11 @@
    "doc": ""
   },
   "Barrier": {
-   "is": "'none' | 'rail' | 'wall' | 'stones' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'light'",
+   "is": "'none' | 'rail' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
    "doc": ""
   },
   "BiomeName": {
-   "is": "'alien' | 'mushroom' | 'snow' | 'moon' | 'swamp' | 'crystal' | 'meadow' | 'autumn' | 'cherry' | 'desert' | 'jungle' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'beach' | 'island' | 'tundra' | 'farmland' | 'wasteland'",
+   "is": "'alien' | 'mushroom' | 'desert' | 'beach' | 'jungle' | 'snow' | 'moon' | 'swamp' | 'crystal' | 'meadow' | 'autumn' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'island' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
   },
   "BitName": {
@@ -21730,7 +21790,7 @@
    "doc": ""
   },
   "BoardBiome": {
-   "is": "'snow' | 'swamp' | 'meadow' | 'autumn' | 'cherry' | 'desert' | 'jungle' | 'volcano' | 'graveyard'",
+   "is": "'desert' | 'jungle' | 'snow' | 'swamp' | 'meadow' | 'autumn' | 'cherry' | 'volcano' | 'graveyard'",
    "doc": ""
   },
   "BoardEdge": {
@@ -21738,7 +21798,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'skull' | 'volcano' | 'village' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'castle' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
+   "is": "'skull' | 'castle' | 'stones' | 'volcano' | 'village' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -21834,7 +21894,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'jet' | 'spaceship' | 'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'sport' | 'prop' | 'electric'",
+   "is": "'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'jet' | 'spaceship' | 'sport' | 'prop' | 'electric'",
    "doc": ""
   },
   "EntityEvent": {
@@ -21858,7 +21918,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'pulse' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'snow' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'snow' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -21874,7 +21934,7 @@
    "doc": ""
   },
   "HazardKind": {
-   "is": "'saw' | 'laser' | 'fire' | 'roller' | 'spikes' | 'crusher' | 'blade'",
+   "is": "'saw' | 'laser' | 'roller' | 'fire' | 'spikes' | 'crusher' | 'blade'",
    "doc": ""
   },
   "HoleTop": {
@@ -21890,7 +21950,7 @@
    "doc": ""
   },
   "Landmark": {
-   "is": "'skull' | 'volcano' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
+   "is": "'skull' | 'stones' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
   },
   "Leaves": {
@@ -21902,7 +21962,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'dungeon' | 'toy' | 'village' | 'mine' | 'castle' | 'temple' | 'crypt' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'cave' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer'",
+   "is": "'scifi' | 'blocks' | 'city' | 'castle' | 'toy' | 'dungeon' | 'village' | 'mine' | 'temple' | 'crypt' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'cave' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -21932,6 +21992,10 @@
   "Mote": {
    "is": "'embers' | 'dust' | 'leaves' | 'petals' | 'fireflies' | 'ash' | 'pollen' | 'snowflakes' | 'spores'",
    "doc": ""
+  },
+  "MotorName": {
+   "is": "'real_sedan' | 'real_police_car' | 'real_pickup' | 'real_van' | 'real_ambulance' | 'real_truck' | 'real_jeep' | 'real_bus' | 'real_tractor' | 'real_forklift' | 'real_snowcat' | 'real_motorbike' | 'real_helicopter' | 'real_boat'",
+   "doc": "The realistic vehicles."
   },
   "MusicStyle": {
    "is": "'orchestral' | 'battle' | 'dungeon' | 'folk' | 'pirate' | 'chiptune' | 'synthwave' | 'lofi' | 'techno' | 'horror' | 'jazz' | 'western' | 'ambient' | 'tribal' | 'puzzle' | 'heavymetal' | 'calm' | 'funk' | 'eastern' | 'winter' | (string & {})",
@@ -21994,7 +22058,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'rock' | 'ice' | 'leaves' | 'snow' | 'water' | 'grass' | 'sand' | 'path' | 'mud' | 'dirt' | 'gravel'",
+   "is": "'rock' | 'ice' | 'dirt' | 'snow' | 'leaves' | 'water' | 'grass' | 'sand' | 'path' | 'mud' | 'gravel'",
    "doc": ""
   },
   "ThemeName": {
@@ -22006,11 +22070,11 @@
    "doc": "A colour: '#ff8800', 'gold', 0xff8800 or a three.js Color."
   },
   "TowerName": {
-   "is": "'frost' | 'fire' | 'archer' | 'cannon' | 'mage' | 'ballista' | 'tesla' | 'mortar' | 'mint' | 'banner'",
+   "is": "'frost' | 'cannon' | 'fire' | 'archer' | 'mage' | 'ballista' | 'tesla' | 'mortar' | 'mint' | 'banner'",
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'ice' | 'snow' | 'lava' | 'desert' | 'jungle' | 'toy' | 'castle' | 'beach' | 'dirt' | 'city' | 'asphalt' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'ice' | 'asphalt' | 'city' | 'dirt' | 'desert' | 'beach' | 'jungle' | 'snow' | 'castle' | 'lava' | 'toy' | 'space' | 'rainbow'",
    "doc": ""
   },
   "Tuning": {
@@ -22038,7 +22102,7 @@
    "doc": "Recorded voices, by first name."
   },
   "WaterKind": {
-   "is": "'slime' | 'ice' | 'river' | 'lava' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
+   "is": "'slime' | 'ice' | 'lava' | 'river' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
    "doc": ""
   },
   "Wave": {
@@ -22046,7 +22110,7 @@
    "doc": ""
   },
   "WeatherName": {
-   "is": "'dust' | 'snow' | 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
+   "is": "'snow' | 'dust' | 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
    "doc": ""
   },
   "XZ": {
