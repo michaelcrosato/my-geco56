@@ -72,7 +72,7 @@ export interface BrainOptions {
   notice?: number
   /** Seconds it goes on hunting somebody it no longer sees. Default 5. */
   memory?: number
-  /** Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, never in the first minute, right after a checkpoint, a new room or a paper. Default true in the look horror, for all but bosses and what g.waves and g.spawner send. */
+  /** Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, not right after a checkpoint, a new room or a paper, and in the first minute only when a new goal, a shot or a loud noise calls it. Default true in a scene that begins in the look horror, for creatures that fight by hand: not for guards, patrols, whoever has a gun, `cone` or `signs`, bosses, and what g.waves and g.spawner send. */
   hunts?: boolean
   /** Without mercy: no rhythm in the look horror, it hunts from the first second on. For a chase you stage yourself. */
   relentless?: boolean
