@@ -3468,6 +3468,38 @@
     }
    ]
   },
+  "Device": {
+   "file": "engine/kit/devices.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "done",
+     "sig": "done: boolean",
+     "doc": "Done, open, switched on."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: DeviceKind",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: DeviceOptions",
+     "doc": ""
+    },
+    {
+     "name": "set",
+     "sig": "set(on?: boolean): this",
+     "doc": "Puts it into a state without running anything: device.set(true)."
+    },
+    {
+     "name": "shelf",
+     "sig": "shelf: Vector3",
+     "doc": "Where something can lie in it or on it: on the shelf of an open safe."
+    }
+   ],
+   "up": "Entity"
+  },
   "Door": {
    "file": "engine/world/level/doors.ts",
    "doc": "A door. Walkers find it by itself; door.open(), close(), lock and unlock() are yours.",
@@ -4422,6 +4454,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "code",
+     "sig": "code(o: CodeOptions): Promise<boolean>",
+     "doc": "Asks for a code and tells whether it was found: if (await g.code({ title: 'The safe', answer: '1934' })) open(). The world waits; Back gives false. Safes and keypads ask by themselves: g.device('safe', { code: '1934' }).",
+     "file": "engine/kit/code.ts"
+    },
+    {
      "name": "cone",
      "sig": "cone(o: ShapeOptions & Steered): Hero  or  cone(o: ShapeOptions): Prop",
      "doc": "",
@@ -4486,6 +4524,12 @@
      "sig": "demo: boolean",
      "doc": "True while the play scene runs as the moving backdrop of the title screen: nobody is playing.",
      "file": "engine/ui/ui.ts"
+    },
+    {
+     "name": "device",
+     "sig": "device(kind: DeviceKind, o: DeviceOptions): Device",
+     "doc": "Something to work with that stands at the wall, moves, sounds and shows how far one is: g.device('safe', { at: l.at(2, 3), code: '1934', run: (who, safe) => g.pickup({ shape: 'key', pos: safe.shelf }) }). Kinds: safe, keypad, lever, valve, fusebox, generator.",
+     "file": "engine/kit/devices.ts"
     },
     {
      "name": "door",
@@ -4822,6 +4866,12 @@
      "sig": "over: boolean",
      "doc": "True once the round has been won or lost, until the next scene.",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "paper",
+     "sig": "paper(o: PaperOptions): Entity",
+     "doc": "A sheet of paper, a photograph or a screenful that lies in the world and is read there: g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: '…' }), or at: a place, or wall: true for a notice. Then it is in the journal and on the map.",
+     "file": "engine/kit/papers.ts"
     },
     {
      "name": "path",
@@ -15439,6 +15489,36 @@
     }
    }
   },
+  "CodeOptions": {
+   "doc": "",
+   "props": {
+    "answer": {
+     "type": "string",
+     "optional": false,
+     "doc": "What is right: digits or letters, two to eight of them."
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it says above."
+    },
+    "hint": {
+     "type": "string",
+     "optional": true,
+     "doc": "A hint below."
+    },
+    "look": {
+     "type": "'keys' | 'wheels'",
+     "optional": true,
+     "doc": "wheels to turn, or keys to press (digits only). Default wheels."
+    },
+    "wrong": {
+     "type": "() => void",
+     "optional": true,
+     "doc": "Runs at every wrong try."
+    }
+   }
+  },
   "ControlsOptions": {
    "doc": "",
    "props": {
@@ -16574,6 +16654,66 @@
      "type": "number",
      "optional": true,
      "doc": "Radians per second."
+    }
+   }
+  },
+  "DeviceOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Where, about: without rot it goes to the nearest piece of free wall and looks into the room."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way its front looks, in radians. Then it stands exactly at at."
+    },
+    "code": {
+     "type": "string",
+     "optional": true,
+     "doc": "What opens it: '1934' or 'RAVEN'. The player turns wheels or presses keys; a wrong try is heard. For safe and keypad."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Said on the prompt."
+    },
+    "hold": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the button is held; half done stays half done. 0: at once."
+    },
+    "needs": {
+     "type": "(who: any) => string | false",
+     "optional": true,
+     "doc": "What is still missing, told to whoever tries: needs: () => !s.fuse && 'A *fuse* is missing.'"
+    },
+    "when": {
+     "type": "(who: any) => boolean",
+     "optional": true,
+     "doc": "Return false and it is not offered at all."
+    },
+    "run": {
+     "type": "(who: any, self: Device) => void",
+     "optional": true,
+     "doc": "What it does, when it has moved."
+    },
+    "again": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It can be worked again and again: a lever goes to and fro, done tells which way it is."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -18718,7 +18858,7 @@
     "at": {
      "type": "Place",
      "optional": true,
-     "doc": "Where it stands. With an entity as model: where that is."
+     "doc": "Where it stands. Without rot it steps back to the nearest free wall of the room. With an entity as model: where that is."
     },
     "look": {
      "type": "Inside",
@@ -20737,6 +20877,112 @@
     }
    }
   },
+  "PaperOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where it lies, on the ground or at that height."
+    },
+    "on": {
+     "type": "{ pos: { x: number; y: number; z: number }; top?: number; yaw: number; size?: number[] } | Entity",
+     "optional": true,
+     "doc": "What it lies on: something that stands in the level (l.thing('desk')) or an entity."
+    },
+    "wall": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It hangs on the nearest wall."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "How it lies, in radians."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Said on the prompt. Default 'Read'."
+    },
+    "then": {
+     "type": "(who: any) => void",
+     "optional": true,
+     "doc": "Runs when it has been read, the first time."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "",
+     "from": "ReadOptions"
+    },
+    "text": {
+     "type": "string",
+     "optional": false,
+     "doc": "What stands on it. An empty line starts a paragraph, *stars* underline or strike home.",
+     "from": "ReadOptions"
+    },
+    "look": {
+     "type": "'note' | 'letter' | 'report' | 'screen' | 'photo' | 'newspaper'",
+     "optional": true,
+     "doc": "Default 'note'.",
+     "from": "ReadOptions"
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who signed it.",
+     "from": "ReadOptions"
+    },
+    "date": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown as the writer put it: '14 March 1987'.",
+     "from": "ReadOptions"
+    },
+    "stamp": {
+     "type": "string",
+     "optional": true,
+     "doc": "Stamped across a corner: 'CONFIDENTIAL'.",
+     "from": "ReadOptions"
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "A picture on it: a library texture or a data: address. Photos need one.",
+     "from": "ReadOptions"
+    },
+    "model": {
+     "type": "string | (() => any)",
+     "optional": true,
+     "doc": "Not a sheet but a thing, turned before the eyes with the text beneath: a library model, or a function that makes one.",
+     "from": "ReadOptions"
+    },
+    "stained": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Old blood on the sheet.",
+     "from": "ReadOptions"
+    },
+    "keep": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Kept in the journal. Default true.",
+     "from": "ReadOptions"
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The world goes on while it is read. Default: it waits for somebody who plays alone.",
+     "from": "ReadOptions"
+    }
+   }
+  },
   "PathOptions": {
    "doc": "",
    "props": {
@@ -20873,7 +21119,12 @@
     "shape": {
      "type": "PickupShape",
      "optional": true,
-     "doc": "A shape instead of a model: 'coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'."
+     "doc": "A shape instead of a model: 'coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'. 'battery' (for the torch), 'medkit' (40 health) and 'ammo' (6 rounds for the gun in hand) do their work by themselves and stay there while nobody needs them."
+    },
+    "amount": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much of a battery (0 to 1), health or rounds is in it."
     },
     "color": {
      "type": "Tint",
@@ -20933,7 +21184,7 @@
     "float": {
      "type": "boolean",
      "optional": true,
-     "doc": "Floats and turns. Default true."
+     "doc": "Floats and turns. Default true; in dark looks (horror, noir) things lie where they are."
     },
     "toss": {
      "type": "Place",
@@ -22343,6 +22594,11 @@
      "type": "string",
      "optional": true,
      "doc": "A picture on it: a library texture or a data: address. Photos need one."
+    },
+    "model": {
+     "type": "string | (() => any)",
+     "optional": true,
+     "doc": "Not a sheet but a thing, turned before the eyes with the text beneath: a library model, or a function that makes one."
     },
     "stained": {
      "type": "boolean",
@@ -26573,6 +26829,11 @@
      "optional": true,
      "doc": "Return false to say it cannot be used now."
     },
+    "needs": {
+     "type": "(who: any) => string | false",
+     "optional": true,
+     "doc": "What is still missing, said to whoever tries: needs: () => !s.key && 'It is *locked*.' Nothing then: it works."
+    },
     "run": {
      "type": "(who: any, self: any) => void",
      "optional": false,
@@ -27633,6 +27894,10 @@
    "is": "'bot' | 'touch' | 'keyboard' | 'gamepad' | 'remote' | 'online'",
    "doc": ""
   },
+  "DeviceKind": {
+   "is": "'safe' | 'keypad' | 'lever' | 'valve' | 'fusebox' | 'generator'",
+   "doc": ""
+  },
   "Difficulty": {
    "is": "'normal' | 'easy' | 'hard'",
    "doc": ""
@@ -27790,7 +28055,7 @@
    "doc": ""
   },
   "PickupShape": {
-   "is": "'coin' | 'heart' | 'key' | 'star' | 'orb' | 'gem' | 'crystal'",
+   "is": "'coin' | 'heart' | 'key' | 'star' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
    "doc": ""
   },
   "Place": {
@@ -28086,6 +28351,10 @@
   "rigOf": {
    "sig": "rigOf(model: Object3D, kind: VehicleKind): VehicleRig",
    "doc": "Works out the moving parts of a model that was not built here: anything called wheel turns."
+  },
+  "ringOf": {
+   "sig": "ringOf: (u: object, p: Player) => number",
+   "doc": ""
   },
   "smooth": {
    "sig": "smooth: (a: number, b: number, v: number) => number",

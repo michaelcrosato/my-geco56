@@ -3,7 +3,8 @@ import { Box3, Matrix4, Object3D, Quaternion, Vector3, type Mesh } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed } from '../core/errors'
-import { angleTo, clamp, wrapAngle, yawOf, type Place } from '../core/math'
+import { wallNear } from './devices'
+import { angleTo, clamp, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
 import type { CameraRig } from '../render/camera'
 import { Character } from '../char/character'
@@ -11,7 +12,7 @@ import { INTO, OUT, Shell, type Inside } from './inside'
 
 const LOOKS = { locker: { size: [0.72, 2.02, 0.66], eye: 1.52, turn: 0.6, down: 0.4 }, closet: { size: [1.1, 2.05, 0.62], eye: 1.52, turn: 0.6, down: 0.4 }, bed: { size: [1.06, 0.62, 2.05], eye: 0.21, turn: 0.75, down: 0.16 }, crate: { size: [1.15, 1.12, 1.15], eye: 0.84, turn: 0.6, down: 0.3 } } as const
 export interface HideOptions {
-  /** Where it stands. With an entity as model: where that is. */ at?: Place
+  /** Where it stands. Without rot it steps back to the nearest free wall of the room. With an entity as model: where that is. */ at?: Place
   /** What one sees from inside. Default 'locker'; with your own model what its name and shape suggest. */ look?: Inside
   /** Which way its front faces, in radians. If a wall is there, one looks out to the freest side. */ rot?: number
   /** Your own thing to hide in, instead of a built one: the name of a library model, or an entity. */ model?: Entity | string
@@ -46,9 +47,11 @@ export const hidePlugin: Plugin = {
   name: 'hide', order: 9,
   install(g) {
     const outs: Out[] = (g as any)._hidden = []
-    g.hide = (o) => {
+    g.hide = (given) => {
+      let o = given
       check(o, 'HideOptions', 'g.hide'); if (o.look) pickNamed(LOOKS, o.look, 'hiding place', 'g.hide()'); if (!o.at && !(o.model instanceof Entity)) fail('g.hide() was not told where.', "Example: g.hide({ at: [3, 4], look: 'closet' }), or g.hide({ model: wardrobe }) for a thing that stands there already.")
-      const own = o.model instanceof Entity ? o.model : typeof o.model === 'string' ? g.prop(o.model, { pos: o.at, rot: o.rot ?? 0 } as any) as unknown as Entity : undefined, first = o.look ?? 'locker', e = own ?? g.add(build(first, o.color), { pos: o.at as any, rot: o.rot ?? 0, body: 'static', shape: 'box', tag: 'hideout', name: first }), box = boxOf(e, LOOKS[first].size), look = o.look ?? (own ? guess(own, box) : first), L = LOOKS[look], bed = look === 'bed'; (e.data as any).$inside = look
+      if (o.rot === undefined && !o.model) { const w = wallNear(g, toVec(o.at!, new Vector3(), (x, z) => g.groundAt(x, z), 'g.hide at'), LOOKS[o.look ?? 'locker'].size as any); if (w) o = { ...o, at: [w.pos.x, w.pos.y, w.pos.z], rot: w.rot } }
+      const own = o.model instanceof Entity ? o.model : typeof o.model === 'string' ? g.prop(o.model, { pos: o.at, rot: o.rot ?? 0 } as any) as unknown as Entity : undefined, first = o.look ?? 'locker', e = own ?? g.add(build(first, o.color), { pos: o.at as any, rot: o.rot ?? 0, body: 'static', shape: 'box', tag: 'hideout', name: first, data: { $at: LOOKS[first].size[0] } }), box = boxOf(e, LOOKS[first].size), look = o.look ?? (own ? guess(own, box) : first), L = LOOKS[look], bed = look === 'bed'; (e.data as any).$inside = look
       const mid = new Vector3(), tall = box.max.y - box.min.y, eyes = Math.min(L.eye, tall * (bed ? 0.42 : 0.84)), H: Hideout & { seen: number } = { entity: e, breath: 1, seen: 0, leave: () => leave() }, was = new Vector3(), at = new Vector3(), _d = new Vector3(); let wait = 0, air = 0, near = 0, yaw = 0, eye = 0, limp: Out | undefined, lit = false
       // Out through its front; if that is walled up, the side one came from, or the freest one.
       const way = (from: Vector3) => {

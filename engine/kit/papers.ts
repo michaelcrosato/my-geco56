@@ -3,6 +3,13 @@ import type { Game, Plugin } from '../game'
 import { check, pickNamed } from '../core/errors'
 import { paintSheet } from './sheet'
 import { drawPlan, hasPlan, planTick } from './plan'
+import { CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three'
+import { Entity } from '../core/entity'
+import { fail } from '../core/errors'
+import { toVec, type Place } from '../core/math'
+import { lay, wallNear } from './devices'
+import { askCode, CODE_CSS } from './code'
+import { glint } from './supplies'
 
 export interface ReadOptions {
   title?: string
@@ -12,9 +19,19 @@ export interface ReadOptions {
   /** Shown as the writer put it: '14 March 1987'. */ date?: string
   /** Stamped across a corner: 'CONFIDENTIAL'. */ stamp?: string
   /** A picture on it: a library texture or a data: address. Photos need one. */ image?: string
+  /** Not a sheet but a thing, turned before the eyes with the text beneath: a library model, or a function that makes one. */ model?: string | (() => any)
   /** Old blood on the sheet. */ stained?: boolean
   /** Kept in the journal. Default true. */ keep?: boolean
   /** The world goes on while it is read. Default: it waits for somebody who plays alone. */ live?: boolean
+}
+export interface PaperOptions extends ReadOptions {
+  /** Where it lies, on the ground or at that height. */ at?: Place
+  /** What it lies on: something that stands in the level (l.thing('desk')) or an entity. */ on?: { pos: { x: number; y: number; z: number }; top?: number; yaw: number; size?: number[] } | Entity
+  /** It hangs on the nearest wall. */ wall?: boolean
+  /** How it lies, in radians. */ rot?: number
+  /** Said on the prompt. Default 'Read'. */ label?: string
+  /** Runs when it has been read, the first time. */ then?: (who: any) => void
+  tag?: string | string[]
 }
 const LOOKS = { letter: 1, note: 1, report: 1, screen: 1, photo: 1, newspaper: 1 }
 /** Fonts that the build packs with every g.read(): a hand, a typewriter, a printer and a terminal. */
@@ -32,12 +49,17 @@ const CSS = `.ui-paper .ui-panel{width:min(92vw,calc(var(--u)*640))!important;ma
 .ui-paper.screen .ui-panel{transform:none;border-radius:16px!important;overflow:hidden;box-shadow:0 0 60px rgba(60,255,130,.2),0 0 0 calc(var(--u)*10) #14171a,0 0 0 calc(var(--u)*12) #2b3034!important}.ui-paper.screen .body{filter:none}.ui-paper.screen .leaf{color:#9dffb4;text-shadow:0 0 8px rgba(110,255,150,.55);background:repeating-linear-gradient(rgba(0,0,0,.3) 0 1px,transparent 1px 3px),radial-gradient(ellipse at 50% 40%,#0d2d1a,#04100a)}.ui-paper.screen .leaf em{color:#eafff0!important;border-color:currentColor}.ui-paper.screen .leaf .sig,.ui-paper.screen .leaf .date{opacity:.8}
 @media (max-height:480px){.ui-paper .leaf{padding-top:calc(var(--u)*28);padding-bottom:calc(var(--u)*32)}.ui-paper .stamped{padding-bottom:calc(var(--u)*92)!important}}
 .ui-plan .ui-panel{width:auto!important;max-height:none!important;transform:rotate(-.5deg)}.ui-plan .plan{position:relative}.ui-plan canvas{display:block}.ui-plan .storey{position:absolute;right:10px}.ui-plan .body{overflow:visible!important}
-.ui-journal .list{display:grid;gap:.5em}`
+@media (pointer:coarse){.ui-journal .list button{min-height:44px}}
+.ui-journal .ui-panel{width:min(92vw,calc(var(--u)*620))!important;min-height:min(70%,calc(var(--u)*380))}.ui-journal .list{display:grid;gap:.4em}.ui-journal .aim{margin:0 0 1em;padding:0 0 .9em;border-bottom:1px solid var(--g-line);opacity:.9}.ui-journal .list button{display:grid;grid-template-columns:auto 1fr;column-gap:.7em;padding:.5em .8em;text-align:left;justify-content:start;align-items:center;width:100%;height:auto}.ui-journal .list button .pre{grid-column:1/-1;opacity:.62;font-size:.82em;font-weight:400;text-transform:none;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%}.ui-journal .list button>*{min-width:0}
+.ui-paper.thing .ui-panel{transform:none;width:min(88vw,calc(var(--u)*600))!important;color:#f0e9da}.ui-paper.thing .leaf{color:#f0e9da;text-align:center;padding:0 calc(var(--u)*30) calc(var(--u)*24);font-family:var(--g-font)!important;text-shadow:0 1px 3px #000}.ui-paper.thing .leaf em{color:var(--g-accent)!important;border-color:currentColor}.ui-paper.thing h2{text-align:center;font-size:1.25em!important}.ui-paper.thing .body{filter:none}.ui-paper.thing .turn{height:min(48vh,calc(var(--u)*380));display:grid;place-items:center;background:radial-gradient(ellipse 52% 50% at 50% 54%,rgba(214,200,170,.2),transparent)}.ui-paper.thing .turn{-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent)}.ui-paper.thing .turn canvas,.ui-paper.thing .turn img{width:100%!important;height:100%!important;object-fit:contain;box-shadow:none;filter:none}
+`
 export interface Paper extends ReadOptions { /** Seconds into the visit when it was read. */ at: number; /** Where the reader stood. */ where?: [number, number, number] }
 declare module '../game' {
   interface Game {
     /** Shows a sheet of paper, a screen or a photograph to read, and goes on when it is put away: await g.read({ title: 'Ward 6', look: 'report', text: '…', stamp: 'CONFIDENTIAL' }). It is kept in the journal; the game stands still meanwhile, online it goes on. */
     read(o: ReadOptions): Promise<void>
+    /** A sheet of paper, a photograph or a screenful that lies in the world and is read there: g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: '…' }), or at: a place, or wall: true for a notice. Then it is in the journal and on the map. */
+    paper(o: PaperOptions): Entity
     /** Opens the journal with everything read in this visit, and the map. The action 'journal' does it too. */ journal(): void
     /** Opens the map of the level, drawn by itself: rooms seen so far, doors, locks with their keys, papers, hiding places, the goal. The action 'map' does it too. */ map(): void
   }
@@ -46,25 +68,35 @@ const papers = (g: Game): Paper[] => (g.session as any).$papers ??= []
 export const papersPlugin: Plugin = {
   name: 'papers', order: 60,
   install(g) {
-    const style = document.createElement('style'); style.textContent = CSS; g.root.append(style)
+    const style = document.createElement('style'); style.textContent = CSS + CODE_CSS; g.root.append(style)
     const show = (o: ReadOptions, back?: () => void) => {
-      const S = g.ui.shell, rich = (t: string) => g.ui.rich(t), look = o.look ?? 'note', src = o.image ? (g.assets.has('texture', o.image) ? picture(g, o.image) : o.image) : '', text = o.text.trim().split(/\n\s*\n/).map((x) => `<p>${rich(x.trim()).replace(/\n/g, '<br>')}</p>`).join('')
-      const s = S.sheet('', '', { cls: `ui-paper ${look}`, back, game: true, live: o.live }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!, leaf = document.createElement('div'); leaf.className = `leaf${(o.stamp || o.stained) && look !== 'screen' ? ' stamped' : ''}`
+      const S = g.ui.shell, rich = (t: string) => g.ui.rich(t), look = o.look ?? 'note', thing = !!o.model, src = o.image ? (g.assets.has('texture', o.image) ? picture(g, o.image) : o.image) : '', text = o.text.trim().split(/\n\s*\n/).map((x) => `<p>${rich(x.trim()).replace(/\n/g, '<br>')}</p>`).join('')
+      const s = S.sheet('', '', { cls: `ui-paper ${thing ? 'thing' : look}`, back, game: true, live: o.live }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!, leaf = document.createElement('div'); leaf.className = `leaf${(o.stamp || o.stained) && !thing && look !== 'screen' ? ' stamped' : ''}`
       const title = o.title ? `<h2>${rich(o.title)}</h2>` : '', date = o.date ? `<p class="date">${rich(o.date)}</p>` : '', pic = src ? `<img alt="" src="${src.replace(/"/g, '&quot;')}">` : ''; leaf.innerHTML = `${look === 'letter' ? date + title : title + date}${pic}<div class="txt">${text}</div>${o.by ? `<p class="sig">${rich(o.by)}</p>` : ''}${o.stamp && look === 'screen' ? `<p class="date">[ ${rich(o.stamp)} ]</p>` : ''}`
       // What one closes it with lies beside the sheet, not on it.
-      head.querySelector('h2')!.remove(); s.el.append(head); s.body.append(leaf)
+      head.querySelector('h2')!.remove(); s.el.append(head); s.body.append(leaf); if (thing) { const box = document.createElement('div'); box.className = 'turn'; leaf.prepend(box); const shot = g.ui.studio.show(box, o.model as any, true); shot.spin = true; (s.layer as any).undo = () => shot.stop() }
       // A long one goes on: the button turns to the next part and at last puts it away. Wheel, finger, stick and arrows move it too.
       const B = s.body, rest = () => B.scrollHeight - B.clientHeight - B.scrollTop, next = () => { if (rest() > 6) { B.scrollBy({ top: B.clientHeight * 0.82, behavior: 'smooth' }); g.sfx?.(g.assets.has('sfx', 'paper_slide') ? 'paper_slide' : 'ui_move', { volume: 0.25 } as any) } else s.layer.back!() }, go = S.button(' ', 'chevron_down', next, 'goon'); s.el.append(go); let said = ''
       const tell = () => { const n = Math.max(1, Math.ceil((B.scrollHeight - 6) / Math.max(1, B.clientHeight * 0.82) - 0.22)), i = rest() <= 6 ? n : Math.min(n, 1 + Math.round(B.scrollTop / Math.max(1, B.clientHeight * 0.82))), more = rest() > 6, t = more ? `${S.word('readon')}  ${i} / ${n}` : S.word('putaway'); if (t !== said) { said = t; (go.querySelector('.bt') ?? go).textContent = t; go.classList.toggle('last', !more); s.el.classList.toggle('goes', more) } }
-      B.addEventListener('scroll', tell, { passive: true }); const press = s.layer.press; s.layer.press = (m, from, p) => { if (m === 'prev') { B.scrollBy({ top: -B.clientHeight * 0.82, behavior: 'smooth' }); return true } if (m === 'next' || m === 'other' && from.hand !== 'mouse' && from.hand !== 'touch') { next(); return true } return press?.(m, from, p) }; g.ui.nav.focus(go, true); S.hints(); leaf.style.fontFamily = FAMILY[look]
+      B.addEventListener('scroll', tell, { passive: true }); const press = s.layer.press; s.layer.press = (m, from, p) => { if (m === 'prev') { B.scrollBy({ top: -B.clientHeight * 0.82, behavior: 'smooth' }); return true } if (m === 'next' || m === 'other' && from.hand !== 'mouse' && from.hand !== 'touch') { next(); return true } return press?.(m, from, p) }; g.ui.nav.focus(go, true); S.hints(); if (!thing) leaf.style.fontFamily = FAMILY[look]
       const size = () => { const u = g.ui.u, hand = FAMILY[look] === HAND; leaf.style.setProperty('--f', String(Math.max(18, u * 20.5) * (hand ? 1.36 : look === 'screen' ? 1.26 : look === 'report' ? 0.96 : 1))); leaf.style.setProperty('--l', hand ? '1.22' : look === 'screen' ? '1.2' : '1.5') }
-      size(); if (look !== 'screen') { const c = document.createElement('canvas'), seed = `${o.title}|${o.text}`; leaf.prepend(c); let had = ''; const paint = () => { size(); const w = leaf.offsetWidth, h = leaf.offsetHeight, key = `${w}x${h}`; if (w && h && key !== had) { had = key; paintSheet(c, look, w, h, seed, { stained: o.stained, stamp: o.stamp, font: TYPE }) } }; paint(); const watch = new ResizeObserver(() => { paint(); tell() }); watch.observe(leaf); (s.layer as any).undo = () => watch.disconnect() }
+      size(); if (thing) leaf.style.setProperty('--f', String(Math.max(17, g.ui.u * 19))); else if (look !== 'screen') { const c = document.createElement('canvas'), seed = `${o.title}|${o.text}`; leaf.prepend(c); let had = ''; const paint = () => { size(); const w = leaf.offsetWidth, h = leaf.offsetHeight, key = `${w}x${h}`; if (w && h && key !== had) { had = key; paintSheet(c, look, w, h, seed, { stained: o.stained, stamp: o.stamp, font: TYPE }) } }; paint(); const watch = new ResizeObserver(() => { paint(); tell() }); watch.observe(leaf); (s.layer as any).undo = () => watch.disconnect() }
       tell(); requestAnimationFrame(tell); g.sfx?.(look === 'screen' ? 'click' : g.assets.has('sfx', 'paper_slide') ? 'paper_slide' : 'ui_open', { volume: 0.5 } as any); return s
     }
     g.read = (o) => {
       check(o, 'ReadOptions', 'g.read'); pickNamed(LOOKS, o.look ?? 'note', 'look', 'g.read()'); if (o.keep !== false) { const all = papers(g); if (!all.some((p) => p.title === o.title && p.text === o.text)) { const me = g.player?.entity; all.push({ ...o, at: g.time, where: me && [me.pos.x, me.pos.y, me.pos.z] }) } }
       if (g.demo) return Promise.resolve(); if (g.net?.status && g.net.status !== 'off') { show(o); g.emit('paper', o); return Promise.resolve() /* nobody else waits for a reader */ } return new Promise((done) => { show(o, () => { g.emit('paper', o); done() }) })
     }
+    g.paper = (o) => {
+      const { at, on, wall, rot, label, then, tag, ...page } = o; check(o, 'PaperOptions', 'g.paper'); const look = pickNamed(LOOKS, o.look ?? 'note', 'look', 'g.paper()') && (o.look ?? 'note'); if (at === undefined && !on) fail('g.paper() was not told where it lies.', "Example: g.paper({ on: l.thing('desk', { room: 'A' }), text: '…' }), or { at: l.at(3, 4), text: '…' }.")
+      const [w, h] = look === 'newspaper' ? [0.36, 0.5] : look === 'photo' ? [0.15, 0.17] : look === 'note' ? [0.17, 0.22] : look === 'screen' ? [0.3, 0.2] : [0.21, 0.297], ob = new Group(), sheet = new Mesh(new PlaneGeometry(w, h, 6, 6), new MeshStandardMaterial({ map: small(g, page as ReadOptions, w, h), color: '#817b6f', roughness: 0.95, side: 2 })), P = sheet.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) / w * 2, y = P.getY(i) / h * 2; P.setZ(i, (wall ? 0.002 : 0.004) + 0.018 * Math.max(0, x * y - 0.35) * (wall ? 1.2 : 1)) } sheet.geometry.computeVertexNormals(); sheet.castShadow = false; sheet.receiveShadow = true; ob.add(sheet)
+      const pos = new Vector3(); let turn = rot ?? ((String(o.text).length * 7) % 10 - 5) * 0.06
+      if (on) { const T = on as any, y = T.top ?? T.pos.y + (T.height ?? 0.75), d = (T.size?.[2] ?? 0.4) * 0.5 - h * 0.7; pos.set(T.pos.x + Math.sin(T.yaw) * Math.max(0, d), y + 0.004, T.pos.z + Math.cos(T.yaw) * Math.max(0, d)); turn += rot === undefined ? T.yaw : 0 } else toVec(at!, pos, (x, z) => g.groundAt(x, z), 'g.paper at'); if (!on && !wall) lay(g, pos)
+      const W = wall ? wallNear(g, pos, [w, h, 0.01], 1.5) : undefined; if (wall) { if (W) { pos.copy(W.pos); turn = W.rot } else if (pos.y - g.groundAt(pos.x, pos.z) < 0.5) pos.y += 1.5; sheet.rotation.z = rot === undefined ? 0.03 : 0 } else { sheet.rotation.x = -Math.PI / 2; pos.y += 0.003 }
+      const e = g.add(ob, { pos: [pos.x, pos.y, pos.z], rot: turn, tag: ['paper', ...(typeof tag === 'string' ? [tag] : tag ?? [])] } as any); e.name = 'paper'; e.data.$bulk = [0, 0.16]; e.data.$at = wall ? w : 0; let first = true; const dull = g.ui.grave ? glint(g, e, wall ? 0 : 0.05, 0.2) : undefined
+      g.use(e, { label: label ?? 'Read', r: 2, run: (who) => { void g.read(page as ReadOptions).then(() => { if (first) { first = false; dull?.(); then?.(who) } }) } }); return e
+    }
+    g.code = (o) => askCode(g, o)
     g.map = () => {
       const S = g.ui.shell; if (!hasPlan(g)) { S.sheet(S.word('map'), `<p>${S.word('nomap')}</p>`, { cls: 'ui-journal', game: true }); return }
       const s = S.sheet('', '', { cls: 'ui-paper ui-plan', game: true }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!; head.querySelector('h2')!.remove(); s.el.append(head); const box = document.createElement('div'); box.className = 'plan'; s.body.append(box); let floor: number | undefined
@@ -72,13 +104,19 @@ export const papersPlugin: Plugin = {
       draw(); void document.fonts?.load?.(`20px Caveat`).then(() => { if (box.isConnected) draw() }); const press = s.layer.press; s.layer.press = (m, from, p) => { if (m === 'next' || m === 'other' && from.hand !== 'mouse' && from.hand !== 'touch') { s.layer.back!(); return true } return press?.(m, from, p) }; S.hints(); g.sfx?.(g.assets.has('sfx', 'paper_slide') ? 'paper_slide' : 'ui_open', { volume: 0.4 } as any)
     }
     g.journal = () => {
-      const S = g.ui.shell, all = papers(g), s = S.sheet('Journal', all.length ? '<div class="list"></div>' : '<p>Nothing read yet.</p>', { cls: 'ui-journal', game: true }), list = s.body.querySelector('.list')
-      if (list) for (const p of all) list.append(S.button(p.title || p.text.slice(0, 32), p.look === 'photo' ? 'photo_camera' : 'paper', () => { show(p) }, 'sub')); if (hasPlan(g)) { const b = S.button(S.word('map'), 'map', () => g.map(), 'sub'); if (list) list.prepend(b); else s.body.prepend(b) } if (list) g.ui.nav.focus((list.children[1] ?? list.firstElementChild) as HTMLElement, true)
+      const S = g.ui.shell, all = papers(g), aim = g.hud?.quest?.text, s = S.sheet(S.word('journal'), `${aim ? `<p class="aim">${g.ui.rich(aim)}</p>` : ''}${all.length ? '<div class="list"></div>' : `<p>${S.word('unread')}</p>`}`, { cls: 'ui-journal', game: true }), list = s.body.querySelector('.list')
+      if (list) for (const p of all) { const b = S.button(p.title || p.text.replace(/\*/g, '').slice(0, 32), p.model ? 'search' : p.look === 'photo' ? 'photo_camera' : 'paper', () => { show(p) }, 'sub'); if (p.title) { const t = document.createElement('span'); t.className = 'pre'; t.textContent = p.text.replace(/\*/g, '').replace(/\s+/g, ' ').slice(0, 90); b.append(t) } list.append(b) } if (hasPlan(g)) { const b = S.button(S.word('map'), 'map', () => g.map(), 'sub'); if (list) list.prepend(b); else s.body.prepend(b) } if (list) g.ui.nav.focus((list.children[1] ?? list.firstElementChild) as HTMLElement, true)
     }
   },
   tick(g) { planTick(g); for (const p of g.players) p.input._own = true; if (g.inputs.index.has('map')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map')) { g.map(); break }
     if (g.inputs.index.has('journal')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('journal')) { g.journal(); break }
     for (const p of g.players) p.input._own = false },
+}
+/** The sheet as one sees it lying there: its own words, too small to read. */
+function small(g: Game, o: ReadOptions, w: number, h: number) {
+  const c = document.createElement('canvas'), look = o.look ?? 'note', W = 256, H = Math.round(W * h / w), k = globalThis.devicePixelRatio || 1; paintSheet(c, look === 'screen' ? 'report' : look, W / k, H / k, `${o.title}|${o.text}`, { stained: o.stained, stamp: o.stamp, font: TYPE }); const x = c.getContext('2d')!, s = c.width / W; x.setTransform(s, 0, 0, s, 0, 0)
+  const draw = () => { if (look === 'photo') { x.fillStyle = '#23211d'; x.fillRect(18, 18, W - 36, H - 70); x.fillStyle = 'rgba(190,180,160,.35)'; x.beginPath(); x.ellipse(W / 2, H * 0.42, 26, 34, 0, 0, 7); x.fill(); x.fillRect(W / 2 - 44, H * 0.55, 88, H * 0.14); return } const f = FAMILY[look], hand = f === HAND, size = hand ? 21 : 14; x.fillStyle = hand ? '#26305a' : '#2a2119'; x.textBaseline = 'top'; let y = 26; if (o.title) { x.font = `700 ${size * 1.25}px ${f}`; x.fillText(o.title.replace(/\*/g, ''), 28, y, W - 56); y += size * 1.9 } x.font = `${size}px ${f}`; let line = ''; for (const word of o.text.replace(/\*/g, '').split(/\s+/)) { if (x.measureText(line + word).width > W - 58) { x.fillText(line, 28, y); line = ''; y += size * 1.2; if (y > H - 34) return } line += word + ' ' } x.fillText(line, 28, y) }
+  draw(); const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t
 }
 /** A library picture as an address. */
 function picture(g: Game, name: string) { const t = g.assets.texture(name), im = t.image as ImageBitmap, c = document.createElement('canvas'); c.width = Math.min(900, im.width); c.height = Math.round(c.width * im.height / im.width); c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85) }

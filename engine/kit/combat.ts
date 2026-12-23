@@ -1,4 +1,6 @@
 // Fighting, throwing, picking up and using things: the verbs most games share.
+import { lay } from './devices'
+import { glint, SUPPLIES, supply } from './supplies'
 import { LevelThing } from '../world/level/things'
 import { Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -201,8 +203,10 @@ export interface PickupOptions {
   pos?: Place
   /** Library model, or your own three.js object. */
   model?: string | Object3D
-  /** A shape instead of a model: 'coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'. */
+  /** A shape instead of a model: 'coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'. 'battery' (for the torch), 'medkit' (40 health) and 'ammo' (6 rounds for the gun in hand) do their work by themselves and stay there while nobody needs them. */
   shape?: PickupShape
+  /** How much of a battery (0 to 1), health or rounds is in it. */
+  amount?: number
   color?: Tint
   scale?: number
   /** Who may take it: a tag. Default 'player'. */
@@ -220,7 +224,7 @@ export interface PickupOptions {
   fx?: string | false
   /** Seconds before it vanishes on its own. */
   life?: number
-  /** Floats and turns. Default true. */
+  /** Floats and turns. Default true; in dark looks (horror, noir) things lie where they are. */
   float?: boolean
   /** Is thrown from this place in an arc and lands at pos, as out of a chest. It can be taken once it has landed. */
   toss?: Place
@@ -235,7 +239,7 @@ export interface LootOptions {
   /** Who may take it: a tag. Default 'player'. */
   by?: string
 }
-export type PickupShape = 'coin' | 'gem' | 'heart' | 'star' | 'orb' | 'key' | 'crystal'
+export type PickupShape = 'coin' | 'gem' | 'heart' | 'star' | 'orb' | 'key' | 'crystal' | 'battery' | 'medkit' | 'ammo'
 export interface UseOptions {
   /** Said on the prompt: 'Open', 'Talk', 'Pull the lever'. */
   label?: string
@@ -249,6 +253,8 @@ export interface UseOptions {
   once?: boolean
   /** Return false to say it cannot be used now. */
   when?: (who: any) => boolean
+  /** What is still missing, said to whoever tries: needs: () => !s.key && 'It is *locked*.' Nothing then: it works. */
+  needs?: (who: any) => string | false | undefined
   /** What happens. */
   run: (who: any, self: any) => void
 }
@@ -289,7 +295,7 @@ declare module '../game' {
 /** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
 /** How far a thing is from being what somebody looks at with their own eyes: the angle beside it counts most, then how near it is. Of a paper on a lever the lever comes first: it can be read at any time. */
 function aside(w: any, u: Usable, d: number) {
-  let b = bulks.get(u.e); if (!b) { const x = new Box3().setFromObject(u.e._ob), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
+  let b = (u.e.data.$bulk ?? bulks.get(u.e)) as [number, number] | undefined; if (!b) { const x = new Box3().setFromObject(u.e._ob), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
   const eye = w.eyes as Vector3, to = _to.copy(u.e.pos).setY(u.e.pos.y + b[0]).sub(eye), far = Math.max(0.2, to.length()), a = Math.acos(clamp(to.dot(w.aim) / far, -1, 1))
   return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(u.o.label ?? '') ? 0.2 : 0)
 }
@@ -382,19 +388,19 @@ export const combatPlugin: Plugin = {
     }
 
     g.pickup = (o) => {
-      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color
-      if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : o.model; ob.add(m) } else ob.add(gem(g, o.shape ?? 'coin', color))
-      const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model, base = pos.y + (shape ? 0.75 : 0.15), holder = new Object3D(); holder.add(ob); ob.scale.setScalar(o.scale ?? 1)
+      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? SUPPLIES[o.shape] : undefined, float = o.float ?? !(g as any).ui?.grave
+      if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : o.model; ob.add(m) } else ob.add(kit ? supply(o.shape!) : gem(g, o.shape ?? 'coin', color))
+      const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model && !kit, base = (float ? pos : lay(g, pos)).y + (float ? shape ? 0.75 : kit ? 0.5 : 0.15 : o.shape === 'key' ? 0.03 : shape ? 0.2 : 0), holder = new Object3D(); holder.add(ob); ob.scale.setScalar(o.scale ?? 1); if (!float && o.shape === 'key') ob.rotation.x = -Math.PI / 2; if (!float) ob.rotation.y = (pos.x * 7 + pos.z * 3) % 6
       const e = new Entity(g, { pos: [pos.x, base, pos.z], tag: o.tag ?? 'pickup', life: o.life }, holder), r = o.r ?? 1, by = o.by ?? 'player', phase = (pos.x * 7 + pos.z * 3) % 6; let away = 0
-      e.data.pickup = true; const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
+      e.data.pickup = true; if (!float) glint(g, e, 0.12); const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
       g.update((dt) => {
         if (!g.entities.includes(e)) return
         if (from && up < T) { up = Math.min(T, up + dt); const k = up / T; e.pos.lerpVectors(from, land, k); e.pos.y += 4 * (0.9 + T) * k * (1 - k); e.yaw = up * 14; return }
         if (away > 0) { away -= dt; if (away <= 0) { e.visible = true; g.fx?.('appear', e.pos) } return }
-        if (o.float !== false) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
+        if (float) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
         for (const w of g.all(by)) {
           const d = Math.hypot(w.pos.x - e.pos.x, w.pos.z - e.pos.z), dy = e.pos.y - (w.pos.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
-          if (d < r + (w.radius ?? 0.4)) { if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : 'pickup'), { at: w }); if (o.fx !== false) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); return }
+          if (d < r + (w.radius ?? 0.4)) { if (kit && !kit.wants(g, w)) continue; if (kit) { kit.give(g, w, o.amount ?? kit.amount); w.player?.hud?.toast(kit.say, { icon: kit.icon, kind: 'good' }) } if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : float ? 'pickup' : 'pickup_key'), { at: w }); if (o.fx !== false && (float || o.fx)) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); return }
           if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (w.pos.x - e.pos.x) * k; e.pos.z += (w.pos.z - e.pos.z) * k }
         }
       })
@@ -456,7 +462,7 @@ export const combatPlugin: Plugin = {
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
       for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = (p.camera?.mode === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0)) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
+      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); w.reach?.(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
@@ -486,8 +492,10 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
 
 /** How far the ring of a long action has come. What was reached stays, however often one is driven off, and a blow only stops it for a moment. */
 interface RingNote { got: number; at: number; /** Let go since it was last done. */ fresh: boolean }
+/** Something is missing: the hand tries it, and whoever it belongs to is told what. */
+function refuse(g: Game, p: Player, e: Entity, what: string) { (p.entity as any)?.reach?.(e, 'push'); g.sfx?.('door_lock', { at: e, volume: 0.7 }); p.hud?.toast(what, { icon: 'lock', kind: 'warn' }); e.emit('refused', p.entity) }
 const rings = new WeakMap<object, Map<Player, RingNote>>()
-const ringOf = (u: object, p: Player) => { const r = rings.get(u)?.get(p); return r ? r.got : 0 }
+/** @internal */ export const ringOf = (u: object, p: Player) => { const r = rings.get(u)?.get(p); return r ? r.got : 0 }
 function ring(g: Game, p: Player, u: object, action: string, hold: number, dt: number): boolean {
   let all = rings.get(u); if (!all) rings.set(u, all = new Map()); let r = all.get(p); if (!r) all.set(p, r = { got: 0, at: g.time, fresh: true }); const down = p.input.down(action)
   if (!down) { r.fresh = true; return false } if (!r.fresh || g.time < ((p.data as any).$jolt ?? 0)) return false

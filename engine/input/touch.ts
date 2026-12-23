@@ -144,7 +144,7 @@ export class Touch {
     const { icon, label, count, ready, glow, show } = b.look, word = label ?? b.a.label, pic = b.more ? DOTS : iconHtml(this.d.g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
     // A long name goes on two lines under the picture.
     const brief = word.length > 9 && word.includes(' ') ? halves(word) : word, two = brief.includes('\n'), small = word.length > 7 ? ' small' : ''
-    const face = pic ? `${pic}<span${two ? ' class="two"' : ''}>${esc(brief)}</span>` : `<em class="word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
+    const face = pic ? `${pic}<span${two ? ' class="two"' : word.length > 6 && b.a.quiet ? ' style="display:block;transform:scaleX(.82)"' : ''}>${esc(brief)}</span>` : `<em class="word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
     if (b.html !== face + badge) b.el.innerHTML = (b.html = face + badge) + '<u></u>'
     const { style, classList } = b.el; style.setProperty('--c', String(ready === undefined ? 0 : 1 - clamp(ready)))
     classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('holds', !!b.look.hold); style.setProperty('--hold', `${b.look.hold ?? 0}s`); classList.toggle('off', show === false || !!b.none)

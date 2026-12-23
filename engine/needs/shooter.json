@@ -8,7 +8,10 @@
    "font:caveat",
    "font:special_elite",
    "font:vt323",
-   "font:playfair"
+   "font:playfair",
+   "icon:photo_camera",
+   "icon:paper",
+   "icon:search"
   ],
   ".dread+": [
    "sfx:gasp"
@@ -55,6 +58,68 @@
   ],
   "map": [
    "font:caveat"
+  ],
+  ".code+": [
+   "sfx:door_unlock_open",
+   "sfx:door_lock",
+   "sfx:switch_click_small",
+   "sfx:phone_keypad",
+   "sfx:beep_double",
+   "sfx:spaceship_warning_beep"
+  ],
+  ".device+safe": [
+   "sfx:door_unlock_open",
+   "sfx:door_lock",
+   "sfx:switch_click_small"
+  ],
+  ".device+keypad": [
+   "sfx:door_unlock_open",
+   "sfx:door_lock",
+   "sfx:switch_click_small",
+   "sfx:phone_keypad",
+   "sfx:beep_double",
+   "sfx:spaceship_warning_beep"
+  ],
+  ".device+lever": [
+   "sfx:switch_lever_1"
+  ],
+  ".device+valve": [
+   "sfx:gate_metal"
+  ],
+  ".device+fusebox": [
+   "sfx:switch_lever_2"
+  ],
+  ".device+generator": [
+   "model:real_generator",
+   "sfx:lever_rifle_cycle_1",
+   "sfx:car_start"
+  ],
+  ".use+:needs": [
+   "sfx:door_lock",
+   "icon:lock"
+  ],
+  ".device+:needs": [
+   "sfx:door_lock",
+   "icon:lock"
+  ],
+  ".paper+": [
+   "sfx:paper_slide",
+   "font:caveat",
+   "font:special_elite",
+   "font:vt323",
+   "font:playfair",
+   "icon:photo_camera",
+   "icon:paper",
+   "icon:search"
+  ],
+  ".pickup+": [
+   "sfx:pickup_key",
+   "icon:battery_100",
+   "icon:medkit",
+   "icon:ammo_box"
+  ],
+  ".arm+": [
+   "icon:ammo_box"
   ]
  },
  "icons": [
