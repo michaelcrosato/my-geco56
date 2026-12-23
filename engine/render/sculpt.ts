@@ -55,7 +55,7 @@ export interface WingOptions {
 const SURFACES: Record<string, { rough: number; metal: number; glow?: number; color?: string; plated?: number; /** Which scan lies over it in a level (level/fit.ts). */ skin?: number }> = {
   hull: { rough: 0.52, metal: 0.25, color: '#a9adb3', plated: 1 }, windows: { rough: 0.5, metal: 0.25, color: '#6f757e', plated: 2 },
   matte: { rough: 0.92, metal: 0, skin: 6 }, wood: { rough: 0.82, metal: 0, color: '#9a6a3c', skin: 3 }, stone: { rough: 0.95, metal: 0, color: '#9a9890', skin: 6 }, paint: { rough: 0.45, metal: 0, skin: 1 }, gloss: { rough: 0.18, metal: 0, skin: 9 }, plastic: { rough: 0.38, metal: 0, skin: 5 }, enamel: { rough: 0.24, metal: 0, skin: 7 }, leather: { rough: 0.55, metal: 0, color: '#3a2820', skin: 5 }, print: { rough: 0.95, metal: 0, color: '#c9c2ae', skin: 8 }, rubber: { rough: 0.95, metal: 0, color: '#26272b', skin: 5 }, cloth: { rough: 1, metal: 0, skin: 4 }, clay: { rough: 0.75, metal: 0, skin: 6 },
-  metal: { rough: 0.36, metal: 1, color: '#b9bec6', skin: 2 }, iron: { rough: 0.6, metal: 0.85, color: '#5b5f66', skin: 2 }, gold: { rough: 0.24, metal: 1, color: '#ffc64a' }, copper: { rough: 0.32, metal: 1, color: '#d98452', skin: 2 }, chrome: { rough: 0.06, metal: 1, color: '#eef2f6' }, glow: { rough: 0.6, metal: 0, glow: 1 }, neon: { rough: 0.6, metal: 0, glow: 2.6 }, lamp: { rough: 0.6, metal: 0, glow: 1.6, color: '#ffd98a' },
+  metal: { rough: 0.36, metal: 1, color: '#b9bec6', skin: 2 }, iron: { rough: 0.6, metal: 0.85, color: '#5b5f66', skin: 2 }, gold: { rough: 0.24, metal: 1, color: '#ffc64a' }, copper: { rough: 0.32, metal: 1, color: '#d98452', skin: 2 }, chrome: { rough: 0.06, metal: 1, color: '#eef2f6' }, flesh: { rough: 0.42, metal: 0, skin: 10, color: '#6d2a22' }, ice: { rough: 0.16, metal: 0, skin: 11, color: '#8fa9b4' }, glow: { rough: 0.6, metal: 0, glow: 1 }, neon: { rough: 0.6, metal: 0, glow: 2.6 }, lamp: { rough: 0.6, metal: 0, glow: 1.6, color: '#ffd98a' },
 }
 type V3 = [number, number, number]
 const _v = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), _c = new Color()
@@ -88,7 +88,7 @@ export class Piece {
   /** Flat facets, as if cut with a knife. */
   facets() { for (const g of this.geos) g.flat = true; return this }
 }
-interface Raw { pos: Float32Array; idx: Uint32Array | number[]; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; plated?: number; skin: number; fit?: Float32Array; flat: boolean; moved: boolean; part: string; crease: number }
+interface Raw { pos: Float32Array; idx: Uint32Array | number[]; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; plated?: number; skin: number; fit?: Float32Array; /** A colour of its own for every corner, times the paint: stains, what shimmers through ice. */ shade?: Float32Array; flat: boolean; moved: boolean; part: string; crease: number }
 const surfaceOf = (name: string, r: Raw) => { const s = SURFACES[name]; if (!s) fail(`There is no surface called "${name}".`, suggest(name, Object.keys(SURFACES))); r.rough = s.rough; r.metal = s.metal; r.glow = s.glow ?? 0; r.plated = s.plated ?? 0; r.skin = s.skin ?? 0 }
 
 /** For every corner its place on its face in metres, and how large the face is: across and up, the grain along the longer side. Nothing where a shape has no faces. */
@@ -330,7 +330,7 @@ export function finishSculpt(m: Maker, o: SculptOptions, rays: number, { lo, hi,
       const c = done[q]; if (fit && c.fit) fit.set(c.fit.subarray(0, c.pos.length / 3 * 4), v / 3 * 4); const tint = 1 + (rng.next() - 0.5) * vary, base = v / 3, t = r.top ?? r.color, metal = r.metal + (r.plated ? 2 * Math.round(clamp(o.wear ?? 0.5) * 10) : fit ? 2 * (r.skin + 16 * (q % 16)) : 0), last = r.plated ? -(plates + (r.plated > 1 ? 1000 : 0)) : r.glow; let a = Infinity, b = -Infinity; for (let i = 1; i < c.pos.length; i += 3) { a = Math.min(a, c.pos[i]); b = Math.max(b, c.pos[i]) }
       for (let i = 0; i < c.pos.length; i += 3, v += 3) {
         const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2]; n.set(c.nor[i], c.nor[i + 1], c.nor[i + 2]); const up = (y - a) / (b - a || 1), ao = r.glow ? 1 : 1 - (1 - open(x, y, z)) * shade, k = tint * (r.glow ? 1 : 1 + fade * ((y - lo) / H - 0.55) * 0.9)
-        for (let j = 0; j < 3; j++) col[v + j] = clamp((r.color[j] + (t[j] - r.color[j]) * up) * k * (ao + (1 - ao) * DEEP[j]), 0, 1.5)
+        for (let j = 0; j < 3; j++) col[v + j] = clamp((r.color[j] + (t[j] - r.color[j]) * up) * k * (c.shade ? c.shade[i + j] : 1) * (ao + (1 - ao) * DEEP[j]), 0, 1.5)
         pos[v] = x - pivot.x; pos[v + 1] = y - pivot.y; pos[v + 2] = z - pivot.z; nor[v] = n.x; nor[v + 1] = n.y; nor[v + 2] = n.z; mat[v] = r.rough; mat[v + 1] = metal; mat[v + 2] = last
       }
       for (let i = 0; i < c.idx.length; i++) idx[f++] = c.idx[i] + base
@@ -354,12 +354,12 @@ class Places {
 }
 /** Smooth shading that keeps corners sharp: faces share a normal only when they meet at a small angle. */
 function smoothNormals(r: Raw) {
-  const src = r.pos, tri = r.idx, n = tri.length, faces = n / 3, fn = new Float32Array(n), len = new Float32Array(faces), cos = Math.cos(r.crease), idx = new Uint32Array(n), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fit = r.fit && new Float32Array(n * 4), same = (v: number, i: number) => { if (r.fit) for (let q = 0; q < 4; q++) if (Math.abs(fit![v * 4 + q] - r.fit[tri[i] * 4 + q]) > 0.002) return false; return true }; let made = 0, used = 0
+  const src = r.pos, tri = r.idx, n = tri.length, faces = n / 3, fn = new Float32Array(n), len = new Float32Array(faces), cos = Math.cos(r.crease), idx = new Uint32Array(n), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fit = r.fit && new Float32Array(n * 4), shade = r.shade && new Float32Array(n * 3), same = (v: number, i: number) => { if (r.fit) for (let q = 0; q < 4; q++) if (Math.abs(fit![v * 4 + q] - r.fit[tri[i] * 4 + q]) > 0.002) return false; return true }; let made = 0, used = 0
   for (let f = 0; f < n; f += 3) {
     const a = tri[f] * 3, b = tri[f + 1] * 3, c = tri[f + 2] * 3, ux = src[b] - src[a], uy = src[b + 1] - src[a + 1], uz = src[b + 2] - src[a + 2], wx = src[c] - src[a], wy = src[c + 1] - src[a + 1], wz = src[c + 2] - src[a + 2]
     fn[f] = uy * wz - uz * wy; fn[f + 1] = uz * wx - ux * wz; fn[f + 2] = ux * wy - uy * wx; len[f / 3] = Math.sqrt(fn[f] * fn[f] + fn[f + 1] * fn[f + 1] + fn[f + 2] * fn[f + 2])
   }
-  const put = (i: number, x: number, y: number, z: number) => { const s = tri[i] * 3, v = made++ * 3; pos[v] = src[s]; pos[v + 1] = src[s + 1]; pos[v + 2] = src[s + 2]; nor[v] = x; nor[v + 1] = y; nor[v + 2] = z }
+  const put = (i: number, x: number, y: number, z: number) => { const s = tri[i] * 3, v = made++ * 3; if (r.fit) for (let q = 0; q < 4; q++) fit![made * 4 - 4 + q] = r.fit[tri[i] * 4 + q]; if (r.shade) for (let q = 0; q < 3; q++) shade![v + q] = r.shade[tri[i] * 3 + q]; pos[v] = src[s]; pos[v + 1] = src[s + 1]; pos[v + 2] = src[s + 2]; nor[v] = x; nor[v + 1] = y; nor[v + 2] = z }
   if (r.flat) for (let i = 0; i < n; i++) { const f = i - (i % 3), l = len[f / 3]; if (l < 1e-12) continue; idx[used++] = made; put(i, fn[f] / l, fn[f + 1] / l, fn[f + 2] / l) }
   else {
     // Corners at the same place (half a millimetre) get the same number. Then the faces round every place, one after the other.
@@ -374,7 +374,7 @@ function smoothNormals(r: Raw) {
       if (v < 0) { v = made; next[v] = head[p]; head[p] = v; put(i, x, y, z) } idx[used++] = v
     }
   }
-  return { pos: pos.subarray(0, made * 3), nor: nor.subarray(0, made * 3), idx: idx.subarray(0, used), fit }
+  return { pos: pos.subarray(0, made * 3), nor: nor.subarray(0, made * 3), idx: idx.subarray(0, used), fit, shade }
 }
 
 /** The pieces of a model, joined and shaded when somebody first looks: a scene may make fifty models and show ten. */
