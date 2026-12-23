@@ -69,7 +69,7 @@ export const FINISH: Record<string, Partial<Kind>> = {
   music: { wall: zone(wood('#4c3020'), 1.1, paint('#4a4478', { under: '#a0937c' })), ceil: paint('#c0b088'), floor: parquet('#8a5c38'), tall: 4.4, air: ['#0e0b16', 0.018], face: 'organ' },
   // ---- places of their own ----
   greenhouse: GREENHOUSE, shaft: SHAFT, garage: GARAGE, laundry: LAUNDRY, cinema: CINEMA, oratory: ORATORY, grotto: GROTTO,
-  snowyard: yard('snow', sheet('#6a7a80'), of('snow', 3, '#9fb4cc'), '#1a2836', { fall: 'snow', lamp: ['mast', 9, 0.6, '#ffbe74'], fairy: ['#ffb860', '#ff8a4a', '#ffd89a'], mid: 'car_sheet', back: [['real_drum_blue', 2]], corner: ['real_drum_blue', 'real_jerrycan'] }),
+  snowyard: yard('snow', sheet('#6a7a80'), of('snow', 3, '#9fb4cc'), '#1a2836', { fall: 'snow', lamp: ['mast', 9, 0.42, '#ffbe74'], fairy: ['#ffb860', '#ff8a4a', '#ffd89a'], mid: 'car_sheet', back: [['real_drum_blue', 2]], corner: ['real_drum_blue', 'real_jerrycan'] }),
   courtyard: yard('wood', brick('#6f6a64'), of('dirt', 2.6, '#6a6458', { wet: 1 }), '#101824', { fall: 'rain', fairy: ['#ffb860', '#ffd89a'], mid: 'tree_dead', corner: ['boulders', 'debris'], hang: [['vines', 3, 5]] }),
   roofyard: yard('yard', of('cinder_block', 2.4, '#7a7670'), concrete('#5c5a56', { wet: 1 }), '#14161c', { fall: 'rain', back: [['switchgear', 1], ['real_utility_box', 2]], hang: [['pipe_run', 1.4, 5]], corner: ['real_drum_blue', 'debris'] }),
   // ---- hospital ----
