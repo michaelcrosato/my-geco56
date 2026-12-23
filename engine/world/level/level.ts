@@ -120,7 +120,7 @@ export class Level {
   readonly style: Style; readonly rooms: LevelRoom[]; readonly cells: LevelCell[]; readonly doors: Door[] = []
   /** Every lamp that belongs to the place. Change power, color or on. */ readonly lamps: LevelLamp[] = []
   /** Columns, rows and storeys; width, depth and height in metres. */ readonly size: { cols: number; rows: number; floors: number; w: number; d: number; h: number }
-  /** Everything that stands, lies or hangs here: name, room, pos, yaw, top (height of its upper side), size, object; take() removes it. */ readonly things: LevelThing[] = []
+  /** Everything that stands, lies or hangs here: name, room, pos, yaw, top (height of its upper side), size, object; take() removes it. */ readonly things: LevelThing[] = []; private parked: Entity[] = []
   /** Metres per cell. */ readonly cell: number; readonly seed: number | string; readonly origin = new Vector3()
   /** Brightness of everything that belongs to the place: 1 is normal, 0 pitch dark. Fade it with g.tween(level, { power: 0.1 }, 2). */ power = 1
   /** How worn it is, 0 to 1. */ readonly wear: number
@@ -296,6 +296,10 @@ export class Level {
   place(name: string, x: number, y: number, z: number, yaw = 0, o: PlaceOptions = {}): LevelThing | undefined {
     const P = o.pose, meta = name in FURNITURE ? undefined : this.g.assets.meta('model', name); if (meta && (meta as any).mount === 'ceiling' && !P) y -= ((meta as any).low ?? 0) + (meta.size?.[1] ?? 0)
     const k = P?.k ?? o.scale ?? 1, c = Math.cos(yaw), s = Math.sin(yaw), m = P ? this.stills.matrix(x + P.aside * c + P.along * s, y + P.lift, z - P.aside * s + P.along * c, yaw + (P.spin ?? 0), P.pitch, P.roll, k) : o.stretch ? this.stills.matrix3(x, y, z, yaw, o.stretch, 1, 1) : this.stills.matrix(x, y, z, yaw, 0, o.roll ?? 0, k), put = { room: o.room ?? -1, top: o.top, far: o.far, tint: o.tint }; let size: [number, number, number], round = false, stills: Still[]
+    if ((meta as any)?.motor) { // a vehicle stays a thing of its own: its doors open and its lamps can be lit
+      const R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, e = this.g.prop(name as any, { pos: [x, y, z], rot: yaw, wear: Math.min(1, this.wear + 0.15) } as any) as unknown as Entity, [w, h, d] = meta!.size!; this.used.add(name); this.parked.push(e); const low: Low = { x, z, hx: w / 2 * 0.9, hz: d / 2 * 0.94, yaw, h: h * 0.6, round: false, floor: o.floor ?? 0 }; this.lows.push(low); this.bulk.push({ shape: 'box', x, y: y + 0.3, z, w: w * 0.86, h: h * 0.62, d: d * 0.9, yaw }); if (!R) return undefined
+      const t = new LevelThing(this, name, R, new Vector3(x, y, z), yaw, [w, h, d], y + h); t.ent = e; t.low = low; t.solid = this.bulk.length - 1; this.things.push(t); return t
+    }
     if (name in FURNITURE) { const f = this.furniture(name); size = f.size; round = f.round; stills = this.stills.object('furniture:' + name, () => f.root, m, put) } else { if (!this.g.assets.has('model', name)) { this.g.assets.need('model', name, 'level'); return undefined } size = this.g.assets.meta('model', name)!.size ?? [1, 1, 1]; round = this.g.assets.meta('model', name)!.col === 'cylinder'; stills = this.stills.model(name, m, put) }
     this.used.add(name); const [w, h, d] = size, R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, flat = (TOPS as unknown as Record<string, number[][]>)[name]?.[0], t = R && new LevelThing(this, name, R, new Vector3(x, y, z), yaw, P ? P.size : o.roll ? [h * k, w * k, d * k] : [w * k * (o.stretch ?? 1), h * k, d * k], y + (P ? P.size[1] : o.roll ? w * k / 2 : flat && flat[0] > h * 0.5 ? flat[0] * k : WALL.has(name) || (meta as any)?.mount ? h * k / 2 : h * k)); if (t) { t.stills = stills; this.things.push(t); if (o.on) { t.base = o.on; o.on.holds.push(t) } }
     if (o.low) { const low: Low = { x, z, hx: w * k / 2 * (round ? 1 : 0.94), hz: d * k / 2 * 0.94, yaw, h: h * k, round, floor: o.floor ?? 0 }; this.lows.push(low); if (t) t.low = low }
@@ -446,7 +450,7 @@ export class Level {
   /** What is cut through shows a dark, even face. */
   private section() { const C = new Cutaway(this), c = toColor(this.style.mood.air, new Color()); C.fill.copy(c); this.stills.bare(); return C }
   /** Takes the whole place out of the world. */
-  remove() { if (this.gone) return; this.gone = true; for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
+  remove() { if (this.gone) return; this.gone = true; for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.parked) e.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
   /** @internal */ dispose() { this.cutter?.dispose(); if (lit === this) { lit = undefined; carrier?.removeFromParent() } this.stills.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env !== blank) this.env?.dispose() }
 }

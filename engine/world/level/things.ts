@@ -14,7 +14,7 @@ export class LevelThing {
   /** The light it gives. Change power, color or on. */ lamp?: LevelLamp
   /** false once it has been taken. */ here = true
   /** Yours to use. */ data: Record<string, any> = {}
-  /** @internal */ stills: Still[] = []; /** @internal */ solid = -1; /** @internal */ low?: Low; private own?: Object3D; private ent?: Entity
+  /** @internal */ stills: Still[] = []; /** @internal */ solid = -1; /** @internal */ low?: Low; private own?: Object3D; /** @internal */ ent?: Entity
   constructor(private level: Level, /** Its name in the library, such as 'real_generator'. */ readonly name: string, readonly room: LevelRoom, /** Where it stands. */ readonly pos: Vector3, /** Its front looks this way. */ readonly yaw: number, /** Width, height, depth in metres. */ readonly size: [number, number, number], /** Height of its upper side in the world: what you put there stands on it. */ readonly top: number) {}
   private get g(): Game { return this.level.g }
   /** A place to stand before it, on the floor. */

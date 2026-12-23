@@ -1,7 +1,7 @@
 # Horror: realistic people, frightening creatures
 > `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` stands twitching, comes, strikes and goes again in its own way.
 
-Hands, torch, papers, hiding: docs guns. A place: docs looks.
+Hands, torch, papers, hiding: docs guns. Furnished rooms: docs levels. Outside: `g.world({ biome: 'pinewood', style: 'real', time: 'night' })`, a van: `g.prop('real_van', { lights: true })`.
 
 ## Creatures
 | | tall | |

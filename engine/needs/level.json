@@ -678,6 +678,7 @@
    "model:real_multimeter",
    "model:real_oil_can",
    "model:real_oil_tin",
+   "model:real_pickup",
    "model:real_shelf_steel_1",
    "model:real_spray_cans",
    "model:real_stool_metal_2",
@@ -1535,6 +1536,7 @@
    "model:real_oil_can",
    "model:real_oil_tin",
    "model:real_payphone",
+   "model:real_pickup",
    "model:real_radio_field",
    "model:real_rubber_boots",
    "model:real_shelf_steel_1",
@@ -1577,6 +1579,7 @@
    "model:real_chemistry_set",
    "model:real_clipboard",
    "model:real_clock_wall",
+   "model:real_crate_military",
    "model:real_crate_plastic_2",
    "model:real_desk_metal",
    "model:real_drum_blue",
@@ -1585,6 +1588,7 @@
    "model:real_food_cans",
    "model:real_food_packs",
    "model:real_fuse_box",
+   "model:real_gas_bottle",
    "model:real_generator",
    "model:real_jerrycan",
    "model:real_jerrycan_plastic",
@@ -1602,6 +1606,7 @@
    "model:real_radio_field",
    "model:real_rubber_boots",
    "model:real_shelf_steel_1",
+   "model:real_snowcat",
    "model:real_spray_cans",
    "model:real_stool_metal_2",
    "model:real_stove_barrel",
@@ -1614,6 +1619,7 @@
    "model:real_toolbox",
    "model:real_tyre",
    "model:real_vase_brass",
+   "model:real_welding_cart",
    "ambience:wind"
   ],
   ".arena+outpost": [
@@ -1641,6 +1647,7 @@
    "material:tiles_pool",
    "material:wood_dark",
    "model:cage",
+   "model:real_aircon_unit",
    "model:real_armchair",
    "model:real_barrel_explosive",
    "model:real_binder",
@@ -1670,6 +1677,7 @@
    "model:real_oil_can",
    "model:real_oil_tin",
    "model:real_payphone",
+   "model:real_pickup",
    "model:real_rubber_boots",
    "model:real_shelf_steel_1",
    "model:real_spray_cans",
@@ -1846,6 +1854,7 @@
    "model:real_oil_can",
    "model:real_oil_tin",
    "model:real_payphone",
+   "model:real_pickup",
    "model:real_shelf_steel_1",
    "model:real_spray_cans",
    "model:real_stool_metal_2",
@@ -1938,8 +1947,12 @@
   ".level|.dungeon+snowyard": [
    "material:metal_corrugated",
    "material:snow",
+   "model:real_crate_military",
    "model:real_drum_blue",
-   "model:real_jerrycan"
+   "model:real_gas_bottle",
+   "model:real_jerrycan",
+   "model:real_snowcat",
+   "model:real_welding_cart"
   ],
   ".level|.dungeon+courtyard": [
    "material:brick_old",
@@ -1948,8 +1961,8 @@
   ".level|.dungeon+roofyard": [
    "material:cinder_block",
    "material:concrete_worn",
-   "model:real_drum_blue",
-   "model:real_utility_box"
+   "model:real_aircon_unit",
+   "model:real_drum_blue"
   ],
   ".door+planks": [
    "material:planks_dark"
