@@ -15520,7 +15520,12 @@
     "wrong": {
      "type": "() => void",
      "optional": true,
-     "doc": "Runs at every wrong try."
+     "doc": "Runs at every wrong try; online only on the machine of whoever tries, so for looks and sounds."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Who is asked, when several play."
     }
    }
   },

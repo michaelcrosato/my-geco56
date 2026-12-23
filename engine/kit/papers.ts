@@ -8,7 +8,7 @@ import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { toVec, type Place } from '../core/math'
 import { lay, wallNear } from './devices'
-import { askCode, CODE_CSS } from './code'
+import { askCode, CODE_CSS, online } from './code'
 import { glint } from './supplies'
 
 export interface ReadOptions {
@@ -94,7 +94,7 @@ export const papersPlugin: Plugin = {
       if (on) { const T = on as any, y = T.top ?? T.pos.y + (T.height ?? 0.75), d = (T.size?.[2] ?? 0.4) * 0.5 - h * 0.7; pos.set(T.pos.x + Math.sin(T.yaw) * Math.max(0, d), y + 0.004, T.pos.z + Math.cos(T.yaw) * Math.max(0, d)); turn += rot === undefined ? T.yaw : 0 } else toVec(at!, pos, (x, z) => g.groundAt(x, z), 'g.paper at'); if (!on && !wall) lay(g, pos); if (thing && wall) fail('g.paper(): a thing cannot hang on the wall.', 'Leave wall out, or leave model out.')
       const W = wall ? wallNear(g, pos, [w, h, 0.01], 1.5) : undefined; if (wall) { if (W) { pos.copy(W.pos); turn = W.rot } else if (pos.y - g.groundAt(pos.x, pos.z) < 0.5) pos.y += 1.5; sheet.rotation.z = rot === undefined ? 0.03 : 0 } else { sheet.rotation.x = -Math.PI / 2; pos.y += 0.003 }
       const e = g.add(ob, { pos: [pos.x, pos.y, pos.z], rot: turn, tag: ['paper', ...(typeof tag === 'string' ? [tag] : tag ?? [])] } as any); e.name = 'paper'; e.data.$bulk = [0, 0.16]; e.data.$at = wall ? w : 0; let first = true; const dull = g.ui.grave ? glint(g, e, wall ? 0 : 0.05, 0.2) : undefined
-      g.use(e, { label: label ?? (thing ? 'Look at it' : 'Read'), r: 2.4, run: (who) => { void g.read(page as ReadOptions).then(() => { if (first) { first = false; dull?.(); then?.(who) } }) } }); return e
+      g.use(e, { label: label ?? (thing ? 'Look at it' : 'Read'), r: 2.4, run: (who) => { if (online(g)) { if (who.player?.local) void g.read(page as ReadOptions); if (first) { first = false; dull?.(); then?.(who) } return } void g.read(page as ReadOptions).then(() => { if (first) { first = false; dull?.(); then?.(who) } }) } }); return e
     }
     g.code = (o) => askCode(g, o)
     g.map = () => {

@@ -8,7 +8,7 @@ import { finishSculpt, Maker } from '../render/sculpt'
 import type { Character } from '../char/character'
 import { ringOf } from './combat'
 import { glints } from './supplies'
-import { askCode } from './code'
+import { askCode, online } from './code'
 
 interface Kind { /** Width, height, depth. */ size: [number, number, number]; /** Hangs on the wall this high, measured to its middle. */ hung?: number; label: string; hold?: number; /** Heard while it is worked, and how often. */ works?: [string, number, number]; done: [string, number]; /** Metres at which it is heard when it is done. */ noise: number }
 const KINDS = {
@@ -122,7 +122,7 @@ export const devicesPlugin: Plugin = {
       if (kind === 'keypad') { e.lamp = new Mesh(new SphereGeometry(0.007, 10, 8), new MeshBasicMaterial({ color: RED })); e.lamp.position.set(0.045, 0.08, 0.021); e.lamp.userData.noCollide = true; ob.add(e.lamp) } pose(e, 0); let trying = false
       const finish = (who: any) => { e.done = !e.done; g.sfx?.(K.done[0] as any, { at: e, pitch: K.done[1] }); if (e.done) g.noise?.(e.pos, K.noise, who); e.due = kind === 'safe' ? 0.75 : 0.25; e.data.$by = who }
       g.use(e, { label: o.label ?? K.label, hold: (o.code ? 0 : o.hold ?? K.hold) || undefined, needs: o.needs, when: (who) => (!e.done || !!o.again) && !e.due && !trying && (!o.when || o.when(who)), run: (who: Character) => {
-        if (!o.code) { finish(who); return } trying = true; void askCode(g, { title: o.label ?? K.label, answer: o.code, look: kind === 'safe' ? 'wheels' : 'keys', wrong: () => { g.noise?.(e.pos, 9, who) } }).then((ok) => { trying = false; if (ok && e.alive) finish(who) })
+        if (!o.code) { finish(who); return } trying = true; void askCode(g, { title: o.label ?? K.label, answer: o.code, look: kind === 'safe' ? 'wheels' : 'keys', player: who.player, wrong: () => { if (!online(g)) g.noise?.(e.pos, 9, who) } }).then((ok) => { trying = false; if (ok && e.alive) finish(who) })
       } }); return e
     }
   },
