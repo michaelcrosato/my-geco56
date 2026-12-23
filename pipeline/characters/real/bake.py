@@ -57,7 +57,7 @@ class Body:
         """Hides what is covered and pulls in what pokes through. Pieces later in the list lie further out."""
         for p in s.pieces:
             if p.name == 'skin' and s.hidden and not p.o.get('whole'): h = np.isin(p.v, list(s.hidden)); p.keep(~h[p.Q].all(1))
-        solid = [p for p in s.pieces if p.kind in ('skin', 'cloth') and not p.o.get('loose')]
+        solid = [p for p in s.pieces if p.kind in ('skin', 'cloth', 'rag') and not (p.o.get('loose') and p.kind == 'cloth')]
         for i, p in enumerate(solid):
             over = [q for q in solid[i + 1:]]
             if not over: continue
@@ -65,8 +65,8 @@ class Body:
             for q in over:
                 t = q.tris(); qn = normals(q.P, t, q.weld()); B3 = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1 / 3,) * 3, (0.5, 0.5, 0), (0.5, 0, 0.5), (0, 0.5, 0.5), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6)]; S = np.concatenate([np.einsum('k,ikj->ij', np.array(b), q.P[t]) for b in B3]); SN = unit(np.concatenate([np.einsum('k,ikj->ij', np.array(b), qn[t]) for b in B3])); e = np.sort(np.concatenate([q.weld()[q.Q[:, [a, (a + 1) % 4]]] for a in range(4)]), 1); e = e[e[:, 0] != e[:, 1]]; eu, ec = np.unique(e, axis=0, return_counts=True); rim = np.unique(eu[ec == 1]); far = cKDTree(q.P[np.isin(q.weld(), rim)]) if len(rim) else None
                 d, k = cKDTree(S).query(p.P, distance_upper_bound=0.05); hit = np.isfinite(d); k = np.where(hit, k, 0); out = ((S[k] - p.P) * N).sum(1); same = (SN[k] * N).sum(1) > 0.1; near = hit & same; aside = np.linalg.norm((S[k] - p.P) - out[:, None] * N, axis=1)
-                poke = near & (((p.P - S[k]) * SN[k]).sum(1) > -0.003) & (d < 0.022); safe = far.query(p.P)[0] > 0.022 if far else np.ones(len(p.P), bool); m = poke & (far.query(p.P)[0] > 0.004 if far else True); p.P[m] = S[k][m] - SN[k][m] * 0.0045; cov |= near & safe & (aside < np.where((far.query(p.P)[0] if far else 1) < 0.07, 0.013, 0.04)) & ((out > -0.004) | poke)
-            if not p.o.get('whole'): p.keep(~cov[p.Q].all(1))
+                poke = near & (((p.P - S[k]) * SN[k]).sum(1) > -0.003) & (d < 0.022); safe = far.query(p.P)[0] > 0.022 if far else np.ones(len(p.P), bool); m = poke & (far.query(p.P)[0] > 0.004 if far else True); p.P[m] = S[k][m] - SN[k][m] * 0.0045; cov |= (q.kind != 'rag') & near & safe & (aside < np.where((far.query(p.P)[0] if far else 1) < 0.07, 0.013, 0.04)) & ((out > -0.004) | poke)
+            if not p.o.get('whole') and p.kind != 'rag': p.keep(~cov[p.Q].all(1))
         s.pieces = [p for p in s.pieces if len(p.Q)]
     def pose(s, spec):
         """Turns, stretches and thins bones: { bone: dict(rot=(x, y, z) degrees, len=, fat=, move=) }. The clothes go along."""

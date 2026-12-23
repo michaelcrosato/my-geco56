@@ -63,15 +63,16 @@ def skin(at, o):
     if lips: k = np.clip(near(at, np.array([0, mouth['y'], mouth['z'] + 0.004]), mouth['w'] * 0.75) * 1.4 - 0.35, 0, 1) * step(0.012, 0.005, np.abs(P[:, 1] - mouth['y'])); c = mix(c, c * hexc(lips) * 1.3, k * 0.6); rough = rough - 0.12 * k
     if 'beard' in o: J0 = J['head']; k = M['head'] * step(0.0, 0.035, P[:, 2] - J0[2]) * (1 - step(mouth['y'] + 0.016, mouth['y'] + 0.03, P[:, 1] - 0.35 * np.maximum(0, np.abs(P[:, 0]) - 0.03))) * (0.8 + 0.2 * fbm(P, 45, 2, 121)); f = 0.5 + 0.5 * noise(P * [1, 0.35, 1], 900, 122); lipz = near(at, np.array([0, mouth['y'], mouth['z'] + 0.004]), 0.021) * step(0.011, 0.006, np.abs(P[:, 1] - mouth['y'])); k = k * (1 - np.clip(lipz * 1.8, 0, 1)); c = mix(c, hexc(o['beard']) * (0.6 + 0.7 * f)[:, None], k * o.get('bearded', 0.45) * (0.55 + 0.45 * f)); h += k * f * 0.0004; rough = rough + 0.15 * k
     if g('wet'): d = fbm(P, 55, 3, 131); rough = rough * (1 - g('wet')) + g('wet') * (0.2 + 0.13 * d); c = c * (1 - 0.18 * g('wet')); drop = step(0.8, 0.95, noise(P * [1, 0.45, 1], 210, 132)); h += drop * 0.0006 * g('wet')
-    if g('frost'): k = step(-0.15, 0.6, fbm(P, 18, 4, 141) + 0.6 * np.clip(N[:, 1], -0.3, 1) + g('frost') - 0.7); f = 0.8 + 0.2 * noise(P, 700, 142); c = mix(c, hexc('#c9dbe6') * f[:, None], k * 0.85); h += k * (0.001 + 0.0006 * noise(P, 380, 143)); rough = rough * (1 - k) + 0.62 * k
+    if g('frost'): k = step(-0.05, 0.9, fbm(P, 30, 5, 141) + 0.6 * np.clip(N[:, 1], -0.3, 1) + g('frost') - 0.7); f = 0.8 + 0.2 * noise(P, 700, 142); c = mix(c, hexc('#93a7b6') * f[:, None], k * 0.7); h += k * (0.001 + 0.0006 * noise(P, 380, 143)); rough = rough * (1 - k) + 0.62 * k
     return dict(col=c, h=h, rough=np.clip(rough, 0.08, 1), metal=0)
 gaussish = lambda v: v * v * (3 - 2 * v)
 
 def grime(at, o, c, h, rough):
     g = lambda k, d=0: o.get(k, d); P = at.P
     above = lambda f, share, soft: step(*(np.quantile(f, 1 - min(0.97, share)) + np.array([-soft, soft])), f)  # covers this share of the piece
-    if g('dirt'): f = fbm(P, 9, 5, 151) + 0.35 * (1 - step(0, 0.6, P[:, 1])); k = above(f, 0.8 * g('dirt'), 0.38) * (0.35 + 0.65 * g('dirt')); c = mix(c, hexc(o.get('dirty', '#372c20')) * (0.85 + 0.25 * fbm(P, 80, 2, 152))[:, None], k * 0.7); rough = rough * (1 - k) + 0.88 * k
-    if g('blood'): f = fbm(P * [1, 0.55, 1], 7, 5, o.get('seed', 0) + 161); k = above(f, 0.55 * g('blood'), 0.035); sp = step(0.75, 0.82, noise(P, 75, 162)) * above(f, 1.3 * g('blood'), 0.1); k = np.clip(np.maximum(k, sp), 0, 1); wetb = step(0.55, 0.9, 0.5 + 0.5 * fbm(P, 20, 2, 163)); c = mix(c, mix(OLD, BLOOD, wetb) * (0.9 + 0.2 * f)[:, None], k * (0.8 + 0.13 * wetb)); rough = rough * (1 - k) + (0.62 - 0.34 * wetb) * k
+    if g('dirt'): f = fbm(P, 9, 5, 151) + 0.35 * (1 - step(0, 0.6, P[:, 1])); k = above(f, 0.85 * g('dirt'), 0.6) * (0.35 + 0.65 * g('dirt')); c = mix(c, hexc(o.get('dirty', '#372c20')) * (0.85 + 0.25 * fbm(P, 80, 2, 152))[:, None], k * 0.7); rough = rough * (1 - k) + 0.88 * k
+    if g('blood'):  # soaked from the throat down, smeared, spattered
+        J = at.J; q = P - (J['spine_03'] + [0, 0.02, 0.1]); f = fbm(P * [1, 0.4, 1], 8, 5, o.get('seed', 0) + 161) + 1.5 * np.exp(-(q[:, 0] / 0.1) ** 2 - (np.maximum(0, -q[:, 1]) / 0.34) ** 2 - (np.maximum(0, q[:, 1]) / 0.12) ** 2) * (at.N[:, 2] > -0.2) + 0.5 * at.M['hand']; k = above(f, 0.42 * g('blood'), 0.13); sp = step(0.72, 0.8, noise(P, 75, 162)) * above(f, 1.1 * g('blood'), 0.2); k = np.clip(np.maximum(k, sp), 0, 1); wetb = step(0.3, 0.9, 0.5 + 0.5 * fbm(P, 20, 3, 163)) * k; edge = 4 * k * (1 - k); c = mix(c, c * hexc('#7a2a20'), np.clip(k * 2, 0, 1)); c = mix(c, mix(OLD, BLOOD, wetb), k * (0.72 + 0.2 * wetb)); c = c * (1 - 0.25 * edge)[:, None]; rough = rough * (1 - k) + (0.66 - 0.36 * wetb) * k
     return c, h, rough
 
 def cloth(at, o):
@@ -101,7 +102,7 @@ def cloth(at, o):
     if g('worn'): k = step(0.1, 0.7, fbm(P, 22, 4, 191)) * g('worn'); c = mix(c, lum(c)[:, None] * np.ones(3) * 1.25 + 0.03, k * 0.5)
     c, h, rough = grime(at, {**p.o, **o}, c, h, rough)
     if g('wet'): rough = rough * (1 - g('wet')) + g('wet') * 0.3; c = c * (1 - 0.4 * g('wet'))
-    if g('frost'): k = step(-0.2, 0.55, fbm(P, 16, 4, 141) + 0.8 * np.clip(N[:, 1], -0.3, 1) + g('frost') - 0.7); c = mix(c, hexc('#cfdfe8') * (0.85 + 0.15 * noise(P, 600, 142))[:, None], k * 0.85); h += k * 0.0012
+    if g('frost'): k = step(-0.1, 0.9, fbm(P, 26, 5, 141) + 0.8 * np.clip(N[:, 1], -0.3, 1) + g('frost') - 0.7); c = mix(c, hexc('#94a6b2') * (0.85 + 0.15 * noise(P, 600, 142))[:, None], k * 0.85); h += k * 0.0012
     a = np.ones(at.n)
     if p.kind == 'rag':  # torn from the hem up, with holes
         up = P[:, 1] - g('hem', P[:, 1].min()); th = np.arctan2(P[:, 0], P[:, 2] - at.J['pelvis'][2]); tear = 0.5 + 0.5 * noise(np.stack([th * 4, 0 * th, up * 0.8], 1), 1.4, 201) * 0.8 + 0.25 * noise(np.stack([th * 15, 0 * th, up * 4], 1), 1.6, 202); a = step(-0.012, 0.012, up - g('torn', 0.3) * np.clip(tear, 0, 1.2)); hole = step(g('holes', 0.62), g('holes', 0.62) - 0.03, 0.5 + 0.5 * fbm(P * [1, 0.55, 1], 12, 4, 203)); a = np.minimum(a, hole)
