@@ -42,16 +42,16 @@ test('one message at a time, the most important first, off the kart, in each hal
   }
 })
 
-test('a circuit has a covered stretch, a landmark ahead of its big bends, and edges on every road', async () => {
-  const s = await play(`g.state.t = g.track({ style: 'asphalt', seed: 3 })`, small), r = await s.eval((g) => { const T = g.state.t, tall = []; T.root.traverse((o) => { if (o.name.startsWith('landmark')) tall.push([o.name, o.position.x, o.position.z]) }); return { tunnels: T.tunnels, in: T.covered(T.tunnels[0].from + 10), out: T.covered(T.tunnels[0].from - 10), kinds: new Set(tall.map((x) => x[0])).size, clear: Math.min(...tall.map((x) => T.nearest({ x: x[1], y: 0, z: x[2] }).dist)) } })
-  assert.equal(r.tunnels.length, 1); assert.ok(r.in && !r.out); assert.ok(r.kinds >= 3, `${r.kinds} kinds`); assert.ok(r.clear > 5, `landmarks stand ${r.clear} m from the road`); await clean(s)
+test('a circuit has a covered stretch, a solid landmark ahead of its big bends, and edges on every road', async () => {
+  const s = await play(`g.state.t = g.track({ style: 'asphalt', seed: 3 })`, small), r = await s.eval((g) => { const T = g.state.t, tall = []; T.root.traverse((o) => { if (o.name.startsWith('landmark')) tall.push([o.name, o.position.x, o.position.z]) }), base = (x, z) => { let y = Infinity; for (let i = 0; i < 8; i++) y = Math.min(y, g.groundAt(x + Math.cos(i) * 12, z + Math.sin(i) * 12)); return y }; return { tunnels: T.tunnels, in: T.covered(T.tunnels[0].from + 10), out: T.covered(T.tunnels[0].from - 10), kinds: new Set(tall.map((x) => x[0])).size, clear: Math.min(...tall.map((x) => T.nearest({ x: x[1], y: 0, z: x[2] }).dist)), airy: tall.filter(([n, x, z], i) => !/balloon|planet/.test(n) && tall.findIndex((q) => q[0] === n) === i && !g.physics.ray([x + 14, base(x, z) + 5, z], { x: -1, y: 0, z: 0 }, { max: 14 })).map((x) => x[0]) } })
+  assert.equal(r.tunnels.length, 1); assert.ok(r.in && !r.out); assert.ok(r.kinds >= 3, `${r.kinds} kinds`); assert.ok(r.clear > 5, `landmarks stand ${r.clear} m from the road`); assert.deepEqual(r.airy, []); await clean(s)
 })
 
 test('what stands beside a road is the same on every device, moves, and leaves the road free', async () => {
   const at = {}; for (const quality of ['low', 'high']) for (const style of ['asphalt', 'city', 'neon']) {
     const s = await play(`g.state.t = g.track({ style: '${style}', seed: 3, time: 'dusk' })`, { ...small, tool: { quality } })
     const r = await s.eval(async (g) => {
-      const T = g.state.t, solid = []; g.physics.world.forEachCollider((c) => { if (c.shape.halfExtents) { const p = c.translation(); solid.push([+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)]) } })
+      const T = g.state.t, solid = []; g.physics.world.forEachCollider((c) => { if (c.shape.halfExtents || c.shape.halfHeight) { const p = c.translation(); solid.push([+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)]) } })
       const life = []; T.root.traverse((o) => { if (o.name === 'track life') life.push(o) }); const where = () => life.map((o) => (o.isInstancedMesh ? Array.from(o.instanceMatrix.array) : o.position.toArray()).join()), was = where(); await window.__geco.run(1); const now = where()
       const inWay = solid.filter(([x, y, z]) => T.nearest({ x, y, z }).dist <= 0.3 && Math.abs(T.level(T.nearest({ x, y, z })) - y) < 3).length
       return { solid, crowds: T.crowds.length, life: life.length, moved: now.filter((x, i) => x !== was[i]).length, inWay }
