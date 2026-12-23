@@ -71,7 +71,7 @@ export class Audio {
     if (!all.includes(kind)) fail(`g.audio.reverb('${kind}'): there is no such room.`, suggest(kind, all))
     this.roomWant = kind; if (kind !== 'auto') this.room(kind)
   }
-  private room(kind: Exclude<RoomKind, 'auto'>) { if (kind !== this.roomNow && this.mixer.rich) { this.roomNow = kind; this.mixer.graph.setRoom(kind, this.g.render.quality.name === 'medium' ? 1.6 : 9) } }
+  private room(kind: Exclude<RoomKind, 'auto'>) { if (kind !== this.roomNow && this.mixer.rich) { this.roomNow = kind; this.mixer.graph.setRoom(kind, this.g.render.quality.name === 'medium' ? 1.6 : 9, this.mixer.bank) } }
   /** Turns the music down for some seconds. */
   duck(seconds = 1, amount = 0.6) { this.mixer.duck(seconds, amount) }
   /** Dulls everything, as under water or after a blast. 0 is clear, 1 is deep. */
@@ -102,7 +102,7 @@ export class Audio {
     const slow = g.speed < 0.75; if (slow !== this.wasSlow) { this.wasSlow = slow; this.filters(0.12) }
     mixer.rich = g.render.quality.name !== 'low'; const rig = g.render.rigs[0]; mixer.hrtf = /high|ultra/.test(g.render.quality.name) && rig?.mode === 'first'
     if (mixer.time > this.probeAt) { this.probeAt = mixer.time + 0.5; this.probe() }
-    mixer.update(dt); this.ambience.update(); if (mixer.bank.busy || mixer.bank.idle) mixer.bank.work(g.time < 1.5 || g.paused ? 7 : 2.5)
+    mixer.update(dt); this.ambience.update(); if (mixer.bank.busy || mixer.bank.idle) mixer.bank.work(g.time < 1.5 || g.paused ? 7 : g.render.fps > 56 ? 4 : 2) /* more while there is time to spare */
   }
   /** @internal the volume of the player's setting, after everything */ master!: GainNode
   /** Feels its way around with a few rays to find out what kind of place this is. */
