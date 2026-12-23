@@ -29,7 +29,7 @@ const last = new WeakMap<Game, { at: Map<string, number>; recent: number[] }>()
 /** One sound of the fight. The same one waits a moment before it comes again, a crowd of them grows softer, and the music steps back while they last. */
 export function voice(g: Game, name: string, at: Place | Entity, o: { volume?: number; pitch?: number; gap?: number } = {}) {
   let l = last.get(g); if (!l) last.set(g, l = { at: new Map(), recent: [] }); const now = g.time, was = l.at.get(name); if (was !== undefined && now >= was && now - was < (o.gap ?? 0.07)) return; l.at.set(name, now); l.recent = l.recent.filter((t) => t <= now && now - t < 0.5); if (l.recent.length > 11) return; l.recent.push(now)
-  g.sfx(VOICES[name] ?? name, { at, range: 170, priority: 6, vary: 0.22, pitch: o.pitch, volume: (o.volume ?? 1) * (1.15 - l.recent.length * 0.045) }); if (!g.demo) g.audio.duck(0.4, 0.55)
+  g.sfx(VOICES[name] ?? name, { at, range: 170, priority: 6, vary: 0.22, pitch: o.pitch, volume: (o.volume ?? 1) * (1.6 - l.recent.length * 0.06) }); if (!g.demo) g.audio.duck(0.3, 0.6)
 }
 
 // ---- how the ready towers shoot ----

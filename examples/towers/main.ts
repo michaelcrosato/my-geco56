@@ -16,7 +16,7 @@ const LEVELS = [
       paths: [[[14, 5.2], [8, 5], [5, 1.4], [0, -0.6], [-5, 1.6], [-9, 0.4], [-14, 0.2]], [[14, -5], [8, -5.4], [3, -4], [0, -0.6], [-5, 1.6], [-9, 0.4], [-14, 0.2]]],
       plots: [[7.8, 1.6], [4.8, -1.4], [2.4, 1.8], [-1.6, -3], [-2.4, 2.4], [-5, -1.2], [-7.4, 3], [-9, -2.4], [6, -7], [5.6, 6.8]],
     },
-    gold: 220, waves: ['8 grunt', '10 runner', '20 swarm, 4 grunt', { foes: '5 shell, 5 ghost', hp: 1.15 }, { foes: '10 bat, 6 runner', hp: 1.3 }, { foes: '6 slime, 3 healer', hp: 1.4 }, { foes: '4 brute, 8 ghost', hp: 1.85 }, { foes: '6 shell, 12 bat', hp: 2.2 }, { foes: '3 brute, 3 healer, 12 runner', hp: 2.9 }, { foes: '14 grunt, 1 warlord', title: 'King Grumble', text: 'He brought a warmer coat.', hp: 2.6 }],
+    gold: 220, waves: ['8 grunt', '10 runner', '20 swarm, 4 grunt', { foes: '5 shell, 5 ghost', hp: 1.15 }, { foes: '10 bat, 6 runner', hp: 1.3 }, { foes: '6 slime, 3 healer', hp: 1.4 }, { foes: '4 brute, 8 ghost', hp: 1.85 }, { foes: '6 shell, 12 bat', hp: 2.5 }, { foes: '3 brute, 3 healer, 12 runner', hp: 3.4 }, { foes: '14 grunt, 1 warlord', title: 'King Grumble', text: 'He brought a warmer coat.', hp: 3 }],
   },
 ] as const
 
