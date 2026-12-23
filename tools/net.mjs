@@ -91,7 +91,7 @@ export async function net(name, flags = {}) {
     let late, rest = []
     /** The first difference, found by comparing what two machines wrote down. */
     const explain = async () => {
-      const { host, hd, first } = await compare(); console.log(''); if (!first) { console.log('OUT OF STEP, but the machines had already forgotten where it began. Try again with fewer --seconds.'); return }
+      let found = await compare(); for (let i = 0; i < 16 && !found.first; i++) { await wait(250); found = await compare() } /* a slow machine may still be in the scene before */ const { host, hd, first } = found; console.log(''); if (!first) { console.log('OUT OF STEP, but the machines had already forgotten where it began. Try again with fewer --seconds.'); return }
       const [a, c] = await Promise.all([host, first.x].map((x) => x.p.evaluate((k) => window.__geco_net.step(k), first.step))), fields = await host.p.evaluate(() => window.__geco_net.fields), began = first.step < hd.scene
       console.log(`OUT OF STEP: ${host.name}'s machine and ${first.x.name}'s differ ${began ? 'as soon as the scene is built' : `from step ${first.step - hd.scene + 1}, ${((first.step - hd.scene + 1) / 60).toFixed(2)} s into the scene`}.`)
       const rows = [], bm = new Map((c?.ents ?? []).map((e) => [e[0], e])), am = new Map((a?.ents ?? []).map((e) => [e[0], e]))
