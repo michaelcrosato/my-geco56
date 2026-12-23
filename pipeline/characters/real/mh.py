@@ -135,7 +135,7 @@ def read_mhclo(src, name):
                 if not q[i].isdigit(): i += 1; continue
                 if i + 2 < len(q) and q[i + 1] == '-': o['delete'].update(range(int(q[i]), int(q[i + 2]) + 1)); i += 3
                 else: o['delete'].add(int(q[i])); i += 1
-        elif mode == 'v': mode = ''
+        elif mode == 'v' and rows: mode = ''
     o['rows'] = np.array(rows, float); return o
 
 def read_mhmat(path):
@@ -149,7 +149,7 @@ def read_mhmat(path):
 
 def wear(base, V, name, kind='cloth', **o):
     """A piece of clothing, hair or an eye, fitted to a body. Returns the piece and the body vertices it hides."""
-    c = read_mhclo(base.src, name); P, T, F, FT, _ = read_obj(c['obj']); r = c['rows']; i = r[:, :3].astype(int); w = r[:, 3:6]; d = r[:, 6:9].copy()
+    c = read_mhclo(base.src, name); P, T, F, FT, _ = read_obj(c['obj']); r = c['rows']; i = r[:, :3].astype(int); w = r[:, 3:6]; d = r[:, 6:9] * [1 if k in c['scale'] else 0.1 for k in range(3)]
     for k, (a, b, den) in c['scale'].items(): d[:, k] *= abs(V[a, k] - V[b, k]) / den
     X = np.einsum('ij,ijk->ik', w, V[i]) + d; mix = lambda A: np.einsum('ij,ijk->ik', np.clip(w, 0, 1) / np.maximum(np.clip(w, 0, 1).sum(1, keepdims=True), 1e-6), A[i])
     p = Piece(name, X, T, F, FT, mix(base.WF), kind, **{'mat': read_mhmat(c.get('mat')), **o}); return p, c['delete']

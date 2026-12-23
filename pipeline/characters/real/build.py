@@ -8,15 +8,15 @@ from noise import step
 from paint import paint
 from people import PEOPLE
 from monsters import MONSTERS
-raw, out = sys.argv[1:3]; src = Src(raw); base = Base(src); os.makedirs(out, exist_ok=True)
+os.environ['OMP_NUM_THREADS'] = '3'; raw, out = sys.argv[1:3]; src = Src(raw); base = Base(src); os.makedirs(out, exist_ok=True)
 tex = lambda n: read_mhmat(src.find(n + '.mhmat'))['diffuseTexture']
 GLOVE = 'toigo_gloves_short'
 def garment(b, n, w):
     J = b.J; y = J['upperarm_l'][1]; hip = J['thigh_l'][1]
-    if n == 'coat': b.shell(n, hem=J['calf_l'][1] + 0.06, sleeve=0.97, gap=0.026, relax=26, open=0.03, vneck=0.2, flare=0.16, part='', **{'mat': {'color': [0.86, 0.87, 0.86]}}); return dict(pockets=[(0.115, hip - 0.02, 0.06, 0.075), (-0.115, hip - 0.02, 0.06, 0.075), (0.09, y - 0.13, 0.042, 0.05)], badge=(0.09, y - 0.105, 0.026, 0.016, '#e9e6da'), dirt=0.06, rough=0.86, folds=1.2, **w)
-    if n == 'trench': b.shell(n, hem=J['calf_l'][1] - 0.02, sleeve=0.99, gap=0.03, relax=26, open=0.03, vneck=0.24, flare=0.24, neck=0.012, mat={'color': [0.42, 0.35, 0.26]}); return dict(pockets=[(0.12, hip - 0.0, 0.05, 0.06), (-0.12, hip - 0.0, 0.05, 0.06)], bands=[(J['spine_01'][1], 0.021, '#3a2e20')], dirt=0.12, folds=1.3, rough=0.7, **w)
+    if n == 'coat': b.shell(n, hem=J['calf_l'][1] + 0.06, sleeve=0.97, gap=0.026, relax=26, open=0.03, vneck=0.2, flare=0.16, part='', **{'mat': {'color': [0.86, 0.87, 0.86]}}); return dict(pockets=[(0.115, hip - 0.02, 0.06, 0.075), (-0.115, hip - 0.02, 0.06, 0.075), (0.09, y - 0.13, 0.042, 0.05)], badge=(0.09, y - 0.105, 0.026, 0.016, '#e9e6da'), lapel=1, cuffs=0.88, dirt=0.04, rough=0.86, folds=1.2, **w)
+    if n == 'trench': b.shell(n, hem=J['calf_l'][1] - 0.02, sleeve=0.99, gap=0.03, relax=26, open=0.03, vneck=0.24, flare=0.24, neck=0.012, mat={'color': [0.42, 0.35, 0.26]}); return dict(pockets=[(0.12, hip - 0.0, 0.05, 0.06), (-0.12, hip - 0.0, 0.05, 0.06)], bands=[(J['spine_01'][1], 0.021, '#3a2e20')], lapel=1, cuffs=0.9, dirt=0.12, folds=1.3, rough=0.7, **w)
     if n == 'scrubs': b.shell('trousers', hem=0.075, legs=1, sleeve=0, gap=0.014, relax=10, mat={'color': [0.8] * 3}); b.pieces[-1].keep(b.pieces[-1].P[b.pieces[-1].Q][:, :, 1].mean(1) < hip + 0.12); b.shell(n, hem=hip - 0.09, sleeve=0.42, gap=0.022, relax=18, vneck=0.12, mat={'color': [0.8] * 3}); return dict(pockets=[(0.085, y - 0.14, 0.045, 0.055)], folds=1.1, **w)
-    if n == 'fatigues': b.shell(n, hem=hip - 0.03, sleeve=0.97, gap=0.015, relax=10, neck=0.015, mat={'color': [0.8] * 3}); w = dict(w); bt = w.pop('button', 0); return dict(pockets=[(0.085, y - 0.11, 0.05, 0.055), (-0.085, y - 0.11, 0.05, 0.055)], folds=1.2, button=(hip, y, 0.085) if bt else (hip, hip, 1), bx=0.0, buttons='#8d8a80', **w)
+    if n == 'fatigues': b.shell(n, hem=hip - 0.07, sleeve=0.97, gap=0.015, relax=10, neck=0.015, mat={'color': [0.8] * 3}); w = dict(w); bt = w.pop('button', 0); return dict(pockets=[(0.085, y - 0.11, 0.05, 0.055), (-0.085, y - 0.11, 0.05, 0.055)], folds=1.2, button=(hip, y, 0.085) if bt else (hip, hip, 1), bx=0.0, buttons='#8d8a80', **w)
     if n == 'vest': b.shell(n, hem=J['spine_01'][1] - 0.03, sleeve=0.06, gap=0.034, relax=16, vneck=0.09, mat={'color': [0.8] * 3}, dens=0.9); y1 = J['spine_01'][1]; return dict(pockets=[(x, y1 + 0.075, 0.032, 0.06) for x in (-0.11, -0.037, 0.037, 0.11)] + [(-0.08, y - 0.1, 0.045, 0.035)], bands=[(y1 + 0.19, 0.008, '#26251f'), (y1 + 0.225, 0.008, '#26251f')], folds=0.35, rough=0.88, weave=1, **w)
     if n == 'gown': b.shell(n, hem=J['calf_l'][1] + 0.02, sleeve=0.45, gap=0.024, relax=24, flare=0.14, mat={'color': [0.8] * 3}); return dict(folds=1.4, **w)
 def eyes(b, blind):
@@ -65,7 +65,10 @@ def make(name):
             for n in ('donitz_monk_robe', 'donitz_monk_robe_hood'): o[n] = dict(r, hem=0.02 if n.endswith('robe') else -9, sat=0.2)
             b.hidden = {v for v in b.hidden if base.V[v, 1] * 0.1 < 0.35 or True}
         if s.get('hair'): b.add(s['hair'][0], 'hair', tint=s['hair'][1], share=0.6 if s.get('rags') else 0.9, hides=False)
-    b.layers(); b.eye0 = {k: v.copy() for k, v in b.eye.items()}; b.mouth0 = dict(b.mouth); b.eyeR0 = b.eyeR; b.pose(s.get('bend')); b.ground(); cut2 = not pers and (s.get('rags') or s.get('robe')); size = 1024
-    d = bake(b, paint(o), size=size, cut=1024 if cut2 else 512, out=f'{out}/{name}'); save(b, f'{out}/{name}', dict(name=name, tags=s['tags'] + (' person people human' if pers else ' monster horror creature scary enemy'), person=pers, sex='m' if shape['male'] > 0.5 else 'f', moves=s.get('moves', ''), face=s.get('face', ''), cutsize=1024 if cut2 else 512, skinc=s['skin'].get('own', '')))
+    b.layers(); b.eye0 = {k: v.copy() for k, v in b.eye.items()}; b.mouth0 = dict(b.mouth); b.eyeR0 = b.eyeR; b.pose(s.get('bend')); b.ground(); cut2 = not pers and (s.get('rags') or s.get('robe')); size = 1536 if pers else 1024
+    d = bake(b, paint(o), size=size, cut=1024 if cut2 else 512, out=f'{out}/{name}', budget=(410, 230) if cut2 else (560, 90)); save(b, f'{out}/{name}', dict(name=name, tags=s['tags'] + (' person people human' if pers else ' monster horror creature scary enemy'), person=pers, sex='m' if shape['male'] > 0.5 else 'f', moves=s.get('moves', ''), face=s.get('face', ''), double=bool({'coat', 'trench', 'gown'} & set(o)), cutsize=1024 if cut2 else 512, skinc=s['skin'].get('own', '')))
     kb = sum(os.path.getsize(f'{out}/{f}') for f in os.listdir(out) if f.startswith((name + '_color', name + '_normal', name + '_orm', name + '_cut')) ) // 1024; print(f'{name:18} {sum(len(p.T3) for p in b.pieces):6} tris  {kb} KB  {d[0]:.0f} px/m  tall {max(p.P[:, 1].max() for p in b.pieces):.2f}', flush=True)
-for n in sys.argv[3:] or [*PEOPLE, *MONSTERS]: make(n)
+if __name__ == '__main__':
+    from multiprocessing import Pool
+    todo = sys.argv[3:] or [*PEOPLE, *MONSTERS]
+    with Pool(min(6, len(todo))) as p: p.map(make, todo, chunksize=1)

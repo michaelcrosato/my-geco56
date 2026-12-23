@@ -12,7 +12,7 @@ def near(at, p, r): return np.exp(-(np.linalg.norm(at.P - p, axis=1) / r) ** 2)
 
 def skin(at, o):
     """tex: the scanned-like picture. own: a colour of its own instead (creatures). Every other word is an amount, 0..1."""
-    g = lambda k, d=0: o.get(k, d); P, N, M, J, n = at.P, at.N, at.M, at.J, at.n; tex = o['tex']; t = sample(picture(tex, 2048), at.uv); s = sample(soft(tex), at.uv); det = np.clip(lum(t) / np.maximum(lum(s), 0.05), 0.35, 1.7); h = np.zeros(n); rough = np.full(n, g('rough', 0.52)); b = at.body; eyes, mouth = b.eye0, b.mouth0; ey = [eyes['l'], eyes['r']]
+    g = lambda k, d=0: o.get(k, d); P, N, M, J, n = at.P, at.N, at.M, at.J, at.n; tex = o['tex']; t = sample(picture(tex, 2048), at.uv); s = sample(soft(tex), at.uv); det = np.clip(lum(t) / np.maximum(lum(s), 0.05), 0.35, 1.7); h = np.zeros(n); rough = np.full(n, g('rough', 0.6)); b = at.body; eyes, mouth = b.eye0, b.mouth0; ey = [eyes['l'], eyes['r']]
     face = M['head'] * step(-0.02, 0.05, P[:, 2] - J['head'][2]); hf = np.clip(det - 1, -0.5, 0.25); h += hf * 0.0011 * (1 + face)  # painted wrinkles become real ones
     h += fbm(P, 520, 2, 3) * 0.00007 + fbm(P, [90, 90, 90], 3, 5) * 0.00018 * g('bumpy', 1)
     if 'own' in o:
@@ -23,7 +23,7 @@ def skin(at, o):
     # bones and what lies on them
     tor = M['torso']; y0, y1 = J['spine_01'][1], J['upperarm_l'][1]; thin = step(-0.3, 0.6, N[:, 2]) * 0 + 1
     if g('ribs'):
-        ph = (P[:, 1] + 0.42 * P[:, 2] - 0.55 * np.maximum(0, 0.07 - np.abs(P[:, 0]))) / g('ribgap', 0.031); r = (0.5 + 0.5 * np.cos(ph * 2 * np.pi + 0.5 * noise(P, 9, 8))) ** 0.8; k = tor * step(y0 + 0.02, y0 + 0.1, P[:, 1]) * (1 - step(y1 - 0.07, y1 + 0.02, P[:, 1])) * step(0.012, 0.035, np.abs(P[:, 0])) * thin; h += r * k * 0.0085 * g('ribs'); c = c * (1 - 0.38 * (1 - r) * k * g('ribs'))[:, None]
+        ph = (P[:, 1] + 0.42 * P[:, 2] - 0.55 * np.maximum(0, 0.07 - np.abs(P[:, 0]))) / g('ribgap', 0.031); r = (0.5 + 0.5 * np.cos(ph * 2 * np.pi + 0.5 * noise(P, 9, 8))) ** 0.8; arch = 0.12 * step(0, 0.7, N[:, 2]) * (1 - step(0.02, 0.13, np.abs(P[:, 0]))); k = tor * step(y0 + 0.035, y0 + 0.085, P[:, 1] - arch) * (1 - step(y1 - 0.07, y1 + 0.02, P[:, 1])) * step(0.012, 0.035, np.abs(P[:, 0])) * thin; h += r * k * 0.0085 * g('ribs'); c = c * (1 - 0.38 * (1 - r) * k * g('ribs'))[:, None]
         st = np.exp(-(P[:, 0] / 0.012) ** 2) * tor * step(0.2, 0.6, N[:, 2]); h -= st * 0.003 * g('ribs')
         a, _, d = at.limb('clavicle_l', 'upperarm_l'); del a, d
     if g('spine'):
@@ -49,7 +49,7 @@ def skin(at, o):
         for q in 'lr':
             for A, B, x in (('upperarm', 'lowerarm', 0.0), ('lowerarm', 'hand', 0.0), ('hand', 'middle_01', 0.0), ('thigh', 'calf', 0.12), ('calf', 'foot', 0.0), ('calf', 'foot', 0.93)): t1, _, d1 = at.limb(f'{A}_{q}', f'{B}_{q}'); L = np.linalg.norm(J[f'{B}_{q}'] - J[f'{A}_{q}']); mm = M['arm'] + M['hand'] + M['leg'] + M['foot'] + 0.5 * tor; cut = np.maximum(cut, np.exp(-((t1 - x) * L / 0.0028) ** 2) * (d1 < 0.13) * step(0.3, 0.6, mm) * ((P[:, 0] > 0) == (q == 'l')))
         for y in (J['spine_02'][1] - 0.02, J['neck_01'][1] + 0.035): cut = np.maximum(cut, np.exp(-((P[:, 1] - y) / 0.0028) ** 2) * (1 - M['arm']) * (1 - M['hand']))
-        h -= cut * 0.004; c = c * (1 - 0.85 * cut)[:, None]; e, _ = cells(P + 0.02 * fbm(P, 12, 2, 91)[:, None], 0.16, 12); k = (1 - step(0.002, 0.014, e)) * step(0, 0.35, fbm(P, 3.5, 2, 92)); c = c * (1 - 0.75 * k)[:, None]; h -= k * 0.0012; chip = step(0.42, 0.5, fbm(P, 16, 4, 93)); c = mix(c, hexc('#5d5348') * (0.8 + 0.2 * m)[:, None], chip); h -= chip * 0.0009; rough = np.where(chip > 0.5, 0.85, rough + 0.12 * m)
+        h -= cut * 0.004; c = c * (1 - 0.85 * cut)[:, None]; e, _ = cells(P + 0.02 * fbm(P, 12, 2, 91)[:, None], 0.16, 12); k = (1 - step(0.002, 0.014, e)) * step(0, 0.35, fbm(P, 3.5, 2, 92)); c = c * (1 - 0.75 * k)[:, None]; h -= k * 0.0012; chip = step(0.62, 0.68, fbm(P, 16, 4, 93)); c = mix(c, hexc('#5d5348') * (0.8 + 0.2 * m)[:, None], chip); h -= chip * 0.0009; rough = np.where(chip > 0.5, 0.85, rough + 0.12 * m)
     # hollows of the eyes, lips, nose
     e = np.maximum(near(at, ey[0] + [0, -0.002, 0.012], 0.024), near(at, ey[1] + [0, -0.002, 0.012], 0.024)); c = mix(c, c * hexc(o.get('hollow', '#4a2c34')), np.clip(e * 1.5, 0, 1) * g('hollows', 0.12))
     if g('gore'):  # an old mouthful, running down
@@ -61,17 +61,17 @@ def skin(at, o):
     c, h, rough = grime(at, o, c, h, rough)
     lips = o.get('lips'); 
     if lips: k = np.clip(near(at, np.array([0, mouth['y'], mouth['z'] + 0.004]), mouth['w'] * 0.75) * 1.4 - 0.35, 0, 1) * step(0.012, 0.005, np.abs(P[:, 1] - mouth['y'])); c = mix(c, c * hexc(lips) * 1.3, k * 0.6); rough = rough - 0.12 * k
-    if 'beard' in o: J0 = J['head']; k = M['head'] * step(0.0, 0.035, P[:, 2] - J0[2]) * (1 - step(mouth['y'] + 0.016, mouth['y'] + 0.03, P[:, 1] - 0.35 * np.maximum(0, np.abs(P[:, 0]) - 0.03))) * step(-0.3, 0.3, fbm(P, 45, 2, 121) + 0.3); f = 0.5 + 0.5 * noise(P * [1, 0.35, 1], 900, 122); lipz = near(at, np.array([0, mouth['y'], mouth['z'] + 0.004]), 0.021) * step(0.011, 0.006, np.abs(P[:, 1] - mouth['y'])); k = k * (1 - np.clip(lipz * 1.8, 0, 1)); c = mix(c, hexc(o['beard']) * (0.6 + 0.7 * f)[:, None], k * o.get('bearded', 0.45) * (0.55 + 0.45 * f)); h += k * f * 0.0004; rough = rough + 0.15 * k
+    if 'beard' in o: J0 = J['head']; k = M['head'] * step(0.0, 0.035, P[:, 2] - J0[2]) * (1 - step(mouth['y'] + 0.016, mouth['y'] + 0.03, P[:, 1] - 0.35 * np.maximum(0, np.abs(P[:, 0]) - 0.03))) * (0.8 + 0.2 * fbm(P, 45, 2, 121)); f = 0.5 + 0.5 * noise(P * [1, 0.35, 1], 900, 122); lipz = near(at, np.array([0, mouth['y'], mouth['z'] + 0.004]), 0.021) * step(0.011, 0.006, np.abs(P[:, 1] - mouth['y'])); k = k * (1 - np.clip(lipz * 1.8, 0, 1)); c = mix(c, hexc(o['beard']) * (0.6 + 0.7 * f)[:, None], k * o.get('bearded', 0.45) * (0.55 + 0.45 * f)); h += k * f * 0.0004; rough = rough + 0.15 * k
     if g('wet'): d = fbm(P, 55, 3, 131); rough = rough * (1 - g('wet')) + g('wet') * (0.2 + 0.13 * d); c = c * (1 - 0.18 * g('wet')); drop = step(0.8, 0.95, noise(P * [1, 0.45, 1], 210, 132)); h += drop * 0.0006 * g('wet')
     if g('frost'): k = step(-0.15, 0.6, fbm(P, 18, 4, 141) + 0.6 * np.clip(N[:, 1], -0.3, 1) + g('frost') - 0.7); f = 0.8 + 0.2 * noise(P, 700, 142); c = mix(c, hexc('#c9dbe6') * f[:, None], k * 0.85); h += k * (0.001 + 0.0006 * noise(P, 380, 143)); rough = rough * (1 - k) + 0.62 * k
-    rough = rough - 0.1 * face * (1 if 'own' not in o else 0) * step(0.2, 0.8, near(at, (ey[0] + ey[1]) / 2 + [0, 0.02, 0.03], 0.05))
     return dict(col=c, h=h, rough=np.clip(rough, 0.08, 1), metal=0)
 gaussish = lambda v: v * v * (3 - 2 * v)
 
 def grime(at, o, c, h, rough):
     g = lambda k, d=0: o.get(k, d); P = at.P
-    if g('dirt'): f = fbm(P, 9, 5, 151); lo = 1 - step(0, 0.6, P[:, 1]); k = np.clip(step(0.45 - 0.55 * g('dirt'), 0.95 - 0.35 * g('dirt'), 0.5 + 0.5 * f + 0.35 * lo * g('dirt')), 0, 1); c = mix(c, hexc(o.get('dirty', '#2a2119')) * (0.85 + 0.25 * fbm(P, 80, 2, 152))[:, None], k * 0.8); rough = rough * (1 - k) + 0.88 * k
-    if g('blood'): f = fbm(P * [1, 0.55, 1], 7, 5, o.get('seed', 0) + 161); k = step(0.62 - 0.5 * g('blood'), 0.68 - 0.46 * g('blood'), 0.5 + 0.5 * f); sp = step(0.75, 0.82, noise(P, 75, 162)) * step(-0.1, 0.3, f); k = np.clip(np.maximum(k, sp), 0, 1); wetb = step(0.55, 0.9, 0.5 + 0.5 * fbm(P, 20, 2, 163)); c = mix(c, mix(OLD, BLOOD, wetb) * (0.9 + 0.2 * f)[:, None], k * 0.93); rough = rough * (1 - k) + (0.62 - 0.34 * wetb) * k
+    above = lambda f, share, soft: step(*(np.quantile(f, 1 - min(0.97, share)) + np.array([-soft, soft])), f)  # covers this share of the piece
+    if g('dirt'): f = fbm(P, 9, 5, 151) + 0.35 * (1 - step(0, 0.6, P[:, 1])); k = above(f, 0.8 * g('dirt'), 0.38) * (0.35 + 0.65 * g('dirt')); c = mix(c, hexc(o.get('dirty', '#372c20')) * (0.85 + 0.25 * fbm(P, 80, 2, 152))[:, None], k * 0.7); rough = rough * (1 - k) + 0.88 * k
+    if g('blood'): f = fbm(P * [1, 0.55, 1], 7, 5, o.get('seed', 0) + 161); k = above(f, 0.55 * g('blood'), 0.035); sp = step(0.75, 0.82, noise(P, 75, 162)) * above(f, 1.3 * g('blood'), 0.1); k = np.clip(np.maximum(k, sp), 0, 1); wetb = step(0.55, 0.9, 0.5 + 0.5 * fbm(P, 20, 2, 163)); c = mix(c, mix(OLD, BLOOD, wetb) * (0.9 + 0.2 * f)[:, None], k * (0.8 + 0.13 * wetb)); rough = rough * (1 - k) + (0.62 - 0.34 * wetb) * k
     return c, h, rough
 
 def cloth(at, o):
@@ -89,10 +89,12 @@ def cloth(at, o):
         drape = ridge(q * [1, 0.16, 1], 9, 2, 8); low = 1 - step(-0.05, 0.3, P[:, 1] - at.J['pelvis'][1] + 0.1); h += (1 - arms) * (drape - 0.4) * (0.0035 + 0.009 * low) * k; h += (1 - arms) * np.exp(-((P[:, 1] - at.J['spine_01'][1]) / 0.09) ** 2) * (ridge(q * [0.35, 1.2, 0.35], 15, 2, 9) - 0.4) * 0.005 * k; c = c * (0.93 + 0.1 * drape)[:, None]
     if p.o.get('gen') or g('weave'): h += (np.sin(P[:, 1] * 2600) * np.sin((P[:, 0] + P[:, 2]) * 2600)) * 0.00005; c = c * (1 + 0.035 * fbm(P, 60, 3, 171))[:, None]
     for y in g('lines', []): k = np.exp(-((P[:, 1] - y) / 0.0022) ** 2); h -= k * 0.0012; c = c * (1 - 0.35 * k)[:, None]
-    if g('button'):
+    if g('button') and g('button')[1] > g('button')[0]:
         y0, y1, step_ = g('button')
         ys = np.arange(y0, y1, step_); i = np.argmin(np.abs(P[:, 1:2] - ys[None]), 1); d = np.hypot(P[:, 0] - g('bx', 0.03), P[:, 1] - ys[i]); k = step(0.0085, 0.007, d) * (N[:, 2] > 0.3); h += k * 0.0025; c = mix(c, hexc(g('buttons', '#d8d4c8')), k); e = np.exp(-((P[:, 0] - g('bx', 0.03) + 0.022) / 0.0018) ** 2) * (N[:, 2] > 0.2); h -= e * 0.0015; c = c * (1 - 0.4 * e)[:, None]
     for (x, y, wd, hg) in g('pockets', []): d = np.maximum(np.abs(P[:, 0] - x) - wd, np.abs(P[:, 1] - y) - hg); k = (N[:, 2] > 0.1); h += step(0.001, -0.001, d) * k * 0.0022; e = np.exp(-((d + 0.004) / 0.0011) ** 2) * k; h -= e * 0.0006; c = c * (1 - 0.3 * np.exp(-(d / 0.0018) ** 2) * k)[:, None]
+    if g('lapel'): f = (P[:, 1] - (g('vtop') - g('vneck'))) * 0.55 - np.abs(P[:, 0]); on = (N[:, 2] > -0.2) * (P[:, 1] > g('vtop') - g('vneck') - 0.03); wd = 0.058 * step(-0.02, 0.09, P[:, 1] - (g('vtop') - g('vneck'))); k = step(-0.0015, 0.0015, f + wd) * on; e = np.exp(-((f + wd + 0.001) / 0.0035) ** 2) * on; h += k * 0.0035; c = c * (1 - 0.45 * e + 0.05 * k)[:, None]
+    if g('cuffs'): t1 = np.maximum(at.limb('upperarm_l', 'hand_l')[0] * (P[:, 0] > 0), at.limb('upperarm_r', 'hand_r')[0] * (P[:, 0] <= 0)); e = np.exp(-((t1 - g('cuffs')) / 0.006) ** 2) * M['arm']; c = c * (1 - 0.35 * e)[:, None]; h -= e * 0.0012
     if g('badge'): x, y, wd, hg, cc = g('badge'); d = np.maximum(np.abs(P[:, 0] - x) - wd, np.abs(P[:, 1] - y) - hg); k = step(0.0006, -0.0006, d) * (N[:, 2] > 0.1); c = mix(c, hexc(cc) * (0.85 + 0.3 * (np.sin(P[:, 1] * 900) > 0.3) * (np.abs(P[:, 0] - x) < wd * 0.6))[:, None], k); h += k * 0.001; rough = rough * (1 - k) + 0.3 * k
     for (y, hg, cc) in g('bands', []): k = step(hg + 0.0015, hg, np.abs(P[:, 1] - y)); c = mix(c, hexc(cc) * (0.9 + 0.1 * noise(P, 400, 5))[:, None], k); h += k * 0.0006; rough = rough * (1 - k) + 0.45 * k
     if g('camo'): a, b, d = [step(-0.02, 0.02, fbm(P, 9, 3, 180 + i)) for i in range(3)]; q = mix(hexc(g('camo')[0]), hexc(g('camo')[1]), a); q = mix(q, hexc(g('camo')[2]), b * a); q = mix(q, hexc(g('camo')[3]), d * (1 - a)); c = q * np.clip(L / max(0.05, np.median(L)), 0.4, 1.5)[:, None]

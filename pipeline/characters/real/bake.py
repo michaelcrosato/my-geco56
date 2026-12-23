@@ -35,19 +35,24 @@ class Body:
         """A garment made from the body itself. hem: height in metres. sleeve: 0 none .. 1 wrist. legs: 1 trousers to the ankle. open: metres a coat gapes in front."""
         b, V, J = s.base, s.V, s.J; T = b.G == 'helper-tights'; hip = J['thigh_l'][1]; Fs = []; F = b.F[T]; c = V[F].mean(1); at = {x: i for i, x in enumerate(b.bones)}; w = b.W[F].mean(1); arm = w[:, [at[f'{x}_{y}'] for x in ('upperarm', 'lowerarm', 'hand') for y in 'lr']].sum(1); leg = w[:, [at[f'{x}_{y}'] for x in ('thigh', 'calf', 'foot', 'ball') for y in 'lr']].sum(1)
         a0, a1 = J['upperarm_l'], J['hand_l']; along = ((c * [1, 1, 1] - 0)[:, None] @ (a1 - a0)[None, :, None])[:, 0, 0]; cm = c.copy(); cm[:, 0] = np.abs(cm[:, 0]); along = ((cm - a0) @ (a1 - a0)) / ((a1 - a0) @ (a1 - a0)); top = J['neck_01'][1] + neck
-        ok = (c[:, 1] < top) & ((arm < 0.5) | (along < sleeve - 0.02)); ok &= (c[:, 1] > hem) if legs else (c[:, 1] > max(hem, hip - 0.02)); Fs.append(F[ok])
-        if not legs and hem < hip: S = b.F[b.G == 'helper-skirt']; cs = V[S].mean(1); Fs.append(S[(cs[:, 1] > hem) & (cs[:, 1] < hip + 0.02)])
+        ok = (c[:, 1] < top) & ((arm < 0.5) | (along < sleeve - 0.02)); ok &= (c[:, 1] > hem) if legs else (c[:, 1] > max(hem, hip - 0.05)); Fs.append(F[ok])
+        if not legs and hem < hip: S = b.F[b.G == 'helper-skirt']; cs = V[S].mean(1); Fs.append(S[(cs[:, 1] > hem) & (cs[:, 1] < hip + 0.05)])
         F = np.concatenate(Fs); c = V[F].mean(1)
         if open: F = F[~((np.abs(c[:, 0]) < open) & (c[:, 2] > J['spine_02'][2] + 0.02) & (c[:, 1] < J['spine_03'][1] + 0.02))]; c = V[F].mean(1)
         if vneck: F = F[~((np.abs(c[:, 0]) < (c[:, 1] - (top - vneck)) * 0.55) & (c[:, 2] > J['spine_03'][2]))]
         u, inv = np.unique(F, return_inverse=True); F = inv.reshape(-1, 4); P = V[u].copy(); T3 = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]); N = normals(P, T3); W = s.WF[u].copy(); n = len(b.bones); W[:, at['head'] if False else n:] = 0; W /= np.maximum(W.sum(1, keepdims=True), 1e-6)
-        P0 = P; P = P + N * gap; body = np.ones(len(P)); P = smooth(P, F, body * 0.9, relax); d = ((P - P0) * N).sum(1); P += N * np.clip(gap * 0.8 - d, 0, 0.05)[:, None]
+        P0 = P; P = P + N * gap; body = np.ones(len(P)); eg = np.sort(np.concatenate([F[:, [k, (k + 1) % 4]] for k in range(4)]), 1); eu, ec = np.unique(eg, axis=0, return_counts=True); body[np.unique(eu[ec == 1])] = 0.12; P = smooth(P, F, body * 0.9, relax); d = ((P - P0) * N).sum(1); P += N * np.clip(gap * 0.8 - d, 0, 0.05)[:, None]
+        # clean edges: what borders on a cut lies exactly on it
+        rim = np.unique(eu[ec == 1]); q = P[rim]; ax = np.abs(q[:, 0])
+        if vneck: f = (q[:, 1] - (top - vneck)) * 0.55 - ax; m = (np.abs(f) < 0.05) & (q[:, 2] > J['spine_03'][2]) & (q[:, 1] < top + 0.03); mv = f / (1 + 0.55 ** 2); q[m, 0] += (np.sign(q[:, 0]) * mv)[m]; q[m, 1] -= (0.55 * mv)[m]
+        if open: m = (ax < open + 0.03) & (q[:, 2] > 0) & (q[:, 1] < top - vneck + 0.02); q[m, 0] = np.sign(q[m, 0] + 1e-9) * open * 0.6
+        m = np.abs(q[:, 1] - hem) < 0.05; q[m, 1] = hem; am = b.W[u][rim][:, [at[f'{x}_{y}'] for x in ('upperarm', 'lowerarm', 'hand') for y in 'lr']].sum(1) > 0.4; d3 = unit(a1 - a0); mq = q * np.where(q[:, :1] < 0, [-1, 1, 1], [1, 1, 1]); al = (mq - a0) @ d3; want = sleeve * np.linalg.norm(a1 - a0); m = am & (np.abs(al - want) < 0.07) & (sleeve > 0); mq = mq + d3 * (want - al)[:, None]; q[m] = (mq * np.where(q[:, :1] < 0, [-1, 1, 1], [1, 1, 1]))[m]; P[rim] = q
         if flare: k = np.clip((hip + 0.1 - P[:, 1]) / 0.5, 0, 1); P[:, 0] *= 1 + flare * k; P[:, 2] = J['pelvis'][2] + (P[:, 2] - J['pelvis'][2]) * (1 + flare * k)
         N = normals(P, T3); fc = P[F].mean(1); fn = N[F].mean(1); wf = b.W[u][F].mean(1); grp = np.zeros(len(F), int); uv = np.zeros((len(F), 4, 2))
         for i, sd in enumerate('lr'):
             am = wf[:, [at[f'{x}_{sd}'] for x in ('upperarm', 'lowerarm', 'hand')]].sum(1) > 0.5; ax = unit(J[f'hand_{sd}'] - J[f'upperarm_{sd}']); up = unit(np.cross(ax, [0, 0, 1.0])); side = (fn @ np.array([0, 0, 1.0]) > 0) + 0; q = P[F]; grp[am] = 2 + i * 2 + side[am]; uv[am] = np.stack([q[am] @ ax, q[am] @ up], -1)
         tr = grp == 0; q = P[F]; grp[tr] = (fn[tr, 2] > 0) + 0; uv[tr] = q[tr][:, :, :2]; k = (F + grp[:, None] * len(P)).ravel(); ku, kf, ki = np.unique(k, return_index=True, return_inverse=True)
-        p = Piece(name, P, uv.reshape(-1, 2)[kf], F, ki.reshape(-1, 4), W, 'cloth', gen=True, **o); s.pieces.append(p); return p
+        o.setdefault('vtop', top); o.setdefault('vneck', vneck); p = Piece(name, P, uv.reshape(-1, 2)[kf], F, ki.reshape(-1, 4), W, 'cloth', gen=True, **o); s.pieces.append(p); return p
     def layers(s):
         """Hides what is covered and pulls in what pokes through. Pieces later in the list lie further out."""
         for p in s.pieces:
@@ -58,9 +63,9 @@ class Body:
             if not over: continue
             cov = np.zeros(len(p.P), bool); w = p.weld(); N = normals(p.P, p.tris(), w)
             for q in over:
-                t = q.tris(); qn = normals(q.P, t, q.weld()); S = np.concatenate([q.P, q.P[t].mean(1)]); SN = np.concatenate([qn, qn[t].mean(1)]); e = np.sort(np.concatenate([q.weld()[q.Q[:, [a, (a + 1) % 4]]] for a in range(4)]), 1); e = e[e[:, 0] != e[:, 1]]; eu, ec = np.unique(e, axis=0, return_counts=True); rim = np.unique(eu[ec == 1]); far = cKDTree(q.P[np.isin(q.weld(), rim)]) if len(rim) else None
-                d, k = cKDTree(S).query(p.P, distance_upper_bound=0.05); hit = np.isfinite(d); k = np.where(hit, k, 0); out = ((S[k] - p.P) * N).sum(1); same = (SN[k] * N).sum(1) > 0.1; near = hit & same
-                poke = near & (((p.P - S[k]) * SN[k]).sum(1) > -0.003) & (d < 0.022); safe = far.query(p.P)[0] > 0.022 if far else np.ones(len(p.P), bool); m = poke & (far.query(p.P)[0] > 0.004 if far else True); p.P[m] = S[k][m] - SN[k][m] * 0.0045; cov |= near & safe & ((out > -0.004) | poke)
+                t = q.tris(); qn = normals(q.P, t, q.weld()); B3 = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1 / 3,) * 3, (0.5, 0.5, 0), (0.5, 0, 0.5), (0, 0.5, 0.5), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6)]; S = np.concatenate([np.einsum('k,ikj->ij', np.array(b), q.P[t]) for b in B3]); SN = unit(np.concatenate([np.einsum('k,ikj->ij', np.array(b), qn[t]) for b in B3])); e = np.sort(np.concatenate([q.weld()[q.Q[:, [a, (a + 1) % 4]]] for a in range(4)]), 1); e = e[e[:, 0] != e[:, 1]]; eu, ec = np.unique(e, axis=0, return_counts=True); rim = np.unique(eu[ec == 1]); far = cKDTree(q.P[np.isin(q.weld(), rim)]) if len(rim) else None
+                d, k = cKDTree(S).query(p.P, distance_upper_bound=0.05); hit = np.isfinite(d); k = np.where(hit, k, 0); out = ((S[k] - p.P) * N).sum(1); same = (SN[k] * N).sum(1) > 0.1; near = hit & same; aside = np.linalg.norm((S[k] - p.P) - out[:, None] * N, axis=1)
+                poke = near & (((p.P - S[k]) * SN[k]).sum(1) > -0.003) & (d < 0.022); safe = far.query(p.P)[0] > 0.022 if far else np.ones(len(p.P), bool); m = poke & (far.query(p.P)[0] > 0.004 if far else True); p.P[m] = S[k][m] - SN[k][m] * 0.0045; cov |= near & safe & (aside < np.where((far.query(p.P)[0] if far else 1) < 0.07, 0.013, 0.04)) & ((out > -0.004) | poke)
             if not p.o.get('whole'): p.keep(~cov[p.Q].all(1))
         s.pieces = [p for p in s.pieces if len(p.Q)]
     def pose(s, spec):
@@ -130,7 +135,7 @@ def region(base):
     at = base.at; g = lambda *n: [at[x] for x in at if any(x.startswith(k) for k in n)]
     return {'head': g('head') + list(range(len(at), len(at) + 8)), 'neck': g('neck'), 'torso': g('spine', 'pelvis', 'clavicle'), 'arm': g('upperarm', 'lowerarm'), 'hand': g('hand', 'thumb', 'index', 'middle', 'ring', 'pinky'), 'leg': g('thigh', 'calf'), 'foot': g('foot', 'ball')}
 
-def bake(body, paint, size=1024, cut=512, density={}, out="", ql=(84, 88, 80)):
+def bake(body, paint, size=1024, cut=512, density={}, out="", ql=(86, 88, 80), budget=(560, 90)):
     """Two pictures: 0 closed, 1 with holes. Returns the mesh ready to write."""
     base = body.base; reg = region(base); allP = [p for p in body.pieces]; res = {}
     for p in allP: p.T3 = p.tris(); p.w = p.weld(); p.N = normals(p.P, p.T3, p.w)
@@ -176,10 +181,11 @@ def bake(body, paint, size=1024, cut=512, density={}, out="", ql=(84, 88, 80)):
         for k in img: img[k] = img[k][ix[0], ix[1]] if k != 'a' else np.where(mask, img[k], 0)
         # rows grow with v here; the file is written upside down, so v up is row down
         h = img['h']; sx = np.gradient(h, axis=1) / img['px'] - img['sl'][..., 0]; sy = np.gradient(h, axis=0) / img['px'] - img['sl'][..., 1]; m = np.maximum(1, np.hypot(sx, sy) / 1.6); n = unit(np.stack([-sx / m, -sy / m, np.ones_like(sx)], -1)); cav = np.clip((gaussian_filter(h, 2.5) - h) / img['px'] * 0.9, -0.12, 0.6); col = img['col'] * (1 - 0.55 * np.clip(cav, 0, 1))[..., None] * (0.72 + 0.28 * img['ao'])[..., None]; ao = np.clip(img['ao'] * (1 - 0.8 * np.clip(cav, 0, 1)), 0, 1)
-        sv = lambda a, f, qq, **k: Image.fromarray((np.clip(a[::-1], 0, 1) * 255 + 0.5).astype(np.uint8)).save(f, quality=qq, method=6, **k); f = f'{out}{"_cut" if sheet else ""}'
-        if sheet: sv(np.concatenate([col, img['a'][..., None]], -1), f + '_color.webp', ql[0], alpha_quality=90)
-        else: sv(col, f + '_color.webp', ql[0])
-        if sheet == 0 or any(p.kind == 'rag' for p in ps): sv(n * 0.5 + 0.5, f + '_normal.webp', ql[1]); sv(np.stack([ao, np.clip(img['rough'], 0.04, 1), img['metal']], -1), f + '_orm.webp', ql[2])
+        sv = lambda a, f, qq, **k: (Image.fromarray((np.clip(a[::-1], 0, 1) * 255 + 0.5).astype(np.uint8)).save(f, quality=int(qq), method=6, **k), os.path.getsize(f))[1]; f = f'{out}{"_cut" if sheet else ""}'; full = sheet == 0 or any(p.kind == 'rag' for p in ps)
+        for less in (1, 0.88, 0.76, 0.64, 0.5):  # until it is small enough
+            kb = sv(np.concatenate([col, img['a'][..., None]], -1), f + '_color.webp', ql[0] * less, alpha_quality=80) if sheet else sv(col, f + '_color.webp', ql[0] * less)
+            if full: kb += sv(n * 0.5 + 0.5, f + '_normal.webp', ql[1] * less) + sv(np.stack([ao, np.clip(img['rough'], 0.04, 1), img['metal']], -1), f + '_orm.webp', ql[2] * less)
+            if kb < budget[sheet] * 1024: break
         res[sheet] = D
     return res
 
