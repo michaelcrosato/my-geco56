@@ -7,6 +7,7 @@ import { check, fail, guard, pickNamed, suggest, warn } from '../../core/errors'
 import { clamp, Rng, toColor, toVec, type Place, type Tint } from '../../core/math'
 import { Body, GROUPS } from '../../physics/physics'
 import { GLOBALS, setColor } from '../../render/chunks'
+import { LOOKS } from '../../render/looks'
 import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
 import { finishSculpt, Maker } from '../../render/sculpt'
@@ -355,7 +356,7 @@ export class Level {
   }
   private breath = { color: new Color(), haze: -1 }
   /** The air of the room the eyes are in; from room to room it changes within a second. */
-  private air(dt = 0) { const M = this.style.mood, G = GLOBALS, above = this.above, B = this.breath, r = this.roomAt(this.g.render.rigs[0].three.position), own = r && this.shell.paint(r.id)?.air, k = B.haze < 0 ? 1 : 1 - Math.exp(-dt * 3), c = _c; if (r || B.haze < 0) { B.color.lerp(toColor(own?.[0] ?? M.air, _c), k); B.haze += ((own?.[1] ?? M.haze) - B.haze) * k } c.copy(B.color); setColor(G.gFogColor, c); setColor(G.gFogSun, c); G.gFog.value.set(above ? 0 : B.haze, 0.0001, this.origin.y, 2); G.gFogMix.value.x = 0.9 }
+  private air(dt = 0) { const M = this.style.mood, G = GLOBALS, above = this.above, B = this.breath, r = this.roomAt(this.g.render.rigs[0].three.position), own = r && this.shell.paint(r.id)?.air, k = B.haze < 0 ? 1 : 1 - Math.exp(-dt * 3), c = _c; if (r || B.haze < 0) { B.color.lerp(toColor(own?.[0] ?? M.air, _c), k); B.haze += ((own?.[1] ?? M.haze) - B.haze) * k } c.copy(B.color); const far = LV.gLvShade.value.w; if (far && !above) { const b = Math.max(0.004, c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * 0.8, s = this.tone; c.lerp(_shade.setRGB(s.r * b, s.g * b, s.b * b), far) } /* depth, not a veil */ setColor(G.gFogColor, c); setColor(G.gFogSun, c); G.gFog.value.set(above ? 0 : B.haze * (1 - far * 0.35), 0.0001, this.origin.y, 2); G.gFogMix.value.x = 0.9 }
   /** How dark it is outside, 0 to 1: lamps under the open sky burn at night. */
   private get dark() { return this.outdoors ? darkness(this.g) : 1 }
   /** The roofed room the player is in: seen from above, roofs then make way. */
@@ -382,6 +383,13 @@ export class Level {
   /** Where a player starts, the lamp works. */
   private welcome() { for (const p of this.g.players) { const at = (p.entity as any)?.pos, r = at && this.roomAt(at), l = r && this.lamps.find((l) => l.room === r.id && l.on && !l.backup); if (l && l.flicker >= 0.9) l.flicker = 0 } }
   /** Tells the shaders how old the place is, and how much of its power is on: what shines in it goes out with the lamps. */
+  private tone = new Color(-1)
+  /** Light where no lamp reaches: the look says which way it leans, a room with cold air of its own leans that way. */
+  private shaded(dt: number) {
+    const [color, far, much] = LOOKS[this.g.render.lookName]?.shade ?? ['#ffffff', 0, 1], r = this.roomAt(this.g.render.rigs[0].three.position), p = r && this.shell.paint(r.id), S = LV.gLvShade.value, want = toColor(p?.shade ?? this.style.mood.shade ?? color, _shade)
+    if (!p?.shade && p?.air && far) { const a = toColor(p.air[0], _c), m = Math.max(a.r, a.g, a.b, 1e-5); if (a.b >= a.r) want.lerp(a.multiplyScalar(0.7 / m), 0.55) }
+    want.multiplyScalar(1 / Math.max(1e-4, want.r * 0.3 + want.g * 0.55 + want.b * 0.15)); if (this.tone.r < 0) this.tone.copy(want); else this.tone.lerp(want, 1 - Math.exp(-dt * 3)); S.set(this.tone.r, this.tone.g, this.tone.b, this.outdoors ? 0 : far); return this.outdoors ? 1 : much
+  }
   private aged() { const on = this.power * Math.min(1, this.o.light ?? 1); toColor(this.style.mood.night ?? '#86a4d8', LV.gLvNight.value).multiplyScalar(NIGHT[0] + (NIGHT[1] - NIGHT[0]) * Math.max(0, 1 - on)); LV.gLvWear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), 0) }
   private born = 0
   /** @internal */ tick(dt: number) { if (this.born < 3 && ++this.born === 3) { this.doorsteps(); this.welcome() } this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
@@ -393,7 +401,7 @@ export class Level {
     if (!this.outdoors) { this.air(dt); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
     this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, high, dt)
     const B = LV.gLvBody.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
-    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = 1; LV.gLvSet.value.y = this.power; this.aged(); g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.gLvMore.value.w = dark; this.light.night = dark
+    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = 1; LV.gLvSet.value.y = this.power * this.shaded(dt); this.aged(); g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.gLvMore.value.w = dark; this.light.night = dark
   }
   private cutter?: Cutaway
   /** Cuts walls low where the camera looks in from above. */
@@ -409,4 +417,4 @@ export class Level {
   /** @internal */ gone = false
   /** @internal */ dispose() { this.cutter?.dispose(); if (lit === this) { lit = undefined; carrier?.removeFromParent() } this.stills.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env !== blank) this.env?.dispose() }
 }
-const _v = new Vector3(), _p = new Vector3(), _c = new Color()
+const _v = new Vector3(), _p = new Vector3(), _c = new Color(), _shade = new Color()
