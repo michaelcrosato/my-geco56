@@ -7,10 +7,10 @@ const hash = (i, s) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
 /** Noise that comes round again after n beats. */
 const round = (t, n, s) => { const i = Math.floor(t), k = t - i; return lerp(hash(i % n, s), hash((i + 1) % n, s), k * k * (3 - 2 * k)) }
 /** A jerk: there in two frames, trembling back. */
-const jerk = (t, at, len = 0.5) => { const x = t - at; return x < 0 ? 0 : x < 0.06 ? x / 0.06 : Math.exp(-(x - 0.06) * 5 / len) * (0.75 + 0.25 * Math.cos((x - 0.06) * 46)) * (x < len * 2 ? 1 : 0) }
+export const jerk = (t, at, len = 0.5) => { const x = t - at; return x < 0 ? 0 : x < 0.06 ? x / 0.06 : Math.exp(-(x - 0.06) * 5 / len) * (0.75 + 0.25 * Math.cos((x - 0.06) * 46)) * (x < len * 2 ? 1 : 0) }
 const frame = (dir, hinge) => { const y = dir.clone().normalize(), x = hinge.clone().addScaledVector(y, -hinge.dot(y)).normalize(); return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, V(0, 0, 0).crossVectors(x, y))) }
 /** Poses a skeleton in the world's own axes: turns are away from rest, hands and feet go to places. */
-class Doll {
+export class Doll {
   constructor(rig) { this.rig = rig; this.W = new Map(); this.P = new Map() }
   start() { this.turns = {}; this.hips = this.rig.bone('pelvis').wp.clone() }
   turn(b, x = 0, y = 0, z = 0) { this.turns[b] = new Quaternion().setFromAxisAngle(Y, y * D).multiply(new Quaternion().setFromAxisAngle(X, x * D)).multiply(new Quaternion().setFromAxisAngle(Z, z * D)) }

@@ -1,0 +1,102 @@
+// What keeps realistic bodies alive between their moves: breath, twitches, eyes that follow, a jolt where a blow lands, falls that are never the
+// same, a second body on the same legs, a hold on the ceiling, and those who only move when nobody looks. Looks run in frames, rules in steps.
+import { Bone, Quaternion, Vector3 } from 'three'
+import { angleTo, clamp, damp, fxRng, noise2, smooth, yawOf } from '../core/math'
+import type { Entity, Hurt } from '../core/entity'
+import type { Character } from './character'
+import { check, warn } from '../core/errors'
+
+/** Those who only move when nobody looks. */
+export interface StatueOptions {
+  /** How fast it comes while nobody looks, in metres a second. Default 4.5. */ speed?: number
+  /** Harm when it reaches somebody. Default 35. */ damage?: number
+  /** From how far it begins to come, in metres. Default 18. */ range?: number
+  /** Which of the ten poses it starts in, 1 to 10. Without it each has its own. */ pose?: number
+  /** Called when it has reached somebody. */ caught?: (who: Entity) => void
+}
+const UP = new Vector3(0, 1, 0), _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _p = new Quaternion(), _r = new Quaternion(), _s = new Vector3(), _z = new Vector3()
+const STILL = /mannequin|doll/, FREEZES = 10
+interface Spring { x: number; v: number }
+const pull = (s: Spring, dt: number, k = 150, c = 13) => { s.v += (-k * s.x - c * s.v) * dt; s.x += s.v * dt }
+/** Turned by an angle about an axis of the world, in the space of the bone's parent, on top of what is there. */
+function twist(E: Map<number, Quaternion>, bones: Bone[], i: number | undefined, axis: Vector3, a: number) {
+  if (i === undefined || i < 0 || Math.abs(a) < 1e-4) return; const par = bones[i].parent; if (!par) return; par.matrixWorld.decompose(_v, _q, _s); _q.setFromAxisAngle(_w.copy(axis).applyQuaternion(_q.invert()), a); const e = E.get(i); e ? e.premultiply(_q) : E.set(i, _q.clone())
+}
+export class Nerves {
+  /** Metres it hangs above the place where it stands for the rules. */ clung = 0
+  private t = fxRng.next() * 40; private wait = 1 + fxRng.next() * 3; private who = 0; private jolt = { x: 0, y: 0, z: 0, k: 0 }; private pant = 0
+  private chest = { a: { x: 0, v: 0 }, b: { x: 0, v: 0 } }; private head = { a: { x: 0, v: 0 }, b: { x: 0, v: 0 } }; private arm = { l: { x: 0, v: 0 }, r: { x: 0, v: 0 } }; private dip = { x: 0, v: 0 }
+  private at = new Map<string, number>(); private twins: { i: number; from: number; rest: Quaternion; un: Quaternion; free: boolean; now: Quaternion }[] = []
+  private ceiling = 0; private turn = 0; private fallen = false
+  statue?: StatueOptions & { n: number; seen: boolean; ready: number }
+  readonly beast: boolean
+  constructor(private c: Character, tags: string, twin: boolean) {
+    this.beast = /monster/.test(tags); const B = c.anim.bones as Bone[]; B.forEach((b, i) => this.at.set(b.name, i))
+    if (twin) B.forEach((b, i) => { if (!b.name.startsWith('twin_')) return; const from = this.at.get(b.name.slice(5)); if (from === undefined) return; this.twins.push({ i, from, rest: b.quaternion.clone(), un: B[from].quaternion.clone().invert(), free: /upperarm/.test(b.name), now: b.quaternion.clone() }) })
+  }
+  /** What a blow does to the body: the part it met gives way. */
+  hit(i: Hurt) {
+    const c = this.c, k = clamp(i.amount / Math.max(1, c.maxHp) * 2.2, 0.25, 1), at = (i as any).point as Vector3 | undefined, d = i.dir ? _v.copy(i.dir) : i.from ? _v.copy(c.pos).sub(i.from.pos) : _v.set(-Math.sin(c.yaw), 0, -Math.cos(c.yaw)), fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), n = Math.hypot(d.x, d.z) || 1, along = (d.x * fx + d.z * fz) / n
+    const y = at ? (at.y - c.pos.y - this.clung) / c.height : 0.7, side = at ? clamp(((at.x - c.pos.x) * fz - (at.z - c.pos.z) * fx) / 0.2, -1, 1) : fxRng.next() * 2 - 1
+    this.chest.a.v += along * 5.5 * k * (y > 0.5 ? 1 : -0.5); this.chest.b.v += side * -along * 9 * k; if (y > 0.82) { this.head.a.v += along * 13 * k; this.head.b.v += side * 9 * k } else { this.head.a.v -= along * 5 * k }
+    if (Math.abs(side) > 0.55 && y < 0.85) this.arm[side > 0 ? 'l' : 'r'].v += along * -14 * k; this.dip.v += (y < 0.5 ? 2.6 : 1.1) * k * c.height * 0.4; this.pant = 1
+  }
+  rise() { this.fallen = false }
+  /** Which way it goes down: from where the blow came, how fast it was, and not as the one before it. */
+  fall(i?: Hurt): string | undefined {
+    const c = this.c, list: string[] = ((c.g.assets.meta('model', c.modelName) as any)?.falls ?? []).filter((f: string) => c.can(f)); this.fallen = true; if (!list.length) return
+    const d = i?.dir ?? (i?.from ? _v.copy(c.pos).sub(i.from.pos) : undefined), ahead = d ? (d.x * Math.sin(c.yaw) + d.z * Math.cos(c.yaw)) / (Math.hypot(d.x, d.z) || 1) : 0, hard = i ? i.amount / Math.max(1, c.maxHp) : 0, n = c.id * 7 + c.g.clock.tick
+    const fit = c.pacing > 2.2 ? ['fall_face', 'fall_side', 'fall_knees'] : ahead < -0.3 ? hard > 0.45 ? ['fall_back', 'fall_side', 'fall_sit'] : ['fall_knees', 'fall_sit', 'fall_heap', 'fall_back'] : ['fall_face', 'fall_knees', 'fall_heap', 'fall_side'], open = fit.filter((f) => list.includes(f) && f !== lastFall.get(c.g)), pick = open[n % open.length] ?? list[n % list.length]; lastFall.set(c.g, pick); return pick
+  }
+  // ---- rules ----
+  step(dt: number) {
+    const c = this.c, S = this.statue; if (this.ceiling && c.alive) { const t = (c as any).brain?.target as Entity | undefined; if (t?.alive && Math.hypot(t.pos.x - c.pos.x, t.pos.z - c.pos.z) < 2.1) this.ceiling = 0 }
+    if (!S || !c.alive || c.player) return; const g = c.g; let near: Entity | undefined, d = S.range ?? 18, seen = false
+    for (const p of g.players) { const e = p.entity; if (!e?.alive) continue; const q = e.dist(c); if (q < d) { d = q; near = e } if (!seen && q < 40 && g.ai.inView(e, c)) seen = true }
+    S.ready = Math.max(0, S.ready - dt); if (seen || !near) { if (!S.seen) { S.seen = true; (c as any).stopGoing?.(); (c as any)._route = undefined; c.move({ x: 0, z: 0 }); if (near && d < 9) S.n = d < 3 ? [1, 9, 2][S.n % 3] : 1 + (S.n + 2) % FREEZES; c.rest = pose(c, S.n) } c.rooted = Math.max(c.rooted, 0.05); return }
+    if (S.seen) { S.seen = false; S.ready = Math.max(S.ready, 0.35); c.speed = c.walkSpeed = S.speed ?? 4.5 } if (S.ready > 0) return
+    if (d > 1.15 + c.radius) { if (g.clock.tick % 12 === 0) c.goTo(near, { near: 0.8 } as any) } else { S.ready = 1.6; near.hurt(S.damage ?? 35, { from: c, kind: 'strike' } as any); S.caught?.(near) }
+  }
+  /** Up to the ceiling, or down again. */
+  hold(on: boolean) {
+    const c = this.c, g = c.g; if (!on) { this.ceiling = 0; return } const up = g.physics.ray(_v.set(c.pos.x, c.pos.y + 0.6, c.pos.z), _z.set(0, 1, 0), { max: 9, ignore: [c] }); if (!up) { warn(`${c.label}.cling(): there is no ceiling above it.`, 'Call it in a room or a corridor lower than nine metres.'); return } this.ceiling = up.dist + 0.6
+  }
+  get clinging() { return this.ceiling > 0 }
+  // ---- looks ----
+  /** Whom it looks at when nobody told it: the nearest player it could see. */
+  notice(): Entity | undefined {
+    const c = this.c; if (!this.beast || this.statue || /^freeze|^doll|frozen/.test(c.rest) || STILL.test(c.modelName) || !(c as any).brain && /real_frozen/.test(c.modelName)) return; let best: Entity | undefined, d = 11
+    for (const p of c.g.players) { const e = p.entity; if (!e?.alive || (e as any).hiding) continue; const q = e.dist(c); if (q < d && Math.abs(angleTo(c.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))) < 2) { d = q; best = e } } return best
+  }
+  pose(dt: number, E: Map<number, Quaternion>) {
+    const c = this.c, B = c.anim.bones as Bone[], I = (n: string) => this.at.get(n), still = !c.alive || !!this.statue || /^freeze|frozen/.test(c.rest) || STILL.test(c.modelName) || !(c as any).brain && /real_frozen/.test(c.modelName); this.t += dt; const X = _z.set(Math.cos(c.yaw), 0, -Math.sin(c.yaw)).clone(), F = new Vector3(Math.sin(c.yaw), 0, Math.cos(c.yaw))
+    if (!still) {
+      this.pant = damp(this.pant, c.pacing > 2.5 ? 1 : 0, 0.7, dt); const b = Math.sin(this.t * (1.7 + 3.4 * this.pant)), k = (this.beast ? 0.022 : 0.009) * (1 + 1.6 * this.pant); twist(E, B, I('spine_02'), X, -b * k); twist(E, B, I('spine_03'), X, -b * k); twist(E, B, I('neck_01'), X, b * k * 1.4); twist(E, B, I('clavicle_l'), F, b * k * 1.2); twist(E, B, I('clavicle_r'), F, -b * k * 1.2)
+      if (this.beast) { // a shudder that begins and ends within two breaths
+        this.wait -= dt; const J = this.jolt; if (this.wait < 0) { this.wait = 1.4 + fxRng.next() * 4.5 * (c.pacing > 0.5 ? 0.5 : 1); this.who = Math.floor(fxRng.next() * 4); const s = 0.16 + fxRng.next() * 0.26; J.x = (fxRng.next() - 0.5) * s; J.y = (fxRng.next() - 0.5) * 2 * s; J.z = (fxRng.next() - 0.5) * 2.4 * s; J.k = 1 }
+        J.k = Math.max(0, J.k - dt * 3.2); if (J.k > 0) { const a = J.k > 0.86 ? (1 - J.k) / 0.14 : J.k / 0.86, r = a * (0.8 + 0.2 * Math.sin(this.t * 55)), n = ['head', 'neck_01', 'clavicle_l', 'lowerarm_r'][this.who]; twist(E, B, I(n), UP, J.y * r); twist(E, B, I(n), F, J.z * r); twist(E, B, I(n), X, J.x * r) }
+        const w = noise2(this.t * 0.35, c.id * 3.1) * 0.1; twist(E, B, I('head'), F, w) }
+    }
+    for (const s of [this.chest.a, this.chest.b, this.head.a, this.head.b, this.arm.l, this.arm.r, this.dip]) if (Math.abs(s.x) + Math.abs(s.v) > 1e-3) pull(s, Math.min(dt, 1 / 30)); else s.x = s.v = 0
+    if (!this.fallen) { twist(E, B, I('spine_02'), X, this.chest.a.x); twist(E, B, I('spine_03'), UP, this.chest.b.x); twist(E, B, I('neck_01'), X, this.head.a.x * 0.6); twist(E, B, I('head'), X, this.head.a.x * 0.6); twist(E, B, I('head'), F, this.head.b.x); twist(E, B, I('upperarm_l'), X, this.arm.l.x); twist(E, B, I('upperarm_r'), X, this.arm.r.x) }
+  }
+  /** After the pose: the second body follows the first a little later, and its arms hang as weight wants. */
+  late(dt: number) {
+    if (!this.twins.length) return; const B = this.c.anim.bones as Bone[], k = 1 - Math.exp(-5 * dt)
+    for (const w of this.twins) { const b = B[w.i], a = B[w.from]; if (w.free) { a.getWorldQuaternion(_q); b.parent!.getWorldQuaternion(_p); _r.copy(_p.invert()).multiply(_q) } else _r.copy(w.rest).multiply(w.un).multiply(a.quaternion); w.now.slerp(_r, k); b.quaternion.copy(w.now) }
+  }
+  /** Where its body is drawn: hanging head down under the ceiling, or on the ground. */
+  place(dt: number) {
+    const c = this.c, P = c.pivot, was = this.turn; if (this.ceiling && c.alive) { this.clung = damp(this.clung, this.ceiling, 7, dt); this.turn = damp(this.turn, 1, 7, dt) } else if (this.clung > 0) { this.fallV += 19 * dt; this.clung = Math.max(0, this.clung - this.fallV * dt); this.turn = damp(this.turn, 0, 16, dt); if (!this.clung) { this.fallV = 0; this.turn = 0; this.landed() } }
+    if (this.turn > 0.002 || was > 0.002) { P.rotation.z += Math.PI * smooth(0, 1, this.turn); P.position.y += this.clung } else if (this.clung) P.position.y += this.clung; if (!this.fallen && this.dip.x > 0) P.position.y -= Math.min(0.12, this.dip.x * 0.12)
+  }
+  private fallV = 0
+  private landed() { const c = this.c, g = c.g; g.fx?.('land_heavy', c.pos, { scale: 0.7 } as any); g.sfx?.('body_fall_1', { at: c, volume: 1 }); if (c.alive) { const m = ['pall_drop', 'fours_lunge'].find((x) => c.can(x)); if (m) void c.play(m, { fade: 0.05 }) } }
+}
+const lastFall = new WeakMap<object, string>()
+const pose = (c: Character, n: number) => { const r = 'freeze_' + n; if (c.can(r)) return r; return c.rest }
+/** @internal */
+export function makeStatue(c: Character, n: Nerves, o: StatueOptions = {}) {
+  check(o, 'StatueOptions', `${c.label}.statue`); if (!c.can('freeze_1')) warn(`${c.label}.statue(): ${c.modelName} knows none of the ten frozen poses.`, "Those who do: real_frozen, real_mannequin. For another add game({ assets: ['freeze_*'] })."); if ((c as any).brain) warn(`${c.label}.statue(): it has a brain as well, and that moves it while one looks.`, 'Leave out brain.')
+  n.statue = { ...o, n: clamp(Math.round(o.pose ?? 1 + (c.id * 7) % FREEZES), 1, FREEZES), seen: true, ready: 0 }; c.rest = pose(c, n.statue.n)
+}

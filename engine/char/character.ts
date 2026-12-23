@@ -1,3 +1,4 @@
+import { Nerves, makeStatue, type StatueOptions } from './nerves'
 import { type Bone, Box3, Mesh, Object3D, Quaternion, Vector3, Frustum, Matrix4, Sphere, type SkinnedMesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
@@ -100,6 +101,7 @@ export class Character extends Entity {
     if (o.mat !== undefined) { const mat = g.materials.get(o.mat, 'g.character mat'); this.model.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = mat }) }
     g.materials.own(this._ob); if (o.color !== undefined) this.model.traverse((x) => { const m = (x as Mesh).material as any; if (m?.color) m.color.set(o.color) })
     this.rig = rigFor(g, model, md.root, md.meta.rig); this.anim = new Animator(this.rig, this.model)
+    if (md.meta.style === 'real') this.nerves = new Nerves(this, String(md.meta.tags ?? ''), !!(md.meta as any).twin)
     this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     // Plumes, ears and pointed hats do not keep anybody out of a door.
     this.mover = new Mover(g, this, { radius: this.radius, height: Math.max(this.radius * 2.02, Math.min(this.height, o.control ? 9 : 2.02 /* those who are not played stoop under a door */, this.eye * (fam?.startsWith('toy') ? 1.36 : 1.13))), step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
@@ -224,7 +226,7 @@ export class Character extends Entity {
   private perch?: Perch; private leftY = NaN; private lifted = 0
   /** @internal */ _move(dt: number) {
     // Somebody else sets its height, step after step: it is moved by hand.
-    this.lifted = Math.abs(this.pos.y - this.leftY) > 1e-4 && !this.mover.grounded ? Math.min(30, this.lifted + 1) : Math.max(0, this.lifted - 3); if (this.lifted > 9) this.vel.y = Math.max(this.vel.y, -1); this._walk(dt); this.leftY = this.pos.y
+    this.lifted = Math.abs(this.pos.y - this.leftY) > 1e-4 && !this.mover.grounded ? Math.min(30, this.lifted + 1) : Math.max(0, this.lifted - 3); if (this.lifted > 9) this.vel.y = Math.max(this.vel.y, -1); this._walk(dt); this.nerves?.step(dt); this.leftY = this.pos.y
   }
   private _walk(dt: number) {
     if (this.parent) return
@@ -330,6 +332,7 @@ export class Character extends Entity {
     const S = this.skills, over = S.state === 'pound' && S.t < S.span ? smooth(0, 1, S.t / S.span) * Math.PI * 2 : 0, rope = S.state === 'rope', P = this.pivot
     if (over) { const c = this.height * 0.5; P.rotation.x += over; P.position.y += c - Math.cos(over) * c; P.position.z = -Math.sin(over) * c } else P.position.x = P.position.z = 0
     this.behind = damp(this.behind, rope ? 1 : 0, 12, dt); if (rope || this.behind > 0.01) { if (rope) this.ropeUp.lerp(S._up(_v), 1 - Math.exp(-20 * dt)).normalize(); _q.setFromUnitVectors(UP, _w.copy(this.ropeUp).applyQuaternion(_q2.copy(this._ob.quaternion).invert())).slerp(_q2.identity(), 1 - this.behind); P.quaternion.premultiply(_q); const c = this.height * 0.62; _v.set(0, -c, -this.radius * 0.8 * this.behind).applyQuaternion(_q); P.position.x += _v.x; P.position.y += _v.y + c; P.position.z += _v.z } else this.ropeUp.copy(UP)
+    this.nerves?.place(dt)
     const Q = this.g.render.quality, d = this._ob.position.distanceTo(eye), near = d < (Q.view < 1 ? 26 : 55); this.far = d
     // Nobody pays for those who cannot be seen. Their shadow may still fall into the picture when they stand close by.
     // Seen from above, a player who steps behind a wall stays visible as a soft shape.
@@ -338,9 +341,16 @@ export class Character extends Entity {
     if (this.hidden.length) showHidden(this.hidden, veil, this.veil.color)
     this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen) return
     const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
-    this.gaze(dt * every); this.anim.pose(); if (far < 9) this.mood.update(dt * every)
-    if (d < 16 && !this._route && !this.parent && Q.name !== 'low') plantFeet(this, this.feet, dt)
+    if (this.nerves && !this.watching) { const e = this.nerves.notice(); if (e) this.watching = e; this.gaze(dt * every); this.watching = undefined } else this.gaze(dt * every); if (d < 24) this.nerves?.pose(dt * every, this.anim.extra); this.anim.pose(); this.nerves?.late(dt * every); if (far < 9) this.mood.update(dt * every)
+    if (d < 16 && !this._route && !this.parent && Q.name !== 'low' && !this.nerves?.clung) plantFeet(this, this.feet, dt)
   }
+  /** @internal Breath, twitches, jolts and falls of realistic bodies. */ nerves?: Nerves
+  /** Only moves when nobody looks: stands frozen in one of ten strong poses, and comes whenever every player looks away. it.statue(), or it.statue({ speed: 6, damage: 50, caught: () => g.lose() }). Without a brain. */
+  statue(o: StatueOptions = {}) { if (!this.nerves) fail(`${this.label}.statue(): only the realistic ones can do this.`, "Use g.character('real_frozen', …) or 'real_mannequin'."); makeStatue(this, this.nerves!, o); return this }
+  /** Creeps under the ceiling above it, or lets go and drops: it.cling(), it.cling(false). It hunts up there as it does on the ground, but strikes only when it is down. For real_crawler, real_pall, real_stilt. */
+  cling(on = true) { if (!this.nerves) fail(`${this.label}.cling(): only the realistic creatures can do this.`, "Use g.character('real_crawler', …), 'real_pall' or 'real_stilt'."); this.nerves!.hold(on); return this }
+  /** Is it under the ceiling? */
+  get clinging() { return !!this.nerves?.clinging }
   private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }
   private gaze(dt: number) {
     const B = this.rig.bones; if (B.head < 0) return; let yaw = 0, pitch = 0
@@ -393,21 +403,23 @@ export class Character extends Entity {
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input; return new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)) } return this.forward }
 
   // ---- harm ----
+  private _last?: Hurt
   /** Adds speed, whatever moves it. */
   push(v: Vector3) { this.burst = undefined; this.vel.add(v); this.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { this.mover.free = 0.1; this.mover.grounded = false } }
   /** @internal */ _afterHurt(info: Hurt) {
-    if (info.soft) return; this.g.flashEntity?.(this, info); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
+    this._last = info
+    if (info.soft) return; this.g.flashEntity?.(this, info); this.nerves?.hit(info); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
     if (this.can('hit')) this.play(info.amount > this.maxHp * 0.3 && this.can('hit_big') ? 'hit_big' : 'hit', { upper: this.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
   }
   /** @internal */ _afterDeath() {
-    this.addTag('corpse'); this.wish.set(0, 0, 0); this.rooted = 1e9; this.anim.stop(undefined, 0.08); this.watching = undefined
+    const way = this.nerves?.fall(this._last); this.addTag('corpse'); this.wish.set(0, 0, 0); this.rooted = 1e9; this.anim.stop(undefined, 0.08); this.watching = undefined
     if (this.body) for (const c of this.body.colliders) c.setEnabled(false)
-    const stay = this.opts.corpse ?? 4; if (this.can('die')) this.play('die', { hold: true, fade: 0.08 })
+    const stay = this.opts.corpse ?? (this.nerves ? 45 : 4), move = way ?? 'die'; if (this.can(move)) this.play(move, { hold: true, fade: 0.08 }); if (this.nerves) { const t = this.can(move) ? this.timing(move).seconds : 1, at = move === 'fall_knees' || move === 'fall_sit' ? t * 0.9 : t * 0.72; this.g.after(at, () => { if (this.alive) return; this.g.fx?.('thud', this.pos); this.g.sfx?.('body_fall_1', { at: this, volume: 0.9 }) }) }
     if (stay <= 0) { this.remove(); return }
     this.g.after(stay, () => { if (!this.alive && !this.data.$stays) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!this.alive && !this.data.$stays) this.remove() } }) })
   }
   /** Brings it back to life. */
-  revive(hp = this.maxHp) { this.removeTag('corpse'); this.model.position.y = 0; this.alive = true; this.hp = hp; this.rooted = 0; this.anim.stop(undefined, 0.2); if (this.body) for (const c of this.body.colliders) c.setEnabled(true); return this }
+  revive(hp = this.maxHp) { this.removeTag('corpse'); this.nerves?.rise(); this.model.position.y = 0; this.alive = true; this.hp = hp; this.rooted = 0; this.anim.stop(undefined, 0.2); if (this.body) for (const c of this.body.colliders) c.setEnabled(true); return this }
 }
 
 declare module '../game' {
@@ -437,7 +449,7 @@ export const characterPlugin: Plugin = {
     }
     ;(this as Plugin).frame = (gg, dt) => {
       frame++; const cams = gg.render.rigs.map((r) => { const c = r.three; return { f: _f.clone().setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)), p: c.position } })
-      for (const e of gg.entities) if (e instanceof Character) { _s.center.copy(e._ob.position); _s.center.y += e.height / 2; _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); e._animate(dt, cams[0].p, seen, frame) }
+      for (const e of gg.entities) if (e instanceof Character) { _s.center.copy(e._ob.position); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); e._animate(dt, cams[0].p, seen, frame) }
     }
   },
 }

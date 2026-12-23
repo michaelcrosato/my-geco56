@@ -10,6 +10,7 @@ import type { Player } from '../input/input'
 const VOICES: Record<string, [string, number]> = {
   real_gaunt: ['monster_growl_3', 0.95], real_brute: ['monster_growl_3', 0.7], real_wraith: ['monster_growl_3', 1.25], real_screamer: ['monster_scream_3', 1.1], real_crawler: ['creature_growl_small', 1], real_waif: ['creature_growl_small', 1.35], real_hound: ['dog_growl_2', 0.85],
   real_husk: ['zombie_attack_2', 0.95], real_frozen: ['zombie_attack_2', 0.8], real_drowned: ['zombie_attack_2', 0.7], real_mannequin: ['wood_creak', 1.5],
+  real_stilt: ['skeleton_bones_rattle', 0.7], real_pall: ['cloth_flap', 0.55], real_yoke: ['zombie_attack_2', 1.1],
 }
 interface Arc { at: Vector3; by?: Entity; t: number; life: number; power: number; hit: boolean }
 interface View { arcs: Arc[]; el?: HTMLElement; svg?: SVGSVGElement; paths: SVGPathElement[]; was: number[]; /** The head thrown to a side and back. */ side: number; nod: number }

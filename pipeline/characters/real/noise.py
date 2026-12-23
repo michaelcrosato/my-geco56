@@ -1,15 +1,16 @@
 # Noise over points in space, in numpy.
 import numpy as np
 from scipy.spatial import cKDTree
-def _h(x, y, z, s):
-    h = (x.astype(np.uint32) * np.uint32(374761393) + y.astype(np.uint32) * np.uint32(668265263) + z.astype(np.uint32) * np.uint32(2147483647) + np.uint32(s * 1274126177 & 0xffffffff)); h = (h ^ (h >> np.uint32(13))) * np.uint32(1274126177); h ^= h >> np.uint32(16); return (h & np.uint32(0xffffff)).astype(np.float32) / 0xffffff * 2 - 1
 def noise(p, f=1.0, seed=0):
     """Smooth noise, -1..1. f: waves a metre, one number or three."""
-    q = p * np.asarray(f, np.float64) + 1000.5; i = np.floor(q).astype(np.int64); t = (q - i).astype(np.float32); t = t * t * t * (t * (t * 6 - 15) + 10); o = 0
-    with np.errstate(over='ignore'):
-        for a in (0, 1):
-            for b in (0, 1):
-                for c in (0, 1): o = o + _h(i[:, 0] + a, i[:, 1] + b, i[:, 2] + c, seed) * (t[:, 0] if a else 1 - t[:, 0]) * (t[:, 1] if b else 1 - t[:, 1]) * (t[:, 2] if c else 1 - t[:, 2])
+    f = np.broadcast_to(np.asarray(f, np.float64), (3,)); n = len(p); o = np.empty(n, np.float32); s = np.uint32(seed * 1274126177 & 0xffffffff)
+    for a in range(0, n, 16384):  # small pieces stay in the cache
+        H, T = [], []
+        for c, m in enumerate((374761393, 668265263, 2147483647)): q = p[a:a + 16384, c] * f[c] + 1000.5; i = np.floor(q); t = (q - i).astype(np.float32); T.append(t * t * t * (t * (t * 6 - 15) + 10)); h = i.astype(np.int64).astype(np.uint32) * np.uint32(m); H.append((h, h + np.uint32(m)))
+        def at(x, y, z): h = H[0][x] + H[1][y]; h += H[2][z]; h += s; h ^= h >> np.uint32(13); h *= np.uint32(1274126177); h ^= h >> np.uint32(16); h &= np.uint32(0xffffff); return h.astype(np.float32) * np.float32(2 / 0xffffff) - 1
+        def lx(y, z): u = at(0, y, z); u += (at(1, y, z) - u) * T[0]; return u
+        def ly(z): u = lx(0, z); u += (lx(1, z) - u) * T[1]; return u
+        u = ly(0); u += (ly(1) - u) * T[2]; o[a:a + 16384] = u
     return o
 def fbm(p, f=1.0, n=4, seed=0, gain=0.5):
     o, a, s = 0, 1.0, 0

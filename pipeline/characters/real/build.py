@@ -2,10 +2,11 @@
 import json, os, sys; sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.environ.get('GECO_PYLIB') or os.path.join(HERE, '..', '..', '..', '.cache', 'pylib')]
 import numpy as np
-from bake import Body, bake, save, unit, picture
-from mh import Base, Piece, Src, read_mhmat, smooth
-from noise import step
-from paint import paint
+from bake import Body, bake, hexc, save, unit, picture
+from mh import Base, Piece, Src, normals, read_mhmat, smooth
+from noise import noise, step
+import grow, sculpt
+from paint import paint, skin
 from people import PEOPLE
 from monsters import MONSTERS
 os.environ['OMP_NUM_THREADS'] = '3'; raw, out = sys.argv[1:3]; src = Src(raw); base = Base(src); os.makedirs(out, exist_ok=True)
@@ -59,16 +60,47 @@ def make(name):
         for n, w in s.get('clothes', []): b.add(n, 'cloth', detail=0.7 if 'boots' in n else 1.0); o[n] = w
         if s.get('muzzle'): muzzle(b, s['muzzle'])
         if s.get('fangs'): fangs(b, 1, None)
-        if s.get('rags'): r = dict(s['rags']); hem = r.pop('hem') * b.J['spine_03'][1] / 1.32; b.shell('rags', hem=hem, sleeve=r.pop('sleeve'), gap=0.018, relax=20, flare=0.18, vneck=0.1, mat={'color': [0.8] * 3}); b.pieces[-1].kind = 'rag'; b.pieces[-1].o['loose'] = True; o['rags'] = dict(hem=hem, folds=1.3, **r)
+        if s.get('rags'): r = dict(s['rags']); hem = r.pop('hem') * b.J['spine_03'][1] / 1.32; b.shell('rags', hem=hem, sleeve=r.pop('sleeve'), gap=r.pop('gap', 0.018), relax=20, flare=r.pop('flare', 0.18), vneck=r.pop('vneck', 0.1), open=r.pop('open', 0), neck=r.pop('neck', 0.0), mat={'color': [0.8] * 3}); b.pieces[-1].kind = 'rag'; b.pieces[-1].o['loose'] = True; q = b.pieces[-1]; r.pop('waisted', 0) and q.keep(q.P[q.Q][:, :, 1].mean(1) < b.J['thigh_l'][1] + 0.15); o['rags'] = dict(hem=hem, folds=0.35, **r)
         if s.get('robe'):
             r = dict(s['robe']); b.add('donitz_monk_robe', 'rag', loose=True, detail=0.8); b.add('donitz_monk_robe_hood', 'rag', loose=True)
             for n in ('donitz_monk_robe', 'donitz_monk_robe_hood'): o[n] = dict(r, hem=0.02 if n.endswith('robe') else -9, sat=0.2)
             b.hidden = {v for v in b.hidden if base.V[v, 1] * 0.1 < 0.35 or True}
         if s.get('hair'): b.add(s['hair'][0], 'hair', tint=s['hair'][1], share=0.6 if s.get('rags') else 0.9, hides=False)
-    b.layers(); b.eye0 = {k: v.copy() for k, v in b.eye.items()}; b.mouth0 = dict(b.mouth); b.eyeR0 = b.eyeR; b.pose(s.get('bend')); b.ground(); cut2 = not pers and (s.get('rags') or s.get('robe')); size = 1536 if pers else 1024
+    if s.get('grin') or not pers: face(b, s.get('grin', 0), s.get('askew', 1))
+    b.layers(); b.eye0 = {k: v.copy() for k, v in b.eye.items()}; b.mouth0 = dict(b.mouth); b.eyeR0 = b.eyeR
+    if not pers: return creature(b, s, o, name, out, shape)
+    b.pose(s.get('bend')); b.ground(); cut2 = not pers and (s.get('rags') or s.get('robe')); size = 1536 if pers else 1024
     d = bake(b, paint(o), size=size, cut=1024 if cut2 else 512, out=f'{out}/{name}', budget=(340, 180) if cut2 else (560, 90)); save(b, f'{out}/{name}', dict(name=name, tags=s['tags'] + (' person people human' if pers else ' monster horror creature scary enemy'), person=pers, sex='m' if shape['male'] > 0.5 else 'f', moves=s.get('moves', ''), face=s.get('face', ''), double=bool({'coat', 'trench', 'gown'} & set(o)), cutsize=1024 if cut2 else 512, skinc=s['skin'].get('own', '')))
     kb = sum(os.path.getsize(f'{out}/{f}') for f in os.listdir(out) if f.startswith((name + '_color', name + '_normal', name + '_orm', name + '_cut')) ) // 1024; print(f'{name:18} {sum(len(p.T3) for p in b.pieces):6} tris  {kb} KB  {d[0]:.0f} px/m  tall {max(p.P[:, 1].max() for p in b.pieces):.2f}', flush=True)
+def face(b, grin, askew):
+    """Lips shrink back from the teeth, and no face stays even."""
+    m = b.mouth; n = len(b.base.bones); hd = b.base.at['head']
+    for p in b.pieces:
+        w = np.clip(p.W[:, hd] + p.W[:, n:n + 8].sum(1), 0, 1); P = p.P
+        if p.name == 'skin' and grin:
+            low = p.W[:, n + 3] > 0.5; d = np.hypot((P[:, 0]) / (m['w'] * 1.15), (P[:, 1] - m['y']) / 0.017); k = np.exp(-d ** 4) * step(m['z'] - 0.045, m['z'] - 0.02, P[:, 2]) * w; p.P[:, 1] += k * np.where(low, -0.006, 0.0075) * grin; p.P[:, 2] -= k * 0.0035 * grin
+        if p.name in ('teeth', 'tongue') and grin: p.P[:, 2] += 0.0035 * grin; up = p.W[:, n + 3] < 0.5; p.P[:, 1] += np.where(up, -0.001, 0.0015) * grin
+        if askew: q = p.P * 1.0; f = np.stack([noise(q, [5, 9, 5], 701), noise(q, [6, 5, 5], 702), 0.6 * noise(q, 8, 703)], 1) - [[noise(np.array([[0, m['y'] + 0.06, m['z'] - 0.05]]), [5, 9, 5], 701)[0], 0, 0]]; p.P = p.P + f * (0.0085 * askew * w)[:, None]
+def creature(b, s, o, name, out, shape):
+    """The frightening ones are sculpted."""
+    sculpt.carve(b, o)
+    if s.get('locks'): grow.locks(b, **s['locks'])
+    if s.get('sails'): grow.sails(b)
+    if s.get('crystals'): grow.crystals(b, s['crystals'])
+    for p in b.pieces:
+        if not hasattr(p, 'B0'): p.B0 = p.P.copy(); p.N0 = normals(p.P, p.tris(), p.weld())
+    b.pose(s.get('bend')); b.ground(); cut2 = any(k in s for k in ('rags', 'robe', 'sails', 'locks')); old = paint(o); hc = lambda k, d: hexc(s.get(k, d))
+    def go(at):
+        n = at.p.name
+        if n == 'ice': return grow.icy(at)
+        if n == 'locks': return grow.lank(at, hc('locktint', '#17130f'))
+        if n == 'sails': return grow.sheet(at, dict(a=hc('sheet', '#6b5148'), b=hc('sheetvein', '#2a1210')))
+        if at.p.kind == 'skin': return sculpt.tone(at, o['skin'], skin(at, o['skin']))
+        r = old(at); return sculpt.worn(at, o.get(n), r) if at.p.kind in ('cloth', 'rag') else grow.stringy(at, r) if at.p.kind == 'hair' and s.get('lank') else r
+    size = int(os.environ.get('GECO_SIZE') or s.get('size', 2048))
+    d = sculpt.bake(b, go, size=size, cut=1024 if cut2 else 512, out=f'{out}/{name}', budget=(980, 330) if cut2 else (1180, 150), want=s.get('want', (16800, 5000, 1300)), info=dict(name=name, twin=s.get('twin'), stance=s.get('stance', ''), tags=s['tags'] + ' monster horror creature scary enemy', person=False, sex='m' if shape['male'] > 0.5 else 'f', moves=s.get('moves', ''), face=s.get('face', ''), double=False, size=size, cutsize=1024 if cut2 else 512, skinc=s['skin'].get('own', '')))
+    print(f'{name:18} {sum(len(p.T3) for p in b.pieces):6} tris  {d[0]:.0f} px/m  tall {max(p.P[:, 1].max() for p in b.pieces):.2f}', flush=True)
 if __name__ == '__main__':
     from multiprocessing import Pool
     todo = sys.argv[3:] or [*PEOPLE, *MONSTERS]
-    with Pool(min(6, len(todo))) as p: p.map(make, todo, chunksize=1)
+    with Pool(min(4, len(todo))) as p: p.map(make, todo, chunksize=1)
