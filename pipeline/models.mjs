@@ -101,6 +101,7 @@ export class Pack {
     let list = [...groups.values()].map((gs) => M.weld(M.merge(gs))).filter((g) => g.idx.length); b = M.bounds(list); const extent = Math.max(...b.size), before = M.tris(list)
     for (const g of list) if (g.col && g.col.every((x) => x > 0.985)) g.col = null
     list = list.map((g) => g.col ? M.weld(g) : g)
+    for (const g of list) if (!this.materials[g.mat]) throw new Error(`${full}: there is no material ${g.mat}, only ${Object.keys(this.materials).join(' ')}`)
     // which materials need both sides
     const double = new Map(), hidden = M.backs(list, !!o.below); list.forEach((g, i) => { const cut = this.materials[g.mat].alphaMode === 'MASK'; if (cut || (o.double ?? hidden[i] > 0.02)) double.set(g.mat, true) })
     // too much detail for its size
@@ -132,7 +133,7 @@ export class Pack {
     const parts = [...new Set(list.map((g) => g.part).filter(Boolean))], glb = write({ meshes, groups: [...new Set([...parts, ...parts.map((p) => pivots[p]?.parent).filter(Boolean)])].map((p) => ({ name: p, at: pivots[p]?.at ?? [0, 0, 0], parent: pivots[p]?.parent })), materials: mats })
     const file = `models/${this.id}/${full}.glb`, abs = path.join(ROOT, 'assets', file); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, glb)
     // what the catalogue says
-    const needs = [...new Set(meshes.flatMap((x) => Object.values(this.materials[x.material.replace(/ both$/, '')].extras ?? {})))].sort().map((t) => 'texture:' + t), size = b.size.map((x) => round(x)), [w, h, d] = size
+    const needs = [...new Set(meshes.flatMap((x) => Object.values(this.materials[x.material.replace(/ both$/, '')].extras ?? {})))].filter((t) => typeof t === 'string').sort().map((t) => 'texture:' + t), size = b.size.map((x) => round(x)), [w, h, d] = size
     const meta = { f: file, t: 'glb', b: glb.length, src: this.def.credit, style: this.def.family, type: o.type ?? 'prop', size, tris: total, col: o.col ?? guessShape(full, size), tags: tagsFor(full, [o.tags, this.def.tags], this.def.family), needs }
     if (b.lo[1] < -0.02 * h || b.lo[1] > 0.02 * h + 0.01) meta.low = round(b.lo[1]) // where its lowest point is, when that is not the ground
     if (errors[0]) meta.lod = errors.filter((e) => e).map((e) => round(Math.max(0.001, e))) // how far, in metres, the simpler versions are off (98 of 100 points): draw one when that is about a pixel
@@ -199,7 +200,7 @@ async function buildPack(id) {
   if (def.fbx) convert(id, pack.files(def.fbx))
   if (!arg('only')) for (const d of ['models', 'textures']) fs.rmSync(path.join(ROOT, 'assets', d, id), { recursive: true, force: true })
   await (def.build ? def.build(pack, plain) : plain(pack, def))
-  const models = Object.values(pack.assets), bytes = models.reduce((n, m) => n + m.b, 0), tb = Object.values(pack.tex.assets).reduce((n, m) => n + m.b, 0)
+  const models = Object.values(pack.assets), bytes = models.reduce((n, m) => n + m.b, 0), tb = Object.values(pack.tex.assets).reduce((n, m) => n + (m.b ?? 0), 0)
   for (const a of Object.values(pack.tex.assets)) a.src = def.credit
   fs.mkdirSync(OUT, { recursive: true }); if (!arg('only')) fs.writeFileSync(path.join(OUT, id + '.json'), JSON.stringify({ family: def.family, credit: def.credit, assets: { ...pack.tex.assets, ...pack.assets } }))
   else { const f = path.join(OUT, id + '.json'), old = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { family: def.family, credit: def.credit, assets: {} }; Object.assign(old.assets, pack.tex.assets, pack.assets); fs.writeFileSync(f, JSON.stringify(old)) }
@@ -229,7 +230,7 @@ function mergeCatalogs() {
 }
 const MAKERS = { quaternius: ['Quaternius', 'https://quaternius.com'], kaykit: ['Kay Lousberg', 'https://kaylousberg.com'], kenney: ['Kenney', 'https://kenney.nl'] }
 function credit(id, manifests) {
-  const m = Object.values(manifests).find((p) => p.id === id); if (!m) return id.startsWith('polyhaven') ? { name: 'Poly Haven models', author: 'Poly Haven', licence: 'CC0-1.0', url: 'https://polyhaven.com/models' } : id === 'mesh2motion' ? { name: 'Mesh2Motion props', author: 'Mesh2Motion', licence: 'CC0-1.0', url: 'https://github.com/scottpetrovic/mesh2motion-app' } : { name: id, author: 'Geco', licence: 'MIT', url: '' }
+  const m = Object.values(manifests).find((p) => p.id === id); if (!m) return id === 'woods' ? { name: 'Realistic trees, painted from scanned leaves and bark of ambientCG and Poly Haven', author: 'Geco; scans by Lennart Demes and Poly Haven', licence: 'CC0-1.0', url: 'https://ambientcg.com' } : id.startsWith('polyhaven') ? { name: 'Poly Haven models', author: 'Poly Haven', licence: 'CC0-1.0', url: 'https://polyhaven.com/models' } : id === 'mesh2motion' ? { name: 'Mesh2Motion props', author: 'Mesh2Motion', licence: 'CC0-1.0', url: 'https://github.com/scottpetrovic/mesh2motion-app' } : { name: id, author: 'Geco', licence: 'MIT', url: '' }
   return { name: m.name.replace(/\s*\[Standard\]|\(Superseded\)\s*|\(Legacy\)\s*/g, '').trim(), author: MAKERS[m.maker][0], licence: m.licence, url: m.page }
 }
 export const packs = () => fs.readdirSync(path.join(import.meta.dirname, 'packs')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).sort()

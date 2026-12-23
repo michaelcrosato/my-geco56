@@ -9614,9 +9614,24 @@
      "doc": "Adds a path along some points, pressed into the land."
     },
     {
+     "name": "place",
+     "sig": "place(name: 'cabin' | 'camp' | 'pier', at: Place, o?: SiteOptions): Landmark",
+     "doc": "Builds a place of scanned wood and iron on level ground: a 'cabin' one can enter, a 'camp' with tents and a fire, a 'pier' that starts at the bank and runs out over the water. rot 0: its front looks along +Z."
+    },
+    {
      "name": "random",
      "sig": "random(o?: SpotOptions): Vector3",
      "doc": "A free, walkable place, picked with the game's own chance."
+    },
+    {
+     "name": "real",
+     "sig": "real: boolean",
+     "doc": "Made of scanned things?"
+    },
+    {
+     "name": "road",
+     "sig": "road(points: Place[], o?: RoadsideOptions): this",
+     "doc": "A road for cars along some points, with puddles, and with poles and wires beside it. world.path makes a plain one."
     },
     {
      "name": "root",
@@ -18251,6 +18266,31 @@
     }
    }
   },
+  "RoadsideOptions": {
+   "doc": "",
+   "props": {
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across. Default 4.5."
+    },
+    "poles": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Power poles with hanging wires along its left side. Default true in a 'real' landscape."
+    },
+    "fence": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A wire fence along its right side. Default false."
+    },
+    "puddles": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Puddles in its ruts. Default true."
+    }
+   }
+  },
   "RopeOptions": {
    "doc": "",
    "props": {
@@ -19329,6 +19369,16 @@
      "type": "number",
      "optional": true,
      "doc": "Times as much health. Default 1."
+    }
+   }
+  },
+  "SiteOptions": {
+   "doc": "",
+   "props": {
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -21689,9 +21739,9 @@
      "doc": "Set false to leave the background sound alone."
     },
     "style": {
-     "type": "'toy' | 'hero'",
+     "type": "'toy' | 'real' | 'hero'",
      "optional": true,
-     "doc": "'hero' is painterly; 'toy' is plain and rounded, to go with toy_ and low_ models."
+     "doc": "'hero' is painterly; 'real' is photo-scanned, to go with real_ people and things (forest, pinewood, autumn, snow, tundra, swamp, farmland, beach, desert, canyon, graveyard); 'toy' is plain and rounded, to go with toy_ and low_ models."
     }
    }
   },

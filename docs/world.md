@@ -12,6 +12,14 @@
 
 Change what you need: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'snow', water: false, edge: 'cliffs' }`. Any biome takes any weather: `'snow'` settles on ground, trees and far hills. `style: 'toy'` makes everything round and plain, for `toy_` and `low_` models; `materials: { path: 'cobblestone' }` takes ground from the library. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks`.
 
+## Realistic
+```ts
+const w = g.world({ biome: 'pinewood', style: 'real' })
+w.road([[0, -60], [3, 0], [0, 80]], { fence: true })   // puddles, poles, wires
+w.place('cabin', [14, 26], { rot: -1.4 })   // to enter; also 'camp', 'pier' (at the shore)
+```
+For `real_` people and things, all scanned: `forest pinewood autumn snow tundra swamp farmland beach desert canyon graveyard`. About 10 MB each; name them in quotes. For `g.scatter`: `real_oak_1` to `_3`, also `beech birch pine fir fir_snow tree_dead hazel`. At night: `hero.torch()`.
+
 ## Placing things
 `[x, z]` always means "on the ground". Ask for places instead of guessing numbers:
 ```ts
@@ -23,7 +31,7 @@ world.flatten([30, 20], 9)                           // level and bare, returns 
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)                              // no plants here
 ```
-Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. A pit or mound your own `height` makes well inside a site stays.
+Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. 
 
 Questions: `g.groundAt(x, z)`, `world.normal`, `world.slope` (rise per metre; people walk up to about 1), `world.surface(x, z)` → `'grass' 'path' 'rock' 'sand' 'water' …`, `world.inside(x, z)`.
 
@@ -35,7 +43,7 @@ Crowns before the player fade, and for an `'iso'`, `'top'` or `'side'` camera th
 - low `bush bush_flower bush_dry hedge fern fern_big banana monstera agave heather reeds lily saguaro barrel_cactus shroom_red shroom_glow giant_shroom bulbs coil pod`
 - stone and wood `rock rock_big rock_tall rock_flat slab cliff spire stones crystal crystal_giant log stump`
 
-They are scenery, solid but no entities. With `tag` each becomes one, to chop: `g.scatter('oak', { count: 20, tag: 'tree', hp: 30 })`; not for thousands.
+They are scenery. With `tag` each becomes an entity, to chop: `g.scatter('oak', { count: 20, tag: 'tree', hp: 30 })`.
 `g.grass({ at, r, kind: 'grass' | 'wheat' | 'daisy' | 'flower' | 'tulip' | 'lavender' | 'bell' | 'reed' | 'clover' })` grows a patch on any floor.
 
 ## Water
@@ -47,7 +55,7 @@ g.water({ level: 0, kind: 'ocean', waves: 0.8 })             // floods all land 
 ```
 Leave out a pool's `level`: it fits the land. Make water before what stands beside it. `depth` and `plants: false` change the bed; `dig: false` with a `level` fills a basin you built.
 
-Kinds: `lake river ocean swamp toxic slime lava ice`; ice carries people, lava lights its banks. `color`, `deep` and `clear` (metres you can see) change it. `g.water.height(x, z)` is the surface with its waves (`-Infinity` where dry), `g.water.depth(x, z)` how deep it is. Dynamic bodies float; the tag `'sinks'` stops that. Falling in is an event, which is also how lava burns:
+Kinds: `lake river ocean swamp toxic slime lava ice`; ice carries people, lava lights its banks. `color`, `deep` and `clear` (metres you can see) change it. `g.water.height(x, z)` is the surface with its waves (`-Infinity` where dry), `g.water.depth(x, z)` how deep it is. Dynamic bodies float, unless tagged `'sinks'`. Falling in is an event, which is also how lava burns:
 ```ts
 g.on('splash', 'player', (hero, { kind, speed }) => { if (kind === 'lava') hero.hurt(1000) })
 ```
@@ -62,7 +70,7 @@ game({ title: 'Camp', look: 'storybook', controls: ['jump', 'interact'], play(g)
   g.character('ranger_f', { control: true, pos: [0, 0] })
 } })
 ```
-Your own land: `height: (x, z, natural) => natural + 14 * Math.max(0, 1 - Math.hypot(x - 20, z + 10) / 30)` adds a hill.
+Your own land: `height: (x, z, natural) => natural + …`.
 
 ## Pitfalls
 - One `g.world` per scene. It calls `g.sky` itself; pass `time` and `weather`, or `sky: false`.
