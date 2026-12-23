@@ -8,6 +8,7 @@ import { GLOBALS } from '../../render/chunks'
 import { atDetail, egg, lathe, LIGHT, loft, paintMaterial, plate, quad, rbox, Shop, tube, warp, type P3 } from '../garage/bodyshop'
 import type { Vehicle } from '../vehicle'
 import type { TrackNear } from '../../world/track'
+import type { Hazard } from './driver'
 import type { Race, Racer } from './race'
 
 /** One item. Give your own to g.race({ items: { add: { … } } }). */
@@ -73,7 +74,7 @@ const _v = new Vector3(), _w = new Vector3(), _m = new Matrix4(), _q = new Quate
 const shapes = new WeakMap<Game, Map<string, BufferGeometry>>()
 export class Items {
   readonly defs: Record<string, Def> = {}; readonly boxes: { pos: Vector3; s: number; side: number; up: boolean; back: number; size: number }[] = []
-  /** What lies on the road. */ readonly goo: Goo[] = []; private flying: Flying[] = []; private mesh?: InstancedMesh; private rng: Rng; private every: number; private bubbles = new Map<Racer, Mesh>(); private mats = new Map<string, any>()
+  /** What lies on the road. */ readonly goo: Goo[] = []; /** What drivers can see lying there. */ readonly hazards: Hazard[] = []; private flying: Flying[] = []; private mesh?: InstancedMesh; private rng: Rng; private every: number; private bubbles = new Map<Racer, Mesh>(); private mats = new Map<string, any>()
   constructor(readonly race: Race, o: ItemsOptions) {
     const g = race.g; this.rng = new Rng(`items/${g.seed}`); this.every = o.every ?? 1.8; check(o, 'ItemsOptions', 'g.race → items')
     for (const n of o.only ?? Object.keys(ITEMS)) if (n in ITEMS) this.defs[n] = { ...ITEMS[n], art: ART[n] }; else if (!o.add?.[n]) fail(`g.race → items: there is no item called "${n}".`, `${suggest(n, Object.keys(ITEMS))} Or describe it yourself in add: { ${n}: { label, use(race, racer) { … } } }.`)
@@ -113,8 +114,9 @@ export class Items {
   drop(r: Racer) {
     const v = r.vehicle, f = v.forward, m = this.thing('goo', '#8a3ffc', '#c79bff', (s) => { s.put(warp(egg(0.85, 0.2, 0.85, { seg: 26, lat: [0, 0.25] }), (x, y, z) => { const a = Math.atan2(z, x), k = 1 + 0.16 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2); return [x * k, y, z * k] }), { c: '#ffffff', r: 0.12, k: 1, slot: 1 }); for (const [x, z, q] of [[0.2, 0.1, 0.2], [-0.32, 0.24, 0.14], [-0.05, -0.36, 0.16]]) s.put(egg(q, q * 0.9, q), { c: '#ffffff', r: 0.1, k: 1, slot: 1 }, { at: [x, 0.17, z] }); s.put(egg(0.08, 0.1, 0.05), 'eye', { at: [0.13, 0.36, 0.24], rot: [-0.3, 0.2, 0], mirror: true }); s.put(egg(0.04, 0.055, 0.03), 'pupil', { at: [0.125, 0.365, 0.285], mirror: true }) }), o = new Object3D(); o.add(m)
     const p = v.pos.clone().addScaledVector(f, -v.half.z - 1.3), near = this.race.track.nearest(p, v.near.i); if (near.dist < 4) p.y = this.race.track.level(near) + 0.03; const e = this.race.g.add(o, { pos: p, tag: 'goo', body: 'none' }); e.yaw = v.yaw + Math.PI
-    this.goo.push({ e, by: r, s: near.t * this.race.track.length, side: near.side, age: 0, x: p.x, z: p.z, r: 0.95 }); if (this.goo.length > 14) this.goo.shift()!.e.remove(); this.race.sound('item_drop', v)
+    const goo = { e, by: r, s: near.t * this.race.track.length, side: near.side, age: 0, x: p.x, z: p.z, r: 0.95 }; this.goo.push(goo); this.hazards.push(goo); if (this.goo.length > 14) this.forget(0); this.race.sound('item_drop', v)
   }
+  private forget(k: number) { const g = this.goo[k]; g.e.remove(); this.goo.splice(k, 1); const i = this.hazards.indexOf(g); if (i >= 0) this.hazards.splice(i, 1) }
   lightning(r: Racer) { const g = this.race.g as any; g.flash?.('#fff6c0', 0.7, 0.35); this.race.sound('lightning', r.vehicle); for (const o of this.race.racers) if (o !== r && !o.done && !(o.star > 0)) { if (o.shield > 0) { o.shield = 0; continue } o.vehicle.shrink(lerp(5.5, 3, (o.place - 1) / this.race.racers.length)); o.vehicle.vel.multiplyScalar(0.6); o.item = null; o.roll = 0; g.fx?.('lightning', o.vehicle.pos, { scale: 0.7 }) } }
   /** Changes places with the racer in front. */
   swap(r: Racer) {
@@ -136,10 +138,10 @@ export class Items {
     for (const b of this.boxes) { if (!b.up) { b.back -= dt; if (b.back <= 0) b.up = true; continue } for (const r of race.racers) { const v = r.vehicle; if (r.done || Math.abs(v.pos.y + 0.8 - b.pos.y) > 1.8 || (v.pos.x - b.pos.x) ** 2 + (v.pos.z - b.pos.z) ** 2 > (0.95 + v.half.x) ** 2) continue; b.up = false; b.back = this.every; if (!r.item && r.roll <= 0) this.give(r); race.burst('charge', { pos: b.pos, vel: v.vel }, '#ffe9a8', 10); race.sound('item_box', v, 0.8); break } }
     for (const r of race.racers) { if (r.roll > 0) { r.roll -= dt; if (r.roll <= 0) { r.item = r.next; r.left = this.defs[r.item!].uses; r.heldFor = 0; if (r.player?.local) race.sound('item_get', r.vehicle, 0.9) } } else if (r.item) r.heldFor += dt }
     for (let k = this.flying.length - 1; k >= 0; k--) { const f = this.flying[k], e = f.e; f.age += dt; if (!e.alive || !this.fly(f, dt, len)) { if (e.alive) e.remove(); this.flying.splice(k, 1) } }
-    for (let k = this.goo.length - 1; k >= 0; k--) { const g = this.goo[k]; g.age += dt; let gone = g.age > 70; for (const r of race.racers) { const v = r.vehicle; if (r.done || (r === g.by && g.age < 1.2) || !v.grounded || v.pos.distanceToSquared(g.e.pos) > (g.r + v.half.x * 0.6) ** 2) continue; race.strike(r, { by: g.by, kind: 'goo' }); gone = true; break } if (gone) { race.burst('dust', g.e, '#a76bff', 10); g.e.remove(); this.goo.splice(k, 1) } }
+    for (let k = this.goo.length - 1; k >= 0; k--) { const g = this.goo[k]; g.age += dt; let gone = g.age > 70; for (const r of race.racers) { const v = r.vehicle; if (r.done || (r === g.by && g.age < 1.2) || !v.grounded || v.pos.distanceToSquared(g.e.pos) > (g.r + v.half.x * 0.6) ** 2) continue; race.strike(r, { by: g.by, kind: 'goo' }); gone = true; break } if (gone) { race.burst('dust', g.e, '#a76bff', 10); this.forget(k) } }
   }
   private fly(f: Flying, dt: number, len: number): boolean {
-    const { race } = this, T = race.track, e = f.e, n = T.nearest(e.pos, f.near.i, f.near), ground = T.level(n) + (f.kind === 'bomb' ? 0.4 : 0.42), wall = T.width / 2 + T.style.verge - 0.5, speed = e.vel.length()
+    const { race } = this, T = race.track, e = f.e, n = T.nearest(e.pos, f.near.i, f.near), ground = T.level(n) + (f.kind === 'bomb' ? 0.4 : 0.42), wall = T.line.half[n.i] + T.style.verge - 0.5, speed = e.vel.length()
     if (f.kind === 'bomb') {
       e.vel.y -= 20 * dt; if (e.pos.y <= ground && e.vel.y < 0 && n.dist < 6) { e.pos.y = ground; e.vel.y = Math.abs(e.vel.y) * 0.35; const k = Math.exp(-2.6 * dt * 8); e.vel.x *= k; e.vel.z *= k } if (Math.abs(n.side) > wall && n.dist < 6) { const a = T.at(n.t).right; const out = e.vel.dot(a) * Math.sign(n.side); if (out > 0) e.vel.addScaledVector(a, -1.6 * out * Math.sign(n.side)) }
       if (f.age > 1.75 || e.pos.y < T.floor || race.racers.some((r) => !r.done && (r !== f.by || f.age > 0.7) && r.vehicle.pos.distanceTo(e.pos) < 1.7)) { this.burst(e, 5.2, f.by); return false } return true
@@ -154,8 +156,6 @@ export class Items {
     for (const r of race.racers) { if (r.done || (r === f.by && f.age < 0.5)) continue; const v = r.vehicle; if (v.pos.distanceToSquared(e.pos) < (0.75 + v.half.x) ** 2 + 0.5) { race.strike(r, { by: f.by, kind: f.kind, toss: f.kind === 'homing' ? 4.5 : 2.5 }); race.burst('sparks', e, '#ffd7a0', 16); return false } }
     return f.age < 9 && e.pos.y > T.floor
   }
-  /** Which hazards drivers can see. */
-  get hazards() { return this.goo }
 
   // ---- looks ----
   frame(dt: number) {

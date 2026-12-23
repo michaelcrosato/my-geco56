@@ -167,6 +167,8 @@ const tilt = (q: Quaternion, n: Vector3, k: number) => { A.set(0, 1, 0).applyQua
 
 /** Turns the view of whoever sits at this device; the way it looks then travels with the input, to every machine. A script that holds the stick turns it just the same. */
 const turnView = (p: Player, x: number, y: number) => { if (!p.local || p.bot || !x && !y) return; p.camera.turn(x, y); if (p.input.isForced) p.input.set({ yaw: p.camera.yaw, pitch: p.camera.pitch }) }
+/** What a vehicle bumps into: everything but walkers. After a hit it slips through other vehicles for a moment, so that nobody is pushed about while helpless. */
+const MEETS = ((256 << 16) | (0xffff & ~4)) >>> 0, SLIPS = ((256 << 16) | (0xffff & ~4 & ~256)) >>> 0
 /** Seconds a roll takes. */
 const ROLL = 0.62
 /** Something to drive, ride, sail or fly. */
@@ -224,6 +226,7 @@ export class Vehicle extends Entity {
   private rest = 0; private calm = 9; private slide = 0; private grab = 0; /** @internal seconds since it was shot down */ _fall = 0; private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
   private dazed = 0; private padT = 0; private inside = 0; private hips?: Object3D; private fit = 1; private sunk = 0; private wall = new Vector3()
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
+  private through = 0; private slips = false
   private safeSpots: [Vector3, number][] = []; private safeAt = 0
 
   constructor(g: Game, o: VehicleOptions, model: Object3D, kind: VehicleKind) {
@@ -256,7 +259,7 @@ export class Vehicle extends Entity {
     this.half.set(s.x / 2, s.y / 2, s.z / 2).multiply(this.scale); this.mid.copy(rig.mid ?? N.set(0, s.y / 2, 0)).multiply(this.scale); this.big = this.flies && Math.max(this.half.x, this.half.z) > 14
     const h = this.half, r = Math.min(0.3, h.x * 0.5, h.z * 0.3), clear = Math.min(0.3, h.y * 0.35), top = Math.max(clear + r * 2.2, Math.min(h.y * 2 * 0.9, h.x * 2.4)), hy = (top - clear) / 2
     const d = RAPIER.ColliderDesc.roundCuboid(Math.max(0.05, h.x * 0.94 - r), Math.max(0.05, hy - r), Math.max(0.05, h.z * 0.95 - r), r).setTranslation(this.mid.x, this.mid.y - h.y + clear + hy, this.mid.z)
-    d.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max).setSolverGroups(((2 << 16) | (0xffff & ~4)) >>> 0)
+    d.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max).setSolverGroups(MEETS)
     this.body?.remove()
     if (this.big) { this.body = new Body(this.g.physics, this, { body: 'kinematic' }, this.g.physics.shapesOf(model, 'mesh', this.scale, false)); return this } // a hull to fly along and between
     this.body = new Body(this.g.physics, this, { body: 'dynamic', upright: true, gravity: 0, friction: 0, bounce: 0.22, drag: 0, spinDrag: 0, mass: this.tune.weight, fast: true }, [d])
@@ -315,7 +318,7 @@ export class Vehicle extends Entity {
   spinOut(seconds = 1.1, o: { from?: Entity; keep?: number; toss?: number } = {}) {
     if (this.safe > 0 || this.spinT > 0 || !this.alive) return false
     this.endDrift(false); this.spinT = this.spinLen = seconds; this.boostT = 0; this.vel.multiplyScalar(o.keep ?? 0.35); if (o.toss) { this.vel.y += o.toss; this.grounded = false; this.loose = 0.15 }
-    this.safe = seconds + 1.2; this.emit('spinout', { from: o.from }); return true
+    this.safe = this.through = seconds + 1.2; this.emit('spinout', { from: o.from }); return true
   }
   /** Makes it small and slow for some seconds. */
   shrink(seconds = 4) { if (this.safe > 0 && this.shrinkT <= 0) return false; this.shrinkT = Math.max(this.shrinkT, seconds); this.endDrift(false); return true }
@@ -343,7 +346,7 @@ export class Vehicle extends Entity {
     else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(n.t); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
-    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); this._snap(); this.emit('reset'); return this
+    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
   }
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
   enter(who: Entity, player?: Player | boolean) {
@@ -409,6 +412,7 @@ export class Vehicle extends Entity {
     if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
     if (this.rolling > 0) this.rolling = Math.max(0, this.rolling - dt); if (this.rest > 0) this.rest -= dt; if (c.roll && this.flies) { this.dodge(c.roll); c.roll = 0 }
+    if (this.through > 0 || this.slips) this.pass(dt)
     if (this.maxShield) { this.calm += dt; if (this.calm > 4 && this.shield < this.maxShield) this.shield = Math.min(this.maxShield, this.shield + this.maxShield * 0.3 * dt) }
     if (this.shrinkT > 0) { this.shrinkT = Math.max(0, this.shrinkT - dt); const k = this.shrinkT > 0 ? 0.55 : 1; this.scale.setScalar(damp(this.scale.x, k, 9, dt)) } else if (this.scale.x !== 1 && this.scale.x > 0.5 && this.scale.x < 0.9999) this.scale.setScalar(this.scale.x > 0.995 ? 1 : damp(this.scale.x, 1, 9, dt))
     if (this.settle > 0) this.settle -= dt; if (this.dazed > 0) this.dazed -= dt; if (this.padT > 0) this.padT -= dt; if (this.bumped > 0) this.bumped -= dt; if (this.loose > 0) this.loose -= dt; if (this._trick > 0) this._trick = Math.max(0, this._trick - dt / 0.62)
@@ -424,6 +428,11 @@ export class Vehicle extends Entity {
     this.up.copy(U); this.sent.copy(this.vel); this.hit = undefined; if (this.big) this.pos.addScaledVector(this.vel, dt)
     if (this.rig.turret) { const q = 2.4 * dt; this.turretYaw += clamp(wrapAngle(this.aimYaw - this.turretYaw), -q, q); const flat = clamp(this.aimPitch, -0.45, 0.16); this.turretPitch += clamp(flat - this.turretPitch, -q, q) }
     if (this.kind !== 'ship' && this.pos.y < (this.track?.floor ?? -60)) this.reset()
+  }
+  /** Slips through other vehicles until the moment is over and it is clear of them. */
+  private pass(dt: number) {
+    this.through -= dt; let on = this.through > 0; if (!on) for (const o of vehiclesOf(this.g)) if (o !== this && o.pos.distanceToSquared(this.pos) < (this.half.z + o.half.z) ** 2 * 0.9) { on = true; break }
+    if (on !== this.slips && this.body?.kind === 'dynamic') { this.slips = on; for (const c of this.body.colliders) c.setSolverGroups(on ? SLIPS : MEETS) }
   }
   /** Strips on the road that fling it forward. */
   private pads() {
