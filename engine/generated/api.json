@@ -1200,6 +1200,11 @@
      "doc": "Metres tall, and the height of the eyes."
     },
     {
+     "name": "hiding",
+     "sig": "hiding: Entity",
+     "doc": "Inside a hiding place, see g.hide."
+    },
+    {
      "name": "hold",
      "sig": "hold(slot: 'right' | 'left' | 'back' | 'head', name?: string): Object3D",
      "doc": "Puts a library model in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Pass nothing to empty it."
@@ -1208,6 +1213,11 @@
      "name": "holding",
      "sig": "holding(slot: 'right' | 'left' | 'back' | 'head'): Object3D<Object3DEventMap>",
      "doc": "What it holds in a place, as a three.js object."
+    },
+    {
+     "name": "inspect",
+     "sig": "inspect()",
+     "doc": "Turns what it holds to look at it, in first person. The action 'inspect' does it too."
     },
     {
      "name": "jumpHeight",
@@ -1295,6 +1305,11 @@
      "doc": ""
     },
     {
+     "name": "reach",
+     "sig": "reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb')",
+     "doc": "Stretches out a free hand to something, in first person: 'push' a door, 'take' a thing, 'climb'. Things made with g.use do it by themselves."
+    },
+    {
      "name": "rest",
      "sig": "rest: string",
      "doc": "Move used when standing still, such as 'guard' or 'sit_idle'."
@@ -1313,6 +1328,11 @@
      "name": "skills",
      "sig": "skills: Skills",
      "doc": "Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true."
+    },
+    {
+     "name": "sleeves",
+     "sig": "sleeves(o: SleeveOptions)",
+     "doc": "Dresses the arms seen in first person, also without a gun: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' })."
     },
     {
      "name": "speed",
@@ -3676,18 +3696,13 @@
      "doc": ""
     },
     {
-     "name": "muzzle",
-     "sig": "muzzle: number",
-     "doc": ""
-    },
-    {
      "name": "name",
      "sig": "name: string",
      "doc": ""
     },
     {
      "name": "o",
-     "sig": "o: Required<Omit<GunOptions, 'model' | 'hit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions",
+     "sig": "o: Required<Omit<GunOptions, 'model' | 'arms' | 'hit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions",
      "doc": ""
     },
     {
@@ -7860,13 +7875,18 @@
    ]
   },
   "Torch": {
-   "file": "engine/kit/shooter.ts",
+   "file": "engine/kit/torch.ts",
    "doc": "",
    "members": [
     {
      "name": "battery",
      "sig": "battery: number",
-     "doc": ""
+     "doc": "Seconds a full battery lasts."
+    },
+    {
+     "name": "body",
+     "sig": "body: Object3D",
+     "doc": "What one sees in the hand."
     },
     {
      "name": "bounce",
@@ -7876,16 +7896,36 @@
     {
      "name": "charge",
      "sig": "charge: number",
-     "doc": "0..1"
+     "doc": "What is left of the battery, 0..1."
+    },
+    {
+     "name": "halo",
+     "sig": "halo: Lamp",
+     "doc": "A soft second light round the beam."
     },
     {
      "name": "lamp",
      "sig": "lamp: Lamp",
-     "doc": ""
+     "doc": "The light itself."
     },
     {
      "name": "on",
      "sig": "on: boolean",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": ""
+    },
+    {
+     "name": "toggle",
+     "sig": "toggle(on?: boolean)",
+     "doc": "Switches it, unless the battery is empty."
+    },
+    {
+     "name": "who",
+     "sig": "who: Character",
      "doc": ""
     }
    ]
@@ -13146,6 +13186,11 @@
      "optional": true,
      "doc": "Metres it reaches."
     },
+    "arms": {
+     "type": "SleeveOptions",
+     "optional": true,
+     "doc": "Sleeves, gloves and skin of the arms in first person: { sleeve: '#2f3d2c', glove: '#26231f' }; false for none. Default what the character wears."
+    },
     "hit": {
      "type": "(target: any, point: Vector3) => void",
      "optional": true,
@@ -17938,6 +17983,26 @@
     }
    }
   },
+  "SleeveOptions": {
+   "doc": "",
+   "props": {
+    "sleeve": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of the sleeves, or false for bare arms. Default: what the character wears."
+    },
+    "glove": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of leather gloves, or false for bare hands. Default false, dark gloves for soldiers and the like."
+    },
+    "skin": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the skin. Default the character's own."
+    }
+   }
+  },
   "SlotOptions": {
    "doc": "",
    "props": {
@@ -18743,6 +18808,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Starts switched on. Default true."
+    },
+    "gauge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows the battery on the screen, when it has one. Default true."
+    },
+    "dust": {
+     "type": "number",
+     "optional": true,
+     "doc": "Dust in the beam, 0..1. Default 0.5."
     }
    }
   },

@@ -1,0 +1,5 @@
+{
+ "words": {
+  ".arm|.torch|.sleeves|.reach+first": ["model:first_person_hands"]
+ }
+}
