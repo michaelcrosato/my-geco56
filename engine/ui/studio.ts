@@ -5,11 +5,14 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { Entity } from '../core/entity'
 import { guard } from '../core/errors'
 import { GLOBALS } from '../render/chunks'
+import { Sculpture } from '../render/sculpt'
 import type { Ui } from './ui'
 
 /** A picture that is being kept up to date. */
 export interface Shot { /** Moves, and is redrawn all the time. */ spin: boolean; stop(): void }
 interface Model { root: Object3D; mixer?: AnimationMixer }
+/** What a picture is made of: a library name, a g.model, or a function that gives an object. */
+type Subject = string | Sculpture | (() => any)
 interface Live extends Shot { /** A still from close by, for the album, of this size. */ near?: number; /** All of somebody, caught in this move. */ move?: string; taken?: () => void; canvas: HTMLCanvasElement; make?: () => Model | null; model?: Model; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
 interface Table { img: HTMLImageElement; kind: string; views: HTMLImageElement[]; t: number; at: number; wait: number }
 const VIEWS = 16
@@ -35,7 +38,7 @@ export class Studio {
     const live: Live = { canvas, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); live.model?.mixer?.stopAllAction() }, ...o }; this.shots.add(live); return live
   }
   /** Keeps a turning model in an element. Creatures make their own pictures: on a stage they turn as well, otherwise they stand still. */
-  show(el: HTMLElement, model: string | (() => any), stage = false): Shot {
+  show(el: HTMLElement, model: Subject, stage = false): Shot {
     const src = this.creature(model, 'body'); if (!src) return this.open(el, { make: () => this.build(model), rocks: this.living(model) })
     el.innerHTML = `<img src="${src}" alt="">`; if (!stage || this.ui.g.render.quality.name === 'low' || this.ui.g.tool.hold) return { spin: false, stop: () => {} }
     const t: Table = { img: el.firstElementChild as HTMLImageElement, kind: model as string, views: [], t: 0, at: -1, wait: 0.3 }; this.tables.add(t); return { spin: true, stop: () => { this.tables.delete(t) } }
@@ -53,7 +56,7 @@ export class Studio {
   face(el: HTMLElement, who: Entity): Shot { const src = this.creature(who, 'face'); if (src) { el.innerHTML = `<img src="${src}" alt="">`; return { spin: false, stop: () => {} } } return this.open(el, { face: who, spin: true }) }
   /** Pictures of faces that were taken once, and who is waiting for one. */ private album = new Map<unknown, { url?: string; wait: HTMLElement[] }>()
   /** Puts a still of a face into an element: for lists, strips and signs. It is taken once and kept under its key, also when whoever it shows is gone. fresh takes it again. */
-  portrait(el: HTMLElement | null, what: string | (() => any) | Entity | undefined, key: unknown = what, fresh = false) {
+  portrait(el: HTMLElement | null, what: Subject | Entity | undefined, key: unknown = what, fresh = false) {
     if (typeof key === 'string' && key === what && this.plush) key = `plush:${key}`; let had = this.album.get(key); if (had && !fresh) { if (el) if (had.url) this.hang(el, had.url); else had.wait.push(el); return true }
     if (what === undefined || what === '') return false; const url = typeof what === 'string' && /^(data|blob):/.test(what) ? what : this.creature(what, 'face'); had = { url, wait: had?.wait ?? [] }; this.album.set(key, had); if (el) had.wait.push(el)
     const mine = had, hang = () => { for (const e of mine.wait.splice(0)) this.hang(e, mine.url!) }; if (url) { hang(); return true }
@@ -71,11 +74,11 @@ export class Studio {
     const mine = had ?? { wait: [] as HTMLElement[] } as { url?: string; wait: HTMLElement[] }; mine.wait.push(el); if (had) return; this.album.set(key, mine); const canvas = document.createElement('canvas'), live: Live = { canvas, near: 240, move, face: who, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); if (!mine.url) this.album.delete(key) }, taken: () => { mine.url = canvas.toDataURL('image/webp', 0.9); live.stop(); for (const e of mine.wait.splice(0)) this.hang(e, mine.url) } }; this.shots.add(live)
   }
   /** Is it someone rather than something? Models made by a function count as someone. */
-  living(model: string | (() => any)) { const m = typeof model === 'string' ? this.ui.g.assets.meta('model', model) : null; return m ? /character|creature/.test(m.type ?? '') : typeof model !== 'string' || !!this.creature(model, 'body') }
+  living(model: Subject) { const m = typeof model === 'string' ? this.ui.g.assets.meta('model', model) : null; return m ? /character|creature/.test(m.type ?? '') : typeof model !== 'string' || !!this.creature(model, 'body') }
   /** Some names are both a library model and a kind of creature. Where the players of this game are creatures, the menu shows those. */
   private get plush() { return this.ui.g.players.some((p: any) => p.entity?.restyle) }
   /** Creatures are grown rather than loaded, and make their own pictures. */
-  private creature(of: Entity | string | (() => any), view: 'face' | 'body'): string | undefined {
+  private creature(of: Entity | Subject, view: 'face' | 'body'): string | undefined {
     const g = this.ui.g as any, e = of as any; if (!g.portrait || typeof of === 'function' || (typeof of === 'string' ? !!g.assets.meta('model', of) && !this.plush : !e.restyle)) return
     try { const mood = e._pose?.faceName; return g.portrait(of, { view, background: this.ui.current.stage, ...(mood && mood !== 'neutral' ? { expression: mood } : {}) }) } catch { /* no such creature: the message about models is the better one */ }
   }
@@ -84,8 +87,9 @@ export class Studio {
     if (/^(data|blob):/.test(name)) { el.innerHTML = `<img src="${name.replace(/"/g, '')}" alt="">`; return }
     const c = document.createElement('canvas'), img: any = this.ui.g.assets.texture(name, 'image').image; el.innerHTML = ''; el.appendChild(c); c.width = Math.min(512, img.width); c.height = Math.round(c.width * img.height / img.width); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   }
-  private build(model: string | (() => any)): Model | null {
-    const { g } = this.ui; if (typeof model === 'function') { const o = guard('menu item model', model), root = o?.object ?? o; return root?.isObject3D ? { root } : null }
+  private build(model: Subject): Model | null {
+    const { g } = this.ui; if (typeof model === 'function') { const o = guard('menu item model', model), root = o instanceof Sculpture ? o.copy() : o?.object ?? o; return root?.isObject3D ? { root } : null }
+    if (model instanceof Sculpture) return { root: model.copy() }
     const md = g.assets.model(model, 'menu item model'), root = cloneSkinned(md.root) as Object3D; for (const k of [...root.children]) if (/_lod\d$/.test(k.name)) root.remove(k)
     const idle = md.clips.find((c) => /idle/i.test(c.name)) ?? (md.meta.rig ? g.assets.clip(`${md.meta.rig}/idle`) ?? g.assets.names('clip').filter((n) => n.startsWith(md.meta.rig + '/') && /idle/.test(n)).map((n) => g.assets.clip(n))[0] : undefined)
     let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01) } return { root, mixer }
