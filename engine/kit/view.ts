@@ -46,6 +46,8 @@ export class FirstPerson {
     if (this.lamp && this.lamp !== lamp) this.lamp.removeFromParent(); this.lamp = lamp; if (!lamp || !this.g.assets.has('model', 'first_person_hands')) return; this.wear(); this.own(lamp, 0.04); this.root.add(lamp); lamp.position.set(0, 0, 0); lamp.quaternion.identity(); lamp.updateMatrixWorld(true)
     const tris = trisOf(lamp, _m.copy(lamp.matrixWorld).invert().clone()), quat = turned([0.42, -0.91, 0], [0.52, 0.24, 0.82]), pos = new Vector3(0.007, -0.0155, -0.004) /* from below, the palm turned up: so the wrist stays straight while the beam goes ahead */; this.hold.lamp = { pos, quat, fingers: this.left!.close(this.seen(tris, pos, quat, true)) }
   }
+  /** Even light on hands and what they hold, on top of what is always there. */
+  lighten(x: number) { this.root.traverse((n) => { const f = ((n as Mesh).material as any)?.userData?.gFill; if (f) f.value = (f.least ??= f.value) + x }) }
   private own(o: Object3D, fill: number) { o.traverse((n) => { const x = n as Mesh; n.castShadow = false; n.receiveShadow = true; n.renderOrder = 5; n.frustumCulled = false; const m = x.material as any; if (m && !m.userData?.gFill) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.userData = { ...m.userData, gFill: { value: fill } }; x.material = c } }) }
   /** Triangles as the palm sees them. */
   private seen(t: Float32Array, pos: Vector3, quat: Quaternion, left: boolean) { _n.compose(pos, quat, ONE).invert(); if (left) _n.premultiply(MIRROR); const o = new Float32Array(t.length); for (let i = 0; i < t.length; i += 3) _v.fromArray(t, i).applyMatrix4(_n).toArray(o, i); return o }
