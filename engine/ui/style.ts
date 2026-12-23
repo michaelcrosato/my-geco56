@@ -312,7 +312,7 @@ const BASE = /* css */`
 .ui-board>h2{font-size:30t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift)}.ui-board .ui-table{width:100%;flex:0 1 auto;min-height:0;overflow:hidden}.ui-board .note{font-size:17t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.9}.ui-board.out{animation:ui-fade .2s reverse both}
 .short .ui-board{padding:9u;gap:6u;max-height:94%;width:min(380u,48%)}.short .ui-board>h2{font-size:20t}.short .ui-board .note{font-size:13t}.short .ui-board .ui-table.lots{gap:2u}.short .ui-board .ui-table.lots.tight{--row:26u}
 .tall .ui-board{left:0;right:0;top:auto;bottom:calc(var(--b) + 12u);width:94%;max-height:52%}
-.ui-report.ranks{width:560u}.ui-report .ui-table{width:100%;padding:16u 20u 12u;flex:0 1 auto}
+.ui-report.ranks{width:560u}.ui-report .ui-table{width:100%;padding:16u 20u 12u;flex:0 1 auto}.ui-report .ui-table.over{padding-bottom:26u}
 .ui-line>.face{width:34u;height:34u;margin:0 -3u;font-size:15u}
 .chip{display:inline-flex;align-items:center;gap:6u;white-space:nowrap}.chip .face{width:28u;height:28u;font-size:13u;box-shadow:0 0 0 2.5u var(--c)}
 

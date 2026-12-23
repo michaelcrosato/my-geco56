@@ -12,7 +12,7 @@ import { eased } from '../kit/fair'
 const FIRST = 60, REST = 20, SIGN = [4, 7], STAY = 34, AWAY = [20, 40], LOSE = 5, REACH = 90
 /** Kinds that have a rhythm of their own or harm nobody. */
 const OWN = new Set(['boss', 'companion', 'turret', 'healer', 'wingman', 'escort'])
-const _a = new Vector3(), _b = new Vector3(), _l = new Line3()
+const _a = new Vector3(), _b = new Vector3()
 interface Way { /** Where it is going. */ to?: Vector3; /** Seconds it stands there and looks about. */ wait: number; /** When there last was nothing between it and its target. */ clear: number; tries: number }
 
 export class Pace {
@@ -114,4 +114,4 @@ export class Pace {
     const { order: o, speed } = b.e.legs; return !!o && o.t - o.bestAt > 1 + 1.2 / speed || !visit && (this.g.clock.tick + b.e.id) % 20 === 0 && this.far(b.e.pos) < 5 && this.past(b, to)
   }
 }
-const g60 = (t: number) => t * 2.6
+const g60 = (t: number) => t * 2.6, _l = new Line3()
