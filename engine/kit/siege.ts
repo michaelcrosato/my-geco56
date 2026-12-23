@@ -8,7 +8,7 @@ import { check, fail, guard, suggest } from '../core/errors'
 import { clamp, damp, fxRng, toColor, yawOf } from '../core/math'
 import { choosing } from './choose'
 import { iconSvg } from '../ui/icons'
-import { castle } from '../world/hamlet'
+import { castle, lean } from '../world/hamlet'
 import { Marks, signSvg } from './foes'
 import { Fray, STREAKS, voice } from './fray'
 import { Route } from './defense'
@@ -215,10 +215,10 @@ export class Siege {
 
   // ---- what stands there ----
   private gate(r: Route, d: number): Entity {
-    const g = this.g; r.at(d, _at); const e = g.model((m) => { m.paint('#5b5566', 'stone'); m.both(() => { m.box(0.34, 1.5, 0.4, 0.05).at(0.86, 0.75); m.cone(0.2, 0.55, 5).at(0.86, 1.75).to('#8a8296'); m.rock(0.5, 0.36).at(1.08, 0.1, 0.2) }); m.box(2.05, 0.34, 0.42, 0.06).at(0, 1.55); m.paint('#8a8296', 'stone'); m.box(0.5, 0.42, 0.3, 0.1).at(0, 1.85); m.paint('#ff4a3a', 'neon'); m.both(() => m.ball(0.055, 8).at(0.11, 1.87, 0.16)); m.paint('#8f3bff', 'glow'); m.box(1.36, 1.36, 0.05, 0.01).at(0, 0.7, -0.05) }, { shape: 'none' }).put({ pos: [_at.pos.x, _at.pos.y, _at.pos.z], rot: yawOf(_at.dir.x, _at.dir.z), body: 'none', tag: 'gate' }); e.data.radius = 1.05; e.data.$run = () => this.call(); e.data.$can = () => this.ready; return e
+    const g = this.g; r.at(d, _at); const e = g.model((m) => { lean(m, g.render.quality.name === 'low'); m.paint('#5b5566', 'stone'); m.both(() => { m.box(0.34, 1.5, 0.4, 0.05).at(0.86, 0.75); m.cone(0.2, 0.55, 5).at(0.86, 1.75).to('#8a8296'); m.rock(0.5, 0.36).at(1.08, 0.1, 0.2) }); m.box(2.05, 0.34, 0.42, 0.06).at(0, 1.55); m.paint('#8a8296', 'stone'); m.box(0.5, 0.42, 0.3, 0.1).at(0, 1.85); m.paint('#ff4a3a', 'neon'); m.both(() => m.ball(0.055, 8).at(0.11, 1.87, 0.16)); m.paint('#8f3bff', 'glow'); m.box(1.36, 1.36, 0.05, 0.01).at(0, 0.7, -0.05) }, { shape: 'none' }).put({ pos: [_at.pos.x, _at.pos.y, _at.pos.z], rot: yawOf(_at.dir.x, _at.dir.z), body: 'none', tag: 'gate' }); e.data.radius = 1.05; e.data.$run = () => this.call(); e.data.$can = () => this.ready; return e
   }
   private castle(r: Route, d: number, craft?: any): Entity {
-    const g = this.g, c = craft ?? { style: 'toy', wall: '#f6ead0', beam: '#7a5236', roofs: ['#3f7fc8'], stone: '#c9c2b4', wood: '#a87a4c', straw: '#e6c35c' }; r.at(d, _at); const e = g.model((m) => { castle(m, c, '#3f7fc8') }, { shape: 'none' }).put({ pos: [_at.pos.x, _at.pos.y, _at.pos.z], rot: yawOf(-_at.dir.x, -_at.dir.z) + Math.PI, scale: 1.12, body: 'none', tag: 'keep' }); e.data.radius = 1.1; g.boards?.[0]?.life?.flags([[_at.pos.x + 0.02, _at.pos.z + 0.3]], 2.3, '#3f7fc8'); return e
+    const g = this.g, c = craft ?? { style: 'toy', wall: '#f6ead0', beam: '#7a5236', roofs: ['#3f7fc8'], stone: '#c9c2b4', wood: '#a87a4c', straw: '#e6c35c' }; r.at(d, _at); const e = g.model((m) => { castle(lean(m, g.render.quality.name === 'low'), c, '#3f7fc8') }, { shape: 'none' }).put({ pos: [_at.pos.x, _at.pos.y, _at.pos.z], rot: yawOf(-_at.dir.x, -_at.dir.z) + Math.PI, scale: 1.12, body: 'none', tag: 'keep' }); e.data.radius = 1.1; g.boards?.[0]?.life?.flags([[_at.pos.x + 0.02, _at.pos.z + 0.3]], 2.3, '#3f7fc8'); return e
   }
 
   // ---- what is shown ----

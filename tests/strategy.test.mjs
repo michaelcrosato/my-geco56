@@ -75,6 +75,12 @@ test('foes are grown before they come, once each; faces share one shader', async
   for (const [k, n] of Object.entries(r)) assert.ok(n <= (k === 'shaders' ? 0 : 1), `${k}: ${n} new`) /* one: the common buffer of all bodies grew */; assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
+test('a board with nine towers and a wave stays within what a weak phone draws; its sun is drawn once', async () => {
+  const s = await play(`g.state.gold = 4000; const b = g.board({ paths: [${ROAD}], plots: 9 }), t = g.builder({ kinds: { archer: {}, cannon: {}, mage: {} } }); const s = g.siege({ lives: 99, waves: ['12 grunt'] }); b.plots.forEach((p, i) => t.build(p, ['archer', 'cannon', 'mage'][i % 3])); s.call()`, { config: CONTROLS, device: 'phone' }); await s.run(6)
+  const r = await s.eval((g) => { __geco.draw(); const i = g.render.gl.info.render, sh = g.render.sun.shadow; return { tris: i.triangles, calls: i.calls, one: sh.single, map: [sh.map.width, sh.map.height], ends: sh._cascadeData.map((c) => c.y), parts: sh.getViewportCount() } })
+  assert.ok(r.tris < 300e3, `${r.tris} triangles`); assert.ok(r.calls < 135, `${r.calls} calls`); assert.equal(r.one, true); assert.equal(r.map[0], r.map[1]); assert.equal(r.parts, 2, 'the shaders count two'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
 test('a siege: order, calling early, armour, splitting, healing, lives, losing with advice', async () => {
   const s = await play(`${BOARD} g.state.gold = 0; const siege = g.siege({ level: 'normal', lives: 6, calm: 10, waves: ['2 grunt, 1 runner', '3 grunt', '1 brute'] }); (g as any).s = siege`, { config: CONTROLS }); await s.run(0.2)
   const r = await s.eval(async (g) => {

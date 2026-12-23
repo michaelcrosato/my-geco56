@@ -9,7 +9,7 @@ import { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, dampAngle, fxRng, toVec, yawOf, type Place } from '../core/math'
 import { Sculpture, type Maker } from '../render/sculpt'
-import { shade } from '../world/hamlet'
+import { lean, shade } from '../world/hamlet'
 import { Route } from './defense'
 
 export interface StormOptions {
@@ -138,7 +138,7 @@ export function train(s: Siege, o: TrainOptions = {}): Wonder {
   const g = s.g, board = g.boards[0]; check(o, 'TrainOptions', 'siege.train'); const T = pickNamed(TRAINS, o.look ?? 'train', 'look', 'siege.train'), color = o.color ?? (o.look === 'boulder' ? '#8f8a84' : o.look === 'herd' ? '#8a5a3a' : '#c8402f')
   const line = o.line ?? across(s); if (!line) { warn('siege.train(): there is no straight way across the board.', 'Give one that keeps clear of plots and houses: train({ line: [[-13, 3], [13, 5]] }).'); return { now: () => false, stop() {}, on: false } }
   const way = new Route(g, line), len = way.length, y = (d: number) => way.at(d).pos.y + (T.rails ? 0.1 : 0); if (board) board.clearWay(line.map((p) => { const v = toVec(p, new Vector3()); return [v.x, v.z] as [number, number] }), 0.75); if (T.rails) rails(g, way)
-  const cars = o.model !== undefined ? [o.model].flat() : undefined, lead = cars?.[0] ?? g.model((m) => T.lead(m, color), { shape: 'none' }), tail = cars ? cars[1] ?? cars[0] : T.cars ? g.model((m) => T.car(m, color), { shape: 'none' }) : undefined, n = 1 + (o.cars ?? T.cars), gap = o.look === 'herd' ? 1.1 : 1.65, bodies = Array.from({ length: n }, (_, i) => { const b = show(g, thing(g, i ? tail ?? lead : lead, 'siege.train model')); b.visible = false; return b }), speed = o.speed ?? 7, long = n * gap
+  const cars = o.model !== undefined ? [o.model].flat() : undefined, lead = cars?.[0] ?? g.model((m) => T.lead(lean(m, g.render.quality.name === 'low'), color), { shape: 'none' }), tail = cars ? cars[1] ?? cars[0] : T.cars ? g.model((m) => T.car(m, color), { shape: 'none' }) : undefined, n = 1 + (o.cars ?? T.cars), gap = o.look === 'herd' ? 1.1 : 1.65, bodies = Array.from({ length: n }, (_, i) => { const b = show(g, thing(g, i ? tail ?? lead : lead, 'siege.train model')); b.visible = false; return b }), speed = o.speed ?? 7, long = n * gap
   let at = -1e9, on = false, off = false, rest = (o.every ?? 32) * 0.6, chug = 0, start = 0; const met = new Set<Entity>(), _p = { pos: new Vector3(), dir: new Vector3() }
   const now = () => { if (on || off || g.over) return false; on = true; start = g.time + 1.9; at = -1; met.clear(); rest = o.every ?? 32; if (!g.demo) g.hud.toast(o.label ?? T.label, { icon: 'warning', seconds: 1.8 }); say(g, o.look === 'herd' || o.look === 'boulder' ? RUMBLE : WHISTLE); g.emit('train', way); for (const r of s.roads) for (let d = 0; d < r.length; d += 0.5) { const p = r.at(d).pos, q = way.near(p); if (q.dist < 0.3) { void g.telegraph({ shape: 'circle', at: [p.x, p.y, p.z], size: 1.1, seconds: 1.9 + q.d / speed, color: '#ffb83a' }); d += 2.5 } } return true }
   g.update((dt) => {
@@ -160,7 +160,7 @@ function across(s: Siege): Place[] | undefined {
   return best
 }
 function rails(g: Game, way: Route) {
-  const low = g.render.quality.name === 'low', n = Math.floor(way.length / 0.42), tie = g.model((m) => { m.paint('#6b4a30', 'wood'); m.box(0.98, 0.07, 0.17, 0.015).at(0, 0.03) }, { shape: 'none' }).copy(), rail = g.model((m) => { m.paint('#b9c0ca', 'metal'); m.both(() => m.box(0.06, 0.08, 0.44, 0.01).at(0.35, 0.1)) }, { shape: 'none' }).copy(), up = new Vector3(0, 1, 0), M = new Matrix4(), q = new Quaternion(), one = new Vector3(1, 1, 1)
+  const low = g.render.quality.name === 'low', n = Math.floor(way.length / 0.42), tie = g.model((m) => { lean(m, low); m.paint('#6b4a30', 'wood'); m.box(0.98, 0.07, 0.17, 0.015).at(0, 0.03) }, { shape: 'none' }).copy(), rail = g.model((m) => { lean(m, low); m.paint('#b9c0ca', 'metal'); m.both(() => m.box(0.06, 0.08, 0.44, 0.01).at(0.35, 0.1)) }, { shape: 'none' }).copy(), up = new Vector3(0, 1, 0), M = new Matrix4(), q = new Quaternion(), one = new Vector3(1, 1, 1)
   for (const part of [tie, rail]) part.updateMatrixWorld(true), part.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const I = new InstancedMesh(m.geometry, m.material as any, n); I.receiveShadow = true; I.castShadow = !low; I.name = 'rails'; I.frustumCulled = false; I.userData.noCollide = I.userData.noRoof = true; for (let i = 0; i < n; i++) { const a = way.at((i + 0.5) / n * way.length); q.setFromAxisAngle(up, yawOf(a.dir.x, a.dir.z)); I.setMatrixAt(i, M.compose(a.pos.clone().setY(Math.max(a.pos.y, -0.1) + 0.02), q, one).multiply(m.matrixWorld)) } g.scene.add(I); g.onEnd(() => I.dispose()) })
 }
 
