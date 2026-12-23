@@ -430,12 +430,12 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-home .ui-tagline{font-weight:400;font-size:17t;color:#b9b2a3;max-width:26em}
 .ui-btn{border-radius:0;color:#bdb6a8;justify-content:flex-start;padding:0 14u 0 4u;font-weight:400!important}
 .ui-btn::after{content:'';position:absolute;left:0;right:0;bottom:7u;height:7u;background:${svg(200, 10, '<path d="M2 6c30-4 60 2 96-1s70-2 100 1c-40-1-60 3-100 2S40 6 2 6z" fill="${t.accent}"/>')} 0 0/100% 100% no-repeat;transform:scaleX(0);transform-origin:0 50%;transition:transform .22s ease-out}
-.ui-btn.on{color:#fff6e8;transform:translateX(8u);text-shadow:0 0 14u rgba(200,40,30,.8)}
+.ui-home .ui-btn{padding-left:4u!important}.ui-btn.on{color:#fff6e8;text-shadow:0 0 14u rgba(200,40,30,.8)}
 .ui-btn.on::after{transform:none}
 .ui-btn.main{font-size:27t;min-width:0;padding-left:4u;color:#e8e1d2}
 .ui-btn .ic{display:none}
 .ui-btns .ui-btn,.ui-choices .ui-btn,.ui-panel footer .ui-btn{padding:0 14u;box-shadow:inset 0 0 0 1u #3c3a35}
-.tall .ui-home .ui-btn{justify-content:center;padding:0 14u}.tall .ui-home .ui-btn.on{transform:none}
+.tall .ui-home .ui-btn{justify-content:center;padding:0 14u!important}
 .ui-panel,.ui-card,.ui-box,.ui-seat,.ui-stat,.ui-toast{background:var(--g-tex),rgba(11,12,12,.93);box-shadow:inset 0 0 0 1u #3c3a35,0 20u 60u rgba(0,0,0,.8)}
 .ui-panel h2{font-size:28t}
 .ui-row.on{background:${fadeTo(t.accent, 0.55)};color:var(--g-ink)}
@@ -473,7 +473,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-btn.main{font:400 31t/1 var(--g-title);min-width:0;padding:0 26u 0 12u}
 .short .ui-btn.main{font-size:25t}
 .ui-btns .ui-btn,.ui-choices .ui-btn,.ui-panel footer .ui-btn{background:var(--g-paper);box-shadow:inset 0 0 0 2u var(--g-ink);justify-content:center;padding:0 20u}.ui-btns .ui-btn:not(.on),.ui-choices .ui-btn:not(.on),.ui-panel footer .ui-btn:not(.on){color:var(--g-ink)}
-.tall .ui-home .ui-btn{justify-content:center;padding:0 24u}
+.ui-home .ui-btn.sub{padding-left:12u}.tall .ui-home .ui-btn{justify-content:center;padding:0 24u}
 .ui-panel,.ui-box,.ui-seat{box-shadow:inset 0 0 0 2u var(--g-ink),inset 0 0 0 6u var(--g-paper),inset 0 0 0 7u var(--g-line),0 24u 60u rgba(0,0,0,.7)}
 .ui-row{border-radius:0}
 .ui-card{border-radius:0;box-shadow:inset 0 0 0 1.5u var(--g-line)}

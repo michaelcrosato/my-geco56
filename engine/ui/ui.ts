@@ -161,9 +161,9 @@ export class Ui {
     const k = tall ? Math.min(w / 640, h / 900) : Math.min(w / 1040, h / 584); let u = phone ? clamp(small / 390, 0.9, 1.3) : Math.max(this.tv ? 0 : this.touch ? 1 : 0.74, k)
     u *= clamp(this.g.save.$text ?? 1, 0.8, 1.6); this.u = u; this.w = w; this.h = h; this.phone = phone; this.short = !tall && h / u < 520
     const s = r.style, edge = this.tv ? [h * 0.042, w * 0.042] : phone ? [10, 14] : [16 * u, 20 * u]
-    s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 13 : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
+    s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 14 : this.tv ? Math.round(h / 34) : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
     for (const [side, m] of [['top', edge[0]], ['bottom', edge[0]], ['left', edge[1]], ['right', edge[1]]] as const) s.setProperty(`--g-${side}`, `calc(env(safe-area-inset-${side},0px) + ${m.toFixed(1)}px)`)
-    this.el.classList.toggle('tall', this.tall); this.el.classList.toggle('short', this.short); this.el.classList.toggle('phone', this.phone); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
+    this.el.classList.toggle('tall', this.tall); this.el.classList.toggle('short', this.short); this.el.classList.toggle('phone', this.phone); this.el.classList.toggle('tv', this.tv); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
     for (const f of [...this.fit]) f(); this.flow(); for (const x of this.huds) x.dirty = true; this.shell.checkTurn()
   }
   /** Runs fn now and whenever the size of the display changes, until the returned function is called. */

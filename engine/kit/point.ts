@@ -74,9 +74,9 @@ function unsay(g: Game, B: Book) {
 const _o = new Vector3(), _p = new Vector3()
 /** Whoever hunted goes back to its place and thinks of nothing: not within ten metres, not in sight, and for two seconds it notices nobody. */
 function calm(g: Game, N: Note) {
-  const at = new Vector3(...N.at), sees = (p: Vector3) => g.physics.clear(_o.copy(at).setY(at.y + 1.5), _p.copy(p).setY(p.y + 1.2), []) && (at.distanceTo(p) < 30 && Math.abs(angleTo(N.yaw, yawOf(p.x - at.x, p.z - at.z))) < 1 || at.distanceTo(p) < 14), ok = (p: Vector3) => at.distanceTo(p) >= 10 && !sees(p); if (g.ai) g.ai.truce = g.time + 2.5
+  const at = new Vector3(...N.at), sees = (p: Vector3) => g.physics.clear(_o.copy(at).setY(at.y + 1.5), _p.copy(p).setY(p.y + 1.2), []) && (at.distanceTo(p) < 30 && Math.abs(angleTo(N.yaw, yawOf(p.x - at.x, p.z - at.z))) < 1 || at.distanceTo(p) < 14), ok = (p: Vector3) => at.distanceTo(p) >= 12 && !sees(p); 
   const put = (e: Entity, home: Vector3, yaw?: number) => {
-    let to = home; if (!ok(home)) { let most = -Infinity; for (let i = 0; i < 24 && most < 100; i++) { const p = g.nav.random(i % 2 ? home : at, 14 + i * 1.5, { as: e } as any); if (!p) continue; const d = at.distanceTo(p), s = (d >= 10 ? 50 : d) + (sees(p) ? 0 : 60) - home.distanceTo(p) * 0.2; if (s > most) { most = s; to = p.clone() } } }
+    let to = home; if (!ok(home)) { let most = -Infinity; for (let i = 0; i < 24 && most < 100; i++) { const p = g.nav.random(i % 2 ? home : at, 14 + i * 1.5, { as: e } as any); if (!p) continue; const d = at.distanceTo(p), s = (d >= 12 ? 50 : d) + (sees(p) ? 0 : 60) - home.distanceTo(p) * 0.2; if (s > most) { most = s; to = p.clone() } } }
     if (to.distanceTo(e.pos) > 0.3) { e.pos.copy(to); if (yaw !== undefined) e.yaw = yaw; (e as any)._snap?.() } e.vel?.set(0, 0, 0)
   }
   for (const b of g.ai?.brains ?? []) { if (!b.on || !b.e.alive || b.e.parent || !people(g).some((p) => b.hostile(p.entity!)) || b.def.peaceful) continue; b.cancel(); b.done(); b.senses.target = undefined; b.senses.sees = false; b.senses.sure = 0; b.senses.seenAt = -1e9; if (b.level !== 'calm') b.senses.set('calm'); b.act = null; b.e._legs?.stop(); if (b.e._legs) put(b.e, b.home.clone(), b.homeYaw) }
@@ -127,7 +127,7 @@ export function resume(g: Game) {
 /** @internal */
 export function pointsTick(g: Game, dt: number) {
   const B = bookOf(g)
-  if (B.coming !== undefined && (B.coming -= dt) <= 0) { B.coming = undefined; const N = B.note!; g.over = g.won = false; g.ui.shell.back(); give(g, N, true); if (B.falls >= 3) ease(g, true); unsay(g, B); calm(g, N); g.emit('fade', 'in', 0.45); g.emit('resume', N.name) }
+  if (B.coming !== undefined && (B.coming -= dt) <= 0) { B.coming = undefined; const N = B.note!; g.over = g.won = false; g.ui.shell.back(); give(g, N, true); g.ai?.calm(2.5); if (B.falls >= 3) ease(g, true); unsay(g, B); calm(g, N); g.emit('fade', 'in', 0.45); g.emit('resume', N.name) }
   if (g.clock.tick % 30 === 0) byItself(g, B)
   const W = B.wait; if (!W || g.over || g.clock.tick % 6) return; if (people(g).some((p) => !p.entity!.alive) || hunted(g)) return; B.wait = undefined; keep(g, W.name, W.o)
 }
