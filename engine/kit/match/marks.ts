@@ -1,0 +1,42 @@
+// Whose is whose: a ring in everybody's colour on the ground below them, a small name over those played by people, and effects that keep out of their way.
+import { Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three'
+import type { Game } from '../../game'
+import type { Player } from '../../input/input'
+import { clamp, damp, toColor } from '../../core/math'
+import { GLOBALS } from '../../render/chunks'
+
+const _p = new Vector3()
+/** A bright ring with a dark edge, so that it is seen on any ground, a notch where they look, and a soft shade in it that lifts them off a bright floor. */
+const ring = () => new ShaderMaterial({ name: 'player ring', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { c: { value: toColor('#ffffff').clone() }, k: { value: 1 }, w: GLOBALS.gWhite },
+  vertexShader: 'varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+  fragmentShader: `varying vec2 q; uniform vec3 c; uniform float k, w; void main() { float d = length( q ), f = fwidth( d ) * 1.2, tip = smoothstep( 0.3 * ( 0.97 - q.y ), 0.3 * ( 0.97 - q.y ) - f * 1.5, abs( q.x ) ) * step( 0.74, q.y );
+    float line = max( smoothstep( 0.62 - f, 0.62, d ) * smoothstep( 0.76 + f, 0.76, d ), tip ), dark = max( smoothstep( 0.55 - f, 0.55, d ) * smoothstep( 0.83 + f, 0.83, d ), smoothstep( 0.3 * ( 1.08 - q.y ), 0.3 * ( 1.08 - q.y ) - f, abs( q.x ) ) * step( 0.72, q.y ) ) * 0.62, shade = 0.34 * smoothstep( 0.7, 0.1, d );
+    float a = max( max( line, dark ), shade ); if ( a * k < 0.01 ) discard; gl_FragColor = vec4( c * line * w * 1.05, a * k ); }` })
+
+interface Mark { p: Player; ring: Mesh; tag?: HTMLElement; k: number; tall: number; said: string }
+export class Marks {
+  private list = new Map<Player, Mark>(); private tags?: HTMLElement; private geo = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2).rotateY(Math.PI)
+  constructor(readonly g: Game, /** Is this one still in? */ readonly inside: (p: Player) => boolean) {}
+  frame(dt: number, on: boolean) {
+    const { g } = this, clear = GLOBALS.gClear.value; let n = 0; if (!g.render) return; const people = g.players.filter((p) => !p.bot).length, one = g.render.rigs.length === 1, away = !!g.replay?.playing
+    for (const p of g.players) {
+      const e = p.entity as any; let m = this.list.get(p); if (!m) { if (!e?._ob) continue; const r = new Mesh(this.geo, ring()); r.userData.noCollide = true; r.frustumCulled = false; r.name = 'player ring'; r.renderOrder = 3; g.scene.add(r); this.list.set(p, m = { p, ring: r, k: 0, tall: e.height ?? 1.4, said: '' }) }
+      const live = on && !!e?.alive && e.visible !== false && !away && this.inside(p); m.k = damp(m.k, live ? 1 : 0, live ? 8 : 14, dt); m.ring.visible = m.k > 0.02 && !!e
+      if (e?._ob && live) {
+        const at = e._ob.position, h = m.tall = e.height ?? 1.4, r = Math.max(e.radius ?? 0.4, h * 0.3) * 1.75, y = g.physics.ground(at.x, at.z, at.y + 0.4, e)?.y ?? at.y - 50, up = clamp((at.y - y) / 5)
+        m.ring.position.set(at.x, y + 0.03, at.z); m.ring.rotation.y = e.yaw ?? 0; m.ring.scale.setScalar(r * (1 + up * 0.25)); if (n < 8) clear[n++].set(at.x, at.y + h * 0.5, at.z, h * 0.62)
+      }
+      const U = (m.ring.material as ShaderMaterial).uniforms; U.k.value = m.k * 0.95; toColor(p.color, U.c.value); this.tag(m, live && one && !p.bot && (people > 1 || g.time < 9e9), people)
+    }
+    for (; n < 8; n++) clear[n].w = 0
+  }
+  /** Names hang over people only: whoever has none is played by the computer. */
+  private tag(m: Mark, on: boolean, people: number) {
+    const { g } = this, e = m.p.entity as any; if (!on) { m.tag?.classList.remove('on'); return } if (!this.tags) { css(); this.tags = document.createElement('div'); this.tags.className = 'mt-tags'; g.root.insertBefore(this.tags, (g as any).ui?.el ?? null) }
+    const online = (g.net?.status ?? 'off') !== 'off', said = people < 2 ? '' : online ? m.p.name.slice(0, 12) : `P${m.p.index + 1}`; if (!m.tag) { m.tag = document.createElement('div'); this.tags.appendChild(m.tag) } if (m.said !== said + m.p.color || !m.tag.firstChild) { m.said = said + m.p.color; m.tag.innerHTML = said ? '<b></b><i></i>' : '<i></i>'; m.tag.style.setProperty('--c', m.p.color); if (said) m.tag.firstElementChild!.textContent = said }
+    const cam = g.render.rigs[0].three; _p.copy(e._ob.position); _p.y += m.tall * 1.16 + 0.12; _p.project(cam); const fine = _p.z < 1 && Math.abs(_p.x) < 1.1 && Math.abs(_p.y) < 1.2, W = g.root.clientWidth, H = g.root.clientHeight; m.tag.classList.toggle('on', fine)
+    if (fine) m.tag.style.transform = `translate(${((_p.x + 1) / 2 * W).toFixed(1)}px,${Math.max(20, (1 - _p.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`
+  }
+  end() { this.tags?.remove(); for (const m of this.list.values()) { m.ring.removeFromParent(); (m.ring.material as ShaderMaterial).dispose() } this.list.clear(); this.geo.dispose(); for (const v of GLOBALS.gClear.value) v.w = 0 }
+}
+const css = () => { if (document.getElementById('geco-marks')) return; const s = document.createElement('style'); s.id = 'geco-marks'; s.textContent = `.mt-tags{--k:max(calc(1px*var(--g-u,1)),.8px);position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:opacity .2s}.mt-tags>div{position:absolute;left:0;top:0;opacity:0;display:flex;flex-direction:column;align-items:center;will-change:transform;filter:drop-shadow(0 calc(1.5*var(--k)) calc(1*var(--k)) #0009)}.mt-tags>.on{opacity:1}.mt-tags b{padding:calc(4*var(--k)) calc(9*var(--k));border-radius:99px;background:var(--c);color:#fff;font:800 calc(17*var(--k))/1 var(--g-font,system-ui);text-shadow:0 1px 2px #000a}.mt-tags i{margin-top:-1px;border:calc(9*var(--k)) solid transparent;border-top:calc(11*var(--k)) solid var(--c);border-bottom:0}`; document.head.appendChild(s) }

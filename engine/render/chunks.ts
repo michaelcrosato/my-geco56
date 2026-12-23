@@ -27,6 +27,7 @@ export const GLOBALS = {
   /** Sun shadows: samples per pixel, how fast they soften with distance from what casts them, widest edge in metres, size of the scene (1 for people, 0.2 for a table) */ gSoft: v4(12, 0.045, 0.7, 1),
   gCamInv: { value: new Matrix4() },
   /** People and creatures between the eye and the hero of this view open there: the middle of the hero, and how wide a gap (0: none). */ gGap: v4(),
+  /** Fighters who must stay in sight: middle and size (0: nobody). Effects between them and the eye thin out. */ gClear: { value: Array.from({ length: 8 }, () => new Vector4()) },
   /** How bright a thing must be to look white: 1 by day, less at night. */ gWhite: { value: 1 },
 }
 export type Globals = typeof GLOBALS
