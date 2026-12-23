@@ -3795,7 +3795,7 @@
     {
      "name": "town",
      "sig": "town(o?: TownOptions): Town",
-     "doc": "A town that lives, in one call: g.town({ family: 'village', land: 'bay' }). Land, tools, roads, houses that grow by themselves, people, goods, money, seasons, events, goals, display, saving. Put the options in game({ town: { … } }), then the controls are set too.",
+     "doc": "A city builder, colony or village that lives, in one call: g.town({ family: 'village', land: 'bay' }). Land, tools, roads, houses that grow by themselves, people, goods, money, seasons, events, goals, display, saving. Put the options in game({ town: { … } }), then the controls are set too.",
      "file": "engine/kit/town.ts"
     },
     {
