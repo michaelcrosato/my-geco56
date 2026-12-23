@@ -36,7 +36,7 @@ export interface ReplayCall {
 
 const RATE = 40, ROOT = 11, NODE = 7, MOST = 56, NODES = 110
 const _q = new Quaternion(), _p = new Vector3(), _d = new Vector3(), _a = new Vector3(), _m = new Matrix4()
-interface Past { t: number; name: string; at?: Vector3; o: any; sound: boolean }
+interface Past { t: number; /** Or a recipe. */ name: any; at?: Vector3; o: any; sound: boolean }
 interface Beast { _row: number; grown: Grown }
 
 /** One thing that moves, written into a ring of samples. */
@@ -77,7 +77,7 @@ export class Recorder {
   clear() { if (this.show) this.show.done = () => {}; this.stop(false); this.forget(); this.n = 0 }
   /** An effect or a sound that was asked for. Gives false for those of the living while the past is shown. */
   note(name: any, at: any, o: any, sound: boolean): boolean {
-    if (this.quiet) return true; if (this.show) return sound && (at === undefined || /^(ui_|countdown|go$)/.test(name)); if (!this.n || typeof name !== 'string' || o?.loop || name[0] === '_') return true
+    if (this.quiet) return true; if (this.show) return sound && (at === undefined || /^(ui_|countdown|go$)/.test(name)); if (!this.n || typeof name !== 'string' && !(sound && name) || o?.loop || name[0] === '_') return true
     let p: Vector3 | undefined; if (at !== undefined && at !== null) { try { p = at instanceof Entity ? (sound ? at.pos.clone() : at.pos.clone()) : toVec(at, new Vector3(), (x, z) => this.g.groundAt(x, z)) } catch { return true } } else if (!sound) return true
     if (sound && !p) return true; const now = this.g.time; this.past.push({ t: now, name, at: p, o: { ...o, at: undefined, on: undefined, to: undefined }, sound }); while (this.past.length && (this.past[0].t < now - this.n / RATE || this.past.length > 160)) this.past.shift(); return true
   }

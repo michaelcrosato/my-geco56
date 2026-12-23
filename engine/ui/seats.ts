@@ -71,10 +71,10 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const barred = (l: Person[]) => { const p = l.find((x) => keys.some((k) => x.look?.[k] !== undefined)); if (p) ui.nav.refuse(cards[people.indexOf(p)].el); return !!p }
   /** Computer players take what people leave: each keeps what it had while nobody else wants it. */
   const settle = () => {
-    for (let i = 0; i < o.max; i++) for (const k of keys) {
-      const r = rivals[i] ??= {}, all = o.picks[k].items, taken = (n: number) => people.some((p) => p.pick[k] === n) || rivals.slice(0, i).some((x, j) => j < cpus() && x[k] === n), fine = (n: number) => n >= 0 && !!all[n] && !all[n].locked && (o.picks[k].same || !taken(n)); r[k] ??= all.findIndex((x) => x.id === kept[i]?.[k]); if (fine(r[k])) continue
+    for (let i = 0; i < o.max; i++) { rivals[i] ??= {}; for (const k of keys) {
+      const r = rivals[i], all = o.picks[k].items, taken = (n: number) => people.some((p) => p.pick[k] === n) || rivals.slice(0, i).some((x, j) => j < cpus() && x[k] === n), fine = (n: number) => n >= 0 && !!all[n] && !all[n].locked && (o.picks[k].same || !taken(n)); r[k] ??= all.findIndex((x) => x.id === kept[i]?.[k]); if (fine(r[k])) continue
       const from = Math.floor(Math.random() * all.length); let to = -1; for (let j = 0; j < all.length && to < 0; j++) if (fine((from + j) % all.length)) to = (from + j) % all.length; r[k] = to < 0 ? Math.max(0, all.findIndex((x, j) => !x.locked && (j + i) % all.length === from) ) : to
-    }
+    } }
   }
   const turn = (p: Person, d: number, r = p.row) => { if (p.ready || !keys.length) return; const k = keys[r], n = o.picks[k].items.length; p.row = r; for (let i = 1; i <= n; i++) if (take(p, k, (seen(p, k) + d * i + n * i) % n)) break; ui.sound('ui_move'); draw() }
   /** Something locked can be looked at, with the reason, but not taken. */
