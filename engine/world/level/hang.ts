@@ -13,7 +13,7 @@ export function wallLights(d: Dresser, kind: string, y: number, every: number, o
 }
 /** Lamps in the ceiling at even distances. */
 export function ceilingLights(d: Dresser, kind: string, every: number, o: { power?: number; color?: string; turn?: boolean; min?: number } = {}) {
-  if (d.big < (o.min ?? 0)) return; const nx = Math.max(1, Math.round(d.w / every)), nz = Math.max(1, Math.round(d.d / every)), y = d.level.style.skin.tall
+  if (d.big < (o.min ?? 0)) return; const nx = Math.max(1, Math.round(d.w / every)), nz = Math.max(1, Math.round(d.d / every)), y = d.tall
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = d.room.min.x + (i + 0.5) * d.w / nx, z = d.room.min.z + (j + 0.5) * d.d / nz; if (d.level.under([x, z], d.room.floor)?.room === d.room) d.lamp(kind, x, y, z, o.turn === undefined ? d.w >= d.d ? 0 : Math.PI / 2 : o.turn ? Math.PI / 2 : 0, o) }
 }
 /** No place in a room is far from a lamp that works: where one is, another hangs from the ceiling. */
@@ -22,12 +22,12 @@ export function moreLight(d: Dresser, [kind, every, power, color]: [string, numb
   for (let n = 0; n < 5; n++) {
     let best: { x: number; z: number } | undefined, top = 0, worst = 0
     for (const c of room.cells) { if (c.kind !== 'floor') continue; const { x, z } = c.pos, q = far(x, z), rim = Math.min(x - room.min.x, room.max.x - x, z - room.min.z, room.max.z - z); worst = Math.max(worst, q); if (q < every * 0.6) continue; const s = Math.min(q, every * 1.4) + Math.min(rim, 2.6) * 0.9; if (s > top + 0.01) { top = s; best = c.pos } }
-    if (!best || worst < every) return; d.lamp(kind, best.x, level.skin.tall, best.z, d.w >= d.d ? 0 : Math.PI / 2, { power, color, sure: true })
+    if (!best || worst < every) return; d.lamp(kind, best.x, d.tall, best.z, d.w >= d.d ? 0 : Math.PI / 2, { power, color, sure: true })
   }
 }
 /** A sign that shines over each door from a room into a corridor; a room without such a door gets one over its first. */
 export function wayOut(d: Dresser) {
   const doors = d.bays.filter((b) => b.hole?.cell.kind === 'door' && b.hole.cell.ch !== '%'); if (!doors.length || d.room.kind === 'corridor') return
   const beyond = (b: Bay) => d.level.under([b.x - b.nx * (d.level.skin.thick + 0.9), b.z - b.nz * (d.level.skin.thick + 0.9)], d.room.floor)?.room, out = doors.filter((b) => { const r = beyond(b); return !r || r.kind === 'corridor' })
-  for (const b of out.length ? out : doors.slice(0, 1)) { const y = b.hole!.y1 - d.y + (d.level.skin.door.frame?.w ?? 0.1) + 0.15; if (y < d.level.skin.tall - 0.12) d.lamp('exit', b.x + b.nx * 0.03, y, b.z + b.nz * 0.03, b.yaw, { sure: true, always: true }) }
+  for (const b of out.length ? out : doors.slice(0, 1)) { const y = b.hole!.y1 - d.y + (d.level.skin.door.frame?.w ?? 0.1) + 0.15; if (y < d.tall - 0.12) d.lamp('exit', b.x + b.nx * 0.03, y, b.z + b.nz * 0.03, b.yaw, { sure: true, always: true }) }
 }

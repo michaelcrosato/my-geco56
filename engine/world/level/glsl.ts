@@ -27,6 +27,7 @@ Object.assign(GLOBALS, LV)
 const PARS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
 uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; uniform vec3 gLvNight; float lvShown = 1.0; bool lvSolid = false;
+float lvCeil = 4.0;
 float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
 vec4 lvAt( vec2 p, float f ) { vec2 t = clamp( ( p - gLvBox.xy ) * gLvBox.z, vec2( 0.5 ), gLvGrid.xy - 0.5 ); return textureLod( gLvMap, vec2( t.x, t.y + f * gLvGrid.y ) / vec2( textureSize( gLvMap, 0 ) ), 0.0 ); }
 float lvGrain() { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
@@ -68,7 +69,7 @@ float lvBodies( vec3 p, vec3 d, float D, float size ) {
 // Darkness of corners, of the floor around furniture and of feet.
 float lvCreases( vec3 p, vec3 n, float f ) {
   float side = length( n.xz ), h = p.y - gLvBox.w - f * gLvGrid.w; vec4 m = lvAt( p.xz + n.xz * 0.36, f );
-  float a = mix( 0.42, 1.0, smoothstep( -0.02, 1.0, m.r / mix( 0.7, 0.36, side ) ) ) * mix( 0.62, 1.0, smoothstep( 0.0, 0.5, h + saturate( n.y ) * 0.5 ) ) * mix( 0.68, 1.0, smoothstep( 0.0, 0.7, gLvSet.w - h + saturate( - n.y ) * 0.7 ) );
+  float a = mix( 0.42, 1.0, smoothstep( -0.02, 1.0, m.r / mix( 0.7, 0.36, side ) ) ) * mix( 0.62, 1.0, smoothstep( 0.0, 0.5, h + saturate( n.y ) * 0.5 ) ) * mix( 0.68, 1.0, smoothstep( 0.0, 0.7, lvCeil - h + saturate( - n.y ) * 0.7 ) );
   // Next to things and on the wall behind them, fading towards their top.
   if ( h < m.b && ( m.g > 0.0 || ( h < 0.1 && n.y > 0.5 ) || ( side > 0.5 && m.r < 0.42 ) ) ) a *= mix( 1.0, mix( 0.45, 1.0, smoothstep( 0.0, 0.42, m.g ) ), saturate( ( m.b - h ) * 2.4 + step( 0.5, n.y ) * 0.4 ) );
   if ( n.y > 0.5 ) { int c = int( gLvMore.y ); for ( int i = 0; i < 8; i ++ ) { if ( i >= c ) break; vec4 b = gLvBody[ i ]; float up = b.y - p.y; if ( up > -0.4 && up < 1.2 ) a *= mix( mix( 0.4, 1.0, saturate( up * 0.8 ) ), 1.0, smoothstep( b.w * 0.15, b.w * 1.7, distance( p.xz, b.xz ) ) ); } }
@@ -84,17 +85,17 @@ vec3 lvSoft( vec3 p, vec3 off, vec3 n ) {
 const BEGIN = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
   vec3 lvP = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, lvN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), lvG = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
-  float lvIn = 0.0, lvRoof = 0.0, lvF = lvStorey( lvP.y ), lvA = 1.0; vec3 lvQ = lvP + lvG * 0.05;
+  float lvIn = 0.0, lvRoof = 0.0, lvF = lvStorey( lvP.y ), lvA = 1.0; vec3 lvQ = lvP + lvG * 0.05; float lvRoofA = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; lvCeil = lvRoofA > 1.0 ? lvRoofA - 1.0 : gLvSet.w;
   if ( probesIntensity[ 0 ] < 0.0 && gLvCut.x > 0.5 ) {
     float h = lvP.y - gLvCut.z; if ( h > gLvCutTop.w ) discard; vec2 u = ( lvP.xz - gLvBox.xy ) * gLvBox.z / gLvGrid.xy;
     if ( all( greaterThan( u, vec2( 0.0 ) ) ) && all( lessThan( u, vec2( 1.0 ) ) ) ) { vec4 c = textureLod( gLvCutMap, u, 0.0 ); float top = mix( c.r, c.b, gLvCut.y ); if ( top < 0.99 ) { if ( h > top * gLvCut.w ) discard; float in_ = lvAt( lvP.xz, lvF ).r; if ( ! gl_FrontFacing && in_ > 0.35 && h > 1.2 ) discard; lvSolid = h > -0.3 && ( ! gl_FrontFacing || ( h < 0.06 && in_ < -0.03 ) ); }
       #ifdef LV_BARE
-        else if ( ! gl_FrontFacing || ( h > gLvSet.w * 0.78 && lvAt( lvP.xz, lvF ).r > 0.3 ) ) discard; // the undersides of ceilings, beams and what hangs from them
+        else if ( ! gl_FrontFacing || ( h > lvCeil * 0.78 && lvAt( lvP.xz, lvF ).r > 0.3 ) ) discard; // the undersides of ceilings, beams and what hangs from them
       #endif
       lvShown = mix( c.g, c.a, gLvCut.y ); }
-    if ( ( h > gLvSet.w - 0.03 && lvG.y > 0.5 ) || ( gLvMore.w < 0.0 && lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a < 0.25 ) ) lvSolid = true;
+    if ( ( h > lvCeil - 0.03 && lvG.y > 0.5 ) || ( gLvMore.w < 0.0 && lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a < 0.25 ) ) lvSolid = true;
   }
-  if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; if ( gLvMore.w >= 0.0 && lvP.y > gLvBox.w + lvF * gLvGrid.w + gLvSet.w + 0.04 ) a = min( a, 0.5 ); lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
+  if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvRoofA; if ( gLvMore.w >= 0.0 && lvP.y > gLvBox.w + lvF * gLvGrid.w + lvCeil + 0.04 ) a = min( a, 0.5 ); lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
   #if defined( USE_FOG ) && defined( RE_Direct )
   if ( vLvStill > 0.5 && gLvWear.z < 1.0 && lvIn > 0.5 && ( totalEmissiveRadiance.g < totalEmissiveRadiance.r * 12.0 || totalEmissiveRadiance.g < totalEmissiveRadiance.b * 4.0 ) && /* signs over the way out have a battery */ lvAt( lvP.xz, lvF ).r > -0.02 ) totalEmissiveRadiance *= gLvWear.z;
   if ( vLvStill > 0.5 && totalEmissiveRadiance.r > 0.2 && totalEmissiveRadiance.r > totalEmissiveRadiance.b * 9.0 && totalEmissiveRadiance.g < totalEmissiveRadiance.r * 0.12 && gLvWear.z > 0.5 ) totalEmissiveRadiance *= 0.25;
@@ -113,7 +114,7 @@ const BEGIN = /* glsl */`
 const AGE = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0 && defined( STANDARD )
 void lvAge( inout vec3 c, inout vec3 c2, inout float rough, float metal, vec3 p, vec3 n, float f, float a ) {
-  float w = gLvWear.x, h = p.y - gLvBox.w - f * gLvGrid.w, top = gLvSet.w - h, far = lvAt( p.xz, f ).r; bool side = abs( n.y ) < 0.5, wall = side && far < 0.1;
+  float w = gLvWear.x, h = p.y - gLvBox.w - f * gLvGrid.w, top = lvCeil - h, far = lvAt( p.xz, f ).r; bool side = abs( n.y ) < 0.5, wall = side && far < 0.1;
   vec2 q = side ? vec2( dot( p.xz, vec2( n.z, - n.x ) ), p.y ) + floor( dot( p.xz, n.xz ) + 0.5 ) * 3.7 * vec2( 1, 0 ) : p.xz; float big = lvN2( q * 0.55 + 3.1 ), mid = lvN2( q * 2.1 + 9.7 ), fine = lvN2( q * 11.0 ), dirt = 0.0, wet = 0.0; vec3 tone = vec3( 0.42, 0.33, 0.22 );
   if ( wall ) {
     float run = 0.3 + 2.6 * pow2( lvN2( vec2( q.x * 1.9, 5.0 ) ) ) * gLvSet.w * 0.45, drip = smoothstep( 0.52, 0.86, lvN2( vec2( q.x * 8.0, p.y * 0.4 ) ) ) * ( 1.0 - smoothstep( run * 0.4, run, top + mid * 0.3 ) );

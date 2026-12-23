@@ -62,6 +62,7 @@ export class Dresser {
     for (const r of level.shell.runs[room.floor]) if (r.room === room.id && r.right === 'in' && r.kind === FLOOR) this.corners.push({ x: r.x + r.dx * r.len, z: r.z + r.dz * r.len, yaw: Math.atan2(r.nx - r.dx, r.nz - r.dz) })
   }
   get big() { return Math.min(this.w, this.d) }
+  /** Floor to ceiling. */ get tall() { return this.level.tallOf(this.room) }
   /** Old: stone and timber. New: made in our time. Next: of the future. */ get era() { return this.level.style.era ?? 'old' }
   /** Width, height and depth of a thing. */
   size(name: string): [number, number, number] { return name in FURNITURE ? this.level.furniture(name).size : (this.level.g.assets.meta('model', name)?.size ?? [1, 1, 1]) as [number, number, number] }

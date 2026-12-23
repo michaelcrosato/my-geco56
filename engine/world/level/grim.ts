@@ -1,8 +1,10 @@
 // Realistic places with a past: asylum, bunker, outpost, plant, manor. A room is a short list: its own walls, floor and lamp, what stands
 // at the walls, in the middle and in corners, what hangs and what lies about. Wear (glsl.ts, surface.ts) does the rest.
-import { BufferGeometry, Float32BufferAttribute } from 'three'
+import { BufferGeometry, Color, Float32BufferAttribute } from 'three'
+import { toColor } from '../../core/math'
 import type { Dresser } from './dress'
-import type { Band, Molding, Paint } from './shell'
+import type { Ribs } from './ribs'
+import type { Band, Bay, Molding, Paint } from './shell'
 import type { Style } from './styles'
 import type { Surf } from './surface'
 import { ceilingLights, wallLights } from './hang'
@@ -13,15 +15,21 @@ export interface Kind extends Paint {
   /** Against the walls: what, and how many (to 10 square metres when below 1). */ back?: [Names, number][]
   /** In the middle, with seats around it, or in rows of [name, across, along]. */ mid?: string; seat?: string; rows?: [string, number, number]
   /** On what stands in the middle or in front of walls: small things. */ top?: string[]; corner?: string[]; hang?: [Names, number, number?][]; strew?: [string[], number]
+  /** Against the wall furthest from the doors, seen first; and the light it gives: height, colour, power. */ face?: string; shine?: [number, string, number]
+  /** Light of things that glow: [across, up, forward] from each of them, colour, power, which thing (else what stands in the middle). */ glow?: [number, number, number, string, number, string?]
+  /** Under the ceiling: what, and metres between two. */ over?: [string, number]; /** Strings of coloured bulbs. */ fairy?: string[]; /** Light of coloured windows. */ tint?: string[]
+  sky?: Surf['view']
 }
-const paint = (tint: string, o: Partial<Surf> = {}): Surf => ({ map: 'stucco', plain: true, tile: 2.1, bump: 0.35, tint, rough: 0.6, tone: 0.22, peel: 0.6, ...o })
-const S = {
+export const paint = (tint: string, o: Partial<Surf> = {}): Surf => ({ map: 'stucco', plain: true, tile: 2.1, bump: 0.35, tint, rough: 0.6, tone: 0.22, peel: 0.6, ...o })
+export const S = {
   tiles: (tint = '#cfd6cc'): Surf => ({ map: 'tiles_bathroom', tile: 2.2, tint, rough: 0.5, tone: 0.25 }), broken: (tint = '#d6d6ca'): Surf => ({ map: 'tiles_broken', tile: 2.4, tint, tone: 0.3 }),
   concrete: (tint = '#a9a79c', o: Partial<Surf> = {}): Surf => ({ map: 'concrete_worn', tile: 3.2, tint, tone: 0.45, ...o }), rust: (tint = '#b9b3a6'): Surf => ({ map: 'metal_painted_rusty', tile: 2.2, tint, metal: 0.2, tone: 0.3, repaint: true }), planks: (tint = '#9c8468'): Surf => ({ map: 'planks_old', tile: 2.4, tint, tone: 0.35 }), brick: (tint = '#a89a8c'): Surf => ({ map: 'brick_old', tile: 2.2, tint, tone: 0.4 }),
   wood: (tint = '#6a4630'): Surf => ({ map: 'wood_dark', tile: 1.6, tint, tone: 0.3, rough: 0.55 }), parquet: (tint = '#9a7452'): Surf => ({ map: 'parquet_oak', tile: 2.6, tint, tone: 0.35, rough: 0.55 }), carpet: (tint: string): Surf => ({ map: 'carpet', tile: 1.6, tint, tone: 0.4 }), steel: (tint = '#5c605e'): Surf => ({ tint, metal: 0.3, rough: 0.55 }),
 }
-const zone = (low: Surf, to: number, high: Surf, out = 0.02): Band[] => [{ s: low, to, out }, { s: high }]
-const skirt = (s: Surf, h: number, out = 0.02): Molding => ({ s, pts: [[-0.02, h], [out * 0.6, h], [out, h - 0.012], [out, 0]] }), rail = (s: Surf, y: number, h: number, out: number): Molding => ({ s, pts: [[-0.02, y + h / 2], [out, y + h / 2], [out, y - h / 2], [-0.02, y - h / 2]] })
+export const zone = (low: Surf, to: number, high: Surf, out = 0.02): Band[] => [{ s: low, to, out }, { s: high }]
+export const skirt = (s: Surf, h: number, out = 0.02): Molding => ({ s, pts: [[-0.02, h], [out * 0.6, h], [out, h - 0.012], [out, 0]] }), rail = (s: Surf, y: number, h: number, out: number): Molding => ({ s, pts: [[-0.02, y + h / 2], [out, y + h / 2], [out, y - h / 2], [-0.02, y - h / 2]] })
+/** Beams across the ceiling, and ribs of a vault: surface, width, height, cells between them. */
+export const beams = (s: Surf, w: number, h: number, every: number): Ribs => ({ s, kind: 'beam', w, h, every, max: 14 }), vault = (s: Surf, w: number, h: number, every = 1): Ribs => ({ s, kind: 'arch', w, h, every, max: 14 })
 const DAMP = S.wood('#35241a'), T = '#dfeadf', W = '#ffcf94', R = '#ff3a22'
 
 /** Every kind of room, by name. */
@@ -78,7 +86,7 @@ export const KINDS: Record<string, Kind> = {
   manor_hall: { lamp: ['cage', 7, 0.55, '#ffb870'], high: 1.95, back: [[['clock_tall', 'real_chair_white', 'radiator', 'sheeted'], 0.22]], hang: [['portrait', 1.8, 5]], strew: [['papers', 'debris'], 2] },
 }
 const NIGHT = { glass: '#8fa0a4', light: '#7f9fd8', strength: 0.55, sun: { color: '#9db8f4', power: 2.2, high: 0.6 }, shafts: 0.4 }
-const lit = (d: Dresser) => { const k = KINDS[d.room.theme]; if (!k || k.on || /^(fire|nightstand|candelabra)$/.test(k.lamp[0])) return; const [kind, every, power, color] = k.lamp; if (k.high) wallLights(d, kind, Math.min(k.high, d.level.skin.tall - 0.4), every, { power, color }); else ceilingLights(d, kind, every, { power, color, min: 1 }) }
+const lit = (d: Dresser) => { const k = KINDS[d.room.theme]; if (!k || k.on || /^(fire|nightstand|candelabra)$/.test(k.lamp[0])) return; const [kind, every, power, color] = k.lamp; if (kind === 'mast') wallLights(d, kind, 0, every, { power, color }); else if (k.high) wallLights(d, kind, Math.min(k.high, d.tall - 0.4), every, { power, color }); else ceilingLights(d, kind, every, { power, color, min: 1 }) }
 const rooms = (...names: string[]) => Object.fromEntries(names.map((n) => [n, 1])), paints = (...names: string[]) => Object.fromEntries(names.filter((n) => { const k = KINDS[n]; return k.wall || k.floor || k.ceil }).map((n) => { const { wall, floor, ceil, moldings } = KINDS[n]; return [n, { wall, floor, ceil, moldings } as Paint] }))
 const place = (hall: string, names: string[]) => ({ light: lit, lamps: { power: 1.7, range: 1.1 }, rooms: rooms(...names), corridor: hall, paint: paints(hall, ...names) })
 const frame = (s: Surf, w = 0.09, out = 0.03) => ({ s, w, out })
@@ -123,10 +131,36 @@ export const GRIM = {
   },
 } satisfies Record<string, Style>
 
+/** The stretch of wall furthest from the doors: what stands there is seen first. */
+function faceWall(d: Dresser): Bay | undefined {
+  const doors = d.bays.filter((b) => b.hole && b.hole.cell.kind !== 'window'), away = (b: Bay) => doors.reduce((m, q) => Math.min(m, Math.hypot(q.x - b.x, q.z - b.z)), 99) + doors.reduce((m, q) => m - (q.nx * b.nx + q.nz * b.nz), 0)
+  return d.bays.filter((b) => !b.hole && !b.pool).map((b) => ({ b, v: away(b) - Math.abs(b.s - b.run.len / 2) * 1.2 })).sort((a, b) => b.v - a.v)[0]?.b
+}
+/** Puts it there, narrower where the wall is short, and keeps the wall behind it free. */
+function standFace(d: Dresser, name: string, b: Bay) {
+  const [w, , q] = d.size(name), wide = Math.min(1, (b.run.len - 0.3) / w), mid = Math.min(Math.max(b.s, w * wide / 2 + 0.1), b.run.len - w * wide / 2 - 0.1) - b.s, x = b.x + b.dx * mid, z = b.z + b.dz * mid, wall = /cinema|shutter|round|glass/.test(name), off = wall ? 0.04 : q / 2 + 0.06
+  if (wide < 0.45 || (!wall && d.space.box(x + b.nx * off, z + b.nz * off, w * wide / 2 - 0.1, q / 2 - 0.05, b.yaw) & 6)) return false
+  if (name === 'window_round') d.level.place(name, x + b.nx * 0.03, d.y + Math.min(1.9, d.tall - 0.95), z + b.nz * 0.03, b.yaw, { room: d.room.id, floor: d.room.floor })
+  else d.level.place(name, x + b.nx * off, d.y, z + b.nz * off, b.yaw, { room: d.room.id, floor: d.room.floor, stretch: wide, solid: !wall, low: !wall })
+  d.space.box(x + b.nx * 0.5, z + b.nz * 0.5, w * wide / 2, 0.6, b.yaw, 4); for (const o of d.bays) if (o.run === b.run && Math.abs(o.s - b.s - mid) < w * wide / 2 + 0.4) d.used.add(o); return true
+}
+/** Strings of coloured bulbs from corner to corner. */
+function fairy(d: Dresser, colors: string[]) {
+  const l = d.level, { min, max } = d.room, y = d.y + d.tall - 0.2, put = { room: d.room.id, top: true, far: 60 }; let n = 0
+  for (const [ax, az, bx, bz] of [[min.x, min.z, max.x, max.z], [max.x, min.z, min.x, max.z], [min.x, (min.z + max.z) / 2, max.x, (min.z + max.z) / 2]]) {
+    const len = Math.hypot(bx - ax, bz - az), m = Math.round(len / 0.42), P = (t: number) => [ax + (bx - ax) * t, y - Math.sin(Math.PI * t) * 0.35 - Math.abs(Math.sin(t * Math.PI * 3)) * 0.22, az + (bz - az) * t] as const
+    for (let i = 1; i < m; i++) { const [x, h, z] = P(i / m), [x1, h1, z1] = P((i + 1) / m), color = colors[n++ % colors.length]; if (l.under([x, z], d.room.floor)?.room !== d.room) continue; l.stills.box({ tint: '#151310', rough: 0.9 }, Math.hypot(x1 - x, h1 - h, z1 - z), 0.01, 0.01, (x + x1) / 2, (h + h1) / 2, (z + z1) / 2, { ...put, round: 0, yaw: -Math.atan2(z1 - z, x1 - x) }); l.stills.box({ tint: color, glow: color, power: 3 }, 0.045, 0.07, 0.045, x, h - 0.05, z, put); if (i % 2) l.glow.halo(x, h - 0.05, z, 0.32, toColor(color, new Color()), 0.8) }
+    for (const t of [0.25, 0.75]) { const [x, h, z] = P(t); d.lamp('shine', x, h - d.y - 0.3, z, 0, { power: 0.42, color: colors[n++ % colors.length] }) }
+  }
+}
 /** Furnishes a room from its list. */
 export function furnishKind(d: Dresser, k: Kind) {
-  const area = d.w * d.d, tops: { x: number; z: number; yaw: number; w: number; d: number; y: number }[] = [], note = (name: string, x: number, z: number, yaw: number) => { const [w, h, q] = d.size(name); if (/desk_old|table_wood|table_map|table_coffee|bench_lab/.test(name)) tops.push({ x, z, yaw, w, d: q, y: name === 'desk_old' ? 0.79 : name === 'table_map' ? 0.85 : name === 'bench_lab' ? 0.92 : h }) }
+  const area = d.w * d.d, tops: { x: number; z: number; yaw: number; w: number; d: number; y: number }[] = [], note = (name: string, x: number, z: number, yaw: number) => { if (k.glow && name === (k.glow[5] ?? k.mid)) { const [a, b, c, color, power] = k.glow; d.lamp('shine', x + (k.glow[5] ? 0 : a) * Math.cos(yaw) + c * Math.sin(yaw), b, z - (k.glow[5] ? 0 : a) * Math.sin(yaw) + c * Math.cos(yaw), 0, { power, color }) } const [w, h, q] = d.size(name); if (/desk_old|table_wood|table_map|table_coffee|bench_lab/.test(name)) tops.push({ x, z, yaw, w, d: q, y: name === 'desk_old' ? 0.79 : name === 'table_map' ? 0.85 : name === 'bench_lab' ? 0.92 : h }) }
   const seats = (x: number, z: number, yaw: number, name: string) => { if (!k.seat) return; const [w, , q] = d.size(name), [, , s] = d.size(k.seat), long = Math.max(1, Math.round((w - 0.2) / 0.8)), one = name === 'desk_old'; for (const e of one ? [-1] : [1, -1]) for (let i = 0; i < (one ? 1 : long); i++) { if (!one && d.rng.chance(0.2)) continue; const u = ((i + 0.5) / (one ? 1 : long) - 0.5) * (w - 0.3), v = e * (q / 2 + s * 0.32 + d.rng.range(0, 0.22)); d.put(k.seat, x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw), yaw + (e > 0 ? Math.PI : 0) + d.rng.range(-0.35, 0.35), { with: true, gap: -0.12 }) } }
+  if (k.face) { const b = faceWall(d); if (b && standFace(d, k.face, b)) { if (k.shine) { const [y, color, power] = k.shine; d.lamp('shine', b.x + b.nx * 1.1, y, b.z + b.nz * 1.1, 0, { power, color }) } } }
+  if (k.over?.[1]) { const [name, every] = k.over, nx = Math.max(1, Math.round(d.w / every)), nz = Math.max(1, Math.round(d.d / every)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = d.room.min.x + (i + 0.5) * d.w / nx, z = d.room.min.z + (j + 0.5) * d.d / nz; if (d.level.under([x, z], d.room.floor)?.room === d.room) d.level.place(name, x, d.y + d.tall, z, name === 'meat_rail' ? 0 : d.rng.range(0, 6), { room: d.room.id, floor: d.room.floor, top: true, far: 60 }) } }
+  if (k.fairy) fairy(d, k.fairy)
+  if (!k.lamp) k = { ...k, lamp: ['none', 9] }
   if (k.lamp[0] === 'fire' || k.lamp[0] === 'nightstand') { const b = d.free((b) => b.left > 0.9 && b.right > 0.9)[0] ?? d.free()[0]; if (b) { const q = k.lamp[0] === 'fire' ? 0 : 0.3; d.used.add(b); d.space.box(b.x + b.nx * 0.5, b.z + b.nz * 0.5, 0.75, 0.6, b.yaw, 4); d.lamp(k.lamp[0], b.x + b.nx * q, 0, b.z + b.nz * q, b.yaw, { power: k.lamp[2], color: k.lamp[3] }) } }
   if (k.lamp[0] === 'candelabra') for (const c of d.corners.slice(0, area > 20 ? 2 : 1)) { const x = c.x + Math.sin(c.yaw) * 0.6, z = c.z + Math.cos(c.yaw) * 0.6; if (!(d.space.box(x, z, 0.25, 0.25, 0) & 5)) { d.space.box(x, z, 0.25, 0.25, 0, 4); d.lamp('candelabra', x, 0, z, 0, { power: k.lamp[2], color: k.lamp[3] }) } }
   // Sinks need the floor under them.
@@ -142,15 +176,15 @@ export function furnishKind(d: Dresser, k: Kind) {
   if (lamp) ceilingLights(d, 'bulb', 5, { power: 0.8, color: k.lamp[3], min: 1 })
   if (k.corner) { d.corner(k.corner, Math.min(3, k.corner.length)); d.corner(k.corner.slice(1).concat(k.corner[0]), 2) }
   for (const [names, y, n = 1] of k.hang ?? []) {
-    if (names === 'sinks') continue; const list = typeof names === 'string' ? [names] : names, run = /pipe_run|pipe_big|cables/.test(list[0]); let left = n; const high = y > 2 ? Math.min(y, d.level.skin.tall - 0.32) : y
-    for (const b of run ? d.bays.filter((b) => !b.pool && (!b.hole || b.hole.y1 - d.y < high - 0.3)) : d.free((b) => b.left > 0.5 && b.right > 0.5)) { if (!left--) break; const name = d.rng.pick(list); if (run) { const w = b.left + b.right; d.level.place(name, b.x + b.dx * (b.right - b.left) / 2 + b.nx * 0.01, d.y + high, b.z + b.dz * (b.right - b.left) / 2 + b.nz * 0.01, b.yaw, { room: d.room.id, far: 60, floor: d.room.floor, stretch: w / 2 }) } else { d.hang(name, b, high, d.rng.range(-0.15, 0.15)); if (y > 1 && y < 2.3) d.used.add(b) } }
+    if (names === 'sinks') continue; const list = typeof names === 'string' ? [names] : names, run = /pipe_run|pipe_big|cables|catwalk/.test(list[0]); let left = n; const high = y > 2 ? Math.min(y, d.tall - 0.32) : y
+    for (const b of run ? d.bays.filter((b) => !b.pool && (!b.hole || b.hole.y1 - d.y < high - 0.3)) : d.free((b) => b.left > 0.5 && b.right > 0.5)) { if (!left--) break; const name = d.rng.pick(list); if (run) { const w = b.left + b.right; d.level.place(name, b.x + b.dx * (b.right - b.left) / 2 + b.nx * 0.01, d.y + high, b.z + b.dz * (b.right - b.left) / 2 + b.nz * 0.01, b.yaw, { room: d.room.id, far: 60, floor: d.room.floor, stretch: w / 2 }) } else { d.hang(name, b, high, d.rng.range(-0.15, 0.15)); if (y > 1 && y < 2.3) d.used.add(b); if (k.tint && name === 'window_glass') d.lamp('shine', b.x + b.nx * 0.5, high, b.z + b.nz * 0.5, 0, { power: 0.45, color: k.tint[left % k.tint.length + (left < 0 ? 1 : 0)] ?? k.tint[0] }) } }
   }
   if (k.strew) d.strew(k.strew[0], Math.round(k.strew[1] * Math.max(0.6, area / 26)), { edge: false })
 }
 /** What years leave behind in any place: gaps in the ceiling, rubble, paper, bags. */
 export function decay(d: Dresser, wear: number, blood: number) {
   const area = d.w * d.d, l = d.level, n = wear * area / 24; if (l.style.era === 'toy') return
-  if (/ceiling_office/.test(l.skin.ceil?.map ?? '')) for (let i = 0; i < n * 1.4; i++) { const c = d.rng.pick(d.room.cells); l.place('ceiling_gap', c.pos.x, d.y + l.skin.tall, c.pos.z, d.rng.int(0, 1) * Math.PI / 2, { room: d.room.id, top: true, far: 60 }); d.put('tile_fallen', c.pos.x + d.rng.range(-0.4, 0.4), c.pos.z + d.rng.range(-0.4, 0.4), d.rng.range(0, 6), { free: true, solid: false, far: 40 }) }
+  if (/ceiling_office/.test(l.skin.ceil?.map ?? '')) for (let i = 0; i < n * 1.4; i++) { const c = d.rng.pick(d.room.cells); l.place('ceiling_gap', c.pos.x, d.y + d.tall, c.pos.z, d.rng.int(0, 1) * Math.PI / 2, { room: d.room.id, top: true, far: 60 }); d.put('tile_fallen', c.pos.x + d.rng.range(-0.4, 0.4), c.pos.z + d.rng.range(-0.4, 0.4), d.rng.range(0, 6), { free: true, solid: false, far: 40 }) }
   if (!KINDS[d.room.theme] && l.style.era !== 'old') { d.strew(['papers', 'debris', 'papers', 'bag_rubbish'], Math.round(n * 1.6), { edge: true }); if (wear > 0.4) d.corner(['bag_rubbish', 'real_cardboard_box', 'debris'], 2) } else if (wear > 0.4) d.strew(['debris'], Math.round(n), { edge: true })
   if (blood > 0) { const m = Math.max(d.rng.chance(blood) ? 1 : 0, Math.round(blood * area / 22)); for (let i = 0; i < m; i++) { const c = d.rng.pick(d.room.cells); if (c.kind === 'floor') spill(d, c.pos.x + d.rng.range(-0.5, 0.5), c.pos.z + d.rng.range(-0.5, 0.5), d.rng.range(0.25, 0.6)) } }
 }

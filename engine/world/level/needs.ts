@@ -6,6 +6,7 @@ export const NEEDS: { styles: Record<string, string[]>; words: Record<string, st
     city: [...GARDEN, 'low_streetlight_single', 'planter_concrete', 'bench', 'real_trash_can', 'flower_cream_group', 'flower_violet_group', 'air_conditioner', ...CARS, 'facade_glass', 'facade_brick', 'concrete'],
   },
   words: {
+    '.door+planks': ['planks_dark'], '.door+stone': ['concrete_worn'], '.door+rusty': ['metal_painted_rusty'], '.door+blast': ['metal_painted_rusty'], '.door+manor': ['wood_dark'], '.door+': ['planks_nailed'],
     '.village': [...HOUSES, 'chapel', 'stable', 'windmill', 'village/cobble', 'low_well', 'market_stall', 'market_cart', 'cart', 'barrel', 'crate_wood', 'barrel_rack', 'sack', 'crate_apples'],
     '.building+village': [...HOUSES, 'village/cobble'], '.building+city': ['building_bank', 'building_brick_medium', 'building_brick_small', 'building_corner', 'building_depot', 'building_flats_1', 'building_flats_2', 'building_office_1', 'building_office_2', 'building_shop_1', 'building_shop_2', 'paving_slabs'], '.building+': [...HOUSES, 'village/cobble'],
     '.island+': ['grass_lush', 'rock_cliff', ...GARDEN], '.island+grass': ['grass_lush', 'rock_cliff', ...GARDEN], '.island+sand': ['sand_beach', 'rock_canyon'], '.island+snow': ['snow', 'rock_grey', 'tree_pine_snow_1', 'tree_pine_snow_3'], '.island+stone': ['flagstone', 'rock_grey', 'grass_lush', 'rock_cliff', ...GARDEN], '.island+lava': ['rock_dark', 'lava_crust'], '.island+toy': ['toy_tree_cube_1', 'toy_bush_round_1', 'toy_bush_round_3', 'toy_flower_flax_1', 'grass_lush', 'rock_cliff'],
