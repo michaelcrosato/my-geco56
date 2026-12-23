@@ -8,6 +8,8 @@ export const TORCH = 10
 export const CORE = 0.44
 /** A beam does not start in a point: it fades as if it came from so many metres behind the lens, and what is near is not burnt. */
 export const BACK = 1.2
+/** How fast it fades with the distance, as the hand that turns it down close to a wall reckons. */
+export const FALL = 1.85
 const BEAM = /* glsl */`
 float gecoBeam( const in vec3 d, const in vec3 axis, const in float outer ) {
   float c = dot( d, axis ); if ( c <= outer ) return 0.0;
