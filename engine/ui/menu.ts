@@ -126,8 +126,8 @@ export class MenuBox {
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
     const plain = o.items.every((i) => !i.icon && !i.text && !i.model && !i.image && !i.stats && i.cost === undefined) && !o.level && !o.stay, box = div(plain ? 'ui-stack' : `ui-cards ${o.level ? 'level' : ''} ${o.level && !o.items.some((i) => i.label) ? 'grid' : ''} ${o.items.some((i) => i.facts?.length) ? 'told' : ''}`), shots: Shot[] = []
     el.dataset.layer = box.dataset.off = ''
-    const go = !o.live && !o.player && !S.online && !g.demo ? ui.hold() : undefined; let open = true
-    const close = (id: string | null) => { if (!open) return; open = false; unfit?.(); for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()); then(id) }
+    const go = !o.live && !o.player && !S.online && !g.demo && g.config.waits !== false ? ui.hold() : undefined; let open = true
+    const close = (id: string | null | undefined) => { if (!open) return; open = false; unfit?.(); for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()); if (id !== undefined) then(id) }
     o.items.forEach((it: LevelItem, i) => {
       const dear = o.money !== undefined && (it.cost ?? 0) > o.money, off = !!it.locked || dear
       const b = plain ? S.button(it.label, undefined, () => {}, i ? '' : 'lead') : this.card(it, o, dear, shots); b.dataset.f = ''; b.dataset.id = it.id; b.style.setProperty('--i', String(Math.min(i, 12))); b.classList.toggle('off', off); b.addEventListener('pick', () => { if (o.stay?.(it.id)) redo(); else close(it.id) }); box.appendChild(b)
@@ -138,7 +138,7 @@ export class MenuBox {
     const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'sub ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
     ui.put(el); ui.flow(el); under?.classList.add('under')
     const unfit = plain ? undefined : ui.onFit(() => this.fill(el, box, o))
-    const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined }, want = o.start ?? o.at
+    const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined, drop: () => close(can ? null : undefined) }, want = o.start ?? o.at
     ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(String(want))}"]:not(.off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.off)')); S.hints(); return { el, close }
   }
   /** Makes the cards as wide as the screen allows: in as few rows as they look good in, then smaller, and at last they scroll. */

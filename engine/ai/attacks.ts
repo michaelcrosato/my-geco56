@@ -7,6 +7,7 @@ import type { Telegraph, TelegraphOptions } from '../fx/decals'
 import { leave, type Leaves } from '../kit/status'
 import type { Brain, BossAttack } from './brain'
 import { daze, knock, ready } from './body'
+import { least } from './fight'
 
 export type AttackKind = 'cone' | 'slam' | 'ring' | 'charge' | 'leap' | 'volley' | 'shot' | 'fan' | 'burst'
 export interface AttackOptions {
@@ -137,6 +138,6 @@ export function attackOf(what: Attack, where: string, more: string[] = []): (Att
 }
 /** Runs one attack from the first warning to the end of its recovery. pace makes it quicker. */
 export async function perform(b: Brain, what: AttackOptions & Def, windup = 1, pace = 1) {
-  const T = b.target; if (!T) return; const a = { ...what, windup: Math.max(0.25, what.windup * windup), damage: what.damage < 0 ? -what.damage * b.o.damage : what.damage, rest: what.rest / pace }; b.e._legs?.stop(); b.warn(a.windup, { name: a.kind, ...(a.kind === 'slam' || a.kind === 'ring' || a.kind === 'burst' ? { at: b.e.pos.clone(), r: a.r } : {}) }); await MOVES[a.kind](b, a, T); if (a.rest > 0) await b.wait(a.rest)
+  const T = b.target; if (!T) return; const a = { ...what, windup: Math.max(least(b), what.windup * windup), damage: what.damage < 0 ? -what.damage * b.o.damage : what.damage, rest: what.rest / pace }; b.e._legs?.stop(); b.warn(a.windup, { name: a.kind, ...(a.kind === 'slam' || a.kind === 'ring' || a.kind === 'burst' ? { at: b.e.pos.clone(), r: a.r } : {}) }); await MOVES[a.kind](b, a, T); if (a.rest > 0) await b.wait(a.rest)
 }
 export const isShot = (a: AttackOptions & Def | Function) => typeof a !== 'function' && !!(a as any).shots

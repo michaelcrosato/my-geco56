@@ -104,6 +104,7 @@ export class Ai {
     const states: Record<string, BrainState> = { ...(o.kind && !wheels ? FEET.custom.states : {}), ...def.states, ...o.states }, b = new Brain(this, e, full, states, def), start = o.start ?? (o.kind ? def.start ?? 'idle' : Object.keys(o.states!)[0])
     b.asked = o; b.arena = this.sending; e.brain = b; this.brains.push(b); def.init?.(b); if (!states[start]) fail(`g.brain(): start is "${start}", but there is no such state.`, suggest(start, Object.keys(states))); b.go(start); return b
   }
+  /** @internal until then nobody notices anybody */ truce = -1
   /** @internal */ taps?: Taps
   /** @internal */ tick(dt: number) {
     this.nav.tick(); this.taps?.before(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)
@@ -115,7 +116,7 @@ export class Ai {
     for (let i = 0; i < L.length; i++) { const l = L[i]; if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
     this.taps?.after(dt)
   }
-  reset() { this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.pace.reset(); this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset(); this.taps?.reset() }
+  reset() { this.truce = -1; this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.pace.reset(); this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset(); this.taps?.reset() }
 }
 const FLY = ['fighter', 'bomber', 'drone', 'wingman', 'escort', 'cruiser']
 const BASE: Partial<BrainOptions> = { sight: 16, fov: 2.3, hearing: 1, range: 1.5, cooldown: 1.6, damage: 10, push: 5, aggression: 0.5, windup: 0.5, notice: 0.35, memory: 5, calls: 12, roam: 0 }
@@ -151,11 +152,9 @@ export const aiPlugin: Plugin = {
     for (const name of ['character', 'creature', 'model', 'prop', 'add', 'mesh', 'box', 'ball', 'cylinder', 'cone', 'capsule']) { const make = (g as any)[name]; if (typeof make === 'function') (g as any)[name] = Object.assign((...a: any[]) => { const last = a[a.length - 1]; if (!last?.brain || last instanceof Entity) return make.apply(g, a); const { brain, ...o } = last, e = make.apply(g, [...a.slice(0, -1), o]); if (e instanceof Entity) ai.brain(e, brain); return e }, make) }
   },
   // Guns and explosions tell of their noise by an event.
-  sceneStart(g) { for (const what of ['checkpoint', 'resume', 'paper']) g.on(what, () => g.ai.pace.hush(20))
+  sceneStart(g) { for (const what of ['checkpoint', 'resume', 'paper']) g.on(what, (_: unknown, auto?: unknown) => { if (auto !== 'by itself') g.ai.pace.hush(20) })
     g.on('death', (e: Entity) => { e.data.$died = g.time })
     g.on('noise', (at: Place, loud: number, by?: Entity) => { if (!said) g.ai.noise(at, loud, by) })
-    // Through one's own eyes a grab or a blow is a shock: whoever took one gets a moment to run before the next lands.
-    g.on('hurt', (e: Entity, i: any) => { const p = (e as any).player, by = i?.from as Entity | undefined; if (!p || p.bot || p.camera.mode !== 'first' || i.soft || !(i.amount > 0) || !by?.brain || by.dist(e) > 4) return; e.safe = Math.max(e.safe, 0.8); for (const b of g.ai.brains) if (b.target === e) b.spare((b.e === by ? 1.5 : 1.1) * (1.3 - 0.6 * b.skill)) })
   },
   tick(g, dt) { g.ai.tick(dt); keepOff(g, dt) },
   frame(g, dt) { g.ai.frame(dt); g.ai.taps?.frame(dt) },

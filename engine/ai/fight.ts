@@ -6,13 +6,14 @@ import { clamp } from '../core/math'
 import type { Ai } from './ai'
 import type { Brain } from './brain'
 import { knock, swing } from './body'
+import { fairness } from '../kit/fair'
 
 /** Those who are after the same target take turns, and spread out around it while they wait. */
 export class Ring {
   private on = new Map<Brain, boolean>(); private waiting = new Map<Brain, { since: number; at: number; shot: boolean }>(); private last = [-9, -9]
   constructor(readonly ai: Ai, readonly target: Entity) {}
   /** How many may attack at once. */
-  room(b: Brain) { return this.ai.most ?? (eyes(b.target) && b.def.start !== 'shoot' && b.skill < 0.75 ? 1 : undefined) ?? (b.skill < 0.35 ? 1 : b.skill < 0.75 ? 2 : 3) }
+  room(b: Brain) { return this.ai.most ?? (eyes(b.target) && b.def.start !== 'shoot' ? 1 : undefined) ?? (b.skill < 0.35 ? 1 : b.skill < 0.75 ? 2 : 3) }
   /** Blows and shots have turns of their own, so archers do not wait for swordsmen. */
   ask(b: Brain, shot = false): boolean {
     const now = this.ai.g.time, k = shot ? 1 : 0; if (this.on.has(b)) return true
@@ -46,8 +47,10 @@ const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? 
 
 /** Seconds of warning: longer for beginners and when it comes from behind the player's back. */
 /** Through one's own eyes one sees less and turns slower: there is always time for a step back. */
+/** @internal The shortest warning: what comes from outside the view needs time to turn round. */
+export const least = (b: Brain, seen = 0.25) => !eyes(b.target) ? 0.25 : b.watched ? seen : Math.max(seen, fairness(b.g)?.sign ?? 0.5)
 const eyes = (T: any) => T?.player?.camera.mode === 'first'
-const warning = (b: Brain, seconds: number) => Math.max(seconds >= 0.25 && eyes(b.target) ? 0.5 : 0.25, seconds * (1.3 - 0.6 * b.skill) * (b.watched ? 1 : 1.7))
+const warning = (b: Brain, seconds: number) => Math.max(least(b, seconds >= 0.25 ? 0.5 : 0.25), seconds * (1.3 - 0.6 * b.skill) * (b.watched ? 1 : 1.7))
 
 /** One blow. A character swings with its own strike(); anything else leans back, lunges and hits what is in front of it. */
 export function strike(ai: Ai, b: Brain, T: any, o: Record<string, any>): boolean {

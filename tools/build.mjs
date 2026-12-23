@@ -151,7 +151,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
   const icon = catalog.iconsFor([...words, ...icons, ...(voice?.lines ? ['chat'] : [])], words.calls); if (icon) manifest['data:icons'] = { inline: icon }
   // Who made what is in the file, for the credits screen.
-  manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].map((m) => m.src))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
+  manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].flatMap((m) => m.src ?? []))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
   const text = fs.readFileSync(game.entry, 'utf8'), main = text.slice(Math.max(0, text.search(/\bgame\s*(<[^>]*>)?\(\s*\{/))), L = await loadingLook(main), title = /title:\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(main)?.[2] ?? game.name
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])

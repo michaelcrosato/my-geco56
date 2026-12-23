@@ -4344,7 +4344,7 @@
     {
      "name": "checkpoint",
      "sig": "checkpoint(name: string, o?: CheckpointOptions)  or  checkpoint(at: Place, yaw?: number)",
-     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch, papers, g.state, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero).",
+     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight.",
      "file": "engine/kit/point.ts"
     },
     {
@@ -11800,6 +11800,11 @@
    "doc": "",
    "members": [
     {
+     "name": "ask",
+     "sig": "ask(): () => void",
+     "doc": "Stops the game for a question."
+    },
+    {
      "name": "busy",
      "sig": "busy: boolean",
      "doc": "True while a screen or a conversation takes the players' buttons."
@@ -11958,6 +11963,11 @@
      "name": "w",
      "sig": "w: number",
      "doc": ""
+    },
+    {
+     "name": "waits",
+     "sig": "waits(o?: { live?: boolean; player?: Player }): boolean",
+     "doc": "Does the world wait while somebody reads or answers? For one person alone, unless the game says no."
     }
    ]
   },
@@ -13276,6 +13286,11 @@
      "type": "Player",
      "optional": true,
      "doc": "Only this player answers."
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The world goes on while they think. Default: it waits for somebody who plays alone; with several nobody who is asked can be hurt."
     },
     "camera": {
      "type": "boolean",
@@ -16946,6 +16961,31 @@
     }
    }
   },
+  "FairOptions": {
+   "doc": "",
+   "props": {
+    "blow": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most of the full health that one blow takes, 0 to 1. Default a third, on hard a half, on the hardest all of it."
+    },
+    "pause": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds after a blow in which nothing else hits. Default 1."
+    },
+    "sign": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between the sound and mark of a blow from outside the view and the blow itself. Default 0.7."
+    },
+    "mercy": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "After three deaths at one checkpoint: a little more light, slower hunters, weaker blows. Default true."
+    }
+   }
+  },
   "FenceOptions": {
    "doc": "",
    "props": {
@@ -17879,6 +17919,11 @@
      "optional": true,
      "doc": "One player if left out."
     },
+    "fair": {
+     "type": "boolean | FairOptions",
+     "optional": true,
+     "doc": "In first person blows from near by are fair, also those of your own creatures (hero.hurt(20, { from: it })): one at a time, never unannounced from behind, none takes more than a third of the health. false lets everything through; or change parts: { blow: 0.5 }. hero.die({ from: it }) kills whatever this says."
+    },
     "music": {
      "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
      "optional": true,
@@ -17899,10 +17944,20 @@
      "optional": true,
      "doc": "Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
     },
+    "checkpoints": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whether checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
+    },
     "menu": {
      "type": "false | ShellOptions",
      "optional": true,
      "doc": "The title screen: modes, levels, choices, extra help. false starts straight in the play scene, without a title or pause menu."
+    },
+    "waits": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False: the world goes on while somebody reads a paper, answers a question or listens in a box. Default: in a game for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and a paper is put away by the first blow. One call: { live: true }."
     },
     "theme": {
      "type": "ThemeName | ThemeOptions",
@@ -22007,6 +22062,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Kept in the journal. Default true."
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The world goes on while it is read. Default: it waits for somebody who plays alone."
     }
    }
   },
@@ -22592,6 +22652,11 @@
      "type": "Player",
      "optional": true,
      "doc": "Only on this player's part of the screen."
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The world goes on while the box is open. Default: for somebody who plays alone it stands still as soon as something is after them."
     },
     "camera": {
      "type": "boolean",
@@ -25930,7 +25995,7 @@
     "hold": {
      "type": "number",
      "optional": true,
-     "doc": "Hold it down for this many seconds."
+     "doc": "Hold it down for this many seconds: the prompt says so and a ring fills. Whoever lets go or is driven off goes on where they stopped."
     },
     "once": {
      "type": "boolean",

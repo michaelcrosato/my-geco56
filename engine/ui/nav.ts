@@ -19,6 +19,7 @@ export interface Layer {
   /** Hears any key, click or controller button while the game has them too: lines spoken in a cutscene. Goes with loose. */ ears?: () => void
   /** Chosen from by scripts that press actions. */ picks?: boolean
   /** Seconds in which nothing can be chosen yet. */ calm?: number
+  /** Takes it away without an answer: the life it belongs to is over. */ drop?: () => void
   /** @internal ends the input module's menu */ stop?: () => void
   /** @internal the step it was opened on */ born?: number
 }

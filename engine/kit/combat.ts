@@ -1,6 +1,6 @@
 // Fighting, throwing, picking up and using things: the verbs most games share.
 import { LevelThing } from '../world/level/things'
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
@@ -243,7 +243,7 @@ export interface UseOptions {
   r?: number
   /** Which action uses it. Default 'interact'. */
   action?: string
-  /** Hold it down for this many seconds. */
+  /** Hold it down for this many seconds: the prompt says so and a ring fills. Whoever lets go or is driven off goes on where they stopped. */
   hold?: number
   /** Works once only. */
   once?: boolean
@@ -287,6 +287,13 @@ declare module '../game' {
   }
 }
 /** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
+/** How far a thing is from being what somebody looks at with their own eyes: the angle beside it counts most, then how near it is. Of a paper on a lever the lever comes first: it can be read at any time. */
+function aside(w: any, u: Usable, d: number) {
+  let b = bulks.get(u.e); if (!b) { const x = new Box3().setFromObject(u.e._ob), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
+  const eye = w.eyes as Vector3, to = _to.copy(u.e.pos).setY(u.e.pos.y + b[0]).sub(eye), far = Math.max(0.2, to.length()), a = Math.acos(clamp(to.dot(w.aim) / far, -1, 1))
+  return Math.max(0, a - Math.atan(b[1] / far)) * 2.4 + a * 0.5 + d * 0.4 + (/^(read|note|look at)\b/i.test(u.o.label ?? '') ? 0.2 : 0)
+}
+const bulks = new WeakMap<Entity, [number, number]>(), _to = new Vector3()
 function gapTo(w: Entity, e: Entity) {
   let d = w.dist(e) - (e.data.radius ?? 0); if (d < 1 || d > 12 || !e.body || e.actor) return d
   const at = { x: w.pos.x, y: w.pos.y + 0.9, z: w.pos.z }; for (const c of e.body.colliders) { const q = c.projectPoint(at, true); if (q) d = Math.min(d, 0.35 + (q.isInside ? 0 : Math.hypot(q.point.x - at.x, q.point.z - at.z))) } return d
@@ -446,7 +453,7 @@ export const combatPlugin: Plugin = {
     for (const p of g.players) {
       const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
-      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
+      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = (p.camera?.mode === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0)) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); w.reach?.(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
@@ -476,12 +483,12 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
 }
 /** What the button does inside a hiding place. */ const OUT_OF = {}
 
-/** How far the ring of a long action has come. What was reached stays for ten seconds, and a blow only stops it for a moment. */
+/** How far the ring of a long action has come. What was reached stays, however often one is driven off, and a blow only stops it for a moment. */
 interface RingNote { got: number; at: number; /** Let go since it was last done. */ fresh: boolean }
 const rings = new WeakMap<object, Map<Player, RingNote>>()
 const ringOf = (u: object, p: Player) => { const r = rings.get(u)?.get(p); return r ? r.got : 0 }
 function ring(g: Game, p: Player, u: object, action: string, hold: number, dt: number): boolean {
   let all = rings.get(u); if (!all) rings.set(u, all = new Map()); let r = all.get(p); if (!r) all.set(p, r = { got: 0, at: g.time, fresh: true }); const down = p.input.down(action)
-  if (!down) { r.fresh = true; if (g.time - r.at > 10) r.got = 0; return false } if (!r.fresh || g.time < ((p.data as any).$jolt ?? 0)) return false
-  if (g.time - r.at > 10) r.got = 0; r.at = g.time; r.got += dt / hold; if (r.got < 1 - 1e-6) return false; r.got = 0; r.fresh = false; return true
+  if (!down) { r.fresh = true; return false } if (!r.fresh || g.time < ((p.data as any).$jolt ?? 0)) return false
+  r.at = g.time; r.got += dt / hold; if (r.got < 1 - 1e-6) return false; r.got = 0; r.fresh = false; return true
 }
