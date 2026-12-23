@@ -75,6 +75,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | platformer, mascots | heroes creatures fx |
 | party, versus, arena | match creatures online |
 | racing | vehicles racing fx |
+| music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
 | strategy, towers, building, towns | strategy boards |
 | puzzle, board, cards | boards shapes controls |

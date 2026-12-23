@@ -9,6 +9,7 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 /** What was asked, and what the answer must hold. */
 const ASKED = {
   'save game': ['checkpoint('], 'try again after death': ['checkpoint('], 'damage indicator': ['arc'],
+  'guitar hero': ['rhythm'], beatmap: ['chart'], calibration: ['RhythmCall.timing'], 'shoot on the beat': ['onBeat('], 'g.song': ['SongOptions:', 'track'], ChartNote: ['avoid'], RhythmOptions: ['part?', 'rate?'],
   // names that exist
   'g.hud': ['banner(', 'marker(', 'HudMarkerOptions'], 'g.hud.marker': ['HudMarkerOptions:', 'edge'], 'g.hud.html': ['HudAnchor:', "'bottom-right'"], 'g.camera.follow': ['CameraOptions:', "'chase'"], 'g.fx.define': ['FxRecipeOptions:', 'layers'], 'g.render.toScreen': ['front: boolean'],
   'g.render.pipeline.post': ['bloom', 'vignette'], 'g.sky.set': ['SkyOptions:', 'seconds'], 'g.ui': ['panel('], 'g.assets': ['texture(', 'json('], 'g.camera': ['three: PerspectiveCamera'], 'g.save': ['between visits'], 'World.clear': ['circle'], 'hero.arm': ['GunOptions:', "'shotgun'"], 'Character.hurt': ['HurtOptions'], 'g.scene': ['three.js'],

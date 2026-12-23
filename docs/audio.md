@@ -38,7 +38,7 @@ g.sfx('sword_hit', { at: enemy });  g.ambience('forest');  g.music.mood(fighting
 | space, underwater | ambient | space_wonder mysterious_lights |
 | snow, holidays | winter | ice_and_snow carol_of_the_bells |
 
-`g.music.mood(0…1)` makes a game feel alive: layers come and go with danger, speed or height, and recordings open up and gain drums. Call it as often as you like. `seed: 2, 3 …` gives other pieces in a style. `g.music.stinger('discovery' | 'danger' | 'win' | 'lose')` plays a flourish in key. To move things to the beat: `g.music.beat`, `g.music.bpm`, `g.music.notes(from, to, 'melody')`.
+`g.music.mood(0…1)` makes a game feel alive: layers come and go with danger, speed or height, and recordings open up and gain drums. Call it as often as you like. `seed: 2, 3 …` gives other pieces in a style. `g.music.stinger('discovery' | 'danger' | 'win' | 'lose')` plays a flourish in key. To move things to the beat: `g.on('beat', fn)`, `g.beat`, `g.onBeat()`, `g.dance(who)`; songs with an end and whole rhythm games: page `rhythm`.
 
 ## Places, motors, voices
 - `g.ambience('forest')` or `['cave', 'rain']`: meadow forest jungle swamp desert beach ocean river waterfall mountain tundra blizzard wind rain storm night cave dungeon crypt lava campfire fireplace village tavern crowd city spaceship underwater horror war … (`./geco find ambience`), about 200 KB each.
