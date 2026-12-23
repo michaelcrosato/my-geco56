@@ -443,6 +443,7 @@ export const combatPlugin: Plugin = {
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {
       const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
+      if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
       for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact' } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact', go = best.o.hold ? p.input.held(a) >= best.o.hold && p.input.held(a) - dt < best.o.hold : p.input.pressed(a, 0.15)
@@ -471,3 +472,4 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
   const c = color ?? SHAPE_COLOR[kind], hard = kind === 'gem' || kind === 'crystal', m = new Mesh(geo, g.mat(kind === 'orb' ? { color: c, glow: c, power: 2.4, rough: 0.3 } : { color: c, rough: hard ? 0.08 : 0.25, metal: kind === 'coin' || kind === 'key' || kind === 'star' ? 0.9 : 0, glow: c, power: hard ? 0.7 : 0.35, facets: hard, coat: kind === 'heart' ? 1 : 0 }))
   m.castShadow = true; return m
 }
+/** What the button does inside a hiding place. */ const OUT_OF = {}

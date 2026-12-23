@@ -3123,7 +3123,7 @@
     {
      "name": "hide",
      "sig": "hide(o: HideOptions): Hideout",
-     "doc": "Puts down something to hide in: g.hide({ at: [3, 4], look: 'locker', rot: Math.PI }). Interact gets in and out; inside, creatures neither see nor find you, unless one saw you step in; breathing is faintly heard, holding sprint holds it. Needs the action interact.",
+     "doc": "Puts down something to hide in: g.hide({ at: [3, 4], look: 'locker', rot: Math.PI }), or makes your own thing one: g.hide({ model: wardrobe }). Interact gets in and out; one looks out through slats, gaps or from under the bed. Creatures neither see nor find you, unless one saw you step in, or stands right before it and hears you breathe: holding sprint holds the breath. Needs the action interact.",
      "file": "engine/kit/hide.ts"
     },
     {
@@ -14305,23 +14305,23 @@
    "props": {
     "at": {
      "type": "Place",
-     "optional": false,
-     "doc": "Where it stands."
+     "optional": true,
+     "doc": "Where it stands. With an entity as model: where that is."
     },
     "look": {
-     "type": "keyof typeof LOOKS",
+     "type": "Inside",
      "optional": true,
-     "doc": "Default 'locker'."
+     "doc": "What one sees from inside. Default 'locker'; with your own model what its name and shape suggest."
     },
     "rot": {
      "type": "number",
      "optional": true,
-     "doc": "Which way its front faces, in radians."
+     "doc": "Which way its front faces, in radians. If a wall is there, one looks out to the freest side."
     },
     "model": {
-     "type": "Entity",
+     "type": "string | Entity",
      "optional": true,
-     "doc": "Your own thing to hide in, instead of a built one."
+     "doc": "Your own thing to hide in, instead of a built one: the name of a library model, or an entity."
     },
     "color": {
      "type": "string",
@@ -21806,6 +21806,10 @@
   },
   "HudAnchor": {
    "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right'",
+   "doc": ""
+  },
+  "Inside": {
+   "is": "'locker' | 'closet' | 'bed' | 'crate'",
    "doc": ""
   },
   "Leaves": {

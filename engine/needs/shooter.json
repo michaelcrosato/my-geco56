@@ -14,7 +14,11 @@
    "sfx:gasp"
   ],
   ".hide+": [
-   "sfx:gasp"
+   "sfx:gasp",
+   "sfx:door_metal_1",
+   "sfx:door_metal_2",
+   "sfx:cabinet_close",
+   "sfx:cloth_flap"
   ],
   "real_gaunt": [
    "sfx:monster_growl_3"
