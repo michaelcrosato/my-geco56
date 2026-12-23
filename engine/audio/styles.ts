@@ -26,7 +26,7 @@ export interface Style {
   /** The off-beat unit in beats and where it falls: 0.5 is straight, 0.66 is a triplet. */ swing?: [number, number]
   /** i intro, A verse, B chorus, C bridge. */ form: string; bars?: number; intro?: number; bridge?: number
   chords: Record<string, string[]>
-  tune?: { cells: string[]; cellsB?: string[]; lo: number; hi: number; on?: string; lift?: number; leap?: number; busy?: number; ornament?: number; grace?: number }
+  tune?: { cells: string[]; cellsB?: string[]; lo: number; hi: number; on?: string; lift?: number; leap?: number; busy?: number; ornament?: number; grace?: number; hook?: boolean }
   parts: PartDef[]
   space: ['room' | 'hall' | 'cathedral' | 'cave', number]; echo?: [number, number]; pump?: number
   /** How firmly the finished mix is pressed together: [threshold in dB, ratio]. Default [-18, 2]. */ press?: [number, number]; /** Lows and highs of the finished mix, in dB. */ tone?: [number, number]; /** How far the sides stand out, 1 as mixed. */ wide?: number
