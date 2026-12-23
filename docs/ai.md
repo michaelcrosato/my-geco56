@@ -14,15 +14,15 @@ g.brain(g.creature('bat', { pos: [0, 9], hp: 10, tag: 'enemy' }), 'flyer')      
 | **Helpers** | `healer` mends its friends · `companion` stays with you and fights |
 | **Peaceful** | `animal` grazes in herds, runs · `villager` visits `places`, greets you, flees from enemies · `wander` · `flee` |
 | **`boss`** | attacks in patterns: `combo spin summon rest` and all marked attacks |
-| **In the air** | on vehicles that fly: `fighter bomber sniper drone wingman escort cruiser` (docs: flying) |
+| **In the air** | docs flying |
 
-**Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (a drone is `ranged` with `fly`), `swim: true` (sharks, fish). `hunts: true` comes and goes, `relentless` never lets up (docs horror). All: BrainOptions.
+**Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (a drone is `ranged` with `fly`), `swim: true` (sharks, fish). `hunts`, `relentless`: docs horror. All: BrainOptions.
 ## Marked attacks
 The ground shows where the blow will land; whoever steps out, or has a wall between, is safe. A stun, freezing or one hit worth a quarter of its health (`poise`) calls it off.
 ```ts
 g.brain(orc, { kind: 'melee', damage: 12, attacks: ['cone', 'charge', { kind: 'ring', r: 6, windup: 1.2, afflict: 'slow' }] })
 ```
-`cone` wide swing · `slam` heavy blow in front · `ring` wave with a safe middle · `charge` down a lane, stunned by walls · `leap` · `volley` several places in turn · `shot` aims along a line · `fan` spreads bolts · `burst` runs up and explodes. It picks by distance. Sizes and times: `./geco docs AttackOptions`; your own: `meteor` below. From a state: `b.use('leap')`. At most `g.ai.most` attack one target at once.
+`cone` wide swing · `slam` heavy blow in front · `ring` wave with a safe middle · `charge` down a lane, stunned by walls · `leap` · `volley` several places in turn · `shot` aims along a line · `fan` spreads bolts · `burst` runs up and explodes.  Sizes: `./geco docs AttackOptions`. From a state: `b.use('leap')`. At most `g.ai.most` attack one target at once.
 
 **To show players**: `signs: true` puts ? and ! over its head, `cone: true` draws what it sees.
 **Shooting**: someone with `e.arm('rifle')` aims and fires that gun, at a third of its damage unless you set `damage`; otherwise `shot: { model: 'arrow', speed: 30 }`.
@@ -46,7 +46,6 @@ async function meteor(b: Brain) {                              // import { type 
 }
 g.hud.boss(king, 'The Bone King')
 ```
-In `rest` the player hits back.
 
 ## Waves
 ```ts
@@ -64,7 +63,7 @@ g.brain(ghost, { sight: 9, states: {
   follow: { enter: (b) => g.sfx('moan', { at: b.e }), tick: (b) => { b.e.chase(b.target, { near: 3 }); if (b.t > 8) return 'drift' } },
 } })
 ```
-A state runs on every step; return a name to change. `b.t` seconds in the state, `b.attack()`, `b.shoot()`, `b.every('roar', 5)`, `b.last` where it last saw you. `states` on a ready-made kind replace those with the same name (`fight` is the main one).
+Return a name to change. `b.t` seconds in the state, `b.attack()`, `b.shoot()`, `b.every('roar', 5)`, `b.last` where it last saw you. `states` on a ready-made kind replace those with the same name (`fight` is the main one).
 
 ## Pitfalls
 - It needs a foe: the player or another `team`. `foe: 'sheep'` picks a tag.

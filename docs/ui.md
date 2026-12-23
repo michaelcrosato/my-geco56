@@ -19,14 +19,14 @@ game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: '
 | `levels` | how many, names, or `[{ id, label, facts?, scene?, params? }]` → `params.level`. Stars and records are kept |
 | `modes` | `['Story', 'Endless']` or `[{ id, label, text, icon, scene?, params?, alone? }]` → `params.mode`; `alone`: one person, no lobby, no computers |
 | `options` | your own settings; read `g.option('difficulty')` |
-| `picks` | what each player chooses first: `{ hero: { label, items: [{ id, label, text, model, stats, locked }] } }` → `player.data.hero`. With `model` everybody turns on a stage |
+| `picks` | what each player chooses first: `{ hero: { label, items: [{ id, label, text, model, stats, locked }] } }` → `player.data.hero`. |
 | `items` | your own title buttons: `[{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ … }) }]` |
 | `howto` | what it is about, then what is good to know. Moves, goal and finds have cards already; a sentence with `[dash]` goes on that button's card. Own cards: `{ title, icon, text }` |
 | `credits` `words` | extra lines; instead of the built-in ones: `{ play: 'Spielen' }` |
 
-**Cards know the save**: `text`, `note`, `locked` and `facts` may be functions: `locked: (save) => save.gems >= 5 ? false : 'Find 5 gems'`. `best: { Time: 24.6 }` in `g.win` keeps the record and shows it there (less is better for times, moves …); `g.best('Time')` reads it.
+**Cards know the save**: `text`, `note`, `locked` and `facts` may be functions: `locked: (save) => save.gems >= 5 ? false : 'Find 5 gems'`. `best: { Time: 24.6 }` in `g.win` keeps the record and shows it there; `g.best('Time')` reads it.
 
-`players: { max: 4, bots: true }`: Play opens a lobby with seats, faces and your `options`. Behind the title `g.demo` is true and nothing is saved.
+`players: { max: 4, bots: true }`: Play opens a lobby with seats, faces and your `options`. Behind the title `g.demo` is true.
 
 ## Themes
 The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic candy craft neon horror noir western scifi soft pixel tech`); `theme: { base: 'scifi', accent: '#2f8f6b', paper: '#10231f', title: 'bangers' }` makes one your own (`./geco find font`).
@@ -36,10 +36,9 @@ Places (`at`): `top-left top top-right left right bottom-left bottom bottom-righ
 
 `text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `warning('Wrong way!')`, called on every step while it is true · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a strip; `{ hold: true }` stops the game for a boss · `timer(id, { from: 90, done })` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
 
-**Calm picture**, by itself in first person and in dark looks: the goal shows for 6 s, again when it changes, when somebody is lost for a minute, or while Tab is held; bars and counts for some seconds when they change, ammunition while aiming; `banner` is a small title in the corner. `keep: true` on a `bar`, `count`, `text` or `slots` keeps it there, `g.hud.calm = false` everything.
-Touch buttons there wait until they have something to do: fire with a gun, map with two rooms; `throw` hides at `g.inputs.button('throw', { count: 0 })` or when your `count('bottles')` is 0.
+**Calm** by itself in first person and dark looks: goal, bars and counts show for seconds when they change, when somebody is lost, while Tab is held; `banner` is a small title. `keep: true` keeps one there, `g.hud.calm = false` all. Touch buttons there come with their use: fire with a gun, `throw` when `count('bottles')` is above 0.
 
-`standings('Round 2', g.players)`: faces, places, scores and what has changed, beside the scene; `g.win({ scores })` and `g.report({ scores })` too. Rows may be `{ name, score, text, portrait }`. Races and matches do it already.
+`standings('Round 2', g.players)`: faces, places, scores; `g.win({ scores })`, `g.report({ scores })` too. Rows may be `{ name, score, text, portrait }`.
 
 In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)` · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`
 
@@ -59,9 +58,7 @@ await g.report({ title: 'Spring 3', next: 'Good morning', rows: [{ icon: 'carrot
 ```
 The game waits meanwhile (`live: true`: it goes on). `items: ['North', 'South']` will do. Everywhere `*word*` stands out, `[jump]` and `[move]` are buttons, `:coin:` an icon.
 
-Icons: `./geco find --kind icon boat, bell`. Only names in quotes are packed.
-
 ## Mind
-- `popup`, `toast` on the change; `hint`, `goal`, `warning` on every step.
-- `12u` in your CSS grows with the screen: a computer or TV is 1040 units wide.
+- `hint`, `goal`, `warning` may be called on every step, `popup`, `toast` not.
+- `12u` in your CSS grows with the screen.
 - `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen and sends `'pick'`. `theme: { css }` adds rules. `menu: false`: no title.

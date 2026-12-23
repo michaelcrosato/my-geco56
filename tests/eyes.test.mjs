@@ -59,7 +59,7 @@ test('hands leave the picture to the place, on every screen, and never end in it
   }
 })
 test('a blow is heard and pointed at before it lands, and the hit shows on its side', async () => {
-  const s = await play(`${ROOM} hero.hp = hero.maxHp = 1000; g.state.log = []; g.state.it = g.character('zombie_m', { pos: [0, -1.6], hp: 50, team: 'foe', name: 'Bed Four', brain: { kind: 'melee', damage: 20, fov: 6.3 } }); g.on('windup', (e, i) => g.state.log.push(['before', g.time, i.seconds])); hero.on('hurt', () => g.state.log.push(['hurt', g.time]))`, { config })
+  const s = await play(`${ROOM} hero.hp = hero.maxHp = 1000; g.state.log = []; g.state.it = g.character('zombie_m', { pos: [0, -1.6], hp: 50, team: 'foe', name: 'Bed Four', brain: { kind: 'melee', damage: 20, fov: 6.3, relentless: true } }); g.on('windup', (e, i) => g.state.log.push(['before', g.time, i.seconds])); hero.on('hurt', () => g.state.log.push(['hurt', g.time]))`, { config })
   const until = async (what) => { for (let i = 0; i < 200; i++) { if (await s.eval((g, w) => g.state.log.some((x) => x[0] === w), what)) return; await s.run(0.05) } assert.fail(`no ${what}`) }, seen = () => s.eval(() => [...document.querySelectorAll('.g-blows path')].filter((p) => +p.style.opacity > 0.02).map((p) => [p.style.fill, p.getBBox().y + p.getBBox().height / 2 > innerHeight * 0.7]))
   await until('before'); await s.run(0.25); let arcs = await seen(); assert.ok(arcs.length && arcs.every((a) => a[1]), `an arc below, for what is behind: ${JSON.stringify(arcs)}`); assert.ok(await s.eval((g) => g.audio.log.some((x) => x.name === 'moan' && x.volume > 0.5)), 'heard behind')
   await until('hurt'); await s.run(0.05); const red = await seen(); assert.ok(red.some((a) => a[1] && a[0] !== arcs[0][0]), 'a red arc'); const log = await s.eval((g) => g.state.log); assert.ok(log[0][2] >= 0.5, `warned ${log[0][2]} s`)
@@ -73,7 +73,7 @@ test('a shut door holds a hunter up, not a player', async () => {
   await s.eval((g) => { g.state.z.remove(); g.state.opened = 0; g.state.door.close() }); await s.run(3); await s.eval((g) => { g.state.opened = 0; g.state.hero.pos.set(0, 0, 3) }); await s.run(0.3); assert.ok(await s.eval((g) => g.state.opened), 'a player walks through')
 })
 test('the difficulty changes blows and ears', async () => {
-  const of = async (d) => { const s = await play(`${ROOM} g.save.$options = { difficulty: '${d}' }; const z = g.character('zombie_m', { pos: [0, 30], team: 'foe', brain: { kind: 'melee', damage: 20 } }); g.state.r = [z.brain.o.damage, z.brain.o.hearing]`, { config: `${config}, menu: { options: { difficulty: ['Easy', 'Normal', 'Hard'] } }` }); const r = await s.eval((g) => g.state.r); await s.close(); return r }
+  const of = async (d) => { const s = await play(`${ROOM} g.save.$options = { difficulty: '${d}' }; const z = g.character('zombie_m', { pos: [0, 30], team: 'foe', brain: { kind: 'melee', damage: 20, relentless: true } }); g.state.r = [z.brain.o.damage, z.brain.o.hearing]`, { config: `${config}, menu: { options: { difficulty: ['Easy', 'Normal', 'Hard'] } }` }); const r = await s.eval((g) => g.state.r); await s.close(); return r }
   const [e, n, h] = [await of('Easy'), await of('Normal'), await of('Hard')]; assert.equal(n[0], 20); assert.ok(e[0] < 15 && h[0] > 23, `${e} ${n} ${h}`); assert.ok(e[1] < n[1] && n[1] < h[1])
 })
 test('signs make themselves small in the middle and near, keep off the hands, and only one is large', async () => {

@@ -8,7 +8,7 @@ game({ title: 'Point', look: 'horror', controls: ['fire', 'light', 'interact', '
   const hero = s.hero = g.character('soldier_m', { pos: [0, 0], control: true, camera: 'first', hp: 90 }); hero.torch({ battery: 100 }); hero.arm('pistol')
   s.keys = [g.box({ pos: [3, 0.5, 3], tag: 'key' }), g.box({ pos: [6, 0.5, 3], tag: 'key' })]
   s.door = g.door({ at: [0, 12], lock: 'red', look: 'steel' })
-  s.foe = g.character('zombie_m', { pos: [20, 20], hp: 50, tag: 'enemy', team: 'foe', brain: { kind: 'melee', sight: 8 } })
+  s.foe = g.character('zombie_m', { pos: [20, 20], hp: 50, tag: 'enemy', team: 'foe', brain: { kind: 'melee', relentless: true, sight: 8 } })
   g.hud.goal('Find the fuse'); g.on('resume', (n: any) => { s.resumed = n }); hero.on('death', () => g.lose({ delay: 0.1 }))
 } })`
 const facts = (g) => { const s = g.state, h = s.hero, t = g.torches.get(h); return { hp: h.hp, alive: h.alive, at: [h.pos.x, h.pos.z].map((x) => Math.round(x)), guns: h.guns.map((x) => [x.o.kind, x.loaded, x.spare]), hand: h.gun?.o.kind, charge: +t.charge.toFixed(2), fuses: s.fuses, bag: [...s.bag], mine: s.bagIsMine(), keys: g.all('key').length, locked: s.door.locked, foe: g.all('enemy').length, papers: (g.session.$papers ?? []).length, over: g.over, resumed: s.resumed, continued: s.continued, goal: document.querySelector('.h-goal')?.textContent, scene: g.sceneName } }
