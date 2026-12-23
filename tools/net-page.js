@@ -88,7 +88,7 @@
     for (const k of ['innerWidth', 'innerHeight', 'devicePixelRatio']) { const d = Object.getOwnPropertyDescriptor(window, k); if (d?.get) Object.defineProperty(window, k, { ...d, get() { if (rule()) suspect(`${k} read in a rule`); return d.get.call(window) } }) }
   }
   /** Lets the people at this device play: the game's own computer player if it has one, or random input. */
-  T.drive = (seed) => {
+  T.drive = (seed, hand) => {
     let r = seed; const dice = () => (r = Math.imul(r ^ r >>> 15, r | 1) + 0x6d2b79f5 | 0, ((r ^ r >>> 14) >>> 0) / 4294967296), names = g.inputs.actions.map((a) => a.name), plan = new Map()
     // The computer player thinks for every person on every machine, because thinking may leave traces: it asks for ways, remembers enemies.
     const tick = g.net._tick; g.net._tick = function () {
@@ -99,8 +99,15 @@
     g.inputs.devices.sample = (p, v) => {
       let m = plan.get(p); if (!m || --m.left < 0) plan.set(p, m = { left: 10 + dice() * 80, think: dice() < 0.6, x: dice() < 0.2 ? 0 : dice() * 2 - 1, y: dice() < 0.2 ? 0 : dice() * 2 - 0.6, turn: dice() < 0.4 ? (dice() - 0.5) * 0.08 : 0, hold: names.filter(() => dice() < 0.12) })
       if (!m.think || !p.think) p.input.set({ move: [m.x, m.y], yaw: p.input.yaw + m.turn, hold: m.hold, press: names.filter(() => dice() < 0.02) })
+      // The view of a mouse or a thumb is known on this machine only, and so is what they play with.
+      quiet++; const d = g.inputs.devices; if (d.view.turns(p)) p.camera.turn((dice() - 0.45) * 0.06, (dice() - 0.5) * 0.01); if (hand) d.heard(p, hand); quiet--
       sample(p, v)
     }
+    // Whoever is asked or reads something takes their time, like a person, and not on the machines of the others.
+    let seen, since = 0; setInterval(() => {
+      const n = g.ui?.nav, l = n?.top; if (l !== seen) { seen = l; since = 0 } if (!g.net.session?.on || !l || l.own || g.over || g.demo || ++since < 8 || dice() < 0.8) return
+      n.press(dice() < 0.4 ? ['up', 'down', 'left', 'right'][Math.floor(dice() * 4)] : 'ok', { hand: 'keyboard', id: 'keys' }, false, l.player)
+    }, 100)
   }
   /** First step of the scene, and a sum for each step; the one before the first stands for the scene as it was built. */
   T.digest = () => ({ scene, sums: [...T.sums] })
