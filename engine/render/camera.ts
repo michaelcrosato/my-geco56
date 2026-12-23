@@ -97,7 +97,7 @@ const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
 
 /** What the chase view reads from the thing it follows, if it is there. */
-interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean }
+interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean; tune?: { speed: number } }
 /** A camera that knows how to follow, frame, shake and cut. */
 export class CameraRig {
   /** The three.js camera. In mode 'free' it is all yours. */
@@ -319,10 +319,10 @@ export class CameraRig {
     if (speed > 3 && T.vel.dot(nose) > 0) nose.lerp(_c.copy(T.vel).divideScalar(speed), (flies ? 0.25 : 0.62) * clamp((speed - 3) / 6))
     if (!flies) nose.addScaledVector(this.cu, -nose.dot(this.cu)); if (nose.lengthSq() < 1e-6) nose.copy(this.cf); nose.normalize()
     if (this.cf.dot(nose) < -0.98) this.cf.applyAxisAngle(this.cu, 0.1); this.cf.lerp(nose, k((flies ? 5 : 6.5) * quick * slow)); if (!flies) this.cf.addScaledVector(this.cu, -this.cf.dot(this.cu)); this.cf.normalize()
-    const boost = T.boosting && T.boosting > 0 ? 1 : 0, rate = clamp(speed / 45); this.stretch += (boost - this.stretch) * k(boost ? 7 : 2.4); this.wide += (rate - this.wide) * k(3)
+    const boost = T.boosting && T.boosting > 0 ? 1 : 0, rate = clamp((speed / Math.max(16, (T.tune?.speed ?? 43) * 1.02) - 0.25) / 0.75); this.stretch += (boost - this.stretch) * k(boost ? 7 : 2.4); this.wide += (rate - this.wide) * k(3)
     // Its height is followed softly, so hops, bumps and jumps are seen instead of felt.
     const at = _c.copy(T._ob.position), h = at.dot(this.cu); this.rise = fresh || Math.abs(h - this.rise) > 6 ? h : clamp(this.rise + (h - this.rise) * k(air ? 9 : 13), h - 0.7, h + 0.55); at.addScaledVector(this.cu, this.rise - h + (o.height ?? D.height))
-    const pitch = (o.pitch ?? D.pitch) + (air ? 0.05 : 0), dir = this.aim.copy(this.cf).multiplyScalar(back ? 1 : -1).multiplyScalar(Math.cos(pitch)).addScaledVector(this.cu, Math.sin(pitch)); let dist = this.distance * (1 + this.wide * 0.16 + this.stretch * 0.2)
+    const pitch = (o.pitch ?? D.pitch) * (1 - this.wide * 0.16) + (air ? 0.05 : 0), dir = this.aim.copy(this.cf).multiplyScalar(back ? 1 : -1).multiplyScalar(Math.cos(pitch)).addScaledVector(this.cu, Math.sin(pitch)); let dist = this.distance * (1 + this.wide * 0.16 + this.stretch * 0.2)
     if (o.collide ?? D.collide) { const hit = this.g.physics.sweep(at, dir, 0.25, { max: dist, ignore: [T], tag: '\u0000none' }), want = hit ? Math.max(0.35, hit.dist / dist) : 1; this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly }
     cam.position.copy(at).addScaledVector(dir, dist); const floor = this.cu.y > 0.5 ? this.g.terrainHeight?.(cam.position.x, cam.position.z) : undefined; if (floor !== undefined && cam.position.y < floor + 0.5) cam.position.y = floor + 0.5
     this.lean += (clamp((T.steer ?? 0) * (T.kind === 'bike' || T.kind === 'hover' ? 0.075 : 0.03) * clamp(speed / 14), -0.1, 0.1) - this.lean) * k(4)

@@ -6321,6 +6321,11 @@
    "doc": "",
    "members": [
     {
+     "name": "anyPress",
+     "sig": "anyPress(): boolean",
+     "doc": "Is somebody here pressing a button, or a finger on the screen?"
+    },
+    {
      "name": "bring",
      "sig": "bring(r: Racer)",
      "doc": "Puts a racer back on the road."
@@ -6341,6 +6346,11 @@
      "doc": ""
     },
     {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "What it is called."
+    },
+    {
      "name": "o",
      "sig": "o: RaceOptions",
      "doc": ""
@@ -6354,6 +6364,11 @@
      "name": "order",
      "sig": "order: Racer[]",
      "doc": "Racers by place, the leader first."
+    },
+    {
+     "name": "pause",
+     "sig": "pause(seconds: number): Promise<boolean>",
+     "doc": "Waits some seconds, or until somebody has had enough and presses a button."
     },
     {
      "name": "racers",
@@ -6373,7 +6388,7 @@
     {
      "name": "state",
      "sig": "state: 'grid' | 'count' | 'run' | 'over'",
-     "doc": "'grid' before anything moves, 'count', 'run', and 'over' once the results stand."
+     "doc": "'grid' while the opening shows the track and the field, 'count', 'run', and 'over' once the results stand."
     },
     {
      "name": "strike",
@@ -7930,6 +7945,11 @@
      "doc": "A place on a shortcut: its number, how far through it (0..1), metres right of its middle."
     },
     {
+     "name": "dodges",
+     "sig": "dodges: TrackDodge[]",
+     "doc": "Things to steer round, which g.race puts there."
+    },
+    {
      "name": "floor",
      "sig": "floor: number",
      "doc": "Anything below this height has fallen off."
@@ -8005,8 +8025,39 @@
      "doc": "What it is like to drive there: a key of SURFACES."
     },
     {
+     "name": "title",
+     "sig": "title: string",
+     "doc": "What it is called, by its style."
+    },
+    {
      "name": "width",
      "sig": "width: number",
+     "doc": ""
+    },
+    {
+     "name": "widthAt",
+     "sig": "widthAt(t: number): number",
+     "doc": "Metres from edge to edge at t."
+    }
+   ]
+  },
+  "TrackDodge": {
+   "file": "engine/world/track.ts",
+   "doc": "One of the things a race puts on the road.",
+   "members": [
+    {
+     "name": "kind",
+     "sig": "kind: DodgeKind",
+     "doc": ""
+    },
+    {
+     "name": "side",
+     "sig": "side: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
      "doc": ""
     }
    ]
@@ -11733,6 +11784,26 @@
     }
    }
   },
+  "DodgeOptions": {
+   "doc": "",
+   "props": {
+    "t": {
+     "type": "number",
+     "optional": false,
+     "doc": "Where along the track, 0..1."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres right of the middle. For blocks only the sign counts: the edge they start from."
+    },
+    "kind": {
+     "type": "DodgeKind",
+     "optional": true,
+     "doc": "'blocks' close half the road and break when hit, 'roller' rolls from side to side and spins you, 'puddle' is slippery. Default 'blocks'."
+    }
+   }
+  },
   "DoorOptions": {
    "doc": "",
    "props": {
@@ -12839,17 +12910,17 @@
     "length": {
      "type": "number",
      "optional": true,
-     "doc": "Metres around. Default 800."
+     "doc": "Metres around. Default 1100, a lap of 40 seconds in a kart."
     },
     "turns": {
      "type": "number",
      "optional": true,
-     "doc": "Corners, 3 to 24. Default 10."
+     "doc": "Corners, 3 to 24. Default one every 85 m."
     },
     "hills": {
      "type": "number",
      "optional": true,
-     "doc": "Ups and downs, 0 to 2. Default 0.7."
+     "doc": "Ups and downs, 0 to 2. Default 0.8."
     },
     "bridge": {
      "type": "boolean",
@@ -16245,6 +16316,16 @@
      "optional": true,
      "doc": "How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'."
     },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called, in the fly-over and the tables. Default: a name that suits the track."
+    },
+    "intro": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A flight over the track and along the grid, with everybody's face, before the countdown. Any button skips it. Default true, unless countdown is false."
+    },
     "countdown": {
      "type": "boolean",
      "optional": true,
@@ -16259,6 +16340,11 @@
      "type": "string",
      "optional": true,
      "doc": "Keeps the best run on this track and races it against you as a ghost. A name to save it under."
+    },
+    "lessons": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Teaches drifting in the first bends, until the player has done it once. Default true for whatever drifts and charges."
     },
     "cup": {
      "type": "Cup",
@@ -18804,6 +18890,11 @@
      "optional": true,
      "doc": "Metres. Default 13, room for four karts side by side."
     },
+    "slim": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Narrower where it bends, down to 70 %. Default true."
+    },
     "style": {
      "type": "TrackStyle",
      "optional": true,
@@ -18838,6 +18929,11 @@
      "type": "number | (number | RampOptions)[]",
      "optional": true,
      "doc": "Jumps: how many, or where. Default 0."
+    },
+    "dodge": {
+     "type": "number | (number | DodgeOptions)[]",
+     "optional": true,
+     "doc": "Things on the road to steer round in a race: how many places, or where. Default one every 230 m, none on roads under 9 m."
     },
     "shortcuts": {
      "type": "number | ShortcutOptions[]",
@@ -20120,6 +20216,10 @@
    "is": "'normal' | 'easy' | 'hard'",
    "doc": ""
   },
+  "DodgeKind": {
+   "is": "'blocks' | 'roller' | 'puddle'",
+   "doc": ""
+  },
   "Doing": {
    "is": "'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'stand' | 'run' | 'crouch' | 'jump' | 'fall' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
@@ -20173,7 +20273,7 @@
    "doc": ""
   },
   "HazardKind": {
-   "is": "'saw' | 'laser' | 'fire' | 'spikes' | 'crusher' | 'blade' | 'roller'",
+   "is": "'saw' | 'laser' | 'fire' | 'roller' | 'spikes' | 'crusher' | 'blade'",
    "doc": ""
   },
   "HoleTop": {
@@ -20497,6 +20597,10 @@
   "surfaceNets": {
    "sig": "surfaceNets(nx: number, ny: number, nz: number, lo: Vector3, size: number, f: (x: number, y: number, z: number) => number): BufferGeometry",
    "doc": "Meshes the zero surface of a distance function with smooth, even quads."
+  },
+  "titleOf": {
+   "sig": "titleOf: (style?: string) => string",
+   "doc": ""
   },
   "toColor": {
    "sig": "toColor: (c: Tint, out?: Color) => Color",

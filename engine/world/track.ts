@@ -103,6 +103,9 @@ const tracks = new WeakMap<Game, Track>()
 export const trackOf = (g: Game) => tracks.get(g)
 const _v = new Vector3(), SKY = new Set(['neon', 'space', 'rainbow', 'toy'])
 
+/** What a track of each style is called when nobody gives it a name. */
+const TITLES: Record<TrackStyle, string> = { asphalt: 'Sunny Speedway', city: 'Downtown Dash', dirt: 'Dusty Hills', desert: 'Canyon Run', beach: 'Palm Bay', jungle: 'Jungle Temple', snow: 'Snowy Pass', ice: 'Frozen Lake', castle: 'Castle Road', lava: 'Lava Ridge', toy: 'Toy Table', candy: 'Candy Lane', neon: 'Neon City', space: 'Orbit Ring', rainbow: 'Prism Loop' }
+export const titleOf = (style?: string) => TITLES[style as TrackStyle] ?? TITLES.asphalt
 export class Track {
   /** Its samples, two metres apart: line.x, line.y, line.z, bend, bank, half width. */ readonly line: Line
   /** How far right of the middle the fastest way round lies, at each sample, and how hard that line bends (right above 0). */ readonly best: Float64Array; readonly bend: Float64Array
@@ -117,6 +120,7 @@ export class Track {
   readonly cuts: Branch[] = []
   /** Anything below this height has fallen off. */ floor = -30
   /** Metres beyond the edge at which a driver is brought back. */ limit = 16
+  /** What it is called, by its style. */ get title() { return titleOf(this.styleName) }
   /** Everything drawn beside the road. */ readonly furniture: Furniture
   private lamps: MeshStandardMaterial[] = []; private raised: Float64Array; private verge: Float64Array; private walls: [Uint8Array, Uint8Array]
   private land: boolean

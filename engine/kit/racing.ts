@@ -25,11 +25,11 @@ declare module '../game' {
     cup(o: CupOptions): Cup
   }
 }
-const races = new WeakMap<Game, Race[]>(), cups = new WeakMap<Game, { cup?: Cup; from: string; now: string }>()
+const races = new WeakMap<Game, Race[]>(), cups = new WeakMap<Game, { cup?: Cup; from: string; now: string; /** Pictures drawn of this scene. */ drawn: number }>()
 export const racingPlugin: Plugin = {
   name: 'racing', order: 4,
   install(g) {
-    installTrack(g); cups.set(g, { from: '', now: '' })
+    installTrack(g); cups.set(g, { from: '', now: '', drawn: 0 })
     g.race = (o = {}) => { check(o, 'RaceOptions', 'g.race'); const r = new Race(g, o); races.get(g)!.push(r); return r }
     g.cup = (o) => {
       check(o, 'CupOptions', 'g.cup'); if (!o?.races?.length) fail('g.cup() needs a list of races.', "Example: g.cup({ races: ['asphalt', 'beach', 'neon'] }).")
@@ -38,9 +38,12 @@ export const racingPlugin: Plugin = {
     }
     g.builtin.podium = podium
   },
-  sceneStart(g) { races.set(g, []); const c = cups.get(g)!; c.from = c.now; c.now = g.sceneName },
+  sceneStart(g) { races.set(g, []); const c = cups.get(g)!; c.drawn = 0; c.from = c.now; c.now = g.sceneName },
   tick(g, dt) { for (const r of races.get(g) ?? []) r.tick(dt) },
-  frame(g, dt) { for (const r of races.get(g) ?? []) r.frame(dt) },
+  frame(g, dt) {
+    const c = cups.get(g)!, e = c.cup?.cover; if (e && ++c.drawn > 2) { c.cup!.cover = undefined; e.classList.add('out'); setTimeout(() => e.remove(), 450) }
+    for (const r of races.get(g) ?? []) r.frame(dt)
+  },
   sceneEnd(g) { races.set(g, []); forgetTrack(g) },
 }
 
