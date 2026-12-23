@@ -161,7 +161,7 @@ export interface Obj { k: string; hp: number; open?: boolean }
 export interface Wave { turn: number; foes: string[]; text?: string; seen?: boolean }
 export type Aim = 'beat' | 'boss' | 'reach' | 'escort' | 'protect' | 'hold' | 'last' | 'break'
 export interface BattleData {
-  cols: number; rows: number; hex: boolean; rim: boolean; h: number[]; tile: string[]; obj: (Obj | null)[]; fire: number[]; smoke: number[]; units: Unit[]; marks: Mark[]; wind: number; turn: number; seed: number; rng: number; nid: number
+  cols: number; rows: number; hex: boolean; rim: boolean; h: number[]; tile: string[]; obj: (Obj | null)[]; fire: number[]; smoke: number[]; units: Unit[]; marks: Mark[]; wind: number; turn: number; /** Whose turn it is. */ side: Side; seed: number; rng: number; nid: number
   aim: Aim; turns: number; held: number; exits: number[]; holds: number[]; keep: number[]; starts: number[]; gates: number[]; waves: Wave[]; level: number; luck: boolean
   over: '' | 'won' | 'lost'; why: string; kills: number; falls: number; fallen: number; broke: number; hurt: number; saved: number; leaks: number
 }
@@ -177,7 +177,7 @@ export const cloneBattle = (s: BattleData): BattleData => ({ ...s, h: s.h, tile:
 export class BattleRules {
   /** What happened since you last emptied it, for the picture. */ ev: BattleEvent[] = []
   /** Foreseeing: every blow with a chance lands. */ sure = false
-  private vis: Int8Array; private geo: { x: Float64Array; y: Float64Array; next: Int16Array[] }
+  private vis: Int8Array; /** @internal places of the squares */ geo: { x: Float64Array; y: Float64Array; next: Int16Array[] }
   constructor(/** All that is saved. */ public S: BattleData, readonly kinds: Record<string, Kind>, readonly abilities: Record<string, Ability>, share?: BattleRules) {
     const N = S.cols * S.rows; this.vis = share?.vis ?? new Int8Array(N * N); this.geo = share?.geo ?? BattleRules.lay(S)
   }
@@ -190,6 +190,7 @@ export class BattleRules {
   }
   /** The same battle to try things on. */
   copy(sure = false): BattleRules { const r = new BattleRules(cloneBattle(this.S), this.kinds, this.abilities, this); r.sure = sure; return r }
+  /** @internal The same battle with lines of sight worked out anew. */ fresh_(): BattleRules { return new BattleRules(this.S, this.kinds, this.abilities) }
   /** @internal */ emit(t: BattleEvent['t'], o: any = {}) { this.ev.push({ t, ...o }) }
   /** 0..1, the same on every machine and after taking back. */
   rand(): number { const S = this.S; S.rng = (S.rng + 0x6d2b79f5) >>> 0; let t = S.rng; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
@@ -333,7 +334,7 @@ export class BattleRules {
   // ---- doing
   /** Carries out an order: walks, then uses. Returns what happened; false if it is against the rules. */
   act(o: Order): BattleEvent[] | false {
-    const S = this.S, u = this.unit(o.id); if (S.over || !u || !this.live(u)) return false; const n = this.ev.length
+    const S = this.S, u = this.unit(o.id); if (S.over || !u || !this.live(u) || u.side !== S.side) return false; const n = this.ev.length
     if (o.to !== undefined && o.to !== u.i) { const r = this.reach(u); if (!r.cells.includes(o.to)) return false; const w = this.way(r.prev, o.to), c = r.cost[o.to]; this.walk(u, w); u.left = Math.max(0, u.left - Math.round(c)); if (!this.live(u) || S.over || (u.i !== o.to && o.use)) { this.judge(); return this.ev.slice(n) } }
     if (o.use) { const ab = this.abilities[o.use]; if (!ab || !this.list(u).includes(ab) || this.blocked(u, ab)) return false; const at = o.at ?? u.i; if (!this.aimable(u, ab, at)) return false; this.use(u, ab, at) }
     this.judge(); return this.ev.slice(n)
@@ -489,15 +490,20 @@ export class BattleRules {
   private wear(side: Side) { for (const u of this.S.units) if (u.side === side && this.live(u)) for (const k of Object.keys(u.st) as BattleState[]) if (k !== 'guard' && --u.st[k]! <= 0) { delete u.st[k]; this.emit('state', { id: u.id, k, n: 0 }) } }
   /** Ends the heroes' turn: warned blows land, the foes think and act, fire and smoke move, and the next turn begins. */
   finish(think: (r: BattleRules, u: Unit) => Order | null): BattleEvent[] {
-    const S = this.S, n = this.ev.length; if (S.over) return []; this.wear('hero'); this.emit('turn', { side: 'foe', n: S.turn }); this.fresh('foe')
-    for (const u of S.units.filter((x) => x.side === 'foe').sort((a, b) => (this.def(b).speed ?? 5) - (this.def(a).speed ?? 5) || a.id - b.id)) {
-      if (S.over) break; if (!this.live(u)) continue; if (!this.can(u)) continue
-      const m = S.marks.find((x) => x.by === u.id); if (m) { const ab = this.abilities[m.ab]; this.use(u, ab, m.at, true); S.marks = S.marks.filter((x) => x !== m); u.act = 0; this.judge(); if (S.over || !this.live(u)) continue }
-      const o = think(this, u); if (o) this.act(o); this.judge()
-    }
-    if (!S.over) { this.wear('foe'); this.world(); this.judge(true) }
+    const n = this.ev.length; if (!this.pass()) return []
+    for (const u of this.order()) { if (this.S.over) break; if (!this.live(u) || !this.can(u) || !this.landing(u)) continue; const o = think(this, u); if (o) this.act(o); this.judge() }
+    this.close(); return this.ev.slice(n)
+  }
+  /** The foes in the order in which they act. */
+  order(): Unit[] { return this.S.units.filter((x) => x.side === 'foe').sort((a, b) => (this.def(b).speed ?? 5) - (this.def(a).speed ?? 5) || a.id - b.id) }
+  /** The heroes are done: now it is the foes' turn. Two people use this and close() instead of finish(). */
+  pass(): boolean { const S = this.S; if (S.over) return false; this.wear('hero'); S.side = 'foe'; this.emit('turn', { side: 'foe', n: S.turn }); this.fresh('foe'); this.judge(); return true }
+  /** A blow that was announced lands. Can its owner still act? */
+  landing(u: Unit): boolean { const S = this.S, m = S.marks.find((x) => x.by === u.id); if (!m) return true; this.use(u, this.abilities[m.ab], m.at, true); S.marks = S.marks.filter((x) => x !== m); u.act = 0; this.judge(); return !S.over && this.live(u) }
+  /** The foes are done: fire, smoke, and the next turn. */
+  close() {
+    const S = this.S; if (!S.over) { this.wear('foe'); this.world(); this.judge(true) } S.side = 'hero'
     if (!S.over) { S.turn++; this.emit('turn', { side: 'hero', n: S.turn }); this.waves(); this.fresh('hero'); this.judge() }
-    return this.ev.slice(n)
   }
   /** Fire runs with the wind, smoke drifts, things burn down. */
   private world() {

@@ -1,0 +1,37 @@
+// Battles in turns: tactics on a field, campaigns of them, party battles, and turns for any other game.
+import type { Game, Plugin } from '../game'
+import { Battle, openBattle, type BattleOptions } from './battle/fight'
+import { makeBattle, type BattleRulesOptions } from './battle/setup'
+import type { BattleRules } from './battle/rules'
+
+export { Battle } from './battle/fight'
+export type { BattleOptions, BattleResult } from './battle/fight'
+export { BattleRules } from './battle/rules'
+export type { AbilityOptions, Aim, BattleData, BattleElement, BattleEvent, BattleShape, BattleState, FighterOptions, Odds, Order, Unit } from './battle/rules'
+export type { BattleHero, BattleRulesOptions, BattleStar, BattleWave } from './battle/setup'
+export type { BattlePlace } from './battle/field'
+export type { BattleCast } from './battle/roster'
+export { commander, foeThinks } from './battle/mind'
+
+declare module '../game' {
+  interface Game {
+    /** A battle in turns on a field of squares, with everything that belongs to it: g.battle({ place: 'pass', heroes: ['knight', 'archer', 'mage'], foes: '3 raider, 1 brute' }). It ends the round itself. */
+    battle(o?: BattleOptions): Battle
+    /** The rules of a battle without pictures, for tests and computer players: const r = g.battleRules({ foes: '3 raider' }); r.act({ id, to, use, at }); r.finish(foeThinks). */
+    battleRules(o?: BattleRulesOptions): BattleRules
+    /** @internal for the pilot */ battles: Battle[]
+  }
+}
+/** The controls a battle needs, for game({ controls: battleControls() }). Add your own: battleControls({ map: true }). */
+export function battleControls(more: Record<string, any> = {}): any {
+  const key = (label: string, key: string, pad: string | string[], icon?: string) => ({ label, key, pad, touch: false, ...(icon ? { icon } : {}) })
+  return { pointer: true, confirm: { touch: false }, cancel: { touch: false }, next: key('Next fighter', 'Tab', 'rb'), skill: key('Next ability', 'R', 'x', 'sword'), undo: key('Take back', 'Z', 'lb', 'undo'), endturn: key('End turn', 'E', 'y', 'hourglass'), turnview: key('Turn the view', 'C', 'rt', 'rotate'), speed: key('Faster', 'F', 'lt'), danger: key('Show danger', 'T', 'select', 'warning'), ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`use${n}`, key(`Ability ${n}`, `${n}`, [])])), ...more }
+}
+export const battlePlugin: Plugin = {
+  name: 'battle', order: 4,
+  install(g) {
+    g.battles = []; g.battle = (o = {}) => { const b = openBattle(g, o); g.battles.push(b); return b }
+    g.battleRules = (o = {}) => makeBattle(o)
+  },
+  sceneStart(g) { g.battles.length = 0 },
+}
