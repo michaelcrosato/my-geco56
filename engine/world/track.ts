@@ -6,6 +6,7 @@ import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, lerp, Rng, smooth, toVec, yawOf, type Place } from '../core/math'
 import { skyline, towers, toys, type Site } from './track/scenery'
 import { beamMaterial, Furniture, scrap, padMaterial, strip, type Spot } from './track/furniture'
+import { landmark, LANDMARKS, marker, ROOM, tunnel } from './track/landmarks'
 import { inventPoints, lineBend, makeLine, racingLine, type GenerateOptions, type Line } from './track/line'
 import { roadMaterial } from './track/road'
 import { STYLES, type Barrier, type StyleDef, type TrackStyle } from './track/style'
@@ -77,7 +78,9 @@ export interface TrackOptions {
   dodge?: number | (number | DodgeOptions)[]
   /** Narrow ways that cut a bend: how many to find by itself, or where they leave and join. */
   shortcuts?: number | ShortcutOptions[]
-  /** Arch, stands, flags, boards, lamps: 0 none, 1 normal. */
+  /** Covered stretches: how many. Default one on a circuit of 600 m and more. */
+  tunnels?: number
+  /** Arch, stands, flags, boards, lamps, something tall ahead of every big bend: 0 none, 1 normal. */
   scenery?: number
   /** Lets it make a landscape and sky of its own when the game has none yet. Default true. */
   ground?: boolean
@@ -115,6 +118,7 @@ export class Track {
   readonly root = new Object3D()
   /** Boost pads and ramps, for your own rules: place along (metres), side, half width, half length. */ readonly pads: { s: number; side: number; w: number; l: number; pos: Vector3 }[] = []
   readonly ramps: { s: number; side: number; w: number; l: number; h: number; pos: Vector3 }[] = []
+  /** Covered stretches, in metres along. */ readonly tunnels: { from: number; to: number }[] = []
   /** Rows of item boxes: the place of each box. */ readonly boxes: { t: number; side: number; pos: Vector3 }[] = []
   /** Things to steer round, which g.race puts there. */ readonly dodges: TrackDodge[] = []
   readonly cuts: Branch[] = []
@@ -122,7 +126,7 @@ export class Track {
   /** Metres beyond the edge at which a driver is brought back. */ limit = 16
   /** What it is called, by its style. */ get title() { return titleOf(this.styleName) }
   /** Everything drawn beside the road. */ readonly furniture: Furniture
-  private lamps: MeshStandardMaterial[] = []; private raised: Float64Array; private verge: Float64Array; private walls: [Uint8Array, Uint8Array]
+  private lamps: MeshStandardMaterial[] = []; private turning: Object3D[] = []; private raised: Float64Array; private verge: Float64Array; private walls: [Uint8Array, Uint8Array]
   private land: boolean
 
   constructor(readonly g: Game, o: TrackOptions) {
@@ -158,6 +162,7 @@ export class Track {
     const rows = typeof o.boxes === 'number' || o.boxes === undefined ? straights(o.boxes ?? 4, 4, [0, ...this.ramps.map((r) => r.s), ...this.pads.map((r) => r.s)], 30) : o.boxes; for (const t of rows) { const width = this.widthAt(t), c = Math.max(2, Math.round((width - 2) / 2.2)); for (let k = 0; k < c; k++) { const side = (k - (c - 1) / 2) * (width - 3.4) / Math.max(1, c - 1); this.boxes.push({ t, side, pos: this.at(t, side).pos.addScaledVector(this.at(t).up, 0.9) }) } }
     if (typeof o.dodge === 'object') for (const x of o.dodge) { const d: DodgeOptions = typeof x === 'number' ? { t: x } : check(x, 'DodgeOptions', 'g.track → dodge'); if (d.kind) pickNamed({ blocks: 1, roller: 1, puddle: 1 }, d.kind, 'kind of thing to dodge', 'g.track → dodge'); this.dodges.push({ t: d.t, side: d.side ?? 0, kind: d.kind ?? 'blocks' }) }
     else { const n = o.dodge ?? (closed && width >= 9 ? Math.round(this.length / 230) : 0), rng = new Rng(`dodge/${seed}`), first = rng.int(0, 2); straights(n, 12, [0, ...this.ramps.map((r) => r.s), ...this.boxes.map((b) => b.t * this.length), ...this.pads.map((p) => p.s)], 26).forEach((t, k) => { const side = rng.chance(0.5) ? 1 : -1, what = (k + first) % 3; if (what === 0) this.dodges.push({ t, side, kind: 'roller' }); else if (what === 1) { this.dodges.push({ t, side, kind: 'blocks' }); const t2 = t + 17 / this.length; if (t2 < 1 && Math.abs(L.bend[this.wrap(Math.floor(t2 * L.n))]) < 1 / 50) this.dodges.push({ t: t2, side: -side, kind: 'blocks' }) } else for (const q of [-1, 0, 1]) this.dodges.push({ t: Math.min(0.999, t + (q + 1) * 7 / this.length), side: q * side * this.widthAt(t) * 0.3, kind: 'puddle' }) }) }
+    if (width <= 20) for (const t of this.straights(o.tunnels ?? (closed && this.length > 600 && (o.scenery ?? 1) > 0 && S.pattern !== 'planks' ? 1 : 0), 34, [0, ...this.ramps.flatMap((r) => [r.s - 46, r.s - 14, r.s + 22]), ...this.cuts.flatMap((c) => [c.from * this.length, c.to * this.length])], 40)) this.cover(Math.floor(t * n))
     if ((o.scenery ?? 1) > 0) this.decorate(o.scenery ?? 1, base, air)
     this.root.add(this.furniture.root); g.scene.add(this.root); g.onEnd(() => scrap(this.root))
   }
@@ -313,6 +318,14 @@ export class Track {
     const flat = new Float32Array(top.flat(2)), idx: number[] = []; for (let r = 0; r < N; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b = a + 3; idx.push(a, b, a + 1, a + 1, b, b + 1) } this.g.physics.addWorld(this.g.physics.R.ColliderDesc.trimesh(flat, new Uint32Array(idx)))
     this.ramps.push({ s, side, w, l, h, pos: mid })
   }
+  /** Is this sample inside a tunnel? */ covered(s: number, by = 0) { return this.tunnels.some((t) => { const d = this.closed ? ((s - t.from) % this.length + this.length) % this.length : s - t.from; return d > -by && d < t.to - t.from + by || this.closed && d > this.length - by }) }
+  private cover(i: number) {
+    const L = this.line, rows = Array.from({ length: 19 }, (_, k) => this.wrap(i + k)), S = this.style, wide = (j: number) => L.half[j] + this.verge[j] + 0.35, at = (j: number, u: number, up: number) => this.side(j, u, up); this.tunnels.push({ from: i * L.step, to: (i + 18) * L.step })
+    for (const m of tunnel(rows, at, wide, { wall: S.deck, trim: S.trim[0], light: S.glow ? S.trim[1] : '#ffd9a0' })) this.root.add(m)
+    const land = landOf(this.g) as any; for (let r = 0; r < rows.length; r += 2) land?.clear?.([L.x[rows[r]], L.z[rows[r]]], wide(rows[r]) + 0.8)
+    const Q = this.g.physics.R; for (const m of [1, -1]) { const p = new Float32Array(rows.flatMap((j) => [at(j, m * (wide(j) - 0.12), -0.6), at(j, m * (wide(j) - 0.12), 3.4)].flat())), idx: number[] = []; for (let r = 0; r < rows.length - 1; r++) { const a = r * 2; idx.push(...(m > 0 ? [a, a + 1, a + 2, a + 1, a + 3, a + 2] : [a, a + 2, a + 1, a + 1, a + 2, a + 3])) } this.g.physics.addWorld(Q.ColliderDesc.trimesh(p, new Uint32Array(idx), Q.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED)).setFriction(0) }
+    for (const k of [4, 13]) { const p = at(rows[k], 0, 4.6); this.g.light({ pos: p, color: S.glow ? S.trim[1] : '#ffd9a0', power: 2.4, range: 17 }) }
+  }
   private decorate(amount: number, base: number, air: boolean) {
     const L = this.line, S = this.style, F = this.furniture, rng = new Rng(`scenery/${this.g.seed}`), T = this.g.terrainHeight, foot = (x: number, z: number) => T ? T(x, z) : base - 0.09, sea = landOf(this.g)?.level, wet = (p: P3) => typeof sea === 'number' && !!T && T(p[0], p[2]) < sea + 0.1, out = (i: number) => L.half[i] + this.verge[i]
     // The arch and its lights.
@@ -321,23 +334,33 @@ export class Track {
       for (const k of [-1, 0, 1]) { const m = new MeshStandardMaterial({ color: '#3a1512', roughness: 0.3, emissive: '#ff2a1a', emissiveIntensity: 0 }); this.lamps.push(m); const p = a.pos.clone().addScaledVector(a.right, k * 0.85); for (const f of [1, -1]) { const q = new Mesh(lamp, m); q.position.set(p.x - a.dir.x * 0.16 * f, a.pos.y + 4.75, p.z - a.dir.z * 0.16 * f); q.rotation.y = yaw + (f > 0 ? Math.PI : 0); q.userData.noCollide = true; F.root.add(q) } }
     }
     // Streets have a town around them, toy tracks a floor full of toys.
-    const site: Site = {
+    const tall: { x: number; z: number; r: number }[] = [], site: Site = {
       along: (step, away) => { const l: { x: number; z: number; yaw: number }[] = []; for (let i = 0; i < L.n; i += Math.round(step / L.step)) for (const m of [1, -1]) { const p = this.side(i, m * (out(i) + away)); l.push({ x: p[0], z: p[2], yaw: yawOf(-L.dz[i] * m, L.dx[i] * m) }) } return l },
-      clear: (x, z) => { let d = Infinity; for (let i = 0; i < L.n; i += 2) d = Math.min(d, Math.hypot(L.x[i] - x, L.z[i] - z) - out(i)); return d }, ground: foot,
+      clear: (x, z) => { let d = Infinity; for (let i = 0; i < L.n; i += 2) d = Math.min(d, Math.hypot(L.x[i] - x, L.z[i] - z) - out(i)); for (const q of tall) d = Math.min(d, Math.hypot(q.x - x, q.z - z) - q.r); return d }, ground: foot,
     }
+    // Something tall dead ahead of every big bend, each of them different: that is how a lap is remembered.
+    const all = LANDMARKS[this.styleName], bends = this.runs((i) => Math.abs(L.bend[i]) > 1 / 75).filter((r) => r.length * L.step * Math.abs(L.bend[r[r.length >> 1]]) > 0.55), tones2 = [S.trim[0], S.trim[2], '#ffc814', '#1f8fe5', '#e5262b', '#1fa850'], clearing = (this.g as any)._world ?? landOf(this.g)
+    let big = 0; for (const run of bends) {
+      if (big >= Math.min(all.length, Math.round(6 * amount))) break; const c = run[0], e = this.wrap(c - 6), kind = all[big], r = ROOM[kind], turn = L.bend[run[run.length >> 1]] > 0 ? 1 : -1; let done = false
+      for (const far of [42, 52, 62, 34, 74, 88, 104]) { for (const off of [0, -8, 8, -16]) { const x = L.x[c] + L.dx[e] * far + L.dz[e] * off * turn, z = L.z[c] + L.dz[e] * far - L.dx[e] * off * turn; if (site.clear(x, z) < r + 3 || tall.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r + 34)) continue; const afloat = typeof sea === 'number' && !!T && T(x, z) < sea + 0.3
+        tall.push({ x, z, r }); (clearing as any)?.clear?.([x, z], r + 1); if (afloat) F.many(F.boulder(5), [{ x, y: (sea as number) - 2.6, z, yaw: far, s: r * 1.5, sy: 0.62 }]); const m = landmark(F, kind, { x, y: air ? L.y[c] - 7 : Math.max(foot(x, z), afloat ? sea! + 1.1 : -1e9) - 0.25, z, yaw: yawOf(-L.dx[e], -L.dz[e]) }, tones2[big % tones2.length]); if (m) this.turning.push(m); big++; done = true; break } if (done) break }
+    }
+    if (this.turning.length) this.g.frame((dt) => { for (const m of this.turning) if (m.name === 'landmark planet') m.rotateY(dt * 0.12); else m.rotateZ(dt * (m.name === 'landmark mill' ? 0.5 : 0.16)) })
     if (this.styleName === 'city' || this.styleName === 'neon') this.root.add(towers(skyline(site, rng, this.styleName === 'neon'), this.styleName === 'neon' ? [S.trim[0], S.trim[1]] : undefined)); else if (this.styleName === 'toy') toys(F, site, rng, Math.round(30 * amount))
     // Boards with arrows outside sharp corners, where drivers look as they arrive.
     const boards: [Spot[], Spot[]] = [[], []]; for (const run of this.runs((i) => Math.abs(L.bend[i]) > 1 / 48)) { const c = run[Math.floor(run.length * 0.4)], right = L.bend[c] > 0, m = right ? -1 : 1, n = Math.min(4, 1 + Math.floor(run.length / 7)); for (let k = 0; k < n; k++) { const i = run[Math.min(run.length - 1, Math.floor(run.length * (n === 1 ? 0.4 : 0.15 + 0.6 * k / (n - 1))))], e = this.wrap(i - 7), p = this.side(i, m * (out(i) + 1.5)); if (this.busy(p[0], p[2], i, 0.5)) continue; boards[right ? 0 : 1].push({ x: p[0], y: (this.raised[i] > 0.5 ? L.y[i] : foot(p[0], p[2])) - 0.02, z: p[2], yaw: yawOf(-L.dx[e] * 0.75 - L.dx[i] * 0.25, -L.dz[e] * 0.75 - L.dz[i] * 0.25) }) } }
     if (boards[0].length || boards[1].length) { const g0 = F.arrowBoard(); F.many(g0, boards[0]); if (boards[1].length) { const g1 = g0.clone(), p = g1.attributes.position, q = g1.attributes.normal, i = g1.index!; for (let k = 0; k < p.count; k++) { p.setX(k, -p.getX(k)); q.setX(k, -q.getX(k)) } for (let k = 0; k < i.count; k += 3) { const a = i.getX(k + 1); i.setX(k + 1, i.getX(k + 2)); i.setX(k + 2, a) } F.many(g1, boards[1]) } }
+    // Posts along the edge, close together in bends: left in one colour, right in the other.
+    if (S.lamps !== 'stake') { const l: Spot[] = []; for (const m of [1, -1]) for (let i = 4, k = 0; i < L.n - 2; k++) { const b = Math.max(Math.abs(L.bend[i]), Math.abs(L.bend[this.wrap(i + 6)])); if (!this.covered(i * L.step, 2)) { const p = this.side(i, m * (L.half[i] + (S.barrier === 'light' || this.verge[i] < 1.3 ? 0.35 : 1.15))); if (!this.busy(p[0], p[2], i, 0.4) && !wet([p[0], p[1], p[2]])) l.push({ x: p[0], y: p[1] - 0.12, z: p[2], yaw: yawOf(-L.dx[i], -L.dz[i]), color: m > 0 ? '#ff3b2f' : '#ffb100' }) } i += b > 1 / 70 ? 4 : 11 } F.many(marker(F), l, { shadow: false }) }
     // Stands with people: by the start and outside a few corners.
     const stands: Spot[] = [], crowd: Spot[] = [], full = this.g.render.quality.name === 'low' ? 0.4 : 0.82, tones = [...S.trim, '#ffce3a', '#4aa3ff', '#ff7b6b', '#7bd389', '#ffffff', '#b98cff']
-    const place = (i: number, m: number) => { const d = out(i) + 4.6, p = this.side(i, m * d); if (this.raised[i] > 0.4 && !air || this.busy(p[0], p[2], i, 6.5) || wet(p)) return; for (const q of stands) if (Math.hypot(q.x - p[0], q.z - p[2]) < 11) return; const X = -L.dz[i] * -m, Z = L.dx[i] * -m, yaw = yawOf(X, Z), ys = [-4, 4].flatMap((a) => [0, -4].map((b) => foot(p[0] + L.dx[i] * a + X * b, p[2] + L.dz[i] * a + Z * b))), y = air ? L.y[i] - 0.4 : Math.max(...ys) - 0.12; if (!air && Math.max(...ys) - Math.min(...ys) > 2.6) return; stands.push({ x: p[0], y, z: p[2], yaw }); for (let r = 0; r < 5; r++) for (let k = 0; k < 13; k++) if (rng.next() < full) { const a = (k - 6) * 0.66 + rng.range(-0.08, 0.08), b = -r * 0.92 - 0.1; crowd.push({ x: p[0] + X * b + Z * a, y: y + 0.62 + r * 0.62, z: p[2] + Z * b - X * a, yaw: yaw + rng.range(-0.3, 0.3), s: rng.range(0.92, 1.12), color: rng.pick(tones) }) } }
+    const place = (i: number, m: number) => { const d = out(i) + 4.6, p = this.side(i, m * d); if (this.raised[i] > 0.4 && !air || this.covered(i * L.step, 8) || tall.some((q) => Math.hypot(q.x - p[0], q.z - p[2]) < q.r + 7) || this.busy(p[0], p[2], i, 6.5) || wet(p)) return; for (const q of stands) if (Math.hypot(q.x - p[0], q.z - p[2]) < 11) return; const X = -L.dz[i] * -m, Z = L.dx[i] * -m, yaw = yawOf(X, Z), ys = [-4, 4].flatMap((a) => [0, -4].map((b) => foot(p[0] + L.dx[i] * a + X * b, p[2] + L.dz[i] * a + Z * b))), y = air ? L.y[i] - 0.4 : Math.max(...ys) - 0.12; if (!air && Math.max(...ys) - Math.min(...ys) > 2.6) return; stands.push({ x: p[0], y, z: p[2], yaw }); for (let r = 0; r < 5; r++) for (let k = 0; k < 13; k++) if (rng.next() < full) { const a = (k - 6) * 0.66 + rng.range(-0.08, 0.08), b = -r * 0.92 - 0.1; crowd.push({ x: p[0] + X * b + Z * a, y: y + 0.62 + r * 0.62, z: p[2] + Z * b - X * a, yaw: yaw + rng.range(-0.3, 0.3), s: rng.range(0.92, 1.12), color: rng.pick(tones) }) } }
     const many = Math.round(6 * amount), near = [6, 12, -6, 18, -12, 24]; for (let k = 0; k < Math.min(many, near.length); k++) place(this.wrap(Math.round(near[k] / 2)), k % 2 ? 1 : -1); for (const run of this.runs((i) => Math.abs(L.bend[i]) > 1 / 60)) { if (stands.length >= many) break; if (rng.next() < 0.45) place(run[Math.floor(run.length / 2)], L.bend[run[0]] > 0 ? -1 : 1) }
     if (S.biome || this.styleName === 'city' || this.styleName === 'toy') { F.many(F.stand(), stands); F.many(F.person(), crowd, { mat: 'crowd', shadow: false, far: F.person(true) }) }
     // Flags by the start, banners on long straights, lamps all along.
     const flags: Spot[] = []; if (S.biome || this.styleName === 'city') for (let k = -5; k <= 7; k++) { if (k === 0) continue; const i = this.wrap(k * 4); for (const m of [1, -1]) { const p = this.side(i, m * (out(i) + 1.6)); if (this.raised[i] > 0.4 || stands.some((q) => Math.hypot(q.x - p[0], q.z - p[2]) < 6) || this.busy(p[0], p[2], i, 1) || wet(p)) continue; flags.push({ x: p[0], y: foot(p[0], p[2]) - 0.05, z: p[2], yaw: 0.6 + rng.range(-0.15, 0.15), color: S.trim[(k + 9) % 2 ? 0 : 2] }) } } F.many(F.flag(), flags, { mat: 'flag' })
-    const signs: Spot[] = []; if (S.biome && this.styleName !== 'jungle') for (const t of this.straights(Math.round(7 * amount), 16, [0], 40)) { const i = Math.floor(t * L.n), m = rng.chance(0.5) ? 1 : -1, d = out(i) + 0.7, p = this.side(i, m * d); if (this.raised[i] > 0.3 || this.busy(p[0], p[2], i, 1) || wet(p)) continue; signs.push({ x: p[0], y: foot(p[0], p[2]) - 0.02, z: p[2], yaw: yawOf(L.dz[i] * m, -L.dx[i] * m) }) } F.many(F.banner(), signs)
-    if (S.lamps) { const l: Spot[] = [], dark = this.g.render.sunPower < 1.2, kind = S.lamps; for (let k = 0, i = 6; i < L.n - 3; i += kind === 'stake' ? 3 : kind === 'torch' ? 7 : 11, k++) { const m = k % 2 ? 1 : -1, d = kind === 'stake' ? L.half[i] + 0.4 : out(i) + (kind === 'neon' ? 0.9 : 0.8), p = this.side(i, m * d); if (this.busy(p[0], p[2], i, 0.8) || stands.some((q) => Math.hypot(q.x - p[0], q.z - p[2]) < 6) || wet(p)) continue; const y = this.raised[i] > 0.4 ? L.y[i] - 0.3 : foot(p[0], p[2]) - 0.05; l.push({ x: p[0], y, z: p[2], yaw: yawOf(L.dz[i] * m, -L.dx[i] * m) }); if (kind !== 'stake' && (dark || kind === 'neon')) this.g.light({ pos: [p[0] + L.dz[i] * m * 1.8, y + (kind === 'torch' ? 2.5 : 4.4), p[2] - L.dx[i] * m * 1.8], color: kind === 'neon' ? S.trim[k % 2] : kind === 'torch' ? '#ff9a3c' : '#ffe2b0', power: kind === 'neon' ? 2.2 : 1.6, range: kind === 'torch' ? 11 : 17, flicker: kind === 'torch' ? 0.5 : 0 }) } F.many(F.lamp(kind), l) }
+    const signs: Spot[] = []; if (S.biome && this.styleName !== 'jungle') for (const t of this.straights(Math.round(7 * amount), 16, [0], 40)) { const i = Math.floor(t * L.n), m = rng.chance(0.5) ? 1 : -1, d = out(i) + 0.7, p = this.side(i, m * d); if (this.raised[i] > 0.3 || this.covered(i * L.step, 6) || this.busy(p[0], p[2], i, 1) || wet(p)) continue; signs.push({ x: p[0], y: foot(p[0], p[2]) - 0.02, z: p[2], yaw: yawOf(L.dz[i] * m, -L.dx[i] * m) }) } F.many(F.banner(), signs)
+    if (S.lamps) { const l: Spot[] = [], dark = this.g.render.sunPower < 1.2, kind = S.lamps; for (let k = 0, i = 6; i < L.n - 3; i += kind === 'stake' ? 3 : kind === 'torch' ? 7 : 11, k++) { const m = k % 2 ? 1 : -1, d = kind === 'stake' ? L.half[i] + 0.4 : out(i) + (kind === 'neon' ? 0.9 : 0.8), p = this.side(i, m * d); if (this.busy(p[0], p[2], i, 0.8) || this.covered(i * L.step, 3) || stands.some((q) => Math.hypot(q.x - p[0], q.z - p[2]) < 6) || wet(p)) continue; const y = this.raised[i] > 0.4 ? L.y[i] - 0.3 : foot(p[0], p[2]) - 0.05; l.push({ x: p[0], y, z: p[2], yaw: yawOf(L.dz[i] * m, -L.dx[i] * m) }); if (kind !== 'stake' && (dark || kind === 'neon')) this.g.light({ pos: [p[0] + L.dz[i] * m * 1.8, y + (kind === 'torch' ? 2.5 : 4.4), p[2] - L.dx[i] * m * 1.8], color: kind === 'neon' ? S.trim[k % 2] : kind === 'torch' ? '#ff9a3c' : '#ffe2b0', power: kind === 'neon' ? 2.2 : 1.6, range: kind === 'torch' ? 11 : 17, flicker: kind === 'torch' ? 0.5 : 0 }) } F.many(F.lamp(kind), l) }
   }
 }
 const _n: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }

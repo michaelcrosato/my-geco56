@@ -21,10 +21,10 @@ export function surfaceNoise() {
 const lin = (c: string) => new Color(c)
 /** Material for the road mesh. aRoad: metres across, metres along, half width, kerb (0..1); aWear: place of the racing line across, how hard it bends. */
 export function roadMaterial(s: StyleDef, o: { length: number; closed: boolean; grid: number; verge: number; feather: boolean }) {
-  const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0 }), id = PATTERNS.indexOf(s.pattern), kerb = s.kerb ?? [s.line ?? '#ffffff', s.line ?? '#ffffff']; m.name = 'road'
+  const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0 }), id = PATTERNS.indexOf(s.pattern), kerb = s.kerb ?? [s.line ?? '#ffffff', s.line ?? '#ffffff'], edge = s.edge ?? kerb; m.name = 'road'
   const u = {
-    rNoise: { value: surfaceNoise() }, rA: { value: lin(s.a) }, rB: { value: lin(s.b) }, rS1: { value: lin(o.feather ? s.soil?.[0] ?? '#5a4c33' : s.side[0]) }, rS2: { value: lin(o.feather ? s.soil?.[1] ?? '#77684a' : s.side[1]) }, rLine: { value: lin(s.line ?? '#ffffff') }, rMid: { value: lin(s.middle ?? '#ffffff') }, rK1: { value: lin(kerb[0]) }, rK2: { value: lin(kerb[1]) },
-    /** grain, roughness, wear, glow */ rP: { value: new Vector4(s.grain, s.rough, s.wear, s.glow ?? 0) }, /** length, line strength, middle strength, starting places */ rQ: { value: new Vector4(o.length, s.line ? 1 : 0, s.middle ? 1 : 0, o.closed || o.grid ? o.grid : -1) }, /** verge */ rV: { value: new Vector4(o.verge, o.feather ? 1 : 0, 0, 0) },
+    rNoise: { value: surfaceNoise() }, rA: { value: lin(s.a) }, rB: { value: lin(s.b) }, rS1: { value: lin(o.feather ? s.soil?.[0] ?? '#5a4c33' : s.side[0]) }, rS2: { value: lin(o.feather ? s.soil?.[1] ?? '#77684a' : s.side[1]) }, rLine: { value: lin(s.line ?? '#ffffff') }, rMid: { value: lin(s.middle ?? '#ffffff') }, rK1: { value: lin(kerb[0]) }, rK2: { value: lin(kerb[1]) }, rE1: { value: lin(edge[0]) }, rE2: { value: lin(edge[1]) },
+    /** grain, roughness, wear, glow */ rP: { value: new Vector4(s.grain, s.rough, s.wear, s.glow ?? 0) }, /** length, line strength, middle strength, starting places */ rQ: { value: new Vector4(o.length, s.line ? 1 : 0, s.middle ? 1 : 0, o.closed || o.grid ? o.grid : -1) }, /** verge, melts into a landscape, painted stones along the edge */ rV: { value: new Vector4(o.verge, o.feather ? 1 : 0, s.edge ? 1 : 0, 0) },
   }
   m.userData.road = u
   m.onBeforeCompile = function (this: any, sh: any, r: any) {
@@ -39,7 +39,7 @@ export function roadMaterial(s: StyleDef, o: { length: number; closed: boolean; 
   return m
 }
 const PARS = /* glsl */`
-varying vec4 vRoad; varying vec2 vWear; uniform sampler2D rNoise; uniform vec3 rA, rB, rS1, rS2, rLine, rMid, rK1, rK2; uniform vec4 rP, rQ, rV;
+varying vec4 vRoad; varying vec2 vWear; uniform sampler2D rNoise; uniform vec3 rA, rB, rS1, rS2, rLine, rMid, rK1, rK2, rE1, rE2; uniform vec4 rP, rQ, rV;
 float band( float x, float c, float w, float aa ) { return 1.0 - smoothstep( w - aa, w + aa, abs( x - c ) ); }
 vec3 hueOf( float h ) { return clamp( abs( mod( h * 6.0 + vec3( 0.0, 4.0, 2.0 ), 6.0 ) - 3.0 ) - 1.0, 0.0, 1.0 ); }
 `
@@ -79,7 +79,7 @@ const PAINT = /* glsl */`
     road *= 1.0 - min( 0.72, ride * 0.75 ); rRough -= ride * 0.14;
   #endif
   // ---- paint ----
-  float worn = 0.62 + 0.38 * smoothstep( 0.32, 0.5, n2.r + n1.a * 0.25 ), mk = band( au, hw - 0.42, 0.09, aa ) * rQ.y;
+  float worn = 0.62 + 0.38 * smoothstep( 0.32, 0.5, n2.r + n1.a * 0.25 ), mk = band( au, hw - 0.42, 0.13, aa ) * rQ.y;
   #if PATTERN == 9 || PATTERN == 8
     float gl2 = exp( - pow( ( au - hw + 0.42 ) / 0.35, 2.0 ) ); road = mix( road, rLine, mk ); rGlow += rLine * ( mk + gl2 * 0.16 ) * rP.w * rQ.y; float md = band( ru, 0.0, 0.07, aa ) * step( 0.45, fract( rv / 7.0 ) ) * rQ.z; rGlow += rMid * md * rP.w * 0.8;
   #else
@@ -94,7 +94,18 @@ const PAINT = /* glsl */`
   #if PATTERN < 5 || PATTERN == 6
     float rag = off + ( n1.r - 0.5 ) * 1.1 + ( n2.r - 0.5 ) * 0.5; float keep = kb + deck > 0.5 ? beyond : smoothstep( 0.05, 0.35, rag + 0.25 ); road = mix( road, mix( verge, road, 0.35 ), smoothstep( -0.9, 0.1, rag ) * ( 1.0 - kb ) * 0.5 ); beyond = keep;
   #endif
-  if ( rV.y > 0.5 && kb + deck < 0.5 && off + ( n2.r - 0.5 ) * 0.9 + ( n1.r - 0.5 ) * 0.8 > 0.55 ) discard;
-  road = mix( road, mix( verge, kc, kb ), beyond ); rRough = mix( rRough, mix( 0.95, 0.5, kb ), beyond ); rBump *= 1.0 - beyond * 0.4;
+  if ( rV.y > 0.5 && kb + deck < 0.5 && ( rV.z < 0.5 || off > 0.62 ) && off + ( n2.r - 0.5 ) * 0.9 + ( n1.r - 0.5 ) * 0.8 > 0.55 ) discard;
+  // Painted stones: half a metre wide, so that they are still seen a hundred metres ahead, with a dark foot that sets them off. Far away the two colours would mix to mud, so the light one stays.
+  float eb = rV.z * ( 1.0 - kb ) * smoothstep( -0.12 - aa, -0.12 + aa, off ) * ( 1.0 - smoothstep( 0.62 - aa, 0.62 + aa, off ) ), ep = rv / 2.4, far2 = smoothstep( 0.25, 0.9, av / 1.2 ); vec3 ec = mix( rE1, rE2, step( 0.72, fract( ep ) ) * ( 1.0 - far2 ) ) * ( 0.9 + 0.1 * worn ); float joint = 1.0 - ( 1.0 - far2 ) * ( 1.0 - smoothstep( 0.03, 0.05 + av, min( fract( ep * 2.0 ), 1.0 - fract( ep * 2.0 ) ) ) ) * 0.45; ec *= joint;
+  float foot = rV.z * ( 1.0 - kb ) * exp( - pow( ( off + 0.32 ) / 0.16, 2.0 ) ) * 0.45; road *= 1.0 - foot;
+  road = mix( road, mix( verge, kc, kb ), beyond ); road = mix( road, ec, eb ); rRough = mix( mix( rRough, mix( 0.95, 0.5, kb ), beyond ), 0.6, eb );
+  // By night the edge throws light back and the road before the driver is lit, as if by lamps.
+  float night = 1.0 - smoothstep( 0.5, 2.0, max( gSunColor.r, gSunColor.g ) ), vd = length( vViewPosition ), lamp = night * exp( - vd * 0.016 ); float rim = max( eb, kb * beyond );
+  #if PATTERN != 9 && PATTERN != 8
+    rim = max( rim, mk * rQ.y * 0.8 ); rGlow += road * ( ( 1.0 - beyond * ( 1.0 - rim ) ) * lamp * 0.32 + rim * night * 0.55 );
+  #else
+    rGlow += kc * kb * beyond * 0.9;
+  #endif
+  rBump *= 1.0 - beyond * 0.4;
   diffuseColor.rgb = road;
 `

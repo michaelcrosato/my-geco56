@@ -353,7 +353,7 @@ void main() {
   vec2 q = uOn.z > 0.5 ? ( floor( vUv * uRes ) + 0.5 ) / uRes : vUv, c = q - 0.5; // whole pixels for the old-console look
   float asp = uRes.x / uRes.y, r2 = dot( c, c ), back = 0.0; vec3 col;
   if ( uBack.x > 0.0 ) { float z = -viewZ( texture( tDepth, q ).r ); back = uBack.x * smoothstep( uBack.y + uBack.z * 0.25, uBack.y * 1.25 + uBack.z * 1.7, z ) * ( z > uNearFar.y * 0.98 ? 0.4 : 1.0 ) * mix( 1.0, smoothstep( 0.35, 1.0, texture( tMap, q ).a ), uOn.y ); }
-  if ( uD.z > 0.0 ) { col = vec3( 0.0 ); float n = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); float k = uD.z * 0.09 * smoothstep( 0.02, 0.4, r2 ); for ( int i = 0; i < 9; i ++ ) col += scene( q - c * k * ( float( i ) + n ) / 9.0 ); col /= 9.0; }
+  if ( uD.z > 0.0 ) { col = vec3( 0.0 ); float n = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); vec2 wide = c * vec2( 1.0, 0.62 ); float k = uD.z * 0.09 * smoothstep( 0.09, 0.32, dot( wide, wide ) ); for ( int i = 0; i < 9; i ++ ) col += scene( q - c * k * ( float( i ) + n ) / 9.0 ); col /= 9.0; }
   else if ( uD.x > 0.0 ) { vec2 e = c * r2 * uD.x * 0.05; col = vec3( scene( q + e ).r, scene( q ).g, scene( q - e ).b ); }
   else col = scene( q );
   if ( uD.y + back > 0.0 ) { vec2 t = ( 1.0 + back * 1.4 ) / uRes; vec3 a = texture( tMap, q + vec2( t.x, 0 ) ).rgb, b = texture( tMap, q - vec2( t.x, 0 ) ).rgb, d = texture( tMap, q + vec2( 0, t.y ) ).rgb, e = texture( tMap, q - vec2( 0, t.y ) ).rgb; vec3 av = ( a + b + d + e ) * 0.25; vec3 lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); col = mix( clamp( col + ( col - av ) * uD.y, min( lo, col ), max( hi, col ) ), col * 0.2 + av * 0.8, min( 1.0, back * 1.6 ) ); }

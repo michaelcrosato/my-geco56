@@ -330,12 +330,31 @@ export class Hud {
   /** @internal what the player should do, for How to play */ get aim(): string | undefined { return (this.items.get('goal') as any)?.say }
 
   // ---- messages ----
+  /** @internal One message at a time in one place at the top, the most important first; the others wait a moment or are dropped. For games too fast to read two: races switch it on (ui.lane). */
+  private get lane() { return this.ui.lane } private line: { el: HTMLElement; rank: number; left: number; seen: number; wait: number }[] = []; private on?: { el: HTMLElement; rank: number; left: number; seen: number; wait: number }; private muted = 0
+  /** In split screen a message for everybody is told in each half, not across the seam. */
+  private halves(tell: (h: Hud) => void) { const all = this.lane ? this.each().filter((h) => h !== this) : []; all.forEach(tell); return all.length > 0 }
+  /** @internal Nothing is said for some seconds: something large stands there. */ mute(seconds: number) { this.muted = seconds; this.pickLine() }
+  /** @internal rank: 1 news, 2 what happened to me, 3 laps, 4 what decides the race */
+  say(html: string, o: { rank?: number; seconds?: number; kind?: string; cls?: string } = {}): HTMLElement { const el = div(o.cls ?? `ui-toast ${o.kind ?? ''}`, html); this.queue(el, o.rank ?? 1, o.seconds ?? 2.2); return el }
+  private queue(el: HTMLElement, rank: number, seconds: number) { el.classList.add('ui-hide'); this.toasts.appendChild(el); this.ui.flow(el); this.line.push({ el, rank, left: seconds, seen: 0, wait: 0 }); this.pickLine() }
+  private pickLine() {
+    let best = this.on; if (best && best.seen > 1.1) for (const l of this.line) if (l.rank === best.rank && l.wait < best.wait + 1e3 && l !== best) best = l; for (const l of this.line) if (!best || l.rank > best.rank) best = l
+    if (best !== this.on) { const was = this.on; if (was && was.left < 0.9) this.drop(was); else if (was) was.wait = 0; this.on = best }
+    const quiet = this.muted > 0 || !!this.alarm; for (const l of this.line) l.el.classList.toggle('ui-hide', quiet || l !== this.on); this.under()
+  }
+  private drop(l: { el: HTMLElement }) { this.line = this.line.filter((x) => x !== l); l.el.remove(); if (this.on === l) this.on = undefined }
+  private runLine(dt: number) {
+    let turn = false; if (this.muted > 0 && (this.muted -= dt) <= 0) turn = true; if (this.muted > 0 || this.alarm) { for (const l of [...this.line]) if ((l.wait += dt) > 4 && l.rank < 3) this.drop(l); return }
+    for (const l of [...this.line]) if (l === this.on) { l.left -= dt; l.seen += dt; if (l.left <= 0) { this.drop(l); turn = true } } else if ((l.wait += dt) > 1.6 + l.rank) this.drop(l)
+    if (turn || !this.on && this.line.length || this.on && this.on.seen > 1.1 && this.line.length > 1) this.pickLine()
+  }
   /**
    * Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so.
    * A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done, or when another took its place. null takes all away.
    */
   hint(text: string | null, o: HudHintOptions = {}): Promise<void> {
-    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ })
+    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; const told2: Promise<void>[] = []; if (this.halves((h) => { told2.push(h.hint(text, o)) })) return Promise.race(told2); if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ })
     if (!text) { for (const l of this.lessons.splice(0)) l.end(); this.teach(); return Promise.resolve() }
     // Called on every step while a player stands somewhere: what they have learned does not come back until they return.
     const last = this.asked.get(text), old = this.lessons.find((l) => l.text === text); this.asked.set(text, g.time); if (old) { old.o = o; return old.told } if (last !== undefined && g.time - last < 0.5) return Promise.resolve()
@@ -363,13 +382,13 @@ export class Hud {
   private alarm?: { el: HTMLElement; text: string; until: number }; /** Where the warning stands. */ private alert: Box = { l: 0, t: -1e5, r: 0, b: -1e4 }
   /** Something the player must know now: g.hud.warning('Wrong way!'). It has a place of its own that nothing else covers, and hints step aside for it. Call it on every step for as long as it is true, or once. null takes it away. Low health and the last seconds of a clock warn by themselves. */
   warning(text: string | null, o: HudWarningOptions = {}): void {
-    check(o, 'HudWarningOptions', 'g.hud.warning'); if (this.g.demo) return; const old = this.alarm, until = this.now + (o.seconds ?? (old?.text === text ? 0.35 : 1.6)); if (old && old.text === text) { old.until = Math.max(old.until, until); return }
-    old?.el.remove(); this.alarm = undefined; if (text) { const el = div(`ui-alarm ${text.length < 3 ? 'count' : ''}`, `${text.length < 3 && !o.icon ? '' : this.ui.icon(o.icon ?? 'warning')}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.el.appendChild(el); this.alarm = { el, text, until } } this.under()
+    check(o, 'HudWarningOptions', 'g.hud.warning'); if (this.g.demo || this.halves((h) => h.warning(text, o))) return; const old = this.alarm, until = this.now + (o.seconds ?? (old?.text === text ? 0.35 : 1.6)); if (old && old.text === text) { old.until = Math.max(old.until, until); return }
+    old?.el.remove(); this.alarm = undefined; if (text) { const el = div(`ui-alarm ${text.length < 3 ? 'count' : ''}`, `${text.length < 3 && !o.icon ? '' : this.ui.icon(o.icon ?? 'warning')}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.el.appendChild(el); this.alarm = { el, text, until } } if (this.lane) this.pickLine(); else this.under()
   }
   /** A short message at the top that goes away by itself. */
   toast(text: string, o: HudToastOptions = {}): void {
-    check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo) return
-    const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info'], el = div(`ui-toast ${o.kind ?? ''}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.toasts.appendChild(el); this.ui.flow(el); const all = this.toasts.querySelectorAll('.ui-toast'); for (let i = 0; i < all.length - (this.calm ? 1 : 2); i++) all[i].remove(); this.under()
+    check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.halves((h) => h.toast(text, o))) return
+    const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info'], el = div(`ui-toast ${o.kind ?? ''}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); if (this.lane) { this.queue(el, o.kind === 'bad' || o.kind === 'warn' ? 2 : 1, Math.min(2.4, o.seconds ?? 2.2)); return } this.toasts.appendChild(el); this.ui.flow(el); const all = this.toasts.querySelectorAll('.ui-toast'); for (let i = 0; i < all.length - (this.calm ? 1 : 2); i++) all[i].remove(); this.under()
     this.later(o.seconds ?? 2.8, () => { el.classList.add('out'); this.later(0.2, () => { el.remove(); this.under() }) })
   }
   /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a strip at the top; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it. */
@@ -379,6 +398,7 @@ export class Hud {
     // Who waits for it does so in game time, which is the same on every machine.
     const read = stop ? new Promise<void>((r) => { told = r }) : g.wait((this.busyTill = Math.max(g.time, this.busyTill) + seconds) - g.time)
     if (hold && !stop) for (const p of g.players) { const e: any = p.entity; if (!e || e.steers === false) continue; e.steers = false; e.move?.({ x: 0, z: 0 }); e.safe = Math.max(e.safe ?? 0, seconds); g.after(seconds, () => { e.steers = true }) }
+    if (this.lane && !hold) { const tell = (h: Hud) => h.say(`<b>${esc(title)}</b>${text ? `<span>${this.ui.rich(text, h.player ?? undefined)}</span>` : ''}`, { cls: 'ui-strip', rank: 3, seconds: Math.max(1.6, Math.min(3, seconds)) }); if (!this.halves(tell)) tell(this); return read }
     if (this.calm && !hold) { this.place(title, text, Math.max(3.4, seconds)); return read }
     const show = () => {
       const free = !hold && !(g as any).filming, big = free ? Math.min(seconds, text ? 1.15 : 0.95) : seconds, quick = free && ui.phone && seconds > 1.2, later = stop ? (s: number, fn: () => void) => void ui.later(s, fn) : (s: number, fn: () => void) => this.later(s, fn), go = stop ? ui.hold() : undefined
@@ -431,8 +451,8 @@ export class Hud {
     for (const c of this.toasts.children) if (!c.classList.contains('ui-strip')) this.snug(c as HTMLElement)
     const { toasts, u, H } = this, base = parseFloat(getComputedStyle(this.el).paddingTop) || 0; let low = base
     // A warning comes before all else. Of the rest two at a time: the newest, and a lesson waits for the news.
-    const A = this.alarm?.el; this.alert.b = -1e4; if (A) { const w = A.offsetWidth, h = A.offsetHeight, y = this.room(Math.max(base, H * 0.15), w, h), t = y < 0 || y > H * 0.62 ? H * 0.22 : y; A.style.top = `${t.toFixed(0)}px`; Object.assign(this.alert, { l: (this.W - w) / 2, r: (this.W + w) / 2, t, b: t + h }) }
-    const lesson = toasts.querySelector('.h-hint'), strip = toasts.querySelector('.ui-strip:not(.out)'), news = [...toasts.querySelectorAll('.ui-toast:not(.out)')], many = news.length + (strip ? 1 : 0); lesson?.classList.toggle('ui-hide', !!A || many > 1); news.forEach((x, i) => x.classList.toggle('ui-hide', !!strip && i < news.length - 1))
+    const A = this.alarm?.el; this.alert.b = -1e4; if (A) { const w = A.offsetWidth, h = A.offsetHeight, y = this.room(this.lane ? base : Math.max(base, H * 0.15), w, h), t = y < 0 || y > H * 0.62 ? H * 0.22 : y; A.style.top = `${t.toFixed(0)}px`; Object.assign(this.alert, { l: (this.W - w) / 2, r: (this.W + w) / 2, t, b: t + h }) }
+    const lesson = toasts.querySelector('.h-hint'), strip = toasts.querySelector('.ui-strip:not(.out)'), news = [...toasts.querySelectorAll('.ui-toast:not(.out)')], many = news.length + (strip ? 1 : 0); if (this.lane) lesson?.classList.toggle('ui-hide', !!A || !!this.on || this.muted > 0); else { lesson?.classList.toggle('ui-hide', !!A || many > 1); news.forEach((x, i) => x.classList.toggle('ui-hide', !!strip && i < news.length - 1)) }
     if (toasts.childElementCount) {
       const wide = () => { let w = 0; for (const c of toasts.children) w = Math.max(w, (c as HTMLElement).offsetWidth); return w }, S = toasts.style; S.left = S.right = ''; let w = wide(), h = toasts.offsetHeight, mid = this.W / 2, y = this.room(base, w, h)
       // Where the middle is taken, beside it: from the display on one side to the display on the other.
@@ -573,7 +593,7 @@ export class Hud {
     this.settle(dt)
     if (this.dirty) { this.dirty = false; this.layout() } else if ((this.wait -= dt) < 0) { this.wait = 0.5; if (this.ui.touch) this.dirty = true }
     if (this.alarm && this.now > this.alarm.until) { this.alarm.el.remove(); this.alarm = undefined; this.under() }
-    const run = this.g.paused ? 0 : dt; for (const t of [...this.timed]) if ((t.t -= run) <= 0) { this.timed.splice(this.timed.indexOf(t), 1); t.fn() }
+    const run = this.g.paused ? 0 : dt; if (this.lane) this.runLine(run); for (const t of [...this.timed]) if ((t.t -= run) <= 0) { this.timed.splice(this.timed.indexOf(t), 1); t.fn() }
     if (this.marks.length || this.lives.size || this.pops.some((p) => p.live)) this.follow(dt)
   }
   private oddly(i: Item) { const b = this.drawn(i.el); return b ? `${b.l | 0},${b.t | 0},${b.r | 0},${b.b | 0}` : '' }
@@ -684,7 +704,7 @@ export class Hud {
     }
     this.under()
   }
-  /** @internal */ dispose() { this.g.root.classList.remove('ui-boarded'); this.watch.disconnect(); this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = [] }
+  /** @internal */ dispose() { this.g.root.classList.remove('ui-boarded'); this.watch.disconnect(); this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = []; this.line = []; this.on = undefined }
 }
 /** How tall something is, from its model. */
 function tallness(e: Entity): number { const own = (e as any).tall ?? (e as any).height; if (typeof own === 'number' && own > 0) return own; const size = e.g.assets.meta('model', e.name)?.size; if (size) return size[1] * e.scale.y; const b = _box.setFromObject(e._ob); return Number.isFinite(b.max.y) ? Math.max(0.3, b.max.y - e._ob.position.y) : 1.6 * e.scale.y }
