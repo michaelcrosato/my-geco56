@@ -94,7 +94,7 @@ export interface HudMarkerOptions {
   color?: string
   /** Waits at the edge of the screen, pointing the way, while its place is out of view. Default true. */
   edge?: boolean
-  /** Shows how far it is. */
+  /** Shows how far it is. At eye level only on the nearest sign, and no longer once one is there. */
   distance?: boolean
   /** Metres above the place. Default: just over a thing's head. */
   height?: number
@@ -186,7 +186,7 @@ export interface HudCrosshairOptions {
 }
 interface Item { el: HTMLElement; /** Decides on the plate once it is drawn. */ plate?: boolean; html?: boolean; /** Its own box is empty, but things are drawn from it: where they are. */ odd?: string; at?: HudAnchor; update?: (dt: number) => void; hidden?: boolean; gone?: () => void }
 interface Pop { el: HTMLElement; span: HTMLElement; t: number; life: number; at: Vector3; dx: number; dy: number; size: number; crit: boolean; live: boolean; key: string; on: Entity | null; n: number; first: number }
-interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; to: Entity | Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number; /** Behind big lettering. */ lost?: boolean; /** Out of view, and how far away. */ out?: boolean; d?: number; faint?: boolean }
+interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; to: Entity | Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number; /** Behind big lettering. */ lost?: boolean; /** Out of view, and how far away. */ out?: boolean; d?: number; faint?: boolean; /** Size and strength it is drawn with. */ k?: number; f?: number }
 interface Lesson { /** Shown long enough: it only waits to be done. */ quiet?: boolean; text: string; o: HudHintOptions; acts: string[]; used: Set<string>; went: number; t: number; end: () => void; told: Promise<void> }
 interface Box { l: number; t: number; r: number; b: number }
 interface Life { faint?: boolean; el: HTMLElement; bar: HTMLElement; trail: HTMLElement; e: Entity; o: HudHealthOptions; h: number; was: number; now: number; late: number; hold: number; show: number; on: boolean; a: string; b: string }
@@ -298,6 +298,7 @@ export class Hud {
     } }; return hunt
   }
 
+  /** @internal the goal as it can be written down, for a checkpoint */ get quest(): { text: string; of?: string } | undefined { const it = this.items.get('goal') as any, o = it?.hunt?.o; return !it?.say || o && (typeof o.of !== 'string' || o.done) ? undefined : { text: it.say, ...(o ? { of: o.of } : {}) } }
   /** @internal what the player should do, for How to play */ get aim(): string | undefined { return (this.items.get('goal') as any)?.say }
 
   // ---- messages ----
@@ -555,25 +556,35 @@ export class Hud {
   }
   private follow(dt: number) {
     const { g } = this, cam = this.aimView(), u = this.u; const eye = cam.position, zoom = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)), sign = this.big.b > 0 || !this.player ? this : this.ui.huds[0], big = sign.big, bx = (sign.rect[0] - this.rect[0]) * this.ui.w, by = (sign.rect[1] - this.rect[1]) * this.ui.h
+    // Seen at eye level a sign is a guest in the picture: one is large, and it makes itself small in the middle and near what it shows. In first person it also keeps off the hands.
+    const mode = g.render.rigs[this.view].mode, eyes = mode === 'first', level = eyes || mode === 'third', mine = (this.player ?? g.player)?.entity as any, busy = eyes && mine?._fp?.on && (mine.gun || g.torches?.has(mine)), foot = this.H * (busy ? 0.6 : 1); let lead: Mark | undefined, best = Infinity
+    if (level) for (const m of this.marks) { const d = (m.d ?? 1e6) * (m.o.edge && !m.o.label ? 0.3 : 1); if (m.shown && d < best) { best = d; lead = m } }
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i], e = m.to instanceof Entity ? m.to : null; if (!m.alive || (e && !e.alive)) { m.el.remove(); this.marks.splice(i, 1); continue }
-      const q = e ? e._ob.position : m.to as Vector3, p = this.project(q.x, q.y + m.h, q.z), pad = 46 * u, me = (this.player ?? g.player)?.entity, d = me ? Math.hypot(q.x - me._ob.position.x, q.z - me._ob.position.z) : Math.hypot(q.x - eye.x, q.z - eye.z); let { x, y } = p, out = p.w < 0 || x < pad || x > this.W - pad || y < pad || y > this.H - pad
+      const q = e ? e._ob.position : m.to as Vector3, p = this.project(q.x, q.y + m.h, q.z), pad = 46 * u, me = (this.player ?? g.player)?.entity, d = me ? Math.hypot(q.x - me._ob.position.x, q.z - me._ob.position.z) : Math.hypot(q.x - eye.x, q.z - eye.z); let { x, y } = p, out = p.w < 0 || x < pad || x > this.W - pad || y < pad || y > Math.min(foot, this.H - pad)
       let see = !(out && m.o.edge === false) && !(m.o.near && d < m.o.near)
       // Signs for the same place are one sign: the newest.
       if (see) for (let j = this.marks.length - 1; j > i; j--) { const n = this.marks[j]; if (!n.shown) continue; const z = n.to instanceof Entity ? n.to._ob.position : n.to as Vector3; if (n.to === m.to || (z.x - q.x) ** 2 + (z.y - q.y) ** 2 + (z.z - q.z) ** 2 < 2) { see = false; break } }
       // Only the nearest wait at the edge: more of them point nowhere.
       m.out = out && see; m.d = d; if (m.out) { let nearer = 0; for (const n of this.marks) if (n !== m && n.out && (n.d! < d || n.d === d && n.edge)) nearer++; if (nearer >= (this.ui.phone ? 2 : 4)) see = false }
       if (see !== m.shown) m.el.style.visibility = (m.shown = see) ? '' : 'hidden'; if (!see) continue
-      const tx = x, ty = y, behind = p.w < 0; if (out) { let dx = x - this.W / 2, dy = y - this.H / 2; if (behind) { dy = Math.abs(dy) + this.H * 0.2; dx = dx || 1 } const k = Math.min((this.W / 2 - pad) / Math.max(1, Math.abs(dx)), (this.H / 2 - pad) / Math.max(1, Math.abs(dy))); x = this.W / 2 + dx * k; y = this.H / 2 + dy * k }
+      const tx = x, ty = y, behind = p.w < 0; if (out) { let dx = x - this.W / 2, dy = y - this.H / 2; if (behind) { dy = Math.abs(dy) + this.H * 0.2; dx = dx || 1 } const k = Math.min((this.W / 2 - pad) / Math.max(1, Math.abs(dx)), (this.H / 2 - pad) / Math.max(1, Math.abs(dy))); x = this.W / 2 + dx * k; y = Math.min(foot, this.H / 2 + dy * k) }
       // Beside the display and other signs at the edge, never on them.
-      const R = 24 * u; let moved = false
-      for (let n = 0; n < 4; n++) for (let z = -2; z < this.walls.length; z++) { const s = z === -1 ? this.said : z < 0 ? this.alert : this.walls[z]; if (x > s.l - R && x < s.r + R && y > s.t - R && y < s.b + R) { const a = x - s.l + R, b = s.r + R - x, c = y - s.t + R, e = s.b + R - y, least = Math.min(s.l - R > R ? a : 1e9, s.r + R < this.W - R ? b : 1e9, s.t - R > R ? c : 1e9, s.b + R < this.H - R ? e : 1e9); if (least === a) x -= a; else if (least === b) x += b; else if (least === c) y -= c; else if (least === e) y += e; moved = true } }
+      const R = 24 * u, words = (m.o.label && !out ? 16 : 0) + (m.far && m.text ? 15 : 0), T = R + words * u; let moved = false
+      for (let n = 0; n < 4; n++) for (let z = -2; z < this.walls.length; z++) { const s = z === -1 ? this.said : z < 0 ? this.alert : this.walls[z]; if (x > s.l - R && x < s.r + R && y > s.t - T && y < s.b + R) { const a = x - s.l + R, b = s.r + R - x, c = y - s.t + T, e = s.b + R - y, least = Math.min(s.l - R > R ? a : 1e9, s.r + R < this.W - R ? b : 1e9, s.t - T > R ? c : 1e9, s.b + R < this.H - R ? e : 1e9); if (least === a) x -= a; else if (least === b) x += b; else if (least === c) y -= c; else if (least === e) y += e; moved = true } }
       if (out || moved) for (let j = this.marks.length - 1; j > i; j--) { const n = this.marks[j]; if (!n.shown || !n.edge || Math.abs(n.x - x) > 42 * u || Math.abs(n.y - y) > 42 * u) continue; if (x < R * 2.4 || x > this.W - R * 2.4) y = n.y + (y > n.y || n.y < this.H * 0.2 ? 43 : -43) * u; else x = n.x + (x > n.x ? 43 : -43) * u }
-      const lost = big.b > 0 && x > big.l + bx - R && x < big.r + bx + R && y > big.t + by - R && y < big.b + by + R; if (lost !== !!m.lost) m.el.classList.toggle('lost', m.lost = lost)
+      const lost = big.b > 0 && x > big.l + bx - R && x < big.r + bx + R && y > big.t + by - R && y < big.b + by + R; if (lost !== !!m.lost) m.f = undefined, m.el.classList.toggle('lost', m.lost = lost)
       m.x = x; m.y = y; if (moved && !out && (tx - x) ** 2 + (ty - y) ** 2 > 900 * u * u) out = true
       if (out) { const a = behind ? Math.atan2(y - this.H / 2, x - this.W / 2) : Math.atan2(ty - y, tx - x); if (Math.abs(a - m.turn) > 0.02) m.ptr.style.transform = `rotate(${(m.turn = a).toFixed(2)}rad)` }
       if (out !== m.edge) m.el.classList.toggle('edge', m.edge = out)
-      m.el.style.transform = `translate3d(${x.toFixed(1)}px,${(y - 18 * u).toFixed(1)}px,0)`; if (m.far) { const t = `${Math.round(d)} m`; if (t !== m.text) m.far.textContent = m.text = t }
+      let k = 1, f = 1; if (level) {
+        const c = out ? 1 : clamp((Math.hypot(x - this.W / 2, y - this.H / 2) / this.H - 0.07) / 0.13); k = (m === lead ? eyes ? 0.74 : 0.9 : eyes ? 0.46 : 0.62) * (0.75 + 0.25 * c); f = (eyes ? 0.3 + 0.7 * c : 0.55 + 0.45 * c) * (out ? 1 : eyes ? clamp((d - 1.6) / 2.2) : 0.35 + 0.65 * clamp((d - 1.5) / 3)) * (m === lead ? 1 : 0.75)
+        k = m.k = m.k === undefined ? k : damp(m.k, k, 9, dt)
+      }
+      if (f !== m.f) m.el.style.opacity = m.lost ? '' : (m.f = f) < 0.995 ? f.toFixed(2) : ''
+      m.el.style.transform = `translate3d(${x.toFixed(1)}px,${(y - 18 * u).toFixed(1)}px,0)${k < 0.995 ? ` scale(${k.toFixed(2)})` : ''}`
+      // How far it is matters while it is far, and for the one sign that leads.
+      if (m.far) { const t = !level ? `${Math.round(d)} m` : m !== lead || d < 8 ? '' : `${d > 30 ? Math.round(d / 5) * 5 : Math.round(d)} m`; if (t !== m.text) m.far.textContent = m.text = t }
     }
     // Where everybody stands: a name does not lie on somebody else.
     const bodies = this.bodies; let bn = 0; for (const [, l] of this.lives) if (l.o.name) { bn = -1; break } if (bn < 0 || this.marks.some((m) => m.o.label && m.to instanceof Entity)) {

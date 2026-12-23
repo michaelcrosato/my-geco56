@@ -280,9 +280,7 @@ declare module '../game' {
     use(e: Entity, o: UseOptions): void
     /** A place that notices who comes and goes. */
     zone(o: ZoneOptions): Entity
-    /** Remembers where a character comes back. Call with a place when they reach it. */
-    checkpoint(at: Place, yaw?: number): void
-    /** Puts a character back at the last checkpoint with full health. */
+    /** Puts a character back at the last g.checkpoint with full health. */
     respawn(e: any): void
   }
 }
@@ -313,6 +311,7 @@ export const combatPlugin: Plugin = {
       const lunge = o.lunge ?? 0.8, gap = near ? Math.hypot(_at.x - this.pos.x, _at.z - this.pos.z) - wide - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
       if (this.can(move)) this.play(move, { speed, fade: 0.07 })
       g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
+      if (!this.player) (g as any)._strikes?.(this, near, lands)
       const broke = T.broke
       g.after(lands, () => {
         if (!this.alive || T.broke !== broke) return
@@ -411,7 +410,6 @@ export const combatPlugin: Plugin = {
       })
       return e
     }
-    g.checkpoint = (at, yaw) => { const p = toVec(at, new Vector3(), (x, z) => g.groundAt(x, z)); g.state.$checkpoint = [p.x, p.y, p.z, yaw ?? null] }
     g.respawn = (e) => {
       const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
     }
@@ -419,7 +417,7 @@ export const combatPlugin: Plugin = {
   sceneStart(g) {
     (this as any).usable.length = 0; (this as any).status.reset()
     // Being hit is felt: a held breath, a jolt, a red flash (not in split screen, where it would cover the others too).
-    g.on('hurt', (e: any, i: Hurt) => { const p = e.player; if (!p || p.bot || i.soft || !(i.amount > 0) || i.kind === 'fall') return; const k = clamp(i.amount / Math.max(1, e.maxHp)); if (i.blocked) { p.camera.shake(0.18); return } p.camera.shake(0.25 + Math.min(0.45, k * 1.6)); p.input.rumble(0.5 + k, 0.18); if (p.local && g.render.rigs.length === 1) (g as any).flash?.('#c8140a', 0.12 + Math.min(0.25, k), 0.35); if (g.players.filter((q) => !q.bot).length === 1) (g as any).hitstop?.(0.05) })
+    g.on('hurt', (e: any, i: Hurt) => { const p = e.player; if (!p || p.bot || i.soft || !(i.amount > 0) || i.kind === 'fall') return; const k = clamp(i.amount / Math.max(1, e.maxHp)); if (i.blocked) { p.camera.shake(0.18); return } p.camera.shake(0.25 + Math.min(0.45, k * 1.6)); p.input.rumble(0.5 + k, 0.18); if (p.local && g.render.rigs.length === 1) (g as any).flash?.('#c8140a', (0.12 + Math.min(0.25, k)) * (p.camera.mode === 'first' || p.camera.mode === 'third' ? 0.4 : 1) /* there an arc says where it came from */, 0.35); if (g.players.filter((q) => !q.bot).length === 1) (g as any).hitstop?.(0.05) })
   },
   tick(g, dt) {
     (this as any).status.tick()

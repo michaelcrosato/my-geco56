@@ -129,7 +129,7 @@ export function trisOf(ob: Object3D, to: Matrix4): Float32Array {
 /** What a character wears on its arms, read from its model: the colours round the bones of the right forearm and hand. */
 const worn = new Map<string, { sleeve: Color; hand: Color } | null>()
 export function wears(c: Character): { sleeve: Color; hand: Color } | null {
-  const key = String((c as any).model ?? c.name); if (worn.has(key)) return worn.get(key)!; const sum = [new Color(0, 0, 0), new Color(0, 0, 0)], n = [0, 0], canvas = document.createElement('canvas'); canvas.width = canvas.height = 64; const x = canvas.getContext('2d', { willReadFrequently: true })
+  const key = `${c.modelName}|${(c as any).opts?.color ?? ''}`; if (worn.has(key)) return worn.get(key)!; const sum = [new Color(0, 0, 0), new Color(0, 0, 0)], n = [0, 0], canvas = document.createElement('canvas'); canvas.width = canvas.height = 64; const x = canvas.getContext('2d', { willReadFrequently: true })
   c.object.traverse((ob) => {
     const m = ob as SkinnedMesh; if (!m.isSkinnedMesh || !m.visible || !x) return; const names = m.skeleton.bones.map((b) => /(lower|fore).?arm.*r$/i.test(b.name) ? 0 : /^hand.*r$|index_01_r|thumb_02_r/i.test(b.name) ? 1 : -1); if (!names.includes(0)) return
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial, uv = m.geometry.attributes.uv, col = m.geometry.attributes.color, J = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight; let px: Uint8ClampedArray | undefined

@@ -6,13 +6,14 @@ import { fail, pickNamed } from '../core/errors'
 import { clamp, noise2 } from '../core/math'
 import type { Character } from '../char/character'
 import type { Player } from '../input/input'
+import { clearBlows, hearBlows, reel, showBlows } from './cues'
 
 const KINDS = { fear: 1, poison: 1, cold: 1 }
 export type DreadKind = keyof typeof KINDS
 interface State { want: Record<DreadKind, number>; now: Record<DreadKind, number>; pain: number; /** Who hurt it last. */ by?: Entity; beat: number; breath: number; el?: HTMLElement; shown: string; fall?: { t: number; by?: Entity; yaw: number; from: number } }
-const states = new WeakMap<Player, State>(), KEYS = ['vignette', 'saturation', 'rush', 'fringe', 'warmth', 'tintShift', 'exposure'] as const, _m = new Matrix4(), _q = new Quaternion(), _r = new Quaternion(), _v = new Vector3(), UP = new Vector3(0, 1, 0), FRONT = new Vector3(0, 0, 1)
+const states = new WeakMap<Player, State>(), KEYS = ['vignette', 'saturation', 'rush', 'fringe', 'warmth', 'tintShift', 'exposure'] as const, _m = new Matrix4(), _q = new Quaternion(), _r = new Quaternion(), _v = new Vector3(), UP = new Vector3(0, 1, 0), FRONT = new Vector3(0, 0, 1), RIGHT = new Vector3(1, 0, 0)
 const fresh = (): State => ({ want: { fear: 0, poison: 0, cold: 0 }, now: { fear: 0, poison: 0, cold: 0 }, pain: 0, beat: 0, breath: 0, shown: '' })
-const CSS = '.g-dread{position:absolute;pointer-events:none;z-index:4;overflow:hidden}.g-dread i{position:absolute;inset:0;opacity:0}.g-dread .p{background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 52%,rgba(96,4,2,.42) 82%,rgba(58,0,0,.88) 108%)}.g-dread .f{background:radial-gradient(ellipse 66% 66% at 50% 50%,transparent 38%,rgba(0,0,0,.55) 78%,rgba(0,0,0,.96) 108%)}.g-dread .v{background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 42%,rgba(62,92,14,.42) 84%,rgba(28,46,4,.85) 108%)}.g-dread .c{background:radial-gradient(ellipse 74% 74% at 50% 50%,transparent 50%,rgba(196,224,240,.4) 84%,rgba(232,246,255,.85) 110%)}'
+const CSS = '.g-blows{position:absolute;pointer-events:none;z-index:5;overflow:hidden}.g-blows svg{position:absolute;inset:0;width:100%;height:100%}.g-blows i{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 58%,rgba(170,12,4,.5) 88%,rgba(150,8,2,.85) 104%)}.g-dread{position:absolute;pointer-events:none;z-index:4;overflow:hidden}.g-dread i{position:absolute;inset:0;opacity:0}.g-dread .p{background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 52%,rgba(96,4,2,.42) 82%,rgba(58,0,0,.88) 108%)}.g-dread .f{background:radial-gradient(ellipse 66% 66% at 50% 50%,transparent 38%,rgba(0,0,0,.55) 78%,rgba(0,0,0,.96) 108%)}.g-dread .v{background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 42%,rgba(62,92,14,.42) 84%,rgba(28,46,4,.85) 108%)}.g-dread .c{background:radial-gradient(ellipse 74% 74% at 50% 50%,transparent 50%,rgba(196,224,240,.4) 84%,rgba(232,246,255,.85) 110%)}'
 declare module '../game' {
   interface Game {
     /** Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person. */
@@ -32,13 +33,13 @@ export const dreadPlugin: Plugin = {
     }
   },
   sceneStart(g) {
-    clear(g); g.on('view', (rig: unknown) => { for (const p of g.players) if (p.local && !p.bot && p.camera === rig) stagger(g, p, states.get(p)) }); const calm = () => { for (const p of g.players) { const s = states.get(p); if (s) s.want = { fear: 0, poison: 0, cold: 0 } } }; g.on('win', calm); g.on('lose', calm)
+    clear(g); hearBlows(g); g.on('view', (rig: unknown) => { for (const p of g.players) if (p.local && !p.bot && p.camera === rig) stagger(g, p, states.get(p)) }); const calm = () => { for (const p of g.players) { const s = states.get(p); if (s) s.want = { fear: 0, poison: 0, cold: 0 } } }; g.on('win', calm); g.on('lose', calm)
     g.on('hurt', (e: Entity, i: any) => { const p = (e as Character).player; if (!p?.local || p.bot || !(i?.from instanceof Entity)) return; let s = states.get(p); if (!s) states.set(p, s = fresh()); s.by = i.from })
     g.on('death', (e: Entity, i: any) => { const p = (e as Character).player; if (!p?.local || p.bot) return; let s = states.get(p); if (!s) states.set(p, s = fresh()); s.want = { fear: 0, poison: 0, cold: 0 }; if (p.camera.mode === 'first') s.fall = { t: 0, by: i?.from instanceof Entity && i.from !== e ? i.from : undefined, yaw: p.camera.yaw, from: 0 } })
   },
-  sceneEnd(g) { clear(g) },
+  sceneEnd(g) { clear(g); clearBlows(g) },
   frame(g, dt) {
-    const local = g.players.filter((p) => p.local && !p.bot), post = g.render.pipeline.post, sum = { vignette: 0, saturation: 0, rush: 0, fringe: 0, warmth: 0, tintShift: 0, exposure: 0 }; if (g.paused) dt = 0
+    const local = g.players.filter((p) => p.local && !p.bot), post = g.render.pipeline.post, sum = { vignette: 0, saturation: 0, rush: 0, fringe: 0, warmth: 0, tintShift: 0, exposure: 0 }; if (g.paused) dt = 0; showBlows(g, dt)
     for (let i = 0; i < local.length; i++) {
       const p = local[i], c = p.entity as Character | undefined; let s = states.get(p); if (!c || (!s && c.hp >= c.maxHp && !c.hiding)) continue; if (!s) states.set(p, s = fresh())
       const first = p.camera.mode === 'first', hurts = g.config.pain ?? (first || g.render.lookName === 'horror'), k = c.maxHp > 0 ? c.hp / c.maxHp : 1, want = hurts && c.alive && !g.over ? clamp((0.5 - k) / 0.42) : 0; s.pain += (want - s.pain) * (1 - Math.exp(-(want > s.pain ? 7 : 2.2) * dt)); if (Math.abs(s.pain) < 0.004) s.pain = 0
@@ -59,7 +60,7 @@ export const dreadPlugin: Plugin = {
 /** Moves the eye itself, when the camera has done its work: leaning, reeling, falling. */
 function stagger(g: Game, p: Player, s: State | undefined) {
   const c = p.entity as Character | undefined; if (!c || p.camera.mode !== 'first') return; const T = g.time, first = true, poison = s?.now.poison ?? 0, fear = s?.now.fear ?? 0, pain = s?.pain ?? 0
-  const eye = p.camera.three; if (first && c.alive && !p.camera.inShot) { const sick = poison * 0.05 + fear * 0.008 + pain * 0.012; if (sick > 0.0005) { eye.quaternion.multiply(_q.setFromAxisAngle(FRONT, Math.sin(T * 0.9) * sick)); eye.updateMatrixWorld() } const L = c.peek ?? 0; if (Math.abs(L) > 0.002) { eye.position.add(_v.set(-Math.cos(p.camera.yaw), 0, Math.sin(p.camera.yaw)).multiplyScalar(L * 0.42)); eye.quaternion.multiply(_q.setFromAxisAngle(FRONT, -L * 0.17)); eye.updateMatrixWorld() } }
+  const eye = p.camera.three; if (first && c.alive && !p.camera.inShot) { const sick = poison * 0.05 + fear * 0.008 + pain * 0.012; if (sick > 0.0005) { eye.quaternion.multiply(_q.setFromAxisAngle(FRONT, Math.sin(T * 0.9) * sick)); eye.updateMatrixWorld() } const hit = reel(g, p); if (hit) { eye.quaternion.multiply(_q.setFromAxisAngle(FRONT, clamp(hit.side, -1, 1) * 0.085)).multiply(_q.setFromAxisAngle(RIGHT, -Math.min(1, hit.nod) * 0.045)); eye.updateMatrixWorld() } const L = c.peek ?? 0; if (Math.abs(L) > 0.002) { eye.position.add(_v.set(-Math.cos(p.camera.yaw), 0, Math.sin(p.camera.yaw)).multiplyScalar(L * 0.42)); eye.quaternion.multiply(_q.setFromAxisAngle(FRONT, -L * 0.17)); eye.updateMatrixWorld() } }
   // Dying: the knees give way, the head hits the floor and turns to whoever did it.
   const f = s?.fall; if (f && first && !c.alive) {
     const down = clamp(f.t / 0.62) ** 2, hop = f.t > 0.62 ? Math.max(0, Math.sin(Math.min(1, (f.t - 0.62) / 0.24) * Math.PI)) * 0.05 : 0, floor = c.pos.y + 0.2, turn = f.by?.alive !== undefined ? clamp((f.t - 0.7) / 0.9) : 0, soft = turn * turn * (3 - 2 * turn); eye.position.y = Math.max(floor, eye.position.y + (floor - eye.position.y) * down) + hop

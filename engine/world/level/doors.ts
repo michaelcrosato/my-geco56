@@ -69,9 +69,17 @@ export class Door extends Entity {
     this.move()
   }
   get isOpen() { return this.t > 0.5 }
+  private beat = { from: -9, at: -9, blow: 0 }
+  /** @internal somebody beats against it */ get beaten() { return this.g.time - this.beat.at < 0.3 }
+  /** A hunter does not turn the handle: it throws itself against the door, which gives whoever flees a moment. */
+  private holds(by: Entity) {
+    const s = (by.brain as any)?.slow ?? 0, now = this.g.time, B = this.beat; if (!(s > 0) || this.want || this.t > 0) return false; if (!this.beaten) { B.from = now; B.blow = 0 } B.at = now; if (now - B.from >= s) { B.at = -9; (this.g as any).sfx?.('impact_wood', { at: this, volume: 1.2, pitch: 0.7 }); return false }
+    if (now >= B.from + B.blow * 0.42) { B.blow++; this.shakeT = 0.35; (this.g as any).sfx?.(this.data.surface === 'metal' ? 'impact_metal' : 'impact_wood', { at: this, volume: 0.9, pitch: 0.8 }); this.emit('beat', by) } return true
+  }
   /** Opens it, away from whoever opens it. A locked door only rattles. */
   open(by?: Entity) {
     if (this.locked) { if (this.g.time > this.told) { this.told = this.g.time + 1.2; this.shakeT = 0.35; (this.g as any).sfx?.(this.look === 'wood' || this.look === 'planks' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.5 }); this.emit('locked', by) } return false }
+    if (by && this.holds(by)) return false
     this.stayT = 1.4; if (this.want) return true; this.want = 1; if (by) { _p.copy(by.pos).sub(this.pos).applyQuaternion(_q.copy(this.quat).invert()); this.side = _p.z > 0 ? 1 : -1 }
     this.creak('door_open'); this.emit('open', by); return true
   }
@@ -85,7 +93,7 @@ export class Door extends Entity {
   /** @internal */ _move(dt: number) {
     if (this.auto && (this.g.clock.tick + this.id) % 3 === 0) {
       const r = this.look === 'wall' ? this.width * 0.5 + 0.35 + this.deep / 2 : Math.max(1.5, this.width * 0.5 + 1); let near: Entity | undefined
-      for (const e of this.g.entities) { if (!(e as any).mover || !e.alive) continue; const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z; if (dx * dx + dz * dz < r * r && Math.abs(e.pos.y - this.pos.y) < 1.6) { near = e; break } }
+      for (const e of this.g.entities) { if (!(e as any).mover || !e.alive) continue; const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z; if (dx * dx + dz * dz < r * r && Math.abs(e.pos.y - this.pos.y) < 1.6) { near = e; if (!(e.brain as any)?.slow) break } }
       if (near) { if (this.look === 'wall' && !(near as any).is('player')) return; if (!this.locked) this.open(near); else if (near.is('player')) this.open(near) }
     }
     if (this.want && !this.stay && this.auto && (this.stayT -= dt) <= 0) { const w = this.g.physics.overlap([this.pos.x, this.pos.y + 1, this.pos.z], this.width * 0.55).some((e) => e !== this && (e as any).mover); if (w) this.stayT = 0.5; else this.close() }

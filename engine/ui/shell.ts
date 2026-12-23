@@ -1,4 +1,5 @@
 // The frame around every game: title over the live scene, modes and levels, players joining, pause, settings, help, credits, winning and losing.
+import { pointName, resume } from '../kit/point'
 import { fallen } from '../kit/dread'
 import { PerspectiveCamera, Vector3 } from 'three'
 import type { Game, SceneFn } from '../game'
@@ -156,7 +157,7 @@ export interface EndOptions {
 export interface TitleItem { id: string; label: string; icon?: string; run: () => void; /** Small words beside the label. */ note?: string; /** Lower comes first. Play is 0, How to play 50. */ order?: number }
 
 const WORDS = {
-  play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
+  play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', continue: 'Continue', kept: 'Checkpoint', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', voices: 'Voices', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
   by: 'Killed by {who}', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
 }
@@ -540,7 +541,7 @@ export class Shell {
       for (const [k, v] of stats) if (!this.marks.some((m) => m.name === k)) { const s = div('ui-stat', `<b></b><span>${esc(k)}</span>`); box.appendChild(s); tally.add(s, s.firstElementChild as HTMLElement, v) } }
     const at = this.run.level ? this.run.list.indexOf(this.run.level) : -1, after = at >= 0 ? this.run.list[at + 1] : undefined, nx = o.next === false ? undefined : o.next ?? (won && after ? { label: undefined } : undefined), btns = div('ui-btns')
     if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'lead'))
-    btns.append(this.button(this.word(won ? 'again' : 'retry'), 'restart', () => this.go(g.sceneName, g.sceneParams), nx ? '' : 'lead')); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.put(el)
+    const point = won ? undefined : pointName(g), again = this.button(this.word(won ? 'again' : 'retry'), 'restart', () => point === undefined ? this.go(g.sceneName, g.sceneParams) : resume(g), nx ? '' : 'lead'); if (point) again.querySelector('.bt')!.appendChild(div('', esc(point), 'small')); btns.append(again); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.put(el)
     // On a wide screen it stands beside the picture, on an upright one below it: who won stays in view.
     const undo = ui.onFit(() => { const side = beside && !ui.tall, W = side ? res.clientWidth : ui.w * (ui.tall ? 0.9 : 0.8); head.innerHTML = ''; head.appendChild(this.letters(o.title ?? this.word(won ? 'won' : 'lost'), Math.min(W, 760 * ui.u), Math.min(ui.h * (ui.short ? 0.2 : ui.tall ? 0.16 : 0.24), 170 * ui.u), { rows: 2, align: 'center' }).el); res.classList.remove('crowd'); if (table && !table.fit()) { res.classList.add('crowd'); table.fit() } }); table?.slide(); if (beside) this.aside = 0
     // Whoever is still hammering the attack button must not leave by accident.
@@ -548,6 +549,8 @@ export class Shell {
     ui.nav.open(layer); this.ends = { el, layer }; ui.gate(); this.hints()
   }
   private ends?: { el: HTMLElement; layer: Layer }
+  /** @internal the end was not the end: the same round goes on */
+  back() { const { ui, g } = this; if (this.ends) { (this.ends.layer as any).undo?.(); ui.nav.close(this.ends.layer); this.ends.el.remove(); this.ends = undefined } this.burst = undefined; this.covers = false; this.aside = -1; for (const r of g.render.rigs) r.three.clearViewOffset(); ui.gate() }
   /** How far the picture has made room for the panel at the end, 0 to 1. */ private aside = -1
 
   // ---- between scenes ----

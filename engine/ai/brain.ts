@@ -43,6 +43,8 @@ export interface BrainOptions {
   attacks?: Attack[]
   /** Share of its full health that one hit must take to break off a marked attack, 0 to 1. Default 0.25; a boss cannot be broken but by a stun. */
   poise?: number
+  /** Seconds a shut door holds it up while it hunts: it beats against it before it opens. Default 1.2 for the creatures of horror and the dead, else 0. */
+  doors?: number
   /** Seconds between its attacks. */
   cooldown?: number
   /** Health one hit takes. */
@@ -112,6 +114,7 @@ export interface BrainOptions {
 export type Full = Required<Pick<BrainOptions, 'sight' | 'fov' | 'hearing' | 'range' | 'cooldown' | 'damage' | 'push' | 'aggression' | 'windup' | 'notice' | 'memory' | 'calls' | 'roam'>> & BrainOptions
 export interface KindDef { about: string; set: Partial<BrainOptions>; start?: string; /** Harms nobody by itself. */ peaceful?: boolean; /** Keeps the way it was made to look. */ keeps?: boolean; states: Record<string, BrainState>; init?: (b: Brain) => void }
 
+const BEASTS = /^real_(gaunt|screamer|crawler|hound|husk|frozen|drowned|brute|wraith|mannequin|waif)|zombie/
 /** Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state'). */
 export class Brain {
   readonly g: Game; readonly senses: Senses
@@ -129,6 +132,8 @@ export class Brain {
   /** @internal the attack under way: marks and waits end with it */ run: { marks: Telegraph[]; at: number } | null = null
   constructor(readonly ai: Ai, readonly e: Entity, readonly o: Full, private states: Record<string, BrainState>, readonly def: KindDef) {
     const g = this.g = ai.g; this.kind = o.kind ?? 'custom'; this.skill = clamp(o.skill ?? ai.skill); toVec(o.home ?? e, this.home, (x, z) => g.groundAt(x, z)); this.homeYaw = e.yaw
+    // The difficulty the player chose changes blows and ears too, but not those of friends.
+    if (o.skill === undefined && ai.chosen && !(e.team && g.players.some((p) => p.entity?.team === e.team))) { const k = this.skill - 0.5; o.damage = +(o.damage * (1 + (k > 0 ? 0.75 : 1) * k)).toFixed(2); o.hearing *= 1 + 0.9 * k }
     this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now) => this.mood(now))
     this.arts = (o.attacks ?? []).map((a) => attackOf(a, `The brain of ${e.label}`)); e.on('stun', (s) => { this.cancel(); this.daze(typeof s === 'number' ? s : 1) })
     e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.hostile(x)) this.senses.tell(x) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
@@ -164,6 +169,8 @@ export class Brain {
   /** Has this timer run out? Starts it again if so: if (b.every('roar', 5)) … */
   every(name: string, seconds: number) { const t = this.timers.get(name) ?? -Infinity; if (this.g.time < t) return false; this.timers.set(name, this.g.time + seconds); return true }
   /** Seconds until a timer runs out. */ left(name: string) { return Math.max(0, (this.timers.get(name) ?? 0) - this.g.time) }
+  /** @internal */ get slow() { return (this.level === 'alert' || this.level === 'lost') && this.on ? (this.o.doors ?? (BEASTS.test((this.e as any).modelName ?? '') ? 1.2 : 0)) * (1.3 - 0.6 * this.skill) : 0 }
+  /** @internal no blow before this many seconds */ spare(seconds: number) { this.timers.set('attack', Math.max(this.timers.get('attack') ?? 0, this.g.time + seconds)) }
   /** Starts a timer. */ cool(name: string, seconds: number) { this.timers.set(name, this.g.time + seconds) }
 
   // ---- doing things ----
@@ -232,7 +239,9 @@ export class Brain {
   private look?: string; private arms?: any
   private hurt(i: any) {
     if (!this.on) return; const by = i.from as Entity | undefined; this.dazed = Math.max(this.dazed, i.soft ? 0 : Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
-    if (this.run && !i.soft && this.kind !== 'boss' && i.amount >= (this.o.poise ?? 0.25) * this.e.maxHp && this.e.hp > 0) { this.cancel(); this.daze(0.45) }
+    if (!i.soft && this.kind !== 'boss' && i.amount >= (this.o.poise ?? 0.25) * this.e.maxHp && this.e.hp > 0) {
+      if (this.run) { this.cancel(); this.daze(0.45) } else if (this.act && !this.act.done) { this.act = null; const T = (this.e as any)._fightT; if (T) T.broke++; if ((this.e as any).rooted !== undefined) (this.e as any).rooted = 0.45; this.daze(0.5); this.cool('attack', 0.7) } // the blow it was drawing back for does not come
+    }
     if (by?.alive && by !== this.e && by.maxHp + (this.hostile(by) ? 1 : 0) > 0 && !(by.team && by.team === this.e.team)) { if (!this.sees || this.e.dist(by) < this.dist) this.senses.tell(by) } else if (this.level === 'calm' && i.dir) { this.last.copy(this.e.pos).addScaledVector(i.dir, -8); this.senses.set('suspicious') }
   }
   /** @internal */ tick(dt: number) {

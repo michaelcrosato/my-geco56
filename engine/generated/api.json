@@ -2918,9 +2918,9 @@
     },
     {
      "name": "checkpoint",
-     "sig": "checkpoint(at: Place, yaw?: number)",
-     "doc": "Remembers where a character comes back. Call with a place when they reach it.",
-     "file": "engine/kit/combat.ts"
+     "sig": "checkpoint(name: string, o?: CheckpointOptions)  or  checkpoint(at: Place, yaw?: number)",
+     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch, papers, g.state, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero).",
+     "file": "engine/kit/point.ts"
     },
     {
      "name": "city",
@@ -2945,6 +2945,12 @@
      "sig": "config: GameConfig",
      "doc": "",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "continued",
+     "sig": "continued: string",
+     "doc": "After Continue on the title: the name of the checkpoint this round goes on from, else undefined. Everything a checkpoint keeps is put back by itself when play has built the scene; use it to skip an intro or to set again what your code had changed by then: if (g.continued) gate.open().",
+     "file": "engine/kit/point.ts"
     },
     {
      "name": "count",
@@ -3447,7 +3453,7 @@
     {
      "name": "respawn",
      "sig": "respawn(e: any)",
-     "doc": "Puts a character back at the last checkpoint with full health.",
+     "doc": "Puts a character back at the last g.checkpoint with full health.",
      "file": "engine/kit/combat.ts"
     },
     {
@@ -10429,6 +10435,11 @@
      "optional": true,
      "doc": "Share of its full health that one hit must take to break off a marked attack, 0 to 1. Default 0.25; a boss cannot be broken but by a stun."
     },
+    "doors": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a shut door holds it up while it hunts: it beats against it before it opens. Default 1.2 for the creatures of horror and the dead, else 0."
+    },
     "cooldown": {
      "type": "number",
      "optional": true,
@@ -11343,6 +11354,21 @@
      "optional": true,
      "doc": "Gives up after this many seconds. Default never.",
      "from": "GoOptions"
+    }
+   }
+  },
+  "CheckpointOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where they come back. Default: where the player stands."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way they look then, in radians. Default: the way they look now."
     }
    }
   },
@@ -14645,7 +14671,7 @@
     "distance": {
      "type": "boolean",
      "optional": true,
-     "doc": "Shows how far it is."
+     "doc": "Shows how far it is. At eye level only on the nearest sign, and no longer once one is there."
     },
     "height": {
      "type": "number",
