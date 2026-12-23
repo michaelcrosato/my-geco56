@@ -1,6 +1,7 @@
 // What makes a fright fair, whoever wrote the creature: in first person no blow comes out of nowhere, none takes too much, and after one there is time to run.
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
+import type { Brain } from '../ai/brain'
 import { check, warn } from '../core/errors'
 import { angleTo, yawOf } from '../core/math'
 
@@ -25,12 +26,13 @@ export const fairness = (g: Game): Required<FairOptions> | undefined => {
   const f = g.config.fair; if (f === false) return undefined; const o = typeof f === 'object' ? f : {}, skill = g.ai?.skill ?? 0.5
   return { blow: o.blow ?? (skill < 0.7 ? 1 / 3 : skill < 0.95 ? 0.5 : 1), pause: o.pause ?? 1, sign: o.sign ?? 0.7, mercy: o.mercy ?? true }
 }
-/** Has the game asked for softer second tries, and is this one? */
-const soft = new WeakMap<Game, boolean>()
-export const eased = (g: Game) => !!soft.get(g)
+/** Is this a softer try? Then what was taken from the skill of each hunter, who gets it back. */
+const soft = new WeakMap<Game, Map<Brain, number>>()
+export const eased = (g: Game) => soft.has(g)
 export function ease(g: Game, on: boolean) {
-  const was = eased(g); if (!!on === was || on && !fairness(g)?.mercy) return; soft.set(g, on); if (!on) return
-  for (const b of g.ai?.brains ?? []) if (b.on && b.e._legs && g.players.some((p) => p.entity && b.hostile(p.entity))) { const L = b.e._legs, e = b.e as any; L.speed *= 0.85; L.walkSpeed *= 0.9; if (e.speed) e.speed *= 0.85; if (e.sprintSpeed) e.sprintSpeed *= 0.85; b.skill = Math.max(0, b.skill - 0.15) }
+  const was = soft.get(g); if (on === !!was || on && !fairness(g)?.mercy) return; const legs = (b: Brain, k: number, walk: number) => { const L = b.e._legs!, e = b.e as any; L.speed *= k; L.walkSpeed *= walk; if (e.speed) e.speed *= k; if (e.sprintSpeed) e.sprintSpeed *= k }
+  if (was) { soft.delete(g); for (const [b, took] of was) if (b.e._legs) { legs(b, 1 / 0.85, 1 / 0.9); b.skill += took } return } const took = new Map<Brain, number>(); soft.set(g, took)
+  for (const b of g.ai?.brains ?? []) if (b.on && b.e._legs && g.players.some((p) => p.entity && b.hostile(p.entity))) { legs(b, 0.85, 0.9); const less = Math.min(b.skill, 0.15); b.skill -= less; took.set(b, less) }
 }
 const mine = (g: Game, e: Entity) => { const p = (e as any).player; return p && !p.bot && p.camera?.mode === 'first' ? p : undefined }
 /** Is it behind somebody's back? Worked out from the angle, not from the picture: alike on every machine. */

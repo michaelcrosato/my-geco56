@@ -82,7 +82,7 @@ export class Nerves {
   step(dt: number) {
     const c = this.c, S = this.statue; if (this.ceiling && c.alive) { const t = (c as any).brain?.target as Entity | undefined; if (t?.alive && Math.hypot(t.pos.x - c.pos.x, t.pos.z - c.pos.z) < 2.1) this.ceiling = 0 }
     if (!S || !c.alive || c.player) return; const g = c.g; let near: Entity | undefined, d = S.range ?? 18, seen = false
-    for (const p of g.players) { const e = p.entity; if (!e?.alive) continue; const q = e.dist(c); if (q < d) { d = q; near = e } if (!seen && q < 40 && g.ai.inView(e, c)) seen = true }
+    for (const p of g.players) { const e = p.entity; if (!e?.alive) continue; const q = e.dist(c); if (q < d && !(e as Character).hiding) { d = q; near = e } if (!seen && q < 40 && g.ai.inView(e, c)) seen = true }
     S.ready = Math.max(0, S.ready - dt); if (seen || !near) { if (!S.seen) { S.seen = true; (c as any).stopGoing?.(); (c as any)._route = undefined; c.move({ x: 0, z: 0 }); if (near && d < 9) S.n = d < 3 ? [1, 9, 2][S.n % 3] : 1 + (S.n + 2) % FREEZES; c.rest = pose(c, S.n) } c.rooted = Math.max(c.rooted, 0.05); return }
     if (S.seen) { S.seen = false; S.ready = Math.max(S.ready, 0.35); c.speed = c.walkSpeed = S.speed ?? 4.5 } if (S.ready > 0) return
     if (d > 1.15 + c.radius) { if (g.clock.tick % 12 === 0) c.goTo(near, { near: 0.8 } as any) } else { S.ready = 1.6; near.hurt(S.damage ?? 35, { from: c, kind: 'strike' } as any); S.caught?.(near) }
@@ -142,6 +142,6 @@ const lastFall = new WeakMap<object, string>()
 const pose = (c: Character, n: number) => { const r = 'freeze_' + n; if (c.can(r)) return r; return c.rest }
 /** @internal */
 export function makeStatue(c: Character, n: Nerves, o: StatueOptions = {}) {
-  check(o, 'StatueOptions', `${c.label}.statue`); if (!c.can('freeze_1')) warn(`${c.label}.statue(): ${c.modelName} knows none of the ten frozen poses.`, "Those who do: real_frozen, real_mannequin. For another add game({ assets: ['freeze_*'] })."); if ((c as any).brain) warn(`${c.label}.statue(): it has a brain as well, and that moves it while one looks.`, 'Leave out brain.')
+  check(o, 'StatueOptions', `${c.label}.statue`); if (!c.can('freeze_1')) warn(`${c.label}.statue(): ${c.modelName} knows none of the ten frozen poses.`, "Those with a realistic human skeleton do, such as real_frozen and real_mannequin. If one of them does not: game({ assets: ['*freeze_*'] })."); if ((c as any).brain) warn(`${c.label}.statue(): it has a brain as well, and that moves it while one looks.`, 'Leave out brain.')
   n.statue = { ...o, n: clamp(Math.round(o.pose ?? 1 + (c.id * 7) % FREEZES), 1, FREEZES), seen: true, ready: 0 }; c.rest = pose(c, n.statue.n)
 }

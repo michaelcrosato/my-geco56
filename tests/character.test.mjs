@@ -54,6 +54,11 @@ test('nobody falls out of the world for good: players come back, others are gone
   const r = await s.eval((g) => ({ y: g.find('h').pos.y, x: g.find('h').pos.x, fell: g.state.fell, foes: g.all('enemy').length })); assert.equal(r.fell, 1); assert.ok(Math.abs(r.y) < 0.1 && Math.abs(r.x) < 4, JSON.stringify(r)); assert.equal(r.foes, 0)
   assert.match((await s.errors(true)).join(' '), /fell out of the world/); await s.close()
 })
+test('whose ground is gone comes back to where there still is some; a pose that does not exist is told', async () => {
+  const s = await play(`g.box({ size: [6, 1, 6], pos: [-6, -0.5, 0] }); g.tile = g.box({ size: [6, 1, 6], pos: [0, -0.5, 0] }); const h = g.h = g.character('knight_m', { pos: [-5, 0, 0], control: true }); g.state.fell = 0; h.on('fell', () => { g.state.fell++ }); h.rest = 'sit_idel'; h.rest = 'idle'`)
+  await s.eval((g) => g.player.input.set({ move: [0, 1] })); for (let i = 0; i < 40 && await s.eval((g) => g.h.pos.x) < 0.5; i++) { await s.eval((g) => { g.camera.yaw = Math.PI / 2; g.player.input.yaw = Math.PI / 2; g.player.input.set({ move: [0, 1] }) }); await s.run(0.1) } await s.eval((g) => { g.player.input.set({ move: [0, 0] }) }); await s.run(0.5); assert.ok(await s.eval((g) => g.h.pos.x) > 0.4); await s.eval((g) => g.tile.remove()); await s.run(8)
+  const r = await s.eval((g) => [g.state.fell, +g.h.pos.y.toFixed(1), +g.h.pos.x.toFixed(1)]); assert.equal(r[0], 1, `${r}`); assert.ok(Math.abs(r[1]) < 0.1 && r[2] < -2.5, `${r}`); assert.match((await s.errors(true)).join(' '), /rest = 'sit_idel'.*no such move[\s\S]*"sit_idle"/); await s.close()
+})
 test('is led round posts and corners, and stopped by a wall', async () => {
   const s = await play(HERO + `g.box({ pos: [0, 1, 5], size: [0.2, 2, 0.2] }); g.box({ pos: [20, 1, 5], size: [4, 2, 1] }); g.box({ pos: [40, 2.5, 5], size: [0.8, 1, 14] }); g.box({ pos: [40, 4, 5], size: [0.4, 2, 0.3] }); hero.strafe = false`, cfg)
   const walk = async (x, y = 0) => { await s.eval((g, [x, y]) => { const h = g.player.entity; h.pos.set(x, y, 2); h.vel.set(0, 0, 0) }, [x, y]); await go(s, 0, 1); await s.run(1.6); return (await pos(s))[2] }
