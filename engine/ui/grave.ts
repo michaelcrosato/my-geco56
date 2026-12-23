@@ -22,7 +22,7 @@ export const GRAVE_CSS = /* css */`
 .grave .g-stick{filter:sepia(.4) brightness(.8);opacity:.46}
 .grave .h-prompt{background:rgba(4,4,4,.46);color:var(--bone);font-size:14.5t;min-height:34u;padding:5u 12u 5u 8u;font-weight:500}
 .grave .h-goal{background:none;color:var(--bone);font-size:14.5t;opacity:.95;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.8)}
-.grave .h-goal .ic{font-size:13u;color:var(--bone2);margin-top:3u}.grave .h-goal b,.grave .h-goal em{color:#e9dfc9;font-weight:600}
+.grave .ui:not(.tall):not(.short) .h-goal{max-width:33vw}.grave .h-goal .ic{font-size:13u;color:var(--bone2);margin-top:3u}.grave .h-goal b,.grave .h-goal em{color:#e9dfc9;font-weight:600}
 .grave .h-hint{background:rgba(4,4,4,.5);color:var(--bone);font-size:15.5t;padding:6u 15u;border-radius:0;font-weight:500}.grave .h-hint.done{background:rgba(4,4,4,.4);opacity:.5}
 .grave .h-hint .ic{color:var(--bone2)}
 .grave .h-bar{opacity:.78}
@@ -41,7 +41,7 @@ export const GRAVE_CSS = /* css */`
 .ui-caps i{display:inline-block;font:500 14t/1.2 var(--g-font);letter-spacing:.03em;color:var(--bone,#e8e4da);text-shadow:0 0 4u #000,0 1u 2u #000,0 0 14u #000}.ui-caps[data-at=left] i::before{content:'\\2039\\a0'}.ui-caps[data-at=right] i::after{content:'\\a0\\203a'}
 .phone .ui-caps{top:34%}.phone .ui-caps[data-at=behind]{top:auto;bottom:calc(var(--g-bottom) + 8px)}.phone .ui-caps i{font-size:15px}.phone .h-prompt,.phone .h-hint,.grave .phone .h-hint,.grave .phone .h-prompt{font-size:15.5px}
 /* the end, by its mood */
-.ui-end.slow{align-items:center;justify-content:flex-end;padding:0 8vw calc(var(--g-bottom) + 6vh)}.ui-end.slow .ui-res{width:min(84vw,900u);max-height:92%;gap:16u}
+.ui-end.slow{align-items:center;justify-content:flex-end;padding:0 8vw calc(max(var(--g-bottom),11%) + 1.6vh)}.ui-end.slow>.ui-hints{z-index:2;animation:ui-fade 1.2s ease-out 3.6s both}.ui-end.slow .ui-res{width:min(84vw,900u);max-height:84%;gap:16u}
 .ui-end.slow::before,.ui-end.slow::after{content:'';position:absolute;left:0;right:0;height:11%;background:#000;animation:ui-bars 4.5s cubic-bezier(.3,0,.2,1) both}.ui-end.slow::before{top:0;transform-origin:50% 0}.ui-end.slow::after{bottom:0;transform-origin:50% 100%}
 .ui-end.slow .ui-veil{background:radial-gradient(ellipse 80% 74% at 50% 40%,rgba(0,0,0,.18),rgba(0,0,0,.86)),linear-gradient(180deg,transparent 34%,rgba(0,0,0,.84));-webkit-backdrop-filter:grayscale(.55) brightness(.72);backdrop-filter:grayscale(.55) brightness(.72);animation:ui-fade 5s ease-in both}
 .ui-end.slow.calm .ui-veil{background:linear-gradient(180deg,transparent 30%,rgba(0,0,0,.66));-webkit-backdrop-filter:none;backdrop-filter:none}
