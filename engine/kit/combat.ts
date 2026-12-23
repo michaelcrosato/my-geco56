@@ -224,7 +224,7 @@ export interface PickupOptions {
   fx?: string | false
   /** Seconds before it vanishes on its own. */
   life?: number
-  /** Floats and turns. Default true; in dark looks (horror, noir) things lie where they are. */
+  /** Floats and turns. Default true; in the looks horror and noir things lie where they are and are also taken by hand. */
   float?: boolean
   /** Is thrown from this place in an arc and lands at pos, as out of a chest. It can be taken once it has landed. */
   toss?: Place
@@ -388,9 +388,9 @@ export const combatPlugin: Plugin = {
     }
 
     g.pickup = (o) => {
-      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? SUPPLIES[o.shape] : undefined, float = o.float ?? !(g as any).ui?.grave
+      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? SUPPLIES[o.shape] : undefined, float = o.float ?? !/^(horror|noir)$/.test(g.render?.lookName ?? '')
       if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : o.model; ob.add(m) } else ob.add(kit ? supply(o.shape!) : gem(g, o.shape ?? 'coin', color))
-      const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model && !kit, base = (float ? pos : lay(g, pos)).y + (float ? shape ? 0.75 : kit ? 0.5 : 0.15 : o.shape === 'key' ? 0.03 : shape ? 0.2 : 0), holder = new Object3D(); holder.add(ob); ob.scale.setScalar(o.scale ?? 1); if (!float && o.shape === 'key') ob.rotation.x = -Math.PI / 2; if (!float) ob.rotation.y = (pos.x * 7 + pos.z * 3) % 6
+      const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model && !kit, base = (float ? pos : lay(g, pos)).y + (float ? shape ? 0.75 : kit ? 0.5 : 0.15 : o.shape === 'key' ? 0.03 : shape ? 0.2 : 0), holder = new Object3D(); holder.add(ob); ob.scale.setScalar((o.scale ?? 1) * (!float && o.shape === 'key' ? 0.42 : 1)); if (!float && o.shape === 'key') ob.rotation.x = -Math.PI / 2; if (!float) ob.rotation.y = (pos.x * 7 + pos.z * 3) % 6
       const e = new Entity(g, { pos: [pos.x, base, pos.z], tag: o.tag ?? 'pickup', life: o.life }, holder), r = o.r ?? (float ? 1 : 0.5), by = o.by ?? 'player', phase = (pos.x * 7 + pos.z * 3) % 6; let away = 0
       e.data.pickup = true; if (!float) glint(g, e, 0.12)
       const take = (w: any) => { if (kit) { kit.give(g, w, o.amount ?? kit.amount); w.player?.hud?.toast(kit.say, { icon: kit.icon, kind: 'good' }) } if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : float ? 'pickup' : 'pickup_key'), { at: w }); if (o.fx !== false && (float || o.fx)) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); }

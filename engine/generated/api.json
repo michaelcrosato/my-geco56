@@ -21194,7 +21194,7 @@
     "float": {
      "type": "boolean",
      "optional": true,
-     "doc": "Floats and turns. Default true; in dark looks (horror, noir) things lie where they are."
+     "doc": "Floats and turns. Default true; in the looks horror and noir things lie where they are and are also taken by hand."
     },
     "toss": {
      "type": "Place",
