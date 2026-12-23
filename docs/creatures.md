@@ -69,7 +69,7 @@ g.camera.follow(g.all('player'), 'group')
 A shove by rules of your own: leave out `control`, and in its `update` call `c.move(p.input.dir, true)` and `if (p.input.pressed('dash')) c.dash({ dir: p.input.dir, speed: 12 })`. Rounds, falling off, winning: docs match.
 
 ## Good to know
-- Realistic horror: docs horror.
+- Realistic horror (`real_gaunt`, `real_stilt` …, 14 with moves, voices and falls of their own): `g.character`, docs horror.
 - `physics: 'ball'` has momentum, `physics: 'none'` is a model you move yourself. It stands on ground close below and holds on to edges beside it (giants: `play('hang')`).
 - Riders: `kart.attach(c, [0, 0.4, 0])`.
 - Bosses: `tall: 4, speed: 1.5`, `expression('furious')`, `play('roar')`, `strike({ move: 'heavy' })`. Behind the stage: `tall: 9, physics: 'none'` and `await boss.reach(hero)`.

@@ -345,16 +345,15 @@ export class Character extends Entity {
     if (this.hidden.length) showHidden(this.hidden, veil, this.veil.color)
     this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen) return
     const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
-    if (this.nerves && !this.watching) { const e = this.nerves.notice(); if (e) this.watching = e; this.gaze(dt * every); this.watching = undefined } else this.gaze(dt * every); if (d < 24) this.nerves?.pose(dt * every, this.anim.extra); this.anim.pose(); this.nerves?.late(dt * every); if (far < 9) this.mood.update(dt * every)
+    if (this.nerves && !this.watching) { const e = this.nerves.notice(); if (e) this.watching = e; this.gaze(dt * every); this.watching = undefined } else this.gaze(dt * every); if (d < 24) this.nerves?.pose(dt * every, this.anim.extra); this.anim.pose(); this.nerves?.lie(); this.nerves?.late(dt * every); if (far < 9) this.mood.update(dt * every)
     if (d < 16 && !this._route && !this.parent && Q.name !== 'low' && !this.nerves?.clung) plantFeet(this, this.feet, dt)
   }
   /** @internal Breath, twitches, jolts and falls of realistic bodies. */ nerves?: Nerves
-  /** Only moves when nobody looks: stands frozen in one of ten strong poses, and comes whenever every player looks away. it.statue(), or it.statue({ speed: 6, damage: 50, caught: () => g.lose() }). Without a brain. */
+  /** Comes only while nobody looks, else stands frozen in one of ten poses: it.statue({ damage: 35 }). No brain. */
   statue(o: StatueOptions = {}) { if (!this.nerves) fail(`${this.label}.statue(): only the realistic ones can do this.`, "Use g.character('real_frozen', …) or 'real_mannequin'."); makeStatue(this, this.nerves!, o); return this }
-  /** Creeps under the ceiling above it, or lets go and drops: it.cling(), it.cling(false). It hunts up there as it does on the ground, but strikes only when it is down. For real_crawler, real_pall, real_stilt. */
+  /** Hunts under the ceiling until cling(false): crawler, pall, stilt. */
   cling(on = true) { if (!this.nerves) fail(`${this.label}.cling(): only the realistic creatures can do this.`, "Use g.character('real_crawler', …), 'real_pall' or 'real_stilt'."); this.nerves!.hold(on); return this }
-  /** Is it under the ceiling? */
-  get clinging() { return !!this.nerves?.clinging }
+  /** @internal */ get clinging() { return !!this.nerves?.clinging }
   private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }
   private gaze(dt: number) {
     const B = this.rig.bones; if (B.head < 0) return; let yaw = 0, pitch = 0
@@ -419,7 +418,7 @@ export class Character extends Entity {
     const way = this.nerves?.fall(this._last); this.nerves?.cry('die'); this.addTag('corpse'); this.wish.set(0, 0, 0); this.rooted = 1e9; this.anim.stop(undefined, 0.08); this.watching = undefined
     if (this.body) for (const c of this.body.colliders) c.setEnabled(false)
     const stay = this.opts.corpse ?? (this.nerves ? 45 : 4), move = way ?? 'die'; if (this.can(move)) this.play(move, { hold: true, fade: 0.08 }); if (this.nerves) { const t = this.can(move) ? this.timing(move).seconds : 1, at = move === 'fall_knees' || move === 'fall_sit' ? t * 0.9 : t * 0.72; this.g.after(at, () => { if (this.alive) return; this.nerves!.thud() }) }
-    if (this.nerves && this.opts.corpse === undefined) { const old = this.g.entities.filter((e): e is Character => e instanceof Character && !e.alive && !!e.nerves && e.opts.corpse === undefined && e !== this && !e.data.$stays); if (old.length > 7) old[0].remove() }
+    if (this.nerves && this.opts.corpse === undefined) { const old = this.g.entities.filter((e): e is Character => e instanceof Character && !e.alive && !!e.nerves && e.opts.corpse === undefined && e !== this && !e.data.$stays); if (old.length > 9) { const o = old[0]; o.data.$stays = true; this.g.tween(o.model.position, { y: -o.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!o.alive) o.remove() } }) } }
     if (stay <= 0) { this.remove(); return }
     this.g.after(stay, () => { if (!this.alive && !this.data.$stays) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!this.alive && !this.data.$stays) this.remove() } }) })
   }

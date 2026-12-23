@@ -4,7 +4,7 @@ import { clamp, damp } from '../core/math'
 import type { Character } from './character'
 const H = new Vector3(), K = new Vector3(), F = new Vector3(), T = new Vector3(), a = new Vector3(), b = new Vector3(), ax = new Vector3(), q = new Quaternion(), p = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** Turns a bone by a rotation given in world space. */
-function spin(bone: Object3D, world: Quaternion) { bone.parent!.getWorldQuaternion(p); bone.quaternion.premultiply(p).premultiply(world).premultiply(p.invert()); bone.updateWorldMatrix(false, true) }
+export function spin(bone: Object3D, world: Quaternion) { bone.parent!.getWorldQuaternion(p); bone.quaternion.premultiply(p).premultiply(world).premultiply(p.invert()); bone.updateWorldMatrix(false, true) }
 function reach(thigh: Object3D, calf: Object3D, foot: Object3D, target: Vector3) {
   thigh.getWorldPosition(H); calf.getWorldPosition(K); foot.getWorldPosition(F); const l1 = H.distanceTo(K), l2 = K.distanceTo(F), d = clamp(H.distanceTo(target), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.998)
   a.copy(H).sub(K); b.copy(F).sub(K); const now = a.angleTo(b), want = Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1)); ax.crossVectors(a, b); if (ax.lengthSq() < 1e-8) return; spin(calf, q.setFromAxisAngle(ax.normalize(), want - now))

@@ -1,23 +1,24 @@
 # Horror: realistic people, frightening creatures
-> `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` stands twitching, comes, strikes and goes again in its own way.
+> `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` breathes, turns its head, comes, strikes and falls in its own way.
 
 Hands, torch, papers, hiding: docs guns. Rooms: docs levels. Outside: `g.world({ biome: 'pinewood', style: 'real', time: 'night' })`.
 
 ## Creatures
 | | tall | |
 |---|---|---|
-| `real_gaunt` | 2.4 | starved, eyeless, arms to the knees; slow |
+| `real_gaunt` | 2.4 | starved, eyeless, slow |
 | `real_screamer` | 1.8 | a jaw that opens too far, torn white dress |
-| `real_crawler` · `real_hound` | 1.1 | on all fours: pale, long-haired · flayed; vents, packs |
+| `real_crawler` · `real_hound` | 1.1 | on all fours: long-haired · flayed; packs |
 | `real_husk` · `real_frozen` | 1.8 | burnt, glowing cracks · frost; for groups |
 | `real_drowned` | 1.6 | swollen, wet; cellars |
 | `real_brute` | 2.3 | a mass of flesh; a boss |
-| `real_wraith` | 2.2 | a torn robe, a hood, glinting eyes |
+| `real_wraith` | 2.2 | a torn robe, a hood |
 | `real_mannequin` | 1.8 | no face, stands still, walks in jerks |
 | `real_waif` | 1.3 | small, silent, black eyes |
+| `real_stilt` · `real_pall` · `real_yoke` | 1.6 to 2.2 | a face between four poles · a coat of skin · two bodies, two legs |
 
-**Moves**, also for people: `twitch` `listen` `scream` `lunge` `lurch` `stalk` `rush` `doll_idle` `doll_walk` `fours_idle` `fours_walk` `fours_run` `fours_lunge`.
-**Still ones**: `real_frozen`, `real_mannequin` without a brain, or `it.rest = 'frozen'`, turn when nobody looks.
+**Moves**, also for people: `twitch` `listen` `scream` `lunge` `lurch` `stalk` `rush` `smash` `doll_walk` `fours_run`.
+**Still ones**: `real_frozen`, `real_mannequin` without a brain turn when nobody looks, with `.statue()` they come; ten poses: `it.rest = 'freeze_1'` … `10`. **Ceilings**: `it.cling()`.
 
 ## What frightens
 - **Calm, sign, threat, calm.** In the look horror brains do it alone (else `brain: { hunts: true }`): a cry far off, a visit, 20 to 40 s of peace, one at a time. `relentless: true`: a chase you stage; so are bosses, `g.waves`, `g.spawner`. `g.on('hunt', (what, it) => …)`: `'sign' | 'visit' | 'leave'`.

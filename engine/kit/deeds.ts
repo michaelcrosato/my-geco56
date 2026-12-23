@@ -61,6 +61,8 @@ export function deedsStart(g: Game) {
     if (last && first) { g.after(0.5, () => { g.sfx?.('gun_empty', { at: c, volume: 0.8 }) }); g.after(1.1, () => { if (g.assets.has('sfx', 'gasp')) g.sfx?.('gasp', { at: c, volume: 0.35 }) }) }
   })
   g.on('hurt', (e: Entity, i: any) => { if (real(e) && !i.soft && !i.blocked && i.amount > 0) wounded(g, e as Character, i) })
+  // Seen for the first time in the middle of a fight, a new kind of surface would hold the picture for a moment: it is made ready with the scene.
+  if (g.assets.names('model').some((n) => n.startsWith('real_'))) { const m = new Mesh(shapesOf(R).geo, rawOf(R, 'blood')); m.visible = false; m.receiveShadow = m.castShadow = false; m.userData.noCollide = true; m.name = 'wound'; g.scene.add(m); g.fx?.system?.bits.ready(['rock', 'splinter']) }
 }
 const HOLES = 64, FRONT = new Vector3(0, 0, 1), _m = new Matrix4(), _q = new Quaternion()
 /** A hole stays in the wall: dark in the middle, chipped plaster round it. */
@@ -71,6 +73,8 @@ function hole(g: Game, at: Vector3, n: Vector3) {
   }
   const h = R.holes, i = R.next++ % HOLES, s = 0.8 + fxRng.next() * 0.5; _q.setFromUnitVectors(FRONT, n); h.setMatrixAt(i, _m.compose(_v.copy(at).addScaledVector(n, 0.006), _q, _w.set(s, s, s))); h.instanceMatrix.needsUpdate = true; h.count = Math.min(HOLES, R.next)
 }
+const shapesOf = (R: Room) => R.shapes ??= { geo: new DodecahedronGeometry(1, 1), mats: new Map() }
+const rawOf = (R: Room, of: string) => { const S = shapesOf(R), [color, glow, rough] = RAW[of]; let m = S.mats.get(of); if (!m) S.mats.set(of, m = new MeshStandardMaterial({ color, roughness: rough, metalness: 0, emissive: glow })); return m }
 /** Opened flesh where it was struck, a stumble, a limp, a cry. */
 function wounded(g: Game, e: Character, i: any) {
   const R = roomOf(g), k = i.amount / Math.max(1, e.maxHp), left = e.hp / Math.max(1, e.maxHp), D = e.data as any, foe = !e.player
@@ -80,8 +84,7 @@ function wounded(g: Game, e: Character, i: any) {
   }
   const at = i.point as Vector3 | undefined; if (!at || i.kind === 'fall' || !g.ui) return; let list = R.wounds.get(e); if (!list) R.wounds.set(e, list = [])
   let bone: Object3D | undefined, near = 0.6; e._ob.updateMatrixWorld(); e._ob.traverse((n: any) => { if (!n.isBone || /finger|thumb|index|middle|ring|pinky|eye|jaw|toe/i.test(n.name)) return; const d = _w.setFromMatrixPosition(n.matrixWorld).distanceTo(at); if (d < near) { near = d; bone = n } }); if (!bone) return
-  const S = R.shapes ??= { geo: new DodecahedronGeometry(1, 1), mats: new Map() }, of = woundOf(e.modelName, !!e.nerves?.beast), [color, glow, rough] = RAW[of]; let mat = S.mats.get(of); if (!mat) S.mats.set(of, mat = new MeshStandardMaterial({ color, roughness: rough, metalness: 0, emissive: glow }))
-  const m = new Mesh(S.geo, mat), s = 0.012 + Math.min(0.022, k * 0.05) + fxRng.next() * 0.006, bs = bone.getWorldScale(_v).x || 1
+  const m = new Mesh(shapesOf(R).geo, rawOf(R, woundOf(e.modelName, !!e.nerves?.beast))), s = 0.012 + Math.min(0.022, k * 0.05) + fxRng.next() * 0.006, bs = bone.getWorldScale(_v).x || 1
   bone.attach?.(m); const inner = _w.setFromMatrixPosition(bone.matrixWorld), q = at.clone().lerp(inner, Math.min(0.5, 0.035 / Math.max(0.05, near))); m.position.copy(bone.worldToLocal(q)); m.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), bone.worldToLocal(at.clone()).sub(bone.worldToLocal(inner.clone())).normalize()); m.scale.set(s * (0.8 + fxRng.next() * 0.7), s * (0.9 + fxRng.next() * 1.2), s * 0.4).divideScalar(bs); m.userData.noCollide = true; bone.add(m); list.push(m); if (list.length > 9) list.shift()!.removeFromParent()
 }
 const POSES: [string, number][] = [['scream', 0.42], ['lunge', 0.38], ['listen', 0.3], ['scared', 0.4], ['stalk', 0.25], ['cry', 0.5], ['lurch', 0.6], ['rush', 0.3], ['crouch', 0.5], ['angry', 0.45], ['fours_idle', 0.4], ['doll_idle', 0.5]]

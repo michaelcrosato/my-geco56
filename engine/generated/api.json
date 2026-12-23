@@ -2589,12 +2589,7 @@
     {
      "name": "cling",
      "sig": "cling(on?: boolean): this",
-     "doc": "Creeps under the ceiling above it, or lets go and drops: it.cling(), it.cling(false). It hunts up there as it does on the ground, but strikes only when it is down. For real_crawler, real_pall, real_stilt."
-    },
-    {
-     "name": "clinging",
-     "sig": "clinging: boolean",
-     "doc": "Is it under the ceiling?"
+     "doc": "Hunts under the ceiling until cling(false): crawler, pall, stilt."
     },
     {
      "name": "crouching",
@@ -2814,7 +2809,7 @@
     {
      "name": "statue",
      "sig": "statue(o?: StatueOptions): this",
-     "doc": "Only moves when nobody looks: stands frozen in one of ten strong poses, and comes whenever every player looks away. it.statue(), or it.statue({ speed: 6, damage: 50, caught: () => g.lose() }). Without a brain."
+     "doc": "Comes only while nobody looks, else stands frozen in one of ten poses: it.statue({ damage: 35 }). No brain."
     },
     {
      "name": "steers",
@@ -27610,7 +27605,7 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'wall' | 'pillar' | 'hole' | 'arch' | 'void' | 'mass' | 'floor' | 'door' | 'window' | 'pool' | 'stairs'",
+   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'void' | 'mass' | 'floor' | 'door' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "CourseStyle": {
@@ -27626,7 +27621,7 @@
    "doc": ""
   },
   "DecalName": {
-   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole' | 'target'",
+   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole' | 'target'",
    "doc": ""
   },
   "Device": {
@@ -27686,7 +27681,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'snow' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'snow' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -27834,7 +27829,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'ball' | 'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'blob' | 'foot' | 'hole'",
+   "is": "'ball' | 'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "StatusName": {
