@@ -1,0 +1,72 @@
+// How much room this machine has for games that run at the same time. Whatever opens a game asks here first, so that several agents on
+// one machine, each with checks and tests of its own, wait for one another instead of filling its memory until the system stops them all.
+// GECO_ROOM=off switches it off.
+import { execFile } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const GB = 2 ** 30, TOTAL = os.totalmem() / GB, DIR = path.join(os.tmpdir(), `geco-room-${process.getuid?.() ?? 0}`), LOCK = path.join(DIR, 'lock')
+/** GB that stay free for everything else: as a rule, and for a run that has begun and only lacks one more game. */
+const KEEP = { ram: Math.min(4, TOTAL * 0.12), card: 0.8 }, TIGHT = { ram: Math.min(1.5, TOTAL * 0.06), card: 0.35 }
+/** Seconds until a game has taken all the memory it will take; until then it counts on top of what is measured. */
+const YOUNG = 15
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), sum = (l, k) => l.reduce((n, x) => n + x[k], 0)
+
+let asked = 0, card = null
+/** GB free on the graphics card, or null where nobody can say. */
+async function cardFree() {
+  if (Date.now() - asked < 700) return card; asked = Date.now()
+  if (process.platform === 'linux') for (const d of ['card0', 'card1', 'card2']) try { const at = `/sys/class/drm/${d}/device/mem_info_vram_`; return card = (+fs.readFileSync(at + 'total', 'utf8') - +fs.readFileSync(at + 'used', 'utf8')) / GB } catch { /* not this one */ }
+  if (card === undefined) return null
+  return card = await new Promise((r) => execFile('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { timeout: 4000 }, (e, out) => { const v = Math.max(...String(out).split('\n').map(parseFloat).filter(Number.isFinite)) / 1024; r(e ? undefined : Number.isFinite(v) ? v : undefined) })) ?? null
+}
+/** GB free on this machine and on its graphics card; null where nobody can say. */
+export async function memory() {
+  let ram = null; if (process.platform === 'linux') try { ram = Math.min(+/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1] / 2 ** 20, (process.availableMemory?.() ?? Infinity) / GB) } catch { /* nobody knows */ }
+  return { ram, card: await cardFree() }
+}
+
+const lives = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+/** The games that tools of this machine have open now. */
+export function open() {
+  let names = []; try { names = fs.readdirSync(DIR) } catch { return [] }
+  const out = [], boot = Date.now() - os.uptime() * 1000
+  for (const f of names) { if (!f.endsWith('.json')) continue; try { const p = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')); if (p.at > boot - 5000 && lives(p.pid)) out.push(p); else fs.rmSync(path.join(DIR, f), { force: true }) } catch { /* just being written or gone */ } }
+  return out
+}
+/** One at a time looks and takes a place. */
+async function alone(fn) {
+  for (let i = 0; ; i++) {
+    let fd; try { fd = fs.openSync(LOCK, 'wx') } catch (e) { if (e.code !== 'EEXIST') return fn(); try { if (Date.now() - fs.statSync(LOCK).mtimeMs > 8000) fs.rmSync(LOCK, { force: true }) } catch { /* gone */ } await wait(20 + Math.random() * 60); continue }
+    try { return await fn() } finally { fs.closeSync(fd); fs.rmSync(LOCK, { force: true }) }
+  }
+}
+let made = 0
+/**
+ * Waits until there is room for so many more games, keeps their places, and gives back what frees them again.
+ * mb is the size of the built file: a big game takes more. Nobody waits for ever: after `most` seconds it goes ahead if that is not plainly foolish.
+ */
+export async function room({ games = 1, mb = 5, most = 240, say = (t) => console.error(t) } = {}) {
+  if (process.env.GECO_ROOM === 'off') return () => {}
+  const need = { ram: games * (0.45 + mb * 0.04), card: games * (0.2 + mb * 0.03) }, t0 = Date.now(), file = path.join(DIR, `${process.pid}-${++made}.json`); let told = false, m, all
+  try { fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }) } catch { return () => {} }
+  for (;;) {
+    const got = await alone(async () => {
+      all = open(); m = await memory(); const waited = (Date.now() - t0) / 1000, begun = all.some((p) => p.pid === process.pid), keep = begun && waited > 15 || waited > most ? TIGHT : KEEP, young = all.filter((p) => Date.now() - p.at < YOUNG * 1000)
+      const ram = m.ram === null ? sum(all, 'ram') + need.ram < TOTAL * 0.6 : m.ram - sum(young, 'ram') - need.ram > keep.ram, gl = m.card === null || m.card - sum(young, 'card') - need.card > keep.card
+      if (all.length && !(ram && gl)) return false
+      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now(), ...need })); return true
+    })
+    if (got) { let done = false; return () => { if (!done) { done = true; fs.rmSync(file, { force: true }) } } }
+    const waited = (Date.now() - t0) / 1000, now = `${all.length} other game${all.length > 1 ? 's are' : ' is'} open on this machine, ${m.ram === null ? '' : `${m.ram.toFixed(1)} GB of memory`}${m.card === null ? '' : ` and ${m.card.toFixed(1)} GB on the graphics card`} are free`
+    if (!told && waited > 4) { told = true; say(`Waiting for room: ${now}.`) }
+    if (waited > most * 1.5) throw Object.assign(new Error(`There is no room for another game: ${now}.\n  Fix: Close games that are still open, or run fewer things at the same time. GECO_ROOM=off opens it all the same.`), { usage: true })
+    await wait(300 + Math.random() * 500)
+  }
+}
+/** How many of n games may run side by side just now. */
+export async function fits(n, mb = 5) {
+  if (process.env.GECO_ROOM === 'off') return n; const m = await memory(), a = m.ram === null ? n : Math.floor((m.ram - KEEP.ram) / (0.45 + mb * 0.04)), b = m.card === null ? n : Math.floor((m.card - KEEP.card) / (0.2 + mb * 0.03)); return Math.max(1, Math.min(n, a, b))
+}
+process.on('exit', () => { for (let i = 1; i <= made; i++) fs.rmSync(path.join(DIR, `${process.pid}-${i}.json`), { force: true }) })

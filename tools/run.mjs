@@ -4,6 +4,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { buildGame, UsageError } from './build.mjs'
 import { browser } from './browser.mjs'
+import { fits } from './room.mjs'
 import { openPlay, printProblems } from './session.mjs'
 import { typecheck } from './typecheck.mjs'
 
@@ -19,8 +20,8 @@ export async function prepare(game, o) {
   if (t.status === 'fulfilled') typeErrors(t.value, 3); return b.value
 }
 
-/** How many pages this machine can play at once without them slowing each other down. */
-export async function lanes() { const n = os.cpus().length; return (await browser()).gpu === 'software' ? Math.max(1, Math.min(4, Math.floor(n / 4))) : Math.max(2, Math.min(6, Math.floor(n / 4))) }
+/** How many pages this machine can play at once without them slowing each other down or filling its memory. */
+export async function lanes() { const n = os.cpus().length; return fits((await browser()).gpu === 'software' ? Math.max(1, Math.min(4, Math.floor(n / 4))) : Math.max(2, Math.min(6, Math.floor(n / 4))), 12) }
 /** Runs fn for every job, several at a time. Results keep the order of the jobs; told hears each as soon as all before it are there. */
 export async function pool(jobs, fn, told, most) {
   const out = [], n = Math.min(jobs.length, most ?? await lanes()); let next = 0, said = 0
