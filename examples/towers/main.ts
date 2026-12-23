@@ -16,7 +16,7 @@ const LEVELS = [
       paths: [[[14, 5.2], [8, 5], [5, 1.4], [0, -0.6], [-5, 1.6], [-9, 0.4], [-14, 0.2]], [[14, -5], [8, -5.4], [3, -4], [0, -0.6], [-5, 1.6], [-9, 0.4], [-14, 0.2]]],
       plots: [[7.8, 1.6], [4.8, -1.4], [2.4, 1.8], [-1.6, -3], [-2.4, 2.4], [-5, -1.2], [-7.4, 3], [-9, -2.4], [6, -7], [5.6, 6.8]],
     },
-    gold: 220, waves: ['8 grunt', '10 runner', '20 swarm, 4 grunt', { foes: '5 shell, 5 ghost', hp: 1.15 }, { foes: '10 bat, 6 runner', hp: 1.3 }, { foes: '6 slime, 3 healer', hp: 1.4 }, { foes: '4 brute, 8 ghost', hp: 1.65 }, { foes: '6 shell, 12 bat', hp: 1.95 }, { foes: '3 brute, 3 healer, 12 runner', hp: 2.6 }, { foes: '14 grunt, 1 warlord', title: 'King Grumble', text: 'He brought a warmer coat.', hp: 2.3 }],
+    gold: 220, waves: ['8 grunt', '10 runner', '20 swarm, 4 grunt', { foes: '5 shell, 5 ghost', hp: 1.15 }, { foes: '10 bat, 6 runner', hp: 1.3 }, { foes: '6 slime, 3 healer', hp: 1.4 }, { foes: '4 brute, 8 ghost', hp: 1.85 }, { foes: '6 shell, 12 bat', hp: 2.2 }, { foes: '3 brute, 3 healer, 12 runner', hp: 2.9 }, { foes: '14 grunt, 1 warlord', title: 'King Grumble', text: 'He brought a warmer coat.', hp: 2.6 }],
   },
 ] as const
 
@@ -26,7 +26,7 @@ game({
   music: { play: { style: 'folk' } },
   menu: {
     levels: LEVELS.map((l) => ({ id: l.id, label: l.label, image: l.image, facts: { Waves: String(l.waves.length) } })), inOrder: true, options: { difficulty: ['Easy', 'Normal', 'Hard'] },
-    howto: 'Choose a stone ring, then a tower. Arrows and magic reach fliers, cannons do not. Magic goes through armour. Call a wave early and the seconds left are paid in coins. The bell freezes everybody on the road for a moment.',
+    howto: 'Choose a stone ring, then a tower. Arrows and magic reach fliers, cannons do not. Magic goes through armour. Chill them, then blow them up: it hurts more. Take over a tower and aim it yourself for a while. Call a wave early and the seconds left are paid in coins. The bell freezes everybody on the road for a moment.',
   },
   play(g, { level }) { siege(g, LEVELS.find((l) => l.id === level) ?? LEVELS[0]) },
 })
@@ -35,9 +35,10 @@ function siege(g: Game, l: (typeof LEVELS)[number]) {
   g.state.gold = l.gold
   g.board(structuredClone(l.board) as any)
   g.builder({ kinds: { archer: {}, cannon: {}, mage: {}, frost: {}, ballista: {}, tesla: {} } })
-  g.siege({
+  const s = g.siege({
     lives: 15, waves: [...l.waves],
     foes: { grunt: {}, runner: {}, swarm: {}, bat: {}, shell: {}, healer: {}, brute: {}, ghost: {}, slime: {}, warlord: { label: 'King Grumble' } },
     power: { label: 'Ring the frost bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) { f.afflict('freeze', { seconds: 2.2 }); f.hurt(8, { kind: 'frost' }) } } },
   })
+  s.ride(); if (l.id === 'thistle') s.train({ every: 38 }); else { s.storm({ waves: 5 }); s.giant({ waves: [4, 8], look: 'claw', label: 'The frost troll wants a tower' }) }
 }

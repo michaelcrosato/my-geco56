@@ -77,7 +77,8 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | racing | vehicles racing fx |
 | music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
-| strategy, towers | strategy boards |
+| tower defence | defense boards |
+| strategy, building | strategy boards |
 | city, colony, factory, shop | towns strategy |
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |

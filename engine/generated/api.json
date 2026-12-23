@@ -1612,7 +1612,7 @@
     {
      "name": "frame",
      "sig": "frame()",
-     "doc": "Shows the whole board, whatever the shape of the screen; upright phones see it turned, so that its long side runs up."
+     "doc": "Shows all roads and plots as near as they fit, whatever the shape of the screen; upright phones see it turned, so that its long side runs up."
     },
     {
      "name": "height",
@@ -4151,6 +4151,47 @@
      "name": "remove",
      "sig": "remove()",
      "doc": ""
+    }
+   ]
+  },
+  "Fray": {
+   "file": "engine/kit/fray.ts",
+   "doc": "The blows of one siege.",
+   "members": [
+    {
+     "name": "best",
+     "sig": "best: number",
+     "doc": "Foes in the longest row, and how often elements worked together."
+    },
+    {
+     "name": "frame",
+     "sig": "frame(dt: number)",
+     "doc": ""
+    },
+    {
+     "name": "joined",
+     "sig": "joined: number",
+     "doc": ""
+    },
+    {
+     "name": "meet",
+     "sig": "meet(e: Entity, boss: boolean)",
+     "doc": "Listens to what is done to a foe."
+    },
+    {
+     "name": "names",
+     "sig": "names: string[] | false",
+     "doc": ""
+    },
+    {
+     "name": "pay",
+     "sig": "pay: (n: number, at: Vector3) => void",
+     "doc": ""
+    },
+    {
+     "name": "row",
+     "sig": "row: number",
+     "doc": "Foes in a row, each within a moment of the one before."
     }
    ]
   },
@@ -7884,8 +7925,8 @@
     },
     {
      "name": "command",
-     "sig": "command(o?: { clumsy?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>",
-     "doc": "Plays a game of building seen from above, g.builder and g.siege, carefully or clumsily."
+     "sig": "command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>",
+     "doc": "Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily."
     },
     {
      "name": "drag",
@@ -9645,6 +9686,16 @@
      "doc": "Foes that are alive."
     },
     {
+     "name": "fray",
+     "sig": "fray: Fray",
+     "doc": "Rows of foes and elements: fray.best, fray.joined."
+    },
+    {
+     "name": "giant",
+     "sig": "giant(o?: GiantOptions): Wonder",
+     "doc": "Something huge reaches in from above: siege.giant() grabs your best tower until it is tapped away, siege.giant({ side: 'friend' }).now() smashes the thickest crowd."
+    },
+    {
      "name": "keep",
      "sig": "keep: Entity",
      "doc": ""
@@ -9690,6 +9741,11 @@
      "doc": "Seconds until the power is ready."
     },
     {
+     "name": "ride",
+     "sig": "ride(o?: RideOptions): Wonder & { take(tower: Built, player?: Player): boolean; }",
+     "doc": "Lets players take over a tower and aim it for a while, from right behind it: siege.ride() adds the choice to the ring of every tower."
+    },
+    {
      "name": "roads",
      "sig": "roads: Route[]",
      "doc": ""
@@ -9700,9 +9756,19 @@
      "doc": "Puts a foe on a road, at some metres along it. The waves do this by themselves."
     },
     {
+     "name": "storm",
+     "sig": "storm(o?: StormOptions): Wonder",
+     "doc": "A storm that moves the road to another place, foes and all: siege.storm(), siege.storm({ waves: [3, 6], look: 'sand' }). Towers that stood well may stand badly now."
+    },
+    {
      "name": "tally",
      "sig": "tally: Record<string, { met: number; beaten: number; leaked: number }>",
      "doc": "Damage and lives by kind, for the balance: { met, beaten, leaked }."
+    },
+    {
+     "name": "train",
+     "sig": "train(o?: TrainOptions): Wonder",
+     "doc": "A train on rails across the board that runs over every foe on the line: siege.train(), siege.train({ look: 'herd', every: 40 })."
     },
     {
      "name": "waves",
@@ -12650,6 +12716,27 @@
      "name": "total",
      "sig": "total: number",
      "doc": "Waves in all. Infinity for endless ones."
+    }
+   ]
+  },
+  "Wonder": {
+   "file": "engine/kit/wonders.ts",
+   "doc": "What a set piece gives back.",
+   "members": [
+    {
+     "name": "now",
+     "sig": "now(): boolean",
+     "doc": "Starts it at once. False if it cannot come now."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it going on?"
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": "No more of them."
     }
    ]
   },
@@ -18125,6 +18212,71 @@
     }
    }
   },
+  "GiantOptions": {
+   "doc": "",
+   "props": {
+    "side": {
+     "type": "'foe' | 'friend'",
+     "optional": true,
+     "doc": "'foe' grabs your best tower until it is driven off by taps or lets go by itself; 'friend' smashes the thickest crowd of foes. Default 'foe'."
+    },
+    "waves": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "Waves with which it comes. Default every third from the second for a foe, none for a friend: call now()."
+    },
+    "look": {
+     "type": "'claw' | 'foot' | 'tentacle' | 'hand'",
+     "optional": true,
+     "doc": "What reaches in. Default 'hand'."
+    },
+    "model": {
+     "type": "string | Sculpture | (() => any)",
+     "optional": true,
+     "doc": "Your own: a g.model, a library name or a function that gives an object. It reaches down with its origin, its arm goes up and towards +Z."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of its skin."
+    },
+    "cloth": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of its sleeve or ring."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "taps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Presses or shots it takes to drive it off. Default 4."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a tower stays in its grip. Default 7."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health a friend's blow takes in the middle. Default 90."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of the blow in metres. Default 2."
+    },
+    "pay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Coins for driving it off. Default 15."
+    }
+   }
+  },
   "GoOptions": {
    "doc": "",
    "props": {
@@ -19264,7 +19416,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'stone' | 'snow' | 'lava' | 'toy' | 'grass' | 'sand'",
+     "type": "'stone' | 'snow' | 'lava' | 'toy' | 'sand' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -22669,6 +22821,41 @@
     }
    }
   },
+  "RideOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a player keeps the tower. Default 14."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until somebody may do it again. Default 35."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as fast as by itself. Default 2.4."
+    },
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times its reach. Default 1.8."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "In the ring of a tower. Default 'Take over'."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "RoadOptions": {
    "doc": "",
    "props": {
@@ -23758,10 +23945,25 @@
      "optional": true,
      "doc": "Something the player can do from the castle now and then, by its button, by tapping the castle or with the key B: { label: 'Ring the bell', icon: 'bell', every: 40, run: () => … }."
     },
+    "relief": {
+     "type": "number",
+     "optional": true,
+     "doc": "Coins for every life a wave cost, so that a bad moment is not the end. Default 12 on easy, 8 on normal, 0 on hard."
+    },
+    "lean": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The view leans in for a boss, for the last foe, and on phones towards the fight, until the player moves it. Default true on a g.board."
+    },
     "day": {
      "type": "boolean",
      "optional": true,
      "doc": "The light runs from morning to sunset with the waves. Default true on a g.board."
+    },
+    "streaks": {
+     "type": "false | string[]",
+     "optional": true,
+     "doc": "What rows of beaten foes are called, at 3, 5, 8 and 12 in quick succession; each pays as many coins. false: no names, also not for elements that work together. Default ['Triple', 'Rampage', 'Avalanche', 'Unstoppable']."
     },
     "onWave": {
      "type": "(n: number) => void",
@@ -24688,6 +24890,56 @@
     },
     "data": {
      "type": "any",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "StormOptions": {
+   "doc": "",
+   "props": {
+    "waves": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "Waves with which it comes: 4, or [3, 6]. Default a third and two thirds of the way. [] for only when you call now()."
+    },
+    "look": {
+     "type": "'snow' | 'magic' | 'rain' | 'sand' | 'quake'",
+     "optional": true,
+     "doc": "What it looks and sounds like. Default what suits the biome."
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown when it comes. Default by its look."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "to": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Where the road goes, from its beginning to its end, instead of a bend it finds by itself."
+    },
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres the road may move. Default 3.4."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the road takes. Default 3."
+    },
+    "road": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which road, counted from 0. Default: by turns, whichever has room."
+    },
+    "color": {
+     "type": "string",
      "optional": true,
      "doc": ""
     }
@@ -25938,6 +26190,56 @@
     }
    }
   },
+  "TrainOptions": {
+   "doc": "",
+   "props": {
+    "line": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Where it goes: two places at the edge, or more. Default: straight across the roads, where there is room."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between two of them while a wave is on. Default 32. 0: only when you call now()."
+    },
+    "look": {
+     "type": "'train' | 'carts' | 'boulder' | 'herd'",
+     "optional": true,
+     "doc": "What crosses. Default 'train'."
+    },
+    "model": {
+     "type": "any",
+     "optional": true,
+     "doc": "Your own cars, one or a list: g.model, library name or function. The first one leads."
+    },
+    "cars": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many follow the first. Default 3."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default 7."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes from whoever stands on the line. Bosses take a third. Default 140."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "TuningOptions": {
    "doc": "How a kind of vehicle drives. Any of these can be given to g.vehicle, and changed while playing through v.tune.",
    "props": {
@@ -26926,6 +27228,11 @@
      "optional": true,
      "doc": "One line of what it does, shown while it is highlighted."
     },
+    "facts": {
+     "type": "{ label: string; now: string | number; next?: string | number }[]",
+     "optional": true,
+     "doc": "Two or three numbers, shown as a small table: what it is now, and what it would become: [{ label: 'Reach', now: '4.6 m', next: '5.1 m' }]."
+    },
     "off": {
      "type": "string | boolean",
      "optional": true,
@@ -26960,6 +27267,11 @@
      "type": "string",
      "optional": true,
      "doc": "Shown until something is highlighted."
+    },
+    "facts": {
+     "type": "WheelItem['facts']",
+     "optional": true,
+     "doc": "Its numbers, under the title."
     },
     "money": {
      "type": "() => number",
@@ -27206,7 +27518,7 @@
    "doc": ""
   },
   "BattleSide": {
-   "is": "'hero' | 'foe'",
+   "is": "'foe' | 'hero'",
    "doc": ""
   },
   "BattleState": {
@@ -27514,7 +27826,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'leaves' | 'water' | 'grass' | 'sand' | 'path' | 'mud' | 'gravel'",
+   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'leaves' | 'water' | 'sand' | 'grass' | 'path' | 'mud' | 'gravel'",
    "doc": ""
   },
   "ThemeName": {

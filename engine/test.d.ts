@@ -14,7 +14,7 @@ export interface Pilot {
   /** Turns the view: yaw, pitch in radians, or something to look at. */ look(yaw: any, pitch?: number): void
   /** Walks to a tag, an entity or a place, around obstacles. */ goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>
   /** Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command(). */ explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>
-  /** Plays a game of building seen from above, g.builder and g.siege, carefully or clumsily. */ command(o?: { clumsy?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
+  /** Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily. */ command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
   /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
   /** Walks to a thing and uses it. */ use(tag: any, action?: string): Promise<void>
   /** Reads a conversation to its end and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one. */ read(...answers: (number | string)[]): Promise<string[]>
