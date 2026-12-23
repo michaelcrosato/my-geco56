@@ -29,7 +29,7 @@ export const FIXTURES: Record<string, Fixture> = {
   bulb: { eye: [0.08, 0.7, 0.1], model: 'lamp_bulb', at: [0, -0.7, 0], color: '#ffc582', power: 2.6, range: 9, size: 0.08, halo: 0.9, top: true },
   bulkhead: { model: 'lamp_bulkhead', at: [0, -0.16, 0], color: '#ffd9a4', power: 3, range: 10, size: 0.14, down: true, halo: 1, top: true },
   theatre: { eye: [0.4, 1, 0.1], model: 'lamp_theatre', at: [0.32, -1.08, 0], color: '#f6f3df', power: 4.4, range: 9, size: 0.34, down: true, halo: 1.5, top: true },
-  desk: { model: 'lamp_desk', at: [0, 0.42, 0.14], color: '#ffc27c', power: 1.9, range: 7, size: 0.1, halo: 0.7 },
+  desk: { model: 'lamp_desk', at: [0, 0.42, 0.14], color: '#ffc27c', power: 2.8, range: 8, size: 0.1, halo: 0.7 },
   emergency: { model: 'lamp_emergency', at: [0, 0, 0.3], color: '#ff2f1c', power: 1.9, range: 9, size: 0.1, halo: 1.4 },
   cage: { model: 'lamp_cage', at: [0, 0, 0.32], color: '#ffc873', power: 2.2, range: 10, size: 0.08, halo: 1.5 },
   lamp: { model: 'lamp_floor', at: [0, 1.6, 0], color: '#ffcb8a', power: 2.4, range: 9, size: 0.2, halo: 1.6, solid: true },

@@ -1248,7 +1248,6 @@
    "material:fabric_canvas",
    "material:metal_painted_rusty",
    "material:planks_old",
-   "material:plaster_peeling",
    "material:stucco",
    "material:tiles_bathroom",
    "material:tiles_broken",
@@ -1264,7 +1263,7 @@
   ],
   ".arena+asylum": [
    "material:fabric_canvas",
-   "material:plaster_peeling",
+   "material:stucco",
    "material:tiles_bathroom",
    "material:tiles_broken"
   ],
@@ -1351,7 +1350,6 @@
    "material:concrete_worn",
    "material:parquet_oak",
    "material:planks_old",
-   "material:plaster_peeling",
    "material:stucco",
    "material:tiles_bathroom",
    "material:tiles_broken",
@@ -1376,7 +1374,7 @@
   ".arena+manor": [
    "material:fabric_canvas",
    "material:parquet_oak",
-   "material:plaster_peeling",
+   "material:stucco",
    "material:wood_dark"
   ],
   ".village": [

@@ -37,6 +37,7 @@ export interface LightPlan {
   /** Extra light everywhere, so that no corner is black. */ fill: Color
   /** Towards the sun, its light, and the windows it shines through. */ sun: { dir: Vector3; color: Color } | null; suns: SunWindow[]
 }
+const dice = (a: number, b: number) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1
 /** Everything the shaders need to light one level. */
 export class Lighting {
   /** Doorways by cell and how wide they are, left here by the builder. */ static gaps: Map<LevelCell, number> = new Map()
@@ -116,12 +117,12 @@ export class Lighting {
   private was = 1; private shaky = -1
   /** @internal Writes the lamps again after they have changed. While the power falls or comes back every lamp stutters on its own. */
   lampData(power = 1, time = 0) {
-    if (power !== this.was) { if (Math.abs(power - this.was) > 1e-4) this.shaky = time + 0.3; this.was = power } const shaky = time < this.shaky && power < 1; this.p.lamps.forEach((l, i) => { l.live = l.backup ? clamp(1 - power * 1.7) : power * (shaky && Math.abs(Math.sin(Math.floor(time * 17 + i * 3.7) * 12.9 + i * 78.2) * 43758.5) % 1 < 0.42 ? 0.12 : 1) })
+    if (power !== this.was) { if (Math.abs(power - this.was) > 1e-4) this.shaky = time + 0.3; this.was = power } const shaky = time < this.shaky && power < 1; this.p.lamps.forEach((l, i) => { l.live = l.backup ? clamp(1 - power * 1.7) : power * (shaky && Math.abs(Math.sin(Math.floor(time * 17 + i * 3.7) * 12.9 + i * 78.2) * 43758.5) % 1 < 0.42 ? 0.12 : 1); if (l.flicker >= 0.9 && dice(Math.floor(time * 1.3 + i * 3.3), i) < 0.4 && dice(Math.floor(time * 19), i + 7) < 0.5) l.live *= 0.07 })
     const { p, data, nx, lampRow } = this; let same = this.seen.length === p.lamps.length * 4
     p.lamps.forEach((l, i) => { const v = l.on ? Math.max(0, l.power) * l.live * 14 * (l.outside ? Math.round(this.night * 32) / 32 : 1) : 0, o = i * 4; if (this.seen[o] !== v || this.seen[o + 1] !== l.color.r || this.seen[o + 2] !== l.color.g || this.seen[o + 3] !== l.color.b) { same = false; this.seen[o] = v; this.seen[o + 1] = l.color.r; this.seen[o + 2] = l.color.g; this.seen[o + 3] = l.color.b } })
     if (same) return; const o = lampRow * nx * 4
-    p.lamps.forEach((l, i) => { const v = this.seen[i * 4], a = o + i * 8; data[a] = half(l.pos.x); data[a + 1] = half(l.pos.y); data[a + 2] = half(l.pos.z); data[a + 3] = half(l.down ? -l.range : l.range); data[a + 4] = half(l.color.r * v); data[a + 5] = half(l.color.g * v); data[a + 6] = half(l.color.b * v); data[a + 7] = half(Math.round(clamp(l.flicker) * 9) + clamp(l.size / 2, 0.02, 0.98)) })
-    if (this.map) { this.map.clearUpdateRanges(); this.map.needsUpdate = true }
+    p.lamps.forEach((l, i) => { const v = this.seen[i * 4], a = o + i * 8; data[a] = half(l.pos.x); data[a + 1] = half(l.pos.y); data[a + 2] = half(l.pos.z); data[a + 3] = half(l.down ? -l.range : l.range); data[a + 4] = half(l.color.r * v); data[a + 5] = half(l.color.g * v); data[a + 6] = half(l.color.b * v); data[a + 7] = half(Math.round(l.flicker >= 0.9 ? 0 : clamp(l.flicker) * 9) + clamp(l.size / 2, 0.02, 0.98)) })
+    if (this.map) { if (this.sent) this.map.addUpdateRange(o, Math.min(data.length - o, nx * 4 * Math.ceil((p.lamps.length + p.suns.length) * 2 / nx))); this.map.needsUpdate = true }
   }
   // ---- light that has bounced ----
   private bake(q: Quality) {

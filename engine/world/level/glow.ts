@@ -73,8 +73,14 @@ export class Glow {
         fragmentShader: /* glsl */`uniform sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNearFar; uniform float uShine; varying vec2 vQ; varying vec4 vC; varying float vZ;
           void main() { float r = length( vQ ); if ( r > 1.0 ) discard; float d = texture2D( tDepth, gl_FragCoord.xy / uRes ).r, z = ( uNearFar.x * uNearFar.y ) / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * d );
             float f = pow( 1.0 - r, 2.4 ) * smoothstep( -0.25, 0.9, z - vZ + 0.35 ); gl_FragColor = vec4( vC.rgb * f * vC.a * 0.16 * uShine, 1.0 ); }`,
-      })); m.frustumCulled = false; m.name = 'halos'; g.render.pipeline.late.add(m); this.late.push(m); this.meshes.push(m)
+      })); m.frustumCulled = false; m.name = 'halos'; this.aura = m; g.render.pipeline.late.add(m); this.late.push(m); this.meshes.push(m)
     }
+  }
+  private aura?: Mesh; private was = new Float32Array(0)
+  /** Halos and flames burn as their lamps do. */
+  follow() {
+    const c = this.aura?.geometry.attributes.aCol as BufferAttribute | undefined, n = this.halos.length; if (!c || !n) return; if (this.was.length !== n) this.was = new Float32Array(n).fill(-1); const per = c.count / n; let changed = false
+    for (let i = 0; i < n; i++) { const h = this.halos[i], l = h.lamp; if (!l) continue; const v = l.on && l.power > 0 ? h.power * l.live : 0; if (Math.abs(v - this.was[i]) < 0.002) continue; this.was[i] = v; changed = true; for (let k = 0; k < per; k++) c.setW(i * per + k, v) } if (changed) c.needsUpdate = true
   }
   dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); (m.material as ShaderMaterial).dispose() } this.meshes = [] }
 }
