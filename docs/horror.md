@@ -38,7 +38,7 @@ g.pickup({ shape: 'battery', pos: l.at(3, 3) })   // 'medkit' 'ammo': they work 
 
 ## Fair by itself
 Also your own creatures, if they strike with `hero.hurt(20, { from: it })`:
-- In first person one strikes at a time, from behind 0.7 s after a growl and a mark; none takes over a third of the health (`hero.die({ amount: 0, from: it })` kills); then a second of safety. `fair: false` in `game()`: none of it.
+- In first person one strikes at a time, from behind 0.7 s after a growl and a mark; none takes over a third of the health, on easy a quarter (`hero.die({ amount: 0, from: it })` kills); then a second of safety, two if it came unseen. `fair: false` in `game()`: none of it.
 - The world waits for questions, codes, papers (`{ live: true }`: not); death closes them.
 - **Checkpoints** come at each new `g.hud.goal` and room while nothing hunts. "Try again" goes on in the same world, after three deaths softer. `checkpoints: false`. `g.checkpoint('Ward 6')` also gives *Continue* on the title. Devices, doors, papers, `g.state` are kept; set the rest right in `g.on('resume', …)`.
 

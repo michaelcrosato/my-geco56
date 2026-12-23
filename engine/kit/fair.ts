@@ -5,8 +5,8 @@ import { check, warn } from '../core/errors'
 import { angleTo, yawOf } from '../core/math'
 
 export interface FairOptions {
-  /** Most of the full health that one blow takes, 0 to 1. Default a third, on hard a half, on the hardest all of it. */ blow?: number
-  /** Seconds after a blow in which nothing else hits. Default 1. */ pause?: number
+  /** Most of the full health that one blow takes, 0 to 1. Default a third, on easy a quarter, on hard a half, on the hardest all of it. */ blow?: number
+  /** Seconds after a blow in which nothing else hits, twice as long after one from outside the view: time to turn round. Default 1, on easy 1.5. */ pause?: number
   /** Seconds between the sound and mark of a blow from outside the view and the blow itself. Default 0.7. */ sign?: number
   /** After three deaths at one checkpoint: a little more light, slower hunters, weaker blows. Default true. */ mercy?: boolean
 }
@@ -23,7 +23,7 @@ const rooms = new WeakMap<Game, Room>(), roomOf = (g: Game) => { let r = rooms.g
 const FAR = /shot|bullet|explo|fire|burn|poison|fall|throw|cold|drown/
 export const fairness = (g: Game): Required<FairOptions> | undefined => {
   const f = g.config.fair; if (f === false) return undefined; const o = typeof f === 'object' ? f : {}, skill = g.ai?.skill ?? 0.5
-  return { blow: o.blow ?? (skill < 0.7 ? 1 / 3 : skill < 0.95 ? 0.5 : 1), pause: o.pause ?? 1, sign: o.sign ?? 0.7, mercy: o.mercy ?? true }
+  return { blow: o.blow ?? (skill < 0.35 ? 0.25 : skill < 0.7 ? 1 / 3 : skill < 0.95 ? 0.5 : 1), pause: o.pause ?? (skill < 0.35 ? 1.5 : 1), sign: o.sign ?? 0.7, mercy: o.mercy ?? true }
 }
 /** Has the game asked for softer second tries, and is this one? */
 const soft = new WeakMap<Game, boolean>()
@@ -57,6 +57,6 @@ export function fairStart(g: Game) {
   g.on('hurt', (e: Entity, i: any) => {
     if (!(e as any).player || !(i.amount > 0) || i.soft) return; const by = i.from as Entity | undefined; if (!(by instanceof Entity) || (by as any).player || by.dist(e) > 6) return; e.data.$hurtAt = g.time; by.data.$bit = true
     const F = fairness(g); if (!F || !mine(g, e) || i.amount < e.maxHp * 0.03 || FAR.test(i.kind ?? '')) return
-    e.safe = Math.max(e.safe, F.pause); for (const b of g.ai?.brains ?? []) if (b.target === e) b.spare((b.e === by ? 1.5 : 1.1) * (1.3 - 0.6 * b.skill))
+    const turn = F.blow < 1 && behind(mine(g, e), e, by) ? 2 : 1; e.safe = Math.max(e.safe, F.pause * turn); for (const b of g.ai?.brains ?? []) if (b.target === e) b.spare((b.e === by ? 1.5 : 1.1) * (1.3 - 0.6 * b.skill) * (turn > 1 ? 1.5 : 1))
   })
 }

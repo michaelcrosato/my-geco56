@@ -17318,12 +17318,12 @@
     "blow": {
      "type": "number",
      "optional": true,
-     "doc": "Most of the full health that one blow takes, 0 to 1. Default a third, on hard a half, on the hardest all of it."
+     "doc": "Most of the full health that one blow takes, 0 to 1. Default a third, on easy a quarter, on hard a half, on the hardest all of it."
     },
     "pause": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds after a blow in which nothing else hits. Default 1."
+     "doc": "Seconds after a blow in which nothing else hits, twice as long after one from outside the view: time to turn round. Default 1, on easy 1.5."
     },
     "sign": {
      "type": "number",
