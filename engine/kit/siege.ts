@@ -10,9 +10,9 @@ import { castle } from '../world/hamlet'
 import { Marks, signSvg } from './foes'
 import { Route } from './defense'
 
-export type FoeName = 'grunt' | 'runner' | 'swarm' | 'brute' | 'shell' | 'bat' | 'healer' | 'ghost' | 'slime' | 'king' | 'dragon'
+export type FoeName = 'grunt' | 'runner' | 'swarm' | 'brute' | 'shell' | 'bat' | 'healer' | 'ghost' | 'slime' | 'warlord' | 'drake'
 export interface FoeOptions {
-  /** One of the ready foes: grunt runner swarm brute shell bat healer ghost slime, bosses king dragon. Default: the key, if it is one of these names. */ like?: FoeName
+  /** One of the ready foes: grunt runner swarm brute shell bat healer ghost slime, bosses warlord drake. Default: the key, if it is one of these names. */ like?: FoeName
   /** Its look: a kind of creature, a description of one, or a library character. */ model?: CreatureKind | CreatureLookOptions | string
   /** Or makes it yourself: (at) => g.character(…). Give it hp. */ make?: (at: [number, number, number]) => Entity
   label?: string
@@ -43,7 +43,7 @@ export interface SiegePowerOptions { label: string; icon: string; /** Seconds un
 export interface SiegeOptions {
   /** The roads they take. Default those of g.board. */ roads?: Route | Route[]
   /** Who may come, by name: { grunt: {}, wasp: { like: 'bat', hp: 50 } }. Default: all the ready ones. */ foes?: Record<string, FoeOptions>
-  /** The waves: '8 grunt, 4 runner', or { foes: '1 king', title: 'Gorm' }. A number makes that many by itself, each harder, with a boss at the end. Default 10. */ waves?: number | (string | SiegeWaveOptions)[]
+  /** The waves: '8 grunt, 4 runner', or { foes: '1 warlord', title: 'Gorm' }. A number makes that many by itself, each harder, with a boss at the end. Default 10. */ waves?: number | (string | SiegeWaveOptions)[]
   /** Default 20. Kept in g.state.lives. */ lives?: number
   /** Seconds of calm after a wave. Default 16. */ calm?: number
   /** Money for every second the next wave is called early. Default 1. */ early?: number
@@ -65,8 +65,8 @@ export const FOES: Record<FoeName, FoeOptions> = {
   swarm: P('Swarm', 'Weak, but many. Blasts work.', 'spider', '#e07bff', 15, 1.75, 2, 0.58), brute: P('Brute', 'Slow and very tough.', 'golem', '#ff8f3a', 230, 0.82, 16, 1.4, { harm: 2 }),
   shell: P('Shellback', 'Its armour stops arrows. Use magic.', 'turtle', '#5fd0a8', 85, 1, 11, 0.95, { armour: 0.65 }), bat: P('Bat', 'Flies: cannons cannot hit it.', 'bat', '#6fb8ff', 40, 1.75, 8, 0.72, { fly: 1.35 }),
   healer: P('Healer', 'Heals the others. Stop it first.', 'mushroom', '#7fe07a', 80, 1.1, 13, 0.95, { heals: [2.4, 6] }), ghost: P('Ghost', 'Cold and fire do nothing to it.', 'ghost', '#c9b8ff', 75, 1.5, 11, 1, { immune: ['slow', 'freeze', 'burn', 'stun'] }),
-  slime: P('Slime', 'Bursts into three small ones.', 'slime', '#a8e04a', 95, 1.05, 8, 0.95, { splits: ['swarm', 3] }), king: P('Goblin King', 'The road shakes under him.', { kind: 'monster', hat: 'crown' }, '#ff3b5c', 1500, 0.62, 120, 2.1, { harm: 10, armour: 0.25, boss: true }),
-  dragon: P('Dragon', 'Over walls and cannons it comes.', 'dragon', '#ff6a2a', 1300, 0.75, 120, 1.9, { harm: 10, fly: 1.5, boss: true }),
+  slime: P('Slime', 'Bursts into three small ones.', 'slime', '#a8e04a', 95, 1.05, 8, 0.95, { splits: ['swarm', 3] }), warlord: P('Goblin King', 'The road shakes under him.', { kind: 'monster', hat: 'crown' }, '#ff3b5c', 1500, 0.62, 120, 2.1, { harm: 10, armour: 0.25, boss: true }),
+  drake: P('Dragon', 'Over walls and cannons it comes.', 'dragon', '#ff6a2a', 1300, 0.75, 120, 1.9, { harm: 10, fly: 1.5, boss: true }),
 }
 const LEVELS = { easy: { hp: 0.68, speed: 0.92, lives: 1.5, pay: 1.15 }, normal: { hp: 1, speed: 1, lives: 1, pay: 1 }, hard: { hp: 1.32, speed: 1.06, lives: 0.6, pay: 0.95 } }
 interface Wave { foes: [string, number][]; every: number; road?: number; title?: string; text?: string; hp: number }
@@ -87,7 +87,7 @@ export class Siege {
     const own = o.foes ?? Object.fromEntries((Object.keys(FOES)).map((k) => [k, {}])); for (const [id, f] of Object.entries(own)) this.kinds[id] = this.read(id, check(f, 'FoeOptions', `g.siege foes.${id}`) as FoeOptions)
     for (const [id, f] of Object.entries(this.kinds)) if (f.splits && !this.kinds[f.splits[0]]) { if (f.splits[0] in FOES) this.kinds[f.splits[0]] = this.read(f.splits[0], {}); else fail(`g.siege foes.${id}.splits: there is no foe "${f.splits[0]}".`, suggest(f.splits[0], Object.keys(this.kinds))) }
     this.level = o.level ?? levelOf(asked(g)); this.k = LEVELS[this.level]; this.waves = typeof o.waves === 'object' ? o.waves.map((w, i) => this.wave(w, i)) : this.invent(o.waves ?? 10)
-    this.most = g.state.lives = Math.max(1, Math.round((o.lives ?? 20) * this.k.lives)); this.marks = new Marks(g); const inside = (x: Route, d: number) => { x.at(d, _at); return !board || board.edge === 'land' || board.toEdge(_at.pos.x, _at.pos.z) > 0.95 }
+    this.most = g.state.lives = Math.max(1, Math.round((o.lives ?? 20) * this.k.lives)); this.marks = new Marks(g); const inside = (x: Route, d: number) => { x.at(d, _at); return !board || board.toEdge(_at.pos.x, _at.pos.z) > 0.95 }
     this.from = this.roads.map((x) => { let d = 0; while (d < x.length / 3 && !inside(x, d)) d += 0.1; return d }); this.to = this.roads.map((x) => { let d = x.length; while (d > x.length * 0.6 && !inside(x, d)) d -= 0.1; return d - 0.2 })
     if (o.gate !== false) this.roads.forEach((x, i) => this.gates.push(this.gate(x, this.from[i]))); if (o.keep instanceof Entity) this.keep = o.keep; else if (o.keep !== false) this.keep = this.castle(this.roads[0], this.to[0], board?.craft)
     if (o.day ?? !!board) { if (board) board.clock = true; const N = this.waves.length; this.lights = { set: (n) => { g.sky.set({ time: 9.5 + 8.4 * clamp((n - 1) / Math.max(1, N - 1)) }, 9) } } }
@@ -202,9 +202,9 @@ export function levelOf(v: any): 'easy' | 'normal' | 'hard' { const s = String(v
 const CARD = `.h-html.g-siege{display:flex;align-items:center;gap:calc(10px*var(--g-u));padding:calc(5px*var(--g-u)) calc(7px*var(--g-u)) calc(5px*var(--g-u)) calc(14px*var(--g-u));border-radius:calc(var(--g-round)*.7 + 6px*var(--g-u));background:var(--g-paper,#1c2430);color:var(--g-ink,#fff);box-shadow:0 calc(3px*var(--g-u)) calc(10px*var(--g-u)) #0005;font-family:var(--g-font);text-shadow:none}
 .g-siege .w{line-height:1.05;white-space:nowrap}.g-siege .w b{display:block;font-size:max(14px,calc(18px*var(--g-u)));font-weight:800}.g-siege .w small{font-size:max(12px,calc(13px*var(--g-u)));opacity:.75}
 .g-siege .n{display:flex;gap:calc(7px*var(--g-u))}.g-siege .n span{position:relative;width:calc(44px*var(--g-u));height:calc(44px*var(--g-u))}.g-siege .n em{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#2a3040;box-shadow:inset 0 0 0 calc(2.5px*var(--g-u)) var(--c),0 0 0 calc(2.5px*var(--g-u)) var(--c)}.g-siege .n img{width:100%;height:100%;display:block}.g-siege .n em>svg{width:60%;height:60%;margin:20%;color:#fff}
-.g-siege .n i{position:absolute;right:calc(-5px*var(--g-u));bottom:calc(-4px*var(--g-u));font:800 max(12px,calc(13px*var(--g-u)))/1 var(--g-font);font-style:normal;background:#161b25;color:#fff;border-radius:99px;padding:calc(2.5px*var(--g-u)) calc(6px*var(--g-u))}.g-siege .n u{position:absolute;left:calc(-5px*var(--g-u));top:calc(-4px*var(--g-u));width:calc(20px*var(--g-u));height:calc(20px*var(--g-u));border-radius:50%;background:#161b25;display:grid;place-items:center}.g-siege .n u svg{width:66%;height:66%}
+.g-siege .n i{position:absolute;right:calc(-5px*var(--g-u));bottom:calc(-4px*var(--g-u));font:800 max(13px,calc(15px*var(--g-u)))/1 var(--g-font);font-style:normal;background:#10141c;color:#fff;border-radius:99px;padding:calc(2.5px*var(--g-u)) calc(6px*var(--g-u))}.g-siege .n u{position:absolute;left:calc(-5px*var(--g-u));top:calc(-4px*var(--g-u));width:calc(20px*var(--g-u));height:calc(20px*var(--g-u));border-radius:50%;background:#161b25;display:grid;place-items:center}.g-siege .n u svg{width:66%;height:66%}
 .g-siege .n .new::after{content:'';position:absolute;inset:calc(-6px*var(--g-u));border-radius:50%;border:calc(2px*var(--g-u)) solid var(--c);animation:g-new 1.2s infinite ease-out}@keyframes g-new{from{transform:scale(.85);opacity:1}to{transform:scale(1.25);opacity:0}}
 .g-siege button{position:relative;overflow:hidden;border:0;font:inherit;color:var(--g-accent-ink,#221a00);background:var(--g-accent-dark,#c79a20);min-width:calc(74px*var(--g-u));height:calc(46px*var(--g-u));border-radius:calc(10px*var(--g-u));padding:0 calc(14px*var(--g-u));display:grid;align-content:center;justify-items:center}.g-siege button s{position:absolute;inset:0;background:var(--g-accent,#ffd34d);transform-origin:0 50%}.g-siege button b,.g-siege button small{position:relative;line-height:1.05}.g-siege button b{font-size:max(14px,calc(17px*var(--g-u)));font-weight:800}.g-siege button small{font-size:max(12px,calc(13px*var(--g-u)));font-weight:700}.g-siege button small:empty{display:none}.g-siege button.p{min-width:calc(46px*var(--g-u));padding:0}.g-siege button.p svg{position:relative;width:calc(27px*var(--g-u));height:calc(27px*var(--g-u))}.g-siege button.p.wait{filter:saturate(.35) brightness(.85)}.g-siege button:active{transform:scale(.95)}
 .ui.tall .g-siege{gap:calc(8px*var(--g-u));padding-left:calc(10px*var(--g-u))}.ui.tall .g-siege .n span{width:calc(36px*var(--g-u));height:calc(36px*var(--g-u))}`
-declare module '../game' { interface Game { /** Waves of foes that march along the roads of a board, with pictures of who comes next, a button to call them early, bosses, a castle to defend, winning and losing: g.siege({ waves: ['8 grunt', '6 grunt, 4 runner', '1 king'] }). */ siege(o?: SiegeOptions): Siege; /** @internal */ sieges: Siege[]; /** @internal */ boards: import('../world/board').Board[] } }
+declare module '../game' { interface Game { /** Waves of foes that march along the roads of a board, with pictures of who comes next, a button to call them early, bosses, a castle to defend, winning and losing: g.siege({ waves: ['8 grunt', '6 grunt, 4 runner', '1 warlord'] }). */ siege(o?: SiegeOptions): Siege; /** @internal */ sieges: Siege[]; /** @internal */ boards: import('../world/board').Board[] } }
 export function installSiege(g: Game) { g.sieges = []; g.siege = (o = {}) => new Siege(g, check(o, 'SiegeOptions', 'g.siege') as SiegeOptions) }

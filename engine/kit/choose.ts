@@ -50,9 +50,11 @@ declare module '../game' {
 export interface Picker { /** The highlighted one, of whoever moved last. */ hovered?: Entity; /** Stops it. */ stop(): void; enabled: boolean }
 
 /** Who has a ring open. Rules may ask: it opens and closes on the same step on every machine. */
-const busy = new Set<Player>()
+const busy = new Map<Player, object>()
 export const choosing = (p: Player) => busy.has(p)
-let last: Player | undefined
+let last: Player | undefined; const quiet = new Map<Player, number>()
+/** A new scene: nobody has a ring open, whatever became of the last one. */
+export const resetChoosing = () => { busy.clear(); quiet.clear(); last = undefined }
 /** Whoever picked last is asked by the next ring. */
 export const noteChooser = (p: Player) => { last = p }
 const people = (g: Game) => g.players.filter((p) => !p.bot), _v = new Vector3(), _w = new Vector3()
@@ -159,9 +161,9 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
     }
     const tw = tip.offsetWidth || 200 * u, th = tip.offsetHeight || 50 * u
     if (strip) { // a slim strip where it covers least: at the thumb if it can be
-      const step = Math.min(gap, (W - 2 * edge - B * 1.1) / Math.max(1, n - 1)), long = step * (n - 1) + B * 1.3, wide = B * 1.42, inset = tall ? 22 * u : edge, cost = (b: Box) => { const room = hits(b, { l: 0, t: 0, r: W, b: H }), size = (b.r - b.l) * (b.b - b.t); return hits(b, lot) * 40 + (most ? hits(b, far) * 2 : 0) + walls.reduce((s, w) => s + hits(b, w) * 30, 0) + (size - room) * 99 }, fit = (x: number) => clamp(x, long / 2 + edge, W - long / 2 - edge), X = fit(tall ? W / 2 : c[0]), Y = clamp(c[1], long / 2 + edge, H - long / 2 - edge)
+      const step = Math.min(gap, (W - 2 * edge - B * 1.1) / Math.max(1, n - 1)), long = step * (n - 1) + B * 1.3, wide = B * 1.42, inset = tall ? 22 * u : edge, cost = (b: Box) => { const room = hits(b, { l: 0, t: 0, r: W, b: H }), size = (b.r - b.l) * (b.b - b.t); return hits(b, lot) * 40 + (most ? hits(b, far) * 0.5 : 0) + walls.reduce((s, w) => s + hits(b, w) * 30, 0) + (size - room) * 99 }, fit = (x: number) => clamp(x, long / 2 + edge, W - long / 2 - edge), X = fit(tall ? W / 2 : c[0]), Y = clamp(c[1], long / 2 + edge, H - long / 2 - edge)
       const flat = (y: number, X0 = X): Box => ({ l: X0 - long / 2, r: X0 + long / 2, t: y - wide / 2, b: y + wide / 2 }), up = (x: number): Box => ({ l: x - wide / 2, r: x + wide / 2, t: Y - long / 2, b: Y + long / 2 }), tries: { b: Box; flat: boolean; more: number }[] = [{ b: flat(H - inset - wide / 2), flat: true, more: 0 }]
-      if (tall) for (let y = H - inset - wide / 2; y > wide; y -= 24) tries.push({ b: flat(y), flat: true, more: (H - y) * 3 }); else { for (let y = H - inset - wide / 2; y > wide * 0.6; y -= wide * 0.3) for (const x of [X, fit(W / 2), fit(0), fit(W)]) tries.push({ b: flat(y, x), flat: true, more: Math.hypot(x - c[0], y - c[1]) * 2 + 200 }); for (let x = edge + wide / 2; x < W - wide * 0.6; x += wide * 0.4) tries.push({ b: up(x), flat: false, more: Math.abs(x - c[0]) * 2 + 300 }) }
+      if (tall) for (let y = H - inset - wide / 2; y > wide; y -= 24) tries.push({ b: flat(y), flat: true, more: (H - y) * 3 }); else { for (let y = H - inset - wide / 2; y > wide * 0.6; y -= wide * 0.3) for (const x of [X, fit(W / 2), fit(0), fit(W)]) tries.push({ b: flat(y, x), flat: true, more: Math.hypot(x - c[0], y - c[1]) * 2 + 200 + Math.max(0, Math.min(y, H - y) - wide * 0.8) * 60 /* not across the middle of things */ }); for (let x = edge + wide / 2; x < W - wide * 0.6; x += wide * 0.4) tries.push({ b: up(x), flat: false, more: Math.abs(x - c[0]) * 2 + 300 + Math.max(0, Math.min(x, W - x) - wide * 0.8) * 60 }) }
       let best = tries[0], low = Infinity; for (const t of tries) { const q = cost(t.b) + t.more; if (q < low) { low = q; best = t } } const { b } = best; for (let i = 0; i < n; i++) spots[i] = best.flat ? [b.l + B * 0.65 + i * step, (b.t + b.b) / 2 - B * 0.06] : [(b.l + b.r) / 2, b.t + B * 0.62 + i * step]
       bar.hidden = false; bar.style.cssText = `transform:translate(${b.l}px,${b.t}px);width:${b.r - b.l}px;height:${b.b - b.t}px`
       const over = b.t - th - 8 * u > 60 * u; tip.style.transform = best.flat ? `translate(${clamp((spots[Math.max(0, cur)]?.[0] ?? X) - tw / 2, edge, W - tw - edge)}px,${over ? b.t - th - 8 * u : b.b + 8 * u}px)` : `translate(${b.l > W / 2 ? b.l - tw - 8 * u : b.r + 8 * u}px,${clamp((spots[Math.max(0, cur)]?.[1] ?? Y) - th / 2, edge, H - th - edge)}px)`
@@ -190,13 +192,12 @@ function again(g: Game, p: Player, x: number, y: number) {
 
 export function installChoose(g: Game) {
   g._pickers = []
-  busy.clear(); last = undefined
+  resetChoosing()
   g.wheel = async (at, items, o = {}) => {
     if (!Array.isArray(items) || !items.length) fail('g.wheel() needs a list of choices.', "Example: await g.wheel(pad, [{ id: 'archer', icon: 'bow', cost: 50 }, …]).")
     for (const it of items) check(it, 'WheelItem', 'g.wheel item'); check(o, 'WheelOptions', 'g.wheel'); const p = o.player ?? last ?? g.player; if (g.demo || p.bot || busy.has(p)) return null
-    busy.add(p); try { return await g.net.choose<string | null>(p, (done) => openWheel(g, at, items, o, p, done)) ?? null } finally { busy.delete(p); quiet.set(p, g.clock.tick + 2) }
+    const mine = {}; busy.set(p, mine); try { return await g.net.choose<string | null>(p, (done) => openWheel(g, at, items, o, p, done)) ?? null } finally { if (busy.get(p) === mine) { busy.delete(p); quiet.set(p, g.clock.tick + 2) } }
   }
-  const quiet = new Map<Player, number>()
   g.picker = (o) => {
     check(o, 'PickerOptions', 'g.picker'); interface Cursor { at?: Entity; stick: number; keys: boolean; ring: Mesh; mat: MeshBasicMaterial; reach?: Reach }
     const cursors = new Map<Player, Cursor>(), act = o.action ?? 'confirm', list = () => (typeof o.from === 'string' ? g.all(o.from) : typeof o.from === 'function' ? o.from() : o.from).filter((e) => e.alive && e.visible), P: Picker = { stop() { off(); draw(); for (const c of cursors.values()) { c.ring.removeFromParent(); c.reach?.remove() } }, enabled: true }
@@ -207,13 +208,15 @@ export function installChoose(g: Game) {
     const off = g.update((dt) => {
       if (g.demo) return; for (const p of people(g)) {
         const c = of(p), i = p.input, q = i.pointer; if (c.at && (!c.at.alive || !c.at.visible)) set(p, c); if (!P.enabled || g.over || busy.has(p)) continue
+        // Looking for what lies under a pointer that rests need not happen on every step.
+        const l = Math.hypot(i.move.x, i.move.y), act0 = g.inputs.index.has(act) && i.pressed(act); if (!(q.tap || q.pressed || act0 || l > 0.05 || c.stick > 0 || (g.clock.tick + p.index) % 4 === 0)) continue
         const all = list(), near = (at: Vector3, extra: number) => { let best: Entity | undefined, bd = Infinity; for (const e of all) { const d = Math.hypot(e.pos.x - at.x, e.pos.z - at.z) - room(e); if (d < extra && d < bd) { bd = d; best = e } } return best }
         if (q.active && (Math.abs(q.dragX) + Math.abs(q.dragY) > 0.002 || q.pressed)) c.keys = false
         if (q.active && !c.keys) { set(p, c, q.over && all.includes(q.over) ? q.over : near(q.ground, p.device === 'touch' ? 0.9 : 0.45)); if (q.tap) { if (c.at) choose(p, c.at); else o.miss?.(q.ground.clone(), p); if (p.device === 'touch' && !busy.has(p)) set(p, c) } }
         // Stick, arrows or remote: on to the next thing in that direction, as this player's camera sees it.
-        const l = Math.hypot(i.move.x, i.move.y); c.stick -= dt; if (l < 0.3) c.stick = 0; else if (l > 0.5 && c.stick <= 0) {
+        c.stick -= dt; if (l < 0.3) c.stick = 0; else if (l > 0.5 && c.stick <= 0) {
           c.keys = true; c.stick = 0.24; const from = c.at?.pos ?? _v.copy(q.ground), dir = i.dir; let best: Entity | undefined, bs = Infinity; if (!c.at) best = near(from, 1e9); else for (const e of all) { if (e === c.at) continue; const dx = e.pos.x - from.x, dz = e.pos.z - from.z, d = Math.hypot(dx, dz) || 1, dot = (dx * dir.x + dz * dir.z) / d / (Math.hypot(dir.x, dir.z) || 1); if (dot < 0.45) continue; const s = d * (2.2 - dot); if (s < bs) { bs = s; best = e } } if (best) set(p, c, best) }
-        if (g.inputs.index.has(act) && i.pressed(act) && c.at && (quiet.get(p) ?? 0) <= g.clock.tick) choose(p, c.at)
+        if (act0 && c.at && (quiet.get(p) ?? 0) <= g.clock.tick) choose(p, c.at)
       }
     })
     g._pickers.push({ list, choose }); const draw = g.frame((dt) => { for (const [p, c] of cursors) { const e = c.at, show = !!e && P.enabled && !g.over; c.ring.visible = show; const far = show && !busy.has(p) && here(g, p) ? o.reach?.(e) : undefined; c.reach?.show(far ? e!.pos : undefined, far); c.reach?.frame(dt); if (!show) continue; const r = room(e!) * 1.12 * (1 + Math.sin(g.time * 6) * 0.03); c.ring.position.copy(e!._ob.position); c.ring.position.y += 0.14; c.ring.scale.setScalar(damp(c.ring.scale.x || r, r, 18, dt)) } }); return P

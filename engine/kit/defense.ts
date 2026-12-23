@@ -6,13 +6,16 @@ import { check, fail } from '../core/errors'
 import { clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import type { MaterialLike } from '../render/materials'
 import type { ShootOptions } from './combat'
-import { installChoose } from './choose'
+import { installChoose, resetChoosing } from './choose'
 import { installBuilder } from './builder'
 import { installSiege } from './siege'
 
-export * from './choose'
-export * from './builder'
-export * from './siege'
+export type { Picker, PickerOptions, WheelItem, WheelOptions } from './choose'
+export { Builder, Built } from './builder'
+export type { BuilderOptions, BuildKindOptions, BuildModel, BuildStageOptions } from './builder'
+export { Siege } from './siege'
+export type { FoeName, FoeOptions, SiegeOptions, SiegePowerOptions, SiegeWaveOptions } from './siege'
+export type { TowerName } from './towers'
 export interface RoadOptions {
   /** Metres. Default 1.6. */ width?: number
   /** A colour or a library material. */ mat?: MaterialLike
@@ -94,7 +97,7 @@ export const defensePlugin: Plugin = {
 
     installChoose(g); installBuilder(g); installSiege(g)
   },
-  sceneStart(g) { g.builders.length = g.sieges.length = g._pickers.length = 0; prey.clear() },
+  sceneStart(g) { resetChoosing(); g.builders.length = g.sieges.length = g._pickers.length = 0; prey.clear() },
   tick(g, dt) {
     prey.clear(); for (const e of g.entities) {
       const f = e._route

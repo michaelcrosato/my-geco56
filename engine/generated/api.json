@@ -3548,7 +3548,7 @@
     {
      "name": "siege",
      "sig": "siege(o?: SiegeOptions): Siege",
-     "doc": "Waves of foes that march along the roads of a board, with pictures of who comes next, a button to call them early, bosses, a castle to defend, winning and losing: g.siege({ waves: ['8 grunt', '6 grunt, 4 runner', '1 king'] }).",
+     "doc": "Waves of foes that march along the roads of a board, with pictures of who comes next, a button to call them early, bosses, a castle to defend, winning and losing: g.siege({ waves: ['8 grunt', '6 grunt, 4 runner', '1 warlord'] }).",
      "file": "engine/kit/siege.ts"
     },
     {
@@ -4732,7 +4732,7 @@
     },
     {
      "name": "river",
-     "sig": "river: XZ[]",
+     "sig": "river: { x: number; z: number }[]",
      "doc": ""
     },
     {
@@ -4747,7 +4747,7 @@
     },
     {
      "name": "sights",
-     "sig": "sights: XZ[]",
+     "sig": "sights: { x: number; z: number }[]",
      "doc": "Good places for something worth finding, far apart, at the ends of the trails."
     },
     {
@@ -4757,12 +4757,12 @@
     },
     {
      "name": "trail",
-     "sig": "trail(raw: XZ[], width: number, mark?: number)",
+     "sig": "trail(raw: { x: number; z: number }[], width: number, mark?: number)",
      "doc": "Presses a path into the land: level across, gentle along, marked in the mask."
     },
     {
      "name": "trails",
-     "sig": "trails: { pts: XZ[]; width: number }[]",
+     "sig": "trails: { pts: { x: number; z: number }[]; width: number }[]",
      "doc": ""
     },
     {
@@ -5269,7 +5269,7 @@
     },
     {
      "name": "flags",
-     "sig": "flags(at: [number, number][], y: number, color: string)",
+     "sig": "flags(at: XZ[], y: number, color: string)",
      "doc": "Flags on poles."
     },
     {
@@ -6091,6 +6091,11 @@
      "doc": "Clicks a button by its text."
     },
     {
+     "name": "command",
+     "sig": "command(o?: { clumsy?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>",
+     "doc": "Plays a game of building seen from above, g.builder and g.siege, carefully or clumsily."
+    },
+    {
      "name": "drag",
      "sig": "drag(x0: number, y0: number, x1: number, y1: number): Promise<void>",
      "doc": ""
@@ -6104,6 +6109,11 @@
      "name": "expect",
      "sig": "expect(value: any, message?: string)",
      "doc": ""
+    },
+    {
+     "name": "explore",
+     "sig": "explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>",
+     "doc": "Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command()."
     },
     {
      "name": "fight",
@@ -6831,32 +6841,6 @@
      "name": "point",
      "sig": "point: Vector3",
      "doc": ""
-    }
-   ]
-  },
-  "Reach": {
-   "file": "engine/kit/choose.ts",
-   "doc": "A circle on the ground that shows how far something reaches. It grows out of the middle.",
-   "members": [
-    {
-     "name": "frame",
-     "sig": "frame(dt: number)",
-     "doc": ""
-    },
-    {
-     "name": "mesh",
-     "sig": "mesh: Mesh",
-     "doc": ""
-    },
-    {
-     "name": "remove",
-     "sig": "remove()",
-     "doc": ""
-    },
-    {
-     "name": "show",
-     "sig": "show(at?: Vector3, r?: number, color?: Tint)",
-     "doc": "Shows it, or hides it without a radius."
     }
    ]
   },
@@ -12900,7 +12884,7 @@
     "like": {
      "type": "FoeName",
      "optional": true,
-     "doc": "One of the ready foes: grunt runner swarm brute shell bat healer ghost slime, bosses king dragon. Default: the key, if it is one of these names."
+     "doc": "One of the ready foes: grunt runner swarm brute shell bat healer ghost slime, bosses warlord drake. Default: the key, if it is one of these names."
     },
     "model": {
      "type": "string | CreatureLookOptions",
@@ -18550,7 +18534,7 @@
     "waves": {
      "type": "number | (string | SiegeWaveOptions)[]",
      "optional": true,
-     "doc": "The waves: '8 grunt, 4 runner', or { foes: '1 king', title: 'Gorm' }. A number makes that many by itself, each harder, with a boss at the end. Default 10."
+     "doc": "The waves: '8 grunt, 4 runner', or { foes: '1 warlord', title: 'Gorm' }. A number makes that many by itself, each harder, with a boss at the end. Default 10."
     },
     "lives": {
      "type": "number",
@@ -21109,7 +21093,7 @@
    "doc": "Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }."
   },
   "FoeName": {
-   "is": "'ghost' | 'swarm' | 'healer' | 'slime' | 'dragon' | 'bat' | 'shell' | 'grunt' | 'runner' | 'brute' | 'king'",
+   "is": "'ghost' | 'swarm' | 'healer' | 'slime' | 'bat' | 'shell' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
    "doc": ""
   },
   "FxCurve": {
@@ -21293,7 +21277,7 @@
    "doc": ""
   },
   "XZ": {
-   "is": "{ x: number; z: number }",
+   "is": "[number, number]",
    "doc": ""
   }
  },
@@ -21304,10 +21288,6 @@
   },
   "EASES": {
    "sig": "EASES: { linear: (t: number) => number; in: (t: number) => number; out: (t: number) => number; inOut: (t: number) => number; back: (t: number) => number; elastic: (t: number) => number; bounce: (t: number) =",
-   "doc": ""
-  },
-  "FOES": {
-   "sig": "FOES: Record<FoeName, FoeOptions>",
    "doc": ""
   },
   "GLOBALS": {
@@ -21361,10 +21341,6 @@
   "buildVehicle": {
    "sig": "buildVehicle(g: Game, o: VehicleModelOptions): Object3D",
    "doc": "Builds a vehicle. Its moving parts are in userData.rig."
-  },
-  "choosing": {
-   "sig": "choosing: (p: Player) => boolean",
-   "doc": ""
   },
   "clamp": {
    "sig": "clamp: (v: number, lo?: number, hi?: number) => number",
@@ -21426,18 +21402,6 @@
    "sig": "iconSvg(g: Game, name: string, size?: string): string",
    "doc": "An icon from the library as inline SVG, coloured by CSS currentColor. Any name in assets/icons.json that the game's code mentions is packed in."
   },
-  "installBuilder": {
-   "sig": "installBuilder(g: Game): void",
-   "doc": ""
-  },
-  "installChoose": {
-   "sig": "installChoose(g: Game): void",
-   "doc": ""
-  },
-  "installSiege": {
-   "sig": "installSiege(g: Game): void",
-   "doc": ""
-  },
   "installTrack": {
    "sig": "installTrack(g: Game): void",
    "doc": ""
@@ -21450,14 +21414,6 @@
    "sig": "lerp: (a: number, b: number, t: number) => number",
    "doc": ""
   },
-  "levelOf": {
-   "sig": "levelOf(v: any): 'easy' | 'normal' | 'hard'",
-   "doc": "Reads a difficulty in whatever words the menu uses."
-  },
-  "lob": {
-   "sig": "lob(g: Game, from: Vector3, foe: any, seconds: number, high: number, r: number, land: (at: Vector3) => void): void",
-   "doc": "A shell in a high arc. It lands where the foe will be."
-  },
   "noise2": {
    "sig": "noise2(x: number, y: number, seed?: number): number",
    "doc": "Smooth noise, about -1..1."
@@ -21465,10 +21421,6 @@
   "noise3": {
    "sig": "noise3(x: number, y: number, z: number): number",
    "doc": ""
-  },
-  "noteChooser": {
-   "sig": "noteChooser: (p: Player) => void",
-   "doc": "Whoever picked last is asked by the next ring."
   },
   "remap": {
    "sig": "remap: (v: number, a: number, b: number, c?: number, d?: number) => number",

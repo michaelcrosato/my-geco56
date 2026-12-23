@@ -9,7 +9,7 @@ A minute of play takes a second or two, and every run plays out the same way. Al
 | `./geco tour game --device desktop,phone` | every menu, level and mode at its start and after 5 s, three places along a long level (do they differ?), two players, pause, lose, win, the middle of each cutscene that play or your tests reach; notes on texts that are cut, covered or hard to read |
 | `./geco play game a.js b.js --device desktop,phone,portrait` | every script on every device at the same time |
 | `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: all levels and modes of the menu |
-| `./geco play game --auto --each levels --seeds 1-3` | the computer plays: who won, when, killed by what, stuck where, what each kind of enemy costs. `--seconds 180` for each run; a script given as well runs first |
+| `./geco play game --auto --each levels --seeds 1-3` | the computer plays: who won, when, killed by what, stuck where, what each kind of enemy costs. Games of building are played by a careful and a clumsy builder on every difficulty. `--seconds 180` for each run; a script given as well runs first |
 | `./geco shot game --at 1,8,20 --view 0,20,18:0,0,0` | an untouched run, the camera put somewhere (from:at), `--eval "g.state"` prints something |
 | `./geco test game [part of a name]` | only the tests |
 | `./geco build game --out game.html` | writes the file and proves it offline, in real time, with a real mouse and finger: start time, frames per second, errors, one picture. Over 25 MB it says what brings the weight |
@@ -29,7 +29,7 @@ await t.fight('enemy'); t.view([0, 12, 10], t.hero.pos); await t.shot('after the
 - **Screen**: `await click('Settings')` any button by its text, `await tap(tag | place | x, y)`, `await drag(x0, y0, x1, y1)` with 0..1 across the screen.
 - **Scenes**: `await t.start('play', { level: 3, difficulty: 'Hard' })` begins as if chosen in the menu, options too: winning unlocks the next level. `await t.start('title')` shows the title.
 - **Two at one machine**: `await t.start('play', { players: 2 })` (or in `--params`), then `t.who = 1` steers the second.
-- **By itself**: `await t.mash(20)` presses everything at random. `await t.explore({ until: 'boss', seconds: 120 })` plays with sense and tells how it went: `{ end, seconds, killedBy, stuckAt, foes }`.
+- **By itself**: `await t.mash(20)` presses everything at random. `await t.explore({ until: 'boss', seconds: 120 })` plays with sense and tells how it went: `{ end, seconds, killedBy, stuckAt, foes }`. `await t.command({ clumsy: true })` does it with `g.builder` and `g.siege`.
 - **Seeing**: `await shot('label')`, `view(from, at)`, `log(…)`. `await t.picture('card_1', { size: [512, 288] })` saves the scene without its display into the game's assets, for `image: 'card_1'` on level cards.
 - **Judging**: `expect(value, message)`, `equal(a, b)`, `near(a, b, by)`.
 

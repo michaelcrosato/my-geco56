@@ -159,7 +159,7 @@ async fight(tag = 'enemy', o = {}) {
     /** Saves the picture without the display into the game's own assets, for level cards and menus: then image: 'name'. */
     async picture(name, o = {}) {
       if (!/^[a-z0-9_]+$/.test(name ?? '')) throw new Error(`picture('${name}'): give it a name of small letters, digits and _, such as 'card_1'.`)
-      const css = document.head.appendChild(document.createElement('style')); css.textContent = '#geco > :not(canvas) { visibility: hidden !important }'
+      const css = document.head.appendChild(document.createElement('style')); css.textContent = '#geco > :not(canvas), #geco > :not(canvas) * { visibility: hidden !important }'
       try { await window.__gecoPicture('size', o.size ?? [512, 288]); await sleep(60); G()._frame(1 / 60, 1); G()._frame(1 / 60, 1); this.lines.push(await window.__gecoPicture('save', name)) } finally { css.remove(); await window.__gecoPicture('size'); await sleep(60); G()._frame(1 / 60, 1) }
     }
     log(...a) { this.lines.push(a.map(words).join(' ')) }

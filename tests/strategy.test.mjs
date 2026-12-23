@@ -9,11 +9,11 @@ const steps = (s, n) => s.page.evaluate((n) => __geco.run(n / 60), n), beads = (
 const onPage = (s, i) => s.eval((g, i) => { const p = g.render.toScreen(g.boards[0].plots[i].pos.clone()); return [p.x, p.y] }, i)
 
 test('a board keeps roads, plots and water free, says where things are, and is the same every time', async () => {
-  const code = `const board = g.board({ size: [24, 16], paths: [${ROAD}], plots: ${PLOTS}, water: [[[-12, 7], [0, 6.4], [12, 7]], { at: [-9, -6], r: 1 }] }); (g as any).b = board`, sums = []
+  const code = `const board = g.board({ size: [24, 16], paths: [${ROAD}], plots: ${PLOTS}, water: [[[-13, 0.6], [-9, 1], [-12, 3]], { at: [-9, -6.4], r: 0.9 }] }); (g as any).b = board; g.scatter('rock', { count: 12, scale: [0.3, 0.4], tag: 'mine' })`, sums = []
   for (const quality of ['low', 'high']) {
     const s = await play(code, { config: CONTROLS, tool: { quality } }); await s.run(20)
-    const r = await s.eval((g) => { const b = g.b, bad = []; for (const t of b.plants.taken) if (b.toRoad(t.x, t.z) < 0 || b.toWater(t.x, t.z) < 0) bad.push([t.x, t.z]); for (const t of b.taken) if (b.toRoad(t.x, t.z) < t.r * 0.8) bad.push(['house', t.x, t.z]); for (const w of b.life.walkers) if (b.toRoad(w.p.x, w.p.z) < -0.1 || b.toWater(w.p.x, w.p.z) < 0) bad.push(['walker', w.p.x, w.p.z]); return { bad, folk: b.life.walkers.length, sights: b.life.sights.length, plots: b.plots.length, routes: b.routes.length, onRoad: b.toRoad(-6, -4) < 0, wet: b.toWater(-9, -6) < 0, ground: g.groundAt(-6, -4), sum: [b.height(3.3, 5.1), b.height(-8, 2), b.plants.taken.length, g.groundAt(1, 5)] } })
-    assert.deepEqual(r.bad, []); assert.ok(r.folk >= 4 && r.sights >= 3, `${r.folk} live there, ${r.sights} scenes`); assert.deepEqual([r.plots, r.routes, r.onRoad, r.wet], [8, 1, true, true]); assert.ok(Math.abs(r.ground) < 0.1); sums.push(r.sum); assert.deepEqual(await s.errors(true), []); await s.close()
+    const r = await s.eval((g) => { const b = g.b, bad = []; for (const t of b.plants.taken) if (b.toRoad(t.x, t.z) < 0 || b.toWater(t.x, t.z) < 0) bad.push([t.x, t.z]); for (const t of b.taken) if (b.toRoad(t.x, t.z) < t.r * 0.8) bad.push(['house', t.x, t.z]); for (const w of b.life.walkers) if (b.toRoad(w.p.x, w.p.z) < -0.1 || b.toWater(w.p.x, w.p.z) < 0) bad.push(['walker', w.p.x, w.p.z]); for (const e of g.all('mine')) if (b.toRoad(e.pos.x, e.pos.z) < 0) bad.push(['mine', e.pos.x]); return { bad, mine: g.count('mine'), folk: b.life.walkers.length, sights: b.life.sights.length, plots: b.plots.length, routes: b.routes.length, onRoad: b.toRoad(-6, -4) < 0, wet: b.toWater(-9, -6.4) < 0, ground: g.groundAt(-6, -4), sum: [b.height(3.3, 5.1), b.height(-8, 2), b.plants.taken.length, g.groundAt(1, 5)] } })
+    assert.deepEqual(r.bad, []); assert.equal(r.mine, 12); assert.ok(r.folk >= 4 && r.sights >= 3, `${r.folk} live there, ${r.sights} scenes`); assert.deepEqual([r.plots, r.routes, r.onRoad, r.wet], [8, 1, true, true]); assert.ok(Math.abs(r.ground) < 0.1); sums.push(r.sum); assert.deepEqual(await s.errors(true), []); await s.close()
   }
   assert.deepEqual(sums[0], sums[1])
 })
@@ -45,6 +45,10 @@ test('building with the mouse, with keys and with a finger; greyed choices say w
   const t = await play(code, { config: CONTROLS, device: 'phone' }); await t.run(0.5); await t.page.touchscreen.tap(...await onPage(t, 2)); await steps(t, 14); const at = await t.page.evaluate(() => { const r = document.querySelector('.g-wheel>button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
   await t.page.touchscreen.tap(...at); await steps(t, 8); assert.equal(await beads(t), 3, 'the first touch only shows'); assert.match(await t.page.evaluate(() => document.querySelector('.g-wheel p').textContent), /Archers/); await t.page.touchscreen.tap(...at); await steps(t, 8); assert.deepEqual(await t.eval((g) => g.builders[0].built.map((b) => b.kind)), ['archer']); assert.deepEqual(await t.eval((g) => g.inputs.touchRects()), [], 'no OK and Cancel buttons on the board'); await t.close()
 })
+test('starting again while a ring is open leaves nothing behind', async () => {
+  const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } })`, { config: CONTROLS, page: { width: 1280, height: 720 } }); await s.run(0.3); await s.page.mouse.click(...await onPage(s, 2)); await steps(s, 12); assert.equal(await beads(s), 1)
+  await s.eval((g) => { g.restart(0) }); await steps(s, 30); assert.equal(await beads(s), 0); await s.page.mouse.click(...await onPage(s, 2)); await steps(s, 12); assert.equal(await beads(s), 1); await s.page.keyboard.press('Digit1'); await steps(s, 8); assert.equal(await s.eval((g) => g.builders[0].built.length), 1); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('two players at one machine have a ring each; arrows and stick step from plot to plot', async () => {
   const s = await play(`${BOARD} g.state.gold = 400; g.builder({ kinds: { archer: {}, cannon: {} } })`, { config: `${CONTROLS}, players: { min: 2, max: 2 }`, page: { width: 1280, height: 720 } }); await s.run(0.3)
   await s.eval((g) => { g.players.forEach((p, i) => { void g.builders[0].open(g.boards[0].plots[i ? 5 : 3], p) }) }); await steps(s, 10); assert.equal(await s.page.evaluate(() => document.querySelectorAll('.g-wheel').length), 2)
@@ -70,7 +74,7 @@ test('a siege: order, calling early, armour, splitting, healing, lives, losing w
 })
 test('the computer can play it: a careful builder wins, nobody building loses', async () => {
   const code = `${BOARD} g.builder({ kinds: { archer: {}, cannon: {}, mage: {} } }); g.siege({ level: 'easy', waves: 4 })`, s = await play(code, { config: CONTROLS }); await s.run(0.2)
-  const waves = await s.eval((g) => g.sieges[0].waves.map((w) => w.foes)); assert.equal(waves.length, 4); assert.ok(waves[3].some(([k]) => ['king', 'dragon'].includes(k)), 'a boss at the end')
+  const waves = await s.eval((g) => g.sieges[0].waves.map((w) => w.foes)); assert.equal(waves.length, 4); assert.ok(waves[3].some(([k]) => ['warlord', 'drake'].includes(k)), 'a boss at the end')
   const won = await s.eval(async (g) => { const B = g.builders[0], P = g.boards[0].plots; g.state.gold = 900; [2, 3, 1, 0].forEach((i, n) => B.build(P[i], ['archer', 'mage', 'cannon', 'archer'][n])); await __geco.run(1); for (const b of B.built) B.upgrade(b); for (let i = 0; i < 200 && !g.over; i++) { g.sieges[0].call(); await __geco.run(1) } return [g.over, g.won] }); assert.deepEqual(won, [true, true]); await s.close()
   const lazy = await play(`${BOARD} g.siege({ level: 'normal', lives: 8, calm: 3, waves: ['6 grunt', '9 grunt'] })`, { config: CONTROLS }); await lazy.run(70); assert.deepEqual(await lazy.eval((g) => [g.over, g.won]), [true, false]); await lazy.close()
 })

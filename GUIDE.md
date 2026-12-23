@@ -74,12 +74,12 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | platformer, mascots, party | heroes creatures fx |
 | racing | vehicles racing fx |
 | flying, space | flying sky models |
-| strategy, towers, building | strategy boards world ai |
+| strategy, towers, building, towns | strategy boards |
 | puzzle, board, cards | boards shapes controls |
-| farm, life, story | world characters story strategy |
+| farm, life, story | world characters story |
 | your own rules and hero | engine controls fx |
 
-More pages: `heroes` your own model as hero, wall jumps, ladders, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather, light · `shapes` boxes, props, lamps · `assets` searching, own files · `nav` walking there, crowds · `physics` · `audio` · `camera` · `match` rounds of several players · `online` · `testing` scripts and tests · `engine` view distance, own camera, shaders, CSS, plugins.
+More pages: `strategy` building with prices and stages, also on farms · `heroes` your own model as hero, wall jumps, ladders, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather, light · `shapes` boxes, props, lamps · `assets` searching, own files · `nav` walking there, crowds · `physics` · `audio` · `camera` · `match` rounds of several players · `online` · `testing` scripts and tests · `engine` view distance, own camera, shaders, CSS, plugins.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
