@@ -50,6 +50,8 @@ export interface RaceOptions {
   kind?: VehicleKind
   /** How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'. */
   difficulty?: Difficulty
+  /** How much whoever is behind is helped and whoever is in front held back. Default 'mild': up to 6 % of speed on easy, 4 on normal, 2.5 on hard, half of it in the last lap. 'none': everybody drives as well as they can. 'strong': close until the end, whatever happens. */
+  catchup?: 'none' | 'mild' | 'strong'
   /** What it is called, in the fly-over and the tables. Default: a name that suits the track. */
   name?: string
   /** A flight over the track and along the grid, with everybody's face, before the countdown. Any button skips it. Default true, unless countdown is false. */
@@ -94,6 +96,11 @@ const LEVELS: Record<Difficulty, { pace: number; skill: number; grass: number; m
 /** A circuit that suits each kind, when the game brings none. */
 const CIRCUIT: Partial<Record<VehicleKind, TrackOptions>> = { car: { style: 'city', width: 16, generate: { length: 1400 } }, racer: { width: 18, generate: { length: 2000 } }, truck: { style: 'dirt', width: 18, generate: { length: 1100 } }, buggy: { style: 'desert', width: 15, generate: { length: 1000 } }, bike: { style: 'castle', width: 12, generate: { length: 1100 } }, hover: { style: 'neon', width: 18, generate: { length: 1500 } }, board: { style: 'snow', width: 11, generate: { length: 600, hills: 1.2 }, ramps: 2 }, tank: { style: 'dirt', width: 16, generate: { length: 500 } } }
 const GO = 3.3, _v = new Vector3()
+
+/** Closer than this nobody can tell who was first, and neither does the table. */
+export const TIE = 0.005
+/** Places by time, the only place where they are made: whoever cannot be told apart shares one. */
+export function placed(list: Racer[]) { list.forEach((r, i) => { const a = list[i - 1]; r.place = i && r.done && a.done && r.time - a.time < TIE ? a.place : i + 1 }); return list }
 
 /** Seconds people have left once everybody else is home. */
 const LAST = 40
@@ -177,7 +184,7 @@ export class Race {
       const a = near(by), b = near(r); if (a && by !== r) { a.news(r, `Hit ${r.name}!`, 'good'); g.sfx?.('hit_heavy', { volume: 0.55 }); if (this.huds.length === 1) g.camera.punch?.(-3) } if (b) { if (by && by !== r) b.news(by, `${by.name} got you!`, 'bad'); if (this.huds.length === 1) g.hitstop?.(0.09) }
       if (r.driver && by?.player) g.after(1.5, () => { if (r.vehicle.alive && !r.done) r.vehicle.emit('honk') })
     })
-    g.on('finish', (r: Racer, at: number) => { for (const h of this.huds) if (h.r !== r && h.r.done) h.news(r, `${at}${ordinal(at)}  ${r.name}  +${(r.time - this.racers.reduce((m, x) => x.done ? Math.min(m, x.time) : m, Infinity)).toFixed(1)} s`) })
+    g.on('finish', (r: Racer, at: number) => { for (const h of this.huds) if (h.r !== r && h.r.done) h.news(r, `${at}${ordinal(at)}  ${r.name}  +${(r.time - this.order[0].time).toFixed(2)} s`) })
   }
 
   // ---- running ----
@@ -195,15 +202,16 @@ export class Race {
   }
   /** @internal */ tick(dt: number) {
     if (this.state === 'count') { this.counting(dt); for (const r of this.racers) r.vehicle._idle(dt); return } if (this.state === 'grid') { if (this.show.open(dt)) this.state = 'count'; return }
-    this.time += dt; const { track: T, racers, scene } = this, len = T.length; this.pack.tick(dt); this.show.tick(dt)
+    this.time += dt; const { track: T, racers, scene } = this, len = T.length, home: Racer[] = []; this.pack.tick(dt); this.show.tick(dt)
     for (const r of racers) {
       const v = r.vehicle, n = v.near; if (r.shield > 0) r.shield -= dt; if (r._calm > 0) r._calm -= dt; if (r.star > 0) { r.star -= dt; v.safe = Math.max(v.safe, 0.05) }
       // Progress around the lap, one honest step at a time.
       let d = n.t - r._t; if (T.closed) { if (d > 0.5) d -= 1; else if (d < -0.5) d += 1 } r._cut = n.cut >= 0 ? 1.5 : r._cut - dt; const jump = Math.abs(d) * len > (r._cut > 0 ? 70 : 32)
       if (jump && n.cut < 0 && !v._jump) { r._away += dt; if (r._away > 1.6) { r._away = 0; this.bring(r) } } else { r._away = 0; r._t = n.t; r.progress += d }
       if (!r.done) {
-        const lap = Math.floor(r.progress) + 1; if (lap > r.lap) { const t = this.time - r._from; r._from = this.time; r.laps.push(t); r.best = Math.min(r.best, t); r.lap = lap; if (r.progress >= this.laps) this.finish(r); else { this.g.emit('lap', r, lap); const h = this.huds.find((x) => x.r === r); if (h) { h.call(lap === this.laps ? 'Final lap!' : `Lap ${lap}  ·  ${clock(t)}`, 2.2); this.sound(lap === this.laps ? 'lap_final' : 'lap', v) } } }
-        r.wrong = v.vel.length() > 4 && v.vel.dot(T.at(n.t).dir) < -2.5 && n.cut < 0 ? r.wrong + dt : 0; if (!T.closed && r.progress > 0.995) this.finish(r)
+        // The moment the line was crossed, not the step after it.
+        const lap = Math.floor(r.progress) + 1; if (lap > r.lap) { const at = this.time - dt * clamp((r.progress - (lap - 1)) / Math.max(1e-6, d)), t = at - r._from; r._from = at; r.laps.push(t); r.best = Math.min(r.best, t); r.lap = lap; if (r.progress >= this.laps) { r.time = at; home.push(r) } else { this.g.emit('lap', r, lap); const h = this.huds.find((x) => x.r === r); if (h) { h.call(lap === this.laps ? 'Final lap!' : `Lap ${lap}  ·  ${clock(t)}`, 2, false, lap === this.laps ? 4 : 3); this.sound(lap === this.laps ? 'lap_final' : 'lap', v) } } }
+        r.wrong = v.vel.length() > 4 && v.vel.dot(T.at(n.t).dir) < -2.5 && n.cut < 0 ? r.wrong + dt : 0; if (!T.closed && r.progress > 0.995) { r.time = this.time - dt * clamp((r.progress - 0.995) / Math.max(1e-6, d)); home.push(r) }
       }
       if (n.dist > T.limit || v.pos.y < T.level(n) - 2.6) { r._wish += dt; if (r._wish > 0.9) this.bring(r) } else r._wish = 0
       // Someone who left an online race is played on by the computer.
@@ -213,12 +221,14 @@ export class Race {
         if (r.item && !r.done && r.heldFor > r._delay * 0.4) { const def = this.items.defs[r.item]; if (!this.spares(r, r.item) && (def.when ? def.when(this, r) || r.heldFor > 14 : r.heldFor > r._delay)) { this.items.use(r); r._delay = this.rng.range(1.2, 4.5) } }
       } else { v.pace = r.star > 0 ? 1.14 : 1; if (!r.done) this.guard(r, dt); const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
     }
+    if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true; this.sort(); for (const r of home) this.finish(r) }
     this.items.tick(dt); this.things.tick(dt); this.ghost?.tick(dt)
-    this.order.sort((a, b) => a.done !== b.done ? a.done ? -1 : 1 : a.done ? a.time - b.time || a.place - b.place : b.progress - a.progress || a.index - b.index); this.order.forEach((r, i) => { r.place = i + 1 })
+    this.sort()
     // Nobody waits for ever: once only people are still out there, they have a while left.
     if (this.state === 'run') { let late = 0, bots = false; for (const r of racers) if (!r.done) { late++; bots ||= !r.player } if (late && !bots && late < racers.length) { const was = Math.ceil(LAST - this.lateT); this.lateT += dt; const left = Math.ceil(LAST - this.lateT); if (left !== was && (left % 10 === 0 || left < 6)) for (const h of this.huds) if (!h.r.done) h.call(`${left} s left`, 0.95); if (left <= 0) this.end() } }
     if (this.state === 'run') { const all = racers.every((r) => r.done); if (racers.every((r) => r.done || !r.player) && (all || racers.some((r) => r.player))) { this.overT += dt; if (this.overT > 6 || all && this.overT > 2.6) this.end() } }
   }
+  private sort() { placed(this.order.sort((a, b) => a.done !== b.done ? a.done ? -1 : 1 : a.done ? a.time - b.time || a.index - b.index : b.progress - a.progress || a.index - b.index)) }
   /** Whoever scrapes along a wall, turns in circles or drives the wrong way gets nowhere, and after a moment is put back on the road, rolling. */
   private guard(r: Racer, dt: number) {
     const v = r.vehicle, i = v.near.i, L = this.track.line, on = v.vel.x * L.dx[i] + v.vel.z * L.dz[i], tries = v.controls.gas > 0.3 || v.controls.brake > 0.3
@@ -227,21 +237,26 @@ export class Race {
   /** Puts a racer back on the road. */
   bring(r: Racer) { r._wish = r._away = 0; const T = this.track, v = r.vehicle, t = ((r.progress % 1) + 1) % 1; v.reset(T.at(T.closed ? t : clamp(r.progress), 0).pos.setY(T.at(t).pos.y + 0.05), undefined); const a = T.at(t); v.yaw = Math.atan2(a.dir.x, a.dir.z); T.nearest(v.pos, Math.floor(t * T.line.n), v.near); v._hint = v.near.i; r._t = v.near.t; v.vel.set(a.dir.x, 0, a.dir.z).multiplyScalar(v.tune.speed * 0.5); v.through = 1.6; v._snap(); this.g.emit('rescue', r) }
   private finish(r: Racer) {
-    r.done = true; r.time = this.time; r.lap = this.laps; r.item = null; r.roll = 0; r.shield = 0; const at = this.racers.filter((x) => x.done).length; r.place = at; this.g.emit('finish', r, at)
-    if (r.player) { const h = this.huds.find((x) => x.r === r); h?.big(`${at}<sup style="font-size:.45em">${ordinal(at)}</sup>`); this.sound(at <= 3 ? 'finish_win' : 'finish', r.vehicle); if (at === 1) this.party(); const close = this.racers.find((x) => x !== r && x.done && x.place === at - 1 && r.time - x.time < 0.3) /* whoever came in just before, as the table will say */; if (close || this.show.filming) this.g.after(0.12, () => { (this.g as any).flash?.('#ffffff', 0.8, 0.35); this.sound('photo', r.vehicle, 0.8); h?.call(close ? r.time - close.time < 0.005 ? `Photo finish! By a hair behind ${close.name}` : `Photo finish! ${(r.time - close.time).toFixed(2)} s behind ${close.name}` : 'Photo finish!', 2.4) }); this.ghost?.keep(r); r.driver = new Driver(r.vehicle, this.track, { skill: 0.7, nerve: 0, lane: 0 }, `after/${r.index}`); r.vehicle.player = undefined; if (r.player.local && !this.show.filming) this.show.honour(r) }
+    r.lap = this.laps; r.item = null; r.roll = 0; r.shield = 0; const at = r.place; this.g.emit('finish', r, at)
+    if (r.player) { const h = this.huds.find((x) => x.r === r); h?.big(`${at}<sup style="font-size:.45em">${ordinal(at)}</sup>`, false, 1.5); if (this.people === 1 && r.player.local && !this.show.filming) (this.g as any).slowmo?.(0.4, 0.8); this.sound(at <= 3 ? 'finish_win' : 'finish', r.vehicle); if (at === 1) this.party(); this.photo(r, h); this.ghost?.keep(r); r.driver = new Driver(r.vehicle, this.track, { skill: 0.7, nerve: 0, lane: 0 }, `after/${r.index}`); r.vehicle.player = undefined; if (r.player.local && !this.show.filming) this.show.honour(r) }
+  }
+  /** Told a moment later, when whoever comes next is home as well: from the times the table will show. */
+  private photo(r: Racer, h?: RaceHud) {
+    const g = this.g as any; if (this.show.filming) { g.flash?.('#ffffff', 0.8, 0.35); this.sound('photo', r.vehicle, 0.8) }
+    this.g.after(0.42, () => { const near = this.racers.filter((x) => x !== r && x.done && Math.abs(x.time - r.time) < 0.3).sort((a, b) => Math.abs(a.time - r.time) - Math.abs(b.time - r.time))[0]; if (!near || !h) return; const gap = near.time - r.time; if (!this.show.filming) this.sound('photo', r.vehicle, 0.8); h.call(near.place === r.place ? `Dead heat with ${near.name}!` : `Photo finish: ${Math.max(0.01, Math.abs(gap)).toFixed(2)} s ${gap > 0 ? 'ahead of' : 'behind'} ${near.name}`, 2.8, false, 4) })
   }
   private party() { const g = this.g as any, T = this.track; for (const m of [1, -1]) for (let k = 0; k < 3; k++) { const p = T.along(6 + k * 9, m * (T.widthAt(0) / 2 + 1)).pos; g.fx ? this.g.after(k * 0.25, () => g.fx('confetti', p.setY(p.y + 2), { scale: 1.6 })) : this.burst('charge', { pos: p }, k % 2 ? '#ffd23f' : '#ff5fa2', 24) } }
   private end() {
-    this.state = 'over'; const avg = this.track.length / Math.max(10, (this.racers[0]?.vehicle.tune.speed ?? 25) * 0.86); for (const r of this.order) if (!r.done) { r.time = this.time + (this.laps - r.progress) * avg; r.lap = this.laps } this.order.sort((a, b) => a.time - b.time || a.place - b.place); const pts = this.o.cup?.points ?? [15, 12, 10, 8, 6, 4, 2, 1]
-    this.results = this.order.map((r, i) => { r.place = i + 1; return { place: i + 1, name: r.name, time: r.time, best: r.best, color: r.color, player: !!r.player, points: pts[i] ?? 0, racer: r } }); this.g.emit('results', this.results, this); (this.g as any).filming = true; this.g.emit('filming', true)
+    this.state = 'over'; const avg = this.track.length / Math.max(10, (this.racers[0]?.vehicle.tune.speed ?? 25) * 0.86); for (const r of this.order) if (!r.done) { r.time = this.time + (this.laps - r.progress) * avg; r.lap = this.laps } this.order.sort((a, b) => a.time - b.time || a.index - b.index); placed(this.order); const pts = this.o.cup?.points ?? [15, 12, 10, 8, 6, 4, 2, 1]
+    this.results = this.order.map((r) => ({ place: r.place, name: r.name, time: r.time, best: r.best, color: r.color, player: !!r.player, points: pts[r.place - 1] ?? 0, racer: r })); this.g.emit('results', this.results, this); (this.g as any).filming = true; this.g.emit('filming', true)
     if (this.o.cup) { this.o.cup._add(this); return } if (this.o.done) { this.curtain(); this.o.done(this.results, this); return } this.verdict()
   }
   /** The usual ending: the table, then won or lost. */
   private async verdict() {
     const G = this.g as any, me = this.of() ?? this.racers.find((r) => r.player); for (const h of this.huds) h.table('Results', this.rows(h.r)); if (!me) return; const m = this.results.find((x) => x.racer === me)!, stats = { Place: `${m.place}${ordinal(m.place)} of ${this.racers.length}`, Time: clock(m.time), ...(this.track.closed ? { 'Best lap': clock(m.best) } : {}) }, good = m.place <= Math.max(1, Math.min(3, Math.floor(this.racers.length / 2)))
-    if (!await this.pause(5)) return; this.curtain(); for (const h of this.huds) h.hide(); const many = this.people > 1, first = this.results.find((r) => r.player)!; if (many) G.win?.({ title: `${first.name} wins!`, text: first.place > 1 ? `Best of you in ${first.place}${ordinal(first.place)} place` : undefined, scores: this.results.map((r) => ({ name: r.name, color: r.color, place: r.place, portrait: r.racer.vehicle, score: r.racer.done ? clock(r.time) : '', me: r.player })) }); else if (good) G.win?.({ title: m.place === 1 ? 'You won!' : `${m.place}${ordinal(m.place)} place`, stats, stars: 4 - m.place }); else G.lose?.({ title: `${m.place}${ordinal(m.place)} place`, text: 'Finish in the top three to win.', stats })
+    if (!await this.pause(5)) return; this.curtain(); for (const h of this.huds) h.hide(); const many = this.people > 1, first = this.results.find((r) => r.player)!, even = this.results.filter((r) => r.player && r.place === first.place); if (many) G.win?.({ title: even.length > 1 ? 'Dead heat!' : `${first.name} wins!`, text: first.place > 1 ? `Best of you in ${first.place}${ordinal(first.place)} place` : undefined, scores: this.results.map((r) => ({ name: r.name, color: r.color, place: r.place, portrait: r.racer.vehicle, score: r.racer.done ? clock(r.time) : '', me: r.player })) }); else if (good) G.win?.({ title: m.place === 1 ? 'You won!' : `${m.place}${ordinal(m.place)} place`, stats, stars: 4 - m.place }); else G.lose?.({ title: `${m.place}${ordinal(m.place)} place`, text: 'Finish in the top three to win.', stats })
   }
-  /** @internal rows for the table: who came where, how many places won since the grid, and how far behind the first. */ rows(me: Racer, points = false) { const t = this.results[0]?.time ?? 0; return this.results.map((r) => ({ place: r.place, name: r.name, color: r.color, racer: r.racer, up: r.racer.index + 1 - r.place, time: !r.racer.done ? '' : r.place === 1 ? clock(r.time) : `+${(r.time - t).toFixed(2)}`, points: points ? `+${r.points}` : '', me: r.racer === me })) }
+  /** @internal rows for the table: who came where, how many places won since the grid, and how far behind the first. */ rows(me: Racer, points = false) { const t = this.results[0]?.time ?? 0; return this.results.map((r) => ({ place: r.place, name: r.name, color: r.color, racer: r.racer, up: r.racer.index + 1 - r.place, time: !r.racer.done ? '' : r.place === 1 ? clock(r.time) : `+${Math.max(0.01, r.time - t).toFixed(2)}`, points: points ? `+${r.points}` : '', me: r.racer === me })) }
   /** A camera that tours the field when nobody here is driving. */
   private watch() { const cut = () => { const r = this.order[Math.floor(this.g.clock.time / 9) % Math.min(4, this.order.length)]; if (r) this.g.camera.follow(r.vehicle, this.g.clock.time % 18 < 9 ? { mode: 'chase', distance: 6.2, pitch: 0.16 } : { mode: 'orbit', distance: 7, height: 0.8, pitch: 0.16, spin: 0.22, lag: 18, yaw: r.vehicle.yaw + 2.2 }) }; cut(); this.g.every(9, cut) }
   /** @internal A card over everything while the next race is built. */
@@ -281,7 +296,7 @@ export class Cup {
   constructor(public g: Game, public o: CupOptions) { this.points = o.points ?? [15, 12, 10, 8, 6, 4, 2, 1] }
   /** The entry of races for this race. */ get now(): any { return this.o.races[Math.min(this.index, this.o.races.length - 1)] }
   get last() { return this.index >= this.o.races.length - 1 }
-  /** Everyone's points so far, best first. */ get standings(): Standing[] { return [...this.total.values()].sort((a, b) => b.points - a.points || (a.player ? -1 : 1)).map((s, i) => ({ ...s, place: i + 1 })) }
+  /** Everyone's points so far, best first. */ get standings(): Standing[] { return [...this.total.values()].sort((a, b) => b.points - a.points || (a.player ? -1 : 1)).map((s, i, l) => ({ ...s, place: l.findIndex((x) => x.points === s.points) + 1 })) }
   /** Who takes part: pass it as racers so that the same field comes back each time. */ get racers(): RacerOptions[] | undefined { return this.total.size ? this.standings.sort((a, b) => +a.player - +b.player).map((s) => ({ player: s.who < 0 ? undefined : this.g.players[s.who], name: s.name, color: s.color, accent: s.accent, driver: s.driver, style: s.style, kind: s.kind as VehicleKind })) : undefined }
   /** @internal called by the race when it is over */ _add(race: Race) {
     const ending = this.last, before = this.standings.map((s) => s.name); for (const r of race.results) { const v = r.racer.vehicle, s = this.total.get(r.name) ?? { place: 0, name: r.name, points: 0, color: r.color, player: r.player, who: r.racer.player?.index ?? -1, kind: v.kind, style: v.look.style ?? '', accent: v.look.accent ?? '#ffffff', driver: v.look.driver || 'racer' }; s.points += r.points; this.total.set(r.name, s) }
