@@ -198,6 +198,12 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     while ((left = left.filter((p) => !p.isReady())).length && performance.now() - start < most) { if (n !== left.length) told?.(1 - (n = left.length) / all.length); await new Promise((r) => setTimeout(r, 8)) }
     gl.setRenderTarget(T.scene); this.keep(scene, view.camera); gl.setRenderTarget(was)
   }
+  /** Translates the shaders of a scene as it is now, calls done() to put it back as it was, and ends when they are there. The game goes on meanwhile. */
+  async ahead(scene: Scene, view: View, done: () => void, most = 30000) {
+    const { gl, post: P } = this, px = P.pixel > 0 ? P.pixel : 1, pr = gl.getPixelRatio(), size = (n: number) => Math.max(2, Math.round(Math.max(2, Math.round(n * pr)) / px)), was = gl.getRenderTarget(), old = new Set(gl.info.programs)
+    try { gl.setRenderTarget(this.targets(size(view.w), size(view.h)).scene); gl.compile(scene, view.camera); if (this.late.children.length) gl.compile(this.late, view.camera) } finally { gl.setRenderTarget(was); done() }
+    const start = performance.now(); let left = (gl.info.programs ?? []).filter((p) => !old.has(p)) as any[]; while ((left = left.filter((p) => !p.isReady())).length && performance.now() - start < most) await new Promise((r) => setTimeout(r, 30))
+  }
   private kept = new Set<unknown>()
   /**
    * three.js throws a shader away with the last material that wears it, and the next scene would have to translate it again. So each stays in use:

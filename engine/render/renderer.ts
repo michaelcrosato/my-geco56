@@ -47,7 +47,7 @@ function simpleShadows(gl: WebGLRenderer, shades: Map<Mesh, BufferGeometry>) {
 }
 export class Lamp {
   pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; /** The light of a hand torch: hot middle, clear edge, soft spill as far as the cone goes. */ beam = false; on?: Entity; alive = true; enabled = true
-  /** @internal */ _w = new Vector3(); _level = 0; _f = 1
+  /** @internal */ _w = new Vector3(); _level = 0; _f = 1; /** @internal The shaders for it are still being translated: it does not shine yet. */ waits = false
   remove() { this.alive = false }
 }
 
@@ -141,6 +141,7 @@ export class Render {
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.sun.shadow.camera.layers.enable(1) /* bodies that only cast shadows live there */; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun, this.hemi, ...this.points)
     for (const sp of this.spots) { sp.intensity = 0; s.add(sp, sp.target) }
+    this.cones((this.g.assets.manifest['data:uses'] as any)?.inline.cones ?? 0) // a torch that is found later
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
     this.rigs.length = 0; this.rigs.push(new CameraRig(this.g)); this.split(1)
   }
@@ -172,6 +173,19 @@ export class Render {
     if (o.toward) { l.cone = o.cone ?? 0.9; toVec(o.toward as Place, l.dir).sub(o.on ? this._v.set(0, 0, 0) : l.pos).normalize(); l.shadow = o.shadow ?? false }
     this.lamps.push(l); return l
   }
+  /** Makes room for so many cone lights. Every one more changes the shaders of all there is, so those that are to be expected are there from the start (prepare). */
+  private cones(n: number) {
+    while (this.spots.length < Math.min(4, n)) { const s = new SpotLight(0xffffff, 0, 20, 0.5, 0.6, 1.6); s.shadow.normalBias = 0.03; s.shadow.bias = -0.0006; s.shadow.camera.near = 0.08; s.castShadow = this.spots.length < 2; s.shadow.camera.layers.enable(1); this.spots.push(s); this.g.scene.add(s, s.target) }
+  }
+  private growing = false
+  /** A cone light that nobody foresaw comes while the game is on: its shaders are translated beside the game, which goes on without that light until they are there. Done at once, all would stand still for seconds. */
+  private async grow(n: number) {
+    if (this.growing) return
+    const { scene } = this.g, old = this.spots.length; this.cones(n); if (this.warming || this.software || this.gl.debug.checkShaderErrors) return
+    this.growing = true; const fresh = this.spots.slice(old), out = () => { for (const s of fresh) { s.removeFromParent(); s.target.removeFromParent() } }
+    try { const [, , w, h] = this.rects()[0]; await this.pipeline.ahead(scene, { camera: this.rigs[0].three, x: 0, y: 0, w, h } as any, out) } catch { /* then they are translated when first drawn */ }
+    this.growing = false; for (const s of fresh) this.g.scene.add(s, s.target)
+  }
   private updateLamps(dt: number) {
     const eye = this.rigs[0].three.position, list = this.lamps
     for (let i = list.length - 1; i >= 0; i--) if (!list[i].alive || (list[i].on && !list[i].on!.alive)) list.splice(i, 1)
@@ -188,11 +202,12 @@ export class Render {
     this.points.forEach((p, i) => { const l = on[i]; if (!l) { p.intensity = 0; p.position.set(0, -500, 0); return } p.position.copy(l._w); p.color.copy(l.color); p.distance = l.range; p.intensity = l.power * 14 * l._f * l._level })
     if (cones.length > 4) cones.sort((a, b) => a._w.distanceToSquared(eye) - b._w.distanceToSquared(eye)) // a street full of headlamps: the nearest ones light it
     if (cones.length > 1) cones.sort((a, b) => +b.shadow - +a.shadow) // the first two can cast shadows
+    // While a scene is made ready every cone counts, also one that is switched off or waits for the night.
+    const all = this.warming ? list.filter((l) => l.cone).length : cones.length; if (all > this.spots.length) void this.grow(all)
     const fine = { low: 1024, medium: 1024, high: 2048, ultra: 2048 }[this.quality.name] ?? 1024
-    while (this.spots.length < Math.min(4, cones.length)) { const s = new SpotLight(0xffffff, 0, 20, 0.5, 0.6, 1.6); s.shadow.normalBias = 0.03; s.shadow.bias = -0.0006; s.shadow.camera.near = 0.08; s.castShadow = this.spots.length < 2; s.shadow.camera.layers.enable(1); this.spots.push(s); this.g.scene.add(s, s.target) }
     this.spots.forEach((s, i) => {
       if (s.shadow.mapSize.x !== fine) { s.shadow.mapSize.set(fine, fine); s.shadow.map?.dispose(); s.shadow.map = null }
-      const l = cones[i]; s.shadow.autoUpdate = !!l || !s.shadow.map; if (!l) { s.intensity = 0; return }
+      const l = cones[i]; s.shadow.autoUpdate = !!l || !s.shadow.map; if (!l) { s.intensity = 0; return } l.waits = !s.parent
       s.position.copy(l._w); this._v.copy(l.dir); if (l.on) this._v.applyQuaternion(l.on._ob.quaternion); s.target.position.copy(l._w).add(this._v); s.target.updateMatrixWorld(); s.decay = l.beam ? TORCH + 1.6 : 1.6
       s.color.copy(l.color); s.distance = l.range; s.angle = Math.min(1.5, l.cone / 2); s.intensity = l.power * 60 * l._f
     })

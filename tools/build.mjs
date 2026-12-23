@@ -155,6 +155,8 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   if (voice) { for (const a of voice.assets) put(...a); manifest['data:voices'] = { inline: voice.about } }
   for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
   const icon = catalog.iconsFor([...words, ...icons, ...(voice?.lines ? ['chat'] : [])], words.calls); if (icon) manifest['data:icons'] = { inline: icon }
+  // A torch or another cone light, found or lit later in the game: its shaders are made ready at the start.
+  if (words.calls.has('.torch') || files.some((f) => /\btoward\s*:/.test(fs.readFileSync(f, 'utf8')))) manifest['data:uses'] = { inline: { cones: 1 } }
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].flatMap((m) => m.src ?? []))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
