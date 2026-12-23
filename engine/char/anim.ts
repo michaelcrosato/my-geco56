@@ -132,7 +132,7 @@ export class Animator {
     }
     if (this.hipDrop && this.rig.bones.hips >= 0) this.bones[this.rig.bones.hips].position.y -= this.hipDrop
   }
-  walks(c: Baked) { return c.phase > 0 || /walk|run|sprint|jog|strafe|back|sneak/i.test(c.name) }
+  walks(c: Baked) { return c.phase > 0 || /walk|run|sprint|jog|strafe|back|sneak|lurch|stalk|rush/i.test(c.name) }
 }
 const ones = new Map<number, Float32Array>(); const ONES = (n: number) => { let o = ones.get(n); if (!o) ones.set(n, o = new Float32Array(n).fill(1)); return o }
 

@@ -102,7 +102,7 @@ export class Character extends Entity {
     g.materials.own(this._ob); if (o.color !== undefined) this.model.traverse((x) => { const m = (x as Mesh).material as any; if (m?.color) m.color.set(o.color) })
     this.rig = rigFor(g, model, md.root, md.meta.rig); this.anim = new Animator(this.rig, this.model)
     if (md.meta.style === 'real') this.nerves = new Nerves(this, String(md.meta.tags ?? ''), !!(md.meta as any).twin)
-    this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
+    this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(this.nerves?.beast ? this.nerves.amble : 2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     // Plumes, ears and pointed hats do not keep anybody out of a door.
     this.mover = new Mover(g, this, { radius: this.radius, height: Math.max(this.radius * 2.02, Math.min(this.height, o.control ? 9 : 2.02 /* those who are not played stoop under a door */, this.eye * (fam?.startsWith('toy') ? 1.36 : 1.13))), step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
     this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`); this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
@@ -283,16 +283,18 @@ export class Character extends Entity {
     this.pos.x += x * push * k; this.pos.z += z * push * k; o.pos.x -= x * push * (1 - k); o.pos.z -= z * push * (1 - k)
   }
   /** How hard it is to push aside. */ weight = 1
+  private half = 0
   private steps(dt: number) {
-    const s = this.pacing; if (!this.mover.grounded || s < 1.2 || this.burst) return
-    this.stepT += dt * s; const stride = this.crouching ? 1.4 : clamp(1.05 + s * 0.17, 1.2, 2.6) * (this.height / 1.8)
-    if (this.stepT > stride) { this.stepT = 0; const surface = (this.mover.ground?.data.surface as string) ?? this.g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', surface); if (this.player || this.g.player?.entity && this.dist(this.g.player.entity) < 14) this.g.sfx?.('footstep_' + surface, { at: this, volume: this.crouching ? 0.12 : this.sprinting ? 0.5 : 0.32 }); if (s > 5 && this.player) this.g.fx?.('step', this.pos, { amount: 0.6 }) }
+    const s = this.pacing, beast = this.nerves?.beast; if (!this.mover.grounded || s < (beast ? 0.35 : 1.2) || this.burst) return
+    // Creatures are heard when a foot comes down, however slowly they go.
+    this.stepT += dt * s; const stride = this.crouching ? 1.4 : clamp(1.05 + s * 0.17, 1.2, 2.6) * (this.height / 1.8), half = Math.floor(this.anim.phase * 2)
+    if (beast ? half !== this.half : this.stepT > stride) { this.half = half; this.stepT = 0; const surface = (this.mover.ground?.data.surface as string) ?? this.g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', surface); this.nerves?.tread(clamp(s / 3, 0.5, 1)); if (this.player || this.g.player?.entity && this.dist(this.g.player.entity) < 14) this.g.sfx?.('footstep_' + surface, { at: this, volume: this.crouching ? 0.12 : this.sprinting ? 0.5 : 0.32 }); if (s > 5 && this.player) this.g.fx?.('step', this.pos, { amount: 0.6 }) }
   }
 
   // ---- what the body does while it moves ----
   private want(w: Map<string, number>, k: string, v: number) { if (v > 0) w.set(k, (w.get(k) ?? 0) + v) }
   private layer(dt: number) {
-    const s = this.pacing, target = new Map<string, number>(), m = this.mover; let cycle = 0
+    const target = new Map<string, number>(), m = this.mover, round = this.nerves?.beast && !this.strafe && !this.busy ? this.nerves.round(dt) : 0, s = Math.max(this.pacing, round > 0.3 ? round : 0); let cycle = 0
     const move = (name: string) => { const o = this.opts.moves?.[name]; return o ?? name }
     const act = this.skills.state, pose = POSES[act]; this.anim.rate = 1
     if (pose) { const S = this.skills, moving = Math.abs(S.rate) > 0.3; this.want(target, act === 'climb' || act === 'rope' ? moving ? 'climb' : act === 'rope' && s > 1.5 ? 'rope_hang' : 'climb_idle' : act === 'pound' && S.t < S.span ? 'pound_tuck' : act === 'zip' && this._strap ? 'zip_hang' : pose, 1); if (act === 'climb' || act === 'rope') this.anim.rate = moving ? S.rate * 0.42 : 1 }
@@ -302,10 +304,12 @@ export class Character extends Entity {
     else if (s < 0.25) this.want(target, this.crouching ? 'crouch' : this.blocking ? 'block' : this.rest, 1)
     else {
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), ahead = (this.vel.x * fx + this.vel.z * fz) / s, side = (-this.vel.x * fz + this.vel.z * fx) / s
-      const gait = (n: string, w: number, natural?: number) => { const c = this.clip(n); if (!c || w <= 0) return; this.want(target, n, w); const sp = (natural ?? c.speed) || 2.5; cycle += w * clamp(s / (sp * this.stride), 0.55, 1.9) / c.dur * (n === 'back' || ahead >= -0.3 || !this.strafe ? 1 : 1) }
+      const gait = (n: string, w: number, natural?: number) => { const c = this.clip(n); if (!c || w <= 0) return; this.want(target, n, w); const sp = (natural ?? c.speed) || 2.5; cycle += w * (this.nerves?.beast && !this.strafe ? clamp(s / (sp * this.stride), 0.3, 4.4) : clamp(s / (sp * this.stride), 0.55, 1.9)) / c.dur }
       if (this.crouching) gait('crouch_walk', 1)
       else if (this.strafe && (ahead < 0.75)) {
         const f = clamp(ahead), b = clamp(-ahead), l = clamp(-side), r = clamp(side), t = f + b + l + r || 1; const slow = s <= this.walkSpeed * 1.6, w = (n: string) => slow && this.clip(n + '_walk') ? n + '_walk' : n; gait(slow ? 'walk' : 'run', f / t); gait(w('back'), b / t); gait(w('strafe_left'), l / t); gait(w('strafe_right'), r / t)
+      } else if (this.nerves?.beast) {
+        const [n, own] = this.nerves.gait(s, this.stride), w = clamp(s / 0.4); gait(n, w, own / this.stride); this.want(target, this.rest, 1 - w)
       } else {
         const a = this.walkSpeed, b = this.speed, c = Math.max(this.sprintSpeed, b + 0.1)
         if (s <= a) { gait('walk', clamp(s / Math.max(0.1, a) * 1.4)); this.want(target, this.rest, 1 - clamp(s / Math.max(0.1, a) * 1.4)) } else if (s <= b) { const k = clamp((s - a) / Math.max(0.1, (b - a) * 0.8)); gait('walk', 1 - k); gait('run', k) } else { const k = clamp((s - b) / (c - b)); gait('run', 1 - k); gait('sprint', k) }
@@ -408,13 +412,13 @@ export class Character extends Entity {
   push(v: Vector3) { this.burst = undefined; this.vel.add(v); this.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { this.mover.free = 0.1; this.mover.grounded = false } }
   /** @internal */ _afterHurt(info: Hurt) {
     this._last = info
-    if (info.soft) return; this.g.flashEntity?.(this, info); this.nerves?.hit(info); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
+    if (info.soft) return; this.g.flashEntity?.(this, info); this.nerves?.hit(info); if (this.alive) this.nerves?.cry('hurt'); if (!this.alive || this.busy && info.amount < this.maxHp * 0.25) return
     if (this.can('hit')) this.play(info.amount > this.maxHp * 0.3 && this.can('hit_big') ? 'hit_big' : 'hit', { upper: this.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
   }
   /** @internal */ _afterDeath() {
-    const way = this.nerves?.fall(this._last); this.addTag('corpse'); this.wish.set(0, 0, 0); this.rooted = 1e9; this.anim.stop(undefined, 0.08); this.watching = undefined
+    const way = this.nerves?.fall(this._last); this.nerves?.cry('die'); this.addTag('corpse'); this.wish.set(0, 0, 0); this.rooted = 1e9; this.anim.stop(undefined, 0.08); this.watching = undefined
     if (this.body) for (const c of this.body.colliders) c.setEnabled(false)
-    const stay = this.opts.corpse ?? (this.nerves ? 45 : 4), move = way ?? 'die'; if (this.can(move)) this.play(move, { hold: true, fade: 0.08 }); if (this.nerves) { const t = this.can(move) ? this.timing(move).seconds : 1, at = move === 'fall_knees' || move === 'fall_sit' ? t * 0.9 : t * 0.72; this.g.after(at, () => { if (this.alive) return; this.g.fx?.('thud', this.pos); this.g.sfx?.('body_fall_1', { at: this, volume: 0.9 }) }) }
+    const stay = this.opts.corpse ?? (this.nerves ? 45 : 4), move = way ?? 'die'; if (this.can(move)) this.play(move, { hold: true, fade: 0.08 }); if (this.nerves) { const t = this.can(move) ? this.timing(move).seconds : 1, at = move === 'fall_knees' || move === 'fall_sit' ? t * 0.9 : t * 0.72; this.g.after(at, () => { if (this.alive) return; this.nerves!.thud() }) }
     if (stay <= 0) { this.remove(); return }
     this.g.after(stay, () => { if (!this.alive && !this.data.$stays) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!this.alive && !this.data.$stays) this.remove() } }) })
   }

@@ -6,6 +6,7 @@ import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { Entity, type Hurt } from '../core/entity'
 import { check, fail } from '../core/errors'
+import { woundOf } from '../char/throats'
 import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
@@ -300,7 +301,7 @@ function gapTo(w: Entity, e: Entity) {
 }
 /** Realistic people and creatures bleed; stars and rings are for the others. */
 /** What comes out of realistic bodies: blood, ice, ash or the plaster of a doll. */
-const bleeds = (e: any) => { const n = String(e?.modelName ?? ''); return !/^real_/.test(n) ? undefined : /frozen/.test(n) ? 'wound_ice' : /husk/.test(n) ? 'wound_ash' : /mannequin/.test(n) ? 'wound_dust' : e.nerves?.beast ? 'wound_dark' : 'blood' }
+const bleeds = (e: any) => { const n = String(e?.modelName ?? ''); return /^real_/.test(n) ? woundOf(n, !!e.nerves?.beast) : undefined }
 /** Is a hittable b? */
 const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 
@@ -322,7 +323,7 @@ export const combatPlugin: Plugin = {
       const wide = near ? openAt(near, this.pos, _at) : 0; if (near) this.face(_at); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
       const lunge = o.lunge ?? 0.8, gap = near ? Math.hypot(_at.x - this.pos.x, _at.z - this.pos.z) - wide - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
       if (this.can(move)) this.play(move, { speed, fade: 0.07 })
-      g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
+      g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false && (o.trail || !this.nerves?.beast)) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
       if (!this.player) (g as any)._strikes?.(this, near, lands)
       const broke = T.broke
       g.after(lands, () => {
@@ -340,7 +341,7 @@ export const combatPlugin: Plugin = {
       })
       return true
     }
-    C.stun = function (this: Character, seconds = 1) { if (!this.alive) return; this.rooted = Math.max(this.rooted, seconds); if (this._fightT) { this._fightT.next = Math.max(this._fightT.next, this.g.time + seconds); this._fightT.broke++ } this.blocking = false; this.emit('stun', seconds); this.g.fx?.('dizzy', this, { on: this, seconds }); if (this.can('stun')) this.play('stun', { seconds }) }
+    C.stun = function (this: Character, seconds = 1) { if (!this.alive) return; this.rooted = Math.max(this.rooted, seconds); if (this._fightT) { this._fightT.next = Math.max(this._fightT.next, this.g.time + seconds); this._fightT.broke++ } this.blocking = false; this.emit('stun', seconds); if (!this.nerves) this.g.fx?.('dizzy', this, { on: this, seconds }); if (this.can('stun')) this.play('stun', { seconds }) }
     // Blocking and parrying
     C._beforeHurt = function (this: Character, info: Hurt) {
       const F = this.fight; if (!F || !this.blocking || !info.from) return

@@ -85,7 +85,7 @@ const POSES: [string, number][] = [['scream', 0.42], ['lunge', 0.38], ['listen',
 export function deedsTick(g: Game) {
   if (g.clock.tick % 3) return; const R = roomOf(g)
   for (const e of g.entities) {
-    if (!(e instanceof Character) || !e.alive || e.player || !(e.rest === 'frozen' || e.rest === 'idle' && /^real_(frozen|mannequin)/.test(e.modelName)) || (e as any).brain || (e as any).nerves?.statue || e.pacing > 0.1) continue
+    if (!(e instanceof Character) || !e.alive || e.player || !(e.rest === 'frozen' || e.rest === 'idle' && /^real_(frozen|mannequin)/.test(e.modelName)) || (e as any).brain || (e as any).nerves?.statue || e.pacing > 0.1) { const S = e instanceof Character && R.still.get(e); if (S && S.pose && e.pacing > 0.1) { S.pose.ending = true; S.pose = undefined } continue }
     let S = R.still.get(e); if (!S) R.still.set(e, S = { pose: undefined, unseen: 0, n: e.id, jerk: 0 }); const A = (e as any).anim; if (!A?.play) continue
     const take = () => { const f = 'freeze_' + (1 + (S!.n * 7) % 10), fc = e.can(f) && (e as any).clip(f); if (fc) { S!.pose = A.play({ clip: fc, speed: 0, hold: true, fadeIn: 0.001, w: 1 }); return } for (let j = 0; j < POSES.length; j++) { const [name, at] = POSES[(S!.n * 5 + j) % POSES.length], clip = e.can(name) && (e as any).clip(name); if (clip) { S!.pose = A.play({ clip, t: clip.dur * at, speed: 0, hold: true, fadeIn: 0.001, w: 1 }); return } } }
     if (!A.actions.includes(S.pose) && !e.busy) take()
