@@ -15,7 +15,7 @@ const l = g.level(`
   rooms: { L: 'library' },                         // what a room is for
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Other letters need a legend entry: a function `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }` or `'mark'`. Storeys: an array of maps, lowest first. Best: rooms two to five cells wide.
+**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Other letters need a legend entry: a function `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }` or `'mark'`. Storeys: an array of maps, lowest first. Rooms two to five cells wide look best.
 
 | style | cell, height | rooms |
 |---|---|---|
@@ -40,19 +40,19 @@ const l = g.level(`
 | village · city | 2.5 · 3 | open air: `##` blocks become houses, `_` is grass |
 | blocks · platformer | 2 · 4 | open air: cubes, or platforms over nothing |
 
-**Real and frightening**: the five bold styles. Rooms you do not name differ by themselves. `wear` 0 (new) to 1 (abandoned) works in every style: stains, flaking paint, rust, rubble, lamps that fail; `blood` and `mould` 0 to 1 only if you ask. Power cut: `g.tween(l, { power: 0 }, 1.5)`: lamps stutter out one by one, red emergency lamps come on. Five-line example: page `looks`.
+**Real and frightening**: the five bold styles. Rooms you do not name differ by themselves. `wear` 0 (new) to 1 (abandoned) works in every style: stains, flaking paint, rust, rubble, lamps that fail; `blood` and `mould` 0 to 1 only if you ask. Every room gets lamps for its size; only isolation, holding, switchroom, genshed, coldstore and attic stay dim. Power cut: `g.tween(l, { power: 0 }, 1.5)`: lamps stutter out, red ones come on, shapes stay visible. Example: page `looks`.
 
 **Options**: `dress` 0 to 2 (furniture), `light`, `lamps: '#f88'`, `night`, `wall`, `floor`, `roof` (materials), `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
 
 **You get** `l.at(col, row, floor)`, `l.find('E')` (places), `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power` (all: `g.tween(l, { power: 0.1 }, 2)`), `l.size`, `l.remove()`.
 
-**From above** (`'top'`, `'iso'`) ceilings vanish, walls that hide the floor are cut low, other rooms are quieter (`cut: false`: not).
+**From above** (`'top'`, `'iso'`) ceilings vanish, walls before the floor are cut low, other rooms are quieter (`cut: false`: not).
 
 **Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until no `enemy` is left there and the `g.waves` that `enter` began are over.
 
 **Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })` stands anywhere: `.open() .close() .lock() .unlock()`, `on('open')`.
 
-**Drawn for you** (`at: [x, z]` levels the ground of a `g.world`):
+**Drawn for you** (`at: [x, z]` levels a `g.world`):
 ```ts
 const d = g.dungeon({ style: 'crypt', rooms: 10, keys: 2, secrets: 1, seed: 7,
   enemy: (at, depth) => spawn(at, 20 + depth * 40), treasure: (at, value) => chest(at, value), exit: (at) => boss(at) })

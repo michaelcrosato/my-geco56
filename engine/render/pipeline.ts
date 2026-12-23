@@ -367,7 +367,7 @@ void main() {
   if ( uA.y > 0.0 ) ex *= mix( 1.0, pow( min( 1.0, 0.3 / max( texture( tLum, vec2( 0.5 ) ).g * ex, 1e-4 ) ), 1.0 - 0.75 * min( 1.0, part * 1.6 ) ), smoothstep( 0.2, 0.05, mean ) ); // in the dark the eye follows what is lit: a face in a beam is no white patch
   if ( part > 0.0 ) { // every part of the picture is exposed a little for itself; what is as bright as this point counts most, so that no edge gets a halo
     float me = log( max( lum( col ), 0.0 ) + 0.002 ), s = 0.0, w = 0.0; for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ ) { float t = texture( tPart, q + vec2( x, y ) * uPart.zw * 1.6 ).a, k = exp( -abs( t - me ) * 0.7 ) * float( ( 2 - abs( x ) ) * ( 2 - abs( y ) ) ); s += t * k; w += k; }
-    float d = s / w + log( ex ) + 2.35; ex *= exp( part * ( d < 0.0 ? 2.1 * ( 1.0 - exp( d * 0.42 ) ) : -2.3 * ( 1.0 - exp( -d * 0.5 ) ) ) );
+    float d = s / w + log( ex ) + 2.35; ex *= exp( part * ( d < 0.0 ? 2.1 * ( 1.0 - exp( d * 0.42 ) ) : mix( -0.7, -2.3, smoothstep( 0.3, 0.06, mean ) ) * ( 1.0 - exp( -d * 0.5 ) ) ) );
   }
   if ( back > 0.0 ) { vec3 haze = gFogColor + 1e-4; haze = mix( vec3( 1.0 ), haze / lum( haze ), 0.55 ) * mean * 1.15; float l = lum( col ); back *= 1.0 - 0.72 * smoothstep( 1.6, 6.0, l / mean ); col = mix( mix( col, vec3( l ), back * 0.6 ), haze * ( 0.75 + 0.25 * l / ( l + mean ) ), back * 0.62 ); } // the backdrop: less colour, less contrast, towards the haze; fire and lamps keep theirs
   float vg = smoothstep( 1.02, 0.2, length( c * vec2( mix( 1.0, asp, 0.35 ), 1.0 ) ) * 1.15 ); col *= ex; col *= 1.0 - min( uC.z * 1.3, 0.96 ) * ( 1.0 - vg * vg ) * mix( 0.35, 1.0, smoothstep( 0.0, 0.3, lum( col ) ) ); // the edges of the picture dim what is lit there more than what is dark anyway
