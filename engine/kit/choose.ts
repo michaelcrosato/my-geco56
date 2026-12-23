@@ -156,9 +156,9 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
     for (const wider of [1, 1.12, 1.26, 1.42, 1.6, 1.8, 2.05]) { if (!strip) break; rx = ry = Math.max(tight, even0) * wider; if (rx > Math.min(W, H) * 0.47) break; strip = false; ok = []; // the longest free stretch of the circle around the reach
       for (let i = 0; i < N; i++) ok.push(free(...pt(i / N * Math.PI * 2 - Math.PI / 2))); const run = (from: number, to: number) => { let l = 0, q = pt(from / N * Math.PI * 2 - Math.PI / 2); for (let i = from + 1; i <= to; i++) { const r = pt(i / N * Math.PI * 2 - Math.PI / 2); l += Math.hypot(r[0] - q[0], r[1] - q[1]); q = r } return l }
       const all = ok.every(Boolean); let bf = 0, bt = 0, score = -1; if (all) { bf = -N / 2; bt = N / 2; score = run(bf, bt) } else for (let i = 0; i < N; i++) { if (!ok[i] || ok[(i + N - 1) % N]) continue; let j = i; while (ok[(j + 1) % N] && j - i < N) j++; const l = run(i, j); if (l > score) { score = l; bf = i; bt = j } }
-      const need = gap * (n - (all && n > 2 ? 0 : 1)); if (score < need) strip = true
+      const need = gap * (n - (all && n > 2 ? 0 : 1)), room = all ? score : Math.min(score, run(0, N) - gap) /* the ends of a long stretch must not meet */; if (room < need) strip = true
       else { // beads lie side by side, in the middle of that stretch or at the top of the whole circle
-        const even = all && score < gap * n * 1.6 ? score / n : Math.min(gap * 1.12, score / Math.max(1, n - (all ? 0 : 1))), total = even * (n - 1); let skip = Math.max(0, (score - total) / 2), l = 0, k = 0, q = pt(bf / N * Math.PI * 2 - Math.PI / 2); if (all && even * n >= score - 1) skip = 0; if (skip <= 0) spots[k++] = q
+        const even = all && score < gap * n * 1.6 ? score / n : Math.min(gap * 1.12, room / Math.max(1, n - (all ? 0 : 1))), total = even * (n - 1); let skip = Math.max(0, (score - total) / 2), l = 0, k = 0, q = pt(bf / N * Math.PI * 2 - Math.PI / 2); if (all && even * n >= score - 1) skip = 0; if (skip <= 0) spots[k++] = q
         for (let i = bf * 4 + 1; i <= bt * 4 && k < n; i++) { const r = pt(i / 4 / N * Math.PI * 2 - Math.PI / 2); l += Math.hypot(r[0] - q[0], r[1] - q[1]); q = r; while (k < n && l >= skip + even * k) spots[k++] = r } while (k < n) spots[k++] = q
       }
     }

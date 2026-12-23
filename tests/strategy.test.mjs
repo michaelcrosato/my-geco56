@@ -82,3 +82,17 @@ test('dark words on a plate have no shadow, bare words on the picture have one',
   const s = await play(`g.hud.html('card', '<div style="background:#fff;color:#222;padding:8px">Paper</div>'); g.hud.html('plate', '<b>Dark plate</b>'); g.hud.html('bare', '<b>Bare</b>', { plate: false }); g.hud.html('own', '<div style="background:#fff;color:#222;padding:8px">Mine</div>', { plate: false })`, { page: { width: 640, height: 360 } }); await s.run(0.5)
   assert.deepEqual(await s.page.evaluate(() => [...document.querySelectorAll('.h-html')].map((e) => getComputedStyle(e).textShadow === 'none')), [true, true, false, true]); await s.close()
 })
+
+test('every biome has its own hour, plate and undergrowth; streams fall over the rim; a wrong place for a name is told', async () => {
+  const hours = new Set(); for (const biome of ['meadow', 'snow', 'volcano']) {
+    const s = await play(`g.board({ biome: '${biome}', edge: 'table', name: 'Old Hill', size: [24, 16], paths: [${ROAD}], water: [[[-14, 7], [-9, 5], [-6, 9.5]]], plots: 5 })`, { config: CONTROLS }); await s.run(0.5)
+    const r = await s.eval((g) => { const n = {}; g.scene.traverse((o) => { n[o.name] = (n[o.name] ?? 0) + 1 }); return { n, hour: Math.round(g.sky.now.hour) } }); hours.add(r.hour); for (const k of ['board plate', 'board plinth', 'board things', 'board falls']) assert.equal(r.n[k], 1, `${biome}: ${k}`); assert.ok(r.n.puppets > 5); assert.deepEqual(await s.errors(true), []); await s.close()
+  } assert.equal(hours.size, 3)
+  const t = await play(`g.board({ edge: 'sea', name: 'Old Hill' })`, { config: CONTROLS }); assert.match((await t.errors(true)).join('\n'), /edge: 'table'/)
+})
+test('a press beside an open ring closes it and does what it hit: Start, pause', async () => {
+  for (const [what, done] of [['.g-siege button:not(.p)', (g) => g.sieges[0].n === 1], ['.ui-pause', (g) => !!g.ui.shell.pausing]]) for (const device of [undefined, 'phone']) {
+    const s = await play(`${BOARD} g.builder({ kinds: { archer: {}, cannon: {} } }); g.siege({ waves: 3 })`, { config: CONTROLS, device, page: device ? undefined : { width: 1280, height: 720 } }); await s.run(0.5); await s.eval((g) => { void g.builders[0].open(g.boards[0].plots[3]) }); await steps(s, 24); assert.equal(await beads(s), 2)
+    const at = await s.page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, what); if (device) await s.page.touchscreen.tap(...at); else await s.page.mouse.click(...at); await steps(s, 12); assert.equal(await beads(s), 0); assert.ok(await s.eval(done), `${what} on ${device ?? 'computer'}`); await s.close()
+  }
+})

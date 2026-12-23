@@ -14,7 +14,7 @@ game({
   },
 })
 ```
-By itself: a ring of choices beside plot and reach (a strip on upright phones), prices, scaffolding, three stages, selling, pictures of who comes next, a button to call them early for coins, bosses with an entrance, a castle, stars.
+By itself: a small ring of choices round the plot (a press beside it closes it and does what it hit), prices, stages, selling, pictures of who comes next, a button to call them early for coins, bosses with an entrance, a castle, stars.
 
 ## g.builder
 **Ready towers**: `archer` quick, hits fliers · `cannon` crowds, ground only · `mage` through armour · `frost` slows · `ballista` far, strong · `tesla` jumps to three · `mortar` lobs very far · `fire` burns all close by · `mint` earns · `banner` speeds up its neighbours. Change any number: `sniper: { like: 'ballista', label: 'Sniper', cost: 120, color: '#c0392b', turret: { range: 9, damage: 80 } }`; later stages follow in proportion.
@@ -42,10 +42,10 @@ const town = g.builder({
 - Two roads: two `paths` on the board. `road: 1` in a wave takes the second only.
 
 ## Balance
-`./geco play my-game --auto --each levels` plays every level on every difficulty with a careful and a clumsy builder and says who holds it, with how many lives, and who gets through.
-- **The clumsy one must win level one on Easy**, best with lives to spare; the careful one every level on Normal; Hard may beat both.
-- Too hard: more starting money, a longer road, fewer foes in waves one to three. Too easy: `hp: 1.3` on late waves.
-- One new thing per wave, and the tower against it before.
+`./geco play my-game --auto --each levels` plays every level on every difficulty with a careful and a clumsy builder and says `Fits`, `Too easy` or `Too hard: jump from level 1 to 2`, with the numbers to change. Go on until it fits:
+- **Level one**: the clumsy builder wins on Easy and Normal and loses a few lives. **Each later level** costs a little more. **The last one** on Normal leaves the careful builder about a third of the lives; Hard may beat both.
+- `waves: 10` follows that curve by itself through `menu.levels`. Your own lists: raise `hp` on late waves (1.2 to 1.6 in level one, up to 2.5 in the last), give 20 to 40 more gold per level.
+- One new thing per wave, the tower against it before.
 
 ## Parts
 ```ts
@@ -55,9 +55,8 @@ const t = post.turret({ range: 5, rate: 1.5, damage: 8, pick: 'strong', can: (e)
 g.picker({ from: 'villager', pick: (e, player) => select(e), miss: (at) => order(at) })                // choose anything on the board
 const id = await g.wheel(villager, [{ id: 'chop', icon: 'axe', label: 'Chop', text: 'Wood for the hut' }, { id: 'dig', icon: 'shovel', label: 'Dig', off: 'No clay here' }, { id: 'away', icon: 'exit', label: 'Send away', hold: true }], { money: () => g.state.gold })
 ```
-All of it serves several players on one screen and online: each has a cursor and a ring; `pick` tells who.
+Several players, on one screen or online, each have a cursor and a ring; `pick` tells who.
 
 ## Pitfalls
 - `controls` needs `pointer`, `confirm` and `cancel`; they show no touch buttons, a tap does it. Stick, arrows and remote step from place to place, keys 1 to 9 choose.
-- The board places the camera. Leave `g.camera` alone, or say `camera: false`.
 - `g.siege` ends the round itself: do not call `g.win` as well.
