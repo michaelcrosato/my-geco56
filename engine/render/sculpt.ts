@@ -369,7 +369,7 @@ function smoothNormals(r: Raw) {
     for (let i = 0; i < n; i++) {
       const f = i - (i % 3), la = len[f / 3]; if (la < 1e-12) continue; const ax = fn[f] / la, ay = fn[f + 1] / la, az = fn[f + 2] / la, p = at[i]; let x = 0, y = 0, z = 0
       for (let k = start[p]; k < start[p + 1]; k++) { const o = round[k], lb = len[o / 3]; if (lb > 1e-12 && (fn[o] * ax + fn[o + 1] * ay + fn[o + 2] * az) / lb >= cos) { x += fn[o]; y += fn[o + 1]; z += fn[o + 2] } }
-      const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; let v = head[p]
+      let l = Math.sqrt(x * x + y * y + z * z); if (l < la * 0.02) { x = ax; y = ay; z = az; l = 1 } x /= l; y /= l; z /= l; let v = head[p]
       while (v >= 0 && !(Math.abs(nor[v * 3] - x) < 0.015 && Math.abs(nor[v * 3 + 1] - y) < 0.015 && Math.abs(nor[v * 3 + 2] - z) < 0.015 && same(v, i))) v = next[v]
       if (v < 0) { v = made; next[v] = head[p]; head[p] = v; put(i, x, y, z) } idx[used++] = v
     }

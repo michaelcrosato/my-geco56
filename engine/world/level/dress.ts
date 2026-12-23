@@ -9,12 +9,12 @@ import type { LampOptions } from './fixtures'
 import type { Bay } from './shell'
 import type { Level, Pose } from './level'
 import { FURNITURE, WALL as ON_WALL } from './furniture'
-import { FACES, FLOOR as STANDS, FULL, KITS, kindOf, LEANS, LIES, LIKE, ROOM_KIT, SCALE, SETS, USED } from './sets'
+import { DULL, FACES, FLOOR as STANDS, FULL, KITS, kindOf, LEANS, LIES, LIKE, ROOM_KIT, SCALE, SETS, USED } from './sets'
 import { LAMP_IN, SCREENS } from './fixtures'
 import type { LevelThing } from './things'
 import TOPS from './tops.json'
 
-const WALL = 1, WAY = 2, TAKEN = 4, FLATS = TOPS as unknown as Record<string, [y: number, x: number, z: number, w: number, d: number, clear: number][]>
+const WHITE = new Color(1, 1, 1), WALL = 1, WAY = 2, TAKEN = 4, FLATS = TOPS as unknown as Record<string, [y: number, x: number, z: number, w: number, d: number, clear: number][]>
 /** Tools that lie on the floor, for nobody stands them on their head. */
 const LONG = /^(pickaxe|axe|sword|spear|shovel|hammer|torch)/
 /** Which parts of a storey's floor are free, in squares of a quarter metre. */
@@ -80,8 +80,10 @@ export class Dresser {
   put(name: string, x: number, z: number, yaw = 0, o: ThingOptions = {}): boolean {
     if (!this.has(name)) return false; name = this.real(name); if (SETS[name]) return this.group(name, x, z, yaw, undefined, o); const k = o.scale ?? 1, [w, h, d] = this.size(name), gap = o.gap ?? 0.02
     if (!o.free && !o.y) { const hit = this.space.box(x, z, w * k / 2 + gap, d * k / 2 + gap, yaw); if (hit & (o.force ? WALL | TAKEN : o.with ? WALL | WAY : WALL | WAY | TAKEN)) return false; this.space.box(x, z, w * k / 2, d * k / 2, yaw, TAKEN) }
-    const t = this.last = this.level.place(name, x, this.y + (o.y ?? 0) + (o.lie ? w * k / 2 : 0), z, yaw, { room: this.room.id, scale: k, roll: o.lie ? Math.PI / 2 : 0, solid: o.solid ?? (!o.free && !((o.y ?? 0) > 0.05) && h * k > 0.3), low: o.shade !== false && !((o.y ?? 0) > 0.05) && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); if (t && !o.lie && this.kit && !this.deep) this.decks.set(t, {}); return true
+    const t = this.last = this.level.place(name, x, this.y + (o.y ?? 0) + (o.lie ? w * k / 2 : 0), z, yaw, { room: this.room.id, scale: k, roll: o.lie ? Math.PI / 2 : 0, solid: o.solid ?? (!o.free && !((o.y ?? 0) > 0.05) && h * k > 0.3), low: o.shade !== false && !((o.y ?? 0) > 0.05) && h * k > 0.2, far: o.far, tint: o.tint ?? this.dull(name), floor: this.room.floor }); if (t && !o.lie && this.kit && !this.deep) this.decks.set(t, {}); return true
   }
+  /** Colours fade where a place is worn. */
+  private dull(name: string): Color | undefined { const c = this.kit && this.level.wear > 0.3 ? DULL[name] : undefined; return c ? new Color(c).lerp(WHITE, 0.25 + 0.3 * this.rng.next()) : undefined }
   /** Bays of wall nobody has used, longest free stretch from doors first or in random order. */
   free(want: (b: Bay) => boolean = () => true) { return this.rng.shuffle(this.bays.filter((b) => !b.hole && !b.pool && !this.used.has(b) && want(b))) }
   /** Puts a thing with its back to a wall, somewhere along a bay. */
@@ -128,6 +130,7 @@ export class Dresser {
       const n = one(names); if (!n || (!wall && LEANS.test(n))) continue; const p = this.pose(n), [a, , b] = p.size, first = side || (this.rng.chance(0.5) ? 1 : -1), lean = LEANS.test(n), gap = this.rng.range(0.04, 0.14), turn = lean || b > 0.9 ? 0 : this.rng.range(-0.22, 0.22)
       for (const e of [first, -first]) { const [u, v] = at(e * (end[e] + gap + a / 2), -d / 2 + out + b / 2 + (lean ? 0.12 : 0)); if (!this.fits(u, v, a, b, yaw + turn, this.room.cells.length < 6)) continue; this.space.box(u, v, a / 2, b / 2, yaw + turn, TAKEN); this.lay(n, u, v, yaw + turn, 0, undefined, lean ? { ...p, pitch: -0.13 } : p); end[e] += gap + a; if (/crate|cardboard/.test(n) && this.rng.chance(0.45)) this.stack(this.last!, n); break }
     }
+    for (const [names, out, side = 0] of s.before ?? []) { const n = one(names); if (!n) continue; const p = this.pose(n), r = Math.max(p.size[0], p.size[2]) / 2, [u, v] = at(side, d / 2 + Math.max(out, r * 0.75)); if (!(this.space.box(u, v, r * 0.8, r * 0.8, 0) & (WALL | TAKEN))) this.level.place(n, u, this.y, v, yaw + this.rng.range(-0.8, 0.8), { pose: p, room: this.room.id, floor: this.room.floor, far: 40 }) }
     const low = one(s.under); if (low) { const [a, b, e] = this.size(low), flat = b > e * 1.3, p = flat ? { size: [a, e, b] as [number, number, number], k: 1, pitch: Math.PI / 2, roll: 0, lift: e / 2, along: -b / 2, aside: 0 } : this.pose(low), [u, v] = at(this.rng.range(-0.05, 0.12), this.rng.range(-0.1, d / 2 - (flat ? b : e) / 2 + 0.12)); this.lay(low, u, v, yaw + this.rng.range(-0.15, 0.15) + (a > w ? Math.PI / 2 : 0), 0, undefined, p) }
     if (/crate|cardboard/.test(main) && this.rng.chance(0.5)) this.stack(t, one(s.main)!); this.deep = was; if (s.lamp) { const [kind, side, power, color] = s.lamp, f = FLATS[main]?.[0]; if (f && this.lamps < 3) { this.lamps++; const [u, v] = at(side * (f[3] / 2 - 0.14), f[2] - f[4] * 0.22); this.lamp(kind, u, f[0], v, yaw - side * 0.6, { power, color, on: t }) } }
     if (s.bears || s.top || !FULL.test(main)) this.deck(t, (s.bears ?? []).map((n) => one(n) ?? n), s.top, s.n); if (s.over && wall) { this.hang([s.over[0]].flat().find((n) => this.has(n)) ?? '', wall, Math.min(s.over[1], this.tall - 0.5), clamp(0, -wall.left + 0.3, wall.right - 0.3)); this.used.add(wall) } this.last = t; return true
@@ -142,7 +145,7 @@ export class Dresser {
     return h < Math.min(w, d) * 1.2 ? { size: [w, h, d], k, pitch: 0, roll: 0, lift: -low, along: 0, aside: 0 } : d <= w ? { size: [w, d, h], k, pitch: Math.PI / 2, roll: 0, lift: d / 2, along: -(low + h / 2), aside: 0 } : { size: [h, w, d], k, pitch: 0, roll: Math.PI / 2, lift: w / 2, along: 0, aside: low + h / 2 }
   }
   private lay(name: string, x: number, z: number, yaw: number, y: number, on?: LevelThing, pose = this.pose(name)) {
-    const big = !on && pose.size[1] > 0.3, l = this.level, t = this.last = l.place(name, x, this.y + y, z, yaw, { pose, on, room: this.room.id, floor: this.room.floor, far: on ? 28 : 45, solid: big, low: !on && pose.size[1] > 0.2 }); if (!t) return
+    const big = !on && pose.size[1] > 0.3, l = this.level, t = this.last = l.place(name, x, this.y + y, z, yaw, { pose, on, room: this.room.id, floor: this.room.floor, far: on ? 28 : 45, solid: big, tint: this.dull(name), low: !on && pose.size[1] > 0.2 }); if (!t) return
     // Lanterns burn, screens flicker: a few of them in a room.
     const lamp = LAMP_IN[name], screen = SCREENS[name]; if (lamp && this.lamps < 3 && this.rng.chance(0.85)) { this.lamps++; this.level.fixture(lamp, x, this.y + y, z, yaw, this.room, { model: false, on: t }) }
     if (screen && this.lamps < 3 && this.rng.chance(0.7)) { this.lamps++; const [u, v, f, w, h, lean, color] = screen, k = pose.k, c = Math.cos(yaw), s = Math.sin(yaw), X = (a: number, b: number) => x + (a * c + b * s) * k, Z = (a: number, b: number) => z + (b * c - a * s) * k; t.stills.push(...l.stills.box({ tint: '#0a0c0e', glow: color, power: 0.9, rough: 0.3 }, w * k, h * k, 0.004, X(u, f), this.y + y + v * k, Z(u, f), { yaw, pitch: lean, round: 0, room: this.room.id, far: 40 })); this.level.fixture('screen', X(u, f + 0.3), this.y + y + v * k, Z(u, f + 0.3), yaw, this.room, { color, on: t, sure: true }) }
@@ -183,10 +186,12 @@ export class Dresser {
   /** The last touch: small things on whatever is still bare, and something to walk round where a large room is empty in the middle. */
   finish() {
     // Walls that are still bare get what one finds in such a place, each once.
-    const like = LIKE.find((l) => l.rooms.test(this.room.theme)); if (this.kit && like) { const hall = this.room.kind === 'corridor', bays = this.free((b) => b.left + b.right > 0.9), list = this.rng.shuffle(like.side.filter((n) => this.has(n) && !(this.era === 'old' ? /radiator|cabinet_files/ : /sheeted/).test(n) && !(this.level.o.style === 'house' && /fire_ext|boxes|trunk/.test(n)) && !this.level.things.some((t) => t.room === this.room && t.name === n))); let left = Math.round(bays.length * (hall ? 0.22 : 0.5)); for (const b of bays) { if (left <= 0 || !list.length) break; if (this.back(list[list.length - 1], b, this.rng.range(-0.3, 0.3))) { list.pop(); left--; this.used.add(b) } } }
+    const like = LIKE.find((l) => l.rooms.test(this.room.theme)); if (this.kit && like) { const hall = this.room.kind === 'corridor', bays = this.free((b) => b.left + b.right > 0.9), list = this.rng.shuffle(like.side.filter((n) => this.has(n) && !(this.era === 'old' ? /radiator|cabinet_files/ : /sheeted/).test(n) && !(this.level.o.style === 'house' && /fire_ext|boxes|trunk/.test(n)) && !this.level.things.some((t) => t.room === this.room && t.name === n))); const side = hall ? this.side : undefined; let left = Math.round(bays.length * (hall ? 0.4 : this.level.wear > 0.3 ? 0.85 : 0.5)); for (const b of side ? bays.filter(side) : bays) { if (left <= 0 || !list.length) break; if (this.back(list[list.length - 1], b, this.rng.range(-0.3, 0.3))) { list.pop(); left--; this.used.add(b) } } }
     if (this.kit && like) for (const name of this.empty(like.isle)) { let best: [number, number] | undefined, far = 1.05; for (const c of this.room.cells) for (const [a, b] of [[0, 0], [0.5, 0.5]]) { const x = c.pos.x + a * this.level.cell, z = c.pos.z + b * this.level.cell; for (let q = far; q < 2.6; q += 0.25) { if (this.space.box(x, z, q, q, 0) & 7) break; far = q + 0.01; best = [x, z] } } if (!best) break; this.put(name, best[0], best[1], this.rng.int(0, 3) * Math.PI / 2 + this.rng.range(-0.35, 0.35)) }
     for (const [t, q] of [...this.decks]) if (!FULL.test(t.name)) this.deck(t, [], q.top, q.n); this.decks.clear()
   }
+  /** Corridors are furnished along one side, so that nobody has to weave through them. */
+  readonly side = (b: Bay): boolean => { const e = this.w >= this.d ? b.nz : b.nx; return Math.abs(e) < 0.5 || (e > 0) === this.room.id % 2 > 0 }
   private empty(isle: string[]) { const n = this.room.kind === 'corridor' || this.room.outside ? 0 : Math.min(3, Math.floor((this.w * this.d - 16) / 18)); return this.rng.shuffle(isle.filter((q) => this.has(q))).slice(0, Math.max(0, n)) }
   /** Sets things out on a flat top: w × d metres around x, z at height y. */
   top(names: string[], n: number, x: number, z: number, yaw: number, w: number, d: number, y: number) {

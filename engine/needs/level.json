@@ -1563,6 +1563,7 @@
    "model:real_toolbox",
    "model:real_tyre",
    "model:real_vase_3",
+   "model:real_wrench",
    "texture:worn_scans",
    "ambience:dungeon"
   ],
@@ -1634,6 +1635,7 @@
    "model:real_tyre",
    "model:real_vase_brass",
    "model:real_welding_cart",
+   "model:real_wrench",
    "texture:worn_scans",
    "ambience:wind"
   ],
