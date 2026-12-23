@@ -37,3 +37,8 @@
 26. First person: the rival had gloved hands with torch and pistol, muzzle kick, a death camera that turns to the killer, slatted views from inside a locker. Ours: stiff hands, weak weapon feedback.
 27. The typewriter font is small and hard to read; "Start over" acts without asking, right beside "Continue"; goal markers lie over the lower view on a phone.
 28. Paper notes as real documents, a map with the notes on it, a tip and the killer's name on every death: the rival had them, ours had not.
+
+## Round j2 (after the fourth round)
+29. Horror (0:2, slight and clear; 7.22 / 7.71): much of the place too dark to read rooms and attackers, even with the power back; a new game opens looking at a black ceiling; damage comes without a cue; hands large and clumsy; way marks and hands clutter the view, marks lie over the ammo count; note paper with visible tiling and a fallback font; camera clips into props; dying sends back wounded or without key and gun.
+30. Tower defence (0:2, both slight; 7.74 / 7.97): boards flat and empty (repaired since), grey range disc (repaired), build menu left open over Game Over (repaired), key hint over the Menu button, huge mouse picture in the button list (repaired), banners over the board, few distinct fight sounds.
+31. Brawl (2:0, both slight; 7.63 / 7.39): on a phone the online lobby's cards cover part of the room code (repaired), figures cropped at the head (repaired), rounds between computers drag on (repaired), names in the display tiny, second keyboard player swaps the first to the arrows (repaired).

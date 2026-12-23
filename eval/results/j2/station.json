@@ -1,0 +1,152 @@
+{
+  "brief": "station",
+  "one": ".eval/base1/baseline-station",
+  "two": ".eval/e2/engine-station",
+  "judges": 2,
+  "prefer": {
+    "one": 2,
+    "two": 0
+  },
+  "clear": [
+    "slight",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 8.3,
+      "two": 6.85
+    },
+    "motion": {
+      "one": 7.4,
+      "two": 6.9
+    },
+    "play": {
+      "one": 7.45,
+      "two": 6.8
+    },
+    "content": {
+      "one": 8,
+      "two": 8.3
+    },
+    "sound": {
+      "one": 7.15,
+      "two": 7.4
+    },
+    "interface": {
+      "one": 7.9,
+      "two": 7.2
+    },
+    "devices": {
+      "one": 7.65,
+      "two": 7.45
+    },
+    "soundness": {
+      "one": 7.85,
+      "two": 6.85
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 8.2,
+        "motion": 7,
+        "play": 7.2,
+        "content": 7.7,
+        "sound": 7,
+        "interface": 7.8,
+        "devices": 7.7,
+        "soundness": 7.8
+      },
+      "two": {
+        "looks": 6.9,
+        "motion": 7.2,
+        "play": 6.8,
+        "content": 8.4,
+        "sound": 7.7,
+        "interface": 7.2,
+        "devices": 7.5,
+        "soundness": 7
+      },
+      "prefer": "one",
+      "clear": "slight",
+      "why": "[one] looks and feels more like a finished commercial game: its rooms are readable and beautifully lit, and exploring, solving and hiding fit together well. [two] has the better story, scarier creatures and a more ambitious last act, which makes it a close call. Its murky interiors, unclear damage and cluttered view make it more frustrating to play, so I would recommend [one] by a small margin.",
+      "worst": {
+        "one": [
+          "The Listener patrols the narrow corridors after the power returns and killed me repeatedly on the way to the bulkhead",
+          "Finding the exact spot for a prompt, such as the fuel primer, can be fiddly",
+          "HUD, map and menu text is small on a phone or a TV"
+        ],
+        "two": [
+          "Much of the station is so dark that rooms and attackers are hard to read, even after power is restored",
+          "Damage often arrives without a clear cue, and checkpoints can bring you back wounded",
+          "Waypoints and large hands clutter the view, and markers overlap the ammo count"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has crisp, well composed rooms: peeling plaster and tile, a warm desk lamp, red emergency lights, a green-lit radio room and a lab with glowing specimen tanks, and restoring power visibly relights the station. [two] has superb creature close-ups and a moody ice field with chairs and lamp posts, but most interiors are near black, muddy and blocked by two large hands.",
+        "motion": "[one] has a solid held torch, swinging doors, a slatted view from inside lockers and a falling death camera, but its Listener looks slighter in full light. [two] has frozen crew that lurch closer in the dark, a towering Listener, crawling moths, revolver recoil and colour draining from the picture when hurt; hits often land without a clear cue.",
+        "play": "[one] rewards looking: the keypad code is on a mess hall banner, the generator needs fuel, breakers and starter in order, then you must hide; crouching past the Listener worked where walking got me killed. [two] has equally clear creature rules plus cans, flares and a revolver, but its waypoints lead you by the nose and creatures drain health in darkness you can barely read.",
+        "content": "[one] has a large mapped station, three creatures, notes, lockers, flares, medkits and three difficulties; I reached the lab, radio room and locked airlock but not an ending. [two] goes further: a station, a lower level, a return trip and an outdoor ice level, a real twist about Mara, a choice on the radio and a timed stand until the plane lands; I died just before boarding, so I saw no ending screen.",
+        "sound": "[one] plays a continuous ambient bed at about -17 to -10 dB, louder and bass heavy once the generator runs, with captions that give the direction of the clicking. [two] sits at about -25 to -18 dB with a changing mix, and measured differently while the radio lines were on screen; it has a separate voice volume. Both were measured, not heard by ear.",
+        "interface": "[one] has a restrained, elegant title, a map with notes, control help for keyboard, controller and touch, and a sparse HUD, though text is small and two menu rows can look selected at once. [two] has a characterful typewriter style, objective signs, button remapping and text size, but its markers clutter the view and overlap the ammo count, and E opens notes without closing them.",
+        "devices": "Both ran at 60 frames per second in the 1920x1080 and phone windows, moved and looked by touch, and showed controller prompts. [one]'s touch layout is cleaner and shows buttons only when needed; [two]'s has labelled buttons but they crowd the picture along with the markers.",
+        "soundness": "Neither game logged an error or got stuck. In [one] the torch beam clips into a small disc when pressed against a door. In [two] closing a note with Escape released the mouse, and the click to take it back fired a scarce round."
+      },
+      "minutes": 45,
+      "tokens": 15552190
+    },
+    {
+      "one": {
+        "looks": 8.4,
+        "motion": 7.8,
+        "play": 7.7,
+        "content": 8.3,
+        "sound": 7.3,
+        "interface": 8,
+        "devices": 7.6,
+        "soundness": 7.9
+      },
+      "two": {
+        "looks": 6.8,
+        "motion": 6.6,
+        "play": 6.8,
+        "content": 8.2,
+        "sound": 7.1,
+        "interface": 7.2,
+        "devices": 7.4,
+        "soundness": 6.7
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "Both are complete, well written horror games with the same three creature ideas and several endings, and [two] has the bolder story twist and one more ending. [one] looks clearly better and stays readable in the dark, saves more fairly, runs more smoothly and has more varied places and tasks. It feels like a finished commercial game, while [two] feels like a strong one with rough edges.",
+      "worst": {
+        "one": [
+          "The flashlight drains fast and the dark itself kills, which punishes slow exploring",
+          "The garage finale stacks Listener, Still and moths around the snowcat and killed me several times",
+          "Small rough spots: upside-down console text, small text on a TV, unlabelled touch icons"
+        ],
+        "two": [
+          "Dying before the lift sends you back to the start of the floor without key, gun or fuses",
+          "Often too dark to read, and a new game opens staring at a black ceiling",
+          "Rough finish: tiled note paper with a fallback font, clumsy hands, camera clipping into props"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has strong moments (red-lit medbay, screaming frozen crew caught in the lamp, chairs on the ice), but much of it is crushed to near black, the hands are lumpy and low health turns the picture grey and red. [one] has a consistent, readable look: peeling corridors, checkered mess hall, magenta greenhouse, teal drill hall, a snowstorm with volumetric lamps, a detailed glove, torch and pistol, and a very good gaunt Listener.",
+        "motion": "[two] has doors, a lift ride, muzzle smoke, creatures that freeze in light and a short plane cutscene, but fairly stiff hands and plain hits. [one] adds a wake-up move, a camera that turns and falls towards the killer, recoil and reload, moths circling lamps and flares, a rising garage door and a drive-out into an aurora ending.",
+        "play": "Both have the same trio (blind Listener, crew that move in the dark, moths drawn to light) with lockers, throwables and noise meters. [two]'s first floor has no checkpoint before the lift, so each death there cost the key, gun and fuses, and moths drain health quickly. [one] saved often (Security, generator, garage), sneaking past the Listener worked where running got me killed, and the code door, generator start-up and garage siege vary the pace.",
+        "content": "[two]: station, the Bore below it and the ice outside, 12 papers, the twist that radio voice Mara died 18 days ago, a pilot choice and 4 endings; finished with 'Carrier' in 16:51. [one]: 18 areas including yard, garage and drill hall, 14 well written notes, a code puzzle, three difficulties and 3 endings; finished with 'Passenger' in 19:09.",
+        "sound": "Measured, not heard. [two]: continuous beds around -20 to -24 dB with 3 to 8 onsets per few seconds, no clipping, and a separate voices slider. [one]: continuous beds around -14 to -27 dB, peaks up to -9 dB at the ending, whispers and clicking that follow the creatures, and directional sound captions such as 'Clicking, behind'.",
+        "interface": "[two] has an atmospheric title, waypoints, a plan, remappable buttons, text size and a good results page, but notes use a mismatched fallback monospace on a visibly tiled paper, and the phone help shows a cheerful man in overalls. [one] has a clean, consistent set: difficulty choice, map with notes, help tabs per device, captions, field of view and brightness, and elegant notes; its text is small on a TV.",
+        "devices": "Keyboard and mouse, touch and controller all worked in both, with matching button prompts. [two] has labelled touch buttons that light up with the current action but covers more of the phone screen. [one] has a sparse icon layout that adds buttons as items are found, though the icons are unlabelled.",
+        "soundness": "Neither game logged an error. [two] ran at 56 to 58 fps with 52 to 61 ms worst frames, a new game from the title left the view stuck on the ceiling until moved (seen on computer and phone), and the camera clipped into coats. [one] ran at 61 fps with about 20 ms worst frames on the computer and 47 fps in the phone view; its drill hall console text appeared upside down."
+      },
+      "minutes": 49.2,
+      "tokens": 16258515
+    }
+  ],
+  "total": {
+    "one": 7.71,
+    "two": 7.22
+  }
+}
