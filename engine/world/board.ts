@@ -86,7 +86,7 @@ export class Board {
     if (this.edge === 'table' || this.edge === 'clouds') { this.rim(); falls(this, this.streams, o.stream ?? 1.7, this.edge === 'table' ? TABLE_Y : -5.5) }
     this.bridges(); for (const p of this.lots) this.plots.push(this.site(p.x, p.z, pr))
     this.plants = new Plants(g, { height: (x: number, z: number) => this.height(x, z), gradient: (x: number, z: number, out = { x: 0, z: 0 }) => { const e = 0.2; out.x = (this.height(x + e, z) - this.height(x - e, z)) / (2 * e); out.z = (this.height(x, z + e) - this.height(x, z - e)) / (2 * e); return out } } as any, null, { toy: this.style === 'toy', mossy: this.biome === 'snow' || this.biome === 'desert' || this.biome === 'volcano' ? 0 : 0.5 })
-    if (this.biome === 'volcano') (this.plants.stone as any).color?.set('#6d6266'); this.adopt(this.plants); this.life = new Life(this, o.sights ?? pal.sights, o.life ?? 1); this.posts(); this.grow(o.plants ?? 1); this.lawn(o.plants ?? 1)
+    if (this.biome === 'volcano') (this.plants.stone as any).color?.set('#6d6266'); this.adopt(this.plants); this.life = new Life(this, o.sights ?? pal.sights, o.life ?? 1); this.posts(); this.grow((o.plants ?? 1) * (g.render.quality.name === 'low' ? 0.55 : 1) /* a slow phone draws fewer trees, not worse ones */); this.lawn(o.plants ?? 1)
     if (o.sky !== false) { g.sky({ time: mood.hours[0], weather: 'fair', ground: pal.grass[0], ...(pal.motes ? { motes: pal.motes, moteAmount: 0.45 } : {}), ...mood.sky }); const P = g.render.pipeline.post, was = { ...P }; P.exposure *= mood.exposure ?? 1; P.warmth += mood.warmth ?? 0; P.tintShift += mood.tint ?? 0; P.saturation *= mood.saturation ?? 1; P.bloom += mood.bloom ?? 0; P.vignette = Math.max(P.vignette, 0.32); g.onEnd(() => { Object.assign(P, was) }) } this.frame()
     if (o.day !== false && o.sky !== false) { const len = (o.day ?? 14) * 60; let was = 0; g.every(4, () => { if (this.clock) return; const k = Math.min(1, g.time / len); if (k - was > 0.002) { was = k; this.hour(k, 4) } }) }
   }
@@ -260,7 +260,7 @@ float wR( vec2 p ) { float t = uTicks * 0.5; return wN( p * 1.7 + vec2( t, t * 0
   still(make: (m: any) => void, x: number, y: number, z: number, yaw = 0, s = 1) { this.stills.push({ make, x, y, z, yaw, s }) }
   /** @internal */ fuse() {
     const g = this.g, all = new Object3D(); for (const { make, x, y, z, yaw, s } of this.stills) { const o = g.model((m) => make(lean(m, g.render.quality.name === 'low')), { shape: 'none', seed: 1 + Math.round(Math.abs(x * 7 + z * 13)) }).copy(); o.position.set(x, y, z); o.rotation.y = yaw; o.scale.setScalar(s); all.add(o) } this.stills = []; if (!all.children.length) return
-    const geo = join(all), m = new Mesh(geo, sculptMaterial()); m.name = 'board scenery'; m.castShadow = m.receiveShadow = true; m.userData.noCollide = true; g.scene.add(m); g.onEnd(() => geo.dispose())
+    const geo = join(all), m = new Mesh(geo, sculptMaterial()); m.name = 'board scenery'; m.receiveShadow = true; m.castShadow = g.render.quality.name !== 'low'; m.userData.noCollide = true; g.scene.add(m); g.onEnd(() => geo.dispose())
   }
   /** Trees and undergrowth: groves at the back and the sides, nothing that hides a road. */
   private grow(k: number) {
