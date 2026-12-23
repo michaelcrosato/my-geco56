@@ -9,9 +9,9 @@ function blank() { const t = new DataArrayTexture(new Uint8Array(28).fill(128), 
 /** Cuts the strip of scans into layers, once. */
 function scans(g: Game) {
   if (FIT.gFitOn.value || !g.assets.has('texture', 'worn_scans')) return
-  const im = g.assets.texture('worn_scans').image as ImageBitmap, n = Math.min(im.width, g.render.quality.name === 'low' ? 256 : 512), k = Math.round(im.height / im.width), c = document.createElement('canvas'); c.width = n; c.height = n * k
+  const strip = g.assets.texture('worn_scans'), im = strip.image as ImageBitmap, n = Math.min(im.width, g.render.quality.name === 'low' ? 256 : 512), k = Math.round(im.height / im.width), c = document.createElement('canvas'); c.width = n; c.height = n * k
   const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(im, 0, 0, n, n * k); const t = new DataArrayTexture(new Uint8Array(x.getImageData(0, 0, n, n * k).data.buffer), n, n, k)
-  t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = g.render.quality.name === 'low' ? 1 : 4; t.needsUpdate = true; FIT.gScans.value.dispose(); FIT.gScans.value = t; FIT.gFitOn.value = 1; c.width = 0
+  t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = g.render.quality.name === 'low' ? 1 : 4; t.needsUpdate = true; FIT.gScans.value.dispose(); FIT.gScans.value = t; FIT.gFitOn.value = 1; c.width = 0; strip.spend()
 }
 const PARS = /* glsl */`
 #include <common>

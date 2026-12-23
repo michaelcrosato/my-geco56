@@ -348,7 +348,7 @@
     {
      "name": "decodeTexture",
      "sig": "decodeTexture(kind: AssetKind, name: string): Promise<Texture>",
-     "doc": "Decodes an image asset into a texture."
+     "doc": "Decodes a picture that is not a texture of the library, such as a flip book."
     },
     {
      "name": "has",
@@ -391,9 +391,14 @@
      "doc": "Called with 0..1 while loading."
     },
     {
+     "name": "paint",
+     "sig": "paint(name: string, to: HTMLCanvasElement, most?: number, where?: string): Promise<void>",
+     "doc": "Draws a library picture on a canvas of the interface, at most so many pixels wide: blurred at once, sharp when the promise resolves."
+    },
+    {
      "name": "texture",
-     "sig": "texture(name: string, where?: string): Texture",
-     "doc": ""
+     "sig": "texture(name: string, where?: string): Picture",
+     "doc": "A picture of the library. Its pixels live on the graphics card; `image` is a tiny copy."
     }
    ]
   },
@@ -7898,6 +7903,32 @@
     }
    ]
   },
+  "Picture": {
+   "file": "engine/core/pictures.ts",
+   "doc": "A picture of the library. Its pixels are given back as soon as the graphics card has them: `image` is then a tiny copy, good enough to ask for a colour. Whoever needs all of them again, a copy with other settings or a graphics card that has lost its memory, gets them from the file a moment later.",
+   "members": [
+    {
+     "name": "clone",
+     "sig": "clone(): this",
+     "doc": "Returns a new texture with copied values from this instance."
+    },
+    {
+     "name": "high",
+     "sig": "high: number",
+     "doc": ""
+    },
+    {
+     "name": "needsUpdate",
+     "sig": "needsUpdate: boolean",
+     "doc": "Setting this property to `true` indicates the engine the texture must be updated in the next render. This triggers a texture upload to the GPU and ensures correct texture parameter configuration."
+    },
+    {
+     "name": "wide",
+     "sig": "wide: number",
+     "doc": "Pixels as it is drawn."
+    }
+   ]
+  },
   "Piece": {
    "file": "engine/render/sculpt.ts",
    "doc": "One or more pieces you can still move, bend and paint. Every method returns the piece, so calls can be chained.",
@@ -8119,6 +8150,11 @@
    "file": "engine/render/pipeline.ts",
    "doc": "Draws one view of the scene with every effect.",
    "members": [
+    {
+     "name": "ahead",
+     "sig": "ahead(scene: Scene, view: View, done: () => void, most?: number): Promise<void>",
+     "doc": "Translates the shaders of a scene as it is now, calls done() to put it back as it was, and ends when they are there. The game goes on meanwhile."
+    },
     {
      "name": "backdrop",
      "sig": "backdrop: number",

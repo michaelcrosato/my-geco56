@@ -158,7 +158,7 @@ void main() { vec2 p = vUv * 2.0 - 1.0; float s = uVar; vec4 c = vec4( 0.0 ); ${
     const atlas = new WebGLArrayRenderTarget(size, size, LAYERS + books.reduce((n, b) => n + b.frames, 0), opt), clouds = new WebGLRenderTarget(256, 256, { ...opt, wrapS: RepeatWrapping, wrapT: RepeatWrapping })
     const before = gl.getRenderTarget(), auto = gl.autoClear, only = (i: number) => quads.forEach((q, j) => { q.visible = i === j }); gl.autoClear = false
     names.forEach((k, i) => { for (let v = 0; v < SPRITES[k].n; v++) { const n = SPRITES[k].solid ? 0 : 1; only(n); mats[n].uniforms.uVar.value = v; mats[n].uniforms.uKind.value = i; gl.setRenderTarget(atlas, LAYER[k] + v); gl.render(scene, cam) } })
-    let at = LAYERS; for (const b of books) { only(3); const U = mats[3].uniforms; U.uMap.value = b.map; U.uGrid.value.set(b.cols, b.rows); U.uKind.value = b.kind; for (let f = 0; f < b.frames; f++) { U.uVar.value = f; gl.setRenderTarget(atlas, at++); gl.render(scene, cam) } b.map.dispose() }
+    let at = LAYERS; for (const b of books) { only(3); const U = mats[3].uniforms; U.uMap.value = b.map; U.uGrid.value.set(b.cols, b.rows); U.uKind.value = b.kind; for (let f = 0; f < b.frames; f++) { U.uVar.value = f; gl.setRenderTarget(atlas, at++); gl.render(scene, cam) } b.map.dispose(); (b.map.image as ImageBitmap).close() }
     only(2); gl.setRenderTarget(clouds); gl.render(scene, cam); gl.setRenderTarget(before); gl.autoClear = auto
     // Smaller versions are made once, at the end, instead of after every layer.
     const ctx = gl.getContext() as WebGL2RenderingContext, handle = (t: any) => (gl.properties.get(t) as any).__webglTexture

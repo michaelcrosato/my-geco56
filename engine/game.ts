@@ -336,6 +336,7 @@ async function start(g: Game) {
   g.plugins.push(...over.values())
   await g.assets.load()
   for (const p of g.plugins) await p.install?.(g)
+  await g.assets.painted(g.render?.gl)
   const api = (window as any).__geco = {
     g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '',
     /** Runs some seconds of game time as fast as possible, then draws once. */
@@ -346,7 +347,7 @@ async function start(g: Game) {
         if (api.halt) throw new Error(api.halt); if (g._leaving) g.paused = false; if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
         await g._tick(); api.played += STEP; if (i % 2 === 0) g._frame(STEP * 2, 1, false)
       }
-      if (draw) g._frame(STEP, 1)
+      if (draw) { await g.assets.settled(); g._frame(STEP, 1) }
     },
     async tick(n = 1) { for (let i = 0; i < n; i++) { await g._tick(); api.played += STEP } },
     draw(dt = 1 / 60) { g._frame(dt, 1) },

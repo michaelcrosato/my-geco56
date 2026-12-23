@@ -82,7 +82,7 @@ export class Studio {
   /** Shows a library texture, or an address of an image. */
   picture(el: HTMLElement, name: string) {
     if (/^(data|blob):/.test(name)) { el.innerHTML = `<img src="${name.replace(/"/g, '')}" alt="">`; return }
-    const c = document.createElement('canvas'), img: any = this.ui.g.assets.texture(name, 'image').image; el.innerHTML = ''; el.appendChild(c); c.width = Math.min(512, img.width); c.height = Math.round(c.width * img.height / img.width); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    const c = document.createElement('canvas'); void this.ui.g.assets.paint(name, c); el.innerHTML = ''; el.appendChild(c)
   }
   private build(model: string | (() => any)): Model | null {
     const { g } = this.ui; if (typeof model === 'function') { const o = guard('menu item model', model), root = o?.object ?? o; return root?.isObject3D ? { root } : null }

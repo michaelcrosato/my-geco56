@@ -1,10 +1,10 @@
-import { AnimationClip, ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Object3D, RepeatWrapping, SRGBColorSpace, Texture } from 'three'
+import { AnimationClip, DataTexture, LinearSRGBColorSpace, Object3D, RepeatWrapping, SRGBColorSpace, Texture, type WebGLRenderer } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import type { Game } from '../game'
-import { machine } from './device'
 import { closest, fail } from './errors'
 import { loading } from './loading'
+import { type Picture, Pictures, plainTexture } from './pictures'
 
 /** Kinds of library assets. Names are unique within a kind. */
 export type AssetKind = 'model' | 'clip' | 'texture' | 'material' | 'hdri' | 'sfx' | 'music' | 'ambience' | 'voice' | 'font' | 'icon' | 'flipbook' | 'data'
@@ -45,21 +45,13 @@ async function inflate(b: Uint8Array): Promise<Uint8Array> {
   const { gunzipSync } = await import('fflate'); return gunzipSync(b)
 }
 
-/** Width and height of a picture, from its first bytes. 0 where they are not so easy to find. */
-function sizeOf(b: Uint8Array): [number, number] {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), kind = b.length > 30 ? v.getUint32(12) : 0
-  if (kind === 0x49484452) return [v.getUint32(16), v.getUint32(20)] // png
-  if (kind === 0x56503820) return [v.getUint16(26, true) & 0x3fff, v.getUint16(28, true) & 0x3fff] // webp, three ways
-  if (kind === 0x5650384c) { const n = v.getUint32(21, true); return [(n & 0x3fff) + 1, (n >> 14 & 0x3fff) + 1] }
-  if (kind === 0x56503858) return [(v.getUint32(24, true) & 0xffffff) + 1, (v.getUint32(26, true) >> 8) + 1]
-  return [0, 0]
-}
+const PICTURE: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg' }
 
 /** Everything packed inside the HTML file. All models and textures are decoded before the first scene, so using them never waits. */
 export class Assets {
   readonly manifest: Record<string, AssetMeta>
   private models = new Map<string, ModelData>()
-  private textures = new Map<string, Texture>()
+  private textures = new Map<string, Picture>(); private pictures!: Pictures; private painting: Promise<unknown> = Promise.resolve()
   private clips = new Map<string, AnimationClip>()
   private raw = new Map<string, Promise<Uint8Array>>(); private packed?: Map<string, HTMLElement>
   /** Called with 0..1 while loading. */
@@ -72,18 +64,20 @@ export class Assets {
   meta(kind: AssetKind, name: string): AssetMeta | undefined { return this.manifest[`${kind}:${name}`] }
   /** Names of every asset of a kind in this file. */
   names(kind: AssetKind): string[] { const p = kind + ':'; return Object.keys(this.manifest).filter((k) => k.startsWith(p)).map((k) => k.slice(p.length)) }
+  private tag(key: string) { return (this.packed ??= new Map([...document.querySelectorAll<HTMLElement>('script[data-asset]')].map((x) => [x.dataset.asset!, x]))).get(key) }
   /** The bytes of an asset, unpacked. */
   bytes(kind: AssetKind, name: string): Promise<Uint8Array> {
-    const key = `${kind}:${name}`
+    const key = `${kind}:${name}`, t = kind === 'texture' && this.textures.get(name); if (t) return t.file().then(async (b) => new Uint8Array(await b.arrayBuffer()))
     let p = this.raw.get(key)
     if (!p) {
-      const el = (this.packed ??= new Map([...document.querySelectorAll<HTMLElement>('script[data-asset]')].map((x) => [x.dataset.asset!, x]))).get(key)
-      if (!el) return Promise.reject(this.missing(kind, name))
-      const b = unbase64(el.textContent!.trim()); p = el.hasAttribute('data-z') ? inflate(b) : Promise.resolve(b)
-      this.raw.set(key, p)
+      p = this.take(key) ?? Promise.reject(this.missing(kind, name))
+      if (kind !== 'model' && kind !== 'clip') { this.raw.set(key, p); this.drop(key) }
     }
     return p
   }
+  private take(key: string) { const el = this.tag(key); if (!el) return; const b = unbase64(el.textContent!.trim()); return el.hasAttribute('data-z') ? inflate(b) : Promise.resolve(b) }
+  /** The bytes are out: the page need not carry them as text as well. */
+  private drop(key: string) { this.tag(key)?.remove(); this.packed!.delete(key) }
   async json(kind: AssetKind, name: string) { return JSON.parse(te.decode(await this.bytes(kind, name))) }
   /** Stops with a message that says which names exist. */
   need(kind: AssetKind, name: string, where: string): AssetMeta { const m = this.meta(kind, name); if (!m) throw this.missing(kind, name, where); return m }
@@ -110,33 +104,29 @@ export class Assets {
       step()
     }, lead = document.getElementById('geco-load')?.dataset.font, first = fonts.filter((k) => k.slice(5) === lead)
     await Promise.all(first.map(face)) // the loading screen wears it
-    const pictures = Promise.all(tex.map(async (k) => { const name = k.slice(8); this.textures.set(name, await this.decodeTexture('texture', name)); step() }))
+    // The browser keeps the packed pictures for us, outside of the page's memory.
+    this.pictures = new Pictures(this.manifest, this.g.tool.quality ?? this.g.save?.$quality)
+    this.textures = this.pictures.plan(tex.map((k) => k.slice(8)), (name) => unbase64(this.tag(`texture:${name}`)?.textContent!.slice(0, 64) ?? ''), (name) => this.blob('texture', name))
+    this.painting = Promise.all([...this.textures.values()].map((p) => this.pictures.load(p).then(step))); this.painting.catch(() => {}) // painted() says it
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder as any)
-    await Promise.all([pictures, ...fonts.filter((k) => !first.includes(k)).map(face), ...glb.map(async (k) => {
+    await Promise.all([...fonts.filter((k) => !first.includes(k)).map(face), ...glb.map(async (k) => {
       const [kind, name] = [k.slice(0, k.indexOf(':')) as AssetKind, k.slice(k.indexOf(':') + 1)], bytes = await this.bytes(kind, name)
       const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '')
       if (kind === 'clip') { const c = gltf.animations[0]; if (c) { c.name = name; this.clips.set(name, c) } }
       else this.models.set(name, { name, root: gltf.scene, clips: gltf.animations, meta: this.manifest[k] })
-      this.raw.delete(k); step()
+      step()
     })])
-    this.onProgress(1)
   }
-  /** Decodes an image asset into a texture. */
-  async decodeTexture(kind: AssetKind, name: string): Promise<Texture> {
-    const m = this.need(kind, name, 'texture'), bytes = await this.bytes(kind, name)
-    const blob = new Blob([bytes as any], { type: m.t === 'png' ? 'image/png' : m.t === 'jpg' ? 'image/jpeg' : 'image/webp' })
-    // Weak devices have little graphics memory: a surface of 1024 pixels takes 13 MB there, one of 512 a quarter. The browser shrinks it beside the game when it is told so at once.
-    const q = this.g.tool.quality ?? this.g.save?.$quality ?? machine().name, most = kind !== 'texture' ? Infinity : q === 'low' ? 512 : q === 'medium' ? 1024 : Infinity, plain = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as ImageBitmapOptions
-    const fit = (w: number, h: number) => { const k = most * (w === h * 2 && w >= 2048 ? 4 : 1) /* a panorama of the sky fills the whole view */ / Math.max(w, h, 1); return k < 1 ? { ...plain, resizeWidth: Math.max(1, Math.round(w * k)), resizeHeight: Math.max(1, Math.round(h * k)), resizeQuality: 'medium' } as ImageBitmapOptions : undefined }
-    let bmp: ImageBitmap; try { bmp = await createImageBitmap(blob, fit(...sizeOf(bytes)) ?? plain) } catch { bmp = await createImageBitmap(blob, plain) /* this browser cannot: keep the big one */ }
-    const less = fit(bmp.width, bmp.height); if (less) try { const small = await createImageBitmap(bmp, less); bmp.close(); bmp = small } catch { /* the same */ }
-    const t = new Texture(bmp as any); t.name = name; t.flipY = false
-    t.colorSpace = m.linear ? LinearSRGBColorSpace : SRGBColorSpace
-    t.wrapS = t.wrapT = m.clamp ? ClampToEdgeWrapping : RepeatWrapping
-    t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = m.aniso ?? 4; t.needsUpdate = true
-    return t
-  }
-  texture(name: string, where = 'texture'): Texture { const t = this.textures.get(name); if (!t) throw this.missing('texture', name, where); return t }
+  /** @internal waits for the pictures, which go to the graphics card as they come */
+  async painted(gl?: WebGLRenderer) { if (gl) this.pictures.use(gl); await this.painting; this.onProgress(1) }
+  private async blob(kind: AssetKind, name: string) { const key = `${kind}:${name}`, b = new Blob([await (this.take(key) ?? Promise.reject(this.missing(kind, name))) as any], { type: PICTURE[this.manifest[key].t!] ?? 'image/webp' }); if (kind === 'texture') this.drop(key); return b }
+  /** Decodes a picture that is not a texture of the library, such as a flip book. */
+  async decodeTexture(kind: AssetKind, name: string): Promise<Texture> { const m = this.need(kind, name, 'texture'); return plainTexture(await this.blob(kind, name), name, m) }
+  /** Draws a library picture on a canvas of the interface, at most so many pixels wide: blurred at once, sharp when the promise resolves. */
+  paint(name: string, to: HTMLCanvasElement, most = 512, where = 'image'): Promise<void> { return this.pictures.paint(this.texture(name, where), to, most) }
+  /** @internal resolves when no picture is being unpacked */ settled() { return this.pictures.settled() }
+  /** A picture of the library. Its pixels live on the graphics card; `image` is a tiny copy. */
+  texture(name: string, where = 'texture'): Picture { const t = this.textures.get(name); if (!t) throw this.missing('texture', name, where); return t }
   model(name: string, where = 'model'): ModelData { const m = this.models.get(name); if (!m) throw this.missing('model', name, where); return m }
   /** A shared move for a skeleton family, stored as "rig/name". */
   clip(name: string): AnimationClip | undefined { return this.clips.get(name) }
