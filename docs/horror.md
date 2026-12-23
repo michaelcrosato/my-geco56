@@ -6,18 +6,15 @@ Hands, torch, papers, hiding: docs guns. Rooms: docs levels. Outside: `g.world({
 ## Creatures
 | | tall | |
 |---|---|---|
-| `real_gaunt` | 2.4 | starved, eyeless, slow |
-| `real_screamer` | 1.8 | a jaw that opens too far, torn white dress |
+| `real_gaunt` · `real_screamer` | 2.4 · 1.8 | starved, slow · a jaw too wide |
 | `real_crawler` · `real_hound` | 1.1 | on all fours: long-haired · flayed; packs |
-| `real_husk` · `real_frozen` | 1.8 | burnt, glowing cracks · frost; for groups |
-| `real_drowned` | 1.6 | swollen, wet; cellars |
-| `real_brute` | 2.3 | a mass of flesh; a boss |
-| `real_wraith` | 2.2 | a torn robe, a hood |
-| `real_mannequin` | 1.8 | no face, stands still, walks in jerks |
-| `real_waif` | 1.3 | small, silent, black eyes |
+| `real_husk` · `real_frozen` | 1.8 | burnt · iced over; for groups |
+| `real_brute` · `real_wraith` | 2.3 | a boss · a torn robe |
+| `real_mannequin` | 1.8 | no face, walks in jerks |
+| `real_waif` · `real_drowned` | 1.3 · 1.6 | small, black eyes · swollen, wet |
 | `real_stilt` · `real_pall` · `real_yoke` | 1.6 to 2.2 | a face between four poles · a coat of skin · two bodies, two legs |
 
-**Moves**, also for people: `twitch` `listen` `scream` `lunge` `lurch` `stalk` `rush` `smash` `doll_walk` `fours_run`.
+**Moves**, also for people: `twitch` `listen` `scream` `lunge` `lurch` `stalk` `rush` `smash`.
 **Still ones**: `real_frozen`, `real_mannequin` without a brain turn when nobody looks, with `.statue()` they come; ten poses: `it.rest = 'freeze_1'` … `10`. **Ceilings**: `it.cling()`.
 
 ## What frightens
