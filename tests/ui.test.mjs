@@ -94,6 +94,12 @@ test('two people on one keyboard join, choose different things, and bots fill th
   assert.deepEqual(await s.errors(), []); await s.close()
 })
 
+test('a title button or a mode for one person starts a scene without lobby and computer players', async () => {
+  const s = await title({ body: `g.plane({ size: 20 }); g.state.n = g.players.length`, config: `players: { min: 1, max: 4, bots: true }, scenes: { dojo(g: any) { g.plane({ size: 20 }); g.state.n = g.players.map((p: any) => p.bot) } }, menu: { items: [{ id: 'learn', label: 'Dojo', run: (g: any) => g.go('dojo') }], modes: [{ id: 'party', label: 'Party' }, { id: 'practice', label: 'Practice', scene: 'dojo', alone: true }] }` })
+  await s.run(0.5); await s.eval((g) => { const S = g.ui.shell; void S.act(S.o.items[0]) }); await wait(s, 5); assert.deepEqual(await s.eval((g) => [g.sceneName, g.state.n]), ['dojo', [false]]); await s.eval((g) => { g.restart() }); await wait(s, 3); assert.deepEqual(await s.eval((g) => g.state.n), [false], 'also after a restart')
+  await s.eval((g) => { g.go('title') }); await wait(s, 3); await s.eval((g) => { const S = g.ui.shell; S.start(S.o.modes.find((m) => m.id === 'practice')) }); await wait(s, 4); assert.deepEqual(await s.eval((g) => [g.sceneName, g.state.n]), ['dojo', [false]]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('titles of any length fit every screen in every theme, clear of the menu', async () => {
   const names = ['Go', 'Emberfall', 'Sumo Skies', 'The Legend of the Seven Sleeping Mountains', 'Donaudampfschifffahrtsgesellschaft', 'Łódź Über Ænigma: a very long second line that goes on for a while', 'Hollowmere: The Last Lamplighter of the Drowned Valley']
   const s = await title({ config: `theme: 'clean', assets: ['font:*']` })

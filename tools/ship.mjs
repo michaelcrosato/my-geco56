@@ -9,7 +9,7 @@ import { rel } from './run.mjs'
 /** What the page shows just now. at: where to press next, in page pixels. */
 const STATE = `(() => {
   const a = window.__geco, g = a?.g; if (!g) return {}; const nav = g.ui?.nav, top = nav?.top, box = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, seen = (e) => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, h = document.elementFromPoint(x, y); return r.width > 0 && !!h && (e === h || e.contains(h)) }
-  const talk = [...document.querySelectorAll('.ui-talk:not(.pass):not(.out)')].at(-1), open = top && !top.loose ? [...(top.at && !top.at.matches('.off') ? [top.at] : []), ...top.el.querySelectorAll('[data-f]:not(.off):not([data-f=back])')].find(seen) : undefined, h = g.player?.entity, I = g.inputs
+  const talk = [...document.querySelectorAll('.ui-talk:not(.pass):not(.out)')].at(-1), open = top && !top.loose ? [...top.el.querySelectorAll('.ui-btn.main:not(.off)'), ...(top.at && !top.at.matches('.off') ? [top.at] : []), ...top.el.querySelectorAll('[data-f]:not(.off):not([data-f=back])')].find(seen) : undefined, h = g.player?.entity, I = g.inputs
   return { scene: g.sceneName, home: !!g.demo || g.sceneName === 'title', leaving: !!g.ui?.shell?.leaving, menu: !!top && !top.loose, talk: !!talk, at: open ? box(open) : talk ? box(talk.querySelector('[role=button]') ?? talk) : undefined, over: g.over, time: g.time, hero: h ? [h.pos.x, h.pos.y, h.pos.z] : null, moves: !!I?.usesMove, stick: I?.touchRects?.()[0], quality: g.render?.quality?.name }
 })()`
 /** A controller that the script can press, there from the start. */

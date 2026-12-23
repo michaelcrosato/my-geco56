@@ -17,7 +17,7 @@ game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: '
 | menu | |
 |---|---|
 | `levels` | how many, names, or `[{ id, label, facts?, scene?, params? }]` → `params.level`. Stars and records are kept |
-| `modes` | `['Story', 'Endless']` or `[{ id, label, text, icon, scene?, params? }]` → `params.mode` |
+| `modes` | `['Story', 'Endless']` or `[{ id, label, text, icon, scene?, params?, alone? }]` → `params.mode`; `alone: true` is for one person, without lobby and computer players: practice, time trial |
 | `options` | your own settings; read `g.option('difficulty')` |
 | `picks` | what each player chooses first: `{ hero: { label, items: [{ id, label, text, model, stats, locked }] } }` → `player.data.hero`. With `model` everybody turns on a stage |
 | `items` | your own title buttons: `[{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ … }) }]` |

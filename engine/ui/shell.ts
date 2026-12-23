@@ -34,6 +34,8 @@ export interface ModeOptions {
   icon?: string
   /** Scene to start. Default 'play'. */
   scene?: string
+  /** For one person, at once: no lobby, no computer players. For practice, a time trial, a tutorial. */
+  alone?: boolean
   /** Values passed to the scene. */
   params?: Record<string, any>
   /** Return true while it cannot be chosen yet, or better a text that says why: (save) => save.coins >= 10 ? false : 'Find 10 coins'. */
@@ -256,7 +258,7 @@ export class Shell {
   /** @internal a title button of the game's own is at work: menus and the save are real, and the scene behind waits */ acting = false
   private async act(it: { id: string; label: string; run: (g: Game) => any }) {
     if (this.acting) return; const { g } = this, G = g as any, copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music, wait: G.wait }, real = this.behind, scene = g.sceneName, held = g.paused; if (!real) return
-    this.acting = true; Object.assign(G, real, { go: (name: string, params?: any) => this.go(name, params), wait: (s: number) => new Promise<void>((r) => { this.ui.later(s, r) }) }); g.paused = true
+    this.acting = true; Object.assign(G, real, { go: (name: string, params?: any) => { this.solo = name !== 'play'; G.go = real.go; this.go(name, params) } /* a button of the game's own starts a scene for whoever pressed it */, wait: (s: number) => new Promise<void>((r) => { this.ui.later(s, r) }) }); g.paused = true
     try { await it.run(g) } catch (e) { report(e, `menu.items '${it.id}'`) }
     this.acting = false; if (this.leaving || !g.demo || g.sceneName !== scene || this.behind !== real) return
     Object.assign(G, copy); g.paused = held
@@ -267,15 +269,16 @@ export class Shell {
   /** @internal the game's own code is running, not a button of the interface */ stepping = false
   /** Makes sure everybody who should play is there: computer players in the empty places, and something chosen for everyone. */
   private fill(show: boolean) {
-    const { g } = this, p = g.config.players, o = typeof p === 'object' ? p : {}, picks = Object.entries(this.picks), list = () => g.players
-    if (this.acted && !this.seated) { g.inputs.setPlayers(Math.max(1, o.min ?? 1)); for (const x of list()) x.bot = false }
+    if (show) this.solo = false; const solo = this.solo, { g } = this, p = g.config.players, o = typeof p === 'object' ? p : {}, picks = Object.entries(this.picks), list = () => g.players
+    if (solo && (this.acted || g.players.length > 1) || this.acted && !this.seated) { g.inputs.setPlayers(solo ? 1 : Math.max(1, o.min ?? 1)); for (const x of list()) x.bot = false }
     this.acted = false
-    if (o.bots) { const had = show ? 0 : list().length; if (!this.seated && list().length < (o.max ?? 1)) g.inputs.setPlayers(o.max!); if (!this.seated || show) list().forEach((x, i) => { if (i >= had) { x.bot = true; x.device = 'bot'; x.name = `CPU ${i - had + 1}` } }); this.acted = show }
+    if (o.bots && !solo) { const had = show ? 0 : list().length; if (!this.seated && list().length < (o.max ?? 1)) g.inputs.setPlayers(o.max!); if (!this.seated || show) list().forEach((x, i) => { if (i >= had) { x.bot = true; x.device = 'bot'; x.name = `CPU ${i - had + 1}` } }); this.acted = show }
     list().forEach((x, i) => { for (const [k, c] of picks) if (show || !c.items.some((m) => m.id === x.data[k])) { const taken = list().slice(0, i).map((y) => y.data[k]), open = c.items.filter((m) => !m.locked && (c.same || !taken.includes(m.id))), own = !x.bot && c.items.find((m) => m.id === g.save.$picks?.[k] && !m.locked); x.data[k] = own ? own.id : (open.length ? open : c.items)[x.bot ? Math.floor(Math.random() * (open.length || c.items.length)) : 0].id } })
     if (show) this.seated = false; else this.nameBots()
   }
   /** The players were turned into computer players for the title. */ private acted = false
   /** @internal somebody chose who plays */ seated = false
+  /** One person alone, by a button or a mode made for that. */ private solo = false
   private showHome() {
     const { ui, g } = this; this.covers = true; this.home?.remove(); this.motes = undefined
     const t = ui.current, el = this.home = div(`ui-screen ui-home ${t.layout}`); el.dataset.layer = ''; el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
@@ -319,12 +322,13 @@ export class Shell {
   }
   private seats(mode: Mode | undefined, level: Level | undefined, list: Level[]) {
     const go = () => this.start(mode, level, list), p = this.g.config.players, max = typeof p === 'number' ? p : p?.max ?? 1
+    if (mode?.alone) { go(); return }
     if (max > 1 || Object.keys(this.picks).length) this.ui.boxes.lobby({ max, min: typeof p === 'number' ? 1 : p?.min ?? 1, bots: typeof p === 'object' && !!p.bots, picks: this.picks, first: this.ui.nav.from }, go)
     else go()
   }
   /** Starts a mode and level at once, as if they had been chosen in the menus. */
   start(mode?: Mode, level?: Level, list: Level[] = this.levelsOf(mode)) {
-    this.run = { mode, level, list }; this.g.save.$last = { mode: mode?.id, level: level?.id }
+    this.run = { mode, level, list }; this.solo = !!mode?.alone; this.g.save.$last = { mode: mode?.id, level: level?.id }
     this.go(level?.scene ?? mode?.scene ?? 'play', { ...mode?.params, ...level?.params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) })
   }
   /** @internal A scene started by a script begins as if chosen in the menus, so stars, unlocking and Next work: params.mode and params.level name the entries, a value for one of menu.options sets that option, and players says how many people play at this machine. Returns what the scene gets. */

@@ -15902,6 +15902,11 @@
      "optional": true,
      "doc": "Scene to start. Default 'play'."
     },
+    "alone": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "For one person, at once: no lobby, no computer players. For practice, a time trial, a tutorial."
+    },
     "params": {
      "type": "Record<string, any>",
      "optional": true,
