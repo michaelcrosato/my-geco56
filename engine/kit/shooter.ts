@@ -172,7 +172,6 @@ export const shooterPlugin: Plugin = {
     }
     C.torch = function (this: Character, o: TorchOptions = {}) { check(o, 'TorchOptions', 'hero.torch'); g.torches.get(this)?.remove(); const t = new Torch(g, this, o); g.torches.set(this, t); this._carry(); return t }
   },
-  sceneEnd(g) { for (const t of g.torches.values()) t.remove(); g.torches.clear(); for (const e of g.entities) (e as Character)._fp?.dispose() },
   tick(g, dt) {
     deedsTick(g); for (const p of g.players) {
       const c = p.entity as Character | undefined; if (!(c instanceof Character) || !c.alive) continue; const i = p.input; i._own = true; const has = (a: string) => g.inputs.index.has(a), t = g.torches.get(c)
@@ -199,7 +198,7 @@ export const shooterPlugin: Plugin = {
   },
   sceneStart(g) {
     deedsStart(g)
-    g.on('view', (rig: CameraRig) => { for (const e of g.entities) { const f = (e as Character)._fp; if (f) f.root.visible = f.on && (e as Character).player?.camera === rig } })
+    g.on('view', (rig: CameraRig) => { for (const e of g.entities) { const f = (e as Character)._fp; if (f) f.root.visible = f.on && !g.replay?.playing && (e as Character).player?.camera === rig } })
     // Somebody takes over a character in the middle of a game, or leaves it to the computer.
     for (const what of ['join', 'leave']) g.on(what, (p: Player) => { const c = p.entity as Character | undefined; if (c instanceof Character && (c.gun || g.torches.has(c))) c._carry() })
     g.on('fire', (c: Character, gun: Gun) => { if (!(gun instanceof Gun)) return; const f = c._fp?.on ? c._fp : undefined, o = gun.o; if (o.kind === 'melee') { f?.strike(); return } f?.fire(o.recoil, c.aiming); const p = f ? f.muzzle(new Vector3()) : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: (0.6 + o.recoil * 0.2) * (f ? 0.42 : 1) }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right, scale: f ? 0.45 : 1 }); if (!f && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) })

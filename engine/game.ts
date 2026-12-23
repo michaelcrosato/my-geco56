@@ -6,6 +6,7 @@ import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
 import { loading } from './core/loading'
+import { giveBack } from './render/spent'
 import type { BodyOptions } from './physics/physics'
 import type { PropOptions, Steered } from './world/props'
 import type { Hero } from './char/hero'
@@ -219,7 +220,7 @@ export class Game {
       else if (out) { const h = out as SceneHooks; if (h.update) this.update(h.update); if (h.frame) this.frame(h.frame); if (h.end) this.onEnd(h.end) }
     } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
-    this.inTick = false
+    this.inTick = false; if (!first) giveBack(this.scene)
     if (!this.tool.hold) { await this.render?.warm(first); if (!first) this._frame(1 / 60, 1) /* the first picture takes longest: the last one still covers it */ } else if (loading) await this.settle(loading)
     if (!first) this.emit('fade', 'in', 0.45) // the loading screen has its own way out
   }
