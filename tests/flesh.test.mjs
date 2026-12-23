@@ -24,9 +24,10 @@ test('a creature hunts, strikes with its own move, can be shot down and falls', 
   await s.run(6); assert.ok(await s.eval((g) => g.state.hurt > 0), 'nobody was hurt'); assert.ok(await s.eval((g) => ['idle', 'walk', 'run', 'attack', 'scream', 'listen'].every((m) => g.all('enemy').every((e) => e.can(m)))))
   await s.eval((g) => { for (const e of g.all('enemy')) e.hurt(500) }); await s.run(1); assert.equal(await s.eval((g) => g.all('enemy').length), 0); assert.deepEqual(await s.errors(), []); await s.close()
 })
-test('the example of the horror page works: it listens, screams when somebody comes near, then hunts', async () => {
-  const page = fs.readFileSync(new URL('../docs/horror.md', import.meta.url), 'utf8'), code = page.slice(page.indexOf('## A corridor')).match(/```ts\n([\s\S]*?)```/)[1]
-  const s = await play(`g.plane({ size: [200, 0, 200], mat: 'olive' }); const hero = g.character('real_guard_m', { pos: [0, 0], control: true, hp: 100 })\n${code}\ng.state.it = () => it`)
+test('the chase of the horror page works: it listens, screams when somebody comes near, then hunts', async () => {
+  const page = fs.readFileSync(new URL('../docs/horror.md', import.meta.url), 'utf8'), [, rest, then] = /A chase you stage: `([^`]+)`, then `([^`]+)`/.exec(page)
+  const s = await play(`g.plane({ size: [200, 0, 200], mat: 'olive' }); const hero = g.character('real_guard_m', { pos: [0, 0], control: true, hp: 100 }), it = g.character('real_screamer', { pos: [0, 18], hp: 60, team: 'foe', tag: 'enemy', speed: 4.6 }); ${rest}
+    let seen = false; g.update(async () => { if (seen || hero.dist(it) > 9) return; seen = true; it.look(hero); ${then} }); g.state.it = () => it`)
   await s.run(1); const z = await s.eval((g) => g.state.it().pos.z); assert.ok(z > 17); await s.eval((g) => { g.player.entity.pos.z = 11 }); await s.run(7); assert.ok(await s.eval((g) => g.player.entity.hp < 100), 'it never struck'); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('those who are taller than a door stoop and go through', async () => { const s = await play(`const l = g.level('#####\\n#A.B#\\n##+##\\n#...#\\n#.C.#\\n#####', { style: 'asylum', legend: { A: 'mark', B: 'mark', C: 'mark' } }); const e = g.character('real_gaunt', { pos: l.find('A')[0], hp: 50 }); g.state.e = e; void e.goTo(l.find('C')[0]).then((ok: boolean) => { g.state.ok = ok })`); await s.run(14); const r = await s.eval((g) => [g.state.ok, g.state.e.pos.toArray().map((x) => +x.toFixed(1)), g.state.e.height]); assert.equal(r[0], true, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close() })

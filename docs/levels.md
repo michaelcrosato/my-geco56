@@ -15,7 +15,7 @@ const l = g.level(`
   rooms: { L: 'library' }, // what a room is for
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first Best: rooms of 2 to 5 cells.
+**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first. Best: rooms of 2 to 5 cells.
 
 | style | cell, height | rooms |
 |---|---|---|
