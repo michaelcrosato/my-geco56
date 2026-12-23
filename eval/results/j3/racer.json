@@ -1,0 +1,152 @@
+{
+  "brief": "racer",
+  "one": ".eval/base1/baseline-racer",
+  "two": ".eval/e3/engine-racer",
+  "judges": 2,
+  "prefer": {
+    "one": 0,
+    "two": 2
+  },
+  "clear": [
+    "clear",
+    "slight"
+  ],
+  "scores": {
+    "looks": {
+      "one": 7.25,
+      "two": 8.35
+    },
+    "motion": {
+      "one": 7.3,
+      "two": 7.95
+    },
+    "play": {
+      "one": 7.45,
+      "two": 7.75
+    },
+    "content": {
+      "one": 7.45,
+      "two": 8.4
+    },
+    "sound": {
+      "one": 6.95,
+      "two": 7.1
+    },
+    "interface": {
+      "one": 7.6,
+      "two": 7.95
+    },
+    "devices": {
+      "one": 7.95,
+      "two": 7.8
+    },
+    "soundness": {
+      "one": 7.5,
+      "two": 7.55
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7,
+        "motion": 7,
+        "play": 7.3,
+        "content": 7.4,
+        "sound": 6.7,
+        "interface": 7.4,
+        "devices": 7.8,
+        "soundness": 7.3
+      },
+      "two": {
+        "looks": 8.5,
+        "motion": 8,
+        "play": 7.8,
+        "content": 8.4,
+        "sound": 7,
+        "interface": 8,
+        "devices": 7.6,
+        "soundness": 7.7
+      },
+      "prefer": "two",
+      "clear": "clear",
+      "why": "[two] looks and feels closer to a finished commercial racer, with far richer landscapes, karts and staging. Its tide clock changes shortcuts, boosts and the last lap, which gives it an idea of its own on top of the same solid kart racing. [one] is a very good, more readable and slightly friendlier game, but it has plainer scenery, fewer modes and a small repeatable error.",
+      "worst": {
+        "one": [
+          "Scenery on the beach and snow tracks is simple and flat next to the characters, with peg-like spectators and cone trees",
+          "Quit to menu throws a burst of script errors, and the title and finish cameras sometimes run into crabs or walls",
+          "Fewer things to do: no time trial, and the ink splat covers a large part of the screen for several seconds"
+        ],
+        "two": [
+          "Tips, tide messages and large announcements overlap, worst on the phone and in split-screen",
+          "Player 2 on the keyboard joins with J but must press Space to be ready, and nothing on screen says so",
+          "Heavy speed blur and an almost single-coloured snow track make the road harder to read"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] is bright, clean and very readable, with charming sea-animal drivers and a striking neon city, but its beach and snow tracks use flat grass, faceted rocks, simple cone trees and peg-like spectators. [two] has dense grass, volumetric-looking clouds, aurora, lava, wet sunset light and detailed individual karts that look close to a commercial console racer; its snow track is rather uniformly blue-violet with odd orange dust.",
+        "motion": "[one] has boost flames, surfing on a wave, ink splats, drift smoke, raised-arm finish poses and a hopping podium, though the finish camera once passed into scenery and filled the view with a blank wall. [two] adds tide changes, a chasing final-lap wave, speed blur, tyre tracks, geysers, a starting-grid introduction of the racers and a podium of buoys rising from the sea; the blur is sometimes heavy.",
+        "play": "[one] has three-stage drift boosts, tricks, rocket starts, pearls and eight items; I won the cup on the middle level and finished 7th on Stormy, so difficulty really changes. [two] has the same core plus a tide clock that opens and closes the shortcut and turns on surf pads, and a wave on the last lap; positions changed constantly and seven rivals often finished within about five seconds.",
+        "content": "[one] delivers three distinct tracks, eight racers, eight items, a cup with podium, single race, three difficulty levels, saved records and split-screen. [two] delivers all of that plus a time trial with medal times and an advertised ghost, tides on every track, a horn, a golden star for the champion and a much more elaborate podium.",
+        "sound": "Measured only, not heard by ear: [one] plays all the time at about -20 to -22 dB in menus and races, with peaks to -12 dB and different readings on each track, and the music slider lowered the level. [two] plays all the time at about -19 to -21 dB without clipping, with different readings per track, and has separate volume sliders for music, effects and voices.",
+        "interface": "[one] has clear big menus, an excellent two-tab illustrated help, picture cards for tracks with records, and a settings page with driving assists, but the look is plainer. [two] has a lavish logo style, animated result tables with gaps and places gained, medals, button remapping and text size; its help needs scrolling, tips sometimes cover the big announcements, and the key hint overlaps the Menu button on results.",
+        "devices": "[one] worked with touch (automatic gas, large drift button), keyboard, controller and a neat split-screen with separate prompts and a control swap; it also offers mouse steering. [two] worked with touch, keyboard, controller and split-screen with matching button symbols, but its phone and split-screen displays are more crowded and player 2 on the keyboard is not told that Space, not the join key J, means ready.",
+        "soundness": "Both held 60 frames per second on the computer (median 16.7 ms) and never got stuck. [one] throws a repeated script error during the fade after Quit to menu (15 times in a clean repeat) and then recovers, and its cameras clip into scenery; [two] logged no errors in any session and showed only overlapping texts."
+      },
+      "minutes": 18.6,
+      "tokens": 6671261
+    },
+    {
+      "one": {
+        "looks": 7.5,
+        "motion": 7.6,
+        "play": 7.6,
+        "content": 7.5,
+        "sound": 7.2,
+        "interface": 7.8,
+        "devices": 8.1,
+        "soundness": 7.7
+      },
+      "two": {
+        "looks": 8.2,
+        "motion": 7.9,
+        "play": 7.7,
+        "content": 8.4,
+        "sound": 7.2,
+        "interface": 7.9,
+        "devices": 8,
+        "soundness": 7.4
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "Both are complete, polished kart racers that run smoothly on every device tried. [two] has richer scenery and an idea of its own, tides that open shortcuts and a last-lap wave to surf, plus time trials with ghosts and medals. [one] is cleaner to read, has the friendlier help and a superb neon track, so the lead is small.",
+      "worst": {
+        "one": [
+          "Coconut Cove looks plain and low-poly next to the neon track",
+          "Ink Blast hides much of the road for a long time",
+          "No time trial or other mode beyond cup and single race, and a script error on leaving a race"
+        ],
+        "two": [
+          "Photo-finish message can disagree with the results table (0.00 s behind Coral, who was listed behind the player)",
+          "Frostfin Fjord is dim and purple all over, so the road and hazards stand out poorly",
+          "Strong catch-up makes most of the race matter less than the last lap"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has rich light, dense grass and forests, a glowing volcano, aurora, tyre tracks and detailed individual karts, though the fjord is a murky purple and the road edges are ragged. [one] is cleaner and very readable, with charming sea animals and a striking neon harbour, but Coconut Cove has plain low-poly hills and houses and big flat surfaces.",
+        "motion": "[two] has drift sparks, dust, tyre marks, a giant wave rolling round the last lap, tides that rise and fall, and finish and podium cameras; fire and other karts sometimes fill the view. [one] has drift smoke, boost flames, shock rings, surfing on a wave, tricks and strong speed blur, but ink covers much of the screen for many seconds.",
+        "play": "[two]'s tide opens and closes the shortcut, an item can turn it, and the last-lap wave can be ridden, which adds real decisions; catch-up is strong (8th to 2nd within the last lap). [one] has solid three-stage drifting, ramp tricks, rocket starts, pearls and clearly different difficulties (cup won on Choppy, 7th on Stormy), but fewer ideas of its own and also big swings in position.",
+        "content": "[two] has three tracks, eight racers, ten items listed, a cup with standings and podium, single race, time trial with ghost and medals, split-screen and voices. [one] has everything in the brief with eight items, pearls, three tracks, cup, podium and split-screen, but no time trial.",
+        "sound": "Measured only: [two] played constantly at about -18 to -23 dB in play, ducked to -27 dB in pause, with a separate voice volume. [one] played constantly at about -18 to -23 dB in play, ducked to about -31 dB in pause, with slightly more onsets and brighter content; both leave headroom.",
+        "interface": "[two] has glossy title, results tables with gaps and places gained, stars, rebinding, text size and confirm dialogs, but a long scrolling help page, and a portrait was drawn wrongly in a standings table. [one] has a very clear illustrated two-tab help, live ranking column, neat results and settings, but info cards cover the karts in the two-player racer choice.",
+        "devices": "Both worked with keyboard, touch in landscape and portrait, controller menus and prompts, and split-screen with one keyboard and one controller player. [two] adds button rebinding; [one] adds mouse steering, steering assist and larger touch buttons.",
+        "soundness": "Both ran near 60 fps on desktop and phone size and never got stuck. [two] logged no errors, but its photo-finish text named a racer and gap that did not match the results table, and a standings portrait broke. [one] logged a script error (reading 'attract') each time a race or cup was left for the menu, with no visible effect."
+      },
+      "minutes": 17.9,
+      "tokens": 3316380
+    }
+  ],
+  "total": {
+    "one": 7.43,
+    "two": 7.86
+  }
+}

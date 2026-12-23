@@ -48,7 +48,7 @@ const BASE = /* css */`
 .ui-home .ui-tagline{font:var(--tag,600) 18t/1.35 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;max-width:36em;text-wrap:balance}
 .ui-home .ui-nav{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;gap:13u;padding-bottom:20u}
 .ui-home .ui-more{display:flex;gap:10u;justify-content:center;flex-wrap:wrap}
-.ui-screen>.ui-hints{position:absolute;right:calc(var(--g-right) + 12u);bottom:calc(var(--g-bottom) + 6u)}
+.ui-screen>.ui-hints{position:absolute;right:calc(var(--g-right) + 12u);bottom:calc(var(--g-bottom) + 6u)}.ui-end.beside>.ui-hints{right:auto;left:calc(var(--g-left) + 14u)}
 .ui-home.left{align-items:flex-start;padding-left:calc(var(--g-left) + 4.4vw)}
 .ui-home.left .ui-logo{align-items:flex-start;flex:1 1 0;justify-content:flex-end;padding-bottom:26u}
 .ui-home.left .ui-tagline{text-align:left}
