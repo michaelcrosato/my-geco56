@@ -12,8 +12,9 @@ foe.follow(b.route, { speed: 2 }); b.plots[0].pos                      // roads 
 - **name** on the brass plate of a table: by itself the level's label; `false` for none.
 - **sights** stand where there is room: `['village', 'farm', 'mill', 'woodcutters', 'mine', 'camp', 'market', 'shrine', 'graves', 'harbour', 'castle', 'stones', 'pumpkins', 'pagoda', 'fir', 'igloo', 'pyramid', 'caravan', 'bones', 'temple', 'hut', 'volcano', 'skull', 'crypt']`. `[]` for none.
 - `life: 0…2` people, beasts, birds; `plants: 0…2` trees, flowers and small things; `day: 14` minutes through the hours of the biome, `false` stands still, `b.hour(0…1)` sets them (a siege does, wave by wave).
+- Beside the roads the ground is calm and little grows; towards the edge it gets rich. So foes and road are the clearest thing on it.
 - Roads, plots and water stay free. Keep more free with `free: [[x, z, radius]]`, for a grid or your own buildings.
-- The **camera** shows the whole board on every screen (upright phones see it turned), and lets players zoom and drag. The **sky** comes along. `camera: false`, `sky: false` leave them to you.
+- The **camera** shows all roads and plots as near as they fit on every screen (upright phones see them turned); players zoom with wheel or two fingers, and drag. The **sky** comes along. `camera: false`, `sky: false` leave them to you.
 - Ask it: `b.height(x, z)`, `b.toRoad(x, z)`, `b.toWater`, `b.toEdge` (metres, below 0 is on, in, outside), `b.room(x, z)`.
 - The people cheer on `g.emit('wave_clear')` and hurry on `g.emit('wave')`.
 

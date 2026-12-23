@@ -7887,8 +7887,8 @@
     },
     {
      "name": "command",
-     "sig": "command(o?: { clumsy?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>",
-     "doc": "Plays a game of building seen from above, g.builder and g.siege, carefully or clumsily."
+     "sig": "command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>",
+     "doc": "Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily."
     },
     {
      "name": "drag",
@@ -24608,6 +24608,11 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    },
+    "to": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "Where the road goes, from its beginning to its end, instead of a bend it finds by itself."
     },
     "far": {
      "type": "number",

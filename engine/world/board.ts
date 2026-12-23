@@ -158,21 +158,24 @@ export class Board {
   // ---- a road that moves ----
   /**
    * @internal A bend this road could take instead, with a point for each of its own: clear of plots, houses, water, the edge and all roads. Undefined where there is no room.
-   * far: metres it moves at most. The widest swing between from and to (shares of its length) wins.
+   * far: metres it moves at most. The widest swing between from and to (shares of its length) wins. Plots that are free, by their number, may change places with the road.
    */
-  detour(route: Route, far = 3.4, from = 0.16, to = 0.84): Vector3[] | undefined {
-    const P = route.pts, n = P.length, half = this.width / 2, i0 = Math.floor(n * from), i1 = Math.floor(n * to), out = new Vector3(), side = new Vector3(); let best: Vector3[] | undefined, most = 0
+  detour(route: Route, far = 3.4, free: (plot: number) => boolean = () => false, from = 0.16, to = 0.84): { line: Vector3[]; plots: [number, Vector3][] } | undefined {
+    const P = route.pts, n = P.length, half = this.width / 2, i0 = Math.floor(n * from), i1 = Math.floor(n * to), out = new Vector3(), side = new Vector3(); let best: { line: Vector3[]; plots: [number, Vector3][] } | undefined, most = 0
     const others = this.routes.filter((r) => r !== route).flatMap((r) => r.pts.filter((_, i) => i % 4 === 0)), own = P.filter((_, i) => i % 3 === 0)
-    for (const wide of [0.11, 0.15, 0.2]) for (let c = i0 + n * wide; c <= i1 - n * wide; c += n * 0.03) for (const s of [1, -1]) for (const k of [1, 0.8, 0.6, 0.45]) {
-      const a = Math.round(c - n * wide), b = Math.round(c + n * wide), amp = far * k; if (amp * (b - a) <= most) continue; let ok = true; const line: Vector3[] = []
+    for (const wide of [0.07, 0.1, 0.14, 0.19]) for (let c = i0 + n * wide; c <= i1 - n * wide; c += n * 0.02) for (const s of [1, -1]) for (const k of [1, 0.8, 0.62, 0.48, 0.36]) {
+      const a = Math.round(c - n * wide), b = Math.round(c + n * wide), amp = far * k; if (amp * (b - a) <= most) continue; let ok = true; const line: Vector3[] = [], swap = new Map<number, number>()
       for (let i = a; i <= b && ok; i++) {
-        const u = (i - a) / (b - a), w = Math.sin(u * Math.PI) ** 1.4 * amp * s, p = P[i], q = P[Math.min(n - 1, i + 1)], o = P[Math.max(0, i - 1)]; side.set(q.z - o.z, 0, o.x - q.x).normalize(); out.copy(p).addScaledVector(side, w); line.push(out.clone()); if (i % 2 || Math.abs(w) < 0.05) continue; const { x, z } = out
-        if (this.toEdge(x, z) < half + 0.7 || this.lots.some((l) => Math.hypot(l.x - x, l.z - z) < l.r + half + 0.08) || this.ends.some((l) => Math.hypot(l.x - x, l.z - z) < 2.2) || this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + half) || (this.o.free ?? []).some((f) => Math.hypot(f[0] - x, f[1] - z) < f[2] + half) || (this.toWater(x, z) < half + 0.15 && Math.abs(w) > 0.12)) ok = false
+        const u = (i - a) / (b - a), w = Math.sin(u * Math.PI) ** 1.6 * amp * s, p = P[i], q = P[Math.min(n - 1, i + 1)], o = P[Math.max(0, i - 1)]; side.set(q.z - o.z, 0, o.x - q.x).normalize(); out.copy(p).addScaledVector(side, w); line.push(out.clone()); if (i % 2 || Math.abs(w) < 0.05) continue; const { x, z } = out
+        if (this.toEdge(x, z) < half + 0.7 || this.lots.some((l, j) => { const near = Math.hypot(l.x - x, l.z - z); if (near >= l.r + half + 0.08) return false; if (!free(j) || Math.abs(w) < 0.4) return true; if (near < (swap.get(j) ?? 99)) swap.set(j, near); return false }) || this.ends.some((l) => Math.hypot(l.x - x, l.z - z) < 2.2) || this.taken.some((t) => t.r > 0.3 && Math.hypot(t.x - x, t.z - z) < t.r + half * 0.75) || (this.o.free ?? []).some((f) => Math.hypot(f[0] - x, f[1] - z) < f[2] + half) || (this.toWater(x, z) < half * 0.6 && Math.abs(w) > 0.25)) ok = false
         else if (others.some((q) => Math.hypot(q.x - x, q.z - z) < this.width + 0.4) || own.some((q, j) => (j * 3 < a - 8 || j * 3 > b + 8) && Math.hypot(q.x - x, q.z - z) < this.width + 0.5)) ok = false
       }
       // No kinks: a bend that is tighter than the road is wide would fold over itself.
-      if (ok) for (let i = 3; i < line.length - 3 && ok; i++) { const u = line[i - 3], v = line[i], w = line[i + 3], d = Math.abs(Math.atan2(v.x - u.x, v.z - u.z) - Math.atan2(w.x - v.x, w.z - v.z)); if (Math.min(d, Math.PI * 2 - d) > 0.75) ok = false }
-      if (ok) { most = amp * (b - a); best = P.map((p, i) => i >= a && i <= b ? line[i - a] : p.clone()) }
+      if (ok) for (let i = 3; i < line.length - 3 && ok; i++) { const u = line[i - 3], v = line[i], w = line[i + 3], d = Math.abs(Math.atan2(v.x - u.x, v.z - u.z) - Math.atan2(w.x - v.x, w.z - v.z)); if (Math.min(d, Math.PI * 2 - d) > 0.95) ok = false }
+      if (!ok) continue; const whole = P.map((p, i) => i >= a && i <= b ? line[i - a] : p.clone()), plots: [number, Vector3][] = []
+      // A plot in the way goes to where the road was, if it has room there.
+      for (const j of swap.keys()) { const l = this.lots[j]; let to: Vector3 | undefined, d = 1e9; for (let i = a; i <= b; i++) { const p = P[i], q = Math.hypot(p.x - l.x, p.z - l.z); if (q >= d || whole.some((r, n) => n % 2 === 0 && Math.hypot(r.x - p.x, r.z - p.z) < l.r + half + 0.05) || this.lots.some((o, n) => n !== j && Math.hypot(o.x - p.x, o.z - p.z) < o.r + l.r + 0.1) || plots.some(([, v]) => Math.hypot(v.x - p.x, v.z - p.z) < l.r * 2 + 0.1) || this.toWater(p.x, p.z) < l.r * 0.8) continue; d = q; to = p.clone() } if (!to) { ok = false; break } plots.push([j, to]) }
+      if (ok) { most = amp * (b - a); best = { line: whole, plots } }
     } return best
   }
   /** @internal The road lies along other points from now on: rules at once, the ground as it is drawn with paint(). Trees in the way fall. */
@@ -189,6 +192,7 @@ export class Board {
     const f = this.field?.source; if (f) { const tex = f.uniforms.tMask.value, N = tex.image.width, step = f.half * 2 / (N - 1), a = tex.image.data as Uint8Array; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = -f.half + i * step, z = -f.half + j * step; if (x < x0 || x > x1 || z < z0 || z > z1) continue; const k = (j * N + i) * 4; a[k + 2] = a[k + 3] = Math.round(255 * smooth(0.04, 0.3, this.room(x, z))) } tex.needsUpdate = true }
   }
 
+  /** @internal A plot goes somewhere else. */ movePlot(j: number, x: number, z: number) { const l = this.lots[j], e = this.plots[j]; l.x = x; l.z = z; if (e) e.pos.set(x, this.height(x, z), z) }
   /** @internal Is there a plot, a house or an end of a road within r of this place? */
   blocked(x: number, z: number, r: number) { return this.lots.some((l) => Math.hypot(l.x - x, l.z - z) < l.r + r) || this.ends.some((l) => Math.hypot(l.x - x, l.z - z) < 1.3 + r) || this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r * 0.7) }
   /** @internal Clears a strip: no trees and small things on it, now and later. */
