@@ -5,6 +5,7 @@
 // Three only compiles it while a level is in the scene (it counts as a light probe grid), so other games pay nothing.
 import { Color, DataTexture, FloatType, RGBAFormat, ShaderChunk, Vector4, type Texture } from 'three'
 import { GLOBALS } from '../../render/chunks'
+import { HOODS } from './hoods'
 
 const one = () => { const t = new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType); t.needsUpdate = true; return t }
 /** What the shaders read about the level in the scene. */
@@ -25,12 +26,16 @@ export const LV = {
 }
 Object.assign(GLOBALS, LV)
 
+const v4 = (l: number[]) => l.slice(0, 4).map((x) => x.toFixed(3)).join(', ')
 const PARS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
 uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; uniform vec4 gLvShade; uniform vec3 gLvNight; float lvShown = 1.0; bool lvSolid = false;
 float lvCeil = 4.0;
+const vec4 lvFrom = vec4( ${v4(HOODS.from)} ), lvFull = vec4( ${v4(HOODS.full)} ), lvLeak = vec4( ${v4([...HOODS.leak, 0])} );
 float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
 vec4 lvAt( vec2 p, float f ) { vec2 t = clamp( ( p - gLvBox.xy ) * gLvBox.z, vec2( 0.5 ), gLvGrid.xy - 0.5 ); return textureLod( gLvMap, vec2( t.x, t.y + f * gLvGrid.y ) / vec2( textureSize( gLvMap, 0 ) ), 0.0 ); }
+// Lamps in a ceiling shine down, and what is round them makes the pool of light smaller.
+float lvHood( float y, int h ) { float k = lvLeak[ h ]; return k + ( 1.0 - k ) * smoothstep( lvFrom[ h ], lvFull[ h ], y ); }
 float lvGrain() { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 float lvHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 13.7 ); }
 float lvN2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( lvHash( i ), lvHash( i + vec2( 1, 0 ) ), f.x ), mix( lvHash( i + vec2( 0, 1 ) ), lvHash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
@@ -153,12 +158,12 @@ const LAMPS = /* glsl */`
     for ( int i = 0; i < 4; i ++ ) {
       if ( float( i ) >= gLvSet.z || lvIds[ i ] < 0.5 ) break; int e = int( lvEdge[ i ] + 0.5 ); if ( e == 0 ) continue; float own = mix( mix( float( e & 1 ), float( ( e >> 1 ) & 1 ), lvU.x ), mix( float( ( e >> 2 ) & 1 ), float( ( e >> 3 ) & 1 ), lvU.x ), lvU.y );
       int k = int( lvIds[ i ] + 0.5 ) * 2 - 2; vec4 a = LV_AT( k, lvL0 ), b = LV_AT( k + 1, lvL0 );
-      vec3 L = a.xyz - lvQ; float D = length( L ), range = abs( a.w ), size = fract( b.w ) * 2.0; L /= D; float win = 1.0 - pow2( pow2( min( D / range, 1.0 ) ) ); if ( win <= 0.0 ) continue;
-      float power = own * win * win / ( D * D + 1.0 ) * gLvSet.x * ( a.w < 0.0 ? smoothstep( -0.14, 0.6, L.y ) : 1.0 ); // lamps in a ceiling shine down
+      vec3 L = a.xyz - lvQ; float D = length( L ), hood = a.w < 0.0 ? floor( - a.w / 32.0 ) : 0.0, range = abs( a.w ) - hood * 32.0, size = fract( b.w ) * 2.0; L /= D; float win = 1.0 - pow2( pow2( min( D / range, 1.0 ) ) ); if ( win <= 0.0 ) continue;
+      float power = own * win * win / ( D * D + 1.0 ) * gLvSet.x * ( a.w < 0.0 ? lvHood( L.y, int( hood ) ) : 1.0 );
       float flick = floor( b.w ) * 0.1; if ( flick > 0.0 ) power *= 1.0 - flick * ( 0.5 + 0.28 * sin( gTime * 9.1 + float( k ) * 2.4 ) + 0.22 * sin( gTime * 23.7 + float( k ) * 5.1 ) );
       directLight.color = b.rgb * power; if ( max( directLight.color.r, max( directLight.color.g, directLight.color.b ) ) < 0.006 ) continue;
       directLight.direction = normalize( ( viewMatrix * vec4( L, 0.0 ) ).xyz ); directLight.visible = true; if ( dot( geometryNormal, directLight.direction ) <= 0.0 ) continue;
-      directLight.color *= lvClear( lvQ, L, D, lvF, size ) * mix( 1.0, lvA, 0.55 ); if ( gLvMore.y > 0.5 ) directLight.color *= lvBodies( lvQ, L, D, size );
+      directLight.color *= ( gLvMore.x > 0.5 ? lvClear( lvQ, L, D, lvF, size ) : 1.0 ) * mix( 1.0, lvA, 0.55 ); if ( gLvMore.y > 0.5 ) directLight.color *= lvBodies( lvQ, L, D, size );
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }
     if ( gLvSun.w > 0.5 && dot( lvG, gLvSun.xyz ) > 0.0 ) {

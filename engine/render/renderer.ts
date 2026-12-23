@@ -11,6 +11,7 @@ import { LOOKS, type LookDef } from './looks'
 import { Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, type View } from './pipeline'
 import { CameraRig } from './camera'
 import { Halos } from './halos'
+import { TORCH } from './beam'
 
 export type LookName = 'natural' | 'storybook' | 'cinematic' | 'toon' | 'candy' | 'diorama' | 'neon' | 'horror' | 'noir' | 'dusty' | 'frost' | 'scifi' | 'dream' | 'clay' | 'retro' | 'blueprint'
 export interface LightOptions {
@@ -45,7 +46,7 @@ function simpleShadows(gl: WebGLRenderer, shades: Map<Mesh, BufferGeometry>) {
   }
 }
 export class Lamp {
-  pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; on?: Entity; alive = true; enabled = true
+  pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; /** The light of a hand torch: hot middle, clear edge, soft spill as far as the cone goes. */ beam = false; on?: Entity; alive = true; enabled = true
   /** @internal */ _w = new Vector3(); _level = 0; _f = 1
   remove() { this.alive = false }
 }
@@ -185,10 +186,13 @@ export class Render {
     for (const l of list) l._level = clamp(l._level + (on.includes(l) ? dt * 5 : -1))
     this.points.forEach((p, i) => { const l = on[i]; if (!l) { p.intensity = 0; p.position.set(0, -500, 0); return } p.position.copy(l._w); p.color.copy(l.color); p.distance = l.range; p.intensity = l.power * 14 * l._f * l._level })
     if (cones.length > 4) cones.sort((a, b) => a._w.distanceToSquared(eye) - b._w.distanceToSquared(eye)) // a street full of headlamps: the nearest ones light it
-    while (this.spots.length < Math.min(4, cones.length)) { const s = new SpotLight(0xffffff, 0, 20, 0.5, 0.6, 1.6); s.shadow.mapSize.set(1024, 1024); s.shadow.normalBias = 0.04; s.shadow.bias = -0.0008; s.shadow.camera.near = 0.15; s.castShadow = this.spots.length < 2; s.shadow.camera.layers.enable(1); this.spots.push(s); this.g.scene.add(s, s.target) }
+    if (cones.length > 1) cones.sort((a, b) => +b.shadow - +a.shadow) // the first two can cast shadows
+    const fine = { low: 1024, medium: 1024, high: 2048, ultra: 2048 }[this.quality.name] ?? 1024
+    while (this.spots.length < Math.min(4, cones.length)) { const s = new SpotLight(0xffffff, 0, 20, 0.5, 0.6, 1.6); s.shadow.normalBias = 0.03; s.shadow.bias = -0.0006; s.shadow.camera.near = 0.08; s.castShadow = this.spots.length < 2; s.shadow.camera.layers.enable(1); this.spots.push(s); this.g.scene.add(s, s.target) }
     this.spots.forEach((s, i) => {
-      const l = cones[i]; if (!l) { s.intensity = 0; return }
-      s.position.copy(l._w); this._v.copy(l.dir); if (l.on) this._v.applyQuaternion(l.on._ob.quaternion); s.target.position.copy(l._w).add(this._v); s.target.updateMatrixWorld()
+      if (s.shadow.mapSize.x !== fine) { s.shadow.mapSize.set(fine, fine); s.shadow.map?.dispose(); s.shadow.map = null }
+      const l = cones[i]; s.shadow.autoUpdate = !!l || !s.shadow.map; if (!l) { s.intensity = 0; return }
+      s.position.copy(l._w); this._v.copy(l.dir); if (l.on) this._v.applyQuaternion(l.on._ob.quaternion); s.target.position.copy(l._w).add(this._v); s.target.updateMatrixWorld(); s.decay = l.beam ? TORCH + 1.6 : 1.6
       s.color.copy(l.color); s.distance = l.range; s.angle = Math.min(1.5, l.cone / 2); s.intensity = l.power * 60 * l._f
     })
   }
