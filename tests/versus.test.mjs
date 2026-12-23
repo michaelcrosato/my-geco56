@@ -89,3 +89,12 @@ test('in a match everybody can hurt everybody but their own team, health stands 
   const a = await play(FIGHT(), { config: CONFIG }), b = await play(FIGHT(`team: (p) => p.index % 2 ? 'Blue' : 'Red',`), { config: CONFIG }); assert.deepEqual(await hit(a), [true, true]); assert.deepEqual(await hit(b), [true, false]); await a.run(0.5); assert.equal(await a.eval(() => document.querySelectorAll('.mt-hp').length), 4)
   const r = await a.eval(async (g) => { const l = g.players.map((p) => p.entity), G = window.__geco; for (const e of l.slice(1)) e.die(); await G.run(0.3); const x = l[0].pos.x; for (let i = 0; i < 20; i++) { g.players[0].input.set({ dir: { x: -1, z: 0 } }); await G.run(0.05) } return Math.abs(l[0].pos.x - x) }); assert.ok(r < 0.4, `walked ${r} m`); assert.deepEqual([...await a.errors(), ...await b.errors()], [])
 })
+
+test('the clouds of the second round wear the shader of the first', async () => {
+  const s = await play(MATCH('replay: false,', STILL), { config: CONFIG, tool: { seed: 5 } }); await s.run(3)
+  const r = await s.eval(async (g) => {
+    const m = g.state.m, coats = () => g.render.gl.info.programs.filter((p) => p.name === 'vehicle').map((p) => p.id), out = [], over = async () => { const l = g.players.map((p) => p.entity); l[2].die(); l[3].die(); await __geco.run(1.6); __geco.draw(); out.push([m.spirits.size, coats().join()]); l[1].die() }
+    await over(); const n = m.n; for (let i = 0; i < 40 && (m.n === n || !m.running); i++) await __geco.run(0.5); out.push([m.spirits.size]); await over(); return out
+  })
+  assert.equal(r[0][0], 2); assert.equal(r[1][0], 0); assert.equal(r[2][0], 2); assert.ok(r[0][1]); assert.equal(r[2][1], r[0][1]); await s.close()
+})
