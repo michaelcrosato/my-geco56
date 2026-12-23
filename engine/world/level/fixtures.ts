@@ -43,9 +43,6 @@ export const FIXTURES: Record<string, Fixture> = {
   candelabrum: { model: 'real_candelabra_3', at: [0, 0.8, 0], color: '#ffbe78', power: 0.9, range: 6, size: 0.14, flicker: 0.28, flames: [], halo: 0.9 },
   oil: { model: 'real_lamp_oil', at: [0, 0.4, 0], color: '#ffb868', power: 1.2, range: 7, size: 0.08, flicker: 0.12, halo: 0.7 },
   hanging: { eye: [0.3, 1.2, 0.1], model: 'real_lamp_hanging', or: 'pendant', at: [0, -1.24, 0], color: '#ffd9a4', power: 3.6, range: 11, size: 0.2, down: true, halo: 1.4, top: true, cone: [0.2, 1.8, 0.85] },
-  caged: { eye: [0.55, 0.6, 0.15], model: 'real_lamp_caged', or: 'bulkhead', at: [0, -0.74, 0], color: '#ffe0b0', power: 3.4, range: 11, size: 0.5, down: true, halo: 1.5, top: true, cone: [0.5, 1.5, 0.5] },
-  wallcage: { model: 'real_lamp_wall_caged_1', or: 'cage', at: [0, 0.06, 0.24], color: '#ffc873', power: 2.3, range: 10, size: 0.08, halo: 1.3 },
-  flood: { model: 'real_floodlight_floor', or: 'none', at: [0, 0.3, 0.3], color: '#fff0d4', power: 2.6, range: 9, size: 0.12, halo: 1 },
   screen: { at: [0, 0, 0], color: '#9fc4e8', power: 0.55, range: 5, size: 0.25, flicker: 0.14, halo: 0.9 },
   exit: { model: 'sign_exit', at: [0, -0.02, 0.24], color: '#38ff86', power: 0.26, range: 4.5, size: 0.2, halo: 0.55 },
   cage: { model: 'lamp_cage', at: [0, 0, 0.32], color: '#ffc873', power: 2.2, range: 10, size: 0.08, halo: 1.5 },
@@ -64,7 +61,7 @@ export const FIXTURES: Record<string, Fixture> = {
   tank: { model: 'tank', at: [0, 1.4, 0], color: '#40f0b0', power: 2.4, range: 9, size: 0.5, halo: 3, solid: true },
 }
 /** Small things that shine: which lamp is in them. */
-export const LAMP_IN: Record<string, string> = { real_lantern_oil: 'lantern_oil', real_candelabra_3: 'candelabrum', real_lamp_oil: 'oil', real_floodlight_floor: 'flood', real_lamp_pipe: 'pipe' }
+export const LAMP_IN: Record<string, string> = { real_lantern_oil: 'lantern_oil', real_candelabra_3: 'candelabrum', real_lamp_oil: 'oil', real_lamp_pipe: 'pipe' }
 /** Where screens are: across, up, forward, width, height, how far they lean back, colour. */
 export const SCREENS: Record<string, [number, number, number, number, number, number, string]> = { real_television: [-0.075, 0.245, 0.236, 0.34, 0.27, 0, '#8fb4d8'], real_television_2: [0, 0.235, 0.176, 0.3, 0.24, 0, '#8fb4d8'], real_laptop_old: [0, 0.33, -0.1, 0.4, 0.28, -0.16, '#6fd8c0'] }
 export interface LampOptions { power?: number; color?: string; model?: false; backup?: boolean; /** Never broken, however worn the place is. */ sure?: boolean; /** The thing it stands on or belongs to. */ on?: LevelThing; /** Burns without power too. */ always?: boolean }

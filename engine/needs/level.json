@@ -1663,6 +1663,7 @@
    "model:real_gas_tank",
    "model:real_jerrycan",
    "model:real_ladder_step",
+   "model:real_lamp_hanging",
    "model:real_lamp_pipe",
    "model:real_multimeter",
    "model:real_notepads",

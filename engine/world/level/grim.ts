@@ -18,7 +18,7 @@ export interface Kind extends Paint {
   /** On what stands in the middle or in front of walls: small things. */ top?: string[]; corner?: string[]; hang?: [Names, number, number?][]; strew?: [string[], number]
   /** Against the wall furthest from the doors, seen first; and the light it gives: height, colour, power. */ face?: string; shine?: [number, string, number]
   /** Light of things that glow: [across, up, forward] from each of them, colour, power, which thing (else what stands in the middle). */ glow?: [number, number, number, string, number, string?]
-  /** Under the ceiling: what, and metres between two. */ over?: [string, number]; /** An air duct along the longest wall. */ duct?: boolean; /** Strings of coloured bulbs. */ fairy?: string[]; /** Light of coloured windows. */ tint?: string[]
+  /** Under the ceiling: what, and metres between two. */ over?: [string, number]; /** Strings of coloured bulbs. */ fairy?: string[]; /** Light of coloured windows. */ tint?: string[]
   sky?: Surf['view']
 }
 export const paint = (tint: string, o: Partial<Surf> = {}): Surf => ({ map: 'stucco', plain: true, tile: 2.1, bump: 0.35, tint, rough: 0.6, tone: 0.18, peel: 0.55, ...o })
@@ -154,11 +154,6 @@ function fairy(d: Dresser, colors: string[], out = false) {
     for (const t of [0.25, 0.75]) { const [x, h, z] = P(t); d.lamp('shine', x, h - d.y - 0.3, z, 0, { power: 0.42, color: colors[n++ % colors.length] }) }
   }
 }
-/** An air duct under the ceiling, along the longest wall. */
-function duct(d: Dresser) {
-  const name = 'real_airduct_long', b = d.bays.filter((b) => !b.pool).sort((a, b) => b.run.len - a.run.len)[0]; if (!b || !d.has(name) || d.tall < 2.7) return; const L = 1.8, n = Math.floor((b.run.len - 0.1) / L), y = d.y + d.tall - 0.34
-  for (let i = 0; i < n; i++) { const s = b.run.len / 2 - b.s + (i - (n - 1) / 2) * L; d.level.place(name, b.x + b.dx * s + b.nx * 0.46, y, b.z + b.dz * s + b.nz * 0.46, b.yaw + Math.PI / 2, { room: d.room.id, floor: d.room.floor, top: true, far: 60 }) }
-}
 /** Furnishes a room from its list. */
 export function furnishKind(d: Dresser, k: Kind, sets = true) {
   const area = d.w * d.d, note = (name: string, x: number, z: number, yaw: number, top?: string[]) => { if (k.glow && name === (k.glow[5] ?? k.mid)) { const [a, b, c, color, power] = k.glow; d.lamp('shine', x + (k.glow[5] ? 0 : a) * Math.cos(yaw) + c * Math.sin(yaw), b, z - (k.glow[5] ? 0 : a) * Math.sin(yaw) + c * Math.cos(yaw), 0, { power, color }) } const t = d.last; if (!t || !top) return; if (d.kit) d.on(top, top.length > 2 ? 5 : 3); else { const [w, h, q] = t.size; d.top(top, 3, x, z, yaw, w * 0.7, q * 0.8, h) } if (lamp) { lamp = false; d.lampOn(t, 'pipe', { power: k.lamp[2], color: k.lamp[3] }) } }; let lamp = !!k.on
@@ -180,7 +175,6 @@ export function furnishKind(d: Dresser, k: Kind, sets = true) {
     const list = typeof names === 'string' ? [names] : names; let left = n < 1 ? Math.max(n && 1, Math.round(n * area / 7)) : n > 1 ? Math.round(n * Math.max(1, area / 24)) : area > 40 && !/organ|clock_tall|piano|fridge|stove/.test(list[0]) ? 2 : n
     for (const b of d.rng.shuffle(d.bays.filter((b) => !b.pool && !d.used.has(b) && (!b.hole || b.hole.cell.kind === 'window')))) { if (left <= 0) break; const name = d.rng.pick(list), [, h, q] = d.size(name); if (d.given(name)) { left--; continue } if (b.hole && h > b.hole.y0 - d.y + 0.15) continue; if (!d.back(name, b, d.rng.range(-0.25, 0.25))) continue; left--; if (h > 1.3) d.used.add(b); const off = q / 2 + 0.04 + (d.level.style.skin.wallGap ?? 0.12); note(name, b.x + b.nx * off, b.z + b.nz * off, b.yaw) }
   }
-  if (k.duct) duct(d)
   if (lamp) ceilingLights(d, 'bulb', 5, { power: 0.8, color: k.lamp[3], min: 1 })
   if (k.corner) { d.corner(k.corner, Math.min(3, k.corner.length)); d.corner(k.corner.slice(1).concat(k.corner[0]), 2) }
   for (const [names, y, n = 1] of k.hang ?? []) {

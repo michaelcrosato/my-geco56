@@ -52,12 +52,12 @@ export const FINISH: Record<string, Partial<Kind>> = {
   // ---- plant ----
   boilers: { wall: zone(brick('#c88468'), 2.8, brick('#a07a6a')), floor: of('metal_diamond', 1.6, '#8c8274', { wet: 0.4 }), ceil: sheet('#7a6a5c'), tall: 5.4, air: ['#241006', 0.026], lamp: ['cage', 5, 1.7, '#ff9444'], hang: [['pipe_big', 4.6, 9], ['pipe_run', 2.65, 9], ['catwalk', 3.6, 6], ['valve_wall', 1.3, 2]], glow: [0, 1, 1.7, '#ff7a28', 1.5, 'boiler'] },
   controls: { wall: zone(paint('#3c6a64'), 1.4, paint('#a8b498')), floor: checker('#7c8474'), ceil: office('#8f9484'), tall: 3.2, ribs: false, air: ['#081412', 0.014], lamp: ['pendant', 5, 0.75, '#ffbe78'], face: 'screen_bank', shine: [1.6, '#50d8c0', 2.6] },
-  pumps: { wall: zone(pool('#5c8a94'), 2.4, concrete('#6f7c7c')), floor: concrete('#5c6462', { wet: 1 }), ceil: panels('#4c5658'), tall: 5, air: ['#06141a', 0.024], lamp: ['bay', 6, 0.6, '#ffc888'], hang: [['pipe_big', 3.6, 9], ['catwalk', 3, 4], ['valve_wall', 1.3, 3]] },
+  pumps: { wall: zone(pool('#5c8a94'), 2.4, concrete('#6f7c7c')), floor: concrete('#5c6462', { wet: 1 }), ceil: panels('#4c5658'), tall: 5, air: ['#06141a', 0.024], lamp: ['hanging', 5.2, 0.95, '#ffc888'], hang: [['pipe_big', 3.6, 9], ['catwalk', 3, 4], ['valve_wall', 1.3, 3]] },
   switchroom: { wall: [{ s: rivets('#5a5650') }], floor: of('scifi_wall', 2, '#4a4642'), ceil: rivets('#3c3834'), tall: 3, ribs: false, air: ['#1a0302', 0.026] },
   washroom: { wall: zone(broken('#c8b890'), 2.3, paint('#7a9a94')), floor: { ...tiles('#8a7a68'), wet: 0.7 }, ceil: tiles('#8f9a90'), tall: 3.1, ribs: false, air: ['#10130e', 0.02], lamp: ['bulkhead', 4.5, 0.9, '#ffc27a'] },
   foreman: { wall: zone(wood('#6a4428'), 1.1, paint('#b8964a')), floor: parquet('#7c5a3a'), ceil: planks('#8a7a60'), tall: 2.9, ribs: false, air: ['#171006', 0.012] },
   valves: { wall: [{ s: rust('#a07a34') }], floor: of('metal_diamond', 1.6, '#6c6444'), ceil: concrete('#4c4838'), tall: 3.4, air: ['#141004', 0.024], lamp: ['bulkhead', 4.6, 0.9, '#ffc84a'] },
-  partstore: { wall: [{ s: of('cinder_block', 2.4, '#7a8a94') }], floor: concrete('#66665f'), ceil: planks('#5c4c3a'), tall: 4.4, air: ['#0c0f12', 0.016], rows: ['shelf_archive', 2.7, 2.2] },
+  partstore: { wall: [{ s: of('cinder_block', 2.4, '#7a8a94') }], floor: concrete('#66665f'), ceil: planks('#5c4c3a'), tall: 4.4, air: ['#0c0f12', 0.016], lamp: ['hanging', 5, 0.85, '#ffd09a'], rows: ['shelf_archive', 2.7, 2.2] },
   // ---- manor ----
   drawing: { wall: zone(wood('#7c4e32'), 1.2, paint('#6a2c30', { under: '#a0937c' })), ceil: paint('#b4a684'), tall: 3.8, air: ['#170b07', 0.016] },
   banquet: { wall: zone(wood('#6e4630'), 1.9, paint('#2f4a40', { under: '#a0937c' })), floor: checker('#a89880'), ceil: wood('#4a2f1e'), tall: 5.4, ribs: beams(wood('#4a2f1e'), 0.3, 0.38, 1), air: ['#150e07', 0.016], back: [['organ', 1], ['clock_tall', 1], ['cabinet_glass', 1]] },
