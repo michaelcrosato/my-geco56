@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { play } from './harness.mjs'
 
-for (const look of ['natural', 'toon']) test(`every effect plays without a complaint in the ${look} look, and leaves nothing behind`, async () => {
+for (const look of ['natural', 'toon']) test(`every effect plays without a complaint in the ${look} look, and leaves nothing behind but what lies on the floor for a minute`, async () => {
   const s = await play(`g.plane({ size: 60 }); g.capsule({ pos: [0, 0.9, 0], h: 1.8, tag: 'dummy', body: 'none' }); g.camera.look([0, 4, -12], [0, 1, 0])`, { sees: true, config: `look: '${look}'` })
   const out = await s.eval(async (g) => {
     const quiet = [], sys = g.fx.system; await __geco.run(0.2)
@@ -13,9 +13,11 @@ for (const look of ['natural', 'toon']) test(`every effect plays without a compl
       a.stop(); b.stop(0.1)
     }
     await __geco.run(14)
-    return { quiet, names: g.fx.names().length, live: sys.live.length, particles: sys.particles.n, bits: sys.bits.count, ribbons: sys.ribbons.trails.length + sys.ribbons.beams.length, lamps: g.render.lamps.length }
+    // Chips and stains of realistic bodies stay a while: they lie still, cost no light, and go by themselves.
+    const lies = sys.live.map((e) => e.name ?? '').filter((n) => !/^(wound_\w+|blood|pool)$/.test(n)), air = sys.particles.n; await __geco.run(50)
+    return { quiet, lies: [...new Set(lies)], air, names: g.fx.names().length, live: sys.live.length, particles: sys.particles.n, bits: sys.bits.count, ribbons: sys.ribbons.trails.length + sys.ribbons.beams.length, lamps: g.render.lamps.length }
   })
-  assert.deepEqual(out.quiet, []); assert.ok(out.names >= 60); assert.deepEqual({ ...out, quiet: 0, names: 0 }, { quiet: 0, names: 0, live: 0, particles: 0, bits: 0, ribbons: 0, lamps: 0 })
+  assert.deepEqual(out.quiet, []); assert.ok(out.names >= 60); assert.deepEqual({ ...out, quiet: 0, names: 0 }, { quiet: 0, lies: [], air: 0, names: 0, live: 0, particles: 0, bits: 0, ribbons: 0, lamps: 0 })
   assert.deepEqual(await s.errors(true), []); assert.deepEqual(s.complaints, []); await s.close()
 })
 test('effects never touch the rules: the same game with and without them ends the same', async () => {

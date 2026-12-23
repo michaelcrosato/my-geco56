@@ -323,7 +323,7 @@ export const PRESETS = {
     layers: [mistOf('#140807', 0.42), dropsOf('#100403', '#120302', 20, 0.009), dropsOf('#100403', '#120302', 6, 0.017), dustOf('#4a423b', 0.16)],
   },
   wound_ice: {
-    about: 'A frozen body is hit: splinters and powder of ice that stay on the floor', sfx: 'ice_crack_1', color: '#7f8b90',
+    about: 'A frozen body is hit: splinters and powder of ice that stay on the floor', sfx: 'ice', color: '#7f8b90',
     layers: [mistOf('#7f8b90', 0.3), chipsOf('splinter', 12, 0.05, ['#8d9ca2', '#5e7079']), chipsOf('rock', 16, 0.022, ['#8697a0', '#4d5c64']), grainsOf('#a9b7bd', 26), dustOf('#79858a', 0.2)],
   },
   wound_ash: {

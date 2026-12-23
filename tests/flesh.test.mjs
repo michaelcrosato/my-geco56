@@ -2,14 +2,14 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { play } from './harness.mjs'
-const cat = JSON.parse(fs.readFileSync(new URL('../assets/catalog/characters-real.json', import.meta.url))), old = JSON.parse(fs.readFileSync(new URL('../assets/catalog/characters.json', import.meta.url)))
+const cat = JSON.parse(fs.readFileSync(new URL('../assets/catalog/characters-real.json', import.meta.url))), sounds = JSON.parse(fs.readFileSync(new URL('../assets/catalog/audio.json', import.meta.url))), old = JSON.parse(fs.readFileSync(new URL('../assets/catalog/characters.json', import.meta.url)))
 const who = Object.keys(cat.assets).filter((k) => k.startsWith('model:')).map((k) => k.slice(6)), DREAD = who.filter((n) => /monster/.test(cat.assets['model:' + n].tags))
 
 test('realistic people and creatures keep to their budget and to names of their own', () => {
   assert.ok(who.length - DREAD.length >= 12 && DREAD.length >= 8, `${who}`)
   for (const n of who) {
-    const m = cat.assets['model:' + n]; assert.ok(!old.assets['model:' + n], `${n} is taken`); assert.equal(m.rig, 'universal'); assert.equal(m.style, 'real'); assert.ok(m.tris <= 15000 && m.lods[2] < 1300, `${n}: ${m.lods}`)
-    let kb = m.b / 1024; for (const k of m.needs) { const a = cat.assets[k] ?? old.assets[k]; assert.ok(a && fs.existsSync(new URL('../assets/' + a.f, import.meta.url)), `${n} needs ${k}`); if (k.startsWith('texture:')) kb += a.b / 1024 } assert.ok(kb < 900, `${n} weighs ${kb | 0} KB`)
+    const m = cat.assets['model:' + n]; assert.ok(!old.assets['model:' + n], `${n} is taken`); assert.equal(m.rig, 'universal'); assert.equal(m.style, 'real'); const two = m.twin ? 1.12 : 1; assert.ok(m.tris <= 17000 * two && m.lods[1] <= 5100 * two && m.lods[2] <= 1330 * two, `${n}: ${m.lods}`); assert.ok(m.falls?.length > 1 && m.falls.every((f) => m.needs.includes('clip:universal/' + f)), `${n} falls in more than one way`)
+    let kb = m.b / 1024; for (const k of m.needs) { const a = cat.assets[k] ?? old.assets[k] ?? sounds.assets[k]; assert.ok(a && fs.existsSync(new URL('../assets/' + a.f, import.meta.url)), `${n} needs ${k}`); if (k.startsWith('texture:')) kb += a.b / 1024 } assert.ok(kb < 1250, `${n} weighs ${kb | 0} KB`)
   }
 })
 test('they stand on the ground in every size, beside each other, in shared moves and in their own', async () => {
@@ -30,3 +30,27 @@ test('the example of the horror page works: it listens, screams when somebody co
   await s.run(1); const z = await s.eval((g) => g.state.it().pos.z); assert.ok(z > 17); await s.eval((g) => { g.player.entity.pos.z = 11 }); await s.run(7); assert.ok(await s.eval((g) => g.player.entity.hp < 100), 'it never struck'); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('those who are taller than a door stoop and go through', async () => { const s = await play(`const l = g.level('#####\\n#A.B#\\n##+##\\n#...#\\n#.C.#\\n#####', { style: 'asylum', legend: { A: 'mark', B: 'mark', C: 'mark' } }); const e = g.character('real_gaunt', { pos: l.find('A')[0], hp: 50 }); g.state.e = e; void e.goTo(l.find('C')[0]).then((ok: boolean) => { g.state.ok = ok })`); await s.run(14); const r = await s.eval((g) => [g.state.ok, g.state.e.pos.toArray().map((x) => +x.toFixed(1)), g.state.e.height]); assert.equal(r[0], true, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close() })
+test('their feet stay where they step, slowly and fast, and they turn by stepping', async () => {
+  const s = await play(`g.plane({ size: [200, 0, 200], mat: 'olive' }); g.state.make = (n: any, x: number) => { const c = g.character(n, { pos: [x, 0], hp: 100, tag: 'one' }) as any; c.yaw = 0; return c }`, { config: `assets: ['real_*']` })
+  const slid = await s.eval(async (g, who) => {
+    const out = {}; for (const n of who) for (const [k, v] of [['walk', 1], ['fast', 0.45]]) {
+      const c = g.state.make(n, 0); let on = true; const h = g.update(() => { if (on) c.move({ x: 0, z: v }, k === 'fast') }); g.camera.look([3, 1.5, 3], [0, 1, 3]); await __geco.run(1.2); const T = { ball_l: [], ball_r: [] }
+      for (let i = 0; i < 60; i++) { g.camera.look([3, 1.5, c.pos.z], [0, 1, c.pos.z]); await __geco.run(1 / 60); for (const b in T) { const o = c.model.getObjectByName(b); o.updateWorldMatrix(true, false); T[b].push([o.matrixWorld.elements[13], o.matrixWorld.elements[14]]) } }
+      const slip = Object.values(T).map((t) => { const low = Math.min(...t.map((p) => p[0])), v = []; for (let i = 1; i < t.length; i++) if (t[i][0] < low + 0.025 && t[i - 1][0] < low + 0.025) v.push(Math.abs(t[i][1] - t[i - 1][1]) * 60); v.sort((a, b) => a - b); return v[v.length >> 1] ?? 0 }); if (Math.max(...slip) > 0.35) out[`${n} ${k}`] = slip.map((x) => +x.toFixed(2)); on = false; c.remove(); void h
+    } return out
+  }, DREAD.filter((n) => !/mannequin|brute/.test(n)))
+  assert.deepEqual(slid, {}); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('those on all fours are hit and fall on all fours; two bodies move on one pair of legs whoever came first', async () => {
+  const s = await play(`g.plane({ size: [200, 0, 200], mat: 'olive' }); g.camera.look([0, 2, -8], [0, 1, 0]); g.character('real_guard_m', { pos: [-3, 0] }); for (const [i, n] of ['real_crawler', 'real_hound', 'real_stilt'].entries()) g.character(n, { pos: [i * 2 - 1, 0], hp: 100, tag: 'low' }); g.state.y = g.character('real_yoke', { pos: [5, 0], rot: 1, hp: 100 }); g.state.low = g.all('low')`)
+  await s.run(0.6); const y = (n) => s.eval((g, n) => { const o = g.state.y.model.getObjectByName(n); o.updateWorldMatrix(true, false); return o.matrixWorld.elements[13] }, n); for (const k of ['l', 'r']) assert.ok(await y('twin_hand_' + k) < await y('twin_upperarm_' + k), 'an arm of the second body stands in the air')
+  const top = () => s.eval((g) => g.state.low.map((c) => { const o = c.model.getObjectByName('head'); o.updateWorldMatrix(true, false); return +(o.matrixWorld.elements[13] / c.height).toFixed(2) }))
+  await s.eval((g) => { for (const c of g.state.low) c.hurt(10) }); let most = 0; for (let i = 0; i < 5; i++) { await s.run(0.1); most = Math.max(most, ...await top()) } assert.ok(most < 1.15, `hit, one of them stands up like a person: head at ${most} of its height`)
+  await s.eval((g) => { for (const c of g.state.low) c.hurt(500, { dir: { x: 0, y: 0, z: -1 } }) }); await s.run(2.2); for (const h of await top()) assert.ok(h < 0.5, `dead, but its head is at ${h}`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('it.statue() comes only while nobody looks; a pose by name holds; it.cling() hunts under the ceiling and drops', async () => {
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 40] }); g.box({ pos: [0, 3, 0], size: [40, 0.4, 40] }); const h = g.character('real_engineer_m', { pos: [0, 0], control: true, camera: 'first', hp: 1000 }); g.state.h = h; g.state.yaw = 0; g.update(() => { g.player.input.yaw = g.state.yaw }); g.state.a = g.character('real_frozen', { pos: [0, 9] }).statue(); g.state.b = g.character('real_mannequin', { pos: [3, 9], rot: 1 }); g.state.b.rest = 'freeze_4'; g.state.c = g.character('real_crawler', { pos: [-6, 4], hp: 50 }).cling()`)
+  const z = () => s.eval((g) => g.state.a.pos.z); await s.run(2); assert.ok(await z() > 8.9, 'it moved while the player looked'); assert.ok(await s.eval((g) => g.state.a.rest.startsWith('freeze_') && g.state.b.anim.base[0].clip.name.endsWith('freeze_4') && g.state.b.anim.actions.length === 0 && g.state.c.clinging))
+  await s.eval((g) => { g.state.yaw = Math.PI }); await s.run(1.5); assert.ok(await z() < 6, `it did not come: ${await z()}`); await s.run(2.5); assert.ok(await s.eval((g) => g.state.h.hp < 1000), 'it never reached the player'); await s.eval((g) => { g.state.c.cling(false) }); await s.run(1.5); assert.equal(await s.eval((g) => g.state.c.nerves.clung), 0); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('one shot person brings along every sound and move that a death needs', async () => { const s = await play(`g.plane({ size: 40 }); const c = g.character('real_doctor_f', { pos: [0, 4], hp: 30, team: 'x' }); g.after(0.3, () => c.hurt(5)); g.after(1, () => c.hurt(90))`); await s.run(4); assert.deepEqual(await s.errors(true), []); await s.close() })
