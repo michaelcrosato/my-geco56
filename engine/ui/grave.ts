@@ -27,9 +27,9 @@ export const GRAVE_CSS = /* css */`
 .grave .h-hint .ic{color:var(--bone2)}
 .grave .h-bar{opacity:.78}
 .grave .w-mark{color:var(--bone);font-weight:500;font-size:12t}
-.grave .w-mark .dot{width:25u;height:25u;font-size:14u;background:rgba(5,5,5,.42);color:var(--bone);box-shadow:inset 0 0 0 1px var(--bone2)}
+.grave .w-mark .dot{width:32u;height:32u;font-size:16u;background:rgba(5,5,5,.42);color:var(--bone);box-shadow:inset 0 0 0 1px var(--bone2)}
 .grave .w-mark .ptr{inset:-9u}.grave .w-mark .ptr::after{border-width:5u;border-left-width:7u;border-left-color:var(--bone);border-right:0;margin-top:-5u;opacity:.8}
-.grave .ui-toast{font-size:14.5t;font-weight:500;padding:6u 14u 6u 10u;border-radius:0;background:rgba(5,5,5,.62);color:var(--bone);box-shadow:none}.grave .ui-toast .ic{color:var(--bone2);font-size:16u}
+.grave .ui-toast{font-size:14.5t;font-weight:500;padding:6u 14u 6u 10u;border-radius:0;box-shadow:none}.grave .ui-toast .ic{font-size:16u}
 .grave .ui-sub{background:rgba(4,4,4,.36);color:#ddd4c2;font-weight:500;font-size:18t;padding:5u 13u;border-radius:0}.grave .ui-sub b{color:#bfa98a;font-weight:600}
 .grave .phone .ui-sub{font-size:14.5px}
 .phone .ui-sub{font-size:15px;line-height:1.28;max-width:min(38em,64vw);padding:3px 10px;margin-bottom:6px;max-height:calc(var(--g-vh,390)*1px/6);overflow:hidden}

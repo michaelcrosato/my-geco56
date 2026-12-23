@@ -63,6 +63,7 @@ export const hidePlugin: Plugin = {
         H.seen = g.entities.some((x: any) => x.senses?.sees && x.senses.target === c && x.pos.distanceTo(c.pos) < 9) ? 1.8 : 0
         H.who = c; way(c.pos); c.hiding = e; c.steers = false; was.copy(c.pos); eye = c.eye; H.breath = 1; wait = INTO; air = 2.6; near = 0; c.vel.set(0, 0, 0); c.aiming = 0; if (c.gun) c.gun.reloading = 0; const t = g.torches.get(c); lit = !!t?.on; if (t) t.on = false
         const cam = c.player?.camera; c.yaw = yaw; if (cam && (cam.mode === 'first' || cam.mode === 'third')) { cam.yaw = yaw; cam.pitch = 0 } outs.push(limp = { c, mid: mid.clone().setY(at.y), at: at.clone(), yaw, hold: 0, doors: ['door', 'door2'].map((n) => e._ob.getObjectByName(n)!).filter((n) => n && !own), since: g.time, left: -1, torn: false, from: { at: cam?.three.position.clone() ?? new Vector3(), turn: cam?.three.quaternion.clone() ?? new Quaternion() } /* only its picture asks for these */ })
+        if (c.player?.local && !c.player.bot && g.inputs.index.has('sprint') && !(g.session as any).$breath && g.ai?.brains.length) { (g.session as any).$breath = true; void c.player.hud.hint('Hold [sprint] to hold your breath', { seconds: 5 }) }
         // Those who were after it come and look, and pass close by.
         if (!H.seen && g.ai?.brains.some((b) => b.on && b.e.alive && b.hostile(c) && b.level !== 'calm' && b.e.dist(c) < 16)) g.after(1.2, () => { if (H.who === c) g.noise([at.x + Math.sin(yaw) * 1.1, e.pos.y, at.z + Math.cos(yaw) * 1.1], 16, c) })
         g.sfx?.(bed ? 'cloth_flap' : look === 'locker' ? 'door_metal_1' : 'door_open', { at: e, volume: 0.4 }); c.emit('hide', { inside: true, place: e })
@@ -73,7 +74,7 @@ export const hidePlugin: Plugin = {
         const holds = !!i && g.inputs.index.has('sprint') && i.down('sprint') && H.breath > 0; if (limp) limp.hold = holds ? 1 : 0; H.breath = clamp(H.breath + (holds ? -dt / (o.breath ?? 7) : dt / 9))
         if (holds && H.breath <= 0) { g.sfx?.('gasp', { at: c }); g.noise(c.pos, 7, c); air = 2; near += 2 } else if (!holds && (air -= dt) <= 0) { air = 2.8; g.noise(c.pos, 1.7, c); if (g.ai?.brains.some((b) => b.on && b.e.alive && b.hostile(c) && b.e.pos.distanceTo(at) < 1.9)) near++; else near = Math.max(0, near - 0.5) }
         if (H.seen > 0 && (H.seen -= dt) <= 0 || near >= 3) { near = 0; const by = g.entities.find((x: any) => x.senses?.target === c) ?? g.ai?.brains.find((b) => b.e.alive && b.e.pos.distanceTo(at) < 2.4)?.e; leave(true); c.player?.camera.shake?.(0.7); c.emit('found', by); return }
-        if (wait <= 0 && i?.pressed('interact')) leave()
+        if (wait <= INTO - 0.5 && i?.pressed('interact')) leave()
       }); return H
     }
   },
