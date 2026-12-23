@@ -96,6 +96,8 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
 const _box = new Box3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, -0.24, 0.3, 0.6, 0.9]
 
+/** Bones of heads, and how far whoever stands before a pair of eyes is drawn from where he is. */
+const heads = new WeakMap<object, any>(), pushed = new WeakMap<object, number>()
 /** What the chase view reads from the thing it follows, if it is there. */
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean; tune?: { speed: number } }
 /** A camera that knows how to follow, frame, shake and cut. */
@@ -201,6 +203,7 @@ export class CameraRig {
   lock(e?: Entity) { this.locked = e }
   /** Turns the view by the player's look input (radians). Called by the input system. */
   turn(dx: number, dy: number) {
+    if (this.t < this.wake) return // the mouse is still on its way from the button that began the game
     if (this.o.turn ?? DEFAULTS[this.mode].turn) {
       this.yaw = wrapAngle(this.yaw - dx); const lim = this.o.pitchLimits ?? (this.mode === 'first' ? [-1.45, 1.45] : [-0.55, 1.3])
       this.pitch = clamp(this.pitch + dy, lim[0], lim[1]); if (dx || dy) this.idle = 0
@@ -216,6 +219,33 @@ export class CameraRig {
   zoom(by: number) { const z = this.o.zoom; if (z) this.distance = clamp(this.distance * by, z[0], z[1]) }
   /** Flat direction the camera looks along. */
   get forward() { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)) }
+  /** Eyes stay inside the head they belong to: a step to the side or a quick turn never carries them into a wall, a shelf or a door frame, and whoever comes too close is drawn a little further off. */
+  private clear(e: Entity, dt: number) {
+    const cam = this.three.position, p = e.parent ? e._ob.getWorldPosition(_h) : _h.copy(e._ob.position); p.y = cam.y; _k.copy(cam).sub(p); const off = _k.length()
+    if (off > 0.01 && off < 2) { _k.divideScalar(off); const free = this.g.physics.room(p, _k, 0.16, off, e); if (free < off) cam.copy(p).addScaledVector(_k, free) }
+    for (const o of this.g.entities as any[]) {
+      if (!o.actor || o === e || !o.visible || o.parent) continue; const at = o._ob.position, dx = at.x - cam.x, dz = at.z - cam.z, flat = Math.hypot(dx, dz), was = pushed.get(o) ?? 0; if (flat > 2.4 || flat < 0.05) { if (was) pushed.delete(o); continue }
+      let head = heads.get(o); if (head === undefined) { head = null; o._ob.traverse((x: any) => { if (!head && x.isBone && /^(mixamorig:?)?head$/i.test(x.name)) head = x }); heads.set(o, head!) }
+      const M = o._ob.matrixWorld.elements, H = head?.matrixWorld.elements, hx = H ? at.x + H[12] - M[12] : at.x, hz = H ? at.z + H[14] - M[14] : at.z, hy = H ? at.y + H[13] - M[13] : cam.y, ux = dx / flat, uz = dz / flat
+      const along = (hx - cam.x) * ux + (hz - cam.z) * uz, aside = Math.hypot((hx - cam.x) - ux * along, (hz - cam.z) - uz * along, hy - cam.y), want = aside < 0.7 ? clamp(Math.sqrt(0.49 - aside * aside) - along, 0, 0.9) : 0, k = damp(was, want, want > was ? 22 : 6, dt)
+      if (k < 0.004) { if (was) pushed.delete(o); continue } pushed.set(o, k); at.x += ux * k; at.z += uz * k; o._ob.updateMatrixWorld()
+    }
+  }
+  /** @internal When a scene begins, eyes that were given no direction look where there is something to see: down the longest free view, at a lamp, at a door. Never at a wall close by. */
+  opening() {
+    if (this.mode === 'first' && !this.g.tool.hold) this.wake = this.t + 0.5
+    const e = this.target; if (this.mode !== 'first' || !(e instanceof Entity) || !this.fresh || this.o.yaw !== undefined || e._turned || e.yaw !== 0) return
+    const g = this.g, l = ((g as any)._levels?.() ?? []).find((x: any) => x.inside(e.pos)), y = e.pos.y + ((e as any).eye ?? 1.6), from: [number, number, number] = [e.pos.x, y, e.pos.z], within = g.physics.overlap([from[0], y, from[2]], 0.05), free = (a: number, max = 16) => g.physics.ray(from, [Math.sin(a), 0, Math.cos(a)], { max, ignore: [e, ...within] })?.dist ?? max
+    if (!l && free(this.yaw) > 5) return
+    const things: { a: number; d: number; k: number }[] = [], add = (x: number, z: number, k: number) => { const dx = x - e.pos.x, dz = z - e.pos.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz); if (d > 1.5 && d < 14 && free(a) > d - 0.8) things.push({ a, d, k }) }
+    if (l) { for (const q of l.lamps) if (q.on && !q.backup && q.power > 0) add(q.pos.x, q.pos.z, q.always ? 0.1 : 0.3); for (const d of l.doors) add(d.pos.x, d.pos.z, 0.35) }
+    let best = -9, yaw = this.yaw; for (let i = 0; i < 32; i++) {
+      const a = i * Math.PI / 16, d = free(a); let s = Math.min(d, 13) / 13 * 1.5 + (Math.min(free(a + 0.4), 8) + Math.min(free(a - 0.4), 8)) / 16 * 0.7 - (d < 3 ? 1 : 0), seen = 0
+      for (const t of things) { const off = Math.abs(angleTo(a, t.a)); if (off < 0.6) seen += t.k * (1 - off / 0.8) } s += Math.min(1, seen); if (s > best + 1e-6) { best = s; yaw = a }
+    }
+    this.yaw = wrapAngle(yaw); this.pitch = this.o.pitch ?? 0.03
+  }
+  private wake = -1
   private syncAngles() { this.three.getWorldDirection(_c); this.yaw = Math.atan2(_c.x, _c.z); this.pitch = -Math.asin(clamp(_c.y, -1, 1)) }
 
   /** @internal */
@@ -228,7 +258,7 @@ export class CameraRig {
       cam.position.lerpVectors(f.a, f.b, k); if (f.on) { cam.position.x += f.on._ob.position.x - f.x!; cam.position.z += f.on._ob.position.z - f.z! } this.aim.lerpVectors(look(f.la, _a), look(f.lb, _b), k); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim)
       this.finish(dt, f.fov ?? 42); return
     }
-    if (this.mode === 'free') { this.finish(dt, cam.fov); return }
+    if (cam.near === 0.05 && this.mode !== 'first') cam.near = 0.1; if (this.mode === 'free') { this.finish(dt, cam.fov); return }
     if (this.mode === 'chase' && this.target instanceof Entity) { this.chase(dt, this.target as Entity & ChaseTarget, fov); return }
     // A craft with a view of its own places the eye itself, and says how much wider it wants to see.
     const own = this.target && !this.locked ? (this.target as any)._eye?.(this, dt, this.fresh) as number | false | undefined : undefined; if (typeof own === 'number') { if (this.kickP) cam.rotateX(this.kickP); this.finish(dt, fov + own); this.fresh = false; return }
@@ -262,7 +292,7 @@ export class CameraRig {
 
     if (this.mode === 'first') {
       const e = T as Entity; cam.position.copy(this.aim); this.focus = 12
-      if (e instanceof Entity) { const ground = (e as any).grounded ? 1 : 0; this.bob += dt * (4 + speed * 1.55) * ground; const a = Math.min(1, speed / 5) * ground; cam.position.y += Math.sin(this.bob * 2) * 0.028 * a; cam.position.x += Math.cos(this.bob) * 0.02 * a * Math.cos(this.yaw); cam.position.z -= Math.cos(this.bob) * 0.02 * a * Math.sin(this.yaw) }
+      if (e instanceof Entity) { if (cam.near === 0.1) cam.near = 0.05; const ground = (e as any).grounded ? 1 : 0; this.bob += dt * (4 + speed * 1.55) * ground; const a = Math.min(1, speed / 5) * ground; cam.position.y += Math.sin(this.bob * 2) * 0.028 * a; cam.position.x += Math.cos(this.bob) * 0.02 * a * Math.cos(this.yaw); cam.position.z -= Math.cos(this.bob) * 0.02 * a * Math.sin(this.yaw); this.clear(e, dt) }
       cam.quaternion.setFromEuler(_e.set(-(this.pitch - this.kickP), this.yaw + Math.PI, 0, 'YXZ')); this.finish(dt, fov); this.fresh = false; return
     }
     if (this.mode === 'fixed') { cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.finish(dt, fov); this.fresh = false; return }

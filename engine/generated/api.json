@@ -15154,6 +15154,41 @@
     }
    }
   },
+  "LampOptions": {
+   "doc": "",
+   "props": {
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "false",
+     "optional": true,
+     "doc": ""
+    },
+    "backup": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "sure": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "always": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "LetterOptions": {
    "doc": "",
    "props": {
@@ -16934,6 +16969,11 @@
      "type": "number",
      "optional": false,
      "doc": "How strongly brightness adapts to the scene, 0..1."
+    },
+    "local": {
+     "type": "number",
+     "optional": false,
+     "doc": "Indoors and at night: lifts the dark parts of the picture and holds the bright ones, each by itself, as the eye does. 0 none, 1 strong."
     },
     "tone": {
      "type": "'none' | 'film' | 'agx' | 'neutral' | 'punch'",

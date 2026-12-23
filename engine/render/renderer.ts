@@ -261,6 +261,7 @@ export const renderPlugin: Plugin = {
     r.setLook(g.config.look ?? 'natural', g.config.post)
   },
   sceneStart(g) { g.render.prepare(); if (g.render.lookName !== (g.config.look ?? 'natural')) g.look(g.config.look ?? 'natural', g.config.post) },
+  sceneReady(g) { for (const r of g.render.rigs) r.opening() },
   frame(g, dt) { g.render.frame(dt) },
   draw(g, dt) { g.render.draw(dt) },
 }

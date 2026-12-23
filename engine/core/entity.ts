@@ -105,13 +105,14 @@ export class Entity {
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
   /** @internal the colour the game gave it, share of its speed that cold and frost leave it, and whether it is frozen stiff */ _hue?: [Tint, number]; _slow = 1; _ice = false
   private handlers = new Map<string, ((a: any, b: any) => void)[]>()
+  /** @internal The game has said which way it looks at first. */ _turned = false
 
   constructor(readonly g: Game, o: EntityOptions = {}, object?: Object3D) {
     this._ob = object ?? new Object3D()
     this.name = o.name ?? ''; this.voice = o.voice
     this.data = o.data ?? {}
     if (o.pos !== undefined) toVec(o.pos, this.pos, (x, z) => g.groundAt(x, z), 'pos')
-    if (o.rot !== undefined) this.setRot(o.rot)
+    if (o.rot !== undefined) { this.setRot(o.rot); this._turned = true }
     if (o.scale !== undefined) typeof o.scale === 'number' ? this.scale.setScalar(o.scale) : this.scale.fromArray(o.scale)
     for (const t of typeof o.tag === 'string' ? [o.tag] : o.tag ?? []) this.tags.add(t)
     if (o.hp !== undefined) this.hp = this.maxHp = o.hp; this.lasts = !!o.lasts
