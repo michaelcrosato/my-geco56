@@ -61,7 +61,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   el.dataset.layer = ''; let soon = 0, open = true, ticks = (_dt: number) => {}
   const item = (k: string, n: number) => o.picks[k].items[n], rivals: Record<string, number>[] = [], kept = (g.save.$rivals ?? []) as Record<string, string>[]; let bots = o.bots ? o.max : 0; if (o.bots && typeof g.save.$bots === 'number') bots = clamp(g.save.$bots, o.min, o.max)
   // Whom the strip shows and changes: a seat, and in the zones below the seats what is lit there.
-  let eye = 0, zone: 'me' | 'cpu' | 'rules' = 'me', half: 'left' | 'right' = 'right'
+  let eye = 0, zone: 'me' | 'cpu' | 'rules' = 'me'; const half: 'left' | 'right' = 'left'
   // The world behind stands still: who plays is changing under it.
   g.paused = true
 
@@ -90,7 +90,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     const p: Person = { from, pick: {}, row: 0, ready: false }; for (const k of keys) { const own = people.length ? -1 : o.picks[k].items.findIndex((x) => x.id === g.save.$picks?.[k] && !x.locked); p.pick[k] = own >= 0 ? own : Math.max(0, o.picks[k].items.findIndex((x, i) => !x.locked && free(k, i, p))) }
     people.push(p); for (const x of people) if (!keys.length) x.ready = false; if (o.bots) bots = Math.max(bots, people.length); soon = 0; claim(); if (people.length > 1) { ui.sound('ui_ok'); eye = people.length - 1 } draw()
   }
-  // One person at a keyboard has all of it. J lets a second one in: the first keeps the half they used, the other gets the rest.
+  // One person at a keyboard has all of it. J lets a second one in: the first keeps W A S D, the other gets the arrow keys.
   const share = () => { const t = typists(); if (!t.length) { join({ hand: 'keyboard', id: 'keys' }); return } if (t.length > 1 || people.length >= o.max) return; t[0].from = { hand: 'keyboard', id: `keys:${half}` }; join({ hand: 'keyboard', id: `keys:${half === 'left' ? 'right' : 'left'}` }) }
   const touches = () => { const id = ['touch', 'touch:2'].find((x) => !people.some((p) => p.from.id === x)); if (id) join({ hand: 'touch', id }) }
   const close = () => { if (!open) return; open = false; stop?.(); ticks = () => {}; for (const c of cards) c.stop(); ui.nav.close(layer); under?.classList.remove('under'); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
@@ -129,7 +129,6 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const to = (z: typeof zone) => { zone = z; ui.sound('ui_move'); if (z === 'rules') light(begin); else { light(null); eye = z === 'cpu' ? people.length : 0 } draw() }
   layer.press = (m: Move, from: From) => {
     if (from.key === 'KeyJ' && from.hand === 'keyboard') { share(); return true } if (m === 'other') return true
-    if (from.id === 'keys:left' || from.id === 'keys:right') half = from.id === 'keys:left' ? 'left' : 'right'
     const t = typists(), p = people.find((x) => x.from.id === from.id) ?? (from.hand === 'keyboard' && t.length === 1 ? t[0] : from.hand === 'mouse' || from.hand === 'touch' ? people[0] : undefined)
     if (!p) { if (m === 'ok' || m === 'start') join(from.hand === 'keyboard' ? { hand: 'keyboard', id: 'keys' } : from); return true }
     if (m === 'start') { ready(p); return true } if (m === 'back') { if (p === people[0] && zone !== 'me' && keys.length) to('me'); else leave(p); return true }

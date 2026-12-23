@@ -123,7 +123,7 @@ export class Studio {
       if (s.near && this.closer(s)) { const { root } = s.model; root.rotation.y = 0; root.parent = holder; holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [root]; holder.updateMatrixWorld(true); this.aimFace(s, slope, root); this.scene.matrixWorldAutoUpdate = true } else {
       const { size, mid, tilt, model } = s, wide = Math.hypot(size!.x, size!.z) * (tilt > 0 ? 1 : 0.86), c = Math.cos(tilt), n = Math.abs(Math.sin(tilt)), high = size!.y; model.mixer?.update(s.wait)
       // Things turn all the way round; those with a face, and long ones, only look about.
-      const need = Math.max(c * high + n * wide, (n * high + c * wide) / cam.aspect) * 0.57, d = need / slope + wide * 0.4; _turn.set(0, s.way + 0.45 + (s.rocks ? Math.sin(s.t * 1.1) * 0.65 : s.t * 0.8), tilt)
+      const need = Math.max(c * high + n * wide, (n * high + c * wide) / cam.aspect) * 0.63, d = need / slope + wide * 0.4; _turn.set(0, s.way + 0.45 + (s.rocks ? Math.sin(s.t * 1.1) * 0.65 : s.t * 0.8), tilt)
       model.root.rotation.y = 0; holder.children = [model.root]; model.root.parent = holder; holder.rotation.copy(_turn); holder.position.copy(mid!).applyEuler(_turn).negate(); this.scene.matrixWorldAutoUpdate = true; this.lights(0)
       cam.position.set(0, d * 0.2, d); cam.lookAt(0, 0, 0); if (!tilt) { this.shadow.visible = true; this.shadow.position.set(0, -high / 2 + 0.004 * d, 0); this.shadow.scale.set(size!.x * 1.5 + size!.z * 0.3, size!.z * 1.5 + size!.x * 0.3, 1) }
       }

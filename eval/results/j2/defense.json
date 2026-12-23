@@ -1,0 +1,152 @@
+{
+  "brief": "defense",
+  "one": ".eval/base1/baseline-defense",
+  "two": ".eval/e2/engine-defense",
+  "judges": 2,
+  "prefer": {
+    "one": 2,
+    "two": 0
+  },
+  "clear": [
+    "slight",
+    "slight"
+  ],
+  "scores": {
+    "looks": {
+      "one": 8.55,
+      "two": 7.5
+    },
+    "motion": {
+      "one": 8.05,
+      "two": 7.55
+    },
+    "play": {
+      "one": 7.8,
+      "two": 7.7
+    },
+    "content": {
+      "one": 7.9,
+      "two": 8.25
+    },
+    "sound": {
+      "one": 7.2,
+      "two": 7.2
+    },
+    "interface": {
+      "one": 7.95,
+      "two": 7.85
+    },
+    "devices": {
+      "one": 8.05,
+      "two": 8.05
+    },
+    "soundness": {
+      "one": 8.25,
+      "two": 7.8
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 8.5,
+        "motion": 8,
+        "play": 7.8,
+        "content": 7.8,
+        "sound": 7,
+        "interface": 8,
+        "devices": 8.2,
+        "soundness": 8.6
+      },
+      "two": {
+        "looks": 7.6,
+        "motion": 7.6,
+        "play": 7.7,
+        "content": 8.3,
+        "sound": 7.2,
+        "interface": 7.7,
+        "devices": 8,
+        "soundness": 7.6
+      },
+      "prefer": "one",
+      "clear": "slight",
+      "why": "Both are complete, polished tower defense games with very similar depth and a fair difficulty curve. [one] looks more like a real crafted diorama, its dragon and map tricks are more exciting, and I found fewer flaws in it. [two] has more charm, foes and options, but its plainer boards and several visible interface slips put it a little behind.",
+      "worst": {
+        "one": [
+          "Foes are small and dark against the detailed boards at full view, above all on the night map",
+          "The first phone tip partly covers the archer button and the gold it is talking about",
+          "Fewer extras: no difficulty choice, no bestiary and no button changes"
+        ],
+        "two": [
+          "Interface slips: build menu left open over Game Over, key hint covering the Menu button, oversized mouse picture in the button list",
+          "Boards look flatter and emptier, and the grey range dome washes out the scene",
+          "The first wave starts on its own timer while a beginner is still reading, and idle seconds cost hearts"
+        ]
+      },
+      "evidence": {
+        "looks": "[one]: a convincing model on a workbench, with layered earth edge, waterfall, brass nameplate, paint pots, candles and a lamp-lit night snow map; it holds up at very close zoom, though foes are small and dark at full view. [two]: a charming toy theme (teddy archers, chess mage, wax-spitting candle) with coloured rings that make foes easy to read, but the boards are flatter and emptier, the snow map is plain white, and the grey range dome washes out the scene.",
+        "motion": "[one]: a big dragon swoops in and burns a strip of road, the bridge rises, the lake freezes over, cannons and crews turn, foes die in puffs and coins. [two]: a tumbling die cracks the ground and shows its number, towers go up in scaffolding, coins fly to the purse, wax drips over towers; lively, but less spectacular.",
+        "play": "[one]: six towers with two paths each, an aimed dragon and useful map tricks; the same simple plan won map 1 with 15 hearts and map 2 with 17, and lost map 3 twice at wave 14 of 15. [two]: six towers with two paths, target choice and a die with a random result; the simple plan won map 1 with 20 hearts and map 2 with 9, and lost map 3 to the flying boss on wave 16 of 16. Both curves fit the brief; [two]'s first wave starts by itself soon after the first tower, which punishes a slow beginner.",
+        "content": "[one]: three maps of 12, 14 and 15 waves, drawbridge, sandstorm and ice twists, about nine ordinary foes plus bosses, stars and an endless 'Keep holding' mode. [two]: three maps of 12, 14 and 16 waves, toll gate, thin ice and hot wax twists, more foe types (twelve on the last map alone), a field guide, a talking captain, difficulty levels and target choice.",
+        "sound": "Measured only, not heard. [one]: music throughout, calm moments quiet at about -35 dB, fights at about -22 dB with peaks at -11 dB and 17 to 30 onsets in a few seconds, so effects are distinct. [two]: fuller and steadier at -21 to -27 dB with more bass and a separate voice volume, but few onsets stand out from the music in a fight.",
+        "interface": "[one]: elegant and consistent, with a live diorama as map select, clear tower cards with numbers, help for each input and advice after a loss; on the phone the first tip partly covers the tower button it talks about. [two]: lovely sticker and cardboard style, richer settings (difficulty, text size, button changes) and good loss advice, but the Enter hint covers the Menu button on the win screen and a huge mouse picture breaks the button list.",
+        "devices": "[one]: touch with preview then confirm, keyboard and controller all worked, prompts change with the input, a plot is preselected for the controller, and the board turns for an upright phone. [two]: the same range and also a turning board and large touch buttons; with the controller the first [one] press did nothing until a ring was picked, and speech boxes cover part of the small screen.",
+        "soundness": "[one]: no errors, about 60 frames a second in the phone window, graphics setting kept after a reload, no stuck states. [two]: no errors, about 60 frames a second and settings kept too, but the build menu stayed open on top of the Game Over screen."
+      },
+      "minutes": 23.2,
+      "tokens": 5503853
+    },
+    {
+      "one": {
+        "looks": 8.6,
+        "motion": 8.1,
+        "play": 7.8,
+        "content": 8,
+        "sound": 7.4,
+        "interface": 7.9,
+        "devices": 7.9,
+        "soundness": 7.9
+      },
+      "two": {
+        "looks": 7.4,
+        "motion": 7.5,
+        "play": 7.7,
+        "content": 8.2,
+        "sound": 7.2,
+        "interface": 8,
+        "devices": 8.1,
+        "soundness": 8
+      },
+      "prefer": "one",
+      "clear": "slight",
+      "why": "[one] sells the living diorama far better, with a richly built board, beautiful light and a dragon strike that feels like an event. [two] answers with more personality, a field guide, more settings and slightly smoother building, and it plays about as well. The looks and the spectacle make [one] the one I would rather own and show to others, but only by a small margin.",
+      "worst": {
+        "one": [
+          "Changing plots with a menu open needs an extra click, which slows building",
+          "On the phone, tips and the tower panel cover the archer icon, counters or action buttons",
+          "Small dark foes get lost against the detailed ground and trees at the default zoom"
+        ],
+        "two": [
+          "Map 1 looks plain: flat bright green ground and simple shapes, less like a crafted diorama",
+          "Large banners and captain lines cover the board during waves",
+          "Fight sound is a steady music bed with few distinct effects measured"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] is a bright, readable toy-box board with charming ideas (cake, teddy and cotton-reel towers, a melting candle volcano, light that shifts to sunset), but large flat green areas and simple shapes make map 1 plain. [one] looks like a real crafted diorama: thick cut-earth edges, a waterfall off the table, dense trees, warm depth-of-field title, and a lovely snowy night map with lit windows; small dark foes are harder to pick out.",
+        "motion": "[two] has a tumbling die with cracks and a rolled number, coins flying to the counter, breaking ice, a closing toll gate and big paper-cut wave banners. [one] has a large dragon that sweeps over the board and leaves fire, a rising drawbridge, splash bursts, snow and a live battle on the map-choice table; its hero moment is the more spectacular.",
+        "play": "[two] has six distinct towers with two paths, targeting choice, a die whose roll sets its force, and a twist per map (toll gate, breakable ice, wax to scrape off); map 1 was won with all 20 hearts. [one] has six towers including a support hall, two paths, a line-shaped dragon strike and a twist per map (drawbridge detour, sandstorm, icebreaker); map 1 was won with 15 hearts and map 3 was lost three times by wave 5, played hurriedly with few towers. [two]'s map 3 was also lost once, at wave 2. In [one] a click on another plot only closes the open menu, so building in a row takes extra clicks.",
+        "content": "[two] has 12, 14 and 16 waves, many foe types with badges, a named boss, an illustrated field guide, difficulty levels and a talking captain. [one] has 12, 14 and 15 waves, a similar range of foes, a named boss and a Keep holding option after victory, but no field guide or difficulty choice. Map 3 was reached in both by editing the save, and only the early waves of maps 2 and 3 were seen.",
+        "sound": "Measured only, not heard. [two] plays steady music at about -22 dB in most fights with few distinct onsets, and has a separate voices level. [one] is more varied: about -31 dB on the title, -17 to -26 dB in fights, with more and clearer onsets (up to 21 in 4 s) and different levels per map; its sound switch gave full silence.",
+        "interface": "[two] has a very characterful paper-cut style, wave preview with portraits, clear win and loss pages with advice, restart confirmation, button remapping and text size, though banners cover the board. [one] is clean and elegant with a map table, guided tips, tower stat panels and loss advice, but its result panels are plainer and settings fewer.",
+        "devices": "Both work with mouse, keys, touch and controller, swap button prompts and rotate the board for portrait phones. [two] uses a big bottom tray on the phone; [one] uses a ring where a tutorial tip covered the archer icon and the gold counter, and the tower panel covers the action buttons in portrait.",
+        "soundness": "Both ran at 60 fps in the one measurement taken, with no errors reported and no stuck states. [two]'s wave text overlapped the HUD when zoomed in; [one]'s ring menu stayed in its old place after the phone was rotated."
+      },
+      "minutes": 12.8,
+      "tokens": 5579925
+    }
+  ],
+  "total": {
+    "one": 7.97,
+    "two": 7.74
+  }
+}

@@ -63,7 +63,7 @@ const here = (g: Game, p: Player) => p.local && !p.bot
 
 // ---- marks on the ground ----
 let glow: CanvasTexture | undefined
-const disc = () => { if (glow) return glow; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!, r = x.createRadialGradient(128, 128, 40, 128, 128, 126); r.addColorStop(0, 'rgba(255,255,255,.10)'); r.addColorStop(0.86, 'rgba(255,255,255,.22)'); r.addColorStop(0.945, 'rgba(255,255,255,.3)'); r.addColorStop(0.95, 'rgba(10,20,40,.6)'); r.addColorStop(0.96, 'rgba(255,255,255,1)'); r.addColorStop(0.98, 'rgba(255,255,255,1)'); r.addColorStop(0.985, 'rgba(10,20,40,.6)'); r.addColorStop(1, 'rgba(10,20,40,0)'); x.fillStyle = r; x.fillRect(0, 0, 256, 256); return glow = new CanvasTexture(c) }
+const disc = () => { if (glow) return glow; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!, r = x.createRadialGradient(128, 128, 40, 128, 128, 126); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(0.7, 'rgba(255,255,255,.03)'); r.addColorStop(0.945, 'rgba(255,255,255,.2)'); r.addColorStop(0.95, 'rgba(10,20,40,.6)'); r.addColorStop(0.96, 'rgba(255,255,255,1)'); r.addColorStop(0.98, 'rgba(255,255,255,1)'); r.addColorStop(0.985, 'rgba(10,20,40,.6)'); r.addColorStop(1, 'rgba(10,20,40,0)'); x.fillStyle = r; x.fillRect(0, 0, 256, 256); return glow = new CanvasTexture(c) }
 /** A circle on the ground that shows how far something reaches. It grows out of the middle. */
 export class Reach {
   readonly mesh: Mesh; private to = 0; private now = 0; private mat: MeshBasicMaterial
@@ -176,6 +176,7 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
     el.style.setProperty('--b', B.toFixed(1) + 'px'); beads.forEach((b, i) => { b.el.style.transform = `translate(${spots[i][0].toFixed(1)}px,${spots[i][1].toFixed(1)}px)` })
   }
   const frame = (dt: number) => {
+    if (g.over) { end(null); return }
     now += dt; if (o.reach) was.show(spot, o.reach, items[cur]?.reach && items[cur].reach !== o.reach ? '#b9c4d4' : '#ffffff'); was.frame(dt); reach.frame(dt); let fresh = false
     beads.forEach((b, i) => { const w = why(b.it); if (w !== b.why || !b.el.dataset.k) { b.el.dataset.k = '1'; b.why = w; b.el.classList.toggle('off', !!w); if (i === cur) fresh = true } if (b.it.hold) { if (holding === i) { b.held += dt / 0.65; if (b.held >= 1) { ui.sound('ui_ok'); end(b.it.id) } } else b.held = Math.max(0, b.held - dt * 5); b.el.querySelector<HTMLElement>('s')?.style.setProperty('--h', b.held.toFixed(3)) } }); if (closed) return; if (fresh) write()
     if (ghost) { ghost.rotation.y = Math.sin(now * 1.6) * 0.12; ghost.scale.setScalar(damp(ghost.userData.s ?? 0.6, 1, 14, dt)); ghost.userData.s = ghost.scale.x } sum = cur === shown ? sum : ''; shown = cur; place()

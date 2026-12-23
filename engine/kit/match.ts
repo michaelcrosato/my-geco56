@@ -53,7 +53,7 @@ export class Match {
   /** Who won the last round. */ last?: Player
   /** Who won it all. */ winner?: Player
   /** The floor, its middle and the ring that closes in at the end: arena.at, arena.r, arena.ring. */ readonly arena: Arena
-  private got = new Map<Player, number>(); private won = new Map<string, number>(); private kos = new Map<Player, number>(); private spirits = new Map<Player, Spirit>(); private spots = new Map<Player, Place>(); private lucky = new Set<Player>(); private ended: { by?: Player } | null = null; private lateAt = -1; private shut = -1; private ins = new Set<Player>(); private two = false
+  private got = new Map<Player, number>(); private won = new Map<string, number>(); private kos = new Map<Player, number>(); private spirits = new Map<Player, Spirit>(); private spots = new Map<Player, Place>(); private lucky = new Set<Player>(); private ended: { by?: Player } | null = null; private lateAt = -1; private shut = -1; private ins = new Set<Player>(); private two = false; private alone = 0
   constructor(readonly g: Game, readonly o: MatchOptions) {
     if (o.arena && !(o.arena instanceof Entity)) check(o.arena, 'MatchArenaOptions', 'g.match → arena'); if (o.out && !['cloud', 'ghost', 'bet'].includes(o.out)) fail(`g.match: out is "${o.out}".`, "Use 'cloud', 'ghost', 'bet' or false.")
     this.arena = new Arena(g, o.arena || undefined); g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt) }); g.onEnd(() => { this.told?.remove(); for (const s of this.spirits.values()) s.end() }); this.board(); g.after(0, () => void this.play())
@@ -85,6 +85,8 @@ export class Match {
     // Whoever has just gone out, for whatever reason, is told about and gets something to do.
     if (o.still !== false) { const left = this.left; for (const p of this.ins) if (!left.includes(p)) { this.ins.delete(p); this.gone(p) } if (left.length) this.final = left }
     if (o.still !== false && g.players.length > 1) { const left = this.left, sides = new Set(left.map((p) => this.side(p))); if (sides.size <= 1) this.end(left[0] ?? this.final.sort((a, b) => this.knocks(b) - this.knocks(a))[0]); else if (!this.two && left.length === 2 && g.players.length > 2) { this.two = true; g.music?.mood?.(1); g.sfx?.('horn', { volume: 0.35, pitch: 1.3 }) } }
+    // People who are out need not watch computers dance round each other: a few seconds later the ring closes in.
+    if (this.strict && this.ins.size > 1 && A.ring > 1e6 && g.players.some((p) => !p.bot) && [...this.ins].every((p) => p.bot)) { this.alone += dt; if (this.alone > 6) { A.close(9); g.sfx?.('alarm', { volume: 0.35 }) } }
     if (this.time >= (o.seconds ?? 75) && this.lateAt < 0 && (o.seconds || o.still !== false)) {
       this.lateAt = this.time; const top = [...g.players].sort((a, b) => this.points(b) - this.points(a)), lead = this.points(top[0]) > this.points(top[1] ?? top[0]) || top.length === 1
       if (!o.late && (lead || o.still === false)) this.end(lead ? top[0] : undefined); else { g.hud?.banner('Sudden death!', undefined, 1.6); g.sfx?.('alarm', { volume: 0.5 }); g.music?.mood?.(1); if (o.late) o.late(this); else A.close() }
@@ -123,7 +125,7 @@ export class Match {
   private async play() {
     const { g, o } = this, name = o.label ?? 'Round', to = o.to ?? 3
     for (;;) {
-      this.n++; this.time = 0; this.got.clear(); this.ended = null; this.lateAt = this.shut = -1; this.two = false; for (const s of this.spirits.values()) s.end(); this.spirits.clear()
+      this.n++; this.time = 0; this.got.clear(); this.ended = null; this.lateAt = this.shut = -1; this.two = false; this.alone = 0; for (const s of this.spirits.values()) s.end(); this.spirits.clear()
       o.round(this.n, this); this.hold(true); g.emit('round', this.n); this.arena.survey(); this.ins = new Set(this.left); this.board(); this.portraits()
       // Bets that came true, and whoever stood out longest, begin with a little luck.
       for (const p of this.lucky) if (p.entity) { p.entity.safe = Math.max(p.entity.safe, 6); g.fx?.('levelup', p.entity) } this.lucky.clear()

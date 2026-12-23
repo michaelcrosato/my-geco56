@@ -14,6 +14,8 @@ import { Life } from './life'
 import { join, Puppets } from './puppets'
 import { sculptMaterial } from '../render/sculpt'
 
+/** The hour a board begins with: a low, warm sun and long shadows. */
+const DAWN = 8.1
 export type BoardBiome = 'meadow' | 'autumn' | 'cherry' | 'snow' | 'desert' | 'jungle' | 'swamp' | 'volcano' | 'graveyard'
 export type BoardEdge = 'table' | 'sea' | 'land' | 'clouds'
 export type BoardSight = 'village' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'castle'
@@ -42,7 +44,7 @@ export interface BoardOptions {
 interface Pal { grass: [string, string]; path: [string, string]; soil: [string, string]; rock: string; water: [string, string]; foam?: string; trees: string[]; low: string[]; flowers: string[]; roofs: string[]; wall: string; sights: BoardSight[]; blades: number; motes?: any; weather?: any }
 const V: BoardSight[] = ['village', 'mill', 'farm', 'woodcutters', 'market', 'camp']
 const LANDS: Record<BoardBiome, Pal> = {
-  meadow: { grass: ['#79b83e', '#92cc4e'], path: ['#dcb77c', '#b98d55'], soil: ['#8a5c38', '#6b452a'], rock: '#a9a294', water: ['#4fc4dc', '#1f86b8'], trees: ['oak', 'oak', 'birch', 'apple', 'poplar'], low: ['bush', 'bush_flower', 'rock', 'bush'], flowers: ['#ffffff', '#ffd84a', '#ff7f9c', '#a98bff'], roofs: ['#d2553a', '#e08a3a', '#4f7fb5', '#b8433f'], wall: '#f6ead0', sights: V, blades: 1, motes: 'pollen' },
+  meadow: { grass: ['#79b83e', '#92cc4e'], path: ['#dcb77c', '#b98d55'], soil: ['#8a5c38', '#6b452a'], rock: '#a9a294', water: ['#4fc4dc', '#1f86b8'], trees: ['oak', 'oak', 'birch', 'apple', 'poplar', 'pine', 'pine', 'oak_gold'], low: ['bush', 'bush_flower', 'rock', 'bush'], flowers: ['#ffffff', '#ffd84a', '#ff7f9c', '#a98bff'], roofs: ['#d2553a', '#e08a3a', '#4f7fb5', '#b8433f'], wall: '#f6ead0', sights: V, blades: 1, motes: 'pollen' },
   autumn: { grass: ['#a9a53c', '#c4b34a'], path: ['#cfa672', '#a77a4a'], soil: ['#7c5032', '#5d3b25'], rock: '#a39a8b', water: ['#5ab0bd', '#25708d'], trees: ['oak_gold', 'maple_red', 'birch_gold', 'oak_rust', 'pine'], low: ['bush_gold', 'bush_red', 'rock', 'stump'], flowers: ['#e8552d', '#ffb13d', '#f7e3a8'], roofs: ['#8f3f2e', '#a8642f', '#5d6b7a'], wall: '#efdfc0', sights: ['village', 'farm', 'mill', 'woodcutters', 'camp', 'market'], blades: 0.8, motes: 'leaves' },
   cherry: { grass: ['#86b955', '#a2cd68'], path: ['#e2cfa8', '#bfa57c'], soil: ['#866048', '#684736'], rock: '#a8a5a6', water: ['#68c8d6', '#2c84ad'], trees: ['cherry_tree', 'cherry_tree', 'cherry_white', 'bamboo'], low: ['bush', 'rock', 'bush_flower'], flowers: ['#ffb7d0', '#ffffff', '#f58fb4'], roofs: ['#3f5563', '#56453f', '#7b3a3a'], wall: '#f8f1e4', sights: ['village', 'shrine', 'market', 'mill', 'camp'], blades: 0.9, motes: 'petals' },
   snow: { grass: ['#e9f1f8', '#ffffff'], path: ['#b9b2ad', '#8d8583'], soil: ['#7d6b62', '#5d4e49'], rock: '#8f98a5', water: ['#7cc4e0', '#2f7da8'], foam: '#ffffff', trees: ['pine_snow', 'pine_snow', 'pine_snow_small', 'tree_dead'], low: ['rock', 'pine_snow_small', 'bush_dry', 'rock', 'stump'], flowers: [], roofs: ['#8a4636', '#4e6b86', '#6d5747'], wall: '#e8dcc8', sights: ['village', 'woodcutters', 'camp', 'mine', 'mill'], blades: 0, motes: 'snowflakes' },
@@ -84,8 +86,8 @@ export class Board {
     this.bridges(); for (const p of this.lots) this.plots.push(this.site(p.x, p.z, pr))
     this.plants = new Plants(g, { height: (x: number, z: number) => this.height(x, z), gradient: (x: number, z: number, out = { x: 0, z: 0 }) => { const e = 0.2; out.x = (this.height(x + e, z) - this.height(x - e, z)) / (2 * e); out.z = (this.height(x, z + e) - this.height(x, z - e)) / (2 * e); return out } } as any, null, { toy: this.style === 'toy', mossy: this.biome === 'snow' || this.biome === 'desert' || this.biome === 'volcano' ? 0 : 0.5 })
     if (this.biome === 'volcano') (this.plants.stone as any).color?.set('#6d6266'); this.adopt(this.plants); this.life = new Life(this, o.sights ?? pal.sights, o.life ?? 1); this.grow(o.plants ?? 1); this.lawn(o.plants ?? 1)
-    if (o.sky !== false) g.sky({ time: 9.5, weather: pal.weather ?? 'fair', ground: pal.grass[0], ...(pal.motes ? { motes: pal.motes, moteAmount: 0.4 } : {}) }); this.frame()
-    if (o.day !== false && o.sky !== false) { const len = (o.day ?? 14) * 60; let was = 9.5; g.every(4, () => { if (this.clock) return; const h = Math.min(18.1, 9.5 + 8.6 * g.time / len); if (h - was > 0.02) { was = h; g.sky.set({ time: h }, 4) } }) }
+    if (o.sky !== false) g.sky({ time: DAWN, weather: pal.weather ?? 'fair', ground: pal.grass[0], ...(pal.motes ? { motes: pal.motes, moteAmount: 0.4 } : {}) }); this.frame()
+    if (o.day !== false && o.sky !== false) { const len = (o.day ?? 14) * 60; let was = DAWN; g.every(4, () => { if (this.clock) return; const h = Math.min(18.1, DAWN + (18.1 - DAWN) * g.time / len); if (h - was > 0.02) { was = h; g.sky.set({ time: h }, 4) } }) }
   }
   /** On open land roads and streams that end at the border go on beyond it. */
   private onward(l: Vector3[]) { if (this.edge !== 'land') return l; const ext = (a: Vector3, b: Vector3) => this.toEdge(a.x, a.z) < 1.5 ? [a.clone().addScaledVector(a.clone().sub(b).setY(0).normalize(), 40)] : []; return [...ext(l[0], l[1]), ...l, ...ext(l[l.length - 1], l[l.length - 2])] }
@@ -132,7 +134,7 @@ export class Board {
     for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) { const a = j * nx + i, b = a + 1, c = a + nx, e = c + 1; if ((X[i] * Z[j] > 0) !== (i + j & 1) > 0) idx.push(a, c, b, b, c, e); else idx.push(a, c, e, a, e, b) }
     if (slab) { // the cut edge: a lip of turf, then layers of earth and stone
       const rim: number[] = []; for (let i = 0; i < nx - 1; i++) rim.push(i); for (let j = 0; j < nz - 1; j++) rim.push(j * nx + nx - 1); for (let i = nx - 1; i > 0; i--) rim.push((nz - 1) * nx + i); for (let j = nz - 1; j > 0; j--) rim.push(j * nx)
-      const rows = [[0, 0.02], [0.07, -0.05], [0.09, -0.16], [0.03, -0.24], [0.03, -0.55], [0.0, -0.95], [-0.02, -1.05]], base = pos.length / 3
+      const rows = [[0, 0.02], [0.07, -0.05], [0.09, -0.16], [0.03, -0.24], [0.03, -0.75], [0.0, -1.35], [-0.02, -1.5]], base = pos.length / 3
       rows.forEach(([o, y], k) => rim.forEach((v) => { const x = pos[v * 3], z = pos[v * 3 + 2], cx = clamp(x, -w / 2 + R, w / 2 - R), cz = clamp(z, -d / 2 + R, d / 2 - R), l = Math.hypot(x - cx, z - cz) || 1, wob = k > 2 ? noise2(x * 1.7 + k, z * 1.7, 3) * 0.05 : 0; pos.push(x + (x - cx) / l * (o + wob), pos[v * 3 + 1] * (k < 3 ? 1 : 0) + y - (k ? 0 : 0.02), z + (z - cz) / l * (o + wob)); info.push(9, 9, 0, k ? 1 : 0.001) }))
       const n = rim.length; for (let k = 0; k + 1 < rows.length; k++) for (let i = 0; i < n; i++) { const a = base + k * n + i, b = base + k * n + (i + 1) % n, c = a + n, e = b + n; idx.push(a, b, c, b, e, c) }
     }
@@ -141,7 +143,7 @@ export class Board {
   }
   /** The paint of the ground: everything is decided per pixel from the distances to road, water and edge, so borders stay crisp however near one looks. */
   private turf() {
-    const p = this.pal, real = this.style === 'real', toy = this.style === 'toy', c = (s: string, k = 1) => ({ value: toColor(real ? mute(s, 0.25, 0.86) : s).multiplyScalar(k) }), m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), base = m.onBeforeCompile; m.name = 'board ground'
+    const p = this.pal, real = this.style === 'real', toy = this.style === 'toy', half = (this.width / 2).toFixed(3), c = (s: string, k = 1) => ({ value: toColor(real ? mute(s, 0.25, 0.86) : s).multiplyScalar(k) }), m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), base = m.onBeforeCompile; m.name = 'board ground'
     const u = { uG1: c(p.grass[0]), uG2: c(p.grass[1]), uP1: c(p.path[0]), uP2: c(p.path[1]), uS1: c(p.soil[0]), uS2: c(p.soil[1]), uRock: c(p.rock), uSand: c(this.biome === 'volcano' ? '#5a4640' : this.biome === 'snow' ? '#cfd6de' : '#ecd9a4') }
     m.onBeforeCompile = function (this: any, s: any, r: any) {
       base.call(this, s, r); Object.assign(s.uniforms, u)
@@ -154,12 +156,12 @@ float bF( vec2 p ) { return bN( p ) * 0.5 + bN( p * 2.1 + 7.0 ) * 0.3 + bN( p * 
 vec2 bC( vec2 p ) { vec2 i = floor( p ), f = fract( p ); float a = 9.0, b = 0.0; for ( int x = -1; x <= 1; x++ ) for ( int y = -1; y <= 1; y++ ) { vec2 o = vec2( x, y ), q = o + 0.15 + 0.7 * vec2( bH( i + o ), bH( i + o + 17.0 ) ) - f; float d = dot( q, q ); if ( d < a ) { a = d; b = bH( i + o + 5.0 ); } } return vec2( sqrt( a ), b ); }
 float bS( float a, float b, float v ) { float w = fwidth( v ); return smoothstep( a - w, b + w, v ); }`).replace('#include <color_fragment>', `#include <color_fragment>
 { vec2 p = vBoard.xz; float big = bF( p * 0.35 ), mid = bF( p * 1.4 + 9.0 ), fine = bF( p * 7.0 ); vec3 col;
-  ${toy ? 'col = mix( uG1, uG2, bS( 0.5, 0.5, big + ( mid - 0.5 ) * 0.12 ) ); col = mix( col, uG2 * 1.06, 0.75 * bS( 0.67, 0.67, big + ( mid - 0.5 ) * 0.15 ) );' : 'col = mix( uG1 * 0.86, uG2, smoothstep( 0.25, 0.75, big * 0.65 + mid * 0.35 ) ); col *= 0.8 + 0.4 * fine;'}
+  ${toy ? 'float flock = bN( p * 23.0 ) * 0.55 + bN( p * vec2( 47.0, 61.0 ) + 3.0 ) * 0.45; col = mix( uG1 * vec3( 0.62, 0.74, 0.6 ), uG1, smoothstep( 0.2, 0.5, big * 0.6 + mid * 0.4 ) ); col = mix( col, uG2 * vec3( 1.04, 1.0, 0.86 ), smoothstep( 0.46, 0.74, big * 0.55 + mid * 0.45 ) ); col = mix( col, uS1 * 1.05, 0.55 * smoothstep( 0.7, 0.8, bF( p * 0.9 + 31.0 ) + ( flock - 0.5 ) * 0.2 ) ); col *= 0.66 + 0.6 * flock;' : 'col = mix( uG1 * 0.86, uG2, smoothstep( 0.25, 0.75, big * 0.65 + mid * 0.35 ) ); col *= 0.8 + 0.4 * fine;'}
   ${real ? 'col = mix( col, uS1 * 0.95, 0.5 * smoothstep( 0.62, 0.75, bF( p * 0.8 + 31.0 ) ) );' : ''}
   float wob = ( bN( p * 2.3 ) - 0.5 ) * ${toy ? '0.1' : '0.2'} + ( fine - 0.5 ) * ${toy ? '0.0' : '0.16'}, road = vInfo.x + wob, wet = vInfo.y + wob * 0.6;
   // a trodden border, the road itself, ruts and pebbles in it
-  float rd = 1.0 - bS( 0.0, 0.0, road ); vec3 pc = mix( uP2, uP1, ${toy ? 'bS( 0.1, 0.1, -road )' : 'smoothstep( 0.0, 0.3, -road )'} ); pc *= ${toy ? '0.97 + 0.06 * mid' : '0.8 + 0.38 * fine'}; vec2 peb = bC( p * ${toy ? '1.7' : '4.0'} ); float pb = ( 1.0 - bS( ${toy ? '0.17' : '0.2'}, ${toy ? '0.17' : '0.24'}, peb.x ) ) * step( ${toy ? '0.74' : '0.55'}, peb.y ); pc = mix( pc, mix( uP2, uRock, 0.35 ) * ( 0.9 + peb.y * 0.3 ), pb * 0.75 );
-  col = mix( col, ${toy ? 'uG1 * 0.86' : 'uG1 * 0.72'}, ( 1.0 - smoothstep( 0.0, ${toy ? '0.13' : '0.3'}, road ) ) * ${toy ? '0.8' : '0.6'} ); col = mix( col, pc, rd ); gBump = pb * rd;
+  float rd = 1.0 - bS( 0.0, 0.0, road ); vec3 pc = mix( uP2, uP1, ${toy ? 'bS( 0.1, 0.1, -road )' : 'smoothstep( 0.0, 0.3, -road )'} ); pc *= ${toy ? '0.78 + 0.26 * mid + 0.16 * fine' : '0.8 + 0.38 * fine'}; { float c = abs( abs( vInfo.x + ${half} ) - 0.3 ); pc *= 1.0 - ${toy ? '0.2' : '0.12'} * exp( -c * c * 260.0 ) * smoothstep( 0.2, 0.6, bN( p * 0.8 + 5.0 ) + 0.2 ); } vec2 peb = bC( p * ${toy ? '3.1' : '4.0'} ); float pb = ( 1.0 - bS( ${toy ? '0.17' : '0.2'}, ${toy ? '0.17' : '0.24'}, peb.x ) ) * step( ${toy ? '0.6' : '0.55'}, peb.y ); pc = mix( pc, mix( uP2, uRock, 0.35 ) * ( 0.9 + peb.y * 0.3 ), pb * 0.75 );
+  col = mix( col, ${toy ? 'uG1 * vec3( 0.55, 0.6, 0.45 )' : 'uG1 * 0.72'}, ( 1.0 - smoothstep( 0.0, ${toy ? '0.24' : '0.3'}, road ) ) * ${toy ? '0.85' : '0.6'} ); col = mix( col, pc, rd ); gBump = pb * rd;
   float sand = 1.0 - bS( 0.24, 0.26, min( wet, 9.0 ) ); col = mix( col, uSand * ( 0.92 + 0.14 * fine ), sand * ( 1.0 - rd ) );
   vec3 gn = normalize( cross( dFdx( vBoard ), dFdy( vBoard ) ) ); float slope = 1.0 - abs( gn.y );
   col = mix( col, mix( uRock, uS1, 0.35 ) * ( 0.75 + 0.5 * mid ), bS( 0.28, 0.34, slope + ( fine - 0.5 ) * 0.1 ) * ( 1.0 - rd ) * step( vInfo.w, 0.5 ) );
@@ -220,7 +222,7 @@ float tN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.
     const c = this.craft; for (const r of this.routes) { let from = -1; const at = { pos: new Vector3(), dir: new Vector3() }; for (let s = 0; s <= r.length; s += 0.2) { r.at(s, at); const wet = Math.min(this.toWater(at.pos.x, at.pos.z)) < 0.25; if (wet && from < 0) from = s; if ((!wet || s + 0.2 > r.length) && from >= 0) { const a = Math.max(0, from - 0.35), b = Math.min(r.length, s + 0.2), w = this.width + 0.3, n = Math.ceil((b - a) / 0.24); from = -1; this.still((m) => { for (let i = 0; i <= n; i++) { r.at(a + (b - a) * i / n, at); const yaw = Math.atan2(at.dir.x, at.dir.z), lift = Math.sin(i / n * Math.PI) * 0.03; m.paint(shade(c.wood, 0.9 + 0.2 * m.rng.next()), 'wood'); m.box(w, 0.07, (b - a) / n * 0.86, 0.015).turn(0, yaw).at(at.pos.x, lift - 0.03, at.pos.z); m.paint(c.beam, 'wood'); if (i % 3 === 0 || i === n) for (const q of [-1, 1]) m.box(0.09, 0.62, 0.09, 0.015).turn(0, yaw).at(at.pos.x + Math.cos(yaw) * q * w / 2, 0.02, at.pos.z - Math.sin(yaw) * q * w / 2); if (i < n) for (const q of [-1, 1]) m.box(0.05, 0.05, (b - a) / n + 0.03, 0.01).turn(0, yaw).at(at.pos.x + Math.cos(yaw) * q * w / 2, 0.27, at.pos.z - Math.sin(yaw) * q * w / 2) } }, 0, 0, 0) } } }
   }
   private site(x: number, z: number, r: number): Entity {
-    const c = this.craft, ring = this.plotModel ??= this.g.model((m) => { m.paint(shade(c.stone, 1.12), 'stone'); m.cylinder(r * 0.86, 0.07, { sides: 24, bevel: 0.02 }).at(0, 0.035); m.paint(shade(c.stone, 0.92), 'stone'); m.cylinder(r * 0.62, 0.02, { sides: 24, bevel: 0.005 }).at(0, 0.075); m.around(13, r * 0.9, (i) => { m.paint(shade(c.stone, i % 2 ? 1.18 : 1.02), 'stone'); m.box(r * 0.36, 0.15, 0.2, 0.045).at(0, 0.06) }) }, { shape: 'none' })
+    const c = this.craft, ring = this.plotModel ??= this.g.model((m) => { m.paint(shade(c.stone, 1.12), 'stone'); m.cylinder(r * 0.86, 0.07, { sides: 24, bevel: 0.02 }).at(0, 0.035); for (let i = -2; i <= 2; i++) { const x = i * r * 0.25; m.paint(shade(c.wood, 0.94 + ((i * 7 + 14) % 5) * 0.06), 'wood'); m.box(r * 0.235, 0.05, 2 * Math.sqrt(Math.max(0.01, (r * 0.7) ** 2 - x * x)), 0.012).at(x, 0.072) } m.around(13, r * 0.9, (i) => { m.paint(shade(c.stone, i % 2 ? 1.18 : 1.02), 'stone'); m.box(r * 0.36, 0.15, 0.2, 0.045).at(0, 0.06) }) }, { shape: 'none' })
     const e = ring.put({ pos: [x, this.height(x, z), z], tag: 'plot', body: 'none' }) as Entity; e.data.radius = r; e.data.top = 0.09; return e
   }
   private plotModel?: ReturnType<Game['model']>
@@ -241,7 +243,7 @@ float tN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.
         const need = tall ? 0.75 : 0.28; if (room < need || (tall && this.hides(x, z))) continue; if (!this.plants.free(x, z, tall ? 0.5 : 0.22)) continue
         const t = this.plants.put(name, x, z, rng, { scale: s, solid: false }); t.r = tall ? 0.45 : 0.2; i++
       } }
-    put(pal.trees, Math.round((land ? area * 0.42 : area * 0.13) * k), true); put(pal.low, Math.round((land ? area * 0.4 : area * 0.22) * k), false); this.bloom(Math.round(area * 0.9 * k))
+    put(pal.trees, Math.round((land ? area * 0.42 : area * 0.19) * k), true); put(pal.low, Math.round((land ? area * 0.4 : area * 0.27) * k), false); this.bloom(Math.round(area * 0.9 * k))
   }
   /** Would a tree here stand between the eye and a road or plot? The eye looks along +Z, on upright phones along +X. */
   private hides(x: number, z: number) { for (const q of [0.7, 1.3, 1.9]) if (this.toRoad(x, z + q) < (q > 1.5 ? -0.3 : 0.05) || this.toLot(x, z + q) < 0.75 || this.toRoad(x + q, z) < -0.15) return true; return false }
@@ -251,7 +253,7 @@ float tN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.
     for (let i = 0, t = 0; i < n && t < n * 8; t++) { const x = this.rng.range(-this.size[0] / 2, this.size[0] / 2), z = this.rng.range(-this.size[1] / 2, this.size[1] / 2), v = noise2(x * 0.5, z * 0.5, 21); if (v < 0.1 || this.room(x, z) < 0.12) continue; P.add(x, this.height(x, z) - 0.01, z, { yaw: t, scale: this.rng.range(0.7, 1.15), dye: cols[Math.floor((noise2(x * 0.3, z * 0.3, 22) + 1) * 0.5 * cols.length) % cols.length] }); i++ } P.draw()
   }
   /** Blades of grass, where the style and the device have them. */
-  private lawn(k: number) { const b = this.pal.blades * k; if (this.style === 'toy' || b <= 0) return; const g = this.g, f = new GrassField(g, boardSource(g, this), { kind: 'grass', tall: 0.15, density: 120 * Math.min(1.3, b), width: 0.011, tip: this.pal.grass[1], tipMix: 0.35, patchy: 0.25 }); this.adopt(undefined, f); g.scene.add(f.root) }
+  private lawn(k: number) { const b = this.pal.blades * k; if (b <= 0) return; const g = this.g, toy = this.style === 'toy', f = new GrassField(g, boardSource(g, this), { kind: 'grass', tall: toy ? 0.1 : 0.15, density: (toy ? 95 : 120) * Math.min(1.3, b), width: toy ? 0.015 : 0.011, tip: this.pal.grass[1], tipMix: 0.35, patchy: 0.25 }); this.adopt(undefined, f); g.scene.add(f.root) }
   /** @internal colour of the turf at a place, for the blades on it */
   tone(x: number, z: number, out: { r: number; g: number; b: number }) { const v = smooth(-0.35, 0.35, noise2(x * 0.5, z * 0.5, 31)), [a, b] = this.greens ??= this.pal.grass.map((c) => toColor(this.style === 'real' ? mute(c, 0.25, 0.86) : c).clone()); out.r = a.r + (b.r - a.r) * v; out.g = a.g + (b.g - a.g) * v; out.b = a.b + (b.b - a.b) * v }
   private greens?: Color[]
@@ -259,7 +261,7 @@ float tN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.
   /** Shows the whole board, whatever the shape of the screen; upright phones see it turned, so that its long side runs up. */
   frame() {
     if (this.o.camera === false) return; const g = this.g, [w, d] = this.size; let was = 0
-    const fit = () => { const W = g.render.width, H = g.render.height, aspect = W / H; if (Math.abs(aspect - was) < 0.01) return; const first = !was; was = aspect; const turned = aspect < 0.85 && w > d * 1.1, fov = 36, pitch = turned ? 1.12 : aspect > 1.9 ? 1.02 : 0.96, across = turned ? d : w, deep = turned ? w : d, t = Math.tan(fov * (aspect < 1 ? Math.min(1.45, 1 + (1 - aspect) * 0.75) : 1) /* upright screens see taller */ * Math.PI / 360), s = Math.sin(pitch), c = Math.cos(pitch), top = turned ? 0.8 : 0.84, low = turned ? 0.8 : 0.93; let dist = 60, aim = 0
+    const fit = () => { const W = g.render.width, H = g.render.height, aspect = W / H; if (Math.abs(aspect - was) < 0.01) return; const first = !was; was = aspect; const turned = aspect < 0.85 && w > d * 1.1, fov = 36, pitch = turned ? 1.12 : aspect > 1.9 ? 0.98 : 0.9, across = turned ? d : w, deep = turned ? w : d, t = Math.tan(fov * (aspect < 1 ? Math.min(1.45, 1 + (1 - aspect) * 0.75) : 1) /* upright screens see taller */ * Math.PI / 360), s = Math.sin(pitch), c = Math.cos(pitch), top = turned ? 0.8 : 0.84, low = turned ? 0.8 : 0.93; let dist = 60, aim = 0
       // The nearest view in which all four corners are inside, with air at the top for the display.
       const see = (D: number, a: number) => { let hi = -9, lo = 9, side = 0; for (const [x, z, y] of [[across / 2, deep / 2, 0.8], [across / 2, -deep / 2, 0]]) { const f = z - a, depth = D + f * c - y * s, up = f * s + y * c; hi = Math.max(hi, up / depth / t); lo = Math.min(lo, up / depth / t); side = Math.max(side, x / depth / t / aspect) } return { hi, lo, side } }
       let near = 4, far = 160; for (let i = 0; i < 30; i++) { dist = (near + far) / 2; let a0 = -deep, a1 = deep; for (let j = 0; j < 24; j++) { aim = (a0 + a1) / 2; const v = see(dist, aim); v.hi / top > -v.lo / low ? a0 = aim : a1 = aim } const v = see(dist, aim); v.hi > top || -v.lo > low || v.side > 0.97 ? near = dist : far = dist }

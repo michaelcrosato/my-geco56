@@ -5,7 +5,7 @@ export const STYLE = `
 .g-glyph { display: inline-flex; align-items: center; gap: .16em; vertical-align: middle; position: relative; top: -.07em; margin: 0 .12em; font-size: 1em; line-height: 1; font-style: normal; white-space: nowrap }
 .g-row { display: inline-flex; gap: .12em }
 .g-row .g-key { min-width: 1.6em; padding: 0 .3em .12em }
-.g-glyph > svg, .g-glyph .g-mouse { height: 1.62em; width: auto; display: block; filter: drop-shadow(0 .06em .1em rgba(0,0,0,.35)) }
+.g-glyph > svg, .g-mouse { height: 1.62em; width: auto; display: block; filter: drop-shadow(0 .06em .1em rgba(0,0,0,.35)) }
 .g-key {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.86em; height: 1.86em; margin: 0; padding: 0 .4em .12em; border: 0;
   border-radius: .42em; background: linear-gradient(#fff,#eceff5); color: ${INK}; box-shadow: 0 0 0 .07em rgba(20,25,36,.55),inset 0 -.17em 0 #b9c2d2,0 .16em .3em rgba(0,0,0,.3);

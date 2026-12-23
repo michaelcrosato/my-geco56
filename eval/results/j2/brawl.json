@@ -1,0 +1,152 @@
+{
+  "brief": "brawl",
+  "one": ".eval/base1/baseline-brawl",
+  "two": ".eval/e2/engine-brawl",
+  "judges": 2,
+  "prefer": {
+    "one": 0,
+    "two": 2
+  },
+  "clear": [
+    "slight",
+    "slight"
+  ],
+  "scores": {
+    "looks": {
+      "one": 7.35,
+      "two": 7.95
+    },
+    "motion": {
+      "one": 7.15,
+      "two": 7.85
+    },
+    "play": {
+      "one": 7.1,
+      "two": 7.75
+    },
+    "content": {
+      "one": 7.65,
+      "two": 8.1
+    },
+    "sound": {
+      "one": 6.6,
+      "two": 7.05
+    },
+    "interface": {
+      "one": 7.95,
+      "two": 7.2
+    },
+    "devices": {
+      "one": 7.9,
+      "two": 7.5
+    },
+    "soundness": {
+      "one": 7.45,
+      "two": 7.65
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7.2,
+        "motion": 7,
+        "play": 7,
+        "content": 7.5,
+        "sound": 6.6,
+        "interface": 8,
+        "devices": 7.9,
+        "soundness": 7.4
+      },
+      "two": {
+        "looks": 7.8,
+        "motion": 7.8,
+        "play": 7.6,
+        "content": 8,
+        "sound": 7.2,
+        "interface": 7,
+        "devices": 7.4,
+        "soundness": 7.5
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "[two] has the stronger idea and more character: weight you lose and eat back, islands that react to it, clouds to play after a knock-out, furry expressive animals and a lovely ceremony. [one] is tidier, with a better lobby and help, one more island and a speed-up button, so it is close. I won a match in [one] but not in [two], where my scripted steering kept falling off, so [two]'s winning screen was judged from matches won by computer players.",
+      "worst": {
+        "one": [
+          "Once knocked out you only watch or speed up the round",
+          "Animals are small, simple balls with less expression and weight than the theme deserves",
+          "A script error is thrown at changes of round, though nothing visible breaks"
+        ],
+        "two": [
+          "On a phone the online lobby cards cover part of the room code",
+          "Lobby portraits are cropped at the head and the cards have uneven heights",
+          "Rounds between slow computer players drag on after you are out, with no skip seen"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has a crisp, cohesive toon style with five strongly different islands (sakura, ice, a readable turtle, a night drum with a sweeping bar, lava), but the animals are small plain balls and some skies are washed out. [two] has furry, expressive animals, soft light and shadows, richer scenery and a beautiful torii and lantern podium; its turtle reads less clearly as a turtle and the clouds are lumpy.",
+        "motion": "[one] has clear charge rings, dash trails, impact stars, crumbling tiles, a close-up on the round winner and a cloud wipe, while the bodies stay simple. [two] adds squash, belly flops, changing faces, weight-loss numbers, dust and shock rings, a close-up of the cheering winner and a curtain into the ceremony.",
+        "play": "[one] is quick and readable: charge, dash, jump, six pick-ups, hazards per island, and a speed-up button once you are out. [two] is deeper: every hit knocks kilos off you, rice puts them back, weight tilts the turtle and cracks the ice, and knocked-out players return as clouds that can blow; its rounds between slow rivals can drag with no skip seen.",
+        "content": "[one] has 8 animals with alternative coats, 5 islands, 6 pick-ups, match options, a podium with KO counts and online rooms that worked between two sessions. [two] has 8 animals, 4 islands with real mechanics, 7 presents plus rice, a step-by-step dojo, ranks with promotion, clouds after a knock-out, a ceremony and online rooms that also worked.",
+        "sound": "Measured only, not heard. [one] was silent on the title until the first input, then played continuous music at about -24 to -27 dB with up to 12 onsets in 4 seconds of fighting and a bass-heavy balance. [two] played from the title on, about -21 to -25 dB in play with a broader pitch range, drops to -32 dB on pause and has a separate voices level.",
+        "interface": "[one] has very clean lobby cards, help on one page with tabs per device, a letter pad for room codes and tidy settings and results, also in portrait. [two] has a fine logo, richer settings (button remapping, text size, voices) and good result screens, but lobby portraits are cut off at the head, cards differ in height, help needs scrolling and the room code is covered by the cards on a phone.",
+        "devices": "Both showed a touch stick with three buttons, followed the controller with the right glyphs, and fitted phone landscape, portrait and TV sizes. [one]'s lobby fits portrait better and a second keyboard player joined at once; [two]'s play view frames the action larger in portrait, but its phone lobby is cramped and its online lobby overlaps.",
+        "soundness": "Both ran at 60 fps with a worst frame of 17 ms on the desktop menus and on the phone size, and neither got stuck. [one] threw a TypeError (reading 'players' of null) at two changes of round, with no visible effect; [two] logged no errors but has the clipped portraits and the covered room code."
+      },
+      "minutes": 13.9,
+      "tokens": 5619672
+    },
+    {
+      "one": {
+        "looks": 7.5,
+        "motion": 7.3,
+        "play": 7.2,
+        "content": 7.8,
+        "sound": 6.6,
+        "interface": 7.9,
+        "devices": 7.9,
+        "soundness": 7.5
+      },
+      "two": {
+        "looks": 8.1,
+        "motion": 7.9,
+        "play": 7.9,
+        "content": 8.2,
+        "sound": 6.9,
+        "interface": 7.4,
+        "devices": 7.6,
+        "soundness": 7.8
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "Both are complete, polished party brawlers that work on every device and online. [two] has the richer look, bigger and more expressive characters, and deeper ideas: weight you gain and lose, islands that react to it, and clouds that keep knocked-out players in the game. [one] is tidier, easier to read and has the better menus, but it plays more conventionally, so [two] is the one I would rather own.",
+      "worst": {
+        "one": [
+          "Knocked-out players have nothing to do but watch or speed up the round",
+          "The animals are small on screen, so their charm and the impact of shoves are partly lost",
+          "One script error (reading 'players' of null) was logged during a match, although nothing visibly broke"
+        ],
+        "two": [
+          "The camera sits close, so parts of the island edge leave the picture and four fighters with clouds and rice get crowded",
+          "On a phone the online lobby is cramped and the player cards cover part of the room code",
+          "Player names in the HUD are tiny, and adding a second keyboard player swaps player 1 to the arrow keys"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has large, furry toy-like wrestlers with topknots and belts, soft shadows, warm lantern and sunset light and a lovely torii podium; the closer camera sometimes cuts off the island edge. [one] is bright, outlined and very readable with five distinct colour worlds, but its animals are small balls on screen and the scenery is simpler low-poly.",
+        "motion": "[two] shows slap arcs, dust, impact glow, 'Clash!' and '-16 kg' pop-ups, dizzy faces, cracking ice, tumbling wedges and a swinging lantern beam. [one] has charge rings, star bursts, dash trails, falling hexes and a winner close-up, all good but smaller and less expressive.",
+        "play": "[two] adds real depth: rice makes you heavier and hits knock weight off, the turtle leans to the heavy side, big bellies crack ice, and knocked-out players come back as clouds that blow wind. [one] is a clean shove, dash and stomp brawler with useful pick-ups, but a knocked-out player only watches or speeds up. Computer rivals knocked an unskilled player out early in both, even on the easiest skill.",
+        "content": "[two] has 4 islands with their own rules, 8 animals, many parachuted pick-ups, a dojo, ranks, awards, online rooms and a rematch. [one] has 5 islands, 8 animals with other coats, 6 explained pick-ups, a practice lesson, online rooms and a podium with rematch. Joining an online room with a code worked in both.",
+        "sound": "[two] was measured at about -19 to -27 dB with continuous music that changes between title, islands and results, effects and a separate voices slider. [one] was measured at about -25 to -30 dB with music per island and effects, a little quieter and plainer; it was silent on the title until the first input. Levels were measured, not heard by ear.",
+        "interface": "[two] has a handsome title, animated lettering, a full settings page with button remapping and text size, but tiny player names in the HUD and an online lobby that is cramped on a phone, with the room code partly covered. [one] has very consistent, large, clear menus, an excellent one-page help and lobby, and readable star scores.",
+        "devices": "[two] works with touch, keyboard and mouse and controller, in landscape and portrait, with left-handed and button size options; adding a second keyboard player moves player 1 from WASD to the arrow keys. [one] works on all of them too, with big coloured touch buttons, controller hints on screen, room for a third keyboard player, a letter pad for room codes and a clean portrait layout.",
+        "soundness": "[two] ran at 60 fps with no errors logged by the game and even returned to its online room after a reload. [one] also ran at 60 fps, but logged one TypeError (reading 'players' of null) during the first match, with no visible effect."
+      },
+      "minutes": 18.2,
+      "tokens": 3935151
+    }
+  ],
+  "total": {
+    "one": 7.39,
+    "two": 7.63
+  }
+}
