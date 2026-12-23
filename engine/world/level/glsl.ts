@@ -137,7 +137,7 @@ void lvAge( inout vec3 c, inout vec3 c2, inout float rough, float metal, vec3 p,
 `
 const EYE = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
-  if ( gEye.w > 0.0 ) { vec3 eyD = gEyeAt - vGWorld; float eyL = length( eyD ), eyK = ( 1.0 - smoothstep( gEye.w * 0.35, gEye.w, eyL ) ) / ( 1.0 + eyL * eyL * 0.16 ); 
+  if ( gEye.w > 0.0 ) { vec3 eyD = gEyeAt - vGWorld; float eyL = length( eyD ), eyK = ( 1.0 - smoothstep( gEye.w * 0.35, gEye.w, eyL ) ) / ( 1.0 + eyL * eyL * 0.16 ) * smoothstep( 0.1, 0.9, eyL ); // not what the hands hold up
     #ifdef STANDARD
       eyK *= 0.4 / ( 0.06 + 2.2 * dot( material.diffuseContribution, vec3( 0.3, 0.55, 0.15 ) ) ); // dark floors need more of it than pale walls
     #endif

@@ -36,6 +36,7 @@ export interface LightPlan {
   /** Average colours of floor, walls and ceiling, room by room. */ colors: [Color, Color, Color][]
   /** Rooms under the sky, which lights them itself: only their lamps are worked out here. */ outside: boolean[]
   /** No sky above anything. */ closed: boolean
+  /** How much of the soft light the look leaves: what lamps give through it has to be so much stronger. */ much: number
   /** Extra light everywhere, so that no corner is black. */ fill: Color
   /** How bright the darkest corner of a room is, as a share of the whole room. */ lift: number
   /** What there is when the power is out is worked out as well: red lamps, signs, the moon in the windows. */ blackout: boolean
@@ -102,7 +103,7 @@ export class Lighting {
         const id = (f * rows + r) * cols + c; want[id] = none; if (!per || !lamps.length) continue
         const pts: [number, number][] = []; for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) { const i = c * 3 + a, j = r * 3 + b, k = L.kind[j * L.N + i]; if (k > SOLID && L.xs[i + 1] - L.xs[i] > 1e-6 && L.zs[j + 1] - L.zs[j] > 1e-6) pts.push([(L.xs[i] + L.xs[i + 1]) / 2, (L.zs[j] + L.zs[j + 1]) / 2]) }
         if (!pts.length) continue; open[id] = 1; const mx = L.xs[c * 3] + C / 2, mz = L.zs[r * 3] + C / 2, got: [number, number][] = []
-        for (const { l, i } of lamps) { if (plain && l.room >= 0 && L.room[(r * 3 + 1) * L.N + c * 3 + 1] !== l.room) continue; const dx = Math.max(0, Math.abs(l.pos.x - mx) - C / 2), dz = Math.max(0, Math.abs(l.pos.z - mz) - C / 2), d2 = dx * dx + dz * dz; if (d2 > l.range * l.range) continue; let v = 0; for (const [x, z] of pts) { v = Math.max(v, this.sees(this.wall[f], x, z, l.pos.x, l.pos.z)); if (v > 0.9) break } const e = l.power * v * (1 - (d2 / (l.range * l.range)) ** 2) ** 2 / (d2 + 2); if (e > 0.004) got.push([e, i]) }
+        for (const { l, i } of lamps) { if (plain && l.room >= 0 && (L.room[(r * 3 + 1) * L.N + c * 3 + 1] ?? -1) >= 0 && L.room[(r * 3 + 1) * L.N + c * 3 + 1] !== l.room) continue; const dx = Math.max(0, Math.abs(l.pos.x - mx) - C / 2), dz = Math.max(0, Math.abs(l.pos.z - mz) - C / 2), d2 = dx * dx + dz * dz; if (d2 > l.range * l.range) continue; let v = 0; for (const [x, z] of pts) { v = Math.max(v, this.sees(this.wall[f], x, z, l.pos.x, l.pos.z)); if (v > 0.9) break } const e = l.power * v * (1 - (d2 / (l.range * l.range)) ** 2) ** 2 / (d2 + 2); if (e > 0.004) got.push([e, i]) }
         got.sort((a, b) => b[0] - a[0]); want[id] = Int16Array.from(got, (q) => q[1]); for (let n = 0; n < Math.min(per, got.length); n++) lists[id * 4 + n] = got[n][1]
       }
     }
@@ -164,7 +165,7 @@ export class Lighting {
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
         const px = X(x), pz = Z(z), dx = l.pos.x - px, dz = l.pos.z - pz, h2 = dx * dx + dz * dz; if (h2 > R * R || !ok[id(x, l.floor * up, z)]) continue
         const v = this.sees(w, px, pz, l.pos.x, l.pos.z, 0.5); if (v <= 0) continue; const rest = 1 - this.share((l.floor * rows + Math.floor(z / per)) * cols + Math.floor(x / per), li, (x % per + 0.5) / per, (z % per + 0.5) / per)
-        for (let y = 0; y < up; y++) { const dy = l.pos.y - Y(l.floor * up + y), d2 = h2 + dy * dy, d = Math.sqrt(d2), win = 1 - (d2 / (R * R)) ** 2; if (win <= 0) continue; const uy = dy / d, E = P * win * win / (d2 + 1) * v * (l.down ? shine(uy, l.hood) : 1), i = id(x, l.floor * up + y, z); if (E < 1e-4) continue; add(F, i, E, l.color, dx / d, uy, dz / d); if (rest > 0) add(U, i, E * rest, l.color, dx / d, uy, dz / d) }
+        for (let y = 0; y < up; y++) { const dy = l.pos.y - Y(l.floor * up + y), d2 = h2 + dy * dy, d = Math.sqrt(d2), win = 1 - (d2 / (R * R)) ** 2; if (win <= 0) continue; const uy = dy / d, E = P * win * win / (d2 + 1) * v * (l.down ? shine(uy, l.hood) : 1), i = id(x, l.floor * up + y, z); if (E < 1e-4) continue; add(F, i, E, l.color, dx / d, uy, dz / d); if (rest > 0) add(U, i, E * rest / p.much, l.color, dx / d, uy, dz / d) }
       }
     }
     for (const a of p.panes) {
