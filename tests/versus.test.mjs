@@ -82,3 +82,10 @@ test('everybody begins with their eyes on the middle, unless the game turned the
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [20, 1, 20] }); g.match({ round: (n, m) => m.place([[-5, 0], [5, 0], [0, 5], [0, -5]], (p, at) => g.creature('pig', { pos: at, control: p, camera: p.index ? false : 'third', ...(p.index === 2 ? { rot: 1 } : {}) })) })`, { config: CONFIG }); await s.run(0.6)
   const r = await s.eval((g) => [...g.players.map((p) => p.entity.yaw), g.camera.yaw]); assert.ok(Math.abs(r[0] - Math.PI / 2) < 0.02 && r[1] < -1.2 && Math.abs(r[2] - 1) < 0.01 && Math.abs(r[4] - r[0]) < 0.05, JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
 })
+
+test('in a match everybody can hurt everybody but their own team, health stands at the top, and the winner stays where they are', async () => {
+  const FIGHT = (more = '') => `g.cylinder({ pos: [0, -1, 0], r: 7, h: 2, mat: '#e9c9a4' }); g.state.m = g.match({ ${more} countdown: 0, replay: false, round(n, m) { m.place([[-3, 0], [3, 0], [0, 3], [0, -3]], (p, at) => g.character('knight_m', { pos: at, control: p, camera: false, hp: 40, hold: { right: 'sword_1' }, fight: true })) } })`
+  const hit = (s) => s.eval(async (g) => { await window.__geco.run(0.3); const l = g.players.map((p) => p.entity); return [l[1].hurt(10, { from: l[0] }) || 0, l[2].hurt(10, { from: l[0] }) || 0].map((x) => x > 0) })
+  const a = await play(FIGHT(), { config: CONFIG }), b = await play(FIGHT(`team: (p) => p.index % 2 ? 'Blue' : 'Red',`), { config: CONFIG }); assert.deepEqual(await hit(a), [true, true]); assert.deepEqual(await hit(b), [true, false]); await a.run(0.5); assert.equal(await a.eval(() => document.querySelectorAll('.mt-hp').length), 4)
+  const r = await a.eval(async (g) => { const l = g.players.map((p) => p.entity), G = window.__geco; for (const e of l.slice(1)) e.die(); await G.run(0.3); const x = l[0].pos.x; for (let i = 0; i < 20; i++) { g.players[0].input.set({ dir: { x: -1, z: 0 } }); await G.run(0.05) } return Math.abs(l[0].pos.x - x) }); assert.ok(r < 0.4, `walked ${r} m`); assert.deepEqual([...await a.errors(), ...await b.errors()], [])
+})

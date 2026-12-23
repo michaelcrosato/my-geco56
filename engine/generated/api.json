@@ -20198,7 +20198,7 @@
     "team": {
      "type": "(p: Player) => string",
      "optional": true,
-     "doc": "Plays in teams: gives the name of a player's team."
+     "doc": "Plays in teams: gives the name of a player's team. Those of one team cannot hurt each other; without it everybody fights everybody."
     },
     "label": {
      "type": "string | ((n: number) => string | [string, string])",
