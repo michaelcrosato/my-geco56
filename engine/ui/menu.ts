@@ -145,10 +145,10 @@ export class MenuBox {
   private fill(el: HTMLElement, box: HTMLElement, o: Show) {
     const { ui } = this, n = o.items.length, u = ui.u * +(el.dataset.k ?? 1), C = box.classList, grid = C.contains('grid'), short = ui.short || el.classList.contains('short'), gap = grid ? 10 : 14, s = getComputedStyle(el), room = (el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / u, W = room * (ui.phone || el.dataset.k ? 1 : 0.88) - 26
     const wide = (c: number) => Math.min((W - gap * (c - 1)) / c, grid ? 150 : short ? 230 : n < 3 ? 330 : 300), over = () => { const e = [...box.children].reduce((m, c) => Math.max(m, (c as HTMLElement).offsetTop + (c as HTMLElement).offsetHeight), 0); return e + 8 * u > box.clientHeight + 2 }, least = grid ? 90 : o.level ? short ? 124 : 140 : 150
-    const put = (c: number, cls = '') => { C.remove('tight', 'over', 'strip', 'big'); if (cls) C.add(cls); const w = wide(c); C.toggle('big', w >= 230); box.style.setProperty('--cw', w.toFixed(1)); box.style.width = cls === 'strip' ? '' : `calc(var(--u)*${(w * c + gap * (c - 1) + 25).toFixed(1)})` }
-    const fits = (c: number) => { put(c); if (!over()) return true; if (short) return false; put(c, 'tight'); return !over() }, all = Array.from({ length: Math.min(n, 9) }, (_, i) => i + 1).filter((c) => !o.columns || c === Math.min(o.columns, n)), good = all.filter((c) => wide(c) >= least || c === 1)
+    const put = (c: number, cls: 'tight' | 'over' | '' = '') => { C.remove('tight', 'over', 'strip', 'big', 'roomy'); if (cls) C.add(cls); const w = wide(c); C.toggle('big', w >= 230); box.style.setProperty('--cw', w.toFixed(1)); box.style.setProperty('--bw', `calc(var(--u)*${(w * c + gap * (c - 1) + 25).toFixed(1)})`) }
+    const fits = (c: number) => { put(c); if (!over()) { if (c >= n && !short && !ui.tall) { C.add('roomy'); if (over()) C.remove('roomy') } return true } if (short) return false; put(c, 'tight'); return !over() }, all = Array.from({ length: Math.min(n, 9) }, (_, i) => i + 1).filter((c) => !o.columns || c === Math.min(o.columns, n)), good = all.filter((c) => wide(c) >= least || c === 1)
     for (const c of good.reverse()) if (Math.ceil(n / c) < Math.ceil(n / (c - 1)) || c === 1 || o.columns) if (fits(c)) return
-    if (short && !grid) { C.remove('tight', 'over', 'big'); box.style.width = ''; box.style.setProperty('--cw', '158'); C.add('strip'); return }
+    if (short && !grid) { C.remove('tight', 'over', 'big', 'roomy'); box.style.setProperty('--cw', '158'); C.add('strip'); return }
     for (const c of all) if (wide(c) >= 112 && wide(c) < least && fits(c)) return
     put(o.columns ?? Math.max(1, ...all.filter((c) => wide(c) >= Math.min(least, 170))), 'over')
   }

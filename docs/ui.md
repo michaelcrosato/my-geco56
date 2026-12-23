@@ -57,7 +57,7 @@ await g.report({ title: 'Spring 3', next: 'Good morning', rows: [{ icon: 'carrot
 ```
 The game waits meanwhile (`live: true`: it goes on). `items: ['North', 'South']` will do. Everywhere `*word*` stands out, `[jump]` and `[move]` are buttons, `:coin:` an icon.
 
-Icons: `./geco find --kind icon boat, bell`. Only names in quotes in your code are packed.
+Icons: `./geco find --kind icon boat, bell`. Only names in quotes are packed.
 
 ## Mind
 - `popup` and `toast` on the change; `hint`, `goal` and `warning` may be called on every step.

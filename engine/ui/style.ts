@@ -144,7 +144,7 @@ const BASE = /* css */`
 .ui-purse{position:absolute;right:var(--g-right);top:var(--g-top);display:flex;gap:7u;align-items:center;color:var(--g-hud);text-shadow:var(--g-lift);font:800 24t/1 var(--g-font)}
 .ui-purse .ic{color:var(--g-warn)}
 .tall .ui-purse,.live .ui-purse,.part .ui-purse{position:relative;right:auto;top:auto}
-.ui-cards{position:relative;display:flex;flex-wrap:wrap;gap:14u;justify-content:center;max-width:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding:12u}
+.ui-cards{position:relative;width:var(--bw,auto);display:flex;flex-wrap:wrap;gap:14u;justify-content:center;max-width:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding:12u}
 .ui-cards::-webkit-scrollbar{display:none}
 /* menu.ts finds out how wide the cards can be, so that they fill the screen: --cw. */
 .ui-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;flex:none;width:calc(var(--u)*var(--cw,176));padding:16u 14u 14u;gap:6u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);transition:transform .2s var(--spring),box-shadow .18s,background-color .14s,color .14s;animation:ui-rise .3s var(--spring) both;animation-delay:calc(var(--i,0)*35ms)}
@@ -173,9 +173,10 @@ const BASE = /* css */`
 /* Levels that only have a number. */
 .ui-cards.grid{gap:10u}.ui-cards.grid .ui-card{min-height:calc(var(--u)*var(--cw,92)*.86);padding:10u 6u;justify-content:center;gap:5u}.ui-cards.grid .num{font-size:calc(var(--u)*var(--cw,92)*.42)}.ui-cards.grid .rank{font-size:calc(var(--u)*clamp(14,var(--cw,92)*.17,24))}
 .short .ui-cards.grid{padding:8u}.short .ui-cards.grid .ui-card{min-height:66u;padding:6u 4u}.short .ui-cards.grid .num{font-size:30t}.ui-cards.grid .bolt{right:7u;top:7u;font-size:17u}.short .ui-cards.grid .bolt{right:4u;top:4u;font-size:14u}
-.tall .ui-pickscreen{padding-top:calc(var(--g-top) + 14u)}.tall .ui-pickscreen>.ui-hints{display:none}
+.tall .ui-pickscreen{padding-top:calc(var(--g-top) + 14u)}.tall .ui-pickscreen>.ui-hints,.ui-lobby>.ui-hints{display:none}
 .tall .ui-cards{align-content:flex-start}
 .ui-cards.tight{gap:10u;--pk:.44}.ui-cards.tight .ui-card{padding:11u 10u}
+.ui-cards.roomy{--pk:.82}.ui-cards.roomy.big{--pk:.7}
 .ui-cards.over{padding-bottom:34u;-webkit-mask-image:linear-gradient(#000 calc(100% - 34u),transparent);mask-image:linear-gradient(#000 calc(100% - 34u),transparent)}
 .ui-stack{display:flex;flex-direction:column;align-items:stretch;gap:9u;min-width:280u}
 .ui-stack .ui-btn{justify-content:center}
