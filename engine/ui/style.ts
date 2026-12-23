@@ -296,8 +296,8 @@ const BASE = /* css */`
 /* Standings beside a scene that goes on. */
 .ui-boarded .g-touch,.ui-boarded .ui-world,.ui-boarded .h-hint{opacity:0}
 .ui-board{position:absolute;right:var(--r);top:0;bottom:0;margin:auto;height:max-content;max-height:86%;width:min(440u,46%);display:flex;flex-direction:column;gap:9u;padding:14u;border-radius:calc(var(--g-round) + 6u);background:rgba(var(--g-shade),.66);animation:ui-in .34s var(--spring) both}
-.ui-board>h2{font-size:30t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift)}.ui-board .ui-table{width:100%}.ui-board .note{font-size:17t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.9}.ui-board.out{animation:ui-fade .2s reverse both}
-.short .ui-board{padding:9u;gap:6u;max-height:94%;width:min(380u,48%)}.short .ui-board>h2{font-size:21t}
+.ui-board>h2{font-size:30t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift)}.ui-board .ui-table{width:100%;flex:0 1 auto;min-height:0;overflow:hidden}.ui-board .note{font-size:17t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.9}.ui-board.out{animation:ui-fade .2s reverse both}
+.short .ui-board{padding:9u;gap:6u;max-height:94%;width:min(380u,48%)}.short .ui-board>h2{font-size:20t}.short .ui-board .note{font-size:13t}.short .ui-board .ui-table.lots{gap:2u}.short .ui-board .ui-table.lots.tight>div{min-height:0;height:26u;padding-top:0;padding-bottom:0}
 .tall .ui-board{left:0;right:0;top:auto;bottom:calc(var(--b) + 12u);width:94%;max-height:52%}
 .ui-report.ranks{width:560u}.ui-report .ui-table{width:100%;padding:16u 20u 12u;flex:0 1 auto}
 .ui-line>.face{width:34u;height:34u;margin:0 -3u;font-size:15u}

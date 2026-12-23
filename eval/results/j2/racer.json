@@ -1,0 +1,152 @@
+{
+  "brief": "racer",
+  "one": ".eval/base1/baseline-racer",
+  "two": ".eval/e2/engine-racer",
+  "judges": 2,
+  "prefer": {
+    "one": 0,
+    "two": 2
+  },
+  "clear": [
+    "clear",
+    "slight"
+  ],
+  "scores": {
+    "looks": {
+      "one": 7.3,
+      "two": 8.2
+    },
+    "motion": {
+      "one": 7.45,
+      "two": 8.05
+    },
+    "play": {
+      "one": 7.4,
+      "two": 7.65
+    },
+    "content": {
+      "one": 7.6,
+      "two": 8.4
+    },
+    "sound": {
+      "one": 6.95,
+      "two": 6.95
+    },
+    "interface": {
+      "one": 7.75,
+      "two": 7.75
+    },
+    "devices": {
+      "one": 7.85,
+      "two": 7.9
+    },
+    "soundness": {
+      "one": 7.5,
+      "two": 7.6
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7,
+        "motion": 7.4,
+        "play": 7.5,
+        "content": 7.6,
+        "sound": 6.9,
+        "interface": 7.6,
+        "devices": 7.9,
+        "soundness": 7.7
+      },
+      "two": {
+        "looks": 8.6,
+        "motion": 8.3,
+        "play": 7.8,
+        "content": 8.6,
+        "sound": 7.2,
+        "interface": 8.2,
+        "devices": 8.1,
+        "soundness": 7.8
+      },
+      "prefer": "two",
+      "clear": "clear",
+      "why": "[two] looks markedly richer on all three tracks and its rising tide and surfable wave give it an idea of its own that changes every lap. [one] is a very solid, friendly and fair kart racer with slightly better touch buttons, but it is more ordinary to look at and to play. [two]'s heavy rubber-banding and cropped portraits are real flaws, yet it is the one I would rather own and show to someone.",
+      "worst": {
+        "one": [
+          "Scenery and ground look plain and low-poly next to the characters, and the neon track's off-road area is a dark blue void",
+          "Uncaught script error when going back to the menus, and running-order portraits that stack or vanish",
+          "Phone results lose their heading, and two-player select panels cover the karts"
+        ],
+        "two": [
+          "Rivals wait for the player so strongly that the race can feel staged, with places decided by late hits",
+          "Driver portraits in the race intro are cropped to one edge and long names are cut off",
+          "On the phone the tide panel sits in the middle of the road view and banners overlap the lap counter"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] is a clean, bright, readable cartoon with charming animal drivers, but flat ground textures, low-poly rocks and trees, and a very dark blue off-road area on the neon track. [two] has dense grass, volumetric-looking clouds, wet neon reflections, a glowing volcano and strong kart models; it looks richer on every track, though bloom and haze sometimes wash out the beach.",
+        "motion": "[one] has kart lean, drift smoke, boost flames, skid marks, ink splats, shield bubbles and hopping podium figures. [two] adds a towering wave or lava surge that the kart surfs, thick dust, sparks, speed blur, tumbling hits and karts dropping onto the podium, so big moments land harder.",
+        "play": "[one] has a three-stage drift boost, tricks, rocket start, eight items and fair rivals: a simple steady driver finished anywhere from 1st to 8th on normal. [two] adds a tide that opens and floods the shortcut and a rideable wave, which gives a real rhythm to each lap, but rivals bunch up so strongly that they were still on lap 1 beside me after I had stood still for over a minute, and late hits decide places.",
+        "content": "[one] delivers three tracks (beach, snow, neon harbour), eight racers, eight items, a cup with podium, three difficulties and split-screen. [two] delivers the same list with beach, volcano and neon city, plus the tide and surf system, racer perks, an items option for races and a Board Shack with boards bought with collected pearls.",
+        "sound": "Measured only, not heard by ear. [one]: continuous music and effects at about -19 to -23 dB with peaks to -11 dB and clear onsets in races. [two]: continuous at about -18 to -20 dB with peaks to -14 dB, a little fuller and more even, with separate volume, music, effects and voice sliders.",
+        "interface": "[one] has a clear title, illustrated how-to with an items page, a good racer turntable and compact settings; on the phone the results heading was scrolled out of view and in two-player select the info panels cover the karts. [two] has a more lavish title, race cards, results, stars and podium flow with button remapping and text size; the portraits in the race intro are cropped to one edge and long names are cut off.",
+        "devices": "Both worked with keyboard, controller and touch, in landscape and portrait, and in split-screen at 1920x1080. [one] has bigger touch buttons and a steering slider that follows the thumb, and offers mouse steering; [two] has smaller buttons and a tide panel that sits in the middle of the phone view, but clearer controller prompts and an easy join for player two.",
+        "soundness": "Both held about 60 frames a second at every size measured in play, with no stuck states. [one] threw the same uncaught script error three times on the way from a race back into the menus and its running-order portraits stacked up or went missing in one race; [two] logged no errors but had cropped portraits and a race banner overlapping the lap counter on the phone."
+      },
+      "minutes": 16.4,
+      "tokens": 4486741
+    },
+    {
+      "one": {
+        "looks": 7.6,
+        "motion": 7.5,
+        "play": 7.3,
+        "content": 7.6,
+        "sound": 7,
+        "interface": 7.9,
+        "devices": 7.8,
+        "soundness": 7.3
+      },
+      "two": {
+        "looks": 7.8,
+        "motion": 7.8,
+        "play": 7.5,
+        "content": 8.2,
+        "sound": 6.7,
+        "interface": 7.3,
+        "devices": 7.7,
+        "soundness": 7.4
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "[two] has an idea of its own: the tide and the giant wave change the track, open and close the shortcut and give every lap an event, and the finishes are very close. It also has more varied vehicles, more items, a board shop and richer light. [one] is the cleaner and more readable game with better menus and arguably prettier snow and neon tracks, so the difference is small.",
+      "worst": {
+        "one": [
+          "The camera after the finish goes through scenery and fills the screen with a wall or ice",
+          "Script error (reading 'attract' of null) when quitting a race to the menu",
+          "Karts share nearly the same body and there is no special track mechanic or unlock, so it feels more conventional"
+        ],
+        "two": [
+          "Texts overlap during the race: the swamped message covers the hint and the photo finish line runs over the lap counter",
+          "Line-up portraits before a race are half cropped on the computer and were blank on the phone",
+          "Strong catch-up and constant hits make places swing between 2nd and 8th, and the lava track looks dull and brown"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has the richer light, grass, water and sky and eight truly different vehicles (buggy, hot rod, formula car); its beach is lovely, but Cinder Caldera is brown and dim and the neon city repeats the same window blocks. [one] is flatter low-poly on the beach and gives everyone nearly the same kart, but it is cleaner and more readable, and its aurora-lit snow track and neon harbour with a Ferris wheel are vivid.",
+        "motion": "[two]'s giant wave that rolls up the track, swamps you or carries you on a surfboard is the best single moment in either game, backed by tyre tracks, dust, drift sparks, hit messages and a staged podium. [one] has strong boost flames, shock rings, speed blur, ink splats and a surfing wave item, but the camera after the finish passes through scenery and fills the screen with a wall or ice.",
+        "play": "[two]'s tide opens and floods a shortcut and asks for a timed hop, and the field finishes within about 2.5 seconds, so I went from 8th to 3rd and won one race by 0.02 s; the catch-up help is obvious and places swing wildly. [one] has clear three-stage drifting, ramp tricks, a rocket start and three named difficulties, but on the middle level my scripted driver finished 8th in all three cup races; on the easy level it ran 1st to 8th and finished 4th.",
+        "content": "[two] has three tracks, a cup with podium, 11 items, tide phases, pearls to spend on boards in a shop, a choice of race type, voices and two players. [one] has everything in the brief too: three tracks, 8 items, pearls that raise top speed, cup with podium, records, difficulty levels and two players, but nothing to unlock that I saw.",
+        "sound": "Measured only, not judged by ear. [two] plays constantly at about -19 to -24 dB, but most race samples showed 0 or 1 distinct onsets and only 1 to 3% treble, so effects seem buried under engine and music; it has a separate voice volume. [one] sits at about -20 to -23 dB with 4 to 6 onsets in most race samples and more treble (4 to 12%), so its effects stand out better.",
+        "interface": "[two] has a colourful title, clear cards, remappable buttons, text size and good results, but texts collide in the race (swamped message over the hint, photo finish over the lap counter), the line-up portraits are cropped or blank and the cup table cuts off 8th place. [one] is tidier: illustrated help with a separate items page, a turntable racer select, a position ladder in the HUD and clean pause and results; on the phone the results heading is cut off.",
+        "devices": "Both ran with keyboard, touch, controller and split-screen, at phone and 1080p size, and both swap button hints to the device in use. [two] has a full touch stick, item, drift, horn and look-back buttons and lets a second player join on the racer screen; [one] has larger, clearer touch buttons, automatic gas and an optional mouse steering mode.",
+        "soundness": "Both held 60 frames per second on this machine, with no crashes or stuck states. [two] logged no errors but has the blank or cropped portraits and overlapping texts. [one] logged the same script error both times I checked after quitting a race to the menu, with no visible effect, and its finish camera clips through objects."
+      },
+      "minutes": 23.7,
+      "tokens": 5465485
+    }
+  ],
+  "total": {
+    "one": 7.48,
+    "two": 7.81
+  }
+}
