@@ -14,6 +14,7 @@ export interface PostSettings {
   /** Indoors and at night: lifts the dark parts of the picture and holds the bright ones, each by itself, as the eye does. 0 none, 1 strong. */ local: number
   /** Film curve. */ tone: 'film' | 'agx' | 'neutral' | 'punch' | 'none'
   contrast: number; saturation: number
+  /** Takes the colour out of what is dark, as the eye does at night. 0 not at all, 1 to grey. */ gloom: number
   /** Below 0 is cooler, above 0 warmer. */ warmth: number
   /** Below 0 is greener, above 0 pinker. */ tintShift: number
   /** Colour pushed into shadows and highlights, and how much. */ shadows: [number, number, number]; highlights: [number, number, number]; split: number
@@ -32,7 +33,7 @@ export interface PostSettings {
 }
 const _tint = new Vector3()
 export const POST_DEFAULTS: PostSettings = {
-  exposure: 1, eyes: 1, auto: 0.4, local: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
+  exposure: 1, eyes: 1, auto: 0.4, local: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, gloom: 0, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
   bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
@@ -69,6 +70,7 @@ export class Pipeline {
   /** @internal How far the game has turned the place down, 0 to 1: the eye must not make up for that. */ dim = 1
   /** What a look grades differently by lamplight, and what it has instead under the sky; a setting that the game changed is left alone. */ lamplight?: { to: Partial<PostSettings>; from: PostSettings }
   /** 1 in a room, 0 under the sky. */ room = 0
+  /** What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white. */ bright = 0
   quality: Quality = QUALITIES.high
   /** Things drawn after everything solid. They may read the solid picture (GLOBAL late.tScene, late.tDepth). */
   readonly late = new Scene()
@@ -171,7 +173,7 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     m.smooth = mat('smooth', SMOOTH, { tMap: u(null), uTexel: u(new Vector2()), uTime: u(0), uGrain: u(0) })
     m.final = mat('final', FINAL, {
       ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tInk: u(null), tBeams: u(null), tPart: u(null), uPart: u(new Vector4()), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uBack: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
-      uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
+      uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uEye: u(new Vector2()), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
     })
   }
   private targets(w: number, h: number): Targets {
@@ -291,7 +293,7 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     setDepth(m.final); F.tMap.value = src; F.uRes.value.set(w, h); F.uTime.value = GLOBALS.gTime.value % 100
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
     F.uA.value.set(P.exposure * (this.dim < 1 && F.tLum.value ? Math.max(0.12, this.dim) ** P.auto : 1), P.auto * (F.tLum.value ? 1 : 0), P.contrast, num('saturation')); F.uB.value.set(num('warmth'), P.tintShift, num('split'), P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
-    F.uBack.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.uShadows.value); col('highlights', F.uHighlights.value); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
+    F.uEye.value.set(P.gloom, 2 ** (-0.62 * Math.max(-1, Math.min(1, this.bright)))); F.uBack.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.uShadows.value); col('highlights', F.uHighlights.value); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
     // 9. smooth edges, unless the look wants pixels. Grain comes after that.
     if (this.smooths) { const x = m.smooth.uniforms, t = T.needLast(); F.uC.value.w = 0; this.pass(m.final, t); x.tMap.value = t.texture; x.uTexel.value.set(1 / w, 1 / h); x.uTime.value = F.uTime.value; x.uGrain.value = P.grain }
     this.quad.material = this.smooths ? m.smooth : m.final; gl.setRenderTarget(out)
@@ -332,7 +334,7 @@ float grainAt( highp uvec2 v, highp uint f ) { v = ( v + f * uvec2( 2447u, 7919u
 float grain( vec2 at, float high, float time ) { highp uvec2 p = uvec2( at / max( 1.0, floor( high / 1080.0 + 0.4 ) ) ); highp uint f = uint( time * 24.0 ); return 0.62 * grainAt( p, f ) + 0.22 * ( grainAt( p + uvec2( 1u, 0u ), f ) + grainAt( p + uvec2( 0u, 1u ), f ) ) + 0.12 * grainAt( p + 1u, f ); }
 `
 const FINAL = /* glsl */`${DEPTH}${BEND}
-${GRAIN}uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams, tPart; uniform vec4 uPart; uniform vec2 uRes, uBeams; uniform vec3 uSunlight, uBack; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
+${GRAIN}uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams, tPart; uniform vec4 uPart; uniform vec2 uRes, uBeams, uEye; uniform vec3 uSunlight, uBack; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
 ${AIR_PARS}
 ${AIR_GLSL}
 float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
@@ -374,9 +376,10 @@ void main() {
   col *= vec3( 1.0 + uB.x * 0.12, 1.0 - abs( uB.x ) * 0.01 - uB.y * 0.07, 1.0 - uB.x * 0.14 );
   if ( uTone < 0.5 ) col = film( col ); else if ( uTone < 1.5 ) col = agx( col ); else if ( uTone < 2.5 ) col = neutral( col ); else if ( uTone < 3.5 ) col = punch( col );
   col = pow( clamp( col, 0.0, 1.0 ), vec3( 1.0 / 2.2 ) );
-  float l = lum( col ); col = mix( vec3( l ), col, uA.w ); if ( uA.z > 1.0 ) { col = clamp( col, 0.0, 1.0 ); col = mix( 0.5 * pow( 2.0 * col, vec3( uA.z ) ), 1.0 - 0.5 * pow( 2.0 - 2.0 * col, vec3( uA.z ) ), step( 0.5, col ) ); } else col = ( col - 0.5 ) * uA.z + 0.5; // a curve: a straight line would cut off all that is dark
+  float l = lum( col ); col = mix( vec3( l ), col, uA.w * ( 1.0 - uEye.x * ( 1.0 - smoothstep( 0.04, 0.5, max( col.r, max( col.g, col.b ) ) ) ) ) ); if ( uA.z > 1.0 ) { col = clamp( col, 0.0, 1.0 ); col = mix( 0.5 * pow( 2.0 * col, vec3( uA.z ) ), 1.0 - 0.5 * pow( 2.0 - 2.0 * col, vec3( uA.z ) ), step( 0.5, col ) ); } else col = ( col - 0.5 ) * uA.z + 0.5; // a curve: a straight line would cut off all that is dark
   vec3 st = mix( uShadows, uHighlights, smoothstep( 0.1, 0.85, l ) ); vec3 soft = mix( 2.0 * col * st + col * col * ( 1.0 - 2.0 * st ), sqrt( max( col, vec3( 0.0 ) ) ) * ( 2.0 * st - 1.0 ) + 2.0 * col * ( 1.0 - st ), step( 0.5, st ) ); col = mix( col, soft, uB.z * 2.0 );
   col = col * ( 1.0 - uB.w ) + uB.w * 1.4 * uShadows * uShadows; // 0.35 of grey where the shadows have no colour
+  if ( uEye.y != 1.0 ) { float w = max( col.r, max( col.g, col.b ) ); if ( w > 0.0 ) col *= pow( w, uEye.y ) / w; }
   col = mix( col, uFlash.rgb, uFlash.a * mix( 1.0, smoothstep( 0.0, 0.5, length( c ) ), 0.55 ) );
   float gn = grain( gl_FragCoord.xy, uRes.y, uTime ); col += gn * uC.w * ( 1.0 - 0.6 * l ) * ( 0.3 + 0.7 * smoothstep( 0.0, 0.2, l ) );
   if ( uD.w > 1.0 ) { float bay = fract( 52.9829189 * fract( dot( floor( q * uRes ), vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5; col = floor( col * uD.w + 0.5 + bay * 0.7 ) / uD.w; }
