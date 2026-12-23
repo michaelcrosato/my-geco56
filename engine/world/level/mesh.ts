@@ -111,7 +111,7 @@ function without(root: Object3D): Object3D { const c = root.clone(true), out: Ob
 /** The same shape with plain numbers and only what every surface needs, so that all shapes fit into one batch. */
 export function plain(g: BufferGeometry, local?: Matrix4): BufferGeometry {
   const out = new BufferGeometry(), n = g.attributes.position.count, flip = !!local && local.determinant() < 0
-  for (const name of ['position', 'normal', 'uv', 'color', 'gMat']) {
+  for (const name of ['position', 'normal', 'uv', 'color', 'gMat', 'gFit']) {
     const a = g.attributes[name]; if (!a) { if (name === 'uv' && !g.attributes.gMat) out.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2)); continue }
     const size = name === 'color' ? 3 : a.itemSize, d = new Float32Array(n * size); for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) d[i * size + c] = a.getComponent(i, c); out.setAttribute(name, new BufferAttribute(d, size))
   }

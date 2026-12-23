@@ -31,6 +31,7 @@ import { LevelHold } from './hold'
 import { clearWays, Dresser, Space } from './dress'
 import { moreLight, wayOut } from './hang'
 import { CEILING, FURNITURE, WALL } from './furniture'
+import { fitMaterial } from './fit'
 import { LevelThing, namedLike } from './things'
 import TOPS from './tops.json'
 import { addFixture, FIXTURES, type LampOptions } from './fixtures'
@@ -295,7 +296,7 @@ export class Level {
   canPlace(name: string) { return name in FURNITURE || this.g.assets.has('model', name) }
   /** @internal A piece of furniture made in code, once. */
   furniture(name: string) {
-    const key = name; let f = made.get(key); if (f) return f; const m = new Maker(name.length * 7 + name.charCodeAt(0)); m.lean = true; FURNITURE[name](m); const root = finishSculpt(m, { shade: 0.85, fade: 0.18, seed: 3 }, 6), s = new Box3().setFromObject(root), z = s.getSize(new Vector3())
+    const key = name; let f = made.get(key); if (f) return f; const m = new Maker(name.length * 7 + name.charCodeAt(0)); m.lean = true; m.worn = fitMaterial(this.g); FURNITURE[name](m); const root = finishSculpt(m, { shade: 0.85, fade: 0.18, seed: 3 }, 6), s = new Box3().setFromObject(root), z = s.getSize(new Vector3())
     if (!WALL.has(name) && !CEILING.has(name)) { z.x = 2 * Math.max(-s.min.x, s.max.x); z.z = 2 * Math.max(-s.min.z, s.max.z); z.y = s.max.y } 
     // Round things leave the corners of their box empty.
     let far = 0; const v = new Vector3(); root.traverse((o) => { const p = (o as Mesh).geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p as BufferAttribute, i).applyMatrix4(o.matrixWorld); far = Math.max(far, (2 * v.x / z.x) ** 2 + (2 * v.z / z.z) ** 2) } }); made.set(key, f = { root, size: [z.x, z.y, z.z], round: far < 1.3 && Math.abs(z.x - z.z) < 0.15 * z.x }); return f
@@ -308,7 +309,7 @@ export class Level {
       const R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, e = this.g.prop(name as any, { pos: [x, y, z], rot: yaw, wear: Math.min(1, this.wear + 0.15) } as any) as unknown as Entity, [w, h, d] = meta!.size!; this.used.add(name); this.parked.push(e); const low: Low = { x, z, hx: w / 2 * 0.9, hz: d / 2 * 0.94, yaw, h: h * 0.6, round: false, floor: o.floor ?? 0 }; this.lows.push(low); this.bulk.push({ shape: 'box', x, y: y + 0.3, z, w: w * 0.86, h: h * 0.62, d: d * 0.9, yaw }); if (!R) return undefined
       const t = new LevelThing(this, name, R, new Vector3(x, y, z), yaw, [w, h, d], y + h); t.ent = e; t.low = low; t.solid = this.bulk.length - 1; this.things.push(t); return t
     }
-    if (name in FURNITURE) { const f = this.furniture(name); size = f.size; round = f.round; stills = this.stills.object('furniture:' + name, () => f.root, m, put) } else { if (!this.g.assets.has('model', name)) { this.g.assets.need('model', name, 'level'); return undefined } size = this.g.assets.meta('model', name)!.size ?? [1, 1, 1]; round = this.g.assets.meta('model', name)!.col === 'cylinder'; stills = this.stills.model(name, m, put) }
+    if (name in FURNITURE) { const f = this.furniture(name); size = f.size; round = f.round; stills = this.stills.object('furniture:' + name, () => f.root, m, { ...put, fine: 0.3 }) } else { if (!this.g.assets.has('model', name)) { this.g.assets.need('model', name, 'level'); return undefined } size = this.g.assets.meta('model', name)!.size ?? [1, 1, 1]; round = this.g.assets.meta('model', name)!.col === 'cylinder'; stills = this.stills.model(name, m, put) }
     this.used.add(name); const [w, h, d] = size, R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, flat = (TOPS as unknown as Record<string, number[][]>)[name]?.[0], t = R && new LevelThing(this, name, R, new Vector3(x, y, z), yaw, P ? P.size : o.roll ? [h * k, w * k, d * k] : [w * k * (o.stretch ?? 1), h * k, d * k], y + (P ? P.size[1] : o.roll ? w * k / 2 : flat && flat[0] > h * 0.5 ? flat[0] * k : WALL.has(name) || (meta as any)?.mount ? h * k / 2 : h * k)); if (t) { t.stills = stills; this.things.push(t); if (o.on) { t.base = o.on; o.on.holds.push(t) } }
     if (o.low) { const low: Low = { x, z, hx: w * k / 2 * (round ? 1 : 0.94), hz: d * k / 2 * 0.94, yaw, h: h * k, round, floor: o.floor ?? 0 }; this.lows.push(low); if (t) t.low = low }
     if (o.solid) { if (t) t.solid = this.bulk.length; this.bulk.push({ shape: round ? 'drum' : 'box', x, y, z, w: w * k, h: h * k, d: d * k, yaw }) }
