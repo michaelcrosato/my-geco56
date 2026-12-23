@@ -79,6 +79,6 @@ test('computer players come along from a lobby where nobody has anything to choo
 })
 
 test('everybody begins with their eyes on the middle, unless the game turned them', async () => {
-  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [20, 1, 20] }); g.match({ round: (n, m) => m.place([[-5, 0], [5, 0], [0, 5]], (p, at) => g.creature('pig', { pos: at, control: p, camera: p.index === 0, ...(p.index === 2 ? { rot: 1 } : {}) })) })`, { config: `controls: ['jump'], players: { min: 3, max: 3, bots: true }` }); await s.run(0.3)
-  const r = await s.eval((g) => [...g.players.map((p) => p.entity.yaw), g.camera.yaw]); assert.ok(Math.abs(r[0] - 1.25) < 0.02 && r[1] < -1.2 && Math.abs(r[2] - 1) < 0.01 && Math.abs(r[3] - r[0]) < 0.05, JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [20, 1, 20] }); g.match({ round: (n, m) => m.place([[-5, 0], [5, 0], [0, 5], [0, -5]], (p, at) => g.creature('pig', { pos: at, control: p, camera: p.index ? false : 'third', ...(p.index === 2 ? { rot: 1 } : {}) })) })`, { config: CONFIG }); await s.run(0.6)
+  const r = await s.eval((g) => [...g.players.map((p) => p.entity.yaw), g.camera.yaw]); assert.ok(Math.abs(r[0] - Math.PI / 2) < 0.02 && r[1] < -1.2 && Math.abs(r[2] - 1) < 0.01 && Math.abs(r[4] - r[0]) < 0.05, JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
 })

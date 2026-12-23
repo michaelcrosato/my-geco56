@@ -160,8 +160,8 @@ export class Match {
   /** The blow that ended it, once more. */
   private async again(last: boolean) {
     const { g, o } = this, l = this.lost; if (!g.replay || o.replay === false || o.replay === 'last' && !last || !l || g.time - this.outAt > 1.6 || !g.players.some((p) => !p.bot)) return
-    const by = l.by?.entity, own = typeof o.replay === 'object' ? o.replay : {}, cut = l.here ? 0 : Math.max(0, g.time - this.outAt - 0.05), ago = g.time - (l.here ? this.outAt : l.t > 0 && this.outAt - l.t < 1.7 ? l.t : this.outAt - 0.6), seconds = Math.min(ago - cut + 0.6, last ? 2.6 : 2.1)
-    this.told?.remove(); await g.replay({ of: by ? [l.e, by] : l.e, seconds, cut, at: ago, slow: last ? 0.32 : 0.42, ...own })
+    const by = l.by?.entity, own = typeof o.replay === 'object' ? o.replay : {}, cut = l.here ? 0 : Math.max(0, g.time - this.outAt - 0.05), ago = g.time - (l.here ? this.outAt : l.t > 0 && this.outAt - l.t < 1.7 ? l.t : this.outAt - 0.6), seconds = Math.min(ago - cut + (last ? 0.6 : 0.45), last ? 2.6 : 2.1)
+    this.told?.remove(); await g.replay({ of: by ? [l.e, by] : l.e, seconds, cut, at: ago, slow: last ? 0.32 : 0.5, ...own })
   }
   private outAt = 0
   private async play() {
@@ -185,7 +185,7 @@ export class Match {
       const e: any = by?.entity; if (e?.alive) e.safe = 99; g.slowmo?.(0.3, 0.7); await g.wait((this.lost as { here: boolean } | undefined)?.here ? 0.95 : 0.5) /* whoever was struck down is still falling */; await this.again(over)
       if (e?.alive) { if (!over) g.fx?.('confetti', e, { scale: 0.8 }); if (e.can?.('cheer')) void e.play('cheer') }
       if (over) { await g.wait(0.4); this.finish([...g.players].sort((a, b) => this.wins(b) - this.wins(a))[0]); return }
-      this.told?.remove(); g.hud?.standings(by ? o.team ? `${this.side(by)} takes it!` : this.you(by) ? 'You take it!' : `${by.name} takes it!` : 'A draw!', this.table(true, by), { seconds: 0 }); this.shown = true; await this.beat(2, 0.5); this.shown = false; g.hud?.standings(null); await g.wait(0.15)
+      this.told?.remove(); g.hud?.standings(by ? o.team ? `${this.side(by)} takes it!` : this.you(by) ? 'You take it!' : `${by.name} takes it!` : 'A draw!', this.table(true, by), { seconds: 0 }); this.shown = true; await this.beat(1.9, 0.5); this.shown = false; g.hud?.standings(null); await g.wait(0.15)
     }
   }
   /** The picture makes room: beside the table for the winner, below the lettering for those who stand far back. */
