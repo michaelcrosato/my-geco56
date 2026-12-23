@@ -60,6 +60,6 @@ The game waits meanwhile (`live: true`: it goes on). `items: ['North', 'South']`
 Icons: `./geco find --kind icon boat, bell`. Only names in quotes are packed.
 
 ## Mind
-- `popup`, `toast` on the change; `hint`, `goal`, `warning` on every step if you like.
+- `popup`, `toast` on the change; `hint`, `goal`, `warning` on every step.
 - `12u` in your CSS grows with the screen: a computer or TV is 1040 units wide.
 - `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen and sends `'pick'`. `theme: { css }` adds rules. `menu: false`: no title.
