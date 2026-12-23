@@ -2599,7 +2599,7 @@
     {
      "name": "dash",
      "sig": "dash(o?: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number }): boolean",
-     "doc": "A quick burst of speed: a dash, or a roll that cannot be hurt."
+     "doc": "A dash, or a roll that cannot be hurt."
     },
     {
      "name": "doing",
@@ -2624,7 +2624,7 @@
     {
      "name": "feel",
      "sig": "feel(expression: string, seconds?: number): this",
-     "doc": "Shows a feeling: calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it."
+     "doc": "Shows calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it."
     },
     {
      "name": "grounded",
@@ -2664,7 +2664,7 @@
     {
      "name": "inspect",
      "sig": "inspect()",
-     "doc": "Turns what it holds to look at it, in first person. The action 'inspect' does it too."
+     "doc": "Looks at what it holds, as the action 'inspect' does."
     },
     {
      "name": "jumpHeight",
@@ -2674,7 +2674,7 @@
     {
      "name": "jumpUp",
      "sig": "jumpUp(height?: number, how?: string): boolean",
-     "doc": "Jumps, if it can. height in metres. how is passed on to on('jump'): 'ground', 'air', 'wall' …."
+     "doc": "Jumps, if it can. how is passed on to on('jump'): 'ground', 'air', 'wall' …."
     },
     {
      "name": "jumps",
@@ -2759,7 +2759,7 @@
     {
      "name": "reach",
      "sig": "reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb')",
-     "doc": "Stretches out a free hand to something, in first person: 'push' a door, 'take' a thing, 'climb'. Things made with g.use do it by themselves."
+     "doc": "Stretches out a free hand, in first person. Things made with g.use do it by themselves."
     },
     {
      "name": "rest",
@@ -2784,7 +2784,7 @@
     {
      "name": "sleeves",
      "sig": "sleeves(o: SleeveOptions)",
-     "doc": "Dresses the arms seen in first person, also without a gun: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' })."
+     "doc": "Dresses the arms seen in first person: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' })."
     },
     {
      "name": "speed",

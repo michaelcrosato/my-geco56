@@ -155,7 +155,7 @@ export function nightView(kind: View, open = false): MeshStandardMaterial {
     { float ba = mod( a + 37.7, 18.85 ), bx = abs( ba - 8.2 ); ${kind === 'sea' ? '' : kind === 'snow' ? 'float mt = 0.62 - e; if ( mt > 0.0 && bx < 0.008 + mt * 0.05 && ( bx > mt * 0.045 || fract( e * 22.0 + bx * 9.0 ) < 0.16 ) ) c = vec3( 0.008, 0.011, 0.018 ); c += vec3( 1.0, 0.1, 0.05 ) * exp( - ( bx * bx + ( e - 0.63 ) * ( e - 0.63 ) * 36.0 ) * 900.0 ) * step( 0.5, fract( gTime * 0.45 ) );' /* far off a radio mast with its red lamp */ : 'float bt = 0.15 + max( 0.0, 0.26 - bx ) * 0.32; if ( bx < 0.26 && e < bt ) c = vec3( 0.007, 0.01, 0.018 ); if ( abs( ba - 8.28 ) < 0.03 && abs( e - 0.11 ) < 0.016 && min( abs( ba - 8.28 ), abs( e - 0.112 ) * 1.6 ) > 0.004 ) c = vec3( 0.95, 0.5, 0.16 ) * 0.55;'} } // far off a house, and somebody still awake in it
     ${open ? `c *= 1.6;
     #if NUM_LIGHT_PROBE_GRIDS > 0
-      c /= max( gLvWear.z, 0.05 ); // a sky does not go out with the lamps
+      lvSky = true;
     #endif` : ''}
     totalEmissiveRadiance = c * 1.5; }
 #endif`)

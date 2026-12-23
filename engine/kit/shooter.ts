@@ -139,9 +139,9 @@ declare module '../char/character' {
     /** Gives it a gun. A player's fire, aim, reload, next and prev actions then work by themselves. */ arm(o: GunOptions | GunKind): Gun
     /** Takes another of its guns in hand. */ draw(gun: Gun | number): void
     /** Gives it a torch that shines where it looks; the light action switches it. */ torch(o?: TorchOptions): Torch
-    /** Turns what it holds to look at it, in first person. The action 'inspect' does it too. */ inspect(): void
-    /** Stretches out a free hand to something, in first person: 'push' a door, 'take' a thing, 'climb'. Things made with g.use do it by themselves. */ reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb'): void
-    /** Dresses the arms seen in first person, also without a gun: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' }). */ sleeves(o: SleeveOptions): void
+    /** Looks at what it holds, as the action 'inspect' does. */ inspect(): void
+    /** Stretches out a free hand, in first person. Things made with g.use do it by themselves. */ reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb'): void
+    /** Dresses the arms seen in first person: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' }). */ sleeves(o: SleeveOptions): void
     /** Inside a hiding place, see g.hide. */ hiding?: Entity
     /** @internal */ _carry(): void
     /** @internal */ _fp?: FirstPerson; _arms?: SleeveOptions
