@@ -17,7 +17,7 @@ game({
 })
 ```
 
-Every machine runs the whole game from the same input and the same seed. Only button presses travel, a few KB a second, so a thousand physics boxes cost nothing extra. It also means that **the rules must come out the same everywhere**.
+Every machine runs the whole game from the same input and seed. Only button presses travel, so a thousand physics boxes cost nothing extra. It also means that **the rules must come out the same everywhere**.
 
 ## What the game does
 - One character for each of `g.players`, moved by that `p.input`. The computer plays the empty places, and those of people who leave, with `p.think` or `g.bot(p, 'brawler')`.
@@ -25,7 +25,7 @@ Every machine runs the whole game from the same input and the same seed. Only bu
 - Everything a round needs is made in `play(g)`.
 
 ## Test it
-`./geco net <game> [--players 3] [--ping 80] [--loss 2] [--seconds 40]` plays the game with itself on machines that differ in screen, quality and frame rate, restarts, lets one leave, one join late and the host vanish, and compares every step. If they drift apart it names the first thing that differed and the line in your code that did it. Run it before you ship.
+`./geco net <game> [--players 3] [--ping 80] [--loss 2] [--seconds 40]` plays the game with itself on machines that differ in screen, quality, frame rate, device and view; it answers questions, restarts, lets one leave, one join late and the host vanish, and compares every step. If they drift apart it names what differed first and the line that did it. Run it before you ship.
 
 ## What pulls machines apart
 | Instead of | write |
@@ -35,6 +35,7 @@ Every machine runs the whole game from the same input and the same seed. Only bu
 | `g.range`, `g.pick`, `g.chance` in `g.frame()` | `Math.random()` there; it has its own source |
 | `g.player`, `g.input`, `g.camera` in a rule | `p.input`, and `p.input.dir`, `yaw`, `pitch` |
 | screen size, quality or touch in a rule | nothing: rules cannot know the device |
+| `e.object.position`, `hero.part('right')` in a rule | `e.pos`, `e.local(0.4, 1.2, 0.3)`: pictures lie between two steps |
 | `let wave = 0` outside `play` | `g.state.wave`, or a variable inside `play` |
 | `button.onclick = () => buy()` | `button.onclick = () => g.net.send('buy', 'sword')` |
 
@@ -71,10 +72,10 @@ The built-in one offers `menu.modes`, `menu.levels` and `menu.picks`. To make yo
 At a web address, a TV offers "Phones as controllers": phones that scan the code show your touch buttons and steer the menus. `await g.net.openPads()` does it from code.
 
 ## Connection
-Players connect directly; free public services introduce them with sealed messages. Only typed names and input are sent. Where networks forbid direct lines, those services carry the game, half a second late. For a popular game run your own: `node tools/relay.mjs` on any server, and `relay: 'wss://your.server'`. Without internet: `node tools/relay.mjs games/x/dist/x.html` serves game and rooms to everyone in the house.
+Players connect directly; free public services introduce them with sealed messages. Only typed names and input are sent. Where networks forbid direct lines, those services carry the game, half a second late. For a popular game: `node tools/relay.mjs` on any server, and `relay: 'wss://your.server'`. Without internet: `node tools/relay.mjs games/x/dist/x.html` serves both to everyone in the house.
 
 ## Pitfalls
-- Actions show about 60 to 120 ms after the press, plus the ping. Make wind-ups and effects start at once; avoid games won by single frames.
+- Actions show 60 to 120 ms after the press, plus the ping. Start wind-ups and effects at once; avoid games won by single frames.
 - Opened from a file there is no link or QR code: everyone opens the same file and types the code.
 - Everybody needs the same version.
 - The pause menu does not stop an online game.
