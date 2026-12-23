@@ -451,7 +451,7 @@ export class BattleRules {
   private topple(i: number, d: number, k: string) {
     const S = this.S, cells: number[] = []; let j = i; for (let n = 0; n < 2; n++) { j = this.go(j, d); if (j < 0 || S.h[j] > S.h[i] + 1 || this.tall(j)) break; cells.push(j) } this.emit('tree', { i, k, cells, d })
     for (const c of cells) { const v = this.on(c); if (v) { this.hurt(v, 3, 'crush'); if (this.live(v)) this.give(v, 'stun', 1) } if (S.obj[c]) this.bash(c, 3, d) }
-    const a = cells[0], left = k === 'pillar' ? 'stones' : 'log'; if (a === undefined) return; if (this.gap(a)) { for (const c of cells) if (this.gap(c)) { S.tile[c] = '='; this.emit('tile', { i: c, to: '=' }) } } else if (this.free(a) && S.tile[a] !== '-') { S.obj[a] = { k: left, hp: THINGS[left].hp }; this.emit('thing', { i: a, k: left, put: true, quiet: true, d }) } this.changed()
+    const a = cells[0], left = k === 'pillar' ? 'stones' : 'log'; if (a === undefined) return; if (cells.some((c) => this.gap(c))) { for (const c of cells) if (this.gap(c)) { S.tile[c] = '='; this.emit('tile', { i: c, to: '=' }) } } else if (this.free(a) && S.tile[a] !== '-') { S.obj[a] = { k: left, hp: THINGS[left].hp }; this.emit('thing', { i: a, k: left, put: true, quiet: true, d }) } this.changed()
   }
   /** Hanging snow comes down the slope and takes along whom it meets. */
   private slide(i: number, d: number) {

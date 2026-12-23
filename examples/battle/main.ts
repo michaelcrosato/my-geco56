@@ -36,11 +36,11 @@ game({
           reward: { join: { like: 'mage', name: 'Inkwell' }, item: 'acorn' }, camp: [['Inkwell', 'You threw him in the *river*. I like you. I set things on fire.'], ['Skye', 'She may stand in front of me. *Far* in front.']],
         },
         granary: {
-          name: 'The Granary', text: 'The winter wheat is in there. Six turns, then the rain comes.', place: 'village', time: 'golden', aim: 'protect', turns: 6, foes: '3 raider, 1 burner', waves: [{ turn: 2, foes: '1 boar, 1 bowman' }, { turn: 4, foes: '2 boar, 1 burner', text: 'Boars from the lane!' }], wind: 'near', seed: 4, late: '1 bomber',
+          name: 'The Granary', text: 'The winter wheat is in there. Six turns, then the rain comes.', place: 'village', time: 'golden', aim: 'protect', turns: 6, foes: '2 raider, 1 bowman, 1 burner', waves: [{ turn: 3, foes: '2 boar', text: 'Boars from the lane!' }], wind: 'near', seed: 4, late: '1 bomber',
           reward: { join: { like: 'priest', name: 'Juniper' } }, camp: [['Juniper', 'Bread for everyone. *Quietly*, please: the wounded are asleep.']],
         },
         wall: {
-          name: 'The Old Wall', text: 'Whoever holds the gate holds the valley. They know it too.', place: 'ruins', time: 'morning', aim: 'hold', turns: 3, foes: '1 shieldman, 3 raider, 1 sniper, 1 brute', after: 'ford', seed: 8, late: '1 bowman',
+          name: 'The Old Wall', text: 'Whoever holds the gate holds the valley. They know it too.', place: 'ruins', time: 'morning', aim: 'hold', turns: 4, foes: '1 shieldman, 2 raider, 1 bowman, 1 sniper, 1 brute', waves: [{ turn: 3, foes: '1 raider' }], after: 'ford', seed: 8, late: '1 bowman',
           reward: { item: 'boots', points: 2 }, camp: [['Russet', 'Did you see the ram go over the edge? He never even *looked*.'], ['Bramble', 'Rams do not look. Remember that.']],
         },
         lord: {

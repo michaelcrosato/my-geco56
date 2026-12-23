@@ -5,6 +5,7 @@ import { makeBattle, type BattleRulesOptions } from './battle/setup'
 import type { BattleRules } from './battle/rules'
 import { openCampaign, type Campaign, type CampaignOptions } from './battle/campaign'
 import { openEncounter, type Encounter, type EncounterOptions } from './battle/encounter'
+import { tryOnce } from './battle/trial'
 import { openTurns, type Turns, type TurnsOptions } from './battle/turns'
 
 export { Battle } from './battle/fight'
@@ -34,7 +35,7 @@ declare module '../game' {
     turns<S = any, M = any>(o: TurnsOptions<S, M>): Turns<S, M>
     /** The rules of a battle without pictures, for tests and computer players: const r = g.battleRules({ foes: '3 raider' }); r.act({ id, to, use, at }); r.finish(foeThinks). */
     battleRules(o?: BattleRulesOptions): BattleRules
-    /** @internal for the pilot */ battles: Battle[]; /** @internal */ encounters: Encounter[]; /** @internal */ campaigns: Campaign[]
+    /** @internal for the pilot */ battles: Battle[]; /** @internal */ encounters: Encounter[]; /** @internal */ campaigns: Campaign[]; /** @internal for tests */ trialOnce: typeof tryOnce
   }
 }
 /** The controls a battle needs, for game({ controls: battleControls() }). Add your own: battleControls({ map: true }). */
@@ -46,7 +47,7 @@ export const battlePlugin: Plugin = {
   name: 'battle', order: 4,
   install(g) {
     g.battles = []; g.battle = (o = {}) => { const b = openBattle(g, o); g.battles.push(b); return b }
-    g.campaigns = []; g.campaign = (o) => { const c = openCampaign(g, o); g.campaigns.push(c); return c }; g.encounter = (o) => { const e = openEncounter(g, o); g.encounters.push(e); return e }; g.turns = (o: any) => openTurns(g, o) as any; g.encounters = []
+    g.trialOnce = tryOnce; g.campaigns = []; g.campaign = (o) => { const c = openCampaign(g, o); g.campaigns.push(c); return c }; g.encounter = (o) => { const e = openEncounter(g, o); g.encounters.push(e); return e }; g.turns = (o: any) => openTurns(g, o) as any; g.encounters = []
     g.battleRules = (o = {}) => makeBattle(o)
   },
   sceneStart(g) { g.battles.length = g.encounters.length = g.campaigns.length = 0 },
