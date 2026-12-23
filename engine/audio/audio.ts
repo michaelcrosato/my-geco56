@@ -10,6 +10,7 @@ import { Engine, type EngineKind, type EngineOptions } from './engines'
 import { Mixer, type Bus, type Heard, type RoomKind, type SfxOptions, type Sound } from './mixer'
 import { Music, type MusicOptions, type MusicPlayer, type MusicPlayOptions } from './music'
 import { surfaceFrom } from './names'
+import { Song } from './songs'
 import { STYLES } from './styles'
 import type { VoiceName } from './lines'
 import { utter, voiced, type CastOptions, type Speech, type VoiceKind, type VoiceOptions } from './voice'
@@ -83,7 +84,7 @@ export class Audio {
     return utter(this.mixer, text, voiced(this.g, '', { voice: kind, as, pace, pitch }, 'g.audio.voice')!, rest, 'g.audio.voice')
   }
   /** Renders a composed piece to samples, much faster than it plays. For tests, and for looking at it as a spectrogram. */
-  async preview(music: MusicOptions, seconds = 20, solo?: string[]): Promise<AudioBuffer> { return renderBand(this.g, music.style, { seed: music.seed ?? STYLES[music.style]?.first ?? 1, mood: music.intensity, solo }, seconds) }
+  async preview(music: MusicOptions | Song, seconds = 20, solo?: string[]): Promise<AudioBuffer> { if (music instanceof Song) { if (!music.score) fail('g.audio.preview() can only render songs that the engine wrote.', 'A recording is a sound file already.'); return renderBand(this.g, music.style, { score: music.score, plan: music.sections.map((s) => [s.at, s.level]), solo }, seconds, 44100, { ...music.sheet!, out: (music.sheet!.out ?? 1) * music.gain }) } return renderBand(this.g, music.style, { seed: music.seed ?? STYLES[music.style]?.first ?? 1, mood: music.intensity, solo }, seconds) }
   /** The track or style that is playing, '' when there is none. */
   get playing(): string { return this.music?.player.now ?? '' }
   /** Loudness of everything right now, in dB below the loudest possible. */

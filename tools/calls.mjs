@@ -6,7 +6,7 @@ import fs from 'node:fs'
 /** The methods a game calls, as '.name', and the options it sets to true, as ':name'. */
 export function callsIn(files) {
   const calls = new Set()
-  for (const f of files) { const code = fs.readFileSync(f, 'utf8'); for (const m of code.matchAll(/\.([a-z]\w*)\s*(?:\?\.\s*)?\(/g)) calls.add('.' + m[1]); for (const m of code.matchAll(/\b([a-z]\w*)\s*:\s*true\b/g)) calls.add(':' + m[1]); if (/\bskills\b/.test(code)) calls.add(':skills') }
+  for (const f of files) { const code = fs.readFileSync(f, 'utf8'); for (const m of code.matchAll(/\.([a-z]\w*)\s*(?:\?\.\s*)?\(/g)) calls.add('.' + m[1]); for (const m of code.matchAll(/\b([a-z]\w*)\s*:\s*true\b/g)) calls.add(':' + m[1]); if (/\bskills\b/.test(code)) calls.add(':skills'); if (/\brhythm\s*:\s*\{/.test(code)) calls.add(':rhythm') }
   return calls
 }
 /** Adds what the keys made of calls ask for. says(word) tells whether the game's code has a word. */

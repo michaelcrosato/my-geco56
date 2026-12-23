@@ -4,10 +4,13 @@ import { Band, Kit } from './band'
 import { Track } from './music'
 import { drumming, tuneful, type Song } from './songs'
 
+/** Seconds every compressor on the way holds the sound back to look ahead: one on the desk, one more in a band. */
+const DESK = 0.006
 /** What the ear hears at a moment of the page's clock, in time of the sound card. The card's clock moves in jumps and the page's does not, so one is followed with the other. */
 export class Ear {
-  private k = -1e9; /** Seconds from the sound card to the ear. */ lag = 0.02; private at = -9; private fresh = true
+  private k = -1e9; /** Seconds from the sound card to the ear. */ lag = 0.02; private at = -9; private fresh = true; private first: number[] = []
   constructor(readonly g: Game) {}
+  private odd = 0
   private get ctx() { return this.g.audio.ctx as AudioContext }
   /** Is there a sound card, and does it run in the same time as the game? */ get live() { return !this.g.tool.hold && this.ctx.state === 'running' && !!this.g.audio.live }
   /** Called often. */
@@ -19,19 +22,21 @@ export class Ear {
     const base = c.baseLatency > 0 && c.baseLatency < 0.3 ? c.baseLatency : 0.005, out = c.outputLatency > 0 && c.outputLatency < 0.7 ? c.outputLatency : 0.012; let lag = base + out
     // The browser also stamps which sample leaves the loudspeaker right now. Where both agree roughly, the stamp is the better one.
     try { const s = c.getOutputTimestamp?.(), x = s?.contextTime && s.performanceTime ? this.k - (s.contextTime - s.performanceTime / 1000) : 0; if (x > 0.001 && x < 0.7 && Math.abs(x - lag) < 0.1) lag = x } catch { /* an older browser */ }
-    this.lag = this.fresh || Math.abs(lag - this.lag) > 0.04 ? lag : this.lag + (lag - this.lag) * 0.12; this.fresh = false
+    // Single readings jump about by a block: the middle of the first ones is taken, then it only follows slowly.
+    if (this.fresh || Math.abs(lag - this.lag) > 0.05 && ++this.odd > 8) { this.first = []; this.fresh = false; this.odd = 0 } else if (Math.abs(lag - this.lag) <= 0.05) this.odd = 0
+    if (this.first.length < 15) { this.first.push(lag); const s = [...this.first].sort((a, b) => a - b); this.lag = s[s.length >> 1] } else if (!this.odd) this.lag += (lag - this.lag) * 0.02
   }
   /** Milliseconds this player's loudspeaker is later, and the screen: found by the delay test. */
   get delays(): { sound: number; picture: number } { const d = this.g.save.$delay; return { sound: +(d?.sound ?? 0) || 0, picture: +(d?.picture ?? 0) || 0 } }
   /** Sound card time that is heard at performance.now() = ms. */
-  heard(ms = performance.now()) { return ms / 1000 + this.k - this.lag - this.delays.sound / 1000 }
+  heard(ms = performance.now()) { return ms / 1000 + this.k - this.lag - DESK - this.delays.sound / 1000 }
 }
 export interface SongPlayerOptions { /** 0.75 is slower. */ rate?: number; volume?: number }
 /** One song that can be played, stopped, and played on from anywhere. Seconds count from its first beat at the speed it is played. */
 export class SongPlayer {
   private band?: Band; private track?: Track; private zero = 0; on = false; private fails = false; readonly rate: number; readonly spb: number; private from = 0; private volume: number
   constructor(readonly g: Game, readonly song: Song, kit: Kit, o: SongPlayerOptions = {}) {
-    this.rate = o.rate ?? 1; this.spb = 60 / song.bpm / this.rate; this.volume = o.volume ?? 1; const m = g.audio.mixer; if (g.tool.hold) return
+    this.rate = o.rate ?? 1; this.spb = 60 / song.bpm / this.rate; this.volume = (o.volume ?? 1) * song.gain; const m = g.audio.mixer; if (g.tool.hold) return
     if (song.score) { this.band = new Band(kit, song.style, { score: song.score, plan: song.sections.map((s) => [s.at, s.level]), rate: this.rate }, m.graph.bus.music, song.sheet); this.band.out.gain.value = this.volume }
   }
   /** Seconds at this speed. */ time(beat: number) { return this.song.time(beat) / this.rate }
@@ -54,8 +59,8 @@ export class SongPlayer {
     if (!this.on) return; const c = this.g.audio.ctx, until = c.currentTime + 0.6; if (this.band) { this.band.play(until); return }
     const t = this.track!; if (!t.ready) return; if (!t.started) { t.begin(this.due); if (c.currentTime > this.due) { /* late: it joins where it should be by now */ const late = c.currentTime + 0.25 - this.due; if (late > 0.3) { const s = this.from + late; this.play(s, c.currentTime + 0.25); return } } } t.play(until)
   }
-  /** Second of the song at a moment of the sound card's clock. */ at(card: number) { return card - this.zero }
-  /** Softer or louder. */ loud(v: number, seconds = 0.3) { this.volume = v; const o = this.band?.out ?? this.track?.out; o?.gain.setTargetAtTime(v, this.g.audio.ctx.currentTime, seconds / 3) }
+  /** Second of the song at a moment of the sound card's clock. */ at(card: number) { return card - this.zero - (this.band ? DESK : 0) }
+  /** Softer or louder. */ loud(v: number, seconds = 0.3) { this.volume = v *= this.song.gain; const o = this.band?.out ?? this.track?.out; o?.gain.setTargetAtTime(v, this.g.audio.ctx.currentTime, seconds / 3) }
   /** The tune, or the drums, step back or return. */
   ease(part: 'all' | 'tune' | 'drums', to: number) { if (this.band) this.band.ease(part === 'tune' ? tuneful : part === 'drums' ? drumming : tuneful, to); else this.track?.out.gain.setTargetAtTime(this.volume * (0.55 + 0.45 * to), this.g.audio.ctx.currentTime, 0.03) }
   stop(fade = 0.08) { if (!this.on) return; this.on = false; const c = this.g.audio.ctx, now = c.currentTime; if (this.band) { this.band.out.gain.cancelScheduledValues(now); this.band.out.gain.setTargetAtTime(0, now, fade / 4); this.band.hush(fade * 1.5) } else { this.track?.stop(now, fade); this.track = undefined } }

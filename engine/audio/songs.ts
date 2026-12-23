@@ -40,7 +40,7 @@ export class Song {
   /** Beats per minute. */ bpm = 120; /** Beats in a bar. */ meter = 4; /** Length in beats. */ beats = 0
   sections: SongPart[] = []
   /** Name of the recording, if it is one. */ track?: string
-  /** @internal */ score?: Score; /** @internal */ sheet?: Style; /** @internal */ found?: Heartbeat; private list?: SongNote[]
+  /** @internal */ gain = 1; /** @internal */ score?: Score; /** @internal */ sheet?: Style; /** @internal */ found?: Heartbeat; private list?: SongNote[]
   /** Length in seconds, with the last chord. */ get seconds() { return this.time(this.beats) + (this.track ? 0 : 1.6) }
   /** Seconds from the first beat to a beat, as it is played (some styles swing). */ time(beat: number) { return (this.score ? swung(beat, this.score.swing) : beat) * 60 / this.bpm }
   /** The beat at a moment, in seconds from the first beat. */ beat(seconds: number) { return seconds * this.bpm / 60 }
@@ -67,6 +67,8 @@ export function sticks(s: Song): number {
   const c = line('chorus'), v = line('verse'), mean = (l: { p: number }[]) => l.reduce((a, b) => a + b.p, 0) / Math.max(1, l.length); let far = 0; for (let i = 1; i < c.length; i++) if (Math.abs(c[i].p - c[i - 1].p) > 7) far++
   return like(c) * 2 + like(v) - far / Math.max(1, c.length) * 4 + (v.length && mean(c) > mean(v) + 1 ? 0.6 : 0) - Math.abs(c.length / 32 - 1) * 0.4
 }
+/** How much louder a style is with everybody playing than the others, in dB. */
+const LOUD: Record<string, number> = { chiptune: 0, jazz: 0.6, lofi: -1.2, puzzle: -0.7, heavymetal: 1.2, folk: 0.8, pirate: 0.7, funk: 2.3, techno: 1.8, eastern: 4.6, synthwave: 1.4, winter: 2 }
 /** Writes a song in a style: a few are tried, and the one that sticks is kept. The same options always give the same song. */
 export function write(o: SongOptions, style: string): Song {
   const seed = o.seed ?? STYLES[style].first ?? 1; let best!: Song, top = -99; for (const k of [0, 1009, 2003, 3001]) { const s = draft(o, style, seed + k), q = sticks(s); if (q > top) { top = q; best = s } } return best
@@ -77,7 +79,7 @@ function draft(o: SongOptions, style: string, seed: number): Song {
   const S: Style = { ...S0, form: 'i' + form, intro, bridge: 4, tune: S0.tune && { ...S0.tune, hook: true } }
   let key: number | undefined; if (o.key !== undefined) key = Math.round(69 + 12 * Math.log2(hz(o.key + '4') / 440)) % 12
   const score = compose(style, { seed, bpm, key, shade: o.mood }, S), song = new Song()
-  Object.assign(song, { style, bpm, meter: M, beats: score.bars * M + M, score, sheet: S, about: S0.about })
+  Object.assign(song, { style, bpm, meter: M, beats: score.bars * M + M, gain: 10 ** (-(LOUD[style] ?? 1.2) / 20), score, sheet: S, about: S0.about })
   const count = { A: 0, B: 0 } as Record<string, number>, choruses = [...form].filter((c) => c === 'B').length
   song.sections = score.sections.map((s) => {
     const n = count[s.letter] = (count[s.letter] ?? 0) + 1, level = s.letter === 'i' ? 0.34 : s.letter === 'C' ? 0.28 : s.letter === 'A' ? Math.min(0.6, 0.42 + n * 0.06) : n === choruses ? 1 : 0.7 + 0.2 * (n - 1) / Math.max(1, choruses - 1)

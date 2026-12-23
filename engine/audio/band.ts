@@ -158,8 +158,8 @@ export class Band {
   stop(at: number, fade: number) { const c = this.kit.ctx, g = this.out.gain; g.cancelScheduledValues(at); g.setTargetAtTime(0, at, Math.max(0.01, fade / 3.5)); const wait = (at - c.currentTime + fade * 1.3 + 0.3) * 1000; setTimeout(() => { for (const s of this.playing) try { s.stop() } catch { /* not started */ } for (const n of this.nodes) n.disconnect() }, wait) }
 }
 /** Plays a composed piece into a buffer, faster than it sounds: for tests and for looking at it. */
-export async function renderBand(g: Bank['g'], name: string, o: BandOptions, seconds: number, rate = 44100): Promise<AudioBuffer> {
-  const c = new OfflineAudioContext(2, Math.round(seconds * rate), rate), bank = new Bank(g, c), kit = new Kit(bank, c), band = new Band(kit, name, o, c.destination)
+export async function renderBand(g: Bank['g'], name: string, o: BandOptions, seconds: number, rate = 44100, own?: Style): Promise<AudioBuffer> {
+  const c = new OfflineAudioContext(2, Math.round(seconds * rate), rate), bank = new Bank(g, c), kit = new Kit(bank, c), band = new Band(kit, name, o, c.destination, own)
   while (bank.busy || kit.waiting) { bank.work(50); await new Promise((r) => setTimeout(r, 0)) }
   band.start = 0.05; band.out.gain.value = 1
   // Notes are handed over as they come up, as in the game: thousands of waiting notes would slow the browser down. Firefox cannot, and gets them all at once.
