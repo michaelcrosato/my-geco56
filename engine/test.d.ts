@@ -16,7 +16,8 @@ export interface Pilot {
   /** Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command(). */ explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>
   /** Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily. */ command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
   /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
-  /** Walks to a thing and uses it. */ use(tag: any, action?: string): Promise<void>
+  /** Walks to a thing and uses it; what needs holding is held. */ use(tag: any, action?: string): Promise<void>
+  /** Enters the right code where a safe or keypad asks for one. */ solve(): Promise<void>
   /** Reads a conversation to its end and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one. */ read(...answers: (number | string)[]): Promise<string[]>
   /** Clicks a button by its text. */ click(text: string): Promise<void>
   /** Taps the nearest thing with a tag, a place in the world, or the screen at x, y in 0..1. */ tap(x: any, y?: number): Promise<void>

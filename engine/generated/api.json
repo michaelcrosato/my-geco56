@@ -8074,6 +8074,11 @@
      "doc": ""
     },
     {
+     "name": "solve",
+     "sig": "solve(): Promise<void>",
+     "doc": "Enters the right code where a safe or keypad asks for one."
+    },
+    {
      "name": "start",
      "sig": "start(scene?: string, params?: any): Promise<void>",
      "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine."
@@ -8091,7 +8096,7 @@
     {
      "name": "use",
      "sig": "use(tag: any, action?: string): Promise<void>",
-     "doc": "Walks to a thing and uses it."
+     "doc": "Walks to a thing and uses it; what needs holding is held."
     },
     {
      "name": "view",
@@ -13124,7 +13129,7 @@
      "doc": "Puts a thing there: 'crate', 'barrel', 'boulder' …"
     },
     "lay": {
-     "type": "'ice' | 'smoke' | 'fire' | 'water' | 'oil'",
+     "type": "'ice' | 'smoke' | 'water' | 'fire' | 'oil'",
      "optional": true,
      "doc": "What the ground becomes: 'fire', 'smoke', 'ice', 'oil', 'water'."
     },
@@ -15508,7 +15513,7 @@
      "doc": "A hint below."
     },
     "look": {
-     "type": "'keys' | 'wheels'",
+     "type": "'wheels' | 'keys'",
      "optional": true,
      "doc": "wheels to turn, or keys to press (digits only). Default wheels."
     },
@@ -27811,7 +27816,7 @@
    "doc": ""
   },
   "BiomeName": {
-   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'beach' | 'jungle' | 'moon' | 'swamp' | 'crystal' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
+   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'beach' | 'jungle' | 'crystal' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
   },
   "BitName": {
@@ -27927,7 +27932,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'jet' | 'spaceship' | 'sport' | 'prop' | 'electric'",
+   "is": "'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'spaceship' | 'jet' | 'sport' | 'prop' | 'electric'",
    "doc": ""
   },
   "EntityEvent": {
@@ -27999,7 +28004,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'blocks' | 'castle' | 'toy' | 'dungeon' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'blocks' | 'castle' | 'toy' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'dungeon' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -28111,7 +28116,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'leaves' | 'water' | 'sand' | 'grass' | 'path' | 'mud' | 'gravel'",
+   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'water' | 'leaves' | 'sand' | 'grass' | 'path' | 'mud' | 'gravel'",
    "doc": ""
   },
   "ThemeName": {
@@ -28395,6 +28400,10 @@
   "vehicleStyles": {
    "sig": "vehicleStyles: (kind: VehicleKind) => string[]",
    "doc": "Names of the shapes a kind comes in."
+  },
+  "walled": {
+   "sig": "walled(g: Game, w: any, e: Entity): boolean",
+   "doc": "Is it on the other side of a wall? Blocked before the eyes and overhead too, where furniture does not reach and an open door lets one see."
   },
   "warn": {
    "sig": "warn(what: string, fix?: string): void",

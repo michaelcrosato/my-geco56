@@ -39,6 +39,7 @@ export function askCode(g: Game, o: CodeOptions): Promise<boolean> {
       try_ = () => judge(at.map((i) => SET[i]).join('')); const go = S.button(S.word('tryit'), 'lock', try_, 'main'); s.body.append(go)
       const press = s.layer.press; s.layer.press = (m, from, p) => { const k = /^(?:Digit|Numpad|Key)(\w)$/.exec(from.key ?? '')?.[1], i = Math.max(0, wheels.indexOf(s.layer.at!)); if (m === 'other' && k && SET.includes(k)) { at[i] = SET.indexOf(k); draw(i); sound('switch_click_small', 0.4, 0.8); nav.focus(wheels[i + 1] ?? go, true); return true } if (m === 'ok' && wheels.includes(s.layer.at!)) { nav.focus(wheels[wheels.indexOf(s.layer.at!) + 1] ?? go); return true } return press?.(m, from, p) }; nav.focus(wheels[0], true)
     }
+;(s.layer as any).solve = () => judge(right) /* for t.explore and t.solve */
     if (o.hint) { const h = document.createElement('p'); h.className = 'hint'; h.innerHTML = g.ui.rich(o.hint); s.body.append(h) } S.hints()
   })
 }
