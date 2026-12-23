@@ -13,7 +13,7 @@ game({
   },
 })
 ```
-**Comes by itself:** the list of songs with a taste of each, four levels, keys D F J K and arrows (changeable), controllers, lanes across the whole width of a phone, hits judged by the time of the press and not of the frame, pause with a count-in, the tune that falls silent when notes are missed, the *Timing* test in the settings, records in `g.save.songs`, online play.
+**Comes by itself:** the list of songs with a taste of each, four levels, keys D F J K and arrows (changeable), controllers, lanes across the whole width of a phone, judging by the time of the press, pause with a count-in, the tune that falls silent when notes are missed, the *Timing* test in the settings, records in `g.save.songs`, online play.
 
 ## game({ rhythm: { … } })
 | | |
@@ -38,7 +38,7 @@ Tin Parade (puzzle) · Barley Moon (folk) · Neon Harbour (synthwave) · Rooftop
 `g.rhythm({ song, level, chart, together, rate: 0.75, part: 'chorus', ahead, stage, camera: false, at, done })`
 
 - For practice: `rate` is slower at the same pitch, `part` one part again and again.
-- **The stage** of lights is only built if nothing stands there when `g.rhythm()` is called. Build your own before it, facing the camera: the road runs from `[0, 1, 0]` along +Z, `r.spots` are good places beside it.
+- **The stage** of lights is only built if nothing stands there when `g.rhythm()` is called. Build your own before it: the road runs from `[0, 1, 0]` along +Z, `r.spots` are good places beside it.
 - `r.tracks[0]`: `score streak best multiplier accuracy stars counts charge power health`. `r.beat`, `r.full` (how full the song is, 0..1), `r.song`, `r.level`.
 
 | event on `g` | gives |
