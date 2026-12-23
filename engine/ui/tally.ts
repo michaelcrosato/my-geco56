@@ -81,7 +81,7 @@ export function report(ui: Ui, o: ReportOptions, then: () => void): () => void {
   const go = !o.live && !o.player && !S.online ? ui.hold() : undefined
   const close = () => { if (!open) return; open = false; undo(); ui.boxes.reports.delete(run); ui.nav.close(layer); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()); then() }
   // Any press that is not on the button hurries the counting along, or goes on.
-  const layer: Layer = { el, at: null, player: o.player, picks: true, back: () => { if (tally.done) close(); else tally.finish() }, press: (m) => { if ((m === 'up' || m === 'down') && list.scrollHeight > list.clientHeight + 4) { list.scrollBy({ top: m === 'up' ? -90 : 90, behavior: 'smooth' }); return true } if (m === 'other') { layer.back!(); return true } } }
+  const layer: Layer = { el, at: null, player: o.player, picks: true, back: () => { if (tally.done) close(); else tally.finish() }, press: (m) => { if (table?.scroll(m)) return true; if ((m === 'up' || m === 'down') && list.scrollHeight > list.clientHeight + 4) { list.scrollBy({ top: m === 'up' ? -90 : 90, behavior: 'smooth' }); return true } if (m === 'other') { layer.back!(); return true } } }
   const run = (dt: number) => { const was = tally.done; tally.frame(g.tool.hold && g.paused ? dt * 5 : dt); if (!was) list.scrollTop = 1e5 * +(list.querySelectorAll('.wait').length < rows.length - 5); if (!was && tally.done) next.classList.add('ready') }
   ui.boxes.reports.add(run); ui.put(el); table?.fit(); table?.slide(); if (!rows.length) next.classList.add('ready'); ui.flow(el); ui.nav.open(layer, next); S.hints(); return close
 }
