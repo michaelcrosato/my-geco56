@@ -1,4 +1,4 @@
-import { Box3, Color, FogExp2, HemisphereLight, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
+import { Box3, type BufferGeometry, Color, FogExp2, HemisphereLight, type Mesh, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { machine } from '../core/device'
 import { loading } from '../core/loading'
@@ -36,6 +36,14 @@ export interface LightOptions {
   glow?: boolean
 }
 /** A light you can change while it shines. */
+/** While the shadows are drawn, some meshes have a simpler shape: nobody can tell, and each is drawn once for every part of the sun's shadow. */
+function simpleShadows(gl: WebGLRenderer, shades: Map<Mesh, BufferGeometry>) {
+  const sm = gl.shadowMap as any, draw = sm.render as (lights: unknown[], scene: unknown, camera: unknown) => void
+  sm.render = (lights: unknown[], scene: unknown, camera: unknown) => {
+    if (!lights.length || !shades.size) return draw.call(sm, lights, scene, camera); const was: BufferGeometry[] = []; for (const [m, low] of shades) { was.push(m.geometry); m.geometry = low }
+    try { draw.call(sm, lights, scene, camera) } finally { let i = 0; for (const m of shades.keys()) m.geometry = was[i++] }
+  }
+}
 export class Lamp {
   pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; on?: Entity; alive = true; enabled = true
   /** @internal */ _w = new Vector3(); _level = 0; _f = 1
@@ -54,6 +62,7 @@ export class Render {
   readonly hemi = new HemisphereLight(0xffffff, 0x887766, 0)
   readonly rigs: CameraRig[] = []
   readonly lamps: Lamp[] = []
+  /** Simpler shapes that some meshes have while shadows are drawn: g.render.shades.set(mesh, geometry). */ readonly shades = new Map<Mesh, BufferGeometry>()
   look: LookDef = LOOKS.natural; lookName: LookName = 'natural'
   width = 1; height = 1
   /** How many screens share the display. */
@@ -72,7 +81,7 @@ export class Render {
     let gl: WebGLRenderer
     try { gl = new WebGLRenderer({ canvas: this.canvas, context: best.gl! }) }
     catch { fail('This browser cannot draw 3D graphics (WebGL2 is missing or switched off).', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.') }
-    this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false
+    this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false; simpleShadows(gl!, this.shades)
     // Asking every shader for its errors makes a browser finish translating it at once. Whoever writes shaders sees them in check and play.
     this.gl.debug.checkShaderErrors = Object.keys(g.tool).length > 0
     this.pipeline = new Pipeline(gl!); this.pipeline.sun = this.sun; this.halos = new Halos(this.pipeline); this.pmrem = new PMREMGenerator(gl!)
@@ -127,7 +136,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
-    this.lamps.length = 0; this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = 0; this.pipeline.cut()
+    this.lamps.length = 0; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = 0; this.pipeline.cut()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.sun.shadow.camera.layers.enable(1) /* bodies that only cast shadows live there */; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun, this.hemi, ...this.points)
     for (const sp of this.spots) { sp.intensity = 0; s.add(sp, sp.target) }

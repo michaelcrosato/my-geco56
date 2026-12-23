@@ -4735,7 +4735,7 @@
   },
   "Lamp": {
    "file": "engine/render/renderer.ts",
-   "doc": "A light you can change while it shines.",
+   "doc": "",
    "members": [
     {
      "name": "alive",
@@ -7167,6 +7167,11 @@
      "name": "setQuality",
      "sig": "setQuality(name: string)",
      "doc": "'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it."
+    },
+    {
+     "name": "shades",
+     "sig": "shades: Map<Mesh<BufferGeometry<NormalBufferAttributes, BufferGeometryEventMap>, Material<MaterialEventMap> | Material<MaterialEventMap>[], Object3DEventMap>, BufferGeometry<NormalBufferAttributes, BufferGeometryEventMap>>",
+     "doc": "Simpler shapes that some meshes have while shadows are drawn: g.render.shades.set(mesh, geometry)."
     },
     {
      "name": "size",

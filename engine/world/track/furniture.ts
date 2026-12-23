@@ -1,5 +1,5 @@
 // What stands along a track: barriers, start arch, arrow boards, grandstands with a crowd, lamps, flags, pillars, pads.
-import { BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, NormalBlending, Object3D, Quaternion, ShaderMaterial, Vector3, type Material } from 'three'
+import { BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, NormalBlending, Object3D, Quaternion, ShaderMaterial, Vector3, type Material, LOD } from 'three'
 import type { Game } from '../../game'
 import { Rng } from '../../core/math'
 import { GLOBAL_PARS, globalUniforms } from '../../render/chunks'
@@ -17,17 +17,22 @@ export class Furniture {
   mat(kind: 'paint' | 'crowd' | 'flag' = 'paint') { return this.mats[kind] ??= paintMaterial(this.g, this.style.trim[0], this.style.trim[1], { plain: true, hop: kind === 'crowd', wave: kind === 'flag' }) }
   /** Makes geometry with the body shop. */
   shape(make: (s: Shop) => void, detail = 0.6): BufferGeometry { return atDetail(this.g.render.quality.name === 'low' ? detail * 0.75 : detail, () => { const s = new Shop(); make(s); const g = s.geometry(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g }) }
-  /** Many copies in few draw calls: cut into stretches, so that those out of sight cost nothing. */
-  many(geo: BufferGeometry, spots: Spot[], o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean; chunk?: number } = {}) {
-    if (!spots.length) return; const size = o.chunk ?? 90, cells = new Map<string, Spot[]>(); for (const s of spots) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)}`; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(s) }
+  /** Many copies in few draw calls: cut into stretches, so that those out of sight cost nothing. far: a simpler shape for stretches that are not near, where nobody sees its shadow either. */
+  many(geo: BufferGeometry, spots: Spot[], o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean; chunk?: number; far?: BufferGeometry } = {}) {
+    if (!spots.length) return; const size = o.chunk ?? (o.far ? 45 : 90), cells = new Map<string, Spot[]>(); for (const s of spots) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)}`; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(s) }
     // Few copies are not worth cutting up.
     const groups = spots.length < 24 ? [spots] : [...cells.values()]
-    for (const l of groups) { const m = new InstancedMesh(geo, this.mat(o.mat), l.length); m.castShadow = o.shadow !== false; m.receiveShadow = o.mat !== 'flag'; m.userData.noCollide = true; const colored = l.some((s) => s.color); l.forEach((s, i) => { _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1; m.setMatrixAt(i, _m.compose(_p.set(s.x, s.y, s.z), _q, _s.set(k, (s.sy ?? 1) * k, k))); if (colored) m.setColorAt(i, new Color(s.color ?? '#ffffff')) }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; this.root.add(m) }
+    for (const l of groups) {
+      const x = o.far ? l.reduce((a, s) => a + s.x, 0) / l.length : 0, z = o.far ? l.reduce((a, s) => a + s.z, 0) / l.length : 0, y = o.far ? l[0].y : 0, colored = l.some((s) => s.color)
+      const put = (geo: BufferGeometry, shadow: boolean) => { const m = new InstancedMesh(geo, this.mat(o.mat), l.length); m.castShadow = shadow; m.receiveShadow = o.mat !== 'flag'; m.userData.noCollide = true; l.forEach((s, i) => { _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1; m.setMatrixAt(i, _m.compose(_p.set(s.x - x, s.y - y, s.z - z), _q, _s.set(k, (s.sy ?? 1) * k, k))); if (colored) m.setColorAt(i, new Color(s.color ?? '#ffffff')) }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; return m }
+      if (!o.far) { this.root.add(put(geo, o.shadow !== false)); continue }
+      const near = put(geo, o.shadow !== false), lod = new LOD(); lod.position.set(x, y, z); lod.addLevel(near, 0); lod.addLevel(put(o.far, false), near.boundingSphere!.radius + 38, 0.1); this.root.add(lod)
+    }
   }
   one(geo: BufferGeometry, at: Spot, o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean } = {}) { const m = new Mesh(geo, this.mat(o.mat)); m.position.set(at.x, at.y, at.z); m.rotation.y = at.yaw; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); return m }
 
   // ---- pieces ----
-  tyreStack() { return this.shape((s) => { for (let k = 0; k < 3; k++) s.put(lathe([[0.17, -0.12], [0.33, -0.125], [0.385, 0], [0.33, 0.125], [0.17, 0.12]], 13, 2), k === 1 ? 'own' : 'rubber', { at: [0, 0.14 + k * 0.27, 0], rot: FLAT }) }) }
+  tyreStack(far = false) { return this.shape((s) => { for (let k = 0; k < 3; k++) s.put(lathe(far ? [[0.385, -0.125], [0.385, 0.125], [0.2, 0.125]] : [[0.17, -0.12], [0.33, -0.125], [0.385, 0], [0.33, 0.125], [0.17, 0.12]], far ? 7 : 13, 2), k === 1 ? 'own' : 'rubber', { at: [0, 0.14 + k * 0.27, 0], rot: FLAT }) }) }
   bale() { return this.shape((s) => { s.put(rbox(0.75, 0.62, 1.25, 0.09, 2), { c: '#d9b45c', r: 0.95 }, { at: [0, 0.31, 0] }); for (const z of [-0.3, 0.3]) s.put(rbox(0.77, 0.64, 0.035, 0.01), { c: '#b0402c', r: 0.8 }, { at: [0, 0.31, z] }) }) }
   boulder(seed: number) { const r = new Rng(`rock${seed}`), a = r.range(0, 9), c = this.style.deck; return this.shape((s) => s.put(warp(egg(0.62, 0.5, 0.7, { seg: 13 }), (x, y, z) => { const k = 1 + 0.16 * Math.sin(x * 6 + a) + 0.13 * Math.sin(y * 7 + z * 5 + a * 2) + 0.1 * Math.sin(z * 8 - a); return [x * k, Math.max(-0.12, y * k) + 0.24, z * k] }), { c, r: 0.95 })) }
   blockPiece() { return this.shape((s) => { s.put(rbox(0.5, 0.62, 1.86, 0.07), 'own', { at: [0, 0.31, 0] }); for (const z of [-0.62, 0, 0.62]) s.put(lathe([[0.15, 0], [0.145, 0.085], [0, 0.09]], 12), 'own', { at: [0, 0.61, z], rot: FLAT }) }) }
@@ -73,7 +78,7 @@ export class Furniture {
       for (const x of [-4.4, 0, 4.4]) s.put(tube([[x, 0, -4.5], [x, 5.6, -4.4], [x, 5.9, -3.6]], 0.09, { seg: 8 }), 'white'); s.put(warp(rbox(9.7, 0.12, 6.0, 0.05), (x, y, z) => [x, y + z * 0.13 - z * z * 0.012, z]), 'paint', { at: [0, 5.75, -1.9] }); for (let k = -4; k <= 4; k += 2) s.put(warp(rbox(1.05, 0.13, 6.04, 0.03), (x, y, z) => [x, y + z * 0.13 - z * z * 0.012, z]), 'accent', { at: [k * 1.05, 5.76, -1.9] }); s.put(rbox(9, 0.85, 0.08, 0.03), 'paint', { at: [0, 0.62, 0.52] }); s.put(rbox(9.05, 0.1, 0.12, 0.03), 'white', { at: [0, 1.06, 0.52] })
     })
   }
-  person() { return this.shape((s) => { s.put(warp(egg(0.19, 0.34, 0.15, { seg: 9 }), (x, y, z) => [x * (1 + y * 0.35), y, z]), 'own', { at: [0, 0.36, 0] }); s.put(egg(0.125, 0.14, 0.125, { seg: 9 }), 'skin', { at: [0, 0.82, 0] }); s.put(egg(0.13, 0.13, 0.132, { seg: 9, lat: [0.03, 0.25] }), { c: '#4a3326', r: 0.8 }, { at: [0, 0.83, -0.01] }); for (const m of [1, -1]) s.put(tube([[m * 0.17, 0.56, 0], [m * 0.3, 0.72, 0.04], [m * 0.27, 0.98, 0.06]], 0.045, { seg: 5, steps: 2 }), 'own') }, 0.5) }
+  person(far = false) { return this.shape((s) => { if (far) { s.put(egg(0.2, 0.36, 0.15, { seg: 5 }), 'own', { at: [0, 0.4, 0] }); s.put(egg(0.13, 0.15, 0.13, { seg: 5 }), 'skin', { at: [0, 0.84, 0] }); return } s.put(warp(egg(0.19, 0.34, 0.15, { seg: 9 }), (x, y, z) => [x * (1 + y * 0.35), y, z]), 'own', { at: [0, 0.36, 0] }); s.put(egg(0.125, 0.14, 0.125, { seg: 9 }), 'skin', { at: [0, 0.82, 0] }); s.put(egg(0.13, 0.13, 0.132, { seg: 9, lat: [0.03, 0.25] }), { c: '#4a3326', r: 0.8 }, { at: [0, 0.83, -0.01] }); for (const m of [1, -1]) s.put(tube([[m * 0.17, 0.56, 0], [m * 0.3, 0.72, 0.04], [m * 0.27, 0.98, 0.06]], 0.045, { seg: 5, steps: 2 }), 'own') }, 0.5) }
   banner() { return this.shape((s) => { s.put(rbox(5, 0.95, 0.07, 0.03), 'paint', { at: [0, 0.55, 0] }); s.put(rbox(4.84, 0.56, 0.09, 0.02), 'white', { at: [0, 0.55, 0] }); for (let k = 0; k < 9; k++) s.put(plate([[-0.12, -0.2], [0.05, -0.2], [0.2, 0], [0.05, 0.2], [-0.12, 0.2], [0.03, 0]], 0.02, 0.004), k % 2 ? 'accent' : 'paint', { at: [-2.0 + k * 0.5, 0.55, 0.05] }) }) }
   cone() { return this.shape((s) => { s.put(rbox(0.44, 0.05, 0.44, 0.02), { c: '#ff6a1a', r: 0.6 }, { at: [0, 0.025, 0] }); s.put(lathe([[0.15, 0.04], [0.05, 0.62], [0.03, 0.66], [0, 0.66]], 14), { c: '#ff6a1a', r: 0.55 }, { rot: FLAT }); s.put(lathe([[0.121, 0.22], [0.086, 0.4]], 14), 'white', { rot: FLAT, scale: 1.02 }) }) }
 }

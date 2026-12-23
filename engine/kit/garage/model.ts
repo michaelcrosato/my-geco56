@@ -50,7 +50,7 @@ export function buildVehicle(g: Game, o: VehicleModelOptions): Object3D {
   const weak = g.render.quality.name === 'low', key = [kind, o.style ?? auto, number, driver, weak].join('|')
   let shape = shapes.get(key)
   if (!shape) { let built!: Built, bones!: Shop['bones']; const cut = (k: number) => atDetail(k, () => { const s = new Shop(); built = make(s, { number, driver }); bones = s.bones; return s.geometry() }), lods = (weak ? [0.46, 0.26] : [1, 0.5, 0.28]).map(cut); shapes.set(key, shape = { lods, bones, built }) }
-  const mat = paintMaterial(g, o.color ?? pair[0], o.accent ?? (o.color ? '#f4f6fa' : pair[1])), { mesh, bones } = weld(shape.lods[0], shape.bones, mat), b = shape.built, root = new Group(); root.name = kind; root.add(mesh)
+  const mat = paintMaterial(g, o.color ?? pair[0], o.accent ?? (o.color ? '#f4f6fa' : pair[1])), { mesh, bones } = weld(shape.lods[0], shape.bones, mat), b = shape.built, root = new Group(); root.name = kind; root.add(mesh); g.render.shades.set(mesh, shape.lods.at(-1)!)
   const seat = new Object3D(); seat.name = 'seat'; seat.position.set(...b.seat); bones.chassis.add(seat)
   const flames = (b.exhausts ?? []).map((p) => { const f = flame(b.flame ?? 1); f.position.set(...p); bones.chassis.add(f); return f }); mesh.updateMatrixWorld(true)
   root.userData.look = { style: o.style ?? auto, color: `#${mat.userData.uPaint.value.getHexString()}`, accent: `#${mat.userData.uPaint2.value.getHexString()}`, driver, number }
