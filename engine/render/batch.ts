@@ -2,12 +2,12 @@
 // with simpler geometry further away.
 import { BufferGeometry, InstancedBufferAttribute, InstancedMesh, Material, Matrix4, Mesh, Object3D, Sphere, Vector3, DynamicDrawUsage, StaticDrawUsage } from 'three'
 import type { Game, Plugin } from '../game'
-import { Veil, crownOf, fading, type Crown } from './veil'
+import { Veil, crownOf, fading, type Crown, type Left } from './veil'
 
 export interface Part { lods: BufferGeometry[]; /** How far each simpler version is from the first, in metres. */ off?: number[]; material: Material | Material[]; local: Matrix4; shadow: boolean }
 /** One copy in a batch. */
-export interface Slot { cell: Cell | null; index: number; matrix: Matrix4; /** How much of its crown is left while it makes way for the camera. */ left?: number }
-const CELL = 36, _m = new Matrix4(), _v = new Vector3()
+export interface Slot { cell: Cell | null; index: number; matrix: Matrix4; /** How much of its crown is left while it makes way for the camera. */ left?: Left }
+const WHOLE: Left = { k: 1, foot: 1 }, CELL = 36, _m = new Matrix4(), _v = new Vector3()
 
 class Cell {
   slots: Slot[] = []; meshes: InstancedMesh[] = []; cap = 0; dirty = true; center = new Vector3(); radius = 1; level = 0; shown = true
@@ -37,7 +37,7 @@ class Cell {
       const m = this.meshes[k]; m.count = this.slots.length
       this.slots.forEach((s, i) => { _m.multiplyMatrices(s.matrix, p.local); _m.toArray(m.instanceMatrix.array as any, i * 16) }); m.instanceMatrix.needsUpdate = true
     })
-    if (this.fade) { this.slots.forEach((s, i) => { const l = s.left ?? 1, e = s.matrix.elements; this.fade!.setXY(i, l * l * (3 - 2 * l), e[13] + this.kind.crown!.base * Math.hypot(e[4], e[5], e[6])) }); this.fade.needsUpdate = true }
+    if (this.fade) { this.slots.forEach((s, i) => { const e = s.matrix.elements; Veil.mark(s.left ?? WHOLE, this.kind.crown!, e[13], Math.hypot(e[4], e[5], e[6]), this.fade!.array, i * 2) }); this.fade.needsUpdate = true }
     for (const s of this.slots) { _v.setFromMatrixPosition(s.matrix); lo.min(_v); hi.max(_v); big = Math.max(big, this.kind.radius * s.matrix.getMaxScaleOnAxis()) }
     if (this.slots.length) { this.center.copy(lo).add(hi).multiplyScalar(0.5); this.radius = hi.distanceTo(lo) / 2 + big } else this.radius = 0
     for (const m of this.meshes) m.boundingSphere = new Sphere(this.center.clone(), this.radius)
@@ -77,8 +77,8 @@ export class Batcher {
     let looked = false; for (const k of this.kinds.values()) if (k.crown) {
       if (!looked) { looked = true; this.veil.look(this.g.render.rigs.map((r) => r.three)) }
       for (const c of [...k.cells.values()]) if (c.slots.length && (c.aside || this.veil.near(c.center.x, c.center.y, c.center.z, c.radius))) for (const s of [...c.slots]) {
-        const away = this.veil.hides(s.matrix.elements, 0, k.crown), now = s.left ?? 1; if (!away && now >= 1) continue
-        const next = this.veil.step(now, away, dt), was = c.aside; if (next >= 1) { this.remove(s); s.left = undefined; this.put(k, s, false) } else { s.left = next; if (!was) { this.remove(s); this.put(k, s, false) } else if (next !== now) c.dirty = true }
+        const away = this.veil.hides(s.matrix.elements, 0, k.crown); if (!away && !s.left) continue
+        const left = s.left ?? { k: 1, foot: 1 }, moved = this.veil.step(left, away, dt); if (!away && left.k >= 1 && left.foot >= 1) { this.remove(s); s.left = undefined; this.put(k, s, false) } else { s.left = left; if (!c.aside) { this.remove(s); this.put(k, s, false) } else if (moved) c.dirty = true }
       }
     }
   }

@@ -4864,6 +4864,11 @@
      "name": "unlock",
      "sig": "unlock(key: string): number",
      "doc": "Takes the lock off every door with this key."
+    },
+    {
+     "name": "wear",
+     "sig": "wear: number",
+     "doc": "How worn it is, 0 to 1."
     }
    ]
   },
@@ -5675,8 +5680,8 @@
     },
     {
      "name": "addWorld",
-     "sig": "addWorld(desc: RAPIER.ColliderDesc): RAPIER.Collider",
-     "doc": "Adds level geometry that belongs to no entity."
+     "sig": "addWorld(desc: RAPIER.ColliderDesc, slim?: boolean): RAPIER.Collider",
+     "doc": "slim: a trunk or a post, which cameras look past."
     },
     {
      "name": "bodies",
@@ -6054,7 +6059,7 @@
     },
     {
      "name": "warm",
-     "sig": "warm(scene: Scene, view: View, told?: (done: number) => void): Promise<void>",
+     "sig": "warm(scene: Scene, view: View, told?: (done: number) => void, most?: number): Promise<void>",
      "doc": "Translates the shaders of everything in sight while the loading screen still moves, all of them at the same time, so that the first pictures do not stutter. A shader is made for its lights, its surroundings and its target: whatever is asked for here has to be just what drawing asks for, or it is translated twice."
     }
    ]
@@ -6333,6 +6338,11 @@
      "name": "shadowFar",
      "sig": "shadowFar: number",
      "doc": ""
+    },
+    {
+     "name": "smooth",
+     "sig": "smooth: boolean",
+     "doc": "Smooths edges in the finished picture as well."
     },
     {
      "name": "taps",
@@ -10945,7 +10955,7 @@
      "doc": "A light patch on the belly, or on the belly and round the face."
     },
     "pattern": {
-     "type": "'back' | 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'eyes' | 'moss' | 'seeds'",
+     "type": "'back' | 'eyes' | 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'moss' | 'seeds'",
      "optional": true,
      "doc": ""
     },
@@ -11370,7 +11380,7 @@
      "from": "CreatureLookOptions"
     },
     "pattern": {
-     "type": "'back' | 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'eyes' | 'moss' | 'seeds'",
+     "type": "'back' | 'eyes' | 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'moss' | 'seeds'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -14377,6 +14387,21 @@
      "optional": true,
      "doc": "What rooms are for, by a letter you put anywhere inside: { L: 'library', T: 'treasure' }. The rest is chosen to suit the style."
     },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "How worn it is: 0 new, 0.5 used for years, 1 abandoned. Stains, drips, flaking paint, rust, rubble, lamps that fail. Works in every style; asylum, bunker, outpost, plant and manor are worn unless you say so."
+    },
+    "blood": {
+     "type": "number",
+     "optional": true,
+     "doc": "Blood on the floors, 0 to 1. Default 0."
+    },
+    "mould": {
+     "type": "number",
+     "optional": true,
+     "doc": "Mould in corners and damp places, 0 to 1. Default 0."
+    },
     "cell": {
      "type": "number",
      "optional": true,
@@ -15536,6 +15561,11 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    },
+    "stretch": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -15953,7 +15983,7 @@
      "from": "CreatureLookOptions"
     },
     "pattern": {
-     "type": "'back' | 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'eyes' | 'moss' | 'seeds'",
+     "type": "'back' | 'eyes' | 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'moss' | 'seeds'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -16009,6 +16039,11 @@
      "type": "number",
      "optional": false,
      "doc": "Overall brightness."
+    },
+    "eyes": {
+     "type": "number",
+     "optional": false,
+     "doc": "Faint light round the player where it is too dark to see, through the eyes or from behind. 1 is normal, 0 none."
     },
     "auto": {
      "type": "number",
@@ -20460,7 +20495,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'planks' | 'panel' | 'office' | 'bars' | 'steel' | 'scifi_white' | 'shutter'",
+   "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'planks' | 'panel' | 'office' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast' | 'manor'",
    "doc": ""
   },
   "Ease": {
@@ -20528,7 +20563,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'dungeon' | 'toy' | 'office' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer'",
+   "is": "'scifi' | 'dungeon' | 'toy' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -20682,7 +20717,7 @@
    "doc": ""
   },
   "GLOBALS": {
-   "sig": "GLOBALS: { gTime: { value: number; }; gSunDir: { value: Vector3; }; gSunColor: { value: Vector3; }; gFog: { value: Vector4; }; gFogColor: { value: Vector3; }; gFogSun: { value: Vector3; }; gFogNear: { value: V",
+   "sig": "GLOBALS: { gTime: { value: number; }; gEye: { value: Vector4; }; gEyeAt: { value: Vector3; }; gSunDir: { value: Vector3; }; gSunColor: { value: Vector3; }; gFog: { value: Vector4; }; gFogColor: { value: Vector",
    "doc": "Values every material can read. Change .value; it reaches every shader on the next frame."
   },
   "GLOBAL_PARS": {
@@ -20786,7 +20821,7 @@
    "doc": "Starts your game. Call it once."
   },
   "globalUniforms": {
-   "sig": "globalUniforms: () => { gTint: { value: Vector4; }; gFlash: { value: Vector4; }; gFill: { value: number; }; gTime: { value: number; }; gSunDir: { value: Vector3; }; gSunColor: { value: Vector3; }; gFog: { value: Vect",
+   "sig": "globalUniforms: () => { gTint: { value: Vector4; }; gFlash: { value: Vector4; }; gFill: { value: number; }; gTime: { value: number; }; gEye: { value: Vector4; }; gEyeAt: { value: Vector3; }; gSunDir: { value: Vector3",
    "doc": "Uniforms for a hand-written ShaderMaterial that wants the engine's sun, wind and air."
   },
   "iconSvg": {

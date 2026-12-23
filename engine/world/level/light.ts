@@ -9,8 +9,8 @@ import { LV } from './glsl'
 
 /** A lamp that belongs to a level. Any number of them may shine at once. Change power, color or on while playing. */
 export class LevelLamp {
-  /** 1 is a room lamp, 0.3 a candle. */ power = 1; on = true
-  constructor(readonly pos: Vector3, readonly color: Color, power: number, /** Metres it reaches. */ readonly range: number, /** Radius of what shines: larger is softer. */ readonly size: number, readonly flicker: number, /** Shines only downwards, as lamps in a ceiling do. */ readonly down: boolean, readonly floor: number, /** Under the open sky: burns when it is dark. */ readonly outside = false) { this.power = power }
+  /** 1 is a room lamp, 0.3 a candle. */ power = 1; on = true; /** Burns only while the power is out. */ backup = false; /** @internal What the power leaves of it now. */ live = 1; /** @internal */ room = -1
+  constructor(readonly pos: Vector3, readonly color: Color, power: number, /** Metres it reaches. */ readonly range: number, /** Radius of what shines: larger is softer. */ readonly size: number, /** 0 steady to 0.5 a flame; 0.9 a lamp that fails now and then. */ public flicker: number, /** Shines only downwards, as lamps in a ceiling do. */ readonly down: boolean, readonly floor: number, /** Under the open sky: burns when it is dark. */ readonly outside = false) { this.power = power }
 }
 /** Daylight through a window: middle, direction into the room, area in square metres. */
 export interface SkyPane { pos: Vector3; n: [number, number, number]; area: number; color: Color; floor: number }
@@ -37,6 +37,7 @@ export interface LightPlan {
   /** Extra light everywhere, so that no corner is black. */ fill: Color
   /** Towards the sun, its light, and the windows it shines through. */ sun: { dir: Vector3; color: Color } | null; suns: SunWindow[]
 }
+const dice = (a: number, b: number) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1
 /** Everything the shaders need to light one level. */
 export class Lighting {
   /** Doorways by cell and how wide they are, left here by the builder. */ static gaps: Map<LevelCell, number> = new Map()
@@ -113,13 +114,15 @@ export class Lighting {
     for (const [id, l] of touch) if (id < cells) for (let n = 0; n < Math.min(4, l.length); n++) data[(listRow * nx + id * 3 + 2) * 4 + n] = half(p.lamps.length + l[n] + 1)
   }
   /** How dark it is outside. */ night = 1
-  /** @internal Writes the lamps again after they have changed. */
-  lampData() {
+  private was = 1; private shaky = -1
+  /** @internal Writes the lamps again after they have changed. While the power falls or comes back every lamp stutters on its own. */
+  lampData(power = 1, time = 0) {
+    if (power !== this.was) { if (Math.abs(power - this.was) > 1e-4) this.shaky = time + 0.3; this.was = power } const shaky = time < this.shaky && power < 1; this.p.lamps.forEach((l, i) => { l.live = l.backup ? clamp(1 - power * 1.7) : power * (shaky && Math.abs(Math.sin(Math.floor(time * 17 + i * 3.7) * 12.9 + i * 78.2) * 43758.5) % 1 < 0.42 ? 0.12 : 1); if (l.flicker >= 0.9 && dice(Math.floor(time * 1.3 + i * 3.3), i) < 0.4 && dice(Math.floor(time * 19), i + 7) < 0.5) l.live *= 0.07 })
     const { p, data, nx, lampRow } = this; let same = this.seen.length === p.lamps.length * 4
-    p.lamps.forEach((l, i) => { const v = l.on ? Math.max(0, l.power) * 14 * (l.outside ? Math.round(this.night * 32) / 32 : 1) : 0, o = i * 4; if (this.seen[o] !== v || this.seen[o + 1] !== l.color.r || this.seen[o + 2] !== l.color.g || this.seen[o + 3] !== l.color.b) { same = false; this.seen[o] = v; this.seen[o + 1] = l.color.r; this.seen[o + 2] = l.color.g; this.seen[o + 3] = l.color.b } })
+    p.lamps.forEach((l, i) => { const v = l.on ? Math.max(0, l.power) * l.live * 14 * (l.outside ? Math.round(this.night * 32) / 32 : 1) : 0, o = i * 4; if (this.seen[o] !== v || this.seen[o + 1] !== l.color.r || this.seen[o + 2] !== l.color.g || this.seen[o + 3] !== l.color.b) { same = false; this.seen[o] = v; this.seen[o + 1] = l.color.r; this.seen[o + 2] = l.color.g; this.seen[o + 3] = l.color.b } })
     if (same) return; const o = lampRow * nx * 4
-    p.lamps.forEach((l, i) => { const v = this.seen[i * 4], a = o + i * 8; data[a] = half(l.pos.x); data[a + 1] = half(l.pos.y); data[a + 2] = half(l.pos.z); data[a + 3] = half(l.down ? -l.range : l.range); data[a + 4] = half(l.color.r * v); data[a + 5] = half(l.color.g * v); data[a + 6] = half(l.color.b * v); data[a + 7] = half(Math.round(clamp(l.flicker) * 9) + clamp(l.size / 2, 0.02, 0.98)) })
-    if (this.map) { this.map.clearUpdateRanges(); this.map.needsUpdate = true }
+    p.lamps.forEach((l, i) => { const v = this.seen[i * 4], a = o + i * 8; data[a] = half(l.pos.x); data[a + 1] = half(l.pos.y); data[a + 2] = half(l.pos.z); data[a + 3] = half(l.down ? -l.range : l.range); data[a + 4] = half(l.color.r * v); data[a + 5] = half(l.color.g * v); data[a + 6] = half(l.color.b * v); data[a + 7] = half(Math.round(l.flicker >= 0.9 ? 0 : clamp(l.flicker) * 9) + clamp(l.size / 2, 0.02, 0.98)) })
+    if (this.map) { if (this.sent) this.map.addUpdateRange(o, Math.min(data.length - o, nx * 4 * Math.ceil((p.lamps.length + p.suns.length) * 2 / nx))); this.map.needsUpdate = true }
   }
   // ---- light that has bounced ----
   private bake(q: Quality) {
@@ -130,7 +133,7 @@ export class Lighting {
     for (let f = 0; f < S; f++) for (let z = 0; z < vz; z++) for (let x = 0; x < vx; x++) { const L = p.lattices[f], px = X(x), pz = Z(z), i = Math.floor(x / per), j = Math.floor(z / per), a = px - (L.xs[i * 3] + cell / 2), b = pz - (L.zs[j * 3] + cell / 2), t = L.thick / 2, part = (j * 3 + (b < -t ? 0 : b > t ? 2 : 1)) * L.N + i * 3 + (a < -t ? 0 : a > t ? 2 : 1); if (L.kind[part] > SOLID) for (let y = 0; y < up; y++) { const v = id(x, f * up + y, z); ok[v] = 1; rid[v] = Math.max(0, L.room[part]) } }
     // Straight from the lamps. F is all of it, for bouncing; U only what the shader does not draw itself.
     for (const [li, l] of p.lamps.entries()) {
-      const w = wall[l.floor], P = l.power * 14, R = l.range * 1.15, x0 = Math.max(0, Math.floor((l.pos.x - R - this.x0) / s)), x1 = Math.min(vx - 1, Math.ceil((l.pos.x + R - this.x0) / s)), z0 = Math.max(0, Math.floor((l.pos.z - R - this.z0) / s)), z1 = Math.min(vz - 1, Math.ceil((l.pos.z + R - this.z0) / s))
+      if (!l.on || l.backup) continue; const w = wall[l.floor], P = l.power * 14, R = l.range * 1.15, x0 = Math.max(0, Math.floor((l.pos.x - R - this.x0) / s)), x1 = Math.min(vx - 1, Math.ceil((l.pos.x + R - this.x0) / s)), z0 = Math.max(0, Math.floor((l.pos.z - R - this.z0) / s)), z1 = Math.min(vz - 1, Math.ceil((l.pos.z + R - this.z0) / s))
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
         const px = X(x), pz = Z(z), dx = l.pos.x - px, dz = l.pos.z - pz, h2 = dx * dx + dz * dz; if (h2 > R * R || !ok[id(x, l.floor * up, z)]) continue
         const v = this.sees(w, px, pz, l.pos.x, l.pos.z, 0.5); if (v <= 0) continue; const rest = 1 - this.share((l.floor * rows + Math.floor(z / per)) * cols + Math.floor(x / per), li, (x % per + 0.5) / per, (z % per + 0.5) / per)

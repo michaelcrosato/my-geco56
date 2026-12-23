@@ -7,6 +7,7 @@ const v3 = (x = 0, y = 0, z = 0) => ({ value: new Vector3(x, y, z) }), v4 = (x =
 /** Values every material can read. Change .value; it reaches every shader on the next frame. */
 export const GLOBALS = {
   gTime: { value: 0 },
+  /** Faint light that goes with the eye: its colour and how far it reaches; and where it is. */ gEye: { value: new Vector4() }, gEyeAt: { value: new Vector3() },
   /** Direction towards the sun or moon. */ gSunDir: v3(0.4, 0.8, 0.4),
   /** Colour times strength of the sun, for things that glow through. */ gSunColor: v3(1, 0.95, 0.85),
   /** Haze: density, how fast it thins out with height, height of the ground, distance where it starts */ gFog: v4(0, 0.008, 0, 0),
@@ -21,10 +22,11 @@ export const GLOBALS = {
   /** How high things reach around the camera, seen from above: what is under a roof stays dry and gets less light from the sky. gecoOpen() and gecoSky() read it. */ gRoof: { value: solidTexture(0, 0, 0) as Texture }, gRoofBox: v4(),
   /** Is that picture there (0 or 1), and how much a roof darkens. */ gShade: { value: new Vector2(0, 0.7) },
   /** How hard it rains right now, for ripples. */ gRain: { value: 0 },
-  /** toon bands (0 = smooth), rim strength, rim power, ambient saturation */ gStyle: v4(0, 0, 3, 1),
+  /** toon bands (0 = smooth), rim strength, rim power, how much stronger the rim of people is */ gStyle: v4(0, 0, 3, 1),
   gRim: v3(1, 1, 1),
   /** Sun shadows: samples per pixel, how fast they soften with distance from what casts them, widest edge in metres, size of the scene (1 for people, 0.2 for a table) */ gSoft: v4(12, 0.045, 0.7, 1),
   gCamInv: { value: new Matrix4() },
+  /** People and creatures between the eye and the hero of this view open there: the middle of the hero, and how wide a gap (0: none). */ gGap: v4(),
   /** How bright a thing must be to look white: 1 by day, less at night. */ gWhite: { value: 1 },
 }
 export type Globals = typeof GLOBALS
@@ -135,7 +137,7 @@ varying vec3 vGWear; uniform mat4 gWearM;
 `
   C.fog_pars_fragment = /* glsl */`
 ${PARS}
-uniform vec4 gTint, gFlash; uniform float gFill, gWhite;
+uniform vec4 gTint, gFlash, gGap; uniform float gFill, gWhite;
 #ifdef GECO_FADE
   varying float vFade;
 #endif
@@ -157,6 +159,10 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
 #endif
 `
   C.alphahash_fragment = C.alphahash_fragment + /* glsl */`
+#if defined( GECO_SKINNED ) && defined( USE_FOG )
+  if ( gGap.w > 0.0 ) { vec3 ga = gGap.xyz - cameraPosition, gb = vGWorld - cameraPosition; float gl = length( ga ), gt = dot( gb, ga ) / gl, gd = length( gb - ga * gt / gl ), gw = gGap.w * ( 0.4 + 0.6 * gt / gl );
+    if ( gt < gl - 0.7 && smoothstep( 0.72, 1.12, gd / gw ) <= fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
+#endif
 #ifdef GECO_FADE
   if ( vFade < 0.996 ) { float gq = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
     #ifdef ALPHA_TO_COVERAGE
@@ -172,7 +178,7 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
 #if defined( STANDARD ) || defined( LAMBERT ) || defined( TOON ) || defined( PHONG )
   float gEdge = gStyle.y; vec3 gLight = gRim;
   #ifdef GECO_SKINNED
-    gEdge = max( gEdge, 0.25 ) * ( 1.0 + 3.6 * ( 1.0 - gWhite ) ); gLight = max( gLight, vec3( 0.07, 0.08, 0.1 ) ); // people and creatures keep a bright edge in the dark
+    gEdge = max( gEdge, 0.25 ) * gStyle.w * ( 1.0 + 3.6 * ( 1.0 - gWhite ) ); gLight = max( gLight, vec3( 0.07, 0.08, 0.1 ) ); // people and creatures keep a bright edge in the dark
   #endif
   if ( gEdge > 0.0 ) { float gr = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), gStyle.z ) * ( 1.0 - 0.9 * smoothstep( 0.7, 0.98, dot( normal, viewMatrix[ 1 ].xyz ) ) ); outgoingLight += gLight * gr * gEdge * ( 0.35 + 0.65 * saturate( normal.y * 0.5 + 0.5 ) ) * ( diffuseColor.rgb * 0.7 + 0.3 ); }
 #endif

@@ -94,7 +94,7 @@ export class Game {
   private byTag = new Map<string, Set<Entity>>()
   private listeners = new Map<string, { a?: string | Entity; b?: string | Entity; fn: (...x: any[]) => void }[]>()
   private updates: ((dt: number) => void)[] = []; private frames: ((dt: number) => void)[] = []; private ends: (() => void)[] = []
-  private next: { name: string; params: any; at: number } | null = null
+  private next: { name: string; params: any; at: number; /** By the clock on the wall: when it comes at the latest, whatever holds the game. */ due: number; still?: boolean } | null = null
   private inTick = false
   /** The seed of the current scene. */
   seed: number | string = 1
@@ -186,9 +186,16 @@ export class Game {
   /** Changes to another scene, with a short fade. Pass values the scene can read as its second argument. */
   go(name: string, params: any = {}, fade = 0.35) {
     this.sceneNamed(name, `g.go('${name}'): there`)
-    this.next = { name, params, at: this.clock.time + (this.sceneName ? fade : 0) }
+    this.next = { name, params, at: this.clock.time + (this.sceneName ? fade : 0), due: performance.now() + fade * 1000 + 250 }
     if (this.sceneName && fade > 0) this.emit('fade', 'out', fade)
   }
+  /** @internal The scene that is left takes no more steps. */
+  _freeze() { if (this.next) this.next.still = true }
+  /** @internal A change of scene that a menu, a pause or slow motion would hold up. */
+  get _due() { const n = this.next; return !!n && (n.still || this.paused || performance.now() > n.due) && performance.now() > n.due - 250 }
+  /** @internal */ get _leaving() { return !!this.next }
+  /** @internal */ get _frozen() { return !!this.next?.still }
+  /** @internal */ async _follow() { const n = this.next!; this.next = null; this.paused = false; await this._enter(n.name, n.params) }
   /** Starts the current scene again from the beginning. */
   restart(fade = 0.35) { this.go(this.sceneName, this.sceneParams, fade) }
   private sceneNamed(name: string, where = 'There'): SceneFn { const all = this.sceneTable(); return all[name] ?? fail(`${where} is no scene called "${name}".`, suggest(name, Object.keys(all)) || 'Add it to scenes in game({ scenes: { … } }).') }
@@ -213,7 +220,7 @@ export class Game {
     } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
     this.inTick = false
-    if (!this.tool.hold) await this.render?.warm(); else if (loading) await this.settle(loading)
+    if (!this.tool.hold) { await this.render?.warm(first); if (!first) this._frame(1 / 60, 1) /* the first picture takes longest: the last one still covers it */ } else if (loading) await this.settle(loading)
     if (!first) this.emit('fade', 'in', 0.45) // the loading screen has its own way out
   }
   /** Scripts run faster than files load: a scene that fetches or decodes something of its own gets up to a second of real time, unless it waits for game time or for the player. */
@@ -234,7 +241,7 @@ export class Game {
   // ---- the loop ----
   /** @internal one step of the game */
   async _tick() {
-    const dt = STEP
+    if (this.next?.still) { await this._follow(); return } const dt = STEP
     this.inTick = true
     this.hook('tick', dt)
     this.clock.advance(dt)
@@ -253,7 +260,7 @@ export class Game {
     // Code after an await belongs to this step too.
     if (this.clock.woke) { this.clock.woke = false; for (let i = 0; i < 24; i++) await null }
     this.inTick = false
-    if (this.next && this.clock.time >= this.next.at) { const n = this.next; this.next = null; await this._enter(n.name, n.params) }
+    if (this.next && this.clock.time >= this.next.at) await this._follow()
   }
   /** @internal movement for entities without their own controller */
   _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) guard(`${e.label} move`, () => x._move(dt)); else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
@@ -336,7 +343,7 @@ async function start(g: Game) {
       const n = Math.round(seconds * HZ)
       for (let i = 1; i <= n; i++) {
         if (performance.now() - api.rested > 200) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); api.rested = performance.now() } // let the tools get a word in, also between many short runs
-        if (api.halt) throw new Error(api.halt); if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
+        if (api.halt) throw new Error(api.halt); if (g._leaving) g.paused = false; if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
         await g._tick(); api.played += STEP; if (i % 2 === 0) g._frame(STEP * 2, 1, false)
       }
       if (draw) g._frame(STEP, 1)
@@ -358,16 +365,18 @@ async function start(g: Game) {
     requestAnimationFrame(loop)
     if (busy) return
     busy = true
-    const real = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now
-    if (g.pace) { g._frame(real, await g.pace(real)); busy = false; return }
-    if (!g.paused) {
+    try { await turn(Math.min(0.1, Math.max(0, (now - last) / 1000))) } catch (e) { report(e) } finally { last = now; busy = false }
+  }
+  const turn = async (real: number) => {
+    if (g.pace) { g._frame(real, await g.pace(real)); return }
+    if (g._due) { await g._follow(); acc = 0 }
+    else if (!g.paused && !g._frozen) {
       acc += real * g.speed * g.hurry
       let n = 0; const most = 6 * g.hurry
       while (acc >= STEP && n < most) { acc -= STEP; n++; await g._tick() }
       if (n === most) acc = 0
     }
     g._frame(real, g.paused ? 1 : acc / STEP)
-    busy = false
   }
   requestAnimationFrame((t) => { last = t; loop(t) })
 }

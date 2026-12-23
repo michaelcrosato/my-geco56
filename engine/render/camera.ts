@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Euler, Matrix4 } from 'three'
+import { Box3, CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Vector4, Euler, Matrix4 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
@@ -94,7 +94,7 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 }
 /** Metres of view for a hero of some height: a grown person fills 12 to 18 % of the picture, small ones are seen closer, but with room to jump. */
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
+const _box = new Box3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, -0.24, 0.3, 0.6, 0.9]
 
 /** What the chase view reads from the thing it follows, if it is there. */
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean; tune?: { speed: number } }
@@ -117,7 +117,7 @@ export class CameraRig {
   /** The view is given in metres, so small screens may see less of it. */ private fits = false
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
-  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; private over = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
+  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; /** Where it looks for room when it is squeezed: radians higher, radians round. */ private over = 0; private up = 0; private round = 0; private hunt = 0; private was = 0; private swing = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
   /** Is a cutscene shot running? */
   get inShot() { return !!this.film }
@@ -137,7 +137,7 @@ export class CameraRig {
     this.distance = this.fits ? see! / 2 / Math.tan((opt.fov ?? DEFAULTS[mode].fov) * Math.PI / 360) : opt.distance ?? DEFAULTS[mode].distance; if (!same) this.dolly = 1
     // From one way of looking to another it glides, unless there was nothing to look at before.
     if (!same && was !== 'free' && !this.fresh && (opt.blend ?? 0.7) > 0 && !this.film) this.from = { p: cam.position.clone(), q: cam.quaternion.clone(), t: 0, s: opt.blend ?? 0.7, at: this.aim.clone(), fov: cam.fov }
-    if (!same) { this.pitch = opt.pitch ?? DEFAULTS[mode].pitch; this.yaw = opt.yaw ?? (mode === 'iso' ? Math.PI * 0.75 : mode === 'side' ? (target as any).skills?.plane === 'z' ? Math.PI / 2 : Math.PI : target instanceof Entity && (mode === 'third' || mode === 'first' || mode === 'chase') ? target.yaw : 0); this.fresh = true }
+    if (!same) { this.pitch = opt.pitch ?? DEFAULTS[mode].pitch + (mode === 'group' && cam.aspect < 1 ? 0.28 : 0); this.yaw = opt.yaw ?? (mode === 'iso' ? Math.PI * 0.75 : mode === 'side' ? (target as any).skills?.plane === 'z' ? Math.PI / 2 : Math.PI : target instanceof Entity && (mode === 'third' || mode === 'first' || mode === 'chase') ? target.yaw : 0); this.fresh = true }
     return this
   }
   /** @internal How often the game has placed the view itself, and whether a test holds it. */ looks = 0; held = false
@@ -236,10 +236,7 @@ export class CameraRig {
     const at = _a
     if (T instanceof Entity) { at.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); speed = Math.hypot(T.vel.x, T.vel.z); if ((T as any).pivot && !T.parent) at.y += (T as any).mover?.lift ?? 0 }
     else if (Array.isArray(T)) {
-      const alive = T.filter((e) => e.alive); const list = alive.length ? alive : T; const lo = _b.set(Infinity, Infinity, Infinity), hi = _c.set(-Infinity, -Infinity, -Infinity)
-      for (const e of list) { lo.min(e._ob.position); hi.max(e._ob.position) }
-      at.copy(lo).add(hi).multiplyScalar(0.5); const span = Math.max(hi.x - lo.x, (hi.z - lo.z) * 1.4, (hi.y - lo.y) * 1.6)
-      const want = clamp((span * 0.62 + 5) / Math.tan(fov * Math.PI / 360) / Math.min(1.35, Math.max(0.5, cam.aspect)), o.zoom?.[0] ?? this.distance, o.zoom?.[1] ?? 80); this.near = this.fresh ? want : damp(this.near, want, 2.5, dt)
+      const alive = T.filter((e) => e.alive), want = this.frame(alive.length ? alive : T, fov, at); this.near = this.fresh ? want : damp(this.near, want, want > this.near ? 4.5 : 1.8, dt)
     } else if (T) at.copy(T)
     // The point it aims at: eased, with height eased more, so steps and hops do not jolt the picture.
     const h = o.height ?? ((T as any)?.eye && this.mode !== 'top' && this.mode !== 'iso' && this.mode !== 'group' ? (T as any).eye * (this.mode === 'first' ? 1 : 0.92) : D.height)
@@ -252,7 +249,7 @@ export class CameraRig {
       else if (on) this.level += d * (1 - Math.exp(-4.2 * dt)); else if (d > up) this.level += (d - up) * (1 - Math.exp(-9 * dt)); else if (d < -0.4) this.level += (d + 0.4) * (1 - Math.exp(-10 * dt))
       this.look1 = damp(this.look1, !on && T.vel.y < -9 ? clamp((T.vel.y + 9) * 0.16, -2.4, 0) : 0, 3, dt); at.y = this.level + this.look1
     }
-    at.y += h
+    if (this.mode !== 'group') at.y += h; else at.y += o.height ?? 0
     // Parts of the level may ask for another view.
     let far = cam.aspect < 1 ? this.mode === 'side' ? 1.2 : 1 : this.fits && this.g.render.height < 500 && !this.g.inputs?.devices.tv ? 0.82 : 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
       const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
@@ -274,8 +271,8 @@ export class CameraRig {
       if (this.locked?.alive) { const d = _b.copy(this.locked._ob.position).sub(at); this.yaw = dampAngle(this.yaw, Math.atan2(d.x, d.z), 6, dt); this.pitch = damp(this.pitch, clamp(0.3 - d.y * 0.05, 0.05, 0.7), 3, dt) }
       else if (this.idle > 1.2 && speed > 1.5 && o.turn !== false) { const go = Math.atan2(T.vel.x, T.vel.z), off = angleTo(this.yaw, go); if (Math.abs(off) < 2.4) this.yaw += off * (1 - Math.exp(-0.9 * dt * Math.min(1, this.idle - 1.2))) }
     }
-    this.brawl = this.mode === 'third' ? damp(this.brawl, this.duel, 2.6, dt) : 0; const rise = Math.min(1.45, this.pitch + tilt + this.over + 0.11 * this.brawl), way = this.yaw + swing
-    const dir = _b.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise))
+    this.brawl = this.mode === 'third' ? damp(this.brawl, this.duel, 2.6, dt) : 0; let rise = Math.min(1.45, this.pitch + tilt + this.over + 0.11 * this.brawl), way = this.yaw + swing
+    const dir = _d.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise))
     let dist = (this.mode === 'group' ? this.near : this.distance) * far
     // Whoever runs towards the view needs more room before them.
     if (this.mode === 'third' && T instanceof Entity) { const to = speed > 1 ? clamp((T.vel.x * dir.x + T.vel.z * dir.z) / Math.max(3, (T as any).speed ?? 5)) : 0; this.look1 = damp(this.look1, to, 1.8, dt); dist *= 1 + 0.16 * this.look1 }
@@ -283,18 +280,70 @@ export class CameraRig {
     const side = o.shoulder ?? 0.62 * this.brawl; if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
     if (o.collide ?? D.collide) {
       // What it aims at may lag behind or lie beside the hero: it must not be on the other side of a wall.
-      if (T instanceof Entity) { _h.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); _h.y += h; const gap = _k.copy(this.seat).sub(_h).length(); if (gap > 0.05) { const w = this.g.physics.sweep(_h, _k, 0.24, { max: gap, ignore: [T], tag: '\u0000none' }); if (w) this.seat.copy(_h).addScaledVector(_k, Math.max(0, w.dist - 0.03) / gap) } }
-      const ask = { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }, thin = Math.min(0.18, ((T as any)?.radius ?? 0.4) * 0.8), free = (d: Vector3) => this.g.physics.sweep(this.seat, d, thin, ask)?.dist ?? dist, room = free(dir), want = room < dist ? Math.max(0.12, room - 0.05) / dist : 1
-      // With a wall right behind, it looks down from higher up instead of into the back of a head.
-      let up = 0; if (this.mode === 'third') { const base = rise - this.over, at0 = (p: number) => { _k.set(-Math.sin(way) * Math.cos(p), Math.sin(p), -Math.cos(way) * Math.cos(p)); return free(_k) }, low = this.over > 0.02 ? at0(base) : room; if (low < Math.min(2, dist * 0.42)) { let best = low * 1.35 + 0.3; for (const x of [0.45, 0.9]) if (base + x < 1.45) { const q = at0(base + x); if (q > best) { best = q * 1.25; up = x } } } } this.over = this.fresh ? up : damp(this.over, up, up > this.over ? 5 : 1.6, dt)
-      this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly
+      const P = this.g.physics, hero = T instanceof Entity ? T : undefined, thin = Math.min(0.18, ((T as any)?.radius ?? 0.4) * 0.8)
+      if (hero) { _h.copy(hero.parent ? hero._ob.getWorldPosition(_c) : hero._ob.position); _h.y += h; _k.copy(this.seat).sub(_h); const gap = _k.length(); if (gap > 0.05) { _k.divideScalar(gap); const w = P.room(_h, _k, 0.24, gap, hero); if (w < gap) this.seat.copy(_h).addScaledVector(_k, Math.max(0, w - 0.03)) } }
+      const free = (yaw: number, tilt: number, from = this.seat) => P.room(from, _k.set(-Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), -Math.cos(yaw) * Math.cos(tilt)), thin, dist, hero), room = free(way, rise); let want = Math.max(0.12, room - (room < dist ? 0.05 : 0)) / dist, soon = 1
+      if (this.mode === 'third' && hero) {
+        // Where it will be in a moment decides as well, so that it is on its way before a wall comes between.
+        if (dt > 0) this.swing = damp(this.swing, clamp(wrapAngle(way - this.was) / dt, -4, 4), 8, dt); this.was = way; const ahead = _c.copy(hero.vel).setY(0).multiplyScalar(0.28), run = ahead.length(); if (run > 0.05) { ahead.divideScalar(run); const m = P.room(this.seat, ahead, thin, run, hero); ahead.multiplyScalar(m).add(this.seat) } else ahead.copy(this.seat)
+        const near = free(way + this.swing * 0.25, rise, ahead) / dist; soon = near + (1 - near) * 0.4
+        // Squeezed between the hero and a wall, it looks for a better place: higher up, and round to the side while the player does not turn the view.
+        const base = rise - this.over; if (this.fresh) this.up = this.round = 0
+        if (this.fresh || --this.hunt <= 0) {
+          this.hunt = 5; const low = this.up ? free(way, base) : room
+          if (low > Math.min(dist * 0.7, 3)) this.up = this.round = 0
+          else {
+            const turns = o.turn !== false && !this.locked && this.idle > 0.5 ? ROUND : ONWARD; let best = -9, up = 0, round = 0
+            for (const y of turns) for (const u of RISE) { if (base + u > 1.38) continue; const q = Math.min(1, free(way + y, base + u) / Math.min(dist, 4.2)) - Math.abs(u) * 0.34 - Math.abs(y) * 0.16 + (u === this.up && Math.sign(y) === Math.sign(this.round) ? 0.1 : 0); if (q > best) { best = q; up = u; round = y } } this.up = up; this.round = round
+          }
+        }
+        if (this.round && this.idle > 0.5) this.yaw = wrapAngle(this.yaw + clamp(this.round * 3, -1, 1) * (1.7 + 3.4 * clamp(1.9 - dist * this.dolly)) * Math.min(1, (this.idle - 0.5) * 2) * dt)
+        if (this.fresh && this.up !== this.over) { rise = base + this.up; dir.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise)); want = Math.max(0.12, free(way, rise) - 0.05) / dist }
+        this.over = this.fresh ? this.up : damp(this.over, this.up, this.up > this.over ? 5 : 1.6, dt)
+      }
+      this.dolly = this.fresh ? want : want < this.dolly ? damp(this.dolly, want, 14, dt) : soon < this.dolly ? damp(this.dolly, soon, 6, dt) : damp(this.dolly, Math.min(want, soon), 2.2, dt); dist *= this.dolly; if (this.mode === 'third') fov += (fov < 75 ? 20 : 0) * clamp((Math.min(2.3, this.distance * 0.6) - dist) / 1.2) // close up, a wider view keeps all of him in the picture
     }
     cam.position.copy(this.seat).addScaledVector(dir, dist)
     // Too close to a wall behind it: look past the character instead of into its head.
-    const body = (T as any)?.model; if (body && this.mode !== 'group') body.visible = dist > ((T as any).radius ?? 0.4) + 0.45
+    const body = (T as any)?.model; if (body && this.mode !== 'group') body.visible = dist > ((T as any).radius ?? 0.4) + 0.42
     const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
     cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.finish(dt, fov); this.fresh = false
+  }
+  // What several fight on: a platform, a ring, a deck.
+  private stage?: Entity; private stageT = 0; private ring = new Vector4(); private deck = 0; private round_ = false; /** Metres to the farthest thing that matters in a view of several. */ private deep = 0
+  private look4 = new Vector4()
+  /** The closest view that holds all of them, with air around them and room for what the display shows at the top and the bottom; and all of what they stand on when they are spread over it. Puts what it aims at into at and returns the distance. */
+  private frame(list: Entity[], fov: number, at: Vector3): number {
+    const cam = this.three, tall = cam.aspect < 1 ? Math.min(1.45, 1 + (1 - cam.aspect) * 0.75) : 1, ty = Math.tan(Math.min(105, fov * tall) * Math.PI / 360), tx = ty * cam.aspect * 0.93, up = ty * 0.78, down = ty * (cam.aspect < 1 ? 0.6 : 0.8), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch), W = this.look4
+    // Camera axes: right, up, forward. Each point pushes the four sides of the picture outwards.
+    const o = list[0]._ob.position; W.set(-1e9, 1e9, -1e9, 1e9); let far = 0, H = 0; const push = (x: number, y: number, z: number) => { x -= o.x; y -= o.y; z -= o.z; const r = -cy * x + sy * z, f0 = sy * x + cy * z, u = y * cp + f0 * sp, f = f0 * cp - y * sp; W.x = Math.max(W.x, r - f * tx); W.y = Math.min(W.y, r + f * tx); W.z = Math.max(W.z, u - f * up); W.w = Math.min(W.w, u + f * down); far = Math.max(far, f) }
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const e of list) { const p = e._ob.position, h = (e as any).height ?? 1.4, r = ((e as any).radius ?? 0.4) + h * 0.6; H = Math.max(H, h); for (const [a, b] of [[-r, -r], [r, -r], [-r, r], [r, r]]) { push(p.x + a, p.y, p.z + b); push(p.x + a, p.y + h * 1.3, p.z + b) } x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z) }
+    if (this.fresh || (this.stageT -= 1) <= 0) { this.stageT = 30; this.find(list) }
+    const z = this.o.zoom, least = z?.[0] ?? this.o.distance ?? Math.max(5, 4.4 * H / 2 / ty), most = z?.[1] ?? 80, fit = () => Math.max((W.x - W.y) / 2 / tx, (W.z - W.w) / (up + down)), high = (D: number) => (W.z - D * up + W.w + D * down) / 2
+    let D = clamp(fit(), least, most), r = (W.x + W.y) / 2, u = high(D); const R = this.ring
+    if (this.stage?.alive && (x1 - x0 > R.z * 0.6 || z1 - z0 > R.w * 0.6)) { // all of the stage, as long as that does not make them small
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, k = this.round_ ? 1 : 1 / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))); push(R.x + Math.sin(a) * R.z * k * 1.03, this.deck, R.y + Math.cos(a) * R.w * k * 1.03) }
+      const all = clamp(fit(), least, most), to = Math.min(all, D * 1.4), k = all > D + 0.01 ? (to - D) / (all - D) : 1; r += ((W.x + W.y) / 2 - r) * k; u += (high(all) - u) * k; D = to
+    } this.deep = far
+    // The aim lies at depth 0 on the middle of the picture.
+    at.set(o.x - cy * r + sy * sp * u, o.y + cp * u, o.z + sy * r + cy * sp * u); return D
+  }
+  private find(list: Entity[]) {
+    const P = this.g.physics; this.stage = undefined; for (const e of list) { const p = e._ob.position, on = P.ground(p.x, p.z, p.y + 0.4, e)?.entity; if (!on || on.actor || on.tags.has('level') || on === this.stage) continue
+      _box.makeEmpty(); for (const c of on.body?.colliders ?? []) { const q: any = c.shape, t = c.translation(), r = c.rotation(), hx = q.halfExtents?.x ?? q.radius, hy = q.halfExtents?.y ?? q.halfHeight, hz = q.halfExtents?.z ?? q.radius, k = 1 - 2 * r.y * r.y, l = 2 * r.w * r.y; if (!(hx > 0 && hy > 0)) { _box.makeEmpty(); break } const ex = q.radius ? hx : Math.abs(hx * k) + Math.abs(hz * l), ez = q.radius ? hz : Math.abs(hx * l) + Math.abs(hz * k); _box.expandByPoint(_a.set(t.x - ex, t.y - hy, t.z - ez)).expandByPoint(_a.set(t.x + ex, t.y + hy, t.z + ez)) }
+      if (_box.isEmpty()) _box.setFromObject(on._ob); if (_box.isEmpty()) continue; const w = _box.max.x - _box.min.x, d = _box.max.z - _box.min.z; if (!(w > 3 && d > 3 && Math.max(w, d) < 34)) continue; const shape = on.body?.colliders[0]?.shape as any; this.stage = on; this.ring.set((_box.min.x + _box.max.x) / 2, (_box.min.z + _box.max.z) / 2, w / 2, d / 2); this.deck = _box.max.y; this.round_ = shape?.radius > 0; return }
+  }
+  /** @internal Air that must stay clear: how far from the eye the play goes on. */
+  get play() { const m = this.mode; return m === 'group' ? this.focus + this.deep + 3 : m === 'top' || m === 'iso' || m === 'side' || m === 'rail' ? this.focus * 1.25 + 4 : 0 }
+  /** @internal Somebody stands between the eye and the hero: how wide they open to show him, in metres, and where he is. */ readonly gap = new Vector4()
+  private part(dt: number) {
+    const T = this.target as any, on = (this.mode === 'third' || this.mode === 'chase') && T instanceof Entity && !this.film; let want = 0
+    if (on) {
+      const H: number = (T as any).height ?? 1.4, eye = this.three.position; T._ob.getWorldPosition(_a); _a.y += H * 0.62; this.gap.set(_a.x, _a.y, _a.z, this.gap.w); const dx = _a.x - eye.x, dz = _a.z - eye.z, l = dx * dx + dz * dz
+      if (l > 0.2) for (const e of this.g.entities as any[]) { if (!e.actor || e === T || e.parent === T || !e.alive || !e.visible) continue; const p = e._ob.position, x = p.x - eye.x, z = p.z - eye.z, k = (x * dx + z * dz) / l, r = (e.radius ?? 0.4) * 1.25 + 0.2; if (k < -r / 2 || k > 1 - 0.3 / Math.sqrt(l)) continue; const c = clamp(k), y = eye.y + (_a.y - eye.y) * c; if (y > p.y - 0.4 && y < p.y + (e.height ?? 1.6) + 0.2 && (x - dx * c) ** 2 + (z - dz * c) ** 2 < r * r) { want = H * 0.6; break } }
+    }
+    this.gap.w = this.fresh ? want : damp(this.gap.w, want, want ? 14 : 7, dt); if (this.gap.w < 0.02) this.gap.w = 0
   }
   /** Runs along a line with its target: behind it, or beside it. */
   private ride(dt: number, at: Vector3, h: number, speed: number, lag: number, fov: number) {
@@ -323,7 +372,7 @@ export class CameraRig {
     // Its height is followed softly, so hops, bumps and jumps are seen instead of felt.
     const at = _c.copy(T._ob.position), h = at.dot(this.cu); this.rise = fresh || Math.abs(h - this.rise) > 6 ? h : clamp(this.rise + (h - this.rise) * k(air ? 9 : 13), h - 0.7, h + 0.55); at.addScaledVector(this.cu, this.rise - h + (o.height ?? D.height))
     const pitch = (o.pitch ?? D.pitch) * (1 - this.wide * 0.16) + (air ? 0.05 : 0), dir = this.aim.copy(this.cf).multiplyScalar(back ? 1 : -1).multiplyScalar(Math.cos(pitch)).addScaledVector(this.cu, Math.sin(pitch)); let dist = this.distance * (1 + this.wide * 0.16 + this.stretch * 0.2)
-    if (o.collide ?? D.collide) { const hit = this.g.physics.sweep(at, dir, 0.25, { max: dist, ignore: [T], tag: '\u0000none' }), want = hit ? Math.max(0.35, hit.dist / dist) : 1; this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly }
+    if (o.collide ?? D.collide) { const want = Math.max(0.35, this.g.physics.room(at, dir, 0.25, dist, T) / dist); this.dolly = want < this.dolly ? damp(this.dolly, want, 24, dt) : damp(this.dolly, want, 4, dt); dist *= this.dolly }
     cam.position.copy(at).addScaledVector(dir, dist); const floor = this.cu.y > 0.5 ? this.g.terrainHeight?.(cam.position.x, cam.position.z) : undefined; if (floor !== undefined && cam.position.y < floor + 0.5) cam.position.y = floor + 0.5
     this.lean += (clamp((T.steer ?? 0) * (T.kind === 'bike' || T.kind === 'hover' ? 0.075 : 0.03) * clamp(speed / 14), -0.1, 0.1) - this.lean) * k(4)
     cam.up.copy(this.cu); cam.lookAt(this.seat.copy(at).addScaledVector(this.cf, back ? -1.5 : 1.5)); cam.up.copy(UP); cam.rotateZ(-this.lean)
@@ -331,7 +380,7 @@ export class CameraRig {
   }
   /** Shake, lean and field of view, shared by every mode. */
   private finish(dt: number, fov: number) {
-    const cam = this.three, f = this.from
+    const cam = this.three, f = this.from; this.part(dt)
     if (f) { // gliding over from the view before, which goes along with what is looked at
       f.t += dt; const u = clamp(f.t / f.s), k = u * u * u * (u * (u * 6 - 15) + 10); f.p.add(_g.copy(this.aim).sub(f.at).multiplyScalar(f.t > dt * 1.5 ? 1 : 0)); f.at.copy(this.aim); cam.position.lerp(f.p, 1 - k); cam.quaternion.slerp(f.q, 1 - k); fov = f.fov + (fov - f.fov) * k; cam.fov = fov; if (u >= 1) this.from = undefined
     }

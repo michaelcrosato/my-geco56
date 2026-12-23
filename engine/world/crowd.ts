@@ -3,7 +3,7 @@
 import { BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Object3D, Sphere, Vector3, type Frustum, type Material, type PerspectiveCamera } from 'three'
 import type { Game } from '../game'
 import { GLOBALS } from '../render/chunks'
-import { Veil, crownOf, fading, type Crown } from '../render/veil'
+import { Veil, crownOf, fading, type Crown, type Left } from '../render/veil'
 
 export interface CrowdPart { geo: BufferGeometry; material: Material; depth?: Material; local?: Matrix4 }
 export interface CrowdKind {
@@ -14,13 +14,13 @@ export interface CrowdKind {
 }
 /** One copy. */
 export interface CrowdItem { group: Group; index: number; alive: boolean }
-const CELL = 24, MAKEWAY = 48, _s = new Sphere(), WAY = new Set<CrowdItem>()
+const CELL = 24, MAKEWAY = 48, _s = new Sphere(), WAY = new Map<CrowdItem, 1 | 2>()
 
 class Group {
   n = 0; mat = new Float32Array(16 * 64); tint?: Float32Array; rad = new Float32Array(64); items: CrowdItem[] = []
   cells: { from: number; to: number; x: number; y: number; z: number; r: number }[] = []; sorted = false
   meshes: InstancedMesh[][] = []; /** Copies that only cast shadows: those whose shade can fall into the sharp map near the camera, and simpler ones for the rest. */ shade: InstancedMesh[][] = []; size = 0; low = -1
-  /** Where its crown is, and the copies whose crowns are on their way out: how much is left of each. */ crown: Crown | null; readonly out = new Map<CrowdItem, number>(); turning = false; private veiled: InstancedMesh[][] = []
+  /** Where its crown is, and the copies whose crowns are on their way out: how much is left of each. */ crown: Crown | null; readonly out = new Map<CrowdItem, Left>(); turning = false; private veiled: InstancedMesh[][] = []
   constructor(readonly crowd: Crowd, readonly name: string, readonly kind: CrowdKind) { this.crown = kind.yields === false ? null : crownOf(kind.lods[0]); if (kind.tinted) this.tint = new Float32Array(3 * 64) }
   push(m: Matrix4, tint?: [number, number, number]): CrowdItem {
     if (this.n * 16 === this.mat.length) { const g = (a: Float32Array) => { const b = new Float32Array(a.length * 2); b.set(a); return b }; this.mat = g(this.mat); this.rad = g(this.rad); if (this.tint) this.tint = g(this.tint) }
@@ -58,9 +58,9 @@ class Group {
   /** Moves the crowns on their way; true while any of them changes. */
   yield(v: Veil, dt: number): boolean {
     if (!this.crown || !this.n) return false; if (!this.sorted) this.sort(); let turning = false; const way = WAY; way.clear()
-    for (const c of this.cells) if (v.near(c.x, c.y, c.z, c.r)) for (let i = c.from; i < c.to; i++) if (v.hides(this.mat, i * 16, this.crown)) way.add(this.items[i])
-    for (const it of way) if (!this.out.has(it)) this.out.set(it, 1)
-    for (const [it, now] of this.out) { const next = it.alive ? v.step(now, way.has(it), dt) : 1; if (next !== now) turning = true; if (next >= 1) this.out.delete(it), turning = true; else this.out.set(it, next) }
+    for (const c of this.cells) if (v.near(c.x, c.y, c.z, c.r)) for (let i = c.from; i < c.to; i++) { const h = v.hides(this.mat, i * 16, this.crown); if (h) way.set(this.items[i], h) }
+    for (const it of way.keys()) if (!this.out.has(it)) this.out.set(it, { k: 1, foot: 1 })
+    for (const [it, left] of this.out) { if (it.alive && v.step(left, way.get(it) ?? 0, dt)) turning = true; if (!it.alive || left.k >= 1 && left.foot >= 1) this.out.delete(it), turning = true }
     return turning
   }
   drop() { for (const m of [...this.meshes.flat(), ...this.shade.flat(), ...this.veiled.flat()]) { m.removeFromParent(); m.dispose() } for (const l of this.veiled) for (const m of l ?? []) m.geometry.dispose(); this.meshes = []; this.shade = []; this.veiled = [] }
@@ -114,7 +114,7 @@ export class Crowd {
           const size = r / K.radius
           if (vis && d < far * (0.75 + 0.25 * size) && !(least && d > 90 && i & 1)) { let l = d < near * size ? 0 : d < mid * size ? 1 : 2; if (l >= nl) l = nl - 1
             const left = away ? g.out.get(g.items[i]) : undefined
-            if (left !== undefined && away![l] < MAKEWAY) { const j = away![l]++, base = y + g.crown!.base * Math.hypot(src[k + 4], src[k + 5], src[k + 6]); for (const m of g.aside(l)) { const a = m.instanceMatrix.array as Float32Array, f = m.geometry.attributes.aFade.array as Float32Array; for (let q = 0; q < 16; q++) a[j * 16 + q] = src[k + q]; f[j * 2] = left * left * (3 - 2 * left); f[j * 2 + 1] = base; if (col) (m.instanceColor!.array as Float32Array).set([col[i * 3], col[i * 3 + 1], col[i * 3 + 2]], j * 3) } }
+            if (left !== undefined && away![l] < MAKEWAY) { const j = away![l]++, tall = Math.hypot(src[k + 4], src[k + 5], src[k + 6]); for (const m of g.aside(l)) { const a = m.instanceMatrix.array as Float32Array, f = m.geometry.attributes.aFade.array as Float32Array; for (let q = 0; q < 16; q++) a[j * 16 + q] = src[k + q]; Veil.mark(left, g.crown!, y, tall, f, j * 2); if (col) (m.instanceColor!.array as Float32Array).set([col[i * 3], col[i * 3 + 1], col[i * 3 + 2]], j * 3) } }
             else { const j = count[l]++; for (const m of g.meshes[l]) { const a = m.instanceMatrix.array as Float32Array, o = j * 16; for (let q = 0; q < 16; q++) a[o + q] = src[k + q]; if (col) { const t = m.instanceColor!.array as Float32Array; t[j * 3] = col[i * 3]; t[j * 3 + 1] = col[i * 3 + 1]; t[j * 3 + 2] = col[i * 3 + 2] } } } }
           if (dim && d < dark + r && (vis || falls(x, y, z, r * 1.1, r * 1.7))) { const f = deep < sharp ? 0 : 1, o = cast[f]++ * 16, a = shade![f]; for (let q = 0; q < 16; q++) a[o + q] = src[k + q] }
         }

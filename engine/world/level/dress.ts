@@ -69,7 +69,7 @@ export class Dresser {
   put(name: string, x: number, z: number, yaw = 0, o: ThingOptions = {}): boolean {
     if (!this.has(name)) return false; const k = o.scale ?? 1, [w, h, d] = this.size(name), gap = o.gap ?? 0.02
     if (!o.free && !o.y) { const hit = this.space.box(x, z, w * k / 2 + gap, d * k / 2 + gap, yaw); if (hit & (o.force ? WALL | TAKEN : o.with ? WALL | WAY : WALL | WAY | TAKEN)) return false; this.space.box(x, z, w * k / 2, d * k / 2, yaw, TAKEN) }
-    this.level.place(name, x, this.y + (o.y ?? 0) + (o.lie ? w * k / 2 : 0), z, yaw, { room: this.room.id, scale: k, roll: o.lie ? Math.PI / 2 : 0, solid: o.solid ?? (!o.free && !o.y && h * k > 0.3), low: o.shade !== false && !o.y && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
+    this.level.place(name, x, this.y + (o.y ?? 0) + (o.lie ? w * k / 2 : 0), z, yaw, { room: this.room.id, scale: k, roll: o.lie ? Math.PI / 2 : 0, solid: o.solid ?? (!o.free && !((o.y ?? 0) > 0.05) && h * k > 0.3), low: o.shade !== false && !((o.y ?? 0) > 0.05) && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
   }
   /** Bays of wall nobody has used, longest free stretch from doors first or in random order. */
   free(want: (b: Bay) => boolean = () => true) { return this.rng.shuffle(this.bays.filter((b) => !b.hole && !b.pool && !this.used.has(b) && want(b))) }
@@ -108,7 +108,7 @@ export class Dresser {
     for (let i = 0, got = 0; i < n * 5 && got < n; i++) { const name = this.rng.pick(names); if (!this.has(name)) continue; const [a, , b] = this.size(name), r = Math.hypot(a, b) / 2, u = this.rng.range(-1, 1) * Math.max(0, w / 2 - r), v = this.rng.range(-1, 1) * Math.max(0, d / 2 - r); if (put.some(([p, q, R]) => Math.hypot(p - u, q - v) < (R + r) * 0.86)) continue; put.push([u, v, r]); got++; this.level.place(name, x + u * c + v * s, this.y + y, z - u * s + v * c, yaw + this.rng.range(-0.5, 0.5), { room: this.room.id, far: 26, floor: this.room.floor }) }
   }
   /** A lamp of a kind the style knows. */
-  lamp(kind: string, x: number, y: number, z: number, yaw = 0, o: { power?: number; color?: string; model?: false } = {}) { this.level.fixture(kind, x, this.y + y, z, yaw, this.room, o) }
+  lamp(kind: string, x: number, y: number, z: number, yaw = 0, o: { power?: number; color?: string; model?: false; backup?: boolean } = {}) { this.level.fixture(kind, x, this.y + y, z, yaw, this.room, o) }
 }
 /** Marks what must stay free in a storey: the space around doors, stairs and everything the author placed, and ways between them. */
 export function clearWays(level: Level, f: number, space: Space, marks: LevelCell[]) {

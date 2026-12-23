@@ -5,10 +5,10 @@ import { loading } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
-import { clamp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
+import { clamp, damp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, patchShaders, setColor } from './chunks'
 import { LOOKS, type LookDef } from './looks'
-import { Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type View } from './pipeline'
+import { Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, type View } from './pipeline'
 import { CameraRig } from './camera'
 import { Halos } from './halos'
 
@@ -42,6 +42,8 @@ export class Lamp {
   remove() { this.alive = false }
 }
 
+/** Up to so many page pixels a screen counts as small: phones and small windows. */
+const SMALL = 1.05e6
 export class Render {
   readonly gl: WebGLRenderer
   readonly pipeline: Pipeline
@@ -63,7 +65,7 @@ export class Render {
   /** Sun strength and sky light as the sky set them, before the look changes them. */
   sunPower = 3; ambient = 1
   private halos!: Halos; private points: PointLight[] = []; private spots: SpotLight[] = []; private pmrem: PMREMGenerator; private env?: WebGLRenderTarget
-  private slow = 0; private scale = 1; private _v = new Vector3()
+  private slow = 0; private scale = 1; private lean = 0; /** The picture is as coarse as it may get. */ private tight = false; private least = 1; private _v = new Vector3()
   constructor(readonly g: Game) {
     patchShaders()
     const best = machine(); this.canvas = best.canvas; this.canvas.className = 'geco-canvas'; g.root.prepend(this.canvas)
@@ -79,9 +81,15 @@ export class Render {
   get quality() { return this.pipeline.quality }
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */
   setQuality(name: string) {
-    const q = this.pipeline.quality = pickNamed(QUALITIES, name, 'quality', 'setQuality')
-    this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null
-    GLOBALS.gSoft.value.x = q.taps; this.setLamps(q.lights); this.scale = 1; this.resize()
+    const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = q; this.lean = 0; this.scale = 1; this.resize()
+    if (!q.msaa && !this.software && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...q, msaa: 4 } // so few pixels that any device can take several samples of each
+    this.afford(); this.setLamps(this.full.lights)
+  }
+  private full!: Quality
+  /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows first, then their reach, contact shadows and blur. */
+  private afford() {
+    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, ao: f.ao && n < 2, dof: f.dof && n < 2, msaa: n > 1 ? Math.min(f.msaa, 2) : f.msaa } : f
+    this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null; GLOBALS.gSoft.value.x = q.taps; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
   private repaint(post: Partial<PostSettings> = {}) {
@@ -97,7 +105,9 @@ export class Render {
   }
   resize() {
     const r = this.g.root.getBoundingClientRect(), w = this.width = Math.max(1, Math.round(r.width || innerWidth)), h = this.height = Math.max(1, Math.round(r.height || innerHeight)), q = this.pipeline.quality
-    let pr = Math.min(devicePixelRatio || 1, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
+    const own = devicePixelRatio || 1; let pr = Math.min(own, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
+    // Less than a pixel for each pixel of the page shows as stairs next to the sharp text: small screens never get less, whatever has to be saved elsewhere.
+    this.least = Math.min(1, own); this.tight = !this.software && w * h <= SMALL && pr <= this.least + 1e-3; if (this.tight || this.software && w * h <= 3.7e5) pr = Math.max(pr, this.least)
     this.gl.setPixelRatio(pr); this.gl.setSize(w, h, false); this.canvas.style.width = '100%'; this.canvas.style.height = '100%'
     this.g.emit('resize', w, h)
   }
@@ -107,11 +117,11 @@ export class Render {
     for (const p of this.points) this.g.scene.add(p)
   }
   /** @internal gets the shaders of the scene ready before it is shown */
-  async warm() { if (this.software) return; try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); const s = loading.built(); if (s) this.g.save.$build = s; await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any, loading.shaded) } catch { /* then they are translated when first drawn */ } }
+  async warm(first = false) { if (this.software) return; try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); const s = loading.built(); if (s) this.g.save.$build = s; await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any, loading.shaded, first ? 15000 : 6000) } catch { /* then they are translated when first drawn */ } }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
-    this.lamps.length = 0; this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = 0; this.pipeline.cut()
+    this.lamps.length = 0; this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = 0; this.pipeline.cut()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.sun.shadow.radius = 1.6; this.sun.shadow.camera.layers.enable(1) /* bodies that only cast shadows live there */; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun, this.hemi, ...this.points)
     for (const sp of this.spots) { sp.intensity = 0; s.add(sp, sp.target) }
@@ -173,7 +183,10 @@ export class Render {
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); this.g.scene.environmentIntensity = this.ambient * (l.ambient ?? 1)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity); const rim = GLOBALS.gRim.value; GLOBALS.gWhite.value = clamp(Math.max(rim.x, rim.y, rim.z), 0.03, 1) ** 0.42 // the sky dims the rim light with the day
     this.updateLamps(dt)
-    this.rigs.forEach((r) => r.update(dt))
+    const R = this.rects(); this.rigs.forEach((r, i) => { r.three.aspect = R[i][2] / R[i][3]; r.update(dt) })
+    const small = this.rigs.some((r) => r.play > 0) // seen from above or from the side
+    if (small) for (const p of this.g.players) { const e = p.entity as any; if (e?.alive && e.visible && !e.parent) this.halos.back(e._ob.position, e.height ?? 1.4, 0.34) } if (this.rigs[0].mode === 'group' && Array.isArray(this.rigs[0].target)) for (const e of this.rigs[0].target as any[]) if (e.alive && e.visible && !e.player) this.halos.back(e._ob.position, e.height ?? 1.4, 0.34)
+    this.halos.backed(); GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? 1.7 : 1, 5, dt)
   }
   /** @internal */ draw(dt: number) {
     this.measure(dt) // before drawing: changing the size empties the canvas
@@ -182,21 +195,27 @@ export class Render {
     this.rects().forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
-      cam.updateProjectionMatrix(); cam.updateMatrixWorld()
+      cam.updateProjectionMatrix(); cam.updateMatrixWorld(); GLOBALS.gGap.value.copy(rig.gap)
+      { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEye.value.set(on * 0.62, on * 0.8, on, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeAt.value.copy(cam.position); else GLOBALS.gEyeAt.value.copy(hero._ob.position).y += (hero.height ?? 1.7) * 0.8 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
       if (post.dof > 0 || back > 0) post.focus = rig.focus
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
-      fog.w = start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)
+      fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0)
     }); fog.w = start
+  }
+  /** @internal The picture as it is now, small enough to be taken in a moment: what stays on the screen while the next scene is built. */
+  still(): HTMLCanvasElement | undefined {
+    try { const k = Math.min(1, 1600 / Math.max(this.canvas.width, this.canvas.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(this.canvas.width * k)); c.height = Math.max(1, Math.round(this.canvas.height * k)); this.draw(0); c.getContext('2d', { alpha: false })!.drawImage(this.canvas, 0, 0, c.width, c.height); return c } catch { /* then the next scene comes without it */ }
   }
   private measure(dt: number) {
     if (dt <= 0 || this.g.tool.hold) return
     this.fps += (1 / dt - this.fps) * 0.05
-    // Lower the resolution when the device cannot keep up, and raise it again when it can.
-    this.slow = clamp(this.slow + (this.fps < 48 ? dt : this.fps > 57 ? -dt * 0.4 : 0), -4, 2)
-    if (this.slow >= 2 && this.scale > 0.55) { this.scale *= 0.85; this.slow = 0; this.resize() }
+    // What cannot be kept up is saved on light and shadow first, then on pixels; both come back when there is time for them.
+    this.slow = clamp(this.slow + (this.fps < 48 ? dt : this.fps > 57 ? -dt * 0.4 : 0), -4, 2); const last = this.scale <= 0.55 || this.tight
+    if (this.slow >= 2) { if (!this.lean || last && this.lean < 2) { this.slow = 0; this.lean++; this.afford() } else if (!last) { this.slow = 0; this.scale *= 0.85; this.resize() } }
     else if (this.slow <= -4 && this.scale < 1) { this.scale = Math.min(1, this.scale / 0.92); this.slow = 0; this.resize() }
+    else if (this.slow <= -4 && this.lean) { this.slow = 0; this.lean--; this.afford() }
   }
   /** Is a place on the screen? Gives page pixels, and whether it is in front of the camera. */
   toScreen(p: Vector3, view = 0) {

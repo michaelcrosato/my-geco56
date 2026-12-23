@@ -26,7 +26,7 @@ export interface Skin {
 }
 /** Other surfaces for one kind of room. */
 export interface Paint { wall?: Band[]; floor?: Surf; ceil?: Surf; moldings?: Molding[]; /** Walls that belong to no house. */ yard?: Band[]; /** The ground is drawn by somebody else. */ ground?: boolean }
-export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; what: 'wall' | 'floor' | 'ceil' }
+export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; /** 'eye': only cameras keep out of it. */ what: 'wall' | 'floor' | 'ceil' | 'eye' }
 export interface Flight { x: number; y: number; z: number; /** Way up. */ dir: number; len: number; w: number; rise: number; steps: number; out: boolean }
 /** One cell's width of wall, seen from inside a room: where lamps, banners and furniture go. */
 export interface Bay { x: number; y: number; z: number; nx: number; nz: number; dx: number; dz: number; yaw: number; /** Free metres to the left and right of its middle. */ left: number; right: number; room: number; floor: number; cell: LevelCell; hole?: Hole; pool: boolean; run: Run; s: number }

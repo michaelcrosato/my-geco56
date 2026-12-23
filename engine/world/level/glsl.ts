@@ -18,16 +18,19 @@ export const LV = {
   /** Towards the sun, 1 while it shines through windows; and its light */ gLvSun: { value: new Vector4(0, 1, 0, 0) }, gLvSunC: { value: new Color() },
   /** Seen from above: how high things may stand and how bright they are, square by square, before and after a change (cut.ts). */ gLvCutMap: { value: one() as Texture },
   /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ gLvCut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ gLvCutTop: { value: new Vector4(0, 0, 0, 1e6) },
+  /** How worn the place is, how mouldy, how much power is on. */ gLvWear: { value: new Vector4(0, 0, 1, 0) },
   /** The people nearest to the camera: feet x, y, z and radius. */ gLvBody: { value: Array.from({ length: 8 }, () => new Vector4()) },
 }
 Object.assign(GLOBALS, LV)
 
 const PARS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
-uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; float lvShown = 1.0; bool lvSolid = false;
+uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; float lvShown = 1.0; bool lvSolid = false;
 float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
 vec4 lvAt( vec2 p, float f ) { vec2 t = clamp( ( p - gLvBox.xy ) * gLvBox.z, vec2( 0.5 ), gLvGrid.xy - 0.5 ); return textureLod( gLvMap, vec2( t.x, t.y + f * gLvGrid.y ) / vec2( textureSize( gLvMap, 0 ) ), 0.0 ); }
 float lvGrain() { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
+float lvHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 13.7 ); }
+float lvN2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( lvHash( i ), lvHash( i + vec2( 1, 0 ) ), f.x ), mix( lvHash( i + vec2( 0, 1 ) ), lvHash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
 // How much of a lamp of some size a point sees: walks towards it in steps as long as the way is surely free. What a lamp stands in does not hide it. Walls may be a little thinner than the plan says.
 float lvClear( vec3 p, vec3 d, float D, float f, float size ) {
   float run = length( d.xz ); if ( run * D < 0.25 ) { vec4 m = lvAt( p.xz, f ); return m.g < 0.0 && p.y < gLvBox.w + f * gLvGrid.w + 0.12 ? 0.0 : 1.0; }
@@ -70,7 +73,7 @@ float lvCreases( vec3 p, vec3 n, float f ) {
   if ( n.y > 0.5 ) { int c = int( gLvMore.y ); for ( int i = 0; i < 8; i ++ ) { if ( i >= c ) break; vec4 b = gLvBody[ i ]; float up = b.y - p.y; if ( up > -0.4 && up < 1.2 ) a *= mix( mix( 0.4, 1.0, saturate( up * 0.8 ) ), 1.0, smoothstep( b.w * 0.15, b.w * 1.7, distance( p.xz, b.xz ) ) ); } }
   return a;
 }
-float lvLobe( vec4 c, vec3 n ) { float len = length( c.yzw ); if ( c.x < 1e-5 ) return 0.0; float k = min( len / c.x, 0.98 ), q = 0.5 + 0.5 * dot( c.yzw, n ) / max( len, 1e-6 ), e = 1.0 + 2.0 * k, a = ( 1.0 - k ) / ( 1.0 + k ); return c.x * ( a + ( 1.0 - a ) * ( e + 1.0 ) * pow( q, e ) ); }
+float lvLobe( vec4 c, vec3 n ) { float len = length( c.yzw ); if ( c.x < 1e-5 ) return 0.0; float k = min( len / c.x, 0.98 ), q = max( 0.5 + 0.5 * dot( c.yzw, n ) / max( len, 1e-6 ), 1e-4 ), e = 1.0 + 2.0 * k, a = ( 1.0 - k ) / ( 1.0 + k ); return c.x * ( a + ( 1.0 - a ) * ( e + 1.0 ) * pow( q, e ) ); }
 vec3 lvSoft( vec3 p, vec3 off, vec3 n ) {
   vec3 res = probesResolution[ 0 ], size = probesMax[ 0 ] - probesMin[ 0 ], q = clamp( ( p - probesMin[ 0 ] ) / size + off * 0.5 / res, 0.5 / res, 1.0 - 0.5 / res ); float pad = res.y + 2.0, D = 3.0 * pad, z = q.y * res.y + 1.0;
   return vec3( lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, z / D ), 0.0 ), n ), lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, ( z + pad ) / D ), 0.0 ), n ), lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, ( z + 2.0 * pad ) / D ), 0.0 ), n ) );
@@ -91,6 +94,46 @@ const BEGIN = /* glsl */`
     if ( ( h > gLvSet.w - 0.03 && lvG.y > 0.5 ) || ( gLvMore.w < 0.0 && lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a < 0.25 ) ) lvSolid = true;
   }
   if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; if ( gLvMore.w >= 0.0 && lvP.y > gLvBox.w + lvF * gLvGrid.w + gLvSet.w + 0.04 ) a = min( a, 0.5 ); lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
+  #if defined( USE_FOG ) && defined( RE_Direct )
+  if ( vLvStill > 0.5 && gLvWear.z < 1.0 && lvIn > 0.5 && lvAt( lvP.xz, lvF ).r > -0.02 ) totalEmissiveRadiance *= gLvWear.z;
+  if ( vLvStill > 0.5 && totalEmissiveRadiance.r > 0.2 && totalEmissiveRadiance.r > totalEmissiveRadiance.b * 9.0 && totalEmissiveRadiance.g < totalEmissiveRadiance.r * 0.12 && gLvWear.z > 0.5 ) totalEmissiveRadiance *= 0.25;
+  // Relief finer than a pixel would glitter: it becomes roughness.
+  float lvPx = length( fwidth( lvP ) ); vec3 lvBump = max( abs( dFdx( geometryNormal ) ), abs( dFdy( geometryNormal ) ) );
+  if ( lvIn > 0.5 && vLvStill > 0.5 ) { float k = smoothstep( 0.0035, 0.022, lvPx ); geometryNormal = normalize( mix( geometryNormal, nonPerturbedNormal, k * 0.85 ) );
+    #ifdef STANDARD
+      material.roughness = min( 1.0, sqrt( material.roughness * material.roughness + min( dot( lvBump, lvBump ) * 0.6, 0.3 ) + k * 0.06 ) ); if ( gLvWear.x > 0.0 || gLvWear.y > 0.0 ) lvAge( material.diffuseColor, material.diffuseContribution, material.roughness, material.metalness, lvP, lvG, lvF, lvA );
+    #endif
+  }
+  #endif
+#endif
+`
+// What years do to a place, worked out from where things are: drips from the ceiling, damp and scuffs at the foot of walls, rings on
+// ceilings, dirt along the edges of floors, rust on metal, dust on whatever faces up.
+const AGE = /* glsl */`
+#if NUM_LIGHT_PROBE_GRIDS > 0 && defined( STANDARD )
+void lvAge( inout vec3 c, inout vec3 c2, inout float rough, float metal, vec3 p, vec3 n, float f, float a ) {
+  float w = gLvWear.x, h = p.y - gLvBox.w - f * gLvGrid.w, top = gLvSet.w - h, far = lvAt( p.xz, f ).r; bool side = abs( n.y ) < 0.5, wall = side && far < 0.1;
+  vec2 q = side ? vec2( dot( p.xz, vec2( n.z, - n.x ) ), p.y ) + floor( dot( p.xz, n.xz ) + 0.5 ) * 3.7 * vec2( 1, 0 ) : p.xz; float big = lvN2( q * 0.55 + 3.1 ), mid = lvN2( q * 2.1 + 9.7 ), fine = lvN2( q * 11.0 ), dirt = 0.0, wet = 0.0; vec3 tone = vec3( 0.42, 0.33, 0.22 );
+  if ( wall ) {
+    float run = 0.3 + 2.6 * pow2( lvN2( vec2( q.x * 1.9, 5.0 ) ) ) * gLvSet.w * 0.45, drip = smoothstep( 0.52, 0.86, lvN2( vec2( q.x * 8.0, p.y * 0.4 ) ) ) * ( 1.0 - smoothstep( run * 0.4, run, top + mid * 0.3 ) );
+    dirt = drip * 0.85 + ( 1.0 - smoothstep( 0.0, 0.2 + 0.9 * big, h + mid * 0.2 ) ) * 0.75 + smoothstep( 0.6, 0.85, big * 0.7 + mid * 0.3 ) * 0.5;
+    dirt += smoothstep( 0.66, 0.74, lvN2( vec2( q.x * 1.7, p.y * 31.0 ) ) ) * smoothstep( 0.6, 0.2, abs( h - 0.45 ) ) * 0.5;
+  } else if ( n.y < -0.5 && top < 0.1 ) { float r = big * 0.7 + mid * 0.25 + fine * 0.05, in_ = smoothstep( 0.58, 0.6, r ); dirt = in_ * 0.35 + smoothstep( 0.045, 0.0, abs( r - 0.6 ) ) * 0.75 + smoothstep( 0.03, 0.0, abs( r - 0.7 ) ) * 0.5 + ( 1.0 - smoothstep( 0.0, 0.5, far ) ) * 0.35; tone = vec3( 0.5, 0.36, 0.2 ); }
+  else if ( n.y > 0.5 && h < 0.1 ) { dirt = ( 1.0 - smoothstep( 0.05, 0.7 + mid * 0.5, far ) ) * 0.8 + smoothstep( 0.5, 0.75, big * 0.65 + mid * 0.35 ) * 0.75 + smoothstep( 0.7, 0.9, fine ) * 0.2; rough = mix( rough, 0.8, saturate( dirt ) * w * 0.7 ); wet = smoothstep( 0.72, 0.76, lvN2( p.xz * 0.6 + 41.0 ) + ( mid - 0.5 ) * 0.1 ) * smoothstep( 0.55, 0.9, w ); }
+  else { float r = lvN2( q * 4.6 + n.xz * 5.0 ) * 0.5 + lvN2( q * 14.0 ) * 0.32 + lvN2( q * 41.0 ) * 0.18; dirt = smoothstep( 0.35, 0.8, r ) * 0.6 + ( 1.0 - smoothstep( 0.0, 0.35, h ) ) * 0.4; if ( metal > 0.12 ) { float rust = smoothstep( 0.98 - w * 0.4, 1.06 - w * 0.34, r + 0.16 * ( 1.0 - smoothstep( 0.0, 0.5, h ) ) ); vec3 iron = mix( vec3( 0.2, 0.075, 0.028 ), vec3( 0.09, 0.04, 0.022 ), fine ); c = mix( c, iron, rust ); c2 = mix( c2, iron, rust ); rough = mix( rough, 0.92, rust ); } else if ( n.y > 0.7 ) { vec3 dust = vec3( 0.2, 0.185, 0.16 ); float k = w * 0.4 * ( 0.5 + 0.5 * mid ); c = mix( c, dust, k ); c2 = mix( c2, dust, k ); rough = mix( rough, 0.95, k ); } }
+  vec3 k = mix( vec3( 1.0 ), tone, saturate( dirt * w * ( 0.65 + 0.7 * fine ) * 1.25 ) );
+  if ( gLvWear.y > 0.0 ) { float m = smoothstep( 0.62, 0.8, mid * 0.45 + big * 0.35 + ( 1.0 - a ) * 0.55 + ( fine - 0.5 ) * 0.35 ) * gLvWear.y; k *= mix( vec3( 1.0 ), vec3( 0.14, 0.17, 0.1 ), m * 0.9 ); rough = mix( rough, 1.0, m ); }
+  c *= k * ( 1.0 - wet * 0.45 ); c2 *= k * ( 1.0 - wet * 0.45 ); rough = mix( rough, 0.07, wet );
+}
+#endif
+`
+const EYE = /* glsl */`
+#if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
+  if ( gEye.w > 0.0 ) { vec3 eyD = gEyeAt - vGWorld; float eyL = length( eyD ), eyK = ( 1.0 - smoothstep( gEye.w * 0.35, gEye.w, eyL ) ) / ( 1.0 + eyL * eyL * 0.16 ); 
+    #ifdef STANDARD
+      eyK *= 0.4 / ( 0.06 + 2.2 * dot( material.diffuseContribution, vec3( 0.3, 0.55, 0.15 ) ) ); // dark floors need more of it than pale walls
+    #endif
+    if ( eyK > 0.0 ) irradiance += gEye.rgb * eyK * ( 0.4 + 0.6 * saturate( dot( transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), eyD / max( eyL, 0.01 ) ) ) ) * saturate( 1.0 - ( dot( irradiance, vec3( 0.33 ) ) + dot( reflectedLight.directDiffuse, vec3( 4.0 ) ) ) * 0.9 ); }
 #endif
 `
 const POINT = /* glsl */`
@@ -129,7 +172,9 @@ let done = false
 export function patchLights() {
   if (done) return; done = true; const C = ShaderChunk as Record<string, string>, swap = (chunk: string, a: string, b: string) => { if (!C[chunk].includes(a)) throw new Error(`three.js has changed: "${a.slice(0, 60)}" is no longer in ${chunk}.`); C[chunk] = C[chunk].replace(a, () => b) }
   // Declared after three's own probe grid, whose texture and box carry the soft light.
-  C.lightprobes_pars_fragment += '\n#define LV_LIT\n' + PARS
+  C.lightprobes_pars_fragment += '\n#define LV_LIT\n' + PARS + AGE
+  // What stands still in a level shows its age; what moves does not.
+  const still = '\n#ifdef USE_FOG\nvarying float vLvStill;\n#endif\n'; C.fog_pars_vertex += still; C.lights_pars_begin = '\n#if defined( USE_FOG ) && ! defined( LV_EYE )\n#define LV_EYE\nuniform vec4 gEye; uniform vec3 gEyeAt; varying float vLvStill;\n#endif\n' + C.lights_pars_begin; C.fog_vertex += '\n#ifdef USE_FOG\n#ifdef USE_BATCHING\nvLvStill = 1.0;\n#else\nvLvStill = 0.0;\n#endif\n#endif\n'
   // Materials that take no light know nothing of the level.
   C.opaque_fragment = '#if NUM_LIGHT_PROBE_GRIDS > 0 && defined( LV_LIT )\n  outgoingLight = mix( vec3( dot( outgoingLight, vec3( 0.3, 0.59, 0.11 ) ) ), outgoingLight, 0.45 + 0.55 * lvShown ) * lvShown; if ( lvSolid ) outgoingLight = gLvCutTop.rgb;\n#endif\n' + C.opaque_fragment
   swap('lights_fragment_begin', 'IncidentLight directLight;', 'IncidentLight directLight;\n' + BEGIN)
@@ -147,4 +192,5 @@ export function patchLights() {
 			if ( lvRoof > 0.5 ) { float lvB = dot( irradiance, vec3( 0.3, 0.55, 0.15 ) ); iblRadiance *= mix( vec3( 1.0 ), irradiance / max( lvB, 1e-4 ), 0.5 ) * clamp( lvB / max( gLvMore.z, 1e-3 ), 0.04, 2.5 ); }
 		#endif
 		radiance += iblRadiance;`)
+  C.lights_fragment_maps += EYE
 }

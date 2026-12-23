@@ -45,17 +45,18 @@ export interface RayOptions {
 }
 
 // membership << 16 | filter
-const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64 }
+const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64, /** ribs, hanging lamps: nobody touches them, but cameras keep out */ eye: 128 }
 const groups = (m: number, f: number) => ((m << 16) | f) >>> 0
 export const GROUPS = {
   world: groups(L.world, 0xffff), body: groups(L.body, 0xffff), character: groups(L.character, 0xffff & ~L.ghost),
   sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor | L.land), land: groups(L.land, 0xffff), /** Unseen walls that stop whoever walks or drives, and nothing else. */ fence: groups(L.fence, L.body | L.character | L.ghost),
+  /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye),
   /** For queries: everything solid that holds a character up. */
   solidQuery: groups(0xffff, L.world | L.body | L.land), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body),
   /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
 }
 
-const _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()
+const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()
 const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
 
 /** The physics side of an entity. rb is the Rapier body, for anything not covered here. */
@@ -212,7 +213,19 @@ export class Physics {
     return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
   }
   /** Adds level geometry that belongs to no entity. */
-  addWorld(desc: RAPIER.ColliderDesc) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; return this.world.createCollider(desc) }
+  /** slim: a trunk or a post, which cameras look past. */
+  addWorld(desc: RAPIER.ColliderDesc, slim = false) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
+  private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
+  /** What stops a camera: the level, landscapes, and whatever is as big as a gate, also while it moves. Not people and creatures, trees, posts and loose things. */
+  private blocks = (c: RAPIER.Collider) => {
+    const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
+    let big = this.bulk.get(c); if (big === undefined) { const s: any = c.shape, h = s.halfExtents ? [s.halfExtents.x, s.halfExtents.y, s.halfExtents.z] : s.radius ? [s.radius, (s.halfHeight ?? 0) + s.radius, s.radius] : null; this.bulk.set(c, big = !h || h[1] > 0.3 && Math.max(h[0], h[2]) > 0.22) } return big
+  }
+  /** @internal How far a camera can move away from a place, up to max. Nothing is made: cameras ask several times a frame. */
+  room(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
+    this.flush(); this.hero = hero; this.lens.radius = thin; const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.blocks)?.time_of_impact ?? max, far = cast(GROUPS.eyeQuery)
+    return far > 0.02 ? far : cast(GROUPS.solidQuery) // whoever stands under a rib is seen as if it were not there
+  }
 
   // ---- questions ----
   private filter(o: RayOptions) {

@@ -15,7 +15,7 @@ const l = g.level(`
   rooms: { L: 'library' },                         // what a room is for
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Other letters need a legend entry: a function `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }` or `'mark'`. Storeys: an array of maps, lowest first. Rooms two to five cells wide look best.
+**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Other letters need a legend entry: a function `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }` or `'mark'`. Storeys: an array of maps, lowest first. Best: rooms two to five cells wide.
 
 | style | cell, height | rooms |
 |---|---|---|
@@ -31,19 +31,26 @@ const l = g.level(`
 | warehouse | 3, 7 | racks loading workshop |
 | scifi · station · spaceship | 4 · 4 · 3, 5 · 5 · 3.2 | bridge cargo crew core armory medbay servers mess biolab |
 | lab | 3, 3.2 | biolab servers medbay meeting |
+| **asylum** | 2.2, 3.2 | old_ward operating bathhall isolation records dispensary dayroom morgue |
+| **bunker** | 2.4, 2.9 | command barracks radio arsenal generators stores infirmary holding |
+| **outpost** (snow outside) | 2.2, 2.7 | bunkroom messhut wetlab comms coldshop coldstore genshed leader |
+| **plant** | 2.6, 4 | boilers controls pumps switchroom washroom foreman valves partstore |
+| **manor** | 2.4, 3.5 | drawing banquet master nursery library_old scullery attic music |
 | toy | 4, 4 | toytavern toystore toylibrary toysleep toyarms toytreasure toycrypt |
 | village · city | 2.5 · 3 | open air: `##` blocks become houses, `_` is grass |
 | blocks · platformer | 2 · 4 | open air: cubes, or platforms over nothing |
 
+**Real and frightening**: the five bold styles. Rooms you do not name differ by themselves. `wear` 0 (new) to 1 (abandoned) works in every style: stains, flaking paint, rust, rubble, lamps that fail; `blood` and `mould` 0 to 1 only if you ask. Power cut: `g.tween(l, { power: 0 }, 1.5)`: lamps stutter out one by one, red emergency lamps come on. Five-line example: page `looks`.
+
 **Options**: `dress` 0 to 2 (furniture), `light`, `lamps: '#f88'`, `night`, `wall`, `floor`, `roof` (materials), `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
 
-**You get** `l.at(col, row, floor)`, `l.find('E')` (places), `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)` (not behind walls), `l.nearest(p)` (place to stand), `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power` (all: `g.tween(l, { power: 0.1 }, 2)`), `l.size`, `l.remove()`.
+**You get** `l.at(col, row, floor)`, `l.find('E')` (places), `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power` (all: `g.tween(l, { power: 0.1 }, 2)`), `l.size`, `l.remove()`.
 
-Light is done. **From above** (`'top'`, `'iso'`) ceilings vanish, walls that hide the floor are cut low, other rooms are quieter (`cut: false`: not). Whoever lands behind a wall comes back.
+**From above** (`'top'`, `'iso'`) ceilings vanish, walls that hide the floor are cut low, other rooms are quieter (`cut: false`: not).
 
-**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until no `enemy` is left there and the `g.waves` that `enter` began are over. Whole dungeon: `g.dungeon({ hold: true })`.
+**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until no `enemy` is left there and the `g.waves` that `enter` began are over.
 
-**Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })` stands anywhere: `.open() .close() .lock() .unlock()`, `on('open')`. People up to 2.5 m fit, in modern ones 2.1.
+**Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })` stands anywhere: `.open() .close() .lock() .unlock()`, `on('open')`.
 
 **Drawn for you** (`at: [x, z]` levels the ground of a `g.world`):
 ```ts
@@ -57,18 +64,3 @@ const a = g.arena({ shape: 'round', r: 16, style: 'temple', gates: 3, cover: 5 }
 ```
 
 **Courses**: `g.island({ at, r, style })`, `g.platform({ at, move: [[…]], seconds, size, style, spin, falls, waits, through, belt })` carries people, ladders, ropes: docs heroes, `g.spring({ at, height })`, `g.bridge(a, b, { style: 'rope' })`, `g.stairs({ from, to })`, `g.fence(points, 'picket')`, `g.hazard('spikes' | 'saw' | 'crusher' | 'blade' | 'roller' | 'fire' | 'laser', { at, on, off, phase, move })`.
-
-**A crawl**
-```ts
-import { game } from 'geco'
-game({ title: 'Keep', controls: ['attack', 'block', 'roll'], play(g) {
-  const d = g.dungeon({ rooms: 8, hold: true, exit: (at) => g.pickup({ shape: 'star', pos: at, get: () => g.win() }),
-    enemy: (at) => { g.character('goblin', { pos: at, hp: 20, tag: 'enemy', brain: 'melee' }) } })
-  g.character('knight_m', { pos: d.start, control: true, hp: 100, fight: true })
-} })
-```
-**A climb**
-```ts
-g.island({ at: [0, 0, 0], r: 6 }); g.character('toy_knight', { pos: [0, 0, 0], control: true })
-for (let i = 0; i < 12; i++) g.platform({ at: [Math.sin(i) * 3, 1 + i, 8 + i * 4] })
-```

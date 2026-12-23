@@ -12,13 +12,15 @@ export interface Surf {
   /** Large soft differences of tone, 0..1. */ tone?: number
   /** Puddles and damp on floors, 0..1. */ wet?: number
   /** Moss in the damp places, 0..1. */ moss?: number
+  /** Paint that flakes off in patches, 0..1, and the colour of what is under it. */ peel?: number; under?: Tint
+  /** The green paint of a scanned surface takes the tint; its rust stays rust. */ repaint?: boolean
   opacity?: number; both?: boolean; /** Holes where the map is empty. */ cut?: boolean
   /** Only the relief of the map, not its colours: smooth paint on plaster. */ plain?: boolean
   /** Laid on from three sides, for rock without a flat side. */ solid?: boolean
   /** Windows of a facade that light up at night: columns and rows in one repeat, the middle of the first one, and half their size as part of a cell. */ windows?: [number, number, number, number, number, number]
 }
 const EXTRA_PARS = /* glsl */`
-uniform vec4 uSurf; uniform vec3 uDirt; uniform vec4 uWin; uniform vec2 uWinS;
+uniform vec4 uSurf; uniform vec4 uPeel; uniform float uRepaint; uniform vec3 uDirt; float gSfPeel = 0.0; uniform vec4 uWin; uniform vec2 uWinS;
 float sfHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 13.7 ); }
 float sfNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( sfHash( i ), sfHash( i + vec2( 1, 0 ) ), f.x ), mix( sfHash( i + vec2( 0, 1 ) ), sfHash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
 float gSfWet = 0.0;
@@ -62,14 +64,16 @@ export class Surfaces {
     if (s.opacity !== undefined && s.opacity < 1) { m.transparent = true; m.opacity = s.opacity; m.depthWrite = false }
     if (s.both) m.side = 2
     if (s.cut) m.alphaTest = 0.5
-    const win = s.windows; if (s.grime || s.tone || s.wet || s.moss || tri || win) {
-      const u = { uSurf: { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }, uDirt: { value: new Color('#3b3226') }, uWin: { value: new Vector4(...(win ?? [1, 1, 0, 0]).slice(0, 4)) }, uWinS: { value: new Vector2(win?.[4] ?? 0, win?.[5] ?? 0) } }, base = m.onBeforeCompile
+    const win = s.windows; if (s.grime || s.tone || s.wet || s.moss || s.peel || s.repaint || tri || win) { const un = toColor(s.under ?? '#a39a88', new Color())
+
+      const u = { uRepaint: { value: s.repaint ? 1 : 0 }, uPeel: { value: new Vector4(un.r, un.g, un.b, s.peel ?? 0) }, uSurf: { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }, uDirt: { value: new Color('#3b3226') }, uWin: { value: new Vector4(...(win ?? [1, 1, 0, 0]).slice(0, 4)) }, uWinS: { value: new Vector2(win?.[4] ?? 0, win?.[5] ?? 0) } }, base = m.onBeforeCompile
       m.onBeforeCompile = function (this: any, sh: any, r: any) {
         base.call(this, sh, r); Object.assign(sh.uniforms, u)
         if (tri) { Object.assign(sh.uniforms, tri); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', TRI_COLOR + '\n#include <map_fragment>').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + TRI_NORMAL).replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\nuniform sampler2D triMap; uniform sampler2D triNor; uniform vec2 triK;') }
         if (win) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + WINDOWS)
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + EXTRA_PARS)
           .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
+{ float rpG = uRepaint * smoothstep( -0.01, 0.05, diffuseColor.g - diffuseColor.r ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.3 + 3.2 * dot( diffuseColor.rgb, vec3( 0.2, 0.6, 0.2 ) ) ) * 0.8 * diffuse, rpG ); }
 #ifdef USE_FOG
   { vec3 sfG = normalize( cross( dFdx( vGWorld ), dFdy( vGWorld ) ) ); if ( ! gl_FrontFacing ) sfG = - sfG; float up = abs( sfG.y ); vec2 q = up > 0.5 ? vGWorld.xz : vec2( vGWorld.x + vGWorld.z, vGWorld.y );
     float big = sfNoise( q * 0.23 + 7.3 ) * 0.6 + sfNoise( q * 0.71 ) * 0.4, fine = sfNoise( q * 3.1 ), low = 0.0, side = 1.0;
@@ -79,10 +83,12 @@ export class Surfaces {
     diffuseColor.rgb *= 1.0 + uSurf.y * ( big - 0.5 ) * 0.9;
     float dirt = uSurf.x * saturate( max( low, side * 0.8 ) * ( 0.55 + 0.6 * fine ) + max( big - 0.62, 0.0 ) * 1.2 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * uDirt * 2.2, dirt * 0.8 );
     if ( uSurf.w > 0.0 ) { float ms = uSurf.w * smoothstep( 0.42, 0.72, big * 0.7 + max( low, side ) * 0.45 + fine * 0.18 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.09, 0.135, 0.035 ) * ( 0.6 + 0.9 * fine ), ms * 0.8 ); }
+    if ( uPeel.w > 0.0 ) { vec2 pq = q + ( vec2( sfNoise( q * 6.0 ), sfNoise( q * 6.0 + 31.0 ) ) - 0.5 ) * 0.16; float pn = sfNoise( pq * 0.9 + 13.0 ) * 0.52 + sfNoise( pq * 2.7 ) * 0.3 + sfNoise( pq * 11.0 ) * 0.12 + sfNoise( pq * 34.0 ) * 0.06 + low * 0.06, pt = 0.92 - uPeel.w * 0.42, pw = 0.006 + fwidth( pn ) * 0.7; gSfPeel = smoothstep( pt - pw, pt + pw, pn );
+      float shade = smoothstep( pt + 0.05, pt, pn ), deep = smoothstep( pt + 0.12, pt + 0.14, pn ) * step( 0.5, sfNoise( q * 0.6 + 70.0 ) ); vec3 un = uPeel.rgb * ( 0.62 + 0.5 * fine + 0.25 * sfNoise( q * 24.0 ) ) * ( 1.0 - 0.45 * shade ); un = mix( un, vec3( 0.2, 0.105, 0.07 ) * ( 0.6 + 0.6 * sfNoise( q * 17.0 ) ), deep ); diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 + 0.3 * smoothstep( pt - 0.03, pt, pn ) ), un, gSfPeel ); }
     if ( uSurf.z > 0.0 && up > 0.5 ) gSfWet = uSurf.z * smoothstep( 0.5, 0.56, big * 0.86 + ( 1.0 - fine ) * 0.1 + side * 0.05 ); diffuseColor.rgb *= 1.0 - 0.45 * gSfWet; }
 #endif`)
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.06, gSfWet );')
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( mix( normal, nonPerturbedNormal, gSfWet * 0.94 ) );')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( mix( roughnessFactor, 0.95, gSfPeel ), 0.06, gSfWet );')
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( mix( normal, nonPerturbedNormal, gSfWet * 0.94 ) );\n#ifdef USE_FOG\n if ( uPeel.w > 0.0 ) { vec3 pX = dFdx( - vViewPosition ), pY = dFdy( - vViewPosition ), pA = cross( pY, nonPerturbedNormal ), pB = cross( nonPerturbedNormal, pX ); float pD = dot( pX, pA ); vec2 pH = vec2( dFdx( gSfPeel ), dFdy( gSfPeel ) ) * - 0.0035; vec3 pG = sign( pD ) * ( pH.x * pA + pH.y * pB ); normal = normalize( max( abs( pD ), 1e-9 ) * normal - pG ); }\n#endif')
       }
       m.customProgramCacheKey = () => tri ? 'geco-rock' : win ? 'geco-facade' : 'geco-surface'
     }
@@ -112,6 +118,23 @@ export function liquid(kind: Liquid): MeshStandardMaterial {
 #endif`)
   }
   m.customProgramCacheKey = () => `geco-liquid-${hot ? 'hot' : L.wave}`; liquids.set(kind, m); return m
+}
+const views = new Map<string, MeshStandardMaterial>()
+/** What one sees through a window at night, endlessly far away: a moonlit sky over a wood, driving snow, or a works yard with chimneys. */
+export function nightView(kind: 'wood' | 'snow' | 'yard'): MeshStandardMaterial {
+  let m = views.get(kind); if (m) return m; m = new MeshStandardMaterial({ color: 0, roughness: 1 }); m.name = 'view'; const base = m.onBeforeCompile
+  m.onBeforeCompile = function (this: any, sh: any, r: any) {
+    base.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + EXTRA_PARS)
+      .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+#ifdef USE_FOG
+  { vec3 d = normalize( vGWorld - cameraPosition ); float a = atan( d.x, d.z ) * 6.0, e = d.y / max( length( d.xz ), 0.05 ); float cl = sfNoise( vec2( a * 0.7 + gTime * 0.02, e * 5.0 ) ) * 0.6 + sfNoise( vec2( a * 2.1 + gTime * 0.03, e * 13.0 ) ) * 0.4;
+    vec3 c = mix( vec3( 0.05, 0.075, 0.115 ), vec3( 0.012, 0.02, 0.04 ), saturate( e * 1.4 ) ) * ( 0.5 + 1.1 * cl );
+    ${kind === 'yard' ? 'float b = floor( a * 1.7 ), hh = 0.02 + 0.16 * sfHash( vec2( b, 3.0 ) ) + ( sfHash( vec2( b, 9.0 ) ) > 0.72 && abs( fract( a * 1.7 ) - 0.5 ) < 0.13 ? 0.42 : 0.0 ); c = mix( c, vec3( 0.006, 0.008, 0.011 ), smoothstep( hh + 0.004, hh - 0.004, e ) ); if ( e < hh && e > -0.05 && sfHash( floor( vec2( a * 15.0, e * 60.0 ) ) ) > 0.965 ) c = vec3( 0.32, 0.19, 0.07 );' : `for ( int i = 0; i < 3; i ++ ) { float k = float( i ), s = 5.0 - k * 1.3, x = a * s + k * 17.0, f = abs( fract( x ) - 0.5 ) * 2.0, t = sfHash( vec2( floor( x ), k ) ), hh = 0.13 - k * 0.07 + ( 0.05 + 0.2 * t ) * ( 1.0 - f ) * ( 0.75 + 0.25 * step( 0.4, fract( e * ( 32.0 - k * 7.0 ) + f * 1.3 ) ) ) * ( 1.0 + k * 0.25 ); c = mix( c, mix( vec3( 0.022, 0.034, 0.05 ), vec3( 0.003, 0.005, 0.007 ), k * 0.5 ), smoothstep( hh + 0.006, hh - 0.006, e ) ); }`}
+    ${kind === 'snow' ? 'for ( int i = 0; i < 4; i ++ ) { float k = float( i ), z = 9.0 + k * 9.0; vec2 p = vec2( a * z * 0.28 + gTime * ( 1.6 - k * 0.2 ) + k * 3.0, e * z * 1.6 + gTime * 1.1 ), i2 = floor( p ), f = fract( p ) - 0.5; c += vec3( 0.2, 0.24, 0.3 ) * smoothstep( 0.16, 0.02, length( f - ( vec2( sfHash( i2 ), sfHash( i2 + 7.0 ) ) - 0.5 ) * 0.6 ) ) * step( 0.45, sfHash( i2 + 3.0 ) ); } c = mix( c, vec3( 0.06, 0.08, 0.11 ), 0.35 );' : ''}
+    totalEmissiveRadiance = c * 1.5; }
+#endif`)
+  }
+  m.customProgramCacheKey = () => 'geco-view-' + kind; views.set(kind, m); return m
 }
 let stars: MeshStandardMaterial | undefined
 /** What one sees through a window in space: stars, a band of milky light and a far nebula, all endlessly far away. */

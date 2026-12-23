@@ -6,14 +6,16 @@ import type { Level } from './level'
 import type { Band, Molding, Paint, Skin } from './shell'
 import type { Surf } from './surface'
 import type { Town } from './town'
-import { ceilingLights, clouds, panelLights, wallLights } from './themes'
+import { GRIM } from './grim'
+import { ceilingLights, wallLights } from './hang'
+import { clouds, panelLights } from './themes'
 
 export interface Mood { /** Haze per metre, and the colour of the air. */ haze: number; air: Tint; /** Light that is everywhere. */ fill: Tint; fillPower: number; /** How strongly surfaces pass light on; 1 is as in nature. */ bounce?: number; /** Colour of an open sky above. */ sky?: Tint }
 export interface Style {
-  about: string; /** Furniture of what time. */ era?: 'old' | 'new' | 'next' | 'toy'; skin: Skin; mood: Mood; /** What footsteps sound like. */ ground: string; ambience?: string
+  about: string; /** How worn it is unless the map says so, 0 to 1. */ wear?: number; /** Furniture of what time. */ era?: 'old' | 'new' | 'next' | 'toy'; skin: Skin; mood: Mood; /** What footsteps sound like. */ ground: string; ambience?: string
   door?: DoorLook; doorColor?: Tint; /** Doors that need a key. */ locked?: DoorLook
   lamps?: { tone?: Tint; power?: number; range?: number }; /** The lamp that * stands for. Default 'brazier'. */ star?: string
-  windows?: { glass?: Tint; glow?: Tint; power?: number; /** Daylight that comes in. */ light?: Tint; strength?: number; bar?: Surf; /** Sunbeams: colour, strength, height of the sun in radians. */ sun?: { color: Tint; power: number; high?: number }; /** How dusty the air in them is. */ shafts?: number; /** Stars outside. */ space?: boolean }
+  windows?: { glass?: Tint; glow?: Tint; power?: number; /** Daylight that comes in. */ light?: Tint; strength?: number; bar?: Surf; /** Sunbeams: colour, strength, height of the sun in radians. */ sun?: { color: Tint; power: number; high?: number }; /** How dusty the air in them is. */ shafts?: number; /** Stars outside. */ space?: boolean; /** Night outside, seen through the glass. */ view?: 'wood' | 'snow' | 'yard' }
   light(d: Dresser): void
   /** Kinds of rooms and how common they are. */ rooms: Record<string, number>; corridor?: string
   /** Kinds of rooms that have surfaces of their own. */ paint?: Record<string, Paint>
@@ -234,6 +236,7 @@ const table = {
     town: { kind: 'city', houses: ['building_bank', 'building_brick_large', 'building_brick_medium', 'building_brick_small', 'building_corner', 'building_depot', 'building_flats_1', 'building_flats_2', 'building_office_1', 'building_office_2', 'building_shop_1', 'building_shop_2'], lot: 11.5, kerb: 0.14, walk: { map: 'paving_slabs', tile: 3, tint: '#d4d2cc', tone: 0.2, grime: 0.3 }, road: { map: 'asphalt', tile: 4, tint: '#b8babf', tone: 0.35, wet: 0.12 }, park: { map: 'grass_lawn', tile: 3, tone: 0.3 }, land: { map: 'asphalt', tile: 6, tint: '#b8babf', tone: 0.4 }, roof: 'flat', tiles: { map: 'city/slate', tile: 3, tint: '#b8bcc4' }, gable: { map: 'brick_red', tile: 2, tint: '#e6d2c6' }, beam: { map: 'concrete', tint: '#cfccc4' } },
     light(d) { ceilingLights(d, 'pendant', 5, { power: 0.62 }) }, rooms: { living: 1.4, kitchen: 1, bedroom: 1.2, desks: 1, store: 1, lounge: 0.8, dining: 0.6 }, corridor: 'hallway',
   },
+  ...GRIM,
 } satisfies Record<string, Style>
-export type LevelStyle = 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'
+export type LevelStyle = 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'
 export const STYLES: Record<string, Style> = table
