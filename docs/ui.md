@@ -17,13 +17,12 @@ game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: '
 | menu | |
 |---|---|
 | `levels` | how many, names, or `[{ id, label, facts?, scene?, params? }]` → `params.level`. Stars and records are kept |
-| `modes` | `['Story', 'Endless']` or `[{ id, label, text, icon, scene?, params?, alone? }]` → `params.mode`; `alone: true` is for one person, without lobby and computer players: practice, time trial |
+| `modes` | `['Story', 'Endless']` or `[{ id, label, text, icon, scene?, params?, alone? }]` → `params.mode`; `alone`: one person, no lobby, no computers |
 | `options` | your own settings; read `g.option('difficulty')` |
 | `picks` | what each player chooses first: `{ hero: { label, items: [{ id, label, text, model, stats, locked }] } }` → `player.data.hero`. With `model` everybody turns on a stage |
 | `items` | your own title buttons: `[{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ … }) }]` |
 | `howto` | what it is about, then what is good to know. Moves, goal and finds have cards already; a sentence with `[dash]` goes on that button's card. Own cards: `{ title, icon, text }` |
-| `credits` | extra lines |
-| `words` | instead of the built-in ones: `{ play: 'Spielen' }`; a wrong name lists them all |
+| `credits` `words` | extra lines; instead of the built-in ones: `{ play: 'Spielen' }` |
 
 **Cards know the save**: `text`, `note`, `locked` and `facts` may be functions: `locked: (save) => save.gems >= 5 ? false : 'Find 5 gems'`. `best: { Time: 24.6 }` in `g.win` keeps the record and shows it there (less is better for times, moves …); `g.best('Time')` reads it.
 
