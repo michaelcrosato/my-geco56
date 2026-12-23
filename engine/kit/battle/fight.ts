@@ -69,7 +69,7 @@ export class Battle {
     if (o.music !== false) try { (g as any).music?.(o.music ?? this.stage.P.music) } catch { /* no music in this build */ } try { (g as any).ambience?.(this.stage.P.ambience) } catch { /* not packed */ }
     if (!g.demo && !(['pointer', 'confirm'] as const).every((a) => (g.config.controls as any)?.[a])) warn('g.battle() needs controls for pointing.', 'Write game({ controls: battleControls(), … }) with import { game, battleControls } from \'geco\'.')
     for (const a of ['confirm', 'cancel', 'next', 'undo', 'speed', 'endturn', 'skill', 'turnview', 'danger']) if (g.inputs.index.has(a)) g.inputs.button(a, { show: false })
-    g.update((dt) => this.tick(dt)); g.frame((dt) => this.frame(dt)); g.onEnd(() => { this.menuOpen?.(); this.sends.clear() }); for (const p of g.players) if (!p.bot) void this.listen(p)
+    g.update((dt) => { this.figures.tick(dt); this.stage.tick(dt, this.eye, this.spot, this.watchCells); this.tick(dt) }); g.frame((dt) => this.frame(dt)); g.onEnd(() => { this.menuOpen?.(); this.sends.clear() }); for (const p of g.players) if (!p.bot) void this.listen(p)
     if (g.demo) { this.started = true; this.hud.el.style.display = 'none' } else void this.open(!!saved && !saved.over)
   }
   /** Everybody on one side who still stands. */
@@ -219,7 +219,7 @@ export class Battle {
 
   // ---- pictures
   private frame(dt: number) {
-    const g = this.g; if (this.stale && !g.demo) this.refresh(); this.figures.frame(dt); if (this.camera) this.film(dt); this.stage.frame(dt, this.eye, this.spot, this.watchCells)
+    const g = this.g; if (this.stale && !g.demo) this.refresh(); if (this.camera) this.film(dt); this.stage.frame()
     if (!g.demo) { const a = g.render.toScreen(this.stage.at(0)), b = g.render.toScreen(this.stage.at(1)); this.hud.scale = Math.hypot(a.x - b.x, a.y - b.y) / 62 / g.ui.u; this.hud.frame((id) => { const f = this.figures.of(id); return f && !f.gone && !f.u.down ? { pos: f.e.pos, up: f.tall + 0.18 } : null }); if (this.g.time > this.hinted && this.hinted > 0) { this.hinted = -9; this.stale = true } }
   }
   private film(dt: number) {

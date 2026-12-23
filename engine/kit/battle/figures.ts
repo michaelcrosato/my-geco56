@@ -46,7 +46,7 @@ export class Figures {
   private wait(s: number) { return this.speed && !this.skipping ? this.g.wait(s / this.speed) : Promise.resolve() }
   private async tween(o: any, to: any, s: number, how: any = {}) { if (!this.speed || this.skipping) { if (how.step) how.step(1); else Object.assign(o, to); return } await this.g.tween(o, to, s / this.speed, how) }
   private hitAt(f: Figure, name: string, speed: number) { try { return Math.min(0.75, (f.e.timing?.(name).hit ?? 0.35) / speed) } catch { return 0.3 } }
-  frame(dt: number) {
+  tick(dt: number) {
     for (const f of this.all.values()) { if (f.gone) continue; f.e.yaw = dampAngle(f.e.yaw, f.want, 16, dt); if (!f.moving) f.e.vel?.set?.(0, 0, 0); f.ring.position.set(f.e.pos.x, this.floor(f) + 0.05, f.e.pos.z); (f.ring.material as MeshBasicMaterial).opacity = f.u.side === 'hero' && !f.u.act && f.u.left < 1 ? 0.3 : 0.95; if (f.k && this.r.kinds[f.k]?.model === 'model:turret') { const t = this.r.unit(f.u.id); void t } }
   }
   private floor(f: Figure) { const i = this.stage.cellAt(f.e.pos.x, f.e.pos.z); return i >= 0 ? Math.min(this.stage.y(i), f.e.pos.y + 0.02) : f.e.pos.y }
