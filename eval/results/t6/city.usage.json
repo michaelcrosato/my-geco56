@@ -1,0 +1,24 @@
+{
+  "arm": "engine",
+  "brief": "city",
+  "label": "t6",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "exit": 0,
+  "ok": true,
+  "minutes": 40.9,
+  "turns": 103,
+  "outputTokens": 253380,
+  "thinkingTokens": 64763,
+  "inputTokens": 118,
+  "cacheWriteTokens": 481559,
+  "cacheReadTokens": 16676879,
+  "costUsd": 12.26,
+  "tools": {
+    "Bash": 67,
+    "Read": 35
+  },
+  "denials": 0,
+  "totalTokens": 17411936,
+  "gameBytes": 20687577
+}
