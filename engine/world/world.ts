@@ -22,6 +22,7 @@ import { Plants, type PlantRule, type Taken } from './plants'
 import { SPECIES } from './species'
 import { Terrain } from './terrain'
 import { REAL, REAL_NAMES, realBiome } from './real'
+import { REAL_PLACES, roadside, type RoadsideOptions } from './places'
 import { Ripples } from './ripples'
 import { installBoard } from './board'
 export { Board } from './board'
@@ -30,6 +31,7 @@ import { Water, courseOf, inspect, type WaterOptions } from './water'
 
 export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark }
 export type { WaterArea, WaterOptions } from './water'
+export type { RoadsideOptions }
 export { World, Water }
 export interface FlatOptions {
   /** The middle. */ at: Place
@@ -83,6 +85,7 @@ export interface WorldOptions {
   /** 'hero' is painterly; 'real' is photo-scanned, to go with real_ people and things (forest, pinewood, autumn, snow, tundra, swamp, farmland, beach, desert, canyon, graveyard); 'toy' is plain and rounded, to go with toy_ and low_ models. */
   style?: 'hero' | 'real' | 'toy'
 }
+export interface SiteOptions { /** Turn in radians; 0 looks along +Z. A pier finds the water by itself. */ rot?: number }
 export interface GroundOptions {
   /** The open ground. */ ground?: string
   /** Paths, such as 'cobblestone' or 'gravel'. */ path?: string
@@ -145,7 +148,7 @@ class World extends Scenery {
   /** Where the landmarks stand. */ readonly landmarks: Landmark[] = []
   /** Objects that belong to the landscape. */ readonly root = new Object3D()
   /** Milliseconds each part took to make. */ readonly timing: Record<string, number> = {}
-  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null
+  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false
 
   constructor(readonly g: Game, o: WorldOptions) {
     const real = o.style === 'real', name = o.biome ?? (real ? 'forest' : 'meadow'), painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
@@ -156,7 +159,7 @@ class World extends Scenery {
     land.sculpt(); lap('land', timing); g.terrainHeight = (x, z) => terrain.height(x, z)
     const toy = o.style === 'toy', ground = new Ground(g, terrain, o.materials ? dressed(g, b.ground, o.materials) : b.ground, level ?? -1e4, toy); lap('ground', timing)
     super(new Plants(g, terrain, ground, { crystals: b.crystals, mossy: b.mossy, glow: b.glow, toy }))
-    this.timing = timing; this.biome = name; this.def = b; this.size = size; this.seed = seed; this.terrain = terrain; this.land = land; this.ground = ground; this.levels = level; this.quality = g.render.quality.name; this.grassAmount = o.grass ?? 1
+    this.timing = timing; this.real = real; this.biome = name; this.def = b; this.size = size; this.seed = seed; this.terrain = terrain; this.land = land; this.ground = ground; this.levels = level; this.quality = g.render.quality.name; this.grassAmount = o.grass ?? 1
     this.root.name = 'world'; g.scene.add(this.root); this.root.add(terrain.build(ground.material))
     if (o.landmarks !== false) this.raise(Array.isArray(o.landmarks) ? o.landmarks : b.sights, Array.isArray(o.landmarks)); for (const f of land.o.flat ?? []) this.plants.take({ x: f.x, z: f.z, r: f.r + 0.5, site: true }); lap('landmarks', timing)
     const small = (r: PlantRule) => r.per * ([r.what].flat().every((w) => (this.plants.look(w)?.room ?? 0.4) < (real ? 0.79 : 0.95)) ? o.details ?? 1 : o.trees ?? 1); if (b.frame && (o.trees ?? 1) > 0) this.plants.frame(b.frame, 5, land, seed); this.plants.grow(b.plants.map((r) => ({ ...r, per: small(r) })), land, seed, 1); lap('plants', timing)
@@ -197,11 +200,15 @@ class World extends Scenery {
     const { g, land, terrain } = this, rng = new Rng(`landmarks/${this.seed}`), list = asked ? names : names.slice(0, Math.max(land.sights.length, 0)), toy = this.plants.toy, y = this.height, spots = [...land.sights]
     for (let tries = 0; spots.length < list.length && tries < 200; tries++) { const a = rng.range(0, 6.283), d = terrain.half * rng.range(0.32, 0.76), x = Math.round(Math.sin(a) * d), z = Math.round(Math.cos(a) * d); if (land.out(x, z) < -10 && (this.levels === null || y(x, z) > this.levels + 0.7) && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 24) && terrain.read(1, x, z) < 0.1) spots.push({ x, z }) }
     list.forEach((n, i) => {
-      const s = spots[i]; if (!s) return; const L = pickNamed(LANDMARKS, n, 'landmark', 'g.world'), yaw = Math.round(Math.atan2(-s.x, -s.z) * 100) / 100 + rng.range(-0.25, 0.25)
+      const s = spots[i]; if (!s) return; if (this.real) { this.set(n, s.x, s.z, Math.atan2(-s.x, -s.z)); return } const L = pickNamed(LANDMARKS, n, 'landmark', 'g.world'), yaw = Math.round(Math.atan2(-s.x, -s.z) * 100) / 100 + rng.range(-0.25, 0.25)
       if (L.level) { land.level(s.x, s.z, L.level, L.level + 7, Math.max(land.mean(s.x, s.z, L.level), (this.levels ?? -1e9) + 0.8)) }
       if (L.level) terrain.each(s.x - L.level, s.z - L.level, s.x + L.level, s.z + L.level, (k, x, z) => { const d = Math.hypot(x - s.x, z - s.z); terrain.mask[k * 4 + 3] = Math.min(terrain.mask[k * 4 + 3], 255 * smooth(L.level! * 0.35, L.level!, d + noise2(x / 3, z / 3, 5))) })
       Shape.toy = toy; plainStone(g.render.quality.name === 'low' && !g.net?.enabled); try { L.make({ g, plants: this.plants, land, water: (w) => { const q = new Water(g, w, terrain); waters.push(q); return q }, stone: this.plants.stone, flora: this.plants.flora, root: this.root, rng, y, low: this.levels, toy }, s.x, s.z, yaw) } finally { Shape.toy = false } this.plants.take({ x: s.x, z: s.z, r: L.r * 0.8 }); this.landmarks.push({ name: n, x: s.x, z: s.z, r: L.r })
     })
+  }
+  private set(name: string, x: number, z: number, yaw: number) {
+    const L = pickNamed(REAL_PLACES, name, 'place', this.real ? "g.world({ style: 'real', landmarks })" : 'world.place'), low = this.levels; if (L.level) this.land.level(x, z, L.level, L.level + 7, Math.max(this.land.mean(x, z, L.level), (low ?? -1e9) + 0.8)); this.plants.clear(x, z, L.r * 0.9); this.plants.take({ x, z, r: L.r * 0.8 }); if (L.level) this.mow(x, z, L.level * 0.8, 0)
+    L.make({ g: this.g, rng: new Rng(`place/${this.seed}/${name}/${Math.round(x)}/${Math.round(z)}`), y: this.height, low }, x, z, yaw); this.landmarks.push({ name, x, z, r: L.r }); return this.landmarks[this.landmarks.length - 1]
   }
   /** Unseen walls where the land already stops people. */
   private fence() {
@@ -281,6 +288,14 @@ class World extends Scenery {
     const w = o.width ?? 3, p = points.map((q) => { const v = toVec(q, new Vector3(), undefined, 'world.path'); return { x: v.x, z: v.z } }); this.land.trail(p, w); const line = this.land.trails[this.land.trails.length - 1].pts
     for (const t of [...this.plants.taken]) if (t.item && line.some((q) => (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < (w * 0.5 + t.r * 0.7) ** 2)) this.plants.remove(t)
     this.terrain.along(line, w, (k, d) => { const m = this.terrain.mask; m[k * 4 + 3] = Math.min(m[k * 4 + 3], 255 * smooth(w * 0.35, w * 0.8, d)) }); for (const q of line) this.plants.settle(q.x, q.z, w * 0.5 + 6); this.touch(true); return this
+  }
+  /** Builds a place of scanned wood and iron on level ground: a 'cabin' one can enter, a 'camp' with tents and a fire, a 'pier' that starts at the bank and runs out over the water. rot 0: its front looks along +Z. */
+  place(name: 'cabin' | 'camp' | 'pier', at: Place, o: SiteOptions = {}): Landmark { check(o, 'SiteOptions', 'world.place'); const p = toVec(at, new Vector3(), undefined, 'world.place at'), l = this.set(name, p.x, p.z, o.rot ?? 0); this.plants.settle(p.x, p.z, 20); this.touch(true); return l }
+  /** A road for cars along some points, with puddles, and with poles and wires beside it. world.path makes a plain one. */
+  road(points: Place[], o: RoadsideOptions = {}) {
+    check(o, 'RoadsideOptions', 'world.road'); const w = o.width ?? 4.5; this.path(points, { width: w }); const line = this.land.trails[this.land.trails.length - 1].pts, rng = new Rng(`road/${this.seed}/${Math.round(line[0].x)}/${Math.round(line[0].z)}`); let run = 8, n = 0
+    if (o.puddles !== false) line.forEach((p, i) => { if (i) run -= Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z); if (run > 0 || i < 2 || i > line.length - 3 || n >= 7) return; run = rng.range(9, 20); const q = line[i + 1], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, off = (rng.next() < 0.5 ? -1 : 1) * w * 0.19; if (this.slope(p.x, p.z) > 0.09) return; n++; waters.push(this.pour({ area: { at: [p.x + (q.z - p.z) / l * off, p.z - (q.x - p.x) / l * off], r: rng.range(0.6, 1.05) }, depth: 0.09, plants: false, color: '#6d6455', deep: '#3f382d', clear: 0.25 })) })
+    roadside(this.g, line, w, { ...o, poles: o.poles ?? this.real }, this.height, (x, z, r) => { this.plants.clear(x, z, r); this.plants.take({ x, z, r }) }); return this
   }
   // ---- water ----
   /** @internal Water that belongs to the land: a pool or a stream digs its bed, a sea floods what lies below it. */
@@ -414,7 +429,7 @@ export const worldPlugin: Plugin = {
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneReady(g) { overhead(g); live?.settle() },
-  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (waters.length) { float(g, dt); plunge(g) } },
+  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.clock.tick === 30 && g.tool.catalog) mixed(g); if (waters.length) { float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     if (!live && !loose && !waters.length && !fields.length) return
     const cams = g.render.rigs.map((r) => r.three); eyes.length = 0
@@ -426,6 +441,11 @@ export const worldPlugin: Plugin = {
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
+/** Scanned people in a painted wood look like stickers: say that the wood exists scanned as well. */
+function mixed(g: Game) {
+  if (!live || live.real || live.plants.toy || !REAL[live.biome] || !['horror', 'cinematic', 'noir'].includes(g.render.lookName)) return; const e = g.entities.find((x) => /^real_/.test((x as any).modelName ?? '') || /^real_/.test(x.name ?? '')); if (!e) return
+  warn(`"${(e as any).modelName ?? e.name}" is photo-scanned, but the ${live.biome} around it is painted.`, `Add style: 'real' for a scanned ${live.biome}: g.world({ biome: '${live.biome}', style: 'real' }).`)
+}
 /** A game seen from above or from the side opens its wood towards the camera once. Not online, where every machine must keep the same trees whatever its own view is. */
 function overhead(g: Game) {
   const r = g.render.rigs[0]; if (!live || opened === live || g.net?.enabled || !r || (r.mode !== 'iso' && r.mode !== 'top' && r.mode !== 'side')) return

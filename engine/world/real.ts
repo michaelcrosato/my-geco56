@@ -23,7 +23,7 @@ export const REAL: Partial<Record<BiomeName, RealDef>> = {
     sky: { hdri: 'sky_summer', motes: [], time: 10, weather: 'fair', haze: 1.3 },
   },
   pinewood: {
-    ground: { layers: { a: S('pine_needles', '#5a4330', 'leaves', 2.6), b: S('moss', '#4a5530', 'grass', 2.4), cliff: S('rock_grey', '#6a6b67', 'rock', 5), path: S('forest_soil', '#5a4a3a', 'path', 2.8), shore: S('gravel', '#66625a', 'gravel', 2.6), top: S('snow', '#dfe5ee', 'snow', 4) }, top: [48, 26], tints: ['#d8d8d0', '#f6efe2'] },
+    ground: { layers: { a: S('pine_needles', '#5a4330', 'leaves', 2.6), b: S('moss', '#4a5530', 'grass', 2.4), cliff: S('rock_grey', '#6a6b67', 'rock', 5), path: S('gravel', '#746b5e', 'path', 2.6), shore: S('gravel', '#66625a', 'gravel', 2.6), top: S('snow', '#dfe5ee', 'snow', 4) }, top: [48, 26], tints: ['#d8d8d0', '#f6efe2'] },
     plants: [edge([...FIR, ...PINE], 280), wood([...PINE, ...PINE, ...FIR], 250), { what: FIR_S, per: 120, clump: [30, 0.45], beyond: 0.6, scale: [0.5, 1.2] }, { what: MOSSY, per: 34, slope: [0, 1.4], scale: [0.45, 1.8] }, { what: ['real_cliff_2'], per: 2, slope: [0.3, 1.6], scale: [0.8, 1.2] }, { what: FALLEN, per: 6, scale: [0.8, 1.1] }, { what: STUMP, per: 9 }, { what: FERN, per: 1200, clump: [24, 0.5], scale: [0.9, 1.6] }, { what: TUFT, per: 1200, clump: [20, 0.5], scale: [0.9, 1.5], path: 0.4 }, ...litter(130)],
     grass: [], frame: [...PINE, ...FIR], leaf: ['#162019', '#34443a'], tone: { color: '#57686a', deep: '#141f26', clear: 2 }, cover: 0.4, patchy: 0.8,
     sky: { motes: [], time: 7.6, weather: 'fog', amount: 0.2, haze: 0.9 },

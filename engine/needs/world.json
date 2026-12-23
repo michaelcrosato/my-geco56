@@ -42,7 +42,6 @@
    "material:pine_needles",
    "material:moss",
    "material:rock_grey",
-   "material:forest_soil",
    "material:gravel",
    "material:snow",
    "model:real_fir_1",
@@ -288,6 +287,39 @@
    "model:real_branch_1",
    "model:real_branch_2",
    "model:real_branch_3"
+  ],
+  ".world+cabin": [
+   "material:planks_old",
+   "material:log_wall",
+   "material:concrete_worn",
+   "material:metal_corrugated_rusty",
+   "model:real_bucket_wood_1",
+   "model:real_lantern_oil",
+   "model:real_axe_wood",
+   "model:real_stove_barrel",
+   "model:real_bed_iron",
+   "model:real_table_wood"
+  ],
+  ".world+camp+real": [
+   "material:fabric_canvas",
+   "material:burlap",
+   "model:real_bucket_wood_1",
+   "model:real_lantern_oil",
+   "model:real_axe_wood",
+   "model:real_fire_pit",
+   "model:real_log_dead_1",
+   "model:real_log_dead_2",
+   "model:real_kettle",
+   "model:real_crate_military"
+  ],
+  ".world+pier": [
+   "material:planks_old",
+   "material:wood_dark",
+   "model:real_bucket_wood_1"
+  ],
+  ".road": [
+   "model:real_power_pole_2",
+   "material:wood_dark"
   ]
  }
 }
