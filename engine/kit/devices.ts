@@ -2,13 +2,13 @@
 import { MeshBasicMaterial, Object3D, SphereGeometry, Mesh, Vector3, Color } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
-import { check, fail, pickNamed } from '../core/errors'
+import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, toVec, type Place } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
 import type { Character } from '../char/character'
 import { ringOf } from './combat'
 import { glints } from './supplies'
-import { askCode, online } from './code'
+import { askCode, codeOf, online } from './code'
 
 interface Kind { /** Width, height, depth. */ size: [number, number, number]; /** Hangs on the wall this high, measured to its middle. */ hung?: number; label: string; hold?: number; /** Heard while it is worked, and how often. */ works?: [string, number, number]; done: [string, number]; /** Metres at which it is heard when it is done. */ noise: number }
 const KINDS = {
@@ -24,6 +24,7 @@ export interface DeviceOptions {
   /** Where, about: without rot it goes to the nearest piece of free wall and looks into the room. */ at: Place
   /** Which way its front looks, in radians. Then it stands exactly at at. */ rot?: number
   /** What opens it: '1934' or 'RAVEN'. The player turns wheels or presses keys; a wrong try is heard. For safe and keypad. */ code?: string
+  /** The world goes on while the code is entered. Default: it waits for somebody who plays alone. */ live?: boolean
   /** Said on the prompt. */ label?: string
   /** Seconds the button is held; half done stays half done. 0: at once. */ hold?: number
   /** What is still missing, told to whoever tries: needs: () => !s.fuse && 'A *fuse* is missing.' */ needs?: (who: any) => string | false | undefined
@@ -106,6 +107,8 @@ export function wallNear(g: Game, at: Vector3, size: readonly [number, number, n
   }
   return best
 }
+/** Nothing to hang it on. */
+export const loose = (what: string) => warn(`${what}: there is no free wall near that place, so it hangs in the air.`, 'Give a place in a room of g.level, or one before a wall of your own and the way it faces: { at: [x, z], rot: Math.PI }.')
 /** A place on the floor where something small can lie: not inside a cupboard, but on a table that stands there. */
 export function lay(g: Game, at: Vector3, room = 0.2): Vector3 {
   const l = ((g as any)._levels?.() ?? []).find((x: any) => x.under?.(at)?.room); if (!l) return at; const floor = l.under(at).pos?.y ?? at.y; if (Math.abs(at.y - floor) > 0.3) return at
@@ -116,13 +119,13 @@ export const devicesPlugin: Plugin = {
   name: 'devices', order: 9,
   install(g) {
     g.device = (kind, o) => {
-      pickNamed(KINDS, kind, 'device', 'g.device()'); check(o, 'DeviceOptions', 'g.device'); const K = KINDS[kind]; if (o.at === undefined) fail(`g.device('${kind}') was not told where.`, `Example: g.device('${kind}', { at: l.at(2, 3), run: () => … }).`); if (kind === 'keypad' && !o.code) fail("g.device('keypad') has no code.", "Give it one: { code: '4711' }, or take a 'lever'.") ; if (o.code && kind !== 'safe' && kind !== 'keypad') fail(`g.device('${kind}') takes no code.`, "Only 'safe' and 'keypad' do. Put a keypad beside it.")
-      const p = toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.device at'), w = o.rot === undefined ? wallNear(g, p, K.size, K.hung) : undefined, pos = w?.pos ?? p; if (!w && K.hung && (Array.isArray(o.at) ? o.at.length < 3 : true)) pos.y += K.hung
+      pickNamed(KINDS, kind, 'device', 'g.device()'); check(o, 'DeviceOptions', 'g.device'); const K = KINDS[kind]; if (o.at === undefined) fail(`g.device('${kind}') was not told where.`, `Example: g.device('${kind}', { at: l.at(2, 3), run: () => … }).`); if (kind === 'keypad' && !o.code) fail("g.device('keypad') has no code.", "Give it one: { code: '4711' }, or take a 'lever'.") ; if (o.code && kind !== 'safe' && kind !== 'keypad') fail(`g.device('${kind}') takes no code.`, "Only 'safe' and 'keypad' do. Put a keypad beside it."); if (o.code) codeOf(o.code, (x) => `g.device('${kind}', { code: ${x} })`, 'code')
+      const p = toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.device at'), w = o.rot === undefined ? wallNear(g, p, K.size, K.hung) : undefined, pos = w?.pos ?? p; if (!w && K.hung && o.rot === undefined) loose(`g.device('${kind}')`); if (!w && K.hung && (Array.isArray(o.at) ? o.at.length < 3 : true)) pos.y += K.hung
       const ob = kind === 'generator' ? g.assets.model('real_generator', 'g.device').root.clone(true) : build(kind, o.color), e = new Device(g, kind, o, ob, pos, w?.rot ?? o.rot ?? 0); g.physics.add(e, { body: 'static', shape: 'box' }); e.data.$at = Math.max(K.size[0], K.size[2]); e.data.$bulk = [K.hung ? 0 : kind === 'valve' ? 0.98 : K.size[1] / 2, Math.min(0.4, K.size[1] / 2)]; if (kind === 'safe') e.shelf.set(0, 0.47, 0).applyAxisAngle(_up, e.yaw).add(e.pos); else e.shelf.copy(e.pos)
       if (kind === 'keypad') { e.lamp = new Mesh(new SphereGeometry(0.007, 10, 8), new MeshBasicMaterial({ color: RED })); e.lamp.position.set(0.045, 0.08, 0.021); e.lamp.userData.noCollide = true; ob.add(e.lamp) } pose(e, 0); let trying = false
       const finish = (who: any) => { e.done = !e.done; g.sfx?.(K.done[0] as any, { at: e, pitch: K.done[1] }); if (e.done) g.noise?.(e.pos, K.noise, who); e.due = kind === 'safe' ? 0.75 : 0.25; e.data.$by = who }
       g.use(e, { label: o.label ?? K.label, hold: (o.code ? 0 : o.hold ?? K.hold) || undefined, needs: o.needs, when: (who) => (!e.done || !!o.again) && !e.due && !trying && (!o.when || o.when(who)), run: (who: Character) => {
-        if (!o.code) { finish(who); return } trying = true; void askCode(g, { title: o.label ?? K.label, answer: o.code, look: kind === 'safe' ? 'wheels' : 'keys', player: who.player, wrong: () => { if (!online(g)) g.noise?.(e.pos, 9, who) } }).then((ok) => { trying = false; if (ok && e.alive) finish(who) })
+        if (!o.code) { finish(who); return } trying = true; void askCode(g, { title: o.label ?? K.label, answer: o.code, look: kind === 'safe' ? 'wheels' : 'keys', live: o.live, player: who.player, wrong: () => { if (!online(g)) g.noise?.(e.pos, 9, who) } }).then((ok) => { trying = false; if (ok && e.alive) finish(who) })
       } }); return e
     }
   },

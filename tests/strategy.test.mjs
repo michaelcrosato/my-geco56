@@ -118,6 +118,16 @@ test('a giant grabs the best tower until it is tapped away; as a friend it smash
   })
   assert.deepEqual({ ...r, smashed: r.smashed > 0 }, { grabs: true, held: true, free: true, paid: 15, gone: true, helps: true, smashed: true, rails: true, goes: true, hurt: true, bat: true, done: true }); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('a giant and a rider share a tower: its own gun rests until both have let go; a ride ends with its round', async () => {
+  const s = await play(`${BOARD} ${CROWD} (g as any).w = s.ride({ seconds: 6 }); (g as any).x = s.giant({ waves: [], seconds: 2 })`, { config: CONTROLS }); await s.run(1.2)
+  const r = await s.eval(async (g) => { const out = [], now = () => { const T = g.T; out.push([!!T.data.$held, g.w.on, T.gun.paused]) }; g.x.now(); await __geco.run(2.1); g.T = g.b.built.find((b) => b.data.$held); g.x.stop(); await __geco.run(3.5); const y = g.s.giant({ waves: [], seconds: 2 }); y.now(); g.w.take(g.T); await __geco.run(2.2); now(); await __geco.run(2.2); now(); await __geco.run(3); now(); return out })
+  assert.deepEqual(r, [[true, true, true], [false, true, true], [false, false, false]])
+  await s.eval((g) => { g.restart(0) }); await s.run(1.2); await s.eval((g) => { g.w.take(g.b.built[0]) }); await s.run(0.3); await s.eval((g) => { g.restart(0) }); await s.run(1.2); await s.eval((g) => { void g.b.open(g.boards[0].plots[0]) }); await s.run(0.3); assert.ok(await beads(s) > 0, 'one can build again'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a foe of your own joins the ready ones; what a builder lacks is told', async () => {
+  const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } }); const w = g.siege({ foes: { wasp: { like: 'bat', hp: 60 } }, waves: ['7 grunt, 2 slime', '3 wasp'] }); g.state.k = Object.keys(w.kinds); w.spawn('brute'); try { w.spawn('grunnt') } catch (e: any) { g.state.no = e.message }`, { config: `controls: ['jump']` })
+  assert.deepEqual(await s.eval((g) => g.state.k), ['wasp', 'grunt', 'slime', 'swarm']); assert.match(await s.eval((g) => g.state.no), /"grunnt"[\s\S]*grunt/); assert.match((await s.errors(true)).join(), /g\.builder\(\) needs controls for choosing[\s\S]*pointer: true, confirm: true, cancel: true/); await s.close()
+})
 test('a player takes over a tower: it shoots faster where he points, and gives the view back', async () => {
   const s = await play(`${BOARD} ${CROWD} (g as any).w = s.ride({ seconds: 5, every: 10 })`, { config: CONTROLS, page: { width: 1280, height: 720 } }); await s.run(1.2)
   const r = await s.eval(async (g) => { const S = g.s, T = g.b.built[0], out = {}, d = g.camera.distance; S.call(); await __geco.run(5); const e = S.foes[0]; e.maxHp = e.hp = 1e5; e.haste = 0; e.pos.copy(T.pos); e.along = S.roads[0].near(T.pos).d; await __geco.run(0.5); let n = 0; T.on('fire', () => { n++ }); await __geco.run(2); const slow = n; n = 0; out.took = g.w.take(T); out.again = g.w.take(g.b.built[1]); for (let i = 0; i < 40; i++) { g.player.input.set({ point: e.pos.clone() }); await __geco.run(0.05) } out.faster = n > slow * 1.7; out.mode = g.camera.mode; await __geco.run(4); out.back = g.camera.mode === 'top' && Math.abs(g.camera.distance - d) < 0.1; out.auto = !T.gun.paused; out.on = g.w.on; return { ...out, n, slow } })

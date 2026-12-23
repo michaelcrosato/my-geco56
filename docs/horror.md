@@ -33,7 +33,7 @@ g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: 'The year o
 g.paper({ at: l.at(3, 2), model: 'real_bottle_wine_1', title: 'Two glasses', text: 'He drank alone.', then: () => s.clues++ })
 g.pickup({ shape: 'battery', pos: l.at(3, 3) })   // 'medkit' 'ammo': they work by themselves
 ```
-`safe` `keypad` (`code`: digits, a safe also a word) `lever` `valve` `fusebox` `generator`; `hold` seconds, `again`, `when`, `label`. Yours: `g.use(x, { label, hold, needs, run })`, `await g.code({ title, answer: 'RAVEN' })`. A model: `g.prop('real_suitcase_1', { pos: [x, desk.top, z] })`.
+`safe` `keypad` (`code`: digits or a word) `lever` `valve` `fusebox` `generator`; `hold` seconds, `again`, `when`, `label`. Yours: `g.use(x, { label, hold, needs, run })`, `await g.code({ title, answer: 'RAVEN' })`. A model: `g.prop('real_suitcase_1', { pos: [x, desk.top, z] })`.
 **Detective**: clues, `g.ask` with what was found as answers, a name as the last code.
 
 ## Fair by itself

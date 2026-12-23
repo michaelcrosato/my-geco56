@@ -189,4 +189,4 @@ class Coins {
   }
 }
 declare module '../game' { interface Game { /** Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers with three stages come ready. */ builder(o: BuilderOptions): Builder; /** @internal */ builders: Builder[] } }
-export function installBuilder(g: Game) { g.builders = []; g.builder = (o) => { const b = new Builder(g, check(o, 'BuilderOptions', 'g.builder') as BuilderOptions); g.builders.push(b); return b } }
+export function installBuilder(g: Game) { g.builders = []; g.builder = (o) => { if (!g.demo && !(g.inputs.usesPointer && g.inputs.index.has('confirm'))) warn('g.builder() needs controls for choosing.', 'Write game({ controls: { pointer: true, confirm: true, cancel: true }, … }).'); const b = new Builder(g, check(o, 'BuilderOptions', 'g.builder') as BuilderOptions); g.builders.push(b); return b } }
