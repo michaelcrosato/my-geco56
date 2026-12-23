@@ -1,14 +1,20 @@
 // Miniature buildings, tools, people and beasts for boards seen from above, in three handwritings: toy, painted and real.
+import { CapsuleGeometry } from 'three'
 import type { Maker } from '../render/sculpt'
 
 export type BoardStyle = 'toy' | 'painted' | 'real'
 /** The colours and habits a board's buildings share. */
 export interface Craft { style: BoardStyle; wall: string; beam: string; roofs: string[]; stone: string; wood: string; straw: string; /** Snow lies on the roofs. */ snow?: boolean }
 type M = Maker
-/** Leaves out bevels nobody can see from ten metres above; on weak devices also the larger ones. */
+/** Leaves out bevels nobody can see from ten metres above; on weak devices also the larger ones, and round things have fewer sides. */
 export function lean(m: M, low: boolean): M {
   const box = m.box.bind(m), round = m.cylinder.bind(m); m.box = (w, h = w, d = w, bevel) => box(w, h, d, Math.min(w, h, d) < (low ? 0.34 : 0.055) ? 0 : bevel)
-  m.cylinder = (r, h, o = {}) => round(r, h, r < (low ? 0.3 : 0.05) ? { ...o, bevel: 0, sides: Math.min(o.sides ?? 16, low ? 7 : 10) } : low ? { ...o, bevel: 0 } : o); return m
+  m.cylinder = (r, h, o = {}) => round(r, h, r < (low ? 0.3 : 0.05) ? { ...o, bevel: 0, sides: Math.min(o.sides ?? 16, low ? 7 : 10) } : low ? { ...o, bevel: 0 } : o)
+  if (low) {
+    const ball = m.ball.bind(m), rock = m.rock.bind(m), blob = m.blob.bind(m); m.lean = true; m.ball = (r, detail = 99) => ball(r, Math.min(detail, r < 0.06 ? 6 : r < 0.15 ? 8 : r < 0.5 ? 11 : 14))
+    m.capsule = (r, h) => m.geometry(new CapsuleGeometry(r, Math.max(0.001, h - 2 * r), 3, 9)); m.rock = (w, h, d, detail = 1) => rock(w, h, d, Math.min(detail, 1)); m.blob = (balls, blend, detail = 22) => blob(balls, blend, Math.min(detail, 14))
+  }
+  return m
 }
 const lit = (m: M, w: number, h: number, x: number, y: number, z: number, side = false) => { m.paint('#4a3524', 'wood'); (side ? m.box(0.03, h + 0.05, w + 0.05) : m.box(w + 0.05, h + 0.05, 0.03)).at(x, y, z); m.paint('#ffc56a', 'lamp'); (side ? m.box(0.05, h, w, 0.004) : m.box(w, h, 0.05, 0.004)).at(x, y, z) }
 /** A gabled roof over a box: two leaning slabs, a ridge, ends closed. */

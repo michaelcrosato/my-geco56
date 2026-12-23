@@ -348,7 +348,7 @@
     {
      "name": "decodeTexture",
      "sig": "decodeTexture(kind: AssetKind, name: string): Promise<Texture>",
-     "doc": "Decodes an image asset into a texture."
+     "doc": "Decodes a picture that is not a texture of the library, such as a flip book."
     },
     {
      "name": "has",
@@ -391,9 +391,14 @@
      "doc": "Called with 0..1 while loading."
     },
     {
+     "name": "paint",
+     "sig": "paint(name: string, to: HTMLCanvasElement, most?: number, where?: string): Promise<void>",
+     "doc": "Draws a library picture on a canvas of the interface, at most so many pixels wide: blurred at once, sharp when the promise resolves."
+    },
+    {
      "name": "texture",
-     "sig": "texture(name: string, where?: string): Texture",
-     "doc": ""
+     "sig": "texture(name: string, where?: string): Picture",
+     "doc": "A picture of the library. Its pixels live on the graphics card; `image` is a tiny copy."
     }
    ]
   },
@@ -7898,6 +7903,32 @@
     }
    ]
   },
+  "Picture": {
+   "file": "engine/core/pictures.ts",
+   "doc": "A picture of the library. Its pixels are given back as soon as the graphics card has them: `image` is then a tiny copy, good enough to ask for a colour. Whoever needs all of them again, a copy with other settings or a graphics card that has lost its memory, gets them from the file a moment later.",
+   "members": [
+    {
+     "name": "clone",
+     "sig": "clone(): this",
+     "doc": "Returns a new texture with copied values from this instance."
+    },
+    {
+     "name": "high",
+     "sig": "high: number",
+     "doc": ""
+    },
+    {
+     "name": "needsUpdate",
+     "sig": "needsUpdate: boolean",
+     "doc": "Setting this property to `true` indicates the engine the texture must be updated in the next render. This triggers a texture upload to the GPU and ensures correct texture parameter configuration."
+    },
+    {
+     "name": "wide",
+     "sig": "wide: number",
+     "doc": "Pixels as it is drawn."
+    }
+   ]
+  },
   "Piece": {
    "file": "engine/render/sculpt.ts",
    "doc": "One or more pieces you can still move, bend and paint. Every method returns the piece, so calls can be chained.",
@@ -8996,7 +9027,7 @@
     },
     {
      "name": "sun",
-     "sig": "sun: SunLight",
+     "sig": "sun: Sun",
      "doc": "The sun or moon."
     },
     {
@@ -10441,6 +10472,38 @@
      "name": "who",
      "sig": "who: number",
      "doc": "Which player, or -1."
+    }
+   ]
+  },
+  "Sun": {
+   "file": "engine/render/sun.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "shadow",
+     "sig": "shadow: SunShadow",
+     "doc": "This property holds the light's shadow configuration."
+    }
+   ]
+  },
+  "SunShadow": {
+   "file": "engine/render/sun.ts",
+   "doc": "three.js draws a sharp map near the eye and a coarse one behind it, and most casters into both. Where the eye is far from all there is to see, the sharp one serves a strip at the edge of the screen. `single` puts all of the reach into one map: half the draw calls and half the triangles.",
+   "members": [
+    {
+     "name": "drawing",
+     "sig": "drawing(on: boolean)",
+     "doc": "While the map is drawn three.js asks for the parts to draw; the shaders always count two."
+    },
+    {
+     "name": "single",
+     "sig": "single: boolean",
+     "doc": ""
+    },
+    {
+     "name": "updateMatrices",
+     "sig": "updateMatrices(light: any, view?: any)",
+     "doc": "Update the matrices for the cascade cameras and shadows, used internally by the renderer."
     }
    ]
   },
@@ -28365,6 +28428,10 @@
   "globalUniforms": {
    "sig": "globalUniforms: () => { gTint: { value: Vector4; }; gFlash: { value: Vector4; }; gFill: { value: number; }; gTime: { value: number; }; gEye: { value: Vector4; }; gEyeAt: { value: Vector3; }; gSunDir: { value: Vector3",
    "doc": "Uniforms for a hand-written ShaderMaterial that wants the engine's sun, wind and air."
+  },
+  "growAhead": {
+   "sig": "growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void>",
+   "doc": ""
   },
   "iconSvg": {
    "sig": "iconSvg(g: Game, name: string, size?: string): string",

@@ -123,6 +123,12 @@ async function loadingLook(code) {
   let bar = accent; while (bar[0] * 0.3 + bar[1] * 0.59 + bar[2] * 0.11 < 130) bar = mix(bar, [255, 244, 220], 0.18)
   return { font: word('title', own) ?? T.title, ink: is(word('hud', own)) || T.hud, bar: `rgb(${bar})`, back: `radial-gradient(120% 90% at 50% 38%,rgb(${mix(mix(shade, accent, 0.07), [255, 255, 255], 0.12)}),rgb(${mix(shade, [0, 0, 0], 0.35)}) 78%)`, edge: `rgb(${mix(shade, [0, 0, 0], 0.35)})`, weight: T.weight }
 }
+let unpacker
+/** The last script of the page: unpacks the code, which is a quarter as large that way, and starts it. Browsers that cannot unpack by themselves (Safari before 16.4) get a few lines more. */
+const starter = () => unpacker ??= esbuild({ stdin: { contents: `import { gunzipSync, strFromU8 } from 'fflate'
+const el = document.getElementById('geco-code'), text = atob(el.textContent), b = new Uint8Array(text.length); for (let i = 0; i < b.length; i++) b[i] = text.charCodeAt(i); el.remove()
+const run = (code) => { const s = document.createElement('script'); s.textContent = code + '\\n//# sourceURL=game.html'; document.body.append(s) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { detail: String(e?.message ?? e) }))
+if (typeof DecompressionStream === 'function') new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(run).catch(bad); else setTimeout(() => { try { run(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })`, resolveDir: ROOT }, bundle: true, write: false, minify: true, format: 'iife', target: TARGET, logLevel: 'silent' }).then((r) => r.outputFiles[0].text.trim().replace(/<\/script/gi, '<\\/script'))
 /** tests: the game's test files, bundled into the same program, so that they can import the game's own files and see the very values the running game uses. */
 export async function buildGame(game, { minify = true, write = true, tests } = {}) {
   const t0 = performance.now(), catalog = loadCatalog(), warnings = []
@@ -139,6 +145,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   // Only the names of classes are ever read (Entity.label). esbuild names every little function again each time it is made, thousands of times a second.
   const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, bundle = out.outputFiles.find((f) => f.path.endsWith('.js')).text; if (!NAMER.test(bundle)) throw new Error('esbuild changed: its helper for names was not found.')
   const js = bundle.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
+  const code = new Promise((done, bad) => zlib.gzip(js, { level: 9 }, (e, b) => e ? bad(e) : done(b))); code.catch(() => {})
   const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules') && !(tests && f.startsWith(path.join(game.dir, 'tests') + path.sep)) && fs.existsSync(f))
   const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing, whys, icons } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) { const at = whereIs(files, why.replace(/^"|"$/g, '')); warnings.push(`The library has no ${k}, needed by ${why}${at ? ` (${at})` : ''}.`) }
@@ -164,7 +171,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
   // While the file comes in over a slow line, the bar follows it: a third of the way for all of it.
   const told = [], bytes = parts.reduce((n, p) => n + p.length, 0); let sum = 0, step = 0; for (const p of parts) { told.push(p); sum += p.length; if (sum / bytes > step + 0.04) { step = sum / bytes; told.push(`<script>document.querySelector('#geco-load b').style.transform='scaleX(${(0.02 + step * 0.32).toFixed(3)})'</script>`) } }
-  const head = `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="${L.edge}">
@@ -173,9 +180,10 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
 <script type="application/json" id="geco-manifest">${JSON.stringify(manifest).replace(/</g, '\\u003c')}</script>
 ${told.join('\n')}
 <script>(function(){var r=document.getElementById('geco'),l=document.getElementById('geco-load'),done=0;r.addEventListener('geco-ready',function(){done=1;if(window.__GECO_TOOL)return l.remove();l.style.pointerEvents='none';l.style.opacity=0;setTimeout(function(){l.remove()},600)});function bad(m){if(done)return;done=1;l.innerHTML='<h1>This game could not start</h1><p></p>';l.lastChild.textContent=m}r.addEventListener('geco-fatal',function(e){bad(e.detail)});addEventListener('error',function(e){if(!window.__geco)bad(String(e.message||e))})})()</script>
-<script>`
-  const html = head + '\n' + js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '\n</script></body></html>\n'
-  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, whys, files, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words, voice }
+<script type="geco/code" id="geco-code">${(await code).toString('base64')}</script>
+<script>${await starter()}</script></body></html>
+`
+  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, whys, files, lineOffset: 0, ms: Math.round(performance.now() - t0), words, voice }
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
     const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); tidy(cache)

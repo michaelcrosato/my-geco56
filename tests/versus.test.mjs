@@ -95,3 +95,12 @@ test('a replay reaches back to the moment it is asked for, and shows who is play
   const [a, b, l] = await show({ at: 4, seconds: 2 }); assert.ok(a > 4.5 && a < 5.5 && b < 3.9, `from ${a} to ${b} s ago`); assert.ok(l.every((x) => x[1] && !x[2]), 'the body, not the hands'); await s.run(0.2); assert.deepEqual(await s.eval((g) => [g.h.model.visible, g.h._fp.root.visible]), [false, true])
   await s.run(7); const [c, d] = await show({ at: 1, seconds: 2.5 }); assert.ok(c > 2.3 && c < 2.7 && d < 0.2, `from ${c} to ${d} s ago`); assert.deepEqual(await s.errors(true), []); await s.run(7); await show({ at: 9, seconds: 2 }); assert.match((await s.errors(true)).join(), /no longer written down[\s\S]*keep\(11\)/); await s.close()
 })
+
+test('the clouds of the second round wear the shader of the first', async () => {
+  const s = await play(MATCH('replay: false,', STILL), { config: CONFIG, tool: { seed: 5 } }); await s.run(3)
+  const r = await s.eval(async (g) => {
+    const m = g.state.m, coats = () => g.render.gl.info.programs.filter((p) => p.name === 'vehicle').map((p) => p.id), out = [], over = async () => { const l = g.players.map((p) => p.entity); l[2].die(); l[3].die(); await __geco.run(1.6); __geco.draw(); out.push([m.spirits.size, coats().join()]); l[1].die() }
+    await over(); const n = m.n; for (let i = 0; i < 40 && (m.n === n || !m.running); i++) await __geco.run(0.5); out.push([m.spirits.size]); await over(); return out
+  })
+  assert.equal(r[0][0], 2); assert.equal(r[1][0], 0); assert.equal(r[2][0], 2); assert.ok(r[0][1]); assert.equal(r[2][1], r[0][1]); await s.close()
+})

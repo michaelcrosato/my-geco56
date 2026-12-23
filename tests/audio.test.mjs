@@ -11,7 +11,7 @@ import { patience } from '../tools/browser.mjs'
 const tmp = path.join(ROOT, '.cache', 'tests', `audio-${process.pid}.mjs`); fs.mkdirSync(path.dirname(tmp), { recursive: true })
 await build({ stdin: { contents: ['dsp', 'recipes', 'instruments', 'compose', 'styles', 'names', 'voice'].map((f) => `export * from './${f}'`).join('\n'), resolveDir: path.join(ROOT, 'engine/audio'), loader: 'ts' }, bundle: true, format: 'esm', outfile: tmp, logLevel: 'error' })
 const A = await import(tmp); fs.rmSync(tmp)
-const SR = 44100, cook = (r, seed) => A.polish(A.run(A.cook(r, SR, seed)), SR, -10 + 20 * Math.log10(r.volume ?? 0.35), r.loop)
+const SR = 44100, cook = (r, seed) => A.run(A.polish(A.run(A.cook(r, SR, seed)), SR, -10 + 20 * Math.log10(r.volume ?? 0.35), r.loop))
 const catalog = path.join(ROOT, 'assets/catalog/audio.json'), library = fs.existsSync(catalog) ? JSON.parse(fs.readFileSync(catalog, 'utf8')).assets : {}
 
 test('every built-in recipe can be heard, does not clip and does not go on too long', () => {
@@ -19,7 +19,13 @@ test('every built-in recipe can be heard, does not clip and does not go on too l
   for (const n of names) {
     const r = A.RECIPES[n], s = cook(r); let peak = 0, bad = 0; for (const c of s) for (const v of c) { if (!Number.isFinite(v)) bad++; peak = Math.max(peak, Math.abs(v)) }
     assert.equal(bad, 0, `${n} has bad samples`); assert.ok(peak > 0.004 && peak <= 1, `${n} peaks at ${peak}`); assert.ok(s[0].length < 16 * SR, `${n} lasts ${s[0].length / SR} s`)
-    const want = -10 + 20 * Math.log10(r.volume ?? 0.35), got = A.loudness(s, SR); assert.ok(got > want - 9 && got < want + 1.5, `${n} is at ${got.toFixed(1)} dB instead of ${want.toFixed(1)}`)
+    const want = -10 + 20 * Math.log10(r.volume ?? 0.35), got = A.run(A.loudness(s, SR)); assert.ok(got > want - 9 && got < want + 1.5, `${n} is at ${got.toFixed(1)} dB instead of ${want.toFixed(1)}`)
+  }
+})
+test('long sounds are made in small steps, so that none holds up a picture', () => {
+  for (const n of ['ocean', 'river', 'wind', 'gong']) {
+    const r = A.RECIPES[n], count = (it) => { let k = 1; for (;;) { const x = it.next(); if (x.done) return [k, x.value]; k++ } }, [a, s] = count(A.cook(r, SR)), [b] = count(A.polish(s, SR, -14, r.loop)), n0 = s[0].length * s.length
+    assert.ok(a > n0 / 2500, `${n}: cooked in ${a} steps, ${n0} samples`); assert.ok(b > n0 / 4500, `${n}: polished in ${b} steps`)
   }
 })
 test('loops have no seam', () => {

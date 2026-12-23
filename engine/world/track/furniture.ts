@@ -19,14 +19,15 @@ export class Furniture {
   shape(make: (s: Shop) => void, detail = 0.6): BufferGeometry { return atDetail(this.g.render.quality.name === 'low' ? detail * 0.75 : detail, () => { const s = new Shop(); make(s); const g = s.geometry(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g }) }
   /** Many copies in few draw calls: cut into stretches, so that those out of sight cost nothing. far: a simpler shape for stretches that are not near, where nobody sees its shadow either. */
   many(geo: BufferGeometry, spots: Spot[], o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean; chunk?: number; far?: BufferGeometry } = {}) {
-    if (!spots.length) return; const size = o.chunk ?? (o.far ? 45 : 90), cells = new Map<string, Spot[]>(); for (const s of spots) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)}`; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(s) }
-    // Few copies are not worth cutting up.
-    const groups = spots.length < 24 ? [spots] : [...cells.values()]
+    if (!spots.length) return; const low = this.g.render.quality.name === 'low', size = o.chunk ?? (o.far ? 45 : low ? 140 : 90), cells = new Map<string, Spot[]>(); for (const s of spots) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)}`; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(s) }
+    // A few light copies are not worth cutting up. On a weak device small things throw no shadow.
+    const tris = (geo.index?.count ?? geo.attributes.position.count) / 3, groups = spots.length < 24 && spots.length * tris < (low ? 3000 : 1500) ? [spots] : [...cells.values()]; if (!geo.boundingSphere) geo.computeBoundingSphere()
+    const casts = o.shadow !== false && !(low && geo.boundingSphere!.radius * Math.max(...spots.map((s) => s.s ?? 1)) < 1)
     for (const l of groups) {
       const x = o.far ? l.reduce((a, s) => a + s.x, 0) / l.length : 0, z = o.far ? l.reduce((a, s) => a + s.z, 0) / l.length : 0, y = o.far ? l[0].y : 0, colored = l.some((s) => s.color)
       const put = (geo: BufferGeometry, shadow: boolean) => { const m = new InstancedMesh(geo, this.mat(o.mat), l.length); m.castShadow = shadow; m.receiveShadow = o.mat !== 'flag'; m.userData.noCollide = true; l.forEach((s, i) => { _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1; m.setMatrixAt(i, _m.compose(_p.set(s.x - x, s.y - y, s.z - z), _q, _s.set(k, (s.sy ?? 1) * k, k))); if (colored) m.setColorAt(i, new Color(s.color ?? '#ffffff')) }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; return m }
-      if (!o.far) { this.root.add(put(geo, o.shadow !== false)); continue }
-      const near = put(geo, o.shadow !== false), lod = new LOD(); lod.position.set(x, y, z); lod.addLevel(near, 0); lod.addLevel(put(o.far, false), near.boundingSphere!.radius + (this.g.render.quality.name === 'high' || this.g.render.quality.name === 'ultra' ? 38 : 16), 0.1); this.root.add(lod)
+      if (!o.far) { this.root.add(put(geo, casts)); continue }
+      const near = put(geo, casts), lod = new LOD(); lod.position.set(x, y, z); lod.addLevel(near, 0); lod.addLevel(put(o.far, false), near.boundingSphere!.radius + (this.g.render.quality.name === 'high' || this.g.render.quality.name === 'ultra' ? 38 : 16), 0.1); this.root.add(lod)
     }
   }
   one(geo: BufferGeometry, at: Spot, o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean } = {}) { const m = new Mesh(geo, this.mat(o.mat)); m.position.set(at.x, at.y, at.z); m.rotation.y = at.yaw; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); return m }

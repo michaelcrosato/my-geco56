@@ -17,7 +17,7 @@ const LOOKS: Record<string, Look> = {
 }
 
 export class Things {
-  private pieces: Piece[] = []; private rollers: Roller[] = []; private puddles: Puddle[] = []; private look: Look; private stuff?: InstancedMesh; private balls?: InstancedMesh; private dirty = true
+  private pieces: Piece[] = []; private rollers: Roller[] = []; private puddles: Puddle[] = []; private look: Look; /** One group for each row, so that rows out of sight cost nothing. */ private stuff: { m: InstancedMesh; row: Piece[] }[] = []; private balls?: InstancedMesh; private dirty = true
   /** What drivers steer round. */ readonly hazards: Hazard[] = []
   constructor(readonly race: Race) {
     const T = race.track, F = T.furniture, S = T.style, len = T.length; this.look = LOOKS[T.styleName] ?? LOOKS.asphalt
@@ -31,7 +31,11 @@ export class Things {
       else { const at = T.at(d.t, d.side), h: Hazard = { x: at.pos.x, z: at.pos.z, s: d.t * len, side: d.side, r: 1.25 }; this.hazards.push(h); this.puddles.push({ x: at.pos.x, y: at.pos.y, z: at.pos.z, yaw, h, r: 1.25 }) }
     }
     const many = (geo: BufferGeometry, n: number, name: string) => { const m = new InstancedMesh(geo, F.mat(), n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.noCollide = true; m.name = name; F.root.add(m); return m }
-    if (this.pieces.length) { const m = this.stuff = many(this.shape(T), this.pieces.length, 'things to dodge'); this.pieces.forEach((p, i) => m.setColorAt(i, race.tint(p.color ?? '#ffffff'))) }
+    if (this.pieces.length) {
+      const geo = this.shape(T); for (const h of new Set(this.pieces.map((p) => p.row))) {
+        const row = this.pieces.filter((p) => p.row === h), m = many(geo, row.length, 'things to dodge'); row.forEach((p, i) => { m.setColorAt(i, race.tint(p.color ?? '#ffffff')); this.place(m, i, p) }); m.computeBoundingSphere(); m.frustumCulled = true; this.stuff.push({ m, row })
+      }
+    }
     if (this.rollers.length) this.balls = many(F.shape((s) => { const c = this.look.ball, glow = T.style.glow && T.styleName !== 'lava'; s.put(egg(1.05, 1.05, 1.05, { seg: 22 }), glow ? 'glow' : { c, r: 0.7 }); for (let k = 0; k < 3; k++) s.put(lathe([[1.0, -0.13], [1.075, -0.11], [1.09, 0], [1.075, 0.11], [1.0, 0.13]], 22), k ? 'white' : 'paint', { rot: [k * Math.PI / 3, k * 0.4, 0] }) }), this.rollers.length, 'rollers')
     if (this.puddles.length) { const m = many(F.shape((s) => { s.put(warp(lathe([[1.5, -0.02], [1.66, 0.03], [1.84, -0.02]], 36, 1), (x, y, z) => { const b = Math.atan2(-y, x), k = 1 + 0.14 * Math.sin(b * 3 + 1) + 0.09 * Math.sin(b * 5 + 2); return [x * k, z, -y * k] }), { c: this.look.rim ?? '#ffffff', r: 0.4, g: 0.5 }); s.put(warp(egg(1.45, 0.05, 1.45, { seg: 30, lat: [0, 0.25] }), (x, y, z) => { const a = Math.atan2(z, x), k = 1 + 0.14 * Math.sin(a * 3 + 1) + 0.09 * Math.sin(a * 5 + 2); return [x * k, y, z * k] }), { c: this.look.wet, r: 0.06, m: 0.2, k: 1 }) }), this.puddles.length, 'puddles'); m.castShadow = false; this.puddles.forEach((p, i) => m.setMatrixAt(i, _m.compose(_p.set(p.x, p.y + 0.025, p.z), _q.setFromAxisAngle(Y, p.yaw), _s.set(1, 1, 1)))) }
   }
@@ -60,8 +64,9 @@ export class Things {
       }
     }
   }
+  private place(m: InstancedMesh, i: number, p: Piece) { m.setMatrixAt(i, _m.compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(Y, p.yaw), _s.setScalar(Math.max(0.001, p.size)))) }
   frame(dt: number) {
-    const m = this.stuff; if (m) { let moving = false; this.pieces.forEach((p, i) => { const want = p.gone > 0 ? 0 : 1; if (p.size !== want) { moving = true; p.size = want ? Math.min(1, p.size + dt * 4) : 0 } if (this.dirty || moving) m.setMatrixAt(i, _m.compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(Y, p.yaw), _s.setScalar(Math.max(0.001, p.size)))) }); if (this.dirty || moving) m.instanceMatrix.needsUpdate = true; this.dirty = false }
+    for (const { m, row } of this.stuff) { let moving = this.dirty; row.forEach((p, i) => { const want = p.gone > 0 ? 0 : 1; if (p.size !== want) { moving = true; p.size = want ? Math.min(1, p.size + dt * 4) : 0 } if (moving) this.place(m, i, p) }); if (moving) m.instanceMatrix.needsUpdate = true } this.dirty = false
     const b = this.balls; if (b) { this.rollers.forEach((r, i) => { const c = Math.cos(r.yaw), s = Math.sin(r.yaw); _q.setFromAxisAngle(Y, r.yaw); _t.setFromAxisAngle(_s.set(0, 0, 1), r.turn); b.setMatrixAt(i, _m.compose(_p.set(r.x - c * r.at, r.y + r.r, r.z + s * r.at), _q.multiply(_t), _s.set(1, 1, 1))) }); b.instanceMatrix.needsUpdate = true }
   }
 }

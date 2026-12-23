@@ -47,11 +47,13 @@ const ROOMS: Record<Exclude<RoomKind, 'auto'>, [number, number, number, number, 
   none: null, room: [0.45, 0.6, 0.16, 0.45, []], hall: [1.7, 1.5, 0.24, 0.35, [[0.031, 0.4]]], cathedral: [4.2, 2.4, 0.34, 0.3, [[0.06, 0.4]]], tunnel: [1.5, 1, 0.34, 0.3, [[0.045, 0.6], [0.09, 0.4]]],
   cave: [2.4, 1.9, 0.34, 0.5, [[0.085, 0.5], [0.19, 0.35], [0.31, 0.2]]], outdoor: [0.9, 2.6, 0.07, 0.6, [[0.13, 0.7], [0.27, 0.4], [0.41, 0.2]]],
 }
+/** Samples as the browser plays them. */
+export function samples(c: BaseAudioContext, s: Float32Array[], rate = c.sampleRate) { const b = c.createBuffer(s.length, s[0].length, rate); s.forEach((x, i) => b.copyToChannel(x as any, i)); return b }
 /** The echo of a room, as samples. */
-export function impulse(kind: Exclude<RoomKind, 'auto' | 'none'>, sr: number, longest = 9): Float32Array[] {
+export function* impulse(kind: Exclude<RoomKind, 'auto' | 'none'>, sr: number, longest = 9): Generator<void, Float32Array[]> {
   const [t, size, , damp, slaps] = ROOMS[kind]!, seconds = Math.min(longest, t), x = new Float32Array(Math.round(sr * (0.01 + (slaps.at(-1)?.[0] ?? 0)))); x[0] = 1
   slaps.forEach(([at, g]) => { const i = Math.round(at * sr); for (let k = 0; k < 24; k++) if (i + k * 7 < x.length) x[i + k * 7] += g * (k & 1 ? -1 : 1) * Math.exp(-k / 7) * 0.5 })
-  const out = reverberate([x, x], sr, seconds, size, 1, damp, 0); let e = 0; for (const c of out) for (let i = 0; i < c.length; i++) e += c[i] * c[i]
+  const out = yield* reverberate([x, x], sr, seconds, size, 1, damp, 0); let e = 0; for (const c of out) for (let i = 0; i < c.length; i++) e += c[i] * c[i]
   const g = 1 / Math.sqrt(e / 2 + 1e-9); for (const c of out) { for (let i = 0; i < c.length; i++) c[i] *= g; const f = Math.round(c.length * 0.1); for (let i = 0; i < f; i++) c[c.length - 1 - i] *= i / f } return out
 }
 
@@ -62,7 +64,7 @@ export class Graph {
   /** What is dulled under a roof: rain and wind. */ readonly roof: BiquadFilterNode
   readonly tune: BiquadFilterNode; readonly tuneGain: GainNode; readonly duck: GainNode
   readonly roomIn: GainNode; readonly roomOut: GainNode; readonly out: GainNode; readonly meter: AnalyserNode
-  room?: ConvolverNode; private rooms = new Map<string, AudioBuffer>()
+  room?: ConvolverNode; private kind = ''; private rooms = new Map<string, AudioBuffer>()
   constructor(readonly ctx: BaseAudioContext) {
     const c = ctx, gain = (v = 1) => { const g = c.createGain(); g.gain.value = v; return g }, low = () => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = -3; return f }
     for (const b of ['sfx', 'ui', 'voice', 'ambience', 'music', 'outside'] as Bus[]) this.bus[b] = gain()
@@ -77,17 +79,17 @@ export class Graph {
   }
   /** The last thing before the speaker. */
   get end(): AudioNode { return this.meter }
-  setRoom(kind: Exclude<RoomKind, 'auto'>, longest: number) {
-    const c = this.ctx, now = c.currentTime, r = ROOMS[kind], old = this.room
+  setRoom(kind: Exclude<RoomKind, 'auto'>, longest: number, bank: Bank) {
+    const c = this.ctx, r = ROOMS[kind], old = this.room, now = c.currentTime; this.kind = kind
     this.roomOut.gain.setTargetAtTime(0, now, 0.08); if (old) { this.room = undefined; setTimeout(() => old.disconnect(), 600) }
     if (!r || kind === 'none') return
-    let b = this.rooms.get(kind); if (!b) { const s = impulse(kind, c.sampleRate, longest); b = c.createBuffer(2, s[0].length, c.sampleRate); s.forEach((x, i) => b!.copyToChannel(x as any, i)); this.rooms.set(kind, b) }
-    const n = this.room = c.createConvolver(); n.normalize = false; n.buffer = b; this.roomIn.connect(n).connect(this.roomOut); this.roomOut.gain.setTargetAtTime(r[2], now + (old ? 0.25 : 0), 0.1)
+    const use = (b: AudioBuffer, wait: number) => { const n = this.room = c.createConvolver(); n.normalize = false; n.buffer = b; this.roomIn.connect(n).connect(this.roomOut); this.roomOut.gain.setTargetAtTime(r[2], c.currentTime + wait, 0.1) }, had = this.rooms.get(kind)
+    if (had) use(had, old ? 0.25 : 0); else bank.queue(impulse(kind, c.sampleRate, longest), (s) => { const b = samples(c, s); this.rooms.set(kind, b); if (this.kind === kind && !this.room) use(b, 0.1) }, true)
   }
 }
 
 // ---- samples ----
-export interface Take { key: string; buffer?: AudioBuffer; /** Seconds of silence to skip. */ from: number; loop?: [number, number]; lib: boolean; make?: () => Generator<void, Float32Array[]>; busy?: Promise<void>; bad?: boolean; folded?: AudioBuffer }
+export interface Take { key: string; /** Samples a second of what is made here. */ rate?: number; buffer?: AudioBuffer; /** Seconds of silence to skip. */ from: number; loop?: [number, number]; lib: boolean; make?: () => Generator<void, Float32Array[]>; busy?: Promise<void>; bad?: boolean; folded?: AudioBuffer }
 export interface Def extends Traits { name: string; takes: Take[]; gain: number; loops: boolean; last: number; at: number; /** The step it was last asked for, and on how many in a row. */ tick?: number; run?: number }
 
 /** Finds, decodes and synthesises samples, and keeps them. */
@@ -140,8 +142,8 @@ export class Bank {
     return { name, gain: 1, loops: !!metas[0].loop, last: -1, at: -9, ...traitsOf(name), takes: list.map((n, i) => ({ key: `${kind}:${n}`, from: 0, lib: true, loop: metas[i].loopEnd ? [metas[i].loopStart ?? 0, metas[i].loopEnd] : undefined })) }
   }
   private recipe(name: string, r: RecipeOptions, takes = /^footstep/.test(name) ? 4 : /^(hit|impact|swing|block|land|splat|break|shot|explosion|growl|chirp)/.test(name) ? 3 : 1): Def {
-    const full = resolve(r), level = -10 + 20 * Math.log10(clamp(full.volume ?? 0.35, 0.001, 1.6)), sr = this.ctx.sampleRate
-    return { name, gain: 1, loops: !!full.loop, last: -1, at: -9, ...traitsOf(name), takes: Array.from({ length: takes }, (_, i) => ({ key: `synth:${name}${i ? '#' + i : ''}`, from: 0, lib: false, loop: full.loop ? [0, 0] : undefined, make: function* () { const s = yield* cook(full, sr, (full.seed ?? 1) + i * 101); yield; return polish(s, sr, level, full.loop) } } as Take)) }
+    const full = resolve(r), level = -10 + 20 * Math.log10(clamp(full.volume ?? 0.35, 0.001, 1.6)), sr = this.rate(!!full.loop)
+    return { name, gain: 1, loops: !!full.loop, last: -1, at: -9, ...traitsOf(name), takes: Array.from({ length: takes }, (_, i) => ({ key: `synth:${name}${i ? '#' + i : ''}`, from: 0, lib: false, rate: sr, loop: full.loop ? [0, 0] : undefined, make: function* () { const s = yield* cook(full, sr, (full.seed ?? 1) + i * 101); return yield* polish(s, sr, level, full.loop) } } as Take)) }
   }
   private unknown(name: string, where: string) {
     const lib: string[] = this.g.tool.catalog?.sfx ?? [], inside = lib.includes(name) || lib.some((n) => n.startsWith(name + '_') && /_\d+$/.test(n))
@@ -155,7 +157,7 @@ export class Bank {
     if (t.busy) { if (now) { const i = this.later.findIndex((j) => j.take === t); if (i >= 0) this.jobs.unshift(...this.later.splice(i, 1)); this.work(8, t) } return t.buffer ? undefined : t.busy }
     t.busy = new Promise<void>((done) => {
       if (t.make) {
-        const job = { take: t, it: t.make(), done: (s: Float32Array[]) => { const b = t.buffer = this.ctx.createBuffer(s.length, s[0].length, this.ctx.sampleRate); s.forEach((x, i) => b.copyToChannel(x as any, i)); if (t.loop) t.loop = [0, b.duration]; done() } }
+        const job = { take: t, it: t.make(), done: (s: Float32Array[]) => { const b = t.buffer = samples(this.ctx, s, t.rate); if (t.loop) t.loop = [0, b.duration]; done() } }
         if (now) { this.jobs.unshift(job); this.work(8, t) } else (idle ? this.later : this.jobs).push(job)
       } else {
         const [kind, name] = [t.key.slice(0, t.key.indexOf(':')) as any, t.key.slice(t.key.indexOf(':') + 1)]
@@ -173,6 +175,8 @@ export class Bank {
     if (!this.jobs.length && this.later.length) this.jobs.push(this.later.shift()!)
     while (this.jobs.length) { const j = this.jobs[0], r = j.it.next(); if (r.done) { this.jobs.splice(this.jobs.indexOf(j), 1); j.done(r.value); if (until?.buffer) return } if (performance.now() > end) return }
   }
+  /** Samples a second for what is synthesised. A weak device works out no more than its speaker lets through, least for what sounds all the time. */
+  rate(loops = false) { const own = this.ctx.sampleRate; return this.g.render?.quality?.name === 'low' ? Math.min(own, loops ? 24000 : 32000) : own }
   /** Decodes a file. Smaller devices keep long sounds at a lower rate, which saves most of the memory. */
   decode(data: Uint8Array, rate = 0): Promise<AudioBuffer> {
     const copy = () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer, plain = () => this.ctx.decodeAudioData(copy())

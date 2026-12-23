@@ -35,7 +35,7 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 - **Drawn after everything solid**, reading its colour and depth: add to `g.render.pipeline.late`.
 
 ## Files of your own
-- Everything in the game's `assets` folder is packed; no list needed. `g.assets.texture('name')`, `await g.assets.json('data', 'name')`, `await g.assets.bytes(kind, 'name')`. Models `g.prop('name')`, sounds `g.sfx('name')`.
+- Everything in the game's `assets` folder is packed; no list needed. `g.assets.texture('name')` (its `image` is a tiny copy: `g.assets.paint('name', canvas)` draws all of it), `await g.assets.json('data', 'name')`, `await g.assets.bytes(kind, 'name')`. Models `g.prop('name')`, sounds `g.sfx('name')`.
 - **A picture in HTML**: `img.src = URL.createObjectURL(new Blob([await g.assets.bytes('texture', 'name')]))`.
 - **npm libraries** installed in the game's folder can be imported if they load nothing from the network. As many `.ts` files as you like.
 

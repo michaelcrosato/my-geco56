@@ -26,6 +26,7 @@ void main() { float y = vQ.y < 0.0 ? vQ.y : max( 0.0, vQ.y - vL ), r = length( v
     }))
     this.mesh.frustumCulled = false; this.mesh.name = 'shots'; this.mesh.renderOrder = 6; this.mesh.userData.noCollide = true
   }
+  /** There, but empty: its shader is made with the scene, not with the first shot. */ ready() { if (!this.mesh) this.grow(1); this.mesh!.visible = false; this.g.scene.add(this.mesh!) }
   frame(alpha: number) {
     const L = this.list; let n = 0; for (let i = L.length - 1; i >= 0; i--) if (!L[i].alive) { L[i] = L[L.length - 1]; L.pop() }
     if (!L.length) { if (this.mesh) this.mesh.visible = false; return } if (L.length > this.room) this.grow(L.length)

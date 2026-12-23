@@ -102,6 +102,9 @@ export interface RecipeOptions {
 }
 
 const TAU = Math.PI * 2, K = 32, LN2 = Math.LN2 / 12
+/** So many samples at the most are worked out in one go. Everything here is made while the game runs, a slice for every picture: a step that ran through a whole sound would hold it up. */
+export const SLICE = 4096
+type Work<T> = Generator<void, T>
 /** Fast random numbers for noise. */
 export class Dice {
   private s: number
@@ -163,13 +166,13 @@ function* tone(o: RecipeOptions, n: number, sr: number, seed: number): Generator
       ph[v] = p
     }
     if (hiss) { let x = a1 - da * m; for (let j = i; j < i + m; j++, x += da) out[j] += R.bi() * hiss * x }
-    if ((i & 8191) === 0 && i) yield
+    if ((i & 2047) === 0 && i) yield
   }
   return out
 }
 
 /** A plucked string: a burst of noise going round a loop that dulls it a little each time. */
-function string(o: RecipeOptions, n: number, sr: number, seed: number): Float32Array {
+function* string(o: RecipeOptions, n: number, sr: number, seed: number): Work<Float32Array> {
   const out = new Float32Array(n), R = new Dice(seed), f = hz(o.freq ?? 220), bright = Math.min(1, Math.max(0, 1 - (o.hit ?? 0.0015) / 0.006)), t60 = 2.4 * (o.ring ?? 1) * Math.min(1.8, Math.sqrt(220 / f))
   const damp = 0.5 - 0.42 * bright, period = sr / f, whole = Math.max(2, Math.floor(period - damp - 0.3)), frac = period - damp - whole, ap = (1 - frac) / (1 + frac), g = Math.min(0.99995, 10 ** (-3 / (t60 * f)))
   const line = new Float32Array(whole), pluck = Math.max(1, Math.round(whole * 0.17))
@@ -178,12 +181,12 @@ function string(o: RecipeOptions, n: number, sr: number, seed: number): Float32A
   for (let i = 0; i < whole; i++) line[i] -= mean
   const src = line.slice(); for (let i = 0; i < whole; i++) line[i] = (src[i] - src[(i + pluck) % whole] * 0.9) * 0.8 // where the finger is
   let w = 0, x1 = 0, a1 = 0, y1 = 0
-  for (let i = 0; i < n; i++) {
+  for (let from = 0; from < n; from += SLICE) { for (let i = from, to = Math.min(n, from + SLICE); i < to; i++) {
     const x = line[w]; out[i] = x
     const s = g * ((1 - damp) * x + damp * x1); x1 = x
     const y = ap * (s - y1) + a1; a1 = s; y1 = y
     line[w] = y; if (++w >= whole) w = 0
-  }
+  } yield }
   const env = envelope({ attack: 0.0005, hold: Math.max(0, n / sr - 0.05), fade: 0 }, n, sr); for (let i = 0; i < n; i += 1) if (i < 40 || i > n - 0.06 * sr) out[i] *= env(i)
   return out
 }
@@ -199,14 +202,14 @@ const BODIES: Record<BodyKind, [number[], number, number, number]> = {
   bar: [[1, 3.93, 9.24], 0.32, 0.9, 0.35], vibes: [[1, 4.0, 10.1], 1.5, 0.8, 0.3], glock: [[1, 2.756, 5.404, 8.933], 0.9, 0.5, 0.5], coin: [[1, 1.38, 1.87, 2.29, 2.81], 0.22, 0.3, 0.85],
   piano: [Array.from({ length: 22 }, (_, i) => (i + 1) * Math.sqrt(1 + 0.00035 * (i + 1) ** 2)), 1.7, 0.34, 0.72],
 }
-function strike(x: Float32Array, o: RecipeOptions, sr: number, seed: number): Float32Array {
+function* strike(x: Float32Array, o: RecipeOptions, sr: number, seed: number): Work<Float32Array> {
   const n = x.length, out = new Float32Array(n), R = new Dice(seed + 77), [ratios, tau, dull, high] = BODIES[o.body!], f = hz(o.freq ?? 440), tuned = o.body === 'piano' || o.body === 'bar' || o.body === 'vibes' || o.body === 'glock'
-  ratios.forEach((r, h) => {
-    const w = TAU * f * r * (tuned ? 1 : 1 + R.bi() * 0.018) / sr; if (w > 2.8) return
+  for (const [h, r] of ratios.entries()) {
+    const w = TAU * f * r * (tuned ? 1 : 1 + R.bi() * 0.018) / sr; if (w > 2.8) continue
     const amp = high ** h * (tuned ? 1 - R.next() * 0.25 : 0.55 + R.next() * 0.75) * (o.body === 'piano' ? Math.abs(Math.sin(Math.PI * (h + 1) * 0.12)) + 0.1 : 1), d = Math.exp(-1 / (Math.max(0.002, tau * (o.ring ?? 1) / (1 + dull * (r - ratios[0]))) * sr)), a = 2 * d * Math.cos(w), b = -d * d, g = amp * Math.sin(w)
     let y1 = 0, y2 = 0
-    for (let i = 0; i < n; i++) { const y = g * x[i] + a * y1 + b * y2; y2 = y1; y1 = y; out[i] += y }
-  })
+    for (let from = 0; from < n; from += SLICE) { for (let i = from, to = Math.min(n, from + SLICE); i < to; i++) { const y = g * x[i] + a * y1 + b * y2; y2 = y1; y1 = y; out[i] += y } yield }
+  }
   return out
 }
 /** The hammer: a rounded push of noise. */
@@ -217,50 +220,52 @@ function hammer(o: RecipeOptions, n: number, sr: number, seed: number): Float32A
 }
 
 // ---- shaping ----
-function filter(x: Float32Array, o: RecipeOptions, sr: number, kind = o.filter!, c0 = o.cutoff ?? 1000, c1 = o.cutoffTo ?? c0, q = o.q ?? 0.7): Float32Array {
+function* filter(x: Float32Array, o: RecipeOptions, sr: number, kind = o.filter!, c0 = o.cutoff ?? 1000, c1 = o.cutoffTo ?? c0, q = o.q ?? 0.7): Work<Float32Array> {
   const n = x.length, len = Math.min(n, Math.round((o.seconds ?? 0.3) * sr)), k = 1 / q, lr = Math.log(c1 / c0), R = new Dice((o.seed ?? 1) + 31), sw = o.sweep ?? 0, g1 = o.gust?.[0] ?? 0, g2 = (o.gust?.[1] ?? 0) * 1.1, p = [R.next() * TAU, R.next() * TAU], fixed = !lr && !g2
   let s1 = 0, s2 = 0, a1 = 0, a2 = 0, a3 = 0
   for (let i = 0; i < n; i += K) {
     if (!i || !fixed) { const t = i / sr, c = c0 * Math.exp(lr * bend(Math.min(1, i / len), sw) + (g2 ? g2 * (Math.sin(TAU * g1 * 0.43 * t + p[0]) + Math.sin(TAU * g1 * 1.1 * t + p[1]) * 0.5) * 0.6 : 0)), g = Math.tan(Math.PI * Math.min(0.47, Math.max(12, c) / sr)); a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2 }
     const e = Math.min(n, i + K)
     for (let j = i; j < e; j++) { const v0 = x[j], v3 = v0 - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2; x[j] = kind === 'low' ? v2 : kind === 'band' ? v1 * k : v0 - k * v1 - v2 }
+    if ((i & (SLICE - 1)) === 0 && i) yield
   }
   return x
 }
 const VOWELS: Record<string, [number[], number[]]> = { a: [[760, 1180, 2550, 3500], [1, 0.55, 0.22, 0.12]], e: [[480, 1900, 2550, 3500], [1, 0.36, 0.28, 0.14]], i: [[290, 2250, 3000, 3700], [1, 0.22, 0.24, 0.14]], o: [[480, 860, 2500, 3400], [1, 0.45, 0.08, 0.06]], u: [[320, 720, 2350, 3300], [1, 0.28, 0.05, 0.04]] }
-function speak(x: Float32Array, o: RecipeOptions, sr: number): Float32Array {
+function* speak(x: Float32Array, o: RecipeOptions, sr: number): Work<Float32Array> {
   const n = x.length, out = new Float32Array(n), seq = [...o.vowel!].map((c) => VOWELS[c] ?? VOWELS.a), size = o.throat ?? 1
   for (let h = 0; h < 4; h++) {
     let s1 = 0, s2 = 0
     for (let i = 0; i < n; i += K) {
       const u = i / n * (seq.length - 1), a = Math.min(seq.length - 1, Math.floor(u)), b = Math.min(seq.length - 1, a + 1), z = u - a, zz = z * z * (3 - 2 * z), f = (seq[a][0][h] + (seq[b][0][h] - seq[a][0][h]) * zz) * size, amp = seq[a][1][h] + (seq[b][1][h] - seq[a][1][h]) * zz, k = 1 / (h ? 9 + h * 2 : 6), g = Math.tan(Math.PI * Math.min(0.45, f / sr)), a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2, e = Math.min(n, i + K)
       for (let j = i; j < e; j++) { const v3 = x[j] - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2; out[j] += v1 * k * amp * 2.4 }
+      if ((i & (SLICE - 1)) === 0 && i) yield
     }
   }
   return out
 }
 const peakOf = (ch: Float32Array[]) => { let p = 0; for (const x of ch) for (let i = 0; i < x.length; i++) { const a = x[i] < 0 ? -x[i] : x[i]; if (a > p) p = a } return p }
 /** Soft clipping that does not fold high notes back down (first-order antiderivative form). */
-function distort(ch: Float32Array[], amount: number) {
+function* distort(ch: Float32Array[], amount: number): Work<void> {
   const p = peakOf(ch) || 1, g = (1 + amount * amount * 38 + amount * 3) / p, back = p / Math.tanh(g * p) * (1 - 0.25 * amount), F = (x: number) => { const a = Math.abs(x); return a > 12 ? a - Math.LN2 : Math.log(Math.cosh(x)) }
-  for (const x of ch) { let u = 0, fu = 0; for (let i = 0; i < x.length; i++) { const v = x[i] * g, fv = F(v), d = v - u; x[i] = (Math.abs(d) < 1e-4 ? Math.tanh((u + v) / 2) : (fv - fu) / d) * back; u = v; fu = fv } }
+  for (const x of ch) { let u = 0, fu = 0; for (let from = 0; from < x.length; from += SLICE) { for (let i = from, to = Math.min(x.length, from + SLICE); i < to; i++) { const v = x[i] * g, fv = F(v), d = v - u; x[i] = (Math.abs(d) < 1e-4 ? Math.tanh((u + v) / 2) : (fv - fu) / d) * back; u = v; fu = fv } yield } }
 }
-function crunch(ch: Float32Array[], amount: number) {
+function* crunch(ch: Float32Array[], amount: number): Work<void> {
   const p = peakOf(ch) || 1, every = 1 + amount * amount * 22, steps = 2 ** (9 - amount * 6.5)
-  for (const x of ch) { let c = 0, v = 0; for (let i = 0; i < x.length; i++) { if (++c >= every) { c -= every; v = Math.round(x[i] / p * steps) / steps * p } x[i] = v } }
+  for (const x of ch) { let c = 0, v = 0; for (let from = 0; from < x.length; from += SLICE) { for (let i = from, to = Math.min(x.length, from + SLICE); i < to; i++) { if (++c >= every) { c -= every; v = Math.round(x[i] / p * steps) / steps * p } x[i] = v } yield } }
 }
-function echoes(ch: Float32Array[], [time, amount]: [number, number], sr: number): Float32Array[] {
+function* echoes(ch: Float32Array[], [time, amount]: [number, number], sr: number): Work<Float32Array[]> {
   const d = Math.max(32, Math.round(time * sr)), fb = Math.min(0.85, amount), times = Math.min(12, Math.ceil(Math.log(0.004) / Math.log(fb))), n = ch[0].length, L = new Float32Array(n + d * times), S = new Float32Array(L.length), l = ch[0], r = ch[1] ?? l
   L.set(l); S.set(r); let a = 0, b = 0 // bounces from side to side, darker each time
-  for (let i = d; i < L.length; i++) { a += (S[i - d] - a) * 0.55; b += (L[i - d] - b) * 0.55; L[i] += a * fb * (i < 2 * d ? 1.25 : 1); S[i] += b * fb * (i < 2 * d ? 0.5 : 1) }
+  for (let from = d; from < L.length; from += SLICE) { for (let i = from, to = Math.min(L.length, from + SLICE); i < to; i++) { a += (S[i - d] - a) * 0.55; b += (L[i - d] - b) * 0.55; L[i] += a * fb * (i < 2 * d ? 1.25 : 1); S[i] += b * fb * (i < 2 * d ? 0.5 : 1) } yield }
   return [L, S]
 }
 /** A reverb of eight delay lines that feed each other. */
-export function reverberate(ch: Float32Array[], sr: number, seconds: number, size: number, wet: number, damp = 0.35, dry = 1): Float32Array[] {
+export function* reverberate(ch: Float32Array[], sr: number, seconds: number, size: number, wet: number, damp = 0.35, dry = 1): Work<Float32Array[]> {
   const n = ch[0].length, total = n + Math.round(seconds * sr * 0.95), L = new Float32Array(total), S = new Float32Array(total), l = ch[0], r = ch[1] ?? l
   const ms = [13.3, 17.9, 22.7, 27.1, 31.3, 37.7, 41.9, 48.1], lines = ms.map((m) => new Float32Array(Math.max(8, Math.round(m * size * sr / 1000)))), g = lines.map((x) => 10 ** (-3 * x.length / (seconds * sr))), at = new Int32Array(8), lp = new Float64Array(8), o = new Float64Array(8)
   const pre = Math.round(0.006 * size * sr), a1 = new Float32Array(Math.round(0.0051 * sr)), a2 = new Float32Array(Math.round(0.0083 * sr)); let p1 = 0, p2 = 0
-  for (let i = 0; i < total; i++) {
+  for (let from = 0; from < total; from += SLICE) { for (let i = from, to = Math.min(total, from + SLICE); i < to; i++) {
     const j = i - pre, xl = j >= 0 && j < n ? l[j] : 0, xr = j >= 0 && j < n ? r[j] : 0
     let m = (xl + xr) * 0.5, z = a1[p1]; const m1 = z - 0.6 * m; a1[p1] = m + 0.6 * m1; if (++p1 >= a1.length) p1 = 0
     z = a2[p2]; const m2 = z - 0.6 * m1; a2[p2] = m1 + 0.6 * m2; if (++p2 >= a2.length) p2 = 0; m = m2
@@ -268,7 +273,7 @@ export function reverberate(ch: Float32Array[], sr: number, seconds: number, siz
     sum *= 0.25; const side = (xl - xr) * 0.35
     for (let k = 0; k < 8; k++) { const b = lines[k]; b[at[k]] = o[k] - sum + (k & 1 ? m - side : m + side) * (k & 2 ? -0.5 : 0.5); if (++at[k] >= b.length) at[k] = 0 }
     L[i] = (o[0] - o[2] + o[4] - o[6]) * wet + (i < n ? l[i] * dry : 0); S[i] = (o[1] - o[3] + o[5] - o[7]) * wet + (i < n ? r[i] * dry : 0)
-  }
+  } yield }
   return [L, S]
 }
 
@@ -302,25 +307,25 @@ export function* cook(o: RecipeOptions, sr = 44100, seed = o.seed ?? 1): Generat
   }
   const wide = isWide(o), n = Math.max(64, Math.round((o.seconds ?? 0.3) * sr)), total = Math.max(64, Math.round(lengthOf(o) * sr)), mix = wide ? [new Float32Array(total), new Float32Array(total)] : [new Float32Array(total)]
   if (hasTone(o)) for (let side = 0; side < (o.wide ? 2 : 1); side++) {
-    const s = seed * 7 + side * 501; let x = o.body && (o.hit !== undefined || !o.wave) ? hammer(o, n, sr, s) : o.wave === 'string' ? string(o, n, sr, s) : yield* tone(o, n, sr, s)
-    if (o.body) { x = strike(x, o, sr, seed); const e = envelope({ attack: 0.0001, hold: n / sr * 0.7, fade: 0 }, n, sr); for (let i = Math.floor(n * 0.7); i < n; i++) x[i] *= e(i) }
+    const s = seed * 7 + side * 501; let x = o.body && (o.hit !== undefined || !o.wave) ? hammer(o, n, sr, s) : o.wave === 'string' ? yield* string(o, n, sr, s) : yield* tone(o, n, sr, s)
+    if (o.body) { x = yield* strike(x, o, sr, seed); const e = envelope({ attack: 0.0001, hold: n / sr * 0.7, fade: 0 }, n, sr); for (let i = Math.floor(n * 0.7); i < n; i++) x[i] *= e(i) }
     yield; const w = o.wide ?? 0
     add(mix, [x], 0, o.wide ? 0.75 : 1, o.wide ? (side ? w : -w) : 0)
   }
   for (const [i, l] of (o.layers ?? []).entries()) add(mix, yield* cook(l, sr, (l.seed ?? 0) + seed + i * 17), Math.round((l.delay ?? 0) * sr), l.volume ?? 1, l.pan ?? 0)
-  if (rings(o)) for (let c = 0; c < mix.length; c++) mix[c] = strike(mix[c], o, sr, seed) as any
+  if (rings(o)) for (let c = 0; c < mix.length; c++) mix[c] = (yield* strike(mix[c], o, sr, seed)) as any
   return yield* finish(mix, o, sr)
 }
 function* finish(mix: Float32Array[], o: RecipeOptions, sr: number): Generator<void, Float32Array[]> {
-  if (o.filter) { for (const x of mix) { filter(x, o, sr); yield } }
-  if (o.vowel) for (let c = 0; c < mix.length; c++) mix[c] = speak(mix[c], o, sr) as any
-  if (o.drive) distort(mix, o.drive)
-  if (o.crush) crunch(mix, o.crush)
-  if (o.tremolo) { const [r, d] = o.tremolo; for (const x of mix) for (let i = 0; i < x.length; i++) x[i] *= 1 - d * (0.5 - 0.5 * Math.cos(TAU * r * i / sr)) }
+  if (o.filter) for (const x of mix) yield* filter(x, o, sr)
+  if (o.vowel) for (let c = 0; c < mix.length; c++) mix[c] = (yield* speak(mix[c], o, sr)) as any
+  if (o.drive) yield* distort(mix, o.drive)
+  if (o.crush) yield* crunch(mix, o.crush)
+  if (o.tremolo) { const [r, d] = o.tremolo; for (const x of mix) for (let from = 0; from < x.length; from += SLICE) { for (let i = from, to = Math.min(x.length, from + SLICE); i < to; i++) x[i] *= 1 - d * (0.5 - 0.5 * Math.cos(TAU * r * i / sr)); yield } }
   yield
-  if (o.echo) mix = echoes(mix, o.echo, sr) as typeof mix
-  if (o.room) { mix = reverberate(mix, sr, 0.18 + o.room ** 1.4 * 2.6, 0.45 + o.room * 0.9, 0.18 + o.room * 0.42, 0.45 - o.room * 0.2) as typeof mix; yield }
-  if (o.loop) mix = mix.map((x) => seamless(x, sr)) as typeof mix
+  if (o.echo) mix = (yield* echoes(mix, o.echo, sr)) as typeof mix
+  if (o.room) { mix = (yield* reverberate(mix, sr, 0.18 + o.room ** 1.4 * 2.6, 0.45 + o.room * 0.9, 0.18 + o.room * 0.42, 0.45 - o.room * 0.2)) as typeof mix }
+  if (o.loop) for (let c = 0; c < mix.length; c++) { mix[c] = seamless(mix[c], sr) as any; yield }
   return mix
 }
 /** A recipe some semitones higher, with all its layers. */
@@ -337,36 +342,37 @@ export function seamless(x: Float32Array, sr: number, fold = Math.min(0.5, x.len
 }
 
 // ---- levels ----
-function biquad(x: Float32Array, b0: number, b1: number, b2: number, a1: number, a2: number) { const out = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < x.length; i++) { const v = x[i], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; out[i] = y } return out }
+function* biquad(x: Float32Array, b0: number, b1: number, b2: number, a1: number, a2: number): Work<Float32Array> { const out = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let from = 0; from < x.length; from += SLICE) { for (let i = from, to = Math.min(x.length, from + SLICE); i < to; i++) { const v = x[i], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; out[i] = y } yield }; return out }
 /** The ear's weighting of low and high tones (BS.1770). */
-export function weigh(x: Float32Array, sr: number): Float32Array {
+export function* weigh(x: Float32Array, sr: number): Work<Float32Array> {
   let f = 1681.97, G = 3.99984, Q = 0.70718, K1 = Math.tan(Math.PI * f / sr), Vh = 10 ** (G / 20), Vb = Vh ** 0.49966, a0 = 1 + K1 / Q + K1 * K1
-  const y = biquad(x, (Vh + Vb * K1 / Q + K1 * K1) / a0, 2 * (K1 * K1 - Vh) / a0, (Vh - Vb * K1 / Q + K1 * K1) / a0, 2 * (K1 * K1 - 1) / a0, (1 - K1 / Q + K1 * K1) / a0)
+  const y = yield* biquad(x, (Vh + Vb * K1 / Q + K1 * K1) / a0, 2 * (K1 * K1 - Vh) / a0, (Vh - Vb * K1 / Q + K1 * K1) / a0, 2 * (K1 * K1 - 1) / a0, (1 - K1 / Q + K1 * K1) / a0)
   f = 38.1355; Q = 0.50033; K1 = Math.tan(Math.PI * f / sr); a0 = 1 + K1 / Q + K1 * K1
-  return biquad(y, 1, -2, 1, 2 * (K1 * K1 - 1) / a0, (1 - K1 / Q + K1 * K1) / a0)
+  return yield* biquad(y, 1, -2, 1, 2 * (K1 * K1 - 1) / a0, (1 - K1 / Q + K1 * K1) / a0)
 }
 /** How loud it seems at its loudest eighth of a second, in dB below full scale. */
-export function loudness(ch: Float32Array[], sr: number, window = 0.125): number {
+export function* loudness(ch: Float32Array[], sr: number, window = 0.125): Work<number> {
   const w = Math.round(window * sr), e = new Float64Array(ch[0].length)
-  for (const x of ch) { const y = weigh(x, sr); for (let i = 0; i < y.length; i++) e[i] += y[i] * y[i] / ch.length }
-  let sum = 0, best = 0; for (let i = 0; i < e.length; i++) { sum += e[i]; if (i >= w) sum -= e[i - w]; if (sum > best) best = sum }
+  for (const x of ch) { const y = yield* weigh(x, sr); for (let i = 0; i < y.length; i++) e[i] += y[i] * y[i] / ch.length; yield }
+  let sum = 0, best = 0; for (let i = 0; i < e.length; i++) { sum += e[i]; if (i >= w) sum -= e[i - w]; if (sum > best) best = sum } yield
   return 10 * Math.log10(best / w + 1e-12)
 }
 /** Brings a sound to a loudness without letting it clip, cuts silence off its end and rounds the edges. */
-export function polish(ch: Float32Array[], sr: number, level: number, loop = false): Float32Array[] {
+export function* polish(ch: Float32Array[], sr: number, level: number, loop = false): Work<Float32Array[]> {
   // take out rumble nobody hears, which would only eat headroom
-  ch = ch.map((x) => { const y = new Float32Array(x.length), r = Math.exp(-TAU * 24 / sr); let a = 0, b = 0; if (loop) for (let i = Math.max(0, x.length - 4000); i < x.length; i++) { b = r * (b + x[i] - a); a = x[i] } for (let i = 0; i < x.length; i++) { b = r * (b + x[i] - a); a = x[i]; y[i] = b } return y })
-  let g = 10 ** ((level - loudness(ch, sr)) / 20); const p = peakOf(ch) * g
+  const clean: Float32Array[] = []; for (const x of ch) { const y = new Float32Array(x.length), r = Math.exp(-TAU * 24 / sr); let a = 0, b = 0; if (loop) for (let i = Math.max(0, x.length - 4000); i < x.length; i++) { b = r * (b + x[i] - a); a = x[i] } for (let i = 0; i < x.length; i++) { b = r * (b + x[i] - a); a = x[i]; y[i] = b } clean.push(y); yield } ch = clean
+  let g = 10 ** ((level - (yield* loudness(ch, sr))) / 20); const p = peakOf(ch) * g
   if (p > 0.95) { // louder than it can be: round the peaks off a little, then turn it down
-    const over = Math.min(p, 1.6); g *= over / p; for (const x of ch) for (let i = 0; i < x.length; i++) { const v = x[i] * g, a = Math.abs(v); x[i] = a > 0.7 ? Math.sign(v) * (0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25)) : v }
+    const over = Math.min(p, 1.6); g *= over / p; for (const x of ch) for (let from = 0; from < x.length; from += SLICE) { for (let i = from, to = Math.min(x.length, from + SLICE); i < to; i++) { const v = x[i] * g, a = Math.abs(v); x[i] = a > 0.7 ? Math.sign(v) * (0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25)) : v } yield }
   } else for (const x of ch) for (let i = 0; i < x.length; i++) x[i] *= g
+  yield
   if (loop) return ch
   let end = 0; const floor = peakOf(ch) * 0.0012; for (const x of ch) { let i = x.length - 1; while (i > end && Math.abs(x[i]) < floor) i--; end = Math.max(end, i) }
   end = Math.min(ch[0].length, end + Math.round(0.01 * sr)); const f = Math.min(end >> 1, Math.round(Math.min(0.02, end / sr * 0.15) * sr))
   return ch.map((x) => { const y = x.slice(0, end); for (let i = 0; i < f; i++) y[end - 1 - i] *= i / f; for (let i = 0; i < 12 && i < end; i++) y[i] *= (i + 0.5) / 12; return y })
 }
 /** Three strings through a hot amplifier and its loudspeaker, for the recorded guitars of the composer. */
-export function amplify(x: Float32Array, sr: number, drive: number): Float32Array { filter(x, { filter: 'high', cutoff: 120 }, sr); distort([x], drive); filter(x, { filter: 'low', cutoff: 4300, q: 1.1 }, sr); return filter(x, { filter: 'high', cutoff: 85 }, sr) }
-export const lowpass = (x: Float32Array, sr: number, cutoff: number) => filter(x, { filter: 'low', cutoff }, sr)
+export function* amplify(x: Float32Array, sr: number, drive: number): Work<Float32Array> { yield* filter(x, { filter: 'high', cutoff: 120 }, sr); yield* distort([x], drive); yield* filter(x, { filter: 'low', cutoff: 4300, q: 1.1 }, sr); return yield* filter(x, { filter: 'high', cutoff: 85 }, sr) }
+export const lowpass = (x: Float32Array, sr: number, cutoff: number) => run(filter(x, { filter: 'low', cutoff }, sr))
 /** Runs a generator to its end at once. */
 export function run<T>(it: Generator<void, T>): T { for (;;) { const r = it.next(); if (r.done) return r.value } }

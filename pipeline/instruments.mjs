@@ -145,7 +145,7 @@ export async function buildPacks(names = Object.keys(PACKS)) {
       if (P.low) x = dsp.lowpass(x, SR, P.low); if (P.tremolo) x = x.map((v, i) => v * (1 - P.tremolo[1] * (0.5 - 0.5 * Math.cos(2 * Math.PI * P.tremolo[0] * i / SR)))); x = Float32Array.from(x)
       let n, hold = [0, 0], q = 0
       if (P.hold) { const l = loop(x, P.hold); q = l.score; hold = l.at; n = hold[1] } else n = Math.min(x.length, Math.round(P.ring * SR))
-      let y = x.slice(0, n), gain = 10 ** (((I?.level ?? LEVEL.drum) - dsp.loudness([y], SR)) / 20), pk = 0; for (const v of y) pk = Math.max(pk, Math.abs(v)); if (pk * gain > 0.92) gain = 0.92 / pk
+      let y = x.slice(0, n), gain = 10 ** (((I?.level ?? LEVEL.drum) - dsp.run(dsp.loudness([y], SR))) / 20), pk = 0; for (const v of y) pk = Math.max(pk, Math.abs(v)); if (pk * gain > 0.92) gain = 0.92 / pk
       const tail = P.hold ? Math.round(0.16 * SR) : 0, z = new Float32Array(n + tail + gap); for (let i = 0; i < n; i++) z[i] = y[i] * gain
       for (let i = 0; i < tail; i++) z[n + i] = y[hold[0] + i] * gain // what follows the loop's end is its beginning, so that a few samples of delay do no harm
       if (!P.hold) { const f = Math.round(Math.min(0.5, P.ring * 0.35) * SR); for (let i = 0; i < f; i++) z[n - 1 - i] *= (i / f) ** 1.5 } else for (let i = 0; i < 200; i++) z[n + tail - 1 - i] *= i / 200

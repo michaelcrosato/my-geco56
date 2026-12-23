@@ -56,7 +56,11 @@ export const RELIEF_AGE = /* glsl */`
   #endif
 #endif`
 export const RELIEF_NORMAL = /* glsl */`
-vec3 mapN = sfTex( normalMap ).xyz * 2.0 - 1.0; mapN.x *= sfTurn; mapN.xy = mapN.xy * normalScale * ( 1.0 - 0.75 * gSfFrost ) + sfTilt; normal = normalize( tbn * mapN );
+vec3 mapN = sfTex( normalMap ).xyz * 2.0 - 1.0;
+#ifdef USE_PACKED_NORMALMAP
+mapN.z = sqrt( max( 0.0, 1.0 - dot( mapN.xy, mapN.xy ) ) );
+#endif
+mapN.x *= sfTurn; mapN.xy = mapN.xy * normalScale * ( 1.0 - 0.75 * gSfFrost ) + sfTilt; normal = normalize( tbn * mapN );
 #ifdef USE_FOG
   if ( gSfFrost > 0.0 ) { vec3 pX = dFdx( - vViewPosition ), pY = dFdy( - vViewPosition ), pA = cross( pY, nonPerturbedNormal ), pB = cross( nonPerturbedNormal, pX ); float pD = dot( pX, pA ); vec2 q = vGWorld.xz + vGWorld.yx * 1.31; float pn = sfNoise( q * 60.0 ) * 0.6 + sfNoise( q * 150.0 ) * 0.4; vec2 pH = vec2( dFdx( pn ), dFdy( pn ) ) * 0.004 * gSfFrost; normal = normalize( max( abs( pD ), 1e-9 ) * normal - sign( pD ) * ( pH.x * pA + pH.y * pB ) ); }
 #endif`

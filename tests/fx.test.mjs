@@ -95,3 +95,11 @@ test('an own effect of rates without an end is reported once, and not when its l
 test('a picture for own effects is not taken for an effect', async () => {
   const s = await play(`g.fx('glint', [0, 1, 0])`); const e = (await s.errors()).join(' '); assert.match(e, /"glint" is a picture for effects of your own/); assert.match(e, /g\.fx\.define\('my_glint'/); await s.close()
 })
+
+test('the first shot, chip and streak of a scene need no shader that was not made ready with it', async () => {
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 40], body: 'static' }); const h = g.character('ranger_f', { pos: [0, 0], control: true, camera: 'first' }); h.arm({ kind: 'pistol', ammo: 20 }); g.state.h = h; g.box({ pos: [0, 4], size: 2, body: 'static' })`, { live: true, config: `controls: ['fire']` })
+  await s.page.waitForFunction(() => window.__geco.g.time > 0.3); const late = await s.eval(async (g) => {
+    const made = () => new Set(g.render.gl.info.programs.map((p) => p.name + p.id)), was = made(); g.input.set({ press: ['fire'] }); g.fx('explosion', [2, 0.5, 4]); g.fx('coins', [1, 0.5, 4]); g.shoot({ pos: [0, 1, 1], dir: { x: 0, y: 0, z: 1 }, speed: 20 })
+    const t = g.time; await new Promise((r) => { const f = () => g.time > t + 0.6 ? r() : requestAnimationFrame(f); f() }); return [...made()].filter((x) => !was.has(x))
+  }); assert.deepEqual(late, []); await s.close()
+})

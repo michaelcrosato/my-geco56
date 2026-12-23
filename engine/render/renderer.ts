@@ -1,5 +1,4 @@
 import { Box3, type BufferGeometry, Color, FogExp2, HemisphereLight, type Mesh, NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PointLight, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
-import { SunLight } from 'three/addons/lights/SunLight.js'
 import { machine } from '../core/device'
 import { loading } from '../core/loading'
 import type { Game, Plugin } from '../game'
@@ -12,6 +11,7 @@ import { Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, ty
 import { CameraRig } from './camera'
 import { Halos } from './halos'
 import { TORCH } from './beam'
+import { Sun } from './sun'
 
 export type LookName = 'natural' | 'storybook' | 'cinematic' | 'toon' | 'candy' | 'diorama' | 'neon' | 'horror' | 'noir' | 'dusty' | 'frost' | 'scifi' | 'dream' | 'clay' | 'retro' | 'blueprint'
 export interface LightOptions {
@@ -38,11 +38,11 @@ export interface LightOptions {
 }
 /** A light you can change while it shines. */
 /** While the shadows are drawn, some meshes have a simpler shape: nobody can tell, and each is drawn once for every part of the sun's shadow. */
-function simpleShadows(gl: WebGLRenderer, shades: Map<Mesh, BufferGeometry>) {
+function simpleShadows(gl: WebGLRenderer, shades: Map<Mesh, BufferGeometry>, sun: Sun) {
   const sm = gl.shadowMap as any, draw = sm.render as (lights: unknown[], scene: unknown, camera: unknown) => void
   sm.render = (lights: unknown[], scene: unknown, camera: unknown) => {
-    if (!lights.length || !shades.size) return draw.call(sm, lights, scene, camera); const was: BufferGeometry[] = []; for (const [m, low] of shades) { was.push(m.geometry); m.geometry = low }
-    try { draw.call(sm, lights, scene, camera) } finally { let i = 0; for (const m of shades.keys()) m.geometry = was[i++] }
+    if (!lights.length) return draw.call(sm, lights, scene, camera); const was: BufferGeometry[] = []; for (const [m, low] of shades) { was.push(m.geometry); m.geometry = low } sun.shadow.drawing(true)
+    try { draw.call(sm, lights, scene, camera) } finally { sun.shadow.drawing(false); let i = 0; for (const m of shades.keys()) m.geometry = was[i++] }
   }
 }
 export class Lamp {
@@ -58,7 +58,7 @@ export class Render {
   readonly pipeline: Pipeline
   readonly canvas: HTMLCanvasElement
   /** The sun or moon. */
-  readonly sun = new SunLight(0xffffff, 3)
+  readonly sun = new Sun(0xffffff, 3)
   /** Light from the sky and ground when there is no environment picture. */
   readonly hemi = new HemisphereLight(0xffffff, 0x887766, 0)
   readonly rigs: CameraRig[] = []
@@ -82,7 +82,7 @@ export class Render {
     let gl: WebGLRenderer
     try { gl = new WebGLRenderer({ canvas: this.canvas, context: best.gl! }) }
     catch { fail('This browser cannot draw 3D graphics (WebGL2 is missing or switched off).', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.') }
-    this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false; simpleShadows(gl!, this.shades)
+    this.gl = gl!; gl!.outputColorSpace = SRGBColorSpace; gl!.toneMapping = NoToneMapping; gl!.shadowMap.enabled = true; gl!.shadowMap.type = PCFShadowMap; gl!.info.autoReset = false; simpleShadows(gl!, this.shades, this.sun)
     // Asking every shader for its errors makes a browser finish translating it at once. Whoever writes shaders sees them in check and play.
     this.gl.debug.checkShaderErrors = Object.keys(g.tool).length > 0
     this.pipeline = new Pipeline(gl!); this.pipeline.sun = this.sun; this.halos = new Halos(this.pipeline); this.pmrem = new PMREMGenerator(gl!)
@@ -101,7 +101,7 @@ export class Render {
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows first, then their reach, contact shadows and blur. */
   private afford() {
     const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, ao: f.ao && n < 2, dof: f.dof && n < 2, msaa: n > 1 ? Math.min(f.msaa, 2) : f.msaa } : f
-    this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null; GLOBALS.gSoft.value.x = q.taps; this.resize()
+    this.fitSun(); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null; GLOBALS.gSoft.value.x = q.taps; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
   private repaint(post: Partial<PostSettings> = {}) {
@@ -120,9 +120,14 @@ export class Render {
     const own = devicePixelRatio || 1; let pr = Math.min(own, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
     // Less than a pixel for each pixel of the page shows as stairs next to the sharp text: small screens never get less, whatever has to be saved elsewhere.
     this.least = Math.min(1, own); this.tight = !this.software && w * h <= SMALL && pr <= this.least + 1e-3; if (this.tight || this.software && w * h <= 3.7e5) pr = Math.max(pr, this.least)
+    // A device that cannot keep up must not get a second set of pictures to draw on beside the first.
+    const now = [pr, w, h, q.msaa].join(); if (now !== this.sized) { this.sized = now; this.pipeline.drop() }
     this.gl.setPixelRatio(pr); this.gl.setSize(w, h, false); this.canvas.style.width = '100%'; this.canvas.style.height = '100%'
     this.g.emit('resize', w, h)
   }
+  private sized = ''
+  /** One map for the sun on a weak device, where the eye is far from what throws the shadows. Without the second one there is room for more pixels in it. */
+  private fitSun() { const s = this.sun.shadow, q = this.pipeline.quality, n = q.shadow * (s.single ? 1.5 : 1); s.mapSize.set(n, n) }
   private setLamps(n: number) {
     while (this.points.length < n) { const p = new PointLight(0xffffff, 0, 10, 2); p.name = 'lamp'; this.points.push(p) }
     while (this.points.length > n) this.points.pop()!.removeFromParent()
@@ -232,6 +237,7 @@ export class Render {
     const views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
+      const single = this.quality.name === 'low' && /top|iso|side|chase|group/.test(rig.mode); if (single !== this.sun.shadow.single) { this.sun.shadow.single = single; this.fitSun() }
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); GLOBALS.gGap.value.copy(rig.gap)
       { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEye.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeAt.value.copy(cam.position); else GLOBALS.gEyeAt.value.copy(hero._ob.position).y += (hero.height ?? 1.7) * 0.8 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))

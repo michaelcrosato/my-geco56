@@ -3,8 +3,8 @@
 import type { Entity } from '../core/entity'
 import { clamp, damp, type Place } from '../core/math'
 import { fail, suggest, warn } from '../core/errors'
-import { Dice, loudness, polish, cook, type RecipeOptions } from './dsp'
-import { Emitter, soft, type Mixer } from './mixer'
+import { Dice, loudness, polish, cook, SLICE, type RecipeOptions } from './dsp'
+import { Emitter, samples, soft, type Mixer } from './mixer'
 
 export interface EngineOptions {
   /** The vehicle it belongs to, or a place. */
@@ -52,15 +52,15 @@ function* pistons(m: Motor, u: number, load: number, sr: number, seed: number): 
   for (let c = 0; c < cycles; c++) for (let f = 0; f < fires.length; f++) {
     const at = Math.floor((c * turns + fires[f] + R.bi() * 0.006 * (1 - u)) / rev * sr + n) % n, g = own[f] * (1 + R.bi() * m.uneven! * (1.2 - 0.7 * u)); let lp = 0
     for (let i = 0; i < len; i++) { const t = i / push, e = t * Math.exp(1 - t), k = e - 0.42 * (t > 1.6 ? (t - 1.6) * Math.exp(1 - (t - 1.6) * 0.9) * 0.6 : 0); lp += (R.bi() - lp) * 0.55; x[(at + i) % n] += g * (k + lp * e * rasp) }
+    yield
   }
   yield
   if (m.clatter) for (let c = 0; c < cycles * fires.length * 2; c++) { const at = Math.floor(c / (cycles * fires.length * 2) * n + R.bi() * 20 + n) % n, g = m.clatter * (0.5 + R.next()) * (1 - 0.4 * load); let p = 0; const w = 2 * Math.PI * (2600 + 900 * R.next()) / sr; for (let i = 0; i < 160; i++, p += w) x[(at + i) % n] += Math.sin(p) * Math.exp(-i / 34) * g }
   // the pipe: the push comes back upside down from its open end
   const d = Math.max(2, Math.round(sr / (2 * m.pipe![0]) / (0.9 + 0.2 * u))), fb = -m.pipe![1], line = new Float32Array(d), y = new Float32Array(n), tone = m.tone![0] * (m.tone![1] / m.tone![0]) ** (0.25 * u + 0.75 * load), a = 1 - Math.exp(-2 * Math.PI * tone / sr), hp = Math.exp(-2 * Math.PI * (m.low ?? 38) / sr); let w = 0, l1 = 0, l2 = 0, l3 = 0, h = 0, hx = 0
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { l1 += (line[w] - l1) * 0.6; const v = x[i] + l1 * fb; line[w] = v; if (++w >= d) w = 0; l2 += (v - l2) * a; l3 += (l2 - l3) * a; h = hp * (h + l3 - hx); hx = l3; y[i] = h + v * 0.05 * load }
-  yield
-  let p = 0; for (let i = 0; i < n; i++) p = Math.max(p, Math.abs(y[i])); const g = (1 + m.drive! * (1 + 3 * load)) / p; for (let i = 0; i < n; i++) y[i] = Math.tanh(y[i] * g)
-  for (const [mult, amp] of m.whine ?? []) { const k = Math.max(1, Math.round(rev * mult * n / sr)) / n * 2 * Math.PI; for (let i = 0; i < n; i++) y[i] += Math.sin(k * i) * amp * (0.6 + 0.4 * load) }
+  for (let pass = 0; pass < 2; pass++) for (let from = 0; from < n; from += SLICE) { for (let i = from, to = Math.min(n, from + SLICE); i < to; i++) { l1 += (line[w] - l1) * 0.6; const v = x[i] + l1 * fb; line[w] = v; if (++w >= d) w = 0; l2 += (v - l2) * a; l3 += (l2 - l3) * a; h = hp * (h + l3 - hx); hx = l3; y[i] = h + v * 0.05 * load } yield }
+  let p = 0; for (let i = 0; i < n; i++) p = Math.max(p, Math.abs(y[i])); const g = (1 + m.drive! * (1 + 3 * load)) / p; for (let from = 0; from < n; from += SLICE) { for (let i = from, to = Math.min(n, from + SLICE); i < to; i++) y[i] = Math.tanh(y[i] * g); yield }
+  for (const [mult, amp] of m.whine ?? []) { const k = Math.max(1, Math.round(rev * mult * n / sr)) / n * 2 * Math.PI; for (let from = 0; from < n; from += SLICE) { for (let i = from, to = Math.min(n, from + SLICE); i < to; i++) y[i] += Math.sin(k * i) * amp * (0.6 + 0.4 * load); yield } }
   return [y]
 }
 const STEPS = [0, 0.3, 0.62, 1]
@@ -69,8 +69,8 @@ export function* motorLoops(kind: EngineKind, sr: number): Generator<void, { s: 
   const m = MOTORS[kind], out: { s: Float32Array[]; u: number; load: number }[] = []
   for (const [i, u] of STEPS.entries()) for (const load of [0, 1]) {
     let s = m.fire ? yield* pistons(m, u, load, sr, i * 7 + load + 3) : yield* cook({ ...m.tone0!(u, load), loop: true }, sr, 5 + i)
-    if (m.fire && m.air) { const a = yield* cook({ ...air(m.air[0] * (0.5 + 0.5 * u), 1, m.air[2], { seconds: s[0].length / sr * 1.4, hold: 9 }), loop: true }, sr, i + 40), g = m.air[1] * (0.3 + 0.7 * u) * 10 ** ((loudness(s, sr) - loudness(a, sr)) / 20); for (let k = 0; k < s[0].length; k++) s[0][k] += a[0][k % a[0].length] * g }
-    out.push({ s: polish(s, sr, -19 + 20 * Math.log10(m.level[0] + (m.level[1] - m.level[0]) * u) - (load ? 0 : 3.5), true), u, load }); yield
+    if (m.fire && m.air) { const a = yield* cook({ ...air(m.air[0] * (0.5 + 0.5 * u), 1, m.air[2], { seconds: s[0].length / sr * 1.4, hold: 9 }), loop: true }, sr, i + 40), g = m.air[1] * (0.3 + 0.7 * u) * 10 ** (((yield* loudness(s, sr)) - (yield* loudness(a, sr))) / 20); for (let k = 0; k < s[0].length; k++) s[0][k] += a[0][k % a[0].length] * g }
+    out.push({ s: yield* polish(s, sr, -19 + 20 * Math.log10(m.level[0] + (m.level[1] - m.level[0]) * u) - (load ? 0 : 3.5), true), u, load }); yield
   }
   return out
 }
@@ -86,7 +86,7 @@ export class Engine {
     if (!MOTORS[kind]) fail(`g.audio.engine('${kind}'): there is no engine called "${kind}".`, suggest(kind, Object.keys(MOTORS)))
     this.gain = soft(o.volume ?? 1); this.e = new Emitter(m, o.at as any, 'sfx', o.range ?? 90); this.e.in.gain.value = 0
     let per = cache.get(m.ctx); if (!per) cache.set(m.ctx, per = new Map()); this.loops = per.get(kind)
-    if (!this.loops) m.bank.queue(motorLoops(kind, m.ctx.sampleRate) as any, (list: any) => { const l = list.map((x: any) => { const b = m.ctx.createBuffer(1, x.s[0].length, m.ctx.sampleRate); b.copyToChannel(x.s[0], 0); return { b, u: x.u, load: x.load } }); per!.set(kind, l); this.loops = l }, true)
+    const sr = m.bank.rate(true); if (!this.loops) m.bank.queue(motorLoops(kind, sr) as any, (list: any) => { const l = list.map((x: any) => ({ b: samples(m.ctx, [x.s[0]], sr), u: x.u, load: x.load })); per!.set(kind, l); this.loops = l }, true)
     m.engines.add(this)
   }
   /** rpm 0..1 from idling to flat out, load 0..1 from coasting to full throttle. */

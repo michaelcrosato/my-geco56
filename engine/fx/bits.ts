@@ -1,15 +1,15 @@
 // Small solid pieces thrown about by effects: stones, splinters, coins, leaves. One instanced mesh for each kind, in the solid scene, so the real lights fall on them.
-import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FrontSide, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3 } from 'three'
 import type { Game } from '../game'
 import { Rng, fxRng } from '../core/math'
 import type { Layer } from './recipe'
 
-interface BitKind { geo: () => BufferGeometry; rough: number; metal: number; both?: 1; facets?: 1; glow?: number; /** Falls like a leaf. */ flutter?: number; /** Rests this far above the ground, for a piece of size 1. */ rest: number; /** Lies flat when it lands. */ flat?: 1 }
+interface BitKind { geo: () => BufferGeometry; rough: number; metal: number; /** Every face is flat. */ facets?: 1; glow?: number; /** Falls like a leaf. */ flutter?: number; /** Rests this far above the ground, for a piece of size 1. */ rest: number; /** Lies flat when it lands. */ flat?: 1 }
 /** A sheet from an outline: points up the right side, mirrored, bent along its length. */
 function sheet(side: [number, number][], bend: number, curl: number): BufferGeometry {
   const pos: number[] = [], idx: number[] = [], z = (x: number, y: number) => bend * (0.25 - y * y) + curl * Math.abs(x)
-  side.forEach(([x, y]) => pos.push(-x, z(x, y), y, 0, z(0, y), y, x, z(x, y), y))
-  for (let i = 0; i < side.length - 1; i++) { const a = i * 3; for (const k of [0, 1]) idx.push(a + k, a + k + 1, a + k + 4, a + k, a + k + 4, a + k + 3) }
+  const n = side.length * 3; for (const _ of [0, 1]) side.forEach(([x, y]) => pos.push(-x, z(x, y), y, 0, z(0, y), y, x, z(x, y), y)) // its back has corners of its own, which look the other way
+  for (let i = 0; i < side.length - 1; i++) { const a = i * 3; for (const k of [0, 1]) { const q = [a + k, a + k + 1, a + k + 4, a + k, a + k + 4, a + k + 3]; idx.push(...q, ...q.reverse().map((j) => j + n)) } }
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g
 }
 function rough(g: BufferGeometry, seed: string, amount: number, sx = 1, sy = 1, sz = 1): BufferGeometry {
@@ -34,10 +34,10 @@ const kinds = {
   coin: { geo: () => lathe([[0, -0.028], [0.36, -0.028], [0.39, -0.055], [0.5, -0.055], [0.5, 0.055], [0.39, 0.055], [0.36, 0.028], [0, 0.028]], 18).rotateX(Math.PI / 2), rough: 0.3, metal: 0.85, glow: 0.3, rest: 0.06, flat: 1 },
   shell: { geo: () => lathe([[0, -0.5], [0.2, -0.5], [0.2, -0.43], [0.13, -0.4], [0.17, -0.36], [0.15, 0.3], [0.13, 0.5], [0, 0.5]], 9), rough: 0.3, metal: 1, rest: 0.17, flat: 1 },
   bone: { geo: () => lathe([[0, -0.5], [0.14, -0.47], [0.19, -0.38], [0.09, -0.28], [0.07, 0], [0.09, 0.28], [0.19, 0.38], [0.14, 0.47], [0, 0.5]], 7), rough: 0.7, metal: 0, rest: 0.14, flat: 1 },
-  leaf: { geo: () => sheet([[0.02, -0.5], [0.2, -0.3], [0.27, -0.05], [0.18, 0.25], [0.01, 0.5]], 0.35, 0.35), rough: 0.75, metal: 0, both: 1, glow: 0.12, flutter: 1, rest: 0.05, flat: 1 },
-  petal: { geo: () => sheet([[0.05, -0.42], [0.25, -0.15], [0.33, 0.12], [0.24, 0.36], [0.05, 0.4]], 0.6, 0.3), rough: 0.7, metal: 0, both: 1, glow: 0.2, flutter: 1.2, rest: 0.05, flat: 1 },
-  feather: { geo: () => sheet([[0.015, -0.5], [0.03, -0.32], [0.13, -0.22], [0.15, 0.1], [0.1, 0.36], [0.01, 0.5]], 0.5, 0.25), rough: 0.85, metal: 0, both: 1, glow: 0.15, flutter: 1.5, rest: 0.05, flat: 1 },
-  paper: { geo: () => sheet([[0.3, -0.5], [0.3, 0], [0.3, 0.5]], 0.5, 0), rough: 0.45, metal: 0, both: 1, glow: 0.3, flutter: 0.9, rest: 0.03, flat: 1 },
+  leaf: { geo: () => sheet([[0.02, -0.5], [0.2, -0.3], [0.27, -0.05], [0.18, 0.25], [0.01, 0.5]], 0.35, 0.35), rough: 0.75, metal: 0, glow: 0.12, flutter: 1, rest: 0.05, flat: 1 },
+  petal: { geo: () => sheet([[0.05, -0.42], [0.25, -0.15], [0.33, 0.12], [0.24, 0.36], [0.05, 0.4]], 0.6, 0.3), rough: 0.7, metal: 0, glow: 0.2, flutter: 1.2, rest: 0.05, flat: 1 },
+  feather: { geo: () => sheet([[0.015, -0.5], [0.03, -0.32], [0.13, -0.22], [0.15, 0.1], [0.1, 0.36], [0.01, 0.5]], 0.5, 0.25), rough: 0.85, metal: 0, glow: 0.15, flutter: 1.5, rest: 0.05, flat: 1 },
+  paper: { geo: () => sheet([[0.3, -0.5], [0.3, 0], [0.3, 0.5]], 0.5, 0), rough: 0.45, metal: 0, glow: 0.3, flutter: 0.9, rest: 0.03, flat: 1 },
 } satisfies Record<string, BitKind>
 export type BitName = keyof typeof kinds
 export const BITS = kinds as Record<BitName, BitKind>
@@ -50,16 +50,17 @@ const enum B { x, y, z, vx, vy, vz, qx, qy, qz, qw, sx, sy, sz, size, age, life,
 class Heap {
   readonly mesh: InstancedMesh; readonly d: Float32Array; n = 0
   constructor(readonly kind: BitKind, readonly cap: number, shadow: boolean) {
-    const m = new MeshStandardMaterial({ roughness: kind.rough, metalness: kind.metal, side: kind.both ? DoubleSide : FrontSide, flatShading: !!kind.facets })
-    if (kind.glow) { m.emissive.set(0xffffff); m.emissiveIntensity = kind.glow; const own = m.onBeforeCompile; m.onBeforeCompile = function (this: any, sh, r) { own.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;') }; m.customProgramCacheKey = () => 'geco-bit' }
-    this.mesh = new InstancedMesh(kind.geo(), m, cap); this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.mesh.setColorAt(0, _c.set(0xffffff)); this.mesh.instanceColor!.setUsage(DynamicDrawUsage)
+    // All kinds wear one shader, so that one empty heap makes it ready for every effect of the game.
+    const m = new MeshStandardMaterial({ roughness: kind.rough, metalness: kind.metal, emissive: 0xffffff, emissiveIntensity: kind.glow ?? 0 }); let geo = kind.geo(); if (kind.facets) { if (geo.index) geo = geo.toNonIndexed(); geo.computeVertexNormals() }
+    { const own = m.onBeforeCompile; m.onBeforeCompile = function (this: any, sh, r) { own.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;') }; m.customProgramCacheKey = () => 'geco-bit' }
+    this.mesh = new InstancedMesh(geo, m, cap); this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.mesh.setColorAt(0, _c.set(0xffffff)); this.mesh.instanceColor!.setUsage(DynamicDrawUsage)
     this.mesh.frustumCulled = false; this.mesh.castShadow = shadow; this.mesh.receiveShadow = true; this.mesh.count = 0; this.mesh.name = 'bits'; this.mesh.userData.noCollide = true; this.d = new Float32Array(cap * S)
   }
 }
 export class Bits {
   private heaps = new Map<BitName, Heap>(); private layers: Layer[] = []; private index = new Map<Layer, number>()
   constructor(readonly g: Game, private shed: (l: Layer, x: number, y: number, z: number, vx: number, vy: number, vz: number, em: number, scale: number, many: boolean) => void) {}
-  /** Puts empty heaps into the scene while it is made ready, so that the first chip of a fight does not hold the picture. */ ready(names: BitName[]) { this.held = 4; for (const n of names) this.g.scene.add(this.heap(n).mesh) }
+  /** Puts an empty heap into the scene while it is made ready, so that the first chip of a fight does not hold the picture. */ ready() { this.held = 4; this.g.scene.add(this.heap('rock').mesh) }
   private held = 0
   get count() { let n = 0; for (const h of this.heaps.values()) n += h.n; return n }
   private heap(name: BitName) { let h = this.heaps.get(name); if (!h) { const q = this.g.render.quality; this.heaps.set(name, h = new Heap(BITS[name], q.name === 'low' ? 160 : 400, q.name === 'high' || q.name === 'ultra')) } return h }

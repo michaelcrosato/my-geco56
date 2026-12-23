@@ -67,7 +67,7 @@ export function deedsStart(g: Game) {
   })
   g.on('hurt', (e: Entity, i: any) => { if (real(e) && !i.soft && !i.blocked && i.amount > 0) wounded(g, e as Character, i) })
   // Seen for the first time in the middle of a fight, a new kind of surface would hold the picture for a moment: it is made ready with the scene.
-  if (g.assets.names('model').some((n) => n.startsWith('real_'))) { const m = new Mesh(shapesOf(R).geo, rawOf(R, 'blood')); m.visible = false; m.receiveShadow = m.castShadow = false; m.userData.noCollide = true; m.name = 'wound'; g.scene.add(m); g.fx?.system?.bits.ready(['rock', 'splinter']) }
+  if (g.assets.names('model').some((n) => n.startsWith('real_'))) { const m = new Mesh(shapesOf(R).geo, rawOf(R, 'blood')); m.visible = false; m.receiveShadow = m.castShadow = false; m.userData.noCollide = true; m.name = 'wound'; g.scene.add(m) }
 }
 const HOLES = 64, FRONT = new Vector3(0, 0, 1), _m = new Matrix4(), _q = new Quaternion()
 /** A hole stays in the wall: dark in the middle, chipped plaster round it. */

@@ -177,7 +177,7 @@ export class Particles {
   /** Functions called while particles live or when they end. Rows point at them by number + 1. */
   readonly sheds: { rate: number; fn: Shed }[] = []
   private readonly table: Float32Array; private readonly tab: DataTexture; private readonly geo = new InstancedBufferGeometry(); private readonly inst: InstancedInterleavedBuffer
-  private readonly bucket: Uint16Array; private readonly heads = new Uint32Array(4097); private field?: Float32Array; private time = 0
+  private readonly bucket: Uint16Array; private readonly heads = new Uint32Array(4097); /** Made with the rest, not when the first spark flies: that is when the picture must not wait. */ private readonly field = swirls(); private time = 0
   /** How many were drawn in the last view. */
   drawn = 0
   rows = 0
@@ -204,7 +204,7 @@ export class Particles {
   /** Moves everything. */
   step(dt: number) {
     if (!this.n) return
-    const d = this.d, m = this.motion, em = this.em, wind = GLOBALS.gWind.value, wx = wind.x * wind.z * 2.4, wz = wind.y * wind.z * 2.4, swirl = this.field ??= swirls(), later: number[] = []
+    const d = this.d, m = this.motion, em = this.em, wind = GLOBALS.gWind.value, wx = wind.x * wind.z * 2.4, wz = wind.y * wind.z * 2.4, swirl = this.field, later: number[] = []
     this.time += dt; const flow = this.time * 1.7
     let n = this.n
     for (let i = 0, k = 0; i < n;) {

@@ -4,7 +4,7 @@ import { clamp, smooth } from '../core/math'
 import { compose, type Note, type Part, type Song } from './compose'
 import { cook, Dice, midiHz, polish } from './dsp'
 import { INSTRUMENTS } from './instruments'
-import { Bank, impulse } from './mixer'
+import { Bank, impulse, samples } from './mixer'
 import { STYLES, type PartDef, type Style } from './styles'
 
 /** One note that can be played: where it lies in a buffer and how to hold it. */
@@ -35,9 +35,9 @@ export class Kit {
     }
     const every = I.every ?? 3, root = I.drum ? 60 : 60 + Math.round((midi - 60) / every) * every, soft = I.soft && v < 0.55 ? 1 : 0, key = `${inst}/${root}/${soft}`; let x = this.voices.get(key)
     if (!x) {
-      this.voices.set(key, x = { root: I.drum ? midi : root, from: 0, length: 0, gain: 1 }); const voice = x, sr = this.ctx.sampleRate; this.waiting++
-      this.bank.queue((function* () { const s = polish(yield* cook(I.make(midiHz(root), soft ? 0.4 : 0.85), sr, root + 1), sr, I.level - (soft ? 5 : 0)); yield; if (I.hold) round(s, sr, I.hold); return s })(), (s) => {
-        const b = this.ctx.createBuffer(s.length, s[0].length, sr); s.forEach((c, i) => b.copyToChannel(c as any, i)); voice.buffer = b; voice.length = b.duration; if (I.hold) voice.hold = [I.hold[0], Math.min(I.hold[1], b.duration - 0.01)]; this.waiting--
+      this.voices.set(key, x = { root: I.drum ? midi : root, from: 0, length: 0, gain: 1 }); const voice = x, sr = this.bank.rate(); this.waiting++
+      this.bank.queue((function* () { const s = yield* polish(yield* cook(I.make(midiHz(root), soft ? 0.4 : 0.85), sr, root + 1), sr, I.level - (soft ? 5 : 0)); yield; if (I.hold) round(s, sr, I.hold); return s })(), (s) => {
+        const b = samples(this.ctx, s, sr); voice.buffer = b; voice.length = b.duration; if (I.hold) voice.hold = [I.hold[0], Math.min(I.hold[1], b.duration - 0.01)]; this.waiting--
       }, first)
     }
     return I.drum ? { ...x, root: midi } : x
@@ -51,7 +51,8 @@ export class Kit {
     if (off !== undefined && at + long < at + x.length / rate || s.loop) { g.gain.setValueAtTime(loud, at + long); g.gain.setTargetAtTime(0, at + long, off! / 3.2) }
     s.start(at, x.from); s.stop(Math.max(at + 0.02, end)); s.onended = () => { s.disconnect(); g.disconnect() }; return s
   }
-  room(kind: Style['space'][0]) { let b = this.rooms.get(kind); if (!b) { const s = impulse(kind, this.ctx.sampleRate, 3.4); b = this.ctx.createBuffer(2, s[0].length, this.ctx.sampleRate); s.forEach((x, i) => b!.copyToChannel(x as any, i)); this.rooms.set(kind, b) } return b }
+  /** The echo of a room, given to `use` at once or as soon as it is made. */
+  room(kind: Style['space'][0], use: (b: AudioBuffer) => void) { const had = this.rooms.get(kind); if (had) { use(had); return } this.waiting++; this.bank.queue(impulse(kind, this.ctx.sampleRate, 3.4), (s) => { const b = samples(this.ctx, s); this.rooms.set(kind, b); this.waiting--; use(b) }, true) }
 }
 /** Makes the end of a held stretch flow into its beginning. */
 function round(ch: Float32Array[], sr: number, [a, b]: [number, number]) {
@@ -79,7 +80,7 @@ export class Band {
     if (S.wide) { const split = c.createChannelSplitter(2), join = c.createChannelMerger(2); for (const i of [0, 1]) for (const j of [0, 1]) { const x = g((1 + (i === j ? S.wide : -S.wide)) / 2); split.connect(x, i); x.connect(join, 0, j) } last.connect(split); last = join; this.nodes.push(split, join) }
     last.connect(press)
     const dry = g(), pump = g(), room = g(), echo = g(); dry.connect(main); pump.connect(main); this.bus = { dry, pump, room, echo }
-    const conv = c.createConvolver(); conv.normalize = false; conv.buffer = kit.room(S.space[0]); const wet = g(S.space[1]), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; room.connect(hp).connect(conv).connect(wet).connect(main); this.nodes.push(conv, hp)
+    const conv = c.createConvolver(); conv.normalize = false; kit.room(S.space[0], (b) => { conv.buffer = b }); const wet = g(S.space[1]), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; room.connect(hp).connect(conv).connect(wet).connect(main); this.nodes.push(conv, hp)
     if (S.echo) { const d = c.createDelay(2), f = c.createBiquadFilter(), fb = g(S.echo[1]); f.type = 'lowpass'; f.frequency.value = 3200; d.delayTime.value = Math.min(1.9, S.echo[0] * this.beat); echo.connect(d).connect(f).connect(fb).connect(d); const side = c.createStereoPanner(); side.pan.value = 0.25; f.connect(side).connect(main); const eg = g(0.35); f.connect(eg).connect(room); this.nodes.push(d, f, side) }
     this.wire(); this.prepare()
   }

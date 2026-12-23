@@ -12,7 +12,7 @@ const LIGHT = ShaderChunk.lights_lambert_pars_fragment.replace('vec3 irradiance 
 
 /** Turns the plain material of a scanned tree's leaves into one that behaves like leaves. */
 export function leafy(m: MeshStandardMaterial, fine: boolean, has = { sway: true, shaded: true }): MeshLambertMaterial {
-  const image: any = m.map?.image, size = image?.width ?? 1024, uniforms = { uLeaf: { value: new Vector4(0.75, 0.035, size, 0) } }
+  const map: any = m.map, size = map?.wide || (map?.image?.width ?? 1024), uniforms = { uLeaf: { value: new Vector4(0.75, 0.035, size, 0) } }
   const l = new MeshLambertMaterial({ map: m.map, normalMap: m.normalMap, color: m.color, side: DoubleSide, vertexColors: has.shaded, alphaTest: fine ? 0 : 0.4 }); l.name = m.name; l.userData = { ...m.userData, leaf: true, herb: !m.userData.leaf }; l.alphaToCoverage = fine; if (fine) l.alphaTest = 0
   if (has.sway) l.defines = { ...l.defines, GECO_WIND: '0.5' }; l.normalScale.set(1.1, 1.1)
   l.onBeforeCompile = (s: any) => {

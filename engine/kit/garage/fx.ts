@@ -81,7 +81,7 @@ export class WheelFx {
   specks?: Specks; private marks?: Marks; private strips = new WeakMap<Vehicle, Strip[]>(); private due = new WeakMap<Vehicle, number>()
   constructor(readonly g: Game) {}
   dispose() { for (const x of [this.specks, this.marks]) if (x) { x.mesh.removeFromParent(); x.mesh.geometry.dispose(); (x.mesh.material as Material).dispose() } }
-  private ready() {
+  /** Its shaders are made with the scene, not with the first spark. */ ready() {
     const low = this.g.render.quality.name === 'low', mid = this.g.render.quality.name === 'medium'; this.specks ??= new Specks(low ? 260 : mid ? 520 : 900); this.marks ??= new Marks(low ? 500 : 1500)
     if (!this.specks.mesh.parent) this.g.render.pipeline.late.add(this.specks.mesh); if (!this.marks.mesh.parent) this.g.scene.add(this.marks.mesh)
   }
