@@ -23,13 +23,14 @@ interface Motor {
   /** Length of one push in seconds, exhaust pipe [Hz, how strongly it rings], brightness coasting and under load, unevenness, rasp, valve clatter, distortion. */
   push?: number; pipe?: [number, number]; tone?: [number, number]; uneven?: number; rasp?: number; clatter?: number; drive?: number
   /** Extra tones that rise with the turns: [multiple of the turns, loudness]. */ whine?: [number, number][]
+  /** Nothing below this, in Hz: a small engine does not boom. */ low?: number
   /** Rush of air: [centre in Hz at full speed, loudness, width]. */ air?: [number, number, number]
   /** Loudness, standing and flat out. */ level: [number, number]
   /** Instead of cylinders: a layered tone at each speed, 0..1. */ tone0?: (u: number, load: number) => RecipeOptions
 }
 const saw = (freq: number, volume: number, cutoff: number, o: RecipeOptions = {}): RecipeOptions => ({ wave: 'saw', freq, seconds: 1.6, hold: 1.6, unison: [4, 0.12], filter: 'low', cutoff, volume, ...o }), air = (cutoff: number, volume: number, q = 0.6, o: RecipeOptions = {}): RecipeOptions => ({ wave: 'pink', seconds: 1.6, hold: 1.6, filter: 'band', cutoff, q, volume, ...o })
 export const MOTORS: Record<EngineKind, Motor> = {
-  kart: { rev: [26, 150], fire: [0], cycle: 1, push: 0.0021, pipe: [290, 0.62], tone: [1500, 5200], uneven: 0.16, rasp: 0.5, clatter: 0.12, drive: 0.55, level: [0.55, 1] },
+  kart: { rev: [30, 174], fire: [0], cycle: 1, push: 0.0018, pipe: [340, 0.6], tone: [2000, 6800], low: 70, uneven: 0.16, rasp: 0.6, clatter: 0.14, drive: 0.5, level: [0.55, 1] },
   car: { rev: [13, 108], fire: [0, 0.5, 1, 1.5], cycle: 2, push: 0.0034, pipe: [125, 0.55], tone: [700, 3000], uneven: 0.14, rasp: 0.4, clatter: 0.1, drive: 0.4, level: [0.45, 1] },
   sport: { rev: [14, 118], fire: [0, 0.25, 0.75, 1, 1.25, 1.5, 1.75, 0.5].sort((a, b) => a - b), cycle: 2, push: 0.0026, pipe: [165, 0.66], tone: [900, 4600], uneven: 0.22, rasp: 0.5, clatter: 0.05, drive: 0.55, level: [0.5, 1] },
   truck: { rev: [9.5, 36], fire: [0, 1 / 3, 2 / 3, 1, 4 / 3, 5 / 3], cycle: 2, push: 0.0042, pipe: [78, 0.5], tone: [600, 2000], uneven: 0.18, rasp: 0.55, clatter: 0.42, drive: 0.45, whine: [[62, 0.05]], level: [0.6, 1] },
@@ -55,7 +56,7 @@ function* pistons(m: Motor, u: number, load: number, sr: number, seed: number): 
   yield
   if (m.clatter) for (let c = 0; c < cycles * fires.length * 2; c++) { const at = Math.floor(c / (cycles * fires.length * 2) * n + R.bi() * 20 + n) % n, g = m.clatter * (0.5 + R.next()) * (1 - 0.4 * load); let p = 0; const w = 2 * Math.PI * (2600 + 900 * R.next()) / sr; for (let i = 0; i < 160; i++, p += w) x[(at + i) % n] += Math.sin(p) * Math.exp(-i / 34) * g }
   // the pipe: the push comes back upside down from its open end
-  const d = Math.max(2, Math.round(sr / (2 * m.pipe![0]) / (0.9 + 0.2 * u))), fb = -m.pipe![1], line = new Float32Array(d), y = new Float32Array(n), tone = m.tone![0] * (m.tone![1] / m.tone![0]) ** (0.25 * u + 0.75 * load), a = 1 - Math.exp(-2 * Math.PI * tone / sr), hp = Math.exp(-2 * Math.PI * 38 / sr); let w = 0, l1 = 0, l2 = 0, l3 = 0, h = 0, hx = 0
+  const d = Math.max(2, Math.round(sr / (2 * m.pipe![0]) / (0.9 + 0.2 * u))), fb = -m.pipe![1], line = new Float32Array(d), y = new Float32Array(n), tone = m.tone![0] * (m.tone![1] / m.tone![0]) ** (0.25 * u + 0.75 * load), a = 1 - Math.exp(-2 * Math.PI * tone / sr), hp = Math.exp(-2 * Math.PI * (m.low ?? 38) / sr); let w = 0, l1 = 0, l2 = 0, l3 = 0, h = 0, hx = 0
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { l1 += (line[w] - l1) * 0.6; const v = x[i] + l1 * fb; line[w] = v; if (++w >= d) w = 0; l2 += (v - l2) * a; l3 += (l2 - l3) * a; h = hp * (h + l3 - hx); hx = l3; y[i] = h + v * 0.05 * load }
   yield
   let p = 0; for (let i = 0; i < n; i++) p = Math.max(p, Math.abs(y[i])); const g = (1 + m.drive! * (1 + 3 * load)) / p; for (let i = 0; i < n; i++) y[i] = Math.tanh(y[i] * g)
@@ -94,6 +95,7 @@ export class Engine {
     if (rpm > 3) warn(`g.audio.engine('${this.kind}').set(${Math.round(rpm)}) looks like real turns per minute.`, 'rpm goes from 0 (idling) to 1 (flat out): pass speed / topSpeed.')
     this.rpm = clamp(rpm, 0, 1.15); this.load = clamp(load); return this
   }
+  /** Loudness, 1 is natural: for stepping back while something else is to be heard. */ get volume() { return this.o.volume ?? 1 } set volume(v: number) { this.o.volume = v; this.gain = soft(v) }
   stop(fade = 0.3) { if (this.off) return; this.off = true; this.playing = false; this.e.in.gain.setTargetAtTime(0, this.m.ctx.currentTime, fade / 4); const at = this.m.time + fade * 1.5; this.end = at }
   private end = Infinity
   /** @internal */ _update(dt: number) {

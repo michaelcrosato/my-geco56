@@ -13,6 +13,7 @@ game({
   look: 'storybook',
   controls: vehicleControls('kart', { item: true, honk: true }),
   players: { min: 1, max: 4, split: true },
+  music: { play: { style: 'synthwave' } },
   play(g) {
     const cup = g.cup({ name: 'Amber Cup', races: [...CIRCUITS] }), { name, ...circuit } = cup.now
     const race = g.race({ track: g.track({ ...circuit, width: 14 }), laps: 3, racers: cup.racers, cup })

@@ -62,7 +62,7 @@ export interface RaceOptions {
   hud?: boolean
   /** Keeps the best run on this track and races it against you as a ghost. A name to save it under. */
   ghost?: string
-  /** Teaches drifting in the first bends, until the player has done it once. Default true for whatever drifts and charges. */
+  /** Tells where the pedal, the drift and the item are, each until it was used once. Default true. */
   lessons?: boolean
   /** Points over several races: from g.cup(). */
   cup?: Cup
@@ -113,7 +113,7 @@ export class Race {
   /** 'grid' while the opening shows the track and the field, 'count', 'run', and 'over' once the results stand. */ state: 'grid' | 'count' | 'run' | 'over' = 'grid'
   /** Results, once it is over. */ results: RaceResult[] = []
   /** @internal */ readonly root = new Object3D(); readonly huds: RaceHud[] = []
-  readonly difficulty: Difficulty; /** @internal how fast computer drivers go when nobody sets the pace */ readonly pace: number; private pack: Pack; private things: Things; private scene: { vehicles: Vehicle[]; hazards: Hazard[]; boxes: Items['boxes']; wants: boolean }; private rng: Rng; private count = 4; private overT = 0; private lateT = 0; private ghost?: Ghost
+  readonly difficulty: Difficulty; /** @internal how fast computer drivers go when nobody sets the pace */ readonly pace: number; private pack: Pack; private things: Things; private scene: { vehicles: Vehicle[]; hazards: Hazard[]; boxes: Items['boxes']; wants: boolean }; private rng: Rng; private count = 4; /** Who has found the pedal, and when the others were last told where it is. */ private told = new Set<RaceHud>(); private asked = new Map<RaceHud, number>(); private overT = 0; private lateT = 0; private ghost?: Ghost
   constructor(readonly g: Game, readonly o: RaceOptions) {
     const T = this.track = o.track ?? g.track(CIRCUIT[o.kind ?? 'kart'] ?? {}), G = g as any, demo = !!G.demo; this.laps = o.laps ?? (T.closed ? 3 : 1); this.rng = new Rng(`race/${g.seed}`)
     if (!(this.laps >= 1 && Number.isInteger(this.laps))) fail(`g.race: laps is ${o.laps}.`, 'Use a whole number from 1 up.'); const wish = o.difficulty ?? (() => { try { return G.option?.('difficulty') } catch { return undefined } })(), level = String(wish ?? 'normal').toLowerCase(); this.difficulty = level in LEVELS ? level as Difficulty : 'normal'; if (o.difficulty) pickNamed(LEVELS, o.difficulty, 'difficulty', 'g.race')
@@ -139,6 +139,7 @@ export class Race {
     const local = this.racers.filter((r) => r.player?.local), n = Math.max(1, Math.min(4, local.length)); if (n > 1 || g.render.rigs.length > 1) g.render.split(n); local.forEach((r, i) => { r.player!.view = i; r.vehicle.view() }); if (o.hud !== false && !demo) for (const r of local) this.huds.push(new RaceHud(this, r.player!, r))
     if (!local.length) this.watch(); if (o.ghost) this.ghost = new Ghost(this, o.ghost); T.signal(0); if (o.countdown === false || demo) { this.time = 0; this.start() } else if (o.intro !== false && !(this.people < 1)) this.show.begin(); else this.state = 'count'
     if (o.lessons !== false && !demo) for (const h of this.huds) if (h.r.vehicle.tune.charge && h.r.vehicle.tune.drift > 0 && !g.save.$drift) this.teach(h)
+    if (o.lessons !== false && !demo && !g.save.$item && g.inputs.index.has('item')) for (const h of this.huds) this.hand(h)
     if (!demo) { this.answer(); if (this.people === 1) (g as any).replay?.keep?.(6) }
     g.onEnd(() => this.items._free())
   }
@@ -156,7 +157,7 @@ export class Race {
   }
   /** Whoever was just hit is left alone for a while: computer drivers hold back what would hit them again. */
   private spares(r: Racer, item: string) { if (item === 'homing') { for (const o of this.racers) if (o.place === r.place - 1) return !!o.player && o._calm > 0; return false } if (item === 'boost' || item === 'triple' || item === 'shield' || item === 'star') return false; for (const o of this.racers) if (o.player && o._calm > 0 && (item === 'lightning' || Math.abs(this.gap(r, o)) < 45)) return true; return false }
-  /** @internal */ sound(name: string, at: Entity, volume = 1) { (this.g as any).sfx?.(SOUNDS[name] ?? name, { at, volume }) }
+  /** @internal */ sound(name: string, at: Entity, volume = 1) { for (const h of this.huds) { const d = h.r.vehicle.pos.distanceToSquared(at.pos); if (d < 900) h.r.vehicle._juice?.hush(volume * (1 - d / 900)) } (this.g as any).sfx?.(SOUNDS[name] ?? name, { at, volume }) }
   private tone = new Color(); /** @internal */ tint(c: string) { return this.tone.set(c) }
   /** @internal */ burst(kind: 'sparks' | 'dust' | 'charge', at: { pos: Vector3; vel?: Vector3 }, color: string, n = 14) { (this.g as any)._wheelFx.burst(kind, _v.copy(at.pos).setY(at.pos.y + 0.4).clone(), { color, n, vel: at.vel }) }
   /** @internal */ picture(d: { art?: string; icon?: string; label: string }) { return d.art ?? (d.icon ? iconSvg(this.g, d.icon, '100%') : `<b style="position:static;background:none;color:inherit">${d.label[0]}</b>`) }
@@ -167,6 +168,11 @@ export class Race {
   async pause(seconds: number) { const t = this.g.time; let gone = false; this.g.onEnd(() => { gone = true }); await this.g.until(() => gone || this.g.time - t > seconds || this.g.time - t > 0.9 && this.anyPress()); return !gone }
   /** @internal the results are over: buttons and display come back */ curtain() { (this.g as any).filming = false; this.g.emit('filming', false) }
   /** @internal somebody's face in an element */ face(el: HTMLElement, r: Racer) { const ui = (this.g as any).ui; if (!ui?.studio || !(r.vehicle.rig.head || r.vehicle.rider)) return; guard('race faces', () => { r.vehicle._pose = 40; ui.studio.face(el, r.vehicle.rider ?? r.vehicle).spin = false }) }
+  /** Whoever holds something and does nothing with it is told which button uses it, until they have found it once. */
+  private hand(h: RaceHud) {
+    const { g } = this, hud = (h.player as any).hud ?? g.hud; let told = 0, used = false; g.on('item', (r: Racer) => { if (r === h.r) { used = true; g.save.$item = 1 } })
+    g.update(() => { const r = h.r; if (used || told > 2 || !r.item || r.done || r.heldFor < 1.4 + told * 4) return; told++; const d = this.items.defs[r.item]; hud?.hint?.(`[item] uses the *${d.label}*`, { seconds: 4, done: () => used || !r.item }) })
+  }
   /** Drifting is learned by doing it: a word before the first bend, another before the second, and never again once it has worked. */
   private teach(h: RaceHud) {
     const { g, track: T } = this, v = h.r.vehicle, hud = (h.player as any).hud ?? g.hud; if (!g.inputs.index.has('drift')) return; let step = 0, last = -99, stop = false
@@ -222,6 +228,7 @@ export class Race {
       } else { v.pace = r.star > 0 ? 1.14 : 1; if (!r.done) { this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
     }
     if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true; this.sort(); for (const r of home) this.finish(r) }
+    if (this.time > 1.2 && this.time < 30 && this.o.lessons !== false && this.g.inputs.index.has('gas')) for (const h of this.huds) { const v = h.r.vehicle; if (!this.told.has(h) && (v.controls.gas > 0.3 || v.speed > 6)) this.told.add(h); if (this.told.has(h) || this.time - (this.asked.get(h) ?? -9) < 6) continue; this.asked.set(h, this.time); ((h.player as any).hud ?? (this.g as any).hud)?.hint?.('Hold [gas] to drive', { seconds: 5, done: () => this.told.has(h) }) }
     this.items.tick(dt); this.things.tick(dt); this.ghost?.tick(dt)
     this.sort()
     // Nobody waits for ever: once only people are still out there, they have a while left.
@@ -269,7 +276,12 @@ export class Race {
   card(small: string, big: string, lead: Racer[]) { const e = document.createElement('div'); e.className = 'rc rc-cover'; e.innerHTML = `<small>${esc(small)}</small><b>${esc(big)}</b><div>${lead.map((r, i) => `<span style="--c:${esc(r.color)}"><i></i>${i + 1}. ${esc(r.name)}</span>`).join('')}</div><em></em>`; this.g.root.appendChild(e); const c = e.querySelectorAll('i'); lead.forEach((r, i) => this.face(c[i], r)); return e }
   /** Under a roof everything echoes. */
   private echo = false; private hall() { const me = this.g.render.rigs.length === 1 ? this.of() : undefined, a = (this.g as any).audio; if (!me || !this.track.tunnels.length || typeof a?.reverb !== 'function') return; const on = this.track.covered(me.vehicle.near.t * this.track.length, 3); if (on !== this.echo) { this.echo = on; a.reverb(on ? 'tunnel' : 'auto') } }
-  /** @internal */ frame(dt: number) { this.hall(); this.items.frame(dt); this.things.frame(dt); this.show.frame(); for (const h of this.huds) h.frame(); this.ghost?.frame() }
+  private hailed = 2; private last = -1
+  /** Those at the rail cheer whoever comes past, louder for the ones in front. */
+  private hail(dt: number) {
+    if ((this.hailed -= dt) > 0 || this.state !== 'run' && this.state !== 'grid') return; const crowds = this.track.crowds; for (const h of this.huds) { const v = h.r.vehicle; for (let k = 0; k < crowds.length; k++) { if (k === this.last || crowds[k].distanceToSquared(v.pos) > 484) continue; this.last = k; this.hailed = 3.2; (this.g as any).sfx?.(h.r.place < 3 || k % 2 ? 'cheer' : 'applause', { at: crowds[k], volume: h.r.place < 4 ? 0.75 : 0.5, range: 80 }); return } }
+  }
+  /** @internal */ frame(dt: number) { this.hall(); this.hail(dt); this.items.frame(dt); this.things.frame(dt); this.show.frame(); for (const h of this.huds) h.frame(); this.ghost?.frame() }
 }
 /** Sounds of a race, by the names the sound module knows. */
 const SOUNDS: Record<string, string> = { photo: 'switch', item_box: 'pickup', item_get: 'powerup', item_throw: 'whoosh', item_drop: 'splat', item_bounce: 'bounce', item_break: 'break_glass', smash: 'break_wood', lap: 'lap', lap_final: 'checkpoint', finish: 'applause', finish_win: 'cheer' }

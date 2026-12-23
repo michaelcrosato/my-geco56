@@ -89,8 +89,8 @@ export const SURFACES: Record<string, SurfaceDef> = {
   grass: { grip: 0.72, speed: 0.52, rough: 0.6, mark: '#33301a', dust: '#8c9a5c' },
   sand: { grip: 0.66, speed: 0.5, rough: 0.45, mark: '#7d6440', dust: '#e2c892' },
   packed: { grip: 0.84, speed: 0.98, rough: 0.2, mark: '#97794f', dust: '#e2c892' },
-  snow: { grip: 0.6, speed: 0.55, rough: 0.4, mark: '#93a7bf', dust: '#f4f8ff' },
-  piste: { grip: 0.62, speed: 1, rough: 0.12, mark: '#a9bcd2', dust: '#f4f8ff' },
+  snow: { grip: 0.6, speed: 0.55, rough: 0.4, mark: '#8fa9cc', dust: '#dbe9ff' },
+  piste: { grip: 0.62, speed: 1, rough: 0.12, mark: '#6f93c6', dust: '#dbe9ff' },
   ice: { grip: 0.26, speed: 1, rough: 0, mark: '#cfe4f4', dust: null },
   mud: { grip: 0.5, speed: 0.45, rough: 0.6, mark: '#22170e', dust: '#4d3826' },
   leaves: { grip: 0.68, speed: 0.6, rough: 0.4, mark: '#3a2413', dust: '#b5622c' },
@@ -268,7 +268,7 @@ export class Vehicle extends Entity {
     const rig = this.rig = model.userData.rig ?? rigOf(model, this.kind), s = rig.size; this.look = model.userData.look ?? {}
     this._chassis = rig.chassis; const paint = rig.paint, size = Math.max(s.x, s.z) / 2
     // Whoever drives between a chase camera and its own vehicle is seen through.
-    if (rig.mesh && paint) rig.mesh.onBeforeRender = (_r, _s, cam, _g, mat: any) => { const eye = this.g.render.rigs.find((x) => x.three === cam), k = eye?.mode === 'chase' && (eye as any).target !== this ? smooth(size + 0.5, size + 2.3, cam.position.distanceTo(this._ob.position)) : 1; if (paint.uFade.value !== k) { paint.uFade.value = k; mat.uniformsNeedUpdate = true } }
+    if (rig.mesh && paint) rig.mesh.onBeforeRender = (_r, _s, cam, _g, mat: any) => { const eye = this.g.render.rigs.find((x) => x.three === cam), k = eye?.mode === 'chase' && (eye as any).target !== this ? smooth(size + 0.8, size + 3.2, cam.position.distanceTo(this._ob.position)) : 1; if (paint.uFade.value !== k) { paint.uFade.value = k; mat.uniformsNeedUpdate = true } }
     // Where the wheels meet the ground, and the slippery box that meets everything else.
     const hx = Math.max(0.24, s.x * 0.36), hz = s.z * 0.34, w = rig.wheels, zs = w.map((x) => x.z), front = zs.length ? Math.max(...zs) : hz, back = zs.length ? Math.min(...zs) : -hz, side = Math.max(0.24, ...w.map((x) => Math.abs(x.x)))
     this.corners = front - back > 0.3 ? [[side, front], [-side, front], [side, back], [-side, back]] : [[hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz]]
@@ -415,7 +415,7 @@ export class Vehicle extends Entity {
     }
     if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
     else {
-      const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : 0); c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
+      const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : p.device === 'gamepad' && sy > 0.75 && val('brake') < 0.1 ? 1 : 0); /* whoever pushes the stick ahead wants to go */ c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
       if (this.automatic && c.brake < 0.1) c.gas = 1
     }
     if (this.rig.turret || (this.kind === 'ship' && this.steerBy === 'look')) { this.aimYaw = i.yaw; this.aimPitch = i.pitch - (this.rig.turret ? 0.12 : 0) }

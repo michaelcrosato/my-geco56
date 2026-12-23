@@ -26,7 +26,7 @@ export class Furniture {
       const x = o.far ? l.reduce((a, s) => a + s.x, 0) / l.length : 0, z = o.far ? l.reduce((a, s) => a + s.z, 0) / l.length : 0, y = o.far ? l[0].y : 0, colored = l.some((s) => s.color)
       const put = (geo: BufferGeometry, shadow: boolean) => { const m = new InstancedMesh(geo, this.mat(o.mat), l.length); m.castShadow = shadow; m.receiveShadow = o.mat !== 'flag'; m.userData.noCollide = true; l.forEach((s, i) => { _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1; m.setMatrixAt(i, _m.compose(_p.set(s.x - x, s.y - y, s.z - z), _q, _s.set(k, (s.sy ?? 1) * k, k))); if (colored) m.setColorAt(i, new Color(s.color ?? '#ffffff')) }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; return m }
       if (!o.far) { this.root.add(put(geo, o.shadow !== false)); continue }
-      const near = put(geo, o.shadow !== false), lod = new LOD(); lod.position.set(x, y, z); lod.addLevel(near, 0); lod.addLevel(put(o.far, false), near.boundingSphere!.radius + 38, 0.1); this.root.add(lod)
+      const near = put(geo, o.shadow !== false), lod = new LOD(); lod.position.set(x, y, z); lod.addLevel(near, 0); lod.addLevel(put(o.far, false), near.boundingSphere!.radius + (this.g.render.quality.name === 'high' || this.g.render.quality.name === 'ultra' ? 38 : 16), 0.1); this.root.add(lod)
     }
   }
   one(geo: BufferGeometry, at: Spot, o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean } = {}) { const m = new Mesh(geo, this.mat(o.mat)); m.position.set(at.x, at.y, at.z); m.rotation.y = at.yaw; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); return m }
@@ -79,7 +79,8 @@ export class Furniture {
     })
   }
   person(far = false) { return this.shape((s) => { if (far) { s.put(egg(0.2, 0.36, 0.15, { seg: 5 }), 'own', { at: [0, 0.4, 0] }); s.put(egg(0.13, 0.15, 0.13, { seg: 5 }), 'skin', { at: [0, 0.84, 0] }); return } s.put(warp(egg(0.19, 0.34, 0.15, { seg: 9 }), (x, y, z) => [x * (1 + y * 0.35), y, z]), 'own', { at: [0, 0.36, 0] }); s.put(egg(0.125, 0.14, 0.125, { seg: 9 }), 'skin', { at: [0, 0.82, 0] }); s.put(egg(0.13, 0.13, 0.132, { seg: 9, lat: [0.03, 0.25] }), { c: '#4a3326', r: 0.8 }, { at: [0, 0.83, -0.01] }); for (const m of [1, -1]) s.put(tube([[m * 0.17, 0.56, 0], [m * 0.3, 0.72, 0.04], [m * 0.27, 0.98, 0.06]], 0.045, { seg: 5, steps: 2 }), 'own') }, 0.5) }
-  banner() { return this.shape((s) => { s.put(rbox(5, 0.95, 0.07, 0.03), 'paint', { at: [0, 0.55, 0] }); s.put(rbox(4.84, 0.56, 0.09, 0.02), 'white', { at: [0, 0.55, 0] }); for (let k = 0; k < 9; k++) s.put(plate([[-0.12, -0.2], [0.05, -0.2], [0.2, 0], [0.05, 0.2], [-0.12, 0.2], [0.03, 0]], 0.02, 0.004), k % 2 ? 'accent' : 'paint', { at: [-2.0 + k * 0.5, 0.55, 0.05] }) }) }
+  /** A board with arrows that run to its right, or with back to its left: they always point the way the race goes. */
+  banner(back = false) { const d = back ? -1 : 1, way = (l: [number, number][]) => back ? l.map(([x, y]) => [-x, y] as [number, number]).reverse() : l; return this.shape((s) => { s.put(rbox(5, 0.95, 0.07, 0.03), 'paint', { at: [0, 0.55, 0] }); s.put(rbox(4.84, 0.56, 0.09, 0.02), 'white', { at: [0, 0.55, 0] }); for (let k = 0; k < 9; k++) s.put(plate(way([[-0.12, -0.2], [0.05, -0.2], [0.2, 0], [0.05, 0.2], [-0.12, 0.2], [0.03, 0]]), 0.02, 0.004), k % 2 ? 'accent' : 'paint', { at: [d * (-2.0 + k * 0.5), 0.55, 0.05] }) }) }
   cone() { return this.shape((s) => { s.put(rbox(0.44, 0.05, 0.44, 0.02), { c: '#ff6a1a', r: 0.6 }, { at: [0, 0.025, 0] }); s.put(lathe([[0.15, 0.04], [0.05, 0.62], [0.03, 0.66], [0, 0.66]], 14), { c: '#ff6a1a', r: 0.55 }, { rot: FLAT }); s.put(lathe([[0.121, 0.22], [0.086, 0.4]], 14), 'white', { rot: FLAT, scale: 1.02 }) }) }
 }
 
