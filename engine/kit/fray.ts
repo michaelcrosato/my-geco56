@@ -28,8 +28,8 @@ const VOICES: Record<string, R> = {
 const last = new WeakMap<Game, { at: Map<string, number>; recent: number[] }>()
 /** One sound of the fight. The same one waits a moment before it comes again, a crowd of them grows softer, and the music steps back while they last. */
 export function voice(g: Game, name: string, at: Place | Entity, o: { volume?: number; pitch?: number; gap?: number } = {}) {
-  let l = last.get(g); if (!l) last.set(g, l = { at: new Map(), recent: [] }); const now = g.time, was = l.at.get(name); if (was !== undefined && now >= was && now - was < (o.gap ?? 0.07)) return; l.at.set(name, now); l.recent = l.recent.filter((t) => t <= now && now - t < 0.5); if (l.recent.length > 11) return; l.recent.push(now)
-  g.sfx(VOICES[name] ?? name, { at, range: 170, priority: 6, vary: 0.22, pitch: o.pitch, volume: (o.volume ?? 1) * (1.15 - l.recent.length * 0.045) }); if (!g.demo) g.audio.duck(0.4, 0.55)
+  let l = last.get(g); if (!l) last.set(g, l = { at: new Map(), recent: [] }); const now = g.time, was = l.at.get(name); if (was !== undefined && now >= was && now - was < (o.gap ?? 0.16)) return; l.at.set(name, now); l.recent = l.recent.filter((t) => t <= now && now - t < 0.5); const heavy = /cannon|mortar|ballista|streak|together|shatter|roar/.test(name); if (l.recent.length > (heavy ? 5 : 2)) return /* a few clear ones tell more than a carpet of them */; l.recent.push(now)
+  g.sfx(VOICES[name] ?? name, { at, range: 340, priority: 6, vary: 0.22, pitch: o.pitch, volume: (o.volume ?? 1) * (1.8 - l.recent.length * 0.15) * (heavy ? 1.15 : /_hit$/.test(name) ? 0.85 : 1) }); if (!g.demo) g.audio.duck(0.5, 0.72)
 }
 
 // ---- how the ready towers shoot ----
@@ -84,14 +84,14 @@ export class Fray {
   meet(e: Entity, boss: boolean) {
     const g = this.g
     e.on('incoming', (i: Hurt) => { if (i.soft || !(i.amount > 0)) return; const el = element(i.kind), on = e.afflicted('slow') || e.afflicted('freeze') ? 'slow' : e.afflicted('burn') ? 'burn' : '', t = TOGETHER[`${on}/${el}`]; if (!t) return; i.amount *= t.times; if (this.names === false) return; this.joined++
-      if (t.name === 'Flashfire') for (const x of g.near(e, 1.5, 'enemy') as Entity[]) if (x !== e) x.afflict('burn', { seconds: 1.6, damage: 4 }); const now = g.time; if (now - (this.said.get(t.name) ?? -9) < 1.3) return; this.said.set(t.name, now); g.hud.popup(e, t.name, { color: t.color, size: 0.9 }); voice(g, 'together', e, { gap: 0.4 }); spark(g, 'pulse', e, 0.4, t.color) })
+      if (t.name === 'Flashfire') for (const x of g.near(e, 1.5, 'enemy') as Entity[]) if (x !== e) x.afflict('burn', { seconds: 1.6, damage: 4 }); const now = g.time; if (now - (this.said.get(t.name) ?? -9) < 1.3 || now - (this.said.get('row') ?? -9) < 0.5) return; this.said.set(t.name, now); g.hud.popup(e, t.name, { color: t.color, size: 0.9 }); voice(g, 'together', e, { gap: 0.4 }); spark(g, 'pulse', e, 0.24, t.color) })
     // A blow worth a fifth of its health stops it for a moment; blasts throw it back.
-    e.on('hurt', (i: Hurt) => { if (i.soft || boss || !e.alive || g.time < (e._reel ?? 0) + 0.7 || i.amount < e.maxHp * 0.2) return; e._reel = g.time + 0.28; if (element(i.kind) === 'blast') e.along = Math.max(0, e.along - 0.22) })
+    e.on('hurt', (i: Hurt) => { if (i.soft || boss || !e.alive || g.time < (e._reel ?? -1) + 0.7 || i.amount < e.maxHp * 0.2) return; e._reel = g.time + 0.28; if (element(i.kind) === 'blast') e.along = Math.max(0, e.along - 0.22) })
     e.on('death', (i: Hurt) => { this.fall(e, i, boss); this.count(e) })
   }
   private count(e: Entity) {
     const g = this.g, now = g.time; this.row = now - this.at <= WITHIN ? this.row + 1 : 1; this.at = now; this.best = Math.max(this.best, this.row); const k = LEAST.indexOf(this.row); if (k < 0 || g.demo || this.names === false || !this.names[k]) return
-    const n = this.row; this.pay(n, e.pos); g.hud.popup(e, `${this.names[k]}! +${n}`, { color: '#ffd84a', crit: true, size: 1.1 + k * 0.12 }); voice(g, 'streak', e, { pitch: 1 + k * 0.12, gap: 0 }); g.fx('stars', e.pos, { scale: 0.6 + k * 0.15, sfx: false }); g.emit('streak', n)
+    const n = this.row; this.pay(n, e.pos); this.said.set('row', now); g.hud.popup([e.pos.x, e.pos.y + ((e as any).height ?? 1) + 0.6, e.pos.z], `${this.names[k]}! +${n}`, { color: '#ffd84a', crit: true, size: 1.1 + k * 0.12 }); voice(g, 'streak', e, { pitch: 1 + k * 0.12, gap: 0 }); g.fx('stars', e.pos, { scale: 0.6 + k * 0.15, sfx: false }); g.emit('streak', n)
   }
   /** Everybody goes down by what hit them last. Only looks. */
   private fall(e: Entity, i: Hurt, boss: boolean) {

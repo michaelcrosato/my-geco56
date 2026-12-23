@@ -178,6 +178,7 @@ const LIGHT = /* glsl */`
       outgoingLight += lit * hg.rgb * heart * mix( 0.25, 0.16, jelly );
       if ( jelly < 0.5 ) outgoingLight = mix( outgoingLight, hc * ( 0.5 + 0.35 * lit ) + hg.rgb * ( 0.1 + 0.9 * hf2 ), 0.62 ) * mix( 0.82, 1.0, smoothstep( 0.0, 0.3, y ) );
     }
+    float own = row( ${SLOT.inner} ).a; if ( own > 0.0 ) { float edge1 = 1.0 - saturate( dot( normalize( normal ), normalize( vViewPosition ) ) ); outgoingLight += diffuseColor.rgb * own * ( 0.5 + 1.8 * edge1 * edge1 ) * ( 1.1 - 0.9 * max( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) * 1.1 ) * step( 0.6, min( diffuseColor.g, min( diffuseColor.r, diffuseColor.b ) ) ) ); } // light of its own, most at the rim
     vec4 hf4 = row( ${SLOT.tint} ); if ( hf4.a > 1.5 ) outgoingLight = mix( outgoingLight, hf4.rgb, hf4.a - 2.0 ); // a flash lies over the light, a tint under it
   }
 `

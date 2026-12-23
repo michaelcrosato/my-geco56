@@ -14852,6 +14852,11 @@
      "optional": true,
      "doc": "Keeps the view inside [minX, minZ, maxX, maxZ]. With 'side' it is [left, bottom, right, top] of what may be seen, along its line and in height."
     },
+    "edge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "With pan: a mouse resting at the rim of the screen pushes the view along. Default true."
+    },
     "spin": {
      "type": "number",
      "optional": true,
@@ -23123,7 +23128,7 @@
     "label": {
      "type": "string",
      "optional": true,
-     "doc": "In the ring of a tower. Default 'Take over'."
+     "doc": "In the ring of a tower. Default 'Ride'."
     },
     "icon": {
      "type": "string",
@@ -27492,7 +27497,12 @@
     "label": {
      "type": "string",
      "optional": true,
-     "doc": "Short name."
+     "doc": "Short name, under its picture."
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "Heading of its card. Default: the label."
     },
     "icon": {
      "type": "string",

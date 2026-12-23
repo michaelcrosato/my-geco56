@@ -29,9 +29,9 @@ export const TOWERS: Record<TowerName, TowerPreset> = {
 type M = Maker
 /** The body all of them stand on: timber, then a stone keep, then a proud one with gold, buttresses and pennants. */
 function body(m: M, s: number, c: string, h: number, r = 0.5) {
-  const stone = ['#a79f93', '#b4b0a8', '#cfcac0'][s - 1], dark = shade(stone, 0.78), wood = '#8a5a34'
+  const stone = ['#a79f93', '#b4b0a8', '#cfcac0'][s - 1], dark = shade(stone, 0.78), wood = '#a06a3c'
   m.paint(dark, 'stone'); m.cylinder(r + 0.16, 0.16, { top: r + 0.1, sides: 16 }).at(0, 0.08)
-  if (s === 1) { m.paint(stone, 'stone'); m.cylinder(r + 0.04, 0.3, { top: r - 0.02, sides: 12 }).at(0, 0.3); m.paint(wood, 'wood'); m.cylinder(r - 0.07, h - 0.45, { top: r - 0.12, sides: 10 }).at(0, 0.42 + (h - 0.45) / 2).to('#a8713f'); m.around(5, r - 0.08, () => m.box(0.09, h - 0.4, 0.09, 0.02).at(0, 0.42 + (h - 0.4) / 2)); m.paint(shade(wood, 0.7), 'wood'); m.cylinder(r - 0.03, 0.08, { sides: 12 }).at(0, h * 0.62) }
+  if (s === 1) { m.paint(stone, 'stone'); m.cylinder(r + 0.04, 0.3, { top: r - 0.02, sides: 12 }).at(0, 0.3); m.paint(wood, 'wood'); m.cylinder(r - 0.07, h - 0.45, { top: r - 0.12, sides: 10 }).at(0, 0.42 + (h - 0.45) / 2).to('#a8713f'); m.around(5, r - 0.08, () => m.box(0.09, h - 0.4, 0.09, 0.02).at(0, 0.42 + (h - 0.4) / 2)); m.paint(c); m.cylinder(r - 0.03, 0.12, { sides: 12 }).at(0, h * 0.62) }
   else {
     m.paint(stone, 'stone'); m.cylinder(r + 0.04, h - 0.14, { top: r - 0.08, sides: 14 }).at(0, 0.14 + (h - 0.14) / 2).to(shade(stone, 1.1)); m.paint(dark, 'stone'); for (let i = 0; i < 9; i++) m.box(0.15, 0.08, 0.05, 0.015).turn(0, 0).at(0, 0, r - 0.015).turn(0, i * 2.4).at(0, 0.32 + (i / 9) * (h - 0.6))
     m.paint(c); m.cylinder(r - 0.02, 0.13, { sides: 16 }).at(0, h * 0.58); m.paint('#3b2a20', 'wood'); m.box(0.2, 0.34, 0.06, 0.03).at(0, 0.32, -r - 0.01)
@@ -41,8 +41,8 @@ function body(m: M, s: number, c: string, h: number, r = 0.5) {
 }
 /** The platform on top with its battlements. */
 function deck(m: M, s: number, c: string, h: number, r: number) {
-  const stone = ['#8a5a34', '#b4b0a8', '#cfcac0'][s - 1]; m.paint(stone, s === 1 ? 'wood' : 'stone'); m.cylinder(r - 0.02, 0.13, { top: r + 0.13, sides: 16 }).at(0, h - 0.02); m.cylinder(r + 0.13, 0.09, { sides: 16 }).at(0, h + 0.08); m.paint(shade(c, 0.92)); m.cylinder(r + 0.02, 0.02, { sides: 20, bevel: 0.004 }).at(0, h + 0.13)
-  m.around(s === 1 ? 7 : 9, r + 0.08, () => { m.paint(shade(stone, 1.06), s === 1 ? 'wood' : 'stone'); m.box(0.17, s === 1 ? 0.18 : 0.2, 0.09, 0.02).at(0, h + 0.2) })
+  const stone = ['#a8713f', '#b4b0a8', '#cfcac0'][s - 1]; m.paint(stone, s === 1 ? 'wood' : 'stone'); m.cylinder(r - 0.02, 0.13, { top: r + 0.13, sides: 16 }).at(0, h - 0.02); m.cylinder(r + 0.13, 0.09, { sides: 16 }).at(0, h + 0.08); m.paint(shade(c, 0.92)); m.cylinder(r + 0.02, 0.02, { sides: 20, bevel: 0.004 }).at(0, h + 0.13)
+  m.around(s === 1 ? 7 : 10, r + 0.08, (i) => { const own = s === 1 || i % 2; m.paint(own ? shade(c, 1.08) : shade(stone, 1.06), own ? undefined : 'stone') /* its colour is seen from above, at any stage */; m.box(0.17, s === 1 ? 0.18 : 0.2, 0.09, 0.02).at(0, h + 0.2) })
   if (s > 1) m.around(s === 3 ? 4 : 2, r + 0.14, () => { m.paint(c, 'cloth'); m.plate([[-0.11, 0], [0.11, 0], [0.11, -0.34], [0, -0.45], [-0.11, -0.34]], 0.025, 0).at(0, h + 0.04); m.paint(s === 3 ? 'gold' : '#f5ead2'); m.ball(0.04, 8).scale(1, 1, 0.5).at(0, h - 0.16, 0.02) })
   if (s === 3) { m.paint('gold'); m.ring(r + 0.135, 0.028).at(0, h + 0.08) }
 }

@@ -30,6 +30,7 @@ export interface CameraOptions {
   pan?: boolean
   /** Keeps the view inside [minX, minZ, maxX, maxZ]. With 'side' it is [left, bottom, right, top] of what may be seen, along its line and in height. */
   bounds?: [number, number, number, number]
+  /** With pan: a mouse resting at the rim of the screen pushes the view along. Default true. */ edge?: boolean
   /** Radians per second for 'orbit'. */
   spin?: number
   /** Looks this far ahead of a moving target, in metres. */
