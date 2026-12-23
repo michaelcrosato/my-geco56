@@ -1,6 +1,6 @@
 # Surfaces and light: how the files are made and read
 
-`node pipeline/materials.mjs` builds everything from `.cache/src` (about 4 minutes; `materials|hdris|flipbooks|textures [name …]` builds a part, `sheets [part]` draws labelled pictures into `.cache/sheets`). Recipes: `recipes.mjs` (materials), `light.mjs`, `flipbook.mjs`, `fluid.mjs`, `noise.mjs`, `planets.mjs`. Every file is WebP, made for `createImageBitmap(…, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })` and `texture.flipY = false`.
+`node pipeline/fetch-surfaces.mjs` fetches the scans the recipes name. `node pipeline/materials.mjs` builds everything from `.cache/src` (about 4 minutes; `materials|hdris|flipbooks|textures [name …]` builds a part, `sheets [part]` draws labelled pictures into `.cache/sheets`). Recipes: `recipes.mjs` (materials), `light.mjs`, `flipbook.mjs`, `fluid.mjs`, `noise.mjs`, `planets.mjs`. Every file is WebP, made for `createImageBitmap(…, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })` and `texture.flipY = false`.
 
 ## Materials · `texture:<name>/color|normal|orm|glow`, `material:<name>`
 - **First row is v = 0**: v runs up, so walls stand the right way round. In a picture viewer the files look upside down.

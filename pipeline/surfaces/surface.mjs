@@ -86,7 +86,7 @@ export async function makeSurface(r, SRC, OUT) {
   }) }
   const avg = rgb.map((p) => stats(p).mean), col = rgb.map((p) => p.map(srgb)); if (r.cut) col.push(alpha)
   const sizes = {}, save = async (k, planes, W, o) => { sizes[k] = await webp(path.join(out, `${k}.webp`), flip(planes, W, W), W, W, o) }
-  await save('color', col, N, { quality: r.q ?? 76, least: 56, max: 165e3, alphaQuality: 90, exact: true })
+  await save('color', col, N, { quality: r.q ?? 76, least: 56, max: 165e3 * (r.crisp ?? 1), alphaQuality: 90, exact: true })
 
   // Relief: large slopes away, then stretched so that eight bits hold it well. bump undoes the stretch.
   const k = r.flat ? 0.9 : 0; if (!r.build && !r.tiles) { const a = blur(sx, N, N, 110), b = blur(sy, N, N, 110), ma = stats(a).mean, mb = stats(b).mean; for (let i = 0; i < n; i++) { sx[i] -= k * a[i] + (1 - k) * ma; sy[i] -= k * b[i] + (1 - k) * mb } }
@@ -94,7 +94,7 @@ export async function makeSurface(r, SRC, OUT) {
   let W = N; const soft = r.soft ?? 0.7; if (soft) { sx = blur(sx, N, N, soft); sy = blur(sy, N, N, soft) } if (r.n < N) { sx = half(sx, N, N); sy = half(sy, N, N); W = N / 2 }
   const steep = Math.sqrt(percentiles(spread, [0.985])[0]), stretch = clamp(1.1 / Math.max(0.02, steep), 0.7, r.build ? 4 : 10), nx = new Float32Array(W * W), ny = new Float32Array(W * W), nz = new Float32Array(W * W)
   for (let i = 0; i < W * W; i++) { const x = sx[i] * stretch, y = sy[i] * stretch, l = 1 / Math.sqrt(1 + x * x + y * y); nx[i] = x * l * 0.5 + 0.5; ny[i] = y * l * 0.5 + 0.5; nz[i] = l * 0.5 + 0.5 }
-  await save('normal', [nx, ny, nz], W, W === N ? { quality: r.nq ?? 62, least: 40, max: 120e3 } : { quality: r.nq ?? 88, least: 70, max: 90e3 })
+  await save('normal', [nx, ny, nz], W, W === N ? { quality: r.nq ?? 62, least: 40, max: 120e3 * (r.crisp ?? 1) } : { quality: r.nq ?? 88, least: 70, max: 90e3 })
 
   // Occlusion, roughness (rougher where fine relief will be lost at a distance, which stops sparkling), and metal or height.
   const [r0, r1] = r.rough, bump = r.bump ?? 1, R = rough.map((v, i) => { const a = clamp(v, r0, r1); return clamp(Math.sqrt(a * a + 0.35 * bump * bump * Math.max(0, loose[i] - ax[i] * ax[i] - ay[i] * ay[i])), r0, 1) })
