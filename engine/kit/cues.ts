@@ -13,10 +13,10 @@ const VOICES: Record<string, [string, number]> = {
   real_stilt: ['skeleton_bones_rattle', 0.7], real_pall: ['cloth_flap', 0.55], real_yoke: ['zombie_attack_2', 1.1],
 }
 interface Arc { at: Vector3; by?: Entity; t: number; life: number; power: number; hit: boolean }
-interface View { arcs: Arc[]; el?: HTMLElement; svg?: SVGSVGElement; paths: SVGPathElement[]; was: number[]; /** The head thrown to a side and back. */ side: number; nod: number }
+interface View { arcs: Arc[]; el?: HTMLElement; marks: HTMLElement[]; was: number[]; /** The head thrown to a side and back. */ side: number; nod: number }
 /** Cries that are cut off after a while. */ let ending: { s: { stop(fade?: number): void }; t: number }[] = []
-const views = new WeakMap<Player, View>(), viewOf = (p: Player) => { let v = views.get(p); if (!v) views.set(p, v = { arcs: [], paths: [], was: [], side: 0, nod: 0 }); return v }
-const NS = 'http://www.w3.org/2000/svg', _v = new Vector3(), SHOWN = 4, LAYERS = 5
+const views = new WeakMap<Player, View>(), viewOf = (p: Player) => { let v = views.get(p); if (!v) views.set(p, v = { arcs: [], marks: [], was: [], side: 0, nod: 0 }); return v }
+const _v = new Vector3(), SHOWN = 4
 /** Eye level: what is behind is not seen. */
 const level = (p: Player) => p.camera.mode === 'first' || p.camera.mode === 'third'
 /** Which way something lies from where the camera looks: 0 ahead, positive to the left. */
@@ -73,23 +73,18 @@ export function showBlows(g: Game, dt: number) {
   for (const p of g.players) {
     const v = views.get(p); if (!v || !p.local || p.bot) continue; v.side *= Math.exp(-7 * dt); v.nod *= Math.exp(-8 * dt); for (const a of v.arcs) a.t += dt; v.arcs = v.arcs.filter((a) => a.t < a.life && (a.hit || a.by?.alive)); if (v.arcs.length > SHOWN) v.arcs.splice(0, v.arcs.length - SHOWN)
     if (!v.arcs.length && !v.was.some(Boolean)) continue; const r = g.render.views[g.render.rigs.indexOf(p.camera)] ?? { x: 0, y: 0, w: 1, h: 1 }, part = r.w <= 1.0001, W = (part ? g.root.clientWidth : 1) * r.w, H = (part ? g.root.clientHeight : 1) * r.h
-    if (!v.el) { v.el = document.createElement('div'); v.el.className = 'g-blows'; v.el.innerHTML = `<i></i><svg xmlns="${NS}">${'<path/>'.repeat(SHOWN * LAYERS)}</svg>`; v.svg = v.el.querySelector('svg')!; v.paths = [...v.el.querySelectorAll('path')] } if (!v.el.isConnected) g.root.append(v.el)
-    const S = v.el.style, box = `${W}|${H}`; S.left = `${part ? r.x * g.root.clientWidth : r.x}px`; S.top = `${part ? r.y * g.root.clientHeight : r.y}px`; if (v.el.dataset.box !== box) { v.el.dataset.box = box; S.width = `${W}px`; S.height = `${H}px`; v.svg!.setAttribute('viewBox', `0 0 ${W} ${H}`) }
+    if (!v.el) { v.el = document.createElement('div'); v.el.className = 'g-blows'; v.el.innerHTML = `<i></i>${'<b></b>'.repeat(SHOWN)}`; v.marks = [...v.el.querySelectorAll('b')] } if (!v.el.isConnected) g.root.append(v.el)
+    const S = v.el.style, box = `${W}|${H}`; S.left = `${part ? r.x * g.root.clientWidth : r.x}px`; S.top = `${part ? r.y * g.root.clientHeight : r.y}px`; if (v.el.dataset.box !== box) { v.el.dataset.box = box; S.width = `${W}px`; S.height = `${H}px` }
     const show = g.over || !level(p) || g.filming ? 0 : 1; let round = 0
     for (let n = 0; n < SHOWN; n++) {
       const a = v.arcs[n], fade = !a ? 0 : show * (a.hit ? Math.min(1, (a.life - a.t) / (a.life * 0.65)) * a.power : clamp(a.t / 0.12) * clamp((a.life - a.t) / 0.1) * (0.45 + 0.55 * a.t / a.life)); if (a && isNaN(a.at.x)) { round = Math.max(round, fade); v.was[n] = fade; continue } if (!fade && !v.was[n]) continue; v.was[n] = fade
       if (a?.by?.alive && !a.hit) a.at.copy(a.by.pos); const to = a ? -bearing(p, a.at) : 0, wide = a?.hit ? 0.62 + 0.2 * a.power : 0.42, thick = Math.min(W, H) * (a?.hit ? 0.13 + 0.07 * a.power : 0.075)
-      // One over the other, each narrower, they glow from the edge inwards without a filter, which phones would feel.
-      for (let k = 0; k < LAYERS; k++) { const q = v.paths[n * LAYERS + k], in_ = (1 - k / LAYERS) ** 1.5; q.style.opacity = (fade * (0.13 + 0.09 * k) * (a?.hit ? 1.15 : 0.95)).toFixed(3); if (!a || !fade) continue; q.style.fill = a.hit ? '#b80f07' : '#ffd9a0'; q.setAttribute('d', arc(W, H, to, wide * (0.6 + 0.4 * in_), thick * in_)) }
+      // A soft glow that lies across the edge of the picture, wide along it.
+      const q = v.marks[n].style; q.opacity = (fade * (a?.hit ? 0.92 : 0.8)).toFixed(3); if (!a || !fade) continue; const X = W / 2, Y = H / 2, s = Math.sin(to), c = Math.cos(to), w = wide * 1.5 * Math.hypot(c * X, s * Y), h = thick * 1.7
+      q.color = a.hit ? '#b80f07' : '#e2ab62'; q.width = `${(w * 2).toFixed(0)}px`; q.height = `${(h * 2).toFixed(0)}px`; q.transform = `translate(${(X + s * X - w).toFixed(1)}px,${(Y - c * Y - h).toFixed(1)}px) rotate(${Math.atan2(s * Y, c * X).toFixed(3)}rad)`
     }
     (v.el.firstChild as HTMLElement).style.opacity = round.toFixed(2)
   }
-}
-/** A crescent along the edge of the picture, thickest in the middle. */
-function arc(W: number, H: number, to: number, wide: number, thick: number) {
-  const N = 14, X = W * 0.505, Y = H * 0.505; let out = '', back = ''
-  for (let i = 0; i <= N; i++) { const f = i / N * 2 - 1, q = to + f * wide, s = Math.sin(q), c = Math.cos(q), t = thick * Math.cos(f * Math.PI / 2) ** 1.4; out += `${i ? 'L' : 'M'}${(W / 2 + s * X).toFixed(1)} ${(H / 2 - c * Y).toFixed(1)}`; back = `L${(W / 2 + s * (X - t)).toFixed(1)} ${(H / 2 - c * (Y - t)).toFixed(1)}` + back }
-  return out + back + 'Z'
 }
 /** @internal */
 export function clearBlows(g: Game) { ending = []; for (const p of g.players) { const v = views.get(p); v?.el?.remove(); views.delete(p) } }

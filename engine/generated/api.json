@@ -4870,7 +4870,7 @@
     {
      "name": "paper",
      "sig": "paper(o: PaperOptions): Entity",
-     "doc": "A sheet of paper, a photograph or a screenful that lies in the world and is read there: g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: '…' }), or at: a place, or wall: true for a notice. Then it is in the journal and on the map.",
+     "doc": "Something that lies there to be read or looked at, and is kept in the journal: a sheet, g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: '…' }), a notice (wall: true), or a clue: g.paper({ at: l.at(3, 2), model: 'real_bottle_wine_1', title: 'Two glasses', text: '…', then: () => s.clues++ }). A table at that place carries it.",
      "file": "engine/kit/papers.ts"
     },
     {
@@ -20903,7 +20903,7 @@
     "label": {
      "type": "string",
      "optional": true,
-     "doc": "Said on the prompt. Default 'Read'."
+     "doc": "Said on the prompt. Default 'Read', of a thing 'Look at it'."
     },
     "then": {
      "type": "(who: any) => void",

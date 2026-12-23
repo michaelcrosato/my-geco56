@@ -104,7 +104,7 @@ export class Autopilot {
   // ---- what a test asks for ----
   /** Walks to a place or a thing, around obstacles, up stairs, jumping where it must. Fails with the reason when it cannot. */
   goTo(to: Place, o: AutopilotOptions = {}): Promise<void> {
-    check(o, 'AutopilotOptions', 'autopilot.goTo'); const near = o.near ?? 0.7, name = to instanceof Entity ? to.label : `(${toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)).toArray().map((n) => +n.toFixed(1)).join(', ')})`; let trip: Trip | null = null, tries = 0, wait = 0, best = Infinity
+    check(o, 'AutopilotOptions', 'autopilot.goTo'); const use = to instanceof Entity ? (this.g as any)._usable?.find((u: any) => u.e === to) : undefined, near = o.near ?? (use ? Math.min(1.5, (use.o.r ?? 2.2) * 0.7) /* near enough to use it: it may lie on a table */ : 0.7), name = to instanceof Entity ? to.label : `(${toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)).toArray().map((n) => +n.toFixed(1)).join(', ')})`; let trip: Trip | null = null, tries = 0, wait = 0, best = Infinity
     return this.begin((dt) => {
       const e = this.e, t = this.task!; if (!e.alive) return t.done(false, 'the character died on the way')
       if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }

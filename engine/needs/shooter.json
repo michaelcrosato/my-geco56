@@ -1,7 +1,8 @@
 {
  "words": {
   ".arm|.torch|.sleeves|.reach+first": [
-   "model:first_person_hands"
+   "model:first_person_hands",
+   "icon:ammo_box"
   ],
   ".read+": [
    "sfx:paper_slide",
@@ -116,9 +117,6 @@
    "sfx:pickup_key",
    "icon:battery_100",
    "icon:medkit",
-   "icon:ammo_box"
-  ],
-  ".arm+": [
    "icon:ammo_box"
   ]
  },

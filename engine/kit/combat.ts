@@ -391,8 +391,12 @@ export const combatPlugin: Plugin = {
       check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? SUPPLIES[o.shape] : undefined, float = o.float ?? !(g as any).ui?.grave
       if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : o.model; ob.add(m) } else ob.add(kit ? supply(o.shape!) : gem(g, o.shape ?? 'coin', color))
       const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model && !kit, base = (float ? pos : lay(g, pos)).y + (float ? shape ? 0.75 : kit ? 0.5 : 0.15 : o.shape === 'key' ? 0.03 : shape ? 0.2 : 0), holder = new Object3D(); holder.add(ob); ob.scale.setScalar(o.scale ?? 1); if (!float && o.shape === 'key') ob.rotation.x = -Math.PI / 2; if (!float) ob.rotation.y = (pos.x * 7 + pos.z * 3) % 6
-      const e = new Entity(g, { pos: [pos.x, base, pos.z], tag: o.tag ?? 'pickup', life: o.life }, holder), r = o.r ?? 1, by = o.by ?? 'player', phase = (pos.x * 7 + pos.z * 3) % 6; let away = 0
-      e.data.pickup = true; if (!float) glint(g, e, 0.12); const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
+      const e = new Entity(g, { pos: [pos.x, base, pos.z], tag: o.tag ?? 'pickup', life: o.life }, holder), r = o.r ?? (float ? 1 : 0.5), by = o.by ?? 'player', phase = (pos.x * 7 + pos.z * 3) % 6; let away = 0
+      e.data.pickup = true; if (!float) glint(g, e, 0.12)
+      const take = (w: any) => { if (kit) { kit.give(g, w, o.amount ?? kit.amount); w.player?.hud?.toast(kit.say, { icon: kit.icon, kind: 'good' }) } if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : float ? 'pickup' : 'pickup_key'), { at: w }); if (o.fx !== false && (float || o.fx)) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); }
+      // What lies in the dark is also taken by hand, from as far as one reaches.
+      if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: 'Take', r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
+      const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
       g.update((dt) => {
         if (!g.entities.includes(e)) return
         if (from && up < T) { up = Math.min(T, up + dt); const k = up / T; e.pos.lerpVectors(from, land, k); e.pos.y += 4 * (0.9 + T) * k * (1 - k); e.yaw = up * 14; return }
@@ -400,7 +404,7 @@ export const combatPlugin: Plugin = {
         if (float) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
         for (const w of g.all(by)) {
           const d = Math.hypot(w.pos.x - e.pos.x, w.pos.z - e.pos.z), dy = e.pos.y - (w.pos.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
-          if (d < r + (w.radius ?? 0.4)) { if (kit && !kit.wants(g, w)) continue; if (kit) { kit.give(g, w, o.amount ?? kit.amount); w.player?.hud?.toast(kit.say, { icon: kit.icon, kind: 'good' }) } if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : float ? 'pickup' : 'pickup_key'), { at: w }); if (o.fx !== false && (float || o.fx)) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); return }
+          if (d < r + (w.radius ?? 0.4) && (!kit || kit.wants(g, w))) { take(w); return }
           if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (w.pos.x - e.pos.x) * k; e.pos.z += (w.pos.z - e.pos.z) * k }
         }
       })
@@ -460,9 +464,9 @@ export const combatPlugin: Plugin = {
     for (const p of g.players) {
       const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
-      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = (p.camera?.mode === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0)) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
+      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.camera?.mode === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0)) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
+      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); w.reach?.(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
@@ -492,6 +496,11 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
 
 /** How far the ring of a long action has come. What was reached stays, however often one is driven off, and a blow only stops it for a moment. */
 interface RingNote { got: number; at: number; /** Let go since it was last done. */ fresh: boolean }
+/** Is it on the other side of a wall? A door between them, or the door itself, is no wall. */
+function walled(g: Game, w: any, e: Entity) {
+  if (e.is('door')) return false; for (const l of (g as any)._levels?.() ?? []) { const a = l.roomAt(w.pos), b = a && l.roomAt(e.pos); if (a && b && a !== b) return !g.physics.clear(_to.copy(w.pos).setY(w.pos.y + 1.4), _wall.copy(e.pos).setY(Math.max(e.pos.y, w.pos.y + 0.9)), [w, e]) } return false
+}
+const _wall = new Vector3()
 /** Something is missing: the hand tries it, and whoever it belongs to is told what. */
 function refuse(g: Game, p: Player, e: Entity, what: string) { (p.entity as any)?.reach?.(e, 'push'); g.sfx?.('door_lock', { at: e, volume: 0.7 }); p.hud?.toast(what, { icon: 'lock', kind: 'warn' }); e.emit('refused', p.entity) }
 const rings = new WeakMap<object, Map<Player, RingNote>>()

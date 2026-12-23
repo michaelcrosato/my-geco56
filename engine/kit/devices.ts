@@ -49,10 +49,10 @@ declare module '../game' { interface Game {
 function build(kind: DeviceKind, color?: string): Object3D {
   const m = new Maker(12), [w, h, d] = KINDS[kind].size
   if (kind === 'safe') {
-    const c = color ?? '#39463f', t = 0.05; m.paint(c, 'paint'); m.both(() => m.box(t, h, d, 0.012).at(w / 2 - t / 2, h / 2 + 0.03, 0)); for (const y of [0.03 + t / 2, h + 0.03 - t / 2]) m.box(w, t, d, 0.012).at(0, y, 0); m.box(w, h, t, 0.01).at(0, h / 2 + 0.03, -d / 2 + t / 2)
+    const c = color ?? '#39463f', t = 0.05; m.paint(c, 'matte'); m.both(() => m.box(t, h, d, 0.012).at(w / 2 - t / 2, h / 2 + 0.03, 0)); for (const y of [0.03 + t / 2, h + 0.03 - t / 2]) m.box(w, t, d, 0.012).at(0, y, 0); m.box(w, h, t, 0.01).at(0, h / 2 + 0.03, -d / 2 + t / 2)
     m.paint('#1a1c1b', 'metal'); for (const s of [-1, 1]) m.both(() => m.cylinder(0.035, 0.04).at(w / 2 - 0.07, 0.02, s * (d / 2 - 0.07))); m.paint('#4c4f4a', 'metal'); m.box(w - t * 2, 0.015, d - 0.14, 0.003).at(0, h * 0.5, -0.02)
     const z = d / 2, q = w - 0.02; m.part('door', [-w / 2 + 0.01, 0, z], () => {
-      m.paint(c, 'paint'); m.box(q, h - 0.02, 0.075, 0.012).at(0, h / 2 + 0.03, z); m.box(q - 0.1, h - 0.14, 0.02, 0.01).at(0, h / 2 + 0.03, z + 0.042)
+      m.paint(c, 'matte'); m.box(q, h - 0.02, 0.075, 0.012).at(0, h / 2 + 0.03, z); m.box(q - 0.1, h - 0.14, 0.02, 0.01).at(0, h / 2 + 0.03, z + 0.042)
       m.paint('#b99a55', 'metal'); m.cylinder(0.075, 0.018, { sides: 32 }).turn(Math.PI / 2).at(-0.06, h * 0.62, z + 0.06); m.box(0.17, 0.05, 0.006, 0.002).at(0, h * 0.84, z + 0.055); m.both((s = 1) => m.cylinder(0.018, 0.16).at(-q / 2 - 0.004 + 0 * s, h * 0.5 + s * h * 0.27, z + 0.01))
       m.paint('#20231f', 'metal'); m.cylinder(0.05, 0.03, { sides: 24, top: 0.042 }).turn(Math.PI / 2).at(-0.06, h * 0.62, z + 0.078); m.paint('#e8e0c8', 'paint'); m.around(20, 0.063, (i) => m.box(0.003, i % 5 ? 0.008 : 0.014, 0.003, 0).turn(Math.PI / 2)).turn(Math.PI / 2).at(-0.06, h * 0.62, z + 0.071)
       m.paint('#c8ccc6', 'metal'); m.cylinder(0.026, 0.07).turn(Math.PI / 2).at(0.12, h * 0.42, z + 0.08); m.group(() => { for (let i = 0; i < 3; i++) m.capsule(0.011, 0.14).at(0, 0.075, 0).turn(0, 0, i * Math.PI * 2 / 3) }).at(0.12, h * 0.42, z + 0.108)
@@ -76,9 +76,9 @@ function build(kind: DeviceKind, color?: string): Object3D {
     return finishSculpt(m, { fade: 0.2, vary: 0.05, shade: 0.8 }, 12)
   }
   // Fuse box: open door, rows of fuses, one big switch.
-  const c = color ?? '#5b665f'; m.paint(c, 'paint'); m.both(() => m.box(0.02, h, d - 0.02, 0.004).at(w / 2 - 0.01, 0, 0)); m.both((s = 1) => m.box(w, 0.02, d - 0.02, 0.004).at(0, s * (h / 2 - 0.01), 0)); m.paint('#2b3030', 'metal'); m.box(w - 0.02, h - 0.02, 0.02, 0.002).at(0, 0, -d / 2 + 0.03); m.both((s = 1) => m.box(w, 0.02, d - 0.02, 0.004).at(0, -s * (h / 2 - 0.01), 0))
+  const c = color ?? '#5b665f'; m.paint(c, 'matte'); m.both(() => m.box(0.02, h, d - 0.02, 0.004).at(w / 2 - 0.01, 0, 0)); m.both((s = 1) => m.box(w, 0.02, d - 0.02, 0.004).at(0, s * (h / 2 - 0.01), 0)); m.paint('#2b3030', 'metal'); m.box(w - 0.02, h - 0.02, 0.02, 0.002).at(0, 0, -d / 2 + 0.03); m.both((s = 1) => m.box(w, 0.02, d - 0.02, 0.004).at(0, -s * (h / 2 - 0.01), 0))
   m.paint('#e4ddc8', 'enamel'); for (const y of [0.24, 0.13]) m.row(5, 0.078, () => { m.box(0.056, 0.085, 0.05, 0.008); m.cylinder(0.014, 0.06).at(0, 0, 0.032) }, 'x').at(-0.015, y, -0.02); m.paint('#1b1e1e', 'plastic'); m.box(0.2, 0.24, 0.05, 0.01).at(0.06, -0.12, -0.02); m.paint('#b88b3a', 'metal'); for (const x of [-0.17, -0.12]) m.tube([[x, 0.2, -0.03], [x - 0.01, 0, -0.02], [x + 0.03, -0.3, -0.03]], 0.007, 6)
-  m.part('arm', [0.06, -0.12, 0.01], () => { m.paint('#8d9290', 'metal'); m.box(0.12, 0.016, 0.11, 0.004).at(0.06, -0.12, 0.05); m.paint('#a3261c', 'gloss'); m.cylinder(0.018, 0.15).turn(0, 0, Math.PI / 2).at(0.06, -0.12, 0.11) }); m.part('door', [-w / 2, 0, d / 2 - 0.01], () => { m.paint(c, 'paint'); m.box(w, h, 0.014, 0.004).at(0, 0, d / 2 - 0.01); m.paint('#d9b52c', 'paint'); m.plate([[-0.07, -0.055], [0.07, -0.055], [0, 0.07]], 0.003).at(0, 0.12, d / 2) }); m.paint('#565b5c', 'metal'); m.both(() => m.tube([[0.1, h / 2 - 0.02, -0.04], [0.1, h / 2 + 1.4, -0.045]], 0.016, 8))
+  m.part('arm', [0.06, -0.12, 0.01], () => { m.paint('#8d9290', 'metal'); m.box(0.12, 0.016, 0.11, 0.004).at(0.06, -0.12, 0.05); m.paint('#a3261c', 'gloss'); m.cylinder(0.018, 0.15).turn(0, 0, Math.PI / 2).at(0.06, -0.12, 0.11) }); m.part('door', [-w / 2, 0, d / 2 - 0.01], () => { m.paint(c, 'matte'); m.box(w, h, 0.014, 0.004).at(0, 0, d / 2 - 0.01); m.paint('#d9b52c', 'paint'); m.plate([[-0.07, -0.055], [0.07, -0.055], [0, 0.07]], 0.003).at(0, 0.12, d / 2) }); m.paint('#565b5c', 'metal'); m.both(() => m.tube([[0.1, h / 2 - 0.02, -0.04], [0.1, h / 2 + 1.4, -0.045]], 0.016, 8))
   return finishSculpt(m, { fade: 0.12, vary: 0.05, shade: 0.8 }, 12)
 }
 const RED = new Color(2.6, 0.16, 0.08), GREEN = new Color(0.2, 2.4, 0.5), smooth = (t: number) => t * t * (3 - 2 * t)

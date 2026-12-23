@@ -128,7 +128,7 @@ export function resume(g: Game) {
 /** @internal */
 export function pointsTick(g: Game, dt: number) {
   const B = bookOf(g)
-  if (B.coming !== undefined && (B.coming -= dt) <= 0) { B.coming = undefined; const N = B.note!; g.over = g.won = false; g.ui.shell.back(); give(g, N, true); g.ai?.calm(2.5); if (B.falls >= 3) ease(g, true); unsay(g, B); calm(g, N); g.emit('fade', 'in', 0.45); g.emit('resume', N.name) }
+  if (B.coming !== undefined && (B.coming -= dt) <= 0) { B.coming = undefined; const N = B.note!; g.over = g.won = false; g.ui.shell.back(); give(g, N, true); g.ai?.calm(2.5); if (B.falls >= 3) ease(g, true); unsay(g, B); calm(g, N); for (const p of people(g)) p.data.$let = g.time /* what was held at the death is let go first */; g.emit('fade', 'in', 0.45); g.emit('resume', N.name) }
   if (g.clock.tick % 30 === 0) byItself(g, B); if (B.note && g.clock.tick % 6 === 0 && !g.over && people(g).every((p) => p.entity!.alive)) B.alive = flags(g)
   const W = B.wait; if (!W || g.over || g.clock.tick % 6) return; if (people(g).some((p) => !p.entity!.alive) || hunted(g)) return; B.wait = undefined; keep(g, W.name, W.o)
 }
