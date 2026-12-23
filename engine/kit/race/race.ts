@@ -113,7 +113,7 @@ export class Race {
   /** 'grid' while the opening shows the track and the field, 'count', 'run', and 'over' once the results stand. */ state: 'grid' | 'count' | 'run' | 'over' = 'grid'
   /** Results, once it is over. */ results: RaceResult[] = []
   /** @internal */ readonly root = new Object3D(); readonly huds: RaceHud[] = []
-  readonly difficulty: Difficulty; /** @internal how fast computer drivers go when nobody sets the pace */ readonly pace: number; private pack: Pack; private things: Things; private scene: { vehicles: Vehicle[]; hazards: Hazard[]; boxes: Items['boxes']; wants: boolean }; private rng: Rng; private count = 4; private overT = 0; private lateT = 0; private ghost?: Ghost
+  readonly difficulty: Difficulty; /** @internal how fast computer drivers go when nobody sets the pace */ readonly pace: number; private pack: Pack; private things: Things; private scene: { vehicles: Vehicle[]; hazards: Hazard[]; boxes: Items['boxes']; wants: boolean }; private rng: Rng; private count = 4; /** Who has found the pedal, and when the others were last told where it is. */ private told = new Set<RaceHud>(); private asked = new Map<RaceHud, number>(); private overT = 0; private lateT = 0; private ghost?: Ghost
   constructor(readonly g: Game, readonly o: RaceOptions) {
     const T = this.track = o.track ?? g.track(CIRCUIT[o.kind ?? 'kart'] ?? {}), G = g as any, demo = !!G.demo; this.laps = o.laps ?? (T.closed ? 3 : 1); this.rng = new Rng(`race/${g.seed}`)
     if (!(this.laps >= 1 && Number.isInteger(this.laps))) fail(`g.race: laps is ${o.laps}.`, 'Use a whole number from 1 up.'); const wish = o.difficulty ?? (() => { try { return G.option?.('difficulty') } catch { return undefined } })(), level = String(wish ?? 'normal').toLowerCase(); this.difficulty = level in LEVELS ? level as Difficulty : 'normal'; if (o.difficulty) pickNamed(LEVELS, o.difficulty, 'difficulty', 'g.race')
@@ -157,7 +157,7 @@ export class Race {
   }
   /** Whoever was just hit is left alone for a while: computer drivers hold back what would hit them again. */
   private spares(r: Racer, item: string) { if (item === 'homing') { for (const o of this.racers) if (o.place === r.place - 1) return !!o.player && o._calm > 0; return false } if (item === 'boost' || item === 'triple' || item === 'shield' || item === 'star') return false; for (const o of this.racers) if (o.player && o._calm > 0 && (item === 'lightning' || Math.abs(this.gap(r, o)) < 45)) return true; return false }
-  /** @internal */ sound(name: string, at: Entity, volume = 1) { (this.g as any).sfx?.(SOUNDS[name] ?? name, { at, volume }) }
+  /** @internal */ sound(name: string, at: Entity, volume = 1) { for (const h of this.huds) { const d = h.r.vehicle.pos.distanceToSquared(at.pos); if (d < 900) h.r.vehicle._juice?.hush(volume * (1 - d / 900)) } (this.g as any).sfx?.(SOUNDS[name] ?? name, { at, volume }) }
   private tone = new Color(); /** @internal */ tint(c: string) { return this.tone.set(c) }
   /** @internal */ burst(kind: 'sparks' | 'dust' | 'charge', at: { pos: Vector3; vel?: Vector3 }, color: string, n = 14) { (this.g as any)._wheelFx.burst(kind, _v.copy(at.pos).setY(at.pos.y + 0.4).clone(), { color, n, vel: at.vel }) }
   /** @internal */ picture(d: { art?: string; icon?: string; label: string }) { return d.art ?? (d.icon ? iconSvg(this.g, d.icon, '100%') : `<b style="position:static;background:none;color:inherit">${d.label[0]}</b>`) }
@@ -228,6 +228,7 @@ export class Race {
       } else { v.pace = r.star > 0 ? 1.14 : 1; if (!r.done) { this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
     }
     if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true; this.sort(); for (const r of home) this.finish(r) }
+    if (this.time > 1.2 && this.time < 30) for (const h of this.huds) { const v = h.r.vehicle; if (!this.told.has(h) && (v.controls.gas > 0.3 || v.speed > 6)) this.told.add(h); if (this.told.has(h) || this.time - (this.asked.get(h) ?? -9) < 6) continue; this.asked.set(h, this.time); ((h.player as any).hud ?? (this.g as any).hud)?.hint?.('Hold [gas] to drive', { seconds: 5, done: () => this.told.has(h) }) }
     this.items.tick(dt); this.things.tick(dt); this.ghost?.tick(dt)
     this.sort()
     // Nobody waits for ever: once only people are still out there, they have a while left.
@@ -275,7 +276,12 @@ export class Race {
   card(small: string, big: string, lead: Racer[]) { const e = document.createElement('div'); e.className = 'rc rc-cover'; e.innerHTML = `<small>${esc(small)}</small><b>${esc(big)}</b><div>${lead.map((r, i) => `<span style="--c:${esc(r.color)}"><i></i>${i + 1}. ${esc(r.name)}</span>`).join('')}</div><em></em>`; this.g.root.appendChild(e); const c = e.querySelectorAll('i'); lead.forEach((r, i) => this.face(c[i], r)); return e }
   /** Under a roof everything echoes. */
   private echo = false; private hall() { const me = this.g.render.rigs.length === 1 ? this.of() : undefined, a = (this.g as any).audio; if (!me || !this.track.tunnels.length || typeof a?.reverb !== 'function') return; const on = this.track.covered(me.vehicle.near.t * this.track.length, 3); if (on !== this.echo) { this.echo = on; a.reverb(on ? 'tunnel' : 'auto') } }
-  /** @internal */ frame(dt: number) { this.hall(); this.items.frame(dt); this.things.frame(dt); this.show.frame(); for (const h of this.huds) h.frame(); this.ghost?.frame() }
+  private hailed = 2; private last = -1
+  /** Those at the rail cheer whoever comes past, louder for the ones in front. */
+  private hail(dt: number) {
+    if ((this.hailed -= dt) > 0 || this.state !== 'run' && this.state !== 'grid') return; const crowds = this.track.crowds; for (const h of this.huds) { const v = h.r.vehicle; for (let k = 0; k < crowds.length; k++) { if (k === this.last || crowds[k].distanceToSquared(v.pos) > 484) continue; this.last = k; this.hailed = 3.2; (this.g as any).sfx?.(h.r.place < 3 || k % 2 ? 'cheer' : 'applause', { at: crowds[k], volume: h.r.place < 4 ? 0.75 : 0.5, range: 80 }); return } }
+  }
+  /** @internal */ frame(dt: number) { this.hall(); this.hail(dt); this.items.frame(dt); this.things.frame(dt); this.show.frame(); for (const h of this.huds) h.frame(); this.ghost?.frame() }
 }
 /** Sounds of a race, by the names the sound module knows. */
 const SOUNDS: Record<string, string> = { photo: 'switch', item_box: 'pickup', item_get: 'powerup', item_throw: 'whoosh', item_drop: 'splat', item_bounce: 'bounce', item_break: 'break_glass', smash: 'break_wood', lap: 'lap', lap_final: 'checkpoint', finish: 'applause', finish_win: 'cheer' }

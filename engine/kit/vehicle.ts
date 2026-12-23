@@ -415,7 +415,7 @@ export class Vehicle extends Entity {
     }
     if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
     else {
-      const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : 0); c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
+      const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : p.device === 'gamepad' && sy > 0.75 && val('brake') < 0.1 ? 1 : 0); /* whoever pushes the stick ahead wants to go */ c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
       if (this.automatic && c.brake < 0.1) c.gas = 1
     }
     if (this.rig.turret || (this.kind === 'ship' && this.steerBy === 'look')) { this.aimYaw = i.yaw; this.aimPitch = i.pitch - (this.rig.turret ? 0.12 : 0) }

@@ -20,6 +20,7 @@ export interface Stage {
   /** Metres to the nearest edge of the road, or to something tall. */ clear(x: number, z: number): number
   /** Is there a barrier at sample i, right (1) or left (-1)? */ walled(i: number, m: number): boolean
   /** Something solid: half its width, height and depth. */ block(p: P3, yaw: number, w: number, h: number, d: number): void
+  /** People stand here. */ watch(p: P3): void
   /** Takes plants away. */ open(x: number, z: number, r: number): void
   /** Straight places along the lap, 0..1. */ straights(count: number, need: number, gap: number): number[]
 }
@@ -71,7 +72,7 @@ export function fans(o: Stage, tones: string[]) {
     const m = Math.abs(L.bend[i]) > 1 / 90 ? (L.bend[i] > 0 ? -1 : 1) : rng.chance(0.5) ? 1 : -1, n = o.low ? 6 : folk.int(9, 14), d = o.out(i) + 2.1, mid = o.side(i, m * d); if (!o.free(i, mid, 3.4)) continue; o.open(mid[0], mid[2], 3.2); const yaw = Math.atan2(L.dz[i] * m, -L.dx[i] * m)
     // Where no barrier stands, a board does: people are never run through.
     if (!o.walled(i, m)) { const p = o.side(i, m * (o.out(i) + 1)); boards.push({ x: p[0], y: p[1] - 0.05, z: p[2], yaw: yaw, s: 1.25, sy: 0.8 }); o.block(p, yaw, 3.2, 0.7, 0.2) }
-    const floor = o.air ? mid[1] : Math.max(...[-3, 0, 3].map((a) => o.foot(mid[0] + L.dx[i] * a, mid[2] + L.dz[i] * a))); steps.push({ x: mid[0], y: floor - 0.1, z: mid[2], yaw })
+    const floor = o.air ? mid[1] : Math.max(...[-3, 0, 3].map((a) => o.foot(mid[0] + L.dx[i] * a, mid[2] + L.dz[i] * a))); steps.push({ x: mid[0], y: floor - 0.1, z: mid[2], yaw }); o.watch(mid)
     for (let q = 0; q < n; q++) { const back = q % 2 ? 1.05 : 0, a = ((q >> 1) - (n - 1) / 4) * 0.82 + folk.range(-0.16, 0.16) + back * 0.4, x = mid[0] + L.dx[i] * a + L.dz[i] * -m * back, z = mid[2] + L.dz[i] * a + L.dx[i] * m * back; people.push({ x, y: floor + (q % 2 ? 1 : 0.5), z, yaw: yaw + folk.range(-0.35, 0.35), s: folk.range(1.02, 1.26), color: folk.pick(tones) }) }
     const x = mid[0] + L.dx[i] * n * 0.24, z = mid[2] + L.dz[i] * n * 0.24; flags.push({ x, y: o.foot(x, z) - 0.05, z, yaw: 0.5 + folk.range(-0.2, 0.2), s: 0.8, color: folk.pick(o.S.trim) })
   }
