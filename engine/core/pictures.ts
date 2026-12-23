@@ -41,7 +41,7 @@ export class Picture extends Texture {
 }
 
 export class Pictures {
-  private all: Picture[] = []; private gl?: WebGLRenderer; private open = 0; private line: (() => void)[] = []; private busy = new Set<Promise<void>>(); private readonly quality: string
+  private all: Picture[] = []; private gl?: WebGLRenderer; private open = 0; private line: (() => void)[] = []; private busy = new Set<Promise<void>>(); private ready: Picture[] = []; private readonly quality: string
   /** Those that a model or a material brings go to the graphics card ahead; the others may never get there. */ private ahead = new Set<Picture>()
   constructor(readonly manifest: Record<string, AssetMeta>, quality?: string) { this.quality = quality && quality in ROOM ? quality : machine().name }
   /** Decides how large each picture will be. first gives the first bytes of its file. */
@@ -72,17 +72,18 @@ export class Pictures {
     try {
       const b = await unpack(await p.file(), p.wide / p.k, p.high / p.k, p.k)
       if (!p.tiny) { const k = Math.min(1, 64 / Math.max(b.width, b.height)); try { p.tiny = await createImageBitmap(b, { ...PLAIN, resizeWidth: Math.max(1, Math.round(b.width * k)), resizeHeight: Math.max(1, Math.round(b.height * k)), resizeQuality: 'medium' }) } catch { p.home = undefined; p.onUpdate = null /* this browser cannot: it keeps the big one */ } }
-      p.wide = b.width; p.high = b.height; p.fill(b); this.send(p)
-    } finally { this.open--; this.line.shift()?.() }
+      p.wide = b.width; p.high = b.height; p.fill(b); this.ready.push(p)
+    } finally { this.open--; if (this.line.length) this.line.shift()!(); else if (!this.open) this.send() }
   }
   /** Once more from the file. What is drawn meanwhile shows the tiny copy, or what the graphics card still has. */
   again(p: Picture) { return this.track(this.load(p)) }
   private track(p: Promise<void>): Promise<void> { const w = p.catch(() => {}).finally(() => { this.busy.delete(w) }); this.busy.add(w); return w }
   /** Resolves when nothing is being unpacked. */ async settled() { while (this.busy.size) await Promise.all(this.busy) }
-  private send(p: Picture) { if (this.gl && p.full && this.ahead.has(p)) this.gl.initTexture(p) }
-  /** From now on pictures go straight to the graphics card. */
+  /** All together, when none is being unpacked: a graphics driver (NVIDIA, Linux) crashed now and then when the two went on side by side. */
+  private send() { if (this.gl) for (const p of this.ready.splice(0)) if (p.full && this.ahead.has(p)) this.gl.initTexture(p) }
+  /** Hands over all that are unpacked, and from now on the others as they come. */
   use(gl: WebGLRenderer) {
-    this.gl = gl; for (const p of this.all) this.send(p)
+    this.gl = gl; this.send()
     gl.domElement.addEventListener('webglcontextrestored', () => { for (const p of this.all) if (p.spent) void this.again(p) })
   }
   /** Draws a picture on a canvas, at most so many pixels wide: blurred at once, sharp a moment later. */

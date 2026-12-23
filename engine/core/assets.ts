@@ -117,8 +117,8 @@ export class Assets {
       step()
     })])
   }
-  /** @internal waits for the pictures, which go to the graphics card as they come */
-  async painted(gl?: WebGLRenderer) { if (gl) this.pictures.use(gl); await this.painting; this.onProgress(1) }
+  /** @internal waits for the pictures and hands them to the graphics card */
+  async painted(gl?: WebGLRenderer) { await this.painting; if (gl) this.pictures.use(gl); this.onProgress(1) }
   private async blob(kind: AssetKind, name: string) { const key = `${kind}:${name}`, b = new Blob([await (this.take(key) ?? Promise.reject(this.missing(kind, name))) as any], { type: PICTURE[this.manifest[key].t!] ?? 'image/webp' }); if (kind === 'texture') this.drop(key); return b }
   /** Decodes a picture that is not a texture of the library, such as a flip book. */
   async decodeTexture(kind: AssetKind, name: string): Promise<Texture> { const m = this.need(kind, name, 'texture'); return plainTexture(await this.blob(kind, name), name, m) }
