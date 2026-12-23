@@ -41,7 +41,7 @@ export class Arm {
     const mat = (tex: string, color: Color, rough: number, bump: number) => { const m = new MeshStandardMaterial({ color, roughness: rough, metalness: 0 }); if (real) { m.map = g.assets.texture('hands/' + tex); m.normalMap = g.assets.texture(`hands/${tex}_n`); m.normalScale = new Vector2(bump, -bump) } made.push([tex, m]); return m }
     for (const n of ['skin_mesh', 'sleeve_mesh', 'toy_mesh']) {
       const from = src.getObjectByName(n) as SkinnedMesh, me = byName.get(n) as SkinnedMesh; if (!me) continue; if ((n === 'toy_mesh') === real || (n === 'sleeve_mesh' && (!real || !sleeve))) { me.removeFromParent(); continue }
-      me.skeleton = from.skeleton.clone(); me.skeleton.bones = from.skeleton.bones.map((b) => this.bones[b.name]); me.bind(me.skeleton, me.bindMatrix); show.push(me)
+      me.skeleton = from.skeleton.clone(); me.skeleton.bones = from.skeleton.bones.map((b) => this.bones[b.name]); me.bind(me.skeleton, me.bindMatrix); me.geometry = longer(from.geometry, me.skeleton.boneInverses[me.skeleton.bones.findIndex((b) => b.name === 'arm')], me.bindMatrix, me.skeleton.bones.findIndex((b) => b.name === 'arm'), this.long.arm); show.push(me)
       if (n === 'skin_mesh') { this.body = me; if (glove) { me.geometry = swell(me.geometry, 0.0013 / _a.setFromMatrixColumn(me.skeleton.boneInverses[0], 0).length()); me.material = mat('glove', glove.clone().multiplyScalar(1.45), 0.72, 1) } else me.material = mat('skin', skin.clone().multiplyScalar(1.12), 0.58, 0.85) }
       else if (n === 'sleeve_mesh') { const m = mat('sleeve', sleeve!.clone().multiplyScalar(1.25), 0.92, 1.1); m.side = DoubleSide; me.material = m }
       else { this.body = me; me.geometry = twoTone(me.geometry, glove ?? skin, sleeve ?? skin); const m = mat('toy', new Color('#ffffff'), 0.8, 0); m.vertexColors = true; me.material = m }
@@ -113,6 +113,13 @@ function hits(t: Float32Array, near: number[], p: Vector3, r: number) {
 }
 /** Small files keep their corners as fractions: `by` counts in those. */
 function swell(geo: BufferGeometry, by: number) { const g = geo.clone(), p = g.attributes.position, n = g.attributes.normal, out = new Float32Array(p.count * 3), k = by; for (let i = 0; i < p.count; i++) { out[i * 3] = p.getX(i) + n.getX(i) * k; out[i * 3 + 1] = p.getY(i) + n.getY(i) * k; out[i * 3 + 2] = p.getZ(i) + n.getZ(i) * k } g.setAttribute('position', new Float32BufferAttribute(out, 3)); return g }
+/** The forearm goes on behind the elbow, so that its end is never in the picture, on no screen. */
+const long = new WeakMap<BufferGeometry, BufferGeometry>()
+function longer(geo: BufferGeometry, inverse: Matrix4, bind: Matrix4, bone: number, arm: number) {
+  let g = long.get(geo); if (g) return g; g = geo.clone(); const p = geo.attributes.position, j = geo.attributes.skinIndex, w = geo.attributes.skinWeight, to = new Matrix4().multiplyMatrices(inverse, bind), back = to.clone().invert(), out = new Float32Array(p.count * 3), v = new Vector3(), from = arm * 0.55
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); let k = 0; for (let q = 0; q < 4; q++) if (j.getComponent(i, q) === bone) k += w.getComponent(i, q); if (k > 0.5) { v.applyMatrix4(to); if (v.z < from) { v.z -= (from - v.z) * 1.6; v.applyMatrix4(back) } else v.fromBufferAttribute(p, i) } v.toArray(out, i * 3) }
+  g.setAttribute('position', new Float32BufferAttribute(out, 3)); long.set(geo, g); return g
+}
 function twoTone(geo: BufferGeometry, hand: Color, arm: Color) { const g = geo.clone(), j = g.attributes.skinIndex, w = g.attributes.skinWeight, c = new Float32Array(j.count * 3), t = new Color(); for (let i = 0; i < j.count; i++) { let a = 0; for (let k = 0; k < 4; k++) if (j.getComponent(i, k) === 0) a += w.getComponent(i, k); t.copy(a > 0.72 ? arm : hand).toArray(c, i * 3) } g.setAttribute('color', new Float32BufferAttribute(c, 3)); return g }
 
 /** All triangles of a thing, seen through a matrix. */
