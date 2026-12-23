@@ -69,7 +69,7 @@ export class Dresser {
   put(name: string, x: number, z: number, yaw = 0, o: ThingOptions = {}): boolean {
     if (!this.has(name)) return false; const k = o.scale ?? 1, [w, h, d] = this.size(name), gap = o.gap ?? 0.02
     if (!o.free && !o.y) { const hit = this.space.box(x, z, w * k / 2 + gap, d * k / 2 + gap, yaw); if (hit & (o.force ? WALL | TAKEN : o.with ? WALL | WAY : WALL | WAY | TAKEN)) return false; this.space.box(x, z, w * k / 2, d * k / 2, yaw, TAKEN) }
-    this.level.place(name, x, this.y + (o.y ?? 0) + (o.lie ? w * k / 2 : 0), z, yaw, { room: this.room.id, scale: k, roll: o.lie ? Math.PI / 2 : 0, solid: o.solid ?? (!o.free && !o.y && h * k > 0.3), low: o.shade !== false && !o.y && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
+    this.level.place(name, x, this.y + (o.y ?? 0) + (o.lie ? w * k / 2 : 0), z, yaw, { room: this.room.id, scale: k, roll: o.lie ? Math.PI / 2 : 0, solid: o.solid ?? (!o.free && !((o.y ?? 0) > 0.05) && h * k > 0.3), low: o.shade !== false && !((o.y ?? 0) > 0.05) && h * k > 0.2, far: o.far, tint: o.tint, floor: this.room.floor }); return true
   }
   /** Bays of wall nobody has used, longest free stretch from doors first or in random order. */
   free(want: (b: Bay) => boolean = () => true) { return this.rng.shuffle(this.bays.filter((b) => !b.hole && !b.pool && !this.used.has(b) && want(b))) }

@@ -94,7 +94,7 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 }
 /** Metres of view for a hero of some height: a grown person fills 12 to 18 % of the picture, small ones are seen closer, but with room to jump. */
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
-const _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, 0.3, 0.6, 0.9]
+const _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, -0.24, 0.3, 0.6, 0.9]
 
 /** What the chase view reads from the thing it follows, if it is there. */
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean }
@@ -297,7 +297,7 @@ export class CameraRig {
           if (low > Math.min(dist * 0.7, 3)) this.up = this.round = 0
           else {
             const turns = o.turn !== false && !this.locked && this.idle > 0.5 ? ROUND : ONWARD; let best = -9, up = 0, round = 0
-            for (const y of turns) for (const u of RISE) { if (base + u > 1.38) continue; const q = Math.min(1, free(way + y, base + u) / Math.min(dist, 4.2)) - u * 0.34 - Math.abs(y) * 0.16 + (u === this.up && Math.sign(y) === Math.sign(this.round) ? 0.1 : 0); if (q > best) { best = q; up = u; round = y } } this.up = up; this.round = round
+            for (const y of turns) for (const u of RISE) { if (base + u > 1.38) continue; const q = Math.min(1, free(way + y, base + u) / Math.min(dist, 4.2)) - Math.abs(u) * 0.34 - Math.abs(y) * 0.16 + (u === this.up && Math.sign(y) === Math.sign(this.round) ? 0.1 : 0); if (q > best) { best = q; up = u; round = y } } this.up = up; this.round = round
           }
         }
         if (this.round && this.idle > 0.5) this.yaw = wrapAngle(this.yaw + clamp(this.round * 3, -1, 1) * (1.7 + 3.4 * clamp(1.9 - dist * this.dolly)) * Math.min(1, (this.idle - 0.5) * 2) * dt)

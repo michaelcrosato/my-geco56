@@ -7,13 +7,13 @@ import { LevelLamp } from './light'
 interface Fixture {
   /** Library model or furniture. */ model?: string; /** Where the light sits, seen from the thing. */ at: [number, number, number]
   color: string; power: number; range: number; /** Radius of what shines. */ size: number; flicker?: number; /** Shines downwards only. */ down?: boolean
-  flames?: [number, number, number, number][]; halo?: number; /** The thing belongs to the ceiling. */ top?: boolean; /** Uses another model when the first is missing. */ or?: string; solid?: boolean
+  flames?: [number, number, number, number][]; halo?: number; /** The thing belongs to the ceiling. */ top?: boolean; /** Uses another model when the first is missing. */ or?: string; solid?: boolean; /** What cameras keep out of: half its width, and how far it reaches above and below its light. */ eye?: [number, number, number]
 }
 const ring = (n: number, r: number, y: number, s: number, from = 0): [number, number, number, number][] => Array.from({ length: n }, (_, i) => { const a = from + i / n * 6.2832; return [Math.sin(a) * r, y, Math.cos(a) * r, s] })
 export const FIXTURES: Record<string, Fixture> = {
   torch: { model: 'torch_wall', at: [0, 0.52, 0.34], color: '#ffb873', power: 3, range: 12, size: 0.14, flicker: 0.35, flames: [[0, 0.3, 0.2, 0.34]], halo: 1.7 },
-  lantern: { model: 'lantern_wall', at: [0, 0.34, 0.86], color: '#ffcf96', power: 2.6, range: 11, size: 0.1, flicker: 0.1, flames: [[0, 0.2, 0.81, 0.13]], halo: 1.3 },
-  chandelier: { model: 'chandelier', at: [0, -0.86, 0], color: '#ffc78c', power: 5, range: 14, size: 0.5, flicker: 0.15, flames: ring(8, 0.55, -0.92, 0.085, 0), halo: 2.4, top: true },
+  lantern: { eye: [0.2, 0.9, 0.35], model: 'lantern_wall', at: [0, 0.34, 0.86], color: '#ffcf96', power: 2.6, range: 11, size: 0.1, flicker: 0.1, flames: [[0, 0.2, 0.81, 0.13]], halo: 1.3 },
+  chandelier: { eye: [0.62, 0.9, 0.25], model: 'chandelier', at: [0, -0.86, 0], color: '#ffc78c', power: 5, range: 14, size: 0.5, flicker: 0.15, flames: ring(8, 0.55, -0.92, 0.085, 0), halo: 2.4, top: true },
   candelabra: { model: 'candelabra_floor', at: [0, 1.5, 0], color: '#ffc283', power: 1.6, range: 8, size: 0.25, flicker: 0.25, flames: ring(8, 0.31, 1.29, 0.075, 0), halo: 1.1, solid: true },
   candles: { model: 'candelabra', at: [0, 0.6, 0], color: '#ffc283', power: 0.7, range: 6, size: 0.1, flicker: 0.3, flames: [[0.03, 0.44, 0, 0.07], [-0.17, 0.32, 0, 0.07], [0.17, 0.32, 0, 0.07]], halo: 0.8 },
   candle: { model: 'candle_2', at: [0, 0.36, 0], color: '#ffc283', power: 0.45, range: 5, size: 0.06, flicker: 0.35, flames: [[0.02, 0.23, 0, 0.075]], halo: 0.6 },
@@ -22,8 +22,8 @@ export const FIXTURES: Record<string, Fixture> = {
   campfire: { model: 'campfire', at: [0, 0.8, 0], color: '#ffad66', power: 5, range: 14, size: 0.35, flicker: 0.4, flames: [[0, 0.1, 0, 0.6], [0.2, 0.06, 0.1, 0.4], [-0.18, 0.06, -0.08, 0.42]], halo: 2.6 },
   panel: { model: 'lamp_panel', at: [0, -0.12, 0], color: '#f4f6ff', power: 4.2, range: 11, size: 0.6, down: true, halo: 1.5, top: true },
   tube: { model: 'lamp_tube', at: [0, -0.16, 0], color: '#eef6ff', power: 3.6, range: 11, size: 0.6, down: true, halo: 1.4, top: true },
-  bay: { model: 'lamp_bay', at: [0, -1.35, 0], color: '#ffe2b4', power: 8, range: 17, size: 0.25, down: true, halo: 2.4, top: true },
-  pendant: { model: 'lamp_pendant', at: [0, -0.95, 0], color: '#ffe4c0', power: 3.4, range: 10, size: 0.18, down: true, halo: 1.3, top: true },
+  bay: { eye: [0.3, 1.3, 0.1], model: 'lamp_bay', at: [0, -1.35, 0], color: '#ffe2b4', power: 8, range: 17, size: 0.25, down: true, halo: 2.4, top: true },
+  pendant: { eye: [0.22, 0.9, 0.15], model: 'lamp_pendant', at: [0, -0.95, 0], color: '#ffe4c0', power: 3.4, range: 10, size: 0.18, down: true, halo: 1.3, top: true },
   cage: { model: 'lamp_cage', at: [0, 0, 0.32], color: '#ffc873', power: 2.2, range: 10, size: 0.08, halo: 1.5 },
   lamp: { model: 'lamp_floor', at: [0, 1.6, 0], color: '#ffcb8a', power: 2.4, range: 9, size: 0.2, halo: 1.6, solid: true },
   nightstand: { model: 'nightstand', at: [0, 0.98, 0.05], color: '#ffc480', power: 1.3, range: 7, size: 0.12, halo: 1.1, solid: true },
@@ -46,6 +46,7 @@ export function addFixture(level: Level, kind: string, x: number, y: number, z: 
   const dim = room && f.power > 2 ? Math.min(1, Math.max(0.58, Math.sqrt(room.size[0] * room.size[1]) / 7)) : 1; if (f.model && o.model !== false && level.canPlace(f.model)) level.place(f.model, x, y, z, yaw, { room: id, floor, scale: g, top: f.top, solid: f.solid, low: f.solid && kind !== 'street' && kind !== 'post', far: f.top ? 90 : 70 })
   if (!f.top && !f.solid && y - level.origin.y - floor * level.shell.rise > 1.3) { const [hx, , hz] = P(...f.at); level.hung.push({ x: hx, z: hz, floor }) }
   const color = new Color(o.color ?? (tone && !f.flames ? tone : f.color)), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k * dim, f.range * (level.style.lamps?.range ?? 1), f.size, f.flicker ?? 0, !!f.down, floor, room?.outside ?? false); level.lamps.push(l)
+  const bulk = f.eye; if (bulk && o.model !== false) { const [bx, by, bz] = P(...f.at), [r, up, down] = bulk; level.shell.boxes.push({ what: 'eye', x0: bx - r * g, x1: bx + r * g, y0: by - down * g, y1: by + up * g, z0: bz - r * g, z1: bz + r * g }) }
   if (f.flames) { const hot = new Color(o.color ?? '#ff8a30'); for (const [a, b, d, size] of f.flames) level.glow.flame(...P(a, b, d), size * g, hot, l) }
   if (f.halo) level.glow.halo(...P(...f.at), f.halo, color, f.down ? 0.55 : 1, l)
   return l
