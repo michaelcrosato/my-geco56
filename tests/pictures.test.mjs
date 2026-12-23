@@ -52,3 +52,20 @@ test('a device that cannot keep up draws on a smaller set of pictures instead of
   const n = await s.eval(async (g) => { const r = g.render, out = []; for (const k of [1, 0.85, 0.72, 0.61, 0.66]) { r.scale = k; r.resize(); __geco.draw(); out.push(r.gl.info.memory.textures) } r.lean = 2; r.afford(); __geco.draw(); out.push(r.gl.info.memory.textures); return out })
   assert.ok(Math.max(...n) <= n[0] + 1, n.join()); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+
+test('Quality in the settings goes through all of its values and back to what suits the device', async () => {
+  const s = await play(`g.box({ pos: [0, 0] })`), seen = await s.eval(async (g) => {
+    g.ui.shell.settings(); await __geco.run(0.2); const own = g.render.quality.name, row = [...document.querySelectorAll('.ui-settings .ui-row')].find((r) => /Quality/.test(r.textContent)), out = []; g.save.$quality = 'high'; g.render.setQuality('high')
+    for (let i = 0; i < 5; i++) { row.dispatchEvent(new Event('pick')); await __geco.run(0.1); out.push([g.save.$quality ?? 'auto', g.render.quality.name]) } return { own, out }
+  })
+  assert.deepEqual(new Set(seen.out.map((x) => x[0])), new Set(['auto', 'low', 'medium', 'high', 'ultra'])); for (const [set, is] of seen.out) if (set !== 'auto') assert.equal(is, set); else assert.match(is, /low|medium|high/)
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('a clock that runs does not have the whole display measured again and again', async () => {
+  const s = await play(`g.hud.html('clock', '<b style="font-size:40px"></b>', { at: 'top-right' }); g.hud.text?.('left', 'Lap 1', { at: 'top-left' })`); await s.run(0.5)
+  const n = await s.eval(async (g) => {
+    const H = g.ui.huds[0], b = document.querySelector('.ui-hud b'), was = H.layout; let n = 0; H.layout = function () { n++; return was.call(this) }; const rest = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    for (let i = 0; i < 25; i++) { b.textContent = `0:${String(11 + i * 3).padStart(2, '0')}.${String(i * 37 % 100).padStart(2, '0')}`; await rest(); __geco.draw() } const quiet = n; b.textContent = 'A much longer line of words than any clock'; await rest(); __geco.draw(); return [quiet, n - quiet]
+  }); assert.ok(n[0] <= 6, `${n[0]} times for 25 figures`); assert.ok(n[1] >= 1, 'and yet when it needs room'); await s.close()
+})

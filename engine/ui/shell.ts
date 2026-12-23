@@ -9,6 +9,7 @@ import type { Item, MenuItemOptions } from './menu'
 import type { Layer } from './nav'
 import type { Ui } from './ui'
 import { Entity } from '../core/entity'
+import { machine } from '../core/device'
 import { check, fail, guard, report, suggest, warn } from '../core/errors'
 import { clamp, damp } from '../core/math'
 import { howto, type HowtoCardOptions } from './howto'
@@ -448,7 +449,7 @@ export class Shell {
     group('controls', I.options ? [...I.options().map((o: any): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, ...(o.min !== undefined ? { slide: scale(o.min, o.max, () => I.settings[o.id], (v) => { I.settings[o.id] = v }) } : { pick: { list: yes, get: () => !!I.settings[o.id], set: (v: any) => { I.settings[o.id] = v } } }) })), !!g.inputs.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), go: () => this.rebind() }]
       : g.inputs.usesLook ? [{ icon: 'sensitivity', label: w('look'), slide: scale(0.3, 3, () => S.$look ?? 1, (v) => set('$look', v)) }, { icon: 'invert', label: w('invert'), pick: { list: yes, get: () => !!S.$invert, set: (v) => set('$invert', v) } }] : [])
     const auto: [any, string][] = [['auto', w('auto')], ...(['low', 'medium', 'high', 'ultra'] as const).map((q) => [q, w(q)] as [any, string])], full = document.fullscreenEnabled && !ui.tv
-    group('picture', [{ icon: 'quality', label: w('quality'), pick: { list: auto, get: () => S.$quality ?? 'auto', set: (v) => { if (v === 'auto') delete S.$quality; else S.$quality = v; g.render.setQuality(v === 'auto' ? (g.render as any).guess() : v); ui.measure(); g.emit('setting', '$quality', v) } } }, { icon: 'shake', label: w('shake'), slide: num('$shake', 1) },
+    group('picture', [{ icon: 'quality', label: w('quality'), pick: { list: auto, get: () => S.$quality ?? 'auto', set: (v) => { if (v === 'auto') delete S.$quality; else S.$quality = v; g.render.setQuality(v === 'auto' ? machine().name : v); ui.measure(); g.emit('setting', '$quality', v) } } }, { icon: 'shake', label: w('shake'), slide: num('$shake', 1) },
       { icon: 'text', label: w('text'), pick: { list: [[0.88, w('small')], [1, w('normal')], [1.2, w('large')], [1.4, w('huge')]], get: () => S.$text ?? 1, set: (v) => { set('$text', v); ui.measure() } } }, full && { icon: 'fullscreen', label: w('fullscreen'), pick: { list: yes, get: () => !!document.fullscreenElement, set: (v) => { const p = v ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.exitFullscreen?.(); p?.then(() => { if (v && g.config.orientation && g.config.orientation !== 'any') return (screen.orientation as any)?.lock?.(g.config.orientation) }).catch(() => { /* not allowed here */ }) } } }])
     // In two columns, of about the same length; up and down go through both.
     const all = tall.reduce((n, x) => n + x[1], 0), cols = [div('col'), div('col')]; let n = 0; for (const [e, k] of tall) { cols[n + k / 2 > all / 2 ? 1 : 0].appendChild(e); n += k } b.append(...cols)

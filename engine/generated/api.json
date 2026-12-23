@@ -9027,7 +9027,7 @@
     },
     {
      "name": "sun",
-     "sig": "sun: SunLight",
+     "sig": "sun: Sun",
      "doc": "The sun or moon."
     },
     {
@@ -10472,6 +10472,38 @@
      "name": "who",
      "sig": "who: number",
      "doc": "Which player, or -1."
+    }
+   ]
+  },
+  "Sun": {
+   "file": "engine/render/sun.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "shadow",
+     "sig": "shadow: SunShadow",
+     "doc": "This property holds the light's shadow configuration."
+    }
+   ]
+  },
+  "SunShadow": {
+   "file": "engine/render/sun.ts",
+   "doc": "three.js draws a sharp map near the eye and a coarse one behind it, and most casters into both. Where the eye is far from all there is to see, the sharp one serves a strip at the edge of the screen. `single` puts all of the reach into one map: half the draw calls and half the triangles.",
+   "members": [
+    {
+     "name": "drawing",
+     "sig": "drawing(on: boolean)",
+     "doc": "While the map is drawn three.js asks for the parts to draw; the shaders always count two."
+    },
+    {
+     "name": "single",
+     "sig": "single: boolean",
+     "doc": ""
+    },
+    {
+     "name": "updateMatrices",
+     "sig": "updateMatrices(light: any, view?: any)",
+     "doc": "Update the matrices for the cascade cameras and shadows, used internally by the renderer."
     }
    ]
   },
@@ -28386,6 +28418,10 @@
   "globalUniforms": {
    "sig": "globalUniforms: () => { gTint: { value: Vector4; }; gFlash: { value: Vector4; }; gFill: { value: number; }; gTime: { value: number; }; gEye: { value: Vector4; }; gEyeAt: { value: Vector3; }; gSunDir: { value: Vector3",
    "doc": "Uniforms for a hand-written ShaderMaterial that wants the engine's sun, wind and air."
+  },
+  "growAhead": {
+   "sig": "growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void>",
+   "doc": ""
   },
   "iconSvg": {
    "sig": "iconSvg(g: Game, name: string, size?: string): string",

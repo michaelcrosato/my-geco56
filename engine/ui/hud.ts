@@ -215,7 +215,9 @@ export class Hud {
   private pv = new Matrix4(); private rect = [0, 0, 1, 1]; private aimEl?: HTMLElement; private watch: ResizeObserver; private wait = 0; private spare: Life[] = []
   constructor(readonly ui: Ui, readonly player: Player | null) {
     this.el.dataset.layer = this.world.dataset.world = this.world.dataset.off = ''; this.el.append(this.world, this.toasts); ui.el.insertBefore(this.el, ui.el.querySelector(':scope>.ui-talk,:scope>.ui-screen,:scope>.ui-wipe'))
-    this.watch = new ResizeObserver(() => { this.dirty = true }); if (!player) { this.el.classList.add('all'); if (ui.touch || ui.g.inputs.usesPointer) this.pauseButton() }
+    // The figures of a clock are not all as wide: a little less room than the widest needed so far moves nobody.
+    const last = new WeakMap<Element, [number, number]>()
+    this.watch = new ResizeObserver((list) => { for (const { target: e, contentRect: { width: w, height: h } } of list) { const was = last.get(e), off = (n: number, o: number) => n > o + 2 || n < o * 0.85 - 8 || !n !== !o; if (!was || off(w, was[0]) || off(h, was[1])) { last.set(e, [w, h]); this.dirty = true } } }); if (!player) { this.el.classList.add('all'); if (ui.touch || ui.g.inputs.usesPointer) this.pauseButton() }
   }
   private get g() { return this.ui.g }
   /** A calm picture: goal, counts and bars show for some seconds when they change and while Tab is held, names of places stand small in a corner. By itself so in first person and in dark looks; g.hud.calm = false keeps everything on the screen. */
