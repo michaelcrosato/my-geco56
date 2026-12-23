@@ -1426,7 +1426,6 @@
    "material:corrugated_flaking",
    "material:dirt",
    "material:leather_quilted",
-   "material:metal_painted_rusty",
    "material:metal_riveted",
    "material:paint_cracked",
    "material:parquet_oak",
@@ -1438,6 +1437,7 @@
    "material:steel_dark_worn",
    "material:steel_framed_rusted",
    "material:steel_grey_rusted",
+   "material:steel_white_chipped",
    "material:tiles_cracked",
    "material:tiles_grimy",
    "material:tiles_terracotta",
@@ -1503,7 +1503,6 @@
    "material:corrugated_flaking",
    "material:floor_damaged",
    "material:foam_acoustic",
-   "material:metal_painted_rusty",
    "material:metal_riveted",
    "material:planks_old",
    "material:plaster_chipped",
@@ -1583,7 +1582,6 @@
    "material:corrugated_flaking",
    "material:floor_damaged",
    "material:frost_crust",
-   "material:metal_painted_rusty",
    "material:metal_riveted",
    "material:paint_cracked",
    "material:planks_old",
@@ -1663,7 +1661,6 @@
    "material:concrete_stained",
    "material:corrugated_flaking",
    "material:floor_damaged",
-   "material:metal_painted_rusty",
    "material:metal_riveted",
    "material:paint_cracked",
    "material:parquet_oak",
@@ -1677,6 +1674,7 @@
    "material:steel_grey_rusted",
    "material:steel_pale_rusted",
    "material:steel_tread_dirty",
+   "material:steel_white_chipped",
    "material:tiles_cracked",
    "material:tiles_grimy",
    "material:vinyl_checker_worn",
@@ -2021,10 +2019,12 @@
    "material:concrete_worn"
   ],
   ".door+rusty": [
-   "material:metal_painted_rusty"
+   "material:steel_dark_worn",
+   "material:steel_white_chipped"
   ],
   ".door+blast": [
-   "material:metal_painted_rusty"
+   "material:steel_dark_worn",
+   "material:steel_grey_rusted"
   ],
   ".door+manor": [
    "material:wood_dark"
