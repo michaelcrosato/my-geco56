@@ -1,0 +1,152 @@
+{
+  "brief": "station",
+  "one": ".eval/base1/baseline-station",
+  "two": ".eval/e3/engine-station",
+  "judges": 2,
+  "prefer": {
+    "one": 2,
+    "two": 0
+  },
+  "clear": [
+    "clear",
+    "slight"
+  ],
+  "scores": {
+    "looks": {
+      "one": 8.55,
+      "two": 7.1
+    },
+    "motion": {
+      "one": 8.05,
+      "two": 6.75
+    },
+    "play": {
+      "one": 7.9,
+      "two": 7.45
+    },
+    "content": {
+      "one": 8.35,
+      "two": 7.95
+    },
+    "sound": {
+      "one": 7.7,
+      "two": 7.5
+    },
+    "interface": {
+      "one": 8,
+      "two": 7.4
+    },
+    "devices": {
+      "one": 7.85,
+      "two": 7.55
+    },
+    "soundness": {
+      "one": 7.4,
+      "two": 6.55
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 8.6,
+        "motion": 8.1,
+        "play": 8,
+        "content": 8.7,
+        "sound": 7.8,
+        "interface": 8.2,
+        "devices": 8,
+        "soundness": 8
+      },
+      "two": {
+        "looks": 6.4,
+        "motion": 6.2,
+        "play": 7.3,
+        "content": 7.9,
+        "sound": 7.7,
+        "interface": 7.4,
+        "devices": 7.7,
+        "soundness": 6.4
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "[one] looks and feels like a commercial horror game: its lighting, varied places and original creatures are far stronger, and the three opposing creature rules make the flashlight matter every second. [two] has the better story hook in its voiced guide and a clever power-routing board, but its rooms look alike, its combat is limp and hiding shows a broken view. I would own and recommend [one], though [two] is a solid game with real ideas.",
+      "worst": {
+        "one": [
+          "With the flashlight off or empty it is so dark that you can hardly see where you are going",
+          "Some interaction spots are fussy: the note hides the fuel pump prompt and the snowcat battery only works from the front",
+          "Little guidance beyond one line of objective, and checkpoints can put you back in danger with low health"
+        ],
+        "two": [
+          "Hiding in a locker showed only a solid red screen, so you could not watch the hunter",
+          "Repeated wall and ceiling textures, flat rooms and hard light edges make the station look cheap and samey",
+          "Weak gun feedback and bunching statue-like Frozen, and confetti over a bleak ending"
+        ]
+      },
+      "evidence": {
+        "looks": "[one]: strong film-like light, volumetric lamps, a distinct palette for each area (medbay, pink greenhouse, green lab, storm yard, green-lit drill shaft) and an original ear-headed Listener and giant moths; it can get very dark. [two]: good title scene and a good gaunt Listener, but the same peeling walls and ceiling repeat, rooms are flat, the garage shows a hard straight edge between lit and black areas, and the Frozen look like plaster statues.",
+        "motion": "[one]: a pistol shot lights the whole room, bottles visibly fly, doors, breaker levers and the shutter move, and the wake-up and cab-drive scenes are well staged. [two]: hands, crawler and cutscenes are animated and the damage arcs are clear, but the revolver showed little flash or hit reaction, attackers bunch up and overlap, and the pick-up arm looks odd.",
+        "play": "[one]: three creatures with opposite rules (sound, darkness, light) make the flashlight a constant decision; code puzzle, three-step generator, lockers, bottles, three difficulties and a timed finale. Walking without care gets you killed quickly. [two]: routing two circuits between four wings is a clever idea, light wakes the Frozen, and there is a 45 second last stand, but the marker leads you by the hand and shooting is weak.",
+        "content": "[one]: 18 areas including an outdoor storm crossing, drill hall and garage, 14 notes, a commander's key choice and 3 endings (Daybreak reached). [two]: about 16 rooms, 8 papers, a voiced radio guide with an excellent twist, 3 endings with an endings list (Carrier reached), but the rooms are more alike.",
+        "sound": "[one]: continuous layered ambience at about -10 to -26 dB, a bright windy yard (centre 2381 Hz) against bass-heavy interiors, loud attacks, and directional sound captions. [two]: continuous ambience at about -19 to -29 dB, a voice channel and a talking guide who carries the story, with less contrast between places. Judged from measurements, not by ear.",
+        "interface": "[one]: restrained and consistent, with a noise meter, battery cells, per-device help tabs, 11 settings, map with notes, helpful death screen and a beautiful ending screen; text is a little small. [two]: characterful typewriter style, very good breaker-board map, rebindable buttons and text size, but white keycaps and orange discs break the mood and the grim ending gets confetti and sunrays.",
+        "devices": "[one]: touch layout shows only the buttons you can use, fire and throw worked, controller menus, movement and prompts worked at 1920x1080. [two]: touch stick, look and Use worked and buttons are labelled, controller works with matching glyphs, but on the phone large subtitles and objectives cover much of the picture.",
+        "soundness": "[one]: no script errors and 60 fps; minor stretched textures on the generator and fussy aiming at the snowcat battery. [two]: no errors of its own and 60 fps, but hiding in the locker I tried filled the screen with solid red, the view went fully black once near a door, and prompts that must be held do not say so. Both lost the graphics context once on the overloaded test machine; not counted."
+      },
+      "minutes": 26.2,
+      "tokens": 11517872
+    },
+    {
+      "one": {
+        "looks": 8.5,
+        "motion": 8,
+        "play": 7.8,
+        "content": 8,
+        "sound": 7.6,
+        "interface": 7.8,
+        "devices": 7.7,
+        "soundness": 6.8
+      },
+      "two": {
+        "looks": 7.8,
+        "motion": 7.3,
+        "play": 7.6,
+        "content": 8,
+        "sound": 7.3,
+        "interface": 7.4,
+        "devices": 7.4,
+        "soundness": 6.7
+      },
+      "prefer": "one",
+      "clear": "slight",
+      "why": "[one] looks and feels closer to a commercial horror game, with better light, more distinct rooms, a convincing sound hunter, bottle lures and a superb view through the locker slats. [two] is easier to follow and has the better story, a clever power-routing choice and an ending I actually reached, but its hiding view is broken and its rooms look more alike. The margin is small because [one] has its own rough prompts and a blank objective bug, and I did not reach its ending.",
+      "worst": {
+        "one": [
+          "The objective text is blank after continuing or retrying from the generator checkpoint",
+          "Small prompts are hard to hit: the note covers the fuel pump prompt and the generator key needs very exact aim",
+          "The Listener around the corridor junction causes repeated deaths, and unlit rooms can be too dark to read"
+        ],
+        "two": [
+          "Hiding in a locker shows the outside of a red box instead of a view from inside, which spoils a core mechanic",
+          "Confetti and sunrays on a dark ending break the mood",
+          "The same peeling ceiling and wall textures repeat through most of the station, and close creatures clip through the camera"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has strong red emergency light, varied rooms (a midwinter mess with fairy lights, a teal cold store, a lab) and good creatures, but the same peeling ceiling and walls repeat nearly everywhere. [one] has richer materials, a convincing flashlight beam and more distinct places (painted corridors, magenta greenhouse, green comms room, lab with bodies in glowing tanks), though before the power is back it is sometimes too dark to read.",
+        "motion": "[two] shows an arm that reaches for items, flares that light the room, a chase and a fall on death, but creatures clip through the camera when close. [one]'s muzzle flash lights the whole room, the Listener stalks past an open door towards a thrown bottle, and its attack and the moths look frightening close up.",
+        "play": "[two]'s breaker board powers only two wings at a time, which is a real decision; the Frozen wake to light, and flares, crouching and lockers work, ending in a tense 45-second wait. [one] has a door code found by reading the world, a three-step generator, a visible noise meter, bottle lures that really work and three difficulties, but its Listener killed me many times around one corridor junction.",
+        "content": "[two] was played to an ending (Carrier, 1 of 3, 11:19 on its clock) with three creatures, eight papers and an excellent twist about the voice on the radio. [one] has a bigger mapped station with a yard and further buildings, notes, keypad, fuse and keycard goals and at least three creatures by its help page; I reached the east wing, lab, comms and greenhouse but not Core Storage, the yard or any ending, so its endings are unverified.",
+        "sound": "Measured only, not heard. [two]: always sounding, about -34 dB in quiet rooms to -17 dB in the finale and ending, with bass-heavy ambience and changes at events. [one]: about -24 dB when quiet to -12 dB with the generator running, clear onsets when the Listener is near, and captions that give the direction of sounds.",
+        "interface": "[two] has a handsome typewriter style, paper notes, a map with goals, an endings list and remappable buttons, but celebratory confetti and sunrays appear on a bleak ending and long notes are cut at the bottom at 720p. [one] has a cleaner title with a live scene, control pages for each device, a very good map, captions, brightness and field of view, but its HUD text is small on a TV.",
+        "devices": "Both ran with keyboard and mouse, touch and controller and changed their prompts to match. [two]'s touch buttons are labelled but crowd the screen; [one]'s are fewer and cleaner, with one amber button naming the action. Settings were opened in both but no value change was confirmed.",
+        "soundness": "Both ran at about 60 fps on their opening scenes with no script errors of their own; one graphics reset early on came from the overloaded test machine and is not counted. [two]'s locker view is broken: the camera sits outside, behind a big red box. [one]'s objective line went blank after continuing or retrying from the generator checkpoint, and a note on the fuel pump hides the pump's prompt from most angles."
+      },
+      "minutes": 48.4,
+      "tokens": 29419221
+    }
+  ],
+  "total": {
+    "one": 7.98,
+    "two": 7.28
+  }
+}
