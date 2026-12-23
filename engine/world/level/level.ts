@@ -101,7 +101,7 @@ let surfaces: Surfaces | undefined, carrier: LevelLight | undefined, lit: Level 
 /** Rooms that are meant to be darker than the others. */
 const DARK = new Set(['isolation', 'holding', 'switchroom', 'genshed', 'coldstore', 'attic'])
 /** The faint light that is always there: with all power, and with none. */
-const NIGHT = [0.06, 1.05]
+const NIGHT = [0.07, 1.25]
 /** How dark the sky is, 0 by day to 1 at night. */
 export const darkness = (g: Game): number => { const now = (g as any).sky?.now?.dark; if (typeof now === 'number') return now; const s = g.render.sun.position; return clamp(1.4 - s.y / Math.max(1e-3, s.length()) * 5) }
 export const surfacesOf = (g: Game) => surfaces?.g === g ? surfaces : surfaces = new Surfaces(g)
@@ -390,7 +390,7 @@ export class Level {
     if (!p?.shade && p?.air && far) { const a = toColor(p.air[0], _c), m = Math.max(a.r, a.g, a.b, 1e-5); if (a.b >= a.r) want.lerp(a.multiplyScalar(0.7 / m), 0.55) }
     want.multiplyScalar(1 / Math.max(1e-4, want.r * 0.3 + want.g * 0.55 + want.b * 0.15)); if (this.tone.r < 0) this.tone.copy(want); else this.tone.lerp(want, 1 - Math.exp(-dt * 3)); S.set(this.tone.r, this.tone.g, this.tone.b, this.outdoors ? 0 : far); return this.outdoors ? 1 : much
   }
-  private aged() { const on = this.power * Math.min(1, this.o.light ?? 1); toColor(this.style.mood.night ?? '#86a4d8', LV.gLvNight.value).multiplyScalar(NIGHT[0] + (NIGHT[1] - NIGHT[0]) * Math.max(0, 1 - on)); LV.gLvWear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), 0) }
+  private aged() { const on = this.power * Math.min(1, this.o.light ?? 1); toColor(this.style.mood.night ?? '#7299ea', LV.gLvNight.value).multiplyScalar(NIGHT[0] + (NIGHT[1] - NIGHT[0]) * Math.max(0, 1 - on)); LV.gLvWear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), 0) }
   private born = 0
   /** @internal */ tick(dt: number) { if (this.born < 3 && ++this.born === 3) { this.doorsteps(); this.welcome() } this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */

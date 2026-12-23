@@ -33,7 +33,7 @@ export const FITTINGS: Record<string, (m: Maker) => void> = {
 export const FITTINGS_WALL = Object.keys(FITTINGS).filter((n) => n.startsWith('wall_'))
 /** By what a place is like: what may hang there, and how high its middle is. */
 const HIGH: Record<string, number> = { wall_switch: 1.25, wall_sign_1: 1.95, wall_hooks: 1.7, wall_dial: 1.5 }
-const WORKS = ['wall_sign_2', 'wall_switch', 'wall_dial', 'wall_plan', 'wall_hooks', 'wall_sign_1'], WARD = ['wall_poster_1', 'wall_board', 'wall_switch', 'wall_sign_1', 'wall_poster_2', 'wall_plan', 'wall_hooks'], HOME = ['wall_hooks', 'wall_switch']
+const WORKS = ['wall_sign_2', 'wall_switch', 'wall_dial', 'wall_plan', 'wall_hooks', 'wall_sign_1'], WARD = ['wall_poster_1', 'wall_board', 'wall_switch', 'wall_sign_1', 'wall_poster_2', 'wall_plan', 'wall_hooks'], HOME = ['portrait', 'picture_1', 'wall_hooks', 'picture_2', 'clock', 'portrait']
 /** Hangs things where a wall is still empty: about one for every three metres, none twice in a room, and a number beside the door. */
 export function fit(d: Dresser, style: string) {
   const hall = d.room.kind === 'corridor', far = 34, list = d.rng.shuffle([...(style === 'manor' ? HOME : /asylum|hospital|school/.test(style) ? WARD : WORKS)]); if (d.room.outside || d.level.style.town || KINDS[d.room.theme]?.sky) return

@@ -88,7 +88,7 @@ export const KINDS: Record<string, Kind> = {
 const NIGHT = { glass: '#8fa0a4', light: '#7f9fd8', strength: 0.55, sun: { color: '#9db8f4', power: 2.2, high: 0.6 }, shafts: 0.4 }
 export const lit = (d: Dresser) => { const k = KINDS[d.room.theme]; if (!k || k.on || /^(fire|nightstand|candelabra)$/.test(k.lamp[0])) return; const [kind, every, power, color] = k.lamp; if (kind === 'mast') wallLights(d, kind, 0, every, { power, color }); else if (k.high) wallLights(d, kind, Math.min(k.high, d.tall - 0.4), every, { power, color }); else ceilingLights(d, kind, every, { power, color, min: 1 }) }
 const rooms = (...names: string[]) => Object.fromEntries(names.map((n) => [n, 1])), paints = (...names: string[]) => Object.fromEntries(names.filter((n) => { const k = KINDS[n]; return k.wall || k.floor || k.ceil }).map((n) => { const { wall, floor, ceil, moldings } = KINDS[n]; return [n, { wall, floor, ceil, moldings } as Paint] }))
-const place = (hall: string, names: string[]) => ({ light: lit, lamps: { power: 1.7, range: 1.1 }, rooms: rooms(...names), corridor: hall, paint: paints(hall, ...names) })
+const place = (hall: string, names: string[]) => ({ light: lit, lamps: { power: 2.3, range: 1.15 }, rooms: rooms(...names), corridor: hall, paint: paints(hall, ...names) })
 const frame = (s: Surf, w = 0.09, out = 0.03) => ({ s, w, out })
 
 export const GRIM = {
@@ -110,7 +110,7 @@ export const GRIM = {
   outpost: {
     era: 'new', spare: ['bulb', 5.4, 0.75], star: 'bulb', wear: 0.5, about: 'Huts and labs in a hostile place: bunks, stoves, cold stores, and snow at the window.', ground: 'wood', ambience: 'wind', door: 'rusty', doorColor: '#9a5a3a', locked: 'blast', mood: { haze: 0.006, air: '#10161c', fill: '#9ab4d0', fillPower: 0.12, bounce: 1.5 }, windows: { ...NIGHT, light: '#a9c4ec', strength: 0.9, view: 'snow', bar: S.steel('#8a8d88') },
     skin: {
-      cell: 2.2, thick: 0.28, tall: 2.7, wallGap: 0.05, wall: zone(S.rust('#8f9c9a'), 1.1, paint('#b3ae98')), cap: S.steel('#101214'), floor: S.planks('#8b7a64'), other: S.concrete(), ceil: S.rust('#87908e'), moldings: [rail(S.steel('#4f5654'), 1.12, 0.06, 0.03), skirt(S.steel('#3f4442'), 0.12, 0.025), rail(S.steel('#4f5654'), 2.64, 0.12, 0.06)],
+      cell: 2.2, thick: 0.28, tall: 2.7, wallGap: 0.05, wall: zone(paint('#5f7a80'), 1.1, paint('#a8a48e')), cap: S.steel('#101214'), floor: S.planks('#8b7a64'), other: S.concrete(), ceil: { map: 'metal_corrugated', tile: 2.4, tint: '#7d8886', tone: 0.3, metal: 0.3, rough: 0.6 }, moldings: [rail(S.steel('#4f5654'), 1.12, 0.06, 0.03), skirt(S.steel('#3f4442'), 0.12, 0.025), rail(S.steel('#4f5654'), 2.64, 0.12, 0.06)],
       door: { w: 1.1, h: 2.1, top: 'flat', frame: frame(S.steel('#4f5654'), 0.1, 0.04) }, window: { w: 1.3, h: 2.1, sill: 1.1, top: 'flat', frame: frame(S.steel('#5f6664'), 0.09) }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: S.concrete() }, stairs: { s: S.rust(), side: S.steel(), open: true },
     }, ...place('outpost_hall', ['bunkroom', 'messhut', 'wetlab', 'comms', 'coldshop', 'coldstore', 'genshed', 'leader']),
   },
@@ -123,7 +123,7 @@ export const GRIM = {
     }, ...place('plant_hall', ['boilers', 'controls', 'pumps', 'switchroom', 'washroom', 'foreman', 'valves', 'partstore']),
   },
   manor: {
-    era: 'old', spare: ['bulb', 5.6, 0.6, '#ffbe78'], star: 'candelabra', wear: 0.55, about: 'An old house left in a hurry: panelling, damp wallpaper, portraits, sheeted chairs.', ground: 'wood', ambience: 'wind', door: 'manor', locked: 'manor', mood: { haze: 0.007, air: '#0f0d0c', night: '#a4bfee', fill: '#8d9ab8', fillPower: 0.12, bounce: 1.5 }, windows: { ...NIGHT, view: 'wood', strength: 0.7, bar: S.wood('#4a3324') },
+    era: 'old', spare: ['bulb', 5.6, 0.6, '#ffbe78'], star: 'candelabra', wear: 0.55, about: 'An old house left in a hurry: panelling, damp wallpaper, portraits, sheeted chairs.', ground: 'wood', ambience: 'wind', door: 'manor', locked: 'manor', mood: { haze: 0.007, air: '#0f0d0c', night: '#7590d8', fill: '#8d9ab8', fillPower: 0.12, bounce: 1.5 }, windows: { ...NIGHT, view: 'wood', strength: 0.7, bar: S.wood('#4a3324') },
     skin: {
       cell: 2.4, thick: 0.36, tall: 3.5, wallGap: 0.07, wall: zone(S.wood('#5a3c28'), 1.15, paint('#77705a', { peel: 0.7, under: '#a89c86' })), cap: S.steel('#0e0c0b'), floor: S.parquet('#7f5e42'), other: S.carpet('#5c2c28'), ceil: paint('#a39c88'), moldings: [{ s: S.wood('#4a2f1e'), pts: [[-0.02, 0.24], [0.02, 0.24], [0.035, 0.2], [0.035, 0]] }, { s: S.wood('#4a2f1e'), pts: [[-0.02, 1.24], [0.05, 1.22], [0.055, 1.18], [0.025, 1.12], [-0.02, 1.12]] }, { s: paint('#8f8872'), smooth: true, pts: [[0.16, -0], [0.16, -0.03], [0.1, -0.07], [0.04, -0.13], [0.03, -0.18], [-0.02, -0.18]] }],
       door: { w: 1.15, h: 2.35, top: 'flat', frame: frame(S.wood('#4a2f1e'), 0.15, 0.045) }, window: { w: 1.4, h: 2.9, sill: 0.8, top: 'flat', frame: frame(S.wood('#4a2f1e'), 0.13, 0.05) }, pool: { kind: 'water', depth: 0.4, level: 0.08, s: S.concrete() }, stairs: { s: S.wood('#5a3c28'), side: S.wood('#4a2f1e') }, pillar: { s: S.wood('#4a2f1e'), r: 0.16, every: 3, base: 0.3, cap: 0.2 },

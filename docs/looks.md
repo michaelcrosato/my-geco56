@@ -10,7 +10,7 @@
 | candy | bright and glossy: party, puzzle, casual |
 | diorama | a model on a table, shallow focus: strategy, builders |
 | neon | night, glow and haze: cyberpunk, arcade racing |
-| horror | dark, cold, grainy |
+| horror | a night film: navy shadows, amber lamps, grain |
 | noir | black and white |
 | dusty | sun-bleached: westerns, wastelands |
 | frost | crisp, pale, blue |
@@ -30,7 +30,8 @@
 **Dark places**: `look: 'horror'` or `'cinematic'` with `g.level(map, { style: 'asylum' })` and four more real styles (page `levels`). They can be read by themselves: do not raise `exposure`, do not add lamps to see by.
 - Each kind of room is a scene of its own: magenta greenhouse, blue cold store, red generator hall. Lead the way through contrasts (low and warm, then high and cold); never two alike in a row.
 - Strong lamps draw cones in dusty air; the air takes the colour of the room one stands in.
-- `post.local` (0 to 1) lifts dark parts of the picture and holds bright ones, indoors and at night: 0.3 for harder shadows, 0 for none.
+- Where no lamp reaches, light leans to a deep colour: navy (horror), sea green (cinematic), or the room's own. So light warm (`lamps: '#ffb468'`) against it, one or two pools of light to a view, and keep cold white for tubes and screens.
+- `post.local` (0 to 1, 0.22 in horror) lifts dark parts of the picture and holds bright ones; more of it flattens.
 - `post.eyes` is the faint cool light near the player: 1.5 for more, 0 for none.
 - Without power walls, doors and people stay shapes in a blue night light, red lamps burn, signs shine over the ways out; `hero.torch()` shows the rest. Let the power come back: the whole place changes.
 - Through the eyes (`mode: 'first'`) a scene begins with a look down the longest free view, at lamps and doors. `rot` on the hero or `yaw` in `follow` decides instead.

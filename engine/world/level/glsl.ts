@@ -175,7 +175,7 @@ const SOFT = /* glsl */`
       lvDark = 0.3 + 0.42 / ( 0.035 + 2.4 * dot( material.diffuseContribution, gLvNight * vec3( 0.3, 0.55, 0.15 ) ) / max( dot( gLvNight, vec3( 0.3, 0.55, 0.15 ) ), 1e-4 ) ); // dark wood and brick need more of the night light than pale walls
     #endif
     vec3 lvS = lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA * ( lvRoof > 0.5 ? 1.0 : max( gLvMore.w, 0.0 ) );
-    float lvB = dot( lvS, vec3( 0.3, 0.55, 0.15 ) ); irradiance += mix( lvS, gLvShade.rgb * lvB, gLvShade.a * ( 1.0 - 0.5 * lvB / ( lvB + gLvMore.z ) ) ); /* what is thrown back close to a lamp keeps its colour */ irradiance += gLvNight * lvDark * lvRoof * ( 0.4 + 0.6 * lvA ) * ( 0.62 + 0.18 * lvN.y + 0.38 * dot( lvN, vec3( 0.55, 0.0, 0.83 ) ) );
+    float lvB = dot( lvS, vec3( 0.3, 0.55, 0.15 ) ); irradiance += mix( lvS, gLvShade.rgb * lvB, gLvShade.a * ( 1.0 - 0.9 * lvB / ( lvB + gLvMore.z * 0.45 ) ) ); /* what is thrown back close to a lamp keeps its colour */ irradiance += gLvNight * lvDark * lvRoof * ( 0.4 + 0.6 * lvA ) * ( 0.62 + 0.18 * lvN.y + 0.38 * dot( lvN, vec3( 0.55, 0.0, 0.83 ) ) );
     #ifdef USE_FOG
       if ( vLvStill < 0.5 ) irradiance += gLvNight * lvRoof * 3.2 * pow2( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ) ); // whoever moves has an edge of light in the dark
     #endif

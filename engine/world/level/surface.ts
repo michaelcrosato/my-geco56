@@ -81,7 +81,7 @@ export class Surfaces {
 #else
     0.0
 #endif
-  ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.3 + 3.2 * dot( diffuseColor.rgb, vec3( 0.2, 0.6, 0.2 ) ) ) * 0.8 * diffuse, rpG ); }
+  ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.62 + 1.5 * dot( diffuseColor.rgb, vec3( 0.2, 0.6, 0.2 ) ) ) * 0.8 * diffuse, rpG ); }
 #ifdef USE_FOG
   { vec3 sfG = normalize( cross( dFdx( vGWorld ), dFdy( vGWorld ) ) ); if ( ! gl_FrontFacing ) sfG = - sfG; float up = abs( sfG.y ); vec2 q = up > 0.5 ? vGWorld.xz : max( abs( sfG.x ), abs( sfG.z ) ) > 0.98 ? vec2( dot( vGWorld.xz, vec2( sfG.z, - sfG.x ) ) + floor( dot( vGWorld.xz, sfG.xz ) * 0.83 + 0.37 ) * 7.9 + floor( sfG.x * 2.0 + sfG.z + 0.5 ) * 23.7, vGWorld.y ) : vec2( vGWorld.x + vGWorld.z, vGWorld.y ); // no two walls alike
     float big = sfNoise( q * 0.23 + 7.3 ) * 0.6 + sfNoise( q * 0.71 ) * 0.4, fine = sfNoise( q * 3.1 ), low = 0.0, side = 1.0, worn = up > 0.5 ? 0.4 : 0.75;
