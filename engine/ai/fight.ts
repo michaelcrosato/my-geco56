@@ -1,4 +1,5 @@
 // Blows and shots: who may attack when, how it is announced, and what makes it fair.
+import { armsLength } from './space'
 import { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
 import { clamp } from '../core/math'
@@ -52,7 +53,7 @@ const warning = (b: Brain, seconds: number) => Math.max(seconds >= 0.25 && eyes(
 export function strike(ai: Ai, b: Brain, T: any, o: Record<string, any>): boolean {
   const g = ai.g, e = b.e as any, O = b.o, now = g.time, damage = o.damage ?? O.damage, range = o.range ?? O.range, push = o.push ?? O.push, rest = (o.recover ?? 0.35) + (1 - b.skill) * 0.35, at = ai.ring(T).slot(now + warning(b, o.windup ?? O.windup)); if (at === undefined) return false; let lands = at - now
   if (typeof e.strike === 'function' && !O.onAttack) {
-    const more = { ...O.strike, ...o.strike }; if (!(lands = swing(e, { move: o.move ?? more.move ?? 'attack', lands, rest, damage, range, push, arc: o.arc ?? 1.5, more, target: T, later: (s, fn) => b.after(s, fn) }))) return false
+    const more = { ...O.strike, ...o.strike }; if (!(lands = swing(e, { move: o.move ?? more.move ?? 'attack', lands, rest, damage, range: range + armsLength(e, T), push, arc: o.arc ?? 1.5, more, target: T, later: (s, fn) => b.after(s, fn) }))) return false
     b.act = { hit: now + lands, until: now + lands + rest, done: false, run: () => e.emit('attack', T) }
   } else {
     b.face(T, 60); const s0 = e.scale.clone(), yaw = e.yaw, flat = !e.move

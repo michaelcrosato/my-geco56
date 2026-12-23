@@ -5,8 +5,10 @@ import type { Entity } from '../core/entity'
 
 const GAP = 0.75, _d = new Vector3(), _a = new Vector3()
 /** How far a body reaches out before its middle: heads hang forward, those on all fours are long. */
-const lean = (e: any) => { const n = String(e.modelName ?? ''), h = e.height ?? 1.7; return /crawler|hound/.test(n) ? 0.85 : /^real_(gaunt|brute|wraith|screamer|drowned|husk|frozen)/.test(n) ? 0.24 * h + 0.12 : Math.min(0.6, 0.26 * h) }
+const lean = (e: any) => { const n = String(e.modelName ?? ''), h = e.height ?? 1.7; return /crawler|hound/.test(n) ? 0.85 : /gaunt/.test(n) ? 0.53 * h : /^real_(brute|wraith|screamer|drowned|husk|frozen)/.test(n) ? 0.26 * h + 0.13 : Math.min(0.6, 0.26 * h) }
 const free = (g: Game, e: any, x: number, z: number, far: number, not: Entity[]) => !g.physics.ray(_a.set(e.pos.x, e.pos.y + 0.7, e.pos.z), _d.set(x, 0, z), { max: far + (e.radius ?? 0.35), ignore: not })
+/** How much farther an arm has to reach, because it stands back from somebody's eyes. */
+export const armsLength = (e: any, t: any) => t?.player?.camera?.mode === 'first' ? Math.max(0, GAP + lean(e) - (e.radius ?? 0.4) - (t.radius ?? 0.4) - 0.3) : 0
 export function keepOff(g: Game, dt: number) {
   for (const p of g.players) {
     const c = p.entity as any; if (!c || p.camera?.mode !== 'first' || c.hiding || c.parent) continue

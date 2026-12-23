@@ -47,5 +47,7 @@ function fit(S: Shell, body: HTMLElement, parts: HTMLElement) {
   const over = () => body.scrollHeight > body.clientHeight + 2, sheet = body.closest<HTMLElement>('.ui-panel') ?? body; if (!over()) return; const n = parts.childElementCount, u = S.ui.u
   if (n > 1 && body.clientWidth > 520 && body.clientWidth > body.clientHeight) { sheet.classList.add('how-wide'); parts.classList.add('cols'); parts.style.gridTemplateColumns = [...parts.children].map((e) => `minmax(${Math.round(120 * u)}px, ${e.querySelectorAll('.how-card').length || e.querySelectorAll('p').length + 1}fr)`).join(' ') }
   const least = parseFloat(getComputedStyle(body).getPropertyValue('--g-min')) || 13; for (let k = 0.95; k > 0.58 && over(); k -= 0.05) { const set = body.style; set.setProperty('--g-u', String(u * k)); set.setProperty('--u', `${u * k}px`); set.setProperty('--g-min', `${Math.max(11, least * Math.sqrt(k)).toFixed(1)}px`); body.classList.add('how-tight') }
+  // Still too much for a small phone: wide cards for long words, then without the pictures.
+  for (const c of ['how-spread', 'how-plain']) if (over()) body.classList.add(c)
 }
 const big = (S: Shell, r: HelpRow) => { const a = S.g.inputs.actions.find((x) => x.name === r.action); return S.ui.icon(a ? S.ui.has(a.icon) ? a.icon : undefined : { move: 'move', look: 'sensitivity', tap: 'touch', zoom: 'zoom', pan: 'hand' }[r.action]) }

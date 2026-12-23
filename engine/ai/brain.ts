@@ -5,6 +5,7 @@ import { Entity } from '../core/entity'
 import { fail, guard, suggest } from '../core/errors'
 import { angleTo, clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import type { Ai } from './ai'
+import { armsLength } from './space'
 import { Senses, type Alert } from './sense'
 import { act, gaze, knock, level, lunge, radiusOf, wear } from './body'
 import { attackOf, isShot, perform, type Attack, type AttackOptions } from './attacks'
@@ -152,7 +153,7 @@ export class Brain {
   /** The last noise, if it is less than some seconds old. */ get heard() { const h = this.senses.heard; return h && this.g.time - h.time < 4 ? h : undefined }
   /** Metres to its target, from edge to edge. */
   get dist() { const t = this.target; return t ? this.gap(t) : Infinity }
-  gap(t: any) { return this.e.dist(t) - this.size(t) - this.size(this.e) }
+  gap(t: any) { return this.e.dist(t) - this.size(t) - this.size(this.e) - armsLength(this.e, t) }
   size(t: any): number { return radiusOf(t) }
   /** Would it harm this entity? */
   hostile(x: any) { return this.ai.foesOf(this).includes(x) }

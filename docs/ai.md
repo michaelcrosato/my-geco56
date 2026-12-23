@@ -16,7 +16,7 @@ g.brain(g.creature('bat', { pos: [0, 9], hp: 10, tag: 'enemy' }), 'flyer')      
 | **`boss`** | attacks in patterns: `combo spin summon rest` and all marked attacks |
 | **In the air** | on vehicles that fly: `fighter bomber sniper drone wingman escort cruiser` (docs: flying) |
 
-**Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (a drone is `ranged` with `fly`), `swim: true` (sharks, fish; never leave the water). All: BrainOptions.
+**Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (a drone is `ranged` with `fly`), `swim: true` (sharks, fish). `hunts: true` comes and goes, `relentless` never lets up (docs horror). All: BrainOptions.
 ## Marked attacks
 The ground shows where the blow will land; whoever steps out, or has a wall between, is safe. A stun, freezing or one hit worth a quarter of its health (`poise`) calls it off.
 ```ts

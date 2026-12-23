@@ -373,6 +373,9 @@ const BASE = /* css */`
 .h-goal.flip{margin:0 -8u 0 0;padding:5u 8u 6u 34u;background:linear-gradient(270deg,rgba(var(--g-shade),.4),rgba(var(--g-shade),.3) 55%,rgba(var(--g-shade),0))}
 .h-goal .ic{font-size:19u;color:var(--g-hot);margin-top:1u}
 .h-goal b{font-weight:800;color:var(--g-hot);margin-left:6u;white-space:nowrap}
+.h-it{transition:opacity .35s}.ui-hud .h-it.rest{opacity:0}.calm .h-goal{order:-1}.calm .h-count{font-size:19t}.calm .h-hint{font-size:16t;padding:5u 16u;white-space:nowrap;max-width:calc(100% - 20u)}.calm .h-hint.wide{white-space:normal}.calm .ui-toast{font-size:15t}
+.h-place{flex-direction:column;align-items:flex-start;gap:2u;animation:ui-fade .8s both;text-shadow:0 0 12u rgba(0,0,0,.9),0 1u 2u #000}.h-place b{font:500 25t/1.1 var(--g-title);letter-spacing:.02em}.h-place span{font-size:14t;opacity:.75}
+.how-spread .how-card:has(small){grid-column:span 2}.how-plain .how-card .art{display:none}
 .h-goal.done .ic{color:var(--g-good)}.h-goal.done span{opacity:.6}
 .h-hint{max-width:min(620u,var(--mid,calc(100% - 20u)));padding:9u 20u;border-radius:calc(var(--g-round)*.7 + 5u);background:rgba(var(--g-shade),.72);font-size:20t;line-height:1.45;text-align:center;animation:ui-drop .3s var(--spring) both;transition:opacity .2s,background-color .2s}
 .h-hint .ic{color:var(--g-hot)}.h-hint.done{background:var(--g-good);color:#fff;--em:#fff;text-shadow:0 1u 2u rgba(0,0,0,.45)}.h-hint.out{opacity:0}

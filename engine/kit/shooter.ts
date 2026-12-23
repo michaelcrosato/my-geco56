@@ -175,7 +175,7 @@ export const shooterPlugin: Plugin = {
   sceneEnd(g) { for (const t of g.torches.values()) t.remove(); g.torches.clear(); for (const e of g.entities) (e as Character)._fp?.dispose() },
   tick(g, dt) {
     deedsTick(g); for (const p of g.players) {
-      const c = p.entity as Character | undefined; if (!(c instanceof Character) || !c.alive) continue; const i = p.input, has = (a: string) => g.inputs.index.has(a), t = g.torches.get(c)
+      const c = p.entity as Character | undefined; if (!(c instanceof Character) || !c.alive) continue; const i = p.input; i._own = true; const has = (a: string) => g.inputs.index.has(a), t = g.torches.get(c)
       if (t && has('light') && i.pressed('light')) t.toggle(); if (has('inspect') && i.pressed('inspect')) c.inspect()
       if (!c.gun || !c.steers) continue; const gun = c.gun, o = gun.o
       const aim = has('aim') && i.down('aim') && gun.reloading <= 0 && !c.sprinting; c.aiming = clamp(c.aiming + (aim ? dt : -dt) * 6.5); c.pace = aim ? 0.6 : 1
@@ -183,6 +183,7 @@ export const shooterPlugin: Plugin = {
       if (has('reload') && i.pressed('reload')) gun.load()
       const step = (has('next') && i.pressed('next') ? 1 : 0) - (has('prev') && i.pressed('prev') ? 1 : 0); if (step && c.guns.length > 1) c.draw(c.guns[(c.guns.indexOf(gun) + step + c.guns.length) % c.guns.length])
     }
+    for (const p of g.players) p.input._own = false
     for (const [c, t] of g.torches) if (c.alive) t.tick(dt)
     for (const e of g.entities) if (e instanceof Character && e.guns) for (const x of e.guns) x.tick(dt)
   },

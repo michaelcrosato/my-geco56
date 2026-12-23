@@ -36,6 +36,9 @@ Places (`at`): `top-left top top-right left right bottom-left bottom bottom-righ
 
 `text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `warning('Wrong way!')`, called on every step while it is true · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a strip; `{ hold: true }` stops the game for a boss · `timer(id, { from: 90, done })` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
 
+**Calm picture**, by itself in first person and in dark looks: the goal shows for 6 s, again when it changes, when somebody is lost for a minute, or while Tab is held; bars and counts for some seconds when they change, ammunition while aiming; `banner` is a small title in the corner. `keep: true` on a `bar`, `count`, `text` or `slots` keeps it there, `g.hud.calm = false` everything.
+Touch buttons there wait until they have something to do: fire with a gun, map with two rooms; `throw` hides at `g.inputs.button('throw', { count: 0 })` or when your `count('bottles')` is 0.
+
 `standings('Round 2', g.players)`: faces, places, scores and what has changed, beside the scene; `g.win({ scores })` and `g.report({ scores })` too. Rows may be `{ name, score, text, portrait }`. Races and matches do it already.
 
 In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)` · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`

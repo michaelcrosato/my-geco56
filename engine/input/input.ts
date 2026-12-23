@@ -121,7 +121,9 @@ export class Input {
     const inputs = g.inputs, read = () => { inputs.readAt = g.clock.tick }; let x = 0, y = 0
     this.move = inputs.usesPointer && !inputs.usesMove ? { get x() { read(); return x }, set x(v) { x = v }, get y() { read(); return y }, set y(v) { y = v } } : { x, y }
   }
+  /** @internal actions the game itself has asked about */ readonly _asked = new Set<string>(); /** @internal the engine is asking */ _own = false
   private bit(name: string, where: string) {
+    if (!this._own && where !== 'released') this._asked.add(name)
     const i = this.g.inputs.index.get(name); if (i !== undefined) return i
     fail(`input.${where}('${name}'): the game has no action called "${name}".`, `${suggest(name, this.g.inputs.index.keys())} Add it in game({ controls: { ${name}: true } }).`)
   }
@@ -352,7 +354,7 @@ export const inputPlugin: Plugin = {
     } })
   },
   sceneStart(g) {
-    g.inputs.readAt = -1e9; g.on('usable', (p: Player, what: { action: string; label: string; hold?: number } | null) => { g.inputs.devices.touchOf(p)?.offer(what) })
+    g.inputs.readAt = -1e9; g.on('usable', (p: Player, what: { action: string; label: string; hold?: number; got?: () => number } | null) => { g.inputs.devices.touchOf(p)?.offer(what) })
     const here = g.players.every((p) => p.local); for (const p of g.players) { p.input._clear(); p.entity = undefined; p.think = undefined; p.score = 0; if (here) p.device = p.bot ? 'bot' : g.inputs.devices.kind(p) }
     g.inputs.devices.settle()
   },

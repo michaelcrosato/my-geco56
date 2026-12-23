@@ -1,5 +1,5 @@
 # Horror: realistic people, frightening creatures
-> `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` stands twitching, hunts and strikes in its own way.
+> `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` stands twitching, comes, strikes and goes again in its own way.
 
 Hands, torch, papers, hiding: docs guns. A place: docs looks.
 
@@ -20,10 +20,14 @@ Hands, torch, papers, hiding: docs guns. A place: docs looks.
 They frighten when seen late, one at a time.
 **Still ones**: `real_frozen`, `real_mannequin` without a brain, or `it.rest = 'frozen'`: each in another pose, turned to the player when he looks back.
 
+## They come and go
+In the look horror every brain follows a rhythm (elsewhere `brain: { hunts: true }`): **a sign** (its cry, far off), **a visit** (it walks and searches near you, runs only after whom it saw or heard), then **20 to 40 s of peace**. One at a time. Never in the first minute, nor for 20 s after a checkpoint or a paper; a new room delays the next. It goes after a blow, and when you hide or break its line of sight for 5 s. Easy stretches all of it, Hard shrinks it. So put it anywhere and let it be: no timers of your own.
+`relentless: true`: without mercy, for a chase you stage. Bosses, `g.waves` and `g.spawner` never wait. `g.on('hunt', (what, it) => …)`: `'sign'`, `'visit'`, `'leave'`: lamps, music.
 ## Fair by itself
 - **Before a blow** its maker growls, louder behind you, and a pale arc points at it while it is out of view. **After it** a red arc shows the side, and nothing else lands for 0.8 s. Your own rules: `trap.emit('windup', { seconds: 0.6, target: hero })`, then `hero.hurt(20, { from: trap })`.
 - A shut door holds a hunter up for a second (`brain: { doors: 3 }`); a hit of a quarter of its health breaks off its blow (`poise`).
-- **Captions** ([steps, behind you]) come from every `g.sfx(name, { at })`: on in the look horror, else a setting.
+- **Captions** ([growling]) stand at the side a `g.sfx(name, { at })` comes from, one at a time: on in the look horror, else a setting.
+- The screen is calm (docs ui). A blow only stops the ring of a `hold` for a moment.
 - A menu option `difficulty` changes damage (0.7 to 1.2 times), hearing and warning: write the numbers for Normal.
 
 ## Checkpoints
@@ -50,5 +54,5 @@ game({ title: 'Ward 6', look: 'horror', controls: ['interact', 'light'], play(g)
 const it = g.character('real_screamer', { pos: [0, 18], hp: 60, team: 'foe', tag: 'enemy', speed: 4.6 }); it.rest = 'listen'
 g.light({ pos: [0, 2.6, 18], color: '#ff2412', power: 1.4, range: 8, flicker: 0.5 })   // first only a shape
 let seen = false
-g.update(async () => { if (seen || hero.dist(it) > 9) return; seen = true; it.look(hero); await it.play('scream'); g.brain(it, { kind: 'melee', damage: 30 }) })
+g.update(async () => { if (seen || hero.dist(it) > 9) return; seen = true; it.look(hero); await it.play('scream'); g.brain(it, { kind: 'melee', damage: 30, relentless: true }) })
 ```

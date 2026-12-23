@@ -12,6 +12,8 @@ import { div, esc } from './ui'
 export type HudAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'center'
 export type Crosshair = 'dot' | 'cross' | 'circle' | 'brackets' | 'none'
 export interface HudBarOptions {
+  /** Stays on the screen. Default: in first person and in dark looks it shows for some seconds when it changes, and while Tab is held. */
+  keep?: boolean
   /** What it shows now: () => hero.hp. */
   value: () => number
   /** What full means. Default 1. */
@@ -33,6 +35,8 @@ export interface HudBarOptions {
   low?: number
 }
 export interface HudCountOptions {
+  /** Stays on the screen. Default: in first person and in dark looks it shows for some seconds when it changes, and while Tab is held. */
+  keep?: boolean
   /** What it shows now: () => coins. */
   value: () => number | string
   /** Shown after it as "3 / 5". */
@@ -48,6 +52,8 @@ export interface HudCountOptions {
   format?: (n: number) => string
 }
 export interface HudTextOptions {
+  /** Stays on the screen. Default: in first person and in dark looks it shows for some seconds when it changes, and while Tab is held. */
+  keep?: boolean
   /** What it says: a text, or a function that gives one. */
   value: string | (() => string)
   /** Default 'top'. */
@@ -136,6 +142,8 @@ export interface SlotOptions {
   off?: boolean
 }
 export interface HudSlotsOptions {
+  /** Stays on the screen. Default: in first person and in dark looks it shows for some seconds when it changes, and while Tab is held. */
+  keep?: boolean
   /** What is in them now; null for an empty one. */
   items: () => (SlotOptions | null | undefined)[]
   /** Which one is in use, from 0. */
@@ -184,7 +192,7 @@ export interface HudCrosshairOptions {
   /** How far it opens, 0 to 1: () => gun.spread. */
   spread?: () => number
 }
-interface Item { el: HTMLElement; /** Decides on the plate once it is drawn. */ plate?: boolean; html?: boolean; /** Its own box is empty, but things are drawn from it: where they are. */ odd?: string; at?: HudAnchor; update?: (dt: number) => void; hidden?: boolean; gone?: () => void }
+interface Item { el: HTMLElement; /** Seconds it stays when it need not; undefined: always there. */ stir?: number; quiet?: boolean; /** Decides on the plate once it is drawn. */ plate?: boolean; html?: boolean; /** Its own box is empty, but things are drawn from it: where they are. */ odd?: string; at?: HudAnchor; update?: (dt: number) => void; hidden?: boolean; gone?: () => void }
 interface Pop { el: HTMLElement; span: HTMLElement; t: number; life: number; at: Vector3; dx: number; dy: number; size: number; crit: boolean; live: boolean; key: string; on: Entity | null; n: number; first: number }
 interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; to: Entity | Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number; /** Behind big lettering. */ lost?: boolean; /** Out of view, and how far away. */ out?: boolean; d?: number; faint?: boolean; /** Size and strength it is drawn with. */ k?: number; f?: number }
 interface Lesson { /** Shown long enough: it only waits to be done. */ quiet?: boolean; text: string; o: HudHintOptions; acts: string[]; used: Set<string>; went: number; t: number; end: () => void; told: Promise<void> }
@@ -193,6 +201,7 @@ interface Life { faint?: boolean; el: HTMLElement; bar: HTMLElement; trail: HTML
 const SIDE: Record<HudAnchor, string> = { 'top-left': 'tl', top: 't', 'top-right': 'tr', left: 'l', right: 'r', 'bottom-left': 'bl', bottom: 'b', 'bottom-right': 'br', center: 'c' }
 const CORNERS: HudAnchor[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const _v = new Vector3(), _m = new Matrix4(), _box = new Box3(), _p = { x: 0, y: 0, w: 1 }
+/** The signs of goals, which rest with their goal. */ const SIGNS = new WeakSet<object>()
 const call = <T>(v: T | (() => T)): T => typeof v === 'function' ? (v as () => T)() : v
 
 /** The heads-up display of one player, or of everybody. */
@@ -209,6 +218,21 @@ export class Hud {
     this.watch = new ResizeObserver(() => { this.dirty = true }); if (!player) { this.el.classList.add('all'); if (ui.touch || ui.g.inputs.usesPointer) this.pauseButton() }
   }
   private get g() { return this.ui.g }
+  /** A calm picture: goal, counts and bars show for some seconds when they change and while Tab is held, names of places stand small in a corner. By itself so in first person and in dark looks; g.hud.calm = false keeps everything on the screen. */
+  get calm(): boolean { const r = this.g.render.rigs[this.view]; return this._calm ?? (!!r && (r.mode === 'first' || this.ui.grave)) }
+  set calm(v: boolean) { this._calm = v; for (const p of this.player ? [] : this.g.players) p.hud._calm = v }
+  /** @internal */ _calm?: boolean; private lost = 0; private stood = new Vector3(); private peeks = false; private stocks = new Map<string, () => unknown>(); private hushed = false
+  /** @internal what is left to throw, if the display counts it */ stock(): number | undefined { let n: number | undefined; for (const f of this.stocks.values()) { const v = Number(f()); if (isFinite(v)) n = (n ?? 0) + v } return n }
+  /** Who shows itself and who rests. */
+  private settle(dt: number) {
+    const { g } = this, calm = this.calm, me = (this.player ?? g.player)?.entity as any, goal = this.items.get('goal'); this.el.classList.toggle('calm', calm)
+    this.peeks = !calm || g.inputs.devices.keys.on.is('Tab')
+    // Whoever has found nothing and gone nowhere for a minute is told again.
+    if (goal && me && !g.paused) { if (me._ob.position.distanceToSquared(this.stood) > 144) { this.stood.copy(me._ob.position); this.lost = 0 } if ((this.lost += dt) > 60) { this.lost = 0; goal.stir = 6 } }
+    const aims = !!me?.gun && me.aiming > 0.3
+    for (const [id, i] of this.items) { if (i.stir === undefined) continue; if (i.stir > 0) i.stir -= dt; const off = !this.peeks && i.stir <= 0 && !(aims && /^(h-it h-count|h-it h-text)/.test(i.el.className)); if (off !== !!i.quiet) i.el.classList.toggle('rest', i.quiet = off); if (id === 'goal') this.hushed = off }
+    if (!goal) this.hushed = false
+  }
   /** Which camera it belongs to. */ private get view() { return this.player ? Math.min(this.player.view, this.g.render.rigs.length - 1) : 0 }
   /** The displays that show things in the world: this one, or every player's when the shared one is asked. */
   private each(): Hud[] { const g = this.g; return !this.player && g.render.rigs.length > 1 ? g.players.filter((p) => p.local && !p.bot).slice(0, g.render.rigs.length).map((p) => p.hud) : [this] }
@@ -236,32 +260,33 @@ export class Hud {
     const el = div('h-it h-bar', `${this.ui.icon(o.icon)}${o.label ? `<span class="lab">${esc(o.label)}</span>` : ''}<div class="track"><div class="trail"></div><div class="fill"></div>${o.segments ? '<div class="seg"></div>' : ''}${o.number ? '<div class="n"></div>' : ''}</div>`), q = (c: string) => el.querySelector<HTMLElement>(c)!, fill = q('.fill'), trail = q('.trail'), num = o.number ? q('.n') : null
     el.style.setProperty('--c', col); if (o.width) el.style.setProperty('--w', String(o.width)); if (o.segments) el.style.setProperty('--s', String(o.segments))
     let now = -1, want = 0, late = 0, hold = 0, fa = '', ta = '', tx = '', low = false; const min = o.low ?? 0.25
-    return this.put(id, { el, at: o.at ?? 'top-left', update: (dt) => {
+    const item: Item = { stir: o.keep ? undefined : 6, el, at: o.at ?? 'top-left', update: (dt) => {
       const v = this.read(id, opt.value), max = opt.max === undefined ? 1 : this.read(id, () => call(opt.max!)), k = max > 0 ? clamp(v / max) : 0
       if (now < 0) now = late = want = k
-      if (k !== want) { if (k < want) hold = 0.4; want = k; const l = min > 0 && k <= min; if (l !== low) { el.classList.toggle('low', low = l); if (l && k > 0 && opt.icon === 'heart' && late > 0 && !this.g.over) this.warning(this.ui.shell.word('lowhealth'), { icon: 'heart' }) } }
+      if (item.stir !== undefined && k !== want && (Math.abs(k - want) > 0.015 || Math.floor(k * 4) !== Math.floor(want * 4)) || low && k > 0) item.stir = Math.max(item.stir ?? 0, 3.5); if (o.keep) item.stir = undefined
+      if (k !== want) { if (k < want) hold = 0.4; want = k; const l = min > 0 && k <= min; if (l !== low) { el.classList.toggle('low', low = l); if (l && k > 0 && opt.icon === 'heart' && late > 0 && !this.g.over && !this.calm) this.warning(this.ui.shell.word('lowhealth'), { icon: 'heart' }) } }
       now = Math.abs(now - want) < 0.002 ? want : damp(now, want, 18, dt); if (hold > 0) hold -= dt; else late = late > now ? Math.max(now, late - dt * 0.8) : now; if (late < now) late = now
       const a = `translateX(${((now - 1) * 100).toFixed(1)}%)`, b = `translateX(${((late - 1) * 100).toFixed(1)}%)`; if (a !== fa) fill.style.transform = fa = a; if (b !== ta) trail.style.transform = ta = b
       if (num) { const s = String(Math.ceil(v)); if (s !== tx) num.textContent = tx = s }
-    } })
+    } }; return this.put(id, item)
   }
   /** A number with an icon: coins, kills, ammunition. It hops when it changes. */
   count(id: string, o: HudCountOptions | (() => number | string)): HTMLElement {
     if (typeof o === 'function') o = { value: o }; check(o, 'HudCountOptions', `g.hud.count('${id}')`); const el = div('h-it h-count', `${this.ui.icon(o.icon)}<span class="v"></span>${o.label ? `<span class="lab">${esc(o.label)}</span>` : ''}`), v = el.querySelector<HTMLElement>('.v')!; if (o.color) el.style.setProperty('--c', o.color)
     if (o.icon) { const title = o.label ?? id.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()); this.ui.lore.set(`count:${id}`, { title, icon: o.icon, color: o.color }) }
-    const text = document.createTextNode(''), more = document.createElement('small'); v.append(text, more); let was: any, shown = 0, s = '', m = ''
-    return this.put(id, { el, at: o.at ?? 'top-right', update: (dt) => {
+    const text = document.createTextNode(''), more = document.createElement('small'); v.append(text, more); let was: any, shown = 0, s = '', m = ''; const O = o; if (/bottle|stone|rock|cans?$|flare|brick|throw|grenade/i.test(`${id} ${o.icon ?? ''}`)) this.stocks.set(id, () => O.value()); else this.stocks.delete(id)
+    const item: Item = { stir: o.keep ? undefined : 6, el, at: o.at ?? 'top-right', update: (dt) => {
       const n = this.read(id, o.value), max = o.max === undefined ? undefined : this.read(id, () => call(o.max!))
-      if (n !== was) { if (was === undefined || typeof n !== 'number') shown = +n || 0; else v.animate?.([{ transform: 'none' }, { transform: `scale(${n > was ? 1.28 : 0.84})` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); was = n }
+      if (n !== was) { if (item.stir !== undefined && was !== undefined) item.stir = 4; if (was === undefined || typeof n !== 'number') shown = +n || 0; else v.animate?.([{ transform: 'none' }, { transform: `scale(${n > was ? 1.28 : 0.84})` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); was = n }
       if (typeof n === 'number') shown = Math.abs(shown - n) < 0.6 ? n : damp(shown, n, 14, dt)
       const t = typeof n !== 'number' ? String(n ?? '') : o.format ? String(this.read(id, () => o.format!(shown === n ? n : Math.round(shown)))) : (shown === n ? n : Math.round(shown)).toLocaleString('en'); if (t !== s) text.data = s = t
       const x = max === undefined ? '' : ` / ${max}`; if (x !== m) more.textContent = m = x
-    } })
+    } }; return this.put(id, item)
   }
   /** Words on the screen. *word* stands out, [jump] shows the button. */
   text(id: string, o: HudTextOptions | string | (() => string)): HTMLElement {
     const opt: HudTextOptions = typeof o === 'string' || typeof o === 'function' ? { value: o } : check(o, 'HudTextOptions', `g.hud.text('${id}')`), el = div(`h-it h-text ${opt.size ?? ''}`, `${this.ui.icon(opt.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; if (opt.color) el.style.color = opt.color; let s: string | undefined
-    return this.put(id, { el, at: opt.at ?? 'top', update: () => { const t = String(typeof opt.value === 'function' ? this.read(id, opt.value) ?? '' : opt.value); if (t !== s) { v.innerHTML = this.ui.rich(s = t, this.player ?? undefined); el.classList.toggle('ui-hide', !t) } } })
+    const item: Item = { stir: opt.keep || opt.size === 'big' || opt.size === 'huge' || opt.at === 'center' ? undefined : 6, el, at: opt.at ?? 'top', update: () => { const t = String(typeof opt.value === 'function' ? this.read(id, opt.value) ?? '' : opt.value); if (t !== s) { if (item.stir !== undefined) item.stir = 4.5; v.innerHTML = this.ui.rich(s = t, this.player ?? undefined); el.classList.toggle('ui-hide', !t) } } }; return this.put(id, item)
   }
   /** A clock: counts up, or down with from. Taking it away, or starting it again, also calls off what it would have done. */
   timer(id: string, o: HudTimerOptions | number = {}): HTMLElement {
@@ -276,9 +301,9 @@ export class Hud {
     if (value && typeof value !== 'function') { check(value, 'HudGoalOptions', 'g.hud.goal'); if (typeof value.of !== 'string' && !Array.isArray(value.of)) fail('g.hud.goal() was not told what it is about.', "Give a tag or a list: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }).") }
     const old = this.items.get('goal'), left = (o: HudGoalOptions) => this.leftOf(o); if (old && (old as any).say === text) { const it = old as any, about = value && typeof value !== 'function' ? value : undefined; it.more = about ? undefined : value; if (about && it.hunt) it.hunt.o = about; else { it.hunt?.stop(); it.hunt = about && left(about) } return }
     if (old) { old.el.classList.add('done'); old.el.querySelector('.ic')!.innerHTML = this.ui.icon('check'); this.items.delete('goal'); old.gone?.(); this.ui.later(1.1, () => { old.el.remove(); this.dirty = true }) }
-    if (!text) return
+    this.lost = 0; if (!text) return
     const el = div('h-it h-goal', `${this.ui.icon('flag')}<span>${this.ui.rich(text, this.player ?? undefined)}<b></b></span>`), b = el.querySelector('b')!; let s = ''
-    const item: Item & { say: string; more?: () => string | number; hunt?: ReturnType<typeof left> } = { el, at: 'top-left', say: text, hunt: value && typeof value !== 'function' ? left(value) : undefined, more: typeof value === 'function' ? value : undefined, gone: () => item.hunt?.stop(), update: (dt) => { const t = item.hunt ? item.hunt.look(dt) : item.more ? String(this.read('goal', item.more) ?? '') : ''; if (t !== s) { if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
+    const item: Item & { say: string; more?: () => string | number; hunt?: ReturnType<typeof left> } = { el, stir: 6, at: 'top-left', say: text, hunt: value && typeof value !== 'function' ? left(value) : undefined, more: typeof value === 'function' ? value : undefined, gone: () => item.hunt?.stop(), update: (dt) => { const t = item.hunt ? item.hunt.look(dt) : item.more ? String(this.read('goal', item.more) ?? '') : ''; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
   }
 
@@ -293,7 +318,7 @@ export class Hud {
       if (typeof of === 'string') { if (tag !== of) { tag = of; known.length = none = 0 } if (!known.length && none >= 0 && (none += 0.12) > 5) { none = -1; warn(`g.hud.goal() is about "${of}", but nothing with that tag has been there for 5 seconds.`, suggest(of, [...(g as any).byTag.keys()]) || `Give the things tag: '${of}', or a list: { of: [door, [4, 12]] }.`) } for (const e of g.all(of)) if (!known.includes(e)) known.push(e) } else { const now = of.map((x) => known.find((k) => same(k, x)) ?? x); known.length = 0; known.push(...now) }
       const open = known.filter((x) => !(done ? this.read('goal', () => done(x)) : x instanceof Entity && !x.alive) && !(x instanceof Entity && !x.alive)), near = open.map((x) => ({ x, d: far(x) })).sort((a, b) => a.d - b.d).slice(0, 6)
       for (const [x, s] of signs) if (!near.some((n) => n.x === x)) { s.sign.remove(); signs.delete(x); if (!open.includes(x) && x instanceof Entity && x.alive) this.popup(x, '', { icon: 'check', color: this.ui.current.good, size: 1.5 }) }
-      near.forEach(({ x }, i) => { let s = signs.get(x); if (!s) { const so: HudMarkerOptions = { icon, color }; signs.set(x, s = { o: so, sign: this.marker(x as Entity, so) }) } s.o.edge = !i })
+      near.forEach(({ x }, i) => { let s = signs.get(x); if (!s) { const so: HudMarkerOptions = { icon, color }; SIGNS.add(so); signs.set(x, s = { o: so, sign: this.marker(x as Entity, so) }) } s.o.edge = !i })
       if (had >= 0 && open.length < had) this.ui.sound('ui_ok'); had = open.length; return said = known.length > 1 ? `${known.length - open.length} / ${known.length}` : ''
     } }; return hunt
   }
@@ -321,7 +346,7 @@ export class Hud {
   }
   private teach() {
     const l = this.lessons.filter((x) => !x.quiet).pop(), old = this.items.get('$hint') as any; if (old?.lesson === l) return; if (!l) { if (old) { old.lesson = null; old.el.classList.add('out'); this.later(0.25, () => { if (this.items.get('$hint') === old) this.remove('$hint') }) } return }
-    this.put('$hint', { el: div('h-it h-hint', `${this.ui.icon(l.o.icon)}<span>${this.ui.rich(l.text, this.player ?? undefined)}</span>`), lesson: l } as any); this.toasts.insertBefore(this.items.get('$hint')!.el, this.toasts.firstChild); this.under()
+    this.put('$hint', { el: div('h-it h-hint', `${this.ui.icon(l.o.icon)}<span>${this.ui.rich(l.text, this.player ?? undefined)}</span>`), lesson: l } as any); const el = this.items.get('$hint')!.el; this.toasts.insertBefore(el, this.toasts.firstChild); el.classList.toggle('wide', el.scrollWidth > el.clientWidth + 2); this.under()
   }
   /** @internal lessons end in game time, so that rules may wait for them */
   tick(dt: number) {
@@ -344,7 +369,7 @@ export class Hud {
   /** A short message at the top that goes away by itself. */
   toast(text: string, o: HudToastOptions = {}): void {
     check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo) return
-    const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info'], el = div(`ui-toast ${o.kind ?? ''}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.toasts.appendChild(el); this.ui.flow(el); const all = this.toasts.querySelectorAll('.ui-toast'); for (let i = 0; i < all.length - 2; i++) all[i].remove(); this.under()
+    const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info'], el = div(`ui-toast ${o.kind ?? ''}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.toasts.appendChild(el); this.ui.flow(el); const all = this.toasts.querySelectorAll('.ui-toast'); for (let i = 0; i < all.length - (this.calm ? 1 : 2); i++) all[i].remove(); this.under()
     this.later(o.seconds ?? 2.8, () => { el.classList.add('out'); this.later(0.2, () => { el.remove(); this.under() }) })
   }
   /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a strip at the top; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it. */
@@ -354,6 +379,7 @@ export class Hud {
     // Who waits for it does so in game time, which is the same on every machine.
     const read = stop ? new Promise<void>((r) => { told = r }) : g.wait((this.busyTill = Math.max(g.time, this.busyTill) + seconds) - g.time)
     if (hold && !stop) for (const p of g.players) { const e: any = p.entity; if (!e || e.steers === false) continue; e.steers = false; e.move?.({ x: 0, z: 0 }); e.safe = Math.max(e.safe ?? 0, seconds); g.after(seconds, () => { e.steers = true }) }
+    if (this.calm && !hold) { this.place(title, text, Math.max(3.4, seconds)); return read }
     const show = () => {
       const free = !hold && !(g as any).filming, big = free ? Math.min(seconds, text ? 1.15 : 0.95) : seconds, quick = free && ui.phone && seconds > 1.2, later = stop ? (s: number, fn: () => void) => void ui.later(s, fn) : (s: number, fn: () => void) => this.later(s, fn), go = stop ? ui.hold() : undefined
       if (quick) { this.strip(null, title, text, Math.max(1.6, seconds)); this.banned = false; later(Math.max(1.6, seconds), () => this.banners.shift()?.()); return }
@@ -366,6 +392,8 @@ export class Hud {
     }
     if (this.banned) this.banners.push(show); else show(); return read
   }
+  /** The name of a place or a chapter, small in a corner. */
+  private place(title: string, text: string, seconds: number) { const el = div('h-it h-place', `<b>${esc(title)}</b>${text ? `<span>${this.ui.rich(text, this.player ?? undefined)}</span>` : ''}`); this.put('$place', { el, at: this.ui.touch ? 'top-left' : 'bottom-left' }); this.later(seconds, () => { if (this.items.get('$place')?.el !== el) return; el.classList.add('rest'); this.later(0.6, () => { if (this.items.get('$place')?.el === el) this.remove('$place') }) }) }
   /** What a banner shrinks to while somebody plays: a line at the top edge, first among the messages. */
   private strip(big: HTMLElement | null, title: string, text: string, seconds: number) {
     const from = big && (big.querySelector('.tl') ?? big).getBoundingClientRect(), el = div('ui-strip', `<b>${esc(title)}</b>${text ? `<span>${this.ui.rich(text, this.player ?? undefined)}</span>` : ''}`); big?.remove(); this.toasts.querySelector('.ui-strip')?.remove(); const first = this.toasts.firstElementChild; this.toasts.insertBefore(el, first?.classList.contains('h-hint') ? first.nextSibling : first); this.under()
@@ -542,6 +570,7 @@ export class Hud {
     this.now += dt; if ((this.check -= dt) < 0) { this.check = 0.2; for (const i of this.items.values()) if (i.odd !== undefined && this.oddly(i) !== i.odd) { this.dirty = true; break } }
     // First what they say, then where they stand.
     for (const i of this.items.values()) if (!i.hidden) i.update?.(dt)
+    this.settle(dt)
     if (this.dirty) { this.dirty = false; this.layout() } else if ((this.wait -= dt) < 0) { this.wait = 0.5; if (this.ui.touch) this.dirty = true }
     if (this.alarm && this.now > this.alarm.until) { this.alarm.el.remove(); this.alarm = undefined; this.under() }
     const run = this.g.paused ? 0 : dt; for (const t of [...this.timed]) if ((t.t -= run) <= 0) { this.timed.splice(this.timed.indexOf(t), 1); t.fn() }
@@ -571,6 +600,7 @@ export class Hud {
       if (see) for (let j = this.marks.length - 1; j > i; j--) { const n = this.marks[j]; if (!n.shown) continue; const z = n.to instanceof Entity ? n.to._ob.position : n.to as Vector3; if (n.to === m.to || (z.x - q.x) ** 2 + (z.y - q.y) ** 2 + (z.z - q.z) ** 2 < 2) { see = false; break } }
       // Only the nearest wait at the edge: more of them point nowhere.
       m.out = out && see; m.d = d; if (m.out) { let nearer = 0; for (const n of this.marks) if (n !== m && n.out && (n.d! < d || n.d === d && n.edge)) nearer++; if (nearer >= (this.ui.phone ? 2 : 4)) see = false }
+      if (this.hushed && SIGNS.has(m.o)) see = false
       if (see !== m.shown) m.el.style.visibility = (m.shown = see) ? '' : 'hidden'; if (!see) continue
       const tx = x, ty = y, behind = p.w < 0; if (out) { let dx = x - this.W / 2, dy = y - this.H / 2; if (behind) { dy = Math.abs(dy) + this.H * 0.2; dx = dx || 1 } const k = Math.min((this.W / 2 - pad) / Math.max(1, Math.abs(dx)), (this.H / 2 - pad) / Math.max(1, Math.abs(dy))); x = this.W / 2 + dx * k; y = Math.min(foot, this.H / 2 + dy * k) }
       // Beside the display and other signs at the edge, never on them.

@@ -89,7 +89,7 @@ export class Devices {
   bind() {
     const acts = this.inputs.actions; this.order = byThumb(acts); this.drives = acts.some((a) => a.name === 'gas'); this.padWays = acts.some((a) => a.pads.some((b) => PAD[b] >= PAD.up))
     // Keys the page would otherwise scroll, search or leave with are ours too.
-    this.bound = new Set([...acts.flatMap((a) => [...a.keys, ...a.left, ...a.right, ...(this.tv ? a.remote : [])]), ...WALK.left, ...WALK.right, 'Space', 'Tab', 'Slash', 'Quote', 'Backspace', 'mouse1', 'mouse3', 'mouse4', 'ok', 'back'])
+    this.bound = new Set(['Tab', ...acts.flatMap((a) => [...a.keys, ...a.left, ...a.right, ...(this.tv ? a.remote : [])]), ...WALK.left, ...WALK.right, 'Space', 'Tab', 'Slash', 'Quote', 'Backspace', 'mouse1', 'mouse3', 'mouse4', 'ok', 'back'])
     this.keys.bind(); this.measure(); this.touch.build(); this.touch2.build(); this.relabel()
   }
 
