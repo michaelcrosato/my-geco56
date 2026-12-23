@@ -15,7 +15,7 @@ const KINDS = { cloud: { r: 2.1, push: 7.5, lift: 2.6, rest: 3.4, warn: 0.6, h: 
 
 /** One player who is out, still in the game. */
 export class Spirit {
-  private body?: Object3D; private pos = new Vector3(); private vel = new Vector3(); private rest = 1.2; private warn = 0; private target?: Entity; private pickAt = 0; /** Whom they bet on. */ choice?: Player; private mark?: { remove(): void }; private t = 0
+  private body?: Object3D; private pos = new Vector3(); private vel = new Vector3(); private rest = 1.2; private warn = 0; private target?: Entity; private pickAt = 0; /** Whom they bet on. */ choice?: Player; private mark?: { remove(): void }; private t = 0; private thin = 1
   constructor(readonly m: Match, readonly p: Player, readonly kind: OutKind, from: Vector3, readonly arena: Arena) {
     const g = m.g as any, local = p.local && !p.bot, hud = p.hud ?? g.hud; this.pos.copy(from); const act = this.actions(g)[0]
     if (kind === 'bet') { if (local) hud?.hint?.('Who will win? Choose with [move]', { seconds: 5, icon: 'star' }); this.turn(0); return }
@@ -27,7 +27,7 @@ export class Spirit {
   /** The next one still in, for the bet. */
   private turn(d: number) { const l = this.m.left, i = l.indexOf(this.choice!); if (!l.length) return; this.choice = l[(Math.max(0, i) + d + l.length) % l.length]; if (this.p.local && !this.p.bot) { this.mark?.remove(); const hud = (this.p as any).hud ?? (this.m.g as any).hud, e = this.choice.entity; if (e) this.mark = hud?.marker?.(e, { icon: 'star', color: this.p.color }) } }
   tick(dt: number) {
-    const { p, m } = this, g = m.g as any; this.t += dt
+    const { p, m } = this, g = m.g as any; if (!m.running) { this.warn = 0; return } this.t += dt
     if (this.kind === 'bet') { if (this.t > 7) return; if (p.bot) { if (!this.pickAt) { this.pickAt = 1; this.turn(g.int(0, 3)) } return } const x = p.input.move.x; if (Math.abs(x) > 0.5 && this.pickAt <= 0) { this.pickAt = 0.3; this.turn(x > 0 ? 1 : -1) } else this.pickAt = Math.abs(x) < 0.2 ? 0 : this.pickAt - dt; return }
     const K = KINDS[this.kind], A = this.arena; let fire = false
     if (p.bot) { if (!this.target?.alive || this.pickAt < this.t) { this.pickAt = this.t + 3; const l = m.left; this.target = l.length ? g.pick(l).entity : undefined } const e = this.target; _d.set(0, 0, 0); if (e) { _d.copy(e.pos).sub(this.pos).setY(0); const l = _d.length(); if (l > 0.01) _d.multiplyScalar(Math.min(1, l / 1.5) / l); fire = l < 0.9 && this.rest < -1.6 } _d.multiplyScalar(0.6) }
@@ -37,9 +37,15 @@ export class Spirit {
     this.rest -= dt; if (this.warn > 0) { this.warn -= dt; if (this.warn <= 0) this.blow(K) } else if (fire && this.rest <= 0) { this.warn = K.warn; this.rest = K.rest; g.telegraph?.({ shape: 'circle', at: [this.pos.x, A.at.y + 0.02, this.pos.z], size: K.r, seconds: K.warn, color: p.color }); g.sfx?.('charge', { at: this.pos, volume: 0.5 }) }
   }
   private blow(K: typeof KINDS.cloud) {
-    const { m, p, pos } = this, g = m.g as any, y = this.arena.at.y; _d.set(pos.x, y + 0.1, pos.z); g.fx?.(this.kind === 'cloud' ? 'shockwave' : 'vanish', _d.clone(), { scale: 0.5 }); g.sfx?.('whoosh', { at: pos, volume: 0.9, pitch: this.kind === 'cloud' ? 0.8 : 1.5 }); if (p.local) p.input.rumble(0.4, 0.15)
+    const { m, p, pos } = this, g = m.g as any, y = this.arena.at.y; _d.set(pos.x, y + 0.1, pos.z); g.fx?.(this.kind === 'cloud' ? 'shockwave' : 'vanish', _d.clone(), { scale: 0.4, shake: false }); g.sfx?.('whoosh', { at: pos, volume: 0.9, pitch: this.kind === 'cloud' ? 0.8 : 1.5 }); if (p.local) p.input.rumble(0.4, 0.15)
     for (const q of m.left) { const e = q.entity!; const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z, d = Math.hypot(dx, dz); if (d > K.r + 0.4 || e.pos.y > y + 3 || e.safe > 0) continue; const f = clamp(1.25 - d / K.r * 0.5, 0.5, 1.2), l = d || 1; e.push(new Vector3(dx / l * K.push * f, K.lift, dz / l * K.push * f)); this.arena.blame(q, p); q.input.rumble(0.6, 0.15) }
   }
-  frame(dt: number) { const b = this.body; if (!b) return; const s = damp(b.scale.x, this.warn > 0 ? 1.28 : 1, 9, dt), t = this.m.g.clock.time; b.scale.set(s, s * (this.warn > 0 ? 0.8 : 1 + Math.sin(t * 2.4) * 0.03), s); b.position.copy(this.pos); b.position.y += Math.sin(t * 1.9 + this.p.index) * 0.14; const c = this.m.g.camera.three.position; b.rotation.set(0, Math.atan2(c.x - b.position.x, c.z - b.position.z) + Math.sin(t * 0.7) * 0.25, 0) }
+  frame(dt: number) {
+    const b = this.body; if (!b) return; b.visible = !this.m.g.replay?.playing; const mat = (b.children[0] as Mesh).material as any, cam = this.m.g.camera.three.position
+    // Whoever is out must not hide those who are in: with somebody behind it, a cloud is hardly there.
+    let over = 0; for (const q of this.m.left) { const e = q.entity; if (!e) continue; _d.copy(e.pos); _d.y += ((e as any).height ?? 1.4) * 0.5; _d.sub(cam); const l = _d.length(); _d.divideScalar(l); const a = (b.position.x - cam.x) * _d.x + (b.position.y - cam.y) * _d.y + (b.position.z - cam.z) * _d.z; if (a > l) continue; const x = b.position.x - cam.x - _d.x * a, y = b.position.y - cam.y - _d.y * a, z = b.position.z - cam.z - _d.z * a; over = Math.max(over, clamp((2.1 - Math.hypot(x, y, z)) / 0.7)) }
+    this.thin = damp(this.thin, 1 - 0.68 * over, 9, dt); const full = this.kind === 'ghost' ? 0.62 : 1; mat.transparent = this.kind === 'ghost' || this.thin < 0.985; mat.opacity = full * this.thin; mat.depthWrite = !mat.transparent
+    const s = damp(b.scale.x, this.warn > 0 ? 1.05 : 0.8, 9, dt), t = this.m.g.clock.time; b.scale.set(s, s * (this.warn > 0 ? 0.8 : 1 + Math.sin(t * 2.4) * 0.03), s); b.position.copy(this.pos); b.position.y += Math.sin(t * 1.9 + this.p.index) * 0.14; b.rotation.set(0, Math.atan2(cam.x - b.position.x, cam.z - b.position.z) + Math.sin(t * 0.7) * 0.25, 0)
+  }
   end() { this.mark?.remove(); const b = this.body; if (b) { b.removeFromParent(); const m = b.children[0] as Mesh; m.geometry.dispose(); (m.material as any).dispose() } this.body = undefined }
 }

@@ -4273,6 +4273,12 @@
      "file": "engine/ui/ui.ts"
     },
     {
+     "name": "blow",
+     "sig": "blow(who: Entity, o?: BlowOptions)",
+     "doc": "One blow, felt: throws somebody, squashes them, stops time for a moment, with dust, a push of the camera and layered sound, all by its power from 0 to 1: g.blow(foe, { from: me, power: 0.8 }).",
+     "file": "engine/kit/match.ts"
+    },
+    {
      "name": "board",
      "sig": "board(o?: BoardOptions): Board",
      "doc": "A living board for games seen from above, in one call: ground, roads, water, plots, trees, houses, people at work, and a camera that shows all of it on any screen.",
@@ -4909,6 +4915,12 @@
      "file": "engine/render/renderer.ts"
     },
     {
+     "name": "replay",
+     "sig": "replay: ReplayCall",
+     "doc": "The last seconds once more in slow motion, from a better place: goals, photo finishes, last blows.",
+     "file": "engine/kit/replay.ts"
+    },
+    {
      "name": "report",
      "sig": "report(o: ReportOptions): Promise<void>",
      "doc": "The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' })",
@@ -5063,6 +5075,12 @@
      "sig": "shop(o: ShopOptions): Promise<string>",
      "doc": "A wardrobe, or a shop for things one keeps: from one list, with turning previews. What is bought and what is in use stay in g.save: g.shop({ keep: 'coat', money: 'gems', items: [{ id: 'red', model: 'fox' }, { id: 'gold', model: () => coat('gold'), cost: 20 }] }), then read g.save.coat. Gives what is in use when they leave.",
      "file": "engine/ui/ui.ts"
+    },
+    {
+     "name": "shove",
+     "sig": "shove(me: Entity, o?: ShoveOptions): Entity[]",
+     "doc": "Steps forward and gives everybody in front a blow: g.shove(p.entity, { power: 0.5 }). Gives those it reached.",
+     "file": "engine/kit/match.ts"
     },
     {
      "name": "shuffle",
@@ -8899,6 +8917,22 @@
      "name": "width",
      "sig": "width: number",
      "doc": ""
+    }
+   ]
+  },
+  "ReplayCall": {
+   "file": "engine/kit/replay.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "keep",
+     "sig": "keep(seconds?: number)",
+     "doc": "Writes down what moves from now on, and keeps that many seconds (default 5). Costs next to nothing."
+    },
+    {
+     "name": "playing",
+     "sig": "playing: boolean",
+     "doc": "True while one is shown."
     }
    ]
   },
@@ -13850,6 +13884,41 @@
      "type": "number",
      "optional": true,
      "doc": "Metres it arches upwards in the middle."
+    }
+   }
+  },
+  "BlowOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Who struck. They get the credit if it knocks somebody out, and it goes away from them."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 a tap to 1 everything there is. Sets push, sound, dust, the stop and the camera together. Default 0.5."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it throws them. Default 4 to 12 by power."
+    },
+    "lift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second upwards. Default 1 to 5 by power."
+    },
+    "dir": {
+     "type": "{ x: number; z: number }",
+     "optional": true,
+     "doc": "Which way, instead of away from whoever struck."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes. Default none."
     }
    }
   },
@@ -19947,7 +20016,22 @@
     "countdown": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds of \"3, 2, 1\" before each round. Default 3. 0 starts at once."
+     "doc": "Counts down from this before the first round. Default 3. Later rounds begin right after their card. 0 starts all of them at once."
+    },
+    "replay": {
+     "type": "boolean | ReplayOptions | 'last'",
+     "optional": true,
+     "doc": "The last blow of a round once more in slow motion, which any button skips. Default true. 'last' only for the one that decides the match, false never, or options of g.replay."
+    },
+    "marks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Rings in the players' colours on the ground, names over people, and effects that keep off the fighters. Default true."
+    },
+    "gentle": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Computer players take it easy on whoever is new or has just lost twice, and never come two at a time; the first falls of a newcomer are forgiven. Sharp ones (skill over 0.75) do not. Default true."
     },
     "team": {
      "type": "(p: Player) => string",
@@ -19955,9 +20039,9 @@
      "doc": "Plays in teams: gives the name of a player's team."
     },
     "label": {
-     "type": "string",
+     "type": "string | ((n: number) => string | [string, string])",
      "optional": true,
-     "doc": "What a round is called on the screen. Default 'Round'."
+     "doc": "What a round is called on its card. Default 'Round'. A function names each: (n) => ['Thunder Drum', 'It tips to the heavy side']. Draw no card of your own: this one never meets the score."
     },
     "board": {
      "type": "boolean",
@@ -22390,6 +22474,51 @@
     }
    }
   },
+  "ReplayOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many of the last seconds. Default 2.5."
+    },
+    "slow": {
+     "type": "number",
+     "optional": true,
+     "doc": "Speed at the moment that counts: 0.4 is less than half. Default 0.4. The rest runs up to twice as fast as that."
+    },
+    "of": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Whom it is about: the scorer and the ball, the two who fought. The first counts most. Default: whatever moved fastest."
+    },
+    "at": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds ago when it happened: slowest there. Default a third before the end."
+    },
+    "cut": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
+    },
+    "camera": {
+     "type": "'low' | 'high' | Place | 'front'",
+     "optional": true,
+     "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view."
+    },
+    "label": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "The small mark in the corner, or false. Default 'Replay'."
+    },
+    "skip": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Any button ends it. Default true."
+    }
+   }
+  },
   "ReportOptions": {
    "doc": "",
    "props": {
@@ -23528,6 +23657,51 @@
      "type": "TrackStyle",
      "optional": true,
      "doc": "Surface. Default 'dirt'."
+    }
+   }
+  },
+  "ShoveOptions": {
+   "doc": "",
+   "props": {
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 to 1, such as how long a button was held. Default 0.5."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it reaches beyond their own bodies. Default 1.1."
+    },
+    "arc": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide, in radians. Default 2. TAU for all round."
+    },
+    "lunge": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it steps forward. Default 3 to 9 by power, and none where the floor ends."
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second it throws them, and upwards. Default by power."
+    },
+    "lift": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "tag": {
+     "type": "string",
+     "optional": true,
+     "doc": "Only things with this tag. Default: other players, and whatever has health and is not on the same team."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -26992,7 +27166,7 @@
  },
  "types": {
   "Aim": {
-   "is": "'boss' | 'escort' | 'break' | 'beat' | 'reach' | 'protect' | 'hold' | 'last'",
+   "is": "'boss' | 'escort' | 'last' | 'break' | 'beat' | 'reach' | 'protect' | 'hold'",
    "doc": ""
   },
   "Alert": {
@@ -27180,7 +27354,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'snow' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'snow' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {

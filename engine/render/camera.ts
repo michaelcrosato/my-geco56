@@ -357,7 +357,7 @@ export class CameraRig {
     let D = clamp(fit(), least, most), r = (W.x + W.y) / 2, u = high(D); const R = this.ring
     if (this.stage?.alive && (x1 - x0 > R.z * 0.6 || z1 - z0 > R.w * 0.6)) { // all of the stage, as long as that does not make them small
       for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, k = this.round_ ? 1 : 1 / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))); push(R.x + Math.sin(a) * R.z * k * 1.03, this.deck, R.y + Math.cos(a) * R.w * k * 1.03) }
-      const all = clamp(fit(), least, most), to = Math.min(all, D * 1.4), k = all > D + 0.01 ? (to - D) / (all - D) : 1; r += ((W.x + W.y) / 2 - r) * k; u += (high(all) - u) * k; D = to
+      const all = clamp(fit(), least, most), to = Math.min(all, D * 1.16), k = all > D + 0.01 ? (to - D) / (all - D) : 1; r += ((W.x + W.y) / 2 - r) * k; u += (high(all) - u) * k; D = to
     } this.deep = far
     // The aim lies at depth 0 on the middle of the picture.
     at.set(o.x - cy * r + sy * sp * u, o.y + cp * u, o.z + sy * r + cy * sp * u); return D

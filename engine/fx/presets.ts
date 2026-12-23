@@ -245,6 +245,22 @@ export const PRESETS = {
       sparks(['#fff6e0', '#ffd08a'], 8, [4, 9], { drag: 4 }),
     ],
   },
+  blow: {
+    about: 'A shove or a bump: seen round the bodies, never over them. dir is the way they fly. g.blow() uses it', sfx: 'hit', color: '#fff0cc', dir: [0, 0, 1],
+    layers: [
+      { sprite: 'burst', life: 0.16, size: [0.7, 1.7], power: 1.5, color: '#fff0cc', core: '#ffffff', near: -0.9, alpha: 1, wear: [[0, 0], [0.45, 0], [1, 1]] },
+      sparks(['#fff6e0', '#ffd08a'], 9, [5, 10], { drag: 4, shape: 'ring', r: 0.35 }), cloud('#e2d6c4', 6, 0.55, [2.6, 5], { life: [0.25, 0.5], near: -0.6 }),
+    ],
+  },
+  blow_big: {
+    about: 'A blow that sends somebody flying: a star behind them, a ring along the ground, streaks and crumbs the way they go', sfx: 'hit_heavy', color: '#ffc02c', dir: [0, 0, 1], light: { power: 1.6, range: 7, seconds: 0.16, h: 0.4 }, bend: 1.6,
+    layers: [
+      { sprite: 'burst', life: 0.26, size: [1.6, 4.2], power: 2, color: '#ffc02c', core: '#ffffff', near: -1.6, alpha: 1, wear: [[0, 0], [0.5, 0], [1, 1]] },
+      { sprite: 'cut', count: 3, life: 0.24, size: [[0, 0.16], [0.2, 0.36], [1, 0.03]], tall: 9, power: [5, 2], color: '#ffd98a', core: '#ffffff', alpha: 1, near: -1.2 },
+      { decal: 'wave', size: [0.8, 6], life: 0.34, alpha: [0.9, 0], color: '#fff3d8' }, sparks(['#fff2c0', '#ffa81c', '#ff5a10'], 26, [8, 18], { drag: 3.2, life: [0.3, 0.75], shape: 'ring', r: 0.5 }),
+      cloud('#e8dcc8', 12, 0.9, [4, 8], { life: [0.35, 0.8], keep: true, near: -0.8 }), pieces('rock', ['#8a7c68', '#b8a88c'], 12, 0.09, [4, 8], { spread: 1.2 }),
+    ],
+  },
   hit_crit: {
     about: 'A decisive blow', sfx: 'hit_heavy', color: '#ffb01c', light: { power: 3, range: 9, seconds: 0.2, h: 0 }, shake: 0.35, bend: 2,
     layers: [

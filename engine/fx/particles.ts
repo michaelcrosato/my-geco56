@@ -52,7 +52,7 @@ void lampsAt( vec3 p, float size, out vec3 col, out vec3 dir ) {
 `
 const VERT = /* glsl */`precision highp float; precision highp int;
 in vec3 position; in vec4 iA, iB, iC;
-uniform mat4 viewMatrix, projectionMatrix; uniform vec3 cameraPosition; uniform sampler2D uTab; uniform vec4 uToon;
+uniform mat4 viewMatrix, projectionMatrix; uniform vec3 cameraPosition; uniform sampler2D uTab; uniform vec4 uToon, gClear[ 8 ];
 out vec4 vUv, vCol, vDyn, vMix, vSun, vAmb, vLamp, vLampD, vAxes, vAir; flat out vec4 vLay, vCut, vCore, vDeep;
 ${LIGHT_VERT}${AIR}
 vec4 T( int x, int y ) { return texelFetch( uTab, ivec2( x, y ), 0 ); }
@@ -71,6 +71,8 @@ void main() {
   vec2 q = position.xy; vec3 pos = at + X * q.x * w + Y * q.y * h; vec4 mv = viewMatrix * vec4( pos, 1.0 ); if ( e.z != 0.0 ) mv.xyz *= max( 1.0 - e.z / max( -mv.z, 0.1 ), 0.02 );
   gl_Position = projectionMatrix * mv;
   float mid = -( viewMatrix * vec4( at, 1.0 ) ).z, near = b.w > 0.5 ? 1.0 : smoothstep( 0.12, 0.2 + min( w, 2.4 ) * 0.45, mid );
+  // What is big and lies over a fighter thins out: a burst is seen round them, not on them.
+  float big = smoothstep( 0.22, 0.7, max( w, h ) ); if ( big > 0.0 && b.w < 0.5 ) { vec3 va = ( viewMatrix * vec4( at, 1.0 ) ).xyz; for ( int i = 0; i < 8; i ++ ) { if ( gClear[ i ].w <= 0.0 ) break; vec3 vf = ( viewMatrix * vec4( gClear[ i ].xyz, 1.0 ) ).xyz; if ( va.z < vf.z - gClear[ i ].w * 1.6 ) continue; float o = distance( va.xy * ( vf.z / min( va.z, -0.1 ) ), vf.xy ); near *= 1.0 - big * 0.8 * ( 1.0 - smoothstep( gClear[ i ].w * 0.5 + w * 0.2, gClear[ i ].w + w * 0.62, o ) ); } }
   vCol = vec4( col.rgb * ( 0.9 + 0.2 * fract( seed * 3.77 ) ), col.a * iC.w * near ); vDyn = vec4( dyn.yzw, -mv.z );
   if ( vCol.a <= 0.002 || w <= 0.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
   float fr = a.z > 0.0 ? life * a.z * a.y + ( a.z == 1.0 ? 0.0 : floor( seed * a.y ) ) : floor( seed * a.y * 0.9999 ); vLay = vec4( a.x + mod( floor( fr ), a.y ), a.x + mod( floor( fr ) + 1.0, a.y ), a.z > 0.0 ? fract( fr ) : 0.0, b.w );
