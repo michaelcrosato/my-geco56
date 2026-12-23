@@ -1,0 +1,119 @@
+// What the rules of the engine may not look at: the camera, the picture quality, the screen, clocks, the page, and things as they are
+// drawn. Every machine has its own of these, so a rule that reads one makes online games drift apart. This walks from everything that
+// runs in steps (tick, update, timers, events, what a player uses) through all that it calls and lists where it comes to such a name.
+//   node tools/rules.mjs         every place that is not known to be harmless
+//   node tools/rules.mjs --all   those as well, with the way there
+import fs from 'node:fs'
+import path from 'node:path'
+import { ROOT } from './build.mjs'
+
+/** Parts that only draw, sound, or read devices: what they find out does not come back to the rules. */
+const LOOKS = new RegExp(`^engine/(${[
+  'render/', 'audio/', 'ui/', 'input/', 'net/', 'generated/', 'fx/', 'core/(loading|device|save|assets|time)[.]ts',
+  'kit/(cues|dread|view|arms|sheet|plan|inside)[.]ts', // marks and sounds of danger, dizziness, the hands before the eyes, paper, the inside of a hiding place
+  'kit/garage/', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
+].join('|')})`)
+/** Places that rules come to and that may look all the same, and why: a file with a function in it (and what it reads, if only that is harmless), or with * for all of it. */
+export const MAY = {
+  'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
+  'core/entity.ts _true': 'puts what is drawn where the rules have it',
+  // people
+  'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
+  'char/anim.ts new': 'measures the skeleton at rest', 'char/hero.ts *': 'measures the model before anything moves', 'char/lively.ts new': 'measures the model before anything moves', 'char/skills.ts new': 'an option of the game, no camera', 'char/creature.ts grownFor': 'how fine it is drawn', 'physics/physics.ts shapesOf': 'the shape of a model, measured from its own middle',
+  // fights and fear
+  'kit/combat.ts sceneStart': 'how red the picture gets', 'kit/combat.ts respawn': 'turns the own camera', 'kit/deeds.ts deedsStart': 'a count and a cross on the display, and a shake', 'kit/deeds.ts wounded': 'where a wound is painted', 'kit/falls.ts tick': 'whose camera cuts', 'kit/point.ts give': 'turns the own camera',
+  'kit/hide.ts run': 'turns the own camera, and remembers where it was for the picture', 'kit/hide.ts hide': 'holds the own camera to the slats', 'kit/hide.ts boxOf': 'measured from its own middle', 'kit/story.ts shatter': 'after _true()', 'kit/code.ts judge': 'starts an animation of the page again', 'kit/papers.ts *': 'the sheet on the screen',
+  // games
+  'kit/match.ts news': 'the size of letters', 'kit/match.ts k': 'the size of letters', 'kit/match.ts card': 'the size of letters', 'kit/match.ts sweep': 'where the camera flies', 'kit/replay.ts stage': 'where the camera stands; how long it takes is counted in steps', 'kit/choose.ts *': 'where the choices stand on the screen; the answer goes through g.net.choose', 'kit/rhythm/hands.ts when': 'the moment of a press, which travels with the input',
+  'kit/battle/fight.ts tick': 'the hand of the player at this screen; what it orders is sent to all', 'kit/battle/fight.ts under': 'the same', 'kit/battle/stage.ts build': 'how fine the ground is drawn', 'kit/battle/stage.ts around': 'what stands beyond the field',
+  'kit/town/hands.ts tick': 'the hand of the player at this screen; what it orders is sent to all', 'kit/town/hands.ts under': 'the same', 'kit/town.ts first': 'how near the camera begins', 'kit/town/view.ts new': 'how fine the town is drawn', 'kit/town/land.ts new': 'how fine the land is drawn', 'kit/builder.ts read': 'how fine a tower is drawn',
+  'kit/vehicle.ts turnView': 'the own camera, for scripts that steer; the way it looks travels with the input', 'kit/vehicle.ts rigOf': 'measures the model before anything moves', 'kit/vehicle.ts enter': 'how a rider fits under the roof', 'kit/flight/rocks.ts asteroids': 'how fine rocks are drawn; what is solid are balls', 'kit/flight/mounts.ts shape': 'how fine it is drawn',
+  // land and places: how fine it is drawn and how much of what nobody can touch
+  'world/level/level.ts tick': 'the roof opens for a view from above; online the view that travels decides', 'world/level/level.ts lightUp': 'light', 'world/level/level.ts air': 'the colour of the air', 'world/level/level.ts T': 'measures how long building takes', 'world/level/level.ts new performance.now': 'the same', 'world/level/level.ts furniture': 'measures a model of its own that stands nowhere', 'world/level/glow.ts *': 'light in the air', 'world/level/pool.ts *': 'draws what the rules have', 'world/level/pieces.ts *': 'measures models of the library',
+  'world/world.ts new': 'light and grass', 'world/world.ts clock': 'measures how long the land takes', 'world/plants.ts shape': 'leaves', 'world/far.ts *': 'pictures of trees', 'world/flora.ts *': 'pictures of leaves', 'world/grass.ts *': 'blades', 'world/ground.ts *': 'paint', 'world/terrain.ts build': 'shadows', 'world/horizon.ts *': 'what lies beyond the land', 'world/water.ts new': 'how fine it is drawn',
+  'world/sky.ts extras': 'stars and dust', 'world/sky.ts ready': 'light', 'world/puppets.ts *': 'small folk that only live in the picture', 'world/showpiece.ts *': 'the table round a board', 'world/life.ts *': 'smoke, and how fine its folk is drawn',
+  'world/board.ts new': 'the table round it', 'world/board.ts posts': 'light', 'world/board.ts rim': 'stones on the edge; as many dice on every device', 'world/board.ts strew': 'small things, after everything that rules know', 'world/board.ts bloom': 'flowers, after everything that rules know', 'world/board.ts fuse': 'how fine it is drawn',
+  'world/track.ts decorate': 'people at the road, with dice of their own', 'world/track/furniture.ts *': 'how fine it is drawn', 'world/track/life.ts *': 'a splash that only the near hear',
+}
+/** Names of functions that begin a step, or belong to one. */
+const BEGIN = /^(tick|postTick|sceneStart|sceneReady|update|_move|_step|think|run|when)$/
+/** Names of functions for the picture, whoever holds them. */
+const DRAWS = /^(frame|draw|_frame|_place|sceneEnd|undo)$/
+/** Whoever takes a function and runs it while drawing, or when the page has something to say. */
+const LATER = /^(frame|requestAnimationFrame|addEventListener|setTimeout|setInterval|later|onBeforeRender|ResizeObserver|onEnd)$/
+const PICTURE_EVENTS = /^(view|device|controls|controller|resize|quality|pause|resume|join|leave)$/
+/** Looks at something that every machine has for itself? Gives its name. */
+function own(ts, n) {
+  if (ts.isPropertyAccessExpression(n)) {
+    const k = n.name.text, of = n.expression.getText(), up = n.parent
+    if (/^(yaw|pitch|mode|forward|three|pos|target|right)$/.test(k) && /(\bcamera|\brig|\bcam|rigs\[[^\]]*\])\??$/.test(of) && !(ts.isBinaryExpression(up) && up.left === n && up.operatorToken.kind === ts.SyntaxKind.EqualsToken)) return 'camera.' + k
+    if (k === 'quality' && /render$/.test(of)) return /^\.name === 'low' && !g\.net\?\.enabled/.test(n.getSourceFile().text.slice(n.getEnd(), n.getEnd() + 50)) ? undefined /* online all are alike */ : 'quality'
+    if (/^(width|height)$/.test(k) && /render$/.test(of)) return 'render.' + k
+    if (k === 'now' && /^(performance|Date)$/.test(of)) return of + '.now'
+    if (/^(innerWidth|innerHeight|devicePixelRatio)$/.test(k)) return k
+    if (/^(getBoundingClientRect|offsetWidth|offsetHeight|clientWidth|clientHeight)$/.test(k)) return k
+    if (k === 'setFromObject') return /_true\(\)$/.test(up.arguments?.[0]?.getText() ?? '') ? undefined : 'drawn:' + k
+    if (/^(getWorldPosition|getWorldQuaternion|matrixWorld|localToWorld)$/.test(k)) return 'drawn:' + k
+    if (/^(position|quaternion)$/.test(k) && /(\b_ob|\bobject)$/.test(of)) return 'drawn:' + k
+  }
+  if (ts.isIdentifier(n) && /^(innerWidth|innerHeight|devicePixelRatio)$/.test(n.text) && !ts.isPropertyAccessExpression(n.parent)) return n.text
+}
+
+/** Everything found. edit may change the text of a file before it is read: a test shows with it that a fault would be seen. */
+export async function scan(edit) {
+  const ts = (await import('typescript5')).default, walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === 'generated' ? [] : walk(path.join(d, e.name))) : e.name.endsWith('.ts') ? [path.join(d, e.name)] : [])
+  const how = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, noEmit: true, skipLibCheck: true, strict: true }, host = ts.createCompilerHost(how, true), read = host.readFile
+  if (edit) { host.readFile = (f) => { const t = read(f); return t === undefined ? t : edit(path.relative(ROOT, f).replaceAll('\\', '/'), t) }; const source = host.getSourceFile; host.getSourceFile = (f, v, e) => /\/engine\/(?!generated)/.test(f.replaceAll('\\', '/')) ? ts.createSourceFile(f, host.readFile(f), v, true) : source.call(host, f, v, e) }
+  const program = ts.createProgram(walk(path.join(ROOT, 'engine')), how, host), ck = program.getTypeChecker()
+  const nodes = new Map(), begin = []
+  const nameOf = (f) => { const p = f.parent; return ts.isConstructorDeclaration(f) ? 'new' : f.name?.getText() ?? (p && (ts.isPropertyAssignment(p) || ts.isVariableDeclaration(p) || ts.isPropertyDeclaration(p)) ? p.name.getText() : p && ts.isBinaryExpression(p) && ts.isPropertyAccessExpression(p.left) ? p.left.name.text : '') }
+  /** Is the function handed to somebody who runs it while drawing? 'step' if a step runs it, '' if whoever holds it does. */
+  const handed = (f) => {
+    const p = f.parent; if (!p || !ts.isCallExpression(p) && !ts.isNewExpression(p) || p.expression === f) return ''
+    const to = ts.isPropertyAccessExpression(p.expression) ? p.expression.name.text : p.expression.getText(); if (LATER.test(to)) return 'draw'
+    if (/^(on|once)$/.test(to) && ts.isStringLiteralLike(p.arguments[0])) return PICTURE_EVENTS.test(p.arguments[0].text) ? 'draw' : 'step'; return 'here'
+  }
+  /** The calls of g, which rules of a game make: g.shatter = (e, o) => …, g.level = make, g.menu = Object.assign(…) */
+  const calls = new Set(), offer = (n) => {
+    if (!ts.isBinaryExpression(n) || n.operatorToken.kind !== ts.SyntaxKind.EqualsToken || !/^\(?(g|this\.g)( as any\))?\.\w+$/.test(n.left.getText())) return; let r = n.right; while (ts.isParenthesizedExpression(r) || ts.isAsExpression(r)) r = r.expression
+    if (ts.isCallExpression(r) && r.expression.getText() === 'Object.assign') r = r.arguments[0]; if (ts.isIdentifier(r)) { const d = ck.getSymbolAtLocation(r)?.declarations?.[0]; r = d?.initializer ?? d } if (r) calls.add(r)
+  }
+  const visit = (f, file) => {
+    const me = { f, file, name: nameOf(f), calls: new Set(), reads: [], first: false }; nodes.set(f, me)
+    const look = (n) => {
+      if (n !== f && ts.isFunctionLike(n)) {
+        const x = visit(n, file), h = handed(n), named = nameOf(n); if (h === 'draw' || DRAWS.test(named)) return
+        x.inner = true; x.up = me; if (h || !named || BEGIN.test(named)) me.calls.add(n); return
+      }
+      offer(n); const w = own(ts, n); if (w) me.reads.push({ what: w, n })
+      if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
+        const d = ck.getResolvedSignature(n)?.declaration; if (d) me.calls.add(d)
+        let s = ck.getSymbolAtLocation(ts.isPropertyAccessExpression(n.expression) ? n.expression.name : n.expression); if (s?.flags & ts.SymbolFlags.Alias) s = ck.getAliasedSymbol(s); for (const d of s?.declarations ?? []) { me.calls.add(d); if (d.initializer) me.calls.add(d.initializer) }
+      } else if (ts.isPropertyAccessExpression(n)) { const s = ck.getSymbolAtLocation(n.name); for (const d of s?.declarations ?? []) if (ts.isGetAccessor(d)) me.calls.add(d) }
+      ts.forEachChild(n, look)
+    }
+    ts.forEachChild(f, look); return me
+  }
+  for (const s of program.getSourceFiles()) {
+    const file = path.relative(ROOT, s.fileName).replaceAll('\\', '/'); if (!file.startsWith('engine/') || s.isDeclarationFile || /^engine\/generated/.test(file)) continue
+    const top = (n) => { if (ts.isFunctionLike(n)) visit(n, file); else ts.forEachChild(n, top) }; ts.forEachChild(s, top)
+  }
+  for (const x of nodes.values()) if (!LOOKS.test(x.file) && (BEGIN.test(x.name) || handed(x.f) === 'step' || calls.has(x.f))) begin.push(x)
+  const from = new Map(begin.map((x) => [x, undefined])), todo = [...begin]
+  for (let x; (x = todo.pop());) for (const d of x.calls) { const y = nodes.get(d); if (y && !from.has(y) && !LOOKS.test(y.file) && !DRAWS.test(y.name)) { from.set(y, x); todo.push(y) } }
+  const out = []; for (const [x] of from) for (const r of x.reads) {
+    const s = x.f.getSourceFile(), p = s.getLineAndCharacterOfPosition(r.n.getStart()); let k = x, name = x.name; while (!name && k.up) { k = k.up; name = k.name } const way = []; for (let q = x; q && way.length < 6; q = from.get(q)) way.push(`${path.basename(q.file, '.ts')}.${q.name || '()'}`)
+    out.push({ file: x.file, line: p.line + 1, col: p.character + 1, in: name, what: r.what, way: way.join(' < '), text: s.text.slice(Math.max(0, r.n.getStart() - 60), r.n.getEnd() + 50).replace(/\s+/g, ' ') })
+  }
+  return out
+}
+/** Those that nobody has looked at, and entries of the list that lead nowhere any more. */
+export function strange(found) {
+  const keys = (r) => [`${r.file.slice(7)} ${r.in}`, `${r.file.slice(7)} *`, `${r.file.slice(7)} ${r.in} ${r.what}`], seen = new Set(found.flatMap(keys))
+  return { places: found.filter((r) => !keys(r).some((k) => k in MAY)), stale: Object.keys(MAY).filter((k) => !seen.has(k)) }
+}
+if (import.meta.filename === process.argv[1]) {
+  const all = process.argv.includes('--all'), found = await scan(), { places, stale } = strange(found)
+  for (const r of all ? found : places) console.log(`${r.what} read by a rule, at ${r.file}:${r.line}:${r.col} in ${r.in}()\n    ${r.text}\n    ${r.way}`)
+  for (const k of stale) console.log(`Not there any more, take it out of MAY: ${k}`); if (!all && !places.length) console.log('No rule looks at what differs between machines.'); process.exitCode = places.length || stale.length ? 1 : 0
+}
