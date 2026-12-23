@@ -5,7 +5,7 @@ import { held } from '../lib/held.mjs'
 import * as M from '../lib/mesh.mjs'
 const SRC = new URL('../../.cache/src/materials/', import.meta.url).pathname
 /** One line per thing: folder, name, what to do. parts: a pattern picks nodes; each match is a model of its own when the name ends in #. */
-const LIST = [
+export const LIST = [
   // stones and wood
   ['rock_moss_set_01', 'rock_mossy_#', { each: true, max: 1800, col: 'hull', tags: 'boulder forest', drop: 0.12 }], ['rock_moss_set_02', 'rock_mossy_#', { each: true, from: 7, max: 1800, col: 'hull', tags: 'boulder forest', drop: 0.12 }],
   ['boulder_01', 'boulder_rough', { max: 2600, col: 'hull', tags: 'rock' }], ['namaqualand_boulder_03', 'boulder_sandstone_1', { max: 2600, col: 'hull', tags: 'rock desert canyon' }], ['namaqualand_boulder_04', 'boulder_sandstone_2', { max: 2600, col: 'hull', tags: 'rock desert canyon' }],
@@ -33,37 +33,49 @@ const LIST = [
   ['wooden_axe', 'axe_wood', { held: '', max: 1500 }], ['wooden_hammer_01', 'hammer_claw', { held: 'x', max: 1500 }], ['crowbar_01', 'crowbar', { held: '', max: 1200, tags: 'weapon tool' }], ['pipe_wrench', 'pipe_wrench', { held: 'x', max: 1800 }], ['picke_dirty_01', 'pickaxe', { held: 'x', max: 1800 }], ['kite_shield', 'shield_kite', { held: '', max: 3000, turn: [] }], ['antique_katana_01', 'katana', { held: '', max: 1800 }],
 ]
 const FORT = { wall_thick: 'wall_fort_thick', wall_thin: 'wall_fort', wall_stairs: 'stairs_fort', wall_walkway: 'walkway_fort', tower: 'tower_fort' }
-export default {
-  family: 'real', credit: 'polyhaven', tags: '', colors: false,
-  rename: (b) => b.replace(/_1k$|_1$|_diff(_alpha)?$|_diff(_alpha)?_1k$/g, '').replace(/_(diff|1k|alpha)\b/g, ''),
-  texture: (b) => { const big = /rock|boulder|cliff|fort|ship|car|statue|bed|sofa|castle/.test(b); return { size: big ? 1024 : 768, normalSize: big ? 1024 : 512, ormSize: big ? 512 : 384, quality: 76 } },
+/** Every model of Poly Haven that the packs use: what fetch-polyhaven.mjs fetches. */
+export const ids = async () => [...new Set([...LIST, ...(await import('./things.mjs')).LIST].map((x) => x[0]).concat('modular_fort_01'))]
+/** A pack from such a list. texture(big, o): how large its pictures are; more: what the list cannot say. */
+export function scanned(list, { texture, more, own } = {}) { let now = {}; return {
+  family: 'real', credit: 'polyhaven', tags: '', colors: false, apart: own,
+  rename: (b, file) => { const s = b.replace(/_1k$|_1$|_diff(_alpha)?$|_diff(_alpha)?_1k$/g, '').replace(/_(diff|1k|alpha)\b/g, ''), id = path.basename(path.dirname(file ?? '')).replace(/^prop-/, ''); return own && !s.startsWith(id) ? `${id}_${s}` : s },
+  texture: (b) => { const big = /rock|boulder|cliff|fort|ship|car|statue|bed|sofa|castle/.test(b); return texture?.(big, now) ?? { size: big ? 1024 : 768, normalSize: big ? 1024 : 512, ormSize: big ? 512 : 384, quality: 76 } },
   async material(pack, name, g, file) {
-    if (/_glass$/.test(name)) return { mat: pack.glass(), color: false }
+    if (/_(glass|lens|lense)$/i.test(name)) return { mat: pack.glass(), color: false }
+    const bottle = /^wine_bottles_01_(glass|wine)_(\w+)/.exec(name); if (bottle) return bottle[1] === 'wine' ? 'drop' : { mat: /green/.test(bottle[2]) ? pack.material('glass_green', { pbrMetallicRoughness: { baseColorFactor: [0.02, 0.07, 0.03, 0.9], metallicFactor: 0, roughnessFactor: 0.08 }, alphaMode: 'BLEND' }) : pack.material('glass_brown', { pbrMetallicRoughness: { baseColorFactor: [0.16, 0.06, 0.015, 0.88], metallicFactor: 0, roughnessFactor: 0.08 }, alphaMode: 'BLEND' }), color: false }
+    if (name === 'modular_chainlink_fence_wire') for (let i = 0; i < g.uv.length; i += 2) { const u = g.uv[i]; g.uv[i] = g.uv[i + 1] * 4; g.uv[i + 1] = u * 4 } // four meshes for one, as the file asks
     if (/_bulb$|chandelier_01_lamp$/.test(name)) { await pack.useFlat(); return { mat: 'flat', flat: [1, 0.72, 0.38], finish: 'glow', color: false } }
     void g; void file
   },
   async build(pack) {
-    const load = (dir) => { const d = path.join(SRC, 'prop-' + dir), f = fs.readdirSync(d); return pack.load(path.join(d, f.find((x) => /_fixed\.gltf$/.test(x)) ?? f.find((x) => /\.gltf$/.test(x)))) }
+    const load = (dir, keep) => { const d = path.join(SRC, 'prop-' + dir), f = fs.readdirSync(d); return pack.load(path.join(d, f.find((x) => /_fixed\.gltf$/.test(x)) ?? f.find((x) => /\.gltf$/.test(x))), keep) }
     const count = {}
-    for (const [dir, name, o] of LIST) {
+    for (const [dir, name, o] of list) { now = o
       if (!fs.existsSync(path.join(SRC, 'prop-' + dir))) { pack.note(`${dir} is not there`); continue }
-      const { geos, nodes } = await load(dir), node = (g) => g.path.at(-1), opts = { tags: o.tags, max: o.max, scale: o.scale, turn: o.turn, col: o.col, type: o.type, light: o.light, mount: o.mount, keepError: o.keepError ?? 0.006, origin: o.origin === 'keepish' ? 'keep' : o.origin ?? 'drop', shift: o.drop ? [0, -o.drop, 0] : undefined }
+      const node = (g) => g.path.at(-1), { geos, nodes } = await load(dir, (g) => (!o.only || o.only.test(node(g))) && (!o.group || o.group(node(g)) !== undefined)), opts = { tags: o.tags, max: o.max, scale: o.scale, turn: o.turn, col: o.col, type: o.type, light: o.light, mount: o.mount, keepError: o.keepError ?? 0.006, origin: o.origin === 'keepish' ? 'keep' : o.origin ?? 'drop', shift: o.drop ? [0, -o.drop, 0] : undefined }
       if (o.plant) Object.assign(opts, { col: 'none', sway: true, max: o.plant, keepError: 0.02, double: true })
-      if (o.held !== undefined) Object.assign(opts, held(name, o.held), o.turn ? { turn: o.turn } : {})
+      if (o.held !== undefined) Object.assign(opts, held(name, o.held, { along: o.along }), o.turn ? { turn: o.turn } : {})
       const put = async (n, list) => {
         const pivots = {}; for (const g of list) { g.part = undefined; for (const [p, r] of Object.entries(o.part ?? {})) if (r.test(node(g))) { g.part = p; pivots[p] ??= { at: nodes[node(g)].slice(12, 15) } } }
         if (o.hinge) { const b = M.bounds(list.filter((g) => g.part)); pivots.lid = { at: [b.mid[0], b.lo[1] + 0.02, b.lo[2]] }; opts.hinge = { part: 'lid', axis: 'x', open: -1.7 } }
         if (o.swing) opts.hinge = { part: 'door_left', axis: 'y', open: 1.6 }; await pack.add(n, list, { ...opts, pivots })
       }
       const pick = geos.filter((g) => !o.only || o.only.test(node(g)))
+      if (o.group) { // several parts are one thing: group says which, by the name of the part
+        const sets = new Map(); for (const g of pick) { const n = o.group(node(g)); if (n !== undefined) (sets.get(n) ?? sets.set(n, []).get(n)).push(g) }
+        for (const [n, list] of [...sets].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))) await put(name.replace('#', n), list); continue
+      }
       if (o.pairs) { for (const [i, k] of o.pairs.entries()) await put(name.replace('#', i + 1), geos.filter((g) => new RegExp(`_${k}$`).test(node(g))).map((g) => g)); continue }
       if (!o.each) { await put(name, pick); continue }
       const groups = new Map(); for (const g of pick) (groups.get(node(g)) ?? groups.set(node(g), []).get(node(g))).push(g)
       for (const [n, list] of [...groups].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))) { const key = name.replace(/[#*]/, ''), i = count[key] = Math.max((count[key] ?? 0) + 1, 1), at = nodes[n].slice(12, 15); await put(name.includes('*') ? key + n.replace(/^modular_fire_escape_/, '') : name.replace('#', i), list.map((g) => pack.move(M.clone(g), [-at[0], o.origin === 'keepish' ? -M.bounds([g]).lo[1] : -at[1], -at[2]]))) }
     }
+    await more?.(pack, load)
+  },
+} }
+const node0 = (g) => g.path.at(-1)
+export default scanned(LIST, { async more(pack, load) {
     // ---- a stone fort: 22 pieces that fit together
     const { geos, nodes } = await load('modular_fort_01'), groups = new Map(); for (const g of geos) (groups.get(node0(g)) ?? groups.set(node0(g), []).get(node0(g))).push(g)
     for (const [n, list] of [...groups].sort(([a], [b]) => a.localeCompare(b))) { const s = n.replace('modular_fort_01_', ''), at = nodes[n].slice(12, 15), k = Object.keys(FORT).find((x) => s.startsWith(x)), name = (k ? s.replace(k, FORT[k]) : 'fort_' + s).replace(/_0(\d)/g, '_$1').replace('_straight', ''); await pack.add(name, list.map((g) => pack.move(M.clone(g), at.map((x) => -x))), { origin: 'keep', turn: [['y', 90]], shift: /corner|tower/.test(name) ? [0, 0, 0] : [-M.bounds(list).size[2] / 2, 0, 0], kit: { name: 'fort', grid: [7.41, 7.53, 7.41], scheme: 'edge-out' }, role: /tower/.test(name) ? 'tower' : /gate/.test(name) ? 'door' : /stair/.test(name) ? 'stairs' : /corner/.test(name) ? 'corner' : /walkway|floor/.test(name) ? 'wall' : /wall/.test(name) ? 'wall' : 'trim', col: 'mesh', max: 5000, tags: 'castle fortress medieval battlement stone' }) }
-  },
-}
-const node0 = (g) => g.path.at(-1)
+} })

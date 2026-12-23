@@ -118,7 +118,7 @@ export const materialsPlugin: Plugin = {
     g.assets.eachModel((md) => {
       md.root.traverse((o) => {
         const mesh = o as Mesh; if (!mesh.isMesh) return
-        mesh.castShadow = mesh.receiveShadow = true
+        mesh.receiveShadow = true; mesh.castShadow = ![mesh.material].flat().every((m: any) => m.transparent) // glass and wire throw no solid shadow
         const sway = mesh.geometry.attributes._gsway; if (sway) mesh.geometry.setAttribute('gSway', sway)
         const fix = (m: any) => {
           const x = m.userData ?? {}, key = [x.map ?? '', !!sway, m.name, m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.alphaTest, m.vertexColors, !!mesh.geometry.attributes.color, !!m.map].join('|')

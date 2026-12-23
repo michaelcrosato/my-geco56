@@ -44,7 +44,7 @@ export class Pack {
     const uri = t.getURI(), key = uri ? path.join(path.dirname(file), decodeURIComponent(uri)) : t, img = uri ? path.join(path.dirname(file), decodeURIComponent(uri)) : Buffer.from(t.getImage()), base = snake(path.basename(uri || t.getName() || name, path.extname(uri || '')).replace(/_?(BaseColor|Diffuse|diff|texture|_png)\b/gi, ''))
     const alpha = m.getAlphaMode(), short = this.def.rename?.(base, file) ?? base, id = short + (alpha === 'BLEND' ? '_clear' : '') + (m.getEmissiveTexture() && !m.getNormalTexture() ? '_glow' : '')
     if (!this.seen.has(id)) this.seen.set(id, (async () => {
-      const near = (tt) => tt?.getURI() && path.join(path.dirname(file), decodeURIComponent(tt.getURI())), o = this.def.texture?.(short, uri ?? t.getName()) ?? {}, extras = { map: await this.tex.color(short, img, { size: 1024, alpha: alpha === 'MASK' || (alpha === 'BLEND' && c[3] > 0.99), ...o }) }
+      const near = (tt) => tt?.getURI() && path.join(path.dirname(file), decodeURIComponent(tt.getURI())), o = this.def.texture?.(short, uri ?? t.getName()) ?? {}, extras = { map: await this.tex.color(short + (this.def.apart && alpha === 'BLEND' ? '_clear' : '') /* one picture, once with and once without its transparency */, img, { size: 1024, alpha: alpha === 'MASK' || (alpha === 'BLEND' && c[3] > 0.99), ...o }) }
       const n = o.normal ?? near(m.getNormalTexture()), r = o.orm ?? near(m.getMetallicRoughnessTexture()), e = o.glow ?? (m.getEmissiveTexture() ? (near(m.getEmissiveTexture()) ?? Buffer.from(m.getEmissiveTexture().getImage())) : null)
       if (n) extras.normalMap = await this.tex.normal(`${short}_n`, n, { flip: o.flip, size: o.normalSize ?? o.size })
       if (r) extras.ormMap = await this.tex.orm(`${short}_orm`, { orm: r, metalness: m.getMetallicFactor() === 0 && !o.orm ? 0 : undefined, size: o.ormSize, metalScale: o.metalScale })
@@ -75,8 +75,8 @@ export class Pack {
   /** Gives geometry one plain colour. */
   paint(g, color, finish = 'matte') { const [u, v] = flatUv(color, finish); for (let i = 0; i < g.uv.length; i += 2) { g.uv[i] = u; g.uv[i + 1] = v } void FINISH; return g }
 
-  /** Reads a source file: every mesh in model space with its library material. */
-  async load(file) { const r = await read(file); for (const g of r.geos) await this.assign(g, file); r.geos = r.geos.filter((g) => g.mat !== 'drop'); return r }
+  /** Reads a source file: every mesh in model space with its library material. keep: only those, so that nothing unused comes along. */
+  async load(file, keep) { const r = await read(file); if (keep) r.geos = r.geos.filter(keep); for (const g of r.geos) await this.assign(g, file); r.geos = r.geos.filter((g) => g.mat !== 'drop'); return r }
 
   /**
    * Finishes one model and writes it. geos: geometry with mat (and part, if it moves). o: see docs in packs.
