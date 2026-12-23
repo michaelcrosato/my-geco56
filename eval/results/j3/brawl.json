@@ -1,0 +1,152 @@
+{
+  "brief": "brawl",
+  "one": ".eval/base1/baseline-brawl",
+  "two": ".eval/e3/engine-brawl",
+  "judges": 2,
+  "prefer": {
+    "one": 0,
+    "two": 2
+  },
+  "clear": [
+    "slight",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 7.2,
+      "two": 8.45
+    },
+    "motion": {
+      "one": 7.3,
+      "two": 8.1
+    },
+    "play": {
+      "one": 7.3,
+      "two": 7.6
+    },
+    "content": {
+      "one": 7.7,
+      "two": 8.4
+    },
+    "sound": {
+      "one": 6.85,
+      "two": 7.15
+    },
+    "interface": {
+      "one": 7.9,
+      "two": 7.7
+    },
+    "devices": {
+      "one": 7.95,
+      "two": 7.75
+    },
+    "soundness": {
+      "one": 7.4,
+      "two": 7.8
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7.4,
+        "motion": 7.5,
+        "play": 7.4,
+        "content": 7.8,
+        "sound": 6.8,
+        "interface": 7.9,
+        "devices": 8,
+        "soundness": 7.6
+      },
+      "two": {
+        "looks": 8.5,
+        "motion": 8.2,
+        "play": 7.7,
+        "content": 8.4,
+        "sound": 7.1,
+        "interface": 8,
+        "devices": 7.7,
+        "soundness": 7.9
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "[two] looks and feels more like a finished commercial party game, with richer animals, light, effects and celebration. Its closing fire ring, pairs mode, unlocks and the cloud role after a knock-out keep everybody involved for longer. [one] is close behind: it is easier to read, has more varied islands and a cleaner phone layout, so the difference is real but not large.",
+      "worst": {
+        "one": [
+          "Once knocked out, often within seconds, you can only watch or speed up the round",
+          "Scenery and animals are simple next to the other game",
+          "A script error appeared between two rounds, without a visible effect"
+        ],
+        "two": [
+          "Large clouds, bloom and the red end-of-round tint can hide the fighters",
+          "Crowded lobby: overlapping buttons at TV size and a cut-off option on the phone",
+          "Longer loading and a How to play page that has to be scrolled"
+        ]
+      },
+      "evidence": {
+        "looks": "[one]: clean, outlined toy style with five distinct islands (sakura, turtle, volcano, spinning drum, ice) and very readable arenas, but flat scenery and simple ball animals. [two]: furry, softly lit animals, detailed blossom trees, lanterns and snow, a striking title and podium; closer to a commercial product, though bloom, big clouds and the red end-of-round tint can hide the action.",
+        "motion": "[one]: squash, hit stars, dust, tiles that crumble and ice that splits apart, a zoom on the round winner. [two]: the same basics plus shock waves, cracks where bodies land, a burning ring that closes in, belly flops, knocked-out players floating as clouds and a richer celebration.",
+        "play": "[one]: tight, clear rules, charge/dash/jump and islands that really differ, but one hit can end a round within seconds even on Gentle, and then you only watch or speed up. [two]: comparable moves plus a belly flop, a shrinking ring that forces an ending, and knocked-out players can still blow at others; more chaotic to read. I won no match in either game, only one round in [two], so the winning side of the difficulty curve is judged from play seen, not from a match win.",
+        "content": "[one]: 8 or so animals with coats, five islands seen, six pick-ups, practice, match options, podium, rematch, and an online room that I joined from a second window. [two]: 8 animals plus 2 to unlock, four islands seen, six pick-ups, a coached dojo, solo or pairs, a cloud role after knock-out, podium, try again, and an online room that I also joined.",
+        "sound": "Measured only, not heard. [one]: silent until the first input, then continuous music, about -29 dB in menus and -22 to -25 dB in play with peaks to -11 dB from hits. [two]: continuous music, about -26 dB in menus and -20 to -21 dB in play, peaks -16 to -17 dB, with a separate voices slider in settings.",
+        "interface": "[one]: bold consistent cards, a one-page help screen with tabs per device, clear scores between rounds, simple settings. [two]: glossy, attractive menus, much deeper settings (button remapping, text size, left-handed, button size, voices) and a confirm before quitting, but the lobby is dense with uneven cards and How to play needs scrolling.",
+        "devices": "[one]: keyboard, mouse, touch and controller all worked, prompts follow the device, and the upright phone lobby and arena are excellent. [two]: all worked too, with remote-control prompts on a TV and touch options, but on the TV size the Back and Start buttons overlap the option pills and one option is cut off in the phone lobby.",
+        "soundness": "[one]: 60 fps with no slow frames, but one script error (Cannot read properties of null, reading 'players') between rounds; play went on normally. [two]: 60 fps with no slow frames and no errors seen; longer first load, and the first controller presses on the title were ignored once but not on a second try."
+      },
+      "minutes": 16.1,
+      "tokens": 6283039
+    },
+    {
+      "one": {
+        "looks": 7,
+        "motion": 7.1,
+        "play": 7.2,
+        "content": 7.6,
+        "sound": 6.9,
+        "interface": 7.9,
+        "devices": 7.9,
+        "soundness": 7.2
+      },
+      "two": {
+        "looks": 8.4,
+        "motion": 8,
+        "play": 7.5,
+        "content": 8.4,
+        "sound": 7.2,
+        "interface": 7.4,
+        "devices": 7.8,
+        "soundness": 7.7
+      },
+      "prefer": "two",
+      "clear": "clear",
+      "why": "[two] looks and moves like a commercial party game, with furry expressive animals and islands that each play differently. Its belly weight, belly flop and cloud afterlife give it more depth and keep every player busy until the round ends. [one] is tidier, easier to read and friendlier to learn, but it is plainer to look at and leaves knocked-out players waiting.",
+      "worst": {
+        "one": [
+          "Knocked-out players have nothing to do except watch or speed up",
+          "Plainer shading and scenery, with animals mostly seen as small balls from behind",
+          "A script error is logged at a round change"
+        ],
+        "two": [
+          "Computer players on Normal knock a new player out within seconds",
+          "The score card overlaps the next round's title card between rounds",
+          "Large hit flashes and bloom hide the small fighters in a scrum"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has soft furry animals, warm low sun, long shadows, blossom trees and a glowing night island that look like a commercial toy-box game, though big hit flashes and washed-out light sometimes hide the fighters. [one] is clean, bright and very readable with outlined ball animals and YOU tags, but its shading, clouds and scenery are plainer and the animals are mostly seen as small balls from behind.",
+        "motion": "[two] has expressive faces, coloured shove arcs, ground cracks, dust, a wall of fire that closes in, curtain wipes and a podium with a trophy. [one] has good squash, impact stars, parachuted pick-ups, breaking tiles, slow motion and a zoom on the winner, but less character acting.",
+        "play": "[two] adds weight gained from dumplings, an air belly flop, a tilting drum, breaking ice, a sweeping bamboo and knocked-out players who drift as clouds and blow at the others; its computer players hit hard and can end a new player's round in seconds. [one] is immediate and clear with jump, air dash, charged shove and changing islands, but a knocked-out player only watches or presses speed up.",
+        "content": "[two]: at least four distinct islands seen, ten animals (two locked), at least seven pick-ups listed or seen, solo or team sides, a dojo, online rooms, podium and rematch. [one]: five islands seen (sakura, ice, turtle, lava, drum), six pick-ups, at least seven animals with other coats, a five-step practice, online rooms, podium and rematch.",
+        "sound": "[two] plays continuous music and effects at about -21 to -26 dB with peaks of -16 to -20 dB, with a changing pitch centre between scenes and separate volume, music, effects and voice settings. [one] plays music and effects at about -21 to -30 dB with punchier peaks up to -10 dB, one stretch at -36 dB and 63% sounding, and has volume, music and effects sliders.",
+        "interface": "[two] has a splendid title and pause screen, button glyphs that follow the device, remappable buttons and text size, but uneven lobby cards, a help page that scrolls, a small translucent HUD, and a score card that overlaps the next round's card. [one] is more consistent: big clear cards, a one-page help with tabs per device, a bold HUD and a large on-screen keyboard for room codes.",
+        "devices": "Both worked with keyboard and mouse, touch and controller, with matching prompts, and both re-laid themselves out in portrait. [two]'s phone lobby cuts off its options row; [one] has larger coloured touch buttons, a second player on one touch screen and up to three keyboard players offered. Neither was tried at a TV resolution above 1280x720.",
+        "soundness": "[two] showed no script errors and ran at 60 fps (99th percentile 20.6 ms, measured on its results screen); one 30 s screenshot timeout happened while six game windows overloaded the graphics card, so it is not held against it. [one] ran at 60 fps in play with one 82 ms frame and logged one TypeError (reading 'players' of null) at a round change, with no visible harm. Online joining by code worked in both."
+      },
+      "minutes": 14,
+      "tokens": 6085020
+    }
+  ],
+  "total": {
+    "one": 7.45,
+    "two": 7.87
+  }
+}

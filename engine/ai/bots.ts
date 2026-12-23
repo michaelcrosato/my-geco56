@@ -19,6 +19,10 @@ export interface AutopilotOptions {
   /** goTo: beats whoever attacks on the way before it goes on. */
   fight?: boolean
 }
+/** Who was last picked by which computer player in a brawl. */
+const hunted = new WeakMap<Entity, { by: Entity; t: number }>()
+/** Metres added to somebody's distance: the less sharp they are, the more computer players leave people alone at first, and the less they gang up. */
+const manners = (x: Entity, me: Entity, k: number, age: number, now: number) => { const h = hunted.get(x), p = (x as any).player as { bot: boolean } | undefined; return (p && !p.bot ? (1 - k) * (age < 6 ? 9 : 2.5) : 0) + (h && h.by !== me && h.by.alive && now - h.t < 1.5 ? 5 * (1 - 0.6 * k) : 0) }
 export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower'
 export interface BotOptions {
   /** 0 clumsy to 1 sharp. Default from the player's difficulty option, else 0.5. */
@@ -200,12 +204,12 @@ const BOTS: Record<BotKind, Think> = {
   },
   // On a platform: come from the middle, push outwards, and never stand near the edge.
   brawler(a, o, dt, m) {
-    const g = a.g, e = a.e, k = a.skill, i = a.player.input, all = foes(a, o).filter((x) => x.pos.y > e.pos.y - 3), P = g.physics; m.next = (m.next ?? 0) - dt
+    const g = a.g, e = a.e, k = a.skill, i = a.player.input, all = foes(a, o).filter((x) => x.pos.y > e.pos.y - 3), P = g.physics; m.next = (m.next ?? 0) - dt; m.age = (m.age ?? 0) + dt
     const mid = o.middle ? toVec(o.middle, _w) : _w.set(0, 0, 0); if (!o.middle) { const who = g.players.map((p) => p.entity).filter((x) => x?.alive) as Entity[]; for (const x of who) mid.addScaledVector(x.pos, 1 / who.length) }
     const ground = (x: number, z: number) => { const h = P.ground(x, z, e.pos.y + 1, e); return !!h && h.y > e.pos.y - 2.5 }, out = _v.set(e.pos.x - mid.x, 0, e.pos.z - mid.z), v = Math.hypot(e.vel.x, e.vel.z), look = 0.9 + v * 0.3, sx = e.vel.x / (v || 1), sz = e.vel.z / (v || 1)
     if (!ground(e.pos.x, e.pos.z)) { i.set({ dir: { x: -out.x, z: -out.z }, press: g.time - (m.jump ?? -9) > 0.3 && e.vel.y < 0 && g.inputs.index.has('jump') ? (m.jump = g.time, ['jump']) : [], hold: ['jump'].filter((n) => g.inputs.index.has(n)) }); return } // off the edge: back, and jump again if it can
     if (v > 1 && !ground(e.pos.x + sx * look, e.pos.z + sz * look)) { i.set({ dir: { x: -out.x, z: -out.z }, hold: [] }); return }
-    if (m.next <= 0 || !m.foe?.alive) { m.next = 0.8 + (1 - k); const best = all.map((x) => [a.e.dist(x) - Math.hypot(x.pos.x - mid.x, x.pos.z - mid.z) * 0.6 * k + g.range(0, 2), x] as const).sort((p, q) => p[0] - q[0])[0]; m.foe = best?.[1]; const item = nearest(a, g.all(o.collect ?? 'pickup').filter((x) => x.visible !== false)); m.item = item && e.dist(item) < 7 && g.chance(0.5 + 0.3 * k) ? item : undefined }
+    if (m.next <= 0 || !m.foe?.alive) { m.next = 0.8 + (1 - k); const best = all.map((x) => [a.e.dist(x) - Math.hypot(x.pos.x - mid.x, x.pos.z - mid.z) * 0.6 * k + g.range(0, 2) + manners(x, e, k, m.age, g.time), x] as const).sort((p, q) => p[0] - q[0])[0]; m.foe = best?.[1]; if (m.foe) hunted.set(m.foe, { by: e, t: g.time }); const item = nearest(a, g.all(o.collect ?? 'pickup').filter((x) => x.visible !== false)); m.item = item && e.dist(item) < 7 && g.chance(0.5 + 0.3 * k) ? item : undefined }
     if (m.item?.alive) { i.set({ dir: e.dirTo(m.item), hold: [] }); return } const T = m.foe as Entity | undefined; if (!T) { i.set({ dir: { x: -out.x * 0.3, z: -out.z * 0.3 }, hold: [] }); return }
     // With the edge at one's back and somebody coming, the first thing is to get round them and away from it.
     const ol = Math.hypot(out.x, out.z) || 1, ox = out.x / ol, oz = out.z / ol; if (m.next > 0.75 + (1 - k)) m.wary = g.chance(0.45 + 0.5 * k); if (m.wary && ol > 2 && !ground(e.pos.x + ox * 2.6, e.pos.z + oz * 2.6)) { let near: Entity | undefined; for (const x of all) if (e.dist(x) < 4.2 && (x.pos.x - mid.x) * ox + (x.pos.z - mid.z) * oz < ol && (!near || e.dist(x) < e.dist(near))) near = x; if (near) { const side = (near.pos.x - e.pos.x) * -oz + (near.pos.z - e.pos.z) * ox > 0 ? -1 : 1; i.set({ dir: _v.set(-ox - oz * side * 1.1, 0, -oz + ox * side * 1.1).normalize(), hold: [] }); m.charge = 0; return } }

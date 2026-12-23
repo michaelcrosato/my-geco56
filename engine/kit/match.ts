@@ -137,7 +137,7 @@ export class Match {
       const best = Math.max(0, ...this.won.values()), over = o.rounds ? this.n >= o.rounds && [...this.won.values()].filter((v) => v === best).length < 2 : best >= to
       const e: any = by?.entity; if (e?.alive) { e.safe = 99; if (!over) g.fx?.('confetti', e, { scale: 0.8 }); if (e.can?.('cheer')) void e.play('cheer') } g.slowmo?.(0.35, 0.6)
       if (over) { await g.wait(1.1); this.finish([...g.players].sort((a, b) => this.wins(b) - this.wins(a))[0]); return }
-      await g.wait(0.7); g.hud?.standings(by ? `${o.team ? this.side(by) : by.name} takes it!` : 'A draw!', this.table(true, by), { seconds: 2.6 }); await g.wait(2.9)
+      await g.wait(0.7); g.hud?.standings(by ? `${o.team ? this.side(by) : by.name} takes it!` : 'A draw!', this.table(true, by), { seconds: 0 }); await g.wait(2.8); g.hud?.standings(null); await g.wait(0.25)
     }
   }
   /** What is at stake: somebody needs one more. */
