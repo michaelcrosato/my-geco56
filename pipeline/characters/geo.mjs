@@ -93,9 +93,10 @@ export function setWeights(g, i, sum) { const l = [...sum].sort((a, b) => b[1] -
 /**
  * Writes a character: one skeleton, one mesh node per level of detail, one primitive per material, quantised and compressed.
  * levels: [{ name, prims: [{ mat, geo, parts? }] }]   mats: { key: { name, extras, rough, metal, color, emissive, double, alphaTest } }
+ * bind: where the bones were in the body as it was modelled, if not at rest: (rig bone) => [place, turn].
  * bones: rig bones at rest (own positions). sockets: extra nodes [{ name, bone, p, q }].
  */
-export async function writeCharacter(file, { rig, scale = 1, levels, mats, sockets = [], clips = [], alias = {}, joints = [], name, regions, rootName }) {
+export async function writeCharacter(file, { rig, scale = 1, levels, mats, sockets = [], clips = [], alias = {}, joints = [], name, regions, rootName, bind }) {
   const doc = new Document(), root = doc.getRoot(), buffer = doc.createBuffer(), scene = doc.createScene(name)
   doc.createExtension(KHRMeshQuantization).setRequired(true); const mo = doc.createExtension(EXTMeshoptCompression).setRequired(true); mo.setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER })
   // skeleton: the first bone carries the scale, so shared moves fit every height
@@ -108,7 +109,7 @@ export async function writeCharacter(file, { rig, scale = 1, levels, mats, socke
   const used = new Set(); for (const l of levels) for (const p of l.prims) for (let i = 0; i < p.geo.n * 4; i++) if (p.geo.wgt[i] > 0) used.add(p.geo.jnt[i])
   for (const n of joints) used.add(rig.index.get(n)) // bones that must exist in every body of a family
   const skinBones = rig.bones.map((_, i) => i).filter((i) => used.has(i)), slot = new Map(skinBones.map((b, i) => [b, i])), ibm = new Float32Array(skinBones.length * 16), one = new Vector3(1, 1, 1)
-  skinBones.forEach((bi, i) => { const b = rig.bones[bi]; new Matrix4().compose(b.wp, b.wq, one.setScalar(scale)).invert().multiply(deq).toArray(ibm, i * 16) })
+  skinBones.forEach((bi, i) => { const b = rig.bones[bi], [wp, wq] = bind?.(b) ?? [b.wp, b.wq]; new Matrix4().compose(wp, wq, one.setScalar(scale)).invert().multiply(deq).toArray(ibm, i * 16) })
   const skin = skinBones.length ? doc.createSkin(name).setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(ibm).setBuffer(buffer)).setSkeleton(nodes[0]) : null; if (skin) for (const b of skinBones) skin.addJoint(nodes[b])
   const matOf = new Map(), material = (key) => { if (!matOf.has(key)) { const d = mats[key]; if (!d) throw new Error(`no material ${key}`); const m = doc.createMaterial(d.name ?? key).setRoughnessFactor(d.rough ?? 1).setMetallicFactor(d.metal ?? 0).setBaseColorFactor([...(d.color ?? [1, 1, 1]), 1]).setDoubleSided(!!d.double); if (d.emissive) m.setEmissiveFactor(d.emissive); if (d.alphaTest) m.setAlphaMode('MASK').setAlphaCutoff(d.alphaTest); if (d.extras) m.setExtras(d.extras); matOf.set(key, m) } return matOf.get(key) }
   let tris = []
