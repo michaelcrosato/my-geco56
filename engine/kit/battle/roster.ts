@@ -1,6 +1,6 @@
 // Everybody ready to fight: abilities, twelve heroes, fourteen foes and four bosses, each in four casts, and how they think.
 import { fail, suggest } from '../../core/errors'
-import type { Ability, AbilityOptions, BattleState, FighterOptions, Kind } from './rules'
+import type { Ability, AbilityOptions, BattleState, FighterOptions, BattleKind } from './rules'
 import { STATES, THINGS } from './things'
 
 export const ABILITIES: Record<string, AbilityOptions> = {
@@ -105,7 +105,7 @@ export const FIGHTERS: Record<string, FighterOptions & { side: 'hero' | 'foe' | 
   trapper: { side: 'foe', icon: 'web', hp: 5, moves: 4, abilities: ['grab', 'web'], habit: 'trickster', speed: 5 },
   golem: { side: 'foe', icon: 'fist', hp: 10, moves: 2, armour: 1, heavy: 2, tall: 2.5, weak: ['shock'], resists: ['fire', 'poison'], abilities: ['smash'], habit: 'brawler', speed: 1 },
   warlord: { side: 'boss', boss: true, icon: 'crown', hp: 24, moves: 4, armour: 1, heavy: 1, answers: true, tall: 2.5, abilities: ['cleaver', 'sweep', 'rally'], rage: ['crash'], habit: 'boss', speed: 5 },
-  dragon: { side: 'boss', boss: true, icon: 'dragon', hp: 28, moves: 4, armour: 1, heavy: 9, tall: 2.9, resists: ['fire'], weak: ['ice'], abilities: ['claw', 'firebreath'], rage: ['wingbeat'], habit: 'boss', speed: 5 },
+  dragon: { side: 'boss', boss: true, icon: 'dragon', hp: 28, moves: 4, armour: 1, heavy: 9, tall: 1.75, resists: ['fire'], weak: ['ice'], abilities: ['claw', 'firebreath'], rage: ['wingbeat'], habit: 'boss', speed: 5 },
   titan: { side: 'boss', boss: true, icon: 'robot', hp: 28, moves: 3, armour: 2, heavy: 9, tall: 3, weak: ['shock'], resists: ['poison'], abilities: ['shove', 'lance'], rage: ['stomp'], habit: 'boss', speed: 3 },
   lich: { side: 'boss', boss: true, icon: 'skull', hp: 22, moves: 3, tall: 2.4, weak: ['holy', 'fire'], resists: ['ice', 'dark'], abilities: ['darkbolt', 'winter', 'legion'], rage: ['trade'], habit: 'boss', speed: 4 },
   minion: { side: 'other', icon: 'skull', hp: 2, moves: 4, abilities: ['bite'], habit: 'brawler', speed: 3, weak: ['holy'] },
@@ -166,7 +166,7 @@ export const HABITS: Record<string, Habit> = {
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 /** What an ability does, from its parts, in one line. */
-export function describe(a: Ability, kinds: Record<string, Kind> = {}): string {
+export function describe(a: Ability, kinds: Record<string, BattleKind> = {}): string {
   const l: string[] = [], who = a.shape === 'line' ? `all in a line of ${a.size}` : a.shape === 'cone' ? 'all in a cone' : a.shape === 'blast' ? 'all round the spot' : a.shape === 'around' ? 'all around' : a.shape === 'chain' ? `up to ${a.size + 1} foes, from one to the next` : ''
   if (a.warn) l.push('Lands *next turn*'); if (a.leap) l.push(`Jumps up to ${a.max} squares`); if (a.dash) l.push('Runs in a straight line')
   if (a.damage) l.push(`*${a.damage}* damage${who ? ` to ${who}` : ''}`); else if (who && !a.watch && !a.lay) l.push(a.states.length || a.push || a.heal || a.shield ? `Touches ${who.replace('all', 'everybody')}` : ''); if (a.flank) l.push(`+${a.flank} from two sides`)
@@ -187,10 +187,10 @@ export function makeAbility(id: string, all: Record<string, AbilityOptions>): Ab
   if (o.leap && o.damage) a.at = 'free'; return a
 }
 /** Resolves a fighter: whom it is like, what it looks like in this cast. */
-export function makeKind(id: string, own: Record<string, FighterOptions>, cast: BattleWorld): Kind {
+export function makeKind(id: string, own: Record<string, FighterOptions>, cast: BattleWorld): BattleKind {
   let o: FighterOptions = own[id] ?? FIGHTERS[id]; if (!o) known(id, { ...FIGHTERS, ...own }, 'fighter'); if (own[id] && !o.like && FIGHTERS[id]) o = { ...o, like: id }; const looks = CASTS[cast]; let base = own[id] ? '' : id, depth = 0
   while (o.like && depth++ < 5) { const like: string = o.like; if (own[like] && like !== id) o = { ...own[like], ...o, like: own[like].like }; else { base = like; known(like, FIGHTERS, 'fighter'); o = { ...FIGHTERS[like], ...looks[like], ...o, like: undefined } } }
   if (base === id) o = { ...o, ...looks[id], tall: looks[id]?.tall ?? o.tall }; const title = o.title ?? (base ? looks[base]?.title : undefined) ?? id[0].toUpperCase() + id.slice(1)
   if (!o.hp || !(o.hp > 0)) fail(`The fighter "${id}" has no health.`, `Give it hp, or start from a ready one: ${id}: { like: 'knight', … }.`); if (o.habit && !HABITS[o.habit]) fail(`The fighter "${id}" has the habit "${o.habit}", which does not exist.`, suggest(o.habit, Object.keys(HABITS)))
-  return { tall: undefined, icon: 'user', ...o, title, hp: o.hp, moves: o.moves ?? 4, abilities: o.abilities ?? ['sword'], model: o.model ?? 'toy_knight' } as Kind
+  return { tall: undefined, icon: 'user', ...o, title, hp: o.hp, moves: o.moves ?? 4, abilities: o.abilities ?? ['sword'], model: o.model ?? 'toy_knight' } as BattleKind
 }

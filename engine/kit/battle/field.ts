@@ -2,13 +2,13 @@
 import { fail, suggest } from '../../core/errors'
 import { Rng } from '../../core/math'
 import { GROUND, LETTERS, THINGS } from './things'
-import type { Aim, Obj } from './rules'
+import type { Aim, BattleObj } from './rules'
 
 export type BattlePlace = 'pass' | 'village' | 'ruins' | 'forest' | 'harbour' | 'roofs' | 'station' | 'dungeon'
 export const PLACES: BattlePlace[] = ['pass', 'village', 'ruins', 'forest', 'harbour', 'roofs', 'station', 'dungeon']
-export interface Field { cols: number; rows: number; hex: boolean; h: number[]; tile: string[]; obj: (Obj | null)[]; starts: number[]; gates: number[]; posts: number[]; exits: number[]; holds: number[]; keep: number[]; guests: number[]; named: [string, number][]; rim: boolean }
+export interface Field { cols: number; rows: number; hex: boolean; h: number[]; tile: string[]; obj: (BattleObj | null)[]; starts: number[]; gates: number[]; posts: number[]; exits: number[]; holds: number[]; keep: number[]; guests: number[]; named: [string, number][]; rim: boolean }
 const blank = (cols: number, rows: number, hex: boolean): Field => ({ cols, rows, hex, h: new Array(cols * rows).fill(0), tile: new Array(cols * rows).fill('.'), obj: new Array(cols * rows).fill(null), starts: [], gates: [], posts: [], exits: [], holds: [], keep: [], guests: [], named: [], rim: false })
-const put = (k: string): Obj => ({ k, hp: THINGS[k].hp })
+const put = (k: string): BattleObj => ({ k, hp: THINGS[k].hp })
 
 /** Reads rows of letters. One sign a square ('.', 'T', a digit for bare ground so high), or two with spaces between: '2T 0. 1P'. */
 export function readField(map: string[], heights: string[] | undefined, legend: Record<string, string>, fighters: Record<string, unknown>, hex: boolean): Field {

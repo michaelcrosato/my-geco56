@@ -146,28 +146,28 @@ export interface FighterOptions {
   /** A recorded voice (docs: story). */
   voice?: string
 }
-export type Kind = Omit<FighterOptions, 'hp' | 'moves' | 'abilities'> & { hp: number; moves: number; abilities: string[]; title: string }
+export type BattleKind = Omit<FighterOptions, 'hp' | 'moves' | 'abilities'> & { hp: number; moves: number; abilities: string[]; title: string }
 export interface Ability extends AbilityOptions { id: string; label: string; min: number; max: number; at: NonNullable<AbilityOptions['at']>; shape: BattleShape; size: number; states: [BattleState, number][]; mine: [BattleState, number][] }
 
-export type Side = 'hero' | 'foe'
-export interface Unit {
-  id: number; k: string; side: Side; i: number; hp: number; max: number; face: number; name: string
+export type BattleSide = 'hero' | 'foe'
+export interface BattleUnit {
+  id: number; k: string; side: BattleSide; i: number; hp: number; max: number; face: number; name: string
   /** Squares left to walk. */ left: number; /** Actions left. */ act: number; ans: boolean; watch: number; shield: number; energy: number
   cd: Record<string, number>; used: Record<string, number>; st: Partial<Record<BattleState, number>>; more: string[]; hpMore: number; power: number
   down?: boolean; dead?: boolean; gone?: boolean; raged?: boolean; by?: number; awake?: boolean; from?: number; owner?: number
 }
-export interface Mark { by: number; ab: string; at: number; from: number; cells: number[] }
-export interface Obj { k: string; hp: number; open?: boolean }
-export interface Wave { turn: number; foes: string[]; text?: string; seen?: boolean }
+export interface BattleMark { by: number; ab: string; at: number; from: number; cells: number[] }
+export interface BattleObj { k: string; hp: number; open?: boolean }
+export interface BattleComing { turn: number; foes: string[]; text?: string; seen?: boolean }
 export type Aim = 'beat' | 'boss' | 'reach' | 'escort' | 'protect' | 'hold' | 'last' | 'break'
 export interface BattleData {
-  cols: number; rows: number; hex: boolean; rim: boolean; h: number[]; tile: string[]; obj: (Obj | null)[]; fire: number[]; smoke: number[]; units: Unit[]; marks: Mark[]; wind: number; turn: number; /** Whose turn it is. */ side: Side; seed: number; rng: number; nid: number
-  aim: Aim; turns: number; held: number; exits: number[]; holds: number[]; keep: number[]; starts: number[]; gates: number[]; waves: Wave[]; level: number; luck: boolean
+  cols: number; rows: number; hex: boolean; rim: boolean; h: number[]; tile: string[]; obj: (BattleObj | null)[]; fire: number[]; smoke: number[]; units: BattleUnit[]; marks: BattleMark[]; wind: number; turn: number; /** Whose turn it is. */ side: BattleSide; seed: number; rng: number; nid: number
+  aim: Aim; turns: number; held: number; exits: number[]; holds: number[]; keep: number[]; starts: number[]; gates: number[]; waves: BattleComing[]; level: number; luck: boolean
   over: '' | 'won' | 'lost'; why: string; kills: number; falls: number; fallen: number; broke: number; hurt: number; saved: number; leaks: number
 }
 export interface BattleEvent { t: 'turn' | 'walk' | 'use' | 'hit' | 'miss' | 'push' | 'bump' | 'fall' | 'die' | 'down' | 'heal' | 'shield' | 'state' | 'swap' | 'leap' | 'thing' | 'tree' | 'fire' | 'out' | 'smoke' | 'tile' | 'spawn' | 'mark' | 'raise' | 'exit' | 'rage' | 'wave' | 'again' | 'boom' | 'slide' | 'over'; id?: number; i?: number; [k: string]: any }
-export interface Order { /** Who. */ id: number; /** Where it walks first. */ to?: number; /** Which ability. */ use?: string; /** At which square. */ at?: number }
-export interface Odds { p: number; n: number; parts: [string, number][] }
+export interface BattleOrder { /** Who. */ id: number; /** Where it walks first. */ to?: number; /** Which ability. */ use?: string; /** At which square. */ at?: number }
+export interface BattleOdds { p: number; n: number; parts: [string, number][] }
 
 const SQ: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]]
 const GAP = (t: string) => t === '#' || t === '~'
@@ -178,7 +178,7 @@ export class BattleRules {
   /** What happened since you last emptied it, for the picture. */ ev: BattleEvent[] = []
   /** Foreseeing: every blow with a chance lands. */ sure = false
   private vis: Int8Array; /** @internal places of the squares */ geo: { x: Float64Array; y: Float64Array; next: Int16Array[] }
-  constructor(/** All that is saved. */ public S: BattleData, readonly kinds: Record<string, Kind>, readonly abilities: Record<string, Ability>, share?: BattleRules) {
+  constructor(/** All that is saved. */ public S: BattleData, readonly kinds: Record<string, BattleKind>, readonly abilities: Record<string, Ability>, share?: BattleRules) {
     const N = S.cols * S.rows; this.vis = share?.vis ?? new Int8Array(N * N); this.geo = share?.geo ?? BattleRules.lay(S)
   }
   private static lay(S: BattleData) {
@@ -210,25 +210,25 @@ export class BattleRules {
   cellsWithin(i: number, n: number, self = true): number[] { const l: number[] = []; for (let j = 0; j < this.S.h.length; j++) if ((self || j !== i) && this.dist(i, j) <= n + 0.05) l.push(j); return l }
 
   // ---- who
-  def(u: Unit): Kind { return this.kinds[u.k] }
-  live(u: Unit) { return !u.dead && !u.down && !u.gone }
+  def(u: BattleUnit): BattleKind { return this.kinds[u.k] }
+  live(u: BattleUnit) { return !u.dead && !u.down && !u.gone }
   unit(id: number) { return this.S.units.find((u) => u.id === id)! }
-  on(i: number): Unit | undefined { for (const u of this.S.units) if (u.i === i && !u.dead && !u.down && !u.gone) return u; return undefined }
+  on(i: number): BattleUnit | undefined { for (const u of this.S.units) if (u.i === i && !u.dead && !u.down && !u.gone) return u; return undefined }
   fallenAt(i: number) { return this.S.units.find((u) => u.down && u.i === i) }
-  team(side: Side) { return this.S.units.filter((u) => u.side === side && this.live(u)) }
+  team(side: BattleSide) { return this.S.units.filter((u) => u.side === side && this.live(u)) }
   /** Heroes who can fight. */
   fighters() { return this.team('hero').filter((u) => !this.def(u).guest && !u.owner) }
-  can(u: Unit) { return this.live(u) && !u.st.stun && !u.st.freeze && !u.st.sleep }
-  list(u: Unit): Ability[] { return [...this.def(u).abilities, ...u.more].map((n) => this.abilities[n]).filter(Boolean) }
-  basic(u: Unit): Ability | undefined { return this.list(u)[0] }
+  can(u: BattleUnit) { return this.live(u) && !u.st.stun && !u.st.freeze && !u.st.sleep }
+  list(u: BattleUnit): Ability[] { return [...this.def(u).abilities, ...u.more].map((n) => this.abilities[n]).filter(Boolean) }
+  basic(u: BattleUnit): Ability | undefined { return this.list(u)[0] }
   /** Why an ability cannot be used now, or ''. */
-  blocked(u: Unit, ab: Ability): string {
+  blocked(u: BattleUnit, ab: Ability): string {
     if (!this.can(u)) return u.st.freeze ? 'Frozen' : u.st.sleep ? 'Asleep' : 'Stunned'
     if (!ab.free && u.act <= 0) return 'Has acted'; const w = u.cd[ab.id] ?? 0; if (w > 0) return w === 1 ? 'Ready next turn' : `Ready in ${w} turns`
     if (ab.uses && (u.used[ab.id] ?? 0) >= ab.uses) return 'Used up'; if (ab.cost && u.energy < ab.cost) return `Needs ${ab.cost} energy`; return ''
   }
-  aura(u: Unit, k: 'moves' | 'power' | 'armour') { let n = 0; for (const v of this.S.units) if (v.side === u.side && v !== u && !v.dead && !v.down && !v.gone) { const a = this.kinds[v.k].aura; if (a?.[k] && this.within(v.i, u.i, a.r)) n = Math.max(n, a[k]!) } return n }
-  speed(u: Unit) { return u.st.root || !this.can(u) ? 0 : Math.max(1, this.def(u).moves + this.aura(u, 'moves') - (u.st.slow ? 2 : 0) + (u.st.haste ? 2 : 0)) }
+  aura(u: BattleUnit, k: 'moves' | 'power' | 'armour') { let n = 0; for (const v of this.S.units) if (v.side === u.side && v !== u && !v.dead && !v.down && !v.gone) { const a = this.kinds[v.k].aura; if (a?.[k] && this.within(v.i, u.i, a.r)) n = Math.max(n, a[k]!) } return n }
+  speed(u: BattleUnit) { return u.st.root || !this.can(u) ? 0 : Math.max(1, this.def(u).moves + this.aura(u, 'moves') - (u.st.slow ? 2 : 0) + (u.st.haste ? 2 : 0)) }
 
   // ---- the ground
   thing(i: number): Thing | undefined { const o = this.S.obj[i]; return o ? THINGS[o.k] : undefined }
@@ -239,12 +239,12 @@ export class BattleRules {
   burns(i: number) { const S = this.S; if (i < 0 || S.fire[i] > 0) return false; const t = S.tile[i]; return t === 'g' || t === 'o' || t === '=' || !!(S.obj[i] && THINGS[S.obj[i]!.k].burns) }
   ramp(i: number) { return this.S.tile[i] === '/' }
   /** What one step costs; 99 is too steep. */
-  step(u: Unit, a: number, b: number): number {
+  step(u: BattleUnit, a: number, b: number): number {
     const S = this.S, D = this.def(u), dh = S.h[b] - S.h[a]; if (D.flies) return 1; const t = S.tile[b]; if (t === '#' || (t === '~' && !D.swims)) return 99
     let c = dh === 1 && !this.ramp(b) && !this.ramp(a) ? 2 : 1; if (Math.abs(dh) > 1 && !D.climbs) return dh < 0 && dh >= -2 ? 1 : 99; if ((t === '-' && !D.swims) || t === 's') c++; return c
   }
   /** Ways from a square. through: also past people and what can be broken, at a price, to see where the shortest way would lie. */
-  flood(u: Unit, from: number, max: number, through = false): { cost: Float64Array; prev: Int16Array } {
+  flood(u: BattleUnit, from: number, max: number, through = false): { cost: Float64Array; prev: Int16Array } {
     const S = this.S, N = S.h.length, cost = new Float64Array(N).fill(1e9), prev = new Int16Array(N).fill(-1), done = new Uint8Array(N), open = [from], foe = u.side === 'foe', D = this.def(u), who = new Int8Array(N); cost[from] = 0
     for (const v of S.units) if (v !== u && !v.dead && !v.down && !v.gone) who[v.i] = v.side === u.side ? 1 : 2
     while (open.length) {
@@ -263,7 +263,7 @@ export class BattleRules {
   marked(i: number) { return this.S.marks.some((m) => m.cells.includes(i)) }
   way(prev: Int16Array, to: number) { const p = [to]; while (prev[p[0]] >= 0) p.unshift(prev[p[0]]); return p }
   /** Where somebody can walk now, and how. */
-  reach(u: Unit) { const n = this.can(u) ? Math.min(u.left, u.st.root ? 0 : 99) : 0, f = this.flood(u, u.i, n), cells: number[] = []; if (n > 0) for (let i = 0; i < f.cost.length; i++) if (f.cost[i] > 0 && f.cost[i] < 1e8 && !this.S.obj[i] && !this.on(i)) cells.push(i); else if (f.cost[i] > 0 && f.cost[i] < 1e8 && this.S.obj[i]?.open && !this.on(i)) cells.push(i); return { cells, ...f } }
+  reach(u: BattleUnit) { const n = this.can(u) ? Math.min(u.left, u.st.root ? 0 : 99) : 0, f = this.flood(u, u.i, n), cells: number[] = []; if (n > 0) for (let i = 0; i < f.cost.length; i++) if (f.cost[i] > 0 && f.cost[i] < 1e8 && !this.S.obj[i] && !this.on(i)) cells.push(i); else if (f.cost[i] > 0 && f.cost[i] < 1e8 && this.S.obj[i]?.open && !this.on(i)) cells.push(i); return { cells, ...f } }
 
   // ---- seeing and hitting
   sight(a: number, b: number): boolean {
@@ -289,9 +289,9 @@ export class BattleRules {
     return out
   }
   /** Is somebody turned towards a square? */
-  faces(u: Unit, i: number) { return this.dirTo(u.i, i) === u.face }
+  faces(u: BattleUnit, i: number) { return this.dirTo(u.i, i) === u.face }
   /** Chance and damage of a blow, with the reasons. */
-  odds(a: Unit, b: Unit, ab: Ability, from = a.i, to = b.i): Odds {
+  odds(a: BattleUnit, b: BattleUnit, ab: Ability, from = a.i, to = b.i): BattleOdds {
     const S = this.S, A = this.def(a), B = this.def(b), D = this.dist(from, to), far = ab.max > 1 && D > 1.5, up = S.h[from] - S.h[to], shot = far && !ab.over, parts: [string, number][] = []; let p = ab.hit ?? (ab.max > 1 && !ab.element && !ab.over ? 90 : 100), n = (ab.damage ?? 0)
     if (!n) return { p: 100, n: 0, parts }; const base = p, add = (t: string, k: number) => { if (k) { p += k; parts.push([t, k]) } }, harm = (t: string, k: number) => { if (k) { n += k; parts.push([t, k]) } }
     n += a.power + (A.power ?? 0) + this.aura(a, 'power') + (a.st.strong ? 1 : 0); if (ab.flank) { const d = this.dirTo(from, to), o = this.near(from, to) ? this.go(to, d) : -1, v = o >= 0 ? this.on(o) : undefined; if (v && v.side === a.side && v !== a) harm('From two sides', ab.flank) }
@@ -307,7 +307,7 @@ export class BattleRules {
 
   // ---- aiming
   /** May this ability be aimed at that square from there? */
-  aimable(u: Unit, ab: Ability, at: number, from = u.i): boolean {
+  aimable(u: BattleUnit, ab: Ability, at: number, from = u.i): boolean {
     if (at < 0) return false; if (ab.at === 'self') return at === from
     if (ab.shape === 'line' || ab.shape === 'cone') { for (let d = 0; d < this.dirs; d++) if (this.go(from, d) === at) return true; return false }
     if (ab.shape === 'around' && !ab.leap) return at === from
@@ -319,10 +319,10 @@ export class BattleRules {
     return ab.over || ab.leap || ab.max <= 1.5 || this.sight(from, at)
   }
   /** Where a dash along a straight line ends, beside its target; -1: no way. */
-  private lane(u: Unit, from: number, at: number): number { const d = this.dirTo(from, at); let i = from; for (let k = 0; k < 12; k++) { const j = this.go(i, d); if (j === at) return i; if (j < 0 || !this.free(j) || this.step(u, i, j) > 9) return -1; i = j } return -1 }
-  aims(u: Unit, ab: Ability, from = u.i): number[] { const l: number[] = []; if (ab.at === 'self' || (ab.shape === 'around' && !ab.leap)) return [from]; for (let i = 0; i < this.S.h.length; i++) if (this.aimable(u, ab, i, from)) l.push(i); return l }
+  private lane(u: BattleUnit, from: number, at: number): number { const d = this.dirTo(from, at); let i = from; for (let k = 0; k < 12; k++) { const j = this.go(i, d); if (j === at) return i; if (j < 0 || !this.free(j) || this.step(u, i, j) > 9) return -1; i = j } return -1 }
+  aims(u: BattleUnit, ab: Ability, from = u.i): number[] { const l: number[] = []; if (ab.at === 'self' || (ab.shape === 'around' && !ab.leap)) return [from]; for (let i = 0; i < this.S.h.length; i++) if (this.aimable(u, ab, i, from)) l.push(i); return l }
   /** The squares it takes in when aimed there. */
-  area(u: Unit, ab: Ability, at: number, from = u.i): number[] {
+  area(u: BattleUnit, ab: Ability, at: number, from = u.i): number[] {
     const S = this.S, l: number[] = []
     if (ab.shape === 'line') { const d = this.dirTo(from, at); let i = from; for (let k = 0; k < ab.size; k++) { i = this.go(i, d); if (i < 0 || S.h[i] > S.h[from] + 1) break; l.push(i); if (this.tall(i)) break } return l }
     if (ab.shape === 'cone') { const { x, y } = this.geo, d = this.dirTo(from, at), w = Math.PI * 2 * d / this.dirs, ax = Math.sin(w), ay = -Math.cos(w); for (let i = 0; i < S.h.length; i++) { const dx = x[i] - x[from], dy = y[i] - y[from], f = dx * ax + dy * ay, s = Math.abs(dx * ay - dy * ax); if (f > 0.5 && f <= ab.size + 0.1 && s / f <= 0.6 && this.sight(from, i)) l.push(i) } return l }
@@ -334,13 +334,13 @@ export class BattleRules {
 
   // ---- doing
   /** Carries out an order: walks, then uses. Returns what happened; false if it is against the rules. */
-  act(o: Order): BattleEvent[] | false {
+  act(o: BattleOrder): BattleEvent[] | false {
     const S = this.S, u = this.unit(o.id); if (S.over || !u || !this.live(u) || u.side !== S.side) return false; const n = this.ev.length
     if (o.to !== undefined && o.to !== u.i) { const r = this.reach(u); if (!r.cells.includes(o.to)) return false; const w = this.way(r.prev, o.to), c = r.cost[o.to]; this.walk(u, w); u.left = Math.max(0, u.left - Math.round(c)); if (!this.live(u) || S.over || (u.i !== o.to && o.use)) { this.judge(); return this.ev.slice(n) } }
     if (o.use) { const ab = this.abilities[o.use]; if (!ab || !this.list(u).includes(ab) || this.blocked(u, ab)) return false; const at = o.at ?? u.i; if (!this.aimable(u, ab, at)) return false; this.use(u, ab, at) }
     this.judge(); return this.ev.slice(n)
   }
-  private walk(u: Unit, path: number[], how = '') {
+  private walk(u: BattleUnit, path: number[], how = '') {
     const S = this.S; let from = 0
     const say = (to: number) => { if (to > from) this.emit('walk', { id: u.id, path: path.slice(from, to + 1), how }); from = to }
     for (let k = 1; k < path.length; k++) {
@@ -354,12 +354,12 @@ export class BattleRules {
     }
     say(path.length - 1); this.arrive(u)
   }
-  private arrive(u: Unit) {
+  private arrive(u: BattleUnit) {
     const S = this.S; if (!this.live(u)) return
     if (u.side === 'hero' ? S.exits.includes(u.i) && (S.aim === 'reach' || (S.aim === 'escort' && this.def(u).guest)) : S.starts.includes(u.i) && this.def(u).habit === 'runner') { u.gone = true; if (u.side === 'hero') S.saved++; else S.leaks++; this.emit('exit', { id: u.id, i: u.i }) }
   }
   /** Uses an ability. The rules have been checked before. */
-  use(u: Unit, ab: Ability, at: number, landed = false) {
+  use(u: BattleUnit, ab: Ability, at: number, landed = false) {
     const S = this.S; delete u.st.hidden
     if (!landed) { if (!ab.free) u.act = 0; if (ab.wait) u.cd[ab.id] = ab.wait; if (ab.uses) u.used[ab.id] = (u.used[ab.id] ?? 0) + 1; if (ab.cost) u.energy -= ab.cost }
     if (at !== u.i) u.face = this.dirTo(u.i, at)
@@ -369,7 +369,7 @@ export class BattleRules {
     if (ab.leap) { u.i = at; this.emit('leap', { id: u.id, from, i: at }); if (S.fire[at] > 0 && !this.def(u).flies) this.hurt(u, 1, 'fire'); if (this.live(u)) this.arrive(u) }
     if (ab.dash) { const e = this.lane(u, from, at); if (e >= 0 && e !== from) { const w = [from]; let i = from; while (i !== e) { i = this.go(i, this.dirTo(from, at)); w.push(i) } this.walk(u, w, 'dash') } if (!this.live(u)) return }
     for (const [k, n] of ab.mine) this.give(u, k, n, u); if (ab.watch) u.watch = ab.watch
-    const shape = ab.shape, d0 = this.dirTo(from, at), foes: Unit[] = [], out = ab.push && (shape === 'blast' || shape === 'around') ? (i: number) => (i === (ab.leap ? u.i : at) ? d0 : this.dirTo(ab.leap || shape === 'around' ? u.i : at, i)) : () => (shape === 'line' || shape === 'cone' ? d0 : -1)
+    const shape = ab.shape, d0 = this.dirTo(from, at), foes: BattleUnit[] = [], out = ab.push && (shape === 'blast' || shape === 'around') ? (i: number) => (i === (ab.leap ? u.i : at) ? d0 : this.dirTo(ab.leap || shape === 'around' ? u.i : at, i)) : () => (shape === 'line' || shape === 'cone' ? d0 : -1)
     // Water carries lightning to everybody who stands in it.
     if (ab.element === 'shock') for (const i of cells.slice()) if (S.tile[i] === '-' || S.tile[i] === '~') for (const j of this.cellsWithin(i, 2)) if ((S.tile[j] === '-' || S.tile[j] === '~') && !cells.includes(j) && this.on(j)) cells.push(j)
     // The farthest first, so that a row of people pushed one way does not stumble over itself.
@@ -390,33 +390,33 @@ export class BattleRules {
     if (ab.damage && !landed) for (const v of foes) if (this.live(u) && this.live(v) && v.side !== u.side && this.answers(v, u)) { v.ans = false; const b = this.basic(v)!; v.face = this.dirTo(v.i, u.i); this.emit('use', { id: v.id, ab: b.id, i: u.i, cells: [u.i], answer: true }); this.strike(v, u, b) }
   }
   /** Would b strike back at a? */
-  answers(b: Unit, a: Unit, aAt = a.i, bAt = b.i) { const ab = this.basic(b); return !!this.def(b).answers && b.ans && this.can(b) && !!ab?.damage && !ab.warn && ab.shape === 'one' && this.within(bAt, aAt, ab.max) && !(ab.min > 1 && this.within(bAt, aAt, ab.min - 1)) && (ab.max <= 1.5 ? Math.abs(this.S.h[aAt] - this.S.h[bAt]) <= 1 : this.sight(bAt, aAt)) }
+  answers(b: BattleUnit, a: BattleUnit, aAt = a.i, bAt = b.i) { const ab = this.basic(b); return !!this.def(b).answers && b.ans && this.can(b) && !!ab?.damage && !ab.warn && ab.shape === 'one' && this.within(bAt, aAt, ab.max) && !(ab.min > 1 && this.within(bAt, aAt, ab.min - 1)) && (ab.max <= 1.5 ? Math.abs(this.S.h[aAt] - this.S.h[bAt]) <= 1 : this.sight(bAt, aAt)) }
   /** One blow at one fighter: chance, damage, states, shoves. Did it land? */
-  private strike(a: Unit, v: Unit, ab: Ability, dir = -1, from = a.i): boolean {
+  private strike(a: BattleUnit, v: BattleUnit, ab: Ability, dir = -1, from = a.i): boolean {
     const q = this.odds(a, v, ab, a.i), hit = this.sure ? q.p > 0 : q.p >= 100 || this.rand() * 100 < q.p; if (!hit) { const c = this.cover(a.i, v.i); this.emit('miss', { id: v.id, by: a.id, p: q.p, i: c.i }); return false }
     if (a.side !== v.side) { a.by = v.id; v.by = a.id } if (v.st.sleep) { delete v.st.sleep; this.emit('state', { id: v.id, k: 'sleep', n: 0 }) }
     if (ab.damage) this.hurt(v, q.n, ab.element ?? 'blow', a, q.p); if (this.live(v)) for (const [k, n] of ab.states) this.give(v, k, n, a)
     if (this.live(v) && ab.push) this.push(v, dir >= 0 ? dir : this.dirTo(from === v.i ? a.i : a.i, v.i), ab.push, a); if (this.live(v) && ab.pull) this.push(v, this.dirTo(v.i, a.i), Math.min(ab.pull, Math.ceil(this.dist(v.i, a.i) - 1.05)), a); return true
   }
-  hurt(v: Unit, n: number, kind = 'blow', by?: Unit, p = 100) {
+  hurt(v: BattleUnit, n: number, kind = 'blow', by?: BattleUnit, p = 100) {
     const S = this.S; if (!this.live(v)) return; const s = Math.min(v.shield, n); v.shield -= s; n -= s; v.hp -= n; if (v.side === 'hero') S.hurt += n; if (v.st.freeze && n > 0 && kind !== 'fire' && by) { delete v.st.freeze; this.emit('state', { id: v.id, k: 'freeze', n: 0 }) }
     this.emit('hit', { id: v.id, n, block: s, left: Math.max(0, v.hp), kind, by: by?.id, p }); v.awake = true
     if (v.hp <= 0) this.end(v, kind, by); else { const D = this.def(v); if (D.rage && !v.raged && v.hp <= v.max / 2) { v.raged = true; v.more = [...v.more, ...D.rage]; delete v.st.freeze; delete v.st.stun; this.emit('rage', { id: v.id }) } }
   }
-  private end(v: Unit, kind: string, by?: Unit) {
+  private end(v: BattleUnit, kind: string, by?: BattleUnit) {
     const S = this.S, D = this.def(v); v.hp = 0; S.marks = S.marks.filter((m) => m.by !== v.id)
     if (v.side === 'hero' && !v.owner && !D.guest) { v.down = true; S.fallen++; v.st = {}; v.watch = 0; v.shield = 0; if (this.gap(v.i) || S.obj[v.i]) { const b = this.nearest(v.from ?? v.i); if (b >= 0) v.i = b } this.emit('down', { id: v.id, i: v.i, kind }) }
     else { v.dead = true; if (v.side === 'foe') { S.kills++; if (kind === 'fall') S.falls++ } this.emit('die', { id: v.id, i: v.i, kind, by: by?.id }); if (D.bursts && kind !== 'fall') { const ab = this.abilities[D.bursts]; if (ab) { this.emit('boom', { i: v.i, id: v.id }); for (const i of this.area(v, { ...ab, shape: 'blast' }, v.i)) this.blow(i, v.i, ab.damage ?? 2, ab.element === 'fire' || ab.lay === 'fire') } } }
   }
-  heal(v: Unit, n: number) { const k = Math.min(n, v.max - v.hp); v.hp += k; this.emit('heal', { id: v.id, n: k, left: v.hp }) }
-  give(v: Unit, k: BattleState, n: number, by?: Unit) {
+  heal(v: BattleUnit, n: number) { const k = Math.min(n, v.max - v.hp); v.hp += k; this.emit('heal', { id: v.id, n: k, left: v.hp }) }
+  give(v: BattleUnit, k: BattleState, n: number, by?: BattleUnit) {
     if (!STATES[k]) fail(`A battle has no state "${k}".`, `It has: ${Object.keys(STATES).join(', ')}.`); const D = this.def(v); if ((k === 'burn' && (D.resists?.includes('fire') || this.S.tile[v.i] === '-')) || (k === 'freeze' && D.resists?.includes('ice')) || (k === 'poison' && D.resists?.includes('poison'))) return
     if (D.boss && (k === 'freeze' || k === 'sleep' || k === 'stun')) k = 'slow'; if (k === 'burn' && v.st.freeze) { delete v.st.freeze; this.emit('state', { id: v.id, k: 'freeze', n: 0 }); return } if (k === 'freeze') delete v.st.burn
     // Whoever is stopped loses what it was about to do.
     if (k === 'freeze' || k === 'stun' || k === 'sleep') { v.watch = 0; this.S.marks = this.S.marks.filter((m) => m.by !== v.id) } if (k === 'taunt') v.by = by?.id; v.st[k] = Math.max(v.st[k] ?? 0, n); this.emit('state', { id: v.id, k, n })
   }
   /** Throws somebody n squares: off cliffs, into walls, friends, fire and water. */
-  push(v: Unit, d: number, n: number, by?: Unit) {
+  push(v: BattleUnit, d: number, n: number, by?: BattleUnit) {
     const S = this.S, D = this.def(v); n -= D.heavy ?? 0; if (n <= 0) { if (D.heavy) this.emit('bump', { id: v.id, i: v.i, firm: true }); return } v.watch = 0
     for (let k = 0; k < n; k++) {
       const a = v.i, b = this.go(a, d)
@@ -431,14 +431,14 @@ export class BattleRules {
     }
     this.land(v)
   }
-  private land(v: Unit) { const S = this.S; if (!this.live(v)) return; if (this.gap(v.i) && !this.def(v).flies && !(S.tile[v.i] === '~' && this.def(v).swims)) { this.emit('fall', { id: v.id, i: v.i, d: v.face, water: S.tile[v.i] === '~' }); this.drown(v) } else this.arrive(v) }
+  private land(v: BattleUnit) { const S = this.S; if (!this.live(v)) return; if (this.gap(v.i) && !this.def(v).flies && !(S.tile[v.i] === '~' && this.def(v).swims)) { this.emit('fall', { id: v.id, i: v.i, d: v.face, water: S.tile[v.i] === '~' }); this.drown(v) } else this.arrive(v) }
   /** Into a drop or deep water: the end, except for bosses, who climb out again. */
-  private drown(v: Unit, by?: Unit) { const S = this.S; if (this.def(v).boss) { const b = this.nearest(v.from ?? v.i); if (b >= 0) { v.i = b; if (v.side === 'foe') S.falls++; this.hurt(v, 5, 'drop', by); if (this.live(v)) this.emit('leap', { id: v.id, from: -1, i: b }); return } } v.hp = 0; this.end(v, 'fall', by) }
+  private drown(v: BattleUnit, by?: BattleUnit) { const S = this.S; if (this.def(v).boss) { const b = this.nearest(v.from ?? v.i); if (b >= 0) { v.i = b; if (v.side === 'foe') S.falls++; this.hurt(v, 5, 'drop', by); if (this.live(v)) this.emit('leap', { id: v.id, from: -1, i: b }); return } } v.hp = 0; this.end(v, 'fall', by) }
   nearest(i: number): number { let best = -1, bd = 1e9; for (let j = 0; j < this.S.h.length; j++) if (this.free(j) && !this.S.fire[j]) { const d = this.dist(i, j) + Math.abs(this.S.h[i] - this.S.h[j]) * 0.6; if (d < bd) { bd = d; best = j } } return best }
 
   // ---- things and elements
   /** Somebody is thrown against a thing. */
-  private shoveInto(i: number, d: number, by?: Unit) { const o = this.S.obj[i]!; if (THINGS[o.k].rolls) this.shove(i, d, by); else this.bash(i, 2, d) }
+  private shoveInto(i: number, d: number, by?: BattleUnit) { const o = this.S.obj[i]!; if (THINGS[o.k].rolls) this.shove(i, d, by); else this.bash(i, 2, d) }
   private bash(i: number, n: number, d: number, fire = false) {
     const S = this.S, o = S.obj[i]; if (!o) return; const T = THINGS[o.k]; if (T.rolls) { this.shove(i, d); return } if (T.hp > 90) { if (o.k === 'brazier') { const j = this.go(i, d); this.light(i); if (j >= 0) this.light(j) } return }
     o.hp -= n; if (o.hp > 0) { this.emit('thing', { i, k: o.k, hp: o.hp, d }); return } S.obj[i] = null; S.broke++; this.changed(); this.emit('thing', { i, k: o.k, gone: true, d }); if (S.keep.includes(i) && S.aim === 'break') S.saved++
@@ -459,7 +459,7 @@ export class BattleRules {
     for (const c of cells.slice().reverse()) { S.fire[c] = 0; if (S.obj[c] && THINGS[S.obj[c]!.k].hp < 9) this.bash(c, 9, low); const v = this.on(c); if (v) { this.hurt(v, 2, 'snow'); if (this.live(v)) this.push(v, low, 2) } if (S.tile[c] === '.' || S.tile[c] === ',') { S.tile[c] = 's'; this.emit('tile', { i: c, to: 's' }) } } this.changed()
   }
   /** A boulder or barrel starts rolling. */
-  private shove(i: number, d: number, by?: Unit) {
+  private shove(i: number, d: number, by?: BattleUnit) {
     const S = this.S, o = S.obj[i]; if (!o || d < 0) return; if (!THINGS[o.k].rolls) return; const way = [i]; let j = i; S.obj[i] = null; const boom = !!THINGS[o.k].boom
     for (let n = 0; n < 6; n++) { const b = this.go(j, d); if (b < 0) break; if (S.h[b] > S.h[j] || (S.obj[b] && !S.obj[b]!.open)) { if (S.obj[b] && !THINGS[S.obj[b]!.k].rolls) this.bash(b, 4, d); break } way.push(j = b); const v = this.on(b); if (v) { this.hurt(v, boom ? 1 : 4, 'crush', by); if (this.live(v)) { way.pop(); j = way[way.length - 1]; break } } if (this.gap(b)) break; if (!boom && n > 2 && S.h[b] === S.h[way[way.length - 2]]) break }
     this.emit('thing', { i, k: o.k, roll: way }); if (this.gap(j)) { this.emit('thing', { i: j, k: o.k, gone: true, sunk: true }) } else if (!S.obj[j] && !this.on(j)) S.obj[j] = o; this.changed()
@@ -477,30 +477,30 @@ export class BattleRules {
 
   // ---- turns
   /** Makes a fighter and puts it on a square, or the free one nearest to it. */
-  add(k: string, side: Side, i: number, o: Partial<Unit> = {}): Unit | null {
+  add(k: string, side: BattleSide, i: number, o: Partial<BattleUnit> = {}): BattleUnit | null {
     if (!this.kinds[k]) fail(`A battle has no fighter "${k}".`, `It has: ${Object.keys(this.kinds).join(', ')}.`); const D = this.kinds[k], S = this.S; if (!this.free(i) && !(D.flies && i >= 0 && !this.on(i) && !S.obj[i])) i = this.nearest(i); if (i < 0) return null
     const hard = side === 'foe' ? (S.level === 2 ? Math.max(1, Math.round(D.hp * 0.15)) : S.level === 0 ? -Math.round(D.hp * 0.15) : 0) : S.level === 0 && !D.guest ? 2 : 0, hp = Math.max(1, D.hp + hard + (o.hpMore ?? 0))
-    const u: Unit = { id: S.nid++, k, side, i, hp, max: hp, face: side === 'hero' ? 0 : this.dirs / 2, name: D.name ?? D.title, left: 0, act: 0, ans: true, watch: 0, shield: 0, energy: D.energy ?? 3, cd: {}, used: {}, st: {}, more: [], hpMore: 0, power: 0, ...o }; u.hp = Math.min(u.hp, u.max); u.left = this.speed(u); u.act = 1; S.units.push(u); return u
+    const u: BattleUnit = { id: S.nid++, k, side, i, hp, max: hp, face: side === 'hero' ? 0 : this.dirs / 2, name: D.name ?? D.title, left: 0, act: 0, ans: true, watch: 0, shield: 0, energy: D.energy ?? 3, cd: {}, used: {}, st: {}, more: [], hpMore: 0, power: 0, ...o }; u.hp = Math.min(u.hp, u.max); u.left = this.speed(u); u.act = 1; S.units.push(u); return u
   }
-  private fresh(side: Side) {
+  private fresh(side: BattleSide) {
     for (const u of this.S.units) if (u.side === side && this.live(u)) {
       if (this.def(u).energy !== undefined || u.energy < 3) u.energy = Math.min(this.def(u).energy ?? 3, u.energy + 1); for (const k in u.cd) if (u.cd[k] > 0) u.cd[k]--; u.ans = true; u.watch = 0; delete u.st.guard
       if (u.st.burn) { this.hurt(u, 1, 'fire'); } if (this.live(u) && u.st.poison) this.hurt(u, 1, 'poison'); u.left = this.speed(u); u.act = this.can(u) ? 1 : 0
     }
   }
-  private wear(side: Side) { for (const u of this.S.units) if (u.side === side && this.live(u)) for (const k of Object.keys(u.st) as BattleState[]) if (k !== 'guard' && --u.st[k]! <= 0) { delete u.st[k]; this.emit('state', { id: u.id, k, n: 0 }) } }
+  private wear(side: BattleSide) { for (const u of this.S.units) if (u.side === side && this.live(u)) for (const k of Object.keys(u.st) as BattleState[]) if (k !== 'guard' && --u.st[k]! <= 0) { delete u.st[k]; this.emit('state', { id: u.id, k, n: 0 }) } }
   /** Ends the heroes' turn: warned blows land, the foes think and act, fire and smoke move, and the next turn begins. */
-  finish(think: (r: BattleRules, u: Unit) => Order | null): BattleEvent[] {
+  finish(think: (r: BattleRules, u: BattleUnit) => BattleOrder | null): BattleEvent[] {
     const n = this.ev.length; if (!this.pass()) return []
     for (const u of this.order()) { if (this.S.over) break; if (!this.live(u) || !this.can(u) || !this.landing(u)) continue; const o = think(this, u); if (o) this.act(o); this.judge() }
     this.close(); return this.ev.slice(n)
   }
   /** The foes in the order in which they act. */
-  order(): Unit[] { return this.S.units.filter((x) => x.side === 'foe').sort((a, b) => (this.def(b).speed ?? 5) - (this.def(a).speed ?? 5) || a.id - b.id) }
+  order(): BattleUnit[] { return this.S.units.filter((x) => x.side === 'foe').sort((a, b) => (this.def(b).speed ?? 5) - (this.def(a).speed ?? 5) || a.id - b.id) }
   /** The heroes are done: now it is the foes' turn. Two people use this and close() instead of finish(). */
   pass(): boolean { const S = this.S; if (S.over) return false; this.wear('hero'); S.side = 'foe'; this.emit('turn', { side: 'foe', n: S.turn }); this.fresh('foe'); this.judge(); return true }
   /** A blow that was announced lands. Can its owner still act? */
-  landing(u: Unit): boolean { const S = this.S, m = S.marks.find((x) => x.by === u.id); if (!m) return true; this.use(u, this.abilities[m.ab], m.at, true); S.marks = S.marks.filter((x) => x !== m); u.act = 0; this.judge(); return !S.over && this.live(u) }
+  landing(u: BattleUnit): boolean { const S = this.S, m = S.marks.find((x) => x.by === u.id); if (!m) return true; this.use(u, this.abilities[m.ab], m.at, true); S.marks = S.marks.filter((x) => x !== m); u.act = 0; this.judge(); return !S.over && this.live(u) }
   /** The foes are done: fire, smoke, and the next turn. */
   close() {
     const S = this.S; if (!S.over) { this.wear('foe'); this.world(); this.judge(true) } S.side = 'hero'

@@ -1,5 +1,5 @@
 // How foes think, by their habits, and how the computer plays the heroes to try a mission out.
-import type { Ability, BattleRules, Order, Unit } from './rules'
+import type { Ability, BattleRules, BattleOrder, BattleUnit } from './rules'
 import { HABITS, type Habit } from './roster'
 import { THINGS } from './things'
 
@@ -11,11 +11,11 @@ export function danger(r: BattleRules, side: 'hero' | 'foe'): Float32Array {
   for (const m of S.marks) if (r.unit(m.by).side !== side) for (const i of m.cells) out[i] += r.abilities[m.ab].damage ?? 2; return out
 }
 /** What throwing somebody would do, without trying it: the worth of water, drops, walls and fire on the way. */
-function thrown(r: BattleRules, v: Unit, d: number, n: number): number {
+function thrown(r: BattleRules, v: BattleUnit, d: number, n: number): number {
   const S = r.S, D = r.def(v); n -= D.heavy ?? 0; let i = v.i; for (let k = 0; k < n; k++) { const j = r.go(i, d); if (j < 0) return S.rim && !D.flies ? 12 : 1; if (S.h[j] > S.h[i] || r.solid(j) || r.on(j)) return 1.4; if (r.gap(j) && !D.flies) return D.boss ? 6 : 12; if (S.h[i] - S.h[j] > 1) return (S.h[i] - S.h[j] - 1) * 2 + 1; if (S.fire[j]) return 2.5; i = j } return 0.2
 }
 /** The worth of using an ability from a square. */
-function worth(r: BattleRules, u: Unit, ab: Ability, at: number, from: number, H: Habit, grudge: Map<number, number>): number {
+function worth(r: BattleRules, u: BattleUnit, ab: Ability, at: number, from: number, H: Habit, grudge: Map<number, number>): number {
   const S = r.S, cells = r.area(u, ab, at, from), foe = u.side; let s = 0; const d = r.dirTo(from, at), wide = ab.shape === 'blast' || ab.shape === 'around'
   for (const i of cells) {
     const v = i === from && from !== u.i ? u : i === u.i && from !== u.i ? undefined : r.on(i)
@@ -32,9 +32,9 @@ function worth(r: BattleRules, u: Unit, ab: Ability, at: number, from: number, H
 }
 const jitter = (S: { seed: number; turn: number }, id: number, i: number) => { let t = Math.imul(S.seed ^ (S.turn * 7919 + id * 104729 + i * 15485863), 0x45d9f3b); t ^= t >>> 15; t = Math.imul(t, 0x45d9f3b); return ((t ^ (t >>> 13)) >>> 0) / 4294967296 }
 
-export interface Plan { order: Order | null; score: number }
+export interface Plan { order: BattleOrder | null; score: number }
 /** The best thing somebody can do by a way of thinking. careless: the first thing that comes to mind. */
-export function decide(r: BattleRules, u: Unit, H: Habit, o: { careless?: boolean; danger?: Float32Array } = {}): Plan {
+export function decide(r: BattleRules, u: BattleUnit, H: Habit, o: { careless?: boolean; danger?: Float32Array } = {}): Plan {
   const S = r.S, D = r.def(u), others = S.units.filter((v) => v.side !== u.side && r.live(v)), none: Plan = { order: null, score: 0 }; if (!r.can(u)) return none
   const seen = others.filter((v) => !v.st.hidden || r.near(u.i, v.i)); if (H.wakes && !u.awake) { if (!seen.some((v) => r.within(u.i, v.i, H.wakes! + r.speed(u) - D.moves))) return none; u.awake = true }
   const R = r.reach(u), stand = [u.i, ...R.cells], abs = r.list(u).filter((a, n) => !r.blocked(u, a) && (!o.careless || !n || jitter(S, u.id, n) < 0.35)), grudge = new Map<number, number>(), noise = o.careless ? 9 : S.level === 0 && u.side === 'foe' ? 2.2 : 0.02
@@ -57,13 +57,13 @@ export function decide(r: BattleRules, u: Unit, H: Habit, o: { careless?: boolea
   return best
 }
 /** What the heroes are after, by the aim. */
-function goalOf(r: BattleRules, u: Unit, first?: Unit): number[] { const S = r.S; if (S.aim === 'reach' || (S.aim === 'escort' && r.def(u).guest)) return S.exits; if (S.aim === 'hold') return S.holds; if (S.aim === 'break') return S.keep.filter((i) => S.obj[i]); if (S.aim === 'boss') { const b = S.units.find((v) => v.side === 'foe' && r.def(v).boss && r.live(v)); if (b) return [b.i] } if (S.aim === 'protect' || S.aim === 'last') return first && r.dist(u.i, first.i) < 7 ? [first.i] : []; return first ? [first.i] : [] }
+function goalOf(r: BattleRules, u: BattleUnit, first?: BattleUnit): number[] { const S = r.S; if (S.aim === 'reach' || (S.aim === 'escort' && r.def(u).guest)) return S.exits; if (S.aim === 'hold') return S.holds; if (S.aim === 'break') return S.keep.filter((i) => S.obj[i]); if (S.aim === 'boss') { const b = S.units.find((v) => v.side === 'foe' && r.def(v).boss && r.live(v)); if (b) return [b.i] } if (S.aim === 'protect' || S.aim === 'last') return first && r.dist(u.i, first.i) < 7 ? [first.i] : []; return first ? [first.i] : [] }
 /** Steps from every square to the nearest of some squares, past doors, people and what can be broken. */
-function field(r: BattleRules, u: Unit, to: number[]): Float64Array { let out: Float64Array | undefined; for (const i of to.slice(0, 3)) { const c = r.flood(u, i, 1e6, true).cost; if (!out) out = c; else for (let k = 0; k < c.length; k++) if (c[k] < out[k]) out[k] = c[k] } return out! }
+function field(r: BattleRules, u: BattleUnit, to: number[]): Float64Array { let out: Float64Array | undefined; for (const i of to.slice(0, 3)) { const c = r.flood(u, i, 1e6, true).cost; if (!out) out = c; else for (let k = 0; k < c.length; k++) if (c[k] < out[k]) out[k] = c[k] } return out! }
 /** What a foe does on its turn. */
-export const foeThinks = (r: BattleRules, u: Unit): Order | null => decide(r, u, HABITS[r.def(u).habit ?? 'brawler'] ?? HABITS.brawler).order
+export const foeThinks = (r: BattleRules, u: BattleUnit): BattleOrder | null => decide(r, u, HABITS[r.def(u).habit ?? 'brawler'] ?? HABITS.brawler).order
 /** Plays the heroes' turn: careful looks where it stands, careless does not. Gives one order after another; null: end the turn. */
-export function commander(r: BattleRules, careless = false): Order | null {
+export function commander(r: BattleRules, careless = false): BattleOrder | null {
   const S = r.S, D = careless ? undefined : danger(r, 'hero'); let best: Plan = { order: null, score: -1e9 }
   for (const u of r.team('hero')) { if (!r.can(u) || (!u.act && u.left < 1)) continue; const ab = r.basic(u), H: Habit = careless ? { ...HERO, care: 0, keep: 1 } : { ...HERO, keep: (ab?.max ?? 1) > 1 ? 4 : 1, care: 0.4 }, p = decide(r, u, H, { careless, danger: D }); if (!p.order) continue; const s = (p.order.use ? 20 : 0) + p.score; if (s > best.score) best = { ...p, score: s } }
   void S; return best.order

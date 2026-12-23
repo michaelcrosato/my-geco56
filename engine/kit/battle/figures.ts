@@ -2,28 +2,28 @@
 import { Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { clamp, dampAngle, toColor, yawOf } from '../../core/math'
-import type { Ability, BattleEvent, BattleRules, Kind, Unit } from './rules'
+import type { Ability, BattleEvent, BattleRules, BattleKind, BattleUnit } from './rules'
 import type { Stage } from './stage'
 import { CELL } from './stage'
 import { STATES } from './things'
 
-export interface Figure { e: any; k: string; u: Unit; ring: Mesh; want: number; moving: boolean; gone: boolean; lies: boolean; tall: number; gun: '' | 'rifle' | 'pistol' | 'bow' | 'cross'; fx: Map<string, any>; at: Vector3 }
+export interface Figure { e: any; k: string; u: BattleUnit; ring: Mesh; want: number; moving: boolean; gone: boolean; lies: boolean; tall: number; gun: '' | 'rifle' | 'pistol' | 'bow' | 'cross'; fx: Map<string, any>; at: Vector3 }
 /** What the playing back asks of the screen and the camera. */
-export interface Crew { pop(id: number, text: string, kind: string): void; hp(id: number, n: number): void; look(at: Vector3, strong?: boolean): void; close(a: Vector3, b: Vector3, seconds: number): void; banner(title: string, text?: string, foe?: boolean): void; say(id: number, kind: 'go' | 'hurt' | 'win'): void; card?(f: Unit | null, ab?: Ability): void }
+export interface Crew { pop(id: number, text: string, kind: string): void; hp(id: number, n: number): void; look(at: Vector3, strong?: boolean): void; close(a: Vector3, b: Vector3, seconds: number): void; banner(title: string, text?: string, foe?: boolean): void; say(id: number, kind: 'go' | 'hurt' | 'win'): void; card?(f: BattleUnit | null, ab?: Ability): void }
 const HELD = { held: true }, _a = new Vector3(), _b = new Vector3()
-export const MODEL_TALL: Record<string, number> = { dragon: 2.6, trex: 3, kaiju: 3.2, spider: 0.9 }
+export const MODEL_TALL: Record<string, number> = { dragon: 1.7, trex: 2.6, kaiju: 3.2, spider: 0.9 }
 
 /** Puts a fighter of the table into the world: a character, a creature, or a thing with a turning head. */
-export function makeFigure(g: Game, D: Kind, side: string, models?: Stage['models'], extra: any = {}): any {
+export function makeFigure(g: Game, D: BattleKind, side: string, models?: Stage['models'], extra: any = {}): any {
   const m = D.model ?? 'toy_knight', own = m.startsWith('model:'), beast = m.startsWith('creature:') || (!own && !g.assets.has('model', m)), name = m.replace(/^\w+:/, ''), tall = D.tall ?? (own ? undefined : beast ? 1.2 : MODEL_TALL[name] ?? (/^toon_|^toy_/.test(name) ? 1.75 : 1.8)), voice = D.voice ? { voice: D.voice } : {}
   const e: any = own ? models!(name).put({ body: 'none', tag: side, ...extra }) : beast ? (g as any).creature(name, { tall, tag: side, ...(D.color ? { color: D.color } : {}), ...voice, ...extra }) : (g as any).character(name, { tall, tag: side, ...(D.hold ? { hold: D.hold } : {}), ...voice, ...extra }); e.name = D.name ?? D.title; e.steers = false; e._route = HELD
-  if (!own && !beast && D.color) e.tint(D.color, 0.45); if (D.boss && !own && !beast) e.tint(D.color ?? null); return e
+  if (!own && !beast && D.color) e.tint(D.color, 0.45); return e
 }
 export class Figures {
   readonly all = new Map<number, Figure>(); /** 1, 2 or 4 times as fast; 0 shows nothing at all. */ speed = 1; busy = false; private skipping = 0; private flip = 0
   constructor(readonly g: Game, readonly stage: Stage, public r: BattleRules, readonly crew: Crew) {}
   of(id: number) { return this.all.get(id) }
-  private make(u: Unit): Figure {
+  private make(u: BattleUnit): Figure {
     const g = this.g, D = this.r.def(u), e = makeFigure(g, D, u.side, this.stage.models, { pos: this.stage.at(u.i).toArray(), rot: this.stage.yaw(u.face) }), hero = u.side === 'hero', R = D.boss ? 0.86 : 0.58, held = [e.opts?.hold, D.hold].flatMap((h: any) => (typeof h === 'string' ? [h] : Object.values(h ?? {}))).join(' ')
     const ring = new Mesh(new RingGeometry(R - 0.09, R, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: toColor(D.guest ? '#ffffff' : hero ? '#5fc0ff' : '#ff5647'), transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); ring.renderOrder = 9; ring.userData.noCollide = true; this.stage.root.add(ring)
     const f: Figure = { e, k: u.k, u, ring, want: this.stage.yaw(u.face), moving: false, gone: false, lies: false, tall: e.height ?? D.tall ?? 1.1, gun: /rifle|sniper|shotgun/.test(held) ? 'rifle' : /pistol/.test(held) ? 'pistol' : /crossbow/.test(held) ? 'cross' : /bow/.test(held) ? 'bow' : '', fx: new Map(), at: new Vector3() }; this.all.set(u.id, f); return f

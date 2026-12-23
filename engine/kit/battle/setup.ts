@@ -1,6 +1,6 @@
 // From what a game writes to a battle that can begin: fighters, field, waves, aims.
 import { check, fail, suggest, warn } from '../../core/errors'
-import { BattleRules, type Ability, type AbilityOptions, type Aim, type BattleData, type FighterOptions, type Kind, type Unit, type Wave } from './rules'
+import { BattleRules, type Ability, type AbilityOptions, type Aim, type BattleData, type FighterOptions, type BattleKind, type BattleUnit, type BattleComing } from './rules'
 import { ABILITIES, CASTS, FIGHTERS, known, makeAbility, makeKind, type BattleWorld } from './roster'
 import { inventField, PLACES, readField, type BattlePlace } from './field'
 
@@ -58,12 +58,12 @@ export function parseFoes(list: string | string[] | undefined, known: Record<str
 }
 export const LEVELS = { easy: 0, normal: 1, hard: 2 }
 /** Everything that is fixed while a battle runs, made from its options: the same for a saved one. */
-export function tables(o: BattleRulesOptions): { kinds: Record<string, Kind>; abilities: Record<string, Ability>; heroes: { k: string; o: BattleHero }[]; guests: string[]; own: Record<string, FighterOptions> } {
+export function tables(o: BattleRulesOptions): { kinds: Record<string, BattleKind>; abilities: Record<string, Ability>; heroes: { k: string; o: BattleHero }[]; guests: string[]; own: Record<string, FighterOptions> } {
   const cast = o.world ?? 'fantasy'; known(cast, CASTS, 'cast'); const own: Record<string, FighterOptions> = { ...o.fighters }; for (const [k, f] of Object.entries(own)) check(f, 'FighterOptions', `fighters.${k}`); for (const [k, a] of Object.entries(o.abilities ?? {})) check(a, 'AbilityOptions', `abilities.${k}`)
   const name = (h: string | FighterOptions, n: number, what: string) => { if (typeof h === 'string') { known(h, { ...FIGHTERS, ...own }, 'fighter'); return h } check(h, 'BattleHero', what); if (!h.like && !h.hp) fail(`${what} number ${n + 1} says neither whom it is like nor its health.`, "Example: { like: 'knight', name: 'Bram' }."); const { wounds: _, learnt: __, ...rest } = h as BattleHero, id = `${what}_${(h.name ?? h.like ?? n + '').toLowerCase()}`; own[id] = rest; return id }
   const heroes = (o.heroes ?? ['knight', 'archer', 'mage']).map((h, n) => ({ k: name(h, n, 'hero'), o: typeof h === 'string' ? {} : h })), guests = (o.guests ?? (o.aim === 'escort' ? ['villager'] : [])).map((h, n) => name(h, n, 'guest'))
   for (const k of guests) own[k] = { ...(own[k] ?? { like: k }), guest: true, abilities: own[k]?.abilities ?? [] }
-  const kinds: Record<string, Kind> = {}, all = { ...ABILITIES, ...o.abilities }, abilities: Record<string, Ability> = {}; for (const k of Object.keys({ ...FIGHTERS, ...own })) kinds[k] = makeKind(k, own, cast)
+  const kinds: Record<string, BattleKind> = {}, all = { ...ABILITIES, ...o.abilities }, abilities: Record<string, Ability> = {}; for (const k of Object.keys({ ...FIGHTERS, ...own })) kinds[k] = makeKind(k, own, cast)
   for (const id of Object.keys(all)) abilities[id] = makeAbility(id, all)
   for (const [k, d] of Object.entries(kinds)) for (const a of [...d.abilities, ...(d.rage ?? []), ...(d.bursts ? [d.bursts] : [])]) if (!abilities[a]) fail(`The fighter "${k}" has the ability "${a}", which does not exist.`, suggest(a, Object.keys(abilities))); for (const a of Object.values(abilities)) if (a.summon && !kinds[a.summon]) fail(`The ability "${a.id}" calls "${a.summon}", which is no fighter.`, suggest(a.summon, Object.keys(kinds)))
   return { kinds, abilities, heroes, guests, own }
@@ -77,7 +77,7 @@ export function makeBattle(o: BattleRulesOptions, saved?: BattleData): BattleRul
   if (o.map && (aim === 'protect' || aim === 'break') && !F.keep.length) fail(`The aim is to ${aim} something, but the map has no K.`, 'Put a K where it stands.'); if (aim === 'escort' && !guests.length) fail("The aim is 'escort', but nobody is to be escorted.", "Add guests: ['villager'].")
   const turns = o.turns ?? (aim === 'hold' ? 3 : aim === 'last' || aim === 'protect' ? 6 : 0), W = o.wind ?? (F.obj.some((x) => x?.k === 'hay') || F.tile.includes('g') ? (['left', 'right', 'near', 'far'] as const)[seed % 4] : 'none'), wind = W === 'none' ? -1 : o.hex ? { far: 0, right: 2, near: 3, left: 5 }[W] : { far: 0, right: 1, near: 2, left: 3 }[W]
   if (wind === undefined) fail(`wind: '${W}' is not known.`, "Use 'far', 'near', 'left', 'right' or 'none'.")
-  const S: BattleData = { cols: F.cols, rows: F.rows, hex: F.hex, rim: F.rim, h: F.h, tile: F.tile, obj: F.obj, fire: F.h.map(() => 0), smoke: F.h.map(() => 0), units: [], marks: [], wind: wind!, turn: 1, side: 'hero', seed, rng: (seed * 2654435761) >>> 0, nid: 1, aim, turns, held: 0, exits: F.exits, holds: F.holds, keep: F.keep, starts: F.starts, gates: F.gates, waves: (o.waves ?? []).map((w): Wave => ({ turn: w.turn, foes: parseFoes(w.foes, names, `the wave of turn ${w.turn}`), text: w.text })), level: LEVELS[o.level ?? 'normal'] ?? 1, luck: o.luck !== false, over: '', why: '', kills: 0, falls: 0, fallen: 0, broke: 0, hurt: 0, saved: 0, leaks: 0 }
+  const S: BattleData = { cols: F.cols, rows: F.rows, hex: F.hex, rim: F.rim, h: F.h, tile: F.tile, obj: F.obj, fire: F.h.map(() => 0), smoke: F.h.map(() => 0), units: [], marks: [], wind: wind!, turn: 1, side: 'hero', seed, rng: (seed * 2654435761) >>> 0, nid: 1, aim, turns, held: 0, exits: F.exits, holds: F.holds, keep: F.keep, starts: F.starts, gates: F.gates, waves: (o.waves ?? []).map((w): BattleComing => ({ turn: w.turn, foes: parseFoes(w.foes, names, `the wave of turn ${w.turn}`), text: w.text })), level: LEVELS[o.level ?? 'normal'] ?? 1, luck: o.luck !== false, over: '', why: '', kills: 0, falls: 0, fallen: 0, broke: 0, hurt: 0, saved: 0, leaks: 0 }
   const r = new BattleRules(S, kinds, abilities), at = (l: number[], n: number) => l[n % Math.max(1, l.length)] ?? 0; if (heroes.length > 10) warn(`${heroes.length} heroes are a long turn.`, 'Three to six play best.')
   heroes.forEach((h, n) => { const u = r.add(h.k, 'hero', at(F.starts, n)); if (!u) return; if (h.o.wounds) { u.max = Math.max(2, u.max - h.o.wounds); u.hp = u.max } if (h.o.learnt) u.more = h.o.learnt.filter((a) => abilities[a] || fail(`The hero has learnt "${a}", which is no ability.`, suggest(a, Object.keys(abilities)))) }); guests.forEach((k, n) => r.add(k, 'hero', at(F.guests.length ? F.guests : F.starts, F.guests.length ? n : heroes.length + n)))
   // Shooters look for high places, the others stand nearer.
@@ -85,6 +85,6 @@ export function makeBattle(o: BattleRulesOptions, saved?: BattleData): BattleRul
   for (const [k, i] of F.named) r.add(k, 'foe', i); for (const u of S.units) if (u.side === 'foe') u.act = 1; r.ev = []; if (!S.units.some((u) => u.side === 'foe') && !S.waves.length && aim !== 'reach' && aim !== 'break') fail('The battle has nobody to fight against.', "Give it foes: '3 raider, 1 brute', E on the map, or waves."); return r
 }
 /** Unit for unit: health, for the end of a mission. */
-export const standing = (r: BattleRules): Unit[] => r.S.units.filter((u) => u.side === 'hero' && !u.owner && !r.def(u).guest)
+export const standing = (r: BattleRules): BattleUnit[] => r.S.units.filter((u) => u.side === 'hero' && !u.owner && !r.def(u).guest)
 /** What the players chose in the menu, if the game asks how hard it should be. */
 export const menuLevel = (g: any): 'easy' | 'normal' | 'hard' => { if (!g.config.menu?.options?.difficulty) return 'normal'; const v = String(g.option('difficulty')).toLowerCase(); return v === 'easy' || v === 'hard' ? v : 'normal' }

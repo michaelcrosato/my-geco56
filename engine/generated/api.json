@@ -615,7 +615,7 @@
     },
     {
      "name": "order",
-     "sig": "order(o: Order): boolean",
+     "sig": "order(o: BattleOrder): boolean",
      "doc": "Gives an order by code: battle.order({ id, to, use, at }). Squares are counted row by row from the far left. False if the rules forbid it."
     },
     {
@@ -635,7 +635,7 @@
     },
     {
      "name": "team",
-     "sig": "team(side?: 'hero' | 'foe'): Unit[]",
+     "sig": "team(side?: 'hero' | 'foe'): BattleUnit[]",
      "doc": "Everybody on one side who still stands."
     },
     {
@@ -647,6 +647,32 @@
      "name": "who",
      "sig": "who(name: string | number): Entity",
      "doc": "The character of a fighter, by its name, kind or number: battle.who('Bram')."
+    }
+   ]
+  },
+  "BattleComing": {
+   "file": "engine/kit/battle/rules.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "foes",
+     "sig": "foes: string[]",
+     "doc": ""
+    },
+    {
+     "name": "seen",
+     "sig": "seen: boolean",
+     "doc": ""
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": ""
+    },
+    {
+     "name": "turn",
+     "sig": "turn: number",
+     "doc": ""
     }
    ]
   },
@@ -745,13 +771,18 @@
      "doc": ""
     },
     {
+     "name": "marks",
+     "sig": "marks: BattleMark[]",
+     "doc": ""
+    },
+    {
      "name": "nid",
      "sig": "nid: number",
      "doc": ""
     },
     {
      "name": "obj",
-     "sig": "obj: (Obj | null)[]",
+     "sig": "obj: (BattleObj | null)[]",
      "doc": ""
     },
     {
@@ -786,7 +817,7 @@
     },
     {
      "name": "side",
-     "sig": "side: Side",
+     "sig": "side: BattleSide",
      "doc": "Whose turn it is."
     },
     {
@@ -816,12 +847,12 @@
     },
     {
      "name": "units",
-     "sig": "units: Unit[]",
+     "sig": "units: BattleUnit[]",
      "doc": ""
     },
     {
      "name": "waves",
-     "sig": "waves: Wave[]",
+     "sig": "waves: BattleComing[]",
      "doc": ""
     },
     {
@@ -873,6 +904,105 @@
     }
    ],
    "up": "FighterOptions"
+  },
+  "BattleMark": {
+   "file": "engine/kit/battle/rules.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "ab",
+     "sig": "ab: string",
+     "doc": ""
+    },
+    {
+     "name": "at",
+     "sig": "at: number",
+     "doc": ""
+    },
+    {
+     "name": "by",
+     "sig": "by: number",
+     "doc": ""
+    },
+    {
+     "name": "cells",
+     "sig": "cells: number[]",
+     "doc": ""
+    },
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": ""
+    }
+   ]
+  },
+  "BattleObj": {
+   "file": "engine/kit/battle/rules.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "hp",
+     "sig": "hp: number",
+     "doc": ""
+    },
+    {
+     "name": "k",
+     "sig": "k: string",
+     "doc": ""
+    },
+    {
+     "name": "open",
+     "sig": "open: boolean",
+     "doc": ""
+    }
+   ]
+  },
+  "BattleOdds": {
+   "file": "engine/kit/battle/rules.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": ""
+    },
+    {
+     "name": "p",
+     "sig": "p: number",
+     "doc": ""
+    },
+    {
+     "name": "parts",
+     "sig": "parts: [string, number][]",
+     "doc": ""
+    }
+   ]
+  },
+  "BattleOrder": {
+   "file": "engine/kit/battle/rules.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: number",
+     "doc": "At which square."
+    },
+    {
+     "name": "id",
+     "sig": "id: number",
+     "doc": "Who."
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": "Where it walks first."
+    },
+    {
+     "name": "use",
+     "sig": "use: string",
+     "doc": "Which ability."
+    }
+   ]
   },
   "BattleResult": {
    "file": "engine/kit/battle/fight.ts",
@@ -931,42 +1061,42 @@
     },
     {
      "name": "act",
-     "sig": "act(o: Order): BattleEvent[] | false",
+     "sig": "act(o: BattleOrder): BattleEvent[] | false",
      "doc": "Carries out an order: walks, then uses. Returns what happened; false if it is against the rules."
     },
     {
      "name": "add",
-     "sig": "add(k: string, side: Side, i: number, o?: Partial<Unit>): Unit | null",
+     "sig": "add(k: string, side: BattleSide, i: number, o?: Partial<BattleUnit>): BattleUnit | null",
      "doc": "Makes a fighter and puts it on a square, or the free one nearest to it."
     },
     {
      "name": "aimable",
-     "sig": "aimable(u: Unit, ab: Ability, at: number, from?: number): boolean",
+     "sig": "aimable(u: BattleUnit, ab: Ability, at: number, from?: number): boolean",
      "doc": "May this ability be aimed at that square from there?"
     },
     {
      "name": "aims",
-     "sig": "aims(u: Unit, ab: Ability, from?: number): number[]",
+     "sig": "aims(u: BattleUnit, ab: Ability, from?: number): number[]",
      "doc": ""
     },
     {
      "name": "answers",
-     "sig": "answers(b: Unit, a: Unit, aAt?: number, bAt?: number): boolean",
+     "sig": "answers(b: BattleUnit, a: BattleUnit, aAt?: number, bAt?: number): boolean",
      "doc": "Would b strike back at a?"
     },
     {
      "name": "area",
-     "sig": "area(u: Unit, ab: Ability, at: number, from?: number): number[]",
+     "sig": "area(u: BattleUnit, ab: Ability, at: number, from?: number): number[]",
      "doc": "The squares it takes in when aimed there."
     },
     {
      "name": "aura",
-     "sig": "aura(u: Unit, k: 'moves' | 'power' | 'armour'): number",
+     "sig": "aura(u: BattleUnit, k: 'moves' | 'power' | 'armour'): number",
      "doc": ""
     },
     {
      "name": "basic",
-     "sig": "basic(u: Unit): Ability",
+     "sig": "basic(u: BattleUnit): Ability",
      "doc": ""
     },
     {
@@ -976,7 +1106,7 @@
     },
     {
      "name": "blocked",
-     "sig": "blocked(u: Unit, ab: Ability): string",
+     "sig": "blocked(u: BattleUnit, ab: Ability): string",
      "doc": "Why an ability cannot be used now, or ''."
     },
     {
@@ -986,7 +1116,7 @@
     },
     {
      "name": "can",
-     "sig": "can(u: Unit): boolean",
+     "sig": "can(u: BattleUnit): boolean",
      "doc": ""
     },
     {
@@ -1031,27 +1161,27 @@
     },
     {
      "name": "faces",
-     "sig": "faces(u: Unit, i: number): boolean",
+     "sig": "faces(u: BattleUnit, i: number): boolean",
      "doc": "Is somebody turned towards a square?"
     },
     {
      "name": "fallenAt",
-     "sig": "fallenAt(i: number): Unit",
+     "sig": "fallenAt(i: number): BattleUnit",
      "doc": ""
     },
     {
      "name": "fighters",
-     "sig": "fighters(): Unit[]",
+     "sig": "fighters(): BattleUnit[]",
      "doc": "Heroes who can fight."
     },
     {
      "name": "finish",
-     "sig": "finish(think: (r: BattleRules, u: Unit) => Order | null): BattleEvent[]",
+     "sig": "finish(think: (r: BattleRules, u: BattleUnit) => BattleOrder | null): BattleEvent[]",
      "doc": "Ends the heroes' turn: warned blows land, the foes think and act, fire and smoke move, and the next turn begins."
     },
     {
      "name": "flood",
-     "sig": "flood(u: Unit, from: number, max: number, through?: boolean): { cost: Float64Array; prev: Int16Array }",
+     "sig": "flood(u: BattleUnit, from: number, max: number, through?: boolean): { cost: Float64Array; prev: Int16Array }",
      "doc": "Ways from a square. through: also past people and what can be broken, at a price, to see where the shortest way would lie."
     },
     {
@@ -1066,7 +1196,7 @@
     },
     {
      "name": "give",
-     "sig": "give(v: Unit, k: BattleState, n: number, by?: Unit)",
+     "sig": "give(v: BattleUnit, k: BattleState, n: number, by?: BattleUnit)",
      "doc": ""
     },
     {
@@ -1076,12 +1206,12 @@
     },
     {
      "name": "heal",
-     "sig": "heal(v: Unit, n: number)",
+     "sig": "heal(v: BattleUnit, n: number)",
      "doc": ""
     },
     {
      "name": "hurt",
-     "sig": "hurt(v: Unit, n: number, kind?: string, by?: Unit, p?: number)",
+     "sig": "hurt(v: BattleUnit, n: number, kind?: string, by?: BattleUnit, p?: number)",
      "doc": ""
     },
     {
@@ -1096,7 +1226,7 @@
     },
     {
      "name": "landing",
-     "sig": "landing(u: Unit): boolean",
+     "sig": "landing(u: BattleUnit): boolean",
      "doc": "A blow that was announced lands. Can its owner still act?"
     },
     {
@@ -1106,12 +1236,12 @@
     },
     {
      "name": "list",
-     "sig": "list(u: Unit): Ability[]",
+     "sig": "list(u: BattleUnit): Ability[]",
      "doc": ""
     },
     {
      "name": "live",
-     "sig": "live(u: Unit): boolean",
+     "sig": "live(u: BattleUnit): boolean",
      "doc": ""
     },
     {
@@ -1131,17 +1261,17 @@
     },
     {
      "name": "odds",
-     "sig": "odds(a: Unit, b: Unit, ab: Ability, from?: number, to?: number): Odds",
+     "sig": "odds(a: BattleUnit, b: BattleUnit, ab: Ability, from?: number, to?: number): BattleOdds",
      "doc": "Chance and damage of a blow, with the reasons."
     },
     {
      "name": "on",
-     "sig": "on(i: number): Unit",
+     "sig": "on(i: number): BattleUnit",
      "doc": ""
     },
     {
      "name": "order",
-     "sig": "order(): Unit[]",
+     "sig": "order(): BattleUnit[]",
      "doc": "The foes in the order in which they act."
     },
     {
@@ -1151,7 +1281,7 @@
     },
     {
      "name": "push",
-     "sig": "push(v: Unit, d: number, n: number, by?: Unit)",
+     "sig": "push(v: BattleUnit, d: number, n: number, by?: BattleUnit)",
      "doc": "Throws somebody n squares: off cliffs, into walls, friends, fire and water."
     },
     {
@@ -1166,7 +1296,7 @@
     },
     {
      "name": "reach",
-     "sig": "reach(u: Unit): { cost: Float64Array; prev: Int16Array; cells: number[]; }",
+     "sig": "reach(u: BattleUnit): { cost: Float64Array; prev: Int16Array; cells: number[]; }",
      "doc": "Where somebody can walk now, and how."
     },
     {
@@ -1181,12 +1311,12 @@
     },
     {
      "name": "speed",
-     "sig": "speed(u: Unit): number",
+     "sig": "speed(u: BattleUnit): number",
      "doc": ""
     },
     {
      "name": "step",
-     "sig": "step(u: Unit, a: number, b: number): number",
+     "sig": "step(u: BattleUnit, a: number, b: number): number",
      "doc": "What one step costs; 99 is too steep."
     },
     {
@@ -1201,17 +1331,17 @@
     },
     {
      "name": "team",
-     "sig": "team(side: Side): Unit[]",
+     "sig": "team(side: BattleSide): BattleUnit[]",
      "doc": ""
     },
     {
      "name": "unit",
-     "sig": "unit(id: number): Unit",
+     "sig": "unit(id: number): BattleUnit",
      "doc": ""
     },
     {
      "name": "use",
-     "sig": "use(u: Unit, ab: Ability, at: number, landed?: boolean)",
+     "sig": "use(u: BattleUnit, ab: Ability, at: number, landed?: boolean)",
      "doc": "Uses an ability. The rules have been checked before."
     },
     {
@@ -1249,6 +1379,152 @@
      "name": "unhurt",
      "sig": "unhurt: boolean",
      "doc": "Nobody lost a single heart."
+    }
+   ]
+  },
+  "BattleUnit": {
+   "file": "engine/kit/battle/rules.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "act",
+     "sig": "act: number",
+     "doc": "Actions left."
+    },
+    {
+     "name": "ans",
+     "sig": "ans: boolean",
+     "doc": ""
+    },
+    {
+     "name": "awake",
+     "sig": "awake: boolean",
+     "doc": ""
+    },
+    {
+     "name": "by",
+     "sig": "by: number",
+     "doc": ""
+    },
+    {
+     "name": "cd",
+     "sig": "cd: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "dead",
+     "sig": "dead: boolean",
+     "doc": ""
+    },
+    {
+     "name": "down",
+     "sig": "down: boolean",
+     "doc": ""
+    },
+    {
+     "name": "energy",
+     "sig": "energy: number",
+     "doc": ""
+    },
+    {
+     "name": "face",
+     "sig": "face: number",
+     "doc": ""
+    },
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": ""
+    },
+    {
+     "name": "gone",
+     "sig": "gone: boolean",
+     "doc": ""
+    },
+    {
+     "name": "hp",
+     "sig": "hp: number",
+     "doc": ""
+    },
+    {
+     "name": "hpMore",
+     "sig": "hpMore: number",
+     "doc": ""
+    },
+    {
+     "name": "i",
+     "sig": "i: number",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: number",
+     "doc": ""
+    },
+    {
+     "name": "k",
+     "sig": "k: string",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Squares left to walk."
+    },
+    {
+     "name": "max",
+     "sig": "max: number",
+     "doc": ""
+    },
+    {
+     "name": "more",
+     "sig": "more: string[]",
+     "doc": ""
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "owner",
+     "sig": "owner: number",
+     "doc": ""
+    },
+    {
+     "name": "power",
+     "sig": "power: number",
+     "doc": ""
+    },
+    {
+     "name": "raged",
+     "sig": "raged: boolean",
+     "doc": ""
+    },
+    {
+     "name": "shield",
+     "sig": "shield: number",
+     "doc": ""
+    },
+    {
+     "name": "side",
+     "sig": "side: BattleSide",
+     "doc": ""
+    },
+    {
+     "name": "st",
+     "sig": "st: Partial<Record<BattleState, number>>",
+     "doc": ""
+    },
+    {
+     "name": "used",
+     "sig": "used: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "watch",
+     "sig": "watch: number",
+     "doc": ""
     }
    ]
   },
@@ -6039,11 +6315,6 @@
      "doc": ""
     },
     {
-     "name": "order",
-     "sig": "order: Order | null",
-     "doc": ""
-    },
-    {
      "name": "patrol",
      "sig": "patrol(points: Place[], o?: PatrolOptions): Trip",
      "doc": ""
@@ -7041,74 +7312,6 @@
      "name": "why",
      "sig": "why: string",
      "doc": "Why the last attempt failed or the room closed, in words for the player."
-    }
-   ]
-  },
-  "Obj": {
-   "file": "engine/kit/battle/rules.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "hp",
-     "sig": "hp: number",
-     "doc": ""
-    },
-    {
-     "name": "k",
-     "sig": "k: string",
-     "doc": ""
-    },
-    {
-     "name": "open",
-     "sig": "open: boolean",
-     "doc": ""
-    }
-   ]
-  },
-  "Odds": {
-   "file": "engine/kit/battle/rules.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "n",
-     "sig": "n: number",
-     "doc": ""
-    },
-    {
-     "name": "p",
-     "sig": "p: number",
-     "doc": ""
-    },
-    {
-     "name": "parts",
-     "sig": "parts: [string, number][]",
-     "doc": ""
-    }
-   ]
-  },
-  "Order": {
-   "file": "engine/kit/battle/rules.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "at",
-     "sig": "at: number",
-     "doc": "At which square."
-    },
-    {
-     "name": "id",
-     "sig": "id: number",
-     "doc": "Who."
-    },
-    {
-     "name": "to",
-     "sig": "to: number",
-     "doc": "Where it walks first."
-    },
-    {
-     "name": "use",
-     "sig": "use: string",
-     "doc": "Which ability."
     }
    ]
   },
@@ -10140,152 +10343,6 @@
     }
    ]
   },
-  "Unit": {
-   "file": "engine/kit/battle/rules.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "act",
-     "sig": "act: number",
-     "doc": "Actions left."
-    },
-    {
-     "name": "ans",
-     "sig": "ans: boolean",
-     "doc": ""
-    },
-    {
-     "name": "awake",
-     "sig": "awake: boolean",
-     "doc": ""
-    },
-    {
-     "name": "by",
-     "sig": "by: number",
-     "doc": ""
-    },
-    {
-     "name": "cd",
-     "sig": "cd: Record<string, number>",
-     "doc": ""
-    },
-    {
-     "name": "dead",
-     "sig": "dead: boolean",
-     "doc": ""
-    },
-    {
-     "name": "down",
-     "sig": "down: boolean",
-     "doc": ""
-    },
-    {
-     "name": "energy",
-     "sig": "energy: number",
-     "doc": ""
-    },
-    {
-     "name": "face",
-     "sig": "face: number",
-     "doc": ""
-    },
-    {
-     "name": "from",
-     "sig": "from: number",
-     "doc": ""
-    },
-    {
-     "name": "gone",
-     "sig": "gone: boolean",
-     "doc": ""
-    },
-    {
-     "name": "hp",
-     "sig": "hp: number",
-     "doc": ""
-    },
-    {
-     "name": "hpMore",
-     "sig": "hpMore: number",
-     "doc": ""
-    },
-    {
-     "name": "i",
-     "sig": "i: number",
-     "doc": ""
-    },
-    {
-     "name": "id",
-     "sig": "id: number",
-     "doc": ""
-    },
-    {
-     "name": "k",
-     "sig": "k: string",
-     "doc": ""
-    },
-    {
-     "name": "left",
-     "sig": "left: number",
-     "doc": "Squares left to walk."
-    },
-    {
-     "name": "max",
-     "sig": "max: number",
-     "doc": ""
-    },
-    {
-     "name": "more",
-     "sig": "more: string[]",
-     "doc": ""
-    },
-    {
-     "name": "name",
-     "sig": "name: string",
-     "doc": ""
-    },
-    {
-     "name": "owner",
-     "sig": "owner: number",
-     "doc": ""
-    },
-    {
-     "name": "power",
-     "sig": "power: number",
-     "doc": ""
-    },
-    {
-     "name": "raged",
-     "sig": "raged: boolean",
-     "doc": ""
-    },
-    {
-     "name": "shield",
-     "sig": "shield: number",
-     "doc": ""
-    },
-    {
-     "name": "side",
-     "sig": "side: Side",
-     "doc": ""
-    },
-    {
-     "name": "st",
-     "sig": "st: Partial<Record<BattleState, number>>",
-     "doc": ""
-    },
-    {
-     "name": "used",
-     "sig": "used: Record<string, number>",
-     "doc": ""
-    },
-    {
-     "name": "watch",
-     "sig": "watch: number",
-     "doc": ""
-    }
-   ]
-  },
   "Vehicle": {
    "file": "engine/kit/vehicle.ts",
    "doc": "Something to drive, ride, sail or fly.",
@@ -10850,32 +10907,6 @@
      "name": "splash",
      "sig": "splash(at: Place, power?: number)",
      "doc": "Rings, spray and sound where something falls in. power is 0.2 for a pebble, 1 for a person, 2 for a boulder."
-    }
-   ]
-  },
-  "Wave": {
-   "file": "engine/kit/battle/rules.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "foes",
-     "sig": "foes: string[]",
-     "doc": ""
-    },
-    {
-     "name": "seen",
-     "sig": "seen: boolean",
-     "doc": ""
-    },
-    {
-     "name": "text",
-     "sig": "text: string",
-     "doc": ""
-    },
-    {
-     "name": "turn",
-     "sig": "turn: number",
-     "doc": ""
     }
    ]
   },
@@ -24357,6 +24388,10 @@
    "is": "'cone' | 'chain' | 'line' | 'around' | 'blast' | 'one'",
    "doc": ""
   },
+  "BattleSide": {
+   "is": "'hero' | 'foe'",
+   "doc": ""
+  },
   "BattleState": {
    "is": "'guard' | 'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'sleep' | 'strong' | 'root' | 'mark' | 'blind' | 'taunt' | 'haste' | 'hidden'",
    "doc": ""
@@ -24617,10 +24652,6 @@
    "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void>",
    "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks."
   },
-  "Side": {
-   "is": "'hero' | 'foe'",
-   "doc": ""
-  },
   "Skill": {
    "is": "'wall' | 'ledge' | 'glide' | 'pound' | 'slide' | 'stomp'",
    "doc": ""
@@ -24780,7 +24811,7 @@
    "doc": "83.4 → 1:23.40"
   },
   "commander": {
-   "sig": "commander(r: BattleRules, careless?: boolean): Order | null",
+   "sig": "commander(r: BattleRules, careless?: boolean): BattleOrder | null",
    "doc": "Plays the heroes' turn: careful looks where it stands, careless does not. Gives one order after another; null: end the turn."
   },
   "damp": {
@@ -24820,7 +24851,7 @@
    "doc": "Everything a fight in the air needs: game({ controls: flightControls('ship') }). Mouse, right stick or thumb point the nose; fire, missile, next weapon, target, drift, roll, boost. flightControls('ship', { order: true }) adds the button for wingmen."
   },
   "foeThinks": {
-   "sig": "foeThinks: (r: BattleRules, u: Unit) => Order | null",
+   "sig": "foeThinks: (r: BattleRules, u: BattleUnit) => BattleOrder | null",
    "doc": "What a foe does on its turn."
   },
   "forgetTrack": {
