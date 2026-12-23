@@ -146,7 +146,7 @@ export class Physics {
   reset() {
     this.events?.free(); this.world?.free()
     this.world = new RAPIER.World({ x: 0, y: -this.gravityValue, z: 0 }); this.world.timestep = 1 / 60
-    this.events = new RAPIER.EventQueue(true); this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false; this.land = undefined
+    this.events = new RAPIER.EventQueue(true); this.world.step(this.events) /* While it is empty: if the first step of a world were the one of no length in flush(), the library would break as soon as somebody new is removed or switched off (0.21). */; this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false; this.land = undefined
   }
   private gravityValue = 20
   /** Metres per second squared, downwards. 20 by default, which feels better in games than the real 9.8. */

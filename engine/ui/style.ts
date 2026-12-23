@@ -407,6 +407,8 @@ const BASE = /* css */`
 .ui-toasts{position:absolute;left:0;right:0;top:var(--t);transition:top .2s;display:flex;flex-direction:column;align-items:center;gap:6u}
 .ui-toast{display:flex;align-items:center;gap:10u;padding:9u 18u 9u 13u;border-radius:99u;background:var(--g-paper);color:var(--g-ink);font-weight:700;font-size:16t;box-shadow:0 4u 16u rgba(0,0,0,.25);animation:ui-drop .3s var(--spring) both;max-width:min(86%,var(--mid,86%))}
 .ui-toast{--em:var(--g-strong)}
+/* Beside the result, over the picture: a new hat is not hidden under the lettering. */
+:not(.tall)>.ui-hud:has(~.ui-end.beside) .ui-toasts{right:48%}
 .ui-toast .ic{font-size:21u;color:var(--k,var(--g-accent))}
 .ui-toast.out{animation:ui-fade .2s reverse both}
 .ui-toast.good{--k:var(--g-good)}.ui-toast.bad{--k:var(--g-bad)}.ui-toast.warn{--k:var(--g-warn)}

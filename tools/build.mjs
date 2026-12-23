@@ -103,7 +103,7 @@ export function weight(b, most = HEAVY) {
   }
   return [`${mb(b.html.length)} is heavy: over ${mb(most)} a phone waits long, and some places refuse the file.`, `  Inside: ${by(kinds).slice(0, 6).map(([k, x]) => `${k} ${mb(x.size)} (${x.n})`).join(', ')}, code ${mb(b.html.length - sum)}.`,
     `  Brought in by: ${by(roots).filter(([k, x]) => k !== 'the engine' && x.size > b.html.length * 0.01).slice(0, 8).map(([k, x]) => { const in_ = /^"\.([\w]+).*\+(\w+)"$/.exec(k), at = whereIs(b.files, in_?.[2] ?? k.replace(/^"|"$/g, '')); return `${in_ ? `"${in_[2]}" in g.${in_[1]}` : k}${at ? ` (${at})` : ''} ${mb(x.size)}` }).join(', ')}.`,
-    ...by(kinds).filter(([k, x]) => cure[k] && x.size > b.html.length * 0.12).slice(0, 3).map(([k]) => `  Fix, ${k}: ${cure[k]}`), '  All of it, largest first: ./geco build ' + b.game.name + ' --assets']
+    ...by(kinds).filter(([k, x]) => cure[k] && x.size > b.html.length * 0.12).slice(0, 3).map(([k]) => `  Fix, ${k}: ${cure[k]}`), "  A word that only happens to be a name of the library stays out with assets: ['!word']. All of it, largest first: ./geco build " + b.game.name + ' --assets']
 }
 /** file:line of a word that stands in quotes in the game's code. */
 export function whereIs(files, word) { for (const f of files) { const i = fs.readFileSync(f, 'utf8').split('\n').findIndex((l) => ["'", '"', '`'].some((q) => l.includes(q + word + q))); if (i >= 0) return `${path.relative(process.cwd(), f)}:${i + 1}` } return '' }

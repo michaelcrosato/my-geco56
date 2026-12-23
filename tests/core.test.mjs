@@ -8,6 +8,12 @@ test('bodies fall and land; the same seed plays out the same way', async () => {
   for (let i = 0; i < 2; i++) { const s = await play(code); await s.run(4); pos.push(await s.eval((g) => g.all('crate').map((e) => [e.pos.x, e.pos.y, e.pos.z]))); assert.deepEqual(await s.errors(), []); await s.close() }
   assert.ok(pos[0].every((p) => p[1] > -0.2 && p[1] < 12)); assert.deepEqual(pos[0], pos[1])
 })
+test('what is made, seen by a ray and taken away before the first step does no harm', async () => {
+  for (const end of ['a.remove()', 'a.body.sleep(); a.remove()', 'b.remove(); a.remove()']) {
+    const s = await play(`const a = g.box({ pos: [0, 3, 0], body: 'dynamic' }), b = g.character('knight_m', { pos: [5, 0] }), c = g.box({ pos: [9, 3, 0], body: 'dynamic' }); g.state.seen = !!g.ray([0, 9, 0], [0, -1, 0]); ${end}; g.state.c = c; g.plane({ size: [60, 0, 60] })`)
+    await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.state.seen, g.state.c.pos.y < 1]), [true, true], end); assert.deepEqual(await s.errors(), [], end); await s.close()
+  }
+})
 test('events, tags, timers, tweens and async code run in game time', async () => {
   const s = await play(`
     const log: string[] = (g.state.log = [])

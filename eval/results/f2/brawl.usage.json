@@ -1,0 +1,24 @@
+{
+  "arm": "engine",
+  "brief": "brawl",
+  "label": "f2",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "exit": 0,
+  "ok": true,
+  "minutes": 24.2,
+  "turns": 83,
+  "outputTokens": 119362,
+  "thinkingTokens": 38973,
+  "inputTokens": 94,
+  "cacheWriteTokens": 331703,
+  "cacheReadTokens": 10658747,
+  "costUsd": 7.17,
+  "tools": {
+    "Bash": 56,
+    "Read": 26
+  },
+  "denials": 0,
+  "totalTokens": 11109906,
+  "gameBytes": 12431859
+}

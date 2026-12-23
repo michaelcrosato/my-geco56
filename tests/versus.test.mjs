@@ -29,6 +29,14 @@ test('blow, replay, score, next round: one thing at a time, within seven seconds
   const a = await watch(false), b = await watch(true); assert.equal(a.most, 1, a.seen.join()); assert.equal(b.most, 1); assert.deepEqual(a.seen.sort(), ['.g-rp', '.mt-card:not(.out)', '.ui-board:not(.out)']); assert.ok(a.seconds < 7.2, `${a.seconds} s`); assert.ok(b.seconds < a.seconds * 0.6, `${b.seconds} s hurried`); assert.deepEqual(await s.errors(), [])
 })
 
+test('a floor that leans or sinks stays the arena; other ground beside it does not', async () => {
+  const s = await play(`const floor = g.cylinder({ pos: [0, -1, 0], r: 7, h: 2, mat: '#e9c9a4', body: 'kinematic' }); g.box({ pos: [12, -2, 0], size: [8, 2, 8] })
+    const m = g.state.m = g.match({ to: 3, seconds: 60, countdown: 1, arena: { at: [0, 0, 0], r: 7 }, round(n, m) { m.place([[-3, -3], [3, 3], [3, -3], [-3, 3]], (p, at) => { p.think = () => {}; return g.creature(['panda', 'pig', 'frog', 'cat'][p.index], { pos: at, control: p, camera: false, hp: 100 }) }) } })
+    g.update((dt) => { if (m.running) floor.pos.y = Math.max(-1.9, floor.pos.y - 0.6 * dt) })`, { config: CONFIG })
+  const r = await s.eval(async (g) => { const G = window.__geco, m = g.state.m; for (let i = 0; i < 600 && !m.running; i++) await G.tick(1); const e = g.players[1].entity; await G.tick(240); const sunk = { left: m.left.length, y: e.pos.y }; e.pos.set(11, -0.9, 0); await G.tick(90); return { sunk, then: m.left.length } })
+  assert.equal(r.sunk.left, 4, JSON.stringify(r)); assert.ok(r.sunk.y < -0.8, JSON.stringify(r)); assert.equal(r.then, 3, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('a replay shows those who are gone, gives everybody back and can be left out', async () => {
   const s = await play(`g.replay.keep(3); const a = g.creature('pig', { pos: [0, 0], tag: 'a' }), b = g.character('knight_m', { pos: [2, 0], tag: 'b' }); g.floor?.(); g.box({ pos: [0, -0.5, 0], size: [20, 1, 20] })
     g.update(() => { a.pos.x = Math.sin(g.time * 3) * 2 }); g.after(1.5, () => b.remove()); g.after(2, async () => { g.state.at = g.time; g.state.seen = await g.replay({ of: a, seconds: 1.5, slow: 0.5 }); g.state.took = g.time - g.state.at })`, { config: `controls: ['jump']` })

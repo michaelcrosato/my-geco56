@@ -182,6 +182,7 @@ export class Match {
         if (this.n === 1) for (let i = c; i > 0; i--) { this.card(String(i)); g.sfx?.('countdown', { pitch: 1 }); await g.wait(0.7) }
         this.card('Go!'); g.sfx?.('go'); g.after(0.6, () => { if (this.running) this.card() })
       }
+      if (!this.arena.known) this.arena.survey() // in the first round the ground was too new to be asked
       this.hold(false); this.running = true
       await g.until(() => this.ended); this.running = false; this.outAt = g.time; this.hold(true); this.card(); this.arena.stop()
       const by = this.ended!.by; this.last = by; if (by) this.won.set(this.side(by), this.wins(by) + 1); for (const p of g.players) p.score = this.wins(p); for (const [p, s] of this.spirits) if (s.choice && s.choice === by) this.lucky.add(p); this.guests?.over(this.first, by); this.board(); g.emit('roundover', by, this.n)

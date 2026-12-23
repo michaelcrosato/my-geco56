@@ -9,7 +9,11 @@ const sent = new Set<Sent>()
 const again = (t: Texture) => { const d = t.source.data as any; return !!d && !(t as any).isRenderTargetTexture && (d instanceof HTMLCanvasElement || ArrayBuffer.isView(d.data)) }
 for (const P of [BufferGeometry.prototype, InstancedMesh.prototype, Texture.prototype] as any[]) {
   const on = P.addEventListener, off = P.removeEventListener
-  P.addEventListener = function (this: Sent, type: string, fn: unknown) { if (type === 'dispose' && (!(this as Texture).isTexture || again(this as Texture))) sent.add(this); on.call(this, type, fn) }
+  P.addEventListener = function (this: Sent, type: string, fn: unknown) {
+    // This is the moment before a picture is sent, for the first time or once more: all of it goes, whichever parts were written since.
+    if (type === 'dispose' && (this as Texture).isTexture) (this as any).clearUpdateRanges?.()
+    if (type === 'dispose' && (!(this as Texture).isTexture || again(this as Texture))) sent.add(this); on.call(this, type, fn)
+  }
   P.removeEventListener = function (this: Sent, type: string, fn: unknown) { if (type === 'dispose') sent.delete(this); off.call(this, type, fn) }
 }
 /** Called when a new scene is built, before it is drawn. What is needed later after all is simply sent once more. */

@@ -34,7 +34,7 @@ const KEYS = {
 }
 /** … or by the function it is passed to. Functions that are not listed may take anything. */
 const CALLS = { play: none, strike: none, popup: none, sfx: SOUND, ambience: S('ambience', 'sfx', 'needs'), world: S('ambience', 'needs'), music: S('music', 'needs'), stinger: none, prop: MODEL, character: MODEL, vehicle: MODEL, scatter: MODEL, mat: SURFACE, decal: S('texture'), texture: S('texture'), icon: S('icon'), creature: none, portrait: none, fx: NEEDS, recipe: none, define: none, brain: NEEDS, arm: NEEDS, look: NEEDS, track: NEEDS, theme: NEEDS,
-  on: none, once: none, off: none, emit: none, pressed: none, down: none, released: none, held: none, value: none, all: none, find: none, count: none, near: none, nearest: none, is: none, addTag: none, removeTag: none, has: none, go: none, option: none, bar: none, goal: none, timer: none, slots: none, html: none, hide: none, show: none, remove: none, toast: none, banner: none, prompt: none, say: none, speak: none, voice: none, ask: none, glyph: none, mark: none, expression: none, emote: none, feel: none, wear: none, crosshair: none, button: none, set: NEEDS, log: none, warn: none, querySelector: none, createElement: none, getContext: none, addEventListener: none, setAttribute: none, part: none, socket: none, beam: none, trail: none, Error: none, fail: none, enemy: none, open: none, unlock: none }
+  on: none, once: none, off: none, emit: none, pressed: none, down: none, released: none, held: none, value: none, all: none, find: none, count: none, near: none, nearest: none, is: none, addTag: none, removeTag: none, has: none, go: none, option: none, bar: none, goal: none, timer: none, slots: none, html: none, hide: none, show: none, remove: none, lock: none, unlock: none, toast: none, banner: none, prompt: none, say: none, speak: none, voice: none, ask: none, glyph: none, mark: none, expression: none, emote: none, feel: none, wear: none, crosshair: none, button: none, set: NEEDS, log: none, warn: none, querySelector: none, createElement: none, getContext: none, addEventListener: none, setAttribute: none, part: none, socket: none, beam: none, trail: none, Error: none, fail: none, enemy: none, open: none, unlock: none }
 const WORDY = new Set(['on', 'once', 'off', 'emit', 'all', 'find', 'count', 'near', 'nearest', 'is', 'say', 'speak', 'ask', 'toast', 'banner', 'popup', 'prompt', 'text', 'log', 'pressed', 'glyph', 'feel', 'expression', 'emote', 'goal', 'play', 'strike', 'noise', 'mark', 'counter', 'title'])
 const ANY = null
 function roleOf(before) {
@@ -70,6 +70,8 @@ export function namesIn(files, known = () => false) {
   if (files.some((f) => /\b(flightControls|vehicleControls)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['missile', 'wings', 'wind', 'scan']) add(w, S('icon'))
   // People move their hands when they speak.
   if (files.some((f) => /\.(say|speak)\(/.test(fs.readFileSync(f, 'utf8')))) add('talk', none)
+  // assets: ['!lab']: here the word only happens to be a name of the library.
+  for (const w of [...words]) if (/^!\w+$/.test(w)) for (const x of [w, w.slice(1)]) { words.delete(x); words.roles.delete(x); words.heard.delete(x); words.weather.delete(x) }
   return words
 }
 /** May this word stand for an asset of this kind? 'needs' asks for what the engine lists under the word. */

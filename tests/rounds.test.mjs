@@ -45,3 +45,10 @@ test('whoever is taken out of the world takes torch, hands and gun along', async
   await s.run(0.5); const was = await look(), mem = () => s.eval((g) => { const m = g.render.gl.info.memory; return [m.geometries, m.textures] }), swap = async () => { await s.eval((g) => { g.char.remove(); g.now() }); await s.run(0.4) }; assert.deepEqual(was, [1, 1, 1]); await swap(); assert.deepEqual(await look(), was)
   await swap(); const a = await mem(); for (let i = 0; i < 3; i++) await swap(); const b = await mem(); assert.ok(b[1] <= a[1] && b[0] <= a[0] + 21, `${a} then ${b}`); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a fire burns in the second round as in the first, also when the round brings new effects of its own', async () => {
+  // The looks of all effects are one table on the graphics card. It is given back between rounds, and comes again whole.
+  const s = await play(`g.sky({ indoor: '#000000' }); g.camera.look([0, 1.4, 4], [0, 0.9, 0]); if ((g.sceneParams as any)?.more) { g.fx.define('own', { ...g.fx.recipe('sparkle'), seconds: 1 }); g.fx('own', [0, -20, 0]) } g.state.light = () => g.fx('fire', [0, 0, 0], { light: false, sfx: false })`, { sees: true })
+  const sharp = (await import('sharp')).default, burns = async () => { const { data, info } = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let n = 0; for (let i = 0; i < info.width * info.height * 3; i += 3) if (data[i] > 150 && data[i] > data[i + 2] + 60) n++; return n }
+  const round = async () => { await s.run(0.3); await s.eval((g) => { g.state.light() }); await s.run(1.2); return burns() }, first = await round(); assert.ok(first > 300, `${first} bright points in the first round`)
+  await s.eval((g) => { g.go('play', { more: true }) }); await s.run(0.5); const second = await round(); assert.ok(second > first * 0.5, `${second} bright points in the second round, ${first} in the first`); assert.deepEqual(await s.errors(), []); await s.close()
+})

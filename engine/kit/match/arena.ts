@@ -30,17 +30,18 @@ export class Arena {
   /** Metres from the middle to the farthest edge. */ r = 10
   /** Metres to the edge of the ring that closes, once there is one. */ ring = Infinity
   /** Known for sure, because the game said so or everybody began on it. */ sure = false
-  private floors: Entity[] = []; private shape?: { r?: number; w?: number; d?: number }; private drop: number; private low = 0; private rest = new Map<Player, number>(); private touch = new Map<Player, { by: Player; t: number }>(); private wall?: Mesh; private floor?: Mesh; private speed = 0; private grace = 0
+  private floors: Entity[] = []; /** With a shape of the game's own: what they began on. It may lean and sink. */ private began: Entity[] = []; private shape?: { r?: number; w?: number; d?: number }; private drop: number; private low = 0; private rest = new Map<Player, number>(); private touch = new Map<Player, { by: Player; t: number }>(); private wall?: Mesh; private floor?: Mesh; private speed = 0; private grace = 0
   constructor(readonly g: Game, readonly o: Entity | MatchArenaOptions | undefined) { this.drop = o && !(o instanceof Entity) ? o.drop ?? 3 : 3 }
   /** Looks at what everybody stands on. Called when a round has been set up. */
   survey() {
-    const { g, o } = this, who = g.players.map((p) => p.entity).filter((e): e is Entity => !!e?.alive); this.rest.clear(); this.touch.clear(); this.open()
+    const { g, o } = this, who = g.players.map((p) => p.entity).filter((e): e is Entity => !!e?.alive); this.rest.clear(); this.touch.clear(); this.open(); this.began = []
     if (o instanceof Entity) { this.floors = [o]; this.sure = true }
-    else if (o) { toVec(o.at, this.at, (x, z) => g.groundAt(x, z), 'g.match → arena'); this.shape = o.size ? { w: o.size[0] / 2, d: o.size[1] / 2 } : { r: o.r ?? 10 }; this.r = o.size ? Math.hypot(o.size[0], o.size[1]) / 2 : o.r ?? 10; this.low = this.at.y; this.sure = true; return }
+    else if (o) { toVec(o.at, this.at, (x, z) => g.groundAt(x, z), 'g.match → arena'); this.shape = o.size ? { w: o.size[0] / 2, d: o.size[1] / 2 } : { r: o.r ?? 10 }; this.r = o.size ? Math.hypot(o.size[0], o.size[1]) / 2 : o.r ?? 10; this.low = this.at.y; this.sure = true; for (const e of who) { const h = g.physics.ground(e.pos.x, e.pos.z, e.pos.y + 0.6, e)?.entity; if (h && !this.began.includes(h)) this.began.push(h) } return }
     else { this.floors = []; let all = who.length > 0; for (const e of who) { const h = g.physics.ground(e.pos.x, e.pos.z, e.pos.y + 0.6, e); if (h?.entity && h.entity.body?.kind !== 'dynamic') { if (!this.floors.includes(h.entity)) this.floors.push(h.entity) } else all = false } this.sure = all && this.floors.length > 0 }
     if (this.floors.length) { this.bounds(); const s = _b.getSize(_v); this.r = Math.max(s.x, s.z) / 2; _b.getCenter(this.at); this.low = Infinity; for (const e of who) { const h = g.physics.ground(e.pos.x, e.pos.z, e.pos.y + 0.6, e); if (h) this.low = Math.min(this.low, h.y) } if (!Number.isFinite(this.low)) this.low = _b.max.y; this.at.y = this.low; if (this.r > 150) this.sure = false }
     if (!this.sure && who.length) { this.at.set(0, 0, 0); this.low = Infinity; for (const e of who) { this.at.addScaledVector(e.pos, 1 / who.length); this.low = Math.min(this.low, e.pos.y) } this.r = 8; for (const e of who) this.r = Math.max(this.r, e.dist(this.at) + 6); this.at.y = this.low }
   }
+  /** Has it seen what they stand on? */ get known() { return this.floors.length + this.began.length > 0 }
   private bounds() { _b.makeEmpty(); for (const e of this.floors) if (e.alive) { const o = e.object; o.updateMatrixWorld(true); _b.expandByObject(o) } return _b }
   /** Is a place over the floor, or within a step of it? */
   private over(x: number, z: number, spare: number) { const s = this.shape, dx = Math.abs(x - this.at.x), dz = Math.abs(z - this.at.z); if (s) return s.r !== undefined ? Math.hypot(dx, dz) < s.r + spare : dx < s.w! + spare && dz < s.d! + spare; const b = this.bounds(); return x > b.min.x - spare && x < b.max.x + spare && z > b.min.z - spare && z < b.max.z + spare }
@@ -59,7 +60,7 @@ export class Arena {
     if (this.ring < 1e6 && Math.hypot(e.pos.x - this.at.x, e.pos.z - this.at.z) > this.ring + 0.3) { const t = (this.rest.get(p) ?? 0) + dt; this.rest.set(p, t); return t > 0.9 }
     if (!this.sure || y > this.low - 0.4 && this.shape && this.over(e.pos.x, e.pos.z, 0.8)) { this.rest.set(p, 0); return false }
     // Something is under their feet: is it the floor, or a thing that stands on it?
-    const h = this.g.physics.ground(e.pos.x, e.pos.z, y + 0.5, e), stands = !!h && y - h.y < 0.45 && Math.abs(e.vel.y) < 2, fine = !stands || (this.shape ? false : this.floors.includes(h!.entity!) || (h!.y > this.low - 0.5 && this.over(e.pos.x, e.pos.z, 1)))
+    const h = this.g.physics.ground(e.pos.x, e.pos.z, y + 0.5, e), stands = !!h && y - h.y < 0.45 && Math.abs(e.vel.y) < 2, fine = !stands || (this.shape ? this.began.includes(h!.entity!) && this.over(e.pos.x, e.pos.z, 0.8) : this.floors.includes(h!.entity!) || (h!.y > this.low - 0.5 && this.over(e.pos.x, e.pos.z, 1)))
     const t = fine ? 0 : (this.rest.get(p) ?? 0) + dt; this.rest.set(p, t); return t > 0.45
   }
   /** Begins to close the ring: it takes about this many seconds to the middle, faster and faster. */

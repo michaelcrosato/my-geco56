@@ -103,7 +103,7 @@ export function wallNear(g: Game, at: Vector3, size: readonly [number, number, n
     }
   }
   if (best) { // whatever stands or hangs there goes
-    const { pos, rot } = best, s = Math.sin(rot), c = Math.cos(rot); for (const t of [...l.things]) { if (!t.here || t.base) continue; const x = t.pos.x - pos.x, z = t.pos.z - pos.z, across = Math.abs(x * c - z * s), out = x * s + z * c, k = Math.abs(Math.cos(t.yaw - rot)) > 0.7, tw = t.size[k ? 0 : 2] / 2, td = t.size[k ? 2 : 0] / 2; if (across < tw + w / 2 + 0.04 && out - td < (hung ? 0.5 : d / 2 + 0.7) && t.pos.y - floor < 2.2 && (!hung || t.pos.y + t.size[1] > floor + low - 0.12)) t.take() }
+    const { pos, rot } = best, s = Math.sin(rot), c = Math.cos(rot); for (const t of [...l.things]) { if (!t.here || t.base) continue; const x = t.pos.x - pos.x, z = t.pos.z - pos.z, across = Math.abs(x * c - z * s), out = x * s + z * c, k = Math.abs(Math.cos(t.yaw - rot)) > 0.7, tw = t.size[k ? 0 : 2] / 2, td = t.size[k ? 2 : 0] / 2; if (across < tw + w / 2 + 0.04 && out > -d / 2 - 0.08 /* on this side of the wall */ && out - td < (hung ? 0.5 : d / 2 + 0.7) && t.pos.y - floor < 2.2 && (!hung || t.pos.y + t.size[1] > floor + low - 0.12)) t.take() }
   }
   return best
 }

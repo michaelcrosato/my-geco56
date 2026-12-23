@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { loadCatalog } from '../tools/catalog.mjs'
 import { chooseAssets } from '../tools/build.mjs'
+import { callsIn } from '../tools/calls.mjs'
 import { namesIn } from '../tools/names.mjs'
 
 const cat = loadCatalog(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'geco-names-'))
@@ -20,6 +21,12 @@ test('the same words elsewhere are only words', () => {
   const got = packed(`// g.prop('barrel') was here, it's gone
     g.sky({ weather: 'snow' }); if (kind === 'chest') x(); g.say(npc, 'The barrel fell into the snow and the chest broke'); g.on('death', 'chest', fn); i.pressed('fire'); g.creature('fox', { tag: 'chest' }); game({ controls: ['fire', 'aim'] }); g.hud.toast('chest')`)
   const extra = got.filter((k) => /barrel|snow|chest|fox|fire/.test(k)); assert.deepEqual(extra, [])
+})
+test('a word that is only a word can be left out', () => {
+  // What a call brings along for the words beside it: the furniture of a room called 'lab'.
+  const all = (code) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, code); return [...chooseAssets(Object.assign(namesIn([f]), { calls: callsIn([f]) }), cat).chosen.keys()].sort() }
+  const code = (more, word = "'lab'") => `game({ title: 'X', ${more} play(g) { const l = g.level('#', { style: 'outpost' }); tell(${word}); l.doors[0].lock('lab') } })`, much = all(code('')), less = all(code("assets: ['!lab'],"))
+  assert.ok(much.length > less.length + 10, `${much.length} and ${less.length}`); assert.deepEqual(less, all(code('', '')), 'the key of a lock is never a room')
 })
 test('moves named as controls are packed, in a list and in a table', () => { for (const c of [`['roll']`, `{ tapToWalk: true, bite: { label: 'Bite', key: 'Q' }, roll: true }`]) assert.ok(packed(`game({ controls: ${c} }); g.character('ranger_f')`).some((k) => /^clip:.*roll/i.test(k)), c); assert.ok(!packed(`game({ controls: { roll: false } }); g.character('ranger_f')`).some((k) => /^clip:.*roll/i.test(k))) })
 test('a game that names nothing stays small', () => { const got = packed(`g.box({ size: 1, mat: '#c33' })`), always = packed(''); assert.deepEqual(got, always) })

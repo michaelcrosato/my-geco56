@@ -60,6 +60,11 @@ test('a thing is found by a word, used, lifted out and taken away; wrong names a
   for (const [code, say] of [["l.thing('throne', { room: 'A' })", /throne[\s\S]*genshed[\s\S]*real_generator/], ["l.thing('radio', { room: 'Z' })", /no room 'Z'/]]) { const w = await play(HAS('bunker', { A: ['real_generator'] }) + '; ' + code); assert.match((await w.errors()).join(' '), say); await w.close() }
   const w = await play(HAS('bunker', { A: ['real_generater'] })); assert.match((await w.errors()).join(' '), /real_generator/); await w.close(); const q = await play(HAS('bunker', { Q: ['real_generator'] })); assert.match((await q.errors()).join(' '), /no "Q"/); await q.close()
 })
+test('a device or a hiding place at a wall makes room on its own side of it only', async () => {
+  const s = await play(level('bunker', KINDS.bunker), { config: "controls: ['interact']" }); await s.run(0.1)
+  const r = await s.eval((g) => { const l = g.state.l, wrong = []; let n = 0; for (const [c, row] of [[1, 2], [4, 2], [6, 2], [9, 2], [11, 2], [14, 2], [1, 8], [4, 8], [6, 8], [9, 8], [11, 8]]) for (const make of [(at) => g.device('lever', { at }), (at) => g.hide({ at })]) { const was = l.things.filter((t) => t.here), room = l.roomAt(l.at(c, row)); make(l.at(c, row)); for (const t of was) if (!t.here && !t.base) { n++; if (t.room !== room) wrong.push(`${t.name} of ${t.room?.theme} for ${c}, ${row}`) } } return { wrong, n } })
+  assert.deepEqual(r.wrong, []); assert.ok(r.n > 3, `${r.n} made room`); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('the seed decides what lies where, the picture quality does not', async () => {
   const names = async (seed, quality) => { const s = await play(HAS('asylum', {}, `, seed: ${seed}`).replace('seed: 5, ', ''), { tool: { quality } }); await s.run(0.1); const r = await s.eval((g) => g.state.l.things.map((t) => `${t.name} ${t.pos.x.toFixed(3)} ${t.pos.y.toFixed(3)} ${t.pos.z.toFixed(3)}`).join()); await s.close(); return r }
   const [a, b, c] = [await names(1, 'high'), await names(1, 'low'), await names(2, 'low')]; assert.equal(a, b); assert.notEqual(a, c)
