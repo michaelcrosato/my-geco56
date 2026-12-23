@@ -84,9 +84,9 @@ export class Character extends Entity {
   crouching = false; blocking = false
   /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
   /** Entity or place its head turns to. */ watching?: Place
-  private still = 'idle'
-  /** Move used when standing still, such as 'guard' or 'sit_idle'. */ get rest(): string { return this.still }
-  set rest(move: string) { if (move === this.still) return; this.still = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
+  private resting = 'idle'
+  /** Move used when standing still, such as 'guard' or 'sit_idle'. */ get rest(): string { return this.resting }
+  set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
   modelName: string
   /** @internal */ pivot = new Object3D(); model: Object3D
   /** Seconds it keeps sliding after a push. */ private slip = 0

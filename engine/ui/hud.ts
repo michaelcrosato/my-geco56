@@ -704,7 +704,7 @@ export class Hud {
     }
     this.under()
   }
-  /** @internal */ dispose() { this.g.root.classList.remove('ui-boarded'); this.watch.disconnect(); this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = []; this.line = []; this.on = undefined }
+  /** @internal */ dispose() { this.g.root.classList.remove('ui-boarded'); this.watch.disconnect(); for (const a of this.el.getAnimations?.({ subtree: true }) ?? []) a.cancel() /* one that never began would hold the whole round */; this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = []; this.line = []; this.on = undefined }
 }
 /** How tall something is, from its model. */
 function tallness(e: Entity): number { const own = (e as any).tall ?? (e as any).height; if (typeof own === 'number' && own > 0) return own; const size = e.g.assets.meta('model', e.name)?.size; if (size) return size[1] * e.scale.y; const b = _box.setFromObject(e._ob); return Number.isFinite(b.max.y) ? Math.max(0.3, b.max.y - e._ob.position.y) : 1.6 * e.scale.y }
