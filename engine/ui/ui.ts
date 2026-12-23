@@ -4,6 +4,7 @@ import { Entity } from '../core/entity'
 import { Player } from '../input/input'
 import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp } from '../core/math'
+import type { HowtoCardOptions } from './howto'
 import { hasIcon, iconSvg } from './icons'
 import { Hud } from './hud'
 import { MenuBox, type MenuOptions, type ShopOptions } from './menu'
@@ -23,6 +24,7 @@ export type { MenuOptions, MenuItemOptions, ShopOptions } from './menu'
 export type { StandingOptions } from './standings'
 export type { ReportOptions, ReportRowOptions } from './tally'
 export type { ChoiceOptions, EndOptions, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem, TitleItemOptions } from './shell'
+export type { HowtoCardOptions } from './howto'
 export type { SayOptions, SpeakOptions, AskOptions } from './talk'
 export type { ThemeName } from './themes'
 export { iconSvg } from './icons'
@@ -115,6 +117,7 @@ export class Ui {
   tall = false; short = false; phone = false
   /** The heads-up displays of this scene: the shared one first. */
   huds: Hud[] = []
+  /** What there is to find in the game, for How to play: other parts and the display add to it, by name. */ readonly lore = new Map<string, HowtoCardOptions>()
   /** The colour of panels, as #rrggbb. */ plain = '#ffffff'
   private css = document.createElement('style'); private fit = new Set<() => void>(); private due: { t: number; fn: () => void }[] = []; private extra = ''; /** Themes whose fonts were missed, to say so once. */ private lost = new Set<string>(); private even = CSS.supports?.('text-wrap', 'balance') ?? false
   constructor(readonly g: Game) {

@@ -14,6 +14,8 @@ import type { Race, Racer } from './race'
 export interface ItemOptions {
   /** Shown to players. */
   label: string
+  /** What it does, in a few words, for How to play. */
+  text?: string
   /** A library icon by name. */
   icon?: string
   /** Or your own picture: SVG or HTML. */
@@ -55,16 +57,16 @@ type Def = Required<Pick<ItemOptions, 'label' | 'color' | 'odds' | 'uses' | 'use
 const around = (race: Race, r: Racer, from: number, to: number, wide = 99) => race.racers.some((o) => { if (o === r || o.done) return false; const d = race.gap(r, o); return d > from && d < to && Math.abs(o.vehicle.near.side - r.vehicle.near.side) < wide })
 const straight = (race: Race, r: Racer) => Math.abs(race.track.bend[(r.vehicle.near.i + 8) % race.track.line.n]) < 1 / 90
 export const ITEMS: Record<string, Def> = {
-  boost: { label: 'Boost', color: '#ff7a1a', odds: [1, 1.3, 1.1], uses: 1, use: (_, r) => { r.vehicle.boost(1.5, 0.42) }, when: straight },
-  triple: { label: 'Triple boost', color: '#ff5a1f', odds: [0, 0.8, 1.6], uses: 3, use: (_, r) => { r.vehicle.boost(1.2, 0.38) }, when: (race, r) => r.vehicle.boosting <= 0.1 && straight(race, r) },
-  shot: { label: 'Disc', color: '#1f7fe5', odds: [1.1, 1.2, 0.7], uses: 1, use: (race, r) => race.items.shoot(r, 'shot'), when: (race, r) => around(race, r, 4, 30, 2.4) && straight(race, r) || r.place === 1 && r.heldFor > 5 },
-  homing: { label: 'Seeker', color: '#e8322c', odds: [0.5, 1.4, 1.1], uses: 1, use: (race, r) => race.items.shoot(r, 'homing'), when: (race, r) => r.place > 1 ? around(race, r, 6, 70) : r.heldFor > 5 },
-  trap: { label: 'Goo', color: '#8a3ffc', odds: [2, 0.8, 0.2], uses: 1, use: (race, r) => race.items.drop(r), when: (race, r) => around(race, r, -16, -3) || r.heldFor > 9 },
-  shield: { label: 'Shield', color: '#12b59f', odds: [1.7, 0.8, 0.4], uses: 1, use: (_, r) => { r.shield = 9 }, when: (race, r) => around(race, r, -25, -2) || r.heldFor > 7 },
-  star: { label: 'Star', color: '#ffb800', odds: [0, 0.35, 1.3], uses: 1, use: (_, r) => { r.star = 7 } },
-  lightning: { label: 'Lightning', color: '#e0a800', odds: [0, 0.12, 0.8], uses: 1, use: (race, r) => race.items.lightning(r), when: (_, r) => r.place > 2 },
-  bomb: { label: 'Bomb', color: '#3a4152', odds: [0.4, 0.9, 0.8], uses: 1, use: (race, r) => race.items.throwBomb(r), when: (race, r) => around(race, r, 9, 26, 5) },
-  swap: { label: 'Switch', color: '#e0559a', odds: [0, 0.6, 0.7], uses: 1, use: (race, r) => race.items.swap(r), when: (race, r) => around(race, r, 12, 200) },
+  boost: { label: 'Boost', text: 'A burst of speed', color: '#ff7a1a', odds: [1, 1.3, 1.1], uses: 1, use: (_, r) => { r.vehicle.boost(1.5, 0.42) }, when: straight },
+  triple: { label: 'Triple boost', text: 'Three bursts of speed', color: '#ff5a1f', odds: [0, 0.8, 1.6], uses: 3, use: (_, r) => { r.vehicle.boost(1.2, 0.38) }, when: (race, r) => r.vehicle.boosting <= 0.1 && straight(race, r) },
+  shot: { label: 'Disc', text: 'Flies straight and bounces off walls', color: '#1f7fe5', odds: [1.1, 1.2, 0.7], uses: 1, use: (race, r) => race.items.shoot(r, 'shot'), when: (race, r) => around(race, r, 4, 30, 2.4) && straight(race, r) || r.place === 1 && r.heldFor > 5 },
+  homing: { label: 'Seeker', text: 'Finds the racer ahead', color: '#e8322c', odds: [0.5, 1.4, 1.1], uses: 1, use: (race, r) => race.items.shoot(r, 'homing'), when: (race, r) => r.place > 1 ? around(race, r, 6, 70) : r.heldFor > 5 },
+  trap: { label: 'Goo', text: 'Leave it behind you', color: '#8a3ffc', odds: [2, 0.8, 0.2], uses: 1, use: (race, r) => race.items.drop(r), when: (race, r) => around(race, r, -16, -3) || r.heldFor > 9 },
+  shield: { label: 'Shield', text: 'Holds one hit', color: '#12b59f', odds: [1.7, 0.8, 0.4], uses: 1, use: (_, r) => { r.shield = 9 }, when: (race, r) => around(race, r, -25, -2) || r.heldFor > 7 },
+  star: { label: 'Star', text: 'Fast, and nothing hurts you', color: '#ffb800', odds: [0, 0.35, 1.3], uses: 1, use: (_, r) => { r.star = 7 } },
+  lightning: { label: 'Lightning', text: 'Spins everybody ahead', color: '#e0a800', odds: [0, 0.12, 0.8], uses: 1, use: (race, r) => race.items.lightning(r), when: (_, r) => r.place > 2 },
+  bomb: { label: 'Bomb', text: 'Thrown over those ahead', color: '#3a4152', odds: [0.4, 0.9, 0.8], uses: 1, use: (race, r) => race.items.throwBomb(r), when: (race, r) => around(race, r, 9, 26, 5) },
+  swap: { label: 'Switch', text: 'Change places with the one ahead', color: '#e0559a', odds: [0, 0.6, 0.7], uses: 1, use: (race, r) => race.items.swap(r), when: (race, r) => around(race, r, 12, 200) },
 }
 
 interface Flying { e: Entity; kind: 'shot' | 'homing' | 'bomb'; by: Racer; near: TrackNear; age: number; bounces: number; target?: Racer; spin: Object3D }
@@ -80,6 +82,7 @@ export class Items {
     for (const [n, x] of Object.entries(o.add ?? {})) { const base = this.defs[n] ?? ITEMS[n]; if (!base) check(x, 'ItemOptions', `g.race → items.add.${n}`); this.defs[n] = { color: '#5a6b86', odds: [1, 1, 1], uses: 1, ...(base ? { art: ART[n], ...base } : {}), ...x } as Def; if (typeof this.defs[n].use !== 'function') fail(`g.race → items.add.${n}: "use" must be a function.`, 'Example: use(race, racer) { racer.vehicle.jump(9) }.') }
     if (!Object.keys(this.defs).length) fail('g.race → items: there are no items left.', 'Leave out only, or name at least one.')
     for (const b of race.track.boxes) this.boxes.push({ pos: b.pos.clone(), s: b.t * race.track.length, side: b.side, up: true, back: 0, size: 1 })
+    if (this.boxes.length) for (const [n, d] of Object.entries(this.defs)) (g as any).ui?.lore.set(`item:${n}`, { title: d.label, text: d.text, icon: d.icon, art: d.art, color: d.color })
     if (this.boxes.length) { const m = this.mesh = new InstancedMesh(this.shape('box', (s) => { s.put(rbox(1.15, 1.15, 1.15, 0.16, 2), 'white') }), boxMaterial(), this.boxes.length); m.frustumCulled = false; m.renderOrder = 3; m.userData.noCollide = true; m.name = 'item boxes'; race.root.add(m); this.draw(0) }
   }
   private shape(name: string, make: (s: Shop) => void) { let all = shapes.get(this.race.g); if (!all) shapes.set(this.race.g, all = new Map()); let g = all.get(name); if (!g) { g = atDetail(0.8, () => { const s = new Shop(); make(s); return s.geometry() }); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); all.set(name, g) } return g }

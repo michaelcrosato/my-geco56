@@ -248,6 +248,7 @@ export class Hud {
   /** A number with an icon: coins, kills, ammunition. It hops when it changes. */
   count(id: string, o: HudCountOptions | (() => number | string)): HTMLElement {
     if (typeof o === 'function') o = { value: o }; check(o, 'HudCountOptions', `g.hud.count('${id}')`); const el = div('h-it h-count', `${this.ui.icon(o.icon)}<span class="v"></span>${o.label ? `<span class="lab">${esc(o.label)}</span>` : ''}`), v = el.querySelector<HTMLElement>('.v')!; if (o.color) el.style.setProperty('--c', o.color)
+    if (o.icon) { const title = o.label ?? id.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()); this.ui.lore.set(`count:${id}`, { title, icon: o.icon, color: o.color }) }
     const text = document.createTextNode(''), more = document.createElement('small'); v.append(text, more); let was: any, shown = 0, s = '', m = ''
     return this.put(id, { el, at: o.at ?? 'top-right', update: (dt) => {
       const n = this.read(id, o.value), max = o.max === undefined ? undefined : this.read(id, () => call(o.max!))
@@ -296,6 +297,8 @@ export class Hud {
       if (had >= 0 && open.length < had) this.ui.sound('ui_ok'); had = open.length; return said = known.length > 1 ? `${known.length - open.length} / ${known.length}` : ''
     } }; return hunt
   }
+
+  /** @internal what the player should do, for How to play */ get aim(): string | undefined { return (this.items.get('goal') as any)?.say }
 
   // ---- messages ----
   /**

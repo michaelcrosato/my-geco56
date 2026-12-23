@@ -74,7 +74,8 @@ const pinch = `<b class="g-tap">${svg('0 0 32 32', '<path fill="currentColor" d=
 const EVERY = ['move', 'look', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan']
 /** The chip for an action on the device a player holds, without its frame. */
 function chip(d: Devices, name: string, p: Player, tall = false): string {
-  const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.padOf(p)?.family ?? 'xbox', a = d.inputs.actions.find((x) => x.name === name)
+  const menu = name[0] === '$'; if (menu) name = name.slice(1) // what a button does in menus, also where the game has an action of that name
+  const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.padOf(p)?.family ?? 'xbox', a = menu ? undefined : d.inputs.actions.find((x) => x.name === name)
   if (a) {
     if (kind === 'gamepad') return a.pads.length ? padChip(a.pads[0], fam) : ''
     if (kind === 'remote') return a.remote.length ? remoteChip(a.remote[0] === 'auto' ? 'ArrowUp' : a.remote[0]) : ''

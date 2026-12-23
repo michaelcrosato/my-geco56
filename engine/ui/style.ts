@@ -55,6 +55,7 @@ const BASE = /* css */`
 .ui-home.left .ui-nav{align-items:flex-start;gap:6u;flex:0 1 42%;justify-content:flex-start}
 .ui-home.left .ui-more{flex-direction:column;align-items:flex-start;gap:6u}
 .ui-hints{display:flex;gap:16u;align-items:center;color:var(--g-hud);text-shadow:var(--g-lift);font:600 13t/1 var(--g-font);opacity:.92}
+.ui-panel>header .ui-hints{color:inherit;text-shadow:none;opacity:.8;font-weight:600;letter-spacing:0;text-transform:none}.tall .ui-panel>header .ui-hints{display:none}
 .ui-hints span{display:inline-flex;align-items:center;gap:6u}
 .ui-hints .g-glyph{font-size:19t}
 .h-prompt>.g-glyph{font-size:19t}.h-prompt>.g-glyph,.ui-hints .g-glyph,.ui .k .g-glyph{margin:0}
@@ -113,13 +114,18 @@ const BASE = /* css */`
 .ui-pick>button{width:34u;height:38u;display:grid;place-items:center;font-size:15u;opacity:.75}
 .ui-pick>button:hover{opacity:1}
 .tall .ui-pick{min-width:128u}.tall .ui-pips{gap:3u}.tall .ui-pips i{max-width:8.5u}.tall .ui-row{gap:9u}.tall .ui-row>b{line-height:1.12}
-.ui-controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210u,1fr));gap:8u 18u;margin:14u 0 10u}
-.ui-controls>div{display:flex;align-items:center;gap:12u;min-height:44u}
-.ui-controls .k{min-width:88u;display:flex;gap:4u;justify-content:center;align-items:center;flex:none;font-size:24t}
-.ui-controls small{display:block;font-size:13t;opacity:.7;line-height:1.2}
-.ui-lines p{margin:0 0 8u}
-/* A phone on its side has room beside the words, not below them. */
-.short .ui-howto .ui-panel{width:min(100%,860u)!important}.short .ui-howto .body{display:grid;grid-template-columns:1.35fr 1fr;gap:4u 26u;align-items:start}.short .ui-howto .ui-controls{margin:0;gap:3u;grid-template-columns:1fr}.short .ui-howto .ui-controls>div{min-height:36u}.short .ui-howto .ui-controls .k{min-width:62u;font-size:20t}.short .ui-howto .ui-lines{font-size:15t;line-height:1.4}
+.how-lead{display:flex;gap:14u;align-items:center;padding:12u 18u;margin:0 0 6u;border-radius:var(--g-round);background:var(--g-accent);color:var(--g-accent-ink);--em:var(--g-accent-ink)}.how-lead p{font-size:21t;line-height:1.3;font-weight:600;text-wrap:balance}.how-lead em{text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.16em}.how-lead>.ic{font-size:30u}
+.how-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(188u,1fr));gap:11u}
+.how-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3u;padding:9u 9u 11u;border-radius:var(--g-round);background:rgba(128,128,128,.13)}
+.how-card>.k{display:flex;align-items:center;justify-content:center;min-height:44u;font-size:26t}.how-card>.k .g-glyph{margin:0}.how-card>b{font-size:18t;line-height:1.15}.how-card>small{font-size:15t;line-height:1.3;opacity:.85;text-wrap:balance}.how-card small .g-glyph{font-size:.85em}
+.how-card>.art{position:relative;display:grid;place-items:center;width:100%;height:136u;border-radius:calc(var(--g-round)*.7);background:var(--g-stage);overflow:hidden;font-size:62u;--c:var(--g-accent)}.how-card>.art img,.how-card>.art canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.how-card>.art.stage img{transform:scale(1.1) translateY(-8%)}
+.posed .how-card>.k{margin-top:-26u;position:relative;z-index:2;min-height:40u;filter:drop-shadow(0 2u 5u rgba(0,0,0,.4))}
+.flat .how-card{flex-direction:row;flex-wrap:wrap;text-align:left;justify-content:flex-start;padding:9u 14u;gap:3u 14u;min-height:64u}.flat .how-card>.k{min-width:62u;font-size:29t}.flat .how-card>b{flex:1}.flat .how-card>small{flex:1 0 100%;padding-bottom:3u;text-wrap:pretty}.how-cards.flat{grid-template-columns:repeat(auto-fill,minmax(236u,1fr))}
+.things .how-card>.art{width:66u;height:66u;border-radius:50%;background:var(--c);color:#fff;font-size:36u;margin-bottom:3u}.things .how-card>.art svg{filter:drop-shadow(0 2u 3u rgba(0,0,0,.35))}.things .photo{background:var(--g-stage)}.things .photo img,.things .photo canvas{object-fit:cover}.how-cards.things{grid-template-columns:repeat(auto-fill,minmax(148u,1fr))}
+.how-tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(340u,1fr));gap:7u 22u}.how-tips p{position:relative;padding-left:22u;font-size:17t;line-height:1.4}.how-tips p::before{content:'';position:absolute;left:4u;top:.5em;width:9u;height:9u;border-radius:50%;background:var(--g-mark)}
+.phone .how-cards{gap:8u;grid-template-columns:repeat(auto-fill,minmax(146u,1fr))}.phone .how-cards.flat{grid-template-columns:repeat(auto-fill,minmax(172u,1fr))}.phone .how-cards.things{grid-template-columns:repeat(auto-fill,minmax(100u,1fr))}.phone .how-card>.art{height:92u}.phone .things .how-card>.art{width:54u;height:54u;font-size:30u}.phone .how-lead p{font-size:17t}.phone .how-lead{padding:9u 13u}.phone .how-card>b{font-size:16t}.phone .how-card>small{font-size:13t}.phone .how-tips{grid-template-columns:repeat(auto-fit,minmax(250u,1fr))}.phone .how-tips p{font-size:15t}
+/* Settings in two columns where there is room, so that nothing hides below. */
+.ui-settings .ui-panel{width:940u}.ui-settings .body{display:grid;grid-template-columns:1fr 1fr;gap:0 26u;align-items:start}.tall .ui-settings .body{grid-template-columns:1fr}.ui-settings .part{margin-bottom:12u}.ui-settings .ui-group{margin-top:2u}
 .ui-credits p{margin:0 0 7u;font-size:14t;line-height:1.35}.ui-credits b{font-size:15t}
 .ui-credits h3{margin:16u 0 6u;font:700 13t/1 var(--g-font);letter-spacing:.08em;text-transform:uppercase;opacity:.62}
 
@@ -167,7 +173,7 @@ const BASE = /* css */`
 /* Levels that only have a number. */
 .ui-cards.grid{gap:10u}.ui-cards.grid .ui-card{min-height:calc(var(--u)*var(--cw,92)*.86);padding:10u 6u;justify-content:center;gap:5u}.ui-cards.grid .num{font-size:calc(var(--u)*var(--cw,92)*.42)}.ui-cards.grid .rank{font-size:calc(var(--u)*clamp(14,var(--cw,92)*.17,24))}
 .short .ui-cards.grid{padding:8u}.short .ui-cards.grid .ui-card{min-height:66u;padding:6u 4u}.short .ui-cards.grid .num{font-size:30t}.ui-cards.grid .bolt{right:7u;top:7u;font-size:17u}.short .ui-cards.grid .bolt{right:4u;top:4u;font-size:14u}
-.tall .ui-pickscreen{padding-top:calc(var(--g-top) + 14u)}.tall .ui-pickscreen>.ui-hints,.short .ui-panel~.ui-hints{display:none}
+.tall .ui-pickscreen{padding-top:calc(var(--g-top) + 14u)}.tall .ui-pickscreen>.ui-hints{display:none}
 .tall .ui-cards{align-content:flex-start}
 .ui-cards.tight{gap:10u;--pk:.44}.ui-cards.tight .ui-card{padding:11u 10u}
 .ui-cards.over{padding-bottom:34u;-webkit-mask-image:linear-gradient(#000 calc(100% - 34u),transparent);mask-image:linear-gradient(#000 calc(100% - 34u),transparent)}

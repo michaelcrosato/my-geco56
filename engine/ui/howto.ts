@@ -1,0 +1,43 @@
+// How to play, as cards: what to do, every move with its button and a picture of the hero doing it, what there is to find, and what is good to know.
+import type { HelpRow } from '../input/input'
+import type { Shell } from './shell'
+import { check } from '../core/errors'
+import { div, esc } from './ui'
+
+export interface HowtoCardOptions {
+  /** A word or two. */
+  title?: string
+  text?: string
+  icon?: string
+  /** Library texture, or what g.portrait gives. */
+  image?: string
+  /** Library model, a kind of creature, or a function that gives an object. */
+  model?: string | (() => any)
+  /** #rrggbb behind the icon. */
+  color?: string
+  /** @internal an icon drawn by the engine */ art?: string
+}
+/** What the moves of characters are called, where the action has another name. */
+const MOVES: Record<string, string[]> = { move: ['run', 'walk'], fire: ['shoot', 'aim'], aim: ['aim', 'rifle_aim'], dash: ['dash_attack', 'sprint', 'run'], heavy: ['heavy', 'attack3', 'attack2'], sprint: ['sprint', 'run'], crouch: ['crouch', 'crouch_walk'], interact: ['interact', 'pickup'], grab: ['pickup'], light: ['interact'], taunt: ['cheer', 'wave'], heal: ['drink'], special: ['cast_big', 'spin', 'cast'], melee: ['punch'], grenade: ['throw'], shove: ['push', 'punch'], shoot: ['kick', 'shoot'], pass: ['kick'] }
+/** Cuts a long text into its sentences. */
+const lines = (t: string) => t.length < 100 ? [t] : (t.match(/.+?(?:[.!?]["”’)*]*(?=\s)|$)/gs) ?? [t]).map((s) => s.trim()).filter(Boolean)
+
+/** Fills the sheet. Gives a function that puts the pictures in once it stands. */
+export function howto(S: Shell, body: HTMLElement) {
+  const { ui, g } = S, rows = g.inputs.help().filter((r) => r.action !== 'pause'), given = [S.o.howto ?? []].flat() as (string | HowtoCardOptions)[], own = given.filter((x): x is HowtoCardOptions => typeof x === 'object').map((x) => check(x, 'HowtoCardOptions', 'game({ menu }) → howto'))
+  // A sentence about a button belongs on the card of that button. The first one about none is what the game is about.
+  const told = new Map<string, string[]>(), rest: string[] = []; for (const t of given.filter((x): x is string => typeof x === 'string').flatMap(lines)) { const at = [...t.matchAll(/\[(\w+)\]/g)].map((m) => m[1]).filter((n) => rows.some((r) => r.action === n)); if (new Set(at).size === 1 && (told.get(at[0])?.join(' ').length ?? 0) + t.length < 150) told.set(at[0], [...told.get(at[0]) ?? [], t]); else rest.push(t) }
+  const goal = g.hud?.aim, lead = rest.length && !/\[\w+\]/.test(rest[0]) ? rest.shift()! : goal; if (goal && lead !== goal && !rest.length && !told.size) rest.unshift(goal)
+  const hero: any = g.player?.entity, acts = hero?.alive && typeof hero.can === 'function', pose = (a: string) => acts ? (MOVES[a] ?? [a]).concat(a).find((m) => hero.can(m)) : undefined, posed = rows.filter((r) => pose(r.action)).length > 1
+  const group = (k: string) => div('ui-group', esc(k)), list = (cls: string) => div(`how-cards ${cls}`), jobs: (() => void)[] = []
+  if (lead) body.appendChild(div('how-lead', `${ui.icon('flag')}<p>${ui.rich(lead)}</p>`))
+  if (rows.length) {
+    body.appendChild(group(S.word('controls'))); const box = list(posed ? 'posed' : 'flat')
+    for (const r of rows) { const m = posed ? pose(r.action) : undefined, e = div('how-card', `${posed ? `<span class="art ${m ? 'stage' : ''}">${m ? '' : big(S, r)}</span>` : ''}<span class="k">${r.glyph}</span><b>${esc(r.label)}</b>${told.has(r.action) ? `<small>${told.get(r.action)!.map((t) => ui.rich(t)).join(' ')}</small>` : r.how ? `<small>${esc(r.how)}</small>` : ''}`); if (m) jobs.push(() => ui.studio.act(e.querySelector<HTMLElement>('.art')!, hero, m)); box.appendChild(e) } body.appendChild(box)
+  }
+  const things = [...own, ...ui.lore.values()].slice(0, 16)
+  if (things.length) { body.appendChild(group(S.word('finds'))); const box = list(things.some((x) => x.text) ? 'things' : 'things brief'); for (const x of things) { const e = div('how-card', `<span class="art" ${x.color ? `style="--c:${esc(x.color)}"` : ''}>${x.art ?? ui.icon(x.icon ?? (x.image || x.model ? undefined : 'star'))}</span>${x.title ? `<b>${esc(x.title)}</b>` : ''}${x.text ? `<small>${ui.rich(x.text)}</small>` : ''}`), art = e.querySelector<HTMLElement>('.art')!; if (x.image) { art.classList.add('photo'); jobs.push(() => ui.studio.picture(art, x.image!)) } else if (x.model) { art.classList.add('photo'); jobs.push(() => ui.studio.portrait(art, x.model!)) } box.appendChild(e) } body.appendChild(box) }
+  if (rest.length) { body.appendChild(group(S.word('tips'))); body.appendChild(div('how-tips', rest.map((t) => `<p>${ui.rich(t)}</p>`).join(''))) }
+  return () => { for (const j of jobs) j() }
+}
+const big = (S: Shell, r: HelpRow) => { const a = S.g.inputs.actions.find((x) => x.name === r.action); return S.ui.icon(a ? S.ui.has(a.icon) ? a.icon : undefined : { move: 'move', look: 'sensitivity', tap: 'touch', zoom: 'zoom', pan: 'hand' }[r.action]) }

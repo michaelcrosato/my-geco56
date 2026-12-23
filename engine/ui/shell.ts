@@ -8,6 +8,7 @@ import type { Ui } from './ui'
 import { Entity } from '../core/entity'
 import { check, fail, guard, report, suggest, warn } from '../core/errors'
 import { clamp, damp } from '../core/math'
+import { howto, type HowtoCardOptions } from './howto'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
 import { Confetti, MoteField } from './motes'
@@ -114,8 +115,8 @@ export interface ShellOptions {
   options?: Record<string, SettingOptions | (string | ChoiceOptions)[]>
   /** Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car. */
   picks?: Record<string, PickOptions | (MenuItemOptions | string)[]>
-  /** Extra lines for How to play. *word* stands out, [jump] shows the button. */
-  howto?: string | string[]
+  /** What it is about and what is good to know, for How to play. Moves, goal and finds have their cards already; a sentence with [jump] goes on the card of that button. *word* stands out. Cards of your own: { title: 'Shield', icon: 'shield', text: 'Holds one hit' }. */
+  howto?: string | (string | HowtoCardOptions)[]
   /** Your own buttons on the title: [{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ keep: 'coat', items: COATS }) }]. */
   items?: TitleItemOptions[]
   /** Builds another scene behind the title. Default: the play scene itself, with nobody playing. */
@@ -149,7 +150,7 @@ export interface TitleItem { id: string; label: string; icon?: string; run: () =
 const WORDS = {
   play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', voices: 'Voices', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
-  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
+  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
 }
 export type Word = keyof typeof WORDS
 /** The menu options with every short form written out. */
@@ -375,7 +376,7 @@ export class Shell {
   // ---- sheets: panels over everything ----
   sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean } = {}): Sheet {
     const ui = this.ui, under = ui.nav.top, el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
-    el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*760)'
+    el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*880)'
     p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, !o.game)
     const body = p.querySelector<HTMLElement>('.body')!, had = under?.el.closest<HTMLElement>('.ui-screen'); had?.classList.add('under'); const go = !this.g.demo && !this.online ? ui.hold() : undefined
     let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
@@ -415,10 +416,10 @@ export class Shell {
   pill(r: Row) { const el = this.row({ label: r.label, pick: r.pick }); el.classList.add('pill'); return el }
 
   settings() {
-    const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), ''), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; b.appendChild(div('ui-group', esc(w(k)))); for (const r of list) b.appendChild(this.row(r)) }
+    const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), '', { cls: 'ui-settings' }), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; const part = div('part'); part.appendChild(div('ui-group', esc(w(k)))); for (const r of list) part.appendChild(this.row(r)); tall.push([part, list.length + 1]) }, tall: [HTMLElement, number][] = []
     const set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, num = (k: string, d: number) => ({ get: () => S[k] ?? d, set: (v: number) => set(k, v) }), yes: [any, string][] = [[true, w('on')], [false, w('off')]]
     group('game', this.rules())
-    group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), slide: num('$voice', S.$sfx ?? 1) }])
+    group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, !!g.assets.names('music').length && { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), slide: num('$voice', S.$sfx ?? 1) }])
     // The input module knows what is worth changing for the device in use, and keeps it.
     const I = g.inputs as any, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }
     group('controls', I.options ? [...I.options().map((o: any): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, ...(o.min !== undefined ? { slide: scale(o.min, o.max, () => I.settings[o.id], (v) => { I.settings[o.id] = v }) } : { pick: { list: yes, get: () => !!I.settings[o.id], set: (v: any) => { I.settings[o.id] = v } } }) })), !!g.inputs.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), go: () => this.rebind() }]
@@ -426,14 +427,15 @@ export class Shell {
     const auto: [any, string][] = [['auto', w('auto')], ...(['low', 'medium', 'high', 'ultra'] as const).map((q) => [q, w(q)] as [any, string])], full = document.fullscreenEnabled && !ui.tv
     group('picture', [{ icon: 'quality', label: w('quality'), pick: { list: auto, get: () => S.$quality ?? 'auto', set: (v) => { if (v === 'auto') delete S.$quality; else S.$quality = v; g.render.setQuality(v === 'auto' ? (g.render as any).guess() : v); ui.measure(); g.emit('setting', '$quality', v) } } }, { icon: 'shake', label: w('shake'), slide: num('$shake', 1) },
       { icon: 'text', label: w('text'), pick: { list: [[0.88, w('small')], [1, w('normal')], [1.2, w('large')], [1.4, w('huge')]], get: () => S.$text ?? 1, set: (v) => { set('$text', v); ui.measure() } } }, full && { icon: 'fullscreen', label: w('fullscreen'), pick: { list: yes, get: () => !!document.fullscreenElement, set: (v) => { const p = v ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.exitFullscreen?.(); p?.then(() => { if (v && g.config.orientation && g.config.orientation !== 'any') return (screen.orientation as any)?.lock?.(g.config.orientation) }).catch(() => { /* not allowed here */ }) } } }])
+    // In two columns, of about the same length; up and down go through both.
+    const all = tall.reduce((n, x) => n + x[1], 0), cols = [div('col'), div('col')]; let n = 0; for (const [e, k] of tall) { cols[n + k / 2 > all / 2 ? 1 : 0].appendChild(e); n += k } b.append(...cols)
+    const old = s.layer.press; s.layer.press = (m, f, p) => { const l = [...b.querySelectorAll<HTMLElement>('.ui-row')], i = l.indexOf(s.layer.at!), n = m === 'up' ? i - 1 : m === 'down' ? i + 1 : -9; if (i >= 0 && l[n]) { ui.nav.focus(l[n]); return true } return old?.(m, f, p) }
     ui.nav.focus(b.querySelector('[data-f]')!, true); return s
   }
 
   howto() {
-    const { g, ui } = this, I = g.inputs as any, rows: { label: string; glyph: string; how?: string }[] = I.help?.() ?? []
-    if (!I.help) { if (I.usesMove) rows.push({ label: this.word('move'), glyph: ui.glyph('move') }); if (I.usesLook) rows.push({ label: this.word('lookaround'), glyph: ui.glyph('look') }); if (I.usesPointer) rows.push({ label: this.word('point'), glyph: ui.glyph('tap') }); for (const a of g.inputs.actions) rows.push({ label: a.label, glyph: ui.glyph(a.name) }) }
-    const extra = [this.o.howto ?? []].flat(), html = `${extra.length ? `<div class="ui-lines">${extra.map((t) => `<p>${ui.rich(t)}</p>`).join('')}</div>` : ''}<div class="ui-controls">${rows.map((r) => `<div><span class="k">${r.glyph}</span><span>${esc(r.label)}${r.how ? `<small>${esc(r.how)}</small>` : ''}</span></div>`).join('')}</div>`
-    const s = this.sheet(this.word('how'), html, { wide: true, cls: extra.length ? 'ui-howto' : '' }); this.redo = { el: s.el, hand: ui.nav.hand, fn: () => { s.close(); this.howto() } }; return s
+    const { ui } = this, s = this.sheet(this.word('how'), '', { wide: true, cls: 'ui-howto' }); howto(this, s.body)()
+    this.redo = { el: s.el, hand: ui.nav.hand, fn: () => { s.close(); this.howto() } }; return s
   }
   /** What to draw again when another device is picked up. */ private redo?: { el: HTMLElement; hand: string; fn: () => void }
   /** Lets the player change the buttons. The input module keeps and applies them. */
@@ -565,7 +567,7 @@ export class Shell {
   // ---- hints and turning the phone ----
   hints() {
     const ui = this.ui, l = ui.nav?.top, h = ui.nav?.hand; if (!l || l.loose || l.player || h === 'touch' || h === 'mouse' || !l.el.classList.contains('ui-screen')) { this.hint.remove(); return }
-    this.hint.innerHTML = `<span>${ui.glyph('ok')} ${esc(this.word('select'))}</span>${l.back ? `<span>${ui.glyph('back')} ${esc(this.word('back'))}</span>` : ''}`; if (this.hint.parentElement !== l.el) l.el.appendChild(this.hint)
+    this.hint.innerHTML = `<span>${ui.glyph('$ok')} ${esc(this.word('select'))}</span>${l.back ? `<span>${ui.glyph('$back')} ${esc(this.word('back'))}</span>` : ''}`; const head = l.el.querySelector(':scope>.ui-panel>header'), at = head ?? l.el; if (this.hint.parentElement !== at) if (head) head.insertBefore(this.hint, head.lastElementChild); else at.appendChild(this.hint)
     const r = this.redo; if (r && r.hand !== h) { this.redo = undefined; if (r.el === l.el) r.fn() }
   }
   /** @internal */ checkTurn() {

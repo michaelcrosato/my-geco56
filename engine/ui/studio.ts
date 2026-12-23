@@ -10,7 +10,7 @@ import type { Ui } from './ui'
 /** A picture that is being kept up to date. */
 export interface Shot { /** Moves, and is redrawn all the time. */ spin: boolean; stop(): void }
 interface Model { root: Object3D; mixer?: AnimationMixer }
-interface Live extends Shot { /** A still from close by, for the album, of this size. */ near?: number; taken?: () => void; canvas: HTMLCanvasElement; make?: () => Model | null; model?: Model; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
+interface Live extends Shot { /** A still from close by, for the album, of this size. */ near?: number; /** All of somebody, caught in this move. */ move?: string; taken?: () => void; canvas: HTMLCanvasElement; make?: () => Model | null; model?: Model; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
 interface Table { img: HTMLImageElement; kind: string; views: HTMLImageElement[]; t: number; at: number; wait: number }
 const VIEWS = 16
 /** The bone, and in its own space the box around all that moves with it. */
@@ -64,6 +64,12 @@ export class Studio {
   known(name: string) { return !!this.ui.g.assets.meta('model', name) || !!this.creature(name, 'face') }
   /** Forgets the pictures of who played in the last scene. */
   forget(test: (key: unknown) => boolean) { for (const k of [...this.album.keys()]) if (test(k)) this.album.delete(k) }
+  /** A picture of somebody in the world in the middle of a move. Nothing of it is seen in the game. */
+  act(el: HTMLElement, who: Entity, move: string) {
+    const w = who as any, g = this.ui.g as any, key = `act:${who.name}|${move}`, had = this.album.get(key); if (had?.url) { this.hang(el, had.url); return }
+    if (!w.anim) { const url = guard('How to play', () => g.portrait(who, { view: 'body', move, background: this.ui.current.stage })); if (url) this.hang(el, url); return }
+    const mine = had ?? { wait: [] as HTMLElement[] } as { url?: string; wait: HTMLElement[] }; mine.wait.push(el); if (had) return; this.album.set(key, mine); const canvas = document.createElement('canvas'), live: Live = { canvas, near: 240, move, face: who, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); if (!mine.url) this.album.delete(key) }, taken: () => { mine.url = canvas.toDataURL('image/webp', 0.9); live.stop(); for (const e of mine.wait.splice(0)) this.hang(e, mine.url) } }; this.shots.add(live)
+  }
   /** Is it someone rather than something? Models made by a function count as someone. */
   living(model: string | (() => any)) { const m = typeof model === 'string' ? this.ui.g.assets.meta('model', model) : null; return m ? /character|creature/.test(m.type ?? '') : typeof model !== 'string' || !!this.creature(model, 'body') }
   /** Creatures are grown rather than loaded, and make their own pictures. */
@@ -106,12 +112,12 @@ export class Studio {
     const dpr = Math.min(2, devicePixelRatio || 1), W = s.near ?? Math.max(16, Math.round(s.canvas.clientWidth * dpr)), H = s.near ?? Math.max(16, Math.round(s.canvas.clientHeight * dpr)), { cam, holder } = this, slope = Math.tan(cam.fov * Math.PI / 360)
     // Drawn twice as large and shrunk while copying, which smooths the edges.
     const k = Math.min(2, gl.domElement.width / W, gl.domElement.height / H), w = Math.floor(W * k), h = Math.floor(H * k); if (s.canvas.width !== W || s.canvas.height !== H) { s.canvas.width = W; s.canvas.height = H }
-    cam.aspect = W / H; holder.children.length = 0; this.shadow.visible = false; let body: Object3D | undefined, seen = true
+    cam.aspect = W / H; holder.children.length = 0; this.shadow.visible = false; const hidden: Object3D[] = []
     if (s.face) {
       if (!s.face.alive) return false
       // The camera of the game may have hidden a body that is in its way.
-      const e = s.face as any; body = e.model; seen = body?.visible ?? true; if (body) body.visible = true
-      this.aimFace(s, slope, e._ob, e.tall ?? e.height); holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [e._ob]; this.scene.matrixWorldAutoUpdate = false
+      const e = s.face as any, show = (o: Object3D | null) => { for (; o && o !== e._ob.parent; o = o.parent) if (!o.visible) { hidden.push(o); o.visible = true } }; show(e._ob); if (e.model) { show(e.model); e.model.traverse((o: Object3D) => { if ((o as SkinnedMesh).isSkinnedMesh && o.layers.mask & 1 && !/_lod\d$/.test(o.name)) show(o) }) } if (s.move) { this.strike(s, e, slope); holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [e._ob]; this.scene.matrixWorldAutoUpdate = false } else {
+      this.aimFace(s, slope, e._ob, e.tall ?? e.height); holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [e._ob]; this.scene.matrixWorldAutoUpdate = false }
     } else {
       if (!s.model) { const made = s.make!(); if (!made) return false; s.model = made; this.pose(s) }
       if (s.near && this.closer(s)) { const { root } = s.model; root.rotation.y = 0; root.parent = holder; holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [root]; holder.updateMatrixWorld(true); this.aimFace(s, slope, root); this.scene.matrixWorldAutoUpdate = true } else {
@@ -122,8 +128,15 @@ export class Studio {
       cam.position.set(0, d * 0.2, d); cam.lookAt(0, 0, 0); if (!tilt) { this.shadow.visible = true; this.shadow.position.set(0, -high / 2 + 0.004 * d, 0); this.shadow.scale.set(size!.x * 1.5 + size!.z * 0.3, size!.z * 1.5 + size!.x * 0.3, 1) }
       }
     }
-    s.wait = 0; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); gl.setViewport(0, 0, w / pr, h / pr); gl.setScissor(0, 0, w / pr, h / pr); gl.setScissorTest(true); gl.render(this.scene, cam); gl.setScissorTest(false); if (body) body.visible = seen
+    s.wait = 0; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); gl.setViewport(0, 0, w / pr, h / pr); gl.setScissor(0, 0, w / pr, h / pr); gl.setScissorTest(true); gl.render(this.scene, cam); gl.setScissorTest(false); for (const o of hidden) o.visible = false; if (s.move) this.calm?.()
     const x = s.canvas.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(gl.domElement, 0, gl.domElement.height - h, w, h, 0, 0, W, H); s.drawn++; return true
+  }
+  private calm?: () => void
+  /** Puts a body into the middle of a move, and the camera before all of it. */
+  private strike(s: Live, e: any, slope: number) {
+    const A = e.anim, c = e._clip(s.move), was = [...A.actions], tall = e.height ?? 1.7, o = e._ob as Object3D; A.actions.length = 0; if (c) A.actions.push({ clip: c, t: c.dur * (c.hit > 0 && c.hit < 1 ? c.hit : 0.4), w: 1, speed: 1, loop: false, upper: 0, fadeIn: 0, fadeOut: 0, ending: false, hold: true, marks: [] }); A.pose()
+    this.calm = () => { A.actions.length = 0; A.actions.push(...was); A.pose(); o.updateMatrixWorld(true); this.calm = undefined }; o.updateMatrixWorld(true)
+    const f = _way.setFromMatrixColumn(o.matrixWorld, 2).normalize(), d = tall * 0.66 / slope, a = 0.62, { cam } = this; _at.setFromMatrixPosition(o.matrixWorld).y += tall * 0.5; cam.position.set(_at.x + (f.x * Math.cos(a) + f.z * Math.sin(a)) * d, _at.y + d * 0.1, _at.z + (f.z * Math.cos(a) - f.x * Math.sin(a)) * d); cam.lookAt(_at); this.lights(Math.atan2(cam.position.x - _at.x, cam.position.z - _at.z))
   }
   /** Is there a face to come closer to? Of things that are not taller than wide, all is shown. */
   private closer(s: Live) { if (s.head === undefined) s.head = findHead(s.model!.root); return !!s.head || s.size!.y > Math.max(s.size!.x, s.size!.z) * 1.25 }

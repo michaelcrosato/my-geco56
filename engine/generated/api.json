@@ -8246,6 +8246,11 @@
      "doc": "Runs fn some real seconds from now, also while the game is paused."
     },
     {
+     "name": "lore",
+     "sig": "lore: Map<string, HowtoCardOptions>",
+     "doc": "What there is to find in the game, for How to play: other parts and the display add to it, by name."
+    },
+    {
      "name": "measure",
      "sig": "measure()",
      "doc": "Sizes everything for this display."
@@ -13383,6 +13388,46 @@
     }
    }
   },
+  "HowtoCardOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "A word or two."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library texture, or what g.portrait gives."
+    },
+    "model": {
+     "type": "string | (() => any)",
+     "optional": true,
+     "doc": "Library model, a kind of creature, or a function that gives an object."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb behind the icon."
+    },
+    "art": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "HudBannerOptions": {
    "doc": "",
    "props": {
@@ -14025,6 +14070,11 @@
      "type": "string",
      "optional": false,
      "doc": "Shown to players."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it does, in a few words, for How to play."
     },
     "icon": {
      "type": "string",
@@ -17592,9 +17642,9 @@
      "doc": "Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car."
     },
     "howto": {
-     "type": "string | string[]",
+     "type": "string | (string | HowtoCardOptions)[]",
      "optional": true,
-     "doc": "Extra lines for How to play. *word* stands out, [jump] shows the button."
+     "doc": "What it is about and what is good to know, for How to play. Moves, goal and finds have their cards already; a sentence with [jump] goes on the card of that button. *word* stands out. Cards of your own: { title: 'Shield', icon: 'shield', text: 'Holds one hit' }."
     },
     "items": {
      "type": "TitleItemOptions[]",
