@@ -185,7 +185,10 @@ class World extends Scenery {
   }
   private get source(): GroundSource { return { uniforms: this.ground.uniforms, height: this.height, half: this.terrain.half + 30 } }
   private light(o: WorldOptions) {
-    const g = this.g, s = this.def.sky, soil = new Color(this.def.ground.grass ?? this.def.ground.layers.a.colors[1]).lerp(new Color('#8a8478'), 0.5), want = { ground: '#' + soil.getHexString(), ...s, ...(o.time !== undefined ? { time: o.time } : {}), ...(o.weather !== undefined ? { weather: o.weather, amount: undefined } : {}), ...(o.motes === false ? { motes: [] } : {}) }
+    const g = this.g, s: Record<string, any> = this.def.sky, soil = new Color(this.def.ground.grass ?? this.def.ground.layers.a.colors[1]).lerp(new Color('#8a8478'), 0.5), want: Record<string, any> = { ground: '#' + soil.getHexString(), ...s, ...(o.time !== undefined ? { time: o.time } : {}), ...(o.weather !== undefined ? { weather: o.weather, amount: undefined } : {}), ...(o.motes === false ? { motes: [] } : {}) }
+    if (want.hdri) { // a photographed sky, as long as nobody asks for another hour or weather
+      if (o.time !== undefined || o.weather !== undefined) { delete want.hdri; if (o.weather === undefined && want.weather === 'fair') want.weather = 'clear' } else { delete want.time; if (want.weather === 'fair' || want.weather === 'clear' || want.weather === 'cloudy') delete want.weather }
+    }
     const sky = (g as any).sky; if (typeof sky !== 'function') return
     try { sky(want) } catch (e) { if (o.time !== undefined || o.weather !== undefined) throw e; sky() }
   }

@@ -35,7 +35,8 @@
    "model:real_grass_9",
    "model:real_branch_1",
    "model:real_branch_2",
-   "model:real_branch_3"
+   "model:real_branch_3",
+   "hdri:sky_summer"
   ],
   ".world+real+pinewood": [
    "material:pine_needles",
@@ -103,7 +104,8 @@
    "model:real_fern_4",
    "model:real_branch_1",
    "model:real_branch_2",
-   "model:real_branch_3"
+   "model:real_branch_3",
+   "hdri:sky_golden"
   ],
   ".world+real+snow": [
    "material:snow",
@@ -137,13 +139,14 @@
    "model:real_rock_mossy_1",
    "model:real_rock_mossy_3",
    "model:real_rock_mossy_4",
-   "model:real_boulder_rough",
+   "model:real_rock_mossy_6",
    "model:real_cliff_1",
    "model:real_cliff_2",
    "model:real_bush_dry_1",
    "model:real_bush_dry_4",
    "model:real_grass_dry_1",
-   "model:real_grass_dry_2"
+   "model:real_grass_dry_2",
+   "hdri:sky_overcast"
   ],
   ".world+real+swamp": [
    "material:forest_floor",
@@ -197,7 +200,8 @@
    "model:real_grass_8",
    "model:real_grass_9",
    "model:real_dandelion_1",
-   "model:real_dandelion_2"
+   "model:real_dandelion_2",
+   "hdri:sky_clouds"
   ],
   ".world+real+beach": [
    "material:sand_beach",
@@ -205,7 +209,7 @@
    "material:rock_limestone",
    "material:sand_wet",
    "model:real_rock_mossy_3",
-   "model:real_boulder_rough",
+   "model:real_rock_mossy_7",
    "model:real_rock_mossy_1",
    "model:real_grass_dry_1",
    "model:real_grass_dry_2",
@@ -216,7 +220,8 @@
    "model:real_log_dead_2",
    "model:real_branch_1",
    "model:real_branch_2",
-   "model:real_branch_3"
+   "model:real_branch_3",
+   "hdri:sky_golden"
   ],
   ".world+real+desert": [
    "material:sand_ripples",
@@ -230,7 +235,8 @@
    "model:real_bush_dry_1",
    "model:real_bush_dry_4",
    "model:real_grass_dry_1",
-   "model:real_grass_dry_2"
+   "model:real_grass_dry_2",
+   "hdri:sky_clear"
   ],
   ".world+real+canyon": [
    "material:dirt_red",
@@ -247,7 +253,8 @@
    "model:real_tree_dead_3",
    "model:real_branch_1",
    "model:real_branch_2",
-   "model:real_branch_3"
+   "model:real_branch_3",
+   "hdri:sky_clear"
   ],
   ".world+real+graveyard": [
    "material:forest_floor",

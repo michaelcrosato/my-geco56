@@ -131,7 +131,7 @@ export const materialsPlugin: Plugin = {
             s.map = t('map') ?? s.map; s.normalMap = t('normalMap') ?? s.normalMap; const orm = t('ormMap'); if (orm) { s.roughnessMap = s.metalnessMap = orm; s.aoMap = orm }
             s.emissiveMap = t('emissiveMap') ?? s.emissiveMap
             if (sway) s.defines = { ...s.defines, GECO_WIND: '0.35' }
-            if (x.leaf) shared.set(key, s = leafy(s, g.render.quality.msaa > 0))
+            if (s.alphaTest > 0 && (x.leaf || /^real\/.*(fern|grass|nettle|celandine|shrub|dandelion|periwinkle|gazania)/.test(x.map ?? ''))) shared.set(key, s = leafy(s, g.render.quality.msaa > 0, { sway: !!sway, shaded: !!mesh.geometry.attributes.color }))
             else if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; s.side = DoubleSide }
           }
           return s
