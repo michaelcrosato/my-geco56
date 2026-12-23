@@ -6,6 +6,7 @@ import { fail } from '../core/errors'
 import { Rng, noise2, smooth } from '../core/math'
 import { partsOf, type Part } from '../render/batch'
 import { Prop } from './props'
+import { dropPictures, flatPicture } from './far'
 import { Crowd, type CrowdItem, type CrowdKind } from './crowd'
 import { crystalMaterial, floraMaterial, rockMaterial, Shape } from './flora'
 import { looseStone, type Ground } from './ground'
@@ -54,7 +55,8 @@ export class Plants {
   /** A library model as a crowd: its nodes flattened, its simpler versions as levels of detail. */
   model(name: string): CrowdKind {
     const md = this.g.assets.model(name, 'g.scatter'), parts = partsOf(md.root), n = Math.max(1, ...parts.map((p) => p.lods.length)), lods = Array.from({ length: n }, (_, l) => parts.map((p) => ({ geo: flat(p.lods[Math.min(l, p.lods.length - 1)], p.local), material: p.material as Material })))
-    let r = 0.1; for (const p of lods[0]) { const b = p.geo.boundingSphere!; r = Math.max(r, b.center.length() * 0.5 + b.radius) } return { lods, radius: r, yields: md.meta.col === 'trunk' }
+    let r = 0.1; for (const p of lods[0]) { const b = p.geo.boundingSphere!; r = Math.max(r, b.center.length() * 0.5 + b.radius) } const leafy = lods[0].some((p) => (p.material as any).userData.leaf); if (leafy && r > 2.2) return { lods: [...lods.slice(0, 3), [flatPicture(this.g, name, lods[0])]], radius: r, yields: true, flat: r * 9.5, detail: 0.26, far: 420 }
+    return { lods, radius: r, yields: md.meta.col === 'trunk' }
   }
   private key(x: number, z: number) { return (Math.floor(x / 8) + 4096) * 8192 + Math.floor(z / 8) + 4096 }
   /** Marks ground as taken. */
@@ -137,7 +139,7 @@ export class Plants {
       }
     })
   }
-  dispose() { this.crowd.clear(); this.crowd.root.removeFromParent(); for (const m of this.mats) m.dispose() }
+  dispose() { this.crowd.clear(); dropPictures(); this.crowd.root.removeFromParent(); for (const m of this.mats) m.dispose() }
 }
 /** A copy of a geometry with plain numbers and its place in the model worked in. */
 function flat(g: BufferGeometry, local: Matrix4): BufferGeometry {
