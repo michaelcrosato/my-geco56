@@ -1,0 +1,101 @@
+{
+  "brief": "defense",
+  "one": "/home/micha/dev/my-geco56/.eval/base1/baseline-defense",
+  "two": "/home/micha/dev/my-geco56/.eval/f1/fixed-defense",
+  "judges": 1,
+  "note": "Three judges were started; two were stopped before they had finished, when the owner ended the use of judges.",
+  "prefer": {
+    "one": 0,
+    "two": 1
+  },
+  "clear": [
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 7.7,
+      "two": 8.4
+    },
+    "motion": {
+      "one": 6.8,
+      "two": 8.4
+    },
+    "play": {
+      "one": 7.3,
+      "two": 7.7
+    },
+    "content": {
+      "one": 7.9,
+      "two": 8.5
+    },
+    "sound": {
+      "one": 6.6,
+      "two": 7.2
+    },
+    "interface": {
+      "one": 7.6,
+      "two": 7.9
+    },
+    "devices": {
+      "one": 7.7,
+      "two": 8.0
+    },
+    "soundness": {
+      "one": 7.9,
+      "two": 7.7
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7.7,
+        "motion": 6.8,
+        "play": 7.3,
+        "content": 7.9,
+        "sound": 6.6,
+        "interface": 7.6,
+        "devices": 7.7,
+        "soundness": 7.9
+      },
+      "two": {
+        "looks": 8.4,
+        "motion": 8.4,
+        "play": 7.7,
+        "content": 8.5,
+        "sound": 7.2,
+        "interface": 7.9,
+        "devices": 8.0,
+        "soundness": 7.7
+      },
+      "prefer": "two",
+      "clear": "clear",
+      "why": "[two] feels more alive: its enemies have character, the camera and effects sell each fight, and the train, hero and boss create moments to remember. [one] is a polished, steady and good-looking tower defense with clever map tricks, but its small enemies and static view make it less exciting and harder to read. [two]'s drifting camera and wrong restart text are real flaws, yet it is the one I would rather own and recommend.",
+      "worst": {
+        "one": [
+          "Enemies are tiny and hard to read at the default view, especially on a phone",
+          "On the phone the tutorial bubble covers the archer button it tells you to tap, and the gold counter",
+          "Static camera and small effects make ordinary fights feel flat"
+        ],
+        "two": [
+          "The camera drifts during waves, so rings and towers move under the pointer and clicks miss",
+          "The restart dialog says 'The castle has fallen' while the game is still being played",
+          "Crowds of large enemies overlap each other and the open build menu hides part of the road"
+        ]
+      },
+      "evidence": {
+        "looks": "[two]: chunky toy dioramas with railway, desert and campfire-lit snow maps; big characterful enemies with coloured rings read at a glance, though crowds overlap. [one]: handsome, detailed, cohesive diorama boards with waterfall and frozen lake, but enemies are tiny and get lost among the trees at the default view.",
+        "motion": "[two]: camera follows the action, train crosses the board, hero slams down with cracks and stars, kills pay out with Triple/Rampage calls, the boss gets a close-up and victory has confetti. [one]: the dragon fire run and moving drawbridge are good, but the camera is static and ordinary fights are small and quiet.",
+        "play": "[two]: six towers with two crafts each, targeting modes, hazards such as the train, early-call bonus and slow motion while aiming; the drifting camera made several of my clicks on rings miss. [one]: six towers with branches, player-triggered drawbridge and ice breaking, very steady controls; careless building on map two was punished quickly in both.",
+        "content": "[two]: three maps of 12, 14 and 16 waves with different enemy looks per map, field guide, difficulty levels, boss, chests and combos. [one]: three maps of 12, 14 and 15 waves with strong twists, enemy introduction cards, a boss, stars and an endless Keep holding mode. I won map one in both, lost map two in both, and opened map three by editing the save, seeing only its early waves.",
+        "sound": "Measured only, not heard. [two]: continuous music at about -31 to -18 dB with bass and mids, and separate volume, music, effects and voice levels. [one]: continuous sound at about -39 to -18 dB, quieter and thinner between fights (bass often 5-8%), with peaks up to -7 dB in combat.",
+        "interface": "[two]: joyful sticker-style title, pause and results, field guide, text size, captions and button remapping; the restart dialog wrongly says the castle has fallen. [one]: clean consistent panels, live map table, clear tower stats and useful defeat advice, but plainer results and fewer settings.",
+        "devices": "[two]: on the phone a large bottom build tray, readable enemies and good portrait play; pad works and shows glyphs on desktop, but on the touch device it kept touch hints while a pad was used. [one]: whole board fits in portrait, large thumb buttons, pad glyphs everywhere; phone tutorial bubbles cover the archer button and the gold counter, and enemies are very small.",
+        "soundness": "Neither reported an error or got stuck, and both held 60 frames a second at 1280x720 and 1920x1080 on this computer. [two] has the wrong restart text and camera drift under the pointer. [one] has the tutorial bubble covering the control it points to."
+      }
+    }
+  ],
+  "total": {
+    "one": 7.44,
+    "two": 7.98
+  }
+}

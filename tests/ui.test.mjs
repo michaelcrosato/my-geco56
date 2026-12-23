@@ -100,6 +100,17 @@ test('a title button or a mode for one person starts a scene without lobby and c
   await s.eval((g) => { g.go('title') }); await wait(s, 3); await s.eval((g) => { const S = g.ui.shell; S.start(S.o.modes.find((m) => m.id === 'practice')) }); await wait(s, 4); assert.deepEqual(await s.eval((g) => [g.sceneName, g.state.n]), ['dojo', [false]]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
+test('at the end every button stays on the screen, however much there is to tell', async () => {
+  const s = await play(`g.plane({ size: [40, 0, 40], mat: '#ffffff' })`, { config: `theme: 'clean', assets: ['font:*']` })
+  await s.eval((g) => { g.win({ stars: 3, text: 'The valley is safe again, and so is everybody who lives in it.', stats: { Hearts: '20 / 20', Beaten: 213, 'Best tower': 'Longbow', 'Longest row': 19 }, next: { label: 'Next valley' }, delay: 0 }) }); await s.run(4)
+  for (const [w, h] of SIZES) {
+    await resize(s, w, h); await s.page.waitForTimeout(30)
+    const bad = await s.eval((g, [themes, W, H]) => { const out = []; for (const t of themes) { g.ui.theme(t); __geco.draw(1); for (const e of document.querySelectorAll('.ui-end .ui-btn,.ui-end .ui-stat')) { const b = e.getBoundingClientRect(); if (b.bottom > H + 1 || b.top < 0 || b.left < -1 || b.right > W + 1) out.push([t, W, H, e.textContent, Math.round(b.top), Math.round(b.bottom)].join(' ')) } } return out }, [Object.keys(LOOKS), w, h])
+    assert.deepEqual(bad, [])
+  }
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('titles of any length fit every screen in every theme, clear of the menu', async () => {
   const names = ['Go', 'Stormhold', 'Pogo Party', 'The Legend of the Seven Sleeping Mountains', 'Donaudampfschifffahrtsgesellschaft', 'Łódź Über Ænigma: a very long second line that goes on for a while', 'Hollowmere: The Last Lamplighter of the Drowned Valley']
   const s = await title({ config: `theme: 'clean', assets: ['font:*']` })

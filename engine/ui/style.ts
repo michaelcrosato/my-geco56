@@ -306,7 +306,7 @@ const BASE = /* css */`
 .short .ui-end{gap:8u}.short .ui-end .ui-res{gap:8u}.short .ui-stars{font-size:44u;height:48u}.short .ui-stat{padding:6u 12u;min-width:86u}.short .ui-stat b{font-size:21t}.short .ui-end .ui-btns .ui-btn{min-height:46u}
 .short .ui-table{--row:40u;gap:4u}.short .ui-table.tight{--row:33u}
 /* Many players on a small screen: their rows come first. */
-.crowd .ui-stars{font-size:26u!important;height:30u!important}.crowd .ui-stat{display:flex;align-items:baseline;gap:7u;padding:4u 11u!important;min-width:0!important}.crowd .ui-stat b{font-size:18t!important}
+.crowd .ui-stars{font-size:26u!important;height:30u!important}:is(.crowd,.snug) .ui-stat{display:flex;align-items:baseline;gap:7u;padding:4u 11u!important;min-width:0!important}:is(.crowd,.snug) .ui-stat b{font-size:18t!important}
 /* Standings beside a scene that goes on. */
 .ui-boarded .g-touch,.ui-boarded .ui-world,.ui-boarded .h-hint{opacity:0!important}
 .ui-board{position:absolute;right:var(--r);top:0;bottom:0;margin:auto;height:max-content;max-height:86%;width:min(440u,46%);display:flex;flex-direction:column;gap:9u;padding:14u;border-radius:calc(var(--g-round) + 6u);background:rgba(var(--g-shade),.66);animation:ui-in .34s var(--spring) both}
