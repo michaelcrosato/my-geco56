@@ -657,7 +657,7 @@
   ".level|.dungeon+warehouse": [
    "material:brick_old",
    "material:cinder_block",
-   "material:concrete_stained",
+   "material:concrete_boarded",
    "material:concrete_worn",
    "material:corrugated_flaking",
    "material:floor_damaged",
@@ -1578,7 +1578,7 @@
   ".level|.dungeon+outpost": [
    "material:carpet",
    "material:ceiling_office",
-   "material:concrete_stained",
+   "material:concrete_boarded",
    "material:corrugated_flaking",
    "material:floor_damaged",
    "material:metal_riveted",
@@ -1658,7 +1658,6 @@
    "material:ceiling_office",
    "material:cinder_block",
    "material:concrete_boarded",
-   "material:concrete_stained",
    "material:corrugated_flaking",
    "material:floor_damaged",
    "material:metal_riveted",
@@ -1842,7 +1841,7 @@
    "model:real_wrench"
   ],
   ".level|.dungeon+shaft": [
-   "material:concrete_stained",
+   "material:concrete_boarded",
    "material:metal_riveted",
    "material:steel_dark_worn",
    "material:steel_grey_rusted",
@@ -1878,7 +1877,7 @@
   ],
   ".level|.dungeon+garage": [
    "material:cinder_block",
-   "material:concrete_stained",
+   "material:concrete_boarded",
    "material:corrugated_flaking",
    "material:floor_damaged",
    "material:steel_dark_worn",
@@ -2008,7 +2007,7 @@
   ],
   ".level|.dungeon+roofyard": [
    "material:cinder_block",
-   "material:concrete_stained",
+   "material:floor_damaged",
    "model:real_aircon_unit",
    "model:real_drum_blue"
   ],
