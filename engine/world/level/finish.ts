@@ -1,6 +1,6 @@
 // What makes every room of a realistic place another film: walls, floor, ceiling, height, beams, air and lamps of its own, and one big
 // thing (landmarks.ts). Laid over the kinds in grim.ts and over the rooms of the modern styles; no two of a style share walls and ceiling.
-import { AIR, MOODS } from './air'
+import { AIR, LAMPS, MOODS } from './air'
 import { beams, KINDS, lit, paint, rail, S, skirt, vault, zone, type Kind } from './grim'
 import type { Dresser } from './dress'
 import type { Style } from './styles'
@@ -93,7 +93,7 @@ const MORE: Record<string, string[]> = { asylum: ['laundry', 'oratory', 'greenho
 export const ANYWHERE = ['greenhouse', 'shaft', 'garage', 'laundry', 'cinema', 'oratory', 'grotto', 'snowyard', 'courtyard', 'roofyard']
 /** Gives the rooms of a style their finish. */
 export function finish(name: string, s: Style) {
-  if (!s.era || s.era === 'toy' || s.town) return; s.mood = { ...s.mood, ...MOODS[name] }; for (const r of MORE[name] ?? []) s.rooms[r] ??= /yard$/.test(r) ? 0.3 : 0.6
+  if (!s.era || s.era === 'toy' || s.town) return; s.mood = { ...s.mood, ...MOODS[name] }; if (MOODS[name]) s.lamps = LAMPS; for (const r of MORE[name] ?? []) s.rooms[r] ??= /yard$/.test(r) ? 0.3 : 0.6
   const light = s.light; if (light !== lit) s.light = Object.assign((d: Dresser) => FINISH[d.room.theme]?.lamp ? lit(d) : light(d), { toString: () => light.toString() })
   const own = s.paint ?? {}; s.paint = { ...own }; for (const r of [...Object.keys(s.rooms), s.corridor ?? '']) { const f = FINISH[r] ?? KINDS[r]; if (f) { const { wall, floor, ceil, moldings, tall, ribs, air, shade, tone, fall } = f; s.paint[r] = Object.fromEntries(Object.entries({ ...own[r], wall: wall ?? own[r]?.wall, floor: floor ?? own[r]?.floor, ceil, moldings, tall, ribs, air, shade, tone, fall }).filter(([, v]) => v !== undefined)) } }
 }

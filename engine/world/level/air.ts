@@ -40,8 +40,10 @@ export const AIR: Record<string, Air> = {
   // ---- modern rooms: white light, a little warmer where people rest ----
   surgery: { tone: '#f6fbf4' }, medstore: { tone: '#eef1fb' }, servers: { air: ['#0c131a', 0.012], tone: '#d2e2f2' }, biolab: { air: ['#101e1c', 0.01], tone: '#e2f6ee', glow: [1.4, 1.4, 1, '#7ce4c0', 0.4, 'tank'] }, medbay: { tone: '#f4effc' }, bridge: { air: ['#0a1018', 0.012], tone: '#c4dcf4' }, crew: { tone: '#ffe4c4' }, core: { air: ['#08141c', 0.02], tone: '#bfe4f6' }, cargo: { air: ['#12110e', 0.012], tone: '#ffe6c0' }, armory: { air: ['#140f0d', 0.014], tone: '#ffdccb' }, mess: { tone: '#ffeccb' },
 }
+/** The lamps of the worn styles: strong enough for a pool, too weak for the way to the next one. */
+export const LAMPS = { power: 1.3, range: 1.05 }
 /** The mood of the worn styles: neutral greys, deep corners, a night that is grey and hardly blue. */
 export const MOODS: Record<string, Partial<Mood>> = {
-  asylum: { air: GREY, fill: '#98a2a8', lift: 0.13, least: 1.2, night: '#a2b0be' }, bunker: { air: GREY, fill: '#a0a29c', lift: 0.12, least: 1.2, night: '#a6b0b6' }, outpost: { air: COOL, fill: '#9ca8b2', lift: 0.13, least: 1.2, night: '#a0b0c0' },
-  plant: { air: GREY, fill: '#a29e96', lift: 0.12, least: 1.1, night: '#a6aeb4' }, manor: { air: BROWN, fill: '#98a0ac', lift: 0.3, least: 1.3, night: '#96a6c0' },
+  asylum: { air: GREY, fill: '#98a2a8', lift: 0.13, least: 0.85, night: '#a2b0be' }, bunker: { air: GREY, fill: '#a0a29c', lift: 0.12, least: 0.85, night: '#a6b0b6' }, outpost: { air: COOL, fill: '#9ca8b2', lift: 0.13, least: 0.85, night: '#a0b0c0' },
+  plant: { air: GREY, fill: '#a29e96', lift: 0.12, least: 0.8, night: '#a6aeb4' }, manor: { air: BROWN, fill: '#98a0ac', lift: 0.3, least: 1.3, night: '#96a6c0' },
 }

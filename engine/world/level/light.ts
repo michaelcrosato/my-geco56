@@ -102,7 +102,7 @@ export class Lighting {
         const id = (f * rows + r) * cols + c; want[id] = none; if (!per || !lamps.length) continue
         const pts: [number, number][] = []; for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) { const i = c * 3 + a, j = r * 3 + b, k = L.kind[j * L.N + i]; if (k > SOLID && L.xs[i + 1] - L.xs[i] > 1e-6 && L.zs[j + 1] - L.zs[j] > 1e-6) pts.push([(L.xs[i] + L.xs[i + 1]) / 2, (L.zs[j] + L.zs[j + 1]) / 2]) }
         if (!pts.length) continue; open[id] = 1; const mx = L.xs[c * 3] + C / 2, mz = L.zs[r * 3] + C / 2, got: [number, number][] = []
-        for (const { l, i } of lamps) { const dx = Math.max(0, Math.abs(l.pos.x - mx) - C / 2), dz = Math.max(0, Math.abs(l.pos.z - mz) - C / 2), d2 = dx * dx + dz * dz; if (d2 > l.range * l.range) continue; let v = 0; for (const [x, z] of pts) { v = Math.max(v, this.sees(this.wall[f], x, z, l.pos.x, l.pos.z)); if (v > 0.9) break } const e = l.power * v * (1 - (d2 / (l.range * l.range)) ** 2) ** 2 / (d2 + 2); if (e > 0.004) got.push([e, i]) }
+        for (const { l, i } of lamps) { if (plain && l.room >= 0 && L.room[(r * 3 + 1) * L.N + c * 3 + 1] !== l.room) continue; const dx = Math.max(0, Math.abs(l.pos.x - mx) - C / 2), dz = Math.max(0, Math.abs(l.pos.z - mz) - C / 2), d2 = dx * dx + dz * dz; if (d2 > l.range * l.range) continue; let v = 0; for (const [x, z] of pts) { v = Math.max(v, this.sees(this.wall[f], x, z, l.pos.x, l.pos.z)); if (v > 0.9) break } const e = l.power * v * (1 - (d2 / (l.range * l.range)) ** 2) ** 2 / (d2 + 2); if (e > 0.004) got.push([e, i]) }
         got.sort((a, b) => b[0] - a[0]); want[id] = Int16Array.from(got, (q) => q[1]); for (let n = 0; n < Math.min(per, got.length); n++) lists[id * 4 + n] = got[n][1]
       }
     }
