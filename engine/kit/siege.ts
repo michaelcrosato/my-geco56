@@ -68,7 +68,7 @@ export const FOES: Record<FoeName, FoeOptions> = {
   slime: P('Slime', 'Bursts into three small ones.', 'slime', '#a8e04a', 95, 1.05, 8, 0.95, { splits: ['swarm', 3] }), warlord: P('Goblin King', 'The road shakes under him.', { kind: 'monster', hat: 'crown' }, '#ff3b5c', 1500, 0.62, 120, 2.1, { harm: 10, armour: 0.25, boss: true }),
   drake: P('Dragon', 'Over walls and cannons it comes.', 'dragon', '#ff6a2a', 1300, 0.75, 120, 1.9, { harm: 10, fly: 1.5, boss: true }),
 }
-const LEVELS = { easy: { hp: 0.68, speed: 0.92, lives: 1.5, pay: 1.15 }, normal: { hp: 1, speed: 1, lives: 1, pay: 1 }, hard: { hp: 1.32, speed: 1.06, lives: 0.6, pay: 0.95 } }
+const LEVELS = { easy: { hp: 0.68, speed: 0.92, lives: 1.5, pay: 1.15 }, normal: { hp: 1, speed: 1, lives: 1, pay: 1 }, hard: { hp: 1.15, speed: 1.03, lives: 0.7, pay: 0.97 } }
 interface Wave { foes: [string, number][]; every: number; road?: number; title?: string; text?: string; hp: number }
 const _at = { pos: new Vector3(), dir: new Vector3() }
 
@@ -78,6 +78,7 @@ export class Siege {
   /** Foes that are alive. */ foes: Entity[] = []
   /** Seconds until the next wave comes by itself. */ next = Infinity
   readonly kinds: Record<string, Foe> = {}; readonly waves: Wave[]; readonly roads: Route[]; readonly level: 'easy' | 'normal' | 'hard'; keep?: Entity
+  /** @internal which level of the menu this is, from 0: waves that invent themselves grow with it */ step = 0
   /** Foes beaten, and foes that got through. */ beaten = 0; leaked = 0
   /** Seconds until the power is ready. */ rest = 0
   /** Damage and lives by kind, for the balance: { met, beaten, leaked }. */ readonly tally: Record<string, { met: number; beaten: number; leaked: number }> = {}
@@ -86,7 +87,7 @@ export class Siege {
     const board = g.boards?.[0], r = o.roads ?? board?.routes; this.roads = r ? (Array.isArray(r) ? r : [r]) : []; if (!this.roads.length || !this.roads.every((x) => x instanceof Route)) fail('g.siege() has no road.', 'Make a board with one first: g.board({ paths: [[[-13, -3], [0, 2], [13, 0]]] }), or give roads: g.route([[-13, -3], [13, 0]]).')
     const own = o.foes ?? Object.fromEntries((Object.keys(FOES)).map((k) => [k, {}])); for (const [id, f] of Object.entries(own)) this.kinds[id] = this.read(id, check(f, 'FoeOptions', `g.siege foes.${id}`) as FoeOptions)
     for (const [id, f] of Object.entries(this.kinds)) if (f.splits && !this.kinds[f.splits[0]]) { if (f.splits[0] in FOES) this.kinds[f.splits[0]] = this.read(f.splits[0], {}); else fail(`g.siege foes.${id}.splits: there is no foe "${f.splits[0]}".`, suggest(f.splits[0], Object.keys(this.kinds))) }
-    this.level = o.level ?? levelOf(asked(g)); this.k = LEVELS[this.level]; this.waves = typeof o.waves === 'object' ? o.waves.map((w, i) => this.wave(w, i)) : this.invent(o.waves ?? 10)
+    { const id = (g as any).sceneParams?.level, l = (g.ui as any)?.shell?.o?.levels; this.step = Array.isArray(l) ? Math.max(0, l.findIndex((x: any) => x.id === id)) : 0 } this.level = o.level ?? levelOf(asked(g)); this.k = LEVELS[this.level]; this.waves = typeof o.waves === 'object' ? o.waves.map((w, i) => this.wave(w, i)) : this.invent(o.waves ?? 10)
     this.most = g.state.lives = Math.max(1, Math.round((o.lives ?? 20) * this.k.lives)); this.marks = new Marks(g); const inside = (x: Route, d: number) => { x.at(d, _at); return !board || board.toEdge(_at.pos.x, _at.pos.z) > 0.95 }
     this.from = this.roads.map((x) => { let d = 0; while (d < x.length / 3 && !inside(x, d)) d += 0.1; return d }); this.to = this.roads.map((x) => { let d = x.length; while (d > x.length * 0.6 && !inside(x, d)) d -= 0.1; return d - 0.2 })
     if (o.gate !== false) this.roads.forEach((x, i) => this.gates.push(this.gate(x, this.from[i]))); if (o.keep instanceof Entity) this.keep = o.keep; else if (o.keep !== false) this.keep = this.castle(this.roads[0], this.to[0], board?.craft)
@@ -107,7 +108,7 @@ export class Siege {
   /** Waves by themselves: every one or two waves somebody new, each a little stronger, a boss at the end. */
   private invent(n: number): Wave[] {
     if (!(n >= 1 && n <= 200)) fail(`g.siege waves: ${n} is no usable number.`, 'Give 1 to 200, or a list.'); const all = Object.entries(this.kinds), worth = (f: Foe) => f.hp / (1 - f.armour) * f.speed ** 0.7 * (f.fly ? 1.25 : 1), plain = all.filter(([, f]) => !f.boss).sort((a, b) => worth(a[1]) - worth(b[1])), first = plain.findIndex(([, f]) => !f.fly && !f.armour && f.speed < 1.9 && f.hp >= 25), order = first > 0 ? [plain[first], ...plain.filter((_, i) => i !== first)] : plain, bosses = all.filter(([, f]) => f.boss), out: Wave[] = []; if (!plain.length) fail('g.siege() has only bosses.', 'Add somebody smaller to foes: { grunt: {} }.')
-    for (let i = 0; i < n; i++) { let sum = 260 * (1 + i * 0.42) * 1.07 ** i; const known = Math.min(order.length, 1 + Math.ceil(i * Math.max(0.6, order.length / Math.max(4, n - 2)))), fresh = order[known - 1], old = order[(i * 2) % Math.max(1, known - 1)], foes: [string, number][] = [], hp = 1 + i * 0.055, boss = bosses.length && (i === n - 1 || (n > 12 && i % 10 === 9)) ? bosses[Math.floor(i / 10) % bosses.length] : undefined; if (boss) sum *= 0.55; for (const [f, part] of [[fresh, 0.55], [old, 0.45]] as const) { const c = clamp(Math.round(sum * (fresh === old ? 0.5 : part) / worth(f[1]) / hp), 1, 26), was = foes.find((x) => x[0] === f[0]); if (was) was[1] += c; else foes.push([f[0], c]) } if (boss) foes.push([boss[0], 1]); out.push({ foes, every: 0.8, hp }) } return out
+    for (let i = 0; i < n; i++) { let sum = 240 * (1 + i * 0.34) * 1.05 ** i; const known = Math.min(order.length, 1 + Math.ceil(i * Math.max(0.6, order.length / Math.max(4, n - 2)))), fresh = order[known - 1], old = order[(i * 2) % Math.max(1, known - 1)], foes: [string, number][] = [], hp = 1 + i * 0.055, boss = bosses.length && (i === n - 1 || (n > 12 && i % 10 === 9)) ? bosses[Math.floor(i / 10) % bosses.length] : undefined; if (boss) sum *= 0.55; for (const [f, part] of [[fresh, 0.55], [old, 0.45]] as const) { const c = clamp(Math.round(sum * (fresh === old ? 0.5 : part) / worth(f[1]) / hp), 1, 26), was = foes.find((x) => x[0] === f[0]); if (was) was[1] += c; else foes.push([f[0], c]) } if (boss) foes.push([boss[0], 1]); out.push({ foes, every: 0.8, hp: boss ? (0.35 + n * 0.06 + Math.sqrt(this.step) * 0.4) * (1 + i * 0.055) / (1 + (n - 1) * 0.055) : hp * (this.step ? 1.44 - this.step * 0.02 : 1) }) } return out
   }
   // ---- playing ----
   /** Money that calling the next wave now would bring. */ get bonus() { return this.n > 0 && this.next < 1e6 ? Math.max(0, Math.ceil(this.next * (this.o.early ?? 1))) : 0 }
