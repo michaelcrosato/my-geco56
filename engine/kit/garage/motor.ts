@@ -123,7 +123,7 @@ export class Skin {
   /** Indicators blink, turning lights turn. */
   frame(t: number) {
     const L = this.lights, l = this.u.uLamp.value, night = 1 - GLOBALS.gWhite.value, k = 0.75 + 1.5 * (1 - night), on = (b: any, x: number) => b ? x * k : 0, tick = t * 1.45 % 1 < 0.52, turn = (off: number) => { const a = (t * 1.9 + off) % 1; return L.alarm ? (a < 0.09 || a > 0.17 && a < 0.27 ? 1 : a < 0.4 ? 0.12 : 0.02) * 10 * k : 0 }
-    l[LAMPS.head] = on(L.head, 7); l[LAMPS.tail] = on(L.tail, 1.9) + on(L.brake, 7); l[LAMPS.brake] = on(L.brake, 9); l[LAMPS.left] = on((L.left || L.hazard) && tick, 5); l[LAMPS.right] = on((L.right || L.hazard) && tick, 5); l[LAMPS.back] = on(L.back, 4); l[LAMPS.dash] = on(L.tail, 0.32); l[LAMPS.work] = on(L.work, 8); l[LAMPS.sign] = on(L.tail, 1.1); l[LAMPS.blue] = turn(0); l[LAMPS.red] = turn(0.5)
+    l[LAMPS.head] = on(L.head, 4.2); l[LAMPS.tail] = on(L.tail, 1.9) + on(L.brake, 7); l[LAMPS.brake] = on(L.brake, 9); l[LAMPS.left] = on((L.left || L.hazard) && tick, 5); l[LAMPS.right] = on((L.right || L.hazard) && tick, 5); l[LAMPS.back] = on(L.back, 4); l[LAMPS.dash] = on(L.tail, 0.32); l[LAMPS.work] = on(L.work, 8); l[LAMPS.sign] = on(L.tail, 1.1); l[LAMPS.blue] = turn(0); l[LAMPS.red] = turn(0.5)
   }
   dispose() { this.solid.dispose(); this.glass.dispose() }
 }
