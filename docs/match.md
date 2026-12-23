@@ -16,7 +16,6 @@ game({
         top.scale.setScalar(1)
         m.place([[-5, -5], [5, 5], [5, -5], [-5, 5]], (p, at) => {
           const c = g.creature(p.data.animal ?? KINDS[p.index], { pos: at, physics: 'ball', mass: 60, control: p, camera: false })
-          c.update = () => { if (c.pos.y < -5 && c.alive) c.die() }          // out
           if (p.bot) g.bot(p, 'brawler', { skill: 0.4 + n * 0.1, middle: [0, 0] })
           return c
         })
@@ -27,6 +26,9 @@ game({
   },
 })
 ```
+- **The arena** is whatever everybody stands on when the round begins. Whoever falls off or lands on something else is out (`die()` is called), and the game says who pushed them. Several parts, or not found? `arena: entity`, `{ at, r }`, `{ at, size: [w, d] }`, `false`.
+- **Those who are out** drift over the fight as clouds and blow (`out: 'cloud'`, with more than two players), or `'ghost'`, `'bet'`, `false`.
+- **A round always ends**: after `seconds` comes `late`, then a ring of fire closes in.
 - **A round ends** when one player (or team) is left. Default for "still in" is a living entity; say it yourself with `still: (p) => p.data.lives > 0`.
 - **Points instead**: `still: false, points: 5` and `m.point(player)`; with `seconds` the leader wins when time is up.
 - **Your own rule**: `m.end(player)`, or `m.end()` for a draw. `rounds: 5` plays exactly five; `to: 3` until someone has three.

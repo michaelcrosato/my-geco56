@@ -61,10 +61,12 @@ g.cylinder({ pos: [0, -0.5, 0], r: 8, h: 1, mat: '#f2d9a0' })
 g.players.forEach((p, i) => {
   const kinds = ['panda', 'pig', 'penguin', 'frog'] as const, a = i * 1.57
   const c = g.creature(kinds[i], { pos: [Math.sin(a) * 5, Math.cos(a) * 5], physics: 'ball', mass: 60, control: p, camera: false })
-  c.update = () => { if (c.pos.y < -6) c.die() }
+  c.on('impact', (hit: any) => { if (hit.speed > 5) g.shake(0.2) })
 })
 g.camera.follow(g.all('player'), 'group')
 ```
+`physics: 'ball'`: it slides on with its swing and shoves others by mass and speed. The `dash` action adds 2.3 times `speed` at once; `impact` tells the speed of a bump. `c.vel` may be changed freely, `c.push(v)` adds to it.
+A shove by rules of your own: leave out `control`, and in its `update` call `c.move(p.input.dir, true)` and `if (p.input.pressed('dash')) c.dash({ dir: p.input.dir, speed: 12 })`. Rounds, falling off, winning: docs match.
 
 ## Good to know
 - `physics: 'ball'` has momentum, `physics: 'none'` is a model you move yourself. It stands on ground close below and holds on to edges beside it (giants: `play('hang')`).
