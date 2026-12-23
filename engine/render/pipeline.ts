@@ -34,12 +34,12 @@ export const POST_DEFAULTS: PostSettings = {
   bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
-export interface Quality { name: string; scale: number; maxPixels: number; msaa: number; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** Samples for the edge of a sun shadow; above 6 they soften with distance. */ taps: number; lights: number; grass: number; view: number; anisotropy: number }
+export interface Quality { name: string; scale: number; maxPixels: number; msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** Samples for the edge of a sun shadow; above 6 they soften with distance. */ taps: number; lights: number; grass: number; view: number; anisotropy: number }
 export const QUALITIES: Record<string, Quality> = {
-  low: { name: 'low', scale: 0.8, maxPixels: 9e5, msaa: 0, ao: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 45, taps: 4, lights: 3, grass: 0.25, view: 0.6, anisotropy: 1 },
-  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 2, ao: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 65, taps: 6, lights: 5, grass: 0.5, view: 0.8, anisotropy: 4 },
-  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, ao: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 110, taps: 24, lights: 8, grass: 1, view: 1, anisotropy: 8 },
-  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, ao: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 150, taps: 32, lights: 12, grass: 1.4, view: 1.3, anisotropy: 16 },
+  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 45, taps: 4, lights: 3, grass: 0.25, view: 0.6, anisotropy: 1 },
+  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 2, smooth: true, ao: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 65, taps: 6, lights: 5, grass: 0.5, view: 0.8, anisotropy: 4 },
+  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 110, taps: 24, lights: 8, grass: 1, view: 1, anisotropy: 8 },
+  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 150, taps: 32, lights: 12, grass: 1.4, view: 1.3, anisotropy: 16 },
 }
 
 const VERT = /* glsl */`out vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`
@@ -163,6 +163,8 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
   o = vec4( r / w, c0 ); }`, { ...depth(), tMap: u(null), uTexel: u(new Vector2()), uFocus: u(new Vector3(10, 6, 1)), uAspect: u(1) })
     // Where ink lines would be. Its smaller copies tell how crowded they are, so ink does not clot in leaves and far detail.
     m.ink = mat('ink', /* glsl */`${DEPTH}${BEND} uniform vec2 uTexel; void main() { o = vec4( smoothstep( 0.012, 0.05, bend( vUv, uTexel ) ), 0.0, 0.0, 1.0 ); }`, { ...depth(), uTexel: u(new Vector2()) })
+    // Smooths the stairs along edges in the finished picture (after FXAA 3.11 by Timothy Lottes): finds which way an edge runs, walks along it to both ends and moves the pixel by as much as the line has climbed there.
+    m.smooth = mat('smooth', SMOOTH, { tMap: u(null), uTexel: u(new Vector2()), uTime: u(0), uGrain: u(0) })
     m.final = mat('final', FINAL, {
       ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tInk: u(null), tBeams: u(null), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uBack: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
       uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
@@ -185,7 +187,7 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     gl.setRenderTarget(T.scene); gl.compile(scene, view.camera); if (this.late.children.length) gl.compile(this.late, view.camera)
     const shadows = this.shadowsOf(scene); if (shadows) gl.compile(shadows, view.camera, _bare); for (const x of old) x.dispose()
     const passes = [m.down, m.up, m.lum, m.depth, m.copy, ...(Q.ao && P.ao > 0 ? [m.ao, m.aoBlur, m.aoMix] : []), ...(Q.rays && P.rays > 0 ? [m.rayMask, m.rayBlur, m.beams, m.aoBlur] : []), ...(Q.dof && P.dof > 0 ? [m.dof] : []), ...(P.ink > 0 ? [m.ink] : [])]
-    for (const x of passes) { this.quad.material = x; gl.compile(this.holder, this.cam) } gl.setRenderTarget(null); this.quad.material = m.final; gl.compile(this.holder, this.cam); gl.setRenderTarget(was)
+    for (const x of passes) { this.quad.material = x; gl.compile(this.holder, this.cam) } if (this.smooths) { gl.setRenderTarget(T.needLast()); this.quad.material = m.final; gl.compile(this.holder, this.cam) } gl.setRenderTarget(null); this.quad.material = this.smooths ? m.smooth : m.final; gl.compile(this.holder, this.cam); gl.setRenderTarget(was)
     const all = [...gl.info.programs ?? []] as any[], start = performance.now(); let left = all, n = 0
     while ((left = left.filter((p) => !p.isReady())).length && performance.now() - start < 15000) { if (n !== left.length) told?.(1 - (n = left.length) / all.length); await new Promise((r) => setTimeout(r, 8)) }
   }
@@ -270,12 +272,15 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
     F.uA.value.set(P.exposure * (this.dim < 1 && F.tLum.value ? Math.max(0.05, this.dim) ** P.auto : 1), P.auto * (F.tLum.value ? 1 : 0), P.contrast, num('saturation')); F.uB.value.set(num('warmth'), P.tintShift, num('split'), P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
     F.uBack.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.uShadows.value); col('highlights', F.uHighlights.value); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
-    this.quad.material = m.final; gl.setRenderTarget(out)
+    // 9. smooth edges, unless the look wants pixels. Grain comes after that.
+    if (this.smooths) { const x = m.smooth.uniforms, t = T.needLast(); F.uC.value.w = 0; this.pass(m.final, t); x.tMap.value = t.texture; x.uTexel.value.set(1 / w, 1 / h); x.uTime.value = F.uTime.value; x.uGrain.value = P.grain }
+    this.quad.material = this.smooths ? m.smooth : m.final; gl.setRenderTarget(out)
     if (!out) { gl.setViewport(view.x, view.y, view.w, view.h); gl.setScissor(view.x, view.y, view.w, view.h); gl.setScissorTest(true) }
     gl.render(this.holder, this.cam)
     if (!out) gl.setScissorTest(false)
     gl.autoClear = true
   }
+  private get smooths() { const P = this.post; return this.quality.smooth && !(P.pixel > 1) && !(P.palette > 1) }
   /** Forget brightness adaptation, for a hard cut. */
   cut() { this.lumFresh = true }
 }
@@ -293,10 +298,12 @@ class Targets {
     for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr(a, b)); this.bloomUp.push(hdr(a, b)) }
     this.rays = [0, 1].map(() => hdr(half(w, 4), half(h, 4))); this.dof = hdr(half(w, 2), half(h, 2))
   }
-  private depth?: WebGLRenderTarget; private ink?: WebGLRenderTarget
+  private depth?: WebGLRenderTarget; private ink?: WebGLRenderTarget; private last?: WebGLRenderTarget
+  /** The finished picture, before its edges are smoothed. */
+  needLast() { return this.last ??= new WebGLRenderTarget(this.scene.width, this.scene.height, { depthBuffer: false }) }
   needDepth() { if (!this.depth) { const { width: w, height: h } = this.scene; this.depth = new WebGLRenderTarget(w, h); const d = this.depth.depthTexture = new DepthTexture(w, h, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter } return this.depth }
   needInk() { return this.ink ??= new WebGLRenderTarget(this.copy.width, this.copy.height, { format: RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }) }
-  dispose() { this.ink?.dispose(); this.depth?.depthTexture?.dispose(); this.depth?.dispose(); for (const t of [this.scene, this.copy, this.dof, ...this.ao, ...this.beams, ...this.bloom, ...this.bloomUp, ...this.rays]) t.dispose(); this.scene.depthTexture?.dispose() }
+  dispose() { this.ink?.dispose(); this.last?.dispose(); this.depth?.depthTexture?.dispose(); this.depth?.dispose(); for (const t of [this.scene, this.copy, this.dof, ...this.ao, ...this.beams, ...this.bloom, ...this.bloomUp, ...this.rays]) t.dispose(); this.scene.depthTexture?.dispose() }
 }
 
 const FINAL = /* glsl */`${DEPTH}${BEND}
@@ -344,6 +351,26 @@ void main() {
   if ( uD.w > 1.0 ) { float bay = fract( 52.9829189 * fract( dot( floor( q * uRes ), vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5; col = floor( col * uD.w + 0.5 + bay * 0.7 ) / uD.w; }
   else col += gn / 255.0;
   o = vec4( clamp( col, 0.0, 1.0 ), 1.0 );
+}`
+const SMOOTH = /* glsl */`uniform sampler2D tMap; uniform vec2 uTexel; uniform float uTime, uGrain;
+float lm( vec3 c ) { return dot( c, vec3( 0.299, 0.587, 0.114 ) ); } float at( vec2 q ) { return lm( textureLod( tMap, q, 0.0 ).rgb ); }
+void main() {
+  vec3 mid = textureLod( tMap, vUv, 0.0 ).rgb; vec2 t = uTexel, q = vUv; float M = lm( mid ), N = at( q + vec2( 0, t.y ) ), S = at( q - vec2( 0, t.y ) ), E = at( q + vec2( t.x, 0 ) ), W = at( q - vec2( t.x, 0 ) ), hi = max( M, max( max( N, S ), max( E, W ) ) ), lo = min( M, min( min( N, S ), min( E, W ) ) ), range = hi - lo;
+  vec3 col = mid;
+  if ( range > max( 0.045, hi * 0.11 ) ) {
+    float NE = at( q + t ), SW = at( q - t ), NW = at( q + vec2( -t.x, t.y ) ), SE = at( q + vec2( t.x, -t.y ) );
+    float level = abs( NW + SW - 2.0 * W ) + 2.0 * abs( N + S - 2.0 * M ) + abs( NE + SE - 2.0 * E ), upright = abs( NW + NE - 2.0 * N ) + 2.0 * abs( W + E - 2.0 * M ) + abs( SW + SE - 2.0 * S );
+    bool flat_ = level >= upright; float a = flat_ ? S : W, b = flat_ ? N : E, ga = abs( a - M ), gb = abs( b - M ), side = flat_ ? t.y : t.x, grad = 0.25 * max( ga, gb ), edge;
+    if ( ga >= gb ) { side = -side; edge = 0.5 * ( a + M ); } else edge = 0.5 * ( b + M );
+    vec2 p = q, run = flat_ ? vec2( t.x, 0 ) : vec2( 0, t.y ); if ( flat_ ) p.y += side * 0.5; else p.x += side * 0.5;
+    vec2 p1 = p - run, p2 = p + run; float e1 = at( p1 ) - edge, e2 = at( p2 ) - edge; bool d1 = abs( e1 ) >= grad, d2 = abs( e2 ) >= grad;
+    for ( int i = 0; i < 9 && ! ( d1 && d2 ); i ++ ) { float k = i < 3 ? 1.0 : i < 6 ? 2.0 : 4.0; if ( ! d1 ) { p1 -= run * k; e1 = at( p1 ) - edge; d1 = abs( e1 ) >= grad; } if ( ! d2 ) { p2 += run * k; e2 = at( p2 ) - edge; d2 = abs( e2 ) >= grad; } }
+    float l1 = flat_ ? q.x - p1.x : q.y - p1.y, l2 = flat_ ? p2.x - q.x : p2.y - q.y, near = min( l1, l2 ), off = ( ( l1 < l2 ? e1 : e2 ) < 0.0 ) != ( M < edge ) ? 0.5 - near / ( l1 + l2 ) : 0.0;
+    float lone = clamp( abs( ( 2.0 * ( N + S + E + W ) + NE + SW + NW + SE ) / 12.0 - M ) / range, 0.0, 1.0 ); lone = smoothstep( 0.0, 1.0, lone ); off = max( off, lone * lone * 0.6 ); // single bright or dark pixels
+    if ( flat_ ) q.y += off * side; else q.x += off * side; col = textureLod( tMap, q, 0.0 ).rgb;
+  }
+  if ( uGrain > 0.0 ) col = clamp( col + ( fract( sin( dot( gl_FragCoord.xy + uTime * 61.7, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5 ) * uGrain * ( 1.0 - 0.6 * lm( col ) ), 0.0, 1.0 );
+  o = vec4( col, 1.0 );
 }`
 /** A small tiling random texture, for shaders. */
 export function noiseTexture(size = 64) { const d = new Uint8Array(size * size); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 255; const t = new DataTexture(d, size, size, RedFormat, UnsignedByteType); t.wrapS = t.wrapT = RepeatWrapping; t.needsUpdate = true; return t }

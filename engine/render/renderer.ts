@@ -8,7 +8,7 @@ import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, patchShaders, setColor } from './chunks'
 import { LOOKS, type LookDef } from './looks'
-import { Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type View } from './pipeline'
+import { Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, type View } from './pipeline'
 import { CameraRig } from './camera'
 import { Halos } from './halos'
 
@@ -42,6 +42,8 @@ export class Lamp {
   remove() { this.alive = false }
 }
 
+/** Up to so many page pixels a screen counts as small: phones and small windows. */
+const SMALL = 1.05e6
 export class Render {
   readonly gl: WebGLRenderer
   readonly pipeline: Pipeline
@@ -63,7 +65,7 @@ export class Render {
   /** Sun strength and sky light as the sky set them, before the look changes them. */
   sunPower = 3; ambient = 1
   private halos!: Halos; private points: PointLight[] = []; private spots: SpotLight[] = []; private pmrem: PMREMGenerator; private env?: WebGLRenderTarget
-  private slow = 0; private scale = 1; private _v = new Vector3()
+  private slow = 0; private scale = 1; private lean = 0; /** The picture is as coarse as it may get. */ private tight = false; private least = 1; private _v = new Vector3()
   constructor(readonly g: Game) {
     patchShaders()
     const best = machine(); this.canvas = best.canvas; this.canvas.className = 'geco-canvas'; g.root.prepend(this.canvas)
@@ -79,9 +81,15 @@ export class Render {
   get quality() { return this.pipeline.quality }
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */
   setQuality(name: string) {
-    const q = this.pipeline.quality = pickNamed(QUALITIES, name, 'quality', 'setQuality')
-    this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null
-    GLOBALS.gSoft.value.x = q.taps; this.setLamps(q.lights); this.scale = 1; this.resize()
+    const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = q; this.lean = 0; this.scale = 1; this.resize()
+    if (!q.msaa && !this.software && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...q, msaa: 4 } // so few pixels that any device can take several samples of each
+    this.afford(); this.setLamps(this.full.lights)
+  }
+  private full!: Quality
+  /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows first, then their reach, contact shadows and blur. */
+  private afford() {
+    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, ao: f.ao && n < 2, dof: f.dof && n < 2, msaa: n > 1 ? Math.min(f.msaa, 2) : f.msaa } : f
+    this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.camera.far = q.shadowFar; (this.sun.shadow as any).map?.dispose(); (this.sun.shadow as any).map = null; GLOBALS.gSoft.value.x = q.taps; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
   private repaint(post: Partial<PostSettings> = {}) {
@@ -97,7 +105,9 @@ export class Render {
   }
   resize() {
     const r = this.g.root.getBoundingClientRect(), w = this.width = Math.max(1, Math.round(r.width || innerWidth)), h = this.height = Math.max(1, Math.round(r.height || innerHeight)), q = this.pipeline.quality
-    let pr = Math.min(devicePixelRatio || 1, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
+    const own = devicePixelRatio || 1; let pr = Math.min(own, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
+    // Less than a pixel for each pixel of the page shows as stairs next to the sharp text: small screens never get less, whatever has to be saved elsewhere.
+    this.least = Math.min(1, own); this.tight = !this.software && w * h <= SMALL && pr <= this.least + 1e-3; if (this.tight || this.software && w * h <= 3.7e5) pr = Math.max(pr, this.least)
     this.gl.setPixelRatio(pr); this.gl.setSize(w, h, false); this.canvas.style.width = '100%'; this.canvas.style.height = '100%'
     this.g.emit('resize', w, h)
   }
@@ -193,10 +203,11 @@ export class Render {
   private measure(dt: number) {
     if (dt <= 0 || this.g.tool.hold) return
     this.fps += (1 / dt - this.fps) * 0.05
-    // Lower the resolution when the device cannot keep up, and raise it again when it can.
-    this.slow = clamp(this.slow + (this.fps < 48 ? dt : this.fps > 57 ? -dt * 0.4 : 0), -4, 2)
-    if (this.slow >= 2 && this.scale > 0.55) { this.scale *= 0.85; this.slow = 0; this.resize() }
+    // What cannot be kept up is saved on light and shadow first, then on pixels; both come back when there is time for them.
+    this.slow = clamp(this.slow + (this.fps < 48 ? dt : this.fps > 57 ? -dt * 0.4 : 0), -4, 2); const last = this.scale <= 0.55 || this.tight
+    if (this.slow >= 2) { if (!this.lean || last && this.lean < 2) { this.slow = 0; this.lean++; this.afford() } else if (!last) { this.slow = 0; this.scale *= 0.85; this.resize() } }
     else if (this.slow <= -4 && this.scale < 1) { this.scale = Math.min(1, this.scale / 0.92); this.slow = 0; this.resize() }
+    else if (this.slow <= -4 && this.lean) { this.slow = 0; this.lean--; this.afford() }
   }
   /** Is a place on the screen? Gives page pixels, and whether it is in front of the camera. */
   toScreen(p: Vector3, view = 0) {
