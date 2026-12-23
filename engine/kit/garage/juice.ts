@@ -11,13 +11,13 @@ interface Loop { stop(fade?: number): void; set(o: { volume?: number; pitch?: nu
 const _a = new Vector3(), _b = new Vector3()
 
 export class Juice {
-  private motor?: { set(rpm: number, load?: number): void; stop(fade?: number): void }; private skid?: Loop; private rpm = 0; private squeal = 0; private quiet = 0; private started = false
+  private motor?: { set(rpm: number, load?: number): void; stop(fade?: number): void }; private skid?: Loop; private wind?: Loop; private rumble?: Loop; private windy = 0; private rough = 0; private shook = 0; private rpm = 0; private squeal = 0; private quiet = 0; private started = false
   constructor(readonly v: Vehicle, readonly fx: () => WheelFx) {
     const near = () => v.player?.local ? v.player : undefined, cam = () => near()?.camera, say = (name: string, volume = 1, pitch = 1) => { if (volume > 0.03) this.g.sfx?.(name, { at: v, volume, pitch }) }, single = () => v.g.render.rigs.length === 1
     v.on('hop', () => say('jump', 0.32, 1.35)); v.on('jump', () => say('jump', 0.6)); v.on('trick', () => { say('whoosh', 0.8, 1.2); near()?.input.rumble(0.3, 0.12) })
     v.on('land', ({ speed, air }) => { if (speed < 2.5) return; const k = clamp(speed / 14); say('land', 0.35 + k * 0.8, 1.1 - k * 0.3); this.at(0, 0.02, 0); if (air > 0.25) fx().burst('dust', _a, { n: Math.round(6 + k * 14), size: 0.6 + k * 0.7, color: this.dust, vel: v.vel }); if (air > 0.35) cam()?.shake(0.1 + k * 0.32); near()?.input.rumble(0.25 + k * 0.5, 0.14) })
     v.on('charge', ({ level }) => { say('charge', 0.4, 0.85 + level * 0.22); for (const s of [1, -1]) { this.at(s * v.half.x * 0.8, 0.12, -v.half.z * 0.62); fx().burst('charge', _a, { color: DRIFT_COLORS[level - 1], n: 10 + level * 4, vel: v.vel, size: 0.8 }) } near()?.input.rumble(0.2 + level * 0.12, 0.1) })
-    v.on('boost', ({ seconds, power }) => { if (seconds < 0.2) return; say('boost', 0.75, 1.1 - Math.min(0.3, seconds * 0.08)); cam()?.punch(4 + power * 16); if (near() && single()) this.g.rush?.(0.55, Math.min(seconds, 1.4)); near()?.input.rumble(0.5, 0.2) })
+    v.on('boost', ({ seconds, power }) => { if (seconds < 0.2) return; say('boost', 0.75, 1.1 - Math.min(0.3, seconds * 0.08)); cam()?.punch(5 + power * 20); cam()?.kick(-0.012); if (near() && single()) this.g.rush?.(0.55, Math.min(seconds, 1.4)); near()?.input.rumble(0.5, 0.2) })
     v.on('crash', ({ speed, square, normal }) => { const k = clamp(speed / 22); say(square > 0.5 ? 'impact_metal' : 'impact_soft', 0.3 + k, 1.15 - k * 0.3); _a.copy(v.pos).addScaledVector(normal, -Math.min(v.half.x, v.half.z)).addScaledVector(v.up, v.half.y * 0.7); fx().burst('sparks', _a, { n: Math.round(5 + k * 22), dir: normal, vel: v.vel, size: 0.7 + k * 0.5 }); cam()?.shake(0.08 + k * 0.5); near()?.input.rumble(0.3 + k * 0.7, 0.16 + k * 0.14) })
     v.on('bump', ({ other, speed }) => { const k = clamp(speed / 12); say('impact_soft', 0.35 + k * 0.7); _a.copy(v.pos).add(other.pos).multiplyScalar(0.5).addScaledVector(v.up, 0.5); fx().burst('sparks', _a, { n: Math.round(4 + k * 10), vel: v.vel, size: 0.7 }); cam()?.shake(0.1 + k * 0.22); near()?.input.rumble(0.3 + k * 0.4, 0.12) })
     v.on('spinout', () => { say('skid', 1, 0.9); say('hit_heavy', 0.7); this.at(0, v.half.y, 0); fx().burst('sparks', _a, { n: 18, color: '#ffe08a', size: 1 }); if (this.g.fx) this.g.fx('stars', v, { seconds: 1.1 }); cam()?.shake(0.55); near()?.input.rumble(1, 0.4) })
@@ -36,10 +36,20 @@ export class Juice {
     if (n > 1) { const g = Math.min(n - 1, Math.floor(u ** 0.8 * n)), lo = (g / n) ** 1.25, hi = ((g + 1) / n) ** 1.25; r = 0.34 + 0.62 * clamp((u - lo) / (hi - lo)) + g * 0.01; if (u < 0.02) r = 0 } else if (v.kind === 'heli') r = 0.55 + u * 0.45
     if (v._rev > 0) r = 0.5 + 0.35 * Math.abs(Math.sin(v.g.clock.time * 9 + v.id)); if (!v.grounded && v.controls.gas > 0.3 && !(v.kind === 'plane' || v.kind === 'heli' || v.kind === 'ship')) r = Math.min(1.1, r + 0.22); if (v.boosting > 0) r = Math.min(1.12, r + 0.12); if (v.drifting) r = Math.min(1.05, r + 0.06)
     this.rpm = damp(this.rpm, r, r < this.rpm - 0.2 ? 22 : 9, dt); this.motor?.set(this.rpm, Math.max(v.controls.gas, v.boosting > 0 ? 1 : 0, v._rev))
+    const off = !!v.track && v.near.dist > 0.05, kerb = off && v.near.dist < 0.95 && v.track!.style.kerb && Math.abs(v.track!.line.bend[v.near.i]) > 1 / 95; this.feel(dt, u, v.kind === 'hover' || v.kind === 'boat' || v.flies ? 0 : kerb ? 0.75 : v.surface === 'road' ? 0 : v.surface === 'boards' ? 0.35 : off ? 0.9 : 0.4)
     // Tyres: heard for people, and for others only close by.
     const hard = v.surface === 'road' || v.surface === 'boards', slide = !v.grounded || v.kind === 'hover' || v.kind === 'boat' || v.kind === 'tank' || v.kind === 'ship' ? 0 : v.drifting ? 0.55 : smooth(0.16, 0.45, Math.abs(v.slip)) * smooth(5, 14, v.vel.length()) + (v.controls.brake > 0.5 && v.speed > 7 ? 0.45 : 0); this.squeal = damp(this.squeal, clamp(slide) * (hard ? 1 : 0.35), 12, dt)
     if (this.squeal > 0.04 && !this.skid && (v.player || v.kind !== 'board')) this.skid = this.g.sfx?.('skid', { at: v, loop: true, volume: 0.01, range: v.player ? 60 : 28 }); if (this.skid) { if (this.squeal < 0.02) { this.skid.stop(0.1); this.skid = undefined } else this.skid.set({ volume: this.squeal * (v.player ? 0.42 : 0.26), pitch: 0.82 + u * 0.32 }) }
   }
-  stop() { this.motor?.stop(0.3); this.motor = undefined; this.started = false; this.skid?.stop(0.1); this.skid = undefined; this.quiet = 5 }
+  /** What only the one who drives it hears and feels: air rushing past, the ground through the wheels, streaks at the edge of the view. */
+  private feel(dt: number, u: number, bumpy: number) {
+    const v = this.v, g = this.g, p = v.player; if (!p?.local || p.bot || p.camera.target !== v) { this.hush(); return } const alone = g.render.rigs.length === 1, fast = smooth(0.55, 1.15, u) * (v.held ? 0 : 1)
+    this.windy = damp(this.windy, fast * (v.grounded ? 1 : 1.25) + (v.draft > 0.1 ? 0.35 : 0), 5, dt); if (this.windy > 0.05 && !this.wind) this.wind = g.sfx?.('wind', { loop: true, volume: 0.01 }); this.wind?.set({ volume: this.windy * (alone ? 0.34 : 0.18), pitch: 0.9 + this.windy * 0.75 })
+    const on = v.grounded ? bumpy * smooth(0.08, 0.6, u) : 0; this.rough = damp(this.rough, on, 14, dt); if (this.rough > 0.06 && !this.rumble) this.rumble = g.sfx?.('tyres_rough', { loop: true, volume: 0.01 }); this.rumble?.set({ volume: this.rough * (alone ? 0.5 : 0.28), pitch: 0.7 + u * 0.6 })
+    if (alone && u > 0.86 && v.grounded && v.boosting <= 0) g.rush?.(0.27 + 0.2 * smooth(0.9, 1.1, u) + v.draft * 0.35, 0.12)
+    this.shook -= dt; if (this.rough > 0.25 && this.shook <= 0) { this.shook = 0.09; p.camera.shake(0.09 + this.rough * 0.13); p.input.rumble(0.12 + this.rough * 0.25, 0.08) }
+  }
+  private hush() { this.wind?.stop(0.3); this.rumble?.stop(0.2); this.wind = this.rumble = undefined; this.windy = this.rough = 0 }
+  stop() { this.hush(); this.motor?.stop(0.3); this.motor = undefined; this.started = false; this.skid?.stop(0.1); this.skid = undefined; this.quiet = 5 }
 }
 export type { Game }

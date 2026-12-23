@@ -21,7 +21,7 @@ export interface StyleDef {
   /** What holds up a bridge. */ deck: string
 }
 export const STYLES: Record<TrackStyle, StyleDef> = {
-  asphalt: { pattern: 'asphalt', a: '#4a4d54', b: '#5d6068', grain: 0.5, rough: 0.88, on: 'road', off: 'grass', line: '#f4f4ee', kerb: ['#d9262b', '#f4f4ee'], side: ['#6fa046', '#8cb556'], wear: 0.6, barrier: 'tyres', biome: 'meadow', trim: ['#d9262b', '#f4f4ee', '#1f6fe5'], verge: 3.2, deck: '#a7a9ad' },
+  asphalt: { pattern: 'asphalt', a: '#4a4d54', b: '#5d6068', grain: 0.5, rough: 0.88, on: 'road', off: 'grass', line: '#f4f4ee', middle: '#f4f4ee', kerb: ['#d9262b', '#f4f4ee'], side: ['#6fa046', '#8cb556'], wear: 0.6, barrier: 'tyres', biome: 'meadow', trim: ['#d9262b', '#f4f4ee', '#1f6fe5'], verge: 3.2, deck: '#a7a9ad' },
   city: { pattern: 'asphalt', a: '#3c3f46', b: '#494c54', grain: 0.4, rough: 0.8, on: 'road', off: 'road', line: '#f4f4ee', middle: '#f2c230', side: ['#5f646b', '#70757c'], wear: 0.4, barrier: 'wall', closed: true, trim: ['#1f6fe5', '#f4f4ee', '#ffc814'], lamps: 'post', verge: 2.2, deck: '#8d9096' },
   dirt: { pattern: 'earth', a: '#8a5f3c', b: '#a87a50', grain: 0.9, rough: 0.97, on: 'dirt', off: 'grass', side: ['#8f9a4c', '#a8a85c'], wear: 0.55, barrier: 'fence', biome: 'savanna', trim: ['#e2741f', '#f6ecd6', '#3f7d3a'], verge: 3.4, deck: '#8a6a48' },
   desert: { pattern: 'earth', a: '#c58a52', b: '#d9a368', grain: 0.8, rough: 0.96, on: 'packed', off: 'sand', side: ['#d9a566', '#e4b87c'], soil: ['#c28a50', '#dba76c'], wear: 0.45, barrier: 'stones', biome: 'canyon', trim: ['#c8452a', '#f6e6c4', '#1fa3a3'], verge: 4, deck: '#a8764a' },

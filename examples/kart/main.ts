@@ -16,6 +16,6 @@ game({
   play(g) {
     const cup = g.cup({ name: 'Amber Cup', races: [...CIRCUITS] }), { name, ...circuit } = cup.now
     const race = g.race({ track: g.track({ ...circuit, width: 14 }), laps: 3, racers: cup.racers, cup })
-    g.on('go', () => race.huds.forEach((h) => h.call(name, 2.5)))
+    g.state.race = race
   },
 })

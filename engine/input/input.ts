@@ -285,7 +285,7 @@ export class Inputs {
    * With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu.
    */
   menu(fn: MenuFn | null, o: InputMenuOptions = {}): () => void { return this.devices.menus.add({ fn: fn ?? undefined, ...check(o, 'InputMenuOptions', 'g.inputs.menu') }) }
-  /** For a lobby: calls fn when someone presses a button on a device nobody has claimed, with { id, kind, name }. Give them a place with join(device). Returns a function that stops it. */
+  /** For a lobby: calls fn when someone presses a button on a device nobody has claimed, with { id, kind, name }. One person has the whole keyboard; J lets a second one in on its other half. Give them a place with join(device). Returns a function that stops it. */
   joining(fn: (device: Controller) => void) { return this.devices.joining(fn) }
   /** Gives a device to a player: the one you name, or the first without one of their own, or a new one. Undefined when everyone has a place already. */
   join(device: Controller, player?: Player): Player | undefined { return this.devices.join(device, player) }

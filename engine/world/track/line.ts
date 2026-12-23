@@ -31,6 +31,7 @@ export interface LineSetup {
   /** Ground under the road, when there is some. */ ground?: (x: number, z: number) => number
   /** Height rise and fall without a ground, 0..2. */ hills: number; seed: number | string
   /** Metres a road must pass above another. */ clear: number
+  /** Takes some of the width away where it bends. */ slim?: boolean
 }
 export interface LineReport { line: Line; /** Samples where the road runs over itself. */ over: [number, number][]; /** Places where two stretches lie on top of each other side by side. */ clash?: XYZ; /** The points were moved apart in corners this tight. */ tight: number }
 export function makeLine(o: LineSetup): LineReport {
@@ -69,15 +70,17 @@ export function makeLine(o: LineSetup): LineReport {
   for (let i = 0; i < n; i++) { const a = closed ? wrap(i - 1) : Math.max(0, i - 1), b = closed ? wrap(i + 1) : Math.min(n - 1, i + 1), dx = l.x[b] - l.x[a], dz = l.z[b] - l.z[a], d = Math.hypot(dx, dz) || 1; l.dx[i] = dx / d; l.dz[i] = dz / d; l.rise[i] = (y[b] - y[a]) / d }
   for (let i = 0; i < n; i++) { const a = closed ? wrap(i - 1) : Math.max(0, i - 1), b = closed ? wrap(i + 1) : Math.min(n - 1, i + 1), turn = Math.atan2(l.dx[a] * l.dz[b] - l.dz[a] * l.dx[b], l.dx[a] * l.dx[b] + l.dz[a] * l.dz[b]); l.bend[i] = turn / (2 * l.step) }
   blur(l.bend, closed, 3); for (let i = 0; i < n; i++) l.bank[i] = clamp(l.bend[i] * 3.4 * o.banking, -0.4, 0.4); blur(l.bank, closed, 10)
+  // A wide road closes in where it bends, so that a corner is a place to be in front of; the straights and the start keep their room.
+  if (o.slim && half > 5) { const least = Math.max(4.6, half * 0.7); for (let i = 0; i < n; i++) { let b = 0; for (let k = -4; k <= 4; k++) b = Math.max(b, Math.abs(l.bend[closed ? wrap(i + k) : clamp(i + k, 0, n - 1)])); const d = Math.min(i, closed ? n - i : 1e9) * l.step; l.half[i] = lerp(half, least, smooth(1 / 90, 1 / 34, b) * smooth(30, 60, d)) } blur(l.half, closed, 40) }
   return { line: l, over, clash, tight }
 }
 
 export interface GenerateOptions {
-  /** Metres around. Default 800. */
+  /** Metres around. Default 1100, a lap of 40 seconds in a kart. */
   length?: number
-  /** Corners, 3 to 24. Default 10. */
+  /** Corners, 3 to 24. Default one every 85 m. */
   turns?: number
-  /** Ups and downs, 0 to 2. Default 0.7. */
+  /** Ups and downs, 0 to 2. Default 0.8. */
   hills?: number
   /** Lets it cross over itself on a bridge. */
   bridge?: boolean
@@ -85,7 +88,7 @@ export interface GenerateOptions {
 type Corner = [turn: number, r: number]
 /** Makes up a circuit the way people draw them: a row of real corners (hairpins, sweepers, chicanes) joined by straights whose lengths are solved so that the ring closes. The best of many tries wins. */
 export function inventPoints(o: GenerateOptions, width: number, seed: number | string, fit: number): { x: number; z: number }[] {
-  const rng = new Rng(`track/${seed}`), length = clamp(o.length ?? 800, 220, 4000), turns = Math.round(clamp(o.turns ?? 10, 3, 24)), tight = width * 0.75 + 4, gap = width * 1.9 + 7, D = Math.PI / 180; let best: { x: number; z: number }[] = [], score = -Infinity
+  const rng = new Rng(`track/${seed}`), length = clamp(o.length ?? 1100, 220, 4000), turns = Math.round(clamp(o.turns ?? length / 85, 3, 24)), tight = width * 0.75 + 4, gap = width * 1.9 + 7, D = Math.PI / 180; let best: { x: number; z: number }[] = [], score = -Infinity
   for (let go = 0; go < 900 && !(go > 260 && score > 60); go++) {
     const hand = rng.chance(0.5) ? 1 : -1, list: Corner[] = []
     while (list.length < turns) {

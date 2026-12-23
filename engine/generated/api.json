@@ -4283,7 +4283,7 @@
     {
      "name": "joining",
      "sig": "joining(fn: (device: Controller) => void): () => void",
-     "doc": "For a lobby: calls fn when someone presses a button on a device nobody has claimed, with { id, kind, name }. Give them a place with join(device). Returns a function that stops it."
+     "doc": "For a lobby: calls fn when someone presses a button on a device nobody has claimed, with { id, kind, name }. One person has the whole keyboard; J lets a second one in on its other half. Give them a place with join(device). Returns a function that stops it."
     },
     {
      "name": "least",
@@ -5131,9 +5131,24 @@
    "doc": "A match in progress.",
    "members": [
     {
+     "name": "arena",
+     "sig": "arena: Arena",
+     "doc": "The floor, its middle and the ring that closes in at the end: arena.at, arena.r, arena.ring."
+    },
+    {
+     "name": "culprit",
+     "sig": "culprit(p: Player): Player",
+     "doc": "Who last touched this player, if that was a moment ago."
+    },
+    {
      "name": "end",
      "sig": "end(by?: Player)",
      "doc": "Ends the round now, by rules of your own. Without a player it is a draw."
+    },
+    {
+     "name": "knocks",
+     "sig": "knocks(p: Player): number",
+     "doc": "How many this player has knocked out so far."
     },
     {
      "name": "last",
@@ -6321,6 +6336,11 @@
    "doc": "",
    "members": [
     {
+     "name": "anyPress",
+     "sig": "anyPress(): boolean",
+     "doc": "Is somebody here pressing a button, or a finger on the screen?"
+    },
+    {
      "name": "bring",
      "sig": "bring(r: Racer)",
      "doc": "Puts a racer back on the road."
@@ -6341,6 +6361,11 @@
      "doc": ""
     },
     {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "What it is called."
+    },
+    {
      "name": "o",
      "sig": "o: RaceOptions",
      "doc": ""
@@ -6354,6 +6379,11 @@
      "name": "order",
      "sig": "order: Racer[]",
      "doc": "Racers by place, the leader first."
+    },
+    {
+     "name": "pause",
+     "sig": "pause(seconds: number): Promise<boolean>",
+     "doc": "Waits some seconds, or until somebody has had enough and presses a button."
     },
     {
      "name": "racers",
@@ -6373,7 +6403,7 @@
     {
      "name": "state",
      "sig": "state: 'grid' | 'count' | 'run' | 'over'",
-     "doc": "'grid' before anything moves, 'count', 'run', and 'over' once the results stand."
+     "doc": "'grid' while the opening shows the track and the field, 'count', 'run', and 'over' once the results stand."
     },
     {
      "name": "strike",
@@ -7930,6 +7960,11 @@
      "doc": "A place on a shortcut: its number, how far through it (0..1), metres right of its middle."
     },
     {
+     "name": "dodges",
+     "sig": "dodges: TrackDodge[]",
+     "doc": "Things to steer round, which g.race puts there."
+    },
+    {
      "name": "floor",
      "sig": "floor: number",
      "doc": "Anything below this height has fallen off."
@@ -8005,8 +8040,39 @@
      "doc": "What it is like to drive there: a key of SURFACES."
     },
     {
+     "name": "title",
+     "sig": "title: string",
+     "doc": "What it is called, by its style."
+    },
+    {
      "name": "width",
      "sig": "width: number",
+     "doc": ""
+    },
+    {
+     "name": "widthAt",
+     "sig": "widthAt(t: number): number",
+     "doc": "Metres from edge to edge at t."
+    }
+   ]
+  },
+  "TrackDodge": {
+   "file": "engine/world/track.ts",
+   "doc": "One of the things a race puts on the road.",
+   "members": [
+    {
+     "name": "kind",
+     "sig": "kind: DodgeKind",
+     "doc": ""
+    },
+    {
+     "name": "side",
+     "sig": "side: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
      "doc": ""
     }
    ]
@@ -11733,6 +11799,26 @@
     }
    }
   },
+  "DodgeOptions": {
+   "doc": "",
+   "props": {
+    "t": {
+     "type": "number",
+     "optional": false,
+     "doc": "Where along the track, 0..1."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres right of the middle. For blocks only the sign counts: the edge they start from."
+    },
+    "kind": {
+     "type": "DodgeKind",
+     "optional": true,
+     "doc": "'blocks' close half the road and break when hit, 'roller' rolls from side to side and spins you, 'puddle' is slippery. Default 'blocks'."
+    }
+   }
+  },
   "DoorOptions": {
    "doc": "",
    "props": {
@@ -12839,17 +12925,17 @@
     "length": {
      "type": "number",
      "optional": true,
-     "doc": "Metres around. Default 800."
+     "doc": "Metres around. Default 1100, a lap of 40 seconds in a kart."
     },
     "turns": {
      "type": "number",
      "optional": true,
-     "doc": "Corners, 3 to 24. Default 10."
+     "doc": "Corners, 3 to 24. Default one every 85 m."
     },
     "hills": {
      "type": "number",
      "optional": true,
-     "doc": "Ups and downs, 0 to 2. Default 0.7."
+     "doc": "Ups and downs, 0 to 2. Default 0.8."
     },
     "bridge": {
      "type": "boolean",
@@ -14458,6 +14544,31 @@
     }
    }
   },
+  "MatchArenaOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Its middle, at the height of the floor."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the edge."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Or a rectangle: width and depth in metres."
+    },
+    "drop": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres somebody may fall below the floor before they are out. Default 3."
+    }
+   }
+  },
   "MatchOptions": {
    "doc": "",
    "props": {
@@ -14481,6 +14592,16 @@
      "optional": true,
      "doc": "Is this player still in? Default: their entity is alive. When one is left (or one team), the round is theirs. Pass false when nobody can be out and only points count."
     },
+    "arena": {
+     "type": "false | Entity | MatchArenaOptions",
+     "optional": true,
+     "doc": "The floor of the arena: whoever leaves it is out, wherever they land, and the game says who pushed them. Default: found by itself, whatever everybody starts on. An entity (which may move and shrink), { at, r } or { at, size: [w, d] }, or false where nobody can fall."
+    },
+    "out": {
+     "type": "false | OutKind",
+     "optional": true,
+     "doc": "What those who are out do meanwhile: 'cloud' drifts over the fight and blows people about, 'ghost' runs among them and spooks, 'bet' guesses the winner for a safe start into the next round. Default 'cloud' with more than two players; false lets them watch."
+    },
     "points": {
      "type": "number",
      "optional": true,
@@ -14489,12 +14610,12 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "Longest a round may take. Then late() runs once; without it the round goes to whoever has most points in it."
+     "doc": "Longest a round may take, default 75. Then late() runs once; without it the leader on points takes the round, and if nobody leads, a ring of fire closes in until one is left."
     },
     "late": {
      "type": "(match: Match) => void",
      "optional": true,
-     "doc": "Sudden death: make the arena shrink, the water rise … The round goes on until somebody wins it."
+     "doc": "Sudden death of your own: make the arena shrink, the water rise … If nobody has won 25 seconds later, the ring closes in all the same: a round always ends."
     },
     "countdown": {
      "type": "number",
@@ -16245,6 +16366,16 @@
      "optional": true,
      "doc": "How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'."
     },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called, in the fly-over and the tables. Default: a name that suits the track."
+    },
+    "intro": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A flight over the track and along the grid, with everybody's face, before the countdown. Any button skips it. Default true, unless countdown is false."
+    },
     "countdown": {
      "type": "boolean",
      "optional": true,
@@ -16259,6 +16390,11 @@
      "type": "string",
      "optional": true,
      "doc": "Keeps the best run on this track and races it against you as a ghost. A name to save it under."
+    },
+    "lessons": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Teaches drifting in the first bends, until the player has done it once. Default true for whatever drifts and charges."
     },
     "cup": {
      "type": "Cup",
@@ -18804,6 +18940,11 @@
      "optional": true,
      "doc": "Metres. Default 13, room for four karts side by side."
     },
+    "slim": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Narrower where it bends, down to 70 %. Default true."
+    },
     "style": {
      "type": "TrackStyle",
      "optional": true,
@@ -18838,6 +18979,11 @@
      "type": "number | (number | RampOptions)[]",
      "optional": true,
      "doc": "Jumps: how many, or where. Default 0."
+    },
+    "dodge": {
+     "type": "number | (number | DodgeOptions)[]",
+     "optional": true,
+     "doc": "Things on the road to steer round in a race: how many places, or where. Default one every 230 m, none on roads under 9 m."
     },
     "shortcuts": {
      "type": "number | ShortcutOptions[]",
@@ -20120,6 +20266,10 @@
    "is": "'normal' | 'easy' | 'hard'",
    "doc": ""
   },
+  "DodgeKind": {
+   "is": "'blocks' | 'roller' | 'puddle'",
+   "doc": ""
+  },
   "Doing": {
    "is": "'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'stand' | 'run' | 'crouch' | 'jump' | 'fall' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
@@ -20173,7 +20323,7 @@
    "doc": ""
   },
   "HazardKind": {
-   "is": "'saw' | 'laser' | 'fire' | 'spikes' | 'crusher' | 'blade' | 'roller'",
+   "is": "'saw' | 'laser' | 'fire' | 'roller' | 'spikes' | 'crusher' | 'blade'",
    "doc": ""
   },
   "HoleTop": {
@@ -20230,6 +20380,10 @@
   },
   "NetStatus": {
    "is": "'lost' | 'off' | 'connecting' | 'lobby' | 'playing' | 'catching up'",
+   "doc": ""
+  },
+  "OutKind": {
+   "is": "'ghost' | 'cloud' | 'bet'",
    "doc": ""
   },
   "PadButton": {
@@ -20497,6 +20651,10 @@
   "surfaceNets": {
    "sig": "surfaceNets(nx: number, ny: number, nz: number, lo: Vector3, size: number, f: (x: number, y: number, z: number) => number): BufferGeometry",
    "doc": "Meshes the zero surface of a distance function with smooth, even quads."
+  },
+  "titleOf": {
+   "sig": "titleOf: (style?: string) => string",
+   "doc": ""
   },
   "toColor": {
    "sig": "toColor: (c: Tint, out?: Color) => Color",

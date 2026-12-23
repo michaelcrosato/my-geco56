@@ -55,7 +55,7 @@ test('boats float, planes and helicopters fly, ships go where they look, riders 
 
 test('tracks know every place on them', async () => {
   const s = await play(`g.state.t = [g.track({ seed: 4, scenery: 0 }), g.track({ seed: 9, generate: { bridge: true, hills: 1.5 }, scenery: 0, shortcuts: 1 }), g.track({ points: [[-90, -40], [90, -50], [110, 60], [0, 20], [-100, 70]], width: 10, style: 'neon', scenery: 0 })]`, small)
-  const r = await s.eval((g) => g.state.t.map((t) => { let worst = 0, bank = 0; for (let k = 0; k < 400; k++) { const u = k / 400, side = Math.sin(k * 1.7) * t.width * 0.45, a = t.at(u, side), n = t.nearest(a.pos, Math.floor(u * t.line.n)); let d = Math.abs(n.t - u); d = Math.min(d, 1 - d) * t.length; worst = Math.max(worst, d, Math.abs(n.side - side), Math.abs(t.level(n) - a.pos.y)); bank = Math.max(bank, Math.abs(a.bank)) } return { worst, bank, length: t.length, outline: t.outline.length, pads: t.pads.length, boxes: t.boxes.length } }))
+  const r = await s.eval((g) => g.state.t.map((t) => { let worst = 0, bank = 0; for (let k = 0; k < 400; k++) { const u = k / 400, side = Math.sin(k * 1.7) * t.widthAt(u) * 0.45, a = t.at(u, side), n = t.nearest(a.pos, Math.floor(u * t.line.n)); let d = Math.abs(n.t - u); d = Math.min(d, 1 - d) * t.length; worst = Math.max(worst, d, Math.abs(n.side - side), Math.abs(t.level(n) - a.pos.y)); bank = Math.max(bank, Math.abs(a.bank)) } return { worst, bank, length: t.length, outline: t.outline.length, pads: t.pads.length, boxes: t.boxes.length } }))
   for (const t of r) { assert.ok(t.worst < 0.6, `off by ${t.worst.toFixed(2)} m`); assert.ok(t.length > 250 && t.outline > 50 && t.boxes > 4, JSON.stringify(t)) } await clean(s)
 })
 
