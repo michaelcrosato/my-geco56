@@ -6,10 +6,11 @@ import type { LevelThing } from './things'
 import { LevelLamp } from './light'
 import { Rng, toColor } from '../../core/math'
 import { FURNITURE } from './furniture'
+import { WHITE as W } from './air'
 
 interface Fixture {
   /** Library model or furniture. */ model?: string; /** Where the light sits, seen from the thing. */ at: [number, number, number]
-  color: string; power: number; range: number; /** Radius of what shines. */ size: number; flicker?: number; /** Shines downwards only. */ down?: boolean
+  color: string; power: number; range: number; /** Radius of what shines. */ size: number; flicker?: number; /** Shines downwards only. */ down?: boolean; /** What is round it in worn places, where light falls in pools: 1 a tray, 2 a bell, 3 a tube (hoods.ts). */ hood?: number
   flames?: [number, number, number, number][]; halo?: number; /** The thing belongs to the ceiling. */ top?: boolean; /** Its light can be seen in dusty air: radius at the lamp, radius on the floor, strength. */ cone?: [number, number, number]; /** Uses another model when the first is missing. */ or?: string; solid?: boolean; /** What cameras keep out of: half its width, and how far it reaches above and below its light. */ eye?: [number, number, number]
 }
 const ring = (n: number, r: number, y: number, s: number, from = 0): [number, number, number, number][] => Array.from({ length: n }, (_, i) => { const a = from + i / n * 6.2832; return [Math.sin(a) * r, y, Math.cos(a) * r, s] })
@@ -23,33 +24,33 @@ export const FIXTURES: Record<string, Fixture> = {
   brazier: { model: 'brazier', at: [0, 1.45, 0], color: '#ffb06a', power: 4.2, range: 14, size: 0.3, flicker: 0.35, flames: [[0, 0.9, 0, 0.55], [0.16, 0.88, 0.08, 0.36], [-0.15, 0.88, -0.06, 0.4]], halo: 2.6, solid: true },
   fire: { model: 'fireplace', at: [0, 0.75, 0.95], color: '#ffa65e', power: 5, range: 13, size: 0.4, flicker: 0.4, flames: [[0, 0.24, 0.36, 0.5], [0.24, 0.2, 0.36, 0.34], [-0.24, 0.2, 0.36, 0.38]], halo: 2, solid: true },
   campfire: { model: 'campfire', at: [0, 0.8, 0], color: '#ffad66', power: 5, range: 14, size: 0.35, flicker: 0.4, flames: [[0, 0.1, 0, 0.6], [0.2, 0.06, 0.1, 0.4], [-0.18, 0.06, -0.08, 0.42]], halo: 2.6 },
-  panel: { model: 'lamp_panel', at: [0, -0.12, 0], color: '#f4f6ff', power: 4.2, range: 11, size: 0.6, down: true, halo: 1.5, top: true },
-  tube: { model: 'lamp_tube', at: [0, -0.16, 0], color: '#eef6ff', power: 3.6, range: 11, size: 0.6, down: true, halo: 1.4, top: true, cone: [0.5, 1.5, 0.3] },
-  bay: { eye: [0.3, 1.3, 0.1], model: 'lamp_bay', at: [0, -1.35, 0], color: '#ffe2b4', power: 8, range: 17, size: 0.25, down: true, halo: 2.4, top: true, cone: [0.24, 2.3, 1] },
-  pendant: { eye: [0.22, 0.9, 0.15], model: 'lamp_pendant', at: [0, -0.95, 0], color: '#ffe4c0', power: 3.4, range: 10, size: 0.18, down: true, halo: 1.3, top: true, cone: [0.18, 1.7, 0.75] },
-  bulb: { eye: [0.08, 0.7, 0.1], model: 'lamp_bulb', at: [0, -0.7, 0], color: '#ffc582', power: 2.6, range: 9, size: 0.08, halo: 0.9, top: true },
-  bulkhead: { model: 'lamp_bulkhead', at: [0, -0.16, 0], color: '#ffd9a4', power: 3, range: 10, size: 0.14, down: true, halo: 1, top: true, cone: [0.12, 1.5, 0.45] },
-  theatre: { eye: [0.4, 1, 0.1], model: 'lamp_theatre', at: [0.32, -1.08, 0], color: '#f6f3df', power: 4.4, range: 9, size: 0.34, down: true, halo: 1.5, top: true, cone: [0.36, 1.4, 1] },
-  desk: { model: 'lamp_desk', at: [0, 0.42, 0.14], color: '#ffc27c', power: 2.8, range: 8, size: 0.1, halo: 0.7 },
-  emergency: { model: 'lamp_emergency', at: [0, 0, 0.3], color: '#ff2f1c', power: 1.9, range: 9, size: 0.1, halo: 1.4 },
-  grow: { model: 'lamp_grow', at: [0, -0.42, 0], color: '#ff50d8', power: 4.2, range: 11, size: 0.5, down: true, halo: 1.8, top: true },
-  surgeon: { eye: [0.8, 1.2, 0.1], model: 'lamp_surgeon', at: [0, -1.26, 0], color: '#f4f8ec', power: 8, range: 12, size: 0.5, down: true, halo: 2.2, top: true, cone: [0.62, 1.7, 1] },
-  spot: { model: 'lamp_spot', at: [0, -0.52, 0], color: '#ffe2b0', power: 5.5, range: 11, size: 0.16, down: true, halo: 1.3, top: true, cone: [0.14, 1.5, 1.2] },
-  mast: { model: 'lamp_mast', at: [0, 4.14, 0.75], color: '#ffd9a0', power: 9, range: 17, size: 0.24, down: true, halo: 2.8, solid: true, cone: [0.2, 2.6, 1.1] },
-  /* Light from things that shine themselves: screens, tanks, holes, windows. */ shine: { at: [0, 0, 0], color: '#8fd8d0', power: 2.4, range: 10, size: 0.7, halo: 2.6 },
+  panel: { model: 'lamp_panel', at: [0, -0.12, 0], color: '#f8f8f4', power: 4.2, range: 11, size: 0.6, down: true, halo: 1.5, top: true },
+  tube: { model: 'lamp_tube', at: [0, -0.16, 0], color: W.tube, power: 3.6, range: 11, size: 0.6, down: true, hood: 1, halo: 1.4, top: true, cone: [0.5, 1.5, 0.3] },
+  bay: { eye: [0.3, 1.3, 0.1], model: 'lamp_bay', at: [0, -1.35, 0], color: W.halogen, power: 8, range: 17, size: 0.25, down: true, hood: 2, halo: 2.4, top: true, cone: [0.24, 2.3, 1] },
+  pendant: { eye: [0.22, 0.9, 0.15], model: 'lamp_pendant', at: [0, -0.95, 0], color: W.halogen, power: 3.4, range: 10, size: 0.18, down: true, hood: 2, halo: 1.3, top: true, cone: [0.18, 1.7, 0.75] },
+  bulb: { eye: [0.08, 0.7, 0.1], model: 'lamp_bulb', at: [0, -0.7, 0], color: W.bulb, power: 2.6, range: 9, size: 0.08, halo: 0.9, top: true },
+  bulkhead: { model: 'lamp_bulkhead', at: [0, -0.16, 0], color: W.halogen, power: 3, range: 10, size: 0.14, down: true, hood: 1, halo: 1, top: true, cone: [0.12, 1.5, 0.45] },
+  theatre: { eye: [0.4, 1, 0.1], model: 'lamp_theatre', at: [0.32, -1.08, 0], color: W.tube, power: 4.4, range: 9, size: 0.34, down: true, hood: 2, halo: 1.5, top: true, cone: [0.36, 1.4, 1] },
+  desk: { model: 'lamp_desk', at: [0, 0.42, 0.14], color: W.bulb, power: 2.8, range: 8, size: 0.1, halo: 0.7 },
+  emergency: { model: 'lamp_emergency', at: [0, 0, 0.3], color: W.red, power: 0.8, range: 4.2, size: 0.1, halo: 0.8 },
+  grow: { model: 'lamp_grow', at: [0, -0.42, 0], color: '#f4e4ea', power: 4.2, range: 11, size: 0.5, down: true, hood: 1, halo: 1.8, top: true },
+  surgeon: { eye: [0.8, 1.2, 0.1], model: 'lamp_surgeon', at: [0, -1.26, 0], color: W.tube, power: 8, range: 12, size: 0.5, down: true, hood: 3, halo: 2.2, top: true, cone: [0.62, 1.7, 1] },
+  spot: { model: 'lamp_spot', at: [0, -0.52, 0], color: W.halogen, power: 5.5, range: 11, size: 0.16, down: true, hood: 3, halo: 1.3, top: true, cone: [0.14, 1.5, 1.2] },
+  mast: { model: 'lamp_mast', at: [0, 4.14, 0.75], color: W.sodium, power: 9, range: 17, size: 0.24, down: true, hood: 2, halo: 2.8, solid: true, cone: [0.2, 2.6, 1.1] },
+  /* Light from things that shine themselves: screens, tanks, holes, windows. */ shine: { at: [0, 0, 0], color: W.screen, power: 2.4, range: 7, size: 0.7, halo: 1.6 },
   // Scanned lamps. `or` stands in where the build has not packed them.
-  pipe: { model: 'real_lamp_pipe', or: 'desk', at: [0, 0.27, 0.12], color: '#ffc27c', power: 2.6, range: 8, size: 0.09, halo: 0.6 },
-  lantern_oil: { model: 'real_lantern_oil', at: [0, 0.14, 0], color: '#ffb060', power: 1, range: 6.5, size: 0.05, flicker: 0.16, halo: 0.55 },
-  candelabrum: { model: 'real_candelabra_3', at: [0, 0.8, 0], color: '#ffbe78', power: 0.9, range: 6, size: 0.14, flicker: 0.28, flames: [], halo: 0.9 },
-  oil: { model: 'real_lamp_oil', at: [0, 0.4, 0], color: '#ffb868', power: 1.2, range: 7, size: 0.08, flicker: 0.12, halo: 0.7 },
-  hanging: { eye: [0.3, 1.2, 0.1], model: 'real_lamp_hanging', or: 'pendant', at: [0, -1.24, 0], color: '#ffd9a4', power: 3.6, range: 11, size: 0.2, down: true, halo: 1.4, top: true, cone: [0.2, 1.8, 0.85] },
-  screen: { at: [0, 0, 0], color: '#9fc4e8', power: 0.55, range: 5, size: 0.25, flicker: 0.14, halo: 0.9 },
-  exit: { model: 'sign_exit', at: [0, -0.02, 0.24], color: '#38ff86', power: 0.26, range: 4.5, size: 0.2, halo: 0.55 },
-  cage: { model: 'lamp_cage', at: [0, 0, 0.32], color: '#ffc873', power: 2.2, range: 10, size: 0.08, halo: 1.5 },
-  lamp: { model: 'lamp_floor', at: [0, 1.6, 0], color: '#ffcb8a', power: 2.4, range: 9, size: 0.2, halo: 1.6, solid: true },
-  nightstand: { model: 'nightstand', at: [0, 0.98, 0.05], color: '#ffc480', power: 1.3, range: 7, size: 0.12, halo: 1.1, solid: true },
-  strip: { model: 'lamp_strip', at: [0, 0, 0.35], color: '#a8dcff', power: 2.6, range: 10, size: 0.6, halo: 2 },
-  bar: { model: 'lamp_bar', at: [0, -0.2, 0], color: '#dff0ff', power: 6, range: 14, size: 0.8, down: true, halo: 2.6, top: true },
+  pipe: { model: 'real_lamp_pipe', or: 'desk', at: [0, 0.27, 0.12], color: W.bulb, power: 2.6, range: 8, size: 0.09, halo: 0.6 },
+  lantern_oil: { model: 'real_lantern_oil', at: [0, 0.14, 0], color: W.oil, power: 1, range: 6.5, size: 0.05, flicker: 0.16, halo: 0.55 },
+  candelabrum: { model: 'real_candelabra_3', at: [0, 0.8, 0], color: W.candle, power: 0.9, range: 6, size: 0.14, flicker: 0.28, flames: [], halo: 0.9 },
+  oil: { model: 'real_lamp_oil', at: [0, 0.4, 0], color: W.oil, power: 1.2, range: 7, size: 0.08, flicker: 0.12, halo: 0.7 },
+  hanging: { eye: [0.3, 1.2, 0.1], model: 'real_lamp_hanging', or: 'pendant', at: [0, -1.24, 0], color: W.halogen, power: 3.6, range: 11, size: 0.2, down: true, hood: 2, halo: 1.4, top: true, cone: [0.2, 1.8, 0.85] },
+  screen: { at: [0, 0, 0], color: W.screen, power: 0.55, range: 5, size: 0.25, flicker: 0.14, halo: 0.9 },
+  exit: { model: 'sign_exit', at: [0, -0.02, 0.24], color: '#5cf09a', power: 0.14, range: 3, size: 0.2, halo: 0.4 },
+  cage: { model: 'lamp_cage', at: [0, 0, 0.32], color: W.halogen, power: 2.2, range: 10, size: 0.08, halo: 1.5 },
+  lamp: { model: 'lamp_floor', at: [0, 1.6, 0], color: W.bulb, power: 2.4, range: 9, size: 0.2, halo: 1.6, solid: true },
+  nightstand: { model: 'nightstand', at: [0, 0.98, 0.05], color: W.bulb, power: 1.3, range: 7, size: 0.12, halo: 1.1, solid: true },
+  strip: { model: 'lamp_strip', at: [0, 0, 0.35], color: '#cfe8f8', power: 2.6, range: 10, size: 0.6, halo: 2 },
+  bar: { model: 'lamp_bar', at: [0, -0.2, 0], color: '#eaf3fa', power: 6, range: 14, size: 0.8, down: true, halo: 2.6, top: true },
   step: { model: 'lamp_step', at: [0, 0.1, 0.4], color: '#58c8ff', power: 0.8, range: 6, size: 0.5, halo: 1.6 },
   reactor: { model: 'reactor', at: [0, 2.1, 0], color: '#59d8ff', power: 9, range: 17, size: 1, halo: 5.5, solid: true },
   holo: { model: 'table_holo', at: [0, 1.5, 0], color: '#5fd4ff', power: 1.8, range: 7, size: 0.4, halo: 2.4, solid: true },
@@ -73,7 +74,7 @@ export function addFixture(level: Level, kind: string, x: number, y: number, z: 
   let thing = o.model === false || !f.model ? o.on : undefined; if (f.model && o.model !== false && level.canPlace(f.model)) thing = level.place(what, x, y, z, yaw, { room: id, floor, scale: g, top: f.top, solid: f.solid, low: f.solid && !/^(street|post|mast)$/.test(kind), far: f.top ? 90 : 70, on: o.on })
   if (kind === 'mast' && f.solid && o.model !== false) { const b = level.bulk.at(-1); if (b && b.x === x && b.z === z) Object.assign(b, { shape: 'drum', w: 0.14, d: 0.14 }) } // only its pole stands in the way, not the air under its arm
   if (!f.top && !f.solid && y - level.origin.y - floor * level.shell.rise > 1.3) { const [hx, , hz] = P(...f.at); level.hung.push({ x: hx, z: hz, floor }) }
-  const look = room && level.shell.paint(room.id), own = f.flames || /^(emergency|exit|shine|grow)$/.test(kind) ? undefined : look?.tone; const color = toColor(o.color ?? own ?? (tone && !f.flames ? tone : f.color), new Color()), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k * dim, f.range * (level.style.lamps?.range ?? 1), f.size, bad ? 0.9 : f.flicker ?? 0, !!f.down, floor, room?.outside ?? false); l.room = id; l.on = !off; l.backup = !!o.backup; l.always = !!o.always; level.lamps.push(l); if (thing) thing.lamp ??= l
+  const look = room && level.shell.paint(room.id), own = f.flames || /^(emergency|exit|shine|grow)$/.test(kind) ? undefined : look?.tone; const color = toColor(o.color ?? own ?? (tone && !f.flames ? tone : f.color), new Color()), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k * dim, f.range * (level.style.lamps?.range ?? 1), f.size, bad ? 0.9 : f.flicker ?? 0, !!f.down, floor, room?.outside ?? false); l.room = id; l.on = !off; if (level.wear > 0.25 && f.down) l.hood = f.hood ?? 0; l.backup = !!o.backup; l.always = !!o.always; level.lamps.push(l); if (thing) thing.lamp ??= l
   const bulk = f.eye; if (bulk && o.model !== false) { const [bx, by, bz] = P(...f.at), [r, up, down] = bulk; level.shell.boxes.push({ what: 'eye', x0: bx - r * g, x1: bx + r * g, y0: by - down * g, y1: by + up * g, z0: bz - r * g, z1: bz + r * g }) }
   if (f.flames?.length) { const hot = new Color(o.color ?? '#ff8a30'); for (const [a, b, d, size] of f.flames) level.glow.flame(...P(a, b, d), size * g, hot, l) }
   if (f.cone && level.dusty) { const [bx, by, bz] = P(...f.at), h = by - level.origin.y - floor * level.shell.rise; if (h > 1.2) level.glow.cone(bx, by, bz, h, f.cone[0] * g, f.cone[0] * g + f.cone[1] * Math.min(1, h / 3), color, f.cone[2] * (off ? 0 : 1) * Math.min(1.25, 0.6 + (look?.air?.[1] ?? 0.012) * 22), l) }

@@ -1,5 +1,6 @@
 // Changes to three.js's own shaders, made once before any material exists, so every material in a game,
 // including ones the game makes itself, gets the same air, wind, tints and cloud shadows.
+import { patchBeam } from './beam'
 import { Color, DoubleSide, Material, Matrix4, Object3D, ShaderChunk, Texture, Vector2, Vector3, Vector4 } from 'three'
 import { solidTexture } from '../core/assets'
 
@@ -94,7 +95,7 @@ const SUN_SHADOW = /* glsl */`
 let done = false
 /** @internal */
 export function patchShaders() {
-  if (done) return; done = true
+  if (done) return; done = true; patchBeam()
   const C = ShaderChunk as Record<string, string>
   C.fog_pars_vertex = /* glsl */`
 #ifdef USE_FOG
