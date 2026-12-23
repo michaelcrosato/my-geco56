@@ -7269,7 +7269,7 @@
     {
      "name": "place",
      "sig": "place(spots: Place[], make: (p: Player, at: Place) => Entity)",
-     "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false }))."
+     "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended; whoever has no rot of their own looks at the middle: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false }))."
     },
     {
      "name": "point",
@@ -20348,7 +20348,7 @@
     "team": {
      "type": "(p: Player) => string",
      "optional": true,
-     "doc": "Plays in teams: gives the name of a player's team."
+     "doc": "Plays in teams: gives the name of a player's team. Those of one team cannot hurt each other; without it everybody fights everybody."
     },
     "label": {
      "type": "string | ((n: number) => string | [string, string])",
@@ -22948,7 +22948,7 @@
     "skip": {
      "type": "boolean",
      "optional": true,
-     "doc": "Any button ends it. Default true."
+     "doc": "Any button ends it, once more than half of the people who play have pressed one. Default true."
     }
    }
   },
@@ -25008,6 +25008,11 @@
      "type": "string",
      "optional": false,
      "doc": "Who it is. The name of somebody in g.players brings their face and colour along."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Whose row it is, where the name is another than theirs: { name: 'You', player: p }."
     },
     "score": {
      "type": "string | number",

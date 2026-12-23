@@ -71,10 +71,10 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const barred = (l: Person[]) => { const p = l.find((x) => keys.some((k) => x.look?.[k] !== undefined)); if (p) ui.nav.refuse(cards[people.indexOf(p)].el); return !!p }
   /** Computer players take what people leave: each keeps what it had while nobody else wants it. */
   const settle = () => {
-    for (let i = 0; i < o.max; i++) for (const k of keys) {
-      const r = rivals[i] ??= {}, all = o.picks[k].items, taken = (n: number) => people.some((p) => p.pick[k] === n) || rivals.slice(0, i).some((x, j) => j < cpus() && x[k] === n), fine = (n: number) => n >= 0 && !!all[n] && !all[n].locked && (o.picks[k].same || !taken(n)); r[k] ??= all.findIndex((x) => x.id === kept[i]?.[k]); if (fine(r[k])) continue
+    for (let i = 0; i < o.max; i++) { rivals[i] ??= {}; for (const k of keys) {
+      const r = rivals[i], all = o.picks[k].items, taken = (n: number) => people.some((p) => p.pick[k] === n) || rivals.slice(0, i).some((x, j) => j < cpus() && x[k] === n), fine = (n: number) => n >= 0 && !!all[n] && !all[n].locked && (o.picks[k].same || !taken(n)); r[k] ??= all.findIndex((x) => x.id === kept[i]?.[k]); if (fine(r[k])) continue
       const from = Math.floor(Math.random() * all.length); let to = -1; for (let j = 0; j < all.length && to < 0; j++) if (fine((from + j) % all.length)) to = (from + j) % all.length; r[k] = to < 0 ? Math.max(0, all.findIndex((x, j) => !x.locked && (j + i) % all.length === from) ) : to
-    }
+    } }
   }
   const turn = (p: Person, d: number, r = p.row) => { if (p.ready || !keys.length) return; const k = keys[r], n = o.picks[k].items.length; p.row = r; for (let i = 1; i <= n; i++) if (take(p, k, (seen(p, k) + d * i + n * i) % n)) break; ui.sound('ui_move'); draw() }
   /** Something locked can be looked at, with the reason, but not taken. */
@@ -116,8 +116,8 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const okKey = (f: From) => { const k = f.id === 'keys:left' ? 'Space' : f.id === 'keys:right' ? 'J' : f.id.startsWith('keys') ? 'Enter' : '', b = f.hand === 'touch' ? ui.icon('touch') : k ? `<kbd class="g-key">${k}</kbd>` : f.hand === 'gamepad' ? '<b class="g-pad a xbox">A</b>' : ''; return b && ` ${b}${esc(S.word('ready'))}` }
   const hands = (f: From) => f.id === 'keys:right' ? `${ui.icon('keyboard')}${esc(S.word('arrows'))}` : f.id === 'keys:left' ? `${ui.icon('keyboard')}W A S D` : f.hand === 'gamepad' ? `${ui.icon('gamepad')}${+f.id.slice(4) + 1}` : f.hand === 'touch' && people.filter((x) => x.from.hand === 'touch').length > 1 ? `${ui.icon('touch')}${esc(S.word(f.id === 'touch' ? ui.tall ? 'below' : 'lefthalf' : ui.tall ? 'above' : 'righthalf'))}` : ''
   const how = () => ui.nav.hand === 'touch' && D.touchable ? `${ui.icon('touch')}${esc(S.word('tapjoin'))}` : `${typists().length < 2 ? '<kbd class="g-key">J</kbd>' : ''}<b class="g-pad a xbox">A</b>${esc(S.word('join'))}`
-  /** Words of a setting that do not fit are written smaller, not cut. */
-  const snug = () => { for (const e of el.querySelectorAll<HTMLElement>('.ui-rules .ui-pick>span,.ui-rules .pill>b,.ui-seat>.pick>span,.ui-seat>.tail')) { e.style.fontSize = ''; const k = e.clientWidth / Math.max(1, e.scrollWidth); if (k < 0.995) e.style.fontSize = `${(parseFloat(getComputedStyle(e).fontSize) * Math.max(0.62, k * 0.97)).toFixed(1)}px` } }
+  /** Words of a setting that do not fit are written smaller, not cut; cards that are too full go without their description. */
+  const snug = () => { el.classList.remove('tight'); if (cards.some((c) => c.el.scrollHeight > c.el.clientHeight + 3)) el.classList.add('tight'); for (const e of el.querySelectorAll<HTMLElement>('.ui-rules .ui-pick>span,.ui-rules .pill>b,.ui-seat>.pick>span,.ui-seat>.tail')) { e.style.fontSize = ''; const k = e.clientWidth / Math.max(1, e.scrollWidth); if (k < 0.995) e.style.fontSize = `${(parseFloat(getComputedStyle(e).fontSize) * Math.max(0.62, k * 0.97)).toFixed(1)}px` } }
   const draw = () => {
     settle(); const n = total(), next = people.length < o.max ? people.length : -1; if (eye >= n) eye = 0
     const views = cards.map((_c, i): SeatView => {

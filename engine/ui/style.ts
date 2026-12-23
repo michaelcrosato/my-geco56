@@ -218,14 +218,15 @@ const BASE = /* css */`
 .ui-seat .stats{padding:0 4u}
 /* side by side everything lies on the same lines: what one card says more than the others is left free in all of them */
 .ui-seat>p.none{visibility:hidden}.ui-seat>p:not(.why){min-height:2.5em}
-.ui-seat .tail{min-height:1.9em;font-size:14t;display:flex;gap:6u;align-items:center;justify-content:center;opacity:.85}.ui-seat .tail .g-glyph,.ui-seat .tail .g-key,.ui-seat .tail .g-pad{font-size:13t;flex:none}.ui-seat .tail:empty{display:none}
+.ui-seat>.pic{flex-shrink:99}.ui-seat .tail{min-height:2.3em;font-size:14t;display:flex;gap:6u;align-items:center;justify-content:center;opacity:.85}.ui-seat .tail .g-glyph,.ui-seat .tail .g-key,.ui-seat .tail .g-pad{font-size:13t;flex:none}.ui-seat .tail:empty{display:none}
 .ui-seat.empty{flex-grow:.82}.ui-seat.cpu>b{font-size:14t}.ui-seat.empty{background:rgba(var(--g-shade),.42);color:var(--g-hud);box-shadow:inset 0 0 0 2.5u rgba(255,255,255,.28);justify-content:center}.ui-seat.empty>b{position:static;color:inherit;background:none;box-shadow:none}.ui-seat.empty>.pic{background:none;opacity:.6;flex-basis:120u}.ui-seat.empty .tail{opacity:1;font-weight:700}
+.tight .ui-seat>p:not(.why){display:none}.tight .ui-seat .tail{min-height:1.8em}
 .ui-seat.eye{outline:3u solid var(--g-accent);outline-offset:2u}
 .ui-seat.ready{box-shadow:inset 0 6u 0 var(--c),0 0 0 4u var(--c);transform:translateY(-4u)}.ui-seat.ready .tail{opacity:1;font-weight:800;font-size:18t;color:var(--g-fine)}
 .lots .ui-seat{padding:12u 6u 8u}.lots .ui-seat>p,.lots .ui-seat .stats{display:none}.lots .ui-seat>.pick{font-size:15t;gap:0;padding:0 1u}.lots .ui-seat>.pick button{width:20u;font-size:14u}.lots .ui-seat>.pick>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lots .ui-seat>.pic{flex-basis:170u}.lots .ui-seat .tail{height:2em;white-space:nowrap;gap:4u}.short .lots .ui-seat>.pick button,.tall .lots .ui-seat>.pick button{display:none}.short .lots .ui-seat .tail,.tall .lots .ui-seat .tail{font-size:11t}.short .lots .ui-seat .tail>.ic,.tall .lots .ui-seat .tail>.ic{display:none}
 .ui-lobby.bare .ui-seat>.pic{flex-basis:120u}
 .solo .ui-seat{flex:0 1 380u;max-width:none}.solo .ui-seat>.pic{flex-basis:280u}.solo .ui-seat>b{display:none!important}.solo .ui-seat>.pick{font-size:27t}.solo .ui-seat>p{font-size:17t}.solo .ui-side{flex:0 1 480u;min-width:0;display:flex;align-items:center}
-.ui-strip-faces{position:relative;display:flex;flex-wrap:wrap;gap:9u;justify-content:center;max-width:min(100%,950u);padding:4u 6u;max-height:150u;overflow:auto;scrollbar-width:none}.ui-strip-faces::-webkit-scrollbar{display:none}
+.ui-strip-faces{position:relative;display:flex;flex-wrap:wrap;gap:9u;justify-content:center;max-width:min(100%,950u);padding:7u 12u;max-height:150u;overflow:auto;scrollbar-width:none}.ui-strip-faces::-webkit-scrollbar{display:none}
 .mug{position:relative;width:var(--mug,62u);height:var(--mug,62u);flex:none;border:0;padding:0;background:none;border-radius:calc(var(--g-round)*.7 + 4u);cursor:pointer;-webkit-appearance:none;appearance:none;font:inherit;color:var(--g-ink);transition:transform .16s var(--spring);touch-action:manipulation}
 .mug .face{width:100%;height:100%;border-radius:inherit;background:var(--g-stage);color:var(--g-ink);font-size:calc(var(--mug,62u)*.44);box-shadow:0 0 0 2.5u var(--g-paper),0 3u 9u rgba(0,0,0,.35)}.mug .face>span{text-shadow:none;font-size:.7em}
 .mug.has .face{box-shadow:0 0 0 4u var(--c),0 3u 9u rgba(0,0,0,.35)}.mug.lit{transform:translateY(-3u) scale(1.12);z-index:1}.mug.lit .face{box-shadow:0 0 0 3u #fff,0 0 0 7u var(--c,var(--g-accent)),0 5u 14u rgba(0,0,0,.45)}.mug.shut .face{opacity:.5}
@@ -302,7 +303,7 @@ const BASE = /* css */`
 /* Many players on a small screen: their rows come first. */
 .crowd .ui-stars{font-size:26u!important;height:30u!important}.crowd .ui-stat{display:flex;align-items:baseline;gap:7u;padding:4u 11u!important;min-width:0!important}.crowd .ui-stat b{font-size:18t!important}
 /* Standings beside a scene that goes on. */
-.ui-boarded .g-touch,.ui-boarded .ui-world,.ui-boarded .h-hint{opacity:0}
+.ui-boarded .g-touch,.ui-boarded .ui-world,.ui-boarded .h-hint{opacity:0!important}
 .ui-board{position:absolute;right:var(--r);top:0;bottom:0;margin:auto;height:max-content;max-height:86%;width:min(440u,46%);display:flex;flex-direction:column;gap:9u;padding:14u;border-radius:calc(var(--g-round) + 6u);background:rgba(var(--g-shade),.66);animation:ui-in .34s var(--spring) both}
 .ui-board>h2{font-size:30t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift)}.ui-board .ui-table{width:100%;flex:0 1 auto;min-height:0;overflow:hidden}.ui-board .note{font-size:17t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.9}.ui-board.out{animation:ui-fade .2s reverse both}
 .short .ui-board{padding:9u;gap:6u;max-height:94%;width:min(380u,48%)}.short .ui-board>h2{font-size:20t}.short .ui-board .note{font-size:13t}.short .ui-board .ui-table.lots{gap:2u}.short .ui-board .ui-table.lots.tight>div{min-height:0;height:26u;padding-top:0;padding-bottom:0}

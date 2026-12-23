@@ -9,6 +9,8 @@ import { div, esc } from './ui'
 export interface StandingOptions {
   /** Who it is. The name of somebody in g.players brings their face and colour along. */
   name: string
+  /** Whose row it is, where the name is another than theirs: { name: 'You', player: p }. */
+  player?: Player
   score?: number | string
   /** Small words under the name: 'Best lap 0:41.20'. */
   text?: string
@@ -36,7 +38,7 @@ export class Standings {
     if (!Array.isArray(list)) fail(`${where}: the scores should be a list.`, "Give g.players, or [{ name: 'Moss', score: 3 }].")
     const { g } = this.ui, all = list.map((x): StandingOptions & { who?: Player } => {
       if (x instanceof Person) return { name: x.name, score: x.score, color: x.color, who: x, me: x.local && !x.bot }
-      const o = check(x, 'StandingOptions', `${where} → scores`) as StandingOptions, who = g.players.find((p) => p.name === o?.name); return { ...o, name: o?.name ?? '', color: o?.color ?? who?.color, me: o?.me ?? (!!who && who.local && !who.bot), who }
+      const o = check(x, 'StandingOptions', `${where} → scores`) as StandingOptions, who = o?.player ?? g.players.find((p) => p.name === o?.name); return { ...o, name: o?.name ?? '', color: o?.color ?? who?.color, me: o?.me ?? (!!who && who.local && !who.bot), who }
     }), placed = all.some((x) => x.place !== undefined), counted = !placed && all.every((x) => typeof x.score === 'number'), rows = placed ? [...all].sort((a, b) => (a.place ?? 99) - (b.place ?? 99)) : counted ? [...all].sort((a, b) => +b.score! - +a.score!) : all, known = rows.length > 0 && rows.every((x) => this.last.has(x.name))
     const out = rows.map((x, i): Row => { const old = known ? this.last.get(x.name)! : undefined, d = old && typeof x.score === 'number' && typeof old.score === 'number' ? x.score - old.score : 0; return { ...x, me: !!x.me, place: x.place ?? (counted ? rows.findIndex((y) => y.score === x.score) + 1 : i + 1), was: x.was ?? old?.place, gain: x.gain ?? (d > 0 ? d : undefined) } })
     this.last = new Map(out.map((r) => [r.name, { place: r.place, score: r.score }])); return out

@@ -54,7 +54,7 @@ export class Studio {
   /** Pictures of faces that were taken once, and who is waiting for one. */ private album = new Map<unknown, { url?: string; wait: HTMLElement[] }>()
   /** Puts a still of a face into an element: for lists, strips and signs. It is taken once and kept under its key, also when whoever it shows is gone. fresh takes it again. */
   portrait(el: HTMLElement | null, what: string | (() => any) | Entity | undefined, key: unknown = what, fresh = false) {
-    let had = this.album.get(key); if (had && !fresh) { if (el) if (had.url) this.hang(el, had.url); else had.wait.push(el); return true }
+    if (typeof key === 'string' && key === what && this.plush) key = `plush:${key}`; let had = this.album.get(key); if (had && !fresh) { if (el) if (had.url) this.hang(el, had.url); else had.wait.push(el); return true }
     if (what === undefined || what === '') return false; const url = typeof what === 'string' && /^(data|blob):/.test(what) ? what : this.creature(what, 'face'); had = { url, wait: had?.wait ?? [] }; this.album.set(key, had); if (el) had.wait.push(el)
     const mine = had, hang = () => { for (const e of mine.wait.splice(0)) this.hang(e, mine.url!) }; if (url) { hang(); return true }
     const canvas = document.createElement('canvas'), from = what instanceof Entity ? { face: what } : { make: () => this.build(what) }, live: Live = { canvas, near: 176, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); if (!mine.url) this.album.delete(key) }, taken: () => { mine.url = canvas.toDataURL('image/webp', 0.9); live.stop(); hang() }, ...from }; this.shots.add(live); return true
@@ -72,9 +72,11 @@ export class Studio {
   }
   /** Is it someone rather than something? Models made by a function count as someone. */
   living(model: string | (() => any)) { const m = typeof model === 'string' ? this.ui.g.assets.meta('model', model) : null; return m ? /character|creature/.test(m.type ?? '') : typeof model !== 'string' || !!this.creature(model, 'body') }
+  /** Some names are both a library model and a kind of creature. Where the players of this game are creatures, the menu shows those. */
+  private get plush() { return this.ui.g.players.some((p: any) => p.entity?.restyle) }
   /** Creatures are grown rather than loaded, and make their own pictures. */
   private creature(of: Entity | string | (() => any), view: 'face' | 'body'): string | undefined {
-    const g = this.ui.g as any, e = of as any; if (!g.portrait || typeof of === 'function' || (typeof of === 'string' ? !!g.assets.meta('model', of) : !e.restyle)) return
+    const g = this.ui.g as any, e = of as any; if (!g.portrait || typeof of === 'function' || (typeof of === 'string' ? !!g.assets.meta('model', of) && !this.plush : !e.restyle)) return
     try { const mood = e._pose?.faceName; return g.portrait(of, { view, background: this.ui.current.stage, ...(mood && mood !== 'neutral' ? { expression: mood } : {}) }) } catch { /* no such creature: the message about models is the better one */ }
   }
   /** Shows a library texture, or an address of an image. */

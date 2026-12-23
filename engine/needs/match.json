@@ -1,0 +1,1 @@
+{ "moves": { ".match": ["cheer", "dance"], ".shove": ["push", "punch", "hit", "hit_big"], ".blow": ["hit", "hit_big"] } }

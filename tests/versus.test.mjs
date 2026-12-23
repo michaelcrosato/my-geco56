@@ -49,3 +49,43 @@ test('a strong blow throws further, lasts longer and is louder than a weak one',
   const r = await s.eval(async (g) => { const { a, b, me } = g.state, n = g.audio.log.length; g.blow(a, { from: me, power: 0.1 }); const m = g.audio.log.length; g.blow(b, { power: 1, dir: { x: 1, z: 0 } }); const sum = (l) => l.reduce((t, x) => t + (x.volume || 0), 0), log = g.audio.log; await window.__geco.tick(60); return { weak: a.pos.x, strong: b.pos.x, layers: [m - n, log.slice(m).filter((x) => /hit|land/.test(x.name)).length] } })
   assert.ok(r.weak > 0.1 && r.strong > r.weak * 2, JSON.stringify(r)); assert.ok(r.layers[1] >= 3 && r.layers[0] < r.layers[1], JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
 })
+
+const YARD = (from) => `g.box({ pos: [0, -0.5, 0], size: [12, 1, 12] }); for (const [x, z, w, d] of [[0, 6, 12, 0.5], [0, -6, 12, 0.5], [6, 0, 0.5, 12], [-6, 0, 0.5, 12]]) g.box({ pos: [x, 2, z], size: [w, 4, d], tag: 'wall' }); g.replay.keep(3)
+    const a = g.character('knight_m', { pos: [${from}], tag: 'a', control: true }), b = g.character('orc', { pos: [${from[0] > 0 ? from[0] - 1 : from[0] + 1}, ${from[1]}], tag: 'b' }); g.state.a = a; g.state.b = b`
+test('the camera of a replay stays on this side of every wall and sees whom it is about', async () => {
+  for (const at of [[5.2, 5.2], [-5.2, 0], [0, 0]]) {
+    const s = await play(YARD(at), { config: `controls: ['jump']` }); await s.run(1.2)
+    const r = await s.eval(async (g) => { const { a, b } = g.state; g.replay({ of: [b, a], seconds: 1, slow: 0.4 }); let out = 0, blind = 0, n = 0; for (let i = 0; i < 90; i++) { await window.__geco.run(1 / 30, false); if (!g.replay.playing) break; const c = g.camera.three.position; n++; if (Math.abs(c.x) > 5.8 || Math.abs(c.z) > 5.8 || c.y < 0.1) out++; if (!g.physics.clear(c, [b.pos.x, b.pos.y + 1, b.pos.z], [a, b])) blind++ } return { n, out, blind } })
+    assert.ok(r.n > 20, JSON.stringify(r)); assert.deepEqual([r.out, r.blind], [0, 0], `${at}: ${JSON.stringify(r)}`); assert.deepEqual(await s.errors(), [])
+  }
+})
+
+test('two people: both must want to go on; and a new round in the middle of a replay leaves nothing of the old one', async () => {
+  const s = await play(MATCH('', STILL), { config: `controls: ['attack', 'jump'], players: { max: 4, bots: true }` }); const go = () => s.eval(async (g, src) => { const G = window.__geco; for (let i = 0; i < 600 && !g.state.m.running; i++) await G.tick(1); g.players[2].bot = false; eval(`(${src})`)(g); for (let i = 0; i < 200 && !g.replay.playing; i++) await G.run(1 / 30, false); await G.run(0.9, false); return g.replay.playing }, String(finish)); assert.equal(await go(), true)
+  const on = await s.eval(async (g) => { const G = window.__geco, out = []; g.players[0].input.set({ press: ['jump'] }); await G.run(0.1); out.push(g.replay.playing, document.querySelector('.g-rp u').textContent); g.players[2].input.set({ press: ['jump'] }); await G.run(0.1); out.push(g.replay.playing); return out }); assert.deepEqual(on, [true, 'Skip › 1/2', false])
+  await s.run(3); assert.equal(await go(), true); const left = await s.eval(async (g) => { await g.go(g.sceneName, g.sceneParams); await window.__geco.run(1.2); return { on: g.replay.playing, whole: g.render.whole, el: !!document.querySelector('.g-rp'), board: !!document.querySelector('.ui-board'), root: g.root.className, n: g.state.m.n } })
+  assert.deepEqual({ ...left, root: /g-replay|ui-boarded/.test(left.root) }, { on: false, whole: false, el: false, board: false, root: false, n: 1 }); assert.deepEqual(await s.errors(), [])
+})
+
+test('whoever is struck down is seen falling: the replay goes on after the blow', async () => {
+  const s = await play(MATCH('', STILL), { config: CONFIG }); const r = await s.eval(async (g) => {
+    const G = window.__geco; for (let i = 0; i < 600 && !g.state.m.running; i++) await G.tick(1); const l = g.players.map((p) => p.entity); l[2].die(); l[3].die(); await G.run(0.5, false); let args; const real = g.replay; g.replay = Object.assign((o) => { args = o; return real(o) }, { keep: real.keep, playing: false }); const at = g.time; l[1].hurt(999, { from: l[0] }); for (let i = 0; i < 200 && !args; i++) await G.tick(1); return { after: args.at - (args.cut ?? 0), seconds: args.seconds, who: args.of.map((e) => e.player.index), late: g.time - at } })
+  assert.ok(r.after > 0.8 && r.seconds > r.after + 0.4, JSON.stringify(r)); assert.deepEqual(r.who, [1, 0]); assert.deepEqual(await s.errors(), [])
+})
+
+test('computer players come along from a lobby where nobody has anything to choose', async () => {
+  const s = await play(`for (const p of g.players) p.entity = g.creature('pig', { pos: [p.index * 2, 0], control: p, camera: false })`, { config: `controls: ['jump'], players: { max: 4, bots: true }`, tool: { scene: 'title' } }); await s.run(0.5)
+  await s.eval((g) => g.ui.shell.seats(undefined, undefined, [])); await s.run(0.3); await s.eval(() => [...document.querySelectorAll('.ui-lobby .ui-btn.main')].at(-1).click()); await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.demo, g.players.map((p) => p.bot)]), [false, [false, true, true, true]]); assert.deepEqual(await s.errors(), [])
+})
+
+test('everybody begins with their eyes on the middle, unless the game turned them', async () => {
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [20, 1, 20] }); g.match({ round: (n, m) => m.place([[-5, 0], [5, 0], [0, 5], [0, -5]], (p, at) => g.creature('pig', { pos: at, control: p, camera: p.index ? false : 'third', ...(p.index === 2 ? { rot: 1 } : {}) })) })`, { config: CONFIG }); await s.run(0.6)
+  const r = await s.eval((g) => [...g.players.map((p) => p.entity.yaw), g.camera.yaw]); assert.ok(Math.abs(r[0] - Math.PI / 2) < 0.02 && r[1] < -1.2 && Math.abs(r[2] - 1) < 0.01 && Math.abs(r[4] - r[0]) < 0.05, JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
+})
+
+test('in a match everybody can hurt everybody but their own team, health stands at the top, and the winner stays where they are', async () => {
+  const FIGHT = (more = '') => `g.cylinder({ pos: [0, -1, 0], r: 7, h: 2, mat: '#e9c9a4' }); g.state.m = g.match({ ${more} countdown: 0, replay: false, round(n, m) { m.place([[-3, 0], [3, 0], [0, 3], [0, -3]], (p, at) => g.character('knight_m', { pos: at, control: p, camera: false, hp: 40, hold: { right: 'sword_1' }, fight: true })) } })`
+  const hit = (s) => s.eval(async (g) => { await window.__geco.run(0.3); const l = g.players.map((p) => p.entity); return [l[1].hurt(10, { from: l[0] }) || 0, l[2].hurt(10, { from: l[0] }) || 0].map((x) => x > 0) })
+  const a = await play(FIGHT(), { config: CONFIG }), b = await play(FIGHT(`team: (p) => p.index % 2 ? 'Blue' : 'Red',`), { config: CONFIG }); assert.deepEqual(await hit(a), [true, true]); assert.deepEqual(await hit(b), [true, false]); await a.run(0.5); assert.equal(await a.eval(() => document.querySelectorAll('.mt-hp').length), 4)
+  const r = await a.eval(async (g) => { const l = g.players.map((p) => p.entity), G = window.__geco; for (const e of l.slice(1)) e.die(); await G.run(0.3); const x = l[0].pos.x; for (let i = 0; i < 20; i++) { g.players[0].input.set({ dir: { x: -1, z: 0 } }); await G.run(0.05) } return Math.abs(l[0].pos.x - x) }); assert.ok(r < 0.4, `walked ${r} m`); assert.deepEqual([...await a.errors(), ...await b.errors()], [])
+})
