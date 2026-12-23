@@ -16,7 +16,7 @@ export class Cutaway {
   private readonly nx: number; private readonly ny: number; private readonly k: number; private readonly x0: number; private readonly z0: number; readonly high: number
   /** By storey: room of every square, -1 in walls, -2 outside. */ private plans: Int16Array[] = []; private tall: Uint8Array[] = []
   constructor(readonly l: Level) {
-    const { light, shell, posts, things, origin } = l, L = light, n = L.nx * L.ny; this.nx = L.nx; this.ny = L.ny; this.k = L.k; this.x0 = shell.lattices[0].xs[0]; this.z0 = shell.lattices[0].zs[0]; this.high = shell.skin.tall + 1
+    const { light, shell, posts, bulk, origin } = l, L = light, n = L.nx * L.ny; this.nx = L.nx; this.ny = L.ny; this.k = L.k; this.x0 = shell.lattices[0].xs[0]; this.z0 = shell.lattices[0].zs[0]; this.high = shell.skin.tall + 1
     shell.lattices.forEach((P: Lattice, f) => {
       const plan = new Int16Array(n).fill(-2), tall = new Uint8Array(n); this.plans.push(plan); this.tall.push(tall)
       for (let j = 0; j < P.M; j++) for (let i = 0; i < P.N; i++) { const q = j * P.N + i, kind = P.kind[q]; if (kind === VOID) continue; const v = kind === SOLID ? -1 : Math.max(0, P.room[q]); for (let z = Math.round((P.zs[j] - this.z0) * this.k); z < Math.round((P.zs[j + 1] - this.z0) * this.k); z++) for (let x = Math.round((P.xs[i] - this.x0) * this.k); x < Math.round((P.xs[i + 1] - this.x0) * this.k); x++) plan[z * this.nx + x] = v }
@@ -25,7 +25,7 @@ export class Cutaway {
       for (const p of posts) if (p.floor === f) { const at = (dx: number, dz: number) => plan[Math.floor((p.z + dz - this.z0) * this.k) * this.nx + Math.floor((p.x + dx - this.x0) * this.k)], m = p.r + 0.3; if ([at(m, 0), at(-m, 0), at(0, m), at(0, -m)].includes(-1)) this.each(p.x, p.z, p.r + 0.28, p.r + 0.28, 0, (i) => { tall[i] = 3 }) }
       for (const p of shell.studs) if (p.floor === f) this.each(p.x, p.z, p.hx + 0.06, p.hz + 0.06, 0, (i) => { tall[i] = 3 })
       for (const p of l.hung) if (p.floor === f) this.each(p.x, p.z, 0.42, 0.42, 0, (i) => { if (!tall[i]) tall[i] = 4 })
-      const y = origin.y + f * shell.rise; for (const t of things) if (t.h > 1.25 && Math.abs(t.y - y) < 0.5) this.each(t.x, t.z, t.w / 2 + 0.08, t.d / 2 + 0.08, t.yaw, (i) => { if (!tall[i] || tall[i] === 4) tall[i] = 1 })
+      const y = origin.y + f * shell.rise; for (const t of bulk) if (t.h > 1.25 && Math.abs(t.y - y) < 0.5) this.each(t.x, t.z, t.w / 2 + 0.08, t.d / 2 + 0.08, t.yaw, (i) => { if (!tall[i] || tall[i] === 4) tall[i] = 1 })
     })
     this.now = new Uint8Array(n * 4).fill(255); this.from = new Uint8Array(n * 2).fill(255); this.to = new Uint8Array(n * 2).fill(255)
     this.tex = new DataTexture(this.now, L.nx, L.ny, RGBAFormat, UnsignedByteType); this.tex.minFilter = this.tex.magFilter = LinearFilter; this.tex.needsUpdate = true

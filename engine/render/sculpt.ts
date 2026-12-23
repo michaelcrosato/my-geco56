@@ -96,6 +96,7 @@ export class Maker {
   /** @internal */ raws: Raw[] = []; private cur = { color: [0.8, 0.8, 0.8] as V3, rough: 0.85, metal: 0, glow: 0, plated: 0 }; private stack: Raw[][] = []; private partName = ''; /** @internal */ pivots = new Map<string, Vector3>()
   /** Random numbers for this model; always the same for the same seed. */
   readonly rng: Rng
+  /** @internal Fewer triangles where nobody sees them: furniture, of which a level has hundreds. */ lean = false
   constructor(seed: number) { this.rng = new Rng(seed) }
   /** Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both. */
   paint(c: Tint, surface?: string) { const s = typeof c === 'string' ? SURFACES[c] : undefined; if (s) { if (s.color) { toColor(s.color, _c); this.cur.color = [_c.r, _c.g, _c.b] } Object.assign(this.cur, { rough: s.rough, metal: s.metal, glow: s.glow ?? 0, plated: s.plated ?? 0 }) } else { toColor(c, _c); this.cur.color = [_c.r, _c.g, _c.b]; if (surface) { const x: any = {}; surfaceOf(surface, x); Object.assign(this.cur, x) } else if ((this.cur.glow || this.cur.metal) && !this.cur.plated) Object.assign(this.cur, { rough: 0.85, metal: 0, glow: 0 }) } return this }
@@ -105,11 +106,11 @@ export class Maker {
     g.dispose(); this.raws.push(raw); for (const s of this.stack) s.push(raw); return new Piece([raw])
   }
   /** A box with bevelled edges. bevel in metres; 0 for sharp. */
-  box(w: number, h = w, d = w, bevel = Math.min(w, h, d) * 0.1) { const div = (x: number) => Math.min(6, Math.max(1, Math.round(x / Math.max(w, h, d) * 3))); if (bevel > 0) return this.add(boxGeometry(w, h, d, bevel)); return this.add(new BoxGeometry(w, h, d, div(w), div(h), div(d)), 0.6) }
-  ball(r: number, detail = r < 0.15 ? 10 : 20) { return this.add(new SphereGeometry(r, detail, Math.round(detail * 0.7)), 2) }
+  box(w: number, h = w, d = w, bevel = Math.min(w, h, d) * 0.1) { const div = (x: number) => Math.min(6, Math.max(1, Math.round(x / Math.max(w, h, d) * 3))); if (this.lean && (bevel < 0.007 || Math.min(w, h, d) < 0.03)) { const long = Math.max(w, h, d) > 0.7, n = (x: number) => long && x > 0.3 ? Math.min(3, Math.round(x / 0.4)) || 1 : 1; return this.add(new BoxGeometry(w, h, d, n(w), n(h), n(d)), 0.6) } if (bevel > 0) return this.add(boxGeometry(w, h, d, bevel)); return this.add(new BoxGeometry(w, h, d, div(w), div(h), div(d)), 0.6) }
+  ball(r: number, detail = r < 0.15 ? 10 : 20) { if (this.lean && r < 0.05) detail = Math.min(detail, 7); return this.add(new SphereGeometry(r, detail, Math.round(detail * 0.7)), 2) }
   /** A cylinder, prism (few sides) or cut cone (top smaller than r). */
   cylinder(r: number, h: number, o: { top?: number; sides?: number; bevel?: number } = {}) {
-    const t = o.top ?? r, sides = o.sides ?? Math.max(12, Math.min(40, Math.round(10 + r * 18))), b = Math.min(o.bevel ?? Math.min(r, h) * 0.12, r * 0.45, h * 0.45, t > 0.001 ? t * 0.9 : 1), pts: Vector2[] = [new Vector2(0, -h / 2)]
+    const t = o.top ?? r, slim = this.lean && r < 0.06, sides = slim ? Math.min(o.sides ?? 9, r < 0.02 ? 6 : 9) : o.sides ?? Math.max(12, Math.min(40, Math.round(10 + r * 18))), b = slim ? 0 : Math.min(o.bevel ?? Math.min(r, h) * 0.12, r * 0.45, h * 0.45, t > 0.001 ? t * 0.9 : 1), pts: Vector2[] = [new Vector2(0, -h / 2)]
     const arc = (cx: number, cy: number, a0: number, a1: number) => { for (let i = 0; i <= 3; i++) { const a = a0 + (a1 - a0) * i / 3; pts.push(new Vector2(Math.max(0, cx + Math.cos(a) * b), cy + Math.sin(a) * b)) } }
     if (b > 0.0005) { arc(r - b, -h / 2 + b, -Math.PI / 2, 0); if (t > b * 1.01) arc(t - b, h / 2 - b, 0, Math.PI / 2); pts.push(new Vector2(0, h / 2)) } else pts.push(new Vector2(r, -h / 2), new Vector2(t, h / 2), new Vector2(0, h / 2))
     return this.add(new LatheGeometry(pts, sides), sides < 11 ? 0.5 : 0.75)
@@ -124,7 +125,7 @@ export class Maker {
   plate(outline: [number, number][], thick = 0.1, bevel = Math.min(0.04, thick * 0.3)) { const s = new Shape(outline.map(([x, y]) => new Vector2(x, y))), g = new ExtrudeGeometry(s, { depth: Math.max(0.001, thick - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -thick / 2 + bevel); return this.add(g, 0.6) }
   /** A pipe, rope, branch or tentacle through points. r may be a function of 0..1 along it. */
   tube(points: V3[], r: number | ((t: number) => number), sides = 10) {
-    const c = new CatmullRomCurve3(points.map((p) => new Vector3(...p)), false, 'centripetal'), n = Math.max(4, Math.min(60, Math.round(points.length * 7))), fr = c.computeFrenetFrames(n, false), pos: number[] = [], idx: number[] = [], rad = typeof r === 'function' ? r : () => r
+    const c = new CatmullRomCurve3(points.map((p) => new Vector3(...p)), false, 'centripetal'), n = Math.max(4, Math.min(60, Math.round(points.length * (this.lean ? 4.5 : 7)))), fr = c.computeFrenetFrames(n, false), pos: number[] = [], idx: number[] = [], rad = typeof r === 'function' ? r : () => r
     for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n), R = Math.max(0.0005, rad(i / n)); for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R; pos.push(p.x + fr.normals[i].x * x + fr.binormals[i].x * y, p.y + fr.normals[i].y * x + fr.binormals[i].y * y, p.z + fr.normals[i].z * x + fr.binormals[i].z * y) } }
     for (let i = 0; i < n; i++) for (let j = 0; j < sides; j++) { const a = i * sides + j, b = i * sides + (j + 1) % sides; idx.push(a, b, a + sides, b, b + sides, a + sides) }
     for (const [k, dir] of [[0, 1], [n, -1]] as const) { const p = c.getPointAt(k / n), v = pos.length / 3; pos.push(p.x, p.y, p.z); for (let j = 0; j < sides; j++) { const a = k * sides + j, b = k * sides + (j + 1) % sides; dir > 0 ? idx.push(v, b, a) : idx.push(v, a, b) } }

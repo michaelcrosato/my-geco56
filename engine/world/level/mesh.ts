@@ -27,7 +27,7 @@ export class Sheet {
 }
 /** One drawable piece: its shapes from near to far, and what it is made of. */
 interface Shape3 { lods: BufferGeometry[]; mat: Material }
-interface Still { shape: Shape3; m: Matrix4; room: number; top: boolean; far: number; fine: number; cast: boolean; tint?: Color }
+export interface Still { shape: Shape3; m: Matrix4; room: number; top: boolean; far: number; fine: number; cast: boolean; tint?: Color; /** Taken away. */ gone?: boolean }
 export interface PutOptions { /** Room it is hidden with. -1 is never hidden. */ room?: number; /** Belongs to the ceiling: hidden when the camera looks in from above. */ top?: boolean; /** Metres away it may still be seen. */ far?: number; /** How long it keeps its finest shape, 1 is normal. */ fine?: number; /** Casts a shadow in the sun. Small things do not. */ cast?: boolean; tint?: Color }
 
 /** Everything in a level that never moves. */
@@ -43,19 +43,21 @@ export class Stills {
   /** A box with bevelled edges, centred on x, y, z. */
   box(s: Surf, w: number, h: number, d: number, x: number, y: number, z: number, o: PutOptions & { yaw?: number; round?: number; pitch?: number; roll?: number } = {}) {
     const r = o.round ?? Math.min(0.035, Math.min(w, h, d) * 0.16), tile = this.surfaces.tile(s), key = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r.toFixed(3)},${tile}`; let g = this.boxes.get(key); if (!g) this.boxes.set(key, g = boxGeometry(w, h, d, r, tile))
-    this.geometry(s, g, this.matrix(x, y, z, o.yaw ?? 0, o.pitch ?? 0, o.roll ?? 0), o, 'box' + key)
+    return this.geometry(s, g, this.matrix(x, y, z, o.yaw ?? 0, o.pitch ?? 0, o.roll ?? 0), o, 'box' + key)
   }
   matrix(x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, scale = 1) { return new Matrix4().compose(new Vector3(x, y, z), _q.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ')), scale === 1 ? _one : new Vector3(scale, scale, scale)) }
   /** The same with a scale of its own for every axis. */
   matrix3(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number) { return new Matrix4().compose(new Vector3(x, y, z), _q.setFromEuler(_e.set(0, yaw, 0, 'YXZ')), new Vector3(sx, sy, sz)) }
   /** Any geometry with a surface. The key lets copies share memory. */
-  geometry(s: Surf | Material, g: BufferGeometry, m: Matrix4, o: PutOptions = {}, key = g.uuid) { const [mat, tint] = s instanceof Material ? [s, undefined] : this.surfaces.split(s), k = `${key}|${mat.uuid}`; let sh = this.shapes.get(k); if (!sh) this.shapes.set(k, sh = [{ lods: [plain(g)], mat }]); this.put(sh, m, tint && !o.tint ? { ...o, tint } : o) }
+  geometry(s: Surf | Material, g: BufferGeometry, m: Matrix4, o: PutOptions = {}, key = g.uuid) { const [mat, tint] = s instanceof Material ? [s, undefined] : this.surfaces.split(s), k = `${key}|${mat.uuid}`; let sh = this.shapes.get(k); if (!sh) this.shapes.set(k, sh = [{ lods: [plain(g)], mat }]); return this.put(sh, m, tint && !o.tint ? { ...o, tint } : o) }
   /** A library model. */
-  model(name: string, m: Matrix4, o: PutOptions = {}, skip?: RegExp) { const key = skip ? name + skip : name; let sh = this.shapes.get(key); if (!sh) { const root = this.g.assets.model(name, 'level').root; if (skip) root.traverse((x) => { if (skip.test(x.name)) x.userData.skipped = true }); this.shapes.set(key, sh = this.split(partsOf(skip ? without(root) : root))) } this.put(sh, m, o) }
+  model(name: string, m: Matrix4, o: PutOptions = {}, skip?: RegExp) { const key = skip ? name + skip : name; let sh = this.shapes.get(key); if (!sh) { const root = this.g.assets.model(name, 'level').root; if (skip) root.traverse((x) => { if (skip.test(x.name)) x.userData.skipped = true }); this.shapes.set(key, sh = this.split(partsOf(skip ? without(root) : root))) } return this.put(sh, m, o) }
   /** A model made in code, or any three.js object. */
-  object(key: string, make: () => Object3D, m: Matrix4, o: PutOptions = {}) { let sh = this.shapes.get(key); if (!sh) this.shapes.set(key, sh = this.split(partsOf(make()))); this.put(sh, m, o) }
+  object(key: string, make: () => Object3D, m: Matrix4, o: PutOptions = {}) { let sh = this.shapes.get(key); if (!sh) this.shapes.set(key, sh = this.split(partsOf(make()))); return this.put(sh, m, o) }
   private split(parts: Part[]): Shape3[] { return parts.map((p) => ({ lods: p.lods.map((g) => plain(g, p.local)), mat: (Array.isArray(p.material) ? p.material[0] : p.material) as Material })) }
-  private put(shapes: Shape3[], m: Matrix4, o: PutOptions) { for (const shape of shapes) this.list.push({ shape, m: m.clone(), room: o.room ?? -1, top: !!o.top, far: o.far ?? 200, fine: o.fine ?? 1, cast: o.cast ?? (o.far ?? 200) >= 60, tint: o.tint }) }
+  private put(shapes: Shape3[], m: Matrix4, o: PutOptions): Still[] { const l = shapes.map((shape): Still => ({ shape, m: m.clone(), room: o.room ?? -1, top: !!o.top, far: o.far ?? 200, fine: o.fine ?? 1, cast: o.cast ?? (o.far ?? 200) >= 60, tint: o.tint })); this.list.push(...l); return l }
+  /** Draws them no more: somebody took them. */
+  hide(l: Still[]) { const gone = new Set(l); for (const s of l) s.gone = true; this.list = this.list.filter((s) => !gone.has(s)); for (const d of this.drawn) for (const it of d.items) if (gone.has(it.still) && it.shown) { it.shown = false; d.mesh.setVisibleAt(it.id, false) } }
 
   /** Builds the batched meshes. Nothing can be added after this. */
   finish() {
@@ -78,7 +80,7 @@ export class Stills {
     for (const d of this.drawn) {
       d.mesh.visible = !(d.top && above); if (!d.mesh.visible) continue
       const n = d.items.length; for (let k = this.turn % every; k < n; k += every) {
-        const it = d.items[k], room = it.still.room, dist = (eyes.length === 1 ? Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z) : Math.min(...eyes.map((e) => Math.hypot(it.x - e.x, it.y - e.y, it.z - e.z)))) - it.r, shown = (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(18, it.r * 130)) * zoom
+        const it = d.items[k], room = it.still.room, dist = (eyes.length === 1 ? Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z) : Math.min(...eyes.map((e) => Math.hypot(it.x - e.x, it.y - e.y, it.z - e.z)))) - it.r, shown = !it.still.gone && (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(18, it.r * 130)) * zoom
         if (shown !== it.shown) { it.shown = shown; d.mesh.setVisibleAt(it.id, shown) }
         if (it.geo.length > 1) { const z = zoom * it.still.fine, lod = Math.min(it.geo.length - 1, dist < Math.min(it.r * 14, 24 + it.r * 2.6) * z && !(low && it.still.shape.lods[0].index!.count > 9000) ? 0 : dist < Math.min(it.r * 34, 48 + it.r * 6.5) * z ? 1 : 2); if (lod !== it.lod) { it.lod = lod; d.mesh.setGeometryIdAt(it.id, it.geo[lod]) } }
       }
@@ -87,7 +89,7 @@ export class Stills {
   /** Backs of walls are drawn too, so that what is cut through looks filled. */
   bare() { for (const d of this.drawn) if (!d.top) { const m = d.mesh.material as Material; if (m.side !== 2 && !m.transparent) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.userData = m.userData; c.side = 2; (c as any).defines = { ...(m as any).defines, LV_BARE: 1 }; d.mesh.material = c } } }
   /** Shows everything, whatever the camera sees. Used while light and reflections are taken. */
-  all(top = true) { for (const d of this.drawn) { d.mesh.visible = top || !d.top; for (const it of d.items) if (!it.shown) { it.shown = true; d.mesh.setVisibleAt(it.id, true) } } }
+  all(top = true) { for (const d of this.drawn) { d.mesh.visible = top || !d.top; for (const it of d.items) if (!it.shown && !it.still.gone) { it.shown = true; d.mesh.setVisibleAt(it.id, true) } } }
   dispose() { this.root.removeFromParent(); for (const d of this.drawn) d.mesh.dispose(); this.drawn = []; for (const g of this.boxes.values()) g.dispose() }
   get calls() { return this.drawn.length }
 }

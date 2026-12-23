@@ -5158,7 +5158,7 @@
     },
     {
      "name": "place",
-     "sig": "place(name: string, x: number, y: number, z: number, yaw?: number, o?: PlaceOptions)",
+     "sig": "place(name: string, x: number, y: number, z: number, yaw?: number, o?: PlaceOptions): LevelThing",
      "doc": "Puts a library model or a piece of furniture into the place for good: drawn with everything else, solid if you say so. Only while it is being built."
     },
     {
@@ -5200,6 +5200,16 @@
      "name": "tallOf",
      "sig": "tallOf(room: LevelRoom): number",
      "doc": "Metres from floor to ceiling in a room."
+    },
+    {
+     "name": "thing",
+     "sig": "thing(name: string, o?: { room?: LevelRoom | string; near?: Place }): LevelThing",
+     "doc": "The thing whose name has this word in it: level.thing('generator'). Say in which room, or near which place, if there are several. An error names what there is."
+    },
+    {
+     "name": "things",
+     "sig": "things: LevelThing[]",
+     "doc": "Everything that stands, lies or hangs here: name, room, pos, yaw, top (height of its upper side), size, object; take() removes it."
     },
     {
      "name": "under",
@@ -5368,6 +5378,87 @@
      "name": "theme",
      "sig": "theme: string",
      "doc": "What it is furnished as, such as 'library'."
+    }
+   ]
+  },
+  "LevelThing": {
+   "file": "engine/world/level/things.ts",
+   "doc": "One thing in a level: furniture, a lamp, a tin on a shelf. It is a place, so g.use(thing, …), g.sfx(name, { at: thing }) and g.fx(name, thing) take it as it is.",
+   "members": [
+    {
+     "name": "base",
+     "sig": "base: LevelThing",
+     "doc": "What it stands on, and what stands on it."
+    },
+    {
+     "name": "data",
+     "sig": "data: Record<string, any>",
+     "doc": "Yours to use."
+    },
+    {
+     "name": "entity",
+     "sig": "entity: Entity",
+     "doc": "An entity at its place, for what needs one: tag it, hurt it, let it follow. Made when first asked for."
+    },
+    {
+     "name": "front",
+     "sig": "front: Vector3",
+     "doc": "A place to stand before it, on the floor."
+    },
+    {
+     "name": "here",
+     "sig": "here: boolean",
+     "doc": "false once it has been taken."
+    },
+    {
+     "name": "holds",
+     "sig": "holds: LevelThing[]",
+     "doc": ""
+    },
+    {
+     "name": "lamp",
+     "sig": "lamp: LevelLamp",
+     "doc": "The light it gives. Change power, color or on."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "Its name in the library, such as 'real_generator'."
+    },
+    {
+     "name": "object",
+     "sig": "object: Object3D",
+     "doc": "A model of its own in place of the one that is drawn with the level: move it, turn it, tint it."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "Where it stands."
+    },
+    {
+     "name": "room",
+     "sig": "room: LevelRoom",
+     "doc": ""
+    },
+    {
+     "name": "size",
+     "sig": "size: [number, number, number]",
+     "doc": "Width, height, depth in metres."
+    },
+    {
+     "name": "take",
+     "sig": "take(): this",
+     "doc": "Takes it away, with what stands on it: picked up, sold, burnt. Its light goes out and the way is free."
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": "Height of its upper side in the world: what you put there stands on it."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Its front looks this way."
     }
    ]
   },
@@ -6602,6 +6693,47 @@
      "name": "tick",
      "sig": "tick(g: Game, dt: number)",
      "doc": "Every step, before entities."
+    }
+   ]
+  },
+  "Pose": {
+   "file": "engine/world/level/level.ts",
+   "doc": "How a thing lies: its size then, how it is turned, and where its origin comes to be.",
+   "members": [
+    {
+     "name": "along",
+     "sig": "along: number",
+     "doc": ""
+    },
+    {
+     "name": "aside",
+     "sig": "aside: number",
+     "doc": ""
+    },
+    {
+     "name": "k",
+     "sig": "k: number",
+     "doc": ""
+    },
+    {
+     "name": "lift",
+     "sig": "lift: number",
+     "doc": ""
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": ""
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "size",
+     "sig": "size: [number, number, number]",
+     "doc": ""
     }
    ]
   },
@@ -15290,6 +15422,11 @@
      "optional": true,
      "doc": ""
     },
+    "on": {
+     "type": "LevelThing",
+     "optional": true,
+     "doc": ""
+    },
     "always": {
      "type": "boolean",
      "optional": true,
@@ -15404,6 +15541,11 @@
      "type": "Record<string, string>",
      "optional": true,
      "doc": "What rooms are for, by a letter you put anywhere inside: { L: 'library', T: 'treasure' }. The rest is chosen to suit the style."
+    },
+    "has": {
+     "type": "Record<string, string | string[]>",
+     "optional": true,
+     "doc": "What certainly stands in a room, by its letter in rooms or in the map: { A: ['real_generator', 'real_radio_field'] }. Each thing gets a place that suits it, where one can stand before it; level.thing('generator') finds it."
     },
     "wear": {
      "type": "number",
@@ -16545,6 +16687,16 @@
   "PlaceOptions": {
    "doc": "",
    "props": {
+    "pose": {
+     "type": "Pose",
+     "optional": true,
+     "doc": ""
+    },
+    "on": {
+     "type": "LevelThing",
+     "optional": true,
+     "doc": ""
+    },
     "room": {
      "type": "number",
      "optional": true,

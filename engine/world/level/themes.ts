@@ -7,6 +7,7 @@ import type { Sheet } from './mesh'
 import { FINISH } from './finish'
 import { furnishKind, KINDS, type Kind } from './grim'
 import { fit } from './fittings'
+import { MORE_SETS } from './sets'
 import { ceilingLights, wallLights } from './hang'
 import type { Tint } from '../../core/math'
 import type { Bay } from './shell'
@@ -157,7 +158,7 @@ export const THEMES: Record<string, Theme> = {
   canteen(d) { rows(d, 'table_dining', 3, 2.6, 0, { margin: 1.2, run: (x, z) => { for (const [a, b] of [[-0.5, 0.78], [0.5, 0.78], [-0.5, -0.78], [0.5, -0.78]]) d.put('chair_dining', x + a, z + b, b > 0 ? Math.PI : 0, { gap: -0.1 }) } }); d.wall(['vending', 'kitchen', 'vending'], 4); d.corner(['plant_tall'], 1); d.corner(['bin'], 1) },
   lockerhall(d) { for (const b of d.free()) { if (d.rng.chance(0.72)) d.back('lockers', b, 0, { gap: 0 }); else d.hang(d.rng.pick(['notice_board', 'picture_1', 'picture_2']), b, 1.7); d.used.add(b) } },
   // ---- hospitals ----
-  ward(d) { let n = 0; for (const b of d.free((b) => b.left > 0.95 && b.right > 0.95)) { if (n > d.w * d.d / 9) break; if (!d.back('bed_hospital', b, 0)) continue; n++; d.used.add(b); const x = b.x + b.nx * 0.45, z = b.z + b.nz * 0.45; d.put(d.rng.chance(0.5) ? 'monitor_cart' : 'iv_stand', x + b.dx * 0.82, z + b.dz * 0.82, b.yaw, { gap: -0.05 }); if (d.rng.chance(0.6)) d.put('curtain', b.x + b.nx * 1.2 - b.dx * 0.98, b.z + b.nz * 1.2 - b.dz * 0.98, b.yaw + Math.PI / 2, { gap: -0.2 }) } d.wall(['cabinet_medical'], 1); d.corner(['plant_pot', 'bin'], 1) },
+  ward(d) { let n = 0; for (const b of d.free((b) => b.left > 0.75 && b.right > 0.75)) { if (n > d.w * d.d / 9) break; if (!d.back('bed_hospital', b, 0)) continue; n++; d.used.add(b); const x = b.x + b.nx * 0.45, z = b.z + b.nz * 0.45; d.put(d.rng.chance(0.5) ? 'monitor_cart' : 'iv_stand', x + b.dx * 0.82, z + b.dz * 0.82, b.yaw, { gap: -0.05 }); if (d.rng.chance(0.6)) d.put('curtain', b.x + b.nx * 1.2 - b.dx * 0.98, b.z + b.nz * 1.2 - b.dz * 0.98, b.yaw + Math.PI / 2, { gap: -0.2 }) } d.wall(['cabinet_medical'], 1); d.corner(['plant_pot', 'bin'], 1) },
   surgery(d) { const m = d.middle(1.8, 2.8); if (m) { d.put('bed_hospital', m.x, m.z, m.yaw); d.level.fixture('surgeon', m.x, d.y + d.tall, m.z, 0, d.room, { power: 0.12, color: '#f4fbff' }); for (const [a, b, n] of [[1.1, -0.6, 'monitor_cart'], [-1.05, -0.7, 'iv_stand'], [1.2, 0.5, 'iv_stand']] as const) d.put(n, m.x + a * Math.cos(m.yaw) + b * Math.sin(m.yaw), m.z - a * Math.sin(m.yaw) + b * Math.cos(m.yaw), m.yaw) } d.wall(['cabinet_medical', 'bench_lab', 'cabinet_medical'], 4) },
   reception(d) { const f = focus(d); if (f) { d.used.add(f); d.back('reception', f, 0, { off: 1.3 }); d.back('chair_office', f, 0.4, { off: 0.4, gap: -0.1 }); d.hang('clock', f, 2.3); d.back('cabinet_files', f, -1.2, { gap: -0.1 }) } d.wall(['bench_waiting', 'bench_waiting', 'plant_tall', 'cooler', 'vending'], 5); d.corner(['plant_tall'], 1) },
   medstore(d) { d.wall(['cabinet_medical', 'shelf_files', 'cabinet_medical'], 6); d.corner(['box_card_1', 'box_card_2'], 3); const m = d.middle(2.4, 1); if (m) d.put('bench_lab', m.x, m.z, m.yaw) },
@@ -192,5 +193,8 @@ export const THEMES: Record<string, Theme> = {
   workshop(d) { d.wall(['workbench_steel', 'cabinet_files', 'workbench_steel', 'rack_pallet'], 5); d.corner(['drum', 'crate_metal'], 3); d.corner(['ladder'], 1); const m = d.middle(2, 1.2); if (m) d.put('workbench_steel', m.x, m.z, m.yaw); for (const b of d.free().slice(0, 1)) d.hang('clock', b, 2.4) },
 }
 for (const [name, k] of Object.entries(KINDS)) THEMES[name] = Object.assign((d: Dresser) => { furnishKind(d, k); fit(d, d.level.o.style ?? '') }, { kind: k })
-// Rooms of the modern styles get their big thing before the rest.
-for (const [name, f] of Object.entries(FINISH)) if (!KINDS[name] && (f.face || f.back || f.mid || f.glow)) { const base = THEMES[name]; if (base) THEMES[name] = Object.assign((d: Dresser) => { if (d.era !== 'old') furnishKind(d, f as Kind); base(d) }, { toString: () => base.toString() }) }
+// Rooms of the modern styles get their big thing before the rest, and after it what belongs together there and hangs on their walls.
+for (const name of new Set([...Object.keys(FINISH), ...Object.keys(MORE_SETS), 'dining', 'bedroom', 'bathroom', 'canteen', 'reception', 'hallway', 'office_hall', 'lockerhall', 'ward_hall'])) if (!KINDS[name] && THEMES[name]) {
+  const base = THEMES[name], f = (FINISH[name] ?? {}) as Kind, big = f.face || f.back || f.mid || f.glow, own = { kind: undefined as Kind | undefined, toString: () => base.toString() }
+  THEMES[name] = Object.assign((d: Dresser) => { if (d.era !== 'old' && big) furnishKind(d, f, false); base(d); if (d.era !== 'old' && d.kit) { furnishKind(d, { lamp: ['none', 9] }); fit(d, d.level.o.style ?? '') } }, own)
+}
