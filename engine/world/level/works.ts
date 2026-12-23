@@ -9,7 +9,7 @@ import type { Shell } from './shell'
 import { KIT_OF, M } from './skins'
 import type { Surf } from './surface'
 
-const IRON = M.iron(), ZINC: Surf = { tint: '#83878a', metal: 0.4, rough: 0.55, tone: 0.45 }, LAG: Surf = { tint: '#b3ab98', rough: 0.9, tone: 0.5, grime: 0.4 }, RED: Surf = { tint: '#5e2b23', metal: 0.2, rough: 0.55, tone: 0.4 }, HOLLOW: Surf = { tint: '#080808', rough: 1 }, RUBBER: Surf = { tint: '#17181a', rough: 0.55 }
+const IRON = M.iron(), ZINC: Surf = { tint: '#83878a', metal: 0.3, rough: 0.55 }, LAG: Surf = { tint: '#b3ab98', metal: 0.3, rough: 0.55 }, RED: Surf = { tint: '#5e2b23', metal: 0.3, rough: 0.55 }, HOLLOW: Surf = { tint: '#060606', metal: 0.3, rough: 0.55 }, RUBBER: Surf = { tint: '#17181a', metal: 0.3, rough: 0.55 }
 /** A hole where a sheet is missing: what is behind it, and the sheet that hangs beside it by one corner. */
 export function gap(shell: Shell, q: Shell['gaps'][number]) {
   const { r, s0, s1, y0, y1, d, s } = q, rng = new Rng(`${r.x.toFixed(2)} ${r.z.toFixed(2)} ${s0.toFixed(2)}`), { stills } = shell, deep = 0.11, at = (a: number, v: number, o: number): [number, number, number] => [r.x + r.dx * a + r.nx * o, v, r.z + r.dz * a + r.nz * o], n: [number, number, number] = [r.nx, 0, r.nz], w = s1 - s0, h = y1 - y0
@@ -37,7 +37,7 @@ function tube(len: number, r: number): BufferGeometry {
 }
 /** Pipes, ducts, drains, hanging boards and snow, in every room that is made for them. */
 export function addWorks(l: Level, wear: number) {
-  const kit = KIT_OF[l.o.style ?? '']; if (!kit || l.shell.o.bare || !l.shell.o.ceil || l.o.dress === 0) return; const { stills, shell } = l, steel = stills.surfaces.has(M.white()), zinc = steel ? M.white('#8f9494', { tile: 1.9, metal: 0 }) : ZINC, lag = steel ? M.white('#c9c1ad', { tile: 0.9 }) : LAG, red = steel ? M.white('#74403a', { tile: 0.8 }) : RED
+  const kit = KIT_OF[l.o.style ?? '']; if (!kit || l.shell.o.bare || !l.shell.o.ceil || l.o.dress === 0) return; const { stills, shell } = l, steel = stills.surfaces.has(M.white()), zinc = steel ? M.white('#8f9494', { tile: 1.9 }) : ZINC, lag = steel ? M.white('#c9c1ad', { tile: 0.9 }) : LAG, red = steel ? M.white('#74403a', { tile: 0.8 }) : RED
   for (const r of l.rooms) {
     const p = shell.paint(r.id), q = lengthwise(l, r), rng = new Rng(`${l.seed}/works/${r.id}`), tall = shell.tall(r.id), own = p?.ribs === false ? undefined : p?.ribs ?? l.skin.ribs, under = tall - (own?.kind === 'beam' ? own.h : 0), y = l.origin.y + r.floor * shell.rise, hall = r.kind === 'corridor', has = p?.works ?? (hall ? kit.hall : kit.room), put = { room: r.id, top: true }
     if (q && !p?.fall && r.cells.length > 2) {

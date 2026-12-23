@@ -14,7 +14,7 @@ function boltsFor(tall: number): BufferGeometry {
   for (const y of ys) for (const x of [-0.026, 0.026]) { const P = (i: number, z: number, k = r): P3 => { const a = i * Math.PI / 3 + y * 9; return [x + Math.cos(a) * k, y + Math.sin(a) * k, z] }; for (let i = 0; i < 6; i++) { const a = (i + 0.5) * Math.PI / 3 + y * 9; S.quad(P(i, 0), P(i + 1, 0), P(i + 1, d, r * 0.85), P(i, d, r * 0.85), [Math.cos(a), Math.sin(a), 0.4], [0, 0, 0.01, 0, 0.01, 0.01, 0, 0.01]) } const k = S.vert(x, y, d, 0, 0, 1, 0, 0); for (let i = 0; i < 6; i++) S.vert(...P(i, d, r * 0.85), 0, 0, 1, 0, 0); for (let i = 0; i < 6; i++) S.idx.push(k, k + 1 + i, k + 1 + (i + 1) % 6) }
   _b.set(tall, g = S.geometry()); return g
 }
-const BOLT: Surf = { tint: '#6b6660', metal: 0.5, rough: 0.5 }
+const BOLT: Surf = { tint: '#6b6660', metal: 0.3, rough: 0.55 }
 
 export function addFrames(shell: Shell) {
   const { stills, read, skin } = shell, C = skin.cell; if (shell.o.bare) return

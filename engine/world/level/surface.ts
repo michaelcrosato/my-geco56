@@ -49,7 +49,7 @@ export class Surfaces {
   private splits = new Map<string, [MeshStandardMaterial, Color | undefined]>()
   /** The same surface as a material that others share, and its tint apart, so that all colours of one kind are drawn together. */
   split(s: Surf): [MeshStandardMaterial, Color | undefined] {
-    const key = JSON.stringify(s); let x = this.splits.get(key); if (x) return x; const { tint, light, ...rest } = s; this.splits.set(key, x = [this.get(rest), tint === undefined && light === undefined ? undefined : toColor(tint ?? '#ffffff', new Color()).multiplyScalar(light ?? 1)]); return x
+    const key = JSON.stringify(s); let x = this.splits.get(key); if (x) return x; const { tint, light, tile, ...bare } = s, rest = s.plate || s.solid || s.windows ? { ...bare, tile } : bare; /* how large the picture lies is up to the shape, unless it is cut into sheets */ this.splits.set(key, x = [this.get(rest), tint === undefined && light === undefined ? undefined : toColor(tint ?? '#ffffff', new Color()).multiplyScalar(light ?? 1)]); return x
   }
   /** Metres one repeat covers. */
   tile(s: Surf) { return s.tile ?? (s.map ? this.g.assets.meta('material', s.map)?.tile : undefined) ?? 2 }
