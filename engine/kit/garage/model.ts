@@ -40,7 +40,7 @@ export interface VehicleModelOptions {
 }
 
 const PAIRS: [string, string][] = [['#e5262b', '#ffd23f'], ['#1f6fe5', '#f4f6fa'], ['#1fa850', '#ffe14d'], ['#ff7a1a', '#23303f'], ['#7a35f0', '#39e6c8'], ['#ffc814', '#d8232a'], ['#ff5fa2', '#fff2f8'], ['#0fa9c4', '#ff7a45'], ['#23262f', '#ff3b30'], ['#eef1f5', '#1f6fe5']]
-const shapes = new Map<string, { lods: BufferGeometry[]; bones: Shop['bones']; built: Built }>()
+const shapes = new Map<string, { lods: BufferGeometry[]; /** What throws the shadow. */ shade: BufferGeometry; bones: Shop['bones']; built: Built }>()
 /** Names of the shapes a kind comes in. */
 export const vehicleStyles = (kind: VehicleKind) => Object.keys(SHAPES[kind] ?? {})
 /** Builds a vehicle. Its moving parts are in userData.rig. */
@@ -50,8 +50,8 @@ export function buildVehicle(g: Game, o: VehicleModelOptions): Object3D {
   if (driver && !DRIVERS.includes(driver)) fail(`g.vehicleModel: there is no driver called "${driver}".`, suggest(driver, DRIVERS))
   const weak = g.render.quality.name === 'low', key = [kind, o.style ?? auto, number, driver, weak].join('|')
   let shape = shapes.get(key)
-  if (!shape) { let built!: Built, bones!: Shop['bones']; const cut = (k: number) => atDetail(k, () => { const s = new Shop(); built = make(s, { number, driver }); bones = s.bones; return s.geometry() }), lods = (weak ? [0.46, 0.26] : [1, 0.5, 0.28]).map(cut); shapes.set(key, shape = { lods, bones, built }) }
-  const mat = paintMaterial(g, o.color ?? pair[0], o.accent ?? (o.color ? '#f4f6fa' : pair[1])), { mesh, bones } = weld(shape.lods[0], shape.bones, mat), b = shape.built, root = new Group(); root.name = kind; root.add(mesh); g.render.shades.set(mesh, shape.lods.at(-1)!)
+  if (!shape) { let built!: Built, bones!: Shop['bones']; const cut = (k: number) => atDetail(k, () => { const s = new Shop(); built = make(s, { number, driver }); bones = s.bones; return s.geometry() }), shade = weak ? cut(0.12) : undefined, lods = (weak ? [0.46, 0.26] : [1, 0.5, 0.28]).map(cut); shapes.set(key, shape = { lods, shade: shade ?? lods.at(-1)!, bones, built }) }
+  const mat = paintMaterial(g, o.color ?? pair[0], o.accent ?? (o.color ? '#f4f6fa' : pair[1])), { mesh, bones } = weld(shape.lods[0], shape.bones, mat), b = shape.built, root = new Group(); root.name = kind; root.add(mesh); g.render.shades.set(mesh, shape.shade)
   const seat = new Object3D(); seat.name = 'seat'; seat.position.set(...b.seat); bones.chassis.add(seat)
   const flames = (b.exhausts ?? []).map((p) => { const f = flame(b.flame ?? 1); f.position.set(...p); bones.chassis.add(f); return f }); mesh.updateMatrixWorld(true)
   root.userData.look = { style: o.style ?? auto, color: `#${mat.userData.uPaint.value.getHexString()}`, accent: `#${mat.userData.uPaint2.value.getHexString()}`, driver, number }
