@@ -159,7 +159,7 @@ test('buttons and icons in a conversation can be seen on every device, also thos
 test('banners, menus and results that stop the game at once may end in any order', async () => {
   const s = await play(BOX), wait = async (n) => { for (let i = 0; i < n; i++) await s.run(0.5) }, state = () => s.eval((g) => [g.paused, +g.time.toFixed(1)]); await s.run(0.3)
   await s.eval((g) => { g.hud.banner('Boss', '', { hold: true }); g.menu({ title: 'Shop', items: ['a', 'b'] }) }); await wait(10); assert.deepEqual(await state(), [true, 0.3], 'the menu is still open'); await s.eval(() => document.querySelector('.ui-pickscreen [data-f]').click()); await wait(2); assert.equal((await state())[0], false, 'and then it goes on')
-  await s.eval((g) => { g.report({ title: 'Day 1', rows: [] }); g.hud.banner('Boss', '', { hold: true }); g.restart() }); await wait(12); assert.equal(await s.eval((g) => g.paused), true); await s.eval((g) => { g.ui.nav.press('ok', { hand: 'keyboard', id: 'keys' }) }); await wait(3); assert.deepEqual(await s.eval((g) => [g.paused, g.time > 0.5]), [false, true]); await fine(s)
+  await s.eval((g) => { g.report({ title: 'Day 1', rows: [] }); g.hud.banner('Boss', '', { hold: true }); g.restart() }); await wait(3); assert.deepEqual(await s.eval((g) => [g.paused, g.time > 0.5, document.querySelectorAll('.ui-screen,.ui-banner').length]), [false, true, 0], 'a restart takes everything along'); await fine(s)
 })
 
 test('whoever waits for a lesson goes on when another takes its place, and a button that does not exist is named', async () => {

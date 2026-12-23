@@ -20,13 +20,14 @@ export interface TorchOptions {
   /** Dust in the beam, 0..1. Default 0.5. */ dust?: number
 }
 const _v = new Vector3(), _w = new Vector3()
+const _s = new Vector3()
 export class Torch {
   on: boolean; /** What is left of the battery, 0..1. */ charge = 1; /** Seconds a full battery lasts. */ battery: number
   /** The light itself. */ readonly lamp: Lamp; /** A soft second light round the beam. */ readonly halo: Lamp; /** Light thrown back by whatever it shines on. */ readonly bounce: Lamp; /** What one sees in the hand. */ readonly body: Object3D
   private power: number; private near = 7; private haze?: Mesh; private level = 0; private stutter = 0; private gauge?: { remove(): void }; private dir = new Vector3(0, 0, 1)
   constructor(readonly g: Game, readonly who: Character, o: TorchOptions) {
     const color = o.color ?? '#ffe9c8', cone = o.cone ?? 0.85, range = o.range ?? 26; this.on = o.on ?? true; this.battery = o.battery ?? Infinity; this.power = (o.power ?? 1) * 4
-    this.lamp = g.light({ pos: [0, 1.5, 0], toward: [0, 1.4, 1], power: this.power, range, cone: cone * 0.56, color, shadow: true }); this.halo = g.light({ pos: [0, 1.5, 0], toward: [0, 1.4, 1], power: this.power * 0.16, range: range * 0.6, cone: cone * 1.5, color }); this.bounce = g.light({ pos: [0, 1, 0], power: 0.1, range: 7, color })
+    this.lamp = g.light({ pos: [0, 1.5, 0], toward: [0, 1.4, 1], power: this.power, range, cone: cone * 0.56, color, shadow: true }); this.halo = g.light({ pos: [0, 1.5, 0], toward: [0, 1.4, 1], power: this.power * 0.2, range: range * 0.6, cone: cone * 1.5, color }); this.bounce = g.light({ pos: [0, 1, 0], power: 0.1, range: 7, color })
     const m = new Maker(6), lie = Math.PI / 2; m.paint('#1b1d20', 'metal'); m.cylinder(0.0148, 0.125, { sides: 18 }).turn(lie).at(0, 0, -0.005); m.row(9, 0.0098, () => m.ring(0.0148, 0.0011).turn(lie), 'z').at(0, 0, -0.012); m.cylinder(0.0165, 0.014, { sides: 18 }).turn(lie).at(0, 0, -0.07); m.cylinder(0.0235, 0.03, { top: 0.0235, sides: 20 }).turn(lie).at(0, 0, 0.09); m.cylinder(0.0148, 0.022, { top: 0.0235, sides: 20 }).turn(lie).at(0, 0, 0.065); m.paint('#8c1f18', 'rubber'); m.box(0.007, 0.004, 0.013, 0.002).at(0, 0.0165, 0.042); m.paint('#fff1d6', 'glow'); m.cylinder(0.0195, 0.002, { sides: 20 }).turn(lie).at(0, 0, 0.1055)
     this.body = finishSculpt(m, { fade: 0.05, vary: 0.04, shade: 0.5 }, 10); this.body.name = 'torch'
     const dust = o.dust ?? 0.5; if (dust > 0 && g.render.quality.name !== 'low') {
@@ -46,11 +47,12 @@ void main() { float z = vZ / uL, rim = pow( abs( dot( vN, vV ) ), 2.2 ), s = n( 
   /** @internal */ frame(dt: number) {
     const c = this.who, g = this.g, l = this.lamp, fp = c._fp?.on ? c._fp : undefined, aim = c.player && !c.player.bot ? c.aim : c.forward, eye = fp ? _w.copy(c.player!.camera.three.position) : _w.copy(c.eyes), lit = this.on && !c.hiding, by = c.alive ? undefined : fallen(g)?.by
     this.dir.lerp(aim, 1 - Math.exp(-13 * dt)).normalize(); const T = g.time; _v.copy(this.dir); if (fp) { _v.x += (noise2(T * 0.5, 1)) * 0.012; _v.y += noise2(T * 0.5, 7) * 0.012 }
-    const h = g.physics.ray(eye, aim, { max: 14, ignore: [c] }), wall = Math.min(7, h?.dist ?? 7); this.near += (wall - this.near) * (1 - Math.exp(-7 * dt))
+    const h = g.physics.ray(eye, aim, { max: 14, ignore: [c] }), ahead = Math.min(7, h?.dist ?? 7); let wall = ahead
+    for (const side of [-0.16, 0.16]) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y, aim.x * Math.sin(side) + aim.z * Math.cos(side)); const d = g.physics.ray(eye, _s, { max: 7, ignore: [c] })?.dist ?? 7; wall = Math.min(wall, (ahead + d) / 2) } // somebody at the edge of the beam counts too this.near += (wall - this.near) * (1 - Math.exp(-7 * dt))
     // A weak battery browns out and stutters; a full one never does.
     const low = isFinite(this.battery) ? clamp((0.2 - this.charge) / 0.2) : 0; if (low > 0 && this.stutter <= 0 && fxRng.next() < dt * (0.5 + low * 3)) this.stutter = 0.05 + fxRng.next() * 0.16; this.stutter -= dt; const want = lit ? (1 - low * 0.45) * (this.stutter > 0 ? 0.2 : 1) : 0; this.level = damp(this.level, want, lit ? 40 : 60, dt)
     // The eye gets used to a wall close by: without this it would be a white hole.
-    const k = this.level * clamp(this.near / 5, 0.11, 1) ** 1.7, cos = Math.cos(c.yaw), sin = Math.sin(c.yaw), off = fp ? 0.15 : 0.2, head = clamp((h?.dist ?? 9) - 0.12, 0.08, fp ? 0.5 : 0.35); l.pos.copy(eye).add(new Vector3(cos * off, fp ? -0.12 : -0.35, -sin * off)).addScaledVector(_v, head); l.dir.copy(_v); this.halo.pos.copy(l.pos); this.halo.dir.copy(_v); l.enabled = this.halo.enabled = this.level > 0.01; l._f = k; this.halo._f = k
+    const k = this.level * clamp(this.near / 6.6, 0.1, 1) ** 2 * 0.62, cos = Math.cos(c.yaw), sin = Math.sin(c.yaw), off = fp ? 0.15 : 0.2, head = clamp((h?.dist ?? 9) - 0.12, 0.08, fp ? 0.5 : 0.35); l.pos.copy(eye).add(new Vector3(cos * off, fp ? -0.12 : -0.35, -sin * off)).addScaledVector(_v, head); l.dir.copy(_v); this.halo.pos.copy(l.pos); this.halo.dir.copy(_v); l.enabled = this.halo.enabled = this.level > 0.01; l._f = k; this.halo._f = k
     if (!c.alive) { // it lies on the floor and shines on whoever did it
       l.pos.set(c.pos.x + cos * 0.35, c.pos.y + 0.14, c.pos.z - sin * 0.35); if (by) l.dir.set(by.pos.x, by.pos.y + 1.1, by.pos.z).sub(l.pos).normalize(); this.halo.pos.copy(l.pos); this.halo.dir.copy(l.dir); this.halo._f = l._f = this.level * 0.5 }
     const b = this.bounce; b.enabled = !!h && this.level > 0.01; if (h) { const o = clamp(h.dist * 0.6, 0.5, 1.6); b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = (this.power / 4) * 0.36 * o * o * 2 * clamp(h.dist / 5, 0.14, 1) / (1 + h.dist * h.dist * 0.06); b._f = this.level }

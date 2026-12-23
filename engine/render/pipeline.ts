@@ -156,7 +156,9 @@ void main() { float d = texture( tDepth, vUv ).r; vec3 p = viewPos( vUv, min( d,
     float lit = z > uSunC[ 1 ].y || s.z > 1.0 ? 1.0 : textureLod( tSun, s, 0.0 ), dens = uDust.x + gFog.x * exp( clamp( -up * gFog.y, -10.0, 1.0 ) ) + gFogMix.z * exp( clamp( -up * gFogMix.w, -10.0, 1.0 ) ), dt = t - last; last = t; sum += lit * dens * dt * T; T *= exp( -dens * dt ); }
   float c = max( dot( dir, gSunDir ), 0.0 ); o = vec4( sum * ( 0.12 + 0.35 * c * c + 0.9 * pow( c, 9.0 ) ) * ( d >= 0.99999 ? 0.4 : 1.0 ), -p.z, 0.0, 1.0 ); }`, { ...depth(), tSun: u(null), uSunM: u([new Matrix4(), new Matrix4()]), uSunC: u([new Vector4(), new Vector4()]), uCamWorld: u(new Matrix4()), uDust: u(new Vector2()) })
     m.lum = mat('lum', /* glsl */`uniform sampler2D tMap; uniform sampler2D tPrev; uniform float uK;
-void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 5; x ++ ) for ( int y = 0; y < 5; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 5.0; float k = 1.2 - length( q - vec2( 0.5, 0.42 ) ); s += texture( tMap, q ).a * k; w += k; } float l = clamp( exp( s / w ), 0.004, 20.0 ); o = vec4( exp( mix( log( max( texture( tPrev, vec2( 0.5 ) ).r, 1e-4 ) ), log( l ), uK ) ), 0.0, 0.0, 1.0 ); }`, { tMap: u(null), tPrev: u(null), uK: u(1) })
+void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 5; x ++ ) for ( int y = 0; y < 5; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 5.0; float k = 1.2 - length( q - vec2( 0.5, 0.42 ) ); s += texture( tMap, q ).a * k; w += k; } float l = clamp( exp( s / w ), 0.004, 20.0 );
+  float p = 0.0, v = 0.0; for ( int x = 0; x < 9; x ++ ) for ( int y = 0; y < 9; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 9.0; float k = 1.0 - length( ( q - 0.5 ) * vec2( 1.3, 1.0 ) ), e = min( exp( texture( tMap, q ).a ), 0.8 ); p += e * e * e * e * k; v += k; } p = pow( p / v, 0.25 );
+  vec2 was = max( texture( tPrev, vec2( 0.5 ) ).rg, vec2( 1e-4 ) ); o = vec4( exp( mix( log( was ), log( max( vec2( l, p ), vec2( 1e-4 ) ) ), uK ) ), 0.0, 1.0 ); }`, { tMap: u(null), tPrev: u(null), uK: u(1) })
     m.dof = mat('dof', /* glsl */`${DEPTH} uniform sampler2D tMap; uniform vec2 uTexel; uniform vec3 uFocus; uniform float uAspect;
 float coc( float d ) { float z = -viewZ( d ); return clamp( ( abs( z - uFocus.x ) - uFocus.y * 0.35 ) / ( uFocus.y + z * 0.35 ), 0.0, 1.0 ) * uFocus.z; }
 void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap, vUv ).rgb; float w = 1.0; float a = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.28;
@@ -359,6 +361,7 @@ void main() {
   if ( uC.x > 0.0 ) { vec3 b = texture( tBloom, q ).rgb; col += b * uC.x * 0.22; }
   if ( uC.y > 0.0 ) col += texture( tRays, q ).rgb * uC.y * 0.55;
   float ex = uA.x, mean = uA.y > 0.0 ? texture( tLum, vec2( 0.5 ) ).r : 0.25; if ( uA.y > 0.0 ) ex *= pow( clamp( 0.36 / mean, 0.3, 14.0 ), uA.y );
+  if ( uA.y > 0.0 ) ex *= mix( 1.0, min( 1.0, 0.3 / max( texture( tLum, vec2( 0.5 ) ).g * ex, 1e-4 ) ), smoothstep( 0.2, 0.05, mean ) ); // in the dark the eye follows what is lit: a face in a beam is no white patch
   if ( back > 0.0 ) { vec3 haze = gFogColor + 1e-4; haze = mix( vec3( 1.0 ), haze / lum( haze ), 0.55 ) * mean * 1.15; float l = lum( col ); back *= 1.0 - 0.72 * smoothstep( 1.6, 6.0, l / mean ); col = mix( mix( col, vec3( l ), back * 0.6 ), haze * ( 0.75 + 0.25 * l / ( l + mean ) ), back * 0.62 ); } // the backdrop: less colour, less contrast, towards the haze; fire and lamps keep theirs
   float vg = smoothstep( 1.02, 0.2, length( c * vec2( mix( 1.0, asp, 0.35 ), 1.0 ) ) * 1.15 ); col *= ex * ( 1.0 - min( uC.z * 1.3, 0.96 ) * ( 1.0 - vg * vg ) );
   col *= vec3( 1.0 + uB.x * 0.12, 1.0 - abs( uB.x ) * 0.01 - uB.y * 0.07, 1.0 - uB.x * 0.14 );

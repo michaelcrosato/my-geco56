@@ -301,7 +301,10 @@ export class CameraRig {
         if (this.fresh && this.up !== this.over) { rise = base + this.up; dir.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise)); want = Math.max(0.12, free(way, rise) - 0.05) / dist }
         this.over = this.fresh ? this.up : damp(this.over, this.up, this.up > this.over ? 5 : 1.6, dt)
       }
-      this.dolly = this.fresh ? want : want < this.dolly ? damp(this.dolly, want, 14, dt) : soon < this.dolly ? damp(this.dolly, soon, 6, dt) : damp(this.dolly, Math.min(want, soon), 2.2, dt); dist *= this.dolly; if (this.mode === 'third') fov += (fov < 75 ? 20 : 0) * clamp((Math.min(2.3, this.distance * 0.6) - dist) / 1.2) // close up, a wider view keeps all of him in the picture
+      this.dolly = this.fresh ? want : want < this.dolly ? damp(this.dolly, want, 14, dt) : soon < this.dolly ? damp(this.dolly, soon, 6, dt) : damp(this.dolly, Math.min(want, soon), 2.2, dt)
+      // Smoothly, but never by way of the inside of a wall.
+      if (want < this.dolly && P.overlap(_c.copy(this.seat).addScaledVector(dir, dist * this.dolly), 0.12).some((e) => e !== hero && e.body?.kind !== 'dynamic' && !(e as any).mover)) this.dolly = want
+      dist *= this.dolly; if (this.mode === 'third') fov += (fov < 75 ? 20 : 0) * clamp((Math.min(2.3, this.distance * 0.6) - dist) / 1.2) // close up, a wider view keeps all of him in the picture
     }
     cam.position.copy(this.seat).addScaledVector(dir, dist)
     // Too close to a wall behind it: look past the character instead of into its head.

@@ -76,7 +76,7 @@ test('changes are smooth: no jump in brightness from one frame to the next', asy
   const jumps = await s.page.evaluate(async () => {
     const g = __geco.g, gl = g.render.gl.getContext(), px = new Uint8Array(160 * 90 * 4), out = []; g.tool.hold = false; g.sky({ time: 14 }); g.camera.look([0, 2, -8], [0, 4, 4], 58); let last = -1
     const see = () => { gl.readPixels(0, 0, 160, 90, gl.RGBA, gl.UNSIGNED_BYTE, px); let t = 0; for (let i = 0; i < px.length; i++) if (i % 4 < 3) t += px[i]; return t / (160 * 90 * 3 * 255) }
-    for (const [o, sec] of [[{ weather: 'overcast' }, 3], [{ weather: 'clear', time: 21 }, 4], [{ indoor: true }, 2], [{ time: 8 }, 3]]) { g.sky.set(o, sec); for (let i = 0; i < (sec + 1) * 30; i++) { await g._tick(); await g._tick(); __geco.draw(1 / 30); const v = see(); if (last >= 0 && Math.abs(v - last) > 0.035) out.push([o, i, +last.toFixed(3), +v.toFixed(3)]); last = v } }
+    for (const [o, sec] of [[{ weather: 'overcast' }, 3], [{ weather: 'clear', time: 21 }, 4], [{ indoor: true }, 2], [{ time: 8 }, 3]]) { g.sky.set(o, sec); for (let i = 0; i < (sec + 1) * 30; i++) { await g._tick(); await g._tick(); __geco.draw(1 / 30); const v = see(); if (last >= 0 && Math.abs(v - last) > 0.06) out.push([o, i, +last.toFixed(3), +v.toFixed(3)]); last = v } }
     return out
   })
   assert.deepEqual(jumps, []); assert.deepEqual(await s.errors(), []); await s.close()

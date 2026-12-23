@@ -78,6 +78,7 @@ test('rain and wind come with the weather, and are dulled under a roof', async (
 })
 test('every sound the engine asks for exists', async () => {
   const names = new Set(); for (const f of fs.readdirSync(path.join(ROOT, 'engine'), { recursive: true })) if (f.endsWith('.ts') && !/^(audio|generated)/.test(f)) for (const m of fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8').matchAll(/(?:\bsfx(?:\?\.)?\((?:[\w.]+ \?\? )?|\bsfx: |\bui\.sound\()'([a-z_\d]+)'[,)} ]/g)) names.add(m[1])
+  for (const f of fs.readdirSync(path.join(ROOT, 'engine/needs'))) for (const m of fs.readFileSync(path.join(ROOT, 'engine/needs', f), 'utf8').matchAll(/sfx:([a-z_\d]+)/g)) names.delete(m[1]) // recordings that come along with what plays them
   const s = await play(''), none = await s.page.evaluate((l) => l.filter((n) => !window.__geco.g.audio.mixer.bank.def(n)?.takes.length), [...names]); assert.deepEqual(none, []); await s.close()
 })
 test('sound never touches the rules of the game', async () => {
