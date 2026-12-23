@@ -1,0 +1,75 @@
+{
+ "sources": {
+  "makehuman": {
+   "name": "MakeHuman base mesh",
+   "author": "The MakeHuman team",
+   "licence": "CC0-1.0",
+   "url": "https://github.com/makehumancommunity/makehuman"
+  }
+ },
+ "assets": {
+  "texture:hands/skin": {
+   "f": "textures/hands/skin.webp",
+   "t": "webp",
+   "b": 17118,
+   "src": "makehuman"
+  },
+  "texture:hands/skin_n": {
+   "f": "textures/hands/skin_n.webp",
+   "t": "webp",
+   "b": 22474,
+   "linear": true,
+   "src": "makehuman"
+  },
+  "texture:hands/glove": {
+   "f": "textures/hands/glove.webp",
+   "t": "webp",
+   "b": 41056,
+   "src": "makehuman"
+  },
+  "texture:hands/glove_n": {
+   "f": "textures/hands/glove_n.webp",
+   "t": "webp",
+   "b": 57264,
+   "linear": true,
+   "src": "makehuman"
+  },
+  "texture:hands/sleeve": {
+   "f": "textures/hands/sleeve.webp",
+   "t": "webp",
+   "b": 8520,
+   "src": "makehuman"
+  },
+  "texture:hands/sleeve_n": {
+   "f": "textures/hands/sleeve_n.webp",
+   "t": "webp",
+   "b": 40244,
+   "linear": true,
+   "src": "makehuman"
+  },
+  "model:first_person_hands": {
+   "f": "models/hands/first_person_hands.glb",
+   "t": "glb",
+   "b": 72104,
+   "src": "makehuman",
+   "type": "prop",
+   "style": "real",
+   "size": [
+    0.12,
+    0.12,
+    0.45
+   ],
+   "tris": 7916,
+   "col": "none",
+   "tags": "arms gloves sleeves first person",
+   "needs": [
+    "texture:hands/skin",
+    "texture:hands/skin_n",
+    "texture:hands/glove",
+    "texture:hands/glove_n",
+    "texture:hands/sleeve",
+    "texture:hands/sleeve_n"
+   ]
+  }
+ }
+}

@@ -1,4 +1,5 @@
 // The frame around every game: title over the live scene, modes and levels, players joining, pause, settings, help, credits, winning and losing.
+import { fallen } from '../kit/dread'
 import { PerspectiveCamera, Vector3 } from 'three'
 import type { Game, SceneFn } from '../game'
 import type { Player } from '../input/input'
@@ -132,6 +133,10 @@ export interface EndOptions {
   title?: string
   /** A line or two under the title. */
   text?: string
+  /** Who or what ended it, after g.lose: a character or words. In first person its killer is named by itself if it has a name. */
+  by?: { name?: string } | string
+  /** A piece of advice for the next try, after g.lose. */
+  tip?: string
   /** What to show for it, by name: { Time: '1:23', Coins: 40 }. They count up one after the other. */
   stats?: Record<string, string | number>
   /** 0 to 3. Kept for the level that was played. */
@@ -151,7 +156,7 @@ export interface TitleItem { id: string; label: string; icon?: string; run: () =
 const WORDS = {
   play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', voices: 'Voices', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
-  auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
+  by: 'Killed by {who}', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', lose: 'The last {n} minutes will be lost.', lose1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
 }
 export type Word = keyof typeof WORDS
 /** The menu options with every short form written out. */
@@ -490,7 +495,7 @@ export class Shell {
     g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9
     const { level, mode } = this.run, id = level && this.name(level, mode); if (won && id) { const was = g.save.$won?.[id]?.stars ?? 0; g.save.$won = { ...g.save.$won, [id]: { stars: Math.max(was, o.stars ?? 0) } } }
     this.keep(won, o.best ?? {})
-    g.after(o.delay ?? 1.2, () => this.showEnd(won, o))
+    const down = won ? undefined : fallen(g); if (down?.by?.name && o.by === undefined) o = { ...o, by: down.by as { name?: string } }; g.after(o.delay ?? (down ? 2.6 : 1.2), () => this.showEnd(won, o))
   }
   /** Under which name the records of what is being played are kept. */
   private get place() { const { level, mode } = this.run; return level ? this.name(level, mode) : mode ? `mode:${mode.id}` : 'game' }
@@ -524,7 +529,8 @@ export class Shell {
     if (won && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
     const head = div('ui-headline'); res.appendChild(head); let table: ReturnType<Ui['standings']['list']> | undefined
     if (o.stars !== undefined) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
-    if (o.text) res.appendChild(div('txt', ui.rich(o.text), 'p'))
+    const by = typeof o.by === 'string' ? o.by : o.by?.name; if (by) res.appendChild(div('txt', `<b>${esc(this.word('by').replace('{who}', by))}</b>`, 'p'))
+    if (o.text) res.appendChild(div('txt', ui.rich(o.text), 'p')); if (o.tip) res.appendChild(div('txt', `<i>${ui.rich(o.tip)}</i>`, 'p'))
     if (o.scores?.length) { const list = div(''); table = ui.standings.list(list, o.scores, won ? 'g.win' : 'g.lose'); res.appendChild(list) }
     const stats = Object.entries(o.stats ?? {}); if (stats.length || this.marks.length) { const box = div('ui-stats'), tally = new Tally(ui, 0.35 + (o.stars ? 0.45 + o.stars * 0.3 : 0)); res.appendChild(box); this.fx.push((dt) => { tally.frame(dt); return !tally.done }); for (const m of this.marks) box.appendChild(div(`ui-stat best ${m.fresh ? 'fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : `${esc(this.word('best'))} ${esc(amount(m.name, m.now))}`}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
       for (const [k, v] of stats) if (!this.marks.some((m) => m.name === k)) { const s = div('ui-stat', `<b></b><span>${esc(k)}</span>`); box.appendChild(s); tally.add(s, s.firstElementChild as HTMLElement, v) } }

@@ -73,7 +73,7 @@ export const POSES: Record<string, string> = { wall: 'wall_slide', hang: 'ledge_
 export class Character extends Entity {
   override actor = true
   /** Metres tall, and the height of the eyes. */
-  readonly height: number; readonly eye: number; readonly radius: number
+  readonly height: number; eye: number; readonly radius: number
   speed: number; walkSpeed: number; sprintSpeed: number; jumpHeight: number; jumps: number; airControl: number; turnRate: number; strafe: boolean
   readonly mover: Mover
   readonly anim: Animator; readonly rig: Rig
@@ -386,7 +386,7 @@ export class Character extends Entity {
   /** Middle of the body, for aiming and effects. */
   get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.55, this.pos.z) }
   /** Where the eyes are. */
-  get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), this.pos.z) }
+  get eyes() { const L = (this.peek ?? 0) * 0.42; return new Vector3(this.pos.x - Math.cos(this.yaw) * L, this.pos.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), this.pos.z + Math.sin(this.yaw) * L) }
   /** The way it aims: along the camera for a player, ahead for others. */
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input; return new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)) } return this.forward }
 

@@ -1,0 +1,21 @@
+{
+ "words": {
+  ".arm|.torch|.sleeves|.reach+first": [
+   "model:first_person_hands"
+  ],
+  ".read+": [
+   "sfx:paper_slide"
+  ],
+  ".dread+": [
+   "sfx:gasp"
+  ],
+  ".hide+": [
+   "sfx:gasp"
+  ]
+ },
+ "icons": [
+  "flashlight",
+  "paper",
+  "photo_camera"
+ ]
+}
