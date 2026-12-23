@@ -53,7 +53,7 @@ export interface RideOptions {
   /** Seconds until somebody may do it again. Default 35. */ every?: number
   /** Times as fast as by itself. Default 2.4. */ rate?: number
   /** Times its reach. Default 1.8. */ reach?: number
-  /** In the ring of a tower. Default 'Take over'. */ label?: string
+  /** In the ring of a tower. Default 'Ride'. */ label?: string
   icon?: string
 }
 /** What a set piece gives back. */
@@ -174,7 +174,7 @@ export function ride(s: Siege, o: RideOptions = {}): Wonder & { /** Takes over a
     if (mine(r)) { const c = g.camera; const P = g.render.pipeline.post; blur = P.dof; P.dof = 0; if (c.mode === 'top') home = { target: c.target instanceof Vector3 ? c.target.clone() : c.target, o: { ...c.o }, d: c.distance }; ring = show(g, new Mesh(new RingGeometry(0.42, 0.55, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }))) as Mesh; ring.renderOrder = 8; bar = g.hud.html('ride', `<div style="display:grid;gap:6px;justify-items:center;font-weight:800"><span>${g.ui.touch ? 'Drag to aim' : 'Point to aim'}</span><div style="width:calc(180px*var(--g-u));height:calc(10px*var(--g-u));border-radius:99px;background:#0008;overflow:hidden"><i style="display:block;height:100%;background:var(--g-accent,#ffd84a);transform-origin:0 50%"></i></div></div>`, { at: 'bottom' }) } return true
   }
   const drop = (r: Rider) => { riders.splice(riders.indexOf(r), 1); r.p.data.$rides = false; if (r.b.alive && r.b.gun) { r.b.gun.paused = false; r.b.gun.target = undefined } if (mine(r)) { ring?.removeFromParent(); bar?.remove(); ring = bar = undefined; g.render.pipeline.post.dof = blur; if (home) g.camera.follow(home.target, { ...home.o, distance: home.d, blend: 0.9 }); home = undefined } g.emit('ride_end', r.b, r.p) }
-  for (const b of g.builders) b.extras.push((t) => t.gun && !off ? { item: { id: 'ride', icon: o.icon ?? 'crosshair', label: o.label ?? 'Take over', text: `Aim it yourself for ${seconds} seconds, more than twice as fast.`, color: '#ffd84a', off: rest > 0 ? `Again in ${Math.ceil(rest)} s` : !t.ready || t.gun.paused ? 'Not now' : undefined }, run: (p) => { take(t, p) } } : undefined)
+  for (const b of g.builders) b.extras.push((t) => t.gun && !off ? { item: { id: 'ride', icon: o.icon ?? 'gamepad', label: o.label ?? 'Ride', title: o.label ?? 'Take over', text: `Aim it yourself for ${seconds} seconds, more than twice as fast.`, color: '#ffd84a', off: rest > 0 ? `Again in ${Math.ceil(rest)} s` : !t.ready || t.gun.paused ? 'Not now' : undefined }, run: (p) => { take(t, p) } } : undefined)
   g.update((dt) => {
     rest = Math.max(0, rest - dt); for (const r of [...riders]) {
       const { b, p } = r, gun = b.gun!; if (!b.alive || g.time >= r.until || g.over || (g.inputs.index.has('cancel') && p.input.pressed('cancel'))) { drop(r); continue } const I = p.input, move = I.move, far = gun.o.range * (o.reach ?? 1.8)

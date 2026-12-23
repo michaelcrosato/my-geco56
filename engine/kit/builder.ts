@@ -113,7 +113,7 @@ export class Builder {
       return id ? this.build(site, id, p) : undefined
     }
     const k = this.kinds[b.kind], now = k.stages[b.stage - 1], next = k.stages[b.stage], back = this.worth(b), items: WheelItem[] = []
-    if (next) items.push({ id: 'up', label: `${k.label} ${ROMAN[b.stage + 1] ?? b.stage + 1}`, text: next.text, facts: this.facts(now, next), model: wheelModel(next.make), ghost: false, cost: next.cost, off: b.ready ? undefined : 'Still building', reach: next.turret?.range ?? next.helps?.[0] })
+    if (next) items.push({ id: 'up', label: 'Upgrade', title: `${k.label} ${ROMAN[b.stage + 1] ?? b.stage + 1}`, text: next.text, facts: this.facts(now, next), model: wheelModel(next.make), ghost: false, cost: next.cost, off: b.ready ? undefined : 'Still building', reach: next.turret?.range ?? next.helps?.[0] })
     if (b.gun && !k.o.turret?.pick) items.push({ id: 'aim', label: 'Target', text: `Aims at the ${AIM[b.gun.o.pick]}. Choose to change.`, icon: 'crosshair', reach: now.turret?.range })
     const more = this.extras.map((f) => f(b)).filter((x) => !!x); items.push(...more.map((x) => x.item)); if (this.o.refund !== false) items.push({ id: 'sell', label: 'Sell', text: `Gives back ${back}.`, icon: 'coin', color: '#ffcf3f', cost: `+${back}`, hold: true }); if (!items.length) return b
     const id = await g.wheel(b, items, { money, coin, player: p, reach: now.turret?.range ?? now.helps?.[0], title: `${k.label} ${k.stages.length > 1 ? ROMAN[b.stage] ?? b.stage : ''}`, facts: this.facts(now) }); if (!b.alive) return
