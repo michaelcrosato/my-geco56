@@ -496,9 +496,10 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
 
 /** How far the ring of a long action has come. What was reached stays, however often one is driven off, and a blow only stops it for a moment. */
 interface RingNote { got: number; at: number; /** Let go since it was last done. */ fresh: boolean }
-/** Is it on the other side of a wall? A door between them, or the door itself, is no wall. */
-function walled(g: Game, w: any, e: Entity) {
-  if (e.is('door')) return false; for (const l of (g as any)._levels?.() ?? []) { const a = l.roomAt(w.pos), b = a && l.roomAt(e.pos); if (a && b && a !== b) return !g.physics.clear(_to.copy(w.pos).setY(w.pos.y + 1.4), _wall.copy(e.pos).setY(Math.max(e.pos.y, w.pos.y + 0.9)), [w, e]) } return false
+/** Is it on the other side of a wall? Blocked before the eyes and overhead too, where furniture does not reach and an open door lets one see. */
+export function walled(g: Game, w: any, e: Entity) {
+  if (e.is('door') || !(g as any)._levels?.().length) return false; const x = e.pos.x - w.pos.x, z = e.pos.z - w.pos.z, d = Math.hypot(x, z); if (d < 0.3) return false
+  for (const y of [w.eye ?? 1.6, 2.2]) { _wall.set(x, y > 2 ? 0 : e.pos.y - w.pos.y + 0.1 - y, z); const far = _wall.length(), hit = g.physics.ray(_to.copy(w.pos).setY(w.pos.y + y), _wall, { max: far, ignore: [w, e] }); if (!hit || hit.dist > far - 0.14) return false } return true
 }
 const _wall = new Vector3()
 /** Something is missing: the hand tries it, and whoever it belongs to is told what. */

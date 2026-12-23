@@ -31,9 +31,8 @@ Sleeves, gloves and skin come from the character; `arms: { sleeve, glove, skin }
 - The end screen names who has a `name`; else `g.lose({ by: 'the cold', tip: '…' })`.
 
 ## Papers
-`g.paper({ at, title, text, look, by, date, stamp, image, stained, then })` lies there, glints until it is read; `await g.read({…})` shows one at once. look: letter, note, report, screen, photo, newspaper; or `model: 'real_…'`, a thing turned before the eyes. All is kept (`keep: false`: not) in the journal: action `journal`.
-Action `map` draws the `g.level` by itself: rooms seen, doors, locks, papers, the goal.
+`g.paper({ at, title, text, look, by, date, stamp, image, stained, then })` lies there, glints until it is read; `await g.read({…})` shows one at once. look: letter, note, report, screen, photo, newspaper; or `model: 'real_…'`, a thing turned before the eyes. Action `journal` shows all (`keep: false`: not), action `map` the `g.level`: rooms seen, doors, locks, papers, the goal.
 
 ## Hiding and leaning
-- `const h = g.hide({ at, look: 'locker' | 'closet' | 'bed' | 'crate' })` goes to the nearest wall (`rot`: exactly there), or your own thing: `g.hide({ model: wardrobe })`. Interact gets in and out. Inside nobody sees you, unless a hunter saw you step in or hears you breathe right before it: `hero.on('found', by => …)`. Holding sprint holds the breath, `h.breath` 0..1.
+- `const h = g.hide({ at, look: 'locker' | 'closet' | 'bed' | 'crate' })` goes to the nearest wall (`rot`: exactly there), or your own thing: `g.hide({ model: wardrobe })`. Interact gets in and out. Nobody sees you there, unless a hunter saw you step in or hears you breathe: `hero.on('found', by => …)`. Holding sprint holds the breath, `h.breath` 0..1.
 - `controls: ['lean_left', 'lean_right']` lean round corners.
