@@ -13,7 +13,7 @@ You write `games/<name>/main.ts`. The engine brings pictures, physics, animated 
 ./geco tour my-game --device desktop,phone   every menu, level, win and loss on one sheet
 ./geco play my-game --auto --each levels     the computer plays: who wins, what kills, where it gets stuck
 ./geco docs combat ui                 pages · docs g: every call by topic · docs g.shoot Character: a call with its options, a class · docs view distance: search
-./geco find old door, lantern, wolf   4,300 models, 370 characters, 210 surfaces, 1,700 sounds, 5,700 icons · ./geco look <names>: pictures of them
+./geco find old door, lantern, wolf   4,700 models, 370 characters, 210 surfaces, 1,700 sounds, 5,700 icons · ./geco look <names>: pictures of them
 ./geco build my-game --out game.html  the file to ship: everything inside, works offline
 ```
 
