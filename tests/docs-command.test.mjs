@@ -26,7 +26,13 @@ const ASKED = {
   // questions
   'tower defence': ['g.siege:'], 'radial menu': ['g.wheel:'], 'g.board': ['BoardOptions:', "'volcano'"], 'g.builder': ['BuildKindOptions', 'purse'], 'g.siege': ['FoeOptions', 'waves'], 'city builder': ['g.town'],
   'view distance': ['three.far'], 'draw distance': ['three.far'], 'far plane': ['three.far'], 'how far does the camera see': ['three.far'], skybox: ['hdri'], cubemap: ['hdri'], 'environment map': ['setEnvironment'], 'pointer lock': ['turned by mouse'], 'vertex colors': ['gMat'], 'load json': ['g.assets.json'], missile: ['homing'], 'wall jump': ['skills'],
-  'own camera steering': ['docs engine'], 'demo backdrop title camera': ['g.demo'], 'what ends a round': ['g.lose()'], 'css units': ['theme'], panel: ['Ui.panel'],
+  'own camera steering': ['docs engine'], 'demo backdrop title camera': ['g.demo'], 'what ends a round': ['g.lose()'], 'css units': ['theme'], panel: ['Ui.panel'], 'what is Entity?': ['heal('], 'how do I use g.hud.goal?': ['HudGoalOptions:'], 'g.device': ['DeviceOptions:', 'self: Device', 'Gives back Device'],
+  // whole sentences, also with capitals and full stops
+  'how do I lock a door with a key': ['Door.lock'], 'How do I make a boss': ["g.brain(king, 'boss'"], 'how to make a boss.': ["g.brain(king, 'boss'"], 'how to make an NPC talk': ['Character.talk'], 'Tower defence': ['g.siege:'], 'How do I hide in a locker?': ['g.hide:'], 'how do I add a checkpoint': ['g.checkpoint:'], 'how do I spawn enemies': ['g.waves:'],
+  'how do I replay a goal': ['g.replay:'], 'How do I add a flashlight': ['hero.torch('], 'make a grenade': ['g.explode('], 'how do I play my own sound file': ['`assets` folder'], 'How do I drive a car': ['g.vehicle:'], 'how to get out of a car': ['car.enter(who)'], 'a shop where the player buys weapons': ['g.shop:'], 'how do I give the player a second life': ['g.respawn:'],
+  'how do I make a jump pad': ['g.spring'], 'How do I make the floor slippery': ['friction'], 'how do I build a maze': ['g.dungeon:'], elevator: ['g.platform:'], 'grappling hook': ['g.rope'], 'teleport the player': ['Entity.pos'], 'How do I translate the game': ['words'], 'How do I detect that two things touch': ["g.on('touch'"], 'an enemy that shoots at me': ['`ranged`'],
+  'What happens when the player falls off the map?': ["'fell'"], 'how do I save the high score': ['g.win'], 'make the game harder over time': ['skill'], 'how do I test my game': ['docs testing'], 'day night cycle': ['SkyOptions.cycle'], 'how do I end the level when all enemies are dead': ["g.count('enemy')"], 'make it rain': ['weather'],
+  blackout: ['power: 0'], 'turn off the lights': ['power: 0'], spectators: ["'cloud'"], elimination: ["'cloud'"], 'obstacles on the road': ['dodge'], chicane: ['dodge'], 'a guard in a horror game': ['hunts'],
 }
 test('every question of the trials has its answer', () => {
   const bad = []
@@ -37,6 +43,9 @@ test('answers are short', () => {
   const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (q === 'ui' ? 6500 : 5700)); assert.deepEqual(big, [])
   assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 4200)
   assert.ok(docs('g.prop PropOptions EntityOptions').split('Keeps').length <= 2)
+})
+test('a question gets lines, not whole pages', () => {
+  const long = Object.keys(ASKED).filter((q) => /^(how|what|make|a) /i.test(q) && !/ g\./.test(q)).map((q) => [q, docs(q)]).filter(([q, a]) => !/^Lines about/.test(a) && q !== 'what is Entity?' || a.length > 2600 && q !== 'what is Entity?'); assert.deepEqual(long.map(([q, a]) => `${q}: ${a.slice(0, 80)}`), [])
 })
 test('a list is answered as far as it is known', () => {
   const a = docs('g.dungeon LevelRoom combat Flumph game g.hud.marker'); for (const x of ['DungeonOptions:', 'center', '# Combat', 'Nothing is called Flumph', 'plugins', 'HudMarkerOptions:']) assert.ok(a.includes(x), x)

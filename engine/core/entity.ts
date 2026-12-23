@@ -235,4 +235,6 @@ export class Entity {
     else ob.position.lerpVectors(this._p0, this.pos, alpha), ob.quaternion.slerpQuaternions(this._q0, this.quat, alpha)
     ob.scale.copy(this.scale)
   }
+  /** @internal what is drawn, put where the rules have it, so that a rule may measure it: a picture shows it somewhere between two steps, on every machine another place */
+  _true(ob = this._ob): Object3D { let r: Entity = this; while (r.parent) r = r.parent; const o = r === this ? ob : r._ob; o.position.copy(r.pos); o.quaternion.copy(r.quat); o.scale.copy(r.scale); o.updateMatrixWorld(true); return ob }
 }

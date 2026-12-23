@@ -85,7 +85,7 @@ export class Net {
   private wrapScreens() {
     const g = this.g as any, { menu, ask, say, report, shop } = g, on = () => this.session?.on
     if (menu) g.menu = (o: any) => on() ? this.choose(o?.player, (done) => { menu(o).then(done) }).then((x) => x ?? null) : menu(o)
-    if (ask) g.ask = (q: string, a: string[], o: any) => on() ? this.choose(o?.player, (done) => { ask(q, a, o).then(done) }).then((x) => x ?? o?.cancel ?? 0) : ask(q, a, o)
+    if (ask) g.ask = (q: string, a: string[], o: any) => { if (!on()) return ask(q, a, o); const free = g.config.waits === false ? undefined : g.update(() => { if (!g.over) for (const p of g.players) if (p.entity && !p.bot && (!o?.player || p === o.player)) p.entity.safe = Math.max(p.entity.safe, 0.3) }); return this.choose(o?.player, (done) => { ask(q, a, o).then(done) }).then((x) => { free?.(); return x ?? o?.cancel ?? 0 }) }
     if (report) g.report = (o: any) => on() ? this.choose(o?.player ?? 'all', (done) => { report(o).then(() => done(1)); return () => g.ui?.boxes?.shut?.() }).then(() => {}) : report(o)
     // The host shops, and what they bought is written down everywhere at once.
     if (shop) g.shop = (o: any) => { if (!on() || !o?.keep) return shop(o); const at = Object.fromEntries([o.keep, o.money, '$own'].filter((k) => k && g.save[k] !== undefined).map((k) => [k, g.save[k]])), was = at[o.keep]; return this.choose(undefined, (done) => { shop({ ...o, change: undefined }, at).then(() => done(at)) }).then((x) => { Object.assign(g.save, x); const now = g.save[o.keep]; if (now !== was) o.change?.(now); return now }) }
@@ -93,13 +93,13 @@ export class Net {
   }
 
   /**
-   * Computer players made with g.bot() while an online scene is built: a person stays a person, and the computer only plays for them once
-   * they have left. Whoever leaves without having got one is played like the others.
+   * Computer players made with g.bot() in an online scene, also anew for each round: a person stays a person, and the computer only plays for them
+   * once they have left. Whoever leaves without having got one is played like the others.
    */
   lendBots() {
     const g = this.g as any, was = g.bot; if (typeof was !== 'function' || was.lent) return
     g.bot = Object.assign((p: Player, how: any, o?: any) => {
-      const s = this.session, person = s?.on && p?.input && s.step < s.scene.at && s.seats[p.index]?.bot === false, { device } = p ?? {}, made = was(p, how, o)
+      const s = this.session, person = s?.on && p?.input && s.seats[p.index]?.bot === false, { device } = p ?? {}, made = was(p, how, o)
       if (s?.on) s.standIn = [how, o]; if (person) { p.bot = false; p.device = device } return made
     }, { lent: true })
   }

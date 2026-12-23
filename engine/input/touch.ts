@@ -1,4 +1,5 @@
 // Touch controls: a stick that appears under the left thumb, looking by dragging on the right, and buttons around the right thumb.
+import { papers } from '../kit/papers'
 import type { Action } from './actions'
 import type { Devices, Mix } from './devices'
 import type { Player } from './input'
@@ -350,7 +351,7 @@ export class Touch {
 function idleOf(g: any, p: Player, c: any): Set<string> {
   const out = new Set<string>(); if (p.camera?.mode !== 'first' || g.inputs.usesPointer) return out; const asked = p.input._asked, gun = c.gun, shoots = gun && gun.o?.kind !== 'melee', no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
   no('fire', !gun); no('aim', !shoots); no('reload', !shoots); for (const a of ['next', 'prev']) no(a, !((c.guns?.length ?? 0) > 1)); no('inspect', !gun); no('light', !g.torches?.get(c))
-  no('journal', !g.session.$papers?.length); no('map', !Object.values((g.state.$seen ?? {}) as Record<string, number[]>).some((l) => l.length > 1))
+  no('journal', !papers(g).length); no('map', !Object.values((g.state.$seen ?? {}) as Record<string, number[]>).some((l) => l.length > 1))
   // Nothing to throw: the display counts it, and says none.
   const n = p.hud?.stock?.() ?? g.hud?.stock?.(), look = g.inputs.devices.touch.looks('throw'); if (n === 0 || look === 0 || look === '0') out.add('throw'); return out
 }

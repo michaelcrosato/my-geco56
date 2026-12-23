@@ -12,6 +12,8 @@ import { eased } from '../kit/fair'
 const FIRST = 60, REST = 20, SIGN = [4, 7], STAY = 34, AWAY = [20, 40], LOSE = 5, REACH = 90
 /** Kinds that have a rhythm of their own or harm nobody. */
 const OWN = new Set(['boss', 'companion', 'turret', 'healer', 'wingman', 'escort'])
+/** Kinds that watch and shoot. */
+const SEES = new Set(['guard', 'ranged', 'sniper'])
 const _a = new Vector3(), _b = new Vector3()
 interface Way { /** Where it is going. */ to?: Vector3; /** Seconds it stands there and looks about. */ wait: number; /** When there last was nothing between it and its target. */ clear: number; tries: number }
 
@@ -23,9 +25,10 @@ export class Pace {
   private get g(): Game { return this.ai.g }
   /** How long everything takes: 1.4 on Easy, 1 on Normal, 0.6 on Hard. */ get k() { return clamp(1.667 - 1.333 * this.ai.skill, 0.4, 1.5) * (eased(this.g) ? 1.35 : 1) }
   reset() { this.now = undefined; this.phase = 'peace'; this.peace = FIRST; this.t = this.near = 0; this.ways.clear(); this.rooms.clear(); this.roomAt = 0; this.begun = false; this.left = -99; this.stirred = false; this.aim = '' }
-  /** Is this one led by the rhythm? */
+  /** Does the scene begin in the look horror? One that only grows dark in the middle, for a boss say, calls nobody off. */ private dark = false
+  /** Is this one led by the rhythm? By itself only what hunts with claws and teeth: whoever guards, holds a gun or is there to be crept past has seen you when it has seen you. */
   leads(b: Brain) {
-    const o = b.o, dark = this.g.render?.lookName === 'horror'; if (o.relentless || o.hunts === false || !o.hunts && (!dark || b.arena) || b.def.peaceful || OWN.has(b.kind) || !b.e._legs) return false
+    const o = b.o, a = b.asked, dark = this.dark && this.g.render?.lookName === 'horror' && !(b.arena || SEES.has(b.kind) || a.patrol || a.cone || a.signs || (b.e as any).gun); if (o.relentless || o.hunts === false || !o.hunts && !dark || b.def.peaceful || OWN.has(b.kind) || !b.e._legs) return false
     return !(b.e.team && this.g.players.some((p) => p.entity?.team === b.e.team))
   }
   private people() { return this.g.players.map((p) => p.entity as any).filter((e) => e?.alive && !e.player?.bot) }
@@ -47,7 +50,7 @@ export class Pace {
   awake(b: Brain) { return this.now === b && this.phase === 'visit' }
 
   tick(dt: number) {
-    const { g } = this; if (!this.ai.brains.length) return; const people = this.people(), free = !g.demo && !(g as any).filming && !g.over && people.some((e) => e.steers !== false || e.hiding); if (!free) return
+    const { g } = this; if (g.clock.tick < 3) this.dark = g.render?.lookName === 'horror'; if (!this.ai.brains.length) return; const people = this.people(), free = !g.demo && !(g as any).filming && !g.over && people.some((e) => e.steers !== false || e.hiding); if (!free) return
     // The first minute begins when somebody first steers.
     if (!this.begun) { if (!g.players.some((p) => !p.bot && (p.input.dir.lengthSq() > 0.01 || Math.abs(p.input.look.x) + Math.abs(p.input.look.y) > 1e-4)) && g.time < 30) return; this.begun = true }
     if (g.clock.tick % 12 === 0) { this.places(people); const aim = g.hud?.quest?.text ?? ''; if (aim !== this.aim) { if (this.aim && g.time > 20) this.stir(14); this.aim = aim } }

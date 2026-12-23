@@ -7,6 +7,7 @@ import { Box3, CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, 
 import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { toVec, type Place } from '../core/math'
+import { visit } from '../core/save'
 import { lay, loose, wallNear } from './devices'
 import { askCode, CODE_CSS, online } from './code'
 import { glint } from './supplies'
@@ -65,7 +66,8 @@ declare module '../game' {
     /** Opens the map of the level, drawn by itself: rooms seen so far, doors, locks with their keys, papers, hiding places, the goal. The action 'map' does it too. */ map(): void
   }
 }
-const papers = (g: Game): Paper[] => (g.session as any).$papers ??= []
+/** The journal. Online every device keeps its own. */
+export const papers = (g: Game): Paper[] => (g.net?.session?.on ? visit(g) : g.session as any).$papers ??= []
 export const papersPlugin: Plugin = {
   name: 'papers', order: 60,
   install(g) {
@@ -84,10 +86,11 @@ export const papersPlugin: Plugin = {
       size(); if (thing) leaf.style.setProperty('--f', String(Math.max(17, g.ui.u * 19))); else if (look !== 'screen') { const c = document.createElement('canvas'), seed = `${o.title}|${o.text}`; leaf.prepend(c); let had = ''; const paint = () => { size(); const w = leaf.offsetWidth, h = leaf.offsetHeight, key = `${w}x${h}`; if (w && h && key !== had) { had = key; paintSheet(c, look, w, h, seed, { stained: o.stained, stamp: o.stamp, font: TYPE }) } }; paint(); const watch = new ResizeObserver(() => { paint(); tell() }); watch.observe(leaf); (s.layer as any).undo = () => watch.disconnect() }
       tell(); requestAnimationFrame(tell); g.sfx?.(look === 'screen' ? 'click' : g.assets.has('sfx', 'paper_slide') ? 'paper_slide' : 'ui_open', { volume: 0.5 } as any); return s
     }
-    g.read = (o) => {
+    const lift = (o: ReadOptions, told = false): Promise<void> => {
       check(o, 'ReadOptions', 'g.read'); pickNamed(LOOKS, o.look ?? 'note', 'look', 'g.read()'); if (o.keep !== false) { const all = papers(g); if (!all.some((p) => p.title === o.title && p.text === o.text)) { const me = g.player?.entity; all.push({ ...o, at: g.time, where: me && [me.pos.x, me.pos.y, me.pos.z] }) } }
-      if (g.demo) return Promise.resolve(); if (g.net?.status && g.net.status !== 'off') { show(o); g.emit('paper', o); return Promise.resolve() /* nobody else waits for a reader */ } return new Promise((done) => { show(o, () => { g.emit('paper', o); done() }) })
+      if (g.demo) return Promise.resolve(); if (g.net?.status && g.net.status !== 'off') { show(o); if (!told) g.emit('paper', o); return Promise.resolve() /* nobody else waits for a reader */ } return new Promise((done) => { show(o, () => { g.emit('paper', o); done() }) })
     }
+    g.read = (o) => lift(o)
     g.paper = (o) => {
       const { at, on, wall, rot, label, then, tag, ...page } = o; check(o, 'PaperOptions', 'g.paper'); const look = pickNamed(LOOKS, o.look ?? 'note', 'look', 'g.paper()') && (o.look ?? 'note'); if (at === undefined && !on) fail('g.paper() was not told where it lies.', "Example: g.paper({ on: l.thing('desk', { room: 'A' }), text: '…' }), or { at: l.at(3, 4), text: '…' }.")
       const [w, h] = look === 'newspaper' ? [0.36, 0.5] : look === 'photo' ? [0.15, 0.17] : look === 'note' ? [0.17, 0.22] : look === 'screen' ? [0.3, 0.2] : [0.21, 0.297], ob = new Group(), thing = page.model === undefined ? undefined : typeof page.model === 'string' ? g.assets.model(page.model, 'g.paper model').root.clone(true) : page.model(), sheet = new Mesh(new PlaneGeometry(w, h, 6, 6), new MeshStandardMaterial({ map: small(g, page as ReadOptions, w, h), color: '#817b6f', roughness: 0.95, side: 2 })), P = sheet.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) / w * 2, y = P.getY(i) / h * 2; P.setZ(i, (wall ? 0.002 : 0.004) + 0.018 * Math.max(0, x * y - 0.35) * (wall ? 1.2 : 1)) } sheet.geometry.computeVertexNormals(); sheet.castShadow = false; sheet.receiveShadow = true; ob.add(thing ?? sheet)
@@ -95,7 +98,7 @@ export const papersPlugin: Plugin = {
       if (on) { const T = on as any, y = T.top ?? T.pos.y + (T.height ?? 0.75), d = (T.size?.[2] ?? 0.4) * 0.5 - h * 0.7; pos.set(T.pos.x + Math.sin(T.yaw) * Math.max(0, d), y + 0.004, T.pos.z + Math.cos(T.yaw) * Math.max(0, d)); turn += rot === undefined ? T.yaw : 0 } else toVec(at!, pos, (x, z) => g.groundAt(x, z), 'g.paper at'); if (!on && !wall) lay(g, pos); if (thing && wall) fail('g.paper(): a thing cannot hang on the wall.', 'Leave wall out, or leave model out.')
       const W = wall ? wallNear(g, pos, [w, h, 0.01], 1.5) : undefined; if (wall) { if (!W && rot === undefined) loose('g.paper({ wall: true })'); if (W) { pos.copy(W.pos); turn = W.rot } else if (pos.y - g.groundAt(pos.x, pos.z) < 0.5) pos.y += 1.5; sheet.rotation.z = rot === undefined ? 0.03 : 0 } else { sheet.rotation.x = -Math.PI / 2; pos.y += 0.003 }
       const e = g.add(ob, { pos: [pos.x, pos.y, pos.z], rot: turn, tag: ['paper', ...(typeof tag === 'string' ? [tag] : tag ?? [])] } as any); e.name = 'paper'; e.data.$bulk = [0, 0.16]; e.data.$at = wall ? w : 0; let first = true; const dull = g.ui.grave ? glint(g, e, wall ? 0 : 0.05, 0.2) : undefined
-      g.use(e, { label: label ?? (thing ? 'Look at it' : 'Read'), r: 2.4, run: (who) => { if (online(g)) { if (who.player?.local) void g.read(page as ReadOptions); if (first) { first = false; dull?.(); then?.(who) } return } void g.read(page as ReadOptions).then(() => { if (first) { first = false; dull?.(); then?.(who) } }) } }); return e
+      g.use(e, { label: label ?? (thing ? 'Look at it' : 'Read'), r: 2.4, run: (who) => { if (online(g)) { if (who.player?.local) void lift(page as ReadOptions, true); g.emit('paper', page); if (first) { first = false; dull?.(); then?.(who) } return } void g.read(page as ReadOptions).then(() => { if (first) { first = false; dull?.(); then?.(who) } }) } }); return e
     }
     g.code = (o) => askCode(g, o)
     /** Keys of the game that go on working over a sheet: the one that opened it closes it. */

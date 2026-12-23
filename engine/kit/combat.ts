@@ -296,7 +296,7 @@ declare module '../game' {
 /** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
 /** How far a thing is from being what somebody looks at with their own eyes: the angle beside it counts most, then how near it is. Of a paper on a lever the lever comes first: it can be read at any time. */
 function aside(w: any, u: Usable, d: number) {
-  let b = (u.e.data.$bulk ?? bulks.get(u.e)) as [number, number] | undefined; if (!b) { const x = new Box3().setFromObject(u.e._ob), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
+  let b = (u.e.data.$bulk ?? bulks.get(u.e)) as [number, number] | undefined; if (!b) { const x = new Box3().setFromObject(u.e._true()), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
   const eye = w.eyes as Vector3, to = _to.copy(u.e.pos).setY(u.e.pos.y + b[0]).sub(eye), far = Math.max(0.2, to.length()), a = Math.acos(clamp(to.dot(w.aim) / far, -1, 1))
   return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(u.o.label ?? '') ? 0.2 : 0)
 }
@@ -465,14 +465,14 @@ export const combatPlugin: Plugin = {
     for (const p of g.players) {
       const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
-      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.camera?.mode === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0)) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
+      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0)) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
-      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); w.reach?.(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
+      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
 }
-const lockable = (g: Game, c: Character): Entity | undefined => { const f = c.player!.camera.forward; let best: Entity | undefined, bs = Infinity; for (const e of g.entities) { if (!foe(c, e) || e.is('nolock')) continue; const d = c.dist(e); if (d > 22) continue; const s = d * (1.6 - f.dot(c.dirTo(e))); if (s < bs) { bs = s; best = e } } return best }
+const lockable = (g: Game, c: Character): Entity | undefined => { const y = c.player!.input.yaw, f = new Vector3(Math.sin(y), 0, Math.cos(y)); let best: Entity | undefined, bs = Infinity; for (const e of g.entities) { if (!foe(c, e) || e.is('nolock')) continue; const d = c.dist(e); if (d > 22) continue; const s = d * (1.6 - f.dot(c.dirTo(e))); if (s < bs) { bs = s; best = e } } return best }
 
 export const SHAPE_COLOR: Record<string, string> = { coin: '#ffc62e', gem: '#38d6ff', heart: '#ff4d6d', star: '#ffd93b', orb: '#8affc1', key: '#ffcf4a', crystal: '#b57bff' }
 const geos = new Map<string, BufferGeometry>()
@@ -504,7 +504,7 @@ export function walled(g: Game, w: any, e: Entity) {
 }
 const _wall = new Vector3()
 /** Something is missing: the hand tries it, and whoever it belongs to is told what. */
-function refuse(g: Game, p: Player, e: Entity, what: string) { (p.entity as any)?.reach?.(e, 'push'); g.sfx?.('door_lock', { at: e, volume: 0.7 }); p.hud?.toast(what, { icon: 'lock', kind: 'warn' }); e.emit('refused', p.entity) }
+function refuse(g: Game, p: Player, e: Entity, what: string) { if (p.entity instanceof Character) (p.entity as any).reach(e, 'push') /* a creature's reach is a blow */; g.sfx?.(g.assets.has('sfx', 'door_lock') ? 'door_lock' : 'ui_error', { at: e, volume: 0.7 }); p.hud?.toast(what, { icon: 'lock', kind: 'warn' }); e.emit('refused', p.entity) }
 const rings = new WeakMap<object, Map<Player, RingNote>>()
 /** @internal */ export const ringOf = (u: object, p: Player) => { const r = rings.get(u)?.get(p); return r ? r.got : 0 }
 function ring(g: Game, p: Player, u: object, action: string, hold: number, dt: number): boolean {

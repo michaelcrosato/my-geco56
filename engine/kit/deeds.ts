@@ -38,7 +38,7 @@ const real = (e: any) => e instanceof Character && /^real_/.test(e.modelName)
 export function installDeeds(g: Game) {
   g.toss = (who, o = {}) => {
     check(o, 'TossOptions', 'g.toss'); const look = o.look ?? 'bottle'; pickNamed(THINGS, look, 'thing to throw', 'g.toss()'); const dir = who.aim.clone(), from = who.eyes.clone().addScaledVector(dir, 0.45).addScaledVector(who.right, 0.16), e = g.add(thing(look), { pos: from as any, body: 'dynamic', shape: look === 'stone' ? 'ball' : 'box', mass: 0.6, tag: 'tossed', name: look } as any)
-    e.vel.copy(dir).multiplyScalar(o.speed ?? 13); e.vel.y += 2.4; e.body?.rb.setAngvel?.({ x: g.range(-9, 9), y: g.range(-4, 4), z: g.range(-9, 9) }, true); if (who.can('throw')) who.play('throw', { upper: 1, speed: 1.6 }); who.reach?.(from.clone().addScaledVector(dir, 0.5), 'push'); g.sfx?.('whoosh', { at: who, volume: 0.4 })
+    e.vel.copy(dir).multiplyScalar(o.speed ?? 13); e.vel.y += 2.4; e.body?.rb.setAngvel?.({ x: g.range(-9, 9), y: g.range(-4, 4), z: g.range(-9, 9) }, true); if (who.can('throw')) who.play('throw', { upper: 1, speed: 1.6 }); if ((who as unknown) instanceof Character) (who as any).reach(from.clone().addScaledVector(dir, 0.5), 'push'); g.sfx?.('whoosh', { at: who, volume: 0.4 })
     let down = false, lamp: Lamp | undefined; const born = g.time, land = (hit?: Entity) => {
       if (down) return; down = true; const at = e.pos.clone(); g.noise(at, o.noise ?? THINGS[look], who); o.land?.(at); if (hit && hit !== who && (hit as any).hurt && hit.hp > 0 && hit.hp < Infinity) hit.hurt(o.damage ?? 6, { from: who, point: at, push: 3, kind: 'throw' })
       if (look === 'bottle') { g.sfx?.('break_glass', { at }); g.shatter(e, { pieces: 16, force: 3.4, sfx: false, seconds: 6 }) } else g.sfx?.(look === 'can' ? 'impact_metal' : 'impact_stone', { at, volume: 0.8 }); if (look === 'flare') g.after(o.seconds ?? 25, () => { lamp?.remove(); g.tween(e.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.5); g.after(0.6, () => e.remove()) })
@@ -101,7 +101,7 @@ export function deedsTick(g: Game) {
     let S = R.still.get(e); if (!S) R.still.set(e, S = { pose: undefined, unseen: 0, n: e.id, jerk: 0 }); const A = (e as any).anim; if (!A?.play) continue
     const take = () => { const f = 'freeze_' + (1 + (S!.n * 7) % 10), fc = e.can(f) && (e as any).clip(f); if (fc) { S!.pose = A.play({ clip: fc, speed: 0, hold: true, fadeIn: 0.001, w: 1 }); return } for (let j = 0; j < POSES.length; j++) { const [name, at] = POSES[(S!.n * 5 + j) % POSES.length], clip = e.can(name) && (e as any).clip(name); if (clip) { S!.pose = A.play({ clip, t: clip.dur * at, speed: 0, hold: true, fadeIn: 0.001, w: 1 }); return } } }
     if (!A.actions.includes(S.pose) && !e.busy) take()
-    let seen = false, by: Entity | undefined, d = 15; for (const p of g.players) { const c = p.entity; if (!c || p.bot) continue; const q = c.dist(e); if (q < d) { d = q; by = c } if (q < 26 && Math.abs(angleTo(p.camera.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))) < 1.05) seen = true }
+    let seen = false, by: Entity | undefined, d = 15; for (const p of g.players) { const c = p.entity; if (!c || p.bot) continue; const q = c.dist(e); if (q < d) { d = q; by = c } if (q < 26 && Math.abs(angleTo(p.input.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))) < 1.05) seen = true }
     if (seen || !by) { S.unseen = 0; continue } S.unseen += 0.05; if (S.unseen > 0.5 && S.unseen < 0.56) { e.yaw = yawOf(by.pos.x - e.pos.x, by.pos.z - e.pos.z); if (d < 9) { S.n++; if (S.pose) S.pose.ending = true; take() } }
   }
 }

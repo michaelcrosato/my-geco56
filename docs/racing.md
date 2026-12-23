@@ -18,8 +18,8 @@ The cup shows tables, goes on to the next race and ends on a podium. Without `cu
 `g.track({ style, seed, width: 13 })` invents a circuit. `generate: { length: 800, turns: 9, hills: 1, bridge: true }` shapes it (`bridge` makes a figure of eight). Styles: asphalt city dirt desert beach jungle snow ice castle lava toy candy neon space rainbow. Natural ones make their own landscape; call `g.world()` first to choose another, and the road is cut into it, with bridges over water and valleys.
 Your own: `points: [[0, 0], [80, 10], [90, 90], [10, 70]]`, as a ring, or `closed: false` for a road. `[x, y, z]` gives heights, and roads that cross get a bridge.
 `time: 'night'` (or 'dusk', 'golden', 14.5) is the hour; set it here, not with `g.sky` before the track.
-Also `kerbs`, `barriers: 'tyres' | 'rail' | 'wall' | 'fence' | 'none' …`, `banking`, `pads: 3`, `boxes: 4`, `ramps: 1`, `shortcuts: 1`: a number finds good places, a list sets them: `pads: [{ t: 0.3, side: -2 }]`. `tunnels: 1` covers a stretch (default one from 600 m on), each style in its own way: rock, ice, glass, timber, hoops of light.
-By itself every road has painted edges, kerbs, posts, a landmark ahead of each big bend, gates to drive under, people who cheer (`track.crowds`), and things that move: balloons, a blimp, a cableway, dolphins, a dragon, geysers, saucers. By night it is lit: do not darken it again with a look or fog. `scenery: 0` leaves all that out, 1.5 gives more. Your own landmarks: `track.at(t, side)`, `side` beyond ±16.
+Also `kerbs`, `barriers: 'tyres' | 'rail' | 'wall' | 'fence' | 'none' …`, `banking`, `pads: 3`, `boxes: 4`, `ramps: 1`, `shortcuts: 1`: a number finds good places, a list sets them: `pads: [{ t: 0.3, side: -2 }]`. `dodge: 3` puts obstacles on the road to steer round: blocks, rollers, puddles (by itself one every 230 m, 0: none). `tunnels: 1` covers a stretch (default one from 600 m on), each style in its own way: rock, ice, glass, timber, hoops of light.
+By itself every road has painted edges, kerbs, posts, a landmark ahead of each big bend, gates to drive under, people who cheer (`track.crowds`), and things that move: balloons, a blimp, a cableway, dolphins, a dragon, geysers, saucers. By night it is lit. `scenery: 0` leaves all that out. Your own landmarks: `track.at(t, side)`, `side` beyond ±16.
 
 Ask it: `track.at(t, side)` gives `{ pos, dir, right, up, width, bank }` (`t` 0 to 1 round the lap, `side` metres to the right), `track.along(metres, side)`, `track.nearest(pos)` gives `{ t, side, dist }` (`dist` 0 on the road), `track.outline` is `[[x, z], …]` for a map, `track.length`, `track.grid(i)`.
 
@@ -35,7 +35,7 @@ Ask it: `track.at(t, side)` gives `{ pos, dir, right, up, width, bank }` (`t` 0 
 
 `race.of()` is your racer: `place`, `lap`, `progress`, `item`, `best`, `vehicle`. `place` is shared by those who cross within 5 ms, in the call at the line, the table and the points alike. Events on `g`: `go`, `lap`, `item`, `strike`, `rescue`, `finish` (racer, place), `results`. `race.strike(racer, { by, toss: 4 })` spins someone unless a shield or star protects them.
 
-**Messages** come one at a time at the top, the most important first, in each half of a split screen: `g.hud.toast`, `hint`, `banner` and `warning` of your game join that line by themselves. Keep them under five words. No text of your own over the middle.
+**Messages** come one at a time at the top, the most important first, in each half of a split screen: `g.hud.toast`, `hint`, `banner` and `warning` of your game join that line by themselves. Keep them under five words.
 
 The kit teaches pedal, drift and item, each until used once (`lessons: false` stops that): no hints of your own for those.
 

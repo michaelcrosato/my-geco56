@@ -1,5 +1,5 @@
 # Minds: enemies, animals, townsfolk, waves
-> `brain: 'melee'` on anything you make (character, creature, model, box) gives it a mind: it looks, listens, hunts and fights by itself.
+> `brain: 'melee'` on anything you make (character, creature, model, box) gives it a mind: it looks, hunts and fights by itself.
 
 ```ts
 const orc = g.character('orc', { pos: [6, 14], hp: 45, tag: 'enemy', brain: { kind: 'melee', damage: 12, signs: true } })
@@ -16,7 +16,7 @@ g.brain(g.creature('bat', { pos: [0, 9], hp: 10, tag: 'enemy' }), 'flyer')      
 | **`boss`** | attacks in patterns: `combo spin summon rest` and all marked attacks |
 | **In the air** | docs flying |
 
-**Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (a drone is `ranged` with `fly`), `swim: true` (sharks, fish). `hunts`, `relentless`: docs horror. All: BrainOptions.
+**Options**: `sight 16` metres, `fov`, `hearing 1`, `range`, `damage`, `cooldown`, `windup`, `speed`, `aggression 0..1`, `skill 0..1`, `patrol: [places]`, `roam: 6`, `leash: 20`, `foe: 'player'`, `calls: 12`, `jump: true`, `fly: 3` (a drone is `ranged` with `fly`), `swim: true` (sharks, fish). All: BrainOptions.
 ## Marked attacks
 The ground shows where the blow will land; whoever steps out, or has a wall between, is safe. A stun, freezing or one hit worth a quarter of its health (`poise`) calls it off.
 ```ts
@@ -26,12 +26,13 @@ g.brain(orc, { kind: 'melee', damage: 12, attacks: ['cone', 'charge', { kind: 'r
 
 **To show players**: `signs: true` puts ? and ! over its head, `cone: true` draws what it sees.
 **Shooting**: someone with `e.arm('rifle')` aims and fires that gun, at a third of its damage unless you set `damage`; otherwise `shot: { model: 'arrow', speed: 30 }`.
-**Difficulty** follows the menu option called `difficulty`, or set `g.ai.skill = 0.8`: quicker, better aim, one to three attackers at once and, from the menu, damage and hearing. Fair by itself: every blow is announced, two never land together, the first shot misses.
+**Difficulty** follows the menu option called `difficulty`, or set `g.ai.skill = 0.8` (pace, aim, damage, one to three attackers at once). Fair by itself: every blow is announced, two never land together, the first shot misses.
 
 **Events** on the entity: `alert` (calm, suspicious, alert, lost) · `see` `lose` `hear` · `windup` ({ seconds, name, at, r }) then `attack` · `crash` `mend` `greet` `scared` `phase` `summon` `broken` (an attack was called off). **Now**: `e.brain.target`, `.sees`, `.dist`, `.level`, `.state`.
 **Noise**: running, shots and `g.noise(place, 15, hero)` are heard; walls muffle; `crouch` is nearly silent.
 
 **Stealth**: `{ kind: 'guard', patrol: [[-8, -7], [8, -7]], sight: 10, notice: 1.2, cone: true, signs: true }`.
+**In the look horror** whoever has no gun comes in its turn, with calm between: `hunts: false` or `relentless: true` ends that (docs horror).
 
 ## A boss
 ```ts
@@ -54,7 +55,7 @@ g.waves([{ enemies: '4 bandit_m' }, { enemies: '5 bandit_m, 2 hunter_m', group: 
   onWave: (n) => g.hud.banner(`Wave ${n}`), onDone: () => g.win(),
 })
 ```
-They come out of sight, or `at: [places]`. `most: 14` alive at once, `endless: true`. `g.spawner({ spawn: (at) => …, every: 2, most: 5, total: 20 })` brings one after another.
+They come out of sight, or `at: [places]`; `most: 14` at once, `endless: true`. `g.spawner({ spawn: (at) => …, every: 2, most: 5, total: 20 })` brings one after another.
 
 ## A mind of your own
 ```ts
@@ -67,5 +68,5 @@ Return a name to change. `b.t` seconds in the state, `b.attack()`, `b.shoot()`, 
 
 ## Pitfalls
 - It needs a foe: the player or another `team`. `foe: 'sheep'` picks a tag.
-- `onAttack: (target, b) => …` replaces the blow; to add to it, listen to `attack`.
+- `onAttack: (target, b) => …` replaces the blow; `attack` adds to it.
 - A brain moves its body: call `e.brain.end()` before you steer it.

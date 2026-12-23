@@ -72,7 +72,7 @@ export class Ai {
   /** Can the player who steers this entity see that one? Worked out from their view angle, not from the picture, so that it is the same on every machine. */
   inView(target: Entity, e: Entity): boolean {
     const p = this.g.players.find((q) => q.entity === target); if (!p) return true
-    const m = p.camera?.mode, d = target.dist(e); if (m !== 'third' && m !== 'first') return d < 17
+    const m = p.input.view, d = target.dist(e); if (m !== 'third' && m !== 'first') return d < 17
     const back = m === 'third' ? 4.5 : 0, y = p.input.yaw, x = e.pos.x - target.pos.x + Math.sin(y) * back, z = e.pos.z - target.pos.z + Math.cos(y) * back; return Math.abs(angleTo(y, yawOf(x, z))) < 0.82
   }
   /** Brings others of the same team within earshot. */

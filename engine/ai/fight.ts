@@ -49,7 +49,7 @@ const wrap = (a: number) => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? 
 /** Through one's own eyes one sees less and turns slower: there is always time for a step back. */
 /** @internal The shortest warning: what comes from outside the view needs time to turn round. */
 export const least = (b: Brain, seen = 0.25) => !eyes(b.target) ? 0.25 : b.watched ? seen : Math.max(seen, fairness(b.g)?.sign ?? 0.5)
-const eyes = (T: any) => T?.player?.camera.mode === 'first'
+const eyes = (T: any) => T?.player?.input.view === 'first'
 const warning = (b: Brain, seconds: number) => Math.max(least(b, seconds >= 0.25 ? 0.5 : 0.25), seconds * (1.3 - 0.6 * b.skill) * (b.watched ? 1 : 1.7))
 
 /** One blow. A character swings with its own strike(); anything else leans back, lunges and hits what is in front of it. */

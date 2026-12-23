@@ -5,6 +5,7 @@ import { Entity } from '../core/entity'
 import { check, fail, pickNamed } from '../core/errors'
 import { wallNear } from './devices'
 import { angleTo, clamp, toVec, wrapAngle, yawOf, type Place } from '../core/math'
+import { visit } from '../core/save'
 import { finishSculpt, Maker } from '../render/sculpt'
 import type { CameraRig } from '../render/camera'
 import { Character } from '../char/character'
@@ -66,7 +67,7 @@ export const hidePlugin: Plugin = {
         H.seen = g.entities.some((x: any) => x.senses?.sees && x.senses.target === c && x.pos.distanceTo(c.pos) < 9) ? 1.8 : 0
         H.who = c; way(c.pos); c.hiding = e; c.steers = false; was.copy(c.pos); eye = c.eye; H.breath = 1; wait = INTO; air = 2.6; near = 0; c.vel.set(0, 0, 0); c.aiming = 0; if (c.gun) c.gun.reloading = 0; const t = g.torches.get(c); H._from.lit = !!t?.on; if (t) t.on = false
         const cam = c.player?.camera; c.yaw = yaw; if (cam && (cam.mode === 'first' || cam.mode === 'third')) { cam.yaw = yaw; cam.pitch = 0 } outs.push(limp = { c, mid: mid.clone().setY(at.y), at: at.clone(), yaw, hold: 0, doors: ['door', 'door2'].map((n) => e._ob.getObjectByName(n)!).filter((n) => n && !own), since: g.time, left: -1, torn: false, from: { at: cam?.three.position.clone() ?? new Vector3(), turn: cam?.three.quaternion.clone() ?? new Quaternion() } /* only its picture asks for these */ })
-        if (c.player?.local && !c.player.bot && g.inputs.index.has('sprint') && !(g.session as any).$breath && g.ai?.brains.length) { (g.session as any).$breath = true; void c.player.hud.hint('Hold [sprint] to hold your breath', { seconds: 5 }) }
+        if (c.player?.local && !c.player.bot && g.inputs.index.has('sprint') && !visit(g).$breath && g.ai?.brains.length) { visit(g).$breath = true; void c.player.hud.hint('Hold [sprint] to hold your breath', { seconds: 5 }) }
         // Those who were after it come and look, and pass close by.
         if (!H.seen && g.ai?.brains.some((b) => b.on && b.e.alive && b.hostile(c) && b.level !== 'calm' && b.e.dist(c) < 16)) g.after(1.2, () => { if (H.who === c) g.noise([at.x + Math.sin(yaw) * 1.1, e.pos.y, at.z + Math.cos(yaw) * 1.1], 16, c) })
         g.sfx?.(bed ? 'cloth_flap' : look === 'locker' ? 'door_metal_1' : 'door_open', { at: e, volume: 0.4 }); c.emit('hide', { inside: true, place: e })

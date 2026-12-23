@@ -12,7 +12,7 @@ import { bindingHtml, glyph, help, type HelpRow } from './glyphs'
 
 export type { ActionOptions, PadButton, Controller, HelpRow, TouchButtonOptions }
 export type { MenuKey } from './menu'
-export type Device = 'keyboard' | 'gamepad' | 'touch' | 'remote' | 'bot' | 'online'
+export type InputDevice = 'keyboard' | 'gamepad' | 'touch' | 'remote' | 'bot' | 'online'
 export interface ControlsOptions {
   /** Set false if the game has no moving about: no stick on touch, and W A S D are free. 'sideways': only left and right, so touch gets a two-way pad and hints show A D. A 'side' camera does the last by itself. */
   move?: boolean | 'sideways'
@@ -63,10 +63,12 @@ declare module '../game' {
  *   0 actions, one bit each (u32)      14 flags: 1 pointer active, 2 down, 4 pressed, 8 released, 16 tap;   22 entity it is over (u16)
  *   4 four analog actions (u8)            the top three bits are the device + 1, or 0 for no change         24 where it meets the world (3 × f32)
  *   8 move x, y (i8 / 127)             15 zoom (i8 / 40)                                                    36 two fingers turning (i8 / 100)
- *  10 yaw (u16 for a whole turn)       16 pointer x, y (u16)                                                37 flags: 1 second click
+ *  10 yaw (u16 for a whole turn)       16 pointer x, y (u16)                                                37 flags: 1 second click, 2 first person, 4 third person
  *  12 pitch (i16 / 10000)              20 drag x, y (i8 / 500)                                              38 look x, y (i8 / 200)
  */
 export const FRAME_BYTES = 40
+/** All that rules may know of a camera besides yaw and pitch, so that it is the same on every machine: bits 2 and 3 of byte 37. */
+const VIEWS = ['', 'first', 'third', '']
 
 export interface InputSetOptions {
   /** The stick: x to the right, y forward, each -1..1. */
@@ -177,9 +179,10 @@ export class Input {
     v.setUint8(14, (v.getUint8(14) & 0xe0) | 1 | (down ? 2 : 0) | (down && !was ? 4 : 0) | (!down && was ? 8 : 0) | (tapped ? 16 : 0))
     v.setFloat32(24, at.x, true); v.setFloat32(28, at.y, true); v.setFloat32(32, at.z, true); v.setUint16(22, this.g.inputs.refOf(f.over?.alive ? f.over : undefined), true)
   }
+  /** @internal how they see the world, alike on every machine */ view = ''
   /** @internal takes in the bytes of this step */
   _apply(v: DataView) {
-    const { move, dir, look, pointer: p } = this, now = this.g.time, flags = v.getUint8(14), alt = (v.getUint8(37) & 1) === 1
+    const { move, dir, look, pointer: p } = this, now = this.g.time, flags = v.getUint8(14), alt = (v.getUint8(37) & 1) === 1; this.view = VIEWS[v.getUint8(37) >> 1 & 3]
     this._was = this._now; this._now = v.getUint32(0, true); for (let i = 0; i < 4; i++) this._values[i] = v.getUint8(4 + i) / 255
     const fresh = this._now & ~this._was; for (let i = 0; i < 32; i++) if (fresh >>> i & 1) this._since[i] = this._last[i] = now
     const mx = move.x = v.getInt8(8) / 127, my = move.y = v.getInt8(9) / 127; this.yaw = (v.getUint16(10, true) / 65535 - 0.5) * 2 * Math.PI; this.pitch = v.getInt16(12, true) / 10000
@@ -190,7 +193,7 @@ export class Input {
     p.ground.set(v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true)); p.over = this.g.inputs.byRef(v.getUint16(22, true), p.over); if (!p.down && !p.released) p.taken = false
   }
   /** @internal */ _clear() {
-    this._now = this._was = 0; this._since = []; this._last = []; this._alt = false; this.forced = null; this.yaw = this.pitch = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
+    this._now = this._was = 0; this._since = []; this._last = []; this._alt = false; this.view = ''; this.forced = null; this.yaw = this.pitch = 0; this.move.x = this.move.y = this.look.x = this.look.y = 0; this.dir.set(0, 0, 0)
     Object.assign(this.pointer, { over: undefined, active: false, taken: false, down: false, pressed: false, released: false, tap: false, alt: false, dragX: 0, dragY: 0, zoom: 0, turn: 0 })
   }
 }
@@ -200,7 +203,7 @@ export class Player {
   name: string; color: string
   /** Played from this device. */ local = true
   /** Played by the computer: set think to say how. */ bot = false
-  /** What they play with just now. */ device: Device = 'keyboard'
+  /** What they play with just now. */ device: InputDevice = 'keyboard'
   readonly input: Input
   /** What they control. g.character with control sets this. */ entity?: Entity
   score = 0
@@ -320,7 +323,7 @@ export class Inputs {
   sample(p: Player, into: Uint8Array = new Uint8Array(FRAME_BYTES)): Uint8Array {
     const v = new DataView(into.buffer, into.byteOffset); into.fill(0)
     if (p.bot) v.setUint8(14, KINDS.indexOf('bot') + 1 << 5); else if (p.local) { this.devices.sample(p, v); this.fine?.(p, v) }
-    p.input._force(v); return into
+    p.input._force(v); const at = p.bot ? 0 : VIEWS.indexOf(p.camera.mode); v.setUint8(37, v.getUint8(37) & 1 | Math.max(0, at) << 1); return into
   }
   /** Plays a player's bytes for this step. */
   apply(p: Player, bytes: Uint8Array) { p.input._apply(new DataView(bytes.buffer, bytes.byteOffset)) }

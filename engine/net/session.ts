@@ -47,8 +47,8 @@ export function plain(v: any, where: string, depth = 0): any {
   if (depth < 12 && (proto === Object.prototype || proto === null)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x, `${where}.${k}`, depth + 1)]).filter((e) => e[1] !== undefined))
   warn(`${where} cannot be sent to the other players: it is ${typeof v === 'function' ? 'a function' : proto ? `a ${v.constructor.name}` : `a ${typeof v}`}.`, 'Online, the parameters of a scene, g.session, g.save and player.data travel to everyone. Keep only numbers, text, true or false, lists and plain objects in them: a position as [x, y, z], an entity by its name.')
 }
-/** Names that begin with $ are settings of the device, except the options of the game itself, such as the difficulty. */
-const mine = (k: string | symbol) => typeof k === 'string' && k[0] === '$' && k !== '$options'
+/** Names that begin with $ are settings of the device, except the options of the game itself, such as the difficulty, and what is being played: the campaign, the town. */
+const mine = (k: string | symbol) => typeof k === 'string' && k[0] === '$' && !/^\$(options|campaign|battle|town_\w+)$/.test(k)
 const saved = (o: Record<string, any>, where = 'g.save') => plain(Object.fromEntries(Object.keys(o).filter((k) => !mine(k)).map((k) => [k, o[k]])), where)
 /** g.save for a guest: the host's values, kept in memory only, and the guest's own settings. */
 function guestSave(own: Record<string, any>, shared: Record<string, any>) {
@@ -142,7 +142,7 @@ export class Session {
       // The rules changed the scene, on the same step everywhere. Computer players keep their places, and those of people who left;
       // whoever waited gets one of these.
       this.room.busy()
-      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: saved(g.players[i]?.data ?? {}, 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
+      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: plain(Object.fromEntries(Object.entries(g.players[i]?.data ?? {}).filter(([k]) => k[0] !== '$' /* the engine's own, about things of the scene that ends */)), 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
       for (const w of this.waiting) { const i = [(x: Seat) => x.bot && !x.peer, (x: Seat) => !!x.gone].map((f) => seats.findIndex(f)).find((k) => k >= 0); if (i !== undefined) seats[i] = { ...w, data: { ...seats[i].data, ...w.data } }; else if (seats.length < this.h.rules.max) seats.push(w) }
       this.waiting = []; this.fill(seats, this.step); this.seats = seats; this.places = []
       this.scene = { name: g.sceneName, params: plain(g.sceneParams, 'params') ?? {}, seed: g.seed, at: this.step + 1, session: plain(g.session, 'g.session') ?? {}, save: saved(g.save), shared: this.sharedNow(), seats: copy(seats) }
@@ -257,7 +257,7 @@ export class Session {
     const g = this.g
     if (o.o === 'join') {
       if (o.i >= g.players.length) g.inputs.setPlayers(o.i + 1)
-      const fresh = !this.seats[o.i]; this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); if (fresh) p.data = copy(o.seat.data) ?? {}
+      const fresh = !this.seats[o.i]; this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); (g as any).autopilot?.(p).free(); p.input.free() /* what the computer held down in this place is let go */; if (fresh) p.data = copy(o.seat.data) ?? {}
       g.emit('join', p); if (p.local) this.lookAt(p); this.h.event('join', p)
     } else if (o.o === 'wait') { this.waiting.push(copy(o.seat)); this.h.event('wait') }
     else if (o.o === 'unwait') this.waiting = this.waiting.filter((w) => w.peer !== o.peer)

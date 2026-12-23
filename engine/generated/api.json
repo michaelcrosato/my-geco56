@@ -7631,7 +7631,7 @@
     {
      "name": "lendBots",
      "sig": "lendBots()",
-     "doc": "Computer players made with g.bot() while an online scene is built: a person stays a person, and the computer only plays for them once they have left. Whoever leaves without having got one is played like the others."
+     "doc": "Computer players made with g.bot() in an online scene, also anew for each round: a person stays a person, and the computer only plays for them once they have left. Whoever leaves without having got one is played like the others."
     },
     {
      "name": "link",
@@ -8264,7 +8264,7 @@
     },
     {
      "name": "device",
-     "sig": "device: Device",
+     "sig": "device: InputDevice",
      "doc": "What they play with just now."
     },
     {
@@ -14415,7 +14415,7 @@
     "hunts": {
      "type": "boolean",
      "optional": true,
-     "doc": "Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, never in the first minute, right after a checkpoint, a new room or a paper. Default true in the look horror, for all but bosses and what g.waves and g.spawner send."
+     "doc": "Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, not right after a checkpoint, a new room or a paper, and in the first minute only when a new goal, a shot or a loud noise calls it. Default true in a scene that begins in the look horror, for creatures that fight by hand: not for guards, patrols, whoever has a gun, `cone` or `signs`, bosses, and what g.waves and g.spawner send."
     },
     "relentless": {
      "type": "boolean",
@@ -15323,7 +15323,7 @@
      "from": "HeroOptions"
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
@@ -16018,7 +16018,7 @@
      "from": "HeroOptions"
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
@@ -18270,35 +18270,10 @@
      "optional": true,
      "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
-    "controls": {
-     "type": "string[] | ControlsOptions",
-     "optional": true,
-     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']."
-    },
-    "players": {
-     "type": "number | PlayersOptions",
-     "optional": true,
-     "doc": "One player if left out."
-    },
     "fair": {
      "type": "boolean | FairOptions",
      "optional": true,
      "doc": "In first person blows from near by are fair, also those of your own creatures (hero.hurt(20, { from: it })): one at a time, never unannounced from behind, none takes more than a third of the health. false lets everything through; or change parts: { blow: 0.5 }. hero.die({ from: it }) kills whatever this says."
-    },
-    "music": {
-     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
-     "optional": true,
-     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
-    },
-    "sounds": {
-     "type": "Record<string, string | RecipeOptions | string[] | null>",
-     "optional": true,
-     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
-    },
-    "cast": {
-     "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
-     "optional": true,
-     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
     "pain": {
      "type": "boolean",
@@ -18329,6 +18304,31 @@
      "type": "'any' | 'landscape' | 'portrait'",
      "optional": true,
      "doc": "Asks phone players to turn their phone this way. Default 'any'."
+    },
+    "controls": {
+     "type": "string[] | ControlsOptions",
+     "optional": true,
+     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']."
+    },
+    "players": {
+     "type": "number | PlayersOptions",
+     "optional": true,
+     "doc": "One player if left out."
+    },
+    "music": {
+     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
+     "optional": true,
+     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
+    },
+    "sounds": {
+     "type": "Record<string, string | RecipeOptions | string[] | null>",
+     "optional": true,
+     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
+    },
+    "cast": {
+     "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
+     "optional": true,
+     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
     "town": {
      "type": "true | TownOptions",
@@ -18861,7 +18861,7 @@
      "doc": "Always faces where the camera looks and steps sideways, as in shooters."
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true."
     },
@@ -19601,7 +19601,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'stone' | 'snow' | 'lava' | 'toy' | 'sand' | 'grass'",
+     "type": "'stone' | 'snow' | 'toy' | 'lava' | 'sand' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -19986,7 +19986,7 @@
      "doc": "Amount of furniture and clutter: 0 none, 1 normal, 2 crammed."
     },
     "liquid": {
-     "type": "'slime' | 'lava' | 'water' | 'acid' | 'pit'",
+     "type": "'slime' | 'water' | 'acid' | 'lava' | 'pit'",
      "optional": true,
      "doc": "What fills the places marked ~: 'water', 'slime', 'acid', 'lava' or 'pit'. The style decides unless you do. Acid and lava burn."
     },
@@ -22191,7 +22191,7 @@
      "from": "HeroOptions"
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
@@ -23782,7 +23782,7 @@
      "from": "HeroOptions"
     },
     "skills": {
-     "type": "boolean | SkillsOptions | Skill[]",
+     "type": "boolean | Skill[] | SkillsOptions",
      "optional": true,
      "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
@@ -27845,7 +27845,7 @@
    "doc": ""
   },
   "BattleShape": {
-   "is": "'cone' | 'chain' | 'line' | 'around' | 'blast' | 'one'",
+   "is": "'cone' | 'chain' | 'line' | 'blast' | 'around' | 'one'",
    "doc": ""
   },
   "BattleSide": {
@@ -27861,7 +27861,7 @@
    "doc": ""
   },
   "BiomeName": {
-   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'beach' | 'jungle' | 'crystal' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
+   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'crystal' | 'beach' | 'jungle' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
   },
   "BitName": {
@@ -27877,7 +27877,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'village' | 'skull' | 'castle' | 'stones' | 'crypt' | 'temple' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'village' | 'skull' | 'castle' | 'crypt' | 'temple' | 'mine' | 'stones' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -27940,10 +27940,6 @@
    "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole' | 'target'",
    "doc": ""
   },
-  "Device": {
-   "is": "'bot' | 'touch' | 'keyboard' | 'gamepad' | 'remote' | 'online'",
-   "doc": ""
-  },
   "DeviceKind": {
    "is": "'safe' | 'keypad' | 'lever' | 'valve' | 'fusebox' | 'generator'",
    "doc": ""
@@ -27977,7 +27973,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'spaceship' | 'jet' | 'sport' | 'prop' | 'electric'",
+   "is": "'spaceship' | 'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'jet' | 'sport' | 'prop' | 'electric'",
    "doc": ""
   },
   "EntityEvent": {
@@ -28028,6 +28024,10 @@
    "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right'",
    "doc": ""
   },
+  "InputDevice": {
+   "is": "'bot' | 'touch' | 'keyboard' | 'gamepad' | 'remote' | 'online'",
+   "doc": ""
+  },
   "Inside": {
    "is": "'locker' | 'closet' | 'bed' | 'crate'",
    "doc": ""
@@ -28037,7 +28037,7 @@
    "doc": ""
   },
   "Landmark": {
-   "is": "'skull' | 'stones' | 'crypt' | 'temple' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'skull' | 'crypt' | 'temple' | 'stones' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "Leaves": {
@@ -28049,7 +28049,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'blocks' | 'castle' | 'toy' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'dungeon' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
    "doc": ""
   },
   "LookName": {
@@ -28161,7 +28161,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'water' | 'leaves' | 'sand' | 'grass' | 'path' | 'mud' | 'gravel'",
+   "is": "'snow' | 'rock' | 'ice' | 'water' | 'dirt' | 'leaves' | 'sand' | 'grass' | 'path' | 'mud' | 'gravel'",
    "doc": ""
   },
   "ThemeName": {
@@ -28193,7 +28193,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'castle' | 'lava' | 'toy' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'castle' | 'toy' | 'lava' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'space' | 'rainbow'",
    "doc": ""
   },
   "Tuning": {
