@@ -110,21 +110,22 @@ export class Maker {
   ball(r: number, detail = r < 0.15 ? 10 : 20) { if (this.lean && r < 0.05) detail = Math.min(detail, 7); return this.add(new SphereGeometry(r, detail, Math.round(detail * 0.7)), 2) }
   /** A cylinder, prism (few sides) or cut cone (top smaller than r). */
   cylinder(r: number, h: number, o: { top?: number; sides?: number; bevel?: number } = {}) {
-    const t = o.top ?? r, slim = this.lean && r < 0.06, sides = slim ? Math.min(o.sides ?? 9, r < 0.02 ? 6 : 9) : o.sides ?? Math.max(12, Math.min(40, Math.round(10 + r * 18))), b = slim ? 0 : Math.min(o.bevel ?? Math.min(r, h) * 0.12, r * 0.45, h * 0.45, t > 0.001 ? t * 0.9 : 1), pts: Vector2[] = [new Vector2(0, -h / 2)]
-    const arc = (cx: number, cy: number, a0: number, a1: number) => { for (let i = 0; i <= 3; i++) { const a = a0 + (a1 - a0) * i / 3; pts.push(new Vector2(Math.max(0, cx + Math.cos(a) * b), cy + Math.sin(a) * b)) } }
+    const t = o.top ?? r, slim = this.lean && r < 0.06, sides = slim ? Math.min(o.sides ?? 9, r < 0.02 ? 6 : 9) : o.sides ?? Math.max(12, Math.min(this.lean ? 26 : 40, Math.round((this.lean ? 9 : 10) + r * 18))), b = slim ? 0 : Math.min(o.bevel ?? Math.min(r, h) * 0.12, r * 0.45, h * 0.45, t > 0.001 ? t * 0.9 : 1), pts: Vector2[] = [new Vector2(0, -h / 2)]
+    const arc = (cx: number, cy: number, a0: number, a1: number) => { const k = this.lean ? 2 : 3; for (let i = 0; i <= k; i++) { const a = a0 + (a1 - a0) * i / k; pts.push(new Vector2(Math.max(0, cx + Math.cos(a) * b), cy + Math.sin(a) * b)) } }
     if (b > 0.0005) { arc(r - b, -h / 2 + b, -Math.PI / 2, 0); if (t > b * 1.01) arc(t - b, h / 2 - b, 0, Math.PI / 2); pts.push(new Vector2(0, h / 2)) } else pts.push(new Vector2(r, -h / 2), new Vector2(t, h / 2), new Vector2(0, h / 2))
     return this.add(new LatheGeometry(pts, sides), sides < 11 ? 0.5 : 0.75)
   }
   cone(r: number, h: number, sides?: number) { return this.cylinder(r, h, { top: 0.0001, sides }) }
   capsule(r: number, h: number) { return this.add(new CapsuleGeometry(r, Math.max(0.001, h - 2 * r), 6, 18), 2) }
   /** A ring lying flat; t is half its thickness. */
-  ring(r: number, t: number, arc = Math.PI * 2) { return this.add(new TorusGeometry(r, t, t < 0.02 ? 6 : t < 0.08 ? 8 : 12, Math.max(12, Math.min(96, Math.round((10 + 20 * Math.sqrt(r)) * Math.min(1, arc / 6.283 + 0.1)))), arc).rotateX(Math.PI / 2), 2) }
+  ring(r: number, t: number, arc = Math.PI * 2) { return this.add(new TorusGeometry(r, t, t < 0.02 ? (this.lean ? 5 : 6) : t < 0.08 ? (this.lean ? 6 : 8) : 12, Math.max(12, Math.min(this.lean ? 32 : 96, Math.round((10 + 20 * Math.sqrt(r)) * Math.min(1, arc / 6.283 + 0.1)))), arc).rotateX(Math.PI / 2), 2) }
   /** Spins an outline around the y axis: [[radius, height], …] from bottom to top. Vases, domes, bells, wheels. */
-  lathe(outline: [number, number][], sides = 28) { return this.add(new LatheGeometry(outline.map(([x, y]) => new Vector2(Math.max(0, x), y)), sides), 0.75) }
+  lathe(outline: [number, number][], sides = 28) { if (this.lean) sides = Math.min(sides, Math.round(12 + 30 * Math.max(...outline.map((p) => p[0])))); return this.add(new LatheGeometry(outline.map(([x, y]) => new Vector2(Math.max(0, x), y)), sides), 0.75) }
   /** Cuts a flat outline [[x, y], …] and gives it a thickness, with bevelled edges. Signs, gears, leaves, blades, roofs. */
   plate(outline: [number, number][], thick = 0.1, bevel = Math.min(0.04, thick * 0.3)) { const s = new Shape(outline.map(([x, y]) => new Vector2(x, y))), g = new ExtrudeGeometry(s, { depth: Math.max(0.001, thick - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -thick / 2 + bevel); return this.add(g, 0.6) }
   /** A pipe, rope, branch or tentacle through points. r may be a function of 0..1 along it. */
   tube(points: V3[], r: number | ((t: number) => number), sides = 10) {
+    if (this.lean) sides = Math.min(sides, 8)
     const c = new CatmullRomCurve3(points.map((p) => new Vector3(...p)), false, 'centripetal'), n = Math.max(4, Math.min(60, Math.round(points.length * (this.lean ? 4.5 : 7)))), fr = c.computeFrenetFrames(n, false), pos: number[] = [], idx: number[] = [], rad = typeof r === 'function' ? r : () => r
     for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n), R = Math.max(0.0005, rad(i / n)); for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R; pos.push(p.x + fr.normals[i].x * x + fr.binormals[i].x * y, p.y + fr.normals[i].y * x + fr.binormals[i].y * y, p.z + fr.normals[i].z * x + fr.binormals[i].z * y) } }
     for (let i = 0; i < n; i++) for (let j = 0; j < sides; j++) { const a = i * sides + j, b = i * sides + (j + 1) % sides; idx.push(a, b, a + sides, b, b + sides, a + sides) }

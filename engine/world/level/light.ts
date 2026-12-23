@@ -73,7 +73,7 @@ export class Lighting {
   }
   /** Furniture was taken away: nothing stands in the light there any more. */
   clear(gone: Low[]) {
-    const { nx, ny, p, data } = this; for (const f of new Set(gone.map((q) => q.floor))) { p.lows = p.lows.filter((q) => !gone.includes(q)); const g = new Float32Array(nx * ny).fill(REACH), h = new Float32Array(nx * ny); this.shadows(f, g, h); for (let i = 0, o = f * ny * nx * 4; i < nx * ny; i++, o += 4) { data[o + 1] = near(g[i]); data[o + 2] = near(h[i]) } if (this.sent) this.map.addUpdateRange(f * ny * nx * 4, nx * ny * 4) }
+    const { nx, ny, p, data } = this; for (const f of new Set(gone.map((q) => q.floor))) { p.lows = p.lows.filter((q) => !gone.includes(q)); const g = new Float32Array(nx * ny).fill(REACH), h = new Float32Array(nx * ny); this.shadows(f, g, h); for (let j = 0, i = 0, o = f * ny * nx * 4; j < ny; j++) { let other = false; for (let q = 0; q < nx; q++, i++, o += 4) { const a = near(g[i]), b = near(h[i]); if (data[o + 1] !== a || data[o + 2] !== b) { data[o + 1] = a; data[o + 2] = b; other = true } } if (other && this.sent) this.map.addUpdateRange(o - nx * 4, nx * 4) } }
     this.map.needsUpdate = true
   }
   /** A door shuts out the light of the next room, more or less as it opens. */

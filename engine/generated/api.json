@@ -3745,7 +3745,7 @@
     },
     {
      "name": "use",
-     "sig": "use(e: Entity, o: UseOptions)",
+     "sig": "use(e: Entity | LevelThing, o: UseOptions)",
      "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }).",
      "file": "engine/kit/combat.ts"
     },
@@ -6734,6 +6734,11 @@
      "name": "size",
      "sig": "size: [number, number, number]",
      "doc": ""
+    },
+    {
+     "name": "spin",
+     "sig": "spin: number",
+     "doc": "Turned about its own upright axis first."
     }
    ]
   },
@@ -21915,7 +21920,7 @@
    "doc": ""
   },
   "Barrier": {
-   "is": "'none' | 'rail' | 'wall' | 'stones' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'light'",
+   "is": "'none' | 'rail' | 'wall' | 'blocks' | 'stones' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'light'",
    "doc": ""
   },
   "BiomeName": {
@@ -21935,7 +21940,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'skull' | 'volcano' | 'village' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'castle' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
+   "is": "'skull' | 'castle' | 'crypt' | 'temple' | 'mine' | 'village' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -22027,7 +22032,7 @@
    "doc": ""
   },
   "Edge": {
-   "is": "'none' | 'forest' | 'mountains' | 'cliffs' | 'water'",
+   "is": "'none' | 'water' | 'forest' | 'mountains' | 'cliffs'",
    "doc": ""
   },
   "EngineKind": {
@@ -22087,7 +22092,7 @@
    "doc": ""
   },
   "Landmark": {
-   "is": "'skull' | 'volcano' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
+   "is": "'skull' | 'crypt' | 'temple' | 'volcano' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "Leaves": {
@@ -22099,7 +22104,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'dungeon' | 'toy' | 'village' | 'mine' | 'castle' | 'temple' | 'crypt' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'cave' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer'",
+   "is": "'scifi' | 'dungeon' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
    "doc": ""
   },
   "LookName": {
@@ -22207,7 +22212,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'ice' | 'snow' | 'lava' | 'desert' | 'jungle' | 'toy' | 'castle' | 'beach' | 'dirt' | 'city' | 'asphalt' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'ice' | 'snow' | 'lava' | 'castle' | 'city' | 'toy' | 'desert' | 'jungle' | 'beach' | 'dirt' | 'asphalt' | 'space' | 'rainbow'",
    "doc": ""
   },
   "Tuning": {

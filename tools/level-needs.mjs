@@ -20,7 +20,7 @@ const collect = (names, strict) => { const l = new Set(), add = (n) => { const f
 await writeTops(FURNITURE, Maker)
 /** Everything the rooms of a kit put there: names, what they stand for, what lies on them. */
 const real = (names, kit) => [...reach(names, kit)].filter((n) => cat.has('model', n) || n in FIXTURES), SMALL = (k) => k ? [...k.wall, ...k.isle, ...k.side ?? []] : [], strings = (o) => [...JSON.stringify(o ?? {}).matchAll(/"([a-z]\w+)"/g)].map((m) => m[1])
-const words = {}, idle = new Set([...src.matchAll(/'([a-z][a-z0-9_]{3,})'/g)].map((m) => m[1]).filter((n) => /_/.test(n) && !(n in FURNITURE) && !cat.has('model', n))); if (idle.size) console.log('themes.ts names things that do not exist:', [...idle].join(' '))
+const words = {}, idle = new Set([...src.matchAll(/'([a-z][a-z0-9_]{3,})'/g)].map((m) => m[1]).filter((n) => /_/.test(n) && !(n in FURNITURE) && !cat.has('model', n) && !themes.THEMES[n])); if (idle.size) console.log('themes.ts names things that do not exist:', [...idle].join(' '))
 for (const [name, s] of Object.entries(STYLES)) {
   const names = new Set(maps(s)); if (s.wear) names.add('real_cardboard_box'); const strict = new Set(names), say = (f) => { if (f) for (const q of quoted(f.toString())) names.add(q) }
   for (const d of [s.door, s.locked]) for (const a of DOORS[d] ?? []) names.add(a); say(s.light); say(s.extra); say(s.build)
