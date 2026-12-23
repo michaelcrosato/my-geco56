@@ -26,3 +26,13 @@
 - **Change while playing**: `g.look('horror')` for a nightmare, back with `g.look('storybook')`.
 - **What makes a picture good**: one strong light direction (`g.sky({ time: 'golden' })`), a clear subject in front of a calmer background, two or three main colours plus one accent for what matters (enemies, goals, pickups), something moving everywhere (grass, water, flags, dust), and variety in the size of things.
 - Judge pictures small, as on the check sheet: can you tell the player, the danger and the goal apart at once?
+
+**Dark places**: `look: 'horror'` or `'cinematic'` with `g.level(map, { style: 'asylum' })` and four more real styles (page `levels`). Light stays in pools; near the player a faint cool light keeps the dark readable: `post: { eyes: 1.5 }` for more, 0 for none. Let lamps and `hero.torch()` do the work instead of raising `exposure`.
+```ts
+import { game } from 'geco'
+game({ title: 'Ward 6', look: 'horror', controls: ['sprint', 'interact'], play(g) {
+  const l = g.level('###=###==###\n#S....#....#\n#.....+....#\n#.....#....#\n###+#####+##\n#..........#\n############', { style: 'asylum', wear: 0.8, blood: 0.2, legend: { S: 'mark' } })
+  const hero = g.character('ranger_f', { pos: l.find('S')[0], control: true }); g.camera.follow(hero, { mode: 'first' }); hero.torch()
+  g.after(40, () => g.tween(l, { power: 0 }, 1.5))
+} })
+```

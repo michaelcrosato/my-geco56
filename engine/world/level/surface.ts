@@ -13,13 +13,14 @@ export interface Surf {
   /** Puddles and damp on floors, 0..1. */ wet?: number
   /** Moss in the damp places, 0..1. */ moss?: number
   /** Paint that flakes off in patches, 0..1, and the colour of what is under it. */ peel?: number; under?: Tint
+  /** The green paint of a scanned surface takes the tint; its rust stays rust. */ repaint?: boolean
   opacity?: number; both?: boolean; /** Holes where the map is empty. */ cut?: boolean
   /** Only the relief of the map, not its colours: smooth paint on plaster. */ plain?: boolean
   /** Laid on from three sides, for rock without a flat side. */ solid?: boolean
   /** Windows of a facade that light up at night: columns and rows in one repeat, the middle of the first one, and half their size as part of a cell. */ windows?: [number, number, number, number, number, number]
 }
 const EXTRA_PARS = /* glsl */`
-uniform vec4 uSurf; uniform vec4 uPeel; uniform vec3 uDirt; float gSfPeel = 0.0; uniform vec4 uWin; uniform vec2 uWinS;
+uniform vec4 uSurf; uniform vec4 uPeel; uniform float uRepaint; uniform vec3 uDirt; float gSfPeel = 0.0; uniform vec4 uWin; uniform vec2 uWinS;
 float sfHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 13.7 ); }
 float sfNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( sfHash( i ), sfHash( i + vec2( 1, 0 ) ), f.x ), mix( sfHash( i + vec2( 0, 1 ) ), sfHash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
 float gSfWet = 0.0;
@@ -63,15 +64,16 @@ export class Surfaces {
     if (s.opacity !== undefined && s.opacity < 1) { m.transparent = true; m.opacity = s.opacity; m.depthWrite = false }
     if (s.both) m.side = 2
     if (s.cut) m.alphaTest = 0.5
-    const win = s.windows; if (s.grime || s.tone || s.wet || s.moss || s.peel || tri || win) { const un = toColor(s.under ?? '#a39a88', new Color())
+    const win = s.windows; if (s.grime || s.tone || s.wet || s.moss || s.peel || s.repaint || tri || win) { const un = toColor(s.under ?? '#a39a88', new Color())
 
-      const u = { uPeel: { value: new Vector4(un.r, un.g, un.b, s.peel ?? 0) }, uSurf: { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }, uDirt: { value: new Color('#3b3226') }, uWin: { value: new Vector4(...(win ?? [1, 1, 0, 0]).slice(0, 4)) }, uWinS: { value: new Vector2(win?.[4] ?? 0, win?.[5] ?? 0) } }, base = m.onBeforeCompile
+      const u = { uRepaint: { value: s.repaint ? 1 : 0 }, uPeel: { value: new Vector4(un.r, un.g, un.b, s.peel ?? 0) }, uSurf: { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }, uDirt: { value: new Color('#3b3226') }, uWin: { value: new Vector4(...(win ?? [1, 1, 0, 0]).slice(0, 4)) }, uWinS: { value: new Vector2(win?.[4] ?? 0, win?.[5] ?? 0) } }, base = m.onBeforeCompile
       m.onBeforeCompile = function (this: any, sh: any, r: any) {
         base.call(this, sh, r); Object.assign(sh.uniforms, u)
         if (tri) { Object.assign(sh.uniforms, tri); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', TRI_COLOR + '\n#include <map_fragment>').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + TRI_NORMAL).replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\nuniform sampler2D triMap; uniform sampler2D triNor; uniform vec2 triK;') }
         if (win) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + WINDOWS)
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + EXTRA_PARS)
           .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
+{ float rpG = uRepaint * smoothstep( -0.01, 0.05, diffuseColor.g - diffuseColor.r ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.3 + 3.2 * dot( diffuseColor.rgb, vec3( 0.2, 0.6, 0.2 ) ) ) * 0.8 * diffuse, rpG ); }
 #ifdef USE_FOG
   { vec3 sfG = normalize( cross( dFdx( vGWorld ), dFdy( vGWorld ) ) ); if ( ! gl_FrontFacing ) sfG = - sfG; float up = abs( sfG.y ); vec2 q = up > 0.5 ? vGWorld.xz : vec2( vGWorld.x + vGWorld.z, vGWorld.y );
     float big = sfNoise( q * 0.23 + 7.3 ) * 0.6 + sfNoise( q * 0.71 ) * 0.4, fine = sfNoise( q * 3.1 ), low = 0.0, side = 1.0;

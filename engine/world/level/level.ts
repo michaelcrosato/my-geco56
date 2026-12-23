@@ -322,8 +322,8 @@ export class Level {
   /** Takes a picture of the largest room for shiny things to reflect. An empty picture stands in meanwhile, so that every shader is made only once. */
   private reflect() {
     const { g } = this, room = [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)[0]; if (!room || this.outdoors) return
-    const r = g.render, sun = r.sun.visible, p = new PMREMGenerator(r.gl), at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z); r.sun.visible = false; if (!blank || blankFor !== g) { blank = p.fromScene(new Scene()) as any; blankFor = g } g.scene.environment = blank!.texture; this.air()
-    this.stills.all(); g.scene.updateMatrixWorld(true); this.env = p.fromScene(g.scene, 0, 0.1, 120, { position: at }) as any; g.scene.environment = this.env!.texture; p.dispose(); r.sun.visible = sun; this.reflections = Math.max(0.01, this.light.glow(at.x, at.y, at.z) * 1.5); LV.gLvMore.value.z = this.reflections
+    const r = g.render, sun = r.sun.visible, p = new PMREMGenerator(r.gl), at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z); r.sun.visible = false; if (!blank || blankFor !== g) { blank = p.fromScene(new Scene()) as any; blankFor = g } g.scene.environment = blank!.texture; this.air(); this.aged()
+    this.stills.all(); g.scene.updateMatrixWorld(true); this.env = p.fromScene(g.scene, 0, 0.1, 120, { position: at }) as any; g.scene.environment = this.env!.texture; p.dispose(); r.sun.visible = sun; this.reflections = Math.max(0.05, this.light.glow(at.x, at.y, at.z) * 1.5); LV.gLvMore.value.z = this.reflections
   }
   private air() { const M = this.style.mood, G = GLOBALS, c = toColor(M.air, _c), above = this.above; setColor(G.gFogColor, c); setColor(G.gFogSun, c); G.gFog.value.set(above ? 0 : M.haze, 0.0001, this.origin.y, 2); G.gFogMix.value.x = 0.9 }
   /** How dark it is outside, 0 to 1: lamps under the open sky burn at night. */
@@ -351,6 +351,8 @@ export class Level {
   }
   /** Where a player starts, the lamp works. */
   private welcome() { for (const p of this.g.players) { const at = (p.entity as any)?.pos, r = at && this.roomAt(at), l = r && this.lamps.find((l) => l.room === r.id && l.on && !l.backup); if (l && l.flicker >= 0.9) l.flicker = 0 } }
+  /** Tells the shaders how old the place is, and how much of its power is on: what shines in it goes out with the lamps. */
+  private aged() { LV.gLvWear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), 0) }
   private born = 0
   /** @internal */ tick(dt: number) { if (this.born < 3 && ++this.born === 3) { this.doorsteps(); this.welcome() } this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */
@@ -361,7 +363,7 @@ export class Level {
     if (!this.outdoors) { this.air(); g.render.sunPower = 0; g.render.sun.visible = false; g.render.hemi.intensity = 0; if (this.env && g.scene.environment !== this.env.texture) { g.scene.environment = this.env.texture; g.render.ambient = 1 } }
     this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, high, dt)
     const B = LV.gLvBody.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
-    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = 1; LV.gLvSet.value.y = this.power; LV.gLvWear.value.set(this.wear, this.o.mould ?? 0, this.power, 0); g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.gLvMore.value.w = dark; this.light.night = dark
+    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.gLvMore.value.y = n; LV.gLvSet.value.x = 1; LV.gLvSet.value.y = this.power; this.aged(); g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.gLvMore.value.w = dark; this.light.night = dark
   }
   private cutter?: Cutaway
   /** Cuts walls low where the camera looks in from above. */

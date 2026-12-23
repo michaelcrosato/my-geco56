@@ -73,7 +73,7 @@ float lvCreases( vec3 p, vec3 n, float f ) {
   if ( n.y > 0.5 ) { int c = int( gLvMore.y ); for ( int i = 0; i < 8; i ++ ) { if ( i >= c ) break; vec4 b = gLvBody[ i ]; float up = b.y - p.y; if ( up > -0.4 && up < 1.2 ) a *= mix( mix( 0.4, 1.0, saturate( up * 0.8 ) ), 1.0, smoothstep( b.w * 0.15, b.w * 1.7, distance( p.xz, b.xz ) ) ); } }
   return a;
 }
-float lvLobe( vec4 c, vec3 n ) { float len = length( c.yzw ); if ( c.x < 1e-5 ) return 0.0; float k = min( len / c.x, 0.98 ), q = 0.5 + 0.5 * dot( c.yzw, n ) / max( len, 1e-6 ), e = 1.0 + 2.0 * k, a = ( 1.0 - k ) / ( 1.0 + k ); return c.x * ( a + ( 1.0 - a ) * ( e + 1.0 ) * pow( q, e ) ); }
+float lvLobe( vec4 c, vec3 n ) { float len = length( c.yzw ); if ( c.x < 1e-5 ) return 0.0; float k = min( len / c.x, 0.98 ), q = max( 0.5 + 0.5 * dot( c.yzw, n ) / max( len, 1e-6 ), 1e-4 ), e = 1.0 + 2.0 * k, a = ( 1.0 - k ) / ( 1.0 + k ); return c.x * ( a + ( 1.0 - a ) * ( e + 1.0 ) * pow( q, e ) ); }
 vec3 lvSoft( vec3 p, vec3 off, vec3 n ) {
   vec3 res = probesResolution[ 0 ], size = probesMax[ 0 ] - probesMin[ 0 ], q = clamp( ( p - probesMin[ 0 ] ) / size + off * 0.5 / res, 0.5 / res, 1.0 - 0.5 / res ); float pad = res.y + 2.0, D = 3.0 * pad, z = q.y * res.y + 1.0;
   return vec3( lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, z / D ), 0.0 ), n ), lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, ( z + pad ) / D ), 0.0 ), n ), lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, ( z + 2.0 * pad ) / D ), 0.0 ), n ) );
@@ -129,7 +129,11 @@ void lvAge( inout vec3 c, inout vec3 c2, inout float rough, float metal, vec3 p,
 `
 const EYE = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
-  if ( gEye.w > 0.0 ) { vec3 eyD = gEyeAt - vGWorld; float eyL = length( eyD ), eyK = 1.0 - smoothstep( gEye.w * 0.2, gEye.w, eyL ); if ( eyK > 0.0 ) irradiance += gEye.rgb * eyK * ( 0.4 + 0.6 * saturate( dot( transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), eyD / max( eyL, 0.01 ) ) ) ) * saturate( 1.0 - ( dot( irradiance, vec3( 0.33 ) ) + dot( reflectedLight.directDiffuse, vec3( 4.0 ) ) ) * 2.6 ); }
+  if ( gEye.w > 0.0 ) { vec3 eyD = gEyeAt - vGWorld; float eyL = length( eyD ), eyK = ( 1.0 - smoothstep( gEye.w * 0.35, gEye.w, eyL ) ) / ( 1.0 + eyL * eyL * 0.16 ); 
+    #ifdef STANDARD
+      eyK *= 0.4 / ( 0.06 + 2.2 * dot( material.diffuseContribution, vec3( 0.3, 0.55, 0.15 ) ) ); // dark floors need more of it than pale walls
+    #endif
+    if ( eyK > 0.0 ) irradiance += gEye.rgb * eyK * ( 0.4 + 0.6 * saturate( dot( transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), eyD / max( eyL, 0.01 ) ) ) ) * saturate( 1.0 - ( dot( irradiance, vec3( 0.33 ) ) + dot( reflectedLight.directDiffuse, vec3( 4.0 ) ) ) * 0.9 ); }
 #endif
 `
 const POINT = /* glsl */`
