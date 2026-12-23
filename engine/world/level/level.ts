@@ -17,7 +17,7 @@ import { Stills, type Still } from './mesh'
 import { nightView, spaceView, Surfaces, type Surf } from './surface'
 import { Glow } from './glow'
 import { addFrames } from './frames'
-import { addSigns, addWorks } from './works'
+import { addSigns, addSoot, addWorks } from './works'
 import { addRibs, pillar } from './ribs'
 import { addRock, type Rock } from './rock'
 import { addPanels } from './panels'
@@ -147,7 +147,7 @@ export class Level {
     this.stills = new Stills(g, S); this.glow = new Glow(g); const roofed = o.ceiling ?? !style.outdoors; this.outdoors = this.stills.sun = !roofed; if (!roofed && !style.outdoors) for (const r of this.rooms) r.outside = true; this.theme(themes)
     this.shell = new Shell(this.read, k, this.stills, { ceil: roofed, outside: true, y0: this.origin.y, paint: this.painted(), bare: style.rock ? 'all' : k.pieces ? 'every' : k.panels ? 'walls' : undefined, wear: this.wear }); this.size = { cols: this.read.cols, rows: this.read.rows, floors: this.read.storeys.length, w: this.read.cols * C, d: this.read.rows * C, h: this.shell.rise * this.read.storeys.length }
     this.posts.push(...addRibs(this.shell, k.ribs)); addFrames(this.shell); this.pillars(); if (k.panels) addPanels(this, k.panels); if (k.pieces) addPieces(this, k.pieces); if (style.town) buildTown(this, style.town); if (style.rock) this.rock = addRock(this.shell, style.rock, g.render.quality.name === 'low' ? 0.65 : 0.42); style.build?.(this); T('walls')
-    this.solids(); this.hangDoors(legend); this.openings(); this.furnish(themes); addWorks(this, this.wear); { const said = new Map<LevelRoom, string | false>(); for (const c of this.read.marks) { const t = asked[c.ch]; if (c.room && t && typeof t === 'object' && t.sign !== undefined) said.set(c.room.main, t.sign) } addSigns(this, said) } T('furniture')
+    this.solids(); this.hangDoors(legend); this.openings(); this.furnish(themes); addWorks(this, this.wear); addSoot(this); { const said = new Map<LevelRoom, string | false>(); for (const c of this.read.marks) { const t = asked[c.ch]; if (c.room && t && typeof t === 'object' && t.sign !== undefined) said.set(c.room.main, t.sign) } addSigns(this, said) } T('furniture')
     this.glaze(); this.lightUp(roofed); T('light')
     this.stills.finish(); this.glow.finish(this.stills.root); g.scene.add(this.stills.root); T('batches'); this.mood(); this.reflect(); T('reflections'); this.ms.all = Math.round(performance.now() - t0)
     for (const c of this.read.marks) if (c.ch in legend) this.spawn(c, legend[c.ch])
