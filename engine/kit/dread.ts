@@ -46,7 +46,7 @@ export const dreadPlugin: Plugin = {
     }
   },
   sceneStart(g) {
-    clear(g); hearBlows(g); g.on('view', (rig: unknown) => { for (const p of g.players) if (p.local && !p.bot && p.camera === rig) stagger(g, p, states.get(p)) }); const calm = () => { for (const p of g.players) { const s = states.get(p); if (s) s.want = { fear: 0, poison: 0, cold: 0 } } }; g.on('win', calm); g.on('lose', calm)
+    clear(g); hearBlows(g); g.on('view', (rig: unknown) => { if (!g.replay?.playing) for (const p of g.players) if (p.local && !p.bot && p.camera === rig) stagger(g, p, states.get(p)) }); const calm = () => { for (const p of g.players) { const s = states.get(p); if (s) s.want = { fear: 0, poison: 0, cold: 0 } } }; g.on('win', calm); g.on('lose', calm)
     g.on('hurt', (e: Entity, i: any) => { const p = (e as Character).player; if (!p?.local || p.bot || !(i?.from instanceof Entity)) return; let s = states.get(p); if (!s) states.set(p, s = fresh()); s.by = i.from })
     g.on('death', (e: Entity, i: any) => { const p = (e as Character).player; if (!p?.local || p.bot) return; let s = states.get(p); if (!s) states.set(p, s = fresh()); s.want = { fear: 0, poison: 0, cold: 0 }; if (p.camera.mode === 'first') s.fall = { t: 0, by: i?.from instanceof Entity && i.from !== e ? i.from : undefined, yaw: p.camera.yaw, from: 0 } })
   },

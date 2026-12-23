@@ -96,8 +96,10 @@ export class Recorder {
     const { g } = this; if (!this.n) { warn('g.replay() has nothing to show: nothing was written down.', 'Call g.replay.keep() once when the scene begins. From now on it is kept.'); this.keep(Math.max(5, o.seconds ?? 0)); return Promise.resolve(false) }
     if (this.show) this.stop(false); if (g.time - this.since < 0.5) return Promise.resolve(false)
     // The rules know only their own clock: how long this takes must not depend on which frames were drawn.
-    const end = g.time - Math.max(0, o.cut ?? 0), seconds = Math.min(o.seconds ?? 2.5, this.n / RATE - 0.2, Math.max(0.3, end - 0.1)), slow = clamp(o.slow ?? 0.4, 0.05, 1), mark = clamp(o.at === undefined ? end - seconds / 3 : g.time - o.at, end - seconds, end)
-    return new Promise((done) => { this.asked = false; this.show = { o, from: end - seconds, to: end, at: end - seconds, mark, slow, began: g.time, who: [], done, yaw: 0, dist: 6, rise: 0.25, drift: 0, aim: new Vector3(), fresh: true, next: 0, fov: 36, last: end - seconds, enough: new Set(), near: 0, up: 0 }; this.stage() })
+    const kept = Math.max(0.1, g.time - this.n / RATE + 0.2), when = o.at === undefined ? undefined : g.time - o.at; let end = g.time - Math.max(0, o.cut ?? 0); const seconds = Math.min(o.seconds ?? 2.5, this.n / RATE - 0.2, Math.max(0.3, end - 0.1)), slow = clamp(o.slow ?? 0.4, 0.05, 1)
+    // What happened longer ago than it lasts: it ends earlier, a little after that moment.
+    if (when !== undefined && when < end - seconds) { if (when < kept) warn('g.replay({ at }): that moment is no longer written down.', `Keep more of it: g.replay.keep(${Math.min(20, Math.ceil(o.at! + 2))}).`); end = Math.max(kept + 0.3, when + seconds / 3) } const from = Math.max(kept, end - seconds), mark = clamp(when ?? end - seconds / 3, from, end)
+    return new Promise((done) => { this.asked = false; this.show = { o, from, to: end, at: from, mark, slow, began: g.time, who: [], done, yaw: 0, dist: 6, rise: 0.25, drift: 0, aim: new Vector3(), fresh: true, next: 0, fov: 36, last: from, enough: new Set(), near: 0, up: 0 }; this.stage() })
   }
   /** How fast the past goes by. */
   private pace(s: Show) { const d = s.at - s.mark, k = d < 0 ? clamp(1 + d / 0.45) : clamp(1.25 - d / 0.7); return s.slow * (1 + (Math.min(2, 1 / s.slow) - 1) * (1 - k * k * (3 - 2 * k))) }
