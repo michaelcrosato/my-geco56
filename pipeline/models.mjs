@@ -126,7 +126,7 @@ export class Pack {
       }
       else if (total > 500 && o.lod !== false && t > 60) for (const [share, error] of [[0.35, 0.012], [0.1, 0.045]]) { const l = M.simplify(g, t * share, error, { planes, size: extent, hard: true }); if (l.length >= 3 && l.length < (lods.at(-1)?.length ?? g.idx.length) * 0.8) lods.push(l); else break }
       lods.forEach((l, i) => { errors[i] = Math.max(errors[i], l.error ?? M.gap(g, l)) })
-      const r = M.reorder(g, lods); meshes.push({ name: id, geo: r.geo, lods: r.extra.map(M.cacheOrder), material: g.mat + (double.get(g.mat) ? ' both' : ''), parent: g.part, pivot: g.part ? pivots[g.part]?.at ?? [0, 0, 0] : undefined })
+      const r = M.reorder(g, lods); meshes.push({ name: id, geo: r.geo, lods: r.extra.map(M.cacheOrder), material: g.mat + (double.get(g.mat) ? ' both' : ''), parent: g.part, pivot: g.part ? pivots[g.part]?.at ?? [0, 0, 0] : undefined, fine: o.fine })
     }
     const off = errors.map((e) => round(Math.max(0.001, e))); for (const x of meshes) x.off = off
     const mats = {}; for (const x of meshes) { const plain = x.material.replace(/ both$/, ''); mats[x.material] = { ...this.materials[plain], name: plain, ...(x.material !== plain ? { doubleSided: true } : {}) } }
@@ -140,7 +140,7 @@ export class Pack {
     if (parts.length) meta.parts = parts
     if (kit && o.role !== null) { meta.kit = kit.name; meta.grid = o.grid ?? kit.grid; if (kit.scheme) meta.scheme = kit.scheme; if (o.role) { meta.role = o.role; meta.type = o.type ?? 'tile' } }
     if (/^(stairs|slope)$/.test(o.role) || /(^|_)(ramp|slope|stairs)(_|$)/.test(name)) { const r = rise(list, b); if (r) meta.rise = r }
-    for (const k of ['trunk', 'slide', 'hinge', 'press', 'spin', 'muzzle', 'tip', 'light', 'mount', 'hold', 'edges', 'human', 'scheme']) if (o[k] !== undefined) meta[k] = typeof o[k] === 'function' ? o[k](list, b) : o[k]
+    for (const k of ['trunk', 'slide', 'hinge', 'press', 'spin', 'muzzle', 'tip', 'light', 'mount', 'hold', 'edges', 'human', 'scheme', 'motor']) if (o[k] !== undefined) meta[k] = typeof o[k] === 'function' ? o[k](list, b) : o[k]
     if (w * h * d === 0 && !(o.flat || Math.min(w, h, d) === 0)) this.note(`${full}: flat? ${size}`)
     this.assets['model:' + full] = meta; return meta
   }
@@ -228,9 +228,12 @@ function mergeCatalogs() {
   }
   console.log(`${n} models, ${(total / 1048576).toFixed(1)} MB`)
 }
+const OURS = {
+  woods: ['Realistic trees, painted from scanned leaves and bark of ambientCG and Poly Haven', 'Geco; scans by Lennart Demes and Poly Haven', 'CC0-1.0', 'https://ambientcg.com'], motors: ['Geco vehicles', 'Made by this engine’s pipeline', 'CC0-1.0', ''], ambientcg: ['ambientCG', 'Lennart Demes', 'CC0-1.0', 'https://ambientcg.com'] }
 const MAKERS = { quaternius: ['Quaternius', 'https://quaternius.com'], kaykit: ['Kay Lousberg', 'https://kaylousberg.com'], kenney: ['Kenney', 'https://kenney.nl'] }
 function credit(id, manifests) {
-  const m = Object.values(manifests).find((p) => p.id === id); if (!m) return id === 'woods' ? { name: 'Realistic trees, painted from scanned leaves and bark of ambientCG and Poly Haven', author: 'Geco; scans by Lennart Demes and Poly Haven', licence: 'CC0-1.0', url: 'https://ambientcg.com' } : id.startsWith('polyhaven') ? { name: 'Poly Haven models', author: 'Poly Haven', licence: 'CC0-1.0', url: 'https://polyhaven.com/models' } : id === 'mesh2motion' ? { name: 'Mesh2Motion props', author: 'Mesh2Motion', licence: 'CC0-1.0', url: 'https://github.com/scottpetrovic/mesh2motion-app' } : { name: id, author: 'Geco', licence: 'MIT', url: '' }
+  if (OURS[id]) { const [name, author, licence, url] = OURS[id]; return { name, author, licence, url } }
+  const m = Object.values(manifests).find((p) => p.id === id); if (!m) return id.startsWith('polyhaven') ? { name: 'Poly Haven models', author: 'Poly Haven', licence: 'CC0-1.0', url: 'https://polyhaven.com/models' } : id === 'mesh2motion' ? { name: 'Mesh2Motion props', author: 'Mesh2Motion', licence: 'CC0-1.0', url: 'https://github.com/scottpetrovic/mesh2motion-app' } : { name: id, author: 'Geco', licence: 'MIT', url: '' }
   return { name: m.name.replace(/\s*\[Standard\]|\(Superseded\)\s*|\(Legacy\)\s*/g, '').trim(), author: MAKERS[m.maker][0], licence: m.licence, url: m.page }
 }
 export const packs = () => fs.readdirSync(path.join(import.meta.dirname, 'packs')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).sort()

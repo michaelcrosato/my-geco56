@@ -184,6 +184,7 @@ export class Render {
     this.halos.end(); scored.sort((a, b) => a[0] - b[0]); const on = scored.slice(0, this.points.length).map((x) => x[1])
     for (const l of list) l._level = clamp(l._level + (on.includes(l) ? dt * 5 : -1))
     this.points.forEach((p, i) => { const l = on[i]; if (!l) { p.intensity = 0; p.position.set(0, -500, 0); return } p.position.copy(l._w); p.color.copy(l.color); p.distance = l.range; p.intensity = l.power * 14 * l._f * l._level })
+    if (cones.length > 4) cones.sort((a, b) => a._w.distanceToSquared(eye) - b._w.distanceToSquared(eye)) // a street full of headlamps: the nearest ones light it
     while (this.spots.length < Math.min(4, cones.length)) { const s = new SpotLight(0xffffff, 0, 20, 0.5, 0.6, 1.6); s.shadow.mapSize.set(1024, 1024); s.shadow.normalBias = 0.04; s.shadow.bias = -0.0008; s.shadow.camera.near = 0.15; s.castShadow = this.spots.length < 2; s.shadow.camera.layers.enable(1); this.spots.push(s); this.g.scene.add(s, s.target) }
     this.spots.forEach((s, i) => {
       const l = cones[i]; if (!l) { s.intensity = 0; return }

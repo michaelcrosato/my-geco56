@@ -28,7 +28,7 @@ export class Juice {
   /** A point of the vehicle in the world, into _a. */
   private at(x: number, y: number, z: number) { const v = this.v; _a.copy(v.pos).addScaledVector(v.up, y); _b.set(x, 0, z).applyQuaternion(v.quat); _a.add(_b) }
   frame(dt: number) {
-    const v = this.v, a = this.g.audio, kind = MOTOR[v.kind]; if (typeof a?.engine !== 'function') return
+    const v = this.v, a = this.g.audio, kind = v.rig.motor?.meta.sound as typeof MOTOR[VehicleKind] ?? MOTOR[v.kind]; if (typeof a?.engine !== 'function') return
     if (!this.started) { this.started = true; if (kind) this.motor = a.engine(kind, { at: v, volume: v.player ? 0.55 : 0.34, pitch: 0.95 + (v.id * 37 % 11) * 0.011 }) }
     // Parked and forgotten: switch off.
     const live = !!v.player || v.controls.gas > 0 || v.vel.lengthSq() > 1 || v._rev > 0; this.quiet = live ? 0 : this.quiet + dt; if (this.quiet > 4) { this.stop(); return } if (!live && !this.motor && kind) return

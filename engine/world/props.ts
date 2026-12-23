@@ -10,6 +10,7 @@ import type { Tint } from '../core/math'
 import type { HeroOptions } from '../char/skills'
 import type { Hero } from '../char/hero'
 import type { Player } from '../input/input'
+import type { Motor, MotorLights } from '../kit/garage/motor'
 
 export interface PropOptions extends EntityOptions, BodyOptions, HeroOptions {
   /** Recolours or replaces the surface. */
@@ -20,6 +21,15 @@ export interface PropOptions extends EntityOptions, BodyOptions, HeroOptions {
   tall?: number
   /** Lights the lamp, candle or torch: true, or a colour. Its place comes from the model. */
   lit?: boolean | Tint
+  /** Paint of a realistic vehicle (real_sedan, real_pickup …), and its second colour. */
+  color?: Tint
+  accent?: Tint
+  /** Rust, dirt and dents of a realistic vehicle: 0 is new, 0.5 in daily use, 1 a hulk. */
+  wear?: number
+  /** Lamps of a realistic vehicle: true for head and tail lights, or { head, tail, hazard, alarm … }. */
+  lights?: boolean | MotorLights
+  /** A burnt-out vehicle without its glass. */
+  wreck?: boolean
 }
 export interface ShapeOptions extends EntityOptions, BodyOptions, HeroOptions {
   /** Metres: one number, or [width, height, depth]. */
@@ -110,12 +120,16 @@ const shapes: Record<string, (o: ShapeOptions, tile: number) => { geo: BufferGeo
   ring(o) { const r = o.r ?? 1, t = o.h ?? 0.15; return { geo: new TorusGeometry(r, t, 14, 48), key: `ring${r},${t}`, body: 'mesh', half: r + t } },
   plane(o, tile) { const s = o.size ?? 1, [w, , d] = typeof s === 'number' ? [s, s, s] : s; const g = scaleUv(new PlaneGeometry(w, d), w / tile, d / tile); g.rotateX(-Math.PI / 2); return { geo: g, key: `plane${w},${d}`, body: 'box', half: 0 } },
 }
+/** The realistic vehicles. */
+export type MotorName = 'real_sedan' | 'real_police_car' | 'real_pickup' | 'real_van' | 'real_ambulance' | 'real_truck' | 'real_jeep' | 'real_bus' | 'real_tractor' | 'real_forklift' | 'real_snowcat' | 'real_motorbike' | 'real_helicopter' | 'real_boat'
 declare module '../game' {
   interface Game {
     /** @internal gives a model legs */ _hero(o: PropOptions, real: () => Object3D, where: string): Hero
     prop(name: string, o: PropOptions & Steered): Hero
     /** Places a library model. It stands on pos and is solid unless you say body: 'none'. Search names with ./geco find */
+    prop(name: MotorName, o?: PropOptions): Motor
     prop(name: string, o?: PropOptions): Prop
+    /** @internal */ _park?(name: string, o: PropOptions): Motor
     /** A box, centred on pos. */ box(o: ShapeOptions & Steered): Hero; box(o: ShapeOptions): Prop
     /** A ball, centred on pos. */ ball(o: ShapeOptions & Steered): Hero; ball(o: ShapeOptions): Prop
     cylinder(o: ShapeOptions & Steered): Hero; cylinder(o: ShapeOptions): Prop
@@ -153,6 +167,8 @@ export const propsPlugin: Plugin = {
     g.prop = ((name: string, o: PropOptions = {}) => {
       if (typeof name !== 'string') fail('g.prop() needs a model name first.', "Example: g.prop('barrel', { pos: [2, 3] }). Search names with: ./geco find barrel")
       check(o, 'PropOptions', `g.prop('${name}')`); const md = g.assets.model(name, 'g.prop'), opt = { ...o }
+      if (md.meta.motor && o.control === undefined && o.mat === undefined) { legless(o, `g.prop('${name}')`); return g._park!(name, o.tall ? { ...o, tall: undefined, scale: o.tall / md.meta.size![1] } : o) }
+      for (const k of ['color', 'accent', 'wear', 'lights', 'wreck'] as const) if (o[k] !== undefined && !md.meta.motor) fail(`g.prop('${name}'): only the realistic vehicles (real_sedan, real_pickup …) take ${k}.`, k === 'color' || k === 'accent' ? "For other models: { mat: '#a03020' }, or e.tint('#a03020')." : k === 'wear' ? 'For other models: e.wear(0.5).' : k === 'lights' ? 'A lamp is lit with { lit: true }.' : 'Leave it out.')
       if (opt.tall && md.meta.size) opt.scale = opt.tall / md.meta.size[1]
       if (!opt.name) opt.name = name; delete opt.lit
       const mat = o.mat !== undefined ? g.materials.get(o.mat, `g.prop('${name}') mat`) : null

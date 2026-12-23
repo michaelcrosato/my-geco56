@@ -21,6 +21,20 @@
 
 **Handling** is one line of readable numbers, given as options or changed later in `v.tune`: `speed` (m/s), `accel` (seconds to top speed), `brake`, `turn` (rad/s), `circle` (m), `grip` (12 on rails, 6 slides, 2 floats), `weight` (kg), `drift`, `charge`, `boost` (0.3 is 30 % faster), `nitro` (seconds in the tank), `hop`, `offroad` (1 does not mind grass), `slope`, `travel`, `lean`. `VEHICLES.kart` holds the defaults.
 
+## Realistic vehicles
+`g.prop` parks them, `g.vehicle` drives them. They bear a look from half a metre, inside too.
+```ts
+const car = g.prop('real_pickup', { pos: [4, 0], rot: 0.4, color: '#35586a', wear: 0.5, lights: true })
+g.use(car, { label: 'Open the bonnet', once: true, run: () => car.open('bonnet') })   // car.doors names what opens; car.close(name)
+car.lights({ hazard: true }); g.prop('real_sedan', { pos: [9, 2], wreck: true })
+const van = g.vehicle('car', { body: 'real_van', control: true, camera: 'first', driver: 'real_casual_m', lights: true })
+```
+`real_sedan real_police_car real_pickup real_van real_ambulance real_truck real_jeep real_bus real_tractor real_forklift real_snowcat real_motorbike real_helicopter real_boat`
+- **color, accent**: any paint; without them each place picks its own. **wear** 0 new, 0.5 in daily use, 1 a hulk. **wreck** burnt, flat tyres, no glass, a door gone.
+- **lights**: `true` is head and tail, or `{ head, tail, brake, left, right, hazard, back, alarm, work }`. Brake and reversing lamps come by themselves. The four nearest beams light the ground.
+- **Parts**: `car.part('wheel_fl')`, `'steering'`, `'forks'`, `'blade'`, `'rotor'`; `heli.spin()` turns the rotor.
+- **Driving**: speed, springs, engine and kind fit the body. `v.view('first')` and `v.view('chase')` switch the view; `v.lights()`, `v.open('door_r')`.
+
 **Drive by code**: `v.drive({ gas: 1, steer: -0.4, drift: true })` stays until changed. Then `v.boost(1.5)`, `v.jump(8)`, `v.spinOut()`, `v.shrink(4)`, `v.reset()`, `v.held = true` (engine runs, nothing moves).
 **Read**: `speed` (m/s), `kmh`, `grounded`, `airTime`, `drifting` (-1, 0, 1), `level` (0 to 3), `boosting`, `nitro`, `slip`, `surface`, `near` (place on the track).
 **Hear**: `v.on('boost' | 'miniturbo' | 'drift' | 'charge' | 'trick' | 'land' | 'crash' | 'bump' | 'spinout' | 'pad' | 'slipstream' | 'splash' | 'reset', (info) => …)`; `crash` has `speed`, `square` (0 graze, 1 head on) and `normal`, `bump` has `other` and `speed`.
@@ -53,9 +67,7 @@ g.update(() => { if (g.input.pressed('fire')) { const { pos, dir } = tank.recoil
 ```
 
 **Good to know**
-- Yaw 0 faces +Z; steer 1 is right.
 - On a touch screen and with a TV remote it accelerates by itself (`auto: false` to stop that); pulling the stick back brakes.
-- A vehicle finds the scene's `g.track` by itself: pads boost it, grass slows it, `reset` puts it back. Outside, the landscape decides the surface. `SURFACES` lists grip and speed for each; change or add some.
+- A vehicle finds the scene's `g.track` by itself: pads boost it, grass slows it, `reset` puts it back. Outside, the landscape decides the surface.
 - `effects: false` for parked cars and crowds. Without a driver input a standing vehicle costs nothing.
 - Change `v.tune`, not `v.vel`: speed is worked out each step. For a kick use `boost` or `jump`.
-- `v.pace = 1.1` multiplies top speed, for handicaps and power-ups.
