@@ -226,7 +226,7 @@ export class Vehicle extends Entity {
   private rest = 0; private calm = 9; private slide = 0; private grab = 0; /** @internal seconds since it was shot down */ _fall = 0; private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
   private dazed = 0; private padT = 0; private inside = 0; private hips?: Object3D; private fit = 1; private sunk = 0; private wall = new Vector3()
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
-  private through = 0; private slips = false
+  /** @internal seconds it still slips through other vehicles */ through = 0; private slips = false
   private safeSpots: [Vector3, number][] = []; private safeAt = 0
 
   constructor(g: Game, o: VehicleOptions, model: Object3D, kind: VehicleKind) {
@@ -346,7 +346,7 @@ export class Vehicle extends Entity {
     else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(n.t); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
-    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
+    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
   }
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
   enter(who: Entity, player?: Player | boolean) {

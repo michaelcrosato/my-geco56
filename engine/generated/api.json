@@ -4283,7 +4283,7 @@
     {
      "name": "joining",
      "sig": "joining(fn: (device: Controller) => void): () => void",
-     "doc": "For a lobby: calls fn when someone presses a button on a device nobody has claimed, with { id, kind, name }. Give them a place with join(device). Returns a function that stops it."
+     "doc": "For a lobby: calls fn when someone presses a button on a device nobody has claimed, with { id, kind, name }. One person has the whole keyboard; J lets a second one in on its other half. Give them a place with join(device). Returns a function that stops it."
     },
     {
      "name": "least",
