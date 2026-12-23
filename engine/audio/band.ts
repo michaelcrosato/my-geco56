@@ -5,7 +5,7 @@ import { compose, type Note, type Part, type Song } from './compose'
 import { cook, Dice, midiHz, polish } from './dsp'
 import { INSTRUMENTS } from './instruments'
 import { Bank, impulse } from './mixer'
-import { STYLES, type Style } from './styles'
+import { STYLES, type PartDef, type Style } from './styles'
 
 /** One note that can be played: where it lies in a buffer and how to hold it. */
 interface Voice { buffer?: AudioBuffer; root: number; from: number; length: number; hold?: [number, number]; gain: number; /** A neighbouring recording of one player or section, for width. */ other?: Voice }
@@ -59,15 +59,19 @@ function round(ch: Float32Array[], sr: number, [a, b]: [number, number]) {
   for (const x of ch) for (let i = 0; i < f; i++) { const t = (i + 1) / f, k = e - f + i; x[k] = x[k] * Math.cos(t * Math.PI / 2) + x[k - n] * Math.sin(t * Math.PI / 2) }
 }
 
-interface Strip { part: Part; gain: GainNode; cut?: BiquadFilterNode; at: number; /** When each plucked note was last played, and on which of two takes the next one is. */ last: Map<number, number>; flip: boolean }
-export interface BandOptions { seed?: number; key?: number; bpm?: number; shade?: 'bright' | 'dark'; mood?: number; /** Only these instruments, to check one by itself. */ solo?: string[] }
+/** Beats on paper to beats as they are played, with the swing of the style. */
+export const swung = (t: number, [u, s]: [number, number]) => { const w = u * 2, k = Math.floor(t / w + 1e-6), x = t / w - k; return (k + (x < 0.5 ? x * 2 * s : s + (x - 0.5) * 2 * (1 - s))) * w }
+/** How loud a part is at a mood; below 0.004 it is not played. */
+export const loudness = (d: PartDef, m: number) => { const [a, b] = d.mood ?? [0, 1]; return (d.gain ?? 0.6) * (a <= 0 ? 1 : smooth(a - 0.08, a + 0.08, m)) * (b >= 1 ? 1 : 1 - smooth(b - 0.08, b + 0.08, m)) }
+interface Strip { /** Turned down while its player misses. */ ease: number; part: Part; gain: GainNode; cut?: BiquadFilterNode; at: number; /** When each plucked note was last played, and on which of two takes the next one is. */ last: Map<number, number>; flip: boolean }
+export interface BandOptions { seed?: number; key?: number; bpm?: number; shade?: 'bright' | 'dark'; mood?: number; /** Only these instruments, to check one by itself. */ solo?: string[]; /** A finished song with its own course, [beat, mood], instead of a piece that goes on for ever. */ score?: Song; plan?: [number, number][]; /** 0.75 is slower. */ rate?: number }
 /** A composed piece that is playing. */
 export class Band {
   song: Song; readonly out: GainNode; readonly style: Style
   /** Context time of the first beat of this time through. */ start = 0
   private strips: Strip[] = []; private next?: Song; private bus: { dry: GainNode; pump: GainNode; room: GainNode; echo: GainNode }; private nodes: AudioNode[] = []; private level: number; private dice = new Dice(9); private playing = new Set<AudioBufferSourceNode>(); private spread = new Map<Strip, AudioNode[]>(); /** Uses two takes for chords of strings, brass and voices. */ wide = true
   constructor(readonly kit: Kit, name: string, readonly o: BandOptions, dest: AudioNode, own?: Style) {
-    const c = kit.ctx, S = this.style = own ?? STYLES[name]; this.song = compose(name, o, S); this.level = o.mood ?? 0.5
+    const c = kit.ctx, S = this.style = own ?? STYLES[name]; this.song = o.score ?? compose(name, o, S); this.level = o.plan?.[0][1] ?? o.mood ?? 0.5
     const g = (v = 1) => { const n = c.createGain(); n.gain.value = v; this.nodes.push(n); return n }
     this.out = g(0); this.out.connect(dest); const main = this.main = g(this.swell(this.level))
     // mastering: lows and highs, the width, then a compressor that holds the players together (what it adds by itself is taken out)
@@ -76,7 +80,7 @@ export class Band {
     last.connect(press)
     const dry = g(), pump = g(), room = g(), echo = g(); dry.connect(main); pump.connect(main); this.bus = { dry, pump, room, echo }
     const conv = c.createConvolver(); conv.normalize = false; conv.buffer = kit.room(S.space[0]); const wet = g(S.space[1]), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; room.connect(hp).connect(conv).connect(wet).connect(main); this.nodes.push(conv, hp)
-    if (S.echo) { const d = c.createDelay(2), f = c.createBiquadFilter(), fb = g(S.echo[1]); f.type = 'lowpass'; f.frequency.value = 3200; d.delayTime.value = Math.min(1.9, S.echo[0] * 60 / this.song.bpm); echo.connect(d).connect(f).connect(fb).connect(d); const side = c.createStereoPanner(); side.pan.value = 0.25; f.connect(side).connect(main); const eg = g(0.35); f.connect(eg).connect(room); this.nodes.push(d, f, side) }
+    if (S.echo) { const d = c.createDelay(2), f = c.createBiquadFilter(), fb = g(S.echo[1]); f.type = 'lowpass'; f.frequency.value = 3200; d.delayTime.value = Math.min(1.9, S.echo[0] * this.beat); echo.connect(d).connect(f).connect(fb).connect(d); const side = c.createStereoPanner(); side.pan.value = 0.25; f.connect(side).connect(main); const eg = g(0.35); f.connect(eg).connect(room); this.nodes.push(d, f, side) }
     this.wire(); this.prepare()
   }
   private main: GainNode; private back: GainNode; private pressed = 1; private swell(m: number) { return (this.style.gain ?? 1) * (0.8 + 0.35 * m) }
@@ -96,28 +100,44 @@ export class Band {
       if (d.role === 'pad' || d.role === 'arp' || d.role === 'comp') { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = d.role === 'pad' ? 150 : 120; last = last.connect(f); this.nodes.push(f) }
       last.connect(pan); pan.connect(d.pump ? this.bus.pump : this.bus.dry); this.nodes.push(gain, pan)
       for (const [send, amount] of [['room', d.room], ['echo', d.echo]] as const) if (amount) { const s = c.createGain(); s.gain.value = amount; pan.connect(s).connect(this.bus[send]); this.nodes.push(s) }
-      this.strips.push({ part, gain, cut, at: 0, last: new Map(), flip: false })
+      this.strips.push({ part, gain, cut, at: 0, last: new Map(), flip: false, ease: 1 })
     }
   }
-  private loud(p: Part, m: number) { if (this.o.solo && !this.o.solo.includes(p.inst)) return 0; const [a, b] = p.def.mood ?? [0, 1]; return (p.def.gain ?? 0.6) * (a <= 0 ? 1 : smooth(a - 0.08, a + 0.08, m)) * (b >= 1 ? 1 : 1 - smooth(b - 0.08, b + 0.08, m)) }
+  private loud(p: Part, m: number) { return this.o.solo && !this.o.solo.includes(p.inst) ? 0 : loudness(p.def, m) }
   /** Asks for every note of the piece, those needed first in front. */
   private prepare() {
     const list = this.song.parts.flatMap((p) => p.notes.map((n) => ({ t: n.t, i: p.inst, p: n.p, v: n.v }))).sort((a, b) => a.t - b.t); for (const n of list) this.kit.get(n.i, n.p, n.v)
   }
   /** True when the first bars can be played. */
-  get ready() { const end = this.song.meter * 2; return this.song.parts.every((p) => p.notes.every((n) => n.t >= end || !!this.kit.get(p.inst, n.p, n.v)?.buffer)) }
-  get beat() { return 60 / this.song.bpm }
+  get ready() { return this.has(0) }
+  /** Are the notes there for two bars from a beat on? */
+  has(from: number) { const end = from + this.song.meter * 2; return this.song.parts.every((p) => p.notes.every((n) => n.t < from || n.t >= end || !!this.kit.get(p.inst, n.p, n.v)?.buffer)) }
+  get beat() { return 60 / this.song.bpm / (this.o.rate ?? 1) }
   /** Beats, with the swing of the style, to seconds. */
-  time(t: number) { const [u, s] = this.song.swing, w = u * 2, k = Math.floor(t / w + 1e-6), x = t / w - k; return this.start + (k + (x < 0.5 ? x * 2 * s : s + (x - 0.5) * 2 * (1 - s))) * w * this.beat }
+  time(t: number) { return this.start + swung(t, this.song.swing) * this.beat }
   /** Changes how fierce it is, over some seconds. */
-  mood(m: number, seconds = 1.2) { this.level = clamp(m); const now = this.kit.ctx.currentTime; this.main.gain.setTargetAtTime(this.swell(this.level), now, seconds / 3); this.back.gain.setTargetAtTime(this.pressed * (0.8 + 0.4 * this.level), now, seconds / 3); for (const s of this.strips) { s.gain.gain.setTargetAtTime(this.loud(s.part, this.level), now, seconds / 3); if (s.cut) s.cut.frequency.setTargetAtTime(s.part.def.cut![0] * (s.part.def.cut![1] / s.part.def.cut![0]) ** this.level, now, seconds / 3) } }
+  mood(m: number, seconds = 1.2, at = this.kit.ctx.currentTime) { this.level = clamp(m); this.main.gain.setTargetAtTime(this.swell(this.level), at, seconds / 3); this.back.gain.setTargetAtTime(this.pressed * (0.8 + 0.4 * this.level), at, seconds / 3); for (const s of this.strips) { s.gain.gain.setTargetAtTime(this.loud(s.part, this.level) * s.ease, at, seconds / 3); if (s.cut) s.cut.frequency.setTargetAtTime(s.part.def.cut![0] * (s.part.def.cut![1] / s.part.def.cut![0]) ** this.level, at, seconds / 3) } }
+  private levelAt(t: number) { const p = this.o.plan; if (!p) return this.level; let l = p[0][1]; for (const [b, v] of p) if (b <= t + 1e-6) l = v; return l }
+  /** The parts one of these is true for step back, or return: what a player misses is not heard. */
+  ease(which: (d: PartDef) => boolean, to: number, seconds = 0.05) { for (const s of this.strips) if (which(s.part.def) && s.ease !== to) { s.ease = to; s.gain.gain.setTargetAtTime(this.loud(s.part, this.level) * to, this.kit.ctx.currentTime, seconds / 3) } }
+  private turned = 0
+  /** Goes on from a beat, which is heard at a moment of the sound card. */
+  seek(beat: number, at: number) {
+    this.hush(0.02); this.start = 0; this.start = at - this.time(beat); for (const s of this.strips) { s.at = s.part.notes.findIndex((n) => n.t >= beat - 1e-6); if (s.at < 0) s.at = s.part.notes.length; s.last.clear() }
+    if (this.o.plan) { const l = this.levelAt(Math.max(0, beat)); for (const n of [this.main.gain, this.back.gain, ...this.strips.map((s) => s.gain.gain)]) n.cancelScheduledValues(0); this.mood(l, 0.02); this.turned = this.o.plan.findIndex(([b]) => b > beat); if (this.turned < 0) this.turned = 99 }
+    this.bus.pump.gain.cancelScheduledValues(0); this.bus.pump.gain.value = 1
+  }
+  /** Stops all that sounds or is about to. */
+  hush(seconds = 0.05) { const at = this.kit.ctx.currentTime + seconds; for (const s of this.playing) try { s.stop(at) } catch { /* not started */ } }
   /** Sends all notes up to a moment to the sound card. */
   play(until: number) {
-    const c = this.kit.ctx, end = this.song.bars * this.song.meter
+    const c = this.kit.ctx, end = this.song.bars * this.song.meter, plan = this.o.plan
+    while (plan && plan[this.turned] && this.time(plan[this.turned][0]) < until) { const [b, l] = plan[this.turned++]; this.mood(l, 0.15, Math.max(c.currentTime, this.time(b) - 0.04)) }
     for (const s of this.strips) {
-      const notes = s.part.notes, d = s.part.def; if (this.loud(s.part, this.level) < 0.004 && s.gain.gain.value < 0.004) { while (s.at < notes.length && this.time(notes[s.at].t) < until) s.at++; continue }
+      const notes = s.part.notes, d = s.part.def; if (!plan && this.loud(s.part, this.level) < 0.004 && s.gain.gain.value < 0.004) { while (s.at < notes.length && this.time(notes[s.at].t) < until) s.at++; continue }
       for (; s.at < notes.length; s.at++) {
         const n = notes[s.at], I = INSTRUMENTS[s.part.inst], at = (I.peak && d.role === 'leadin' ? this.time(n.t + n.d) - I.peak : this.time(n.t)) + (d.hum ? this.dice.bi() * d.hum : 0); if (at >= until) break
+        if (plan && this.loud(s.part, this.levelAt(n.t)) < 0.004) continue
         const x = this.kit.get(s.part.inst, n.p, n.v); if (!x?.buffer || at < c.currentTime - 0.06) continue
         const when = Math.max(at, c.currentTime), long = n.d * this.beat
         // A section recorded as one point is spread out by a second take on the other side.
@@ -126,9 +146,10 @@ export class Band {
           const again = !I.drum && !x.hold && !!x.other && at - (s.last.get(n.p) ?? -9) < 0.9; if (!I.drum && !x.hold) s.last.set(n.p, at); if (again) s.flip = !s.flip
           this.note((d.id === 'r' || (again && s.flip)) && x.other ? x.other : x, I.off, when, long, n.p, n.v * (x.hold ? 1 : 1 + this.dice.bi() * 0.08), s.gain)
         }
-        if (this.style.pump && s.part.inst.startsWith('kick')) { const p = this.bus.pump.gain; p.setValueAtTime(1 - this.style.pump * Math.min(1, this.loud(s.part, this.level) * 1.2), Math.max(at, c.currentTime)); p.linearRampToValueAtTime(1, Math.max(at, c.currentTime) + Math.min(0.3, this.beat * 0.8)) }
+        if (this.style.pump && s.part.inst.startsWith('kick')) { const p = this.bus.pump.gain; p.setValueAtTime(1 - this.style.pump * Math.min(1, this.loud(s.part, this.levelAt(n.t)) * 1.2), Math.max(at, c.currentTime)); p.linearRampToValueAtTime(1, Math.max(at, c.currentTime) + Math.min(0.3, this.beat * 0.8)) }
       }
     }
+    if (this.o.score) return
     if (this.time(end) < until + 6) this.following()
     if (this.time(end) < until && this.next) { this.start = this.time(end); this.before += end; this.song = this.next; this.next = undefined; this.strips.forEach((s, i) => { s.part = this.song.parts[i]; s.at = 0 }); this.play(until) }
   }
@@ -137,8 +158,8 @@ export class Band {
   stop(at: number, fade: number) { const c = this.kit.ctx, g = this.out.gain; g.cancelScheduledValues(at); g.setTargetAtTime(0, at, Math.max(0.01, fade / 3.5)); const wait = (at - c.currentTime + fade * 1.3 + 0.3) * 1000; setTimeout(() => { for (const s of this.playing) try { s.stop() } catch { /* not started */ } for (const n of this.nodes) n.disconnect() }, wait) }
 }
 /** Plays a composed piece into a buffer, faster than it sounds: for tests and for looking at it. */
-export async function renderBand(g: Bank['g'], name: string, o: BandOptions, seconds: number, rate = 44100): Promise<AudioBuffer> {
-  const c = new OfflineAudioContext(2, Math.round(seconds * rate), rate), bank = new Bank(g, c), kit = new Kit(bank, c), band = new Band(kit, name, o, c.destination)
+export async function renderBand(g: Bank['g'], name: string, o: BandOptions, seconds: number, rate = 44100, own?: Style): Promise<AudioBuffer> {
+  const c = new OfflineAudioContext(2, Math.round(seconds * rate), rate), bank = new Bank(g, c), kit = new Kit(bank, c), band = new Band(kit, name, o, c.destination, own)
   while (bank.busy || kit.waiting) { bank.work(50); await new Promise((r) => setTimeout(r, 0)) }
   band.start = 0.05; band.out.gain.value = 1
   // Notes are handed over as they come up, as in the game: thousands of waiting notes would slow the browser down. Firefox cannot, and gets them all at once.

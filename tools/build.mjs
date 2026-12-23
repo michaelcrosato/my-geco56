@@ -138,6 +138,11 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing, whys } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) { const at = whereIs(files, why.replace(/^"|"$/g, '')); warnings.push(`The library has no ${k}, needed by ${why}${at ? ` (${at})` : ''}.`) }
   const voice = await recordGame(files); if (voice) warnings.push(...voice.warnings)
+  // Recordings that are songs of a rhythm game: their beats are looked for once.
+  if (['.song', '.rhythm', ':rhythm'].some((c) => words.calls.has(c))) {
+    const list = [...chosen, ...own].filter(([k, m]) => k.startsWith('music:') && (m.abs || m.f)).map(([key, meta]) => ({ key, abs: meta.abs ?? path.join(ASSETS, meta.f), meta })), found = list.length ? await (await import('./beats.mjs')).beatsOf(list) : new Map()
+    for (const [k, r] of found) { const to = own.has(k) ? own : chosen, m = to.get(k); to.set(k, { ...m, rhythm: r, bpm: m.bpm ?? r.bpm, beat: r.beat, meter: m.meter ?? r.meter, dur: m.dur ?? r.dur }) }
+  }
   const parts = [], manifest = {}, sizes = []
   const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([label, data.length]) }
   for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }

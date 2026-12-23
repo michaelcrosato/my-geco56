@@ -89,6 +89,7 @@ async fight(tag = 'enemy', o = {}) {
         if (g.ui?.busy) {
           goal = null; const l = g.ui.nav.top; if (l) { if (l.ears) l.ears(); else { const key = l.el.textContent.slice(0, 60), n = menus.get(key) ?? 0; menus.set(key, n + 1); const items = [...l.el.querySelectorAll('[data-f]')].filter((x) => !x.disabled && x.getAttribute('aria-disabled') !== 'true' && x.getClientRects().length); if (n < 3 && items.length) items[n % items.length].click(); else g.ui.nav.press('back', { hand: 'key', id: 'keys' }); if (n > 12) items[items.length - 1]?.click() } } await sleep(5); await run(0.1, false); spent += 0.1; continue
         }
+        if (g.rhythm?.now && !g.demo) { const R = g.rhythm.now; if (this.beats !== R) { this.beats = R; R.tracks.forEach((T, i) => { if (!g.players[i]?.bot) R.play(0.85, i) }) } continue } // a song is played through by somebody who is good, not perfect
         if (g.filming || !h) { if (g.filming && !this.films) this.press(g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? 'confirm'); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }
         if (!h.alive) { goal = null; if ((dead += STEP) > 12) return out('stuck', { killedBy: lastHit, stuckAt: `${h.label} died, but the round goes on and nobody comes back` }); continue } dead = 0
         const a = g.autopilot(this.p), near = (e) => e.dist(h) + Math.abs(e.pos.y - h.pos.y) * 2, tried = (x) => tries.get(x) ?? 0, L = g._levels?.() ?? [], use = g._usable ?? []

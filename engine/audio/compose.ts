@@ -58,7 +58,7 @@ const agree = (c: Chord, p: number, firm: boolean) => { if (inChord(c, p)) retur
 const beats = (cell: string, meter: number): [number, number, boolean][] => { const out: [number, number, boolean][] = [], w = meter / cell.length; for (let i = 0; i < cell.length; i++) if (cell[i] === 'x' || cell[i] === 'X') { let n = 1; while (cell[i + n] === '-') n++; out.push([i * w, n * w, cell[i] === 'X']) } return out }
 
 /** Writes a tune over the chords: many are tried and the most singable wins. */
-export function tune(g: Ground, o: { cells: string[]; from: number; bars: number; lo: number; hi: number; leap?: number; rest?: number }, R: Dice): Note[] {
+export function tune(g: Ground, o: { cells: string[]; from: number; bars: number; lo: number; hi: number; leap?: number; rest?: number; /** The third phrase says the first again, so that it sticks. */ hook?: boolean }, R: Dice): Note[] {
   const n = g.scale.length, base = o.lo + mod(g.key - o.lo, 12) - 12, top = o.hi, M = g.meter
   let best: Note[] = [], score = -Infinity
   for (let k = 0; k < 90; k++) {
@@ -69,7 +69,7 @@ export function tune(g: Ground, o: { cells: string[]; from: number; bars: number
     const phrases = Math.max(1, Math.round(o.bars / 2)); let deg = start
     for (let ph = 0; ph < phrases; ph++) {
       const lastOne = ph === phrases - 1, half = ph === (phrases >> 1) - 1 && phrases > 2, r = lastOne ? [...motif.filter(([t]) => t < M), ...end.map(([t, d, x]) => [t + 0, d, x] as [number, number, boolean]).filter(([t]) => t >= M)] : half ? [...motif.filter(([t]) => t < M * 1.5), [M * 1.5, M * 0.45, true] as [number, number, boolean]] : motif
-      const aim = start + (ph === 1 ? rise : ph === 2 ? rise + 1 : ph === 3 ? 1 : 0) * (phrases > 2 ? 1 : 0.5); deg = Math.round(ph === 0 ? start : aim)
+      const aim = start + (ph === 1 ? rise : ph === 2 ? (o.hook ? 0 : rise + 1) : ph === 3 ? 1 : 0) * (phrases > 2 ? 1 : 0.5); deg = Math.round(ph === 0 ? start : aim)
       r.forEach(([t, d, x], i) => {
         const at = o.from + ph * 2 * M + t, c = g.chordAt(at + 0.01), strong = t % (M === 3 ? M : 2) < 0.01 || d >= 1.5 || x; if (i) deg += steps[Math.min(i, steps.length - 1)]
         while (degree(g, base, deg) > top) deg -= 2; while (degree(g, base, deg) < o.lo) deg += 2
@@ -117,7 +117,7 @@ export function compose(name: string, o: { seed?: number; key?: number; bpm?: nu
   const g: Ground = { key, scale, meter: M, chordAt: (t) => { let a = 0, b = chords.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (chords[m].t <= t + 1e-6) a = m; else b = m - 1 } return chords[a] } }
   // tunes: one for each letter, written once per piece
   const lead = S.tune, tunes: Record<string, Note[]> = {}
-  if (lead) for (const s of sections) if (s.letter !== 'i' && !tunes[s.letter] && (lead.on ?? 'AB').includes(s.letter)) { const T = new Dice(seed * 977 + s.letter.charCodeAt(0)), up = s.letter === 'B' ? lead.lift ?? 3 : 0; tunes[s.letter] = tune(g, { cells: (s.letter === 'B' && lead.cellsB) || lead.cells, from: s.bar * M, bars: s.bars, lo: lead.lo + up, hi: lead.hi + up, leap: lead.leap, rest: lead.busy }, T).map((x) => ({ ...x, t: x.t - s.bar * M })) }
+  if (lead) for (const s of sections) if (s.letter !== 'i' && !tunes[s.letter] && (lead.on ?? 'AB').includes(s.letter)) { const T = new Dice(seed * 977 + s.letter.charCodeAt(0)), up = s.letter === 'B' ? lead.lift ?? 3 : 0; tunes[s.letter] = tune(g, { cells: (s.letter === 'B' && lead.cellsB) || lead.cells, from: s.bar * M, bars: s.bars, lo: lead.lo + up, hi: lead.hi + up, leap: lead.leap, rest: lead.busy, hook: lead.hook }, T).map((x) => ({ ...x, t: x.t - s.bar * M })) }
 
   const parts: Part[] = S.parts.map((def) => ({ def, inst: typeof def.inst === 'string' ? def.inst : pick(new Dice(seed * 31 + def.inst.length + (def.id?.length ?? 0)), def.inst), notes: [] }))
   for (const p of parts) write(p, S, g, sections, tunes, chords, V, M, seed)
