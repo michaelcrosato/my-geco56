@@ -254,7 +254,7 @@ export class Brain {
   }
   /** @internal */ tick(dt: number) {
     const e = this.e; if (!this.on || !e.alive || e.parent) return
-    const led = this.led; this.senses.shut = led && !this.ai.pace.awake(this); this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt; if ((this.g.clock.tick + e.id) % 40 === 0) this.look = wear(e, this.level, !!this.def.peaceful, this.look)
+    const led = this.led; this.senses.shut = led && !this.ai.pace.awake(this) || this.g.time < this.ai.truce; this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt; if ((this.g.clock.tick + e.id) % 40 === 0) this.look = wear(e, this.level, !!this.def.peaceful, this.look)
     if ((e as any).gun) this.arms = level(e, this.level === 'alert' && !this.def.peaceful || !!this.act, this.arms)
     if (this.act) { const a = this.act; if (!a.done && this.g.time >= a.hit) { a.done = true; guard(`${e.label} attack`, a.run) } if (this.g.time >= a.until) this.act = null }
     if (this.waits.length) { const due = this.waits.filter((w) => w.at <= this.g.time + 1e-9); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); for (const w of due) w.go() } }

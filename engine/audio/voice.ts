@@ -119,7 +119,7 @@ export class Recording implements Speech {
   playing = true; readonly seconds: number; private t = 0; private src?: AudioBufferSourceNode; private vol: GainNode; private e: Emitter; private sound?: AudioBuffer; private skip = 0; private began = 0; private loud: number
   constructor(private m: Mixer, readonly text: string, name: string, private meta: LineMeta, private o: VoiceOptions & { /** Can be followed from anywhere. */ near?: boolean }) {
     this.seconds = meta.dur; this.e = new Emitter(m, o.at as any, 'voice', o.near ? 400 : o.range ?? 45); this.vol = m.ctx.createGain(); this.vol.connect(this.e.in); this.vol.gain.value = this.loud = soft(o.volume ?? 1) * (o.at === undefined ? 0.75 : 1); m.talk.add(this) // from everywhere it would be louder than from one place
-    void unpack(m, name).then((b) => { if (!b) this.stop(); if (!b || !this.playing) return; this.sound = b; this.skip = onset(b); if (this.t < 0.25) this.t = 0; if (!m.g.paused) this.start() })
+    void unpack(m, name).then((b) => { if (!b) this.stop(); if (!b || !this.playing) return; this.sound = b; this.skip = onset(b); if (this.t < 0.25) this.t = 0; if (!m.g.paused || m.g.ui?.asking) this.start() })
   }
   private start() {
     const c = this.m.ctx, s = this.src = c.createBufferSource(); s.buffer = this.sound!; s.connect(this.vol); this.began = c.currentTime - this.t; try { s.start(0, this.skip + this.t) } catch { /* past its end */ }
@@ -128,7 +128,7 @@ export class Recording implements Speech {
   get far() { return this.o.at === undefined || this.o.near ? -1 : this.e.dist }
   get level() { return this.playing ? (+this.meta.m[Math.floor(this.t * 20)] || 0) / 9 : 0 }
   /** @internal */ _update(dt: number) {
-    const { m, o } = this, c = m.ctx; this.e.update(dt); if (m.g.paused) { this.hush(); return }
+    const { m, o } = this, c = m.ctx; this.e.update(dt); if (m.g.paused && !m.g.ui?.asking) { this.hush(); return }
     this.t += dt; if (this.t > this.meta.all + 0.1 || this.e.gone) return this.stop()
     if (this.t < this.seconds) m.duck(0.2, 0.5 * Math.min(1, this.e.heard * 1.6))
     if (o.near && this.e.heard < 0.6) this.vol.gain.setTargetAtTime(this.loud * Math.min(5, 0.6 / Math.max(0.02, this.e.heard)), c.currentTime, 0.05)

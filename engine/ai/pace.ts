@@ -5,6 +5,7 @@ import { clamp } from '../core/math'
 import type { Ai } from './ai'
 import type { Brain } from './brain'
 import { cry } from '../kit/cues'
+import { eased } from '../kit/fair'
 
 /** Seconds on Normal. */
 const FIRST = 60, REST = 20, SIGN = [4, 7], STAY = 34, AWAY = [20, 40], LOSE = 5, REACH = 90
@@ -19,7 +20,7 @@ export class Pace {
   private phase: 'peace' | 'sign' | 'visit' = 'peace'; private t = 0; private near = 0; private ways = new Map<Brain, Way>(); private rooms = new Set<object>(); private roomAt = 0; private begun = false; /** It has found somebody in this visit. */ private hot = false
   constructor(readonly ai: Ai) {}
   private get g(): Game { return this.ai.g }
-  /** How long everything takes: 1.4 on Easy, 1 on Normal, 0.6 on Hard. */ get k() { return clamp(1.667 - 1.333 * this.ai.skill, 0.4, 1.5) }
+  /** How long everything takes: 1.4 on Easy, 1 on Normal, 0.6 on Hard. */ get k() { return clamp(1.667 - 1.333 * this.ai.skill, 0.4, 1.5) * (eased(this.g) ? 1.35 : 1) }
   reset() { this.now = undefined; this.phase = 'peace'; this.peace = FIRST; this.t = this.near = 0; this.ways.clear(); this.rooms.clear(); this.roomAt = 0; this.begun = false }
   /** Is this one led by the rhythm? */
   leads(b: Brain) {

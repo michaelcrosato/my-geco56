@@ -71,6 +71,7 @@ const BASE = /* css */`
 .tall .ui-home .ui-more .ui-btn{flex-direction:column;justify-content:center;min-width:0;min-height:62u;padding:0 4u;gap:5u;font-size:13t;text-align:center;white-space:normal;line-height:1.05}
 .tall .ui-home .ui-more .ic{font-size:21u}
 .short .ui-home.left .ui-logo{flex:1 1 50%;padding-bottom:12u}
+.short .ui-home.left.crowd .ui-more{flex-direction:row;gap:12u}.short .ui-home.crowd .ui-nav{padding-bottom:12u}.ui-home.crowd{padding-top:calc(var(--g-top) + 14u)}.short .ui-home:not(.left){padding-top:calc(var(--g-top) + 8u)}
 .short .ui-home.left .ui-nav{gap:2u;flex:0 1 auto;padding-top:5u}.short .ui-home.left .ui-more{gap:2u}
 
 /* ---- buttons ---- */

@@ -48,10 +48,13 @@ export function placeButtons(list: { big: boolean; quiet: boolean }[], o: TouchR
 
 interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'done'; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; b?: Button }
 /** At most five buttons stand around the thumb and two above the stick; what is needed less often is folded behind one more. */
-export function foldButtons<T extends { quiet: boolean }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
+const needed = (a: { name?: string }) => /^(light|torch|shoot|fire|attack|interact|use|reload)$/.test(a.name ?? '')
+export function foldButtons<T extends { quiet: boolean; name?: string }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
   const loud = all.filter((a) => !a.quiet), quiet = all.filter((a) => a.quiet); if (!loud.length && quiet.length) loud.push(quiet.shift()!)
-  if (loud.length > 5) return { shown: [...loud.slice(0, 4), ...quiet.slice(0, 2)], folded: [...loud.slice(4), ...quiet.slice(2)], more: 'loud' }
-  if (quiet.length > 2) return { shown: [...loud, quiet[0]], folded: quiet.slice(1), more: 'quiet' }
+  // What a hand needs at once is never folded away: the torch, the shot, the grip, the magazine.
+  const pick = (l: T[], n: number) => { const keep = new Set([...l].sort((a, b) => +needed(b) - +needed(a)).slice(0, n)); return [l.filter((x) => keep.has(x)), l.filter((x) => !keep.has(x))] }
+  if (loud.length > 5) { const [a, b] = pick(loud, 4), [c, d] = pick(quiet, 2); return { shown: [...a, ...c], folded: [...b, ...d], more: 'loud' } }
+  if (quiet.length > 2) { const [c, d] = pick(quiet, Math.max(1, Math.min(2, quiet.filter(needed).length))); return { shown: [...loud, ...c], folded: d, more: 'quiet' } }
   return { shown: all, folded: [] }
 }
 /** Places for n buttons that open around a point, inside a room: the nearest ones, towards its middle. */

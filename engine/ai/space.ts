@@ -13,7 +13,7 @@ export function keepOff(g: Game, dt: number) {
   for (const p of g.players) {
     const c = p.entity as any; if (!c || p.camera?.mode !== 'first' || c.hiding || c.parent) continue
     for (const e of g.entities as any[]) {
-      if (e === c || !e.actor && !e._legs || !(e.maxHp > 0) || e.parent || e.hiding || Math.abs(e.pos.y - c.pos.y) > 1.6) continue; let x = e.pos.x - c.pos.x, z = e.pos.z - c.pos.z, d = Math.hypot(x, z)
+      if (e === c || !e.actor && !e._legs && !(e.data.$bit && e.body?.kind !== 'static') || !(e.maxHp > 0) || e.parent || e.hiding || Math.abs(e.pos.y - c.pos.y) > 1.6) continue; let x = e.pos.x - c.pos.x, z = e.pos.z - c.pos.z, d = Math.hypot(x, z)
       const dead = !e.alive, need = GAP + (dead ? Math.min(1.2, (e.height ?? 1.7) * 0.62) : lean(e)); if (d >= need || dead && g.time - (e.data.$died ?? -9) > 1.6) continue
       if (d < 0.05) { x = Math.sin(c.yaw); z = Math.cos(c.yaw); d = 1 } x /= d; z /= d; const by = Math.min(need - d, dt * (dead ? 4 : 7)), not = [e, c]
       // It gives way; with a wall behind it, whoever walked into it does.

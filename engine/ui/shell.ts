@@ -293,8 +293,8 @@ export class Shell {
     const main: TitleItem[] = direct ? modes.map((m, i) => ({ id: m.id, label: m.label, icon: m.icon, note: this.bestOf(`mode:${m.id}`), run: () => this.begin(m), order: i * 0.01 })) : [{ id: 'play', label: this.word('play'), icon: 'play', note: this.bestOf('game') && `${this.word('best')} ${this.bestOf('game')}`, run: () => this.play(), order: 0 }]
     const mine = (this.o.items ?? []).filter((i) => !i.hidden || !guard('menu.items hidden', () => i.hidden!(this.kept))).map((i): TitleItem => ({ id: i.id, label: i.label, icon: i.icon, order: i.order, note: this.live(i.note), run: () => { void this.act(i) } }))
     const all = [...main, ...mine, ...this.items, { id: 'how', label: this.word('how'), icon: 'help', run: () => this.howto(), order: 50 }, { id: 'settings', label: this.word('settings'), icon: 'gear', run: () => this.settings(), order: 60 }, { id: 'credits', label: this.word('credits'), icon: 'info', run: () => this.credits(), order: 70 }].sort((a, b) => (a.order ?? 40) - (b.order ?? 40))
-    all.forEach((it, i) => { const lead = (it.order ?? 40) < 50, b = this.button(it.label, it.icon, () => it.run(), i === 0 ? 'main' : lead ? 'mid' : 'sub'); b.dataset.id = it.id; if (it.note) b.querySelector('.bt')!.appendChild(div('', esc(it.note), 'small')); if (i === 0) b.dataset.first = ''; (lead ? nav : more).appendChild(b) })
-    nav.appendChild(more); ui.el.insertBefore(el, this.wiper)
+    all.forEach((it, i) => { const lead = (it.order ?? 40) < 50, b = this.button(it.label, it.icon, () => it.run(), i === 0 ? 'main' : lead ? 'mid' : 'sub'); b.dataset.id = it.id; if (!it.icon && t.layout === 'left') { const room = div('ic', '', 'span'); room.style.width = '1em'; b.prepend(room) } if (it.note) b.querySelector('.bt')!.appendChild(div('', esc(it.note), 'small')); if (i === 0) b.dataset.first = ''; (lead ? nav : more).appendChild(b) })
+    nav.appendChild(more); el.classList.toggle('crowd', all.length > 4); ui.el.insertBefore(el, this.wiper)
     const [name, second] = splitTitle(g.config.title), tag = g.config.tagline ?? second, sub = g.config.tagline ? second : ''
     this.unfit?.(); let last = ''
     this.unfit = ui.onFit(() => {
@@ -302,7 +302,7 @@ export class Shell {
       const enter = !last; last = key; logo.innerHTML = ''; if (tag) logo.appendChild(div('ui-tagline', esc(tag), 'p'))
       const left = t.layout === 'left' && !ui.tall, box = logo.getBoundingClientRect(), tagH = tag ? (logo.firstElementChild as HTMLElement).offsetHeight + 18 * ui.u : 8 * ui.u
       const wide = ui.tall ? ui.w * 0.84 : left ? ui.w * (ui.short ? 0.5 : 0.52) : Math.min(ui.w * 0.68, 1000 * ui.u), high = Math.min(Math.max(40, box.height - tagH - (left ? 26 * ui.u : 0)), ui.h * (ui.tall ? 0.3 : 0.44))
-      const tall = high * (this.ui.themeName === 'comic' ? 0.78 : 0.94), art = this.letters(name, wide * (t.letters.arc ? 0.95 : 1), tall * (sub ? 0.74 : 1), {}, enter); logo.insertBefore(art.el, logo.firstChild)
+      const tall = high * (this.ui.themeName === 'comic' ? 0.78 : t.letters.arc && ui.short ? 0.76 : 0.94), art = this.letters(name, wide * (t.letters.arc ? 0.95 : 1), tall * (sub ? 0.74 : 1), {}, enter); logo.insertBefore(art.el, logo.firstChild)
       if (sub) { const line = (rows: number) => this.letters(sub, Math.max(art.w * 0.86, wide * 0.6), Math.min(tall * 0.2, art.size * 0.5) * (rows > 1 ? 3.4 : 1), { rows, lines: 'even', arc: 0, jitter: (t.letters.jitter ?? 0) / 2 }, enter); let l = line(1); if (l.size < 16 * ui.u) l = line(2); l.el.classList.add('sub'); logo.insertBefore(l.el, art.el.nextSibling) }
       logo.style.setProperty('--tw', `${Math.round(art.w)}px`)
     })
@@ -391,16 +391,22 @@ export class Shell {
   }
 
   // ---- sheets: panels over everything ----
-  sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean } = {}): Sheet {
+  sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean; live?: boolean } = {}): Sheet {
     const ui = this.ui, had = ui.under(!o.game), el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
     el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*880)'
     p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, !o.game)
-    const body = p.querySelector<HTMLElement>('.body')!; had?.classList.add('under'); const go = !this.g.demo && !this.online ? ui.hold() : undefined
+    const body = p.querySelector<HTMLElement>('.body')!; had?.classList.add('under'); const go = !this.g.demo && !this.online && !(o.game && (o.live ?? this.g.config.waits === false)) ? ui.hold() : undefined
     let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
     const layer: Layer = { el, at: null, own: !o.game, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
     p.querySelector('.ui-x')!.addEventListener('pick', () => layer.back!())
     ui.nav.open(layer, ui.nav.items(layer)[1]); this.hints(); return { el, body, layer, close }
   }
+  /** Death, another scene or a new try: whatever the old life was asked or was reading goes away without an answer. With a player only what is theirs. What the player opened (pause, settings) stays. */
+  old(p?: Player, asks = false) {
+    for (const l of [...this.ui.nav.layers].reverse()) if (!l.own && !l.loose && l.born !== this.g.clock.tick && (!p || l.player === p)) { if (l.drop) l.drop(); else if (l.back && l.el.matches('.ui-screen:not(.ui-end):not(.ui-pausescreen)')) l.back() } if (!p) this.ui.talk.drop(asks)
+  }
+  /** A blow puts away what somebody is only reading, where the world does not wait for it. */
+  startle(p: Player) { const l = this.ui.nav.top; if (l && !l.own && l.el.classList.contains('ui-paper') && (!l.player || l.player === p) && !this.g.paused) l.back?.() }
   /** Does something already darken the picture? */
   private veiled() { return [...this.ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')) }
   button(label: string, icon: string | undefined, fn: () => void, cls = '') { const b = div(`ui-btn ${cls}`, `${this.ui.icon(icon)}<span class="bt">${esc(label)}</span>`, 'button') as HTMLButtonElement; b.type = 'button'; b.dataset.f = ''; b.addEventListener('pick', fn); return b }
@@ -465,8 +471,8 @@ export class Shell {
   }
 
   credits() {
-    const { g, ui } = this, M = g.assets.manifest, table: Record<string, any> = (M['data:credits'] as any)?.inline ?? (M['data:credits'] as any)?.sources ?? {}, used = new Set<string>(); for (const m of Object.values(M)) if (m?.src && m.src !== 'this game') used.add(m.src)
-    const own = [this.o.credits ?? []].flat(), nice = (id: string) => id.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+    const { g, ui } = this, M = g.assets.manifest, table: Record<string, any> = (M['data:credits'] as any)?.inline ?? (M['data:credits'] as any)?.sources ?? {}, used = new Set<string>(); for (const m of Object.values(M)) for (const s of [m?.src ?? []].flat() /* a scanned thing may come from several places */) if (s && s !== 'this game') used.add(String(s))
+    const own = [this.o.credits ?? []].flat().map((t: any) => typeof t === 'object' && t ? Object.values(t).flat().join(' · ') : String(t)), nice = (id: string) => String(id).replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
     const packs = [...used].sort().map((id) => { const s = table[id]; return `<p><b>${esc(s?.name ?? nice(id))}</b>${s?.author ? ` · ${esc(s.author)}` : ''}${s?.licence ? ` · ${esc(s.licence)}` : ''}</p>` })
     const by = iconAuthors(g).filter((a) => a !== 'geco'), drawn = by.filter((a) => a !== 'phosphor').map(nice)
     if (drawn.length) packs.push(`<p><b>${esc(this.word('icons'))}</b> · ${esc(drawn.join(', '))} · game-icons.net · CC BY 3.0</p>`); if (by.includes('phosphor')) packs.push('<p><b>Phosphor Icons</b> · MIT</p>')
@@ -503,7 +509,7 @@ export class Shell {
   end(won: boolean, o: EndOptions) {
     const { g } = this; if (g.over || g.demo) return
     for (const [name, value] of Object.entries(o.best ?? {})) if (typeof value !== 'number' || !Number.isFinite(value)) fail(`g.${won ? 'win' : 'lose'}({ best }): ${name} is ${JSON.stringify(value)}, which is not a number.`, 'Give times in seconds: best: { Time: g.time }.')
-    g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9
+    this.old(undefined, true); g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9
     const { level, mode } = this.run, id = level && this.name(level, mode); if (won && id) { const was = g.save.$won?.[id]?.stars ?? 0; g.save.$won = { ...g.save.$won, [id]: { stars: Math.max(was, o.stars ?? 0) } } }
     this.keep(won, o.best ?? {})
     const down = won ? undefined : fallen(g); if (down?.by?.name && o.by === undefined) o = { ...o, by: down.by as { name?: string } }; g.after(o.delay ?? (down ? 2.6 : 1.2), () => this.showEnd(won, o))

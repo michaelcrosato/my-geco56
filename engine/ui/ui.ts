@@ -62,6 +62,8 @@ declare module '../game' {
   interface GameConfig {
     /** The title screen: modes, levels, choices, extra help. false starts straight in the play scene, without a title or pause menu. */
     menu?: ShellOptions | false
+    /** False: the world goes on while somebody reads a paper, answers a question or listens in a box. Default: in a game for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and a paper is put away by the first blow. One call: { live: true }. */
+    waits?: boolean
     /** Interface theme, or changes to it. Default: the one that suits the look. */
     theme?: ThemeName | ThemeOptions
     /** Asks phone players to turn their phone this way. Default 'any'. */
@@ -159,9 +161,9 @@ export class Ui {
     const k = tall ? Math.min(w / 640, h / 900) : Math.min(w / 1040, h / 584); let u = phone ? clamp(small / 390, 0.9, 1.3) : Math.max(this.tv ? 0 : this.touch ? 1 : 0.74, k)
     u *= clamp(this.g.save.$text ?? 1, 0.8, 1.6); this.u = u; this.w = w; this.h = h; this.phone = phone; this.short = !tall && h / u < 520
     const s = r.style, edge = this.tv ? [h * 0.042, w * 0.042] : phone ? [10, 14] : [16 * u, 20 * u]
-    s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 13 : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
+    s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 14 : this.tv ? Math.round(h / 34) : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
     for (const [side, m] of [['top', edge[0]], ['bottom', edge[0]], ['left', edge[1]], ['right', edge[1]]] as const) s.setProperty(`--g-${side}`, `calc(env(safe-area-inset-${side},0px) + ${m.toFixed(1)}px)`)
-    this.el.classList.toggle('tall', this.tall); this.el.classList.toggle('short', this.short); this.el.classList.toggle('phone', this.phone); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
+    this.el.classList.toggle('tall', this.tall); this.el.classList.toggle('short', this.short); this.el.classList.toggle('phone', this.phone); this.el.classList.toggle('tv', this.tv); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
     for (const f of [...this.fit]) f(); this.flow(); for (const x of this.huds) x.dirty = true; this.shell.checkTurn()
   }
   /** Runs fn now and whenever the size of the display changes, until the returned function is called. */
@@ -178,6 +180,12 @@ export class Ui {
   sound(name: string, o?: any) { const sfx = (this.g as any).sfx; if (sfx) try { sfx.call(this.g, name, o) } catch { /* the sound is not in this game */ } }
   /** Stops the game until what it returns is called. Several may do so at once and end in any order: it goes on after the last. */
   hold(): () => void { const { g, holds } = this, me = {}; if (!holds.size) this.stood = g.paused; holds.add(me); g.paused = true; return () => { if (holds.delete(me) && !holds.size) g.paused = this.stood } }
+  /** @internal how many of them are questions: the world stands still for them, but who speaks is heard and moves the lips */ asks = 0
+  /** @internal */ get asking() { return this.asks > 0 && this.holds.size === this.asks }
+  /** Does the world wait while somebody reads or answers? For one person alone, unless the game says no. */
+  waits(o: { live?: boolean; player?: Player } = {}) { const { g } = this; return !(o.live ?? g.config.waits === false) && !g.demo && !(g as any).filming && !this.shell.online && !(g.net?.status && g.net.status !== 'off') && g.players.filter((p) => !p.bot).length < 2 }
+  /** Stops the game for a question. */
+  ask(): () => void { const go = this.hold(); this.asks++; let on = true; return () => { if (on) { on = false; this.asks--; go() } } }
   /** @internal who stops the game just now */ readonly holds = new Set<object>(); private stood = false
   /** Runs fn some real seconds from now, also while the game is paused. */
   later(seconds: number, fn: () => void) { const j = { t: seconds, fn }; this.due.push(j); return () => { const i = this.due.indexOf(j); if (i >= 0) this.due.splice(i, 1) } }
@@ -227,7 +235,7 @@ export class Ui {
   }
   /** With the command-line tools time stands still between steps, so motion made with CSS is moved on by hand. */
   private step(dt: number) { for (const a of document.getAnimations?.() ?? []) { const end = Number(a.effect?.getComputedTiming().endTime ?? 0), t = Number(a.currentTime ?? 0) + (a.playState === 'paused' ? dt * 1000 : 0); try { if (t >= end) a.finish(); else { a.pause(); a.currentTime = t } } catch { /* it ended by itself */ } } }
-  /** @internal */ start() { this.holds.clear(); for (const h of this.huds) h.dispose(); this.huds = []; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
+  /** @internal */ start() { this.holds.clear(); this.asks = 0; for (const h of this.huds) h.dispose(); this.huds = []; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
   /** @internal lines between the parts of a divided screen, and something for the part nobody has */
   divide() {
     for (const h of this.huds) h.dirty = true; this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
@@ -262,7 +270,7 @@ export const uiPlugin: Plugin = {
     Object.defineProperty(Player.prototype, 'hud', { configurable: true, get(this: Player) { return this.g.ui.hudOf(this) } })
     ui.start()
   },
-  sceneStart(g) { g.ui.studio.forget((k) => k instanceof Entity || typeof k === 'string' && k.startsWith('p:')); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number) => g.ui.shell.wipe(way, seconds)); g.on('split', () => g.ui.divide()); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
+  sceneStart(g) { g.ui.studio.forget((k) => k instanceof Entity || typeof k === 'string' && k.startsWith('p:')); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number) => g.ui.shell.wipe(way, seconds)); g.on('split', () => g.ui.divide()); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
   tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick(); if (!g.demo) for (const h of g.ui.huds) h.tick(dt) },
   frame(g, dt) { g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },

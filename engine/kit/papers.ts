@@ -14,6 +14,7 @@ export interface ReadOptions {
   /** A picture on it: a library texture or a data: address. Photos need one. */ image?: string
   /** Old blood on the sheet. */ stained?: boolean
   /** Kept in the journal. Default true. */ keep?: boolean
+  /** The world goes on while it is read. Default: it waits for somebody who plays alone. */ live?: boolean
 }
 const LOOKS = { letter: 1, note: 1, report: 1, screen: 1, photo: 1, newspaper: 1 }
 /** Fonts that the build packs with every g.read(): a hand, a typewriter, a printer and a terminal. */
@@ -48,7 +49,7 @@ export const papersPlugin: Plugin = {
     const style = document.createElement('style'); style.textContent = CSS; g.root.append(style)
     const show = (o: ReadOptions, back?: () => void) => {
       const S = g.ui.shell, rich = (t: string) => g.ui.rich(t), look = o.look ?? 'note', src = o.image ? (g.assets.has('texture', o.image) ? picture(g, o.image) : o.image) : '', text = o.text.trim().split(/\n\s*\n/).map((x) => `<p>${rich(x.trim()).replace(/\n/g, '<br>')}</p>`).join('')
-      const s = S.sheet('', '', { cls: `ui-paper ${look}`, back }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!, leaf = document.createElement('div'); leaf.className = `leaf${(o.stamp || o.stained) && look !== 'screen' ? ' stamped' : ''}`
+      const s = S.sheet('', '', { cls: `ui-paper ${look}`, back, game: true, live: o.live }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!, leaf = document.createElement('div'); leaf.className = `leaf${(o.stamp || o.stained) && look !== 'screen' ? ' stamped' : ''}`
       const title = o.title ? `<h2>${rich(o.title)}</h2>` : '', date = o.date ? `<p class="date">${rich(o.date)}</p>` : '', pic = src ? `<img alt="" src="${src.replace(/"/g, '&quot;')}">` : ''; leaf.innerHTML = `${look === 'letter' ? date + title : title + date}${pic}<div class="txt">${text}</div>${o.by ? `<p class="sig">${rich(o.by)}</p>` : ''}${o.stamp && look === 'screen' ? `<p class="date">[ ${rich(o.stamp)} ]</p>` : ''}`
       // What one closes it with lies beside the sheet, not on it.
       head.querySelector('h2')!.remove(); s.el.append(head); s.body.append(leaf)
@@ -65,13 +66,13 @@ export const papersPlugin: Plugin = {
       if (g.demo) return Promise.resolve(); if (g.net?.status && g.net.status !== 'off') { show(o); g.emit('paper', o); return Promise.resolve() /* nobody else waits for a reader */ } return new Promise((done) => { show(o, () => { g.emit('paper', o); done() }) })
     }
     g.map = () => {
-      const S = g.ui.shell; if (!hasPlan(g)) { S.sheet(S.word('map'), `<p>${S.word('nomap')}</p>`, { cls: 'ui-journal' }); return }
-      const s = S.sheet('', '', { cls: 'ui-paper ui-plan' }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!; head.querySelector('h2')!.remove(); s.el.append(head); const box = document.createElement('div'); box.className = 'plan'; s.body.append(box); let floor: number | undefined
+      const S = g.ui.shell; if (!hasPlan(g)) { S.sheet(S.word('map'), `<p>${S.word('nomap')}</p>`, { cls: 'ui-journal', game: true }); return }
+      const s = S.sheet('', '', { cls: 'ui-paper ui-plan', game: true }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!; head.querySelector('h2')!.remove(); s.el.append(head); const box = document.createElement('div'); box.className = 'plan'; s.body.append(box); let floor: number | undefined
       const draw = () => { const r = g.root, w = Math.min(r.clientWidth * 0.9, r.clientHeight * 1.32), h = Math.min(r.clientHeight * 0.88, w * 0.78), d = drawPlan(g, Math.round(w), Math.round(h), papers(g), floor); if (!d) return; box.innerHTML = ''; box.append(d.el); if (d.floors.length > 1) for (const f of d.floors) { const b = S.button(String(f + 1), '', () => { floor = f; draw() }, f === d.floor ? 'sub on' : 'sub'); b.classList.add('storey'); b.style.bottom = `${12 + f * 40}px`; box.append(b) } }
       draw(); void document.fonts?.load?.(`20px Caveat`).then(() => { if (box.isConnected) draw() }); const press = s.layer.press; s.layer.press = (m, from, p) => { if (m === 'next' || m === 'other' && from.hand !== 'mouse' && from.hand !== 'touch') { s.layer.back!(); return true } return press?.(m, from, p) }; S.hints(); g.sfx?.(g.assets.has('sfx', 'paper_slide') ? 'paper_slide' : 'ui_open', { volume: 0.4 } as any)
     }
     g.journal = () => {
-      const S = g.ui.shell, all = papers(g), s = S.sheet('Journal', all.length ? '<div class="list"></div>' : '<p>Nothing read yet.</p>', { cls: 'ui-journal' }), list = s.body.querySelector('.list')
+      const S = g.ui.shell, all = papers(g), s = S.sheet('Journal', all.length ? '<div class="list"></div>' : '<p>Nothing read yet.</p>', { cls: 'ui-journal', game: true }), list = s.body.querySelector('.list')
       if (list) for (const p of all) list.append(S.button(p.title || p.text.slice(0, 32), p.look === 'photo' ? 'photo_camera' : 'paper', () => { show(p) }, 'sub')); if (hasPlan(g)) { const b = S.button(S.word('map'), 'map', () => g.map(), 'sub'); if (list) list.prepend(b); else s.body.prepend(b) } if (list) g.ui.nav.focus((list.children[1] ?? list.firstElementChild) as HTMLElement, true)
     }
   },

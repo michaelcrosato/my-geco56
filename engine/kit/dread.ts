@@ -6,6 +6,7 @@ import { fail, pickNamed } from '../core/errors'
 import { clamp, noise2, Rng } from '../core/math'
 import type { Character } from '../char/character'
 import type { Player } from '../input/input'
+import { eased } from './fair'
 import { clearBlows, hearBlows, reel, showBlows } from './cues'
 
 const KINDS = { fear: 1, poison: 1, cold: 1 }
@@ -51,10 +52,10 @@ export const dreadPlugin: Plugin = {
   },
   sceneEnd(g) { clear(g); clearBlows(g) },
   frame(g, dt) {
-    const local = g.players.filter((p) => p.local && !p.bot), post = g.render.pipeline.post, sum = { vignette: 0, saturation: 0, rush: 0, fringe: 0, warmth: 0, tintShift: 0, exposure: 0 }; if (g.paused) dt = 0; showBlows(g, dt)
+    const local = g.players.filter((p) => p.local && !p.bot), post = g.render.pipeline.post, sum = { vignette: 0, saturation: 0, rush: 0, fringe: 0, warmth: 0, tintShift: 0, exposure: 0 }; const over = g.over || !!(g as any).filming; if (g.paused) dt = 0; showBlows(g, dt); if (eased(g)) sum.exposure += 0.14 /* a softer try */
     for (let i = 0; i < local.length; i++) {
-      const p = local[i], c = p.entity as Character | undefined; let s = states.get(p); if (!c || (!s && c.hp >= c.maxHp && !c.hiding)) continue; if (!s) states.set(p, s = fresh())
-      const first = p.camera.mode === 'first', hurts = g.config.pain ?? (first || g.render.lookName === 'horror'), k = c.maxHp > 0 ? c.hp / c.maxHp : 1, want = hurts && c.alive && !g.over ? clamp((0.5 - k) / 0.42) : 0; s.pain += (want - s.pain) * (1 - Math.exp(-(want > s.pain ? 7 : 2.2) * dt)); if (Math.abs(s.pain) < 0.004) s.pain = 0
+      const p = local[i], c = p.entity as Character | undefined; let s = states.get(p); if (!c && s?.el) { s.el.remove(); states.delete(p) } if (!c || (!s && c.hp >= c.maxHp && !c.hiding)) continue; if (!s) states.set(p, s = fresh())
+      const first = p.camera.mode === 'first', hurts = g.config.pain ?? (first || g.render.lookName === 'horror'), k = c.maxHp > 0 ? c.hp / c.maxHp : 1, want = hurts && c.alive && !over ? clamp((0.5 - k) / 0.42) : 0; s.pain += (want - s.pain) * (1 - Math.exp(-(want > s.pain ? 7 : 2.2) * dt)); if (Math.abs(s.pain) < 0.004 || over) s.pain = 0
       for (const q of ['fear', 'poison', 'cold'] as const) { s.now[q] += (s.want[q] - s.now[q]) * (1 - Math.exp(-(g.over ? 5 : 2) * dt)); if (s.now[q] < 0.004) s.now[q] = 0 }
       const { fear, poison, cold } = s.now, stress = Math.max(s.pain, fear * 0.9), T = g.time; let pulse = 0
       if (stress > 0.12 && c.alive && dt) { const gap = 1.05 - stress * 0.5; s.beat += dt; if (s.beat > gap) { s.beat = 0; g.sfx?.('heartbeat', { volume: 0.16 + stress * 0.42 }) } pulse = Math.exp(-s.beat * 7) * stress }

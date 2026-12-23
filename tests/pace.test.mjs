@@ -51,11 +51,11 @@ test('nobody comes nearer to the eye than three quarters of a metre, not even de
     assert.ok(alive[0] >= 0.72, `${who}: body ${alive[0]} m`); assert.ok(dead[0] >= 0.72, `${who} dead: ${dead[0]} m`); assert.ok(alive[2] > 0, `${who} still strikes`); assert.deepEqual(await s.errors(), []); await s.close()
   }
 })
-test('a hit only stops the ring for a moment, and what was reached stays for ten seconds', async () => {
+test('a hit only stops the ring for a moment, and what was reached stays', async () => {
   const s = await play(`g.plane({ size: [40, 0, 40] }); const hero = g.state.hero = g.character('soldier_m', { pos: [0, 0], control: true, camera: 'first', hp: 100 }); const box = g.box({ pos: [0, 1.4], size: [0.5, 1, 0.3] }); g.state.n = 0; g.use(box, { label: 'Pull', hold: 2, run: () => { g.state.n++ } })`, { config: `look: 'horror', controls: ['interact']` })
   const n = () => s.eval((g) => g.state.n), down = (v) => s.page.keyboard[v ? 'down' : 'up']('KeyE'); await s.run(0.3); await down(true); await s.run(1.5); await s.eval((g) => { g.state.hero.hurt(8) }); await s.run(0.4); assert.equal(await n(), 0); await s.run(0.8); assert.equal(await n(), 1, 'goes on after the blow')
   await s.run(3); assert.equal(await n(), 1, 'once for each press'); await down(false); await s.run(0.1); await down(true); await s.run(1.5); await down(false); await s.run(6); await down(true); await s.run(0.7); assert.equal(await n(), 2, 'kept'); await down(false)
-  await s.run(0.1); await down(true); await s.run(1.5); await down(false); await s.run(11); await down(true); await s.run(0.9); assert.equal(await n(), 2, 'forgotten'); assert.deepEqual(await s.errors(), []); await s.close()
+  await s.run(0.1); await down(true); await s.run(1.5); await down(false); await s.run(11); await down(true); await s.run(0.9); assert.equal(await n(), 3, 'kept, however long somebody was driven off'); assert.deepEqual(await s.errors(), []); await s.close()
 })
 const SCREEN = `g.plane({ size: [60, 0, 60] }); const hero = g.state.hero = g.character('soldier_m', { pos: [0, 0], control: true, camera: 'first', hp: 100 }); g.state.n = 1; g.hud.goal('Find the *key*'); g.hud.count('bottles', { value: () => g.state.n, icon: 'star' }); g.hud.count('coins', { value: () => 3, icon: 'coin', keep: true }); g.hud.bar('health', hero); `
 test('a calm screen: things show when they change, with Tab, or when the game keeps them', async () => {
@@ -70,7 +70,7 @@ test('a calm screen: things show when they change, with Tab, or when the game ke
 test('touch buttons come when there is something to do with them, and How to play fits a phone', async () => {
   const s = await play(`${SCREEN} g.update(() => { if (g.input.pressed('throw')) g.state.n-- })`, { device: 'phone', config: `look: 'horror', controls: ['fire', 'aim', 'reload', 'next', 'throw', 'light', 'sprint', 'crouch', 'interact', 'journal', 'map'], menu: { howto: 'He hears you. Walk and hide. Hold [sprint] to hold your breath. The keys lie where he sleeps.' }` })
   const there = () => s.eval((g) => { const t = g.inputs.devices.touch; return t.buttons.filter((b) => t.there(b) || b.fold).map((b) => b.a.name).filter((n) => n !== '$more').sort().join(' ') }); await s.eval((g) => { g.state.n = 0; g.inputs.devices.touchers[0] ??= g.player }); await s.page.touchscreen.tap(300, 200); await s.run(0.8)
-  assert.equal(await there(), 'crouch'); await s.eval((g) => { g.state.hero.torch(); g.state.n = 2 }); await s.run(0.6); assert.equal(await there(), 'crouch light throw'); await s.eval((g) => { g.state.hero.arm('pistol') }); await s.run(0.6); assert.equal(await there(), 'aim crouch fire interact light reload throw')
+  assert.equal(await there(), 'crouch'); await s.eval((g) => { g.state.hero.torch(); g.state.n = 2 }); await s.run(0.6); assert.equal(await there(), 'crouch light throw'); await s.eval((g) => { g.state.hero.arm('pistol') }); await s.run(0.6); assert.equal(await there(), 'aim crouch fire light reload throw')
   assert.deepEqual(await s.errors(), []); await s.close()
   for (const [width, height] of [[844, 390], [667, 375], [390, 844]]) {
     const s = await play(SCREEN, { device: 'phone', page: { width, height }, config: `look: 'horror', controls: ['fire', 'aim', 'reload', 'next', 'throw', 'light', 'sprint', 'crouch', 'interact', 'journal', 'map'], menu: { howto: 'He hears you. Walk and hide. Hold [sprint] to hold your breath. The keys lie where he sleeps.' }` })

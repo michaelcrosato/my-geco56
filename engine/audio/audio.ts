@@ -89,7 +89,7 @@ export class Audio {
   get playing(): string { return this.music?.player.now ?? '' }
   /** Loudness of everything right now, in dB below the loudest possible. */
   get level() { const m = this.mixer.graph.meter, x = new Float32Array(m.fftSize); m.getFloatTimeDomainData(x); let s = 0; for (const v of x) s += v * v; return 10 * Math.log10(s / x.length + 1e-12) }
-  private filters(t: number) { const G = this.mixer.graph, now = this.ctx.currentTime, p = this.g.paused, k = 0.028 ** this.muffled; G.world.frequency.setTargetAtTime(20000 * k, now, t); G.tune.frequency.setTargetAtTime(20000 * Math.min(0.03 ** (this.muffled * 0.6), p ? 0.045 : this.wasSlow ? 0.14 : 1), now, t); G.tuneGain.gain.setTargetAtTime(p ? 0.6 : 1, now, t) }
+  private filters(t: number) { const G = this.mixer.graph, now = this.ctx.currentTime, p = this.g.paused && !this.g.ui?.asking, k = 0.028 ** this.muffled; G.world.frequency.setTargetAtTime(20000 * k, now, t); G.tune.frequency.setTargetAtTime(20000 * Math.min(0.03 ** (this.muffled * 0.6), p ? 0.045 : this.wasSlow ? 0.14 : 1), now, t); G.tuneGain.gain.setTargetAtTime(p ? 0.6 : 1, now, t) }
 
   /** @internal */ frame(dt: number) {
     const { g, mixer } = this, G = mixer.graph, now = this.ctx.currentTime, s = g.save, lvl = (v: any) => v === undefined || v === true ? 1 : v === false ? 0 : clamp(+v) ** 1.6
@@ -98,7 +98,7 @@ export class Audio {
     if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus * 0.75, now, 0.05), this.vol[1] = mus
     if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'ambience'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
     if (say !== this.vol[3]) G.bus.voice.gain.setTargetAtTime(say, now, 0.03), this.vol[3] = say
-    if (g.paused !== this.wasPaused) { this.wasPaused = g.paused; G.worldGain.gain.setTargetAtTime(g.paused ? 0 : 1, now, 0.06); this.filters(0.08) }
+    const still = g.paused && !g.ui?.asking; if (still !== this.wasPaused) { this.wasPaused = still; G.worldGain.gain.setTargetAtTime(still ? 0 : 1, now, 0.06); this.filters(0.08) }
     const slow = g.speed < 0.75; if (slow !== this.wasSlow) { this.wasSlow = slow; this.filters(0.12) }
     mixer.rich = g.render.quality.name !== 'low'; const rig = g.render.rigs[0]; mixer.hrtf = /high|ultra/.test(g.render.quality.name) && rig?.mode === 'first'
     if (mixer.time > this.probeAt) { this.probeAt = mixer.time + 0.5; this.probe() }

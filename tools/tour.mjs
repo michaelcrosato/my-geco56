@@ -28,7 +28,7 @@ export async function tour(args, flags) {
       if (!menu.title) return; await go(s, 'async (t) => { await t.wait(2); await t.shot("title") }'); await look(s, this, 'title')
       const open = async (js, label) => { if (await go(s, panel(js, label)) && await s.page.evaluate(() => window.__open)) { await look(s, this, label); await go(s, 'async (t, g) => { const l = g.ui.nav.top; l?.back?.(); await new Promise((r) => setTimeout(r, 250)); await t.wait(0.3) }') } }
       if (menu.modes) await open('s.play()', 'modes'); for (const l of menu.levels.slice(0, 3)) await open(`s.begin(s.o.modes.find((m) => m.id === ${JSON.stringify(l.mode ?? null)}))`, l.label)
-      if (menu.home) { await open('s.howto()', 'how to play'); await open('s.settings()', 'settings') } if (menu.choose) await open(`${HAND[device] ? `nav.use('${HAND[device]}'); nav.from = { hand: '${HAND[device]}', id: '${HAND[device]}' }; ` : ''}s.seats(undefined, undefined, [])`, menu.choose)
+      if (menu.home) { await open('s.howto()', 'how to play'); await open('s.settings()', 'settings'); await open('s.credits()', 'credits') } if (menu.choose) await open(`${HAND[device] ? `nav.use('${HAND[device]}'); nav.from = { hand: '${HAND[device]}', id: '${HAND[device]}' }; ` : ''}s.seats(undefined, undefined, [])`, menu.choose)
     } },
     ...levels.map(({ scene, params }) => ({ device, tool: { scene, params }, async run(s) {
       const name = say(params) || 'play'; await go(s, `async (t) => { await t.wait(1); ${brief ? '' : `await t.shot(${JSON.stringify(`${name}: start`)})`} }`); if (!brief) await look(s, this, name)
