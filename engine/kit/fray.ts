@@ -91,7 +91,7 @@ export class Fray {
   }
   private count(e: Entity) {
     const g = this.g, now = g.time; this.row = now - this.at <= WITHIN ? this.row + 1 : 1; this.at = now; this.best = Math.max(this.best, this.row); const k = LEAST.indexOf(this.row); if (k < 0 || g.demo || this.names === false || !this.names[k]) return
-    const n = this.row; this.pay(n, e.pos); this.said.set('row', now); g.hud.popup([e.pos.x, e.pos.y + ((e as any).height ?? 1) + 1.3, e.pos.z], `${this.names[k]}! +${n}`, { color: '#ffd84a', crit: true, size: 1.1 + k * 0.12 }); voice(g, 'streak', e, { pitch: 1 + k * 0.12, gap: 0 }); g.fx('stars', e.pos, { scale: 0.6 + k * 0.15, sfx: false }); g.emit('streak', n)
+    const n = this.row; this.pay(n, e.pos); this.said.set('row', now); g.hud.popup([e.pos.x, e.pos.y + ((e as any).height ?? 1) + 0.6, e.pos.z], `${this.names[k]}! +${n}`, { color: '#ffd84a', crit: true, size: 1.1 + k * 0.12 }); voice(g, 'streak', e, { pitch: 1 + k * 0.12, gap: 0 }); g.fx('stars', e.pos, { scale: 0.6 + k * 0.15, sfx: false }); g.emit('streak', n)
   }
   /** Everybody goes down by what hit them last. Only looks. */
   private fall(e: Entity, i: Hurt, boss: boolean) {
