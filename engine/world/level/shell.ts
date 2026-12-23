@@ -2,19 +2,22 @@
 // and the plain boxes they are solid with.
 import { DIRS, isOpen, type LevelCell, type Read } from './map'
 import { cutHoles, FLOOR, HOLE, Lattice, POOL, SOLID, STAIRS, VOID, type Hole, type HoleTop, type Rect, type Run } from './lattice'
+import type { Frame } from './frames'
 import { Lighting } from './light'
 import type { P3, Sheet, Stills } from './mesh'
 import type { Panels } from './panels'
 import type { Pieces } from './pieces'
 import type { Ribs } from './ribs'
 import type { Tint } from '../../core/math'
+import type { Works } from './skins'
 import { liquid, type Liquid, type Surf } from './surface'
+import { gap } from './works'
 
 /** A strip of wall from the last strip up to a height, standing out by some metres. */
 export interface Band { s: Surf; to?: number; out?: number }
 /** A profile that runs along every wall: points [out of the wall, height], from top to bottom. Heights below 0 count from the ceiling. */
 export interface Molding { s: Surf; pts: [number, number][]; /** Also outside. */ outside?: boolean; smooth?: boolean }
-export interface Opening { w: number; h: number; top: HoleTop; sill?: number; /** Trim around it: surface, width, how far it stands out. */ frame?: { s: Surf; w: number; out: number }; reveal?: Surf }
+export interface Opening { w: number; h: number; top: HoleTop; sill?: number; /** Trim around it: surface, width, how far it stands out. */ frame?: { s: Surf; w: number; out: number }; reveal?: Surf; /** The threshold. */ step?: Surf }
 /** The architecture of a style. */
 export interface Skin {
   /** Metres per cell, thickness of walls, floor to ceiling. */ cell: number; thick: number; tall: number
@@ -23,10 +26,10 @@ export interface Skin {
   /** Walls covered with pieces of a kit. */ panels?: Panels; /** Everything made of whole pieces. */ pieces?: Pieces
   /** Basins: what fills them, how deep they are, how far the surface lies below the floor, and what their sides are made of. */ pool: { kind: Liquid; depth: number; level: number; s: Surf }
   stairs: { s: Surf; side?: Surf; rail?: Surf; open?: boolean }
-  ribs?: Ribs; /** Pillars drawn with o, where there are no ribs. */ pillar?: Ribs['pillar']; /** Metres that mouldings and posts keep furniture from the wall. */ wallGap?: number
+  ribs?: Ribs; /** Posts along the walls. */ frame?: Frame; /** Pillars drawn with o, where there are no ribs. */ pillar?: Ribs['pillar']; /** Metres that mouldings and posts keep furniture from the wall. */ wallGap?: number
 }
 /** Other surfaces for one kind of room. */
-export interface Paint { wall?: Band[]; floor?: Surf; ceil?: Surf; moldings?: Molding[]; /** Metres from floor to ceiling, where the room is not as high as the others. */ tall?: number; /** Beams or arches of its own, or none. */ ribs?: Ribs | false; /** Colour that its shadows lean to. */ shade?: Tint; /** Colour of its air, and haze per metre. */ air?: [Tint, number]; /** Colour of the lamps. */ tone?: Tint; /** What falls from an open sky. */ fall?: 'snow' | 'rain'; /** Walls that belong to no house. */ yard?: Band[]; /** The ground is drawn by somebody else. */ ground?: boolean }
+export interface Paint { wall?: Band[]; floor?: Surf; ceil?: Surf; moldings?: Molding[]; /** Metres from floor to ceiling, where the room is not as high as the others. */ tall?: number; /** Beams or arches of its own, or none. */ ribs?: Ribs | false; /** Posts along its walls, or none. */ frame?: Frame | false; /** What runs under its ceiling and through its floor. */ works?: Works[]; /** Colour that its shadows lean to. */ shade?: Tint; /** Colour of its air, and haze per metre. */ air?: [Tint, number]; /** Colour of the lamps. */ tone?: Tint; /** What falls from an open sky. */ fall?: 'snow' | 'rain'; /** Walls that belong to no house. */ yard?: Band[]; /** The ground is drawn by somebody else. */ ground?: boolean }
 export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; /** 'eye': only cameras keep out of it. */ what: 'wall' | 'floor' | 'ceil' | 'eye' }
 export interface Flight { x: number; y: number; z: number; /** Way up. */ dir: number; len: number; w: number; rise: number; steps: number; out: boolean }
 /** One cell's width of wall, seen from inside a room: where lamps, banners and furniture go. */
@@ -46,8 +49,9 @@ const at = (r: Run, s: number, y: number, d: number): P3 => [r.x + r.dx * s + r.
 export class Shell {
   readonly lattices: Lattice[]; readonly runs: Run[][] = []; readonly boxes: Box[] = []; readonly bays: Bay[] = []; readonly flights: Flight[] = []; readonly rects: Rect[][] = []; readonly pools: Rect[] = []; /** Stairwells that lead out of the top storey, and how high they reach. */ readonly exits: { x0: number; z0: number; x1: number; z1: number; top: number }[] = []
   /** Posts that stand against walls. */ readonly studs: { x: number; z: number; hx: number; hz: number; floor: number }[] = []
+  /** Where a sheet is missing from a wall. */ readonly gaps: { r: Run; s0: number; s1: number; y0: number; y1: number; d: number; s: Surf }[] = []
   readonly rise: number; readonly slab = 0.35; /** Height of the highest room on the top storey. */ readonly most: number
-  constructor(readonly read: Read, readonly skin: Skin, readonly stills: Stills, readonly o: { /** Has a roof at all; places under the sky never do. */ ceil: boolean; outside: boolean; y0: number; /** By room. */ paint: (Paint | undefined)[]; /** Walls, walls and ceilings, or everything but water is drawn by somebody else. */ bare?: 'walls' | 'all' | 'every' }) {
+  constructor(readonly read: Read, readonly skin: Skin, readonly stills: Stills, readonly o: { /** Has a roof at all; places under the sky never do. */ ceil: boolean; outside: boolean; y0: number; /** By room. */ paint: (Paint | undefined)[]; /** Walls, walls and ceilings, or everything but water is drawn by somebody else. */ bare?: 'walls' | 'all' | 'every'; /** How worn it is: sheets are missing here and there. */ wear?: number }) {
     const { storeys } = read, k = skin; this.most = Math.max(k.tall, ...read.rooms.map((r) => this.tall(r.id))); this.rise = storeys.length > 1 ? k.tall + this.slab : this.most; Lighting.gaps.clear()
     this.lattices = storeys.map((s) => new Lattice(s, k.cell, k.thick))
     storeys.forEach((s, f) => {
@@ -81,7 +85,7 @@ export class Shell {
     if (pool) { this.face(r, 0, r.len, y + from, y, 0, k.pool.s); from = 0 }
     for (const [i, b] of bands.entries()) {
       const to = i === bands.length - 1 ? tall : b.to!, d = b.out ?? 0, a = r.left === 'in' ? d : r.left === 'out' ? -d + bevel : 0, z = r.right === 'in' ? -d : r.right === 'out' ? d - bevel : 0
-      this.face(r, a, r.len + z, y + from, y + to, d, b.s)
+      const lost = this.lost(r, b.s, y + from, y + to, d, i, bands.length); this.face(r, a, r.len + z, y + from, y + to, d, b.s, lost)
       if (r.right === 'out') { const S = this.sheet(b.s, r.room), p = at(r, r.len + z, y + from, d), q: P3 = [p[0] + (r.dx - r.nx) * bevel, p[1], p[2] + (r.dz - r.nz) * bevel], u = this.u(r, r.len + z); S.quad(p, q, [q[0], y + to, q[2]], [p[0], y + to, p[2]], [r.nx, 0, r.nz], [u, y + from, u + 0.07, y + from, u + 0.07, y + to, u, y + to], [r.dx, 0, r.dz]) }
       const next = bands[i + 1]; if (next && d > (next.out ?? 0)) this.sweep(r, y, tall, { s: b.s, pts: [[(next.out ?? 0) - 0.02, to], [d, to]] })
       from = to
@@ -90,11 +94,16 @@ export class Shell {
   }
   /** Metres along the wall in world space, so that bricks go on from one face to the next. */
   private u(r: Run, s: number) { return (r.x + r.dx * s) * r.dx + (r.z + r.dz * s) * r.dz }
+  /** One sheet in thirty is gone where a place is worn: never beside a door or in a corner, and only low, where things seldom hang. */
+  private lost(r: Run, s: Surf, y0: number, y1: number, d: number, band: number, of: number) {
+    const wear = this.o.wear ?? 0; if (!s.plate || wear < 0.3 || r.room < 0 || band || r.kind !== FLOOR) return; const w = s.plate[0], first = this.u(r, 0), dir = r.dx + r.dz, top = of > 1 ? y1 : y0 + 1.15
+    for (let k = Math.ceil(Math.min(first * dir, (first + r.len) * dir) / w); k < Math.floor(Math.max(first * dir, (first + r.len) * dir) / w); k++) { const a = (k * w - first * dir) * dir, s0 = Math.min(a, a + w * dir) + 0.05, s1 = s0 + w - 0.1, dice = Math.abs(Math.sin(k * 127.1 + r.x * 31.7 + r.z * 74.7 + r.nx * 9.3) * 43758.55) % 1; if (dice > 0.045 * wear || s0 < 0.4 || s1 > r.len - 0.4 || r.holes.some((h) => s1 > h.s0 - 0.3 && s0 < h.s1 + 0.3)) continue; const q = { r, s0, s1, y0: y0 + 0.16, y1: top - 0.06, d, s }; this.gaps.push(q); gap(this, q); return { ...q, top: 'flat' as HoleTop } }
+  }
   /** A piece of wall with its openings left out. */
-  face(r: Run, a: number, b: number, y0: number, y1: number, d: number, s: Surf) {
+  face(r: Run, a: number, b: number, y0: number, y1: number, d: number, s: Surf, lost?: { s0: number; s1: number; y0: number; y1: number; top: HoleTop }) {
     if (y1 - y0 < 1e-4) return; const S = this.sheet(s, r.room), n: P3 = [r.nx, 0, r.nz], rect = (s0: number, s1: number, l: number, h: number) => { if (s1 - s0 > 1e-4 && h - l > 1e-4) S.quad(at(r, s0, l, d), at(r, s1, l, d), at(r, s1, h, d), at(r, s0, h, d), n, [this.u(r, s0), l, this.u(r, s1), l, this.u(r, s1), h, this.u(r, s0), h]) }
     let x = a
-    for (const h of r.holes) {
+    for (const h of lost ? [...r.holes, lost].sort((p, q) => p.s0 - q.s0) : r.holes) {
       if (h.y1 <= y0 || h.y0 >= y1) continue; rect(x, h.s0, y0, y1); rect(h.s0, h.s1, y0, Math.min(y1, h.y0)); const c = curve(h)
       for (let i = 0; i + 1 < c.length; i++) { const [s0, a0] = c[i], [s1, a1] = c[i + 1], l0 = Math.max(y0, a0), l1 = Math.max(y0, a1); if (y1 - Math.min(l0, l1) < 1e-4) continue; S.quad(at(r, s0, l0, d), at(r, s1, l1, d), at(r, s1, Math.max(y1, l1), d), at(r, s0, Math.max(y1, l0), d), n, [this.u(r, s0), l0, this.u(r, s1), l1, this.u(r, s1), y1, this.u(r, s0), y1]) }
       x = h.s1
@@ -122,7 +131,7 @@ export class Shell {
     const quad = (a: P3, b: P3, e: P3, f: P3, nn: P3, uv: [number, number, number, number, number, number, number, number]) => sign < 0 ? S.quad(a, b, e, f, nn, uv) : S.quad(b, a, f, e, nn, [uv[2], uv[3], uv[0], uv[1], uv[6], uv[7], uv[4], uv[5]]); let v = 0
     if (o.sill) path.push([h.s0, y0])
     for (let i = 0; i + 1 < path.length; i++) { const [s0, a] = path[i], [s1, b] = path[i + 1], len = Math.hypot(s1 - s0, b - a); if (len < 1e-5) continue; const nn: P3 = [along[0] * (b - a) / len, -(s1 - s0) / len, along[1] * (b - a) / len]; quad(P(s0, a, -t), P(s0, a, t), P(s1, b, t), P(s1, b, -t), nn, [-t, v, t, v, t, v + len, -t, v + len]); v += len }
-    if (!o.sill) { const a = P(h.s0, y, -t), b = P(h.s1, y, t); this.sheet(k.floor, -1).slab(Math.min(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[2], b[2]), y, true) }
+    if (!o.sill) { const a = P(h.s0, y, -t), b = P(h.s1, y, t); this.sheet(o.step ?? k.floor, -1).slab(Math.min(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[2], b[2]), y, true) }
     if (!o.frame) return
     // Offsets of the outer edge, mitred where the path bends.
     const F = o.frame, line: [number, number][] = [[h.s0, y0], ...top, [h.s1, y0]].filter((q, i, l) => !i || Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) > 1e-5) as any, outward = (i: number) => { const a = line[i], b = line[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] }, Q = this.sheet(F.s, room)

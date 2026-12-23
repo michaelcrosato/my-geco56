@@ -5,6 +5,7 @@
 // bump relief strength · flat how much of the large blotches is taken away (0..1) · paint how painterly (0..1) · ao, edge
 // shading baked into hollows and rims · sat, con spread of colour and lightness · rough [darkest, lightest] · n size of the normal map
 // · m size of the orm map · metal the source's metal mask is used · cut see-through holes · glow light it gives off · crop [x0, y0, x1, y1]
+// crisp files that much larger, for surfaces seen from very near
 
 /** Defaults for each group; the group's name is the material's `use`. */
 export const GROUPS = {
@@ -17,6 +18,7 @@ export const GROUPS = {
   floor: { tags: 'floor indoor interior room', flat: 0.7, paint: 0.25, ao: 0.4, edge: 0.4, rough: [0.12, 1], n: 512, m: 512 },
   fabric: { tags: 'fabric cloth textile soft', flat: 0.85, paint: 0.1, ao: 0.4, edge: 0.6, rough: [0.45, 1], n: 512, m: 512 },
   metal: { tags: 'metal steel industrial', flat: 0.8, paint: 0.25, ao: 0, edge: 0, rough: [0.08, 1], n: 512, m: 512, metal: true },
+  worn: { tags: 'used worn damaged old dirty interior horror', flat: 0.3, paint: 0, ao: 0.35, edge: 0.25, rough: [0.16, 1], n: 1024, m: 512, soft: 0.45, crisp: 1.35 },
   tech: { tags: 'scifi technology space station spaceship lab', flat: 0.6, paint: 0.15, ao: 0.5, edge: 0.5, rough: [0.15, 1], n: 1024, m: 512, metal: true },
   facade: { tags: 'building city skyscraper windows facade house town', flat: 0, paint: 0, ao: 0.4, edge: 0, rough: [0.08, 1], n: 512, m: 512, metal: true },
   toy: { style: 'toy', tags: 'toy cartoon stylised stylized chunky simple casual low poly', flat: 0, paint: 0, ao: 0.45, edge: 0.5, rough: [0.2, 1], n: 512, m: 512, soft: 1 },
@@ -190,6 +192,29 @@ export const MATERIALS = {
     metal_perforated: ['sheetmetal002', 0.7, '#c4c4c4', 'perforated holes sheet speaker see-through', { cut: 0.5 }],
     chainmail: ['chainmail004', 0.4, '#8a8b8e', 'chain mail armour knight medieval rings', { cutless: true, ao: 0.5, n: 1024 }],
     foil: ['foil001', 1.2, '#d6d6d6', 'foil aluminium crumpled tin wrapper space blanket', { paint: 0 }],
+  },
+  // Interiors that people have used up, at a scale where the chips are seen from half a metre. Paint is kept nearly without colour, so that a tint can give it one.
+  worn: {
+    steel_white_chipped: ['paintedmetal012', 1.7, '#aeaaa0', 'painted steel sheet white cream paint chipped bare metal panel wall door locker', { sat: 0.6 }],
+    steel_pale_rusted: ['paintedmetal010', 1.7, '#a9aba0', 'painted steel sheet pale paint chipped rust panel wall door', { sat: 0.85 }],
+    steel_grey_rusted: ['paintedmetal014', 1.8, '#6f6f68', 'painted steel sheet grey green paint flaking rust panel wall door machine', { sat: 0.7 }],
+    steel_dark_worn: ['rusty_metal_04', 1.8, '#4f443e', 'dark paint worn off steel rust plate boiler tank red brown'],
+    steel_framed_rusted: ['rusty_metal_grid', 2.4, '#7d8478', 'steel wall frames ribs panels rust streaks container bulkhead gate', { sat: 0.7 }],
+    plaster_chipped: ['paintedplaster015', 2.2, '#a5a296', 'plaster paint chipped grey white wall few chips'],
+    plaster_flaking: ['paintedplaster009', 2.2, '#8b8878', 'plaster paint flaking off brick grey green wall', { sat: 0.7 }],
+    plaster_fallen: ['paintedplaster014', 2.4, '#96907f', 'plaster fallen off bricks showing ruined wall'],
+    paint_cracked: ['peeling_painted_wall', 1.7, '#a39d8e', 'paint cracked crackled peeling wall alligator', { sat: 0.3 }],
+    wallpaper_decrepit: ['decrepit_wallpaper', 2, '#7c7060', 'wallpaper torn stained peeling old house wall', { con: 1.25 }],
+    concrete_stained: ['dirty_concrete', 2.4, '#8f8b80', 'concrete stained patched dirty holes bunker wall cellar'],
+    concrete_boarded: ['concrete_wall_007', 2.6, '#8c897e', 'concrete cast boards marks patched bunker wall ceiling', { sat: 0.8, con: 1.2 }],
+    concrete_broken: ['concrete042b', 2.6, '#7c7975', 'concrete broken spalled rusty reinforcement bars bunker wall ceiling'],
+    tiles_cracked: ['tiles133c', 1.8, '#aeb0a6', 'tiles cracked missing dirty joints white bathroom hospital kitchen morgue', { sat: 0.7 }],
+    tiles_grimy: ['worn_tile_floor', 1.6, '#55524a', 'tiles grimy dark floor worn stained kitchen cellar workshop'],
+    vinyl_checker_worn: ['floor_tiles_06', 1.8, '#807b74', 'vinyl linoleum floor checker chequered worn scratched hospital school canteen', { sat: 0.7 }],
+    floor_damaged: ['concrete_floor_damaged_01', 2.6, '#67625a', 'concrete floor damaged stained patches coating worn off workshop cellar'],
+    steel_tread_dirty: ['metal_plate', 1.2, '#5b5a55', 'diamond plate tread steel floor dirty worn walkway', { sat: 0.25, ao: 0.6 }],
+    corrugated_flaking: ['corrugatedsteel003', 2.2, '#9c9a93', 'corrugated steel sheet white paint flaking hut shed roof wall container', { ao: 0.6 }],
+    frost_crust: ['snow013', 1.6, '#c3ccd2', 'frost ice crust rime frozen cold store freezer wall', { ao: 0.6, rough: [0.2, 0.75] }],
   },
   tech: {
     scifi_wall: ['*scifi_wall', 3, null, 'panel plates clean interior corridor light'],

@@ -19460,7 +19460,7 @@
      "doc": "What your own letters in the map mean: { P: (at) => …, B: 'barrel', E: { model: 'skeleton', hp: 20, tag: 'enemy' }, S: 'mark' }."
     },
     "rooms": {
-     "type": "Record<string, string>",
+     "type": "Record<string, string | LevelRoomOptions>",
      "optional": true,
      "doc": "What rooms are for, by a letter you put anywhere inside: { L: 'library', T: 'treasure' }. The rest is chosen to suit the style."
     },
@@ -19628,6 +19628,21 @@
      "type": "string | boolean | ((save: any) => boolean | string)",
      "optional": true,
      "doc": "Return true while it cannot be chosen yet, or better a text that says why: (save) => save.coins >= 10 ? false : 'Find 10 coins'."
+    }
+   }
+  },
+  "LevelRoomOptions": {
+   "doc": "",
+   "props": {
+    "theme": {
+     "type": "string",
+     "optional": false,
+     "doc": "What the room is for: 'morgue'."
+    },
+    "sign": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What the plate over its doors says: 'WARD 3'. In places where people worked it says what the room is for; false for none."
     }
    }
   },

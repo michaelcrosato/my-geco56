@@ -39,7 +39,7 @@ export class Stills {
   constructor(readonly g: Game, readonly surfaces: Surfaces) { this.root.name = 'level'; this.root.matrixAutoUpdate = false }
   /** The sheet that gathers a surface in a room. */
   sheet(s: Surf, room: number, top = false, cast = true): Sheet { const [mat, tint] = this.surfaces.split(s); return this.sheetOf(mat, this.surfaces.tile(s), room, top, cast, tint) }
-  sheetOf(mat: Material, tile: number, room: number, top = false, cast = true, tint?: Color): Sheet { const key = `${mat.uuid}|${room}|${top}|${cast}|${tint ? tint.getHexString() + tint.r.toFixed(2) : ''}`; let x = this.sheets.get(key); if (!x) this.sheets.set(key, x = { s: new Sheet(tile), mat, room, top, cast, tint }); return x.s }
+  sheetOf(mat: Material, tile: number, room: number, top = false, cast = true, tint?: Color): Sheet { const key = `${mat.uuid}|${tile}|${room}|${top}|${cast}|${tint ? tint.getHexString() + tint.r.toFixed(2) : ''}`; let x = this.sheets.get(key); if (!x) this.sheets.set(key, x = { s: new Sheet(tile), mat, room, top, cast, tint }); return x.s }
   /** A box with bevelled edges, centred on x, y, z. */
   box(s: Surf, w: number, h: number, d: number, x: number, y: number, z: number, o: PutOptions & { yaw?: number; round?: number; pitch?: number; roll?: number } = {}) {
     const r = o.round ?? Math.min(0.035, Math.min(w, h, d) * 0.16), tile = this.surfaces.tile(s), key = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r.toFixed(3)},${tile}`; let g = this.boxes.get(key); if (!g) this.boxes.set(key, g = boxGeometry(w, h, d, r, tile))

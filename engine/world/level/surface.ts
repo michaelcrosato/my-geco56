@@ -1,7 +1,8 @@
 // The surfaces buildings are made of: library textures laid in metres over whole walls and floors, with dirt, damp and change of tone.
-import { Color, MeshStandardMaterial, Vector2, Vector4 } from 'three'
+import { Color, MeshStandardMaterial, ShaderChunk, Vector2, Vector3, Vector4 } from 'three'
 import type { Game } from '../../game'
 import { toColor, type Tint } from '../../core/math'
+import { LOOSE, RELIEF, RELIEF_AGE, RELIEF_COLOR, RELIEF_NORMAL, RELIEF_PARS, RELIEF_TINT, reliefStart } from './relief'
 
 export interface Surf {
   /** Library material ('stone_blocks'), a kit's texture ('village/brick'), or nothing for plain paint. */ map?: string
@@ -14,6 +15,8 @@ export interface Surf {
   /** Moss in the damp places, 0..1. */ moss?: number
   /** Paint that flakes off in patches, 0..1, and the colour of what is under it. */ peel?: number; under?: Tint
   /** The green paint of a scanned surface takes the tint; its rust stays rust. */ repaint?: boolean
+  /** Sheets or tiles of this width and height in metres, each another piece of the picture, with a joint this wide between them. */ plate?: [w: number, h: number, joint?: number]
+  /** Runs of rust below bolts and joints, 0..1. */ runs?: number; /** Frost that grows from edges and corners, 0..1. */ frost?: number; /** Dark marks where hands and shoulders pass, 0..1. */ hands?: number
   /** The night sky over a place outside, down to the horizon. */ view?: View
   opacity?: number; both?: boolean; /** Holes where the map is empty. */ cut?: boolean
   /** Only the relief of the map, not its colours: smooth paint on plaster. */ plain?: boolean
@@ -38,14 +41,15 @@ normal = normalize( ( viewMatrix * vec4( normalize( trN + vec3( 0.0, a.y, a.x ) 
 /** Makes (once) the three.js material of a surface. */
 export class Surfaces {
   private made = new Map<string, MeshStandardMaterial>()
-  constructor(readonly g: Game) {}
+  /** How much detail: 0 plain, 0.6 without depth, 1 all. */ readonly fine: { readonly value: number }
+  constructor(readonly g: Game) { this.fine = { get value() { return { low: 0, medium: 0.6 }[g.render.quality.name] ?? 1 } } }
   get(s: Surf): MeshStandardMaterial {
     const key = JSON.stringify(s); let m = this.made.get(key); if (!m) this.made.set(key, m = this.build(s)); return m
   }
   private splits = new Map<string, [MeshStandardMaterial, Color | undefined]>()
   /** The same surface as a material that others share, and its tint apart, so that all colours of one kind are drawn together. */
   split(s: Surf): [MeshStandardMaterial, Color | undefined] {
-    const key = JSON.stringify(s); let x = this.splits.get(key); if (x) return x; const { tint, light, ...rest } = s; this.splits.set(key, x = [this.get(rest), tint === undefined && light === undefined ? undefined : toColor(tint ?? '#ffffff', new Color()).multiplyScalar(light ?? 1)]); return x
+    const key = JSON.stringify(s); let x = this.splits.get(key); if (x) return x; const { tint, light, tile, ...bare } = s, rest = s.plate || s.solid || s.windows ? { ...bare, tile } : bare; /* how large the picture lies is up to the shape, unless it is cut into sheets */ this.splits.set(key, x = [this.get(rest), tint === undefined && light === undefined ? undefined : toColor(tint ?? '#ffffff', new Color()).multiplyScalar(light ?? 1)]); return x
   }
   /** Metres one repeat covers. */
   tile(s: Surf) { return s.tile ?? (s.map ? this.g.assets.meta('material', s.map)?.tile : undefined) ?? 2 }
@@ -60,20 +64,22 @@ export class Surfaces {
       const lib = a.meta('material', s.map), kit = !lib && a.has('texture', s.map); if (!lib && !kit) a.need('material', s.map, 'level style')
       const [c, n, r] = lib ? ['/color', '/normal', '/orm'] : ['', '_n', '_orm']; if (tri) { tri.triMap.value = T(s.map + c); tri.triNor.value = T(s.map + n); tri.triK.value.y = (lib?.bump ?? 1) * (s.bump ?? 1); m.roughness = s.rough ?? lib?.rough ?? 0.9 } else {
       if (!s.plain) m.map = T(s.map + c); m.normalMap = T(s.map + n); const orm = T(s.map + r), metal = s.metal ?? lib?.metal ?? 0
-      if (orm) { m.roughnessMap = m.aoMap = orm; m.roughness = s.rough ?? 1; if (metal) { m.metalnessMap = orm } } m.metalness = metal; m.normalScale = new Vector2(1, 1).multiplyScalar((lib?.bump ?? 1) * (s.bump ?? 1)) }
+      if (orm) { m.roughnessMap = m.aoMap = orm; m.roughness = s.rough ?? 1; if (metal) { m.metalnessMap = orm } } m.metalness = metal; m.normalScale = new Vector2(1, 1).multiplyScalar((lib?.bump ?? 1) * (s.bump ?? 1) * (RELIEF[s.map]?.bump ?? 1)) }
     }
     if (s.glow !== undefined) { toColor(s.glow, m.emissive); m.emissiveIntensity = s.power ?? 2 }
     if (s.opacity !== undefined && s.opacity < 1) { m.transparent = true; m.opacity = s.opacity; m.depthWrite = false }
     if (s.both) m.side = 2
     if (s.cut) m.alphaTest = 0.5
-    const win = s.windows; if (s.grime || s.tone || s.wet || s.moss || s.peel || s.repaint || tri || win) { const un = toColor(s.under ?? '#a39a88', new Color())
-
-      const u = { uRepaint: { value: s.repaint ? 1 : 0 }, uPeel: { value: new Vector4(un.r, un.g, un.b, s.peel ?? 0) }, uSurf: { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }, uDirt: { value: new Color('#3b3226') }, uWin: { value: new Vector4(...(win ?? [1, 1, 0, 0]).slice(0, 4)) }, uWinS: { value: new Vector2(win?.[4] ?? 0, win?.[5] ?? 0) } }, base = m.onBeforeCompile
+    const win = s.windows; const near = !tri && !win && !s.cut && s.map && (RELIEF[s.map] || s.plate || s.runs || s.frost || s.hands) && m.normalMap ? RELIEF[s.map] ?? {} : undefined; if (s.grime || s.tone || s.wet || s.moss || s.peel || s.repaint || tri || win || near) { const un = toColor(s.under ?? '#a39a88', new Color())
+      const k = this.tile(s), n = near?.tiles, own = near && { uPlate: { value: n ? new Vector4(1 / n, 1 / n, 0, near.again ?? n) : s.plate ? new Vector4(s.plate[0] / k, s.plate[1] / k, s.plate[2] ?? 0, 0) : new Vector4(0, LOOSE.test(s.map!) ? 1 : 0, 0, 0) }, uTex: { value: new Vector4(near.from?.[0] ?? 0, near.from?.[1] ?? 0, m.roughnessMap ? near.deep ?? 0 : 0, k) }, uPaint: { value: new Vector4(...(near.paint ?? [0, 0, 0, 0])) }, uKeep: { value: new Vector3(s.runs ?? 0, s.frost ?? 0, s.hands ?? 0) }, uFine: this.fine }
+      const u = { ...own, uRepaint: { value: s.repaint ? 1 : 0 }, uPeel: { value: new Vector4(un.r, un.g, un.b, s.peel ?? 0) }, uSurf: { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }, uDirt: { value: new Color('#3b3226') }, uWin: { value: new Vector4(...(win ?? [1, 1, 0, 0]).slice(0, 4)) }, uWinS: { value: new Vector2(win?.[4] ?? 0, win?.[5] ?? 0) } }, base = m.onBeforeCompile
       m.onBeforeCompile = function (this: any, sh: any, r: any) {
         base.call(this, sh, r); Object.assign(sh.uniforms, u)
         if (tri) { Object.assign(sh.uniforms, tri); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', TRI_COLOR + '\n#include <map_fragment>').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + TRI_NORMAL).replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\nuniform sampler2D triMap; uniform sampler2D triNor; uniform vec2 triK;') }
+        if (near) { const swap = (a: string, b: string) => { sh.fragmentShader = sh.fragmentShader.replace(a, () => b) }; swap('#include <map_fragment>', reliefStart(m.map ? 'vMapUv' : 'vNormalMapUv', !!m.roughnessMap && !m.metalnessMap) + (m.map ? RELIEF_COLOR : '') + '\n#undef USE_MAP\n#include <map_fragment>'); swap('#include <color_fragment>', RELIEF_TINT)
+          swap('#include <normal_fragment_maps>', RELIEF_NORMAL + '\n#include <sf_normal>'); if (m.roughnessMap) { swap('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness; vec4 sfOrm = sfTex( roughnessMap ); roughnessFactor *= sfOrm.g; roughnessFactor = mix( mix( roughnessFactor, 0.95, max( sfSeam, gSfRun * 0.8 ) ), 0.42, gSfFrost );\n#include <sf_rough>'); if (m.metalnessMap) swap('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * sfOrm.b * ( 1.0 - gSfRun ) * ( 1.0 - gSfFrost );'); swap('#include <aomap_fragment>', ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'sfTex( aoMap )')) } }
         if (win) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + WINDOWS)
-        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + EXTRA_PARS)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + EXTRA_PARS + (near ? RELIEF_PARS : ''))
           .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
 { float rpG = uRepaint * max( smoothstep( -0.01, 0.05, diffuseColor.g - diffuseColor.r ),
 #ifdef USE_FOG
@@ -97,12 +103,12 @@ export class Surfaces {
     if ( uSurf.w > 0.0 ) { float ms = uSurf.w * smoothstep( 0.42, 0.72, big * 0.7 + max( low, side ) * 0.45 + fine * 0.18 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.09, 0.135, 0.035 ) * ( 0.6 + 0.9 * fine ), ms * 0.8 ); }
     if ( uPeel.w > 0.0 ) { vec2 pq = q + ( vec2( sfNoise( q * 9.0 ), sfNoise( q * 9.0 + 31.0 ) ) - 0.5 ) * 0.09; float pn = sfNoise( pq * 1.9 + 13.0 ) * 0.5 + sfNoise( pq * 5.3 ) * 0.3 + sfNoise( pq * 15.0 ) * 0.14 + sfNoise( pq * 40.0 ) * 0.06, pt = 1.0 - uPeel.w * ( 0.14 + 0.72 * worn ), pw = 0.028 + fwidth( pn ); gSfPeel = smoothstep( pt - pw, pt + pw, pn );
       vec3 un = uPeel.rgb * ( 0.7 + 0.35 * fine + 0.2 * sfNoise( q * 24.0 ) ); un = mix( diffuseColor.rgb * 0.66, un, 0.45 ) * ( 1.0 - 0.18 * smoothstep( pt + 0.06, pt, pn ) ); diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - 0.1 * worn ), un, gSfPeel * 0.9 ); }
-    if ( uSurf.z > 0.0 && up > 0.5 ) gSfWet = uSurf.z * smoothstep( 0.5, 0.56, big * 0.86 + ( 1.0 - fine ) * 0.1 + side * 0.05 ); diffuseColor.rgb *= 1.0 - 0.45 * gSfWet; }
+    if ( uSurf.z > 0.0 && up > 0.5 ) gSfWet = uSurf.z * smoothstep( 0.5, 0.56, big * 0.86 + ( 1.0 - fine ) * 0.1 + side * 0.05 ); diffuseColor.rgb *= 1.0 - 0.45 * gSfWet; ${near ? RELIEF_AGE + '\n' : ''}}
 #endif`)
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( mix( roughnessFactor, 0.95, gSfPeel ), 0.06, gSfWet );')
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( mix( normal, nonPerturbedNormal, gSfWet * 0.94 ) );\n#ifdef USE_FOG\n if ( uPeel.w > 0.0 ) { vec3 pX = dFdx( - vViewPosition ), pY = dFdy( - vViewPosition ), pA = cross( pY, nonPerturbedNormal ), pB = cross( nonPerturbedNormal, pX ); float pD = dot( pX, pA ); vec2 pH = vec2( dFdx( gSfPeel ), dFdy( gSfPeel ) ) * - 0.0035; vec3 pG = sign( pD ) * ( pH.x * pA + pH.y * pB ); normal = normalize( max( abs( pD ), 1e-9 ) * normal - pG ); }\n#endif')
+          .replace(near && m.roughnessMap ? '#include <sf_rough>' : '#include <roughnessmap_fragment>', (near && m.roughnessMap ? '' : '#include <roughnessmap_fragment>') + '\nroughnessFactor = mix( mix( roughnessFactor, 0.95, gSfPeel ), 0.06, gSfWet );')
+          .replace(near ? '#include <sf_normal>' : '#include <normal_fragment_maps>', (near ? '' : '#include <normal_fragment_maps>') + '\nnormal = normalize( mix( normal, nonPerturbedNormal, gSfWet * 0.94 ) );\n#ifdef USE_FOG\n if ( uPeel.w > 0.0 ) { vec3 pX = dFdx( - vViewPosition ), pY = dFdy( - vViewPosition ), pA = cross( pY, nonPerturbedNormal ), pB = cross( nonPerturbedNormal, pX ); float pD = dot( pX, pA ); vec2 pH = vec2( dFdx( gSfPeel ), dFdy( gSfPeel ) ) * - 0.0035; vec3 pG = sign( pD ) * ( pH.x * pA + pH.y * pB ); normal = normalize( max( abs( pD ), 1e-9 ) * normal - pG ); }\n#endif')
       }
-      m.customProgramCacheKey = () => tri ? 'geco-rock' : win ? 'geco-facade' : 'geco-surface'
+      m.customProgramCacheKey = () => tri ? 'geco-rock' : win ? 'geco-facade' : near ? `geco-relief-${m.map ? 1 : 0}${m.roughnessMap ? 1 : 0}${m.metalnessMap ? 1 : 0}` : 'geco-surface'
     }
     return m
   }
