@@ -68,7 +68,7 @@ const search: BrainState = {
     // Where it was last seen, a little further the way it went, then around there.
     b.mem.to ??= b.mem.spots === 0 ? b.last.clone().addScaledVector(b.senses.heading, 0.5) : b.g.nav.random(b.last, 5 + b.mem.spots * 2, { as: b.e })
     if (!b.mem.to || b.e.dist(b.mem.to) < 1.3 || (b.e.legs.short && b.t > 1)) { b.mem.to = null; b.mem.spots++; b.mem.pause = 1.1; b.mem.yaw = b.e.yaw; b.e.stop(); if (b.mem.spots > 4) b.senses.set('calm'); return }
-    b.e.goTo(b.mem.to, { near: 1.2, walk: b.mem.spots > 0 })
+    b.e.goTo(b.mem.to, { near: 1.2, walk: b.mem.spots > 0 || b.led })
   },
 }
 const base: States = { idle, look, search }
@@ -255,7 +255,7 @@ export const KINDS: Record<string, KindDef> = {
         if (b.level === 'alert') return 'fight'; if (b.level === 'calm') return 'idle'; const h = b.heard; if (b.t < 16) b.senses.since = b.g.time
         // A loud step close by gives you away.
         if (h?.by && h.loud > 0.62 && b.hostile(h.by)) { b.senses.tell(h.by); b.senses.sees = false; return 'fight' }
-        if (b.t < 0.7) { b.face(b.last, 7); return } if (b.e.dist(b.last) > 1.2 && !b.e.legs.short) { b.mem.there = 0; b.e.goTo(b.last, { near: 0.9, speed: b.e.legs.speed * (h && h.loud > 0.4 ? 0.75 : 0.4) }); return }
+        if (b.t < 0.7) { b.face(b.last, 7); return } if (b.e.dist(b.last) > 1.2 && !b.e.legs.short) { b.mem.there = 0; b.e.goTo(b.last, { near: 0.9, speed: b.e.legs.speed * (h && h.loud > 0.4 && !(b.led && b.e.dist(b.last) > 8) ? 0.75 : 0.4) }); return }
         b.e.legs.stop(); b.mem.there += dt; peer(b, b.e.yaw); if (b.mem.there > 3) { b.senses.set('calm'); return 'idle' }
       } },
       fight(b) { const out = over(b); if (out) return out; const h = b.heard; if (h && b.g.time - h.time < 0.4) b.senses.seenAt = b.g.time; if (b.dist < b.o.range * 0.85 && b.sees && b.attack()) return 'swing'; if (b.sees) pursue(b, b.o.range * 0.4); else { b.e.goTo(b.last, { near: 0.8 }); if (b.e.dist(b.last) < 1.1 && b.senses.unseen > 0.8) { b.senses.set('lost'); return 'search' } } },

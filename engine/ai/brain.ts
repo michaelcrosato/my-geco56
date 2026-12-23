@@ -71,6 +71,10 @@ export interface BrainOptions {
   notice?: number
   /** Seconds it goes on hunting somebody it no longer sees. Default 5. */
   memory?: number
+  /** Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, never in the first minute, right after a checkpoint, a new room or a paper. Default true in the look horror, for all but bosses and what g.waves and g.spawner send. */
+  hunts?: boolean
+  /** Without mercy: no rhythm in the look horror, it hunts from the first second on. For a chase you stage yourself. */
+  relentless?: boolean
   /** Shows on the ground what it sees, stopped by walls and coloured by its mood. For sneaking games. */
   cone?: boolean
   /** Shows ? over its head when it grows suspicious and ! when it has seen somebody. */
@@ -124,6 +128,7 @@ export class Brain {
   /** 0..1. */ skill: number
   /** The kind it was made from. */ kind: string
   on = true
+  /** @internal sent by waves or a spawner: it comes for a fight */ arena = false
   /** The options the game gave, without the defaults. */ asked: BrainOptions = {}
   private was = ''; private timers = new Map<string, number>(); private dazed = 0; private waits: { at: number; go: () => void; state: string; run: unknown }[] = []
   /** @internal */ act: { until: number; hit: number; done: boolean; run: () => void } | null = null
@@ -136,7 +141,7 @@ export class Brain {
     if (o.skill === undefined && ai.chosen && !(e.team && g.players.some((p) => p.entity?.team === e.team))) { const k = this.skill - 0.5; o.damage = +(o.damage * (1 + (k > 0 ? 0.75 : 1) * k)).toFixed(2); o.hearing *= 1 + 0.9 * k }
     this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now) => this.mood(now))
     this.arts = (o.attacks ?? []).map((a) => attackOf(a, `The brain of ${e.label}`)); e.on('stun', (s) => { this.cancel(); this.daze(typeof s === 'number' ? s : 1) })
-    e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.hostile(x)) this.senses.tell(x) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
+    e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.hostile(x) && (!this.led || ai.pace.awake(this))) this.senses.tell(x) }); e.on('attack', (x: any) => { if (this.led && x?.player) this.after(0.45, () => { if (ai.pace.now === this) ai.pace.leave() }) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
   }
 
   // ---- what it knows ----
@@ -151,6 +156,8 @@ export class Brain {
   size(t: any): number { return radiusOf(t) }
   /** Would it harm this entity? */
   hostile(x: any) { return this.ai.foesOf(this).includes(x) }
+  /** @internal follows the rhythm of fear */ get led() { return this.ai.pace.leads(this) }
+  /** @internal */ get idleState() { return this.states.idle ? 'idle' : this.def.start ?? this.o.start ?? this.state }
   /** Is it in the target's view, or near the middle of the screen of the player who steers the target? */
   get watched() { const t = this.target; return !t || this.ai.inView(t, this.e) }
 
@@ -238,7 +245,7 @@ export class Brain {
   }
   private look?: string; private arms?: any
   private hurt(i: any) {
-    if (!this.on) return; const by = i.from as Entity | undefined; this.dazed = Math.max(this.dazed, i.soft ? 0 : Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
+    if (!this.on) return; const by = i.from as Entity | undefined; if (by && (by as any).player && this.led) this.senses.shut = !this.ai.pace.roused(this); this.dazed = Math.max(this.dazed, i.soft ? 0 : Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
     if (!i.soft && this.kind !== 'boss' && i.amount >= (this.o.poise ?? 0.25) * this.e.maxHp && this.e.hp > 0) {
       if (this.run) { this.cancel(); this.daze(0.45) } else if (this.act && !this.act.done) { this.act = null; const T = (this.e as any)._fightT; if (T) T.broke++; if ((this.e as any).rooted !== undefined) (this.e as any).rooted = 0.45; this.daze(0.5); this.cool('attack', 0.7) } // the blow it was drawing back for does not come
     }
@@ -246,12 +253,13 @@ export class Brain {
   }
   /** @internal */ tick(dt: number) {
     const e = this.e; if (!this.on || !e.alive || e.parent) return
-    this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt; if ((this.g.clock.tick + e.id) % 40 === 0) this.look = wear(e, this.level, !!this.def.peaceful, this.look)
+    const led = this.led; this.senses.shut = led && !this.ai.pace.awake(this); this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt; if ((this.g.clock.tick + e.id) % 40 === 0) this.look = wear(e, this.level, !!this.def.peaceful, this.look)
     if ((e as any).gun) this.arms = level(e, this.level === 'alert' && !this.def.peaceful || !!this.act, this.arms)
     if (this.act) { const a = this.act; if (!a.done && this.g.time >= a.hit) { a.done = true; guard(`${e.label} attack`, a.run) } if (this.g.time >= a.until) this.act = null }
     if (this.waits.length) { const due = this.waits.filter((w) => w.at <= this.g.time + 1e-9); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); for (const w of due) w.go() } }
     if (this.arts.length && this.kind !== 'boss' && !this.act && this.level === 'alert' && this.target && (this.next < 0 || (this.g.clock.tick + e.id) % 90 === 0)) this.choose()
     if (this.o.tick) guard(`${e.label} brain`, () => this.o.tick!(this, dt)); if (!this.on) return
+    if (led && this.ai.pace.steer(this, dt)) return
     const s = this.states[this.state], fn = typeof s === 'function' ? s : s?.tick; if (!fn) return
     let to: unknown; try { to = fn(this, dt) } catch (x) { guard(`state "${this.state}" of ${e.label}`, () => { throw x }) } if (typeof to === 'string' && to !== this.state && this.on) this.go(to)
   }

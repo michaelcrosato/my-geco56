@@ -26,7 +26,7 @@ const local = (g: Game, e: unknown) => g.players.find((p) => p.entity === e && p
 /** What it was made from, whatever the game calls it. */
 const nameOf = (e: any): string => e.modelName ?? e.name ?? ''
 /** Its cry: the creature's own voice, a moan of the dead, a growl of beasts; people have none. */
-function cry(g: Game, e: any): [string, number] | undefined {
+export function cry(g: Game, e: any): [string, number] | undefined {
   const own = VOICES[nameOf(e)]; if (own && g.assets.has('sfx', own[0])) return own
   if (own || /zombie|undead|ghoul|skeleton|mummy/.test(nameOf(e))) return ['moan', own ? 0.8 : 1.15]
   if (/wolf|bear|dog|hound|lion|beast|monster|demon|ogre|troll|orc|goblin/.test(nameOf(e)) || e._pose) return ['growl', clamp(1.7 / (e.height ?? 1.7), 0.75, 1.7)]

@@ -10537,6 +10537,16 @@
      "optional": true,
      "doc": "Seconds it goes on hunting somebody it no longer sees. Default 5."
     },
+    "hunts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, never in the first minute, right after a checkpoint, a new room or a paper. Default true in the look horror, for all but bosses and what g.waves and g.spawner send."
+    },
+    "relentless": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Without mercy: no rhythm in the look horror, it hunts from the first second on. For a chase you stage yourself."
+    },
     "cone": {
      "type": "boolean",
      "optional": true,

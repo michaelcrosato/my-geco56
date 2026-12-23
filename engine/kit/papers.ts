@@ -62,7 +62,7 @@ export const papersPlugin: Plugin = {
     }
     g.read = (o) => {
       check(o, 'ReadOptions', 'g.read'); pickNamed(LOOKS, o.look ?? 'note', 'look', 'g.read()'); if (o.keep !== false) { const all = papers(g); if (!all.some((p) => p.title === o.title && p.text === o.text)) { const me = g.player?.entity; all.push({ ...o, at: g.time, where: me && [me.pos.x, me.pos.y, me.pos.z] }) } }
-      if (g.demo) return Promise.resolve(); if (g.net?.status && g.net.status !== 'off') { show(o); return Promise.resolve() /* nobody else waits for a reader */ } return new Promise((done) => { show(o, done) })
+      if (g.demo) return Promise.resolve(); if (g.net?.status && g.net.status !== 'off') { show(o); g.emit('paper', o); return Promise.resolve() /* nobody else waits for a reader */ } return new Promise((done) => { show(o, () => { g.emit('paper', o); done() }) })
     }
     g.map = () => {
       const S = g.ui.shell; if (!hasPlan(g)) { S.sheet(S.word('map'), `<p>${S.word('nomap')}</p>`, { cls: 'ui-journal' }); return }
