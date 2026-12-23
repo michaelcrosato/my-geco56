@@ -55,6 +55,10 @@ test('--each levels: every level, every mode without levels, each in its own sce
   for (const x of ['play story one', 'cave story two', 'play endless ', 'track race 1', 'track race 2']) assert.ok(out.includes(`     ${x}\n`), `${x} in\n${out}`)
   const seeds = (await geco('play', dir, "t.log('the same words from every run, which are long enough to be worth it')", '--seeds', '1-3', '--quality', 'low')).out; assert.match(seeds, /3 of 3/); assert.equal(seeds.match(/the same words/g).length, 1); assert.equal(seeds.match(/as in seed 1/g).length, 2)
 })
+test('a game that was busy with something long goes on after the tools looked where it is', async () => {
+  const s = await open(make(LEVELS, DATA), { sees: false }), long = s.page.evaluate(() => 3n ** 450000000n > 5n); await new Promise((r) => setTimeout(r, 200)); await s.whereStuck(undefined, false) // the browser can stop the page only after the long sum
+  assert.equal(await Promise.race([long.then(() => s.page.evaluate(() => 'answers')), new Promise((r) => setTimeout(() => r('held for ever'), 60000).unref())]), 'answers'); await s.close()
+})
 test('check names every name that nobody knows, before the game stumbles over the first', async () => {
   const dir = make(`import { game } from 'geco'\ngame({ title: 'Names', play(g) {\n  g.plane({ size: 20 }); if (g.time > 99) { g.prop('barrle', { pos: [1, 1] }); g.sfx('jmup'); g.fx('explosoin', [0, 0]) }\n  g.sfx('jump'); g.fx('hearts', [0, 0]); if (g.time > 99) g.win()\n} })\n`), { out } = await geco('check', dir)
   assert.match(out, /Unknown names, 3/); assert.match(out, /g\.prop\('barrle'\) {2}\S+main\.ts:3 {2}close: barrel/); assert.match(out, /g\.sfx\('jmup'\)/); assert.match(out, /g\.fx\('explosoin'\).*explosion/); assert.ok(!/'jump'|'hearts'/.test(out), out)

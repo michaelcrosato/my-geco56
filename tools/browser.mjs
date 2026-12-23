@@ -80,8 +80,9 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
   await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' || device === 'tv' ? 'high' : 'medium', catalog, ...tool })
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
   /** Where the game's code is just now: 'main.ts:42  while (true) {'. Empty if it is not in the game's code. stop: ends what is running. */
+  let asks; spy?.on('Debugger.paused', (at) => { if (asks) asks(at); else spy.send('Debugger.resume').catch(() => {}) }) // a pause that comes late, after a long piece of drawing: nobody waits for it, and the game must go on
   const whereStuck = async (also, stop = true) => {
-    const paused = new Promise((r) => { spy.once('Debugger.paused', r); setTimeout(() => r(null), 4000).unref() }); spy.send('Debugger.pause').catch(() => {}); const at = await paused; if (!at) return ''
+    const at = await new Promise((r) => { asks = r; setTimeout(() => r(null), 4000).unref(); spy.send('Debugger.pause').catch(() => {}) }); asks = undefined; if (!at) return ''
     const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), own = m && at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]).find(([file]) => file.startsWith(built.game.dir))
     if (stop) spy.send('Runtime.terminateExecution').catch(() => {}); spy.send('Debugger.resume').catch(() => {}); return own ? `${path.relative(process.cwd(), own[0])}:${own[1]}  ${fs.readFileSync(own[0], 'utf8').split('\n')[own[1] - 1]?.trim().slice(0, 140)}` : other ?? ''
   }
