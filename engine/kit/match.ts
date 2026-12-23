@@ -144,7 +144,7 @@ export class Match {
     const who = p.entity as any; if (who?._ob && who.alive) guard('match faces', () => { ui.studio.face(el, who).spin = false })
   }
   /** Whoever plays alone against the computer is you. */
-  private you(p: Player) { return !p.bot && p.local && /^Player \d+$/.test(p.name) && this.g.players.every((q) => q === p || q.bot) }
+  private you(p: Player) { return !p.bot && p.local && /^(Player|CPU) \d+$/.test(p.name) && this.g.players.every((q) => q === p || q.bot) }
   private call(p: Player) { return this.you(p) ? 'You' : p.name }
   /** Everybody's portrait, taken once at the start of a round. */
   private portraits() {
