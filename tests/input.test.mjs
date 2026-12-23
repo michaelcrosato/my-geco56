@@ -222,6 +222,13 @@ test('the touch button says what can be used, and steps aside in cutscenes', asy
   await s.eval((g) => { g.filming = false; g.inputs.button('interact', { show: false }) }); await steps(s, 1); assert.equal(await shown(), true); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 2); await s.eval((g) => g.restart(0)); await steps(s, 3); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 3, 'a new scene has all its buttons'); await fine(s)
 })
 
+test('a button that is known loses its name, but never the word for what can be done here', async () => {
+  const s = await start(`{ attack: true, interact: true }`, { device: 'phone' }), offer = (label) => s.eval((g, l) => g.emit('usable', g.player, l && { label: l, action: 'interact' }), label)
+  const reads = () => s.page.evaluate(() => { const e = document.querySelectorAll('.g-btn span')[1]; for (const a of e.getAnimations()) a.finish(); return +getComputedStyle(e).opacity > 0.5 ? e.textContent : '' })
+  await steps(s, 2); const at = await spot(s, 'interact'), tap = async () => { await s.page.touchscreen.tap(...at); await steps(s, 2) }; assert.equal(await reads(), 'Use'); for (let i = 0; i < 3; i++) await tap(); assert.equal(await reads(), '')
+  await offer('Hide'); assert.equal(await reads(), 'Hide'); await tap(); await offer('Get out'); assert.equal(await reads(), 'Get out'); await s.eval((g) => g.inputs.devices.touch.build(true)); assert.equal(await reads(), 'Get out', 'also when the buttons are made anew'); await offer(null); assert.equal(await reads(), ''); await fine(s)
+})
+
 test('on touch the free space is a button when there is nothing to look at', async () => {
   const tap = async (s, x, y) => { await s.page.touchscreen.tap(x, y); await steps(s, 4); return (await log(s)).filter((l) => l[0] === '+') }
   const one = await start(`{ move: false, look: false, jump: true }`, { device: 'phone', camera: `'side'` }); await steps(one, 2); assert.deepEqual([await tap(one, 100, 80), await tap(one, 500, 300)], [['+jump'], ['+jump']]); await fine(one)
@@ -301,6 +308,15 @@ test('prompts and help show the device in use, with the letters of the layout', 
   const html = () => s.page.evaluate(() => document.getElementById('prompt').innerHTML); assert.match(await html(), />Space</); await pad(0, { buttons: { 3: 1 } }); await steps(s, 1); assert.match(await html(), /g-pad xbox a/, 'the prompt already on the page changes'); await pad(0, null)
   await s.page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'z' }))); await s.page.evaluate(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'z' }))); assert.match(await html(), />Z</, 'a French keyboard')
   assert.deepEqual((await s.eval((g) => g.inputs.help())).map((r) => [r.action, r.label]), [['move', 'Move'], ['look', 'Look'], ['jump', 'Jump'], ['attack', 'Attack'], ['sprint', 'Sprint'], ['pause', 'Pause']]); assert.deepEqual((await s.eval((g) => g.inputs.options())).map((o) => o.id), ['sensitivity', 'invert']); await fine(s)
+})
+
+test('a stick to press shows which of the two it is, on every controller', async () => {
+  const s = await start(`{ sprint: true, crouch: true }`), pad = await pads(s)
+  for (const id of ['Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)', 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)']) {
+    await pad(0, { id, buttons: { 0: 1 } }); await steps(s, 2); const [move, look, sprint, crouch] = await s.eval((g) => ['move', 'look', 'sprint', 'crouch'].map((n) => { const e = document.createElement('p'); e.innerHTML = g.glyph(n); return [e.textContent, e.innerHTML.replace(/data-g="\w+"/, '')] }))
+    assert.deepEqual([move[0], look[0], sprint[0], crouch[0]], ['L', 'R', 'L', 'R']); assert.equal(new Set([move, look, sprint, crouch].map((x) => x[1])).size, 4, 'moving a stick is not pressing it'); await pad(0, null)
+  }
+  await fine(s)
 })
 
 test('steps are bytes: the same bytes play the same for someone else, and code can point and tap', async () => {

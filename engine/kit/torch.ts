@@ -76,8 +76,10 @@ void main() { float z = clamp( vZ / uL, 0.0, 1.0 ), rim = pow( abs( dot( normali
     if (!c.alive) { // it lies on the floor and shines on whoever did it
       l.pos.set(c.pos.x + cos * 0.35, c.pos.y + 0.14, c.pos.z - sin * 0.35); if (by) l.dir.set(by.pos.x, by.pos.y + 1.1, by.pos.z).sub(l.pos).normalize(); l._f = this.level * 0.3 }
     const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = l.waits ? E * o * o * 0.05 : E * 0.0008 * Math.min(D, 6) ** 1.4; b._f = 1 }
+    // Close to a wall it hangs right beside the hands, and would show every fold of a sleeve in black and white. It never shines on them more strongly than from a metre away; what else comes back to them is even.
+    if (fp) { const k = 1 - clamp((D - 0.6) / 1.8); if (!l.waits) b.power *= Math.min(1, _a.copy(eye).addScaledVector(aim, 0.25).distanceToSquared(b.pos)); fp.lighten(b.enabled ? 0.12 * this.level * k * k * (3 - 2 * k) : 0) }
     const H = this.haze; if (H) { if (H.parent !== g.scene) g.scene.add(H); H.visible = this.level > 0.02 && c.alive; H.position.copy(l.pos); H.lookAt(_a.copy(l.pos).add(l.dir)); (H.material as ShaderMaterial).uniforms.uK.value = this.level * clamp(this.near / 4, 0.12, 1) * Math.sqrt(open) }
     const M = this.motes; if (M) { const late = g.render.pipeline.late; if (M.parent !== late) late.add(M); const u = (M.material as ShaderMaterial).uniforms; M.visible = this.level > 0.02; u.uK.value = this.level * clamp(this.near / 3, 0.2, 1) * 8 * this.power; u.uAt.value.copy(l.pos); u.uDir.value.copy(l.dir) }
   }
-  remove() { this.lamp.remove(); this.bounce.remove(); this.body.removeFromParent(); for (const m of [this.haze, this.motes]) if (m) { m.removeFromParent(); m.geometry.dispose(); (m.material as ShaderMaterial).dispose() } this.gauge?.remove() }
+  remove() { this.who._fp?.lighten(0); this.lamp.remove(); this.bounce.remove(); this.body.removeFromParent(); for (const m of [this.haze, this.motes]) if (m) { m.removeFromParent(); m.geometry.dispose(); (m.material as ShaderMaterial).dispose() } this.gauge?.remove() }
 }

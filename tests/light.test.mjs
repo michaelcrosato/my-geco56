@@ -47,6 +47,7 @@ test('a torch is the brightest thing in the dark, white, reaches far, and neithe
   for (const far of [0.5, 1.2, 2.2]) {
     await s.eval((g, far) => { const l = g.state.l, r = l.roomAt(l.find('S')[0]), h = g.state.h; h.pos.set(l.cells ? r.min.x + (r.max.x - r.min.x) * 0.42 : 0, 0, r.max.z - far); h.yaw = 0; g.camera.yaw = 0; g.camera.pitch = 0 }, far); await s.run(1.2); const c = await mid(), y = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
     assert.ok(y > 70 && y < 238, `a wall ${far} m away is ${y.toFixed(0)} of 255`); assert.ok(Math.min(...c) > Math.max(...c) * 0.6, `the beam has a colour: ${c.map(Math.round)}`)
+    const hands = await s.eval((g) => { const T = g.state.torch, c = g.camera.three; return T.bounce.power / T.who.aim.clone().multiplyScalar(0.25).add(c.position).distanceToSquared(T.bounce.pos) }); assert.ok(hands < 0.1, `what the wall throws back burns the hands ${far} m before it: ${hands.toFixed(2)}`)
   }
   assert.equal(await s.eval((g) => g.render.lamps.filter((x) => x.cone).length), 1, 'one light draws beam and spill'); assert.deepEqual(await s.errors(), []); await s.close()
 })

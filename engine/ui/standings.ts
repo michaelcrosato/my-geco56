@@ -52,8 +52,13 @@ export class Standings {
       ui.face(e.querySelector<HTMLElement>('.face')!, from === undefined && r.who || r.name, r.color, r.name); el.appendChild(e); return e
     })
     const old = [...rows].map((r, i) => ({ i, at: r.was ?? r.place })).sort((a, b) => a.at - b.at || a.i - b.i), sound = moves && rows.some((r) => r.was !== undefined && r.was > r.place)
-    return { fit: () => {
-      el.classList.remove('tight'); if (el.scrollHeight > el.clientHeight + 3) el.classList.add('tight'); return el.scrollHeight <= el.clientHeight + 3
+    const over = () => el.scrollHeight > el.clientHeight + 3
+    return { /** Makes the rows as low as it takes for all of them to stand there. first: only a little, because the room around may still give way. False: some are out of sight. */ fit: (first = false) => {
+      el.classList.remove('tight', 'over'); el.style.removeProperty('--row'); if (!over()) return true; el.classList.add('tight'); if (!over()) return true; if (first) return false
+      const c = getComputedStyle(el), px = (v: string) => parseFloat(v) || 0, rest = px(c.paddingTop) + px(c.paddingBottom) + px(c.rowGap) * (rows.length - 1), n = rows.length
+      for (let i = 0; i < 3 && over(); i++) el.style.setProperty('--row', `${Math.max(22 * ui.u, Math.floor((el.clientHeight - rest) / n))}px`) /* what stands around it takes some of the room back */; el.classList.toggle('over', over()); return !over()
+    }, /** Up and down show the rows that are out of sight. True when there were some that way. */ scroll: (m: string) => {
+      const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (!d || (d < 0 ? el.scrollTop : el.scrollHeight - el.clientHeight - el.scrollTop) < 4) return false; el.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true
     }, slide: () => {
       old.forEach(({ i }, from) => { const d = made[from].offsetTop - made[i].offsetTop; made[i].animate?.(d ? [{ transform: `translateY(${d}px)` }, { transform: `translateY(${d}px)`, offset: 0.5 }, { transform: 'none' }] : [{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: d ? 1100 : 380 + i * 50, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'backwards' }) }); if (sound) ui.later(0.55, () => ui.sound('ui_move'))
     } }

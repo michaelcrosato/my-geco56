@@ -36,6 +36,17 @@ test('visits are followed by peace, a blow ends one, and difficulty stretches it
   }
   assert.ok(of(hard, 'sign').length > of(normal, 'sign').length, `more on Hard: ${of(hard, 'sign').length}, ${of(normal, 'sign').length}`)
 })
+test('a calm hunter with somebody in its only doorway neither treads on the spot nor stands there like a statue, and harms nobody before its time', async () => {
+  for (const [seed, who, room] of [[1, 'real_gaunt', '#.....##'], [2, 'real_husk', '#.....##'], [3, 'real_gaunt', '#..#####']]) {
+    const s = await play(`const l = g.level(['########', '${room}', '${room}', '${room}', '##+#####', '#......#', '#......#', '########'].join('\\n'), { style: 'asylum', dress: 0 }), S = g.state; const hero = S.hero = g.character('real_nurse_f', { pos: l.at(2, 4), control: true, camera: 'first', hp: 100 }); S.it = g.character('${who}', { pos: l.at(1, 1), hp: 200, team: 'foe', tag: 'enemy', brain: 'melee' })`, { config: config(), tool: { seed } })
+    const r = await s.eval(async (g) => {
+      const { it, hero } = g.state, at = hero.pos.clone(), was = [], out = { treads: 0, stands: 0, path: 0, close: 0 }; let treads = 0, stands = 0; g.player.input.set({ move: [0, 1] }); await window.__geco.run(0.05); g.player.input.set({ move: [0, 0] })
+      for (let i = 0; i < 550; i++) { await window.__geco.run(0.1); hero.pos.copy(at); const p = it.pos.clone(), q = was[0] ?? p; was.push(p); if (was.length > 10) was.shift(); out.path += p.distanceTo(was.at(-2) ?? p); if (it.dist(hero) < 2.6) out.close += 0.1; const on = it.legs.moving; treads = on && was.length > 9 && p.distanceTo(q) < 0.3 ? treads + 0.1 : 0; stands = on ? 0 : stands + 0.1; out.treads = Math.max(out.treads, treads); out.stands = Math.max(out.stands, stands) }
+      return { ...out, level: it.brain.level, hp: hero.hp, t: g.time }
+    }), what = `${who}, seed ${seed}: ${JSON.stringify(r)}`; if (process.env.PACE) console.log(what)
+    assert.ok(r.treads < 1.7, `walks on the spot: ${what}`); assert.ok(r.stands < 9, `stands still: ${what}`); assert.ok(r.path > 15, `goes about: ${what}`); assert.ok(r.close < 12, `leaves them room: ${what}`); assert.deepEqual([r.level, r.hp], ['calm', 100], what); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
 test('relentless knows no mercy, hunts brings the rhythm elsewhere, waves do not wait', async () => {
   const at = (look, brain, more = '') => play(`g.plane({ size: [80, 0, 80] }); const hero = g.state.hero = g.character('soldier_m', { pos: [0, 0], control: true, camera: 'first', hp: 1e5 }); ${more || `g.state.it = g.character('real_gaunt', { pos: [0, 9], rot: Math.PI, hp: 99, team: 'foe', brain: ${brain} })`}`, { config: `look: '${look}'` })
   const level = async (s) => { await s.run(4); const v = await s.eval((g) => g.ai.brains.map((b) => b.level)); assert.deepEqual(await s.errors(), []); await s.close(); return v }

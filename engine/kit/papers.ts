@@ -10,6 +10,7 @@ import { toVec, type Place } from '../core/math'
 import { lay, loose, wallNear } from './devices'
 import { askCode, CODE_CSS, online } from './code'
 import { glint } from './supplies'
+import type { Layer } from '../ui/nav'
 
 export interface ReadOptions {
   title?: string
@@ -97,8 +98,10 @@ export const papersPlugin: Plugin = {
       g.use(e, { label: label ?? (thing ? 'Look at it' : 'Read'), r: 2.4, run: (who) => { if (online(g)) { if (who.player?.local) void g.read(page as ReadOptions); if (first) { first = false; dull?.(); then?.(who) } return } void g.read(page as ReadOptions).then(() => { if (first) { first = false; dull?.(); then?.(who) } }) } }); return e
     }
     g.code = (o) => askCode(g, o)
+    /** Keys of the game that go on working over a sheet: the one that opened it closes it. */
+    const keys = (l: Layer, does: Record<string, () => void>) => { const press = l.press; l.press = (m, from, p) => { const a = m === 'other' && g.inputs.actions.find((x) => does[x.name] && x.keys.includes(from.key ?? '')); if (a) { does[a.name](); return true } return press?.(m, from, p) } }
     g.map = () => {
-      const S = g.ui.shell; if (!hasPlan(g)) { S.sheet(S.word('map'), `<p>${S.word('nomap')}</p>`, { cls: 'ui-journal', game: true }); return }
+      const S = g.ui.shell; if (!hasPlan(g)) { const s = S.sheet(S.word('map'), `<p>${S.word('nomap')}</p>`, { cls: 'ui-journal', game: true }); keys(s.layer, { map: s.layer.back! }); return }
       const s = S.sheet('', '', { cls: 'ui-paper ui-plan', game: true }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!; head.querySelector('h2')!.remove(); s.el.append(head); const box = document.createElement('div'); box.className = 'plan'; s.body.append(box); let floor: number | undefined
       const draw = () => { const r = g.root, w = Math.min(r.clientWidth * 0.9, r.clientHeight * 1.32), h = Math.min(r.clientHeight * 0.88, w * 0.78), d = drawPlan(g, Math.round(w), Math.round(h), papers(g), floor); if (!d) return; box.innerHTML = ''; box.append(d.el); if (d.floors.length > 1) for (const f of d.floors) { const b = S.button(String(f + 1), '', () => { floor = f; draw() }, f === d.floor ? 'sub on' : 'sub'); b.classList.add('storey'); b.style.bottom = `${12 + f * 40}px`; box.append(b) } }
       const off = g.on('resize', () => { if (box.isConnected) draw(); else off() })
@@ -107,6 +110,7 @@ export const papersPlugin: Plugin = {
     g.journal = () => {
       const S = g.ui.shell, all = papers(g), aim = g.hud?.quest?.text, s = S.sheet(S.word('journal'), `${aim ? `<p class="aim">${g.ui.rich(aim)}</p>` : ''}${all.length ? '<div class="list"></div>' : `<p>${S.word('unread')}</p>`}`, { cls: 'ui-journal', game: true }), list = s.body.querySelector('.list')
       if (list) for (const p of all) { const b = S.button(p.title || p.text.replace(/\*/g, '').slice(0, 32), p.model ? 'search' : p.look === 'photo' ? 'photo_camera' : 'paper', () => { show(p) }, 'sub'); if (p.title) { const t = document.createElement('span'); t.className = 'pre'; t.textContent = p.text.replace(/\*/g, '').replace(/\s+/g, ' ').slice(0, 90); b.append(t) } list.append(b) } if (hasPlan(g)) { const b = S.button(S.word('map'), 'map', () => g.map(), 'sub'); if (list) list.prepend(b); else s.body.prepend(b) } if (list) g.ui.nav.focus((list.children[1] ?? list.firstElementChild) as HTMLElement, true)
+      keys(s.layer, { journal: s.layer.back!, map: () => g.map() })
     }
   },
   tick(g) { planTick(g); for (const p of g.players) p.input._own = true; if (g.inputs.index.has('map')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map')) { g.map(); break }

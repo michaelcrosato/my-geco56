@@ -1,10 +1,11 @@
 // The rhythm of fear: a sign, a visit, then peace. One hunter at a time comes, looks for somebody, strikes or loses the trail, and goes away again.
-import { Vector3 } from 'three'
+import { Line3, Vector3 } from 'three'
 import type { Game } from '../game'
 import { clamp } from '../core/math'
 import type { Ai } from './ai'
 import type { Brain } from './brain'
 import { cry } from '../kit/cues'
+import { armsLength } from './space'
 import { eased } from '../kit/fair'
 
 /** Seconds on Normal. */
@@ -89,16 +90,28 @@ export class Pace {
     if (!visit && !W.to && (d > 15 || d > 9 && !this.seen(e.pos))) return false
     if (W.wait > 0) { W.wait -= dt; e.legs.stop(); e.yaw += Math.sin(g60(W.wait)) * 0.012; return true }
     if (W.to && (e.dist(W.to) < 1.5 || e.legs.short)) { W.to = undefined; W.wait = visit ? 1.4 : 2.4; return true }
-    W.to ??= visit ? this.closer(b) : this.off(b); if (!W.to) { W.wait = 0.6; return true }
+    // It does not walk against whoever stands in its way: it stops, and goes somewhere else.
+    if (W.to && this.held(b, W.to, visit)) { W.to = undefined; W.wait = 0.9; return true }
+    W.to ??= visit ? this.closer(b) : this.off(b); if (!W.to) { W.wait = 2.4; return true }
     // It walks. Only far away, where nobody sees it, does it make haste; and out of somebody's face it goes briskly.
     e.goTo(W.to, { near: 1.2, speed: e.legs.speed * (visit ? d > 20 ? 0.75 : 0.4 : d < 9 ? 0.6 : 0.42) }); return true
   }
   private seen(at: Vector3) { return this.people().some((e) => this.open(at, e.pos)) }
   /** Somewhere near the one it looks for: it does not know exactly where. */
   private closer(b: Brain) { const who = this.people().sort((x, y) => x.dist(b.e) - y.dist(b.e))[0]; if (!who) return; const r = b.mem.$came > 1 ? 5 : 7; return this.g.nav.random(who.pos, r, { as: b.e } as any) ?? who.pos.clone() }
-  /** Away from everybody, out of sight. */
+  /** Away from everybody, out of sight, and not past anybody. */
   private off(b: Brain) {
-    let best: Vector3 | undefined, most = -Infinity; for (let i = 0; i < 9; i++) { const p = this.g.nav.random(i % 3 ? b.e.pos : b.home, i % 3 ? 26 : 10, { as: b.e } as any); if (!p) continue; const s = Math.min(30, this.far(p)) - (this.seen(p) ? 9 : 0) - p.distanceTo(b.e.pos) * 0.15; if (s > most) { most = s; best = p.clone() } } return best
+    const e = b.e, all: [number, Vector3][] = []; for (let i = 0; i < 9; i++) { const p = this.g.nav.random(i % 3 ? e.pos : b.home, [10, 26, 5][i % 3], { as: e } as any), way = p ? p.distanceTo(e.pos) : 0; if (p && way > 2) all.push([Math.min(30, this.far(p)) - (this.seen(p) ? 9 : 0) - way * 0.15, p]) }
+    return all.sort((x, y) => y[0] - x[0]).find(([, p]) => !this.past(b, p))?.[1]
+  }
+  /** Does the way there lead closer past somebody than they let it come? */
+  private past(b: Brain, to: Vector3) {
+    const e = b.e, who = this.people().filter((t) => !t.hiding); if (!who.length) return false; const way = this.g.nav.path(e.pos, to, { as: e } as any); if (!way) return true
+    return who.some((t) => { const near = Math.min((b.size(t) + b.size(e) + armsLength(e, t) + 0.3) * 0.8, way[0].distanceTo(t.pos) - 0.1); return way.some((q, i) => i > 0 && _l.set(way[i - 1], q).closestPointToPoint(t.pos, true, _a).distanceTo(t.pos) < near) })
+  }
+  /** It has come no nearer for some steps, or sees from a few metres off that somebody stands there. */
+  private held(b: Brain, to: Vector3, visit: boolean) {
+    const { order: o, speed } = b.e.legs; return !!o && o.t - o.bestAt > 1 + 1.2 / speed || !visit && (this.g.clock.tick + b.e.id) % 20 === 0 && this.far(b.e.pos) < 5 && this.past(b, to)
   }
 }
-const g60 = (t: number) => t * 2.6
+const g60 = (t: number) => t * 2.6, _l = new Line3()
