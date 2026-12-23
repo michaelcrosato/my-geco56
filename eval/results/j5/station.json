@@ -1,0 +1,202 @@
+{
+  "brief": "station",
+  "one": ".eval/base1/baseline-station",
+  "two": ".eval/e5/engine-station",
+  "judges": 3,
+  "prefer": {
+    "one": 3,
+    "two": 0
+  },
+  "clear": [
+    "slight",
+    "clear",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 8.43,
+      "two": 7.2
+    },
+    "motion": {
+      "one": 7.67,
+      "two": 7.1
+    },
+    "play": {
+      "one": 7.87,
+      "two": 7.2
+    },
+    "content": {
+      "one": 8.27,
+      "two": 8.07
+    },
+    "sound": {
+      "one": 7.63,
+      "two": 7.63
+    },
+    "interface": {
+      "one": 7.67,
+      "two": 7.6
+    },
+    "devices": {
+      "one": 7.6,
+      "two": 7.43
+    },
+    "soundness": {
+      "one": 7.8,
+      "two": 7.07
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 8.4,
+        "motion": 7.6,
+        "play": 7.8,
+        "content": 8.4,
+        "sound": 7.5,
+        "interface": 7.4,
+        "devices": 7.4,
+        "soundness": 7.4
+      },
+      "two": {
+        "looks": 7.3,
+        "motion": 7.2,
+        "play": 7.5,
+        "content": 8.2,
+        "sound": 7.8,
+        "interface": 8,
+        "devices": 7.3,
+        "soundness": 7.6
+      },
+      "prefer": "one",
+      "clear": "slight",
+      "why": "[one] is the more frightening and better looking game: its flashlight, materials, Listener and storm crossing feel close to a commercial release. [two] answers with voices, a clever twist about the radio, friendlier guidance and a neat final choice, so it is not far behind. I would recommend [one] first because its atmosphere and stealth hold up from the medbay to the ending.",
+      "worst": {
+        "one": [
+          "Hold actions such as the pump and breakers show the same prompt as a tap, so they seem not to work",
+          "Small HUD and prompt text, hardest to read at TV size",
+          "Harsh deaths and fast battery drain on Night, with the Listener often waiting right behind a door"
+        ],
+        "two": [
+          "Lit and colourful rooms with sparse dressing lose much of the fear, and the torch beam is weak",
+          "The phone picture is dark and flat because the red emergency lighting was missing in the first room",
+          "Standing figures crowd and kill from outside the view, and the early checkpoint stays in the bunk room for a long time"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has a cohesive, near-commercial look: peeling walls and tiles under a strong flashlight beam, wet metal floors, a gaunt Listener, and a superb snowstorm crossing with lamp posts and a rope line; the beam blows out to white close to walls. [two] is a stylised red/blue/magenta station with a striking giant moth and handsome papers, but rooms are sparser, the torch beam is weak, lit rooms are oversaturated and less frightening, and the frozen men look like cartoon zombies.",
+        "motion": "[one] has sprung hands, levers and bulkheads that move, louvred locker views with the Listener walking past, a tumbling death camera and a cab-window ending. [two] has good frozen poses that change when unlit, a fine moth passing the locker, a falling death camera and an ending cutscene, but its kill effect is a puff with snowflakes and sparkles and the red damage vignette stays on over the ending.",
+        "play": "[one]: crouching past the Listener, waiting in lockers, going dark to cross the moth field and starting the generator in order all really matter; it is harsh, batteries drain fast and unlit figures or the Listener kill quickly. [two]: the light, sound and lamp-drinking creatures combine well and the garage hold-out is tense, progress is kept on death, but figures pile up on you, the early checkpoint stays in the bunk room for a long time and the torch can come back almost empty.",
+        "content": "[one]: a large map with medbay, mess, security, generator hall, greenhouse, labs, core storage, an outdoor crossing, garage and drill hall, 14 notes, a code puzzle, three creatures, three difficulties and three endings; I reached Passenger. [two]: about ten rooms, 8 papers, three creatures, a radio voice that turns out to be the monster, a safe and detonator thread and four endings with a headlamps choice; I reached Night Drive.",
+        "sound": "[one] measured about -10 to -28 dB in play, bass heavy, with a loud generator start, storm wind outdoors and directional captions such as clicking behind you. [two] measured about -11 to -28 dB in play with music, growls, alarms and captioned lines from Mara and the voice, plus a separate voices slider, which gives it more variety.",
+        "interface": "[one] is clean and restrained with map and notes, captions, noise meter, three difficulties and a clear results screen, but text is small, especially at TV size, and hold actions are not labelled as holds. [two] has a characterful typewriter style, illustrated help, objective arrow, labelled hold prompts, rebinding, text size, an endings list and clear death tips.",
+        "devices": "[one]: touch stick, look drag, map and pause worked, menus and movement worked with the controller, prompts switch to pad glyphs but are tiny on a TV; on the phone the picture keeps its mood. [two]: touch buttons with labels and a contextual use button, controller menus and play worked with larger prompts, but on the phone the red emergency light was missing in the first room, leaving it dark and flat, and the title is tight against the top edge.",
+        "soundness": "[one] ran at about 55 to 60 frames a second with no script errors; its page closed once for a reason I could not establish and it did not happen again, and after some deaths the menu ended up on Quit to title. [two] also ran at about 55 to 60 frames a second with no script errors or stuck states, with a few longer frames on the computer."
+      },
+      "minutes": 33,
+      "tokens": 15123772
+    },
+    {
+      "one": {
+        "looks": 8.3,
+        "motion": 7.5,
+        "play": 7.7,
+        "content": 8,
+        "sound": 7.5,
+        "interface": 7.8,
+        "devices": 7.8,
+        "soundness": 7.8
+      },
+      "two": {
+        "looks": 6.7,
+        "motion": 6.8,
+        "play": 6.8,
+        "content": 7.8,
+        "sound": 7.4,
+        "interface": 7.2,
+        "devices": 7.6,
+        "soundness": 6.7
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "[one] looks and feels much closer to a commercial horror game, with far better materials, light and atmosphere. Its noise meter, generator sequence, code door and storm crossing make sneaking and light matter more clearly, and it showed no serious bugs. [two] has the better story twist, voiced lines and one more ending, but its plainer rooms, crowding creatures and stuck safe dialog hold it back.",
+      "worst": {
+        "one": [
+          "Many scenes are so dark that rooms and goals are hard to read",
+          "The Listener often stands pressed against the player and fills the view, and its human body in shorts looks a little odd",
+          "Interaction targets sit close together, so the fuel pump prompt loses to the note on top of it"
+        ],
+        "two": [
+          "The safe dialog survives death and restart and blocks all control until it is answered",
+          "Boxy rooms and oversaturated light, worst in hydroponics, weaken the fear",
+          "Creatures crowd you in the garage and interrupt the hold-to-refuel action, and a retry can start with a nearly dead torch"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has a coherent red, blue and amber stylised look and a striking Moth, but the rooms are plain boxes and some, above all hydroponics, are garish magenta and blue. [one] looks close to a commercial horror game: peeling paint, wet tile, a convincing torch cone, volumetric lamps in the snow and an eyeless petal-headed Listener; it is sometimes almost too dark to read.",
+        "motion": "[two] has visible hands, a reach for items, held poses for the Still Ones, directional red hit arcs and a cutscene for the endings, though the creatures are fairly stiff. [one] has weighty pistol recoil and reload, breakers and doors that move, flapping moths, a waking intro and a drive out in the snowcat cab; the Listener often just stands against you.",
+        "play": "[two] has clear creature rules, flares, bottles, lockers and a good hold-out in the garage, but creatures crowd you while you hold a button to refuel and progress resumes with an almost empty torch after death. [one] has the same three-rule idea with a noise meter, a code puzzle, a three-step generator start, and a hide-or-die moment, so sneaking reads better. Both offer three difficulties.",
+        "content": "[two] has about ten rooms, eight papers, a voiced radio companion with a real twist and four endings; my run ended at 14:42. [one] has a larger map with an outdoor ice crossing, garage and drill hall, 14 notes and three endings; my run ended at 9:51. I finished one ending in each by playing, with health topped up by script in the later part.",
+        "sound": "[two] measured -17 to -28 dB in play, with radio lines, generator, moans, a quiet blizzard bed and danger stingers. [one] measured -11 to -24 dB, with deep bass drones, positional clicking, a loud storm outside and captions with directions. In both, turning the volume down lowered the level.",
+        "interface": "[two] has a characterful typewriter style, paper notes, a drawn map, an endings list and button remapping, but the title menu items are unevenly indented and the win screen uses a cheap sunburst. [one] is cleaner and more consistent, with map and notes together, brightness and field of view settings, and an elegant ending screen; its small text is thin on a phone.",
+        "devices": "Both ran at 60 frames a second at desktop graphics power in phone and TV sizes, switched button prompts and worked from the pad. [two] has labelled touch buttons but hides flare, sights and reload under More. [one] shows every action as an icon as you gain it, in a tidy cluster, though without labels.",
+        "soundness": "[two]: the safe question stayed on screen through death and restart and blocked movement until answered, and the world keeps attacking while a question is open. [one]: no errors or stuck states seen, only two menu items highlighted at once after closing settings and a repeated 'Click to look around' prompt when the mouse was released."
+      },
+      "minutes": 23,
+      "tokens": 10426064
+    },
+    {
+      "one": {
+        "looks": 8.6,
+        "motion": 7.9,
+        "play": 8.1,
+        "content": 8.4,
+        "sound": 7.9,
+        "interface": 7.8,
+        "devices": 7.6,
+        "soundness": 8.2
+      },
+      "two": {
+        "looks": 7.6,
+        "motion": 7.3,
+        "play": 7.3,
+        "content": 8.2,
+        "sound": 7.7,
+        "interface": 7.6,
+        "devices": 7.4,
+        "soundness": 6.9
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "[one] looks and feels closer to a commercial horror game, with convincing materials, torchlight and a memorable blind hunter. Its sneaking, darkness and hiding rules paid off all the way to a tense garage finale and a chilling ending, with no errors. [two] is rich and has voices, a better map and one more ending, but its harsher figures, plainer models and broken Credits screen put it behind.",
+      "worst": {
+        "one": [
+          "Very dark scenes and small HUD text make some rooms hard to read",
+          "The Listener and moths kill quickly, so players who run repeat sections often",
+          "Small slips: upside-down console text, a note covering the fuel pump prompt, touch buttons lost after a key press"
+        ],
+        "two": [
+          "Credits is broken and throws a script error",
+          "The still figures hit very hard, follow across rooms and interrupt the generator lever; retries can begin with almost no battery",
+          "Simpler models and heavy colour washes look less convincing, and the first room is very dark on phone and TV"
+        ]
+      },
+      "evidence": {
+        "looks": "[one]: near-realistic peeling corridors, a strong torch cone with dust, specimen tanks, a lamp-lit rope line through a snowstorm, and a frightening flap-headed Listener; some rooms are very dark and one drill hall console shows its text upside down. [two]: bold painted look with saturated red, blue and magenta rooms, a festive-lit mess, a frozen store and a fine red snowcat; models are simpler, close colours sometimes wash out, and the opening room was much darker in the phone and TV runs.",
+        "motion": "[one]: gloved torch and pistol hands, doors, breaker levers, lights returning after the generator starts, slatted locker view, tilt and fall on death, and an in-cab drive-out. [two]: good two-handed torch and revolver, lunging figures, a hunched Reyk, red damage arcs and a snowcat cutscene; the figures attack in stiffer poses and combat feedback is lighter.",
+        "play": "[one]: three clear creature rules (sound, darkness, light) that really change how you move; crouching unlit past the moths and Listener and hiding in a locker while the garage door rose both worked. Deaths come quickly if you run. [two]: similar rules plus bottles, flares, breath holding and a headlamp choice, but figures that take 40 to 60 health a hit chase through several rooms, interrupt the generator lever, and retries can start with a nearly dead battery.",
+        "content": "[one]: about 18 areas, keypad clue on a banner, generator steps, fuse, card, storm crossing, drill hall, 14 notes, three difficulties and 3 endings; I reached 'Passenger'. [two]: bunk room to drill hall and garage, voiced Mara and a deceiving voice, 8 papers, paper map, safe and 4 endings; I reached 'Night Drive', with health topped up by script to see the later rooms.",
+        "sound": "Measured, not heard by ear. [one]: continuous beds from about -26 to -12 dB, a loud generator start, brighter layers in the greenhouse, cold store and storm, directional captions. [two]: beds from about -33 to -20 dB, varied by room, with spoken radio lines and directional captions; quieter and less dynamic at the big moments.",
+        "interface": "[one]: clean title, clear help with creature rules, rich settings including brightness and field of view, map and notes, useful death tips and a strong results page; HUD text is small. [two]: characterful typewriter style, icon help, journal, paper map, objective pointer, button remapping and text size; Credits does nothing, and some text is small.",
+        "devices": "Mouse and keyboard, touch and controller all worked in both, with matching prompts. [one]: clean contextual touch buttons, but after a keyboard press on the phone they did not come back until reload. [two]: labelled touch buttons and good pad glyphs, but the phone title is tight at the top once Continue appears and the first room was hard to see on phone and TV.",
+        "soundness": "[one]: no script errors in a full run from start to ending; only small flaws such as the upside-down console text and a note that hides the fuel pump prompt. [two]: the full run finished, but Credits threw 'd.replace is not a function' every time and never opened."
+      },
+      "minutes": 25.7,
+      "tokens": 9282632
+    }
+  ],
+  "total": {
+    "one": 7.87,
+    "two": 7.41
+  }
+}
