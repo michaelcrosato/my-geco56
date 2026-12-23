@@ -142,7 +142,7 @@ export class Session {
       // The rules changed the scene, on the same step everywhere. Computer players keep their places, and those of people who left;
       // whoever waited gets one of these.
       this.room.busy()
-      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: plain(g.players[i]?.data, 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
+      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: plain(Object.fromEntries(Object.entries(g.players[i]?.data ?? {}).filter(([k]) => k[0] !== '$' /* the engine's own, about things of the scene that ends */)), 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
       for (const w of this.waiting) { const i = [(x: Seat) => x.bot && !x.peer, (x: Seat) => !!x.gone].map((f) => seats.findIndex(f)).find((k) => k >= 0); if (i !== undefined) seats[i] = { ...w, data: { ...seats[i].data, ...w.data } }; else if (seats.length < this.h.rules.max) seats.push(w) }
       this.waiting = []; this.fill(seats, this.step); this.seats = seats; this.places = []
       this.scene = { name: g.sceneName, params: plain(g.sceneParams, 'params') ?? {}, seed: g.seed, at: this.step + 1, session: plain(g.session, 'g.session') ?? {}, save: saved(g.save), shared: this.sharedNow(), seats: copy(seats) }
