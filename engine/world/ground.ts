@@ -1,6 +1,6 @@
 // The ground's surface: up to six painted layers (two grounds, cliff, path, shore, heights) blended by slope, height,
 // water, paths and noise. Library materials can take the place of any painted layer.
-import { Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget, type Texture } from 'three'
+import { Color, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderTarget, type Texture } from 'three'
 import type { Game } from '../game'
 import { GLOBALS, ownPaint } from '../render/chunks'
 import { bakeArray, freeTexture, NOISE_GLSL, Pass, worldNoise } from './bake'
@@ -158,7 +158,7 @@ export class Ground {
       uCliff: { value: new Vector4(cl[0], cl[1], spec.shore ?? 0.9, 0) }, uTop: { value: new Vector4(top[0], top[1], 0, spec.bands ?? 0) }, uTintA: { value: col(tints[0]) }, uTintB: { value: col(tints[1]) }, uLevel: { value: level },
       uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 },
     }
-    const W = terrain.T >= 384 ? 2048 : 1024; this.target = new WebGLRenderTarget(W, W, { type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4 }); this.tColor = this.uniforms.tColor.value = this.target.texture
+    const W = terrain.T >= 384 && q.name !== 'low' ? 2048 : 1024; this.target = new WebGLRenderTarget(W, W, { colorSpace: SRGBColorSpace /* eight bits, spread as the eye sees them */, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4 }); this.tColor = this.uniforms.tColor.value = this.target.texture
     const m = this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); m.name = 'ground'
     const low = q.name === 'low'
     m.defines = { ...m.defines, ...(low ? { GROUND_LOW: 1 } : {}) }
