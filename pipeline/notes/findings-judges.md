@@ -28,3 +28,12 @@
 19. The build panel (tray of cards) covers a large part of the board, in portrait also the hint and buttons; a ring or a slim strip that leaves the chosen plot and its reach visible was preferred.
 20. Boards and maps look sparse beside a rival's living diorama: more small life (people, animals, carts, smoke, flags, water that moves) and richer towers by default.
 21. The first map of a tower defence can be too hard even on the easiest setting: `play --auto` or a clumsy player should win level one on Easy.
+
+## Added after the horror pair: 0 to 2, both CLEAR against us (looks 5.3 against 8.2)
+22. The red low-health haze stays on the screen over the ending, the title and a new game at full health until the page is reloaded (both judges).
+23. A woven, moire-like diagonal pattern lies over every surface of the station (floors, walls, ceilings), "makes it look cheap"; floors look tiled at random.
+24. Rooms are big, bare, samey and all blue; the rival had 18 different places: ward with peeling plaster and wet tiles, mess hall, pink-lit greenhouse, generator room, storm outside with lit marker posts, garage with a rising door, drill hall, an aurora at the end.
+25. People and creatures are pale, generic, low-poly stock figures: not frightening, they weaken horror. The rival's eyeless, ear-handed Listener and its other creatures were "frightening on their own".
+26. First person: the rival had gloved hands with torch and pistol, muzzle kick, a death camera that turns to the killer, slatted views from inside a locker. Ours: stiff hands, weak weapon feedback.
+27. The typewriter font is small and hard to read; "Start over" acts without asking, right beside "Continue"; goal markers lie over the lower view on a phone.
+28. Paper notes as real documents, a map with the notes on it, a tip and the killer's name on every death: the rival had them, ours had not.

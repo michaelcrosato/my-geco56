@@ -1,0 +1,152 @@
+{
+  "brief": "station",
+  "one": ".eval/base1/baseline-station",
+  "two": ".eval/e1/engine-station",
+  "judges": 2,
+  "prefer": {
+    "one": 2,
+    "two": 0
+  },
+  "clear": [
+    "clear",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 8.2,
+      "two": 5.3
+    },
+    "motion": {
+      "one": 7.7,
+      "two": 5.6
+    },
+    "play": {
+      "one": 7.4,
+      "two": 6.7
+    },
+    "content": {
+      "one": 8.2,
+      "two": 7.55
+    },
+    "sound": {
+      "one": 7.3,
+      "two": 7.15
+    },
+    "interface": {
+      "one": 7.9,
+      "two": 6.85
+    },
+    "devices": {
+      "one": 7.5,
+      "two": 7.2
+    },
+    "soundness": {
+      "one": 7.45,
+      "two": 5.75
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 8.2,
+        "motion": 7.8,
+        "play": 7.3,
+        "content": 8.2,
+        "sound": 7.3,
+        "interface": 7.9,
+        "devices": 7.5,
+        "soundness": 7.5
+      },
+      "two": {
+        "looks": 5.6,
+        "motion": 6,
+        "play": 7,
+        "content": 7.9,
+        "sound": 7.5,
+        "interface": 7,
+        "devices": 7.4,
+        "soundness": 6.2
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "[one] looks and feels like a commercial horror game: its lighting, places and creatures are far stronger, and it moves from ward to mess hall to storm to drill hall. [two] matches it on ideas, with the better story twist, voices, decoys and four endings, but its samey rooms, patterned surfaces, stock figures and a lasting red-screen bug hold it back. [one] is harsher and has a couple of hidden interaction points, yet it is the one I would own and recommend.",
+      "worst": {
+        "one": [
+          "Some interaction points are hard to find: the fuel pump sits under a note's Read prompt and the snowcat socket is only at the rear",
+          "The Listener is very punishing and a checkpoint can save you badly hurt with it close by",
+          "Several areas are so dark with the torch off that you cannot read the room"
+        ],
+        "two": [
+          "Red low-health haze stays on screen into the title and a new game at full health",
+          "A woven moire-like pattern over every surface and repetitive blue corridors make it look cheap",
+          "Generic low-poly characters weaken the horror"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has peeling plaster, wet tiles, red emergency lamps, a warm torch beam, a snowstorm with roped lamps, an aurora ending and a frightening ear-handed Listener; some areas get very dark. [two] has a coherent blue undersea sci-fi kit, but it is repetitive, a woven moire-like pattern covers every surface, and the survivor and sleepers look like generic low-poly stock figures.",
+        "motion": "[one] has a gloved hand and pistol, a real muzzle kick, a Listener that recoils and retreats from shots, a death fall that shows the monster over you, locker slats and a rising garage door. [two] has drifting hand props, a dissolving smoke creature, power coming back and good pod-porthole endings, but stiffer figures and weaker weapon feedback.",
+        "play": "[one] gives each creature one clear rule (sound, dark, light), plus a keypad code from a banner, a generator start sequence, lockers, flares and a tense door holdout; it is punishing, with 7 deaths, and once checkpointed me badly hurt. [two] has equally smart rules (light wakes sleepers, sound calls the Sounder, dark feeds the Murk), pagers to ring as decoys and goal markers, but rooms feel alike and sleepers can drain health very fast.",
+        "content": "[one] has about 18 rooms, an outdoor crossing, garage and drill hall, 14 notes, three creatures, three difficulties and 3 endings; my run was 12:22 on its clock. [two] has about a dozen rooms, 9 notes, three creatures, a strong twist (the friendly intercom voice is the monster), a survivor to talk to and 4 endings with a 'go back and choose again' option.",
+        "sound": "[one] measured -14 to -26 dB with real dynamics: heavy low drones, clicking, storm and engine, with directional captions but no spoken voices that I noticed. [two] measured -19 to -25 dB, steady ambience with a fuller spectrum, and its credits and a Voices slider show voiced dialogue, which suits its story.",
+        "interface": "[one] has an elegant title, difficulty choice, map with notes, paper documents, tabbed help per device, captions, brightness and field of view, and death screens that name the killer and give a tip. [two] has a clear HUD, goal markers, a noise meter, button remapping, stats on results and safe confirm dialogs, but the busy typewriter font is small and less readable.",
+        "devices": "Keyboard and mouse, touch and controller all worked in both, with prompts that change to the device. [one] shows contextual touch buttons and fits portrait help; its touch buttons appear only after the first tap. [two] has labelled touch buttons and works in portrait, though its goal markers can sit over the lower view.",
+        "soundness": "Neither logged an error and both ran at about 60 fps on a graphics card. [one]: the fuel pump prompt hides behind a note on the same spot and the snowcat cell socket is hard to find. [two]: after a low-health run the red damage haze stayed on over the ending, the title and a brand-new game at full health until the page was reloaded."
+      },
+      "minutes": 37.3,
+      "tokens": 20101337
+    },
+    {
+      "one": {
+        "looks": 8.2,
+        "motion": 7.6,
+        "play": 7.5,
+        "content": 8.2,
+        "sound": 7.3,
+        "interface": 7.9,
+        "devices": 7.5,
+        "soundness": 7.4
+      },
+      "two": {
+        "looks": 5,
+        "motion": 5.2,
+        "play": 6.4,
+        "content": 7.2,
+        "sound": 6.8,
+        "interface": 6.7,
+        "devices": 7,
+        "soundness": 5.3
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "[one] looks and feels like a commercial horror game: its light, rooms and creatures are frightening on their own. Its three creatures make light, dark and noise pull against each other, and the generator and locker scene is the best moment in either game. [two] has a clever story, voices and four endings, but it looks generic and has a visible red overlay bug.",
+      "worst": {
+        "one": [
+          "Very dark in places, so it is easy to get lost without the map",
+          "The note on the pump cabinet hides the pump prompt",
+          "Harsh for a first visit: fast battery drain and quick deaths from the Listener"
+        ],
+        "two": [
+          "The red damage overlay stays on screen after the ending, on the title and in a new game at full health",
+          "Big, bare, repetitive rooms under a coarse diagonal pattern",
+          "Sleepers look like pale stock figures and are not frightening"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] is a readable blue sci-fi station, but its rooms are large and bare, a coarse diagonal pattern covers the picture, the floors look woven or tiled at random and the Sleepers are pale stock figures. [one] has peeling paint, warm lamp light, a convincing torch beam, a pink-lit greenhouse, a snowfield with lit marker posts and a truly frightening eyeless Listener; it is sometimes very dark and close walls blow out to white.",
+        "motion": "[two] has a waking scene, a lunging Sleeper, a red hurt overlay and a porthole ending, but creatures and hands are stiff. [one] has a waking scene, gloved hands with torch and pistol, flapping moths, a death camera that turns to the killer, slatted locker views and a rising garage door.",
+        "play": "[two] has clear rules (light wakes Sleepers, sound calls the Sounder, dark feeds the Murk) and a tense 48-second wait for the pod, though much of it is walking to orange markers across empty rooms. [one] sets its creatures against each other (moths want light, the Still wants dark, the Listener hears you), adds a code puzzle, a three-step generator start and hiding in a locker; it is hard, and batteries run out fast.",
+        "content": "[two] has about ten areas, nine notes, a rivet gun, flares, lockers, the twist of a false voice on the intercom and four endings; I finished it once and got 'Followed'. [one] has eighteen areas including outdoor ice and a drill hall, fourteen well-written notes, a pistol, bottles, flares, medkits, three difficulties and three endings; I played it properly as far as the greenhouse and saw the later areas and the 'Passenger' ending by moving my position forward.",
+        "sound": "Measured only, not heard. [two] sounds all the time at about -18 to -25 dB, with music, effects and a separate voices setting, and the pitch changes between scenes. [one] sounds all the time at about -13 to -22 dB, with a bass-heavy bed that swells to a -7 dB peak when the generator wakes the Listener, plus captions that give the direction of sounds.",
+        "interface": "[two] has a striking title, a good help page, full settings with button remapping, goal markers and a results page with 'Go back and choose again'; its typewriter text is small and 'Start over' sits next to 'Continue' and acts without asking. [one] has a cleaner and more elegant title, help with tabs for each device, a map with notes, handsome paper notes, a quiet HUD, a hint on every death and a fine ending page.",
+        "devices": "Both work with keyboard and mouse, touch and controller, change their button hints and held 60 frames per second on the computer and in phone size. [two]'s phone buttons are labelled and clear; [one]'s phone layout is cleaner, with a run button, a map button and a context button. TV size was not tested separately.",
+        "soundness": "[two] had no script errors, but after I finished while hurt the thick red damage overlay stayed through the ending, the title and a new game at full health. [one] had no errors or stuck states; its one annoyance is that the note on the pump cabinet takes the prompt from the pump."
+      },
+      "minutes": 29.8,
+      "tokens": 10319448
+    }
+  ],
+  "total": {
+    "one": 7.71,
+    "two": 6.51
+  }
+}
