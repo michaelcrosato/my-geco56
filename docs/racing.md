@@ -4,11 +4,10 @@
 ```ts
 import { game, vehicleControls } from 'geco'
 game({
-  title: 'Turbo Karts', controls: vehicleControls('kart', { item: true }), players: { max: 4, split: true },
+  title: 'Turbo Karts', controls: vehicleControls('kart', { item: true }), players: { max: 4, split: true }, music: { play: { style: 'synthwave' } },
   menu: { options: { difficulty: { label: 'Rivals', choices: ['Easy', 'Normal', 'Hard'], value: 'Normal' } } },
   play(g) {
     const cup = g.cup({ name: 'Amber Cup', races: ['asphalt', 'beach', 'castle'] })
-    g.music({ style: 'arcade' })
     g.race({ track: g.track({ style: cup.now, ramps: 1, shortcuts: 1 }), laps: 3, racers: cup.racers, cup })
   },
 })
