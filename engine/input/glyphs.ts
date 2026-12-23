@@ -52,7 +52,8 @@ const ARMS: Record<string, string> = { up: 'M12 3h8v9l-4 4-4-4z', down: 'M12 29h
 const disc = (inside: string) => svg('0 0 32 32', `<circle cx="16" cy="16" r="14" fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6"/>${inside}`)
 const lines = (d: string, width = 2.6) => `<path d="${d}" stroke="#fff" stroke-width="${width}" stroke-linecap="round" fill="none"/>`
 const cross = (lit: string) => svg('0 0 32 32', `<path fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round" d="M11 2h10v9h9v10h-9v9H11v-9H2V11h9z"/>${lit ? `<path fill="#fff" d="${ARMS[lit]}"/>` : ''}`)
-const stick = (letter: string, click = false) => disc(`<circle cx="16" cy="16" r="8.6" fill="#fff"/>${click ? `<path fill="${INK}" d="M16 21l4.4-5H17.4V10.6h-2.8V16H11.6z"/>` : `<text x="16" y="20.2" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${letter}</text>`}`)
+/** The left or the right stick; with an arrow on it when it is pressed. */
+const stick = (letter: string, click = false) => { const y = click ? 20.2 : 16, r = click ? 7.8 : 8.6; return disc(`<circle cx="16" cy="${y}" r="${r}" fill="#fff"/>${click ? '<path fill="#fff" d="M16 11.2l4.6-4.7h-2.9V4.2h-3.4v2.3h-2.9z"/>' : ''}<text x="16" y="${y + 4.2}" font-size="${click ? 11.4 : 12}" font-weight="800" text-anchor="middle" fill="${INK}">${letter}</text>`) }
 export function padChip(b: PadButton | 'start', f: PadFamily): string {
   if (b in ARMS) return cross(b)
   if (b === 'l3' || b === 'r3') return stick(b === 'l3' ? 'L' : 'R', true)
