@@ -171,7 +171,7 @@ const LAMPS = /* glsl */`
 const SOFT = /* glsl */`
   if ( probesIntensity[ 0 ] < 0.0 ) { if ( lvIn > 0.5 ) { float lvDark = 1.0;
     #ifdef STANDARD
-      lvDark = 0.3 + 0.36 / ( 0.1 + 2.0 * dot( material.diffuseContribution, vec3( 0.3, 0.55, 0.15 ) ) ); // dark wood and brick need more of the night light than pale walls
+      lvDark = 0.3 + 0.42 / ( 0.035 + 2.4 * dot( material.diffuseContribution, gLvNight * vec3( 0.3, 0.55, 0.15 ) ) / max( dot( gLvNight, vec3( 0.3, 0.55, 0.15 ) ), 1e-4 ) ); // dark wood and brick need more of the night light than pale walls
     #endif
     irradiance += lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA * ( lvRoof > 0.5 ? 1.0 : max( gLvMore.w, 0.0 ) ); irradiance += gLvNight * lvDark * lvRoof * ( 0.4 + 0.6 * lvA ) * ( 0.62 + 0.18 * lvN.y + 0.38 * dot( lvN, vec3( 0.55, 0.0, 0.83 ) ) );
     #ifdef USE_FOG

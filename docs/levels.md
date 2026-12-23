@@ -15,7 +15,7 @@ const l = g.level(`
   rooms: { L: 'library' },                         // what a room is for
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first. Best: rooms of 2 to 5 cells.
+**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first Best: rooms of 2 to 5 cells.
 
 | style | cell, height | rooms |
 |---|---|---|
@@ -40,7 +40,7 @@ const l = g.level(`
 | village · city | 2.5 · 3 | open air: `##` blocks become houses, `_` is grass |
 | blocks · platformer | 2 · 4 | open air: cubes, or platforms over nothing |
 
-**Real places**: the five bold styles. Every kind of room has its own walls, ceiling, height, air, light and one big thing, so name them: `rooms: { A: 'morgue', B: 'greenhouse' }`. Any modern style can have `greenhouse` magenta grow light, `shaft`, `garage`, `laundry`, `cinema`, `oratory`, `grotto`; under the night sky `snowyard`, `courtyard`, `roofyard`. `l.tallOf(room)`: its height. `wear` 0 (new) to 1 (abandoned); `blood`, `mould` 0 to 1. Power cut: `g.tween(l, { power: 0 }, 1.5)`: red lamps come on (page `looks`).
+**Real places**: the five bold styles. Each kind of room has its own walls, ceiling, height, air, light and one big thing, so name them: `rooms: { A: 'morgue', B: 'greenhouse' }`. In any modern style: `greenhouse shaft garage laundry cinema oratory grotto`, and under the night sky `snowyard courtyard roofyard`. `wear` 0 (new) to 1 (abandoned); `blood`, `mould` 0 to 1. Power cut: `g.tween(l, { power: 0 }, 1.5)`: red lamps come on (page `looks`).
 
 **Options**: `dress` 0 to 2 (furniture), `light`, `lamps: '#f88'`, `night`, `wall`, `floor`, `roof` (materials), `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
 

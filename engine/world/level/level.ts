@@ -229,7 +229,7 @@ export class Level {
   /** Decides what every room is for: as the author says, else by chance, large rooms first and seldom the same twice. */
   private theme(themes: Record<string, string>) {
     const rng = new Rng(`${this.seed}/rooms`), left = { ...this.style.rooms }; for (const c of this.read.marks) if (c.ch in themes && c.room) c.room.theme = themes[c.ch]
-    for (const r of [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)) { if (r.outside && this.style.town) { r.theme ||= 'outside'; continue } r.theme ||= r.kind === 'corridor' ? this.style.corridor ?? '' : Object.keys(left).length ? rng.weighted(left) : ''; if (left[r.theme]) left[r.theme] *= 0.3 }
+    for (const r of [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)) { if (r.outside && this.style.town) { r.theme ||= 'outside'; continue } r.theme ||= r.kind === 'corridor' ? this.style.corridor ?? '' : Object.keys(left).length ? rng.weighted(left) : ''; if (left[r.theme]) left[r.theme] *= this.style.wear ? 0.01 : 0.3 }
   }
   private furnish(themes: Record<string, string>) {
     const k = this.skin, want = this.o.dress ?? 1
