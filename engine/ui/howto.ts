@@ -35,19 +35,28 @@ export function howto(S: Shell, body: HTMLElement) {
   const part = (name: string) => { const e = div('how-part'); e.appendChild(group(name)); parts.appendChild(e); return e }, parts = div('how-parts'); body.appendChild(parts)
   if (rows.length) {
     const into = part(S.word('controls')); const box = list(posed ? 'posed' : 'flat')
-    for (const r of rows) { const m = posed ? pose(r.action) : undefined, e = div('how-card', `${posed ? `<span class="art ${m ? 'stage' : ''}">${m ? '' : big(S, r)}</span>` : ''}<span class="k">${r.glyph}</span><b>${esc(r.label)}</b>${told.has(r.action) ? `<small>${told.get(r.action)!.map((t) => ui.rich(t)).join(' ')}</small>` : r.how ? `<small>${esc(r.how)}</small>` : ''}`); if (m) jobs.push(() => ui.studio.act(e.querySelector<HTMLElement>('.art')!, hero, m)); box.appendChild(e) } into.appendChild(box)
+    for (const r of rows) { const m = posed ? pose(r.action) : undefined, e = div('how-card', `${posed ? `<span class="art ${m ? 'stage' : ''}">${m ? '' : big(S, r)}</span>` : ''}<span class="k">${r.glyph}</span><b>${esc(r.label)}</b>${told.has(r.action) ? `<small>${told.get(r.action)!.map((t) => ui.rich(t)).join(' ')}</small>` : r.how ? `<small${r.how.length < 16 ? ' class="brief"' : ''}>${esc(r.how)}</small>` : ''}`); if (m) jobs.push(() => ui.studio.act(e.querySelector<HTMLElement>('.art')!, hero, m)); box.appendChild(e) } into.appendChild(box)
   }
   const things = [...own, ...[...ui.lore.values()].filter((x: any) => x.text || x.image || x.model || x.art) /* a name alone explains nothing */].slice(0, 16)
   if (things.length) { const into = part(S.word('finds')); const box = list(things.some((x) => x.text) ? 'things' : 'things brief'); for (const x of things) { const e = div('how-card', `<span class="art" ${x.color ? `style="--c:${esc(x.color)}"` : ''}>${x.art ?? ui.icon(x.icon ?? (x.image || x.model ? undefined : 'star'))}</span>${x.title ? `<b>${esc(x.title)}</b>` : ''}${x.text ? `<small>${ui.rich(x.text)}</small>` : ''}`), art = e.querySelector<HTMLElement>('.art')!; if (x.image) { art.classList.add('photo'); jobs.push(() => ui.studio.picture(art, x.image!)) } else if (x.model) { art.classList.add('photo'); jobs.push(() => ui.studio.portrait(art, x.model!)) } box.appendChild(e) } into.appendChild(box) }
   if (rest.length) { part(S.word('tips')).appendChild(div('how-tips', rest.map((t) => `<p>${ui.rich(t)}</p>`).join(''))) }
   return () => { fit(S, body, parts); for (const j of jobs) j() }
 }
-/** One page without scrolling: first the parts side by side, then all of it a little smaller, as far as it stays readable. */
+/** The smallest size of a page that has to shrink, as a share of the usual one. */
+const LEAST = 0.56
+/** One page without scrolling: the parts side by side, in the widths that leave the words largest, and all of it as much smaller as that needs. */
 function fit(S: Shell, body: HTMLElement, parts: HTMLElement) {
-  const over = () => body.scrollHeight > body.clientHeight + 2, sheet = body.closest<HTMLElement>('.ui-panel') ?? body; if (!over()) return; const n = parts.childElementCount, u = S.ui.u
-  if (n > 1 && body.clientWidth > 520 && body.clientWidth > body.clientHeight) { sheet.classList.add('how-wide'); parts.classList.add('cols'); parts.style.gridTemplateColumns = [...parts.children].map((e) => `minmax(${Math.round(120 * u)}px, ${e.querySelectorAll('.how-card').length || e.querySelectorAll('p').length + 1}fr)`).join(' ') }
-  const least = parseFloat(getComputedStyle(body).getPropertyValue('--g-min')) || 13; for (let k = 0.95; k > 0.58 && over(); k -= 0.05) { const set = body.style; set.setProperty('--g-u', String(u * k)); set.setProperty('--u', `${u * k}px`); set.setProperty('--g-min', `${Math.max(11, least * Math.sqrt(k)).toFixed(1)}px`); body.classList.add('how-tight') }
+  const over = () => body.scrollHeight > body.clientHeight + 2, sheet = body.closest<HTMLElement>('.ui-panel') ?? body; if (!over()) return
+  const u = S.ui.u, least = parseFloat(getComputedStyle(body).getPropertyValue('--g-min')) || 13, wide = parts.childElementCount > 1 && body.clientWidth > 520 && body.clientWidth > body.clientHeight; let best = 0, excess = Infinity, how: [number, boolean] = [wide ? 0.42 : 0, true]
+  if (wide) { sheet.classList.add('how-wide'); parts.classList.add('cols') }
+  const each = [...parts.children].map((e) => `minmax(${Math.round(120 * u)}px, ${e.querySelectorAll('.how-card').length || e.querySelectorAll('p').length + 1}fr)`).join(' ') // every part a column, as wide as it has cards
+  const at = (k: number, share: number, rows: boolean) => {
+    const set = body.style, z = Math.min(1, k + 0.05); parts.style.gridTemplateColumns = share > 0 ? `minmax(0,${share}fr) minmax(0,${1 - share}fr)` : share ? each : ''; parts.classList.toggle('rows', rows); parts.classList.toggle('below', share > 0); body.classList.toggle('how-tight', k < 1)
+    set.setProperty('--g-u', String(u * z)); set.setProperty('--u', `${u * z}px`); set.setProperty('--g-min', `${Math.max(11, least * Math.sqrt(z)).toFixed(1)}px`)
+  }
+  for (const share of wide ? [0.42, 0.34, 0.5, 0.6, -1] : [0]) for (const rows of [true, false]) for (let k = 1; k > Math.max(best, LEAST) + 0.01; k -= 0.05) { at(k, share, rows); if (!over()) { best = k; how = [share, rows]; break } if (!best && k < LEAST + 0.06) { const more = body.scrollHeight - body.clientHeight; if (more < excess) { excess = more; how = [share, rows] } } }
+  at(best || LEAST, ...how)
   // Still too much for a small phone: wide cards for long words, then without the pictures.
-  for (const c of ['how-spread', 'how-plain']) if (over()) body.classList.add(c)
+  if (!best) for (const c of ['how-spread', 'how-plain']) if (over()) body.classList.add(c)
 }
 const big = (S: Shell, r: HelpRow) => { const a = S.g.inputs.actions.find((x) => x.name === r.action); return S.ui.icon(a ? S.ui.has(a.icon) ? a.icon : undefined : { move: 'move', look: 'sensitivity', tap: 'touch', zoom: 'zoom', pan: 'hand' }[r.action]) }

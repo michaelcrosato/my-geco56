@@ -17,6 +17,8 @@ export const LANDMARKS: Record<TrackStyle, LandmarkKind[]> = {
 /** Metres it needs around it, and whether it can hang in the air. */
 export const ROOM: Record<LandmarkKind, number> = { balloon: 8, mill: 8, wheel: 13, cup: 7, tyre: 8, lighthouse: 7, keep: 8, snowman: 7, lolly: 6, crystal: 8, planet: 13, beacon: 6 }
 
+/** How wide each stands on the ground, in metres from its middle: nobody drives or looks through it. */
+export const FOOT: Partial<Record<LandmarkKind, number>> = { mill: 4, wheel: 6.5, cup: 3.6, tyre: 4.4, lighthouse: 3.7, keep: 5.6, snowman: 5.6, lolly: 0.7, crystal: 4.4, beacon: 3 }
 /** Builds one, in a colour of its own. Gives what turns, if something does. */
 export function landmark(F: Furniture, kind: LandmarkKind, at: { x: number; y: number; z: number; yaw: number }, color: string): Mesh | undefined {
   const K = 1.4, own = { c: color, r: 0.55 }, big = (make: Parameters<Furniture['shape']>[0], up = 0, off = 0) => { const m = F.one(F.shape(make, 1), { x: at.x + Math.sin(at.yaw) * off * K, y: at.y + up * K, z: at.z + Math.cos(at.yaw) * off * K, yaw: at.yaw }); m.scale.setScalar(K); m.name = `landmark ${kind}`; return m }

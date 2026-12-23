@@ -6,12 +6,12 @@ import { fail, warn } from '../core/errors'
 import { toVec, type Place } from '../core/math'
 
 export type BodyKind = 'static' | 'dynamic' | 'kinematic' | 'sensor' | 'none'
-export type BodyShape = 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'
+export type BodyShape = 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh' | 'none'
 /** How something takes part in physics. */
 export interface BodyOptions {
   /** 'static' never moves, 'dynamic' falls and gets pushed, 'kinematic' is moved by your code and pushes others, 'sensor' only reports touches, 'none' is not there at all. */
   body?: BodyKind
-  /** The shape used for collisions. 'auto' picks a good one from the model. */
+  /** The shape used for collisions. 'auto' picks a good one from the model, 'none' is nothing solid. */
   shape?: BodyShape
   /** Kilograms. Default comes from the size. */
   mass?: number
@@ -207,7 +207,7 @@ export class Physics {
   }
   /** Gives an entity a body. shapeObject is what the shape is measured from (default: its model). */
   add(e: Entity, o: BodyOptions, shapeObject: Object3D = e.object): Body | undefined {
-    if (o.body === 'none') return
+    if (o.body === 'none' || o.shape === 'none') return
     const kind = o.body ?? 'static'
     e.body?.remove()
     return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))

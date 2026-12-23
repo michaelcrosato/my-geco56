@@ -9,7 +9,7 @@ import { fits } from './room.mjs'
 const ROOT = path.resolve(import.meta.dirname, '..'), t0 = Date.now(), given = process.argv.slice(2), take = (name, n) => { const i = given.indexOf(name); return i < 0 ? [] : given.splice(i, n) }
 const [part, parts] = (take('--shard', 2)[1] ?? '1/1').split('/').map(Number), log = take('--log', 1).length > 0, only = given
 /** Seconds each group takes on four cores without a graphics card; anything else counts as five. */
-const COST = { sky: 180, critic: 250, strategy: 90, town: 60, battle: 60, screens: 60, dark: 60, net: 140, draw: 330, rooms: 110, deeds: 90, eyes: 80, motors: 60, woods: 70, rhythm: 60, flesh: 60, look: 120, fx: 110, level: 95, runs: 300, tools: 200, world: 80, input: 70, panels: 70, hero: 70, creature: 65, ui: 60, vehicle: 60, combat: 57, ai: 46, audio: 40, flight: 35, docs: 27, voice: 27, water: 24, story: 20, character: 19, cast: 12, core: 10, 'engine-page': 8 }
+const COST = { runs: 305, sky: 245, critic: 240, light: 240, draw: 230, tools: 210, net: 190, rooms: 155, level: 150, fx: 135, dark: 130, strategy: 125, look: 115, town: 110, deeds: 100, input: 85, hero: 80, creature: 80, pace: 75, vehicle: 70, world: 70, race: 70, combat: 65, ui: 65, panels: 60, rhythm: 50, docs: 50, fair: 45, flight: 40, ai: 40, eyes: 35, audio: 35, versus: 35, screens: 35, flesh: 30, battle: 30, woods: 25, water: 25, character: 20, story: 19, voice: 19, core: 16, motors: 14, point: 14, cast: 13 }
 /** Groups that play in real time. With few cores to go round they run by themselves, after the others. */
 const QUIET = /^(net|audio|input)$/
 

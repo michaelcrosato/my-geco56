@@ -101,6 +101,7 @@ export const papersPlugin: Plugin = {
       const S = g.ui.shell; if (!hasPlan(g)) { S.sheet(S.word('map'), `<p>${S.word('nomap')}</p>`, { cls: 'ui-journal', game: true }); return }
       const s = S.sheet('', '', { cls: 'ui-paper ui-plan', game: true }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!; head.querySelector('h2')!.remove(); s.el.append(head); const box = document.createElement('div'); box.className = 'plan'; s.body.append(box); let floor: number | undefined
       const draw = () => { const r = g.root, w = Math.min(r.clientWidth * 0.9, r.clientHeight * 1.32), h = Math.min(r.clientHeight * 0.88, w * 0.78), d = drawPlan(g, Math.round(w), Math.round(h), papers(g), floor); if (!d) return; box.innerHTML = ''; box.append(d.el); if (d.floors.length > 1) for (const f of d.floors) { const b = S.button(String(f + 1), '', () => { floor = f; draw() }, f === d.floor ? 'sub on' : 'sub'); b.classList.add('storey'); b.style.bottom = `${12 + f * 40}px`; box.append(b) } }
+      const off = g.on('resize', () => { if (box.isConnected) draw(); else off() })
       draw(); void document.fonts?.load?.(`20px Caveat`).then(() => { if (box.isConnected) draw() }); const press = s.layer.press; s.layer.press = (m, from, p) => { if (m === 'next' || m === 'other' && from.hand !== 'mouse' && from.hand !== 'touch') { s.layer.back!(); return true } return press?.(m, from, p) }; S.hints(); g.sfx?.(g.assets.has('sfx', 'paper_slide') ? 'paper_slide' : 'ui_open', { volume: 0.4 } as any)
     }
     g.journal = () => {

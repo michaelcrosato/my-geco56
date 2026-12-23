@@ -1,0 +1,202 @@
+{
+  "brief": "station",
+  "one": "/home/micha/dev/my-geco56/.eval/base1/baseline-station",
+  "two": "/home/micha/dev/my-geco56/.eval/f1/fixed-station",
+  "judges": 3,
+  "prefer": {
+    "one": 0,
+    "two": 3
+  },
+  "clear": [
+    "clear",
+    "slight",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 7.1,
+      "two": 8.2
+    },
+    "motion": {
+      "one": 6.5,
+      "two": 8.03
+    },
+    "play": {
+      "one": 6.67,
+      "two": 7.53
+    },
+    "content": {
+      "one": 7.07,
+      "two": 8.17
+    },
+    "sound": {
+      "one": 6.97,
+      "two": 7.6
+    },
+    "interface": {
+      "one": 7.2,
+      "two": 7.97
+    },
+    "devices": {
+      "one": 7.43,
+      "two": 7.8
+    },
+    "soundness": {
+      "one": 7.13,
+      "two": 7.5
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7,
+        "motion": 6.3,
+        "play": 6.5,
+        "content": 6.8,
+        "sound": 7,
+        "interface": 7.2,
+        "devices": 7.5,
+        "soundness": 7.4
+      },
+      "two": {
+        "looks": 8.6,
+        "motion": 8.3,
+        "play": 7.8,
+        "content": 8.3,
+        "sound": 7.8,
+        "interface": 8.4,
+        "devices": 8,
+        "soundness": 7.7
+      },
+      "prefer": "two",
+      "clear": "clear",
+      "why": "[two] shows its three very different creatures early, and each one demands a different answer with light, noise or hiding. Its rooms, creature models, notes and the voice of Ingrid give it a stronger identity and story than [one]'s dark, similar corridors. [one] is a solid and well-built game with good rules, but in the part I could reach it was slower, harder to read and less memorable; I did not reach an ending in either.",
+      "worst": {
+        "one": [
+          "Too dark and samey: long stretches of near-black corridor where it is hard to tell where you are",
+          "The flashlight drains so fast on the normal setting that the opening becomes a hunt for batteries",
+          "Slow start: only one creature and no weapon after several minutes, and the map screen does not close with its own key"
+        ],
+        "two": [
+          "Death sends you far back to the bunkroom, so the same corridors are walked again",
+          "The Still can take most of your health from behind with little warning in crowded rooms",
+          "Wall and prop textures turn soft or blocky up close, and loading is slower"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has a handsome snowy title and a moody flashlight on peeling walls and diamond plate, but its rooms share one look, are often near black, and textures turn overexposed and blocky up close. [two] gives each place its own identity (meat-hung cold store, green tank lab, pink-lit greenhouse, infirmary with sheeted bodies) and has striking creature models, especially the glowing Moth; some of its textures are also soft up close.",
+        "motion": "[one] has a swaying torch hand, opening doors, dust in the beam and a creature that freezes when lit, but the one creature met had little visible animation and its hit was easy to miss. [two] has figures that change pose whenever unwatched, a long-limbed Listener that lunges, a Moth that lights the corridor as it walks, directional red damage, and a fall to the floor on death.",
+        "play": "[one]'s rules are sound (light freezes the Still, darkness itself hurts, noise meter, keypad code painted on a wall), but on the normal setting one battery ran out within minutes and the early game was slow wandering in the dark. [two] put all three creatures into play within about ten minutes, with torch-off, bottle, crouch and breath-holding locker answers; its weak points are heavy damage from behind and a respawn far back in the bunkroom.",
+        "content": "[one] was seen as far as the medbay, two corridors, the mess hall, a locked generator hall and a security keypad, with a large map still ahead; only the Still was met, and the Listener and Moths are known only from help text. [two] was seen through nine areas with power restored, all three creatures, a safe puzzle, many notes, a talking guide who turns out to be dead, a count of lamps being eaten, and a list of three endings. No weapon was found and no ending was reached in either game.",
+        "sound": "Measured only, not heard. [one] runs a continuous low bed at about -17 to -29 dB with few onsets, plus captions for distant metal and whispers. [two] runs at about -19 to -32 dB with more onsets (up to 10 in 3 seconds), directional captions for steps, growling and doors, and subtitled lines from Ingrid with their own voice volume.",
+        "interface": "[one] is clean and readable, with three difficulties, a full settings list, a tabbed help page and a death screen that explains the cause, but the text is small and the map plain; Tab moved the selection in the map instead of closing it. [two] has a strong typewriter style, a hand-drawn paper map, illustrated help, button remapping, text size, an endings page and a death screen that names the killer with advice.",
+        "devices": "Both changed prompts for keyboard, touch and controller and ran at 1920x1080. [one] has a floating stick, a labelled action button and full controller play including menus. [two] has labelled touch buttons, controller hints in every menu and remapping. Phone play was brief in both, about one opening room each.",
+        "soundness": "Neither game logged an error or crashed, and both held 60 frames a second at 1080p with a worst frame of 17 ms. [one]'s faults were the map not closing on Tab or M and the player catching on door frames and lockers. [two] took longer to load and its open map went off centre after a window resize."
+      },
+      "minutes": 17.7,
+      "tokens": 13005904
+    },
+    {
+      "one": {
+        "looks": 7.8,
+        "motion": 7.2,
+        "play": 7.4,
+        "content": 7.7,
+        "sound": 7.4,
+        "interface": 7.4,
+        "devices": 7.5,
+        "soundness": 7.4
+      },
+      "two": {
+        "looks": 7.6,
+        "motion": 7.6,
+        "play": 7.3,
+        "content": 8.1,
+        "sound": 7.2,
+        "interface": 7.7,
+        "devices": 7.8,
+        "soundness": 7.6
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "[two] has the more memorable story: a friendly voice that turns out to be the monster, a real choice at the mast, a staged borehole scene, a timed run and a lovely dawn ending. [one] is moodier and better lit, with the scarier Listener and a very useful noise meter, so moment to moment it is at least as tense. I would recommend [two] by a small margin for its richer story, finale and guidance.",
+      "worst": {
+        "one": [
+          "The Listener kills in very few hits and is hard to shake once it has heard you",
+          "Boxy snowcat and repeated peeling wall panels",
+          "Drill hall monitor text is upside down and the snowcat gives no prompt from its sides"
+        ],
+        "two": [
+          "Many rooms are dim and grey, and the torch is a small flat disc that shows little",
+          "Damage often arrives from creatures you have not seen, so deaths can feel unexplained",
+          "Some close-up surfaces and bottle debris look crude"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has detailed, believable props (red snowcat, generator, radio desk), good corpse-like creatures and a beautiful dawn ending, but many rooms are grey and dim and the torch is a small flat disc. [one] has the stronger light: a wide warm beam, red emergency lamps, a pink greenhouse, lamp posts in snow and a superb vertical-mouthed Listener, but its walls repeat and its snowcat is boxy.",
+        "motion": "[two] has gloved hands, a throwing arm, doors that swing, a letterboxed two-headed creature scene at the borehole and a driving end scene; bottle debris close to the camera looked crude. [one] has a waking-up camera, a heavy pistol with reload, falling death camera, blood vignette and the Listener pacing past locker slats, but fewer staged moments.",
+        "play": "[two] gives three creatures with clear rules, lockers with breath holding, bottles, flares, lamps being eaten one by one, a safe code and a timed escape; hits often came from something I never saw. [one] has the same three-creature idea with a readable noise meter, keypad clue, generator steps and a hold-out while the garage door rises; its Listener kills very fast and is hard to shake. I lost honestly in both; for later areas I topped up health equally in both to get through.",
+        "content": "[two]: about fifteen spaces, ten papers, a false voice on the radio, a real choice at the mast, a detonator plan or a plain escape, and three endings listed; I finished with the borehole closed. [one]: eighteen zones including an outdoor yard, garage and drill hall, fourteen notes, three difficulties and three endings; I finished with ending 2, Passenger.",
+        "sound": "[two] measured about -34 to -22 dB in play with varied onsets, a separate voices slider and directional captions; I could not confirm by measurement how the radio lines are voiced. [one] measured about -25 to -11 dB, rising clearly when the Listener was near, with wind outside at a brighter pitch and directional clicking captions.",
+        "interface": "[two] has a striking title, hand-drawn map, real paper notes, endings list, waypoint arrow, rebindable buttons, text size and a results page. [one] is clean and very legible with map plus notes, helpful death tips, field of view and look speed settings and ending statistics, though plainer.",
+        "devices": "Both worked with touch, mouse and keyboard, and controller, and both swapped prompts to match. [two]'s phone buttons are labelled and appear when needed and its pause menu also fits portrait; [one]'s touch layout is clean with a large context button. On a TV size [one]'s prompts are rather small.",
+        "soundness": "Neither reported a script error and both ran at 60 frames per second on this computer (worst frame 17 ms in [two], 50 ms in [one]). [two] labels the main corridor with the name of the leader's room on its map. [one] shows the drill hall monitor text upside down, and the power cell can only be fitted from the front of the snowcat, with no prompt from the sides."
+      },
+      "minutes": 31.6,
+      "tokens": 10922082
+    },
+    {
+      "one": {
+        "looks": 6.5,
+        "motion": 6,
+        "play": 6.1,
+        "content": 6.7,
+        "sound": 6.5,
+        "interface": 7,
+        "devices": 7.3,
+        "soundness": 6.6
+      },
+      "two": {
+        "looks": 8.4,
+        "motion": 8.2,
+        "play": 7.5,
+        "content": 8.1,
+        "sound": 7.8,
+        "interface": 7.8,
+        "devices": 7.6,
+        "soundness": 7.2
+      },
+      "prefer": "two",
+      "clear": "clear",
+      "why": "[two] stages its horror far better: detailed rooms, creatures you can watch and outwit, a voice in your ear and an ending scene that pays off the story. [one] has sound ideas, good menus and a nice code puzzle, but its murky torchlight and punishing battery make the opening feel like groping along walls. I finished [two] with one of its endings and wanted the others, while [one] had not opened up after a similar amount of play, so its later parts are unjudged.",
+      "worst": {
+        "one": [
+          "Too dark to read: the torch blows out near walls or misses the centre of the view, so finding doors is a chore",
+          "Battery drain plus damage from darkness punishes exploring before the first goal is met",
+          "Slow, sparse first act with few creature encounters or staged moments"
+        ],
+        "two": [
+          "The Listener is harsh, hitting repeatedly from out of view even on Easy",
+          "Small visual faults: striped door shadows, crude hanging coats, mixed title backdrop after an ending",
+          "Untidy details: Endings heading over the title, overlapping map labels, wrong lamp total in the results"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has a handsome snowy title, peeling corridors in red emergency light and a good checkered mess hall, but the torch burns near walls to white or leaves the middle of the view black, and much of play is near-black navy. [two] has richly dressed rooms (cold store with carcasses, wet lab with green tanks, greenhouse with pink lamps), well-modelled creatures and a striking snowbound ending scene; a few hanging coats look crude up close.",
+        "motion": "[one] has a wake-up camera, swinging doors, a hand-held torch that flickers as it dies and a Still that appears as a silhouette, but few animated events in what I reached. [two] has creatures that stalk, crouch and lunge in plain sight, a fall onto your side at death, slatted locker views, power coming back on and a staged ending cutscene.",
+        "play": "[one] has clear creature rules, a keypad code read off a mess hall banner and an ordered generator start, but on Night the torch emptied in roughly two minutes of use and the dark itself then drained my health, killing me three times before power was on. [two] has three creatures with different rules that overlap, bottles, flares, lockers with held breath, lamps being eaten and a route choice with the bolt; the Listener hits hard and killed me four times, even after I switched to Easy.",
+        "content": "[one] shows a large map, notes, three difficulty levels, a sidearm mentioned in a note, medkits and three described creatures; I got as far as the generator hall and did not see the gun, the Listener, the Moths or an ending. [two] took me from bunkroom to fuse, generator, key card and mast in 17:58, with all three creatures met, a voiced companion, ten papers and three listed endings, one of which I reached; I did not find its gun.",
+        "sound": "Measured only, not heard by ear. [one] has a constant low bed at about -17 to -21 dB with bass weight, whispers and cracks shown as directional captions, and peaks to -11 dB in the generator hall. [two] sits at about -20 to -26 dB with more onsets, changes between rooms and the ending, has a voice volume setting and subtitled spoken lines, and directional captions for steps, doors and growls.",
+        "interface": "[one] has clean, readable menus, help with tabs per device, a saved Continue, a confirm on quitting and useful death tips, but the map is small and dim. [two] has a characterful typewriter style, a paper map that fills in with locked doors, a journal, key rebinding, text size, an endings list and results with statistics; the Endings heading overlaps the title and some map labels overlap.",
+        "devices": "Both fit an 844x390 phone, move and look by touch, swap prompts for the controller and hold 1920x1080. [one] gives a contextual touch button and map button; [two] gives labelled Light, Crouch and Hide buttons and picks up key items by walking over them, which suits touch better.",
+        "soundness": "No script errors appeared in either. [one] ran at 52 fps at 1080p and 61 on the phone, with square-cut torch shadows and blown-out light at close range, and an interact prompt that favoured the note over the torch beside it. [two] ran at 58 and 61 fps, with striped shadows on one door, a title backdrop that mixed two scenes after the ending, and results saying 66 of 66 lamps when the counter had shown 53."
+      },
+      "minutes": 25.9,
+      "tokens": 24079800
+    }
+  ],
+  "total": {
+    "one": 7.01,
+    "two": 7.85
+  }
+}

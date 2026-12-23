@@ -94,10 +94,11 @@ test('own title buttons: a shop over the title, the real save, and what the butt
 })
 
 test('a round that has gone on for a while is not thrown away without a question', async () => {
-  const s = await play(BOX + `g.state.mine = 1`, { config: `menu: { words: { lose: 'The last {n} minutes on the farm are lost.' } }` }), click = (t) => s.eval((_g, t) => { [...document.querySelectorAll('.ui-screen:not(.out):not(.under) [data-f]')].filter((e) => e.textContent.includes(t)).at(-1).click() }, t)
+  const s = await play(BOX + `g.state.mine = 1`, { config: `menu: { words: { sure: 'The last {n} minutes on the farm are lost.', lose: 'The farm is gone' } }` }), click = (t) => s.eval((_g, t) => { [...document.querySelectorAll('.ui-screen:not(.out):not(.under) [data-f]')].filter((e) => e.textContent.includes(t)).at(-1).click() }, t)
   await s.run(5); await s.eval((g) => g.pause()); await s.run(0.3); await click('Restart'); await s.run(1.5); assert.ok(await s.eval((g) => g.time < 2), 'a young round starts again at once')
   await s.run(125); await s.eval((g) => { g.save.day = 3; g.state.mine = 2; g.pause() }); await s.run(0.3); await click('Restart'); await s.run(0.3); assert.match(await s.eval(() => document.querySelector('.ui-sure').textContent), /The last 2 minutes on the farm are lost\. What has been saved stays\./)
-  await click('Keep playing'); await s.run(1); assert.deepEqual(await s.eval((g) => [g.paused, g.state.mine]), [false, 2]); await s.eval((g) => g.pause()); await s.run(0.3); await click('Quit'); await s.run(0.3); await click('Quit'); await s.run(1.5); assert.equal(await s.eval((g) => g.sceneName), 'title'); await fine(s)
+  await click('Keep playing'); await s.run(1); assert.deepEqual(await s.eval((g) => [g.paused, g.state.mine]), [false, 2]); await s.eval((g) => g.pause()); await s.run(0.3); await click('Quit'); await s.run(0.3); await click('Quit'); await s.run(1.5); assert.equal(await s.eval((g) => g.sceneName), 'title')
+  await s.eval((g) => g.go('play')); await s.run(1); await s.eval((g) => { g.lose() }); await s.run(3); assert.match(await s.eval(() => document.querySelector('.ui-end').textContent), /The ?farm ?is ?gone/); await fine(s) // lose is the headline, as anybody would think
 })
 
 test('level cards show facts, and the records of g.win take their place', async () => {
@@ -181,7 +182,7 @@ test('title buttons may report, talk and wait, and one that fails leaves the tit
 })
 
 test('wrong rows, a misspelt purse, and words of your own for a short round', async () => {
-  const s = await play(BOX, { config: `save: { gems: 5 }, menu: { words: { lose: 'Der Tag ist verloren.' } }` }); await s.run(0.2); assert.match(await s.eval((g) => g.report({ title: 'x', rows: [['Carrots', 12]] }).catch((e) => e.message)), /rows\[0\] is \["Carrots",12\], not a row[^]*label:/)
+  const s = await play(BOX, { config: `save: { gems: 5 }, menu: { words: { sure: 'Der Tag ist verloren.' } }` }); await s.run(0.2); assert.match(await s.eval((g) => g.report({ title: 'x', rows: [['Carrots', 12]] }).catch((e) => e.message)), /rows\[0\] is \["Carrots",12\], not a row[^]*label:/)
   await s.eval((g) => { g.shop({ keep: 'hat', money: 'gmes', items: [{ id: 'a' }, { id: 'b', cost: 3 }] }) }); await s.run(0.3); assert.match((await s.errors(true)).join(), /g\.save\.gmes[^]*"gems"/); await s.eval(() => document.querySelector('.ui-backbtn').click()); await s.run(45); await s.eval((g) => g.pause()); await s.run(0.3)
   await s.eval(() => [...document.querySelectorAll('.ui-pausescreen [data-f]')].find((e) => e.textContent.includes('Restart')).click()); await s.run(0.3); assert.match(await s.eval(() => document.querySelector('.ui-sure').textContent), /Der Tag ist verloren/); await s.close()
 })

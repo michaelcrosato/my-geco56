@@ -7,7 +7,7 @@ import type { Lamp } from '../render/renderer'
 import { clamp, damp, fxRng, noise2, toColor, type Tint } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
 import { GLOBALS } from '../render/chunks'
-import { BACK, CORE } from '../render/beam'
+import { BACK, CORE, FALL } from '../render/beam'
 import { fallen } from './dread'
 
 export interface TorchOptions {
@@ -20,8 +20,9 @@ export interface TorchOptions {
   /** Shows the battery on the screen, when it has one. Default true. */ gauge?: boolean
   /** Dust in the beam, 0..1. Default 0.5. */ dust?: number
 }
-/** Where else the eye looks for what is near: to both sides, and lower, at tables and beds. */
-const ROUND = [[-0.17, 0.02], [0.17, 0.02], [0, 0.2]] as const
+/** Where else the eye looks for what is near: to both sides, wide and close, and lower, at tables and beds. The third number says how much more
+ *  light may fall there than on what it looks at: the beam is weaker beside its middle. */
+const ROUND = [[-0.17, 0.02, 2.2], [0.17, 0.02, 2.2], [0, 0.2, 2.6], [-0.31, 0.05, 4.2], [0.31, 0.05, 4.2]] as const
 const _v = new Vector3(), _w = new Vector3(), _s = new Vector3(), _a = new Vector3()
 /** Adds light to the picture and leaves its alpha alone. */
 const ADD = { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const
@@ -60,9 +61,9 @@ void main() { float z = clamp( vZ / uL, 0.0, 1.0 ), rim = pow( abs( dot( normali
   /** @internal */ frame(dt: number) {
     const c = this.who, g = this.g, l = this.lamp, fp = c._fp?.on ? c._fp : undefined, aim = c.player && !c.player.bot ? c.aim : c.forward, eye = fp ? _w.copy(c.player!.camera.three.position) : _w.copy(c.eyes), lit = this.on && !c.hiding, by = c.alive ? undefined : fallen(g)?.by
     this.dir.lerp(aim, 1 - Math.exp(-13 * dt)).normalize(); const T = g.time; _v.copy(this.dir); if (fp) { _v.x += (noise2(T * 0.5, 1)) * 0.012; _v.y += noise2(T * 0.5, 7) * 0.012 }
-    const h = g.physics.ray(eye, aim, { max: 22, ignore: [c] }), ahead = Math.min(14, h?.dist ?? 14); let wall = 99, sides = 0
-    for (const [side, low] of ROUND) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y - low, aim.x * Math.sin(side) + aim.z * Math.cos(side)).normalize(); const d = Math.min(14, g.physics.ray(eye, _s, { max: 14, ignore: [c] })?.dist ?? 14); wall = Math.min(wall, ahead * 0.35 + d * 0.65); sides += d / 3 } // somebody at the edge of the beam counts too
-    wall = Math.min(wall, ahead * 0.88 + sides * 0.12); this.near += (wall - this.near) * (1 - Math.exp(-7 * dt))
+    const h = g.physics.ray(eye, aim, { max: 22, ignore: [c] }), ahead = Math.min(14, h?.dist ?? 14); let wall = ahead
+    for (const [side, low, more] of ROUND) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y - low, aim.x * Math.sin(side) + aim.z * Math.cos(side)).normalize(); const d = Math.min(14, g.physics.ray(eye, _s, { max: 14, ignore: [c] })?.dist ?? 14); wall = Math.min(wall, (Math.max(0.2, d - 0.4) + BACK) * more ** (1 / FALL) - BACK + 0.4) } // somebody at the edge of the beam counts too
+    this.near += (wall - this.near) * (1 - Math.exp(-7 * dt))
     // A weak battery browns out and stutters; a full one never does.
     const low = isFinite(this.battery) ? clamp((0.2 - this.charge) / 0.2) : 0; if (low > 0 && this.stutter <= 0 && fxRng.next() < dt * (0.5 + low * 3)) this.stutter = 0.05 + fxRng.next() * 0.16; this.stutter -= dt; const want = lit ? (1 - low * 0.45) * (this.stutter > 0 ? 0.2 : 1) : 0; this.level = damp(this.level, want, lit ? 40 : 60, dt)
     // Under the sky the night itself is brighter than a dark room, and what one wants to see is farther away.
@@ -71,10 +72,10 @@ void main() { float z = clamp( vZ / uL, 0.0, 1.0 ), rim = pow( abs( dot( normali
     const cos = Math.cos(c.yaw), sin = Math.sin(c.yaw), D = h?.dist ?? 14, off = fp ? 0.26 : 0.2, head = Math.min(fp ? 0.42 : 0.35, D * 0.35), squeeze = Math.min(1, D / 1.4); l.pos.copy(eye).add(_a.set(cos * off * squeeze, (fp ? -0.2 : -0.35) * squeeze, -sin * off * squeeze)).addScaledVector(aim, head)
     if (fp) _v.multiplyScalar(clamp(this.near, 2.5, 9)).add(eye).sub(l.pos).normalize()
     // The eye gets used to a wall close by: without this it would be a white hole.
-    const k = this.level * 0.017 * (clamp(this.near - head, 0.2, 13) + BACK) ** 1.85 * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
+    const k = this.level * 0.017 * (clamp(this.near - head, 0.2, 13) + BACK) ** FALL * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
     if (!c.alive) { // it lies on the floor and shines on whoever did it
       l.pos.set(c.pos.x + cos * 0.35, c.pos.y + 0.14, c.pos.z - sin * 0.35); if (by) l.dir.set(by.pos.x, by.pos.y + 1.1, by.pos.z).sub(l.pos).normalize(); l._f = this.level * 0.3 }
-    const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = E * 0.0008 * Math.min(D, 6) ** 1.4; b._f = 1 }
+    const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = l.waits ? E * o * o * 0.05 : E * 0.0008 * Math.min(D, 6) ** 1.4; b._f = 1 }
     const H = this.haze; if (H) { if (H.parent !== g.scene) g.scene.add(H); H.visible = this.level > 0.02 && c.alive; H.position.copy(l.pos); H.lookAt(_a.copy(l.pos).add(l.dir)); (H.material as ShaderMaterial).uniforms.uK.value = this.level * clamp(this.near / 4, 0.12, 1) * Math.sqrt(open) }
     const M = this.motes; if (M) { const late = g.render.pipeline.late; if (M.parent !== late) late.add(M); const u = (M.material as ShaderMaterial).uniforms; M.visible = this.level > 0.02; u.uK.value = this.level * clamp(this.near / 3, 0.2, 1) * 8 * this.power; u.uAt.value.copy(l.pos); u.uDir.value.copy(l.dir) }
   }

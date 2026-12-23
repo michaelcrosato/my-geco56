@@ -67,12 +67,12 @@ export class Nav {
   /** @internal */ use(h: Hand) { if (h !== this.hand) { this.hand = h; this.ui.el.dataset.hand = h; this.ui.shell.hints() } }
 
   open(layer: Layer, first?: HTMLElement | null) {
-    const p = this.ui.shell.pausing?.layer, i = p && !layer.own ? this.layers.indexOf(p) : -1; if (i >= 0) this.layers.splice(i, 0, layer); else this.layers.push(layer); layer.born = this.ui.g.clock.tick
+    const p = this.ui.shell.pausing?.layer, i = p && !layer.own ? this.layers.indexOf(p) : -1; if (i >= 0) this.layers.splice(i, 0, layer); else this.layers.push(layer); this.ui.shell.under(); layer.born = this.ui.g.clock.tick
     if (!layer.loose) layer.stop = (this.ui.g.inputs as any).menu?.((key: string, p: Player | undefined, device: any) => { const id = String(device?.id ?? 'keys'); this.press(key === 'alt' ? 'other' : key as Move, { id, hand: id.startsWith('pad') ? 'gamepad' : id === 'touch' || id === 'remote' ? id : 'keyboard' }, false, p) }, { player: layer.player })
     this.ui.gate(); const el = first ?? layer.el.querySelector<HTMLElement>('[data-first]') ?? this.items(layer)[0]; if (el) this.focus(el, true)
     return layer
   }
-  close(layer: Layer) { const i = this.layers.indexOf(layer); if (i < 0) return; this.layers.splice(i, 1); layer.stop?.(); this.ui.gate(); const t = this.top; if (t?.at && !t.at.isConnected) t.at = this.items(t)[0] ?? null; this.ui.shell.hints() }
+  close(layer: Layer) { const i = this.layers.indexOf(layer); if (i < 0) return; this.layers.splice(i, 1); this.ui.shell.under(); layer.stop?.(); this.ui.gate(); const t = this.top; if (t?.at && !t.at.isConnected) t.at = this.items(t)[0] ?? null; this.ui.shell.hints() }
   items(l: Layer) { return [...l.el.querySelectorAll<HTMLElement>('[data-f]')].filter((e) => e.getClientRects().length > 0) }
 
   focus(el: HTMLElement, quiet = false) {

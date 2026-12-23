@@ -8120,6 +8120,11 @@
    "doc": "Draws one view of the scene with every effect.",
    "members": [
     {
+     "name": "ahead",
+     "sig": "ahead(scene: Scene, view: View, done: () => void, most?: number): Promise<void>",
+     "doc": "Translates the shaders of a scene as it is now, calls done() to put it back as it was, and ends when they are there. The game goes on meanwhile."
+    },
+    {
      "name": "backdrop",
      "sig": "backdrop: number",
      "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."
@@ -14190,7 +14195,7 @@
     "shape": {
      "type": "BodyShape",
      "optional": true,
-     "doc": "The shape used for collisions. 'auto' picks a good one from the model."
+     "doc": "The shape used for collisions. 'auto' picks a good one from the model, 'none' is nothing solid."
     },
     "mass": {
      "type": "number",
@@ -17313,12 +17318,12 @@
     "blow": {
      "type": "number",
      "optional": true,
-     "doc": "Most of the full health that one blow takes, 0 to 1. Default a third, on hard a half, on the hardest all of it."
+     "doc": "Most of the full health that one blow takes, 0 to 1. Default a third, on easy a quarter, on hard a half, on the hardest all of it."
     },
     "pause": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds after a blow in which nothing else hits. Default 1."
+     "doc": "Seconds after a blow in which nothing else hits, twice as long after one from outside the view: time to turn round. Default 1, on easy 1.5."
     },
     "sign": {
      "type": "number",
@@ -22064,7 +22069,7 @@
     "shape": {
      "type": "BodyShape",
      "optional": true,
-     "doc": "The shape used for collisions. 'auto' picks a good one from the model.",
+     "doc": "The shape used for collisions. 'auto' picks a good one from the model, 'none' is nothing solid.",
      "from": "BodyOptions"
     },
     "mass": {
@@ -23655,7 +23660,7 @@
     "shape": {
      "type": "BodyShape",
      "optional": true,
-     "doc": "The shape used for collisions. 'auto' picks a good one from the model.",
+     "doc": "The shape used for collisions. 'auto' picks a good one from the model, 'none' is nothing solid.",
      "from": "BodyOptions"
     },
     "mass": {
@@ -23884,7 +23889,7 @@
     "words": {
      "type": "Record<string, string>",
      "optional": true,
-     "doc": "Your own words for the built-in ones, for other languages or to say it better: { play: 'Spielen', restart: 'Back to this morning', lose: 'The day since breakfast is lost.' }."
+     "doc": "Your own words for the built-in ones, for other languages or to say it better: { play: 'Spielen', restart: 'Back to this morning', won: 'Saved!', lost: 'The night won', sure: 'The day since breakfast is lost.' }."
     }
    }
   },
@@ -27874,7 +27879,7 @@
    "doc": ""
   },
   "BodyShape": {
-   "is": "'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'",
+   "is": "'none' | 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {

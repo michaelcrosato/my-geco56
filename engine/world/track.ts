@@ -7,7 +7,7 @@ import { clamp, lerp, Rng, smooth, toVec, yawOf, type Place } from '../core/math
 import { skyline, towers, toys, type Site } from './track/scenery'
 import { beamMaterial, Furniture, scrap, padMaterial, strip, type Spot } from './track/furniture'
 import { fans, gates, movers, street, type Stage } from './track/life'
-import { landmark, LANDMARKS, marker, ROOM, tunnel, TUNNELS } from './track/landmarks'
+import { FOOT, landmark, LANDMARKS, marker, ROOM, tunnel, TUNNELS } from './track/landmarks'
 import { inventPoints, lineBend, makeLine, racingLine, type GenerateOptions, type Line } from './track/line'
 import { roadMaterial } from './track/road'
 import { STYLES, type Barrier, type StyleDef, type TrackStyle } from './track/style'
@@ -354,7 +354,7 @@ export class Track {
     let big = 0; for (const run of bends) {
       if (big >= Math.min(all.length, Math.round(6 * amount))) break; const c = run[0], e = this.wrap(c - 6), kind = all[big], r = ROOM[kind], turn = L.bend[run[run.length >> 1]] > 0 ? 1 : -1; let done = false
       for (const far of [42, 52, 62, 34, 74, 88, 104]) { for (const off of [0, -8, 8, -16]) { const x = L.x[c] + L.dx[e] * far + L.dz[e] * off * turn, z = L.z[c] + L.dz[e] * far - L.dx[e] * off * turn; if (site.clear(x, z) < r + 3 || tall.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r + 34)) continue; const afloat = typeof sea === 'number' && !!T && T(x, z) < sea + 0.3
-        tall.push({ x, z, r }); (clearing as any)?.clear?.([x, z], r + 1); if (afloat) F.many(F.boulder(5), [{ x, y: (sea as number) - 2.6, z, yaw: far, s: r * 1.5, sy: 0.62 }]); const m = landmark(F, kind, { x, y: air ? L.y[c] - 7 : Math.max(foot(x, z), afloat ? sea! + 1.1 : -1e9) - 0.25, z, yaw: yawOf(-L.dx[e], -L.dz[e]) }, tones2[big % tones2.length]); if (m) this.turning.push(m); big++; done = true; break } if (done) break }
+        tall.push({ x, z, r }); (clearing as any)?.clear?.([x, z], r + 1); if (afloat) F.many(F.boulder(5), [{ x, y: (sea as number) - 2.6, z, yaw: far, s: r * 1.5, sy: 0.62 }]); const m = landmark(F, kind, { x, y: air ? L.y[c] - 7 : Math.max(foot(x, z), afloat ? sea! + 1.1 : -1e9) - 0.25, z, yaw: yawOf(-L.dx[e], -L.dz[e]) }, tones2[big % tones2.length]); if (m) this.turning.push(m); const wide = FOOT[kind], Q = this.g.physics.R; if (wide && !air) this.g.physics.addWorld(Q.ColliderDesc.cylinder(8, wide).setTranslation(x, foot(x, z) + 6, z)); big++; done = true; break } if (done) break }
     }
     if (this.turning.length) this.g.frame((dt) => { for (const m of this.turning) if (m.name === 'landmark planet') m.rotateY(dt * 0.12); else m.rotateZ(dt * (m.name === 'landmark mill' ? 0.5 : 0.16)) })
     if (this.styleName === 'city' || this.styleName === 'neon') this.root.add(towers(skyline(site, rng, this.styleName === 'neon'), this.styleName === 'neon' ? [S.trim[0], S.trim[1]] : undefined)); else if (this.styleName === 'toy') toys(F, site, rng, Math.round(48 * amount))
