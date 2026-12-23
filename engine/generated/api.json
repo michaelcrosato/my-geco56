@@ -4329,6 +4329,11 @@
      "doc": "The big bar of a boss at the top. It leaves when the boss does."
     },
     {
+     "name": "calm",
+     "sig": "calm: boolean",
+     "doc": "A calm picture: goal, counts and bars show for some seconds when they change and while Tab is held, names of places stand small in a corner. By itself so in first person and in dark looks; g.hud.calm = false keeps everything on the screen."
+    },
+    {
      "name": "count",
      "sig": "count(id: string, o: HudCountOptions | (() => number | string)): HTMLElement",
      "doc": "A number with an icon: coins, kills, ammunition. It hops when it changes."
@@ -10537,6 +10542,16 @@
      "optional": true,
      "doc": "Seconds it goes on hunting somebody it no longer sees. Default 5."
     },
+    "hunts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, never in the first minute, right after a checkpoint, a new room or a paper. Default true in the look horror, for all but bosses and what g.waves and g.spawner send."
+    },
+    "relentless": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Without mercy: no rhythm in the look horror, it hunts from the first second on. For a chase you stage yourself."
+    },
     "cone": {
      "type": "boolean",
      "optional": true,
@@ -14490,6 +14505,11 @@
   "HudBarOptions": {
    "doc": "",
    "props": {
+    "keep": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stays on the screen. Default: in first person and in dark looks it shows for some seconds when it changes, and while Tab is held."
+    },
     "value": {
      "type": "() => number",
      "optional": false,
@@ -14545,6 +14565,11 @@
   "HudCountOptions": {
    "doc": "",
    "props": {
+    "keep": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stays on the screen. Default: in first person and in dark looks it shows for some seconds when it changes, and while Tab is held."
+    },
     "value": {
      "type": "() => number | string",
      "optional": false,
@@ -14785,6 +14810,11 @@
   "HudSlotsOptions": {
    "doc": "",
    "props": {
+    "keep": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stays on the screen. Default: in first person and in dark looks it shows for some seconds when it changes, and while Tab is held."
+    },
     "items": {
      "type": "() => (SlotOptions | null)[]",
      "optional": false,
@@ -14810,6 +14840,11 @@
   "HudTextOptions": {
    "doc": "",
    "props": {
+    "keep": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stays on the screen. Default: in first person and in dark looks it shows for some seconds when it changes, and while Tab is held."
+    },
     "value": {
      "type": "string | (() => string)",
      "optional": false,
@@ -15068,6 +15103,16 @@
     "el": {
      "type": "HTMLElement",
      "optional": false,
+     "doc": ""
+    },
+    "stir": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "quiet": {
+     "type": "boolean",
+     "optional": true,
      "doc": ""
     },
     "plate": {

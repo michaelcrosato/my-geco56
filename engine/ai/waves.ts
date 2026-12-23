@@ -118,7 +118,7 @@ export class Waves {
   }
   private make(name: string, at: [number, number, number]) {
     const g = this.ai.g as any; let e: any
-    if (this.o.spawn) e = guard(`g.waves spawn('${name}')`, () => this.o.spawn!(name, at, this.n))
+    if (this.o.spawn) e = sent(this.ai, () => guard(`g.waves spawn('${name}')`, () => this.o.spawn!(name, at, this.n)))
     else if (typeof g.character === 'function') { e = guard(`g.waves '${name}'`, () => g.character(name, { pos: at, hp: 30, tag: 'enemy', team: 'enemy' })); if (e) this.ai.brain(e, 'melee') } else fail('g.waves() does not know how to make an enemy.', 'Give it spawn: (name, at) => entity.')
     if (e instanceof Entity) { this.alive.push(e); if (e.maxHp <= 0) warn(`g.waves: "${name}" has no health, so it can never be beaten and the wave never ends.`, 'Give it hp: g.character(name, { pos: at, hp: 30 }).'); const t = [...this.ai.g.players].map((p) => p.entity).find((x) => x?.alive); if (t && e.brain && !e.brain.def.peaceful && e.brain.level === 'calm') { e.brain.senses.tell(t); e.brain.senses.last.copy(t.pos) } }
     else if (this.o.spawn) warn(`g.waves: spawn('${name}') gave nothing back, so the wave cannot tell when it is beaten.`, 'Return the entity: spawn: (name, at) => { const e = …; return e }.')
@@ -136,7 +136,7 @@ export class Spawner {
     if (o.total !== undefined && this.made >= o.total) { if (!this.alive.length) { this.stop(); o.onDone?.() } return }
     this.wait -= dt; if (!this.on || this.wait > 0 || this.alive.length >= (o.most ?? 14) || (o.when && !o.when())) return
     if (o.near && o.at !== undefined && o.at !== 'around') { const list = (Array.isArray(o.at) && typeof o.at[0] !== 'number' ? o.at : [o.at]) as Place[]; if (!g.players.some((p) => p.entity?.alive && list.some((q) => p.entity!.dist(q) < o.near!))) return }
-    this.wait = o.every ?? 3; this.made++; const e = guard('g.spawner spawn', () => o.spawn(this.doors.next(), this.made)); if (e instanceof Entity) this.alive.push(e)
+    this.wait = o.every ?? 3; this.made++; const e = sent(this.ai, () => guard('g.spawner spawn', () => o.spawn(this.doors.next(), this.made))); if (e instanceof Entity) this.alive.push(e)
   }
 }
 
@@ -171,3 +171,5 @@ export function installWaves(g: Game, ai: Ai) {
   g.waves = (list, o = {}) => new Waves(ai, list, check(o, 'WavesOptions', 'g.waves')); g.spawner = (o) => new Spawner(ai, check(o, 'SpawnerOptions', 'g.spawner'))
   g.squad = (members, o = {}) => { if (!Array.isArray(members) || members.some((e) => !(e instanceof Entity))) fail('g.squad() needs a list of entities.', "Example: g.squad(g.all('soldier'), { formation: 'line' })."); return new Squad(ai, members, check(o, 'SquadOptions', 'g.squad')) }
 }
+/** Whoever is made meanwhile comes for a fight and not to frighten. */
+function sent<T>(ai: Ai, make: () => T): T { const was = ai.sending; ai.sending = true; try { return make() } finally { ai.sending = was } }

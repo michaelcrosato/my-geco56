@@ -36,9 +36,9 @@ export const GRAVE_CSS = /* css */`
 .phone .h-goal{font-size:13px;max-width:36vw;max-height:calc(var(--g-vh,390)*1px/6);overflow:hidden}
 .h-prompt .ring{position:relative;display:inline-flex}.h-prompt .ring::after{content:'';position:absolute;inset:-5u;border-radius:50%;background:conic-gradient(var(--g-hot) calc(var(--k,0)*360deg),rgba(255,255,255,.2) 0);-webkit-mask-image:radial-gradient(closest-side,transparent calc(100% - 3.5u),#000 calc(100% - 3u));mask-image:radial-gradient(closest-side,transparent calc(100% - 3.5u),#000 calc(100% - 3u))}
 .h-prompt.holds{gap:13u;padding-left:13u}.h-prompt .hw{opacity:.75}.grave .h-prompt .ring::after{background:conic-gradient(#e9dfc9 calc(var(--k,0)*360deg),rgba(207,198,180,.2) 0)}
-.ui-caps{position:absolute;left:0;right:0;bottom:calc(var(--g-bottom) + 58u + var(--cap,0px));display:flex;flex-direction:column;align-items:center;gap:3u;pointer-events:none}
-.ui-caps i{display:flex;align-items:center;gap:8u;font:500 14.5t/1.2 var(--g-font);color:var(--bone,#e8e4da);background:rgba(4,4,4,.42);padding:3u 10u;transition:opacity .3s}.ui-caps svg{width:16u;height:16u;fill:currentColor;flex:none}
-.phone .ui-caps{bottom:calc(var(--g-bottom) + 6px + var(--cap,0px))}.phone .ui-caps i{font-size:13px;padding:1px 8px}
+.ui-caps{position:absolute;pointer-events:none;top:54%;left:calc(var(--g-left) + 26u)}.ui-caps[data-at=right]{left:auto;right:calc(var(--g-right) + 26u)}.ui-caps[data-at=behind]{top:auto;left:0;right:0;text-align:center;bottom:calc(var(--g-bottom) + 14u)}
+.ui-caps i{display:inline-block;font:500 14t/1.2 var(--g-font);letter-spacing:.03em;color:var(--bone,#e8e4da);text-shadow:0 0 4u #000,0 1u 2u #000,0 0 14u #000}.ui-caps[data-at=left] i::before{content:'\\2039\\a0'}.ui-caps[data-at=right] i::after{content:'\\a0\\203a'}
+.phone .ui-caps{top:34%}.phone .ui-caps[data-at=behind]{top:auto;bottom:calc(var(--g-bottom) + 8px)}.phone .ui-caps i{font-size:13px}
 /* the end, by its mood */
 .ui-end.slow{align-items:center;justify-content:flex-end;padding:0 8vw calc(var(--g-bottom) + 6vh)}.ui-end.slow .ui-res{width:min(84vw,900u);max-height:92%;gap:16u}
 .ui-end.slow::before,.ui-end.slow::after{content:'';position:absolute;left:0;right:0;height:11%;background:#000;animation:ui-bars 4.5s cubic-bezier(.3,0,.2,1) both}.ui-end.slow::before{top:0;transform-origin:50% 0}.ui-end.slow::after{bottom:0;transform-origin:50% 100%}

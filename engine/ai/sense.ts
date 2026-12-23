@@ -18,6 +18,7 @@ export class Senses {
   /** Sees the target at this moment. */ sees = false
   /** 0..1: how sure it is that something is there. */ sure = 0
   level: Alert = 'calm'
+  /** @internal it is not its turn: it notices nobody */ shut = false
   /** Where it last saw, heard or felt the target. */ readonly last = new Vector3()
   /** Which way the target was going then. */ readonly heading = new Vector3()
   /** Game time at which it last saw the target. */ seenAt = -1e9
@@ -30,7 +31,7 @@ export class Senses {
   get unseen() { return this.g.time - this.seenAt }
   /** Could it see this entity now? Looks at distance, angle and what stands between. */
   canSee(t: any, range = this.s.sight): boolean {
-    const e = this.e, dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz); if (d > range || t.alive === false || t.hidden === true || t.hiding) return false
+    const e = this.e, dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz); if (this.shut || d > range || t.alive === false || t.hidden === true || t.hiding) return false
     const off = Math.abs(angleTo(e.yaw, yawOf(dx, dz))), half = this.level === 'alert' ? Math.PI : this.s.fov / 2, close = 1.3 + (t.crouching ? 0 : 0.7)
     if (d > close && (off > half * 1.35 || (off > half && d > range * 0.45))) return false
     // Its chest first, then its head: half hidden behind a crate is still seen.
@@ -39,9 +40,10 @@ export class Senses {
   }
   set(l: Alert) { if (l === this.level) return; const was = this.level; this.level = l; this.since = this.g.time; if (l === 'calm') { this.target = undefined; this.sure = 0; this.heard = undefined } this.change(l, was) }
   /** Learns where somebody is, from a blow, a shout or a touch. */
-  tell(t: Entity, sure = true) { this.target = t; this.last.copy(t.pos); this.seenAt = Math.max(this.seenAt, this.g.time - 0.5); if (sure) { this.sure = 1; this.set('alert') } else if (this.level === 'calm') this.set('suspicious') }
+  tell(t: Entity, sure = true) { if (this.shut) return; this.target = t; this.last.copy(t.pos); this.seenAt = Math.max(this.seenAt, this.g.time - 0.5); if (sure) { this.sure = 1; this.set('alert') } else if (this.level === 'calm') this.set('suspicious') }
   /** Something made a noise. Returns true when it was heard. */
   hear(at: Vector3, loud: number, by?: Entity): boolean {
+    if (this.shut) return false
     const d = Math.hypot(at.x - this.e.pos.x, at.z - this.e.pos.z) + Math.abs(at.y - this.e.pos.y) * 0.7; let r = loud * this.s.hearing; if (d > r) return false
     eyes(this.e, _a); _b.copy(at); _b.y += 0.8; if (!this.g.physics.clear(_a, _b, NOBODY)) r *= 0.45; if (d > r) return false
     const near = 1 - d / r, fuzz = d * 0.12 * (1 - near); this.heard = { at: new Vector3(at.x + this.g.range(-fuzz, fuzz), at.y, at.z + this.g.range(-fuzz, fuzz)), time: this.g.time, loud: near, by }

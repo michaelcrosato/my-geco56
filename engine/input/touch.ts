@@ -80,7 +80,7 @@ export interface TouchButtonOptions {
   /** Has to be held this many seconds: a ring fills round it meanwhile. */
   hold?: number
 }
-interface Button { /** Opens the folded ones. */ more?: boolean; /** Lies folded away until it is asked for. */ fold?: boolean; a: Action; el: HTMLElement; spot: Spot; on: boolean; finger: number; uses: number; look: TouchButtonOptions; html: string }
+interface Button { /** Nothing to use just now. */ none?: boolean; /** Opens the folded ones. */ more?: boolean; /** Lies folded away until it is asked for. */ fold?: boolean; a: Action; el: HTMLElement; spot: Spot; on: boolean; finger: number; uses: number; look: TouchButtonOptions; html: string }
 const RAD = Math.PI / 180, DOTS = '<svg viewBox="0 0 256 256"><circle cx="56" cy="128" r="26"/><circle cx="128" cy="128" r="26"/><circle cx="200" cy="128" r="26"/></svg>', SIDES = '<svg viewBox="0 0 140 100"><path d="M10 50l15-13v26zM130 50l-15-13v26z"/></svg>', CHEVRONS = '<svg viewBox="0 0 100 100"><path d="M50 9l6 7h-12zM50 91l6-7h-12zM9 50l7-6v12zM91 50l-7-6v12z"/></svg>'
 
 export class Touch {
@@ -112,17 +112,19 @@ export class Touch {
 
   // ---- building ----
   /** Makes the buttons. Called again when the controls or their size change. */
-  build() {
-    this.el.textContent = ''; this.release()
+  build(keep = false) {
+    const was = new Map(this.buttons.map((b) => [b.a.name, b] as const)); if (keep) { for (const [id, f] of this.fingers) if (f.role === 'button') { if (f.b) this.let(f.b); this.fingers.delete(id) } for (const b of this.buttons) b.el.remove() } else { this.el.textContent = ''; this.release() }
     const make = (cls: string, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; this.el.append(e); return e }
-    this.stickEl = make('g-stick', '<i></i><svg></svg>'); this.two = undefined; this.knob = this.stickEl.appendChild(document.createElement('b')); this.aimEl = make('g-aim')
-    this.stickEl.style.display = this.hasStick ? '' : 'none'
-    const acts = this.d.order.filter((a) => a.touch && !(a.touch === 'stick' && this.hasStick))
+    if (!keep) { this.stickEl = make('g-stick', '<i></i><svg></svg>'); this.two = undefined; this.knob = this.stickEl.appendChild(document.createElement('b')); this.aimEl = make('g-aim')
+    this.stickEl.style.display = this.hasStick ? '' : 'none' }
+    const acts = this.d.order.filter((a) => a.touch && !(a.touch === 'stick' && this.hasStick) && !this.idle.has(a.name))
+    // Without a gun the hand is what the thumb needs most.
+    if (this.idle.has('fire')) { const i = acts.findIndex((a) => a.name === 'interact'); if (i > 0) acts.unshift(...acts.splice(i, 1)) }
     const { shown, folded, more } = foldButtons(acts), button = (a: Action, o: Partial<Button> = {}): Button => ({ a, el: make(`g-btn${a.quiet && !o.fold ? ' quiet' : ''}${o.fold ? ' fold' : ''}`), spot: { x: 0, y: 0, r: 0 }, on: false, finger: 0, uses: 0, look: {}, html: '', ...o }); this.open = false; this.el.classList.remove('open')
     this.buttons = shown.map((a) => button(a)); if (more) { const b = button({ name: '$more', label: (this.d.g.config as any).menu?.words?.more ?? 'More', icon: 'more', touch: 'small', quiet: more === 'quiet', toggle: false, aim: false, ownIcon: false } as Action, { more: true }); if (more === 'loud') this.buttons.splice(4, 0, b); else this.buttons.push(b) }
     this.buttons.push(...folded.map((a) => button(a, { fold: true })))
-    for (const b of this.buttons) this.draw(b)
-    this.place()
+    for (const b of this.buttons) { const o = was.get(b.a.name); if (keep && o) { b.look = o.look; b.uses = o.uses; if (b.uses >= 3) b.el.classList.add('known') } else if (keep && !b.more) b.el.classList.add('fresh'); this.draw(b) }
+    this.place(keep)
   }
   /** Is the stick drawn as a two-way pad? */ private two?: boolean
   /** The part of the page that belongs to whoever has the touch screen: all of it, or their half of a divided display. */
@@ -134,7 +136,7 @@ export class Touch {
   }
   private get hasStick() { return this.d.inputs.usesMove }
   /** A new scene starts with every button there and ready. */
-  reset() { this.release(); this.unfold(false); this.offered = undefined; for (const b of this.buttons) { b.look = {}; this.draw(b) } }
+  reset() { this.early = true; this.wait = 0; this.release(); this.unfold(false); this.offered = undefined; for (const b of this.buttons) { b.look = {}; this.draw(b) } }
   private draw(b: Button) {
     const { icon, label, count, ready, glow, show } = b.look, word = label ?? b.a.label, pic = b.more ? DOTS : iconHtml(this.d.g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
     // A long name goes on two lines under the picture.
@@ -142,13 +144,13 @@ export class Touch {
     const face = pic ? `${pic}<span${two ? ' class="two"' : ''}>${esc(brief)}</span>` : `<em class="word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
     if (b.html !== face + badge) b.el.innerHTML = (b.html = face + badge) + '<u></u>'
     const { style, classList } = b.el; style.setProperty('--c', String(ready === undefined ? 0 : 1 - clamp(ready)))
-    classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('holds', !!b.look.hold); style.setProperty('--hold', `${b.look.hold ?? 0}s`); classList.toggle('off', show === false)
+    classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('holds', !!b.look.hold); style.setProperty('--hold', `${b.look.hold ?? 0}s`); classList.toggle('off', show === false || !!b.none)
     if (show === false && b.on) this.let(b); if (b.fold) this.settle()
   }
   /** Opens or closes the fold. */
   private unfold(on: boolean) { if (this.open === on) return; this.open = on; this.el.classList.toggle('open', on); this.settle(); this.d.g.emit('controls') }
   /** Can this button be seen? One that lies folded comes out alone when it can be used just now. */
-  private there(b: Button) { return b.look.show !== false && (!b.fold || this.open || b === this.out) }
+  private there(b: Button) { return b.look.show !== false && !b.none && (!b.fold || this.open || b === this.out) }
   private out?: Button; private fans: Spot[] = []
   private settle() {
     const list = this.buttons.filter((b) => b.fold), was = this.out; this.out = this.open ? undefined : list.find((b) => b.look.glow && b.look.show !== false); if (was !== this.out) this.d.g.emit('controls')
@@ -157,18 +159,22 @@ export class Touch {
   private stand(b: Button, s: Spot) { b.spot = s; Object.assign(b.el.style, { left: `${s.x - s.r}px`, top: `${s.y - s.r}px`, width: `${2 * s.r}px`, height: `${2 * s.r}px` }) }
   /** Changes how the button of an action looks: hide it, show a cooldown, a number, another icon or word. */
   look(name: string, o: TouchButtonOptions) {
-    const b = this.buttons.find((x) => x.a.name === name); if (!b) return
+    if ('count' in o) this.counts.set(name, o.count); const b = this.buttons.find((x) => x.a.name === name); if (!b) return
     let changed = false; for (const k in o) if ((b.look as any)[k] !== (o as any)[k]) { (b.look as any)[k] = (o as any)[k]; changed = true }
     if (changed) this.draw(b)
   }
-  private offered?: string
+  /** @internal the number the game put on a button */ looks(name: string) { const b = this.buttons.find((x) => x.a.name === name); if (b) this.counts.set(name, b.look.count); return this.counts.get(name) }
+  private counts = new Map<string, unknown>()
+  private offered?: string; private got?: () => number
+  /** Actions with nothing to do just now: their buttons are not there. */ private idle = new Set<string>(); private wait = 0; private early = true
   /** Something can be used just now: its button lights up and says what for. False when there is no such button. */
-  offer(what: { action: string; label: string; hold?: number } | null) {
+  offer(what: { action: string; label: string; hold?: number; got?: () => number } | null) {
+    this.got = what?.got
     if (this.offered && this.offered !== what?.action) this.look(this.offered, { label: undefined, glow: false, hold: undefined })
     if (what) this.look(what.action, { label: what.hold ? `Hold: ${what.label}` : what.label, glow: true, hold: what.hold }); this.offered = what?.action; return !what || this.buttons.some((b) => b.a.name === what.action)
   }
   /** Finds the room there is and puts everything in it. */
-  place() {
+  place(keep = false) {
     const c = getComputedStyle(this.safe), edge = (s: string) => parseFloat(s) || 0, { settings, usesPointer } = this.d.inputs, { width, height } = this.d.box, A = this.area
     const fixed = this.buttons.filter((b) => !b.fold), folds = this.buttons.length - fixed.length, list = fixed.map((x) => ({ big: x.a.touch === 'big', quiet: x.a.quiet })); if (folds) list.push({ big: false, quiet: false })
     const { unit, stick, buttons } = placeButtons(list, {
@@ -179,7 +185,7 @@ export class Touch {
     this.unit = unit; this.rest = stick; this.el.style.fontSize = `${10 * unit}px`
     fixed.forEach((b, i) => { this.stand(b, buttons[i]); b.el.classList.toggle('main', i === 0 && !usesPointer) })
     if (folds) { this.peek = buttons[fixed.length]; this.fans = fan(folds, fixed.find((b) => b.more)!.spot, 29 * unit, { x: A.x + 8, y: A.y + 8, w: A.w - 16, h: A.h - 16 }); this.settle() }
-    this.home(); this.d.g.emit('controls')
+    if (!keep || !this.has('stick')) this.home(); this.d.g.emit('controls')
   }
   private home() { this.drawStick(this.rest.x, this.rest.y, 0, 0, false) }
   private drawStick(x: number, y: number, kx: number, ky: number, on: boolean) {
@@ -325,12 +331,24 @@ export class Touch {
     if (on !== this.shown) { this.shown = on; this.el.classList.toggle('show', on); if (!on) { this.release(); this.unfold(false) } d.g.emit('controls') }
     if (!on && !this.filming) return
     const now = performance.now(), wants = `${d.inputs.settings.touchSize}${d.inputs.settings.lefty}${d.g.render.rigs.length}${p?.view}${!!p && d.inputs.sideways(p)}${!!d.touchers[1]}`; if (wants !== this.had) { this.had = wants; this.place() }
+    if ((this.wait -= 1) <= 0) { this.wait = 12; const c = p?.entity as any, was = [...this.idle].join(); this.idle = c ? idleOf(d.g, p!, c) : this.idle; if ([...this.idle].join() !== was) { this.build(!this.early); this.early = false } else if (c && d.g.time > 1) this.early = false }
+    // The button for using things is there while there is something to use; its place stays free.
+    const hand = this.buttons.find((b) => b.a.name === 'interact'); if (hand && p) { const none = p.camera?.mode === 'first' && !this.offered && !p.input._asked.has('interact') && hand.look.show === undefined; if (none !== !!hand.none) { hand.none = none; hand.el.classList.toggle('off', none); d.g.emit('controls') } }
+    const use = this.offered && this.buttons.find((b) => b.a.name === this.offered); if (use && this.got) { const k = this.got(), s = k.toFixed(2); if (use.el.dataset.k !== s) { use.el.dataset.k = s; use.el.style.setProperty('--k', s); use.el.classList.toggle('part', k > 0.01) } }
     for (const f of this.fingers.values()) {
       if (f.role === 'aim' || (f.role === 'button' && f.b!.a.aim)) { const s = d.seat(p!); if (f.far && s.aimUntil) s.aimUntil = now + 250 }
       // A finger held still is the second mouse button.
       if (f.role === 'point' && !this.filming && !f.far && !this.pinch && now - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
     }
   }
+}
+/** In first person: which buttons have nothing to do. What the game itself asks for (g.input.pressed('fire') without a gun of the engine) is always there. */
+function idleOf(g: any, p: Player, c: any): Set<string> {
+  const out = new Set<string>(); if (p.camera?.mode !== 'first' || g.inputs.usesPointer) return out; const asked = p.input._asked, gun = c.gun, shoots = gun && gun.o?.kind !== 'melee', no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
+  no('fire', !gun); no('aim', !shoots); no('reload', !shoots); for (const a of ['next', 'prev']) no(a, !((c.guns?.length ?? 0) > 1)); no('inspect', !gun); no('light', !g.torches?.get(c))
+  no('journal', !g.session.$papers?.length); no('map', !Object.values((g.state.$seen ?? {}) as Record<string, number[]>).some((l) => l.length > 1))
+  // Nothing to throw: the display counts it, and says none.
+  const n = p.hud?.stock?.() ?? g.hud?.stock?.(), look = g.inputs.devices.touch.looks('throw'); if (n === 0 || look === 0 || look === '0') out.add('throw'); return out
 }
 /** Breaks a text where both lines come out about as long, and shortens what still does not fit on a button. */
 const halves = (s: string) => { const w = s.split(/\s+/), cut = w.slice(1).map((_, i) => [w.slice(0, i + 1).join(' '), w.slice(i + 1).join(' ')]).sort((a, b) => Math.max(a[0].length, a[1].length) - Math.max(b[0].length, b[1].length))[0]; return cut.map((x) => x.length > 11 ? x.slice(0, 10).trimEnd() + '…' : x).join('\n') }

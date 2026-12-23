@@ -187,7 +187,7 @@ test('wrong rows, a misspelt purse, and words of your own for a short round', as
 })
 
 test('big lettering stands there at once while somebody plays, and no sign shines through it', async () => {
-  const s = await play(BOX + `for (let x = -9; x <= 9; x += 3) for (let z = 2; z < 24; z += 4) g.hud.marker([x, 2, z], { icon: 'star' })`, { config: `theme: 'horror'` }); await s.run(0.4); await s.eval((g) => { g.hud.banner('The long night') }); await s.run(0.5)
+  const s = await play(BOX + `for (let x = -9; x <= 9; x += 3) for (let z = 2; z < 24; z += 4) g.hud.marker([x, 2, z], { icon: 'star' })`, { config: `theme: 'horror'` }); await s.run(0.4); await s.eval((g) => { g.hud.calm = false }); await s.eval((g) => { g.hud.banner('The long night') }); await s.run(0.5)
   const b = await rect(s, '.ui-banner .tl'), marks = await s.eval(() => [...document.querySelectorAll('.w-mark')].filter((e) => !e.matches('.lost') && e.style.visibility !== 'hidden').map((e) => { const r = e.querySelector('.dot').getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } }))
   assert.equal(await s.eval(() => document.querySelector('.ui-banner .tl').classList.contains('in')), false); assert.ok(await s.eval(() => document.querySelectorAll('.w-mark.lost').length) > 0); for (const m of marks) assert.ok(apart(m, b)); await s.run(1.5); assert.equal(await s.eval(() => document.querySelectorAll('.w-mark.lost').length), 0); await fine(s)
 })

@@ -1,0 +1,24 @@
+// Room before the eyes: in first person nobody's body comes nearer to the eye than three quarters of a metre, alive or falling down dead.
+import { Vector3 } from 'three'
+import type { Game } from '../game'
+import type { Entity } from '../core/entity'
+
+const GAP = 0.75, _d = new Vector3(), _a = new Vector3()
+/** How far a body reaches out before its middle: heads hang forward, those on all fours are long. */
+const lean = (e: any) => { const n = String(e.modelName ?? ''), h = e.height ?? 1.7; return /crawler|hound/.test(n) ? 0.85 : /gaunt/.test(n) ? 0.53 * h : /^real_(brute|wraith|screamer|drowned|husk|frozen)/.test(n) ? 0.26 * h + 0.13 : Math.min(0.6, 0.26 * h) }
+const free = (g: Game, e: any, x: number, z: number, far: number, not: Entity[]) => !g.physics.ray(_a.set(e.pos.x, e.pos.y + 0.7, e.pos.z), _d.set(x, 0, z), { max: far + (e.radius ?? 0.35), ignore: not })
+/** How much farther an arm has to reach, because it stands back from somebody's eyes. */
+export const armsLength = (e: any, t: any) => t?.player?.camera?.mode === 'first' ? Math.max(0, GAP + lean(e) - (e.radius ?? 0.4) - (t.radius ?? 0.4) - 0.3) : 0
+export function keepOff(g: Game, dt: number) {
+  for (const p of g.players) {
+    const c = p.entity as any; if (!c || p.camera?.mode !== 'first' || c.hiding || c.parent) continue
+    for (const e of g.entities as any[]) {
+      if (e === c || !e.actor && !e._legs || !(e.maxHp > 0) || e.parent || e.hiding || Math.abs(e.pos.y - c.pos.y) > 1.6) continue; let x = e.pos.x - c.pos.x, z = e.pos.z - c.pos.z, d = Math.hypot(x, z)
+      const dead = !e.alive, need = GAP + (dead ? Math.min(1.2, (e.height ?? 1.7) * 0.62) : lean(e)); if (d >= need || dead && g.time - (e.data.$died ?? -9) > 1.6) continue
+      if (d < 0.05) { x = Math.sin(c.yaw); z = Math.cos(c.yaw); d = 1 } x /= d; z /= d; const by = Math.min(need - d, dt * (dead ? 4 : 7)), not = [e, c]
+      // It gives way; with a wall behind it, whoever walked into it does.
+      if (free(g, e, x, z, by, not)) { e.pos.x += x * by; e.pos.z += z * by } else if (free(g, c, -x, -z, by, not)) { c.pos.x -= x * by; c.pos.z -= z * by }
+      if (e.vel) { const v = e.vel.x * x + e.vel.z * z; if (v < 0) { e.vel.x -= x * v; e.vel.z -= z * v } }
+    }
+  }
+}

@@ -62,7 +62,7 @@ export const papersPlugin: Plugin = {
     }
     g.read = (o) => {
       check(o, 'ReadOptions', 'g.read'); pickNamed(LOOKS, o.look ?? 'note', 'look', 'g.read()'); if (o.keep !== false) { const all = papers(g); if (!all.some((p) => p.title === o.title && p.text === o.text)) { const me = g.player?.entity; all.push({ ...o, at: g.time, where: me && [me.pos.x, me.pos.y, me.pos.z] }) } }
-      if (g.demo) return Promise.resolve(); if (g.net?.status && g.net.status !== 'off') { show(o); return Promise.resolve() /* nobody else waits for a reader */ } return new Promise((done) => { show(o, done) })
+      if (g.demo) return Promise.resolve(); if (g.net?.status && g.net.status !== 'off') { show(o); g.emit('paper', o); return Promise.resolve() /* nobody else waits for a reader */ } return new Promise((done) => { show(o, () => { g.emit('paper', o); done() }) })
     }
     g.map = () => {
       const S = g.ui.shell; if (!hasPlan(g)) { S.sheet(S.word('map'), `<p>${S.word('nomap')}</p>`, { cls: 'ui-journal' }); return }
@@ -75,8 +75,9 @@ export const papersPlugin: Plugin = {
       if (list) for (const p of all) list.append(S.button(p.title || p.text.slice(0, 32), p.look === 'photo' ? 'photo_camera' : 'paper', () => { show(p) }, 'sub')); if (hasPlan(g)) { const b = S.button(S.word('map'), 'map', () => g.map(), 'sub'); if (list) list.prepend(b); else s.body.prepend(b) } if (list) g.ui.nav.focus((list.children[1] ?? list.firstElementChild) as HTMLElement, true)
     }
   },
-  tick(g) { planTick(g); if (g.inputs.index.has('map')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map')) { g.map(); break }
-    if (g.inputs.index.has('journal')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('journal')) { g.journal(); break } },
+  tick(g) { planTick(g); for (const p of g.players) p.input._own = true; if (g.inputs.index.has('map')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map')) { g.map(); break }
+    if (g.inputs.index.has('journal')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('journal')) { g.journal(); break }
+    for (const p of g.players) p.input._own = false },
 }
 /** A library picture as an address. */
 function picture(g: Game, name: string) { const t = g.assets.texture(name), im = t.image as ImageBitmap, c = document.createElement('canvas'); c.width = Math.min(900, im.width); c.height = Math.round(c.width * im.height / im.width); c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85) }

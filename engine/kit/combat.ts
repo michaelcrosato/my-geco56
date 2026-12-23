@@ -2,6 +2,7 @@
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game, Plugin } from '../game'
+import type { Player } from '../input/input'
 import { Entity, type Hurt } from '../core/entity'
 import { check, fail } from '../core/errors'
 import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
@@ -419,7 +420,7 @@ export const combatPlugin: Plugin = {
   sceneStart(g) {
     (this as any).usable.length = 0; (this as any).status.reset()
     // Being hit is felt: a held breath, a jolt, a red flash (not in split screen, where it would cover the others too).
-    g.on('hurt', (e: any, i: Hurt) => { const p = e.player; if (!p || p.bot || i.soft || !(i.amount > 0) || i.kind === 'fall') return; const k = clamp(i.amount / Math.max(1, e.maxHp)); if (i.blocked) { p.camera.shake(0.18); return } p.camera.shake(0.25 + Math.min(0.45, k * 1.6)); p.input.rumble(0.5 + k, 0.18); if (p.local && g.render.rigs.length === 1) (g as any).flash?.('#c8140a', (0.12 + Math.min(0.25, k)) * (p.camera.mode === 'first' || p.camera.mode === 'third' ? 0.4 : 1) /* there an arc says where it came from */, 0.35); if (g.players.filter((q) => !q.bot).length === 1) (g as any).hitstop?.(0.05) })
+    g.on('hurt', (e: any, i: Hurt) => { const p = e.player; if (!p || p.bot || i.soft || !(i.amount > 0) || i.kind === 'fall') return; p.data.$jolt = g.time + (i.amount < e.maxHp * 0.35 ? 0.45 : 1); const k = clamp(i.amount / Math.max(1, e.maxHp)); if (i.blocked) { p.camera.shake(0.18); return } p.camera.shake(0.25 + Math.min(0.45, k * 1.6)); p.input.rumble(0.5 + k, 0.18); if (p.local && g.render.rigs.length === 1) (g as any).flash?.('#c8140a', (0.12 + Math.min(0.25, k)) * (p.camera.mode === 'first' || p.camera.mode === 'third' ? 0.4 : 1) /* there an arc says where it came from */, 0.35); if (g.players.filter((q) => !q.bot).length === 1) (g as any).hitstop?.(0.05) })
   },
   tick(g, dt) {
     (this as any).status.tick()
@@ -445,8 +446,8 @@ export const combatPlugin: Plugin = {
       const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
       for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
-      const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact', go = best.o.hold ? p.input.held(a) >= best.o.hold && p.input.held(a) - dt < best.o.hold : p.input.pressed(a, 0.15)
+      const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
+      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); w.reach?.(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
@@ -473,3 +474,13 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
   m.castShadow = true; return m
 }
 /** What the button does inside a hiding place. */ const OUT_OF = {}
+
+/** How far the ring of a long action has come. What was reached stays for ten seconds, and a blow only stops it for a moment. */
+interface RingNote { got: number; at: number; /** Let go since it was last done. */ fresh: boolean }
+const rings = new WeakMap<object, Map<Player, RingNote>>()
+const ringOf = (u: object, p: Player) => { const r = rings.get(u)?.get(p); return r ? r.got : 0 }
+function ring(g: Game, p: Player, u: object, action: string, hold: number, dt: number): boolean {
+  let all = rings.get(u); if (!all) rings.set(u, all = new Map()); let r = all.get(p); if (!r) all.set(p, r = { got: 0, at: g.time, fresh: true }); const down = p.input.down(action)
+  if (!down) { r.fresh = true; if (g.time - r.at > 10) r.got = 0; return false } if (!r.fresh || g.time < ((p.data as any).$jolt ?? 0)) return false
+  if (g.time - r.at > 10) r.got = 0; r.at = g.time; r.got += dt / hold; if (r.got < 1 - 1e-6) return false; r.got = 0; r.fresh = false; return true
+}

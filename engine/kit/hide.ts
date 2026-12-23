@@ -74,7 +74,7 @@ export const hidePlugin: Plugin = {
         const holds = !!i && g.inputs.index.has('sprint') && i.down('sprint') && H.breath > 0; if (limp) limp.hold = holds ? 1 : 0; H.breath = clamp(H.breath + (holds ? -dt / (o.breath ?? 7) : dt / 9))
         if (holds && H.breath <= 0) { g.sfx?.('gasp', { at: c }); g.noise(c.pos, 7, c); air = 2; near += 2 } else if (!holds && (air -= dt) <= 0) { air = 2.8; g.noise(c.pos, 1.7, c); if (g.ai?.brains.some((b) => b.on && b.e.alive && b.hostile(c) && b.e.pos.distanceTo(at) < 1.9)) near++; else near = Math.max(0, near - 0.5) }
         if (H.seen > 0 && (H.seen -= dt) <= 0 || near >= 3) { near = 0; const by = g.entities.find((x: any) => x.senses?.target === c) ?? g.ai?.brains.find((b) => b.e.alive && b.e.pos.distanceTo(at) < 2.4)?.e; leave(true); c.player?.camera.shake?.(0.7); c.emit('found', by); return }
-        if (wait <= INTO - 0.5 && i?.pressed('interact')) leave()
+        if (i) i._own = true; if (wait <= INTO - 0.5 && i?.pressed('interact')) leave(); if (i) i._own = false
       }); return H
     }
   },
