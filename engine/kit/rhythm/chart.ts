@@ -22,9 +22,9 @@ export interface ChartNote {
 interface Hand { gap: number; jack: number; nps: number; grid: number; hold: number; /** One hand may hold while the other plays. */ under: boolean; double: number; slide: number; /** After how many gaps there is one to avoid. */ avoid: number; /** Seconds a note to avoid needs round it. */ room: number; /** How faint a sound may be. */ least: number; rest: number; reach: number }
 const HANDS: Record<RhythmLevel, Hand> = {
   easy: { gap: 0.42, jack: 0.6, nps: 1.35, grid: 1, hold: 2, under: false, double: 0, slide: 0, avoid: 0, room: 9, least: 0.35, rest: 1, reach: 1 },
-  normal: { gap: 0.24, jack: 0.42, nps: 2.3, grid: 0.5, hold: 1.5, under: false, double: 0.06, slide: 0.05, avoid: 9, room: 0.7, least: 0.35, rest: 1, reach: 2 },
-  hard: { gap: 0.145, jack: 0.27, nps: 3.7, grid: 0.25, hold: 1, under: true, double: 0.13, slide: 0.07, avoid: 7, room: 0.5, least: 0.16, rest: 0.5, reach: 3 },
-  expert: { gap: 0.1, jack: 0.19, nps: 5.4, grid: 0.25, hold: 0.75, under: true, double: 0.18, slide: 0.07, avoid: 5, room: 0.38, least: 0.04, rest: 0.25, reach: 4 },
+  normal: { gap: 0.24, jack: 0.42, nps: 2.3, grid: 0.5, hold: 1.5, under: false, double: 0.06, slide: 0.05, avoid: 9, room: 0.5, least: 0.35, rest: 1, reach: 2 },
+  hard: { gap: 0.145, jack: 0.27, nps: 3.7, grid: 0.25, hold: 1, under: true, double: 0.13, slide: 0.07, avoid: 7, room: 0.36, least: 0.16, rest: 0.5, reach: 3 },
+  expert: { gap: 0.1, jack: 0.19, nps: 5.4, grid: 0.25, hold: 0.75, under: true, double: 0.18, slide: 0.07, avoid: 5, room: 0.26, least: 0.04, rest: 0.25, reach: 4 },
 }
 interface Cand { t: number; d: number; p: number; w: number; hits: number }
 export type ChartPart = 'all' | 'tune' | 'drums'

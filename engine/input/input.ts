@@ -246,6 +246,7 @@ export class Inputs {
   readonly settings = {} as ControlSettings
   /** Set by the online module: gives the bytes for each player for this step. */
   source?: (local: Uint8Array[]) => Uint8Array[]
+  /** @internal writes moments finer than a step into the bytes of a player at this machine */ fine?: (p: Player, v: DataView) => void
   private buffers: Uint8Array[] = []; private wanted: Record<string, any>; private firstId = 0
   constructor(readonly g: Game) {
     const c = g.config.controls, o: ControlsOptions = this.wanted = Array.isArray(c) ? Object.fromEntries(c.map((n) => [n, true])) : check(c, 'ControlsOptions', 'game({ controls })') ?? {}
@@ -318,7 +319,7 @@ export class Inputs {
   /** What a player at this machine does on this step, as bytes. */
   sample(p: Player, into: Uint8Array = new Uint8Array(FRAME_BYTES)): Uint8Array {
     const v = new DataView(into.buffer, into.byteOffset); into.fill(0)
-    if (p.bot) v.setUint8(14, KINDS.indexOf('bot') + 1 << 5); else if (p.local) this.devices.sample(p, v)
+    if (p.bot) v.setUint8(14, KINDS.indexOf('bot') + 1 << 5); else if (p.local) { this.devices.sample(p, v); this.fine?.(p, v) }
     p.input._force(v); return into
   }
   /** Plays a player's bytes for this step. */

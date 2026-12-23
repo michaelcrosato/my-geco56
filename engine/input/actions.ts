@@ -20,6 +20,8 @@ export interface ActionOptions {
   aim?: boolean
   /** On touch, a tap switches it on and the next tap off, and so does clicking a stick. For things held a long time. Default true for aim and crouch. */
   toggle?: boolean
+  /** Keys when two people share the keyboard: those of the left one, those of the right one. Default: free keys on each half. */
+  halves?: [string | string[], string | string[]]
 }
 export interface Action {
   name: string; label: string; icon: string
@@ -206,6 +208,7 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
   // On touch, next goes round and round, so previous would only be in the way.
   const back = out.find((a) => a.name === 'prev'); if (back && o.next && o.prev === true) back.touch = false
   halve(out); remotes(out, uses.pointer)
+  for (const a of out) { const h = typeof o[a.name] === 'object' ? (o[a.name] as ActionOptions).halves : undefined; if (!h) continue; [a.left, a.right] = h.map((k) => many(k).map((x) => keyCode(x, `controls.${a.name}.halves`))); const way = a.right.filter((k) => k.startsWith('Arrow')); if (way.length) a.remote = way }
   return out
 }
 /** The action that matters most comes first: it gets the best place everywhere. */

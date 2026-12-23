@@ -317,11 +317,14 @@ export class Shell {
   }
   /** Under which name a level is kept in $won. Levels of a mode of their own count for that mode only. */
   private name(l: Level, m?: Mode) { return m?.levels ? `${m.id}/${l.id}` : String(l.id) }
+  /** @internal another screen in place of the cards of the levels, such as a list of songs */ choose?: (list: { id: string; locked: boolean | string; stars?: number }[], at: string, then: (id: string) => void) => void
+  /** @internal lines that parts of the engine add to the game's own settings */ readonly more: Row[] = []
   /** Goes on from a mode: levels, players, choices, then the scene. */
   begin(mode?: Mode) {
     const list = this.levelsOf(mode); if (!list.length) { this.seats(mode, undefined, list); return }
     const all = this.g.save.$won ?? {}, won = (l: Level) => all[this.name(l, mode)], shut = (l: Level, i: number): boolean | string => l.locked !== undefined ? this.live(l.locked) ?? false : !!this.o.inOrder && i > 0 && !won(list[i - 1])
     const next = list.find((l, i) => !shut(l, i) && !won(l))
+    if (this.choose) { this.choose(list.map((l, i) => ({ id: String(l.id), locked: shut(l, i), stars: won(l)?.stars })), String(this.g.save.$last?.level ?? next?.id ?? ''), (id) => this.seats(mode, list.find((l) => String(l.id) === id), list)); return }
     this.ui.boxes.show({ title: this.word('levels'), level: true, at: next?.id ?? this.g.save.$last?.level, cancel: true, items: list.map((l, i) => ({ id: l.id, label: l.label, text: this.live(l.text), note: this.live(l.note), ...this.told(l.facts, this.name(l, mode)), icon: l.icon, image: l.image, num: i + 1, locked: shut(l, i), stars: won(l)?.stars, done: !!won(l) })) }, (id) => { if (id !== null) this.seats(mode, list.find((l) => l.id === id), list) })
   }
   private seats(mode: Mode | undefined, level: Level | undefined, list: Level[]) {
@@ -432,7 +435,7 @@ export class Shell {
   settings() {
     const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), '', { cls: 'ui-settings' }), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; const part = div('part'); part.appendChild(div('ui-group', esc(w(k)))); for (const r of list) part.appendChild(this.row(r)); tall.push([part, list.length + 1]) }, tall: [HTMLElement, number][] = []
     const set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, num = (k: string, d: number) => ({ get: () => S[k] ?? d, set: (v: number) => set(k, v) }), yes: [any, string][] = [[true, w('on')], [false, w('off')]]
-    group('game', this.rules())
+    group('game', [...this.rules(), ...this.more])
     group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, (!!g.assets.names('music').length || !!g.config.music || !!(g as any).audio?.music?.used) && { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), slide: num('$voice', S.$sfx ?? 1) }, { icon: 'text', label: w('captions'), pick: { list: yes, get: () => S.$captions ?? g.render.lookName === 'horror', set: (v) => set('$captions', v) } }])
     // The input module knows what is worth changing for the device in use, and keeps it.
     const I = g.inputs as any, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }

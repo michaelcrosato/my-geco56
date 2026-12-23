@@ -1667,6 +1667,42 @@
    ],
    "up": "Entity"
   },
+  "ChartNote": {
+   "file": "engine/kit/rhythm/chart.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "avoid",
+     "sig": "avoid: boolean",
+     "doc": "Must not be touched."
+    },
+    {
+     "name": "d",
+     "sig": "d: number",
+     "doc": "Beats it is held. Leave it out for a tap."
+    },
+    {
+     "name": "gold",
+     "sig": "gold: boolean",
+     "doc": "Fills the power."
+    },
+    {
+     "name": "lane",
+     "sig": "lane: number",
+     "doc": "Lane from 0, the left one."
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Beat on which it is hit."
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": "A slide: the lane it ends on after d beats. A finger moves over, keys and buttons are pressed one after the other."
+    }
+   ]
+  },
   "City": {
    "file": "engine/world/level/places.ts",
    "doc": "",
@@ -2838,6 +2874,12 @@
      "file": "engine/fx/fx.ts"
     },
     {
+     "name": "beat",
+     "sig": "beat: number",
+     "doc": "Beats since the music began, with the fraction: what is heard right now, also with g.music. For rules as well as looks. g.on('beat', (n, inBar) => …) and g.on('bar', …) tell each one.",
+     "file": "engine/kit/rhythm.ts"
+    },
+    {
      "name": "best",
      "sig": "best(name: string, of?: string | number): number",
      "doc": "The record kept by g.win({ best }) or g.lose({ best }): g.best('Time') of what is being played, g.best('Time', 'level_2') of another level or mode ('endless/2' for a level that belongs to a mode).",
@@ -2986,6 +3028,12 @@
      "sig": "cylinder(o: ShapeOptions & Steered): Hero  or  cylinder(o: ShapeOptions): Prop",
      "doc": "",
      "file": "engine/world/props.ts"
+    },
+    {
+     "name": "dance",
+     "sig": "dance(who: Entity | Entity[], o?: DanceOptions): () => void",
+     "doc": "Somebody or something dances to the music that plays: people with moves of their own, anything else bounces, sways and hops on the beat. Looks only.",
+     "file": "engine/kit/rhythm.ts"
     },
     {
      "name": "decal",
@@ -3306,6 +3354,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "onBeat",
+     "sig": "onBeat(within?: number, every?: number): boolean",
+     "doc": "Is it on the beat just now? Seconds to either side, default 0.1. every: 2 asks for every other beat, 0.5 for halves. For shots, jumps and blows in time.",
+     "file": "engine/kit/rhythm.ts"
+    },
+    {
      "name": "onEnd",
      "sig": "onEnd(fn: () => void)",
      "doc": "Runs fn when the scene ends, to clean up things you made outside the engine.",
@@ -3480,6 +3534,12 @@
      "file": "engine/ui/ui.ts"
     },
     {
+     "name": "rhythm",
+     "sig": "rhythm: RhythmCall",
+     "doc": "Plays a song as a whole round of a rhythm game.",
+     "file": "engine/kit/rhythm.ts"
+    },
+    {
      "name": "ring",
      "sig": "ring(o: ShapeOptions): Prop",
      "doc": "A ring standing upright: r is its radius, h its thickness.",
@@ -3628,6 +3688,12 @@
      "sig": "slowmo(scale?: number, seconds?: number)",
      "doc": "Slow motion, eased in and out: g.slowmo(0.3, 1) runs at a third of the speed for one real second.",
      "file": "engine/fx/fx.ts"
+    },
+    {
+     "name": "song",
+     "sig": "song(o: string | SongOptions): Song",
+     "doc": "A song with a beginning, verses, a chorus that comes back larger, a break and an ending: g.song('Neon Harbour'), g.song({ style: 'jazz', seed: 4 }), g.song({ track: 'chip_stage_2' }). Knows its beats, parts and notes; g.rhythm({ song }) plays it.",
+     "file": "engine/kit/rhythm.ts"
     },
     {
      "name": "spawner",
@@ -5396,6 +5462,38 @@
      "doc": "Where the scenes stand."
     }
    ]
+  },
+  "Live": {
+   "file": "engine/kit/rhythm/rules.ts",
+   "doc": "A note on its way. at and end are seconds of the song at the speed it is played.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: number",
+     "doc": ""
+    },
+    {
+     "name": "end",
+     "sig": "end: number",
+     "doc": ""
+    },
+    {
+     "name": "how",
+     "sig": "how: Judgement",
+     "doc": "How the beginning was hit."
+    },
+    {
+     "name": "paid",
+     "sig": "paid: number",
+     "doc": "Seconds of the hold already paid."
+    },
+    {
+     "name": "state",
+     "sig": "state: 0 | 1 | 2 | 3",
+     "doc": "0 to come, 1 being held or slid, 2 done, 3 lost."
+    }
+   ],
+   "up": "ChartNote"
   },
   "Maker": {
    "file": "engine/render/sculpt.ts",
@@ -7215,6 +7313,114 @@
     }
    ]
   },
+  "RhythmCall": {
+   "file": "engine/kit/rhythm.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "chart",
+     "sig": "chart(song: string | SongOptions | Song, level: RhythmLevel, lanes?: number): ChartNote[]",
+     "doc": "The notes of a song for a level, to look at or to change."
+    },
+    {
+     "name": "now",
+     "sig": "now: Round",
+     "doc": "The round that is playing."
+    },
+    {
+     "name": "songs",
+     "sig": "songs: Song[]",
+     "doc": "The songs of the menu."
+    },
+    {
+     "name": "timing",
+     "sig": "timing(): Promise<{ sound: number; picture: number } | null>",
+     "doc": "The ten second test of loudspeaker and screen. It also stands in the settings, as Timing."
+    }
+   ]
+  },
+  "RhythmConfig": {
+   "file": "engine/kit/rhythm.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "health",
+     "sig": "health: boolean",
+     "doc": "Misses drain it, and at nothing the song is lost. Default: only on hard and expert."
+    },
+    {
+     "name": "lanes",
+     "sig": "lanes: 3 | 4 | 5 | 'arrows'",
+     "doc": "Three, four or five lanes, or 'arrows' for the four directions. Default 4."
+    },
+    {
+     "name": "levels",
+     "sig": "levels: RhythmLevel[]",
+     "doc": "The levels offered. Default all four: easy, normal, hard, expert."
+    },
+    {
+     "name": "look",
+     "sig": "look: RhythmLook",
+     "doc": "How the notes come: along a road, down a wall, or out of the middle of a ring. Default 'road'."
+    },
+    {
+     "name": "power",
+     "sig": "power: PowerKind | false",
+     "doc": "What golden notes save up for: 'double' points, a 'shield' under which misses do no harm, 'auto' plays by itself for a while, 'steal' takes the other one's streak. false for none. Default 'double'."
+    },
+    {
+     "name": "songs",
+     "sig": "songs: (string | SongOptions)[]",
+     "doc": "The songs to choose from: names of the engine's own, or your own as for g.song: ['Neon Harbour', { track: 'chip_stage_2' }, { style: 'jazz', seed: 4, name: 'Blue Door' }]. Default: all twelve of the engine."
+    }
+   ]
+  },
+  "RhythmHit": {
+   "file": "engine/kit/rhythm.ts",
+   "doc": "What g.on('hit') and g.on('miss') tell.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": "Where on the board."
+    },
+    {
+     "name": "gold",
+     "sig": "gold: boolean",
+     "doc": ""
+    },
+    {
+     "name": "how",
+     "sig": "how: Judgement",
+     "doc": ""
+    },
+    {
+     "name": "lane",
+     "sig": "lane: number",
+     "doc": ""
+    },
+    {
+     "name": "off",
+     "sig": "off: number",
+     "doc": "Seconds, + is late."
+    },
+    {
+     "name": "player",
+     "sig": "player: number",
+     "doc": ""
+    },
+    {
+     "name": "streak",
+     "sig": "streak: number",
+     "doc": ""
+    },
+    {
+     "name": "why",
+     "sig": "why: 'late' | 'let go' | 'avoid'",
+     "doc": ""
+    }
+   ]
+  },
   "Rigged": {
    "file": "engine/world/level/course.ts",
    "doc": "An entity whose parts move by themselves.",
@@ -7319,6 +7525,122 @@
     }
    ],
    "up": "Entity"
+  },
+  "Round": {
+   "file": "engine/kit/rhythm.ts",
+   "doc": "One song being played.",
+   "members": [
+    {
+     "name": "arrows",
+     "sig": "arrows: boolean",
+     "doc": ""
+    },
+    {
+     "name": "beat",
+     "sig": "beat: number",
+     "doc": "The beat now, with its fraction."
+    },
+    {
+     "name": "boards",
+     "sig": "boards: Board[]",
+     "doc": "The board of each player: at(lane) gives a place in the world."
+    },
+    {
+     "name": "dance",
+     "sig": "dance(who: Entity | Entity[], o?: DanceOptions)",
+     "doc": "Somebody or something dances to it: r.dance(g.character('toy_knight', { pos: r.spots[0] }))."
+    },
+    {
+     "name": "full",
+     "sig": "full: number",
+     "doc": "How full the song is just now, 0 to 1."
+    },
+    {
+     "name": "lanes",
+     "sig": "lanes: number",
+     "doc": ""
+    },
+    {
+     "name": "leave",
+     "sig": "leave()",
+     "doc": "Ends the round and frees everything. The scene does it by itself."
+    },
+    {
+     "name": "level",
+     "sig": "level: RhythmLevel",
+     "doc": ""
+    },
+    {
+     "name": "look",
+     "sig": "look: RhythmLook",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: RhythmOptions",
+     "doc": ""
+    },
+    {
+     "name": "over",
+     "sig": "over: boolean",
+     "doc": "The song is over, or lost."
+    },
+    {
+     "name": "play",
+     "sig": "play(skill?: number, player?: number): this",
+     "doc": "Lets the computer play for somebody: skill 1 hits every note to the millisecond. For tests, scripts and demonstrations."
+    },
+    {
+     "name": "practice",
+     "sig": "practice: boolean",
+     "doc": ""
+    },
+    {
+     "name": "skip",
+     "sig": "skip(beat: number)",
+     "doc": "Goes to a beat of the song at once."
+    },
+    {
+     "name": "song",
+     "sig": "song: Song",
+     "doc": ""
+    },
+    {
+     "name": "spb",
+     "sig": "spb: number",
+     "doc": "Seconds of a beat."
+    },
+    {
+     "name": "spots",
+     "sig": "spots: [number, number][]",
+     "doc": "Places round the stage where dancers are well seen, nearest first."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds of the song now, at the speed it is played. Below 0 before the first beat."
+    },
+    {
+     "name": "together",
+     "sig": "together: boolean",
+     "doc": ""
+    },
+    {
+     "name": "tracks",
+     "sig": "tracks: Track[]",
+     "doc": "One for each player: score, streak, best, accuracy, stars, counts, charge, power, health, late."
+    },
+    {
+     "name": "use",
+     "sig": "use(player?: number): boolean",
+     "doc": "Lights the power of a player, if golden notes have filled it."
+    },
+    {
+     "name": "won",
+     "sig": "won: boolean",
+     "doc": ""
+    }
+   ]
   },
   "Route": {
    "file": "engine/kit/defense.ts",
@@ -7900,6 +8222,164 @@
      "name": "windYaw",
      "sig": "windYaw: number",
      "doc": ""
+    }
+   ]
+  },
+  "Song": {
+   "file": "engine/audio/songs.ts",
+   "doc": "A finished song. Times are in beats; time(beat) gives seconds from its first beat.",
+   "members": [
+    {
+     "name": "about",
+     "sig": "about: string",
+     "doc": ""
+    },
+    {
+     "name": "beat",
+     "sig": "beat(seconds: number): number",
+     "doc": "The beat at a moment, in seconds from the first beat."
+    },
+    {
+     "name": "beats",
+     "sig": "beats: number",
+     "doc": "Length in beats."
+    },
+    {
+     "name": "bpm",
+     "sig": "bpm: number",
+     "doc": "Beats per minute."
+    },
+    {
+     "name": "by",
+     "sig": "by: string",
+     "doc": ""
+    },
+    {
+     "name": "colors",
+     "sig": "colors: [string, string, string]",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "meter",
+     "sig": "meter: number",
+     "doc": "Beats in a bar."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "notes",
+     "sig": "notes(from?: number, to?: number, part?: string): SongNote[]",
+     "doc": "Everything that is played between two beats, or only one role ('melody', 'bass', 'drum' …) or instrument."
+    },
+    {
+     "name": "place",
+     "sig": "place: string",
+     "doc": ""
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "Length in seconds, with the last chord."
+    },
+    {
+     "name": "section",
+     "sig": "section(beat: number): SongPart",
+     "doc": "Which part of the song a beat belongs to."
+    },
+    {
+     "name": "sections",
+     "sig": "sections: SongPart[]",
+     "doc": ""
+    },
+    {
+     "name": "style",
+     "sig": "style: string",
+     "doc": ""
+    },
+    {
+     "name": "time",
+     "sig": "time(beat: number): number",
+     "doc": "Seconds from the first beat to a beat, as it is played (some styles swing)."
+    },
+    {
+     "name": "track",
+     "sig": "track: string",
+     "doc": "Name of the recording, if it is one."
+    }
+   ]
+  },
+  "SongNote": {
+   "file": "engine/audio/songs.ts",
+   "doc": "A note of a song: beat, length in beats, pitch (0 for drums), loudness, and who plays it.",
+   "members": [
+    {
+     "name": "d",
+     "sig": "d: number",
+     "doc": ""
+    },
+    {
+     "name": "p",
+     "sig": "p: number",
+     "doc": ""
+    },
+    {
+     "name": "part",
+     "sig": "part: string",
+     "doc": ""
+    },
+    {
+     "name": "role",
+     "sig": "role: string",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": ""
+    },
+    {
+     "name": "v",
+     "sig": "v: number",
+     "doc": ""
+    }
+   ]
+  },
+  "SongPart": {
+   "file": "engine/audio/songs.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: number",
+     "doc": "Beat it begins on."
+    },
+    {
+     "name": "beats",
+     "sig": "beats: number",
+     "doc": "Length in beats."
+    },
+    {
+     "name": "level",
+     "sig": "level: number",
+     "doc": "How full it is, 0 to 1."
+    },
+    {
+     "name": "name",
+     "sig": "name: 'intro' | 'verse' | 'chorus' | 'break' | 'ending'",
+     "doc": ""
+    },
+    {
+     "name": "nth",
+     "sig": "nth: number",
+     "doc": "Which time it comes round, from 1."
     }
    ]
   },
@@ -9751,6 +10231,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "On touch, a tap switches it on and the next tap off, and so does clicking a stick. For things held a long time. Default true for aim and crouch."
+    },
+    "halves": {
+     "type": "[string | string[], string | string[]]",
+     "optional": true,
+     "doc": "Keys when two people share the keyboard: those of the left one, those of the right one. Default: free keys on each half."
     }
    }
   },
@@ -10179,6 +10664,21 @@
     },
     "solo": {
      "type": "string[]",
+     "optional": true,
+     "doc": ""
+    },
+    "score": {
+     "type": "Song",
+     "optional": true,
+     "doc": ""
+    },
+    "plan": {
+     "type": "[number, number][]",
+     "optional": true,
+     "doc": ""
+    },
+    "rate": {
+     "type": "number",
      "optional": true,
      "doc": ""
     }
@@ -12592,6 +13092,26 @@
     }
    }
   },
+  "DanceOptions": {
+   "doc": "",
+   "props": {
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "A move of theirs, such as 'dance2' or 'dance_hips', or one that anything can do: 'bounce', 'sway', 'hop', 'spin', 'nod'. Default: their own dance if they have one, and what suits the part of the song."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 small to 2 wild. Default 1."
+    },
+    "late": {
+     "type": "number",
+     "optional": true,
+     "doc": "Beats behind the others, for waves through a crowd."
+    }
+   }
+  },
   "DecalOptions": {
    "doc": "",
    "props": {
@@ -13874,6 +14394,11 @@
      "type": "'any' | 'landscape' | 'portrait'",
      "optional": true,
      "doc": "Asks phone players to turn their phone this way. Default 'any'."
+    },
+    "rhythm": {
+     "type": "boolean | RhythmConfig",
+     "optional": true,
+     "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
     }
    }
   },
@@ -18226,6 +18751,86 @@
     }
    }
   },
+  "RhythmOptions": {
+   "doc": "",
+   "props": {
+    "song": {
+     "type": "string | SongOptions | Song",
+     "optional": true,
+     "doc": "A song by name, as for g.song, or what g.song gave. Default: the one chosen in the menu."
+    },
+    "level": {
+     "type": "RhythmLevel",
+     "optional": true,
+     "doc": "Default: as chosen in the menu."
+    },
+    "chart": {
+     "type": "ChartNote[] | ((notes: ChartNote[], song: Song, player: number) => ChartNote[])",
+     "optional": true,
+     "doc": "Your own notes, or a function that changes the engine's: (notes, song) => notes.filter(…)."
+    },
+    "look": {
+     "type": "RhythmLook",
+     "optional": true,
+     "doc": "As in game({ rhythm })."
+    },
+    "power": {
+     "type": "false | PowerKind",
+     "optional": true,
+     "doc": "As in game({ rhythm })."
+    },
+    "health": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "As in game({ rhythm })."
+    },
+    "together": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "With two players: true shares the song, one plays the tune and one the drums; false is against each other. Default: as chosen in the menu."
+    },
+    "ahead": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a note is seen before it is hit. Default 1.9 on easy to 1.1 on expert."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "For practice: 0.75 plays slower, at the same pitch."
+    },
+    "part": {
+     "type": "[number, number] | SongPart['name']",
+     "optional": true,
+     "doc": "For practice: only this part of the song, in beats or by the name of a part: [32, 64], 'chorus'. It goes round until somebody leaves."
+    },
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "How well computer players play, 0 to 1. Default by level."
+    },
+    "stage": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The engine's stage of lights. Default: only if the game has built nothing else."
+    },
+    "camera": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false to place the camera yourself."
+    },
+    "at": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Where the line lies on which notes are hit. Default [0, 1, 0]."
+    },
+    "done": {
+     "type": "(round: Round) => void",
+     "optional": true,
+     "doc": "Runs at the end instead of the panel with the results."
+    }
+   }
+  },
   "RoadOptions": {
    "doc": "",
    "props": {
@@ -19524,6 +20129,81 @@
      "type": "boolean",
      "optional": true,
      "doc": "Shown faded."
+    }
+   }
+  },
+  "SongOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called. One of the engine's own twelve needs nothing else: { name: 'Neon Harbour' }."
+    },
+    "style": {
+     "type": "string",
+     "optional": true,
+     "doc": "Kind of music, as for g.music: 'jazz', 'techno', 'folk' …"
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Another piece in the same style: any number."
+    },
+    "key": {
+     "type": "string",
+     "optional": true,
+     "doc": "Keynote, such as 'D' or 'F#'."
+    },
+    "tempo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Beats per minute."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "About how long it is. It is rounded to whole verses. Default 90. For a recording: where it ends."
+    },
+    "mood": {
+     "type": "'bright' | 'dark'",
+     "optional": true,
+     "doc": "'bright' or 'dark' turns the harmony to major or minor."
+    },
+    "track": {
+     "type": "string",
+     "optional": true,
+     "doc": "A recording instead: a track of the library or an MP3 in assets/music of your game. The build finds its beats."
+    },
+    "place": {
+     "type": "string",
+     "optional": true,
+     "doc": "Where it is set, for the list of songs."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who plays it, for the list."
+    },
+    "colors": {
+     "type": "[string, string, string]",
+     "optional": true,
+     "doc": "Its three colours, for notes, lights and the list: [main, second, dark]."
+    }
+   }
+  },
+  "SongPlayerOptions": {
+   "doc": "",
+   "props": {
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -21864,7 +22544,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'stand' | 'run' | 'crouch' | 'jump' | 'fall' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
+   "is": "'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'stand' | 'run' | 'crouch' | 'jump' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -21939,6 +22619,10 @@
    "is": "'locker' | 'closet' | 'bed' | 'crate'",
    "doc": ""
   },
+  "Judgement": {
+   "is": "'good' | 'perfect' | 'great' | 'miss'",
+   "doc": ""
+  },
   "Landmark": {
    "is": "'skull' | 'volcano' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
@@ -22010,6 +22694,18 @@
   "Place": {
    "is": "[number, number, number] | [number, number] | { x: number; y: number; z: number } | { pos: Vector3 }",
    "doc": "A place: [x, y, z], [x, z] (on the ground), a Vector3, or anything with a pos."
+  },
+  "PowerKind": {
+   "is": "'auto' | 'shield' | 'double' | 'steal'",
+   "doc": ""
+  },
+  "RhythmLevel": {
+   "is": "'normal' | 'easy' | 'hard' | 'expert'",
+   "doc": ""
+  },
+  "RhythmLook": {
+   "is": "'ring' | 'road' | 'fall'",
+   "doc": ""
   },
   "RoomKind": {
    "is": "'none' | 'auto' | 'hall' | 'cave' | 'room' | 'outdoor' | 'cathedral' | 'tunnel'",

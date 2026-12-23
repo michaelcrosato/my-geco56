@@ -46,9 +46,9 @@ export interface MusicPlayer {
 }
 
 /** A library track, cut into stretches that are decoded as they are needed. */
-class Track {
+export class Track {
   readonly out: GainNode; private low: BiquadFilterNode; private body: GainNode; private srcs = new Set<AudioBufferSourceNode>(); private pos: number; private at = 0; private frames?: { off: number[]; data: Uint8Array; sr: number; per: number }; private whole?: AudioBuffer; private busy = false; private off = false; private ready2: { b: AudioBuffer; from: number; len: number; pos: number }[] = []
-  loop: [number, number]; ready = false; started = 0; /** Context time at which its first sample would have been heard. */ zero = 0
+  loop: [number, number]; /** Playback speed. */ rate = 1; ready = false; started = 0; /** Context time at which its first sample would have been heard. */ zero = 0
   constructor(private m: Mixer, readonly name: string, dest: AudioNode, o: MusicPlayOptions, mood: number) {
     const c = m.ctx, meta = m.g.assets.meta('music', name)!; this.out = c.createGain(); this.out.gain.value = 0; this.low = c.createBiquadFilter(); this.low.type = 'lowpass'; this.low.Q.value = -3; this.body = c.createGain(); this.body.connect(this.low).connect(this.out).connect(dest); this.mood(mood, 0)
     this.loop = [meta.loopStart ?? 0, meta.loopEnd ?? meta.dur ?? 1e9]; this.pos = Math.min(o.from ?? 0, this.loop[1] - 1)
@@ -67,8 +67,8 @@ class Track {
     const c = this.m.ctx
     while (this.ready2.length && this.at < until) { // each stretch overlaps the next a little, where both are the same
       const { b, from, len, pos } = this.ready2.shift()!, s = c.createBufferSource(), g = c.createGain(), f = 0.03, at = Math.max(this.at, c.currentTime + 0.005); s.buffer = b; s.connect(g).connect(this.body)
-      g.gain.setValueAtTime(this.at === this.started ? 1 : 0, at); if (this.at !== this.started) g.gain.linearRampToValueAtTime(1, at + f); g.gain.setValueAtTime(1, at + len); g.gain.linearRampToValueAtTime(0, at + len + f)
-      s.start(at, from, len + f + 0.01); this.srcs.add(s); this.zero = at - pos; s.onended = () => { s.disconnect(); g.disconnect(); this.srcs.delete(s) }; this.at = at + len
+      g.gain.setValueAtTime(this.at === this.started ? 1 : 0, at); if (this.at !== this.started) g.gain.linearRampToValueAtTime(1, at + f); g.gain.setValueAtTime(1, at + len / this.rate); g.gain.linearRampToValueAtTime(0, at + len / this.rate + f); s.playbackRate.value = this.rate
+      s.start(at, from, len + f + 0.01); this.srcs.add(s); this.zero = at - pos / this.rate; s.onended = () => { s.disconnect(); g.disconnect(); this.srcs.delete(s) }; this.at = at + len / this.rate
     }
     this.more()
   }
@@ -145,6 +145,11 @@ export class Music {
   private get live() { return this.m.ctx.state === 'running' && !this.g.tool.hold }
   get beat() { const c = this.cur; if (!c?.on) return 0; const t = this.live ? this.m.ctx.currentTime - c.t0 : this.m.time - c.m0; return Math.max(0, t) * this.bpm / 60 }
   get bpm() { const c = this.cur; return c?.kind === 'band' ? c.band.song.bpm : c ? this.g.assets.meta('music', c.id)?.bpm ?? 0 : 0 }
+  /** @internal Beat that is heard at a moment of the sound card's clock, or undefined while nothing with a known beat plays. For a recording it is the beat of the recording. */
+  _beatAt(at: number): number | undefined {
+    const c = this.cur; if (!c?.on || !this.bpm) return; const beats = this.bpm / 60; if (c.kind === 'band') return Math.max(0, at - c.t0) * beats
+    const m = this.g.assets.meta('music', c.id)!, len = c.track.loop[1] - c.track.loop[0]; let s = at - c.track.zero; if (s < c.track.loop[0] && at - c.t0 > 1) s += len; return Math.max(0, s - (m.beat ?? 0)) * beats
+  }
   private notes(from: number, to: number, part?: string) { return this.cur?.kind === 'band' ? this.cur.band.notes(from, to, part) : [] }
   /** True when a flourish can take the place of a plain sound: its instruments are there. */
   can(kind: string) { const s = STINGERS[kind]; return !!s && s.notes.map(([inst, , , n, v]) => { const i = this.who(inst); return this.kit.get(i, INSTRUMENTS[i].drum ? 0 : this.base + n, v)?.buffer }).every((b) => b) }
