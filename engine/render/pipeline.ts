@@ -182,14 +182,29 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
    * Translates the shaders of everything in sight while the loading screen still moves, all of them at the same time, so that the first pictures do not stutter.
    * A shader is made for its lights, its surroundings and its target: whatever is asked for here has to be just what drawing asks for, or it is translated twice.
    */
-  async warm(scene: Scene, view: View, told?: (done: number) => void) {
+  async warm(scene: Scene, view: View, told?: (done: number) => void, most = 15000) {
     const { gl, post: P, quality: Q, m } = this, px = P.pixel > 0 ? P.pixel : 1, pr = gl.getPixelRatio(), size = (n: number) => Math.max(2, Math.round(Math.max(2, Math.round(n * pr)) / px)), T = this.targets(size(view.w), size(view.h)), was = gl.getRenderTarget(), old = this.casts
     gl.setRenderTarget(T.scene); gl.compile(scene, view.camera); if (this.late.children.length) gl.compile(this.late, view.camera)
     const shadows = this.shadowsOf(scene); if (shadows) gl.compile(shadows, view.camera, _bare); for (const x of old) x.dispose()
     const passes = [m.down, m.up, m.lum, m.depth, m.copy, ...(Q.ao && P.ao > 0 ? [m.ao, m.aoBlur, m.aoMix] : []), ...(Q.rays && P.rays > 0 ? [m.rayMask, m.rayBlur, m.beams, m.aoBlur] : []), ...(Q.dof && P.dof > 0 ? [m.dof] : []), ...(P.ink > 0 ? [m.ink] : [])]
     for (const x of passes) { this.quad.material = x; gl.compile(this.holder, this.cam) } if (this.smooths) { gl.setRenderTarget(T.needLast()); this.quad.material = m.final; gl.compile(this.holder, this.cam) } gl.setRenderTarget(null); this.quad.material = this.smooths ? m.smooth : m.final; gl.compile(this.holder, this.cam); gl.setRenderTarget(was)
     const all = [...gl.info.programs ?? []] as any[], start = performance.now(); let left = all, n = 0
-    while ((left = left.filter((p) => !p.isReady())).length && performance.now() - start < 15000) { if (n !== left.length) told?.(1 - (n = left.length) / all.length); await new Promise((r) => setTimeout(r, 8)) }
+    while ((left = left.filter((p) => !p.isReady())).length && performance.now() - start < most) { if (n !== left.length) told?.(1 - (n = left.length) / all.length); await new Promise((r) => setTimeout(r, 8)) }
+    gl.setRenderTarget(T.scene); this.keep(scene, view.camera); gl.setRenderTarget(was)
+  }
+  private kept = new Set<unknown>()
+  /**
+   * three.js throws a shader away with the last material that wears it, and the next scene would have to translate it again. So each stays in use:
+   * by a stand-in that looks like its material while it is counted, and holds on to nothing afterwards.
+   */
+  private keep(scene: Scene, camera: PerspectiveCamera | OrthographicCamera) {
+    const { gl, kept } = this, all = gl.info.programs as any[] ?? []; if (all.length > 400) return
+    for (const from of [scene, this.late]) {
+      const lights: Object3D[] = [], more: Object3D[] = [], stand: object[] = []
+      from.traverseVisible((o: any) => { if (o.isLight) lights.push(o); for (const m of [o.material ?? []].flat() as any[]) if (m.isShaderMaterial && !kept.has(m.fragmentShader + m.vertexShader)) { kept.add(m.fragmentShader + m.vertexShader); const x = Object.create(m, { uuid: { value: 'kept' } }); stand.push(x); more.push(Object.create(o, { material: { value: x }, children: { value: [] } })) } })
+      if (!more.length) continue; const s = new Scene(); s.children = [...lights, ...more]; gl.compile(s, camera, from); for (const x of stand) { Object.defineProperty(x, 'uniforms', { value: {} }); Object.setPrototypeOf(x, ShaderMaterial.prototype) }
+    }
+    for (const p of all) if (!kept.has(p) && !/^\d/.test(p.cacheKey)) { kept.add(p); p.usedTimes++ }
   }
   /** Everything that casts a shadow, once for each kind of shader, wearing what three.js puts on it for that (WebGLShadowMap, getDepthMaterial). */
   private shadowsOf(scene: Scene): Scene | undefined {

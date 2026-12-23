@@ -117,7 +117,7 @@ export class Render {
     for (const p of this.points) this.g.scene.add(p)
   }
   /** @internal gets the shaders of the scene ready before it is shown */
-  async warm() { if (this.software) return; try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); const s = loading.built(); if (s) this.g.save.$build = s; await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any, loading.shaded) } catch { /* then they are translated when first drawn */ } }
+  async warm(first = false) { if (this.software) return; try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); const s = loading.built(); if (s) this.g.save.$build = s; await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as any, loading.shaded, first ? 15000 : 6000) } catch { /* then they are translated when first drawn */ } }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = new FogExp2(0xffffff, 0.01); s.environment = null; s.environmentIntensity = 1
@@ -192,13 +192,17 @@ export class Render {
     this.rects().forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
-      cam.updateProjectionMatrix(); cam.updateMatrixWorld()
+      cam.updateProjectionMatrix(); cam.updateMatrixWorld(); GLOBALS.gGap.value.copy(rig.gap)
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
       if (post.dof > 0 || back > 0) post.focus = rig.focus
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0)
     }); fog.w = start
+  }
+  /** @internal The picture as it is now, small enough to be taken in a moment: what stays on the screen while the next scene is built. */
+  still(): HTMLCanvasElement | undefined {
+    try { const k = Math.min(1, 1600 / Math.max(this.canvas.width, this.canvas.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(this.canvas.width * k)); c.height = Math.max(1, Math.round(this.canvas.height * k)); this.draw(0); c.getContext('2d', { alpha: false })!.drawImage(this.canvas, 0, 0, c.width, c.height); return c } catch { /* then the next scene comes without it */ }
   }
   private measure(dt: number) {
     if (dt <= 0 || this.g.tool.hold) return

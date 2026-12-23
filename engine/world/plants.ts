@@ -79,7 +79,7 @@ export class Plants {
     const md = this.g.assets.model(name, 'g.scatter'), s = o.scale ?? 1, y = this.terrain.height(x, z), size = md.meta.size ?? [1, 1, 1], col = md.meta.col ?? 'hull', yaw = Math.round(rng.next() * 6283) / 1000, tilt = o.tilt ?? (col === 'trunk' || size[1] > 2.5 ? 0 : 0.5)
     _q.setFromAxisAngle(UP, yaw); if (tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) } _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))
     const t: Taken = { x, z, r: Math.max(size[0], size[2]) * 0.42 * s, tree: col === 'trunk' }; t.item = this.crowd.add(`model:${name}`, () => this.model(name), _m)
-    if (o.solid !== false && col !== 'none') { const R = this.g.physics.R, r = col === 'trunk' ? Math.min(0.5, Math.max(size[0], size[2]) * 0.08) : Math.min(size[0], size[2]) * 0.42, h = size[1] / 2; t.body = this.g.physics.addWorld((col === 'trunk' || col === 'cylinder' ? R.ColliderDesc.cylinder(h * s, r * s) : R.ColliderDesc.cuboid(size[0] / 2 * s, h * s, size[2] / 2 * s)).setTranslation(x, y + h * s, z).setRotation(_q)) }
+    if (o.solid !== false && col !== 'none') { const R = this.g.physics.R, r = col === 'trunk' ? Math.min(0.5, Math.max(size[0], size[2]) * 0.08) : Math.min(size[0], size[2]) * 0.42, h = size[1] / 2; t.body = this.g.physics.addWorld((col === 'trunk' || col === 'cylinder' ? R.ColliderDesc.cylinder(h * s, r * s) : R.ColliderDesc.cuboid(size[0] / 2 * s, h * s, size[2] / 2 * s)).setTranslation(x, y + h * s, z).setRotation(_q), col === 'trunk') }
     return this.take(t)
   }
   /** Sets one plant or rock down. */
@@ -98,7 +98,7 @@ export class Plants {
     const R = this.g.physics.R; let d
     if (sp.hull) { const k = `${name}/${v}`; let pts = this.hulls.get(k); if (!pts) { const a = this.shape(sp, v, 2).attributes.position; this.hulls.set(k, pts = new Float32Array(a.array as any)) } const p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
     else { const h = (sp.high ?? 2) * scale / 2; d = R.ColliderDesc.cylinder(h, sp.solid! * scale).setTranslation(_p.x, y + h - 0.2, _p.z) }
-    return this.g.physics.addWorld(d)
+    return this.g.physics.addWorld(d, !sp.hull)
   }
   remove(t: Taken) { if (t.item) this.crowd.remove(t.item); t.entity?.remove(); if (t.body) { this.g.physics.world.removeCollider(t.body, false); this.g.physics.dirty = true; t.body = undefined } this.untake(t) }
   /** Takes away everything in a circle. */

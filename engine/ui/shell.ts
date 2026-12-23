@@ -8,6 +8,7 @@ import type { Ui } from './ui'
 import { Entity } from '../core/entity'
 import { check, fail, guard, report, suggest, warn } from '../core/errors'
 import { clamp, damp } from '../core/math'
+import { curtain } from '../core/loading'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
 import { Confetti, MoteField } from './motes'
@@ -332,7 +333,7 @@ export class Shell {
     if (this.leaving) return
     this.leaving = true; const { g } = this
     // After a lobby other people play than the scene behind it was made for, so it must not take another step.
-    if (g.demo && g.paused) { this.wipe('out', 0.3); this.ui.later(0.34, () => { g.paused = false; void g._enter(name, params) }) } else { g.paused = false; g.go(name, params, 0.32) }
+    const frozen = g.demo && g.paused; g.paused = false; g.go(name, params, 0.32); if (frozen) g._freeze()
   }
   private leaving = false
 
@@ -518,18 +519,8 @@ export class Shell {
   private ends?: { el: HTMLElement; layer: Layer }
 
   // ---- between scenes ----
-  /** Covers the picture, or uncovers it. */
-  wipe(way: 'in' | 'out', seconds: number) {
-    const w = this.wiper, kind = this.ui.current.wipe, col = `rgb(${this.ui.current.shade})`, ms = Math.max(60, seconds * 1000), out = way === 'out'; w.innerHTML = ''
-    const run = (el: HTMLElement, a: Keyframe, b: Keyframe, o: KeyframeAnimationOptions = {}) => el.animate(out ? [a, b] : [b, a], { duration: ms, fill: 'both', easing: out ? 'cubic-bezier(.5,0,.8,.4)' : 'cubic-bezier(.2,.6,.4,1)', ...o }), put = (css: string) => { const e = document.createElement('div'); e.style.cssText = css; w.appendChild(e); return e }
-    if (kind === 'iris') { const d = Math.hypot(this.ui.w, this.ui.h) * 1.05; run(put(`left:50%;top:50%;width:${d}px;height:${d}px;margin:${-d / 2}px;border-radius:50%;box-shadow:0 0 0 ${d}px ${col}`), { transform: 'scale(1)' }, { transform: 'scale(0)' }) }
-    else if (kind === 'slide') { const e = put(`inset:-10% -35%;background:${col}`); e.animate(out ? [{ transform: 'translateX(-112%) skewX(-14deg)' }, { transform: 'translateX(0) skewX(-14deg)' }] : [{ transform: 'translateX(0) skewX(-14deg)' }, { transform: 'translateX(112%) skewX(-14deg)' }], { duration: ms, fill: 'both', easing: 'cubic-bezier(.5,0,.4,1)' }) }
-    else if (kind === 'strips') for (let i = 0; i < 9; i++) run(put(`left:0;right:0;top:${i * 11.12}%;height:11.3%;background:${col};transform-origin:50% 0`), { transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }, { delay: i * ms * 0.03 })
-    else if (kind === 'gate') for (const s of [0, 1]) { run(put(`left:0;right:0;${s ? 'bottom' : 'top'}:0;height:50.2%;background:${col};box-shadow:0 0 0 2px var(--g-accent),0 0 30px var(--g-accent)`), { transform: `translateY(${s ? 101 : -101}%)` }, { transform: 'none' }) }
-    else if (kind === 'tiles') { const nx = 16, ny = 9; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const at = ((x * 7 + y * 13) % 11 + x) / 26; run(put(`left:${x * 6.25}%;top:${y * 11.11}%;width:6.35%;height:11.2%;background:${col}`), { opacity: 0 }, { opacity: 1 }, { duration: 1, delay: ms * (out ? at : 1 - at) * 0.95, easing: 'steps(1)' }) } }
-    else run(put(`inset:0;background:${col}`), { opacity: 0 }, { opacity: 1 })
-    if (!out) { const mine = w.firstElementChild; this.ui.later(seconds + 0.25, () => { if (w.firstElementChild === mine) w.innerHTML = '' }) }
-  }
+  /** Keeps the last picture on the screen while a scene is built, and lets it go. */
+  wipe(way: 'in' | 'out', seconds: number) { curtain(this.wiper, way, seconds, { kind: this.ui.current.wipe, shade: this.ui.current.shade, accent: 'var(--g-accent)' }, () => this.g.render.still(), (s, fn) => this.ui.later(s, fn)) }
   /** @internal */ sceneStart() { this.leaving = false; this.g.demo = false; this.covers = false; if (this.g.sceneName !== 'title' || this.g.config.scenes?.title) this.fill(false) }
   /** @internal */ sceneReady() { this.checkTurn(); this.ui.gate(); if (!this.past) this.stock = this.goods }
   /** @internal takes every screen of the old scene away */

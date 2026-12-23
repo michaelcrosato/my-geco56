@@ -25,6 +25,7 @@ export const GLOBALS = {
   gRim: v3(1, 1, 1),
   /** Sun shadows: samples per pixel, how fast they soften with distance from what casts them, widest edge in metres, size of the scene (1 for people, 0.2 for a table) */ gSoft: v4(12, 0.045, 0.7, 1),
   gCamInv: { value: new Matrix4() },
+  /** People and creatures between the eye and the hero of this view open there: the middle of the hero, and how wide a gap (0: none). */ gGap: v4(),
   /** How bright a thing must be to look white: 1 by day, less at night. */ gWhite: { value: 1 },
 }
 export type Globals = typeof GLOBALS
@@ -135,7 +136,7 @@ varying vec3 vGWear; uniform mat4 gWearM;
 `
   C.fog_pars_fragment = /* glsl */`
 ${PARS}
-uniform vec4 gTint, gFlash; uniform float gFill, gWhite;
+uniform vec4 gTint, gFlash, gGap; uniform float gFill, gWhite;
 #ifdef GECO_FADE
   varying float vFade;
 #endif
@@ -157,6 +158,10 @@ vec3 gecoTinted( vec3 c, vec3 t ) { return min( t * clamp( sqrt( dot( max( c, ve
 #endif
 `
   C.alphahash_fragment = C.alphahash_fragment + /* glsl */`
+#if defined( GECO_SKINNED ) && defined( USE_FOG )
+  if ( gGap.w > 0.0 ) { vec3 ga = gGap.xyz - cameraPosition, gb = vGWorld - cameraPosition; float gl = length( ga ), gt = dot( gb, ga ) / gl, gd = length( gb - ga * gt / gl ), gw = gGap.w * ( 0.4 + 0.6 * gt / gl );
+    if ( gt < gl - 0.7 && smoothstep( 0.72, 1.12, gd / gw ) <= fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
+#endif
 #ifdef GECO_FADE
   if ( vFade < 0.996 ) { float gq = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
     #ifdef ALPHA_TO_COVERAGE

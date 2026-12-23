@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Euler, Matrix4 } from 'three'
+import { CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Vector4, Euler, Matrix4 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
@@ -94,7 +94,7 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 }
 /** Metres of view for a hero of some height: a grown person fills 12 to 18 % of the picture, small ones are seen closer, but with room to jump. */
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
+const _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, 0.3, 0.6, 0.9]
 
 /** What the chase view reads from the thing it follows, if it is there. */
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean }
@@ -117,7 +117,7 @@ export class CameraRig {
   /** The view is given in metres, so small screens may see less of it. */ private fits = false
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
-  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; private over = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
+  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; /** Where it looks for room when it is squeezed: radians higher, radians round. */ private over = 0; private up = 0; private round = 0; private hunt = 0; private was = 0; private swing = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
   /** Is a cutscene shot running? */
   get inShot() { return !!this.film }
@@ -274,8 +274,8 @@ export class CameraRig {
       if (this.locked?.alive) { const d = _b.copy(this.locked._ob.position).sub(at); this.yaw = dampAngle(this.yaw, Math.atan2(d.x, d.z), 6, dt); this.pitch = damp(this.pitch, clamp(0.3 - d.y * 0.05, 0.05, 0.7), 3, dt) }
       else if (this.idle > 1.2 && speed > 1.5 && o.turn !== false) { const go = Math.atan2(T.vel.x, T.vel.z), off = angleTo(this.yaw, go); if (Math.abs(off) < 2.4) this.yaw += off * (1 - Math.exp(-0.9 * dt * Math.min(1, this.idle - 1.2))) }
     }
-    this.brawl = this.mode === 'third' ? damp(this.brawl, this.duel, 2.6, dt) : 0; const rise = Math.min(1.45, this.pitch + tilt + this.over + 0.11 * this.brawl), way = this.yaw + swing
-    const dir = _b.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise))
+    this.brawl = this.mode === 'third' ? damp(this.brawl, this.duel, 2.6, dt) : 0; let rise = Math.min(1.45, this.pitch + tilt + this.over + 0.11 * this.brawl), way = this.yaw + swing
+    const dir = _d.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise))
     let dist = (this.mode === 'group' ? this.near : this.distance) * far
     // Whoever runs towards the view needs more room before them.
     if (this.mode === 'third' && T instanceof Entity) { const to = speed > 1 ? clamp((T.vel.x * dir.x + T.vel.z * dir.z) / Math.max(3, (T as any).speed ?? 5)) : 0; this.look1 = damp(this.look1, to, 1.8, dt); dist *= 1 + 0.16 * this.look1 }
@@ -283,18 +283,44 @@ export class CameraRig {
     const side = o.shoulder ?? 0.62 * this.brawl; if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
     if (o.collide ?? D.collide) {
       // What it aims at may lag behind or lie beside the hero: it must not be on the other side of a wall.
-      if (T instanceof Entity) { _h.copy(T.parent ? T._ob.getWorldPosition(_c) : T._ob.position); _h.y += h; const gap = _k.copy(this.seat).sub(_h).length(); if (gap > 0.05) { const w = this.g.physics.sweep(_h, _k, 0.24, { max: gap, ignore: [T], tag: '\u0000none' }); if (w) this.seat.copy(_h).addScaledVector(_k, Math.max(0, w.dist - 0.03) / gap) } }
-      const ask = { max: dist, ignore: T instanceof Entity ? [T] : [], tag: '\u0000none' }, thin = Math.min(0.18, ((T as any)?.radius ?? 0.4) * 0.8), free = (d: Vector3) => this.g.physics.sweep(this.seat, d, thin, ask)?.dist ?? dist, room = free(dir), want = room < dist ? Math.max(0.12, room - 0.05) / dist : 1
-      // With a wall right behind, it looks down from higher up instead of into the back of a head.
-      let up = 0; if (this.mode === 'third') { const base = rise - this.over, at0 = (p: number) => { _k.set(-Math.sin(way) * Math.cos(p), Math.sin(p), -Math.cos(way) * Math.cos(p)); return free(_k) }, low = this.over > 0.02 ? at0(base) : room; if (low < Math.min(2, dist * 0.42)) { let best = low * 1.35 + 0.3; for (const x of [0.45, 0.9]) if (base + x < 1.45) { const q = at0(base + x); if (q > best) { best = q * 1.25; up = x } } } } this.over = this.fresh ? up : damp(this.over, up, up > this.over ? 5 : 1.6, dt)
-      this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly
+      const P = this.g.physics, hero = T instanceof Entity ? T : undefined, thin = Math.min(0.18, ((T as any)?.radius ?? 0.4) * 0.8)
+      if (hero) { _h.copy(hero.parent ? hero._ob.getWorldPosition(_c) : hero._ob.position); _h.y += h; _k.copy(this.seat).sub(_h); const gap = _k.length(); if (gap > 0.05) { _k.divideScalar(gap); const w = P.room(_h, _k, 0.24, gap, hero); if (w < gap) this.seat.copy(_h).addScaledVector(_k, Math.max(0, w - 0.03)) } }
+      const free = (yaw: number, tilt: number, from = this.seat) => P.room(from, _k.set(-Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), -Math.cos(yaw) * Math.cos(tilt)), thin, dist, hero), room = free(way, rise); let want = Math.max(0.12, room - (room < dist ? 0.05 : 0)) / dist, soon = 1
+      if (this.mode === 'third' && hero) {
+        // Where it will be in a moment decides as well, so that it is on its way before a wall comes between.
+        if (dt > 0) this.swing = damp(this.swing, clamp(wrapAngle(way - this.was) / dt, -4, 4), 8, dt); this.was = way; const ahead = _c.copy(hero.vel).setY(0).multiplyScalar(0.28), run = ahead.length(); if (run > 0.05) { ahead.divideScalar(run); const m = P.room(this.seat, ahead, thin, run, hero); ahead.multiplyScalar(m).add(this.seat) } else ahead.copy(this.seat)
+        const near = free(way + this.swing * 0.25, rise, ahead) / dist; soon = near + (1 - near) * 0.4
+        // Squeezed between the hero and a wall, it looks for a better place: higher up, and round to the side while the player does not turn the view.
+        const base = rise - this.over; if (this.fresh) this.up = this.round = 0
+        if (this.fresh || --this.hunt <= 0) {
+          this.hunt = 5; const low = this.up ? free(way, base) : room
+          if (low > Math.min(dist * 0.7, 3)) this.up = this.round = 0
+          else {
+            const turns = o.turn !== false && !this.locked && this.idle > 0.5 ? ROUND : ONWARD; let best = -9, up = 0, round = 0
+            for (const y of turns) for (const u of RISE) { if (base + u > 1.38) continue; const q = Math.min(1, free(way + y, base + u) / Math.min(dist, 4.2)) - u * 0.34 - Math.abs(y) * 0.16 + (u === this.up && Math.sign(y) === Math.sign(this.round) ? 0.1 : 0); if (q > best) { best = q; up = u; round = y } } this.up = up; this.round = round
+          }
+        }
+        if (this.round && this.idle > 0.5) this.yaw = wrapAngle(this.yaw + clamp(this.round * 3, -1, 1) * (1.7 + 3.4 * clamp(1.9 - dist * this.dolly)) * Math.min(1, (this.idle - 0.5) * 2) * dt)
+        if (this.fresh && this.up !== this.over) { rise = base + this.up; dir.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise)); want = Math.max(0.12, free(way, rise) - 0.05) / dist }
+        this.over = this.fresh ? this.up : damp(this.over, this.up, this.up > this.over ? 5 : 1.6, dt)
+      }
+      this.dolly = this.fresh ? want : want < this.dolly ? damp(this.dolly, want, 14, dt) : soon < this.dolly ? damp(this.dolly, soon, 6, dt) : damp(this.dolly, Math.min(want, soon), 2.2, dt); dist *= this.dolly; if (this.mode === 'third') fov += (fov < 75 ? 20 : 0) * clamp((Math.min(2.3, this.distance * 0.6) - dist) / 1.2) // close up, a wider view keeps all of him in the picture
     }
     cam.position.copy(this.seat).addScaledVector(dir, dist)
     // Too close to a wall behind it: look past the character instead of into its head.
-    const body = (T as any)?.model; if (body && this.mode !== 'group') body.visible = dist > ((T as any).radius ?? 0.4) + 0.45
+    const body = (T as any)?.model; if (body && this.mode !== 'group') body.visible = dist > ((T as any).radius ?? 0.4) + 0.42
     const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
     cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.finish(dt, fov); this.fresh = false
+  }
+  /** @internal Somebody stands between the eye and the hero: how wide they open to show him, in metres, and where he is. */ readonly gap = new Vector4()
+  private part(dt: number) {
+    const T = this.target as any, on = (this.mode === 'third' || this.mode === 'chase') && T instanceof Entity && !this.film; let want = 0
+    if (on) {
+      const H: number = (T as any).height ?? 1.4, eye = this.three.position; T._ob.getWorldPosition(_a); _a.y += H * 0.62; this.gap.set(_a.x, _a.y, _a.z, this.gap.w); const dx = _a.x - eye.x, dz = _a.z - eye.z, l = dx * dx + dz * dz
+      if (l > 0.2) for (const e of this.g.entities as any[]) { if (!e.actor || e === T || e.parent === T || !e.alive || !e.visible) continue; const p = e._ob.position, x = p.x - eye.x, z = p.z - eye.z, k = (x * dx + z * dz) / l, r = (e.radius ?? 0.4) * 1.25 + 0.2; if (k < -r / 2 || k > 1 - 0.3 / Math.sqrt(l)) continue; const c = clamp(k), y = eye.y + (_a.y - eye.y) * c; if (y > p.y - 0.4 && y < p.y + (e.height ?? 1.6) + 0.2 && (x - dx * c) ** 2 + (z - dz * c) ** 2 < r * r) { want = H * 0.6; break } }
+    }
+    this.gap.w = this.fresh ? want : damp(this.gap.w, want, want ? 14 : 7, dt); if (this.gap.w < 0.02) this.gap.w = 0
   }
   /** Runs along a line with its target: behind it, or beside it. */
   private ride(dt: number, at: Vector3, h: number, speed: number, lag: number, fov: number) {
@@ -323,7 +349,7 @@ export class CameraRig {
     // Its height is followed softly, so hops, bumps and jumps are seen instead of felt.
     const at = _c.copy(T._ob.position), h = at.dot(this.cu); this.rise = fresh || Math.abs(h - this.rise) > 6 ? h : clamp(this.rise + (h - this.rise) * k(air ? 9 : 13), h - 0.7, h + 0.55); at.addScaledVector(this.cu, this.rise - h + (o.height ?? D.height))
     const pitch = (o.pitch ?? D.pitch) + (air ? 0.05 : 0), dir = this.aim.copy(this.cf).multiplyScalar(back ? 1 : -1).multiplyScalar(Math.cos(pitch)).addScaledVector(this.cu, Math.sin(pitch)); let dist = this.distance * (1 + this.wide * 0.16 + this.stretch * 0.2)
-    if (o.collide ?? D.collide) { const hit = this.g.physics.sweep(at, dir, 0.25, { max: dist, ignore: [T], tag: '\u0000none' }), want = hit ? Math.max(0.35, hit.dist / dist) : 1; this.dolly = want < this.dolly ? want : damp(this.dolly, want, 4, dt); dist *= this.dolly }
+    if (o.collide ?? D.collide) { const want = Math.max(0.35, this.g.physics.room(at, dir, 0.25, dist, T) / dist); this.dolly = want < this.dolly ? damp(this.dolly, want, 24, dt) : damp(this.dolly, want, 4, dt); dist *= this.dolly }
     cam.position.copy(at).addScaledVector(dir, dist); const floor = this.cu.y > 0.5 ? this.g.terrainHeight?.(cam.position.x, cam.position.z) : undefined; if (floor !== undefined && cam.position.y < floor + 0.5) cam.position.y = floor + 0.5
     this.lean += (clamp((T.steer ?? 0) * (T.kind === 'bike' || T.kind === 'hover' ? 0.075 : 0.03) * clamp(speed / 14), -0.1, 0.1) - this.lean) * k(4)
     cam.up.copy(this.cu); cam.lookAt(this.seat.copy(at).addScaledVector(this.cf, back ? -1.5 : 1.5)); cam.up.copy(UP); cam.rotateZ(-this.lean)
@@ -331,7 +357,7 @@ export class CameraRig {
   }
   /** Shake, lean and field of view, shared by every mode. */
   private finish(dt: number, fov: number) {
-    const cam = this.three, f = this.from
+    const cam = this.three, f = this.from; this.part(dt)
     if (f) { // gliding over from the view before, which goes along with what is looked at
       f.t += dt; const u = clamp(f.t / f.s), k = u * u * u * (u * (u * 6 - 15) + 10); f.p.add(_g.copy(this.aim).sub(f.at).multiplyScalar(f.t > dt * 1.5 ? 1 : 0)); f.at.copy(this.aim); cam.position.lerp(f.p, 1 - k); cam.quaternion.slerp(f.q, 1 - k); fov = f.fov + (fov - f.fov) * k; cam.fov = fov; if (u >= 1) this.from = undefined
     }
