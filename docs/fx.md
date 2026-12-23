@@ -16,7 +16,7 @@ Options: `scale` `color` (all other colours follow) `dir` `on` `to` `amount` `se
 | Blasts | explosion explosion_small explosion_huge explosion_magic shockwave pulse slam crack emp lightning |
 | Fire, smoke | fire∞ torch∞ bonfire∞ burn∞ flamethrower∞ fireball∞ embers∞ smoke∞ steam∞ puff |
 | Hits | hit hit_slash hit_blunt hit_crit hit_magic hit_spark hit_wall block parry sparks blood goo swing |
-| Guns, engines | muzzle shell hit_laser∞ boost∞ jet∞ exhaust∞ skid∞ |
+| Guns, engines | muzzle gun_smoke shell hit_laser∞ boost∞ jet∞ exhaust∞ skid∞ |
 | Ground | dust land step dash debris dig |
 | Water | splash ripple drip bubbles∞ wake∞ fountain∞ |
 | Air around | leaves∞ petals∞ snow∞ motes∞ fireflies∞ mist∞ wind∞ feathers |

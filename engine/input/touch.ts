@@ -77,6 +77,8 @@ export interface TouchButtonOptions {
   label?: string
   /** Lights up its rim: use me now. */
   glow?: boolean
+  /** Has to be held this many seconds: a ring fills round it meanwhile. */
+  hold?: number
 }
 interface Button { /** Opens the folded ones. */ more?: boolean; /** Lies folded away until it is asked for. */ fold?: boolean; a: Action; el: HTMLElement; spot: Spot; on: boolean; finger: number; uses: number; look: TouchButtonOptions; html: string }
 const RAD = Math.PI / 180, DOTS = '<svg viewBox="0 0 256 256"><circle cx="56" cy="128" r="26"/><circle cx="128" cy="128" r="26"/><circle cx="200" cy="128" r="26"/></svg>', SIDES = '<svg viewBox="0 0 140 100"><path d="M10 50l15-13v26zM130 50l-15-13v26z"/></svg>', CHEVRONS = '<svg viewBox="0 0 100 100"><path d="M50 9l6 7h-12zM50 91l6-7h-12zM9 50l7-6v12zM91 50l-7-6v12z"/></svg>'
@@ -140,7 +142,7 @@ export class Touch {
     const face = pic ? `${pic}<span${two ? ' class="two"' : ''}>${esc(brief)}</span>` : `<em class="word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
     if (b.html !== face + badge) b.el.innerHTML = (b.html = face + badge) + '<u></u>'
     const { style, classList } = b.el; style.setProperty('--c', String(ready === undefined ? 0 : 1 - clamp(ready)))
-    classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('off', show === false)
+    classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('holds', !!b.look.hold); style.setProperty('--hold', `${b.look.hold ?? 0}s`); classList.toggle('off', show === false)
     if (show === false && b.on) this.let(b); if (b.fold) this.settle()
   }
   /** Opens or closes the fold. */
@@ -161,9 +163,9 @@ export class Touch {
   }
   private offered?: string
   /** Something can be used just now: its button lights up and says what for. False when there is no such button. */
-  offer(what: { action: string; label: string } | null) {
-    if (this.offered && this.offered !== what?.action) this.look(this.offered, { label: undefined, glow: false })
-    if (what) this.look(what.action, { label: what.label, glow: true }); this.offered = what?.action; return !what || this.buttons.some((b) => b.a.name === what.action)
+  offer(what: { action: string; label: string; hold?: number } | null) {
+    if (this.offered && this.offered !== what?.action) this.look(this.offered, { label: undefined, glow: false, hold: undefined })
+    if (what) this.look(what.action, { label: what.hold ? `Hold: ${what.label}` : what.label, glow: true, hold: what.hold }); this.offered = what?.action; return !what || this.buttons.some((b) => b.a.name === what.action)
   }
   /** Finds the room there is and puts everything in it. */
   place() {

@@ -81,6 +81,8 @@ export const STYLE = `
 .g-btn > u { position: absolute; inset: 2px; border-radius: 50%; background: conic-gradient(rgba(8,11,18,.66) calc(var(--c,0)*360deg),transparent 0); transform: scaleX(-1) }
 .g-btn.wait > svg, .g-btn.wait > em { opacity: .45 }
 .g-btn.glow::before { box-shadow: inset 0 0 0 2.5px var(--g-accent,#ffc34d),0 0 1.8em var(--g-accent,#ffc34d) }
+.g-btn.holds > u { inset: -5px; transform: none; background: none; border: 4px solid var(--bone,#fff); opacity: 0; clip-path: inset(100% -6px -6px -6px) }
+.g-btn.holds.on > u { opacity: .95; clip-path: inset(-6px); transition: clip-path var(--hold,1s) linear }
 .g-btn.off { opacity: 0; transform: scale(.7) }
 .g-btn > s {
   position: absolute; z-index: 2; right: -6%; top: -4%; min-width: 1.7em; box-sizing: border-box; padding: .28em .42em; border-radius: 1em; background: rgba(12,16,26,.86);

@@ -289,6 +289,7 @@ export const PRESETS = {
       { sprite: 'puff', count: 5, go: 'flat', speed: [1, 2.2], drag: 5, life: [0.35, 0.7], size: [0.14, 0.6], color: '#b8aa98', alpha: [0.75, 0], wear: [0.02, 0.7] },
       sparks(['#fff0c8', '#ffb030'], 6, [4, 9], { go: 'dir', spread: 1.6, keep: true }),
       { mesh: 'rock', count: 7, size: 0.06, vary: 0.5, color: '#9a8c7a', go: 'dir', spread: 1.2, speed: [2, 5.5], life: [0.6, 1.2] },
+      { sprite: 'puff', count: 3, go: 'dir', spread: 0.5, speed: [0.2, 0.7], drag: 2, life: [1.2, 2.2], size: [0.25, 1], color: '#b8aa98', alpha: [[0, 0.3], [0.4, 0.16], [1, 0]], wear: [0.1, 0.8] },
     ],
   },
   blood: {
@@ -337,6 +338,7 @@ export const PRESETS = {
       sparks(['#fff0c8', '#ffb030'], 5, [5, 11], { go: 'dir', spread: 0.5, life: [0.08, 0.2], size: [0.04, 0.02] }),
     ],
   },
+  gun_smoke: { about: 'Smoke of a shot that hangs in the light. Give dir', color: '#b9b4ab', dir: [0, 0, 1], layers: [{ sprite: 'puff', count: 5, delay: [0.02, 0.1], go: 'dir', spread: 0.5, speed: [0.5, 1.6], drag: 2.6, life: [1.1, 2.4], size: [0.12, 0.95], color: '#b9b4ab', alpha: [[0, 0], [0.12, 0.2], [0.5, 0.1], [1, 0]], wear: [0.1, 0.8], spin: 0.4 }] },
   shell: { about: 'An empty cartridge flies out. dir is usually to the right', sfx: 'shell', color: '#d8a040', dir: [1, 0, 0], layers: [{ mesh: 'shell', count: 1, size: 0.11, vary: 0, color: '#d8a040', go: 'dir', spread: 0.4, speed: [2, 3], lift: [1.6, 2.6], life: [1.6, 2.4], bounce: 0.35 }] },
   hit_laser: {
     about: 'A beam burns into something. Lasts until stopped', color: '#ff4a3a', loop: true, light: { power: 1, range: 5, h: 0 },

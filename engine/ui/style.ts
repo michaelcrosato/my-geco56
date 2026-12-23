@@ -1,6 +1,7 @@
 // The one stylesheet of the interface. In here "12u" means 12 interface units (--g-u), and "13t" a text size that never gets
 // smaller than the device can show (--g-min). Each theme adds its own rules after these.
 import type { Theme } from './themes'
+import { GRAVE_CSS } from './grave'
 
 const BASE = /* css */`
 .ui{--u:calc(var(--g-u)*1px);position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--g-ink);font:500 16t/1.3 var(--g-font);z-index:20;font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
@@ -452,4 +453,4 @@ const BASE = /* css */`
 `
 const units = (css: string) => css.replace(/(-?\d*\.?\d+)([ut])\b/g, (_, n, k) => k === 'u' ? `calc(var(--u)*${n})` : `max(var(--g-min),calc(var(--u)*${n}))`)
 /** The whole stylesheet for a theme. */
-export const stylesheet = (t: Theme) => units(BASE + t.css(t)).replace(/\/\*[^]*?\*\//g, '').replace(/\n+/g, '\n')
+export const stylesheet = (t: Theme) => units(BASE + t.css(t) + GRAVE_CSS).replace(/\/\*[^]*?\*\//g, '').replace(/\n+/g, '\n')

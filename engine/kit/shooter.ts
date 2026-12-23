@@ -11,6 +11,7 @@ import type { CameraRig } from '../render/camera'
 import type { SleeveOptions } from './arms'
 import { FirstPerson, type Held } from './view'
 import { Torch, type TorchOptions } from './torch'
+import { deedsFrame, deedsStart, deedsTick, installDeeds } from './deeds'
 
 export type GunKind = 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'sniper' | 'launcher' | 'laser' | 'plasma' | 'flame' | 'crossbow' | 'melee'
 export interface GunOptions {
@@ -57,7 +58,7 @@ export interface GunOptions {
 }
 type Full = Required<Omit<GunOptions, 'model' | 'arms' | 'hit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions
 const KINDS: Record<GunKind, Omit<Full, 'kind'>> = {
-  pistol: { damage: 18, rate: 5, auto: false, mag: 12, ammo: 48, reload: 1.2, spread: 0.018, pellets: 1, recoil: 1, zoom: 1.25, push: 2, sfx: 'pistol', range: 80 },
+  pistol: { damage: 18, rate: 5, auto: false, mag: 12, ammo: 48, reload: 1.2, spread: 0.018, pellets: 1, recoil: 1.15, zoom: 1.25, push: 2.6, sfx: 'pistol', range: 80 },
   revolver: { damage: 45, rate: 2, auto: false, mag: 6, ammo: 24, reload: 1.9, spread: 0.012, pellets: 1, recoil: 2.4, zoom: 1.35, push: 5, sfx: 'revolver', range: 90 },
   smg: { damage: 9, rate: 13, auto: true, mag: 32, ammo: 160, reload: 1.5, spread: 0.045, pellets: 1, recoil: 0.5, zoom: 1.2, push: 1.2, sfx: 'smg', range: 60 },
   rifle: { damage: 16, rate: 9, auto: true, mag: 30, ammo: 120, reload: 1.8, spread: 0.022, pellets: 1, recoil: 0.75, zoom: 1.6, push: 2, sfx: 'rifle', range: 120 },
@@ -151,7 +152,7 @@ declare module '../game' { interface Game { /** @internal */ torches: Map<Charac
 export const shooterPlugin: Plugin = {
   name: 'shooter', order: 7,
   install(g) {
-    g.torches = new Map(); const C = Character.prototype as Character
+    installDeeds(g); g.torches = new Map(); const C = Character.prototype as Character
     C.arm = function (this: Character, o: GunOptions | GunKind) {
       const opt = check(typeof o === 'string' ? { kind: o } : o, 'GunOptions', `${this.label}.arm`), kind = opt.kind ?? 'pistol'; pickNamed(KINDS, kind, 'gun kind', 'hero.arm()'); if (opt.arms) this._arms = check(opt.arms, 'SleeveOptions', `${this.label}.arm arms`)
       const m = opt.model, ob = !m ? buildGun(kind, opt.color) : typeof m === 'string' ? g.assets.model(m, 'hero.arm model').root.clone(true) : m instanceof Sculpture ? m.copy() : m; ob.traverse((x) => { if ((x as Mesh).isMesh) x.frustumCulled = false; if (/_lod\d$/.test(x.name)) x.visible = false })
@@ -163,7 +164,7 @@ export const shooterPlugin: Plugin = {
     }
     C.inspect = function (this: Character) { this._fp?.inspect() }
     C.sleeves = function (this: Character, arms: SleeveOptions) { this._arms = check(arms, 'SleeveOptions', `${this.label}.sleeves`); this._carry() }
-    C.reach = function (this: Character, at: Entity | Vector3, way: 'push' | 'take' | 'climb' = 'take') { if (seeing(this)) { if (!this._fp) this._carry(); this._fp!.reach(at instanceof Entity ? at.pos.clone().setY(at.pos.y + Math.min(1.1, (at as any).height ?? 0.9)) : at, way) } }
+    C.reach = function (this: Character, at: Entity | Vector3, way: 'push' | 'take' | 'climb' = 'take') { if (seeing(this)) { if (!this._fp) this._carry(); this._fp!.reach(at instanceof Entity ? at.pos.clone().setY(at.pos.y + Math.min(1.1, (at as any).height ?? 0.9)) : at, way, way === 'take' && at instanceof Entity ? small(at) : undefined) } }
     // Whoever looks through its eyes sees its hands; everybody else sees the gun in the hand of the model.
     C._carry = function (this: Character) {
       const gun = this.gun, t = g.torches.get(this), first = seeing(this), f = first ? this._fp ??= new FirstPerson(g, this) : this._fp; if (f) { f.on = first; if (first) { f.take(gun && heldBy(gun), this._arms); f.shine(t && gun?.view !== t.body && (!gun || gun.o.kind !== 'launcher') ? t.body : undefined); if (f.root.parent !== g.scene) g.scene.add(f.root) } else f.root.removeFromParent() }
@@ -173,12 +174,12 @@ export const shooterPlugin: Plugin = {
   },
   sceneEnd(g) { for (const t of g.torches.values()) t.remove(); g.torches.clear(); for (const e of g.entities) (e as Character)._fp?.dispose() },
   tick(g, dt) {
-    for (const p of g.players) {
+    deedsTick(g); for (const p of g.players) {
       const c = p.entity as Character | undefined; if (!(c instanceof Character) || !c.alive) continue; const i = p.input, has = (a: string) => g.inputs.index.has(a), t = g.torches.get(c)
       if (t && has('light') && i.pressed('light')) t.toggle(); if (has('inspect') && i.pressed('inspect')) c.inspect()
       if (!c.gun || !c.steers) continue; const gun = c.gun, o = gun.o
       const aim = has('aim') && i.down('aim') && gun.reloading <= 0 && !c.sprinting; c.aiming = clamp(c.aiming + (aim ? dt : -dt) * 6.5); c.pace = aim ? 0.6 : 1
-      if (has('fire') && c.rooted <= 0 && (o.auto ? i.down('fire') : i.pressed('fire', 0.12))) { const eye = c.eyes, dir = c.aim; if (gun.fire(dir, eye.clone().addScaledVector(dir, 0.35), c.aiming > 0.5)) { p.camera.kick(0.012 * o.recoil * (c.aiming > 0.5 ? 0.7 : 1), (g.rng.next() - 0.5) * 0.008 * o.recoil); i.rumble(Math.min(1, 0.25 * o.recoil), 0.08) } }
+      if (has('fire') && c.rooted <= 0 && (o.auto ? i.down('fire') : i.pressed('fire', 0.12))) { const eye = c.eyes, dir = c.aim; if (gun.fire(dir, eye.clone().addScaledVector(dir, 0.35), c.aiming > 0.5)) { p.camera.kick(0.017 * o.recoil * (c.aiming > 0.5 ? 0.7 : 1), (g.rng.next() - 0.5) * 0.008 * o.recoil); i.rumble(Math.min(1, 0.25 * o.recoil), 0.08) } }
       if (has('reload') && i.pressed('reload')) gun.load()
       const step = (has('next') && i.pressed('next') ? 1 : 0) - (has('prev') && i.pressed('prev') ? 1 : 0); if (step && c.guns.length > 1) c.draw(c.guns[(c.guns.indexOf(gun) + step + c.guns.length) % c.guns.length])
     }
@@ -186,20 +187,26 @@ export const shooterPlugin: Plugin = {
     for (const e of g.entities) if (e instanceof Character && e.guns) for (const x of e.guns) x.tick(dt)
   },
   frame(g, dt) {
+    deedsFrame(g, g.paused ? 0 : dt)
     for (const t of g.torches.values()) t.frame(dt)
     for (const p of g.players) {
       const near = p.camera.mode === 'first' ? 0.05 : 0.1; if (p.camera.three.near === (near === 0.05 ? 0.1 : 0.05) /* only what the camera brought along, not a game's own */) { p.camera.three.near = near; p.camera.three.updateProjectionMatrix() }
       const c = p.entity as Character | undefined, f = c?._fp; if (!c || !f) continue; const cam = p.camera, gun = c.gun, a = c.aiming * c.aiming * (3 - 2 * c.aiming), t = g.torches.get(c), scoped = gun?.o.kind === 'sniper' && a > 0.85
-      f.frame(dt, cam, { aim: gun ? c.aiming : 0, reload: gun?.reloading ?? 0, reloadFor: gun?.o.reload ?? 1, sprint: c.sprinting, lampOn: !!t?.on }); f.on = seeing(c) && c.alive && !scoped && !cam.inShot && !c.hiding && !g.demo
+      f.frame(dt, cam, { aim: gun ? c.aiming : 0, reload: gun?.reloading ?? 0, reloadFor: gun?.o.reload ?? 1, sprint: c.sprinting, lampOn: !!t?.on, empty: !!gun && o_mag(gun) && gun.loaded === 0 && gun.reloading <= 0 }); f.on = seeing(c) && c.alive && !scoped && !cam.inShot && !c.hiding && !g.demo
       const zoom = gun ? 1 + (gun.o.zoom - 1) * a : 1; if (zoom > 1.001) { cam.three.fov = Math.atan(Math.tan((cam.o.fov ?? 74) * Math.PI / 360) / zoom) * 360 / Math.PI; cam.three.updateProjectionMatrix() }
     }
   },
   sceneStart(g) {
+    deedsStart(g)
     g.on('view', (rig: CameraRig) => { for (const e of g.entities) { const f = (e as Character)._fp; if (f) f.root.visible = f.on && (e as Character).player?.camera === rig } })
     // Somebody takes over a character in the middle of a game, or leaves it to the computer.
     for (const what of ['join', 'leave']) g.on(what, (p: Player) => { const c = p.entity as Character | undefined; if (c instanceof Character && (c.gun || g.torches.has(c))) c._carry() })
     g.on('fire', (c: Character, gun: Gun) => { if (!(gun instanceof Gun)) return; const f = c._fp?.on ? c._fp : undefined, o = gun.o; if (o.kind === 'melee') { f?.strike(); return } f?.fire(o.recoil, c.aiming); const p = f ? f.muzzle(new Vector3()) : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: (0.6 + o.recoil * 0.2) * (f ? 0.42 : 1) }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right, scale: f ? 0.45 : 1 }); if (!f && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) })
   },
 }
+/** A likeness of what is small enough for a hand, to bring it along. */
+function small(e: Entity) { const b = new Box3().setFromObject(e._ob), s = b.getSize(new Vector3()), n = Math.max(s.x, s.y, s.z); if (!(n > 0.01 && n < 0.42)) return; const o = new Object3D(), c = e._ob.clone(true); c.position.set(0, 0, 0).sub(b.getCenter(new Vector3()).sub(e._ob.position)); c.traverse((x) => { x.frustumCulled = false; x.castShadow = false }); o.add(c); return o }
+/** The slide stays back on an empty magazine. */
+const o_mag = (gun: Gun) => gun.o.mag > 0 && (gun.o.kind === 'pistol' || gun.o.kind === 'smg' || gun.o.kind === 'rifle')
 /** Does somebody at this machine look through its eyes? */
 const seeing = (c: Character) => { const p = c.player; return !!p?.local && !p.bot && p.camera.mode === 'first' }

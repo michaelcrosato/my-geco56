@@ -352,7 +352,7 @@ export const inputPlugin: Plugin = {
     } })
   },
   sceneStart(g) {
-    g.inputs.readAt = -1e9; g.on('usable', (p: Player, what: { action: string; label: string } | null) => { g.inputs.devices.touchOf(p)?.offer(what) })
+    g.inputs.readAt = -1e9; g.on('usable', (p: Player, what: { action: string; label: string; hold?: number } | null) => { g.inputs.devices.touchOf(p)?.offer(what) })
     const here = g.players.every((p) => p.local); for (const p of g.players) { p.input._clear(); p.entity = undefined; p.think = undefined; p.score = 0; if (here) p.device = p.bot ? 'bot' : g.inputs.devices.kind(p) }
     g.inputs.devices.settle()
   },

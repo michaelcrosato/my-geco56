@@ -3128,7 +3128,7 @@
     {
      "name": "hide",
      "sig": "hide(o: HideOptions): Hideout",
-     "doc": "Puts down something to hide in: g.hide({ at: [3, 4], look: 'locker', rot: Math.PI }). Interact gets in and out; inside, creatures neither see nor find you, unless one saw you step in; breathing is faintly heard, holding sprint holds it. Needs the action interact.",
+     "doc": "Puts down something to hide in: g.hide({ at: [3, 4], look: 'locker', rot: Math.PI }), or makes your own thing one: g.hide({ model: wardrobe }). Interact gets in and out; one looks out through slats, gaps or from under the bed. Creatures neither see nor find you, unless one saw you step in, or stands right before it and hears you breathe: holding sprint holds the breath. Needs the action interact.",
      "file": "engine/kit/hide.ts"
     },
     {
@@ -3170,7 +3170,7 @@
     {
      "name": "journal",
      "sig": "journal()",
-     "doc": "Opens the journal with everything read in this visit. The action 'journal' does it too.",
+     "doc": "Opens the journal with everything read in this visit, and the map. The action 'journal' does it too.",
      "file": "engine/kit/papers.ts"
     },
     {
@@ -3214,6 +3214,12 @@
      "sig": "lose(o?: EndOptions)",
      "doc": "The round is lost: shows the losing panel with another try.",
      "file": "engine/ui/ui.ts"
+    },
+    {
+     "name": "map",
+     "sig": "map()",
+     "doc": "Opens the map of the level, drawn by itself: rooms seen so far, doors, locks with their keys, papers, hiding places, the goal. The action 'map' does it too.",
+     "file": "engine/kit/papers.ts"
     },
     {
      "name": "mat",
@@ -3688,6 +3694,12 @@
      "sig": "tool: ToolOptions",
      "doc": "",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "toss",
+     "sig": "toss(who: Character, o?: TossOptions): Entity",
+     "doc": "Throws something the way somebody looks: g.toss(hero, { look: 'bottle' }). It flies, breaks, bounces or burns, and hunters go and look where it fell.",
+     "file": "engine/kit/deeds.ts"
     },
     {
      "name": "track",
@@ -4383,8 +4395,8 @@
     },
     {
      "name": "prompt",
-     "sig": "prompt(text: string | null, action?: string)",
-     "doc": "The button for something that can be done here: g.hud.prompt('Open', 'interact'). Pass null to take it away."
+     "sig": "prompt(text: string | null, action?: string, hold?: () => number)",
+     "doc": "The button for something that can be done here: g.hud.prompt('Open', 'interact'). Pass null to take it away. hold says how far it has been held, 0 to 1: then it says so and a ring fills."
     },
     {
      "name": "remove",
@@ -8773,6 +8785,11 @@
      "doc": "The button for an action, drawn for the device in use."
     },
     {
+     "name": "grave",
+     "sig": "grave: boolean",
+     "doc": "Dark and realistic: nothing of the interface may shine."
+    },
+    {
      "name": "h",
      "sig": "h: number",
      "doc": ""
@@ -12828,6 +12845,11 @@
      "optional": true,
      "doc": "A piece of advice for the next try, after g.lose."
     },
+    "mood": {
+     "type": "Mood",
+     "optional": true,
+     "doc": "How it feels: 'bleak' a slow dark close over the last picture, 'calm' the same in peace, 'proud' fanfare, rays and confetti. Default 'proud', in the looks horror, noir, cinematic and western (dusty) 'bleak'."
+    },
     "stats": {
      "type": "Record<string, string | number>",
      "optional": true,
@@ -14320,23 +14342,23 @@
    "props": {
     "at": {
      "type": "Place",
-     "optional": false,
-     "doc": "Where it stands."
+     "optional": true,
+     "doc": "Where it stands. With an entity as model: where that is."
     },
     "look": {
-     "type": "keyof typeof LOOKS",
+     "type": "Inside",
      "optional": true,
-     "doc": "Default 'locker'."
+     "doc": "What one sees from inside. Default 'locker'; with your own model what its name and shape suggest."
     },
     "rot": {
      "type": "number",
      "optional": true,
-     "doc": "Which way its front faces, in radians."
+     "doc": "Which way its front faces, in radians. If a wall is there, one looks out to the freest side."
     },
     "model": {
-     "type": "Entity",
+     "type": "string | Entity",
      "optional": true,
-     "doc": "Your own thing to hide in, instead of a built one."
+     "doc": "Your own thing to hide in, instead of a built one: the name of a library model, or an entity."
     },
     "color": {
      "type": "string",
@@ -20293,6 +20315,41 @@
     }
    }
   },
+  "TossOptions": {
+   "doc": "",
+   "props": {
+    "look": {
+     "type": "'stone' | 'flare' | 'bottle' | 'can'",
+     "optional": true,
+     "doc": "Default 'bottle': breaks. 'stone' and 'can' bounce and roll, 'flare' burns where it comes to rest."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second. Default 13."
+    },
+    "noise": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far its landing is heard, in metres. Default 16 for a bottle, 10 for the others."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "What it does to somebody it hits. Default 6."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a flare burns. Default 25."
+    },
+    "land": {
+     "type": "(at: Vector3) => void",
+     "optional": true,
+     "doc": "Runs where it first lands."
+    }
+   }
+  },
   "TouchButtonOptions": {
    "doc": "How the touch button of an action looks just now.",
    "props": {
@@ -20325,6 +20382,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Lights up its rim: use me now."
+    },
+    "hold": {
+     "type": "number",
+     "optional": true,
+     "doc": "Has to be held this many seconds: a ring fills round it meanwhile."
     }
    }
   },
@@ -21796,7 +21858,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'pulse' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'snow' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'pulse' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'snow' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -21821,6 +21883,10 @@
   },
   "HudAnchor": {
    "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right'",
+   "doc": ""
+  },
+  "Inside": {
+   "is": "'locker' | 'closet' | 'bed' | 'crate'",
    "doc": ""
   },
   "Landmark": {
@@ -21858,6 +21924,10 @@
   "MenuKey": {
    "is": "'back' | 'left' | 'right' | 'up' | 'down' | 'ok' | 'start' | 'prev' | 'next' | 'alt'",
    "doc": "'ok' chooses, 'back' closes, 'start' is the pause button, 'prev' and 'next' are the shoulder buttons (for tabs), 'alt' is a second choice."
+  },
+  "Mood": {
+   "is": "'calm' | 'bleak' | 'proud'",
+   "doc": ""
   },
   "Mote": {
    "is": "'embers' | 'dust' | 'leaves' | 'petals' | 'fireflies' | 'ash' | 'pollen' | 'snowflakes' | 'spores'",
