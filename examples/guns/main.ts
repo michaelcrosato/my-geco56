@@ -5,7 +5,7 @@ game({
   menu: { howto: 'Hold [sprint] in the locker to hold your breath.' },
   play(g) {
     const wall = (x: number, z: number, w: number, d: number) => { g.box({ pos: [x, 0.65, z], size: [w, 1.3, d], mat: 'tiles_bathroom' }); g.box({ pos: [x, 2.25, z], size: [w, 1.9, d], mat: 'plaster_peeling' }); g.box({ pos: [x, 1.32, z], size: [w + 0.05, 0.09, d + 0.05], mat: '#2c2420' }) }
-    g.plane({ size: [30, 0, 30], mat: 'concrete_worn' }); g.box({ pos: [0, 3.25, 6], size: [9, 0.1, 21], mat: '#3b3833' }); g.sky({ time: 0 }); g.render.sunPower = 0; g.render.ambient = 0.1
+    g.plane({ size: [40, 0, 40], mat: 'concrete_worn' }); g.box({ pos: [0, 3.25, 6], size: [9, 0.1, 21], mat: '#3b3833' }); g.sky({ time: 0 }); g.render.sunPower = 0; g.render.ambient = 0.1
     wall(-4, 6, 0.3, 20); wall(4, 6, 0.3, 20); wall(0, -4, 8, 0.3); wall(0, 16, 8, 0.3); wall(-2.5, 5, 3, 0.3); wall(2.5, 5, 3, 0.3)
     g.light({ pos: [2.8, 2.8, 12], color: '#ff3a24', power: 1.1, range: 7, flicker: 0.5 }); g.light({ pos: [-2.6, 2.7, -1.5], color: '#ffd9a0', power: 0.8, range: 5, flicker: 0.15 })
     const hero = g.character('soldier_m', { pos: [0, -2.4], control: true, camera: 'first', speed: 3.4, hp: 100 })

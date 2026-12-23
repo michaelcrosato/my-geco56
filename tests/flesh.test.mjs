@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { play } from './harness.mjs'
 const cat = JSON.parse(fs.readFileSync(new URL('../assets/catalog/characters-real.json', import.meta.url))), old = JSON.parse(fs.readFileSync(new URL('../assets/catalog/characters.json', import.meta.url)))
-const who = Object.keys(cat.assets).filter((k) => k.startsWith('model:')).map((k) => k.slice(6)), DREAD = who.filter((n) => !n.startsWith('real_'))
+const who = Object.keys(cat.assets).filter((k) => k.startsWith('model:')).map((k) => k.slice(6)), DREAD = who.filter((n) => /monster/.test(cat.assets['model:' + n].tags))
 
 test('realistic people and creatures keep to their budget and to names of their own', () => {
   assert.ok(who.length - DREAD.length >= 12 && DREAD.length >= 8, `${who}`)
@@ -20,7 +20,7 @@ test('they stand on the ground in every size, beside each other, in shared moves
   assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('a creature hunts, strikes with its own move, can be shot down and falls', async () => {
-  const s = await play(`g.plane({ size: [200, 0, 200], mat: 'olive' }); const hero = g.character('real_survivor_f', { pos: [0, 0], control: true, hp: 100, hold: 'pistol_1' }); for (const [i, n] of ['crawler', 'gaunt', 'brute'].entries()) g.character(n, { pos: [i * 3 - 3, 7], hp: 30, tag: 'enemy', team: 'foe', brain: { kind: 'melee', damage: 9, sight: 30 } }); hero.on('hurt', () => { g.state.hurt = (g.state.hurt ?? 0) + 1 })`)
+  const s = await play(`g.plane({ size: [200, 0, 200], mat: 'olive' }); const hero = g.character('real_survivor_f', { pos: [0, 0], control: true, hp: 100, hold: 'pistol_1' }); for (const [i, n] of ['real_crawler', 'real_gaunt', 'real_brute'].entries()) g.character(n, { pos: [i * 3 - 3, 7], hp: 30, tag: 'enemy', team: 'foe', brain: { kind: 'melee', damage: 9, sight: 30 } }); hero.on('hurt', () => { g.state.hurt = (g.state.hurt ?? 0) + 1 })`)
   await s.run(6); assert.ok(await s.eval((g) => g.state.hurt > 0), 'nobody was hurt'); assert.ok(await s.eval((g) => ['idle', 'walk', 'run', 'attack', 'scream', 'listen'].every((m) => g.all('enemy').every((e) => e.can(m)))))
   await s.eval((g) => { for (const e of g.all('enemy')) e.hurt(500) }); await s.run(1); assert.equal(await s.eval((g) => g.all('enemy').length), 0); assert.deepEqual(await s.errors(), []); await s.close()
 })
