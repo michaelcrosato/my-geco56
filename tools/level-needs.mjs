@@ -7,8 +7,8 @@ import { pathToFileURL } from 'node:url'
 import { ROOT } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
 const out = path.join(ROOT, '.cache', 'level-needs.mjs'), dir = path.join(ROOT, 'engine/world/level')
-await build({ stdin: { contents: `export { STYLES } from './styles'; export * as themes from './themes'; export { FIXTURES } from './fixtures'; export { FURNITURE } from './furniture'; export { NEEDS } from './needs'`, resolveDir: dir, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error', absWorkingDir: ROOT })
-const { STYLES, themes, FIXTURES, FURNITURE, NEEDS } = await import(pathToFileURL(out).href), cat = loadCatalog(), src = fs.readFileSync(path.join(dir, 'themes.ts'), 'utf8')
+await build({ stdin: { contents: `export { STYLES } from './styles'; export * as themes from './themes'; export { FIXTURES } from './fixtures'; export { FURNITURE } from './furniture'; export { NEEDS } from './needs'; export { FINISH, ANYWHERE } from './finish'`, resolveDir: dir, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error', absWorkingDir: ROOT })
+const { STYLES, themes, FIXTURES, FURNITURE, NEEDS, FINISH, ANYWHERE } = await import(pathToFileURL(out).href), cat = loadCatalog(), src = fs.readFileSync(path.join(dir, 'themes.ts'), 'utf8')
 const DOORS = { wood: ['planks_nailed'], planks: ['planks_dark'], stone: ['concrete_worn'], rusty: ['metal_painted_rusty'], blast: ['metal_painted_rusty'], manor: ['wood_dark'], scifi: ['door_scifi_metal'], scifi_white: ['door_scifi_white'] }, missing = new Set()
 // Helpers in themes.ts that a theme may call or read, by name.
 const helpers = Object.fromEntries([...src.matchAll(/^(?:export )?(?:const|function) (\w+)[^\n]*(?:\n(?!^(?:export |const |function |\/\*\*)).*)*/gm)].filter((m) => m[1] !== 'THEMES').map((m) => [m[1], m[0]]))
@@ -27,6 +27,7 @@ for (const [name, s] of Object.entries(STYLES)) {
   const k = s.skin, part = new Set(['fabric_canvas', k.floor.map, k.wall[0].s.map, k.wall[k.wall.length - 1].s.map, k.moldings[0]?.s.map].filter(Boolean)), a = collect(part, part); words[`.arena+${name}`] = a; if (name === 'dungeon') words['.arena+'] = a
   if (s.town) { const inside = new Set(names); for (const h of [...s.town.houses, ...(NEEDS.styles[name] ?? [])]) inside.delete(h); const m = collect(inside, strict); words[`.building+:enterable+${name}`] = m; if (name === 'village') words['.building+:enterable'] = m }
 }
+for (const t of ANYWHERE) { const names = new Set(maps(FINISH[t])); for (const m of JSON.stringify(FINISH[t]).matchAll(/"([a-z]\w+)"/g)) if (cat.has('model', m[1])) names.add(m[1]); if (FINISH[t].lamp[0] === 'candelabra') names.add('candelabra'); words[`.level|.dungeon+${t}`] = collect(names, new Set()) }
 function isOld(n) { return cat.get('model:' + n)?.src === 'fantasy-props-megakit' } function isNew() { return false }
 for (const [k, l] of Object.entries(NEEDS.words)) words[k] = collect(new Set(l), new Set(l))
 const kb = (l) => { const seen = new Set(), go = (k) => { if (seen.has(k)) return 0; seen.add(k); const m = cat.get(k); return (m?.b ?? 0) + (m?.needs ?? []).reduce((a, n) => a + go(n), 0) }; return Math.round(l.reduce((a, k) => a + go(k), 0) / 1024) }

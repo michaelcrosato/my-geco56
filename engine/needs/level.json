@@ -1,11 +1,5 @@
 {
  "words": {
-  ".door+planks": ["material:planks_dark"],
-  ".door+stone": ["material:concrete_worn"],
-  ".door+rusty": ["material:metal_painted_rusty"],
-  ".door+blast": ["material:metal_painted_rusty"],
-  ".door+manor": ["material:wood_dark"],
-  ".door+": ["material:planks_nailed"],
   ".level|.dungeon+dungeon": [
    "material:concrete_worn",
    "material:planks_nailed",
@@ -512,11 +506,17 @@
    "material:stucco"
   ],
   ".level|.dungeon+office": [
+   "material:carpet",
    "material:ceiling_office",
+   "material:cinder_block",
+   "material:concrete_panels",
+   "material:concrete_worn",
    "material:fabric_wool",
    "material:granite",
-   "material:metal_perforated",
+   "material:metal_riveted",
    "material:parquet_oak",
+   "material:planks_worn",
+   "material:scifi_wall",
    "material:stucco",
    "material:terrazzo",
    "material:wood_oak",
@@ -529,10 +529,14 @@
   ],
   ".level|.dungeon+school": [
    "material:carpet",
+   "material:ceiling_office",
+   "material:metal_corrugated",
    "material:parquet_oak",
+   "material:planks_worn",
    "material:stucco",
    "material:terrazzo",
    "material:tiles_bathroom",
+   "material:tiles_checker",
    "material:tiles_pool",
    "model:candelabra",
    "model:candelabra_floor"
@@ -544,10 +548,14 @@
   ],
   ".level|.dungeon+hospital": [
    "material:ceiling_office",
+   "material:concrete_panels",
    "material:stucco",
    "material:terrazzo",
    "material:tiles_bathroom",
+   "material:tiles_checker",
    "material:tiles_pool",
+   "material:tiles_slate",
+   "material:wood_oak",
    "ambience:lab"
   ],
   ".arena+hospital": [
@@ -556,10 +564,16 @@
    "material:tiles_bathroom"
   ],
   ".level|.dungeon+warehouse": [
+   "material:brick_old",
    "material:cinder_block",
    "material:concrete_worn",
    "material:metal_corrugated",
-   "material:metal_diamond"
+   "material:metal_diamond",
+   "material:planks_old",
+   "model:real_drum_blue",
+   "model:real_jerrycan",
+   "model:real_tool_chest",
+   "model:real_tyre"
   ],
   ".arena+warehouse": [
    "material:cinder_block",
@@ -568,11 +582,15 @@
    "material:metal_corrugated"
   ],
   ".level|.dungeon+scifi": [
+   "material:carpet",
    "material:metal_diamond",
+   "material:metal_riveted",
    "material:scifi_floor",
    "material:scifi_hex",
    "material:scifi_hull",
+   "material:scifi_panel",
    "material:scifi_wall",
+   "material:stucco",
    "model:ammo_box",
    "model:ammo_box_closed",
    "model:ammo_box_small",
@@ -616,9 +634,12 @@
    "material:scifi_wall"
   ],
   ".level|.dungeon+station": [
+   "material:carpet",
+   "material:metal_riveted",
    "material:scifi_hex",
    "material:scifi_panel",
    "material:scifi_wall",
+   "material:stucco",
    "model:barrel_scifi",
    "model:cable_1",
    "model:cable_2",
@@ -657,9 +678,13 @@
    "texture:scifi/smooth_orm"
   ],
   ".level|.dungeon+spaceship": [
+   "material:carpet",
    "material:metal_diamond",
    "material:metal_grate",
+   "material:metal_riveted",
+   "material:scifi_panel",
    "material:scifi_wall",
+   "material:stucco",
    "model:ammo_box",
    "model:ammo_box_closed",
    "model:ammo_box_small",
@@ -701,8 +726,13 @@
    "material:scifi_wall"
   ],
   ".level|.dungeon+lab": [
+   "material:carpet",
    "material:ceiling_office",
+   "material:metal_riveted",
    "material:scifi_hex",
+   "material:scifi_panel",
+   "material:scifi_wall",
+   "material:stucco",
    "material:terrazzo",
    "model:barrel_scifi",
    "model:canister_steel",
@@ -1250,18 +1280,35 @@
    "texture:city/slate_orm"
   ],
   ".level|.dungeon+asylum": [
+   "material:brick_old",
+   "material:brick_white",
+   "material:ceiling_office",
+   "material:concrete_panels",
    "material:concrete_worn",
-   "material:fabric_canvas",
+   "material:dirt",
+   "material:foam_acoustic",
+   "material:leather_quilted",
+   "material:metal_corrugated",
    "material:metal_painted_rusty",
+   "material:metal_riveted",
+   "material:parquet_oak",
    "material:planks_old",
+   "material:planks_worn",
    "material:stucco",
+   "material:terrazzo",
    "material:tiles_bathroom",
    "material:tiles_broken",
+   "material:tiles_checker",
+   "material:tiles_pool",
+   "material:tiles_slate",
+   "material:tiles_terracotta",
    "material:wood_dark",
+   "model:candelabra",
+   "model:candelabra_floor",
    "model:real_armchair",
-   "model:real_bookshelf_empty",
    "model:real_cardboard_box",
    "model:real_chair_white",
+   "model:real_drum_blue",
    "model:real_fire_extinguisher",
    "model:real_table_wood",
    "model:real_television",
@@ -1274,10 +1321,25 @@
    "material:tiles_broken"
   ],
   ".level|.dungeon+bunker": [
+   "material:brick_old",
+   "material:carpet",
+   "material:ceiling_office",
+   "material:cinder_block",
+   "material:concrete_panels",
    "material:concrete_worn",
+   "material:foam_acoustic",
+   "material:metal_corrugated",
+   "material:metal_diamond",
    "material:metal_painted_rusty",
+   "material:metal_riveted",
+   "material:planks_old",
    "material:stucco",
+   "material:terrazzo",
    "material:tiles_bathroom",
+   "material:tiles_checker",
+   "material:tiles_slate",
+   "material:tiles_terracotta",
+   "material:wood_dark",
    "model:cage",
    "model:real_ammo_crate",
    "model:real_ammo_crate_open",
@@ -1289,6 +1351,7 @@
    "model:real_lantern_oil",
    "model:real_table_wood",
    "model:real_tool_chest",
+   "model:real_tyre",
    "ambience:dungeon"
   ],
   ".arena+bunker": [
@@ -1298,11 +1361,18 @@
   ],
   ".level|.dungeon+outpost": [
    "material:carpet",
+   "material:ceiling_office",
    "material:concrete_worn",
+   "material:metal_corrugated",
+   "material:metal_diamond",
    "material:metal_painted_rusty",
+   "material:metal_riveted",
    "material:planks_old",
+   "material:planks_worn",
+   "material:snow",
    "material:stucco",
    "material:tiles_bathroom",
+   "material:tiles_checker",
    "material:wood_dark",
    "model:real_armchair",
    "model:real_bookshelf_empty",
@@ -1326,13 +1396,22 @@
   ],
   ".level|.dungeon+plant": [
    "material:brick_old",
+   "material:ceiling_office",
+   "material:cinder_block",
+   "material:concrete_panels",
    "material:concrete_worn",
+   "material:metal_corrugated",
    "material:metal_diamond",
    "material:metal_painted_rusty",
+   "material:metal_riveted",
+   "material:parquet_oak",
    "material:planks_old",
+   "material:scifi_wall",
    "material:stucco",
    "material:tiles_bathroom",
    "material:tiles_broken",
+   "material:tiles_checker",
+   "material:tiles_pool",
    "material:wood_dark",
    "model:cage",
    "model:real_armchair",
@@ -1341,6 +1420,7 @@
    "model:real_chair_white",
    "model:real_drum_blue",
    "model:real_fire_extinguisher",
+   "model:real_jerrycan",
    "model:real_tool_chest",
    "model:real_tyre",
    "model:real_utility_box"
@@ -1352,13 +1432,18 @@
    "material:stucco"
   ],
   ".level|.dungeon+manor": [
+   "material:brick_old",
    "material:carpet",
    "material:concrete_worn",
+   "material:dirt",
    "material:parquet_oak",
    "material:planks_old",
+   "material:planks_worn",
    "material:stucco",
-   "material:tiles_bathroom",
-   "material:tiles_broken",
+   "material:tiles_checker",
+   "material:tiles_pool",
+   "material:tiles_slate",
+   "material:tiles_terracotta",
    "material:wood_dark",
    "model:cage",
    "model:candelabra",
@@ -1382,6 +1467,89 @@
    "material:parquet_oak",
    "material:stucco",
    "material:wood_dark"
+  ],
+  ".level|.dungeon+greenhouse": [
+   "material:brick_old",
+   "material:dirt",
+   "material:metal_riveted",
+   "material:tiles_pool",
+   "model:real_drum_blue"
+  ],
+  ".level|.dungeon+shaft": [
+   "material:concrete_worn",
+   "material:metal_diamond",
+   "material:metal_painted_rusty",
+   "material:metal_riveted",
+   "model:real_drum_blue",
+   "model:real_tool_chest"
+  ],
+  ".level|.dungeon+garage": [
+   "material:cinder_block",
+   "material:concrete_worn",
+   "material:metal_corrugated",
+   "model:real_drum_blue",
+   "model:real_jerrycan",
+   "model:real_tool_chest",
+   "model:real_tyre"
+  ],
+  ".level|.dungeon+laundry": [
+   "material:metal_corrugated",
+   "material:stucco",
+   "material:tiles_bathroom",
+   "material:tiles_terracotta"
+  ],
+  ".level|.dungeon+cinema": [
+   "material:carpet",
+   "material:concrete_worn",
+   "material:velvet_red",
+   "material:wood_dark",
+   "model:cage"
+  ],
+  ".level|.dungeon+oratory": [
+   "material:brick_old",
+   "material:concrete_worn",
+   "material:planks_old",
+   "material:stucco",
+   "material:tiles_slate",
+   "model:candelabra",
+   "model:candelabra_floor"
+  ],
+  ".level|.dungeon+grotto": [
+   "material:rock_slate"
+  ],
+  ".level|.dungeon+snowyard": [
+   "material:metal_corrugated",
+   "material:snow",
+   "model:real_drum_blue",
+   "model:real_jerrycan"
+  ],
+  ".level|.dungeon+courtyard": [
+   "material:brick_old",
+   "material:dirt"
+  ],
+  ".level|.dungeon+roofyard": [
+   "material:cinder_block",
+   "material:concrete_worn",
+   "model:real_drum_blue",
+   "model:real_utility_box"
+  ],
+  ".door+planks": [
+   "material:planks_dark"
+  ],
+  ".door+stone": [
+   "material:concrete_worn"
+  ],
+  ".door+rusty": [
+   "material:metal_painted_rusty"
+  ],
+  ".door+blast": [
+   "material:metal_painted_rusty"
+  ],
+  ".door+manor": [
+   "material:wood_dark"
+  ],
+  ".door+": [
+   "material:planks_nailed"
   ],
   ".village": [
    "model:barrel",

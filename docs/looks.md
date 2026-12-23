@@ -28,6 +28,8 @@
 - Judge pictures small, as on the check sheet: can you tell the player, the danger and the goal apart at once?
 
 **Dark places**: `look: 'horror'` or `'cinematic'` with `g.level(map, { style: 'asylum' })` and four more real styles (page `levels`). They can be read by themselves: do not raise `exposure`, do not add lamps to see by.
+- Each kind of room is a scene of its own: magenta greenhouse, blue cold store, red generator hall. Lead the way through contrasts (low and warm, then high and cold); never two alike in a row.
+- Strong lamps draw cones in dusty air; the air takes the colour of the room one stands in.
 - `post.local` (0 to 1) lifts dark parts of the picture and holds bright ones, indoors and at night: 0.3 for harder shadows, 0 for none.
 - `post.eyes` is the faint cool light near the player: 1.5 for more, 0 for none.
 - Without power walls, doors and people stay shapes in a blue night light, red lamps burn, signs shine over the ways out; `hero.torch()` shows the rest. Let the power come back: the whole place changes.

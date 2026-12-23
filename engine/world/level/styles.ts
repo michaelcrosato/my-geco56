@@ -6,6 +6,7 @@ import type { Level } from './level'
 import type { Band, Molding, Paint, Skin } from './shell'
 import type { Surf } from './surface'
 import type { Town } from './town'
+import { finish } from './finish'
 import { GRIM } from './grim'
 import { ceilingLights, wallLights } from './hang'
 import { clouds, panelLights } from './themes'
@@ -239,4 +240,5 @@ const table = {
   ...GRIM,
 } satisfies Record<string, Style>
 export type LevelStyle = 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'scifi' | 'station' | 'lab' | 'spaceship' | 'office' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'
+for (const [n, s] of Object.entries(table)) finish(n, s as Style)
 export const STYLES: Record<string, Style> = table

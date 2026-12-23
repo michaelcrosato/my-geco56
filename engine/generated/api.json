@@ -5180,6 +5180,11 @@
      "doc": "Columns, rows and storeys; width, depth and height in metres."
     },
     {
+     "name": "tallOf",
+     "sig": "tallOf(room: LevelRoom): number",
+     "doc": "Metres from floor to ceiling in a room."
+    },
+    {
      "name": "under",
      "sig": "under(p: Place, floor?: number): LevelCell",
      "doc": "The cell a place lies in."

@@ -17,6 +17,7 @@ const quad = (list: { x: number; y: number; z: number; size: number; color: Colo
 }
 /** Flames and halos go with the wall they hang on when it is cut low, and are weaker in rooms nobody is in. */
 const CUT = /* glsl */`uniform sampler2D gLvCutMap; uniform vec4 gLvCut, gLvBox, gLvGrid; float lvStill( vec3 p ) { if ( gLvCut.x < 0.5 ) return 1.0; float h = p.y - gLvCut.z; vec2 u = ( p.xz - gLvBox.xy ) * gLvBox.z / gLvGrid.xy, d = 0.45 * gLvBox.z / gLvGrid.xy; vec4 c = textureLod( gLvCutMap, u, 0.0 ), m = min( min( textureLod( gLvCutMap, u + vec2( d.x, 0.0 ), 0.0 ), textureLod( gLvCutMap, u - vec2( d.x, 0.0 ), 0.0 ) ), min( textureLod( gLvCutMap, u + vec2( 0.0, d.y ), 0.0 ), textureLod( gLvCutMap, u - vec2( 0.0, d.y ), 0.0 ) ) ); m = min( m, c ); float top = mix( m.r, m.b, gLvCut.y ); return h > gLvCut.w + 1.0 || ( top < 0.99 && h > top * gLvCut.w + 0.15 ) ? 0.0 : mix( c.g, c.a, gLvCut.y ); }`
+const SNOW = new Color('#ffffff')
 export class Glow {
   flames: Flame[] = []; halos: Halo[] = []; private rays: { pos: number[]; q: number[]; col: number[]; idx: number[] } = { pos: [], q: [], col: [], idx: [] }; private meshes: Mesh[] = []; private late: Object3D[] = []
   constructor(readonly g: Game) {}
@@ -33,9 +34,37 @@ export class Glow {
     const { pos, q, col, idx } = this.rays, sheet = (ax: number, az: number, bx: number, bz: number) => { const i = pos.length / 3; pos.push(x + ax, top, z + az, x + bx, top, z + bz, x + bx * 1.25, low, z + bz * 1.25, x + ax * 1.25, low, z + az * 1.25); q.push(-1, 0, 1, 0, 1, 1, -1, 1); for (let c = 0; c < 4; c++) col.push(color.r * power, color.g * power, color.b * power); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
     for (const k of [-0.6, 0, 0.6]) { sheet(-w, d * k, w, d * k); sheet(w * k, -d, w * k, d) }
   }
+  private cones: { x: number; y: number; z: number; h: number; r0: number; r1: number; color: Color; power: number; lamp: LevelLamp }[] = []; private falls: { kind: 'snow' | 'rain'; box: [number, number, number, number, number, number] }[] = []
+  /** The light of a strong lamp in dusty air: a cone from its glass to the floor. */
+  cone(x: number, y: number, z: number, h: number, r0: number, r1: number, color: Color, power: number, lamp: LevelLamp) { this.cones.push({ x, y, z, h, r0, r1, color, power, lamp }) }
+  /** Snow or rain in a place without a roof. */
+  fallIn(kind: 'snow' | 'rain', x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) { this.falls.push({ kind, box: [x0, y0, z0, x1, y1, z1] }) }
+  private beams?: Mesh
+  private finishCones() {
+    const { g } = this, L = g.render.pipeline.lateUniforms, late = (m: Mesh, name: string) => { m.frustumCulled = false; m.name = name; g.render.pipeline.late.add(m); this.meshes.push(m) }, soft = { ...globalUniforms(), tDepth: L.tDepth, uRes: L.uRes, uNearFar: L.uNearFar }
+    if (this.cones.length) {
+      const n = g.render.quality.name === 'low' ? 14 : 26, pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = []
+      for (const c of this.cones) { const at = pos.length / 3, s = (c.r1 - c.r0) / c.h; for (let i = 0; i <= n; i++) { const a = i / n * 6.28319, u = Math.sin(a), v = Math.cos(a); for (const t of [0, 1]) { const r = c.r0 + (c.r1 - c.r0) * t; pos.push(c.x + u * r, c.y - c.h * t, c.z + v * r); nor.push(u, s, v, t); col.push(c.color.r, c.color.g, c.color.b, c.power) } } for (let i = 0; i < n; i++) { const q = at + i * 2; idx.push(q, q + 1, q + 3, q, q + 3, q + 2) } }
+      const b = new BufferGeometry(); b.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); b.setAttribute('aN', new BufferAttribute(new Float32Array(nor), 4)); b.setAttribute('aCol', new BufferAttribute(new Float32Array(col), 4)); b.setIndex(idx)
+      late(this.beams = new Mesh(b, new ShaderMaterial({ name: 'cones', uniforms: { ...soft, uShine: this.shine }, ...ADD, depthTest: false, side: 2,
+        vertexShader: CUT + /* glsl */`attribute vec4 aN, aCol; varying vec4 vN, vC; varying vec3 vP; varying float vZ; void main() { vN = aN; vC = aCol; vC.a *= lvStill( position ); vP = position; vec4 v = viewMatrix * vec4( position, 1.0 ); vZ = - v.z; gl_Position = projectionMatrix * v; }`,
+        fragmentShader: /* glsl */`uniform sampler2D tDepth; uniform vec2 uRes, uNearFar; uniform float gTime, uShine; varying vec4 vN, vC; varying vec3 vP; varying float vZ;
+          float h( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 13.7 ); }
+          float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+          void main() { float d = texture2D( tDepth, gl_FragCoord.xy / uRes ).r, z = ( uNearFar.x * uNearFar.y ) / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * d ); float a = smoothstep( 0.0, 0.8, z - vZ ) * smoothstep( 0.4, 2.2, vZ ) * vC.a * uShine; if ( a <= 0.001 ) discard;
+            vec3 to = normalize( cameraPosition - vP ); vec3 side = normalize( vN.xyz ); float e = abs( dot( side, to ) ) / max( length( to.xz ), 0.25 ); e = min( e, 1.0 ); a *= e * e * ( 3.0 - 2.0 * e ); a *= pow( 1.0 - vN.w, 1.35 ) * ( 0.62 + 0.76 * n( vP.xy * 1.3 + vP.zz * 0.9 + vec2( gTime * 0.06, gTime * -0.05 ) ) );
+            gl_FragColor = vec4( vC.rgb * a * 0.085, 1.0 ); }` })), 'cones')
+    }
+    for (const f of this.falls) {
+      const [x0, y0, z0, x1, y1, z1] = f.box, rain = f.kind === 'rain', n = Math.min(1400, Math.round((x1 - x0) * (z1 - z0) * (g.render.quality.name === 'low' ? 3 : 9))), list = Array.from({ length: n }, (_, i) => ({ x: (i * 0.7549) % 1, y: (i * 0.5698) % 1, z: (i * 0.3247 + i * i * 0.137) % 1, size: 0.6 + (i * 0.618) % 1, color: SNOW }))
+      late(new Mesh(quad(list, (i) => (i * 0.4142) % 1), new ShaderMaterial({ name: 'weather', uniforms: { ...soft, uA: { value: new Vector3(x0, y0, z0) }, uB: { value: new Vector3(x1 - x0, y1 - y0, z1 - z0) } }, ...ADD, depthTest: false,
+        vertexShader: /* glsl */`attribute vec4 aAt, aCol; uniform vec3 uA, uB; uniform float gTime; varying vec2 vQ; varying float vZ; void main() { vQ = position.xy; float t = gTime * ${rain ? '7.5' : '1.1'} * ( 0.8 + 0.4 * aCol.a ); vec3 q = aAt.xyz * uB; q.x += gTime * ${rain ? '0.8' : '1.5'} + ${rain ? '0.0' : 'sin( gTime * 1.3 + aCol.a * 40.0 ) * 0.35'}; q.y -= t; q = uA + mod( q, uB ); vec4 v = viewMatrix * vec4( q, 1.0 ); ${rain ? 'vec4 w = viewMatrix * vec4( q + vec3( 0.03, 0.34, 0.0 ), 1.0 ); v.xyz += ( w.xyz - v.xyz ) * position.y; v.x += position.x * 0.0035;' : 'v.xy += position.xy * 0.017 * aAt.w;'} vZ = - v.z; gl_Position = projectionMatrix * v; }`,
+        fragmentShader: /* glsl */`uniform sampler2D tDepth; uniform vec2 uRes, uNearFar; varying vec2 vQ; varying float vZ; void main() { float d = texture2D( tDepth, gl_FragCoord.xy / uRes ).r, z = ( uNearFar.x * uNearFar.y ) / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * d ); if ( z < vZ ) discard; float a = ${rain ? '( 1.0 - abs( vQ.x ) ) * ( 1.0 - abs( vQ.y ) ) * 0.12' : 'smoothstep( 1.0, 0.2, length( vQ ) ) * 0.42'} * smoothstep( 0.3, 1.4, vZ ); gl_FragColor = vec4( vec3( 0.75, 0.86, 1.0 ) * a, 1.0 ); }` })), 'weather')
+    }
+  }
   /** Strength of all halos: they fade by day. */ readonly shine = { value: 1 }
   finish(root: Object3D) {
-    const { g } = this
+    const { g } = this; this.finishCones()
     if (this.rays.idx.length) {
       const L = g.render.pipeline.lateUniforms, b = new BufferGeometry(), r = this.rays; b.setAttribute('position', new BufferAttribute(new Float32Array(r.pos), 3)); b.setAttribute('aQ', new BufferAttribute(new Float32Array(r.q), 2)); b.setAttribute('aCol', new BufferAttribute(new Float32Array(r.col), 3)); b.setIndex(r.idx)
       const m = new Mesh(b, new ShaderMaterial({
@@ -79,6 +108,7 @@ export class Glow {
   private aura?: Mesh; private fire?: Mesh; private lit: number[] = []; private was = new Float32Array(0)
   /** Halos and flames burn as their lamps do. */
   follow() {
+    const b = this.beams?.geometry.attributes.aCol as BufferAttribute | undefined; if (b) { const per = b.count / this.cones.length; for (let i = 0; i < this.cones.length; i++) { const c = this.cones[i], l = c.lamp, v = l.on && l.power > 0 ? c.power * l.live : 0; if (Math.abs(b.getW(i * per) - v) < 0.002) continue; for (let k = 0; k < per; k++) b.setW(i * per + k, v); b.needsUpdate = true } }
     const f = this.fire?.geometry.attributes.aCol as BufferAttribute | undefined; if (f) for (let i = 0; i < this.flames.length; i++) { const q = this.flames[i], l = q.lamp; if (!l) continue; const v = l.on && l.power > 0 && l.live > 0.05 ? 1 : 0; if (this.lit[i] === v) continue; this.lit[i] = v; f.setXYZ(i, q.color.r * v, q.color.g * v, q.color.b * v); f.needsUpdate = true }
     const c = this.aura?.geometry.attributes.aCol as BufferAttribute | undefined, n = this.halos.length; if (!c || !n) return; if (this.was.length !== n) this.was = new Float32Array(n).fill(-1); const per = c.count / n; let changed = false
     for (let i = 0; i < n; i++) { const h = this.halos[i], l = h.lamp; if (!l) continue; const v = l.on && l.power > 0 ? h.power * l.live : 0; if (Math.abs(v - this.was[i]) < 0.002) continue; this.was[i] = v; changed = true; for (let k = 0; k < per; k++) c.setW(i * per + k, v) } if (changed) c.needsUpdate = true

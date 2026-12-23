@@ -50,13 +50,14 @@ function layOut(L: Lattice, r: LevelRoom, o: Ribs, cell: number): { lines: Line[
   const both = hall || o.both; if (both || nx > nz) for (const i of cx) walk(false, i, cz); if (both || nx <= nz) for (const j of cz) walk(true, j, cx); return { lines, pillars }
 }
 /** Puts pillars, posts and ribs into every room. Tells where the pillars stand. */
-export function addRibs(shell: Shell, o: Ribs, tall: number): { x: number; z: number; r: number; round: boolean; floor: number }[] {
-  const { stills } = shell, tile = stills.surfaces.tile(o.s), shapes = new Map<string, BufferGeometry>(), out: { x: number; z: number; r: number; round: boolean; floor: number }[] = [], P = o.pillar, spring = tall * 0.56
+export function addRibs(shell: Shell, base: Ribs | undefined): { x: number; z: number; r: number; round: boolean; floor: number }[] {
+  const { stills } = shell, shapes = new Map<string, BufferGeometry>(), out: { x: number; z: number; r: number; round: boolean; floor: number }[] = []
   for (const room of shell.read.rooms) {
+    const own = shell.paint(room.id)?.ribs, o = own === false ? undefined : own ?? base; if (!o) continue; const tile = stills.surfaces.tile(o.s), P = o.pillar, tall = shell.tall(room.id), spring = tall * 0.56
     const L = shell.lattices[room.floor], y = shell.o.y0 + room.floor * shell.rise, { lines, pillars } = layOut(L, room, o, shell.skin.cell), H = o.kind === 'arch' ? spring : tall - o.h - (o.drop ?? 0)
     for (const l of lines) {
       const len = Math.hypot(l.x1 - l.x0, l.z1 - l.z0), alongX = l.x1 > l.x0, x = (l.x0 + l.x1) / 2, z = (l.z0 + l.z1) / 2, yaw = alongX ? 0 : Math.PI / 2
-      if (!shell.o.ceil) { /* no roof, no beams */ } else if (o.kind === 'arch') { const foot = Math.min(0.3, len * 0.06), key = len.toFixed(2); let g = shapes.get(key); if (!g) shapes.set(key, g = archRib(len, o.w, o.h, tall - spring, tile, foot)); stills.geometry(o.s, g, stills.matrix(x, y + spring, z, yaw), { room: room.id, top: true }) } else stills.box(o.s, len + 0.1, o.h, o.w, x, y + tall - (o.drop ?? 0) - o.h / 2, z, { yaw, room: room.id, top: true })
+      if (!shell.o.ceil) { /* no roof, no beams */ } else if (o.kind === 'arch') { const foot = Math.min(0.3, len * 0.06), key = `${len.toFixed(2)} ${tall} ${o.w} ${o.h} ${tile}`; let g = shapes.get(key); if (!g) shapes.set(key, g = archRib(len, o.w, o.h, tall - spring, tile, foot)); stills.geometry(o.s, g, stills.matrix(x, y + spring, z, yaw), { room: room.id, top: true }) } else stills.box(o.s, len + 0.1, o.h, o.w, x, y + tall - (o.drop ?? 0) - o.h / 2, z, { yaw, room: room.id, top: true })
       if (shell.o.ceil) { // cameras keep out of them
         const lies = (u0: number, u1: number, v0: number) => shell.boxes.push({ what: 'eye', x0: x + (alongX ? u0 : -o.w / 2), x1: x + (alongX ? u1 : o.w / 2), z0: z + (alongX ? -o.w / 2 : u0), z1: z + (alongX ? o.w / 2 : u1), y0: y + v0, y1: y + tall })
         if (o.kind !== 'arch') lies(-len / 2, len / 2, tall - (o.drop ?? 0) - o.h); else { const foot = Math.min(0.3, len * 0.06), half = len / 2 - foot, reach = Math.min(half, Math.max(1, (tall - spring) * 0.8)), rise = tall - spring - o.h; lies(reach - half, half - reach, spring + rise); let from = len / 2; for (const a of [0.35, 0.8, 1.571]) { const to = half - reach * (1 - Math.cos(a)), low = spring + rise * Math.sin(a - 0.3); lies(to, from, low); lies(-from, -to, low); from = to } }
@@ -71,8 +72,8 @@ export function addRibs(shell: Shell, o: Ribs, tall: number): { x: number; z: nu
 export function pillar(shell: Shell, P: NonNullable<Ribs['pillar']>, x: number, y: number, z: number, tall: number, room: number, capAt: number) {
   const { stills } = shell, w = P.r * 2, base = P.base ?? 0.5, cap = P.cap ?? 0.4, o = { room }
   // Hidden inside: its top when it is cut low, seen from above.
-  if (P.round) stills.geometry(P.s, (shell as any).stump ??= new CylinderGeometry(P.r * 0.95, P.r * 0.95, 0.06, 20), stills.matrix(x, y + STUMP - 0.04, z), { ...o, tint: CUT }); else stills.box(P.s, w - 0.03, 0.06, w - 0.03, x, y + STUMP - 0.04, z, { ...o, round: 0, tint: CUT })
-  if (P.round) { const g = (shell as any).drum ??= roundPillar(P.r, tall, base, cap, capAt, stills.surfaces.tile(P.s)); stills.geometry(P.s, g, stills.matrix(x, y, z), o) }
+  if (P.round) stills.geometry(P.s, ((shell as any).stumps ??= {})[P.r] ??= new CylinderGeometry(P.r * 0.95, P.r * 0.95, 0.06, 20), stills.matrix(x, y + STUMP - 0.04, z), { ...o, tint: CUT }); else stills.box(P.s, w - 0.03, 0.06, w - 0.03, x, y + STUMP - 0.04, z, { ...o, round: 0, tint: CUT })
+  if (P.round) { const g = ((shell as any).drums ??= {})[`${P.r} ${tall} ${base} ${cap} ${stills.surfaces.tile(P.s)}`] ??= roundPillar(P.r, tall, base, cap, capAt, stills.surfaces.tile(P.s)); stills.geometry(P.s, g, stills.matrix(x, y, z), o) }
   else { stills.box(P.s, w, tall, w, x, y + tall / 2, z, o); stills.box(P.s, w + 0.3, base * 0.55, w + 0.3, x, y + base * 0.275, z, o); stills.box(P.s, w + 0.14, base, w + 0.14, x, y + base / 2, z, o); stills.box(P.s, w + 0.14, cap * 0.5, w + 0.14, x, y + capAt - cap * 0.75, z, o); stills.box(P.s, w + 0.3, cap * 0.5, w + 0.3, x, y + capAt - cap * 0.25, z, o) }
 }
 /** A turned column: swelling base, slender shaft, spreading capital. */

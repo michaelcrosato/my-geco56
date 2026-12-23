@@ -14,6 +14,7 @@ export interface Surf {
   /** Moss in the damp places, 0..1. */ moss?: number
   /** Paint that flakes off in patches, 0..1, and the colour of what is under it. */ peel?: number; under?: Tint
   /** The green paint of a scanned surface takes the tint; its rust stays rust. */ repaint?: boolean
+  /** The night sky over a place outside, down to the horizon. */ view?: View
   opacity?: number; both?: boolean; /** Holes where the map is empty. */ cut?: boolean
   /** Only the relief of the map, not its colours: smooth paint on plaster. */ plain?: boolean
   /** Laid on from three sides, for rock without a flat side. */ solid?: boolean
@@ -52,6 +53,7 @@ export class Surfaces {
   color(s: Surf): Color { const c = toColor(s.tint ?? '#ffffff', new Color()), avg = s.map && !s.plain ? this.g.assets.meta('material', s.map)?.avg ?? KIT[s.map] : undefined; if (avg) c.multiply(new Color(avg)); return c.multiplyScalar(s.light ?? 1) }
   has(s: Surf) { return !s.map || this.g.assets.has('material', s.map) || this.g.assets.has('texture', s.map) }
   private build(s: Surf): MeshStandardMaterial {
+    if (s.view) return nightView(s.view, true)
     const a = this.g.assets, m = new MeshStandardMaterial({ color: toColor(s.tint ?? '#ffffff', new Color()).multiplyScalar(s.light ?? 1), roughness: s.rough ?? 0.85, metalness: s.metal ?? 0 }), T = (n: string) => a.has('texture', n) ? a.texture(n) : null; m.name = s.map ?? 'paint'
     const tri = s.solid && s.map ? { triMap: { value: null as any }, triNor: { value: null as any }, triK: { value: new Vector2(1 / this.tile(s), 1) } } : null
     if (s.map) {
@@ -121,20 +123,25 @@ export function liquid(kind: Liquid): MeshStandardMaterial {
 }
 const views = new Map<string, MeshStandardMaterial>()
 /** What one sees through a window at night, endlessly far away: a moonlit sky over a wood, driving snow, or a works yard with chimneys. */
-export function nightView(kind: 'wood' | 'snow' | 'yard'): MeshStandardMaterial {
-  let m = views.get(kind); if (m) return m; m = new MeshStandardMaterial({ color: 0, roughness: 1 }); m.name = 'view'; const base = m.onBeforeCompile
+export type View = 'wood' | 'snow' | 'yard' | 'sea'
+export function nightView(kind: View, open = false): MeshStandardMaterial {
+  const key = kind + open; let m = views.get(key); if (m) return m; m = new MeshStandardMaterial({ color: 0, roughness: 1 }); m.name = 'view'; const base = m.onBeforeCompile
   m.onBeforeCompile = function (this: any, sh: any, r: any) {
     base.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + EXTRA_PARS)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
 #ifdef USE_FOG
   { vec3 d = normalize( vGWorld - cameraPosition ); float a = atan( d.x, d.z ) * 6.0, e = d.y / max( length( d.xz ), 0.05 ); float cl = sfNoise( vec2( a * 0.7 + gTime * 0.02, e * 5.0 ) ) * 0.6 + sfNoise( vec2( a * 2.1 + gTime * 0.03, e * 13.0 ) ) * 0.4;
     vec3 c = mix( vec3( 0.05, 0.075, 0.115 ), vec3( 0.012, 0.02, 0.04 ), saturate( e * 1.4 ) ) * ( 0.5 + 1.1 * cl );
-    ${kind === 'yard' ? 'float b = floor( a * 1.7 ), hh = 0.02 + 0.16 * sfHash( vec2( b, 3.0 ) ) + ( sfHash( vec2( b, 9.0 ) ) > 0.72 && abs( fract( a * 1.7 ) - 0.5 ) < 0.13 ? 0.42 : 0.0 ); c = mix( c, vec3( 0.006, 0.008, 0.011 ), smoothstep( hh + 0.004, hh - 0.004, e ) ); if ( e < hh && e > -0.05 && sfHash( floor( vec2( a * 15.0, e * 60.0 ) ) ) > 0.965 ) c = vec3( 0.32, 0.19, 0.07 );' : `for ( int i = 0; i < 3; i ++ ) { float k = float( i ), s = 5.0 - k * 1.3, x = a * s + k * 17.0, f = abs( fract( x ) - 0.5 ) * 2.0, t = sfHash( vec2( floor( x ), k ) ), hh = 0.13 - k * 0.07 + ( 0.05 + 0.2 * t ) * ( 1.0 - f ) * ( 0.75 + 0.25 * step( 0.4, fract( e * ( 32.0 - k * 7.0 ) + f * 1.3 ) ) ) * ( 1.0 + k * 0.25 ); c = mix( c, mix( vec3( 0.022, 0.034, 0.05 ), vec3( 0.003, 0.005, 0.007 ), k * 0.5 ), smoothstep( hh + 0.006, hh - 0.006, e ) ); }`}
+    ${kind === 'sea' ? 'if ( e < 0.02 ) { float sw = e < -0.002 ? 1.0 / max( - e, 0.01 ) : 80.0; float wv = sfNoise( vec2( a * 3.0 + gTime * 0.15, sw * 0.9 + gTime * 0.5 ) ); c = mix( vec3( 0.006, 0.013, 0.02 ), vec3( 0.05, 0.08, 0.11 ), pow( wv, 4.0 ) ) + vec3( 0.12, 0.15, 0.2 ) * step( 0.86, wv ) * exp( - abs( a - 2.0 ) * 0.8 ); }' : kind === 'yard' ? 'float b = floor( a * 1.7 ), hh = 0.02 + 0.16 * sfHash( vec2( b, 3.0 ) ) + ( sfHash( vec2( b, 9.0 ) ) > 0.72 && abs( fract( a * 1.7 ) - 0.5 ) < 0.13 ? 0.42 : 0.0 ); c = mix( c, vec3( 0.006, 0.008, 0.011 ), smoothstep( hh + 0.004, hh - 0.004, e ) ); if ( e < hh && e > -0.05 && sfHash( floor( vec2( a * 15.0, e * 60.0 ) ) ) > 0.965 ) c = vec3( 0.32, 0.19, 0.07 );' : `for ( int i = 0; i < 3; i ++ ) { float k = float( i ), s = 5.0 - k * 1.3, x = a * s + k * 17.0, f = abs( fract( x ) - 0.5 ) * 2.0, t = sfHash( vec2( floor( x ), k ) ), hh = 0.13 - k * 0.07 + ( 0.05 + 0.2 * t ) * ( 1.0 - f ) * ( 0.75 + 0.25 * step( 0.4, fract( e * ( 32.0 - k * 7.0 ) + f * 1.3 ) ) ) * ( 1.0 + k * 0.25 ); c = mix( c, mix( vec3( 0.022, 0.034, 0.05 ), vec3( 0.003, 0.005, 0.007 ), k * 0.5 ), smoothstep( hh + 0.006, hh - 0.006, e ) ); }`}
     ${kind === 'snow' ? 'for ( int i = 0; i < 4; i ++ ) { float k = float( i ), z = 9.0 + k * 9.0; vec2 p = vec2( a * z * 0.28 + gTime * ( 1.6 - k * 0.2 ) + k * 3.0, e * z * 1.6 + gTime * 1.1 ), i2 = floor( p ), f = fract( p ) - 0.5; c += vec3( 0.2, 0.24, 0.3 ) * smoothstep( 0.16, 0.02, length( f - ( vec2( sfHash( i2 ), sfHash( i2 + 7.0 ) ) - 0.5 ) * 0.6 ) ) * step( 0.45, sfHash( i2 + 3.0 ) ); } c = mix( c, vec3( 0.06, 0.08, 0.11 ), 0.35 );' : ''}
+    ${open ? `c *= 1.6;
+    #if NUM_LIGHT_PROBE_GRIDS > 0
+      c /= max( gLvWear.z, 0.05 ); // a sky does not go out with the lamps
+    #endif` : ''}
     totalEmissiveRadiance = c * 1.5; }
 #endif`)
   }
-  m.customProgramCacheKey = () => 'geco-view-' + kind; views.set(kind, m); return m
+  m.customProgramCacheKey = () => 'geco-view-' + key; views.set(key, m); return m
 }
 let stars: MeshStandardMaterial | undefined
 /** What one sees through a window in space: stars, a band of milky light and a far nebula, all endlessly far away. */
