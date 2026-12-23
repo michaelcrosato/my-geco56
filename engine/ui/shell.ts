@@ -578,6 +578,8 @@ export class Shell {
     this.home = this.homeLayer = undefined; this.motes = undefined; this.burst = undefined; this.paused = undefined; this.ends = undefined; this.aside = -1; this.fx = []; this.redo = undefined; for (const r of this.g.render.rigs) r.three.clearViewOffset(); this.eye = undefined; ui.gate()
   }
   /** Rebuilds the title after the theme changed. */
+  /** @internal The words of the title step back while something lies over them. */
+  under() { const { layers } = this.ui.nav, h = this.homeLayer; this.home?.classList.toggle('under', !!h && layers.includes(h) && layers.at(-1) !== h) }
   repaint() { if (this.home?.isConnected && this.homeLayer) { this.unfit?.(); this.ui.nav.close(this.homeLayer); this.showHome() } }
 
   // ---- hints and turning the phone ----

@@ -45,6 +45,7 @@ const BASE = /* css */`
 
 /* ---- title screen ---- */
 .ui-home{justify-content:flex-start;gap:0;transition:opacity .2s}
+.ui-home .ui-logo,.ui-home .ui-nav{transition:opacity .18s}.ui-home.under .ui-logo,.ui-home.under .ui-nav{opacity:0}
 .ui-home .ui-logo{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14u;max-width:100%}
 .ui-home .ui-tagline{font:var(--tag,600) 18t/1.35 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;max-width:36em;text-wrap:balance}
 .ui-home .ui-nav{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;gap:13u;padding-bottom:20u}
