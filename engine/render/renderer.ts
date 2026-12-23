@@ -120,9 +120,12 @@ export class Render {
     const own = devicePixelRatio || 1; let pr = Math.min(own, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
     // Less than a pixel for each pixel of the page shows as stairs next to the sharp text: small screens never get less, whatever has to be saved elsewhere.
     this.least = Math.min(1, own); this.tight = !this.software && w * h <= SMALL && pr <= this.least + 1e-3; if (this.tight || this.software && w * h <= 3.7e5) pr = Math.max(pr, this.least)
+    // A device that cannot keep up must not get a second set of pictures to draw on beside the first.
+    const now = [pr, w, h, q.msaa].join(); if (now !== this.sized) { this.sized = now; this.pipeline.drop() }
     this.gl.setPixelRatio(pr); this.gl.setSize(w, h, false); this.canvas.style.width = '100%'; this.canvas.style.height = '100%'
     this.g.emit('resize', w, h)
   }
+  private sized = ''
   private setLamps(n: number) {
     while (this.points.length < n) { const p = new PointLight(0xffffff, 0, 10, 2); p.name = 'lamp'; this.points.push(p) }
     while (this.points.length > n) this.points.pop()!.removeFromParent()

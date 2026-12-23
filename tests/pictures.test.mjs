@@ -46,3 +46,9 @@ test('the page carries its code packed, and starts in a browser that cannot unpa
   const ctx = await (await browser()).newContext(), page = await ctx.newPage(); await page.addInitScript(() => { delete window.DecompressionStream; delete Uint8Array.fromBase64; window.__GECO_TOOL = { hold: true, mute: true, scene: 'play', quality: 'low' } })
   await page.goto('file://' + s.built.file); await page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: await patience(30000) }); assert.equal(await page.evaluate(() => window.__geco.failed), undefined); await ctx.close()
 })
+
+test('a device that cannot keep up draws on a smaller set of pictures instead of the old one, not beside it', async () => {
+  const s = await play(`g.box({ pos: [0, 0] })`, { tool: { quality: 'medium' }, page: { width: 1280, height: 900 } }); await s.run(0.2)
+  const n = await s.eval(async (g) => { const r = g.render, out = []; for (const k of [1, 0.85, 0.72, 0.61, 0.66]) { r.scale = k; r.resize(); __geco.draw(); out.push(r.gl.info.memory.textures) } r.lean = 2; r.afford(); __geco.draw(); out.push(r.gl.info.memory.textures); return out })
+  assert.ok(Math.max(...n) <= n[0] + 1, n.join()); assert.deepEqual(await s.errors(true), []); await s.close()
+})

@@ -176,9 +176,10 @@ void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap
       uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uEye: u(new Vector2()), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
     })
   }
+  /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear() }
   private targets(w: number, h: number): Targets {
     const key = `${w}x${h}x${this.quality.msaa}`; let t = this.sets.get(key)
-    if (!t) { if (this.sets.size > 3) { for (const s of this.sets.values()) s.dispose(); this.sets.clear() } this.sets.set(key, t = new Targets(w, h, this.quality)) }
+    if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(w, h, this.quality)) }
     return t
   }
   private pass(m: ShaderMaterial, to: WebGLRenderTarget | null) { this.quad.material = m; this.gl.setRenderTarget(to); this.gl.render(this.holder, this.cam) }
