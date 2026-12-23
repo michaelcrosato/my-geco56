@@ -157,3 +157,9 @@ test('film grain stays noise after an hour', async () => {
   const r = await p.eval(async (g) => { const find = (o, d = 0) => { for (const v of Object.values(o ?? {})) if (v?.gTime) return v; return null }; void find; const at = []; for (const t of [0, 3099]) { g.render.pipeline.post.grain = 0.14; await window.__geco.run(0.05); let u; g.scene.traverse((o) => { const s = o.material && g.render.gl.properties.get(o.material); if (s?.uniforms?.gTime) u ??= s.uniforms.gTime }); if (!u) throw new Error("no clock"); if (t) u.value = t; g._frame(1 / 60, 1, true); const gl = g.render.gl.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); const f = (x, y) => b[(y * w + x) * 4 + 1]; const near = (dx, dy) => { let s = 0, q = 0, n = 0; for (let y = 90; y < 150; y++) for (let x = 60; x < 260; x++) { const m = (f(x - 9, y) + f(x + 9, y) + f(x, y - 9) + f(x, y + 9)) / 4; const a = f(x, y) - m, c = f(x + dx, y + dy) - m; s += a * c; q += a * a; n++ } return q ? s / q : 1 }; at.push([near(5, 5), near(7, 2), near(3, -3), near(8, 0)]) } return at })
   for (const l of r) for (const c of l) assert.ok(Math.abs(c) < 0.45, `grains far apart have nothing to do with each other: ${JSON.stringify(r)}`); await p.close()
 })
+test('in a game that can be played online a cave is the same rock on a weak device', async () => {
+  const seen = []; for (const quality of ['low', 'high']) {
+    const s = await play(`g.level('\\n########\\n#......#\\n#......#\\n########', { style: 'cave' })`, { config: `players: { max: 2, online: true }`, tool: { quality } })
+    seen.push(await s.eval((g) => { const l = []; g.physics.world.forEachCollider((c) => { const v = c.shape.vertices; if (v) l.push([v.length, +c.volume().toFixed(6)]) }); return l })); await s.close()
+  } assert.ok(seen[0].some((x) => x[0] > 300)); assert.deepEqual(seen[0], seen[1])
+})

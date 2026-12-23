@@ -215,10 +215,10 @@ test('./geco net passes a sound game, and names the variable that outlived a rou
   const [good, text] = await run(make('', ARENA)); assert.equal(good, true, text); assert.match(text, /restart +everyone.*\n +leaver +the computer took over.*\n +late joiner +ran through.*\n +host left +someone else led on/); assert.match(text, /no difference\n[^]*OK: test plays the same/)
   const [bad, why] = await run(make('let wave = 0, best = 0', ARENA + `\n  g.every(1, () => { wave++; g.box({ pos: [wave, 8, 0], body: 'dynamic' }) }); void best`)); assert.equal(bad, false); assert.match(why, /let wave, at .*main\.ts:2\n    Fix: set it at the top of play/); assert.doesNotMatch(why, /let best/)
 })
-test('./geco net gives each machine a view, a device and answers of its own, and horror comes out the same: first person, still figures, papers, a question, bottles, a cave', async () => {
+test('./geco net gives each machine a view, a device and answers of its own, and horror comes out the same: first person, still figures, papers, a question, bottles', async () => {
   const [good, text] = await netTool(`import { game } from 'geco'
 game({ title: 'Down there', look: 'horror', controls: ['interact', 'attack', 'block', 'lock'], players: { max: 3, bots: true, online: true }, play(g) {
-  const l = g.level(\`\n##########\n#........#\n#........#\n#........#\n#........#\n##########\`, { style: 'cave' }), s = g.state
+  const s = g.state, l = { at: (c: number, r: number): [number, number] => [18 - c * 4, r * 4] }; g.box({ pos: [0, -0.5, 10], size: [44, 1, 28], body: 'static' })
   for (const p of g.players) { const e = g.character('soldier_m', { pos: l.at(2 + p.index * 2, 2), control: p, hp: 400, fight: true }); p.think = () => p.input.set({ dir: e.dirTo(l.at(1 + Math.floor(g.time + p.index * 3) % 8, 1 + Math.floor(g.time * 0.6) % 4)), press: Math.floor(g.time * 60) % 40 === p.index ? ['interact', 'lock'] : [] }) }
   g.camera.follow(g.player.entity!, { mode: 'first' })
   for (let i = 0; i < 3; i++) g.character('real_mannequin', { pos: l.at(3 + i * 2, 4), hp: 50, tag: 'enemy' })
@@ -226,7 +226,7 @@ game({ title: 'Down there', look: 'horror', controls: ['interact', 'attack', 'bl
   const it = g.character('real_gaunt', { pos: l.at(8, 1), hp: 300, tag: 'enemy', team: 'foe', brain: { kind: 'melee', relentless: true } }); void it
   g.on('paper', () => { s.read = (s.read ?? 0) + 1 }); g.every(0.5, () => { for (const p of g.players) p.entity!.hurt(1) })
   g.after(0.7, () => { g.toss(g.players[0].entity as any, { look: 'bottle' }); void g.ask('Go on?', ['Yes', 'No']).then((i) => { s.answer = i; g.checkpoint('Down'); g.after(0.5, () => g.respawn(g.players[1].entity!)) }) })
-} })`)
+} })`, { seconds: 5 })
   assert.equal(good, true, text)
 })
 test('the room has the seats of the lobby at home; who loads the page again comes back, and a room that is gone is said to be gone', async () => {
