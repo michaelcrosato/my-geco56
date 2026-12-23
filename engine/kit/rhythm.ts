@@ -101,7 +101,7 @@ class Pulse {
     const { g } = this
     if (r && !r.over) { if (this.id !== r) { this.id = r; this.was = -1; this.part = undefined } this.spb = r.spb; this.beat = r.beat; this.tell(r); return }
     const m = g.audio.music, bpm = m.player.bpm; if (!bpm) { this.spb = 0; this.beat = 0; this.id = undefined; return }
-    const now = m.player.now; if (this.id !== now) { this.id = now; this.beat = 0; this.was = -1 } this.spb = 60 / bpm; const E = kitOf(g).ear, heard = E.live && !(g.net as any)?.running ? m._beatAt(E.heard()) : undefined
+    const now = m.player.now; if (this.id !== now) { this.id = now; this.beat = 0; this.was = -1 } this.spb = 60 / bpm; const E = kitOf(g).ear, heard = E.live && !g.pace ? m._beatAt(E.heard()) : undefined
     if (heard === undefined) this.beat += dt / this.spb; else { const next = this.beat + dt / this.spb, off = heard - next; this.beat = Math.abs(off) > 1 ? heard : next + clamp(off * 0.2, -0.4 * dt / this.spb, dt / this.spb); if (heard < this.was - 1) this.was = -1 } this.tell()
   }
   private tell(r?: Round) {
@@ -119,7 +119,7 @@ export class Round {
   /** The song is over, or lost. */ over = false; won = false
   /** Places round the stage where dancers are well seen, nearest first. */ readonly spots: [number, number][]
   /** The board of each player: at(lane) gives a place in the world. */ readonly boards: Board[] = []
-  private ghosts: (Ghost | undefined)[] = []; private player: SongPlayer; private ear: Ear; private hands: Hands; private hud?: RhythmHud; private stage?: LightStage; private from: number; private to: number; private begun = false; private halted = false; private waited = 0; private count = 9; private drift = 0; private kick = 0; private seen = 0; private zones: { l: number; r: number; spots: { x: number; y: number }[] }[] = []; private laid = ''; private eased: boolean[] = []; private bend = 0; private readonly demo: boolean; private taught = new Set<string>(); private shown = 0; private readonly colors: string[]
+  private ghosts: (Ghost | undefined)[] = []; private stand: boolean[] = []; private player: SongPlayer; private ear: Ear; private hands: Hands; private hud?: RhythmHud; private stage?: LightStage; private from: number; private to: number; private begun = false; private halted = false; private waited = 0; private count = 9; private drift = 0; private kick = 0; private seen = 0; private zones: { l: number; r: number; spots: { x: number; y: number }[] }[] = []; private laid = ''; private eased: boolean[] = []; private bend = 0; private readonly demo: boolean; private taught = new Set<string>(); private shown = 0; private readonly colors: string[]
   constructor(readonly g: Game, readonly o: RhythmOptions, C: RhythmConfig) {
     const P = g.sceneParams ?? {}, opt = (k: string) => { try { return g.option(k) } catch { return undefined } }; this.demo = !!g.demo
     this.song = song(g, o.song ?? (P.level !== undefined ? named(C, String(P.level)) : undefined) ?? list(C)[this.demo ? Math.floor(g.rng.next() * list(C).length) : 0], 'g.rhythm → song')
@@ -141,7 +141,7 @@ export class Round {
         power: (on) => { if (on) { this.sound('levelup', 0.5); this.rumble(p, 0.5); this.kick = 1; if (T.kind === 'steal') { const x = this.tracks[1 - i], n = Math.floor(x.streak / 2); x.streak -= n; T.streak += n; T.best = Math.max(T.best, T.streak); this.boards[1 - i].miss(0, true) } } g.emit('power', { player: i, on }) }, charged: () => this.sound('powerup', 0.35), down: () => this.fall(i),
       }, 4 * this.spb)
       this.tracks.push(T); const B = new Board(this.look, this.lanes, S.colors, S.colors[2], this.arrows, T); B.ahead = (o.ahead ?? AHEAD[this.level]) * (this.look === 'fall' ? 0.9 : this.look === 'ring' ? 0.85 : 1); const w = this.width(two); B.group.position.set(at[0] + (two ? (i ? -1 : 1) * w / 2 : 0), at[1] + (this.look === 'ring' ? 2.6 : this.look === 'fall' ? -0.4 : 0), at[2]); g.scene.add(B.group); this.boards.push(B)
-      this.ghosts.push(this.demo || p.bot ? new Ghost(T, this.demo ? 0.97 : o.skill ?? SKILL[this.level], g.rng) : undefined)
+      this.ghosts.push(this.demo || p.bot ? new Ghost(T, this.demo ? 0.97 : o.skill ?? SKILL[this.level], g.rng) : undefined); this.stand.push(p.bot && !this.demo)
     })
     this.spots = [[4.4, 5.5], [-4.4, 5.5], [7.2, 8], [-7.2, 8], [4, 11], [-4, 11], [10.4, 11.5], [-10.4, 11.5], [7, 14.5], [-7, 14.5]].map(([x, z]) => [at[0] + x + (two ? Math.sign(x) * 2.2 : 0), at[2] + z])
     this.hands = new Hands(g, this.lanes, (ms) => this.over || g.paused || !this.begun || this.halted ? undefined : this.heard(ms), (x, y, t) => this.under(x, y, t))
@@ -164,7 +164,7 @@ export class Round {
   private sync(fade = 0.02) { this.ear.look(); const heard = this.ear.heard(), wait = Math.max(0.05, this.g.audio.ctx.currentTime - heard + 0.07); this.player.play(this.time + wait, heard + wait, fade); this.drift = 0 }
   /** @internal one step, before anybody's input is read */
   _advance(dt: number) {
-    if (this.over || this.gone) return; const { g, ear, player } = this, online = !!(g.net as any)?.running
+    if (this.over || this.gone) return; const { g, ear, player } = this, online = !!g.pace
     if (!this.begun) { if (ear.live && !online && !player.ready(this.song.beat(this.from) * player.rate) && (this.waited += dt) < 9) return; this.begun = true }
     // After a pause the song comes back a little earlier, with a count: what was hit stays hit.
     if (this.halted) { this.halted = false; if (this.time > this.from) { this.time = Math.max(this.from - 0.5, this.time - Math.max(1.6, 3 * this.spb)); this.count = 3; this.resumed = this.time } }
@@ -178,11 +178,13 @@ export class Round {
   private resumed = -1e9
   /** @internal one step, once input is there */
   _tick(dt: number) {
-    if (this.over || this.gone || !this.begun) return; const { g } = this, t = this.time, online = !!(g.net as any)?.running, end = this.to
+    if (this.over || this.gone || !this.begun) return; const { g } = this, t = this.time, online = !!g.pace, end = this.to
     // Three, two, one: before the first beat, and before the place where it was paused.
     const zero = this.resumed > -1e8 ? this.resumed + Math.max(1.6, 3 * this.spb) : this.from, left = Math.ceil((zero - t) / this.spb - 1e-6); if (left !== this.count && left >= 0 && left <= 3) { this.count = left; if (left > 0) { this.hud?.shout(String(left)); this.sound('tick', 0.7) } else this.resumed = -1e9 }
     this.tracks.forEach((T, i) => {
-      const p = g.players[i], ghost = this.ghosts[i]; if (ghost) ghost.tick(t); else if (p) for (let l = 0; l < this.lanes; l++) { const a = `lane${l + 1}`, I = p.input; if (I.pressed(a)) T.press(l, Hands.time(p, l, t)); else if (I.released(a)) T.release(l, Hands.time(p, l, t)) }
+      // Somebody who leaves an online game is replaced by the computer, and the computer by somebody who comes.
+      const p = g.players[i]; if (p?.bot && !this.ghosts[i]) { this.ghosts[i] = new Ghost(T, this.o.skill ?? SKILL[this.level], g.rng, t); this.stand[i] = true } else if (p && !p.bot && this.stand[i]) { this.ghosts[i] = undefined; this.stand[i] = false }
+      const ghost = this.ghosts[i]; if (ghost) ghost.tick(t); else if (p) for (let l = 0; l < this.lanes; l++) { const a = `lane${l + 1}`, I = p.input; if (I.pressed(a)) T.press(l, Hands.time(p, l, t)); else if (I.released(a)) T.release(l, Hands.time(p, l, t)) }
       if (!ghost && p?.input.pressed('power')) this.use(i); T.tick(t, dt, online ? 0.22 : g.tool.hold ? 0 : 0.03)
     })
     if (p2(this.tracks) && this.together) { /* two on one song stand and fall together */ const h = (this.tracks[0].health + this.tracks[1].health) / 2; for (const x of this.tracks) x.health += (h - x.health) * dt }
@@ -190,9 +192,9 @@ export class Round {
   }
   /** Lights the power of a player, if golden notes have filled it. */ use(player = 0) { return this.tracks[player]?.use() ?? false }
   /** Lets the computer play for somebody: skill 1 hits every note to the millisecond. For tests, scripts and demonstrations. */
-  play(skill = 1, player = 0) { const T = this.tracks[player]; this.ghosts[player] = new Ghost(T, skill, this.g.rng); T.tick(this.time, 0); return this }
+  play(skill = 1, player = 0) { const T = this.tracks[player]; this.ghosts[player] = new Ghost(T, skill, this.g.rng, this.time); this.stand[player] = false; return this }
   /** Goes to a beat of the song at once. */
-  skip(beat: number) { this.time = this.player.time(beat) - 0.05; for (const T of this.tracks) T.skip(this.time); this.ghosts = this.ghosts.map((x, i) => x && new Ghost(this.tracks[i], this.o.skill ?? 1, this.g.rng)); this.begun = true; if (this.ear.live && this.player.ready(beat)) this.sync(0.05); else this.player.stop() }
+  skip(beat: number) { this.time = this.player.time(beat) - 0.05; for (const T of this.tracks) T.skip(this.time); this.ghosts = this.ghosts.map((x, i) => x && new Ghost(this.tracks[i], this.o.skill ?? 1, this.g.rng, this.time)); this.begun = true; if (this.ear.live && this.player.ready(beat)) this.sync(0.05); else this.player.stop() }
 
   // ---- the end ----
   private stats(T: Track) { const c = T.counts, late = Math.round(T.late * 1000); return { Score: T.score, Accuracy: `${(T.accuracy * 100).toFixed(1)} %`, 'Best streak': T.best, 'Perfect, great, good': `${c.perfect} · ${c.great} · ${c.good}`, Missed: c.miss, Timing: Math.abs(late) < 1 ? '0 ms' : `${Math.abs(late)} ms ${late > 0 ? 'late' : 'early'}` } }

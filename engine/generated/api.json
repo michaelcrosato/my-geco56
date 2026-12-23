@@ -406,7 +406,7 @@
     },
     {
      "name": "preview",
-     "sig": "preview(music: MusicOptions, seconds?: number, solo?: string[]): Promise<AudioBuffer>",
+     "sig": "preview(music: MusicOptions | Song, seconds?: number, solo?: string[]): Promise<AudioBuffer>",
      "doc": "Renders a composed piece to samples, much faster than it plays. For tests, and for looking at it as a spectrogram."
     },
     {
@@ -18812,7 +18812,7 @@
     "stage": {
      "type": "boolean",
      "optional": true,
-     "doc": "The engine's stage of lights. Default: only if the game has built nothing else."
+     "doc": "The engine's stage of lights. Default: only if the game has built nothing before it calls g.rhythm()."
     },
     "camera": {
      "type": "boolean",

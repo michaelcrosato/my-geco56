@@ -83,7 +83,7 @@ export class Track {
 /** Plays a track by itself: a rival, a partner, or a script that wants to hear a song through. skill 1 hits everything to the millisecond. */
 export class Ghost {
   private plan: { t: number; lane: number; down: boolean }[] = []; private i = 0
-  constructor(readonly track: Track, skill: number, rng: Rng) {
+  constructor(readonly track: Track, skill: number, rng: Rng, from = -1e9) {
     const w = track.windows, bi = () => rng.next() + rng.next() + rng.next() - 1.5, miss = skill >= 1 ? 0 : (1 - skill) * 0.3; let bad = 0
     for (const n of track.notes) {
       if (n.avoid) { if (skill < 1 && rng.next() < miss * 0.4) this.plan.push({ t: n.at, lane: n.lane, down: true }, { t: n.at + 0.05, lane: n.lane, down: false }); continue }
@@ -91,7 +91,7 @@ export class Ghost {
       if (rng.next() < miss * (bad ? 3 : 0.7)) { bad = bad ? bad - 1 : 2; continue } const off = skill >= 1 ? 0 : bi() * w[2] * (1.15 - skill) * 1.3, at = n.at + Math.max(-w[2] * 0.95, Math.min(w[2] * 0.95, off)), hold = n.end > n.at && n.to === undefined
       this.plan.push({ t: at, lane: n.lane, down: true }, { t: hold ? n.end + 0.01 : at + 0.05, lane: n.lane, down: false }); if (n.to !== undefined) this.plan.push({ t: n.end + (skill >= 1 ? 0 : off * 0.6), lane: n.to, down: true }, { t: n.end + 0.06, lane: n.to, down: false })
     }
-    this.plan.sort((a, b) => a.t - b.t || +a.down - +b.down)
+    this.plan.sort((a, b) => a.t - b.t || +a.down - +b.down); while (this.i < this.plan.length && this.plan[this.i].t < from) this.i++
   }
   tick(t: number) { while (this.i < this.plan.length && this.plan[this.i].t <= t) { const p = this.plan[this.i++]; if (p.down) this.track.press(p.lane, p.t); else this.track.release(p.lane, p.t) } if (this.track.charge >= 0.85) this.track.use() }
 }

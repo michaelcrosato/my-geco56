@@ -48,7 +48,7 @@ function hear(song: Song, s: SongPart, part: ChartPart, k: Hand): Cand[] {
 export function makeChart(song: Song, level: RhythmLevel, lanes: number, part: ChartPart = 'all'): ChartNote[] {
   const k = HANDS[level], spb = 60 / song.bpm, out: ChartNote[] = [], half = (lanes - 1) / 2, mid = lanes % 2 ? half : -1
   /** 0 left thumb, 1 right thumb; the middle lane belongs to whoever is free. */ const hand = (l: number, free: number) => l === mid ? free : l < lanes / 2 ? 0 : 1
-  let count = 0, was = -1, wasP = 0, wasT = -9, side = 1; const lastOn: number[] = Array(lanes).fill(-9)
+  let count = 0, was = -1, wasP = 0, wasT = -9, side = 1; const lastOn: number[] = Array(lanes).fill(-9), used: number[] = Array(lanes).fill(0)
   song.sections.forEach((s, si) => {
     if (s.name === 'ending') { const n = song.notes(s.at, s.at + 0.1); if (n.length) { const near = out.filter((x) => (s.at - x.t - (x.d ?? 0)) * spb < k.jack).map((x) => x.to ?? x.lane), order = Array.from({ length: lanes }, (_, i) => i).sort((a, b) => Math.abs(a - half) - Math.abs(b - half) || a - b), [one = 0, other] = order.filter((l) => !near.includes(l)); out.push({ t: s.at, lane: one, ...(level === 'easy' ? {} : { d: Math.max(1, song.meter - 1) }) }); if (k.double && other !== undefined) out.push({ t: s.at, lane: other, d: Math.max(1, song.meter - 1) }) } return }
     const next = song.sections[si + 1], turn = next && next.name !== s.name, last = s.at + s.beats - (turn ? k.rest : 0), all = hear(song, s, part, k).filter((c) => c.t < last - 0.01 && (si || c.t >= Math.min(4, s.beats / 2)))
@@ -67,14 +67,14 @@ export function makeChart(song: Song, level: RhythmLevel, lanes: number, part: C
       const aim = c.p && hi > lo ? (c.p - lo) / (hi - lo) * (lanes - 1) : c.p ? half : (was < 0 ? half : was + (count % 2 ? 1 : -1)); let lane = 0, cost = 1e9
       for (let l = 0; l < lanes; l++) {
         if (held && (l === held.lane || hand(l, 1 - hand(held.lane, 0)) === hand(held.lane, 0))) continue
-        let v = Math.abs(l - aim) * 1.1; const same = l === was, quick = (c.t - lastOn[l]) * spb
+        let v = Math.abs(l - aim) * 1.1 + Math.min(1.5, 0.12 * (used[l] - Math.min(...used))); const same = l === was, quick = (c.t - lastOn[l]) * spb
         if (quick < k.jack) v += 9; else if (same) v += c.p && c.p === wasP ? 0.1 : 1.6; else if (c.p && c.p === wasP && gap < 0.7) v += 0.9
         if (was >= 0 && c.p && wasP && c.p !== wasP && Math.sign(l - was) !== Math.sign(c.p - wasP)) v += 0.8
         if (was >= 0 && gap < 0.22 && hand(l, 1 - side) === side) v += 1.3 * (0.22 - gap) / 0.1; if (was >= 0) v += Math.max(0, Math.abs(l - was) - k.reach) * 1.5
         if (v < cost - 1e-6) { cost = v; lane = l }
       }
       if (cost > 8.5) return
-      const n: ChartNote = { t: c.t, lane }; count++
+      const n: ChartNote = { t: c.t, lane }; count++; used[lane]++
       const long = Math.min(c.d >= 0.9 ? c.d : 0, k.under ? 4 : free - 0.5), room = Math.floor((long - 0.25 + 1e-6) * 2) / 2
       if (long >= k.hold && room >= Math.min(1, k.hold) && !held && s.name !== 'intro') { n.d = Math.min(room, 4); held = { lane, until: c.t + n.d + 0.25 } }
       const beat = inBar % song.meter < 0.01, strong = c.hits > 2 && c.w > 1.6, dice = ((count * 7919 + si * 31) % 101) / 101
