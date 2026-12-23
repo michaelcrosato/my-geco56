@@ -3,6 +3,8 @@ import { BufferAttribute, BufferGeometry, Color, InstancedMesh, LineBasicMateria
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail } from '../core/errors'
+import type { Player } from '../input/input'
+import { choosing, noteChooser } from './choose'
 import { damp, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 
 export interface GridOptions {
@@ -16,15 +18,17 @@ export interface GridOptions {
   hex?: boolean
   /** Colour of the lines between cells, or false for none. */
   lines?: Tint | false
+  /** Colour of a soft plate in every cell, so that one sees where things fit. Default: pale plates on a g.board, otherwise false. */
+  tiles?: Tint | false
   /** Runs when a cell is chosen by click, tap, confirm button or key. */
-  pick?: (cell: Cell) => void
+  pick?: (cell: Cell, player: Player) => void
   /** Runs when the highlighted cell changes. */
-  hover?: (cell: Cell | undefined) => void
+  hover?: (cell: Cell | undefined, player: Player) => void
   /** Lets the player drag things from cell to cell; return false to send it back. */
-  drop?: (piece: Entity, from: Cell, to: Cell) => boolean | void
+  drop?: (piece: Entity, from: Cell, to: Cell, player: Player) => boolean | void
   /** Which cells can be highlighted. Default all. */
   can?: (cell: Cell) => boolean
-  /** Colour of the highlight. */
+  /** Colour of the highlight. With several players each has their own. */
   color?: Tint
   /** Action that chooses with a controller or keyboard. Default 'confirm'. */
   action?: string
@@ -34,17 +38,18 @@ export interface Cell { readonly c: number; readonly r: number; /** Middle, on t
 const _v = new Vector3(), _m = new Matrix4()
 
 export class Grid {
-  readonly cells: Cell[] = []; readonly size: number; hovered?: Cell; /** Set false to ignore the player. */ enabled = true
-  private marks = new Map<string, InstancedMesh>(); private origin = new Vector3(); private tile: BufferGeometry; private cursor: Mesh; private root = new Object3D(); private stick = 0; private drag?: { e: Entity; from: Cell }; private keys = false
+  readonly cells: Cell[] = []; readonly size: number; /** The highlighted cell, of whoever moved last. */ hovered?: Cell; /** Set false to ignore the player. */ enabled = true
+  private marks = new Map<string, InstancedMesh>(); private origin = new Vector3(); private tile: BufferGeometry; private root = new Object3D(); private hands = new Map<Player, Hand>()
   constructor(readonly g: Game, readonly o: GridOptions) {
     const s = this.size = o.cell ?? 1, { cols, rows } = o; if (!(cols > 0 && rows > 0) || cols * rows > 40000) fail(`g.grid(): ${cols} × ${rows} is not a usable size.`, 'Use between 1 × 1 and 200 × 200 cells.')
     const mid = o.at ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z)) : new Vector3(0, g.groundAt(0, 0), 0), w = o.hex ? s * 1.5 / Math.sqrt(3) : s, h = s; this.origin.set(mid.x - (cols - 1) * w / 2, mid.y, mid.z - (rows - 1 + (o.hex && cols > 1 ? 0.5 : 0)) * h / 2)
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) this.cells.push({ c, r, pos: new Vector3(this.origin.x + c * w, mid.y, this.origin.z + (r + (o.hex && c & 1 ? 0.5 : 0)) * h), data: {} })
     const sh = new Shape(), k = s * 0.5, R = o.hex ? s / Math.sqrt(3) : 0, inset = 0.94; if (o.hex) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, x = Math.cos(a) * R * inset, y = Math.sin(a) * R * inset; i ? sh.lineTo(x, y) : sh.moveTo(x, y) } else { const e = k * inset, q = k * 0.16; sh.moveTo(-e + q, -e); sh.lineTo(e - q, -e); sh.quadraticCurveTo(e, -e, e, -e + q); sh.lineTo(e, e - q); sh.quadraticCurveTo(e, e, e - q, e); sh.lineTo(-e + q, e); sh.quadraticCurveTo(-e, e, -e, e - q); sh.lineTo(-e, -e + q); sh.quadraticCurveTo(-e, -e, -e + q, -e) }
     this.tile = new ShapeGeometry(sh, 6).rotateX(-Math.PI / 2)
-    this.cursor = new Mesh(this.tile, new MeshBasicMaterial({ color: toColor(o.color ?? '#ffffff'), transparent: true, opacity: 0.42, depthWrite: false })); this.cursor.visible = false; this.cursor.renderOrder = 4; this.root.add(this.cursor)
+    const plate = o.tiles ?? (g.boards?.length ? '#fff6d8' : false); if (plate !== false) this.mark('$tiles', this.cells, plate, 0.24)
     if (o.lines !== false) { const p: number[] = [], n = o.hex ? 6 : 4; for (const c of this.cells) for (let i = 0; i < n; i++) { if (!o.hex && i > 1 && (i === 2 ? c.r < rows - 1 : c.c > 0)) continue; const f = (j: number) => { const a = o.hex ? j / 6 * Math.PI * 2 : (j + 0.5) / 4 * Math.PI * 2, q = o.hex ? R : s * Math.SQRT1_2; return [c.pos.x + Math.cos(a) * q, c.pos.y + 0.015, c.pos.z + Math.sin(a) * q] }; p.push(...f(i), ...f(i + 1)) } const lg = new BufferGeometry(); lg.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); this.root.add(new LineSegments(lg, new LineBasicMaterial({ color: toColor(o.lines ?? '#000000'), transparent: true, opacity: 0.16 }))) }
-    g.scene.add(this.root); g.update((dt) => this.tick(dt)); g.frame((dt) => { this.cursor.visible = !!this.hovered && this.enabled; if (!this.hovered) return; const t = this.hovered.pos, q = this.cursor.position; if (q.distanceTo(t) > this.size * 4) q.copy(t); q.x = damp(q.x, t.x, 26, dt); q.z = damp(q.z, t.z, 26, dt); q.y = t.y + 0.035 })
+    for (const a of [o.action ?? 'confirm', 'cancel']) if (g.inputs.index.has(a) && g.inputs.usesPointer) g.inputs.button(a, { show: false })
+    g.scene.add(this.root); g.update((dt) => { if (!g.demo) for (const p of g.players) if (!p.bot) this.tick(p, dt) }); g.frame((dt) => { for (const h of this.hands.values()) { h.cursor.visible = !!h.at && this.enabled && !g.over; if (!h.at) continue; const t = h.at.pos, q = h.cursor.position; if (q.distanceTo(t) > this.size * 4) q.copy(t); q.x = damp(q.x, t.x, 26, dt); q.z = damp(q.z, t.z, 26, dt); q.y = t.y + 0.035 } })
   }
   /** The cell in a column and row, both counted from 0. Undefined outside. */
   at(c: number, r: number): Cell | undefined { return c >= 0 && r >= 0 && c < this.o.cols && r < this.o.rows ? this.cells[r * this.o.cols + c] : undefined }
@@ -73,17 +78,20 @@ export class Grid {
   runs(same: (a: Cell, b: Cell) => boolean, min = 3): Cell[][] { const out: Cell[][] = []; for (const [dc, dr] of [[1, 0], [0, 1]]) for (const k of this.cells) { const p = this.at(k.c - dc, k.r - dr); if (p && same(p, k)) continue; const run = [k]; let n = this.at(k.c + dc, k.r + dr); while (n && same(run[run.length - 1], n)) { run.push(n); n = this.at(n.c + dc, n.r + dr) } if (run.length >= min) out.push(run) } return out }
   /** Colours cells under a name; mark(name, []) clears them. */
   mark(name: string, cells: Iterable<Cell>, color: Tint = '#4aa8ff', opacity = 0.45) { const old = this.marks.get(name); if (old) { this.root.remove(old); old.dispose() } this.marks.delete(name); const l = [...cells]; if (!l.length) return; const m = new InstancedMesh(this.tile, new MeshBasicMaterial({ color: toColor(color, new Color()), transparent: true, opacity, depthWrite: false }), l.length); l.forEach((c, i) => m.setMatrixAt(i, _m.makeTranslation(c.pos.x, c.pos.y + 0.025, c.pos.z))); m.frustumCulled = false; m.renderOrder = 3; this.root.add(m); this.marks.set(name, m) }
-  private over(k?: Cell) { if (k && this.o.can && !this.o.can(k)) k = undefined; if (k === this.hovered) return; this.hovered = k; this.o.hover?.(k); if (k) this.g.sfx?.('ui_move', { volume: 0.15 }) }
-  private choose(k: Cell) { this.g.sfx?.('ui_ok', { volume: 0.5 }); this.o.pick?.(k) }
-  private tick(dt: number) {
-    if (!this.enabled || document.querySelector('.g-wheel')) return; const i = this.g.input, p = i.pointer
-    if (p.active && (p.pressed || Math.abs(p.dragX) + Math.abs(p.dragY) > 0.002 || !this.keys)) { this.keys = false; this.over(this.under(p.ground)) }
-    if (this.o.drop) { if (p.pressed && this.hovered?.piece) { this.drag = { e: this.hovered.piece, from: this.hovered }; this.g.sfx?.('pickup', { volume: 0.4 }) } if (this.drag) { const d = this.drag; if (p.down) { d.e.pos.set(p.ground.x, d.from.pos.y + 0.45, p.ground.z) } else { this.drag = undefined; const to = this.under(p.ground); if (to && to !== d.from && this.o.drop(d.e, d.from, to) !== false) { if (d.e.alive && this.of(d.e) === d.from) this.put(d.e, to) } else if (d.e.alive) { this.put(d.e, d.from); if (to === d.from) this.choose(d.from) } return } } }
-    if (!this.drag && p.active && p.tap && !this.keys) { if (this.hovered) this.choose(this.hovered) }
-    const m = i.move, l = Math.hypot(m.x, m.y); this.stick -= dt
-    if (l > 0.5 && this.stick <= 0) { this.keys = true; const cam = this.g.camera, f = cam.forward, x = -f.z * m.x + f.x * m.y, z = f.x * m.x + f.z * m.y, cur = this.hovered ?? this.at(this.o.cols >> 1, this.o.rows >> 1)!; let best: Cell | undefined, bs = 0.3; for (const n of this.beside(cur, true)) { const dx = n.pos.x - cur.pos.x, dz = n.pos.z - cur.pos.z, s = (dx * x + dz * z) / Math.hypot(dx, dz); if (s > bs && (!this.o.can || this.o.can(n))) { bs = s; best = n } } this.over(this.hovered ? best ?? this.hovered : cur); this.stick = this.stick < -0.2 ? 0.28 : 0.13 } else if (l < 0.3) this.stick = 0
-    const act = this.o.action ?? 'confirm'; if (this.g.inputs.index.has(act) && i.pressed(act) && this.hovered) this.choose(this.hovered)
+  private hand(p: Player): Hand { let h = this.hands.get(p); if (!h) { const many = this.g.players.filter((x) => !x.bot).length > 1, cursor = new Mesh(this.tile, new MeshBasicMaterial({ color: toColor(many ? p.color : this.o.color ?? '#ffffff'), transparent: true, opacity: many ? 0.6 : 0.42, depthWrite: false })); cursor.visible = false; cursor.renderOrder = 4; this.root.add(cursor); this.hands.set(p, h = { cursor, stick: 0, keys: false }) } return h }
+  private over(p: Player, h: Hand, k?: Cell) { if (k && this.o.can && !this.o.can(k)) k = undefined; if (k === h.at) return; h.at = this.hovered = k; this.o.hover?.(k, p); if (k && p.local) this.g.sfx?.('ui_move', { volume: 0.15 }) }
+  private choose(p: Player, k: Cell) { if (p.local) this.g.sfx?.('ui_ok', { volume: 0.5 }); noteChooser(p); this.o.pick?.(k, p) }
+  private tick(who: Player, dt: number) {
+    const h = this.hand(who); if (!this.enabled || choosing(who)) return; const i = who.input, p = i.pointer
+    if (p.active && (p.pressed || Math.abs(p.dragX) + Math.abs(p.dragY) > 0.002 || !h.keys)) { h.keys = false; this.over(who, h, this.under(p.ground)) }
+    if (this.o.drop) { if (p.pressed && h.at?.piece) { h.drag = { e: h.at.piece, from: h.at }; this.g.sfx?.('pickup', { volume: 0.4 }) } if (h.drag) { const d = h.drag; if (p.down) { d.e.pos.set(p.ground.x, d.from.pos.y + 0.45, p.ground.z) } else { h.drag = undefined; const to = this.under(p.ground); if (to && to !== d.from && this.o.drop(d.e, d.from, to, who) !== false) { if (d.e.alive && this.of(d.e) === d.from) this.put(d.e, to) } else if (d.e.alive) { this.put(d.e, d.from); if (to === d.from) this.choose(who, d.from) } return } } }
+    if (!h.drag && p.active && p.tap && !h.keys) { if (h.at) this.choose(who, h.at) }
+    const m = i.move, l = Math.hypot(m.x, m.y); h.stick -= dt
+    if (l > 0.5 && h.stick <= 0) { h.keys = true; const { x, z } = i.dir, cur = h.at ?? this.at(this.o.cols >> 1, this.o.rows >> 1)!; let best: Cell | undefined, bs = 0.3; for (const n of this.beside(cur, true)) { const dx = n.pos.x - cur.pos.x, dz = n.pos.z - cur.pos.z, s = (dx * x + dz * z) / Math.hypot(dx, dz); if (s > bs && (!this.o.can || this.o.can(n))) { bs = s; best = n } } this.over(who, h, h.at ? best ?? h.at : cur); h.stick = h.stick < -0.2 ? 0.28 : 0.13 } else if (l < 0.3) h.stick = 0
+    const act = this.o.action ?? 'confirm'; if (this.g.inputs.index.has(act) && i.pressed(act) && h.at) this.choose(who, h.at)
   }
 }
+/** What one player does on a board. */
+interface Hand { cursor: Mesh; at?: Cell; stick: number; keys: boolean; drag?: { e: Entity; from: Cell } }
 declare module '../game' { interface Game { /** A board of squares or hexagons for tactics, puzzles, farms and city builders. */ grid(o: GridOptions): Grid } }
 export const gridPlugin: Plugin = { name: 'grid', order: 4, install(g) { g.grid = (o) => new Grid(g, check(o, 'GridOptions', 'g.grid')) } }

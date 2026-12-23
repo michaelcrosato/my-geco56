@@ -568,6 +568,123 @@
     }
    ]
   },
+  "Board": {
+   "file": "engine/world/board.ts",
+   "doc": "A finished board.",
+   "members": [
+    {
+     "name": "biome",
+     "sig": "biome: BoardBiome",
+     "doc": ""
+    },
+    {
+     "name": "edge",
+     "sig": "edge: BoardEdge",
+     "doc": ""
+    },
+    {
+     "name": "frame",
+     "sig": "frame()",
+     "doc": "Shows the whole board, whatever the shape of the screen; upright phones see it turned, so that its long side runs up."
+    },
+    {
+     "name": "height",
+     "sig": "height(x: number, z: number): number",
+     "doc": "Height of the ground."
+    },
+    {
+     "name": "level",
+     "sig": "level: -0.14",
+     "doc": "Level of its water, and of the sea around it."
+    },
+    {
+     "name": "life",
+     "sig": "life: Life",
+     "doc": "People, beasts, sails and smoke."
+    },
+    {
+     "name": "o",
+     "sig": "o: BoardOptions",
+     "doc": ""
+    },
+    {
+     "name": "plants",
+     "sig": "plants: Plants",
+     "doc": "Trees and stones on it."
+    },
+    {
+     "name": "plots",
+     "sig": "plots: Entity[]",
+     "doc": "The building plots, in the order they were given."
+    },
+    {
+     "name": "rng",
+     "sig": "rng: Rng",
+     "doc": ""
+    },
+    {
+     "name": "room",
+     "sig": "room(x: number, z: number): number",
+     "doc": "Metres to whatever must stay free: roads, plots, water, houses, the edge."
+    },
+    {
+     "name": "route",
+     "sig": "route: Route",
+     "doc": "The first road."
+    },
+    {
+     "name": "routes",
+     "sig": "routes: Route[]",
+     "doc": "The roads as routes: foe.follow(board.routes[0])."
+    },
+    {
+     "name": "size",
+     "sig": "size: [number, number]",
+     "doc": ""
+    },
+    {
+     "name": "style",
+     "sig": "style: BoardStyle",
+     "doc": ""
+    },
+    {
+     "name": "toEdge",
+     "sig": "toEdge(x: number, z: number): number",
+     "doc": "Metres to its edge; below 0 outside."
+    },
+    {
+     "name": "toRoad",
+     "sig": "toRoad(x: number, z: number): number",
+     "doc": "Metres to the edge of the nearest road; below 0 on it."
+    },
+    {
+     "name": "toWater",
+     "sig": "toWater(x: number, z: number): number",
+     "doc": "Metres to the nearest water; below 0 in it."
+    },
+    {
+     "name": "width",
+     "sig": "width: number",
+     "doc": "Metres across its roads."
+    }
+   ]
+  },
+  "BoardPool": {
+   "file": "engine/world/board.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Place",
+     "doc": "Its middle."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Radius in metres."
+    }
+   ]
+  },
   "Body": {
    "file": "engine/physics/physics.ts",
    "doc": "The physics side of an entity. rb is the Rapier body, for anything not covered here.",
@@ -890,6 +1007,82 @@
     }
    ]
   },
+  "Builder": {
+   "file": "engine/kit/builder.ts",
+   "doc": "Everything about building in one scene.",
+   "members": [
+    {
+     "name": "afford",
+     "sig": "afford(cost: number): boolean",
+     "doc": "Is there enough money?"
+    },
+    {
+     "name": "build",
+     "sig": "build(site: any, id: string, player?: Player, free?: boolean): Built",
+     "doc": "Builds something and pays for it. Gives the building, or undefined if there is no room or money."
+    },
+    {
+     "name": "built",
+     "sig": "built: Built[]",
+     "doc": "Everything that stands."
+    },
+    {
+     "name": "earn",
+     "sig": "earn(amount: number, from?: Place)",
+     "doc": "Adds money; the coins fly to the counter from a place."
+    },
+    {
+     "name": "enabled",
+     "sig": "enabled: boolean",
+     "doc": "Set false while nobody may build."
+    },
+    {
+     "name": "next",
+     "sig": "next(b: Built): number",
+     "doc": "Price of the next step of a building, or undefined at the top."
+    },
+    {
+     "name": "o",
+     "sig": "o: BuilderOptions",
+     "doc": ""
+    },
+    {
+     "name": "on",
+     "sig": "on(site: any): Built",
+     "doc": "What stands on a plot or cell."
+    },
+    {
+     "name": "open",
+     "sig": "open(site: any, player?: Player): Promise<Built>",
+     "doc": "Opens the ring for a plot, a cell or a building. The picker does this by itself."
+    },
+    {
+     "name": "purse",
+     "sig": "purse: string",
+     "doc": ""
+    },
+    {
+     "name": "refuses",
+     "sig": "refuses(site: any, id: string, p?: Player): string",
+     "doc": "Why this cannot be built here now, or ''. Money is not looked at."
+    },
+    {
+     "name": "sell",
+     "sig": "sell(b: Built, player?: Player)",
+     "doc": "Takes it down and gives money back."
+    },
+    {
+     "name": "upgrade",
+     "sig": "upgrade(b: Built, player?: Player, free?: boolean): boolean",
+     "doc": "Raises a building by one stage and pays for it."
+    },
+    {
+     "name": "worth",
+     "sig": "worth(b: Built): number",
+     "doc": "What selling it brings."
+    }
+   ]
+  },
   "Building": {
    "file": "engine/world/level/places.ts",
    "doc": "A building without rooms.",
@@ -903,6 +1096,38 @@
      "name": "size",
      "sig": "size: [number, number, number]",
      "doc": ""
+    }
+   ],
+   "up": "Entity"
+  },
+  "Built": {
+   "file": "engine/kit/builder.ts",
+   "doc": "Something that was built.",
+   "members": [
+    {
+     "name": "gun",
+     "sig": "gun: Turret",
+     "doc": "What it shoots with, if it does."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: string",
+     "doc": "Which kind, by its name in kinds."
+    },
+    {
+     "name": "ready",
+     "sig": "ready: boolean",
+     "doc": "True once the scaffolding is gone."
+    },
+    {
+     "name": "spent",
+     "sig": "spent: number",
+     "doc": "All that was paid for it."
+    },
+    {
+     "name": "stage",
+     "sig": "stage: number",
+     "doc": "1 when new, higher after each step."
     }
    ],
    "up": "Entity"
@@ -2589,6 +2814,12 @@
      "file": "engine/ui/ui.ts"
     },
     {
+     "name": "board",
+     "sig": "board(o?: BoardOptions): Board",
+     "doc": "A living board for games seen from above, in one call: ground, roads, water, plots, trees, houses, people at work, and a camera that shows all of it on any screen.",
+     "file": "engine/world/board.ts"
+    },
+    {
      "name": "bot",
      "sig": "bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot",
      "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower; or your own function, which calls p.input.set({ … }).",
@@ -2611,6 +2842,12 @@
      "sig": "bridge(from: Place, to: Place, o?: BridgeOptions): Entity",
      "doc": "A bridge from one place to another.",
      "file": "engine/world/level.ts"
+    },
+    {
+     "name": "builder",
+     "sig": "builder(o: BuilderOptions): Builder",
+     "doc": "Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers with three stages come ready.",
+     "file": "engine/kit/builder.ts"
     },
     {
      "name": "building",
@@ -3059,8 +3296,8 @@
     {
      "name": "picker",
      "sig": "picker(o: PickerOptions): Picker",
-     "doc": "Lets the player choose things in the world with mouse, touch, controller, keys or remote. Highlights the one under the pointer.",
-     "file": "engine/kit/defense.ts"
+     "doc": "Lets the players choose things in the world with mouse, touch, controller, keys or remote. Highlights the one under each player's pointer.",
+     "file": "engine/kit/choose.ts"
     },
     {
      "name": "pickup",
@@ -3309,6 +3546,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "siege",
+     "sig": "siege(o?: SiegeOptions): Siege",
+     "doc": "Waves of foes that march along the roads of a board, with pictures of who comes next, a button to call them early, bosses, a castle to defend, winning and losing: g.siege({ waves: ['8 grunt', '6 grunt, 4 runner', '1 king'] }).",
+     "file": "engine/kit/siege.ts"
+    },
+    {
      "name": "sky",
      "sig": "sky: ((o?: SkyOptions) => Sky) & Pick<Sky, 'set' | 'now' | 'strike'>",
      "doc": "Sun, clouds, air, weather and the light they give. g.sky() alone is a lovely afternoon. g.sky.set({ … }, seconds) changes it smoothly, g.sky.now tells the hour, darkness and weather, g.sky.strike(at) throws lightning.",
@@ -3478,9 +3721,9 @@
     },
     {
      "name": "wheel",
-     "sig": "wheel(at: Entity | Place, items: WheelItem[], o?: { title?: string }): Promise<string | null>",
-     "doc": "A wheel of choices around a thing or place, for building and upgrading. Gives the chosen id, or null.",
-     "file": "engine/kit/defense.ts"
+     "sig": "wheel(at: Entity | Place, items: WheelItem[], o?: WheelOptions): Promise<string | null>",
+     "doc": "A ring of choices around a thing or place, for building and upgrading; on upright phones a slim strip at the thumb. Gives the chosen id, or null.",
+     "file": "engine/kit/choose.ts"
     },
     {
      "name": "win",
@@ -3582,7 +3825,7 @@
     {
      "name": "hovered",
      "sig": "hovered: Cell",
-     "doc": ""
+     "doc": "The highlighted cell, of whoever moved last."
     },
     {
      "name": "lift",
@@ -5010,6 +5253,32 @@
     }
    ]
   },
+  "Life": {
+   "file": "engine/world/life.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "amount",
+     "sig": "amount: number",
+     "doc": ""
+    },
+    {
+     "name": "board",
+     "sig": "board: Board",
+     "doc": ""
+    },
+    {
+     "name": "flags",
+     "sig": "flags(at: [number, number][], y: number, color: string)",
+     "doc": "Flags on poles."
+    },
+    {
+     "name": "sights",
+     "sig": "sights: { name: BoardSight; x: number; z: number; r: number }[]",
+     "doc": "Where the scenes stand."
+    }
+   ]
+  },
   "Maker": {
    "file": "engine/render/sculpt.ts",
    "doc": "Hands you pieces to build with. Sizes are metres; new pieces are centred on the origin, so move them with .at(x, y, z).",
@@ -5726,7 +5995,7 @@
    ]
   },
   "Picker": {
-   "file": "engine/kit/defense.ts",
+   "file": "engine/kit/choose.ts",
    "doc": "",
    "members": [
     {
@@ -5737,7 +6006,7 @@
     {
      "name": "hovered",
      "sig": "hovered: Entity",
-     "doc": "The highlighted one."
+     "doc": "The highlighted one, of whoever moved last."
     },
     {
      "name": "stop",
@@ -6565,6 +6834,32 @@
     }
    ]
   },
+  "Reach": {
+   "file": "engine/kit/choose.ts",
+   "doc": "A circle on the ground that shows how far something reaches. It grows out of the middle.",
+   "members": [
+    {
+     "name": "frame",
+     "sig": "frame(dt: number)",
+     "doc": ""
+    },
+    {
+     "name": "mesh",
+     "sig": "mesh: Mesh",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": ""
+    },
+    {
+     "name": "show",
+     "sig": "show(at?: Vector3, r?: number, color?: Tint)",
+     "doc": "Shows it, or hides it without a radius."
+    }
+   ]
+  },
   "Reaching": {
    "file": "engine/char/creature.ts",
    "doc": "A limb that is out: where it is going, whether it lies there now, and which one.",
@@ -7162,6 +7457,97 @@
    ],
    "up": "Entity"
   },
+  "Siege": {
+   "file": "engine/kit/siege.ts",
+   "doc": "The attack on one level.",
+   "members": [
+    {
+     "name": "beaten",
+     "sig": "beaten: number",
+     "doc": "Foes beaten, and foes that got through."
+    },
+    {
+     "name": "bonus",
+     "sig": "bonus: number",
+     "doc": "Money that calling the next wave now would bring."
+    },
+    {
+     "name": "call",
+     "sig": "call(): boolean",
+     "doc": "Calls the next wave at once. The seconds that are left are paid."
+    },
+    {
+     "name": "foes",
+     "sig": "foes: Entity[]",
+     "doc": "Foes that are alive."
+    },
+    {
+     "name": "keep",
+     "sig": "keep: Entity",
+     "doc": ""
+    },
+    {
+     "name": "leaked",
+     "sig": "leaked: number",
+     "doc": ""
+    },
+    {
+     "name": "level",
+     "sig": "level: 'easy' | 'normal' | 'hard'",
+     "doc": ""
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": "The wave that came last, counted from 1."
+    },
+    {
+     "name": "next",
+     "sig": "next: number",
+     "doc": "Seconds until the next wave comes by itself."
+    },
+    {
+     "name": "o",
+     "sig": "o: SiegeOptions",
+     "doc": ""
+    },
+    {
+     "name": "power",
+     "sig": "power(): boolean",
+     "doc": "Uses the power of the castle, if it is ready."
+    },
+    {
+     "name": "ready",
+     "sig": "ready: boolean",
+     "doc": "May the next wave be called?"
+    },
+    {
+     "name": "rest",
+     "sig": "rest: number",
+     "doc": "Seconds until the power is ready."
+    },
+    {
+     "name": "roads",
+     "sig": "roads: Route[]",
+     "doc": ""
+    },
+    {
+     "name": "spawn",
+     "sig": "spawn(kind: string, road?: number, along?: number, hp?: number): Entity",
+     "doc": "Puts a foe on a road, at some metres along it. The waves do this by themselves."
+    },
+    {
+     "name": "tally",
+     "sig": "tally: Record<string, { met: number; beaten: number; leaked: number }>",
+     "doc": "Damage and lives by kind, for the balance: { met, beaten, leaked }."
+    },
+    {
+     "name": "waves",
+     "sig": "waves: Wave[]",
+     "doc": ""
+    }
+   ]
+  },
   "Skills": {
    "file": "engine/char/skills.ts",
    "doc": "",
@@ -7713,11 +8099,6 @@
    "doc": "",
    "members": [
     {
-     "name": "M",
-     "sig": "M: 28",
-     "doc": ""
-    },
-    {
      "name": "N",
      "sig": "N: number",
      "doc": ""
@@ -8144,6 +8525,11 @@
    "file": "engine/kit/defense.ts",
    "doc": "",
    "members": [
+    {
+     "name": "boost",
+     "sig": "boost: number",
+     "doc": "Times as fast, lent by war banners. Default 1."
+    },
     {
      "name": "cool",
      "sig": "cool: number",
@@ -9595,6 +9981,101 @@
     }
    }
   },
+  "BoardOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Width and depth in metres. Default [24, 16]."
+    },
+    "biome": {
+     "type": "BoardBiome",
+     "optional": true,
+     "doc": "The land. Default 'meadow'."
+    },
+    "style": {
+     "type": "BoardStyle",
+     "optional": true,
+     "doc": "Handwriting of everything on it: chunky and bright, painted, or true to life. Default what suits the look of the game."
+    },
+    "edge": {
+     "type": "BoardEdge",
+     "optional": true,
+     "doc": "What lies around it: a wooden table, the sea, more land, or clouds. Default the sea; for 'toy' a table."
+    },
+    "paths": {
+     "type": "Place[][]",
+     "optional": true,
+     "doc": "Roads, each a list of places. board.routes are the finished routes, for foes to follow."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across a road. Default 1.5."
+    },
+    "plots": {
+     "type": "number | Place[]",
+     "optional": true,
+     "doc": "Where things may be built: places, or how many, and the board finds good ones along its roads. Each becomes a stone ring with the tag 'plot'; board.plots are the entities."
+    },
+    "plot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of a plot. Default 0.8."
+    },
+    "water": {
+     "type": "(Place[] | BoardPool)[]",
+     "optional": true,
+     "doc": "Streams (lists of places) and ponds ({ at, r }). Roads cross them on bridges."
+    },
+    "stream": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across a stream. Default 1.7."
+    },
+    "free": {
+     "type": "[number, number, number][]",
+     "optional": true,
+     "doc": "More places to keep free: [x, z, radius]. Give the area of a grid of yours here."
+    },
+    "sights": {
+     "type": "BoardSight[]",
+     "optional": true,
+     "doc": "Little scenes that stand where there is room, in this order. Default what suits the biome; [] for none."
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "People, beasts, birds and boats, 0 to 2. Default 1."
+    },
+    "plants": {
+     "type": "number",
+     "optional": true,
+     "doc": "Trees, bushes, stones and flowers, 0 to 2. Default 1."
+    },
+    "day": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "Minutes from morning to evening. false keeps the hour. Default 14."
+    },
+    "camera": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false leaves camera, sky or both to you: { camera: false }."
+    },
+    "sky": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Another arrangement."
+    }
+   }
+  },
   "BodyOptions": {
    "doc": "How something takes part in physics.",
    "props": {
@@ -9937,6 +10418,161 @@
      "type": "boolean",
      "optional": true,
      "doc": "Default true."
+    }
+   }
+  },
+  "BuildKindOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "TowerName",
+     "optional": true,
+     "doc": "One of the ready towers, with its looks, stages, shots and numbers: archer cannon mage frost ballista tesla mortar fire mint banner. Default: the key, if it is one of these names."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line of what it does."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of its roofs, flags and shots."
+    },
+    "model": {
+     "type": "BuildModel | ((stage: number) => BuildModel)",
+     "optional": true,
+     "doc": "What it looks like: a library name, a g.model, or for each stage: (stage) => model. Later stages of a single model get a plinth, pennants and gold."
+    },
+    "turret": {
+     "type": "Partial<TurretOptions>",
+     "optional": true,
+     "doc": "It shoots: options of entity.turret()."
+    },
+    "stages": {
+     "type": "BuildStageOptions[]",
+     "optional": true,
+     "doc": "The steps it can be raised by. [] for none."
+    },
+    "earns": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Money it earns: [amount, seconds]."
+    },
+    "helps": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Turrets near it shoot faster: [metres, times]."
+    },
+    "needs": {
+     "type": "() => string | false",
+     "optional": true,
+     "doc": "Why it cannot be built now, or nothing: () => wave < 3 ? 'From wave 3' : undefined."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to build it. Default 0.9."
+    },
+    "data": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own values, copied to building.data."
+    }
+   }
+  },
+  "BuildStageOptions": {
+   "doc": "",
+   "props": {
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Price of this step."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "What gets better. Default: written from the numbers that change."
+    },
+    "turret": {
+     "type": "Partial<TurretOptions>",
+     "optional": true,
+     "doc": "What changes about its turret."
+    },
+    "earns": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Money it earns: [amount, seconds]."
+    },
+    "model": {
+     "type": "BuildModel",
+     "optional": true,
+     "doc": "Its look from now on."
+    }
+   }
+  },
+  "BuilderOptions": {
+   "doc": "",
+   "props": {
+    "on": {
+     "type": "string | Entity[] | Grid",
+     "optional": true,
+     "doc": "Where one may build: a tag, a list of entities, or a g.grid. Default 'plot', as g.board({ plots }) makes them."
+    },
+    "kinds": {
+     "type": "Record<string, BuildKindOptions>",
+     "optional": false,
+     "doc": "What can be built, by name: { archer: {}, wall: { label: 'Wall', model: 'fence', cost: 10 } }."
+    },
+    "purse": {
+     "type": "string",
+     "optional": true,
+     "doc": "Name in g.state of the money. Default 'gold'."
+    },
+    "coin": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon of the money. Default 'coin'."
+    },
+    "refund": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "Part of the price that selling gives back. Default 0.7; false: nothing can be sold."
+    },
+    "can": {
+     "type": "(site: any, id: string, player: Player) => boolean | string",
+     "optional": true,
+     "doc": "May this be built here? Return a text to say why not."
+    },
+    "onBuild": {
+     "type": "(building: Built, player?: Player) => void",
+     "optional": true,
+     "doc": "Something was built, or raised by a stage."
+    },
+    "onSell": {
+     "type": "(building: Built, player?: Player) => void",
+     "optional": true,
+     "doc": "Something was sold."
+    },
+    "hud": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no counter for the money on the display."
     }
    }
   },
@@ -12258,6 +12894,101 @@
     }
    }
   },
+  "FoeOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "FoeName",
+     "optional": true,
+     "doc": "One of the ready foes: grunt runner swarm brute shell bat healer ghost slime, bosses king dragon. Default: the key, if it is one of these names."
+    },
+    "model": {
+     "type": "string | CreatureLookOptions",
+     "optional": true,
+     "doc": "Its look: a kind of creature, a description of one, or a library character."
+    },
+    "make": {
+     "type": "(at: [number, number, number]) => Entity",
+     "optional": true,
+     "doc": "Or makes it yourself: (at) => g.character(…). Give it hp."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it, for the first time it comes."
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second."
+    },
+    "pay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Money for beating it."
+    },
+    "harm": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lives it costs when it gets through. Default 1."
+    },
+    "armour": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of the damage it shrugs off, 0 to 0.9. Magic, fire and lightning go through."
+    },
+    "fly": {
+     "type": "number",
+     "optional": true,
+     "doc": "Flies this many metres high: cannons cannot hit it."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres tall."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of the ring at its feet, and of its body unless it has a model of its own."
+    },
+    "immune": {
+     "type": "('burn' | 'poison' | 'slow' | 'freeze' | 'stun')[]",
+     "optional": true,
+     "doc": "What cannot be done to it: ['slow', 'freeze']."
+    },
+    "splits": {
+     "type": "[string, number]",
+     "optional": true,
+     "doc": "Breaks into others when beaten: ['swarm', 3]."
+    },
+    "heals": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Heals those around it: [metres, health per second]."
+    },
+    "boss": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Comes with an entrance and a bar of its own."
+    },
+    "data": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own values, copied to foe.data."
+    }
+   }
+  },
   "FollowOptions": {
    "doc": "",
    "props": {
@@ -12991,18 +13722,23 @@
      "optional": true,
      "doc": "Colour of the lines between cells, or false for none."
     },
+    "tiles": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Colour of a soft plate in every cell, so that one sees where things fit. Default: pale plates on a g.board, otherwise false."
+    },
     "pick": {
-     "type": "(cell: Cell) => void",
+     "type": "(cell: Cell, player: Player) => void",
      "optional": true,
      "doc": "Runs when a cell is chosen by click, tap, confirm button or key."
     },
     "hover": {
-     "type": "(cell: Cell) => void",
+     "type": "(cell: Cell, player: Player) => void",
      "optional": true,
      "doc": "Runs when the highlighted cell changes."
     },
     "drop": {
-     "type": "(piece: Entity, from: Cell, to: Cell) => boolean | void",
+     "type": "(piece: Entity, from: Cell, to: Cell, player: Player) => boolean | void",
      "optional": true,
      "doc": "Lets the player drag things from cell to cell; return false to send it back."
     },
@@ -13014,7 +13750,7 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": "Colour of the highlight."
+     "doc": "Colour of the highlight. With several players each has their own."
     },
     "action": {
      "type": "string",
@@ -15122,29 +15858,34 @@
      "doc": "What can be chosen: a tag, a list, or a function that gives the list."
     },
     "pick": {
-     "type": "(e: any) => void",
+     "type": "(e: any, player: Player) => void",
      "optional": false,
-     "doc": "Runs when one is chosen by click, tap, confirm button or key."
+     "doc": "Runs when one is chosen by click, tap, confirm button or key, with the player who did."
     },
     "miss": {
-     "type": "(at: Vector3) => void",
+     "type": "(at: Vector3, player: Player) => void",
      "optional": true,
      "doc": "Runs when a press lands on nothing."
     },
     "hover": {
-     "type": "(e: any) => void",
+     "type": "(e: any, player: Player) => void",
      "optional": true,
      "doc": "Runs when the highlighted one changes."
     },
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": "Ring colour."
+     "doc": "Ring colour. Default white; with several players each has their own."
     },
     "r": {
      "type": "number",
      "optional": true,
      "doc": "Ring radius in metres. Default from the thing's size."
+    },
+    "reach": {
+     "type": "(e: any) => number",
+     "optional": true,
+     "doc": "Metres it reaches, shown as a circle while it is highlighted: (tower) => tower.data.range."
     },
     "action": {
      "type": "string",
@@ -17793,6 +18534,151 @@
     }
    }
   },
+  "SiegeOptions": {
+   "doc": "",
+   "props": {
+    "roads": {
+     "type": "Route | Route[]",
+     "optional": true,
+     "doc": "The roads they take. Default those of g.board."
+    },
+    "foes": {
+     "type": "Record<string, FoeOptions>",
+     "optional": true,
+     "doc": "Who may come, by name: { grunt: {}, wasp: { like: 'bat', hp: 50 } }. Default: all the ready ones."
+    },
+    "waves": {
+     "type": "number | (string | SiegeWaveOptions)[]",
+     "optional": true,
+     "doc": "The waves: '8 grunt, 4 runner', or { foes: '1 king', title: 'Gorm' }. A number makes that many by itself, each harder, with a boss at the end. Default 10."
+    },
+    "lives": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 20. Kept in g.state.lives."
+    },
+    "calm": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of calm after a wave. Default 16."
+    },
+    "early": {
+     "type": "number",
+     "optional": true,
+     "doc": "Money for every second the next wave is called early. Default 1."
+    },
+    "level": {
+     "type": "'normal' | 'easy' | 'hard'",
+     "optional": true,
+     "doc": "'easy', 'normal' or 'hard'. Default: what g.option('difficulty') says."
+    },
+    "keep": {
+     "type": "boolean | Entity",
+     "optional": true,
+     "doc": "The thing they are after. Default a little castle at the end of the road; false for none; or an entity of yours."
+    },
+    "gate": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Dark gates where they come from. Default true."
+    },
+    "power": {
+     "type": "SiegePowerOptions",
+     "optional": true,
+     "doc": "Something the player can do from the castle now and then, by its button, by tapping the castle or with the key B: { label: 'Ring the bell', icon: 'bell', every: 40, run: () => … }."
+    },
+    "day": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The light runs from morning to sunset with the waves. Default true on a g.board."
+    },
+    "onWave": {
+     "type": "(n: number) => void",
+     "optional": true,
+     "doc": ""
+    },
+    "onClear": {
+     "type": "(n: number) => void",
+     "optional": true,
+     "doc": ""
+    },
+    "onLeak": {
+     "type": "(foe: Entity) => void",
+     "optional": true,
+     "doc": "A foe got through."
+    },
+    "onWin": {
+     "type": "() => void",
+     "optional": true,
+     "doc": "Instead of g.win() with stars for the lives that are left."
+    },
+    "onLose": {
+     "type": "() => void",
+     "optional": true,
+     "doc": "Instead of g.lose()."
+    }
+   }
+  },
+  "SiegePowerOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "icon": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "run": {
+     "type": "(siege: Siege) => void",
+     "optional": false,
+     "doc": ""
+    }
+   }
+  },
+  "SiegeWaveOptions": {
+   "doc": "",
+   "props": {
+    "foes": {
+     "type": "string",
+     "optional": false,
+     "doc": "Who comes, in this order: '8 grunt, 4 runner'."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between one and the next. Default 0.8."
+    },
+    "road": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which road, counted from 0. Default: they share all of them."
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown when it begins."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as much health. Default 1."
+    }
+   }
+  },
   "SkillsOptions": {
    "doc": "",
    "props": {
@@ -19025,7 +19911,7 @@
      "doc": "Tag of what it shoots at. Default 'enemy'."
     },
     "pick": {
-     "type": "'first' | 'near' | 'weak' | 'strong'",
+     "type": "'first' | 'near' | 'strong' | 'weak'",
      "optional": true,
      "doc": "Which one: the furthest along its route, the nearest, the strongest, or the weakest. Default 'first'."
     },
@@ -19817,32 +20703,82 @@
     "label": {
      "type": "string",
      "optional": true,
-     "doc": "Short name under the icon."
+     "doc": "Short name."
     },
     "icon": {
      "type": "string",
      "optional": true,
      "doc": "Icon name."
     },
+    "model": {
+     "type": "string | Sculpture | (() => any)",
+     "optional": true,
+     "doc": "Shows a turning model instead of the icon: a library name, a g.model, or a function that gives a three.js object."
+    },
     "cost": {
      "type": "string | number",
      "optional": true,
-     "doc": "Shown as a price."
+     "doc": "Shown as a price. With money set, what costs more is greyed and says how much is missing."
     },
     "text": {
      "type": "string",
      "optional": true,
-     "doc": "Explains the choice while it is highlighted."
+     "doc": "One line of what it does, shown while it is highlighted."
     },
     "off": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "Greyed out: cannot be chosen. A text says why."
+    },
+    "hold": {
      "type": "boolean",
      "optional": true,
-     "doc": "Greyed out: cannot be chosen."
+     "doc": "Has to be held for a moment, or pressed twice: for selling and pulling down."
+    },
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it would reach: drawn on the ground while it is highlighted."
+    },
+    "ghost": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows the model on the spot while it is highlighted. Default: when it has a model and is no hold."
     },
     "color": {
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "WheelOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown until something is highlighted."
+    },
+    "money": {
+     "type": "() => number",
+     "optional": true,
+     "doc": "What the player owns: () => g.state.gold. Prices are compared with it, also while the ring is open."
+    },
+    "coin": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon beside prices. Default 'coin'."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Who chooses. Default: whoever picked last."
+    },
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres the thing reaches now."
     }
    }
   },
@@ -19970,7 +20906,7 @@
      "doc": "Set false to leave the background sound alone."
     },
     "style": {
-     "type": "'hero' | 'toy'",
+     "type": "'toy' | 'hero'",
      "optional": true,
      "doc": "'hero' is painterly; 'toy' is plain and rounded, to go with toy_ and low_ models."
     }
@@ -20053,11 +20989,27 @@
    "doc": ""
   },
   "BiomeName": {
-   "is": "'alien' | 'mushroom' | 'snow' | 'moon' | 'swamp' | 'meadow' | 'forest' | 'pinewood' | 'autumn' | 'jungle' | 'desert' | 'canyon' | 'savanna' | 'beach' | 'island' | 'tundra' | 'volcano' | 'farmland' | 'graveyard' | 'wasteland' | 'crystal' | 'cherry'",
+   "is": "'alien' | 'mushroom' | 'snow' | 'moon' | 'swamp' | 'crystal' | 'meadow' | 'autumn' | 'cherry' | 'desert' | 'jungle' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'beach' | 'island' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
   },
   "BitName": {
    "is": "'metal' | 'glass' | 'coin' | 'shell' | 'leaf' | 'rock' | 'splinter' | 'ice' | 'gem' | 'bone' | 'petal' | 'feather' | 'paper'",
+   "doc": ""
+  },
+  "BoardBiome": {
+   "is": "'snow' | 'swamp' | 'meadow' | 'autumn' | 'cherry' | 'desert' | 'jungle' | 'volcano' | 'graveyard'",
+   "doc": ""
+  },
+  "BoardEdge": {
+   "is": "'land' | 'table' | 'sea' | 'clouds'",
+   "doc": ""
+  },
+  "BoardSight": {
+   "is": "'village' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'castle'",
+   "doc": ""
+  },
+  "BoardStyle": {
+   "is": "'toy' | 'painted' | 'real'",
    "doc": ""
   },
   "BodyKind": {
@@ -20073,7 +21025,7 @@
    "doc": "One of a boss's attacks: the name of a built-in one, or your own. It may be async: use b.wait(seconds) to let time pass."
   },
   "BotKind": {
-   "is": "'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower'",
+   "is": "'fighter' | 'runner' | 'shooter' | 'collector' | 'brawler' | 'follower'",
    "doc": ""
   },
   "BrainKind": {
@@ -20083,6 +21035,10 @@
   "BrainState": {
    "is": "((b: Brain, dt: number) => unknown) | { enter?: (b: Brain) => unknown; tick?: (b: Brain, dt: number) => unknown; exit?: (b: Brain) => unknown }",
    "doc": "What a state may be: a function that runs on every step, or an object with enter, tick and exit. Return another state's name to go there."
+  },
+  "BuildModel": {
+   "is": "string | Sculpture | (() => any)",
+   "doc": ""
   },
   "Bus": {
    "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside'",
@@ -20152,6 +21108,10 @@
    "is": "Record<string, string | number | ((save: any) => string | number)>",
    "doc": "Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }."
   },
+  "FoeName": {
+   "is": "'ghost' | 'swarm' | 'healer' | 'slime' | 'dragon' | 'bat' | 'shell' | 'grunt' | 'runner' | 'brute' | 'king'",
+   "doc": ""
+  },
   "FxCurve": {
    "is": "number | number[] | [number, number][]",
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
@@ -20193,7 +21153,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'dungeon' | 'toy' | 'office' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'village' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer'",
+   "is": "'scifi' | 'dungeon' | 'toy' | 'village' | 'mine' | 'castle' | 'office' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -20288,8 +21248,12 @@
    "is": "string | number | Color",
    "doc": "A colour: '#ff8800', 'gold', 0xff8800 or a three.js Color."
   },
+  "TowerName": {
+   "is": "'frost' | 'fire' | 'archer' | 'cannon' | 'mage' | 'ballista' | 'tesla' | 'mortar' | 'mint' | 'banner'",
+   "doc": ""
+  },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'ice' | 'snow' | 'lava' | 'jungle' | 'desert' | 'beach' | 'toy' | 'dirt' | 'castle' | 'city' | 'asphalt' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'ice' | 'snow' | 'lava' | 'desert' | 'jungle' | 'toy' | 'castle' | 'beach' | 'dirt' | 'city' | 'asphalt' | 'space' | 'rainbow'",
    "doc": ""
   },
   "Tuning": {
@@ -20340,6 +21304,10 @@
   },
   "EASES": {
    "sig": "EASES: { linear: (t: number) => number; in: (t: number) => number; out: (t: number) => number; inOut: (t: number) => number; back: (t: number) => number; elastic: (t: number) => number; bounce: (t: number) =",
+   "doc": ""
+  },
+  "FOES": {
+   "sig": "FOES: Record<FoeName, FoeOptions>",
    "doc": ""
   },
   "GLOBALS": {
@@ -20393,6 +21361,10 @@
   "buildVehicle": {
    "sig": "buildVehicle(g: Game, o: VehicleModelOptions): Object3D",
    "doc": "Builds a vehicle. Its moving parts are in userData.rig."
+  },
+  "choosing": {
+   "sig": "choosing: (p: Player) => boolean",
+   "doc": ""
   },
   "clamp": {
    "sig": "clamp: (v: number, lo?: number, hi?: number) => number",
@@ -20454,6 +21426,18 @@
    "sig": "iconSvg(g: Game, name: string, size?: string): string",
    "doc": "An icon from the library as inline SVG, coloured by CSS currentColor. Any name in assets/icons.json that the game's code mentions is packed in."
   },
+  "installBuilder": {
+   "sig": "installBuilder(g: Game): void",
+   "doc": ""
+  },
+  "installChoose": {
+   "sig": "installChoose(g: Game): void",
+   "doc": ""
+  },
+  "installSiege": {
+   "sig": "installSiege(g: Game): void",
+   "doc": ""
+  },
   "installTrack": {
    "sig": "installTrack(g: Game): void",
    "doc": ""
@@ -20466,6 +21450,14 @@
    "sig": "lerp: (a: number, b: number, t: number) => number",
    "doc": ""
   },
+  "levelOf": {
+   "sig": "levelOf(v: any): 'easy' | 'normal' | 'hard'",
+   "doc": "Reads a difficulty in whatever words the menu uses."
+  },
+  "lob": {
+   "sig": "lob(g: Game, from: Vector3, foe: any, seconds: number, high: number, r: number, land: (at: Vector3) => void): void",
+   "doc": "A shell in a high arc. It lands where the foe will be."
+  },
   "noise2": {
    "sig": "noise2(x: number, y: number, seed?: number): number",
    "doc": "Smooth noise, about -1..1."
@@ -20473,6 +21465,10 @@
   "noise3": {
    "sig": "noise3(x: number, y: number, z: number): number",
    "doc": ""
+  },
+  "noteChooser": {
+   "sig": "noteChooser: (p: Player) => void",
+   "doc": "Whoever picked last is asked by the next ring."
   },
   "remap": {
    "sig": "remap: (v: number, a: number, b: number, c?: number, d?: number) => number",

@@ -22,6 +22,7 @@ import { Plants, type PlantRule, type Taken } from './plants'
 import { SPECIES } from './species'
 import { Terrain } from './terrain'
 import { Ripples } from './ripples'
+import { installBoard } from './board'
 import { Water, courseOf, inspect, type WaterOptions } from './water'
 
 export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark }
@@ -398,6 +399,7 @@ export const worldPlugin: Plugin = {
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })
     g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); return f }
+    installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneReady(g) { overhead(g); live?.settle() },
   tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (waters.length) { float(g, dt); plunge(g) } },

@@ -1,28 +1,38 @@
-// Pointing: drag the table, zoom, tap a pad to build, tap a tower to raise it, drag the red pawn. Mouse, fingers, a controller or a TV remote.
-import { game, type Entity } from 'geco'
-game({
-  title: 'Tabletop', look: 'diorama',
-  controls: { pointer: true, speed: { label: 'Fast' } },
-  play(g) {
-    g.sky({ time: 14 })
-    g.cylinder({ pos: [0, -0.5, 0], r: 21, h: 1, mat: '#8a5f3c' }); g.cylinder({ pos: [0, 0.02, 0], r: 20, h: 0.1, mat: '#93b86c', tag: 'table' })
-    for (let i = 0; i < 40; i++) { const a = g.range(0, 6.28), r = g.range(12, 18.5); g.cone({ pos: [Math.sin(a) * r, 1, Math.cos(a) * r], r: g.range(0.6, 1), h: 2, mat: g.pick(['#4f7f4b', '#5d8f50', '#3f6f47']) }) }
-    for (const [x, z] of [[-6, -4], [0, -6], [6, -3], [-5, 4], [2, 1], [7, 5]]) g.cylinder({ pos: [x, 0.12, z], r: 1.3, h: 0.16, mat: '#d9cba6', tag: 'pad' })
-    const pawn = g.capsule({ pos: [0, 0.95, 7], r: 0.55, h: 1.7, mat: '#d6473c', body: 'kinematic', tag: 'pawn' })
-    g.camera.follow([0, 0, 0], { mode: 'iso', distance: 46, pan: true, zoom: [20, 70], bounds: [-14, -14, 14, 14] })
+// A little town on a grid: homes bring coins, farms feed homes, mills help farms. Every device, several players on one board.
+import { game } from 'geco'
 
-    let held: Entity | undefined
-    g.update((dt) => {
-      const p = g.input.pointer, time = g.input.down('speed') ? 3 : 1
-      if (p.pressed && p.over === pawn) { held = pawn; p.taken = true } // this drag is ours: the table stays still
-      if (p.released) held = undefined
-      if (held) { held.pos.x = p.ground.x; held.pos.z = p.ground.z }
-      if (p.tap && p.over?.is('pad') && !p.over.data.tower) {
-        const pad = p.over, tower = pad.data.tower = g.cylinder({ pos: [pad.pos.x, 1.2, pad.pos.z], r: 0.75, h: 2, mat: '#e6e0d2', tag: 'tower' })
-        tower.attach(g.cone({ r: 1.05, h: 1.1, mat: '#c9563f', body: 'none' }), [0, 1.55, 0]); tower.scale.setScalar(0.2); g.tween(tower.scale, { x: 1, y: 1, z: 1 }, 0.35, { ease: 'back' }); g.input.rumble(0.3, 0.05)
-      }
-      for (const t of g.all('tower')) t.yaw += dt * time * 0.4
+const PRICE = { home: 40, farm: 30, mill: 70, well: 25 }
+game({
+  title: 'Millbrook', tagline: 'Room for twenty before the evening.', look: 'storybook',
+  controls: { pointer: true, confirm: true, cancel: true }, players: { max: 2 },
+  menu: { howto: 'Homes bring coins, more beside a well. Farms beside a home double what it brings. Mills help every farm around.' },
+  play(g) {
+    const GOAL = 20, s = g.state as { coins: number; people: number }; s.coins = 160; s.people = 0
+    g.board({ biome: 'meadow', edge: 'land', size: [22, 15], water: [[[-14, 5], [-8, 5.6], [0, 5.2], [8, 6], [14, 5]]], free: [[-4.4, -1.2, 3.6], [0, -1.2, 3.8], [4.4, -1.2, 3.6]], sights: ['woodcutters', 'camp', 'mine'] })
+    const grid = g.grid({ cols: 8, rows: 4, cell: 1.7, at: [0, -1.2], lines: '#3d5a22' })
+
+    const roofs = ['#d2553a', '#4f7fb5', '#e08a3a']
+    const home = [0, 1, 2].map((n) => g.model((m) => {
+      m.paint('#b7a992', 'stone'); m.box(1.2, 0.16, 1.1).at(0, 0.08); m.paint('#f6ead0'); m.box(1.05, 0.5 + n * 0.34, 0.95, 0.04).at(0, 0.4 + n * 0.17)
+      m.paint(roofs[n]); for (const x of [-1, 1]) m.box(0.78, 0.09, 1.15, 0.03).turn(0, 0, x * -0.72).at(x * 0.27, 0.9 + n * 0.34, 0); m.paint('lamp'); for (let i = 0; i <= n; i++) m.both(() => m.box(0.18, 0.2, 0.04, 0.01).at(0.28, 0.45 + i * 0.32, -0.48))
+      m.paint('#8a5a34', 'wood'); m.box(0.24, 0.38, 0.05).at(0, 0.33, -0.48); m.paint('#9c9484', 'stone'); m.box(0.16, 0.5, 0.16).at(0.3, 1.1 + n * 0.34, 0.2)
+    }, { shape: 'none' }))
+    const farm = g.model((m) => { m.paint('#7d5230'); m.box(1.45, 0.08, 1.45, 0.03).at(0, 0.03); m.row(5, 0.27, () => { m.paint('#8d5f39'); m.box(0.16, 0.1, 1.3, 0.04).at(0, 0.1); m.row(6, 0.2, () => { m.paint(m.rng.chance(0.5) ? '#e2b63f' : '#8fbf45'); m.cone(0.07, 0.3, 6).at(0, 0.28) }, 'z') }) }, { shape: 'none' })
+    const well = g.model((m) => { m.paint('stone'); m.around(9, 0.34, () => m.box(0.24, 0.34, 0.13, 0.03).at(0, 0.17)); m.paint('#3f93c9', 'gloss'); m.cylinder(0.3, 0.03).at(0, 0.24); m.paint('wood'); m.both(() => m.box(0.06, 0.9, 0.06).at(0.36, 0.45)); m.paint('#b8433f'); m.cone(0.58, 0.34, 4).turn(0, 0.785).at(0, 1.05) }, { shape: 'none' })
+    const mill = g.model((m) => { m.paint('#d8ccb4', 'stone'); m.cylinder(0.55, 1.6, { top: 0.38, sides: 10 }).at(0, 0.8); m.paint('#8f3f2e'); m.cone(0.52, 0.55, 10).at(0, 1.85); m.part('spin', [0, 1.45, 0], () => { m.paint('#fbf3e0', 'cloth'); m.around(4, 0.42, () => m.box(0.22, 0.04, 0.62, 0.01).at(0, 1.72)) }) }, { shape: 'none' })
+
+    const beside = (b: any, kind: string) => grid.beside(b.site, true).filter((c) => (c.piece as any)?.kind === kind).length
+    const town = g.builder({
+      on: grid, purse: 'coins',
+      kinds: {
+        home: { label: 'Home', text: 'Brings coins.', model: (n) => home[n - 1], cost: PRICE.home, stages: [{ cost: 60, text: 'One more floor' }, { cost: 110, text: 'And another' }] },
+        farm: { label: 'Farm', text: 'Homes beside it earn twice.', model: farm, cost: PRICE.farm },
+        well: { label: 'Well', text: 'Homes beside it earn 2 more.', model: well, cost: PRICE.well },
+        mill: { label: 'Mill', text: 'Farms beside it feed better.', model: mill, cost: PRICE.mill, needs: () => town.built.some((b) => b.kind === 'farm') ? undefined : 'Needs a farm first' },
+      },
+      onBuild: (b) => { if (b.kind === 'home') { s.people += 1; g.hud.popup(b, '+1', { icon: 'user' }) } if (s.people >= GOAL) g.win({ stats: { Coins: s.coins, Homes: town.built.filter((x) => x.kind === 'home').length }, best: { Time: g.time } }) },
     })
-    g.on('click', 'tower', (t: Entity) => g.tween(t.scale, { y: Math.min(2, t.scale.y + 0.25) }, 0.25, { ease: 'back' }))
+    g.every(4, () => { for (const b of town.built) if (b.kind === 'home' && b.ready) { const farms = grid.beside(b.site as any, true).filter((c) => (c.piece as any)?.kind === 'farm'), fed = farms.reduce((n, c) => n + 1 + beside(c.piece, 'mill') * 0.5, 0); town.earn(Math.round(b.stage * 3 * (1 + fed) + beside(b, 'well') * 2), b.pos) } })
+    g.hud.count('people', { value: () => s.people, max: GOAL, icon: 'user' }); g.hud.goal(`Make room for *${GOAL}*`); g.music({ style: 'folk', mood: 0.3 })
   },
 })

@@ -1,24 +1,43 @@
-import { game } from 'geco'
-const TOWERS = {
-  archer: { label: 'Archers', icon: 'bow_arrow', cost: 50, text: 'Quick, hits fliers', model: 'toy_mini_tower_1_blue', range: 5, rate: 1.6, damage: 8, color: '#ffe08a' },
-  cannon: { label: 'Cannon', icon: 'cannon', cost: 80, text: 'Slow, hits a crowd', model: 'toy_mini_tower_2_red', range: 4.4, rate: 0.6, damage: 22, color: '#ff8a4a' },
-}
-game({
-  title: 'Little Towers', look: 'diorama', controls: { pointer: true, confirm: true, cancel: true },
-  play(g) {
-    const s = g.state = { gold: 200, lives: 10, wave: 0 }
-    g.sky({ time: 15.5 }); g.box({ pos: [0, -0.5, 0], size: [22, 1, 15], mat: '#86b957', round: 0.25 }); g.plane({ size: [120, 0, 120], pos: [0, -1, 0], mat: 'planks_old' })
-    const way = g.route([[-11, -4], [-5, -4], [-3, 0], [-6, 4], [0, 5], [3, 1], [1, -4], [6, -5], [8, 0], [11, 2]]); way.road({ width: 1.5, mat: '#d9b47c', edge: '#b98d54' })
-    for (const [x, z] of [[-6, -1.6], [-2, -4.4], [-1, 2], [1, -1], [4.5, -2.4], [5.4, 2.6], [-8, 1.6], [8.6, -3]]) g.cylinder({ pos: [x, z], r: 0.75, h: 0.16, mat: '#c9b48f', tag: 'pad' })
-    g.scatter?.(['toy_tree_1'], { count: 20 })
-    const pads = g.picker({ from: 'pad', pick: async (pad) => {
-      if (pad.data.tower) return
-      const id = await g.wheel(pad, Object.entries(TOWERS).map(([id, t]) => ({ id, ...pickKeys(t), off: s.gold < t.cost })), { title: 'Build' }) as keyof typeof TOWERS | null
-      if (!id) return
-      const t = TOWERS[id]; s.gold -= t.cost; const e = g.prop(t.model, { pos: pad.pos.toArray() as any, scale: 1.1 }); pad.data.tower = e; e.turret({ range: t.range, rate: t.rate, damage: t.damage, turns: false, muzzle: [0, 2, 0], shot: { color: t.color, blast: id === 'cannon' ? 1.2 : undefined } })
-    } })
-    g.every(1.1, () => { const e = g.character('toy_barbarian', { hp: 30, tag: 'enemy', team: 'foe', tall: 1 }); e.follow(way, { speed: 1.5, side: g.range(-0.3, 0.3), done: () => { s.lives--; e.remove() } }) })
-    g.camera.look([0, 15, 15.5], [0, 0, 0.6], 38); void pads
+// A small tower defence on two living boards: six towers with three stages, eight foes and a king. Everything not said here is the engine's default.
+import { game, type Game } from 'geco'
+
+const LEVELS = [
+  {
+    id: 'thistle', label: 'Thistledown', image: 'card_thistle', board: {
+      biome: 'meadow', size: [26, 16], water: [[[-14, 7], [-10, 1], [-1, 0], [4.5, 5], [6, 9]]],
+      paths: [[[14, -4.6], [7, -4.2], [4, 0], [7, 4], [1, 5], [-3, 1], [-2, -4], [-7, -5], [-9, 0], [-14, 2.4]]],
+      plots: [[7.2, -1.4], [2.4, -3], [0.5, 3], [-0.6, -1.6], [-5, -2], [-5.6, 2.2], [9.8, 4], [-11.2, -2], [-2.9, 4.6]],
+    },
+    gold: 160, waves: ['7 grunt', '6 grunt, 5 runner', '14 swarm', { foes: '7 bat, 4 grunt', text: 'Bats: cannons cannot reach them.' }, '5 shell, 8 runner', '3 healer, 12 grunt', '2 brute, 6 bat', { foes: '8 grunt, 1 king', title: 'King Grumble', text: 'He wants the castle back.' }],
   },
+  {
+    id: 'frostgate', label: 'Frostgate', image: 'card_frost', board: {
+      biome: 'snow', size: [26, 16], water: [{ at: [0.4, 4.6], r: 2.2 }], sights: ['village', 'woodcutters', 'mine', 'camp'],
+      paths: [[[14, 5.2], [8, 5], [5, 1.4], [0, -0.6], [-5, 1.6], [-9, 0.4], [-14, 0.2]], [[14, -5], [8, -5.4], [3, -4], [0, -0.6], [-5, 1.6], [-9, 0.4], [-14, 0.2]]],
+      plots: [[7.8, 1.6], [4.8, -1.4], [2.4, 1.8], [-1.6, -3], [-2.4, 2.4], [-5, -1.2], [-7.4, 3], [-9, -2.4], [6, -7], [5.6, 6.8]],
+    },
+    gold: 220, waves: ['8 grunt', '10 runner', '20 swarm, 4 grunt', '5 shell, 5 ghost', '10 bat, 6 runner', '6 slime, 3 healer', '4 brute, 8 ghost', '6 shell, 12 bat', '3 brute, 3 healer, 10 runner', { foes: '10 grunt, 1 king', title: 'King Grumble', text: 'He brought a warmer coat.', hp: 1.5 }],
+  },
+] as const
+
+game({
+  title: 'Thistledown: The Little Siege', tagline: 'Six towers. One small king with large plans.', look: 'diorama',
+  controls: { pointer: true, confirm: true, cancel: true, speed: { label: 'Fast' } },
+  music: { play: { style: 'folk' } },
+  menu: {
+    levels: LEVELS.map((l) => ({ id: l.id, label: l.label, image: l.image, facts: { Waves: String(l.waves.length) } })), inOrder: true, options: { difficulty: ['Easy', 'Normal', 'Hard'] },
+    howto: 'Choose a stone ring, then a tower. Arrows and magic reach fliers, cannons do not. Magic goes through armour. Call a wave early and the seconds left are paid in coins. The bell freezes everybody on the road for a moment.',
+  },
+  play(g, { level }) { siege(g, LEVELS.find((l) => l.id === level) ?? LEVELS[0]) },
 })
-const pickKeys = (t: any) => ({ label: t.label, icon: t.icon, cost: t.cost, text: t.text })
+
+function siege(g: Game, l: (typeof LEVELS)[number]) {
+  g.state.gold = l.gold
+  g.board(structuredClone(l.board) as any)
+  g.builder({ kinds: { archer: {}, cannon: {}, mage: {}, frost: {}, ballista: {}, tesla: {} } })
+  g.siege({
+    lives: 15, waves: [...l.waves],
+    foes: { grunt: {}, runner: {}, swarm: {}, bat: {}, shell: {}, healer: {}, brute: {}, ghost: {}, slime: {}, king: { label: 'King Grumble' } },
+    power: { label: 'Ring the frost bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) { f.afflict('freeze', { seconds: 2.2 }); f.hurt(8, { kind: 'frost' }) } } },
+  })
+}

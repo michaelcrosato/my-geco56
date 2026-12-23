@@ -418,7 +418,7 @@ export class Hud {
     } })
   }
   /** Your own HTML in one of the places. Gives the element, to change as you like. */
-  html(id: string, html: string, o: HudHtmlOptions = {}): HTMLElement { check(o, 'HudHtmlOptions', `g.hud.html('${id}')`); return this.put(id, { el: div(`h-it h-html ${o.plate ? 'plate' : ''}`, html), at: o.at ?? 'top-left', html: true, plate: o.plate }) }
+  html(id: string, html: string, o: HudHtmlOptions = {}): HTMLElement { check(o, 'HudHtmlOptions', `g.hud.html('${id}')`); return this.put(id, { el: div(`h-it h-html ${o.plate ? 'plate' : o.plate === false ? 'bare' : ''}`, html), at: o.at ?? 'top-left', html: true, plate: o.plate }) }
   /** Takes something off the screen until show(id). It keeps counting. */
   hide(id: string): void { this.set(id, true) }
   /** Puts back what hide(id) took off. */
@@ -553,7 +553,7 @@ export class Hud {
 
   /** Gives every stack its place, clear of notches, touch controls and each other. */
   private layout() {
-    for (const i of this.items.values()) if (i.html) { const r = i.el.getBoundingClientRect(), empty = r.width < 2 || r.height < 2; if (i.plate === undefined && !empty) { const own = this.backed(i.el); if (own !== undefined) i.el.classList.toggle('plate', !(i.plate = own)) } const was = i.odd; i.odd = empty && i.el.childElementCount ? this.oddly(i) : undefined; if (i.odd && was === undefined) { const id = [...this.items].find((x) => x[1] === i)![0]; warn(`g.hud.html('${id}') has no size, but things are drawn from it, so the display cannot make room for them.`, "Give it a size instead of position: absolute. For lessons there is g.hud.hint('…').") } }
+    for (const i of this.items.values()) if (i.html) { const r = i.el.getBoundingClientRect(), empty = r.width < 2 || r.height < 2; if (i.plate === undefined && !empty) { const own = this.backed(i.el); if (own !== undefined) i.el.classList.toggle('plate', !(i.plate = own)) } else if (i.plate === false && !empty) { i.plate = true; if (this.backed(i.el)) i.el.classList.remove('bare') } const was = i.odd; i.odd = empty && i.el.childElementCount ? this.oddly(i) : undefined; if (i.odd && was === undefined) { const id = [...this.items].find((x) => x[1] === i)![0]; warn(`g.hud.html('${id}') has no size, but things are drawn from it, so the display cannot make room for them.`, "Give it a size instead of position: absolute. For lessons there is g.hud.hint('…').") } }
     const { g, ui, el } = this, W0 = ui.w, H0 = ui.h, r = this.player && g.render.rigs.length > 1 ? g.render.rects()[this.view] : [0, 0, W0, H0], [x, y, w, h] = r, top = H0 - y - h, left = x; this.k = this.player ? clamp(Math.min(w / ui.u / 600, h / ui.u / 400), 0.66, 1) : 1; const u = this.u, inner = `${9 * u}px`
     this.W = w; this.H = h; this.rect = [x / W0, top / H0, w / W0, h / H0]; el.style.cssText = `--u:calc(var(--g-u)*${this.k.toFixed(3)}px);left:${left}px;top:${top}px;width:${w}px;height:${h}px;--l:${left <= 1 ? 'var(--g-left)' : inner};--t:${top <= 1 ? 'var(--g-top)' : inner};--r:${left + w >= W0 - 1 ? 'var(--g-right)' : inner};--b:${top + h >= H0 - 1 ? 'var(--g-bottom)' : inner}`
     const shut: { l: number; t: number; r: number; b: number }[] = [], base = el.getBoundingClientRect(), box = (e: Element) => { const b = e.getBoundingClientRect(); return { l: b.left - base.left, t: b.top - base.top, r: b.right - base.left, b: b.bottom - base.top } }
