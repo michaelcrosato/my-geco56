@@ -62,7 +62,7 @@ export interface RaceOptions {
   hud?: boolean
   /** Keeps the best run on this track and races it against you as a ghost. A name to save it under. */
   ghost?: string
-  /** Teaches drifting in the first bends, until the player has done it once. Default true for whatever drifts and charges. */
+  /** Tells where the pedal, the drift and the item are, each until it was used once. Default true. */
   lessons?: boolean
   /** Points over several races: from g.cup(). */
   cup?: Cup
@@ -228,7 +228,7 @@ export class Race {
       } else { v.pace = r.star > 0 ? 1.14 : 1; if (!r.done) { this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
     }
     if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true; this.sort(); for (const r of home) this.finish(r) }
-    if (this.time > 1.2 && this.time < 30) for (const h of this.huds) { const v = h.r.vehicle; if (!this.told.has(h) && (v.controls.gas > 0.3 || v.speed > 6)) this.told.add(h); if (this.told.has(h) || this.time - (this.asked.get(h) ?? -9) < 6) continue; this.asked.set(h, this.time); ((h.player as any).hud ?? (this.g as any).hud)?.hint?.('Hold [gas] to drive', { seconds: 5, done: () => this.told.has(h) }) }
+    if (this.time > 1.2 && this.time < 30 && this.o.lessons !== false && this.g.inputs.index.has('gas')) for (const h of this.huds) { const v = h.r.vehicle; if (!this.told.has(h) && (v.controls.gas > 0.3 || v.speed > 6)) this.told.add(h); if (this.told.has(h) || this.time - (this.asked.get(h) ?? -9) < 6) continue; this.asked.set(h, this.time); ((h.player as any).hud ?? (this.g as any).hud)?.hint?.('Hold [gas] to drive', { seconds: 5, done: () => this.told.has(h) }) }
     this.items.tick(dt); this.things.tick(dt); this.ghost?.tick(dt)
     this.sort()
     // Nobody waits for ever: once only people are still out there, they have a while left.

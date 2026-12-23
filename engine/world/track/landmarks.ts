@@ -34,7 +34,7 @@ export function landmark(F: Furniture, kind: LandmarkKind, at: { x: number; y: n
   big((s) => { s.put(lathe([[2.4, 0], [2, 1.2], [0.9, 1.6], [0.6, 15], [0, 15]], 14), 'dark', { rot: UP }); for (let k = 0; k < 5; k++) s.put(lathe([[1.5 - k * 0.12, 0], [1.75 - k * 0.12, 0.25], [1.5 - k * 0.12, 0.5]], 18), k % 2 ? own : 'glow', { at: [0, 3 + k * 2.4, 0], rot: UP }); s.put(egg(1.6, 1.6, 1.6, { seg: 18 }), 'glow', { at: [0, 16.2, 0] }) })
 }
 /** A short post with a bright head, one colour on either side of the road. */
-export const marker = (F: Furniture) => F.shape((s) => { s.put(rbox(0.16, 1, 0.12, 0.03), 'white', { at: [0, 0.5, 0] }); s.put(rbox(0.2, 0.34, 0.16, 0.03), 'own', { at: [0, 0.8, 0] }) }, 0.4)
+export const marker = (F: Furniture) => F.shape((s) => { s.put(lathe([[0.09, 0], [0.085, 1], [0, 1.02]], 7), 'white', { rot: UP }); s.put(lathe([[0.1, 0.62], [0.115, 0.66], [0.115, 0.94], [0, 1.03]], 7), 'own', { rot: UP }) }, 0.4)
 
 /** How a covered stretch is built: a vault with bands of light, rough rock, blue ice, a tube of glass, timbers under a roof, or hoops of light with nothing between them. */
 export type TunnelKind = 'vault' | 'rock' | 'ice' | 'glass' | 'timber' | 'hoops'

@@ -26,7 +26,7 @@ export class Furniture {
       const x = o.far ? l.reduce((a, s) => a + s.x, 0) / l.length : 0, z = o.far ? l.reduce((a, s) => a + s.z, 0) / l.length : 0, y = o.far ? l[0].y : 0, colored = l.some((s) => s.color)
       const put = (geo: BufferGeometry, shadow: boolean) => { const m = new InstancedMesh(geo, this.mat(o.mat), l.length); m.castShadow = shadow; m.receiveShadow = o.mat !== 'flag'; m.userData.noCollide = true; l.forEach((s, i) => { _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1; m.setMatrixAt(i, _m.compose(_p.set(s.x - x, s.y - y, s.z - z), _q, _s.set(k, (s.sy ?? 1) * k, k))); if (colored) m.setColorAt(i, new Color(s.color ?? '#ffffff')) }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; return m }
       if (!o.far) { this.root.add(put(geo, o.shadow !== false)); continue }
-      const near = put(geo, o.shadow !== false), lod = new LOD(); lod.position.set(x, y, z); lod.addLevel(near, 0); lod.addLevel(put(o.far, false), near.boundingSphere!.radius + 38, 0.1); this.root.add(lod)
+      const near = put(geo, o.shadow !== false), lod = new LOD(); lod.position.set(x, y, z); lod.addLevel(near, 0); lod.addLevel(put(o.far, false), near.boundingSphere!.radius + (this.g.render.quality.name === 'high' || this.g.render.quality.name === 'ultra' ? 38 : 16), 0.1); this.root.add(lod)
     }
   }
   one(geo: BufferGeometry, at: Spot, o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean } = {}) { const m = new Mesh(geo, this.mat(o.mat)); m.position.set(at.x, at.y, at.z); m.rotation.y = at.yaw; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); return m }

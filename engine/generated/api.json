@@ -22047,7 +22047,7 @@
     "lessons": {
      "type": "boolean",
      "optional": true,
-     "doc": "Teaches drifting in the first bends, until the player has done it once. Default true for whatever drifts and charges."
+     "doc": "Tells where the pedal, the drift and the item are, each until it was used once. Default true."
     },
     "cup": {
      "type": "Cup",
