@@ -66,7 +66,7 @@ void main() { float z = clamp( vZ / uL, 0.0, 1.0 ), rim = pow( abs( dot( normali
     // A weak battery browns out and stutters; a full one never does.
     const low = isFinite(this.battery) ? clamp((0.2 - this.charge) / 0.2) : 0; if (low > 0 && this.stutter <= 0 && fxRng.next() < dt * (0.5 + low * 3)) this.stutter = 0.05 + fxRng.next() * 0.16; this.stutter -= dt; const want = lit ? (1 - low * 0.45) * (this.stutter > 0 ? 0.2 : 1) : 0; this.level = damp(this.level, want, lit ? 40 : 60, dt)
     // Under the sky the night itself is brighter than a dark room, and what one wants to see is farther away.
-    const open = clamp(1 + g.render.sunPower * 9, 1, 4.5), reach = 1 + (open - 1) * 0.2; l.range = this.reach * reach
+    const open = clamp(1 + g.render.sunPower * 9, 1, 2.4), reach = 1 + (open - 1) * 0.2; l.range = this.reach * reach
     // The lamp is held well to the side of the eye, which shows relief and shadows, and points at what one looks at. Against a wall the hand draws back.
     const cos = Math.cos(c.yaw), sin = Math.sin(c.yaw), D = h?.dist ?? 14, off = fp ? 0.26 : 0.2, head = Math.min(fp ? 0.42 : 0.35, D * 0.35), squeeze = Math.min(1, D / 1.4); l.pos.copy(eye).add(_a.set(cos * off * squeeze, (fp ? -0.2 : -0.35) * squeeze, -sin * off * squeeze)).addScaledVector(aim, head)
     if (fp) _v.multiplyScalar(clamp(this.near, 2.5, 9)).add(eye).sub(l.pos).normalize()

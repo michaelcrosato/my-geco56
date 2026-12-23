@@ -40,7 +40,7 @@ const l = g.level(`
 | village · city | 2.5 · 3 | open air: `##` blocks become houses, `_` is grass |
 | blocks · platformer | 2 · 4 | open air: cubes, or platforms over nothing |
 
-**Real places** (bold): each room has its own walls, light, furniture and name over the door: `rooms: { A: 'morgue', B: { theme: 'stores', sign: 'COLD 3' } }`. In every modern style `greenhouse shaft garage laundry cinema oratory grotto`, outside `snowyard courtyard roofyard`. `wear` 0 (new) to 1 (abandoned); `blood`, `mould` 0 to 1. `g.tween(l, { power: 0 }, 1.5)` cuts the power: red lamps come on.
+**Real places** (bold): each room has its own walls, light, furniture and name over the door: `rooms: { A: 'morgue', B: { theme: 'stores', sign: 'COLD 3' } }`. In every modern style `greenhouse shaft garage laundry cinema oratory grotto`, outside `snowyard courtyard roofyard`. `wear` 0 (new) to 1 (abandoned); `blood`, `mould` 0 to 1. `g.tween(l, { power: 0 }, 1.5)` cuts the power: a few red lamps come on. `lamps: '#f88'` colours all lamps, `light: 0.6` dims them.
 
 **Use what stands there.** `has: { A: ['real_generator', 'real_radio_field'] }` makes sure of it (find: `real radio`).
 ```ts
@@ -49,7 +49,7 @@ g.use(radio, { label: 'Take', run: () => radio.take() })
 ```
 `l.things`: `name room pos yaw size top` (height of its upper side) `front lamp holds object`.
 
-**Options**: `dress` 0 to 2 (furniture), `light`, `lamps: '#f88'`, `night`, `wall`, `floor`, `roof`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
+**Options**: `dress` 0 to 2 (furniture), `night`, `wall`, `floor`, `roof`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
 
 **You get** `l.at(col, row, floor)`, `l.find('E')`, `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power`, `l.size`, `l.remove()`.
 
