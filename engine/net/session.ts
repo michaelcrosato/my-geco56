@@ -257,7 +257,7 @@ export class Session {
     const g = this.g
     if (o.o === 'join') {
       if (o.i >= g.players.length) g.inputs.setPlayers(o.i + 1)
-      const fresh = !this.seats[o.i]; this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); if (fresh) p.data = copy(o.seat.data) ?? {}
+      const fresh = !this.seats[o.i]; this.seats[o.i] = copy(o.seat); this.now[o.i] = blank(); const p = g.players[o.i]; this.place(p, o.seat); (g as any).autopilot?.(p).free(); p.input.free() /* what the computer held down in this place is let go */; if (fresh) p.data = copy(o.seat.data) ?? {}
       g.emit('join', p); if (p.local) this.lookAt(p); this.h.event('join', p)
     } else if (o.o === 'wait') { this.waiting.push(copy(o.seat)); this.h.event('wait') }
     else if (o.o === 'unwait') this.waiting = this.waiting.filter((w) => w.peer !== o.peer)

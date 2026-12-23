@@ -96,11 +96,16 @@
     }
     // Only at the device of that person what it wants is pressed, and now and then something else.
     const sample = g.inputs.devices.sample.bind(g.inputs.devices)
+    // Where a game is played by pointing: at things, beside them, with a drag now and then, each on a screen of its own.
+    const goal = { x: 0.5, y: 0.5 }, point = (q) => {
+      if (dice() < 0.04) { const l = g.entities.filter((e) => e.alive && e.tags.size), e = dice() < 0.7 && l[Math.floor(dice() * l.length)], at = e && g.render.toScreen(e.pos); goal.x = at ? Math.min(0.98, Math.max(0.02, at.x / g.render.width)) : 0.05 + dice() * 0.9; goal.y = at ? Math.min(0.98, Math.max(0.02, at.y / g.render.height)) : 0.05 + dice() * 0.9 }
+      q.move(q.x + (goal.x - q.x) * 0.3, q.y + (goal.y - q.y) * 0.3); if (q.down ? dice() < 0.1 : dice() < 0.02) q.down ? q.release(false) : q.press(q.x, q.y); else if (!q.down && dice() < 0.03) q.tap(goal.x, goal.y); else if (dice() < 0.01) q.zoom += dice() - 0.5
+    }
     g.inputs.devices.sample = (p, v) => {
       let m = plan.get(p); if (!m || --m.left < 0) plan.set(p, m = { left: 10 + dice() * 80, think: dice() < 0.6, x: dice() < 0.2 ? 0 : dice() * 2 - 1, y: dice() < 0.2 ? 0 : dice() * 2 - 0.6, turn: dice() < 0.4 ? (dice() - 0.5) * 0.08 : 0, hold: names.filter(() => dice() < 0.12) })
       if (!m.think || !p.think) p.input.set({ move: [m.x, m.y], yaw: p.input.yaw + m.turn, hold: m.hold, press: names.filter(() => dice() < 0.02) })
       // The view of a mouse or a thumb is known on this machine only, and so is what they play with.
-      quiet++; const d = g.inputs.devices; if (d.view.turns(p)) p.camera.turn((dice() - 0.45) * 0.06, (dice() - 0.5) * 0.01); if (hand) d.heard(p, hand); quiet--
+      quiet++; const d = g.inputs.devices; if (d.view.turns(p)) p.camera.turn((dice() - 0.45) * 0.06, (dice() - 0.5) * 0.01); if (hand) d.heard(p, hand); if (g.inputs.usesPointer) point(d.seat(p).point); quiet--
       sample(p, v)
     }
     // Whoever is asked or reads something takes their time, like a person, and not on the machines of the others.

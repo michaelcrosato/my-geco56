@@ -93,13 +93,13 @@ export class Net {
   }
 
   /**
-   * Computer players made with g.bot() while an online scene is built: a person stays a person, and the computer only plays for them once
-   * they have left. Whoever leaves without having got one is played like the others.
+   * Computer players made with g.bot() in an online scene, also anew for each round: a person stays a person, and the computer only plays for them
+   * once they have left. Whoever leaves without having got one is played like the others.
    */
   lendBots() {
     const g = this.g as any, was = g.bot; if (typeof was !== 'function' || was.lent) return
     g.bot = Object.assign((p: Player, how: any, o?: any) => {
-      const s = this.session, person = s?.on && p?.input && s.step < s.scene.at && s.seats[p.index]?.bot === false, { device } = p ?? {}, made = was(p, how, o)
+      const s = this.session, person = s?.on && p?.input && s.seats[p.index]?.bot === false, { device } = p ?? {}, made = was(p, how, o)
       if (s?.on) s.standIn = [how, o]; if (person) { p.bot = false; p.device = device } return made
     }, { lent: true })
   }

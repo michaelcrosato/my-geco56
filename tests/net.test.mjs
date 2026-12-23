@@ -84,7 +84,7 @@ test('three machines play the same game, with physics, dice, timers and computer
 })
 test('someone comes late, someone leaves, the host goes: the game goes on, the same for all', async () => {
   const s = await room(2, ARENA, { config: 'bots: true' }); await s.all(move); await s.play(90)
-  const cy = await s.add('Cy'); assert.equal(await cy.eval((g, c) => g.net.join(c), s.code), true); await s.until((g) => g.net.status === 'playing' && g.players[2]?.name === 'Cy' && !g.players[2].bot); await cy.eval(move); assert.equal(await cy.eval((g) => g.player.index), 2)
+  const cy = await s.add('Cy'); assert.equal(await cy.eval((g, c) => g.net.join(c), s.code), true); await s.until((g) => g.net.status === 'playing' && g.players[2]?.name === 'Cy' && !g.players[2].bot); assert.equal(await cy.eval((g) => g.player.input.isForced), false, 'the computer still holds the stick of the place'); await cy.eval(move); assert.equal(await cy.eval((g) => g.player.index), 2)
   await s.play(72); await s.same(); const [ann] = s.pages.splice(0, 1); await ann.eval((g) => g.net.leave())
   await s.until((g) => g.players[0].bot && g.players[0].name === 'Ann'); assert.deepEqual(await s.all((g) => g.net.people.map((p) => [p.name, p.host])), Array(2).fill([['Bob', true], ['Cy', false]]))
   await s.play(90); await s.same()
@@ -106,7 +106,9 @@ test('g.bot() for everyone leaves people their characters, and the computer play
   for (const who of ['for (const p of g.players)', 'for (const p of g.players) if (p.bot)']) {
     const s = await room(2, `for (const p of g.players) p.entity = g.ball({ pos: [p.index * 3, 1, 0], body: 'dynamic' })\n${who} (g as any).bot?.(p, 'runner', { skill: 1 })`, { config: 'bots: true', start: false }), [ann, bob] = s.pages
     await s.all((g) => { g.bot = (p, how, o) => { p.bot = true; p.device = 'bot'; p.think = () => p.input.set({ dir: { x: o.skill, z: 0 } }); p.how = how } }); await ann.eval((g) => g.net.start()); await s.until((g) => g.net.status === 'playing' && g.net.session.step > 30)
-    assert.deepEqual(await bob.eval((g) => g.players.map((p) => [p.bot, p.device === 'bot'])), [[false, false], [false, false], [true, true], [true, true]]); await bob.eval((g) => g.net.leave()); s.pages.splice(1, 1)
+    assert.deepEqual(await bob.eval((g) => g.players.map((p) => [p.bot, p.device === 'bot'])), [[false, false], [false, false], [true, true], [true, true]]);
+    if (who.endsWith('players)')) { await s.all((g) => { for (const p of g.players) g.bot(p, 'runner', { skill: 1 }) }); assert.deepEqual(await bob.eval((g) => g.players.map((p) => p.bot)), [false, false, true, true], 'also when a later round makes them anew') }
+    await bob.eval((g) => g.net.leave()); s.pages.splice(1, 1)
     await s.until((g) => g.players[1].bot && g.players[1].how === 'runner' && g.players[1].input.dir.x > 0.9); assert.deepEqual(await s.problems(), [[]]); await s.close()
   }
 })
@@ -203,14 +205,29 @@ test('a game without online play says how to add it', async () => {
   await p.evaluate(() => window.__geco.g.net.send('hello', [1])); await p.waitForFunction(() => window.__geco.g.state.got); assert.deepEqual(await p.evaluate(() => window.__geco.g.state.got), ['Player 1', [1]]); assert.equal(await p.evaluate(() => String(Math.sin).includes('native')), true)
   assert.deepEqual(await p.evaluate(async () => { const { g } = window.__geco; await g._enter('play', {}); return [...g.state.roots, window.__geco.reports.length] }), [Math.SQRT2, Math.SQRT2, Math.sin(2), 0]); await p.close() // with the browser's own functions
 })
+const netTool = async (code, flags) => {
+  const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-${dirs.length}`), out = [], log = console.log; fs.mkdirSync(dir, { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'main.ts'), code)
+  console.log = (...a) => out.push(a.join(' ')); try { return [await net({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }, { seconds: 7, players: 3, ...flags }), out.join('\n')] } finally { console.log = log }
+}
 test('./geco net passes a sound game, and names the variable that outlived a round in one that is not', async () => {
-  const run = async (code) => {
-    const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-${dirs.length}`), out = [], log = console.log; fs.mkdirSync(dir, { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'main.ts'), code)
-    console.log = (...a) => out.push(a.join(' ')); try { return [await net({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }, { seconds: 7, players: 3 }), out.join('\n')] } finally { console.log = log }
-  }
+  const run = netTool
   const make = (before, body) => `import { game } from 'geco'\n${before}\ngame({ title: 'Tool test', controls: ['jump'], players: { max: 4, online: true, bots: true }, play(g) {\n${body}\n} })\n`
   const [good, text] = await run(make('', ARENA)); assert.equal(good, true, text); assert.match(text, /restart +everyone.*\n +leaver +the computer took over.*\n +late joiner +ran through.*\n +host left +someone else led on/); assert.match(text, /no difference\n[^]*OK: test plays the same/)
   const [bad, why] = await run(make('let wave = 0, best = 0', ARENA + `\n  g.every(1, () => { wave++; g.box({ pos: [wave, 8, 0], body: 'dynamic' }) }); void best`)); assert.equal(bad, false); assert.match(why, /let wave, at .*main\.ts:2\n    Fix: set it at the top of play/); assert.doesNotMatch(why, /let best/)
+})
+test('./geco net gives each machine a view, a device and answers of its own, and horror comes out the same: first person, still figures, papers, a question, bottles, a cave', async () => {
+  const [good, text] = await netTool(`import { game } from 'geco'
+game({ title: 'Down there', look: 'horror', controls: ['interact', 'attack', 'block', 'lock'], players: { max: 3, bots: true, online: true }, play(g) {
+  const l = g.level(\`\n##########\n#........#\n#........#\n#........#\n#........#\n##########\`, { style: 'cave' }), s = g.state
+  for (const p of g.players) { const e = g.character('soldier_m', { pos: l.at(2 + p.index * 2, 2), control: p, hp: 400, fight: true }); p.think = () => p.input.set({ dir: e.dirTo(l.at(1 + Math.floor(g.time + p.index * 3) % 8, 1 + Math.floor(g.time * 0.6) % 4)), press: Math.floor(g.time * 60) % 40 === p.index ? ['interact', 'lock'] : [] }) }
+  g.camera.follow(g.player.entity!, { mode: 'first' })
+  for (let i = 0; i < 3; i++) g.character('real_mannequin', { pos: l.at(3 + i * 2, 4), hp: 50, tag: 'enemy' })
+  for (let i = 0; i < 4; i++) g.paper({ at: l.at(2 + i * 2, 1 + i % 3), text: 'Page ' + i })
+  const it = g.character('real_gaunt', { pos: l.at(8, 1), hp: 300, tag: 'enemy', team: 'foe', brain: { kind: 'melee', relentless: true } }); void it
+  g.on('paper', () => { s.read = (s.read ?? 0) + 1 }); g.every(0.5, () => { for (const p of g.players) p.entity!.hurt(1) })
+  g.after(0.7, () => { g.toss(g.players[0].entity as any, { look: 'bottle' }); void g.ask('Go on?', ['Yes', 'No']).then((i) => { s.answer = i; g.checkpoint('Down'); g.after(0.5, () => g.respawn(g.players[1].entity!)) }) })
+} })`)
+  assert.equal(good, true, text)
 })
 test('the room has the seats of the lobby at home; who loads the page again comes back, and a room that is gone is said to be gone', async () => {
   const picks = ['panda', 'pig', 'penguin', 'frog', 'fox'].map((id, i) => `{ id: '${id}', label: '${['Bao', 'Truffle', 'Pip', 'Moss', 'Ember'][i]}', model: '${id}' }`).join(', '), s = await room(2, `import { game } from 'geco'
