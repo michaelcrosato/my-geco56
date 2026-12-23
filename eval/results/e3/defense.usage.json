@@ -1,0 +1,24 @@
+{
+  "arm": "engine",
+  "brief": "defense",
+  "label": "e3",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "exit": 0,
+  "ok": true,
+  "minutes": 38.6,
+  "turns": 80,
+  "outputTokens": 116509,
+  "thinkingTokens": 35352,
+  "inputTokens": 86,
+  "cacheWriteTokens": 334866,
+  "cacheReadTokens": 10338601,
+  "costUsd": 7.08,
+  "tools": {
+    "Bash": 53,
+    "Read": 25
+  },
+  "denials": 0,
+  "totalTokens": 10790062,
+  "gameBytes": 15065434
+}
