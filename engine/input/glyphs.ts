@@ -115,7 +115,9 @@ export interface HelpRow {
 export function help(d: Devices, p: Player): HelpRow[] {
   const { usesMove, usesPointer, usesLook, aimed, actions, settings } = d.inputs, { kind, keys } = d.seat(p), cam = p.camera, turns = d.view.turns(p), touch = kind === 'touch', drives = d.drives && usesMove
   const rows: HelpRow[] = [], [left, right] = settings.lefty ? ['right', 'left'] : ['left', 'right'], add = (action: string, label: string, how?: string) => { rows.push({ action, label, glyph: glyph(d, action, p, true), how: touch ? how : undefined }) }
-  if (usesMove) add('move', drives ? 'Steer' : 'Move', drives ? `Hold the ${left} side to drive, slide to steer, pull back to brake` : `Drag on the ${left} side`)
+  // Under a thumb a vehicle holds the pedal itself, unless it flies or was told not to. The title does not know it yet.
+  const v = p.entity as any, alone = v?.flies ? false : v?.automatic ?? true
+  if (usesMove) add('move', drives ? 'Steer' : 'Move', !drives ? `Drag on the ${left} side` : alone ? `It drives by itself: slide on the ${left} side to steer, pull back to brake` : `Hold the ${left} side to drive, slide to steer, pull back to brake`)
   if (d.inputs.taps) add('tap', 'Walk there', 'Tap the ground')
   if (usesPointer) {
     add('tap', 'Select', 'Tap')

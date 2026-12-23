@@ -69,3 +69,11 @@ test('a stick pushed ahead drives, and whoever finds no pedal is told', async ()
   })
   assert.ok(r.said.some((x) => /\[gas\]/.test(x)), JSON.stringify(r.said)); assert.ok(r.still < 1 && r.fast > 6, JSON.stringify(r)); await clean(s)
 })
+
+test('on touch How to play says that a kart drives by itself, and how to drive one that does not', async () => {
+  for (const auto of [`'touch'`, 'false']) {
+    const s = await play(`import { game } from 'geco'
+      game({ title: 'Thumb', controls: { gas: true, brake: true, look: false }, play(g) { g.plane({ size: [300, 0, 300] }); g.state.v = g.vehicle('kart', { control: true, auto: ${auto} }) } })`, { device: 'phone' })
+    await s.run(2); const r = await s.eval((g) => [g.inputs.help()[0].how, g.state.v.speed > 3]); assert.match(r[0], auto === 'false' ? /^Hold the left side to drive/ : /^It drives by itself/); assert.equal(r[1], auto !== 'false', 'and so it is'); await clean(s)
+  }
+})
