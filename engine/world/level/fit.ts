@@ -23,7 +23,7 @@ if ( gFitOn > 0.5 && vGMat.z > -0.001 && vGMat.z < 0.01 ) {
   float code = floor( vGMat.y * 0.5 + 0.002 ), kind = mod( code, 16.0 ), seed = fitH( vec2( floor( code / 16.0 ) + 1.7, floor( vFitAt * 41.0 ) ) ), wear = gLvWear.x; vec3 an = abs( vGN );
   vec2 q = vFit.xy, dim = vFit.zw; bool flat_ = dim.x > 0.0; if ( ! flat_ ) q = an.y > an.x && an.y > an.z ? vGP.xz : an.x > an.z ? vGP.zy : vGP.xy;
   vec2 w = fwidth( q ); float px = max( max( w.x, w.y ), 1e-5 ); vec2 go = vec2( seed * 7.3, seed * 3.1 ); fitUv = q;
-  float e = 1.0; if ( flat_ ) { vec2 d = min( q, dim - q ); e = min( d.x, d.y ); float r = max( min( 0.0045, min( dim.x, dim.y ) * 0.22 ), 1e-5 ), k = clamp( r * 1.6 / px, 0.0, 1.0 ); vec2 s = sign( q * 2.0 - dim ) * ( 1.0 - smoothstep( vec2( 0.0 ), vec2( r ), d ) ); fitN += s * 0.85 * k; }
+  float e = 1.0; if ( flat_ ) { vec2 d = min( q, dim - q ); e = max( min( d.x, d.y ), 0.0 ); float r = max( min( 0.0045, min( dim.x, dim.y ) * 0.22 ), 1e-5 ), k = clamp( r * 1.6 / px, 0.0, 1.0 ); vec2 s = sign( q * 2.0 - dim ) * ( 1.0 - smoothstep( vec2( 0.0 ), vec2( r ), d ) ); fitN += s * 0.85 * k; }
   float layer = kind < 1.5 || ( kind > 6.5 && kind < 7.5 ) ? 0.0 : kind < 2.5 ? 1.0 : kind < 3.5 ? 2.0 : kind < 4.5 ? 3.0 : kind < 5.5 || ( kind > 8.5 && kind < 9.5 ) ? 4.0 : kind > 9.5 ? 6.0 : 5.0;
   float tile = layer < 0.5 ? 0.85 : layer < 1.5 ? 0.6 : layer < 2.5 ? 0.7 : layer < 3.5 ? 0.34 : layer < 4.5 ? 0.4 : 0.55;
   vec3 s = kind > 0.5 ? texture( gScans, vec3( q / tile + go, layer ) ).rgb : vec3( 0.5 ); vec2 rel = s.xy * 2.0 - 1.0; float t = s.z - 0.5, was = dot( diffuseColor.rgb, vec3( 0.3, 0.55, 0.15 ) );
@@ -76,9 +76,9 @@ vFitAt = dot( batchingMatrix[ 3 ].xyz, vec3( 0.37, 0.11, 0.73 ) );
 vFitAt = dot( modelMatrix[ 3 ].xyz, vec3( 0.37, 0.11, 0.73 ) );
 #endif`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', PARS).replace('#include <color_fragment>', SKIN)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + fitRough, 0.08, 1.0 ); { float w_ = max( length( dFdx( vGP ) ), length( dFdy( vGP ) ) ), bend_ = length( fwidth( vGN ) ); roughnessFactor = max( roughnessFactor, min( 0.82, smoothstep( 0.0012, 0.009, w_ ) * 0.72 + bend_ * 0.9 ) ); } // a glint smaller than a pixel would burn like a lamp').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - max( fitMetal, 0.0 );')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if ( ! ( dot( normal, normal ) > 0.5 ) ) normal = vec3( 0.0, 0.0, 1.0 );
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + fitRough, 0.08, 1.0 ); { float w_ = max( length( dFdx( vGP ) ), length( dFdy( vGP ) ) ), bend_ = length( fwidth( vGN ) ); roughnessFactor = max( roughnessFactor, min( 0.86, smoothstep( 0.0004, 0.0055, w_ ) * 0.8 + bend_ * 1.2 ) ); } // a glint smaller than a pixel would burn like a lamp').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - max( fitMetal, 0.0 );')
+      
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif ( ! ( dot( normal, normal ) > 0.5 ) ) normal = nonPerturbedNormal = vec3( 0.0, 0.0, 1.0 );').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if ( gFitOn > 0.5 && dot( fitN, fitN ) > 1e-6 ) { vec3 p0 = dFdx( vViewPosition ), p1 = dFdy( vViewPosition ); vec2 u0 = dFdx( fitUv ), u1 = dFdy( fitUv ); vec3 a = cross( p1, normal ), b = cross( normal, p0 ), T = a * u0.x + b * u1.x, B = a * u0.y + b * u1.y; float l = max( dot( T, T ), dot( B, B ) ); if ( l > 1e-24 ) normal = normalize( normal + ( T * fitN.x + B * fitN.y ) * inversesqrt( l ) ); }`)
   }
   m.customProgramCacheKey = () => 'geco-fit'; return m
