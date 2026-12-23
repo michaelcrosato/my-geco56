@@ -1,7 +1,7 @@
 # Horror: realistic people, frightening creatures
 > `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` stands twitching, comes, strikes and goes again in its own way.
 
-Hands, torch, papers, hiding: docs guns. Furnished rooms: docs levels. Outside: `g.world({ biome: 'pinewood', style: 'real', time: 'night' })`, a van: `g.prop('real_van', { lights: true })`.
+Hands, torch, papers, hiding: docs guns. Rooms: docs levels. Outside: `g.world({ biome: 'pinewood', style: 'real', time: 'night' })`; `g.prop('real_van', { lights: true })`.
 
 ## Creatures
 | | tall | |
@@ -20,16 +20,16 @@ Hands, torch, papers, hiding: docs guns. Furnished rooms: docs levels. Outside: 
 **Still ones**: `real_frozen`, `real_mannequin` without a brain, or `it.rest = 'frozen'`, turn when nobody looks.
 
 ## They come and go
-In the look horror every brain (elsewhere `brain: { hunts: true }`) has a rhythm, so no timers of your own: **a sign** (its cry, far off), **a visit** (walks and searches, runs when it saw or heard you), **20 to 40 s of peace**. One at a time; not in the first minute, nor 20 s after a checkpoint or paper. A blow ends it, hiding, or 5 s out of sight.
+In the look horror every brain (else `brain: { hunts: true }`) has a rhythm; no timers of yours: **a sign** (its cry, far off), **a visit** (walks and searches, runs when it saw or heard you), **20 to 40 s of peace**. One at a time; not in the first minute, nor 20 s after a checkpoint or paper. A blow ends it, hiding, or 5 s out of sight.
 `relentless: true`: no mercy, for a chase you stage; bosses, `g.waves`, `g.spawner` are so. `g.on('hunt', (what, it) => …)`: `'sign' | 'visit' | 'leave'`.
 ## Fair by itself
-- **Before a blow** its maker growls and a pale arc points at it. **After it** a red arc shows the side, and nothing else lands for 0.8 s. Your own rules: `trap.emit('windup', { seconds: 0.6, target: hero })`, then `hero.hurt(20, { from: trap })`.
-- A shut door holds a hunter up for a second (`brain: { doors: 3 }`).
+- **Before a blow** its maker growls, a pale arc points at it; a red arc shows where it came from; nothing else lands for 0.8 s. Your own rules: `trap.emit('windup', { seconds: 0.6, target: hero })`, then `hero.hurt(20, { from: trap })`.
+- A shut door holds a hunter up a second (`brain: { doors: 3 }`).
 - **Captions** ([growling]) stand at the side a `g.sfx(name, { at })` comes from, one at a time: on in the look horror, else a setting.
-- The menu option `difficulty` changes damage, hearing, warning: write the numbers for Normal.
+- The menu option `difficulty` changes damage, hearing, warning: write for Normal.
 
 ## Checkpoints
-`g.checkpoint('Ward 6')` keeps place, health (never below two thirds), guns, torch, papers, `g.state`, what was taken or killed, unlocked doors. It waits while something hunts near by. Then "Try again" goes on from there, and *Continue* on the title.
+`g.checkpoint('Ward 6')` keeps place, health (never below two thirds), guns, torch, papers, `g.state`, what was taken or killed, unlocked doors. It waits while something hunts near by. "Try again" and *Continue* go on from there.
 ```ts
 import { game } from 'geco'
 game({ title: 'Ward 6', look: 'horror', controls: ['interact', 'light'], play(g) {
