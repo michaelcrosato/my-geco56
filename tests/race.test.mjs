@@ -77,3 +77,15 @@ test('on touch How to play says that a kart drives by itself, and how to drive o
     await s.run(2); const r = await s.eval((g) => [g.inputs.help()[0].how, g.state.v.speed > 3]); assert.match(r[0], auto === 'false' ? /^Hold the left side to drive/ : /^It drives by itself/); assert.equal(r[1], auto !== 'false', 'and so it is'); await clean(s)
   }
 })
+
+test('only the player\'s own drift is praised and ends the lesson, not one of the computer that drives on after the finish', async () => {
+  const s = await play(`import { game, vehicleControls } from 'geco'
+    game({ title: 'Lesson', controls: vehicleControls('kart'), play(g) { g.state.r = g.race({ track: g.track(${toy}), laps: 1, countdown: false, items: false }) } })`, small)
+  const r = await s.eval(async (g) => {
+    const said = [], hint = g.hud.hint; g.hud.hint = (t, o) => { said.push(t); return hint.call(g.hud, t, o) }; const r = g.state.r, me = r.of(), v = me.vehicle, T = r.track, praise = [], h = r.huds[0], call = h.call; h.call = (t, ...a) => { praise.push(t); return call.call(h, t, ...a) }
+    const put = (t) => { const p = T.at(t); v.pos.copy(p.pos); v.yaw = Math.atan2(p.dir.x, p.dir.z); v.vel.copy(p.dir).multiplyScalar(12); T.nearest(v.pos, -1, v.near); v._hint = v.near.i; me._t = v.near.t; me.progress = v.near.t }, drifts = () => { v.emit('miniturbo', { level: 1 }); return [g.save.$drift ?? 0, praise.includes('Drift boost!')] }
+    delete g.save.$drift; for (let t = 0.05; t < 0.95 && !said.some((x) => /drift/.test(x)); t += 0.03) { put(t); await window.__geco.run(0.2) }
+    const back = v.near.t; put(0.998); for (let i = 0; i < 60 && !me.done; i++) await window.__geco.run(0.05); const after = [me.done, ...drifts()]; me.done = false; me.driver = undefined; put(back); return { said, after, own: drifts() }
+  })
+  assert.ok(r.said.some((x) => /\[drift\]/.test(x)), JSON.stringify(r.said)); assert.deepEqual(r.after, [true, 0, false]); assert.deepEqual(r.own, [1, true]); await clean(s)
+})

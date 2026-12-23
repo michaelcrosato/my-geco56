@@ -176,7 +176,7 @@ export class Race {
   /** Drifting is learned by doing it: a word before the first bend, another before the second, and never again once it has worked. */
   private teach(h: RaceHud) {
     const { g, track: T } = this, v = h.r.vehicle, hud = (h.player as any).hud ?? g.hud; if (!g.inputs.index.has('drift')) return; let step = 0, last = -99, stop = false
-    v.on('miniturbo', () => { if (step > 0 && !stop) { stop = true; g.save.$drift = 1; h.call('Drift boost!', 1.4, false, 2) } })
+    v.on('miniturbo', () => { if (step > 0 && !stop && !h.r.driver /* after the finish the computer drives on */) { stop = true; g.save.$drift = 1; h.call('Drift boost!', 1.4, false, 2) } })
     let did = false; v.on('drift', () => { did = true })
     g.update(() => {
       if (stop || step > 3 || this.state !== 'run' || h.r.done || g.time - last < 5) return; const L = T.line, n = L.n; let turn = 0; for (let m = 10; m < 46; m += L.step) turn += L.bend[(v.near.i + Math.round(m / L.step)) % n] * L.step
