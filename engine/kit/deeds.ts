@@ -6,6 +6,7 @@ import { check, pickNamed } from '../core/errors'
 import { angleTo, clamp, fxRng, noise2, yawOf } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
 import { Character } from '../char/character'
+import { woundOf } from '../char/throats'
 import type { Lamp } from '../render/renderer'
 
 export interface TossOptions {
@@ -25,7 +26,9 @@ function thing(look: keyof typeof THINGS) {
   else { m.paint('#b3261a', 'paint'); m.cylinder(0.013, 0.2).at(0, 0.1, 0); m.paint('#ffd0b0', 'glow'); m.cylinder(0.011, 0.02).at(0, 0.21, 0) }
   return finishSculpt(m, { fade: 0.05, vary: 0.05, shade: 0.8 }, 10)
 }
-interface Room { holes?: InstancedMesh; next: number; flash?: Lamp; left: number; peak: number; wounds: Map<Entity, Mesh[]>; still: Map<Entity, { pose: any; unseen: number; n: number; jerk: number }>; shapes?: { geo: DodecahedronGeometry; mat: MeshStandardMaterial } }
+interface Room { holes?: InstancedMesh; next: number; flash?: Lamp; left: number; peak: number; wounds: Map<Entity, Mesh[]>; still: Map<Entity, { pose: any; unseen: number; n: number; jerk: number }>; shapes?: { geo: DodecahedronGeometry; mats: Map<string, MeshStandardMaterial> } }
+/** Where a body was opened: colour, glow, how dull. */
+const RAW: Record<string, [string, string, number]> = { blood: ['#1c0204', '#000000', 0.3], wound_dark: ['#0b0202', '#000000', 0.35], wound_ice: ['#7d8d95', '#000000', 0.55], wound_ash: ['#0a0504', '#8a2206', 0.95], wound_dust: ['#12100d', '#000000', 1] }
 const rooms = new WeakMap<Game, Room>(), roomOf = (g: Game) => { let r = rooms.get(g); if (!r) rooms.set(g, r = { next: 0, left: 0, peak: 0, wounds: new Map(), still: new Map() }); return r }
 const _v = new Vector3(), _w = new Vector3()
 /** Looks in which a shot in a room is an event and not a click. */
@@ -73,19 +76,20 @@ function wounded(g: Game, e: Character, i: any) {
   const R = roomOf(g), k = i.amount / Math.max(1, e.maxHp), left = e.hp / Math.max(1, e.maxHp), D = e.data as any, foe = !e.player
   if (foe && e.alive && i.kind !== 'fall') { // it is thrown off its step, and from a third of its health on drags a leg
     if (k > 0.14) { e.rooted = Math.max(e.rooted, Math.min(0.55, 0.2 + k)); if (i.from instanceof Entity) { const d = _v.copy(e.pos).sub(i.from.pos).setY(0).normalize(); e.push(d.multiplyScalar(Math.min(5, 1.6 + k * 7)).clone()) } }
-    if (left < 0.36 && !D.$limps && e.maxHp < 400) { D.$limps = true; e.speed *= 0.72; e.sprintSpeed *= 0.72; if (e.can('lurch') && e.rest === 'idle') e.rest = 'twitch'; const cry = /screamer|waif/.test(e.modelName) ? 'monster_scream_3' : /drowned|husk|frozen/.test(e.modelName) ? 'zombie_attack_2' : 'monster_growl_3'; if (g.assets.has('sfx', cry)) g.sfx?.(cry, { at: e, volume: 1.3, pitch: 1.35 }) }
+    if (left < 0.36 && !D.$limps && e.maxHp < 400) { D.$limps = true; e.speed *= 0.72; e.sprintSpeed *= 0.72 }
   }
   const at = i.point as Vector3 | undefined; if (!at || i.kind === 'fall' || !g.ui) return; let list = R.wounds.get(e); if (!list) R.wounds.set(e, list = [])
   let bone: Object3D | undefined, near = 0.6; e._ob.updateMatrixWorld(); e._ob.traverse((n: any) => { if (!n.isBone || /finger|thumb|index|middle|ring|pinky|eye|jaw|toe/i.test(n.name)) return; const d = _w.setFromMatrixPosition(n.matrixWorld).distanceTo(at); if (d < near) { near = d; bone = n } }); if (!bone) return
-  const S = R.shapes ??= { geo: new DodecahedronGeometry(1, 1), mat: new MeshStandardMaterial({ color: '#4a0508', roughness: 0.22, metalness: 0, emissive: '#160102' }) }, m = new Mesh(S.geo, S.mat), s = 0.02 + Math.min(0.035, k * 0.09) + fxRng.next() * 0.008, bs = bone.getWorldScale(_v).x || 1
-  bone.attach?.(m); const inner = _w.setFromMatrixPosition(bone.matrixWorld), q = at.clone().lerp(inner, Math.min(0.5, 0.05 / Math.max(0.05, near))); m.position.copy(bone.worldToLocal(q)); m.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), bone.worldToLocal(at.clone()).sub(bone.worldToLocal(inner.clone())).normalize()); m.scale.set(s * (0.8 + fxRng.next() * 0.7), s * (0.9 + fxRng.next()), s * 0.55).divideScalar(bs); m.userData.noCollide = true; bone.add(m); list.push(m); if (list.length > 9) list.shift()!.removeFromParent()
+  const S = R.shapes ??= { geo: new DodecahedronGeometry(1, 1), mats: new Map() }, of = woundOf(e.modelName, !!e.nerves?.beast), [color, glow, rough] = RAW[of]; let mat = S.mats.get(of); if (!mat) S.mats.set(of, mat = new MeshStandardMaterial({ color, roughness: rough, metalness: 0, emissive: glow }))
+  const m = new Mesh(S.geo, mat), s = 0.012 + Math.min(0.022, k * 0.05) + fxRng.next() * 0.006, bs = bone.getWorldScale(_v).x || 1
+  bone.attach?.(m); const inner = _w.setFromMatrixPosition(bone.matrixWorld), q = at.clone().lerp(inner, Math.min(0.5, 0.035 / Math.max(0.05, near))); m.position.copy(bone.worldToLocal(q)); m.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), bone.worldToLocal(at.clone()).sub(bone.worldToLocal(inner.clone())).normalize()); m.scale.set(s * (0.8 + fxRng.next() * 0.7), s * (0.9 + fxRng.next() * 1.2), s * 0.4).divideScalar(bs); m.userData.noCollide = true; bone.add(m); list.push(m); if (list.length > 9) list.shift()!.removeFromParent()
 }
 const POSES: [string, number][] = [['scream', 0.42], ['lunge', 0.38], ['listen', 0.3], ['scared', 0.4], ['stalk', 0.25], ['cry', 0.5], ['lurch', 0.6], ['rush', 0.3], ['crouch', 0.5], ['angry', 0.45], ['fours_idle', 0.4], ['doll_idle', 0.5]]
 /** Those that stand quite still: each caught in another moment, turned to the player once he has looked away. */
 export function deedsTick(g: Game) {
   if (g.clock.tick % 3) return; const R = roomOf(g)
   for (const e of g.entities) {
-    if (!(e instanceof Character) || !e.alive || e.player || !(e.rest === 'frozen' || e.rest === 'idle' && /^real_(frozen|mannequin)/.test(e.modelName)) || (e as any).brain || (e as any).nerves?.statue || e.pacing > 0.1) { const S = e instanceof Character && R.still.get(e); if (S && S.pose && e.pacing > 0.1) { S.pose.ending = true; S.pose = undefined } continue }
+    if (!(e instanceof Character) || !e.alive || e.player || !(e.rest === 'frozen' || e.rest === 'idle' && /^real_(frozen|mannequin)/.test(e.modelName)) || (e as any).brain || (e as any).nerves?.statue || e.pacing > 0.1) { const S = e instanceof Character && R.still.get(e); if (S?.pose) { S.pose.ending = true; S.pose = undefined } continue }
     let S = R.still.get(e); if (!S) R.still.set(e, S = { pose: undefined, unseen: 0, n: e.id, jerk: 0 }); const A = (e as any).anim; if (!A?.play) continue
     const take = () => { const f = 'freeze_' + (1 + (S!.n * 7) % 10), fc = e.can(f) && (e as any).clip(f); if (fc) { S!.pose = A.play({ clip: fc, speed: 0, hold: true, fadeIn: 0.001, w: 1 }); return } for (let j = 0; j < POSES.length; j++) { const [name, at] = POSES[(S!.n * 5 + j) % POSES.length], clip = e.can(name) && (e as any).clip(name); if (clip) { S!.pose = A.play({ clip, t: clip.dur * at, speed: 0, hold: true, fadeIn: 0.001, w: 1 }); return } } }
     if (!A.actions.includes(S.pose) && !e.busy) take()

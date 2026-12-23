@@ -419,6 +419,7 @@ export class Character extends Entity {
     const way = this.nerves?.fall(this._last); this.nerves?.cry('die'); this.addTag('corpse'); this.wish.set(0, 0, 0); this.rooted = 1e9; this.anim.stop(undefined, 0.08); this.watching = undefined
     if (this.body) for (const c of this.body.colliders) c.setEnabled(false)
     const stay = this.opts.corpse ?? (this.nerves ? 45 : 4), move = way ?? 'die'; if (this.can(move)) this.play(move, { hold: true, fade: 0.08 }); if (this.nerves) { const t = this.can(move) ? this.timing(move).seconds : 1, at = move === 'fall_knees' || move === 'fall_sit' ? t * 0.9 : t * 0.72; this.g.after(at, () => { if (this.alive) return; this.nerves!.thud() }) }
+    if (this.nerves && this.opts.corpse === undefined) { const old = this.g.entities.filter((e): e is Character => e instanceof Character && !e.alive && !!e.nerves && e.opts.corpse === undefined && e !== this && !e.data.$stays); if (old.length > 7) old[0].remove() }
     if (stay <= 0) { this.remove(); return }
     this.g.after(stay, () => { if (!this.alive && !this.data.$stays) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (!this.alive && !this.data.$stays) this.remove() } }) })
   }

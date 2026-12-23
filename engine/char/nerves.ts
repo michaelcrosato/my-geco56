@@ -5,7 +5,7 @@ import { angleTo, clamp, damp, fxRng, noise2, smooth, yawOf } from '../core/math
 import type { Entity, Hurt } from '../core/entity'
 import type { Character } from './character'
 import { check, warn } from '../core/errors'
-import { PEOPLE, THROATS, type Throat, type Voice } from './throats'
+import { PEOPLE, THROATS, woundOf, type Throat, type Voice } from './throats'
 
 /** Those who only move when nobody looks. */
 export interface StatueOptions {
@@ -53,7 +53,11 @@ export class Nerves {
   /** What is heard of it with every step, besides the floor. */
   tread(volume = 1) { const t = this.throat?.step; if (t && this.c.g.assets.has('sfx', t[0])) this.c.g.sfx?.(t[0], { at: this.c, volume: t[2] * volume, pitch: t[1] * (0.85 + fxRng.next() * 0.3) }) }
   /** Down with all its weight. */
-  thud() { const c = this.c, g = c.g; g.fx?.('thud', c.pos, { scale: clamp(c.height / 1.8, 0.7, 1.4) }); g.sfx?.(fxRng.pick(['body_fall_1', 'body_fall_2']), { at: c, volume: 0.9, pitch: clamp(1.8 / c.height, 0.7, 1.3) }); if (g.player?.entity && c.dist(g.player.entity) < 6 && c.height > 2) g.shake?.(0.12, c.pos) }
+thud() {
+    const c = this.c, g = c.g, me = g.player?.entity; if (!g.fx) return; const heart = c.part('chest') ?? c.pos, at = new Vector3(heart.x, c.pos.y + 0.02, heart.z), wound = woundOf(c.modelName, this.beast); g.fx('thud', at, { scale: clamp(c.height / 1.8, 0.7, 1.4) })
+    g.sfx?.(fxRng.pick(['body_fall_1', 'body_fall_2']), { at: c, volume: 0.9, pitch: clamp(1.8 / c.height, 0.7, 1.3) }); if (me && c.dist(me) < 6 && c.height > 2) g.shake?.(0.12, c.pos); if (c.alive) return
+    if (wound === 'blood' || wound === 'wound_dark') g.after(0.5, () => { if (!c.alive) g.fx('pool', at, { scale: clamp(c.height / 1.8, 0.6, 1.3), color: wound === 'blood' ? undefined : '#120302' }) }); else g.fx(wound, at.setY(at.y + 0.15), { dir: [0, 1, 0], sfx: false })
+  }
   rise() { this.fallen = false }
   /** Which way it goes down: from where the blow came, how fast it was, and not as the one before it. */
   fall(i?: Hurt): string | undefined {

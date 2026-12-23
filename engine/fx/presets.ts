@@ -16,6 +16,12 @@ const glints = (color: string, count: number, r: number, size: number, o: L = {}
 /** Points of light that drift. */
 const motes = (color: string | string[], o: L): L => ({ sprite: 'dot', life: [0.8, 1.6], size: [[0, 0.03], [0.2, 0.07], [1, 0.02]], power: [[0, 4], [0.7, 3], [1, 0]], color, drag: 1.2, swirl: 5, ...o })
 const pieces = (mesh: L['mesh'], color: string | string[], count: number, size: number, speed: FxRange, o: L = {}): L => ({ mesh, count, size, ...(Array.isArray(color) ? { colors: color } : { color }), life: [1.1, 2], go: 'up', spread: 1.7, speed, keep: true, ...o })
+// What comes out of realistic bodies: small, dark and soon on the floor. Nothing round, nothing bright.
+const mistOf = (color: string, a: number): L => ({ sprite: 'wisp', count: 6, go: 'dir', spread: 0.9, speed: [0.4, 2.6], drag: 5, life: [0.25, 0.6], size: [0.08, 0.42], color, alpha: [[0, a], [1, 0]] })
+const dustOf = (color: string, a: number): L => ({ sprite: 'wisp', count: 4, go: 'dir', spread: 0.8, speed: [0.1, 0.5], gravity: 0.5, drag: 2, life: [1.2, 2.4], size: [0.14, 0.6], color, alpha: [[0, 0], [0.15, a], [0.5, a * 0.5], [1, 0]] })
+const dropsOf = (color: string, stain: string, count: number, size = 0.014): L => ({ sprite: 'drop', count, turn: 'along', stretch: 0.012, tall: 1.4, go: 'dir', spread: 1.3, speed: [1, 4.6], lift: [0.1, 1.5], gravity: 17, drag: 0.6, life: [0.8, 1.4], size, vary: 0.6, color, alpha: 1, land: { decal: 'splat', size: size * 16, vary: 0.8, life: [40, 60], color: stain, alpha: [[0, 0.95], [0.9, 0.85], [1, 0]] } })
+const chipsOf = (mesh: 'splinter' | 'rock', count: number, size: number, color: string[]): L => ({ mesh, count, size, vary: 0.8, color, go: 'dir', spread: 1.5, speed: [1, 4.4], life: [14, 22] })
+const grainsOf = (color: string, count: number, power?: number): L => ({ sprite: 'dot', count, go: 'dir', spread: 1.6, speed: [0.8, 3.6], gravity: 9, drag: 1.2, life: [0.35, 0.9], size: 0.012, vary: 0.6, color, alpha: [[0, 0.9], [0.7, 0.7], [1, 0]], ...(power ? { power } : {}) })
 const scorch = (size: number, seconds = 14): L => ({ decal: 'scorch', size: [size * 0.75, size], life: seconds, alpha: [[0, 0], [0.01, 0.9], [0.7, 0.8], [1, 0]], color: '#0d0b0a', keep: true })
 const FADE: FxCurve = [[0, 0], [0.12, 1], [0.6, 1], [1, 0]]
 const SMOKE = ['#453b37', '#6b625d', '#8a837f'], FIRE = { core: '#ffbe3c', deep: '#f2380a' }, HOT = ['#ffa83a', '#ff6a14', '#ff2f06'], PARTY = ['#ff4d6d', '#ffd23f', '#3ddc97', '#4cc9f0', '#b27bff', '#ff8c42']
@@ -309,52 +315,32 @@ export const PRESETS = {
     ],
   },
   blood: {
-    about: 'Dark drops that stain the ground for a minute. Friendly looks show stars instead', sfx: 'splat', color: '#6a0a0e',
-    layers: [
-      { sprite: 'puff', count: 5, go: 'dir', spread: 1.1, speed: [0.5, 2.4], drag: 5, life: [0.3, 0.7], size: [0.12, 0.6], color: ['#4e070a', '#2c0406'], alpha: [[0, 0.75], [1, 0]], wear: [0.02, 0.8] },
-      { sprite: 'drop', count: 16, turn: 'along', stretch: 0.02, tall: 1.6, go: 'dir', spread: 1.5, speed: [1.4, 5.2], lift: [0.2, 1.6], gravity: 17, drag: 0.5, life: [0.8, 1.4], size: 0.045, vary: 0.7, color: '#5a070b', alpha: 1, land: { decal: 'splat', size: 0.26, vary: 0.7, life: [40, 60], color: '#2c0406', alpha: [[0, 0.95], [0.9, 0.85], [1, 0]] } },
-    ],
+    about: 'Dark drops that stain the ground for a minute. Friendly looks show stars instead', sfx: 'splat', color: '#4a0609',
+    layers: [mistOf('#1c0506', 0.42), dropsOf('#1e0406', '#2c0406', 22, 0.009), dropsOf('#1e0406', '#2c0406', 6, 0.017)],
   },
   wound_dark: {
-    about: 'What comes out of realistic creatures: old, nearly black blood and a little dust', sfx: 'splat', color: '#2a0a08',
-    layers: [
-      { sprite: 'puff', count: 5, go: 'dir', spread: 1.1, speed: [0.5, 2.4], drag: 5, life: [0.3, 0.7], size: [0.12, 0.6], color: ['#2a0a08', '#160504'], alpha: [[0, 0.75], [1, 0]], wear: [0.02, 0.8] },
-      { sprite: 'drop', count: 14, turn: 'along', stretch: 0.02, tall: 1.6, go: 'dir', spread: 1.5, speed: [1.4, 5.2], lift: [0.2, 1.6], gravity: 17, drag: 0.5, life: [0.8, 1.4], size: 0.045, vary: 0.7, color: '#260806', alpha: 1, land: { decal: 'splat', size: 0.26, vary: 0.7, life: [40, 60], color: '#120302', alpha: [[0, 0.95], [0.9, 0.85], [1, 0]] } },
-      { sprite: 'puff', count: 3, go: 'dir', spread: 0.8, speed: [0.1, 0.6], gravity: 0.7, drag: 2, life: [1, 2], size: [0.16, 0.6], color: '#5a5048', alpha: [[0, 0.3], [0.4, 0.15], [1, 0]], wear: [0.1, 0.8] },
-    ],
+    about: 'What comes out of realistic creatures: old, nearly black blood and a little dust', sfx: 'splat', color: '#1c0705',
+    layers: [mistOf('#140807', 0.42), dropsOf('#100403', '#120302', 20, 0.009), dropsOf('#100403', '#120302', 6, 0.017), dustOf('#4a423b', 0.16)],
   },
   wound_ice: {
-    about: 'A frozen body is hit: splinters and powder of ice that stay on the floor', sfx: 'ice_crack_1', color: '#aebcc2',
-    layers: [
-      { sprite: 'puff', count: 6, go: 'dir', spread: 1.1, speed: [0.5, 2.4], drag: 5, life: [0.3, 0.7], size: [0.12, 0.6], color: ['#aebcc2', '#8b9aa1'], alpha: [[0, 0.6], [1, 0]], wear: [0.02, 0.8] },
-      { mesh: 'splinter', count: 12, size: 0.07, vary: 0.7, color: ['#c3d0d5', '#8fa2ab'], go: 'dir', spread: 1.5, speed: [1.2, 4.6], life: [14, 22] },
-      { mesh: 'rock', count: 9, size: 0.04, vary: 0.7, color: ['#a9b9c0', '#5d6d75'], go: 'dir', spread: 1.5, speed: [1.2, 4.6], life: [14, 22] },
-      { sprite: 'puff', count: 5, go: 'dir', spread: 0.8, speed: [0.1, 0.6], gravity: 0.7, drag: 2, life: [1, 2], size: [0.16, 0.6], color: '#b4c0c5', alpha: [[0, 0.4], [0.4, 0.2], [1, 0]], wear: [0.1, 0.8] },
-    ],
+    about: 'A frozen body is hit: splinters and powder of ice that stay on the floor', sfx: 'ice_crack_1', color: '#7f8b90',
+    layers: [mistOf('#7f8b90', 0.3), chipsOf('splinter', 12, 0.05, ['#8d9ca2', '#5e7079']), chipsOf('rock', 16, 0.022, ['#8697a0', '#4d5c64']), grainsOf('#a9b7bd', 26), dustOf('#79858a', 0.2)],
   },
   wound_ash: {
     about: 'A burnt body is hit: flakes of char, ash that sinks, a few embers', sfx: 'break_wood', color: '#2a2421',
-    layers: [
-      { sprite: 'puff', count: 6, go: 'dir', spread: 1.1, speed: [0.5, 2.4], drag: 5, life: [0.3, 0.7], size: [0.12, 0.6], color: ['#3a332f', '#1a1614'], alpha: [[0, 0.8], [1, 0]], wear: [0.02, 0.8] },
-      { mesh: 'splinter', count: 10, size: 0.05, vary: 0.7, color: ['#1c1715', '#38302b'], go: 'dir', spread: 1.5, speed: [1.2, 4.6], life: [14, 22] },
-      { mesh: 'rock', count: 7, size: 0.04, vary: 0.7, color: ['#17130f', '#2e2622'], go: 'dir', spread: 1.5, speed: [1.2, 4.6], life: [14, 22] },
-      sparks(['#ff9a4a', '#c8401a'], 4, [1, 3.4], { go: 'dir', spread: 1.4 }),
-      { sprite: 'puff', count: 6, go: 'dir', spread: 0.8, speed: [0.1, 0.6], gravity: 0.7, drag: 2, life: [1, 2], size: [0.16, 0.6], color: '#4a423d', alpha: [[0, 0.5], [0.4, 0.25], [1, 0]], wear: [0.1, 0.8] },
-    ],
+    layers: [mistOf('#1f1a18', 0.5), chipsOf('splinter', 12, 0.036, ['#1c1715', '#2c2622']), chipsOf('rock', 12, 0.022, ['#17130f', '#2e2622']), grainsOf('#ff7a30', 7, 2.4), dustOf('#3a332f', 0.3)],
   },
   wound_dust: {
-    about: 'A doll or a statue is hit: chips and dust of plaster', sfx: 'impact_stone', color: '#a89e8e',
-    layers: [
-      { sprite: 'puff', count: 6, go: 'dir', spread: 1.1, speed: [0.5, 2.4], drag: 5, life: [0.3, 0.7], size: [0.12, 0.6], color: ['#b3a999', '#8d8373'], alpha: [[0, 0.7], [1, 0]], wear: [0.02, 0.8] },
-      { mesh: 'rock', count: 12, size: 0.045, vary: 0.7, color: ['#b0a594', '#857a69'], go: 'dir', spread: 1.5, speed: [1.2, 4.6], life: [14, 22] },
-      { sprite: 'puff', count: 5, go: 'dir', spread: 0.8, speed: [0.1, 0.6], gravity: 0.7, drag: 2, life: [1, 2], size: [0.16, 0.6], color: '#a89e8e', alpha: [[0, 0.4], [0.4, 0.2], [1, 0]], wear: [0.1, 0.8] },
-    ],
+    about: 'A doll or a statue is hit: chips and dust of plaster', sfx: 'impact_stone', color: '#7d7468',
+    layers: [mistOf('#7d7468', 0.3), chipsOf('rock', 16, 0.026, ['#8f8575', '#5f574b']), grainsOf('#9a9080', 18), dustOf('#6f675b', 0.24)],
   },
   thud: {
-    about: 'A heavy body meets the floor: dust pressed out low at its sides', where: 'feet', color: '#8a8073',
-    layers: [
-      { sprite: 'puff', count: 12, go: 'flat', speed: [0.6, 1.9], drag: 3.4, life: [0.7, 1.5], size: [0.16, 0.75], color: '#8a8073', alpha: [[0, 0.34], [0.4, 0.2], [1, 0]], wear: [0.05, 0.8], r: 0.35 },
-    ],
+    about: 'A heavy body meets the floor: dust pressed out low at its sides', where: 'feet', color: '#6b6359',
+    layers: [{ sprite: 'wisp', count: 16, go: 'flat', speed: [0.8, 2.3], drag: 3.2, life: [0.9, 1.9], size: [0.2, 0.95], color: '#5a534a', alpha: [[0, 0], [0.12, 0.2], [0.5, 0.1], [1, 0]], r: 0.35 }],
+  },
+  pool: {
+    about: 'A dark pool that spreads slowly under who lies there, and stays for a minute', where: 'feet', color: '#2c0406',
+    layers: [{ decal: 'splat', size: [[0, 0.2], [0.08, 0.75], [0.25, 1.15], [1, 1.25]], life: [48, 56], color: '#2c0406', alpha: [[0, 0], [0.01, 0.95], [0.92, 0.9], [1, 0]] }, { decal: 'splat', size: [[0, 0.1], [0.12, 0.5], [0.3, 0.8], [1, 0.85]], delay: 0.5, life: [47, 55], color: '#1a0203', alpha: [[0, 0], [0.01, 0.95], [0.92, 0.9], [1, 0]] }],
   },
   goo: {
     about: 'Slime, paint or juice splatters. Give a colour', sfx: 'splat', color: '#7bd621',
