@@ -4,6 +4,7 @@ import { bamboo, bush, cactus, crystals, lily, log, merge, mushroom, palm, pine,
 
 export interface Species {
   /** Builds one variant at one level of detail (0 is nearest). */ make: (variant: number, lod: number) => BufferGeometry
+  /** @internal a library model, not grown here */ model?: boolean
   /** How many different shapes there are. */ variants?: number
   /** Which surface: 'flora', 'stone' (like the cliffs around it) or 'crystal'. */ skin?: 'flora' | 'stone' | 'crystal'
   /** Radius of the part that stops people, 0 for none. */ solid?: number; /** Its height. */ high?: number; /** Solid in its real shape (rocks). */ hull?: boolean

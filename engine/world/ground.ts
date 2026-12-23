@@ -100,7 +100,7 @@ vec3 rockBands( float y, vec2 xz, Spot s ) { float v = y * 0.42 + ( s.a.r - 0.5 
 const col = (s: string) => { const c = new Color(s); return new Vector3(c.r, c.g, c.b) }
 /** Paints layers of ground into two stacks of pictures: colour with height, and slope with roughness and shade. */
 export function paintLayers(g: Game, L: (Layer | undefined)[], toy = false): { a: Texture; b: Texture } {
-  const q = g.render.quality, low = q.name === 'low', size = 512, none = L[0]!
+  const q = g.render.quality, low = q.name === 'low', none = L[0]!, size = !low && L.some((l) => l?.keep === 1 && g.assets.has('texture', `${l.mat}/color`)) ? 1024 : 512 /* scans have more to show than paint */
   const lib = L.map((l) => l?.mat && g.assets.has('texture', `${l.mat}/color`) ? { c: g.assets.texture(`${l.mat}/color`), n: g.assets.has('texture', `${l.mat}/normal`) ? g.assets.texture(`${l.mat}/normal`) : null, o: g.assets.has('texture', `${l.mat}/orm`) ? g.assets.texture(`${l.mat}/orm`) : null } : null)
   const paint = paintGlsl(L.map((l) => (l ?? none).paint))
   let a = bakeArray(g, {

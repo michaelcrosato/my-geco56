@@ -21,6 +21,7 @@ import { patchSource } from './patch'
 import { Plants, type PlantRule, type Taken } from './plants'
 import { SPECIES } from './species'
 import { Terrain } from './terrain'
+import { REAL, REAL_NAMES, realBiome } from './real'
 import { Ripples } from './ripples'
 import { installBoard } from './board'
 export { Board } from './board'
@@ -79,8 +80,8 @@ export interface WorldOptions {
   motes?: boolean
   /** Set false to leave the background sound alone. */
   ambience?: boolean
-  /** 'hero' is painterly; 'toy' is plain and rounded, to go with toy_ and low_ models. */
-  style?: 'hero' | 'toy'
+  /** 'hero' is painterly; 'real' is photo-scanned, to go with real_ people and things (forest, pinewood, autumn, snow, tundra, swamp, farmland, beach, desert, canyon, graveyard); 'toy' is plain and rounded, to go with toy_ and low_ models. */
+  style?: 'hero' | 'real' | 'toy'
 }
 export interface GroundOptions {
   /** The open ground. */ ground?: string
@@ -147,7 +148,7 @@ class World extends Scenery {
   private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null
 
   constructor(readonly g: Game, o: WorldOptions) {
-    const name = o.biome ?? 'meadow', b = pickNamed(BIOMES, name, 'biome', 'g.world'), clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
+    const real = o.style === 'real', name = o.biome ?? (real ? 'forest' : 'meadow'), painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
     const size = o.size ?? 200; if (!(size >= 40 && size <= 1200)) fail(`g.world(): size ${size} is out of range.`, 'Use 40 to 1200 metres; 200 is a good size to walk, 500 to drive.')
     let seed = 2166136261; for (const c of `${o.seed ?? g.seed}/${name}`) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0
     const terrain = new Terrain(g, size), level = o.water === false ? null : typeof o.water === 'number' ? o.water : b.level, spec = o.paths ? o.paths.map((p, i) => { if (!Array.isArray(p) || p.length < 2) fail(`g.world(): paths[${i}] needs at least two points.`, 'Example: paths: [[[0, 0], [20, 10], [40, 0]]].'); return p.map((q) => { const v = toVec(q, new Vector3(), undefined, 'path'); return { x: v.x, z: v.z } }) }) : undefined
@@ -158,7 +159,7 @@ class World extends Scenery {
     this.timing = timing; this.biome = name; this.def = b; this.size = size; this.seed = seed; this.terrain = terrain; this.land = land; this.ground = ground; this.levels = level; this.quality = g.render.quality.name; this.grassAmount = o.grass ?? 1
     this.root.name = 'world'; g.scene.add(this.root); this.root.add(terrain.build(ground.material))
     if (o.landmarks !== false) this.raise(Array.isArray(o.landmarks) ? o.landmarks : b.sights, Array.isArray(o.landmarks)); for (const f of land.o.flat ?? []) this.plants.take({ x: f.x, z: f.z, r: f.r + 0.5, site: true }); lap('landmarks', timing)
-    const small = (r: PlantRule) => r.per * ([r.what].flat().every((w) => (SPECIES[w].room ?? 0.4) < 0.95) ? o.details ?? 1 : o.trees ?? 1); if (b.frame && (o.trees ?? 1) > 0) this.plants.frame(b.frame, 5, land, seed); this.plants.grow(b.plants.map((r) => ({ ...r, per: small(r) })), land, seed, 1); lap('plants', timing)
+    const small = (r: PlantRule) => r.per * ([r.what].flat().every((w) => (this.plants.look(w)?.room ?? 0.4) < (real ? 0.79 : 0.95)) ? o.details ?? 1 : o.trees ?? 1); if (b.frame && (o.trees ?? 1) > 0) this.plants.frame(b.frame, 5, land, seed); this.plants.grow(b.plants.map((r) => ({ ...r, per: small(r) })), land, seed, 1); lap('plants', timing)
     terrain.finish(); ground.paintMap(); lap('finish', timing)
     this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode, snow: b.peaks })); lap('horizon', timing)
     this.sow(o.details ?? 1)
@@ -347,6 +348,12 @@ class World extends Scenery {
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(1); this.shine() }
   }
   dispose() { const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; this.lamp?.remove(); this.terrain.uniforms.tShine.value?.dispose(); for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
+}
+/** The landscape in scanned things, if there is one and the file has them. */
+function scanned(g: Game, name: BiomeName, b: BiomeDef): BiomeDef {
+  const r = REAL[name] ?? fail(`g.world(): there is no 'real' ${name}.`, `Those with style: 'real' are ${REAL_NAMES.join(', ')}. Or leave the style out: ${name} is painted then.`), has = (n: string) => !/^real_/.test(n) || g.assets.has('model', n)
+  if (!r.plants.some((p) => [p.what].flat().some((n) => /^real_/.test(n) && has(n)))) fail(`g.world(): the file has nothing for a real ${name}.`, `Write both words in quotes in one call, so that the build packs them: g.world({ biome: '${name}', style: 'real' }). For a name put together while running: assets: ['real_*'] is far too much; name the biomes in assets instead.`)
+  return realBiome(b, { ...r, frame: r.frame?.filter(has), plants: r.plants.map((p) => ({ ...p, what: [p.what].flat().filter(has) })).filter((p) => p.what.length) })
 }
 /** The biome's ground with some layers taken from the material library. */
 function dressed(g: Game, spec: GroundSpec, m: GroundOptions): GroundSpec {

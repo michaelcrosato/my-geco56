@@ -200,7 +200,7 @@ async function buildPack(id) {
   if (def.fbx) convert(id, pack.files(def.fbx))
   if (!arg('only')) for (const d of ['models', 'textures']) fs.rmSync(path.join(ROOT, 'assets', d, id), { recursive: true, force: true })
   await (def.build ? def.build(pack, plain) : plain(pack, def))
-  const models = Object.values(pack.assets), bytes = models.reduce((n, m) => n + m.b, 0), tb = Object.values(pack.tex.assets).reduce((n, m) => n + m.b, 0)
+  const models = Object.values(pack.assets), bytes = models.reduce((n, m) => n + m.b, 0), tb = Object.values(pack.tex.assets).reduce((n, m) => n + (m.b ?? 0), 0)
   for (const a of Object.values(pack.tex.assets)) a.src = def.credit
   fs.mkdirSync(OUT, { recursive: true }); if (!arg('only')) fs.writeFileSync(path.join(OUT, id + '.json'), JSON.stringify({ family: def.family, credit: def.credit, assets: { ...pack.tex.assets, ...pack.assets } }))
   else { const f = path.join(OUT, id + '.json'), old = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { family: def.family, credit: def.credit, assets: {} }; Object.assign(old.assets, pack.tex.assets, pack.assets); fs.writeFileSync(f, JSON.stringify(old)) }

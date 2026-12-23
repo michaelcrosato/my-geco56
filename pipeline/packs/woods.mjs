@@ -5,6 +5,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { Bough, sheet, sprites } from '../lib/boughs.mjs'
 import { rng } from '../lib/leaves.mjs'
+import { Textures } from '../lib/textures.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..'), SRC = path.join(ROOT, '.cache/src/woods'), PAINT = path.join(ROOT, '.cache/models/woods')
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => add(a, b, -1), mul = (a, k) => a.map((x) => x * k), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -100,7 +101,7 @@ class Tree {
           for (let s = 0; s <= sides; s++) { const a = s / sides * Math.PI * 2, n = unit(add(mul(x, Math.cos(a)), y, Math.sin(a))), lobes = foot > 1 ? 1 + (foot - 1) * (0.55 + 0.45 * Math.cos(a * 5 + 1.3)) : 1; this.vert(g, add(p, n, w.rad[i] * lobes), n, s / sides * round, run / tile, w.flare && run < 0.01 ? mul(c, 0.7) : c, sway(p)) }
         }); const W = sides + 1; for (let k = 0; k + 1 < keep.length; k++) for (let s = 0; s < sides; s++) { const a = start + k * W + s; g.idx.push(a, a + 1, a + W + 1, a, a + W + 1, a + W) }
       }
-      const [share, grow] = (o.lod ?? [[1, 1], [0.44, 1.38], [0.15, 2.2]])[level], list = this.cards.filter((c) => c.luck < share && !(c.near && level > 0))
+      const [share, grow] = (o.lod ?? [[1, 1], [0.32, 1.6], [0.12, 2.4]])[level], list = this.cards.filter((c) => c.luck < share && !(c.near && level > 0))
       for (const c of list) {
         const mat = c.bare ? 'bare' : leaf, g = this.geo(mat, level), L = c.size * grow, W = L * (c.wide ?? 1), f = unit(cross(c.side, c.dir)), n = level === 0 ? c.seg ?? 2 : 1, fold = level === 2 ? 0 : c.fold ?? 0.18, across = level === 2 ? [-1, 1] : [-1, 0, 1], u0 = (c.cell % 2) / 2, v0 = (c.cell >> 1) / 2, droop = c.droop ?? 0.1, row = []
         for (let i = 0; i <= n; i++) { const t = i / n, mid_ = add(add(c.at, c.dir, (t - (grow - 1) * 0.12) * L), UP, -droop * t * t * L); for (const s of across) {
@@ -131,7 +132,7 @@ function broad(seed, o) {
 }
 /** Firs and spruces: whorls of drooping boughs on a straight trunk. */
 function conifer(seed, o) {
-  const T = new Tree(seed, { give: 0.4, heart: 0.1, dark: 0.26, thick: 0.3, lod: [[1, 1], [0.6, 1.22], [0.26, 1.7]], ...o }), H = o.tall * T.rand(0.92, 1.08), trunk = T.line([0, -0.25, 0], UP, H + 0.25, 8, { wob: 0.012, up: 0.5 }), top = 0.985; T.branch(trunk, taper(o.r, 0.02, 9, 0.9), 9, 2, 0.35)
+  const T = new Tree(seed, { give: 0.4, heart: 0.1, dark: 0.26, thick: 0.3, lod: [[1, 1], [0.5, 1.3], [0.22, 1.8]], ...o }), H = o.tall * T.rand(0.92, 1.08), trunk = T.line([0, -0.25, 0], UP, H + 0.25, 8, { wob: 0.012, up: 0.5 }), top = 0.985; T.branch(trunk, taper(o.r, 0.02, 9, 0.9), 9, 2, 0.35)
   let a = T.rand(0, 6), h = o.from * H; while (h < H * top) {
     const t = (h - o.from * H) / (H * (top - o.from)), R = o.wide * (1 - t) ** 0.82 * mix(0.75, 1, smooth(0, 0.12, t)) + 0.25, n = Math.round(mix(o.whorl ?? 6, 3.4, t)); for (let i = 0; i < n; i++) {
       a += 6.283 / n + T.rand(-0.25, 0.25); if (T.r() < (o.gaps ?? 0.08)) continue; const L = R * T.rand(0.72, 1.12), up = mix(-0.32 - (o.sag ?? 0.12), 0.55, t ** 1.4) + T.rand(-0.12, 0.12), d = unit([Math.cos(a), up, Math.sin(a)]), { p } = along(trunk, (h + 0.25 + T.rand(-0.12, 0.12)) / (H + 0.25)), side = unit(cross(d, UP)), sway = T.rand(-0.35, 0.35), tilt = (s, k) => unit(add(s, UP, k))
@@ -175,6 +176,12 @@ export default {
   async build(pack) {
     const bark = (id, dir, o = {}) => pack.textured(id, { map: `${SRC}/${dir}/color.jpg`, normal: `${SRC}/${dir}/normalgl.jpg`, size: 1024, normalSize: 512, quality: 74, rough: 0.94, ...o }), grey = (sat, k) => (r, g, b) => { const l = r * 0.3 + g * 0.6 + b * 0.1; return [r, g, b].map((v, i) => Math.min(255, (l + (v - l) * sat) * k[i])) }
     const BARK = { bark_oak: ['ambientcg-bark001', { grade: grey(0.8, [0.72, 0.68, 0.6]) }, 1.1], bark_beech: ['ambientcg-bark005', { grade: grey(0.25, [0.66, 0.68, 0.64]) }, 1.3], bark_fir: ['ambientcg-bark014', { grade: grey(0.75, [0.62, 0.56, 0.5]) }, 0.9], bark_dead: ['ambientcg-bark014', { grade: grey(0.2, [0.72, 0.7, 0.68]) }, 0.9] }, tile = { bark_birch: 0.95, bark_scots: 1.1 }
+    // Grounds the material library lacks. Their height goes where the library keeps it, into the third channel of the orm picture.
+    for (const [name, dir, tags, tile, avg] of [['leaves_brown', 'forest_leaves_04', 'leaves litter beech forest floor autumn ground', 2.6, '#6a5136'], ['snow_trodden', 'snow_03', 'snow trodden tracks footprints path winter ground', 2.4, '#b9bec6'], ['mud_tracks', 'muddy_tracks', 'mud tracks ruts wet road ground', 3, '#4a3b2c'], ['forest_soil', 'forest_ground_04', 'soil forest path dirt stones ground', 2.8, '#5e4b38']]) {
+      const t = new Textures(name), src = `${SRC}/polyhaven-${dir}`, arm = await sharp(`${src}/arm.jpg`).resize(1024, 1024).removeAlpha().raw().toBuffer(), height = await sharp(`${src}/height.jpg`).resize(1024, 1024).toColourspace('b-w').extractChannel(0).normalise().raw().toBuffer(); for (let i = 0; i < height.length; i++) arm[i * 3 + 2] = height[i]
+      const orm = path.join(PAINT, name + '_orm.png'); fs.mkdirSync(PAINT, { recursive: true }); await sharp(arm, { raw: { width: 1024, height: 1024, channels: 3 } }).png().toFile(orm); await t.color('color', `${src}/color.jpg`, { quality: 76 }); await t.normal('normal', `${src}/normalgl.jpg`, { quality: 78, size: 1024 }); await t.orm('orm', { orm, size: 512 })
+      Object.assign(pack.tex.assets, t.assets, { [`material:${name}`]: { use: 'ground', tags, src: 'woods', needs: ['color', 'normal', 'orm'].map((k) => `texture:${name}/${k}`), tile, bump: 1, metal: 0, avg, rough: 0.9, height: 'orm.b' } })
+    }
     const only = process.argv.includes('--only') ? new RegExp('^' + process.argv[process.argv.indexOf('--only') + 1].replace(/\*/g, '.*') + '$') : /./
     for (const [name, t] of Object.entries(OF)) {
       if (!t.forms.some((_, i) => only.test(`real_${name}_${i + 1}`))) continue
@@ -193,4 +200,3 @@ export default {
     }
   },
 }
-void fs

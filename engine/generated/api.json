@@ -21639,9 +21639,9 @@
      "doc": "Set false to leave the background sound alone."
     },
     "style": {
-     "type": "'toy' | 'hero'",
+     "type": "'toy' | 'real' | 'hero'",
      "optional": true,
-     "doc": "'hero' is painterly; 'toy' is plain and rounded, to go with toy_ and low_ models."
+     "doc": "'hero' is painterly; 'real' is photo-scanned, to go with real_ people and things (forest, pinewood, autumn, snow, tundra, swamp, farmland, beach, desert, canyon, graveyard); 'toy' is plain and rounded, to go with toy_ and low_ models."
     }
    }
   },

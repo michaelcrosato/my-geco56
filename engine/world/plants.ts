@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, Matrix4, Mesh
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
-import { Rng, noise2, smooth } from '../core/math'
+import { Rng, clamp, noise2, smooth } from '../core/math'
 import { partsOf, type Part } from '../render/batch'
 import { Prop } from './props'
 import { dropPictures, flatPicture } from './far'
@@ -48,15 +48,24 @@ export class Plants {
   get stone() { if (!this._stone) this.mats.push(this._stone = this.rock()); return this._stone }
   /** One plant's geometry, in the style of this world. */
   shape(sp: Species, variant: number, lod: number) { Shape.toy = this.toy; Shape.bare = this.g.render.quality.name === 'low'; try { return sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod) } finally { Shape.toy = Shape.bare = false } }
-  private kind(sp: Species, variant: number): CrowdKind {
+  private kind(sp: Species, variant: number, name = ''): CrowdKind {
+    if (sp.model) { const k = this.model(name); return { ...k, shadow: sp.shadow, far: sp.far ?? k.far, detail: sp.detail ?? k.detail, tinted: true } }
     const m = sp.skin === 'stone' ? { material: this.stone } : sp.skin === 'crystal' ? { material: this.crystal } : this.flora
     const lods = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }
   }
   /** A library model as a crowd: its nodes flattened, its simpler versions as levels of detail. */
   model(name: string): CrowdKind {
     const md = this.g.assets.model(name, 'g.scatter'), parts = partsOf(md.root), n = Math.max(1, ...parts.map((p) => p.lods.length)), lods = Array.from({ length: n }, (_, l) => parts.map((p) => ({ geo: flat(p.lods[Math.min(l, p.lods.length - 1)], p.local), material: p.material as Material })))
-    let r = 0.1; for (const p of lods[0]) { const b = p.geo.boundingSphere!; r = Math.max(r, b.center.length() * 0.5 + b.radius) } const leafy = lods[0].some((p) => (p.material as any).userData.leaf); if (leafy && r > 2.2) return { lods: [...lods.slice(0, 3), [flatPicture(this.g, name, lods[0])]], radius: r, yields: true, flat: r * 9.5, detail: 0.26, far: 420 }
+    let r = 0.1; for (const p of lods[0]) { const b = p.geo.boundingSphere!; r = Math.max(r, b.center.length() * 0.5 + b.radius) } const leafy = lods[0].some((p) => (p.material as any).userData.leaf); if (leafy && r > 2.2) return { lods: [...lods.slice(0, 3), [flatPicture(this.g, name, lods[0])]], radius: r, yields: true, flat: r * 5.6, detail: 0.2, far: 420 }
     return { lods, radius: r, yields: md.meta.col === 'trunk' }
+  }
+  private looks = new Map<string, Species>()
+  /** A library model as something that grows: what it needs to know follows from its size and shape. */
+  look(name: string): Species | undefined {
+    const had = SPECIES[name] ?? this.looks.get(name); if (had) return had; const meta = this.g.assets.meta('model', name); if (!meta) return
+    const [w, h, d] = meta.size ?? [1, 1, 1], wide = Math.max(w, d), tree = meta.col === 'trunk', stone = /rock|boulder|cliff/.test(name), solid = !['none', undefined].includes(meta.col as any), sp: Species = {
+      make: () => { throw new Error(name) }, model: true, skin: stone ? 'stone' : undefined, solid: tree ? (meta as any).trunk?.[0] ?? 0.2 : solid ? wide * 0.4 : 0, high: tree ? h * 0.6 : h, hull: solid && !tree, room: tree ? clamp(wide * 0.2, 0.8, 2.1) : wide * (stone ? 0.4 : 0.32), shadow: h > 0.55, far: tree || wide > 3.5 ? undefined : h > 1 || stone || solid ? 130 : h * wide > 0.12 ? 46 : 30, detail: tree ? undefined : wide > 1.4 ? 0.6 : 0.5, vary: tree ? 0.09 : stone ? 0.06 : 0.12, tilt: tree ? 0 : stone ? 0.7 : 0.8, sink: stone ? h * 0.14 : name.includes('stump') || name.includes('fallen') ? 0.06 : 0 }
+    this.looks.set(name, sp); return sp
   }
   private key(x: number, z: number) { return (Math.floor(x / 8) + 4096) * 8192 + Math.floor(z / 8) + 4096 }
   /** Marks ground as taken. */
@@ -86,19 +95,19 @@ export class Plants {
   }
   /** Sets one plant or rock down. */
   put(name: string, x: number, z: number, rng: Rng, o: { scale?: number; yaw?: number; solid?: boolean; variant?: number; y?: number } = {}): Taken {
-    const sp = SPECIES[name]; if (!sp) fail(`There is no plant called "${name}".`, 'See ./geco docs world for the list.')
+    const sp = this.look(name)!; if (!sp) fail(`There is no plant called "${name}".`, 'See ./geco docs world for the list.')
     const luck = o.variant ?? rng.int(0, (sp.variants ?? 1) - 1), v = this.plain ? 0 : luck, scale = o.scale ?? 1, y = o.y ?? this.terrain.height(x, z), yaw = o.yaw ?? Math.round(rng.next() * 6283) / 1000
     _q.setFromAxisAngle(UP, yaw); if (sp.tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - sp.tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) }
     const w = scale * (1 + (rng.next() - 0.5) * 0.12); _m.compose(_p.set(x, y - (sp.sink ?? 0) * scale, z), _q, _s.set(w, scale, w))
     const k = sp.vary ?? 0, a = rng.next() - 0.5, b = rng.next() - 0.5, tint: [number, number, number] = [1 + (a * 2 + b * 0.8) * k, 1 + a * 1.6 * k, 1 + (a - b * 1.2) * k]
-    const item = this.crowd.add(`${name}/${v}`, () => this.kind(sp, v), _m, tint), t: Taken = { x, z, r: (sp.room ?? 0.4) * scale, item, sink: (sp.sink ?? 0) * scale, tree: !!sp.solid && !sp.hull && sp.skin === undefined, rock: sp.skin === 'stone' }
+    const item = this.crowd.add(`${name}/${v}`, () => this.kind(sp, v, name), _m, tint), t: Taken = { x, z, r: (sp.room ?? 0.4) * scale, item, sink: (sp.sink ?? 0) * scale, tree: !!sp.solid && !sp.hull && sp.skin === undefined, rock: sp.skin === 'stone' }
     if (o.solid !== false && (sp.solid || sp.hull)) t.body = this.collide(sp, name, v, scale, w, y)
     return this.take(this.kindle(t, sp, scale))
   }
   private hulls = new Map<string, Float32Array>()
   private collide(sp: Species, name: string, v: number, scale: number, w: number, y: number) {
     const R = this.g.physics.R; let d
-    if (sp.hull) { const k = `${name}/${v}`; let pts = this.hulls.get(k); if (!pts) { const a = this.shape(sp, v, 2).attributes.position; this.hulls.set(k, pts = new Float32Array(a.array as any)) } const p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
+    if (sp.hull) { const k = `${name}/${v}`; let pts = this.hulls.get(k); if (!pts) { const m = sp.model ? this.model(name).lods : null, a = (m ? m[m.length - 1][0].geo : this.shape(sp, v, 2)).attributes.position; this.hulls.set(k, pts = new Float32Array(a.array as any)) } const p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
     else { const h = (sp.high ?? 2) * scale / 2; d = R.ColliderDesc.cylinder(h, sp.solid! * scale).setTranslation(_p.x, y + h - 0.2, _p.z) }
     return this.g.physics.addWorld(d, !sp.hull)
   }
@@ -114,7 +123,7 @@ export class Plants {
   /** A few tall ones around the middle, so the first view has something to look past. */
   frame(names: string[], n: number, land: Land, seed: number) {
     const rng = new Rng(`frame/${seed}`), t = this.terrain, low = land.o.level ?? -1e9, turn = rng.next() * 6.283
-    for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) { const a = turn + (i + rng.range(-0.35, 0.35)) / n * 6.283, d = rng.range(11, 19 + k * 0.4), x = Math.round(Math.cos(a) * d * 256) / 256, z = Math.round(Math.sin(a) * d * 256) / 256, name = rng.pick(names), sp = SPECIES[name], size = Math.round(rng.range(0.95, 1.3) * 256) / 256; if ((z > 0 && Math.abs(x) < 5) || t.height(x, z) < low + 0.7 || this.trodden(x, z, 2.2) || !this.free(x, z, (sp.room ?? 1) * size)) continue; this.put(name, x, z, rng, { scale: size }).wild = true; break }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 24; k++) { const a = turn + (i + rng.range(-0.35, 0.35)) / n * 6.283, d = rng.range(11, 19 + k * 0.4), x = Math.round(Math.cos(a) * d * 256) / 256, z = Math.round(Math.sin(a) * d * 256) / 256, name = rng.pick(names), sp = this.look(name)!, size = Math.round(rng.range(0.95, 1.3) * 256) / 256; if ((z > 0 && Math.abs(x) < 5) || t.height(x, z) < low + 0.7 || this.trodden(x, z, 2.2) || !this.free(x, z, (sp.room ?? 1) * size)) continue; this.put(name, x, z, rng, { scale: size }).wild = true; break }
   }
   /** Grows a list of rules over the land, in order: later ones find room between earlier ones. */
   grow(rules: PlantRule[], land: Land, seed: number, amount: number) {
@@ -132,7 +141,7 @@ export class Plants {
         const keep = r.clear ?? 7; if (x * x + z * z < keep * keep) continue
         const y = t.height(x, z); if (!dry && (y - low < up[0] || y - low > up[1])) continue; if (dry && y > up[1]) continue
         t.gradient(x, z, g); const s = Math.sqrt(g.x * g.x + g.z * g.z); if (s < sl[0] || s > sl[1]) continue
-        const sp = SPECIES[name]; if (!sp) fail(`There is no plant called "${name}".`, 'Check the biome table.')
+        const sp = this.look(name)!; if (!sp) fail(`There is no plant called "${name}".`, 'Check the biome table.')
         const p = (r.path ?? 1.2) === 0 ? 0 : Math.max(r.path ?? 1.2, sp.skin === 'stone' ? (sp.room ?? 0) * size * 0.8 : 0); if (p > 0 && out < 4 && this.trodden(x, z, p)) continue
         if (!this.free(x, z, (sp.room ?? 0.4) * size * 0.9)) continue
         this.put(name, x, z, rng, { scale: Math.round(size * 256) / 256, solid: out < 12, y: r.float ? low + 0.035 : undefined }).wild = true
