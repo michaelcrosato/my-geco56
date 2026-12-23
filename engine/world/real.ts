@@ -52,7 +52,7 @@ export const REAL: Partial<Record<BiomeName, RealDef>> = {
   farmland: {
     ground: { layers: { a: S('grass_meadow', '#5c6838', 'grass', 3), b: S('soil_plowed', '#67503a', 'dirt', 4), cliff: S('rock_limestone', '#8a8474', 'rock', 5), path: S('gravel', '#85796a', 'gravel', 2.6), shore: S('mud', '#54442f', 'mud', 3) }, grass: '#68753e', tints: ['#dedccb', '#fff4dc'] },
     plants: [edge([...OAK, ...BIRCH], 120), wood([...OAK, ...BIRCH], 20, { clump: [80, 0.6], clear: 18 }), { what: HAZEL, per: 60, clump: [44, 0.6], scale: [0.7, 1.2], path: 1.5 }, { what: ['real_rock_mossy_1', 'real_rock_mossy_3'], per: 5, scale: [0.4, 0.9] }, { what: TUFT, per: 1400, clump: [20, 0.4], scale: [1, 1.8], path: 0.5 }, { what: ['real_dandelion_1', 'real_dandelion_2'], per: 260, clump: [16, 0.45], scale: [1, 1.5] }],
-    grass: [blades('#a8a860', 0.34, 58), { kind: 'wheat', tall: 0.8, tip: '#bfa56c', density: 42, width: 0.0045, patchy: 1, patch: 1 }], leaf: ['#2c3820', '#5c6a3a'], cover: 0.95, sky: { hdri: 'sky_clouds', motes: [], time: 15.5, weather: 'fair', haze: 0.9 },
+    grass: [blades('#a8a860', 0.34, 16, { width: 0.007 }), { kind: 'wheat', tall: 0.8, tip: '#bfa56c', density: 10, width: 0.007, patchy: 1, patch: 1 }], leaf: ['#2c3820', '#5c6a3a'], cover: 0.95, sky: { hdri: 'sky_clouds', motes: [], time: 15.5, weather: 'fair', haze: 0.9 },
   },
   beach: {
     ground: { layers: { a: S('sand_beach', '#bfa988', 'sand', 3.4), b: S('sand_ripples', '#b8a27e', 'sand', 3.6), cliff: S('rock_limestone', '#8d8676', 'rock', 6), path: S('sand_beach', '#a8936f', 'sand', 3), shore: S('sand_wet', '#8f7c60', 'sand', 4, { rough: 0.55 }) }, tints: ['#efe8da', '#fffaf0'] },

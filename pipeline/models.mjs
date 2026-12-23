@@ -133,7 +133,7 @@ export class Pack {
     const parts = [...new Set(list.map((g) => g.part).filter(Boolean))], glb = write({ meshes, groups: [...new Set([...parts, ...parts.map((p) => pivots[p]?.parent).filter(Boolean)])].map((p) => ({ name: p, at: pivots[p]?.at ?? [0, 0, 0], parent: pivots[p]?.parent })), materials: mats })
     const file = `models/${this.id}/${full}.glb`, abs = path.join(ROOT, 'assets', file); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, glb)
     // what the catalogue says
-    const needs = [...new Set(meshes.flatMap((x) => Object.values(this.materials[x.material.replace(/ both$/, '')].extras ?? {})))].sort().map((t) => 'texture:' + t), size = b.size.map((x) => round(x)), [w, h, d] = size
+    const needs = [...new Set(meshes.flatMap((x) => Object.values(this.materials[x.material.replace(/ both$/, '')].extras ?? {})))].filter((t) => typeof t === 'string').sort().map((t) => 'texture:' + t), size = b.size.map((x) => round(x)), [w, h, d] = size
     const meta = { f: file, t: 'glb', b: glb.length, src: this.def.credit, style: this.def.family, type: o.type ?? 'prop', size, tris: total, col: o.col ?? guessShape(full, size), tags: tagsFor(full, [o.tags, this.def.tags], this.def.family), needs }
     if (b.lo[1] < -0.02 * h || b.lo[1] > 0.02 * h + 0.01) meta.low = round(b.lo[1]) // where its lowest point is, when that is not the ground
     if (errors[0]) meta.lod = errors.filter((e) => e).map((e) => round(Math.max(0.001, e))) // how far, in metres, the simpler versions are off (98 of 100 points): draw one when that is about a pixel
