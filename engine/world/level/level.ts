@@ -13,7 +13,7 @@ import type { MaterialLike } from '../../render/materials'
 import { finishSculpt, Maker } from '../../render/sculpt'
 import { DIRS, isOpen, readMap, rowsOf, type LevelCell, type LevelRoom, type MapText, type Read } from './map'
 import { Shell, type Paint, type Skin } from './shell'
-import { Stills } from './mesh'
+import { Stills, type Still } from './mesh'
 import { nightView, spaceView, Surfaces, type Surf } from './surface'
 import { Glow } from './glow'
 import { addRibs, pillar } from './ribs'
@@ -29,6 +29,8 @@ import { LevelHold } from './hold'
 import { clearWays, Dresser, Space } from './dress'
 import { moreLight, wayOut } from './hang'
 import { CEILING, FURNITURE, WALL } from './furniture'
+import { LevelThing, namedLike } from './things'
+import TOPS from './tops.json'
 import { addFixture, FIXTURES, type LampOptions } from './fixtures'
 import { landOf, siteOf } from './land'
 import { decay } from './grim'
@@ -45,6 +47,8 @@ export interface LevelMapOptions {
   legend?: Record<string, LegendEntry>
   /** What rooms are for, by a letter you put anywhere inside: { L: 'library', T: 'treasure' }. The rest is chosen to suit the style. */
   rooms?: Record<string, string>
+  /** What certainly stands in a room, by its letter in rooms or in the map: { A: ['real_generator', 'real_radio_field'] }. Each thing gets a place that suits it, where one can stand before it; level.thing('generator') finds it. */
+  has?: Record<string, string | string[]>
   /** How worn it is: 0 new, 0.5 used for years, 1 abandoned. Stains, drips, flaking paint, rust, rubble, lamps that fail. Works in every style; asylum, bunker, outpost, plant and manor are worn unless you say so. */
   wear?: number
   /** Blood on the floors, 0 to 1. Default 0. */
@@ -96,7 +100,9 @@ export interface LevelHoldOptions {
   /** What closes archways without a door. Default 'bars'. */
   look?: DoorLook
 }
-export interface PlaceOptions { room?: number; floor?: number; scale?: number; solid?: boolean; low?: boolean; top?: boolean; far?: number; tint?: Color; /** Lies on its side. */ roll?: number; /** Longer or shorter along the wall. */ stretch?: number }
+export interface PlaceOptions { /** Turned, scaled and lifted so that it lies well: x, y, z say where it rests. */ pose?: Pose; /** What it stands on. */ on?: LevelThing;  room?: number; floor?: number; scale?: number; solid?: boolean; low?: boolean; top?: boolean; far?: number; tint?: Color; /** Lies on its side. */ roll?: number; /** Longer or shorter along the wall. */ stretch?: number }
+/** How a thing lies: its size then, how it is turned, and where its origin comes to be. */
+export interface Pose { size: [number, number, number]; k: number; pitch: number; roll: number; lift: number; along: number; aside: number; /** Turned about its own upright axis first. */ spin?: number }
 let surfaces: Surfaces | undefined, carrier: LevelLight | undefined, lit: Level | undefined, blank: WebGLCubeRenderTarget | undefined, blankFor: Game | undefined
 /** Rooms that are meant to be darker than the others. */
 const DARK = new Set(['isolation', 'holding', 'switchroom', 'genshed', 'coldstore', 'attic'])
@@ -114,20 +120,21 @@ export class Level {
   readonly style: Style; readonly rooms: LevelRoom[]; readonly cells: LevelCell[]; readonly doors: Door[] = []
   /** Every lamp that belongs to the place. Change power, color or on. */ readonly lamps: LevelLamp[] = []
   /** Columns, rows and storeys; width, depth and height in metres. */ readonly size: { cols: number; rows: number; floors: number; w: number; d: number; h: number }
+  /** Everything that stands, lies or hangs here: name, room, pos, yaw, top (height of its upper side), size, object; take() removes it. */ readonly things: LevelThing[] = []
   /** Metres per cell. */ readonly cell: number; readonly seed: number | string; readonly origin = new Vector3()
   /** Brightness of everything that belongs to the place: 1 is normal, 0 pitch dark. Fade it with g.tween(level, { power: 0.1 }, 2). */ power = 1
   /** How worn it is, 0 to 1. */ readonly wear: number
   /** @internal */ readonly read: Read; readonly shell: Shell; readonly stills: Stills; readonly glow: Glow; readonly skin: Skin
-  light!: Lighting; private solid: Entity[] = []; private lows: Low[] = []; private panes: SkyPane[] = []; /** @internal */ things: { shape: 'box' | 'drum'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }[] = []; private env?: WebGLCubeRenderTarget; private reflections = 0.3; private roof?: Entity; private used: Set<string> = new Set(); /** @internal Milliseconds it took to build. */ ms: Record<string, number> = {}
+  light!: Lighting; private solid: Entity[] = []; private lows: Low[] = []; private panes: SkyPane[] = []; /** @internal */ bulk: { shape: 'box' | 'drum'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }[] = []; private block?: Entity; private freed: Low[] = []; private env?: WebGLCubeRenderTarget; private reflections = 0.3; private roof?: Entity; private used: Set<string> = new Set(); /** @internal Milliseconds it took to build. */ ms: Record<string, number> = {}
 
   /** Under the open sky. */ readonly outdoors: boolean
   constructor(readonly g: Game, map: MapText, readonly o: LevelMapOptions) {
     const S0 = surfacesOf(g), style = this.style = pickNamed(STYLES, o.style ?? 'dungeon', 'style', 'g.level'), t0 = performance.now(), T = (name: string) => { const t = performance.now(); this.ms[name] = Math.round(t - last); last = t }; let last = t0
     const lack = [style.skin.floor, style.skin.wall[0].s].find((x) => !S0.has(x)); if (lack) fail(`g.level: the style '${o.style ?? 'dungeon'}' is not in this build.`, `The build packs the styles it finds in quotes in your code. Write g.level(map, { style: '${o.style ?? 'dungeon'}' }), or list the styles you choose from: const STYLES = ['${o.style ?? 'dungeon'}', …].`)
     this.seed = o.seed ?? g.seed; this.wear = clamp(o.wear ?? (style as Style).wear ?? 0); for (const [n, v] of Object.entries({ wear: o.wear, blood: o.blood, mould: o.mould })) if (v !== undefined && !(v >= 0 && v <= 1)) fail(`g.level: ${n} is ${v}.`, `${n} goes from 0 (none) to 1 (as bad as it gets).`); const S = S0, k = this.skin = this.age(this.reskin(style.skin)), C = this.cell = k.cell, legend = o.legend ?? {}, themes = o.rooms ?? {}; if (Array.isArray(themes)) fail('g.level rooms: needs a letter for each room, not a list.', "Write a letter anywhere inside the room on the map and say what it is for: rooms: { L: 'library' }.")
-    for (const l of [...Object.keys(legend), ...Object.keys(themes)]) if ([...l].length !== 1) fail(`g.level: "${l}" in the legend is not a single letter.`, `Use one character per meaning, such as { ${l[0]?.toUpperCase() ?? 'A'}: … }.`)
+    for (const l of [...Object.keys(legend), ...Object.keys(themes), ...Object.keys(o.has ?? {})]) if ([...l].length !== 1) fail(`g.level: "${l}" in the legend is not a single letter.`, `Use one character per meaning, such as { ${l[0]?.toUpperCase() ?? 'A'}: … }.`)
     for (const [l, t] of Object.entries(themes)) if (!THEMES[t]) fail(`g.level: rooms.${l}: there is no kind of room called "${t}".`, suggest(t, [...Object.keys(style.rooms ?? {}), ...ANYWHERE]) || `This style has: ${Object.keys(style.rooms ?? {}).join(', ')}. Every realistic style can have: ${ANYWHERE.join(', ')}.`)
-    const rows = rowsOf(map), how: Parameters<typeof readMap>[1] = { cell: C, rise: k.tall + 0.35, at: this.origin, known: (ch) => ch in legend ? legend[ch] && typeof legend[ch] === 'object' && legend[ch].door ? 'door' : 'floor' : ch in themes ? 'floor' : undefined, closed: !style.outdoors, town: !!style.town }; if (o.at !== undefined || landOf(g)) { const q = landOf(g) ? readMap(rows, how) : undefined; this.origin.copy(siteOf(g, o.at, q ? Math.hypot(q.cols, q.rows) * C / 2 + 0.5 : 1, 'g.level at')) }
+    const rows = rowsOf(map), how: Parameters<typeof readMap>[1] = { cell: C, rise: k.tall + 0.35, at: this.origin, known: (ch) => ch in legend ? legend[ch] && typeof legend[ch] === 'object' && legend[ch].door ? 'door' : 'floor' : ch in themes || ch in (o.has ?? {}) ? 'floor' : undefined, closed: !style.outdoors, town: !!style.town }; if (o.at !== undefined || landOf(g)) { const q = landOf(g) ? readMap(rows, how) : undefined; this.origin.copy(siteOf(g, o.at, q ? Math.hypot(q.cols, q.rows) * C / 2 + 0.5 : 1, 'g.level at')) }
     this.read = readMap(rows, how); this.rooms = this.read.rooms; this.cells = this.read.storeys.flatMap((s) => s.cells.filter((c) => c.kind !== 'void'))
     this.stills = new Stills(g, S); this.glow = new Glow(g); const roofed = o.ceiling ?? !style.outdoors; this.outdoors = this.stills.sun = !roofed; if (!roofed && !style.outdoors) for (const r of this.rooms) r.outside = true; this.theme(themes)
     this.shell = new Shell(this.read, k, this.stills, { ceil: roofed, outside: true, y0: this.origin.y, paint: this.painted(), bare: style.rock ? 'all' : k.pieces ? 'every' : k.panels ? 'walls' : undefined }); this.size = { cols: this.read.cols, rows: this.read.rows, floors: this.read.storeys.length, w: this.read.cols * C, d: this.read.rows * C, h: this.shell.rise * this.read.storeys.length }
@@ -152,6 +159,20 @@ export class Level {
     for (let i = 0; i < 60; i++) { const c = this.g.pick(list), p = new Vector3(c.pos.x + this.g.range(-0.35, 0.35) * this.cell, c.pos.y, c.pos.z + this.g.range(-0.35, 0.35) * this.cell); best ??= c.pos.clone(); if (from && p.distanceTo(from) < (o.away ?? 8)) continue; if (!this.free(p, 0.5)) continue; return p } return best!
   }
   private spaces: Space[] = []
+  /** The thing whose name has this word in it: level.thing('generator'). Say in which room, or near which place, if there are several. An error names what there is. */
+  thing(name: string, o: { room?: LevelRoom | string; near?: Place } = {}): LevelThing {
+    const letter = typeof o.room === 'string' ? o.room : undefined, cell = letter && this.cells.find((c) => c.ch === letter), room = letter ? (cell ? cell.room : undefined) ?? this.rooms.find((r) => r.theme === letter) : o.room as LevelRoom | undefined
+    if (letter && !room) fail(`level.thing('${name}'): there is no room '${letter}'.`, `Give a letter of the map, a room of level.rooms, or what the room is for: ${[...new Set(this.rooms.map((r) => r.theme).filter(Boolean))].join(', ')}.`)
+    const is = namedLike(name), all = this.things.filter((t) => t.here && (!room || t.room.main === room.main)), l = all.filter((t) => is(t.name)); if (l.length) { if (o.near === undefined) return l.find((t) => t.name === name) ?? l.sort((a, b) => b.size[0] * b.size[1] * b.size[2] - a.size[0] * a.size[1] * a.size[2])[0]; const v = toVec(o.near).clone(); return l.sort((a, b) => a.pos.distanceToSquared(v) - b.pos.distanceToSquared(v))[0] }
+    const names = [...new Set(all.map((t) => t.name))].sort(), at = room && this.cells.find((c) => c.room === room && /[A-Za-z0-9]/.test(c.ch))?.ch; return fail(`level.thing('${name}'): nothing with that name stands in ${room ? `the room${room.theme ? ` '${room.theme}'` : ''}` : 'the level'}.`, `${names.length ? `There is: ${names.join(', ')}. ` : ''}To be sure of a thing, ask for it: g.level(map, { has: { ${at ?? 'A'}: ['${this.g.assets.has('model', 'real_' + name) ? 'real_' + name : 'real_generator'}'] } }).`)
+  }
+  /** @internal A copy of a thing as a model of its own. */
+  lift(t: LevelThing): Object3D { const o = new Object3D(), m = t.stills[0]?.m, root = t.name in FURNITURE ? this.furniture(t.name).root.clone(true) : this.g.assets.model(t.name, 'level.thing').root.clone(true); o.add(root); o.name = t.name; if (m) { m.decompose(o.position, o.quaternion, o.scale) } else o.position.copy(t.pos); return o }
+  /** @internal */
+  drop(t: LevelThing) {
+    this.stills.hide(t.stills); if (t.lamp) { t.lamp.on = false; t.lamp.power = 0 } const c = t.solid >= 0 ? this.block?.body?.colliders[t.solid] : undefined; if (c) { c.setEnabled(false); this.g.physics.dirty = true; (this.g as any).nav?.dirty?.(t.pos, Math.hypot(t.size[0], t.size[2]) / 2 + 1) }
+    if (t.low) this.freed.push(t.low); if (!t.base && t.solid >= 0) this.spaces[t.room.floor]?.box(t.pos.x, t.pos.z, t.size[0] / 2, t.size[2] / 2, t.yaw, -4); this.things.splice(this.things.indexOf(t), 1)
+  }
   /** Is there room to stand at a place? */
   free(p: Place, r = 0.4) { const v = toVec(p), c = this.under(p); return !!c && !(this.spaces[c.floor]?.box(v.x, v.z, r, r, 0)! & 5) }
   /** Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls. */
@@ -232,9 +253,17 @@ export class Level {
     const rng = new Rng(`${this.seed}/rooms`), left = { ...this.style.rooms }; for (const c of this.read.marks) if (c.ch in themes && c.room) c.room.theme = themes[c.ch]
     for (const r of [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)) { if (r.outside && this.style.town) { r.theme ||= 'outside'; continue } r.theme ||= r.kind === 'corridor' ? this.style.corridor ?? '' : Object.keys(left).length ? rng.weighted(left) : ''; if (left[r.theme]) left[r.theme] *= this.style.wear ? 0.01 : 0.3 }
   }
+  /** What the game wants to stand in each room. */
+  private wanted(): Map<LevelRoom, string[]> {
+    const out = new Map<LevelRoom, string[]>(); for (const [l, names] of Object.entries(this.o.has ?? {})) {
+      const c = this.read.marks.find((c) => c.ch === l && c.room); if (!c) fail(`g.level has.${l}: there is no "${l}" in a room of the map.`, `Write the letter anywhere inside the room, and say what it is for: rooms: { ${l}: '${Object.keys(this.style.rooms ?? {})[0] ?? 'store'}' }.`)
+      for (const n of [names].flat()) { if (typeof n !== 'string') fail(`g.level has.${l} is ${JSON.stringify(names)}.`, "Give names of things: has: { A: ['real_generator', 'real_radio_field'] }."); if (!(n in FURNITURE)) this.g.assets.need('model', n, `g.level has.${l}`) } out.set(c.room!.main, [...out.get(c.room!.main) ?? [], ...[names].flat()])
+    }
+    return out
+  }
   private furnish(themes: Record<string, string>) {
-    const k = this.skin, want = this.o.dress ?? 1
-    this.read.storeys.forEach((s, f) => { const sp = new Space(this.shell.lattices[f]); this.spaces.push(sp); for (const q of this.posts) if (q.floor === f) { sp.box(q.x, q.z, q.r + 0.15, q.r + 0.15, 0, 4); this.things.push({ shape: q.round ? 'drum' : 'box', x: q.x, y: this.origin.y + f * this.shell.rise, z: q.z, w: q.r * 2 + 0.1, h: this.shell.most, d: q.r * 2 + 0.1, yaw: 0 }) } clearWays(this, f, sp, this.read.marks.filter((c) => !(c.ch in themes) && isOpen(c.kind)))
+    const k = this.skin, want = this.o.dress ?? 1, has = this.wanted()
+    this.read.storeys.forEach((s, f) => { const sp = new Space(this.shell.lattices[f]); this.spaces.push(sp); for (const q of this.posts) if (q.floor === f) { sp.box(q.x, q.z, q.r + 0.15, q.r + 0.15, 0, 4); this.bulk.push({ shape: q.round ? 'drum' : 'box', x: q.x, y: this.origin.y + f * this.shell.rise, z: q.z, w: q.r * 2 + 0.1, h: this.shell.most, d: q.r * 2 + 0.1, yaw: 0 }) } clearWays(this, f, sp, this.read.marks.filter((c) => !(c.ch in themes) && !(c.ch in (this.o.has ?? {}) && !(c.ch in (this.o.legend ?? {}))) && isOpen(c.kind)))
       // * is a lamp of the style; stairs that lead out of the top storey let the day in.
       const star = this.style.star ?? 'brazier', F = FIXTURES[star], y = this.origin.y + f * this.shell.rise; for (const c of s.cells) if (c.ch === '*' && c.kind === 'floor') { if (!F.top) sp.box(c.pos.x, c.pos.z, 0.4, 0.4, 0, 4); addFixture(this, star, c.pos.x, F.top ? y + (c.room ? this.tallOf(c.room) : k.tall) : y, c.pos.z, 0, c.room, { power: 1.2 }) } })
     for (const q of this.shell.exits) { const day = new Color(this.o.night ? '#7f9fff' : '#d4e4ff'), x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2, n = this.read.storeys.length - 1, low = this.origin.y + n * this.shell.rise; this.lamps.push(new LevelLamp(new Vector3(x, low + k.tall + 0.1, z), day, this.o.night ? 4 : 8, 16, 0.9, 0, true, n)); this.glow.fall(x, z, (q.x1 - q.x0) / 2, (q.z1 - q.z0) / 2, q.top - 0.1, low, day, this.o.night ? 0.05 : 0.1); }
@@ -244,7 +273,8 @@ export class Level {
       if (this.wear > 0.25 && this.style.era === 'new' && !r.outside) guard('emergency lamp', () => { if (r.cells.length < 3) return; const at: { x: number; z: number }[] = []; for (const b of d.free((b) => b.left > 0.3 && b.right > 0.3)) if (at.every((q) => Math.hypot(q.x - b.x, q.z - b.z) > 9)) { at.push(b); d.lamp('emergency', b.x + b.nx * 0.02, Math.min(2.45, d.tall - 0.35), b.z + b.nz * 0.02, b.yaw, { backup: true, power: 1.1 }); if (at.length > 3) break } })
       if (this.style.exits && !r.outside) guard('way out', () => wayOut(d))
       if (want > 0 && (this.wear > 0 || this.o.blood)) this.late.push(() => decay(d, this.wear, this.o.blood ?? 0))
-      if (want > 0 && r.theme) guard(`level theme "${r.theme}"`, () => { THEMES[r.theme](d); this.style.extra?.(d); if (want > 1.5) THEMES[r.theme](d) })
+      const asked = has.get(r); if (asked) guard(`g.level has, room ${r.id}`, () => asked.forEach((n) => d.ask(n)))
+      if (want > 0 && r.theme) guard(`level theme "${r.theme}"`, () => { THEMES[r.theme](d); this.style.extra?.(d); if (want > 1.5) THEMES[r.theme](d); d.finish() }); else if (asked) d.finish()
       if (this.style.spare && !r.outside && !DARK.has(r.theme)) guard('more light', () => { const l = (THEMES[r.theme] as any)?.kind?.lamp, own = l && /^(pendant|bulb|tube|bulkhead|bay|grow)$/.test(l[0]) ? [l[0], this.style.spare![1], l[2] ?? 0.8, l[3]] as [string, number, number, string?] : [this.style.spare![0], this.style.spare![1], this.style.spare![2], l?.[3] ?? this.style.spare![3]] as [string, number, number, string?]; if (!style.paint?.[r.theme]?.fall) moreLight(d, own) })
     }
     for (const f of this.late) guard('level wear', f); this.late = []
@@ -252,22 +282,25 @@ export class Level {
   }
   private late: (() => void)[] = []
   /** @internal A column that was put up while furnishing: solid, and in the way of light. */
-  column(x: number, z: number, r: number, round: boolean, floor: number) { this.posts.push({ x, z, r, round, floor }); this.things.push({ shape: round ? 'drum' : 'box', x, y: this.origin.y + floor * this.shell.rise, z, w: r * 2 + 0.1, h: this.shell.most, d: r * 2 + 0.1, yaw: 0 }) }
+  column(x: number, z: number, r: number, round: boolean, floor: number) { this.posts.push({ x, z, r, round, floor }); this.bulk.push({ shape: round ? 'drum' : 'box', x, y: this.origin.y + floor * this.shell.rise, z, w: r * 2 + 0.1, h: this.shell.most, d: r * 2 + 0.1, yaw: 0 }) }
   /** Can this name be put into the level: a library model in this build, or furniture? */
   canPlace(name: string) { return name in FURNITURE || this.g.assets.has('model', name) }
   /** @internal A piece of furniture made in code, once. */
   furniture(name: string) {
-    const key = `${this.g.render.quality.name}:${name}`; let f = made.get(key); if (f) return f; const m = new Maker(name.length * 7 + name.charCodeAt(0)); FURNITURE[name](m); const root = finishSculpt(m, { shade: 0.85, fade: 0.18, seed: 3 }, this.g.render.quality.name === 'low' ? 6 : 10), s = new Box3().setFromObject(root), z = s.getSize(new Vector3())
+    const key = name; let f = made.get(key); if (f) return f; const m = new Maker(name.length * 7 + name.charCodeAt(0)); m.lean = true; FURNITURE[name](m); const root = finishSculpt(m, { shade: 0.85, fade: 0.18, seed: 3 }, 6), s = new Box3().setFromObject(root), z = s.getSize(new Vector3())
     if (!WALL.has(name) && !CEILING.has(name)) { z.x = 2 * Math.max(-s.min.x, s.max.x); z.z = 2 * Math.max(-s.min.z, s.max.z); z.y = s.max.y } 
     // Round things leave the corners of their box empty.
     let far = 0; const v = new Vector3(); root.traverse((o) => { const p = (o as Mesh).geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p as BufferAttribute, i).applyMatrix4(o.matrixWorld); far = Math.max(far, (2 * v.x / z.x) ** 2 + (2 * v.z / z.z) ** 2) } }); made.set(key, f = { root, size: [z.x, z.y, z.z], round: far < 1.3 && Math.abs(z.x - z.z) < 0.15 * z.x }); return f
   }
   /** Puts a library model or a piece of furniture into the place for good: drawn with everything else, solid if you say so. Only while it is being built. */
-  place(name: string, x: number, y: number, z: number, yaw = 0, o: PlaceOptions = {}) {
-    const k = o.scale ?? 1, m = o.stretch ? this.stills.matrix3(x, y, z, yaw, o.stretch, 1, 1) : this.stills.matrix(x, y, z, yaw, 0, o.roll ?? 0, k), put = { room: o.room ?? -1, top: o.top, far: o.far, tint: o.tint }; let size: [number, number, number], round = false
-    if (name in FURNITURE) { const f = this.furniture(name); size = f.size; round = f.round; this.stills.object('furniture:' + name, () => f.root, m, put) } else { if (!this.g.assets.has('model', name)) { this.g.assets.need('model', name, 'level'); return } size = this.g.assets.meta('model', name)!.size ?? [1, 1, 1]; round = this.g.assets.meta('model', name)!.col === 'cylinder'; this.stills.model(name, m, put) }
-    this.used.add(name); const [w, h, d] = size; if (o.low) this.lows.push({ x, z, hx: w * k / 2 * (round ? 1 : 0.94), hz: d * k / 2 * 0.94, yaw, h: h * k, round, floor: o.floor ?? 0 })
-    if (o.solid) this.things.push({ shape: round ? 'drum' : 'box', x, y, z, w: w * k, h: h * k, d: d * k, yaw })
+  place(name: string, x: number, y: number, z: number, yaw = 0, o: PlaceOptions = {}): LevelThing | undefined {
+    const P = o.pose, meta = name in FURNITURE ? undefined : this.g.assets.meta('model', name); if (meta && (meta as any).mount === 'ceiling' && !P) y -= ((meta as any).low ?? 0) + (meta.size?.[1] ?? 0)
+    const k = P?.k ?? o.scale ?? 1, c = Math.cos(yaw), s = Math.sin(yaw), m = P ? this.stills.matrix(x + P.aside * c + P.along * s, y + P.lift, z - P.aside * s + P.along * c, yaw + (P.spin ?? 0), P.pitch, P.roll, k) : o.stretch ? this.stills.matrix3(x, y, z, yaw, o.stretch, 1, 1) : this.stills.matrix(x, y, z, yaw, 0, o.roll ?? 0, k), put = { room: o.room ?? -1, top: o.top, far: o.far, tint: o.tint }; let size: [number, number, number], round = false, stills: Still[]
+    if (name in FURNITURE) { const f = this.furniture(name); size = f.size; round = f.round; stills = this.stills.object('furniture:' + name, () => f.root, m, put) } else { if (!this.g.assets.has('model', name)) { this.g.assets.need('model', name, 'level'); return undefined } size = this.g.assets.meta('model', name)!.size ?? [1, 1, 1]; round = this.g.assets.meta('model', name)!.col === 'cylinder'; stills = this.stills.model(name, m, put) }
+    this.used.add(name); const [w, h, d] = size, R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, flat = (TOPS as unknown as Record<string, number[][]>)[name]?.[0], t = R && new LevelThing(this, name, R, new Vector3(x, y, z), yaw, P ? P.size : o.roll ? [h * k, w * k, d * k] : [w * k * (o.stretch ?? 1), h * k, d * k], y + (P ? P.size[1] : o.roll ? w * k / 2 : flat && flat[0] > h * 0.5 ? flat[0] * k : WALL.has(name) || (meta as any)?.mount ? h * k / 2 : h * k)); if (t) { t.stills = stills; this.things.push(t); if (o.on) { t.base = o.on; o.on.holds.push(t) } }
+    if (o.low) { const low: Low = { x, z, hx: w * k / 2 * (round ? 1 : 0.94), hz: d * k / 2 * 0.94, yaw, h: h * k, round, floor: o.floor ?? 0 }; this.lows.push(low); if (t) t.low = low }
+    if (o.solid) { if (t) t.solid = this.bulk.length; this.bulk.push({ shape: round ? 'drum' : 'box', x, y, z, w: w * k, h: h * k, d: d * k, yaw }) }
+    return t
   }
   /** @internal */ fixture(kind: string, x: number, y: number, z: number, yaw: number, room: LevelRoom | undefined, o: LampOptions = {}) { return addFixture(this, kind, x, y, z, yaw, room, o) }
   // ---- what can be seen ----
@@ -319,7 +352,7 @@ export class Level {
   private get bars() { return Math.max(1, Math.round(this.skin.window.w / 0.55)) }
   private lightUp(roofed: boolean) {
     const { g, style, skin: k } = this, S = surfacesOf(g), R = g.physics.R, bounce = style.mood.bounce ?? 1.6, soft = (s: Surf) => { const c = S.color(s).multiplyScalar(bounce); c.r = Math.min(0.92, c.r); c.g = Math.min(0.92, c.g); c.b = Math.min(0.92, c.b); return c }; this.glowing(); this.enough(); if (this.o.light !== undefined) for (const l of this.lamps) l.power *= this.o.light
-    if (this.things.length) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'furniture' }); e.body = new Body(g.physics, e, { body: 'static' }, this.things.map((t) => (t.shape === 'drum' ? R.ColliderDesc.cylinder(t.h / 2, t.w / 2) : R.ColliderDesc.cuboid(t.w / 2, t.h / 2, t.d / 2)).setTranslation(t.x, t.y + t.h / 2, t.z).setRotation({ x: 0, y: Math.sin(t.yaw / 2), z: 0, w: Math.cos(t.yaw / 2) }))); this.solid.push(e) }
+    if (this.bulk.length) { const e = this.block = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'furniture' }); e.body = new Body(g.physics, e, { body: 'static' }, this.bulk.map((t) => (t.shape === 'drum' ? R.ColliderDesc.cylinder(t.h / 2, t.w / 2) : R.ColliderDesc.cuboid(t.w / 2, t.h / 2, t.d / 2)).setTranslation(t.x, t.y + t.h / 2, t.z).setRotation({ x: 0, y: Math.sin(t.yaw / 2), z: 0, w: Math.cos(t.yaw / 2) }))); this.solid.push(e) }
     { const list = this.shell.boxes.filter((b) => b.what === 'eye'); if (list.length) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'ribs and lamps' }); e.body = new Body(g.physics, e, { body: 'static' }, list.map((b) => R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2).setTranslation((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2))); for (const c of e.body.colliders) c.setCollisionGroups(GROUPS.eye); this.solid.push(e) } }
     this.light = new Lighting({ lattices: this.shell.lattices, cell: k.cell, tall: k.tall, talls: this.rooms.map((r) => this.tallOf(r)), rise: this.shell.rise, y0: this.origin.y, lamps: this.lamps, panes: this.panes, lows: this.lows, posts: this.posts, colors: this.rooms.length ? this.rooms.map((r) => { const p = this.shell.paint(r.id), w = p?.wall ?? k.wall; return [soft(p?.floor ?? k.floor), soft(w[w.length - 1].s), soft(p?.ceil ?? k.ceil ?? w[0].s)] }) : [[_c, _c, _c]], outside: this.rooms.map((r) => r.outside), closed: roofed, lift: style.mood.lift ?? 0.22, fill: toColor(style.mood.fill, new Color()).multiplyScalar(style.mood.fillPower * (this.o.night ? 0.25 : 1)), sun: this.sun, suns: this.suns }, g.render.quality)
     for (const d of this.doors) { const c = this.under(d.pos, undefined); if (c && !d.isOpen) this.light.door(c, 0) }
@@ -392,7 +425,7 @@ export class Level {
   }
   private aged() { const on = this.power * Math.min(1, this.o.light ?? 1); toColor(this.style.mood.night ?? '#86a4d8', LV.gLvNight.value).multiplyScalar(NIGHT[0] + (NIGHT[1] - NIGHT[0]) * Math.max(0, 1 - on)); const N = LV.gLvNight.value, k = LV.gLvShade.value.w * on, b = N.r * 0.3 + N.g * 0.55 + N.b * 0.15; if (k > 0) N.lerp(_shade.setRGB(this.tone.r * b, this.tone.g * b, this.tone.b * b), k); LV.gLvWear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), 0) }
   private born = 0
-  /** @internal */ tick(dt: number) { if (this.born < 3 && ++this.born === 3) { this.doorsteps(); this.welcome() } this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
+  /** @internal */ tick(dt: number) { if (this.freed.length) { this.light?.clear(this.freed); this.freed = [] } if (this.born < 3 && ++this.born === 3) { this.doorsteps(); this.welcome() } this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */
   distanceTo(p: Vector3) { const o = this.origin, s = this.size; return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - s.w / 2 - this.cell), Math.max(0, Math.abs(p.z - o.z) - s.d / 2 - this.cell), Math.max(0, p.y - o.y - s.h, o.y - 1 - p.y) * 0.5) }
   /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true, dt = 0) {

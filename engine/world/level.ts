@@ -12,6 +12,7 @@ import type { MapText } from './level/map'
 import { endPool, poolOf } from './level/pool'
 export { Level, Door, Platform, Hazard }
 export { LevelHold } from './level/hold'
+export { LevelThing } from './level/things'
 export type { LevelMapOptions, LevelHoldOptions, DoorOptions, Dungeon, DungeonOptions, City, CityOptions, Building, BuildingOptions, Village, VillageOptions, Arena, ArenaOptions, BridgeOptions, Fence, FenceOptions, HazardKind, HazardOptions, IslandOptions, PlatformOptions, SpringOptions, StairsOptions }
 export type { LevelCell, LevelRoom } from './level/map'
 export type { LevelLamp } from './level/light'

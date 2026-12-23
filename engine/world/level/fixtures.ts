@@ -2,6 +2,7 @@
 import { Color, Vector3 } from 'three'
 import type { Level } from './level'
 import type { LevelRoom } from './map'
+import type { LevelThing } from './things'
 import { LevelLamp } from './light'
 import { Rng, toColor } from '../../core/math'
 import { FURNITURE } from './furniture'
@@ -36,6 +37,13 @@ export const FIXTURES: Record<string, Fixture> = {
   spot: { model: 'lamp_spot', at: [0, -0.52, 0], color: '#ffe2b0', power: 5.5, range: 11, size: 0.16, down: true, halo: 1.3, top: true, cone: [0.14, 1.5, 1.2] },
   mast: { model: 'lamp_mast', at: [0, 4.14, 0.75], color: '#ffd9a0', power: 9, range: 17, size: 0.24, down: true, halo: 2.8, solid: true, cone: [0.2, 2.6, 1.1] },
   /* Light from things that shine themselves: screens, tanks, holes, windows. */ shine: { at: [0, 0, 0], color: '#8fd8d0', power: 2.4, range: 10, size: 0.7, halo: 2.6 },
+  // Scanned lamps. `or` stands in where the build has not packed them.
+  pipe: { model: 'real_lamp_pipe', or: 'desk', at: [0, 0.27, 0.12], color: '#ffc27c', power: 2.6, range: 8, size: 0.09, halo: 0.6 },
+  lantern_oil: { model: 'real_lantern_oil', at: [0, 0.14, 0], color: '#ffb060', power: 1, range: 6.5, size: 0.05, flicker: 0.16, halo: 0.55 },
+  candelabrum: { model: 'real_candelabra_3', at: [0, 0.8, 0], color: '#ffbe78', power: 0.9, range: 6, size: 0.14, flicker: 0.28, flames: [], halo: 0.9 },
+  oil: { model: 'real_lamp_oil', at: [0, 0.4, 0], color: '#ffb868', power: 1.2, range: 7, size: 0.08, flicker: 0.12, halo: 0.7 },
+  hanging: { eye: [0.3, 1.2, 0.1], model: 'real_lamp_hanging', or: 'pendant', at: [0, -1.24, 0], color: '#ffd9a4', power: 3.6, range: 11, size: 0.2, down: true, halo: 1.4, top: true, cone: [0.2, 1.8, 0.85] },
+  screen: { at: [0, 0, 0], color: '#9fc4e8', power: 0.55, range: 5, size: 0.25, flicker: 0.14, halo: 0.9 },
   exit: { model: 'sign_exit', at: [0, -0.02, 0.24], color: '#38ff86', power: 0.26, range: 4.5, size: 0.2, halo: 0.55 },
   cage: { model: 'lamp_cage', at: [0, 0, 0.32], color: '#ffc873', power: 2.2, range: 10, size: 0.08, halo: 1.5 },
   lamp: { model: 'lamp_floor', at: [0, 1.6, 0], color: '#ffcb8a', power: 2.4, range: 9, size: 0.2, halo: 1.6, solid: true },
@@ -52,17 +60,21 @@ export const FIXTURES: Record<string, Fixture> = {
   mushrooms: { model: 'mushrooms_glow', at: [0, 0.7, 0], color: '#48e0c0', power: 1.8, range: 9, size: 0.3, halo: 2 },
   tank: { model: 'tank', at: [0, 1.4, 0], color: '#40f0b0', power: 2.4, range: 9, size: 0.5, halo: 3, solid: true },
 }
-export interface LampOptions { power?: number; color?: string; model?: false; backup?: boolean; /** Never broken, however worn the place is. */ sure?: boolean; /** Burns without power too. */ always?: boolean }
+/** Small things that shine: which lamp is in them. */
+export const LAMP_IN: Record<string, string> = { real_lantern_oil: 'lantern_oil', real_candelabra_3: 'candelabrum', real_lamp_oil: 'oil', real_lamp_pipe: 'pipe' }
+/** Where screens are: across, up, forward, width, height, how far they lean back, colour. */
+export const SCREENS: Record<string, [number, number, number, number, number, number, string]> = { real_television: [-0.075, 0.245, 0.236, 0.34, 0.27, 0, '#8fb4d8'], real_television_2: [0, 0.235, 0.176, 0.3, 0.24, 0, '#8fb4d8'], real_laptop_old: [0, 0.33, -0.1, 0.4, 0.28, -0.16, '#6fd8c0'] }
+export interface LampOptions { power?: number; color?: string; model?: false; backup?: boolean; /** Never broken, however worn the place is. */ sure?: boolean; /** The thing it stands on or belongs to. */ on?: LevelThing; /** Burns without power too. */ always?: boolean }
 /** Puts a fixture into a level. y is where it is mounted. */
 export function addFixture(level: Level, kind: string, x: number, y: number, z: number, yaw: number, room: LevelRoom | undefined, o: LampOptions) {
-  const f = FIXTURES[kind], c = Math.cos(yaw), s = Math.sin(yaw), g = kind === 'chandelier' ? Math.min(1, ((room ? level.tallOf(room) : level.skin.tall) - 2.2) / 1.2) : 1, P = (a: number, b: number, d: number): [number, number, number] => [x + (a * c + d * s) * g, y + b * g, z + (d * c - a * s) * g], id = room?.id ?? -1, floor = room?.floor ?? 0, tone = level.style.lamps?.tone, k = level.style.lamps?.power ?? 1
+  if (FIXTURES[kind].or && o.model !== false && !level.canPlace(FIXTURES[kind].model!)) kind = FIXTURES[kind].or!; const f = FIXTURES[kind]; if (!f) return; const c = Math.cos(yaw), s = Math.sin(yaw), g = kind === 'chandelier' ? Math.min(1, ((room ? level.tallOf(room) : level.skin.tall) - 2.2) / 1.2) : 1, P = (a: number, b: number, d: number): [number, number, number] => [x + (a * c + d * s) * g, y + b * g, z + (d * c - a * s) * g], id = room?.id ?? -1, floor = room?.floor ?? 0, tone = level.style.lamps?.tone, k = level.style.lamps?.power ?? 1
   // Close walls throw much light back: strong lamps burn lower in small rooms.
   const dim = room && f.power > 2 ? Math.min(1, Math.max(0.58, Math.sqrt(room.size[0] * room.size[1]) / 7)) : 1; const n = level.lamps.length, u = level.wear > 0 && !f.flames && !o.sure ? new Rng(`${level.seed}/lamp ${n}`).next() : 1, first = !level.lamps.some((l) => l.room === id), off = !first && u < level.wear * 0.34 && `${f.model}_off` in FURNITURE, bad = off || (u < level.wear * (first ? 0.16 : 0.5)), what = off ? f.model + '_off' : f.model!
-  if (f.model && o.model !== false && level.canPlace(f.model)) level.place(what, x, y, z, yaw, { room: id, floor, scale: g, top: f.top, solid: f.solid, low: f.solid && kind !== 'street' && kind !== 'post', far: f.top ? 90 : 70 })
+  let thing = o.model === false || !f.model ? o.on : undefined; if (f.model && o.model !== false && level.canPlace(f.model)) thing = level.place(what, x, y, z, yaw, { room: id, floor, scale: g, top: f.top, solid: f.solid, low: f.solid && kind !== 'street' && kind !== 'post', far: f.top ? 90 : 70, on: o.on })
   if (!f.top && !f.solid && y - level.origin.y - floor * level.shell.rise > 1.3) { const [hx, , hz] = P(...f.at); level.hung.push({ x: hx, z: hz, floor }) }
-  const look = room && level.shell.paint(room.id), own = f.flames || /^(emergency|exit|shine|grow)$/.test(kind) ? undefined : look?.tone; const color = toColor(o.color ?? own ?? (tone && !f.flames ? tone : f.color), new Color()), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k * dim, f.range * (level.style.lamps?.range ?? 1), f.size, bad ? 0.9 : f.flicker ?? 0, !!f.down, floor, room?.outside ?? false); l.room = id; l.on = !off; l.backup = !!o.backup; l.always = !!o.always; level.lamps.push(l)
+  const look = room && level.shell.paint(room.id), own = f.flames || /^(emergency|exit|shine|grow)$/.test(kind) ? undefined : look?.tone; const color = toColor(o.color ?? own ?? (tone && !f.flames ? tone : f.color), new Color()), l = new LevelLamp(new Vector3(...P(...f.at)), color, (o.power ?? 1) * f.power * k * dim, f.range * (level.style.lamps?.range ?? 1), f.size, bad ? 0.9 : f.flicker ?? 0, !!f.down, floor, room?.outside ?? false); l.room = id; l.on = !off; l.backup = !!o.backup; l.always = !!o.always; level.lamps.push(l); if (thing) thing.lamp ??= l
   const bulk = f.eye; if (bulk && o.model !== false) { const [bx, by, bz] = P(...f.at), [r, up, down] = bulk; level.shell.boxes.push({ what: 'eye', x0: bx - r * g, x1: bx + r * g, y0: by - down * g, y1: by + up * g, z0: bz - r * g, z1: bz + r * g }) }
-  if (f.flames) { const hot = new Color(o.color ?? '#ff8a30'); for (const [a, b, d, size] of f.flames) level.glow.flame(...P(a, b, d), size * g, hot, l) }
+  if (f.flames?.length) { const hot = new Color(o.color ?? '#ff8a30'); for (const [a, b, d, size] of f.flames) level.glow.flame(...P(a, b, d), size * g, hot, l) }
   if (f.cone && level.dusty) { const [bx, by, bz] = P(...f.at), h = by - level.origin.y - floor * level.shell.rise; if (h > 1.2) level.glow.cone(bx, by, bz, h, f.cone[0] * g, f.cone[0] * g + f.cone[1] * Math.min(1, h / 3), color, f.cone[2] * (off ? 0 : 1) * Math.min(1.25, 0.6 + (look?.air?.[1] ?? 0.012) * 22), l) }
   if (f.halo) level.glow.halo(...P(...f.at), f.halo, color, f.down ? 0.55 : 1, l)
   return l
