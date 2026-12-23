@@ -32,7 +32,7 @@ export function ease(g: Game, on: boolean) {
   const was = eased(g); if (!!on === was || on && !fairness(g)?.mercy) return; soft.set(g, on); if (!on) return
   for (const b of g.ai?.brains ?? []) if (b.on && b.e._legs && g.players.some((p) => p.entity && b.hostile(p.entity))) { const L = b.e._legs, e = b.e as any; L.speed *= 0.85; L.walkSpeed *= 0.9; if (e.speed) e.speed *= 0.85; if (e.sprintSpeed) e.sprintSpeed *= 0.85; b.skill = Math.max(0, b.skill - 0.15) }
 }
-const mine = (g: Game, e: Entity) => { const p = (e as any).player; return p && !p.bot && p.camera?.mode === 'first' ? p : undefined }
+const mine = (g: Game, e: Entity) => { const p = (e as any).player; return p && !p.bot && p.input.view === 'first' ? p : undefined }
 /** Is it behind somebody's back? Worked out from the angle, not from the picture: alike on every machine. */
 const behind = (p: any, e: Entity, by: Entity) => Math.abs(angleTo(p.input.yaw ?? e.yaw, yawOf(by.pos.x - e.pos.x, by.pos.z - e.pos.z))) > 0.82
 

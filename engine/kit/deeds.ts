@@ -101,7 +101,7 @@ export function deedsTick(g: Game) {
     let S = R.still.get(e); if (!S) R.still.set(e, S = { pose: undefined, unseen: 0, n: e.id, jerk: 0 }); const A = (e as any).anim; if (!A?.play) continue
     const take = () => { const f = 'freeze_' + (1 + (S!.n * 7) % 10), fc = e.can(f) && (e as any).clip(f); if (fc) { S!.pose = A.play({ clip: fc, speed: 0, hold: true, fadeIn: 0.001, w: 1 }); return } for (let j = 0; j < POSES.length; j++) { const [name, at] = POSES[(S!.n * 5 + j) % POSES.length], clip = e.can(name) && (e as any).clip(name); if (clip) { S!.pose = A.play({ clip, t: clip.dur * at, speed: 0, hold: true, fadeIn: 0.001, w: 1 }); return } } }
     if (!A.actions.includes(S.pose) && !e.busy) take()
-    let seen = false, by: Entity | undefined, d = 15; for (const p of g.players) { const c = p.entity; if (!c || p.bot) continue; const q = c.dist(e); if (q < d) { d = q; by = c } if (q < 26 && Math.abs(angleTo(p.camera.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))) < 1.05) seen = true }
+    let seen = false, by: Entity | undefined, d = 15; for (const p of g.players) { const c = p.entity; if (!c || p.bot) continue; const q = c.dist(e); if (q < d) { d = q; by = c } if (q < 26 && Math.abs(angleTo(p.input.yaw, yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z))) < 1.05) seen = true }
     if (seen || !by) { S.unseen = 0; continue } S.unseen += 0.05; if (S.unseen > 0.5 && S.unseen < 0.56) { e.yaw = yawOf(by.pos.x - e.pos.x, by.pos.z - e.pos.z); if (d < 9) { S.n++; if (S.pose) S.pose.ending = true; take() } }
   }
 }

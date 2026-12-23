@@ -32,7 +32,7 @@ class Walk {
     if (this.goal && (!e?.alive || e.steers === false || e.parent || g.filming || g.over || Math.hypot(i.move.x, i.move.y) > 0.25 || this.legs?.e !== e || (this.goal.e && !this.goal.e.alive))) this.end()
     if (!e?.alive || p.bot || e.steers === false || e.parent || g.filming || e._legs?.pilot === p && e._legs.order) return
     // Where the hand turns the view, a click is not a place. A finger is.
-    const turns = p.camera.mode === 'third' || p.camera.mode === 'first'; if (q.taken || turns && p.device !== 'touch') return
+    const turns = !!i.view; if (q.taken || turns && p.device !== 'touch') return
     if (q.tap) { this.held = 0; this.go(q.over, q.ground) } else if (q.down) { this.held += 1 / 60; if (this.held > 0.25 && g.clock.tick % 8 === 0) this.go(undefined, q.ground) } else this.held = 0
   }
   private go(over: Entity | undefined, ground: Vector3) {
