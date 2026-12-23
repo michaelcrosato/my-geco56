@@ -16,7 +16,7 @@ export class Show {
   constructor(readonly race: Race) {}
   // ---- before the start ----
   begin() {
-    const { race } = this, { g, track: T } = race, len = T.length, e = this.el = document.createElement('div'); e.className = 'rc rc-show'; g.root.appendChild(e); g.onEnd(() => e.remove())
+    const { race } = this, { g, track: T } = race; this.views = g.render.rigs.length; if (this.views > 1) g.render.split(1); const len = T.length, e = this.el = document.createElement('div'); e.className = 'rc rc-show'; g.root.appendChild(e); g.onEnd(() => e.remove())
     // Worth seeing from the air: a jump or something to dodge first, then a place far from the start.
     const first = (T.ramps[0]?.s ?? (T.dodges[0]?.t ?? 0.3) * len) / len, away = (x: number) => Math.min(x, 1 - x); this.shots = [away(first) > 0.12 ? first : 0.32, 0.62]
     e.innerHTML = `<div class="rc-title"><small>${esc(race.o.cup ? `${race.o.cup.o.name ?? 'Cup'} · Race ${race.o.cup.index + 1} of ${race.o.cup.o.races.length}` : 'Race')}</small><b>${esc(race.name)}</b><small>${T.closed ? `${race.laps} ${race.laps === 1 ? 'lap' : 'laps'}` : ''}</small></div><div class="rc-line">${race.racers.map((r) => `<div class="${r.player ? 'me' : ''}" style="--c:${esc(r.color)}"><i></i><span>${esc(r.name)}</span></div>`).join('')}</div>`
@@ -27,7 +27,8 @@ export class Show {
     this.t += dt; if (this.t < INTRO && !(this.t > 0.6 && this.race.anyPress())) return false
     this.end(); return true
   }
-  private end() { const { g } = this.race; (g as any).filming = false; g.emit('filming', false); const e = this.el; if (e) { e.classList.add('out'); g.after(0.5, () => e.remove()); this.el = undefined } for (const h of this.race.huds) { h.r.vehicle.view(); h.player.camera.cut() } }
+  private views = 1
+  private end() { const { g } = this.race; if (this.views > 1) g.render.split(this.views); (g as any).filming = false; g.emit('filming', false); const e = this.el; if (e) { e.classList.add('out'); g.after(0.5, () => e.remove()); this.el = undefined } for (const h of this.race.huds) { h.r.vehicle.view(); h.player.camera.cut() } }
   // ---- while it runs ----
   /** The last metres of a close finish are seen from the line, slowly. Runs in the rules, so that everybody online sees the same. */
   tick(dt: number) {

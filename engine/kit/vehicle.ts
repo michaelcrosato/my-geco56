@@ -637,11 +637,11 @@ export class Vehicle extends Entity {
 
   // ---- looks ----
   private s = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, sq: 0, vsq: 0 }
-  private lod = 0
+  private lod = 0; /** @internal pictures for which it shows all its detail, because its portrait is being taken */ _pose = 0
   private detail() {
     const { mesh, lods } = this.rig; if (!mesh || !lods) return
     let d = Infinity; const rigs = this.g.render.rigs; for (const r of rigs) d = Math.min(d, r.three.position.distanceTo(this._ob.position) * r.three.fov / 60)
-    if (rigs.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [11], k = far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k] }
+    if (rigs.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [11], k = this._pose > 0 ? (this._pose--, 0) : far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k] }
   }
   /** @internal springs, wheels and other moving parts, once per drawn frame */
   _frame(dt: number) {
