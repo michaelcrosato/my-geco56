@@ -28,7 +28,13 @@ export function plate(b: Board, text: string): (turned: boolean) => void {
     x.textAlign = 'center'; x.textBaseline = 'middle'; const wide = W - 110; x.fillStyle = '#fff3c4'; x.fillText(text, W / 2 + 1.5, H / 2 + 5.5, wide); x.fillStyle = '#4a2c08'; x.fillText(text, W / 2, H / 2 + 3, wide); map.dispose(); map.needsUpdate = true }
   draw(); const tall = 0.86, m = new MeshStandardMaterial({ map, roughness: 0.42, metalness: 0.3, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.16 }); m.name = 'board plate'; const mesh = still(b, new Mesh(new PlaneGeometry(1, 1), m), 'board plate'); mesh.receiveShadow = true
   const size = () => { mesh.scale.set(tall * W / H, tall, 1) }; size(); void document.fonts?.load(font, text).then(() => { if (mesh.parent) { draw(); size() } }).catch(() => {}); g.onEnd(() => { m.dispose(); map.dispose() })
-  return (turned) => { const y = TABLE_Y + 0.42; mesh.rotation.set(-0.62, turned ? -Math.PI / 2 : Math.PI, 0, 'YXZ'); if (turned) mesh.position.set(-w / 2 - 0.52, y, 0); else mesh.position.set(0, y, -d / 2 - 0.52) }
+  const outs = mouths(b, (b as any).streams)
+  return (turned) => {
+    const y = TABLE_Y + 0.42, long = turned ? d : w, half = mesh.scale.x / 2, fall = outs.filter((o) => (turned ? o.dx : o.dz) < -0.5).map((o) => turned ? o.z : o.x); let at = 0
+    // Beside the waterfall, not behind it: the free place nearest to the middle.
+    for (let k = 0; k < long; k += 0.25) { const free = [k, -k].find((q) => Math.abs(q) + half < long / 2 - 0.8 && fall.every((f) => Math.abs(q - f) > half + (b.o.stream ?? 1.7) / 2 + 0.35)); if (free !== undefined) { at = free; break } }
+    mesh.rotation.set(-0.62, turned ? -Math.PI / 2 : Math.PI, 0, 'YXZ'); if (turned) mesh.position.set(-w / 2 - 0.52, y, at); else mesh.position.set(at, y, -d / 2 - 0.52)
+  }
 }
 /** Where a stream leaves the board: the place on the rim, and the way out. */
 export function mouths(b: Board, streams: Vector3[][]): { x: number; z: number; dx: number; dz: number }[] {
