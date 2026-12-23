@@ -135,7 +135,7 @@ export async function net(name, flags = {}) {
     if (!good) { const began = await explain(); if (!await why(true, began) && !rest.length) console.log('\nIf no line above explains it, look for a variable outside play() that still has its value from an earlier round:\n  Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.\nOther reasons: a value that depends on the device (picture quality, touch, language), or awaiting something other than g.wait, g.until and g.tween.') }
     else line('in step', `${steps.toLocaleString('en')} steps on ${machines} machines, compared ${checks} times: no difference`)
     const p = await problems(alive()); if (p.length) { console.log(`\nProblems the game reported:`); for (const t of p.slice(0, 10)) console.log('  ' + t.replace(/\n/g, '\n    ')) }
-    if (good && !failed) console.log(await why(false) ? `\nOK here, but correct the lines above: with other players' devices ${game.name} may not stay the same.` : `\nOK: ${game.name} plays the same on every machine.`)
+    if (good && !failed) console.log(await why(false) ? `\nOK here, but correct the lines above: with other players' devices ${game.name} may not stay the same.` : `\nOK: ${game.name} plays the same on every machine${p.some((t) => t.startsWith('error')) ? ', but correct the errors above: they may have kept part of it from being tried' : ''}.`)
     else console.log(`\nNOT OK: ${game.name} cannot be played online yet.`)
     return good && !failed
   } finally { await ctx.close() }
