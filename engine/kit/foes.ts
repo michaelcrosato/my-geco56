@@ -1,4 +1,4 @@
-// What foes show about themselves from above: a ring in their colour that is also their health, a bar and signs over their heads,
+// What foes show about themselves from above: a thin ring in their colour, a bar when they are hurt and signs over their heads,
 // and all of it still seen through trees and towers.
 import { CanvasTexture, DoubleSide, DynamicDrawUsage, GreaterDepth, InstancedBufferAttribute, InstancedBufferGeometry, LessEqualDepth, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, type Color } from 'three'
 import type { Game } from '../game'

@@ -15,12 +15,12 @@ game({
   },
 })
 ```
-By itself: a ring of choices round the plot (on phones a tray at the thumb) with names, prices, damage a second and reach, before and after for each stage; selling; pictures of who comes next; calling them early for coins; speed ×2; a boss with a bar; a view that leans in for the boss and the last foe; a castle, stars, and at the end what to do better. Keys: N next wave, F speed, B power, 1 to 9 choose, also while a ring is open.
+By itself: a ring of choices round the plot (on phones a tray at the thumb) with names, prices, damage a second and reach, before and after for each stage; selling; pictures of who comes next; calling them early for coins; speed ×2; a boss with a bar; a view that comes as near as the crowd allows, leans in for the boss and the last foe, and leaves the player alone for 7 s after he moved it; a castle, stars, and at the end what to do better. Keys: N next wave, F speed, B power, 1 to 9 choose, also while a ring is open; they stand on the buttons.
 
 ## g.siege
-**Ready foes**: `grunt` · `runner` fast · `swarm` many · `brute` tough · `shell` armoured · `bat` flies · `healer` · `ghost` cannot be slowed · `slime` bursts into three · bosses `warlord` `drake`. Yours: `wasp: { like: 'bat', hp: 60, color: '#ffb020' }`, or `{ model: 'crab', hp: 80, speed: 1, armour: 0.5, pay: 9 }` with any creature or library character. Signs and the ring at their feet (it is their health) come from the numbers.
+**Ready foes**: `grunt` · `runner` fast · `swarm` many · `brute` tough · `shell` armoured · `bat` flies · `healer` · `ghost` cannot be slowed · `slime` bursts into three · bosses `warlord` `drake`. Yours: `wasp: { like: 'bat', hp: 60, color: '#ffb020' }`, or `{ model: 'crab', hp: 80, speed: 1, armour: 0.5, pay: 9 }` with any creature or library character. Signs over their heads come from the numbers; hurt ones show a bar. They walk two by two and pass a slowed one beside him.
 
-- `waves: 12` invents them: somebody new every wave or two, a boss at the end.
+- `waves: 12` invents them: somebody new every wave or two, a boss at the end, and later levels of the menu harder.
 - **Fights**: every tower has a shot, an impact and a sound of its own; the music steps back. A hard blow stops a foe for a moment. Together: chilled + blast or bolt `Shatter`, chilled + lightning `Conduct`, burning + blast `Flashfire`, burning + magic `Meltdown` (25 to 40 % more). Rows of 3, 5, 8, 12 foes pay as many coins; `streaks: ['Nice', …]` names them, `false` ends both names. Event `'streak'`, `(n)`.
 - `relief: 8` coins for every life a wave cost (easy 12, hard 0), so that one bad wave is not the end. `lean: false` keeps the view still.
 - `power: { label: 'Ring the bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) f.afflict('freeze') } }` gives the castle something to do.
@@ -41,10 +41,11 @@ const help = s.giant({ side: 'friend', look: 'foot', cloth: '#c0392b', label: 'G
 ## Balance
 `./geco play my-game --auto --each levels` plays every level on every difficulty with a careful, a casual and a clumsy builder and says `Fits`, `Too easy` or `Too hard: jump from level 1 to 2`, with the numbers to change. Go on until it fits:
 - **Level one** on Normal: the casual builder keeps half the lives or more, the clumsy one a third. **Level two**: the casual one wins just so. **Each later level** costs a little more. **The last one** on Normal leaves the careful builder about a third of the lives; Hard may beat both.
-- `waves: 10` follows that curve by itself through `menu.levels`. Your own lists: raise `hp` on late waves (1.2 to 1.6 in level one, up to 2.5 in the last), give 20 to 40 more gold per level.
+- `waves: 10` follows that curve by itself through `menu.levels` (measured with six towers, 150 gold and 30 more a level, three seeds: casual keeps 84, 80, 51, 24 %, careful 100, 78, 73, 44 %). Your own lists: raise `hp` on late waves (1.2 to 1.6 in level one, up to 2.5 in the last), give 20 to 40 more gold per level.
 - One new thing per wave, the tower against it before.
+- Set pieces that help weigh as much as two towers: with a train or a friendly giant put `hp` 1.2 higher. A boss costs 10 lives: his `hp` decides the last wave alone, change it in steps of 0.2.
 
 ## Pitfalls
 - `g.siege` ends the round itself: do not call `g.win` as well.
 - `controls` needs `pointer`, `confirm` and `cancel`.
-- Foes stand out by themselves (ring, shade behind the body, light edge, larger than life). A `make` of your own keeps that; give it a colour that differs from the ground.
+- Foes stand out by themselves (thin ring, shade behind the body, light of their own by night, larger than life). A `make` of your own keeps that; give it a colour that differs from the ground.

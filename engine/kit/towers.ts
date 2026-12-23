@@ -42,7 +42,7 @@ function body(m: M, s: number, c: string, h: number, r = 0.5) {
 /** The platform on top with its battlements. */
 function deck(m: M, s: number, c: string, h: number, r: number) {
   const stone = ['#a8713f', '#b4b0a8', '#cfcac0'][s - 1]; m.paint(stone, s === 1 ? 'wood' : 'stone'); m.cylinder(r - 0.02, 0.13, { top: r + 0.13, sides: 16 }).at(0, h - 0.02); m.cylinder(r + 0.13, 0.09, { sides: 16 }).at(0, h + 0.08); m.paint(shade(c, 0.92)); m.cylinder(r + 0.02, 0.02, { sides: 20, bevel: 0.004 }).at(0, h + 0.13)
-  m.around(s === 1 ? 7 : 9, r + 0.08, () => { m.paint(s === 1 ? shade(c, 1.08) : shade(stone, 1.06), s === 1 ? undefined : 'stone'); m.box(0.17, s === 1 ? 0.18 : 0.2, 0.09, 0.02).at(0, h + 0.2) })
+  m.around(s === 1 ? 7 : 10, r + 0.08, (i) => { const own = s === 1 || i % 2; m.paint(own ? shade(c, 1.08) : shade(stone, 1.06), own ? undefined : 'stone') /* its colour is seen from above, at any stage */; m.box(0.17, s === 1 ? 0.18 : 0.2, 0.09, 0.02).at(0, h + 0.2) })
   if (s > 1) m.around(s === 3 ? 4 : 2, r + 0.14, () => { m.paint(c, 'cloth'); m.plate([[-0.11, 0], [0.11, 0], [0.11, -0.34], [0, -0.45], [-0.11, -0.34]], 0.025, 0).at(0, h + 0.04); m.paint(s === 3 ? 'gold' : '#f5ead2'); m.ball(0.04, 8).scale(1, 1, 0.5).at(0, h - 0.16, 0.02) })
   if (s === 3) { m.paint('gold'); m.ring(r + 0.135, 0.028).at(0, h + 0.08) }
 }
