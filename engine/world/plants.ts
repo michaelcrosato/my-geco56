@@ -46,7 +46,7 @@ export class Plants {
   /** What rocks are made of. */
   get stone() { if (!this._stone) this.mats.push(this._stone = this.rock()); return this._stone }
   /** One plant's geometry, in the style of this world. */
-  shape(sp: Species, variant: number, lod: number) { Shape.toy = this.toy; try { return sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod) } finally { Shape.toy = false } }
+  shape(sp: Species, variant: number, lod: number) { Shape.toy = this.toy; Shape.bare = this.g.render.quality.name === 'low'; try { return sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod) } finally { Shape.toy = Shape.bare = false } }
   private kind(sp: Species, variant: number): CrowdKind {
     const m = sp.skin === 'stone' ? { material: this.stone } : sp.skin === 'crystal' ? { material: this.crystal } : this.flora
     const lods = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }

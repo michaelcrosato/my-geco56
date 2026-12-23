@@ -19,7 +19,7 @@ test('a board keeps roads, plots and water free, says where things are, and is t
 })
 test('a board shows all of itself on every shape of screen, turned on upright phones', async () => {
   for (const [width, height] of [[1280, 720], [844, 390], [390, 844], [1920, 1080]]) {
-    const s = await play(BOARD, { config: CONTROLS, page: { width, height } }); await s.run(0.5)
+    const s = await play(BOARD, { config: CONTROLS, page: { width, height } }); await s.page.mouse.move(width / 2, height / 2) /* a mouse in the corner would push the view along */; await s.run(0.5)
     const r = await s.eval((g) => { const out = []; for (const x of [-12, 12]) for (const z of [-8, 8]) { const p = g.render.toScreen(g.boards[0].plots[0].pos.clone().set(x, 0, z)); out.push([p.x / g.render.width, p.y / g.render.height]) } return out }); for (const [x, y] of r) assert.ok(x > -0.03 && x < 1.03 && y > 0.05 && y < 1, `${width} × ${height}: a corner is at ${x.toFixed(2)}, ${y.toFixed(2)}`); assert.ok(Math.max(...r.map((q) => q[0])) - Math.min(...r.map((q) => q[0])) > 0.75, 'it fills the picture'); await s.close()
   }
 })
