@@ -30,7 +30,7 @@ car.lights({ hazard: true }); g.prop('real_sedan', { pos: [9, 2], wreck: true })
 const van = g.vehicle('car', { body: 'real_van', control: true, camera: 'first', driver: 'real_casual_m', lights: true })
 ```
 `real_sedan real_police_car real_pickup real_van real_ambulance real_truck real_jeep real_bus real_tractor real_forklift real_snowcat real_motorbike real_helicopter real_boat`
-- **color, accent**: any paint; without them each place picks its own. **wear** 0 new, 0.5 in daily use, 1 a hulk. **wreck** burnt, no glass.
+- **color, accent**: any paint; without them each place picks its own. **wear** 0 new, 0.5 in daily use, 1 a hulk. **wreck** burnt, flat tyres, no glass, a door gone.
 - **lights**: `true` is head and tail, or `{ head, tail, brake, left, right, hazard, back, alarm, work }`. Brake and reversing lamps come by themselves. The four nearest beams light the ground.
 - **Parts**: `car.part('wheel_fl')`, `'steering'`, `'forks'`, `'blade'`, `'rotor'`; `heli.spin()` turns the rotor.
 - **Driving**: speed, springs, engine and kind fit the body. `v.view('first')` and `v.view('chase')` switch the view; `v.lights()`, `v.open('door_r')`.

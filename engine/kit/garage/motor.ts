@@ -79,9 +79,9 @@ const patch = (m: MeshPhysicalMaterial, glass: boolean) => {
       vec3 mk = texture2D( roughnessMap, vRoughnessMapUv ).rgb; float pk = smoothstep( 0.22, 0.42, mk.r ), mRust = 0.0, mDirt = 0.0, mAo = vMark.r; vec3 lampColor = diffuseColor.rgb; int mId = int( vMark.g * 15.94 );
       diffuseColor.rgb *= mix( vec3( 1.0 ), mix( uPaint2, uPaint, smoothstep( 0.6, 0.9, mk.r ) ), pk );
       float bare = 0.0; if ( uWear + uBurnt > 0.0 ) {
-        vec2 mq = mPlace(); vec2 na = mNoise( mq * 0.13 ), nb = mNoise( mq * 0.57 + 0.3 ), nc = mNoise( mq * 2.3 + 0.7 ), nd = mNoise( mq * 7.0 ); float w = uWear, big = na.x * 0.6 + nb.y * 0.4, fine = nc.x * 0.6 + nd.y * 0.4, up = saturate( vRestN.y ), low = smoothstep( 0.95, 0.12, vRest.y + ( big - 0.5 ) * 0.9 );
+        vec2 mq = mPlace(); vec2 na = mNoise( mq * 0.13 ), nb = mNoise( mq * 0.57 + 0.3 ), nc = mNoise( mq * 2.3 + 0.7 ), nd = mNoise( mat2( 0.8, 0.6, -0.6, 0.8 ) * mq * 5.3 ); float w = uWear, big = na.x * 0.6 + nb.y * 0.4, fine = nc.x * 0.6 + nd.y * 0.4, up = saturate( vRestN.y ), low = smoothstep( 0.95, 0.12, vRest.y + ( big - 0.5 ) * 0.9 );
         float lum = dot( diffuseColor.rgb, vec3( 0.25, 0.65, 0.1 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( lum ), diffuseColor.rgb, 0.55 ) * 0.86 + 0.025, pk * w * ( 0.35 + 0.65 * smoothstep( 0.35, 0.7, big ) ) );
-        bare = smoothstep( 0.0, 0.035, nd.x * 0.55 + nc.y * 0.45 + vMark.b * 0.16 - 0.98 + w * 0.2 ) * max( pk, 0.6 * step( 0.5, mk.b ) );
+        bare = smoothstep( 0.0, 0.035, nd.x * 0.2 + nc.y * 0.4 + nb.x * 0.4 + vMark.b * 0.14 - 0.9 + w * 0.2 ) * max( pk, 0.6 * step( 0.5, mk.b ) );
         mRust = max( pk, step( 0.5, mk.b ) * 0.9 ) * smoothstep( 0.0, 0.09, fine * 0.55 + nb.x * 0.45 + vMark.b * 0.15 + low * 0.14 - 1.13 + w * 0.5 ) * smoothstep( 0.12, 0.4, w );
         float run = mNoise( vec2( mq.x * 2.1, mq.y * 0.09 ) ).x; mDirt = saturate( w * ( low * ( 0.45 + 0.75 * fine ) * 1.15 + up * 0.5 * smoothstep( 0.35, 0.75, big ) + ( 1.0 - up ) * 0.4 * smoothstep( 0.55, 0.8, run ) + ( 1.0 - mAo ) * 0.35 ) );
         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.31, 0.3, 0.28 ), bare * 0.8 * smoothstep( 0.2, 0.5, w ) );
@@ -204,7 +204,10 @@ export class Motor extends Prop {
   private drop() { if (this._model) { kinds(this.g).models.delete(this._model); this._model.dispose(); this._model = undefined } }
   private free() { void this.object; return this._model! }
   /** A burnt one lies on its rims and has lost a door. */
-  private dress() { if (!this.look.wreck) return; const m = this._model!; for (const [n, b] of Object.entries(m.bones)) if (/^wheel/.test(n)) { b.scale.set(1, 1, 1); b.position.y -= 0.02 } }
+  private dress() {
+    if (!this.look.wreck) return; const m = this._model!, seed = this.look.seed ?? 0, doors = Object.keys(m.bones).filter((n) => /^door_/.test(n)); for (const [n, b] of Object.entries(m.bones)) if (/^wheel/.test(n)) b.position.y -= 0.035
+    if (doors.length) m.bones[doors[seed % doors.length]].scale.setScalar(1e-4); m.body.position.y -= 0.055; m.body.rotation.set(seed % 3 * 0.006 - 0.006, 0, seed % 2 ? 0.014 : -0.014)
+  }
   /** Its lamps: true for head and tail lights, or some: { head, tail, brake, left, right, hazard, back, alarm, work }. */
   lights(on: boolean | MotorLights = true) {
     const L = lightsOf(on); if (!this._model) { this.look = { ...this.look, lights: on }; this.free() } this._model!.lights(L); (this.lit ??= new Beams(this.g, this, this.meta)).set(L); return this
