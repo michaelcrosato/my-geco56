@@ -123,13 +123,14 @@ async fight(tag = 'enemy', o = {}) {
       }
     }
     /** Is this a game of building and choosing on a board, with nobody to walk about? */
-    get builds() { const g = G(); return !!(g.sieges?.length || g.builders?.length || g._pickers?.length) }
+    get builds() { const g = G(); return !!(g.towns?.length || g.sieges?.length || g.builders?.length || g._pickers?.length) }
     /**
      * Plays a game of building seen from above: spends the money on what does most for it at the places that see most of the road, and lets the waves come.
      * clumsy: builds at random, slowly, and seldom upgrades. Gives { end, seconds, clumsy, wave, waves, lives, of, built, gold, foes }.
      */
     async command(o = {}) {
       const odd = Object.keys(o).find((k) => !['until', 'seconds', 'clumsy'].includes(k)); if (odd) throw new Error(`command() has no option "${odd}". It takes seconds, clumsy and until.`)
+      if (G().towns?.length) return this.mayor(o)
       const { seconds: most = 900, clumsy = false, until } = o; let spent = 0, luck = 7919 + Math.abs(Math.round(Number(G().seed) || 1)) % 1e6, wait = 0, was = 0, menus = 0; const rnd = () => (luck = Math.imul(luck, 48271) % 2147483647, Math.abs(luck) / 2147483647), any = (l) => l[Math.floor(rnd() * l.length)]
       const out = (end) => { const g = G(), S = g.sieges?.[0], left = g.state.lives; return { end, seconds: Math.round(spent), clumsy, stage: g.sceneParams?.level, ...(S ? { level: S.level, wave: S.n, waves: S.waves.length, lives: left, of: S.most, foes: Object.fromEntries(Object.entries(S.tally).map(([k, x]) => [S.kinds[k].label, { met: x.met, beaten: x.beaten, seconds: 0, dealt: 0, taken: x.leaked * S.kinds[k].harm }])) } : {}), ...(g.builders?.[0] ? { built: g.builders[0].built.length, gold: Math.round(g.state[g.builders[0].purse]) } : {}), ...(end === 'lost' && S ? { killedBy: Object.entries(S.tally).map(([k, x]) => [S.kinds[k].label, x.leaked * S.kinds[k].harm]).sort((a, b) => b[1] - a[1])[0]?.[0] } : {}) } }
       const roads = () => G().sieges?.[0]?.roads ?? G().boards?.[0]?.routes ?? [], sees = new Map(), cover = (p, r) => { const key = `${p.x.toFixed(1)}/${p.z.toFixed(1)}/${r}`; let n = sees.get(key); if (n === undefined) { n = 0; for (const w of roads()) for (let d = 0; d < w.length; d += 0.4) { const q = w.at(d).pos; if (Math.hypot(q.x - p.x, q.z - p.z) <= r) n += 0.4 } sees.set(key, n) } return n }
@@ -145,6 +146,11 @@ async fight(tag = 'enemy', o = {}) {
         let best, top = 0, now, high = 0; const see = (value, cost, act) => { const q = value / cost; if (q > top) { top = q; best = { cost, act } } if (cost <= gold && q > high) { high = q; now = { cost, act } } }; for (const k of kinds) for (const p of sites) if (!B.refuses(p, k.id, this.p)) see(hit(k, k.stages[0], p.pos), k.stages[0].cost, () => B.build(p, k.id, this.p)); for (const b of B.built) { const k = B.kinds[b.kind], c = B.next(b); if (c !== undefined && b.ready) see((hit(k, k.stages[b.stage], b.pos) - hit(k, k.stages[b.stage - 1], b.pos)) * (sites.length && B.built.length < 6 ? 0.55 : 1.05), c, () => B.upgrade(b, this.p)) } // Saving for the best step is fine while nobody comes; under attack the best one that can be paid is better than none.
         if (best && best.cost > gold && now && high > top * (S?.foes.length ? 0.45 : 0.8)) best = now; if (best && best.cost <= gold) { best.act(); wait = 0.5 }
       }
+    }
+    /** A town (g.town) is run by a careful mayor, or by a careless one, eight times as fast. Gives { end, seconds, clumsy, days, people, joy, money, goal, goals, homes, killedBy }; seconds are those of the town at normal speed. */
+    async mayor({ seconds: most = 5400, clumsy = false, until } = {}) {
+      const T = G().towns[0], t0 = T.sim.days; T.mayor(clumsy ? 'careless' : 'careful'); const out = (end) => ({ end, clumsy, stage: G().sceneParams?.level, level: String(G().sceneParams?.difficulty ?? 'normal').toLowerCase(), seconds: Math.round((T.sim.days - t0) * T.sim.o.day), town: T.report(), killedBy: T.report().killedBy })
+      for (;;) { const g = G(); if (g.over) return out(g.won ? 'won' : 'lost'); if (until && (typeof until === 'function' ? until() : g.sceneName === until)) return out(typeof until === 'function' ? 'until' : until); if ((T.sim.days - t0) * T.sim.o.day >= most) return out('time'); await run(0.5, false); if (g.ui?.busy) { const l = g.ui.nav.top, b = l?.el.querySelector('[data-f]:not(.off)'); if (l?.ears) l.ears(); else if (b) b.click(); await sleep(4) } }
     }
     /** Walks to a thing and uses it. */
     async use(tag, action = 'interact') { const g = G(), e = typeof tag === 'string' ? g.nearest(this.hero.pos, tag) : tag; await this.goTo(e, { near: 1.4 }); this.look(e); this.press(action); await run(0.3) }

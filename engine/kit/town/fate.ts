@@ -63,7 +63,7 @@ export class Fate {
   words(e: TownEvent) { return (this.kinds[e.id].text ?? '').replace(/\{(\w+)\}/g, (_, k) => String(e.data[k] ?? '')) }
   /** What is wrong with choosing this, or ''. */
   refuse(e: TownEvent, i: number) { const c = this.kinds[e.id].choices?.[i]; return !c ? 'Not now' : e.chosen === i ? 'Done' : this.t.short({ cost: c.cost ?? 0, goods: c.goods }) }
-  choose(id: string) { const [ev, n] = id.split('/'), e = this.now.find((x) => x.id === ev), i = +(n ?? 0); if (!e || this.refuse(e, i)) return false; const c = this.kinds[ev].choices![i]; this.t.money -= c.cost ?? 0; this.t.take(c.goods); e.chosen = i; c.run?.(this.t, e); this.t.news.push({ what: 'chosen', event: e }); return true }
+  choose(id: string) { const [ev, n] = id.split('/'), e = this.now.find((x) => x.id === ev), i = +(n ?? 0); if (!e || this.refuse(e, i)) return false; const c = this.kinds[ev].choices![i]; this.t.money -= c.cost ?? 0; this.t.take(c.goods); e.chosen = i; c.run?.(this.t, e); if (!e.left) e.phase = 'on' /* it is settled */; this.t.news.push({ what: 'chosen', event: e }); return true }
   private pace = 0
   step(dt: number) {
     const t = this.t; this.pace += dt; const beat = this.pace >= 1; if (beat) this.pace -= 1

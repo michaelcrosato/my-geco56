@@ -22100,9 +22100,9 @@
      "doc": "How often something happens. Default 1."
     },
     "goals": {
-     "type": "false | TownGoalOptions[]",
+     "type": "false | TownGoalOptions[] | ((ready: TownGoalOptions[]) => TownGoalOptions[])",
      "optional": true,
-     "doc": "Steps from the first hut to the end: your own list, false for none. Default ten that lead to a landmark."
+     "doc": "Steps from the first hut to the end: your own list, a function that changes the ready ones, or false for none. Default ten that lead to a landmark: goals: (ready) => [...ready.slice(0, 6), mine]."
     },
     "free": {
      "type": "boolean",
