@@ -14,3 +14,7 @@ export function makeSave(title: string, defaults: Record<string, any>): Record<s
   })
   return wrap(data)
 }
+
+const visits = new WeakMap<object, Record<string, any>>()
+/** What this device keeps for itself while the page is open, such as which lessons it has shown. g.session is the same for everybody who plays online. */
+export const visit = (g: object): Record<string, any> => { let v = visits.get(g); if (!v) visits.set(g, v = {}); return v }

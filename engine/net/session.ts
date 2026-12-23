@@ -47,8 +47,8 @@ export function plain(v: any, where: string, depth = 0): any {
   if (depth < 12 && (proto === Object.prototype || proto === null)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x, `${where}.${k}`, depth + 1)]).filter((e) => e[1] !== undefined))
   warn(`${where} cannot be sent to the other players: it is ${typeof v === 'function' ? 'a function' : proto ? `a ${v.constructor.name}` : `a ${typeof v}`}.`, 'Online, the parameters of a scene, g.session, g.save and player.data travel to everyone. Keep only numbers, text, true or false, lists and plain objects in them: a position as [x, y, z], an entity by its name.')
 }
-/** Names that begin with $ are settings of the device, except the options of the game itself, such as the difficulty. */
-const mine = (k: string | symbol) => typeof k === 'string' && k[0] === '$' && k !== '$options'
+/** Names that begin with $ are settings of the device, except the options of the game itself, such as the difficulty, and what is being played: the campaign, the town. */
+const mine = (k: string | symbol) => typeof k === 'string' && k[0] === '$' && !/^\$(options|campaign|battle|town_\w+)$/.test(k)
 const saved = (o: Record<string, any>) => plain(Object.fromEntries(Object.keys(o).filter((k) => !mine(k)).map((k) => [k, o[k]])), 'g.save')
 /** g.save for a guest: the host's values, kept in memory only, and the guest's own settings. */
 function guestSave(own: Record<string, any>, shared: Record<string, any>) {

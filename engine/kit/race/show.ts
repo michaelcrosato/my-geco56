@@ -52,7 +52,7 @@ export class Show {
   private line() { const T = this.race.track, a = T.at(0), p = a.pos.clone().addScaledVector(a.right, T.widthAt(0) / 2 + 1.4).addScaledVector(a.dir, 7.5); p.y = Math.max(p.y, this.race.g.terrainHeight?.(p.x, p.z) ?? -1e9) + 1.3; return p }
   /** The finish once more, slowly, from beside the line, and then the lap of honour. */
   private async again(r: Racer) {
-    const { race } = this, g = race.g as any, since = g.time; if (race.people !== 1 || !r.player?.local || !g.replay?.keeps && !g.replay?.keep || g.demo) return; await g.wait(1.7); if (race.state !== 'run') return
+    const { race } = this, g = race.g as any, since = g.time; if (race.people !== 1 || !r.player || !g.replay?.keeps && !g.replay?.keep || g.demo) return; await g.wait(1.7); if (race.state !== 'run') return
     const near = race.racers.filter((x) => x !== r).sort((a, b) => Math.abs(race.gap(r, a)) - Math.abs(race.gap(r, b)))[0], me = race.huds.find((h) => h.r === r); me?.quiet(true); this.again_ = true; try { await g.replay({ of: near && Math.abs(race.gap(r, near)) < 25 ? [r.vehicle, near.vehicle] : r.vehicle, seconds: 3.1, at: g.time - since, slow: 0.35, camera: this.line() }) } finally { this.again_ = false; me?.quiet(false); r.player?.camera.cut() }
   }
   private again_ = false; /** @internal the finish is being shown once more: the table waits */ get showing() { return this.again_ }

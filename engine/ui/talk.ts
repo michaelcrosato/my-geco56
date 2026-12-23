@@ -82,7 +82,7 @@ export class Talk {
   /** Nobody is hunted or hurt while a box keeps their hands: the world waits, or with several they are safe. */
   private shield(l: Line) {
     const { g } = this.ui; if (l.film || g.over) return; if (l.holds) { if (!l.go && (l.asks || this.danger())) l.go = this.ui.ask() }
-    else if (l.asks && g.config.waits !== false) for (const p of g.players) { const e = p.entity; if (e && !p.bot && (!l.who || p === l.who)) e.safe = Math.max(e.safe, 0.3) }
+    else if (l.asks && g.config.waits !== false && !g.net?.session?.on /* there every machine does it: net.ts */) for (const p of g.players) { const e = p.entity; if (e && !p.bot && (!l.who || p === l.who)) e.safe = Math.max(e.safe, 0.3) }
   }
   private danger() { const { g } = this.ui, me = g.player?.entity; return !!me && (g.time - (me.data.$hurtAt ?? -99) < 6 || (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.target === me && b.level === 'alert' && b.e.dist(me) < 30)) }
   /** @internal somebody strikes at a player who is held by a box: the world stops there and then. True when it did. */
