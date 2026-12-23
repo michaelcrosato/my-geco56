@@ -22,3 +22,9 @@
 15. In arena games a player can land on scenery outside the arena and stay alive there, and even win.
 16. Enter after choosing with W A S D added an unwanted second player.
 17. Knocked-out players of a rival could only watch: ours had something to do. Keep that.
+
+## Added after the tower defence pair (not known to the agents of the fourth round: check after merging)
+18. Text on paper or light plates looks smeared: the dark shadow meant for bare words on the picture also lies behind dark words on a plate (g.hud.html cards, labels under touch or display buttons). No shadow on a plate.
+19. The build panel (tray of cards) covers a large part of the board, in portrait also the hint and buttons; a ring or a slim strip that leaves the chosen plot and its reach visible was preferred.
+20. Boards and maps look sparse beside a rival's living diorama: more small life (people, animals, carts, smoke, flags, water that moves) and richer towers by default.
+21. The first map of a tower defence can be too hard even on the easiest setting: `play --auto` or a clumsy player should win level one on Easy.

@@ -1,0 +1,152 @@
+{
+  "brief": "defense",
+  "one": ".eval/base1/baseline-defense",
+  "two": ".eval/e1/engine-defense",
+  "judges": 2,
+  "prefer": {
+    "one": 2,
+    "two": 0
+  },
+  "clear": [
+    "slight",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 8.25,
+      "two": 7.5
+    },
+    "motion": {
+      "one": 7.75,
+      "two": 7.35
+    },
+    "play": {
+      "one": 7.7,
+      "two": 7.25
+    },
+    "content": {
+      "one": 7.95,
+      "two": 8
+    },
+    "sound": {
+      "one": 6.85,
+      "two": 7
+    },
+    "interface": {
+      "one": 7.7,
+      "two": 7.45
+    },
+    "devices": {
+      "one": 8.15,
+      "two": 7.2
+    },
+    "soundness": {
+      "one": 7.95,
+      "two": 7.75
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 8.3,
+        "motion": 7.8,
+        "play": 7.7,
+        "content": 8,
+        "sound": 7,
+        "interface": 7.4,
+        "devices": 8.2,
+        "soundness": 7.8
+      },
+      "two": {
+        "looks": 7.6,
+        "motion": 7.6,
+        "play": 7.7,
+        "content": 8.1,
+        "sound": 7,
+        "interface": 7.9,
+        "devices": 7.3,
+        "soundness": 7.9
+      },
+      "prefer": "one",
+      "clear": "slight",
+      "why": "[one] looks more like a precious living diorama, stays sharp on every screen, and its build ring and dragon feel quick and satisfying. [two] answers with a more original hero power, more readable foes and fuller menus, so the two are close as games. I would recommend [one] for its beauty, its phone play and its endless mode, but only by a small margin.",
+      "worst": {
+        "one": [
+          "Foes are small and dark and get lost between trees and towers",
+          "The build ring can open with Sell or Banner Hall preselected and overlaps its own card on a phone",
+          "The tutorial bubble covers the gold counter and lingers on the map table"
+        ],
+        "two": [
+          "The picture is jagged and coarse on the phone",
+          "The build panel covers a large part of the map, and in portrait the hint and buttons cover the board",
+          "Boards look sparse and the towers plain beside the best in the genre"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] is a dense, crisp tabletop model with cut earth sides, a waterfall and forest; the desert board and the candle-lit snow night are lovely, though foes are small and dark among the trees. [two] has warm light, a pop-up-book board, big readable coloured foes and a strong volcano map, but its boards are emptier, its models plainer and its phone picture visibly jagged.",
+        "motion": "[one] has a dragon that sweeps along the aimed line and leaves fire, a drawbridge, freezing and breaking ice, sandstorms, upgrades that change the model, and a camera zoom. [two] has a tumbling die with six results, eruptions that knock towers out, cracking ice, sun beams, a flying final boss, a flashing castle that collapses and a count-up on the win screen.",
+        "play": "[one] has six towers with two branches each, a clear counter system, two of three maps with twists the player triggers, and a first map I lost on the last wave with 1600 gold unspent, so it asks for thought. [two] introduces towers one by one and has the more original hero power and map rules (hot vents, breakable ice); it was stricter early, and its last boss beat a fully upgraded board.",
+        "content": "[one] has three maps of 12, 14 and 15 waves, a named boss on each, many foe types and an endless mode after winning. [two] has 12, 14 and 16 waves, 13 foes in a field guide, bosses, six die faces, difficulty levels and an income tower, but I saw no endless mode. In both I unlocked maps 2 and 3 and reached their late waves by editing gold and hearts, not by fair play.",
+        "sound": "Measured only. [one] has continuous music around -28 to -31 dB with clear effects in combat (up to 14 onsets in 3 s, peaks -11 dB) and a louder boss fight (-19 dB). [two] has fuller, bassier music around -23 to -29 dB with fewer distinct effects standing out, a louder boss fight (-20 dB) and a separate voices slider.",
+        "interface": "[one] has a clean HUD, a fast build ring with a stat card and a beautiful map table; but the ring can open with Sell or Banner Hall preselected, on the phone it covers part of its own card, and a tutorial bubble covered the gold counter. [two] has a richer set: gold lettering, field guide, difficulty, button remapping, text size, a quit warning and advice after losing; its build panel hides much of the map on a phone.",
+        "devices": "Both worked with mouse and keys, touch and controller, change their button hints, scale to 1080p and turn the board for portrait. [one] stays sharp on the phone, with the build ring right at the finger and a clean portrait layout. [two] is jagged on the phone and in portrait its hint covers the castle while its buttons sit on the board.",
+        "soundness": "Both ran at 60 fps with a worst frame of 17 ms in desktop and phone sizes and logged no errors of their own. In [one] a tutorial bubble stayed on the map table after leaving a level mid-lesson and showed again on the next map. In [two] I found no stuck state; level cards were slightly cut off at the top on the phone."
+      },
+      "minutes": 13.1,
+      "tokens": 3478159
+    },
+    {
+      "one": {
+        "looks": 8.2,
+        "motion": 7.7,
+        "play": 7.7,
+        "content": 7.9,
+        "sound": 6.7,
+        "interface": 8,
+        "devices": 8.1,
+        "soundness": 8.1
+      },
+      "two": {
+        "looks": 7.4,
+        "motion": 7.1,
+        "play": 6.8,
+        "content": 7.9,
+        "sound": 7,
+        "interface": 7,
+        "devices": 7.1,
+        "soundness": 7.6
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "[one] is the more finished product: a richer diorama, sharper interface and better information for every choice. Its first map can be lost and then won by playing better, while [two]'s first map beat me repeatedly even on its easiest setting. [two] has the more original hero power, a volcano map and warmer sound, but its smeared labels and blocky phone picture hold it back.",
+      "worst": {
+        "one": [
+          "Quiet, thin sound with little bass",
+          "Small foes are hard to pick out among trees and in the sandstorm",
+          "The phone tip bubble covers part of the build ring"
+        ],
+        "two": [
+          "The first map is too punishing, even on Gentle, for a thoughtful newcomer",
+          "Smeared, hard-to-read text on dark button labels and pop-up cards",
+          "Blocky low-resolution picture on the phone and rather sparse maps"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] is bright and toy-like, with foes tipped out of a bucket, a ruler ramp and a glowing volcano map, but its ground is sparse, trees are plain balls and the snow and lava maps have big empty areas. [one] is a denser, more convincing model: cut earth sides, a waterfall off the table edge, villagers, birds, and a lamplit night snow map; small foes can get lost among its trees and in the sandstorm.",
+        "motion": "[two] has a tumbling die with a different effect per face, a splitting drawbridge, breaking ice, an eruption and a castle that visibly burns as hearts fall. [one] has a dragon swooping along a drawn strip of fire, foes left floating in the lake when the ice is broken, storm haze, smoke and coins, and a camera that moves between dioramas; it feels more dramatic per action.",
+        "play": "[two]'s random hero die and drawbridge drowning are original, but map one is harsh for a first-timer: I lost on wave 7, was down to 3 hearts on wave 7 of a second run and to 6 on wave 5 of a run on Gentle, and never won it; fliers leak badly. [one] lost me once on wave 10, then rewarded better placement with a full-hearts win over the Ogre King, and its desert map was clearly harder; tower numbers and before/after upgrade values make choices informed.",
+        "content": "[two]: three maps (12, 14, 16 waves), six towers with two paths, a six-faced hero die, field guide, difficulty levels. [one]: three maps (12, 14, 15 waves), six towers with two paths, dragon, storm, ice and bridge twists, a named boss and an endless 'Keep holding' mode. In both, some later maps were opened by editing the save, and I saw only their early waves; [two]'s boss was not reached.",
+        "sound": "Measured only, not heard by ear. [two] has music from the title on, about -19 to -29 dB, warm and bass-rich, with a separate voices volume. [one] is quieter, about -24 to -37 dB, thinner in the bass (5 to 14%), but with more distinct effect onsets in play; both have continuous sound and separate music and effects controls.",
+        "interface": "[two] has a fine logo, parchment menus, good defeat tips and many settings, but dark button labels and pop-up cards have a smeared outline that makes them hard to read, and its wide build panel covers part of the map. [one] has crisp panels, a build ring around the plot, stats, wave preview with counts, clear results with stars and next steps, and a map-table selector.",
+        "devices": "Both played by touch, mouse and keys, and controller, showed the right button glyphs, and re-laid the board for an upright phone. On the phone [two]'s automatic quality drew the scene at 675x312 on an 844x390 screen, so it looked blocky, and its upright board is small; [one] stayed at full resolution, filled the upright screen better and has a help tab for each input. Phone and controller sessions were shorter than the desktop ones.",
+        "soundness": "Neither game logged an error, crashed or got stuck, and both ran at 60 frames a second in desktop play. [two]'s smeared text and blocky phone picture are visible flaws; in [one] the tip bubble covered part of the build ring on the phone."
+      },
+      "minutes": 18.5,
+      "tokens": 8062871
+    }
+  ],
+  "total": {
+    "one": 7.79,
+    "two": 7.44
+  }
+}
