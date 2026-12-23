@@ -11460,6 +11460,11 @@
      "doc": ""
     },
     {
+     "name": "covered",
+     "sig": "covered(s: number, by?: number): boolean",
+     "doc": "Is this sample inside a tunnel?"
+    },
+    {
      "name": "cutAt",
      "sig": "cutAt(cut: number, u: number, side?: number): TrackSpot",
      "doc": "A place on a shortcut: its number, how far through it (0..1), metres right of its middle."
@@ -11548,6 +11553,11 @@
      "name": "title",
      "sig": "title: string",
      "doc": "What it is called, by its style."
+    },
+    {
+     "name": "tunnels",
+     "sig": "tunnels: { from: number; to: number }[]",
+     "doc": "Covered stretches, in metres along."
     },
     {
      "name": "width",
@@ -21747,6 +21757,11 @@
      "optional": true,
      "doc": "How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'."
     },
+    "catchup": {
+     "type": "'none' | 'strong' | 'mild'",
+     "optional": true,
+     "doc": "How much whoever is behind is helped and whoever is in front held back. Default 'mild': up to 6 % of speed on easy, 4.5 on normal, 2.5 on hard, half of it in the last lap. 'none': everybody drives as well as they can. 'strong': close until the end, whatever happens."
+    },
     "name": {
      "type": "string",
      "optional": true,
@@ -25726,10 +25741,15 @@
      "optional": true,
      "doc": "Narrow ways that cut a bend: how many to find by itself, or where they leave and join."
     },
+    "tunnels": {
+     "type": "number",
+     "optional": true,
+     "doc": "Covered stretches: how many. Default one on a circuit of 600 m and more."
+    },
     "scenery": {
      "type": "number",
      "optional": true,
-     "doc": "Arch, stands, flags, boards, lamps: 0 none, 1 normal."
+     "doc": "Arch, stands, flags, boards, lamps, something tall ahead of every big bend: 0 none, 1 normal."
     },
     "ground": {
      "type": "boolean",
