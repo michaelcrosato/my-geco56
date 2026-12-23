@@ -101,7 +101,7 @@ export const defensePlugin: Plugin = {
   tick(g, dt) {
     prey.clear(); for (const e of g.entities) {
       const f = e._route
-      if (f && e.alive) {
+      if (f?.r && e.alive) {
         e.along += (f.o.speed ?? 2) * e.haste * e._slow * dt; const end = !f.r.closed && e.along >= f.r.length, a = f.r.at(e.along, _at); const s = f.o.side ?? 0, x = a.pos.x - a.dir.z * s, z = a.pos.z + a.dir.x * s
         const v = (f.o.speed ?? 2) * e.haste * e._slow; e.pos.set(x, a.pos.y + (f.o.height ?? 0), z); e.vel.set(a.dir.x * v, 0, a.dir.z * v); if (v > 0.01) e.yaw = dampAngle(e.yaw, yawOf(a.dir.x, a.dir.z), 9, dt); if (end) { e._route = undefined; e.vel.set(0, 0, 0); f.o.done?.(e) }
       }

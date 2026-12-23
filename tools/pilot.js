@@ -124,14 +124,14 @@ async fight(tag = 'enemy', o = {}) {
       }
     }
     /** Is this a game of building and choosing on a board, with nobody to walk about? */
-    get builds() { const g = G(); return !!(g.sieges?.length || g.builders?.length || g._pickers?.length) }
+    get builds() { const g = G(); return !!(g.sieges?.length || g.builders?.length || g._pickers?.length || g.battles?.length || g.campaigns?.length) }
     /**
      * Plays a game of building seen from above: spends the money on what does most for it at the places that see most of the road, and lets the waves come.
      * clumsy: builds at random, slowly, and seldom upgrades. Gives { end, seconds, clumsy, wave, waves, lives, of, built, gold, foes }.
      */
     async command(o = {}) {
       const odd = Object.keys(o).find((k) => !['until', 'seconds', 'clumsy'].includes(k)); if (odd) throw new Error(`command() has no option "${odd}". It takes seconds, clumsy and until.`)
-      const { seconds: most = 900, clumsy = false, until } = o; let spent = 0, luck = 7919 + Math.abs(Math.round(Number(G().seed) || 1)) % 1e6, wait = 0, was = 0, menus = 0; const rnd = () => (luck = Math.imul(luck, 48271) % 2147483647, Math.abs(luck) / 2147483647), any = (l) => l[Math.floor(rnd() * l.length)]
+      const { seconds: most = 900, clumsy = false, until } = o; { const g = G(), b = g.campaigns?.[0] ?? g.battles?.[0]; if (b) { const missions = b.trial(clumsy); return { end: missions.every((m) => m.won >= 0.5) ? 'won' : 'lost', seconds: Math.round(missions.reduce((a, m) => a + m.turns * 25, 0)), clumsy, stage: g.sceneParams?.level, level: g.config.menu?.options?.difficulty ? String(g.option('difficulty')).toLowerCase() : 'normal', missions } } } let spent = 0, luck = 7919 + Math.abs(Math.round(Number(G().seed) || 1)) % 1e6, wait = 0, was = 0, menus = 0; const rnd = () => (luck = Math.imul(luck, 48271) % 2147483647, Math.abs(luck) / 2147483647), any = (l) => l[Math.floor(rnd() * l.length)]
       const out = (end) => { const g = G(), S = g.sieges?.[0], left = g.state.lives; return { end, seconds: Math.round(spent), clumsy, stage: g.sceneParams?.level, ...(S ? { level: S.level, wave: S.n, waves: S.waves.length, lives: left, of: S.most, foes: Object.fromEntries(Object.entries(S.tally).map(([k, x]) => [S.kinds[k].label, { met: x.met, beaten: x.beaten, seconds: 0, dealt: 0, taken: x.leaked * S.kinds[k].harm }])) } : {}), ...(g.builders?.[0] ? { built: g.builders[0].built.length, gold: Math.round(g.state[g.builders[0].purse]) } : {}), ...(end === 'lost' && S ? { killedBy: Object.entries(S.tally).map(([k, x]) => [S.kinds[k].label, x.leaked * S.kinds[k].harm]).sort((a, b) => b[1] - a[1])[0]?.[0] } : {}) } }
       const roads = () => G().sieges?.[0]?.roads ?? G().boards?.[0]?.routes ?? [], sees = new Map(), cover = (p, r) => { const key = `${p.x.toFixed(1)}/${p.z.toFixed(1)}/${r}`; let n = sees.get(key); if (n === undefined) { n = 0; for (const w of roads()) for (let d = 0; d < w.length; d += 0.4) { const q = w.at(d).pos; if (Math.hypot(q.x - p.x, q.z - p.z) <= r) n += 0.4 } sees.set(key, n) } return n }
       for (;;) {

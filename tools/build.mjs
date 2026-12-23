@@ -60,7 +60,7 @@ const engine = {
 /** Works out which library assets a game needs. */
 export function chooseAssets(words, catalog, extra = []) {
   const chosen = new Map(), missing = [], whys = new Map()
-  const add = (key, why) => { if (chosen.has(key)) return; const m = catalog.get(key); if (!m) { missing.push([key, why]); return } chosen.set(key, m); whys.set(key, why); for (const n of m.needs ?? []) add(n, key) }
+  const icons = new Set(), add = (key, why) => { if (chosen.has(key)) return; if (key.startsWith('icon:')) { icons.add(key.slice(5)); return } const m = catalog.get(key); if (!m) { missing.push([key, why]); return } chosen.set(key, m); whys.set(key, why); for (const n of m.needs ?? []) add(n, key) }
   const needs = catalog.needs
   for (const k of needs.always) add(k, 'the engine')
   const list = [...words, ...extra]
@@ -80,7 +80,7 @@ export function chooseAssets(words, catalog, extra = []) {
     // a zombie walks its own way
     for (const [move, clip] of Object.entries(m.instead ?? {})) if (rig.base.includes(move) || want.has(move)) add(`clip:${m.rig}/${rig.moves[clip] ?? clip}`, move)
   }
-  return { chosen, missing, whys }
+  return { chosen, missing, whys, icons }
 }
 const TYPES = { glb: 'glb', gltf: 'glb', png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', mp3: 'mp3', ogg: 'ogg', wav: 'wav', m4a: 'm4a', woff2: 'woff2', ttf: 'ttf', json: 'json', svg: 'svg', hdr: 'hdr' }
 const KIND = { glb: 'model', gltf: 'model', png: 'texture', jpg: 'texture', jpeg: 'texture', webp: 'texture', mp3: 'sfx', ogg: 'sfx', wav: 'sfx', m4a: 'sfx', woff2: 'font', ttf: 'font', json: 'data', svg: 'data', hdr: 'hdri' }
@@ -135,7 +135,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, bundle = out.outputFiles.find((f) => f.path.endsWith('.js')).text; if (!NAMER.test(bundle)) throw new Error('esbuild changed: its helper for names was not found.')
   const js = bundle.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
   const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules') && !(tests && f.startsWith(path.join(game.dir, 'tests') + path.sep)) && fs.existsSync(f))
-  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing, whys } = chooseAssets(words, catalog), own = ownAssets(game.dir)
+  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing, whys, icons } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) { const at = whereIs(files, why.replace(/^"|"$/g, '')); warnings.push(`The library has no ${k}, needed by ${why}${at ? ` (${at})` : ''}.`) }
   const voice = await recordGame(files); if (voice) warnings.push(...voice.warnings)
   // Recordings that are songs of a rhythm game: their beats are looked for once.
@@ -149,7 +149,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   for (const [k, m] of own) put(k, fs.readFileSync(m.abs), m)
   if (voice) { for (const a of voice.assets) put(...a); manifest['data:voices'] = { inline: voice.about } }
   for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
-  const icon = catalog.iconsFor(voice?.lines ? [...words, 'chat'] : words); if (icon) manifest['data:icons'] = { inline: icon }
+  const icon = catalog.iconsFor([...words, ...icons, ...(voice?.lines ? ['chat'] : [])]); if (icon) manifest['data:icons'] = { inline: icon }
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].map((m) => m.src))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
