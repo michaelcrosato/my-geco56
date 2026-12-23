@@ -28,7 +28,7 @@ let prompt = fs.readFileSync(path.join(briefDir, `${brief}.md`), 'utf8') + fs.re
 if (arm === 'engine') {
   // The engine arm gets a fresh clone of what is committed, set up by its one command, and one extra sentence.
   execFileSync('git', ['clone', '-q', '--no-hardlinks', root, work], { stdio: 'inherit' });
-  for (const f of ['.git', 'eval', 'pipeline/notes/STATUS.md', 'pipeline/notes/findings-t1.md']) fs.rmSync(path.join(work, f), { recursive: true, force: true }); // nothing about the briefs, the other arm or earlier runs
+  for (const f of ['.git', 'eval', 'pipeline/notes/NEXT.md']) fs.rmSync(path.join(work, f), { recursive: true, force: true }); // nothing about the briefs, the other arm or earlier runs
   execFileSync('./setup', { cwd: work, stdio: 'inherit' });
   prompt += '\nBuild it with the game engine in this folder. Read GUIDE.md first.\n';
 } else {
