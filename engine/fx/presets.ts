@@ -17,7 +17,7 @@ const glints = (color: string, count: number, r: number, size: number, o: L = {}
 const motes = (color: string | string[], o: L): L => ({ sprite: 'dot', life: [0.8, 1.6], size: [[0, 0.03], [0.2, 0.07], [1, 0.02]], power: [[0, 4], [0.7, 3], [1, 0]], color, drag: 1.2, swirl: 5, ...o })
 const pieces = (mesh: L['mesh'], color: string | string[], count: number, size: number, speed: FxRange, o: L = {}): L => ({ mesh, count, size, ...(Array.isArray(color) ? { colors: color } : { color }), life: [1.1, 2], go: 'up', spread: 1.7, speed, keep: true, ...o })
 // What comes out of realistic bodies: small, dark and soon on the floor. Nothing round, nothing bright.
-const mistOf = (color: string, a: number): L => ({ sprite: 'wisp', count: 6, go: 'dir', spread: 0.9, speed: [0.4, 2.6], drag: 5, life: [0.25, 0.6], size: [0.08, 0.42], color, alpha: [[0, a], [1, 0]] })
+const mistOf = (color: string, a: number): L => ({ sprite: 'wisp', count: 8, go: 'dir', spread: 1, speed: [0.4, 2.4], drag: 5, life: [0.3, 0.75], size: [0.1, 0.5], color, alpha: [[0, a], [1, 0]] })
 const dustOf = (color: string, a: number): L => ({ sprite: 'wisp', count: 4, go: 'dir', spread: 0.8, speed: [0.1, 0.5], gravity: 0.5, drag: 2, life: [1.2, 2.4], size: [0.14, 0.6], color, alpha: [[0, 0], [0.15, a], [0.5, a * 0.5], [1, 0]] })
 const dropsOf = (color: string, stain: string, count: number, size = 0.014): L => ({ sprite: 'drop', count, turn: 'along', stretch: 0.012, tall: 1.4, go: 'dir', spread: 1.3, speed: [0.8, 3.4], lift: [0.1, 1.3], gravity: 17, drag: 0.6, life: [0.8, 1.4], size, vary: 0.6, color, alpha: 1, land: { decal: 'splat', size: size * 16, vary: 0.8, life: [40, 60], color: stain, alpha: [[0, 0.95], [0.9, 0.85], [1, 0]] } })
 const chipsOf = (mesh: 'splinter' | 'rock', count: number, size: number, color: string[]): L => ({ mesh, count, size, vary: 0.8, color, go: 'dir', spread: 1.5, speed: [1, 4.4], life: [14, 22] })
@@ -316,11 +316,11 @@ export const PRESETS = {
   },
   blood: {
     about: 'Dark drops that stain the ground for a minute. Friendly looks show stars instead', sfx: 'splat', color: '#4a0609',
-    layers: [mistOf('#1c0506', 0.42), dropsOf('#1e0406', '#2c0406', 22, 0.009), dropsOf('#1e0406', '#2c0406', 5, 0.013)],
+    layers: [mistOf('#40090b', 0.6), dropsOf('#2c0508', '#2c0406', 24, 0.012), dropsOf('#2c0508', '#2c0406', 5, 0.013)],
   },
   wound_dark: {
     about: 'What comes out of realistic creatures: old, nearly black blood and a little dust', sfx: 'splat', color: '#1c0705',
-    layers: [mistOf('#140807', 0.42), dropsOf('#100403', '#120302', 20, 0.009), dropsOf('#100403', '#120302', 5, 0.013), dustOf('#4a423b', 0.16)],
+    layers: [mistOf('#2c1310', 0.6), dropsOf('#200806', '#120302', 22, 0.012), dropsOf('#200806', '#120302', 5, 0.013), dustOf('#4a423b', 0.16)],
   },
   wound_ice: {
     about: 'A frozen body is hit: splinters and powder of ice that stay on the floor', sfx: 'ice', color: '#7f8b90',

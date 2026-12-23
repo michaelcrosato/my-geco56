@@ -54,7 +54,7 @@ export class Nerves {
   /** What is heard of it with every step, besides the floor. */
   tread(volume = 1) { const t = this.throat?.step; if (t && this.c.g.assets.has('sfx', t[0])) this.c.g.sfx?.(t[0], { at: this.c, volume: t[2] * volume, pitch: t[1] * (0.85 + fxRng.next() * 0.3) }) }
   /** Down with all its weight. */
-thud() {
+  thud() {
     const c = this.c, g = c.g, me = g.player?.entity; if (!g.fx) return; const heart = c.part('chest') ?? c.pos, at = new Vector3(heart.x, c.pos.y + 0.02, heart.z), wound = woundOf(c.modelName, this.beast); g.fx('thud', at, { scale: clamp(c.height / 1.8, 0.7, 1.4) })
     g.sfx?.(fxRng.pick(['body_fall_1', 'body_fall_2']), { at: c, volume: 0.9, pitch: clamp(1.8 / c.height, 0.7, 1.3) }); if (me && c.dist(me) < 6 && c.height > 2) g.shake?.(0.12, c.pos); if (c.alive) return
     if (wound === 'blood' || wound === 'wound_dark') g.after(0.5, () => { if (!c.alive) g.fx('pool', at, { scale: clamp(c.height / 1.8, 0.6, 1.3), color: wound === 'blood' ? undefined : '#120302' }) }); else g.fx(wound, at.setY(at.y + 0.15), { dir: [0, 1, 0], sfx: false })
@@ -64,7 +64,7 @@ thud() {
   fall(i?: Hurt): string | undefined {
     const c = this.c, list: string[] = ((c.g.assets.meta('model', c.modelName) as any)?.falls ?? []).filter((f: string) => c.can(f)); this.fallen = true; if (!list.length) return
     const d = i?.dir ?? (i?.from ? _v.copy(c.pos).sub(i.from.pos) : undefined), ahead = d ? (d.x * Math.sin(c.yaw) + d.z * Math.cos(c.yaw)) / (Math.hypot(d.x, d.z) || 1) : 0, hard = i ? i.amount / Math.max(1, c.maxHp) : 0, n = c.id * 7 + c.g.clock.tick
-    const fit = c.pacing > 2.2 ? ['fall_face', 'fall_side', 'fall_knees'] : ahead < -0.3 ? hard > 0.45 ? ['fall_back', 'fall_side', 'fall_sit'] : ['fall_knees', 'fall_sit', 'fall_heap', 'fall_back'] : ['fall_face', 'fall_knees', 'fall_heap', 'fall_side'], open = fit.filter((f) => list.includes(f) && f !== lastFall.get(c.g)), pick = open[n % open.length] ?? list[n % list.length]; lastFall.set(c.g, pick); return pick
+    const fit = c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw) > 2.2 ? ['fall_face', 'fall_side', 'fall_knees'] : ahead < -0.3 ? hard > 0.45 ? ['fall_back', 'fall_side', 'fall_sit'] : ['fall_knees', 'fall_sit', 'fall_heap', 'fall_back'] : ['fall_face', 'fall_knees', 'fall_heap', 'fall_side'], open = fit.filter((f) => list.includes(f) && f !== lastFall.get(c.g)), pick = open[n % open.length] ?? list[n % list.length]; lastFall.set(c.g, pick); return pick
   }
   // ---- how it goes: each creature has its own ways of walking, and takes the one whose own speed is nearest, so that feet stay where they step ----
   private way = ''; private facing = 0; private whirl = 0
