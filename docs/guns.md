@@ -29,7 +29,7 @@ Sleeves, gloves and skin come from the character played; `arms: { sleeve, glove,
 ## Hurt and afraid
 - Low health shows by itself in first person and in the look horror: red edges, paler colours, heartbeat. Write no overlay of your own. `game({ pain: false })` turns it off.
 - `g.dread(0..1, 'fear' | 'poison' | 'cold')` stays until you change it. All of it ends with healing, death, the end screen and the scene.
-- Dying in first person falls to the floor and turns to the killer. The end screen names it if it has a `name`; `g.lose({ by: 'the cold', tip: '…' })` says it yourself.
+- Dying in first person falls to the floor and turns to the killer. Blows and checkpoints: docs horror. The end screen names it if it has a `name`; `g.lose({ by: 'the cold', tip: '…' })` says it yourself.
 
 ## Papers
 `await g.read({ title, text, look, by, date, stamp, image, stained })`, look: letter, note, report, screen, photo, newspaper. The game stands still until it is put away (online it goes on). What was read is in the journal: action `journal`, or `g.journal()`. `keep: false` leaves it out.

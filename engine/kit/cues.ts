@@ -20,7 +20,7 @@ const NS = 'http://www.w3.org/2000/svg', _v = new Vector3(), SHOWN = 4, LAYERS =
 const level = (p: Player) => p.camera.mode === 'first' || p.camera.mode === 'third'
 /** Which way something lies from where the camera looks: 0 ahead, positive to the left. */
 const bearing = (p: Player, at: Vector3) => { const e = p.entity!; return angleTo(p.camera.yaw, yawOf(at.x - e.pos.x, at.z - e.pos.z)) }
-const unseen = (p: Player, at: Vector3) => { const c = p.camera.three; return Math.abs(bearing(p, at)) > Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) * 0.92 }
+const unseen = (p: Player, at: Vector3) => { const c = p.camera.three, e = c.matrixWorld.elements, x = at.x - c.position.x, y = at.y + 1 - c.position.y, z = at.z - c.position.z, far = -(x * e[8] + y * e[9] + z * e[10]), side = x * e[0] + y * e[1] + z * e[2]; return far < 0.05 || Math.abs(side) / far > Math.tan(c.fov * Math.PI / 360) * c.aspect * 0.94 }
 const local = (g: Game, e: unknown) => g.players.find((p) => p.entity === e && p.local && !p.bot)
 
 /** What it was made from, whatever the game calls it. */
@@ -46,7 +46,7 @@ function after(g: Game, p: Player, i: any) {
   const at = by ? by.pos.clone() : i.dir ? e.pos.clone().addScaledVector(i.dir, -3) : i.point && Math.hypot(i.point.x - e.pos.x, i.point.z - e.pos.z) > 0.2 ? new Vector3().copy(i.point) : undefined
   v.arcs = v.arcs.filter((a) => a.hit || a.by !== by); const way = at && Math.hypot(at.x - e.pos.x, at.z - e.pos.z) > 0.15 ? bearing(p, at) : undefined
   if (way === undefined) { v.nod = Math.max(v.nod, k); v.arcs.push({ at: new Vector3(NaN, 0, 0), t: 0, life: 0.9, power: k, hit: true }) } // from below or from nowhere: all round
-  else { v.side += Math.sin(way) * k; v.nod += (0.3 + 0.7 * Math.max(0, Math.cos(way))) * k; const same = v.arcs.find((a) => a.hit && a.by === by && by && a.t < 0.3); if (same) { same.t = 0; same.power = Math.min(1, same.power + k * 0.3) } else v.arcs.push({ at: at!, by, t: 0, life: 1.5, power: 0.55 + k * 0.45, hit: true }) }
+  else { v.side += Math.sin(way) * k; v.nod += (0.3 + 0.7 * Math.max(0, Math.cos(way))) * k; const same = v.arcs.find((a) => a.hit && a.by === by && by && a.t < 0.3); if (same) { same.t = 0; same.power = Math.min(1, same.power + k * 0.3) } else v.arcs.push({ at: at!, by, t: 0, life: 1.5, power: (0.55 + k * 0.45) * (p.camera.mode === 'first' || unseen(p, at!) ? 1 : 0.6), hit: true }) }
   if (p.camera.mode === 'first' && by) g.sfx?.(k > 0.55 ? 'hit_heavy' : 'hit', { at: [e.pos.x + (at!.x - e.pos.x) * 0.3, e.pos.y + 1.3, e.pos.z + (at!.z - e.pos.z) * 0.3], volume: 0.75 + k * 0.4 })
 }
 /** What breathes down one's neck: hunters are heard while they come, and more when they are behind. */

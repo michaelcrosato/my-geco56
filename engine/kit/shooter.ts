@@ -188,7 +188,7 @@ export const shooterPlugin: Plugin = {
   frame(g, dt) {
     for (const t of g.torches.values()) t.frame(dt)
     for (const p of g.players) {
-      const near = p.camera.mode === 'first' ? 0.05 : 0.1; if (p.camera.three.near !== near) { p.camera.three.near = near; p.camera.three.updateProjectionMatrix() }
+      const near = p.camera.mode === 'first' ? 0.05 : 0.1; if (p.camera.three.near === (near === 0.05 ? 0.1 : 0.05) /* only what the camera brought along, not a game's own */) { p.camera.three.near = near; p.camera.three.updateProjectionMatrix() }
       const c = p.entity as Character | undefined, f = c?._fp; if (!c || !f) continue; const cam = p.camera, gun = c.gun, a = c.aiming * c.aiming * (3 - 2 * c.aiming), t = g.torches.get(c), scoped = gun?.o.kind === 'sniper' && a > 0.85
       f.frame(dt, cam, { aim: gun ? c.aiming : 0, reload: gun?.reloading ?? 0, reloadFor: gun?.o.reload ?? 1, sprint: c.sprinting, lampOn: !!t?.on }); f.on = seeing(c) && c.alive && !scoped && !cam.inShot && !c.hiding && !g.demo
       const zoom = gun ? 1 + (gun.o.zoom - 1) * a : 1; if (zoom > 1.001) { cam.three.fov = Math.atan(Math.tan((cam.o.fov ?? 74) * Math.PI / 360) / zoom) * 360 / Math.PI; cam.three.updateProjectionMatrix() }
