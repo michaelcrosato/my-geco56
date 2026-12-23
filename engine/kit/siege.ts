@@ -90,7 +90,7 @@ export class Siege {
     this.most = g.state.lives = Math.max(1, Math.round((o.lives ?? 20) * this.k.lives)); this.marks = new Marks(g); const inside = (x: Route, d: number) => { x.at(d, _at); return !board || board.toEdge(_at.pos.x, _at.pos.z) > 0.95 }
     this.from = this.roads.map((x) => { let d = 0; while (d < x.length / 3 && !inside(x, d)) d += 0.1; return d }); this.to = this.roads.map((x) => { let d = x.length; while (d > x.length * 0.6 && !inside(x, d)) d -= 0.1; return d - 0.2 })
     if (o.gate !== false) this.roads.forEach((x, i) => this.gates.push(this.gate(x, this.from[i]))); if (o.keep instanceof Entity) this.keep = o.keep; else if (o.keep !== false) this.keep = this.castle(this.roads[0], this.to[0], board?.craft)
-    if (o.day ?? !!board) { if (board) board.clock = true; const N = this.waves.length; this.lights = { set: (n) => { g.sky.set({ time: 9.5 + 8.4 * clamp((n - 1) / Math.max(1, N - 1)) }, 9) } } }
+    if (o.day ?? !!board) { if (board) board.clock = true; const N = this.waves.length; this.lights = { set: (n) => { const k = clamp((n - 1) / Math.max(1, N - 1)); if (board) board.hour(k, 9); else g.sky.set({ time: 9.5 + 8.4 * k }, 9) } } }
     if (!g.demo) this.display(); g.sieges.push(this); g.on('siege_call', () => { this.call() }); g.on('siege_power', () => { this.power() }); if (o.power) { check(o.power, 'SiegePowerOptions', 'g.siege power'); if (this.keep) { this.keep.addTag('gate'); this.keep.data.$run = () => this.power(); this.keep.data.$can = () => this.rest <= 0 && !this.ended } } g.update((dt) => this.tick(dt)); g.frame((dt) => this.frame(dt)); for (const b of g.builders) b.idle ??= () => this.n === 0; if (g.demo) this.next = 1
   }
   // ---- reading ----

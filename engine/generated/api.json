@@ -593,6 +593,11 @@
      "doc": "Height of the ground."
     },
     {
+     "name": "hour",
+     "sig": "hour(k: number, seconds?: number)",
+     "doc": "Puts the light somewhere between the first hour of this biome (0) and its last (1)."
+    },
+    {
      "name": "level",
      "sig": "level: -0.14",
      "doc": "Level of its water, and of the sea around it."
@@ -10200,10 +10205,15 @@
      "optional": true,
      "doc": "Handwriting of everything on it: chunky and bright, painted, or true to life. Default what suits the look of the game."
     },
+    "name": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Engraved on the brass plate at the foot of a board on a table. Default: the name of the level, or of the game. false: no plate."
+    },
     "edge": {
      "type": "BoardEdge",
      "optional": true,
-     "doc": "What lies around it: a wooden table, the sea, more land, or clouds. Default the sea; for 'toy' a table."
+     "doc": "What lies around it: a lamplit table, the sea, more land, or clouds. Default the sea; for 'toy' a table."
     },
     "paths": {
      "type": "Place[][]",
@@ -10258,7 +10268,7 @@
     "day": {
      "type": "number | false",
      "optional": true,
-     "doc": "Minutes from morning to evening. false keeps the hour. Default 14."
+     "doc": "Minutes in which the light goes through the hours of the biome (a meadow has a whole day, snow an evening with lamps). false keeps the first. Default 14."
     },
     "camera": {
      "type": "boolean",
@@ -21641,7 +21651,7 @@
    "doc": ""
   },
   "Barrier": {
-   "is": "'none' | 'rail' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
+   "is": "'none' | 'rail' | 'wall' | 'stones' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'light'",
    "doc": ""
   },
   "BiomeName": {
@@ -21661,7 +21671,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'village' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'castle'",
+   "is": "'skull' | 'volcano' | 'village' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'castle' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -21808,6 +21818,10 @@
    "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right'",
    "doc": ""
   },
+  "Landmark": {
+   "is": "'skull' | 'volcano' | 'stones' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
+   "doc": ""
+  },
   "Leaves": {
    "is": "StatusName | [StatusName, AfflictOptions]",
    "doc": "What strikes, shots and attacks may leave behind: a name, or a name with options."
@@ -21817,7 +21831,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'dungeon' | 'toy' | 'village' | 'mine' | 'castle' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer'",
+   "is": "'scifi' | 'dungeon' | 'toy' | 'village' | 'mine' | 'castle' | 'temple' | 'crypt' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'cave' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'city' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer'",
    "doc": ""
   },
   "LookName": {
