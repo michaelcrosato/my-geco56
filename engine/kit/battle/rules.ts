@@ -295,6 +295,7 @@ export class BattleRules {
     const S = this.S, A = this.def(a), B = this.def(b), D = this.dist(from, to), far = ab.max > 1 && D > 1.5, up = S.h[from] - S.h[to], shot = far && !ab.over, parts: [string, number][] = []; let p = ab.hit ?? (ab.max > 1 && !ab.element && !ab.over ? 90 : 100), n = (ab.damage ?? 0)
     if (!n) return { p: 100, n: 0, parts }; const base = p, add = (t: string, k: number) => { if (k) { p += k; parts.push([t, k]) } }, harm = (t: string, k: number) => { if (k) { n += k; parts.push([t, k]) } }
     n += a.power + (A.power ?? 0) + this.aura(a, 'power') + (a.st.strong ? 1 : 0); if (ab.flank) { const d = this.dirTo(from, to), o = this.near(from, to) ? this.go(to, d) : -1, v = o >= 0 ? this.on(o) : undefined; if (v && v.side === a.side && v !== a) harm('From two sides', ab.flank) }
+    if (S.level === 2 && a.side === 'foe') harm('Hard', 1)
     if (S.luck) {
       if (shot) { const c = this.cover(from, to).c; add(c > 1 ? 'Full cover' : 'Half cover', c > 1 ? -50 : c ? -25 : 0); if (S.tile[to] === 'g') add('Tall grass', -20) } if (base < 100 || shot) add(up > 0 ? 'Higher ground' : 'Lower ground', Math.max(-20, Math.min(20, up * 10))); if (a.st.blind) add('Blinded', -40)
       if (S.level === 0) add('Easy', a.side === 'hero' ? 10 : -10); if (b.st.mark || b.st.freeze || b.st.sleep || b.st.stun) p = 100

@@ -55,7 +55,7 @@ export class Figures {
 
   // ---- playing back
   private async walk(f: Figure, path: number[], how: string) {
-    const st = this.stage, fast = how === 'dash', secs = fast ? 0.1 : this.r.def(f.u).boss ? 0.3 : 0.2; f.moving = true; if (how === 'dash') this.move(f, 'run', { loop: true, speed: 1.5 })
+    const st = this.stage, fast = how === 'dash' || how === 'rush', secs = how === 'rush' ? clamp(st.at(path[0]).distanceTo(st.at(path[1])) / 15, 0.12, 0.5) : fast ? 0.1 : this.r.def(f.u).boss ? 0.3 : 0.2; f.moving = true; if (fast) this.move(f, 'run', { loop: true, speed: 1.5 })
     for (let n = 1; n < path.length; n++) {
       const a = st.at(path[n - 1]), c = st.at(path[n]), dx = c.x - a.x, dz = c.z - a.z, rise = Math.abs(a.y - c.y) > 0.4 ? Math.abs(a.y - c.y) * 0.5 : 0; f.want = yawOf(dx, dz); f.e.vel?.set?.(dx / secs * 0.55 * this.speed, 0, dz / secs * 0.55 * this.speed); if (n % 2 && !this.skipping) this.g.sfx('land', { at: c, volume: 0.16, pitch: 1.3 }); if (fast && !this.skipping) this.g.fx('dust', a, { sfx: false }); this.crew.look(c)
       await this.tween({ k: 0 }, { k: 1 }, secs, { ease: 'linear', step: (k: number) => { f.e.pos.set(a.x + dx * k, (rise ? a.y + (c.y - a.y) * (c.y > a.y ? Math.min(1, k * 1.7) : Math.max(0, k * 1.7 - 0.7)) : a.y + (c.y - a.y) * k) + Math.sin(k * Math.PI) * rise, a.z + dz * k) } })

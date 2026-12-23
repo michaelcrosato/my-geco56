@@ -16,6 +16,7 @@ for (const [cast, looks] of Object.entries(CASTS)) for (const k of Object.keys(F
 words[`${CALL}+escort`] = of(CASTS.fantasy.villager)
 for (const k of ['knight', 'archer', 'mage', 'raider', 'bowman', 'wolf', 'brute']) (words[`${CALL}+`] ??= []).push(...of(CASTS.fantasy[k]))
 for (const [p, l] of Object.entries(LOOKS)) { const music = cat.needs.words[l.music.style] ?? []; words[`${CALL}+${p}`] = [...music.filter((x) => !x.startsWith('music:')), ...l.ambience.filter((a) => cat.has('ambience', a)).map((a) => `ambience:${a}`)] }
+words['.campaign'] = [...(cat.needs.words.calm ?? []).filter((x) => !x.startsWith('music:')), 'ambience:campfire', 'ambience:night'].filter((x) => cat.get(x)); words['.encounter'] = (cat.needs.words.battle ?? []).filter((x) => !x.startsWith('music:'))
 const icons = new Set(['campfire', 'backpack', 'check', 'lock', 'coin', 'gem', 'map', 'road']); for (const f of fs.readdirSync(dir)) for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/['"]([a-z][a-z0-9_]+)['"]/g)) if (Object.hasOwn(cat.icons, m[1])) icons.add(m[1])
 for (const c of CALL.split('|')) (words[c] ??= []).push(...[...icons].sort().map((i) => `icon:${i}`))
 const moves = [...new Set([...Object.values(ABILITIES).map((a) => a.move).filter(Boolean), 'attack', 'cast', 'shoot', 'rifle_shoot', 'bow_shoot', 'throw', 'dodge', 'cheer', 'get_up', 'roar', 'block', 'jump', 'sit_idle', 'talk', 'win', 'bow', 'drink'])]

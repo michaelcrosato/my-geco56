@@ -49,7 +49,7 @@ export async function play(args, flags) {
 async function auto(b, ways, script, flags, file) {
   const seconds = +(flags.seconds ?? 180), limit = +(flags.limit ?? 120)
   // Games of building are played by a careful and by a clumsy builder, on every difficulty the menu offers.
-  const first = await open(b, ways[0], flags), board = await first.page.evaluate(() => { const g = window.__geco.g, o = g.config.menu?.options ?? {}, k = Object.keys(o).find((x) => /difficult|challenge|hardness/i.test(x)); return !g.players[0]?.entity && (g.sieges?.length || g.builders?.length || g._pickers?.length) ? { key: k, list: k ? (o[k].choices ?? []).map((x) => x.id) : [] } : null }); await first.close()
+  const first = await open(b, ways[0], flags), board = await first.page.evaluate(() => { const g = window.__geco.g, o = g.config.menu?.options ?? {}, k = Object.keys(o).find((x) => /difficult|challenge|hardness/i.test(x)); return !g.players[0]?.entity && (g.sieges?.length || g.builders?.length || g._pickers?.length || g.battles?.length || g.campaigns?.length) ? { key: k, list: k ? (o[k].choices ?? []).map((x) => x.id) : [] } : null }); await first.close()
   if (board) { const set = board.key && ways.some((w) => w.params?.[board.key]) ? [] : board.list; ways = ways.flatMap((w) => (set.length ? set : [null]).flatMap((d) => [false, true].map((clumsy) => ({ ...w, clumsy, params: d ? { ...w.params, [board.key]: d } : w.params, name: [w.name, d, clumsy ? 'clumsy' : 'plain'].filter(Boolean).join(' · ') })))) }
   const body = (run) => `async (t, g) => { ${script ? 'await window.__body(t, g); ' : ''}if (!t.explore) return; const r = await ${board ? `t.command({ seconds: ${flags.seconds ?? 900}, clumsy: ${run.clumsy} })` : `t.explore({ seconds: ${seconds} })`}; t.found = r; window.__found = r }`
   const done = await pool(ways, async (run) => {
@@ -78,12 +78,24 @@ export function curve(found) {
   if (found.some((f) => f.level === 'hard') && found.filter((f) => f.level === 'hard').every((f) => share(f) > 0.8)) out.push('Too easy: nobody loses much on Hard. Later waves could bring more.')
   const row = stages.map((s, i) => { const c = at(s, true, 'normal'), p = plain[i]; return `${name(s)}: clumsy ${c === undefined ? '-' : c ? pc(c) : 'lost'}, careful ${p === undefined ? '-' : p ? pc(p) : 'lost'}` }).join(' · '); return [...out, `${out.length ? 'Lives' : 'Fits. Lives'} kept on Normal: ${row}`]
 }
+/**
+ * Do the battles of a game fit? A careless commander should win the first on Easy and Normal and lose somebody, a careful one should win
+ * them all on Normal, the last with losses. Each battle was tried eight times.
+ */
+export function battles(found) {
+  const pc = (x) => `${Math.round(x * 100)}%`, rows = new Map(), out = []; for (const f of found) for (const [i, m] of f.missions.entries()) { const k = `${f.stage ?? ''}/${i}`, r = rows.get(k) ?? { name: m.name, first: !rows.size }; r[`${f.level}${f.clumsy ? ' careless' : ''}`] = m; rows.set(k, r) }
+  const list = [...rows.values()]; for (const [i, r] of list.entries()) { const a = r.normal, c = r['normal careless'], e = r['easy careless'], h = r.hard, last = i === list.length - 1 && list.length > 1, why = a?.why ? ` It ends with: ${a.why}` : ''; if (!a) continue
+    if (a.won < (last ? 0.6 : 0.85)) out.push(`Too hard: ${r.name}: even the careful commander wins only ${pc(a.won)} on Normal.${why} Take one foe out, or let a wave come later.`); else if (i === 0 && e && e.won < 0.75) out.push(`Too hard: ${r.name} comes first, and the careless commander wins only ${pc(e.won)} on Easy.`); else if (i > 0 && c && c.won === 1 && c.fell < 0.2 && c.stars > 2.6) out.push(`Too easy: ${r.name}: even the careless commander wins it with ${c.stars.toFixed(1)} stars on Normal and loses nobody. Add a foe with another habit, or a wave.`); if (h && h.won === 1 && h.fell < 0.1 && i > 0) out.push(`Too easy on Hard: ${r.name} costs the careful commander nobody.`) }
+  tips.push(...out); const cell = (m) => (m ? `${pc(m.won).padStart(4)} ${m.stars.toFixed(1)}* ${m.turns.toFixed(0)}t ${m.fell.toFixed(1)}f` : '-').padEnd(20), cols = ['easy careless', 'normal careless', 'normal', 'hard'].filter((k) => list.some((r) => r[k]))
+  return [...(out.length ? out : ['Fits.']), 'won, stars, turns, heroes who fell, eight tries each:', `${''.padEnd(22)}${cols.map((k) => (/careless/.test(k) ? k : `${k} careful`).padEnd(20)).join('')}`, ...list.map((r) => `${r.name.slice(0, 21).padEnd(22)}${cols.map((k) => cell(r[k])).join('')}`)]
+}
 /** Adds up what t.explore found in several runs. */
 export function balance(found) {
   tips.length = 0; if (!found.length) return []
   const n = found.length, count = (end) => found.filter((f) => f.end === end).length, ends = [...new Set(found.map((f) => f.end))], times = found.filter((f) => f.end === 'won').map((f) => f.seconds), kinds = new Map()
   for (const f of found) { for (const [k, x] of Object.entries(f.foes ?? {})) { const a = kinds.get(k) ?? { met: 0, beaten: 0, seconds: 0, dealt: 0, taken: 0, kills: 0 }; for (const p of ['met', 'beaten', 'seconds', 'dealt', 'taken']) a[p] += x[p] ?? 0; kinds.set(k, a) } }
   for (const f of found) if (f.killedBy && kinds.has(f.killedBy)) kinds.get(f.killedBy).kills++
+  if (found.some((f) => f.missions)) return battles(found)
   const slow = found.filter((f) => f.clumsy !== undefined), fit = slow.length ? curve(slow) : []; if (slow.length) tips.push(...fit.filter((l) => /^Too/.test(l)))
   const out = [...(slow.length ? fit : tips), `${n} run${n > 1 ? 's' : ''}: ${ends.map((e) => `${count(e)} ${e}`).join(', ')}${times.length ? `; a win takes ${Math.round(times.reduce((a, b) => a + b, 0) / times.length)} s${times.length > 1 ? ` (${Math.round(Math.min(...times))} to ${Math.round(Math.max(...times))})` : ''}` : ''}`]
   if (kinds.size) { const row = (a) => a.map((x, i) => i ? String(x).padStart(9) : String(x).padEnd(16)).join(''); if (slow.length) { out.push(row(['foe', 'came', 'beaten', '  lives lost'])); for (const [k, a] of [...kinds].sort((x, y) => y[1].taken - x[1].taken)) out.push(row([k, a.met, `${Math.round(a.beaten / Math.max(1, a.met) * 100)}%`, a.taken])); return out } out.push(row(['enemy', 'met', 'beaten', 's each', 'hurts', 'kills'])); for (const [k, a] of [...kinds].sort((x, y) => y[1].taken / y[1].met - x[1].taken / x[1].met)) out.push(row([k, a.met, `${Math.round(a.beaten / Math.max(1, a.met) * 100)}%`, (a.seconds / Math.max(1, a.met)).toFixed(1), (a.taken / Math.max(1, a.met)).toFixed(1), a.kills])); out.push('s each: seconds of fighting; hurts: damage the player takes from one of them.') }

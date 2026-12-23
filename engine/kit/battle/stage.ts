@@ -28,7 +28,7 @@ export class Stage {
   }
   private sky() {
     const g = this.g, P = this.P, o = this.o, w = o.weather ?? P.weather, t = o.time ?? P.hour
-    if (P.edge === 'space') g.sky({ space: 'lagoon', time: 10, sunYaw: 2.4 }); else if (P.edge === 'dark') g.sky({ indoor: '#2c2740', motes: 'embers', moteAmount: 0.5 }); else g.sky({ time: t, weather: w, ...(o.weather === undefined && P.amount ? { amount: P.amount } : {}), haze: P.haze, ground: P.ground, ...(P.motes ? { motes: P.motes as any, moteAmount: 0.7 } : {}), ...(P.sunYaw !== undefined ? { sunYaw: P.sunYaw } : {}) })
+    if (P.edge === 'space') g.sky({ space: 'lagoon', time: 10, sunYaw: 2.4 }); else if (P.edge === 'dark') g.sky({ indoor: '#2c2740', motes: 'embers', moteAmount: 0.5 }); else g.sky({ time: t, weather: w, ...(o.weather === undefined && P.amount ? { amount: P.amount } : {}), haze: P.haze, ground: P.ground, ...(P.motes ? { motes: P.motes as any, moteAmount: 0.7 } : {}), sunYaw: P.sunYaw ?? 2.35 })
     if (P.edge === 'dark') { g.light({ pos: [this.size[0] * 0.2, 9, -2], color: '#ffc48a', power: 5, range: 30 }); g.light({ pos: [-this.size[0] * 0.3, 8, 4], color: '#8a7aff', power: 3, range: 26 }) }
   }
 

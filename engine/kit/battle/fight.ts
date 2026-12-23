@@ -9,10 +9,11 @@ import { esc } from '../../ui/ui'
 import { screenRay } from '../../input/pointer'
 import { cloneBattle, type Ability, type BattleData, type BattleEvent, type BattleRules, type Order, type Unit } from './rules'
 import { commander, danger, foeThinks } from './mind'
-import { makeBattle, type BattleRulesOptions, type BattleStar } from './setup'
+import { makeBattle, menuLevel, type BattleRulesOptions, type BattleStar } from './setup'
 import { CELL, LEVEL, Stage } from './stage'
 import { Figures, type Crew } from './figures'
 import { BattleHud } from './hud'
+import { tryOut, type Trial } from './trial'
 import type { Palette } from './look'
 
 export interface BattleOptions extends BattleRulesOptions {
@@ -59,7 +60,7 @@ export class Battle {
   // the camera
   private yaw = 0; private yawTo = 0; private zoom = 1; private pan = new Vector3(); private spot = new Vector3(); private spotTo = new Vector3(); private near?: { a: Vector3; b: Vector3; until: number }; private nearK = 0; private dist = 30; private eye = new Vector3(); private pitch = 0.9; /** Set false to place the camera yourself. */ camera = true
   constructor(readonly g: Game, readonly o: BattleOptions) {
-    const level = o.level ?? ({ easy: 'easy', hard: 'hard' } as any)[String((g as any).option?.('difficulty') ?? '').toLowerCase()] ?? 'normal'; this.id = [g.sceneName, JSON.stringify(g.sceneParams ?? {}), o.name ?? '', o.seed ?? 1, level, (o.heroes ?? []).map((h) => (typeof h === 'string' ? h : h.name ?? h.like)).join()].join('|')
+    const level = this.level = o.level ?? menuLevel(g); this.id = [g.sceneName, JSON.stringify(g.sceneParams ?? {}), o.name ?? '', o.seed ?? 1, level, (o.heroes ?? []).map((h) => (typeof h === 'string' ? h : h.name ?? h.like)).join()].join('|')
     const from = (g.session as any).$battleFrom, saved = o.saves !== false && !g.demo && !(g.net as any)?.session?.on && from !== g.sceneName && (g.save as any).$battle?.id === this.id ? (JSON.parse((g.save as any).$battle.S) as BattleData) : undefined; (g.session as any).$battleFrom = g.sceneName; g.onEnd(() => { if (g.sceneName === 'title') (g.session as any).$battleFrom = 'title' })
     this.rules = makeBattle({ ...o, level }, saved && !saved.over ? saved : undefined); const place = o.place ?? 'pass'; this.stage = new Stage(g, this.rules, { place, time: o.time, weather: o.weather, edge: o.edge })
     this.hud = new BattleHud(g, this.rules, { pick: (id) => this.pickUnit(id), ability: (id) => this.pickAbility(id), end: () => this.endTurn(), undo: () => this.say({ undo: 1 }), faster: () => this.faster(), danger: () => { this.showDanger = !this.showDanger; this.stale = true }, turn: () => this.turn(), hoverAbility: (id) => { this.hoverAb = id ?? ''; this.stale = true } })
@@ -223,14 +224,16 @@ export class Battle {
   }
   private film(dt: number) {
     const g = this.g, w = g.render.width, h = g.render.height, asp = w / h, S = this.rules.S, st = this.stage, touch = g.ui.touch, fov = 36, T = Math.tan((fov * Math.PI) / 360); this.pitch = asp < 1 ? 1.02 : 0.88; this.yaw = dampAngle(this.yaw, this.yawTo, 7, dt); const side = Math.abs(Math.sin(this.yawTo)) > 0.7, bw = (side ? S.rows : S.cols) * CELL, bd = (side ? S.cols : S.rows) * CELL
-    const v = g.demo ? 1 : asp < 1 ? 0.62 : touch ? 0.86 : 0.8, u = asp < 1 ? 0.98 : g.demo ? 1 : 0.78, fit = Math.max((bd * Math.sin(this.pitch) + 2.4) / v / (2 * T), (bw + 0.8) / u / (2 * T * asp)) + bd * 0.5 * Math.cos(this.pitch) * 0.55, least = touch ? (asp < 1 ? 46 : 42) : 40 * g.ui.u, close = (CELL * h) / (least * 2 * T), want = Math.min(fit, close) * this.zoom, tight = want < fit * 0.97
-    this.dist = damp(this.dist, want, 5, dt); const mid = new Vector3(0, 0.6, 0), low = g.demo ? 0 : asp < 1 ? 1.4 : 0.7, target = tight ? this.spotTo.clone().clamp(_d.set(-bw / 2 + 2, -9, -bd / 2 + 2).clone(), new Vector3(bw / 2 - 2, 9, bd / 2 - 2)) : mid.lerp(this.spotTo, 0.1); target.add(this.pan); target.x -= Math.sin(this.yaw) * low * (this.dist / 26); target.z -= Math.cos(this.yaw) * low * (this.dist / 26); this.spot.lerp(target, 1 - Math.exp(-5 * dt))
+    const v = g.demo ? 1 : asp < 1 ? 0.62 : touch ? 0.94 : 0.93, u = asp < 1 ? 0.98 : g.demo ? 1 : 0.8, fit = Math.max((bd * Math.sin(this.pitch) + 2.4) / v / (2 * T), (bw + 0.8) / u / (2 * T * asp)) + bd * 0.5 * Math.cos(this.pitch) * 0.55, least = touch ? (asp < 1 ? 46 : 42) : 40 * g.ui.u, close = (CELL * h) / (least * 2 * T), want = Math.min(fit, close) * this.zoom, tight = want < fit * 0.97
+    this.dist = damp(this.dist, want, 5, dt); const mid = new Vector3(0, 0.6, 0), low = g.demo ? 0 : asp < 1 ? 1.4 : touch ? 0.3 : 1.5, wide = g.ui.phone && asp > 1 && !g.demo ? this.dist * 0.035 : 0, target = tight ? this.spotTo.clone().clamp(_d.set(-bw / 2 + 2, -9, -bd / 2 + 2).clone(), new Vector3(bw / 2 - 2, 9, bd / 2 - 2)) : mid.lerp(this.spotTo, 0.1); target.add(this.pan); target.x -= Math.cos(this.yaw) * wide; target.z += Math.sin(this.yaw) * wide; target.x -= Math.sin(this.yaw) * low * (this.dist / 26); target.z -= Math.cos(this.yaw) * low * (this.dist / 26); this.spot.lerp(target, 1 - Math.exp(-5 * dt))
     const near = this.near && g.time < this.near.until ? this.near : undefined; if (!near) this.near = undefined; this.nearK = damp(this.nearK, near ? 1 : 0, near ? 7 : 5, dt); if (near) this.nearAt.lerpVectors(near.a, near.b, 0.5).setY((near.a.y + near.b.y) / 2 + 0.9); const k = this.nearK * (this.o.closeups === false ? 0 : 1), at = this.spot.clone().lerp(this.nearAt, k), d = this.dist * (1 - k) + Math.min(this.dist, touch ? 10.5 : 9.5) * k, p = this.pitch * (1 - k) + 0.52 * k, y = this.yaw + k * 0.42 + (g.demo ? Math.sin(g.time * 0.12) * 0.35 : 0)
     this.eye.set(at.x - Math.sin(y) * Math.cos(p) * d, at.y + Math.sin(p) * d, at.z - Math.cos(y) * Math.cos(p) * d); void LEVEL; void st; g.camera.look(this.eye, at, fov)
   }
-  private nearAt = new Vector3()
+  private nearAt = new Vector3(); /** How hard it is. */ level!: 'easy' | 'normal' | 'hard'
 
   // ---- for the computer
+  /** Tries this battle out many times without pictures, as a careful or a careless commander: who wins, how, how long. */
+  trial(careless = false): Trial[] { return [tryOut(this.o.name || this.title() || 'The battle', { ...this.o, level: this.level }, careless, this.star()[1])] }
   /** Plays the heroes by itself until the battle is over or so many turns have passed; careless: as somebody would who does not look. Used by ./geco play --auto. */
   auto(careless = false, turns = 40): BattleResult | null { const r = this.rules; this.figures.speed = 0; for (let n = 0; n < turns && !r.S.over; n++) { for (let k = 0; k < 60; k++) { const o = commander(r, careless); if (!o || r.act(o) === false) break } r.ev = []; if (!r.S.over) r.finish(foeThinks); r.ev = [] } this.changed(); if (r.S.over && !this.over) { this.queue.push([]); void this.playback() } else { this.figures.sync(); this.stage.sync() } const S = r.S; return S.over ? { won: S.over === 'won', stars: S.over === 'won' ? 1 + (S.fallen ? 0 : 1) + (this.starred() ? 1 : 0) : 0, turns: S.turn, kills: S.kills, falls: S.falls, fallen: S.units.filter((u) => u.down).map((u) => u.name), why: S.why } : null }
 }

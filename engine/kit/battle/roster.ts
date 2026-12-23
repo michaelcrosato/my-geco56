@@ -76,7 +76,7 @@ export const ABILITIES: Record<string, AbilityOptions> = {
 }
 type Look = Pick<FighterOptions, 'title' | 'model' | 'hold' | 'tall' | 'color' | 'icon'>
 const L = (title: string, model: string, hold?: any, more: Partial<Look> = {}): Look => ({ title, model, hold, ...more })
-export type BattleCast = 'fantasy' | 'modern' | 'space' | 'animals'
+export type BattleWorld = 'fantasy' | 'modern' | 'space' | 'animals'
 export const FIGHTERS: Record<string, FighterOptions & { side: 'hero' | 'foe' | 'boss' | 'other' }> = {
   knight: { side: 'hero', icon: 'shield', hp: 10, moves: 4, armour: 1, answers: true, abilities: ['sword', 'bash', 'wall'] },
   archer: { side: 'hero', icon: 'bow_arrow', hp: 7, moves: 4, answers: true, abilities: ['bow', 'pin', 'watch'] },
@@ -115,7 +115,7 @@ export const FIGHTERS: Record<string, FighterOptions & { side: 'hero' | 'foe' | 
 }
 const knife = 'toy_dagger_loot_iron', gun = 'rifle_1', ray = 'rifle_scifi_1', side = 'pistol_1', zap = 'pistol_scifi_1'
 /** What they look like in each cast. */
-export const CASTS: Record<BattleCast, Record<string, Look>> = {
+export const CASTS: Record<BattleWorld, Record<string, Look>> = {
   fantasy: {
     knight: L('Knight', 'toy_knight', { right: 'toy_sword_knight', left: 'toy_shield_heater' }), archer: L('Archer', 'toy_ranger_f', { left: 'toy_bow_long' }), rogue: L('Rogue', 'toy_rogue_hooded', { right: 'toy_dagger_curved' }), mage: L('Fire mage', 'toy_mage_fire', { right: 'toy_staff_ruby' }), priest: L('Priest', 'toy_druid', { right: 'toy_staff_druid' }), engineer: L('Engineer', 'toy_blacksmith', { right: 'toy_hammer_war' }),
     hunter: L('Hunter', 'toy_ranger', { right: 'toy_spear' }), monk: L('Monk', 'toy_barbarian'), witch: L('Witch', 'toy_witch', { right: 'toy_wand_crystal' }), bard: L('Bard', 'toy_merchant', { left: 'toy_spellbook' }), berserker: L('Berserker', 'toy_viking', { right: 'toy_axe_great' }), stormcaller: L('Stormcaller', 'toy_wizard', { right: 'toy_staff_crystal' }),
@@ -187,7 +187,7 @@ export function makeAbility(id: string, all: Record<string, AbilityOptions>): Ab
   if (o.leap && o.damage) a.at = 'free'; return a
 }
 /** Resolves a fighter: whom it is like, what it looks like in this cast. */
-export function makeKind(id: string, own: Record<string, FighterOptions>, cast: BattleCast): Kind {
+export function makeKind(id: string, own: Record<string, FighterOptions>, cast: BattleWorld): Kind {
   let o: FighterOptions = own[id] ?? FIGHTERS[id]; if (!o) known(id, { ...FIGHTERS, ...own }, 'fighter'); if (own[id] && !o.like && FIGHTERS[id]) o = { ...o, like: id }; const looks = CASTS[cast]; let base = own[id] ? '' : id, depth = 0
   while (o.like && depth++ < 5) { const like: string = o.like; if (own[like] && like !== id) o = { ...own[like], ...o, like: own[like].like }; else { base = like; known(like, FIGHTERS, 'fighter'); o = { ...FIGHTERS[like], ...looks[like], ...o, like: undefined } } }
   if (base === id) o = { ...o, ...looks[id], tall: looks[id]?.tall ?? o.tall }; const title = o.title ?? (base ? looks[base]?.title : undefined) ?? id[0].toUpperCase() + id.slice(1)

@@ -604,6 +604,11 @@
      "doc": "What the foes will do if the turn ended now."
     },
     {
+     "name": "level",
+     "sig": "level: 'easy' | 'normal' | 'hard'",
+     "doc": "How hard it is."
+    },
+    {
      "name": "o",
      "sig": "o: BattleOptions",
      "doc": ""
@@ -632,6 +637,11 @@
      "name": "team",
      "sig": "team(side?: 'hero' | 'foe'): Unit[]",
      "doc": "Everybody on one side who still stands."
+    },
+    {
+     "name": "trial",
+     "sig": "trial(careless?: boolean): Trial[]",
+     "doc": "Tries this battle out many times without pictures, as a careful or a careless commander: who wins, how, how long."
     },
     {
      "name": "who",
@@ -2014,6 +2024,191 @@
     }
    ]
   },
+  "Campaign": {
+   "file": "engine/kit/battle/campaign.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "battle",
+     "sig": "battle: Battle",
+     "doc": "The battle that is being fought, if one is."
+    },
+    {
+     "name": "keys",
+     "sig": "keys: string[]",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: CampaignOptions",
+     "doc": ""
+    },
+    {
+     "name": "open_",
+     "sig": "open_(): string[]",
+     "doc": "Missions that can be played now. One of several before it is enough if they exclude each other."
+    },
+    {
+     "name": "run",
+     "sig": "run: CampaignRun",
+     "doc": ""
+    },
+    {
+     "name": "trial",
+     "sig": "trial(careless?: boolean): Trial[]",
+     "doc": "Plays the whole road without pictures, mission after mission with whoever has joined by then."
+    }
+   ]
+  },
+  "CampaignMission": {
+   "file": "engine/kit/battle/campaign.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "after",
+     "sig": "after: string | string[]",
+     "doc": "The missions before it, by their keys. Default the one above it in the list; [] is open from the start."
+    },
+    {
+     "name": "camp",
+     "sig": "camp: (string | [string, string])[]",
+     "doc": "What is said in camp afterwards: lines, or [who, line]."
+    },
+    {
+     "name": "instead",
+     "sig": "instead: string",
+     "doc": "Choosing this one closes that one for good."
+    },
+    {
+     "name": "last",
+     "sig": "last: boolean",
+     "doc": "The last one: after it the campaign is won. Default the last in the list."
+    },
+    {
+     "name": "late",
+     "sig": "late: string",
+     "doc": "Who waits gets it harder: these foes come on top if another mission was done first."
+    },
+    {
+     "name": "needs",
+     "sig": "needs: string[]",
+     "doc": "Heroes who have to come along."
+    },
+    {
+     "name": "reward",
+     "sig": "reward: CampaignReward",
+     "doc": ""
+    },
+    {
+     "name": "spot",
+     "sig": "spot: [number, number]",
+     "doc": "Its place on the map, 0..1 across and down. Default: along a winding road."
+    },
+    {
+     "name": "squad",
+     "sig": "squad: number",
+     "doc": "How many may come along. Default the campaign's squad."
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": "A line on the map: what it is about."
+    }
+   ],
+   "up": "BattleOptions"
+  },
+  "CampaignReward": {
+   "file": "engine/kit/battle/campaign.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "item",
+     "sig": "item: string",
+     "doc": "Something from items."
+    },
+    {
+     "name": "join",
+     "sig": "join: string | BattleHero",
+     "doc": "Who joins: a ready hero, or yours."
+    },
+    {
+     "name": "points",
+     "sig": "points: number",
+     "doc": "Points to learn with. Default 1, and 1 more for all stars."
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": "A line about it."
+    }
+   ]
+  },
+  "CampaignRun": {
+   "file": "engine/kit/battle/campaign.ts",
+   "doc": "What a campaign remembers; it lies in g.save.$campaign.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: string",
+     "doc": ""
+    },
+    {
+     "name": "closed",
+     "sig": "closed: string[]",
+     "doc": ""
+    },
+    {
+     "name": "done",
+     "sig": "done: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "items",
+     "sig": "items: string[]",
+     "doc": ""
+    },
+    {
+     "name": "kills",
+     "sig": "kills: number",
+     "doc": ""
+    },
+    {
+     "name": "late",
+     "sig": "late: string[]",
+     "doc": ""
+    },
+    {
+     "name": "points",
+     "sig": "points: number",
+     "doc": ""
+    },
+    {
+     "name": "squad",
+     "sig": "squad: string[]",
+     "doc": ""
+    },
+    {
+     "name": "talk",
+     "sig": "talk: (string | [string, string])[]",
+     "doc": ""
+    },
+    {
+     "name": "team",
+     "sig": "team: Member[]",
+     "doc": ""
+    },
+    {
+     "name": "told",
+     "sig": "told: boolean",
+     "doc": ""
+    },
+    {
+     "name": "turns",
+     "sig": "turns: number",
+     "doc": ""
+    }
+   ]
+  },
   "Can": {
    "file": "engine/ai/nav.ts",
    "doc": "What a walker can do besides walking.",
@@ -3101,6 +3296,63 @@
     }
    ]
   },
+  "Encounter": {
+   "file": "engine/kit/battle/encounter.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "auto",
+     "sig": "auto(turns?: number): EncounterResult",
+     "doc": "Plays by itself until the end, for tests: the strongest thing each can do."
+    },
+    {
+     "name": "done",
+     "sig": "done: Promise<EncounterResult>",
+     "doc": "Ends with it: const r = await e.done."
+    },
+    {
+     "name": "o",
+     "sig": "o: EncounterOptions",
+     "doc": ""
+    },
+    {
+     "name": "over",
+     "sig": "over: EncounterResult",
+     "doc": ""
+    }
+   ]
+  },
+  "EncounterResult": {
+   "file": "engine/kit/battle/encounter.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "fled",
+     "sig": "fled: boolean",
+     "doc": ""
+    },
+    {
+     "name": "health",
+     "sig": "health: Record<string, number>",
+     "doc": "Health left by name, 0..1."
+    },
+    {
+     "name": "items",
+     "sig": "items: Record<string, number>",
+     "doc": "What is left in the bag."
+    },
+    {
+     "name": "turns",
+     "sig": "turns: number",
+     "doc": ""
+    },
+    {
+     "name": "won",
+     "sig": "won: boolean",
+     "doc": ""
+    }
+   ]
+  },
   "Engine": {
    "file": "engine/audio/engines.ts",
    "doc": "A running motor. Call set() as often as you like.",
@@ -3645,6 +3897,12 @@
      "file": "engine/render/renderer.ts"
     },
     {
+     "name": "campaign",
+     "sig": "campaign(o: CampaignOptions): Campaign",
+     "doc": "Many battles on a road with forks: a camp with talk, wounds, points to learn, things to wear, new fighters, a last stand. Saves itself. One call is the whole scene.",
+     "file": "engine/kit/battle.ts"
+    },
+    {
      "name": "canSee",
      "sig": "canSee(a: Place, b: Place): boolean",
      "doc": "True when nothing solid stands between two places.",
@@ -3775,6 +4033,12 @@
      "sig": "emit(event: string, ...data: any[])",
      "doc": "Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …).",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "encounter",
+     "sig": "encounter(o: EncounterOptions): Encounter",
+     "doc": "A party battle for role-playing games, seen from the side or over the shoulder: const r = await g.encounter({ heroes: ['knight', 'mage'], foes: '2 wolf, 1 shaman', onEnd: (r) => … }).done.",
+     "file": "engine/kit/battle.ts"
     },
     {
      "name": "entities",
@@ -4465,6 +4729,12 @@
      "sig": "trail(what: Entity | Object3D | (() => Place), o?: TrailOptions): Trail",
      "doc": "A tail behind something that moves: a projectile, a dash, tyres, or a blade (give from and to).",
      "file": "engine/fx/fx.ts"
+    },
+    {
+     "name": "turns",
+     "sig": "turns(o: TurnsOptions<S, M>): Turns<S, M>",
+     "doc": "Turns for board, card and chess-like games: moves, taking back, saving and a computer player: g.turns({ state, moves: (s, side) => […], play: (s, move, side) => { … } }).",
+     "file": "engine/kit/battle.ts"
     },
     {
      "name": "tween",
@@ -6379,6 +6649,37 @@
     {
      "name": "wear",
      "sig": "wear(e: Entity, amount: number)",
+     "doc": ""
+    }
+   ]
+  },
+  "Member": {
+   "file": "engine/kit/battle/campaign.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "hero",
+     "sig": "hero: string | BattleHero",
+     "doc": ""
+    },
+    {
+     "name": "item",
+     "sig": "item: string",
+     "doc": ""
+    },
+    {
+     "name": "key",
+     "sig": "key: string",
+     "doc": ""
+    },
+    {
+     "name": "learnt",
+     "sig": "learnt: string[]",
+     "doc": ""
+    },
+    {
+     "name": "wounds",
+     "sig": "wounds: number",
      "doc": ""
     }
    ]
@@ -9534,6 +9835,42 @@
     }
    ]
   },
+  "Trial": {
+   "file": "engine/kit/battle/trial.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "fell",
+     "sig": "fell: number",
+     "doc": "Heroes who fell, on average."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "stars",
+     "sig": "stars: number",
+     "doc": ""
+    },
+    {
+     "name": "turns",
+     "sig": "turns: number",
+     "doc": ""
+    },
+    {
+     "name": "why",
+     "sig": "why: string",
+     "doc": "Why it was lost, most often."
+    },
+    {
+     "name": "won",
+     "sig": "won: number",
+     "doc": "Share of the tries that were won, 0..1."
+    }
+   ]
+  },
   "Trip": {
    "file": "engine/ai/legs.ts",
    "doc": "What an order gives back. Await it: true when it was done, false when it could not be or something else came up.",
@@ -9552,6 +9889,57 @@
      "name": "then",
      "sig": "then(yes?: ((v: boolean) => A | PromiseLike<A>) | null, no?: ((e: any) => B | PromiseLike<B>) | null): Promise<A | B>",
      "doc": "Attaches callbacks for the resolution and/or rejection of the Promise."
+    }
+   ]
+  },
+  "Turns": {
+   "file": "engine/kit/battle/turns.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "best",
+     "sig": "best(o?: ThinkOptions): M",
+     "doc": "The computer's choice for the side to move: the same on every machine."
+    },
+    {
+     "name": "count",
+     "sig": "count: number",
+     "doc": "Moves made."
+    },
+    {
+     "name": "moves",
+     "sig": "moves(): M[]",
+     "doc": "What the side to move may do."
+    },
+    {
+     "name": "play",
+     "sig": "play(move: M): boolean",
+     "doc": "Makes a move, given as one of moves() or an equal one. False if it is not allowed."
+    },
+    {
+     "name": "side",
+     "sig": "side: string",
+     "doc": "Whose move it is."
+    },
+    {
+     "name": "sides",
+     "sig": "sides: string[]",
+     "doc": ""
+    },
+    {
+     "name": "state",
+     "sig": "state: S",
+     "doc": ""
+    },
+    {
+     "name": "undo",
+     "sig": "undo(n?: number): boolean",
+     "doc": "Takes back the last move, or several."
+    },
+    {
+     "name": "winner",
+     "sig": "winner: string",
+     "doc": "Set when it is over: a side, or 'draw'."
     }
    ]
   },
@@ -11600,8 +11988,8 @@
      "doc": "Your own abilities: { quake: { shape: 'around', size: 2, damage: 2, state: 'stun', wait: 4 } }.",
      "from": "BattleRulesOptions"
     },
-    "cast": {
-     "type": "BattleCast",
+    "world": {
+     "type": "BattleWorld",
      "optional": true,
      "doc": "What the ready fighters look like: 'fantasy' 'modern' 'space' 'animals'.",
      "from": "BattleRulesOptions"
@@ -11704,8 +12092,8 @@
      "optional": true,
      "doc": "Your own abilities: { quake: { shape: 'around', size: 2, damage: 2, state: 'stun', wait: 4 } }."
     },
-    "cast": {
-     "type": "BattleCast",
+    "world": {
+     "type": "BattleWorld",
      "optional": true,
      "doc": "What the ready fighters look like: 'fantasy' 'modern' 'space' 'animals'."
     },
@@ -12608,6 +12996,121 @@
      "type": "'face' | 'body'",
      "optional": true,
      "doc": "What fills the picture. Default the face of people, the whole body of anything taller than 2.4 m."
+    }
+   }
+  },
+  "CampaignItem": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "moves": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "armour": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "ability": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "CampaignOptions": {
+   "doc": "",
+   "props": {
+    "heroes": {
+     "type": "(string | BattleHero)[]",
+     "optional": false,
+     "doc": "Who is there at the start."
+    },
+    "missions": {
+     "type": "Record<string, CampaignMission>",
+     "optional": false,
+     "doc": "The battles, in order: { bridge: { name: 'The Bridge', place: 'pass', foes: '3 raider', reward: { join: 'mage' } }, … }. Everything g.battle knows works here."
+    },
+    "squad": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many go into a battle. Default 4."
+    },
+    "learn": {
+     "type": "Record<string, string[]>",
+     "optional": true,
+     "doc": "What can be learnt, by kind or name: { knight: ['whirl'], Bram: ['quake'] }. Default: something fitting for every ready hero."
+    },
+    "items": {
+     "type": "Record<string, CampaignItem>",
+     "optional": true,
+     "doc": "Things to wear, one each: { ring: { label: 'Oak ring', hp: 3 } }."
+    },
+    "wounds": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Who falls comes back with 2 hearts less until they have rested. Default true."
+    },
+    "place": {
+     "type": "BattlePlace",
+     "optional": true,
+     "doc": "Where the camp is. Default that of the last mission."
+    },
+    "fighters": {
+     "type": "Record<string, FighterOptions>",
+     "optional": true,
+     "doc": ""
+    },
+    "abilities": {
+     "type": "Record<string, AbilityOptions>",
+     "optional": true,
+     "doc": ""
+    },
+    "world": {
+     "type": "BattleWorld",
+     "optional": true,
+     "doc": ""
+    },
+    "intro": {
+     "type": "(string | [string, string])[]",
+     "optional": true,
+     "doc": "What is said at the very beginning, and at the end."
+    },
+    "ending": {
+     "type": "(string | [string, string])[]",
+     "optional": true,
+     "doc": ""
+    },
+    "onEnd": {
+     "type": "(run: CampaignRun) => void",
+     "optional": true,
+     "doc": "Runs when the last battle is won, instead of the panel."
     }
    }
   },
@@ -14381,6 +14884,146 @@
      "type": "LevelMapOptions",
      "optional": true,
      "doc": "Anything g.level() takes: light, dress, night, cell, tall, at, floor …"
+    }
+   }
+  },
+  "EncounterItem": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "count": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "heal": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "energy": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "cure": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "raise": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "element": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "EncounterOptions": {
+   "doc": "",
+   "props": {
+    "heroes": {
+     "type": "(string | BattleHero)[]",
+     "optional": false,
+     "doc": "Up to four: ['knight', { like: 'mage', name: 'Oda', wounds: 2 }]."
+    },
+    "foes": {
+     "type": "string | string[]",
+     "optional": false,
+     "doc": "'2 wolf, 1 shaman'."
+    },
+    "place": {
+     "type": "BattlePlace",
+     "optional": true,
+     "doc": ""
+    },
+    "view": {
+     "type": "'side' | 'shoulder'",
+     "optional": true,
+     "doc": "'side' as in the old ones, or 'shoulder' behind whoever acts. Default 'side'."
+    },
+    "items": {
+     "type": "Record<string, EncounterItem>",
+     "optional": true,
+     "doc": "What is in the bag: { tonic: { label: 'Tonic', count: 3, heal: 40 } }. Default two tonics and an ether."
+    },
+    "flee": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Running away may be tried. Default true, not from a boss."
+    },
+    "fighters": {
+     "type": "Record<string, FighterOptions>",
+     "optional": true,
+     "doc": ""
+    },
+    "abilities": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": ""
+    },
+    "world": {
+     "type": "BattleWorld",
+     "optional": true,
+     "doc": ""
+    },
+    "level": {
+     "type": "'normal' | 'easy' | 'hard'",
+     "optional": true,
+     "doc": ""
+    },
+    "seed": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "time": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    },
+    "weather": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    },
+    "music": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    },
+    "rewards": {
+     "type": "{ icon?: string; label: string; value: string | number }[]",
+     "optional": true,
+     "doc": "Rows for the panel after a victory: [{ icon: 'coin', label: 'Gold', value: 40 }]."
+    },
+    "onEnd": {
+     "type": "(r: EncounterResult) => void",
+     "optional": true,
+     "doc": "Runs at the end instead of g.win and g.lose."
     }
    }
   },
@@ -22047,6 +22690,26 @@
     }
    }
   },
+  "ThinkOptions": {
+   "doc": "",
+   "props": {
+    "depth": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "nodes": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "slips": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "TitleItem": {
    "doc": "An entry on the title screen, for other parts of the engine and for your own.",
    "props": {
@@ -22509,6 +23172,56 @@
      "type": "number",
      "optional": true,
      "doc": "Leans out of (or, below 0, into) corners: radians at full cornering."
+    }
+   }
+  },
+  "TurnsOptions": {
+   "doc": "",
+   "props": {
+    "state": {
+     "type": "S",
+     "optional": false,
+     "doc": "Everything that counts, as plain data: board, hands, points."
+    },
+    "sides": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Who takes turns: ['white', 'black']. Default ['one', 'two']."
+    },
+    "moves": {
+     "type": "(state: S, side: string) => M[]",
+     "optional": false,
+     "doc": "All a side may do now."
+    },
+    "play": {
+     "type": "(state: S, move: M, side: string) => string | void",
+     "optional": false,
+     "doc": "Carries out a move by changing the state it is given. Return a side to say who comes next, for another go."
+    },
+    "over": {
+     "type": "(state: S, side: string) => string | false",
+     "optional": true,
+     "doc": "Who has won, 'draw', or nothing while it goes on. Default: whoever cannot move has lost."
+    },
+    "score": {
+     "type": "(state: S, side: string) => number",
+     "optional": true,
+     "doc": "How good the state is for a side, for the computer: material, points. Without it the computer tries games out to their end."
+    },
+    "onMove": {
+     "type": "(move: M, side: string, t: Turns<S, M>) => void",
+     "optional": true,
+     "doc": "Runs after every move, also the computer's: (move, side, turns)."
+    },
+    "onOver": {
+     "type": "(winner: string, t: Turns<S, M>) => void",
+     "optional": true,
+     "doc": ""
+    },
+    "saves": {
+     "type": "string",
+     "optional": true,
+     "doc": "Keeps the game under this name and goes on with it next time."
     }
    }
   },
@@ -23632,10 +24345,6 @@
    "is": "'none' | 'rail' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
    "doc": ""
   },
-  "BattleCast": {
-   "is": "'space' | 'fantasy' | 'modern' | 'animals'",
-   "doc": ""
-  },
   "BattleElement": {
    "is": "'poison' | 'ice' | 'wind' | 'dark' | 'fire' | 'holy' | 'shock'",
    "doc": ""
@@ -23650,6 +24359,10 @@
   },
   "BattleState": {
    "is": "'guard' | 'burn' | 'poison' | 'slow' | 'freeze' | 'stun' | 'sleep' | 'strong' | 'root' | 'mark' | 'blind' | 'taunt' | 'haste' | 'hidden'",
+   "doc": ""
+  },
+  "BattleWorld": {
+   "is": "'space' | 'fantasy' | 'modern' | 'animals'",
    "doc": ""
   },
   "BiomeName": {

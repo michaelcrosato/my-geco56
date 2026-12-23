@@ -1,7 +1,7 @@
 // From what a game writes to a battle that can begin: fighters, field, waves, aims.
 import { check, fail, suggest, warn } from '../../core/errors'
 import { BattleRules, type Ability, type AbilityOptions, type Aim, type BattleData, type FighterOptions, type Kind, type Unit, type Wave } from './rules'
-import { ABILITIES, CASTS, FIGHTERS, known, makeAbility, makeKind, type BattleCast } from './roster'
+import { ABILITIES, CASTS, FIGHTERS, known, makeAbility, makeKind, type BattleWorld } from './roster'
 import { inventField, PLACES, readField, type BattlePlace } from './field'
 
 export interface BattleHero extends FighterOptions {
@@ -44,7 +44,7 @@ export interface BattleRulesOptions {
   /** Your own abilities: { quake: { shape: 'around', size: 2, damage: 2, state: 'stun', wait: 4 } }. */
   abilities?: Record<string, AbilityOptions>
   /** What the ready fighters look like: 'fantasy' 'modern' 'space' 'animals'. */
-  cast?: BattleCast
+  world?: BattleWorld
   /** Where the wind blows to: 'far' 'near' 'left' 'right', or 'none'. Fire and smoke go with it. */
   wind?: 'far' | 'near' | 'left' | 'right' | 'none'
   /** false: every blow lands, and cover takes damage off instead. Default true: percent. */
@@ -59,7 +59,7 @@ export function parseFoes(list: string | string[] | undefined, known: Record<str
 export const LEVELS = { easy: 0, normal: 1, hard: 2 }
 /** Everything that is fixed while a battle runs, made from its options: the same for a saved one. */
 export function tables(o: BattleRulesOptions): { kinds: Record<string, Kind>; abilities: Record<string, Ability>; heroes: { k: string; o: BattleHero }[]; guests: string[]; own: Record<string, FighterOptions> } {
-  const cast = o.cast ?? 'fantasy'; known(cast, CASTS, 'cast'); const own: Record<string, FighterOptions> = { ...o.fighters }; for (const [k, f] of Object.entries(own)) check(f, 'FighterOptions', `fighters.${k}`); for (const [k, a] of Object.entries(o.abilities ?? {})) check(a, 'AbilityOptions', `abilities.${k}`)
+  const cast = o.world ?? 'fantasy'; known(cast, CASTS, 'cast'); const own: Record<string, FighterOptions> = { ...o.fighters }; for (const [k, f] of Object.entries(own)) check(f, 'FighterOptions', `fighters.${k}`); for (const [k, a] of Object.entries(o.abilities ?? {})) check(a, 'AbilityOptions', `abilities.${k}`)
   const name = (h: string | FighterOptions, n: number, what: string) => { if (typeof h === 'string') { known(h, { ...FIGHTERS, ...own }, 'fighter'); return h } check(h, 'BattleHero', what); if (!h.like && !h.hp) fail(`${what} number ${n + 1} says neither whom it is like nor its health.`, "Example: { like: 'knight', name: 'Bram' }."); const { wounds: _, learnt: __, ...rest } = h as BattleHero, id = `${what}_${(h.name ?? h.like ?? n + '').toLowerCase()}`; own[id] = rest; return id }
   const heroes = (o.heroes ?? ['knight', 'archer', 'mage']).map((h, n) => ({ k: name(h, n, 'hero'), o: typeof h === 'string' ? {} : h })), guests = (o.guests ?? (o.aim === 'escort' ? ['villager'] : [])).map((h, n) => name(h, n, 'guest'))
   for (const k of guests) own[k] = { ...(own[k] ?? { like: k }), guest: true, abilities: own[k]?.abilities ?? [] }
@@ -86,3 +86,5 @@ export function makeBattle(o: BattleRulesOptions, saved?: BattleData): BattleRul
 }
 /** Unit for unit: health, for the end of a mission. */
 export const standing = (r: BattleRules): Unit[] => r.S.units.filter((u) => u.side === 'hero' && !u.owner && !r.def(u).guest)
+/** What the players chose in the menu, if the game asks how hard it should be. */
+export const menuLevel = (g: any): 'easy' | 'normal' | 'hard' => { if (!g.config.menu?.options?.difficulty) return 'normal'; const v = String(g.option('difficulty')).toLowerCase(); return v === 'easy' || v === 'hard' ? v : 'normal' }
