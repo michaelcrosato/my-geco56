@@ -8,7 +8,7 @@ const LEVELS = [
       paths: [[[14, -4.6], [7, -4.2], [4, 0], [7, 4], [1, 5], [-3, 1], [-2, -4], [-7, -5], [-9, 0], [-14, 2.4]]],
       plots: [[7.2, -1.4], [2.4, -3], [0.5, 3], [-0.6, -1.6], [-5, -2], [-5.6, 2.2], [9.8, 4], [-11.2, -2], [-2.9, 4.6]],
     },
-    gold: 160, waves: ['7 grunt', '6 grunt, 5 runner', '14 swarm', { foes: '7 bat, 4 grunt', text: 'Bats: cannons cannot reach them.' }, '5 shell, 8 runner', '3 healer, 12 grunt', '2 brute, 6 bat', { foes: '8 grunt, 1 warlord', title: 'King Grumble', text: 'He wants the castle back.' }],
+    gold: 150, waves: ['7 grunt', '6 grunt, 5 runner', '16 swarm', { foes: '8 bat, 4 grunt', text: 'Bats: cannons cannot reach them.', hp: 1.2 }, { foes: '6 shell, 9 runner', hp: 1.3 }, { foes: '3 healer, 13 grunt', hp: 1.4 }, { foes: '3 brute, 9 bat, 6 runner', hp: 1.5 }, { foes: '8 grunt, 1 warlord', title: 'King Grumble', text: 'He wants the castle back.', hp: 1.5 }],
   },
   {
     id: 'frostgate', label: 'Frostgate', image: 'card_frost', board: {
@@ -16,7 +16,7 @@ const LEVELS = [
       paths: [[[14, 5.2], [8, 5], [5, 1.4], [0, -0.6], [-5, 1.6], [-9, 0.4], [-14, 0.2]], [[14, -5], [8, -5.4], [3, -4], [0, -0.6], [-5, 1.6], [-9, 0.4], [-14, 0.2]]],
       plots: [[7.8, 1.6], [4.8, -1.4], [2.4, 1.8], [-1.6, -3], [-2.4, 2.4], [-5, -1.2], [-7.4, 3], [-9, -2.4], [6, -7], [5.6, 6.8]],
     },
-    gold: 220, waves: ['8 grunt', '10 runner', '20 swarm, 4 grunt', '5 shell, 5 ghost', '10 bat, 6 runner', '6 slime, 3 healer', '4 brute, 8 ghost', '6 shell, 12 bat', '3 brute, 3 healer, 10 runner', { foes: '10 grunt, 1 warlord', title: 'King Grumble', text: 'He brought a warmer coat.', hp: 1.5 }],
+    gold: 220, waves: ['8 grunt', '10 runner', '20 swarm, 4 grunt', { foes: '5 shell, 5 ghost', hp: 1.15 }, { foes: '10 bat, 6 runner', hp: 1.3 }, { foes: '6 slime, 3 healer', hp: 1.4 }, { foes: '4 brute, 8 ghost', hp: 1.65 }, { foes: '6 shell, 12 bat', hp: 1.95 }, { foes: '3 brute, 3 healer, 12 runner', hp: 2.6 }, { foes: '14 grunt, 1 warlord', title: 'King Grumble', text: 'He brought a warmer coat.', hp: 2.3 }],
   },
 ] as const
 

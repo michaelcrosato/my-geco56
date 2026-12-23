@@ -6,11 +6,12 @@
 const b = g.board({ biome: 'autumn', size: [26, 16], paths: [[[-14, -4], [-3, 0], [3, 1], [14, 2]]], water: [[[-14, 7], [0, 5], [14, 7]], { at: [8, -5], r: 1.8 }], plots: 8 })
 foe.follow(b.route, { speed: 2 }); b.plots[0].pos                      // roads are routes, plots are entities with the tag 'plot'
 ```
-- **biome** meadow autumn cherry snow desert jungle swamp volcano graveyard.
+- **biome** brings its own hours, light, ground, plants, landmarks and things on the table: `meadow` a whole day · `autumn` golden, falling leaves · `cherry` morning, pagoda · `snow` a winter night, lamps, ice floes · `desert` long shadows, pyramid, caravan · `jungle` temple · `swamp` dusk, fireflies, witch's hut · `volcano` glowing cracks, ash · `graveyard` moonlight, crypt. Give levels biomes that differ.
 - **style** `toy` chunky and bright · `painted` · `real` muted. The look of the game decides: diorama, candy, clay, toon → toy; storybook, dream → painted; natural, cinematic, dusty → real.
-- **edge** what lies around: `table` (dice and coins on wood) · `sea` with boats · `land` that goes on · `clouds`.
-- **sights** stand where there is room: `['village', 'farm', 'mill', 'woodcutters', 'mine', 'camp', 'market', 'shrine', 'graves', 'harbour', 'castle']`. `[]` for none.
-- `life: 0…2` people, beasts, birds; `plants: 0…2` trees and flowers; `day: 14` minutes from morning to evening, `false` stands still.
+- **edge** what lies around: `table` (a slab on a plinth, lamplit wood, streams fall over the rim) · `sea` with boats · `land` that goes on · `clouds`.
+- **name** on the brass plate of a table: by itself the level's label; `false` for none.
+- **sights** stand where there is room: `['village', 'farm', 'mill', 'woodcutters', 'mine', 'camp', 'market', 'shrine', 'graves', 'harbour', 'castle', 'stones', 'pumpkins', 'pagoda', 'fir', 'igloo', 'pyramid', 'caravan', 'bones', 'temple', 'hut', 'volcano', 'skull', 'crypt']`. `[]` for none.
+- `life: 0…2` people, beasts, birds; `plants: 0…2` trees, flowers and small things; `day: 14` minutes through the hours of the biome, `false` stands still, `b.hour(0…1)` sets them (a siege does, wave by wave).
 - Roads, plots and water stay free. Keep more free with `free: [[x, z, radius]]`, for a grid or your own buildings.
 - The **camera** shows the whole board on every screen (upright phones see it turned), and lets players zoom and drag. The **sky** comes along. `camera: false`, `sky: false` leave them to you.
 - Ask it: `b.height(x, z)`, `b.toRoad(x, z)`, `b.toWater`, `b.toEdge` (metres, below 0 is on, in, outside), `b.room(x, z)`.

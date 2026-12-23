@@ -206,7 +206,7 @@ export class Hud {
   private pv = new Matrix4(); private rect = [0, 0, 1, 1]; private aimEl?: HTMLElement; private watch: ResizeObserver; private wait = 0; private spare: Life[] = []
   constructor(readonly ui: Ui, readonly player: Player | null) {
     this.el.dataset.layer = this.world.dataset.world = this.world.dataset.off = ''; this.el.append(this.world, this.toasts); ui.el.insertBefore(this.el, ui.el.querySelector(':scope>.ui-talk,:scope>.ui-screen,:scope>.ui-wipe'))
-    this.watch = new ResizeObserver(() => { this.dirty = true }); if (!player) { this.el.classList.add('all'); if (ui.touch) this.pauseButton() }
+    this.watch = new ResizeObserver(() => { this.dirty = true }); if (!player) { this.el.classList.add('all'); if (ui.touch || ui.g.inputs.usesPointer) this.pauseButton() }
   }
   private get g() { return this.ui.g }
   /** Which camera it belongs to. */ private get view() { return this.player ? Math.min(this.player.view, this.g.render.rigs.length - 1) : 0 }

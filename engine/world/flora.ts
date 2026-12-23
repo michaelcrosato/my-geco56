@@ -25,7 +25,7 @@ const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 /** Collects triangles. leaf marks what lets light through; sway is how far the wind moves it. */
 export class Shape {
-  /** Toy style: smooth plain shapes, no painted leaves. Set while a toy world builds its plants. */ static toy = false
+  /** Toy style: smooth plain shapes, no painted leaves. Set while a toy world builds its plants. */ static toy = false; /** Weak devices: crowns without tufts. */ static bare = false
   p: number[] = []; n: number[] = []; c: number[] = []; t: number[] = []; s: number[] = []; i: number[] = []
   constructor(readonly tall = 1, /** How far the top moves in the wind. */ readonly give = 1) {}
   get count() { return this.s.length }
@@ -92,7 +92,7 @@ function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, 
   const cols = [rgb(leaf.dark), rgb(leaf.mid), rgb(leaf.light)], hue = r.range(-0.12, 0.12), turn = r.range(0, 6)
   const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * (slim ? 0.5 : 0.36) + up * (slim ? 0.2 : 0.42) + out * 0.2 + hue * (slim ? 0.5 : 1))) }
   const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(slim ? [p[0] - crown[0], 0, p[2] - crown[2]] : add(p, crown, -1)), slim ? 1.5 : 0.75), [0, 1, 0], 0.32))
-  if (Shape.toy) { s.ball(at, [rad, rad * squash, rad], core > 0 ? 2 : core + 1, (p) => mixc(shade(p), cols[1], 0.35), 'plain', 0.15, 0.1, r.range(0, 9)); return }
+  if (Shape.toy) { s.ball(at, [rad, rad * squash, rad], core > 0 ? 2 : core + 1, (p) => mixc(shade(p), cols[1], 0.3), 'plain', 0.15, 0.1, r.range(0, 9)); if (core >= 1 && !Shape.bare) for (let k = 0; k < 7; k++) { const a = turn + k * 2.4, up = 0.85 - k * 0.2, f = Math.sqrt(Math.max(0, 1 - up * up)), q = rad * r.range(0.34, 0.46), c: P3 = [at[0] + Math.cos(a) * f * rad * 0.82, at[1] + up * rad * squash * 0.82, at[2] + Math.sin(a) * f * rad * 0.82], t = clamp(0.5 + up * 0.55 + r.range(-0.12, 0.12)); s.ball(c, [q, q * 0.86, q], 1, (p) => mixc(mixc(cols[0], cols[1], clamp(t * 1.5)), cols[2], clamp(t * 0.75 - 0.25 + (p[1] - c[1]) / q * 0.28)), 'plain', 0.15, 0.12, r.range(0, 9)) } return }
   if (core >= 0) { const dk = mixc(cols[0], cols[1], pic === 'blossom' ? 0.6 : 0.18); s.ball(at, [rad * heart, rad * heart * squash, rad * heart], core, (p) => mixc(dk, shade(p), heart > 0.8 ? 0.85 : 0.6), pic === 'blossom' ? 'plain' : 'foliage', 0.4, 0.3, r.range(0, 9), rad * 0.55) }
   for (let k = 0; k < n; k++) {
     const d = sphereDir(k, n, turn), c = add(at, [d[0], d[1] * squash, d[2]], rad * r.range(0.6, 0.86)), nrm = norm(add(d, [r.range(-jit, jit), r.range(-jit, jit) + 0.15, r.range(-jit, jit)])), a = r.range(0, 6.283), z = Math.abs(nrm[1]) > 0.9 ? [1, 0, 0] as P3 : [0, 1, 0] as P3, x0 = norm(cross(z, nrm)), y0 = cross(nrm, x0), w = size * r.range(0.8, 1.2)
@@ -140,7 +140,8 @@ export function pine(seed: number, o: { tall: number; r: number; trunk: number; 
   const pts: P3[] = [], rad: number[] = [], seg = [5, 3, 2][lod]; for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push([tilt * t * t, k ? t * H * 0.97 : -0.25, 0]); rad.push(o.trunk * lerp(1.25, 0.12, Math.sqrt(t)) * (k ? 1 : 1.35)) }
   s.tube(pts, rad, [7, 5, 3][lod], (t, a) => bc(t * 0.7, a), 'bark', 2, 1.6, 0.3)
   if (Shape.toy) { // stacked cones
-    const n = lod === 2 ? 3 : 4; for (let k = 0; k < n; k++) { const u = k / n, y = lerp(from * H, H * 0.8, u), w = o.r * (1 - u * 0.72), h = H * lerp(0.4, 0.27, u), c = mixc(cols[0], cols[1], 0.3 + u * 0.7); s.lathe([tilt * u * u, y, 0], [[w * 0.2, h * 0.1], [w * 0.97, -h * 0.05], [w, 0.02], [w * 0.52, h * 0.5], [0.01, h]], [14, 9, 6][lod], (t) => { const k2 = mixc(c, cols[2], clamp(t * 0.7 - 0.1)); return o.snow ? mixc(k2, white, clamp(o.snow * smooth(0.3, 0.75, t) * 1.2)) : k2 }, 'plain') }
+    if (o.snow) cols.splice(0, 3, rgb('#174434'), rgb('#2b6a52'), rgb('#4f8f74'))
+    const n = lod === 2 ? 3 : 4; for (let k = 0; k < n; k++) { const u = k / n, y = lerp(from * H, H * 0.8, u), w = o.r * (1 - u * 0.72), h = H * lerp(0.4, 0.27, u), c = mixc(cols[0], cols[1], 0.3 + u * 0.7); s.lathe([tilt * u * u, y, 0], [[w * 0.2, h * 0.1], [w * 0.97, -h * 0.05], [w, 0.02], [w * 0.52, h * 0.5], [0.01, h]], [14, 9, 6][lod], (t) => { const k2 = mixc(c, cols[2], clamp(t * 0.7 - 0.1)); return o.snow ? mixc(k2, white, clamp(o.snow * smooth(0.42, 0.62, t) * 1.2)) : k2 }, 'plain') }
     return s.build()
   }
   const tiers = [Math.round(9 + H * 0.62), Math.round(7 + H * 0.42), 7][lod], arms = [8, 6, 5][lod]
