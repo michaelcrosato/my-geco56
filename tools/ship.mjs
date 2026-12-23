@@ -2,7 +2,7 @@
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { browser, DEVICES, mapStack } from './browser.mjs'
+import { browser, DEVICES, mapStack, roomy } from './browser.mjs'
 import { sheets } from './sheet.mjs'
 import { rel } from './run.mjs'
 
@@ -15,7 +15,7 @@ const STATE = `(() => {
 /** A controller that the script can press, there from the start. */
 const PAD = `(() => { const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 }; navigator.getGamepads = () => { pad.timestamp = performance.now(); return [pad, null, null, null] }; window.__pad = { set(i, v) { pad.buttons[i] = { pressed: !!v, touched: !!v, value: v ? 1 : 0 } }, stick(x, y) { pad.axes[0] = x; pad.axes[1] = y } }; addEventListener('load', () => { const e = new Event('gamepadconnected'); e.gamepad = pad; dispatchEvent(e) }) })()`
 async function one(built, file, device) {
-  const b = await browser(), d = DEVICES[device], slow = b.gpu === 'software' ? 3 : 1, ctx = await b.newContext({ viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, offline: true }), page = await ctx.newPage(), asked = new Set(), broken = [], shots = [], did = []
+  const b = await browser(), d = DEVICES[device], slow = b.gpu === 'software' ? 3 : 1, ctx = await roomy(b, 1, file, { viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, offline: true }), page = await ctx.newPage(), asked = new Set(), broken = [], shots = [], did = []
   page.on('request', (r) => { if (!/^(file|data|blob|about):/.test(r.url())) asked.add(r.url().slice(0, 100)) }); page.on('pageerror', (e) => broken.push({ level: 'error', text: e.message, stack: e.stack })); page.on('crash', () => broken.push({ level: 'error', text: 'The page crashed.' }))
   const state = () => page.evaluate(STATE), sleep = (s) => page.waitForTimeout(s * 1000), t0 = Date.now(), finger = d.touch ? await ctx.newCDPSession(page) : undefined, gamepad = device === 'tv', button = async (i) => { await page.evaluate((i) => window.__pad.set(i, 1), i); await sleep(0.12); await page.evaluate((i) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { window.__pad.set(i, 0); r() }))), i) /* a game looks once per picture, and without a graphics card those are slow */ }, press = ([x, y]) => gamepad ? button(0) : d.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { delay: 60 })
   if (gamepad) await page.addInitScript(PAD)
