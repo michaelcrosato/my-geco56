@@ -1,0 +1,24 @@
+{
+  "arm": "engine",
+  "brief": "racer",
+  "label": "e1",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "exit": 0,
+  "ok": true,
+  "minutes": 28.5,
+  "turns": 99,
+  "outputTokens": 120403,
+  "thinkingTokens": 39306,
+  "inputTokens": 92,
+  "cacheWriteTokens": 360084,
+  "cacheReadTokens": 10808305,
+  "costUsd": 7.45,
+  "tools": {
+    "Bash": 62,
+    "Read": 36
+  },
+  "denials": 0,
+  "totalTokens": 11288884,
+  "gameBytes": 17753458
+}
