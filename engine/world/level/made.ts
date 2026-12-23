@@ -28,7 +28,7 @@ function pillow(m: Maker, w: number, h: number, d: number, seed = 0, flat = 0.55
   const e = 1 - flat * 0.62, pw = (v: number, k: number) => Math.sign(v) * Math.abs(v) ** k
   const big = Math.max(w, d) > 0.42; return skin(m, big ? 13 : 8, big ? 7 : 4, (u, v) => { const a = u * 6.28318, b = (0.5 - v) * Math.PI * 0.999, c = Math.cos(b), x = pw(Math.sin(a), e) * pw(c, 0.5), z = pw(Math.cos(a), e) * pw(c, 0.5), y = pw(Math.sin(b), 0.8) * (1 - 0.5 * Math.min(1, (x * z) ** 2 * 1.4)), f = waves(x * w * 1.4, z * d * 1.4, seed) * 0.02; return [x * w / 2, y * h / 2 * (1 + f * 5), z * d / 2] })
 }
-const icicle = (m: Maker, x: number, y: number, z: number, l: number, r: number) => m.tube([[x, y + 0.01, z], [x + r * 0.2, y - l * 0.5, z], [x, y - l, z + r * 0.15]], (t) => r * (1 - t) ** 0.75 * (1 + 0.16 * Math.sin(t * 19 + x * 40)) + 0.0008, 6)
+const icicle = (m: Maker, x: number, y: number, z: number, l: number, r: number) => skin(m, 5, l > 0.12 ? 5 : 3, (u, v) => { const a = u * 6.28318, q = r * (1 - v) ** 0.75 * (1 + 0.16 * Math.sin(v * 19 + x * 40)) + 0.0008; return [x + Math.sin(a) * q + r * 0.3 * v * Math.sin(v * 3), y + 0.01 - v * l, z + Math.cos(a) * q] })
 /** A cardboard box: flaps, tape, a typed label, one corner pushed in. */
 function carton(m: Maker, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0, label = true) {
   m.group(() => {

@@ -26,7 +26,7 @@ if ( gFitOn > 0.5 && vGMat.z > -0.001 && vGMat.z < 0.01 ) {
   float e = 1.0; if ( flat_ ) { vec2 d = min( q, dim - q ); e = max( min( d.x, d.y ), 0.0 ); float r = max( min( 0.0045, min( dim.x, dim.y ) * 0.22 ), 1e-5 ), k = clamp( r * 1.6 / px, 0.0, 1.0 ); vec2 s = sign( q * 2.0 - dim ) * ( 1.0 - smoothstep( vec2( 0.0 ), vec2( r ), d ) ); fitN += s * 0.85 * k; }
   float layer = kind < 1.5 || ( kind > 6.5 && kind < 7.5 ) ? 0.0 : kind < 2.5 ? 1.0 : kind < 3.5 ? 2.0 : kind < 4.5 ? 3.0 : kind < 5.5 || ( kind > 8.5 && kind < 9.5 ) ? 4.0 : kind > 9.5 ? 6.0 : 5.0;
   float tile = layer < 0.5 ? 0.85 : layer < 1.5 ? 0.6 : layer < 2.5 ? 0.7 : layer < 3.5 ? 0.34 : layer < 4.5 ? 0.4 : 0.55;
-  vec3 s = kind > 0.5 ? texture( gScans, vec3( q / tile + go, layer ) ).rgb : vec3( 0.5 ); vec2 rel = s.xy * 2.0 - 1.0; float t = s.z - 0.5, was = dot( diffuseColor.rgb, vec3( 0.3, 0.55, 0.15 ) );
+  vec3 s = kind > 0.5 ? texture( gScans, vec3( q / tile + go, layer ) ).rgb : vec3( 0.5 ); vec2 rel = s.xy * 2.0 - 1.0; float t = s.z - 0.5, was = max( dot( diffuseColor.rgb, vec3( 0.3, 0.55, 0.15 ) ), 0.0 );
   if ( layer < 0.5 || layer == 1.0 ) {
     vec3 r = texture( gScans, vec3( q / 0.5 + go.yx, 6.0 ) ).rgb; float big = texture( gScans, vec3( q / 3.1 + go.yx * 1.7, 0.0 ) ).b, rt = r.z - 0.5, deep = 1.0;
     if ( layer < 0.5 ) {

@@ -337,6 +337,11 @@ export function finishSculpt(m: Maker, o: SculptOptions, rays: number, { lo, hi,
     })
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setAttribute('gMat', new BufferAttribute(mat, 3)); g.setIndex(new BufferAttribute(verts / 3 < 65535 ? new Uint16Array(idx) : idx, 1))
     if (fit) g.setAttribute('gFit', new BufferAttribute(fit, 4)); const mesh = new Mesh(g, m.worn ?? sculptMaterial()); mesh.name = name || 'body'; mesh.position.copy(pivot); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh)
+    if (m.worn && idx.length > 6000) { // from further away without what is smaller than a hand: bolts, latches, labels
+      const from = new Map<number, number>(), keep: number[] = []; let at = 0; raws.forEach((r, q) => { const c = done[q], e = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < c.pos.length; i++) { e[i % 3] = Math.min(e[i % 3], c.pos[i]); e[3 + i % 3] = Math.max(e[3 + i % 3], c.pos[i]) } if (r.glow || Math.max(e[3] - e[0], e[4] - e[1], e[5] - e[2]) > 0.13) for (let i = 0; i < c.idx.length; i++) keep.push(idx[at + i]); at += c.idx.length })
+      const list = keep.map((v) => { let n = from.get(v); if (n === undefined) from.set(v, n = from.size); return n }), far = new BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize, d = new Float32Array(from.size * w); for (const [v, n] of from) for (let c = 0; c < w; c++) d[n * w + c] = (a.array as Float32Array)[v * w + c]; far.setAttribute(k, new BufferAttribute(d, w)) }
+      far.setIndex(list); const less = new Mesh(far, mesh.material); less.name = `${mesh.name}_lod1`; less.position.copy(pivot); less.visible = false; root.add(less)
+    }
   }
   return root
 }
