@@ -1,7 +1,8 @@
 // Waves that march along roads: who comes next, calling them early, foes that show what they are, bosses with an entrance, a keep to defend, a clear end.
 import { InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Shape, ShapeGeometry, Vector3 } from 'three'
 import type { Game } from '../game'
-import type { CreatureKind, CreatureLookOptions } from '../char/creature'
+import { growAhead, type CreatureKind, type CreatureLookOptions } from '../char/creature'
+import { KINDS } from '../char/creature-kinds'
 import { Entity } from '../core/entity'
 import { check, fail, guard, suggest } from '../core/errors'
 import { clamp, damp, fxRng, toColor, yawOf } from '../core/math'
@@ -74,6 +75,8 @@ export const FOES: Record<FoeName, FoeOptions> = {
   slime: P('Slime', 'Bursts into three small ones.', { kind: 'slime', mouth: 'smile', pattern: 'dots', antennae: 'ball', colors: { main: '#8fd838', belly: '#e8ffb0', second: '#3f7a1c' } }, '#a8e04a', 95, 1.05, 8, 0.95, { splits: ['swarm', 3] }), warlord: P('Goblin King', 'The road shakes under him.', { kind: 'monster', hat: 'crown', pattern: 'spots', belly: 'patch', horns: 'ram', teeth: 'fangs', lids: -0.6, extra: ['brows', 'claws'], colors: { main: '#5f9a4a', belly: '#e8d89a', second: '#2a4a30', horns: '#f4e6c0' } }, '#ff3b5c', 1500, 0.62, 120, 2.1, { harm: 10, armour: 0.25, boss: true }),
   drake: P('Dragon', 'Over walls and cannons it comes.', { kind: 'dragon', horns: 'dragon', spikes: 'back', belly: 'patch', pattern: 'back', teeth: 'sharp', lids: -0.5, colors: { main: '#d8402a', belly: '#ffd07a', second: '#5a1420', horns: '#fff0d0' } }, '#ff6a2a', 1300, 0.75, 120, 1.9, { harm: 10, fly: 1.5, boss: true }),
 }
+/** So many looks of one kind walk among each other. */
+const LOOKS = 2
 const LEVELS = { easy: { hp: 0.68, speed: 0.92, lives: 1.5, pay: 1.15, relief: 12 }, normal: { hp: 1, speed: 1, lives: 1, pay: 1, relief: 8 }, hard: { hp: 1.15, speed: 1.03, lives: 0.7, pay: 0.97, relief: 0 } }
 interface Wave { foes: [string, number][]; every: number; road?: number; title?: string; text?: string; hp: number }
 const _at = { pos: new Vector3(), dir: new Vector3() }
@@ -100,7 +103,7 @@ export class Siege {
     this.from = this.roads.map((x) => { let d = 0; while (d < x.length / 3 && !inside(x, d)) d += 0.1; return d }); this.to = this.roads.map((x) => { let d = x.length; while (d > x.length * 0.6 && !inside(x, d)) d -= 0.1; return d - 0.2 })
     if (o.gate !== false) this.roads.forEach((x, i) => this.gates.push(this.gate(x, this.from[i]))); if (o.keep instanceof Entity) this.keep = o.keep; else if (o.keep !== false) this.keep = this.castle(this.roads[0], this.to[0], board?.craft)
     if (o.day ?? !!board) { if (board) board.clock = true; const N = this.waves.length; this.lights = { set: (n) => { const k = clamp((n - 1) / Math.max(1, N - 1)); if (board) board.hour(k, 9); else g.sky.set({ time: 9.5 + 8.4 * k }, 9) } } }
-    if (!g.demo) this.display(); g.sieges.push(this); if (!g.demo && board && board.o.camera !== false && o.lean !== false) g.camera.hint(this.view = { at: [0, 0, 0], r: 1e4, look: new Vector3(), share: 0 }); g.on('siege_speed', () => { if (!this.ended) g.speed = g.speed > 1 ? 1 : 2 }); g.on('siege_call', () => { this.call() }); g.on('siege_power', () => { this.power() }); if (o.power) { check(o.power, 'SiegePowerOptions', 'g.siege power'); if (this.keep) { this.keep.addTag('gate'); this.keep.data.$run = () => this.power(); this.keep.data.$can = () => this.rest <= 0 && !this.ended } } g.update((dt) => this.tick(dt)); g.frame((dt) => this.frame(dt)); for (const b of g.builders) b.idle ??= () => this.n === 0; if (g.demo) this.next = 1
+    if (!g.demo) this.display(); g.sieges.push(this); if (!g.demo && board && board.o.camera !== false && o.lean !== false) g.camera.hint(this.view = { at: [0, 0, 0], r: 1e4, look: new Vector3(), share: 0 }); g.on('siege_speed', () => { if (!this.ended) g.speed = g.speed > 1 ? 1 : 2 }); g.on('siege_call', () => { this.call() }); g.on('siege_power', () => { this.power() }); if (o.power) { check(o.power, 'SiegePowerOptions', 'g.siege power'); if (this.keep) { this.keep.addTag('gate'); this.keep.data.$run = () => this.power(); this.keep.data.$can = () => this.rest <= 0 && !this.ended } } for (let r = this.ahead!.next(); !r.done && r.value !== 'wave'; r = this.ahead!.next()); /* the first wave is there when the scene is */ g.update((dt) => this.tick(dt)); g.frame((dt) => this.frame(dt)); for (const b of g.builders) b.idle ??= () => this.n === 0; if (g.demo) this.next = 1
   }
   // ---- reading ----
   private read(id: string, f: FoeOptions): Foe {
@@ -146,14 +149,27 @@ export class Siege {
   /** Puts a foe on a road, at some metres along it. The waves do this by themselves. */
   spawn(kind: string, road = 0, along = this.from[road], hp = 1): Entity {
     const g = this.g, f = this.kinds[kind]; if (!f) fail(`siege.spawn(): there is no foe called "${kind}".`, suggest(kind, Object.keys(this.kinds)) || `There are: ${Object.keys(this.kinds).join(', ')}.`); const r = this.roads[road], w = f.boss ? 0 : (this.file = -this.file) * (0.3 + g.range(-0.05, 0.05)) /* two by two, so that nobody hides behind the one in front */; r.at(along, _at); const at: [number, number, number] = [_at.pos.x, _at.pos.y + f.fly, _at.pos.z], life = Math.max(1, Math.round(f.hp * hp * this.k.hp)), tag = ['enemy', kind, ...(f.fly ? ['flying'] : []), ...(f.boss ? ['boss'] : [])]
-    const plain = { pos: at, hp: life, tag, team: 'foe', name: f.label }, m = f.model, e: Entity = f.make ? f.make(at) : typeof m === 'string' && (g.assets.has('model', m) || !this.creature(m)) ? g.character(m, { ...plain, tall: f.tall }) : g.creature(m as any, { ...plain, tall: f.tall, physics: 'none', seed: g.int(0, 5), ...(f.tint ? { color: f.color } : {}) } as any)
+    const plain = { pos: at, hp: life, tag, team: 'foe', name: f.label }, m = f.model, e: Entity = f.make ? f.make(at) : typeof m === 'string' && (g.assets.has('model', m) || !this.creature(m)) ? g.character(m, { ...plain, tall: f.tall }) : g.creature(m as any, { ...plain, tall: f.tall, physics: 'none', ...this.looks(f, g.int(0, 5) % LOOKS) } as any)
     if (!(e instanceof Entity)) fail(`g.siege foes.${kind}.make gave no entity back.`, 'Return it: make: (at) => g.character(…).'); if (f.make) { e.addTag(...tag); if (e.maxHp <= 0) { e.maxHp = e.hp = life } } e.data.kind = kind; Object.assign(e.data, f.data); if (f.immune) e.immune = f.immune as any; (e as any).corpse = 0.8; { const say = (e as any).sound; if (typeof say === 'function' && !f.boss) (e as any).sound = (n: any, v: number) => { if (fxRng.next() < 0.25) say.call(e, n, v * 0.5) }; const lit = (e as any).flash; let was = -1; if (typeof lit === 'function') (e as any).flash = (c: any, a = 1, sec = 0.1) => { if (g.time - was < 0.22 && g.time >= was) return; was = g.time; lit.call(e, c, a * 0.4, Math.min(sec, 0.09)) } } // a crowd that cries at every arrow drowns the fight, and one that flashes at every arrow is only white
     e.follow(r, { speed: f.speed * this.k.speed, from: along, side: w, height: f.fly }); (e as any).look?.(null); this.fray.meet(e, f.boss); if (f.armour) e.on('incoming', (i: any) => { if (!/magic|fire|frost|lightning|poison|burn/.test(i.kind ?? '')) { i.amount *= 1 - f.armour * (i.kind === 'pierce' ? 0.4 : 1); if (i.amount > 0) g.fx('sparks', e, { scale: 0.35, sfx: false }) } })
     const T = this.tally[kind] ??= { met: 0, beaten: 0, leaked: 0 }; T.met++; this.foes.push(e); this.marks.add(e, { color: f.color, r: Math.max(0.36, f.tall * 0.36), signs: f.signs, fly: f.fly, tall: f.tall, boss: f.boss })
     e.on('death', () => { if (this.ended) return; T.beaten++; this.beaten++; const pay = Math.max(1, Math.round(f.pay * this.k.pay)); this.pay(pay, e.pos); if (f.splits) for (let i = 0; i < f.splits[1]; i++) this.spawn(f.splits[0], road, Math.max(0, e.along - 0.35 + i * 0.35), hp); if (f.boss) { g.fx('explosion_magic', e.pos, { scale: 1.2, color: f.color }); g.camera.shake(0.5); g.hud.toast(`${f.label} is beaten!`, { kind: 'good', icon: 'star' }) } })
     if (f.boss) this.entrance(e, f); return e
   }
-  private creature(m: string) { try { this.g.portrait(m as any, { size: 8 }); return true } catch { return false } }
+  private creature(m: string) { return m in KINDS }
+  /** No two alike side by side, and yet few enough to be grown before they come. */
+  private looks(f: Foe, seed: number): CreatureLookOptions { return { seed, ...(f.tint ? { color: f.color } : {}) } }
+  /** Grows everybody who will come, in the order of the waves, with the pictures for the card: a little work with every step. */
+  private *grown(): Generator<void | 'wave'> {
+    const seen = new Set<string>(), g = this.g
+    for (const w of this.waves) { for (let [kind] of w.foes) for (; kind && !seen.has(kind); kind = this.kinds[kind].splits?.[0] ?? '') {
+      seen.add(kind); const f = this.kinds[kind], m = f.model; if (f.make || !m || typeof m === 'string' && (g.assets.has('model', m) || !this.creature(m))) continue
+      for (let s = 0; s < LOOKS; s++) { yield* growAhead(g, [[m as any, this.looks(f, s)]]); if (!s && !g.demo && w !== this.waves[0]) { this.face(kind); yield } }
+    } yield 'wave' }
+  }
+  private ahead?: ReturnType<Siege['grown']> = this.grown(); private rests = 0
+  /** One piece of that work while the game is played, and a rest after it. */
+  private grow() { if (!this.ahead || this.rests-- > 0) return; const t = performance.now(); if (this.ahead.next().done) this.ahead = undefined; this.rests = Math.min(20, Math.ceil((performance.now() - t) * 0.6)) }
   private entrance(e: Entity, f: Foe) {
     const g = this.g; if (g.demo) return; g.emit('boss', e); g.camera.shake(0.45); voice(g, 'roar', e, { volume: 1.1, gap: 0 }); this.guest = g.time + 2.4; g.fx('slam', [e.pos.x, g.groundAt(e.pos.x, e.pos.z), e.pos.z], { scale: 1.1 }); (e as any).play?.('roar'); let step = 0; const off = g.every(0.7, () => { if (!e.alive) { off.stop?.(); return } if (!f.fly && e.haste > 0) { g.camera.shake(0.06); if (step++ % 2) g.fx('dust', e.pos, { scale: 0.7 }) } }) as any
     e.haste = 0; g.after(1.7, () => { if (e.haste === 0) e.haste = 1 })
@@ -233,7 +249,7 @@ export class Siege {
     const [e, share, near] = spot ? [this.gazed, 0.6, 0.74] as const : held ? [undefined, 0, 1] as const : boss && g.time < this.guest ? [boss._ob.position, 0.85, 0.5] as const : one ? [one._ob.position, 0.6, this.n === this.waves.length ? 0.6 : 0.7] as const : boss && small ? [boss._ob.position, 0.5, 0.74] as const : L.length ? [_c, (1 - all) * 1.4, all] as const : [undefined, 0, 1] as const
     const quick = g.time < this.guest ? 3.2 : 1.1; if (e) { const p = e; if (v.share < 0.03) v.look.copy(p); else v.look.set(damp(v.look.x, p.x, quick * 1.6, dt), 0, damp(v.look.z, p.z, quick * 1.6, dt)) } v.share = damp(v.share, share, quick, dt); this.near = damp(this.near, near, quick, dt); v.distance = rig.distance * this.near
   }
-  private frame(dt: number) {
+  private frame(dt: number) { this.grow();
     const g = this.g, own = 0.1 + Math.min(0.5, g.sky.now.dark * 0.7); for (const e of this.foes) (e as any)._shine?.(own); this.marks.frame(dt); this.fray.frame(dt); this.paint(); this.look(dt); this.clock += dt; this.shake = Math.max(0, this.shake - dt * 3); if (this.keep && this.shake > 0) { const s = this.keep._ob; s.position.x = this.keep.pos.x + Math.sin(this.clock * 60) * this.shake * 0.05 }
     // While it is calm, arrows run along the roads the next wave takes.
     const show = this.ready && !g.over && !g.demo && this.foes.length === 0; if (!this.arrows) { const s = new Shape(); s.moveTo(-0.26, -0.16); s.lineTo(0, 0.1); s.lineTo(0.26, -0.16); s.lineTo(0.26, 0.04); s.lineTo(0, 0.3); s.lineTo(-0.26, 0.04); s.closePath(); const m = this.arrows = new InstancedMesh(new ShapeGeometry(s).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: toColor('#fff3c4'), transparent: true, opacity: 0.6, depthWrite: false, side: 2, toneMapped: false }), 60); m.frustumCulled = false; m.renderOrder = 1; m.name = 'arrows'; m.userData.noCollide = m.userData.noRoof = true; g.scene.add(m) }

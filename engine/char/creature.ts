@@ -186,8 +186,8 @@ export class Creature extends Entity {
 
   constructor(g: Game, spec: CreatureKind | CreatureLookOptions, o: CreatureOptions) {
     // Settle what it is before it enters the world, so a mistake leaves nothing half made behind.
-    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, turn, skills, plane, dashes, radius, step, ...rest } = o, own = typeof spec === 'string' ? { kind: spec } : spec
-    const look: CreatureLookOptions = { ...own, ...rest, colors: { ...own.colors, ...rest.colors }, sizes: { ...own.sizes, ...rest.sizes }, extra: [...own.extra ?? [], ...rest.extra ?? []] }, made = resolve(look)
+    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, turn, skills, plane, dashes, radius, step, ...rest } = o, own: CreatureLookOptions = typeof spec === 'string' ? { kind: spec } : spec
+    const look = both(own, rest), made = resolve(look)
     if (attack && !findMove(moveName(attack, moves) ?? attack, false, moves)) fail(`g.creature(): attack cannot be '${attack}'.`, suggest(attack, Object.keys(MOVES))); if (tall !== undefined && !(tall > 0.02 && tall < 200)) fail(`g.creature(): tall is ${tall}.`, 'It is metres from the ground to the top of the head: 1.2 is a child, 3 is a giant.')
     super(g, { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life })
     this.look0 = look; this.own = moves; this.wide = radius; this.turnRate = turn; this.become(made, tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = moveName(attack, moves)!
@@ -521,7 +521,16 @@ function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number)
   h.put(r, SLOT.skin, l.material === 'stone' ? 1 : 0, l.material === 'slimy' ? 1 : l.material === 'glow' ? 0.45 : 0, 0, fuzz); h.put(r, SLOT.size, plant.rig.top, 0, 0, height); h.put(r, SLOT.extra, 0, ...f.eyes)
   return { rosy: cheeks, coat: fuzz * 0.0185 * (l.sizes.fur ?? 1) }
 }
-const grownFor = (g: Game, m: Resolved) => { const key = JSON.stringify(m.look), q = g.render.quality.name; let p = plants.get(key); if (!p) plants.set(key, p = grow(m.look)); const plant = p; return { plant, grown: g.herd.form(`${key}/${q}`, () => (DETAIL[q] ?? DETAIL.high).map((h, i) => mesh(plant.shape, h, i))) } }
+/** Bodies in every degree of detail, by what they look like. The herd throws out forms that nobody wears when it is full, and has them back from here. */
+const bodies = new Map<string, BufferGeometry[]>(), both = (own: CreatureLookOptions, more: CreatureLookOptions): CreatureLookOptions => ({ ...own, ...more, colors: { ...own.colors, ...more.colors }, sizes: { ...own.sizes, ...more.sizes }, extra: [...own.extra ?? [], ...more.extra ?? []] })
+/** Grows a body, one part of the work with every step. */
+function* body(g: Game, m: Resolved): Generator<void, { plant: Plant; id: string; made: BufferGeometry[] }> {
+  const key = JSON.stringify(m.look), q = g.render.quality.name, id = `${key}/${q}`, detail = DETAIL[q] ?? DETAIL.high; let plant = plants.get(key); if (!plant) { plants.set(key, plant = grow(m.look)); yield }
+  let made = bodies.get(id); if (!made) bodies.set(id, made = []); while (made.length < detail.length) { made.push(mesh(plant.shape, detail[made.length], made.length)); yield } return { plant, id, made }
+}
+const grownFor = (g: Game, m: Resolved) => { const it = body(g, m); let r = it.next(); while (!r.done) r = it.next(); const { plant, id, made } = r.value; return { plant, grown: g.herd.form(id, () => made) } }
+/** @internal Grows the bodies of creatures that will come later, a few milliseconds of work with every step: a form that is grown when it is first seen stops the game for a moment. */
+export function* growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void> { for (const [spec, more] of all) yield* body(g, resolve(both(typeof spec === 'string' ? { kind: spec } : spec, more))) }
 
 export interface PortraitOptions extends CreatureLookOptions {
   /** Pixels, for a square picture. Default 256. */
@@ -537,7 +546,7 @@ export interface PortraitOptions extends CreatureLookOptions {
   /** Turned this far away from you, in radians. */
   turn?: number
 }
-const pictures = new Map<string, string>()
+const pictures = new Map<string, string>(); /** One for all: a shader goes with its last user, and would be made again for every face. */ let backdrop: Mesh<SphereGeometry, MeshBasicMaterial> | undefined
 /** Takes a creature's picture with the game's own light. It is only a picture: nothing is added to the world. */
 function portrait(g: Game, of: Creature | CreatureKind | CreatureLookOptions, o: PortraitOptions): string {
   const { size = 256, view = 'face', background, expression = 'happy', move, turn = 0.42, ...look } = o, m = of instanceof Creature ? of.made : resolve(of, look), key = JSON.stringify([m.look, m.colors, size, view, String(background), expression, move, turn, g.render.lookName]); const had = pictures.get(key); if (had) return had
@@ -548,13 +557,13 @@ function portrait(g: Game, of: Creature | CreatureKind | CreatureLookOptions, o:
   // Everything else steps aside for a moment.
   const info = (h.mesh as any)._instanceInfo as { visible: boolean }[], seen = info.map((x) => x.visible), kids = scene.children.map((x) => x.visible), Q = pose.root, far = -900; scene.children.forEach((x) => { x.visible = (x as any).isLight || x === h.mesh || x === h.fur }); r.pipeline.late.visible = false; info.forEach((x) => { x.visible = false })
   _m.compose(_p.set(Q.x, far + Q.y, Q.z), _q.set(Q.qx, Q.qy, Q.qz, Q.qw), _s.set(Q.sx, Q.sy, Q.sz)); h.place(row, _m, true); h.level(row, grown, 0); h.fur.begin(); if (coat && r.quality.msaa >= 4 && !r.pipeline.post.ink) { h.data[(row * WIDTH + SLOT.extra) * 4] = coat; h.fur.wrap(row, grown.ids[0], _m) } h.fur.end(); h.mesh.visible = true; h.upload()
-  const back = new Mesh(new SphereGeometry(30, 16, 8), new MeshBasicMaterial({ side: BackSide, color: background !== undefined ? toColor(background, new Color()) : shift(m.colors.main, 0.1, 0.55, 0.5).lerp(new Color('#ffffff'), 0.25), fog: false })); back.position.y = far; back.castShadow = false; scene.add(back)
+  const back = backdrop ??= new Mesh(new SphereGeometry(30, 16, 8), new MeshBasicMaterial({ side: BackSide, fog: false })); if (background !== undefined) toColor(background, back.material.color); else back.material.color.copy(shift(m.colors.main, 0.1, 0.55, 0.5).lerp(new Color('#ffffff'), 0.25)); back.position.y = far; scene.add(back)
   const face = view === 'face' && m.look.plan !== 'swim', mid = face ? (R.face.mid[1] + (m.look.head === 'none' ? 0.02 : 0)) : R.top * 0.57 /* ears and tufts stand above the head */, tall = face ? (m.look.head === 'none' ? R.top * 1.12 : R.top - R.face.mid[1]) * (m.look.head === 'none' ? 1 : 3.1) : R.top * 1.58, cam = new PerspectiveCamera(22, 1, 0.1, 100), away = Math.max(tall, face ? 0 : R.wide * 3) / 2 / Math.tan(0.192), z = face ? R.face.mid[2] : 0
   cam.position.set(Math.sin(-turn) * away, far + mid + tall * 0.12, z + Math.cos(turn) * away); cam.lookAt(0, far + mid, z); cam.updateMatrixWorld()
   const post = r.pipeline.post, keep = { auto: post.auto, dof: post.dof, rays: post.rays, vignette: post.vignette, flash: post.flash, rush: post.rush, grain: post.grain }, fog = GLOBALS.gFog.value.x, out = new WebGLRenderTarget(size, size, { depthBuffer: false }), bytes = new Uint8Array(size * size * 4), side = size / gl.getPixelRatio(), sun = r.sun.position.clone(), power = r.sun.intensity; Object.assign(post, { auto: 0, dof: 0, rays: 0, vignette: 0.08, flash: [0, 0, 0, 0], rush: 0, grain: 0 }); GLOBALS.gFog.value.x = 0
   r.sun.position.set(-0.55, 0.75, 0.75); r.sun.intensity = Math.max(1.4, Math.min(3, power)); GLOBALS.gSunDir.value.copy(r.sun.position).normalize()
   try { r.pipeline.render(scene, { camera: cam, x: 0, y: 0, w: side, h: side }, 0.016, 0, out); gl.readRenderTargetPixels(out, 0, 0, size, size, bytes) }
-  finally { gl.setRenderTarget(null); r.pipeline.late.visible = true; Object.assign(post, keep); GLOBALS.gFog.value.x = fog; r.sun.position.copy(sun); r.sun.intensity = power; GLOBALS.gSunDir.value.copy(sun).normalize(); r.pipeline.cut(); scene.remove(back); back.geometry.dispose(); (back.material as MeshBasicMaterial).dispose(); out.dispose(); scene.children.forEach((x, i) => { x.visible = kids[i] }); info.forEach((x, i) => { x.visible = seen[i] ?? false }); h.leave(row, grown); h.fur.begin(); h.fur.end() }
+  finally { gl.setRenderTarget(null); r.pipeline.late.visible = true; Object.assign(post, keep); GLOBALS.gFog.value.x = fog; r.sun.position.copy(sun); r.sun.intensity = power; GLOBALS.gSunDir.value.copy(sun).normalize(); r.pipeline.cut(); scene.remove(back); out.dispose(); scene.children.forEach((x, i) => { x.visible = kids[i] }); info.forEach((x, i) => { x.visible = seen[i] ?? false }); h.leave(row, grown); h.fur.begin(); h.fur.end() }
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = size; const g2 = canvas.getContext('2d')!, img = g2.createImageData(size, size); for (let y = 0; y < size; y++) img.data.set(bytes.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4); for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255; g2.putImageData(img, 0, 0)
   const url = canvas.toDataURL('image/webp', 0.92); pictures.set(key, url); return url
 }

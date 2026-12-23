@@ -64,6 +64,17 @@ test('kinds of your own: stages, numbers in proportion, refusals, income, a grid
   assert.deepEqual([r.a, r.twice, r.t, r.early, r.piece, r.up, r.stage], [true, true, true, false, true, true, 2]); assert.equal(r.coins, 300 - 40 - 60 + 12); assert.deepEqual(r.steps, [18, 26, 36]); await s.close()
   for (const [code, says] of [[`g.builder({ kinds: { archr: {} } })`, /archr has no model.*like/s], [`g.builder({ kinds: { a: { like: 'canon' as any } } })`, /cannon/], [`${BOARD} g.siege({ waves: ['8 grunts'] })`, /grunt/], [`g.siege()`, /no road/], [`${BOARD} g.siege({ foes: { x: { hp: 3 } } })`, /no look/], [`g.board({ size: [2, 2] })`, /out of range/], [`g.board({ biome: 'medow' as any })`, /meadow/], [`g.scatter('oak', { count: 2 }); g.board()`, /first/]]) { const e = await play(code, { config: CONTROLS }); assert.match((await e.errors()).join('\n'), says, code); await e.close() }
 })
+test('foes are grown before they come, once each; faces share one shader', async () => {
+  const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } }); g.siege({ lives: 99, waves: ['3 grunt', '3 runner, 2 bat', '2 slime'] })`, { config: CONTROLS }); await s.run(0.1)
+  // Every new shape is a new geometry, and those are counted.
+  const r = await s.eval(async (g) => {
+    const s = g.sieges[0], probe = g.box({ pos: [0, 40], body: 'none' }).object.geometry?.constructor ?? g.herd.mesh.geometry.constructor, mark = () => new probe().id, come = (k) => { const a = mark(); for (let i = 0; i < 12; i++) s.spawn(k); return mark() - a - 1 }, out = { grunt: come('grunt') }
+    await __geco.run(15); for (const k of ['runner', 'bat', 'slime', 'swarm']) out[k] = come(k); for (const e of [...s.foes]) e.remove(); await __geco.run(0.1); for (const [k, x] of [...g.herd.grown]) if (!x.users) { for (const id of x.ids) g.herd.mesh.deleteGeometry(id); g.herd.grown.delete(k) } out.again = come('grunt')
+    g.portrait('panda'); const last = () => Math.max(...g.render.gl.info.programs.map((p) => p.id)), n = last(); g.portrait('fox'); g.portrait('frog'); out.shaders = last() - n; return out
+  })
+  for (const [k, n] of Object.entries(r)) assert.ok(n <= (k === 'shaders' ? 0 : 1), `${k}: ${n} new`) /* one: the common buffer of all bodies grew */; assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
 test('a siege: order, calling early, armour, splitting, healing, lives, losing with advice', async () => {
   const s = await play(`${BOARD} g.state.gold = 0; const siege = g.siege({ level: 'normal', lives: 6, calm: 10, waves: ['2 grunt, 1 runner', '3 grunt', '1 brute'] }); (g as any).s = siege`, { config: CONTROLS }); await s.run(0.2)
   const r = await s.eval(async (g) => {
