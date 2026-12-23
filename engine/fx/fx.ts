@@ -124,6 +124,7 @@ export const fxPlugin: Plugin = {
     late.onBeforeRender = function (this: any, ...a: any[]) { (before as any)?.apply(this, a); const cam = a[2] as Camera; if (late.children.length) { safeDepth(g); lightUp(g, cam); sys.particles.view(cam); decals.view(cam) } } as any
   },
   sceneStart() { screen.reset(); opening = true },
+  sceneReady() { sys.bits.ready() },
   tick() { screen.tick() },
   frame(g, dt) {
     const late = g.render.pipeline.late, show = (m: Object3D, on: boolean) => { if (on !== (m.parent === late)) { if (on) late.add(m); else late.remove(m) } }

@@ -810,7 +810,7 @@ export const vehiclePlugin: Plugin = {
       return v
     }
   },
-  sceneStart(g) { (g as any)._wheelFx = new WheelFx(g) },
+  sceneStart(g) { (g as any)._wheelFx = new WheelFx(g) }, sceneReady(g) { if (vehiclesOf(g).length) (g as any)._wheelFx.ready() },
   sceneEnd(g) { motorsEnd(g); for (const v of vehiclesOf(g)) v._free(); vehiclesOf(g).length = 0; (g as any)._wheelFx.dispose() },
   tick(g, dt) {
     // Slipstream: sit close behind someone for a second and it flings you past.

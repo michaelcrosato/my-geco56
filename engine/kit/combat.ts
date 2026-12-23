@@ -315,9 +315,9 @@ const streaks = new WeakMap<Game, Streaks>()
 export const combatPlugin: Plugin = {
   name: 'combat', order: 3,
   frame(g, _dt, alpha) { streaks.get(g)?.frame(alpha) },
-  sceneEnd(g) { streaks.get(g)?.clear() },
+  sceneReady(g) { streaks.get(g)!.ready() }, sceneEnd(g) { streaks.get(g)?.clear() },
   install(g) {
-    (this as any).status = installStatus(g)
+    (this as any).status = installStatus(g); streaks.set(g, new Streaks(g))
     const C = Character.prototype as Character
     C.strike = function (this: Character, o: StrikeOptions = {}) {
       check(o, 'StrikeOptions', `${this.label}.strike`); const g = this.g, T = this._fightT ??= { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0, broke: 0 }
@@ -384,7 +384,7 @@ export const combatPlugin: Plugin = {
       }
       const ob = new Object3D(); const curved = !!(o.homing || o.gravity || o.bounces); if (o.model) { const m = g.assets.model(o.model, 'g.shoot model').root.clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) }
       const s = new Shot(g, o, start!, dir.multiplyScalar(speed), ob)
-      if (!o.model) { ob.removeFromParent(); const r = (o.r ?? 0.12) * (o.scale ?? 1); s._thick = r; s._long = o.length ?? (curved || o.trail === false ? r * 4 : clamp(speed * 0.045, r * 5, 14)); toColor(o.color ?? '#ffb347', s._glow); (streaks.get(g) ?? streaks.set(g, new Streaks(g)).get(g)!).list.push(s as Streak) }
+      if (!o.model) { ob.removeFromParent(); const r = (o.r ?? 0.12) * (o.scale ?? 1); s._thick = r; s._long = o.length ?? (curved || o.trail === false ? r * 4 : clamp(speed * 0.045, r * 5, 14)); toColor(o.color ?? '#ffb347', s._glow); streaks.get(g)!.list.push(s as Streak) }
       if (o.trail !== false && (o.model || curved)) (g as any).trail?.(s, { color: o.color ?? (o.model ? '#ffffff' : '#ffb347'), width: (o.r ?? 0.12) * 1.4, seconds: 0.18 }); return s
     }
 
