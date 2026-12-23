@@ -148,7 +148,7 @@ export class Siege {
     if (g.demo) { if (!this.todo.length && this.foes.length < 6) { this.n = this.n % this.waves.length; this.begin() } return }
     if (!this.todo.length && !this.foes.length && !this.clear) { this.clear = true; if (this.n >= this.waves.length) { this.hold(); return } const gift = 8 + this.n * 2; this.pay(gift, this.keep?.pos); g.emit('wave_clear', this.n); g.hud.toast(`Wave ${this.n} held`, { kind: 'good', icon: 'flag', seconds: 2 }); g.sfx('cheer', { volume: 0.25 }); g.music?.mood?.(0.12); this.next = this.o.calm ?? 16; if (this.o.onClear) guard('g.siege onClear', () => this.o.onClear!(this.n)) }
     // The first wave waits until something is built, but not for ever.
-    if (this.n === 0 && this.next === Infinity) { this.open += dt; const built = !g.builders.length || g.builders.some((b) => b.built.length); if (built || this.open > 90) this.next = built ? 45 : 5 /* time to read and to build a second one; the button calls it sooner */ } if (this.next < Infinity && this.clear) { this.next -= dt; if (this.next <= 0) this.begin() }
+    if (this.n === 0 && this.next === Infinity) { this.open += dt; const built = !g.builders.length || g.builders.some((b) => b.built.length); if (built || this.open > 60) this.next = built ? 45 : 5 /* time to read and to build a second one; the button calls it sooner */ } if (this.next < Infinity && this.clear) { this.next -= dt; if (this.next <= 0) this.begin() }
     if (g.inputs.index.has('skip')) for (const p of g.players) if (!p.bot && p.input.pressed('skip')) this.call(); if (g.inputs.index.has('speed') && g.input.pressed('speed')) g.speed = g.speed > 1 ? 1 : 2
   }
   /** The last wave is beaten: a moment of joy, then the panel. */
