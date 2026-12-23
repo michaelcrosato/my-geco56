@@ -108,6 +108,11 @@ export function weight(b, most = HEAVY) {
 /** file:line of a word that stands in quotes in the game's code. */
 export function whereIs(files, word) { for (const f of files) { const i = fs.readFileSync(f, 'utf8').split('\n').findIndex((l) => ["'", '"', '`'].some((q) => l.includes(q + word + q))); if (i >= 0) return `${path.relative(process.cwd(), f)}:${i + 1}` } return '' }
 /** Writes a file in one go, so that another run that is reading it never sees half of it. */
+/** Keeps the maps of the last builds and throws the others away: at 7 MB each they would fill the disk. */
+function tidy(dir, keep = 60) {
+  const names = fs.readdirSync(dir); if (names.length <= keep * 1.5) return; const old = Date.now() - 3600e3
+  const all = names.flatMap((f) => { try { return [[path.join(dir, f), fs.statSync(path.join(dir, f)).mtimeMs]] } catch { return [] } }).sort((a, b) => b[1] - a[1]); for (const [f, t] of all.slice(keep)) if (t < old) fs.rmSync(f, { force: true })
+}
 const whole = (file, data) => { const own = `${file}.${process.pid}`; fs.writeFileSync(own, data); fs.renameSync(own, file) }
 let painted
 /** Colours and title font of the loading screen: those of the game's theme, as far as its main file says them in plain words. Until the game itself runs nobody else knows. */
@@ -171,7 +176,7 @@ ${told.join('\n')}
   const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, whys, files, lineOffset: head.split('\n').length, ms: Math.round(performance.now() - t0), words, voice }
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
-    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map)
+    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); tidy(cache)
   }
   return res
 }

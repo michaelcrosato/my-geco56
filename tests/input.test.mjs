@@ -41,8 +41,8 @@ const pads = async (s) => {
 }
 /** Fingers: await t.down(1, x, y), t.move(1, x, y), t.up(1) */
 const fingers = async (s) => {
-  const cdp = await s.ctx.newCDPSession(s.page), on = new Map(), send = (type, list = on) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...list].map(([id, [x, y]]) => ({ id, x, y })) })
-  return { down: (id, x, y) => { on.set(id, [x, y]); return send('touchStart') }, move: (id, x, y) => { on.set(id, [x, y]); return send('touchMove') }, moves: (list) => { for (const [id, x, y] of list) on.set(id, [x, y]); return send('touchMove') }, up: (id) => { const at = [[id, on.get(id)]]; on.delete(id); return send('touchEnd', at) } }
+  const cdp = await s.ctx.newCDPSession(s.page), on = new Map(), send = (type, list = on, timestamp) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...list].map(([id, [x, y]]) => ({ id, x, y })), ...(timestamp && { timestamp }) })
+  return { down: (id, x, y, at) => { on.set(id, [x, y]); return send('touchStart', on, at) }, move: (id, x, y) => { on.set(id, [x, y]); return send('touchMove') }, moves: (list) => { for (const [id, x, y] of list) on.set(id, [x, y]); return send('touchMove') }, up: (id, when) => { const at = [[id, on.get(id)]]; on.delete(id); return send('touchEnd', at, when) } }
 }
 const spot = (s, name) => s.eval((g, n) => { const r = g.inputs.touchRects(), i = g.inputs.devices.order.filter((a) => a.touch && !(a.touch === 'stick' && g.inputs.usesMove)).findIndex((a) => a.name === n), b = r[i + (g.inputs.usesMove ? 1 : 0)]; return [b.x + b.w / 2, b.y + b.h / 2] }, name)
 
@@ -337,7 +337,7 @@ const TAPS = (camera = `'iso'`) => `
 const aim = (s, at) => s.eval((g, a) => { const V = g.state.hero.pos.constructor, c = g.render.toScreen(Array.isArray(a) ? new V(a[0], 0, a[1]) : g.state[a].pos.clone().setY(0.4)); return [c.x, c.y] }, at)
 test('tapToWalk: a finger or a click sends the hero round walls, uses and fights; buttons, the stick and drags never do; the stick takes over', async () => {
   const s = await start(`{ jump: true, attack: true, interact: true, tapToWalk: true }`, { code: TAPS(), device: 'phone' }), t = await fingers(s), at = () => s.eval((g) => { const p = g.state.hero.pos; return [p.x, p.z] })
-  const tap = async (x, y) => { await t.down(1, x, y); await steps(s, 2); await t.up(1); await steps(s, 2) }; await steps(s, 5)
+  const tap = async (x, y) => { const now = Date.now() / 1000; await t.down(1, x, y, now); await steps(s, 2); await t.up(1, now + 0.08); await steps(s, 2) } /* its own times: a busy machine must not make a tap a long press */; await steps(s, 5)
   await tap(...await aim(s, [0, 5])); await steps(s, 20); assert.ok(await s.eval((g) => g.fx.system.decals.list.some((d) => d._kind === 7)), 'a mark shows where'); await steps(s, 220); let p = await at(); near(p[0], 0, 0.5, 'x'); near(p[1], 5, 0.5, 'round the wall')
   assert.ok(!await s.eval((g) => g.fx.system.decals.list.some((d) => d._kind === 7 && d._life === Infinity)), 'the mark goes')
   await tap(...await aim(s, 'chest')); await steps(s, 150); assert.equal(await s.eval((g) => g.state.used), 1, 'uses what was tapped, holding the button if it must'); await tap(...await aim(s, 'foe')); await steps(s, 420); assert.equal(await s.eval((g) => g.state.foe.alive), false, 'fights')

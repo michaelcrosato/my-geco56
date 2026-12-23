@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { browser, closeBrowser } from './browser.mjs'
+import { fits } from './room.mjs'
 const ROOT = path.resolve(import.meta.dirname, '..'), t0 = Date.now(), given = process.argv.slice(2), take = (name, n) => { const i = given.indexOf(name); return i < 0 ? [] : given.splice(i, n) }
 const [part, parts] = (take('--shard', 2)[1] ?? '1/1').split('/').map(Number), log = take('--log', 1).length > 0, only = given
 /** Seconds each group takes on four cores without a graphics card; anything else counts as five. */
@@ -13,7 +14,7 @@ const COST = { sky: 180, critic: 250, strategy: 90, town: 60, battle: 60, screen
 const QUIET = /^(net|audio|input)$/
 
 const gpu = await browser().then((b) => b.gpu, (e) => { console.error(e.message); process.exit(1) }); await closeBrowser() // found once, before several groups look for it at the same time
-const cores = os.availableParallelism(), idle = Math.max(0, cores - os.loadavg()[0]) /* what others leave free */, lanes = gpu === 'software' ? Math.max(1, Math.min(6, Math.floor(cores / 4))) : Math.max(2, Math.min(9, Math.floor(idle / 3)))
+const cores = os.availableParallelism(), idle = Math.max(0, cores - os.loadavg()[0]) /* what others leave free */, lanes = await fits(gpu === 'software' ? Math.max(1, Math.min(6, Math.floor(cores / 4))) : Math.max(2, Math.min(9, Math.floor(idle / 3))), 6)
 if (gpu === 'software') console.log('No graphics card here: the processor draws for the tests that look at pictures, and nothing is drawn for the others.')
 const running = new Set(), stop = (p) => { try { process.kill(process.platform === 'win32' ? p.pid : -p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } }
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const p of running) stop(p); process.exit(130) })

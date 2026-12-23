@@ -212,7 +212,7 @@ export class Touch {
     d.heard(p, 'touch'); if (!(this.filming || this.ours(e.target)) || !d.playing(p)) return
     if (!this.filming) e.preventDefault(); try { window.focus() } catch { /* in a frame we may not */ }
     if (document.activeElement !== document.body) (document.activeElement as HTMLElement | null)?.blur?.()
-    const x = e.clientX - d.box.left, y = e.clientY - d.box.top, f: Finger = { id: e.pointerId, role: 'done', x0: x, y0: y, x, y, t: performance.now(), far: false }
+    const x = e.clientX - d.box.left, y = e.clientY - d.box.top, f: Finger = { id: e.pointerId, role: 'done', x0: x, y0: y, x, y, t: e.timeStamp || performance.now(), far: false }
     this.fingers.set(e.pointerId, f)
     // In a cutscene the controls are away, and a finger anywhere is just a finger.
     if (this.filming) { f.role = 'point'; this.points(p); return }
@@ -273,7 +273,7 @@ export class Touch {
   private end(e: PointerEvent, lost: boolean) {
     const f = this.fingers.get(e.pointerId), d = this.d, p = this.who; if (!f) return
     this.touchedAt = performance.now(); this.fingers.delete(e.pointerId); if (!p) return
-    const { point } = d.seat(p), short = !lost && !f.far, held = performance.now() - f.t
+    const { point } = d.seat(p), short = !lost && !f.far, held = (e.timeStamp || performance.now()) - f.t /* when the finger left, not when a busy phone heard of it */
     // A short touch that went nowhere is a tap on the world, unless it was on the stick itself.
     const tap = d.inputs.taps && short && held < 260 && !d.inputs.usesPointer && !this.filming && Math.hypot(f.x - this.rest.x, f.y - this.rest.y) > this.rest.r * 1.15
     if (f.role === 'stick') { if (tap) point.tap(...d.view.spot(p, f.x, f.y)); this.sx = this.sy = 0; this.rim = false; this.home() }

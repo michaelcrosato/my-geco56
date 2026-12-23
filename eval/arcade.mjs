@@ -26,14 +26,14 @@ if (cmd === 'serve') await serve(); else if (cmd === 'open') {
   const file = path.resolve(rest[0] ?? ''); if (!name || !fs.existsSync(file)) { console.error('usage: arcade.mjs open <name> <file.html> [--device phone]\n' + HELP); process.exit(2) }
   fs.mkdirSync(dir, { recursive: true }); if (fs.existsSync(info(name))) { console.error(`"${name}" is open already: close it first.`); process.exit(2) }
   const out = fs.openSync(path.join(dir, `${name}.log`), 'w'), p = spawn(process.execPath, [import.meta.filename, 'serve', name, file, ...rest.slice(1)], { detached: true, stdio: ['ignore', out, out] }); p.unref()
-  for (let i = 0; i < 150 && !fs.existsSync(info(name)); i++) await new Promise((r) => setTimeout(r, 200)); console.log(fs.existsSync(info(name)) ? await call(name, 'wait 3; shot after 3 s') + '\n' + HELP : 'It did not open:\n' + fs.readFileSync(path.join(dir, `${name}.log`), 'utf8').slice(-800))
+  for (let i = 0; i < 900 && !fs.existsSync(info(name)) && p.exitCode === null; i++) await new Promise((r) => setTimeout(r, 200)); console.log(fs.existsSync(info(name)) ? await call(name, 'wait 3; shot after 3 s') + '\n' + HELP : 'It did not open:\n' + fs.readFileSync(path.join(dir, `${name}.log`), 'utf8').slice(-800))
 } else if (cmd === 'do') console.log(await call(name, rest.join(' '))); else if (cmd === 'close') { console.log(await call(name, 'quit').catch(() => 'closed')); fs.rmSync(info(name), { force: true }) } else console.log(fs.readFileSync(import.meta.filename, 'utf8').split('\n').slice(1, 6).join('\n') + '\n' + HELP)
 
 function call(n, script) { if (!fs.existsSync(info(n))) throw new Error(`"${n}" is not open. Open it first.`); const { port } = JSON.parse(fs.readFileSync(info(n))); return new Promise((res, rej) => { const q = http.request({ port, method: 'POST', host: '127.0.0.1' }, (r) => { let s = ''; r.on('data', (d) => { s += d }); r.on('end', () => res(s)) }); q.on('error', rej); q.end(script) }) }
 
 async function serve() {
   const { browser } = await import('../tools/browser.mjs'), { sheet } = await import('../tools/sheet.mjs'), { DEVICES } = await import('../tools/browser.mjs')
-  const file = rest[0], di = rest.indexOf('--device'), device = di >= 0 ? rest[di + 1] : 'desktop', d = DEVICES[device], b = await browser(), ctx = await b.newContext({ viewport: { width: d.width, height: d.height }, deviceScaleFactor: 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua }), page = await ctx.newPage(), errors = [], shots = []; let n = 0
+  const { roomy } = await import('../tools/browser.mjs'), file = rest[0], di = rest.indexOf('--device'), device = di >= 0 ? rest[di + 1] : 'desktop', d = DEVICES[device], b = await browser(), ctx = await roomy(b, 1, file, { viewport: { width: d.width, height: d.height }, deviceScaleFactor: 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua }), page = await ctx.newPage(), errors = [], shots = []; let n = 0
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) }); page.on('crash', () => errors.push('THE PAGE CRASHED'))
   await page.addInitScript(() => {
     // A controller that the script can press, and a tap on everything sent to the speakers.
@@ -64,6 +64,9 @@ async function serve() {
     }
     const fresh = [...new Set(errors.slice(seen))]; if (fresh.length) out.push('errors in the game: ' + fresh.slice(0, 5).join(' | ').slice(0, 600)); if (shots.length) out.push(await sheet(shots, path.join(dir, `${name}-${Date.now()}.jpg`))); return out.join('\n') || 'done'
   }
-  let queue = Promise.resolve(); http.createServer((q, r) => { let s = ''; q.on('data', (c) => { s += c }); q.on('end', () => { if (s.trim() === 'quit') { r.end('closed'); setTimeout(() => process.exit(0), 4000); b.close().catch(() => {}).then(() => process.exit(0)); return } queue = queue.then(async () => r.end(await run(s).catch((e) => 'failed: ' + e.message))) }) }).listen(0, '127.0.0.1', function () { fs.writeFileSync(info(name), JSON.stringify({ port: this.address().port, pid: process.pid, file })) })
-  setTimeout(() => process.exit(0), 3 * 3600e3)
+  let used = Date.now(); const end = () => { fs.rmSync(info(name), { force: true }); setTimeout(() => process.exit(0), 4000); b.close().catch(() => {}).then(() => process.exit(0)) }; b.on('disconnected', end)
+  setInterval(() => { if (Date.now() - used > 20 * 60e3) end() }, 30e3) // forgotten: it would keep a gigabyte or more
+  let queue = Promise.resolve(); http.createServer((q, r) => { used = Date.now()
+    let s = ''; q.on('data', (c) => { s += c }); q.on('end', () => { if (s.trim() === 'quit') { r.end('closed'); setTimeout(() => process.exit(0), 4000); b.close().catch(() => {}).then(() => process.exit(0)); return } queue = queue.then(async () => r.end(await run(s).catch((e) => 'failed: ' + e.message))) }) }).listen(0, '127.0.0.1', function () { fs.writeFileSync(info(name), JSON.stringify({ port: this.address().port, pid: process.pid, file })) })
+  setTimeout(end, 3 * 3600e3)
 }
