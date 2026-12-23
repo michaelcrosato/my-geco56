@@ -1,5 +1,5 @@
 // docs/engine.md makes promises to games that go their own way. Each is tried here.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { play } from './harness.mjs'

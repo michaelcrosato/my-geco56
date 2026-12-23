@@ -1,5 +1,5 @@
 // How landscapes are drawn: the ground cover on every device and lens, shadows, crowns in the way, depth, tints and the picture settings.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { play } from './harness.mjs'

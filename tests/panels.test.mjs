@@ -1,5 +1,5 @@
 // What stands on the screen while playing: lessons, goals, signs, messages, reports, staged conversations, shops, and questions before something is lost.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 

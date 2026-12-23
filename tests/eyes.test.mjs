@@ -1,5 +1,5 @@
 // First person: hands that close round what they hold, torch, dread, papers, hiding, dying.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 const ROOM = `g.plane({ size: [40, 0, 40] }); const hero = g.character('soldier_m', { pos: [0, 0], control: true, camera: 'first', hp: 100 }); g.state.hero = hero; `

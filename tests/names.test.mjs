@@ -1,5 +1,5 @@
 // Which library names the build finds in a game's code.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'

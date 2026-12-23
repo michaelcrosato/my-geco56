@@ -1,5 +1,5 @@
 // Named checkpoints: what is kept, when it waits, going on after death and from the title.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 const GAME = (more = '') => `import { game } from 'geco'

@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 const HERO = `const hero = g.character('toy_knight', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, hp: 100, fight: true })\ng.plane({ size: [200, 0, 200], mat: 'olive' })\n`

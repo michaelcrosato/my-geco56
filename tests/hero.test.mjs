@@ -1,5 +1,5 @@
 // Anything can be a hero, and every hero can do the moves of platform games.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { play } from './harness.mjs'

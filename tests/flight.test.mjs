@@ -1,6 +1,6 @@
 // Fighting in the air and in space: how craft fly, what weapons do, how pilots behave, and what is drawn.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from './part.mjs'
 import { play } from './harness.mjs'
 
 const small = { page: { width: 480, height: 270 } }, SHIP = { ...small, imports: 'flightControls, vehicleControls, VEHICLES', config: `controls: flightControls('ship', { order: true })` }

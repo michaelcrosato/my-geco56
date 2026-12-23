@@ -1,5 +1,5 @@
 // Plays small games with real key, mouse and touch events and with pretend controllers and remotes.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'

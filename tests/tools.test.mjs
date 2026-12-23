@@ -1,5 +1,5 @@
 // The commands agents work with: many plays at once, tests, tour, the proof of the shipped file, and what they say when something is wrong.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'

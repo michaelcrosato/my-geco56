@@ -1,5 +1,5 @@
 // ./geco docs must answer whatever an agent asks. The questions are the ones agents asked in real runs, right or wrong names alike.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'

@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 test('a cutscene takes the controls, films, and gives them back; a crate shatters', async () => {

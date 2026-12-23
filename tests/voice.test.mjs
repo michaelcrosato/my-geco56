@@ -1,6 +1,6 @@
 // Recorded voices: which lines the build finds, how they are read aloud, and what the game does with a recording and without one.
 // Nothing here needs the recorder, and nothing fetches it. If it is installed, one short line is spoken for real.
-import test, { after } from 'node:test'
+import test, { after } from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'

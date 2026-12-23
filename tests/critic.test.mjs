@@ -1,5 +1,5 @@
 // What check, tour and brief notice beyond errors, what scripts may wait for, and how a game starts.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'

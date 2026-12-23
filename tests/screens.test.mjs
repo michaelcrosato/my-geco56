@@ -1,5 +1,5 @@
 // Screens over screens, seats, faces, messages: what stands on the screen and what lies on top.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 

@@ -1,5 +1,5 @@
 // Water that belongs to its land: beds, shores, streams, ice, and what the check says about bad pools.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 

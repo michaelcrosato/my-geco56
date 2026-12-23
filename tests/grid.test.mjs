@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 test('squares and hexagons: places, neighbours, paths, reach, runs, moving pieces', async () => {

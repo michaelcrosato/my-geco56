@@ -1,5 +1,5 @@
 // Boards, choosing, building and sieges: what games seen from above stand on.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 const ROAD = `[[-13, -4], [-6, -4], [-3, 1], [3, 3], [6, -2], [13, -1]]`, PLOTS = `[[-7, -1.4], [-1.6, -2.4], [0.4, 0], [3, -0.8], [8, 1.6], [-5, 3.6], [-10.6, 6.2], [10.6, -6.4]]`

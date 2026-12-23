@@ -1,5 +1,5 @@
 // The guide and every page of the docs: the samples type-check, whole games run, and the library names in them exist.
-import test, { after } from 'node:test'
+import test, { after } from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'

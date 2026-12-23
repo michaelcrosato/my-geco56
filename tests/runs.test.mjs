@@ -1,5 +1,5 @@
 // The commands that open many pages and take many pictures: play, tour, check, build. (The others: tools.test.mjs.)
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'

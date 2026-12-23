@@ -1,5 +1,5 @@
 // Dark places that one can still read: what the lamps, the night light and the exposure leave visible, and where eyes look and stand.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { play } from './harness.mjs'

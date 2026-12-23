@@ -1,5 +1,5 @@
 // A little of everything, really drawn, also where there is no graphics card: every shader can be translated and every draw is legal.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 

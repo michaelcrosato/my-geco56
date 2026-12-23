@@ -1,6 +1,6 @@
 // Vehicles, tracks and races: driven by code, measured, and compared with what the docs promise.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from './part.mjs'
 import { play } from './harness.mjs'
 
 const small = { page: { width: 320, height: 180 } }, floor = `g.plane({ size: [4000, 0, 4000], mat: '#889988' })`

@@ -1,5 +1,5 @@
 // The library's people and animals in the engine: places for held things, colours, wearable parts, detail levels, faces, moves.
-import test from 'node:test'
+import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
 const cfg = { config: `controls: ['jump'], assets: ['attack', 'rifle_aim']` }, GROUND = `g.plane({ size: [200, 0, 200], mat: 'olive' });\n`
