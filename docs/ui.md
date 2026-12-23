@@ -19,7 +19,7 @@ game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: '
 | `levels` | how many, names, or `[{ id, label, facts?, scene?, params? }]` → `params.level`. Stars and records are kept |
 | `modes` | `['Story', 'Endless']` or `[{ id, label, text, icon, scene?, params? }]` → `params.mode` |
 | `options` | your own settings; read `g.option('difficulty')` |
-| `picks` | what each player chooses first: `{ hero: { label, items: [{ id, label, text, model, stats, locked }] } }` → `player.data.hero`. With `model` everybody turns on a stage, computer players too |
+| `picks` | what each player chooses first: `{ hero: { label, items: [{ id, label, text, model, stats, locked }] } }` → `player.data.hero`. With `model` everybody turns on a stage |
 | `items` | your own title buttons: `[{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ … }) }]` |
 | `howto` | what it is about, then what is good to know. Moves, goal and finds have cards already; a sentence with `[dash]` goes on that button's card. Own cards: `{ title, icon, text }` |
 | `credits` | extra lines |
@@ -37,7 +37,7 @@ Places (`at`): `top-left top top-right left right bottom-left bottom bottom-righ
 
 `text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `warning('Wrong way!')`, called on every step while it is true · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a strip; `{ hold: true }` stops the game for a boss · `timer(id, { from: 90, done })` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
 
-`standings('Round 2', g.players)`: faces, places, scores and what has changed, beside the scene; `g.win({ scores })` and `g.report({ scores })` too. Rows may be `{ name, score, text, portrait }`. Races and matches do it by themselves.
+`standings('Round 2', g.players)`: faces, places, scores and what has changed, beside the scene; `g.win({ scores })` and `g.report({ scores })` too. Rows may be `{ name, score, text, portrait }`. Races and matches do it already.
 
 In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)` · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`
 
@@ -60,6 +60,6 @@ The game waits meanwhile (`live: true`: it goes on). `items: ['North', 'South']`
 Icons: `./geco find --kind icon boat, bell`. Only names in quotes are packed.
 
 ## Mind
-- `popup` and `toast` on the change; `hint`, `goal` and `warning` may be called on every step.
+- `popup`, `toast` on the change; `hint`, `goal`, `warning` on every step if you like.
 - `12u` in your CSS grows with the screen: a computer or TV is 1040 units wide.
 - `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen and sends `'pick'`. `theme: { css }` adds rules. `menu: false`: no title.

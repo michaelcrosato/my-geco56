@@ -93,14 +93,13 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   // One person at a keyboard has all of it. J lets a second one in: the first keeps the half they used, the other gets the rest.
   const share = () => { const t = typists(); if (!t.length) { join({ hand: 'keyboard', id: 'keys' }); return } if (t.length > 1 || people.length >= o.max) return; t[0].from = { hand: 'keyboard', id: `keys:${half}` }; join({ hand: 'keyboard', id: `keys:${half === 'left' ? 'right' : 'left'}` }) }
   const touches = () => { const id = ['touch', 'touch:2'].find((x) => !people.some((p) => p.from.id === x)); if (id) join({ hand: 'touch', id }) }
-  const close = () => { if (!open) return; open = false; stop?.(); undo(); ticks = () => {}; for (const c of cards) c.stop(); ui.nav.close(layer); under?.classList.remove('under'); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
+  const close = () => { if (!open) return; open = false; stop?.(); ticks = () => {}; for (const c of cards) c.stop(); ui.nav.close(layer); under?.classList.remove('under'); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
   const leave = (p: Person) => { ui.sound('ui_back'); if (p.ready) { p.ready = false; soon = 0; draw(); return } if (people.length < 2) { close(); g.paused = false; return } people.splice(people.indexOf(p), 1); eye = 0; const t = typists(); if (t.length === 1 && t[0].from.hand === 'keyboard') t[0].from = { hand: 'keyboard', id: 'keys' }; claim(); draw() }
   const start = () => { if (barred(people)) return; if (total() < o.min) { ui.nav.refuse(rules); return } settle(); close(); seat(ui, people.map((p) => ({ from: p.from, pick: p.pick })), rivals.slice(0, cpus()), o.picks); go() }
   const ready = (p: Person) => { if (barred([p])) return; if (people.length === 1) { start(); return } p.ready = true; ui.sound('ui_ok'); if (people.every((x) => x.ready)) soon = 0.9; draw() }
 
   // ---- what is on the screen ----
-  if (!ui.el.querySelector('.ui-veil')) el.append(div('ui-veil')); else el.append(div('ui-veil'))
-  el.append(div('', esc(keys.length ? o.picks[keys[0]].label : S.word('players')), 'h2'))
+  el.append(div('ui-veil'), div('', esc(keys.length ? o.picks[keys[0]].label : S.word('players')), 'h2'))
   const row = div('ui-seats'), rules = div('ui-rules'), cards = Array.from({ length: o.max }, (_, i) => { const c = new SeatCard(ui, i); row.appendChild(c.el); c.el.addEventListener('click', (e) => tapped(i, e.target as Element)); return c })
   const pickFor = (n: number) => { const p = people[eye], k = keys[p?.row ?? 0]; if (p ? !p.ready && take(p, k, n) : give(eye - people.length, k, n)) ui.sound('ui_move'); else ui.nav.refuse(cards[eye]?.el ?? null); draw() }, strip = keys.length ? new Strip(ui, pickFor) : undefined
   const tapped = (i: number, t: Element) => {
@@ -111,7 +110,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   }
   const back = S.button(S.word('back'), 'back', () => { close(); g.paused = false }, 'sub ui-backbtn'), pills = div('pills'), begin = S.button(S.word('start'), 'play', () => start(), 'main'); back.dataset.f = 'back'; rules.append(back, pills, begin)
   if (o.bots) pills.append(S.pill({ label: S.word('cpus'), pick: { list: Array.from({ length: o.max }, (_, n) => [n, String(n)] as [any, string]), get: () => cpus(), set: (n) => { bots = Math.max(o.min, people.length + n); if (eye >= total()) eye = 0; g.save.$bots = bots; draw() }, shut: (n) => people.length + n > o.max || people.length + n < o.min } }))
-  for (const r of S.rules().slice(0, o.max > 1 ? 4 : 5)) pills.append(S.pill(r)); const body = strip ? solo ? div('ui-side') : undefined : undefined
+  for (const r of S.rules().slice(0, o.max > 1 ? 4 : 5)) pills.append(S.pill(r)); const body = strip && solo ? div('ui-side') : undefined
   if (body) { const n = o.picks[keys[0]].items.length; strip!.el.style.setProperty('--mug', `calc(var(--u)*${n < 5 ? 150 : n < 7 ? 122 : n < 13 ? 92 : n < 21 ? 74 : 62}*${ui.short ? 0.62 : ui.tall ? 0.68 : 1})`); body.append(strip!.el); row.append(body) } el.append(row); if (strip && !body) el.append(strip.el); el.append(rules)
   const hands = (f: From) => f.id === 'keys:right' ? `${ui.icon('keyboard')}${esc(S.word('arrows'))}` : f.id === 'keys:left' ? `${ui.icon('keyboard')}W A S D` : f.hand === 'gamepad' ? `${ui.icon('gamepad')}${+f.id.slice(4) + 1}` : f.hand === 'touch' && people.filter((x) => x.from.hand === 'touch').length > 1 ? `${ui.icon('touch')}${esc(S.word(f.id === 'touch' ? ui.tall ? 'below' : 'lefthalf' : ui.tall ? 'above' : 'righthalf'))}` : ''
   const how = () => ui.nav.hand === 'touch' && D.touchable ? `${ui.icon('touch')}${esc(S.word('tapjoin'))}` : `${typists().length < 2 ? '<kbd class="g-key">J</kbd>' : ''}<b class="g-pad a xbox">A</b>${esc(S.word('join'))}`
@@ -144,10 +143,9 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     return true
   }
   layer.back = () => { close(); g.paused = false }; ui.put(el); under?.classList.add('under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
-  const undo = ui.onFit(() => { row.classList.remove('tight'); if (row.scrollHeight > row.clientHeight + 4) row.classList.add('tight') })
   const stop: (() => void) | undefined = I.joining((c) => join({ id: c.id.startsWith('keys') ? 'keys' : c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : c.id.startsWith('touch') ? 'touch' : 'remote' }))
   // Whoever pressed Play is in.
-  const f = o.first; join(f.hand === 'mouse' ? { hand: 'mouse', id: 'keys' } : f.id.startsWith('keys') ? { hand: 'keyboard', id: 'keys' } : f); undo; ticks = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
+  const f = o.first; join(f.hand === 'mouse' ? { hand: 'mouse', id: 'keys' } : f.id.startsWith('keys') ? { hand: 'keyboard', id: 'keys' } : f); ticks = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
   return (dt) => ticks(dt)
 }
 /** Gives everyone their place, their device and what they chose. */
