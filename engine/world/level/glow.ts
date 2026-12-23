@@ -60,10 +60,10 @@ export class Glow {
           void main() { float t = gTime * 1.7 + vC.a * 40.0, y = vQ.y * 0.5 + 0.5; vec2 q = vQ;
             float sway = ( n( vec2( y * 1.6 - t * 1.4, vC.a * 17.0 ) ) - 0.5 ) * y * 1.1, lick = n( vec2( q.x * 2.6 + vC.a * 9.0, y * 2.4 - t * 2.3 ) ) * 0.62 + n( vec2( q.x * 5.7, y * 5.0 - t * 3.9 + vC.a * 5.0 ) ) * 0.38; q.x += sway;
             float wide = 0.62 * pow( max( y, 0.0 ), 0.34 ) * pow( max( 1.0 - y, 0.0 ), 0.72 ) * 1.55, body = 1.0 - abs( q.x ) / max( wide, 0.02 ) - ( lick - 0.42 ) * ( 0.5 + 1.7 * y );
-            float a = smoothstep( 0.0, 0.42, body ) * smoothstep( 0.0, 0.07, y ), core = smoothstep( 0.28, 0.95, body + ( 0.42 - y ) * 0.55 ); if ( a < 0.004 ) discard;
+            if ( vC.r + vC.g + vC.b < 1e-4 ) discard; float a = smoothstep( 0.0, 0.42, body ) * smoothstep( 0.0, 0.07, y ), core = smoothstep( 0.28, 0.95, body + ( 0.42 - y ) * 0.55 ); if ( a < 0.004 ) discard;
             vec3 c = mix( vC.rgb * vec3( 1.7, 0.5, 0.16 ), mix( vC.rgb * vec3( 2.0, 1.25, 0.5 ), mix( vC.rgb * 2.6, vec3( 2.4, 1.9, 1.05 ), 0.6 ), core ), smoothstep( 0.05, 0.75, core * 0.75 + ( 1.0 - y ) * 0.35 ) );
             c = mix( c, c * vec3( 0.5, 0.5, 0.8 ), smoothstep( 0.16, 0.02, y ) * 0.5 ); gl_FragColor = vec4( c * a * 1.9, a * 0.85 ); }`,
-      })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'flames'; root.add(m); this.meshes.push(m)
+      })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'flames'; this.fire = m; root.add(m); this.meshes.push(m)
     }
     if (this.halos.length) {
       const L = g.render.pipeline.lateUniforms, m = new Mesh(quad(this.halos, (i) => this.halos[i].power), new ShaderMaterial({
@@ -76,9 +76,10 @@ export class Glow {
       })); m.frustumCulled = false; m.name = 'halos'; this.aura = m; g.render.pipeline.late.add(m); this.late.push(m); this.meshes.push(m)
     }
   }
-  private aura?: Mesh; private was = new Float32Array(0)
+  private aura?: Mesh; private fire?: Mesh; private lit: number[] = []; private was = new Float32Array(0)
   /** Halos and flames burn as their lamps do. */
   follow() {
+    const f = this.fire?.geometry.attributes.aCol as BufferAttribute | undefined; if (f) for (let i = 0; i < this.flames.length; i++) { const q = this.flames[i], l = q.lamp; if (!l) continue; const v = l.on && l.power > 0 && l.live > 0.05 ? 1 : 0; if (this.lit[i] === v) continue; this.lit[i] = v; f.setXYZ(i, q.color.r * v, q.color.g * v, q.color.b * v); f.needsUpdate = true }
     const c = this.aura?.geometry.attributes.aCol as BufferAttribute | undefined, n = this.halos.length; if (!c || !n) return; if (this.was.length !== n) this.was = new Float32Array(n).fill(-1); const per = c.count / n; let changed = false
     for (let i = 0; i < n; i++) { const h = this.halos[i], l = h.lamp; if (!l) continue; const v = l.on && l.power > 0 ? h.power * l.live : 0; if (Math.abs(v - this.was[i]) < 0.002) continue; this.was[i] = v; changed = true; for (let k = 0; k < per; k++) c.setW(i * per + k, v) } if (changed) c.needsUpdate = true
   }

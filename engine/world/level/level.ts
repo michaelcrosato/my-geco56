@@ -99,7 +99,7 @@ let surfaces: Surfaces | undefined, carrier: LevelLight | undefined, lit: Level 
 /** Rooms that are meant to be darker than the others. */
 const DARK = new Set(['isolation', 'holding', 'switchroom', 'genshed', 'coldstore', 'attic'])
 /** The faint light that is always there: with all power, and with none. */
-const NIGHT = [0.05, 0.5]
+const NIGHT = [0.06, 1.05]
 /** How dark the sky is, 0 by day to 1 at night. */
 export const darkness = (g: Game): number => { const now = (g as any).sky?.now?.dark; if (typeof now === 'number') return now; const s = g.render.sun.position; return clamp(1.4 - s.y / Math.max(1e-3, s.length()) * 5) }
 export const surfacesOf = (g: Game) => surfaces?.g === g ? surfaces : surfaces = new Surfaces(g)
