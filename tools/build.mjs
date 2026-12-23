@@ -144,7 +144,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   for (const [k, m] of own) put(k, fs.readFileSync(m.abs), m)
   if (voice) { for (const a of voice.assets) put(...a); manifest['data:voices'] = { inline: voice.about } }
   for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
-  const icon = catalog.iconsFor(voice?.lines ? [...words, 'chat'] : words); if (icon) manifest['data:icons'] = { inline: icon }
+  const icon = catalog.iconsFor(voice?.lines ? [...words, 'chat'] : words, words.calls); if (icon) manifest['data:icons'] = { inline: icon }
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].map((m) => m.src))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']

@@ -2722,6 +2722,97 @@
     }
    ]
   },
+  "Fate": {
+   "file": "engine/kit/town/fate.ts",
+   "doc": "Events and goals of one town. Everything it keeps is plain data.",
+   "members": [
+    {
+     "name": "begin",
+     "sig": "begin(id: string): TownEvent",
+     "doc": "Announces one now."
+    },
+    {
+     "name": "check",
+     "sig": "check(): TownGoalOptions",
+     "doc": "Is the present goal reached? Pays and goes on to the next."
+    },
+    {
+     "name": "choose",
+     "sig": "choose(id: string): boolean",
+     "doc": ""
+    },
+    {
+     "name": "current",
+     "sig": "current: TownGoalOptions",
+     "doc": ""
+    },
+    {
+     "name": "goal",
+     "sig": "goal: number",
+     "doc": ""
+    },
+    {
+     "name": "goals",
+     "sig": "goals: TownGoalOptions[]",
+     "doc": ""
+    },
+    {
+     "name": "kinds",
+     "sig": "kinds: Record<string, TownEventOptions>",
+     "doc": ""
+    },
+    {
+     "name": "load",
+     "sig": "load(s: any)",
+     "doc": ""
+    },
+    {
+     "name": "now",
+     "sig": "now: TownEvent[]",
+     "doc": ""
+    },
+    {
+     "name": "often",
+     "sig": "often: number",
+     "doc": ""
+    },
+    {
+     "name": "refuse",
+     "sig": "refuse(e: TownEvent, i: number): string",
+     "doc": "What is wrong with choosing this, or ''."
+    },
+    {
+     "name": "save",
+     "sig": "save(): { now: TownEvent[]; last: string; calm: number; goal: number; told: number; }",
+     "doc": ""
+    },
+    {
+     "name": "step",
+     "sig": "step(dt: number)",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: TownSim",
+     "doc": ""
+    },
+    {
+     "name": "told",
+     "sig": "told: number",
+     "doc": ""
+    },
+    {
+     "name": "wants",
+     "sig": "wants: string[]",
+     "doc": "Kinds the present goal still asks for."
+    },
+    {
+     "name": "words",
+     "sig": "words(e: TownEvent): string",
+     "doc": ""
+    }
+   ]
+  },
   "Fence": {
    "file": "engine/world/level/course.ts",
    "doc": "",
@@ -3700,6 +3791,12 @@
      "sig": "toss(who: Character, o?: TossOptions): Entity",
      "doc": "Throws something the way somebody looks: g.toss(hero, { look: 'bottle' }). It flies, breaks, bounces or burns, and hunters go and look where it fell.",
      "file": "engine/kit/deeds.ts"
+    },
+    {
+     "name": "town",
+     "sig": "town(o?: TownOptions): Town",
+     "doc": "A town that lives, in one call: g.town({ family: 'village', land: 'bay' }). Land, tools, roads, houses that grow by themselves, people, goods, money, seasons, events, goals, display, saving. Put the options in game({ town: { … } }), then the controls are set too.",
+     "file": "engine/kit/town.ts"
     },
     {
      "name": "track",
@@ -7215,6 +7312,77 @@
     }
    ]
   },
+  "Rig": {
+   "file": "engine/kit/town/hands.ts",
+   "doc": "The view of a builder: it slides, zooms, turns and can be sent somewhere.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: { x: number; y: number; z: number; dist: number; yaw: number; }",
+     "doc": ""
+    },
+    {
+     "name": "dist",
+     "sig": "dist: number",
+     "doc": ""
+    },
+    {
+     "name": "fly",
+     "sig": "fly(x: number, z: number, dist?: number, seconds?: number)",
+     "doc": "Glides to a place; seconds 0 jumps there."
+    },
+    {
+     "name": "frame",
+     "sig": "frame(dt: number, pitch?: number)",
+     "doc": ""
+    },
+    {
+     "name": "held",
+     "sig": "held: boolean",
+     "doc": "Set while something else holds the camera."
+    },
+    {
+     "name": "move",
+     "sig": "move(right: number, ahead: number)",
+     "doc": ""
+    },
+    {
+     "name": "range",
+     "sig": "range: [number, number]",
+     "doc": "Nearest and farthest."
+    },
+    {
+     "name": "town",
+     "sig": "town: Town",
+     "doc": ""
+    },
+    {
+     "name": "turn",
+     "sig": "turn(a: number)",
+     "doc": ""
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    },
+    {
+     "name": "zoom",
+     "sig": "zoom(k: number)",
+     "doc": ""
+    }
+   ]
+  },
   "Rigged": {
    "file": "engine/world/level/course.ts",
    "doc": "An entity whose parts move by themselves.",
@@ -8440,6 +8608,839 @@
      "name": "who",
      "sig": "who: Character",
      "doc": ""
+    }
+   ]
+  },
+  "Town": {
+   "file": "engine/kit/town.ts",
+   "doc": "A living town. Everything about it can be read and changed; what players do goes through order().",
+   "members": [
+    {
+     "name": "advise",
+     "sig": "advise(text: string)",
+     "doc": "The adviser says something."
+    },
+    {
+     "name": "adviser",
+     "sig": "adviser: { name: string; voice: boolean; model?: any }",
+     "doc": ""
+    },
+    {
+     "name": "at",
+     "sig": "at(at: Place | { c: number; r: number }): TownHouse",
+     "doc": "The house at a place."
+    },
+    {
+     "name": "begin",
+     "sig": "begin(id: string): TownEvent",
+     "doc": "Starts an event now: 'fire', 'flood', 'storm', 'festival', 'visitor', 'order' or one of yours."
+    },
+    {
+     "name": "build",
+     "sig": "build(kind: string, at: Place | { c: number; r: number }, o?: { free?: boolean; turn?: number; ready?: boolean }): TownHouse | string",
+     "doc": "Builds at once, without the hands of a player: a kind, and a place in metres or a cell { c, r }. free: costs nothing. Gives the house, or a line that says why not."
+    },
+    {
+     "name": "cell",
+     "sig": "cell(at: Place | { c: number; r: number }): [number, number]",
+     "doc": "The cell of a place in metres."
+    },
+    {
+     "name": "choose",
+     "sig": "choose(x: TownHouse | TownPerson | null)",
+     "doc": "Opens the card of a house or a person; null closes it."
+    },
+    {
+     "name": "family",
+     "sig": "family: TownFamily",
+     "doc": ""
+    },
+    {
+     "name": "faster",
+     "sig": "faster()",
+     "doc": ""
+    },
+    {
+     "name": "fate",
+     "sig": "fate: Fate",
+     "doc": "Events and goals."
+    },
+    {
+     "name": "fly",
+     "sig": "fly(at: Place | TownHouse, distance?: number, seconds?: number)",
+     "doc": "Sends the view to a place."
+    },
+    {
+     "name": "line",
+     "sig": "line(kind: string, from: Place | { c: number; r: number }, to: Place | { c: number; r: number }, o?: { free?: boolean }): number",
+     "doc": "Lays a road, wall or pipe between two places."
+    },
+    {
+     "name": "map",
+     "sig": "map(name: string | null)",
+     "doc": "Shows a map in colours: 'joy', a service such as 'water' or 'school', 'soil', 'flood', or null."
+    },
+    {
+     "name": "mayor",
+     "sig": "mayor(how: 'careful' | 'careless' | false)",
+     "doc": "Lets the computer build: 'careful', 'careless' or false. For trying the numbers: ./geco play my-game --auto."
+    },
+    {
+     "name": "nextMap",
+     "sig": "nextMap()",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: TownOptions",
+     "doc": ""
+    },
+    {
+     "name": "order",
+     "sig": "order(o: TownOrder)",
+     "doc": "Does something as a player would, on every machine on the same step: town.order({ do: 'build', kind: 'home', cells: [[20, 18]] })."
+    },
+    {
+     "name": "paint",
+     "sig": "paint()",
+     "doc": "Colours the ground again: the map that is shown, or the reach of what is chosen."
+    },
+    {
+     "name": "place",
+     "sig": "place(x: TownHouse | { c: number; r: number }): [number, number, number]",
+     "doc": "The middle of a house or cell, on the ground."
+    },
+    {
+     "name": "redo",
+     "sig": "redo()",
+     "doc": ""
+    },
+    {
+     "name": "rig",
+     "sig": "rig: Rig",
+     "doc": "The view from above."
+    },
+    {
+     "name": "sim",
+     "sig": "sim: TownSim",
+     "doc": "Its rules and numbers: people, houses, stock(good), money."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "0 stops the town, 1 to 3 are faster and faster. Set it with town.speed = 2."
+    },
+    {
+     "name": "stageName",
+     "sig": "stageName(h: TownHouse): string",
+     "doc": "What a home is called at its stage."
+    },
+    {
+     "name": "store",
+     "sig": "store()",
+     "doc": "Keeps the town in g.save: by itself every morning, on every goal, on pause and at the end."
+    },
+    {
+     "name": "undo",
+     "sig": "undo()",
+     "doc": ""
+    },
+    {
+     "name": "view",
+     "sig": "view: View",
+     "doc": "What is drawn."
+    },
+    {
+     "name": "why",
+     "sig": "why(h: TownHouse): string[]",
+     "doc": "What a house lacks and what would help, in words; [] when all is well."
+    }
+   ]
+  },
+  "TownEvent": {
+   "file": "engine/kit/town/fate.ts",
+   "doc": "One that is announced or going on. data is yours, plain values only.",
+   "members": [
+    {
+     "name": "chosen",
+     "sig": "chosen: number",
+     "doc": ""
+    },
+    {
+     "name": "data",
+     "sig": "data: Record<string, any>",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": ""
+    },
+    {
+     "name": "phase",
+     "sig": "phase: 'warn' | 'on'",
+     "doc": ""
+    },
+    {
+     "name": "whole",
+     "sig": "whole: number",
+     "doc": ""
+    }
+   ]
+  },
+  "TownGood": {
+   "file": "engine/kit/town/kinds.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "food",
+     "sig": "food: boolean",
+     "doc": ""
+    },
+    {
+     "name": "icon",
+     "sig": "icon: string",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
+    },
+    {
+     "name": "price",
+     "sig": "price: number",
+     "doc": ""
+    }
+   ]
+  },
+  "TownHouse": {
+   "file": "engine/kit/town/sim.ts",
+   "doc": "One building. Its numbers may be read and changed.",
+   "members": [
+    {
+     "name": "born",
+     "sig": "born: number",
+     "doc": ""
+    },
+    {
+     "name": "c",
+     "sig": "c: number",
+     "doc": ""
+    },
+    {
+     "name": "d",
+     "sig": "d: number",
+     "doc": ""
+    },
+    {
+     "name": "fire",
+     "sig": "fire: number",
+     "doc": "0 none, 1 burnt down."
+    },
+    {
+     "name": "grow",
+     "sig": "grow: number",
+     "doc": ""
+    },
+    {
+     "name": "had",
+     "sig": "had: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: number",
+     "doc": ""
+    },
+    {
+     "name": "joy",
+     "sig": "joy: number",
+     "doc": "Joy of the people in it, 0 to 100."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: string",
+     "doc": ""
+    },
+    {
+     "name": "lacks",
+     "sig": "lacks: string[]",
+     "doc": "Lack of what, for the signs over it."
+    },
+    {
+     "name": "made",
+     "sig": "made: Record<string, number>",
+     "doc": "Day of the last full pantry."
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": "How many live here."
+    },
+    {
+     "name": "paid",
+     "sig": "paid: number",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "rot",
+     "sig": "rot: number",
+     "doc": "Which way its front looks: 0 -Z, 1 -X, 2 +Z, 3 +X."
+    },
+    {
+     "name": "shut",
+     "sig": "shut: number",
+     "doc": "Days until it is dry or mended."
+    },
+    {
+     "name": "spent",
+     "sig": "spent: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "staff",
+     "sig": "staff: number",
+     "doc": "How many work here."
+    },
+    {
+     "name": "stage",
+     "sig": "stage: number",
+     "doc": ""
+    },
+    {
+     "name": "stock",
+     "sig": "stock: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "up",
+     "sig": "up: number",
+     "doc": "1 when it stands; below that it is being built."
+    },
+    {
+     "name": "w",
+     "sig": "w: number",
+     "doc": ""
+    },
+    {
+     "name": "work",
+     "sig": "work: number",
+     "doc": "Part of a good that is not finished."
+    }
+   ]
+  },
+  "TownKind": {
+   "file": "engine/kit/town/kinds.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "group",
+     "sig": "group: TownGroup",
+     "doc": "Where it lies in the tools."
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "lay",
+     "sig": "lay: 'one' | 'line' | 'area'",
+     "doc": "How it is laid: one at a time, a line (roads, walls, pipes) or a rectangle (fields, homes, trees)."
+    },
+    {
+     "name": "look",
+     "sig": "look: string",
+     "doc": ""
+    },
+    {
+     "name": "opens",
+     "sig": "opens: number",
+     "doc": "People the town must have had before it can be built."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "Seconds until it stands."
+    },
+    {
+     "name": "size",
+     "sig": "size: [number, number]",
+     "doc": "Cells wide and deep, 1 to 3."
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": "One line of what it is good for."
+    }
+   ],
+   "up": "TownKindOptions"
+  },
+  "TownPerson": {
+   "file": "engine/kit/town/sim.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "child",
+     "sig": "child: boolean",
+     "doc": ""
+    },
+    {
+     "name": "home",
+     "sig": "home: number",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: number",
+     "doc": ""
+    },
+    {
+     "name": "job",
+     "sig": "job: number",
+     "doc": ""
+    },
+    {
+     "name": "look",
+     "sig": "look: number",
+     "doc": ""
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    }
+   ]
+  },
+  "TownSim": {
+   "file": "engine/kit/town/sim.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "all",
+     "sig": "all(kind: string, ready?: boolean): TownHouse[]",
+     "doc": ""
+    },
+    {
+     "name": "arrive",
+     "sig": "arrive(h: TownHouse): TownPerson",
+     "doc": ""
+    },
+    {
+     "name": "at",
+     "sig": "at(c: number, r: number): TownHouse",
+     "doc": ""
+    },
+    {
+     "name": "canRedo",
+     "sig": "canRedo: boolean",
+     "doc": ""
+    },
+    {
+     "name": "canUndo",
+     "sig": "canUndo: boolean",
+     "doc": ""
+    },
+    {
+     "name": "count",
+     "sig": "count(kind: string): number",
+     "doc": ""
+    },
+    {
+     "name": "danger",
+     "sig": "danger(): Set<number>",
+     "doc": "Ground that high water would reach now: low cells the water can get to without crossing a dam."
+    },
+    {
+     "name": "date",
+     "sig": "date: number",
+     "doc": "Which day of its season."
+    },
+    {
+     "name": "day",
+     "sig": "day: number",
+     "doc": ""
+    },
+    {
+     "name": "days",
+     "sig": "days: number",
+     "doc": "Days since the beginning, with decimals."
+    },
+    {
+     "name": "doors",
+     "sig": "doors(h: { c: number; r: number; w: number; d: number }): number[]",
+     "doc": "Road cells beside a building."
+    },
+    {
+     "name": "feels",
+     "sig": "feels(h: TownHouse): [number, string][]",
+     "doc": "What makes the people of a home glad or not: [points, words]."
+    },
+    {
+     "name": "fieldsOf",
+     "sig": "fieldsOf(h: TownHouse): TownHouse[]",
+     "doc": "The fields a farm works: those nearer to it than to another."
+    },
+    {
+     "name": "fit",
+     "sig": "fit(kind: string, c: number, r: number, turn?: number): { c: number; r: number; w: number; d: number; rot: number; why: string }",
+     "doc": "Where and how something would stand if it were put on a cell: it turns to the road. why says what is in the way."
+    },
+    {
+     "name": "food",
+     "sig": "food: number",
+     "doc": ""
+    },
+    {
+     "name": "free",
+     "sig": "free: boolean",
+     "doc": ""
+    },
+    {
+     "name": "gain",
+     "sig": "gain: number",
+     "doc": "What a day brings after all costs, as things are now."
+    },
+    {
+     "name": "get",
+     "sig": "get(id: number): TownHouse",
+     "doc": ""
+    },
+    {
+     "name": "give",
+     "sig": "give(goods?: Record<string, number>)",
+     "doc": "Puts goods into the stores, as far as there is room."
+    },
+    {
+     "name": "good",
+     "sig": "good(g: string): string",
+     "doc": ""
+    },
+    {
+     "name": "hasFields",
+     "sig": "hasFields(h: TownHouse): number",
+     "doc": ""
+    },
+    {
+     "name": "high",
+     "sig": "high: number",
+     "doc": "Metres the water stands above its usual level."
+    },
+    {
+     "name": "hour",
+     "sig": "hour: number",
+     "doc": ""
+    },
+    {
+     "name": "houses",
+     "sig": "houses: TownHouse[]",
+     "doc": ""
+    },
+    {
+     "name": "i",
+     "sig": "i(c: number, r: number): number",
+     "doc": ""
+    },
+    {
+     "name": "isRoad",
+     "sig": "isRoad(c: number, r: number): boolean",
+     "doc": ""
+    },
+    {
+     "name": "jobless",
+     "sig": "jobless: number",
+     "doc": ""
+    },
+    {
+     "name": "jobs",
+     "sig": "jobs: number",
+     "doc": ""
+    },
+    {
+     "name": "joined",
+     "sig": "joined(h: TownHouse): boolean",
+     "doc": "Is it joined to the hall by road?"
+    },
+    {
+     "name": "joy",
+     "sig": "joy: number",
+     "doc": ""
+    },
+    {
+     "name": "kind",
+     "sig": "kind(h: TownHouse): TownKind",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label(kind: string): string",
+     "doc": ""
+    },
+    {
+     "name": "lack",
+     "sig": "lack(h: TownHouse, need: string): { text: string; fix: string; icon: string }",
+     "doc": "What a need is called when it is missing, and what helps."
+    },
+    {
+     "name": "ledger",
+     "sig": "ledger: { taxes: number; upkeep: number; trade: number; last: { taxes: number; upkeep: number; trade: number; }; }",
+     "doc": ""
+    },
+    {
+     "name": "lines",
+     "sig": "lines: string[]",
+     "doc": ""
+    },
+    {
+     "name": "load",
+     "sig": "load(s: any)",
+     "doc": ""
+    },
+    {
+     "name": "loan",
+     "sig": "loan: number",
+     "doc": ""
+    },
+    {
+     "name": "lostBy",
+     "sig": "lostBy: string",
+     "doc": ""
+    },
+    {
+     "name": "mark",
+     "sig": "mark: number",
+     "doc": "Counts up when roads, walls or trees change."
+    },
+    {
+     "name": "met",
+     "sig": "met(h: TownHouse, need: string): boolean",
+     "doc": "Is this need of a home met?"
+    },
+    {
+     "name": "money",
+     "sig": "money: number",
+     "doc": ""
+    },
+    {
+     "name": "mood",
+     "sig": "mood: { joy: number; until: number; why: string }[]",
+     "doc": ""
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": ""
+    },
+    {
+     "name": "net",
+     "sig": "net(i: number): number",
+     "doc": "Number of the road net a cell belongs to."
+    },
+    {
+     "name": "o",
+     "sig": "o: SimOptions",
+     "doc": ""
+    },
+    {
+     "name": "on",
+     "sig": "on: Int32Array",
+     "doc": "Which building stands on a cell."
+    },
+    {
+     "name": "open",
+     "sig": "open(k: string): boolean",
+     "doc": ""
+    },
+    {
+     "name": "order",
+     "sig": "order(o: TownOrder): { done: number; why: string; cost: number }",
+     "doc": "Does what a player ordered. Gives what came of it."
+    },
+    {
+     "name": "over",
+     "sig": "over: '' | 'won' | 'lost'",
+     "doc": ""
+    },
+    {
+     "name": "peak",
+     "sig": "peak: number",
+     "doc": ""
+    },
+    {
+     "name": "people",
+     "sig": "people: TownPerson[]",
+     "doc": ""
+    },
+    {
+     "name": "pop",
+     "sig": "pop: number",
+     "doc": ""
+    },
+    {
+     "name": "price",
+     "sig": "price(k: TownKind | string): number",
+     "doc": "Price of something now."
+    },
+    {
+     "name": "put",
+     "sig": "put(kind: string, s: { c: number; r: number; w: number; d: number; rot: number }, up?: number): TownHouse",
+     "doc": "Puts a building down without asking for money."
+    },
+    {
+     "name": "red",
+     "sig": "red: number",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove(h: TownHouse)",
+     "doc": ""
+    },
+    {
+     "name": "ripe",
+     "sig": "ripe: number",
+     "doc": "How far the season is, 0 to 1."
+    },
+    {
+     "name": "rng",
+     "sig": "rng: Rng",
+     "doc": ""
+    },
+    {
+     "name": "room",
+     "sig": "room: number",
+     "doc": ""
+    },
+    {
+     "name": "route",
+     "sig": "route(a: TownHouse, b: TownHouse): number[] | null",
+     "doc": "The way along the road from one building to another, as cells."
+    },
+    {
+     "name": "runs",
+     "sig": "runs(h: TownHouse): { k: number; why: string; fix: string }",
+     "doc": "Share of its full work a building does now, with the reason when it is not all."
+    },
+    {
+     "name": "season",
+     "sig": "season: Season",
+     "doc": ""
+    },
+    {
+     "name": "served",
+     "sig": "served(h: TownHouse, what: string): TownHouse",
+     "doc": "Who gives a home a service; undefined if nobody does."
+    },
+    {
+     "name": "setWay",
+     "sig": "setWay(i: number, v: number)",
+     "doc": ""
+    },
+    {
+     "name": "ship",
+     "sig": "ship(h: TownHouse): number",
+     "doc": "What ships and coaches take: all beyond what the town should keep."
+    },
+    {
+     "name": "short",
+     "sig": "short(k: TownKind | { cost: number; goods?: Record<string, number> }, n?: number): string",
+     "doc": "What is missing to pay for something, or ''."
+    },
+    {
+     "name": "soil",
+     "sig": "soil: Float32Array",
+     "doc": ""
+    },
+    {
+     "name": "sold",
+     "sig": "sold: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "space",
+     "sig": "space(h: TownHouse): number",
+     "doc": ""
+    },
+    {
+     "name": "step",
+     "sig": "step(dt: number)",
+     "doc": "Lets time pass."
+    },
+    {
+     "name": "stock",
+     "sig": "stock(good: string): number",
+     "doc": "All there is of a good."
+    },
+    {
+     "name": "stores",
+     "sig": "stores: number",
+     "doc": ""
+    },
+    {
+     "name": "take",
+     "sig": "take(goods?: Record<string, number>, n?: number)",
+     "doc": "Takes goods out of the stores."
+    },
+    {
+     "name": "tells",
+     "sig": "tells(h: TownHouse): { ok: boolean; text: string; fix?: string; icon?: string }[]",
+     "doc": "Everything about a building in words: what it does, what is missing, and what helps."
+    },
+    {
+     "name": "trace",
+     "sig": "trace(kind: string, a: [number, number], b: [number, number]): [number, number][]",
+     "doc": "The cells a road takes from here to there: straight where it can, round what is in the way."
+    },
+    {
+     "name": "tree",
+     "sig": "tree: Uint8Array",
+     "doc": ""
+    },
+    {
+     "name": "treeMark",
+     "sig": "treeMark: number",
+     "doc": ""
+    },
+    {
+     "name": "way",
+     "sig": "way: Uint8Array",
+     "doc": "1 road, 2 dam, 3 and up other lines, by cell."
+    },
+    {
+     "name": "why",
+     "sig": "why(kind: string, c: number, r: number, turn?: number): string",
+     "doc": "Why this cannot be built here now, or ''."
+    },
+    {
+     "name": "within",
+     "sig": "within(h: TownHouse, far?: number): Map<number, number>",
+     "doc": "Every building within some steps along the road, with how many steps."
+    },
+    {
+     "name": "year",
+     "sig": "year: number",
+     "doc": ""
+    },
+    {
+     "name": "yield",
+     "sig": "yield(h: TownHouse): number",
+     "doc": "How well the place feeds its work, 0 to about 2."
     }
    ]
   },
@@ -10873,7 +11874,7 @@
    "doc": "",
    "props": {
     "style": {
-     "type": "'city' | 'village'",
+     "type": "'village' | 'city'",
      "optional": true,
      "doc": "'village' for timber houses, 'city' for brick blocks. Default 'village'."
     },
@@ -13909,6 +14910,11 @@
      "type": "'any' | 'landscape' | 'portrait'",
      "optional": true,
      "doc": "Asks phone players to turn their phone this way. Default 'any'."
+    },
+    "town": {
+     "type": "true | TownOptions",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -19417,6 +20423,71 @@
     }
    }
   },
+  "SimOptions": {
+   "doc": "",
+   "props": {
+    "land": {
+     "type": "TownLand",
+     "optional": false,
+     "doc": ""
+    },
+    "n": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": false,
+     "doc": ""
+    },
+    "kinds": {
+     "type": "Record<string, TownKind>",
+     "optional": false,
+     "doc": ""
+    },
+    "goods": {
+     "type": "Record<string, TownGood>",
+     "optional": false,
+     "doc": ""
+    },
+    "money": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "start": {
+     "type": "Record<string, number>",
+     "optional": false,
+     "doc": ""
+    },
+    "day": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "season": {
+     "type": "Season",
+     "optional": false,
+     "doc": ""
+    },
+    "seasonDays": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "hour": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "ease": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    }
+   }
+  },
   "SiteOptions": {
    "doc": "",
    "props": {
@@ -19985,6 +21056,76 @@
     }
    }
   },
+  "StockItem": {
+   "doc": "One thing that stands somewhere. After changing its place call stock.touch().",
+   "props": {
+    "x": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "y": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "z": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "yaw": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "scale": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "tall": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "dye": {
+     "type": "Color",
+     "optional": false,
+     "doc": ""
+    },
+    "seed": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "lit": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "up": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "char": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "on": {
+     "type": "boolean",
+     "optional": false,
+     "doc": ""
+    },
+    "data": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "StrikeOptions": {
    "doc": "",
    "props": {
@@ -20532,6 +21673,536 @@
      "type": "number",
      "optional": true,
      "doc": "Has to be held this many seconds: a ring fills round it meanwhile."
+    }
+   }
+  },
+  "TownAdviserOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "any",
+     "optional": true,
+     "doc": ""
+    },
+    "voice": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "TownChoiceOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": "What the button says."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Money it takes."
+    },
+    "goods": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": ""
+    },
+    "run": {
+     "type": "(t: TownSim, e: TownEvent) => void",
+     "optional": true,
+     "doc": "What it does, on every machine alike."
+    }
+   }
+  },
+  "TownEventOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the adviser says when it is announced. {n} and other values of its data are filled in."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "People the town must have."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "How likely it is beside the others. Default 1."
+    },
+    "seasons": {
+     "type": "Season[]",
+     "optional": true,
+     "doc": "Only in these seasons."
+    },
+    "warn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between the warning and the event."
+    },
+    "lasts": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it lasts."
+    },
+    "when": {
+     "type": "(t: TownSim) => boolean",
+     "optional": true,
+     "doc": "Can it happen now?"
+    },
+    "choices": {
+     "type": "TownChoiceOptions[]",
+     "optional": true,
+     "doc": "Buttons on its card."
+    },
+    "plan": {
+     "type": "(t: TownSim, e: TownEvent) => void",
+     "optional": true,
+     "doc": "On the warning: prepare its data here."
+    },
+    "start": {
+     "type": "(t: TownSim, e: TownEvent) => void",
+     "optional": true,
+     "doc": "When it strikes."
+    },
+    "during": {
+     "type": "(t: TownSim, e: TownEvent) => boolean | void",
+     "optional": true,
+     "doc": "Every second while it lasts. Return true to end it."
+    },
+    "end": {
+     "type": "(t: TownSim, e: TownEvent) => string | void",
+     "optional": true,
+     "doc": "When it is over. Return a line to say."
+    }
+   }
+  },
+  "TownGoalOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "tasks": {
+     "type": "TownTaskOptions[]",
+     "optional": false,
+     "doc": ""
+    },
+    "reward": {
+     "type": "{ money?: number; goods?: Record<string, number> }",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "TownGoodOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "price": {
+     "type": "number",
+     "optional": true,
+     "doc": "What one brings when it is shipped away."
+    },
+    "food": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "People eat it."
+    }
+   }
+  },
+  "TownKindOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "string",
+     "optional": true,
+     "doc": "Starts from another kind and changes only what you say: { like: 'bakery', label: 'Pizzeria', cost: 80 }."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line of what it is good for."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "group": {
+     "type": "TownGroup",
+     "optional": true,
+     "doc": "Where it lies in the tools."
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "goods": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "Goods it is built from: { wood: 6 }."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Cells wide and deep, 1 to 3."
+    },
+    "lay": {
+     "type": "'line' | 'one' | 'area'",
+     "optional": true,
+     "doc": "How it is laid: one at a time, a line (roads, walls, pipes) or a rectangle (fields, homes, trees)."
+    },
+    "near": {
+     "type": "'rock' | 'water' | 'trees'",
+     "optional": true,
+     "doc": "Ground it needs beside it: water (a shore), rock or trees."
+    },
+    "makes": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "What it makes in a day when everybody is at work: { bread: 24 }."
+    },
+    "takes": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "What it uses up for that in a day."
+    },
+    "from": {
+     "type": "'rock' | 'water' | 'trees' | 'fields'",
+     "optional": true,
+     "doc": "What its work lives on: the fields around it, trees or water. The fewer there are, the less it makes."
+    },
+    "stores": {
+     "type": "number",
+     "optional": true,
+     "doc": "Room for goods of all kinds."
+    },
+    "sells": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Goods people within reach can buy here: 'food' for all that is eaten, or names."
+    },
+    "workers": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many work here."
+    },
+    "upkeep": {
+     "type": "number",
+     "optional": true,
+     "doc": "Money it costs in a day."
+    },
+    "serves": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it does for homes within reach: 'water', 'school', 'health', 'fun', 'safety', 'power', 'culture', or a word of your own that homes need."
+    },
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Steps along the road it reaches; for walls, pipes and parks cells around it."
+    },
+    "joy": {
+     "type": "number",
+     "optional": true,
+     "doc": "Joy it gives homes near it, below 0 for noise and smoke."
+    },
+    "homes": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "People who can live here, stage by stage. This makes it a home that grows by itself."
+    },
+    "taxes": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "Money each of them pays in a day, stage by stage."
+    },
+    "needs": {
+     "type": "string[][]",
+     "optional": true,
+     "doc": "What a home needs to reach each stage: 'road', a good, 'food' or 'food:2' (two sorts), a service, 'joy:60'."
+    },
+    "trade": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Ships or trains leave from here with what is left over."
+    },
+    "dam": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Holds back high water."
+    },
+    "carries": {
+     "type": "string",
+     "optional": true,
+     "doc": "Carries a service along the line, such as 'water': whatever lies beside it has it, if the line begins at a building that serves it."
+    },
+    "opens": {
+     "type": "number",
+     "optional": true,
+     "doc": "People the town must have had before it can be built."
+    },
+    "most": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many there may be."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it stands."
+    },
+    "stages": {
+     "type": "TownStageOptions[]",
+     "optional": true,
+     "doc": "Further steps the player pays for. The last one of a landmark wins the game."
+    },
+    "landmark": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Finishing it wins."
+    },
+    "model": {
+     "type": "any",
+     "optional": true,
+     "doc": "What it looks like: a library name, a g.model, or a function of the stage. Default: the model of the kind it is like. About 2 m to a cell, front towards -Z."
+    },
+    "tool": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: not in the tools, but build() can still set it."
+    }
+   }
+  },
+  "TownOptions": {
+   "doc": "",
+   "props": {
+    "family": {
+     "type": "TownFamily",
+     "optional": true,
+     "doc": "Its houses, words and people: a cosy village with harbour, a modern city, or a colony on another planet. Default 'village'."
+    },
+    "land": {
+     "type": "TownLand",
+     "optional": true,
+     "doc": "Where it lies. Default 'river', for a colony 'planet'."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Cells a side, 40 to 64. A cell is 2 m. Default 48."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Another land and other luck."
+    },
+    "kinds": {
+     "type": "Record<string, false | TownKindOptions>",
+     "optional": true,
+     "doc": "What can be built: change a ready kind, add your own, or leave one out with false: { bakery: { cost: 70 }, pizzeria: { like: 'bakery', label: 'Pizzeria' }, castle: false }. The table: ./geco docs towns."
+    },
+    "goods": {
+     "type": "Record<string, TownGoodOptions>",
+     "optional": true,
+     "doc": "More goods, or other words for the ready ones: wood stone fish grain flour bread tools."
+    },
+    "money": {
+     "type": "number",
+     "optional": true,
+     "doc": "Money at the beginning. Default 400."
+    },
+    "start": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "Goods at the beginning. Default { wood: 50, stone: 16, fish: 20, bread: 20 }."
+    },
+    "day": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a day takes at normal speed. Default 120."
+    },
+    "seasonDays": {
+     "type": "number",
+     "optional": true,
+     "doc": "Days in a season. Default 3."
+    },
+    "season": {
+     "type": "Season",
+     "optional": true,
+     "doc": "Season of the first day. Default 'spring'."
+    },
+    "hour": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hour of the first morning. Default 8."
+    },
+    "ease": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 fair, more is easier: prices and taxes. Default from the option 'difficulty' of the menu."
+    },
+    "events": {
+     "type": "false | string[] | Record<string, false | TownEventOptions>",
+     "optional": true,
+     "doc": "What happens to it. By itself all of them: fire flood storm festival visitor order. A list of these, false for none, or change and add: { storm: false, comet: { label, text, warn, start } }."
+    },
+    "often": {
+     "type": "number",
+     "optional": true,
+     "doc": "How often something happens. Default 1."
+    },
+    "goals": {
+     "type": "false | TownGoalOptions[]",
+     "optional": true,
+     "doc": "Steps from the first hut to the end: your own list, false for none. Default ten that lead to a landmark."
+    },
+    "free": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No goals, everything open, plenty of money. Default true in a menu mode whose name begins with 'free'."
+    },
+    "people": {
+     "type": "number",
+     "optional": true,
+     "doc": "A town that stands already, with about this many people."
+    },
+    "adviser": {
+     "type": "false | TownAdviserOptions",
+     "optional": true,
+     "doc": "Who gives advice; false for nobody."
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "People, carts and beasts drawn, 0 to 2. The rules do not depend on it. Default 1."
+    },
+    "keep": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Where it is kept in g.save; false does not keep it. Default 'town'. The title then offers to go on."
+    },
+    "hud": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: nothing on the display, for your own."
+    },
+    "camera": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false leaves camera, sky or music to you."
+    },
+    "sky": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "music": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "onWin": {
+     "type": "(town: Town, house: TownHouse) => void",
+     "optional": true,
+     "doc": "Runs instead of the end panel when a landmark is finished."
+    },
+    "onLose": {
+     "type": "(town: Town, why: string) => void",
+     "optional": true,
+     "doc": "Runs instead of the end panel when the town is lost; why in words."
+    }
+   }
+  },
+  "TownStageOptions": {
+   "doc": "",
+   "props": {
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Price of this step."
+    },
+    "goods": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "What is being built, in a few words."
+    }
+   }
+  },
+  "TownTaskOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "have": {
+     "type": "(t: TownSim) => number",
+     "optional": false,
+     "doc": ""
+    },
+    "need": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "kind": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -21321,7 +22992,7 @@
      "doc": "Metres from the middle to the outermost houses. Default grows with the number of houses."
     },
     "style": {
-     "type": "'city' | 'village'",
+     "type": "'village' | 'city'",
      "optional": true,
      "doc": "'village' or 'city'. Default 'village'."
     },
@@ -21882,7 +23553,7 @@
    "doc": ""
   },
   "BiomeName": {
-   "is": "'alien' | 'mushroom' | 'desert' | 'beach' | 'jungle' | 'snow' | 'moon' | 'swamp' | 'crystal' | 'meadow' | 'autumn' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'island' | 'tundra' | 'farmland' | 'wasteland'",
+   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'beach' | 'jungle' | 'moon' | 'swamp' | 'crystal' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
   },
   "BitName": {
@@ -21890,7 +23561,7 @@
    "doc": ""
   },
   "BoardBiome": {
-   "is": "'desert' | 'jungle' | 'snow' | 'swamp' | 'meadow' | 'autumn' | 'cherry' | 'volcano' | 'graveyard'",
+   "is": "'desert' | 'snow' | 'autumn' | 'jungle' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard'",
    "doc": ""
   },
   "BoardEdge": {
@@ -21898,7 +23569,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'skull' | 'castle' | 'stones' | 'volcano' | 'village' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
+   "is": "'village' | 'skull' | 'castle' | 'stones' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'mine' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'temple' | 'hut' | 'crypt' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -22018,7 +23689,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'snow' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'snow' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -22062,7 +23733,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'blocks' | 'city' | 'castle' | 'toy' | 'dungeon' | 'village' | 'mine' | 'temple' | 'crypt' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'cave' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'blocks' | 'castle' | 'toy' | 'dungeon' | 'mine' | 'temple' | 'crypt' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'cave' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -22133,6 +23804,10 @@
    "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void>",
    "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks."
   },
+  "Season": {
+   "is": "'spring' | 'summer' | 'autumn' | 'winter'",
+   "doc": ""
+  },
   "Skill": {
    "is": "'wall' | 'ledge' | 'glide' | 'pound' | 'slide' | 'stomp'",
    "doc": ""
@@ -22158,7 +23833,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'rock' | 'ice' | 'dirt' | 'snow' | 'leaves' | 'water' | 'grass' | 'sand' | 'path' | 'mud' | 'gravel'",
+   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'leaves' | 'water' | 'grass' | 'sand' | 'path' | 'mud' | 'gravel'",
    "doc": ""
   },
   "ThemeName": {
@@ -22173,8 +23848,24 @@
    "is": "'frost' | 'cannon' | 'fire' | 'archer' | 'mage' | 'ballista' | 'tesla' | 'mortar' | 'mint' | 'banner'",
    "doc": ""
   },
+  "TownFamily": {
+   "is": "'village' | 'city' | 'colony'",
+   "doc": ""
+  },
+  "TownGroup": {
+   "is": "'ground' | 'homes' | 'food' | 'work' | 'town' | 'nature' | 'great'",
+   "doc": ""
+  },
+  "TownLand": {
+   "is": "'river' | 'bay' | 'island' | 'valley' | 'desert' | 'snow' | 'planet'",
+   "doc": ""
+  },
+  "TownOrder": {
+   "is": "{ do: 'build'; kind: string; cells: [number, number][]; turn?: number } | { do: 'erase'; cells: [number, number][] } | { do: 'raise'; id: number } | { do: 'undo' | 'redo' } | { do: 'speed'; n: number } | { do: 'choice'; id: string } | { do: 'goal' }",
+   "doc": ""
+  },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'ice' | 'asphalt' | 'city' | 'dirt' | 'desert' | 'beach' | 'jungle' | 'snow' | 'castle' | 'lava' | 'toy' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'castle' | 'lava' | 'toy' | 'space' | 'rainbow'",
    "doc": ""
   },
   "Tuning": {
@@ -22202,7 +23893,7 @@
    "doc": "Recorded voices, by first name."
   },
   "WaterKind": {
-   "is": "'slime' | 'ice' | 'lava' | 'river' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
+   "is": "'river' | 'slime' | 'ice' | 'lava' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
    "doc": ""
   },
   "Wave": {
