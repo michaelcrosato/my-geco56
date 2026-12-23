@@ -22,7 +22,7 @@ export class Pool {
   }
   private kin = new Map<string, Material>()
   /** One material for all copies of it, with colours at the corners. */
-  private tinted(m: Material): Material { const k = `${kin(m)}|${m.side}`; let x = this.kin.get(k); if (!x) { x = m.clone(); (x as any).vertexColors = true; if ((x as any).metalnessMap) (x as any).metalness = Math.min((x as any).metalness, METAL); this.kin.set(k, x) } return x }
+  private tinted(m: Material): Material { const k = `${kin(m)}|${m.side}`; let x = this.kin.get(k); if (!x) { x = m.clone(); if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) { x.onBeforeCompile = m.onBeforeCompile; x.customProgramCacheKey = m.customProgramCacheKey } /* a copy forgets its shader: doors lost their paint */ (x as any).vertexColors = true; if ((x as any).metalnessMap) (x as any).metalness = Math.min((x as any).metalness, METAL); this.kin.set(k, x) } return x }
   private group(mat: Material, shadow: boolean): Group {
     const id = `${mat.uuid}|${shadow}`; let G = this.groups.get(id); if (G) return G; const mesh = new BatchedMesh(16, 4096, 12288, mat); mesh.name = `pool:${mat.name}`; mesh.frustumCulled = false; mesh.castShadow = shadow && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.userData.noCollide = true; this.g.scene.add(mesh)
     this.groups.set(id, G = { mesh, geos: new Map(), verts: 0, idx: 0, count: 0, maxV: 4096, maxI: 12288, maxN: 16 }); return G

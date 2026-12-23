@@ -145,8 +145,8 @@ function standFace(d: Dresser, name: string, b: Bay) {
   d.space.box(x + b.nx * 0.5, z + b.nz * 0.5, w * wide / 2, 0.6, b.yaw, 4); for (const o of d.bays) if (o.run === b.run && Math.abs(o.s - b.s - mid) < w * wide / 2 + 0.4) d.used.add(o); return true
 }
 /** Strings of coloured bulbs from corner to corner. */
-function fairy(d: Dresser, colors: string[]) {
-  const l = d.level, { min, max } = d.room, y = d.y + d.tall - 0.2, put = { room: d.room.id, top: true, far: 60 }; let n = 0
+function fairy(d: Dresser, colors: string[], out = false) {
+  const l = d.level, { min, max } = d.room, y = d.y + (out ? 3.5 : d.tall - 0.2), put = { room: d.room.id, top: true, far: 60 }; let n = 0
   for (const [ax, az, bx, bz] of [[min.x, min.z, max.x, max.z], [max.x, min.z, min.x, max.z], [min.x, (min.z + max.z) / 2, max.x, (min.z + max.z) / 2]]) {
     const len = Math.hypot(bx - ax, bz - az), m = Math.round(len / 0.42), P = (t: number) => [ax + (bx - ax) * t, y - Math.sin(Math.PI * t) * 0.35 - Math.abs(Math.sin(t * Math.PI * 3)) * 0.22, az + (bz - az) * t] as const
     for (let i = 1; i < m; i++) { const [x, h, z] = P(i / m), [x1, h1, z1] = P((i + 1) / m), color = colors[n++ % colors.length]; if (l.under([x, z], d.room.floor)?.room !== d.room) continue; l.stills.box({ tint: '#151310', rough: 0.9 }, Math.hypot(x1 - x, h1 - h, z1 - z), 0.01, 0.01, (x + x1) / 2, (h + h1) / 2, (z + z1) / 2, { ...put, round: 0, yaw: -Math.atan2(z1 - z, x1 - x) }); l.stills.box({ tint: color, glow: color, power: 3 }, 0.045, 0.07, 0.045, x, h - 0.05, z, put); if (i % 2) l.glow.halo(x, h - 0.05, z, 0.32, toColor(color, new Color()), 0.8) }
@@ -159,7 +159,8 @@ export function furnishKind(d: Dresser, k: Kind) {
   const seats = (x: number, z: number, yaw: number, name: string) => { if (!k.seat) return; const [w, , q] = d.size(name), [, , s] = d.size(k.seat), long = Math.max(1, Math.round((w - 0.2) / 0.8)), one = name === 'desk_old'; for (const e of one ? [-1] : [1, -1]) for (let i = 0; i < (one ? 1 : long); i++) { if (!one && d.rng.chance(0.2)) continue; const u = ((i + 0.5) / (one ? 1 : long) - 0.5) * (w - 0.3), v = e * (q / 2 + s * 0.32 + d.rng.range(0, 0.22)); d.put(k.seat, x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw), yaw + (e > 0 ? Math.PI : 0) + d.rng.range(-0.35, 0.35), { with: true, gap: -0.12 }) } }
   if (k.face) { const b = faceWall(d); if (b && standFace(d, k.face, b)) { if (k.shine) { const [y, color, power] = k.shine; d.lamp('shine', b.x + b.nx * 1.1, y, b.z + b.nz * 1.1, 0, { power, color }) } } }
   if (k.over?.[1]) { const [name, every] = k.over, nx = Math.max(1, Math.round(d.w / every)), nz = Math.max(1, Math.round(d.d / every)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = d.room.min.x + (i + 0.5) * d.w / nx, z = d.room.min.z + (j + 0.5) * d.d / nz; if (d.level.under([x, z], d.room.floor)?.room === d.room) d.level.place(name, x, d.y + d.tall, z, name === 'meat_rail' ? 0 : d.rng.range(0, 6), { room: d.room.id, floor: d.room.floor, top: true, far: 60 }) } }
-  if (k.fairy) fairy(d, k.fairy)
+  if (k.fairy) fairy(d, k.fairy, !!k.sky)
+  if (k.sky === 'snow') for (const b of d.bays.filter((b) => b.hole?.cell.kind === 'door').slice(0, 3)) d.level.place('footprints', b.x + b.nx * 2, d.y + 0.006, b.z + b.nz * 2, b.yaw + d.rng.range(-0.15, 0.15), { room: d.room.id, floor: d.room.floor, far: 40 })
   if (!k.lamp) k = { ...k, lamp: ['none', 9] }
   if (k.lamp[0] === 'fire' || k.lamp[0] === 'nightstand') { const b = d.free((b) => b.left > 0.9 && b.right > 0.9)[0] ?? d.free()[0]; if (b) { const q = k.lamp[0] === 'fire' ? 0 : 0.3; d.used.add(b); d.space.box(b.x + b.nx * 0.5, b.z + b.nz * 0.5, 0.75, 0.6, b.yaw, 4); d.lamp(k.lamp[0], b.x + b.nx * q, 0, b.z + b.nz * q, b.yaw, { power: k.lamp[2], color: k.lamp[3] }) } }
   if (k.lamp[0] === 'candelabra') for (const c of d.corners.slice(0, area > 20 ? 2 : 1)) { const x = c.x + Math.sin(c.yaw) * 0.6, z = c.z + Math.cos(c.yaw) * 0.6; if (!(d.space.box(x, z, 0.25, 0.25, 0) & 5)) { d.space.box(x, z, 0.25, 0.25, 0, 4); d.lamp('candelabra', x, 0, z, 0, { power: k.lamp[2], color: k.lamp[3] }) } }
@@ -185,7 +186,7 @@ export function furnishKind(d: Dresser, k: Kind) {
 export function decay(d: Dresser, wear: number, blood: number) {
   const area = d.w * d.d, l = d.level, n = wear * area / 24; if (l.style.era === 'toy') return
   if (/ceiling_office/.test(l.skin.ceil?.map ?? '')) for (let i = 0; i < n * 1.4; i++) { const c = d.rng.pick(d.room.cells); l.place('ceiling_gap', c.pos.x, d.y + d.tall, c.pos.z, d.rng.int(0, 1) * Math.PI / 2, { room: d.room.id, top: true, far: 60 }); d.put('tile_fallen', c.pos.x + d.rng.range(-0.4, 0.4), c.pos.z + d.rng.range(-0.4, 0.4), d.rng.range(0, 6), { free: true, solid: false, far: 40 }) }
-  if (!KINDS[d.room.theme] && l.style.era !== 'old') { d.strew(['papers', 'debris', 'papers', 'bag_rubbish'], Math.round(n * 1.6), { edge: true }); if (wear > 0.4) d.corner(['bag_rubbish', 'real_cardboard_box', 'debris'], 2) } else if (wear > 0.4) d.strew(['debris'], Math.round(n), { edge: true })
+  if (!KINDS[d.room.theme] && l.style.era !== 'old') { d.strew(['papers', 'debris', 'papers', 'bag_rubbish'], Math.round(n * 1.6), { edge: true }); if (wear > 0.4) d.corner(['bag_rubbish', 'real_cardboard_box', 'debris'], 2) } else if (wear > 0.4) d.strew(['debris'], Math.round(n * 0.5), { edge: true })
   if (blood > 0) { const m = Math.max(d.rng.chance(blood) ? 1 : 0, Math.round(blood * area / 22)); for (let i = 0; i < m; i++) { const c = d.rng.pick(d.room.cells); if (c.kind === 'floor') spill(d, c.pos.x + d.rng.range(-0.5, 0.5), c.pos.z + d.rng.range(-0.5, 0.5), d.rng.range(0.25, 0.6)) } }
 }
 const BLOOD: Surf = { tint: '#3a0403', rough: 0.16 }
