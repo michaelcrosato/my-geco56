@@ -1,7 +1,7 @@
 // What makes a lap easy to remember: one large thing dead ahead of every big bend, each of them different, posts that mark the
 // way round it, and a covered stretch.
-import { DoubleSide, type Mesh, MeshStandardMaterial, Mesh as M3 } from 'three'
-import type { Rng } from '../../core/math'
+import { Color, DoubleSide, type BufferGeometry, type Mesh, MeshStandardMaterial, Mesh as M3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { egg, lathe, plate, rbox, tube, type P3 } from '../../kit/garage/bodyshop'
 import { strip, type Furniture } from './furniture'
 import type { TrackStyle } from './style'
@@ -36,13 +36,46 @@ export function landmark(F: Furniture, kind: LandmarkKind, at: { x: number; y: n
 /** A short post with a bright head, one colour on either side of the road. */
 export const marker = (F: Furniture) => F.shape((s) => { s.put(rbox(0.16, 1, 0.12, 0.03), 'white', { at: [0, 0.5, 0] }); s.put(rbox(0.2, 0.34, 0.16, 0.03), 'own', { at: [0, 0.8, 0] }) }, 0.4)
 
-/** A covered stretch: a ringed vault with a band of light on either side. at: a place beside the road at a sample, metres right of the middle and up. */
-export function tunnel(rows: number[], at: (i: number, u: number, up: number) => P3, wide: (i: number) => number, o: { wall: string; trim: string; light: string }) {
-  const N = 14, arc = (i: number, more: number): P3[] => { const w = wide(i) + more; return Array.from({ length: N + 1 }, (_, k) => { const a = (k / N) * Math.PI; return at(i, -Math.cos(a) * w, k === 0 || k === N ? -0.5 : 2 + Math.sin(a) * (4.4 + more)) }) }
-  const out: M3[] = [], mesh = (r: P3[][], c: string, glow = 0) => { const m = new M3(strip(r), new MeshStandardMaterial({ color: c, roughness: 0.85, side: DoubleSide, ...(glow ? { emissive: c, emissiveIntensity: glow } : {}) })); m.castShadow = !glow; m.receiveShadow = true; m.userData.noCollide = true; m.name = 'tunnel'; out.push(m) }
-  mesh(rows.map((i) => arc(i, 0)), o.wall); mesh(rows.map((i) => arc(i, 0.7)), o.wall)
-  const ring = (from: number, to: number, c: string) => { const a = rows[from], b = rows[to], d = 0.95; mesh([arc(a, -0.12), arc(a, d), arc(b, d), arc(b, -0.12), arc(a, -0.12)], c) }
-  ring(0, 1, o.trim); ring(rows.length - 2, rows.length - 1, o.trim); for (let r = 5; r < rows.length - 4; r += 5) mesh([arc(rows[r], -0.02), arc(rows[r], -0.2), arc(rows[r + 1], -0.2), arc(rows[r + 1], -0.02)].map((x) => x), o.trim)
-  for (const m of [1, -1]) mesh(rows.slice(1, -1).map((i) => [3.1, 3.4].map((up) => { const w = wide(i), a = Math.asin(Math.min(1, (up - 2) / 4.4)); return at(i, m * (Math.cos(a) * w - 0.16), up) })), o.light, 2.6)
-  return out
+/** How a covered stretch is built: a vault with bands of light, rough rock, blue ice, a tube of glass, timbers under a roof, or hoops of light with nothing between them. */
+export type TunnelKind = 'vault' | 'rock' | 'ice' | 'glass' | 'timber' | 'hoops'
+export const TUNNELS: Record<TrackStyle, TunnelKind> = { asphalt: 'vault', city: 'vault', dirt: 'timber', desert: 'rock', beach: 'glass', jungle: 'rock', snow: 'ice', ice: 'ice', castle: 'timber', lava: 'rock', toy: 'vault', candy: 'vault', neon: 'hoops', space: 'hoops', rainbow: 'hoops' }
+/** A covered stretch. at: a place beside the road at a sample, metres right of the middle and up. */
+export function tunnel(kind: TunnelKind, rows: number[], at: (i: number, u: number, up: number) => P3, wide: (i: number) => number, o: { wall: string; trim: string; light: string; stripes?: [string, string] }) {
+  const N = 14, last = rows.length - 1, arc = (i: number, more: number, rough = 0, seed = 0): P3[] => { const w = wide(i) + more; return Array.from({ length: N + 1 }, (_, k) => { const a = (k / N) * Math.PI, d = rough ? rough * (0.5 + 0.5 * Math.sin(k * 2.7 + i * 1.9 + seed) * Math.cos(k * 1.3 - i * 1.1 + seed * 2)) * (k === 0 || k === N ? 0.4 : 1) : 0; return at(i, -Math.cos(a) * (w + d), k === 0 || k === N ? -0.5 : 2 + Math.sin(a) * (4.4 + more + d)) }) }
+  const out: M3[] = [], mesh = (r: P3[][], c: string, glow = 0, more: Record<string, any> = {}, made?: BufferGeometry) => { const geo = made ?? strip(r); const m = new M3(geo, new MeshStandardMaterial({ color: c, roughness: 0.85, side: DoubleSide, ...(glow ? { emissive: more.emissive ?? c, emissiveIntensity: glow } : {}), ...more })); m.castShadow = !glow && !more.transparent; m.receiveShadow = true; m.userData.noCollide = true; m.name = 'tunnel'; out.push(m); return m }
+  const ring = (from: number, to: number, c: string, d = 0.95, glow = 0) => { const a = rows[from], b = rows[to]; mesh([arc(a, -0.12), arc(a, d), arc(b, d), arc(b, -0.12), arc(a, -0.12)], c, glow) }
+  const band = (y0: number, y1: number, c: string, glow: number) => { for (const m of [1, -1]) mesh(rows.slice(1, -1).map((i) => [y0, y1].map((up) => { const w = wide(i), a = Math.asin(Math.min(1, (up - 2) / 4.4)); return at(i, m * (Math.cos(a) * w - 0.16), up) })), c, glow) }
+  if (kind === 'hoops') {
+    const shift = (r: number, f: number, more: number): P3[] => { const a = arc(rows[r], more), b = arc(rows[r + 1], more); return a.map((p, k) => p.map((x, j) => x + (b[k][j] - x) * f) as P3) }
+    for (let r = 0; r < last; r += 2) mesh([shift(r, 0, -0.1), shift(r, 0, 0.12), shift(r, 0.14, 0.12), shift(r, 0.14, -0.1), shift(r, 0, -0.1)], (r >> 1) % 2 ? o.trim : o.light, 3.2); return out
+  }
+  if (kind === 'rock' || kind === 'ice') {
+    const ice = kind === 'ice', look = ice ? { flatShading: true, roughness: 0.18, emissive: '#1f7fd0' } : { flatShading: true, roughness: 0.96 }
+    const rough = { flatShading: true, roughness: look.roughness }; mesh(rows.map((i) => arc(i, 0.05, 1.2, 1)), ice ? '#a9dcf7' : o.wall, ice ? 0.32 : 0, look); mesh(rows.map((i, r) => arc(i, r === 0 || r === last ? 2.1 : 2.6, 1.9, 4)), ice ? '#d8effb' : o.wall, 0, rough)
+    for (const [r, s] of [[0, 1], [last, -1]]) { const i = rows[r]; mesh([arc(i, 0.05, 1.2, 1), arc(i, 1.4, 1.6, 9).map((p, k) => { const n = at(rows[r + s], 0, 0), z = at(i, 0, 0), d = 0.35 + 0.4 * Math.sin(k * 2.1) ** 2; return [p[0] - (n[0] - z[0]) * d, p[1], p[2] - (n[2] - z[2]) * d] as P3 }), arc(i, 2.1, 1.9, 4)], ice ? '#e6f6ff' : o.wall, 0, rough) }
+    // Shining veins and crystals on both sides, so that the way through is seen from outside.
+    const pts = (r: number, m: number, up: number): P3 => { const i = rows[r], w = wide(i), a = Math.asin(Math.min(1, Math.max(0, (up - 2) / 4.4))); return at(i, m * (Math.cos(a) * w + 0.25), up) }
+    for (const m of [1, -1]) { const v: P3[][] = rows.slice(1, -1).map((_, k) => { const y = 2.9 + Math.sin(k * 1.3 + m) * 0.5, h = 0.1 + 0.1 * Math.abs(Math.sin(k * 2.2)); return [pts(k + 1, m, y - h), pts(k + 1, m, y + h)].map((p) => { const c = at(rows[k + 1], 0, 2); return [p[0] + (c[0] - p[0]) * 0.07, p[1], p[2] + (c[2] - p[2]) * 0.07] as P3 }) }); mesh(v, o.light, 2.8) }
+    if (ice) for (const r of [0, 1, last - 1, last]) for (let k = 3; k <= N - 3; k++) { const p = arc(rows[r], 0.3)[k], q = arc(rows[r], 0.3)[k + 1 > N ? N : k + 1], h = 0.5 + 0.8 * Math.abs(Math.sin(k * 3.1 + r)), x: P3 = [(p[0] + q[0]) / 2, p[1] - h, (p[2] + q[2]) / 2]; mesh([[p, q], [x, x]], '#d9f2ff', 0, { roughness: 0.1 }) }
+    return out
+  }
+  if (kind === 'glass') {
+    mesh(rows.map((i) => arc(i, 0.05)), '#8fdcf2', 0.12, { transparent: true, opacity: 0.24, roughness: 0.05, depthWrite: false, emissive: '#2aa8d8' }); for (let r = 0; r < last; r += 3) ring(r, r + 1, r % 2 ? o.trim : '#f4f8fa', 0.42); ring(last - 1, last, o.trim, 0.9); ring(0, 1, o.trim, 0.9)
+    for (const k of [3, 7, 11]) mesh(rows.map((i) => { const a = arc(i, 0.2), b = a[k], c = a[k + 1]; return [b, [b[0] + (c[0] - b[0]) * 0.16, b[1] + (c[1] - b[1]) * 0.16, b[2] + (c[2] - b[2]) * 0.16] as P3] }), '#f4f8fa'); band(2.5, 2.75, o.light, 2.2); return out
+  }
+  if (kind === 'timber') {
+    // Posts, beams and a gable roof of planks: open at the sides, so that light falls in in stripes.
+    const eave = 5.2, top = 8.6, up = '#8a5f38', dark = '#5f3f26', box = (a: P3, b: P3, w: number) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, y = Math.abs(d[1] / l) > 0.9, s: P3 = y ? [w, 0, 0] : [-d[2] / l * w, 0, d[0] / l * w], n: P3 = y ? [0, 0, w] : [0, w, 0], q = (p: P3) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([e, f]) => [p[0] + s[0] * e + n[0] * f, p[1] + s[1] * e + n[1] * f, p[2] + s[2] * e + n[2] * f] as P3); return [q(a), q(b)] }
+    const bars: Record<string, P3[][][]> = { [up]: [], [dark]: [] }; for (let r = 0; r <= last; r += 3) { const i = rows[r], w = wide(i); for (const m of [1, -1]) { bars[up].push(box(at(i, m * w, -0.6), at(i, m * w, eave), 0.2)); bars[dark].push(box(at(i, m * w, eave - 1.7), at(i, m * (w - 1.9), eave), 0.12)) } bars[dark].push(box(at(i, -w - 0.7, eave), at(i, w + 0.7, eave), 0.2), box(at(i, 0, eave), at(i, 0, top), 0.14)) }
+    for (const y of [0.8, 1.7]) for (const m of [1, -1]) for (let r = 0; r + 3 <= last; r += 3) bars[up].push(box(at(rows[r], m * wide(rows[r]), y), at(rows[r + 3], m * wide(rows[r + 3]), y), 0.09))
+    for (const c in bars) { const l = bars[c].map((b) => strip(b)), m = mesh([], c, 0, { flatShading: true }, mergeGeometries(l)); l.forEach((g) => g.dispose()); m.geometry.computeBoundingSphere() }
+    for (const m of [1, -1]) for (let k = 0; k < 6; k++) { const f = k / 6, e = (k + 0.93) / 6, q = (i: number, t: number, d: number): P3 => at(i, m * (wide(i) + 1.3) * (1 - t), eave - 0.35 + (top + 0.35 - eave) * t + d); mesh(rows.map((i) => [q(i, f, 0.1), q(i, e, 0)]), k % 2 ? o.trim : mixed(o.trim)) }
+    band(3.2, 3.36, o.light, 2.2); return out
+  }
+  if (o.stripes) for (let r = 0; r < last; r++) mesh([arc(rows[r], 0), arc(rows[r + 1], 0)], o.stripes[(r >> 1) % 2]); else mesh(rows.map((i) => arc(i, 0)), o.wall)
+  if (o.stripes) for (let r = 0; r < last; r += 1) mesh([arc(rows[r], 0.7), arc(rows[r + 1], 0.7)], o.stripes[(r >> 1) % 2]); else mesh(rows.map((i) => arc(i, 0.7)), o.wall)
+  ring(0, 1, o.trim); ring(last - 1, last, o.trim); for (let r = 5; r < last - 3; r += 5) mesh([arc(rows[r], -0.02), arc(rows[r], -0.2), arc(rows[r + 1], -0.2), arc(rows[r + 1], -0.02)], o.trim)
+  band(3.1, 3.4, o.light, 2.6); return out
 }
+/** A shade darker: every other board of a roof. */
+const mixed = (c: string) => '#' + new Color(c).multiplyScalar(0.72).getHexString()
