@@ -18,7 +18,7 @@ export const GRAVE_CSS = /* css */`
 .grave .g-btn.on::before{box-shadow:inset 0 0 0 1.5px var(--bone)}
 .grave .g-btn.glow::before{box-shadow:inset 0 0 0 1.5px var(--bone),0 0 1.1em rgba(207,198,180,.34)}
 .grave .g-btn>svg,.grave .g-btn>em,.grave .g-btn>span{opacity:.74}
-.grave .g-btn>span{font-weight:500}.grave .g-btn>s{background:rgba(6,6,6,.7);box-shadow:inset 0 0 0 1px var(--bone2);color:var(--bone)}
+.grave .g-btn>span{font-weight:500}.grave .g-btn.quiet>span{letter-spacing:-.055em}.grave .g-btn>s{background:rgba(6,6,6,.7);box-shadow:inset 0 0 0 1px var(--bone2);color:var(--bone)}
 .grave .g-stick{filter:sepia(.4) brightness(.8);opacity:.46}
 .grave .h-prompt{background:rgba(4,4,4,.46);color:var(--bone);font-size:14.5t;min-height:34u;padding:5u 12u 5u 8u;font-weight:500}
 .grave .h-goal{background:none;color:var(--bone);font-size:14.5t;opacity:.95;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.8)}
