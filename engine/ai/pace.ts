@@ -17,11 +17,11 @@ interface Way { /** Where it is going. */ to?: Vector3; /** Seconds it stands th
 export class Pace {
   /** Whose turn it is. */ now?: Brain
   /** Seconds before anybody may come. */ peace = FIRST
-  private phase: 'peace' | 'sign' | 'visit' = 'peace'; private t = 0; private near = 0; private ways = new Map<Brain, Way>(); private rooms = new Set<object>(); private roomAt = 0; private begun = false; /** It has found somebody in this visit. */ private hot = false
+  private phase: 'peace' | 'sign' | 'visit' = 'peace'; private t = 0; private near = 0; private ways = new Map<Brain, Way>(); private rooms = new Set<object>(); private roomAt = 0; private begun = false; private left = -99; private stirred = false; private aim = ''; /** It has found somebody in this visit. */ private hot = false
   constructor(readonly ai: Ai) {}
   private get g(): Game { return this.ai.g }
   /** How long everything takes: 1.4 on Easy, 1 on Normal, 0.6 on Hard. */ get k() { return clamp(1.667 - 1.333 * this.ai.skill, 0.4, 1.5) * (eased(this.g) ? 1.35 : 1) }
-  reset() { this.now = undefined; this.phase = 'peace'; this.peace = FIRST; this.t = this.near = 0; this.ways.clear(); this.rooms.clear(); this.roomAt = 0; this.begun = false }
+  reset() { this.now = undefined; this.phase = 'peace'; this.peace = FIRST; this.t = this.near = 0; this.ways.clear(); this.rooms.clear(); this.roomAt = 0; this.begun = false; this.left = -99; this.stirred = false; this.aim = '' }
   /** Is this one led by the rhythm? */
   leads(b: Brain) {
     const o = b.o, dark = this.g.render?.lookName === 'horror'; if (o.relentless || o.hunts === false || !o.hunts && (!dark || b.arena) || b.def.peaceful || OWN.has(b.kind) || !b.e._legs) return false
@@ -32,9 +32,11 @@ export class Pace {
   private open(a: Vector3, b: Vector3) { return this.g.physics.clear(_a.copy(a).setY(a.y + 1.5), _b.copy(b).setY(b.y + 1.5), []) }
   /** Nobody comes for at least so long. Who is on somebody's heels stays there; who only looks round goes away. */
   hush(seconds: number, soft = false) { this.peace = Math.max(this.peace, seconds * this.k); const b = this.now; if (b && b.level !== 'alert' && !(soft && (this.hot || this.far(b.e.pos) < 12))) this.leave() }
+  /** Something loud was done, or an aim reached: they do not wait out their peace, except right after a visit. */
+  stir(seconds: number) { if (this.begun && this.phase === 'peace' && this.g.time - this.left > 14 * this.k) { this.peace = Math.min(this.peace, seconds * this.k); this.stirred = true } }
   /** The visit is over. */
   leave() {
-    const b = this.now; this.now = undefined; this.phase = 'peace'; this.peace = Math.max(this.peace, this.g.range(AWAY[0], AWAY[1]) * this.k); if (!b) return
+    const b = this.now; this.now = undefined; this.phase = 'peace'; this.left = this.g.time; this.stirred = false; this.peace = Math.max(this.peace, this.g.range(AWAY[0], AWAY[1]) * this.k); if (!b) return
     this.ways.delete(b); b.cancel(); b.done(); if (b.level !== 'calm') b.senses.set('calm'); b.go(b.idleState); this.g.emit('hunt', 'leave', b.e)
   }
   /** Somebody hurt it or ran into it: then it is its turn. */
@@ -47,7 +49,7 @@ export class Pace {
     const { g } = this; if (!this.ai.brains.length) return; const people = this.people(), free = !g.demo && !(g as any).filming && !g.over && people.some((e) => e.steers !== false || e.hiding); if (!free) return
     // The first minute begins when somebody first steers.
     if (!this.begun) { if (!g.players.some((p) => !p.bot && (p.input.dir.lengthSq() > 0.01 || Math.abs(p.input.look.x) + Math.abs(p.input.look.y) > 1e-4)) && g.time < 30) return; this.begun = true }
-    if (g.clock.tick % 12 === 0) this.places(people)
+    if (g.clock.tick % 12 === 0) { this.places(people); const aim = g.hud?.quest?.text ?? ''; if (aim !== this.aim) { if (this.aim && g.time > 20) this.stir(14); this.aim = aim } }
     if (this.peace > 0) this.peace -= dt; this.t += dt; const b = this.now
     if (b && (!b.on || !b.e.alive || !this.leads(b))) { this.now = undefined; this.phase = 'peace'; this.peace = Math.max(this.peace, AWAY[0] * this.k); return }
     if (this.phase === 'peace') { if (this.peace <= 0 && g.clock.tick % 30 === 0) this.choose() }
@@ -59,7 +61,7 @@ export class Pace {
   }
   /** A room nobody has been in gives time to look round, but not every few steps. */
   private places(people: any[]) {
-    for (const e of people) for (const l of (this.g as any)._levels?.() ?? []) { const r = l.roomAt(e.pos); if (!r || this.rooms.has(r)) continue; const first = !this.rooms.size; this.rooms.add(r); if (!first && this.g.time - this.roomAt > 60) { this.roomAt = this.g.time; this.hush(REST, true) /* whoever is close by already still comes */ } }
+    for (const e of people) for (const l of (this.g as any)._levels?.() ?? []) { const r = l.roomAt(e.pos); if (!r || this.rooms.has(r)) continue; const first = !this.rooms.size; this.rooms.add(r); if (!first && this.g.time - this.roomAt > 60) { this.roomAt = this.g.time; if (!this.stirred) this.hush(REST, true) /* whoever is close by already still comes */ } }
   }
   /** The next one: not on top of somebody, not at the other end of the world. */
   private choose() {

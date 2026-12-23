@@ -50,6 +50,11 @@ export function installDeeds(g: Game) {
 export function deedsStart(g: Game) {
   const R = roomOf(g); R.flash = undefined; R.left = 0; R.holes = undefined; R.next = 0; R.wounds.clear(); R.still.clear()
   g.on('bullet', (at: Vector3, n: Vector3) => hole(g, at, n))
+  // A gun in the dark: what is left in it, and a point to aim with, unless the game shows its own.
+  g.on('draw', (c: Character, gun: any) => {
+    const p = c.player; if (!dark(g) || !p?.local || p.bot || p.camera.mode !== 'first' || !gun?.o || gun.o.kind === 'melee' || !isFinite(gun.o.mag)) return; const H = p.hud as any
+    if (!H.items.has('ammo')) H.count('ammo', { value: () => c.gun?.o.kind === 'melee' ? 0 : c.gun?.loaded ?? 0, max: () => c.gun && isFinite(c.gun.spare) ? c.gun.spare : '', icon: 'ammo_box' }); if (!H.items.has('crosshair') && !H.aimEl) H.crosshair('dot')
+  })
   g.on('fire', (c: Character, gun: any) => {
     if (!gun?.o || gun.o.kind === 'melee') return; const o = gun.o, last = o.mag > 0 && gun.loaded === 0 && gun.spare <= 0, first = c.player?.local && !c.player.bot && c.player.camera.mode === 'first'
     if (last) c.emit('last_shot', gun); if (!dark(g) || o.color) return

@@ -36,9 +36,9 @@ Places (`at`): `top-left top top-right left right bottom-left bottom bottom-righ
 
 `text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `warning('Wrong way!')`, called on every step while it is true · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a strip; `{ hold: true }` stops the game for a boss · `timer(id, { from: 90, done })` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
 
-**Calm** by itself in first person and dark looks: goal, bars and counts show for seconds when they change, when somebody is lost, while Tab is held; `banner` is a small title. `keep: true` keeps one there, `g.hud.calm = false` all. Touch buttons there come with their use: fire with a gun, `throw` when `count('bottles')` is above 0.
+**Calm** by itself in first person and dark looks: goal, bars and counts show for seconds when they change or Tab is held; `keep: true` keeps one there, `g.hud.calm = false` all. Touch buttons come with their use: fire with a gun, `throw` with `count('bottles')` above 0.
 
-`standings('Round 2', g.players)`: faces, places, scores; `g.win({ scores })`, `g.report({ scores })` too. Rows may be `{ name, score, text, portrait }`.
+`standings('Round 2', g.players)`: faces, places, scores; `g.win({ scores })`, `g.report({ scores })` too; rows `{ name, score, text, portrait }`.
 
 In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)` · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`
 

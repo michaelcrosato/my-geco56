@@ -39,6 +39,9 @@ export * from './kit/defense'
 export * from './kit/grid'
 export * from './kit/town'
 export * from './kit/story'
+export { Device, type DeviceKind, type DeviceOptions } from './kit/devices'
+export { type CodeOptions } from './kit/code'
+export { type PaperOptions } from './kit/papers'
 export * from './kit/match'
 export { type ReplayOptions, type ReplayCall } from './kit/replay'
 export * from './kit/rhythm'
@@ -70,6 +73,7 @@ import { shooterPlugin } from './kit/shooter'
 import { dreadPlugin } from './kit/dread'
 import { papersPlugin } from './kit/papers'
 import { hidePlugin } from './kit/hide'
+import { devicesPlugin } from './kit/devices'
 import { vehiclePlugin } from './kit/vehicle'
 import { flightPlugin } from './kit/flight'
 import { racingPlugin } from './kit/racing'
@@ -89,4 +93,4 @@ import { netPlugin } from './net/net'
 const load = physicsPlugin.install!
 physicsPlugin.install = async (g) => { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await loadPhysics(); load(g) }
 // Install order. Each plugin's own order decides when its step and frame hooks run.
-builtinPlugins(townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, shooterPlugin, dreadPlugin, hidePlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin, replayPlugin)
+builtinPlugins(townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin, replayPlugin)

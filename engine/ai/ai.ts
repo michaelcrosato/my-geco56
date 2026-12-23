@@ -84,7 +84,7 @@ export class Ai {
   mark(at: Place, r: number, seconds: number, color?: Tint): Telegraph { return this.g.telegraph({ at, size: r, seconds, ...(color === undefined ? {} : { color }) }) }
   /** How many may attack the same target at once. Default by skill, 1 to 3. */ most?: number
   /** @internal */ frame(dt: number) { this.cones.frame(dt); this.signs.frame(dt); this.show.frame() }
-  noise(at: Place, loud: number, by?: Entity) { return noise(this.g, this.brains, at, loud, by) }
+  noise(at: Place, loud: number, by?: Entity) { if (loud >= 24 && (by as any)?.player && !(by as any).player.bot) this.pace.stir(3); return noise(this.g, this.brains, at, loud, by) }
   /** @internal */ drop(b: Brain) { const i = this.brains.indexOf(b); if (i >= 0) this.brains.splice(i, 1); this.release(b) }
 
   /** Gives an entity a mind. */
@@ -153,7 +153,7 @@ export const aiPlugin: Plugin = {
     for (const name of ['character', 'creature', 'model', 'prop', 'add', 'mesh', 'box', 'ball', 'cylinder', 'cone', 'capsule']) { const make = (g as any)[name]; if (typeof make === 'function') (g as any)[name] = Object.assign((...a: any[]) => { const last = a[a.length - 1]; if (!last?.brain || last instanceof Entity) return make.apply(g, a); const { brain, ...o } = last, e = make.apply(g, [...a.slice(0, -1), o]); if (e instanceof Entity) ai.brain(e, brain); return e }, make) }
   },
   // Guns and explosions tell of their noise by an event.
-  sceneStart(g) { for (const what of ['checkpoint', 'resume', 'paper']) g.on(what, (_: unknown, auto?: unknown) => { if (auto !== 'by itself') g.ai.pace.hush(20) })
+  sceneStart(g) { for (const [what, rest] of [['checkpoint', 8], ['resume', 20], ['paper', 8]] as const) g.on(what, (_: unknown, auto?: unknown) => { if (auto !== 'by itself') g.ai.pace.hush(rest) })
     g.on('death', (e: Entity) => { e.data.$died = g.time })
     g.on('noise', (at: Place, loud: number, by?: Entity) => { if (!said) g.ai.noise(at, loud, by) })
   },

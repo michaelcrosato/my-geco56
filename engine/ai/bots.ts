@@ -1,5 +1,6 @@
 // Players played by the computer. The autopilot presses a player's own buttons to walk somewhere, fight or use things,
 // so that tests can play a game through and empty places can be filled.
+import { walled } from '../kit/combat'
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
@@ -70,7 +71,9 @@ export class Autopilot {
     for (const [x] of l.slice(0, 24)) if (this.can(x)) return x
   }
   /** Can it get to somebody or something, or hit it from afar? */
-  can(x: Entity) { return !this.e.flies && !(x as any).flies && !x._legs?.floating ? this.ai.nav.reachable(this.e, x, { as: this.e }) || (!!this.legs.can.jump && this.ai.nav.reachable(this.e, x, { as: this.e, jump: this.legs.can.jump, drop: 3 })) : true }
+  can(x: Entity) { return !this.e.flies && !(x as any).flies && !x._legs?.floating ? this.ai.nav.reachable(this.e, x, { as: this.e }) || (!!this.legs.can.jump && this.ai.nav.reachable(this.e, x, { as: this.e, jump: this.legs.can.jump, drop: 3 })) || this.near(x) : true }
+  /** Does a way end where a hand reaches it: in a safe, on a table, on a wall? */
+  private near(x: Entity) { const u = (this.g as any)._usable?.find((q: any) => q.e === x), p = u && this.ai.nav.path(this.e, x, { as: this.e, partial: true })?.at(-1); return !!p && Math.hypot(p.x - x.pos.x, p.z - x.pos.z) < (u.o.r ?? 2.2) - 0.15 }
   /** Why there is no way: the locked door in between, if that is it. */
   why(x: Place): string {
     const nav = this.ai.nav, e = this.e, o = { as: e }; for (const d of nav.doors) if (d.locked()) { const q: any = d.e, b = d.box, m = [(b[0] + b[3]) / 2, b[1], (b[2] + b[5]) / 2], long = b[3] - b[0] > b[5] - b[2], s = [-1, 1].map((k) => [m[0] + (long ? 0 : k * 1.3), m[1], m[2] + (long ? k * 1.3 : 0)] as [number, number, number]); for (const [a, c] of [[0, 1], [1, 0]]) if (nav.reachable(e, s[a], o) && nav.reachable(s[c], x, o)) return `the locked door ${q.key ? `"${q.key}"` : `at (${m.map((n) => +n.toFixed(1)).join(', ')})`} is in the way` }
@@ -104,15 +107,15 @@ export class Autopilot {
   // ---- what a test asks for ----
   /** Walks to a place or a thing, around obstacles, up stairs, jumping where it must. Fails with the reason when it cannot. */
   goTo(to: Place, o: AutopilotOptions = {}): Promise<void> {
-    check(o, 'AutopilotOptions', 'autopilot.goTo'); const near = o.near ?? 0.7, name = to instanceof Entity ? to.label : `(${toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)).toArray().map((n) => +n.toFixed(1)).join(', ')})`; let trip: Trip | null = null, tries = 0, wait = 0, best = Infinity
+    check(o, 'AutopilotOptions', 'autopilot.goTo'); const use = to instanceof Entity ? (this.g as any)._usable?.find((u: any) => u.e === to) : undefined, near = o.near ?? (use ? Math.min(1.5, (use.o.r ?? 2.2) * 0.7) /* near enough to use it: it may lie on a table */ : 0.7), name = to instanceof Entity ? to.label : `(${toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)).toArray().map((n) => +n.toFixed(1)).join(', ')})`; let trip: Trip | null = null, tries = 0, wait = 0, best = Infinity
     return this.begin((dt) => {
       const e = this.e, t = this.task!; if (!e.alive) return t.done(false, 'the character died on the way')
       if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }
       if (this.driving(e, to)) { if (e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
-      const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if (d <= near && Math.abs(_v.y - e.pos.y) < 2.2) return t.done(true)
+      const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if (d <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
       if (wait > 0) { wait -= dt; return }
       if (!trip || trip.done) {
-        if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (tries === 0 && !this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 }) && this.ai.nav.doors.some((q) => q.locked())) { const why = this.why(to); if (/locked/.test(why)) return t.done(false, why) } if (++tries > 4) return t.done(false, `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
+        if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (tries === 0 && !this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 }) && this.ai.nav.doors.some((q) => q.locked())) { const why = this.why(to); if (/locked/.test(why)) return t.done(false, why) } if (++tries > 4) return use && d < (use.o.r ?? 2.2) && !walled(this.g, e, to as Entity) ? t.done(true) /* it stands or lies where a hand reaches it */ : t.done(false, `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
         trip = this.legs.goTo(to, { near })
       }
       this.see(dt)

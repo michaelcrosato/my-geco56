@@ -3,7 +3,8 @@ import { Box3, Matrix4, Object3D, Quaternion, Vector3, type Mesh } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed } from '../core/errors'
-import { angleTo, clamp, wrapAngle, yawOf, type Place } from '../core/math'
+import { wallNear } from './devices'
+import { angleTo, clamp, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
 import type { CameraRig } from '../render/camera'
 import { Character } from '../char/character'
@@ -11,7 +12,7 @@ import { INTO, OUT, Shell, type Inside } from './inside'
 
 const LOOKS = { locker: { size: [0.72, 2.02, 0.66], eye: 1.52, turn: 0.6, down: 0.4 }, closet: { size: [1.1, 2.05, 0.62], eye: 1.52, turn: 0.6, down: 0.4 }, bed: { size: [1.06, 0.62, 2.05], eye: 0.21, turn: 0.75, down: 0.16 }, crate: { size: [1.15, 1.12, 1.15], eye: 0.84, turn: 0.6, down: 0.3 } } as const
 export interface HideOptions {
-  /** Where it stands. With an entity as model: where that is. */ at?: Place
+  /** Where it stands. Without rot it steps back to the nearest free wall of the room. With an entity as model: where that is. */ at?: Place
   /** What one sees from inside. Default 'locker'; with your own model what its name and shape suggest. */ look?: Inside
   /** Which way its front faces, in radians. If a wall is there, one looks out to the freest side. */ rot?: number
   /** Your own thing to hide in, instead of a built one: the name of a library model, or an entity. */ model?: Entity | string
@@ -29,7 +30,7 @@ function build(look: keyof typeof LOOKS, color?: string): Object3D {
     m.both((s = 1) => m.part(s > 0 ? 'door' : 'door2', [s * q, 0, z], () => { m.both(() => m.box(0.07, h - 0.16, 0.026, 0.005).at(q / 2 - 0.037, 0, 0)).at(s * q / 2, h / 2 + 0.03, z); for (const [y, t] of [[0.15, 0.1], [1.02, 0.09], [h - 0.1, 0.1]]) m.box(q - 0.1, t, 0.026, 0.005).at(s * q / 2, y, z); m.box(q - 0.12, 0.8, 0.012, 0.003).at(s * q / 2, 0.58, z - 0.004); m.row(13, 0.066, () => m.box(q - 0.12, 0.05, 0.007, 0.001).turn(0.75), 'y').at(s * q / 2, 1.49, z) })); m.paint('#8a7446', 'metal'); m.both(() => m.cylinder(0.014, 0.03).turn(Math.PI / 2).at(0.045, 1.02, z + 0.026)); return finishSculpt(m, { fade: 0.14, vary: 0.1, shade: 0.75 }, 14)
   }
   if (look === 'locker') { // open inside, so that one looks out through its own slats
-    m.paint(color ?? '#5d6a63', 'paint'); m.both(() => m.box(0.02, h, d, 0.004).at(w / 2, h / 2, 0)); m.box(w, h, 0.02, 0.004).at(0, h / 2, -d / 2); m.box(w, 0.02, d, 0.004).at(0, h, 0); m.box(w, 0.06, d, 0.004).at(0, 0.03, 0); const z = d / 2
+    m.paint(color ?? '#303b37', 'matte'); m.both(() => m.box(0.02, h, d, 0.004).at(w / 2, h / 2, 0)); m.box(w, h, 0.02, 0.004).at(0, h / 2, -d / 2); m.box(w, 0.02, d, 0.004).at(0, h, 0); m.box(w, 0.06, d, 0.004).at(0, 0.03, 0); const z = d / 2
     m.part('door', [w / 2 - 0.01, 0, z], () => { m.both(() => m.box(0.13, h - 0.08, 0.018, 0.004).at(w / 2 - 0.075, h / 2 + 0.02, z)); m.box(w - 0.28, 1.28, 0.018, 0.004).at(0, 0.7, z); m.box(w - 0.28, 0.2, 0.018, 0.004).at(0, h - 0.12, z); m.row(9, 0.056, () => m.box(w - 0.27, 0.03, 0.006, 0.001).turn(0.75), 'y').at(0, 1.6, z); m.paint('#8f948f', 'metal'); m.box(0.02, 0.11, 0.03, 0.005).at(-w / 2 + 0.17, 1.12, z + 0.02); m.paint('#c9c5b4', 'paint'); m.box(0.1, 0.05, 0.004, 0.001).at(0, h - 0.12, z + 0.011) }); return finishSculpt(m, { fade: 0.12, vary: 0.05, shade: 0.7 }, 14)
   }
   if (look === 'bed') { m.paint('#6e726e', 'metal'); m.both(() => { m.cylinder(0.02, 0.95).at(w / 2 - 0.03, 0.475, -d / 2 + 0.03); m.cylinder(0.02, 0.62).at(w / 2 - 0.03, 0.31, d / 2 - 0.03); m.box(0.03, 0.05, d - 0.08, 0.006).at(w / 2 - 0.03, 0.42, 0) }); m.row(5, 0.2, () => m.cylinder(0.009, 0.42).at(0, 0, 0), 'x').at(0, 0.72, -d / 2 + 0.03); for (const y of [0.93, 0.5]) m.cylinder(0.014, w - 0.06).turn(0, 0, Math.PI / 2).at(0, y, -d / 2 + 0.03); m.paint('#b7ad97', 'cloth'); m.box(w - 0.08, 0.15, d - 0.08, 0.05).at(0, 0.52, 0); m.paint(color ?? '#5b6656', 'cloth'); m.box(w + 0.02, 0.1, d * 0.6, 0.045).turn(0, 0.03).at(0.01, 0.575, 0.3); m.box(0.02, 0.24, d * 0.5, 0.01).turn(0, 0, 0.06).at(w / 2 + 0.012, 0.47, 0.32); m.paint('#d3cab6', 'cloth'); m.box(0.62, 0.12, 0.36, 0.055).turn(0.1, 0.2).at(0.04, 0.65, -0.72); return finishSculpt(m, { fade: 0.1, vary: 0.07, shade: 0.8 }, 14) }
@@ -46,9 +47,11 @@ export const hidePlugin: Plugin = {
   name: 'hide', order: 9,
   install(g) {
     const outs: Out[] = (g as any)._hidden = []
-    g.hide = (o) => {
+    g.hide = (given) => {
+      let o = given
       check(o, 'HideOptions', 'g.hide'); if (o.look) pickNamed(LOOKS, o.look, 'hiding place', 'g.hide()'); if (!o.at && !(o.model instanceof Entity)) fail('g.hide() was not told where.', "Example: g.hide({ at: [3, 4], look: 'closet' }), or g.hide({ model: wardrobe }) for a thing that stands there already.")
-      const own = o.model instanceof Entity ? o.model : typeof o.model === 'string' ? g.prop(o.model, { pos: o.at, rot: o.rot ?? 0 } as any) as unknown as Entity : undefined, first = o.look ?? 'locker', e = own ?? g.add(build(first, o.color), { pos: o.at as any, rot: o.rot ?? 0, body: 'static', shape: 'box', tag: 'hideout', name: first }), box = boxOf(e, LOOKS[first].size), look = o.look ?? (own ? guess(own, box) : first), L = LOOKS[look], bed = look === 'bed'; (e.data as any).$inside = look
+      if (o.rot === undefined && !o.model) { const w = wallNear(g, toVec(o.at!, new Vector3(), (x, z) => g.groundAt(x, z), 'g.hide at'), LOOKS[o.look ?? 'locker'].size as any); if (w) o = { ...o, at: [w.pos.x, w.pos.y, w.pos.z], rot: w.rot } }
+      const own = o.model instanceof Entity ? o.model : typeof o.model === 'string' ? g.prop(o.model, { pos: o.at, rot: o.rot ?? 0 } as any) as unknown as Entity : undefined, first = o.look ?? 'locker', e = own ?? g.add(build(first, o.color), { pos: o.at as any, rot: o.rot ?? 0, body: 'static', shape: 'box', tag: 'hideout', name: first, data: { $at: LOOKS[first].size[0] } }), box = boxOf(e, LOOKS[first].size), look = o.look ?? (own ? guess(own, box) : first), L = LOOKS[look], bed = look === 'bed'; (e.data as any).$inside = look
       const mid = new Vector3(), tall = box.max.y - box.min.y, eyes = Math.min(L.eye, tall * (bed ? 0.42 : 0.84)), H: Hideout & { seen: number } = { entity: e, breath: 1, seen: 0, leave: () => leave() }, was = new Vector3(), at = new Vector3(), _d = new Vector3(); let wait = 0, air = 0, near = 0, yaw = 0, eye = 0, limp: Out | undefined, lit = false
       // Out through its front; if that is walled up, the side one came from, or the freest one.
       const way = (from: Vector3) => {
