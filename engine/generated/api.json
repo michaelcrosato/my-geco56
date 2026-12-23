@@ -7631,7 +7631,7 @@
     {
      "name": "lendBots",
      "sig": "lendBots()",
-     "doc": "Computer players made with g.bot() while an online scene is built: a person stays a person, and the computer only plays for them once they have left. Whoever leaves without having got one is played like the others."
+     "doc": "Computer players made with g.bot() in an online scene, also anew for each round: a person stays a person, and the computer only plays for them once they have left. Whoever leaves without having got one is played like the others."
     },
     {
      "name": "link",
