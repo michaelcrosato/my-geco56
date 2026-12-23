@@ -51,7 +51,7 @@ export class Standings {
     })
     const old = [...rows].map((r, i) => ({ i, at: r.was ?? r.place })).sort((a, b) => a.at - b.at || a.i - b.i), sound = moves && rows.some((r) => r.was !== undefined && r.was > r.place)
     return { fit: () => {
-      el.classList.remove('tight'); if (el.scrollHeight > el.clientHeight + 3) el.classList.add('tight')
+      el.classList.remove('tight'); if (el.scrollHeight > el.clientHeight + 3) el.classList.add('tight'); return el.scrollHeight <= el.clientHeight + 3
     }, slide: () => {
       old.forEach(({ i }, from) => { const d = made[from].offsetTop - made[i].offsetTop; made[i].animate?.(d ? [{ transform: `translateY(${d}px)` }, { transform: `translateY(${d}px)`, offset: 0.5 }, { transform: 'none' }] : [{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: d ? 1100 : 380 + i * 50, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'backwards' }) }); if (sound) ui.later(0.55, () => ui.sound('ui_move'))
     } }

@@ -295,8 +295,8 @@ export class Inputs {
   options(player: Player = this.g.player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number }[] {
     const kind = this.devices.kind(player), look = this.usesLook && this.devices.view.turned, out: any[] = []
     if (look) out.push({ id: 'sensitivity', label: 'Look speed', min: 0.3, max: 3, step: 0.1 }, { id: 'invert', label: 'Invert up and down' })
-    if (kind === 'touch') out.push({ id: 'lefty', label: 'Left-handed' }, { id: 'touchSize', label: 'Button size', min: 0.7, max: 1.5, step: 0.1 })
-    if (kind === 'touch' && typeof navigator.vibrate === 'function' || kind === 'gamepad') out.push({ id: 'rumble', label: 'Vibration' }); if (kind === 'touch' || kind === 'gamepad') { if (this.aimed && look) out.push({ id: 'assist', label: 'Aim help' }) }
+    if (kind === 'touch' && (this.usesMove || this.actions.some((a) => a.touch))) out.push({ id: 'lefty', label: 'Left-handed' }, { id: 'touchSize', label: 'Button size', min: 0.7, max: 1.5, step: 0.1 })
+    if (kind === 'touch' && typeof navigator.vibrate === 'function' && (this.usesMove || this.actions.some((a) => a.touch)) || kind === 'gamepad') out.push({ id: 'rumble', label: 'Vibration' }); if (kind === 'touch' || kind === 'gamepad') { if (this.aimed && look) out.push({ id: 'assist', label: 'Aim help' }) }
     return out
   }
   /** Every action and what it is on now, for a screen to change it: [{ action, label, key, pad }]. key and pad are HTML. */

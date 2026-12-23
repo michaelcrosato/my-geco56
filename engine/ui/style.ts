@@ -277,7 +277,7 @@ const BASE = /* css */`
 .ui-end.beside .ui-veil{background:linear-gradient(90deg,rgba(var(--g-shade),0) 34%,rgba(var(--g-shade),.66) 66%,rgba(var(--g-shade),.8));-webkit-backdrop-filter:none;backdrop-filter:none}
 .ui-end.beside.lost:not(.many) .ui-veil{background:linear-gradient(90deg,rgba(var(--g-shade),.3) 30%,rgba(var(--g-shade),.76) 66%,rgba(var(--g-shade),.9));-webkit-backdrop-filter:grayscale(.75);backdrop-filter:grayscale(.75)}
 .ui-end.beside.won .ui-res::before{opacity:.26}
-.tall .ui-end.beside{align-items:center;justify-content:flex-end;padding-right:var(--g-right);padding-bottom:calc(var(--g-bottom) + 18u)}.tall .ui-end.beside .ui-res{width:100%;max-height:64%}
+.tall .ui-end.beside{align-items:center;justify-content:flex-end;padding-right:var(--g-right);padding-bottom:calc(var(--g-bottom) + 18u)}.tall .ui-end.beside .ui-res{width:100%;max-height:68%}
 .tall .ui-end.beside .ui-veil{background:linear-gradient(180deg,rgba(var(--g-shade),0) 26%,rgba(var(--g-shade),.66) 56%,rgba(var(--g-shade),.84))}
 .ui-table{position:relative;display:flex;flex-direction:column;gap:6u;width:480u;max-width:100%;min-height:0;padding:3u;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;--row:54u}.ui-table::-webkit-scrollbar{display:none}
 .ui-table div{position:relative;display:flex;align-items:center;gap:11u;flex:none;min-height:var(--row);padding:4u 16u 4u 12u;background:var(--g-paper);color:var(--g-ink);border-radius:var(--g-round);box-shadow:inset 6u 0 0 var(--c,var(--g-line));font-weight:700;font-size:19t;line-height:1.1}
@@ -291,6 +291,8 @@ const BASE = /* css */`
 .ui-end .ui-table{flex:0 1 auto;width:100%}
 .short .ui-end{gap:8u}.short .ui-end .ui-res{gap:8u}.short .ui-stars{font-size:44u;height:48u}.short .ui-stat{padding:6u 12u;min-width:86u}.short .ui-stat b{font-size:21t}.short .ui-end .ui-btns .ui-btn{min-height:46u}
 .short .ui-table{--row:40u;gap:4u}.short .ui-table.tight{--row:33u}
+/* Many players on a small screen: their rows come first. */
+.crowd .ui-stars{font-size:26u!important;height:30u!important}.crowd .ui-stat{display:flex;align-items:baseline;gap:7u;padding:4u 11u!important;min-width:0!important}.crowd .ui-stat b{font-size:18t!important}
 /* Standings beside a scene that goes on. */
 .ui-boarded .g-touch,.ui-boarded .ui-world,.ui-boarded .h-hint{opacity:0}
 .ui-board{position:absolute;right:var(--r);top:0;bottom:0;margin:auto;height:max-content;max-height:86%;width:min(440u,46%);display:flex;flex-direction:column;gap:9u;padding:14u;border-radius:calc(var(--g-round) + 6u);background:rgba(var(--g-shade),.66);animation:ui-in .34s var(--spring) both}
