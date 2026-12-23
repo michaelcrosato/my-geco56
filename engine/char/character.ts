@@ -174,7 +174,7 @@ export class Character extends Entity {
     if (c.face) this.mood.show(c.face, o.loop || o.hold ? 0 : c.dur / speed)
     p.action = this.anim.play({ clip: c, speed, loop: !!o.loop, hold: !!o.hold, upper: o.upper === true ? 1 : o.upper || 0, fadeIn: o.fade ?? 0.1, fadeOut: o.fade ?? 0.18, done, marks: (o.at ?? []).map(([t, fn]) => ({ t: t * speed, fn, hit: false })) }); return p
   }
-  /** Shows a feeling: calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it. */
+  /** Shows calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it. */
   feel(expression: string, seconds = 1.5) { this.mood.show(expression, seconds); return this }
   /** Moves its mouth for some seconds, as if talking, and its hands if they are free. level tells how far the mouth is open, 0 to 1. */
   talk(seconds = 1.5, level?: () => number) {
@@ -195,12 +195,12 @@ export class Character extends Entity {
   /** What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …. */
   get doing() { return this.skills.doing }
   /** @internal */ _fresh() { this.jumpsLeft = this.jumps - 1; this.rising = false; this.vyMax = 0 }
-  /** Jumps, if it can. height in metres. how is passed on to on('jump'): 'ground', 'air', 'wall' …. */
+  /** Jumps, if it can. how is passed on to on('jump'): 'ground', 'air', 'wall' …. */
   jumpUp(height = this.jumpHeight, how = 'ground') {
     if (height <= 0) return false; const m = this.mover
     this.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; this.lastGround = 1; this.rising = PRESSED.has(how); this.squash = 0.16; this.emit('jump', how); if (how !== 'stomp') this.g.sfx?.('jump', { at: this, volume: 0.5 }); return true
   }
-  /** A quick burst of speed: a dash, or a roll that cannot be hurt. */
+  /** A dash, or a roll that cannot be hurt. */
   dash(o: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number } = {}) {
     const d = o.dir ? _v.set(o.dir.x, 0, o.dir.z) : this.wish.lengthSq() > 0.01 ? _v.copy(this.wish) : _v.copy(this.forward); d.y = 0; if (d.lengthSq() < 1e-6) return false; d.normalize()
     const seconds = o.seconds ?? 0.42, speed = o.speed ?? Math.max(9, this.speed * 1.9); this.burst = { v: d.clone().multiplyScalar(speed), t: 0, total: seconds, drag: o.drag ?? 1.6 }; this.rooted = Math.max(this.rooted, seconds); if (o.safe) this.safe = Math.max(this.safe, o.safe)
@@ -345,9 +345,9 @@ export class Character extends Entity {
     if (d < 16 && !this._route && !this.parent && Q.name !== 'low' && !this.nerves?.clung) plantFeet(this, this.feet, dt)
   }
   /** @internal Breath, twitches, jolts and falls of realistic bodies. */ nerves?: Nerves
-  /** Only moves when nobody looks: stands frozen in one of ten strong poses, and comes whenever every player looks away. it.statue(), or it.statue({ speed: 6, damage: 50, caught: () => g.lose() }). Without a brain. */
+  /** Only moves when nobody looks: frozen in one of ten poses while a player sees it. it.statue({ speed: 6, damage: 50, caught: () => g.lose() }). Without a brain. */
   statue(o: StatueOptions = {}) { if (!this.nerves) fail(`${this.label}.statue(): only the realistic ones can do this.`, "Use g.character('real_frozen', …) or 'real_mannequin'."); makeStatue(this, this.nerves!, o); return this }
-  /** Creeps under the ceiling above it, or lets go and drops: it.cling(), it.cling(false). It hunts up there as it does on the ground, but strikes only when it is down. For real_crawler, real_pall, real_stilt. */
+  /** Creeps under the ceiling and hunts there, or drops: it.cling(false). Strikes only when down. For real_crawler, real_pall, real_stilt. */
   cling(on = true) { if (!this.nerves) fail(`${this.label}.cling(): only the realistic creatures can do this.`, "Use g.character('real_crawler', …), 'real_pall' or 'real_stilt'."); this.nerves!.hold(on); return this }
   /** Is it under the ceiling? */
   get clinging() { return !!this.nerves?.clinging }

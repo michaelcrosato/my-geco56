@@ -40,7 +40,7 @@ test('a room of any realistic place can be named in every other one, and a wrong
 test('no room swims in a colour, with power or without; red lamps take the place of the others', async () => {
   const s = await play(level('outpost', KINDS.outpost), { config: "look: 'horror'", sees: true, page: { width: 320, height: 180 } }); await s.run(0.3)
   const look = async (i) => { await s.eval((g, i) => { const r = g.state.l.rooms.find((r) => r.theme === i); g.camera.look([r.min.x + 0.8, 2.2, r.min.z + 0.8], [r.max.x, 1, r.max.z], 70); g.render.pipeline.cut?.() }, i); await s.run(1.5); const { data, info } = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }), m = [0, 0, 0]; for (let k = 0; k < data.length; k += info.channels) for (let c = 0; c < 3; c++) m[c] += data[k + c]; return m.map((v) => v * info.channels / data.length) }
-  for (const room of ['coldstore', 'genshed', 'comms', 'bunkroom']) { const c = await look(room), most = Math.max(...c); assert.ok(most > 8, `${room} is black`); assert.ok(Math.min(...c) > most * 0.5, `${room} swims in a colour: ${c.map(Math.round)}`) }
+  for (const room of ['coldstore', 'genshed', 'comms', 'messhut']) { const c = await look(room), most = Math.max(...c); assert.ok(most > 8, `${room} is black`); assert.ok(Math.min(...c) > most * 0.5, `${room} swims in a colour: ${c.map(Math.round)}`) }
   await s.eval((g) => { g.state.l.power = 0 }); await s.run(0.6); const d = await look('comms'); assert.ok(d[0] > 3, `red lamps burn: ${d.map(Math.round)}`); assert.equal(await s.eval((g) => g.state.l.light.isOut), true); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
