@@ -6,11 +6,11 @@ import { browser, DEVICES, mapStack, roomy } from './browser.mjs'
 import { sheets } from './sheet.mjs'
 import { rel } from './run.mjs'
 
-/** What the page shows just now. at: where to press next, in page pixels. */
+/** What the page shows just now. at: where to press next, in page pixels. film: one runs; skip: the button that ends it. */
 const STATE = `(() => {
   const a = window.__geco, g = a?.g; if (!g) return {}; const nav = g.ui?.nav, top = nav?.top, box = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, seen = (e) => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, h = document.elementFromPoint(x, y); return r.width > 0 && !!h && (e === h || e.contains(h)) }
-  const talk = [...document.querySelectorAll('.ui-talk:not(.pass):not(.out)')].at(-1), open = top && !top.loose ? [...top.el.querySelectorAll('.ui-btn.main:not(.off)'), ...(top.at && !top.at.matches('.off') ? [top.at] : []), ...top.el.querySelectorAll('[data-f]:not(.off):not([data-f=back])')].find(seen) : undefined, h = g.player?.entity, I = g.inputs
-  return { scene: g.sceneName, home: !!g.demo || g.sceneName === 'title', leaving: !!g.ui?.shell?.leaving, menu: !!top && !top.loose, talk: !!talk, at: open ? box(open) : talk ? box(talk.querySelector('[role=button]') ?? talk) : undefined, over: g.over, time: g.time, hero: h ? [h.pos.x, h.pos.y, h.pos.z] : null, moves: !!I?.usesMove, stick: I?.touchRects?.()[0], quality: g.render?.quality?.name }
+  const talk = [...document.querySelectorAll('.ui-talk:not(.pass):not(.out)')].at(-1), open = top && !top.loose ? [...top.el.querySelectorAll('.ui-btn.main:not(.off)'), ...(top.at && !top.at.matches('.off') ? [top.at] : []), ...top.el.querySelectorAll('[data-f]:not(.off):not([data-f=back])')].find(seen) : undefined, h = g.player?.entity, I = g.inputs, skip = document.querySelector('.g-bars[data-hint] button')
+  return { scene: g.sceneName, home: !!g.demo || g.sceneName === 'title', leaving: !!g.ui?.shell?.leaving, menu: !!top && !top.loose, talk: !!talk, at: open ? box(open) : talk ? box(talk.querySelector('[role=button]') ?? talk) : undefined, over: g.over, time: g.time, film: !!g.filming || !!g.player?.camera?.inShot, skip: g.filming && skip ? box(skip) : undefined, hero: h ? [h.pos.x, h.pos.y, h.pos.z] : null, moves: !!I?.usesMove, stick: I?.touchRects?.()[0], quality: g.render?.quality?.name }
 })()`
 /** A controller that the script can press, there from the start. */
 const PAD = `(() => { const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 }; navigator.getGamepads = () => { pad.timestamp = performance.now(); return [pad, null, null, null] }; window.__pad = { set(i, v) { pad.buttons[i] = { pressed: !!v, touched: !!v, value: v ? 1 : 0 } }, stick(x, y) { pad.axes[0] = x; pad.axes[1] = y } }; addEventListener('load', () => { const e = new Event('gamepadconnected'); e.gamepad = pad; dispatchEvent(e) }) })()`
@@ -24,21 +24,23 @@ async function one(built, file, device) {
     if (!ready) broken.push({ level: 'error', text: 'It did not start within a minute.' }); await sleep(1.5); shots.push({ png: await page.screenshot(), label: `${device}: ${start.toFixed(1)} s after opening` }); if (!ready) return { start, broken, asked, shots, did }
     let s = await state(), taps = 0; for (; taps < 10 && s.home; taps++) { if (s.at && !s.leaving) await press(s.at); await sleep(0.9 * slow); s = await state() }
     if (s.home) did.push(taps ? 'NOT past the title' : ''); else { did.push(`Play ${gamepad ? 'pressed with the controller' : d.touch ? 'tapped' : 'clicked'}`); await sleep(1); s = await state() }
-    let said = 0; for (let i = 0; i < 24 && !s.home && s.menu && !s.over; i++) { if (s.at) await press(s.at); said++; await sleep(0.35 * slow); s = await state() }
-    if (said) did.push(s.menu ? 'a dialogue or menu that does not end' : 'the first dialogue continued')
+    // A game may begin with words or with a film: it goes on as a player does, with what the screen offers or a button held down, and watches what cannot be skipped.
+    let said = 0, seen = 0; const hold = async () => { if (s.skip) await press(s.skip); else if (gamepad) { await page.evaluate(() => window.__pad.set(0, 1)); await sleep(1); await page.evaluate(() => window.__pad.set(0, 0)) } else if (!d.touch) { await page.keyboard.down('Space'); await sleep(1); await page.keyboard.up('Space') } else if (s.at) await press(s.at) }
+    const most = Date.now() + 60000 * slow, through = async () => { while (!s.home && !s.over && Date.now() < most) { if (s.menu) { if (said >= 24) return; if (s.at) await press(s.at); said++ } else if (s.film) { if (seen++ < 3) await hold() } else return; await sleep(0.35 * slow); s = await state() } }
+    await through(); if (said) did.push(s.menu ? 'a dialogue or menu that does not end' : 'the first dialogue continued'); if (seen) did.push(s.film ? 'a film that does not end within a minute' : 'the opening film passed')
     if (!s.home) {
       // Frames are counted by the page itself while something is held for three seconds.
-      const count = () => page.evaluate(() => new Promise((done) => { let n = 0; const t = performance.now(), f = () => { const p = performance.now() - t; if (p < 3000) { n++; requestAnimationFrame(f) } else done(n / p * 1000) }; requestAnimationFrame(f) })), frames = count(), from = s.hero; let far = 0
+      const count = () => page.evaluate(() => new Promise((done) => { let n = 0; const t = performance.now(), f = () => { const p = performance.now() - t; if (p < 3000) { n++; requestAnimationFrame(f) } else done(n / p * 1000) }; requestAnimationFrame(f) })), frames = count(); let from = s.hero, far = 0
       const watch = async (seconds) => { for (let i = 0; i < seconds * 5; i++) { await sleep(0.2); const n = await state(); if (n.hero && from) far = Math.max(far, Math.hypot(n.hero[0] - from[0], n.hero[1] - from[1], n.hero[2] - from[2])); s = n } }
       const c = s.stick, held = s.moves && (!d.touch || c), to = async (type, x, y) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
-      // Many rounds begin with a countdown or a bow: it tries again until something moves, or a quarter of a minute has gone.
+      // Many rounds begin with a countdown, a bow or a film of the game's own making: it tries again, now and then with a button held to skip, until something moves or the minute has gone.
       const names = gamepad ? 'the left stick' : d.touch ? 'the stick' : 'W and D'
-      if (!held) await watch(3); else for (let tries = 0; tries < 5 && (!tries || from && far <= 0.4 && !s.over); tries++) for (const [key, x, y] of [['KeyW', 0, -1], ['KeyD', 1, 0]]) {
-        if (s.menu && s.at) { await press(s.at); await sleep(0.4) }
+      if (!held) await watch(3); else for (let tries = 0; !tries || from && far <= 0.4 && !s.over && (tries < 5 || Date.now() < most); tries++) for (const [key, x, y] of [['KeyW', 0, -1], ['KeyD', 1, 0]]) {
+        if (far <= 0.4) { if (tries % 3 === 2 && key === 'KeyW') await hold(); if (s.menu || s.film) { await through(); from = s.hero; far = 0 } }
         if (gamepad) { await page.evaluate(([x, y]) => window.__pad.stick(x, y), [x, y]); await watch(1.4); await page.evaluate(() => window.__pad.stick(0, 0)) }
         else if (d.touch) { const cx = c.x + c.w / 2, cy = c.y + c.h / 2, r = c.w * 0.45; await to('touchStart', cx, cy); for (let i = 1; i <= 4; i++) await to('touchMove', cx + x * r * i / 4, cy + y * r * i / 4); await watch(1.4); await to('touchEnd') } else { await page.keyboard.down(key); await watch(1.4); await page.keyboard.up(key) }
       }
-      if (held) did.push(!from ? `${names} held` : far > 0.4 ? `${names} moved the player ${far.toFixed(0) === '0' ? far.toFixed(1) : far.toFixed(0)} m` : `${names.toUpperCase()} DID NOT MOVE THE PLAYER within 14 s`)
+      if (held) did.push(!from ? `${names} held` : far > 0.4 ? `${names} moved the player ${far.toFixed(0) === '0' ? far.toFixed(1) : far.toFixed(0)} m` : `${names.toUpperCase()} DID NOT MOVE THE PLAYER within a minute`)
       let fps = await frames; if (fps < 45) fps = Math.max(fps, await count()) // once more: shaders were still being made, or something else was busy
       shots.push({ png: await page.screenshot(), label: `${device}: in play` }); return { start, fps, broken: [...broken, ...await page.evaluate(() => (window.__geco.reports ?? []).map((x) => ({ ...x })))], asked, shots, did, soft: b.gpu === 'software' }
     }

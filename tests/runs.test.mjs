@@ -45,9 +45,9 @@ test('a stopped script tells its own line and the line of the game', async () =>
 test('tour shows the title, the panels, every level, pause, win and lose', async () => {
   const dir = make(LEVELS, DATA), { out, code } = await geco('tour', dir, '--quality', 'low'); assert.equal(code, 0, out); assert.match(out, /12 pictures/, out); assert.match(out, /Not shown: scene shop/); assert.ok(await pictures(path.join(dir, 'dist/shots/tour.jpg')) > 5e5)
 })
-test('build proves the file: offline, with a real click, keys and a finger', async () => {
-  const dir = make(LEVELS.replace('p.far &&', '30 &&'), DATA), file = path.join(dir, 'out', 'game.html'), { out, code } = await geco('build', dir, '--out', file); assert.equal(code, 0, out)
-  assert.match(out, /Opened offline \(computer\): title after [\d.]+ s, .*no errors, no requests\. Play clicked, W and D moved the player \d/); assert.match(out, /\(phone\).*Play tapped, the stick moved the player \d/); assert.ok(fs.existsSync(path.join(dir, 'dist/shots/build.jpg')))
+test('build proves the file: offline, with a real click, keys and a finger, after the film it begins with', async () => {
+  const dir = make(LEVELS.replace('p.far &&', '30 &&').replace("hero.on('death'", "void g.cutscene(async () => { await g.say('Ada', 'Long ago.'); await g.wait(40) }); hero.on('death'"), DATA), file = path.join(dir, 'out', 'game.html'), { out, code } = await geco('build', dir, '--out', file); assert.equal(code, 0, out)
+  assert.match(out, /Opened offline \(computer\): title after [\d.]+ s, .*no errors, no requests\. Play clicked, the opening film passed, W and D moved the player \d/); assert.match(out, /\(phone\).*Play tapped, the opening film passed, the stick moved the player \d/); assert.ok(fs.existsSync(path.join(dir, 'dist/shots/build.jpg')))
 })
 test('--each levels: every level, every mode without levels, each in its own scene; seeds as a range', async () => {
   const dir = make(`import { game } from 'geco'\ngame({ title: 'Modes', menu: { levels: ['one', { id: 'two', scene: 'cave' }], modes: ['story', { id: 'endless', levels: false }, { id: 'race', levels: 2, scene: 'track' }] }, play(g) { g.plane({ size: 9 }) }, scenes: { cave(g) { g.plane({ size: 9 }) }, track(g) { g.plane({ size: 9 }) } } })\n`)
