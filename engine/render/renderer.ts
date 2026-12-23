@@ -202,7 +202,7 @@ export class Render {
     const R = this.rects(); this.rigs.forEach((r, i) => { r.three.aspect = R[i][2] / R[i][3]; r.update(dt) })
     const small = this.rigs.some((r) => r.play > 0) // seen from above or from the side
     if (small) for (const p of this.g.players) { const e = p.entity as any; if (e?.alive && e.visible && !e.parent) this.halos.back(e._ob.position, e.height ?? 1.4, 0.34) } if (this.rigs[0].mode === 'group' && Array.isArray(this.rigs[0].target)) for (const e of this.rigs[0].target as any[]) if (e.alive && e.visible && !e.player) this.halos.back(e._ob.position, e.height ?? 1.4, 0.34)
-    this.halos.backed(); GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? 1.7 : 1, 5, dt)
+    this.halos.backed(); GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? this.g.boards?.length ? 2.8 : 1.7 : 1, 5, dt)
   }
   /** @internal */ draw(dt: number) {
     if (this.due.length && !this.warming) this.settle()

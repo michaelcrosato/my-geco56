@@ -1,5 +1,5 @@
 // Building and upgrading at places: prices, the ring of choices, scaffolding and dust, towers that aim, recoil and grow, selling.
-import { Mesh, Object3D, SphereGeometry, Vector3 } from 'three'
+import { Mesh, Object3D, Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Player } from '../input/input'
 import type { Turret, TurretOptions } from './defense'
@@ -11,6 +11,7 @@ import { Sculpture } from '../render/sculpt'
 import { Grid } from './grid'
 import type { Picker, WheelItem } from './choose'
 import { lean } from '../world/hamlet'
+import { arsenal } from './fray'
 import { STEPS, TOWERS, towerModel, type TowerName, type TowerPreset } from './towers'
 
 export type BuildModel = string | Sculpture | (() => any)
@@ -66,6 +67,7 @@ export class Built extends Entity {
 export class Builder {
   readonly kinds: Record<string, Kind> = {}; /** Everything that stands. */ readonly built: Built[] = []
   /** Set false while nobody may build. */ enabled = true
+  /** @internal more choices in the ring of a building, by other parts */ readonly extras: ((b: Built) => { item: WheelItem; run: (p: Player) => void } | undefined)[] = []
   private at = new Map<object, Built>(); private picker?: Picker; private coins?: Coins; readonly purse: string
   constructor(readonly g: Game, readonly o: BuilderOptions) {
     this.purse = o.purse ?? 'gold'; if (typeof g.state[this.purse] !== 'number') g.state[this.purse] = 150; const ids = Object.keys(o.kinds ?? {}); if (!ids.length) fail('g.builder() was given nothing to build.', "Example: g.builder({ kinds: { archer: {}, cannon: {}, frost: { cost: 60 } } }). Ready ones: " + Object.keys(TOWERS).join(', ') + '.')
@@ -97,21 +99,25 @@ export class Builder {
   /** Why this cannot be built here now, or ''. Money is not looked at. */
   refuses(site: any, id: string, p: Player = this.g.player): string { const k = this.kinds[id], no = k.o.needs?.(); if (no) return no; const c = this.o.can?.(site, id, p); return typeof c === 'string' ? c : c === false ? 'Not here' : '' }
   private spot(site: any, out: Vector3) { if (site instanceof Entity) return out.copy(site.pos).setY(site.pos.y + (site.data.top ?? 0)); return out.copy(site.pos ?? toVec(site as Place, _v)) }
-  private stats(s: Stage) { const t = s.turret; return [t?.damage && `${Math.round(t.damage)} damage`, t?.range && `reach ${+t.range.toFixed(1)}`, s.earns && `+${s.earns[0]} every ${s.earns[1]} s`, s.helps && `${Math.round((s.helps[1] - 1) * 100)}% faster`].filter(Boolean).join(' · ') }
-  private better(a: Stage, b: Stage) { const n = (x: number) => +x.toFixed(1), t = a.turret, u = b.turret, d = (w: string, x?: number, y?: number) => x && y && n(x) !== n(y) ? `${w} ${n(x)} → ${n(y)}` : ''; return [d('damage', t?.damage, u?.damage), d('per second', t?.rate, u?.rate), d('reach', t?.range, u?.range), d('coins', a.earns?.[0], b.earns?.[0]), a.helps && b.helps ? `${Math.round((b.helps[1] - 1) * 100)}% faster` : ''].filter(Boolean).slice(0, 3).join(' · ').replace(/^./, (c) => c.toUpperCase()) }
+  /** @internal its model, for pictures */ face(id: string) { const k = this.kinds[id]; return wheelModel(k.stages[0].make) as any }
+  /** What counts about a stage in two or three numbers, beside those of the next one. */
+  private facts(a: Stage, b?: Stage): WheelItem['facts'] {
+    const t = a.turret, u = b?.turret, n = (x: number) => x >= 10 ? Math.round(x) : +x.toFixed(1), out: NonNullable<WheelItem['facts']> = [], add = (w: string, x?: number, y?: number, unit = '') => { if (x !== undefined && x > 0) out.push({ label: w, now: n(x) + unit, ...(y !== undefined && n(y) !== n(x) ? { next: n(y) + unit } : {}) }) }
+    if (t?.damage) add('Damage a second', t.damage * (t.rate ?? 1), u?.damage && u.damage * (u.rate ?? 1)); add('Reach', t?.range ?? a.helps?.[0], u?.range ?? b?.helps?.[0], ' m'); if (a.earns) add('Coins a minute', a.earns[0] * 60 / a.earns[1], b?.earns && b.earns[0] * 60 / b.earns[1]); if (a.helps) add('Neighbours faster by', (a.helps[1] - 1) * 100, b?.helps && (b.helps[1] - 1) * 100, ' %'); return out
+  }
   /** Opens the ring for a plot, a cell or a building. The picker does this by itself. */
   async open(site: any, player?: Player): Promise<Built | undefined> {
-    const g = this.g, p = player ?? g.player, b = this.on(site); if (!this.enabled || g.over) return; const money = () => g.state[this.purse] as number, coin = this.o.coin ?? 'coin'
+    const g = this.g, p = player ?? g.player, b = this.on(site); if (!this.enabled || g.over || p.data.$rides) return; if (b?.data.$held) { b.data.$held(); return } const money = () => g.state[this.purse] as number, coin = this.o.coin ?? 'coin'
     if (!b) {
-      const id = await g.wheel(site instanceof Entity ? site : this.spot(site, new Vector3()), Object.values(this.kinds).map((k): WheelItem => ({ id: k.id, label: k.label, text: [k.text, this.stats(k.stages[0])].filter(Boolean).join(' '), icon: k.icon, model: k.icon && !k.like ? undefined : wheelModel(k.stages[0].make), cost: k.stages[0].cost, off: this.refuses(site, k.id, p) || undefined, reach: k.stages[0].turret?.range ?? k.stages[0].helps?.[0] })), { money, coin, player: p })
+      const id = await g.wheel(site instanceof Entity ? site : this.spot(site, new Vector3()), Object.values(this.kinds).map((k): WheelItem => ({ id: k.id, label: k.label, text: k.text, facts: this.facts(k.stages[0]), icon: k.icon, model: k.icon && !k.like ? undefined : wheelModel(k.stages[0].make), cost: k.stages[0].cost, off: this.refuses(site, k.id, p) || undefined, reach: k.stages[0].turret?.range ?? k.stages[0].helps?.[0] })), { money, coin, player: p })
       return id ? this.build(site, id, p) : undefined
     }
     const k = this.kinds[b.kind], now = k.stages[b.stage - 1], next = k.stages[b.stage], back = this.worth(b), items: WheelItem[] = []
-    if (next) items.push({ id: 'up', label: `${k.label} ${ROMAN[b.stage + 1] ?? b.stage + 1}`, text: next.text ?? this.better(now, next), model: wheelModel(next.make), ghost: false, cost: next.cost, off: b.ready ? undefined : 'Still building', reach: next.turret?.range ?? next.helps?.[0] })
-    if (b.gun && !k.o.turret?.pick) items.push({ id: 'aim', label: `Aims at the ${AIM[b.gun.o.pick]}`, text: 'Press to change', icon: 'crosshair', reach: now.turret?.range })
-    if (this.o.refund !== false) items.push({ id: 'sell', label: 'Sell', text: `Gives back ${back}.`, icon: 'coin', color: '#ffcf3f', cost: `+${back}`, hold: true }); if (!items.length) return b
-    const id = await g.wheel(b, items, { money, coin, player: p, reach: now.turret?.range ?? now.helps?.[0], title: `${k.label} ${k.stages.length > 1 ? ROMAN[b.stage] ?? b.stage : ''}` }); if (!b.alive) return
-    if (id === 'up') this.upgrade(b, p); else if (id === 'sell') this.sell(b, p); else if (id === 'aim') { const order = Object.keys(AIM) as (keyof typeof AIM)[]; b.gun!.o.pick = order[(order.indexOf(b.gun!.o.pick) + 1) % order.length]; g.hud.popup(b, `The ${AIM[b.gun!.o.pick]}`) } return b
+    if (next) items.push({ id: 'up', label: `${k.label} ${ROMAN[b.stage + 1] ?? b.stage + 1}`, text: next.text, facts: this.facts(now, next), model: wheelModel(next.make), ghost: false, cost: next.cost, off: b.ready ? undefined : 'Still building', reach: next.turret?.range ?? next.helps?.[0] })
+    if (b.gun && !k.o.turret?.pick) items.push({ id: 'aim', label: 'Target', text: `Aims at the ${AIM[b.gun.o.pick]}. Choose to change.`, icon: 'crosshair', reach: now.turret?.range })
+    const more = this.extras.map((f) => f(b)).filter((x) => !!x); items.push(...more.map((x) => x.item)); if (this.o.refund !== false) items.push({ id: 'sell', label: 'Sell', text: `Gives back ${back}.`, icon: 'coin', color: '#ffcf3f', cost: `+${back}`, hold: true }); if (!items.length) return b
+    const id = await g.wheel(b, items, { money, coin, player: p, reach: now.turret?.range ?? now.helps?.[0], title: `${k.label} ${k.stages.length > 1 ? ROMAN[b.stage] ?? b.stage : ''}`, facts: this.facts(now) }); if (!b.alive) return
+    const own = more.find((x) => x.item.id === id); if (own) own.run(p); else if (id === 'up') this.upgrade(b, p); else if (id === 'sell') this.sell(b, p); else if (id === 'aim') { const order = Object.keys(AIM) as (keyof typeof AIM)[]; b.gun!.o.pick = order[(order.indexOf(b.gun!.o.pick) + 1) % order.length]; g.hud.popup(b, `The ${AIM[b.gun!.o.pick]}`) } return b
   }
   /** Builds something and pays for it. Gives the building, or undefined if there is no room or money. */
   build(site: any, id: string, player?: Player, free = false): Built | undefined {
@@ -142,7 +148,7 @@ export class Builder {
     for (const n in L) b.rest[n + 'y'] = L[n]!.position.y, b.rest[n + 'z'] = L[n]!.position.z; b.tallNow = s.tall; if (!k.like && b.stage > 1 && !k.o.stages?.[b.stage - 2]?.model && typeof k.o.model !== 'function') root.add(adorn(g, b.stage, b.data.radius, k.color).copy())
   }
   private arm(b: Built, k: Kind, s: Stage) {
-    const was = b.gun, o = { rate: 1, damage: 10, pick: 'first' as const, ...arsenal(this.g, k, b), ...s.turret, ...(was ? { pick: was.o.pick } : {}) } as TurretOptions; if (!o.range) fail(`g.builder kinds.${k.id}: its turret has no range.`, `Give metres: turret: { range: 5, rate: 1, damage: 10 }.`)
+    const was = b.gun, o = { rate: 1, damage: 10, pick: 'first' as const, ...arsenal(this.g, k.like, k.color, s.tall, b), ...s.turret, ...(was ? { pick: was.o.pick } : {}) } as TurretOptions; if (!o.range) fail(`g.builder kinds.${k.id}: its turret has no range.`, `Give metres: turret: { range: 5, rate: 1, damage: 10 }.`)
     b.gun = b.turret({ muzzle: [0, s.tall, 0], ...o, turns: o.turns ?? false }); if (was) b.gun.total = was.total; else b.on('fire', () => { b.kick = 1 }); return b.gun
   }
   /** War banners lend speed to the towers around them. */
@@ -169,27 +175,6 @@ const keep = (g: Game, k: string, s: Sculpture) => { sculpts(g).set(k, s); retur
 const wheelModel = (make: Stage['make']): WheelItem['model'] => { const m = make(); return m instanceof Sculpture || typeof m === 'string' ? m : () => make() }
 const scaffold = (g: Game) => sculpts(g).get('$scaffold') ?? keep(g, '$scaffold', g.model((m) => { m.paint('#c9985a', 'wood'); m.around(4, 0.86, () => m.box(0.07, 1.75, 0.07, 0.01).at(0, 0.87)); for (const y of [0.5, 1.05, 1.6]) m.around(4, 0.61, () => m.box(1.25, 0.05, 0.08, 0.01).at(0, y)).turn(0, Math.PI / 4); m.around(4, 0.63, (i) => m.box(0.045, 1.35, 0.045, 0.01).turn(0, 0, i % 2 ? 0.7 : -0.7).at(0, 0.8)).turn(0, Math.PI / 4); m.paint('#e2b878', 'wood'); m.box(1.1, 0.04, 0.3, 0.01).at(0, 1.08, -0.66) }, { shape: 'none' }))
 const adorn = (g: Game, stage: number, r: number, color: string) => sculpts(g).get(`$adorn${stage}/${color}/${r}`) ?? keep(g, `$adorn${stage}/${color}/${r}`, g.model((m) => { const R = r * 0.98; m.paint(stage > 2 ? '#cfcac0' : '#a79f93', 'stone'); m.cylinder(R, 0.14, { top: R * 0.94, sides: 20 }).at(0, 0.05); if (stage > 2) { m.paint('gold'); m.ring(R * 0.97, 0.03).at(0, 0.13) } m.around(stage > 2 ? 4 : 2, R * 0.9, () => { m.paint('#6b4526', 'wood'); m.cylinder(0.025, 0.75).at(0, 0.45); m.paint('gold'); m.ball(0.045, 8).at(0, 0.84); m.paint(color, 'cloth'); m.plate([[0, 0], [0.3, -0.09], [0, -0.2]], 0.02, 0).at(0.02, 0.8) }) }, { shape: 'none' }))
-
-// ---- how the ready towers shoot ----
-function arsenal(g: Game, k: Kind, b: Built): Partial<TurretOptions> {
-  const ground = (e: any) => !e.is('flying'), S = b.stage, T = () => b.gun!, c = k.color
-  switch (k.like) {
-    case 'archer': return { shot: { speed: 21, r: 0.045, length: 0.8, color: '#ffe7ad', sfx: 'bow', fx: 'hit_spark', homing: 14 } }
-    case 'mage': return { shot: { speed: 12, r: 0.13, color: c, sfx: 'magic', fx: 'hit_magic', kind: 'magic', homing: 14 } }
-    case 'frost': return { shot: { speed: 14, r: 0.12, color: c, sfx: 'ice', fx: 'frost', kind: 'frost', homing: 14, afflict: ['slow', { seconds: 1.4 + S * 0.4 }] } }
-    case 'ballista': return { pick: 'strong', shot: { speed: 34, r: 0.09, length: 1.6, color: '#fff0c8', sfx: 'bow', fx: 'hit_crit', kind: 'pierce', pierce: S - 1, homing: 20 } }
-    case 'cannon': case 'mortar': return { can: ground, fire: (foe: any) => { const far = k.like === 'mortar', from = b.local(0, k.stages[S - 1].tall, 0), sec = Math.max(0.35, b.dist(foe) / (far ? 7 : 10)); g.fx('muzzle', from, { dir: foe.pos.clone().sub(from).normalize(), scale: far ? 1.1 : 0.9 }); g.sfx(far ? 'explosion_small' : 'shot_shotgun', { at: b, pitch: far ? 0.6 : 0.75, volume: 0.6 }); lob(g, from, foe, sec, far ? 3.4 : 1.1, 0.1 + S * 0.03, (at) => { g.explode(at, { r: far ? 1.7 + S * 0.2 : 1.15 + S * 0.2, damage: T().o.damage, push: 0, from: b, tag: T().o.at ?? 'enemy', fx: 'explosion_small', shake: far ? 0.12 : 0.05, sfx: far ? 'explosion' : 'explosion_small', light: S > 1 }) }) } }
-    case 'tesla': return { fire: (foe: any) => { const from = b.local(0, k.stages[S - 1].tall, 0); g.sfx('lightning', { at: b, volume: 0.45, pitch: 1.3 }); let at: any = from; const hit = new Set<any>(); for (let i = 0, e = foe; e && i < 2 + S; i++) { g.beam(at, e, { kind: 'lightning', color: c, seconds: 0.16, width: 0.13 }); hit.add(e); e.hurt(T().o.damage * 0.8 ** i, { from: b, kind: 'lightning' }); at = e; e = g.near(e, 2.4, T().o.at ?? 'enemy').find((x: any) => !hit.has(x)) } } }
-    case 'fire': return { can: ground, fire: () => { g.fx('pulse', [b.pos.x, b.pos.y + 0.25, b.pos.z], { color: c, scale: T().o.range / 3.4, shake: false, sfx: false }); g.sfx('flame', { at: b, volume: 0.4 }); for (const e of g.near(b, T().o.range, T().o.at ?? 'enemy')) if (ground(e)) { e.hurt(T().o.damage, { from: b, kind: 'fire' }); e.afflict('burn', { seconds: 2, damage: 2 + S * 2, from: b }) } } }
-  } return {}
-}
-let ball: SphereGeometry | undefined
-/** A shell in a high arc. It lands where the foe will be. */
-export function lob(g: Game, from: Vector3, foe: any, seconds: number, high: number, r: number, land: (at: Vector3) => void) {
-  const to = foe.pos.clone() as Vector3; if (foe._route) { const f = foe._route, a = f.r.at(foe.along + (f.o.speed ?? 2) * foe.haste * foe._slow * seconds); to.copy(a.pos) } else to.addScaledVector(foe.vel, seconds)
-  const m = new Mesh(ball ??= new SphereGeometry(1, 14, 10), g.mat({ color: '#2f3238', rough: 0.5 })), start = g.time; m.scale.setScalar(r); m.castShadow = true; m.userData.noCollide = true; g.scene.add(m); m.position.copy(from)
-  const off = g.frame(() => { const k = clamp((g.time + g.alpha / 60 - start) / seconds); m.position.lerpVectors(from, to, k); m.position.y += Math.sin(k * Math.PI) * high; if (fxRng.next() < 0.4) g.fx('puff', m.position, { scale: 0.12, sfx: false, light: false }) }); g.after(seconds, () => { off(); m.removeFromParent(); land(to) })
-}
 
 // ---- money that flies ----
 /** Coins leap from where they were won to the counter on the display. */

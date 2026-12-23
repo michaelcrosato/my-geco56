@@ -16,6 +16,7 @@ export type { BuilderOptions, BuildKindOptions, BuildModel, BuildStageOptions } 
 export { Siege } from './siege'
 export type { FoeName, FoeOptions, SiegeOptions, SiegePowerOptions, SiegeWaveOptions } from './siege'
 export type { TowerName } from './towers'
+export type { GiantOptions, RideOptions, StormOptions, TrainOptions, Wonder } from './wonders'
 export interface RoadOptions {
   /** Metres. Default 1.6. */ width?: number
   /** A colour or a library material. */ mat?: MaterialLike
@@ -44,7 +45,7 @@ export interface TurretOptions {
 export interface Turret { o: Required<Pick<TurretOptions, 'range' | 'rate' | 'damage' | 'pick'>> & TurretOptions; target?: Entity; cool: number; /** Damage done so far. */ total: number; paused: boolean; /** Times as fast, lent by war banners. Default 1. */ boost: number }
 /** A smooth line through places. Things can follow it and it can be drawn as a road. */
 export class Route {
-  readonly length: number; private pts: Vector3[] = []; private ds: number[] = []
+  length: number; /** @internal the line itself, about four points a metre: bend() moves them */ readonly pts: Vector3[] = []; private ds: number[] = []
   constructor(readonly g: Game, places: Place[], readonly closed = false) {
     if (!Array.isArray(places) || places.length < 2) fail('A route needs at least two places.', 'Example: g.route([[-10, 0], [0, 3], [10, 0]]).')
     const P = places.map((p) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z), 'g.route')), n = P.length, at = (i: number) => closed ? P[(i + n) % n] : P[clamp(i, 0, n - 1)], flat = places.map((p) => Array.isArray(p) && p.length === 2)
@@ -56,6 +57,15 @@ export class Route {
   at(d: number, out = { pos: new Vector3(), dir: new Vector3() }) {
     if (this.closed) d = ((d % this.length) + this.length) % this.length; else d = clamp(d, 0, this.length); let lo = 0, hi = this.ds.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; this.ds[m] <= d ? lo = m : hi = m }
     const a = this.pts[lo], b = this.pts[hi], t = (d - this.ds[lo]) / (this.ds[hi] - this.ds[lo] || 1); out.pos.lerpVectors(a, b, t); out.dir.copy(b).sub(a).normalize(); return out
+  }
+  /**
+   * @internal Moves the line to other points, one for each it has. Whoever follows it goes along with the ground under his feet.
+   * Gives back where a distance on the old line lies on the new one.
+   */
+  bend(to: Vector3[]): (d: number) => number {
+    const old = this.ds.slice(), P = this.pts; for (let i = 0; i < P.length; i++) P[i].copy(to[i]); let d = 0; for (let i = 1; i < P.length; i++) this.ds[i] = d += P[i].distanceTo(P[i - 1]); this.length = d
+    const map = (x: number) => { let lo = 0, hi = old.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; old[m] <= x ? lo = m : hi = m } return this.ds[lo] + (this.ds[hi] - this.ds[lo]) * clamp((x - old[lo]) / (old[hi] - old[lo] || 1)) }
+    for (const e of this.g.entities) if (e._route?.r === this) e.along = map(e.along); return map
   }
   /** How far along the closest point to a place is, and how far away the place is. */
   near(p: Place) { const v = toVec(p); let best = 0, bd = Infinity; for (let i = 0; i < this.pts.length; i++) { const q = this.pts[i], d = (q.x - v.x) ** 2 + (q.z - v.z) ** 2; if (d < bd) { bd = d; best = i } } return { d: this.ds[best], dist: Math.sqrt(bd) } }
@@ -75,7 +85,7 @@ declare module '../core/entity' {
     /** Metres travelled along its route. */ along: number
     /** Multiplies its speed on a route: 0.5 is slowed, 0 is held. */ haste: number
     /** Shoots at what comes near. */ turret(o: TurretOptions): Turret
-    /** @internal */ _route?: { r: Route; o: FollowOptions }; _turret?: Turret
+    /** @internal */ _route?: { r: Route; o: FollowOptions }; _turret?: Turret; _reel?: number
   }
 }
 declare module '../game' {
@@ -102,8 +112,8 @@ export const defensePlugin: Plugin = {
     prey.clear(); for (const e of g.entities) {
       const f = e._route
       if (f?.r && e.alive) {
-        e.along += (f.o.speed ?? 2) * e.haste * e._slow * dt; const end = !f.r.closed && e.along >= f.r.length, a = f.r.at(e.along, _at); const s = f.o.side ?? 0, x = a.pos.x - a.dir.z * s, z = a.pos.z + a.dir.x * s
-        const v = (f.o.speed ?? 2) * e.haste * e._slow; e.pos.set(x, a.pos.y + (f.o.height ?? 0), z); e.vel.set(a.dir.x * v, 0, a.dir.z * v); if (v > 0.01) e.yaw = dampAngle(e.yaw, yawOf(a.dir.x, a.dir.z), 9, dt); if (end) { e._route = undefined; e.vel.set(0, 0, 0); f.o.done?.(e) }
+        const v = (f.o.speed ?? 2) * e.haste * e._slow * (g.time < (e._reel ?? 0) ? 0.12 : 1) /* a hard blow holds it for a moment */; e.along += v * dt; const end = !f.r.closed && e.along >= f.r.length, a = f.r.at(e.along, _at); const s = f.o.side ?? 0, x = a.pos.x - a.dir.z * s, z = a.pos.z + a.dir.x * s
+        e.pos.set(x, a.pos.y + (f.o.height ?? 0), z); e.vel.set(a.dir.x * v, 0, a.dir.z * v); if (v > 0.01) e.yaw = dampAngle(e.yaw, yawOf(a.dir.x, a.dir.z), 9, dt); if (end) { e._route = undefined; e.vel.set(0, 0, 0); f.o.done?.(e) }
       }
       const t = e._turret; if (!t || !e.alive || t.paused) continue; t.cool -= dt
       const o = t.o, tag = o.at ?? 'enemy', ok = (x: Entity) => x.alive && (!o.can || o.can(x)) && Math.hypot(x.pos.x - e.pos.x, x.pos.z - e.pos.z) <= o.range

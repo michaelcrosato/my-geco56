@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, type Color, Mesh, MeshStandardMaterial
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
-import { clamp, noise2, Rng, smooth, toColor, toVec, type Place } from '../core/math'
+import { clamp, fxRng, noise2, Rng, smooth, toColor, toVec, type Place } from '../core/math'
 import { GLOBALS } from '../render/chunks'
 import { Route } from '../kit/defense'
 import { Plants } from './plants'
@@ -81,7 +81,7 @@ export class Board {
     const pr = o.plot ?? 0.8, plots = (typeof o.plots === 'number' ? this.find(o.plots, pr) : o.plots ?? []).map((p) => { const v = toVec(p, new Vector3()); return { x: v.x, z: v.z } }); this.lots = plots.map((p) => ({ ...p, r: pr }))
     plots.forEach((p, i) => { const near = Math.min(99, ...this.routes.map((r) => r.near([p.x, p.z]).dist)); if (near < this.width / 2 + pr * 0.6) warn(`g.board(): plot ${i + 1} at [${p.x}, ${p.z}] lies on a road.`, `Move it at least ${(this.width / 2 + pr).toFixed(1)} m from the middle of the road.`); if (this.toWater(p.x, p.z) < pr * 0.5) warn(`g.board(): plot ${i + 1} at [${p.x}, ${p.z}] lies in the water.`, 'Move the plot or the stream.'); if (Math.abs(p.x) > w / 2 - pr || Math.abs(p.z) > d / 2 - pr) warn(`g.board(): plot ${i + 1} at [${p.x}, ${p.z}] hangs over the edge.`, `The board reaches from [${-w / 2}, ${-d / 2}] to [${w / 2}, ${d / 2}].`) })
     for (const r of this.routes) for (const [d0, s] of [[0, 1], [r.length, -1]]) { let d = d0; while (Math.abs(d - d0) < r.length / 3 && this.toEdge(r.at(d).pos.x, r.at(d).pos.z) < 0.95) d += s * 0.1; this.ends.push(r.at(d).pos.clone()) }
-    const top = this.land(); g.add(top, { body: 'static', shape: 'mesh' } as any); g.terrainHeight = (x, z) => this.height(x, z)
+    const top = this.ground = this.land(); g.add(top, { body: 'static', shape: 'mesh' } as any); g.terrainHeight = (x, z) => this.height(x, z)
     if (this.pools.length || this.streams.length || this.edge === 'sea') this.lake(); if (this.edge === 'table') { plinth(this); this.lay = table(this, g.render.quality.name === 'low' ? mood.table.slice(0, 3) : mood.table, () => this.turned); const name = o.name ?? this.title(); if (name) this.brass = plate(this, String(name)); this.brass?.(false) } else if (o.name) warn(`g.board({ name }) is engraved on the plate of a table, but the edge is '${this.edge}'.`, "Add edge: 'table', or leave the name out."); if (this.edge === 'clouds') this.puffs()
     if (this.edge === 'table' || this.edge === 'clouds') { this.rim(); falls(this, this.streams, o.stream ?? 1.7, this.edge === 'table' ? TABLE_Y : -5.5) }
     this.bridges(); for (const p of this.lots) this.plots.push(this.site(p.x, p.z, pr))
@@ -120,9 +120,9 @@ export class Board {
   private strew(k: number) {
     const g = this.g, low = g.render.quality.name === 'low', [w, d] = this.size, out = this.edge === 'land' ? 5 : 0, area = (w + out * 2) * (d + out * 2) / 100; if (k <= 0) return
     this.mood.strew.forEach(([make, per, need, size], j) => { const n = Math.round(per * area * k * (low ? 0.16 : 1.25)); if (n < 1) return; const P = new Puppets(g, g.model((m) => make(lean(m, true), this.craft), { shade: 0.55, shape: 'none' }).copy(), n, !low && need > 0.22)
-      for (let i = 0, t = 0; i < n && t < n * 12; t++) { const x = this.rng.range(-w / 2 - out, w / 2 + out), z = this.rng.range(-d / 2 - out, d / 2 + out), v = noise2(x * 0.55 + j * 9, z * 0.55, 40 + j); if (v < (need < 0.3 ? -0.05 : -0.3) && this.rng.next() < 0.8) continue; if (this.room(x, z) < need || !this.plants.free(x, z, need * 0.7) || this.small.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + need * 0.8)) continue; P.add(x, this.height(x, z) - 0.015, z, { yaw: this.rng.range(-0.7, 0.7) + (need < 0.3 ? t : 0), scale: size * this.rng.range(0.8, 1.25) }); this.small.push([x, z, need * 0.8]); i++ } P.draw() })
+      for (let i = 0, t = 0; i < n && t < n * 12; t++) { const x = this.rng.range(-w / 2 - out, w / 2 + out), z = this.rng.range(-d / 2 - out, d / 2 + out), v = noise2(x * 0.55 + j * 9, z * 0.55, 40 + j); if (v < (need < 0.3 ? -0.05 : -0.3) && this.rng.next() < 0.8) continue; if (this.room(x, z) < need || this.toRoad(x, z) < 2.4 * this.rng.next() || !this.plants.free(x, z, need * 0.7) || this.small.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + need * 0.8)) continue; P.add(x, this.height(x, z) - 0.015, z, { yaw: this.rng.range(-0.7, 0.7) + (need < 0.3 ? t : 0), scale: size * this.rng.range(0.8, 1.25) }); this.small.push([x, z, need * 0.8]); this.litter.push([P, i]); i++ } P.draw() })
   }
-  private small: [number, number, number][] = []
+  private small: [number, number, number][] = []; private litter: [Puppets, number][] = []; private ground?: Mesh; private field?: GrassField
   private tails: Vector3[][] = []; /** The roads as x, z, x, z …, a quarter of a metre apart. */ private lines: Float32Array[] = []
   /** @internal somebody else tells the time */ clock = false
   private lots: { x: number; z: number; r: number }[] = []
@@ -155,6 +155,45 @@ export class Board {
     return y
   }
 
+  // ---- a road that moves ----
+  /**
+   * @internal A bend this road could take instead, with a point for each of its own: clear of plots, houses, water, the edge and all roads. Undefined where there is no room.
+   * far: metres it moves at most. The widest swing between from and to (shares of its length) wins.
+   */
+  detour(route: Route, far = 3.4, from = 0.16, to = 0.84): Vector3[] | undefined {
+    const P = route.pts, n = P.length, half = this.width / 2, i0 = Math.floor(n * from), i1 = Math.floor(n * to), out = new Vector3(), side = new Vector3(); let best: Vector3[] | undefined, most = 0
+    const others = this.routes.filter((r) => r !== route).flatMap((r) => r.pts.filter((_, i) => i % 4 === 0)), own = P.filter((_, i) => i % 3 === 0)
+    for (const wide of [0.11, 0.15, 0.2]) for (let c = i0 + n * wide; c <= i1 - n * wide; c += n * 0.03) for (const s of [1, -1]) for (const k of [1, 0.8, 0.6, 0.45]) {
+      const a = Math.round(c - n * wide), b = Math.round(c + n * wide), amp = far * k; if (amp * (b - a) <= most) continue; let ok = true; const line: Vector3[] = []
+      for (let i = a; i <= b && ok; i++) {
+        const u = (i - a) / (b - a), w = Math.sin(u * Math.PI) ** 1.4 * amp * s, p = P[i], q = P[Math.min(n - 1, i + 1)], o = P[Math.max(0, i - 1)]; side.set(q.z - o.z, 0, o.x - q.x).normalize(); out.copy(p).addScaledVector(side, w); line.push(out.clone()); if (i % 2 || Math.abs(w) < 0.05) continue; const { x, z } = out
+        if (this.toEdge(x, z) < half + 0.7 || this.lots.some((l) => Math.hypot(l.x - x, l.z - z) < l.r + half + 0.08) || this.ends.some((l) => Math.hypot(l.x - x, l.z - z) < 2.2) || this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + half) || (this.o.free ?? []).some((f) => Math.hypot(f[0] - x, f[1] - z) < f[2] + half) || (this.toWater(x, z) < half + 0.15 && Math.abs(w) > 0.12)) ok = false
+        else if (others.some((q) => Math.hypot(q.x - x, q.z - z) < this.width + 0.4) || own.some((q, j) => (j * 3 < a - 8 || j * 3 > b + 8) && Math.hypot(q.x - x, q.z - z) < this.width + 0.5)) ok = false
+      }
+      // No kinks: a bend that is tighter than the road is wide would fold over itself.
+      if (ok) for (let i = 3; i < line.length - 3 && ok; i++) { const u = line[i - 3], v = line[i], w = line[i + 3], d = Math.abs(Math.atan2(v.x - u.x, v.z - u.z) - Math.atan2(w.x - v.x, w.z - v.z)); if (Math.min(d, Math.PI * 2 - d) > 0.75) ok = false }
+      if (ok) { most = amp * (b - a); best = P.map((p, i) => i >= a && i <= b ? line[i - a] : p.clone()) }
+    } return best
+  }
+  /** @internal The road lies along other points from now on: rules at once, the ground as it is drawn with paint(). Trees in the way fall. */
+  reroute(route: Route, to: Vector3[]) {
+    const k = this.routes.indexOf(route), l = this.lines[k], n = l.length / 2 - 1, map = route.bend(to); for (let i = 0; i <= n; i++) { route.at(i / n * route.length, _at); l[i * 2] = _at.pos.x; l[i * 2 + 1] = _at.pos.z } for (const p of route.pts) p.y = this.height(p.x, p.z)
+    this.plants.cut((t) => { const hit = !!t.item && this.toRoad(t.x, t.z) < Math.min(0.3, t.r * 0.5); if (hit && fxRng.next() < 0.6) this.g.fx('puff', [t.x, this.height(t.x, t.z) + 0.3, t.z], { scale: 0.5, sfx: false, color: this.pal.grass[0] }); return hit }); return map
+  }
+  /** @internal Draws the ground, the grass and the small things as the roads lie now, inside a box. last: with all that takes longer. */
+  paint(x0: number, z0: number, x1: number, z1: number, last = false) {
+    const geo = this.ground?.geometry; if (!geo) return; const P = geo.attributes.position as BufferAttribute, I = geo.attributes.aInfo as BufferAttribute, slab = this.edge !== 'sea' && this.edge !== 'land'
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (x < x0 || x > x1 || z < z0 || z > z1 || (slab && I.getW(i) > 0)) continue; I.setX(i, Math.min(9, this.toRoad(x, z))); P.setY(i, this.height(x, z)) } P.needsUpdate = I.needsUpdate = true
+    const drawn = new Set<Puppets>(); for (const [p, i] of this.litter) { const q = p.list[i]; if (q.x < x0 || q.x > x1 || q.z < z0 || q.z > z1) continue; const seen = this.toRoad(q.x, q.z) > 0.05; if (seen !== q.seen) { q.seen = seen; drawn.add(p) } } for (const p of drawn) p.draw()
+    if (!last) return; geo.computeVertexNormals(); this.plants.settle((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2)
+    const f = this.field?.source; if (f) { const tex = f.uniforms.tMask.value, N = tex.image.width, step = f.half * 2 / (N - 1), a = tex.image.data as Uint8Array; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = -f.half + i * step, z = -f.half + j * step; if (x < x0 || x > x1 || z < z0 || z > z1) continue; const k = (j * N + i) * 4; a[k + 2] = a[k + 3] = Math.round(255 * smooth(0.04, 0.3, this.room(x, z))) } tex.needsUpdate = true }
+  }
+
+  /** @internal Is there a plot, a house or an end of a road within r of this place? */
+  blocked(x: number, z: number, r: number) { return this.lots.some((l) => Math.hypot(l.x - x, l.z - z) < l.r + r) || this.ends.some((l) => Math.hypot(l.x - x, l.z - z) < 1.3 + r) || this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r * 0.7) }
+  /** @internal Clears a strip: no trees and small things on it, now and later. */
+  clearWay(line: [number, number][], r: number) { const off = (x: number, z: number) => { let d = 99; for (let i = 0; i + 1 < line.length; i++) { const [ax, az] = line[i], [bx, bz] = line[i + 1], ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)) } return d }; this.plants.cut((t) => !!t.item && off(t.x, t.z) < r + t.r * 0.6); const drawn = new Set<Puppets>(); for (const [p, i] of this.litter) { const q = p.list[i]; if (off(q.x, q.z) < r) { q.seen = false; drawn.add(p) } } for (const p of drawn) p.draw() }
+
   // ---- making it ----
   private land(): Mesh {
     const [w, d] = this.size, out = this.edge === 'sea' ? 1.6 : this.edge === 'land' ? 30 : 0, step = Math.max(0.26, Math.sqrt(w * d) / 90), axis = (half: number) => { const a: number[] = [], n = Math.ceil(half * 2 / step); for (let i = 0; i <= n; i++) a.push(-half + i / n * half * 2); if (out > 3) for (let q = step, x = half; x < half + out;) { q *= 1.28; x += q; a.push(x); a.unshift(-x) } else if (out) for (let x = step; x <= out + 0.01; x += step) { a.push(half + x); a.unshift(-half - x) } return a }
@@ -182,7 +221,7 @@ export class Board {
       base.call(this, s, r); Object.assign(s.uniforms, u)
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vBoard;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vBoard = position;')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vInfo; varying vec3 vBoard; uniform vec3 uG1, uG2, uP1, uP2, uS1, uS2, uRock, uSand, uM1, uM2, uL1, uL2, uL3, uGlow, uHot; uniform vec4 uMix, uMore, uLamp[14]; uniform float uTicks; float gBump = 0.0, gWet = 0.0, gHot = 0.0;
+varying vec4 vInfo; varying vec3 vBoard; uniform vec3 uG1, uG2, uP1, uP2, uS1, uS2, uRock, uSand, uM1, uM2, uL1, uL2, uL3, uGlow, uHot; uniform vec4 uMix, uMore, uLamp[14]; uniform float uTicks; float gBump = 0.0, gWet = 0.0, gHot = 0.0, gRoad = 0.0;
 float bH( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
 float bN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( bH( i ), bH( i + vec2( 1, 0 ) ), f.x ), mix( bH( i + vec2( 0, 1 ) ), bH( i + 1.0 ), f.x ), f.y ); }
 float bF( vec2 p ) { return bN( p ) * 0.5 + bN( p * 2.1 + 7.0 ) * 0.3 + bN( p * 4.3 + 3.0 ) * 0.2; }
@@ -197,10 +236,12 @@ float bS( float a, float b, float v ) { float w = fwidth( v ); return smoothstep
     if ( uMore.y > 0.0 ) { gWet = uMore.y * smoothstep( 0.62, 0.68, bF( p * 0.7 + 61.0 ) + ( fine - 0.5 ) * 0.08 ); col = mix( col, uS2 * vec3( 0.55, 0.62, 0.55 ), gWet * 0.85 ); }
     if ( uMix.z > 0.0 ) { vec2 q = p * 6.5 + ( mid - 0.5 ) * 1.4; vec2 l = bC( q ), l2 = bC( q * 1.37 + 40.0 ); float many = uMix.z * ( 0.35 + 1.3 * smoothstep( 0.35, 0.7, bF( p * 0.6 + 77.0 ) ) ), h = fract( l.y * 37.0 ), h2 = fract( l2.y * 37.0 ); col = mix( col, h < 0.36 ? uL1 : h < 0.7 ? uL2 : uL3, ( 1.0 - bS( 0.27, 0.27, l.x ) ) * step( 1.0 - many, l.y ) * 0.92 ); col = mix( col, h2 < 0.36 ? uL2 : h2 < 0.7 ? uL3 : uL1, ( 1.0 - bS( 0.24, 0.24, l2.x ) ) * step( 1.0 - many * 0.8, l2.y ) * 0.92 ); }
     if ( uMore.z > 0.0 ) { vec3 e = bE( p * 0.36 + ( vec2( mid, fine ) - 0.5 ) * 0.42 ); float where = smoothstep( 0.46, 0.62, bF( p * 0.33 + 23.0 ) ), beat = 0.75 + 0.25 * sin( uTicks * 1.3 + big * 9.0 ); gHot = ( 1.0 - smoothstep( 0.008, 0.028 + 0.03 * where, e.x ) ) * where * beat; col *= 1.0 - 0.45 * where * ( 1.0 - smoothstep( 0.03, 0.12, e.x ) ); gHot += 0.16 * where * beat * ( 1.0 - smoothstep( 0.0, 0.2, e.x ) ); } }
+  float quiet = ( 1.0 - smoothstep( 0.5, 2.7, min( vInfo.x, 9.0 ) + ( mid - 0.5 ) * 0.7 ) ) * step( vInfo.w, 0.0004 ); { vec3 even = mix( uG1, uG2, 0.42 + 0.2 * ( big - 0.5 ) ); even = mix( vec3( dot( even, vec3( 0.3, 0.55, 0.15 ) ) ), even, 0.8 ) * ( 0.8 + 0.1 * fine ); col = mix( col, even, quiet * 0.84 ); gHot *= 1.0 - quiet; gWet *= 1.0 - quiet * 0.8; } // calm beside the road, rich towards the edge
   float wob = ( bN( p * 2.3 ) - 0.5 ) * ${toy ? '0.1' : '0.2'} + ( fine - 0.5 ) * ${toy ? '0.0' : '0.16'}, road = vInfo.x + wob, wet = vInfo.y + wob * 0.6;
   // a trodden border, the road itself, ruts and pebbles in it
   float rd = 1.0 - bS( 0.0, 0.0, road ); vec3 pc = mix( uP2, uP1, ${toy ? 'bS( 0.1, 0.1, -road )' : 'smoothstep( 0.0, 0.3, -road )'} ); pc *= ${toy ? '0.78 + 0.26 * mid + 0.16 * fine' : '0.8 + 0.38 * fine'}; { float c = abs( abs( vInfo.x + ${half} ) - 0.3 ); pc *= 1.0 - ${toy ? '0.2' : '0.12'} * exp( -c * c * 260.0 ) * smoothstep( 0.2, 0.6, bN( p * 0.8 + 5.0 ) + 0.2 ); } vec2 peb = bC( p * ${toy ? '3.1' : '4.0'} ); if ( uMix.w > 0.0 ) { vec3 e = bE( p * 2.5 ); float gap = bS( 0.07, 0.11, e.x ), on = uMix.w * smoothstep( 0.02, 0.2, -road + ( e.y - 0.5 ) * 0.2 ); pc = mix( pc, mix( uP2 * 0.62, mix( uP1, uP2, e.y * 0.75 ) * ( 0.88 + 0.3 * fine + 0.12 * ( 1.0 - e.z ) ), gap ), on ); } float pb = ( 1.0 - bS( ${toy ? '0.17' : '0.2'}, ${toy ? '0.17' : '0.24'}, peb.x ) ) * step( ${toy ? '0.6' : '0.55'}, peb.y ); pc = mix( pc, mix( uP2, uRock, 0.35 ) * ( 0.9 + peb.y * 0.3 ), pb * 0.75 * ( 1.0 - uMix.w ) );
-  col = mix( col, ${toy ? 'uG1 * vec3( 0.55, 0.6, 0.45 )' : 'uG1 * 0.72'}, ( 1.0 - smoothstep( 0.0, ${toy ? '0.24' : '0.3'}, road ) ) * ${toy ? '0.85' : '0.6'} ); col = mix( col, pc, rd ); gBump = pb * rd;
+  pc = mix( pc, uP1 * ( 0.94 + 0.12 * fine ), 0.45 ); pc = mix( pc, uP1 * 1.12, ( 1.0 - smoothstep( 0.05, 0.09, abs( road + 0.1 ) ) ) * 0.5 ); gRoad = rd;
+  col = mix( col, ${toy ? 'uG1 * vec3( 0.42, 0.45, 0.36 )' : 'uG1 * 0.55'}, ( 1.0 - smoothstep( 0.0, ${toy ? '0.26' : '0.32'}, road ) ) * ${toy ? '0.9' : '0.7'} ); col = mix( col, pc, rd ); gBump = pb * rd;
   float sand = 1.0 - bS( 0.24, 0.26, min( wet, 9.0 ) ); col = mix( col, uSand * ( 0.92 + 0.14 * fine ), sand * ( 1.0 - rd ) );
   vec3 gn = normalize( cross( dFdx( vBoard ), dFdy( vBoard ) ) ); float slope = 1.0 - abs( gn.y );
   col = mix( col, mix( uRock, uS1, 0.35 ) * ( 0.75 + 0.5 * mid ), bS( 0.28, 0.34, slope + ( fine - 0.5 ) * 0.1 ) * ( 1.0 - rd ) * step( vInfo.w, 0.5 ) );
@@ -210,9 +251,10 @@ float bS( float a, float b, float v ) { float w = fwidth( v ); return smoothstep
     col = mix( side, uG1 * 0.92, bS( -0.17, -0.17, vBoard.y + ( bN( vec2( a * 5.0, 1.0 ) ) - 0.5 ) * 0.14 ) ); }
   gHot *= ( 1.0 - rd ) * step( vInfo.w, 0.0004 ); gWet *= 1.0 - rd; col = mix( col, uHot, clamp( gHot, 0.0, 1.0 ) ); diffuseColor.rgb = col; }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.16, gWet );').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-{ totalEmissiveRadiance += uHot * gHot * 2.2; float l = 0.0; for ( int i = 0; i < 14; i++ ) { if ( uLamp[ i ].z <= 0.0 ) break; float d = length( vBoard.xz - uLamp[ i ].xy ) / uLamp[ i ].z; l += pow( max( 0.0, 1.0 - d ), 1.7 ); } totalEmissiveRadiance += diffuseColor.rgb * uGlow * min( l, 1.4 ) * uMore.w * 0.8; }`)
+{ totalEmissiveRadiance += uHot * gHot * 1.7 + diffuseColor.rgb * gRoad * ( 0.04 + 0.3 * uMore.w ); // by night the road still shows
+  float l = 0.0; for ( int i = 0; i < 14; i++ ) { if ( uLamp[ i ].z <= 0.0 ) break; float d = length( vBoard.xz - uLamp[ i ].xy ) / uLamp[ i ].z; l += pow( max( 0.0, 1.0 - d ), 1.7 ); } totalEmissiveRadiance += diffuseColor.rgb * uGlow * min( l, 1.4 ) * uMore.w * 0.8; }`)
     }
-    m.customProgramCacheKey = () => `geco-board2-${this.style}`; this.g.onEnd(() => m.dispose()); return m
+    m.customProgramCacheKey = () => `geco-board3-${this.style}`; this.g.onEnd(() => m.dispose()); return m
   }
 
   /** Pond, stream and sea in one sheet; its colours and foam follow the distance to the shore. */
@@ -269,33 +311,38 @@ float wR( vec2 p ) { float t = uTicks * 0.5; return wN( p * 1.7 + vec2( t, t * 0
       for (let i = 0, tries = 0; i < n && tries < n * 14; tries++) {
         const x = rng.range(-w / 2 - reach, w / 2 + reach), z = rng.range(-d / 2 - reach * 0.6, d / 2 + reach), out = this.toEdge(x, z), grove = noise2(x * 0.33 + 40, z * 0.33, 11), name = rng.pick(names), s = (SCALE[name] ?? (tall ? 0.23 : 0.42)) * rng.range(0.82, 1.22) * (land && out < -1 ? 1.25 : 1), room = this.room(x, z), front = land && z < -d / 2 + 0.5
         if (tall ? grove < 0.05 && rng.next() < 0.75 : rng.next() < 0.3) continue; if (front && tall && z > -d / 2 - 3) continue
-        const need = tall ? 0.75 : 0.28; if (room < need || (tall && this.hides(x, z))) continue; if (!this.plants.free(x, z, tall ? 0.5 : 0.22)) continue
+        const need = tall ? 0.95 : 0.34; if (room < need || (tall && this.hides(x, z))) continue; if (this.toRoad(x, z) < (tall ? 2.6 : 1.9) * rng.next() + (tall ? 0.7 : 0.2)) continue; /* thin beside the road, thick towards the edge */ if (!this.plants.free(x, z, tall ? 0.5 : 0.22)) continue
         const t = this.plants.put(name, x, z, rng, { scale: s, solid: false }); t.r = tall ? 0.45 : 0.2; i++
       } }
-    put(pal.trees, Math.round((land ? area * 0.42 : area * 0.27) * k), true); put(pal.low, Math.round((land ? area * 0.4 : area * 0.22) * k), false); this.strew(k); this.bloom(Math.round(area * 0.75 * k))
+    put(pal.trees, Math.round((land ? area * 0.4 : area * 0.21) * k), true); put(pal.low, Math.round((land ? area * 0.36 : area * 0.17) * k), false); this.strew(k); this.bloom(Math.round(area * 0.75 * k))
   }
   /** Would a tree here stand between the eye and a road or plot? The eye looks along +Z, on upright phones along +X. */
   private hides(x: number, z: number) { for (const q of [0.7, 1.3, 1.9]) if (this.toRoad(x, z + q) < (q > 1.5 ? -0.3 : 0.05) || this.toLot(x, z + q) < 0.75 || this.toRoad(x + q, z) < -0.15) return true; return false }
   /** Flowers: one drawing. */
   private bloom(n: number) {
     const cols = this.pal.flowers; if (!cols.length || n < 1) return; const g = this.g; if (g.render.quality.name === 'low') n = Math.ceil(n / 2); const P = new Puppets(g, g.model((m) => { m.part('body_dye', [0, 0, 0], () => { m.paint('#ffffff'); m.plate(Array.from({ length: 10 }, (_, i): [number, number] => { const a = i * 0.6283, r = i % 2 ? 0.034 : 0.08; return [Math.cos(a) * r, Math.sin(a) * r] }), 0.012, 0).turn(-Math.PI / 2).at(0, 0.12) }); m.paint('#ffcf40'); m.cylinder(0.03, 0.03, { sides: 5, bevel: 0 }).at(0, 0.135) }, { shade: 0.1 }).copy(), n, false)
-    for (let i = 0, t = 0; i < n && t < n * 8; t++) { const x = this.rng.range(-this.size[0] / 2, this.size[0] / 2), z = this.rng.range(-this.size[1] / 2, this.size[1] / 2), v = noise2(x * 0.5, z * 0.5, 21); if (v < 0.1 || this.room(x, z) < 0.12) continue; P.add(x, this.height(x, z) - 0.01, z, { yaw: t, scale: this.rng.range(0.7, 1.15), dye: cols[Math.floor((noise2(x * 0.3, z * 0.3, 22) + 1) * 0.5 * cols.length) % cols.length] }); i++ } P.draw()
+    for (let i = 0, t = 0; i < n && t < n * 8; t++) { const x = this.rng.range(-this.size[0] / 2, this.size[0] / 2), z = this.rng.range(-this.size[1] / 2, this.size[1] / 2), v = noise2(x * 0.5, z * 0.5, 21); if (v < 0.1 || this.room(x, z) < 0.12 || this.toRoad(x, z) < 2.6 * this.rng.next()) continue; P.add(x, this.height(x, z) - 0.01, z, { yaw: t, scale: this.rng.range(0.7, 1.15), dye: cols[Math.floor((noise2(x * 0.3, z * 0.3, 22) + 1) * 0.5 * cols.length) % cols.length] }); this.litter.push([P, i]); i++ } P.draw()
   }
   /** Blades of grass, where the style and the device have them. */
-  private lawn(k: number) { const b = this.pal.blades * k; if (b <= 0) return; const g = this.g, toy = this.style === 'toy', f = new GrassField(g, boardSource(g, this), { kind: 'grass', tall: toy ? 0.1 : 0.15, density: (toy ? 95 : 120) * Math.min(1.3, b), width: toy ? 0.015 : 0.011, tip: this.pal.grass[1], tipMix: 0.35, patchy: 0.25 }); this.adopt(undefined, f); g.scene.add(f.root) }
+  private lawn(k: number) { const b = this.pal.blades * k; if (b <= 0) return; const g = this.g, toy = this.style === 'toy', f = this.field = new GrassField(g, boardSource(g, this), { kind: 'grass', tall: toy ? 0.1 : 0.15, density: (toy ? 95 : 120) * Math.min(1.3, b), width: toy ? 0.015 : 0.011, tip: this.pal.grass[1], tipMix: 0.35, patchy: 0.25 }); this.adopt(undefined, f); g.scene.add(f.root) }
   /** @internal colour of the turf at a place, for the blades on it */
   tone(x: number, z: number, out: { r: number; g: number; b: number }) { const v = smooth(-0.35, 0.35, noise2(x * 0.5, z * 0.5, 31)), [a, b] = this.greens ??= this.pal.grass.map((c) => toColor(this.style === 'real' ? mute(c, 0.25, 0.86) : c).clone()); out.r = a.r + (b.r - a.r) * v; out.g = a.g + (b.g - a.g) * v; out.b = a.b + (b.b - a.b) * v }
   private greens?: Color[]
 
   private sharp: [number, number] = [20, 8]
-  /** Shows the whole board, whatever the shape of the screen; upright phones see it turned, so that its long side runs up. */
+  /** Shows all roads and plots as near as they fit, whatever the shape of the screen; upright phones see it turned, so that its long side runs up. */
   frame() {
     if (this.o.camera === false) return; const g = this.g, [w, d] = this.size; let was = 0
-    const fit = () => { const W = g.render.width, H = g.render.height, aspect = W / H; if (Math.abs(aspect - was) < 0.01) return; const first = !was; was = aspect; const turned = aspect < 0.85 && w > d * 1.1, fov = 36, pitch = turned ? 1.1 : aspect > 1.9 ? 0.95 : 0.87, foot = this.edge === 'table' ? TABLE_Y + 0.25 : 0, across = turned ? d : w, deep = turned ? w : d, t = Math.tan(fov * (aspect < 1 ? Math.min(1.45, 1 + (1 - aspect) * 0.75) : 1) /* upright screens see taller */ * Math.PI / 360), s = Math.sin(pitch), c = Math.cos(pitch), top = turned ? 0.8 : 0.84, low = turned ? 0.82 : foot ? 0.97 : 0.93; this.turned = turned; this.brass?.(turned); this.lay?.(); let dist = 60, aim = 0
-      // The nearest view in which all four corners are inside, with air at the top for the display.
-      const see = (D: number, a: number) => { let hi = -9, lo = 9, side = 0; for (const [x, z, y] of [[across / 2, deep / 2, 0.8], [across / 2, -deep / 2, foot / 2], [0, -deep / 2 - (foot ? 0.75 : 0), foot]]) { const f = z - a, depth = D + f * c - y * s, up = f * s + y * c; hi = Math.max(hi, up / depth / t); lo = Math.min(lo, up / depth / t); side = Math.max(side, x / depth / t / aspect) } return { hi, lo, side } }
-      let near = 4, far = 160; for (let i = 0; i < 30; i++) { dist = (near + far) / 2; let a0 = -deep, a1 = deep; for (let j = 0; j < 24; j++) { aim = (a0 + a1) / 2; const v = see(dist, aim); v.hi / top > -v.lo / low ? a0 = aim : a1 = aim } const v = see(dist, aim); v.hi > top || -v.lo > low || v.side > 0.97 ? near = dist : far = dist }
-      const target: [number, number, number] = turned ? [aim, 0, 0] : [0, 0, aim]; g.camera.follow(target, { mode: 'top', height: 0, distance: dist, pitch, yaw: turned ? Math.PI / 2 : 0, fov, pan: true, zoom: [dist * 0.45, dist * 1.05], bounds: [-w * 0.32, -d * 0.32, w * 0.32, d * 0.32], ...(first || g.time < 1 ? { blend: 0 } : {}) } as any); this.sharp = [dist, deep * c * 0.62] }
+    const fit = () => { const W = g.render.width, H = g.render.height, aspect = W / H; if (Math.abs(aspect - was) < 0.01) return; const first = !was; was = aspect; const turned = aspect < 0.85 && w > d * 1.1, fov = 36, pitch = turned ? 1.1 : aspect > 1.9 ? 0.95 : 0.87, foot = this.edge === 'table' ? TABLE_Y + 0.25 : 0, across = turned ? d : w, deep = turned ? w : d, t = Math.tan(fov * (aspect < 1 ? Math.min(1.45, 1 + (1 - aspect) * 0.75) : 1) /* upright screens see taller */ * Math.PI / 360), s = Math.sin(pitch), c = Math.cos(pitch), top = turned ? 0.8 : 0.8, low = turned ? 0.82 : foot ? 0.97 : 0.93; this.turned = turned; this.brass?.(turned); this.lay?.()
+      // The nearest view in which everything that counts is inside: roads, plots, gates and castle, with air at the top for the display. Without roads: the whole board.
+      const all: [number, number, number][] = [[across / 2, deep / 2, 0.8], [-across / 2, deep / 2, 0.8], [across / 2, -deep / 2, foot / 2], [-across / 2, -deep / 2, foot / 2], [0, -deep / 2 - (foot ? 0.75 : 0), foot]], core: [number, number, number][] = [], note = (x: number, z: number, r: number, tall: number) => { const [u, v] = turned ? [-z, x] : [x, z]; core.push([u - r, v + r * 0.6, tall], [u + r, v + r * 0.6, tall], [u, v - r, 0]) }
+      for (const l of this.lines) for (let i = 0; i < l.length; i += 8) if (this.toEdge(l[i], l[i + 1]) > 0.6) note(l[i], l[i + 1], 1, 0.9); for (const p of this.lots) note(p.x, p.z, 1, 1.7); for (const e of this.ends) note(e.x, e.z, 1.2, 2.1)
+      const solve = (list: [number, number, number][], low: number) => {
+        const us = list.map((q) => q[0]), mid = (Math.max(...us) + Math.min(...us)) / 2, see = (D: number, a: number) => { let hi = -9, lo = 9, side = 0; for (const [x, z, y] of list) { const f = z - a, depth = D + f * c - y * s, up = f * s + y * c; hi = Math.max(hi, up / depth / t); lo = Math.min(lo, up / depth / t); side = Math.max(side, Math.abs(x - mid) / depth / t / aspect) } return { hi, lo, side } }
+        let dist = 60, aim = 0, near = 4, far = 160; for (let i = 0; i < 30; i++) { dist = (near + far) / 2; let a0 = -deep, a1 = deep; for (let j = 0; j < 24; j++) { aim = (a0 + a1) / 2; const v = see(dist, aim); v.hi / top > -v.lo / low ? a0 = aim : a1 = aim } const v = see(dist, aim); v.hi > top || -v.lo > low || v.side > 0.97 ? near = dist : far = dist } return { dist, aim, mid }
+      }
+      const whole = solve(all, low), v = core.length ? solve(core, 0.93) : whole; if (v.dist > whole.dist) Object.assign(v, whole); const { dist, aim, mid } = v
+      const target: [number, number, number] = turned ? [aim, 0, -mid] : [mid, 0, aim]; g.camera.follow(target, { mode: 'top', height: 0, distance: dist, pitch, yaw: turned ? Math.PI / 2 : 0, fov, pan: true, zoom: [dist * 0.4, whole.dist * 1.05], bounds: [-w * 0.36, -d * 0.36, w * 0.36, d * 0.36], ...(first || g.time < 1 ? { blend: 0 } : {}) } as any); this.sharp = [dist, deep * c * 0.62] }
     fit(); g.frame(fit); if (this.edge === 'table' || this.edge === 'clouds') { const P = g.render.pipeline.post; P.dof = Math.max(P.dof, 0.75); g.frame(() => { P.focusRange = this.sharp[1] * clamp(P.focus / this.sharp[0], 0.35, 1.2) }) }
   }
 }
