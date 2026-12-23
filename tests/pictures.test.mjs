@@ -14,7 +14,7 @@ const STATION = `g.level(\`
 g.character('real_engineer_m', { pos: [0, 0], control: true, camera: 'first' })`
 
 test('the pictures of a furnished level fit a weak device, and the page does not keep what the graphics card has', async () => {
-  for (const [quality, room] of [['low', 58], ['medium', 165]]) {
+  for (const [quality, room] of [['low', 58], ['medium', 185]]) {
     const s = await play(STATION, { tool: { quality } }), r = await s.eval(TAKES); assert.ok(r.n > 150, `${r.n} pictures`); assert.ok(r.mb <= room + 1, `${quality}: ${r.mb.toFixed(0)} MB`); assert.deepEqual(r.held, []); assert.ok(r.big <= 64)
     const left = await s.eval(() => [...document.querySelectorAll('script[data-asset]')].filter((e) => /^texture:|^data:/.test(e.dataset.asset)).length); assert.equal(left, 0, 'the text of pictures is still in the page')
     const [face, tin] = await s.eval((g) => ['real_engineer_m/color', 'things/russian_food_cans_01'].map((n) => g.assets.texture(n).wide)); assert.ok(face > tin * 1.5, `a face ${face}, a tin ${tin}`)

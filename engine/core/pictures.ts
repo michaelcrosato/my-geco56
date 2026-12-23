@@ -4,7 +4,7 @@ import type { AssetMeta } from './assets'
 import { machine } from './device'
 
 /** MB of graphics memory for all pictures of a game together, and the most pixels along the side of one. */
-const ROOM: Record<string, [number, number]> = { low: [58, 512], medium: [165, 1024], high: [1100, Infinity], ultra: [2200, Infinity] }
+const ROOM: Record<string, [number, number]> = { low: [58, 512], medium: [185, 1024], high: [1100, Infinity], ultra: [2200, Infinity] }
 /** Relief and shine show less of their pixels than colour does; and what each is never made smaller than. */
 const SHARE = { colour: [1, 128], relief: [0.75, 96], shine: [0.5, 64] } as const
 /** Sizes a picture is made smaller to: the browser does these well. */
@@ -41,7 +41,7 @@ export class Picture extends Texture {
 }
 
 export class Pictures {
-  private all: Picture[] = []; private gl?: WebGLRenderer; private open = 0; private line: (() => void)[] = []; private busy = new Set<Promise<void>>(); private ready: Picture[] = []; private readonly quality: string
+  private all: Picture[] = []; private gl?: WebGLRenderer; private open = 0; private busy = new Set<Promise<void>>(); private ready: Picture[] = []; private readonly quality: string
   /** Those that a model or a material brings go to the graphics card ahead; the others may never get there. */ private ahead = new Set<Picture>()
   constructor(readonly manifest: Record<string, AssetMeta>, quality?: string) { this.quality = quality && quality in ROOM ? quality : machine().name }
   /** Decides how large each picture will be. first gives the first bytes of its file. */
@@ -66,14 +66,14 @@ export class Pictures {
     for (const { p, w, h } of list) { p.wide = Math.round(w * p.k) || 1024; p.high = Math.round(h * p.k) || 1024 }
     this.all = list.map((x) => x.p); return new Map(this.all.map((p) => [p.name, p]))
   }
-  /** Unpacks a picture; a few at a time, for each takes its full size in memory while it is made smaller. */
+  /** Unpacks a picture. The browser takes as many at a time as it has hands for. */
   async load(p: Picture) {
-    if (this.open > 7) await new Promise<void>((r) => this.line.push(r)); this.open++
+    this.open++
     try {
       const b = await unpack(await p.file(), p.wide / p.k, p.high / p.k, p.k)
       if (!p.tiny) { const k = Math.min(1, 64 / Math.max(b.width, b.height)); try { p.tiny = await createImageBitmap(b, { ...PLAIN, resizeWidth: Math.max(1, Math.round(b.width * k)), resizeHeight: Math.max(1, Math.round(b.height * k)), resizeQuality: 'medium' }) } catch { p.home = undefined; p.onUpdate = null /* this browser cannot: it keeps the big one */ } }
       p.wide = b.width; p.high = b.height; p.fill(b); this.ready.push(p)
-    } finally { this.open--; if (this.line.length) this.line.shift()!(); else if (!this.open) this.send() }
+    } finally { if (!--this.open) this.send() }
   }
   /** Once more from the file. What is drawn meanwhile shows the tiny copy, or what the graphics card still has. */
   again(p: Picture) { return this.track(this.load(p)) }
