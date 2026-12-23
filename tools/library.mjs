@@ -33,7 +33,7 @@ export function foldVariants(hits) {
 const sizeOf = (m) => { const k = loadCatalog().rigs[m.rig]?.fit ?? 1; return m.size.map((v) => v * k) }
 export function describeAsset({ kind, name, m, more = [], who }) {
   const s = [], kb = (m.needs ?? []).reduce((a, n) => a + (loadCatalog().get(n)?.b ?? 0), m.b ?? 0)
-  if (m.size) s.push(sizeOf(m).map((v) => +v.toFixed(v < 10 ? 1 : 0)).join('×') + ' m'); if (m.tris) s.push(m.tris + ' tris'); if (m.dur) s.push(m.dur.toFixed(1) + ' s'); if (m.bpm) s.push(m.bpm + ' bpm'); if (m.loop) s.push('loops'); if (kb) s.push(Math.max(1, Math.round(kb / 1024)) + ' KB')
+  if (m.size) s.push(sizeOf(m).map((v) => +v.toFixed(v < 10 ? 1 : 0)).join('×') + ' m'); if (m.about) s.push(m.about); if (m.tris) s.push(m.tris + ' tris'); if (m.dur) s.push(m.dur.toFixed(1) + ' s'); if (m.bpm) s.push(m.bpm + ' bpm'); if (m.loop) s.push('loops'); if (kb) s.push(Math.max(1, Math.round(kb / 1024)) + ' KB')
   if (m.type && m.type !== 'prop') s.push(m.type); if (m.style && m.style !== 'hero') s.push(m.style); if (m.parts?.length) s.push('parts: ' + m.parts.join(' ')); if (kind === 'model' && m.type === 'creature' && m.clips?.length) s.push('moves: ' + m.clips.join(' ')); if (m.kit) s.push('kit ' + m.kit); if (m.mood || m.genre) s.push([m.mood, m.genre].filter(Boolean).join(', '))
   if (who) s.push('for ' + who.join(', '))
   return `${name.padEnd(24)} ${s.join(', ')}${more.length ? `   also ${more.slice(0, 14).join(' ')}${more.length > 14 ? ' …' : ''}` : ''}`

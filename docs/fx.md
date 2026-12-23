@@ -15,7 +15,8 @@ Options: `scale` `color` (all other colours follow) `dir` `on` `to` `amount` `se
 |---|---|
 | Blasts | explosion explosion_small explosion_huge explosion_magic shockwave pulse slam crack emp lightning |
 | Fire, smoke | fire∞ torch∞ bonfire∞ burn∞ flamethrower∞ fireball∞ embers∞ smoke∞ steam∞ puff |
-| Hits | hit hit_slash hit_blunt hit_crit hit_magic hit_spark hit_wall block parry sparks blood goo swing |
+| Hits | blow blow_big hit hit_slash hit_blunt hit_crit hit_magic hit_spark hit_wall block parry sparks blood goo swing |
+| Realistic bodies | wound_dark wound_ice wound_ash wound_dust pool thud |
 | Guns, engines | muzzle gun_smoke shell hit_laser∞ boost∞ jet∞ exhaust∞ skid∞ |
 | Ground | dust land step dash debris dig |
 | Water | splash ripple drip bubbles∞ wake∞ fountain∞ |
@@ -32,7 +33,7 @@ g.explode(pos, { r: 5, damage: 40, push: 12, from: hero })        // effect + da
 g.trail(arrow, { color: 'gold', width: 0.2 })                     // kinds: glow slash swing smoke tyre wind solid
 g.trail(sword, { from: [0, 0.2, 0], to: [0, 1.1, 0] })            // the arc of a blade; t.on = false pauses it. strike() does this by itself
 g.beam(tower, enemy, { kind: 'lightning' })                       // laser lightning flow tracer; seconds: 0 keeps it
-g.decal('scorch', pos, { size: 3, seconds: 20 })                  // scorch crack splat foot paw claw hole blob · glowing: ring circle target halo rune arrow … · any texture
+g.decal('scorch', pos, { size: 3, seconds: 20 })                  // scorch crack splat pool foot paw claw hole blob · glowing: ring circle target halo rune arrow … · any texture
 g.ghost(hero, { color: 'cyan', count: 5 })                        // after-images for a dash
 g.shockwave(pos, { r: 6 })                                        // bends the air
 g.shake(0.4, pos); g.flash('white', 0.5, 0.2); g.hitstop(0.08); g.slowmo(0.3, 0.8); g.rush(0.7, 1)

@@ -4,14 +4,9 @@ import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { angleTo, clamp, fxRng, yawOf } from '../core/math'
 import type { Character } from '../char/character'
+import { THROATS } from '../char/throats'
 import type { Player } from '../input/input'
 
-/** What the creatures of horror sound like, and how high: a sound of the library if it is in the build. */
-const VOICES: Record<string, [string, number]> = {
-  real_gaunt: ['monster_growl_3', 0.95], real_brute: ['monster_growl_3', 0.7], real_wraith: ['monster_growl_3', 1.25], real_screamer: ['monster_scream_3', 1.1], real_crawler: ['creature_growl_small', 1], real_waif: ['creature_growl_small', 1.35], real_hound: ['dog_growl_2', 0.85],
-  real_husk: ['zombie_attack_2', 0.95], real_frozen: ['zombie_attack_2', 0.8], real_drowned: ['zombie_attack_2', 0.7], real_mannequin: ['wood_creak', 1.5],
-  real_stilt: ['skeleton_bones_rattle', 0.7], real_pall: ['cloth_flap', 0.55], real_yoke: ['zombie_attack_2', 1.1],
-}
 interface Arc { at: Vector3; by?: Entity; t: number; life: number; power: number; hit: boolean }
 interface View { arcs: Arc[]; el?: HTMLElement; svg?: SVGSVGElement; paths: SVGPathElement[]; was: number[]; /** The head thrown to a side and back. */ side: number; nod: number }
 /** Cries that are cut off after a while. */ let ending: { s: { stop(fade?: number): void }; t: number }[] = []
@@ -28,7 +23,7 @@ const local = (g: Game, e: unknown) => g.players.find((p) => p.entity === e && p
 const nameOf = (e: any): string => e.modelName ?? e.name ?? ''
 /** Its cry: the creature's own voice, a moan of the dead, a growl of beasts; people have none. */
 export function cry(g: Game, e: any): [string, number] | undefined {
-  const own = VOICES[nameOf(e)]; if (own && g.assets.has('sfx', own[0])) return own
+  const own = THROATS[nameOf(e)]?.cry; if (own && g.assets.has('sfx', own[0])) return own
   if (own || /zombie|undead|ghoul|skeleton|mummy/.test(nameOf(e))) return ['moan', own ? 0.8 : 1.15]
   if (/wolf|bear|dog|hound|lion|beast|monster|demon|ogre|troll|orc|goblin/.test(nameOf(e)) || e._pose) return ['growl', clamp(1.7 / (e.height ?? 1.7), 0.75, 1.7)]
 }
@@ -39,7 +34,7 @@ function before(g: Game, e: any, target: Entity | undefined, seconds: number, at
   // In third person one sees who is in front: only what comes from behind has to be heard.
   if (!first && !hidden) return; const c = cry(g, e), gun = e.gun && e.gun.o?.kind !== 'melee', loud = hidden ? 1.5 : 0.95
   const s = c ? g.sfx?.(c[0], { at: e, volume: loud, pitch: c[1], priority: 8 }) : gun ? g.sfx?.('draw_gun', { at: e, volume: loud * 0.8, pitch: 1.15, priority: 8 }) : e.actor || e.height ? g.sfx?.('swing_heavy', { at: e, volume: loud * 1.2, pitch: 0.7, priority: 8 }) : g.sfx?.('growl', { at: e, volume: loud * 0.6, pitch: 1.3, priority: 8 })
-  if (c && s) ending.push({ s, t: seconds + 0.5 })
+  if (c && s) ending.push({ s, t: seconds + 0.5 }); const two = c && THROATS[nameOf(e)]?.two; if (two) { const q = g.sfx?.(c[0], { at: e, volume: loud * 0.85, pitch: c[1] * two, priority: 7 }); if (q) ending.push({ s: q, t: seconds + 0.7 }) }
 }
 /** The blow has landed. */
 function after(g: Game, p: Player, i: any) {
@@ -54,8 +49,8 @@ function after(g: Game, p: Player, i: any) {
 const breaths = new WeakMap<object, number>()
 function stalk(g: Game, dt: number) {
   for (const b of g.ai?.brains ?? []) {
-    if (!b.on || b.level !== 'alert' || !b.e.alive || b.busy) continue; const p = local(g, b.target); if (!p || p.camera.mode !== 'first' || !VOICES[nameOf(b.e)] && !/zombie/.test(nameOf(b.e))) continue; const d = b.e.dist(p.entity!), left = (breaths.get(b) ?? 0.6) - dt; if (left > 0 || d > 14) { breaths.set(b, left); continue }
-    breaths.set(b, 2.4 + fxRng.next() * 2 + d * 0.08); const c = cry(g, b.e)!, s = g.sfx?.(c[0], { at: b.e, volume: unseen(p, b.e.pos) ? 0.6 : 0.34, pitch: c[1] * 0.78 }); if (s) ending.push({ s, t: 1.6 })
+    if (!b.on || b.level !== 'alert' || !b.e.alive || b.busy) continue; const p = local(g, b.target); if (!p || p.camera.mode !== 'first' || !THROATS[nameOf(b.e)] && !/zombie/.test(nameOf(b.e))) continue; const d = b.e.dist(p.entity!), left = (breaths.get(b) ?? 0.6) - dt; if (left > 0 || d > 14) { breaths.set(b, left); continue }
+    breaths.set(b, 2.4 + fxRng.next() * 2 + d * 0.08); const T = THROATS[nameOf(b.e)], own = T?.breath && g.assets.has('sfx', T.breath[0]) ? T.breath : undefined, c = own ?? cry(g, b.e)!, vol = unseen(p, b.e.pos) ? 0.6 : 0.34, breathe = (k: number, v: number) => { const s = g.sfx?.(c[0], { at: b.e, volume: v, pitch: c[1] * k }); if (s) ending.push({ s, t: 1.6 }) }; breathe(own ? 1 : 0.78, vol); if (T?.two) breathe(0.78 * T.two, vol * 0.8)
   }
 }
 /** @internal listens for a scene */

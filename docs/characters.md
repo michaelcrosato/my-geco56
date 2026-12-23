@@ -19,10 +19,10 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 
 **Events**: `hero.on('land' | 'jump' | 'step' | 'hurt' | 'death' | 'strike' | 'fell', fn)`. `fell`: dropped out of the world and was put back to where they last stood; others who do that die.
 
-**Realistic people and horror creatures** (`real_nurse_f`, `real_gaunt`, 25 more): docs horror. **Other bodies**: animals, monsters: `g.creature` (docs: creatures). Any `.glb` with a skeleton in your game's `assets/` works by its file name, its clips by the shared names.
+**Realistic people and horror creatures** (`real_nurse_f`, `real_gaunt`, 28 more): docs horror. Hurt or dead they answer by themselves: a jolt where the blow lands, blood, ice or dust, a voice, six ways to fall; the ten last bodies lie 45 s. **Other bodies**: animals, monsters: `g.creature` (docs: creatures). Any `.glb` with a skeleton in your game's `assets/` works by its file name, its clips by the shared names.
 
 ## Pitfalls
 - Set `team` on both sides, or enemies hurt each other.
 - `hero.vel` and `hero.pos` may be written any time; `hero.push(vec(0, 8, 0))` throws it.
 - A round shadow shows where a hero in the air will land; `shadow: 'drop'` gives props one. Behind walls heroes show as a silhouette (iso, top, side).
-- A dead character stays for 4 s (`corpse`) but no longer counts in `g.all('enemy')`.
+- A dead character stays for 4 s (`corpse: 0` to vanish, realistic ones 45) but no longer counts in `g.all('enemy')`.

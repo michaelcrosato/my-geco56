@@ -12,9 +12,9 @@ import { AIR, DEPTH_FRAG } from './particles'
 /** Shapes the shader draws itself, sharp at any size. */
 const SHAPES = { warn_circle: 1, warn_ring: 2, warn_cone: 3, warn_line: 4, circle: 5, target: 6, halo: 7, drop: 8 } as const
 /** Marks by name: which picture, and whether it paints or glows. */
-const MARKS = { scorch: 0, crack: 0, splat: 0, foot: 0, paw: 0, claw: 0, hole: 0, blob: 0, ring: 1, wave: 1, burst: 1, rays: 1, swirl: 1, rune: 1, star: 1, heart: 1, plus: 1, arrow: 1, skull: 1, flake: 1, hex: 1, square: 0, glow: 1, circle: 1, target: 1, halo: 1 }
+const MARKS = { scorch: 0, crack: 0, splat: 0, pool: 0, foot: 0, paw: 0, claw: 0, hole: 0, blob: 0, ring: 1, wave: 1, burst: 1, rays: 1, swirl: 1, rune: 1, star: 1, heart: 1, plus: 1, arrow: 1, skull: 1, flake: 1, hex: 1, square: 0, glow: 1, circle: 1, target: 1, halo: 1 }
 export type DecalName = keyof typeof MARKS
-const COLORS: Partial<Record<string, string>> = { scorch: '#0d0b0a', crack: '#0a0806', splat: '#8a0f0f', foot: '#3b2f22', paw: '#3b2f22', claw: '#120c08', hole: '#0c0a09', blob: '#000000' }
+const COLORS: Partial<Record<string, string>> = { scorch: '#0d0b0a', crack: '#0a0806', splat: '#8a0f0f', pool: '#2c0406', foot: '#3b2f22', paw: '#3b2f22', claw: '#120c08', hole: '#0c0a09', blob: '#000000' }
 
 export interface DecalOptions {
   /** Metres across, or [width, length]. Default 1.5. */

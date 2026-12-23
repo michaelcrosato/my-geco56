@@ -47,7 +47,7 @@ void lampsAt( vec3 p, float size, out vec3 col, out vec3 dir ) {
   col = vec3( 0.0 ); dir = vec3( 0.0 ); float sum = 1e-4;
   for ( int i = 0; i < ${MAX_LAMPS}; i ++ ) { float R = uLampP[ i ].w; if ( R <= 0.0 ) continue; vec3 d = uLampP[ i ].xyz - p; float l2 = dot( d, d ), k = l2 / ( R * R ); if ( k >= 1.0 ) continue; k = 1.0 - k * k; d /= sqrt( l2 ) + 1e-4;
     float cone = uLampD[ i ].w > -1.5 ? smoothstep( uLampD[ i ].w, mix( uLampD[ i ].w, 1.0, 0.35 ), dot( -d, uLampD[ i ].xyz ) ) : 1.0; vec3 c = uLampC[ i ].rgb * cone * k * k / ( l2 + 0.5 + size * size * 0.15 ); float w = c.r + c.g + c.b; col += c; dir += d * w; sum += w; }
-  dir /= sum; col *= 0.3183;
+  dir /= sum; col *= 0.3183; col /= 1.0 + max( col.r, max( col.g, col.b ) ) * 0.12; // a torch in the hand does not burn dust and drops to white
 }
 `
 const VERT = /* glsl */`precision highp float; precision highp int;
@@ -134,7 +134,7 @@ void main() {
   if ( vLamp.w > 2.5 && vLamp.w < 3.5 ) c *= mix( vec3( 0.3 ), vec3( 1.0 ), smoothstep( lo + w * 0.7, lo + w * 2.0, f ) ) * ( 0.85 + 0.3 * vUv.y );
   else if ( vLamp.w > 1.5 && vLamp.w < 2.5 ) { // liquids: a clear body, a bright rim, sharp lights
     vec3 e = normalize( uSunV + vec3( 0.0, 0.0, 1.0 ) ); float rim = pow( 1.0 - n.z, 2.0 ), s1 = pow( max( dot( n, e ), 0.0 ), 70.0 ) * 2.2, s2 = smoothstep( 0.55, 0.75, dot( n, normalize( uUpV + vec3( -0.5, 0.0, 0.9 ) ) ) ) * 0.22;
-    vec3 sky = vAmb.rgb * ( 1.0 + vAmb.w ) * 1.25; a *= mix( 1.0, clamp( 0.16 + rim * 0.75 + s1 + s2, 0.0, 1.0 ), vDeep.w ); c = mix( c, sky, rim * mix( 0.14, 0.8, vDeep.w ) ) + vSun.rgb * s1 + sky * s2 + vLamp.rgb * pow( max( dot( n, vLampD.xyz ), 0.0 ), 12.0 ) * 0.5;
+    vec3 sky = vAmb.rgb * ( 1.0 + vAmb.w ) * 1.25; a *= mix( 1.0, clamp( 0.16 + rim * 0.75 + s1 + s2, 0.0, 1.0 ), vDeep.w ); c = mix( c, sky, rim * mix( 0.14, 0.8, vDeep.w ) ) + vSun.rgb * s1 + sky * s2 + min( vLamp.rgb, vec3( 2.0 ) ) * pow( max( dot( n, vLampD.xyz ), 0.0 ), 12.0 ) * 0.16;
   }
   float k = a * ( 1.0 - vMix.z ); o = vec4( mix( c * a, vAir.rgb * k, vAir.a ), k );
 }`
