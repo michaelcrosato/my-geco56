@@ -1,0 +1,152 @@
+{
+  "brief": "brawl",
+  "one": ".eval/base1/baseline-brawl",
+  "two": ".eval/e1/engine-brawl",
+  "judges": 2,
+  "prefer": {
+    "one": 1,
+    "two": 1
+  },
+  "clear": [
+    "slight",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 7.6,
+      "two": 8.05
+    },
+    "motion": {
+      "one": 7.55,
+      "two": 7.75
+    },
+    "play": {
+      "one": 7.5,
+      "two": 7.35
+    },
+    "content": {
+      "one": 7.7,
+      "two": 8
+    },
+    "sound": {
+      "one": 6.75,
+      "two": 7
+    },
+    "interface": {
+      "one": 8.2,
+      "two": 6.6
+    },
+    "devices": {
+      "one": 7.8,
+      "two": 7
+    },
+    "soundness": {
+      "one": 7.5,
+      "two": 6.4
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 7.5,
+        "motion": 7.5,
+        "play": 7.5,
+        "content": 7.8,
+        "sound": 6.8,
+        "interface": 8.2,
+        "devices": 8,
+        "soundness": 7.8
+      },
+      "two": {
+        "looks": 8.4,
+        "motion": 8.2,
+        "play": 7.7,
+        "content": 8.2,
+        "sound": 7.2,
+        "interface": 7.1,
+        "devices": 7.3,
+        "soundness": 6.6
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "[two] looks and moves more like a commercial party game, with furry animals, livelier islands and a lovely podium scene. Its revenge clouds, training and unlockable hats give a group more reasons to keep playing. [one] is the tidier game, with clearer menus, better phone play and fewer faults, so the lead is small.",
+      "worst": {
+        "one": [
+          "Once knocked out you can only watch or speed up the round",
+          "Plainer scenery and lighting, less spectacle than the other game",
+          "No interactive training, and a repeated hidden script error during matches"
+        ],
+        "two": [
+          "Fighters can land on background islets, stay in the round and even win it from there",
+          "The score card covers the pause menu and help when you pause as a round ends",
+          "Name tags, hints and big banners hide the fighters, worst on the phone"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has really round, outlined animals and five clearly coloured islands that read at a glance, but flat, simple scenery. [two] has fluffy fur, soft light, long shadows and a giant turtle with a face, and looks more expensive, though pale haze and floating name tags cover some of the action.",
+        "motion": "[one] has squash, impact stars, dust, a knock-off feed, falling tiles and a close-up on the round winner. [two] adds camera sweeps through clouds, crumbling segments with debris, treats coming down on umbrellas, knocked-out animals riding clouds, clash effects and a staged podium scene.",
+        "play": "[one] has charge, dash, jump, six pick-ups, bombs and hazards in short clear rounds, but once out you only watch or speed up. [two] has the same core plus tilting, cracking and beam islands, sudden death and a revenge cloud that keeps knocked-out players busy; its weak point is that fighters can stand on background islets.",
+        "content": "Both have eight animals, a full match with scores, podium and rematch, and online rooms by code that I joined and played with a second window. [one] has five islands, six pick-ups and alternative coats; [two] has four islands, similar treats, hats to unlock and a five-lesson training with an owl.",
+        "sound": "Measured only, not heard. [one] plays music and effects at about -25 to -33 dB on the computer (-20 dB on the phone) with many distinct onsets. [two] plays fuller, continuous sound at about -19 to -21 dB with a separate voices volume, but effects stand out less from the music.",
+        "interface": "[one] has large, clear, good-looking cards, one lobby with every option, illustrated help for all pick-ups and a results screen that shows the podium. [two] has a lively title and pictured island choice, but small text on the computer, a long settings list with entries that do not fit the game, a text-only online lobby, and a tinted results panel over the podium.",
+        "devices": "Both worked with keyboard and mouse, touch and controller, with prompts that change, and ran at 60 frames per second at 1920x1080. [one] is easier to read on the phone, with big coloured buttons and a second player on the same screen; [two]'s banners, hints and name tags hide the fighters there and its animal preview is cropped.",
+        "soundness": "[one] twice logged an error about a missing world during play (reading 'players' of null), with no visible effect. In [two] a score card covers the pause menu and help if you pause as a round ends, and a player can jump to a background islet and still count as alive, which won rounds without a single knock-out."
+      },
+      "minutes": 18,
+      "tokens": 4889339
+    },
+    {
+      "one": {
+        "looks": 7.7,
+        "motion": 7.6,
+        "play": 7.5,
+        "content": 7.6,
+        "sound": 6.7,
+        "interface": 8.2,
+        "devices": 7.6,
+        "soundness": 7.2
+      },
+      "two": {
+        "looks": 7.7,
+        "motion": 7.3,
+        "play": 7,
+        "content": 7.8,
+        "sound": 6.8,
+        "interface": 6.1,
+        "devices": 6.7,
+        "soundness": 6.2
+      },
+      "prefer": "one",
+      "clear": "clear",
+      "why": "[one] is easier to read, hits harder and has a much better lobby, HUD, pause and results, so it feels like a finished commercial party game on every screen size. [two] matches it for content and has some prettier scenes and the clever cloud-riding revenge, but its small hazy fights, tiny menus and the scorecard covering the pause menu hold it back. I would hand [one] to a group of friends without explaining anything.",
+      "worst": {
+        "one": [
+          "Repeated uncaught TypeError in the console during longer sessions, though nothing visibly breaks",
+          "Knocked-out players can only watch or speed up the round",
+          "Touch controls stayed hidden and the help showed keyboard keys on the phone after mixed mouse and touch input"
+        ],
+        "two": [
+          "Pausing while round scores are shown leaves the scorecard on top of the pause menu, settings and quit confirmation",
+          "Animals are small and hazy against pale skies, so fights are hard to follow, and the phone picture is jagged",
+          "Menus and lobby use tiny text in small panels on a large screen, and the phone results list cuts off the player's own row"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has soft, rich lighting, long shadows, furry plush models that look superb up close, a lovely sunset podium and a fine lantern-lit drum island, but daytime islands sit in a pale haze, the animals are small on screen and the phone picture is visibly jagged. [one] is crisp and cohesive: outlined round animals, saturated islands (sakura, turtle, ice, volcano, drum) with clear silhouettes that stay readable at every size, though models and clouds are simpler.",
+        "motion": "[two] has cloud-wipe transitions, island fly-ins, crumbling segments, a turtle that turns, knocked-out players riding clouds, and comic hit words, though hits look small from the distant camera. [one] has squash, impact bursts, dash trails, shattering tiles, a splitting ice floe and close-ups of the round winner, so each hit reads more strongly.",
+        "play": "[two] has charge, dash, jump, clashes, tilting and cracking islands, and lets eliminated players keep blowing puffs from the edge, but fights are harder to read; I won no match, even on easy. [one] has the same verbs with clearer feedback, power-ups that visibly change a fight, three CPU levels and a speed-up when you are out; close matches went to 2-2-1-3, and I won one 7-2 against a single gentle CPU.",
+        "content": "[two] has four islands plus a grand tour, many animals, hats, pick-ups, a five-step training, spectators, cloud revenge, awards, a podium and working online rooms. [one] has five islands, at least seven animals with alternate coats, six explained pick-ups, practice, match options, a podium with rematch, and working online rooms.",
+        "sound": "[two] plays continuous music and effects at about -21 to -28 dB average with peaks near -17, varying by island, with separate volume, music, effects and voice levels. [one] plays music and effects at about -24 to -29 dB with livelier peaks (up to -9) that change by island, and its sound switch silences everything; judged only by measurement.",
+        "interface": "[two] has a handsome logo but small text in small panels on a big screen, computer opponents shown as blank robots, and a round scorecard that covers the pause menu, settings and quit prompt; the results screen hides the podium behind a purple veil and cuts off the player's own row on a phone. [one] has large, consistent, good-looking cards, a clear lobby with stats and options, an illustrated help page, a readable HUD and results shown over the live podium.",
+        "devices": "[two] works with touch, keyboard and controller, shows each player's own buttons and adapts its title to portrait, but menus are tiny at 1920x1080, and phone graphics are rough. [one] works with touch, keyboard and controller, has big coloured thumb buttons, a left-handed option, a second player on one phone and TV-readable menus; touch buttons stayed hidden in practice after mixed mouse and touch input.",
+        "soundness": "[two] ran at 60 fps with no console errors, but pausing during the round scores leaves the menus covered and the quit prompt invisible, and reloading as an online guest led to an empty room and then a connection error. [one] ran at 60 fps and never got stuck, but repeatedly logged a TypeError (reading 'players' of null) in longer sessions, with no visible effect."
+      },
+      "minutes": 35.7,
+      "tokens": 7835307
+    }
+  ],
+  "total": {
+    "one": 7.57,
+    "two": 7.27
+  }
+}

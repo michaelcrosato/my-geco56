@@ -1,0 +1,152 @@
+{
+  "brief": "racer",
+  "one": ".eval/base1/baseline-racer",
+  "two": ".eval/e1/engine-racer",
+  "judges": 2,
+  "prefer": {
+    "one": 0,
+    "two": 2
+  },
+  "clear": [
+    "slight",
+    "slight"
+  ],
+  "scores": {
+    "looks": {
+      "one": 6.85,
+      "two": 8.1
+    },
+    "motion": {
+      "one": 7.3,
+      "two": 7.65
+    },
+    "play": {
+      "one": 7.35,
+      "two": 7.3
+    },
+    "content": {
+      "one": 7.15,
+      "two": 8.15
+    },
+    "sound": {
+      "one": 6.85,
+      "two": 7
+    },
+    "interface": {
+      "one": 7.6,
+      "two": 7.4
+    },
+    "devices": {
+      "one": 7.55,
+      "two": 7.15
+    },
+    "soundness": {
+      "one": 7.2,
+      "two": 7.25
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 6.8,
+        "motion": 7.3,
+        "play": 7.3,
+        "content": 7,
+        "sound": 6.7,
+        "interface": 7.4,
+        "devices": 7.7,
+        "soundness": 7.2
+      },
+      "two": {
+        "looks": 8,
+        "motion": 7.5,
+        "play": 7.3,
+        "content": 8.1,
+        "sound": 6.9,
+        "interface": 7.5,
+        "devices": 6.7,
+        "soundness": 6.8
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "[two] looks more like a commercial game and its tide-timed shortcuts, laser gates and lava hazards give each track an idea of its own. It also offers more to come back for, with time trial, driving school, paint shop and star ratings. [one] is close behind because it races in a tighter pack, has more lovable drivers and is clearly the better version on a phone.",
+      "worst": {
+        "one": [
+          "Simple scenery and blurry ground textures make it look less rich than its rival",
+          "Rivals, ink and large minimap often cover the view of the road, and the camera can clip into scenery",
+          "No time trial, tutorial race or unlocks, and a script error whenever a race is left for the menu"
+        ],
+        "two": [
+          "Pixelated picture on the phone and no two-player touch play found there",
+          "Driving tips stay on screen for whole laps and cover the WRONG WAY warning",
+          "Short laps on wide roads leave a trailing player alone, with black screens between scenes"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has a clean, readable toy look with charming, instantly recognisable animal drivers and a pretty neon city, but the scenery is simple: flat grass, plain houses, blurry rock and road textures. [two] is richer: dense grass, stylised clouds, ink outlines, reflective neon grid and a striking lava caldera with volcano, dragon and rib arches; its drivers are small and the beach road is a wide, plain strip of sand.",
+        "motion": "[one] has clear drift poses, flames, speed blur, flips on hits, a wave to surf on and ink on the screen, though rivals and effects sometimes block the view. [two] has tyre tracks, dust, sparks, comic stars, fire bursts, meteors with warning rings and a tide that visibly changes the track; the finish and podium shots are livelier in staging.",
+        "play": "[one] keeps a tight pack on longer, twistier tracks (laps about 34 to 48 s) with constant overtaking; I finished 7th, 2nd, 5th and 7th on Choppy and won on Breezy. [two] adds a clever timed shortcut that floods, laser gates and falling lava rocks, but laps are only about 26 to 34 s on wide roads and a driver who falls behind often races alone; on Easy I led and came 2nd by 0.3 s.",
+        "content": "[one] has everything in the brief: three tracks, eight racers, more than five items, cup, podium, split-screen and three difficulty levels. [two] has all of that plus time trial with a ghost, a driving school, a paint shop bought with pearls, star ratings, a tide timer on every track and driver voice settings.",
+        "sound": "[one] measured about -16 to -21 dB in races with a clear change of pitch and brightness between tracks, and separate music and effects levels. [two] measured about -19 to -22 dB, steady and bass-heavy, also changing by track, with separate music, effects and voice levels; neither was ever silent. Judged from measurements only.",
+        "interface": "[one] has a friendly menu, illustrated help, a racer stage, portraits in the order list and very clear results, standings and podium screens. [two] has a bolder comic style, a fine logo, richer settings (button remapping, text size, screen shake) and a confirm step on quitting; its HUD text is small, results are plain lists and the help is one dense paragraph.",
+        "devices": "[one] worked with keyboard, controller and touch, shows a slider with big drift, item and brake buttons, plays in portrait and even gives two players touch controls on one phone. [two] also worked with all three and shows the right button icons, but the phone picture is visibly pixelated, a tap on the Player 2 card did not add a second player, and Enter after choosing with WASD added an unwanted Player 2.",
+        "soundness": "Both ran at 60 frames per second (99th percentile about 18 to 19 ms). [one] threw a harmless script error each time a race was left for the menu, its order list sometimes collapsed to one portrait, and the camera went inside an ice block. [two] logged no errors but shows a black screen of about a second or more between scenes; once it stayed black for some 20 seconds until Escape when my steering helper's key presses overlapped with quitting, and I could not repeat it with a normal quit."
+      },
+      "minutes": 19.4,
+      "tokens": 6562839
+    },
+    {
+      "one": {
+        "looks": 6.9,
+        "motion": 7.3,
+        "play": 7.4,
+        "content": 7.3,
+        "sound": 7,
+        "interface": 7.8,
+        "devices": 7.4,
+        "soundness": 7.2
+      },
+      "two": {
+        "looks": 8.2,
+        "motion": 7.8,
+        "play": 7.3,
+        "content": 8.2,
+        "sound": 7.1,
+        "interface": 7.3,
+        "devices": 7.6,
+        "soundness": 7.7
+      },
+      "prefer": "two",
+      "clear": "slight",
+      "why": "[two] looks richer and more distinctive, and its timed tide shortcuts give every track an idea of its own. It also offers more to do, with time trial, driving school and paint shop, and logged no errors. [one] is very close because its characters, menus and tight pack racing are better, but its world is plainer and it showed a few small faults.",
+      "worst": {
+        "one": [
+          "Scenery and props are plain low-poly, with crude crabs, rocks and crowds, so it looks less like a commercial game",
+          "Ink blots, white rings and chained hits cover the view and swing places at random",
+          "A script error around leaving a race for the menu, a broken-image icon on the phone and a steering pad left mid-screen after rotating"
+        ],
+        "two": [
+          "Racer selection is a small card that undersells the eight characters, and results show coloured dots instead of faces",
+          "Falling off the road or into the flooded shortcut leaves you far behind on Normal, alone in 8th",
+          "Tutorial hints stay on screen for much of the race and the neon track is so busy that dark karts get lost"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has a coherent inked-cartoon look with dense grass, rich water, tyre tracks, a glowing canal city and a very strong volcano track with a dragon skull and lava; its neon track is busy and karts go dark there. [one] is bright, clean and readable with lovable animal drivers, but the scenery is plainer low-poly, with crude rocks, crabs and crowds and flat snow walls.",
+        "motion": "[two] shows sparks by drift level, dust, tyre marks, big water splashes, meteors, geysers and explosions, plus a swooping intro camera. [one] has strong speed blur, boost rings, tumbling hits, surfboard waves and cheering drivers, but large flat rings and white blobs often cover the view.",
+        "play": "[two] adds a real idea: the tide opens and floods each shortcut on a timer and items can turn it; the pack was within 7% of a lap on Easy, but on Normal my scripted driver was often stranded in 8th and leaving the road costs a lot. [one] keeps a tight pack with constant place changes, tricks, rocket starts and three difficulty levels, though ink and hits can throw you from 1st to 8th in seconds.",
+        "content": "[two] has three very different tracks (beach, sunken neon city, volcano), cup and podium, single race, time trial with ghost, a driving school, a paint shop bought with pearls and split-screen. [one] has three tracks (cove, snow fjord, neon harbour), eight explained items, cup with podium, single race, records and split-screen, but no time trial or lesson.",
+        "sound": "Measured only, not heard. [two] runs steadily at -17 to -21 dB in races, never clipping, with separate volumes for music, effects and driver voices; few distinct onsets were measured. [one] sits at -19 to -22 dB with peaks up to -7 dB and somewhat more distinct events, with music and effects levels.",
+        "interface": "[two] has a superb logo, a bold comic style, rebindable keys, many settings and a rich win screen, but racer choice is a small card, the race tables are small and lack portraits, and tutorial hints linger for a long time. [one] has a clear racer turntable with portraits, a live rank column, a big minimap, illustrated help with an items page and clean result tables.",
+        "devices": "Both worked with touch, keyboard and controller, showed the right button prompts and ran split-screen at TV size. [two]'s touch layout is tidy in landscape and portrait, with the logo cropped at the top on the phone. [one] steers well by touch, but after turning the phone upright the steering pad stayed over the middle of the view, and one quick tap on the item button did nothing.",
+        "soundness": "Both held about 60 frames per second when run without extra sessions, and both could be paused, restarted, lost and won. [two] logged no errors. [one] logged one script error (reading 'attract' of null) in the session where I quit a race and set up two players, and briefly showed a broken-image icon in the empty item button on the phone."
+      },
+      "minutes": 17.7,
+      "tokens": 4873707
+    }
+  ],
+  "total": {
+    "one": 7.23,
+    "two": 7.5
+  }
+}

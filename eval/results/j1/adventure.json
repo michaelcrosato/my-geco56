@@ -1,0 +1,152 @@
+{
+  "brief": "adventure",
+  "one": ".eval/base1/baseline-adventure",
+  "two": ".eval/e1/engine-adventure",
+  "judges": 2,
+  "prefer": {
+    "one": 0,
+    "two": 2
+  },
+  "clear": [
+    "clear",
+    "clear"
+  ],
+  "scores": {
+    "looks": {
+      "one": 6.5,
+      "two": 7.95
+    },
+    "motion": {
+      "one": 6.45,
+      "two": 7.6
+    },
+    "play": {
+      "one": 6.2,
+      "two": 7.55
+    },
+    "content": {
+      "one": 7,
+      "two": 8.3
+    },
+    "sound": {
+      "one": 6.55,
+      "two": 7.2
+    },
+    "interface": {
+      "one": 6.8,
+      "two": 8.05
+    },
+    "devices": {
+      "one": 7,
+      "two": 7.4
+    },
+    "soundness": {
+      "one": 5.65,
+      "two": 7.15
+    }
+  },
+  "verdicts": [
+    {
+      "one": {
+        "looks": 6.6,
+        "motion": 6.2,
+        "play": 6,
+        "content": 7.2,
+        "sound": 6.8,
+        "interface": 6.8,
+        "devices": 6.8,
+        "soundness": 5
+      },
+      "two": {
+        "looks": 8.1,
+        "motion": 7.8,
+        "play": 7.8,
+        "content": 8.6,
+        "sound": 7.5,
+        "interface": 8.2,
+        "devices": 7.5,
+        "soundness": 7.5
+      },
+      "prefer": "two",
+      "clear": "clear",
+      "why": "[two] looks more distinctive and readable, and each of its beacons asks for something different, with a new power as the reward, building to an inventive three-phase boss and a real ending. [one] is an ambitious, atmospheric game with an impressive guardian, but its combat and wilds are plainer and rougher to move through. [one]'s permanent freeze when stamina runs out and its visibly broken cape make it feel unfinished beside [two]'s steadier polish.",
+      "worst": {
+        "one": [
+          "The hero can lock up permanently in the charge pose when stamina runs out, forcing a quit to the title",
+          "Cape standing rigidly upright while running, and a camera that clips into rocks, bushes and grass",
+          "Murky, low-contrast wilds with steep slopes that snag the hero and a long walk back after death if no nearer shrine was used"
+        ],
+        "two": [
+          "Camera is often blocked by tree crowns and rocks during fights",
+          "Fights are punishing, and taking hits interrupts lighting the boss's braziers",
+          "Crowded phone controls, with an objective marker covering the Roll button"
+        ]
+      },
+      "evidence": {
+        "looks": "[one] has a moody realistic style with a handsome red Cinderwood, glowing ground cracks and an imposing horned guardian, but much of it is brown-grey, murky and hard to read, with stretched, stepped cliff textures, boulders that appear to float and grass spikes filling the camera. [two] is a cohesive, saturated storybook world: red autumn grove, willow fen with glowing plants, snowy crag and strong firelight, and its goals and foes stand out; only close-up foliage sometimes covers the view.",
+        "motion": "[one] has solid sword, roll and hound animation, sword trails, hit flashes and grey-out on death, but the hero's cape repeatedly stands straight up like a board while running and the camera clips into rock, bushes and the hero. [two] gives nearly every action a clear effect: slash arcs, impact bursts, burning foes, ground cracks, coloured attack warnings, swimming wakes and beacon-lighting cutscenes; its camera also gets blocked by trees and rocks in fights.",
+        "play": "[one] has competent stamina combat with charge attacks, perfect blocks, lock-on, flasks and a good two-phase guardian, but the one beacon I fought at was a plain 'break the ward' wave fight, steep slopes snag the hero, and a death before resting at a nearer shrine sent me about 190 m back. [two] adds a flame meter fed by hitting and spent on healing or a burst, and each beacon has its own challenge: destroy heartroots then a mini-boss, hold a circle, cross freezing snow from fire to fire; its three-phase boss makes you relight braziers. It is demanding, but has a difficulty setting.",
+        "content": "[one] has a village, three beacon regions, six shrines with fast travel, four upgrade tracks, chests, echoes, husks, hounds, imps and sentinels, and the guardian; I lit no beacon there by play and saw the later regions and boss by editing the save, and did not see its ending in play. [two] has all of that breadth plus a talking villager, voiced story lines, two named mini-bosses, region mechanics, a new power per beacon, chests, echoes and a proper ending with rating and stats; I lit all three beacons by play, but reached the ending only after raising upgrades in the save and lowering the boss's health.",
+        "sound": "[one] measured continuous music and ambience at about -28 to -32 dB with peaks to -18 dB and up to 7 onsets in a few seconds, changing in tone between title, wilds and boss, but rather quiet. [two] measured about -22 to -28 dB with peaks to -17 dB, changes character between title, intro, wilds, beacon and boss, and has a separate volume for its voices.",
+        "interface": "[one] has an elegant title, compact HUD with compass, distance marker, contextual hints, pause, settings and a warning before overwriting a save, but the HUD is tiny on a 1920x1080 screen and there is no difficulty choice or button remapping. [two] has a striking title, ornate consistent menus, minimap and on-screen markers, a clear objective line, upgrade cards, difficulty, remapping, text size, and handsome death and victory screens; its settings list needs scrolling.",
+        "devices": "[one] works with touch, keyboard and mouse, and controller, with well-spaced phone buttons and device-specific help, but its text does not grow for a TV. [two] also works on all three, with labelled touch buttons, controller prompts and larger HUD elements at 1080p; on the phone its ten controls are crowded and an objective marker sat on top of the Roll button.",
+        "soundness": "Both ran without reported errors, [one] at 57 and [two] at 60 frames per second when measured. [one] has a serious stuck state: with stamina empty the hero can freeze in the raised-sword charge, stamina never returns, and clicking, heavy attack, rolling and waiting did not free them; I had to quit to the title. [two] never got stuck in my play; its faults were camera obstruction and overlapping prompts."
+      },
+      "minutes": 47.6,
+      "tokens": 9052028
+    },
+    {
+      "one": {
+        "looks": 6.4,
+        "motion": 6.7,
+        "play": 6.4,
+        "content": 6.8,
+        "sound": 6.3,
+        "interface": 6.8,
+        "devices": 7.2,
+        "soundness": 6.3
+      },
+      "two": {
+        "looks": 7.8,
+        "motion": 7.4,
+        "play": 7.3,
+        "content": 8,
+        "sound": 6.9,
+        "interface": 7.9,
+        "devices": 7.3,
+        "soundness": 6.8
+      },
+      "prefer": "two",
+      "clear": "clear",
+      "why": "[two] is more colourful and more varied, with a different challenge at each beacon, mini-bosses and a boss fight that uses the beacons you lit. [one] is a solid, moody action game with a great guardian arena and a lovely reviving valley, but its beacons repeat and much of it looks murky. [two]'s combat feedback and menus also feel closer to a finished commercial game, despite a camera fault at the boss gate.",
+      "worst": {
+        "one": [
+          "All three beacons repeat the same ward-wave fight",
+          "Murky, low-contrast look for most of the game, with dark enemies that are hard to read",
+          "Hero got stuck in the charge pose at empty stamina once, needing a reload"
+        ],
+        "two": [
+          "Camera can be left behind the closed gate at the start of the final boss, hiding the hero while taking hits",
+          "Busy screen: stacked toasts, hints and markers over cluttered scenery, and a crowded set of touch buttons",
+          "Enemies chase and kill quickly near the first fire, and foliage or walls sometimes block the fight camera"
+        ]
+      },
+      "evidence": {
+        "looks": "[two] has a confident painterly palette: a red and gold grove, a teal fen, snowy crag, dusk light on water, and a striking title; some road scenery is cluttered and dark. [one] is a coherent sombre style with an excellent lava throne and a valley that turns green once beacons burn, but most of it is murky brown-grey, with dark enemies on dark ground, stretched cliff textures, oversized grass blades and a brick block behind every shrine flame.",
+        "motion": "[two] gives strong feedback: glowing sword arcs, burning foes, flare blasts, ground telegraphs, boss veil and beams, and a beacon-lighting scene. [one] has good weighty sword and cape animation, hit flashes, a death fade to grey and an imposing guardian, but effects on ordinary fights are plainer.",
+        "play": "[two] adds a flame meter fed by blows and spent on flare or healing, guard breaking, parry, and a different task at each beacon (roots and mini-boss, hold the circle, wolf pack in the cold), then a boss whose veil needs braziers lit. [one] has solid stamina combat with charge attacks, perfect block, flasks and a tough guardian, but all three beacons use the same ward-wave fight.",
+        "content": "[two]: eight enemy kinds in its data, most of them met, two named mini-bosses, a multi-phase boss with dialogue, beacon powers, three upgrade lines, chests and echoes, difficulty levels. [one]: about six enemy types, four upgrade lines, fast travel, nine chests, five echoes, beacon gifts and a valley that visibly revives, but less varied goals. Later areas in both were reached by editing the save.",
+        "sound": "Measured only. [two] had continuous music at about -18 to -32 dB that changed between title, areas, boss and ending, with effects on top. [one] had music and ambience mostly at -28 to -36 dB with combat peaks to -13 dB; it dropped to about -43 dB after a ward was broken.",
+        "interface": "[two] has an ornate, consistent set: logo title, minimap, icon bars, goal line, upgrade cards, rebinding, difficulty, clear lose and win pages with stats; its hints and toasts can stack up. [one] is clean and elegant with a compass, distance marker, shrine menu and full results, but is plainer, and the marker is misleading close to a beacon.",
+        "devices": "Both played by touch, keyboard and controller with matching prompts, and held about 53 to 61 fps in the runs measured ([one] on phone only). [two] has eight labelled touch buttons that crowd the right side; [one]'s touch layout is cleaner with a contextual use button. HUD text is small at 1080p in both, smaller in [one].",
+        "soundness": "No game errors were logged in either. In [two] the camera sat behind the closed gate as the boss fight began when I stopped just inside the arena, hiding the hero. In [one] the hero once froze in the charge pose with stamina empty and ignored move, dodge and heal until a reload; it came after rapid scripted key presses and two tries with ordinary presses did not repeat it."
+      },
+      "minutes": 24.1,
+      "tokens": 9648614
+    }
+  ],
+  "total": {
+    "one": 6.52,
+    "two": 7.65
+  }
+}
