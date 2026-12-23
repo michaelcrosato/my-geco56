@@ -1,0 +1,210 @@
+// Waves that march along roads: who comes next, calling them early, foes that show what they are, bosses with an entrance, a keep to defend, a clear end.
+import { InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Shape, ShapeGeometry, Vector3 } from 'three'
+import type { Game } from '../game'
+import type { CreatureKind, CreatureLookOptions } from '../char/creature'
+import { Entity } from '../core/entity'
+import { check, fail, guard, suggest } from '../core/errors'
+import { clamp, toColor, yawOf } from '../core/math'
+import { iconSvg } from '../ui/icons'
+import { castle } from '../world/hamlet'
+import { Marks, signSvg } from './foes'
+import { Route } from './defense'
+
+export type FoeName = 'grunt' | 'runner' | 'swarm' | 'brute' | 'shell' | 'bat' | 'healer' | 'ghost' | 'slime' | 'warlord' | 'drake'
+export interface FoeOptions {
+  /** One of the ready foes: grunt runner swarm brute shell bat healer ghost slime, bosses warlord drake. Default: the key, if it is one of these names. */ like?: FoeName
+  /** Its look: a kind of creature, a description of one, or a library character. */ model?: CreatureKind | CreatureLookOptions | string
+  /** Or makes it yourself: (at) => g.character(…). Give it hp. */ make?: (at: [number, number, number]) => Entity
+  label?: string
+  /** One line about it, for the first time it comes. */ text?: string
+  hp?: number
+  /** Metres per second. */ speed?: number
+  /** Money for beating it. */ pay?: number
+  /** Lives it costs when it gets through. Default 1. */ harm?: number
+  /** Share of the damage it shrugs off, 0 to 0.9. Magic, fire and lightning go through. */ armour?: number
+  /** Flies this many metres high: cannons cannot hit it. */ fly?: number
+  /** Metres tall. */ tall?: number
+  /** Colour of the ring at its feet, and of its body unless it has a model of its own. */ color?: string
+  /** What cannot be done to it: ['slow', 'freeze']. */ immune?: ('burn' | 'poison' | 'slow' | 'freeze' | 'stun')[]
+  /** Breaks into others when beaten: ['swarm', 3]. */ splits?: [string, number]
+  /** Heals those around it: [metres, health per second]. */ heals?: [number, number]
+  /** Comes with an entrance and a bar of its own. */ boss?: boolean
+  /** Your own values, copied to foe.data. */ data?: Record<string, any>
+}
+export interface SiegeWaveOptions {
+  /** Who comes, in this order: '8 grunt, 4 runner'. */ foes: string
+  /** Seconds between one and the next. Default 0.8. */ every?: number
+  /** Which road, counted from 0. Default: they share all of them. */ road?: number
+  /** Shown when it begins. */ title?: string
+  text?: string
+  /** Times as much health. Default 1. */ hp?: number
+}
+export interface SiegePowerOptions { label: string; icon: string; /** Seconds until it is ready again. Default 40. */ every?: number; /** What it does. siege.foes are the foes. */ run: (siege: Siege) => void }
+export interface SiegeOptions {
+  /** The roads they take. Default those of g.board. */ roads?: Route | Route[]
+  /** Who may come, by name: { grunt: {}, wasp: { like: 'bat', hp: 50 } }. Default: all the ready ones. */ foes?: Record<string, FoeOptions>
+  /** The waves: '8 grunt, 4 runner', or { foes: '1 warlord', title: 'Gorm' }. A number makes that many by itself, each harder, with a boss at the end. Default 10. */ waves?: number | (string | SiegeWaveOptions)[]
+  /** Default 20. Kept in g.state.lives. */ lives?: number
+  /** Seconds of calm after a wave. Default 16. */ calm?: number
+  /** Money for every second the next wave is called early. Default 1. */ early?: number
+  /** 'easy', 'normal' or 'hard'. Default: what g.option('difficulty') says. */ level?: 'easy' | 'normal' | 'hard'
+  /** The thing they are after. Default a little castle at the end of the road; false for none; or an entity of yours. */ keep?: boolean | Entity
+  /** Dark gates where they come from. Default true. */ gate?: boolean
+  /** Something the player can do from the castle now and then, by its button, by tapping the castle or with the key B: { label: 'Ring the bell', icon: 'bell', every: 40, run: () => … }. */ power?: SiegePowerOptions
+  /** The light runs from morning to sunset with the waves. Default true on a g.board. */ day?: boolean
+  onWave?: (n: number) => void
+  onClear?: (n: number) => void
+  /** A foe got through. */ onLeak?: (foe: Entity) => void
+  /** Instead of g.win() with stars for the lives that are left. */ onWin?: () => void
+  /** Instead of g.lose(). */ onLose?: () => void
+}
+interface Foe { label: string; text: string; model?: FoeOptions['model']; make?: FoeOptions['make']; hp: number; speed: number; pay: number; harm: number; armour: number; fly: number; tall: number; color: string; immune?: FoeOptions['immune']; splits?: [string, number]; heals?: [number, number]; boss: boolean; signs: string[]; own: boolean; data?: any }
+const P = (label: string, text: string, model: FoeOptions['model'], color: string, hp: number, speed: number, pay: number, tall: number, more: FoeOptions = {}): FoeOptions => ({ label, text, model, color, hp, speed, pay, tall, ...more })
+export const FOES: Record<FoeName, FoeOptions> = {
+  grunt: P('Grunt', 'Marches straight on.', 'imp', '#ff5a4a', 42, 1.25, 6, 0.95), runner: P('Runner', 'Very fast. Slow it down.', 'wolf', '#ffd23f', 32, 2.35, 6, 0.82),
+  swarm: P('Swarm', 'Weak, but many. Blasts work.', 'spider', '#e07bff', 15, 1.75, 2, 0.58), brute: P('Brute', 'Slow and very tough.', 'golem', '#ff8f3a', 230, 0.82, 16, 1.4, { harm: 2 }),
+  shell: P('Shellback', 'Its armour stops arrows. Use magic.', 'turtle', '#5fd0a8', 85, 1, 11, 0.95, { armour: 0.65 }), bat: P('Bat', 'Flies: cannons cannot hit it.', 'bat', '#6fb8ff', 40, 1.75, 8, 0.72, { fly: 1.35 }),
+  healer: P('Healer', 'Heals the others. Stop it first.', 'mushroom', '#7fe07a', 80, 1.1, 13, 0.95, { heals: [2.4, 6] }), ghost: P('Ghost', 'Cold and fire do nothing to it.', 'ghost', '#c9b8ff', 75, 1.5, 11, 1, { immune: ['slow', 'freeze', 'burn', 'stun'] }),
+  slime: P('Slime', 'Bursts into three small ones.', 'slime', '#a8e04a', 95, 1.05, 8, 0.95, { splits: ['swarm', 3] }), warlord: P('Goblin King', 'The road shakes under him.', { kind: 'monster', hat: 'crown' }, '#ff3b5c', 1500, 0.62, 120, 2.1, { harm: 10, armour: 0.25, boss: true }),
+  drake: P('Dragon', 'Over walls and cannons it comes.', 'dragon', '#ff6a2a', 1300, 0.75, 120, 1.9, { harm: 10, fly: 1.5, boss: true }),
+}
+const LEVELS = { easy: { hp: 0.68, speed: 0.92, lives: 1.5, pay: 1.15 }, normal: { hp: 1, speed: 1, lives: 1, pay: 1 }, hard: { hp: 1.32, speed: 1.06, lives: 0.6, pay: 0.95 } }
+interface Wave { foes: [string, number][]; every: number; road?: number; title?: string; text?: string; hp: number }
+const _at = { pos: new Vector3(), dir: new Vector3() }
+
+/** The attack on one level. */
+export class Siege {
+  /** The wave that came last, counted from 1. */ n = 0
+  /** Foes that are alive. */ foes: Entity[] = []
+  /** Seconds until the next wave comes by itself. */ next = Infinity
+  readonly kinds: Record<string, Foe> = {}; readonly waves: Wave[]; readonly roads: Route[]; readonly level: 'easy' | 'normal' | 'hard'; keep?: Entity
+  /** Foes beaten, and foes that got through. */ beaten = 0; leaked = 0
+  /** Seconds until the power is ready. */ rest = 0
+  /** Damage and lives by kind, for the balance: { met, beaten, leaked }. */ readonly tally: Record<string, { met: number; beaten: number; leaked: number }> = {}
+  private todo: { kind: string; at: number; road: number; hp: number }[] = []; private marks: Marks; private from: number[]; private to: number[]; private open = 0; private met = new Set<string>(); private most: number; private k: typeof LEVELS.easy; private shake = 0; private arrows?: InstancedMesh; private card?: HTMLElement; private shown = ''; private clock = 0; private ended = false; private gates: Entity[] = []; private clear = true; private lights?: { set: (n: number) => void }
+  constructor(readonly g: Game, readonly o: SiegeOptions) {
+    const board = g.boards?.[0], r = o.roads ?? board?.routes; this.roads = r ? (Array.isArray(r) ? r : [r]) : []; if (!this.roads.length || !this.roads.every((x) => x instanceof Route)) fail('g.siege() has no road.', 'Make a board with one first: g.board({ paths: [[[-13, -3], [0, 2], [13, 0]]] }), or give roads: g.route([[-13, -3], [13, 0]]).')
+    const own = o.foes ?? Object.fromEntries((Object.keys(FOES)).map((k) => [k, {}])); for (const [id, f] of Object.entries(own)) this.kinds[id] = this.read(id, check(f, 'FoeOptions', `g.siege foes.${id}`) as FoeOptions)
+    for (const [id, f] of Object.entries(this.kinds)) if (f.splits && !this.kinds[f.splits[0]]) { if (f.splits[0] in FOES) this.kinds[f.splits[0]] = this.read(f.splits[0], {}); else fail(`g.siege foes.${id}.splits: there is no foe "${f.splits[0]}".`, suggest(f.splits[0], Object.keys(this.kinds))) }
+    this.level = o.level ?? levelOf(asked(g)); this.k = LEVELS[this.level]; this.waves = typeof o.waves === 'object' ? o.waves.map((w, i) => this.wave(w, i)) : this.invent(o.waves ?? 10)
+    this.most = g.state.lives = Math.max(1, Math.round((o.lives ?? 20) * this.k.lives)); this.marks = new Marks(g); const inside = (x: Route, d: number) => { x.at(d, _at); return !board || board.toEdge(_at.pos.x, _at.pos.z) > 0.95 }
+    this.from = this.roads.map((x) => { let d = 0; while (d < x.length / 3 && !inside(x, d)) d += 0.1; return d }); this.to = this.roads.map((x) => { let d = x.length; while (d > x.length * 0.6 && !inside(x, d)) d -= 0.1; return d - 0.2 })
+    if (o.gate !== false) this.roads.forEach((x, i) => this.gates.push(this.gate(x, this.from[i]))); if (o.keep instanceof Entity) this.keep = o.keep; else if (o.keep !== false) this.keep = this.castle(this.roads[0], this.to[0], board?.craft)
+    if (o.day ?? !!board) { if (board) board.clock = true; const N = this.waves.length; this.lights = { set: (n) => { g.sky.set({ time: 9.5 + 8.4 * clamp((n - 1) / Math.max(1, N - 1)) }, 9) } } }
+    if (!g.demo) this.display(); g.sieges.push(this); g.on('siege_call', () => { this.call() }); g.on('siege_power', () => { this.power() }); if (o.power) { check(o.power, 'SiegePowerOptions', 'g.siege power'); if (this.keep) { this.keep.addTag('gate'); this.keep.data.$run = () => this.power(); this.keep.data.$can = () => this.rest <= 0 && !this.ended } } g.update((dt) => this.tick(dt)); g.frame((dt) => this.frame(dt)); for (const b of g.builders) b.idle ??= () => this.n === 0; if (g.demo) this.next = 1
+  }
+  // ---- reading ----
+  private read(id: string, f: FoeOptions): Foe {
+    if (f.like && !(f.like in FOES)) fail(`g.siege foes.${id}: there is no ready foe "${f.like}".`, suggest(f.like, Object.keys(FOES)) || `There are: ${Object.keys(FOES).join(', ')}.`); const base: FoeOptions = f.like ? FOES[f.like] : id in FOES ? FOES[id as FoeName] : {}, x = { ...base, ...f }; if (!x.model && !x.make) fail(`g.siege foes.${id} has no look.`, `Give it a creature, a character or like: ${id}: { model: 'crab', hp: 40, speed: 1.2 }.`)
+    if (x.armour !== undefined && !(x.armour >= 0 && x.armour <= 0.95)) fail(`g.siege foes.${id}.armour is ${x.armour}.`, 'It is the share of damage it shrugs off: 0 to 0.9.')
+    return { label: x.label ?? id[0].toUpperCase() + id.slice(1).replace(/_/g, ' '), text: x.text ?? '', model: x.model, make: x.make, hp: x.hp ?? 40, speed: x.speed ?? 1.2, pay: x.pay ?? 6, harm: x.harm ?? 1, armour: x.armour ?? 0, fly: x.fly ?? 0, tall: x.tall ?? 0.9, color: x.color ?? '#ff5a4a', immune: x.immune, splits: x.splits, heals: x.heals, boss: !!x.boss, own: !!f.model, data: x.data, signs: [x.boss && 'boss', x.fly && 'flying', (x.armour ?? 0) >= 0.4 && 'armour', (x.speed ?? 1.2) >= 1.9 && 'fast', x.heals && 'healer', x.immune?.length && 'stubborn', x.splits && 'splits'].filter(Boolean) as string[] }
+  }
+  private wave(w: string | SiegeWaveOptions, i: number): Wave {
+    const o: SiegeWaveOptions = typeof w === 'string' ? { foes: w } : check(w, 'SiegeWaveOptions', `g.siege waves[${i}]`) as any, foes: [string, number][] = []; if (typeof o.foes !== 'string') fail(`g.siege waves[${i}] does not say who comes.`, "Write: '8 grunt, 4 runner', or { foes: '8 grunt, 4 runner' }.")
+    for (const part of o.foes.split(',')) { const m = /^\s*(\d+)?\s*[x×]?\s*([\w-]+)\s*$/.exec(part); if (!m) fail(`g.siege waves[${i}]: cannot read "${part.trim()}".`, "Write a number and a name, with commas between: '8 grunt, 4 runner'."); if (!this.kinds[m[2]]) fail(`g.siege waves[${i}]: there is no foe called "${m[2]}".`, suggest(m[2], Object.keys(this.kinds)) || `There are: ${Object.keys(this.kinds).join(', ')}.`); foes.push([m[2], m[1] ? +m[1] : 1]) }
+    if (o.road !== undefined && !this.roads[o.road]) fail(`g.siege waves[${i}].road is ${o.road}, but there ${this.roads.length === 1 ? 'is one road' : `are ${this.roads.length} roads`}.`, 'Roads count from 0.'); return { foes, every: o.every ?? 0.8, road: o.road, title: o.title, text: o.text, hp: o.hp ?? 1 }
+  }
+  /** Waves by themselves: every one or two waves somebody new, each a little stronger, a boss at the end. */
+  private invent(n: number): Wave[] {
+    if (!(n >= 1 && n <= 200)) fail(`g.siege waves: ${n} is no usable number.`, 'Give 1 to 200, or a list.'); const all = Object.entries(this.kinds), worth = (f: Foe) => f.hp / (1 - f.armour) * f.speed ** 0.7 * (f.fly ? 1.25 : 1), plain = all.filter(([, f]) => !f.boss).sort((a, b) => worth(a[1]) - worth(b[1])), first = plain.findIndex(([, f]) => !f.fly && !f.armour && f.speed < 1.9 && f.hp >= 25), order = first > 0 ? [plain[first], ...plain.filter((_, i) => i !== first)] : plain, bosses = all.filter(([, f]) => f.boss), out: Wave[] = []; if (!plain.length) fail('g.siege() has only bosses.', 'Add somebody smaller to foes: { grunt: {} }.')
+    for (let i = 0; i < n; i++) { let sum = 260 * (1 + i * 0.42) * 1.07 ** i; const known = Math.min(order.length, 1 + Math.ceil(i * Math.max(0.6, order.length / Math.max(4, n - 2)))), fresh = order[known - 1], old = order[(i * 2) % Math.max(1, known - 1)], foes: [string, number][] = [], hp = 1 + i * 0.055, boss = bosses.length && (i === n - 1 || (n > 12 && i % 10 === 9)) ? bosses[Math.floor(i / 10) % bosses.length] : undefined; if (boss) sum *= 0.55; for (const [f, part] of [[fresh, 0.55], [old, 0.45]] as const) { const c = clamp(Math.round(sum * (fresh === old ? 0.5 : part) / worth(f[1]) / hp), 1, 26), was = foes.find((x) => x[0] === f[0]); if (was) was[1] += c; else foes.push([f[0], c]) } if (boss) foes.push([boss[0], 1]); out.push({ foes, every: 0.8, hp }) } return out
+  }
+  // ---- playing ----
+  /** Money that calling the next wave now would bring. */ get bonus() { return this.n > 0 && this.next < 1e6 ? Math.max(0, Math.ceil(this.next * (this.o.early ?? 1))) : 0 }
+  /** May the next wave be called? */ get ready() { return !this.ended && !this.todo.length && this.n < this.waves.length }
+  /** Calls the next wave at once. The seconds that are left are paid. */
+  call(): boolean { if (!this.ready || this.g.over) return false; const b = this.bonus; if (b) { this.pay(b, this.gates[0]?.pos); this.g.hud.toast(`Early: +${b}`, { icon: 'coin', kind: 'good', seconds: 1.4 }) } this.begin(); return true }
+  /** Uses the power of the castle, if it is ready. */
+  power(): boolean { const p = this.o.power, g = this.g; if (!p || this.rest > 0 || this.ended || g.demo) return false; this.rest = p.every ?? 40; g.sfx('bell', { volume: 0.7 }); if (this.keep) g.fx('holy', this.keep, { scale: 1.2 }); guard('g.siege power', () => p.run(this)); return true }
+  private pay(n: number, at?: Vector3) { const b = this.g.builders[0]; if (b) b.earn(n, at); else this.g.state.gold = (this.g.state.gold ?? 0) + n }
+  private begin() {
+    const g = this.g, w = this.waves[this.n++], last = this.n === this.waves.length; this.next = Infinity; this.clear = false; let t = g.time + 0.4, i = 0; const paths = w.road !== undefined ? [w.road] : this.roads.map((_, i) => i)
+    for (const [kind, count] of w.foes) { const f = this.kinds[kind], gap = w.every * (f.boss ? 2.5 : f.hp < 25 ? 0.5 : f.speed > 2 ? 0.75 : f.hp > 180 ? 1.7 : 1); for (let c = 0; c < count; c++) { this.todo.push({ kind, at: t, road: paths[i++ % paths.length], hp: w.hp }); t += gap } t += 0.9 }
+    const boss = w.foes.find(([k]) => this.kinds[k].boss), news = w.foes.map(([k]) => k).filter((k) => !this.met.has(k)); for (const k of news) this.met.add(k); const f = news.length ? this.kinds[news[0]] : undefined
+    if (!g.demo) { g.hud.banner(w.title ?? (boss ? this.kinds[boss[0]].label : last ? 'The last wave' : `Wave ${this.n}`), w.text ?? (f && this.n > 1 ? `${f.label}: ${f.text}` : f?.text ?? '')); g.sfx('horn', { volume: 0.5, pitch: boss ? 0.7 : 1 }) } g.music?.mood?.(boss ? 1 : 0.65); this.lights?.set(this.n); g.emit('wave', this.n, w); if (this.o.onWave) guard('g.siege onWave', () => this.o.onWave!(this.n))
+  }
+  /** Puts a foe on a road, at some metres along it. The waves do this by themselves. */
+  spawn(kind: string, road = 0, along = this.from[road], hp = 1): Entity {
+    const g = this.g, f = this.kinds[kind]; if (!f) fail(`siege.spawn(): there is no foe called "${kind}".`, suggest(kind, Object.keys(this.kinds)) || `There are: ${Object.keys(this.kinds).join(', ')}.`); const r = this.roads[road], w = f.boss || f.tall > 1.1 ? 0 : g.range(-0.34, 0.34); r.at(along, _at); const at: [number, number, number] = [_at.pos.x, _at.pos.y + f.fly, _at.pos.z], life = Math.max(1, Math.round(f.hp * hp * this.k.hp)), tag = ['enemy', kind, ...(f.fly ? ['flying'] : []), ...(f.boss ? ['boss'] : [])]
+    const plain = { pos: at, hp: life, tag, team: 'foe', name: f.label }, m = f.model, e: Entity = f.make ? f.make(at) : typeof m === 'string' && (g.assets.has('model', m) || !this.creature(m)) ? g.character(m, { ...plain, tall: f.tall }) : g.creature(m as any, { ...plain, tall: f.tall, physics: 'none', seed: g.int(0, 5), ...(f.own ? {} : { color: f.color }) } as any)
+    if (!(e instanceof Entity)) fail(`g.siege foes.${kind}.make gave no entity back.`, 'Return it: make: (at) => g.character(…).'); if (f.make) { e.addTag(...tag); if (e.maxHp <= 0) { e.maxHp = e.hp = life } } e.data.kind = kind; Object.assign(e.data, f.data); if (f.immune) e.immune = f.immune as any; (e as any).corpse = 0.8
+    e.follow(r, { speed: f.speed * this.k.speed, from: along, side: w, height: f.fly }); (e as any).look?.(null); if (f.armour) e.on('incoming', (i: any) => { if (!/magic|fire|frost|lightning|poison|burn/.test(i.kind ?? '')) { i.amount *= 1 - f.armour * (i.kind === 'pierce' ? 0.4 : 1); if (i.amount > 0) g.fx('sparks', e, { scale: 0.35, sfx: false }) } })
+    const T = this.tally[kind] ??= { met: 0, beaten: 0, leaked: 0 }; T.met++; this.foes.push(e); this.marks.add(e, { color: f.color, r: Math.max(0.36, f.tall * 0.5), signs: f.signs, fly: f.fly, tall: f.tall, boss: f.boss })
+    e.on('death', () => { if (this.ended) return; T.beaten++; this.beaten++; const pay = Math.max(1, Math.round(f.pay * this.k.pay)); this.pay(pay, e.pos); g.fx('puff', e.pos, { scale: 0.8, color: f.color, sfx: false }); g.sfx('pop', { at: e, volume: 0.5, pitch: 1.3 - Math.min(0.7, f.tall * 0.3) }); if (f.splits) for (let i = 0; i < f.splits[1]; i++) this.spawn(f.splits[0], road, Math.max(0, e.along - 0.35 + i * 0.35), hp); if (f.boss) { g.fx('explosion_magic', e.pos, { scale: 1.2, color: f.color }); g.camera.shake(0.5); g.hud.toast(`${f.label} is beaten!`, { kind: 'good', icon: 'star' }) } })
+    if (f.boss) this.entrance(e, f); return e
+  }
+  private creature(m: string) { try { this.g.portrait(m as any, { size: 8 }); return true } catch { return false } }
+  private entrance(e: Entity, f: Foe) {
+    const g = this.g; if (g.demo) return; g.emit('boss', e); g.hud.boss(e, f.label); g.camera.shake(0.45); g.sfx('roar', { at: e, volume: 0.9 }); g.fx('slam', [e.pos.x, g.groundAt(e.pos.x, e.pos.z), e.pos.z], { scale: 1.1 }); (e as any).play?.('roar'); let step = 0; const off = g.every(0.7, () => { if (!e.alive) { off.stop?.(); return } if (!f.fly && e.haste > 0) { g.camera.shake(0.06); if (step++ % 2) g.fx('dust', e.pos, { scale: 0.7 }) } }) as any
+    if (g.players.length === 1 && !g.net?.enabled) { e.haste = 0; void g.camera.portrait(e, { seconds: 2, of: 'body' }).then(() => { e.haste = 1 }); g.after(2.6, () => { if (e.haste === 0) e.haste = 1 }) }
+  }
+  private leak(e: Entity) {
+    const g = this.g, f = this.kinds[e.data.kind]; this.tally[e.data.kind].leaked++; this.leaked++; this.shake = 1; if (!g.demo) { g.state.lives = Math.max(0, g.state.lives - f.harm); g.hud.popup(this.keep ?? e, `−${f.harm}`, { icon: 'heart', color: '#ff6a5a', crit: true }); g.flash?.('#ff3a22', 0.16, 0.3); g.camera.shake(0.25) } g.fx('hit_blunt', this.keep ?? e, { scale: 1.2 }); g.sfx('impact_stone', { volume: 0.8 }); g.emit('leak', e); if (this.o.onLeak) guard('g.siege onLeak', () => this.o.onLeak!(e)); e.remove(); if (g.state.lives <= 0 && !g.demo) this.fall()
+  }
+  private tick(dt: number) {
+    const g = this.g; if (this.ended) return; this.rest = Math.max(0, this.rest - dt); if (this.foes.some((e) => !e.alive)) this.foes = this.foes.filter((e) => e.alive)
+    for (const f of this.foes) { const i = this.roads.indexOf((f as any)._route?.r); if (i < 0 || f.along >= this.to[i]) this.leak(f); if (this.ended) return } while (this.todo.length && this.todo[0].at <= g.time) { const t = this.todo.shift()!; this.spawn(t.kind, t.road, this.from[t.road], t.hp) }
+    for (const e of this.foes) { const h = this.kinds[e.data.kind].heals; if (!h) continue; const w = e.data.$heal = (e.data.$heal ?? 1) - dt; if (w > 0) continue; e.data.$heal = 1; let any = false; for (const x of this.foes) if (x !== e && x.alive && x.hp < x.maxHp && e.dist(x) < h[0]) { x.heal(h[1] * this.k.hp); g.fx('heal', x, { scale: 0.4, sfx: false, light: false }); any = true } if (any) g.fx('pulse', e, { color: '#7fe07a', scale: h[0] / 4, sfx: false, shake: false, light: false }) }
+    if (g.demo) { if (!this.todo.length && this.foes.length < 6) { this.n = this.n % this.waves.length; this.begin() } return }
+    if (!this.todo.length && !this.foes.length && !this.clear) { this.clear = true; if (this.n >= this.waves.length) { this.hold(); return } const gift = 8 + this.n * 2; this.pay(gift, this.keep?.pos); g.emit('wave_clear', this.n); g.hud.toast(`Wave ${this.n} held`, { kind: 'good', icon: 'flag', seconds: 2 }); g.sfx('cheer', { volume: 0.25 }); g.music?.mood?.(0.12); this.next = this.o.calm ?? 16; if (this.o.onClear) guard('g.siege onClear', () => this.o.onClear!(this.n)) }
+    // The first wave waits until something is built, but not for ever.
+    if (this.n === 0 && this.next === Infinity) { this.open += dt; const built = !g.builders.length || g.builders.some((b) => b.built.length); if (built || this.open > 40) this.next = built ? 10 : 5 } if (this.next < Infinity && this.clear) { this.next -= dt; if (this.next <= 0) this.begin() }
+    if (g.inputs.index.has('skip')) for (const p of g.players) if (!p.bot && p.input.pressed('skip')) this.call(); if (g.inputs.index.has('speed') && g.input.pressed('speed')) g.speed = g.speed > 1 ? 1 : 2
+  }
+  /** The last wave is beaten: a moment of joy, then the panel. */
+  private hold() {
+    const g = this.g, k = this.keep?.pos; this.ended = true; g.emit('wave_clear', this.n); g.emit('waves_done'); g.music?.mood?.(0); g.speed = 1; g.sfx('cheer'); g.hud.banner('Held!', `${g.state.lives} of ${this.most} left`); for (let i = 0; i < 5; i++) g.after(i * 0.35, () => { if (k) g.fx('fireworks', [k.x + g.range(-3, 3), 3.4, k.z + g.range(-2, 2)], { scale: 0.55 }) })
+    g.after(2.6, () => { if (this.o.onWin) { guard('g.siege onWin', () => this.o.onWin!()); return } const part = g.state.lives / this.most; g.win({ stars: part >= 0.9 ? 3 : part >= 0.5 ? 2 : 1, stats: { Lives: `${g.state.lives} / ${this.most}`, Beaten: this.beaten, ...(g.builders[0] ? { Towers: g.builders[0].built.length } : {}) } }) })
+  }
+  private fall() {
+    const g = this.g, k = this.keep; this.ended = true; this.todo = []; g.speed = 1; g.music?.mood?.(0); if (k) { g.fx('explosion', k.pos, { scale: 0.9 }); g.after(0.4, () => { g.fx('explosion_small', [k.pos.x + 0.5, 1, k.pos.z], { scale: 1.2 }); g.fx('smoke', k, { scale: 0.7, seconds: 6 }) }); g.tween(k.scale, { y: 0.45 }, 0.9, { ease: 'in' }) } g.hud.banner('The keep has fallen', `Wave ${this.n} of ${this.waves.length}`)
+    g.after(2.4, () => { if (this.o.onLose) guard('g.siege onLose', () => this.o.onLose!()); else g.lose({ text: this.advice(), stats: { Wave: `${this.n} / ${this.waves.length}`, Beaten: this.beaten } }) })
+  }
+  /** What the player might try: who got through, and what helps against them. */
+  private advice() { let worst = '', most = 0; for (const [k, t] of Object.entries(this.tally)) if (t.leaked * this.kinds[k].harm > most) { most = t.leaked * this.kinds[k].harm; worst = k } const f = this.kinds[worst]; return f ? `Most got through: ${f.label}. ${f.text}` : 'Build more, and upgrade what stands in a bend.' }
+
+  // ---- what stands there ----
+  private gate(r: Route, d: number): Entity {
+    const g = this.g; r.at(d, _at); const e = g.model((m) => { m.paint('#5b5566', 'stone'); m.both(() => { m.box(0.34, 1.5, 0.4, 0.05).at(0.86, 0.75); m.cone(0.2, 0.55, 5).at(0.86, 1.75).to('#8a8296'); m.rock(0.5, 0.36).at(1.08, 0.1, 0.2) }); m.box(2.05, 0.34, 0.42, 0.06).at(0, 1.55); m.paint('#8a8296', 'stone'); m.box(0.5, 0.42, 0.3, 0.1).at(0, 1.85); m.paint('#ff4a3a', 'neon'); m.both(() => m.ball(0.055, 8).at(0.11, 1.87, 0.16)); m.paint('#8f3bff', 'glow'); m.box(1.36, 1.36, 0.05, 0.01).at(0, 0.7, -0.05) }, { shape: 'none' }).put({ pos: [_at.pos.x, _at.pos.y, _at.pos.z], rot: yawOf(_at.dir.x, _at.dir.z), body: 'none', tag: 'gate' }); e.data.radius = 1.05; e.data.$run = () => this.call(); e.data.$can = () => this.ready; return e
+  }
+  private castle(r: Route, d: number, craft?: any): Entity {
+    const g = this.g, c = craft ?? { style: 'toy', wall: '#f6ead0', beam: '#7a5236', roofs: ['#3f7fc8'], stone: '#c9c2b4', wood: '#a87a4c', straw: '#e6c35c' }; r.at(d, _at); const e = g.model((m) => { castle(m, c, '#3f7fc8') }, { shape: 'none' }).put({ pos: [_at.pos.x, _at.pos.y, _at.pos.z], rot: yawOf(-_at.dir.x, -_at.dir.z) + Math.PI, scale: 1.12, body: 'none', tag: 'keep' }); e.data.radius = 1.1; g.boards?.[0]?.life?.flags([[_at.pos.x + 0.02, _at.pos.z + 0.3]], 2.3, '#3f7fc8'); return e
+  }
+
+  // ---- what is shown ----
+  private display() {
+    const g = this.g; g.hud.count('lives', { value: () => g.state.lives, icon: 'heart', color: '#ff6a5a' }); this.card = g.hud.html('siege', '', { at: 'top', plate: false }); this.card.classList.add('g-siege'); if (!document.getElementById('g-siege-css')) { const s = document.createElement('style'); s.id = 'g-siege-css'; s.textContent = CARD; document.head.append(s) }
+    const key = (e: KeyboardEvent) => { if (e.code === 'KeyN' && !e.repeat && !g.ui.busy && !g.inputs.actions.some((a) => a.keys.includes('KeyN'))) g.net.send('siege_call'); if (this.o.power && e.code === 'KeyB' && !e.repeat && !g.ui.busy && !g.inputs.actions.some((a) => a.keys.includes('KeyB'))) g.net.send('siege_power') }; addEventListener('keydown', key); g.onEnd(() => removeEventListener('keydown', key))
+    g.after(0.8, () => { const b = g.builders[0]; if (b && !b.built.length && !g.session.$built) { void g.hud.hint(g.ui.touch ? 'Tap a stone ring and build a tower' : 'Choose a stone ring and build a tower', { done: () => b.built.length > 0 }).then(() => { g.session.$built = true }) } })
+  }
+  private face(k: string): string { const f = this.kinds[k], m = f.model, g = this.g; if (f.make || (typeof m === 'string' && g.assets.has('model', m))) return ''; try { const look = typeof m === 'string' ? { kind: m } : m; return `<img src="${g.portrait({ ...look, ...(f.own ? {} : { color: f.color }) } as any, { size: 96, view: 'face' })}" alt="">` } catch { return '' } }
+  private paint() {
+    const { g, card } = this; if (!card) return; const w = this.waves[this.n], calm = this.ready, key = `${this.n}/${calm}/${this.waves.length}`
+    if (key !== this.shown) {
+      this.shown = key; const sum = new Map<string, number>(); if (w) for (const [k, c] of w.foes) sum.set(k, (sum.get(k) ?? 0) + c)
+      card.innerHTML = `<div class="w"><b>${this.n ? `Wave ${this.n}` : 'Ready?'}</b><small>of ${this.waves.length}</small></div>${calm && w ? `<div class="n">${[...sum].slice(0, 4).map(([k, c]) => { const f = this.kinds[k]; return `<span title="${f.label.replace(/"/g, '')}: ${f.text.replace(/"/g, '')}" class="${this.met.has(k) ? '' : 'new'}" style="--c:${f.color}"><em>${this.face(k) || iconSvg(g, 'flag')}</em><i>${c}</i>${f.signs[0] ? `<u>${signSvg(f.signs[0])}</u>` : ''}</span>` }).join('')}</div><button data-f type="button" aria-label="Call the next wave"><s></s><b>${this.n ? 'Call' : 'Start'}</b><small></small></button>` : ''}${this.o.power ? `<button data-f type="button" class="p" aria-label="${this.o.power.label.replace(/"/g, '')}" title="${this.o.power.label.replace(/"/g, '')}"><s></s>${iconSvg(g, this.o.power.icon)}</button>` : ''}`
+      card.querySelector('button:not(.p)')?.addEventListener('pick', () => { g.net.send('siege_call') }); card.querySelector('.p')?.addEventListener('pick', () => { g.net.send('siege_power') })
+    }
+    const q = card.querySelector<HTMLElement>('.p'); if (q) { q.classList.toggle('wait', this.rest > 0); q.querySelector<HTMLElement>('s')!.style.transform = `scaleX(${(1 - this.rest / (this.o.power!.every ?? 40)).toFixed(3)})` } const b = card.querySelector<HTMLElement>('button:not(.p)'); if (b) { const small = b.querySelector('small')!, t = this.next < 1e6 ? Math.ceil(this.next) : 0, text = this.next < 1e6 ? this.bonus ? `+${this.bonus}` : `${t} s` : ''; if (small.textContent !== text) small.textContent = text; b.querySelector<HTMLElement>('s')!.style.transform = `scaleX(${this.next < 1e6 ? clamp(this.next / (this.n ? this.o.calm ?? 16 : 10)).toFixed(3) : 1})` }
+  }
+  private frame(dt: number) {
+    const g = this.g; this.marks.frame(dt); this.paint(); this.clock += dt; this.shake = Math.max(0, this.shake - dt * 3); if (this.keep && this.shake > 0) { const s = this.keep._ob; s.position.x = this.keep.pos.x + Math.sin(this.clock * 60) * this.shake * 0.05 }
+    // While it is calm, arrows run along the roads the next wave takes.
+    const show = this.ready && !g.over && !g.demo && this.foes.length === 0; if (!this.arrows) { const s = new Shape(); s.moveTo(-0.26, -0.16); s.lineTo(0, 0.1); s.lineTo(0.26, -0.16); s.lineTo(0.26, 0.04); s.lineTo(0, 0.3); s.lineTo(-0.26, 0.04); s.closePath(); const m = this.arrows = new InstancedMesh(new ShapeGeometry(s).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: toColor('#fff3c4'), transparent: true, opacity: 0.6, depthWrite: false, side: 2, toneMapped: false }), 60); m.frustumCulled = false; m.renderOrder = 1; m.name = 'arrows'; m.userData.noCollide = m.userData.noRoof = true; g.scene.add(m) }
+    const m = this.arrows; m.visible = show; if (!show) return; let n = 0; const road = this.waves[this.n]?.road; this.roads.forEach((r, i) => { if (road !== undefined && road !== i) return; const a = this.from[i], b = this.to[i], gap = 1.7; for (let d = a + (this.clock * 1.1) % gap; d < b && n < 60; d += gap) { r.at(d, _at); if (road === undefined && this.roads.some((o, k) => k < i && o.near(_at.pos).dist < 0.5)) continue; const k = clamp(Math.min(d - a, b - d) / 1.4); m.setMatrixAt(n++, _m.compose(_p.copy(_at.pos).setY(_at.pos.y + 0.05), _q.setFromAxisAngle(UP, yawOf(_at.dir.x, _at.dir.z)), _s.setScalar(k * 0.8))) } }); m.count = n; m.instanceMatrix.needsUpdate = true
+  }
+}
+const _m = new Matrix4(), _p = new Vector3(), _q = new Quaternion(), _s = new Vector3(), UP = new Vector3(0, 1, 0)
+/** What the menu's own setting for it says, if there is one. */
+function asked(g: Game) { const k = Object.keys((g.ui as any)?.shell?.o?.options ?? {}).find((x) => /difficult|challenge|hardness/i.test(x)); return k ? g.option(k) : undefined }
+/** Reads a difficulty in whatever words the menu uses. */
+export function levelOf(v: any): 'easy' | 'normal' | 'hard' { const s = String(v ?? '').toLowerCase(); return /easy|gentle|calm|relax|story|casual|leicht|soft|beginner|cosy/.test(s) ? 'easy' : /hard|brutal|expert|veteran|master|night|schwer|insane|hero/.test(s) ? 'hard' : 'normal' }
+const CARD = `.h-html.g-siege{display:flex;align-items:center;gap:calc(10px*var(--g-u));padding:calc(5px*var(--g-u)) calc(7px*var(--g-u)) calc(5px*var(--g-u)) calc(14px*var(--g-u));border-radius:calc(var(--g-round)*.7 + 6px*var(--g-u));background:var(--g-paper,#1c2430);color:var(--g-ink,#fff);box-shadow:0 calc(3px*var(--g-u)) calc(10px*var(--g-u)) #0005;font-family:var(--g-font);text-shadow:none}
+.g-siege .w{line-height:1.05;white-space:nowrap}.g-siege .w b{display:block;font-size:max(14px,calc(18px*var(--g-u)));font-weight:800}.g-siege .w small{font-size:max(12px,calc(13px*var(--g-u)));opacity:.75}
+.g-siege .n{display:flex;gap:calc(7px*var(--g-u))}.g-siege .n span{position:relative;width:calc(44px*var(--g-u));height:calc(44px*var(--g-u))}.g-siege .n em{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#2a3040;box-shadow:inset 0 0 0 calc(2.5px*var(--g-u)) var(--c),0 0 0 calc(2.5px*var(--g-u)) var(--c)}.g-siege .n img{width:100%;height:100%;display:block}.g-siege .n em>svg{width:60%;height:60%;margin:20%;color:#fff}
+.g-siege .n i{position:absolute;right:calc(-5px*var(--g-u));bottom:calc(-4px*var(--g-u));font:800 max(13px,calc(15px*var(--g-u)))/1 var(--g-font);font-style:normal;background:#10141c;color:#fff;border-radius:99px;padding:calc(2.5px*var(--g-u)) calc(6px*var(--g-u))}.g-siege .n u{position:absolute;left:calc(-5px*var(--g-u));top:calc(-4px*var(--g-u));width:calc(20px*var(--g-u));height:calc(20px*var(--g-u));border-radius:50%;background:#161b25;display:grid;place-items:center}.g-siege .n u svg{width:66%;height:66%}
+.g-siege .n .new::after{content:'';position:absolute;inset:calc(-6px*var(--g-u));border-radius:50%;border:calc(2px*var(--g-u)) solid var(--c);animation:g-new 1.2s infinite ease-out}@keyframes g-new{from{transform:scale(.85);opacity:1}to{transform:scale(1.25);opacity:0}}
+.g-siege button{position:relative;overflow:hidden;border:0;font:inherit;color:var(--g-accent-ink,#221a00);background:var(--g-accent-dark,#c79a20);min-width:calc(74px*var(--g-u));height:calc(46px*var(--g-u));border-radius:calc(10px*var(--g-u));padding:0 calc(14px*var(--g-u));display:grid;align-content:center;justify-items:center}.g-siege button s{position:absolute;inset:0;background:var(--g-accent,#ffd34d);transform-origin:0 50%}.g-siege button b,.g-siege button small{position:relative;line-height:1.05}.g-siege button b{font-size:max(14px,calc(17px*var(--g-u)));font-weight:800}.g-siege button small{font-size:max(12px,calc(13px*var(--g-u)));font-weight:700}.g-siege button small:empty{display:none}.g-siege button.p{min-width:calc(46px*var(--g-u));padding:0}.g-siege button.p svg{position:relative;width:calc(27px*var(--g-u));height:calc(27px*var(--g-u))}.g-siege button.p.wait{filter:saturate(.35) brightness(.85)}.g-siege button:active{transform:scale(.95)}
+.ui.tall .g-siege{gap:calc(8px*var(--g-u));padding-left:calc(10px*var(--g-u))}.ui.tall .g-siege .n span{width:calc(36px*var(--g-u));height:calc(36px*var(--g-u))}`
+declare module '../game' { interface Game { /** Waves of foes that march along the roads of a board, with pictures of who comes next, a button to call them early, bosses, a castle to defend, winning and losing: g.siege({ waves: ['8 grunt', '6 grunt, 4 runner', '1 warlord'] }). */ siege(o?: SiegeOptions): Siege; /** @internal */ sieges: Siege[]; /** @internal */ boards: import('../world/board').Board[] } }
+export function installSiege(g: Game) { g.sieges = []; g.siege = (o = {}) => new Siege(g, check(o, 'SiegeOptions', 'g.siege') as SiegeOptions) }

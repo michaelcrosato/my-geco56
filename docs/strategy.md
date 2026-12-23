@@ -1,24 +1,63 @@
-# Strategy: routes, turrets, choosing, building
-> Things that march along roads, towers that shoot them, and picking or building with any device.
+# Strategy: building, towers, sieges
+> `g.board()` makes the living land, `g.builder()` lets the players build on it, `g.siege()` sends the waves. Three calls are a whole tower defence, on every device.
 
 ```ts
-const way = g.route([[-14, -4], [-5, -3], [0, 4], [6, 0], [14, 3]]); way.road({ width: 1.6, mat: 'dirt', edge: '#8a6a44' })
-const e = g.character('toy_skeleton_minion', { hp: 30, tag: 'enemy' }); e.follow(way, { speed: 1.8, side: g.range(-0.4, 0.4), done: () => { g.state.lives--; e.remove() } })
+import { game } from 'geco'
+game({
+  title: 'Thistledown', look: 'diorama', controls: { pointer: true, confirm: true, cancel: true, speed: { label: 'Fast' } },
+  menu: { options: { difficulty: ['Easy', 'Normal', 'Hard'] } },
+  play(g) {
+    g.state.gold = 160
+    g.board({ paths: [[[-13, -4], [-4, -4], [-2, 2], [4, 4], [6, -3], [13, -2]]], plots: 9 })              // docs boards
+    g.builder({ kinds: { archer: {}, cannon: {}, mage: {}, frost: { cost: 60 }, ballista: {}, tesla: {} } })
+    g.siege({ lives: 15, waves: ['7 grunt', '6 grunt, 5 runner', { foes: '7 bat', text: 'Cannons cannot reach them.' }, '5 shell, 3 healer', { foes: '8 grunt, 1 warlord', title: 'King Grumble' }] })
+  },
+})
 ```
-- `e.along` metres travelled, `e.haste = 0.5` slows it, 0 holds it. `follow({ height: 2 })` for fliers. `route.at(d) → { pos, dir }`, `route.near(place) → { d, dist }`, `route.length`.
-- **Turret**: `tower.turret({ range: 5, rate: 1.5, damage: 8, pick: 'first'|'near'|'strong'|'weak', can: (t) => !t.is('flying'), turns: 'turret' (a part's name) | false, muzzle: [0, 2, 0], shot: { model: 'arrow', speed: 20 } })`. Change `tower._turret.o.damage` through the returned object: `const t = tower.turret(…); t.o.range += 1`. `fire: (target, self) => …` replaces the shot.
+By itself: a ring of choices beside plot and reach (a strip on upright phones), prices, scaffolding, three stages, selling, pictures of who comes next, a button to call them early for coins, bosses with an entrance, a castle, stars.
 
-**Choosing things** with mouse, touch, stick, arrows or remote alike (`controls: { pointer: true, confirm: true, cancel: true }`):
+## g.builder
+**Ready towers**: `archer` quick, hits fliers · `cannon` crowds, ground only · `mage` through armour · `frost` slows · `ballista` far, strong · `tesla` jumps to three · `mortar` lobs very far · `fire` burns all close by · `mint` earns · `banner` speeds up its neighbours. Change any number: `sniper: { like: 'ballista', label: 'Sniper', cost: 120, color: '#c0392b', turret: { range: 9, damage: 80 } }`; later stages follow in proportion.
+
+**Your own**, for towns, farms and bases too:
 ```ts
-g.picker({ from: 'pad', pick: async (pad) => {
-  const id = await g.wheel(pad, [
-    { id: 'archer', icon: 'bow_arrow', label: 'Archers', cost: 50, text: 'Quick. Hits fliers.', off: gold < 50 },
-    { id: 'cannon', icon: 'cannon', label: 'Cannon', cost: 80, text: 'Slow. Hits crowds.', off: gold < 80 } ])
-  if (id) build(pad, id)
-} })
+const town = g.builder({
+  on: grid, purse: 'coins',                                    // a tag, a list, or a g.grid; money is g.state.coins
+  kinds: {
+    home: { label: 'Home', text: 'Brings coins.', model: (stage) => homes[stage - 1], cost: 40, earns: [5, 4], stages: [{ cost: 60, earns: [12, 4] }] },
+    mill: { label: 'Mill', model: mill, cost: 70, needs: () => farms() ? undefined : 'Needs a farm first' },
+  },
+  can: (cell) => !cell.data.water || 'Too wet', onBuild: (b) => { if (b.kind === 'home') g.state.people++ },
+})
 ```
-`from` is a tag, a list or a function. `miss: (place) => …` gets presses on empty ground, for "walk here" orders. `g.wheel` gives the id or null.
+`model`: a library name, a `g.model`, or a function of the stage. A model with parts named `head` (turns to the foe), `barrel` (slides back), `spin`, `float` moves by itself. `town.built` lists what stands: `kind stage site ready gun data`. `town.build(site, 'home')`, `upgrade(b)`, `sell(b)`, `earn(10, place)`, `enabled = false`. Events: `g.on('build', (b, player) => …)`, `'sell'`.
 
-**Camera** for boards: `g.camera.follow([0, 0], { mode: 'top', distance: 26, pitch: 0.95, pan: true, zoom: [12, 40], bounds: [-20, -20, 20, 20] })`.
+## g.siege
+**Ready foes**: `grunt` · `runner` fast · `swarm` many · `brute` tough · `shell` armoured · `bat` flies · `healer` · `ghost` cannot be slowed · `slime` bursts into three · bosses `warlord` `drake`. Yours: `wasp: { like: 'bat', hp: 60, color: '#ffb020' }`, or `{ model: 'crab', hp: 80, speed: 1, armour: 0.5, pay: 9 }` with any creature or library character. Signs and the ring at their feet (it is their health) come from the numbers.
 
-**Waves** of enemies: `g.waves` (docs: ai). **Boards with cells**: docs boards. **Speed**: `g.speed = 2` runs the game twice as fast.
+- `waves: 12` invents them: somebody new every wave or two, a boss at the end.
+- `power: { label: 'Ring the bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) f.afflict('freeze') } }` gives the castle something to do.
+- `level` follows `g.option('difficulty')`: health, speed, lives and pay change with it.
+- `onWave onClear onLeak onWin onLose`; `onWin` replaces the panel. Read `siege.n`, `siege.foes`, `g.state.lives`; events `'wave'`, `'wave_clear'`, `'boss'`, `'leak'`.
+- Two roads: two `paths` on the board. `road: 1` in a wave takes the second only.
+
+## Balance
+`./geco play my-game --auto --each levels` plays every level on every difficulty with a careful and a clumsy builder and says who holds it, with how many lives, and who gets through.
+- **The clumsy one must win level one on Easy**, best with lives to spare; the careful one every level on Normal; Hard may beat both.
+- Too hard: more starting money, a longer road, fewer foes in waves one to three. Too easy: `hp: 1.3` on late waves.
+- One new thing per wave, and the tower against it before.
+
+## Parts
+```ts
+const way = g.route([[-14, -4], [0, 4], [14, 3]]); way.road({ mat: 'dirt' })                         // without a board
+foe.follow(way, { speed: 1.8, side: 0.3, height: 0, done: (e) => e.remove() })                       // foe.along, foe.haste
+const t = post.turret({ range: 5, rate: 1.5, damage: 8, pick: 'strong', can: (e) => !e.is('flying'), turns: 'head', shot: { color: 'gold' } }); t.o.range += 1
+g.picker({ from: 'villager', pick: (e, player) => select(e), miss: (at) => order(at) })                // choose anything on the board
+const id = await g.wheel(villager, [{ id: 'chop', icon: 'axe', label: 'Chop', text: 'Wood for the hut' }, { id: 'dig', icon: 'shovel', label: 'Dig', off: 'No clay here' }, { id: 'away', icon: 'exit', label: 'Send away', hold: true }], { money: () => g.state.gold })
+```
+All of it serves several players on one screen and online: each has a cursor and a ring; `pick` tells who.
+
+## Pitfalls
+- `controls` needs `pointer`, `confirm` and `cancel`; they show no touch buttons, a tap does it. Stick, arrows and remote step from place to place, keys 1 to 9 choose.
+- The board places the camera. Leave `g.camera` alone, or say `camera: false`.
+- `g.siege` ends the round itself: do not call `g.win` as well.

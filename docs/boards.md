@@ -1,19 +1,53 @@
 # Boards
-> `g.grid({ cols, rows })`: squares or hexagons for tactics, puzzles, farms and city builders, playable with any device.
+> `g.board({ biome, paths, plots })` is a finished land seen from above, with people at work, beasts, birds, smoke and water. `g.grid({ cols, rows })` lays squares or hexagons on it, or on anything else.
 
+## g.board
 ```ts
-const b = g.grid({ cols: 8, rows: 8, cell: 1.2, lines: '#000', pick: async (cell) => {
-  if (cell.piece?.is('mine')) { chosen = cell.piece; b.mark('reach', b.reach(cell, 3).keys(), '#58b7ff') }
-  else if (chosen && b.reach(b.of(chosen)!, 3).has(cell)) { b.mark('reach', []); await b.move(chosen, b.path(b.of(chosen)!, cell)!, { hop: 0.3 }) }
+const b = g.board({ biome: 'autumn', size: [26, 16], paths: [[[-14, -4], [-3, 0], [3, 1], [14, 2]]], water: [[[-14, 7], [0, 5], [14, 7]], { at: [8, -5], r: 1.8 }], plots: 8 })
+foe.follow(b.route, { speed: 2 }); b.plots[0].pos                      // roads are routes, plots are entities with the tag 'plot'
+```
+- **biome** meadow autumn cherry snow desert jungle swamp volcano graveyard.
+- **style** `toy` chunky and bright · `painted` · `real` muted. The look of the game decides: diorama, candy, clay, toon → toy; storybook, dream → painted; natural, cinematic, dusty → real.
+- **edge** what lies around: `table` (dice and coins on wood) · `sea` with boats · `land` that goes on · `clouds`.
+- **sights** stand where there is room: `['village', 'farm', 'mill', 'woodcutters', 'mine', 'camp', 'market', 'shrine', 'graves', 'harbour', 'castle']`. `[]` for none.
+- `life: 0…2` people, beasts, birds; `plants: 0…2` trees and flowers; `day: 14` minutes from morning to evening, `false` stands still.
+- Roads, plots and water stay free. Keep more free with `free: [[x, z, radius]]`, for a grid or your own buildings.
+- The **camera** shows the whole board on every screen (upright phones see it turned), and lets players zoom and drag. The **sky** comes along. `camera: false`, `sky: false` leave them to you.
+- Ask it: `b.height(x, z)`, `b.toRoad(x, z)`, `b.toWater`, `b.toEdge` (metres, below 0 is on, in, outside), `b.room(x, z)`.
+- The people cheer on `g.emit('wave_clear')` and hurry on `g.emit('wave')`.
+
+About 24 by 16 metres suits things 1 to 2.5 m tall. Coordinates: `[0, 0]` is the middle, +Z the far side, +X on the left.
+
+## g.grid
+```ts
+const q = g.grid({ cols: 8, rows: 8, cell: 1.2, pick: async (cell) => {
+  if (cell.piece?.is('mine')) { chosen = cell.piece; q.mark('reach', q.reach(cell, 3).keys(), '#58b7ff') }
+  else if (chosen && q.reach(q.of(chosen)!, 3).has(cell)) { q.mark('reach', []); await q.move(chosen, q.path(q.of(chosen)!, cell)!, { hop: 0.3 }) }
 } })
 let chosen: any
-const knight = g.prop('chess_knight_white', { body: 'none', tag: 'mine' }); b.put(knight, b.at(2, 0))
+const knight = g.prop('chess_knight_white', { body: 'none', tag: 'mine' }); q.put(knight, q.at(2, 0))
 ```
-- A **cell** has `c, r, pos, piece, data` (yours). `b.at(c, r)`, `b.under(place)`, `b.of(entity)`, `b.cells`.
+- A **cell** has `c, r, pos, piece, data` (yours). `q.at(c, r)`, `q.under(place)`, `q.of(entity)`, `q.cells`.
 - **Moving**: `put` at once, `await move(piece, cell | cells, { seconds, hop })`, `lift` off the board.
 - **Finding**: `beside(cell, diagonals)`, `dist(a, b)`, `reach(from, steps, can, cost)` → Map of cell to steps, `path(from, to, can, cost)`, `runs(same, 3)` for match-three.
-- **Showing**: `mark(name, cells, colour)`, `mark(name, [])` clears.
+- **Showing**: `mark(name, cells, colour)`, `mark(name, [])` clears. `tiles` colours soft plates in all cells, `lines` the lines.
 - **Dragging**: `drop: (piece, from, to) => legal(…)`; return false and it goes back.
-- `hex: true` for hexagons; `can: (cell) => …` limits what can be highlighted.
+- `hex: true` for hexagons; `can: (cell) => …` limits what can be highlighted. `pick(cell, player)` says who.
+- Building on it: `g.builder({ on: q, kinds })` (docs strategy).
+- On its own: `g.camera.follow([0, 0], { mode: 'top', distance: 14, pitch: 1 })`, `g.sky({ indoor: true })`.
+
+A town on a board:
+```ts
+import { game } from 'geco'
+game({ title: 'Millbrook', look: 'storybook', controls: { pointer: true, confirm: true, cancel: true }, play(g) {
+  g.state.coins = 120
+  g.board({ edge: 'land', size: [22, 15], free: [[-3, 0, 4.6], [3, 0, 4.6]] })
+  const grid = g.grid({ cols: 7, rows: 4, cell: 1.7 })
+  const hut = g.model((m) => { m.paint('#f6ead0'); m.box(1.1, 0.8, 1).at(0, 0.4); m.paint('#d2553a'); m.cone(0.95, 0.7, 4).turn(0, 0.785).at(0, 1.15) })
+  g.builder({ on: grid, purse: 'coins', kinds: { hut: { label: 'Hut', text: 'Brings coins.', model: hut, cost: 40, earns: [6, 4], stages: [{ cost: 70, earns: [15, 4] }] }, guard: { like: 'archer' } } })
+} })
+```
+
+## Pitfalls
+- Call `g.board` before `g.scatter`, and not together with `g.world`.
 - Use `controls: { pointer: true, confirm: true, cancel: true }`. Stick, arrows and remote move the highlight.
-- Camera: `g.camera.follow([0, 0], { mode: 'top', distance: 14, pitch: 1 })`.

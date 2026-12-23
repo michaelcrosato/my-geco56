@@ -179,7 +179,7 @@ export const audioPlugin: Plugin = {
   sceneStart(g) {
     const a = g.audio; a.pending.length = 0; a.dress()
     const speed = (e: Entity) => Math.hypot(e.vel.x, e.vel.z)
-    g.on('step', (e: Entity, i: any) => a.auto(`footstep_${(typeof i === 'string' ? i : i?.surface) ?? a.surfaceAt(e)}`, e, clamp(0.45 + speed(e) * 0.1, 0.4, 1.2) * (i?.volume ?? 1)))
+    g.on('step', (e: Entity, i: any) => e._route ? undefined /* a column of foes would be nothing but steps */ : a.auto(`footstep_${(typeof i === 'string' ? i : i?.surface) ?? a.surfaceAt(e)}`, e, clamp(0.45 + speed(e) * 0.1, 0.4, 1.2) * (i?.volume ?? 1)))
     g.on('jump', (e: Entity) => a.auto('jump', e, 0.9)); g.on('land', (e: Entity, i: any) => { const v = typeof i === 'number' ? i : i?.speed ?? 6; a.auto(v > 13 ? 'impact_soft' : `footstep_${a.surfaceAt(e)}`, e, clamp(v / 8, 0.5, 1.8), 0.85) })
     g.on('hurt', (e: Entity, i: any) => i?.soft || a.auto(i?.blocked ? 'block' : e === g.player?.entity ? 'hurt' : i?.crit ? 'hit_heavy' : 'hit', e))
     g.on('death', (e: Entity) => { const m = a.madeOf(e); a.auto(e.team || !m || (e as any).play ? 'die' : m === 'glass' ? 'break_glass' : m === 'wood' ? 'break_wood' : 'break_stone', e) })

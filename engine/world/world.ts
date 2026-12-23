@@ -22,6 +22,9 @@ import { Plants, type PlantRule, type Taken } from './plants'
 import { SPECIES } from './species'
 import { Terrain } from './terrain'
 import { Ripples } from './ripples'
+import { installBoard } from './board'
+export { Board } from './board'
+export type { BoardBiome, BoardEdge, BoardOptions, BoardPool, BoardSight } from './board'
 import { Water, courseOf, inspect, type WaterOptions } from './water'
 
 export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark }
@@ -398,6 +401,7 @@ export const worldPlugin: Plugin = {
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })
     g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); return f }
+    installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneReady(g) { overhead(g); live?.settle() },
   tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (waters.length) { float(g, dt); plunge(g) } },
@@ -454,11 +458,12 @@ function scatter(g: Game, names: string | string[], o: ScatterOptions): Scatter 
   if (!list.length) fail('g.scatter() was given no names.', "Example: g.scatter(['oak', 'fern'], { count: 60 }).")
   for (const n of list) if (!SPECIES[n] && !g.assets.has('model', n)) { const near = suggest(n, Object.keys(SPECIES)); if (near && !(g.tool.catalog?.model ?? []).includes(n)) fail(`g.scatter(): there is no plant or model called "${n}".`, near); throw g.assets.missing('model', n, 'g.scatter') }
   const home = live ?? (loose ??= new Scenery(new Plants(g, { height: (x: number, z: number) => g.groundAt(x, z), gradient: (x: number, z: number, out = { x: 0, z: 0 }) => { out.x = (g.groundAt(x + 0.5, z) - g.groundAt(x - 0.5, z)); out.z = (g.groundAt(x, z + 0.5) - g.groundAt(x, z - 0.5)); return out } } as any, null)))
-  const rng = new Rng(`scatter/${o.seed ?? g.seed}/${list.join()}/${home.plants.taken.length}`), c = o.from ? toVec(o.from) : new Vector3(), S = live ? live.terrain.half : 30, R = o.r ?? S, A = o.area, sc = o.scale ?? [0.85, 1.2], items: Taken[] = [], ents: Entity[] = [], own = !!A || o.from !== undefined
+  const board = live ? undefined : g.boards[0], rng = new Rng(`scatter/${o.seed ?? g.seed}/${list.join()}/${home.plants.taken.length}`), c = o.from ? toVec(o.from) : new Vector3(), S = live ? live.terrain.half : board ? Math.max(...board.size) / 2 : 30, R = o.r ?? S, A = o.area, sc = o.scale ?? [0.85, 1.2], items: Taken[] = [], ents: Entity[] = [], own = !!A || o.from !== undefined
   for (let k = 0; k < o.count * 40 + 260 && items.length + ents.length < o.count; k++) {
     let x: number, z: number; if (A) { x = A[0] + (A[2] - A[0]) * rng.next(); z = A[1] + (A[3] - A[1]) * rng.next() } else if (R >= S && live) { x = (rng.next() * 2 - 1) * S; z = (rng.next() * 2 - 1) * S } else { const a = rng.next() * 6.283185, d = Math.sqrt(rng.next()) * R; x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d }
     x = Math.round(x * 256) / 256; z = Math.round(z * 256) / 256; const name = rng.pick(list), size = Math.round(rng.range(sc[0], sc[1]) * 256) / 256, sp = SPECIES[name], meta = g.assets.meta('model', name), room = o.apart !== undefined ? o.apart / 2 : (sp?.room ?? Math.max(meta?.size?.[0] ?? 1, meta?.size?.[2] ?? 1) * 0.42) * size
     if (o.avoid?.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room) ** 2) || !home.plants.free(x, z, room, !own, !own)) continue
+    if (board && board.room(x, z) < room * 0.8) continue
     if (live) { if (live.land.out(x, z) > -1 || live.slope(x, z) > (o.steep ?? 0.6)) continue; const y = live.height(x, z); if (o.on ? live.surface(x, z) !== o.on : live.level !== null && y < live.level + 0.2) continue; if (!o.on && live.terrain.read(1, x, z) > 0.2) continue }
     if (own) home.plants.weed(x, z, room)
     if (o.tag && !sp) { const e = g.prop(name, { pos: [x, z], rot: rng.next() * 6.283, scale: size, tag: o.tag, hp: o.hp, body: o.body }); ents.push(e); home.plants.take({ x, z, r: room }) }
