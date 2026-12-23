@@ -27,8 +27,8 @@ export interface Stage {
 type Move = (t: number, dt: number) => void
 
 // ---- over the road ----
-type GateKind = 'bunting' | 'gantry' | 'hoop' | 'canes' | 'bricks' | 'horns'
-const GATES: Partial<Record<TrackStyle, GateKind>> = { city: 'gantry', neon: 'hoop', space: 'hoop', rainbow: 'hoop', candy: 'canes', toy: 'bricks', lava: 'horns' }
+type GateKind = 'battlement' | 'totem' | 'bunting' | 'gantry' | 'hoop' | 'canes' | 'bricks' | 'horns'
+const GATES: Partial<Record<TrackStyle, GateKind>> = { city: 'gantry', neon: 'hoop', space: 'hoop', rainbow: 'hoop', candy: 'canes', toy: 'bricks', lava: 'horns', castle: 'battlement', jungle: 'totem' }
 /** Something to drive under every few seconds: that is what makes speed felt. */
 export function gates(o: Stage) {
   const at = o.straights(Math.round(o.length / 125 * Math.min(1.5, o.amount)), 8, 50).map((t) => Math.floor(t * o.L.n))
@@ -54,6 +54,20 @@ function build(o: Stage, at: number[], high: boolean) {
       for (const m of [1, -1]) for (const f of [1, -1]) { s.put(rbox(5.4, 2, 0.12, 0.1, 2), { c: m > 0 ? S.trim[0] : '#1fa850', r: 0.5, g: 0.25 }, { at: [m * w * 0.45, H - 0.3, f * 0.42] }); for (let k = 0; k < 3; k++) s.put(plate([[-0.42, 0.5], [0.02, 0.5], [0.46, 0], [0.02, -0.5], [-0.42, -0.5], [0.02, 0]], 0.04, 0.01), { c: '#ffffff', r: 0.4, g: 0.8 }, { at: [m * w * 0.45 + (k - 1) * 1.4, H - 0.3, f * 0.52], rot: [0, f > 0 ? 0 : Math.PI, Math.PI / 2] }) }
       for (const x of [-0.4, 0, 0.4]) s.put(rbox(0.26, 0.26, 0.2, 0.05), 'lamp', { at: [x, H - 1.2, 0.3] })
     }), spots)
+  } else if (kind === 'battlement') {
+    F.many(F.shape((s) => {
+      const wall = { c: '#b9b0a2', r: 0.92 }, dark = { c: '#8f8779', r: 0.95 }; for (const m of [1, -1]) { s.put(lathe([[1.75, -0.6], [1.5, 0.6], [1.42, 7.4], [1.8, 8], [1.8, 8.9], [0, 8.9]], 14), wall, { at: [m * (w + 1.1), 0, 0], rot: UP }); for (let k = 0; k < 7; k++) { const a = k / 7 * TAU; s.put(rbox(0.62, 0.7, 0.4, 0.05), wall, { at: [m * (w + 1.1) + Math.sin(a) * 1.6, 9.2, Math.cos(a) * 1.6], rot: [0, a, 0] }) } s.put(lathe([[1.35, 9], [0, 12.2]], 14), 'paint', { at: [m * (w + 1.1), 0, 0], rot: UP }); for (const f of [1, -1]) s.put(rbox(0.36, 1.1, 0.12, 0.04), 'dark', { at: [m * (w + 1.1), 5, f * 1.42] }) }
+      s.put(rbox(w * 2, 1.5, 1.3, 0.06), wall, { at: [0, 6.9, 0] }); s.put(rbox(w * 2, 0.22, 1.5, 0.04), dark, { at: [0, 6.15, 0] }); const n = Math.round(w * 2 / 1.7); for (let k = 0; k < n; k++) s.put(rbox(0.9, 0.75, 1.3, 0.05), wall, { at: [-w + (k + 0.5) * w * 2 / n, 8, 0] })
+      for (const x of [-0.62, 0, 0.62]) for (const f of [1, -1]) { s.put(plate([[-0.75, 0], [-0.75, -2], [0, -2.7], [0.75, -2], [0.75, 0]], 0.05, 0.01), 'paint', { at: [x * w, 6.9, f * 0.72] }); s.put(egg(0.36, 0.36, 0.08, { seg: 12 }), 'gold', { at: [x * w, 6, f * 0.77] }) }
+    }), spots)
+  } else if (kind === 'totem') {
+    F.many(F.shape((s) => {
+      const wood = { c: '#8a5a34', r: 0.85 }, tones = [S.trim[0], S.trim[2], '#c8431f', '#1f8f8a'].map((c) => ({ c, r: 0.7 })); for (const m of [1, -1]) {
+        s.put(lathe([[0.85, -0.6], [0.72, 0.4], [0.7, 6.6], [0, 6.8]], 12), wood, { at: [m * w, 0, 0], rot: UP }); for (let k = 0; k < 3; k++) { const y = 1.35 + k * 2.1; s.put(rbox(1.75, 1.7, 1.6, 0.3, 2), tones[(k + (m > 0 ? 0 : 1)) % 4], { at: [m * w, y, 0] }); for (const f of [1, -1]) { for (const e of [-0.4, 0.4]) { s.put(egg(0.27, 0.3, 0.12, { seg: 10 }), 'white', { at: [m * w + e, y + 0.28, f * 0.8] }); s.put(egg(0.12, 0.15, 0.08), 'black', { at: [m * w + e, y + 0.24, f * 0.9] }) } s.put(rbox(1.05, 0.26, 0.16, 0.06), 'white', { at: [m * w, y - 0.42, f * 0.8] }) } }
+        for (const e of [1, -1]) { const wing = [[0, -0.7], [1.5, -0.3], [2.1, 0.2], [1.9, 0.9], [0, 0]] as [number, number][]; s.put(plate(e > 0 ? wing : wing.map(([x, y]) => [-x, y] as [number, number]).reverse(), 0.14, 0.03), tones[m > 0 ? 3 : 2], { at: [m * w + e * 0.6, 5.7, 0] }) }
+      }
+      for (const [y, sag, r] of [[6.5, 1.1, 0.13], [6.2, 1.9, 0.08]]) { const q: P3[] = Array.from({ length: 13 }, (_, k) => { const x = -w + k / 12 * w * 2; return [x, y - sag * (1 - (x / w) ** 2), 0] }); s.put(tube(q, r, { seg: 6 }), { c: '#4f7a34', r: 0.9 }); for (let k = 1; k < 12; k++) for (const e of [0.5, -0.4]) s.put(warp(egg(0.3, 0.55, 0.05, { seg: 8 }), (x, y2, z) => [x, y2 - 0.5, z]), { c: k % 2 ? '#5f9a3a' : '#7fb64a', r: 0.9 }, { at: q[k], rot: [0, 0, e] }) }
+    }), spots)
   } else if (kind === 'canes') {
     F.many(F.shape((s) => { for (const m of [1, -1]) { const q: P3[] = Array.from({ length: 17 }, (_, k) => { const a = k / 16; return [m * w * Math.cos(a * 1.5), -0.3 + Math.sin(a * 1.62) * (H + 1.6), 0] }); s.put(tube(q, 0.42, { seg: 12 }), 'white'); for (let k = 1; k < 15; k += 2) s.put(tube([q[k], q[k + 1]], 0.435, { seg: 12, open: true }), 'paint') } s.put(egg(1.5, 1.5, 0.5, { seg: 22 }), 'accent', { at: [0, H + 1.3, 0] }); for (const z of [0.5, -0.5]) s.put(tube(Array.from({ length: 18 }, (_, k) => { const a = k * 0.62, r = 0.12 + k * 0.07; return [Math.cos(a) * r, H + 1.3 + Math.sin(a) * r, z] }) as P3[], 0.12, { seg: 5 }), 'white') }, 0.8), spots)
   } else if (kind === 'bricks') {
@@ -67,16 +81,16 @@ function build(o: Stage, at: number[], high: boolean) {
 // ---- people at the rail ----
 /** Groups of people behind the barrier, in bends and along straights, hopping, with a flag among them. */
 export function fans(o: Stage, tones: string[]) {
-  const { F, L, rng } = o, folk = new Rng('folk'), people: Spot[] = [], flags: Spot[] = [], boards: Spot[] = [], steps: Spot[] = [], every = Math.max(20, Math.round(54 / L.step / Math.max(0.4, o.amount)))
+  const { F, L, rng } = o, folk = new Rng('folk'), people: Spot[] = [], flags: Spot[] = [], boards: [Spot[], Spot[]] = [[], []], steps: Spot[] = [], every = Math.max(20, Math.round(54 / L.step / Math.max(0.4, o.amount)))
   for (let i = 9, k = 0; i < L.n - 8; i += every, k++) {
     const m = Math.abs(L.bend[i]) > 1 / 90 ? (L.bend[i] > 0 ? -1 : 1) : rng.chance(0.5) ? 1 : -1, n = o.low ? 6 : folk.int(9, 14), d = o.out(i) + 2.1, mid = o.side(i, m * d); if (!o.free(i, mid, 3.4)) continue; o.open(mid[0], mid[2], 3.2); const yaw = Math.atan2(L.dz[i] * m, -L.dx[i] * m)
     // Where no barrier stands, a board does: people are never run through.
-    if (!o.walled(i, m)) { const p = o.side(i, m * (o.out(i) + 1)); boards.push({ x: p[0], y: p[1] - 0.05, z: p[2], yaw: yaw, s: 1.25, sy: 0.8 }); o.block(p, yaw, 3.2, 0.7, 0.2) }
+    if (!o.walled(i, m)) { const p = o.side(i, m * (o.out(i) + 1)); boards[m > 0 ? 1 : 0].push({ x: p[0], y: p[1] - 0.05, z: p[2], yaw: yaw, s: 1.25, sy: 0.8 }); o.block(p, yaw, 3.2, 0.7, 0.2) }
     const floor = o.air ? mid[1] : Math.max(...[-3, 0, 3].map((a) => o.foot(mid[0] + L.dx[i] * a, mid[2] + L.dz[i] * a))); steps.push({ x: mid[0], y: floor - 0.1, z: mid[2], yaw }); o.watch(mid)
     for (let q = 0; q < n; q++) { const back = q % 2 ? 1.05 : 0, a = ((q >> 1) - (n - 1) / 4) * 0.82 + folk.range(-0.16, 0.16) + back * 0.4, x = mid[0] + L.dx[i] * a + L.dz[i] * -m * back, z = mid[2] + L.dz[i] * a + L.dx[i] * m * back; people.push({ x, y: floor + (q % 2 ? 1 : 0.5), z, yaw: yaw + folk.range(-0.35, 0.35), s: folk.range(1.02, 1.26), color: folk.pick(tones) }) }
     const x = mid[0] + L.dx[i] * n * 0.24, z = mid[2] + L.dz[i] * n * 0.24; flags.push({ x, y: o.foot(x, z) - 0.05, z, yaw: 0.5 + folk.range(-0.2, 0.2), s: 0.8, color: folk.pick(o.S.trim) })
   }
-  F.many(F.shape((s) => { for (const [h, z] of [[0.6, 0], [1.1, -1.05]]) { s.put(rbox(7.6, h, 1.05, 0.05), { c: '#b9bcc4', r: 0.85 }, { at: [0, h / 2, z] }); s.put(rbox(7.62, 0.12, 1.07, 0.03), 'paint', { at: [0, h - 0.05, z] }) } }), steps, { shadow: false, chunk: 150 }); F.many(F.banner(), boards, { shadow: false, chunk: 150 }); F.many(F.person(), people, { mat: 'crowd', shadow: false, far: F.person(true) }); F.many(F.flag(), flags, { mat: 'flag', shadow: false, chunk: 150 })
+  F.many(F.shape((s) => { for (const [h, z] of [[0.6, 0], [1.1, -1.05]]) { s.put(rbox(7.6, h, 1.05, 0.05), { c: '#b9bcc4', r: 0.85 }, { at: [0, h / 2, z] }); s.put(rbox(7.62, 0.12, 1.07, 0.03), 'paint', { at: [0, h - 0.05, z] }) } }), steps, { shadow: false, chunk: 150 }); boards.forEach((l, k) => F.many(F.banner(k === 1), l, { shadow: false, chunk: 150 })); F.many(F.person(), people, { mat: 'crowd', shadow: false, far: F.person(true) }); F.many(F.flag(), flags, { mat: 'flag', shadow: false, chunk: 150 })
 }
 
 // ---- a street ----
@@ -90,7 +104,7 @@ export function street(o: Stage) {
   }
   F.many(F.shape((s) => { s.put(tube([[0, 0, 0], [0.05, 1.5, 0], [0, 2.8, 0]], [0.17, 0.12, 0.09], { seg: 7 }), { c: '#6b4a32', r: 0.95 }); for (const [x, y, z, r] of [[0, 3.7, 0, 1.45], [0.75, 3.1, 0.4, 0.95], [-0.7, 3.2, -0.3, 1], [0.1, 4.7, -0.2, 0.95]]) s.put(warp(egg(r, r * 0.88, r, { seg: 11 }), (a, b, c) => { const k = 1 + 0.09 * Math.sin(a * 5 + b * 4) + 0.07 * Math.sin(c * 6); return [a * k, b * k, c * k] }), 'own', { at: [x, y, z] }); s.put(rbox(1.3, 0.5, 1.3, 0.1), { c: '#d8d2c6', r: 0.8 }, { at: [0, 0.25, 0] }) }), trees)
   F.many(F.shape((s) => { s.put(warp(rbox(1.8, 0.62, 4.1, 0.24, 2), (x, y, z) => [x * (1 - Math.abs(z) * 0.03), y, z]), 'own', { at: [0, 0.62, 0] }); s.put(warp(rbox(1.56, 0.62, 2.2, 0.2), (x, y, z) => [x * (y > 0 ? 0.86 : 1), y, z * (y > 0 ? 0.76 : 1)]), 'glass', { at: [0, 1.16, -0.15] }); s.put(rbox(1.3, 0.07, 1.4, 0), 'own', { at: [0, 1.48, -0.15] }); for (const x of [-0.8, 0.8]) { for (const z of [-1.25, 1.25]) s.put(lathe([[0.34, -0.11], [0.36, 0], [0.34, 0.11]], 9), 'rubber', { at: [x, 0.34, z], rot: [0, Math.PI / 2, 0] }); s.put(rbox(0.32, 0.14, 0.06, 0), 'lamp', { at: [x * 0.72, 0.68, 2.03] }); s.put(rbox(0.32, 0.12, 0.06, 0), { c: '#c81e1e', r: 0.3, g: 0.5 }, { at: [x * 0.72, 0.72, -2.03] }) } }), cars, { shadow: false, chunk: 130 })
-  F.many(F.shape((s) => { for (const x of [-1.9, 1.9]) s.put(rbox(0.26, 4.2, 0.26, 0.04), 'dark', { at: [x, 2.1, -0.15] }); s.put(rbox(7, 3.6, 0.3, 0.1, 2), 'white', { at: [0, 5.6, 0] }); s.put(rbox(6.6, 3.2, 0.12, 0.05), 'own', { at: [0, 5.6, 0.13] }); for (let k = 0; k < 3; k++) s.put(plate([[-0.8, 1], [0.1, 1], [0.9, 0], [0.1, -1], [-0.8, -1], [0, 0]], 0.05, 0.01), { c: '#ffffff', r: 0.4, g: 0.9 }, { at: [-1.9 + k * 1.75, 5.6, 0.22] }); for (const x of [-2.4, 0, 2.4]) s.put(rbox(0.5, 0.12, 0.3, 0.04), 'lamp', { at: [x, 7.55, 0.4] }) }), boards, { shadow: false, chunk: 150 })
+  F.many(F.shape((s) => { for (const x of [-1.9, 1.9]) s.put(rbox(0.26, 4.2, 0.26, 0.04), 'dark', { at: [x, 2.1, -0.15] }); s.put(rbox(7, 3.6, 0.3, 0.1, 2), 'white', { at: [0, 5.6, 0] }); s.put(rbox(6.6, 3.2, 0.12, 0.05), 'own', { at: [0, 5.6, 0.13] }); s.put(plate(Array.from({ length: 10 }, (_, k) => { const a = k / 10 * TAU + Math.PI / 2, r = k % 2 ? 0.55 : 1.25; return [Math.cos(a) * r, Math.sin(a) * r] }) as [number, number][], 0.05, 0.01), { c: '#ffffff', r: 0.4, g: 0.9 }, { at: [-1.9, 5.6, 0.22] }); for (const [y, w] of [[6.45, 3.4], [5.6, 2.5], [4.75, 3]]) s.put(rbox(w, 0.42, 0.06, 0.02), { c: '#ffffff', r: 0.4, g: 0.9 }, { at: [-0.3 + w / 2, y, 0.22] }); for (const x of [-2.4, 0, 2.4]) s.put(rbox(0.5, 0.12, 0.3, 0.04), 'lamp', { at: [x, 7.55, 0.4] }) }), boards, { shadow: false, chunk: 150 })
 }
 
 // ---- things that move ----
