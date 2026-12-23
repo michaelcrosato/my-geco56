@@ -17,7 +17,7 @@ export interface PostSettings {
   /** Below 0 is cooler, above 0 warmer. */ warmth: number
   /** Below 0 is greener, above 0 pinker. */ tintShift: number
   /** Colour pushed into shadows and highlights, and how much. */ shadows: [number, number, number]; highlights: [number, number, number]; split: number
-  /** Lifts black, as faded film does. */ fade: number
+  /** Lifts black, as faded film does, towards the colour of the shadows. */ fade: number
   bloom: number; bloomFrom: number
   /** Contact darkening. */ ao: number; aoRadius: number
   /** Light shafts from the sun. */ rays: number
@@ -376,7 +376,7 @@ void main() {
   col = pow( clamp( col, 0.0, 1.0 ), vec3( 1.0 / 2.2 ) );
   float l = lum( col ); col = mix( vec3( l ), col, uA.w ); if ( uA.z > 1.0 ) { col = clamp( col, 0.0, 1.0 ); col = mix( 0.5 * pow( 2.0 * col, vec3( uA.z ) ), 1.0 - 0.5 * pow( 2.0 - 2.0 * col, vec3( uA.z ) ), step( 0.5, col ) ); } else col = ( col - 0.5 ) * uA.z + 0.5; // a curve: a straight line would cut off all that is dark
   vec3 st = mix( uShadows, uHighlights, smoothstep( 0.1, 0.85, l ) ); vec3 soft = mix( 2.0 * col * st + col * col * ( 1.0 - 2.0 * st ), sqrt( max( col, vec3( 0.0 ) ) ) * ( 2.0 * st - 1.0 ) + 2.0 * col * ( 1.0 - st ), step( 0.5, st ) ); col = mix( col, soft, uB.z * 2.0 );
-  col = col * ( 1.0 - uB.w ) + uB.w * 0.35;
+  col = col * ( 1.0 - uB.w ) + uB.w * 1.4 * uShadows * uShadows; // 0.35 of grey where the shadows have no colour
   col = mix( col, uFlash.rgb, uFlash.a * mix( 1.0, smoothstep( 0.0, 0.5, length( c ) ), 0.55 ) );
   float gn = grain( gl_FragCoord.xy, uRes.y, uTime ); col += gn * uC.w * ( 1.0 - 0.6 * l ) * ( 0.3 + 0.7 * smoothstep( 0.0, 0.2, l ) );
   if ( uD.w > 1.0 ) { float bay = fract( 52.9829189 * fract( dot( floor( q * uRes ), vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5; col = floor( col * uD.w + 0.5 + bay * 0.7 ) / uD.w; }

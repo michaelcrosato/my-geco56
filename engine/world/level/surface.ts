@@ -75,18 +75,28 @@ export class Surfaces {
         if (win) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + WINDOWS)
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + EXTRA_PARS)
           .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
-{ float rpG = uRepaint * smoothstep( -0.01, 0.05, diffuseColor.g - diffuseColor.r ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.3 + 3.2 * dot( diffuseColor.rgb, vec3( 0.2, 0.6, 0.2 ) ) ) * 0.8 * diffuse, rpG ); }
+{ float rpG = uRepaint * max( smoothstep( -0.01, 0.05, diffuseColor.g - diffuseColor.r ),
 #ifdef USE_FOG
-  { vec3 sfG = normalize( cross( dFdx( vGWorld ), dFdy( vGWorld ) ) ); if ( ! gl_FrontFacing ) sfG = - sfG; float up = abs( sfG.y ); vec2 q = up > 0.5 ? vGWorld.xz : vec2( vGWorld.x + vGWorld.z, vGWorld.y );
-    float big = sfNoise( q * 0.23 + 7.3 ) * 0.6 + sfNoise( q * 0.71 ) * 0.4, fine = sfNoise( q * 3.1 ), low = 0.0, side = 1.0;
+    0.9 - 0.55 * smoothstep( 0.64, 0.86, sfNoise( vec2( vGWorld.x + vGWorld.z, vGWorld.y ) * 1.3 + 3.0 ) ) // most of its paint holds
+#else
+    0.0
+#endif
+  ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.62 + 1.5 * dot( diffuseColor.rgb, vec3( 0.2, 0.6, 0.2 ) ) ) * 0.8 * diffuse, rpG ); }
+#ifdef USE_FOG
+  { vec3 sfG = normalize( cross( dFdx( vGWorld ), dFdy( vGWorld ) ) ); if ( ! gl_FrontFacing ) sfG = - sfG; float up = abs( sfG.y ); vec2 q = up > 0.5 ? vGWorld.xz : max( abs( sfG.x ), abs( sfG.z ) ) > 0.98 ? vec2( dot( vGWorld.xz, vec2( sfG.z, - sfG.x ) ) + floor( dot( vGWorld.xz, sfG.xz ) * 0.83 + 0.37 ) * 7.9 + floor( sfG.x * 2.0 + sfG.z + 0.5 ) * 23.7, vGWorld.y ) : vec2( vGWorld.x + vGWorld.z, vGWorld.y ); // no two walls alike
+    float big = sfNoise( q * 0.23 + 7.3 ) * 0.6 + sfNoise( q * 0.71 ) * 0.4, fine = sfNoise( q * 3.1 ), low = 0.0, side = 1.0, worn = up > 0.5 ? 0.4 : 0.75;
     #if NUM_LIGHT_PROBE_GRIDS > 0
       float f = lvStorey( vGWorld.y ), h = vGWorld.y - gLvBox.w - f * gLvGrid.w; low = up > 0.5 ? 0.0 : 1.0 - smoothstep( 0.0, 1.3, h + ( big - 0.5 ) * 1.4 ); side = lvAt( vGWorld.xz + sfG.xz * 0.3, f ).r; side = 1.0 - smoothstep( 0.0, up > 0.5 ? 0.9 : 0.35, side + ( fine - 0.5 ) * 0.35 );
+      if ( uPeel.w > 0.0 ) { // paint goes where water, hands and years get at it: some stretches of the ceiling line and the foot, one corner, the edges of doors
+        vec4 sfM = lvAt( vGWorld.xz + sfG.xz * 0.7, f ); float tall = lvAt( vGWorld.xz + sfG.xz * 0.3, f ).a; tall = tall > 1.0 ? tall - 1.0 : gLvSet.w; float at = q.x / 2.3;
+        #define SF_SOME( seed, few ) smoothstep( few, few + 0.12, sfNoise( vec2( at, seed ) ) )
+        worn = up > 0.5 ? ( 1.0 - smoothstep( 0.1, 0.9, lvAt( vGWorld.xz, f ).r ) ) * smoothstep( 0.5, 0.62, sfNoise( q * 0.45 + 5.0 ) ) : max( max( ( 1.0 - smoothstep( 0.1, 1.0, tall - h ) ) * SF_SOME( 3.0, 0.5 ), ( 1.0 - smoothstep( 0.0, 0.6, h ) ) * SF_SOME( 19.0, 0.52 ) ), max( ( 1.0 - smoothstep( 0.1, 0.66, sfM.r ) ) * SF_SOME( 41.0, 0.56 ), smoothstep( - 0.13, - 0.04, lvAt( vGWorld.xz - sfG.xz * 0.15, f ).r ) * 0.75 ) ); }
     #endif
     diffuseColor.rgb *= 1.0 + uSurf.y * ( big - 0.5 ) * 0.9;
     float dirt = uSurf.x * saturate( max( low, side * 0.8 ) * ( 0.55 + 0.6 * fine ) + max( big - 0.62, 0.0 ) * 1.2 ); diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * uDirt * 2.2, dirt * 0.8 );
     if ( uSurf.w > 0.0 ) { float ms = uSurf.w * smoothstep( 0.42, 0.72, big * 0.7 + max( low, side ) * 0.45 + fine * 0.18 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.09, 0.135, 0.035 ) * ( 0.6 + 0.9 * fine ), ms * 0.8 ); }
-    if ( uPeel.w > 0.0 ) { vec2 pq = q + ( vec2( sfNoise( q * 6.0 ), sfNoise( q * 6.0 + 31.0 ) ) - 0.5 ) * 0.16; float pn = sfNoise( pq * 0.9 + 13.0 ) * 0.52 + sfNoise( pq * 2.7 ) * 0.3 + sfNoise( pq * 11.0 ) * 0.12 + sfNoise( pq * 34.0 ) * 0.06 + low * 0.06, pt = 0.92 - uPeel.w * 0.42, pw = 0.006 + fwidth( pn ) * 0.7; gSfPeel = smoothstep( pt - pw, pt + pw, pn );
-      float shade = smoothstep( pt + 0.05, pt, pn ), deep = smoothstep( pt + 0.12, pt + 0.14, pn ) * step( 0.5, sfNoise( q * 0.6 + 70.0 ) ); vec3 un = uPeel.rgb * ( 0.62 + 0.5 * fine + 0.25 * sfNoise( q * 24.0 ) ) * ( 1.0 - 0.45 * shade ); un = mix( un, vec3( 0.2, 0.105, 0.07 ) * ( 0.6 + 0.6 * sfNoise( q * 17.0 ) ), deep ); diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 + 0.3 * smoothstep( pt - 0.03, pt, pn ) ), un, gSfPeel ); }
+    if ( uPeel.w > 0.0 ) { vec2 pq = q + ( vec2( sfNoise( q * 9.0 ), sfNoise( q * 9.0 + 31.0 ) ) - 0.5 ) * 0.09; float pn = sfNoise( pq * 1.9 + 13.0 ) * 0.5 + sfNoise( pq * 5.3 ) * 0.3 + sfNoise( pq * 15.0 ) * 0.14 + sfNoise( pq * 40.0 ) * 0.06, pt = 1.0 - uPeel.w * ( 0.14 + 0.72 * worn ), pw = 0.028 + fwidth( pn ); gSfPeel = smoothstep( pt - pw, pt + pw, pn );
+      vec3 un = uPeel.rgb * ( 0.7 + 0.35 * fine + 0.2 * sfNoise( q * 24.0 ) ); un = mix( diffuseColor.rgb * 0.66, un, 0.45 ) * ( 1.0 - 0.18 * smoothstep( pt + 0.06, pt, pn ) ); diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - 0.1 * worn ), un, gSfPeel * 0.9 ); }
     if ( uSurf.z > 0.0 && up > 0.5 ) gSfWet = uSurf.z * smoothstep( 0.5, 0.56, big * 0.86 + ( 1.0 - fine ) * 0.1 + side * 0.05 ); diffuseColor.rgb *= 1.0 - 0.45 * gSfWet; }
 #endif`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( mix( roughnessFactor, 0.95, gSfPeel ), 0.06, gSfWet );')
@@ -134,6 +144,9 @@ export function nightView(kind: View, open = false): MeshStandardMaterial {
     vec3 c = mix( vec3( 0.05, 0.075, 0.115 ), vec3( 0.012, 0.02, 0.04 ), saturate( e * 1.4 ) ) * ( 0.5 + 1.1 * cl );
     ${kind === 'sea' ? 'if ( e < 0.02 ) { float sw = e < -0.002 ? 1.0 / max( - e, 0.01 ) : 80.0; float wv = sfNoise( vec2( a * 3.0 + gTime * 0.15, sw * 0.9 + gTime * 0.5 ) ); c = mix( vec3( 0.006, 0.013, 0.02 ), vec3( 0.05, 0.08, 0.11 ), pow( wv, 4.0 ) ) + vec3( 0.12, 0.15, 0.2 ) * step( 0.86, wv ) * exp( - abs( a - 2.0 ) * 0.8 ); }' : kind === 'yard' ? 'float b = floor( a * 1.7 ), hh = 0.02 + 0.16 * sfHash( vec2( b, 3.0 ) ) + ( sfHash( vec2( b, 9.0 ) ) > 0.72 && abs( fract( a * 1.7 ) - 0.5 ) < 0.13 ? 0.42 : 0.0 ); c = mix( c, vec3( 0.006, 0.008, 0.011 ), smoothstep( hh + 0.004, hh - 0.004, e ) ); if ( e < hh && e > -0.05 && sfHash( floor( vec2( a * 15.0, e * 60.0 ) ) ) > 0.965 ) c = vec3( 0.32, 0.19, 0.07 );' : `for ( int i = 0; i < 3; i ++ ) { float k = float( i ), s = 5.0 - k * 1.3, x = a * s + k * 17.0, f = abs( fract( x ) - 0.5 ) * 2.0, t = sfHash( vec2( floor( x ), k ) ), hh = 0.13 - k * 0.07 + ( 0.05 + 0.2 * t ) * ( 1.0 - f ) * ( 0.75 + 0.25 * step( 0.4, fract( e * ( 32.0 - k * 7.0 ) + f * 1.3 ) ) ) * ( 1.0 + k * 0.25 ); c = mix( c, mix( vec3( 0.022, 0.034, 0.05 ), vec3( 0.003, 0.005, 0.007 ), k * 0.5 ), smoothstep( hh + 0.006, hh - 0.006, e ) ); }`}
     ${kind === 'snow' ? 'for ( int i = 0; i < 4; i ++ ) { float k = float( i ), z = 9.0 + k * 9.0; vec2 p = vec2( a * z * 0.28 + gTime * ( 1.6 - k * 0.2 ) + k * 3.0, e * z * 1.6 + gTime * 1.1 ), i2 = floor( p ), f = fract( p ) - 0.5; c += vec3( 0.2, 0.24, 0.3 ) * smoothstep( 0.16, 0.02, length( f - ( vec2( sfHash( i2 ), sfHash( i2 + 7.0 ) ) - 0.5 ) * 0.6 ) ) * step( 0.45, sfHash( i2 + 3.0 ) ); } c = mix( c, vec3( 0.06, 0.08, 0.11 ), 0.35 );' : ''}
+    if ( e > 0.0 ) { vec2 st = vec2( a * 7.0, e * 40.0 ), sc = floor( st ), sf = fract( st ) - 0.5; float sh = sfHash( sc ); c += mix( vec3( 1.0, 0.85, 0.7 ), vec3( 0.7, 0.85, 1.0 ), sfHash( sc + 5.0 ) ) * smoothstep( 0.14, 0.02, length( sf - ( vec2( sfHash( sc + 3.1 ), sfHash( sc + 7.7 ) ) - 0.5 ) * 0.6 ) ) * step( 0.86, sh ) * ( sh - 0.8 ) * 2.2 * smoothstep( 0.62, 0.3, cl ) * smoothstep( 0.25, 0.5, e );
+      ${kind === 'snow' ? 'float aw = sfNoise( vec2( a * 0.55 + gTime * 0.03, 3.0 ) ) * 0.5 + 0.35, ab = e - aw, af = 0.55 + 0.45 * sfNoise( vec2( a * 5.0 + gTime * 0.12, 9.0 ) ); c += ( vec3( 0.03, 0.26, 0.17 ) * exp( - max( ab, 0.0 ) * 3.4 ) + vec3( 0.13, 0.04, 0.2 ) * smoothstep( 0.1, 0.8, ab ) * exp( - max( ab, 0.0 ) * 1.5 ) ) * smoothstep( - 0.07, 0.03, ab ) * af * smoothstep( 0.25, 0.6, sfNoise( vec2( a * 0.3 + 4.0, gTime * 0.02 ) ) );' : ''} }
+    { float ba = mod( a + 37.7, 18.85 ), bx = abs( ba - 8.2 ), bt = 0.56 + max( 0.0, 0.62 - bx ) * 0.16; ${kind === 'sea' ? '' : 'if ( bx < 0.62 && e < bt ) c = vec3( 0.007, 0.01, 0.018 ); if ( abs( ba - 8.36 ) < 0.075 && abs( e - 0.44 ) < 0.035 && min( abs( ba - 8.36 ), abs( e - 0.445 ) * 1.6 ) > 0.006 ) c = vec3( 0.95, 0.5, 0.16 ) * 0.55;'} } // far off a house, and somebody still awake in it
     ${open ? `c *= 1.6;
     #if NUM_LIGHT_PROBE_GRIDS > 0
       c /= max( gLvWear.z, 0.05 ); // a sky does not go out with the lamps

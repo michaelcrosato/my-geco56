@@ -11,7 +11,7 @@ import { GRIM } from './grim'
 import { ceilingLights, wallLights } from './hang'
 import { clouds, panelLights } from './themes'
 
-export interface Mood { /** Haze per metre, and the colour of the air. */ haze: number; air: Tint; /** Light that is everywhere. */ fill: Tint; fillPower: number; /** How strongly surfaces pass light on; 1 is as in nature. */ bounce?: number; /** Colour of an open sky above. */ sky?: Tint; /** How bright the darkest corner of a room is, as a share of the whole room. Default 0.22. */ lift?: number; /** What the lamps of a room must give together, by the size of its walls. Default 2. */ least?: number; /** Colour of the faint light when the power is out. */ night?: Tint }
+export interface Mood { /** Haze per metre, and the colour of the air. */ haze: number; air: Tint; /** Colour that light leans to where no lamp reaches; the look decides how far. */ shade?: Tint; /** Light that is everywhere. */ fill: Tint; fillPower: number; /** How strongly surfaces pass light on; 1 is as in nature. */ bounce?: number; /** Colour of an open sky above. */ sky?: Tint; /** How bright the darkest corner of a room is, as a share of the whole room. Default 0.22. */ lift?: number; /** What the lamps of a room must give together, by the size of its walls. Default 2. */ least?: number; /** Colour of the faint light when the power is out. */ night?: Tint }
 export interface Style {
   about: string; /** How worn it is unless the map says so, 0 to 1. */ wear?: number; /** Furniture of what time. */ era?: 'old' | 'new' | 'next' | 'toy'; skin: Skin; mood: Mood; /** What footsteps sound like. */ ground: string; ambience?: string
   door?: DoorLook; doorColor?: Tint; /** Doors that need a key. */ locked?: DoorLook

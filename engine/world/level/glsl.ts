@@ -19,6 +19,7 @@ export const LV = {
   /** Seen from above: how high things may stand and how bright they are, square by square, before and after a change (cut.ts). */ gLvCutMap: { value: one() as Texture },
   /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ gLvCut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ gLvCutTop: { value: new Vector4(0, 0, 0, 1e6) },
   /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ gLvNight: { value: new Color() },
+  /** Colour that light leans to where no lamp reaches, and how far. */ gLvShade: { value: new Vector4(1, 1, 1, 0) },
   /** How worn the place is, how mouldy, how much power is on. */ gLvWear: { value: new Vector4(0, 0, 1, 0) },
   /** The people nearest to the camera: feet x, y, z and radius. */ gLvBody: { value: Array.from({ length: 8 }, () => new Vector4()) },
 }
@@ -26,7 +27,7 @@ Object.assign(GLOBALS, LV)
 
 const PARS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
-uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; uniform vec3 gLvNight; float lvShown = 1.0; bool lvSolid = false;
+uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; uniform vec4 gLvShade; uniform vec3 gLvNight; float lvShown = 1.0; bool lvSolid = false;
 float lvCeil = 4.0;
 float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
 vec4 lvAt( vec2 p, float f ) { vec2 t = clamp( ( p - gLvBox.xy ) * gLvBox.z, vec2( 0.5 ), gLvGrid.xy - 0.5 ); return textureLod( gLvMap, vec2( t.x, t.y + f * gLvGrid.y ) / vec2( textureSize( gLvMap, 0 ) ), 0.0 ); }
@@ -115,14 +116,14 @@ const AGE = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0 && defined( STANDARD )
 void lvAge( inout vec3 c, inout vec3 c2, inout float rough, float metal, vec3 p, vec3 n, float f, float a ) {
   float w = gLvWear.x, h = p.y - gLvBox.w - f * gLvGrid.w, top = lvCeil - h, far = lvAt( p.xz, f ).r; bool side = abs( n.y ) < 0.5, wall = side && far < 0.1;
-  vec2 q = side ? vec2( dot( p.xz, vec2( n.z, - n.x ) ), p.y ) + floor( dot( p.xz, n.xz ) + 0.5 ) * 3.7 * vec2( 1, 0 ) : p.xz; float big = lvN2( q * 0.55 + 3.1 ), mid = lvN2( q * 2.1 + 9.7 ), fine = lvN2( q * 11.0 ), dirt = 0.0, wet = 0.0; vec3 tone = vec3( 0.42, 0.33, 0.22 );
+  vec2 q = side ? vec2( dot( p.xz, vec2( n.z, - n.x ) ), p.y ) + floor( dot( p.xz, n.xz ) + 0.5 ) * 3.7 * vec2( 1, 0 ) : p.xz; float big = lvN2( q * 0.55 + 3.1 ), mid = lvN2( q * 2.1 + 9.7 ), fine = lvN2( q * 11.0 ), dirt = 0.0, wet = 0.0; vec3 tone = vec3( 0.46, 0.4, 0.32 );
   if ( wall ) {
     float run = 0.3 + 2.6 * pow2( lvN2( vec2( q.x * 1.9, 5.0 ) ) ) * gLvSet.w * 0.45, drip = smoothstep( 0.52, 0.86, lvN2( vec2( q.x * 8.0, p.y * 0.4 ) ) ) * ( 1.0 - smoothstep( run * 0.4, run, top + mid * 0.3 ) );
-    dirt = drip * 0.85 + ( 1.0 - smoothstep( 0.0, 0.2 + 0.9 * big, h + mid * 0.2 ) ) * 0.75 + smoothstep( 0.6, 0.85, big * 0.7 + mid * 0.3 ) * 0.5;
-    dirt += smoothstep( 0.66, 0.74, lvN2( vec2( q.x * 1.7, p.y * 31.0 ) ) ) * smoothstep( 0.6, 0.2, abs( h - 0.45 ) ) * 0.5;
-  } else if ( n.y < -0.5 && top < 0.1 ) { float r = big * 0.7 + mid * 0.25 + fine * 0.05, in_ = smoothstep( 0.58, 0.6, r ); dirt = in_ * 0.35 + smoothstep( 0.045, 0.0, abs( r - 0.6 ) ) * 0.75 + smoothstep( 0.03, 0.0, abs( r - 0.7 ) ) * 0.5 + ( 1.0 - smoothstep( 0.0, 0.5, far ) ) * 0.35; tone = vec3( 0.5, 0.36, 0.2 ); }
+    drip *= smoothstep( 0.45, 0.62, lvN2( vec2( q.x * 0.42 + 17.0, 2.0 ) ) ); dirt = drip * 0.6 + ( 1.0 - smoothstep( 0.0, 0.12 + 0.5 * big, h + mid * 0.12 ) ) * 0.6 + smoothstep( 0.62, 0.95, big * 0.7 + mid * 0.3 ) * 0.18; // water comes down in a few places, not everywhere
+    dirt += smoothstep( 0.66, 0.74, lvN2( vec2( q.x * 1.7, p.y * 31.0 ) ) ) * smoothstep( 0.6, 0.2, abs( h - 0.45 ) ) * 0.25;
+  } else if ( n.y < -0.5 && top < 0.1 ) { float r = big * 0.7 + mid * 0.25 + fine * 0.05, in_ = smoothstep( 0.68, 0.76, r ); dirt = in_ * 0.22 + smoothstep( 0.05, 0.0, abs( r - 0.72 ) ) * 0.3 + ( 1.0 - smoothstep( 0.0, 0.45, far ) ) * 0.3; tone = vec3( 0.56, 0.47, 0.36 ); }
   else if ( n.y > 0.5 && h < 0.1 ) { dirt = ( 1.0 - smoothstep( 0.05, 0.7 + mid * 0.5, far ) ) * 0.8 + smoothstep( 0.5, 0.75, big * 0.65 + mid * 0.35 ) * 0.75 + smoothstep( 0.7, 0.9, fine ) * 0.2; rough = mix( rough, 0.8, saturate( dirt ) * w * 0.7 ); wet = smoothstep( 0.72, 0.76, lvN2( p.xz * 0.6 + 41.0 ) + ( mid - 0.5 ) * 0.1 ) * smoothstep( 0.55, 0.9, w ); }
-  else { float r = lvN2( q * 4.6 + n.xz * 5.0 ) * 0.5 + lvN2( q * 14.0 ) * 0.32 + lvN2( q * 41.0 ) * 0.18; dirt = smoothstep( 0.35, 0.8, r ) * 0.6 + ( 1.0 - smoothstep( 0.0, 0.35, h ) ) * 0.4; if ( metal > 0.12 ) { float rust = smoothstep( 0.98 - w * 0.4, 1.06 - w * 0.34, r + 0.16 * ( 1.0 - smoothstep( 0.0, 0.5, h ) ) ); vec3 iron = mix( vec3( 0.2, 0.075, 0.028 ), vec3( 0.09, 0.04, 0.022 ), fine ); c = mix( c, iron, rust ); c2 = mix( c2, iron, rust ); rough = mix( rough, 0.92, rust ); } else if ( n.y > 0.7 ) { vec3 dust = vec3( 0.2, 0.185, 0.16 ); float k = w * 0.4 * ( 0.5 + 0.5 * mid ); c = mix( c, dust, k ); c2 = mix( c2, dust, k ); rough = mix( rough, 0.95, k ); } }
+  else { float r = lvN2( q * 4.6 + n.xz * 5.0 ) * 0.5 + lvN2( q * 14.0 ) * 0.32 + lvN2( q * 41.0 ) * 0.18; dirt = smoothstep( 0.35, 0.8, r ) * 0.6 + ( 1.0 - smoothstep( 0.0, 0.35, h ) ) * 0.4; if ( metal > 0.12 ) { float rust = 0.8 * smoothstep( 1.0 - w * 0.34, 1.12 - w * 0.28, r + 0.16 * ( 1.0 - smoothstep( 0.0, 0.5, h ) ) ); vec3 iron = mix( vec3( 0.2, 0.075, 0.028 ), vec3( 0.09, 0.04, 0.022 ), fine ); c = mix( c, iron, rust ); c2 = mix( c2, iron, rust ); rough = mix( rough, 0.92, rust ); } else if ( n.y > 0.7 ) { vec3 dust = vec3( 0.2, 0.185, 0.16 ); float k = w * 0.4 * ( 0.5 + 0.5 * mid ); c = mix( c, dust, k ); c2 = mix( c2, dust, k ); rough = mix( rough, 0.95, k ); } }
   vec3 k = mix( vec3( 1.0 ), tone, saturate( dirt * w * ( 0.65 + 0.7 * fine ) * 1.25 ) );
   if ( gLvWear.y > 0.0 ) { float m = smoothstep( 0.62, 0.8, mid * 0.45 + big * 0.35 + ( 1.0 - a ) * 0.55 + ( fine - 0.5 ) * 0.35 ) * gLvWear.y; k *= mix( vec3( 1.0 ), vec3( 0.14, 0.17, 0.1 ), m * 0.9 ); rough = mix( rough, 1.0, m ); }
   c *= k * ( 1.0 - wet * 0.45 ); c2 *= k * ( 1.0 - wet * 0.45 ); rough = mix( rough, 0.07, wet );
@@ -173,7 +174,8 @@ const SOFT = /* glsl */`
     #ifdef STANDARD
       lvDark = 0.3 + 0.42 / ( 0.035 + 2.4 * dot( material.diffuseContribution, gLvNight * vec3( 0.3, 0.55, 0.15 ) ) / max( dot( gLvNight, vec3( 0.3, 0.55, 0.15 ) ), 1e-4 ) ); // dark wood and brick need more of the night light than pale walls
     #endif
-    irradiance += lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA * ( lvRoof > 0.5 ? 1.0 : max( gLvMore.w, 0.0 ) ); irradiance += gLvNight * lvDark * lvRoof * ( 0.4 + 0.6 * lvA ) * ( 0.62 + 0.18 * lvN.y + 0.38 * dot( lvN, vec3( 0.55, 0.0, 0.83 ) ) );
+    vec3 lvS = lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA * ( lvRoof > 0.5 ? 1.0 : max( gLvMore.w, 0.0 ) );
+    float lvB = dot( lvS, vec3( 0.3, 0.55, 0.15 ) ); irradiance += mix( lvS, gLvShade.rgb * lvB, gLvShade.a * ( 1.0 - 0.9 * lvB / ( lvB + gLvMore.z * 0.45 ) ) ); /* what is thrown back close to a lamp keeps its colour */ irradiance += gLvNight * lvDark * lvRoof * ( 0.4 + 0.6 * lvA ) * ( 0.62 + 0.18 * lvN.y + 0.38 * dot( lvN, vec3( 0.55, 0.0, 0.83 ) ) );
     #ifdef USE_FOG
       if ( vLvStill < 0.5 ) irradiance += gLvNight * lvRoof * 3.2 * pow2( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ) ); // whoever moves has an edge of light in the dark
     #endif

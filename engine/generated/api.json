@@ -17126,7 +17126,7 @@
     "fade": {
      "type": "number",
      "optional": false,
-     "doc": "Lifts black, as faded film does."
+     "doc": "Lifts black, as faded film does, towards the colour of the shadows."
     },
     "bloom": {
      "type": "number",

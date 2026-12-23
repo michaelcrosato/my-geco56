@@ -6,6 +6,7 @@ import { dripstones } from './rock'
 import type { Sheet } from './mesh'
 import { FINISH } from './finish'
 import { furnishKind, KINDS, type Kind } from './grim'
+import { fit } from './fittings'
 import { ceilingLights, wallLights } from './hang'
 import type { Tint } from '../../core/math'
 import type { Bay } from './shell'
@@ -190,6 +191,6 @@ export const THEMES: Record<string, Theme> = {
   loading(d) { lines(d, [['#d9a92c', -1.6, 0.1], ['#d9a92c', 1.6, 0.1]]); const m = d.middle(3, 4); if (m) d.put('forklift', m.x, m.z, m.yaw + 0.5); rows(d, 'pallet_boxes', 2.3, 2.3, 0, { margin: 1.4, skip: 0.45 }); d.corner(['drum', 'drum', 'drum', 'drum'], 5); d.corner(['box_card_2', 'box_card_1', 'box_card_2'], 4); d.strew(['cone', 'pallet'], 5, { edge: true, free: false }) },
   workshop(d) { d.wall(['workbench_steel', 'cabinet_files', 'workbench_steel', 'rack_pallet'], 5); d.corner(['drum', 'crate_metal'], 3); d.corner(['ladder'], 1); const m = d.middle(2, 1.2); if (m) d.put('workbench_steel', m.x, m.z, m.yaw); for (const b of d.free().slice(0, 1)) d.hang('clock', b, 2.4) },
 }
-for (const [name, k] of Object.entries(KINDS)) THEMES[name] = Object.assign((d: Dresser) => furnishKind(d, k), { kind: k })
+for (const [name, k] of Object.entries(KINDS)) THEMES[name] = Object.assign((d: Dresser) => { furnishKind(d, k); fit(d, d.level.o.style ?? '') }, { kind: k })
 // Rooms of the modern styles get their big thing before the rest.
 for (const [name, f] of Object.entries(FINISH)) if (!KINDS[name] && (f.face || f.back || f.mid || f.glow)) { const base = THEMES[name]; if (base) THEMES[name] = Object.assign((d: Dresser) => { if (d.era !== 'old') furnishKind(d, f as Kind); base(d) }, { toString: () => base.toString() }) }

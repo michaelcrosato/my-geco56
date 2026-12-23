@@ -3,7 +3,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { fail, pickNamed } from '../core/errors'
-import { clamp, noise2 } from '../core/math'
+import { clamp, noise2, Rng } from '../core/math'
 import type { Character } from '../char/character'
 import type { Player } from '../input/input'
 import { clearBlows, hearBlows, reel, showBlows } from './cues'
@@ -13,7 +13,19 @@ export type DreadKind = keyof typeof KINDS
 interface State { want: Record<DreadKind, number>; now: Record<DreadKind, number>; pain: number; /** Who hurt it last. */ by?: Entity; beat: number; breath: number; el?: HTMLElement; shown: string; fall?: { t: number; by?: Entity; yaw: number; from: number } }
 const states = new WeakMap<Player, State>(), KEYS = ['vignette', 'saturation', 'rush', 'fringe', 'warmth', 'tintShift', 'exposure'] as const, _m = new Matrix4(), _q = new Quaternion(), _r = new Quaternion(), _v = new Vector3(), UP = new Vector3(0, 1, 0), FRONT = new Vector3(0, 0, 1), RIGHT = new Vector3(1, 0, 0)
 const fresh = (): State => ({ want: { fear: 0, poison: 0, cold: 0 }, now: { fear: 0, poison: 0, cold: 0 }, pain: 0, beat: 0, breath: 0, shown: '' })
-const CSS = '.g-blows{position:absolute;pointer-events:none;z-index:5;overflow:hidden}.g-blows svg{position:absolute;inset:0;width:100%;height:100%}.g-blows i{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 58%,rgba(170,12,4,.5) 88%,rgba(150,8,2,.85) 104%)}.g-dread{position:absolute;pointer-events:none;z-index:4;overflow:hidden}.g-dread i{position:absolute;inset:0;opacity:0}.g-dread .p{background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 52%,rgba(96,4,2,.42) 82%,rgba(58,0,0,.88) 108%)}.g-dread .f{background:radial-gradient(ellipse 66% 66% at 50% 50%,transparent 38%,rgba(0,0,0,.55) 78%,rgba(0,0,0,.96) 108%)}.g-dread .v{background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 42%,rgba(62,92,14,.42) 84%,rgba(28,46,4,.85) 108%)}.g-dread .c{background:radial-gradient(ellipse 80% 80% at 50% 50%,transparent 80%,rgba(170,205,235,.16) 97%,rgba(206,230,248,.42) 114%),radial-gradient(ellipse 72% 72% at 50% 50%,transparent 46%,rgba(8,22,48,.4) 82%,rgba(4,12,30,.86) 110%)}'
+const CSS = '.g-blows{position:absolute;pointer-events:none;z-index:5;overflow:hidden}.g-blows svg{position:absolute;inset:0;width:100%;height:100%}.g-blows i{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 58%,rgba(170,12,4,.5) 88%,rgba(150,8,2,.85) 104%)}.g-dread{position:absolute;pointer-events:none;z-index:4;overflow:hidden}.g-dread i{position:absolute;inset:0;opacity:0}.g-dread .p{background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 52%,rgba(96,4,2,.42) 82%,rgba(58,0,0,.88) 108%)}.g-dread .f{background:radial-gradient(ellipse 66% 66% at 50% 50%,transparent 40%,rgba(1,3,10,.5) 80%,rgba(1,3,10,.95) 108%)}.g-dread .v{background:radial-gradient(ellipse 72% 72% at 50% 50%,transparent 56%,rgba(44,72,8,.3) 86%,rgba(20,36,2,.82) 110%)}.g-dread .c{background-repeat:no-repeat;background-position:0 0,100% 0,100% 100%,0 100%;background-size:auto 58%}'
+let ice: string | undefined
+/** Frost that grows out of the four corners of the picture: needles with side needles, clear in the middle. Drawn once, when somebody first freezes. */
+function frost() {
+  if (ice) return ice; const N = 420, rng = new Rng('frost'), out: string[] = []
+  for (let k = 0; k < 4; k++) {
+    const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'); if (!x) return ''; x.translate(N / 2, N / 2); x.rotate(k * Math.PI / 2); x.translate(-N / 2, -N / 2); x.lineCap = 'round'
+    const needle = (px: number, py: number, a: number, l: number, w: number, deep: number) => { const n = Math.max(3, Math.round(l / 9)); for (let i = 0; i < n; i++) { const t = i / n, qx = px + Math.cos(a) * l / n, qy = py + Math.sin(a) * l / n; x.strokeStyle = `rgba(${206 + 40 * t | 0},${230 + 18 * t | 0},255,${(0.5 * (1 - t * 0.8) * (deep ? 0.75 : 1)).toFixed(3)})`; x.lineWidth = Math.max(0.5, w * (1 - t)); x.beginPath(); x.moveTo(px, py); x.lineTo(qx, qy); x.stroke(); px = qx; py = qy; if (deep < 2 && i > 0) for (const s of [-1, 1]) if (rng.chance(0.72)) needle(px, py, a + s * 1.047, l * (deep ? 0.2 : 0.17) * (1 - t) * rng.range(0.6, 1.2), w * 0.55, deep + 1) } }
+    for (let i = 0; i < 58; i++) { const s = rng.next() ** 1.7 * 0.92, side = i % 2, far = 1 - s; needle(side ? s * N : 0, side ? 0 : s * N, side ? Math.PI / 2 - rng.range(-0.35, 0.6) : rng.range(-0.35, 0.6), N * (0.1 + 0.46 * far * rng.range(0.55, 1)), 2.4, 0) }
+    out.push(`url(${c.toDataURL()})`)
+  }
+  return ice = out.join(',')
+}
 declare module '../game' {
   interface Game {
     /** Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person. */
@@ -48,9 +60,9 @@ export const dreadPlugin: Plugin = {
       if (stress > 0.12 && c.alive && dt) { const gap = 1.05 - stress * 0.5; s.beat += dt; if (s.beat > gap) { s.beat = 0; g.sfx?.('heartbeat', { volume: 0.16 + stress * 0.42 }) } pulse = Math.exp(-s.beat * 7) * stress }
       if (c.alive && dt && (s.pain > 0.45 || fear > 0.55 || cold > 0.5)) { s.breath += dt; if (s.breath > 3.6 - stress) { s.breath = 0; if (g.assets.has('sfx', 'gasp')) g.sfx?.('gasp', { volume: 0.1 + stress * 0.16, pitch: 0.82 + noise2(T, 2) * 0.05 } as any) } }
       if (!i && c.hiding) sum.exposure += 0.12 /* the eyes get used to the dark */
-      if (!i) { sum.vignette += fear * 0.25; sum.saturation -= s.pain * 0.5 + fear * 0.25 + cold * 0.3; sum.rush += s.pain * 0.32 + fear * 0.22 + poison * 0.4 + pulse * 0.2; sum.fringe += poison * 0.6 + pulse * 0.35; sum.warmth -= cold * 0.3; sum.tintShift -= poison * 0.22 }
+      if (!i) { sum.vignette += fear * 0.25; sum.saturation -= s.pain * 0.5 + fear * 0.15 + cold * 0.12; sum.rush += s.pain * 0.32 + fear * 0.22 + poison * 0.4 + pulse * 0.2; sum.fringe += poison * 0.6 + pulse * 0.35; sum.warmth -= cold * 0.3; sum.tintShift -= poison * 0.22 }
       const view = g.render.views[g.render.rigs.indexOf(p.camera)] ?? { x: 0, y: 0, w: 1, h: 1 }, on = [s.pain * (0.62 + pulse * 0.5), fear * (0.58 + pulse * 0.25), poison * (0.75 + 0.2 * Math.sin(T * 2.1)), cold * 0.9].map((x) => clamp(x).toFixed(2)), key = on.join() + view.x + view.y + view.w + view.h
-      if (key !== s.shown && (s.el || on.some((x) => +x > 0))) { if (!s.el) { s.el = document.createElement('div'); s.el.className = 'g-dread'; s.el.innerHTML = '<i class="p"></i><i class="f"></i><i class="v"></i><i class="c"></i>'; g.root.append(s.el) } s.shown = key; const S = s.el.style, pc = (x: number) => (x > 1.0001 ? `${x}px` : `${x * 100}%`); S.left = pc(view.x); S.top = pc(view.y); S.width = pc(view.w); S.height = pc(view.h); on.forEach((x, j) => { (s!.el!.children[j] as HTMLElement).style.opacity = x }) }
+      if (key !== s.shown && (s.el || on.some((x) => +x > 0))) { if (!s.el) { s.el = document.createElement('div'); s.el.className = 'g-dread'; s.el.innerHTML = '<i class="p"></i><i class="f"></i><i class="v"></i><i class="c"></i>'; g.root.append(s.el) } s.shown = key; const S = s.el.style, pc = (x: number) => (x > 1.0001 ? `${x}px` : `${x * 100}%`); S.left = pc(view.x); S.top = pc(view.y); S.width = pc(view.w); S.height = pc(view.h); if (+on[3] > 0) { const I = (s.el.children[3] as HTMLElement).style; if (!I.backgroundImage) I.backgroundImage = frost() } on.forEach((x, j) => { (s!.el!.children[j] as HTMLElement).style.opacity = x }) }
       if (s.fall) { if (c.alive) s.fall = undefined; else if (first) { s.fall.t += dt; const down = clamp(s.fall.t / 0.62) ** 2; sum.vignette += 0.35 * down; sum.saturation -= 0.45 * down } }
     }
     // Added to what the look has set, never written over it.

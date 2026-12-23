@@ -23,6 +23,17 @@ test('worn rooms can be read at first glance in the look horror, stay shapes wit
     assert.deepEqual(await s.errors(), []); await s.close()
   }
 })
+test('the look horror is graded like a film: shadows are navy, what a lamp shines on is amber, and the two lie far apart', async () => {
+  const s = await play(`const l = g.level(\`${MAP}\`, { style: 'asylum', seed: 5, legend: { S: 'mark' }, rooms: { S: 'old_ward' } }); for (const q of l.lamps) q.flicker = 0; void (0); const h = g.character('ranger_f', { pos: l.find('S')[0], control: true }); g.camera.follow(h, { mode: 'first' })`, { config: "look: 'horror'", sees: true, page: { width: 480, height: 270 } }); await s.run(0.5)
+  await s.page.evaluate(() => { __geco.g.render.pipeline.cut(); __geco.draw(); __geco.draw() }); const { data, info } = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }), px = []
+  for (let i = 0; i < data.length; i += info.channels) { const [r, g, b] = data.subarray(i, i + 3); px.push([r * 0.2126 + g * 0.7152 + b * 0.0722, r, g, b]) } px.sort((a, b) => a[0] - b[0])
+  const mean = (from, to) => { const l = px.slice(px.length * from | 0, px.length * to | 0); return [0, 1, 2, 3].map((k) => l.reduce((n, p) => n + p[k], 0) / l.length) }, low = mean(0.05, 0.3), high = mean(0.85, 0.97), line = (v) => (v / 255) ** 2.2
+  assert.ok(low[3] > low[1] * 1.15, `shadows ${low.map(Math.round)} are not blue`); assert.ok(high[1] / high[3] > low[1] / low[3] * 1.35, `lit parts ${high.map(Math.round)} are no warmer than shadows ${low.map(Math.round)}`); assert.ok(line(high[0]) / line(low[0]) > 6, `contrast ${(line(high[0]) / line(low[0])).toFixed(1)}`)
+  // Doors come from a pool of copies: each has to keep the shader that paints it.
+  assert.ok(await s.eval((g) => { let all = 0, own = 0; g.scene.traverse((o) => { if (o.name === 'pool:metal_painted_rusty') { all++; if (Object.prototype.hasOwnProperty.call(o.material, 'onBeforeCompile')) own++ } }); return all > 0 && all === own }), 'doors lost their paint')
+  await s.eval((g) => g.dread(1, 'cold')); await s.run(1.5); assert.deepEqual(await s.eval(() => { const e = document.querySelector('.g-dread .c'); return [+e.style.opacity > 0.5, e.style.backgroundImage.split('url(').length - 1, /gradient/.test(getComputedStyle(e).backgroundImage)] }), [true, 4, false])
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('no place in a worn room is far from a lamp that works, signs shine over the ways out, and flames go out with the power', async () => {
   for (const style of ['asylum', 'bunker', 'outpost', 'plant', 'manor']) {
     const s = await play(`g.state.l = g.level(\`${MAP}\`, { style: '${style}', seed: 3, legend: { S: 'mark' } })`); await s.run(0.2)

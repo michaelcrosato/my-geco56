@@ -1317,8 +1317,7 @@
   ".arena+asylum": [
    "material:fabric_canvas",
    "material:stucco",
-   "material:tiles_bathroom",
-   "material:tiles_broken"
+   "material:tiles_bathroom"
   ],
   ".level|.dungeon+bunker": [
    "material:brick_old",
@@ -1390,7 +1389,6 @@
   ],
   ".arena+outpost": [
    "material:fabric_canvas",
-   "material:metal_painted_rusty",
    "material:planks_old",
    "material:stucco"
   ],
