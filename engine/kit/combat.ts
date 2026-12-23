@@ -446,7 +446,7 @@ export const combatPlugin: Plugin = {
       for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4) continue; const s = d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact' } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact', go = best.o.hold ? p.input.held(a) >= best.o.hold && p.input.held(a) - dt < best.o.hold : p.input.pressed(a, 0.15)
-      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); best.o.run(w, best.e); best.e.emit('interact', w) }
+      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); w.reach?.(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
 }

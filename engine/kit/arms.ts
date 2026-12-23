@@ -71,10 +71,14 @@ export class Arm {
     const touches = (i: number, from: number, f: Bend) => { this.chain(i, f, J); for (let s = from; s < 3; s++) for (let k = 1; k <= 3; k++) { P.lerpVectors(J[s], J[s + 1], k / 3 - (s === 2 && k === 3 ? 0.12 : 0)); const r = THICK[i] * (s === 2 ? 0.92 : 1); if (hits(tris, near, P, r)) return s + 1 } return 0 }
     for (let i = 0; i < 5; i++) {
       const f = out[i]; if (o.skip?.includes(i)) continue; if (i === 1 && o.trigger) { this.reach(1, o.trigger, f); continue }
-      if (!i) { f[0] = f[1] = f[2] = -0.12; f[3] = 0 } else { f[0] = -0.12; f[1] = f[2] = 0.02 }
       if (!i && o.along) { f[0] = 0.12; f[1] = 0.1; f[2] = 0.05; continue }
-      // Curling as a whole first, as a hand does, then joint by joint from the palm outwards.
-      let k = 0; for (let n = 0; n < 60 && k < 3; n++) { const step = 0.055, was = [f[0], f[1], f[2]]; if (f[k] >= MOST[i][k]) { k++; continue } f[k] += step; if (k < 2) f[k + 1] = Math.min(MOST[i][k + 1], f[k + 1] + step * 0.35); const hit = touches(i, k, f); if (hit) { f[0] = was[0]; f[1] = was[1]; f[2] = was[2]; if (hit === k + 1 || k === 2) k++; else { f[k] += step; if (touches(i, k, f)) { f[k] -= step; k++ } } } }
+      // Stretched out first; where something is in the way of that, such as a magazine, with the finger bent beforehand.
+      for (const start of i ? [[-0.12, 0.02, 0.02], [-0.05, 0.8, 0.5], [0.1, 1.2, 0.8], [0.45, 1.3, 0.9]] : [[-0.12, -0.12, -0.12], [0.1, 0.1, 0.2]]) {
+        f[0] = start[0]; f[1] = start[1]; f[2] = start[2]; if (touches(i, 0, f)) continue
+        // Curling as a whole, as a hand does, then joint by joint from the palm outwards.
+        let k = 0; for (let n = 0; n < 60 && k < 3; n++) { const step = 0.055, was = [f[0], f[1], f[2]]; if (f[k] >= MOST[i][k]) { k++; continue } f[k] += step; if (k < 2) f[k + 1] = Math.min(MOST[i][k + 1], f[k + 1] + step * 0.35); const hit = touches(i, k, f); if (hit) { f[0] = was[0]; f[1] = was[1]; f[2] = was[2]; if (hit === k + 1 || k === 2) k++; else { f[k] += step; if (touches(i, k, f)) { f[k] -= step; k++ } } } }
+        if (!i || f[0] + f[1] > 0.7) break
+      }
     }
     return out
   }

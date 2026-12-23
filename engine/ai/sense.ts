@@ -30,7 +30,7 @@ export class Senses {
   get unseen() { return this.g.time - this.seenAt }
   /** Could it see this entity now? Looks at distance, angle and what stands between. */
   canSee(t: any, range = this.s.sight): boolean {
-    const e = this.e, dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz); if (d > range || t.alive === false || t.hidden === true) return false
+    const e = this.e, dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz); if (d > range || t.alive === false || t.hidden === true || t.hiding) return false
     const off = Math.abs(angleTo(e.yaw, yawOf(dx, dz))), half = this.level === 'alert' ? Math.PI : this.s.fov / 2, close = 1.3 + (t.crouching ? 0 : 0.7)
     if (d > close && (off > half * 1.35 || (off > half && d > range * 0.45))) return false
     // Its chest first, then its head: half hidden behind a crate is still seen.

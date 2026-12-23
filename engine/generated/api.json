@@ -1280,6 +1280,11 @@
      "doc": "World position of a hand, the head, or a bone by name."
     },
     {
+     "name": "peek",
+     "sig": "peek: number",
+     "doc": "Leaning round a corner, -1 left to 1 right. The actions lean_left and lean_right do it."
+    },
+    {
      "name": "play",
      "sig": "play(move: string, o?: PlayOptions): Promise<void> & { action: Action }",
      "doc": "Plays a move once (or in a loop). Await it to do something after: await hero.play('wave')."
@@ -2753,6 +2758,12 @@
      "file": "engine/world/level.ts"
     },
     {
+     "name": "dread",
+     "sig": "dread(amount: number, kind?: DreadKind, who?: Entity)",
+     "doc": "Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person.",
+     "file": "engine/kit/dread.ts"
+    },
+    {
      "name": "dungeon",
      "sig": "dungeon(o?: DungeonOptions): Dungeon",
      "doc": "A generated dungeon, crypt, cave or space station with a start, an end, keys before locks and rewards in dead ends.",
@@ -2867,6 +2878,12 @@
      "file": "engine/char/creature.ts"
     },
     {
+     "name": "hide",
+     "sig": "hide(o: HideOptions): Hideout",
+     "doc": "Puts down something to hide in: g.hide({ at: [3, 4], look: 'locker', rot: Math.PI }). Interact gets in and out; inside, creatures neither see nor find you, unless one saw you step in; breathing is faintly heard, holding sprint holds it. Needs the action interact.",
+     "file": "engine/kit/hide.ts"
+    },
+    {
      "name": "hitstop",
      "sig": "hitstop(seconds?: number)",
      "doc": "Freezes the game for an instant, so that a hit lands: 0.05 light, 0.12 heavy.",
@@ -2901,6 +2918,12 @@
      "sig": "island(o: IslandOptions): Platform",
      "doc": "A floating island of rock with a flat top.",
      "file": "engine/world/level.ts"
+    },
+    {
+     "name": "journal",
+     "sig": "journal()",
+     "doc": "Opens the journal with everything read in this visit. The action 'journal' does it too.",
+     "file": "engine/kit/papers.ts"
     },
     {
      "name": "ladder",
@@ -3165,6 +3188,12 @@
      "sig": "ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o?: RayOptions): RayHit",
      "doc": "What does a line meet first? Returns { point, normal, dist, entity } or undefined.",
      "file": "engine/physics/physics.ts"
+    },
+    {
+     "name": "read",
+     "sig": "read(o: ReadOptions): Promise<void>",
+     "doc": "Shows a sheet of paper, a screen or a photograph to read, and goes on when it is put away: await g.read({ title: 'Ward 6', look: 'report', text: '…', stamp: 'CONFIDENTIAL' }). It is kept in the journal; the game stands still meanwhile, online it goes on.",
+     "file": "engine/kit/papers.ts"
     },
     {
      "name": "render",
@@ -3987,6 +4016,32 @@
     }
    ],
    "up": "Prop"
+  },
+  "Hideout": {
+   "file": "engine/kit/hide.ts",
+   "doc": "A place to hide in.",
+   "members": [
+    {
+     "name": "breath",
+     "sig": "breath: number",
+     "doc": "What is left of the breath, 0..1."
+    },
+    {
+     "name": "entity",
+     "sig": "entity: Entity",
+     "doc": "The thing itself."
+    },
+    {
+     "name": "leave",
+     "sig": "leave()",
+     "doc": "Lets whoever is inside out."
+    },
+    {
+     "name": "who",
+     "sig": "who: Character",
+     "doc": "Who is inside."
+    }
+   ]
   },
   "Hud": {
    "file": "engine/ui/hud.ts",
@@ -11966,6 +12021,16 @@
      "optional": true,
      "doc": "A line or two under the title."
     },
+    "by": {
+     "type": "{ name?: string } | string",
+     "optional": true,
+     "doc": "Who or what ended it, after g.lose: a character or words. In first person its killer is named by itself if it has a name."
+    },
+    "tip": {
+     "type": "string",
+     "optional": true,
+     "doc": "A piece of advice for the next try, after g.lose."
+    },
     "stats": {
      "type": "Record<string, string | number>",
      "optional": true,
@@ -12856,6 +12921,11 @@
      "optional": true,
      "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
+    "pain": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
+    },
     "menu": {
      "type": "false | ShellOptions",
      "optional": true,
@@ -13345,6 +13415,46 @@
      "type": "number",
      "optional": true,
      "doc": "Highest step it walks up. Default 0.4."
+    }
+   }
+  },
+  "HideOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Where it stands."
+    },
+    "look": {
+     "type": "keyof typeof LOOKS",
+     "optional": true,
+     "doc": "Default 'locker'."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way its front faces, in radians."
+    },
+    "model": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Your own thing to hide in, instead of a built one."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "breath": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds one can hold the breath with sprint. Default 7."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Default 'Hide'."
     }
    }
   },
@@ -16569,6 +16679,56 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false to look through the level itself."
+    }
+   }
+  },
+  "ReadOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": false,
+     "doc": "What stands on it. An empty line starts a paragraph, *stars* underline or strike home."
+    },
+    "look": {
+     "type": "'note' | 'letter' | 'report' | 'screen' | 'photo' | 'newspaper'",
+     "optional": true,
+     "doc": "Default 'note'."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who signed it."
+    },
+    "date": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown as the writer put it: '14 March 1987'."
+    },
+    "stamp": {
+     "type": "string",
+     "optional": true,
+     "doc": "Stamped across a corner: 'CONFIDENTIAL'."
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "A picture on it: a library texture or a data: address. Photos need one."
+    },
+    "stained": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Old blood on the sheet."
+    },
+    "keep": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Kept in the journal. Default true."
     }
    }
   },
@@ -20201,6 +20361,10 @@
   },
   "DoorLook": {
    "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'planks' | 'panel' | 'office' | 'bars' | 'steel' | 'scifi_white' | 'shutter'",
+   "doc": ""
+  },
+  "DreadKind": {
+   "is": "'poison' | 'fear' | 'cold'",
    "doc": ""
   },
   "Ease": {
