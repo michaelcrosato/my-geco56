@@ -19,7 +19,9 @@ export async function runAgent({ runDir, work, prompt, at = path.join(os.homedir
   ]
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|GH_|GITHUB_|npm_)/.test(k) && k !== 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS') sandbox.push('--unsetenv', k)
   const claude = ['claude', '-p', '--model', model, '--effort', effort, '--output-format', 'stream-json', '--verbose', '--safe-mode', '--strict-mcp-config', '--permission-mode', 'auto', '--permission-prompts', 'none']
-  const out = fs.createWriteStream(path.join(runDir, 'stream.jsonl')), child = spawn('bwrap', [...sandbox, ...claude], { stdio: ['pipe', 'pipe', fs.openSync(path.join(runDir, 'stderr.log'), 'w')] })
+  // A memory group of its own (Linux with systemd): a run that eats up the memory ends itself and nothing else.
+  const box = process.env.XDG_RUNTIME_DIR && fs.existsSync('/usr/bin/systemd-run') ? ['systemd-run', '--user', '--scope', '--quiet', '--collect', '-p', 'MemoryMax=55%', '-p', 'MemorySwapMax=2G'] : []
+  const out = fs.createWriteStream(path.join(runDir, 'stream.jsonl')), [cmd, ...args] = [...box, 'bwrap', ...sandbox, ...claude], child = spawn(cmd, args, { stdio: ['pipe', 'pipe', fs.openSync(path.join(runDir, 'stderr.log'), 'w')] })
   child.stdin.end(prompt); child.stdout.pipe(out)
   const timer = setTimeout(() => child.kill('SIGTERM'), hours * 3600e3), exit = await new Promise((r) => child.on('close', r)); clearTimeout(timer)
 
