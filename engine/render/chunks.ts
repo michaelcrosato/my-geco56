@@ -7,6 +7,7 @@ const v3 = (x = 0, y = 0, z = 0) => ({ value: new Vector3(x, y, z) }), v4 = (x =
 /** Values every material can read. Change .value; it reaches every shader on the next frame. */
 export const GLOBALS = {
   gTime: { value: 0 },
+  /** Faint light that goes with the eye: its colour and how far it reaches; and where it is. */ gEye: { value: new Vector4() }, gEyeAt: { value: new Vector3() },
   /** Direction towards the sun or moon. */ gSunDir: v3(0.4, 0.8, 0.4),
   /** Colour times strength of the sun, for things that glow through. */ gSunColor: v3(1, 0.95, 0.85),
   /** Haze: density, how fast it thins out with height, height of the ground, distance where it starts */ gFog: v4(0, 0.008, 0, 0),

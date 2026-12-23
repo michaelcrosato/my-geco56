@@ -108,7 +108,7 @@ export class Dresser {
     for (let i = 0, got = 0; i < n * 5 && got < n; i++) { const name = this.rng.pick(names); if (!this.has(name)) continue; const [a, , b] = this.size(name), r = Math.hypot(a, b) / 2, u = this.rng.range(-1, 1) * Math.max(0, w / 2 - r), v = this.rng.range(-1, 1) * Math.max(0, d / 2 - r); if (put.some(([p, q, R]) => Math.hypot(p - u, q - v) < (R + r) * 0.86)) continue; put.push([u, v, r]); got++; this.level.place(name, x + u * c + v * s, this.y + y, z - u * s + v * c, yaw + this.rng.range(-0.5, 0.5), { room: this.room.id, far: 26, floor: this.room.floor }) }
   }
   /** A lamp of a kind the style knows. */
-  lamp(kind: string, x: number, y: number, z: number, yaw = 0, o: { power?: number; color?: string; model?: false } = {}) { this.level.fixture(kind, x, this.y + y, z, yaw, this.room, o) }
+  lamp(kind: string, x: number, y: number, z: number, yaw = 0, o: { power?: number; color?: string; model?: false; backup?: boolean } = {}) { this.level.fixture(kind, x, this.y + y, z, yaw, this.room, o) }
 }
 /** Marks what must stay free in a storey: the space around doors, stairs and everything the author placed, and ways between them. */
 export function clearWays(level: Level, f: number, space: Space, marks: LevelCell[]) {

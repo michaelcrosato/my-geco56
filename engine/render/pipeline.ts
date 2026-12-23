@@ -9,6 +9,7 @@ import { solidTexture } from '../core/assets'
 /** Every knob of the final picture. Looks set these; games may change any of them at any time through g.look.post. */
 export interface PostSettings {
   /** Overall brightness. */ exposure: number
+  /** Faint light round the player where it is too dark to see, through the eyes or from behind. 1 is normal, 0 none. */ eyes: number
   /** How strongly brightness adapts to the scene, 0..1. */ auto: number
   /** Film curve. */ tone: 'film' | 'agx' | 'neutral' | 'punch' | 'none'
   contrast: number; saturation: number
@@ -30,7 +31,7 @@ export interface PostSettings {
 }
 const _tint = new Vector3()
 export const POST_DEFAULTS: PostSettings = {
-  exposure: 1, auto: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
+  exposure: 1, eyes: 1, auto: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
   bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
@@ -321,8 +322,13 @@ class Targets {
   dispose() { this.ink?.dispose(); this.last?.dispose(); this.depth?.depthTexture?.dispose(); this.depth?.dispose(); for (const t of [this.scene, this.copy, this.dof, ...this.ao, ...this.beams, ...this.bloom, ...this.bloomUp, ...this.rays]) t.dispose(); this.scene.depthTexture?.dispose() }
 }
 
+/** Film grain: whole numbers, so that it stays noise however long a game runs. A little of the neighbours in every grain makes it 1.3 pixels wide; 24 new pictures a second. */
+const GRAIN = /* glsl */`
+float grainAt( highp uvec2 v, highp uint f ) { v = ( v + f * uvec2( 2447u, 7919u ) ) * 1664525u + 1013904223u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; return ( float( v.x & 65535u ) + float( v.y & 65535u ) ) / 65535.0 - 1.0; }
+float grain( vec2 at, float high, float time ) { highp uvec2 p = uvec2( at / max( 1.0, floor( high / 1080.0 + 0.4 ) ) ); highp uint f = uint( time * 24.0 ); return 0.62 * grainAt( p, f ) + 0.22 * ( grainAt( p + uvec2( 1u, 0u ), f ) + grainAt( p + uvec2( 0u, 1u ), f ) ) + 0.12 * grainAt( p + 1u, f ); }
+`
 const FINAL = /* glsl */`${DEPTH}${BEND}
-uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams; uniform vec2 uRes, uBeams; uniform vec3 uSunlight, uBack; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
+${GRAIN}uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams; uniform vec2 uRes, uBeams; uniform vec3 uSunlight, uBack; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
 ${AIR_PARS}
 ${AIR_GLSL}
 float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
@@ -362,12 +368,12 @@ void main() {
   vec3 st = mix( uShadows, uHighlights, smoothstep( 0.1, 0.85, l ) ); vec3 soft = mix( 2.0 * col * st + col * col * ( 1.0 - 2.0 * st ), sqrt( max( col, vec3( 0.0 ) ) ) * ( 2.0 * st - 1.0 ) + 2.0 * col * ( 1.0 - st ), step( 0.5, st ) ); col = mix( col, soft, uB.z * 2.0 );
   col = col * ( 1.0 - uB.w ) + uB.w * 0.35;
   col = mix( col, uFlash.rgb, uFlash.a * mix( 1.0, smoothstep( 0.0, 0.5, length( c ) ), 0.55 ) );
-  float gn = fract( sin( dot( gl_FragCoord.xy + uTime * 61.7, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5; col += gn * uC.w * ( 1.0 - 0.6 * l );
+  float gn = grain( gl_FragCoord.xy, uRes.y, uTime ); col += gn * uC.w * ( 1.0 - 0.6 * l ) * ( 0.3 + 0.7 * smoothstep( 0.0, 0.2, l ) );
   if ( uD.w > 1.0 ) { float bay = fract( 52.9829189 * fract( dot( floor( q * uRes ), vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5; col = floor( col * uD.w + 0.5 + bay * 0.7 ) / uD.w; }
   else col += gn / 255.0;
   o = vec4( clamp( col, 0.0, 1.0 ), 1.0 );
 }`
-const SMOOTH = /* glsl */`uniform sampler2D tMap; uniform vec2 uTexel; uniform float uTime, uGrain;
+const SMOOTH = /* glsl */`${GRAIN}uniform sampler2D tMap; uniform vec2 uTexel; uniform float uTime, uGrain;
 float lm( vec3 c ) { return dot( c, vec3( 0.299, 0.587, 0.114 ) ); } float at( vec2 q ) { return lm( textureLod( tMap, q, 0.0 ).rgb ); }
 void main() {
   vec3 mid = textureLod( tMap, vUv, 0.0 ).rgb; vec2 t = uTexel, q = vUv; float M = lm( mid ), N = at( q + vec2( 0, t.y ) ), S = at( q - vec2( 0, t.y ) ), E = at( q + vec2( t.x, 0 ) ), W = at( q - vec2( t.x, 0 ) ), hi = max( M, max( max( N, S ), max( E, W ) ) ), lo = min( M, min( min( N, S ), min( E, W ) ) ), range = hi - lo;
@@ -384,7 +390,7 @@ void main() {
     float lone = clamp( abs( ( 2.0 * ( N + S + E + W ) + NE + SW + NW + SE ) / 12.0 - M ) / range, 0.0, 1.0 ); lone = smoothstep( 0.0, 1.0, lone ); off = max( off, lone * lone * 0.6 ); // single bright or dark pixels
     if ( flat_ ) q.y += off * side; else q.x += off * side; col = textureLod( tMap, q, 0.0 ).rgb;
   }
-  if ( uGrain > 0.0 ) col = clamp( col + ( fract( sin( dot( gl_FragCoord.xy + uTime * 61.7, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5 ) * uGrain * ( 1.0 - 0.6 * lm( col ) ), 0.0, 1.0 );
+  if ( uGrain > 0.0 ) { float l = lm( col ); col = clamp( col + grain( gl_FragCoord.xy, 1.0 / uTexel.y, uTime ) * uGrain * ( 1.0 - 0.6 * l ) * ( 0.3 + 0.7 * smoothstep( 0.0, 0.2, l ) ), 0.0, 1.0 ); }
   o = vec4( col, 1.0 );
 }`
 /** A small tiling random texture, for shaders. */

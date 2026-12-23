@@ -4,25 +4,13 @@ import type { Dresser } from './dress'
 import { pillar } from './ribs'
 import { dripstones } from './rock'
 import type { Sheet } from './mesh'
+import { furnishKind, KINDS } from './grim'
+import { ceilingLights, wallLights } from './hang'
 import type { Tint } from '../../core/math'
 import type { Bay } from './shell'
 
 export type Theme = (d: Dresser) => void
 const blue = new Color('#49a8ff')
-/** Lamps along the walls, as far from each other as they can be. */
-export function wallLights(d: Dresser, kind: string, y: number, every: number, o: { power?: number; color?: string } = {}) {
-  const all = d.free((b) => b.left > 0.45 && b.right > 0.45), picked: Bay[] = []; if (!all.length) return
-  const near = (b: Bay) => picked.reduce((m, p) => Math.min(m, Math.hypot(p.x - b.x, p.z - b.z)), Infinity)
-  // Start opposite the longest stretch of wall, then always take the bay furthest from the lamps there are.
-  all.sort((a, b) => b.run.len - a.run.len || Math.abs(a.s - a.run.len / 2) - Math.abs(b.s - b.run.len / 2)); picked.push(all[0])
-  for (;;) { let best: Bay | undefined, far = every; for (const b of all) { const q = near(b); if (q > far + 0.01) { far = q; best = b } } if (!best) break; picked.push(best) }
-  const rock = d.level.rock[d.room.floor]; for (const b of picked) { d.used.add(b); const off = rock ? Math.max(0, rock.out(b.x, d.y + y + 0.2, b.z, b.nx, b.nz) - 0.12) : 0; d.lamp(kind, b.x + b.nx * off, y, b.z + b.nz * off, b.yaw, o) }
-}
-/** Lamps in the ceiling at even distances. */
-export function ceilingLights(d: Dresser, kind: string, every: number, o: { power?: number; color?: string; turn?: boolean; min?: number } = {}) {
-  if (d.big < (o.min ?? 0)) return; const nx = Math.max(1, Math.round(d.w / every)), nz = Math.max(1, Math.round(d.d / every)), y = d.level.style.skin.tall
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = d.room.min.x + (i + 0.5) * d.w / nx, z = d.room.min.z + (j + 0.5) * d.d / nz; if (d.level.under([x, z], d.room.floor)?.room === d.room) d.lamp(kind, x, y, z, o.turn === undefined ? d.w >= d.d ? 0 : Math.PI / 2 : o.turn ? Math.PI / 2 : 0, o) }
-}
 /** Lit panels exactly where the tiled ceiling has them, 2.4 m apart; every other one gives light. */
 export function panelLights(d: Dresser, power: number) {
   const { room, level } = d, G = 2.4, X = 0.3, Z = 1.5, y = level.skin.tall, spots: [number, number, number][] = []
@@ -201,3 +189,4 @@ export const THEMES: Record<string, Theme> = {
   loading(d) { lines(d, [['#d9a92c', -1.6, 0.1], ['#d9a92c', 1.6, 0.1]]); const m = d.middle(3, 4); if (m) d.put('forklift', m.x, m.z, m.yaw + 0.5); rows(d, 'pallet_boxes', 2.3, 2.3, 0, { margin: 1.4, skip: 0.45 }); d.corner(['drum', 'drum', 'drum', 'drum'], 5); d.corner(['box_card_2', 'box_card_1', 'box_card_2'], 4); d.strew(['cone', 'pallet'], 5, { edge: true, free: false }) },
   workshop(d) { d.wall(['workbench_steel', 'cabinet_files', 'workbench_steel', 'rack_pallet'], 5); d.corner(['drum', 'crate_metal'], 3); d.corner(['ladder'], 1); const m = d.middle(2, 1.2); if (m) d.put('workbench_steel', m.x, m.z, m.yaw); for (const b of d.free().slice(0, 1)) d.hang('clock', b, 2.4) },
 }
+for (const [name, k] of Object.entries(KINDS)) THEMES[name] = Object.assign((d: Dresser) => furnishKind(d, k), { kind: k })

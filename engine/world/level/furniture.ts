@@ -1,5 +1,6 @@
 // Furniture made in code, for places the library has nothing for: offices, schools, hospitals, stores, labs, homes, caves and tombs.
 // Metres. Things stand on the origin and look along +Z. Names in WALL hang on a wall, their back at the origin; names in CEILING hang from it.
+import { WORN, WORN_TOP, WORN_WALL } from './worn'
 import type { Maker } from '../../render/sculpt'
 
 type Make = (m: Maker) => void
@@ -125,6 +126,7 @@ export const FURNITURE: Record<string, Make> = {
   hay(m) { m.paint('#c9a650'); m.box(1.1, 0.48, 0.55, 0.05).noise(0.03, 5).at(0, 0.24, 0); m.paint('#8a6a3a'); for (const s of [-1, 1]) m.box(0.03, 0.5, 0.58, 0.01).at(s * 0.3, 0.245, 0) },
   gravestone(m) { m.paint('#86857f', 'stone'); m.box(0.95, 0.16, 0.45, 0.03).at(0, 0.08, 0); m.plate([[-0.36, 0], [0.36, 0], [0.36, 0.75], [0.26, 0.98], [0, 1.08], [-0.26, 0.98], [-0.36, 0.75]], 0.17, 0.03).at(0, 0.15, 0); m.paint('#6d6c66', 'stone'); m.box(0.06, 0.34, 0.02, 0.004).at(0, 0.85, 0.088); m.box(0.22, 0.06, 0.02, 0.004).at(0, 0.91, 0.088); for (let i = 0; i < 3; i++) m.box(0.4 - i * 0.07, 0.025, 0.012, 0).at(0, 0.6 - i * 0.08, 0.088) },
 }
+Object.assign(FURNITURE, WORN); for (const n of ['lamp_panel', 'lamp_tube', 'lamp_pendant', 'lamp_cage', 'lamp_bay', 'lamp_bulb', 'lamp_bulkhead', 'lamp_theatre']) FURNITURE[n + '_off'] = (m) => { const paint = m.paint; m.paint = function (this: any, c: any, s?: any) { return s === 'glow' ? paint.call(this, '#4f4c42', 'gloss') : paint.call(this, c, s) } as typeof paint; FURNITURE[n](m) }
 /** Hangs on a wall or from the ceiling. */
-export const WALL = new Set(['whiteboard', 'clock', 'kitchen_wall', 'basin', 'picture_1', 'picture_2', 'radiator', 'blackboard', 'notice_board', 'pipes', 'pipe_valve', 'lamp_cage', 'lamp_strip', 'lamp_step', 'screen_wall_1', 'screen_wall_2', 'fireplace'])
-export const CEILING = new Set(['duct', 'lamp_panel', 'lamp_bar', 'lamp_tube', 'lamp_bay', 'lamp_pendant'])
+export const WALL = new Set(['whiteboard', 'clock', 'kitchen_wall', 'basin', 'picture_1', 'picture_2', 'radiator', 'blackboard', 'notice_board', 'pipes', 'pipe_valve', 'lamp_cage', 'lamp_strip', 'lamp_step', 'screen_wall_1', 'screen_wall_2', 'fireplace', 'lamp_cage_off', ...WORN_WALL])
+export const CEILING = new Set(['duct', 'lamp_panel', 'lamp_bar', 'lamp_tube', 'lamp_bay', 'lamp_pendant', ...WORN_TOP, ...['panel', 'tube', 'bay', 'pendant', 'bulb', 'bulkhead', 'theatre'].map((n) => `lamp_${n}_off`)])
