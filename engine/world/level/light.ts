@@ -9,7 +9,7 @@ import { LV } from './glsl'
 
 /** A lamp that belongs to a level. Any number of them may shine at once. Change power, color or on while playing. */
 export class LevelLamp {
-  /** 1 is a room lamp, 0.3 a candle. */ power = 1; on = true; /** Burns only while the power is out. */ backup = false; /** @internal What the power leaves of it now. */ live = 1; /** @internal */ room = -1
+  /** 1 is a room lamp, 0.3 a candle. */ power = 1; on = true; /** Burns only while the power is out. */ backup = false; /** Burns whether there is power or not. */ always = false; /** @internal What the power leaves of it now. */ live = 1; /** @internal */ room = -1
   constructor(readonly pos: Vector3, readonly color: Color, power: number, /** Metres it reaches. */ readonly range: number, /** Radius of what shines: larger is softer. */ readonly size: number, /** 0 steady to 0.5 a flame; 0.9 a lamp that fails now and then. */ public flicker: number, /** Shines only downwards, as lamps in a ceiling do. */ readonly down: boolean, readonly floor: number, /** Under the open sky: burns when it is dark. */ readonly outside = false) { this.power = power }
 }
 /** Daylight through a window: middle, direction into the room, area in square metres. */
@@ -35,6 +35,7 @@ export interface LightPlan {
   /** Rooms under the sky, which lights them itself: only their lamps are worked out here. */ outside: boolean[]
   /** No sky above anything. */ closed: boolean
   /** Extra light everywhere, so that no corner is black. */ fill: Color
+  /** How bright the darkest corner of a room is, as a share of the whole room. */ lift: number
   /** Towards the sun, its light, and the windows it shines through. */ sun: { dir: Vector3; color: Color } | null; suns: SunWindow[]
 }
 const dice = (a: number, b: number) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1
@@ -117,7 +118,7 @@ export class Lighting {
   private was = 1; private shaky = -1
   /** @internal Writes the lamps again after they have changed. While the power falls or comes back every lamp stutters on its own. */
   lampData(power = 1, time = 0) {
-    if (power !== this.was) { if (Math.abs(power - this.was) > 1e-4) this.shaky = time + 0.3; this.was = power } const shaky = time < this.shaky && power < 1; this.p.lamps.forEach((l, i) => { l.live = l.backup ? clamp(1 - power * 1.7) : power * (shaky && Math.abs(Math.sin(Math.floor(time * 17 + i * 3.7) * 12.9 + i * 78.2) * 43758.5) % 1 < 0.42 ? 0.12 : 1); if (l.flicker >= 0.9 && dice(Math.floor(time * 1.3 + i * 3.3), i) < 0.4 && dice(Math.floor(time * 19), i + 7) < 0.5) l.live *= 0.07 })
+    if (power !== this.was) { if (Math.abs(power - this.was) > 1e-4) this.shaky = time + 0.3; this.was = power } const shaky = time < this.shaky && power < 1; this.p.lamps.forEach((l, i) => { l.live = l.always ? 1 : l.backup ? clamp(1 - power * 1.7) : power * (shaky && Math.abs(Math.sin(Math.floor(time * 17 + i * 3.7) * 12.9 + i * 78.2) * 43758.5) % 1 < 0.42 ? 0.12 : 1); if (l.flicker >= 0.9 && dice(Math.floor(time * 1.3 + i * 3.3), i) < 0.4 && dice(Math.floor(time * 19), i + 7) < 0.5) l.live *= 0.07 })
     const { p, data, nx, lampRow } = this; let same = this.seen.length === p.lamps.length * 4
     p.lamps.forEach((l, i) => { const v = l.on ? Math.max(0, l.power) * l.live * 14 * (l.outside ? Math.round(this.night * 32) / 32 : 1) : 0, o = i * 4; if (this.seen[o] !== v || this.seen[o + 1] !== l.color.r || this.seen[o + 2] !== l.color.g || this.seen[o + 3] !== l.color.b) { same = false; this.seen[o] = v; this.seen[o + 1] = l.color.r; this.seen[o + 2] = l.color.g; this.seen[o + 3] = l.color.b } })
     if (same) return; const o = lampRow * nx * 4
@@ -175,6 +176,9 @@ export class Lighting {
         if (x > 0 && w.at(px - s / 2, pz) > 0.03) mix(i - 1, 1); if (x < vx - 1 && w.at(px + s / 2, pz) > 0.03) mix(i + 1, 1); if (z > 0 && w.at(px, pz - s / 2) > 0.03) mix(i - vx, 1); if (z < vz - 1 && w.at(px, pz + s / 2) > 0.03) mix(i + vx, 1); if (y % up > 0) mix(i - vx * vz, 0.6); if (y % up < up - 1) mix(i + vx * vz, 0.6); for (let c = 0; c < 12; c++) to[i * 12 + c] /= sum } } }
     }
     gather(F, G); const both = F; for (let i = 0; i < both.length; i++) both[i] += G[i]; gather(both, G)
+    // The darkest corners of a room get a share of what the whole room has, a little cooler than its lamps.
+    const mean = new Float32Array(p.outside.length * 4); for (let i = 0; i < n; i++) if (ok[i]) { const m = rid[i] * 4, o = i * 12; mean[m] += both[o]; mean[m + 1] += both[o + 4]; mean[m + 2] += both[o + 8]; mean[m + 3]++ }
+    const cool = [0.75, 1, 1.3]; for (let i = 0; i < n; i++) if (ok[i] && !p.outside[rid[i]]) { const m = rid[i] * 4, o = i * 12, k = 1 / Math.max(1, mean[m + 3]), all = (mean[m] * 0.3 + mean[m + 1] * 0.55 + mean[m + 2] * 0.15) * k, here = both[o] * 0.3 + both[o + 4] * 0.55 + both[o + 8] * 0.15, add = p.lift * Math.exp(-here / Math.max(1e-6, all * 0.6)); if (all > 0) for (let c = 0; c < 3; c++) U[o + c * 4] += (mean[m + c] * k * 0.6 + all * 0.4 * cool[c]) * add }
     for (let i = 0; i < n; i++) if (ok[i]) for (let c = 0; c < 3; c++) { const o = i * 12 + c * 4; U[o] += G[o] + (p.outside[rid[i]] ? 0 : (c ? c > 1 ? p.fill.b : p.fill.g : p.fill.r) * 0.3); U[o + 1] += G[o + 1]; U[o + 2] += G[o + 2] + U[o] * 0.04; U[o + 3] += G[o + 3] }
     // Places inside walls take the light of the open place beside them, so that nothing dark bleeds out of a wall.
     for (let pass = 0; pass < 2; pass++) { const was = ok.slice(); for (let y = 0; y < vy; y++) for (let z = 0; z < vz; z++) for (let x = 0; x < vx; x++) { const i = id(x, y, z); if (was[i]) continue; let sum = 0; const take = (j: number) => { for (let c = 0; c < 12; c++) U[i * 12 + c] += U[j * 12 + c]; sum++ }; if (x > 0 && was[i - 1]) take(i - 1); if (x < vx - 1 && was[i + 1]) take(i + 1); if (z > 0 && was[i - vx]) take(i - vx); if (z < vz - 1 && was[i + vx]) take(i + vx); if (!sum) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (x + a >= 0 && x + a < vx && z + b >= 0 && z + b < vz && was[i + a + b * vx]) take(i + a + b * vx); if (sum) { for (let c = 0; c < 12; c++) U[i * 12 + c] /= sum; ok[i] = 1 } } }

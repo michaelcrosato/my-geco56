@@ -18,6 +18,7 @@ export const LV = {
   /** Towards the sun, 1 while it shines through windows; and its light */ gLvSun: { value: new Vector4(0, 1, 0, 0) }, gLvSunC: { value: new Color() },
   /** Seen from above: how high things may stand and how bright they are, square by square, before and after a change (cut.ts). */ gLvCutMap: { value: one() as Texture },
   /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ gLvCut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ gLvCutTop: { value: new Vector4(0, 0, 0, 1e6) },
+  /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ gLvNight: { value: new Color() },
   /** How worn the place is, how mouldy, how much power is on. */ gLvWear: { value: new Vector4(0, 0, 1, 0) },
   /** The people nearest to the camera: feet x, y, z and radius. */ gLvBody: { value: Array.from({ length: 8 }, () => new Vector4()) },
 }
@@ -25,7 +26,7 @@ Object.assign(GLOBALS, LV)
 
 const PARS = /* glsl */`
 #if NUM_LIGHT_PROBE_GRIDS > 0
-uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; float lvShown = 1.0; bool lvSolid = false;
+uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; uniform vec3 gLvNight; float lvShown = 1.0; bool lvSolid = false;
 float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
 vec4 lvAt( vec2 p, float f ) { vec2 t = clamp( ( p - gLvBox.xy ) * gLvBox.z, vec2( 0.5 ), gLvGrid.xy - 0.5 ); return textureLod( gLvMap, vec2( t.x, t.y + f * gLvGrid.y ) / vec2( textureSize( gLvMap, 0 ) ), 0.0 ); }
 float lvGrain() { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
@@ -95,7 +96,7 @@ const BEGIN = /* glsl */`
   }
   if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; if ( gLvMore.w >= 0.0 && lvP.y > gLvBox.w + lvF * gLvGrid.w + gLvSet.w + 0.04 ) a = min( a, 0.5 ); lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
   #if defined( USE_FOG ) && defined( RE_Direct )
-  if ( vLvStill > 0.5 && gLvWear.z < 1.0 && lvIn > 0.5 && lvAt( lvP.xz, lvF ).r > -0.02 ) totalEmissiveRadiance *= gLvWear.z;
+  if ( vLvStill > 0.5 && gLvWear.z < 1.0 && lvIn > 0.5 && ( totalEmissiveRadiance.g < totalEmissiveRadiance.r * 12.0 || totalEmissiveRadiance.g < totalEmissiveRadiance.b * 4.0 ) && /* signs over the way out have a battery */ lvAt( lvP.xz, lvF ).r > -0.02 ) totalEmissiveRadiance *= gLvWear.z;
   if ( vLvStill > 0.5 && totalEmissiveRadiance.r > 0.2 && totalEmissiveRadiance.r > totalEmissiveRadiance.b * 9.0 && totalEmissiveRadiance.g < totalEmissiveRadiance.r * 0.12 && gLvWear.z > 0.5 ) totalEmissiveRadiance *= 0.25;
   // Relief finer than a pixel would glitter: it becomes roughness.
   float lvPx = length( fwidth( lvP ) ); vec3 lvBump = max( abs( dFdx( geometryNormal ) ), abs( dFdy( geometryNormal ) ) );
@@ -166,7 +167,7 @@ const LAMPS = /* glsl */`
   #undef LV_AT
 #endif
 `
-const SOFT = /* glsl */`if ( probesIntensity[ 0 ] < 0.0 ) { if ( lvIn > 0.5 ) irradiance += lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA * ( lvRoof > 0.5 ? 1.0 : max( gLvMore.w, 0.0 ) ); } else {`
+const SOFT = /* glsl */`if ( probesIntensity[ 0 ] < 0.0 ) { if ( lvIn > 0.5 ) { irradiance += lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA * ( lvRoof > 0.5 ? 1.0 : max( gLvMore.w, 0.0 ) ); irradiance += gLvNight * lvRoof * ( 0.4 + 0.6 * lvA ) * ( 0.62 + 0.18 * lvN.y + 0.38 * dot( lvN, vec3( 0.55, 0.0, 0.83 ) ) ); } } else {`
 let done = false
 /** Teaches three's lights to look at the level. Called once, before anything is drawn. */
 export function patchLights() {

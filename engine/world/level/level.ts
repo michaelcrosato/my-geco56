@@ -26,8 +26,9 @@ import { Door, type DoorLook } from './doors'
 import { Cutaway } from './cut'
 import { LevelHold } from './hold'
 import { clearWays, Dresser, Space } from './dress'
+import { moreLight, wayOut } from './hang'
 import { CEILING, FURNITURE, WALL } from './furniture'
-import { addFixture, FIXTURES } from './fixtures'
+import { addFixture, FIXTURES, type LampOptions } from './fixtures'
 import { landOf, siteOf } from './land'
 import { decay } from './grim'
 import { THEMES } from './themes'
@@ -95,6 +96,10 @@ export interface LevelHoldOptions {
 }
 export interface PlaceOptions { room?: number; floor?: number; scale?: number; solid?: boolean; low?: boolean; top?: boolean; far?: number; tint?: Color; /** Lies on its side. */ roll?: number; /** Longer or shorter along the wall. */ stretch?: number }
 let surfaces: Surfaces | undefined, carrier: LevelLight | undefined, lit: Level | undefined, blank: WebGLCubeRenderTarget | undefined, blankFor: Game | undefined
+/** Rooms that are meant to be darker than the others. */
+const DARK = new Set(['isolation', 'holding', 'switchroom', 'genshed', 'coldstore', 'attic'])
+/** The faint light that is always there: with all power, and with none. */
+const NIGHT = [0.05, 0.5]
 /** How dark the sky is, 0 by day to 1 at night. */
 export const darkness = (g: Game): number => { const now = (g as any).sky?.now?.dark; if (typeof now === 'number') return now; const s = g.render.sun.position; return clamp(1.4 - s.y / Math.max(1e-3, s.length()) * 5) }
 export const surfacesOf = (g: Game) => surfaces?.g === g ? surfaces : surfaces = new Surfaces(g)
@@ -217,9 +222,11 @@ export class Level {
     for (const q of this.shell.exits) { const day = new Color(this.o.night ? '#7f9fff' : '#d4e4ff'), x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2, n = this.read.storeys.length - 1, low = this.origin.y + n * this.shell.rise; this.lamps.push(new LevelLamp(new Vector3(x, low + k.tall + 0.1, z), day, this.o.night ? 4 : 8, 16, 0.9, 0, true, n)); this.glow.fall(x, z, (q.x1 - q.x0) / 2, (q.z1 - q.z0) / 2, q.top - 0.1, low, day, this.o.night ? 0.05 : 0.1); }
     for (const r of this.rooms) {
       const d = new Dresser(this, r, this.spaces[r.floor]); if (r.theme === 'outside') continue; guard(`level light, room ${r.id}`, () => this.style.light(d))
-      if (this.wear > 0.25 && this.style.era === 'new' && !r.outside) guard('emergency lamp', () => { const b = d.free((b) => b.left > 0.3 && b.right > 0.3)[0]; if (b && r.cells.length > 2) d.lamp('emergency', b.x + b.nx * 0.02, Math.min(2.45, k.tall - 0.35), b.z + b.nz * 0.02, b.yaw, { backup: true, power: 1.1 }) })
+      if (this.wear > 0.25 && this.style.era === 'new' && !r.outside) guard('emergency lamp', () => { if (r.cells.length < 3) return; const at: { x: number; z: number }[] = []; for (const b of d.free((b) => b.left > 0.3 && b.right > 0.3)) if (at.every((q) => Math.hypot(q.x - b.x, q.z - b.z) > 9)) { at.push(b); d.lamp('emergency', b.x + b.nx * 0.02, Math.min(2.45, k.tall - 0.35), b.z + b.nz * 0.02, b.yaw, { backup: true, power: 1.1 }); if (at.length > 3) break } })
+      if (this.style.exits && !r.outside) guard('way out', () => wayOut(d))
       if (want > 0 && (this.wear > 0 || this.o.blood)) this.late.push(() => decay(d, this.wear, this.o.blood ?? 0))
       if (want > 0 && r.theme) guard(`level theme "${r.theme}"`, () => { THEMES[r.theme](d); this.style.extra?.(d); if (want > 1.5) THEMES[r.theme](d) })
+      if (this.style.spare && !r.outside && !DARK.has(r.theme)) guard('more light', () => moreLight(d, this.style.spare!))
     }
     for (const f of this.late) guard('level wear', f); this.late = []
     this.rock.forEach((r, f) => this.spaces[f].rock(r.open))
@@ -243,7 +250,7 @@ export class Level {
     this.used.add(name); const [w, h, d] = size; if (o.low) this.lows.push({ x, z, hx: w * k / 2 * (round ? 1 : 0.94), hz: d * k / 2 * 0.94, yaw, h: h * k, round, floor: o.floor ?? 0 })
     if (o.solid) this.things.push({ shape: round ? 'drum' : 'box', x, y, z, w: w * k, h: h * k, d: d * k, yaw })
   }
-  /** @internal */ fixture(kind: string, x: number, y: number, z: number, yaw: number, room: LevelRoom | undefined, o: { power?: number; color?: string; model?: false; backup?: boolean } = {}) { return addFixture(this, kind, x, y, z, yaw, room, o) }
+  /** @internal */ fixture(kind: string, x: number, y: number, z: number, yaw: number, room: LevelRoom | undefined, o: LampOptions = {}) { return addFixture(this, kind, x, y, z, yaw, room, o) }
   // ---- what can be seen ----
   private portals: { a: [number, number]; b: [number, number]; to: number; door?: Door }[][] = []; private seen!: Uint8Array; private lookT = 0
   /** Where one can look from room to room: doorways, windows between rooms, and open borders. */
@@ -292,12 +299,14 @@ export class Level {
   /** Panes side by side in a window. */
   private get bars() { return Math.max(1, Math.round(this.skin.window.w / 0.55)) }
   private lightUp(roofed: boolean) {
-    const { g, style, skin: k } = this, S = surfacesOf(g), R = g.physics.R, bounce = style.mood.bounce ?? 1.6, soft = (s: Surf) => { const c = S.color(s).multiplyScalar(bounce); c.r = Math.min(0.92, c.r); c.g = Math.min(0.92, c.g); c.b = Math.min(0.92, c.b); return c }; this.glowing(); if (this.o.light !== undefined) for (const l of this.lamps) l.power *= this.o.light
+    const { g, style, skin: k } = this, S = surfacesOf(g), R = g.physics.R, bounce = style.mood.bounce ?? 1.6, soft = (s: Surf) => { const c = S.color(s).multiplyScalar(bounce); c.r = Math.min(0.92, c.r); c.g = Math.min(0.92, c.g); c.b = Math.min(0.92, c.b); return c }; this.glowing(); this.enough(); if (this.o.light !== undefined) for (const l of this.lamps) l.power *= this.o.light
     if (this.things.length) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'furniture' }); e.body = new Body(g.physics, e, { body: 'static' }, this.things.map((t) => (t.shape === 'drum' ? R.ColliderDesc.cylinder(t.h / 2, t.w / 2) : R.ColliderDesc.cuboid(t.w / 2, t.h / 2, t.d / 2)).setTranslation(t.x, t.y + t.h / 2, t.z).setRotation({ x: 0, y: Math.sin(t.yaw / 2), z: 0, w: Math.cos(t.yaw / 2) }))); this.solid.push(e) }
     { const list = this.shell.boxes.filter((b) => b.what === 'eye'); if (list.length) { const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name: 'ribs and lamps' }); e.body = new Body(g.physics, e, { body: 'static' }, list.map((b) => R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2).setTranslation((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2))); for (const c of e.body.colliders) c.setCollisionGroups(GROUPS.eye); this.solid.push(e) } }
-    this.light = new Lighting({ lattices: this.shell.lattices, cell: k.cell, tall: k.tall, rise: this.shell.rise, y0: this.origin.y, lamps: this.lamps, panes: this.panes, lows: this.lows, posts: this.posts, colors: this.rooms.length ? this.rooms.map((r) => { const p = this.shell.paint(r.id), w = p?.wall ?? k.wall; return [soft(p?.floor ?? k.floor), soft(w[w.length - 1].s), soft(p?.ceil ?? k.ceil ?? w[0].s)] }) : [[_c, _c, _c]], outside: this.rooms.map((r) => r.outside), closed: roofed, fill: toColor(style.mood.fill, new Color()).multiplyScalar(style.mood.fillPower * (this.o.night ? 0.25 : 1)), sun: this.sun, suns: this.suns }, g.render.quality)
+    this.light = new Lighting({ lattices: this.shell.lattices, cell: k.cell, tall: k.tall, rise: this.shell.rise, y0: this.origin.y, lamps: this.lamps, panes: this.panes, lows: this.lows, posts: this.posts, colors: this.rooms.length ? this.rooms.map((r) => { const p = this.shell.paint(r.id), w = p?.wall ?? k.wall; return [soft(p?.floor ?? k.floor), soft(w[w.length - 1].s), soft(p?.ceil ?? k.ceil ?? w[0].s)] }) : [[_c, _c, _c]], outside: this.rooms.map((r) => r.outside), closed: roofed, lift: style.mood.lift ?? 0.22, fill: toColor(style.mood.fill, new Color()).multiplyScalar(style.mood.fillPower * (this.o.night ? 0.25 : 1)), sun: this.sun, suns: this.suns }, g.render.quality)
     for (const d of this.doors) { const c = this.under(d.pos, undefined); if (c && !d.isOpen) this.light.door(c, 0) }
   }
+  /** Lamps too weak for the size of their room burn stronger. */
+  private enough() { for (const r of this.rooms) { if (r.outside) continue; const [w, d] = r.size, L = this.lamps.filter((l) => l.room === r.id && l.on && !l.backup && !l.always); if (!L.length) continue; const has = L.reduce((n, l) => n + l.power * 14 * (l.down ? 6.3 : 12.6) * (l.color.r * 0.3 + l.color.g * 0.55 + l.color.b * 0.15), 0) / (2 * w * d + 2 * (w + d) * this.skin.tall), want = (this.style.mood.least ?? 2) * (DARK.has(r.theme) ? 0.6 : 1); if (has < want) for (const l of L) l.power *= Math.min(1.9, want / has) } }
   /** Lava and acid light the room they are in. */
   private glowing() { const P = this.skin.pool, hot = P.kind === 'lava'; if (!hot && P.kind !== 'acid') return; for (const r of this.shell.pools) { const nx = Math.max(1, Math.round((r.x1 - r.x0) / 3.6)), nz = Math.max(1, Math.round((r.z1 - r.z0) / 3.6)), room = this.rooms[r.room], y = room.cells[0].pos.y; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) this.lamps.push(new LevelLamp(new Vector3(r.x0 + (i + 0.5) * (r.x1 - r.x0) / nx, y + 0.45, r.z0 + (j + 0.5) * (r.z1 - r.z0) / nz), new Color(hot ? '#ff6a24' : '#9cff3a'), hot ? 2.6 : 1.2, 11, 0.9, hot ? 0.12 : 0, false, room.floor)) } }
   /** Runs what the legend says about a letter. */
@@ -353,7 +362,7 @@ export class Level {
   /** Where a player starts, the lamp works. */
   private welcome() { for (const p of this.g.players) { const at = (p.entity as any)?.pos, r = at && this.roomAt(at), l = r && this.lamps.find((l) => l.room === r.id && l.on && !l.backup); if (l && l.flicker >= 0.9) l.flicker = 0 } }
   /** Tells the shaders how old the place is, and how much of its power is on: what shines in it goes out with the lamps. */
-  private aged() { LV.gLvWear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), 0) }
+  private aged() { const on = this.power * Math.min(1, this.o.light ?? 1); toColor(this.style.mood.night ?? '#86a4d8', LV.gLvNight.value).multiplyScalar(NIGHT[0] + (NIGHT[1] - NIGHT[0]) * Math.max(0, 1 - on)); LV.gLvWear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), 0) }
   private born = 0
   /** @internal */ tick(dt: number) { if (this.born < 3 && ++this.born === 3) { this.doorsteps(); this.welcome() } this.wade(dt); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = m === 'top' || m === 'iso' || m === 'group' || m === 'side'; if (this.roof?.body) for (const c of this.roof.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */
