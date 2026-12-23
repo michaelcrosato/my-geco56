@@ -42,14 +42,15 @@ float lvN2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 
 // How much of a lamp of some size a point sees: walks towards it in steps as long as the way is surely free. What a lamp stands in does not hide it. Walls may be a little thinner than the plan says.
 float lvClear( vec3 p, vec3 d, float D, float f, float size ) {
   float run = length( d.xz ); if ( run * D < 0.25 ) { vec4 m = lvAt( p.xz, f ); return p.y < gLvBox.w + f * gLvGrid.w + 0.12 ? smoothstep( 0.0, 0.4, m.g ) : 1.0; }
-  float grain = lvGrain(), wide = 0.72 + 0.3 * grain /* steps of one length would draw rings round whatever stands under a lamp */, base = gLvBox.w + f * gLvGrid.w, t = 0.07 + 0.08 * grain, r = 1.0, left = step( p.y - base, 0.12 ), end = D - 0.32, own = 0.3 + size * 1.7, out_ = 0.0; int n = int( gLvMore.x );
+  float grain = lvGrain(), wide = 0.88 + 0.24 * grain /* steps of one length would draw rings round whatever stands under a lamp */, base = gLvBox.w + f * gLvGrid.w, t = 0.07 + 0.08 * grain, r = 1.0, left = step( p.y - base, 0.12 ), end = D - 0.32, own = 0.3 + size * 1.7, out_ = 0.0; int n = int( gLvMore.x );
+  { vec3 l = p + d * D; vec4 m = lvAt( l.xz, f ); if ( m.g > 0.05 || l.y - base > m.b + 0.15 ) { own = 0.06; end = D - 0.06; } } // a lamp beside a cupboard throws its shadow, one that stands on or in a thing does not
   for ( int i = 0; i < 16; i ++ ) {
     if ( i >= n || t > end ) break;
     vec3 q = p + d * t; vec4 m = lvAt( q.xz, f ); float w = ( 0.012 + size * t / D ) * max( run, 0.3 ), over = max( q.y - base - m.b, 0.0 ), low = m.g > 0.0 ? length( vec2( m.g, over ) ) : over > 0.0 ? over : m.g;
     if ( low > 0.05 ) left = 1.0; // a thing does not shade itself, only the floor it stands on
     if ( out_ > 0.5 ) r = min( r, m.r / w ); else if ( m.r > 0.1 || t > 0.45 ) out_ = 1.0; if ( left > 0.5 && t < D - own ) r = min( r, 0.5 + low / w * 0.5 );
     if ( r < 0.03 ) return 0.0;
-    t += clamp( left > 0.5 ? min( m.r, max( low, 0.06 ) ) : min( m.r, 0.2 ), 0.07 + t * 0.05, 1.6 ) * wide / max( run, 0.25 );
+    t += max( clamp( left > 0.5 ? min( m.r, max( low, 0.06 ) ) : min( m.r, 0.2 ), 0.07 + t * 0.05, 1.6 ) / max( run, 0.25 ), ( end - t ) / float( n - i ) ) * wide; // the last step always arrives: who gives up on the way takes shade for light
   }
   return r * r * ( 3.0 - 2.0 * r );
 }
