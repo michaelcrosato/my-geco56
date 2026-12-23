@@ -84,9 +84,9 @@ export class Fray {
   meet(e: Entity, boss: boolean) {
     const g = this.g
     e.on('incoming', (i: Hurt) => { if (i.soft || !(i.amount > 0)) return; const el = element(i.kind), on = e.afflicted('slow') || e.afflicted('freeze') ? 'slow' : e.afflicted('burn') ? 'burn' : '', t = TOGETHER[`${on}/${el}`]; if (!t) return; i.amount *= t.times; if (this.names === false) return; this.joined++
-      if (t.name === 'Flashfire') for (const x of g.near(e, 1.5, 'enemy') as Entity[]) if (x !== e) x.afflict('burn', { seconds: 1.6, damage: 4 }); const now = g.time; if (now - (this.said.get(t.name) ?? -9) < 1.3) return; this.said.set(t.name, now); g.hud.popup(e, t.name, { color: t.color, size: 0.9 }); voice(g, 'together', e, { gap: 0.4 }); spark(g, 'pulse', e, 0.4, t.color) })
+      if (t.name === 'Flashfire') for (const x of g.near(e, 1.5, 'enemy') as Entity[]) if (x !== e) x.afflict('burn', { seconds: 1.6, damage: 4 }); const now = g.time; if (now - (this.said.get(t.name) ?? -9) < 1.3) return; this.said.set(t.name, now); g.hud.popup(e, t.name, { color: t.color, size: 0.9 }); voice(g, 'together', e, { gap: 0.4 }); spark(g, 'pulse', e, 0.24, t.color) })
     // A blow worth a fifth of its health stops it for a moment; blasts throw it back.
-    e.on('hurt', (i: Hurt) => { if (i.soft || boss || !e.alive || g.time < (e._reel ?? 0) + 0.7 || i.amount < e.maxHp * 0.2) return; e._reel = g.time + 0.28; if (element(i.kind) === 'blast') e.along = Math.max(0, e.along - 0.22) })
+    e.on('hurt', (i: Hurt) => { if (i.soft || boss || !e.alive || g.time < (e._reel ?? -1) + 0.7 || i.amount < e.maxHp * 0.2) return; e._reel = g.time + 0.28; if (element(i.kind) === 'blast') e.along = Math.max(0, e.along - 0.22) })
     e.on('death', (i: Hurt) => { this.fall(e, i, boss); this.count(e) })
   }
   private count(e: Entity) {

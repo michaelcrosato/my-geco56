@@ -118,7 +118,7 @@ export class View {
         const arrow = (c: string) => d.inputs.stepping ? 0 : down(c)
         x += Math.max(down('KeyD'), arrow('ArrowRight')) - Math.max(down('KeyA'), arrow('ArrowLeft')); y += Math.max(down('KeyW'), arrow('ArrowUp')) - Math.max(down('KeyS'), arrow('ArrowDown'))
       }
-      if (s.kind === 'keyboard' && s.mouse && k.inside && !this.held && now - k.movedAt < 20000) { x += edge(k.mx - s.rect.x, s.rect.w, 14); y -= edge(k.my - s.rect.y, s.rect.h, 14) }
+      if (s.kind === 'keyboard' && s.mouse && rig.o.edge !== false && k.inside && !this.held && now - k.movedAt < 20000) { x += edge(k.mx - s.rect.x, s.rect.w, 14); y -= edge(k.my - s.rect.y, s.rect.h, 14) }
       s.pushX = damp(s.pushX, clamp(x, -1, 1), 12, dt); s.pushY = damp(s.pushY, clamp(y, -1, 1), 12, dt)
       if (Math.abs(s.pushX) + Math.abs(s.pushY) > 0.01) { const f = rig.distance * 0.95 * dt, sn = Math.sin(rig.yaw), c = Math.cos(rig.yaw); rig.pan((-c * s.pushX + sn * s.pushY) * f, (sn * s.pushX + c * s.pushY) * f) }
     }

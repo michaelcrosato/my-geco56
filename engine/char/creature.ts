@@ -384,6 +384,7 @@ export class Creature extends Entity {
   /** Says something in a speech box with its own voice (docs: ui) and moves its mouth. */
   say(text: string, o?: any): Promise<any> { this.talk(clamp(text.length * 0.045, 0.6, 6)); const g = this.g as any; return g.say ? Promise.resolve(g.say(this, text, o)) : this.g.wait(clamp(text.length * 0.06, 1, 6)) }
   flash(c: Tint | null = '#ffffff', amount = 0.85, seconds = 0.12) { this.blink = c === null ? 0 : seconds; if (c !== null) toColor(c, this.blinkIn); this.blinkBy = Math.min(1, amount); return this }
+  /** @internal Light of its own, most at the rim, so that it stands out by night: 0 to 1. */ _shine(k: number) { const h = this.g.herd; if (h && this._row >= 0) h.data[(this._row * WIDTH + SLOT.inner) * 4 + 3] = k }
   /** @internal */ _dye(c: Tint | null, amount: number) { if (c === null) this.paintBy = 0; else { toColor(c, this.paint); this.paintBy = amount } }
   /** Changes its looks at any time: creature.restyle({ color: 'gold', hat: 'crown' }). */
   restyle(look: CreatureLookOptions) { check(look, 'CreatureLookOptions', `${this.label}.restyle`); this.look0 = { ...this.look0, ...look, colors: { ...(look.color !== undefined ? {} : this.look0.colors), ...look.colors }, sizes: { ...this.look0.sizes, ...look.sizes } }; const attack = this.made.attack, kind = this.made.kind; this.become(resolve(this.look0)); if (this.made.kind === kind) this.made.attack = attack; return this }

@@ -255,7 +255,7 @@ float bS( float a, float b, float v ) { float w = fwidth( v ); return smoothstep
     col = mix( side, uG1 * 0.92, bS( -0.17, -0.17, vBoard.y + ( bN( vec2( a * 5.0, 1.0 ) ) - 0.5 ) * 0.14 ) ); }
   gHot *= ( 1.0 - rd ) * step( vInfo.w, 0.0004 ); gWet *= 1.0 - rd; col = mix( col, uHot, clamp( gHot, 0.0, 1.0 ) ); diffuseColor.rgb = col; }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.16, gWet );').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-{ totalEmissiveRadiance += uHot * gHot * 1.7 + diffuseColor.rgb * gRoad * ( 0.04 + 0.3 * uMore.w ); // by night the road still shows
+{ totalEmissiveRadiance += uHot * gHot * 0.8 + diffuseColor.rgb * gRoad * ( 0.04 + 0.3 * uMore.w ); // by night the road still shows
   float l = 0.0; for ( int i = 0; i < 14; i++ ) { if ( uLamp[ i ].z <= 0.0 ) break; float d = length( vBoard.xz - uLamp[ i ].xy ) / uLamp[ i ].z; l += pow( max( 0.0, 1.0 - d ), 1.7 ); } totalEmissiveRadiance += diffuseColor.rgb * uGlow * min( l, 1.4 ) * uMore.w * 0.8; }`)
     }
     m.customProgramCacheKey = () => `geco-board3-${this.style}`; this.g.onEnd(() => m.dispose()); return m
@@ -347,7 +347,7 @@ float wR( vec2 p ) { float t = uTicks * 0.5; return wN( p * 1.7 + vec2( t, t * 0
       }
       const whole = solve(all, low), v = core.length ? solve(core, 0.93) : whole; if (v.dist > whole.dist) Object.assign(v, whole); const { dist, aim, mid } = v
       const target: [number, number, number] = turned ? [aim, 0, -mid] : [mid, 0, aim]; g.camera.follow(target, { mode: 'top', height: 0, distance: dist, pitch, yaw: turned ? Math.PI / 2 : 0, fov, pan: true, zoom: [dist * 0.4, whole.dist * 1.05], bounds: [-w * 0.36, -d * 0.36, w * 0.36, d * 0.36], ...(first || g.time < 1 ? { blend: 0 } : {}) } as any); this.sharp = [dist, deep * c * 0.62] }
-    fit(); g.frame(fit); if (this.edge === 'table' || this.edge === 'clouds') { const P = g.render.pipeline.post; P.dof = Math.max(P.dof, 0.75); g.frame(() => { P.focusRange = this.sharp[1] * clamp(P.focus / this.sharp[0], 0.35, 1.2) }) }
+    fit(); g.frame(() => { fit(); g.camera.o.edge = g.camera.distance < this.sharp[0] * 0.9 /* as long as all of it is in sight, a mouse at the rim pushes nothing */ }); if (this.edge === 'table' || this.edge === 'clouds') { const P = g.render.pipeline.post; P.dof = Math.max(P.dof, 0.75); g.frame(() => { P.focusRange = this.sharp[1] * clamp(P.focus / this.sharp[0], 0.35, 1.2) }) }
   }
 }
 const SCALE: Record<string, number> = { oak: 0.24, birch: 0.23, poplar: 0.2, apple: 0.34, pine: 0.23, pine_snow: 0.23, pine_snow_small: 0.42, cherry_tree: 0.3, cherry_white: 0.32, bamboo: 0.24, palm: 0.27, palm_small: 0.5, saguaro: 0.38, jungle_small: 0.24, banana: 0.42, willow: 0.24, tree_dead: 0.26, tree_dark: 0.24, tree_black: 0.27, cypress: 0.24, rock: 0.34, rock_tall: 0.24, bush: 0.36, bush_flower: 0.36, fern: 0.4, fern_big: 0.28, stump: 0.4, reeds: 0.36 }
