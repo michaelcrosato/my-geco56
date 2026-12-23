@@ -1,10 +1,12 @@
 // Runs a built game in a real, invisible browser: finds one, uses the graphics card when there is one, and collects every problem.
 import { chromium } from 'playwright-core'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ROOT, UsageError } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
+import { room } from './room.mjs'
 
 export const DEVICES = {
   desktop: { width: 1280, height: 720 },
@@ -34,7 +36,13 @@ const SOFT = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 let shared
 /** Starts (once) the best browser on this machine. Its gpu is the name of the graphics card, or 'software'. */
 export const browser = () => shared ??= launch()
-const start = (x) => chromium.launch({ executablePath: x.exe, args: [...BASE, ...x.args], headless: true }).then((b) => Object.assign(b, { gpu: x.gpu }))
+/** On Linux with systemd the browser gets a memory group of its own (boxed.sh). */
+let boxed = process.platform === 'linux' && process.env.GECO_ROOM !== 'off' && !!process.env.XDG_RUNTIME_DIR && fs.existsSync(path.join(process.env.XDG_RUNTIME_DIR, 'systemd', 'private')) && ['/usr/bin/systemd-run', '/bin/systemd-run'].some((f) => fs.existsSync(f))
+async function start(x) {
+  const o = { args: [...BASE, ...x.args], headless: true }, own = (b) => Object.assign(b, { gpu: x.gpu })
+  if (boxed) try { return own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...process.env, GECO_BOXED: x.exe } })) } catch { boxed = false }
+  return own(await chromium.launch({ ...o, executablePath: x.exe }))
+}
 async function launch() {
   const own = !!process.env.GECO_BROWSER; let saved, last = ''; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
   if (saved && fs.existsSync(saved.exe) && !own) try { return await start(saved) } catch { /* look again */ }
@@ -65,14 +73,18 @@ export function newWindow(ctx) {
   }
   const made = turn.then(next); turn = made.catch(() => {}); return made // one after another, to know which is which
 }
-/** How long to wait for something on this machine: three times as long where the processor draws. */
-export const patience = async (time) => (await browser()).gpu === 'software' ? time * 3 : time
+/** How long to wait for something on this machine: three times as long where the processor draws, and longer when others keep it busy. */
+export const patience = async (time) => time * ((await browser()).gpu === 'software' ? 3 : 1) * Math.min(3, Math.max(1, os.loadavg()[0] / os.availableParallelism()))
 
+/** A context for some games at once, as soon as this machine has room for them (room.mjs); closing it makes the room free again. */
+export async function roomy(b, games, file, o) {
+  const free = await room({ games, mb: fs.statSync(file).size / 1e6 }); try { const ctx = await b.newContext(o); ctx.on('close', free); return ctx } catch (e) { free(); throw e }
+}
 /** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
 export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
 async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false } = {}) {
-  const b = await browser(), d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
-  const ctx = await b.newContext({ viewport: size ?? { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
+  const d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
+  const b = await browser(), ctx = await roomy(b, 1, built.file, { viewport: size ?? { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
   const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
   const spy = live ? null : await ctx.newCDPSession(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
   page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))

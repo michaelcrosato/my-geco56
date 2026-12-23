@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildGame, findGame, UsageError, ROOT } from './build.mjs'
-import { browser, closeBrowser, mapStack, newWindow, unseen } from './browser.mjs'
+import { browser, closeBrowser, mapStack, newWindow, roomy, unseen } from './browser.mjs'
 
 const PAGES = [ // Machines that differ in everything the rules must not depend on.
   { name: 'Ann', size: [960, 540], quality: 'high', fps: 60 }, { name: 'Bob', size: [390, 844], quality: 'low', fps: 30 }, { name: 'Cy', size: [1280, 720], quality: 'medium', fps: 47 }, { name: 'Dee', size: [640, 360], quality: 'low', fps: 60 },
@@ -44,7 +44,7 @@ export async function net(name, flags = {}) {
   const game = typeof name === 'string' || !name ? findGame(name) : name, number = (k, d, lo, hi) => { const v = flags[k] === undefined ? d : Number(flags[k]); if (!(v >= lo && v <= hi)) throw new UsageError(`--${k} ${flags[k]} is not possible.`, `Use a number from ${lo} to ${hi}.`); return v }
   const wanted = number('players', 3, 1, 8), seconds = number('seconds', 40, 5, 3600), sim = { ping: number('ping', 80, 0, 5000), jitter: number('jitter', 20, 0, 2000), loss: number('loss', 2, 0, 90) }
   const built = await buildGame(game); for (const w of built.warnings) console.log('warning:', w)
-  const b = await browser(), ctx = await b.newContext(), pages = [], script = fs.readFileSync(path.join(ROOT, 'tools', 'net-page.js'), 'utf8'), where = flags.public ? ['public'] : flags.relay ? [String(flags.relay)] : ['tabs']
+  const b = await browser(), ctx = await roomy(b, wanted, built.file), pages = [], script = fs.readFileSync(path.join(ROOT, 'tools', 'net-page.js'), 'utf8'), where = flags.public ? ['public'] : flags.relay ? [String(flags.relay)] : ['tabs']
   let made = 0; const open = async () => {
     const nr = made++, o = PAGES[nr % PAGES.length], p = await newWindow(ctx), log = []; await p.setViewportSize({ width: o.size[0], height: o.size[1] }); p.on('pageerror', (e) => log.push({ level: 'error', text: e.message, stack: e.stack })); await unseen(p)
     await p.addInitScript(([t, fps]) => {
