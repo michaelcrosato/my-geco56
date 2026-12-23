@@ -60,6 +60,7 @@ export class RaceHud {
     if (this.told) return
     const e = this.hud?.say?.(`<i class="rc-mug" style="--c:${esc(who.color)}"></i><span>${esc(text)}</span>`, { cls: `ui-toast rc-news ${kind}`, rank: kind ? 2 : 1, seconds: 1.8 }) as HTMLElement | undefined; if (e) this.race.face(e.firstElementChild as HTMLElement, who)
   }
+  /** @internal nothing over the picture while the finish is shown again */ quiet(on: boolean) { this.hud?.mute?.(on ? 1e6 : 0); this.box.style.visibility = on ? 'hidden' : '' }
   clear() { if (this.told) this.hud?.standings?.(null); this.told = false }
   private told = false
   hide() { this.clear(); this.hud?.mute?.(0); for (const id of ['race', 'race-time', 'race-speed']) ((this.player as any).hud ?? (this.race.g as any).hud)?.remove?.(id); this.box.remove() }
@@ -73,7 +74,7 @@ export class RaceHud {
     }
     const m = this.map!; race.racers.forEach((o, i) => { const p = o.vehicle._ob.position; this.dots[i]?.setAttribute('transform', `translate(${(-(p.x - m.x) * m.k).toFixed(1)} ${(-(p.z - m.z) * m.k).toFixed(1)})`) })
     if (el.speed) this.set('speed', v.kmh, () => { el.speed.textContent = String(v.kmh) }); if (el.nitro) this.set('nitro', Math.round(v.nitro * 50), () => { el.nitro.style.width = `${v.nitro * 100}%` })
-    this.set('film', race.state === 'grid' || race.state === 'over' || race.show.filming, () => { for (const x of [el.left, el.right, el.fast]) if (x) { x.style.transition = 'opacity .25s'; x.style.opacity = this.last.film ? '0' : '1' } })
+    this.set('film', race.state === 'grid' || race.state === 'over' || race.show.filming || race.show.showing, () => { for (const x of [el.left, el.right, el.fast]) if (x) { x.style.transition = 'opacity .25s'; x.style.opacity = this.last.film ? '0' : '1' } })
     if (r.wrong > 0.9 && !r.done) ((this.player as any).hud ?? (g as any).hud)?.warning?.('Wrong way!')
   }
 }

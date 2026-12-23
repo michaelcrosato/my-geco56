@@ -81,7 +81,7 @@ export class Racer {
   /** Seconds of protection left. */ shield = 0; star = 0
   /** Seconds driven the wrong way. */ wrong = 0
   player?: Player; driver?: Driver
-  /** @internal */ next = ''; _t = 0; _from = 0; _away = 0; _cut = 0; _pace = 1; _gas = -1; _wish = 0; _delay = 0; _calm = 0; _lost = 0
+  /** @internal */ next = ''; _t = 0; _from = 0; _away = 0; _cut = 0; _pace = 1; _gas = -1; _wish = 0; _delay = 0; _calm = 0; _lost = 0; _near = 0
   constructor(readonly vehicle: Vehicle, readonly index: number) {}
 }
 
@@ -139,7 +139,7 @@ export class Race {
     const local = this.racers.filter((r) => r.player?.local), n = Math.max(1, Math.min(4, local.length)); if (n > 1 || g.render.rigs.length > 1) g.render.split(n); local.forEach((r, i) => { r.player!.view = i; r.vehicle.view() }); if (o.hud !== false && !demo) for (const r of local) this.huds.push(new RaceHud(this, r.player!, r))
     if (!local.length) this.watch(); if (o.ghost) this.ghost = new Ghost(this, o.ghost); T.signal(0); if (o.countdown === false || demo) { this.time = 0; this.start() } else if (o.intro !== false && !(this.people < 1)) this.show.begin(); else this.state = 'count'
     if (o.lessons !== false && !demo) for (const h of this.huds) if (h.r.vehicle.tune.charge && h.r.vehicle.tune.drift > 0 && !g.save.$drift) this.teach(h)
-    if (!demo) this.answer()
+    if (!demo) { this.answer(); if (this.people === 1) (g as any).replay?.keep?.(6) }
     g.onEnd(() => this.items._free())
   }
 
@@ -219,20 +219,26 @@ export class Race {
       if (r.driver) {
         v.pace = (r.player ? r.done ? 0.62 : 0.86 : r._pace) * (r.star > 0 ? 1.14 : 1); scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); if (idle > 3.6) this.bring(r)
         if (r.item && !r.done && r.heldFor > r._delay * 0.4) { const def = this.items.defs[r.item]; if (!this.spares(r, r.item) && (def.when ? def.when(this, r) || r.heldFor > 14 : r.heldFor > r._delay)) { this.items.use(r); r._delay = this.rng.range(1.2, 4.5) } }
-      } else { v.pace = r.star > 0 ? 1.14 : 1; if (!r.done) this.guard(r, dt); const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
+      } else { v.pace = r.star > 0 ? 1.14 : 1; if (!r.done) { this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
     }
     if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true; this.sort(); for (const r of home) this.finish(r) }
     this.items.tick(dt); this.things.tick(dt); this.ghost?.tick(dt)
     this.sort()
     // Nobody waits for ever: once only people are still out there, they have a while left.
     if (this.state === 'run') { let late = 0, bots = false; for (const r of racers) if (!r.done) { late++; bots ||= !r.player } if (late && !bots && late < racers.length) { const was = Math.ceil(LAST - this.lateT); this.lateT += dt; const left = Math.ceil(LAST - this.lateT); if (left !== was && (left % 10 === 0 || left < 6)) for (const h of this.huds) if (!h.r.done) h.call(`${left} s left`, 0.95); if (left <= 0) this.end() } }
-    if (this.state === 'run') { const all = racers.every((r) => r.done); if (racers.every((r) => r.done || !r.player) && (all || racers.some((r) => r.player))) { this.overT += dt; if (this.overT > 6 || all && this.overT > 2.6) this.end() } }
+    if (this.state === 'run') { const all = racers.every((r) => r.done); if (racers.every((r) => r.done || !r.player) && (all || racers.some((r) => r.player))) { if (this.show.showing) return; this.overT += dt; if (this.overT > 6 || all && this.overT > 2.6) this.end() } }
   }
   private sort() { placed(this.order.sort((a, b) => a.done !== b.done ? a.done ? -1 : 1 : a.done ? a.time - b.time || a.index - b.index : b.progress - a.progress || a.index - b.index)) }
   /** Whoever scrapes along a wall, turns in circles or drives the wrong way gets nowhere, and after a moment is put back on the road, rolling. */
   private guard(r: Racer, dt: number) {
     const v = r.vehicle, i = v.near.i, L = this.track.line, on = v.vel.x * L.dx[i] + v.vel.z * L.dz[i], tries = v.controls.gas > 0.3 || v.controls.brake > 0.3
     r._lost = v.spinning > 0 || !tries ? Math.max(0, r._lost - dt) : on < v.tune.speed * 0.2 ? r._lost + dt : Math.max(0, r._lost - dt * (on > v.tune.speed * 0.5 ? 6 : 0.5)); if (r._lost > (this.difficulty === 'hard' ? 3.4 : 2.6)) { r._lost = r.wrong = 0; this.bring(r) }
+  }
+  /** Past somebody, or past something on the road, with a hand's breadth to spare and a good deal faster: that is told to the one who dared. */
+  private brush(r: Racer, dt: number) {
+    const v = r.vehicle; if ((r._near -= dt) > 0 || v.spinning > 0 || v.vel.lengthSq() < 200 || !v.grounded) return; const len = this.track.length
+    for (const o of this.racers) { if (o === r) continue; const w = o.vehicle, d = Math.abs(this.gapS(v.near.t, w.near.t)), s = Math.abs(w.near.side - v.near.side) - v.half.x - w.half.x; if (d < 1.4 && s > 0.08 && s < 0.7 && v.vel.length() - w.vel.length() > 3.5 && Math.abs(w.pos.y - v.pos.y) < 1.2) { r._near = 1.6; v.emit('nearmiss', { side: Math.sign(w.near.side - v.near.side), other: w }); return } }
+    for (const h of this.items.hazards) { const d = Math.abs(this.gapS(v.near.t, h.s / len)), s = Math.abs(h.side - v.near.side) - v.half.x - h.r; if (d < 0.9 && s > 0 && s < 0.7) { r._near = 1.6; v.emit('nearmiss', { side: Math.sign(h.side - v.near.side) }); return } }
   }
   /** Puts a racer back on the road. */
   bring(r: Racer) { r._wish = r._away = 0; const T = this.track, v = r.vehicle, t = ((r.progress % 1) + 1) % 1; v.reset(T.at(T.closed ? t : clamp(r.progress), 0).pos.setY(T.at(t).pos.y + 0.05), undefined); const a = T.at(t); v.yaw = Math.atan2(a.dir.x, a.dir.z); T.nearest(v.pos, Math.floor(t * T.line.n), v.near); v._hint = v.near.i; r._t = v.near.t; v.vel.set(a.dir.x, 0, a.dir.z).multiplyScalar(v.tune.speed * 0.5); v.through = 1.6; v._snap(); this.g.emit('rescue', r) }
@@ -261,7 +267,9 @@ export class Race {
   private watch() { const cut = () => { const r = this.order[Math.floor(this.g.clock.time / 9) % Math.min(4, this.order.length)]; if (r) this.g.camera.follow(r.vehicle, this.g.clock.time % 18 < 9 ? { mode: 'chase', distance: 6.2, pitch: 0.16 } : { mode: 'orbit', distance: 7, height: 0.8, pitch: 0.16, spin: 0.22, lag: 18, yaw: r.vehicle.yaw + 2.2 }) }; cut(); this.g.every(9, cut) }
   /** @internal A card over everything while the next race is built. */
   card(small: string, big: string, lead: Racer[]) { const e = document.createElement('div'); e.className = 'rc rc-cover'; e.innerHTML = `<small>${esc(small)}</small><b>${esc(big)}</b><div>${lead.map((r, i) => `<span style="--c:${esc(r.color)}"><i></i>${i + 1}. ${esc(r.name)}</span>`).join('')}</div><em></em>`; this.g.root.appendChild(e); const c = e.querySelectorAll('i'); lead.forEach((r, i) => this.face(c[i], r)); return e }
-  /** @internal */ frame(dt: number) { this.items.frame(dt); this.things.frame(dt); this.show.frame(); for (const h of this.huds) h.frame(); this.ghost?.frame() }
+  /** Under a roof everything echoes. */
+  private echo = false; private hall() { const me = this.g.render.rigs.length === 1 ? this.of() : undefined, a = (this.g as any).audio; if (!me || !this.track.tunnels.length || typeof a?.reverb !== 'function') return; const on = this.track.covered(me.vehicle.near.t * this.track.length, 3); if (on !== this.echo) { this.echo = on; a.reverb(on ? 'tunnel' : 'auto') } }
+  /** @internal */ frame(dt: number) { this.hall(); this.items.frame(dt); this.things.frame(dt); this.show.frame(); for (const h of this.huds) h.frame(); this.ghost?.frame() }
 }
 /** Sounds of a race, by the names the sound module knows. */
 const SOUNDS: Record<string, string> = { photo: 'switch', item_box: 'pickup', item_get: 'powerup', item_throw: 'whoosh', item_drop: 'splat', item_bounce: 'bounce', item_break: 'break_glass', smash: 'break_wood', lap: 'lap', lap_final: 'checkpoint', finish: 'applause', finish_win: 'cheer' }
