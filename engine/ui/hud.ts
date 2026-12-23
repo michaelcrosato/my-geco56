@@ -578,7 +578,7 @@ export class Hud {
       if (out) { const a = behind ? Math.atan2(y - this.H / 2, x - this.W / 2) : Math.atan2(ty - y, tx - x); if (Math.abs(a - m.turn) > 0.02) m.ptr.style.transform = `rotate(${(m.turn = a).toFixed(2)}rad)` }
       if (out !== m.edge) m.el.classList.toggle('edge', m.edge = out)
       let k = 1, f = 1; if (level) {
-        const c = out ? 1 : clamp((Math.hypot(x - this.W / 2, y - this.H / 2) / this.H - 0.07) / 0.13); k = (m === lead ? eyes ? 0.74 : 0.9 : eyes ? 0.46 : 0.62) * (0.75 + 0.25 * c); f = (eyes ? 0.3 + 0.7 * c : 0.55 + 0.45 * c) * (out ? 1 : eyes ? clamp((d - 1.6) / 2.2) : 0.35 + 0.65 * clamp((d - 1.5) / 3)) * (m === lead ? 1 : 0.75)
+        const c = out ? 1 : clamp((Math.hypot(x - this.W / 2, y - this.H / 2) / this.H - 0.07) / 0.13); k = (m === lead ? eyes ? 0.74 : 0.9 : eyes ? 0.46 : 0.62) * (0.75 + 0.25 * c); f = (eyes ? 0.3 + 0.7 * c : 0.55 + 0.45 * c) * (eyes ? clamp((d - 1.6) / 2.2) : 0.35 + 0.65 * clamp((d - 1.5) / 3)) * (m === lead ? 1 : 0.75)
         k = m.k = m.k === undefined ? k : damp(m.k, k, 9, dt)
       }
       if (f !== m.f) m.el.style.opacity = m.lost ? '' : (m.f = f) < 0.995 ? f.toFixed(2) : ''
