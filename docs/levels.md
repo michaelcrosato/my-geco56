@@ -46,9 +46,9 @@ const l = g.level(`
 
 **You get** `l.at(col, row, floor)`, `l.find('E')` (places), `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power` (all: `g.tween(l, { power: 0.1 }, 2)`), `l.size`, `l.remove()`.
 
-Light is done. **From above** (`'top'`, `'iso'`) ceilings vanish, walls that hide the floor are cut low, other rooms are quieter (`cut: false`: not).
+**From above** (`'top'`, `'iso'`) ceilings vanish, walls that hide the floor are cut low, other rooms are quieter (`cut: false`: not).
 
-**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until no `enemy` is left there and the `g.waves` that `enter` began are over. Whole dungeon: `g.dungeon({ hold: true })`.
+**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until no `enemy` is left there and the `g.waves` that `enter` began are over.
 
 **Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })` stands anywhere: `.open() .close() .lock() .unlock()`, `on('open')`.
 
