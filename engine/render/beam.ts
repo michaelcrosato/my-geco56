@@ -6,6 +6,8 @@ import { ShaderChunk } from 'three'
 export const TORCH = 10
 /** Width of the beam itself, as a share of the whole cone with its spill. */
 export const CORE = 0.44
+/** A beam does not start in a point: it fades as if it came from so many metres behind the lens, and what is near is not burnt. */
+export const BACK = 1.2
 const BEAM = /* glsl */`
 float gecoBeam( const in vec3 d, const in vec3 axis, const in float outer ) {
   float c = dot( d, axis ); if ( c <= outer ) return 0.0;
@@ -19,5 +21,5 @@ float gecoBeam( const in vec3 d, const in vec3 axis, const in float outer ) {
 export function patchBeam() {
   const C = ShaderChunk as Record<string, string>, at = 'float getSpotAttenuation(', was = 'getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos )', far = 'getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay )'
   for (const s of [at, was, far]) if (!C.lights_pars_begin.includes(s)) throw new Error(`three.js has changed: "${s}" is no longer in lights_pars_begin.`)
-  C.lights_pars_begin = C.lights_pars_begin.replace(at, () => BEAM + at).replace(was, () => `spotLight.decay > ${TORCH.toFixed(1)} ? gecoBeam( light.direction, spotLight.direction, spotLight.coneCos ) : ${was}`).replace(far, () => `getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay > ${TORCH.toFixed(1)} ? spotLight.decay - ${TORCH.toFixed(1)} : spotLight.decay )`)
+  C.lights_pars_begin = C.lights_pars_begin.replace(at, () => BEAM + at).replace(was, () => `spotLight.decay > ${TORCH.toFixed(1)} ? gecoBeam( light.direction, spotLight.direction, spotLight.coneCos ) : ${was}`).replace(far, () => `( spotLight.decay > ${TORCH.toFixed(1)} ? ( getDistanceAttenuation( lightDistance + ${BACK.toFixed(1)}, spotLight.distance, spotLight.decay - ${TORCH.toFixed(1)} ) ) : ${far} )`)
 }

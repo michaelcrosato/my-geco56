@@ -1,15 +1,14 @@
 // A torch in the hand: a white beam with a hot middle and a clear edge (render/beam.ts), dust that drifts through it, light thrown back by
 // whatever it meets, eyes that get used to it, a battery that runs down.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Mesh, Points, ShaderMaterial, Vector3, type Object3D } from 'three'
+import { BufferAttribute, BufferGeometry, CustomBlending, CylinderGeometry, DoubleSide, Mesh, OneFactor, Points, ShaderMaterial, Vector3, ZeroFactor, Color, type Object3D } from 'three'
 import type { Game } from '../game'
 import type { Character } from '../char/character'
 import type { Lamp } from '../render/renderer'
 import { clamp, damp, fxRng, noise2, toColor, type Tint } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
 import { GLOBALS } from '../render/chunks'
-import { CORE } from '../render/beam'
+import { BACK, CORE } from '../render/beam'
 import { fallen } from './dread'
-import { Color } from 'three'
 
 export interface TorchOptions {
   /** 1 is a good hand torch. */ power?: number
@@ -21,7 +20,11 @@ export interface TorchOptions {
   /** Shows the battery on the screen, when it has one. Default true. */ gauge?: boolean
   /** Dust in the beam, 0..1. Default 0.5. */ dust?: number
 }
+/** Where else the eye looks for what is near: to both sides, and lower, at tables and beds. */
+const ROUND = [[-0.17, 0.02], [0.17, 0.02], [0, 0.2]] as const
 const _v = new Vector3(), _w = new Vector3(), _s = new Vector3(), _a = new Vector3()
+/** Adds light to the picture and leaves its alpha alone. */
+const ADD = { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const
 /** Grains of dust round the lamp, and the side of the cube they drift in. */
 const GRAINS = 220, CUBE = 5
 export class Torch {
@@ -35,19 +38,19 @@ export class Torch {
     this.body = finishSculpt(m, { fade: 0.05, vary: 0.04, shade: 0.5 }, 10); this.body.name = 'torch'
     const dust = o.dust ?? 0.5, c = toColor(color, new Color()); if (dust > 0) {
       const L = g.render.pipeline.lateUniforms, n = Math.round(GRAINS * Math.min(1, dust * 2) * (g.render.quality.name === 'low' ? 0.5 : 1)), at = new Float32Array(n * 3), geo = new BufferGeometry(); for (let i = 0; i < at.length; i++) at[i] = fxRng.next(); geo.setAttribute('position', new BufferAttribute(at, 3))
-      this.motes = new Points(geo, new ShaderMaterial({ name: 'torch dust', transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending, uniforms: { uTime: GLOBALS.gTime, uC: { value: c }, uK: { value: 0 }, uAt: { value: new Vector3() }, uDir: { value: new Vector3() }, uCos: { value: Math.cos(cone * 0.42) }, tDepth: L.tDepth, uRes: L.uRes, uNearFar: L.uNearFar },
+      this.motes = new Points(geo, new ShaderMaterial({ name: 'torch dust', transparent: true, depthWrite: false, depthTest: false, ...ADD, uniforms: { uTime: GLOBALS.gTime, uC: { value: c }, uK: { value: 0 }, uAt: { value: new Vector3() }, uDir: { value: new Vector3() }, uCos: { value: Math.cos(cone * 0.42) }, tDepth: L.tDepth, uRes: L.uRes, uNearFar: L.uNearFar },
         vertexShader: `uniform float uTime, uK, uCos; uniform vec3 uAt, uDir; uniform vec2 uRes; varying float vA, vZ; void main() { vec3 h = fract( position * 7.31 + position.yzx * 3.7 ), w = position * ${CUBE}.0 + ( h - vec3( 0.5, 0.62, 0.5 ) ) * uTime * 0.09 + 0.12 * sin( uTime * ( 0.25 + h.zxy * 0.5 ) + h * 40.0 ); vec3 mid = uAt + uDir * ${(CUBE / 2).toFixed(1)}; w = mod( w - mid, ${CUBE}.0 ) - ${(CUBE / 2).toFixed(1)}; vec3 d = w + uDir * ${(CUBE / 2).toFixed(1)}; w += mid; float D = length( d ), c = dot( d, uDir ) / D;
   vec4 v = viewMatrix * vec4( w, 1.0 ); vZ = - v.z; vA = uK * smoothstep( uCos - 0.03, uCos + 0.05, c ) * smoothstep( 0.25, 0.7, vZ ) * smoothstep( ${CUBE}.0, 2.5, D ) / ( 0.35 + D * D * 0.5 ) * ( 0.25 + 0.75 * h.x * h.x ); gl_Position = projectionMatrix * v; float px = ( 0.0035 + 0.0035 * h.y ) * projectionMatrix[ 1 ][ 1 ] * uRes.y * 0.5 / max( vZ, 0.1 ); gl_PointSize = clamp( px, 1.5, uRes.y * 0.012 ); vA *= min( 1.0, px / 1.5 ); if ( vA < 0.002 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
         fragmentShader: `uniform vec3 uC; uniform highp sampler2D tDepth; uniform vec2 uRes, uNearFar; varying float vA, vZ; void main() { float r = length( gl_PointCoord - 0.5 ) * 2.0, z = uNearFar.x * uNearFar.y / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * texture2D( tDepth, gl_FragCoord.xy / uRes ).r ); if ( z < vZ ) discard; gl_FragColor = vec4( uC * vA * smoothstep( 1.0, 0.1, r ), 0.0 ); }` })); this.motes.frustumCulled = false; this.motes.name = 'torch dust'; this.motes.userData.noCollide = true
     }
     if (dust > 0 && g.render.quality.name !== 'low') {
       const L = Math.min(9, range * 0.3), geo = new CylinderGeometry(0.03, Math.tan(cone * 0.39) * L, L, 28, 1, true).translate(0, -L / 2, 0).rotateX(-lie)
-      this.haze = new Mesh(geo, new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { uTime: GLOBALS.gTime ?? { value: 0 }, uC: { value: c }, uK: { value: 0 }, uL: { value: L }, uD: { value: dust } },
-        vertexShader: 'varying vec3 vW, vN, vV; varying float vZ; void main() { vec4 w = modelMatrix * vec4( position, 1.0 ); vW = w.xyz; vZ = position.z; vN = normalize( mat3( modelMatrix ) * normal ); vV = normalize( cameraPosition - w.xyz ); gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `uniform float uTime, uK, uL, uD; uniform vec3 uC; varying vec3 vW, vN, vV; varying float vZ;
+      this.haze = new Mesh(geo, new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, ...ADD, uniforms: { uTime: GLOBALS.gTime ?? { value: 0 }, uC: { value: c }, uK: { value: 0 }, uL: { value: L }, uD: { value: dust } },
+        vertexShader: 'varying vec3 vW, vN, vV; varying float vZ, vD; void main() { vec4 w = modelMatrix * vec4( position, 1.0 ); vD = distance( w.xyz, cameraPosition ); vW = w.xyz; vZ = position.z; vN = normalize( mat3( modelMatrix ) * normal ); vV = normalize( cameraPosition - w.xyz ); gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: `uniform float uTime, uK, uL, uD; uniform vec3 uC; varying vec3 vW, vN, vV; varying float vZ, vD;
 float h( vec3 p ) { p = fract( p * 0.3183 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
 float n( vec3 x ) { vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( h( i ), h( i + vec3( 1, 0, 0 ) ), f.x ), mix( h( i + vec3( 0, 1, 0 ) ), h( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( h( i + vec3( 0, 0, 1 ) ), h( i + vec3( 1, 0, 1 ) ), f.x ), mix( h( i + vec3( 0, 1, 1 ) ), h( i + vec3( 1 ) ), f.x ), f.y ), f.z ); }
-void main() { float z = vZ / uL, rim = pow( abs( dot( vN, vV ) ), 2.2 ), s = n( vW * 2.3 + vec3( uTime * 0.05, -uTime * 0.03, uTime * 0.04 ) ) * 0.65 + n( vW * 6.1 - vec3( 0.0, uTime * 0.06, 0.0 ) ) * 0.35; gl_FragColor = vec4( uC * uK * uD * rim * ( 0.25 + s * 0.95 ) * smoothstep( 0.0, 0.14, z ) * pow( 1.0 - z, 1.6 ) * 0.075, 0.0 ); }` })); this.haze.renderOrder = 4; this.haze.frustumCulled = false; this.haze.userData.noCollide = true; this.haze.name = 'torch beam'
+void main() { float z = clamp( vZ / uL, 0.0, 1.0 ), rim = pow( abs( dot( normalize( vN ), normalize( vV ) ) ) + 1e-4, 2.0 ), s = n( vW * 2.3 + vec3( uTime * 0.05, -uTime * 0.03, uTime * 0.04 ) ) * 0.65 + n( vW * 6.1 - vec3( 0.0, uTime * 0.06, 0.0 ) ) * 0.35; gl_FragColor = vec4( uC * uK * uD * rim * ( 0.25 + s * 0.95 ) * smoothstep( 0.0, 0.14, z ) * pow( 1.0 - z + 1e-4, 1.6 ) * smoothstep( 0.2, 1.2, vD ) * 0.05, 0.0 ); }` })); this.haze.renderOrder = 4; this.haze.frustumCulled = false; this.haze.userData.noCollide = true; this.haze.name = 'torch beam'
     }
     const bot = !who.player || who.player.bot || !who.player.local; if (!bot && o.gauge !== false && isFinite(this.battery)) this.gauge = ((who.player as any).hud ?? g.hud)?.bar?.('battery', { value: () => this.charge, max: 1, icon: 'flashlight', color: '#ffe0a0' })
   }
@@ -58,7 +61,7 @@ void main() { float z = vZ / uL, rim = pow( abs( dot( vN, vV ) ), 2.2 ), s = n( 
     const c = this.who, g = this.g, l = this.lamp, fp = c._fp?.on ? c._fp : undefined, aim = c.player && !c.player.bot ? c.aim : c.forward, eye = fp ? _w.copy(c.player!.camera.three.position) : _w.copy(c.eyes), lit = this.on && !c.hiding, by = c.alive ? undefined : fallen(g)?.by
     this.dir.lerp(aim, 1 - Math.exp(-13 * dt)).normalize(); const T = g.time; _v.copy(this.dir); if (fp) { _v.x += (noise2(T * 0.5, 1)) * 0.012; _v.y += noise2(T * 0.5, 7) * 0.012 }
     const h = g.physics.ray(eye, aim, { max: 22, ignore: [c] }), ahead = Math.min(14, h?.dist ?? 14); let wall = 99, sides = 0
-    for (const side of [-0.17, 0.17]) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y, aim.x * Math.sin(side) + aim.z * Math.cos(side)); const d = Math.min(14, g.physics.ray(eye, _s, { max: 14, ignore: [c] })?.dist ?? 14); wall = Math.min(wall, ahead * 0.35 + d * 0.65); sides += d / 2 } // somebody at the edge of the beam counts too
+    for (const [side, low] of ROUND) { _s.set(aim.x * Math.cos(side) - aim.z * Math.sin(side), aim.y - low, aim.x * Math.sin(side) + aim.z * Math.cos(side)).normalize(); const d = Math.min(14, g.physics.ray(eye, _s, { max: 14, ignore: [c] })?.dist ?? 14); wall = Math.min(wall, ahead * 0.35 + d * 0.65); sides += d / 3 } // somebody at the edge of the beam counts too
     wall = Math.min(wall, ahead * 0.88 + sides * 0.12); this.near += (wall - this.near) * (1 - Math.exp(-7 * dt))
     // A weak battery browns out and stutters; a full one never does.
     const low = isFinite(this.battery) ? clamp((0.2 - this.charge) / 0.2) : 0; if (low > 0 && this.stutter <= 0 && fxRng.next() < dt * (0.5 + low * 3)) this.stutter = 0.05 + fxRng.next() * 0.16; this.stutter -= dt; const want = lit ? (1 - low * 0.45) * (this.stutter > 0 ? 0.2 : 1) : 0; this.level = damp(this.level, want, lit ? 40 : 60, dt)
@@ -68,7 +71,7 @@ void main() { float z = vZ / uL, rim = pow( abs( dot( vN, vV ) ), 2.2 ), s = n( 
     const cos = Math.cos(c.yaw), sin = Math.sin(c.yaw), D = h?.dist ?? 14, off = fp ? 0.26 : 0.2, head = Math.min(fp ? 0.42 : 0.35, D * 0.35), squeeze = Math.min(1, D / 1.4); l.pos.copy(eye).add(_a.set(cos * off * squeeze, (fp ? -0.2 : -0.35) * squeeze, -sin * off * squeeze)).addScaledVector(aim, head)
     if (fp) _v.multiplyScalar(clamp(this.near, 2.5, 9)).add(eye).sub(l.pos).normalize()
     // The eye gets used to a wall close by: without this it would be a white hole.
-    const k = this.level * 0.018 * clamp(this.near - head, 0.25, 12) ** 1.85 * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
+    const k = this.level * 0.0125 * (clamp(this.near - head, 0.2, 12) + BACK) ** 1.85 * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
     if (!c.alive) { // it lies on the floor and shines on whoever did it
       l.pos.set(c.pos.x + cos * 0.35, c.pos.y + 0.14, c.pos.z - sin * 0.35); if (by) l.dir.set(by.pos.x, by.pos.y + 1.1, by.pos.z).sub(l.pos).normalize(); l._f = this.level * 0.3 }
     const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = E * 0.0008 * Math.min(D, 6) ** 1.4; b._f = 1 }
