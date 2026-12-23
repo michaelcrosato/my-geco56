@@ -10,7 +10,7 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 ```
 `g.character(…, { control: true })` and vehicles read this for you.
 
-**Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms such as dodge, use, run, sneak, shield, push and bomb work too. Each brings key, controller button, touch button and label. Clashes sort themselves out.
+**Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms (dodge, use, run …) work too. Each brings its buttons and label. Clashes sort themselves out.
 
 **Your own, or a change:** `controls: { fireball: { label: 'Fireball', icon: 'fireball', key: 'Q', pad: 'y' }, attack: { label: 'Bite' } }`. Fields: `./geco docs ActionOptions`. Escape and Start always pause.
 
@@ -31,7 +31,7 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 
 - `'third'`, `'first'`: mouse, right stick or right thumb turn the view. `pointer.ground` is where the crosshair meets the world, `pointer.over` the entity there.
 - `'top'`, `'iso'`: they aim around the hero. For twin-stick shooting: `if (p.active) hero.face(p.ground); else if (i.dir.lengthSq()) hero.face(hero.pos.clone().add(i.dir))`.
-- `controls: { tapToWalk: true, … }`, for `'iso'`, `'top'` and `'side'`: a tap or click walks there, uses a thing, attacks a foe. Stick and keys go on working; attack moves from the mouse to a key.
+- `controls: { tapToWalk: true, … }`, for `'iso'`, `'top'` and `'side'`: a tap or click walks there, uses a thing, attacks a foe. Attack moves from the mouse to a key.
 - `controls: { pointer: true }`: point, tap, drag, pinch. No stick on touch. Controllers and remotes get a cursor, unless your code reads `i.move` to step from thing to thing, as `g.grid` and `g.picker` do; then `confirm` chooses.
 - `'side'`: two-way pad, A D in hints; with your own camera `controls: { move: 'sideways' }`.
 - `{ move: false, look: false, jump: true }`: on touch the whole screen is the button.
@@ -45,7 +45,7 @@ game({ title: 'Towers', controls: { pointer: true, speed: true }, play(g) {
   g.on('click', 'pad', (pad) => { pad.data.tower ??= g.cylinder({ pos: [pad.pos.x, 1.2, pad.pos.z], r: 0.8, h: 2 }) })
 } })
 ```
-`g.on('click', tag, fn)` hears taps, also near misses of a finger. `i.pointer` has `x y` (0..1), `ground`, `over`, `active`, `down`, `pressed`, `released`, `tap`, `alt` (right click, long touch), `dragX dragY`, `zoom`, `turn`. When a drag is yours, say so, and the map stays still:
+`g.on('click', tag, fn)` hears taps. `i.pointer` has `x y` (0..1), `ground`, `over`, `active`, `down`, `pressed`, `released`, `tap`, `alt` (right click, long touch), `dragX dragY`, `zoom`, `turn`. When a drag is yours, say so:
 ```ts
 if (p.pressed && p.over?.is('piece')) { held = p.over; p.taken = true }
 if (p.released) held = undefined; if (held) held.pos.copy(p.ground)
@@ -64,21 +64,22 @@ game({ title: 'Couch', controls: ['jump'], players: { min: 1, max: 4, bots: true
   g.camera.follow(g.all('ball'), 'group')
 } })
 ```
-The lobby hands out controllers and keyboard halves. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
+The lobby hands out controllers, halves of the keyboard (J joins) and of a touch screen (tap a free seat). With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
 
-## Touch buttons and prompts
+## Touch buttons
+
+Five buttons stand round the thumb, two above the stick; the rest opens behind *More*. List what is needed most first.
 
 - `g.inputs.button('interact', { show: near, label: 'Open' })`, `g.inputs.button('skill1', { ready: 0.4, count: 3 })`.
-- `controls: { potion: { touch: false } }`: your HUD has a button for it.
-- `g.glyph('interact')` is HTML for the key or button in use.
+- `controls: { potion: { touch: false } }`: no button.
+- `g.glyph('interact')`: HTML for the key or button in use.
 
 ## Playing by code
 
-`g.input.set({ dir: { x: 0, z: 1 }, hold: ['sprint'], press: ['jump'], yaw: 0 })`, `g.input.set({ point: tower, tap: true })`. `press` and `tap` last one step, the rest stays.
+`g.input.set({ dir: { x: 0, z: 1 }, hold: ['sprint'], press: ['jump'], yaw: 0 })`, `{ point: tower, tap: true }`. `press` and `tap` last one step, the rest stays.
 
 ## Pitfalls
 
-- Read input in `g.update`: a press lasts one step.
-- Walk by `dir`, not `move`, or the camera is ignored.
-- Do not listen to `keydown` or `pointerdown` yourself: bots and online players would go unheard.
-- Your own overlay: `const close = g.inputs.menu(null, { inside: element })` lets every device use its buttons and stops the game from hearing.
+- Walk by `dir`, not `move`.
+- Do not listen to `keydown` or `pointerdown` yourself: bots go unheard.
+- Your own overlay: `const close = g.inputs.menu(null, { inside: element })` lets every device use its buttons.

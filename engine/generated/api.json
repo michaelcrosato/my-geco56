@@ -5577,6 +5577,11 @@
      "doc": "'off', 'connecting', in the 'lobby', 'playing', 'catching up' after joining late, or 'lost' while looking for the others."
     },
     {
+     "name": "tellFacts",
+     "sig": "tellFacts(o: Record<string, any>)",
+     "doc": "For the host: tells everybody what the room is about to play: whom the computer plays, and the rules in words."
+    },
+    {
      "name": "watch",
      "sig": "watch(fn: (what: NetNews, who?: Person | Player) => void): () => void",
      "doc": "Calls fn with every piece of news, in all scenes, until you call the function it returns. Within a scene g.on('net', fn) hears the same. Only for screens: rules use g.on('join', (player) => …) and g.on('leave', (player) => …)."
@@ -8324,6 +8329,11 @@
      "name": "u",
      "sig": "u: number",
      "doc": "One interface unit in pixels, and the size of the display in units."
+    },
+    {
+     "name": "under",
+     "sig": "under(own?: boolean): HTMLElement",
+     "doc": "The screen that one put now will lie over."
     },
     {
      "name": "w",

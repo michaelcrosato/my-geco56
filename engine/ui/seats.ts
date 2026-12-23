@@ -40,9 +40,9 @@ export class Strip {
   show(list: Item[], owners: string[][], lit: number) {
     const { ui } = this
     if (list !== this.list) {
-      this.list = list; this.el.textContent = ''; this.mugs = list.map((it, i) => {
+      this.list = list; this.el.textContent = ''; const words = !list.some((x) => x.model || x.image || x.icon); this.el.classList.toggle('words', words); this.mugs = list.map((it, i) => {
         const b = div('mug', `<span class="face"></span>${it.locked ? ui.icon('lock', 'bolt') : ''}<i></i>`, 'button') as HTMLButtonElement; b.type = 'button'; b.tabIndex = -1; b.title = it.label; b.setAttribute('aria-label', it.label); const f = b.firstElementChild as HTMLElement
-        if (it.model) ui.studio.portrait(f, it.model); else if (it.image) { ui.studio.picture(f, it.image); f.classList.add('seen') } else f.innerHTML = it.icon ? ui.icon(it.icon) : `<span>${esc(it.label.slice(0, 2))}</span>`
+        if (it.model) ui.studio.portrait(f, it.model); else if (it.image) { ui.studio.picture(f, it.image); f.classList.add('seen') } else f.innerHTML = it.icon ? ui.icon(it.icon) : `<span>${esc(words ? it.label : it.label.slice(0, 2))}</span>`
         b.addEventListener('click', (e) => { e.stopPropagation(); this.pick(i) }); this.el.appendChild(b); return b
       })
     }
@@ -133,7 +133,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     if (from.id === 'keys:left' || from.id === 'keys:right') half = from.id === 'keys:left' ? 'left' : 'right'
     const t = typists(), p = people.find((x) => x.from.id === from.id) ?? (from.hand === 'keyboard' && t.length === 1 ? t[0] : from.hand === 'mouse' || from.hand === 'touch' ? people[0] : undefined)
     if (!p) { if (m === 'ok' || m === 'start') join(from.hand === 'keyboard' ? { hand: 'keyboard', id: 'keys' } : from); return true }
-    if (m === 'start') { ready(p); return true } if (m === 'back') { if (p === people[0] && zone !== 'me') to('me'); else leave(p); return true }
+    if (m === 'start') { ready(p); return true } if (m === 'back') { if (p === people[0] && zone !== 'me' && keys.length) to('me'); else leave(p); return true }
     // The first player goes on down: to the computer players, and to the rules.
     if (p === people[0] && zone === 'rules') { const l = below(), i = l.indexOf(layer.at!); if (m === 'up') to(keys.length && cpus() ? 'cpu' : keys.length ? 'me' : 'rules'); else if (m === 'left' || m === 'right') { const e = l[i + (m === 'left' ? -1 : 1)]; if (e) { ui.nav.focus(e) } } else if (m === 'ok') { if (layer.at === begin || i < 0) { if (people.length > 1) ready(p); else start() } else { ui.sound('ui_ok'); layer.at!.dispatchEvent(new CustomEvent('pick')) } } return true }
     if (p === people[0] && zone === 'cpu') { const a = people.length, n = total(); if (m === 'left' || m === 'right') { eye = a + (eye - a + (m === 'left' ? -1 : 1) + n - a) % (n - a); ui.sound('ui_move'); draw() } else if (m === 'ok') change(eye - a, 1); else if (m === 'up') to('me'); else if (m === 'down') to('rules'); return true }
@@ -143,7 +143,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     else if (m === 'ok') ready(p)
     return true
   }
-  ui.put(el); under?.classList.add('under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
+  layer.back = () => { close(); g.paused = false }; ui.put(el); under?.classList.add('under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
   const undo = ui.onFit(() => { row.classList.remove('tight'); if (row.scrollHeight > row.clientHeight + 4) row.classList.add('tight') })
   const stop: (() => void) | undefined = I.joining((c) => join({ id: c.id.startsWith('keys') ? 'keys' : c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : c.id.startsWith('touch') ? 'touch' : 'remote' }))
   // Whoever pressed Play is in.
