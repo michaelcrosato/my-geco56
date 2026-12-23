@@ -2587,6 +2587,16 @@
      "doc": "Middle of the body, for aiming and effects."
     },
     {
+     "name": "cling",
+     "sig": "cling(on?: boolean): this",
+     "doc": "Creeps under the ceiling above it, or lets go and drops: it.cling(), it.cling(false). It hunts up there as it does on the ground, but strikes only when it is down. For real_crawler, real_pall, real_stilt."
+    },
+    {
+     "name": "clinging",
+     "sig": "clinging: boolean",
+     "doc": "Is it under the ceiling?"
+    },
+    {
      "name": "crouching",
      "sig": "crouching: boolean",
      "doc": ""
@@ -2800,6 +2810,11 @@
      "name": "stamina",
      "sig": "stamina: number",
      "doc": "Left to spend on attacks and rolls."
+    },
+    {
+     "name": "statue",
+     "sig": "statue(o?: StatueOptions): this",
+     "doc": "Only moves when nobody looks: stands frozen in one of ten strong poses, and comes whenever every player looks away. it.statue(), or it.statue({ speed: 6, damage: 50, caught: () => g.lose() }). Without a brain."
     },
     {
      "name": "steers",
@@ -24314,6 +24329,36 @@
     }
    }
   },
+  "StatueOptions": {
+   "doc": "Those who only move when nobody looks.",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast it comes while nobody looks, in metres a second. Default 4.5."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Harm when it reaches somebody. Default 35."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "From how far it begins to come, in metres. Default 18."
+    },
+    "pose": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which of the ten poses it starts in, 1 to 10. Without it each has its own."
+    },
+    "caught": {
+     "type": "(who: Entity) => void",
+     "optional": true,
+     "doc": "Called when it has reached somebody."
+    }
+   }
+  },
   "StockItem": {
    "doc": "One thing that stands somewhere. After changing its place call stock.touch().",
    "props": {
@@ -27045,7 +27090,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'snow' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'snow' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {

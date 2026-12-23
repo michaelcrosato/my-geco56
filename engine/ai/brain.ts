@@ -119,7 +119,7 @@ export interface BrainOptions {
 export type Full = Required<Pick<BrainOptions, 'sight' | 'fov' | 'hearing' | 'range' | 'cooldown' | 'damage' | 'push' | 'aggression' | 'windup' | 'notice' | 'memory' | 'calls' | 'roam'>> & BrainOptions
 export interface KindDef { about: string; set: Partial<BrainOptions>; start?: string; /** Harms nobody by itself. */ peaceful?: boolean; /** Keeps the way it was made to look. */ keeps?: boolean; states: Record<string, BrainState>; init?: (b: Brain) => void }
 
-const BEASTS = /^real_(gaunt|screamer|crawler|hound|husk|frozen|drowned|brute|wraith|mannequin|waif)|zombie/
+const BEASTS = /^real_(gaunt|screamer|crawler|hound|husk|frozen|drowned|brute|wraith|mannequin|waif|stilt|pall|yoke)|zombie/
 /** Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state'). */
 export class Brain {
   readonly g: Game; readonly senses: Senses

@@ -189,8 +189,8 @@ function strikeAlong(g: Game, pos: Vector3, dir: Vector3, dist: number, r: numbe
   for (const e of preyOf(g)) {
     if (!e.alive || e.maxHp <= 0 || skip.has(e) || e === o.from || !able(e)) continue
     if (e._struck) { const d = e._struck(pos, dir, dist, r); if (d > 0 && (!best || d < best.dist)) best = { dist: d, point: pos.clone().addScaledVector(dir, d), normal: dir.clone().negate(), entity: e, solid: false }; continue }
-    const c: any = e, rad = (c.radius ?? c.data.radius ?? 0.5) + r + 0.08, h = c.height ?? 1.2, t = clamp((e.pos.x - pos.x) * dir.x + (e.pos.z - pos.z) * dir.z + clamp(pos.y, e.pos.y, e.pos.y + h) * dir.y - pos.y * dir.y, 0, dist)
-    const x = pos.x + dir.x * t - e.pos.x, z = pos.z + dir.z * t - e.pos.z, y = pos.y + dir.y * t; if (x * x + z * z > rad * rad || y < e.pos.y - r - 0.1 || y > e.pos.y + h + r) continue
+    const c: any = e, rad = (c.radius ?? c.data.radius ?? 0.5) + r + 0.08, h = c.height ?? 1.2, up = c.nerves?.clung ?? 0, foot = up > h ? e.pos.y + up - h : e.pos.y + up, t = clamp((e.pos.x - pos.x) * dir.x + (e.pos.z - pos.z) * dir.z + clamp(pos.y, foot, foot + h) * dir.y - pos.y * dir.y, 0, dist)
+    const x = pos.x + dir.x * t - e.pos.x, z = pos.z + dir.z * t - e.pos.z, y = pos.y + dir.y * t; if (x * x + z * z > rad * rad || y < foot - r - 0.1 || y > foot + h + r) continue
     const d = Math.max(0, t - Math.sqrt(Math.max(0, rad * rad - x * x - z * z)) * 0.8); if (!best || d < best.dist) best = { dist: d, point: new Vector3(pos.x + dir.x * d, y, pos.z + dir.z * d), normal: dir.clone().negate(), entity: e, solid: false }
   }
   return best && best.dist <= dist ? best : undefined
@@ -292,7 +292,8 @@ function gapTo(w: Entity, e: Entity) {
   const at = { x: w.pos.x, y: w.pos.y + 0.9, z: w.pos.z }; for (const c of e.body.colliders) { const q = c.projectPoint(at, true); if (q) d = Math.min(d, 0.35 + (q.isInside ? 0 : Math.hypot(q.point.x - at.x, q.point.z - at.z))) } return d
 }
 /** Realistic people and creatures bleed; stars and rings are for the others. */
-const bleeds = (e: any) => /^real_/.test(e?.modelName ?? '') ? 'blood' : undefined
+/** What comes out of realistic bodies: blood, ice, ash or the plaster of a doll. */
+const bleeds = (e: any) => { const n = String(e?.modelName ?? ''); return !/^real_/.test(n) ? undefined : /frozen/.test(n) ? 'wound_ice' : /husk/.test(n) ? 'wound_ash' : /mannequin/.test(n) ? 'wound_dust' : e.nerves?.beast ? 'wound_dark' : 'blood' }
 /** Is a hittable b? */
 const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 
@@ -343,7 +344,7 @@ export const combatPlugin: Plugin = {
     }
     const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const wide = openAt(e, c.pos, _at), d = Math.hypot(_at.x - c.pos.x, _at.z - c.pos.z) - wide, off = Math.abs(angleTo(c.yaw, yawOf(_at.x - c.pos.x, _at.z - c.pos.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
     // What every hit looks like
-    g.flashEntity = (e, info) => { if (info.amount > 0) (e as any).player ? e.flash('#ff3a26', 0.55) : bleeds(e) ? e.flash('#ff9a86', 0.3) : e.flash() }
+    g.flashEntity = (e, info) => { if (info.amount > 0) (e as any).player ? e.flash('#ff3a26', 0.55) : bleeds(e) ? undefined : e.flash() }
     const make = g.character
     g.character = (model, o = {}) => {
       const c = make(model, o), f = o.fight; c.stamina = c.maxStamina = 0; c._fightT = { next: 0, combo: 0, comboAt: -9, blockAt: -9, rest: 0, broke: 0 }
