@@ -30,7 +30,7 @@ export class Track {
   /** 0 to 1. */ get accuracy() { const n = this.counts.perfect + this.counts.great + this.counts.good + this.counts.miss; return n ? this.worth / n : 1 }
   /** Accuracy with everything not yet played counted as missed. */ get final() { return this.total ? Math.min(1, this.worth / this.total) : 1 }
   /** Average deviation in seconds: + is late. */ get late() { return this.offs ? this.off / this.offs : 0 }
-  /** Nothing missed so far. */ get full() { return this.counts.miss === 0 }
+  /** Every single note was hit. */ get full() { return this.counts.miss === 0 && this.offs >= this.total }
   /** 0 to 5. */ get stars() { const a = this.final; return a >= 0.97 ? 5 : a >= 0.9 ? 4 : a >= 0.8 ? 3 : a >= 0.65 ? 2 : a >= 0.45 ? 1 : 0 }
 
   private judge(off: number): Judgement { const a = Math.abs(off), w = this.windows; return a <= w[0] ? 'perfect' : a <= w[1] ? 'great' : 'good' }

@@ -48,9 +48,9 @@ function hear(song: Song, s: SongPart, part: ChartPart, k: Hand): Cand[] {
 export function makeChart(song: Song, level: RhythmLevel, lanes: number, part: ChartPart = 'all'): ChartNote[] {
   const k = HANDS[level], spb = 60 / song.bpm, out: ChartNote[] = [], half = (lanes - 1) / 2, mid = lanes % 2 ? half : -1
   /** 0 left thumb, 1 right thumb; the middle lane belongs to whoever is free. */ const hand = (l: number, free: number) => l === mid ? free : l < lanes / 2 ? 0 : 1
-  let count = 0
+  let count = 0, was = -1, wasP = 0, wasT = -9, side = 1; const lastOn: number[] = Array(lanes).fill(-9)
   song.sections.forEach((s, si) => {
-    if (s.name === 'ending') { const n = song.notes(s.at, s.at + 0.1); if (n.length) { out.push({ t: s.at, lane: Math.floor(half), ...(level === 'easy' ? {} : { d: Math.max(1, song.meter - 1) }) }); if (k.double) out.push({ t: s.at, lane: Math.ceil(half + 0.5), d: Math.max(1, song.meter - 1) }) } return }
+    if (s.name === 'ending') { const n = song.notes(s.at, s.at + 0.1); if (n.length) { const near = out.filter((x) => (s.at - x.t - (x.d ?? 0)) * spb < k.jack).map((x) => x.to ?? x.lane), order = Array.from({ length: lanes }, (_, i) => i).sort((a, b) => Math.abs(a - half) - Math.abs(b - half) || a - b), [one = 0, other] = order.filter((l) => !near.includes(l)); out.push({ t: s.at, lane: one, ...(level === 'easy' ? {} : { d: Math.max(1, song.meter - 1) }) }); if (k.double && other !== undefined) out.push({ t: s.at, lane: other, d: Math.max(1, song.meter - 1) }) } return }
     const next = song.sections[si + 1], turn = next && next.name !== s.name, last = s.at + s.beats - (turn ? k.rest : 0), all = hear(song, s, part, k).filter((c) => c.t < last - 0.01 && (si || c.t >= Math.min(4, s.beats / 2)))
     // Two bars at a time: the strongest first, as many as this level and this part of the song can bear.
     const P = 2 * song.meter, take: Cand[] = [], full = 0.62 + 0.5 * s.level
@@ -60,7 +60,7 @@ export function makeChart(song: Song, level: RhythmLevel, lanes: number, part: C
       take.push(...got.sort((x, y) => x.t - y.t))
     }
     // From pitches to lanes: up is right, the same figure is the same movement, and thumbs take turns when it is fast.
-    let was = -1, wasP = 0, wasT = -9, side = 1, held: { lane: number; until: number } | undefined; const lastOn = Array(lanes).fill(-9)
+    let held: { lane: number; until: number } | undefined
     take.forEach((c, i) => {
       const inBar = c.t - s.at, phrase = Math.floor(inBar / P), near = take.filter((x) => Math.floor((x.t - s.at) / P) === phrase && x.p), lo = Math.min(...near.map((x) => x.p)), hi = Math.max(...near.map((x) => x.p)), gap = (c.t - wasT) * spb, after = take[i + 1], free = after ? after.t - c.t : 4
       if (held && c.t >= held.until - 0.01) held = undefined; if (held && !k.under) return
@@ -88,7 +88,7 @@ export function makeChart(song: Song, level: RhythmLevel, lanes: number, part: C
   out.sort((a, b) => a.t - b.t || a.lane - b.lane)
   // Gold: the end of every fourth bar line, and more of it in a chorus.
   for (const s of song.sections) for (let b = s.at; b < s.at + s.beats; b += 4 * song.meter) { const l = out.filter((n) => n.t >= b && n.t < b + 4 * song.meter && !n.avoid); for (const n of l.slice(-(s.name === 'chorus' ? 4 : 3))) n.gold = true }
-  return k.avoid ? thorns(clean(out, lanes), song, lanes, k) : clean(out, lanes)
+  const kept = clean(out, lanes); return k.avoid ? clean(thorns(kept, song, lanes, k), lanes) : kept
 }
 /** Something not to touch, now and then, in a gap where nobody has to be quick and on a lane that is about to be free. */
 function thorns(l: ChartNote[], song: Song, lanes: number, k: Hand) {

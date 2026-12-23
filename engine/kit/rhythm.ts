@@ -195,7 +195,7 @@ export class Round {
   skip(beat: number) { this.time = this.player.time(beat) - 0.05; for (const T of this.tracks) T.skip(this.time); this.ghosts = this.ghosts.map((x, i) => x && new Ghost(this.tracks[i], this.o.skill ?? 1, this.g.rng)); this.begun = true; if (this.ear.live && this.player.ready(beat)) this.sync(0.05); else this.player.stop() }
 
   // ---- the end ----
-  private stats(T: Track) { const c = T.counts, late = Math.round(T.late * 1000); return { Score: T.score, Accuracy: `${(T.accuracy * 100).toFixed(1)} %`, 'Best streak': T.best, Perfect: c.perfect, Great: c.great, Good: c.good, Missed: c.miss, Timing: Math.abs(late) < 4 ? 'spot on' : `${Math.abs(late)} ms ${late > 0 ? 'late' : 'early'}` } }
+  private stats(T: Track) { const c = T.counts, late = Math.round(T.late * 1000); return { Score: T.score, Accuracy: `${(T.accuracy * 100).toFixed(1)} %`, 'Best streak': T.best, 'Perfect, great, good': `${c.perfect} · ${c.great} · ${c.good}`, Missed: c.miss, Timing: Math.abs(late) < 1 ? '0 ms' : `${Math.abs(late)} ms ${late > 0 ? 'late' : 'early'}` } }
   private fall(i: number) {
     if (this.over) return; const two = this.tracks.length > 1; if (two && !this.together) { const x = this.tracks[1 - i]; if (!x.out) return } this.over = true; this.player.stop(1.4); this.hud?.hide(); this.sound('powerdown', 0.7); const done = clamp((this.time - this.from) / (this.to - this.from)); this.g.emit('songover', this)
     if (this.o.done) { this.o.done(this); return } this.g.lose({ title: 'The music stops', text: `${Math.round(done * 100)} % of *${this.song.name}* on ${this.level}.`, stats: this.stats(this.tracks[0]), tip: 'Health comes back with every note you hit. The easier levels have none to lose.', delay: 1.4 })
