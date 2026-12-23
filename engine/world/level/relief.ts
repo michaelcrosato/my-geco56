@@ -12,6 +12,7 @@ export const RELIEF: Record<string, Relief> = {
   steel_white_chipped: { deep: 0.004, bump: 1.7, paint: [0.2, 0.34, 0.3, 0.5] }, steel_pale_rusted: { deep: 0.004, bump: 1.7, paint: [0.14, 0.26, 0.2, 0.4] }, steel_grey_rusted: { deep: 0.004, bump: 1.5, paint: [0.02, 0.05, 0.22, 0.42] }, steel_dark_worn: { bump: 1.6 }, steel_framed_rusted: { deep: 0.03, bump: 1.5, tiles: 3, paint: [0.02, 0.05, 0.25, 0.45] },
   plaster_chipped: { deep: 0.008, bump: 1.4, paint: [0.12, 0.22, 0.2, 0.35] }, plaster_flaking: { deep: 0.012, bump: 1.4, paint: [0.02, 0.05, 0.28, 0.42] }, plaster_fallen: { deep: 0.02, bump: 1.3, paint: [0.14, 0.26, 0.2, 0.36] }, paint_cracked: { deep: 0.004, bump: 1.6, paint: [0.02, 0.05, 0.4, 0.6] }, wallpaper_decrepit: { bump: 1.5 },
   concrete_stained: { deep: 0.012, bump: 1.4 }, concrete_boarded: { deep: 0.006, bump: 1.5 }, concrete_broken: { deep: 0.03, bump: 1.4, paint: [0.01, 0.03, 0.22, 0.4] }, tiles_cracked: { deep: 0.007, bump: 1.4, tiles: 12, paint: [0.12, 0.24, 0.25, 0.45] }, tiles_grimy: { bump: 1.5, tiles: 4 }, vinyl_checker_worn: { bump: 1.6, tiles: 4, again: 2, from: [0, 0.18] }, floor_damaged: { bump: 1.5 },
+  concrete_worn: {}, concrete: {},
   steel_tread_dirty: { deep: 0.004, bump: 1.5 }, corrugated_flaking: { bump: 1.6 }, frost_crust: { deep: 0.015, bump: 1.5 },
 }
 /** Surfaces that have no direction and no rows: two copies of them are mixed by place. */

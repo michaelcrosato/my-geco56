@@ -31,18 +31,18 @@ const l = g.level(`
 | warehouse | 3, 7 | racks loading workshop |
 | scifi · station · spaceship | 4 · 4 · 3, 5 · 5 · 3.2 | bridge cargo crew core armory medbay servers mess biolab |
 | lab | 3, 3.2 | biolab servers medbay meeting |
-| **asylum** | 2.2, 3.2 | old_ward operating bathhall isolation records dispensary dayroom morgue |
-| **bunker** | 2.4, 2.9 | command barracks radio arsenal generators stores infirmary holding |
-| **outpost** (snow outside) | 2.2, 2.7 | bunkroom messhut wetlab comms coldshop coldstore genshed leader |
-| **plant** | 2.6, 4 | boilers controls pumps switchroom washroom foreman valves partstore |
-| **manor** | 2.4, 3.5 | drawing banquet master nursery library_old scullery attic music |
+| **asylum** | 1.9, 3.1 | old_ward operating bathhall isolation records dispensary dayroom morgue |
+| **bunker** | 1.9, 2.8 | command barracks radio arsenal generators stores infirmary holding |
+| **outpost** (snow outside) | 1.8, 2.6 | bunkroom messhut wetlab comms coldshop coldstore genshed leader |
+| **plant** | 2.2, 3.8 | boilers controls pumps switchroom washroom foreman valves partstore |
+| **manor** | 2.1, 3.4 | drawing banquet master nursery library_old scullery attic music |
 | toy | 4, 4 | toytavern toystore toylibrary toysleep toyarms toytreasure toycrypt |
 | village · city | 2.5 · 3 | open air: `##` blocks become houses, `_` is grass |
 | blocks · platformer | 2 · 4 | open air: cubes, or platforms over nothing |
 
-**Real places**: the five bold styles. Each kind of room has walls, air, light and furniture of its own: `rooms: { A: 'morgue', B: 'greenhouse' }`. In any modern style: `greenhouse shaft garage laundry cinema oratory grotto`, and under the night sky `snowyard courtyard roofyard`. `wear` 0 (new) to 1 (abandoned); `blood`, `mould` 0 to 1. `g.tween(l, { power: 0 }, 1.5)` cuts the power: red lamps come on.
+**Real places** (bold): each room has its own walls, light, furniture and name over the door: `rooms: { A: 'morgue', B: { theme: 'stores', sign: 'COLD 3' } }`. In every modern style `greenhouse shaft garage laundry cinema oratory grotto`, outside `snowyard courtyard roofyard`. `wear` 0 (new) to 1 (abandoned); `blood`, `mould` 0 to 1. `g.tween(l, { power: 0 }, 1.5)` cuts the power: red lamps come on.
 
-**Use what stands there.** `has: { A: ['real_generator', 'real_radio_field'] }` makes sure of it (`./geco find real radio`).
+**Use what stands there.** `has: { A: ['real_generator', 'real_radio_field'] }` makes sure of it (find: `real radio`).
 ```ts
 const radio = l.thing('radio', { room: 'A' }) // or { near: hero }
 g.use(radio, { label: 'Take', run: () => radio.take() })

@@ -86,8 +86,8 @@ export const FINISH: Record<string, Partial<Kind>> = {
   biolab: { floor: of('scifi_panel', 4, '#b8dcd0', { rough: 0.3 }), ceil: of('scifi_panel', 4, '#90b8ac'), wall: zone(gloss('#4a9a88'), 0.9, clean('#d8ece4')), tall: 3.8, air: ['#0a2a24', 0.01], tone: '#a8ffe0', back: [['tank', 2]], glow: [1.4, 1.4, 1, '#40f0b8', 0.45, 'tank'] },
   medbay: { floor: of('scifi_panel', 4, '#e4e0ec', { rough: 0.3 }), ceil: of('scifi_wall', 4, '#d4d0e0'), wall: zone(gloss('#b8a8d8'), 0.9, clean('#f0eef6')), tall: 3.2, tone: '#f0e4ff' }, bridge: { floor: of('scifi_wall', 3, '#3c4a5c'), ceil: of('scifi_wall', 3, '#2c3644'), wall: [{ s: gloss('#2f3f54') }], tall: 4, air: ['#06101e', 0.012], tone: '#70b8ff' }, crew: { floor: carpet('#a87a5c'), ceil: of('scifi_wall', 4, '#c8a888'), wall: zone(gloss('#b87a50'), 1, clean('#ecdcc4')), tall: 2.9, tone: '#ffcf98' }, core: { floor: rivets('#5a6470'), ceil: rivets('#3c4650'), air: ['#04182a', 0.02], tone: '#58c8ff' }, cargo: { floor: of('scifi_wall', 3, '#8a7a4c'), ceil: rivets('#5c5440'), air: ['#141006', 0.012], tone: '#ffc870' }, armory: { floor: rivets('#5c4a48'), ceil: of('scifi_wall', 3, '#4a3634'), air: ['#1a0806', 0.014], tone: '#ff8a68' }, mess: { floor: of('scifi_panel', 4, '#d8c8a0'), ceil: of('scifi_wall', 4, '#b8a47c'), tone: '#ffe0a0' },
 }
-for (const [n, a] of Object.entries(AIR)) FINISH[n] = { ...FINISH[n], ...a }
 for (const [n, b] of Object.entries(BUILD)) FINISH[n] = { ...FINISH[n], ...b }
+for (const [n, a] of Object.entries(AIR)) FINISH[n] = { ...FINISH[n], ...a }
 for (const [n, f] of Object.entries(FINISH)) if (KINDS[n]) Object.assign(KINDS[n], f); else if (f.lamp) KINDS[n] = f as Kind
 /** Rooms a style has beside its own, now and then. */
 const MORE: Record<string, string[]> = { asylum: ['laundry', 'oratory', 'greenhouse'], bunker: ['shaft', 'laundry', 'garage'], outpost: ['shaft', 'snowyard'], plant: ['shaft', 'garage', 'roofyard'], manor: ['oratory', 'courtyard'], warehouse: ['garage'] }

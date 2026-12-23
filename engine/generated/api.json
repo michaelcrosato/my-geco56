@@ -6205,6 +6205,11 @@
      "doc": ""
     },
     {
+     "name": "beam",
+     "sig": "beam: boolean",
+     "doc": "The light of a hand torch: hot middle, clear edge, soft spill as far as the cone goes."
+    },
+    {
      "name": "color",
      "sig": "color: Color",
      "doc": ""
@@ -7989,6 +7994,11 @@
      "name": "backdrop",
      "sig": "backdrop: number",
      "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."
+    },
+    {
+     "name": "bright",
+     "sig": "bright: number",
+     "doc": "What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white."
     },
     {
      "name": "cut",
@@ -10527,14 +10537,9 @@
      "doc": "What is left of the battery, 0..1."
     },
     {
-     "name": "halo",
-     "sig": "halo: Lamp",
-     "doc": "A soft second light round the beam."
-    },
-    {
      "name": "lamp",
      "sig": "lamp: Lamp",
-     "doc": "The light itself."
+     "doc": "The light itself, beam and spill."
     },
     {
      "name": "on",
@@ -21187,6 +21192,11 @@
      "optional": false,
      "doc": ""
     },
+    "gloom": {
+     "type": "number",
+     "optional": false,
+     "doc": "Takes the colour out of what is dark, as the eye does at night. 0 not at all, 1 to grey."
+    },
     "warmth": {
      "type": "number",
      "optional": false,
@@ -24860,17 +24870,17 @@
     "range": {
      "type": "number",
      "optional": true,
-     "doc": "Metres. Default 26."
+     "doc": "Metres. Default 34."
     },
     "cone": {
      "type": "number",
      "optional": true,
-     "doc": "Width of the beam in radians. Default 0.85."
+     "doc": "How wide the beam is, 0.4 narrow to 1.6 a lantern. Default 0.95."
     },
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Default a warm white."
     },
     "battery": {
      "type": "number",
