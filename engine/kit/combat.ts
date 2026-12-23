@@ -291,7 +291,7 @@ declare module '../game' {
 function aside(w: any, u: Usable, d: number) {
   let b = bulks.get(u.e); if (!b) { const x = new Box3().setFromObject(u.e._ob), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
   const eye = w.eyes as Vector3, to = _to.copy(u.e.pos).setY(u.e.pos.y + b[0]).sub(eye), far = Math.max(0.2, to.length()), a = Math.acos(clamp(to.dot(w.aim) / far, -1, 1))
-  return Math.max(0, a - Math.atan(b[1] / far)) * 2.4 + a * 0.5 + d * 0.4 + (/^(read|note|look at)\b/i.test(u.o.label ?? '') ? 0.2 : 0)
+  return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(u.o.label ?? '') ? 0.2 : 0)
 }
 const bulks = new WeakMap<Entity, [number, number]>(), _to = new Vector3()
 function gapTo(w: Entity, e: Entity) {

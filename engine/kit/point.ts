@@ -29,7 +29,7 @@ interface GunNote { kind: string; name: string; loaded: number; spare: number; o
 interface Who { hp: number; guns: GunNote[]; hand: number; torch?: { charge: number; on: boolean } }
 /** Everything in it is plain, so that it can be saved and sent. */
 interface Note { name: string; scene: string; params: any; seed: number | string; run: { mode?: string | number; level?: string | number }; at: [number, number, number]; yaw: number; who: Who[]; state: any; papers: unknown[]; built: string; gone: number[]; open: number[]; goal?: { text: string; of?: string | number[][] }; /** Made by the engine. */ auto?: boolean }
-interface Book { note?: Note; /** The guns themselves, while the round lasts. */ guns: Map<Entity, Gun[]>; wait?: { name: string; o: CheckpointOptions }; built: Entity[]; sign: string; from?: Note; read?: boolean; coming?: number; /** The last one the game made itself. */ named?: Note; /** Deaths since the last one. */ falls: number; /** What g.state was before the last blow. */ alive?: any; places: Map<Entity, [Vector3, number]>; auto: { at: number; goal: string; rooms: Set<object>; stood: Vector3 } }
+interface Book { note?: Note; /** The guns themselves, while the round lasts. */ guns: Map<Entity, Gun[]>; wait?: { name: string; o: CheckpointOptions }; built: Entity[]; sign: string; from?: Note; read?: boolean; coming?: number; /** The last one the game made itself. */ named?: Note; /** Deaths since the last one. */ falls: number; /** The yes, no and words of g.state while everybody was alive. */ alive?: any; places: Map<Entity, [Vector3, number]>; auto: { at: number; goal: string; rooms: Set<object>; stood: Vector3 } }
 const books = new WeakMap<Game, Book>(), bookOf = (g: Game) => { let b = books.get(g); if (!b) books.set(g, b = { guns: new Map(), built: [], sign: '', falls: 0, places: new Map(), auto: { at: 0, goal: '', rooms: new Set(), stood: new Vector3() } }); return b }
 const people = (g: Game) => g.players.filter((p) => p.entity instanceof Entity && !p.bot)
 
@@ -66,6 +66,7 @@ function give(g: Game, N: Note, same: boolean) {
     if (w.torch && c.torch) { const t = g.torches.get(c) ?? c.torch(); t.charge = Math.max(same ? t.charge : 0, w.torch.charge, 0.4); if (same) t.on = t.on || w.torch.on; else t.on = w.torch.on }
   })
 }
+const flags = (g: Game) => { const o: any = {}; for (const k in g.state) if (k[0] !== '$' && (typeof (g.state as any)[k] === 'boolean' || typeof (g.state as any)[k] === 'string')) o[k] = (g.state as any)[k]; return o }
 /** What the game noted down at a death, such as "dead" or "caught", is taken back. Numbers stay: it may count its tries. */
 function unsay(g: Game, B: Book) {
   const old = B.alive, S = g.state as any; B.alive = undefined; if (!old) return
@@ -105,7 +106,7 @@ export function installPoints(g: Game) {
 }
 /** @internal a scene begins, perhaps in the middle */
 export function pointsStart(g: Game) {
-  const B = bookOf(g); B.note = B.named = B.wait = B.from = B.coming = B.alive = undefined; B.falls = 0; B.places.clear(); B.auto = { at: g.time, goal: '', rooms: new Set(), stood: new Vector3() }; fairStart(g); g.on('hurt', (e: Entity) => { if ((e as any).player && !(e as any).player.bot && e.hp <= 0) B.alive = plain(g.state) }); g.on('death', (e: Entity) => { if ((e as any).player && !(e as any).player.bot) B.falls++ }); B.read = false; B.guns.clear(); B.built = []; const P = g.sceneParams; if (P?.$from) { B.from = P.$from as Note; delete P.$from; if (!('seed' in B.from.params)) delete P.seed; pour(g.state, B.from.state); (g.session as any).$papers = back(B.from.papers) }
+  const B = bookOf(g); B.note = B.named = B.wait = B.from = B.coming = B.alive = undefined; B.falls = 0; B.places.clear(); B.auto = { at: g.time, goal: '', rooms: new Set(), stood: new Vector3() }; fairStart(g); g.on('hurt', (e: Entity) => { if ((e as any).player && !(e as any).player.bot && e.hp <= 0) B.alive = flags(g) }); g.on('death', (e: Entity) => { if ((e as any).player && !(e as any).player.bot) B.falls++ }); B.read = false; B.guns.clear(); B.built = []; const P = g.sceneParams; if (P?.$from) { B.from = P.$from as Note; delete P.$from; if (!('seed' in B.from.params)) delete P.seed; pour(g.state, B.from.state); (g.session as any).$papers = back(B.from.papers) }
   const S = g.ui?.shell; if (!S) return; const i = S.items.findIndex((x) => x.id === 'continue'); if (i >= 0) S.items.splice(i, 1); const N = g.save.$point as Note | undefined
   if (N && g.sceneTable()[N.scene]) S.items.push({ id: 'continue', label: S.word('continue'), icon: 'flag', note: N.name, order: -1, run: () => { const modes = S.o.modes, mode = modes.find((m) => String(m.id) === String(N.run.mode)), list = (mode?.levels || S.o.levels) as typeof S.run.list; S.run = { mode, level: list.find((l) => String(l.id) === String(N.run.level)), list }; follow(g, JSON.parse(JSON.stringify(N))) } })
 }
@@ -128,7 +129,7 @@ export function resume(g: Game) {
 export function pointsTick(g: Game, dt: number) {
   const B = bookOf(g)
   if (B.coming !== undefined && (B.coming -= dt) <= 0) { B.coming = undefined; const N = B.note!; g.over = g.won = false; g.ui.shell.back(); give(g, N, true); g.ai?.calm(2.5); if (B.falls >= 3) ease(g, true); unsay(g, B); calm(g, N); g.emit('fade', 'in', 0.45); g.emit('resume', N.name) }
-  if (g.clock.tick % 30 === 0) byItself(g, B)
+  if (g.clock.tick % 30 === 0) byItself(g, B); if (B.note && g.clock.tick % 6 === 0 && !g.over && people(g).every((p) => p.entity!.alive)) B.alive = flags(g)
   const W = B.wait; if (!W || g.over || g.clock.tick % 6) return; if (people(g).some((p) => !p.entity!.alive) || hunted(g)) return; B.wait = undefined; keep(g, W.name, W.o)
 }
 /** @internal the story is told: nothing to continue */
