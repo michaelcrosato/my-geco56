@@ -54,6 +54,12 @@ test('one lobby: the computer shows whom it plays and can be changed, rules are 
   all = await seats(s); await key(s, 'ArrowUp', 'ArrowUp', 'KeyA', 'Enter'); await s.run(0.5); await s.run(0.5)
   const now = await s.eval((g) => [g.sceneName, g.players.map((p) => [p.name, p.bot, p.data.animal])]); assert.equal(now[0], 'play'); assert.equal(now[1].length, 3); assert.deepEqual(now[1][0], ['Player 1', false, 'panda']); for (const p of now[1].slice(1)) { assert.equal(p[1], true); assert.ok(/^(Truffle|Pip|Moss|Ember)$/.test(p[0]), p[0]) } assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a keyboard at a TV: its card names a key that works, arrows and Esc are its own, and Enter is the OK that lets a remote in', async () => {
+  const s = await play(BOX, { ...LOBBY(), device: 'tv' }); await s.run(0.5); await s.eval((g) => { g.ui.nav.from = { hand: 'gamepad', id: 'pad:0' }; g.ui.shell.seats(undefined, undefined, []) }); await s.run(0.3)
+  const tails = () => s.eval(() => [...document.querySelectorAll('.ui-lobby:not(.out) .ui-seat:not(.cpu):not(.empty)')].map((e) => `${e.querySelector('.tail').textContent.trim()}${e.classList.contains('ready') ? ' yes' : ''}`))
+  await key(s, 'KeyJ'); assert.deepEqual(await tails(), ['1 AReady!', 'SpaceReady!']); const was = (await seats(s))[1]; await key(s, 'ArrowRight'); assert.notEqual((await seats(s))[1], was, 'the arrows choose')
+  await key(s, 'Enter'); assert.deepEqual(await tails(), ['1 AReady!', 'SpaceReady!', 'OKReady!']); await key(s, 'Escape'); assert.equal((await tails()).length, 2); await key(s, 'Space'); assert.deepEqual(await tails(), ['1 AReady!', 'Ready! yes']); await key(s, 'Escape'); assert.deepEqual(await tails(), ['1 AReady!', 'SpaceReady!']); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('a tap on a card lets a second person in, and the two share the screen', async () => {
   const s = await play(`for (const p of g.players) p.entity = g.box({ pos: [p.index * 3, 1], body: 'none' }); g.state.did = []; g.update(() => { for (const p of g.players) if (!p.bot && p.input.pressed('jump')) g.state.did.push(p.index) })`, { ...LOBBY(), device: 'phone' }); await s.run(0.5)
   await s.eval((g) => { g.ui.nav.use('touch'); g.ui.nav.from = { hand: 'touch', id: 'touch' }; g.ui.shell.seats(undefined, undefined, []) }); await s.run(0.3)
